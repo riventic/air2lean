@@ -36,9 +36,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace ThreadLocals.Counters
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Threads/Disjoint.lean`).
-attribute [local irreducible] Proto.WP
-
 /-! ## Blocks -/
 
 /-- A `u32` block `b` at `p` (address `A`, kind `K`) that holds `v`, with its full extent. -/

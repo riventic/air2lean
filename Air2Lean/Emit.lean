@@ -40,7 +40,15 @@ def vectorLit (items : Array String) : String :=
   let lit := s!"#v[{", ".intercalate items.toList}]"
   if items.size ≤ 64 then lit else s!"(set_option maxRecDepth {512 + 8 * items.size} in {lit})"
 
-/-! ## Name mangling (`docs/generated-code.md` §Names) -/
+/-- The term of a tuple value: the right-nested tuple of its fields (`emitTy`), `()` for none,
+ascribed the type `ty` when given (a constant, whose numeric fields need it). -/
+def tupleLit (items : Array String) (ty : Option String := none) : String :=
+  if items.isEmpty then "()"
+  else
+    let lit := s!"({", ".intercalate items.toList})"
+    match ty with
+    | some t => s!"({lit} : {t})"
+    | none => lit
 
 /-- Identifier-shaped reserved tokens from the pinned Lean parser and core notation modules.
 Contextual `nonReservedSymbol` words and the non-reserved leading words of tactic/attribute syntax are excluded. -/
@@ -90,6 +98,10 @@ def mangleField (raw : String) : String :=
 
 def plainName (name : String) : String :=
   ((name.dropPrefix "«").dropSuffix "»").toString
+
+/-- The locals structure of the function declared as `leanName` (`«at»` gives `atLocals`). -/
+def localsStructName (leanName : String) : String :=
+  mangleField s!"{plainName leanName}Locals"
 
 /-- Preserve the preferred spelling unless it is already occupied. -/
 def freshName (raw : String) (used : Array String) : String := Id.run do
@@ -148,8 +160,10 @@ def helperNames (ty : Ty) (reserved : Array String := #[]) : Array (String × St
     | .enum _ _ exhaustive _ =>
       (if exhaustive then #[] else #["bits", "mk"]) ++ #["toBits", "ofInt?", "isNamed", "tagName"]
     | .union _ _ tag fs =>
+      -- An `extern` or `packed` union writes a field whole (`set_f`), never reading it.
       (if tag.isSome then #["tag"] else #[]) ++ (fs.flatMap fun (p : String × TyId) =>
-        #[s!"get_{p.1}", s!"modify_{p.1}"] ++ (if tag.isSome then #[s!"setTag_{p.1}"] else #[])) ++
+        if tag.isSome then #[s!"get_{p.1}", s!"modify_{p.1}", s!"setTag_{p.1}"]
+        else #[s!"get_{p.1}", s!"set_{p.1}"]) ++
       -- A retagged payload (MM-13): its constructor and the writes that define it.
       (if tag.isSome && fs.size > 1 then fs.flatMap fun (p : String × TyId) =>
         #[s!"undef_{p.1}", s!"set_{p.1}", s!"setField_{p.1}"] else #[])
@@ -293,9 +307,10 @@ def intStorageEnc (intExt : Option String) (order : String) (layouts : Array Lay
   (intExtEnc intExt signed bits cap).orElse fun _ => intCapEnc order bits cap
 
 /-- Whether the memory model lays out `id` outside a representation cast (`modelLayout` without
-`tuples`): only then does a named struct get a registered `Zig.Enc` instance (`memNamed`). A
-struct that holds a tuple or an `anyerror` has none; `emitStorageEnc` decodes it with
-`Zig.Enc.record`. -/
+`reprCast`): only then does a named struct get a registered `Zig.Enc` instance (`memNamed`). A
+struct that holds an `anyerror` has none; `emitStorageEnc` decodes it with `Zig.Enc.record`. A
+struct that holds a tuple has one, with the tuple's dictionary (`Zig.Enc.tupleCons`) at its
+field. -/
 def hasRegisteredEnc (types : Array Ty) (layouts : Array Layout) (errBits : Nat) (id : TyId) :
     Bool :=
   (modelLayout types layouts id errBits).toOption.isSome
@@ -404,7 +419,7 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
     -- Below a representation cast's item (`reprOpt`): the struct's registered instance with the
     -- cast's field dictionaries (`Zig.Enc.record`, `ZigLean/Mem/Tuple.lean`); `Check.reprBitSize`
     -- admits in its fields what it admits in an item. Also the registered instance's form for a
-    -- struct that has none (`memNamed`: it holds a tuple or an `anyerror`, stored by casts only).
+    -- struct that has none (`memNamed`: it holds an `anyerror`, stored by casts only).
     unless reprOpt || !hasRegisteredEnc types layouts errBits id do none
     let (size, align, offsets) ← fieldLayout fields.size
     let fm := memberLookup ty (structNames.map (·.2))
@@ -742,11 +757,14 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
     let (get, set) := match layout, width with
       | "packed", some w => (packedUOp s.bigEndian w "get", packedUOp s.bigEndian w "set")
       | _, _ => let ns := rawUnionNs layout; (s!"{ns}.get", s!"{ns}.set")
+    -- A field write is whole (`set_f`): it does not read the field, so bytes that are no value
+    -- of the field's type never become a value. A place inside a field is memory
+    -- (`Air2Lean/Memory.lean`'s `rawFieldPtrs`).
     let perField := fields.toList.flatMap fun (f, id) =>
       let t := tyStr id
       ["", s!"def {n}.{hn s!"get_{f}"} (u : {n}) : Zig.Result ({t}) := {withStorageEnc structNames s.srcTypes s.errBits id s!"{get} ({t}) u.bytes" s.srcLayouts}", "",
-       s!"def {n}.{hn s!"modify_{f}"} (g : {t} → {t}) (u : {n}) : {n} :=",
-       s!"  {withStorageEnc structNames s.srcTypes s.errBits id s!"⟨{set} u.bytes (g (Zig.Raw.getD ({get} ({t}) u.bytes)))⟩" s.srcLayouts}"]
+       s!"def {n}.{hn s!"set_{f}"} (v : {t}) (u : {n}) : {n} :=",
+       s!"  {withStorageEnc structNames s.srcTypes s.errBits id s!"⟨{set} u.bytes v⟩" s.srcLayouts}"]
     -- A packed union is also a packable value (`Zig.Packed`, `ZigLean/PackedRepr.lean`): a
     -- field of a packed struct, a bit-pointer target, a logical `@bitCast` operand.
     let packedInst := match layout, width with
@@ -852,15 +870,15 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
   | _ => ""
 
 /-- The named types reachable from `id` through struct and tuple fields, optionals and arrays,
-that the memory model encodes (`modelLayout`; `tuples`: a representation cast's operand). -/
+that the memory model encodes (`modelLayout`; `reprCast`: a representation cast's operand). -/
 partial def memNamed (types : Array Ty) (layouts : Array Layout) (errBits : Nat) (acc : Array String)
-    (id : TyId) (tuples : Bool := false) : Array String :=
-  let recur (acc : Array String) (t : TyId) := memNamed types layouts errBits acc t tuples
-  if (modelLayout types layouts id errBits tuples).toOption.isNone then acc else
+    (id : TyId) (reprCast : Bool := false) : Array String :=
+  let recur (acc : Array String) (t : TyId) := memNamed types layouts errBits acc t reprCast
+  if (modelLayout types layouts id errBits reprCast).toOption.isNone then acc else
   match types[id]? with
   | some (.struct name _ fs) =>
-    -- A struct that holds a tuple or an `anyerror` (`tuples`) is in memory only as a
-    -- representation cast's operand, decoded by `Zig.Enc.record` (`emitStorageEnc`): no instance.
+    -- A struct that holds an `anyerror` (`reprCast`) is in memory only as a representation cast's
+    -- operand, decoded by `Zig.Enc.record` (`emitStorageEnc`): no instance.
     if acc.contains name then acc
     else
       let acc := if hasRegisteredEnc types layouts errBits id then acc.push name else acc
@@ -897,7 +915,7 @@ def encTypeNames (funcs : Array Func) (memFuncs : Array String) : Array String :
         | some s =>
           if reprCastApplies f.dialect.bitCast f.types s i.ty then
             memNamed f.types f.layouts f.errorSetBits
-              (memNamed f.types f.layouts f.errorSetBits acc s (tuples := true)) i.ty (tuples := true)
+              (memNamed f.types f.layouts f.errorSetBits acc s (reprCast := true)) i.ty (reprCast := true)
           else acc
         | none => acc
       | _ => acc
@@ -926,9 +944,11 @@ inductive PathStep where
   /-- `union`: the union's Lean name; `getName`/`modifyName`: the field's accessors
   (`FCtx.unionField?`). `fresh`: for a field whose payload a retag leaves undefined (MM-13), the
   helpers that write the whole payload (`set_f`) and one whole field of a struct payload
-  (`setField_f`, `none` if the payload is not a struct). -/
+  (`setField_f`, `none` if the payload is not a struct). `raw`: an `extern` or `packed` union,
+  whose `modifyName` is its `set_f`, a whole-field write; the path ends at such a field
+  (`Air2Lean/Memory.lean`'s `rawFieldPtrs`). -/
   | ufield (union : String) (getName modifyName : String)
-      (fresh : Option (String × Option String) := none)
+      (fresh : Option (String × Option String) := none) (raw : Bool := false)
   deriving Inhabited
 
 /-- The identity of an executable declaration after loop extraction and body splitting.
@@ -1545,7 +1565,7 @@ partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Va
       let assigns := (fields.zip elems).toList.map fun ((f, _), e) =>
         s!"{fm f} := {resolve e}"
       s!"(\{ {", ".intercalate assigns} } : {fc.emitTyOf tid})"
-    | .tuple _ => if elems.isEmpty then "()" else s!"({items elems})"
+    | .tuple _ => tupleLit (elems.map resolve) (some (fc.emitTyOf tid))
     -- The type's only constant (`Json.lean`'s `parseVal`).
     | .ioGroup => "Zig.IoGroup.init"
     | _ => placeholder "an aggregate constant of another type"
@@ -1677,7 +1697,7 @@ def FCtx.logicalBitCastExpr? (fc : FCtx) (safe : Bool) (a : Val) (dst : TyId) (a
   pure s!"({body} : Zig.Result ({dstTy}))"
 
 /-- The Lean name of a union type, and its field `idx`: the Zig name (in accessor names
-`get_f`, `modify_f`, `setTag_f`; `mangleField` for the constructor) and whether it has no
+`get_f`, `modify_f` or `set_f`, `setTag_f`; `mangleField` for the constructor) and whether it has no
 payload. -/
 def FCtx.unionField? (fc : FCtx) (uty : Ty) (idx : Nat) : Option (String × String × Bool) :=
   match uty with
@@ -1733,9 +1753,12 @@ def FCtx.computePlaces (fc : FCtx) : Array (InstId × InstId × Array PathStep) 
         let step := match base with
           | .struct _ _ fields =>
             PathStep.field ((fields[idx]?).map (fc.memberName base ·.1) |>.getD s!"fld{idx}")
-          | .union .. =>
+          | .union _ _ tag _ =>
             match fc.unionField? base idx with
             | some (u, f, _) =>
+              if tag.isNone then
+                .ufield u (fc.helperName base s!"get_{f}") (fc.helperName base s!"set_{f}") (raw := true)
+              else
               let fresh := (unionFreshPayload fc.types base idx (fc.structNames.map (·.2))).map fun structFields =>
                 (fc.helperName base s!"set_{f}",
                  structFields.map fun _ => fc.helperName base s!"setField_{f}")
@@ -1840,7 +1863,7 @@ def FCtx.loadPlace (fc : FCtx) (v : Val) : String × Nat :=
     path.foldl (init := (s!"(← get).{field}", 1)) fun (e, binds) step =>
       match step with
       | .field f => (s!"({e}).{f}", binds)
-      | .ufield u g _ _ => (s!"(← {fc.callRName} ({u}.{g} {e}))", binds + 1)
+      | .ufield u g _ _ _ => (s!"(← {fc.callRName} ({u}.{g} {e}))", binds + 1)
   | none => (placeholder "load through a pointer that is not a place", 0)
 
 /-- `base` with the value `old` at `path` replaced by `new old`. -/
@@ -1848,7 +1871,13 @@ def setPath (path : List PathStep) (new : String → String) (base : String) : S
   match path with
   | [] => new base
   | .field f :: rest => s!"\{ {base} with {f} := {setPath rest new s!"({base}).{f}"} }"
-  | .ufield u _ m fresh :: rest =>
+  -- An `extern` or `packed` union field: written whole, its old bytes never read. A place
+  -- inside the field, or a write that reads the old value, is outside this form
+  -- (`Air2Lean/Memory.lean`'s `rawFieldPtrs` makes such a local memory).
+  | .ufield u _ set _ true :: rest =>
+    if rest.isEmpty && new "a" == new "b" then s!"({u}.{set} ({new "_"}) {base})"
+    else placeholder "a write of part of an extern or packed union field to a local"
+  | .ufield u _ m fresh _ :: rest =>
     let inner := setPath rest new "x"
     let whole := inner == setPath rest new "y"
     let modify := s!"({u}.{m} (fun {if whole then "_" else "x"} => {inner}) {base})"
@@ -3021,7 +3050,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
           -- `div_exact` (no safety): every inexact quotient, NaN included, is `.illegal`.
           .act s!"Zig.Float.divExactChk {rv a} {rv b} (Zig.Float.div{fc.floatDivSuffix a} {rv a} {rv b})"
         | .rem => .act s!"Zig.Float.rem{fc.rtSuffix}Chk {rv a} {rv b}"
-        | .mod => .act s!"Zig.Float.mod{fc.rtSuffix}Chk {rv a} {rv b}"
+        | .mod =>
+          -- `Check` rejects a backend without a modelled lowering (`Dialect.floatModLowering?`).
+          let lowering := (fc.dialect.floatModLowering?.getD .select).fnName
+          .act s!"Zig.Float.{lowering}{fc.rtSuffix}Chk {rv a} {rv b}"
       else
         let sgn := if fc.valSigned a then "true" else "false"
         let f := match op with
@@ -3861,11 +3893,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindVal fc env inst.id s!"({vectorLit items} : {fc.emitTyOf inst.ty})"
       (env, some l)
     | .tuple _ =>
-      -- `Thread.spawn`'s `args` tuple (`docs/std-models.md` §Thread model) is the only source of
-      -- a tuple-typed `aggregate_init` in the subset: positional, no field names.
-      let items := ", ".intercalate (elems.map rv).toList
-      let term := if elems.isEmpty then "()" else s!"({items})"
-      let (env, l) := bindVal fc env inst.id s!"{term}"
+      -- Positional, no field names: the right-nested tuple of the items (`emitTy`), as a
+      -- `Thread.spawn` `args` tuple (`docs/std-models.md` §Thread model) or a tuple in memory.
+      let (env, l) := bindVal fc env inst.id (tupleLit (elems.map rv))
       (env, some l)
     | .vector .. =>
       let (env, l) := bindVal fc env inst.id s!"((⟨{vectorLit (elems.map rv)}⟩ : {fc.emitTyOf inst.ty}))"
@@ -4623,7 +4653,7 @@ def lowerFunctionBody (fc : FCtx) (localsName exitName : String)
   -- A recursive function that uses memory charges its frame against the stack budget
   -- (`Zig.enterFrame`, MM-5): the fixed per-call part (`Zig.frameBase`); its escaping locals are
   -- charged by their own stack blocks (MM-18).
-  let (enterLines, leaveLines) := if fc.recursive && fc.mem && !fc.conc then
+  let (enterLines, leaveLines) := if fc.ticks.frame then
       (["  Zig.enterFrame"], ["  Zig.leaveFrame"])
     else ([], [])
   -- Original call-group members pay once per entry, independently of their extracted loop
@@ -4738,7 +4768,7 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
       allocFields := allocs.map fun (i, n, _) => (i, n), blockTys := blockLoopTys allInsts,
       allInsts, brT := brTargets allInsts, repT := repTargets allInsts,
        retTy := f.ret, sourceName := f.name, fnName := leanName,
-       localsName := mangleField s!"{plain}Locals",
+       localsName := localsStructName leanName,
       exitName := mangleField s!"{plain}Exit", dialect := f.dialect,
       allocatorModel := f.allocatorModel, targetOs := f.targetOs, places := #[],
       mem := memFuncs.contains f.name, memFuncs, layouts := f.layouts,

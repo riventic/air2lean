@@ -32,12 +32,9 @@ def ring (q : Ptr) (C : Nat) (xs : List (BitVec 32)) : FAssn :=
   FAssn.ex fun buf : Ptr => FAssn.ex fun cap : BitVec 64 => FAssn.ex fun head : BitVec 64 =>
     FAssn.ex fun len : BitVec 64 => FAssn.ex fun items : List (BitVec 32) =>
       ⟪cap.toNat = C ∧ items.length = C ∧ head.toNat ≤ C - 1 ∧ len.toNat ≤ C ∧
-        xs = window items head.toNat len.toNat⟫ ⋆
+        len.toNat = xs.length ∧ xs = window items head.toNat len.toNat⟫ ⋆
       (up (pts q 8 ({ items := { ptr := buf, len := cap }, head := head, len := len } : Ring)) ⋆
         up (arr buf items))
-
--- the length of a window, where its start and its count are within the buffer
-attribute [local fsym_arith] length_window
 
 /-- The ring after a `push`, as an update of the walk's state at the return: the header with
 the count `len' = len + 1` and the cells with `v` written at `i`, the cell after the last item
@@ -57,7 +54,8 @@ theorem pushed_upd {q buf : Ptr} {cap head len len' i : BitVec 64} {items : List
     have hl : (window items head.toNat len.toNat).length = len.toNat :=
       length_window (by omega) (by omega)
     exact sep_lift.mpr ⟨by omega, ⟨buf, cap, head, len', items.set i.toNat v, sep_lift.mpr
-      ⟨⟨rfl, by rw [List.length_set]; exact hi, by omega, by omega, hp⟩, h⟩⟩⟩
+      ⟨⟨rfl, by rw [List.length_set]; exact hi, by omega, by omega,
+        by rw [List.length_append, hl]; exact hn', hp⟩, h⟩⟩⟩
 
 /-- The ring after a `pop`, as an update of the walk's state at the return: the header with the
 next front index `head'` (0 after the last cell) and the count `len' = len - 1`; the item is the
@@ -79,7 +77,7 @@ theorem popped_upd {q buf : Ptr} {cap head head' len len' : BitVec 64}
       length_window (by omega) (by omega)
     exact ⟨window items head'.toNat len'.toNat, sep_lift.mpr ⟨⟨hc, by omega⟩,
       ⟨buf, cap, head', len', items, sep_lift.mpr
-        ⟨⟨rfl, hi, by omega, by omega, rfl⟩, h⟩⟩⟩⟩
+        ⟨⟨rfl, hi, by omega, by omega, hl.symm, rfl⟩, h⟩⟩⟩⟩
 
 /-- **`push`** puts `v` at the back of a ring with room, around the end of the buffer; a full
 ring fails with `error.Full` and is unchanged. -/

@@ -28,9 +28,6 @@ open SpawnFailure.Group (flagA flagA_unshared KidA writeWorker_spec lift_l start
 
 namespace SpawnFailure.Pair
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Threads/Disjoint.lean`).
-attribute [local irreducible] Proto.WP
-
 /-- How a spawn of `writeWorker(x, w)` hands over its captured pointer: the `u32` at `x`. -/
 def transfer (x : Ptr) (ax : Nat) (w : BitVec 32) : Ptr → FTransfer :=
   fun _ => .owned (KidA x ax w false)

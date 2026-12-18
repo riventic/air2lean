@@ -14,7 +14,8 @@ namespace and the `Tally`'s mutex (here the `FutexImpl` record itself, there `mu
 statements over this case's translation, in the case's `WG` namespace (as
 `scripts/theorem-inventory.py`'s `derived_case` names them). The kernel-computed run
 (`waitGroup_completes`) is the public module's only. As there, the code equations of `dispatch`
-and `main` are stated before the instances, the others are field proofs.
+and `main` are stated before the instances, the others are field proofs. Edit the marked
+declarations in WaitGroup.lean and regenerate with `python3 scripts/gen-integrity.py write-instances`.
 -/
 
 open Zig Zig.Conc Zig.Full
@@ -63,14 +64,15 @@ abbrev tallyInit : Tally :=
     m := { impl := { state := { raw := 0 } } },
     n := 0 }
 
+-- BEGIN case instances
 theorem waitGroup_eq [Zig.Os.HasEnv] :
-    waitGroup = Threadsync.WG.ThreadWaitGroupCode.mainOf Tgt.task tallyInit
-    Thread_WaitGroup_startMany Thread_WaitGroup_wait (fun t => t.n) waitGroupExit.ret finWG
+    waitGroup = Threadsync.WG.ThreadWaitGroupCode.mainOf Tgt.task tallyInit Thread_WaitGroup_startMany
+    Thread_WaitGroup_wait (fun t => t.n) waitGroupExit.ret finWG
     (fun p => { (default : waitGroupLocals) with s := p }) (fun s => s.s) := by
   simp only [waitGroup, Threadsync.WG.ThreadWaitGroupCode.mainOf, pure_bind]
   rfl
 
-/-- `waitGroup`'s generated code in this profile. -/
+/-- `waitGroup`'s generated code is `Threadsync.WG.ThreadWaitGroupCode`'s. -/
 def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   M := mutex
   Ev := event
@@ -90,8 +92,7 @@ def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
           fin := fun | .ret => pure () | _ => throw .panic }
   startMany := Thread_WaitGroup_startMany
   startMany_eq _ _ := by
-    simp only [Thread_WaitGroup_startMany, Threadsync.WG.ThreadWaitGroupCode.startManyOf, bind_assoc,
-      pure_bind]
+    simp only [Thread_WaitGroup_startMany, Threadsync.WG.ThreadWaitGroupCode.startManyOf, bind_assoc, pure_bind]
     rfl
   FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
           fin := fun | .ret => pure () | _ => throw .panic }
@@ -120,6 +121,7 @@ def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   fin := finWG
   main := waitGroup
   main_eq := waitGroup_eq
+-- END case instances
 
 /-- **`threadsync.waitGroup` gives 2 under every schedule** in this profile. -/
 theorem waitGroup_spec [Zig.Os.HasEnv] (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
@@ -178,14 +180,15 @@ abbrev tallyInit : Tally :=
     m := { impl := { state := { raw := 0 } } },
     n := 0 }
 
+-- BEGIN case instances
 theorem waitGroup_eq [Zig.Os.HasEnv] :
-    waitGroup = Threadsync.WG.ThreadWaitGroupCode.mainOf Tgt.task tallyInit
-    Thread_WaitGroup_startMany Thread_WaitGroup_wait (fun t => t.n) waitGroupExit.ret finWG
+    waitGroup = Threadsync.WG.ThreadWaitGroupCode.mainOf Tgt.task tallyInit Thread_WaitGroup_startMany
+    Thread_WaitGroup_wait (fun t => t.n) waitGroupExit.ret finWG
     (fun p => { (default : waitGroupLocals) with s := p }) (fun s => s.s) := by
   simp only [waitGroup, Threadsync.WG.ThreadWaitGroupCode.mainOf, pure_bind]
   rfl
 
-/-- `waitGroup`'s generated code in this profile. -/
+/-- `waitGroup`'s generated code is `Threadsync.WG.ThreadWaitGroupCode`'s. -/
 def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   M := mutex
   Ev := event
@@ -205,8 +208,7 @@ def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
           fin := fun | .ret => pure () | _ => throw .panic }
   startMany := Thread_WaitGroup_startMany
   startMany_eq _ _ := by
-    simp only [Thread_WaitGroup_startMany, Threadsync.WG.ThreadWaitGroupCode.startManyOf, bind_assoc,
-      pure_bind]
+    simp only [Thread_WaitGroup_startMany, Threadsync.WG.ThreadWaitGroupCode.startManyOf, bind_assoc, pure_bind]
     rfl
   FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
           fin := fun | .ret => pure () | _ => throw .panic }
@@ -235,6 +237,7 @@ def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   fin := finWG
   main := waitGroup
   main_eq := waitGroup_eq
+-- END case instances
 
 /-- **`threadsync.waitGroup` gives 2 under every schedule** in this profile. -/
 theorem waitGroup_spec [Zig.Os.HasEnv] (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}

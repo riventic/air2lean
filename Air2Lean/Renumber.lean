@@ -1712,23 +1712,21 @@ theorem execFunc_cellFree (prog : Prog) {o : Oracle} (ho : Oracle.CellFree o) (f
   · have hflow := execBody_flow (c := ⟨prog, f, args, o, fun _ => none⟩) ho
       (cellFree_of_argsOk f _ _ h) (fun _ => rfl) f.body.toList (fun _ => none)
       (fun _ _ _ h => by cases h) (fun _ ha => ha) {}
-    have hk : ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) (StateT.run (do
-        let (e, frame) ← (execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {}
-        frame.blocks.forM Zig.free
-        match e with
-        | .ret v => pure v
-        | _ => StateT.lift stuck : MemM Value) m) :=
-      mok_bind' (Q := fun p => exitFree p.1) (fun m r hr => hflow m r hr) fun ⟨e, _⟩ he =>
-        mok_bind fun _ => by
-          cases e
-          · exact mok_lift rok_stuck
-          · exact mok_lift rok_stuck
-          · exact mok_pure he
-    by_cases ht : prog.entryTicked f.name = true
-    · simp only [execFunc, h, ht, ↓reduceIte]
-      exact mok_bind fun _ => hk
-    · simp only [execFunc, h, ht, Bool.false_eq_true, ↓reduceIte]
-      exact hk
+    -- The body's run, then any continuation that keeps an exit-free exit's value cell-free.
+    have hcore : ∀ K : Exit × Frame → MemM Value,
+        (∀ e fr, exitFree e → ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((K (e, fr)).run m)) →
+        ∀ m, OkR ((cellFree · = true) ∘ Prod.fst)
+          (((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {}
+            >>= K).run m) :=
+      fun _ hK => mok_bind' (Q := fun p => exitFree p.1) (fun m r hr => hflow m r hr)
+        fun p hp => hK p.1 p.2 hp
+    -- The entry tick and frame, the frees and the frame's release are unit steps around it.
+    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
+      simp only [execFunc, h, ht, hf, Bool.false_eq_true, ↓reduceIte] <;>
+      (repeat' (first
+        | refine hcore _ fun e _ he => ?_
+        | refine mok_bind fun _ => ?_)) <;>
+      cases e <;> first | exact mok_pure he | exact mok_lift rok_stuck
   · simp only [execFunc, h, Bool.false_eq_true, ↓reduceIte]
     exact mok_lift rok_stuck
 
@@ -1759,9 +1757,11 @@ theorem execFunc_rename {ρ : InstId → InstId} (hρ : Inj ρ) (prog : Prog) {o
         fun p hp => hK p.1 p.2 hp
     change (do
       if prog.entryTicked f.name then Zig.tick
+      if prog.framed f.name then Zig.enterFrame
       let (e, frame) ← (execBody (renCtx ρ ⟨prog, f, args, o, fun _ => none⟩)
         (renBody ρ f.body.toList) (fun _ => none)).run {}
       frame.blocks.forM Zig.free
+      if prog.framed f.name then Zig.leaveFrame
       match e with | .ret v => pure v | _ => StateT.lift stuck) = _
     rw [hs, key]
     · rfl

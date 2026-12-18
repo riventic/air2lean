@@ -1,3 +1,5 @@
+import ZigLean.Os.ClockKind
+
 /-!
 # The environment installed in `Zig.Mem` (E03)
 
@@ -23,11 +25,10 @@ inductive IoError where
   deriving DecidableEq, Repr
 
 /-- Environment operations. Results depend only on the supplied state, which is arbitrary.
-`monotonicNow` and `wallNow` are distinct observations (nanoseconds); only the monotonic
-clock carries an ordering contract. -/
+`clock s k` reads the clock `k` (nanoseconds; OSK-01's clocks) and is an operation like the
+others: it returns the next state, so two adjacent reads may differ (premise ENV-02). -/
 structure Ops (σ : Type) where
-  monotonicNow : σ → Nat
-  wallNow : σ → Int
+  clock : σ → Zig.Os.Clock → Nat × σ
   isOpen : σ → Handle → Bool
   /-- `.ok []` for a positive request means end of input. -/
   read : σ → Handle → Nat → Except IoError (List UInt8) × σ
@@ -49,14 +50,16 @@ inductive Req where
   | read (h : Handle) (max : Nat)
   | write (h : Handle) (bytes : List UInt8)
   | close (h : Handle)
+  /-- A read of the clock `k`. -/
+  | clock (k : Zig.Os.Clock)
   deriving DecidableEq, Repr
 
 abbrev Hist := List Req
 
-/-- No handle is open; reads and writes fail with `inputOutput`. The default host. -/
+/-- No handle is open; reads and writes fail with `inputOutput`; every clock reads 0. The
+default host. -/
 def Ops.closedAll : Ops Hist where
-  monotonicNow _ := 0
-  wallNow _ := 0
+  clock hist _ := (0, hist)
   isOpen _ _ := false
   read hist _ _ := (.error .inputOutput, hist)
   write hist _ _ := (.error .inputOutput, hist)

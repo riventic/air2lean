@@ -76,9 +76,14 @@ Every memory/concurrent loop-body invocation starts with `Zig.tick`, including a
 that exits immediately. Each original recursive memory/concurrent member also ticks at
 function entry, even when it takes its base branch. An extracted loop helper is not another
 original recursive member. Pure functions and their slice views remain unticked. A tick
-advances the actual memory counter; exact certificates retain this field. The existing
-recursive-memory stack-budget exclusion remains an exclusion, not a newly certified case.
-Ticks alone establish no cost bound: a bound additionally requires a proof with the relevant
+advances the actual memory counter; exact certificates retain this field. Each original
+recursive member in `Zig.MemM` (memory, not concurrent) also charges its frame to the running
+thread's stack budget after the entry tick (`Zig.enterFrame`, a `.stackOverflow` past the budget)
+and releases it after its stack blocks (`Zig.leaveFrame`); a panic leaves it charged. The
+emitter and `Sem.execFunc` read this from the same `Program.framed` (the `frame` field of
+`Program.tickPolicy`), so a certificate states it with the other policy bits (`frame_<fn>`).
+The charge ties a model overflow to the recursion depth; it is no bound on the native frame
+(premise STK-01). Ticks alone establish no cost bound: a bound additionally requires a proof with the relevant
 resources. These rules implement the maintainer's A/1a decision recorded on
 [PR #510](https://github.com/riventic/air2lean/pull/510#issuecomment-6284852746).
 
@@ -152,7 +157,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Pointer arithmetic and slices | `ptr_add`/`ptr_sub`, `ptr_elem_ptr`/`slice_elem_ptr`, `ptr_elem_val`, `slice_elem_val`, `slice_len`, `slice_ptr`; slice parameters | `Zig.ptrProject p (·.elem size i)` (`·.elemSub`), `Zig.load … (p.elem size i)`, `Zig.checkIndex` then the item load; `Zig.Slice` | normalization; an item projection by zero bytes is `pure p` (`ptrProject_elem_zero`) | **done** for functions in `Zig.MemM` (plain slices: no sentinel, `volatile`, `allowzero`); slicing (`slice`, `array_to_slice`), `@memset`/`@memcpy`/`@memmove`, `@fieldParentPtr` and slice field pointers in `Sem` (§Bulk memory, slicing and parent pointers of `Air2Lean/Sem.lean`; the certificates still exclude slicing, whose bounds the translator checks from the operand's definition, and `for`-length checks); `slice_elem_ptr`, and items of an array or vector pointer, check their index against the item count on both sides (`Zig.checkIndex`; `Sem.checkCount`, which a constant in-range index normalizes away, as the translator omits it) |
 | Pure-function slices | a `[]const T` parameter of a function without memory | an `Array` that the caller read (`Zig.readSlice`); `Zig.index`, `Zig.len` | a view ([§Pure-function slices](#pure-function-slices)): `_view` by normalization, `_step` up to read entries | **done** for integer and `bool` items, a function that reads memory only through its slices and calls only panic handlers; its callers are excluded |
 | Optionals and error unions | `is_null`/`is_non_null`, `optional_payload`, `wrap_optional`, `is_err`/`is_non_err`, `unwrap_errunion_payload`/`_err`, `wrap_errunion_payload`/`_err`, `try`; their constants | `Option α`, `Except Zig.ErrName α`; `Zig.optPayload`, `Zig.isErr`, `Zig.unwrapPayload`, `Zig.unwrapErr`; `try` a `match` | normalization: the generated value encoded (`Value.ofOpt`, `Value.ofExcept`) and one lemma per operation (`optGet_ofOpt`, …) | **done** as values (registers, returns, calls) for payloads that are integers, `bool` or `void`; not pointer optionals, not in memory (`is_null_ptr`, `optional_payload_ptr`, …), not as parameters yet |
-| Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done** for pure functions; memory callers get `_sound` only; a recursive memory clique is excluded (its frame charge `Zig.enterFrame`, STK-01, is not AIR) |
+| Direct calls | `call` of a function in the program | `Zig.call`/`Zig.callM`/`Zig.callR`; a recursion clique is `mutual … partial_fixpoint` | fixpoint: `gen_fixpoint`; completeness by `fixpoint_induct` | **done** for pure functions; memory callers get `_sound` only; a recursive memory clique charges its frame in both (`Program.framed`: `Zig.enterFrame`/`Zig.leaveFrame`, STK-01) |
 | Loops | `loop`/`repeat` | a separate `f.loop<n>` definition under `Zig.loop` with an `f.again<n>` predicate | loop commutation ([§Loops](#loops)) | **done** (`loop_comm` in `Zig.MemM`, `loop_comm_pure` in `Zig.M`) |
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | normalization: the semantics allocates at the `alloc`, which is equal when only `arg`, `dbg_stmt` and other `alloc`s come before it ([§Locals](#locals)) | **done** (allocated before any effect, at the top level) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
@@ -361,7 +366,7 @@ rewriting; so is the tag vocabulary: `normalizeCanonical` reads a Zig 0.17.1 fun
 | 4 `argRanks` | part of `decode` (the function before has no meaning in `Sem`: `.arg` reads runtime slots) | stays trusted; `argViolations` checks the result natively |
 | 6 `renumber`, live IDs and operands | equality, for every injective renaming, argument list and full memory, under every call oracle that keeps `Oracle.CellFree` (the program's own `run` and `runOn` do) | one generic kernel theorem (`Renumber.execFunc_rename`) plus native per-function binding evidence (`CanonCertificate.renumberBound`, [below](#generic-renaming-theorem-and-native-binding)); an arbitrary oracle can manufacture a caller's register-cell ID, so the contract is needed ([audit regression](../tests/roadmap/air-semantics/RenumberOracle.lean)) |
 | final debug-definition IDs within 6 `renumber` | equality, for every oracle, argument list and full memory | one generic kernel theorem plus native per-item binding evidence; live IDs, operands and targets remain unchanged |
-| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` and a duplicate of two pointers past an instruction that may change the memory: no theorem; `x <= x + y` is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
+| 3 `dropTrueChecks` | `0 <= x`: refinement (`⊑`), no equality. A duplicate comparison with only still instructions between, or with an operand that is no pointer (an integer constant, or an instruction whose static type is no plain pointer) past any instruction: equality. `x <= x + y` after its `add`, with `x`'s static type unsigned at the `add`'s type: equality. `x <= x + y` with `x` signed and a duplicate of two pointers past an instruction that may change the memory: no theorem; the first is in none of the three relations for every value, and a pointer duplicate is dropped only where both comparisons read one memory ([below](#dropping-a-check-that-is-true)) | for `0 <= x`, one generic kernel theorem for comparisons that are true in every environment (`TrueCheck.execFunc_trueCheck`) plus the native binding `CanonCertificate.zeroLeBound`, which takes the rewrite off a function's `trusted-Canon` line where it holds (the function before is stuck only for an `x` that is no integer of the constant's width, which Sema's typing excludes); for a duplicate and `x <= x + y`, `DupCheck.execFunc_dupTyped` (the walk with the environment typing `Drop.EnvT`, `Walk.execFunc_walk_inv`) plus `CanonCertificate.dupBound`; every other drop stays trusted ([audit](architecture-audit/canon-true-checks.md)) |
 | 2 `itemReads` | no equality: the rewrite folds only a `load` directly after its item pointer (a fold further away moved the pointer's index check), and even then the function before forms the item pointer (`Zig.ptrProject`: `.illegal` for a base outside its block) where the folded `ptr_elem_val` does not ([kernel-checked counterexamples](../tests/roadmap/air-semantics/CanonDrop.lean), [audit](architecture-audit/canon-drop-rewrites.md)). What holds is the refinement that admits illegal behaviour before (`≼`, [below](#the-refinement-that-admits-illegal-behaviour-before)) | one generic kernel theorem (`Drop.execFunc_drop_ub`, over the steps `Sem.itemRead_ptr_ub` and `Sem.itemRead_slice_ub`) plus the native obligation `Drop.dropOk .ub` ([below](#generic-drop-theorems-and-native-binding)), for the two pointer patterns with nothing between the pointer and its `load`; the rewrite stays trusted |
 | the debug instructions that a dropping rewrite removes | equality, for every oracle, argument list and full memory | one generic kernel theorem (`Drop.execFunc_dropDebug`) plus the native obligation `Drop.dropOk .eq` ([below](#generic-drop-theorems-and-native-binding)) |
 | 5 `dropDeadAllocPlaceholders` | refinement: the function after has every behaviour of the function before (`⊑`). No equality: `Sem` gives the address-0 placeholder no meaning, so the function before is stuck where it runs one ([kernel-checked](../tests/roadmap/air-semantics/CanonDrop.lean)) | one generic kernel theorem (`Drop.execFunc_drop_le`) plus the native obligation `Drop.dropOk .le`; the rewrite stays trusted until the placeholder has a meaning ([below](#generic-drop-theorems-and-native-binding)) |
@@ -619,7 +624,8 @@ rejected by `dropOk` (a control in `CanonDrop.lean`).
 
 The refinement is not an equality and cannot be one. `Sem` gives the placeholder no meaning (an
 integer is no pointer operand), so a function is stuck where it runs one, and the function after
-the drop is not (`CanonDrop.placeholder_not_equal`, for every program, oracle and memory). In
+the drop is not (`CanonDrop.placeholder_not_equal`, for every program in which the function
+charges no stack frame, oracle and memory). In
 practice the function before `dropDeadAllocPlaceholders` is stuck on every path through a
 placeholder, where the refinement says nothing. So the theorem shows that the rewrite changes
 nothing else, and the placeholder's own meaning (no code: Liveness marks it unused) stays
@@ -862,8 +868,9 @@ check of `x`, then the first comparison in `S` with the same operation and opera
 type (`y`; a comparison at a vector type is lane-wise), the
 instructions `Q` between `y` and its check (`TrueCheck.between`), the check in `S`, and a rest
 that names neither: `y` and its check go. The proof carries what the run knows past the
-instructions between: `x` is bound to the comparison's value `v`, and the comparison has the value
-`v` on the memory (`DupCheck.Known`; a still step keeps both); once the check of `x` has passed,
+instructions between: `x` is bound to the comparison's value `v` (or `v` is `true`, for
+`x <= x + y` after its `add`, which binds no comparison), and the comparison has the value `v` on
+the memory (`DupCheck.Known`; a still step keeps both); once the check of `x` has passed,
 `v` is `true` (`DupCheck.checkOf_ok`: the `else` body panics). At `y`, the comparison has the
 value `true`, and `TrueCheck.execBody_dropCheck` drops the check. `DupCheck.execFunc_dup` is the
 result in `=`, for every function, every `S` with `Walk.keeps`, argument list, memory and oracle.
@@ -912,18 +919,25 @@ empty block, an inline block with a call, a `slice_len`), compared before it and
 it too, and rejects one whose instruction between binds the operand or the comparison again, a
 pointer duplicate past a call, and one whose operand's ID is bound at a pointer type as well.
 
-Not covered, and rejected by the binding: `x <= x + y`, a duplicate whose operands are both
-pointers, or constants other than integers (an enum tag, a float), past an instruction that may
-change the memory (a call, a store, or a load, which records its access in the memory), and a
-`0 <= x` whose comparison and check are separated by an instruction that is not
-`TrueCheck.between`. The first is true only after what ran before it, and only for operands of
-one signedness: `Sem`'s `add` takes its operands at the width of its type whatever their
-signedness, and the comparison takes its sign and width from the static type of its first
-operand (`Sem.cmpTy?`, decision 2026-12-17; before it the value's sign, audit finding 2), so it
-holds for an `x` of an unsigned type with the `add` at that type, past an `add` that returned:
-the recorded types (`Drop.EnvT`, which `Walk.execFunc_walk_inv` carries) suffice, and no value
-typing of `Sem` is needed. Its binding is not built yet. A pointer duplicate past a call is not
-even `≼` (`CanonCheck.lean`, `dup_not_ub`).
+`x <= x + y` is true only after what ran before it, and only for operands of one signedness:
+`Sem`'s `add` takes its operands at the width of its type whatever their signedness, and the
+comparison takes its sign and width from the static type of its first operand (`Sem.cmpTy?`,
+decision 2026-12-17; before it the value's sign, audit finding 2). So it holds for an `x` whose
+static type compares unsigned at the width of an unsigned `add` with an overflow check
+(`DupCheck.addLe`), after that `add` returned: the recorded types (`Drop.EnvT`, which
+`Walk.execFunc_walk_inv` carries) suffice, and no value typing of `Sem` is needed
+(`DupCheck.evalMem_addLe`). The `add` takes the place of the first comparison: `dupTail` drops
+the comparison and its check past any instruction that binds neither `x` nor the sum
+(`DupCheck.execBody_addHead`), and `execFunc_dupTyped` covers both drops in one walk
+(`DupCheck.typedHead`), an equality that `dupBound` binds (0.15.2 `slices.copyWithin`).
+
+Not covered, and rejected by the binding: `x <= x + y` with `x` signed (`CanonCheck.add_not_ub`'s
+function, which the rewrite drops: it reads only the `add`'s type), a duplicate whose operands
+are both pointers, or constants other than integers (an enum tag, a float), past an instruction
+that may change the memory (a call, a store, or a load, which records its access in the memory),
+and a `0 <= x` whose comparison and check are separated by an instruction that is not
+`TrueCheck.between`. A pointer duplicate past a call is not even `≼` (`CanonCheck.lean`,
+`dup_not_ub`).
 
 ### How SEM-06 shrinks
 
@@ -959,14 +973,14 @@ translation of its golden AIR (`tests/golden/<ex>/air`); the certificate is comm
 | `errors` | `parseDigit` (an error-union return), `digitOrZero` (a call, `is_non_err`, both unwraps) | `_eq` |
 | `options` | `find` (a slice parameter, an optional return) | `_view`, `_step` up to reads |
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
-| `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call) | `_run`; `sumTo`: `_sound` |
+| `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run`; `sumTo`, `addDown`: `_sound` |
 | `threads` | `writeFlag` (memory) | `_run` |
 | `vectors` | `sMod`, `sRem` | `_run` |
 | `iogroup` | `debug.assert` | `_run` |
 | `asm`, `atomics`, `floatconv`, `floats`, `variants` | — | — |
 
-23 of the 124 functions of these 13 examples certify (phase 2: 19; `basic.sum`, `errors.parseDigit`,
-`errors.digitOrZero` and `options.find` are new). Every other function is listed in its certificate
+24 of the 124 functions of these 13 examples certify (phase 2: 19; `basic.sum`, `errors.parseDigit`,
+`errors.digitOrZero` and `options.find` are new, then `pointers.addDown` with the stack frame). Every other function is listed in its certificate
 with the first reason found:
 
 | Reason | Functions |
@@ -979,7 +993,6 @@ with the first reason found:
 | a function with a slice parameter that calls a function (`errors.sumDigits`, `options.findOr`, `options.firstIndexPlusOne`) | 3 |
 | an operand outside the fragment (`asm.divmod`: a local whose address is taken by an `asm` output) | 1 |
 | a load of a type outside the fragment (a struct) | 1 |
-| a recursive function that uses memory (`Zig.enterFrame`) | 1 |
 
 The slices example has no committed certificate (its golden AIR mixes Zig versions); its Zig
 0.15.2 files certify `at`, `bumpAt`, `prevItem`, `second` (pointer arithmetic, item loads),
@@ -1226,8 +1239,8 @@ Ordered by the functions they unlock in the committed examples:
    (`slice`) once the semantics states the bounds the translator checks.
 5. **Raw-AIR certificates** ([§Canonicalization](#canonicalization-v02)), with the placement
    obstruction of [§Locals](#locals) for `forwardReadOnlyCopies`.
-6. **Completeness for memory callers** and the stack budget for recursive memory cliques
-   (`pointers.addDown`); `pointers.sumTo` has `_sound` only.
+6. **Completeness for memory callers**: `pointers.sumTo` and `pointers.addDown` have `_sound`
+   only.
 7. **Floats and vectors** (`Zig.Float` primitives, lane-wise operations).
 8. **Concurrency**: a step relation over `Zig.ConcM` (atomics, threads, futex); then the
    `Thread.*` and `Io.*` functions that the 25 concurrent exclusions are.

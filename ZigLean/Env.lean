@@ -4,15 +4,33 @@ import ZigLean.Env.Host
 # Selected environment-operation interface (E03)
 
 A boundary for handle-based reads/writes, partial success, enumerated errors, cleanup and
-two distinct clocks. `Zig.Mem` carries one installed `Host`; translated code reaches it only
-through the registry-bound Linux primitives of `ZigLean/Env/Linux.lean` (ENV-03), never
-through a built-in call. Every environment-dependent result is a field of `Ops` over an
+clock reads. `Zig.Mem` carries one installed `Host`; translated code reaches it only through
+the registry-bound Linux primitives of `ZigLean/Env/Linux.lean` (ENV-03), never through a
+built-in call. Every environment-dependent result is a field of `Ops` over an
 arbitrary state `σ`; `σ` may hold an oracle stream, so the model fixes no host behavior.
 `Contract` is the only knowledge a client gets about those results. No correspondence to
 an operating system, CPython or browser host import is claimed; see
 `docs/env-boundaries.md`.
 -/
 namespace Zig.Env
+
+/-- The state after the request `r` (a clock read included). -/
+@[simp] def Ops.next {σ : Type} (ops : Ops σ) (s : σ) : Req → σ
+  | .read h max => (ops.read s h max).2
+  | .write h bytes => (ops.write s h bytes).2
+  | .close h => ops.close s h
+  | .clock k => (ops.clock s k).2
+
+/-- No monotone clock reads less at `s'` than at `s`. -/
+def Ops.ClockLe {σ : Type} (ops : Ops σ) (s s' : σ) : Prop :=
+  ∀ k : Zig.Os.Clock, k.monotone = true → (ops.clock s k).1 ≤ (ops.clock s' k).1
+
+theorem Ops.ClockLe.refl {σ : Type} (ops : Ops σ) (s : σ) : ops.ClockLe s s :=
+  fun _ _ => Nat.le_refl _
+
+theorem Ops.ClockLe.trans {σ : Type} {ops : Ops σ} {s₁ s₂ s₃ : σ} (h₁ : ops.ClockLe s₁ s₂)
+    (h₂ : ops.ClockLe s₂ s₃) : ops.ClockLe s₁ s₃ :=
+  fun k hk => Nat.le_trans (h₁ k hk) (h₂ k hk)
 
 /-- The selected contract on an open handle. Behavior on closed handles is unconstrained;
 the `World` wrappers below turn such uses into faults instead. -/
@@ -31,9 +49,8 @@ structure Contract {σ : Type} (ops : Ops σ) (errors : List IoError) : Prop whe
     ops.isOpen (ops.write s h buf).2 h' = ops.isOpen s h'
   closeReleases : ∀ s h, ops.isOpen s h = true → ops.isOpen (ops.close s h) h = false
   closeFrame : ∀ s h h', h' ≠ h → ops.isOpen (ops.close s h) h' = ops.isOpen s h'
-  readMonotone : ∀ s h max, ops.monotonicNow s ≤ ops.monotonicNow (ops.read s h max).2
-  writeMonotone : ∀ s h buf, ops.monotonicNow s ≤ ops.monotonicNow (ops.write s h buf).2
-  closeMonotone : ∀ s h, ops.monotonicNow s ≤ ops.monotonicNow (ops.close s h)
+  /-- ENV-02: no request, a clock read included, makes a monotone clock read less later. -/
+  clockMonotone : ∀ s r, ops.ClockLe s (ops.next s r)
 
 /-- Client-side faults: a use or second close of a non-open handle, or a write result
 outside the contract (Zig's `writeAll` would loop forever or slice out of bounds). -/
@@ -93,26 +110,24 @@ quantify over every contracted `Ops Hist` cover every contracted `Ops σ`. -/
 
 /-- The state that `ops` reaches from `s0` after the requests `hist`, in order. -/
 def Ops.stateAfter {σ : Type} (ops : Ops σ) (s0 : σ) (hist : Hist) : σ :=
-  hist.foldl (fun s r => match r with
-    | .read h max => (ops.read s h max).2
-    | .write h bytes => (ops.write s h bytes).2
-    | .close h => ops.close s h) s0
+  hist.foldl ops.next s0
 
 /-- `ops` from `s0`, with the request history as the state. -/
 def Ops.replay {σ : Type} (ops : Ops σ) (s0 : σ) : Ops Hist where
-  monotonicNow hist := ops.monotonicNow (ops.stateAfter s0 hist)
-  wallNow hist := ops.wallNow (ops.stateAfter s0 hist)
+  clock hist k := ((ops.clock (ops.stateAfter s0 hist) k).1, hist ++ [.clock k])
   isOpen hist := ops.isOpen (ops.stateAfter s0 hist)
   read hist h max := ((ops.read (ops.stateAfter s0 hist) h max).1, hist ++ [.read h max])
   write hist h bytes := ((ops.write (ops.stateAfter s0 hist) h bytes).1, hist ++ [.write h bytes])
   close hist h := hist ++ [.close h]
 
 @[simp] theorem Ops.stateAfter_append {σ : Type} (ops : Ops σ) (s0 : σ) (hist : Hist) (r : Req) :
-    ops.stateAfter s0 (hist ++ [r]) = match r with
-      | .read h max => (ops.read (ops.stateAfter s0 hist) h max).2
-      | .write h bytes => (ops.write (ops.stateAfter s0 hist) h bytes).2
-      | .close h => ops.close (ops.stateAfter s0 hist) h := by
+    ops.stateAfter s0 (hist ++ [r]) = ops.next (ops.stateAfter s0 hist) r := by
   simp [Ops.stateAfter, List.foldl_append]
+
+/-- A request of the replay appends it to the history. -/
+@[simp] theorem Ops.replay_next {σ : Type} (ops : Ops σ) (s0 : σ) (hist : Hist) (r : Req) :
+    (ops.replay s0).next hist r = hist ++ [r] := by
+  cases r <;> rfl
 
 /-- The replay's results are the original's, at the replayed state. -/
 theorem replay_state {σ : Type} (ops : Ops σ) (s0 : σ) (hist : Hist) (h : Handle) (buf : List UInt8) :
@@ -124,7 +139,7 @@ theorem replay_state {σ : Type} (ops : Ops σ) (s0 : σ) (hist : Hist) (h : Han
 /-- The contract survives the replay. -/
 theorem Contract.replay {σ : Type} {ops : Ops σ} {errors : List IoError} (hc : Contract ops errors)
     (s0 : σ) : Contract (ops.replay s0) errors := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro s h max bytes s' ho hr
     simp only [Ops.replay, Prod.mk.injEq] at ho hr
     exact hc.readBound _ h max bytes _ ho (Prod.ext hr.1 rfl)
@@ -149,14 +164,21 @@ theorem Contract.replay {σ : Type} {ops : Ops σ} {errors : List IoError} (hc :
   · intro s h h' hne
     simp only [Ops.replay]
     simpa using hc.closeFrame _ h h' hne
-  · intro s h max
-    simp only [Ops.replay]
-    simpa using hc.readMonotone _ h max
-  · intro s h buf
-    simp only [Ops.replay]
-    simpa using hc.writeMonotone _ h buf
-  · intro s h
-    simp only [Ops.replay]
-    simpa using hc.closeMonotone _ h
+  · intro hist r k hk
+    rw [Ops.replay_next]
+    simpa only [Ops.replay, Ops.stateAfter_append] using
+      hc.clockMonotone (ops.stateAfter s0 hist) r k hk
+
+/-- The default host meets the contract: no handle is open, and its clocks read 0. -/
+theorem closedAll_contract (errors : List IoError) : Contract Ops.closedAll errors where
+  readBound := by intro s h max bytes s' ho; simp [Ops.closedAll] at ho
+  readError := by intro s h max e s' ho; simp [Ops.closedAll] at ho
+  readFrame := by intro s h max h' ho; simp [Ops.closedAll] at ho
+  writeProgress := by intro s h buf n s' ho; simp [Ops.closedAll] at ho
+  writeError := by intro s h buf e s' ho; simp [Ops.closedAll] at ho
+  writeFrame := by intro s h buf h' ho; simp [Ops.closedAll] at ho
+  closeReleases := by intro s h ho; simp [Ops.closedAll] at ho
+  closeFrame := by intro s h h' _; rfl
+  clockMonotone := by intro s r k _; cases r <;> simp [Ops.next, Ops.closedAll]
 
 end Zig.Env

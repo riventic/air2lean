@@ -7,6 +7,7 @@ import ZigLean.Sep.AllocSpec.Ops
 import ZigLean.Sep.AllocSpec.Norm
 import ZigLean.Range
 import ZigLean.Bit
+import ZigLean.Sep.Full.AutoReport
 
 /-!
 # The rule library of the full-state symbolic executor (`fsym`, `docs/proof-automation.md`)
@@ -233,9 +234,15 @@ theorem AddrOf.region {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Arra
     (hpb : p.block = some b) (hpos : 0 < bs.size) : AddrOf b A (up (regionIn p A S K a bs)) :=
   AddrOf.bytes hpb fun _ hr => ⟨S, K, bs, hpos, hr.2.2⟩
 
+/-- Nonempty owned bytes of any kind (a stack local, a `[]const u8` argument that may be a
+constant global): their block's address. -/
+theorem AddrOf.bytesAt {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    (hpb : p.block = some b) (hpos : 0 < bs.size) : AddrOf b A (up (bytesAt p A S K bs)) :=
+  AddrOf.bytes hpb fun _ hr => ⟨S, K, bs, hpos, hr⟩
+
 end Providers
 
-attribute [fsym_provider] AddrOf.known AddrOf.region Reaches.share Reaches.bauth
+attribute [fsym_provider] AddrOf.known AddrOf.region AddrOf.bytesAt Reaches.share Reaches.bauth
 
 /-! ## Providers over the whole precondition
 
@@ -960,7 +967,7 @@ theorem run_throw' {σ α : Type} (e : Error) (s : σ) : (throw e : StateT σ Re
 theorem result_throw_bind {α β : Type} (e : Error) (f : α → Result β) : (throw e : Result α) >>= f = throw e :=
   rfl
 
-attribute [fsym_norm] run_ite' run_throw' result_throw_bind lift_bind lift_ite lift_optPayload_some Option.elim_none Option.elim_some
+attribute [fsym_norm] run_ite' run_throw' result_throw_bind lift_ite lift_optPayload_some Option.elim_none Option.elim_some
   Zig.call StateT.run_monadLift StateT.run_lift liftM monadLift MonadLift.monadLift StateT.run_get StateT.run_modify
 
 /-- A store of `undefined` is the store of its undefined bytes (the byte rules execute it). -/
@@ -985,13 +992,102 @@ theorem unwrapErr_error {α : Type} (e : ErrName) : Zig.unwrapErr (.error e : Ex
 theorem elemOf_zero (p : Ptr) (size : Nat) {w : Nat} : p.elemOf size (0 : BitVec w) = p := by
   simp [Ptr.elemOf, Ptr.add]
 
-attribute [fsym_norm] StateT.run'_eq StateT.run_bind StateT.run_pure Norm.run_callM Norm.run_callR
+attribute [fsym_norm] StateT.run'_eq StateT.run_pure Norm.run_callM Norm.run_callR
   Norm.run_liftM Norm.run_liftR Norm.run_ite Norm.ite_bind Norm.run_throw Norm.throw_bind
   Norm.lift_pure Norm.lift_throw Norm.sub_zero Norm.elem_zero elemOf_zero Ptr.elemOf_64
   Norm.run_get Norm.run_modify
-  Norm.add_zero_ptr bind_assoc pure_bind map_pure bind_map_left map_bind Norm.beq_true_iff
+  Norm.add_zero_ptr pure_bind map_pure Norm.beq_true_iff
   bind_pure_unit Zig.isNonErr Zig.isErr Bool.not_false Bool.not_true Bool.false_eq_true
   Norm.isSome_ite Norm.elim_bind unwrapPayload_ok unwrapErr_error
+
+/-! ### Rewrites that keep the instruction names of generated code (P08, residual-air-site)
+
+The translator binds each command's result to `i<id>` (`_i<id>` when unused), the canonical ID
+of its AIR instruction. The rewrites of the program normal form that rebind a continuation
+(`StateT.run_bind`, `lift_bind`, `bind_assoc`, `bind_map_left`, `map_bind`) are simprocs that give the new
+binder the generated name of the continuation that receives its value, so a residual goal's
+command keeps its instruction (`Report.record`, `docs/counterexamples.md` §Residual goals) and
+the walk's results are named `i<id>`. Each proof is the lemma's; only a binder name differs,
+so the rewrite is the lemma's up to α-equivalence. A binder that no generated binder names
+keeps the lemma's name: the report then has no instruction, never another one. -/
+
+open Report (instBinder? packsBound)
+
+open Lean Meta Simp in
+/-- `e` rewritten by the equation `lem` (from left to right, the match at simp's `instances`
+transparency, instance arguments synthesized), the continuation binder of the result
+(`x >>= fun _ => …`) named `n` when `n` is a generated instruction binder. -/
+def rewriteNaming (lem : Name) (e : Expr) (n : Name) : SimpM Step := do
+  let thm ← mkConstWithFreshMVarLevels lem
+  let (xs, bis, ty) ← forallMetaTelescopeReducing (← inferType thm)
+  let some (_, lhs, rhs) := ty.eq? | return .continue
+  unless ← withTransparency .instances (isDefEq lhs e) do return .continue
+  for x in xs, bi in bis do
+    if bi.isInstImplicit && !(← x.mvarId!.isAssigned) then
+      let some inst ← synthInstance? (← inferType x) | return .continue
+      unless ← isDefEq x inst do return .continue
+  let pf ← instantiateMVars (mkAppN thm xs)
+  if pf.hasExprMVar || pf.hasLevelMVar then return .continue
+  let rhs ← instantiateMVars rhs
+  let rhs := match instBinder? n, rhs with
+    | some _, .app f (.lam _ t b bi) =>
+      if rhs.isAppOfArity ``Bind.bind 6 then .app f (.lam n t b bi) else rhs
+    | _, _ => rhs
+  return .visit { expr := rhs, proof? := some pf }
+
+open Lean in
+/-- The binder of a continuation `fun n => …` (anonymous otherwise). -/
+def contBinder (f : Expr) : Name :=
+  match f.consumeMData with
+  | .lam n _ _ _ => n
+  | _ => .anonymous
+
+open Lean Meta Simp in
+/-- `StateT.run (x >>= f) s`: the pair's binder takes `f`'s. -/
+simproc [fsym_norm] runBindNaming (StateT.run (_ >>= _) _) := fun e => do
+  unless e.isAppOfArity ``StateT.run 5 do return .continue
+  let x := (e.getArg! 3).consumeMData
+  unless x.isAppOfArity ``Bind.bind 6 do return .continue
+  rewriteNaming ``StateT.run_bind e (contBinder (x.getArg! 5))
+
+open Lean Meta Simp in
+/-- `StateT.lift (x >>= g)`: the lifted result's binder takes `g`'s. -/
+simproc [fsym_norm] liftBindNaming (StateT.lift (_ >>= _)) := fun e => do
+  unless e.isAppOfArity ``StateT.lift 5 do return .continue
+  let x := (e.getArg! 4).consumeMData
+  unless x.isAppOfArity ``Bind.bind 6 do return .continue
+  rewriteNaming ``lift_bind e (contBinder (x.getArg! 5))
+
+open Lean Meta Simp in
+/-- `(x >>= f) >>= g`: the result of `x` keeps `f`'s generated name, else, when `f` only packs it
+with a state (`fun a => pure (a, s)`: a `StateT.run` step), takes `g`'s. A continuation that
+drops or recomputes the value (`fun _ => pure (c, s)`) gives no name. -/
+simproc [fsym_norm] bindAssocNaming ((_ >>= _) >>= _) := fun e => do
+  unless e.isAppOfArity ``Bind.bind 6 do return .continue
+  let x := (e.getArg! 4).consumeMData
+  unless x.isAppOfArity ``Bind.bind 6 do return .continue
+  let f := (x.getArg! 5).consumeMData
+  let nf := contBinder f
+  let n := match instBinder? nf, f with
+    | some _, _ => nf
+    | none, .lam _ _ b _ => if packsBound b then contBinder (e.getArg! 5) else .anonymous
+    | none, _ => .anonymous
+  rewriteNaming ``bind_assoc e n
+
+open Lean Meta Simp in
+/-- `(h <$> x) >>= g`: the result of `x` takes `g`'s binder. -/
+simproc [fsym_norm] bindMapNaming ((_ <$> _) >>= _) := fun e => do
+  unless e.isAppOfArity ``Bind.bind 6 do return .continue
+  unless (e.getArg! 4).consumeMData.isAppOfArity ``Functor.map 6 do return .continue
+  rewriteNaming ``bind_map_left e (contBinder (e.getArg! 5))
+
+open Lean Meta Simp in
+/-- `h <$> (x >>= g)`: the result of `x` keeps `g`'s binder. -/
+simproc [fsym_norm] mapBindNaming (_ <$> (_ >>= _)) := fun e => do
+  unless e.isAppOfArity ``Functor.map 6 do return .continue
+  let x := (e.getArg! 5).consumeMData
+  unless x.isAppOfArity ``Bind.bind 6 do return .continue
+  rewriteNaming ``map_bind e (contBinder (x.getArg! 5))
 
 theorem add_lit {n : Nat} {a b : BitVec n} {safe : Bool} (h : decide (a.toNat + b.toNat < 2 ^ n) = true) :
     Zig.add false a b safe = pure (a + b) :=
