@@ -475,6 +475,7 @@ FIXTURES = [
         ("error_ints_w8", "ErrorInts", "ErrorIntsW8", "error_ints.", "0.16.0", ("0.16.0", "0.17.1", "0.15.2")),
         ("runtime_lanes", "RuntimeLanes", "RuntimeLanes", "runtime_lanes.", "0.15.2", ("0.15.2",)),
         ("float_lanes", "FloatLanes", "FloatLanes", "float_lanes.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")),
+        ("float_lanes_aarch64", "FloatLanes", "FloatLanesArray", "float_lanes.", "0.17.1", ("0.17.1",)),
         ("float_bits", "FloatBits", "FloatBits", "float_bits.", "0.16.0", ("0.16.0",)),
         ("lane_shapes", "LaneShapes", "LaneShapes", "lane_shapes.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
@@ -512,6 +513,7 @@ class Case:
     family: str | None = None
     host: str | None = None
     namespaced: bool = False
+    stream: str = "Gen"
 
 
 def git_files(*patterns):
@@ -682,7 +684,7 @@ def enrolled_families():
     return families
 
 
-def case_api(family, version, host):
+def case_api(family, version, host, stream="Gen"):
     label = f"{family} {version} {host}"
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version or ""):
         raise ValueError(f"{label}: unsupported version spelling")
@@ -692,16 +694,43 @@ def case_api(family, version, host):
     host = "H_" + host.encode("ascii").hex()
     version = "V" + version.replace(".", "_")
     family = family[0].upper() + family[1:]
-    return f"Proofs/{family}/Gen/{version}/{host}/Gen.lean", f"{family}.Gen.{version}.{host}"
+    return f"Proofs/{family}/{stream}/{version}/{host}/Gen.lean", f"{family}.{stream}.{version}.{host}"
+
+
+def open_module(family):
+    return f"Proofs/{family[0].upper() + family[1:]}/Open.lean"
+
+
+def open_profiles(enrolled):
+    """A public Open module enrolls the interface export for every supported compiler.
+    Derive the inputs independently of the outputs and the available AIR directories."""
+    for family in sorted(enrolled):
+        public = open_module(family)
+        if (ROOT / public).is_file():
+            for v in json.loads((ROOT / "compatibility.json").read_text())["zig"]["versions"]:
+                yield family, v["version"], "linux", public
+
+
+def open_cases(enrolled):
+    for family, version, host, public in open_profiles(enrolled):
+        rules = [(air, args) for path, air, args, mode in FIXTURES if path == public and mode == "exact"]
+        if len(rules) != 1:
+            raise ValueError(f"{public}: expected one exact public interface rule")
+        air, args = rules[0]
+        base = ROOT / "tests/roadmap/interfaces/air"
+        if (ROOT / air).parent.parent != base or Path(air).name != family:
+            raise ValueError(f"{public}: expected versioned interface AIR for {family}")
+        yield Case(public, [base / version / family], args, "exact",
+                   f"{family} {version} {host} Open", version, family, host, stream="Open")
 
 
 def namespaced_cases(goldens):
-    """Every golden case of each enrolled whole family, through the original translator rule."""
+    """Every enrolled golden and open interface case, through its original translator rule."""
     outputs, enrolled = set(), enrolled_families()
-    for case in goldens:
+    for case in [*goldens, *open_cases(enrolled)]:
         if case.family not in enrolled:
             continue
-        path, namespace = case_api(case.family, case.version, case.host)
+        path, namespace = case_api(case.family, case.version, case.host, case.stream)
         if path in outputs:
             raise ValueError(f"{case.label}: duplicate namespaced case output {path}")
         outputs.add(path)
@@ -733,6 +762,10 @@ def case_coverage_errors(cases):
             if path in expected:
                 raise ValueError(f"{family} {version} {host}: duplicate namespaced case output {path}")
             expected[path] = (family, version, host)
+    golden_families = {identity[0] for identity in expected.values()}
+    for family, version, host, _ in open_profiles(enrolled):
+        path, _ = case_api(family, version, host, "Open")
+        expected[path] = (family, version, host, "Open")
     mapped = {}
     for case in cases:
         if case.namespaced:
@@ -743,20 +776,20 @@ def case_coverage_errors(cases):
         errors.append(f"{path}: namespaced retranslation rule has no supported golden case")
     aggregates = case_aggregates(expected)
     present = {p.relative_to(ROOT).as_posix()
-               for p in (ROOT / "Proofs").glob("*/Gen/**/*.lean") if p.is_file()}
+               for stream in ("Gen", "Open")
+               for p in (ROOT / "Proofs").glob(f"*/{stream}/**/*.lean") if p.is_file()}
     present.update(p.relative_to(ROOT).as_posix()
                    for p in (ROOT / "Proofs").glob("*/Cases.lean") if p.is_file())
     for path in sorted(present - expected.keys() - aggregates.keys()):
         errors.append(f"{path}: orphan or extra case-family output (O must be contained in M)")
-    represented = {identity[0] for identity in expected.values()}
-    for family in sorted(enrolled - represented):
+    for family in sorted(enrolled - golden_families):
         errors.append(f"{family}: enrolled family has no supported golden cases")
     for path, identity in expected.items():
         label = " ".join(identity) + " namespaced"
         case = mapped.get(path)
         if case is None:
             errors.append(f"{path} [{label}]: supported golden case has no namespaced retranslation rule")
-        elif (case.family, case.version, case.host) != identity:
+        elif (case.family, case.version, case.host) != identity[:3] or case.stream != Path(path).parts[2]:
             errors.append(f"{path} [{label}]: retranslation rule has a different golden identity")
         if not (ROOT / path).is_file() or (case is not None and
                 (not case.dirs or any(not d.is_dir() for d in case.dirs))):
@@ -796,15 +829,20 @@ def enrollment_errors(base):
     if actual != base:
         raise ValueError("case enrollment baseline must be the verified comparison commit")
     paths = set(filter(None, subprocess.check_output([*command, "ls-tree", "-r", "-z", "--name-only", base, "--",
-                                                     "examples", "tests/golden", "compatibility.json"],
+                                                     "examples", "tests/golden", "compatibility.json",
+                                                     "Proofs"],
                                                     text=True).split("\0")))
     before = {Path(p).parts[1] for p in paths
-              if len(Path(p).parts) == 3 and Path(p).name == "all-cases"}
+              if p.startswith("examples/") and len(Path(p).parts) == 3 and Path(p).name == "all-cases"}
     current = enrolled_families()
     errors = [f"{family}: supported case family withdrawn since {base} (B must be contained in M)"
               for family in sorted(before - current)]
     def read_base(path):
         return subprocess.check_output([*command, "show", f"{base}:{path}"], text=True)
+    for family in sorted(before & current):
+        public = open_module(family)
+        if public in paths and not (ROOT / public).is_file():
+            errors.append(f"{family}: supported interface case family withdrawn since {base}")
     previous_cases = {(family, version, host) for family, version, host, _ in golden_profiles(paths, read_base, before)}
     if before - {family for family, _, _ in previous_cases}:
         raise ValueError(f"case enrollment baseline {base} has an enrolled family without golden identities")
@@ -986,6 +1024,9 @@ class Translator:
             if case.namespaced or case.mode == "golden":
                 try:
                     compose(case.dirs, air, case.version, require_profile=case.namespaced, host=case.host)
+                    if case.stream == "Open":
+                        for src in case.dirs[0].glob("*-table.air2lean"):
+                            shutil.copyfile(src, air / src.name)
                 except ValueError as error:
                     self.done[index] = error
                     raise

@@ -86,8 +86,9 @@ supported version, so one translation (and the proofs over it) serves all versio
    `const` whose address is taken, `const u: U = .{ .b = 0 }; _ = &u;`), it puts the value in
    a constant global, points every live use at it, and rewrites the local's now-dead `alloc` and
    stores to `bitcast` of the integer 0 to the `alloc`'s pointer type (0.15.2, 0.16.0;
-   0.14.1 uses `bitcast` of a `u8` 0). Liveness marks these and their field/element pointers
-   unused, so no code is generated for them. The pass drops them when nothing but other such
+   0.14.1 uses an ordinary `u8` identity cast of 0, which we keep). Liveness marks these and
+   their field/element pointers unused, so no code is generated for them. The pass drops
+   them when nothing but other such
    pointers and debug instructions reads them; a read one is rejected by `Check.lean`.
 6. `dropDeadRuntimeLanePtrs`. For `v[i] = x` with a runtime index into a vector whose lanes are
    bit-packed, 0.14.1 and 0.15.2 make a lane pointer with `vector_index: "runtime"` that nothing
@@ -660,10 +661,12 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
 constant (`resolveComptimeKnownAllocPtr`); operand 0 is the parent pointer. Sema rewrites the
 writing ones (`optional_payload_ptr_set`, `errunion_payload_ptr_set`) to placeholders itself, so
 one that reads a placeholder is not dropped. -/
-def allocProjectionTags : List String :=
+def allocAddressTags : List String :=
   ["struct_field_ptr", "struct_field_ptr_index_0", "struct_field_ptr_index_1",
-   "struct_field_ptr_index_2", "struct_field_ptr_index_3", "ptr_slice_ptr_ptr",
-   "ptr_slice_len_ptr", "ptr_elem_ptr", "bitcast"]
+   "struct_field_ptr_index_2", "struct_field_ptr_index_3", "ptr_elem_ptr"]
+
+def allocProjectionTags : List String :=
+  allocAddressTags ++ ["ptr_slice_ptr_ptr", "ptr_slice_len_ptr", "bitcast"]
 
 /-- `dropDeadAllocPlaceholders` (module doc). A placeholder is a `bitcast` of the integer 0 to a
 non-`allowzero`, non-C pointer: Sema's rewrite of the `alloc` and the stores of a comptime-known
@@ -680,18 +683,38 @@ def dropDeadAllocPlaceholders (f : RawFunc) : RawFunc := Id.run do
       | some t => (match f.types[t]? with | some (.ptr size _ _) => size != "slice" | _ => false) &&
           !nullablePtrTy f.types f.layouts t
       | none => false
-  if !all.any placeholder then return f
-  -- The placeholders and, to a fixpoint, the projections of one.
+  -- 0.14.1 finishResolveComptimeKnownAllocPtr uses bitcast(u8, zero_u8)
+  -- as a no-op. It is a valid integer, so keep it and all its ordinary uses.
+  -- Only unread address formations based on it can be dropped (Sem.formation).
+  let mut zeros : Std.HashSet InstId := {}
+  if f.version? == some .v0_14_1 then
+    for i in all do
+      if i.tag == "bitcast" && i.args.size == 1 then
+        if let (some t, some (.int s 0)) := (i.ty, (i.args[0]? : Option Val)) then
+          if t == s && f.types[t]? == some (.int false 8) then zeros := zeros.insert i.id
+  if zeros.isEmpty && !all.any placeholder then return f
+  -- Pointer placeholders are stuck, so projections through a bitcast are
+  -- stuck too. A byte identity is a value. Its projections must stay within
+  -- the silent address formations covered by Drop.aloneOk.
   let mut dead : Std.HashSet InstId := {}
   for i in all do
     if placeholder i then dead := dead.insert i.id
+  let mut addresses : Std.HashSet InstId := zeros
   let mut changed := true
   while changed do
     changed := false
     for i in all do
       if !dead.contains i.id && allocProjectionTags.contains i.tag then
         if let some (.inst p) := (i.args[0]? : Option Val) then
-          if dead.contains p then dead := dead.insert i.id; changed := true
+          if addresses.contains p then
+            if allocAddressTags.contains i.tag then
+              addresses := addresses.insert i.id
+              dead := dead.insert i.id
+              changed := true
+          else if dead.contains p then
+            dead := dead.insert i.id
+            changed := true
+  if dead.isEmpty then return f
   -- Every non-debug reader must itself go.
   let read := all.any fun i => !isDbgTag i.tag && !dead.contains i.id && i.uses.any dead.contains
   if read then return f

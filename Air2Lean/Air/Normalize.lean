@@ -589,6 +589,9 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let unprobedLanes := dialect.vectorLayoutUnprobed
   let laneBitPtrs := dialect.lanePtrBitPtrs
   let laneStridePtrs := dialect.laneStridePtrs
+  let f80Array := if packedLanes then dialect.llvmF80ArrayLanes else some false
+  let laneArray := fun c : TyId =>
+    if raw.types[c]? matches some (.float 80) then f80Array else some false
   -- The target's alignment caps (`Layout.alignCap`): an integer's (a packed struct's backing
   -- integer's), a float's, a vector's; and an `f80`'s words in memory (`Layout.floatWords`).
   let intCap := dialect.intAlignCap
@@ -601,14 +604,20 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
     | some (.float bits) =>
       let l := { l with alignCap := dialect.floatAlignCap bits }
       if bits == 80 then { l with floatWords := f80Words } else l
-    | some (.vector ..) =>
+    | some (.vector _ c) =>
+      let rule := laneArray c
+      let packedLanes := packedLanes && rule == some false
+      let stridedLanes := stridedLanes || rule == some true
+      let arrayLanes := arrayLanes || rule == some true
+      let unprobedLanes := unprobedLanes || rule.isNone
       { l with packedLanes, stridedLanes, arrayLanes, unprobedLanes, alignCap := vecCap,
                x86Avx := stridedLanes && dialect.x86VecAvx,
                x86BoolAvx := stridedLanes && dialect.x86VecBoolAvx,
                x86Avx512f := stridedLanes && dialect.x86VecAvx512f }
     | some (.ptr "one" _ c) =>
-      if laneBitPtrs then lanePtrLayout dialect.endian raw.types c l
-      else if laneStridePtrs then laneStrideLayout dialect.endian raw.types c l
+      let rule := laneArray c
+      if laneBitPtrs && rule == some false then lanePtrLayout dialect.endian raw.types c l
+      else if laneStridePtrs || (laneBitPtrs && rule == some true) then laneStrideLayout dialect.endian raw.types c l
       else l
     | _ => l
   return { dialect, name := raw.name, params := raw.params, ret := raw.ret,

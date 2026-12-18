@@ -1998,7 +1998,10 @@ def run(a, retry_of=None, cover=None):
                             reason, code = "parallel_zig", 126
                         if not reason and progress and progress.hung(rows, owned, report["output_bytes"],
                                                                      time.monotonic()):
-                            reason, code = "hung", 123
+                            # A slow sample can outlast the workload. Its final CPU time
+                            # disappears from ps, so handle its exit and check for orphans.
+                            if peek_status(child) is None:
+                                reason, code = "hung", 123
                     if not reason and lock.preempt():  # also when ps stalls under memory pressure
                         reason, code = "preempted", 75
                     report["failed_samples"] = sampler.failures

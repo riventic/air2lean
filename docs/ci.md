@@ -609,6 +609,13 @@ Locally, preflight defaults to fetched `origin/main`; `AIR2LEAN_CASE_BASE` can p
 comparison commit. Equal HEAD is a no-transition comparison, not an error. The ratchet retains
 both whole families and each family's actual version/host identities, so deleting a golden
 overlay, its module and aggregate import together cannot erase the expected case.
+For an enrolled family with a public `Proofs/<Family>/Open.lean`, the same check
+retains the open interface as well. Each compiler in `compatibility.json` must
+have its own Linux export in `tests/roadmap/interfaces/air/<version>/<family>`.
+`gen-integrity.py write` uses the public module's translator options, including
+its model registry, and gives each translation a distinct namespace below
+`<Family>.Open`. The family’s `Cases.lean` imports both sets. This checks
+translation coverage independently of whether per-case proofs exist.
 The one exception is a retired Zig version: the baseline's `compatibility.json` lists it and
 HEAD's does not (for example, 0.17.1 replacing 0.17.0). Its cases go with it. A version that the
 baseline never listed keeps its recorded cases.
