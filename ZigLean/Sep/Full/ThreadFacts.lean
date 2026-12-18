@@ -30,6 +30,16 @@ open FAssn Conc Proto
 
 /-! ## Threads -/
 
+/-- A fresh ungated record admits a join by its spawner, even if another thread
+currently owns the turn. -/
+theorem join_ready {m : Mem} {t u : ThreadId}
+    (hr : m.threads[u]? = some { spawner := t, joined := false }) :
+    u < m.threads.size ∧ Thread.joinValid m t u = true ∧
+      ∃ m', ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')) := by
+  refine ⟨(Array.getElem?_eq_some_iff.mp hr).1, ?_, ?_⟩
+  · simp [Thread.joinValid, hr, Mem.isGated]
+  · exact Proto.join_run (rec := { spawner := t, joined := false }) hr rfl rfl
+
 /-- A thread that spawned no thread has joined all its threads. -/
 theorem joinedAll_of_spawners {m : Mem} {u : ThreadId} (h : ∀ r ∈ m.threads, r.spawner ≠ u) :
     joinedAll u m :=
