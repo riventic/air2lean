@@ -20,6 +20,7 @@
   "export_stage": "analyzed-air"
  },
  "noalias": [],
+ "module": "root",
  "name": "asm_effects.addr",
  "params": [
   1,
