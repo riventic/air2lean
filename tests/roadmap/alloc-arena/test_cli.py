@@ -8,6 +8,7 @@ struct or a pointer. Never builds or invokes compilers.
 """
 import copy
 import importlib.util
+import runpy
 from pathlib import Path
 import sys
 
@@ -28,9 +29,22 @@ def edit(documents, name):
 
 
 def main(binary):
+    fixed = runpy.run_path(str(HERE / 'provenance.py'))['fixed_client']
+    call = 'std.heap.ArenaAllocator.init(child)'
+    assert fixed(call) == '@import("heap_ArenaAllocator.zig").init(child)'
+    for changed in ('', 'const A = std.heap.ArenaAllocator;', call + '; std.heap.ArenaAllocator.foo()'):
+        try:
+            fixed(changed)
+        except ValueError:
+            continue
+        raise AssertionError('unsupported arena client accepted')
     linux = base.load("arena-linux")
     base.accept(binary, linux, "arena.")
     base.accept(binary, base.load("arena-macos"), "arena.")
+    patched = base.load("arena-fixed-linux")
+    assert patched["heap_ArenaAllocator.init.json"]["module"] == "root"
+    assert patched["heap.FixedBufferAllocator.init.json"]["module"] == "std"
+    base.accept(binary, patched, "arena.")
 
     # Std mode keeps the built-in allocator model and its strict cast rule.
     for flags in ([], ["--allocator-model", "std"]):
