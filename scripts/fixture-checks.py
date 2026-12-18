@@ -1013,5 +1013,27 @@ def main(argv=None):
     return 1 if failed else 0
 
 
+def normalize_shell(env):
+    """Use the same environment for lookup, execution and recording across local shells."""
+    env.pop('CODEX_TOOL_CALL_ID', None)
+    # fnm creates a fresh symlink for each shell. Pin the tool directory before
+    # hashing and launching jobs so a later switch cannot change the chosen path.
+    alias = env.get('FNM_MULTISHELL_PATH')
+    if not alias or not os.path.isabs(alias) or not os.path.islink(alias):
+        return
+    try:
+        target = Path(alias).resolve(strict=True)
+    except (OSError, RuntimeError):
+        return
+    paths = env.get('PATH', '').split(os.pathsep)
+    source = str(Path(alias) / 'bin')
+    if source not in paths or not (target / 'bin').is_dir() or os.pathsep in str(target):
+        return
+    env['PATH'] = os.pathsep.join(str(target / 'bin') if p == source else p for p in paths)
+    del env['FNM_MULTISHELL_PATH']
+
+
 if __name__ == '__main__':
+    if not IN_CI:
+        normalize_shell(os.environ)
     sys.exit(main())
