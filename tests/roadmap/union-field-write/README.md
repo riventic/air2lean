@@ -9,6 +9,11 @@ whole field, took `default` where the bytes were no value, and wrote that value 
 with a place inside such a field is now memory (`Air2Lean/Memory.lean`'s `rawFieldPtrs`), where
 the store writes only what it covers.
 
+`errorKept` starts with `error.Busy` in an `anyerror!u32`. It recovers a union
+pointer from `*anyopaque`, copies the union, writes the payload field and stores
+the copy back. The expected result is 1 for the original error, 2 for a different
+error and 0 for success. Each version's `errorKept_busy` theorem checks the result.
+
 | File | Role |
 |---|---|
 | `union_field_write.zig` | The cases: a write behind a `bool` byte `2` (directly, through a field pointer, two levels down, in a struct local, through a copy stored back), over padding, over a pointer (`externPointer`, the finding's case), and into a packed union's packed struct at bit 0 and bit 8 behind an enum tag without a name. Compiles on 0.14.1, 0.15.2, 0.16.0 and 0.17.1 |

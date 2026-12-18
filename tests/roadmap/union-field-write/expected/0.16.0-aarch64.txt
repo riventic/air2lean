@@ -7,3 +7,4 @@ inStruct: 0x807060200000011
 viaCopy: 0x807060200000011
 packedByte: 0x511
 packedBits: 0x1128
+errorKept: 0x1
