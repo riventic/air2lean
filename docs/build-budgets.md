@@ -28,6 +28,21 @@ coordinates participating callers; unguarded builds are outside its control. Exi
 
 ## Admission
 
+Use `python3 -B scripts/build-guard.py --capacity` before choosing the size of a local batch.
+`unreserved_mib` estimates room under the guard after current reservations. It can be
+smaller than free system memory. The queue counts overlap and change while sampled.
+They help distinguish work waiting for memory from a slow compiler. The snapshot
+does not reserve space or replace the guard.
+
+A merge ticket admits the enclosing elastic workload. Its individual Lean processes
+and fixture checks use the normal queue and the existing lifeline, so a large graph
+cannot turn every ready module into another merge ticket. An explicit `--priority`
+still overrides the environment.
+
+If a merge needs slots held by an elastic base, it releases its ticket until it can
+fit alongside that base. Otherwise it could block the very Lean process the build
+needs to finish and release those slots.
+
 The machine's guarded workloads share one memory budget, `--mem-budget-mib` (default
 `AIR2LEAN_BUILD_MEM_MIB`, else 75% of physical memory), cut into slots of 1 GiB
 (`<lock>.d/slot-NNN`). A workload holds ceil(`--rss-mib` / 1 GiB) slots, at most all of them,
