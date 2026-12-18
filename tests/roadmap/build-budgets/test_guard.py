@@ -1536,7 +1536,9 @@ os._exit(0)
             if retry_of:
                 seen.append((guard.leaf_roots(directory), guard.held_entries(directory / "leaves"),
                              [handle.closed for handle in cover]))
-            return real(a, retry_of, cover)
+            result = real(a, retry_of, cover)
+            self.assertEqual(result["environment_overrides"]["AIR2LEAN_MEM_MIB"], "800" if retry_of else "40")
+            return result
         args = self.over_charge_args()
         with mock.patch.object(guard, "run", run):
             report = guard.guarded(guard.parse_args(args[2:]))
