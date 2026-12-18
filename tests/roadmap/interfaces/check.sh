@@ -185,13 +185,17 @@ lists_proofs=("${lists_proofs_no_allocator[@]}" Proofs.Lists.Alloc Proofs.Lists.
 container_clients=tests/roadmap/container-contracts/Clients.lean
 # (The clients over 0.17.1: CI's "Build proofs" step.)
 env -u LEAN_PATH lake build "${lists_proofs[@]}"
+env -u LEAN_PATH lake env lean "$here/ListHeaderLock.lean"
 lists_tree() {  # lists_tree VERSION [--clients] MODULE...: the modules over VERSION's lists translation
   local version=$1 tree=$repo_root/.lake/check-tree/interfaces-lists-$1 clients=0
   shift
   if [ "${1:-}" = --clients ]; then clients=1; shift; fi
   python3 scripts/check-tree.py create "$tree" --replace "Proofs/Lists/Open.lean=$work/lists-$version.lean"
   (cd "$tree" && env -u LEAN_PATH lake build "$@")
-  if [ "$clients" = 1 ]; then (cd "$tree" && env -u LEAN_PATH lake env lean "$container_clients"); fi
+  if [ "$clients" = 1 ]; then
+    (cd "$tree" && env -u LEAN_PATH lake env lean "$here/ListHeader.lean" &&
+      env -u LEAN_PATH lake env lean "$container_clients")
+  fi
 }
 for version in 0.16.0 0.15.2; do lists_tree "$version" --clients "${lists_proofs[@]}"; done
 # Zig 0.14.1: only the proofs that take no allocator; the others are not claimed for it, and why
