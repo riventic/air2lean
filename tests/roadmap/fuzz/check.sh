@@ -27,9 +27,18 @@ native_version_ok() {
   local v
   [ -n "${AIR2LEAN_ZIG_VERSION:-}" ] || return 0
   v=$("$AIR2LEAN_ZIG_NATIVE" version)
-  [ "$v" = "$AIR2LEAN_ZIG_VERSION" ] && return 0
-  echo "AIR2LEAN_ZIG_NATIVE is Zig $v, AIR2LEAN_ZIG_VERSION is $AIR2LEAN_ZIG_VERSION" >&2
-  exit 2
+  if [ "$v" != "$AIR2LEAN_ZIG_VERSION" ]; then
+    echo "AIR2LEAN_ZIG_NATIVE is Zig $v, AIR2LEAN_ZIG_VERSION is $AIR2LEAN_ZIG_VERSION" >&2
+    exit 2
+  fi
+  # Match scripts/diff.sh. These compilers cannot link the SDK discovered by
+  # xcrun on recent macOS. Use Zig's bundled stubs for this invocation only.
+  if [[ "$v" = 0.14.1 || "$v" = 0.15.2 ]] && [ "$(uname -s)" = Darwin ]; then
+    fuzz_sdk_dir=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-fuzz-sdk.XXXXXX")
+    trap 'rm -f "$fuzz_sdk_dir/xcrun"; rmdir "$fuzz_sdk_dir"' EXIT
+    ln -s /usr/bin/false "$fuzz_sdk_dir/xcrun"
+    export PATH="$fuzz_sdk_dir:$PATH"
+  fi
 }
 
 # Run the stages of one emitted case directory; print the first failing stage, if any.
