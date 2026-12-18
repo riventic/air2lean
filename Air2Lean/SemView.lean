@@ -991,9 +991,9 @@ theorem memFree_checkParent {m₀ : Mem} (size al : Nat) (q : Zig.Ptr) :
   rcases Zig.access_cases m₀ q size al with h | ⟨b, blk, o, h⟩ <;>
     simp [Zig.checkParent, StateT.run_bind, h', h]
 
-theorem memFree_checkCount {m₀ : Mem} (f : Func) (t : TyId) (k : BitVec 64) :
-    MemFree m₀ (fun _ => True) (checkCount f t k) := by
-  unfold checkCount
+theorem memFree_checkBound {m₀ : Mem} (f : Func) (t : TyId) (k : BitVec 64) :
+    MemFree m₀ (fun _ => True) (checkBound f t k) := by
+  unfold checkBound
   split
   · split
     · unfold Zig.checkSentinelIndex; split
@@ -1003,6 +1003,13 @@ theorem memFree_checkCount {m₀ : Mem} (f : Func) (t : TyId) (k : BitVec 64) :
       · exact memFree_pure trivial
       · exact memFree_throw _
   · exact memFree_pure trivial
+
+theorem memFree_checkCount {m₀ : Mem} (f : Func) (t : TyId) (k : BitVec 64) :
+    MemFree m₀ (fun _ => True) (checkCount f t k) := by
+  unfold checkCount
+  split
+  · exact memFree_checkBound f t k
+  · exact memFree_bind (memFree_checkBound f t k) fun _ _ => memFree_lift okR_stuck
 
 /-- `aggregate_init`: an aggregate of operands and of its type's sentinel has their pointers. -/
 theorem ofList_mapM_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
@@ -1249,6 +1256,13 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
         memFree_bind (memFree_storeBitsAs hg hq _ _ _ _ _ _) fun _ _ => memFree_pure trivial
     · exact memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq =>
         memFree_bind (memFree_storeAs hg hq _ _ _) fun _ _ => memFree_pure trivial
+  case setUnionTag p tag =>
+    refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
+    repeat' split
+    all_goals first
+      | exact memFree_lift okR_stuck
+      | exact memFree_pure trivial
+      | exact memFree_bind (memFree_storeAs hg (hq.add _) _ _ _) fun _ _ => memFree_pure trivial
   case isNullPtr isNull p =>
     refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
     split
