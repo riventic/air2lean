@@ -31,6 +31,17 @@ def run_par(*args, env=None):
 
 
 class Output(unittest.TestCase):
+    def test_long_paths_are_distinct_without_log_files(self):
+        prefix = "/tmp/" + "x" * 130
+        items = [prefix + "/EnvA/", prefix + "/EnvB/"]
+        command = ("--", "printf", "%s\\n", "{}", ":::")
+        self.assertEqual(run_par(*command, *items), (0, "".join(s + "\n" for s in items), ""))
+        self.assertEqual(run_par(*command, items[0], items[0])[0], 2)
+        with tempfile.TemporaryDirectory() as logs:
+            # With log files, a name collision must still fail before either job runs.
+            self.assertEqual(run_par("--log-dir", logs, *command, *items)[0], 2)
+            self.assertEqual(list(Path(logs).iterdir()), [])
+
     def test_unit_schedule_changes_only_start_order(self):
         spec = importlib.util.spec_from_file_location('units', ROOT / 'scripts/unit-tests.py')
         units = importlib.util.module_from_spec(spec)

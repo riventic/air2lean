@@ -147,6 +147,92 @@ theorem Contract.accesses_within {Args Result : Type} (c : Contract Args Result)
   obtain ⟨delta, hlog, hcov⟩ := h.2.2.1
   exact ⟨delta, hlog, fun entry mem => respects.1 args before entry (hcov entry mem)⟩
 
+/-! ## Contracts of a step relation
+
+`Contract.ofStep R K` is the contract of an action without arguments that ends in a memory
+related to its first by `R`, records only accesses that satisfy `K`, or fails with an error the
+evidence lists. For `R` reflexive and transitive these contracts compose along `pure`, `throw`,
+`if` and `>>=`, so the evidence of a model (`Contract.Holds`) is assembled from the evidence of
+its parts (`ZigLean.Env.Linux`'s vectored I/O). -/
+
+/-- The run of a bind: the first action's failure, or the second action from its final state. -/
+theorem memM_bind_apply {α β : Type} (a : MemM α) (f : α → MemM β) (m : Mem) :
+    (a >>= f) m = match a m with
+      | some (.ok (x, m1)) => f x m1
+      | some (.error e) => some (.error e)
+      | none => none := by
+  simp only [bind, StateT.bind, ExceptT.bind, ExceptT.mk, ExceptT.bindCont]
+  cases (a m : Option (Except Error (α × Mem))) with
+  | none => rfl
+  | some r => cases r <;> rfl
+
+/-- An action that ends (no divergence) in a memory related to the first by `R`, recording only
+accesses that satisfy `K`; its failures are the errors its evidence lists. -/
+def Contract.ofStep {α : Type} (R : Mem → Mem → Prop) (K : FootprintEntry → Prop) :
+    Contract Unit α where
+  pre := fun _ _ => True
+  post := fun _ before _ after => R before after
+  frame := fun _ before after => R before after
+  access := fun _ _ entry => K entry
+  failure := fun _ _ _ => True
+  divergence := fun _ _ => False
+
+theorem Contract.ofStep_pure {α : Type} {R : Mem → Mem → Prop} {K : FootprintEntry → Prop}
+    (hR : ∀ m, R m m) (errors : List Error) (x : α) :
+    (Contract.ofStep R K).Holds .total errors .tracked (fun _ => (pure x : MemM α)) :=
+  fun _ m _ => ⟨hR m, hR m, ⟨#[], by simp, by simp⟩, fun h => nomatch h⟩
+
+theorem Contract.ofStep_throw {α : Type} {R : Mem → Mem → Prop} {K : FootprintEntry → Prop}
+    {errors : List Error} {e : Error} (he : e ∈ errors) :
+    (Contract.ofStep R K).Holds .total errors .tracked (fun _ => (throw e : MemM α)) :=
+  fun _ _ _ => ⟨he, trivial⟩
+
+theorem Contract.ofStep_bind {α β : Type} {R : Mem → Mem → Prop} {K : FootprintEntry → Prop}
+    {errors : List Error} (htrans : ∀ m1 m2 m3, R m1 m2 → R m2 m3 → R m1 m3)
+    {a : MemM α} {f : α → MemM β}
+    (ha : (Contract.ofStep R K).Holds .total errors .tracked (fun _ => a))
+    (hf : ∀ x, (Contract.ofStep R K).Holds .total errors .tracked (fun _ => f x)) :
+    (Contract.ofStep R K).Holds .total errors .tracked (fun _ => a >>= f) := by
+  intro u m _
+  have h := ha u m trivial
+  dsimp only at h ⊢
+  rw [memM_bind_apply]
+  revert h
+  rcases (a m : Option (Except Error (α × Mem))) with _ | e | ⟨x, m1⟩
+  · exact fun h => nomatch h.1
+  · exact id
+  · rintro ⟨h1, -, ⟨d1, f1, k1⟩, -⟩
+    have h2 := hf x u m1 trivial
+    dsimp only at h2 ⊢
+    revert h2
+    rcases (f x m1 : Option (Except Error (β × Mem))) with _ | e | ⟨y, m2⟩
+    · exact id
+    · exact id
+    · rintro ⟨h2, -, ⟨d2, f2, k2⟩, -⟩
+      refine ⟨htrans _ _ _ h1 h2, htrans _ _ _ h1 h2, ⟨d1 ++ d2, by
+        rw [f2, f1, Array.append_assoc], fun e he => ?_⟩, fun h => nomatch h⟩
+      simp only [Array.toList_append, List.mem_append] at he
+      exact he.elim (k1 e) (k2 e)
+
+theorem Contract.ofStep_ite {α : Type} {R : Mem → Mem → Prop} {K : FootprintEntry → Prop}
+    {errors : List Error} {c : Prop} [Decidable c] {a b : MemM α}
+    (ha : (Contract.ofStep R K).Holds .total errors .tracked (fun _ => a))
+    (hb : (Contract.ofStep R K).Holds .total errors .tracked (fun _ => b)) :
+    (Contract.ofStep R K).Holds .total errors .tracked (fun _ => if c then a else b) := by
+  split
+  · exact ha
+  · exact hb
+
+/-- A weaker step relation, more access kinds or more errors. -/
+theorem Contract.ofStep_mono {α : Type} {R S : Mem → Mem → Prop} {K L : FootprintEntry → Prop}
+    {errors errors' : List Error} {impl : Unit → MemM α}
+    (hRS : ∀ m m', R m m' → S m m') (hKL : ∀ e, K e → L e)
+    (herrors : ∀ e, e ∈ errors → e ∈ errors')
+    (h : (Contract.ofStep R K).Holds .total errors .tracked impl) :
+    (Contract.ofStep S L).Holds .total errors' .tracked impl :=
+  h.weaken (fun _ _ _ => trivial) herrors (fun _ _ _ _ _ => hRS _ _) (fun _ _ _ _ => hRS _ _)
+    (fun _ _ _ _ => hKL _) (fun _ _ _ _ _ => trivial) (fun _ _ _ => id)
+
 /-! ## Calls from concurrent programs (E02, premise EXT-04)
 
 A registry model runs as one step of the scheduler: its accesses are not interleaved with other
