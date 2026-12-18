@@ -923,10 +923,12 @@ itself, before any unit and in its guard. A full run builds every library in one
 `scripts/fixtures.py build`. With `--only`, the runner selects libraries whose `srcDir`
 contains a selected check or falls under its directory. It includes other libraries
 named by literal `fixtures.py build` commands, and Lake builds their imports.
-Dynamic build arguments trigger a full package build.
-An unresolved check, an unmapped fixture-package script or an empty selection of libraries
-falls back to the full package. The runner lists its selection in `progress.txt` and still
-fails if a check changes shared build outputs. In an
+When all selected checks are standalone, the runner skips the fixture package. For example,
+`env-boundaries` uses `fixtures.py instance` to compare source substitutions and builds its own
+translations in a temporary directory. The root Lean build and translator are still prerequisites.
+Dynamic build arguments, unresolved checks and unmapped fixture-package commands fall back to
+the full package. The runner lists its selection in `progress.txt`, prepares the assurance
+extractor and fails if a check changes shared build outputs, including on standalone runs. In an
 elastic admission Lake runs up to `--build-lean-threads` Lean processes of that build at once (the
 full build's `--lean-threads`, defaulting to [available workers](build-budgets.md#elastic-workloads)), each a sub-admission charged its module's
 measured peak; the units' own Lake keeps `--lean-threads` (1). Until 2026-11-24 the package was
@@ -976,10 +978,14 @@ runtime digest, the content of each Zig compiler the unit names, python3, bash a
 the host, the inherited environment (every variable but the run's own scratch, admission and
 session ones), and the unit's rendered CI step (`run_inputs`, `unit_key` in
 `scripts/fixture-checks.py`). So any edit anywhere runs every unit again, and only an unchanged
-tree reuses passes: a second full build, or `preflight.sh` after one, runs none and takes no
-admission (`fixture-checks.py --pending`). A pass is recorded in
-`~/.cache/air2lean/fixture-checks/passes` (one file per key, never in the artifact cache) only
-when those inputs are the same at the end of the run as at its start; `--rerun` runs every unit.
+tree reuses passes. The runner records a pass only when the inputs match at the start and
+end of the run. Use `--rerun` to run every selected unit.
+
+Local passes live under `~/.cache/air2lean/fixture-checks/passes`, grouped by checkout path
+and Git state. When that directory is missing, `fixture-checks.py --pending` requests a
+guarded run immediately. A possible hit still requires the complete input digest. When all
+selected units match, the runner takes no build admission.
+
 Outside the key stay the host system below Python and the toolchains (the OS, the SDK, system
 tools), the shared artifact cache (content-addressed) and a file a unit reads outside the
 checkout by a path of its own. The phase once remembered a pass under a key of only the files a

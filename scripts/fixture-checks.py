@@ -508,13 +508,21 @@ def build_package(build_threads, targets=(), out=None):
 
 
 def focused_libraries(units, package=None):
-    """Map check directories to Lake libraries. An empty target list builds the whole package."""
-    package = package or ROOT / 'tests/roadmap'
+    """Return library names, () for the whole package, or None for standalone checks."""
+    package = (package or ROOT / 'tests/roadmap').resolve()
     config = package / 'lakefile.toml'
-    if not config.is_file():
+    if not units or not config.is_file():
         return ()
     libraries = tomllib.loads(config.read_text(encoding='utf-8')).get('lean_lib', [])
+    if not libraries:
+        return ()
     names = {lib['name'] for lib in libraries}
+
+    def standalone(text):
+        # "fixtures.py instance" compares source substitutions without invoking Lake.
+        # Inspect every occurrence: a second command can still require the package.
+        return not re.search(r'fixtures\.py(?![ \t]+instance(?:[ \t]|$))|roadmap/\.lake'
+                             r'|\blake\s+(?:-d|--dir)\b|\bcd\s+tests/roadmap\b', text, re.M)
 
     def include_builds(text):
         # A check may build a second library that imports its own, so it isn't
@@ -548,7 +556,7 @@ def focused_libraries(units, package=None):
             if '..' in path.parts or not path.is_relative_to('tests/roadmap'):
                 return ()
             script = package / path.relative_to('tests/roadmap')
-            if not script.is_file():
+            if not script.is_file() or script.resolve() != script:
                 return ()
             # The package assigns libraries by srcDir. A parent check may invoke nested
             # checks, and a nested check can use the enclosing fixture's library.
@@ -556,10 +564,12 @@ def focused_libraries(units, package=None):
                        if (src := package / lib.get('srcDir', '.')).is_relative_to(script.parent)
                        or script.parent.is_relative_to(src)}
             text = script.read_text(encoding='utf-8')
-            if (not matches and 'fixtures.py' in text) or not include_builds(text):
+            if not matches and not (standalone(text) and standalone(unit.get('run', ''))):
+                return ()
+            if not include_builds(text):
                 return ()
             targets.update(matches)
-    return tuple(sorted(targets))
+    return tuple(sorted(targets)) if targets else None
 
 
 def prepare_shared(log: Path, build_threads=None, targets=()):
@@ -573,7 +583,8 @@ def prepare_shared(log: Path, build_threads=None, targets=()):
     at a time. Returns the failure, or None."""
     try:
         with open(log, 'wb') as out:
-            status = build_package(build_threads, targets, out=out)
+            # Standalone checks still need the extractor and the shared output checks.
+            status = 0 if targets is None else build_package(build_threads, targets, out=out)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return 'the proof-fixture package: %s' % error
     if status:
@@ -806,16 +817,16 @@ def unit_key(unit, run_digest):
                        unit['env'], unit['skipped'], unit['error']])
 
 
-def recorded(key):
+def recorded(directory, key):
     try:
-        return json.loads((PASSES / (key + '.json')).read_text()).get('key') == key
+        return json.loads((directory / (key + '.json')).read_text()).get('key') == key
     except (OSError, ValueError, AttributeError):
         return False
 
 
-def record(key, unit, elapsed, head):
-    PASSES.mkdir(parents=True, exist_ok=True)
-    assumptions.write_report(PASSES / (key + '.json'), {'key': key, 'unit': unit['name'], 'elapsed_s': elapsed,
+def record(directory, key, unit, elapsed, head):
+    directory.mkdir(parents=True, exist_ok=True)
+    assumptions.write_report(directory / (key + '.json'), {'key': key, 'unit': unit['name'], 'elapsed_s': elapsed,
                                                 'head': head, 'recorded': time.strftime('%Y-%m-%dT%H:%M:%S%z')})
 
 
@@ -870,15 +881,21 @@ def main(argv=None):
     selected = units  # the run's inputs are those of every selected unit, also a reused one
     if units and not IN_CI:
         try:
+            # A missing directory can only send us to the guarded run. Every hit
+            # still needs the full worktree, toolchains and environment below.
+            directory = PASSES / CAS.digest([SCHEMA, str(ROOT), git_state(ROOT)])
+            if a.pending and (a.rerun or not directory.is_dir()):
+                print('fixture-checks: %d units to run, 0 with a recorded pass' % len(units))
+                return 1
             if len({u['name'] for u in units}) != len(units):
                 raise Unkeyable('two units have one name')
             snapshot = run_inputs(selected)
             inputs = CAS.digest(snapshot)
             keys = {u['name']: unit_key(u, inputs) for u in units}
-        except Unkeyable as error:  # every unit runs, and no pass is recorded
+        except (OSError, Unkeyable) as error:  # every unit runs, and no pass is recorded
             print('fixture-checks: no pass is reused or recorded: %s' % error, file=sys.stderr)
             inputs = None
-    reused = {u['name'] for u in units if inputs and not a.rerun and recorded(keys[u['name']])}
+    reused = {u['name'] for u in units if inputs and not a.rerun and recorded(directory, keys[u['name']])}
     for name in sorted(reused):
         print('fixture-checks: %s: a pass of the same inputs is recorded (%s)' % (name, keys[name][:16]))
     units = [u for u in units if u['name'] not in reused]
@@ -914,7 +931,8 @@ def main(argv=None):
                     # They also share the proof-fixture package and the compiled extractor, built
                     # here, before the units, so no unit builds them under the units that read them.
                     targets = focused_libraries(units) if a.only else ()
-                    print('shared libraries: ' + (' '.join(targets) or 'all'), file=progress, flush=True)
+                    selection = 'none (standalone)' if targets is None else ' '.join(targets) or 'all'
+                    print('shared libraries: ' + selection, file=progress, flush=True)
                     if error := prepare_shared(logs / 'shared-build.log', a.build_lean_threads, targets):
                         failed.append(error)
                     else:
@@ -972,7 +990,7 @@ def main(argv=None):
                     head = assumptions.git_revision(ROOT)['head']
                     for u, status, s in zip(units, statuses, stats):  # stats: one per job, in order
                         if status == 0:
-                            record(keys[u['name']], u, (s or {}).get('elapsed_s'), head)
+                            record(directory, keys[u['name']], u, (s or {}).get('elapsed_s'), head)
                 else:
                     print('fixture-checks: the inputs changed during the run: no pass is recorded: %s'
                           % ', '.join(changed_inputs(snapshot, after_snapshot)))
