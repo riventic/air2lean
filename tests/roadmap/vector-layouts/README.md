@@ -1,20 +1,5 @@
 # Vector memory layouts (L09)
 
-`f80_image.zig` records scalar, array and vector images for one through five
-lanes, including stores to the first and last lanes. The 24 records cover Debug
-and ReleaseSafe on aarch64-macos, aarch64-linux and x86_64-linux for Zig
-0.14.1 through 0.17.1. Run `python3 -B tests/roadmap/vector-layouts/test_f80_image.py`
-from the repo root to check all records offline. Run
-`./f80_image.sh /path/to/zig aarch64-macos Debug` here for a fresh host comparison.
-
-On both AArch64 targets at 0.17.1 the scalar alignment is 8 and vectors have
-the array stride of 16 bytes. The other measured profiles pack vector lanes
-at 10-byte intervals with tail padding to the next power of two. The checker
-compares all ten bytes of every value, including untouched neighbors. It checks
-the full image length but ignores the contents of undefined padding, which can
-vary across runs. These are native observations only. The translator still
-rejects layouts that disagree with its model.
-
 `probe.zig` prints the size, alignment and memory bytes of bit-packed vectors (`u9`, `i9`,
 `u12`, `u4`, `u1`, `u24`, `u40`, `f80`, `bool`) and byte-lane controls, before and after a
 store through a lane pointer. `Model.lean` prints the same lines from the Lean encoding
@@ -52,8 +37,8 @@ AIR2LEAN_ZIG_AIR=zig-air-0.16.0/bin/zig bash tests/roadmap/vector-layouts/lanes.
 Debug and ReleaseFast, and stock Zig 0.15.2, printed the same lines. CI compares its own x86_64-linux output. A
 probe line covers only the listed vectors on the host that printed it. Stock Zig 0.17.1 printed
 the same lines in the three modes on x86_64-linux (a `linux/amd64` container), and on
-aarch64-macos and aarch64-linux except `f80x2` (`--skip f80x2`: the declared divergence of
-`docs/aarch64-abi.md`, rejected by the translator); `lanes.zig`'s and `lane_reads.zig`'s tests pass
+aarch64-macos and aarch64-linux except `f80x2` (`--skip f80x2` because the older probe masks
+part of its second lane, see `docs/aarch64-abi.md`); `lanes.zig`'s and `lane_reads.zig`'s tests pass
 with it on the three targets. Compiled for wasm32-wasi and run under Node's WASI, stock Zig
 0.16.0, 0.15.2 and 0.14.1 print `aarch64-macos-ReleaseSafe.txt` (ReleaseSafe and Debug), and
 0.17.1 prints `wasm32-wasi-0.17.1.txt`, the same lines except `f80x2` (as on aarch64): the T02
@@ -72,8 +57,11 @@ x86_64-linux at every version, and on aarch64 up to Zig 0.16.0, the vector is bi
 bytes a lane, the model's `Vec.packedEnc`; the same images on the three targets). From Zig 0.17.1 on both aarch64
 targets it is the image of `[n]f80`: size `16 * n`, alignment 8, lane `i` at byte `16 * i`
 followed by 6 bytes the store writes from undefined padding (the printed values there are
-whatever the source held). The translator rejects these 0.17.1 vectors until the model has that
-layout.
+whatever the source held). `Dialect.llvmF80ArrayLanes` selects `Vec.stridedEnc` with
+the capped scalar encoding and the lane access at byte `16 * i` in the measured modes.
+Run `python3 -B tests/roadmap/vector-layouts/test_f80_image.py` from the repo root
+to check all 24 records offline. The checker verifies size, alignment and every
+value byte, including untouched neighbors. Only undefined padding may vary.
 
 ## Element stride
 

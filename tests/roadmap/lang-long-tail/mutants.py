@@ -60,6 +60,10 @@ MUTANTS = {
     "f80_lane_stride": ("FloatLanes", "float_lanes",
                         r"Zig\.loadLane \(Zig\.F80\) 20 16 80 i2",
                         "Zig.loadLane (Zig.F80) 20 16 64 i2"),
+    # Read the second lane at the packed offset instead of the next cell.
+    "f80_array_stride": ("FloatLanes", "float_lanes_aarch64",
+                         r"Zig\.load \(Zig\.F80\) 8 \(i2\.add 16\)",
+                         "Zig.load (Zig.F80) 8 (i2.add 10)", "0.17.1"),
     # L09: a constant lane pointer (`&g[2]`) that writes the neighbouring lane (bit 9, not 18),
     # against the stock 0.17.1 probe (0.17.1's translation is the retained 0.16.0 text).
     "lane_constant_offset": ("LaneShapes", "lane_shapes",
@@ -88,8 +92,10 @@ def main():
     for name, (ns, stem, pattern, replacement, *version) in MUTANTS.items():
         version = version[0] if version else "0.16.0"
         # The version's retained translation (check.sh's `retained_of`).
-        retained = HERE / "LangLongTail" / f"{ns}-{version}.lean"
-        source = (retained if retained.exists() else HERE / "LangLongTail" / f"{ns}.lean").read_text()
+        array = stem == "float_lanes_aarch64"
+        key = "FloatLanesArray" if array else ns
+        retained = HERE / "LangLongTail" / f"{key}-{version}.lean"
+        source = (retained if retained.exists() else HERE / "LangLongTail" / f"{key}.lean").read_text()
         mutated, count = re.subn(pattern, replacement, source)
         assert count == 1, f"{name}: the pattern matched {count} times"
         root = work / name
@@ -101,7 +107,7 @@ def main():
                      str(module)], env)
         assert built.returncode == 0, f"{name}: the mutant does not elaborate\n{built.stdout}{built.stderr}"
         result = run(["lake", "env", "lean", "--run", str(HERE / f"Model{ns}.lean"),
-                      str(HERE / "native" / f"{stem}-{version}.txt")], env)
+                      str(HERE / "native" / f"{stem}-{version}.txt"), *(["--array"] if array else [])], env)
         killed = result.returncode == 1 and "differs from the model" in result.stderr
         assert killed, f"{name}: the mutant survived or failed otherwise\n{result.stdout}{result.stderr}"
         print(f"lang-long-tail mutant killed: {name}")

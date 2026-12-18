@@ -258,6 +258,24 @@ def runtime_lanes(binary):
 
 
 def float_lanes(binary):
+    # AArch64 at 0.17.1 uses array storage. Layout agreement alone is
+    # insufficient: an unmeasured build mode has no lane-pointer evidence.
+    name = "float_lanes.middle.json"
+    arm = {name: fixtures("float_lanes_aarch64", "0.17.1")[name]}
+    for mode in ("ReleaseSafe", "Debug"):
+        arm[name]["profile"]["build_mode"] = mode
+        flags = FL if mode == "ReleaseSafe" else FL + ["--allow-unqualified-build-mode"]
+        emitted = accept(binary, arm, flags)
+        assert "Zig.floatEncOf .little .f80 (some 8)" in emitted
+        assert "Zig.storeLane" not in emitted and "Zig.loadLane" not in emitted
+    packed = copy.deepcopy(arm)
+    vector = next(t for t in packed[name]["types"] if t["k"] == "vector")
+    vector.update(abi_size=32, abi_align=32)
+    reject(binary, packed, FL + ["--allow-unqualified-build-mode"], "size 48 and alignment 8")
+    for mode in ("ReleaseFast", "ReleaseSmall"):
+        arm[name]["profile"]["build_mode"] = mode
+        reject(binary, arm, FL + ["--allow-unqualified-build-mode"], "vector")
+
     docs = one("float_lanes", "float_lanes.middle.json")
     accept(binary, docs, FL)
     # Lane pointers are bit-pointers of the LLVM layout only. (These are LLVM exports: relabelled
@@ -270,7 +288,6 @@ def float_lanes(binary):
     reject(binary, other, FL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     # Zig 0.17.1 writes `&v[k]` as a `ptr_cast` of the vector pointer to the lane pointer type
     # (`Canon.laneElemPtrs`): the same lane accesses as 0.16.0's `ptr_elem_ptr`.
-    name = "float_lanes.middle.json"
     docs17 = fixtures("float_lanes", "0.17.1")
     middle = {name: docs17[name]}
     lane_casts = [inst for inst in walk(middle[name]["body"]) if inst["tag"] == "ptr_cast"

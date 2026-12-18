@@ -40,7 +40,7 @@ fixtures=(
   "error_ints_w8 ErrorInts ErrorIntsW8"
   "runtime_lanes RuntimeLanes"
   "float_lanes FloatLanes"
-  "float_lanes_aarch64 FloatLanes"
+  "float_lanes_aarch64 FloatLanes FloatLanesArray"
   "float_bits FloatBits"
   "lane_values LaneValues"
   "lane_shapes LaneShapes"
@@ -115,7 +115,10 @@ for entry in "${fixtures[@]}"; do
     retained=$(retained_of "$key" "$version")
     cmp <(tail -n +2 "$work/$key-$version.lean") <(tail -n +2 "$retained")
     path=$(elaborate "$key" "$ns" "$version")
-    LEAN_PATH="$path" "${lean_cmd[@]}" --run "$here/Model$ns.lean" "$here/native/$stem-$version.txt"
+    model_args=()
+    if [ "$key" = FloatLanesArray ]; then model_args=(--array); fi
+    LEAN_PATH="$path" "${lean_cmd[@]}" --run "$here/Model$ns.lean" "$here/native/$stem-$version.txt" \
+      ${model_args[@]+"${model_args[@]}"}
     # Checks<Key>.lean: theorems about every version's translation (kernel-run witnesses), kept out
     # of the model runner, whose mutants must reach its mismatch report. Once per retained text.
     if [ -f "$here/Checks$key.lean" ] && [[ " ${checked[*]-} " != *" $retained "* ]]; then

@@ -330,6 +330,9 @@ structure Target where
   `-ofmt=c` and run in Debug and ReleaseSafe (`tests/roadmap/vector-layouts`,
   `stage2-c-x86_64-linux.txt`). Listed, so that a new version or target needs its own record. -/
   arrayVecVersions : List ZigVersion := []
+  /-- LLVM profiles measured with array-stride f80 vectors and lane stores
+  (`tests/roadmap/vector-layouts/f80_image.zig`). -/
+  f80ArrayVersions : List ZigVersion := []
   deriving Repr, BEq
 
 /-- The Zig versions with T04 probe records for both aarch64 profiles. -/
@@ -346,11 +349,13 @@ def Target.qualified : List Target := [
   { arch := "aarch64", os := "macos", pointerBits := 64, endian := .little, longDoubleBits := 64,
     floatRules := .aarch64, f80 := .softFloat, f16MulAdd017 := .viaF64 (libcall := false),
     requiredFeatures := ["fp_armv8"], atomicBits := 128, versions := Target.aarch64Probed,
-    floatAlign8 := [(80, [.v0_17_1]), (128, [.v0_17_1])], lanePtrProbe := true },
+    floatAlign8 := [(80, [.v0_17_1]), (128, [.v0_17_1])], lanePtrProbe := true,
+    f80ArrayVersions := [.v0_17_1] },
   { arch := "aarch64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 128,
     floatRules := .aarch64, f80 := .softFloat, f16MulAdd017 := .viaF64 (libcall := false),
     requiredFeatures := ["fp_armv8"], atomicBits := 128, floatAlign8 := [(80, [.v0_17_1])],
-    versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true },
+    versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true,
+    f80ArrayVersions := [.v0_17_1] },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
     intAlign8 := ZigVersion.all, longDoubleAlign := 8, floatAlign8 := [(80, ZigVersion.all)],
     vecAlign8 := [.v0_17_1],
@@ -665,6 +670,15 @@ other C-backend profile keeps the byte-stride layout comparison, which rejects s
 def arrayVectorLanes (d : Dialect) : Bool :=
   d.backendKind == .c && ["Debug", "ReleaseSafe"].contains d.buildMode &&
     d.target?.any (·.arrayVecVersions.contains d.version)
+
+/-- LLVM normally bit-packs f80. A capped scalar alignment requires independent
+vector evidence: the measured array layout puts each 80-bit value in a 16-byte
+cell, including stores through a lane pointer. Unknown profiles get no layout. -/
+def llvmF80ArrayLanes (d : Dialect) : Option Bool :=
+  if d.floatAlignCap 80 == none then some false
+  else if d.floatAlignCap 80 == some 8 && ["Debug", "ReleaseSafe"].contains d.buildMode &&
+      d.target?.any (·.f80ArrayVersions.contains d.version) then some true
+  else none
 
 /-- A C-backend profile outside `arrayVectorLanes`: no probe shows its vector layout, so every
 vector in memory is rejected (`Layout.unprobedLanes`). The byte-stride comparison alone would
