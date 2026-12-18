@@ -409,6 +409,11 @@
           "category": "profile-selection"
         },
         {
+          "name": "stage2-admitted-any-target",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
           "name": "divexact-safe-truncates",
           "path": "tests/roadmap/illegal-behavior/mutations.py",
           "category": "other"

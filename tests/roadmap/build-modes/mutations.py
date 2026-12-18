@@ -76,6 +76,10 @@ MUTANTS = {
     'wide-mul-0141-admitted': (
         'translator', 'Air2Lean/Air/Dialect.lean', '  | .x86_64 => d.version != .v0_14_1 || bits ≤ 64',
         '  | .x86_64 => true', ('Stage2Rules.test_wide_mul_rejected_at_0141',)),
+    'stage2-admitted-any-target': (
+        'translator', 'Air2Lean/Air/Profile.lean',
+        '      q.target p', '      true',
+        ('Stage2Rules.test_stage2_admitted_where_qualified',)),
 }
 
 
