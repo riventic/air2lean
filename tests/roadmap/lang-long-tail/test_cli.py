@@ -257,7 +257,28 @@ def runtime_lanes(binary):
     reject(binary, read, RL, "a pointer to a vector lane (vector_index)")
 
 
+def float_vector_storage(binary):
+    # swap accesses only lane pointers. Keep its vector parameter and load
+    # and store the whole vector instead, also outside the recorded lengths.
+    name = "float_lanes.swap.json"
+    swap = fixtures("float_lanes_aarch64", "0.17.1")[name]
+    vec = swap["types"][swap["params"][0]]["child"]
+    swap["body"] = [swap["body"][0],
+                    {"id": 1, "tag": "load", "ty": vec, "args": [{"inst": 0}]},
+                    {"id": 2, "tag": "store_safe", "ty": swap["ret"], "args": [{"inst": 0}, {"inst": 1}]},
+                    dict(swap["body"][-1], id=3)]
+    for n in (1, 2, 5, 19):
+        swap["types"][vec].update(len=n, abi_size=16 * n)
+        out = accept(binary, {name: swap}, FL)
+        enc = f"@Zig.Vec.stridedEnc (Zig.F80) (Zig.floatEncOf .little .f80 (some 8)) {n} 8"
+        assert out.count(enc) == 2, out
+    for mode in ("ReleaseFast", "ReleaseSmall"):
+        swap["profile"]["build_mode"] = mode
+        reject(binary, {name: swap}, FL + ["--allow-unqualified-build-mode"], "a vector of capped f80 lanes")
+
+
 def float_lanes(binary):
+    float_vector_storage(binary)
     # AArch64 at 0.17.1 uses array storage. Layout agreement alone is
     # insufficient: an unmeasured build mode has no lane-pointer evidence.
     name = "float_lanes.middle.json"
