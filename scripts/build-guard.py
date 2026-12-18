@@ -1939,8 +1939,11 @@ def run(a, retry_of=None, cover=None):
             # scripts/par.py sizes its worker pool by AIR2LEAN_JOBS and AIR2LEAN_MEM_MIB.
             # AIR2LEAN_GUARD_MODE tells a timing workload whether it runs alone (--exclusive).
             # A sub-admission's environment already has the Lake cache settings of its workload.
+            # Size child pools to the enforced limit of this attempt. Only the retry
+            # at the declared bound has the full allowance.
+            limit_mib = a.charge_mib if a.sub_admission else a.rss_mib
             overrides = {"LEAN_NUM_THREADS": str(a.lean_threads), "ELAN_NO_OVERRIDE_NOTICE": "1",
-                         "AIR2LEAN_JOBS": str(a.jobs), "AIR2LEAN_MEM_MIB": str(int(a.rss_mib)),
+                         "AIR2LEAN_JOBS": str(a.jobs), "AIR2LEAN_MEM_MIB": str(max(1, int(limit_mib))),
                          "AIR2LEAN_GUARD_MODE": "exclusive" if a.exclusive else "shared",
                          INHERIT: json.dumps(lock.grant(), sort_keys=True),
                          **({} if a.sub_admission else lake_cache_env()),
@@ -1958,7 +1961,6 @@ def run(a, retry_of=None, cover=None):
             report["drain_incomplete"] = True
             tree = Tree(child.pid)
             sampler = Sampler(a.ps_timeout, a.sample_stale)
-            limit_mib = a.charge_mib if a.sub_admission else a.rss_mib
             report["budget"]["limit_mib"] = limit_mib
             elastic_tree = bool(json.loads(overrides[INHERIT]).get("elastic"))
             os.set_blocking(child.stdout.fileno(), False)
