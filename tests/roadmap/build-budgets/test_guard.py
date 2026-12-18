@@ -1537,8 +1537,7 @@ os._exit(0)
                 seen.append((guard.leaf_roots(directory), guard.held_entries(directory / "leaves"),
                              [handle.closed for handle in cover]))
             return real(a, retry_of, cover)
-        source = "block = bytearray(320 << 20); import time; time.sleep(0.5)"
-        args = self.sub_args(source, "--charge-mib", "40", "--rss-mib", "800")
+        args = self.over_charge_args()
         with mock.patch.object(guard, "run", run):
             report = guard.guarded(guard.parse_args(args[2:]))
         self.assertEqual((report["outcome"], "stopped_run" in report), ("success", True), json.dumps(report))
@@ -1573,14 +1572,18 @@ os._exit(0)
         result, report, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB, "--zig-name", "sleep")
         self.assertEqual((result.returncode, report["outcome"]), (0, "success"), log.read_text())
 
-    def test_a_sub_admission_over_its_charge_runs_again_at_its_declared_bound(self):
-        count, report = self.root / "count", self.root / "inner.json"
+    def over_charge_args(self, report=None):
+        count = self.root / "count"
         # The guard must stop the first run. Keep its allocation live until
         # that happens. The second run's kernel high-water mark needs no sleep.
         source = (f"import pathlib, time; p = pathlib.Path({str(count)!r}); n = len(p.read_text()) + 1 "
                   f"if p.exists() else 1; p.write_text('x' * n); print('run', n); "
                   "block = bytearray(320 << 20); time.sleep(30 if n == 1 else 0)")
-        inner = self.sub_args(source, "--charge-mib", "40", "--rss-mib", "800", report=report)
+        return self.sub_args(source, "--charge-mib", "40", "--rss-mib", "800", report=report)
+
+    def test_a_sub_admission_over_its_charge_runs_again_at_its_declared_bound(self):
+        report = self.root / "inner.json"
+        inner = self.over_charge_args(report)
         # The enclosing workload includes two five-second attempts plus the
         # first attempt's teardown. Keep the inner limits and retry assertions.
         result, outer, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB, "--timeout", "15", deadline=22)
