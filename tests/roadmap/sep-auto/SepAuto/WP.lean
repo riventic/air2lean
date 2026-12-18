@@ -272,6 +272,29 @@ theorem or_witness {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : Thread
     P.WP t (pure ()) (fun _ _ _ _ => ∃ x, (x = a ∨ x = b) ∧ R x) G m n := by
   fsym
 
+/-- The first conjunct fixes the constructor. Only the continuation fixes its payload,
+as when a protocol chooses a child's resource at a spawn. -/
+theorem nested_witness {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n k : Nat) :
+    P.WP t (pure ()) (fun _ G' m' d => ∃ v, (∃ i : Nat, v = some i) ∧
+      P.WP t (pure ()) (fun _ _ _ _ => v = some k) G' m' d) G m n := by
+  fsym
+
+-- A consumed payload may still be defaulted once the continuation is done.
+example {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) :
+    P.WP t (pure ()) (fun _ G' m' d => ∃ v, (∃ i : Nat, v = some i) ∧
+      P.WP t (pure ()) (fun _ _ _ _ => True) G' m' d) G m n := by
+  fsym
+
+example {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) : True := by
+  fail_if_success
+    have : P.WP t (pure ()) (fun _ G' m' d => ∃ v, (∃ i : Nat, v = some i) ∧
+        P.WP t (pure ()) (fun _ _ _ _ => v = some 1 ∧ v = some 2) G' m' d) G m n := by
+      fsym
+  trivial
+
 /-! ### A protocol's start at `main`'s spawn
 
 A program's start as generated code and a client's protocol name it: the start memory `mem0`,
