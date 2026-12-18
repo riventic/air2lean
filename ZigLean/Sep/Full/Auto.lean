@@ -5662,6 +5662,25 @@ def noteSplit (Q c : Expr) : TacticM Unit := do
   unless (atoms (← instantiateMVars Q)).any isAssnHole do return
   (← caches).splits.modify fun cs => if cs.contains c then cs else cs.push c
 
+/-- An unknown of a structure type that no local has (a bundle of the lemma's variables, such
+as `v : FV` of a precondition `v.L`) becomes its constructor applied to fresh unknowns, so that
+its projections (`v.N`) unify field by field. An unknown of a type that a local has unifies with
+it through its projections (`?s.ptr` with `s.ptr`) and stays. -/
+def etaStructArgs (args : Array Expr) : MetaM Unit := do
+  let env ← getEnv
+  for a in args do
+    if ← a.mvarId!.isAssigned then continue
+    let ty ← whnfD (← inferType a)
+    let .const n us := ty.getAppFn | continue
+    unless isStructure env n do continue
+    if (← isClass? ty).isSome || (← isProp ty) then continue
+    if ← (← getLCtx).anyM fun d => do
+        return !d.isImplementationDetail && (← withNewMCtxDepth (isDefEq (← whnfD d.type) ty)) then
+      continue
+    let ctor := mkAppN (mkConst (getStructureCtor env n).name us) ty.getAppArgs
+    let (fs, _, _) ← forallMetaTelescope (← inferType ctor)
+    discard <| isDefEq a (mkAppN ctor fs)
+
 /-- Close `EUpd P Q`: open `Q`'s existentials, plan regions and shares, match the remaining
 atoms (up to provable equations of their arguments), drop `up` atoms into `Junk`, prove `Q`'s
 facts by arithmetic. Unproved facts are left as goals; on failure the update goal is left. -/
@@ -5897,6 +5916,9 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
           let closed ← try
               let c ← mkAppOptM ctor (params.map some)
               let (fs, _, _) ← forallMetaTelescope (← inferType c)
+              -- Folding a list of records exposes projections of the head. Let separate
+              -- atoms determine those fields just as for a caller's update lemma.
+              etaStructArgs fs
               unless ← isDefEq (.mvar m) (mkAppN c fs) do throwError "fold"
               let g2 ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[P, ← instantiateMVars Qi])
               g.assign (← mkAppM ``EUpd.trans #[g2, ← mkAppM ``EUpd.of_imp #[pQ]])
@@ -6700,25 +6722,6 @@ private def updType? (e : Expr) : MetaM (Option Expr) := do
 
 def isUpd (e : Expr) : MetaM Bool := do
   return (← updType? e).isSome
-
-/-- An unknown of a structure type that no local has (a bundle of the lemma's variables, such
-as `v : FV` of a precondition `v.L`) becomes its constructor applied to fresh unknowns, so that
-its projections (`v.N`) unify field by field. An unknown of a type that a local has unifies with
-it through its projections (`?s.ptr` with `s.ptr`) and stays. -/
-def etaStructArgs (args : Array Expr) : MetaM Unit := do
-  let env ← getEnv
-  for a in args do
-    if ← a.mvarId!.isAssigned then continue
-    let ty ← whnfD (← inferType a)
-    let .const n us := ty.getAppFn | continue
-    unless isStructure env n do continue
-    if (← isClass? ty).isSome || (← isProp ty) then continue
-    if ← (← getLCtx).anyM fun d => do
-        return !d.isImplementationDetail && (← withNewMCtxDepth (isDefEq (← whnfD d.type) ty)) then
-      continue
-    let ctor := mkAppN (mkConst (getStructureCtor env n).name us) ty.getAppArgs
-    let (fs, _, _) ← forallMetaTelescope (← inferType ctor)
-    discard <| isDefEq a (mkAppN ctor fs)
 
 /-! ## Views of atoms (`@[fsym_view]`)
 
