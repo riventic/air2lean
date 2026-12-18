@@ -85,30 +85,45 @@ programs=(
   "raw|Raw|Interfaces.Raw|$here/Interfaces/Raw.lean|raw.|$here/air/{v}/raw|$here/registry-alloc.json|--allocator-model translated"
 )
 translate() {  # translate VERSION ENTRY OUT
-  local name module namespace retained prefix air registry extra
-  IFS='|' read -r name module namespace retained prefix air registry extra <<< "$2"
+  local namespace prefix air registry extra
+  IFS='|' read -r _ _ namespace _ prefix air registry extra <<< "$2"
   # shellcheck disable=SC2086
   "$translator" "${air//\{v\}/$1}" -o "$3" --namespace "$namespace" --prefix "$prefix" \
     --profile abi64-le-v1 --model-registry "${registry//\{v\}/$1}" $extra
 }
+# Each round writes distinct modules. Finish every reader before replacing the
+# version's sources and oleans. par.py respects the job and memory budgets.
+# Five simultaneous proof elaborations exceeded 11 GiB. Allow for the
+# larger specs and the shared driver when sizing these pools.
+parallel_lean=(python3 -B scripts/par.py --mem-mib 3584 --)
+logged_lean() {
+  local log=$1
+  shift
+  "${parallel_lean[@]}" bash -c '
+    log=$1
+    shift
+    "$@" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
+  ' bash "$log" "${lean_cmd[@]}" -R "$work" "$@"
+}
 for version in 0.16.0 0.15.2 0.14.1 0.17.1; do
+  modules=()
   for entry in "${programs[@]}"; do
     module=$(cut -d'|' -f2 <<< "$entry")
     # Zig 0.16.0 rejects `realloc`, `remap` and `resize` of a sentinel slice at compile time:
     # grow.zig has no 0.16.0 export (exports.json).
     if [ "$version:$module" = 0.16.0:Grow ]; then continue; fi
     translate "$version" "$entry" "$work/Interfaces/$module.lean"
-    "${lean_cmd[@]}" -R "$work" -o "$work/Interfaces/$module.olean" "$work/Interfaces/$module.lean"
+    modules+=("$module")
     if [ "$module" = Lists ]; then cp "$work/Interfaces/Lists.lean" "$work/lists-$version.lean"; fi
   done
+  "${parallel_lean[@]}" "${lean_cmd[@]}" -R "$work" -o "$work/Interfaces/{}.olean" \
+    "$work/Interfaces/{}.lean" ::: "${modules[@]}"
   # The sentinel proofs (`u8`, the wider item types, the other item kinds and the integer-like
   # items) and the proofs of the raw entry points hold for this version's translation too
   # (0.17.1: the axioms loop below).
   if [ "$version" != 0.17.1 ]; then
-    for spec in SentinelSpec WideSpec KindsSpec KindsIntSpec KindsPadLooseSpec RawSpec; do
-      "${lean_cmd[@]}" -R "$work" "$here/Interfaces/$spec.lean" > "$work/$spec-$version.txt" 2>&1 || {
-        cat "$work/$spec-$version.txt" >&2; exit 1; }
-    done
+    logged_lean "$work/{}-$version.txt" "$here/Interfaces/{}.lean" ::: \
+      SentinelSpec WideSpec KindsSpec KindsIntSpec KindsPadLooseSpec RawSpec
   fi
   # Integers with padding bits: one statement per encoding (Dialect.intPadding). Zig 0.17.1
   # stores the padding extended (KindsPadExtSpec), the older versions leave it unspecified
@@ -185,13 +200,17 @@ lists_proofs=("${lists_proofs_no_allocator[@]}" Proofs.Lists.Alloc Proofs.Lists.
 container_clients=tests/roadmap/container-contracts/Clients.lean
 # (The clients over 0.17.1: CI's "Build proofs" step.)
 env -u LEAN_PATH lake build "${lists_proofs[@]}"
+env -u LEAN_PATH lake env lean "$here/ListHeader.lean"
 lists_tree() {  # lists_tree VERSION [--clients] MODULE...: the modules over VERSION's lists translation
   local version=$1 tree=$repo_root/.lake/check-tree/interfaces-lists-$1 clients=0
   shift
   if [ "${1:-}" = --clients ]; then clients=1; shift; fi
   python3 scripts/check-tree.py create "$tree" --replace "Proofs/Lists/Open.lean=$work/lists-$version.lean"
   (cd "$tree" && env -u LEAN_PATH lake build "$@")
-  if [ "$clients" = 1 ]; then (cd "$tree" && env -u LEAN_PATH lake env lean "$container_clients"); fi
+  if [ "$clients" = 1 ]; then
+    (cd "$tree" && env -u LEAN_PATH lake env lean "$here/ListHeader.lean" &&
+      env -u LEAN_PATH lake env lean "$container_clients")
+  fi
 }
 for version in 0.16.0 0.15.2; do lists_tree "$version" --clients "${lists_proofs[@]}"; done
 # Zig 0.14.1: only the proofs that take no allocator; the others are not claimed for it, and why
@@ -211,14 +230,19 @@ bash "$here/append-mutants.sh"
 # The proofs over the 0.17.1 translations (docs/interfaces.md, proof side), kernel-checked with
 # only the standard axioms; ClosureCX (after MixSpec, which it imports) is the counterexample to
 # using the environment's contract for a vtable of the program.
-for spec in MixSpec ClosureCX RndSpec CallbacksSpec SentinelSpec WideSpec KindsSpec KindsIntSpec \
-    KindsPadExtSpec GrowSpec RawSpec; do
+specs=(MixSpec RndSpec CallbacksSpec SentinelSpec WideSpec KindsSpec KindsIntSpec
+       KindsPadExtSpec GrowSpec RawSpec)
+for spec in "${specs[@]}" ClosureCX; do
   { cat "$here/Interfaces/$spec.lean"; echo
     grep -o '^theorem [^ :({\[]*' "$here/Interfaces/$spec.lean" | while read -r _ t; do
       echo "#print axioms Interfaces.$spec.$t"; done; } > "$work/Interfaces/$spec.lean"
-  "${lean_cmd[@]}" -R "$work" \
-    -o "$work/Interfaces/$spec.olean" "$work/Interfaces/$spec.lean" \
-    > "$work/$spec.txt" 2>&1 || { cat "$work/$spec.txt" >&2; exit 1; }
+done
+compile_specs() {
+  logged_lean "$work/{}.txt" -o "$work/Interfaces/{}.olean" "$work/Interfaces/{}.lean" ::: "$@"
+}
+compile_specs "${specs[@]}"
+compile_specs ClosureCX
+for spec in "${specs[@]}" ClosureCX; do
   python3 - "$work/$spec.txt" "$(grep -c '^theorem ' "$here/Interfaces/$spec.lean")" <<'PY'
 import re, sys
 text, n = open(sys.argv[1]).read(), int(sys.argv[2])
@@ -245,8 +269,8 @@ stop = "info: fsym: no rule for the command\n  extCall "
 want = {  # the open goal, or fsym's stop at the vtable call
     "take_zero": "⊢ 0 < n.toNat\n", "fit_zero": "⊢ 0 < n.toNat\n", "move_zero": "⊢ 0 < n.toNat\n",
     "give_other_length": "⊢ m.len.toNat = bs.size\n",
-    "give_other_alignment": stop + "(Ext.call3 fns.free ctx m mem_Alignment.«4» x)\n",
-    "fit_other_alignment": stop + "(Ext.call1 fns.resize ctx m mem_Alignment.«4» n x)\n",
+    "give_other_alignment": stop + "(Ext.call3 fns.free ctx m mem_Alignment.«4» i2)\n",
+    "fit_other_alignment": stop + "(Ext.call1 fns.resize ctx m mem_Alignment.«4» n i3)\n",
 }
 assert status == "0" and not text.strip(), f"RawNeg.lean: Lean exit {status}, want a clean run\n{text}"
 assert set(want) == set(re.findall(r"^theorem (\S+)", source, re.M)), "RawNeg.lean: theorems"
@@ -271,13 +295,23 @@ PY
 # the sentinel slice itself Interfaces/Grow.lean, for the raw entry points Interfaces/Raw.lean and
 # for the other item kinds Interfaces/Kinds.lean): the unchanged SentinelSpec, WideSpec, GrowSpec,
 # RawSpec and KindsSpec proofs must reject each one.
-python3 -B tests/roadmap/callbacks/mutants.py generate sentinel "$work/mutants" | while IFS=: read -r name module proofs; do
-  mroot="$work/mutants/$name"
-  "${lean_cmd[@]}" -R "$mroot" -o "$mroot/${module%.lean}.olean" "$mroot/$module"
-  cp "$here/$proofs" "$mroot/$proofs"
+python3 -B tests/roadmap/callbacks/mutants.py generate sentinel "$work/mutants" > "$work/mutations"
+mutations=()
+while IFS= read -r row; do mutations+=("$row"); done < "$work/mutations"
+# One private import root per mutation. Keep the two dependent Lean invocations
+# together, and retain the failing diagnostics before the temporary tree goes away.
+"${parallel_lean[@]}" bash -ec '
+  IFS=: read -r name module proofs <<< "$1"
+  mroot="$2/$name"
+  cp "$3/$proofs" "$mroot/$proofs"
+  shift 3
+  "$@" -R "$mroot" -o "$mroot/${module%.lean}.olean" "$mroot/$module"
   status=0
-  LEAN_PATH="$mroot:$LEAN_PATH" "${lean_cmd[@]}" -R "$mroot" "$mroot/$proofs" > "$mroot/log" 2>&1 || status=$?
-  python3 -B tests/roadmap/callbacks/mutants.py classify "$name" "$status" "$mroot/log" "$mroot/$proofs"
-done
+  # A failed walk explores more branches than the successful proof. Give it
+  # room to report the actual obstruction. The classifier rejects timeouts.
+  LEAN_PATH="$mroot:$LEAN_PATH" "$@" -DmaxHeartbeats=800000 -R "$mroot" "$mroot/$proofs" > "$mroot/log" 2>&1 || status=$?
+  python3 -B tests/roadmap/callbacks/mutants.py classify "$name" "$status" "$mroot/log" "$mroot/$proofs" ||
+    { tail -60 "$mroot/log" >&2; exit 1; }
+' bash {} "$work/mutants" "$here" "${lean_cmd[@]}" ::: "${mutations[@]}"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 echo "interfaces: ok"

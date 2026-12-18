@@ -222,6 +222,11 @@ def classify(name, status, log, proofs):
         raise SystemExit(f"{name}: Lean exit {status}, want 1 (the proofs must reject the mutant)")
     lines = Path(proofs).read_text(encoding="utf-8").splitlines()
     text = Path(log).read_text(encoding="utf-8", errors="replace")
+    # A timeout can point at the preceding doc comment and leave downstream
+    # callers without a declaration. Neither error witnesses a semantic change.
+    for line in text.splitlines():
+        if re.search(r": error: .*?(?:timeout|unknown constant|maximum recursion depth|stack overflow)", line, re.I):
+            raise SystemExit(f"{name}: inconclusive proof failure: {line}")
     stem = Path(proofs).name
     failed = {theorem_at(lines, int(m.group(1)))
               for m in re.finditer(rf"{re.escape(stem)}:(\d+):\d+: error", text)}
