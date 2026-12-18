@@ -3,6 +3,7 @@
 program needs a regeneration of its invariants and no hand edit.
 
     python3 -B tests/roadmap/loop-tactics/invgen_variants.py CLIENT [VARIANT...]
+    python3 -B tests/roadmap/loop-tactics/invgen_variants.py --all
 
 A client (`CLIENTS`) is a program with generated loop invariants and the hand-written files that
 are proved over them: specifications and proofs, which exist once. Each of its variants
@@ -145,7 +146,7 @@ def check(name, client, vroot, work):
     """The errors of the variant at `vroot`."""
     variant = Path(vroot).name
     for command in (['scripts/gen-integrity.py', 'check', '--only', vroot + '/'],
-                    ['scripts/invgen.py', 'check', *targets_of(vroot)]):
+                    ['scripts/invgen.py', 'check', '--offline', *targets_of(vroot)]):
         if subprocess.run([sys.executable, '-B', *command], cwd=ROOT).returncode:
             return [f"{vroot}: {' '.join(command)} failed"]
     # A variant that is not another Zig version's translation has a source of its own.
@@ -176,22 +177,32 @@ def check(name, client, vroot, work):
     return [f"{vroot}: mutant {m['name']}: {why}" for m, why in zip(mutants, results) if why]
 
 
-def main(argv):
-    if not argv or argv[0] not in CLIENTS:
-        sys.exit(__doc__)
-    name, client = argv[0], CLIENTS[argv[0]]
+def check_client(name, variants):
+    client = CLIENTS[name]
     directory, names = invgen.VARIANTS[client['root']]
-    unknown = [v for v in argv[1:] if v not in names]
+    unknown = [v for v in variants if v not in names]
     if unknown:
         sys.exit(f"{name}: no variant {', '.join(unknown)} (scripts/invgen.py VARIANTS: {', '.join(names)})")
-    subprocess.run(['lake', 'build', '-q', 'air2lean-invgen'], cwd=ROOT, check=True)
+    # scripts/invgen.py builds the generator before checking each translation.
     errors = []
-    for variant in argv[1:] or names:
+    for variant in variants or names:
         with tempfile.TemporaryDirectory(prefix=f'air2lean-variant-{name}.') as work:
             errors += check(name, client, f'{directory}/{variant}', Path(work))
     if errors:
         sys.exit('\n'.join(errors))
-    print(f"{name}: {len(argv[1:] or names)} retranslation(s) checked")
+    print(f"{name}: {len(variants or names)} retranslation(s) checked")
+
+
+def main(argv):
+    if argv == ['--all']:
+        if {c['root'] for c in CLIENTS.values()} != set(invgen.VARIANTS):
+            sys.exit('invgen_variants.py CLIENTS must cover scripts/invgen.py VARIANTS')
+        for name in CLIENTS:
+            check_client(name, [])
+    elif argv and argv[0] in CLIENTS:
+        check_client(argv[0], argv[1:])
+    else:
+        sys.exit(__doc__)
 
 
 if __name__ == '__main__':
