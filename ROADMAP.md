@@ -11,52 +11,41 @@ The register has <!-- register:counts -->**90 requirements: 57 complete, 24 part
 bounded feature has shipped. A bounded slice does not change a requirement's classification
 until its full acceptance is established.
 
-## Current state (2026-11-06, main `95199990e`)
+## Current state
 
-**Current goal: one proof framework on main.** All active work serves it (CLAUDE.md, "One proof
-framework", "Coordination"). The full-state separation logic with `fsym` (`FTriple`,
-`FTotalTriple`, `CTriple`) is the end state; the legacy layer (`ZigLean/Sep` outside `Full/`,
-the Conc CSL chain) is migrated and deleted.
+**Current goal: one proof framework on main.** Use full-state separation logic with
+`fsym` for partial, total and concurrent proofs. The legacy logic has been removed.
+The [framework register](assurance/proof-framework.json) tracks what remains, and
+[legacy retirement](docs/legacy-retirement.md) records the migration history.
 
-| Gate (`assurance/proof-framework.json`) | earlier | 2026-10-21 | now |
-|---|---|---|---|
-| `legacy_users` | 97 at the arena landing (2026-10-14) | 41 | **0** |
-| tactic entries | 34 before #471 (2026-10-19) | 29 | **8** (`legacy-to-retire`: `when_defined`) |
-| judgments / registries | | | 62 / 14 (all `target`) |
+1. Retire the last transitional command, `when_defined`, when
+   [case-family enrollment](docs/engine-ledger.md#row-case-family-enrollment) is complete.
+2. Keep the [strength log](tests/roadmap/strength-log/) compiled through the final
+   deletion PR. It preserves the old statements for comparison.
+3. Reorganize the proof directories separately from semantic changes.
 
-The legacy layer is deleted (stage D-d and the modules of D-e, [legacy-retirement](docs/legacy-retirement.md)):
-the legacy RwLock, Semaphore and Sync/Lock proofs, `Contracts.RwContract`, the Conc library chain
-(Conc/{Word,WeakWord,LockRules,Lock,LockBase,Csl,Own,Witness}) and Sep/{Block,Triple}. What is left of
-the goal, in order:
+### Find the next check
 
-1. **RwLock clients: done.** `rwLockRead` and `rwLockSnapshotPair` are clients of `RwLockImpl`
-   (`Sync.ioRwLock` is its `Io.RwLock` instance, over `SemImpl` and `MutexImpl`) in
-   `Proofs/Sync/RwLockFixture.lean`, statements unchanged.
-2. **The last `legacy-to-retire` entries: judgments done, one tactic left.** No judgment is
-   `legacy-to-retire` any more: `Grows`, the `Conc/Total` outcome predicates and the fixtures'
-   `FWrapped`, `FTripleCell`, `FTripleExact` are `target` (maintainer 2026-11-25), the two
-   `TimedBudget` entries are renamed postconditions, asm-wrappers' `Spec` is now `Insn` and
-   futures' `CancelSpec` is written out ([legacy-retirement](docs/legacy-retirement.md), section 5).
-   The tactic `when_defined` remains.
-3. **Stage D-e, final step.** The strength log (`tests/roadmap/strength-log/`, `Full/Strength`) is
-   kept compiled until that final PR; it writes each legacy statement out and imports no legacy
-   module.
-4. **Legacy tactics.** `unroll_sched` and `ZigLean/Conc/Unroll` are deleted (L17).
-   `within` is deleted: its uses are `fsym_entail` on the `Within X P` goal (engine-ledger row 9,
-   closed). `when_defined` keeps its recorded plan (it retires with engine-ledger row
-   case-family-enrollment).
-5. **Directory structure** on the one framework: `ZigLean/Sep` becomes the one logic, then a
-   target tree for proofs, fixtures, docs and scripts (mechanical `git mv` PRs).
+Run these read-only commands from the repository root. Replace `P09` with the ID
+you are working on.
+
+```sh
+python3 scripts/register.py remaining
+python3 scripts/register.py show P09
+```
+
+The list includes partial, open and research items in register order. For the work
+already delivered, read the matching file in [assurance/register](assurance/register/).
+Choose a specific outstanding criterion and a check that would demonstrate it.
+If multiple proofs need the same missing rule, track the rule once and keep each
+proof's failing example with it.
 
 The engine features these steps wait on are rows of the [engine ledger](docs/engine-ledger.md)
 (233 rows: 74 open, 159 closed).
 
-**Open PRs** are the list on GitHub (`gh pr list`). On 2026-11-06: #637, #480 and #403 (Codex
-drafts); #443 (an infrastructure draft, superseded by the light merge gate); #602 (its measurement failed) and #581 (obsolete), to be closed.
-
-**Main health.** The ~3-hourly run (`scripts/preflight.sh` with the full build and fixture
-checks, then `scripts/regen.sh`) was red on 2026-11-06 for `PageSpec.remap_spec` after #699; #703
-fixed it, and the run restarted on current main.
+For live work, use the [open PRs](https://github.com/riventic/air2lean/pulls)
+and check the tested commit against the [merge and main health workflow](CLAUDE.md#workflow).
+A PR marked ready still needs to land before it counts as progress on main.
 
 ## Decisions
 
@@ -189,7 +178,7 @@ The table keeps all <!-- register:total -->90<!-- /register:total --> IDs, their
 classifications. The [remaining acceptance companion](remaining-acceptance.md) keeps every
 broader acceptance statement.
 
-The table below is generated from `assurance/register/<ID>.md` by `scripts/register.py generate`;
+The table below is generated from `assurance/register/<ID>.md` by `python3 scripts/register.py generate`;
 edit those files, not the table.
 
 <!-- register:table:begin -->
@@ -222,7 +211,7 @@ edit those files, not the table.
 | C05 | Cancellation and spurious wakeups | complete | Completed in [PR126](https://github.com/riventic/air2lean/pull/126): every futex wait may return spuriously (`Sched.spuriousWake`) and `WP.futexWaitC` requires the post of that return, so the std sync proofs show their callers recheck predicates; `Io.Group.cancel` gives each task a request (`Mem.cancels`, waking a sleeping task) and joins it, and cancelable futex waits, `Io.Group.await` and `Io.checkCancel` deliver `error.Canceled` as the audited 0.16.0 std source does; `Proofs/Cancel/Group.lean` proves for every schedule that a canceled task either completes or reports cancelation with its unfinished work, its words return to `main` and every block is freed; other cancelable `std.Io` APIs (recancel, cancel protection, `Batch`, `sleep`, `operate`) are rejected with a reason, and client mutants (cancel as await, dropped cleanup) are rejected. Scope: `std.Io` 0.16.0; `Io.checkCancel` is shared with C08 futures. |
 | C06 | Spawn failure and group fallback behavior | complete | Completed in [PR125](https://github.com/riventic/air2lean/pull/125): failure leaves ownership with the caller (`WP.spawnFailureRetains_fowned`: a refused spawn keeps the C01 `FCapture.grant` of the generated captures, so the caller frees it); the synchronous fallback of `Group.async` and an assigned task establish the same declared post (`afterAsync_spec`, `await_spec`); a per-caller thread budget (`Mem.spawnLimit`) makes several failures in one run possible; `threadPair_spec`/`threadPair_safe` and `groupAsync_spec`/`groupAsync_safe` hold for every schedule, resource outcome and budget on the translated retained 0.16.0 export (`tests/roadmap/spawn-failure`). Scope: model proofs; no native adequacy, fairness, termination, `groupConcurrent` contract or process-wide quota. |
 | C07 | Detached threads and broader join ownership | partial | [PR126](https://github.com/riventic/air2lean/pull/126): `Thread.detach` (0.16.0) consumes the handle (a later join or detach is `.illegal`); the detached thread runs on independently and any access to its creator's dead stack blocks is `.illegal` (`frame_exit_kills`), and a frame exit is a write of the whole block for the race check, so an access before the exit that the exit does not happen after is `.illegal` too (`stack_read_before_exit`); `transferHandleC` gives a handle one authorized join owner, and strict proofs order joins by a protocol rank (`Proofs/Detach/Worker.lean`, `Transfer.lean`); premise THR-10 records that no detached thread runs after `main` ends. [PR999](https://github.com/riventic/air2lean/pull/999): on real 0.16.0 compiler output (`tests/roadmap/detached-threads`), a detached worker that owns a global is proved over every schedule (`detachGlobal_safe`, `detachGlobal_result`), and kernel witnesses on the translated code show a detached reader of a dead frame, a join after a detach and a race with a detached writer `.illegal`; the race check no longer skips after a detach (`Mem.solo`, [audit note](docs/architecture-audit/2026-12-08-detached-solo-race.md)); native `detachGlobal` returns 7 (x86_64-linux, aarch64-macos). [PR1112](https://github.com/riventic/air2lean/pull/1112): on real compiler output (`handles.zig`, admitted by 0.17.1, 0.16.0, 0.15.2 and 0.14.1; natively every export returns 5), a handle passed as a by-value spawn argument or stored in a global and joined by another thread is `.illegal` on every schedule (conservative), and a handle returned on the same thread is joined normally (`Handles/Witness.lean`); a hand-written transfer to an ended thread is pinned as accepted (`transfer_to_ended_undetected`). Remaining: `Thread.detach` is qualified for 0.16.0 only (0.17.1, 0.15.2 and 0.14.1 reject it; widening STD-03 is a maintainer decision), the translator never emits a handle transfer (a translated join of a handle its thread did not spawn stays `.illegal`; no translator rule is precise, since natively any holder may join once and a store names no receiver: a join right for any holder changes the one-owner rules, THR-02 and THR-10, a maintainer decision), accesses after `main`'s end are not explored (THR-10; exploring them changes the scheduler's end and the logic's adequacy proof), and a transfer to an ended thread is not detected (the memory does not record ended threads; recording them changes the scheduler's end step). |
-| C08 | Futures and general async IO | partial | [PR126](https://github.com/riventic/air2lean/pull/126): `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` (0.17.1 and 0.16.0, with every proof and schedule check over both versions' translations) are a separate model (`ZigLean/Conc/Future.lean`, docs/futures.md): a task is a model thread that writes its result into a runtime record, await and cancel join and consume it, error unions propagate, cancel records a request observed at `Io.checkCancel`, a second await returns the stored result, an unconsumed or foreign-consumed future is `.illegal`, and the `fallible` policy covers the audited eager fallbacks; generated-code proofs for every oracle and fuel (`awaitValue_result`, `awaitError_result`, `cancelValue_result`, idempotence, kernel-checked illegal schedules); `Io.concurrent`, `Select`, `Batch`, Io operations, recancel and cancel protection are rejected with reasons, and group support is not reported as async support. [PR1144](https://github.com/riventic/air2lean/pull/1144) proves strict safety for `awaitValue`, `awaitError`, `cancelValue` and `awaitOwned` over all schedules and fuel with available spawn, excluding stack overflow. Remaining: a `Future.cancel` request reaches only `Io.checkCancel` (programs whose tasks reach another cancelation point are rejected), only the spawner may consume a future, and no I/O environment operations. |
+| C08 | Futures and general async IO | partial | [PR126](https://github.com/riventic/air2lean/pull/126): `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` (0.17.1 and 0.16.0, with every proof and schedule check over both versions' translations) are a separate model (`ZigLean/Conc/Future.lean`, docs/futures.md): a task is a model thread that writes its result into a runtime record, await and cancel join and consume it, error unions propagate, cancel records a request observed at `Io.checkCancel`, a second await returns the stored result, an unconsumed or foreign-consumed future is `.illegal`, and the `fallible` policy covers the audited eager fallbacks; generated-code proofs for every oracle and fuel (`awaitValue_result`, `awaitError_result`, `cancelValue_result`, idempotence, kernel-checked illegal schedules); `Io.concurrent`, `Select`, `Batch`, Io operations, recancel and cancel protection are rejected with reasons, and group support is not reported as async support. [PR1144](https://github.com/riventic/air2lean/pull/1144) proves strict safety for `awaitValue`, `awaitError`, `cancelValue`, `awaitOwned` and `awaitPair` (two tasks joined oldest first) over all schedules and fuel with available spawn, excluding stack overflow. Remaining: a `Future.cancel` request reaches only `Io.checkCancel` (programs whose tasks reach another cancelation point are rejected), only the spawner may consume a future, and no I/O environment operations. |
 | C09 | Pointer atomics and other atomic values | complete | Completed in [PR126](https://github.com/riventic/air2lean/pull/126): atomic ops on `*T`, `[*]T` and `?*T` are pointer ops whose messages hold the pointer's bytes with its block (`ZigLean/Mem/AtomicPtr.lean`); `cmpxchg` compares identities (block and offset), a different pointer at the same address is `.unspecified`, never a success, and only `.Xchg` is a pointer RMW; `publishRead_spec`/`publishRead_safe` prove visibility (0 or 42) and lifetime (no error; the published node is destroyed once, after the join) for every schedule (`Proofs/Atomics/PtrPublish.lean`); float, slice, C and allowzero pointer atomics are rejected with their reasons, and relaxed-publish and free-before-join mutants are rejected. Scope: 64-bit profiles; a `usize` from `@intFromPtr` stays an integer atomic. |
 | C10 | Sequential consistency and unordered operations | research | Design and recommendation in [docs/research/C10.md](docs/research/C10.md): `seq_cst` as a scheduler-order SC with two floors (an SC read reads at or after the newest SC message of its location, an SC write goes after it; no new happens-before edges), checked against an executable RC11 oracle over a litmus family, and an LLVM-faithful `unordered` load and store in every allocator mode (Zig has no fence in 0.14.1 to 0.17.1, and rejects `unordered` RMW/`cmpxchg`). Evidence: `tests/roadmap/sc-order` (native litmus on aarch64-macos, aarch64-linux and x86_64-linux under Rosetta). Phases 0 and 1 of the plan are done: `scripts/weak-ordering.py observe --suite sc-order` (CI on aarch64-linux, 0.14.1 to 0.17.1) and an executable RC11 oracle in `Sc.lean`. Phase 2 is done: the SC floors are in the model (`ZigLean/Mem/Thread.lean`: `Msg.sc`, `ALoc.lastSc`, `scReads`/`scSlots` in `loadPrep`/`storePrep`), and `loadPrep_ok`/`storePrep_ok` state the floored options, with corollaries for the other orders. `Sc.lean` checks the model against the oracle over 70 litmus tests, including `cmpxchg` and exchange events, by `#guard`: it never misses an RC11 outcome, every test without `cmpxchg` is exact (with `seq_cst` too), and the only divergence is outcome `00` of `sb+cas-r` and `sb+cas-fail` with a `seq_cst` `cmpxchg`. Designated mutants of the floors are killed (`docs/mutation-map.md`). The aarch64 lowering check (`tests/roadmap/aarch64-abi/Lowering.lean`) requires RCsc for every `seq_cst` row (load, store, every RMW, strong and weak `cmpxchg`, every width, the helpers they call; 0.14.1 to 0.17.1, both profiles): a read is an RCsc acquire or after a `dmb ish`, a write a release or followed by one. The soundness finding it found ([docs/architecture-audit/2026-12-14-sc-load-128-lse2.md](docs/architecture-audit/2026-12-14-sc-load-128-lse2.md): with `lse2`, aarch64-macos's default, a `seq_cst` 16-byte load is `ldp; dmb ish`, which a `seq_cst` `stlr` before it does not order, so store buffering the floors exclude is allowed) is closed fail-closed: the translator rejects that load (`SEQ_CST_LOWERING`, `tests/roadmap/aarch64-abi/test_outline_atomics.py` at eight CPUs and every version), and the check declares the lowering as a divergence. Remaining: the `cmpxchg` floor (it keeps the `acq_rel` reading under ORD-03; flooring it needs the failure order in the `cmpxchg` counts, a question for the maintainer), the native x86_64 observation (Rosetta only so far), phases 3 to 5 (`unordered`, litmus proofs, and the proposed premises ORD-07/ORD-08 of those phases). |
 | C11 | Weak CAS and message precision | complete | Completed in [PR124](https://github.com/riventic/air2lean/pull/124): `locIdx` turns every plain write that did not happen before the newest message into its own write event (`plainSince`), so repeated equal values are distinct modification-order entries; overlapping atomic accesses of another offset or size are `.unspecified` (documented policy in docs/weak-cas.md). tests/roadmap/weak-cas/Messages.lean (kernel `decide +kernel` and runtime, in the weak-CAS gate) covers ABA values, coherent read pairs, CAS on an older equal message, release sequences through equal values and narrower/wider overlapping atomics; the qualified weak-CAS retry loops stay correct under permitted spurious failure. Proof invariants carry `PlainLe`. |

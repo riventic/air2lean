@@ -14,7 +14,8 @@ lemmas (`task_start`, `task_wp`, `wp_async`, `wp_await`, `wp_cancel`) are stated
 client and every task body.
 
 `awaitValue` and `awaitError` capture values. `cancelValue` also stops at a cancelation point.
-`awaitOwned` transfers the output block to the task until its join. For all four clients,
+`awaitOwned` transfers the output block to the task until its join. `awaitPair` joins
+the older of two handles while preserving the newer handle. For all five clients,
 `run_safe` rules out scheduler errors other than stack overflow under available spawn.
 -/
 
@@ -395,5 +396,103 @@ theorem awaitOwned_safe (env : Env) (henv : env.spawn = .available) {σ : Placem
     (fun _ => .none) rfl fill_task (fun _ _ _ _ hq => hq.2) rfl (awaitOwned_main σ io x)
 
 end Owned
+
+section Pair
+
+/-- Each task can have its own input. The table and ownership track the handles even
+when both arguments or both results coincide. -/
+def anySquareSlot : Tgt → Option Ptr
+  | .square_future slot _ => some slot
+  | _ => none
+
+def isSquare (v : BitVec 32) : Prop := ∃ x : BitVec 32, v = x * x
+
+abbrev pairProto := FutureS.proto anySquareSlot (fun _ => emp) (fun _ _ => emp) isSquare
+
+theorem pair_task (tgt : Tgt) (g : Gh Tgt) (hg : pairProto.init tgt g)
+    (u : ThreadId) (G : ThreadId → Gh Tgt) (m : Mem) (n : Nat) (_hu : 0 < u) (hgu : G u = g)
+    (hi : pairProto.inv G m) :
+    pairProto.WP u (Futures.dispatch tgt) (pairProto.QKid u) G { m with current := u } n := by
+  obtain ⟨r, A, slot, rfl, hsl, hi', hp⟩ := task_start hg hgu hi
+  cases tgt with
+  | square_future slot' x =>
+    cases hsl
+    rw [square_dispatch]
+    exact task_wp_value_of hi' hp rfl (square_run x) ⟨x, rfl⟩
+      (fun w _ => LawfulEnc.size_encode w) (by decide)
+  | _ => cases hsl
+
+set_option maxHeartbeats 1500000 in
+theorem awaitPair_main (σ : Placement) (io : Io) (x y : BitVec 32) (n : Nat) :
+    pairProto.WP 0 (Futures.awaitPair io x y) (fun _ _ m _ => joinedAll 0 m)
+      (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
+  unfold Futures.awaitPair
+  obtain ⟨ho, hp, ht, -⟩ := FOwned.start0_facts (σ := σ) (m := Futures.mem0 σ) rfl
+  refine WP.bind (WP.liftMem_fowned (by fsym : FTTriple plain _ _)
+    ho rfl (by simp [Futures.mem0, Mem.ofGlobals]) hp fun p m₁ r₁ _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
+  obtain ⟨A, b, hx⟩ := hq₁
+  obtain ⟨⟨hb, h0, ha⟩, hx⟩ := sep_lift.mp hx
+  refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _).frameL
+    ho₁ hc₁ (by rw [ht₁]; simp [Futures.mem0, Mem.ofGlobals]) hx
+    fun q m₂ r₂ _ _ ho₂ hq₂ hc₂ ht₂ _ _ _ _ _ => ?_)
+  obtain ⟨B, hq⟩ := Full.sep_ex.mp (Full.sep_comm hq₂)
+  obtain ⟨d, hq⟩ := Full.sep_ex.mp hq
+  obtain ⟨⟨hd, hd0, hdA⟩, hq⟩ := sep_lift_right (Full.sep_comm hq)
+  have hal : (A + p.off.toNat) % Future.align (BitVec 32) = 0 := by rw [h0]; exact ha
+  have hal' : (B + q.off.toNat) % Future.align (BitVec 32) = 0 := by rw [hd0]; exact hdA
+  rw [upd_upd, upd_upd] at ho₂
+  have hi : FutureS.Inv anySquareSlot (fun _ _ => emp) isSquare
+      (upd (fun _ => .none) 0 (.main r₂ [])) m₂ := Inv.init ho₂ (by rw [ht₂, ht₁]; exact ht)
+  let E := bext b 16 .stack ⋆ bext d 16 .stack
+  have he : E.Unshared := (Unshared.bext _ _ _).sep (Unshared.bext _ _ _)
+  have hr : ((E ⋆ up (bytesAt q B 16 .stack (Array.replicate 16 .undef))) ⋆
+      up (bytesAt p A 16 .stack (Array.replicate 16 .undef))) r₂ :=
+    of_eq (by unfold E; ac_rfl) hq
+  refine WP.bind ?_
+  rw [StateT.run'_eq]
+  refine WP.map ?_
+  simp only [StateT.run_bind, StateT.run_get, pure_bind]
+  refine wp_async_store hi hr (fun _ => rfl) (square_run x) ⟨x, rfl⟩ hal
+    (by decide) (by decide) (by decide) (LawfulEnc.size_encode _)
+    fun first G₃ m₃ k₃ r₃ hi₃ hc₃ h₃ => ?_
+  have h₃' : ((E ⋆ Held anySquareSlot isSquare p A 16 .stack first) ⋆
+      up (bytesAt q B 16 .stack (Array.replicate 16 .undef))) r₃ := of_eq (by ac_rfl) h₃
+  refine wp_async_store hi₃ h₃' (fun _ => rfl) (square_run y) ⟨y, rfl⟩ hal'
+    (by decide) (by decide) (by decide) (LawfulEnc.size_encode _)
+    fun second G₄ m₄ k₄ r₄ hi₄ hc₄ h₄ => ?_
+  have h₄' : ((E ⋆ Held anySquareSlot isSquare q B 16 .stack second) ⋆
+      Held anySquareSlot isSquare p A 16 .stack first) r₄ := of_eq (by ac_rfl) h₄
+  refine WP.bind (wp_await_held (xs := second.toList) (ys := []) hi₄ hc₄ h₄'
+    (he.sep Held.unshared) hal (by decide) (by decide) (by decide)
+    LawfulEnc.size_encode (fun v _ => LawfulEnc.decode_encode v) undef_u32 (by decide)
+    fun a G₅ m₅ k₅ r₅ ha' hi₅ hc₅ h₅ => ?_)
+  let bs := Enc.encode ({ task := none, result := some a } : Future (BitVec 32))
+  have h₅' : ((E ⋆ up (bytesAt p A 16 .stack bs)) ⋆
+      Held anySquareSlot isSquare q B 16 .stack second) r₅ := of_eq (by unfold bs; ac_rfl) h₅
+  refine WP.bind (wp_await_held (xs := []) (ys := []) hi₅ hc₅ h₅'
+    (he.sep (Unshared.up _)) hal' (by decide) (by decide) (by decide)
+    LawfulEnc.size_encode (fun v _ => LawfulEnc.decode_encode v) undef_u32 (by decide)
+    fun v G₆ m₆ k₆ r₆ hv hi₆ hc₆ h₆ => WP.pure' ?_)
+  obtain ⟨_, ho₆⟩ := hi₆.own
+  have hs := FutureProto.consumed_size (LawfulEnc.size_encode v)
+  have hf := FTTriple.ofSeq (FTotalTriple.free (A := B) (K := .stack) hd hs hd0
+    (by decide) (by decide)).1 (ThreadLocal.free_of (Within.refl _).sepL (Within.refl _).sepR hd hs hd0)
+  refine WP.bind (WP.liftMem_fowned (hf.frameL (R := bext b 16 .stack ⋆ up (bytesAt p A 16 .stack bs)))
+    ho₆ hc₆ (Array.getElem?_eq_some_iff.mp hi₆.t0).1
+    (by rw [ownOf_main]; exact of_eq (by unfold E; ac_rfl) h₆)
+    fun _ m₇ r₇ _ _ ho₇ hq₇ hc₇ ht₇ _ _ _ _ _ => ?_)
+  exact wp_free_last (Inv.mainStep hi₆ ho₇ ht₇) hc₇ (Full.sep_emp.mp hq₇)
+    hb h0 (FutureProto.consumed_size (LawfulEnc.size_encode a)) (by decide) fun _ hj => hj
+
+/-- The first task can be joined while a later task is still outstanding. -/
+theorem awaitPair_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
+    (io : Io) (x y : BitVec 32) {fuel : Nat} {o : Nat → Nat} {e : Error} :
+    e ≠ .stackOverflow →
+      (Sched.run env Futures.dispatch fuel o (Futures.awaitPair io x y) (Futures.mem0 σ)).run ≠
+        some (.error e) :=
+  pairProto.run_safe env (Proto.of_available henv) Futures.dispatch
+    (fun _ => .none) rfl pair_task (fun _ _ _ _ hq => hq) rfl (awaitPair_main σ io x y)
+
+end Pair
 
 end Futures.Strict

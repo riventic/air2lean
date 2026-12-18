@@ -1479,6 +1479,26 @@ theorem wp_free_last {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
   exact hQ m' (Inv.mainStep hi ho' ht).joinedAll_main
 
 /-- A by-value task whose body is a pure Zig result preserves its record until completion. -/
+theorem task_wp_value_of {body : Result α} {v : α} {slot : Ptr} {tgt : Tgt} {A : Nat}
+    {u : ThreadId} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
+    (hi : Inv slotOf (fun _ _ => emp) R (upd G u (.task r tgt A false)) m)
+    (hp : ((resCells α slot A (resPending α) ⋆ recExt α slot A) ⋆ emp) r)
+    (hslot : slotOf tgt = some slot)
+    (hbody : body.run = some (.ok v)) (hv : R v)
+    (hs : ∀ w, R w → (Enc.encode w).size = Enc.size α)
+    (hal : Future.align α % Enc.align α = 0) :
+    (proto slotOf Cap (fun _ _ => emp) R).WP u
+      (ConcM.liftMem (StateT.lift body) >>= fun w => ConcM.liftMem (Future.complete slot w))
+      ((proto slotOf Cap (fun _ _ => emp) R).QKid u) G { m with current := u } n := by
+  refine task_wp (tgt := tgt) (A := A) hs hal ?_
+  refine WP.liftMem' (fun _ he => by
+    have := MemM.lift_err he; rw [hbody] at this; cases this) fun w m' hw => ?_
+  obtain ⟨hrun, rfl⟩ := MemM.lift_ok hw
+  rw [hbody] at hrun
+  cases hrun
+  exact ⟨rfl, hv, rfl, r, hi.current u, sep_lift.mpr ⟨hslot, hp⟩⟩
+
+/-- A by-value task with a known exact result. -/
 theorem task_wp_value {body : Result α} {v : α} {slot : Ptr} {tgt : Tgt} {A : Nat}
     {u : ThreadId} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
     (hi : Inv slotOf (fun _ _ => emp) (fun w => w = v) (upd G u (.task r tgt A false)) m)
@@ -1488,14 +1508,8 @@ theorem task_wp_value {body : Result α} {v : α} {slot : Ptr} {tgt : Tgt} {A : 
     (hal : Future.align α % Enc.align α = 0) :
     (proto slotOf Cap (fun _ _ => emp) (fun w => w = v)).WP u
       (ConcM.liftMem (StateT.lift body) >>= fun w => ConcM.liftMem (Future.complete slot w))
-      ((proto slotOf Cap (fun _ _ => emp) (fun w => w = v)).QKid u) G { m with current := u } n := by
-  refine task_wp (tgt := tgt) (A := A) (fun w hw => by rw [hw]; exact hs) hal ?_
-  refine WP.liftMem' (fun _ he => by
-    have := MemM.lift_err he; rw [hbody] at this; cases this) fun w m' hw => ?_
-  obtain ⟨hrun, rfl⟩ := MemM.lift_ok hw
-  rw [hbody] at hrun
-  cases hrun
-  exact ⟨rfl, rfl, rfl, r, hi.current u, sep_lift.mpr ⟨hslot, hp⟩⟩
+      ((proto slotOf Cap (fun _ _ => emp) (fun w => w = v)).QKid u) G { m with current := u } n :=
+  task_wp_value_of hi hp hslot hbody rfl (fun w hw => by rw [hw]; exact hs) hal
 
 /-- A task with an owned capture can run any memory operation proved on that capture.
 The result bytes and extent stay framed until completion. -/
@@ -1691,6 +1705,128 @@ theorem wp_async_await_value {β : Type} {s : σ} {policy : SpawnPolicy} {io : I
   · intro w G₁ m₁ k r₁ hw
     subst w
     exact hcont G₁ m₁ k r₁
+
+/-- A stored future, indexed by its outstanding table entry. A task may already have
+finished by the time we read the handle. Only a join transfers its record back. -/
+def Held (slotOf : Tgt → Option Ptr) (R : α → Prop) (p : Ptr) (A S : Nat) (K : BlockKind) :
+    Option (ThreadId × Tgt × Nat) → FAssn
+  | none => FAssn.ex fun v : α => ⟪R v⟫ ⋆
+      up (bytesAt p A S K (Enc.encode ({ task := none, result := some v } : Future α)))
+  | some (c, tgt, B) => FAssn.ex fun slot : Ptr => ⟪slotOf tgt = some slot⟫ ⋆
+      (up (bytesAt p A S K (Enc.encode ({ task := some slot, result := none } : Future α))) ⋆
+        headCells α slot B c)
+
+theorem Held.unshared {p : Ptr} {A S : Nat} {K : BlockKind} {entry : Option (ThreadId × Tgt × Nat)} :
+    (Held slotOf R p A S K entry).Unshared := by
+  rcases entry with _ | ⟨c, tgt, B⟩
+  · exact Unshared.ex fun _ => (Unshared.lift _).sep (Unshared.up _)
+  · exact Unshared.ex fun _ => (Unshared.lift _).sep
+      ((Unshared.up _).sep ((Unshared.lift _).sep (Unshared.up _)))
+
+/-- Store a by-value async result in owned bytes. The continuation may spawn more tasks
+or consume earlier handles. An eager call leaves the outstanding table unchanged. -/
+theorem wp_async_store {β : Type} {s : σ} {policy : SpawnPolicy} {mk : Ptr → Tgt}
+    {body : Result α} {v : α} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat}
+    {r : Res} {tk : List (ThreadId × Tgt × Nat)} {M : FAssn} {p : Ptr} {A S : Nat}
+    {K : BlockKind} {bs : Array Byte} {cont : Unit × σ → ConcM Tgt β}
+    {Q : β → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf (fun _ _ => emp) R (upd G 0 (.main r tk)) m)
+    (hr : (M ⋆ up (bytesAt p A S K bs)) r)
+    (hslot : ∀ slot, slotOf (mk slot) = some slot)
+    (hbody : body.run = some (.ok v)) (hv : R v)
+    (ha : (A + p.off.toNat) % Future.align α = 0)
+    (hs : bs.size = Future.size α) (hK : K ≠ .constGlobal)
+    (hal8 : Future.align α % 8 = 0) (hsize : (Enc.encode v).size = Enc.size α)
+    (hcont : ∀ (entry : Option (ThreadId × Tgt × Nat)) G' m' n' r',
+      Inv slotOf (fun _ _ => emp) R (upd G' 0 (.main r' (entry.toList ++ tk))) m' →
+      m'.current = 0 → (M ⋆ Held slotOf R p A S K entry) r' →
+      (proto slotOf (fun _ => emp) (fun _ _ => emp) R).WP 0
+        (cont ((), s)) Q G' m' n') :
+    (proto slotOf (fun _ => emp) (fun _ _ => emp) R).WP 0
+      (((asyncWithPolicyC policy mk (ConcM.liftMem (StateT.lift body)) : CM Tgt σ (Future α)).run s)
+        >>= fun f => ((liftM (store (Future.align α) p f.1) : CM Tgt σ Unit).run f.2)
+        >>= cont) Q G m n := by
+  refine WP.bind (wp_async_from hi (sep_emp.mpr hr) hal8 hslot (fun _ _ h => h) ?_ ?_)
+  · intro slot B c G₁ m₁ k r₁ hi₁ hc hpart
+    obtain ⟨_, ho'⟩ := hi₁.own
+    have hst := storeFutureBytes_tt (S := S) ha hs (pending_size slot) hK
+    refine WP.bind (WP.liftM_fowned ((hst.frameL (R := M)).frame
+      (R := headCells α slot B c)) ho' hc (Array.getElem?_eq_some_iff.mp hi₁.t0).1
+      (by rw [ownOf_main]; exact hpart) fun _ m₂ r₂ _ ho₂ hq₂ hc₂ ht₂ => ?_)
+    exact hcont (some (c, mk slot, B)) G₁ m₂ k r₂ (Inv.mainStep hi₁ ho₂ ht₂) hc₂
+      (sep_mono_right (fun _ h => ⟨slot, sep_lift.mpr ⟨hslot slot, h⟩⟩) (sep_assoc hq₂))
+  · intro G₁ m₁ k hi₁ hc
+    refine WP.liftMem' (fun _ he => by
+      have := MemM.lift_err he; rw [hbody] at this; cases this) fun w m' hw => ?_
+    obtain ⟨hrun, rfl⟩ := MemM.lift_ok hw
+    rw [hbody] at hrun
+    cases hrun
+    refine ⟨rfl, ?_⟩
+    obtain ⟨_, ho'⟩ := hi₁.own
+    have hst := storeFutureBytes_tt (S := S) ha hs (FutureProto.consumed_size hsize) hK
+    refine WP.bind (WP.liftM_fowned (hst.frameL (R := M)) ho' hc
+      (Array.getElem?_eq_some_iff.mp hi₁.t0).1 (by rw [ownOf_main]; exact hr)
+      fun _ m₂ r₂ _ ho₂ hq₂ hc₂ ht₂ => ?_)
+    exact hcont none _ m₂ k r₂ (by rw [upd_upd]; exact Inv.mainStep hi₁ ho₂ ht₂) hc₂
+      (sep_mono_right (fun _ h => ⟨v, sep_lift.mpr ⟨hv, h⟩⟩) hq₂)
+
+/-- Removing one task by ID preserves both sides of the table. -/
+theorem Inv.filter_entry {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
+    {xs ys : List (ThreadId × Tgt × Nat)} {c : ThreadId} {tgt : Tgt} {B : Nat}
+    (hi : Inv slotOf Done R (upd G 0 (.main r (xs ++ (c, tgt, B) :: ys))) m) :
+    (xs ++ (c, tgt, B) :: ys).filter (·.1 != c) = xs ++ ys := by
+  obtain ⟨_, _, h0, -, -, hn⟩ := hi.main
+  rw [upd_self] at h0
+  cases h0
+  rw [List.map_append, List.map_cons] at hn
+  obtain ⟨_, hy, hd⟩ := List.nodup_append.mp hn
+  have hx : c ∉ xs.map Prod.fst := fun h => hd c h c (by simp) rfl
+  have hy' : c ∉ ys.map Prod.fst := (List.nodup_cons.mp hy).1
+  have keep : ∀ zs : List (ThreadId × Tgt × Nat), c ∉ zs.map Prod.fst →
+      zs.filter (·.1 != c) = zs := by
+    intro zs hz
+    exact List.filter_eq_self.mpr fun z h => bne_iff_ne.mpr fun e =>
+      hz (List.mem_map.mpr ⟨z, h, e⟩)
+  simp [List.filter_append, keep xs hx, keep ys hy']
+
+/-- Consume any held handle, preserving all other handles in the frame and table. -/
+theorem wp_await_held {s : σ} {io : Io} {entry : Option (ThreadId × Tgt × Nat)}
+    {xs ys : List (ThreadId × Tgt × Nat)} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat}
+    {r : Res} {M : FAssn} {p : Ptr} {A S : Nat} {K : BlockKind}
+    {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf (fun _ _ => emp) R (upd G 0 (.main r (xs ++ (entry.toList ++ ys)))) m)
+    (hc : m.current = 0) (hr : (M ⋆ Held slotOf R p A S K entry) r) (hM : M.Unshared)
+    (ha : (A + p.off.toNat) % Future.align α = 0) (hK : K ≠ .constGlobal)
+    (hal8 : Future.align α % 8 = 0) (hal : Future.align α % Enc.align α = 0)
+    (hsize : ∀ w : α, (Enc.encode w).size = Enc.size α)
+    (hdecode : ∀ v, R v → Enc.decode (Enc.encode v) = (pure v : Result α))
+    (hund : ∀ w : α, Enc.decode (Array.replicate (Enc.size α) Byte.undef) ≠ (pure w : Result α))
+    (hnz : Enc.size α ≠ 0)
+    (hQ : ∀ v G' m' n' r', R v →
+      Inv slotOf (fun _ _ => emp) R (upd G' 0 (.main r' (xs ++ ys))) m' →
+      m'.current = 0 →
+      (M ⋆ up (bytesAt p A S K (Enc.encode ({ task := none, result := some v } : Future α)))) r' →
+      Q (v, s) G' m' n') :
+    (proto slotOf (fun _ => emp) (fun _ _ => emp) R).WP 0
+      ((awaitC io p : CM Tgt σ α).run s) Q G m n := by
+  rcases entry with _ | ⟨c, tgt, B⟩
+  · obtain ⟨v, h⟩ := sep_ex.mp (sep_comm hr)
+    obtain ⟨hv, hp⟩ := sep_lift_right (sep_comm h)
+    exact wp_await_consumed_from hi hc hp
+      (loadFuture_tt ha (FutureProto.consumed_size (hsize v))
+        (FutureProto.decode_consumed_def (hsize v) (hdecode v hv) hund))
+      fun m' r' hi' hc' h' => hQ v G m' n r' hv hi' hc' h'
+  · obtain ⟨slot, h⟩ := sep_ex.mp (sep_comm hr)
+    obtain ⟨hsl, hp⟩ := sep_lift_right (sep_comm h)
+    have he := Inv.filter_entry (xs := xs) (ys := ys) (c := c) (tgt := tgt) (B := B) hi
+    refine wp_await_task_from (tgt := tgt) hi hc (sep_assoc' hp)
+      ((hM.sep (Unshared.up _)).sep ((Unshared.lift _).sep (Unshared.up _)))
+      (by simp) hsl hal8 hal (fun w hw => ⟨hsize w, hdecode w hw⟩)
+      (loadPending_tt ha (fun h => absurd h hnz))
+      (fun w => storeFuture_tt ha (pending_size slot) (FutureProto.consumed_size (hsize w)) hK)
+      fun w G' m' k r' hw hi' hc' hp' => ?_
+    simp only [Option.toList_some, List.cons_append, List.nil_append, he] at hi'
+    exact hQ w G' m' k r' hw hi' hc' (sep_mono_left (fun _ h => sep_emp.mp h) hp')
 
 end FutureS
 end Full

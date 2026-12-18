@@ -96,8 +96,8 @@ results are partial correctness over every oracle and every fuel (`Conc.run_soun
   (`decide +kernel`) that report `.illegal`. `join_foreign_illegal` is the model rule behind
   them.
 
-`Futures/Strict.lean` proves `awaitValue_safe`, `awaitError_safe`, `cancelValue_safe` and
-`awaitOwned_safe` over both translations. For every schedule and fuel with
+`Futures/Strict.lean` proves `awaitValue_safe`, `awaitError_safe`, `cancelValue_safe`,
+`awaitOwned_safe` and `awaitPair_safe` over both translations. For every schedule and fuel with
 `env.spawn = .available`, the scheduler cannot return an error other than stack overflow.
 A Zig error such as `error.Zero` or `error.Canceled` is a task result. These theorems use
 `Proto.run_safe` and the full-state protocol in `ZigLean/Sep/Full/Future.lean`.
@@ -108,6 +108,12 @@ In `awaitOwned` this lets the task write the caller's output block and the calle
 after joining. A pending `Future(void)` decodes with a result already present because
 its encoding takes zero bytes. The task field still selects the join. A double free of
 the future's storage breaks `awaitOwned_main` in the mutation check.
+
+`awaitPair` launches two tasks and awaits the older handle first. The proof uses
+`Held` to connect each handle to its own table entry and shows that joining one task
+preserves the other entries. The schedule checks compare the ordered difference of the
+two results, so a mutant that reuses the first handle fails. Both schedule enumerators
+reject an incomplete search when the run limit is reached.
 
 `Futures/Runtime.lean` and `FallibleRuntime.lean` enumerate **every** schedule (and policy
 choice) of each fixture and of the negative clients. Both cancel outcomes occur. Every schedule
@@ -123,7 +129,7 @@ version's translation. The text is the same for both versions.
 ## Limits
 
 - The strict protocol uses one result type per instance. Thread 0 spawns and consumes
-  the futures. The four safety theorems use the STD-09 model. An implementation contract
+  the futures. The five safety theorems use the STD-09 model. An implementation contract
   for translated Io slots remains [open](engine-ledger.md#row-io-future-contract).
   The fallible environment and `awaitTwice` are covered by runtime checks.
   The negative clients fail for every enumerated schedule and the kernel checks one schedule.
