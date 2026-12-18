@@ -4,7 +4,9 @@ the probe itself, which sends no packet (a UDP `connect` only picks a route)."""
 import os
 import subprocess
 import sys
+import threading
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -15,6 +17,28 @@ PROBE = 'import sys; sys.path.insert(0, "scripts"); import invgen; sys.exit(0 if
 
 
 class OfflineTest(unittest.TestCase):
+    def test_independent_generators_overlap_before_contract_imports(self):
+        ready = threading.Barrier(2, timeout=10)
+        published = []
+        def generate(target):
+            path = target[0]
+            if path == 'contract':
+                self.assertEqual(published, ['one', 'two'])
+            else:
+                ready.wait()
+            return path, b'fresh'
+
+        with mock.patch.object(invgen, 'CONTRACTS', {'contract': ()}), \
+                mock.patch.object(invgen, 'generate_target', generate):
+            for path, _ in invgen.generated([('one',), ('contract',), ('two',)], 2):
+                published.append(path)
+        self.assertEqual(published, ['one', 'two', 'contract'])
+
+    def test_failed_phase_publishes_nothing(self):
+        with mock.patch.object(invgen, 'generate_target', side_effect=[('one', b'ok'), SystemExit('bad')]):
+            with self.assertRaisesRegex(SystemExit, 'bad'):
+                next(invgen.generated([('one',), ('two',)], 1))
+
     def test_argv_per_platform(self):
         self.assertEqual(invgen.offline_argv(['x'], 'darwin')[:2], ['sandbox-exec', '-p'])
         self.assertIn('(deny network*)', invgen.offline_argv(['x'], 'darwin')[2])

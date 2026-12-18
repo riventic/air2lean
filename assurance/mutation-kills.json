@@ -2899,6 +2899,20 @@
       },
       "block_sha256": "38cc291c279750ed50bb182ae4dfb4d69a8409a3bb28fa7abe1e4fc5623fa625"
     },
+    "tests/roadmap/asm-effects/Backends.lean#pin-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-effects/check.sh"
+      },
+      "block_sha256": "90f291aa0b586567a4d2c083928db898806bbf66e10c4c202d049bcb27b18d01"
+    },
+    "tests/roadmap/asm-effects/Backends.lean#suffix-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-effects/check.sh"
+      },
+      "block_sha256": "90f291aa0b586567a4d2c083928db898806bbf66e10c4c202d049bcb27b18d01"
+    },
     "tests/roadmap/asm-effects/Placement.lean#mem-width-unchecked": {
       "killed_by": {
         "kind": "check",
