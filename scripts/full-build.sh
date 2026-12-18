@@ -51,7 +51,7 @@ targets() {  # one derivation from lakefile.toml, shared with the per-check buil
   python3 -B scripts/lean-deps.py --all
 }
 
-threads= rss=4096 logs= fixtures=1
+threads='' rss=4096 logs='' fixtures=1
 while [ $# -gt 0 ]; do
   case $1 in
     --targets) targets; exit 0 ;;
@@ -112,7 +112,7 @@ fi
 # A busy host at admission may have spare cores by the next Lake invocation.
 size_phase() {
   threads=${requested_threads:-$(python3 -B scripts/par.py --build-workers)}
-  echo "full-build: $1 up to $threads Lean processes"
+  if [ "$1" != canon ]; then echo "full-build: $1 up to $threads Lean processes"; fi
 }
 if [ "$AIR2LEAN_FULL_BUILD_INNER" = elastic ]; then
   lean=(--lean-processes "$(lean --print-prefix)")  # the toolchain's lean, run through the guard
@@ -166,9 +166,15 @@ jobs=$threads guarded files "$PWD" ${lean[@]+"${lean[@]}"} -- \
   python3 -B scripts/lean-deps.py --elaborate --mem-mib 256
 # Retain per-case native binding evidence and the one generic kernel audit beside the logs.
 canon_artifacts=$(mktemp -d "$logs/canon.XXXXXX")
-# Its per-case bindings run on AIR2LEAN_JOBS threads (scripts/canon_certification.py), light on
-# memory (about 2 GB): within the build's base, and its kernel audit sees the toolchain's sysroot.
-jobs=2 guarded canon "$PWD" --lean-threads 1 -- \
+# The native translations share the base admission. Allow a GiB per worker
+# (two workers measured below 2 GiB). The subsequent kernel replay applies
+# its own larger per-worker charge in assumptions.py.
+size_phase canon
+canon_jobs=$((rss / 1024))
+if ((canon_jobs < 1)); then canon_jobs=1; fi
+if ((canon_jobs > threads)); then canon_jobs=$threads; fi
+echo "full-build: canon up to $canon_jobs concurrent translations"
+jobs=$canon_jobs guarded canon "$PWD" --lean-threads 1 -- \
   python3 -I -B scripts/gen-integrity.py certify --work-dir "$canon_artifacts/work"
 # The proof-fixture checks CI runs, in their own guard (scripts/fixture-checks.sh). It builds the
 # proof-fixture package (tests/roadmap/lakefile.toml), every library, first, once: the checks run

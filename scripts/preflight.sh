@@ -145,11 +145,25 @@ if [ "$translator" = 1 ]; then
     trap 'rm -rf "$logs"' EXIT
   fi
   check 'full build (scripts/full-build.sh)' scripts/full-build.sh --logs "$logs/full-build"
+  # These checks can start Lake or many native translators. Sample capacity
+  # after the full build and keep the same guard boundary as regeneration.
+  guarded_check() {
+    local name=$1 jobs rss=${AIR2LEAN_REGEN_RSS_MIB:-6144}
+    shift
+    jobs=${AIR2LEAN_JOBS:-$(python3 -B scripts/par.py --build-workers)} || return 1
+    jobs=$(AIR2LEAN_MEM_MIB="$rss" python3 -B scripts/par.py --print-jobs --jobs "$jobs" --mem-mib 1024) || return 1
+    python3 -B scripts/build-guard.py --lock-wait "${AIR2LEAN_LOCK_WAIT:-21600}" --timeout 7200 \
+      --jobs "$jobs" --rss-mib "$rss" \
+      --report "$logs/$name.json" --log "$logs/$name.log" -- "$@" || {
+        tail -n 40 "$logs/$name.log" >&2
+        return 1
+      }
+  }
   check 'proof-fixture package: module names and mutant verdicts' \
-    python3 -B -m unittest discover -s tests/roadmap/fixtures-lake -p 'test_*.py'
-  check 'generated modules are fresh translations' python3 -B scripts/gen-integrity.py check
+    guarded_check fixtures-lake python3 -B -m unittest discover -s tests/roadmap/fixtures-lake -p 'test_*.py'
+  check 'generated modules are fresh translations' guarded_check gen python3 -B scripts/gen-integrity.py check
   check 'generated loop invariants are fresh, with the network disabled' \
-    python3 -B scripts/invgen.py check --offline
+    scripts/regen.sh --check --only invgen
 fi
 
 if [ "${#failed[@]}" -gt 0 ]; then
