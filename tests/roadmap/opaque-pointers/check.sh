@@ -2,17 +2,18 @@
 # Pointers to opaque types (`*anyopaque`, `*T` of a declared `opaque {}`): the checker controls
 # (Checker.lean), then the committed compiler exports of every supported version
 # (exports.lock.json): air/<version> translates in the default allocator model and
-# air-recover/<version> under `--allocator-model translated`, their model runs print
-# expected.txt (the native `main`'s transcript plus the `model` lines), and the rejections hold:
-# air-recover in the default allocator model, the compiler rejection roots (air-reject/<version>)
-# and the changed type tables of negatives.py. The fields of a std model handle
+# air-recover, air-literal and air-roundtrip in both allocator models. The transcripts match
+# the corresponding expected files (excluding native-only lines). Rejection roots
+# (air-reject/<version>) exercise the negative paths, as do the changed type tables
+# of negatives.py. The fields of a std model handle
 # (air-fields/<version>, air-io-fields/<version>): rejected as fields of the handle's value,
 # translated and compiled as addresses in memory.
 #   check.sh                 the gate above (needs a built translator and `lake`; no compiler)
 #   check.sh --export [V..]  scripts/fixture-exports.py verify: a fresh export with the patched
 #                            compilers of versions V (default all) equals the committed one
-#   check.sh --native ZIG    run opaque_ptrs.zig with a stock Zig on this host and compare its
-#                            transcript with expected.txt (without the `model` lines)
+#   check.sh --mutant        the designated mutant `opaque-alias-admits-all`
+#                            (mutant-opaque-alias.sh; rebuilds the translator in a check tree)
+#   check.sh --native ZIG    compare all three transcripts with a stock Zig on this host
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -25,16 +26,25 @@ case "${1:-}" in
     versions=()
     for version in "$@"; do versions+=(--version "$version"); done
     exec python3 -B scripts/fixture-exports.py verify opaque-pointers ${versions[@]+"${versions[@]}"} ;;
+  --mutant)
+    exec bash "$here/mutant-opaque-alias.sh" ;;
   --native)
     zig=${2:?usage: check.sh --native ZIG}
     # shellcheck source=scripts/rosetta.sh
     . scripts/rosetta.sh
-    "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -fno-error-tracing "$here/opaque_ptrs.zig" \
-      -femit-bin="$work/native" --cache-dir "$work/cache" --global-cache-dir "$work/global-cache"
-    "$work/native" > "$work/stdout" 2> "$work/transcript.txt"
-    [ ! -s "$work/stdout" ] || { echo 'unexpected native stdout' >&2; exit 1; }
-    grep -v '^model ' "$here/expected.txt" | diff -u - "$work/transcript.txt"
-    echo "opaque pointer native: Zig $("$zig" version), $(wc -l < "$work/transcript.txt" | tr -d ' ') lines match"
+    lines=0
+    for spec in opaque_ptrs:expected.txt roundtrip:expected-roundtrip.txt literal_ptrs:expected-literal.txt; do
+      stem=${spec%%:*} expected=${spec#*:}
+      "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -fno-error-tracing "$here/$stem.zig" \
+        -femit-bin="$work/$stem" --cache-dir "$work/cache" --global-cache-dir "$work/global-cache"
+      "$work/$stem" > "$work/stdout" 2> "$work/$stem.txt"
+      [ ! -s "$work/stdout" ] || { echo "unexpected native stdout ($stem)" >&2; exit 1; }
+      # `model ` lines are the model's alone; a `native ` line is a value the model does not
+      # claim (it is `.unspecified` there).
+      grep -v '^model ' "$here/$expected" | sed 's/^native //' | diff -u - "$work/$stem.txt"
+      lines=$((lines + $(wc -l < "$work/$stem.txt")))
+    done
+    echo "opaque pointer native: Zig $("$zig" version), $lines lines match"
     exit 0 ;;
 esac
 python3 -B scripts/lean-deps.py --build "$here"
@@ -58,21 +68,47 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     --prefix opaque_ptrs. --profile abi64-le-v1
   cat "$here/Runner.lean" >> "$work/Gen-$version.lean"
   "${lean_cmd[@]}" --run "$work/Gen-$version.lean" > "$work/lean-$version.txt"
-  "$translator" "$here/air-recover/$version" -o "$work/Recover-$version.lean" --namespace OpaquePtrs \
-    --prefix opaque_ptrs. --profile abi64-le-v1 --allocator-model translated
-  cat "$here/RunnerRecover.lean" >> "$work/Recover-$version.lean"
-  "${lean_cmd[@]}" --run "$work/Recover-$version.lean" >> "$work/lean-$version.txt"
-  diff -u "$here/expected.txt" "$work/lean-$version.txt"
-  # Recovering the typed pointer from the handle needs the translated allocator model.
-  rejected "$version: recovery in the default allocator model" \
-    'a pointer cast has unresolved or cyclic symbolic storage provenance' \
-    "$here/air-recover/$version" --profile abi64-le-v1
+  # The opaque round trip in every allocator model: the recovery of a typed pointer
+  # (air-recover) and the interface over a context with error storage (air-roundtrip).
+  for model in std translated; do
+    "$translator" "$here/air-recover/$version" -o "$work/Recover-$version-$model.lean" \
+      --namespace OpaquePtrs --prefix opaque_ptrs. --profile abi64-le-v1 --allocator-model "$model"
+    cat "$here/RunnerRecover.lean" >> "$work/Recover-$version-$model.lean"
+    "${lean_cmd[@]}" --run "$work/Recover-$version-$model.lean" > "$work/recover-$version-$model.txt"
+    cat "$work/lean-$version.txt" "$work/recover-$version-$model.txt" | diff -u "$here/expected.txt" -
+    # The literal's bytes can be read through the recovered pointer. A write is illegal.
+    "$translator" "$here/air-literal/$version" -o "$work/Literal-$version-$model.lean" \
+      --namespace LiteralPtrs --prefix literal_ptrs. --profile abi64-le-v1 --allocator-model "$model"
+    cat "$here/RunnerLiteral.lean" >> "$work/Literal-$version-$model.lean"
+    "${lean_cmd[@]}" --run "$work/Literal-$version-$model.lean" | diff -u "$here/expected-literal.txt" -
+    "$translator" "$here/air-roundtrip/$version" -o "$work/Roundtrip-$version-$model.lean" \
+      --namespace Roundtrip --prefix roundtrip. --profile abi64-le-v1 --allocator-model "$model"
+    # The foreign read decided by the kernel (KernelRoundtrip.lean) rides in one run's file.
+    [ "$version-$model" != 0.17.1-std ] ||
+      cat "$here/KernelRoundtrip.lean" >> "$work/Roundtrip-$version-$model.lean"
+    cat "$here/RunnerRoundtrip.lean" >> "$work/Roundtrip-$version-$model.lean"
+    "${lean_cmd[@]}" --run "$work/Roundtrip-$version-$model.lean" \
+      | diff -u <(grep -v '^native ' "$here/expected-roundtrip.txt") -
+  done
+  # The designated mutants of the kernel-decided read.
+  [ "$version" != 0.17.1 ] ||
+    python3 -B "$here/mutations.py" "$work/Roundtrip-0.17.1-std.lean" "$work/mutants"
+  # A handle constant over an error-free global, a global that holds a handle, and the erasure of
+  # error storage translate, and Lean accepts the translation.
+  mkdir -p "$work/admitted-$version"
+  for name in globalHandle setGlobal getGlobal eraseError; do
+    cp "$here/air-reject/$version/reject.$name.json" "$work/admitted-$version/"
+  done
+  for model in std translated; do
+    "$translator" "$work/admitted-$version" -o "$work/Admitted-$version-$model.lean" \
+      --namespace Admitted --prefix reject. --profile abi64-le-v1 --allocator-model "$model"
+    "${lean_cmd[@]}" "$work/Admitted-$version-$model.lean"
+  done
   for spec in 'externHandle|`extern` global global_handle: its type can hold' \
-      'fromInt|recovering a symbolic error pointer from an integer or opaque value' \
-      'globalHandle|global alias has unresolved or cyclic symbolic storage provenance' \
-      'setGlobal|global alias has unresolved or cyclic symbolic storage provenance' \
-      'getGlobal|global alias has unresolved or cyclic symbolic storage provenance' \
-      'eraseError|a pointer cast has unresolved or cyclic symbolic storage provenance'; do
+      'fromInt|recovering a symbolic error pointer from an integer value' \
+      'errorHandle|an escaping, arithmetic or unresolved pointer alias into an error-bearing global' \
+      'errorAddr|an escaping, arithmetic or unresolved pointer alias into an error-bearing global' \
+      'errorEq|would erase symbolic error storage'; do
     name=${spec%%|*} expected=${spec#*|}
     mkdir -p "$work/reject-$version-$name"
     cp "$here/air-reject/$version/reject.$name.json" "$work/reject-$version-$name/"
@@ -167,19 +203,12 @@ for version in 0.17.1 0.16.0; do
         --profile abi64-le-v1 --allocator-model "$model"
     done
   done
-  # The recovery of a typed pointer from `*anyopaque` needs the translated allocator model.
-  for name in peekGroup viaOpaque; do
-    pick "$work/group-$version-$name" "$from" group_handles "$name" task
-    rejected "$version: Io.Group $name (std)" \
-      'a pointer cast has unresolved or cyclic symbolic storage provenance' \
-      "$work/group-$version-$name" --profile abi64-le-v1
+  # Also the recovery of a typed pointer from `*anyopaque` (`peekGroup`, `viaOpaque`).
+  pick "$work/group-$version" "$from" group_handles "${group_common[@]}" peekGroup viaOpaque
+  for model in std translated; do
+    runs "$work/Group-$version-$model.lean" GroupHandles group_handles. "$here/RunnerGroup.lean" \
+      "$here/RunnerGroupMain.lean" -- "$work/group-$version" --allocator-model "$model"
   done
-  pick "$work/group-$version-std" "$from" group_handles "${group_common[@]}"
-  runs "$work/Group-$version.lean" GroupHandles group_handles. "$here/RunnerGroup.lean" \
-    "$here/RunnerGroupStd.lean" -- "$work/group-$version-std"
-  pick "$work/group-$version-translated" "$from" group_handles "${group_common[@]}" peekGroup viaOpaque
-  runs "$work/GroupTranslated-$version.lean" GroupHandles group_handles. "$here/RunnerGroup.lean" \
-    "$here/RunnerGroupTranslated.lean" -- "$work/group-$version-translated" --allocator-model translated
 done
 for version in 0.17.1 0.16.0; do
   for model in std translated; do
@@ -188,4 +217,4 @@ for version in 0.17.1 0.16.0; do
   done
 done
 python3 -B "$here/negatives.py" "$translator"
-echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt), 13 compiler rejections per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 6 rejections, 18 unreadable rows and 8 controls per version) and Io.Future (0.17.1 and 0.16.0, both allocator models: 8 unreadable rows and 4 controls per version), and the negatives per version"
+echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt) in both allocator models, literal and round-trip pointers in both allocator models, 10 compiler rejections and 2 compiled admissions per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 4 rejections, 20 unreadable rows and 8 controls per version) and Io.Future (0.17.1 and 0.16.0, both allocator models: 8 unreadable rows and 4 controls per version), and the negatives per version"

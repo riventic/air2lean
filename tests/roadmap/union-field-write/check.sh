@@ -94,6 +94,7 @@ for v in "${versions[@]}"; do
   models+=("UnionFieldWrite.$t.Model")
   mains+=("UnionFieldWrite.$t.Model:UnionFieldWrite.$t.Model.main")
   theorems+=(--declaration "UnionFieldWrite.$t.Model.externByte_keeps"
+    --declaration "UnionFieldWrite.$t.Model.errorKept_busy"
     --declaration "UnionFieldWrite.$t.Model.externPointer_keeps"
     --declaration "UnionFieldWrite.$t.Model.packedBits_keeps")
 done

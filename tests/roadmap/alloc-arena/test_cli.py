@@ -19,6 +19,7 @@ base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(base)
 base.AIR = HERE / "air"
 CYCLIC = "a pointer cast has unresolved or cyclic symbolic storage provenance"
+STD_ALLOCATOR = "constant of unexpected type Air2Lean.Ty.allocator"
 
 
 def edit(documents, name):
@@ -32,11 +33,14 @@ def main(binary):
     base.accept(binary, linux, "arena.")
     base.accept(binary, base.load("arena-macos"), "arena.")
 
-    # Std mode keeps the built-in allocator model and its strict cast rule.
+    # Std mode keeps the built-in allocator model: an `Allocator` is its handle, so the arena's
+    # allocator constants do not decode. (The opaque round trip itself is admitted in both modes;
+    # opaque-pointers/check.sh runs it in std mode.)
     for flags in ([], ["--allocator-model", "std"]):
         result, report, _ = base.run(binary, linux, flags, "arena.")
         assert result.returncode == 1 and report["status"] == "rejected", flags
-        assert any(CYCLIC in d["message"] for d in report["diagnostics"]), flags
+        assert any(STD_ALLOCATOR in d["message"] for d in report["diagnostics"]), flags
+        assert not any(CYCLIC in d["message"] for d in report["diagnostics"]), flags
 
     # The `Node` graph is cyclic (`next: ?*Node`). With an error set in it, the cast between
     # `*Node` and its bytes would expose symbolic error storage: rejected (the cycle adds
