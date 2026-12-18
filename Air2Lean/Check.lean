@@ -85,35 +85,6 @@ private def untypedPointee (types : Array Ty) (ty : Ty) : Bool :=
   | .ptr _ _ c => (types[c]?.map isFnTy).getD false || opaqueTy types c
   | _ => false
 
-/-- The strict capability walk (parent recovery, `checkErrorGlobalInstruction`): unknown,
-exhausted and cyclic type traversals cannot prove a safe view. -/
-private partial def errorCapabilityScan (types : Array Ty) (id fuel : Nat)
-    (seen : Array TyId := #[]) : Option (Nat × Bool) := do
-  if fuel == 0 then none
-  if seen.contains id then none
-  let ty ← types[id]?
-  let untyped := untypedPointee types ty
-  let count ← match ty with
-    | .opaque .. | .other _ | .errorSet none => none
-    | .ptr .. => some (if untyped then 0 else 1)
-    | .array .. | .vector .. | .optional .. | .enum .. => some 1
-    | .errorUnion .. => some 2
-    | .struct _ _ fields => some fields.size
-    | .union _ _ tag fields => some (tag.toArray.size + fields.size)
-    | .tuple children => some children.size
-    | _ => some 0
-  let mut remaining := fuel - 1
-  if count > remaining then none
-  let mut symbolic := match ty with | .errorSet _ | .errorUnion .. => true | _ => false
-  for child in if untyped then #[] else childTys ty do
-    let (next, childCap) ← errorCapabilityScan types child remaining (seen.push id)
-    remaining := next
-    symbolic := symbolic || childCap
-  return (remaining, symbolic)
-
-private def hasErrorCapability (types : Array Ty) (id : TyId) : Option Bool :=
-  (errorCapabilityScan types id 1024).map (·.2)
-
 /-- Does a type for which `hit` holds reach from type `id` through values and typed pointers
 (`untypedPointee` edges are not followed)? Reachability: sharing and cycles add nothing. `none`:
 a reachable id is unknown, a reachable type is one `stop` cannot decide, or the graph has more
@@ -3248,7 +3219,7 @@ private def globalAliasPointer? (f : Func) (id : TyId) : Option (String × TyId)
 matching typed subobjects and cannot escape through this exception. -/
 private def immutableOrdinaryNumericAlias (f : Func) (g : Global) (pty : TyId) : Bool :=
   match globalAliasPointer? f pty with
-  | some (_, child) => hasErrorCapability f.types child == some false &&
+  | some (_, child) => castErrorCapability f.types child == some false &&
       (pointerFreeInitializerType f child 1024).isSome && immutableOrdinaryGlobal f g
   | none => false
 
@@ -3612,11 +3583,11 @@ private def checkErrorGlobalInstruction (enabled : Bool) (f : Func) (insts : Arr
   -- symbolic parent. Enforce this also in callees with no local global table.
   if let .fieldParentPtr p _ := i.op then
     if let some (_, parent) := globalAliasPointer? f i.ty then
-      let some parentCap := hasErrorCapability f.types parent
-        | throw s!"{f.name}: inst {i.id}: parent recovery has unresolved or cyclic symbolic storage provenance"
+      let some parentCap := castErrorCapability f.types parent
+        | throw s!"{f.name}: inst {i.id}: parent recovery has unresolved symbolic storage provenance"
       if parentCap then
         let source := ((aliasValueTy? insts p).bind (globalAliasPointer? f)).map (·.2)
-        unless (source.bind (hasErrorCapability f.types)) == some true do
+        unless (source.bind (castErrorCapability f.types)) == some true do
           throw s!"{f.name}: inst {i.id}: recovering an error-bearing parent from a numeric pointer needs unsupported interprocedural provenance"
   if !enabled then return
   if (globalAliasPointer? f i.ty).isSome && dependsOnErrorGlobal f insts (.inst i.id) then
