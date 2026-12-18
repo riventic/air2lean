@@ -85,6 +85,12 @@ def translate(binary, air, work, label, ex, *flags, source_map=True):
     return out, sidecar
 
 
+def unrelated_instance(docs, ex, marker='__anon_'):
+    # A std helper can sort first. Its module identity cannot name a root declaration.
+    root = next(doc for doc in docs if doc['module'] == 'root')
+    return dict(root, name=f'{ex}.unrelatedGeneric{marker}424242')
+
+
 def write_air(directory, documents, hashed=False):
     directory.mkdir()
     for doc in documents:
@@ -145,7 +151,7 @@ def check_example(binary, ex, work, version=None):
 
     # (a) harmless: renumbered IDs, shifted lines, hashed storage keys, unrelated instance.
     rng = random.Random(ex)
-    extra = copy.deepcopy(docs[0]); extra['name'] = f'{ex}.unrelatedGeneric{marker}424242'
+    extra = unrelated_instance(docs, ex, marker)
     write_air(work / f'{label}-harmless', [renumber(doc, rng) for doc in docs] + [extra], hashed=True)
     harmless_gen, harmless_map = translate(binary, work / f'{label}-harmless', work, f'{label}-harmless-out', ex,
                                            '--proof-api')
