@@ -45,7 +45,9 @@ private def skipped (op : MemM (BitVec 64)) : Bool :=
 
 #guard skipped (readv (7, Ptr.null, 0))
 #guard skipped (writev (7, table, 1))
-#guard rejected (writev (7, table, 1025)) vectors
+-- A readable, all-empty table would succeed if the vector count check were missing.
+#guard rejected (writev (7, table, 1025)) (Array.replicate 1025 (entry Ptr.null 0)).flatten
+#guard rejected (writev (7, table, 1)) (entry buf 2)
 #guard rejected (readv (7, table, 1)) (entry buf (2 ^ 63))
 -- Every individual length fits. Their sum would wrap a 64-bit result to zero.
 #guard rejected (readv (7, table, 3)) (entry buf iovByteLimit ++ entry buf iovByteLimit ++ entry buf 2)

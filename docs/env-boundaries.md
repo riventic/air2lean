@@ -126,7 +126,10 @@ cannot protect the raw signed result because several vectors can refer to the sa
 `writev` reads the bytes of the iovecs in order and offers
 their concatenation to `Ops.write` as one request. `readv` asks `Ops.read` once for at most the
 sum of the lengths and stores the received bytes across the iovecs in order. As above, no bytes
-at all return 0 without a request. Their evidence is assembled from step contracts of the parts
+at all return 0 without a request. For nonempty requests the models reject more bytes
+than requested and reject a zero-length successful write before converting the count
+to a machine word. ENV-01 already excludes those host responses.
+Their evidence is assembled from step contracts of the parts
 (`External.Contract.ofStep`: the loads only read, the stores change only bytes). They declare no
 footprint: the bytes they access are named by the iovecs in memory, not by an argument, so a
 concurrent program cannot call them (EXT-04). The positional `preadv`/`pwritev` are not bound.

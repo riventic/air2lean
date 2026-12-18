@@ -116,7 +116,10 @@ class RegistryTests(unittest.TestCase):
 
     def test_iov_bindings_have_no_concurrent_footprint(self):
         for target in ("x86_64-linux-musl", self.profile["target_triple"]):
-            entries = self.fill(self.template(target_triple=target))["models"]
+            template = self.template(target_triple=target)
+            for entry in template["models"]:
+                entry["footprint"] = {"reads": [], "writes": []}
+            entries = self.fill(template)["models"]
             models = {entry["symbol"]: entry for entry in entries}
             for name in ("readv", "writev"):
                 entry = models["os.linux." + name]

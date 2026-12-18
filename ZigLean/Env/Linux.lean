@@ -582,6 +582,11 @@ def scatter : List (Ptr × Nat) → List UInt8 → MemM Unit
     storeBytes p 1 (received (bytes.take n))
     scatter rest (bytes.drop n)
 
+-- Reject a response outside ENV-01 before narrowing the count to a machine word.
+private def validWriteCount (buf : List UInt8) : Except IoError Nat → Bool
+  | .ok n => 0 < n && n ≤ buf.length
+  | .error _ => true
+
 /-- `os.linux.writev(fd, iov, count) usize`. The bytes of the `count` iovecs at `iov`,
 concatenated in order, are offered to `Ops.write` as one request (as in `write`, no bytes at all
 return 0 without a request). More than `iovMax` iovecs is `.illegal`. -/
@@ -594,7 +599,10 @@ def writev (args : BitVec 32 × Ptr × BitVec 64) : MemM (BitVec 64) := fun m =>
       if bytes.isEmpty then pure (0, m1) else
       match byteValues? bytes with
       | some buf =>
-        pure ((m1.host.afterWrite h buf).1, { m1 with host := (m1.host.afterWrite h buf).2 })
+        if validWriteCount buf (m1.host.ops.write m1.host.env h buf).1 then
+          let out := m1.host.afterWrite h buf
+          pure (out.1, { m1 with host := out.2 })
+        else throw .illegal
       | none => throw .unspecified
     | some (.error e) => throw e
     | none => ExceptT.mk none
@@ -808,7 +816,10 @@ theorem writevEvidence : writevContract.Holds .total iovErrors .tracked writev :
       cases hv : byteValues? bytes with
       | none => exact ⟨by simp, .inr rfl, .inr hn⟩
       | some buf =>
-        exact ⟨⟨h, hopen, hb, .inr ⟨buf, by rw [hh]⟩⟩, hb, ⟨d, hd, hk⟩, fun h => nomatch h⟩
+        by_cases hvw : validWriteCount buf (m1.host.ops.write m1.host.env h buf).1 = true <;>
+          simp only [hvw, Bool.false_eq_true, ↓reduceIte]
+        · exact ⟨⟨h, hopen, hb, .inr ⟨buf, by rw [hh]⟩⟩, hb, ⟨d, hd, hk⟩, fun h => nomatch h⟩
+        · exact ⟨by simp, .inl rfl, .inr hn⟩
 
 def readvContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64) where
   pre := fun _ _ => True

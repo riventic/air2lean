@@ -54,6 +54,9 @@ def fill(template: dict, *, assume_no_libc=False) -> dict:
         })
         if footprint is not None:
             entry["footprint"] = footprint
+        else:
+            # A template cannot grant concurrency to a model without footprint evidence.
+            entry.pop("footprint", None)
         models.append(entry)
     return {"schema": template["schema"], "models": models}
 
