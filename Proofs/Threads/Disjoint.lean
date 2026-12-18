@@ -432,24 +432,28 @@ of the resource split; the program walk chooses neither a resource nor a ghost v
 theorem inv_start {m : Mem} {r : Res} {x y c1 c2 : Ptr} {kx ky k1 k2 : BlockId}
     {Ax Ay A1 A2 : Nat}
     (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hF : ((flagF x kx Ax 0 ⋆ (flagF y ky Ay 0 ⋆
-      (ctxF c1 k1 A1 x a ⋆ ctxF c2 k2 A2 y b))) ⋆ plain) r)
+    (hF : (((blk y Ay 4 (writeBytes (Array.replicate 4 .undef) 0 (Enc.encode (0 : BitVec 32))) ky ⋆
+      ctxF c2 k2 A2 y b) ⋆ (ctxF c1 k1 A1 x a ⋆
+      blk x Ax 4 (writeBytes (Array.replicate 4 .undef) 0 (Enc.encode (0 : BitVec 32))) kx)) ⋆ plain) r)
     (hxb : x.block = some kx) (hyb : y.block = some ky)
     (h1b : c1.block = some k1) (h2b : c2.block = some k2)
     (hx0 : x.off = 0) (hy0 : y.off = 0) (h10 : c1.off = 0) (h20 : c2.off = 0)
     (hAx : Ax % 4 = 0) (hAy : Ay % 4 = 0) (hA1 : A1 % 8 = 0) (hA2 : A2 % 8 = 0)
     (hth : m.threads = #[{ spawner := 0, joined := true }]) :
-    ∃ B rP rK, FHeap.Disjoint rP.heap rK.heap ∧ MainA a b B .one rP ∧
+    ∃ (B : Blks) (rP rK : Res), B = ⟨x, y, c1, c2, kx, ky, k1, k2, Ax, Ay, A1, A2⟩ ∧
+      FHeap.Disjoint rP.heap rK.heap ∧ MainA a b B .one rP ∧
       KidA B.c1 B.a1 B.x B.ax a false rK ∧
       Inv a b (upd (fun _ => .none) 0 (.main .pre (rsum rP rK) B)) m := by
   let B : Blks := ⟨x, y, c1, c2, kx, ky, k1, k2, Ax, Ay, A1, A2⟩
   have hB : B.Ok := ⟨hxb, hyb, h1b, h2b, hx0, hy0, h10, h20, hAx, hAy, hA1, hA2⟩
+  rw [enc_zero] at hF
   obtain ⟨rB, rMode, hdMode, rfl, hBlocks, _⟩ := hF
   have ho' := ho.give (t := 0) (by rw [hth]; decide) (by rw [upd_self]) hdMode
   rw [upd_upd] at ho'
   simp only [rsum, FHeap.union_empty, Know.union_none, Ghost.add_unit] at ho'
-  obtain ⟨rP, rK, hd, rfl, hPa, hKa⟩ := split_pre hBlocks
-  refine ⟨B, rP, rK, hd, hPa,
+  have hAll := hBlocks
+  obtain ⟨rP, rK, hd, rfl, hPa, hKa⟩ := hAll
+  refine ⟨B, rP, rK, rfl, hd, hPa,
     ⟨k1, kx, sep_lift.mpr ⟨⟨h1b, hxb, h10, hA1, hx0, hAx⟩, hKa⟩⟩,
     ⟨⟨rMode, ?_⟩, ?_, ⟨.pre, _, B, upd_self _ _ _, hB, ?_, ?_⟩, ?_⟩⟩
   · rw [ownOf_main]; exact ho'
@@ -457,7 +461,8 @@ theorem inv_start {m : Mem} {r : Res} {x y c1 c2 : Ptr} {kx ky k1 k2 : BlockId}
     by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu; cases hu
-  · exact hBlocks
+  · exact sep_mono_right (fun _ h => sep_mono_right (fun _ h => sep_comm h) (sep_assoc h))
+      (sep_comm (sep_assoc' hBlocks))
   · refine ⟨by rw [hth]; rfl, fun u hu => ?_⟩
     rw [upd_ne _ _ (by unfold ThreadId at *; omega)]
   · rw [hth]; rfl
@@ -465,16 +470,18 @@ theorem inv_start {m : Mem} {r : Res} {x y c1 c2 : Ptr} {kx ky k1 k2 : BlockId}
 /-- The invariant's first transfer: the child receives its context and flag; the parent
 keeps the second pair. This is a fact of a fork's run, not a program proof rule. -/
 theorem inv_spawn_pre {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
-    {B : Blks} {rP rK : Res} (hi : Inv a b G m)
-    (hg : G 0 = .main .pre (rsum rP rK) B)
-    (hd : FHeap.Disjoint rP.heap rK.heap) (hPa : MainA a b B .one rP)
-    (hKa : KidA B.c1 B.a1 B.x B.ax a false rK)
+    {B : Blks} {rMain : Res} (hi : Inv a b G m)
+    (hg : G 0 = .main .pre rMain B)
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (child, m'))) :
-    child = 1 ∧ m'.current = 0 ∧
+    child = 1 ∧ m'.current = 0 ∧ ∃ rP rK,
       Inv a b (upd (upd G 1 (.kid rK B.c1 B.a1 B.x B.ax a false))
         0 (.main .one rP B)) m' := by
-  obtain ⟨ph, r, B', h0, hB, _, hsh⟩ := hi.main
+  obtain ⟨ph, r, B', h0, hB, hAll, hsh⟩ := hi.main
   rw [hg] at h0; cases h0
+  obtain ⟨rP, rK, hd, rfl, hPa, hCtx⟩ := split_pre hAll
+  have hKa : KidA B.c1 B.a1 B.x B.ax a false rK := by
+    obtain ⟨hx, _, hc, _, hx0, _, hc0, _, hax, _, hac, _⟩ := hB
+    exact ⟨B.k1, B.kx, sep_lift.mpr ⟨⟨hc, hx, hc0, hac, hx0, hax⟩, hCtx⟩⟩
   obtain ⟨hsz, hn⟩ := hsh
   obtain ⟨rfl, hth⟩ := fork_threads hf
   obtain ⟨rO, ho⟩ := hi.own
@@ -482,7 +489,7 @@ theorem inv_spawn_pre {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
   have ho' := FOwned.fork (ho.current 0) (by rw [hsz]; decide) hown hd hf
   rw [hsz] at ho' ⊢
   have hc : m'.current = 0 := congrArg Mem.current (fork_eq hf).2
-  refine ⟨rfl, hc, ?_⟩
+  refine ⟨rfl, hc, rP, rK, ?_⟩
   have hjb : joinedB m' = joinedB m := joinedB_fork hf
   have hjb1 : joinedB m 1 = false := by
     simp [joinedB, Array.getElem?_eq_none (show m.threads.size ≤ 1 by omega)]
@@ -566,16 +573,33 @@ theorem inv_spawn_one {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
         upd_ne _ _ (by unfold ThreadId at *; omega), hn u (by unfold ThreadId at *; omega)]
   · rw [hth, Array.getElem?_push, if_neg (by omega)]; exact hi.t0
 
+/-- Each join phase retains the fresh record of the child it is waiting for. -/
+theorem ready_j1 {G : ThreadId → Gh} {m : Mem} {B : Blks}
+    (hi : Inv a b G m) (hg : G 0 = .main .j1 rnil B) :
+    1 < m.threads.size ∧ Thread.joinValid m 0 1 = true ∧
+      ∃ m', ((Thread.join 1).run { m with current := 0 }).run = some (.ok ((), m')) := by
+  obtain ⟨ph, r, B', h0, _, _, hsh⟩ := hi.main
+  rw [hg] at h0; cases h0
+  exact join_ready hsh.2.1
+
+theorem ready_j2 {G : ThreadId → Gh} {m : Mem} {B : Blks} {r1 : Res}
+    (hi : Inv a b G m) (hg : G 0 = .main .j2 r1 B) :
+    2 < m.threads.size ∧ Thread.joinValid m 0 2 = true ∧
+      ∃ m', ((Thread.join 2).run { m with current := 0 }).run = some (.ok ((), m')) := by
+  obtain ⟨ph, r, B', h0, _, _, hsh⟩ := hi.main
+  rw [hg] at h0; cases h0
+  exact join_ready hsh.2.2.1
+
 /-- Joining child 1 restores its completed pair to the parent. -/
 theorem inv_join_j1 {G : ThreadId → Gh} {m m' : Mem} {B : Blks}
+    {rk1 : Res} {c x : Ptr} {ac ax : Nat} {v : BitVec 32}
     (hi : Inv a b G m) (hg : G 0 = .main .j1 rnil B)
-    (hfin : (proto a b).fin (G 1))
+    (hf1 : G 1 = .kid rk1 c ac x ax v true)
     (hj : ((Thread.join 1).run { m with current := 0 }).run = some (.ok ((), m'))) :
     ∃ r, m'.current = 0 ∧ Inv a b (upd G 0 (.main .j2 r B)) m' := by
   obtain ⟨ph, r, B', h0, hB, _, hsh⟩ := hi.main
   rw [hg] at h0; cases h0
   obtain ⟨hsz, r1, r2, k1, k2, hn⟩ := hsh
-  obtain ⟨rk1, c, ac, x, ax, v, hf1⟩ := hfin
   obtain ⟨_, _, _, hk1⟩ := k1
   simp only [↓reduceIte] at hk1
   rw [hf1] at hk1; cases hk1
@@ -628,8 +652,9 @@ theorem inv_join_j1 {G : ThreadId → Gh} {m m' : Mem} {B : Blks}
 
 /-- Joining child 2 restores all four completed blocks; every handle is now consumed. -/
 theorem inv_join_j2 {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {r1 : Res}
+    {rk2 : Res} {c x : Ptr} {ac ax : Nat} {v : BitVec 32}
     (hi : Inv a b G m) (hg : G 0 = .main .j2 r1 B)
-    (hfin : (proto a b).fin (G 2))
+    (hf2 : G 2 = .kid rk2 c ac x ax v true)
     (hj : ((Thread.join 2).run { m with current := 0 }).run = some (.ok ((), m'))) :
     ∃ rO r,
       FOwned (upd (upd (ownOf G m) 2 rnil) 0 r) rO m' ∧
@@ -639,7 +664,6 @@ theorem inv_join_j2 {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {r1 : Res}
   obtain ⟨ph, r, B', h0, hB, hma, hsh⟩ := hi.main
   rw [hg] at h0; cases h0
   obtain ⟨hsz, hr1, hr2, _, k2, _⟩ := hsh
-  obtain ⟨rk2, c, ac, x, ax, v, hf2⟩ := hfin
   obtain ⟨_, _, _, hk2⟩ := k2
   simp only [show (2 : Nat) ≠ 1 by decide, ↓reduceIte] at hk2
   rw [hf2] at hk2; cases hk2
@@ -679,10 +703,12 @@ set_option maxHeartbeats 1000000 in
 theorem main_spec (σ : Placement) (d : Nat) : (proto a b).WP 0 (disjoint a b) (QM a b) (fun _ => .none)
     { mem0 σ with current := 0 } d := by
   have := FOwned.start0_facts (σ := σ) (m := mem0 σ) rfl
+  letI : Inhabited Res := ⟨rnil⟩
   unfold disjoint
-  fsym [inv_start, inv_spawn_pre, inv_spawn_one, inv_join_j1, inv_join_j2,
-    blk_load, FTTriple.storeAt, FTTriple.ptrProjectAt, ctxBytes, enc_zero, proto, Shape,
-    KidRec, Thread.joinValid, Mem.isGated, @join_run, joinedAll_of_threads]
+  fsym [inv_start (a := a) (b := b), inv_spawn_pre, inv_spawn_one, inv_join_j1, inv_join_j2,
+    blk_load, FTTriple.storeAt, FTTriple.ptrProjectAt, WP.liftMem_fownedT (x := Zig.free _),
+    proto, Shape, KidRec,
+    ready_j1, ready_j2, joinedAll_of_threads]
 
 /-! ## The results -/
 
