@@ -50,6 +50,8 @@ FIRST = [
      'Nested.Gen', 'Nested'),
     ('tests/roadmap/loop-tactics/counted/Counted/Inv.lean', 'tests/roadmap/loop-tactics/counted',
      'Counted.Gen', 'Counted'),
+    ('tests/roadmap/loop-tactics/search/Search/Inv.lean', 'tests/roadmap/loop-tactics/search',
+     'Search.Gen', 'Search'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -76,6 +78,7 @@ VARIANTS = {
                                           ['0.17.1', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/counted': ('tests/roadmap/loop-tactics/counted/variants',
                                            ['0.16.0', '0.15.2', '0.14.1']),
+    'tests/roadmap/loop-tactics/search': ('tests/roadmap/loop-tactics/search/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants', ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout']),
 }
 

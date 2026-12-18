@@ -6,6 +6,7 @@ import ZigLean.Sep.Full.WPSteps
 import ZigLean.Sep.Full.Const
 import ZigLean.Sep.Full.Arr
 import ZigLean.Sep.Full.ArrMove
+import ZigLean.Sep.Full.Prefix
 import ZigLean.Sep.Full.Typed
 import ZigLean.Sep.Full.Share
 import ZigLean.Sep.Full.Try
