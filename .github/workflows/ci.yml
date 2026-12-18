@@ -1158,7 +1158,7 @@ jobs:
           # The drop, sink, true-check and tag theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.
-          for file in CanonDrop CanonSink CanonCheck CanonTags; do
+          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines; do
             python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
@@ -1166,7 +1166,9 @@ jobs:
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
       # by SemArms.lean or CanonRewrites.lean and, for an arm a committed certificate exercises, by
-      # that certificate's theorems. The sources are the same for every Zig version: one row.
+      # that certificate's theorems; a weakened hypothesis of the view theorem (Air2Lean/SemView.lean)
+      # is killed by SemView.lean's own proof, ViewGlobals.lean its counterexample. The sources are
+      # the same for every Zig version: one row.
       - name: AIR semantics mutants
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
         run: |

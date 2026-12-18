@@ -3703,15 +3703,6 @@ private def checkThreadlocalGlobal (f : Func) (g : Global) (what : String) : Exc
   checkTy f.name f.types f.layouts 0 g.ty
   checkMemTy f.name f.types f.layouts 0 g.ty f.errorSetBits
 
-/-- The globals that the pointer constants of `v` point into, at any depth. -/
-partial def Val.ptrGlobals (v : Val) : Array Nat :=
-  match v with
-  | .ptrConst _ g _ => #[g]
-  | .agg _ elems => elems.flatMap Val.ptrGlobals
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => v.ptrGlobals
-  | .sliceConst _ p l => p.ptrGlobals ++ l.ptrGlobals
-  | _ => #[]
-
 /-- A constant pointer has one address in every thread, so it cannot point into a `threadlocal`
 global (0.14.1 writes the address of a thread-local as a constant). -/
 private def checkNoThreadlocalConstant (f : Func) (v : Val) : Except String Unit := do
@@ -4498,6 +4489,10 @@ private def checkFunctionStructure (f : Func) (index : OperandTypes) : Except St
         unless g.name == some name && g.isConst && (f.types[g.ty]?.map isFnTy).getD false do
           throw s!"{f.name}: global function initializer must be its named constant function block"
       else checkConstant f index g.ty v
+  -- The block table places an unnamed constant after the ones it points into (`constOrder`).
+  if let some (j, _) := (f.constOrder (Array.range f.globals.size)).find? (·.2) then
+    throw s!"{f.name}: unnamed constant {j} is on a cycle of pointers between unnamed constants \
+      (their blocks cannot be ordered)"
   for i in insts do
     let e := i.op.effects
     for v in e.values ++ e.places ++ e.debug do value v
