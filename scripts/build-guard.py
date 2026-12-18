@@ -832,16 +832,15 @@ def backstop_mib():
     return max(2048, physical_mib() // 10)
 
 
-def held_entries(directory):
-    """{name: JSON content} of the entries of a registry directory (tickets, queue heads, waiting,
+def iter_held_entries(directory):
+    """Yield (name, JSON content) for entries of a registry directory (tickets, queue heads, waiting,
     overcommitted, elastic and leaf workloads), oldest first by name. Their guards hold their
     flocks (also against their own later opens), so an entry nobody holds belongs to a dead guard:
     it is removed."""
     try:
         names = sorted(name for name in os.listdir(directory) if not name.startswith("."))
     except FileNotFoundError:
-        return {}
-    entries = {}
+        return
     for name in names:
         try:
             with (directory / name).open("rb") as handle:
@@ -849,12 +848,16 @@ def held_entries(directory):
                     fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     entry = json.loads(handle.read() or "{}")
-                    entries[name] = entry if isinstance(entry, dict) else {}
+                else:
+                    (directory / name).unlink(missing_ok=True)
                     continue
-                (directory / name).unlink(missing_ok=True)
         except (FileNotFoundError, ValueError):
-            pass
-    return entries
+            continue
+        yield name, entry if isinstance(entry, dict) else {}
+
+
+def held_entries(directory):
+    return dict(iter_held_entries(directory))
 
 
 def publish_entry(directory, name, content, handle_of):
@@ -1475,7 +1478,7 @@ class Admission:
             now = (self.lined_up / mine).stat().st_mtime
         except FileNotFoundError:
             return True  # its entry is published again at its next attempt
-        for name in held_entries(self.lined_up):
+        for name, _ in iter_held_entries(self.lined_up):
             if name >= mine:
                 return True
             with contextlib.suppress(FileNotFoundError):
