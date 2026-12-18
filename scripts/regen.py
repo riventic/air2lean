@@ -149,11 +149,18 @@ def step_translator(check):
 
 def step_gen(check):
     """Generated modules from committed AIR; `write` ends with the full check itself."""
-    if ok([PY, '-B', 'scripts/gen-integrity.py', 'check']):
-        return
-    if check:
+    env = dict(os.environ, AIR2LEAN_JOBS=str(generation_workers()))
+    command = [PY, '-B', 'scripts/gen-integrity.py']
+    if not check:
+        # Write skips current modules and checks every output using its existing translations.
+        result = run(command + ['write'], env=env, check=False, stderr=subprocess.PIPE, text=True)
+        for line in result.stderr.splitlines():
+            if not line.startswith('ok '):
+                print(line, file=sys.stderr)
+        if result.returncode:
+            raise Failed('generated module update failed')
+    elif not ok(command + ['check'], env=env):
         raise Failed('generated modules are stale; regenerate with: scripts/gen-integrity.py write')
-    run([PY, '-B', 'scripts/gen-integrity.py', 'write'])
 
 
 def step_invgen(check):
