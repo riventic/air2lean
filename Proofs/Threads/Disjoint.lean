@@ -586,8 +586,9 @@ theorem inv_join_j1 {G : ThreadId → Gh} {m m' : Mem} {B : Blks}
   simp only [↓reduceIte] at hka
   obtain ⟨hc, hth⟩ := join_threads r1 hj
   obtain ⟨rO, ho⟩ := hi.own
-  have ho' := FOwned.join (ho.current 0) (by rw [hsz]; decide) (by decide) hj
   have e0 : ownOf G m 0 = rnil := by simp [ownOf, joinedB, hg, Gh.res]
+  have ho' := FOwned.join (ho.current 0) (by rw [hsz]; decide) (by decide) hj
+    fun l => .inl (by rw [e0]; exact (Res.excl_eq_erase).2 l)
   have e1 : ownOf G m 1 = rk1 := by
     have hr : m.threads[1]? = some { spawner := 0, joined := false } := r1
     simp [ownOf, joinedB, hr, hf1, Gh.res]
@@ -649,8 +650,11 @@ theorem inv_join_j2 {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {r1 : Res}
   simp only [↓reduceIte] at hka
   obtain ⟨hc, hth⟩ := join_threads hr2 hj
   obtain ⟨rO, ho⟩ := hi.own
-  have ho' := FOwned.join (ho.current 0) (by rw [hsz]; decide) (by decide) hj
   have e0 : ownOf G m 0 = r1 := by simp [ownOf, joinedB, hg, Gh.res]
+  have hu : (MainA a b B .j2).Unshared :=
+    .sep (.sep (.up _) (.bext _ _ _)) (.sep (.up _) (.bext _ _ _))
+  have ho' := FOwned.join (ho.current 0) (by rw [hsz]; decide) (by decide) hj
+    fun l => .inl (by rw [e0]; exact hu r1 hma l)
   have e2 : ownOf G m 2 = rk2 := by
     have hr : m.threads[2]? = some { spawner := 0, joined := false } := hr2
     simp [ownOf, joinedB, hr, hf2, Gh.res]

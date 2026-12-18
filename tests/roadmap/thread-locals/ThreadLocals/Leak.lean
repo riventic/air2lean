@@ -235,7 +235,11 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rP : Res}
   have e1 : ownOf G m 1 = rK := by simp [ownOf, hjb, hK, Gh.res]
   have hd := ho.disj (u := 0) (v := 1) (by rw [hsz]; decide) (by rw [hsz]; decide) (by decide)
   rw [e0, e1] at hd
+  have hu : (KidA (some c)).Unshared :=
+    .sep (.ex fun _ => .sep (.lift _) (.sep (.up _) (.bext _ _ _)))
+      (.of_gh fun _ h => h.2.2)
   have ho' := FOwned.join (ho.current 0) (by rw [hsz]; decide) (by decide) hj
+    fun l => .inr (by rw [e1]; exact hu rK hka l)
   rw [e0, e1] at ho'
   obtain ⟨rec, hr, _, hm⟩ := Proto.join_eq hj
   refine ⟨c, rO, rsum rP rK, ho', sep_comm ⟨rP, rK, hd, rfl, rfl, hka⟩, ?_, ?_⟩

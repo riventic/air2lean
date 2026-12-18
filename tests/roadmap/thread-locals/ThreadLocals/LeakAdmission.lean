@@ -62,7 +62,8 @@ theorem prepared_owned :
   rw [hr] at hx
   obtain ⟨r, hh', hq, hcm', how, hs⟩ := hx
   obtain ⟨hnc, hh'⟩ := hh'.dropCurF
-  have ho' := ho.step rfl ht hR hRO hh' hcm' how hs hnc
+  rw [Res.owned_addGh, Res.shared_addGh] at hs
+  have ho' := ho.step rfl ht hR hRO hh' hcm' how hs.interL hnc
   rw [Proto.upd_upd] at ho'
   exact ⟨m', r, hr, ho', hq, hs.current, hs.threads⟩
 
