@@ -14,16 +14,23 @@ on the mutated module, must complete and fail every check the mutant names (`kil
 - `sem`: an arm of `Air2Lean/Sem.lean` (an operation of `evalPure`, `evalMem` or `execInst`, or a
   table or helper an arm reads: `arithFn`, `divFn`, `bitFn`, `cmpFn`, `panicOf?`, the operand,
   cell and frame helpers). `SemArms.lean` states the meaning of each instruction kind on concrete
-  inputs. Where the mutant has a `cert`, `Air2Lean.SemView` must still build and the committed
+  inputs. Where the mutant has a `cert`, `Air2Lean.SemView` must still build. A `view_proof`
+  edit supplies the proof of the unchanged view theorem for the mutant's operation. The committed
   certificate `Proofs/<Ex>/AirCert.lean` must fail in the named theorems and nowhere outside the
   certificate (scripts/lean_mutant.py `reject`): the generated code of that function no longer
   agrees with the interpreter.
 - `canon`: the condition of one rewrite of `Air2Lean/Air/Canon.lean` that has no preservation
   theorem (every rewrite but `renumber`). `CanonRewrites.lean` holds, per rewrite, a raw function
   on which that condition decides the result.
+- `cert`: the report line of `Air2Lean/CanonCertificate.lean` that a fired rewrite goes on
+  (`boundRel`, `ubDropBound`). `CanonLines.lean` holds a raw function per line.
+- `view`: a hypothesis of the view theorem of `Air2Lean/SemView.lean` (`execFunc_view`) weakened.
+  The mutated module must not build: its own proof needs the hypothesis, and fails in the
+  declarations the mutant names (`proof`; scripts/lean_mutant.py `reject`). `ViewGlobals.lean`
+  is the counterexample that makes it necessary.
 
 A mutant that passes a check, or fails it for another reason, aborts the run: a survivor is a
-finding. Both fixtures pass on the unmutated sources (the control, run first).
+finding. Every fixture passes on the unmutated sources (the control, run first).
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -48,14 +55,16 @@ VIEW = 'Air2Lean/SemView.lean'
 GROUPS = {
     'sem': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
     'canon': ('Air2Lean/Air/Canon.lean', 'tests/roadmap/air-semantics/CanonRewrites.lean'),
+    'cert': ('Air2Lean/CanonCertificate.lean', 'tests/roadmap/air-semantics/CanonLines.lean'),
+    'view': (VIEW, 'tests/roadmap/air-semantics/ViewGlobals.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
-COMPILED = [source for source, _ in GROUPS.values()] + [VIEW]
+COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW]))
 TREES = ROOT / '.lake/check-tree'
 
 
-def one(old, new, kills, cert=None):
-    return dict(edits=[(old, new)], kills=kills.split(), cert=cert)
+def one(old, new, kills, cert=None, proof=(), view_proof=()):
+    return dict(edits=[(old, new)], kills=kills.split(), cert=cert, proof=list(proof), view_proof=view_proof)
 
 
 def arith(op, mode, new, kills, cert=None):
@@ -198,7 +207,7 @@ SEM = {
     'enum-arg-unnamed': one('  | .enum _ _ exhaustive fields, w@(.int ..) => !exhaustive || w.named fields',
                             '  | .enum _ _ exhaustive fields, w@(.int ..) => true',
                             'enum.arg.unnamed'),
-    'enum-arg-tag-unchecked': one('    | some ty@(.enum _ tag _ _), w => valOkIn f n tag w && valOk ty w',
+    'enum-arg-tag-unchecked': one('    | some ty@(.enum _ tag _ _), w => f.types[tag]?.any (valOk · w) && valOk ty w',
                                   '    | some ty@(.enum _ tag _ _), w => valOk ty w',
                                   'enum.arg.tag.type'),
     'enum-named-negated': one('      pure (.bool (v.named fields))', '      pure (.bool (!v.named fields))',
@@ -341,13 +350,19 @@ SEM = {
                                  '  | .errUnionErr _ n => if true then pure (.errErr n) else stuck',
                                  'const.errunion.unknown'),
     # Memory: loads and stores of blocks and register locals, fields, items.
+    # Omitting the store preserves the read-only view by purity. An offset load still
+    # reads in the same global block (InGlobals.add). Keep the view theorem checked so
+    # the certificates have to reject the changed results themselves.
     'store-dropped': one('      storeAs f env q a v\n      pure .void', '      pure .void',
-                         'mem.block mem.block.last.store mem.field.b', ('Pointers', ['swap_step'])),
+                         'mem.block mem.block.last.store mem.field.b', ('Pointers', ['swap_step']),
+                         view_proof=[('memFree_bind (memFree_storeAs hg hq _ _ _) fun _ _ => memFree_pure trivial',
+                                      'memFree_pure trivial')]),
     'store-undef-keeps-bytes': one('    | .int s w => storeUndefInt f s w p align', '    | .int _ _ => pure ()',
                                    'mem.block.store.undef'),
     'load-address-off-by-one': one('      loadAs f i.ty q a\n  -- Through a bit-pointer',
                                    '      loadAs f i.ty (q.add 1) a\n  -- Through a bit-pointer',
-                                   'mem.block mem.field.a', ('Pointers', ['addTo_step'])),
+                                   'mem.block mem.field.a', ('Pointers', ['addTo_step']),
+                                   view_proof=[('memFree_loadAs hg hq _ _', 'memFree_loadAs hg (hq.add 1) _ _')]),
     'field-offset-zero': one('    | some off => do pure (.ptr (← Zig.ptrProject q (·.add off)))',
                              '    | some _ => do pure (.ptr (← Zig.ptrProject q (·.add 0)))',
                              'mem.field.a mem.field.b', ('Pointers', ['dueOf_step'])),
@@ -494,8 +509,8 @@ SEM = {
         '      if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w\n',
         '      if true then @Zig.store Value e align p w\n', 'mem.agg.store.type'),
     'agg-endian-guard-dropped': one(
-        'Option (Zig.Enc Value) :=\n  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none\n  else if (aggCount? f t)',
-        'Option (Zig.Enc Value) :=\n  if f.dialect.ptrBytes != 8 then none\n  else if (aggCount? f t)', 'mem.agg.bigendian'),
+        'if !hasDicts f then none\n  else if (aggCount? f t)',
+        'if f.dialect.ptrBytes != 8 then none\n  else if (aggCount? f t)', 'mem.agg.bigendian'),
     'opt-dec-some-as-none': one(
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some v => .optSome v) fun\n',
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some _ => .optNone) fun\n', 'mem.opt.some'),
@@ -624,6 +639,68 @@ SEM = {
     'agg-init-sentinel-counted': one('  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n\n',
                                      '  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n + 1\n',
                                      'agg.init.sentinel.value agg.init.sentinel.value.items'),
+    # Tagged unions (`unionTagOf?`, `unionField`, `unionOffsets?`, `unionEnc`, `set_union_tag`)
+    # and field pointers of `extern` and `packed` unions (`unionFieldOffset?`).
+    'union-tag-by-index': one('      (tagFields.find? (·.1 == name)).map fun (_, v) => (s, w, v)',
+                              '      (tagFields.find? (·.1 == name)).map fun (_, _) => (s, w, (idx : Int))',
+                              'union.const.tag union.set.tag.first'),
+    'union-field-inactive-payload': one('  | some k => if k == tag then v.field 1 else throw .illegal',
+                                        '  | some _ => v.field 1', 'union.field.inactive'),
+    'union-init-tag-zero': one('    | some tag => if unionTy f i.ty then do pure (.ofList [tag, ← operand f env a]) else stuck',
+                               '    | some _ => if unionTy f i.ty then do pure (.ofList [.int false 8 0, ← operand f env a]) else stuck',
+                               'union.init.void'),
+    'union-tag-first-always': one('        if ta ≥ pa then (0, Zig.alignUp ts pa, Zig.alignUp (Zig.alignUp ts pa + ps) ta, ta)',
+                                  '        if true then (0, Zig.alignUp ts pa, Zig.alignUp (Zig.alignUp ts pa + ps) ta, ta)',
+                                  'union.mem.round.trip union.fieldptr union.mem.payload'),
+    'union-layout-unchecked': one('      if layoutOf f t == some (size, align) then some (to, po) else none',
+                                  '      some (to, po)', 'union.mem.layout union.fieldptr.layout'),
+    'union-set-tag-at-payload': one('        | true, some (_, ta) => do storeAs f env (q.add to) (Nat.min a ta) tag; pure .void',
+                                    '        | true, some (_, ta) => do storeAs f env q (Nat.min a ta) tag; pure .void',
+                                    'union.set.tag'),
+    'union-packed-fieldptr-bigendian': one('if layout == "extern" || (layout == "packed" && !f.dialect.bigEndian) then some 0 else none',
+                                           'if layout == "extern" || layout == "packed" then some 0 else none',
+                                           'union.packed.fieldptr.bigendian'),
+    # `extern` and `packed` union values: their bytes (`rawField?`, `rawFieldVal`, `rawInit`,
+    # `rawEnc`, `packedUnion?`).
+    'raw-extern-get-offset-one': one('  | some (size, .ext e _), .bytes bs => @Zig.Raw.get Value e size (Zig.Raw.ofArray size bs)',
+                                     '  | some (size, .ext e _), .bytes bs => @Zig.Raw.get Value e size (Zig.Raw.ofArray size (bs.extract 1 bs.size))',
+                                     'union.extern.field union.extern.field.byte'),
+    'raw-packed-get-little-order': one('    @Zig.PackedU.getOf o w Value d.bits d.inst size (Zig.Raw.ofArray size bs)',
+                                       '    @Zig.PackedU.getOf .little w Value d.bits d.inst size (Zig.Raw.ofArray size bs)',
+                                       'union.packed.field.big'),
+    'raw-extern-init-tail-zeroed': one('ft v then pure (.bytes (@Zig.Raw.init Value e size v).toArray)',
+                                       'ft v then pure (.bytes (Zig.Raw.ofArray size (e.encode v ++ Array.replicate size (.int 0))).toArray)',
+                                       'union.extern.init.short union.extern.field.undef'),
+    'raw-extern-init-unchecked': one('    if valOkIn f.noBody (f.types.size + 1) ft v then pure (.bytes',
+                                     '    if true then pure (.bytes', 'union.extern.init.mistyped'),
+    'raw-packed-init-little-order': one('if d.ok v then pure (.bytes (@Zig.PackedU.initOf o w Value',
+                                        'if d.ok v then pure (.bytes (@Zig.PackedU.initOf .little w Value',
+                                        'union.packed.init.big'),
+    # A load that defaults a pointer's bytes to 0 (`Emit.lean`'s field write once did so).
+    'raw-load-ptr-bytes-zeroed': one('  decode bs := pure (.bytes (Zig.Raw.ofArray size bs).toArray)',
+                                     '  decode bs := pure (.bytes (Zig.Raw.ofArray size (bs.map fun b => if b.isPtrFrag then .int 0 else b)).toArray)',
+                                     'union.extern.ptr.write.keeps union.extern.ptr.write.hi'),
+    'raw-extern-slice-admitted': one('        if sliceFree f.noBody (f.types.size + 1) ft then (itemEnc? f ft)',
+                                     '        if true then (itemEnc? f ft)', 'union.extern.slice'),
+    'raw-arg-size-unchecked': one('untaggedUnion f t && (layoutOf f t).any (·.1 == bs.size)', 'untaggedUnion f t',
+                                  'union.extern.arg.size'),
+    'raw-mem-target-bound': one('  if untaggedUnion f t then encOf f.noBody (f.types.size + 1) t\n',
+                                '  if false then encOf f.noBody (f.types.size + 1) t\n', 'union.extern.mem.bigendian'),
+    'raw-const-stuck': one('    | none => do rawInit f t idx (← constAgg f v)', '    | none => stuck',
+                           'union.extern.const union.packed.const'),
+    'raw-init-stuck': one('    | none => do rawInit f i.ty idx (← operand f env a)', '    | none => stuck',
+                          'union.extern.init union.packed.init'),
+    'raw-field-stuck': one('    else do rawFieldVal f ((operandTy env a).getD 0) idx (← operand f env a)', '    else stuck',
+                           'union.extern.field union.packed.field'),
+    'packed-union-const-stuck': one('  match packedVal? f t with\n  | some d => pure (@Zig.Packed.ofBits',
+                                    '  match packedStruct? f t with\n  | some d => pure (@Zig.Packed.ofBits',
+                                    'union.packed.const.bits'),
+    'packed-union-eq-stuck': one('    | x => match (operandTy env a).bind (packedVal? f), op with',
+                                 '    | x => match (operandTy env a).bind (packedStruct? f), op with',
+                                 'union.packed.eq union.packed.eq.undef'),
+    'packed-union-bitcast-stuck': one('  if (packedVal? f src).isSome || (packedVal? f dst).isSome then',
+                                      '  if (packedStruct? f src).isSome || (packedStruct? f dst).isSome then',
+                                      'union.packed.bitcast.to.int union.packed.bitcast.from.int'),
     # Pointer optionals and optionals in memory.
     'opt-cast-align-unchecked': one('  | some (al, sl), some (b, tl) => b ≤ al && sl == tl\n',
                                     '  | some (_, sl), some (_, tl) => sl == tl\n',
@@ -674,6 +751,43 @@ SEM = {
     'vec-byte-lanes-before-bound': one('  if byteLanes f t then checkBound f t k else do checkBound f t k; StateT.lift stuck',
                                        '  if byteLanes f t then checkBound f t k else StateT.lift stuck',
                                        'vec.item.ptr.bits.bounds'),
+    # Globals: pointer constants and the memory at program start (`withGlobals`).
+    'global-ptr-offset-dropped': one('    | true, some b => pure (.ptr ⟨some b, Int.ofNat off⟩)\n',
+                                     '    | true, some b => pure (.ptr ⟨some b, 0⟩)\n', 'global.offset'),
+    'global-ptr-type-unchecked': one(
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with\n',
+        '  | .ptrConst t g off => match true, (f.globals[g]?).bind Global.block with\n', 'global.ptr.type'),
+    'global-unassigned-block-zero': one(
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with\n',
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).map fun gl => gl.block.getD 0 with\n',
+        'global.unassigned'),
+    'global-const-writable': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
+                                 'if g.name.isSome then .global else .constGlobal', 'global.const.store'),
+    'global-var-read-only': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
+                                'if false then .global else .constGlobal', 'global.var.store'),
+    # The key of an unnamed constant's block: its bytes and its type's alignment.
+    'global-lit-key-bytes-ignored': one(
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)\n',
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, some (#[] : Array Zig.Byte))\n',
+        'global.lit.distinct'),
+    'global-lit-key-align-ignored': one(
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)\n',
+        '    (1, initBytes f (blockOf ids) g)\n', 'global.lit.align'),
+    'global-cycle-accepted': one('  if let some (k, j) := gb.cyclic[0]? then\n',
+                                 '  if let some (k, j) := (none : Option (Nat × Nat)) then\n', 'global.lit.cycle'),
+    'global-noinit-accepted': one('    | none => none\n    | some init => do\n',
+                                  '    | none => some #[.undef]\n    | some init => do\n', 'global.noinit'),
+    'global-init-type-unchecked': one(
+        '        if valOkIn f.noBody (f.types.size + 1) g.ty w then pure (e.encode w) else none\n',
+        '        pure (e.encode w)\n', 'global.init.type'),
+    'global-init-nan-accepted': one('      if x.isNaN then none else some (.float fmt x)\n',
+                                    '      some (.float fmt x)\n', 'global.nan'),
+    'global-extern-accepted': one('    if g.isExtern then\n', '    if false then\n', 'global.extern'),
+    'global-threadlocal-accepted': one('    if g.threadlocal then throw', '    if false then throw',
+                                       'global.threadlocal'),
+    'global-undefined-zero': one('      | .undef _ => pure (Array.replicate e.size .undef)\n',
+                                 '      | .undef _ => pure (Array.replicate e.size (.int 0))\n',
+                                 'global.undefined'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
@@ -688,6 +802,12 @@ CANON = {
     'arg-ranks-rank-as-slot': one(
         '  let rank (p : Nat) : Nat := slots[(ranks.idxOf? p).getD slots.size]!\n  let body := rewriteBody',
         '  let rank (p : Nat) : Nat := (ranks.idxOf? p).getD slots.size\n  let body := rewriteBody', 'argRanks.slot'),
+    # Decoding (`decodeRaw`) does not rank: a fired `argRanks` would no longer decode alike, and
+    # every unranked snapshot would read source indices as slots.
+    'decode-without-ranks': one('RawFunc := return versionTags (← argRanks f)',
+                                'RawFunc := return versionTags f', 'decode.ranks'),
+    # The canonical function's check accepts what decoding would rank again.
+    'decodes-as-itself-any': one('  | .ok g => g.body == f.body\n', '  | .ok _ => true\n', 'decode.self.unranked'),
     # errTraces: a call whose callee takes the error return trace does not pass it.
     'err-traces-call-without-trace': one('          i := { i with args := i.args.push v, errTrace := none }',
                                          '          i := { i with args := i.args, errTrace := none }', 'errTraces.call'),
@@ -723,9 +843,41 @@ CANON = {
                           '    let between := b.extract (p + 1) (p + 1 + q)', 'sinkPastChecks.call'),
 }
 
-MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON))
+# name -> the edit of CanonCertificate.lean that puts a rewrite bound only up to `≼` on the wrong
+# report line, and the CanonLines check that must fail.
+CERT = {
+    # A `≼` binding reported as an equality: the rewrite leaves both lines.
+    'ub-bound-as-equal': one('  else if ubDropBound pre post || sinkBound pre post then some .ub',
+                             '  else if ubDropBound pre post || sinkBound pre post then some .eq',
+                             'lines.itemReads.ub'),
+    # A drop that the obligation admits only as stuck counts as a `≼` binding.
+    'ub-stuck-drop-bound': one('    (!dead.contains i.id || Drop.isDebug i.op) &&', '    true &&',
+                               'lines.placeholder.trusted'),
+    # A lane pointer whose formation is stuck inside the count counts as a `≼` binding.
+    'ub-stuck-formation-bound': one('|| pre.plainPtr i.ty)', '|| true)', 'lines.lanePtr.bits.trusted'),
+}
+
+# name -> the edit of SemView.lean that weakens a hypothesis of `execFunc_view`, and the
+# declarations of SemView.lean whose proofs it breaks. The designated mutants of
+# assurance/mutation-map.json (V01).
+VIEWS = {
+    # A read-only block (`RoBlock`, of `GlobalsRo`) without the kind condition: a writable global
+    # block (`.global`) records the view's loads, so the view's memory is no longer `m₀`
+    # (ViewGlobals.lean, `view.global.var.records`); the proof that a load keeps the memory breaks.
+    'globals-ro-kind-dropped': one(
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧ BytesIn R blk.bytes\n',
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ BytesIn R blk.bytes\n', '', proof=['memFree_loadBytes']),
+    # ... without the pointer-byte condition: a pointer loaded from a `const` block may point into
+    # a writable block (ViewGlobals.lean, `view.global.ptr.records`); the proof that loaded bytes
+    # point into the blocks breaks.
+    'globals-ro-bytes-dropped': one(
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧ BytesIn R blk.bytes\n',
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal\n', '', proof=['memFree_loadBytes']),
+}
+
+MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON), ('cert', CERT), ('view', VIEWS))
            for name, mutant in mutants.items()}
-assert len(MUTANTS) == len(SEM) + len(CANON), 'a mutant name occurs in both groups'
+assert len(MUTANTS) == len(SEM) + len(CANON) + len(CERT) + len(VIEWS), 'a mutant name occurs in two groups'
 
 
 def lean(cwd, *args):
@@ -759,7 +911,7 @@ def build(tree, name, source):
 
 
 def control():
-    """Both fixtures pass on the checkout, and every check a mutant names exists."""
+    """Every fixture passes on the checkout, and every check a mutant names exists."""
     for group, (_, path) in GROUPS.items():
         rc, passed, failed = fixture(ROOT, path)
         if rc != 0 or failed:
@@ -798,15 +950,24 @@ def kill(tree, work, name):
     try:
         text = lean_mutant.edit((ROOT / source).read_text(encoding='utf-8'), mutant['edits'], name)
         (tree / source).write_text(text, encoding='utf-8')
-        build(tree, name, source)
-        rc, _, failed = fixture(tree, path)
-        missing = sorted(set(mutant['kills']) - failed)
-        if rc == 0 or missing:
-            raise SystemExit(f'{name}: SURVIVED {path}: no failure of {missing} (failed: {sorted(failed)})')
-        killers = f'{len(failed)} checks of {Path(path).name} ({", ".join(mutant["kills"])})'
+        if mutant['proof']:
+            # The mutated module's own proof needs what the mutant dropped.
+            rc, out = lean(tree, source)
+            lean_mutant.reject(name, rc, out, tree / source, mutant['proof'])
+            killers = f'{source} ({", ".join(mutant["proof"])})'
+        else:
+            build(tree, name, source)
+            rc, _, failed = fixture(tree, path)
+            missing = sorted(set(mutant['kills']) - failed)
+            if rc == 0 or missing:
+                raise SystemExit(f'{name}: SURVIVED {path}: no failure of {missing} (failed: {sorted(failed)})')
+            killers = f'{len(failed)} checks of {Path(path).name} ({", ".join(mutant["kills"])})'
         if mutant['cert']:
             example, theorems = mutant['cert']
             cert = f'Proofs/{example}/AirCert.lean'
+            if mutant.get('view_proof'):
+                view = lean_mutant.edit((ROOT / VIEW).read_text(encoding='utf-8'), mutant['view_proof'], name)
+                (tree / VIEW).write_text(view, encoding='utf-8')
             build(tree, name, VIEW)
             rc, out = lean(tree, cert)
             lean_mutant.reject(name, rc, out, tree / cert, theorems)

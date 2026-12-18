@@ -341,17 +341,19 @@ theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     ptrOperand f env (.int t n) = stuck := by
   simp only [ptrOperand, operandTy, Val.constTy?, operand, constVal]
   cases tyOf f t <;> first | rfl | (cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl) | skip
-  -- A packed struct constant: a plain pointer type is no packed struct.
+  -- A packed struct or packed union constant: a plain pointer type is neither.
   all_goals
     unfold packedConst
-    cases hs : packedStruct? f t
+    cases hs : packedVal? f t
     · cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl
     · cases hp : f.plainPtr t
       · cases ptrAlignOf f t <;> rfl
       · exfalso
-        unfold packedStruct? at hs
+        unfold packedVal? packedStruct? packedUnion? packedUnionBits? at hs
         unfold Func.plainPtr at hp
-        split at hs <;> split at hp <;> simp_all
+        split at hp
+        · simp_all
+        · cases hp
 
 theorem ptrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
     ptrOperand f env (.inst p) = stuck := by

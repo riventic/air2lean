@@ -488,9 +488,9 @@ private def run (args : List String) : IO UInt32 := do
       let mut profiles : Array BuildProfile := #[]
       let mut funcs : Array Func := #[]
       let mut canonSnapshots : Array (Nat × Func × Func) := #[]
-      -- Each function's fired Canon rewrites, for the AIR certificate's report (without the
-      -- natively bound ones, `CanonCertificate.bound`) and for `--canon-trace-json` (all of them).
-      let mut canonFired : Array (String × Array String) := #[]
+      -- Each function's fired Canon rewrites, for the AIR certificate's report (on its two lines,
+      -- `CanonCertificate.reportLines`) and for `--canon-trace-json` (all of them).
+      let mut canonFired : Array (String × Array String × Array String) := #[]
       let mut canonTrace : Array (String × Array String) := #[]
       let mut err : Option String := none
       for (path, contents) in jsonPaths.zip rewrittenTexts do
@@ -509,22 +509,23 @@ private def run (args : List String) : IO UInt32 := do
                 let (offset, before, after) ← normalizeDebugTrace raw
                 let before ← withErrorTable before errorTable
                 let after ← withErrorTable after errorTable
-                pure (after, some (offset, before, after), #[], #[])
+                pure (after, some (offset, before, after), #[], #[], #[])
               else
                 let (f, steps) ← normalizeTraced raw
                   (track := a.airCertificate.isSome || a.canonTraceJson.isSome)
                 let f ← withErrorTable f errorTable
-                let trusted := if a.airCertificate.isSome then
-                  CanonCertificate.trusted (withErrorTable · errorTable) steps else #[]
-                pure (f, none, steps.map (·.1), trusted)
-              : Except String (Func × Option (Nat × Func × Func) × Array String × Array String))
+                let (trusted, ubRefined) := if a.airCertificate.isSome then
+                  CanonCertificate.reportLines (withErrorTable · errorTable) steps else (#[], #[])
+                pure (f, none, steps.map (·.1), trusted, ubRefined)
+              : Except String
+                  (Func × Option (Nat × Func × Func) × Array String × Array String × Array String))
             times := { times with normalize := times.normalize + normalizeNs }
             match normalized with
             | .error e => err := some s!"{path}: {e}"
-            | .ok (f, snapshot, fired, trusted) =>
+            | .ok (f, snapshot, fired, trusted, ubRefined) =>
               if let some pair := snapshot then canonSnapshots := canonSnapshots.push pair
               else
-                canonFired := canonFired.push (f.name, trusted)
+                canonFired := canonFired.push (f.name, trusted, ubRefined)
                 canonTrace := canonTrace.push (f.name, fired)
               -- The options that select the model travel with the function (`Dialect`): the
               -- emitter and the AIR interpreter (`Sem`) read them there.
