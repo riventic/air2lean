@@ -481,7 +481,7 @@ theorem grown_le {c n c' : Nat} (hc : c ≤ capBound n)
   rcases hg with ⟨_, rfl⟩ | ⟨_, rfl⟩
   · unfold capBound at *
     omega
-  · exact (growth.bound (n + 1)).trans (by unfold capBound; omega)
+  · exact Nat.le_trans (growth.bound (n + 1)) (by unfold capBound; omega)
 
 omit [Ext] in
 /-- The list at `p` holds `xs` in a buffer of at most `capBound xs.length` items: it retains one
