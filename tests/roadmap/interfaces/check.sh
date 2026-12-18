@@ -93,7 +93,9 @@ translate() {  # translate VERSION ENTRY OUT
 }
 # Each round writes distinct modules. Finish every reader before replacing the
 # version's sources and oleans. par.py respects the job and memory budgets.
-parallel_lean=(python3 -B scripts/par.py --mem-mib 2048 --)
+# Five simultaneous proof elaborations exceeded 11 GiB. Allow for the
+# larger specs and the shared driver when sizing these pools.
+parallel_lean=(python3 -B scripts/par.py --mem-mib 3584 --)
 logged_lean() {
   local log=$1
   shift
