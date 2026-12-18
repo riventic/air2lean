@@ -12,6 +12,18 @@ spec.loader.exec_module(probe)
 
 
 class ProbeTests(unittest.TestCase):
+    def test_error_lines_belong_to_preceding_function(self):
+        units = [(name, {}) for name in ("p1", "p2", "p3", "p4")]
+        errors = "probe.zig:1:1: error: preamble\nprobe.zig:9:3: error: end\n" \
+                 "probe.zig:10:1: error: start\nprobe.zig:11:1: error: duplicate"
+        failed = (subprocess.CompletedProcess([], 1, stderr=errors),
+                  {15: "p4", 10: "p3", 5: "p2", 2: "p1"}, "probe.zig", {})
+        passed = (subprocess.CompletedProcess([], 0), {}, "probe.zig", {})
+        with patch.object(probe, "build", side_effect=[failed, passed]) as compiler:
+            refused, _ = probe.compile_groups(None, "zig", "0.17.1", "stage2_llvm", "baseline", [units])
+        self.assertEqual(refused, {"p2": "end", "p3": "start"})
+        self.assertEqual(compiler.call_args.args[-1], [units[0], units[3]])
+
     def test_require_both_markers_in_same_function(self):
         text = """0 <probe.p1>:
  0: int3

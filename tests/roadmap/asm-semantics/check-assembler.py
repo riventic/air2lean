@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+from bisect import bisect_right
 import collections
 import concurrent.futures
 import functools
@@ -189,9 +190,10 @@ def compile_groups(disk: Disk, zig: str, version: str, backend: str, cpu: str, g
         first_lines = sorted(starts)
         failing: dict[str, str] = {}
         for m in re.finditer(rf"{re.escape(zig_name)}:(\d+):\d+: error: (.*)", result.stderr):
-            owner = max((s for s in first_lines if s <= int(m.group(1))), default=None)
-            if owner is not None:
-                failing.setdefault(starts[owner], m.group(2).strip())
+            # The last function starting at or before this diagnostic owns it.
+            index = bisect_right(first_lines, int(m.group(1)))
+            if index:
+                failing.setdefault(starts[first_lines[index - 1]], m.group(2).strip())
         if failing:
             refused.update(failing)
             pending = [g for g in ([u for u in g if u[0] not in failing] for g in pending) if g]
