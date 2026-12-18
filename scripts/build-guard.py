@@ -98,7 +98,8 @@ Admission (the lock `--lock`, default AIR2LEAN_BUILD_LOCK or ~/.cache/air2lean/b
   queue head, except for the normal guards that began to wait before it and fit beside the
   slots that stay held while every elastic workload waits (`Admission.my_turn`, `pinned`: all
   that other guards hold but the running parts', so the bases and the other running workloads):
-  those are admitted once the running parts end, so each comes first once. A normal guard that
+  for a sub-admission this exception requires that it already reached the queue head.
+  Those guards are admitted once the running parts end, so each comes first once. A normal guard that
   the running workloads keep out gives the queue and every slot it collected to the lifelines
   and keeps its place among the normal guards (`leads`) and its reservation published
   (`lend`), so only lifelines pass it or run in what it gave back. The
@@ -1219,7 +1220,11 @@ class Admission:
     def leads(self, queued=None):
         """Whether this normal guard's place is ahead of the queued lifelines (no drain ticket
         queued): it began to wait before each of them, and its weight fits beside the elastic
-        bases. Such a guard stays in line (`line_up`) also while the lifelines lead (`my_turn`)."""
+        bases. A sub-admission must already have been the head. Otherwise an entire batch
+        can precede a workload with no running part. Siblings can still backfill and take
+        their own lifeline once idle. They keep their FIFO names across the interruption."""
+        if self.a.sub_admission and self.head_since is None:
+            return False
         queued = self.queued_tickets() if queued is None else queued
         return bool(self.waiting) and all(is_lifeline(name) and self.waiting[0] < name for name in queued) \
             and (bases := self.elastic_bases()) is not None and self.weight + bases <= self.capacity
