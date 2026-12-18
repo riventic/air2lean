@@ -1017,6 +1017,26 @@ class Translator:
         # (`--canon-trace-json`), for `canon_coverage_errors`.
         self.canon = {}
 
+    def prefetch(self, indexed):
+        """One worker per case index. The caller still compares, reports and publishes in order."""
+        jobs = max(1, int(os.environ.get("AIR2LEAN_JOBS") or 1))
+        if jobs == 1:
+            return
+        pending = {i: case for i, case in indexed if i not in self.done}
+        if len(pending) < 2:
+            return
+        from concurrent.futures import ThreadPoolExecutor
+
+        def translate(index):
+            try:
+                self.output(index, pending[index])
+            except ValueError as error:
+                # Surface the failure at its ordinary position, including malformed trace data.
+                self.done[index] = error
+
+        with ThreadPoolExecutor(min(jobs, len(pending))) as pool:
+            list(pool.map(translate, pending))
+
     def output(self, index, case):
         """The fresh output bytes, or raise ValueError with the translator's message."""
         if index not in self.done:
@@ -1067,10 +1087,10 @@ class Translator:
                 message = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
                 self.done[index] = ValueError(f"AIR does not translate: {message.splitlines()[0][:300]}")
             else:
-                self.done[index] = out.read_bytes()
                 record = json.loads(trace.read_bytes())
                 self.canon[index] = (tuple(record["rewrites"]),
                                      {name for function in record["functions"] for name in function["fired"]})
+                self.done[index] = out.read_bytes()
         if isinstance(self.done[index], ValueError):
             raise self.done[index]
         return self.done[index]
@@ -1118,6 +1138,7 @@ def coverage_errors(cases):
 
 def run_check(translator, cases, only, case_only=False):
     errors = case_coverage_errors(cases) if case_only else coverage_errors(cases)
+    selected = []
     for index, case in enumerate(cases):
         if case_only and not case.namespaced:
             continue
@@ -1125,6 +1146,9 @@ def run_check(translator, cases, only, case_only=False):
             continue
         if not (ROOT / case.path).is_file() or any(not d.exists() for d in case.dirs):
             continue  # Reported by coverage_errors.
+        selected.append((index, case))
+    translator.prefetch(selected)
+    for index, case in selected:
         try:
             difference = translator.matches(index, case, case.path)
         except ValueError as error:
@@ -1162,6 +1186,7 @@ def run_write(translator, cases, only):
         if (not only or only in case.path or only in case.label) and ((ROOT / case.path).is_file() or case.namespaced) \
                 and all(d.exists() for d in case.dirs):
             by_path.setdefault(case.path, []).append((index, case))
+    translator.prefetch(item for members in by_path.values() for item in members)
     for path, members in sorted(by_path.items()):
         try:
             if (ROOT / path).is_file() and all(translator.matches(index, case, path) is None for index, case in members):
