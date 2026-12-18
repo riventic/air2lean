@@ -9792,7 +9792,12 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
         let ai ← instantiateMVars arg
         if ai.hasExprMVar && !(← isProp (← inferType arg)) then
           let pending ← (← caches).wpWitnesses.get
-          unless (ai.collectMVars {}).result.all pending.contains do throwError "undetermined {ai}"
+          -- The WP arguments were instantiated before this rule ran. A nested
+          -- side proof may have added its own pending witnesses in the interim.
+          unless (ai.collectMVars {}).result.all fun id =>
+              pending.contains id && a.any fun x =>
+                x.hasExprMVar && (x.find? (· == mkMVar id)).isSome do
+            throwError "undetermined {ai}"
       Report.record g left "side_condition_not_proved" "rule_premise" (some x) (some r)
       pure (some (← instantiateMVars (mkAppN r args), qid?.isSome, Qr, conts, left))
     catch ex =>
