@@ -150,6 +150,10 @@ def check_example(binary, ex, work):
     binding = json.loads(result.stdout)
     assert binding['kind'] == 'canon-debug-native-binding' and binding['functions'] == len(names), ex
     assert 'theorem ' not in result.stdout, 'native evidence must not emit per-case proofs'
+    combined = run(binary, ex, canon, '--canon-certificate-with-source')
+    assert combined.returncode == 0, combined.stderr
+    assert not canon.exists(), f'{ex}: combined mode wrote an output file'
+    assert combined.stdout == result.stdout + plain.read_text(), ex
     for name in certified:
         # The certificate's stem: the generated name (prefix stripped), other characters as `_`.
         decl = re.sub(r'\W', '_', name.removeprefix(ex + '.'))
@@ -220,6 +224,10 @@ def check_flags(binary, work):
     assert twice.returncode == 1 and 'duplicate --air-certificate' in twice.stderr, twice
     twice = run(binary, 'basic', out, '--canon-certificate', '--canon-certificate')
     assert twice.returncode == 1 and 'duplicate --canon-certificate' in twice.stderr, twice
+    for flags in (('--canon-certificate', '--canon-certificate-with-source'),
+                  ('--canon-certificate-with-source', '--canon-certificate')):
+        duplicate = run(binary, 'basic', out, *flags)
+        assert duplicate.returncode == 1 and 'duplicate --canon-certificate' in duplicate.stderr, duplicate
     clash = run(binary, 'basic', out, '--canon-trace-json', str(out))
     assert clash.returncode == 1 and '--canon-trace-json must not name another output' in clash.stderr, clash
     clash = run(binary, 'basic', out, '--canon-trace-json', str(work / 't.json'), '--canon-certificate')
