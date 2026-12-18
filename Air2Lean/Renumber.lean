@@ -211,7 +211,7 @@ theorem cellFree_eq_noCell : ∀ v : Value, cellFree v = v.noCell
   | .optSome v | .errOk v => by simp only [cellFree, Value.noCell, cellFree_eq_noCell v]
   | .aggCons a b => by simp only [cellFree, Value.noCell, cellFree_eq_noCell a, cellFree_eq_noCell b]
   | .cell _ | .int .. | .bool _ | .void | .ptr _ | .slice _ | .optNone | .errErr _ | .errName _
-  | .aggNil | .float .. => rfl
+  | .aggNil | .float .. | .bytes _ => rfl
 
 /-- `cellFree` of an aggregate is `cellFree` of its parts (`Sem.PartWise`). -/
 theorem cellFree_partWise : PartWise (cellFree · = true) where
@@ -223,6 +223,8 @@ theorem cellFree_partWise : PartWise (cellFree · = true) where
   optSome _ h := h
   nil := rfl
   cons a b := by simp only [cellFree, Bool.and_eq_true]
+  bytes _ _ := rfl
+  init _ _ _ _ _ _ hr := by obtain ⟨_, rfl⟩ := rawInit_bytes hr; rfl
 
 theorem all_zip_right {α β : Type} {p : α → β → Bool} :
     ∀ (l : List α) (vs : List β), l.length = vs.length →
@@ -272,7 +274,7 @@ theorem renV_of_cellFree (ρ : InstId → InstId) : ∀ {v : Value}, cellFree v 
     simp only [renV, renV_of_cellFree ρ h.1, renV_of_cellFree ρ h.2]
   | .aggNil, _ => rfl
   | .int .., _ | .bool _, _ | .void, _ | .ptr _, _ | .slice _, _ | .optNone, _ | .errErr _, _
-  | .errName _, _ | .float .., _ => rfl
+  | .errName _, _ | .float .., _ | .bytes _, _ => rfl
 
 theorem cellFree_of_valOk : ∀ (t : Ty) (v : Value), valOk t v = true → cellFree v = true := by
   intro t v h
@@ -281,6 +283,12 @@ theorem cellFree_of_valOk : ∀ (t : Ty) (v : Value), valOk t v = true → cellF
     unfold valOk at h
     simp only [Bool.and_eq_true] at h
     rw [cellFree_eq_noCell]; exact h.2
+  case union _ _ tag _ =>
+    cases tag
+    · cases v <;> first | rfl | simp [valOk] at h
+    · unfold valOk at h
+      simp only [Bool.and_eq_true] at h
+      rw [cellFree_eq_noCell]; exact h.2
   all_goals cases v <;> first | rfl | simp [valOk] at h
 
 theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → cellFree v = true := by
@@ -309,7 +317,13 @@ theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → c
       exact cellFree_of_all h.1 _ h.2 fun _ hx => ih _ _ hx
     · simp only [Bool.and_eq_true] at h
       exact cellFree_of_all h.1.2 _ h.2 fun _ hx => ih _ _ hx
-    · simp only [Bool.and_eq_true] at h; exact ih _ _ h.1
+    -- A tagged union: its tag and its payload.
+    · simp only [Bool.and_eq_true] at h
+      exact cellFree_of_items h.2.1 _ (by simp) (fun (pt : TyId) x => valOkIn f n pt x) h.2.2
+        fun _ _ hx => ih _ _ hx
+    -- An `extern` or `packed` union: its bytes.
+    · rfl
+    · simp only [Bool.and_eq_true] at h; exact cellFree_of_valOk _ _ h.2
     · exact cellFree_of_valOk _ _ h
     · simp at h
 
@@ -508,6 +522,8 @@ def topVals : Op → List Val
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .condBr a _ _
   | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ | .isNamedEnum a => [a]
+  | .unionTag a | .unionInit _ a => [a]
+  | .setUnionTag p tag => [p, tag]
   | .divFloat a b => [a, b]
   | .mulAdd a b c => [a, b, c]
   | .neg a | .abs a | .sqrt a | .floatRound _ a | .floatConv a | .floatFromInt a
@@ -590,6 +606,10 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
       and_true] at h
     simp only [renFlat, evalMem, ptrOperand, fieldBaseOperand, h.1.1, h.1.2, storeAs_congr h.2,
       storeBitsAs_congr h.2]
+  case setUnionTag p tag =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true] at h
+    simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2]
   case aggregateInit es =>
     simp only [topVals] at h
     simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, evalPure, Array.toList_map, Array.size_map,
@@ -662,6 +682,20 @@ theorem rok_optCast (f : Func) (t s : TyId) {v : Value} (hv : cellFree v = true)
   repeat' split at hw
   all_goals (cases hw <;> simp_all [cellFree])
 
+/-- A field read of an `extern` or `packed` union names no cell. -/
+theorem rok_rawFieldVal (f : Func) (t : TyId) (idx : Nat) (w : Value) :
+    OkR (cellFree · = true) (rawFieldVal f t idx w) := by
+  cases w
+  case bytes bs =>
+    exact cellFree_partWise.rawFieldVal_ok (R := fun _ => True) (fun _ _ => rfl)
+      (fun _ _ => rfl) (fun _ _ _ => rfl) f t idx bs (BytesIn.true _)
+  all_goals (unfold rawFieldVal; split <;> first | exact rok_stuck | contradiction)
+
+/-- `union_init` of an `extern` or `packed` union gives bytes: no cell name. -/
+theorem rok_rawInit (f : Func) (t : TyId) (idx : Nat) (v : Value) :
+    OkR (cellFree · = true) (rawInit f t idx v) := fun _ hr => by
+  obtain ⟨_, rfl⟩ := rawInit_bytes hr; rfl
+
 /-- In an environment whose operands hold values without cell names, `evalPure`'s value has
 none. -/
 theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
@@ -675,11 +709,14 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     | exact rok_enumCast _ _ _ _
     | exact cellFree_partWise.packedBitCast_ok (by assumption) _
     | exact rok_optCast _ _ _ (h _ ‹_›)
+    | with_reducible exact rok_rawFieldVal _ _ _ _ | with_reducible exact rok_rawInit _ _ _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
     | exact rok_optGet (h _ ‹_›) | exact rok_errGet (h _ ‹_›)
     | exact rok_errGetErr _ | exact rok_errWrap _
     | (exact fun r hr => cellFree_partWise.field _ _ (h _ ‹_›) r hr)
+    | (exact fun r hr => cellFree_partWise.unionField _ _ _ _ (h _ ‹_›) r hr)
+    | exact rok_pure (cellFree_partWise.pair (cellFree_partWise.unionTagVal ‹_›) (h _ ‹_›))
     | (exact fun r hr => cellFree_partWise.item _ _ (h.1 _ ‹_›) r hr)
     | exact rok_pure (cellFree_partWise.ofList_sentinel _ _ _
         (Result.mapM_ok _ _ _ ‹_› fun a ha r hr => h a ha r hr))
@@ -718,7 +755,8 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true
   cases op <;> simp only [evalMem, loadAs, loadInt, alignTo, ptrOfAddr, addrOf] <;>
   repeat' (first
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
-    | exact cellFree_partWise.loadEnc_ok (fun _ => rfl) (fun _ => rfl) _ _ _ _
+    | exact fun m => cellFree_partWise.loadEnc_ok (R := fun _ => True) (fun _ _ => rfl)
+        (fun _ _ => rfl) (fun _ _ _ => rfl) _ _ _ _ m (BlockBytesIn.true _ _)
     | exact cellFree_partWise.loadBits_ok (cellFree_partWise.bitAccess_ofBits (by assumption)) _ _ _ _
     | (apply mok_bind; intro _)
     | split)
