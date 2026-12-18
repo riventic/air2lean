@@ -5466,14 +5466,16 @@
           "path": "tests/roadmap/c-frontend/cgen.py",
           "anchor": "a loop counter is assigned"
         },
-        {"path": "tests/roadmap/c-frontend/test_run.py", "anchor": "def test_a_demoted_file_is_never_lean_ok"}
+        {"path": "tests/roadmap/c-frontend/test_run.py", "anchor": "def test_a_demoted_file_is_never_lean_ok"},
+        {"path": "tests/roadmap/opaque-pointers/check.sh", "anchor": "'errorEq|would erase symbolic error storage'"}
       ],
       "mutants": [
         {"name": "c-demoted-file-counted-translated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "c-deferred-lean-ok", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
-        {"name": "c-native-mismatch-ungated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"}
+        {"name": "c-native-mismatch-ungated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "opaque-alias-admits-all", "path": "tests/roadmap/opaque-pointers/mutant-opaque-alias.sh", "category": "other"}
       ],
-      "note": "The C front-end record (run.py): a file with a demoted function or a deferred Lean run is never lean_ok, and a translated program whose results differ from C's is gated."
+      "note": "The C front-end record (run.py): a file with a demoted function or a deferred Lean run is never lean_ok, and a translated program whose results differ from C's is gated. A constant opaque pointer to a global (a literal passed to a C `void *`) is admitted only when the global's storage carries no symbolic error."
     }
   }
 }

@@ -2,17 +2,18 @@
 # Pointers to opaque types (`*anyopaque`, `*T` of a declared `opaque {}`): the checker controls
 # (Checker.lean), then the committed compiler exports of every supported version
 # (exports.lock.json): air/<version> translates in the default allocator model and
-# air-recover/<version> and air-roundtrip/<version> in both, their model runs print expected.txt
-# and expected-roundtrip.txt (the native `main`'s transcript plus the `model` lines, without the
-# `native` lines), and the rejections hold: the compiler rejection roots (air-reject/<version>)
-# and the changed type tables of negatives.py. The fields of a std model handle
+# air-recover, air-literal and air-roundtrip in both allocator models. The transcripts match
+# the corresponding expected files (excluding native-only lines). Rejection roots
+# (air-reject/<version>) exercise the negative paths, as do the changed type tables
+# of negatives.py. The fields of a std model handle
 # (air-fields/<version>, air-io-fields/<version>): rejected as fields of the handle's value,
 # translated and compiled as addresses in memory.
 #   check.sh                 the gate above (needs a built translator and `lake`; no compiler)
 #   check.sh --export [V..]  scripts/fixture-exports.py verify: a fresh export with the patched
 #                            compilers of versions V (default all) equals the committed one
-#   check.sh --native ZIG    run opaque_ptrs.zig with a stock Zig on this host and compare its
-#                            transcript with expected.txt (without the `model` lines)
+#   check.sh --mutant        the designated mutant `opaque-alias-admits-all`
+#                            (mutant-opaque-alias.sh; rebuilds the translator in a check tree)
+#   check.sh --native ZIG    compare all three transcripts with a stock Zig on this host
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -25,12 +26,14 @@ case "${1:-}" in
     versions=()
     for version in "$@"; do versions+=(--version "$version"); done
     exec python3 -B scripts/fixture-exports.py verify opaque-pointers ${versions[@]+"${versions[@]}"} ;;
+  --mutant)
+    exec bash "$here/mutant-opaque-alias.sh" ;;
   --native)
     zig=${2:?usage: check.sh --native ZIG}
     # shellcheck source=scripts/rosetta.sh
     . scripts/rosetta.sh
     lines=0
-    for spec in opaque_ptrs:expected.txt roundtrip:expected-roundtrip.txt; do
+    for spec in opaque_ptrs:expected.txt roundtrip:expected-roundtrip.txt literal_ptrs:expected-literal.txt; do
       stem=${spec%%:*} expected=${spec#*:}
       "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -fno-error-tracing "$here/$stem.zig" \
         -femit-bin="$work/$stem" --cache-dir "$work/cache" --global-cache-dir "$work/global-cache"
@@ -73,6 +76,11 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     cat "$here/RunnerRecover.lean" >> "$work/Recover-$version-$model.lean"
     "${lean_cmd[@]}" --run "$work/Recover-$version-$model.lean" > "$work/recover-$version-$model.txt"
     cat "$work/lean-$version.txt" "$work/recover-$version-$model.txt" | diff -u "$here/expected.txt" -
+    # The literal's bytes can be read through the recovered pointer. A write is illegal.
+    "$translator" "$here/air-literal/$version" -o "$work/Literal-$version-$model.lean" \
+      --namespace LiteralPtrs --prefix literal_ptrs. --profile abi64-le-v1 --allocator-model "$model"
+    cat "$here/RunnerLiteral.lean" >> "$work/Literal-$version-$model.lean"
+    "${lean_cmd[@]}" --run "$work/Literal-$version-$model.lean" | diff -u "$here/expected-literal.txt" -
     "$translator" "$here/air-roundtrip/$version" -o "$work/Roundtrip-$version-$model.lean" \
       --namespace Roundtrip --prefix roundtrip. --profile abi64-le-v1 --allocator-model "$model"
     # The foreign read decided by the kernel (KernelRoundtrip.lean) rides in one run's file.
@@ -97,7 +105,10 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     "${lean_cmd[@]}" "$work/Admitted-$version-$model.lean"
   done
   for spec in 'externHandle|`extern` global global_handle: its type can hold' \
-      'fromInt|recovering a symbolic error pointer from an integer value'; do
+      'fromInt|recovering a symbolic error pointer from an integer value' \
+      'errorHandle|an escaping, arithmetic or unresolved pointer alias into an error-bearing global' \
+      'errorAddr|an escaping, arithmetic or unresolved pointer alias into an error-bearing global' \
+      'errorEq|would erase symbolic error storage'; do
     name=${spec%%|*} expected=${spec#*|}
     mkdir -p "$work/reject-$version-$name"
     cp "$here/air-reject/$version/reject.$name.json" "$work/reject-$version-$name/"
@@ -206,4 +217,4 @@ for version in 0.17.1 0.16.0; do
   done
 done
 python3 -B "$here/negatives.py" "$translator"
-echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt) in both allocator models, the opaque round trip (expected-roundtrip.txt, both allocator models), 4 compiler rejections and 2 compiled admissions per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 4 rejections, 20 unreadable rows and 8 controls per version) and Io.Future (0.17.1 and 0.16.0, both allocator models: 8 unreadable rows and 4 controls per version), and the negatives per version"
+echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt) in both allocator models, literal and round-trip pointers in both allocator models, 10 compiler rejections and 2 compiled admissions per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 4 rejections, 20 unreadable rows and 8 controls per version) and Io.Future (0.17.1 and 0.16.0, both allocator models: 8 unreadable rows and 4 controls per version), and the negatives per version"

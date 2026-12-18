@@ -30,7 +30,8 @@ A pointer to an opaque type is a `Zig.Ptr` in the translation, an optional one a
 | a qualifier change (`*Handle` → `*const Handle`), `@alignCast` | the same pointer; the alignment check of `@alignCast` |
 | `@intFromPtr(h)` | the address (`Zig.ptrAddr`) |
 | `@ptrCast(@alignCast(h))` back to a typed pointer (`*Handle` → `*u32`, `?*anyopaque` → `*State` with an error field: `roundtrip.zig`, the shape of `std.Io` over `Io.Threaded`) | the same pointer after the alignment check; every allocator model and every pointee. A read through it of bytes another type wrote is `.unspecified`, never a value (`ZigLean/Mem/ForeignBytes.lean`, [audit](../../../docs/architecture-audit/2026-12-17-error-storage-cast-rules.md)) |
-| a global that holds a handle (`var g: ?*Handle = null`), a constant opaque pointer to an error-free global (`const h: *Handle = @ptrCast(&global)`) | the global and its alias; nothing is viewed through the opaque pointee |
+| a global that holds a handle (`var g: ?*Handle = null`) | the global and its alias, without following an opaque pointee |
+| a constant opaque pointer to an error-free global (`const h: *Handle = @ptrCast(&global)`; a string literal as `*const anyopaque`; translate-c's `@constCast("…")` passed to a C `void *`, `literal_ptrs.zig`) | the global's pointer (offset included), as the cast to an opaque pointee above. A literal stays a `const` global: a write through a typed pointer recovered from it is `.illegal` (`writeLiteral`) |
 
 A pointer to an opaque type has alignment 1 (`ptr_align` 1 in the export, as for `*anyopaque`).
 
@@ -50,6 +51,8 @@ damaged AIR that has them is rejected too (`Checker.lean`, `negatives.py`).
 | an `extern var` of an opaque type (Zig compiles it) | `` `extern` global …: its type can hold a function pointer, a union or an unresolved type `` |
 | `@ptrFromInt` to an opaque pointer (Zig compiles it) | `recovering a symbolic error pointer from an integer value needs unsupported storage provenance`, as for `*anyopaque` |
 | a cast between two typed pointees that changes the decoder over error storage (`*anyerror!u32` → `*u32`) | `a pointer cast exposing symbolic error storage …` |
+| a constant opaque pointer to a global whose storage can hold an error value (`const h: *Handle = @ptrCast(&g)` of a `var g: anyerror!u32`), compared with a parameter (`errorEq`) | `an opaque pointer to global … would erase symbolic error storage`, as for `*anyopaque` |
+| the same constant returned (`errorHandle`) or converted to an integer (`errorAddr`) | `an escaping, arithmetic or unresolved pointer alias into an error-bearing global`, as for any pointer into such a global |
 | an entry of kind `opaque` named `anyopaque`, one without `module`, one with a size or with fields | a parse or schema error |
 | a cast with a slice on one side only (`[]u8` → `*anyopaque`, `*Handle` → `[]u32`; Zig casts the slice's `.ptr`, so only hand-made AIR has it) | `a cast between a slice (a pointer and a length) and a type that is not a slice is outside the subset` |
 
@@ -117,7 +120,8 @@ the form of every unsupported type; it stays rejected with `type '…' is outsid
 | File | Role |
 |---|---|
 | `opaque_ptrs.zig` | Source of the exported functions and the native `main` |
-| `reject.zig` | Uses that Zig compiles and the translator rejects |
+| `reject.zig` | Compiler controls, including opaque casts accepted by both models and forbidden aliases of error-bearing globals |
+| `literal_ptrs.zig`, `air-literal/<version>`, `RunnerLiteral.lean`, `expected-literal.txt` | Constant opaque pointers to globals, literal reads and a rejected write through a recovered pointer |
 | `exports.json`, `exports.lock.json` | The exports (`scripts/fixture-exports.py`) and their pins |
 | `air/<version>` | Compiler exports of the functions of the default allocator model (x86_64-linux ReleaseSafe) |
 | `air-recover/<version>` | Compiler exports of the recovery of a typed pointer (both allocator models) |
@@ -140,4 +144,5 @@ lake build ZigLean air2lean
 tests/roadmap/opaque-pointers/check.sh                  # no compiler
 tests/roadmap/opaque-pointers/check.sh --export         # the patched compilers reproduce the exports
 tests/roadmap/opaque-pointers/check.sh --native <zig>   # a stock Zig's run prints the transcript
+tests/roadmap/opaque-pointers/check.sh --mutant         # require errorEq to detect the loss of the global alias check
 ```

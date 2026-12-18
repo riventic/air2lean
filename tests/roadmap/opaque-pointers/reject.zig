@@ -1,6 +1,6 @@
-//! Uses of an opaque type that Zig compiles, at the translator's boundary (check.sh): the first
-//! two are rejected, the others translate since the opaque round trip holds for every pointee
-//! (docs/architecture-audit/2026-12-17-error-storage-cast-rules.md).
+//! Boundary cases for opaque pointers. Returning, converting or comparing a constant
+//! handle over an error-bearing global is rejected, as are an opaque extern and
+//! recovery from an integer. The other cases exercise the opaque round trip.
 pub const Handle = opaque {};
 
 // Rejected. A variable of an opaque type exists only as an `extern`: its storage is unknown.
@@ -44,4 +44,22 @@ comptime {
     _ = &externHandle;
     _ = &fromInt;
     _ = &globalHandle;
+    _ = &errorHandle;
+    _ = &errorAddr;
+    _ = &errorEq;
+}
+
+// Returning an opaque pointer to an error-bearing global or taking its address as an
+// integer fails the escape check. Equality with another handle does neither, so the
+// constant itself reaches checkGlobalAliasAt.
+var failing: anyerror!u32 = 5;
+const failing_handle: *Handle = @ptrCast(&failing);
+pub noinline fn errorHandle() *Handle {
+    return failing_handle;
+}
+pub noinline fn errorEq(h: *Handle) bool {
+    return h == failing_handle;
+}
+pub noinline fn errorAddr() usize {
+    return @intFromPtr(failing_handle);
 }
