@@ -1,4 +1,5 @@
 import Proofs.Threadsync.MutexCases
+import Proofs.Threadsync.DeadlineInitCases
 import Proofs.Threadsync.CondCode
 
 /-!
@@ -22,32 +23,6 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 open Threadsync.Gen.V0_14_1.H_6c696e7578
 
 -- BEGIN case instances source condition
-/-- `Deadline.init(null)` in this profile returns `dl0`. -/
-theorem dinit_eq [Zig.Os.HasEnv] :
-    Thread_Futex_Deadline_init none = (pure Threadsync.dl0 : ConcM Tgt _) := by
-  have hb : Bytes.set (Bytes.setUndef Thread_Futex_Deadline (Bytes.undef Thread_Futex_Deadline) 0)
-      0 (none : Option (BitVec 64)) = Threadsync.dl0 := by decide +kernel
-  unfold Thread_Futex_Deadline_init
-  simp only [StateT.run'_eq, StateT.run_bind, pure_bind, StateT.run_modify, StateT.run_get,
-    map_pure, bind_pure_comp, hb, Threadsync.dinit_timeout, liftM, monadLift,
-    MonadLift.monadLift]
-  rfl
-
-/-- The futex code of this profile (`ThreadFutexCode`), which its `Thread.Condition` and
-`Thread.ResetEvent` call. -/
-def futexCode [Zig.Os.HasEnv] : ThreadFutexCode Tgt where
-  wake := Thread_Futex_wake
-  dassert := debug_assert
-  dinit := Thread_Futex_Deadline_init
-  dinit_eq := dinit_eq
-  σd := Thread_Futex_Deadline_waitLocals
-  Ed := Thread_Futex_Deadline_waitExit
-  dret := .ret
-  dwait := Thread_Futex_Deadline_wait
-  dwait_eq := ⟨_, _, fun _ _ _ => by
-    simp only [Thread_Futex_Deadline_wait, ThreadFutexCode.dwaitOf, bind_assoc, pure_bind,
-      Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
-
 /-- `Thread.Condition`'s code in this profile. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   toThreadFutexCode := futexCode
@@ -132,9 +107,9 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
 
 /-- **`Thread.Condition` is a condition** (`CondImpl`) in this profile, with its `Thread.Mutex`
 (`mutex`): the generic proof (`ThreadCondCode.impl`) with Linux's wake at the epoch
-(`LinuxWakeCode.epWake_wp` at this profile's `linuxWake`). -/
+(`LinuxWakeCode.epWake_wp` at this profile's `Futex.wakeCode`). -/
 def cond [Zig.Os.HasEnv] : CondImpl Tgt :=
-  condCode.impl fun hC hcost => linuxWake.epWake_wp hC hcost
+  condCode.impl fun hC hcost => Futex.wakeCode.epWake_wp hC hcost
 -- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e7578
@@ -144,32 +119,6 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
 open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
 
 -- BEGIN case instances from condition
-/-- `Deadline.init(null)` in this profile returns `dl0`. -/
-theorem dinit_eq [Zig.Os.HasEnv] :
-    Thread_Futex_Deadline_init none = (pure Threadsync.dl0 : ConcM Tgt _) := by
-  have hb : Bytes.set (Bytes.setUndef Thread_Futex_Deadline (Bytes.undef Thread_Futex_Deadline) 0)
-      0 (none : Option (BitVec 64)) = Threadsync.dl0 := by decide +kernel
-  unfold Thread_Futex_Deadline_init
-  simp only [StateT.run'_eq, StateT.run_bind, pure_bind, StateT.run_modify, StateT.run_get,
-    map_pure, bind_pure_comp, hb, Threadsync.dinit_timeout, liftM, monadLift,
-    MonadLift.monadLift]
-  rfl
-
-/-- The futex code of this profile (`ThreadFutexCode`), which its `Thread.Condition` and
-`Thread.ResetEvent` call. -/
-def futexCode [Zig.Os.HasEnv] : ThreadFutexCode Tgt where
-  wake := Thread_Futex_wake
-  dassert := debug_assert
-  dinit := Thread_Futex_Deadline_init
-  dinit_eq := dinit_eq
-  σd := Thread_Futex_Deadline_waitLocals
-  Ed := Thread_Futex_Deadline_waitExit
-  dret := .ret
-  dwait := Thread_Futex_Deadline_wait
-  dwait_eq := ⟨_, _, fun _ _ _ => by
-    simp only [Thread_Futex_Deadline_wait, ThreadFutexCode.dwaitOf, bind_assoc, pure_bind,
-      Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
-
 /-- `Thread.Condition`'s code in this profile. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   toThreadFutexCode := futexCode
@@ -254,9 +203,9 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
 
 /-- **`Thread.Condition` is a condition** (`CondImpl`) in this profile, with its `Thread.Mutex`
 (`mutex`): the generic proof (`ThreadCondCode.impl`) with Linux's wake at the epoch
-(`LinuxWakeCode.epWake_wp` at this profile's `linuxWake`). -/
+(`LinuxWakeCode.epWake_wp` at this profile's `Futex.wakeCode`). -/
 def cond [Zig.Os.HasEnv] : CondImpl Tgt :=
-  condCode.impl fun hC hcost => linuxWake.epWake_wp hC hcost
+  condCode.impl fun hC hcost => Futex.wakeCode.epWake_wp hC hcost
 -- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634

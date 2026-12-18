@@ -24,6 +24,7 @@ open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
 
 namespace Threadsync
 
+-- BEGIN case instances
 /-- `Thread.ResetEvent`'s code in this program's translation (`ThreadEventCode`,
 `ZigLean/Sep/Full/ThreadEvent.lean`): its names and the equations of its functions. -/
 def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
@@ -85,4 +86,5 @@ def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
 def resetEvent [Zig.Os.HasEnv] : EventImpl Tgt :=
   eventCode.impl fun hE hcost => Futex.wakeCode.swWake_wp hE hcost
 
+-- END case instances
 end Threadsync

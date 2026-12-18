@@ -1029,6 +1029,26 @@ class Translator:
         # (`--canon-trace-json`), for `canon_coverage_errors`.
         self.canon = {}
 
+    def prefetch(self, indexed):
+        """One worker per case index. The caller still compares, reports and publishes in order."""
+        jobs = max(1, int(os.environ.get("AIR2LEAN_JOBS") or 1))
+        if jobs == 1:
+            return
+        pending = {i: case for i, case in indexed if i not in self.done}
+        if len(pending) < 2:
+            return
+        from concurrent.futures import ThreadPoolExecutor
+
+        def translate(index):
+            try:
+                self.output(index, pending[index])
+            except ValueError as error:
+                # Surface the failure at its ordinary position, including malformed trace data.
+                self.done[index] = error
+
+        with ThreadPoolExecutor(min(jobs, len(pending))) as pool:
+            list(pool.map(translate, pending))
+
     def output(self, index, case):
         """The fresh output bytes, or raise ValueError with the translator's message."""
         if index not in self.done:
@@ -1079,10 +1099,10 @@ class Translator:
                 message = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
                 self.done[index] = ValueError(f"AIR does not translate: {message.splitlines()[0][:300]}")
             else:
-                self.done[index] = out.read_bytes()
                 record = json.loads(trace.read_bytes())
                 self.canon[index] = (tuple(record["rewrites"]),
                                      {name for function in record["functions"] for name in function["fired"]})
+                self.done[index] = out.read_bytes()
         if isinstance(self.done[index], ValueError):
             raise self.done[index]
         return self.done[index]
@@ -1130,6 +1150,7 @@ def coverage_errors(cases):
 
 def run_check(translator, cases, only, case_only=False):
     errors = case_coverage_errors(cases) if case_only else coverage_errors(cases)
+    selected = []
     for index, case in enumerate(cases):
         if case_only and not case.namespaced:
             continue
@@ -1137,6 +1158,9 @@ def run_check(translator, cases, only, case_only=False):
             continue
         if not (ROOT / case.path).is_file() or any(not d.exists() for d in case.dirs):
             continue  # Reported by coverage_errors.
+        selected.append((index, case))
+    translator.prefetch(selected)
+    for index, case in selected:
         try:
             difference = translator.matches(index, case, case.path)
         except ValueError as error:
@@ -1174,6 +1198,7 @@ def run_write(translator, cases, only):
         if (not only or only in case.path or only in case.label) and ((ROOT / case.path).is_file() or case.namespaced) \
                 and all(d.exists() for d in case.dirs):
             by_path.setdefault(case.path, []).append((index, case))
+    translator.prefetch(item for members in by_path.values() for item in members)
     for path, members in sorted(by_path.items()):
         try:
             if (ROOT / path).is_file() and all(translator.matches(index, case, path) is None for index, case in members):
@@ -1236,15 +1261,22 @@ def run_attest(translator, cases, paths):
     return errors
 
 
-# A nonempty map renames the public module's declarations. Otherwise a named case
-# supplies the block verbatim. Lean checks each copy against its own Gen module.
+# A nonempty map renames declarations from the public module's checked blocks.
+# Otherwise a named case supplies the block verbatim. Lean checks each copy against its Gen.
 INSTANCE_NAMES = {
-    "Mutex": {}, "Cond": {}, "Event": {},
+    "Mutex": {}, "Cond": {},
+    "Futex": dict(wakeCode="Futex.wakeCode"),
+    "DeadlineInit": dict(dl0="Threadsync.dl0", dinit_timeout="Threadsync.dinit_timeout"),
+    "Event": dict(resetEvent="event"),
     "Handoff": dict(threadMutex="mutex", threadCond="cond", resetEvent="event",
                     code="handoffCode", allCode="handoffAllCode"),
     "WaitGroup": dict(threadMutex="mutex", resetEvent="event",
                       ThreadWaitGroupCode="Threadsync.WG.ThreadWaitGroupCode"),
 }
+
+# These contracts cover every enrolled profile. Their required identities must
+# survive deletion of a section (or of a whole case module).
+COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
 
 
 def instance_block(text, path):
@@ -1262,22 +1294,44 @@ def case_instances(write=False):
     """Derive each namespaced instance from a checked public or case declaration."""
     changes = {}
     root = ROOT / "Proofs/Threadsync"
+    expected_cases = {}
+    if COMPLETE_INSTANCES & INSTANCE_NAMES.keys():
+        for family, version, host, _ in golden_profiles(families=enrolled_families() & {"threadsync"}):
+            namespace = case_api(family, version, host, "CaseContracts")[1]
+            expected_cases[namespace] = case_api(family, version, host)[1]
+        if not expected_cases:
+            raise ValueError("no enrolled Threadsync golden cases")
     for module, names in INSTANCE_NAMES.items():
         src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
         current = dst.read_text()
         sources = {}
         if names:
             public = src.read_text()
-            lo, hi, role, key = instance_block(public, src)
-            if role:
-                raise ValueError(f"{src}: public instance must be unnamed")
-            # Match complete identifiers, including primes and Lean predicate suffixes.
-            sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), public[lo:hi])
+            # A public module can have distinct checked implementations per backend.
+            blocks = re.split(r"(?=^-- BEGIN case instances)", public, flags=re.M)
+            if len(blocks) == 1 or any(marker in blocks[0] for marker in
+                                       ("-- BEGIN case instances", "-- END case instances")):
+                raise ValueError(f"{src}: missing or malformed public instance")
+            for block in blocks[1:]:
+                lo, hi, role, key = instance_block(block, src)
+                if role == "from" or key in sources or (len(blocks) > 2 and not key):
+                    raise ValueError(f"{src}: expected distinct public instance sources")
+                # Match complete identifiers, including primes and Lean predicate suffixes.
+                sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
         parts = re.split(r"(?=^namespace Threadsync\.CaseContracts\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
+        used = set()
+        missing = expected_cases.copy() if module in COMPLETE_INSTANCES else None
         for i, case in enumerate(parts[1:], 1):
             lo, hi, role, key = instance_block(case, dst)
+            if missing is not None:
+                namespace = case.splitlines()[0].removeprefix("namespace ")
+                translation = missing.pop(namespace, None)
+                if translation is None:
+                    raise ValueError(f"{dst}: duplicate or unsupported case {namespace}")
+                if re.findall(r"^open (Threadsync\.Gen\..*)$", case[:lo], re.M) != [translation]:
+                    raise ValueError(f"{dst}: {namespace} must open {translation}")
             if role == "source":
                 if names or key in sources:
                     raise ValueError(f"{dst}: unexpected or repeated source {key}")
@@ -1285,7 +1339,12 @@ def case_instances(write=False):
             elif key not in sources:
                 raise ValueError(f"{dst}: missing source for case instance {key}")
             else:
+                used.add(key)
                 parts[i] = case[:lo] + sources[key] + case[hi:]
+        if missing:
+            raise ValueError(f"{dst}: missing cases {sorted(missing)}")
+        if names and sources.keys() - used:
+            raise ValueError(f"{dst}: public source without a corresponding case")
         expected = "".join(parts)
         if current != expected:
             changes[dst] = expected
