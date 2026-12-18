@@ -245,6 +245,23 @@ fixture_pause()
         self.assertEqual(report["budget"]["idle_minutes"], 0.02)
         self.assertLess(time.monotonic() - started, FIXTURE_LIFETIME)
 
+    def test_exit_during_idle_sample_keeps_child_status(self):
+        # A slow first sample can return after the idle deadline with only a
+        # zombie leader. Wait without reaping, exactly as the guard does.
+        sample = guard.Sampler.sample
+
+        def after_exit(sampler):
+            pid = tree.call_args.args[0]
+            os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
+            return sample(sampler)
+
+        for code, outcome in ((0, "success"), (7, "child_failed")):
+            with self.subTest(code=code), mock.patch.object(guard, "Tree", wraps=guard.Tree) as tree, \
+                    mock.patch.object(guard.Sampler, "sample", after_exit):
+                args, _, _ = self.command(f"raise SystemExit({code})", "--idle-minutes", "0.000001")
+                report = guard.guarded(guard.parse_args(args[2:]))
+                self.assertEqual((report["exit_code"], report["outcome"]), (code, outcome))
+
     def test_idle_limit_spares_a_workload_that_computes(self):
         # A 3 s limit has a 1 s step (Linux ps counts whole seconds): a real spinner needs a third
         # of a core in every window, which a loaded host does not give (2026-12-08, load 17-30).

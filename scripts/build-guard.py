@@ -1970,6 +1970,7 @@ def run(a, retry_of=None, cover=None):
             code = None
             while True:
                 now = time.monotonic()
+                idle_expired = False
                 if cancelled[0]:
                     reason, code = "cancelled", 128 + cancelled[0]
                 elif now - build_start >= a.timeout:
@@ -1996,13 +1997,16 @@ def run(a, retry_of=None, cover=None):
                             reason, code = "rss_limit", 125
                         if not reason and parallel_zig(rows, own, names, a.jobs):
                             reason, code = "parallel_zig", 126
-                        if not reason and progress and progress.hung(rows, owned, report["output_bytes"],
-                                                                     time.monotonic()):
-                            reason, code = "hung", 123
+                        if not reason and progress:
+                            idle_expired = progress.hung(rows, owned, report["output_bytes"], time.monotonic())
                     if not reason and lock.preempt():  # also when ps stalls under memory pressure
                         reason, code = "preempted", 75
                     report["failed_samples"] = sampler.failures
                 status = peek_status(child)
+                # A slow sample can outlast the workload. Its final CPU time
+                # disappears from ps, so handle its exit and check for orphans.
+                if not reason and idle_expired and status is None:
+                    reason, code = "hung", 123
                 if reason:
                     cleanup_confirmed = stop_tree(child, tree, a.grace, a.ps_timeout)
                     break
