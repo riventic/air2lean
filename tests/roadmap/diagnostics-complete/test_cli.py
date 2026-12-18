@@ -193,8 +193,8 @@ def caps(binary, air):
                 "c-caller.json": calls("caller", "absent_c")})
     report = decode(invoke(binary, air, "--unit-diagnostic-limit", "3", "--diagnostic-limit", "8"), "rejected")
     assert report["caps"] == dict(diagnostics=8, diagnostics_per_unit=3, payload_bytes=1024 * 1024,
-                                  message_chars=2048, files=256, input_bytes=64 * 1024 * 1024,
-                                  function_name_chars=1024, dependency_chain_names=257), report["caps"]
+                                  message_chars=2048, input_bytes=64 * 1024 * 1024,
+                                  function_name_chars=1024), report["caps"]
     names = [Path(d["file"]).name for d in report["diagnostics"]]
     assert names.count("a-noisy.json") == 3 and "b-quiet.json" in names, names
     # A per-unit cap truncates only that unit: later program-phase blockers still report.

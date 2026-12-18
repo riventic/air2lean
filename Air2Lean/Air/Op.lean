@@ -102,6 +102,13 @@ def opaqueTy (types : Array Ty) (id : TyId) : Bool :=
   | some (.opaque _ std) => !std
   | _ => false
 
+/-- Type `id` is an opaque type that the standard library declares (`Io.AnyFuture`): a pointer
+to it can be a handle of a hand-written std model, so it is in no use of the subset. -/
+def stdOpaqueTy (types : Array Ty) (id : TyId) : Bool :=
+  match types[id]? with
+  | some (.opaque _ std) => std
+  | _ => false
+
 /-- `@fieldParentPtr` to a parent of type `ty` is unchecked illegal behaviour unless the field
 pointer is that field of a parent (langref `@fieldParentPtr`, 0.14.1 to 0.17.1): the parents
 with no defined layout, an `auto` struct, an `auto` union (bare or tagged) and a tuple.
@@ -705,7 +712,8 @@ inductive Op where
   | trunc (a : Val)
   /-- Same bits, other type with the same representation (for example `usize` → `u64`); also
   int ↔ float bit reinterpretation (`Emit` looks at the types on each side). `safe`: 0.17.1's
-  `bit_cast_safe`, which checks an exhaustive-enum result's tag in the op (`invalidEnumValue`);
+  `bit_cast_safe`, which checks an exhaustive-enum result's tag in the op (`invalidEnumValue`),
+  and the cast of Zig 0.14.1's expanded checked `@enumFromInt` (`checkExpandedEnumCasts`);
   without it an unnamed tag is illegal behaviour (`.illegal`). -/
   | bitcast (safe : Bool) (a : Val)
   | floatRound (op : FloatRoundOp) (a : Val)
@@ -914,6 +922,49 @@ def Inst.safetyCheck? (i : Inst) : Option SafetyCheck :=
 instruction list finds every one). -/
 def safetyChecks (member : String) (insts : Array Inst) : Array SafetyCheck :=
   insts.filterMap fun i => i.safetyCheck?.filter (·.member == member)
+
+/-- The index of the first instruction of `body` at or after `k` that is not a debug
+instruction (`withoutDebug`). -/
+def nextNonDebug (body : Array Inst) (k : Nat) : Option Nat :=
+  if h : k < body.size then
+    if body[k].op matches .line _ | .dbg .. then nextNonDebug body (k + 1) else some k
+  else none
+termination_by body.size - k
+
+/-- `body[k]` is the unchecked cast of Sema's expanded safety-checked `@enumFromInt`
+(`Dialect.enumFromIntExpanded`): a `bitcast` to an exhaustive enum whose next instructions,
+debug instructions aside, are `is_named_enum_value` of it and a safety check
+(`Inst.safetyCheck?`) of that result with the `invalidEnumValue` handler. Nothing runs between
+the cast and the check, so the cast fails exactly where the check panics. -/
+def expandedEnumCast (types : Array Ty) (body : Array Inst) (k : Nat) : Bool := Option.isSome do
+  let ⟨cast, ty, .bitcast false _⟩ ← body[k]? | none
+  guard (types[ty]? matches some (.enum _ _ true _))
+  let n ← nextNonDebug body (k + 1)
+  let ⟨named, _, .isNamedEnum (.inst c)⟩ ← body[n]? | none
+  guard (c == cast)
+  let s ← (← body[← nextNonDebug body (n + 1)]?).safetyCheck?
+  guard (s.member == "invalidEnumValue" && s.ok == .inst named)
+
+/-- `body` (nested bodies included) with each unchecked cast of an expanded `@enumFromInt`
+(`expandedEnumCast`) marked checked, the `bitcast_safe` of an exhaustive enum: an unnamed tag
+is Sema's `invalidEnumValue` panic, which the check right after it raises, instead of illegal
+behaviour. Applied where `Dialect.enumFromIntExpanded` says Sema emits that expansion; a cast
+in any other shape stays unchecked (`.illegal`, an over-approximation of the native panic). -/
+partial def checkExpandedEnumCasts (types : Array Ty) (body : Array Inst) : Array Inst :=
+  let go := checkExpandedEnumCasts types -- the nested bodies: every body-bearing `Op`
+  let cases (cs : Array SwitchCase) := cs.map fun c => { c with body := go c.body }
+  let body := body.map fun i => { i with op := match i.op with
+    | .block b => .block (go b)
+    | .loop b => .loop (go b)
+    | .condBr c t e => .condBr c (go t) (go e)
+    | .switchBr v cs e => .switchBr v (cases cs) (go e)
+    | .loopSwitchBr v cs e => .loopSwitchBr v (cases cs) (go e)
+    | .try v e => .try v (go e)
+    | .tryPtr p e => .tryPtr p (go e)
+    | op => op }
+  body.mapIdx fun k i => match i.op with
+    | .bitcast false a => if expandedEnumCast types body k then { i with op := .bitcast true a } else i
+    | _ => i
 
 /-- A global that a pointer constant points into: a container-level `var` or `const` (`name`),
 or an unnamed constant such as a string literal. -/

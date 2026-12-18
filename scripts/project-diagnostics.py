@@ -26,8 +26,8 @@ DIAGNOSTIC_KEYS = ('code', 'phase', 'category', 'message', 'message_truncated', 
                    'dependency_scope', 'prerequisites', 'first_error_in_unit', 'fatal')
 SPAN_KEYS = ('file', 'module', 'line', 'column')
 # Fixed producer bounds; the two counts are requested per invocation.
-CAPS = {'payload_bytes': 1024 * 1024, 'message_chars': 2048, 'files': 256,
-        'input_bytes': 64 * 1024 * 1024, 'function_name_chars': 1024, 'dependency_chain_names': 257}
+CAPS = {'payload_bytes': 1024 * 1024, 'message_chars': 2048,
+        'input_bytes': 64 * 1024 * 1024, 'function_name_chars': 1024}
 
 
 def demand(ok, message):
@@ -153,7 +153,6 @@ def validate_receipt(raw, returncode, mapping, air_dir, limit, unit_limit=64):
         demand(d['dependency_scope'] == DEPENDENCIES, 'unknown dependency scope')
         for key in ('dependency_chain', 'prerequisites'):
             demand(isinstance(d[key], list) and all(text(v) for v in d[key]), 'invalid diagnostic context')
-        demand(len(d['dependency_chain']) <= 257, 'dependency chain exceeds producer bound')
     retained = {}
     for d in diagnostics:
         retained[d['file'] or ''] = retained.get(d['file'] or '', 0) + 1
@@ -179,7 +178,7 @@ def validate_receipt(raw, returncode, mapping, air_dir, limit, unit_limit=64):
     else:
         demand(receipt['diagnostics_observed'] == len(diagnostics), 'unreported diagnostic additions')
     files = receipt['files']
-    demand(isinstance(files, list) and len(files) <= 256, 'invalid file inventory')
+    demand(isinstance(files, list) and len(files) <= len(mapping), 'invalid file inventory')
     names = []
     for item in files:
         project.obj(item, ('file', 'function', 'normalized', 'structure_valid', 'local_check'))
@@ -193,11 +192,11 @@ def validate_receipt(raw, returncode, mapping, air_dir, limit, unit_limit=64):
     directory_failure = (not names and receipt['status'] == 'rejected' and not receipt['complete'] and
         any(d['code'] in ('INPUT_READ', 'CLI_ARGUMENTS') and d['file'] in (None, str(air_dir))
             for d in diagnostics))
-    demand(names == sorted(mapping)[:256] or directory_failure,
+    demand(names == sorted(mapping) or directory_failure,
            'incomplete or reordered diagnostic file inventory')
     if receipt['status'] == 'checked':
         demand(receipt['complete'] and not receipt['truncated'] and not diagnostics and
-               bool(files) and len(mapping) <= 256 and all(f['local_check'] == 'passed' for f in files),
+               bool(files) and all(f['local_check'] == 'passed' for f in files),
                'inconsistent successful check')
     else:
         demand(receipt['truncated'] or any(d['category'] != 'skipped_prerequisite' for d in diagnostics),

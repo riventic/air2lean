@@ -192,7 +192,7 @@
         {"name": "f80-struct-field-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-optional-cap-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig and f80.zig; check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs) to fail."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig and f80.zig; check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.V0_17_1.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs) to fail."
     },
     "T04": {
       "categories": [
@@ -296,6 +296,14 @@
         },
         {
           "path": "tests/roadmap/build-modes/stage2_rules.py",
+          "anchor": "def test_enum_from_int_expansion_checked"
+        },
+        {
+          "path": "tests/roadmap/build-modes/stage2_rules.py",
+          "anchor": "def test_enum_from_int_expansion_shape_only"
+        },
+        {
+          "path": "tests/roadmap/build-modes/stage2_rules.py",
           "anchor": "def test_wide_mul_rejected_at_0141"
         },
         {
@@ -371,7 +379,37 @@
           "category": "profile-selection"
         },
         {
+          "name": "enum-from-int-expansion-unchecked",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-from-int-expansion-any-backend",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-cast-check-of-any-cast",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-cast-any-handler-or-condition",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-cast-check-anywhere-later",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
           "name": "wide-mul-0141-admitted",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "stage2-admitted-any-target",
           "path": "tests/roadmap/build-modes/mutations.py",
           "category": "profile-selection"
         },
@@ -1388,6 +1426,16 @@
         {
           "name": "error_numbering_guessed",
           "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "error-fragment-read-as-zero",
+          "path": "tests/roadmap/opaque-pointers/mutations.py",
+          "category": "layout"
+        },
+        {
+          "name": "error-fragment-read-as-ordinal",
+          "path": "tests/roadmap/opaque-pointers/mutations.py",
           "category": "layout"
         }
       ]
@@ -5531,14 +5579,16 @@
           "path": "tests/roadmap/c-frontend/cgen.py",
           "anchor": "a loop counter is assigned"
         },
-        {"path": "tests/roadmap/c-frontend/test_run.py", "anchor": "def test_a_demoted_file_is_never_lean_ok"}
+        {"path": "tests/roadmap/c-frontend/test_run.py", "anchor": "def test_a_demoted_file_is_never_lean_ok"},
+        {"path": "tests/roadmap/opaque-pointers/check.sh", "anchor": "'errorEq|would erase symbolic error storage'"}
       ],
       "mutants": [
         {"name": "c-demoted-file-counted-translated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "c-deferred-lean-ok", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
-        {"name": "c-native-mismatch-ungated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"}
+        {"name": "c-native-mismatch-ungated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "opaque-alias-admits-all", "path": "tests/roadmap/opaque-pointers/mutant-opaque-alias.sh", "category": "other"}
       ],
-      "note": "The C front-end record (run.py): a file with a demoted function or a deferred Lean run is never lean_ok, and a translated program whose results differ from C's is gated."
+      "note": "The C front-end record (run.py): a file with a demoted function or a deferred Lean run is never lean_ok, and a translated program whose results differ from C's is gated. A constant opaque pointer to a global (a literal passed to a C `void *`) is admitted only when the global's storage carries no symbolic error."
     }
   }
 }

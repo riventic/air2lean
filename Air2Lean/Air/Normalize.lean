@@ -578,6 +578,9 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   -- before `versionTags` or `argRanks` decodes as after it. A canonical function decodes as
   -- itself (`Raw.decodesAsItself`, checked there).
   let body ← (← Raw.decodeRaw raw).body.mapM (normalizeInst raw.name)
+  -- Sema's expanded `@enumFromInt` (Zig 0.14.1, self-hosted x86_64): its unchecked cast is
+  -- checked by the instructions right after it (`Dialect.enumFromIntExpanded`).
+  let body := if dialect.enumFromIntExpanded then checkExpandedEnumCasts raw.types body else body
   -- A lane pointer into a bit-packed vector (`tests/roadmap/vector-layouts/lanes.zig`) becomes
   -- a bit-pointer into the vector's integer, as LLVM lays it out (`Dialect.lanePtrBitPtrs`).
   let packedLanes := dialect.packedVectorLanes

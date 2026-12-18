@@ -25,18 +25,43 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 AIR = ROOT / 'tests/roadmap/build-modes/stage2-air'
+# stage2-0141-enum-from-int.zig's self-hosted exports at 0.14.1 (Sema's expanded `@enumFromInt`)
+# and 0.15.2 (`intcast_safe`).
+ENUM = ROOT / 'tests/roadmap/build-modes/stage2-air-enum'
+ENUM_EXHAUSTIVE = ('lightOf', 'smallOf', 'signedOf', 'wideOf', 'lightIf', 'lightSum')
+ENUM_FUNCS = ENUM_EXHAUSTIVE + ('openOf',)
 BINARY = ROOT / '.lake/build/bin/air2lean'
 NIB = "a read of the signed 4-bit field 'signed' of packed union"
 NIB_UNRECORDED = 'is outside the stage2_c profile: the model states the sign extension'
 MOD_REJECTED = 'a float `@mod` with backend stage2_c is outside the subset'
+# The versions whose stage2_x86_64 ReleaseSafe AIR is qualified (`BuildProfile.qualifiedBuilds`):
+# those with native (not emulated) ReleaseSafe and Debug run records of the backend.
+RUNS = ROOT / 'assurance/build-mode-runs'
+QUALIFIED_VERSIONS = {
+    path.name.split('--')[0] for path in RUNS.glob('*--x86_64-linux--ReleaseSafe--stage2_x86_64.json')
+    if not json.loads(path.read_text())['emulated']
+    and not json.loads(path.with_name(path.name.replace('ReleaseSafe', 'Debug')).read_text())['emulated']}
 MOD_CALLS = {'stage2_x86_64': 'Zig.Float.modAddOnceChk ', 'stage2_llvm': 'Zig.Float.modChk '}
 # stage2-0141-wide-mul.zig exported with its std closure (`exports.json`), at 0.14.1 and 0.15.2.
 WIDE_MUL = ROOT / 'tests/roadmap/build-modes/stage2-air-wide-mul'
 WIDE_MUL_REJECTED = 'integer multiplication is outside the subset with backend stage2_x86_64 at Zig 0.14.1'
 
 
-def export(version, name):
-    return json.loads((version / f'stage2-x86_64-divergences.{name}.json').read_text())
+def export(version, name, stem='stage2-x86_64-divergences'):
+    return json.loads((version / f'{stem}.{name}.json').read_text())
+
+
+def enum_export(version, fn):
+    return export(ENUM / version, fn, 'stage2-0141-enum-from-int')
+
+
+def unchecked_enum_casts(doc):
+    """The translation's `Zig.enumOf` lines, and those of them that are unchecked."""
+    gen, err = translate(doc)
+    assert gen is not None, err
+    casts = [line for line in gen.splitlines() if 'Zig.enumOf (' in line]
+    assert casts, gen
+    return casts, [line for line in casts if line.rstrip().endswith('(safe := false)')]
 
 
 def diagnose(doc):
@@ -110,6 +135,105 @@ class Stage2Rules(unittest.TestCase):
                 report = diagnose(doc)
                 self.assertEqual(report['status'], 'rejected', report)
                 self.assertTrue(any(MOD_REJECTED in d['message'] for d in report['diagnostics']), report)
+
+    def test_enum_from_int_expansion_checked(self):
+        """Zig 0.14.1's self-hosted x86_64 Sema expands `@enumFromInt` to an exhaustive enum into
+        an unchecked `bitcast`, `is_named_enum_value` and an `invalidEnumValue` check
+        (`Dialect.enumFromIntExpanded`): the cast is translated as checked (`Zig.enumOf` without
+        `safe := false`, an unnamed tag is `.panic`), for every tag width and signedness and in a
+        branch and a loop. The non-exhaustive `Open` has no check and keeps its unchecked cast
+        at 0.14.1 (0.15.2's `intcast_safe` is checked; it cannot fail for a non-exhaustive enum).
+        The rewrite is confined to the Sema lowering that emits the expansion: the same 0.14.1
+        AIR under an LLVM profile, whose Sema emits `intcast_safe` and never this shape, keeps
+        every cast as it is written (scope, not soundness: the shape alone justifies the read)."""
+        self.assertEqual(sorted(p.name for p in ENUM.iterdir()), ['0.14.1', '0.15.2'])
+        for version, backend, checked in (('0.14.1', 'stage2_x86_64', True), ('0.14.1', 'stage2_llvm', False),
+                                          ('0.15.2', 'stage2_x86_64', True)):
+            for fn in ENUM_FUNCS:
+                with self.subTest(version=version, backend=backend, fn=fn):
+                    doc = enum_export(version, fn)
+                    doc['profile']['backend'] = backend
+                    casts, unchecked = unchecked_enum_casts(doc)
+                    want_checked = version != '0.14.1' if fn == 'openOf' else checked
+                    self.assertEqual(unchecked, [] if want_checked else casts, casts)
+
+    def test_enum_from_int_expansion_shape_only(self):
+        """A 0.14.1 stage2_x86_64 cast is read as checked only in Sema's exact shape
+        (`expandedEnumCast`): edited copies of `lightOf`, each breaking one condition, keep
+        every cast unchecked (`.illegal`): the `is_named_enum_value` reads another cast, the
+        check calls another handler (`corruptSwitch`), it branches on a constant and not on the
+        `is_named_enum_value` result, or another instruction comes between the two."""
+        def body(doc):
+            return doc['body']
+
+        def other_cast(doc):
+            b = body(doc)
+            k = next(i for i, inst in enumerate(b) if inst['tag'] == 'bitcast')
+            b.insert(k, dict(b[k], id=100))
+            b[k + 2]['args'] = [{'inst': 100}]
+
+        def other_handler(doc):
+            check = next(inst for inst in body(doc) if inst['tag'] == 'block')
+            call = check['body'][0]['else'][0]
+            call['callee']['func'] = call['callee']['func'].replace('invalidEnumValue', 'corruptSwitch')
+
+        def constant_condition(doc):
+            check = next(inst for inst in body(doc) if inst['tag'] == 'block')
+            named = next(inst for inst in body(doc) if inst['tag'] == 'is_named_enum_value')
+            check['body'][0]['args'] = [{'ty': named['ty'], 'val': 'true'}]
+
+        def between(doc):
+            b = body(doc)
+            k = next(i for i, inst in enumerate(b) if inst['tag'] == 'is_named_enum_value')
+            b.insert(k + 1, dict(next(inst for inst in b if inst['tag'] == 'intcast'), id=101))
+
+        self.assertEqual(unchecked_enum_casts(enum_export('0.14.1', 'lightOf'))[1], [])
+        for edit in (other_cast, other_handler, constant_condition, between):
+            with self.subTest(edit=edit.__name__):
+                doc = enum_export('0.14.1', 'lightOf')
+                edit(doc)
+                casts, unchecked = unchecked_enum_casts(doc)
+                self.assertEqual(unchecked, casts, casts)
+
+    def test_stage2_admitted_where_qualified(self):
+        """ReleaseSafe stage2_x86_64 AIR of a Zig version with native run records, on the target
+        those records cover, is translated without the opt-in (`BuildProfile.qualifiedBuilds`);
+        another version, mode, backend, OS, ABI, CPU or feature set still needs
+        `--allow-unqualified-build-mode`. The input is a function that no backend rule rejects
+        (`ascii.isUpper` of the wide-mul closures; 0.16.0 and 0.17.1 profiles from `stage2-air`)."""
+        docs = {v: json.loads((WIDE_MUL / v / 'ascii.isUpper.json').read_text()) for v in ('0.14.1', '0.15.2')}
+        for version in sorted(AIR.iterdir()):
+            doc = json.loads(json.dumps(docs['0.15.2']))
+            doc['profile'] = export(version, 'modF16')['profile']
+            doc['zig_version'] = version.name
+            docs[version.name] = doc
+        self.assertEqual(QUALIFIED_VERSIONS, {'0.15.2', '0.16.0', '0.17.1'})
+        for version, doc in sorted(docs.items()):
+            with self.subTest(version=version):
+                gen, err = translate(doc, opt_in=False)
+                if version in QUALIFIED_VERSIONS:
+                    self.assertIsNotNone(gen, err)
+                else:
+                    self.assertIsNone(gen)
+                    self.assertIn('is not qualified', err)
+            if version not in QUALIFIED_VERSIONS:
+                continue
+            p = doc['profile']
+            # Each change leaves the profile self-consistent; the run records cover none of them.
+            for change in ({'build_mode': 'Debug'}, {'backend': 'stage2_c'}, {'cpu': 'x86_64_v3'},
+                           {'features': p['features'] + ['avx2']}, {'features': p['features'][1:]},
+                           {'abi': 'musl', 'target_triple': p['target_triple'].replace('-gnu', '-musl')},
+                           {'target_triple': p['target_triple'].replace('x86_64-', 'aarch64-'),
+                            'cpu': 'generic', 'features': ['fp_armv8', 'neon']}):
+                with self.subTest(version=version, change=change):
+                    changed = json.loads(json.dumps(doc))
+                    changed['profile'].update(change)
+                    gen, err = translate(changed, opt_in=False)
+                    self.assertIsNone(gen)
+                    self.assertIn('is not qualified', err)
+                    # The qualified versions are exactly those with native records.
+                    self.assertIn(f"stage2_x86_64 (Zig {', '.join(sorted(QUALIFIED_VERSIONS))}) on "
+                                  'x86_64-linux-gnu at -mcpu=baseline', err)
 
     def test_wide_mul_rejected_at_0141(self):
         """Zig 0.14.1's self-hosted x86_64 backend multiplies integers wider than 64 bits wrongly
