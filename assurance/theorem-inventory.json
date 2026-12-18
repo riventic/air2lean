@@ -399,6 +399,20 @@
       "domain": "`handoff` with the translated `Io.Mutex`, `Io.Condition` and `Io.Event` (0.16.0; 0.17.1 through its case theorem), for every `io`: for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, overflow, other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
     },
     {
+      "name": "Sync.Gate.gatePair_spec",
+      "module": "Proofs.Sync.Gate",
+      "example": "sync",
+      "scope": "all-schedules",
+      "domain": "`gatePair` (two waiters on one `Io.Condition`; `main` opens the gate with `Io.Condition.broadcast`) with the translated `Io.Mutex` and `Io.Condition` (0.16.0; 0.17.1 through its case theorem), for every `io`; proved once over the code structure `IoGateCode` against the contracts `MutexImpl` and `CondImpl` only (for every implementation and translation; this is its instance `Sync.Gate.code`): every completed run returns 2; for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model: the RC11 atomics, futex and thread model of ZigLean/Conc); partial correctness: a run with no result, out of fuel included, satisfies it; no termination or fairness"
+    },
+    {
+      "name": "Sync.Gate.gatePair_safe",
+      "module": "Proofs.Sync.Gate",
+      "example": "sync",
+      "scope": "all-schedules",
+      "domain": "`gatePair` (two waiters on one `Io.Condition`; `main` opens the gate with `Io.Condition.broadcast`) with the translated `Io.Mutex` and `Io.Condition` (0.16.0; 0.17.1 through its case theorem), for every `io`; proved once over the code structure `IoGateCode` against the contracts `MutexImpl` and `CondImpl` only (for every implementation and translation; this is its instance `Sync.Gate.code`): for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, overflow, other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
+    },
+    {
       "name": "Sync.SemCounter.semaphoreCounter_spec",
       "module": "Proofs.Sync.SemCounter",
       "example": "sync",
@@ -612,6 +626,8 @@
         "Proofs.Pointers.Sep",
         "Proofs.Slices.Sep",
         "Proofs.Slices.SepCases",
+        "Proofs.Sync.Gate",
+        "Proofs.Sync.GateCases",
         "Proofs.Sync.Handoff",
         "Proofs.Sync.HandoffCases",
         "Proofs.Sync.Mailbox",
@@ -627,6 +643,7 @@
         "Proofs.Threads.Disjoint",
         "Proofs.Threads.Proofs",
         "Proofs.Threadsync.Handoff",
+        "Proofs.Threadsync.HandoffCases",
         "Proofs.Threadsync.Mutex",
         "Proofs.Threadsync.WaitGroup",
         "Proofs.Vectors.Proofs"
@@ -639,16 +656,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1694d88eab9a207710682eafdac278810d3e2ef7",
+        "head": "339fd2527e1be3d80ceb9b03ee42b3c7bc582e3f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-09T14:50:29.765748+00:00",
-      "elapsed_seconds": 0.224,
+      "started_utc": "2026-12-17T23:52:10.497839+00:00",
+      "elapsed_seconds": 0.31,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "4595c3d196de6392fbce670839585eec4e70e878cd3f08c7dbf5c17ac5615893",
+      "log_sha256": "549414573999bd1b05c43af5732e35b8b95f9daf27c0813e3778140ceee9f7a7",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Atomics.MessagePassing",
@@ -660,12 +677,18 @@
         "Proofs.Atomics.StackInv",
         "Proofs.Counted.Loop",
         "Proofs.Floatops.Proofs",
+        "Proofs.Gate.IoCode",
+        "Proofs.Gate.Ops",
+        "Proofs.Gate.Protocol",
+        "Proofs.Gate.Start",
+        "Proofs.Gate.Steps",
         "Proofs.Handoff.IoCode",
         "Proofs.Handoff.Layout",
         "Proofs.Handoff.Ops",
         "Proofs.Handoff.Protocol",
         "Proofs.Handoff.Start",
         "Proofs.Handoff.Steps",
+        "Proofs.Handoff.ThreadCode",
         "Proofs.Iogroup.Counter",
         "Proofs.Iogroup.Lock",
         "Proofs.Lists.Alloc",
@@ -700,6 +723,8 @@
         "Proofs.Sync.CondCases",
         "Proofs.Sync.Event",
         "Proofs.Sync.EventCases",
+        "Proofs.Sync.Gate",
+        "Proofs.Sync.GateCases",
         "Proofs.Sync.Handoff",
         "Proofs.Sync.HandoffCases",
         "Proofs.Sync.IoMutex",
@@ -725,12 +750,20 @@
         "Proofs.Threads.Counter",
         "Proofs.Threads.Disjoint",
         "Proofs.Threads.Proofs",
+        "Proofs.Threadsync.Cases",
         "Proofs.Threadsync.Cond",
+        "Proofs.Threadsync.CondCases",
+        "Proofs.Threadsync.CondCode",
         "Proofs.Threadsync.Deadline",
+        "Proofs.Threadsync.DeadlineInit",
         "Proofs.Threadsync.Event",
+        "Proofs.Threadsync.EventCases",
+        "Proofs.Threadsync.EventCode",
         "Proofs.Threadsync.Futex",
         "Proofs.Threadsync.Handoff",
+        "Proofs.Threadsync.HandoffCases",
         "Proofs.Threadsync.Mutex",
+        "Proofs.Threadsync.MutexCases",
         "Proofs.Threadsync.ThreadMutex",
         "Proofs.Threadsync.Variant",
         "Proofs.Threadsync.WaitGroup",
@@ -776,6 +809,26 @@
           "path": "Proofs/Sync/Gen/V0_17_1/H_6c696e7578/Gen.lean",
           "sha256": "49855d3535a7e1d2cc6b199a7d9f73c807c964804e2dfcac0ddf7d782d87254a"
         },
+        "Proofs.Threadsync.Gen.V0_14_1.H_6c696e7578.Gen": {
+          "path": "Proofs/Threadsync/Gen/V0_14_1/H_6c696e7578/Gen.lean",
+          "sha256": "6e3d970042ac22a501ab400d7fdd618f88bccb8902c010a1b0f5d971ccb9a81a"
+        },
+        "Proofs.Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634.Gen": {
+          "path": "Proofs/Threadsync/Gen/V0_14_1/H_6c696e75782d61617263683634/Gen.lean",
+          "sha256": "95e30956d1a8d23fe6f30545ba26601f6cbe6dd7ec8751f623822089e0a48103"
+        },
+        "Proofs.Threadsync.Gen.V0_15_2.H_64617277696e.Gen": {
+          "path": "Proofs/Threadsync/Gen/V0_15_2/H_64617277696e/Gen.lean",
+          "sha256": "23df204128af3bce8f16598935d076a0064e1443d7e665b3606960f5fc78d129"
+        },
+        "Proofs.Threadsync.Gen.V0_15_2.H_6c696e7578.Gen": {
+          "path": "Proofs/Threadsync/Gen/V0_15_2/H_6c696e7578/Gen.lean",
+          "sha256": "87fb6a40189e9c4f2ea558881f5e93d85cb7303dd8b84c2db9be427d153e80e9"
+        },
+        "Proofs.Threadsync.Gen.V0_15_2.H_6c696e75782d61617263683634.Gen": {
+          "path": "Proofs/Threadsync/Gen/V0_15_2/H_6c696e75782d61617263683634/Gen.lean",
+          "sha256": "3678ca776184aa1607cf39e014fa9dfccfac4d1d8047b388230a24abf0ec720b"
+        },
         "atomics": {
           "path": "Proofs/Atomics/Gen.lean",
           "sha256": "624765bdd7e5cd1ac1733846bed697b68edfc5ca8d56a7756e3482615d0f2177"
@@ -810,7 +863,7 @@
         },
         "vectors": {
           "path": "Proofs/Vectors/Gen.lean",
-          "sha256": "8fd3e073502a696e2677e92326c6e25dd3130974ee90eb224bccd7169113b7ac"
+          "sha256": "d930bc09f6420b4b34fc8c0faeb8e7b34615d273c2ab39e712bf90c75d50f298"
         }
       },
       "sources": {
@@ -823,23 +876,29 @@
         "Proofs.Atomics.StackInv": "25c3094f939b227f5b5b2e802f451ddb95772b65f016b95ecd8327adc7d6bece",
         "Proofs.Counted.Loop": "1d6901822df014d45ed440187db6df52a6bc8d5a868447e98a4b02a20e8ef66f",
         "Proofs.Floatops.Proofs": "dc33bb0ed8d549019019aab29f760f8364d4761b64d7ec01753cac2672e469f0",
-        "Proofs.Handoff.IoCode": "67b1cc0604293a4c049e3bdeb0356f57525384fa280560939d17db30b166fd8b",
-        "Proofs.Handoff.Layout": "0784bb26f8e24ee55b351efe81245ed5b1765acf28d97599be7b6107d8ff78a0",
-        "Proofs.Handoff.Ops": "0ee7bfcae7c184a1df7737b8c3bab72cdf919fc92dc99cd5ba5c8522e76f8295",
-        "Proofs.Handoff.Protocol": "b557ae714feab23aec20db022f93aa21f5135b08ca5e541ff1b4f82d7a821ff1",
-        "Proofs.Handoff.Start": "4f0365d733499392e1448e9162057438b94aaad43603b5eb6e9b4dbbc0db646e",
-        "Proofs.Handoff.Steps": "b2a30a97706f3b1b26ed4c4e06676669afd1f6a40844370e64b3c2cf12729bd9",
-        "Proofs.Iogroup.Counter": "daca20b9a82543f8723fc7e63a1867db2ea0297c3c526af8d833835ea0afc3f3",
+        "Proofs.Gate.IoCode": "5863a25214455ac5813738768928237cb8f4530fff73e1c0dc5989a577f2df26",
+        "Proofs.Gate.Ops": "58d7c59a1adfea10be9f0d2eae1f7e820b88e0fd02b56aa159758e29d46c2159",
+        "Proofs.Gate.Protocol": "04418f73a0882371cf96bbde9cbf61ebc572207b76ec32f1332b57e95f420a09",
+        "Proofs.Gate.Start": "88d6691ee01a82d6f500ec3ba8823be65df3432eadcb9d6893cd452a110671f9",
+        "Proofs.Gate.Steps": "b1ab56eba445de7ceadd329c4dedcfe9fea966aa7f0da3d4078fc0545c478fe2",
+        "Proofs.Handoff.IoCode": "958742762dc802d4d1ad92abd3ec0a22aede57a08a4ce5c5b891a8921256c004",
+        "Proofs.Handoff.Layout": "7eea0365e75bfec32fb1299f23f668e74a6f0cee966602fd60c6a3df57051576",
+        "Proofs.Handoff.Ops": "1788cd888b1ad5ff7022b6d7df0bed569a69d7b639ff69bdab11ea12d67ba6de",
+        "Proofs.Handoff.Protocol": "0842bc99c34976fa9feddffd07436e04d6c4430f1bf7ff0e8fbf90149719576f",
+        "Proofs.Handoff.Start": "af53d96f28bceb606e0b39f51a78e24d0e951e4fb323ed849288b93b0f2af852",
+        "Proofs.Handoff.Steps": "58d9248943bfe613b6689eeaed01342475dfa5830ea03a9cf170f538d0d8bac6",
+        "Proofs.Handoff.ThreadCode": "9606c3bda21c85eea2c28d69d81cb04c20431c5d22db9efe5d42d045a6b0ce0e",
+        "Proofs.Iogroup.Counter": "4f5e6d9e29893f9183333a7295fcd09b45c2f61a92dc6238aec9bc6ad35d62cd",
         "Proofs.Iogroup.Lock": "19346879c3d59dbe4bc0b36f399c7fc981cf3df262ee9eb969a13041991105c9",
         "Proofs.Lists.Alloc": "70b0d7b7213d5fc00474d9f5cf648bd49afacb46fafc6b955ab562ed98c1d44a",
         "Proofs.Lists.AllocInv": "ae51e46efc208df5421b2d1a5786609b009e7b3f99fd74dce9c3578583552712",
         "Proofs.Lists.AllocNode": "6e75a0f9b7ce6eb5e29da20ab37207477a2c619e4473b0a05e051f6017f01330",
-        "Proofs.Lists.Append": "0bffc83f1f20c03d101141e28836c534dc5016ffe345443b156e3533020e0bed",
+        "Proofs.Lists.Append": "9a1ee0c70d42a13c4026a5c4b6b797c87a056fa33221fdaa58e4524f0cec4fc0",
         "Proofs.Lists.Bounded": "e1700c97530ca584443a13b59ad5d77752269fde74e8d7856ade361ee18985da",
         "Proofs.Lists.Container": "1df2622bc690192fa6b88fd2a66c81f1a620b6e931c3ccdbf4ed757cef71e85b",
         "Proofs.Lists.Linked": "2f6241ebdc4b19e3f35f04d9e96a24a19e5ab302b3a213fb0b6fbaa4260f266e",
         "Proofs.Lists.OpenInv": "4ecdc03c004e7a514a7af72afc679b2fb89b06baa968ee6f1f833c2e432d27c1",
-        "Proofs.MutexCounter.Protocol": "4ae5813b6bf8f6d5d7992f3a8c1a3a042e7784d104473ae3c2e3e3c153f959dd",
+        "Proofs.MutexCounter.Protocol": "2300b001d9c6ffc0fe6c485c6c2b8a6b1bbe47717950580ba5e02df9dfe9c9cf",
         "Proofs.Pointers.Sep": "5d75561aec603f2af6625f4c034e8ff91faffa4a616e690def4e20ce89d4d3c3",
         "Proofs.RwRead.Code": "690ddd641e01e2392f452967594844ec6ec93aba949a43fcd06c2e617c029b0d",
         "Proofs.RwRead.Ops": "ee66b13d42c72dffcc021d8129bbcd6d681732cccbed70354621d7bf3a34d69a",
@@ -847,11 +906,11 @@
         "Proofs.RwRead.Start": "e1cd75978719654746c4859419f0c746a09f086fe4183e10e8d2eee73e8d4b1b",
         "Proofs.RwRead.Stop": "5edd8f8c54cb8a40f18f6c7e5cd09ba84ca44f2c165f67ebdeca5ad0ac7677af",
         "Proofs.RwRead.Threads": "7c1d4394904d35b88624f110eae5139a39fd88a64a0dd5b539558e924337a34c",
-        "Proofs.SemCounter.Code": "be669ed423e3cd2b14d957fc5d2b0e8e5ea3125056076eb8ef58b825eb39f043",
-        "Proofs.SemCounter.Mem": "948d08d94feabc7e6d27411111fee6e1a9edbfe9a96cf419523cee425673d95f",
+        "Proofs.SemCounter.Code": "d135425143404f2694ee41d8ec1cab4c4aa123a112bfe157ffa383f3d2838236",
+        "Proofs.SemCounter.Mem": "eb4b7a37599bfdc2d89676a17d88f8342c1fb3957a7e730aebbdd1cd3a590d92",
         "Proofs.SemCounter.Ops": "915cff7f1545cb09ae95453586502fae007078697ec25a442b6ae6e96de20d4f",
         "Proofs.SemCounter.Protocol": "cd91eacd809f0ea0c7be8561740ce6fa2a2d5b98c9b253bf1fc255357775ffd1",
-        "Proofs.SemCounter.Start": "2c10651e342f9435ba0c362b596a27ec41ff2df9b294ec3957644926420e1e6a",
+        "Proofs.SemCounter.Start": "ea42cd1e892937ca299e433d468936835f4c0cb7c26826dbf6403b4bcefc3c20",
         "Proofs.SemCounter.Steps": "6c710bb6824d6f3c7a2c0fc788d9aa840cc7d4e2372334e031ae1462180c0269",
         "Proofs.Slices.Cases": "6a6849ae19f778d0d8c00b8bc2d0722af584297e4ae69baea20a69a9bd1eac5e",
         "Proofs.Slices.Reverse": "775d829f0c2bebbccb27636b9b455190c7c33ee6c569f0685822d8df2e0053d8",
@@ -862,6 +921,8 @@
         "Proofs.Sync.CondCases": "845bd156f59f2c0089d4b2c975a782c48582c6384c181eb7309f14d70202b290",
         "Proofs.Sync.Event": "b1e94a87b356d98b112e06f77ca3ed4aef3710deea5f6432e48a1c7eaa9c95ec",
         "Proofs.Sync.EventCases": "5b7b46b93ecf593978ce71ad6287982078e3bbeb886ba0eb8a9aa87c5ce12008",
+        "Proofs.Sync.Gate": "64f975bca541fbd378f68c4acfa2c1383621e59560e445341cf9f55bc05b04d9",
+        "Proofs.Sync.GateCases": "4673032bad7a6bf74b83f91f7da640e91ca5901496f491161b6d72d084852edc",
         "Proofs.Sync.Handoff": "496ed8b5b6dd3448342558b31c8664a5c0d9db06de514e81a080f44e8ae06215",
         "Proofs.Sync.HandoffCases": "30b596855b5c133241c8cfc45c08dc65a968cd9a826022ff13f54da8a06f3fbd",
         "Proofs.Sync.IoMutex": "ef4fa4a641cbb48cb27f98a1563cf162f422eef956bc668316328d1744068e12",
@@ -869,12 +930,12 @@
         "Proofs.Sync.IoSemaphore": "cab1226501f766fd073eda2e5b49238d0fa8174fb27838205a212064d5f06335",
         "Proofs.Sync.Mailbox": "71ebee5949044487a07685aae6dbc50c94d8d5af6c2b55b39c9d321affbfa55a",
         "Proofs.Sync.Mailbox.Code": "195bf8fc5bdde75f97120519d7e6e31af16f9799068dddd70e26514c064a19c9",
-        "Proofs.Sync.Mailbox.Main": "a44a7b8101dd817d84723445ff8c3315e88e92488f8accf0350f40ca3caa4491",
+        "Proofs.Sync.Mailbox.Main": "5b0237ad3ed965298df52531c65953ecbaa529c9a9d4e93c1ef80b9ac287a5cc",
         "Proofs.Sync.Mailbox.Protocol": "f7742cc8a5d4844db0e388251c6ee9bc6a789e2e0666752d16f8b08a9f4a62f4",
-        "Proofs.Sync.Mailbox.Start": "33053c306db7aaafd62e9c2326bcb3ca03eba92e67e18dde7c820dda1b0d0991",
+        "Proofs.Sync.Mailbox.Start": "61c94e9e3a6e94616c8a54fc971941879fbd992b3428b54c66f723f451137156",
         "Proofs.Sync.Mailbox.Steps": "942e44ec2e5d777dfe0fa728dc71a7df7fee755a5699f27a68724e8c90e370f2",
         "Proofs.Sync.MailboxCases": "0ee98d49acfb3a95c8a36840caef012c43b326a527c82185fc4fe979a150ae08",
-        "Proofs.Sync.Mutex": "6e64b3d34641dc4fa69e1c06439bf42a790f63043ca806b8745908044add94e1",
+        "Proofs.Sync.Mutex": "6191c8d222b549841a4e50a94607a20e5d942950c00b00eea6e64326234f25bb",
         "Proofs.Sync.MutexCases": "431db9aeb0880b5a0f1e30f3ca0e8c6c9ce9b2718cb8a50388436a249e431d81",
         "Proofs.Sync.Proofs": "848cb4c64b38bdf33ca7aa0c9eef899ad53e382cb541fb43dd4621d324857adf",
         "Proofs.Sync.RwLockCases": "46113a2e5a9ed9d1b7362c16f5cb48c550b6d7b13e23ecfbbb61b8b2401bd75c",
@@ -883,25 +944,33 @@
         "Proofs.Sync.SemCases": "4efb4e23daaf5d1602bfed77e7828f2598007a490e0df8d7fb8298aa063a0fc7",
         "Proofs.Sync.SemCounter": "89cbf2af8dc75b1405e2efccb33008ef07b210a049fd37928adc2c7f82484463",
         "Proofs.Sync.SemCounterCases": "a15f685727809d17e04fb0d8309d1a02598fd12882cfa084b385ea58854348bf",
-        "Proofs.Sync.SnapshotCache": "7a5bbc3aa296a3729f5e1fcbe8f882242dc3d2657c1fcd163363e813ee2b85f6",
+        "Proofs.Sync.SnapshotCache": "9a9103d2c1dd39a044bb253c9e35ece54891373c40f980899f54982752a8f8ca",
         "Proofs.Threads.Counter": "d158ae41a89c4c64d95dea234c19a490ee402088e1a6122107f54e60984f8013",
         "Proofs.Threads.Disjoint": "19a192ed63ee44288f9776ef329516130eef08c27b2a3b2af8640ad858be8506",
         "Proofs.Threads.Proofs": "d93dd4fff8a8fa3256a166675a6584399be81f4662146d198e472e9bdacd0ab2",
-        "Proofs.Threadsync.Cond": "0e98051a23bc188cb5e28a6335bbc6098b3201e7620914058af2ca1da88b2841",
-        "Proofs.Threadsync.Deadline": "83de9dc11188ad48d9bceb547c666cb856f2c381f62b2a069f7b7b6b8598e9bb",
-        "Proofs.Threadsync.Event": "264e7a4fad42edaf363c469b05d67b4a89981dd5d3cad47f2533f67c1b7ad94d",
-        "Proofs.Threadsync.Futex": "80dade8801684d23fb1162c2e93ccd06e3e7a091b6a5335cb4df01ad1117c7e4",
-        "Proofs.Threadsync.Handoff": "544ca962eeb14924a473a11d1fe7a6b20cc7feac06e62abcb872bb119cbbc16f",
-        "Proofs.Threadsync.Mutex": "81495079a2ed8ac0f816eb36583e69af12723779055db51de26f0ae846e00b22",
+        "Proofs.Threadsync.Cases": "832fe220758d27773717c5fdf1ad0e58a6a93fa48a2539ced2b8bd696ffc1bf8",
+        "Proofs.Threadsync.Cond": "8d88ef62acb692b58614fbc09b2e9d4025e614f91f5a47740cc7e434fd53554f",
+        "Proofs.Threadsync.CondCases": "93b90d23939e8a2824a8afb03c4c4e2b8f2e51b989427eb773112c3385dc1441",
+        "Proofs.Threadsync.CondCode": "a1b86948b0c211b3095d148e5e08f40d621af6708989dc1ddfdfe8ce22847c17",
+        "Proofs.Threadsync.Deadline": "f4e18a1b124650ceff6e25931a0b8f8a3079e84adb6dacf49a7f7803826104d7",
+        "Proofs.Threadsync.DeadlineInit": "78623e64777e5e04be3b478795437371a087a1f724e0647a2d201625b98f5f30",
+        "Proofs.Threadsync.Event": "3242578a7687d9a8ade335c3ce04d450d6848b99ce2fb130495da82dcf36769c",
+        "Proofs.Threadsync.EventCases": "9cc5cf79f1a82a1ddcd37f18c124feab75435bc779cad126755abe70f07dc7d9",
+        "Proofs.Threadsync.EventCode": "c0f8be05b9beb09207df1f68cbbceca1b3eb7f2e1939be7d818a82ab296ea4e9",
+        "Proofs.Threadsync.Futex": "ca59bee41554d944ed05c68ebcd928d4d71f82e62ae2aab2ff1f19aa1caafc44",
+        "Proofs.Threadsync.Handoff": "55800925aa11534d1a89ba727369255a4ceb2cc3a196e17cef220097e3940ecb",
+        "Proofs.Threadsync.HandoffCases": "5a603594cea682b627000599321711fbba7c8c0a0a7e72c4fe9d86631868433f",
+        "Proofs.Threadsync.Mutex": "1eb99f97a6e5cf84b48b62c33a990e65b0a260dbeec6661f810126b596a54d06",
+        "Proofs.Threadsync.MutexCases": "869b4466a23ceb5efa236e428e2c0110f084d258982936007a077b22aef3fe65",
         "Proofs.Threadsync.ThreadMutex": "24f4fc80858a5acbe10c05bf7aacd3df14dc31c6d5da29352f6619824194c451",
         "Proofs.Threadsync.Variant": "95e7b58f7ea84ef5ce22302e2830da3404f3249f609e885d4593b306e9cb2f0a",
         "Proofs.Threadsync.WaitGroup": "c00160f14a0caa445cd86b7e3e657b4b672b8c0f3e464b0596555e707d81778f",
         "Proofs.Threadsync.WaitGroup.Join": "8cd276ea9be4ed95692c42b577e7a6cf8ddc4fd0db869b06ba0a454b1b47d64e",
         "Proofs.Threadsync.WaitGroup.Main": "b2a9a762b0578fbebf4bc5fdc5f0c501c4e89d66f28514afc0315a4e0307c96d",
         "Proofs.Threadsync.WaitGroup.Protocol": "d6fb84f4f2b5ed50af3b17037b52842607f52413faf95596c89cf041a80b9175",
-        "Proofs.Threadsync.WaitGroup.Read": "69a50a78a0ddca3c05def6cdcc8091685ea1a2d5749b3f7aadff25c9565fca7b",
-        "Proofs.Threadsync.WaitGroup.Start": "56ae7e2ed19dc626f348dae1636692af1de0f0a52f97ba7812b9d0d2a6a70bc6",
-        "Proofs.Threadsync.WaitGroup.Task": "58d8c951fd23b4310b4ff8c234debe8bffdf88fdfe20ac2351ab42dc6efa7dde",
+        "Proofs.Threadsync.WaitGroup.Read": "7ab49641d800990682995a78cd73f0dbcdb86b5cd031c5fdb31fce8d80631453",
+        "Proofs.Threadsync.WaitGroup.Start": "d0f752968cb9b2a147d4be131ff2180cd4ad9e8d3602a260e692f18fadcc0065",
+        "Proofs.Threadsync.WaitGroup.Task": "ca6a2570970a6c45911dce93e684a948a68da8f8a1f2e662bc0acd24a47b0a45",
         "Proofs.Threadsync.WaitGroup.Wait": "3fc133c7d2cc367cb482df4782f352b4defaf405b25aa3934a141f7c9d38e6b5",
         "Proofs.Vectors.Proofs": "36534835f81002d8e748074aeba2b6fb4d2ecb3a1366a761ef7dc87344861b7b"
       }
@@ -917,8 +986,12 @@
         "/home/runner/.elan/toolchains/leanprover--lean4---v4.34.0/bin/lake",
         "--swap",
         "floatops=tests/golden/0.14.1/floatops/Gen.lean",
+        "--swap",
+        "threadsync=tests/golden/0.14.1/threadsync/Gen.lean",
         "--",
-        "Proofs.Floatops.Proofs"
+        "Proofs.Floatops.Proofs",
+        "Proofs.Threadsync.Mutex",
+        "Proofs.Threadsync.WaitGroup"
       ],
       "producer": {
         "path": "/home/runner/.elan/toolchains/leanprover--lean4---v4.34.0/bin/lake",
@@ -928,28 +1001,66 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1694d88eab9a207710682eafdac278810d3e2ef7",
+        "head": "339fd2527e1be3d80ceb9b03ee42b3c7bc582e3f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-09T14:50:33.903763+00:00",
-      "elapsed_seconds": 11.074,
+      "started_utc": "2026-12-17T23:52:16.444946+00:00",
+      "elapsed_seconds": 87.379,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "1b0dd710d8bffc6c84577d7213fa7f7828c4eda1579bf9086c8472c2ce88025d",
+      "log_sha256": "3706de62aec48574cfb246b327823260cd2e3fac719028dff175856c0aafae9b",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
-        "Proofs.Floatops.Proofs"
+        "Proofs.Floatops.Proofs",
+        "Proofs.MutexCounter.Protocol",
+        "Proofs.Threadsync.Deadline",
+        "Proofs.Threadsync.DeadlineInit",
+        "Proofs.Threadsync.Event",
+        "Proofs.Threadsync.EventCode",
+        "Proofs.Threadsync.Futex",
+        "Proofs.Threadsync.Mutex",
+        "Proofs.Threadsync.ThreadMutex",
+        "Proofs.Threadsync.Variant",
+        "Proofs.Threadsync.WaitGroup",
+        "Proofs.Threadsync.WaitGroup.Join",
+        "Proofs.Threadsync.WaitGroup.Main",
+        "Proofs.Threadsync.WaitGroup.Protocol",
+        "Proofs.Threadsync.WaitGroup.Read",
+        "Proofs.Threadsync.WaitGroup.Start",
+        "Proofs.Threadsync.WaitGroup.Task",
+        "Proofs.Threadsync.WaitGroup.Wait"
       ],
       "gens": {
         "floatops": {
           "path": "tests/golden/0.14.1/floatops/Gen.lean",
           "sha256": "969c1d06d9d9df8632a87267a06a9af43794281c102227f56395751194071399"
+        },
+        "threadsync": {
+          "path": "tests/golden/0.14.1/threadsync/Gen.lean",
+          "sha256": "cb8c174d3a4d3b96cad03945a4bcfb0bf7921bc80f977f36a2931da32bf80426"
         }
       },
       "sources": {
-        "Proofs.Floatops.Proofs": "dc33bb0ed8d549019019aab29f760f8364d4761b64d7ec01753cac2672e469f0"
+        "Proofs.Floatops.Proofs": "dc33bb0ed8d549019019aab29f760f8364d4761b64d7ec01753cac2672e469f0",
+        "Proofs.MutexCounter.Protocol": "2300b001d9c6ffc0fe6c485c6c2b8a6b1bbe47717950580ba5e02df9dfe9c9cf",
+        "Proofs.Threadsync.Deadline": "f4e18a1b124650ceff6e25931a0b8f8a3079e84adb6dacf49a7f7803826104d7",
+        "Proofs.Threadsync.DeadlineInit": "78623e64777e5e04be3b478795437371a087a1f724e0647a2d201625b98f5f30",
+        "Proofs.Threadsync.Event": "3242578a7687d9a8ade335c3ce04d450d6848b99ce2fb130495da82dcf36769c",
+        "Proofs.Threadsync.EventCode": "c0f8be05b9beb09207df1f68cbbceca1b3eb7f2e1939be7d818a82ab296ea4e9",
+        "Proofs.Threadsync.Futex": "ca59bee41554d944ed05c68ebcd928d4d71f82e62ae2aab2ff1f19aa1caafc44",
+        "Proofs.Threadsync.Mutex": "1eb99f97a6e5cf84b48b62c33a990e65b0a260dbeec6661f810126b596a54d06",
+        "Proofs.Threadsync.ThreadMutex": "24f4fc80858a5acbe10c05bf7aacd3df14dc31c6d5da29352f6619824194c451",
+        "Proofs.Threadsync.Variant": "95e7b58f7ea84ef5ce22302e2830da3404f3249f609e885d4593b306e9cb2f0a",
+        "Proofs.Threadsync.WaitGroup": "c00160f14a0caa445cd86b7e3e657b4b672b8c0f3e464b0596555e707d81778f",
+        "Proofs.Threadsync.WaitGroup.Join": "8cd276ea9be4ed95692c42b577e7a6cf8ddc4fd0db869b06ba0a454b1b47d64e",
+        "Proofs.Threadsync.WaitGroup.Main": "b2a9a762b0578fbebf4bc5fdc5f0c501c4e89d66f28514afc0315a4e0307c96d",
+        "Proofs.Threadsync.WaitGroup.Protocol": "d6fb84f4f2b5ed50af3b17037b52842607f52413faf95596c89cf041a80b9175",
+        "Proofs.Threadsync.WaitGroup.Read": "7ab49641d800990682995a78cd73f0dbcdb86b5cd031c5fdb31fce8d80631453",
+        "Proofs.Threadsync.WaitGroup.Start": "d0f752968cb9b2a147d4be131ff2180cd4ad9e8d3602a260e692f18fadcc0065",
+        "Proofs.Threadsync.WaitGroup.Task": "ca6a2570970a6c45911dce93e684a948a68da8f8a1f2e662bc0acd24a47b0a45",
+        "Proofs.Threadsync.WaitGroup.Wait": "3fc133c7d2cc367cb482df4782f352b4defaf405b25aa3934a141f7c9d38e6b5"
       }
     },
     "0.14.1-linux-aarch64": {
@@ -963,8 +1074,12 @@
         "/home/runner/.elan/toolchains/leanprover--lean4---v4.34.0/bin/lake",
         "--swap",
         "floatops=tests/golden/0.14.1/floatops/Gen-linux-aarch64.lean",
+        "--swap",
+        "threadsync=tests/golden/0.14.1/threadsync/Gen-linux-aarch64.lean",
         "--",
-        "Proofs.Floatops.Proofs"
+        "Proofs.Floatops.Proofs",
+        "Proofs.Threadsync.Mutex",
+        "Proofs.Threadsync.WaitGroup"
       ],
       "producer": {
         "path": "/home/runner/.elan/toolchains/leanprover--lean4---v4.34.0/bin/lake",
@@ -974,28 +1089,66 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1694d88eab9a207710682eafdac278810d3e2ef7",
+        "head": "339fd2527e1be3d80ceb9b03ee42b3c7bc582e3f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-09T14:50:45.400824+00:00",
-      "elapsed_seconds": 8.14,
+      "started_utc": "2026-12-17T23:53:44.542602+00:00",
+      "elapsed_seconds": 83.552,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "50bea7ef59807d3de6bdb77193eebcb58f3aa147bc23804859ab8214fd451603",
+      "log_sha256": "615c322a60adc42aa103e5269739326d7a3e21b04c8d24de1d4091ad9021a1a5",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
-        "Proofs.Floatops.Proofs"
+        "Proofs.Floatops.Proofs",
+        "Proofs.MutexCounter.Protocol",
+        "Proofs.Threadsync.Deadline",
+        "Proofs.Threadsync.DeadlineInit",
+        "Proofs.Threadsync.Event",
+        "Proofs.Threadsync.EventCode",
+        "Proofs.Threadsync.Futex",
+        "Proofs.Threadsync.Mutex",
+        "Proofs.Threadsync.ThreadMutex",
+        "Proofs.Threadsync.Variant",
+        "Proofs.Threadsync.WaitGroup",
+        "Proofs.Threadsync.WaitGroup.Join",
+        "Proofs.Threadsync.WaitGroup.Main",
+        "Proofs.Threadsync.WaitGroup.Protocol",
+        "Proofs.Threadsync.WaitGroup.Read",
+        "Proofs.Threadsync.WaitGroup.Start",
+        "Proofs.Threadsync.WaitGroup.Task",
+        "Proofs.Threadsync.WaitGroup.Wait"
       ],
       "gens": {
         "floatops": {
           "path": "tests/golden/0.14.1/floatops/Gen-linux-aarch64.lean",
           "sha256": "2ac9e4b9f0ec21b106a3b7b3b18b3a63db69a4b8fe76241804cc7cb393674131"
+        },
+        "threadsync": {
+          "path": "tests/golden/0.14.1/threadsync/Gen-linux-aarch64.lean",
+          "sha256": "0f88bce10dac65a50223e926f180b74d8ea446dadbd53aa4d6c257ed915c65de"
         }
       },
       "sources": {
-        "Proofs.Floatops.Proofs": "dc33bb0ed8d549019019aab29f760f8364d4761b64d7ec01753cac2672e469f0"
+        "Proofs.Floatops.Proofs": "dc33bb0ed8d549019019aab29f760f8364d4761b64d7ec01753cac2672e469f0",
+        "Proofs.MutexCounter.Protocol": "2300b001d9c6ffc0fe6c485c6c2b8a6b1bbe47717950580ba5e02df9dfe9c9cf",
+        "Proofs.Threadsync.Deadline": "f4e18a1b124650ceff6e25931a0b8f8a3079e84adb6dacf49a7f7803826104d7",
+        "Proofs.Threadsync.DeadlineInit": "78623e64777e5e04be3b478795437371a087a1f724e0647a2d201625b98f5f30",
+        "Proofs.Threadsync.Event": "3242578a7687d9a8ade335c3ce04d450d6848b99ce2fb130495da82dcf36769c",
+        "Proofs.Threadsync.EventCode": "c0f8be05b9beb09207df1f68cbbceca1b3eb7f2e1939be7d818a82ab296ea4e9",
+        "Proofs.Threadsync.Futex": "ca59bee41554d944ed05c68ebcd928d4d71f82e62ae2aab2ff1f19aa1caafc44",
+        "Proofs.Threadsync.Mutex": "1eb99f97a6e5cf84b48b62c33a990e65b0a260dbeec6661f810126b596a54d06",
+        "Proofs.Threadsync.ThreadMutex": "24f4fc80858a5acbe10c05bf7aacd3df14dc31c6d5da29352f6619824194c451",
+        "Proofs.Threadsync.Variant": "95e7b58f7ea84ef5ce22302e2830da3404f3249f609e885d4593b306e9cb2f0a",
+        "Proofs.Threadsync.WaitGroup": "c00160f14a0caa445cd86b7e3e657b4b672b8c0f3e464b0596555e707d81778f",
+        "Proofs.Threadsync.WaitGroup.Join": "8cd276ea9be4ed95692c42b577e7a6cf8ddc4fd0db869b06ba0a454b1b47d64e",
+        "Proofs.Threadsync.WaitGroup.Main": "b2a9a762b0578fbebf4bc5fdc5f0c501c4e89d66f28514afc0315a4e0307c96d",
+        "Proofs.Threadsync.WaitGroup.Protocol": "d6fb84f4f2b5ed50af3b17037b52842607f52413faf95596c89cf041a80b9175",
+        "Proofs.Threadsync.WaitGroup.Read": "7ab49641d800990682995a78cd73f0dbcdb86b5cd031c5fdb31fce8d80631453",
+        "Proofs.Threadsync.WaitGroup.Start": "d0f752968cb9b2a147d4be131ff2180cd4ad9e8d3602a260e692f18fadcc0065",
+        "Proofs.Threadsync.WaitGroup.Task": "ca6a2570970a6c45911dce93e684a948a68da8f8a1f2e662bc0acd24a47b0a45",
+        "Proofs.Threadsync.WaitGroup.Wait": "3fc133c7d2cc367cb482df4782f352b4defaf405b25aa3934a141f7c9d38e6b5"
       }
     },
     "0.15.2-darwin": {
@@ -1025,16 +1178,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1694d88eab9a207710682eafdac278810d3e2ef7",
+        "head": "339fd2527e1be3d80ceb9b03ee42b3c7bc582e3f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-09T14:50:53.970155+00:00",
-      "elapsed_seconds": 104.722,
+      "started_utc": "2026-12-17T23:55:08.822416+00:00",
+      "elapsed_seconds": 105.341,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "f7e9a4c8be54cec23b75da49947b4dd7f7a5f18006f0e779c044592e6d320289",
+      "log_sha256": "46d402b5d2889703c2f5192db0923a4613927cc023a2fbecca17bc1df9682848",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs",
@@ -1043,10 +1196,14 @@
         "Proofs.Handoff.Protocol",
         "Proofs.Handoff.Start",
         "Proofs.Handoff.Steps",
+        "Proofs.Handoff.ThreadCode",
         "Proofs.MutexCounter.Protocol",
         "Proofs.Threadsync.Cond",
+        "Proofs.Threadsync.CondCode",
         "Proofs.Threadsync.Deadline",
+        "Proofs.Threadsync.DeadlineInit",
         "Proofs.Threadsync.Event",
+        "Proofs.Threadsync.EventCode",
         "Proofs.Threadsync.Futex",
         "Proofs.Threadsync.Handoff",
         "Proofs.Threadsync.Mutex",
@@ -1073,27 +1230,31 @@
       },
       "sources": {
         "Proofs.Floatops.Proofs": "dc33bb0ed8d549019019aab29f760f8364d4761b64d7ec01753cac2672e469f0",
-        "Proofs.Handoff.Layout": "0784bb26f8e24ee55b351efe81245ed5b1765acf28d97599be7b6107d8ff78a0",
-        "Proofs.Handoff.Ops": "0ee7bfcae7c184a1df7737b8c3bab72cdf919fc92dc99cd5ba5c8522e76f8295",
-        "Proofs.Handoff.Protocol": "b557ae714feab23aec20db022f93aa21f5135b08ca5e541ff1b4f82d7a821ff1",
-        "Proofs.Handoff.Start": "4f0365d733499392e1448e9162057438b94aaad43603b5eb6e9b4dbbc0db646e",
-        "Proofs.Handoff.Steps": "b2a30a97706f3b1b26ed4c4e06676669afd1f6a40844370e64b3c2cf12729bd9",
-        "Proofs.MutexCounter.Protocol": "4ae5813b6bf8f6d5d7992f3a8c1a3a042e7784d104473ae3c2e3e3c153f959dd",
-        "Proofs.Threadsync.Cond": "0e98051a23bc188cb5e28a6335bbc6098b3201e7620914058af2ca1da88b2841",
-        "Proofs.Threadsync.Deadline": "83de9dc11188ad48d9bceb547c666cb856f2c381f62b2a069f7b7b6b8598e9bb",
-        "Proofs.Threadsync.Event": "264e7a4fad42edaf363c469b05d67b4a89981dd5d3cad47f2533f67c1b7ad94d",
-        "Proofs.Threadsync.Futex": "80dade8801684d23fb1162c2e93ccd06e3e7a091b6a5335cb4df01ad1117c7e4",
-        "Proofs.Threadsync.Handoff": "544ca962eeb14924a473a11d1fe7a6b20cc7feac06e62abcb872bb119cbbc16f",
-        "Proofs.Threadsync.Mutex": "81495079a2ed8ac0f816eb36583e69af12723779055db51de26f0ae846e00b22",
+        "Proofs.Handoff.Layout": "7eea0365e75bfec32fb1299f23f668e74a6f0cee966602fd60c6a3df57051576",
+        "Proofs.Handoff.Ops": "1788cd888b1ad5ff7022b6d7df0bed569a69d7b639ff69bdab11ea12d67ba6de",
+        "Proofs.Handoff.Protocol": "0842bc99c34976fa9feddffd07436e04d6c4430f1bf7ff0e8fbf90149719576f",
+        "Proofs.Handoff.Start": "af53d96f28bceb606e0b39f51a78e24d0e951e4fb323ed849288b93b0f2af852",
+        "Proofs.Handoff.Steps": "58d9248943bfe613b6689eeaed01342475dfa5830ea03a9cf170f538d0d8bac6",
+        "Proofs.Handoff.ThreadCode": "9606c3bda21c85eea2c28d69d81cb04c20431c5d22db9efe5d42d045a6b0ce0e",
+        "Proofs.MutexCounter.Protocol": "2300b001d9c6ffc0fe6c485c6c2b8a6b1bbe47717950580ba5e02df9dfe9c9cf",
+        "Proofs.Threadsync.Cond": "8d88ef62acb692b58614fbc09b2e9d4025e614f91f5a47740cc7e434fd53554f",
+        "Proofs.Threadsync.CondCode": "a1b86948b0c211b3095d148e5e08f40d621af6708989dc1ddfdfe8ce22847c17",
+        "Proofs.Threadsync.Deadline": "f4e18a1b124650ceff6e25931a0b8f8a3079e84adb6dacf49a7f7803826104d7",
+        "Proofs.Threadsync.DeadlineInit": "78623e64777e5e04be3b478795437371a087a1f724e0647a2d201625b98f5f30",
+        "Proofs.Threadsync.Event": "3242578a7687d9a8ade335c3ce04d450d6848b99ce2fb130495da82dcf36769c",
+        "Proofs.Threadsync.EventCode": "c0f8be05b9beb09207df1f68cbbceca1b3eb7f2e1939be7d818a82ab296ea4e9",
+        "Proofs.Threadsync.Futex": "ca59bee41554d944ed05c68ebcd928d4d71f82e62ae2aab2ff1f19aa1caafc44",
+        "Proofs.Threadsync.Handoff": "55800925aa11534d1a89ba727369255a4ceb2cc3a196e17cef220097e3940ecb",
+        "Proofs.Threadsync.Mutex": "1eb99f97a6e5cf84b48b62c33a990e65b0a260dbeec6661f810126b596a54d06",
         "Proofs.Threadsync.ThreadMutex": "24f4fc80858a5acbe10c05bf7aacd3df14dc31c6d5da29352f6619824194c451",
         "Proofs.Threadsync.Variant": "95e7b58f7ea84ef5ce22302e2830da3404f3249f609e885d4593b306e9cb2f0a",
         "Proofs.Threadsync.WaitGroup": "c00160f14a0caa445cd86b7e3e657b4b672b8c0f3e464b0596555e707d81778f",
         "Proofs.Threadsync.WaitGroup.Join": "8cd276ea9be4ed95692c42b577e7a6cf8ddc4fd0db869b06ba0a454b1b47d64e",
         "Proofs.Threadsync.WaitGroup.Main": "b2a9a762b0578fbebf4bc5fdc5f0c501c4e89d66f28514afc0315a4e0307c96d",
         "Proofs.Threadsync.WaitGroup.Protocol": "d6fb84f4f2b5ed50af3b17037b52842607f52413faf95596c89cf041a80b9175",
-        "Proofs.Threadsync.WaitGroup.Read": "69a50a78a0ddca3c05def6cdcc8091685ea1a2d5749b3f7aadff25c9565fca7b",
-        "Proofs.Threadsync.WaitGroup.Start": "56ae7e2ed19dc626f348dae1636692af1de0f0a52f97ba7812b9d0d2a6a70bc6",
-        "Proofs.Threadsync.WaitGroup.Task": "58d8c951fd23b4310b4ff8c234debe8bffdf88fdfe20ac2351ab42dc6efa7dde",
+        "Proofs.Threadsync.WaitGroup.Read": "7ab49641d800990682995a78cd73f0dbcdb86b5cd031c5fdb31fce8d80631453",
+        "Proofs.Threadsync.WaitGroup.Start": "d0f752968cb9b2a147d4be131ff2180cd4ad9e8d3602a260e692f18fadcc0065",
+        "Proofs.Threadsync.WaitGroup.Task": "ca6a2570970a6c45911dce93e684a948a68da8f8a1f2e662bc0acd24a47b0a45",
         "Proofs.Threadsync.WaitGroup.Wait": "3fc133c7d2cc367cb482df4782f352b4defaf405b25aa3934a141f7c9d38e6b5"
       }
     },
@@ -1129,16 +1290,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1694d88eab9a207710682eafdac278810d3e2ef7",
+        "head": "339fd2527e1be3d80ceb9b03ee42b3c7bc582e3f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-09T14:52:39.299591+00:00",
-      "elapsed_seconds": 18.243,
+      "started_utc": "2026-12-17T23:56:54.863902+00:00",
+      "elapsed_seconds": 23.844,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "cdf47dedfb217920a25c8cccebb1fbd062967ae8bd4a952f5d9cc92f2b44b982",
+      "log_sha256": "9962bafe45b443b20739ec6fde256455b5c7b49aa0b7c393b60e9fb0500a2afa",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Atomics.MessagePassing",
@@ -1200,16 +1361,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1694d88eab9a207710682eafdac278810d3e2ef7",
+        "head": "339fd2527e1be3d80ceb9b03ee42b3c7bc582e3f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-09T14:52:58.095636+00:00",
-      "elapsed_seconds": 102.933,
+      "started_utc": "2026-12-17T23:57:19.359418+00:00",
+      "elapsed_seconds": 102.722,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "5a4edcc418b26bb7c92b385beb2d727ca05b79fd2797283227a51cee9e4c8e10",
+      "log_sha256": "9defddc77a985cff22e7995671c77fcde7170869071b27b76555fb311ed00fc7",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs",
@@ -1218,10 +1379,14 @@
         "Proofs.Handoff.Protocol",
         "Proofs.Handoff.Start",
         "Proofs.Handoff.Steps",
+        "Proofs.Handoff.ThreadCode",
         "Proofs.MutexCounter.Protocol",
         "Proofs.Threadsync.Cond",
+        "Proofs.Threadsync.CondCode",
         "Proofs.Threadsync.Deadline",
+        "Proofs.Threadsync.DeadlineInit",
         "Proofs.Threadsync.Event",
+        "Proofs.Threadsync.EventCode",
         "Proofs.Threadsync.Futex",
         "Proofs.Threadsync.Handoff",
         "Proofs.Threadsync.Mutex",
@@ -1248,27 +1413,31 @@
       },
       "sources": {
         "Proofs.Floatops.Proofs": "dc33bb0ed8d549019019aab29f760f8364d4761b64d7ec01753cac2672e469f0",
-        "Proofs.Handoff.Layout": "0784bb26f8e24ee55b351efe81245ed5b1765acf28d97599be7b6107d8ff78a0",
-        "Proofs.Handoff.Ops": "0ee7bfcae7c184a1df7737b8c3bab72cdf919fc92dc99cd5ba5c8522e76f8295",
-        "Proofs.Handoff.Protocol": "b557ae714feab23aec20db022f93aa21f5135b08ca5e541ff1b4f82d7a821ff1",
-        "Proofs.Handoff.Start": "4f0365d733499392e1448e9162057438b94aaad43603b5eb6e9b4dbbc0db646e",
-        "Proofs.Handoff.Steps": "b2a30a97706f3b1b26ed4c4e06676669afd1f6a40844370e64b3c2cf12729bd9",
-        "Proofs.MutexCounter.Protocol": "4ae5813b6bf8f6d5d7992f3a8c1a3a042e7784d104473ae3c2e3e3c153f959dd",
-        "Proofs.Threadsync.Cond": "0e98051a23bc188cb5e28a6335bbc6098b3201e7620914058af2ca1da88b2841",
-        "Proofs.Threadsync.Deadline": "83de9dc11188ad48d9bceb547c666cb856f2c381f62b2a069f7b7b6b8598e9bb",
-        "Proofs.Threadsync.Event": "264e7a4fad42edaf363c469b05d67b4a89981dd5d3cad47f2533f67c1b7ad94d",
-        "Proofs.Threadsync.Futex": "80dade8801684d23fb1162c2e93ccd06e3e7a091b6a5335cb4df01ad1117c7e4",
-        "Proofs.Threadsync.Handoff": "544ca962eeb14924a473a11d1fe7a6b20cc7feac06e62abcb872bb119cbbc16f",
-        "Proofs.Threadsync.Mutex": "81495079a2ed8ac0f816eb36583e69af12723779055db51de26f0ae846e00b22",
+        "Proofs.Handoff.Layout": "7eea0365e75bfec32fb1299f23f668e74a6f0cee966602fd60c6a3df57051576",
+        "Proofs.Handoff.Ops": "1788cd888b1ad5ff7022b6d7df0bed569a69d7b639ff69bdab11ea12d67ba6de",
+        "Proofs.Handoff.Protocol": "0842bc99c34976fa9feddffd07436e04d6c4430f1bf7ff0e8fbf90149719576f",
+        "Proofs.Handoff.Start": "af53d96f28bceb606e0b39f51a78e24d0e951e4fb323ed849288b93b0f2af852",
+        "Proofs.Handoff.Steps": "58d9248943bfe613b6689eeaed01342475dfa5830ea03a9cf170f538d0d8bac6",
+        "Proofs.Handoff.ThreadCode": "9606c3bda21c85eea2c28d69d81cb04c20431c5d22db9efe5d42d045a6b0ce0e",
+        "Proofs.MutexCounter.Protocol": "2300b001d9c6ffc0fe6c485c6c2b8a6b1bbe47717950580ba5e02df9dfe9c9cf",
+        "Proofs.Threadsync.Cond": "8d88ef62acb692b58614fbc09b2e9d4025e614f91f5a47740cc7e434fd53554f",
+        "Proofs.Threadsync.CondCode": "a1b86948b0c211b3095d148e5e08f40d621af6708989dc1ddfdfe8ce22847c17",
+        "Proofs.Threadsync.Deadline": "f4e18a1b124650ceff6e25931a0b8f8a3079e84adb6dacf49a7f7803826104d7",
+        "Proofs.Threadsync.DeadlineInit": "78623e64777e5e04be3b478795437371a087a1f724e0647a2d201625b98f5f30",
+        "Proofs.Threadsync.Event": "3242578a7687d9a8ade335c3ce04d450d6848b99ce2fb130495da82dcf36769c",
+        "Proofs.Threadsync.EventCode": "c0f8be05b9beb09207df1f68cbbceca1b3eb7f2e1939be7d818a82ab296ea4e9",
+        "Proofs.Threadsync.Futex": "ca59bee41554d944ed05c68ebcd928d4d71f82e62ae2aab2ff1f19aa1caafc44",
+        "Proofs.Threadsync.Handoff": "55800925aa11534d1a89ba727369255a4ceb2cc3a196e17cef220097e3940ecb",
+        "Proofs.Threadsync.Mutex": "1eb99f97a6e5cf84b48b62c33a990e65b0a260dbeec6661f810126b596a54d06",
         "Proofs.Threadsync.ThreadMutex": "24f4fc80858a5acbe10c05bf7aacd3df14dc31c6d5da29352f6619824194c451",
         "Proofs.Threadsync.Variant": "95e7b58f7ea84ef5ce22302e2830da3404f3249f609e885d4593b306e9cb2f0a",
         "Proofs.Threadsync.WaitGroup": "c00160f14a0caa445cd86b7e3e657b4b672b8c0f3e464b0596555e707d81778f",
         "Proofs.Threadsync.WaitGroup.Join": "8cd276ea9be4ed95692c42b577e7a6cf8ddc4fd0db869b06ba0a454b1b47d64e",
         "Proofs.Threadsync.WaitGroup.Main": "b2a9a762b0578fbebf4bc5fdc5f0c501c4e89d66f28514afc0315a4e0307c96d",
         "Proofs.Threadsync.WaitGroup.Protocol": "d6fb84f4f2b5ed50af3b17037b52842607f52413faf95596c89cf041a80b9175",
-        "Proofs.Threadsync.WaitGroup.Read": "69a50a78a0ddca3c05def6cdcc8091685ea1a2d5749b3f7aadff25c9565fca7b",
-        "Proofs.Threadsync.WaitGroup.Start": "56ae7e2ed19dc626f348dae1636692af1de0f0a52f97ba7812b9d0d2a6a70bc6",
-        "Proofs.Threadsync.WaitGroup.Task": "58d8c951fd23b4310b4ff8c234debe8bffdf88fdfe20ac2351ab42dc6efa7dde",
+        "Proofs.Threadsync.WaitGroup.Read": "7ab49641d800990682995a78cd73f0dbcdb86b5cd031c5fdb31fce8d80631453",
+        "Proofs.Threadsync.WaitGroup.Start": "d0f752968cb9b2a147d4be131ff2180cd4ad9e8d3602a260e692f18fadcc0065",
+        "Proofs.Threadsync.WaitGroup.Task": "ca6a2570970a6c45911dce93e684a948a68da8f8a1f2e662bc0acd24a47b0a45",
         "Proofs.Threadsync.WaitGroup.Wait": "3fc133c7d2cc367cb482df4782f352b4defaf405b25aa3934a141f7c9d38e6b5"
       }
     },
@@ -1294,16 +1463,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1694d88eab9a207710682eafdac278810d3e2ef7",
+        "head": "339fd2527e1be3d80ceb9b03ee42b3c7bc582e3f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-09T14:54:41.670580+00:00",
-      "elapsed_seconds": 8.019,
+      "started_utc": "2026-12-17T23:59:02.804998+00:00",
+      "elapsed_seconds": 12.456,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "ada7d53807c8a85f39090aa602763422ac5afec6c9380efbef6cff4d2d8c3013",
+      "log_sha256": "66eae19f118f9b35ef2a99cd672c4f254b3ddc8cf1581a9da16d123ab81c1d04",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -1340,16 +1509,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1694d88eab9a207710682eafdac278810d3e2ef7",
+        "head": "339fd2527e1be3d80ceb9b03ee42b3c7bc582e3f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-09T14:54:50.119850+00:00",
-      "elapsed_seconds": 7.898,
+      "started_utc": "2026-12-17T23:59:15.759254+00:00",
+      "elapsed_seconds": 11.856,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "5d65a761b11122a0fcc554fafb6139536429bd5fc3a18e1c2e6249b14e8a5f5e",
+      "log_sha256": "6c8adb8ba64fc5350e2e1f4cfc1248b3fd469306c4f787e1bf1f788d24247c8c",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -1386,16 +1555,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1694d88eab9a207710682eafdac278810d3e2ef7",
+        "head": "339fd2527e1be3d80ceb9b03ee42b3c7bc582e3f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-09T14:54:58.437820+00:00",
-      "elapsed_seconds": 7.317,
+      "started_utc": "2026-12-17T23:59:28.111293+00:00",
+      "elapsed_seconds": 11.499,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "3838f6e5ebaa00e9b2f5ad5472530ecc86aa634b82950331cbba8ea9ac791c97",
+      "log_sha256": "2af4b0a6af6e43a2cb10037dfada45f981f564ac9cfca6db04c56fc042b7068f",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -1437,16 +1606,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1694d88eab9a207710682eafdac278810d3e2ef7",
+        "head": "339fd2527e1be3d80ceb9b03ee42b3c7bc582e3f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-09T14:55:06.172916+00:00",
-      "elapsed_seconds": 29.528,
+      "started_utc": "2026-12-17T23:59:40.114687+00:00",
+      "elapsed_seconds": 38.237,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "82e309da77043f2d69450bad49b7178386ade5d9d54be67e8f99e3c9ec4d76b8",
+      "log_sha256": "2f6a970e0a34d82b5a81d53f7f2244e7316eb60c1f9097ce56d0bf0941b1f4f0",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs",
@@ -1468,11 +1637,11 @@
       },
       "sources": {
         "Proofs.Floatops.Proofs": "dc33bb0ed8d549019019aab29f760f8364d4761b64d7ec01753cac2672e469f0",
-        "Proofs.MutexCounter.Protocol": "4ae5813b6bf8f6d5d7992f3a8c1a3a042e7784d104473ae3c2e3e3c153f959dd",
+        "Proofs.MutexCounter.Protocol": "2300b001d9c6ffc0fe6c485c6c2b8a6b1bbe47717950580ba5e02df9dfe9c9cf",
         "Proofs.Sync.IoMutex": "ef4fa4a641cbb48cb27f98a1563cf162f422eef956bc668316328d1744068e12",
-        "Proofs.Sync.Mutex": "6e64b3d34641dc4fa69e1c06439bf42a790f63043ca806b8745908044add94e1",
+        "Proofs.Sync.Mutex": "6191c8d222b549841a4e50a94607a20e5d942950c00b00eea6e64326234f25bb",
         "Proofs.Sync.Proofs": "848cb4c64b38bdf33ca7aa0c9eef899ad53e382cb541fb43dd4621d324857adf",
-        "Proofs.Sync.SnapshotCache": "7a5bbc3aa296a3729f5e1fcbe8f882242dc3d2657c1fcd163363e813ee2b85f6"
+        "Proofs.Sync.SnapshotCache": "9a9103d2c1dd39a044bb253c9e35ece54891373c40f980899f54982752a8f8ca"
       }
     },
     "0.17.1-linux-aarch64": {
@@ -1497,16 +1666,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1694d88eab9a207710682eafdac278810d3e2ef7",
+        "head": "339fd2527e1be3d80ceb9b03ee42b3c7bc582e3f",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-09T14:55:36.460782+00:00",
-      "elapsed_seconds": 7.207,
+      "started_utc": "2026-12-18T00:00:19.371046+00:00",
+      "elapsed_seconds": 11.928,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "7c1be10ce7cfdd2de344180f73158773340d4310631e6923cffcca383ee89617",
+      "log_sha256": "ba7cd5357e0c9c31a5fd98c9325071a01a3c567aaca5996443bd85e8aaa6e1e1",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
