@@ -210,6 +210,31 @@ class Output(unittest.TestCase):
 
 
 class Workers(unittest.TestCase):
+    def test_full_build_resamples_between_graphs_unless_pinned(self):
+        # Exercise the inner driver without running Lean or touching build outputs.
+        driver = r'''
+        python3() {
+          if [[ $2 = scripts/par.py ]]; then
+            read -r count
+            echo "$count"
+          elif [[ $2 = scripts/cas.py ]]; then
+            while [[ $1 != --lean-threads ]]; do shift || return 1; done
+            echo "guard $2"
+          fi
+        }
+        lean() { echo /unused; }
+        export -f python3 lean
+        export AIR2LEAN_FULL_BUILD_INNER=elastic
+        bash scripts/full-build.sh --no-fixtures --logs "$@"
+        '''
+        for args, expected in [([], ['1', '12', '4']), (['--lean-threads', '3'], ['3'] * 3)]:
+            with tempfile.TemporaryDirectory() as logs:
+                output = subprocess.check_output(
+                    ['bash', '-c', driver, 'test', logs, *args], cwd=ROOT,
+                    input='1\n12\n4\n', text=True)
+            counts = [line.split()[-1] for line in output.splitlines() if line.startswith('guard ')]
+            self.assertEqual(counts, [*expected, expected[-1]])
+
     @mock.patch.object(par.sys, 'platform', 'darwin')
     @mock.patch.object(par, 'cpu_count', return_value=18)
     @mock.patch.object(par.subprocess, 'check_output')

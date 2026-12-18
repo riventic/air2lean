@@ -3928,6 +3928,48 @@
       },
       "block_sha256": "149e7d08431e7462863544f64592d0aa69bbcbd6f30fe548f97adc64dcddb716"
     },
+    "tests/roadmap/loop-tactics/search/mutants.json#search-credit-count": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/search/check.sh"
+      },
+      "block_sha256": "ae9cd7142a64153f4bca23e46dd124b2bda564c1e0b5294e7d5cc180cbbf8523"
+    },
+    "tests/roadmap/loop-tactics/search/mutants.json#search-exit-past-sentinel": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/search/check.sh"
+      },
+      "block_sha256": "ae9cd7142a64153f4bca23e46dd124b2bda564c1e0b5294e7d5cc180cbbf8523"
+    },
+    "tests/roadmap/loop-tactics/search/mutants.json#search-index-strict": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/search/check.sh"
+      },
+      "block_sha256": "ae9cd7142a64153f4bca23e46dd124b2bda564c1e0b5294e7d5cc180cbbf8523"
+    },
+    "tests/roadmap/loop-tactics/search/mutants.json#search-measure-constant": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/search/check.sh"
+      },
+      "block_sha256": "ae9cd7142a64153f4bca23e46dd124b2bda564c1e0b5294e7d5cc180cbbf8523"
+    },
+    "tests/roadmap/loop-tactics/search/mutants.json#search-prefix-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/search/check.sh"
+      },
+      "block_sha256": "ae9cd7142a64153f4bca23e46dd124b2bda564c1e0b5294e7d5cc180cbbf8523"
+    },
+    "tests/roadmap/loop-tactics/search/mutants.json#search-wrong-sentinel": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/search/check.sh"
+      },
+      "block_sha256": "ae9cd7142a64153f4bca23e46dd124b2bda564c1e0b5294e7d5cc180cbbf8523"
+    },
     "tests/roadmap/map-adt/mutants.sh#map-bits-get-bit-zero": {
       "killed_by": {
         "kind": "check",

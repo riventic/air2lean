@@ -105,13 +105,15 @@ if [ -z "${AIR2LEAN_FULL_BUILD_INNER:-}" ]; then
 fi
 lean=()
 fixture_threads=()
-if [ -z "$threads" ]; then
-  # Measure after waiting for the workspace so the previous build doesn't count.
-  threads=$(python3 -B scripts/par.py --build-workers)
-else
+requested_threads=$threads
+if [ -n "$threads" ]; then
   fixture_threads=(--build-lean-threads "$threads")
 fi
-echo "full-build: up to $threads Lean processes after admission"
+# A busy host at admission may have spare cores by the next Lake invocation.
+size_phase() {
+  threads=${requested_threads:-$(python3 -B scripts/par.py --build-workers)}
+  echo "full-build: $1 up to $threads Lean processes"
+}
 if [ "$AIR2LEAN_FULL_BUILD_INNER" = elastic ]; then
   lean=(--lean-processes "$(lean --print-prefix)")  # the toolchain's lean, run through the guard
   # Each Lean process's guard report (module, charge, wait, time, exact peak), beside the phase logs.
@@ -151,12 +153,15 @@ python3 -B scripts/lean-deps.py --prune-orphans
 root=()
 # The mandatory canon phase below includes structural case coverage (ledger #case-family-enrollment).
 while IFS= read -r target; do root+=("$target"); done < <(targets)
+size_phase root
 guarded root "$PWD" ${lean[@]+"${lean[@]}"} -- lake build "${root[@]}"
+size_phase diff
 guarded diff "$PWD/tests/diff" ${lean[@]+"${lean[@]}"} -- lake build Outcome ScheduleSearch Concurrent
 # Lean files that only a `lake env lean` elaborates (strength logs, fixtures, tutorials): the
 # libraries' modules cannot import them. Up to $threads at once; in an elastic build each `lean`
 # is its own sub-admission (the guard's --rss-mib holds only the `lake env` processes). Results
 # are remembered per input (lean-deps.py), so an unchanged file costs nothing.
+size_phase files
 jobs=$threads guarded files "$PWD" ${lean[@]+"${lean[@]}"} -- \
   python3 -B scripts/lean-deps.py --elaborate --mem-mib 256
 # Retain per-case native binding evidence and the one generic kernel audit beside the logs.
