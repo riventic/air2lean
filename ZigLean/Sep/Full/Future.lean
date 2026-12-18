@@ -692,6 +692,33 @@ environment's choice (`SyncOp.asyncChoice`) runs the task in `main` (`heager`: `
 the task's body as a call, and gets a consumed future), or spawns it (`wp_asyncC`: `main` keeps
 `M` and the record's bytes before the result, the task gets the result cells, the record's
 extent and `C`, and the table gets the task). -/
+theorem wp_async_from {policy : SpawnPolicy} {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
+    {M C : FAssn} {Q : Future α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hr : (M ⋆ C) r)
+    (hal : Future.align α % 8 = 0)
+    (hslot : ∀ slot, slotOf (mk slot) = some slot) (hcap : ∀ slot r', C r' → Cap (mk slot) r')
+    (hQ : ∀ slot A c G₁ m₁ k r₁,
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ ((c, mk slot, A) :: tk))) m₁ → m₁.current = 0 →
+      (M ⋆ headCells α slot A c) r₁ → Q ({ task := some slot, result := none }, s) G₁ m₁ k)
+    (heager : ∀ G₁ m₁ k, Inv slotOf Done R (upd G₁ 0 (.main r tk)) m₁ → m₁.current = 0 →
+      (proto slotOf Cap Done R).WP 0 eager
+        (fun v G₂ m₂ d => Q ({ task := none, result := some v }, s) G₂ m₂ d)
+        (upd G₁ 0 (.main r tk)) m₁ k) :
+    (proto slotOf Cap Done R).WP 0 ((asyncWithPolicyC policy mk eager : CM Tgt σ (Future α)).run s)
+      Q G m n := by
+  refine FutureProto.wp_asyncWithPolicyC fun k _ => ⟨.main r tk, hi,
+    fun G₁ m₁ hg hi₁ c _ => ?_⟩
+  have e : G₁ = upd G₁ 0 (.main r tk) := by rw [← hg, upd_same]
+  have hi₂ : Inv slotOf Done R (upd G₁ 0 (.main r tk)) { m₁ with current := 0 } :=
+    e ▸ hi₁.current 0
+  rw [e]
+  unfold asyncOutcomeC
+  split
+  · exact FutureProto.wp_asyncEagerC (heager G₁ _ k hi₂ rfl)
+  · exact wp_asyncC hi₂ rfl hr hal hslot hcap hQ
+
+/-- Specialization of `wp_async_from` at a stop that already records the current resource. -/
 theorem wp_async {policy : SpawnPolicy} {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ}
     {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
     {M C : FAssn} {Q : Future α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
@@ -706,17 +733,8 @@ theorem wp_async {policy : SpawnPolicy} {mk : Ptr → Tgt} {eager : ConcM Tgt α
         (fun v G₂ m₂ d => Q ({ task := none, result := some v }, s) G₂ m₂ d)
         (upd G₁ 0 (.main r tk)) m₁ k) :
     (proto slotOf Cap Done R).WP 0 ((asyncWithPolicyC policy mk eager : CM Tgt σ (Future α)).run s)
-      Q (upd G 0 (.main r tk)) m n := by
-  refine FutureProto.wp_asyncWithPolicyC fun k _ => ⟨.main r tk, by rw [upd_upd]; exact hi,
-    fun G₁ m₁ hg hi₁ c _ => ?_⟩
-  have e : G₁ = upd G₁ 0 (.main r tk) := by rw [← hg, upd_same]
-  have hi₂ : Inv slotOf Done R (upd G₁ 0 (.main r tk)) { m₁ with current := 0 } :=
-    e ▸ hi₁.current 0
-  rw [e]
-  unfold asyncOutcomeC
-  split
-  · exact FutureProto.wp_asyncEagerC (heager G₁ _ k hi₂ rfl)
-  · exact wp_asyncC hi₂ rfl hr hal hslot hcap hQ
+      Q (upd G 0 (.main r tk)) m n :=
+  wp_async_from (by rw [upd_upd]; exact hi) hr hal hslot hcap hQ heager
 
 /-! ## The task -/
 
@@ -1091,6 +1109,45 @@ theorem load_task_of_eq {p slot : Ptr} {F : FAssn} {result : Option α}
 /-- **`await` of a pending future** by `main`, for every client: the read of the future from its
 storage `F` (the client's `hload`), the read of the task's id from the record's first word
 (`tid_tt`), then the consumption (`wp_consume`). -/
+theorem wp_await_task_from {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
+    {M F : FAssn} {F' : α → FAssn} {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hr : ((M ⋆ F) ⋆ headCells α slot A c) r)
+    (hsh : ∀ r', ((M ⋆ F) ⋆ headCells α slot A c) r' → ∀ l, r'.shared l = none)
+    (hm : (c, tgt, A) ∈ tk) (hsl : slotOf tgt = some slot)
+    (hal8 : Future.align α % 8 = 0) (hal : Future.align α % Enc.align α = 0)
+    (hlaw : ∀ v, R v → (Enc.encode v).size = Enc.size α ∧
+      Enc.decode (Enc.encode v) = (pure v : Result α))
+    (hload : FTTriple F (load (Future α) (Future.align α) p)
+      (fun f => ⟪f.task = some slot⟫ ⋆ F))
+    (hstore : ∀ v, FTTriple F (store (Future.align α) p
+      ({ task := none, result := some v } : Future α)) (fun _ => F' v))
+    (hQ : ∀ v G₁ m₁ k r₁, R v →
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ (tk.filter (·.1 != c)))) m₁ → m₁.current = 0 →
+      ((M ⋆ Done tgt v) ⋆ F' v) r₁ → Q (v, s) G₁ m₁ k) :
+    (proto slotOf Cap Done R).WP 0 ((awaitC io p : CM Tgt σ α).run s) Q
+      G m n := by
+  obtain ⟨rO, ho⟩ := hi.own
+  have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
+  unfold awaitC
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned ((hload.frameL (R := M)).frame (R := headCells α slot A c))
+    ho hc (hc ▸ hsz) (by rw [ownOf_main]; exact hr)
+    fun f m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
+  obtain ⟨htask, hq₁⟩ := sep_lift_mid hq₁
+  have hi₁ := Inv.mainStep hi ho₁ ht₁
+  obtain ⟨rO₁, ho₁'⟩ := hi₁.own
+  simp only [htask, StateT.run_bind]
+  refine WP.bind (WP.callMC_fowned ((tid_tt hal8).frameL (R := M ⋆ F)) ho₁' hc₁
+    (by rw [ht₁]; exact hsz) (by rw [ownOf_main]; exact hq₁)
+    fun t m₂ r₂ _ ho₂ hq₂ hc₂ ht₂ => ?_)
+  obtain ⟨rfl, hpost₂⟩ := sep_lift_right hq₂
+  dsimp only
+  exact wp_consume_step (Inv.mainStep hi₁ ho₂ ht₂)
+    hc₂ hpost₂ hsh hm hsl hal hlaw hstore hQ
+
+/-- Specialization of `wp_await_task_from` at a stop that already records the current resource. -/
 theorem wp_await_task {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
     {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
     {M F : FAssn} {F' : α → FAssn} {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
@@ -1109,25 +1166,8 @@ theorem wp_await_task {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : N
       Inv slotOf Done R (upd G₁ 0 (.main r₁ (tk.filter (·.1 != c)))) m₁ → m₁.current = 0 →
       ((M ⋆ Done tgt v) ⋆ F' v) r₁ → Q (v, s) G₁ m₁ k) :
     (proto slotOf Cap Done R).WP 0 ((awaitC io p : CM Tgt σ α).run s) Q
-      (upd G 0 (.main r tk)) m n := by
-  obtain ⟨rO, ho⟩ := hi.own
-  have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
-  unfold awaitC
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.callMC_fowned ((hload.frameL (R := M)).frame (R := headCells α slot A c))
-    ho hc (hc ▸ hsz) (by rw [ownOf_main]; exact hr)
-    fun f m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
-  obtain ⟨htask, hq₁⟩ := sep_lift_mid hq₁
-  have hi₁ := Inv.mainStep hi ho₁ ht₁
-  obtain ⟨rO₁, ho₁'⟩ := hi₁.own
-  simp only [htask, StateT.run_bind]
-  refine WP.bind (WP.callMC_fowned ((tid_tt hal8).frameL (R := M ⋆ F)) ho₁' hc₁
-    (by rw [ht₁]; exact hsz) (by rw [ownOf_main]; exact hq₁)
-    fun t m₂ r₂ _ ho₂ hq₂ hc₂ ht₂ => ?_)
-  obtain ⟨rfl, hpost₂⟩ := sep_lift_right hq₂
-  dsimp only
-  exact wp_consume_step (by rw [upd_upd]; exact Inv.mainStep hi₁ ho₂ ht₂)
-    hc₂ hpost₂ hsh hm hsl hal hlaw hstore hQ
+      (upd G 0 (.main r tk)) m n :=
+  wp_await_task_from (by rw [upd_upd]; exact hi) hc hr hsh hm hsl hal8 hal hlaw hload hstore hQ
 
 /-- `requestCancel` and `dropCancel` change only the cancelation requests. -/
 theorem cancels_step {f : Mem → Mem} {G : ThreadId → Gh Tgt} {m m' : Mem} {x : PUnit}
@@ -1211,16 +1251,16 @@ theorem wp_cancel_task {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : 
 
 /-- **`await` of a consumed future** (strict; `Io.async` ran the task in `main`): the read of
 the future from its storage `F` (the client's `hload`), then its stored result, with no stop. -/
-theorem wp_await_consumed {io : Io} {p : Ptr} {v : α} {s : σ} {G : ThreadId → Gh Tgt}
+theorem wp_await_consumed_from {io : Io} {p : Ptr} {v : α} {s : σ} {G : ThreadId → Gh Tgt}
     {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)} {M F : FAssn}
     {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
     (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0) (hr : (M ⋆ F) r)
     (hload : FTTriple F (load (Future α) (Future.align α) p)
       (fun f => ⟪f = { task := none, result := some v }⟫ ⋆ F))
     (hQ : ∀ m₁ r₁, Inv slotOf Done R (upd G 0 (.main r₁ tk)) m₁ → m₁.current = 0 →
-      (M ⋆ F) r₁ → Q (v, s) (upd G 0 (.main r tk)) m₁ n) :
+      (M ⋆ F) r₁ → Q (v, s) G m₁ n) :
     (proto slotOf Cap Done R).WP 0 ((awaitC io p : CM Tgt σ α).run s) Q
-      (upd G 0 (.main r tk)) m n := by
+      G m n := by
   obtain ⟨rO, ho⟩ := hi.own
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
   unfold awaitC
@@ -1231,6 +1271,20 @@ theorem wp_await_consumed {io : Io} {p : Ptr} {v : α} {s : σ} {G : ThreadId �
   obtain ⟨rfl, hpost₁⟩ := sep_lift_right hq₁
   dsimp only
   exact FutureProto.settled_wp (hQ m₁ r₁ (Inv.mainStep hi ho₁ ht₁) hc₁ hpost₁)
+
+/-- Specialization of `wp_await_consumed_from` at a stop that already records the current resource. -/
+theorem wp_await_consumed {io : Io} {p : Ptr} {v : α} {s : σ} {G : ThreadId → Gh Tgt}
+    {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)} {M F : FAssn}
+    {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0) (hr : (M ⋆ F) r)
+    (hload : FTTriple F (load (Future α) (Future.align α) p)
+      (fun f => ⟪f = { task := none, result := some v }⟫ ⋆ F))
+    (hQ : ∀ m₁ r₁, Inv slotOf Done R (upd G 0 (.main r₁ tk)) m₁ → m₁.current = 0 →
+      (M ⋆ F) r₁ → Q (v, s) (upd G 0 (.main r tk)) m₁ n) :
+    (proto slotOf Cap Done R).WP 0 ((awaitC io p : CM Tgt σ α).run s) Q
+      (upd G 0 (.main r tk)) m n :=
+  wp_await_consumed_from (by rw [upd_upd]; exact hi) hc hr hload
+    fun m₁ r₁ hi₁ => hQ m₁ r₁ (by rw [upd_upd] at hi₁; exact hi₁)
 
 /-! ## The future's storage
 
@@ -1281,20 +1335,28 @@ theorem loadPending_tt {p slot : Ptr} {A S : Nat} {K : BlockKind}
       (Future.decode_pending_zero slot hz hd))
   · exact load_task_of_eq (loadFuture_tt ha (pending_size slot) (Future.decode_pending slot hz))
 
+/-- Write a future into its storage, including fresh undefined bytes. -/
+theorem storeFutureBytes_tt {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {f' : Future α}
+    (ha : (A + p.off.toNat) % Future.align α = 0) (hsz : bs.size = Future.size α)
+    (hsz' : (Enc.encode f').size = Future.size α) (hK : K ≠ .constGlobal) :
+    FTTriple (up (bytesAt p A S K bs)) (store (Future.align α) p f')
+      (fun _ => up (bytesAt p A S K (Enc.encode f'))) := by
+  have hst := FTotalTriple.store_bytesAt (q := p) (k := 0) (al := Future.align α) (A := A)
+    (S := S) (K := K) (bs := bs) f' (by rw [hsz']; exact size_pos)
+    (by rw [hsz, hsz']; omega) (by simpa using ha) hK
+  rw [show ((0 : Nat) : Int) = 0 from rfl, Ptr.add_zero,
+    writeBytes_all (by rw [hsz, hsz'])] at hst
+  exact FTTriple.ofSeq hst.1 (ThreadLocal.store fun b hb r hp x h1 h2 =>
+    OwnsPtr.bytesAt b hb r hp x h1 (by rw [hsz, ← hsz']; omega))
+
 /-- **The store of a future** `f'` over a stored future `f`, at an address aligned for the
 future, not into a `const` global. -/
 theorem storeFuture_tt {p : Ptr} {A S : Nat} {K : BlockKind} {f f' : Future α}
     (ha : (A + p.off.toNat) % Future.align α = 0) (hsz : (Enc.encode f).size = Future.size α)
     (hsz' : (Enc.encode f').size = Future.size α) (hK : K ≠ .constGlobal) :
     FTTriple (up (bytesAt p A S K (Enc.encode f))) (store (Future.align α) p f')
-      (fun _ => up (bytesAt p A S K (Enc.encode f'))) := by
-  have hst := FTotalTriple.store_bytesAt (q := p) (k := 0) (al := Future.align α) (A := A)
-    (S := S) (K := K) (bs := Enc.encode f) f' (by rw [hsz']; exact size_pos)
-    (by rw [hsz, hsz']; omega) (by simpa using ha) hK
-  rw [show ((0 : Nat) : Int) = 0 from rfl, Ptr.add_zero,
-    writeBytes_all (by rw [hsz, hsz'])] at hst
-  exact FTTriple.ofSeq hst.1 (ThreadLocal.store fun b hb r hp x h1 h2 =>
-    OwnsPtr.bytesAt b hb r hp x h1 (by rw [hsz, ← hsz']; omega))
+      (fun _ => up (bytesAt p A S K (Enc.encode f'))) :=
+  storeFutureBytes_tt ha hsz hsz' hK
 
 /-- **`cancel` of a consumed future**: as `await` (`wp_await_consumed`). -/
 theorem wp_cancel_consumed {io : Io} {p : Ptr} {v : α} {s : σ} {G : ThreadId → Gh Tgt}
@@ -1361,6 +1423,24 @@ theorem wp_cancel {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} 
     (proto slotOf Cap Done R).WP 0 ((cancelC io p : CM Tgt σ α).run s) Q
       (upd G 0 (.main r tk)) m n :=
   wp_cancel_task hi hc hr hsh hm hsl hal8 hal hlaw (load_task_of_eq hload) hstore hQ
+
+/-- Free the last local block after all futures were joined. Its bytes may include a
+settled future of any result type. The proof uses the extent and the whole byte range. -/
+theorem wp_free_last {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
+    {p : Ptr} {A S : Nat} {bs : Array Byte} {b : BlockId} {β : Type} {v : β}
+    {Q : β → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) (hc : m.current = 0)
+    (hr : (bext b S .stack ⋆ up (bytesAt p A S .stack bs)) r)
+    (hb : p.block = some b) (h0 : p.off = 0) (hs : bs.size = S) (hp : 0 < S)
+    (hQ : ∀ m', joinedAll 0 m' → Q v G m' n) :
+    (proto slotOf Cap Done R).WP 0 ((free p : ConcM Tgt Unit) >>= fun _ => pure v) Q G m n := by
+  obtain ⟨rO, ho⟩ := hi.own
+  have hf := FTTriple.ofSeq (FTotalTriple.free (A := A) (K := .stack) hb hs h0 hp (by decide)).1
+    (ThreadLocal.free_of (Within.refl _).sepL (Within.refl _).sepR hb hs h0)
+  refine WP.bind (WP.liftMem_fowned hf ho hc (Array.getElem?_eq_some_iff.mp hi.t0).1
+    (by rw [ownOf_main]; exact sep_comm hr)
+    fun _ m' r' _ _ ho' _ _ ht _ _ _ _ _ => WP.pure' ?_)
+  exact hQ m' (Inv.mainStep hi ho' ht).joinedAll_main
 
 end FutureS
 end Full

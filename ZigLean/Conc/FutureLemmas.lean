@@ -637,6 +637,24 @@ theorem reads_consumed {p : Ptr} {r : α} {m m' : Mem} {x : Unit}
   · rw [decodeLoad_of_decode e] at this; cases this; exact .inl rfl
   · rw [decodeLoad_of_decode e] at this; cases this; exact .inr rfl
 
+/-- A consumed future round-trips if decoding undefined bytes can never give a value. -/
+theorem decode_consumed_def {r : α}
+    (hs : (Enc.encode r).size = Enc.size α) (hd : Enc.decode (Enc.encode r) = (pure r : Result α))
+    (hund : ∀ v, Enc.decode (Array.replicate (Enc.size α) Byte.undef) ≠ (pure v : Result α)) :
+    (Enc.decode (Enc.encode ({ task := none, result := some r } : Future α)) :
+      Result (Future α)) = pure { task := none, result := some r } := by
+  have hdef : (Enc.encode r).all (· == .undef) = false := by
+    cases h : (Enc.encode r).all (· == .undef)
+    · rfl
+    · exfalso
+      have he : Enc.encode r = Array.replicate (Enc.size α) Byte.undef := by
+        refine Array.ext (by simp [hs]) fun i h1 h2 => ?_
+        have := Array.all_eq_true.mp h i h1
+        simp only [beq_iff_eq] at this
+        simp [this]
+      exact hund r (he ▸ hd)
+  exact Future.decode_consumed hs hd hdef
+
 /-- A consumed future stored at `p` reads back as itself, and the read throws only errors at
 which the native program stops, when no value of `α` is all undefined bytes (`hund`; true of
 every integer and error union, whose decode of undefined bytes throws). -/
@@ -648,17 +666,7 @@ theorem reads_consumed_def {p : Ptr} {r : α} {m m' : Mem} {x : Unit}
     (∀ e, ((load (Future α) (Future.align α) p).run m').run = some (.error e) → e.nativeStops) ∧
     ∀ f m'', ((load (Future α) (Future.align α) p).run m').run = some (.ok (f, m'')) →
       f = { task := none, result := some r } := by
-  have hdef : (Enc.encode r).all (· == .undef) = false := by
-    cases h : (Enc.encode r).all (· == .undef)
-    · rfl
-    · exfalso
-      have he : Enc.encode r = Array.replicate (Enc.size α) Byte.undef := by
-        refine Array.ext (by simp [hs]) fun i h1 h2 => ?_
-        have := Array.all_eq_true.mp h i h1
-        simp only [beq_iff_eq] at this
-        simp [this]
-      exact hund r (he ▸ hd)
-  have e := Future.decode_consumed hs hd hdef
+  have e := decode_consumed_def hs hd hund
   refine ⟨Future.load_native_after_store (consumed_size hs) hst
     ⟨_, by rw [decodeLoad_of_decode e]; rfl⟩, fun f m'' hl => ?_⟩
   have := Future.load_after_store (consumed_size hs) hst hl
