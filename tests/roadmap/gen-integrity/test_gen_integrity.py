@@ -647,6 +647,34 @@ class SyntheticTests(unittest.TestCase):
 
 
 class CaseInstanceTests(unittest.TestCase):
+    def test_complete_instance_profiles_follow_golden_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Event": {"resetEvent": "event"}}):
+            example = Path(tmp) / "examples/threadsync"
+            example.mkdir(parents=True)
+            (example / "threadsync.zig").touch()
+            (example / "all-cases").touch()
+            (example / "zig-versions").write_text("0.14.1 0.15.2")
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            block = "-- BEGIN case instances\ndef resetEvent := 1\n-- END case instances\n"
+            (root / "Event.lean").write_text(block)
+            dst = root / "EventCases.lean"
+            def case(version):
+                ns = gi.case_api("threadsync", version, "linux", "CaseContracts")[1]
+                gen = gi.case_api("threadsync", version, "linux")[1]
+                return f"namespace {ns}\nopen {gen}\n{block}end {ns}\n"
+            first, second = case("0.14.1"), case("0.15.2")
+            dst.write_text(first + second)
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(gi.case_instances(), [])
+            for bad, reason in ((second, "missing cases"), (second + second, "duplicate"),
+                                (first + second.replace("Gen.V0_15_2", "Gen.V0_14_1"), "must open")):
+                dst.write_text(bad)
+                with self.assertRaisesRegex(ValueError, reason):
+                    gi.case_instances(write=True)
+                self.assertEqual(dst.read_text(), bad)
+
     def test_public_variants(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"wake": "Futex.wake"}}):

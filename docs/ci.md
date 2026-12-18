@@ -628,7 +628,9 @@ proof blocks in the case modules. Edit the public block or its named source, the
 regenerate. A public module with multiple implementations marks each with
 `-- BEGIN case instances source NAME`. A case selects one with
 `-- BEGIN case instances from NAME`. Preflight checks for drift, duplicate names,
-unknown selections and unused public sources. Lean checks the selected equations
+unknown selections and unused public sources. For wake, deadline initialization
+and ResetEvent, each enrolled Threadsync golden profile must occur exactly once
+and open its matching translation. Lean checks the selected equations
 against that case's own translation. The Linux and Darwin wake implementations in
 `Futex.lean` both supply `Futex.wakeCode` to the same ResetEvent proof.
 

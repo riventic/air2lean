@@ -1230,6 +1230,10 @@ INSTANCE_NAMES = {
                       ThreadWaitGroupCode="Threadsync.WG.ThreadWaitGroupCode"),
 }
 
+# These contracts cover every enrolled profile. Their required identities must
+# survive deletion of a section (or of a whole case module).
+COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
+
 
 def instance_block(text, path):
     start, end = "-- BEGIN case instances", "-- END case instances"
@@ -1246,6 +1250,13 @@ def case_instances(write=False):
     """Derive each namespaced instance from a checked public or case declaration."""
     changes = {}
     root = ROOT / "Proofs/Threadsync"
+    expected_cases = {}
+    if COMPLETE_INSTANCES & INSTANCE_NAMES.keys():
+        for family, version, host, _ in golden_profiles(families=enrolled_families() & {"threadsync"}):
+            namespace = case_api(family, version, host, "CaseContracts")[1]
+            expected_cases[namespace] = case_api(family, version, host)[1]
+        if not expected_cases:
+            raise ValueError("no enrolled Threadsync golden cases")
     for module, names in INSTANCE_NAMES.items():
         src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
         current = dst.read_text()
@@ -1267,8 +1278,16 @@ def case_instances(write=False):
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
         used = set()
+        missing = expected_cases.copy() if module in COMPLETE_INSTANCES else None
         for i, case in enumerate(parts[1:], 1):
             lo, hi, role, key = instance_block(case, dst)
+            if missing is not None:
+                namespace = case.splitlines()[0].removeprefix("namespace ")
+                translation = missing.pop(namespace, None)
+                if translation is None:
+                    raise ValueError(f"{dst}: duplicate or unsupported case {namespace}")
+                if re.findall(r"^open (Threadsync\.Gen\..*)$", case[:lo], re.M) != [translation]:
+                    raise ValueError(f"{dst}: {namespace} must open {translation}")
             if role == "source":
                 if names or key in sources:
                     raise ValueError(f"{dst}: unexpected or repeated source {key}")
@@ -1278,6 +1297,8 @@ def case_instances(write=False):
             else:
                 used.add(key)
                 parts[i] = case[:lo] + sources[key] + case[hi:]
+        if missing:
+            raise ValueError(f"{dst}: missing cases {sorted(missing)}")
         if names and sources.keys() - used:
             raise ValueError(f"{dst}: public source without a corresponding case")
         expected = "".join(parts)
