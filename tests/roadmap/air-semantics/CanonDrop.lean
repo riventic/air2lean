@@ -422,6 +422,15 @@ def rawPlaceholder : RawFunc :=
     { inst 2 "dbg_var_ptr" 0 #[.inst 1] with name := some "x" },
     { inst 3 "dbg_stmt" 0 with line := some 7 }, inst 4 "ret" 1 #[.void]]
 
+/-- Zig 0.14.1's Sema no-op is still a valid integer. -/
+def rawBytePlaceholder : RawFunc :=
+  { rawFn #[] #[inst 0 "bitcast" 2 #[.int 2 0],
+                inst 1 "struct_field_ptr_index_0" 3 #[.inst 0],
+                inst 2 "struct_field_ptr_index_1" 3 #[.inst 0],
+                inst 3 "ret" 1 #[.inst 0]] with
+    version? := some .v0_14_1, ret := 2,
+    profile := { profile with zigVersion := ZigVersion.v0_14_1.toString } }
+
 /-- The dead runtime lane pointer of `lanePtr`. -/
 def rawLanePtr : RawFunc :=
   rawFn #[7, 4] #[{ inst 0 "arg" 7 with param := some 0 }, { inst 1 "arg" 4 with param := some 1 },
@@ -478,6 +487,17 @@ def main : IO Unit := do
   expect "changed register classification rejected" false
     (CanonCertificate.dropBound .le escaping
       { escaping with body := escaping.body.filter fun i => i.id == 0 || i.id == 3 })
+  let raw := rawBytePlaceholder
+  let (pre, post) ← IO.ofExcept (decoded Raw.dropDeadAllocPlaceholders raw)
+  expect "byte placeholder keeps scalar use" true (post.body.map (·.id) == #[0, 3])
+  expect "unread address projections bound to ≼" true (CanonCertificate.dropBound .ub pre post)
+  let live := { raw with body := raw.body.pop ++
+    #[inst 3 "load" 2 #[.inst 1], inst 4 "ret" 1 #[.inst 3]] }
+  expect "read field pointer retained" true
+    ((Raw.dropDeadAllocPlaceholders live).body.size == live.body.size)
+  let newer := { raw with version? := some .v0_15_2, profile }
+  expect "ordinary u8 on later versions retained" true
+    ((Raw.dropDeadAllocPlaceholders newer).body.size == newer.body.size)
   let (pre, post) ← IO.ofExcept (decoded Raw.dropDeadRuntimeLanePtrs rawLanePtr)
   expect "dead runtime lane pointer not bound to the refinement" false
     (CanonCertificate.dropBound .le pre post)
