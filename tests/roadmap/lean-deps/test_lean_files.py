@@ -78,6 +78,18 @@ class Classify(TinyRepo):
         self.assertNotEqual(before, ld.input_key("t/Log.lean", toolchain, {}))
         self.assertNotEqual(before, ld.input_key("t/Log.lean", b"other", {}))
 
+    def test_batch_reads_shared_library_once_and_rechecks_entry_imports(self):
+        self.write("t/One.lean", "import Lib.B\n")
+        self.write("t/Two.lean", "import Lib.A Lib.B\n")
+        memo = {}
+        with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=Path.read_bytes) as read:
+            for name in ("One", "Two"):
+                self.assertEqual(ld.library_closure(f"t/{name}.lean", memo), {"Lib.A", "Lib.B"})
+            for name in ("A", "B"):
+                self.assertEqual(read.call_args_list.count(mock.call(self.repo / f"Lib/{name}.lean")), 1)
+        self.write("t/One.lean", "import Lib.A\n")
+        self.assertEqual(ld.library_closure("t/One.lean", memo), {"Lib.A"})
+
     def test_source_roots_include_explicit_roots_and_glob_prefixes(self):
         self.assertEqual(ld.lib_roots(), {'Lib'})
         self.assertEqual(ld.lib_roots(self.repo, strict_sources=True), {'Lib'})

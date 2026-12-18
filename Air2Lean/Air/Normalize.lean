@@ -574,6 +574,9 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   -- A Zig 0.17.1 tag reads as its 0.16.0 spelling (`Raw.versionTags` is decoding), so a
   -- snapshot of `Raw.canonicalizeTraced` from before that rename decodes as after it.
   let body ← (Raw.versionTags raw).body.mapM (normalizeInst raw.name)
+  -- Sema's expanded `@enumFromInt` (Zig 0.14.1, self-hosted x86_64): its unchecked cast is
+  -- checked by the instructions right after it (`Dialect.enumFromIntExpanded`).
+  let body := if dialect.enumFromIntExpanded then checkExpandedEnumCasts raw.types body else body
   -- A lane pointer into a bit-packed vector (`tests/roadmap/vector-layouts/lanes.zig`) becomes
   -- a bit-pointer into the vector's integer, as LLVM lays it out (`Dialect.lanePtrBitPtrs`).
   let packedLanes := dialect.packedVectorLanes

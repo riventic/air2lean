@@ -1,0 +1,200 @@
+{
+ "schema": 12,
+ "zig_version": "0.15.2",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.16-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "export_stage": "analyzed-air"
+ },
+ "name": "literal_ptrs.viaAny",
+ "module": "root",
+ "src": {
+  "file": "literal_ptrs.zig",
+  "module": "literal_ptrs",
+  "decl_line": 23
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 16
+  },
+  {
+   "id": 2,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 3,
+    "func": "literal_ptrs.read",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "ty": 4,
+     "ptr": {
+      "global": 0,
+      "off": 0
+     }
+    },
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 4,
+   "tag": "ret_safe",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  }
+ ],
+ "globals": [
+  {
+   "ty": 6,
+   "const": true,
+   "init": {
+    "ty": 6,
+    "elems": [
+     {
+      "ty": 1,
+      "val": "104"
+     },
+     {
+      "ty": 1,
+      "val": "101"
+     },
+     {
+      "ty": 1,
+      "val": "108"
+     },
+     {
+      "ty": 1,
+      "val": "108"
+     },
+     {
+      "ty": 1,
+      "val": "111"
+     },
+     {
+      "ty": 1,
+      "val": "0"
+     }
+    ]
+   }
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "noinline fn (*const anyopaque, usize) u8"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 7,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "array",
+   "len": 5,
+   "child": 1,
+   "sentinel": true,
+   "sentinel_value": {
+    "ty": 1,
+    "val": "0"
+   },
+   "abi_size": 6,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "anyopaque"
+  }
+ ]
+}

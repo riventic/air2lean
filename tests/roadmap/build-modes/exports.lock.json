@@ -1,5 +1,19 @@
 {
   "air_sha256": {
+    "stage2-air-enum/0.14.1/stage2-0141-enum-from-int.lightIf.json": "d7bbe45fc26d97ad26c5e9f039fde4c57da3a689fa1676c230ce50a760ecbdcf",
+    "stage2-air-enum/0.14.1/stage2-0141-enum-from-int.lightOf.json": "9cb65701d088d6cec57363d4953efc654e342db5ff21d0afd7b833f6e9968cc4",
+    "stage2-air-enum/0.14.1/stage2-0141-enum-from-int.lightSum.json": "20c8f523c7803f29d90e8a3ca91e048a69b8474b6c402f2e477ca28ba4430c4c",
+    "stage2-air-enum/0.14.1/stage2-0141-enum-from-int.openOf.json": "a5e7ca9b30db393fe27974ba3d5299b02b3277693aab09489632e6fa4acc4a76",
+    "stage2-air-enum/0.14.1/stage2-0141-enum-from-int.signedOf.json": "319a3cfc28002610d5d68f346128f9dd27222c014b945ba87a1bdaec3dd2e501",
+    "stage2-air-enum/0.14.1/stage2-0141-enum-from-int.smallOf.json": "a75bcbfc7bea3e7a6febb1d30ad508428ee43fb161cb8ec8e686187c4a6471e7",
+    "stage2-air-enum/0.14.1/stage2-0141-enum-from-int.wideOf.json": "610a30a9361ce75e2ff5c7e5b74c8f9d7044cc3e3e2acc3702bec3f7cf02a50b",
+    "stage2-air-enum/0.15.2/stage2-0141-enum-from-int.lightIf.json": "29bb21a47fee4e031bd7bd27985e710133ad421f24c5481230535fc81d55be56",
+    "stage2-air-enum/0.15.2/stage2-0141-enum-from-int.lightOf.json": "3a2b30c66bc28ff4c2be37a720422e99a9975483d6d28b9db9e9687ac837f988",
+    "stage2-air-enum/0.15.2/stage2-0141-enum-from-int.lightSum.json": "21c43107b923ea6f9ce817356bd518576666e1f3761d3db41c95193e63347961",
+    "stage2-air-enum/0.15.2/stage2-0141-enum-from-int.openOf.json": "fac815418b49dfd95aff9b6938766003c15b43323e3c28706813d3c299f2ccf5",
+    "stage2-air-enum/0.15.2/stage2-0141-enum-from-int.signedOf.json": "354e7715e0c24f68a1b9b89905acf16b324b00b7a44a71f7a28656136598c46f",
+    "stage2-air-enum/0.15.2/stage2-0141-enum-from-int.smallOf.json": "baeb484030a35d34de82a9c0475e9033c25e0a7e7851c7cea839a726b9fff701",
+    "stage2-air-enum/0.15.2/stage2-0141-enum-from-int.wideOf.json": "331aaa736da8eb8cd03424f95bca75531d170e9e08d76ad193ae90bcd1e36c96",
     "stage2-air-wide-mul/0.14.1/ascii.isUpper.json": "96e468d99c45f06825e4c22047db49d4198e398a6cd07571126ef1d75f3c8833",
     "stage2-air-wide-mul/0.14.1/ascii.toLower.json": "259717e3f3a74112a999277e1e2811a72dc8a32976b9ba5d47bd453a9f9e1a54",
     "stage2-air-wide-mul/0.14.1/error-table.air2lean": "c43e248b15f399a8bee25d8e4b360da96d05ec6e4dc643eaa8297b8ee7c50b37",
@@ -45,7 +59,7 @@
     "0.16.0": "034adc948e9261e50e71affe848bd53ecaaa3c7d0b4f38556e5ea5eddbe17c31",
     "0.17.1": "590faf47ce50d9659db504b405dd6616bc545e96c6956765949f30b5ebf0c2b1"
   },
-  "manifest_sha256": "deb691c68b141ef8a7537955dedff4ceb6dc2524a42ebc60254a8fabb2dcff52",
+  "manifest_sha256": "bf09d5947bea377b8b0a4e1942344d3d21e5220b3a8e0b7ed96845bd6085686b",
   "schema": 1,
   "sources_sha256": {
     "float_mod.zig": "c18877dbdb0d699231528e06c5c456091bbf1f7884bc140194ecccc010c1672d",
@@ -56,6 +70,7 @@
     "reproducers/safety-layout-probe.zig": "ed17e9fb2b0d0fc93211422a803dac748ab9e09128b805f7dbda544da1e72bc4",
     "reproducers/safety-layout-reify-type.zig": "69fd66c973ef77466cf02a213e5d7455237c701862f601dd5038036ffedbdc79",
     "reproducers/safety-layout-reify-union.zig": "0f29a058d51ff7ac3a7966acca524817664a58b5b65c4f0a7dd556707fcf0d93",
+    "reproducers/stage2-0141-enum-from-int.zig": "fa3cc41149e2e345091a7996cd331e919d2a9e78c6c09b570b835c744a790c6b",
     "reproducers/stage2-0141-wide-mul-probe.zig": "6ebc58016633ddddf7db247260a7451ffea21821e6d96f5c01773aad545b9a15",
     "reproducers/stage2-0141-wide-mul.zig": "35fde1670cf961e8a7ca395cb10dbddabb908350a2ec7bf0bc67bca9d80c7fe8",
     "reproducers/stage2-x86_64-divergences.zig": "4578391af8be4cd9c7c77a1c3c82ac2e8823cbc0caec75440f0670ca5a0f8a20"

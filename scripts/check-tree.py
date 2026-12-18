@@ -18,7 +18,8 @@ translation that scripts/check.sh compares on this host for Zig VERSION, when th
 file: `tests/golden/VERSION/<ex>/Gen-<os>-<arch>.lean`, else `Gen-<os>.lean`, else
 `tests/golden/VERSION/<ex>/Gen.lean` (os: `uname -s` in lower case, arch: `uname -m`). A run that
 tests committed translations without exporting AIR (the build-mode runs) thereby tests this
-host's translations, as check.sh does.
+host's translations, as check.sh does. An explicit `--replace` of the same module wins (a
+stage2_x86_64 run's own translations, scripts/stage2-translations.py).
 
 Each run recreates DEST from scratch. DEST must be new or an earlier check tree (it holds a
 `.air2lean-check-tree.json` marker, written first), outside every tracked directory and cache.
@@ -220,7 +221,8 @@ def main(argv=None):
         if args.command == 'check-models':
             check_models(args.version, args.examples)
         else:
-            create(args.dest, args.replace + (host_goldens(args.host_goldens) if args.host_goldens else []))
+            # An explicit --replace of a module wins over its host golden (the later spec wins).
+            create(args.dest, (host_goldens(args.host_goldens) if args.host_goldens else []) + args.replace)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         print(f'error: {error}', file=sys.stderr)
         return 1
