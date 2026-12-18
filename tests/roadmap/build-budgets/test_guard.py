@@ -1721,6 +1721,24 @@ os._exit(0)
         self.assertFalse(early.my_turn())
         self.assertEqual(early.drain_tickets(), [merge.ticket])
 
+    def test_waiting_batch_yields_to_an_idle_workload_except_its_head(self):
+        batch = [self.part("batch") for _ in range(18)]
+        for part in batch:
+            part.publish_waiting()
+            part.line_up(True)
+        head = batch[0]
+        head.head_since = time.monotonic()
+        names = [part.in_line[0] for part in batch]
+        idle = self.part("idle")
+        self.assertTrue(self.take(idle))
+        self.assertEqual([p for p in batch if p.my_turn()], [head])
+        for part in batch:
+            part.line_up(part.my_turn())
+        self.assertTrue(idle.my_turn())
+        idle.release()
+        self.assertTrue(all(p.my_turn() for p in batch))
+        self.assertEqual([p.in_line[0] for p in batch], names)
+
     def test_queue_scan_stops_at_first_fresh_predecessor(self):
         first, second, last = (self.lock_admission() for _ in range(3))
         for admission in (first, second, last):
