@@ -5213,28 +5213,28 @@
         "kind": "check",
         "target": "tests/roadmap/threadsync-versions/check.sh"
       },
-      "block_sha256": "2e55501cdc448c5e0831073e0b8ebc897f9ecf8d24332bc075f791e7d14bc3d7"
+      "block_sha256": "106c49186907782a2d1bdcfacb607424f2d7a32394cc61852b059332933b3e14"
     },
     "tests/roadmap/threadsync-versions/mutations.py#unlock-drops-wake": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/threadsync-versions/check.sh"
       },
-      "block_sha256": "2e55501cdc448c5e0831073e0b8ebc897f9ecf8d24332bc075f791e7d14bc3d7"
+      "block_sha256": "106c49186907782a2d1bdcfacb607424f2d7a32394cc61852b059332933b3e14"
     },
     "tests/roadmap/threadsync-versions/mutations.py#wake-wrong-clamp": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/threadsync-versions/check.sh"
       },
-      "block_sha256": "2e55501cdc448c5e0831073e0b8ebc897f9ecf8d24332bc075f791e7d14bc3d7"
+      "block_sha256": "106c49186907782a2d1bdcfacb607424f2d7a32394cc61852b059332933b3e14"
     },
     "tests/roadmap/threadsync-versions/mutations.py#wake-wrong-op": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/threadsync-versions/check.sh"
       },
-      "block_sha256": "2e55501cdc448c5e0831073e0b8ebc897f9ecf8d24332bc075f791e7d14bc3d7"
+      "block_sha256": "106c49186907782a2d1bdcfacb607424f2d7a32394cc61852b059332933b3e14"
     },
     "tests/roadmap/try-pointers/lifetimes/mutations.py#payload-byte-index-moved": {
       "killed_by": {
