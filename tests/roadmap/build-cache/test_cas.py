@@ -250,15 +250,17 @@ class RegenTests(unittest.TestCase):
             args = ('floatops', version, 'x86_64-linux-gnu', 'baseline', out)
             with self.assertRaisesRegex(regen.Failed, 'no AIR'):
                 regen.export_example(*args)
-            functions.extend(['f__anon_1', 'f__anon_2'])
+            functions.extend(['f__anon_1', 'f__anon_1'])
             with self.assertRaisesRegex(regen.Failed, 'conflicting'):
                 regen.export_example(*args)
             self.assertFalse(out.exists())
-            functions.pop()
+            functions[1:] = ['f__anon_2', 'g__anon_1']
             regen.export_example(*args)
             with self.assertRaisesRegex(regen.Failed, 'already exists'):
                 regen.export_example(*args)
-            self.assertEqual(json.loads((out / 'f__anon_N.json').read_text())['name'], 'f__anon_1')
+            self.assertEqual(sorted(f.name for f in out.iterdir()),
+                             ['f__anon_1.json', 'f__anon_2.json', 'g__anon_N.json'])
+            self.assertEqual(json.loads((out / 'g__anon_N.json').read_text())['name'], 'g__anon_1')
 
     def test_every_step_has_a_scope_and_provenance_is_last(self):
         names = [s[0] for s in regen.STEPS]

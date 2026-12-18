@@ -484,18 +484,24 @@ def export_example(example, version, target, cpu, output):
              '-target', target, '-mcpu=' + cpu, source.relative_to(ROOT)], env=env)
         staged = Path(tmp) / 'staged'
         staged.mkdir()
-        for path in raw.glob('*.json'):
+        groups = {}
+        for path in sorted(raw.glob('*.json')):
             doc = json.loads(path.read_bytes())
             if (doc.get('zig_version') != version or not isinstance(doc.get('name'), str)
                     or not doc['name']):
                 raise Failed(f'invalid function or Zig version in {path.name}')
             identity = names.storage_name(doc['name'], doc)
             name = names.canonical_filename(names.IDENTITY_MARKER.sub(r'__\1_N', identity))
-            if names.HASHED_NAME.fullmatch(name):
-                name = names.canonical_filename(identity)
-            if (staged / name).exists():
-                raise Failed(f'conflicting normalized golden name {name}')
-            shutil.copyfile(path, staged / name)
+            groups.setdefault(name, []).append((identity, path))
+        for normalized, entries in groups.items():
+            # Keep each concrete instantiation when two functions normalize alike.
+            # Reserved hashes also bind the original (unnormalized) storage identity.
+            concrete = len(entries) > 1 or names.HASHED_NAME.fullmatch(normalized)
+            for identity, path in entries:
+                name = names.canonical_filename(identity) if concrete else normalized
+                if (staged / name).exists():
+                    raise Failed(f'conflicting golden identity {name}')
+                shutil.copyfile(path, staged / name)
         if not any(staged.iterdir()):
             raise Failed('example export produced no AIR')
         staged.rename(output)

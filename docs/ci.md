@@ -854,7 +854,8 @@ diff -qr tests/golden/0.17.1/floatops/air-linux-aarch64 "$scratch/air"
 ```
 
 The command uses the example's filters and the ReleaseSafe flags from `scripts/check.sh`.
-It refuses an existing destination, an empty export or a normalized name collision.
+It preserves distinct generic instantiations and refuses an existing destination,
+an empty export or duplicate storage identities.
 Review the target, profile and AIR differences before replacing the matching overlay.
 Then run the guarded `gen-integrity.py write --only floatops` and check the affected proofs.
 Cross-compiling AIR supplies no native execution evidence.
