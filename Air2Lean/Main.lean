@@ -5,8 +5,7 @@ import Air2Lean.Air.Anon
 import Air2Lean.Diagnose
 import Air2Lean.SourceMap
 import Air2Lean.ModuleSplit
-import Air2Lean.Revision
-import ZigLean
+import Air2Lean.RuntimeRevision
 import Air2Lean.Device
 import Air2Lean.Certificate
 import Air2Lean.CanonCertificate
@@ -39,9 +38,6 @@ namespace Air2Lean
 
 /-- The sources this CLI was built from (`Air2Lean/Revision.lean`). -/
 def translator : Revision.Translator := translator_revision%
-
-/-- The runtime (`ZigLean`) this CLI was built against (`Air2Lean/Revision.lean`). -/
-def runtime : Revision.Translator := runtime_revision%
 
 def usage : String :=
   "usage: air2lean <air-dir> -o <out.lean> --namespace <Ns> [--prefix <p>] " ++
