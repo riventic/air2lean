@@ -91,7 +91,8 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
       'getGlobal|global alias has unresolved or cyclic symbolic storage provenance' \
       'eraseError|a pointer cast has unresolved or cyclic symbolic storage provenance' \
       'errorHandle|an escaping, arithmetic or unresolved pointer alias into an error-bearing global' \
-      'errorAddr|would erase symbolic error storage'; do
+      'errorAddr|an escaping, arithmetic or unresolved pointer alias into an error-bearing global' \
+      'errorEq|would erase symbolic error storage'; do
     name=${spec%%|*} expected=${spec#*|}
     mkdir -p "$work/reject-$version-$name"
     cp "$here/air-reject/$version/reject.$name.json" "$work/reject-$version-$name/"
@@ -213,4 +214,4 @@ for name in futBytes futPending futRecord futSibling control controlNested; do
   done
 done
 python3 -B "$here/negatives.py" "$translator"
-echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt), 13 compiler rejections per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 6 rejections, 18 unreadable rows and 8 controls per version) and Io.Future (0.16.0, both allocator models: 8 unreadable rows and 4 controls; 0.17.1: 12 rejections), and the negatives per version"
+echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt), 17 compiler rejections per version and the literal pointer transcript, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 6 rejections, 18 unreadable rows and 8 controls per version) and Io.Future (0.16.0, both allocator models: 8 unreadable rows and 4 controls; 0.17.1: 12 rejections), and the negatives per version"

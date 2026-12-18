@@ -36,16 +36,19 @@ comptime {
     _ = &fromInt;
     _ = &errorHandle;
     _ = &errorAddr;
+    _ = &errorEq;
 }
 
-// A handle constant of a global that can hold an error value: the bytes behind the handle would
-// lose their symbolic errors, as for `*anyopaque` (a constant of an error-free global is in the
-// subset: literal_ptrs.zig). Returned, it is an escaping alias of an error-bearing global;
-// used in place (its address), the constant itself is rejected (`checkGlobalAliasAt`).
+// Returning an opaque pointer to an error-bearing global or taking its address as an
+// integer fails the escape check. Equality with another handle does neither, so the
+// constant itself reaches checkGlobalAliasAt.
 var failing: anyerror!u32 = 5;
 const failing_handle: *Handle = @ptrCast(&failing);
 pub noinline fn errorHandle() *Handle {
     return failing_handle;
+}
+pub noinline fn errorEq(h: *Handle) bool {
+    return h == failing_handle;
 }
 pub noinline fn errorAddr() usize {
     return @intFromPtr(failing_handle);
