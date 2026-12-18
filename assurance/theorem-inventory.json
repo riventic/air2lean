@@ -658,16 +658,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e4683e2233c358ba6da1f99f9f9c3b03604463e5",
+        "head": "590acee60e1aa9d061fd558316659dbf3987bb84",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-18T05:37:02.431699+00:00",
-      "elapsed_seconds": 0.171,
+      "started_utc": "2026-12-18T05:45:07.747187+00:00",
+      "elapsed_seconds": 0.311,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "06463f9e2033eae9336b321fbd1f082c1efe21303dd1dc6752a94ff825dc16ec",
+      "log_sha256": "95cf0b1d3ecf2222fc95c3ec4336bc1c16518fb19ed1b162a20d301d29be293d",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Atomics.MessagePassing",
@@ -1009,16 +1009,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e4683e2233c358ba6da1f99f9f9c3b03604463e5",
+        "head": "590acee60e1aa9d061fd558316659dbf3987bb84",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-18T05:37:29.246104+00:00",
-      "elapsed_seconds": 7.425,
+      "started_utc": "2026-12-18T05:45:36.118579+00:00",
+      "elapsed_seconds": 11.331,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "384fb1210508fc305462f1b05c44296055c488692773239fe3e94c17df5b0297",
+      "log_sha256": "169da1256832a99a3b73238b9dc2170669a31a706577f5195c0f7b3e3c51c782",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -1055,16 +1055,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e4683e2233c358ba6da1f99f9f9c3b03604463e5",
+        "head": "590acee60e1aa9d061fd558316659dbf3987bb84",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-18T05:37:37.804590+00:00",
-      "elapsed_seconds": 8.466,
+      "started_utc": "2026-12-18T05:45:48.749668+00:00",
+      "elapsed_seconds": 15.777,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "c45bb10b4ace6c5859d8b119f6896cf4913be3a3a92907dec02e8f7c7a27a760",
+      "log_sha256": "20c1de575dde996deb8d9ed92dc310c1eca201c51463177b796873c1313e10f6",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -1106,16 +1106,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e4683e2233c358ba6da1f99f9f9c3b03604463e5",
+        "head": "590acee60e1aa9d061fd558316659dbf3987bb84",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-18T05:37:47.398092+00:00",
-      "elapsed_seconds": 43.832,
+      "started_utc": "2026-12-18T05:46:05.697286+00:00",
+      "elapsed_seconds": 53.314,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "239779f7f1ac00f14db991491ed6e6c3270ef3a35580a63ebd432f923b1aa5e5",
+      "log_sha256": "325429b7c8e0973b2279525c0970ea08b039b71097fd1c4d9eb0358378b64ddf",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs",
@@ -1222,16 +1222,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e4683e2233c358ba6da1f99f9f9c3b03604463e5",
+        "head": "590acee60e1aa9d061fd558316659dbf3987bb84",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-18T05:38:33.228596+00:00",
-      "elapsed_seconds": 17.319,
+      "started_utc": "2026-12-18T05:47:01.093236+00:00",
+      "elapsed_seconds": 24.624,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "b002dc995ecdcc52ae63c2ea24aee257ed4b4e6687acaa2d619cd00d128e9bb4",
+      "log_sha256": "c6381b5e8f863dfb263e5a814796302e5dedddc145c6ce7ee37ca232860b5933",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Atomics.MessagePassing",
@@ -1293,16 +1293,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e4683e2233c358ba6da1f99f9f9c3b03604463e5",
+        "head": "590acee60e1aa9d061fd558316659dbf3987bb84",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-18T05:38:53.169469+00:00",
-      "elapsed_seconds": 43.926,
+      "started_utc": "2026-12-18T05:47:28.502609+00:00",
+      "elapsed_seconds": 55.694,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "8525c8bdcc423edc2f1a1cf5dbdfd3346279351ba2e01027401ad677366a08d4",
+      "log_sha256": "4a057d22a8a9f0f8849c3596f71fbab110e332306fde2fead50e0725fb371284",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs",
@@ -1399,16 +1399,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e4683e2233c358ba6da1f99f9f9c3b03604463e5",
+        "head": "590acee60e1aa9d061fd558316659dbf3987bb84",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-18T05:39:39.132435+00:00",
-      "elapsed_seconds": 8.311,
+      "started_utc": "2026-12-18T05:48:26.368355+00:00",
+      "elapsed_seconds": 14.97,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "0632f874bd122ee8a66fa659181ac6f291fd33a3c0fe1d6d8ba8a7052d4c5161",
+      "log_sha256": "49469cc9d8abba15d920a27490376c1a2451e14e3965f728c6fd9a30c6253974",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -1445,16 +1445,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e4683e2233c358ba6da1f99f9f9c3b03604463e5",
+        "head": "590acee60e1aa9d061fd558316659dbf3987bb84",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-18T05:39:48.579973+00:00",
-      "elapsed_seconds": 8.294,
+      "started_utc": "2026-12-18T05:48:42.568795+00:00",
+      "elapsed_seconds": 14.71,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "d323e4bbb95076a122048aab30befeb852444ca6c4925b7209ef1f1fecfa76a9",
+      "log_sha256": "45a5c6c559767b0d9c6924f8ece4cd2d763e3262ca37c5fd6a29adc49fe00606",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -1491,16 +1491,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e4683e2233c358ba6da1f99f9f9c3b03604463e5",
+        "head": "590acee60e1aa9d061fd558316659dbf3987bb84",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-18T05:39:58.010349+00:00",
-      "elapsed_seconds": 7.498,
+      "started_utc": "2026-12-18T05:48:58.495676+00:00",
+      "elapsed_seconds": 14.207,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "e704e64b8666cfec222e261658a0bc51334b928b78c12634a704aca1d67fc768",
+      "log_sha256": "ef3401ac5e024c38c1551fdd144acb6386f01843f1e7d90e32a9afbd1ea7264a",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
@@ -1542,16 +1542,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e4683e2233c358ba6da1f99f9f9c3b03604463e5",
+        "head": "590acee60e1aa9d061fd558316659dbf3987bb84",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-18T05:40:06.631882+00:00",
-      "elapsed_seconds": 26.784,
+      "started_utc": "2026-12-18T05:49:13.927492+00:00",
+      "elapsed_seconds": 36.466,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "ef77ebff2251ebf9ed3ff1177841053f113a2ec8d589851839283bca59cd077e",
+      "log_sha256": "5ad998cb0bd2bcc02c8c0db205cc7f2c90bf1db2ae7a27f97ee2f1e212958190",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs",
@@ -1602,16 +1602,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "e4683e2233c358ba6da1f99f9f9c3b03604463e5",
+        "head": "590acee60e1aa9d061fd558316659dbf3987bb84",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-18T05:40:35.553659+00:00",
-      "elapsed_seconds": 7.503,
+      "started_utc": "2026-12-18T05:49:52.776816+00:00",
+      "elapsed_seconds": 16.112,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "cd3b6edaae698dbaf7653cf6248bed911487d01c8b883a57dae7f4a3ec463db8",
+      "log_sha256": "e9915d5b45a8b301eb62cd2930bebe5dafc974f5e2b72aa0c443f5089eba81de",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Floatops.Proofs"
