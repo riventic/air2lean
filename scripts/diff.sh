@@ -157,6 +157,14 @@ export repo_root zig_bin optimize backend_flag target_flags
 
 native_dir=${build_only:-${AIR2LEAN_DIFF_PREBUILT:-}}
 build_dir=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-diff.XXXXXX")
+# Use the same SDK discovery as the patched compiler and the local fixture runner.
+# Older Zig cannot link against the current macOS SDK discovered through xcrun.
+if [ "$(uname -s)" = Darwin ] && [[ "$zig_version" = 0.14.1 || "$zig_version" = 0.15.2 ]]; then
+  mkdir "$build_dir/no-xcrun"
+  printf '#!/bin/sh\nexit 1\n' > "$build_dir/no-xcrun/xcrun"
+  chmod +x "$build_dir/no-xcrun/xcrun"
+  export PATH="$build_dir/no-xcrun:$PATH"
+fi
 if [ -z "$native_dir" ]; then native_dir=$build_dir; fi
 export native_dir
 # What the native side was built with. A prebuilt native side records it (`--build-only`) and

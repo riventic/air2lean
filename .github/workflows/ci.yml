@@ -1285,6 +1285,8 @@ jobs:
           lake build ZigLean.Sep.Full.Res ZigLean.Sep.Full.Disjoint ZigLean.Sep.Full.Triple ZigLean.Sep.Full.Atomic ZigLean.Sep.Full.Block ZigLean.Sep.Full.Logic ZigLean.Sep.Full.AllocSpec ZigLean.Sep.Full.Tame ZigLean.Sep.Full.AtomicPtr ZigLean.Sep.Full.Seq ZigLean.Sep.Full.Conc ZigLean.Sep.Full.AtomicRules ZigLean.Sep.Full.Ghost ZigLean.Sep.Full.Extent ZigLean.Sep.Full.Ops ZigLean.Sep.Full.Mmap ZigLean.Sep.Full.Claims ZigLean.Sep.Full.Const ZigLean.Sep.Full.Dispatch ZigLean.Sep.Full.AutoAttr ZigLean.Sep.Full.AutoRules ZigLean.Sep.Full.Auto ZigLean.Sep.Full.AutoClaims ZigLean.Sep.Full.Thread ZigLean.Sep.Full.ThreadStep ZigLean.Sep.Full.ThreadOwned ZigLean.Sep.Full.ThreadCall ZigLean.Sep.Full.Local ZigLean.Sep.Full.ThreadFacts ZigLean.Sep.Full.ThreadSpawn ZigLean.Sep.Full.ThreadRest ZigLean.Sep.Full.LockWord ZigLean.Sep.Full.Lock ZigLean.Sep.Full.LockRules ZigLean.Sep.Full.Mutex ZigLean.Sep.Full.IoMutex ZigLean.Sep.Full.Word ZigLean.Sep.Full.WordRules ZigLean.Sep.Full.Event ZigLean.Sep.Full.Cond ZigLean.Sep.Full.Loop ZigLean.Sep.Full.Init ZigLean.Sep.Full.Region ZigLean.Sep.Full.Wrappers ZigLean.Sep.Full.Typed ZigLean.Sep.Full.AutoWP Proofs.Iogroup.Gen ZigLean.Conc.Returns ZigLean.Conc.RunInv ZigLean.External 2>&1 | tee "$RUNNER_TEMP/sep-full/build.log"
           # The general symbolic executor fsym on library-only examples (its large user: alloc-fba).
           bash tests/roadmap/sep-auto/check.sh 2>&1 | tee "$RUNNER_TEMP/sep-full/sep-auto.log"
+          # P08: a residual goal's AIR instruction and Zig line (docs/counterexamples.md §Residual goals).
+          bash tests/roadmap/residual-sites/check.sh 2>&1 | tee "$RUNNER_TEMP/sep-full/residual-sites.log"
           # One proof logic (docs/proof-framework.md): strength harness, start memory, loops, blocks.
           bash tests/roadmap/one-logic/check.sh 2>&1 | tee "$RUNNER_TEMP/sep-full/one-logic.log"
           # Atomic tags are constraints: the exact-tag counterexample and the plain-bytes rule.
@@ -1883,6 +1885,7 @@ jobs:
           bash tests/roadmap/packed-casts/check.sh
           bash tests/roadmap/nan-bits/check.sh
           bash tests/roadmap/tuple-memory/check.sh
+          bash tests/roadmap/union-field-write/check.sh
           bash tests/roadmap/enc-exactness/check.sh
           bash tests/roadmap/try-pointers/lifetimes/check.sh
           bash tests/roadmap/big-endian/concurrency.sh
@@ -1958,6 +1961,7 @@ jobs:
           bash tests/roadmap/packed-casts/check.sh --compile-errors '${{ matrix.zig }}'
           bash tests/roadmap/nan-bits/check.sh --native '${{ matrix.zig }}'
           bash tests/roadmap/tuple-memory/check.sh --native '${{ matrix.zig }}'
+          bash tests/roadmap/union-field-write/check.sh --native '${{ matrix.zig }}'
           bash tests/roadmap/enc-exactness/check.sh --native '${{ matrix.zig }}'
           bash tests/roadmap/packed-fields/compiler.sh --native-linux
           bash tests/roadmap/try-pointers/lifetimes/check.sh --native '${{ matrix.zig }}'

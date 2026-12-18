@@ -123,9 +123,12 @@ partial def lineMap (ids : Std.HashMap Nat Nat) (body : Array Json)
       (nestedBodies inst).foldl (fun st nested => lineMap ids nested st) (line, acc)
 
 /-- One function's sidecar entry. `doc` is the AIR file after generic renumbering.
-`proofApi` is the `--proof-api` lemma-name index (`proofLemmaIndex`), if any. -/
-def record (doc : Json) (airName airFile definition : String) (proofApi : Option Json) :
-    Json :=
+`proofApi` is the `--proof-api` lemma-name index (`proofLemmaIndex`), if any. `locals` is the
+emitted locals structure (in `namespace`), `sites` the location of every instruction the
+generated Lean names (`Diagnostics.siteTable`): an `fsym` report names a residual's command by
+both (`docs/counterexamples.md` §Residual goals). -/
+def record (doc : Json) (airName airFile definition : String) (proofApi : Option Json)
+    (locals : String) (sites : Json) : Json :=
   let body := arrayField doc "body"
   let order := canonicalIds body
   let ids : Std.HashMap Nat Nat := order.foldl (init := {}) fun m id =>
@@ -140,6 +143,6 @@ def record (doc : Json) (airName airFile definition : String) (proofApi : Option
   Json.mkObj [("source", .str source), ("air_name", .str airName), ("air_file", .str airFile),
     ("definition", .str definition), ("proof_api", api),
     ("callees", .arr (referenced.map Json.str)), ("canonical", canonical),
-    ("lines", .arr (lineMap ids body).2)]
+    ("lines", .arr (lineMap ids body).2), ("locals", .str locals), ("sites", sites)]
 
 end Air2Lean.SourceMap

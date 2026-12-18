@@ -1778,15 +1778,14 @@ def panicTablesAgree : Bool := ["integerOverflow", "integerOutOfBounds", "intege
 end SemArms
 
 def main : IO Unit := do
+  let results := SemArms.checks.map fun check =>
+    (check.name, decide (SemArms.outcome check.run = check.want))
+  let results := results ++ [("panic.tables.agree", SemArms.panicTablesAgree)]
   let mut failed := 0
-  for check in SemArms.checks do
-    if SemArms.outcome check.run = check.want then IO.println s!"check ok {check.name}"
+  for (name, passed) in results do
+    if passed then IO.println s!"check ok {name}"
     else
       failed := failed + 1
-      IO.println s!"check FAILED {check.name}"
-  if SemArms.panicTablesAgree then IO.println "check ok panic.tables.agree"
-  else
-    failed := failed + 1
-    IO.println "check FAILED panic.tables.agree"
-  IO.println s!"checks: {SemArms.checks.length}, failed: {failed}"
+      IO.println s!"check FAILED {name}"
+  IO.println s!"checks: {results.length}, failed: {failed}"
   if failed != 0 then throw (IO.userError s!"{failed} interpreter-arm checks failed")
