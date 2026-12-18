@@ -144,7 +144,9 @@ Schemas 1–11 predate the table and keep the historical reader (absent flags de
 exports: `scripts/normalize-air.py` treats `"address_space": "generic"` like an absent field.
 
 **Build-mode admission.** Only the build mode and backend pairs that
-[build-modes.md](build-modes.md) qualifies (`ReleaseSafe` with `stage2_llvm`) are translated
+[build-modes.md](build-modes.md) qualifies (`ReleaseSafe` with `stage2_llvm`; `ReleaseSafe`
+with `stage2_x86_64` at the versions and target of its native records,
+`BuildProfile.qualifiedBuilds`) are translated
 by default. Any other profile needs `--allow-unqualified-build-mode`; the generated header's
 `-- air2lean-profile:` record then carries `"admission": "unqualified-build-mode"`, which the
 check reports and proof receipts copy with the rest of the header. `--assume-no-libc`
