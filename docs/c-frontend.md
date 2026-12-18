@@ -411,8 +411,9 @@ Closed since the 0.16.0 baseline:
   conversion at the binding (§libc boundary, maintainer decision 2026-11-25): `strcmp`,
   `strchr`, `malloc`, `calloc`, `free` and `realloc` bind (`tests/roadmap/extern-abi`). What
   still keeps `libc_string`, `malloc_vec` and `libc_stdlib` out is G1b above.
-* **G2 (Zig 0.17.1 casts of an optional pointer).** `--allocator-model translated` admits
-  `?*anyopaque` ↔ `[*c]T` for error-free pointees (`memcpy_loops`); the self-referential struct
+* **G2 (Zig 0.17.1 casts of an optional pointer).** Both allocator models admit
+  `?*anyopaque` ↔ `[*c]T` for every pointee (`memcpy_loops`; the opaque round trip,
+  [audit](architecture-audit/2026-12-17-error-storage-cast-rules.md)); the self-referential struct
   cast (`linked_list`) translates in both modes; Zig 0.17.1's `int_from_ptr`/`ptr_cast` of
   `?*T` get the cast rules of the ≤0.16 `bitcast` (`casts`).
 * **G3 (Zig 0.16.0 `p.*.f[i]`).** Not in 0.17.1.
@@ -494,7 +495,7 @@ that differ before their end does not fail natively, but the model says `.illega
 into an object that does not exist is `.illegal`, as its address is (`ptrAddr`).
 
 Only pointers are converted, and only when the pointees are compatible (or both free of error
-storage, as the translated allocator model admits for `?*anyopaque` ↔ `[*c]T`). Everything else
+storage, `abiErrorFree` in `Air2Lean/Check.lean`). Everything else
 stays rejected with `CALLEE_EXTERN_UNBOUND`, naming the symbol, the definition, the position
 and the reason:
 

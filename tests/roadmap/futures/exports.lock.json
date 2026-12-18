@@ -1,16 +1,18 @@
 {
   "air_sha256": {
-    "air/0.16.0/futures.awaitError.json": "b7b2795f5360953e8ab303dd33ea4d3dadb1805f700fbdc3953026c6653138d3",
-    "air/0.16.0/futures.awaitOwned.json": "0dd812ae3dccb3a3e9165a511d3ee362aeaf39881440392d9bcac304daecd8ab",
-    "air/0.16.0/futures.awaitTwice.json": "993b93d8147724873736683ce15ee732238a9809899e7c9a78ca5fcd597412a8",
-    "air/0.16.0/futures.awaitValue.json": "f08eba7d646e3660b2511f0d8bb0a0c5c2a937a1d7ab8daad62fe245643de0cf",
-    "air/0.16.0/futures.cancelValue.json": "20046753b7de1352efb622ed1594a8799a8e22e9ed0cb5e75f53332355591e4c",
-    "air/0.16.0/futures.cancellable.json": "ec9c2e6b01824d655245fce97f5ace9d6ad3f0f705bf08608bf52acbaa0b10a1",
+    "air/0.16.0/futures.awaitError.json": "892f5e508095f89538fc141f35447132d82d8b533671f0bb02cbe62252f0b60e",
+    "air/0.16.0/futures.awaitOwned.json": "1d143512d27158fbc3011ac16c0eed89aee3712f362c2e4a4ae8f9dfc643732f",
+    "air/0.16.0/futures.awaitPair.json": "e979100058260a6f2e2c1b1585bbfc47c69bfd785026ca95ebb8c2b4b29d7528",
+    "air/0.16.0/futures.awaitTwice.json": "255ed90b1f6c2d9559055cc1de50038539a7cc6c6d060949151506bc9fd26a7b",
+    "air/0.16.0/futures.awaitValue.json": "b50462e1738bf930e299b7d962f636f66410c16bf1391344f92e4c5f7b958a84",
+    "air/0.16.0/futures.cancelValue.json": "ab8b118783f7ddd9c8c7e47b72e08480a8e5328b5f16da77771927d945432f9b",
+    "air/0.16.0/futures.cancellable.json": "820b95391a4a37722f76a101a40aea778a58419d05f74a4d4584fc7abafbfd05",
     "air/0.16.0/futures.checked.json": "8becb4a2d0182da9a63d8d6a9b9f2b5807d7e2485d0f462d65ef3f61648b49ff",
     "air/0.16.0/futures.fill.json": "df6848d30b2bab851a70693aa9e4141acee5cabbc5c971d6774b80e35ce4154d",
     "air/0.16.0/futures.square.json": "110bdb37f7b340ebf79de22468c3369e4e6412b3ebd16c2cf3474834da6ed46e",
     "air/0.17.1/futures.awaitError.json": "c6ab47e80997288c3f4c49bff827a7ad92247055563b463df6c46526dc46cc0f",
     "air/0.17.1/futures.awaitOwned.json": "18834bbf63609bcdc78b69ecf98c8b7c8369fd89f64a14bcb0944eec18b3981b",
+    "air/0.17.1/futures.awaitPair.json": "3c03f97d499d30ee2d21f1a99d15b510e6540d1dabdbcb8dff0b6d7f384439df",
     "air/0.17.1/futures.awaitTwice.json": "8e07a3ae771db2e2cd8eb11b0bad170eb232a5b372677ca0ce52d637190cf57b",
     "air/0.17.1/futures.awaitValue.json": "1b8af7da864b046d306c2a06eb9896bc6413b9cf962c9e3568f465f7db5a856c",
     "air/0.17.1/futures.cancelValue.json": "aa406a8257fc4b8151281495ee5c19e3ba592a98130db62196664036a9369e4b",
@@ -26,7 +28,7 @@
   "manifest_sha256": "055be124f185e19fe793826bbb87cb3685bf1f4861fc737bd59012c0b3bfc6a6",
   "schema": 1,
   "sources_sha256": {
-    "futures.zig": "6d5eb8deae11df96c6776566f00f9a9d10aed11d60af6032f49353e0fcdacc8e",
-    "native.zig": "53e4c04fc760ccacae79d843972707f1bb1fbd581cab76544b25f444dd019d54"
+    "futures.zig": "326fc296bb2f9b5e08a8a6c491a8fc855e3540ed09b29da6ddcfc82fd0d049f8",
+    "native.zig": "86e2ae0c69864893a7e9c1c22a1d759534645da45bb61add44a055ee6b80b94e"
   }
 }

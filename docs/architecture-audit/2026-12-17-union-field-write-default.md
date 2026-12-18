@@ -97,16 +97,16 @@ second write model for the mixed shapes memory already covers (a packed struct i
   docstring (`ZigLean/Mem/Basic.lean`) and the function-pointer paragraph of
   `docs/generated-code.md` (the 1-byte function block, L11). Neither changes.
 
-## Follow-up for PR #1171
+## Opaque pointer recovery
 
-#1171 (`d4a738735`) rejects recovering from an opaque pointer a pointee that reaches a bare
-union (`Check.lean`, the pointer-cast arm of `checkOp`: `let bareUnion := castReach … (.union _ _
-none _)` and `if fromOpaque && bareUnion != some false then cx.fail … "recovering a pointer that
-reaches a bare (extern, packed or untagged) union from an opaque pointer …"`). With this fix that
-check is removable (keep `castReach`, which `castErrorCapability` uses). Its controls in
-`tests/roadmap/opaque-pointers/Checker.lean`, the casts `(5, 45)`, `(2, 45)` and `(5, 47)`
-(`*anyopaque` and the other opaque source to `*U` and to `*Holder`), flip from rejected to
-admitted (`(ptrCast model s d).isOk`), next to the controls `(45, 5)`, `(47, 5)` that are
-admitted already. The finding's error-union case (`var c = u.*; c.s.a = v; u.* = c` over an
-`anyerror!u32` holding an error) then becomes a fixture row: on this branch the cast is rejected
-before the write ("a pointer cast has unresolved or cyclic symbolic storage provenance").
+The [opaque round trip](2026-12-17-error-storage-cast-rules.md) can expose an
+`anyerror!u32` holding an error through a union pointer. Copying that union, writing
+a field of the copy and storing it back (`var c = u.*; c.s.a = v; u.* = c`) must preserve
+the error bytes outside the field. The store rule above applies equally to recovered
+pointers. The controls in `tests/roadmap/opaque-pointers/Checker.lean` admit recovery
+through both `*anyopaque` and a user-defined opaque pointer, including a struct holding
+a union pointer and fields with padding or invalid bit patterns.
+
+The [union fixture](../../tests/roadmap/union-field-write/README.md) exercises the
+store through `errorKept`. Its `errorKept_busy` theorem checks that the original
+error survives the write for each supported Zig version.
