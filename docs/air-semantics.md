@@ -967,6 +967,10 @@ translation of its golden AIR (`tests/golden/<ex>/air`); the certificate is comm
 `Proofs/<Ex>/AirCert.lean` and CI checks that it is current and kernel-checks it. `layout`,
 `threadsync` and `floatops` are not covered: their committed `Gen.lean` comes from other AIR.
 
+Run `scripts/regen.sh --pr --only aircert --no-commit` after refreshing the goldens.
+The certificate checks read the profile embedded in each schema-12 golden.
+Only the separate schema-11 fixtures need the explicit legacy profile.
+
 | Example | Certified | Theorem |
 |---|---|---|
 | `basic` | `scale`, `clampAdd`, `absDiff`, `tardiness`, `classify`; `sum` (a slice parameter, a loop in `Zig.M`) | `_run`; `sum`: `_view`, `_step` up to reads |

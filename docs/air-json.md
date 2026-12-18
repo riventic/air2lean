@@ -97,7 +97,7 @@ contract in prose.
 | Object | Required keys | Optional keys |
 |---|---|---|
 | file | `schema`, `zig_version`, `target_endian`, `profile`, `name`, `params`, `noalias`, `ret`, `body`, `types` | `globals`, `module`¹, `src`, `instance_key`, `export`, `externs`, `unchecked_ib`, `err_trace` or `err_trace_unresolved: true` (§Error return trace) |
-| `profile` | all fields of the example above ([profiles](profiles.md)) | — |
+| `profile` | All [profile fields](profiles.md) shown above except the two linkage fields | Older exports may omit `link_libc` or `link_mode`. The checker requires both for opaque math calls. |
 | every type | `k` | `abi_size`, `abi_align` |
 | `int` / `float` | `signed`, `bits` / `bits` | — |
 | `ptr` | `size` (`one`, `many`, `slice`, `c`), `const`, `child`, `volatile`, `allowzero`, `address_space`, `sentinel`, `host_size` | `ptr_align`, `sentinel_byte`, `bit_offset`, `vector_index` |
