@@ -905,10 +905,12 @@ itself, before any unit and in its guard. A full run builds every library in one
 `scripts/fixtures.py build`. With `--only`, the runner selects libraries whose `srcDir`
 contains a selected check or falls under its directory. It includes other libraries
 named by literal `fixtures.py build` commands, and Lake builds their imports.
-Dynamic build arguments trigger a full package build.
-An unresolved check, an unmapped fixture-package script or an empty selection of libraries
-falls back to the full package. The runner lists its selection in `progress.txt` and still
-fails if a check changes shared build outputs. In an
+When all selected checks are standalone, the runner skips the fixture package. For example,
+`env-boundaries` uses `fixtures.py instance` to compare source substitutions and builds its own
+translations in a temporary directory. The root Lean build and translator are still prerequisites.
+Dynamic build arguments, unresolved checks and unmapped fixture-package commands fall back to
+the full package. The runner lists its selection in `progress.txt`, prepares the assurance
+extractor and fails if a check changes shared build outputs, including on standalone runs. In an
 elastic admission Lake runs up to `--build-lean-threads` Lean processes of that build at once (the
 full build's `--lean-threads`, defaulting to [available workers](build-budgets.md#elastic-workloads)), each a sub-admission charged its module's
 measured peak; the units' own Lake keeps `--lean-threads` (1). Until 2026-11-24 the package was
