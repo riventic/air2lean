@@ -77,8 +77,9 @@ and fixture unit holds slots of its own, charged its measured need, only while i
 - Backfill: a head that holds all the free slots and waits for running workloads to free the
   rest leaves the machine partly idle. On the remote build host (2026-11-03), 11-slot heads
   waited up to 20 minutes while 18 GB were unused. So a head short of its slots holds only a
-  reservation: ceil(weight x waited / `--backfill-ramp`) slots, where `waited` counts from when
-  it first became the head (a head that gave the queue to a ticket goes on from there). The
+  reservation of ceil(weight × waited / `--backfill-ramp`) slots. The wait includes time in
+  line behind earlier jobs, after clearing the workspace and elastic capacity checks. Only the
+  head reserves slots. It keeps its original start time if it yields to a ticket. The
   ramp is 900 s by default, and after it the head holds every slot it needs. The head publishes in `<lock>.d/heads/`, flock-held, the part of its reservation that
   it does not hold yet (`unmet`) and the slots it still lacks (`need`). A normal guard waiting
   behind the head, with no drain ticket queued, may run ahead in what is left.
