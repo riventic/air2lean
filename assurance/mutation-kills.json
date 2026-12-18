@@ -167,7 +167,7 @@
         "kind": "diff",
         "target": "layout"
       },
-      "block_sha256": "2c8c9c20812fc59141cde075c9a31b790bb9da75e1545e080390cc25b8f149f9"
+      "block_sha256": "819fa5fbee4d86ff43fbb766ced49aa968f467aceeb0ffd387f0e422ffaee62c"
     },
     "ax": {
       "killed_by": {
@@ -323,6 +323,20 @@
       },
       "block_sha256": "2cedf87bae4be8a55f889b02bca57965adafee56a141ef9e52576db0219714cf"
     },
+    "tests/roadmap/aarch64-abi/outline_mutants.py#float-align-cap-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aarch64-abi/test_float_align.py"
+      },
+      "block_sha256": "c309794432e4c86b2773e1f03b3c5ed0682450a10f7f5242b717aba98389eace"
+    },
+    "tests/roadmap/aarch64-abi/outline_mutants.py#float-align8-every-version": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/aarch64-abi/test_float_align.py"
+      },
+      "block_sha256": "c309794432e4c86b2773e1f03b3c5ed0682450a10f7f5242b717aba98389eace"
+    },
     "tests/roadmap/aarch64-abi/outline_mutants.py#outline-atomic-ignores-features": {
       "killed_by": {
         "kind": "check",
@@ -342,7 +356,7 @@
         "kind": "check",
         "target": "tests/roadmap/aarch64-abi/test_outline_atomics.py"
       },
-      "block_sha256": "6e902a5c05714844f4899e73f31159bc9eb9a2a1ddc4a45c1bde5fde5bcd0af3"
+      "block_sha256": "c309794432e4c86b2773e1f03b3c5ed0682450a10f7f5242b717aba98389eace"
     },
     "tests/roadmap/aarch64-abi/outline_mutants.py#sc-load16-ignores-features": {
       "killed_by": {
