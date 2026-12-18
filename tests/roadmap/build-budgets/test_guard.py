@@ -1721,6 +1721,20 @@ os._exit(0)
         self.assertFalse(early.my_turn())
         self.assertEqual(early.drain_tickets(), [merge.ticket])
 
+    def test_queue_scan_stops_at_first_fresh_predecessor(self):
+        first, second, last = (self.lock_admission() for _ in range(3))
+        for admission in (first, second, last):
+            admission.line_up(True)
+        with mock.patch.object(guard.json, "loads", wraps=guard.json.loads) as decode:
+            self.assertFalse(last.first_in_line())
+            self.assertEqual(decode.call_count, 1)
+            os.utime(first.lined_up / first.in_line[0], (1, 1))
+            decode.reset_mock()
+            self.assertFalse(last.first_in_line())
+            self.assertEqual(decode.call_count, 2)
+        second.leave_line()
+        self.assertTrue(last.first_in_line())
+
     def test_normal_guards_take_the_queue_in_arrival_order(self):
         # A lane job waits in the queue loop; the part of an elastic workload comes after it.
         # However often the part polls, the queue is the lane job's first. A guard waiting for
