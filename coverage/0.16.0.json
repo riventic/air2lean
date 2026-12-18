@@ -42645,13 +42645,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "setUnionTag: unions (stage 4)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -42721,13 +42719,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "unionTag: unions (stage 4)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -47758,13 +47754,11 @@
         ]
       },
       "semantics": {
-        "status": "outside-fragment",
+        "status": "interpreted",
         "paths": [
           "Air2Lean/Sem.lean"
         ],
-        "reasons": [
-          "unionInit: unions (stage 4)"
-        ]
+        "reasons": []
       },
       "emission": {
         "status": "dispatch-arm",
@@ -49940,14 +49934,14 @@
     },
     "translation": {
       "Air2Lean/Air/Anon.lean": "86ccf3934ac549d2a86a85af5e9449e60936642251f23ed0b81d7b2b874f4a77",
-      "Air2Lean/Air/Canon.lean": "65d8e52c8eab4e0fa5ed83da51e3eeeba82db6016cded048e354f14b94d1c1af",
+      "Air2Lean/Air/Canon.lean": "a33bef2f9fa239090747d8d804ad671e06eb407767bb8da5214a5c39fb5d07b3",
       "Air2Lean/Air/Compat.lean": "cf6b09aebd7f8b0baa6aaf078c0ac384075341cb2ac3b57154370496fdac55f7",
       "Air2Lean/Air/Dialect.lean": "2a1b9731e1f7a0a6228c0499414e7008f139df925b205e925a7412a478703b60",
       "Air2Lean/Air/Effects.lean": "dce9c45d0d286bab399b6f7b9223d235172b553b0e76d28e8f8938e6db919356",
       "Air2Lean/Air/Identity.lean": "b0ff36293e7787cc8512e08b0860bf0a90a2a47fdd6bd8c5e24217a45e6e7cce",
       "Air2Lean/Air/Json.lean": "704dccff6eab0bdf12563b675805d012fe033c19308d1c4f020c14991626d487",
-      "Air2Lean/Air/Normalize.lean": "58911e07512c63f4e26cc5d2ae704964b31b4710a7fe6f385339ac929fe22754",
-      "Air2Lean/Air/Op.lean": "da739b3d6e509729e56a14a47f5a591ef19a2c106f481fccf3e037c54daba33a",
+      "Air2Lean/Air/Normalize.lean": "5da5a47e300c843d56da2c0809e6c138acecd2fe17a279fdcabbd5605f0740bc",
+      "Air2Lean/Air/Op.lean": "9dbf8d281e2b548d8b2f3b9f7b4ac1298e1bfbcb84aad39fd1f43df6688abeb4",
       "Air2Lean/Air/Profile.lean": "d83851f2f459b4680705c03aa0ac304f5ebc45d9219ab3a463dafa5c465c0233",
       "Air2Lean/Air/Schema.lean": "8de545a6f14e8af633f25b7416fff44c9fac540537eb5750bc85c3a698c3f94f",
       "Air2Lean/Air/StrictJson.lean": "07d2196f6e0896e9b21ba7786bcbff3e3d92b393b27546bcc4a4e3c013673616",
@@ -49957,40 +49951,40 @@
       "Air2Lean/AsmIsa.lean": "97f6c7a6c0ca65a7618b041bfeeda80ec799b21af95442effed95e6dff3d1596",
       "Air2Lean/BitCast.lean": "25afef05300c7134f86cbf8fbe5bf510d952432d470cf3bfc262d1a64f0f80c7",
       "Air2Lean/CanonBoolOps.lean": "e9d4b80cacab434e9fe0780f151a49e3a9cc4b7a35d238238ff8847075cdfff2",
-      "Air2Lean/CanonCertificate.lean": "860d7b72eb73bb328844111370f4409b0ced72edd91c5c41850c19b954494f76",
+      "Air2Lean/CanonCertificate.lean": "753a33e9c62cce0293683b1923ff6256987e4572a9a8e874de05b80f2fd2a9de",
       "Air2Lean/CanonDupCheck.lean": "817dda2f0eb794d666dd3062e379d922faf339df233fb6edd2f21be8ad7bc840",
       "Air2Lean/CanonSem.lean": "a42d8282e7ab53f929901ea9ac76434152db0d8f3645fa25bec5f1bbf53a6a60",
-      "Air2Lean/Certificate.lean": "3c2a8c49e438815f2ecca753a94ad428a1d8305db813dfa6243f7716505e669e",
-      "Air2Lean/Check.lean": "fbb9c83503b8b73eedbc41faa99e5be8930b0ef5fb4fc05e770d8e4c3561253f",
+      "Air2Lean/Certificate.lean": "55dc16d666b1c288c6a0004f884cccaaf82fb0731cce55120e45cc7c59d730ae",
+      "Air2Lean/Check.lean": "5bd0c752178238ae33280934e00a8c360f5022f8281d317ff5ffb0bf0c31108f",
       "Air2Lean/Device.lean": "7e48f76d70f8f4b86b105fafa2fef56f6af37651ece3954c31deb7bb5f870aca",
       "Air2Lean/Diagnose.lean": "d3ab71f43c837253e086f4a82cc1229b54e3900eb29f67fa7c67a9ef30b1c49c",
       "Air2Lean/Diagnostic.lean": "31bff072f2c9755222033fc8026d950d3f076a4c2bbbae02d6cb4322b09b1bd2",
-      "Air2Lean/Emit.lean": "d2cf1bcd8eb9167a7b894f390811595848fae4eac3ab87659ded76b9ff8b4d4e",
+      "Air2Lean/Emit.lean": "458650a10e63ee92b0bd9a42569f4d0fd2ae91b3799326f8dda560397f91ab16",
       "Air2Lean/InvGen.lean": "8fee0c4666be3dc24640582ba7a64eff8bc2b6986b8495ad5ec3111074c3bdff",
       "Air2Lean/InvGenMain.lean": "b246a6aa46f79e95e6be0f5ed90a51cda9a8ab7077523e6fc9e2dfe71d8efbed",
-      "Air2Lean/Main.lean": "908dfe5ceb8af0138c9693a7455a1d353da4c2a172d88ccab09e7662eb24d754",
-      "Air2Lean/Memory.lean": "f9675f810ada331f955e222f77cc3cd470bf0bdb3b9e9fe43b66c98d21aca4fc",
+      "Air2Lean/Main.lean": "20b1cb10658c40257da65988d85f03b3e3555aa73941b0e9b6aa1d5cee67bcb7",
+      "Air2Lean/Memory.lean": "1896190e39121edc8a3c5e1f144bdb43d928ff68b7736dea6200fac3b1bbafc9",
       "Air2Lean/ModelRegistry.lean": "8bb59b34ac67a093dc2b5ccaf3ba6f63d3332706b90dbcaf2912db404c1c1793",
       "Air2Lean/ModuleSplit.lean": "91ea309d092613d74f93d7caf7731e27b3becd1b0f1051b8b61b116d9fba8343",
       "Air2Lean/Noalias.lean": "49939b463cedb1f9ea5f1c0a2ecbc3d5bb14ca29c3ac1225d63da1ab1b27e57c",
       "Air2Lean/OpTable.lean": "f2c56424e27ff0cac99efbc32117dc6dbda7f6b2acfd5b6da8e76a3075b9e3cb",
-      "Air2Lean/Program.lean": "a9c7cfac165cdacc39df05d70fdc6376c69ca643aef2d2007b34f2fc540c31c0",
+      "Air2Lean/Program.lean": "66bf4de02bc5ab7836565b86d4cc55e69b589da327b75ce502abe2e4b7b9df83",
       "Air2Lean/ProofApi.lean": "2931e739cd23e8931bcfe4f7ab5f3c946b5ec3555cf2a7d8777e29f9c1efdb6d",
       "Air2Lean/Reify.lean": "bc94b08d2ebcbb4d751fd738a2a2322c8de6f7f6d74c91c1ac1a8e7218d06aaf",
-      "Air2Lean/Renumber.lean": "e68c97eb625019fb9393413febab342f97a23d0332a4ab6ccf7c342575e9cbb2",
+      "Air2Lean/Renumber.lean": "2bdf0a1ed3d92fbfc65a7261270508075e2e5b6762f8fe6f8f60691ba846fd5c",
       "Air2Lean/RenumberProgram.lean": "08b1648c12bb92b70ecbacd93ca08cf1edc3cc3e05aa0abac49adf78e0cc126f",
       "Air2Lean/Revision.lean": "0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c",
-      "Air2Lean/Sem.lean": "b32db069c1b8b504544615d7e4bcced194821bd09efbc4d7d042d47945505b1c",
+      "Air2Lean/Sem.lean": "07e669902b441fc036ed19d0d44dc1bb4513cfaddb30a0fdf0b7dfcf65e47818",
       "Air2Lean/SemAttr.lean": "5f1d6deca7e3e4c90ac401e729ac88f53a46408bc8d1f61cadba213492b372d8",
       "Air2Lean/SemCheck.lean": "b7ff3c26bbacc6abe21302d3b63df8deeb2a5f7357347a2c410d63451a7f76d7",
-      "Air2Lean/SemDrop.lean": "807e1aff235b13ee278d6d8e7f1dabadd69728ad59cc27a4bf052b6406180ee2",
-      "Air2Lean/SemFree.lean": "c430749e631aba332e96c7810483030b8eaaf62df0e1eca495c0e21c6c7b257b",
+      "Air2Lean/SemDrop.lean": "043a7045fe7ad91976f8bd0890a359611e63a82aed423004ff55b9c639f4292b",
+      "Air2Lean/SemFree.lean": "f8ae7f570355e6d61cef8fbd3600c458cdb5c5868baf2e4bcb7c8c40676bf11b",
       "Air2Lean/SemItem.lean": "f99d99179dd13abe145a5e5040324d689e9c162e44c73b1f968fca3bfbd8ec6c",
-      "Air2Lean/SemParts.lean": "87179366ccbdb35904fc77f45005209c6b58c8f2ebead3a2c7180528c3cac02d",
+      "Air2Lean/SemParts.lean": "55908c6eb86358a54efb1fafe20bf84eeefa58f473501a9e4d3a8575859130bd",
       "Air2Lean/SemRewrite.lean": "dc6741f399357f1cd59c7a714c8e2edf26e2a8833f4e13c37841264cbc54e579",
       "Air2Lean/SemSink.lean": "a199240d0e7f6d77429542c7c1a47a30ea4dd2cd90a0fb7db719d3305b863879",
-      "Air2Lean/SemUb.lean": "30f19c85bcb280d2e1f5eaa050f0f68a0d2116bc519ed41f9b8f6fa04cc8c674",
-      "Air2Lean/SemView.lean": "de4e6e4e07c83d8c8a525fcdcf5033d85dc116e4c9a7173f3aea3cbb47de9038",
+      "Air2Lean/SemUb.lean": "09dee7844f016e00a658295f89b6d1e999c95ab6e08538cc9df5e1aeaef3d344",
+      "Air2Lean/SemView.lean": "94d6f0422a11fc784fd97a1f9a6ecfb7e9bd62133a4112c1a9dc7e0b404c1509",
       "Air2Lean/SourceMap.lean": "66fa1ef8ee2598e50edd46ee06889e1a0ed8f13e76a4a41483da41b70da76f91",
       "Air2Lean/StdModels.lean": "43c34e8432346689f89bbc809d2e0a9fc8b8143606c7a41dbfb163bc4be24828",
       "Air2Lean/TimedCheck.lean": "62b6b519eab17b9dc452938a4c32e0aadc95676bae6164923f7be9ee6ee56acc",
@@ -49998,7 +49992,7 @@
       "zig-patch/air-json/identity.zig": "bf781b343e8df56e1fd198df0a2c463513ecec9ec232d157b35d26379449626d",
       "zig-patch/air-json/json.zig": "4806f3d002e95bad87168b730c8fc447f309772141e815628c2ab862a3195a4a",
       "zig-patch/air-json/pointer-offset.zig": "426b60f70a5d49e402e97d1a6334e683715e5e4a3eac04b5bddddf38b427e01a",
-      "coverage/op-table/op-table.json": "5f637d841a5ef84160a07b7a68ab3127a5700d37a55049802f01809ace35d28d"
+      "coverage/op-table/op-table.json": "ccbaa5e569c96c59d980f1e23764493ddb415588c8cb2eb7979208801c7c3d39"
     },
     "runtime-models": {
       "ZigLean/Asm.lean": "d5894da01f1616fabe811167bdeab985e1e8d90ee6051b306cb7c95df782ecd6",
@@ -50272,7 +50266,7 @@
       "Proofs/Asm/Gen/V0_17_1/H_6c696e7578/Gen.lean": "66390e2a4a38dea49623f6fb844d163faa6bc5a5962629996d10bbbac6e63e7b",
       "Proofs/Asm/Gen.lean": "ecc599f4c5772c875903518e98923ec6bea194a00dc94ccb78ae8ade7850d573",
       "Proofs/Asm/Proofs.lean": "451bc007810fb7431de5860026884517f2934c80c188738b93dd6bae29461342",
-      "Proofs/Atomics/AirCert.lean": "a9b7334c502111cf049417cd754cce501fd770ee401a7bf4b2e03285df6ad73b",
+      "Proofs/Atomics/AirCert.lean": "9b32612b9cf421a5094e39cf371bb2d08c203ec028ae02408ebad7339994e64a",
       "Proofs/Atomics/Cases.lean": "37632f9c0a508388428ad88c8a1ac1f19842aeaf6a4f47bbac6cb17df996294b",
       "Proofs/Atomics/Gen/V0_15_2/H_6c696e7578/Gen.lean": "8760a03354ca07f3d3d6f8ebcf7bf8714e1372099dc82c73e0633af8ce610105",
       "Proofs/Atomics/Gen/V0_16_0/H_6c696e7578/Gen.lean": "e52cc2a126884f74d6e72b0aad8c3e87bface3df47bb333a292766fc03ea10a0",
@@ -50286,7 +50280,7 @@
       "Proofs/Atomics/StackCases.lean": "8ab6d7b673fa96dde68be12d6a63a808585d6e0d0a406639062b8dc096376509",
       "Proofs/Atomics/StackCode.lean": "e6ef9520d52282ac14a6e343fe47077602b6d083d9bcf9396f15cb286b62c322",
       "Proofs/Atomics/StackInv.lean": "25c3094f939b227f5b5b2e802f451ddb95772b65f016b95ecd8327adc7d6bece",
-      "Proofs/Basic/AirCert.lean": "81b58f736d0aa4beefd8e81a2ad58c89380a3b01d1f0b9c38ebff59324c7be1c",
+      "Proofs/Basic/AirCert.lean": "3f301d9a0d4440d81f789e4e34cfc4ff9ffd131372381549c980ab81c068f316",
       "Proofs/Basic/Arith.lean": "f00e1973c38a12cfc5f5a6a2e900ab301a694479d9aa0df3889d0b881c97005e",
       "Proofs/Basic/Cases.lean": "68a9ff238bedbc3c4421b80d79d288a250235f280e9f78eb01d2cfd0effeda27",
       "Proofs/Basic/ClampCases.lean": "1e7fa1b0e88bccdeb2bd1e1de4ae3b3bd5fbfc4c42d9adc9a5729b5f9e9643f9",
@@ -50380,7 +50374,7 @@
       "Proofs/Lists/Policy.lean": "9612a37544ffb9408eeed8adf4707c33a480680b9bccc675eebc4e13bd14a64a",
       "Proofs/MutexCounter/Protocol.lean": "d8a23c20b807bfe3d2839c3421bec18535723ca5746cec832eed7ca4f8deb914",
       "Proofs/MutexCounter/ThreadCode.lean": "e1fba110612e1f8e475f241bd783701ec1f1428c8030130e49a1e5b659325b17",
-      "Proofs/Options/AirCert.lean": "d2654e5e6481f09d10f9e9b56f13449465aa2de5895ecf7ed49650b249b562b7",
+      "Proofs/Options/AirCert.lean": "5022cc73d927efd15882f96db722cfd1cd1e8a30c7383bf33471c48a26a8cd4c",
       "Proofs/Options/Cases.lean": "97f9a33793e2cc2bf1837036cae35ea06d665634851971c25c79ce9de6dfdb12",
       "Proofs/Options/Gen/V0_14_1/H_6c696e7578/Gen.lean": "7beacedc5f7093ee10e87939404fa037d3e2150b56ee82c26b676c896ded5bce",
       "Proofs/Options/Gen/V0_15_2/H_6c696e7578/Gen.lean": "36983ee5d089f13c8fd873cefc1bbb955ca12a6e408d0e5498ea8b3f02813171",
@@ -62616,7 +62610,7 @@
     },
     "model-boundaries": {
       "Air2Lean/StdModels.lean": "43c34e8432346689f89bbc809d2e0a9fc8b8143606c7a41dbfb163bc4be24828",
-      "Air2Lean/Memory.lean": "f9675f810ada331f955e222f77cc3cd470bf0bdb3b9e9fe43b66c98d21aca4fc",
+      "Air2Lean/Memory.lean": "1896190e39121edc8a3c5e1f144bdb43d928ff68b7736dea6200fac3b1bbafc9",
       "docs/std-models.md": "4ffafd5da47f1b2e63851ae3a369befc65fcebf56d92ef2261974f38046da34c"
     }
   },
