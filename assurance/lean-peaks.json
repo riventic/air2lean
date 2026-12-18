@@ -1932,10 +1932,6 @@
    "peak_mib": 1659,
    "sha256": "cd878ff6367030e443b9720ae6b5b2614acf6c1cbeff17f10f857947db8adc21"
   },
-  "tests/roadmap/allocation-policy/Check.lean": {
-   "peak_mib": 1601,
-   "sha256": "3267eef86554eabc8d1b41c53ee55f355e4d355b3e7d9a07ad6416ebc49003ef"
-  },
   "tests/roadmap/allocation-policy/Oracle.lean": {
    "peak_mib": 812,
    "sha256": "994d950924c7dcacfb536d7cecd975e92004a2d7566c873c8b3c70799d8d0ba2"

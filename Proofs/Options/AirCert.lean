@@ -947,6 +947,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1008,6 +1010,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -1071,6 +1075,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1137,6 +1143,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -1200,6 +1208,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1262,6 +1272,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1313,6 +1325,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -1375,6 +1389,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -1437,6 +1453,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -1480,6 +1498,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -1992,6 +2011,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2054,6 +2075,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2115,6 +2138,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -2178,6 +2203,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2240,6 +2267,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2291,6 +2320,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -2354,6 +2385,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2405,6 +2438,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -2457,6 +2492,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -2993,6 +3029,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3055,6 +3093,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3116,6 +3156,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3179,6 +3221,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3241,6 +3285,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3292,6 +3338,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3355,6 +3403,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3407,6 +3457,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)))
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3458,6 +3510,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.instOfNatNat
 (nat_lit 8)))
 (@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
 @_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
@@ -3519,6 +3573,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.String)))
 @_root_.Air2Lean.AllocatorModel.std
 ""
+"0.15.2 legacy (x86_64 reference model)"
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -3538,9 +3593,9 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2], (@_
 @_root_.Air2Lean.ModelBinding))⟩
 
 theorem policies : program.tickPolicies =
-    #[("options.find", { loop := false, entry := false }),
-      ("options.findOr", { loop := false, entry := false }),
-      ("options.firstIndexPlusOne", { loop := false, entry := false })] := by
+    #[("options.find", { loop := false, entry := false, frame := false }),
+      ("options.findOr", { loop := false, entry := false, frame := false }),
+      ("options.firstIndexPlusOne", { loop := false, entry := false, frame := false })] := by
   decide +kernel
 
 /-- The decoded canonical AIR of `options.find` in the original program. -/
@@ -3551,6 +3606,8 @@ theorem policy_find : program.ticked "options.find" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
 theorem entry_find : program.entryTicked "options.find" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem frame_find : program.framed "options.find" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
 
 
 /-- The items of `options.find`'s slice parameters, by their `arg` instruction. -/
@@ -3623,7 +3680,7 @@ theorem find_loop6_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice
     ⟨24, 6, (.repeat 6)⟩]) env).run (Frame.setCell st 2 (some (Value.int false 64 s.local2)))).run m =
       (fun r => ((enc_find r.1, (Frame.setCell st 2 (some (Value.int false 64 r.2.local2)))), m)) <$> (Options.find.loop6 a0 x1 x4).run s := by
   conv => rhs; rw [Options.find.loop6]
-  simp only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_sem, enc_find, policy_find, entry_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, h0, h1, h4, h2, Env.val, Frame.cell]
+  simp only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, h0, h1, h4, h2, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr fun _ => ?_))
@@ -3700,12 +3757,12 @@ theorem find_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) (hs0
     (execFuncV program call (view_find a0) air_find [Value.slice p0, (Value.int false 32 p1)]).run m =
       (fun v => ((Value.ofOpt (fun x => (Value.int false 64 x)) v), m)) <$> Options.find a0 p1 := by
   conv => rhs; rw [Options.find]
-  simp only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_sem, enc_find, policy_find, entry_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, find_loop6, Env.val, Frame.cell]
+  simp only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, find_loop6, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr_ok _ _ (fun r hr => find_loop6_exits a0 p0 hs0 _ _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_sem, enc_find, policy_find, entry_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_find_name, air_find_body, air_find_types, air_find_layouts, air_find_params, air_sem, enc_find, policy_find, entry_find, frame_find, source_0, execFuncV, view_find, len_of_size hs0, hs0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
     | (refine bind_congr fun _ => ?_))
 
 /-- `options.find`, called with the items its caller read (`Zig.readSlice`, from `m`): the AIR
