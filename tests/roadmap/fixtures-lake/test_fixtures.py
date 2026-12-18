@@ -411,6 +411,24 @@ class LakeKernelReplay(unittest.TestCase):
         first = built()
         self.assertEqual(audit(honest), 0)
         self.assertEqual(built(), first)  # unchanged: the receipt is replayed, not rechecked
+        # A derived tree has new sources, manifests and lookup roots, but the
+        # same receipt for unchanged inputs. A replacement must invalidate it.
+        spec = importlib.util.spec_from_file_location("check_tree", ROOT / "scripts/check-tree.py")
+        tree = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tree)
+        original = self.package
+        self.package = original / "derived"
+        self.package.mkdir()
+        for name in ("lean-toolchain", "lakefile.toml"):
+            shutil.copy(original / name, self.package / name)
+        tree.clone_replay(original, self.package)
+        workspace = self.package / ".lake/replay"
+        receipts = workspace / ".lake/build/lib/lean/KernelReplay"
+        snapshot = next(receipts.glob("*.olean"))
+        stamp = snapshot.stat().st_mtime_ns
+        self.assertEqual(audit(honest), 0)
+        self.assertEqual(built(), (first[0], stamp))
+        first = built()
         self.assertEqual(audit(honest + "theorem other : 2 + 2 = 4 := rfl\n"), 0)
         self.assertNotEqual(built()[1], first[1])  # the module changed: checked again
         # Kernel-unchecked (debug.skipKernelTC): leanchecker rejects it, built and replayed alike.
