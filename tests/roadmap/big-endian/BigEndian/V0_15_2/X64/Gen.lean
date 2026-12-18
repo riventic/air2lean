@@ -10,18 +10,18 @@ structure U where
 
 def U.get_w (u : U) : Zig.Result (BitVec 32) := Zig.Raw.get (BitVec 32) u.bytes
 
-def U.modify_w (g : BitVec 32 → BitVec 32) (u : U) : U :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 32) u.bytes)))⟩
+def U.set_w (v : BitVec 32) (u : U) : U :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def U.get_h (u : U) : Zig.Result (Vector (BitVec 16) 2) := Zig.Raw.get (Vector (BitVec 16) 2) u.bytes
 
-def U.modify_h (g : Vector (BitVec 16) 2 → Vector (BitVec 16) 2) (u : U) : U :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Vector (BitVec 16) 2) u.bytes)))⟩
+def U.set_h (v : Vector (BitVec 16) 2) (u : U) : U :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def U.get_b (u : U) : Zig.Result (Vector (BitVec 8) 4) := Zig.Raw.get (Vector (BitVec 8) 4) u.bytes
 
-def U.modify_b (g : Vector (BitVec 8) 4 → Vector (BitVec 8) 4) (u : U) : U :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Vector (BitVec 8) 4) u.bytes)))⟩
+def U.set_b (v : Vector (BitVec 8) 4) (u : U) : U :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 instance : Zig.Enc U where
   size := 4
@@ -391,7 +391,7 @@ inductive unionByteExit where
 
 def unionByte (p0 : BitVec 32) (p1 : BitVec 64) : Zig.Result (BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with local2 := (U.modify_w (fun _ => p0) s.local2) })
+    modify (fun s => { s with local2 := (U.set_w (p0) s.local2) })
     let i6 ← pure ((← get).local2)
     let i7 ← Zig.call (U.get_b i6)
     let i8 ← pure (Zig.lt false p1 (4 : BitVec 64))
@@ -419,7 +419,7 @@ inductive unionHalfExit where
 
 def unionHalf (p0 : BitVec 32) : Zig.Result (BitVec 16) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (U.modify_w (fun _ => p0) s.local1) })
+    modify (fun s => { s with local1 := (U.set_w (p0) s.local1) })
     let i5 ← pure ((← get).local1)
     let i6 ← Zig.call (U.get_h i5)
     let i7 ← Zig.call (Zig.vindex i6 (0 : BitVec 64))
