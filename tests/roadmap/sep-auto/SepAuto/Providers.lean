@@ -123,6 +123,39 @@ theorem apart_test (p q : Ptr) (b : BlockId) (A S A' S' : Nat) (K K' : BlockKind
   unfold apartTest
   fsym
 
+/-- The four fields of a Discarding writer, reached from its interior writer pointer. -/
+theorem parent_fields (w vt : Ptr) (buf : Slice) (cnt used : BitVec 64) :
+    FTriple (up (pts (w.add (-8)) 8 cnt) ⋆ up (pts w 8 vt) ⋆ up (pts (w.add 8) 8 buf) ⋆
+        up (pts (w.add 24) 8 used)) (checkParent 40 8 (w.add (-8)))
+      (fun _ => up (pts (w.add (-8)) 8 cnt) ⋆ up (pts w 8 vt) ⋆ up (pts (w.add 8) 8 buf) ⋆
+        up (pts (w.add 24) 8 used)) := by
+  fsym
+
+/-- Aligned region and a raw byte tail with a symbolic extent. -/
+theorem parent_bytes (p : Ptr) (A S : Nat) (K : BlockKind) (bs cs : Array Byte)
+    (hbs : 0 < bs.size) (hcs : 0 < cs.size) :
+    FTTotalTriple (up (regionIn p A S K 8 bs) ⋆ up (bytesAt (p.add bs.size) A S K cs))
+      (checkParent (bs.size + cs.size) 8 p)
+      (fun _ => up (regionIn p A S K 8 bs) ⋆ up (bytesAt (p.add bs.size) A S K cs)) := by
+  fsym
+
+set_option linter.unusedVariables false in
+/-- Neither a ninth byte nor stronger alignment follows from an eight-byte field. -/
+example (p : Ptr) (v : BitVec 64) : True := by
+  fail_if_success
+    have : FTotalTriple (up (pts p 8 v)) (checkParent 9 8 p) (fun _ => up (pts p 8 v)) := by fsym
+  fail_if_success
+    have : FTotalTriple (up (pts p 8 v)) (checkParent 8 16 p) (fun _ => up (pts p 8 v)) := by fsym
+  trivial
+
+set_option linter.unusedVariables false in
+/-- Matching offsets alone cannot extend the parent into an unrelated allocation. -/
+example (p q : Ptr) (v w : BitVec 64) (hoff : q.off = p.off + 8) : True := by
+  fail_if_success
+    have : FTotalTriple (up (pts p 8 v) ⋆ up (pts q 8 w)) (checkParent 16 8 p)
+        (fun _ => up (pts p 8 v) ⋆ up (pts q 8 w)) := by fsym
+  trivial
+
 /-- Two words at `p`, a definition of an assertion. -/
 def two (p : Ptr) (v w : BitVec 64) : FAssn := up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)
 

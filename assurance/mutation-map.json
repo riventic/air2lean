@@ -3084,6 +3084,8 @@
         {"name": "error-outside-allowed-list", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "invariant-transfer"},
         {"name": "write-all-error-swallowed", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "forwarding"},
         {"name": "read-wouldblock-renamed", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "forwarding"},
+        {"name": "writer-flush-error-swallowed", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "forwarding"},
+        {"name": "writer-flush-wrong-entry", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"},
         {"name": "write-all-advances-one-byte", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"}
       ],
       "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdIo.lean), each rejected in the theorems of the changed fact."

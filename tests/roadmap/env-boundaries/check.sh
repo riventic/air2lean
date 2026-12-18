@@ -19,7 +19,7 @@ python3 -B scripts/fixture-exports.py check env-boundaries
 # OSK-01's clock reads are an instance of ENV-02's clock operation.
 "${lean_cmd[@]}" "$here/OsClock.lean"
 "$here/translate.sh" "$work"
-for ns in EnvStd15 EnvStd16 EnvStd17; do
+for ns in EnvStd15 EnvStd16 EnvStd17 EnvWriter16 EnvWriter17 EnvDiscard16 EnvDiscard17; do
   "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean"
 done
 # The lemmas shared by the proofs of every version.
@@ -28,8 +28,10 @@ done
 # with that version's names.
 python3 -B scripts/fixtures.py instance "$here/ReadClose/EnvStd17.lean" --subst EnvStd17=EnvStd16 \
   --rename os_linux_errno__anon_e364564323c2=os_linux_errno
+# The `Io.Writer` client for every writer of the drain/flush contract: the same way.
+python3 -B scripts/fixtures.py instance "$here/Writer/EnvWriter17.lean" --subst EnvWriter17=EnvWriter16
 # Compiled and audited (axioms, sorry, kernel replay), not only elaborated: they are indexed (F2).
-for proofs in StdIo ReadClose/EnvStd17 ReadClose/EnvStd16; do
+for proofs in StdIo ReadClose/EnvStd17 ReadClose/EnvStd16 Writer/EnvWriter17 Writer/EnvWriter16; do
   python3 -B scripts/theorem_universe.py gate "$here/$proofs.lean" --root "$here" \
     --lean-path "$work" --output-dir "$work/universe/$proofs"
 done
