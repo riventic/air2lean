@@ -47,8 +47,8 @@ for v in 16 17; do
   if [ "$update" = --update ]; then cp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"; fi
   cmp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"
 done
-# Translate the candidate drain implementation. Its contract proof still needs
-# the parent-object access rule tracked by checkparent-owned-cells.
+# Translate the candidate drain implementation. Its checked arithmetic limits the
+# admissible calls (docs/architecture-audit/2026-12-18-writer-discarding.md).
 for v in 16 17; do
   ns=EnvDiscard$v
   case $v in

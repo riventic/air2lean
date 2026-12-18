@@ -221,6 +221,13 @@ struct's `ReadsAt` from its fields. Regression: the `…_thread` theorems of
 
 ### Parts
 
+`checkParent` checks the parent object's extent and alignment without reading its contents.
+`FTTotalTriple.checkParent_live` and its sequential form use the live lower and upper bounds
+from owned cells in the same block. The two bounds may come from different cells. The parent
+must still be aligned. `SepAuto.Providers.parent_fields` covers the interior pointer of a
+discarding writer, and `parent_bytes` uses a region and an owned byte tail. The negative
+examples reject oversized, under-aligned and unrelated allocations.
+
 A struct whose bytes several parts of the precondition own (the arena's header: its child
 allocator's bytes as a region, its list heads as atomic words; a list header as one atom per
 field) is loaded and stored whole by the parts' own rules (`ZigLean/Sep/Full/Parts.lean`), so each
@@ -430,7 +437,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   recursive type that the state's atoms do not assign (`lseg X (some p) none ?ys`: the list a
   repetition folds a node into, or the empty prefix at a loop's entry) is tried at each
   constructor (`?ys := []`, `?ys := ?z :: ?ys'`), each with the whole plan, the first that closes
-  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). Ghost lists are equal
+  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). When a constructor
+  argument is a record with no matching local type, `etaStructArgs` lets separate atoms fix its
+  fields. In `SepAuto.Views.stored_slice_array`, the stored slice determines the descriptor's
+  slice, and a separate byte range supplies its contents. Missing payload ownership fails.
+  Ghost lists are equal
   in the normal form of lists (`List.append_nil`, `List.reverse_cons`, `List.sum_append`, … are
   `fsym_arith`), and an unknown list that an equation fixes takes the normal form of its value
   (regression `tests/roadmap/sep-auto/SepAuto/ListWalk.lean`). Shares of one block and tag are joined, split and weakened (an

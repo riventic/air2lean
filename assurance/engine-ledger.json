@@ -2451,9 +2451,9 @@
   {
    "id": "checkparent-owned-cells",
    "title": "No rule for `checkParent` (`@fieldParentPtr`): the parent object's access check from owned cells that cover it",
-   "status": "open",
+   "status": "closed",
    "requester": "E03 lane e03-writer (2026-12-17, PR #1151)",
-   "progress": "Open. Reached by `std.Io.Writer.Discarding.drain` (`tests/roadmap/env-boundaries/expected/EnvDiscard17.lean`, Zig 0.17.1; the same at 0.16.0), the first command: `@fieldParentPtr(\"writer\", w)` to the 40-byte `Discarding { count, writer }`. Blocks the instance proof of `FnSpec.writerDrain` (the Io.Writer client's non-vacuity instance).",
+   "progress": "Closed. FTTotalTriple.checkParent_live and its sequential form use live extent and alignment from owned cells. SepAuto.Providers.parent_fields and parent_bytes passed with controls rejecting wrong sizes, alignment and blocks. This establishes the parent check only. See docs/architecture-audit/2026-12-18-writer-discarding.md for the separate arithmetic obstruction.",
    "request": "fsym stops with `no rule for the command checkParent 40 8 (w.add (-8))` in an `FTriple` walk whose precondition holds `up (pts (w.add (-8)) 8 cnt)`, `up (pts w 8 vt)`, `up (pts (w.add 8) 8 buf)` and `up (pts (w.add 24) 8 end)` (`writerAt`): four owned cells of one block that together cover the 40 bytes at `w.add (-8)`, the first at alignment 8. Needed: a generic rule `checkParent size align q` keeps the state and every resource when the precondition owns cells (`pts`/`regionIn`/`bytesAt`) of one block covering `q .. q + size` with `q` aligned to `align` (`checkParent` is `Mem.access q size align` without a record), so every `@fieldParentPtr` of an owned parent walks.",
    "workaround_sites": [],
    "deletion_plan": ""
@@ -2491,9 +2491,9 @@
   {
    "id": "drain-data-array",
    "title": "Infer the element descriptors of an owned array of slices at a contract call",
-   "status": "open",
+   "status": "closed",
    "requester": "E03 lane e03-writer (PR #1151)",
-   "progress": "Open. The writer probe after #1190 reaches the precondition of FnSpec.writerDrain. The generated stack array is currently an owned byte range and the list in dataAt is unknown.",
+   "progress": "Closed. The constructor fold reuses etaStructArgs for the element descriptor. SepAuto.Views.stored_slice_array passed from a stored slice and separate payload bytes, with a negative control omitting the payload. This checks argument ownership, not the complete write or writeAll theorem.",
    "request": "At Io_Writer_write instruction i69 (tests/roadmap/env-boundaries/expected/EnvWriter17.lean), match dataAt s64 ?D against the stack-local slice stored at i66 and the separately owned source bytes. Infer the slice descriptors and expose the stored slice as pts s64 8 s, preserving its ownership when the call returns. Generalize to owned arrays and their element assertions. Test that an unrelated slice or missing source ownership is rejected.",
    "workaround_sites": [],
    "deletion_plan": ""

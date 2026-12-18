@@ -20,6 +20,18 @@ namespace EnvWriter16.Proofs
 
 open Zig Zig.Full Zig.Full.FAssn EnvWriter16
 
+/-! The translated Discarding drain uses checked arithmetic at i29 and i59. These are counterexamples
+to fitting every offer and cumulative count into 64 bits, independent of the loop proof.
+The first input uses a two-byte pattern, not an actual allocation of 2^64 bytes. -/
+
+theorem discard_pattern_overflow :
+    (Zig.mul false (2 : BitVec 64) 0x8000000000000000).run = some (.error .overflow) := by
+  decide +kernel
+
+theorem discard_count_overflow :
+    (Zig.add false (0xffffffffffffffff : BitVec 64) 1).run = some (.error .overflow) := by
+  decide +kernel
+
 variable [Ext]
 
 /-- The environment's `drain` entries: `Ext.call0`. -/
@@ -52,10 +64,10 @@ theorem flush_spec (buf : Slice) (pend out : List UInt8)
 `writerAt w vt buf pend ⋆ Sk w out ⋆ vtR vt [dF, sF, fF, rF] ⋆ up (bytesAt s.ptr A S K bs') ⋆ plain`;
 post: `∃ buf' pend' out'`, the writer and the sink, `out <+: out'`, on `.ok n` `n ≤ bs.length`
 and `out' ++ pend' = out ++ pend ++ bs.take n`, on an error `WriteFailed` and a prefix of
-`out ++ pend ++ bs`) is not stated as a theorem yet. The drain call now matches the tuple
-argument of the rule. Its precondition still needs the stack-local `&.{bytes}` as a slice
-array with its owned bytes (engine ledger row `drain-data-array`). The alias and size rules
-are exercised in `SepAuto.Region`. The client still needs a generated loop invariant.
+`out ++ pend ++ bs`) is not stated as a theorem yet. The tuple argument, the stack-local
+`&.{bytes}` with owned contents, and the alias and size rules are exercised separately in
+`SepAuto.Conc`, `SepAuto.Views` and `SepAuto.Region`. The complete write proof and the
+generated invariant for the writeAll loop remain open.
 `writerDrainProgress_decreases` bounds successful drain iterations under the optional
 progress contract. It does not imply termination of the drain itself. -/
 
