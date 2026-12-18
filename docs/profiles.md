@@ -389,10 +389,11 @@ rejects a goal that carries ORD-06 over a big-endian translation
 The evidence below is about the byte order of the atomic model, not the hardware's memory
 ordering.
 
-Evidence: `tests/roadmap/big-endian` exports one source with the patched Zig 0.17.1 and 0.16.0
-for s390x-linux, mips64-linux and x86_64-linux (the AIR of one version differs only in the
-profile), keeps the translations, proves byte-level facts of the s390x and x86_64 ones of both
-versions, and compares the model of each with the native program of that version run on
+Evidence: `tests/roadmap/big-endian` exports one source with the patched Zig 0.17.1, 0.16.0,
+0.15.2 and 0.14.1 for s390x-linux, mips64-linux and x86_64-linux (the AIR of one version differs
+only in the profile), keeps the translations, proves byte-level facts of the s390x and x86_64 ones
+of every version (written for 0.17.1 and for 0.16.0, whose memory-reinterpreting `@bitCast` the
+older versions share), and compares the model of each with the native program of that version run on
 s390x-linux-musl (under qemu emulation), mips64-linux-muslabi64 (qemu) and x86_64-linux-musl. On
 0.17.1 the `@bitCast`s to and from bytes give the same bytes on both byte orders (logical bit
 order, [bitcast-semantics.md](bitcast-semantics.md)); memory views keep the target's order.
@@ -400,8 +401,7 @@ order, [bitcast-semantics.md](bitcast-semantics.md)); memory views keep the targ
 the same versions for the same targets, has kernel-evaluated facts on each translation
 (`BigEndian.PackedBits.<version>.Proofs`) and an endian-aware native test on each target;
 so has `vector_lanes.zig` (vectors of `u9`, `i9`, `u12`, `u4`, `u1`, `u24`, `bool` and `u16` lanes
-stored whole and accessed through lane pointers, `BigEndian.VectorLanes.<version>.Proofs`, whose
-test also passes with the stock 0.15.2 and 0.14.1 compilers); so has `agg_bytes.zig` (the
+stored whole and accessed through lane pointers, `BigEndian.VectorLanes.<version>.Proofs`); so has `agg_bytes.zig` (the
 bytes of a `?u32`, a `?u64`, a `union(enum)`, an auto-layout struct and an optional of it, read
 through a pointer cast, stored field by field and as whole values copied by value, and an
 optional, a union and the struct loaded whole from stored bytes: `BigEndian.AggBytes.<version>.Proofs`;
@@ -409,9 +409,7 @@ a payload's bytes take the profile's order at the exported offsets (each field o
 `{ a: u8, b: u32, c: u16 }` at its raw offset: `b` at 0, `c` at 4, `a` at 6), a flag byte is its
 own integer; a `u1` tag's byte is the tag from Zig 0.17, which stores it extended, and
 `.unspecified` in the model up to 0.16, whose padding bits are undefined (natively it reads the
-tag: an over-approximation), each stated in that version's `BigEndian.AggBytes.<version>.Expected`;
-its test also passes with the stock 0.15.2 and 0.14.1 compilers, `check.sh --native` runs it
-there); so has `wide_align.zig` (§Alignment caps), exported by all four versions.
+tag: an over-approximation), each stated in that version's `BigEndian.AggBytes.<version>.Expected`); so has `wide_align.zig` (§Alignment caps), exported by all four versions.
 An error union's bytes are rejected on every profile (its error code is symbolic storage:
 `reject.zig` `errorUnionByte`).
 
