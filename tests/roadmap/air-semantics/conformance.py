@@ -110,7 +110,9 @@ def dialect_options(example):
     """The translation options of the example (examples/<ex>/translate.args, as scripts/check.sh
     passes them) that its functions' dialect carries, so that the interpreter states the model's
     semantics (`Dialect.floatSemantics`, `Dialect.noLibc`; `Air2Lean/Main.lean` sets both)."""
-    args = ROOT / 'examples' / example / 'translate.args'
+    args = ROOT / 'examples' / example / f'translate-{platform.system().lower()}.args'
+    if not args.is_file():
+        args = args.with_name('translate.args')
     words = args.read_text().split() if args.is_file() else []
     semantics = 'ieee'
     if '--float-semantics' in words:

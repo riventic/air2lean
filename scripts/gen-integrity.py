@@ -655,15 +655,15 @@ def golden_profiles(files=None, read_text=None, families=None):
                 hosts.add(parts[4][4:-5])
     for ex in sorted(examples if families is None else examples & families):
         args = ["--namespace", ex[0].upper() + ex[1:], "--prefix", ex + "."]
-        if f"examples/{ex}/translate.args" in files:
-            args += read_text(f"examples/{ex}/translate.args").split()
         versions_path = f"examples/{ex}/zig-versions"
         listed = (read_text(versions_path).split() if versions_path in files else
                   [v["version"] for v in json.loads(read_text("compatibility.json"))["zig"]["versions"]])
         versions = recorded.get(ex, {})
         for version in listed + sorted(versions.keys() - set(listed)):
             for os_name in sorted(versions.get(version, {"linux"})):
-                yield ex, version, os_name, args
+                override = f"examples/{ex}/translate-{os_name.split('-')[0]}.args"
+                path = override if override in files else f"examples/{ex}/translate.args"
+                yield ex, version, os_name, args + (read_text(path).split() if path in files else [])
 
 
 def golden_cases():
