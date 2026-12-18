@@ -1,6 +1,7 @@
 import ZigLean.Conc.FutureLemmas
 import ZigLean.Sep.Full.ThreadOwned
 import ZigLean.Sep.Full.AutoThread
+import ZigLean.Sep.Full.Arr
 import ZigLean.Conc.Base.Lock
 
 /-!
@@ -258,14 +259,14 @@ theorem Inv.init {m : Mem} {r rO : Res} (ho : FOwned (upd (fun _ => rnil) 0 r) r
     · simp only [ownOf, upd, h0, ↓reduceIte, Gh.res]; split <;> rfl
   refine ⟨⟨rO, by rw [e]; exact ho⟩, by rw [ht]; rfl, fun x hx => by
     rw [ht] at hx; simp at hx; subst hx; exact ⟨rfl, rfl⟩, fun u r' tgt A d hu => ?_,
-    ⟨r, [], upd_self _ _ _, fun _ _ _ h => by cases h, fun u hu hus _ => ?_, List.nodup_nil⟩,
+    ⟨r, [], upd_self _ _ _, fun _ _ _ h => (by cases h), fun u hu hus _ => ?_, List.nodup_nil⟩,
     fun u hu => ?_, fun u r' tgt A hu => ?_⟩
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu; cases hu
   · rw [ht] at hus; simp at hus; omega
   · rw [ht] at hu; simp at hu
-    rw [upd_ne _ _ (by omega)]
+    rw [upd_ne _ _ (show u ≠ 0 by omega)]
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu; cases hu
@@ -363,7 +364,7 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
         · subst hc; simp [upd, h0, hjc, Gh.res]
         · simp [upd, h0, hc]
     rw [e]; exact ho'
-  · rw [hth, Array.getElem?_push, if_neg (Ne.symm hc0)]; exact hi.t0
+  · rw [hth, Array.getElem?_push, ite_eq_right (Ne.symm hc0)]; exact hi.t0
   · rw [hth] at hx
     rcases Array.mem_push.mp hx with hx | rfl
     · exact hi.spawner0 x hx
@@ -381,7 +382,7 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
         rw [upd_ne _ _ hc0, upd_self]
       · obtain ⟨hc'0, hr, r', d', hg'⟩ := hl c' tgt' A' hm
         have hc' := hlt c' tgt' A' hm
-        refine ⟨hc'0, by rw [hth, Array.getElem?_push, if_neg (Nat.ne_of_lt hc')]; exact hr,
+        refine ⟨hc'0, by rw [hth, Array.getElem?_push, ite_eq_right (Nat.ne_of_lt hc')]; exact hr,
           r', d', ?_⟩
         rw [upd_ne _ _ (Nat.ne_of_gt hc'0), upd_ne _ _ (Nat.ne_of_lt hc')]; exact hg'
     · rw [hjb]
@@ -473,8 +474,8 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
       rw [upd_ne _ _ (Nat.ne_of_gt hc'0)]; exact hg'
     · rw [hjb]
       by_cases huc : u = c
-      · rw [if_pos huc]
-      · rw [if_neg huc]
+      · rw [ite_eq_left huc]
+      · rw [ite_eq_right huc]
         rw [hsz'] at hus
         exact hjd u hu hus fun tgt' A' h =>
           hnt tgt' A' (List.mem_filter.mpr ⟨h, by simpa using huc⟩)
@@ -485,7 +486,7 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu
-      rw [hjb, if_neg fun e => by subst e; rw [hgc] at hu; cases hu]
+      rw [hjb, ite_eq_right fun e => by subst e; rw [hgc] at hu; cases hu]
       exact hi.pend u _ _ _ hu
 
 /-! ## Cancelation points -/
@@ -879,7 +880,7 @@ theorem tid_tt {slot : Ptr} {A : Nat} {c : ThreadId} (hal8 : Future.align α % 8
     (by rw [hHs]; omega)
     (by rw [h0]; exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans (Nat.dvd_of_mod_eq_zero hal8)
       (Nat.dvd_of_mod_eq_zero hA)))
-    (by rw [Nat.zero_add, ← h8, headBytes, extract_writeBytes _ _ _ (by simp [h8]; omega)]
+    (by rw [hs8, ← h8, headBytes, extract_writeBytes _ _ _ (by simp [h8]; omega)]
         exact LawfulEnc.decode_encode c)
   rw [show ((0 : Nat) : Int) = 0 from rfl, Ptr.add_zero] at hld
   exact (FTTriple.ofSeq hld.1 (ThreadLocal.load fun b hb r hp x h1 h2 =>
@@ -950,7 +951,7 @@ theorem take_tt {slot : Ptr} {A : Nat} {c : ThreadId} {v : α}
           exact sep_lift.mpr ⟨hx, r₁, r₂, hd₁, e₁, ⟨r₃, r₄, hd₃, e₃, hH, hRC⟩, hE⟩
     unfold Future.take
     refine hld.bind fun x => FTTriple.lift fun hx => ?_
-    subst hx
+    subst x
     -- the record's bytes, whole, with its extent
     have hall : ∀ r, ((up (bytesAt slot A (Future.size α) .heap (headBytes α c)) ⋆
         resCells α slot A (resDone v)) ⋆ (bext b (Future.size α) .heap ⋆ known b A)) r →
@@ -962,7 +963,7 @@ theorem take_tt {slot : Ptr} {A : Nat} {c : ThreadId} {v : α}
       have hcat : up (bytesAt slot A (Future.size α) .heap (headBytes α c ++ resDone v)) r₁ :=
         ⟨bytesAt_append (by rw [hHs]; exact h₁'.1), h₁'.2⟩
       exact sep_comm (sep_assoc' ⟨r₁, r₂, hd₁, e₁, hcat, h₂⟩)
-    have hf := FTotalTriple.ofSeq (FTotalTriple.free (p := slot) (A := A) (K := .heap)
+    have hf := FTTotalTriple.ofSeq (FTotalTriple.free (p := slot) (A := A) (K := .heap) (S := Future.size α)
       (bs := headBytes α c ++ resDone v) hpb (by simp only [Array.size_append, hHs, hRs]; omega)
       h0 size_pos (by decide))
       (ThreadLocal.free_of (Within.refl _).sepL (Within.refl _).sepR hpb
@@ -970,7 +971,7 @@ theorem take_tt {slot : Ptr} {A : Nat} {c : ThreadId} {v : α}
     refine FTTriple.pre (FTTriple.eupd_post ((hf.toPartial.frameL (R := known b A)).bind
       fun _ => FTTriple.ret' (Q := fun x => known b A ⋆ (⟪x = v⟫ ⋆ emp)) v
         fun _ h => sep_mono_right (fun _ h => sep_lift.mpr ⟨rfl, h⟩) h)
-      fun _ => known_drop) hall
+      fun _ => Auto.known_drop) hall
   · obtain ⟨r₁, r₂, hd₁, e₁, hH, r₃, r₄, hd₃, e₃, hRC, b, hb⟩ := h
     obtain ⟨-, hH⟩ := sep_lift.mp hH
     obtain ⟨hψ, hE⟩ := sep_lift.mp hb
@@ -990,10 +991,10 @@ take of the result, which frees the record, and the store of the consumed future
 future's storage `F`, by the client's `hstore`), for every client: `main` gets the result `v`,
 which satisfies `R`, and the task's end state `Done tgt v`, and the entry leaves the table.
 `hsh`: `main`'s part holds no partial read share (`FOwned.join`). -/
-theorem wp_consume {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
+private theorem wp_consume_step {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
     {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
     {M F : FAssn} {F' : α → FAssn} {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
-    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (_hc : m.current = 0)
     (hr : ((M ⋆ F) ⋆ headCells α slot A c) r)
     (hsh : ∀ r', ((M ⋆ F) ⋆ headCells α slot A c) r' → ∀ l, r'.shared l = none)
     (hm : (c, tgt, A) ∈ tk) (hsl : slotOf tgt = some slot)
@@ -1006,10 +1007,10 @@ theorem wp_consume {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
       Inv slotOf Done R (upd G₁ 0 (.main r₁ (tk.filter (·.1 != c)))) m₁ → m₁.current = 0 →
       ((M ⋆ Done tgt v) ⋆ F' v) r₁ → Q (v, s) G₁ m₁ k) :
     (proto slotOf Cap Done R).WP 0 ((consumeC p slot c : CM Tgt σ α).run s) Q
-      (upd G 0 (.main r tk)) m n := by
+      G m n := by
   unfold consumeC
   simp only [StateT.run_bind]
-  refine WP.bind (WP.joinC fun k _ => ⟨.main r tk, by rw [upd_upd]; exact hi,
+  refine WP.bind (WP.joinC fun k _ => ⟨.main r tk, hi,
     fun G₁ m₃ hg hi₃ => ?_⟩)
   obtain ⟨r₀, tk₀, h0, hl, -, -⟩ := hi₃.main
   rw [hg] at h0; cases h0
@@ -1042,22 +1043,40 @@ theorem wp_consume {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
   obtain ⟨rO₄, ho₄⟩ := hi₄.own
   have hsz₄ : 0 < m₄.threads.size := (Array.getElem?_eq_some_iff.mp hi₄.t0).1
   dsimp only
-  simp only [StateT.run_bind]
   refine WP.bind (WP.callMC_fowned ((take_tt hal hvs hvd).frameL
     (R := (M ⋆ Done tgt v) ⋆ F)) ho₄ hj₄ (hj₄ ▸ hsz₄)
     (by rw [ownOf_main]; exact hrc)
     fun x m₅ r₅ _ ho₅ hq₅ hc₅ ht₅ => ?_)
-  obtain ⟨rfl, hq₅⟩ := sep_lift_right hq₅
+  obtain ⟨rfl, hpost₅⟩ := sep_lift_right hq₅
   have hi₅ := Inv.mainStep hi₄ ho₅ ht₅
   obtain ⟨rO₅, ho₅'⟩ := hi₅.own
   have hsz₅ : 0 < m₅.threads.size := (Array.getElem?_eq_some_iff.mp hi₅.t0).1
   -- the store of the consumed future
   dsimp only
-  simp only [StateT.run_bind]
   refine WP.bind (WP.callMC_fowned ((hstore x).frameL (R := M ⋆ Done tgt x)) ho₅' hc₅
-    (hc₅ ▸ hsz₅) (by rw [ownOf_main]; exact sep_emp.mp hq₅)
+    (hc₅ ▸ hsz₅) (by rw [ownOf_main]; exact sep_emp.mp hpost₅)
     fun _ m₆ r₆ _ ho₆ hq₆ hc₆ ht₆ => WP.pure' ?_)
   exact hQ x G₁ m₆ k r₆ hR (Inv.mainStep hi₅ ho₆ ht₆) hc₆ hq₆
+
+/-- Consume at a stop where the ghost map already records the current main resource. -/
+theorem wp_consume {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
+    {M F : FAssn} {F' : α → FAssn} {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hr : ((M ⋆ F) ⋆ headCells α slot A c) r)
+    (hsh : ∀ r', ((M ⋆ F) ⋆ headCells α slot A c) r' → ∀ l, r'.shared l = none)
+    (hm : (c, tgt, A) ∈ tk) (hsl : slotOf tgt = some slot)
+    (hal : Future.align α % Enc.align α = 0)
+    (hlaw : ∀ v, R v → (Enc.encode v).size = Enc.size α ∧
+      Enc.decode (Enc.encode v) = (pure v : Result α))
+    (hstore : ∀ v, FTTriple F (store (Future.align α) p
+      ({ task := none, result := some v } : Future α)) (fun _ => F' v))
+    (hQ : ∀ v G₁ m₁ k r₁, R v →
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ (tk.filter (·.1 != c)))) m₁ → m₁.current = 0 →
+      ((M ⋆ Done tgt v) ⋆ F' v) r₁ → Q (v, s) G₁ m₁ k) :
+    (proto slotOf Cap Done R).WP 0 ((consumeC p slot c : CM Tgt σ α).run s) Q
+      (upd G 0 (.main r tk)) m n :=
+  wp_consume_step (by rw [upd_upd]; exact hi) hc hr hsh hm hsl hal hlaw hstore hQ
 
 /-- Only the task field selects the pending branch of await and cancel. A zero-byte result
 can already decode to a value even while the task is pending. -/
@@ -1103,11 +1122,12 @@ theorem wp_await_task {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : N
   obtain ⟨rO₁, ho₁'⟩ := hi₁.own
   simp only [htask, StateT.run_bind]
   refine WP.bind (WP.callMC_fowned ((tid_tt hal8).frameL (R := M ⋆ F)) ho₁' hc₁
-    (by rw [hc₁, ht₁]; exact hsz) (by rw [ownOf_main]; exact hq₁)
+    (by rw [ht₁]; exact hsz) (by rw [ownOf_main]; exact hq₁)
     fun t m₂ r₂ _ ho₂ hq₂ hc₂ ht₂ => ?_)
-  obtain ⟨rfl, hq₂⟩ := sep_lift_right hq₂
+  obtain ⟨rfl, hpost₂⟩ := sep_lift_right hq₂
   dsimp only
-  exact wp_consume (Inv.mainStep hi₁ ho₂ ht₂) hc₂ hq₂ hsh hm hsl hal hlaw hstore hQ
+  exact wp_consume_step (by rw [upd_upd]; exact Inv.mainStep hi₁ ho₂ ht₂)
+    hc₂ hpost₂ hsh hm hsl hal hlaw hstore hQ
 
 /-- `requestCancel` and `dropCancel` change only the cancelation requests. -/
 theorem cancels_step {f : Mem → Mem} {G : ThreadId → Gh Tgt} {m m' : Mem} {x : PUnit}
@@ -1154,39 +1174,39 @@ theorem wp_cancel_task {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : 
   obtain ⟨rO₁, ho₁'⟩ := hi₁.own
   simp only [htask, StateT.run_bind]
   refine WP.bind (WP.callMC_fowned ((tid_tt hal8).frameL (R := M ⋆ F)) ho₁' hc₁
-    (by rw [hc₁, ht₁]; exact hsz) (by rw [ownOf_main]; exact hq₁)
+    (by rw [ht₁]; exact hsz) (by rw [ownOf_main]; exact hq₁)
     fun t m₂ r₂ _ ho₂ hq₂ hc₂ ht₂ => ?_)
-  obtain ⟨rfl, hq₂⟩ := sep_lift_right hq₂
+  obtain ⟨htid, hpost₂⟩ := sep_lift_right hq₂
+  subst t
   have hi₂ := Inv.mainStep hi₁ ho₂ ht₂
   dsimp only
-  simp only [StateT.run_bind, StateT.run_lift]
+  simp only [StateT.run_lift]
   -- the stop before the request
   refine WP.bind (WP.bind (WP.map (WP.sync fun k _ => ⟨.main r₂ tk, by rw [upd_upd]; exact hi₂,
     fun G₁ m₃ hg hi₃ _ => WP.pure' ?_⟩)))
   have hi₃' : Inv slotOf Done R (upd G₁ 0 (.main r₂ tk)) { m₃ with current := 0 } :=
-    (by rw [← hg, upd_same]; exact hi₃ : Inv slotOf Done R (upd G₁ 0 (G₁ 0)) m₃).current 0
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.callMC (fun e he => by unfold Future.requestCancel at he
-    exact (Proto.MemM.modify_err he).elim) fun m₄ hrc => ?_)
+    (Inv.resume hg hi₃).current 0
+  dsimp only
+  refine WP.bind (WP.callMC (fun e he => by
+    unfold Future.requestCancel at he
+    exact (Proto.MemM.modify_err he).elim) fun _ m₄ hrc => ?_)
   unfold Future.requestCancel at hrc
   obtain ⟨hi₄, hc₄, ht₄⟩ := cancels_step (fun m => by
     by_cases h : m.cancels.contains c
-    · exact .inl (if_pos h)
-    · exact .inr ⟨_, if_neg h⟩) hrc hi₃'
+    · exact .inl (ite_eq_left h)
+    · exact .inr ⟨_, ite_eq_right h⟩) hrc hi₃'
   refine ⟨by rw [ht₄], ?_⟩
   dsimp only
-  simp only [StateT.run_bind]
-  refine WP.bind (wp_consume hi₄ hc₄ hq₂ hsh hm hsl hal hlaw hstore
+  refine WP.bind (wp_consume_step hi₄ hc₄ hpost₂ hsh hm hsl hal hlaw hstore
     fun v G₅ m₅ k₅ r₅ hR hi₅ hc₅ hq₅ => ?_)
   dsimp only
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.callMC (fun e he => by unfold Future.dropCancel at he
-    exact (Proto.MemM.modify_err he).elim) fun m₆ hdc => ?_)
+  refine WP.bind (WP.callMC (fun e he => by
+    unfold Future.dropCancel at he
+    exact (Proto.MemM.modify_err he).elim) fun _ m₆ hdc => ?_)
   unfold Future.dropCancel at hdc
-  obtain ⟨-, -, ht₆⟩ := cancels_step (G := upd G₅ 0 (.main r₅ (tk.filter (·.1 != c))))
+  obtain ⟨hi₆, hc₆, ht₆⟩ := cancels_step (G := upd G₅ 0 (.main r₅ (tk.filter (·.1 != c))))
     (fun m => .inr ⟨_, rfl⟩) hdc hi₅
   refine ⟨by rw [ht₆], WP.pure' ?_⟩
-  obtain ⟨hi₆, hc₆, -⟩ := cancels_step (fun m => .inr ⟨_, rfl⟩) hdc hi₅
   exact hQ v G₅ m₆ k₅ r₅ hR hi₆ (hc₆.trans hc₅) hq₅
 
 /-- **`await` of a consumed future** (strict; `Io.async` ran the task in `main`): the read of
@@ -1208,9 +1228,9 @@ theorem wp_await_consumed {io : Io} {p : Ptr} {v : α} {s : σ} {G : ThreadId �
   refine WP.bind (WP.callMC_fowned (hload.frameL (R := M)) ho hc (hc ▸ hsz)
     (by rw [ownOf_main]; exact hr)
     fun f m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
-  obtain ⟨rfl, hq₁⟩ := sep_lift_right hq₁
+  obtain ⟨rfl, hpost₁⟩ := sep_lift_right hq₁
   dsimp only
-  exact FutureProto.settled_wp (hQ m₁ r₁ (Inv.mainStep hi ho₁ ht₁) hc₁ hq₁)
+  exact FutureProto.settled_wp (hQ m₁ r₁ (Inv.mainStep hi ho₁ ht₁) hc₁ hpost₁)
 
 /-! ## The future's storage
 
@@ -1294,9 +1314,9 @@ theorem wp_cancel_consumed {io : Io} {p : Ptr} {v : α} {s : σ} {G : ThreadId �
   refine WP.bind (WP.callMC_fowned (hload.frameL (R := M)) ho hc (hc ▸ hsz)
     (by rw [ownOf_main]; exact hr)
     fun f m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
-  obtain ⟨rfl, hq₁⟩ := sep_lift_right hq₁
+  obtain ⟨rfl, hpost₁⟩ := sep_lift_right hq₁
   dsimp only
-  exact FutureProto.settled_wp (hQ m₁ r₁ (Inv.mainStep hi ho₁ ht₁) hc₁ hq₁)
+  exact FutureProto.settled_wp (hQ m₁ r₁ (Inv.mainStep hi ho₁ ht₁) hc₁ hpost₁)
 
 /-- Specialization of `wp_await_task` when the entire pending future round-trips. -/
 theorem wp_await {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} {s : σ}
