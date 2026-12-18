@@ -58,7 +58,7 @@ liveness_witness prepareSlot_spec := by
     change (Mem.ofGlobals .fresh Leak.startGlobals).FConc
     exact hs.fconc
   exact ⟨ThreadLocals.mem0 .fresh, _, rnil, hh', hp, hc,
-    Witness.owns_of_footprint rfl _ _, (Leak.pBlk, m'), hr⟩
+    .of_owns (Witness.owns_of_footprint rfl _ _), (Leak.pBlk, m'), hr⟩
 
 /-- Admission is the same real start, forgetting only the successful-run witness. -/
 theorem start_admitted : Witness.FTTAdmit (globals Leak.startGlobals ⋆ plain) := by
