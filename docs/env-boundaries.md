@@ -118,7 +118,11 @@ kernel, which returns `EBADF` or acts on a reused descriptor.
 
 `writev` and `readv` first load their `count` iovecs (`{ base, len }`, 16 bytes each) through
 the checked memory model; more than 1024 (`IOV_MAX`, the kernel's `EINVAL`) or a length that is
-negative as an `isize` is `.illegal`. `writev` reads the bytes of the iovecs in order and offers
+negative as an `isize` is `.illegal`. The loader charges each length against a remaining
+budget of `2^63 - 1` bytes before accessing any payload. A larger sum is conservatively
+rejected even when the kernel could complete a shorter transfer. Individual lengths alone
+cannot protect the raw signed result because several vectors can refer to the same memory.
+`writev` reads the bytes of the iovecs in order and offers
 their concatenation to `Ops.write` as one request. `readv` asks `Ops.read` once for at most the
 sum of the lengths and stores the received bytes across the iovecs in order. As above, no bytes
 at all return 0 without a request. Their evidence is assembled from step contracts of the parts
@@ -215,8 +219,8 @@ writer, a buffered reader, stdout through `Io.Threaded.global_single_threaded`, 
 - `os.linux.x86_64.syscall1` / `syscall3`: the asm `memory` clobber (M21). This is the
   intended boundary.
 
-`writev` / `readv` are not bound yet. No translated path reaches them until `Syscall.*` and
-the `Io` vtable dispatch translate. `posix.read` and `closeFd` call the bound
+The raw `writev` and `readv` calls are bound. The higher-level path through `Io.Threaded`
+still needs `Syscall.*` and the `Io` vtable dispatch. `posix.read` and `closeFd` call the bound
 `read` / `close` directly.
 
 ## Premises
@@ -224,8 +228,7 @@ the `Io` vtable dispatch translate. `posix.read` and `closeFd` call the bound
 - [ENV-01](premises.md#env-01): the selected handle/read/write/close contract.
 - [ENV-02](premises.md#env-02): a clock read is an environment operation; monotone clocks
   never go back.
-- [ENV-03](premises.md#env-03): the Linux raw `read`/`write`/`close` behave as the bound
-  models.
+- [ENV-03](premises.md#env-03) covers Linux raw `read`, `write`, `close`, `readv` and `writev`.
 
 `scripts/premises.py` derives ENV-01 from the `ZigLean.Env` module mapping, ENV-01 and ENV-03
 from `ZigLean.Env.Linux`, and ENV-02 from the `Ops.clock`/`clockMonotone` tokens. The generated

@@ -664,7 +664,9 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   the iovec lengths and stores the received bytes across the iovecs in order. The models are
   stricter than the kernel: a descriptor that is negative or not open is `.illegal` (no `EBADF`,
   no reuse), an iovec count above 1024 (`IOV_MAX`) or an iovec length that is negative as an
-  `isize` (both the kernel's `EINVAL`) is `.illegal`, and `EINTR`, other errnos, signals,
+  `isize` (both the kernel's `EINVAL`) is `.illegal`. The model also conservatively rejects
+  aggregate lengths above `2^63 - 1` to keep successful byte counts in signed range.
+  `EINTR`, other errnos, signals,
   blocking and the positional `preadv`/`pwritev` are not modelled. Everything above these five
   functions in std is translated from AIR, not assumed.
 - Derived from: `ZigLean.Env.Linux` (with ENV-01 for the operations' contract).
