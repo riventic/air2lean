@@ -524,11 +524,11 @@ def vectorImageCase (os : String) (v : Air2Lean.ZigVersion) (changed : Bool)
     (size align : Nat) (bytes : List String) : Bool :=
   let d : Air2Lean.Dialect :=
     { version := v, arch := "aarch64", os, backend := "stage2_llvm", buildMode := "ReleaseSafe" }
-  let some array := d.llvmF80ArrayLanes | false
   let e := floatEncOf .little .f80 (d.floatAlignCap 80)
-  let enc : Enc (Vec F80 2) := if array then @Vec.stridedEnc F80 e 2 e.align else inferInstance
   let v : Vec F80 2 := ⟨#v[bitsF .f80 0x3fff8000000000000000, bitsF .f80 0xc0008000000000000000]⟩
-  imageMatches enc (if changed then v.set 1 (bitsF .f80 0x3ffe8000000000000000) else v) size align bytes
+  d.llvmF80ArrayLanes.any fun array =>
+    let enc : Enc (Vec F80 2) := if array then @Vec.stridedEnc F80 e 2 e.align else inferInstance
+    imageMatches enc (if changed then v.set 1 (bitsF .f80 0x3ffe8000000000000000) else v) size align bytes
 
 /-- `Model.lean --image TRIPLE FILE`: the whole-image rows of `image.zig`. -/
 def mainImage (triple path : String) : IO UInt32 := do
