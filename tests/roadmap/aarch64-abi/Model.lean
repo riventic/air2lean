@@ -40,13 +40,17 @@ open Zig
 
 namespace T04
 
+inductive LaneKind where
+  | int | bool | float
+  deriving BEq, Repr
+
 /-- A profile's recorded layouts. Integers: name, bits, size, align. Floats: name, format,
-size, align. Vectors: name, lanes, lane bits, `bool` lanes, size, align. Atomic cells: name,
+size, align. Vectors: name, lanes, lane bits, lane kind, size, align. Atomic cells: name,
 bits, size, align. -/
 structure Recorded where
   ints : List (String × Nat × Nat × Nat)
   floats : List (String × FloatFmt × Nat × Nat)
-  vectors : List (String × Nat × Nat × Bool × Nat × Nat)
+  vectors : List (String × Nat × Nat × LaneKind × Nat × Nat)
   atomics : List (String × Nat × Nat × Nat)
   /-- The widest integer `@atomicRmw` accepts (`limits/atomic_u256.zig` must be rejected). -/
   atomicMaxBits : Nat
@@ -68,13 +72,13 @@ def Recorded.consistent (r : Recorded) (cap : Nat → Option Nat) : Bool :=
     r.floats.all (fun (_, fmt, size, align) =>
       let e := floatEncOf .little fmt (cap fmt.width)
       e.size == size && e.align == align) &&
-    r.vectors.all (fun (name, n, w, isBool, size, align) =>
-      if name.startsWith "f80x" && cap 80 == some 8 then
+    r.vectors.all (fun (_, n, w, kind, size, align) =>
+      if kind == .float && w == 80 && cap 80 == some 8 then
         let e := floatEncOf .little .f80 (cap 80)
         VecStride.array.size n e.size e.align == size &&
           VecStride.array.align n e.size e.align == align
       else
-        let l := if isBool then boolVecLayout n else packedVecLayout n w
+        let l := if kind == .bool then boolVecLayout n else packedVecLayout n w
         l == size && l == align) &&
     r.atomics.all (fun (_, bits, size, align) =>
       Enc.size (BitVec bits) == size && Enc.align (BitVec bits) == align && size == align &&
@@ -89,12 +93,12 @@ def common (longDouble : FloatFmt) (size f80Align f128Align : Nat) : Recorded wh
   floats := [("f16", .f16, 2, 2), ("f32", .f32, 4, 4), ("f64", .f64, 8, 8),
     ("f80", .f80, 16, f80Align), ("f128", .f128, 16, f128Align),
     ("c_longdouble", longDouble, size, size)]
-  vectors := [("u9x4", 4, 9, false, 8, 8), ("i9x2", 2, 9, false, 4, 4),
-    ("u12x3", 3, 12, false, 8, 8), ("u4x4", 4, 4, false, 2, 2), ("u1x8", 8, 1, false, 1, 1),
-    ("u24x2", 2, 24, false, 8, 8), ("u24x3", 3, 24, false, 16, 16),
-    ("u40x2", 2, 40, false, 16, 16), ("f80x2", 2, 80, false, 32, if f80Align == 8 then 8 else 32),
-    ("bool5", 5, 1, true, 1, 1), ("bool16", 16, 1, true, 2, 2), ("u8x3", 3, 8, false, 4, 4),
-    ("u16x3", 3, 16, false, 8, 8), ("u32x3", 3, 32, false, 16, 16)]
+  vectors := [("u9x4", 4, 9, .int, 8, 8), ("i9x2", 2, 9, .int, 4, 4),
+    ("u12x3", 3, 12, .int, 8, 8), ("u4x4", 4, 4, .int, 2, 2), ("u1x8", 8, 1, .int, 1, 1),
+    ("u24x2", 2, 24, .int, 8, 8), ("u24x3", 3, 24, .int, 16, 16),
+    ("u40x2", 2, 40, .int, 16, 16), ("f80x2", 2, 80, .float, 32, if f80Align == 8 then 8 else 32),
+    ("bool5", 5, 1, .bool, 1, 1), ("bool16", 16, 1, .bool, 2, 2), ("u8x3", 3, 8, .int, 4, 4),
+    ("u16x3", 3, 16, .int, 8, 8), ("u32x3", 3, 32, .int, 16, 16)]
   atomics := [("u8", 8, 1, 1), ("u16", 16, 2, 2), ("u24", 24, 4, 4), ("u32", 32, 4, 4),
     ("u40", 40, 8, 8), ("u64", 64, 8, 8), ("u128", 128, 16, 16)]
   atomicMaxBits := 128
@@ -518,8 +522,8 @@ def imageMatches {α : Type} (enc : Enc α) (value : α)
 with 0.5. Both lanes must match through the entire encoding, modulo padding. -/
 def vectorImageCase (os : String) (v : Air2Lean.ZigVersion) (changed : Bool)
     (size align : Nat) (bytes : List String) : Bool :=
-  let d : Air2Lean.Dialect := { version := v, arch := "aarch64", os,
-    backend := "stage2_llvm", buildMode := "ReleaseSafe" }
+  let d : Air2Lean.Dialect :=
+    { version := v, arch := "aarch64", os, backend := "stage2_llvm", buildMode := "ReleaseSafe" }
   let some array := d.llvmF80ArrayLanes | false
   let e := floatEncOf .little .f80 (d.floatAlignCap 80)
   let enc : Enc (Vec F80 2) := if array then @Vec.stridedEnc F80 e 2 e.align else inferInstance
@@ -686,4 +690,15 @@ def main (args : List String) : IO UInt32 := do
 
 end T04
 
-def main (args : List String) : IO UInt32 := T04.main args
+/-- Replay every profile's layout and image files in one elaboration. -/
+def main (args : List String) : IO UInt32 := do
+  if let ["--matrix", root] := args then
+    for version in Air2Lean.Target.aarch64Probed do
+      for triple in ["aarch64-linux-gnu", "aarch64-macos-none"] do
+        let stem := s!"{root}/{version}/{triple}-ReleaseSafe"
+        let result ← T04.main [triple, stem ++ ".txt"]
+        if result != 0 then return result
+        let imageResult ← T04.mainImage triple (stem ++ "-image.txt")
+        if imageResult != 0 then return imageResult
+    return 0
+  T04.main args

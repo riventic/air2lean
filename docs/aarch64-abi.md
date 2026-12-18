@@ -24,13 +24,14 @@ python3 scripts/aarch64-abi.py check --zig /path/to/zig --target aarch64-linux-g
 python3 scripts/aarch64-abi.py check --zig /path/to/zig --target aarch64-macos-none
 # Any host:
 python3 scripts/aarch64-abi.py compare --target aarch64-linux-gnu OBSERVED.txt
-lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched \
+python3 scripts/build-guard.py -- lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched \
   Air2Lean.Air.Dialect
-lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-linux-gnu \
+# Check all probed versions, both targets and their whole images in one elaboration.
+python3 scripts/build-guard.py -- lake env lean --run tests/roadmap/aarch64-abi/Model.lean \
+  --matrix tests/roadmap/aarch64-abi/expected
+python3 scripts/build-guard.py -- lake env lean --run tests/roadmap/aarch64-abi/Futex.lean aarch64-linux-gnu \
   tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
-lake env lean --run tests/roadmap/aarch64-abi/Futex.lean aarch64-linux-gnu \
-  tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
-lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean aarch64-linux-gnu \
+python3 scripts/build-guard.py -- lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean aarch64-linux-gnu \
   tests/roadmap/aarch64-abi/expected/*/aarch64-linux-gnu-ReleaseSafe.txt
 python3 -m unittest discover -s tests/roadmap/aarch64-abi -p 'test_*.py'
 python3 tests/roadmap/aarch64-abi/test_float_atomics.py .lake/build/bin/air2lean
