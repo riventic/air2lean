@@ -1,0 +1,243 @@
+import Proofs.Threadsync.Cases
+import ZigLean.Sep.Full.ThreadFutex
+
+/-! Each translated wake satisfies the equations of its OS implementation.
+The instance bodies come from the corresponding checked blocks of `Futex.lean`. -/
+
+open Zig Zig.Conc Zig.Conc.Proto Zig.Full
+
+namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
+
+open Threadsync.Gen.V0_14_1.H_6c696e7578
+
+-- BEGIN case instances from linux
+/-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
+`SUCCESS`. -/
+theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
+    os_linux_errnoFromSyscall x = pure os_linux_E__enum_1.SUCCESS := by
+  unfold os_linux_errnoFromSyscall
+  cases hg : Zig.gt true x (-(4096 : BitVec 64)) <;> simp only [pure_bind, h, hg] <;> rfl
+
+/-- `Thread.Futex.wake`'s Linux code in this program (`LinuxWakeCode`). -/
+def Futex.wakeCode : LinuxWakeCode Tgt where
+  Er := os_linux_E__enum_1
+  success := os_linux_E__enum_1.SUCCESS
+  inval := os_linux_E__enum_1.INVAL
+  fault := os_linux_E__enum_1.FAULT
+  errno := os_linux_errnoFromSyscall
+  errno_ok _ h := errno_nonneg h
+  impl := Thread_Futex_LinuxImpl_wake
+  -- The same steps for every translation: the generated binds, exits and matches normalized
+  -- (`fsym_norm`), each version's clamp rewritten to `count c` (`LinuxWakeCode.min_count`, …: a
+  -- clamp the code does not have is not rewritten), the code of `math.cast` run on each side of
+  -- `maxInt(i32)`; the futex op (a `FUTEX_OP` packed struct, or the literal `129`) is
+  -- `WAKE | PRIVATE` by `rfl`.
+  impl_eq _ c := by
+    unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
+      LinuxWakeCode.intCast31_count, Zig.intCast_unsigned_widen _ 32 (by decide : 31 ≤ 32),
+      LinuxWakeCode.setWidth_count, CNorm.liftMem_lift_pure, pure_bind]
+    rcases hg : Zig.gt false c (2147483647 : BitVec 32) <;>
+      simp only [zig_run, hg, LinuxWakeCode.count_of_gt, LinuxWakeCode.count_of_not_gt,
+        LinuxWakeCode.intCastSigned_of_not_gt, StateT.run'_eq, StateT.run_pure,
+        StateT.run_bind, fsym_norm, bind_assoc, pure_bind, Option.isSome_none,
+        Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;> rfl
+  wake := Thread_Futex_wake
+  wake_eq _ _ := by
+    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+
+-- END case instances
+
+end Threadsync.CaseContracts.V0_14_1.H_6c696e7578
+
+namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
+
+open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
+
+-- BEGIN case instances from linux
+/-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
+`SUCCESS`. -/
+theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
+    os_linux_errnoFromSyscall x = pure os_linux_E__enum_1.SUCCESS := by
+  unfold os_linux_errnoFromSyscall
+  cases hg : Zig.gt true x (-(4096 : BitVec 64)) <;> simp only [pure_bind, h, hg] <;> rfl
+
+/-- `Thread.Futex.wake`'s Linux code in this program (`LinuxWakeCode`). -/
+def Futex.wakeCode : LinuxWakeCode Tgt where
+  Er := os_linux_E__enum_1
+  success := os_linux_E__enum_1.SUCCESS
+  inval := os_linux_E__enum_1.INVAL
+  fault := os_linux_E__enum_1.FAULT
+  errno := os_linux_errnoFromSyscall
+  errno_ok _ h := errno_nonneg h
+  impl := Thread_Futex_LinuxImpl_wake
+  -- The same steps for every translation: the generated binds, exits and matches normalized
+  -- (`fsym_norm`), each version's clamp rewritten to `count c` (`LinuxWakeCode.min_count`, …: a
+  -- clamp the code does not have is not rewritten), the code of `math.cast` run on each side of
+  -- `maxInt(i32)`; the futex op (a `FUTEX_OP` packed struct, or the literal `129`) is
+  -- `WAKE | PRIVATE` by `rfl`.
+  impl_eq _ c := by
+    unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
+      LinuxWakeCode.intCast31_count, Zig.intCast_unsigned_widen _ 32 (by decide : 31 ≤ 32),
+      LinuxWakeCode.setWidth_count, CNorm.liftMem_lift_pure, pure_bind]
+    rcases hg : Zig.gt false c (2147483647 : BitVec 32) <;>
+      simp only [zig_run, hg, LinuxWakeCode.count_of_gt, LinuxWakeCode.count_of_not_gt,
+        LinuxWakeCode.intCastSigned_of_not_gt, StateT.run'_eq, StateT.run_pure,
+        StateT.run_bind, fsym_norm, bind_assoc, pure_bind, Option.isSome_none,
+        Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;> rfl
+  wake := Thread_Futex_wake
+  wake_eq _ _ := by
+    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+
+-- END case instances
+
+end Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
+
+namespace Threadsync.CaseContracts.V0_15_2.H_64617277696e
+
+open Threadsync.Gen.V0_15_2.H_64617277696e
+
+-- BEGIN case instances from darwin
+/-- `UL{ .op = .COMPARE_AND_WAIT, .NO_ERRNO = true, .WAKE_ALL = all }` as the `u32` the kernel
+reads: the request `DarwinWakeCode.ulOp all`. -/
+theorem ul_bits (all : Bool) :
+    Zig.Packed.toBits
+      (⟨c_darwin_UL_Op.COMPARE_AND_WAIT, all, false, 0, false, false, false, 0, true, 0⟩ :
+        c_darwin_UL) = DarwinWakeCode.ulOp all := by
+  cases all <;> decide
+
+/-- `Thread.Futex.wake`'s macOS code in this program (`DarwinWakeCode`). -/
+def Futex.wakeCode : DarwinWakeCode Tgt where
+  σ := Thread_Futex_DarwinImpl_wakeLocals
+  E := Thread_Futex_DarwinImpl_wakeExit
+  ret := .ret
+  rep := .rep25
+  again := Thread_Futex_DarwinImpl_wake.again25
+  fin e := match e with
+    | .ret => pure ()
+    | _ => throw .panic
+  Er := c_darwin_E
+  errOf x := Zig.enumOf (c_darwin_E.ofInt? (Zig.val true x))
+  intr := c_darwin_E.INTR
+  fault := c_darwin_E.FAULT
+  noent := c_darwin_E.NOENT
+  already := c_darwin_E.ALREADY
+  err_intr := rfl
+  err_noent := rfl
+  opOf s := Zig.Packed.toBits s.local2
+  pre c s := { s with local2 :=
+    ⟨c_darwin_UL_Op.COMPARE_AND_WAIT, Zig.gt false c (1 : BitVec 32), false, 0, false, false, false,
+      0, true, 0⟩ }
+  op_pre _ _ := ul_bits _
+  body := Thread_Futex_DarwinImpl_wake.loop25
+  body_eq _ := by
+    simp only [Thread_Futex_DarwinImpl_wake.loop25, DarwinWakeCode.bodyOf, bind_assoc,
+      pure_bind, Norm.ite_bind] <;> rfl
+  impl := Thread_Futex_DarwinImpl_wake
+  impl_eq _ _ := by
+    simp only [Thread_Futex_DarwinImpl_wake, DarwinWakeCode.implOf, pure_bind] <;> rfl
+  wake := Thread_Futex_wake
+  wake_eq _ _ := by
+    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+
+-- END case instances
+
+end Threadsync.CaseContracts.V0_15_2.H_64617277696e
+
+namespace Threadsync.CaseContracts.V0_15_2.H_6c696e7578
+
+open Threadsync.Gen.V0_15_2.H_6c696e7578
+
+-- BEGIN case instances from linux
+/-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
+`SUCCESS`. -/
+theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
+    os_linux_errnoFromSyscall x = pure os_linux_E__enum_1.SUCCESS := by
+  unfold os_linux_errnoFromSyscall
+  cases hg : Zig.gt true x (-(4096 : BitVec 64)) <;> simp only [pure_bind, h, hg] <;> rfl
+
+/-- `Thread.Futex.wake`'s Linux code in this program (`LinuxWakeCode`). -/
+def Futex.wakeCode : LinuxWakeCode Tgt where
+  Er := os_linux_E__enum_1
+  success := os_linux_E__enum_1.SUCCESS
+  inval := os_linux_E__enum_1.INVAL
+  fault := os_linux_E__enum_1.FAULT
+  errno := os_linux_errnoFromSyscall
+  errno_ok _ h := errno_nonneg h
+  impl := Thread_Futex_LinuxImpl_wake
+  -- The same steps for every translation: the generated binds, exits and matches normalized
+  -- (`fsym_norm`), each version's clamp rewritten to `count c` (`LinuxWakeCode.min_count`, …: a
+  -- clamp the code does not have is not rewritten), the code of `math.cast` run on each side of
+  -- `maxInt(i32)`; the futex op (a `FUTEX_OP` packed struct, or the literal `129`) is
+  -- `WAKE | PRIVATE` by `rfl`.
+  impl_eq _ c := by
+    unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
+      LinuxWakeCode.intCast31_count, Zig.intCast_unsigned_widen _ 32 (by decide : 31 ≤ 32),
+      LinuxWakeCode.setWidth_count, CNorm.liftMem_lift_pure, pure_bind]
+    rcases hg : Zig.gt false c (2147483647 : BitVec 32) <;>
+      simp only [zig_run, hg, LinuxWakeCode.count_of_gt, LinuxWakeCode.count_of_not_gt,
+        LinuxWakeCode.intCastSigned_of_not_gt, StateT.run'_eq, StateT.run_pure,
+        StateT.run_bind, fsym_norm, bind_assoc, pure_bind, Option.isSome_none,
+        Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;> rfl
+  wake := Thread_Futex_wake
+  wake_eq _ _ := by
+    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+
+-- END case instances
+
+end Threadsync.CaseContracts.V0_15_2.H_6c696e7578
+
+namespace Threadsync.CaseContracts.V0_15_2.H_6c696e75782d61617263683634
+
+open Threadsync.Gen.V0_15_2.H_6c696e75782d61617263683634
+
+-- BEGIN case instances from linux
+/-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
+`SUCCESS`. -/
+theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
+    os_linux_errnoFromSyscall x = pure os_linux_E__enum_1.SUCCESS := by
+  unfold os_linux_errnoFromSyscall
+  cases hg : Zig.gt true x (-(4096 : BitVec 64)) <;> simp only [pure_bind, h, hg] <;> rfl
+
+/-- `Thread.Futex.wake`'s Linux code in this program (`LinuxWakeCode`). -/
+def Futex.wakeCode : LinuxWakeCode Tgt where
+  Er := os_linux_E__enum_1
+  success := os_linux_E__enum_1.SUCCESS
+  inval := os_linux_E__enum_1.INVAL
+  fault := os_linux_E__enum_1.FAULT
+  errno := os_linux_errnoFromSyscall
+  errno_ok _ h := errno_nonneg h
+  impl := Thread_Futex_LinuxImpl_wake
+  -- The same steps for every translation: the generated binds, exits and matches normalized
+  -- (`fsym_norm`), each version's clamp rewritten to `count c` (`LinuxWakeCode.min_count`, …: a
+  -- clamp the code does not have is not rewritten), the code of `math.cast` run on each side of
+  -- `maxInt(i32)`; the futex op (a `FUTEX_OP` packed struct, or the literal `129`) is
+  -- `WAKE | PRIVATE` by `rfl`.
+  impl_eq _ c := by
+    unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
+      LinuxWakeCode.intCast31_count, Zig.intCast_unsigned_widen _ 32 (by decide : 31 ≤ 32),
+      LinuxWakeCode.setWidth_count, CNorm.liftMem_lift_pure, pure_bind]
+    rcases hg : Zig.gt false c (2147483647 : BitVec 32) <;>
+      simp only [zig_run, hg, LinuxWakeCode.count_of_gt, LinuxWakeCode.count_of_not_gt,
+        LinuxWakeCode.intCastSigned_of_not_gt, StateT.run'_eq, StateT.run_pure,
+        StateT.run_bind, fsym_norm, bind_assoc, pure_bind, Option.isSome_none,
+        Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;> rfl
+  wake := Thread_Futex_wake
+  wake_eq _ _ := by
+    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+
+-- END case instances
+
+end Threadsync.CaseContracts.V0_15_2.H_6c696e75782d61617263683634

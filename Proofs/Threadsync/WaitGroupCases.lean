@@ -1,5 +1,6 @@
 import Proofs.Threadsync.WaitGroup.Code
 import Proofs.Threadsync.EventCases
+import Proofs.Threadsync.MutexCases
 
 /-!
 # `threadsync.waitGroup` in the Zig 0.14.1 threadsync golden cases
@@ -7,7 +8,7 @@ import Proofs.Threadsync.EventCases
 Each instance supplies only its generated names and code equations to `ThreadWaitGroupCode`
 (`Proofs/Threadsync/WaitGroup/Code.lean`), with its profile's `Thread.Mutex` and
 `Thread.ResetEvent` contracts and `debug.assert` (`mutex`, `event`, `futexCode`:
-`Proofs/Threadsync/MutexCases.lean`, `EventCases.lean`, `CondCases.lean`). The code of 0.14.1 is
+`Proofs/Threadsync/MutexCases.lean`, `EventCases.lean`, `DeadlineInitCases.lean`). The code of 0.14.1 is
 0.15.2's (the public instance `Threadsync.WG.code`, `Proofs/Threadsync/WaitGroup.lean`) up to the
 namespace and the `Tally`'s mutex (here the `FutexImpl` record itself, there `mutexOf 0`), so
 `waitGroup_spec` and `waitGroup_safe` are the structure's results at them, with the public

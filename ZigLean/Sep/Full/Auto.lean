@@ -783,6 +783,8 @@ structure RunCaches where
   reverted a variable it takes, the unknown it is assigned through, `?Q' true v`). No other
   unknown is noted at a return (`exitPosts`). -/
   inferPosts : IO.Ref (Array MVarId)
+  /-- Nested existential witnesses shared with an enclosing WP obligation. -/
+  wpWitnesses : IO.Ref (Std.HashSet MVarId)
   /-- Returns into an unknown exit post (`noteExit`): joined into the unknown when its walk ends
   (`finishExits`). -/
   exits : IO.Ref (Array ExitNote)
@@ -849,7 +851,8 @@ def RunCaches.new : IO RunCaches :=
            detFail := ← IO.mkRef {}, boolCtx := ← IO.mkRef none, fields := ← IO.mkRef {},
            layouts := ← IO.mkRef {}, lawful := ← IO.mkRef {},
            wanted := ← IO.mkRef #[], splits := ← IO.mkRef #[], planNotes := ← IO.mkRef none, plans := ← IO.mkRef #[],
-           inferPosts := ← IO.mkRef #[], exits := ← IO.mkRef #[], viewProg := ← IO.mkRef none,
+           inferPosts := ← IO.mkRef #[], wpWitnesses := ← IO.mkRef {},
+           exits := ← IO.mkRef #[], viewProg := ← IO.mkRef none,
            recBoundary := ← IO.mkRef none, userCtx := ← IO.mkRef {},
            wpProg := ← IO.mkRef none, wpHyp := ← IO.mkRef none, substs := ← IO.mkRef {},
            branchSubsts := ← IO.mkRef {},
@@ -888,6 +891,7 @@ def RunCaches.saveWalk (c : RunCaches) : IO (IO Unit) := do
   let substs ← c.substs.get
   let branchSubsts ← c.branchSubsts.get
   let inferPosts ← c.inferPosts.get
+  let wpWitnesses ← c.wpWitnesses.get
   let exits ← c.exits.get
   let fwdTried ← c.fwdTried.get
   return do
@@ -895,6 +899,7 @@ def RunCaches.saveWalk (c : RunCaches) : IO (IO Unit) := do
     c.substs.set substs
     c.branchSubsts.set branchSubsts
     c.inferPosts.set inferPosts
+    c.wpWitnesses.set wpWitnesses
     c.exits.set exits
     c.fwdTried.set fwdTried
 
@@ -9439,7 +9444,12 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     -- a witness that the proof does not need (a case closed by a contradiction): any
     if !(← w.mvarId!.isAssigned) &&
         !(← left.anyM fun m => return ((← m.getType).find? (· == w)).isSome) then
-      if let some d ← (try some <$> mkDefault β catch _ => pure none) then
+      -- In `∃ g, (∃ i, g = some i) ∧ next g`, the inner proof is closed but
+      -- its witness now occurs in the outer metavariable. Let the continuation
+      -- determine it before choosing any default.
+      if t.hasExprMVar && (← getMVars t).contains w.mvarId! then
+        (← caches).wpWitnesses.modify (·.insert w.mvarId!)
+      else if let some d ← (try some <$> mkDefault β catch _ => pure none) then
         w.mvarId!.assign d
     return left
   if t.isAppOfArity ``And 2 then
@@ -9784,9 +9794,18 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
         unless l.isEmpty do incomplete "segment not walked completely"
         left := left ++ l
       left := left ++ (← solveAll after)
+      -- A goal's existing witness can be fixed by the continuation, e.g.
+      -- a child resource in the ghost map. Never propagate a rule's own holes.
       for arg in args do
         let ai ← instantiateMVars arg
-        if ai.hasExprMVar && !(← isProp (← inferType arg)) then throwError "undetermined {ai}"
+        if ai.hasExprMVar && !(← isProp (← inferType arg)) then
+          let pending ← (← caches).wpWitnesses.get
+          -- The WP arguments were instantiated before this rule ran. A nested
+          -- side proof may have added its own pending witnesses in the interim.
+          unless (ai.collectMVars {}).result.all fun id =>
+              pending.contains id && a.any fun x =>
+                x.hasExprMVar && (x.find? (· == mkMVar id)).isSome do
+            throwError "undetermined {ai}"
       Report.record g left "side_condition_not_proved" "rule_premise" (some x) (some r)
       pure (some (← instantiateMVars (mkAppN r args), qid?.isSome, Qr, conts, left))
     catch ex =>
@@ -10063,6 +10082,15 @@ def run (g : MVarId) (user : Array Expr := #[]) (extra : Array Syntax := #[])
       else walk g user extra 400
     -- the returns into unknown exit posts that no loop's continuation joined
     let gs := gs ++ (← finishExits (mkMVar g))
+    -- Only the successful proof's still-open witnesses, in their original
+    -- contexts. A discarded branch or a residual goal never supplies a value.
+    if protocol && gs.isEmpty then
+      let pending ← (← caches).wpWitnesses.get
+      unless pending.isEmpty do
+        for w in ← getMVarsNoDelayed (mkMVar g) do
+          if pending.contains w then
+            w.withContext do
+              if let some d ← observing? (mkDefault (← w.getType)) then w.assign d
     -- Closing a remaining pure obligation is all or nothing. Do not assign a walk's
     -- outstanding witnesses, start a new program walk or search for a local rule.
     let gs ← if protocol || chain.isEmpty then pure gs else
