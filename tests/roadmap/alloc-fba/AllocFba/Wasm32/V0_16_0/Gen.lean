@@ -47,7 +47,11 @@ def mem_Alignment.toBits (e : mem_Alignment) : BitVec 5 := e.bits
 def mem_Alignment.ofInt? (v : Int) : Option mem_Alignment :=
   if 0 ≤ v ∧ v ≤ 31 then Option.some ⟨BitVec.ofInt 5 v⟩ else Option.none
 
-def mem_Alignment.isNamed (e : mem_Alignment) : Bool := e.bits == (0 : BitVec 5) || e.bits == (1 : BitVec 5) || e.bits == (2 : BitVec 5) || e.bits == (3 : BitVec 5) || e.bits == (4 : BitVec 5) || e.bits == (5 : BitVec 5) || e.bits == (6 : BitVec 5)
+def mem_Alignment.tags : Zig.TagTree mem_Alignment :=
+  (.node (.node (.node .nil 0 .«1» .nil) 1 .«2» (.node .nil 2 .«4» .nil)) 3 .«8» (.node (.node .nil 4 .«16» .nil) 5 .«32» (.node .nil 6 .«64» .nil)))
+
+def mem_Alignment.isNamed (e : mem_Alignment) : Bool :=
+  (Zig.TagTree.find? mem_Alignment.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed mem_Alignment 5 where
   toBits := mem_Alignment.toBits

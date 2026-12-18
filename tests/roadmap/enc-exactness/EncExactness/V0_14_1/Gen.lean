@@ -16,7 +16,11 @@ def E24.toBits (e : E24) : BitVec 24 := e.bits
 def E24.ofInt? (v : Int) : Option E24 :=
   if 0 ≤ v ∧ v ≤ 16777215 then Option.some ⟨BitVec.ofInt 24 v⟩ else Option.none
 
-def E24.isNamed (e : E24) : Bool := e.bits == (5 : BitVec 24) || e.bits == (8388608 : BitVec 24)
+def E24.tags : Zig.TagTree E24 :=
+  (.node (.node .nil 5 .a .nil) 8388608 .b .nil)
+
+def E24.isNamed (e : E24) : Bool :=
+  (Zig.TagTree.find? E24.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed E24 24 where
   toBits := E24.toBits

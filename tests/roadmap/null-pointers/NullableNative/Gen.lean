@@ -35,8 +35,10 @@ def BoxTag.toBits : BoxTag → BitVec 1
   | .ptr => (0 : BitVec 1)
   | .num => (1 : BitVec 1)
 
-def BoxTag.ofInt? (v : Int) : Option BoxTag :=
-  if v = 0 then Option.some .ptr else if v = 1 then Option.some .num else Option.none
+def BoxTag.tags : Zig.TagTree BoxTag :=
+  (.node (.node .nil 0 .ptr .nil) 1 .num .nil)
+
+def BoxTag.ofInt? (v : Int) : Option BoxTag := Zig.TagTree.find? BoxTag.tags v
 
 def BoxTag.isNamed (_ : BoxTag) : Bool := true
 

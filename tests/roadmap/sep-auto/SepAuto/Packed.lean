@@ -32,8 +32,10 @@ def Mode.toBits : Mode → BitVec 2
   | .low => (1 : BitVec 2)
   | .high => (2 : BitVec 2)
 
-def Mode.ofInt? (v : Int) : Option Mode :=
-  if v = 0 then Option.some .off else if v = 1 then Option.some .low else if v = 2 then Option.some .high else Option.none
+def Mode.tags : Zig.TagTree Mode :=
+  (.node (.node .nil 0 .off .nil) 1 .low (.node .nil 2 .high .nil))
+
+def Mode.ofInt? (v : Int) : Option Mode := Zig.TagTree.find? Mode.tags v
 
 instance : Zig.Packed Mode 2 where
   toBits := Mode.toBits
@@ -49,8 +51,10 @@ def Sgn.toBits : Sgn → BitVec 2
   | .neg => (-1 : BitVec 2)
   | .zero => (0 : BitVec 2)
 
-def Sgn.ofInt? (v : Int) : Option Sgn :=
-  if v = -1 then Option.some .neg else if v = 0 then Option.some .zero else Option.none
+def Sgn.tags : Zig.TagTree Sgn :=
+  (.node (.node .nil (-1) .neg .nil) 0 .zero .nil)
+
+def Sgn.ofInt? (v : Int) : Option Sgn := Zig.TagTree.find? Sgn.tags v
 
 instance : Zig.Packed Sgn 2 where
   toBits := Sgn.toBits

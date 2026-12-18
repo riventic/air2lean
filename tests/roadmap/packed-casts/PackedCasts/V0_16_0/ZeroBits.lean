@@ -62,8 +62,10 @@ inductive ZE where
 def ZE.toBits : ZE → BitVec 0
   | .only => (0 : BitVec 0)
 
-def ZE.ofInt? (v : Int) : Option ZE :=
-  if v = 0 then Option.some .only else Option.none
+def ZE.tags : Zig.TagTree ZE :=
+  (.node .nil 0 .only .nil)
+
+def ZE.ofInt? (v : Int) : Option ZE := Zig.TagTree.find? ZE.tags v
 
 def ZE.isNamed (_ : ZE) : Bool := true
 

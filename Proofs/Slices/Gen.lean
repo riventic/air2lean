@@ -25,8 +25,10 @@ def Color.toBits : Color → BitVec 2
   | .green => (1 : BitVec 2)
   | .blue => (2 : BitVec 2)
 
-def Color.ofInt? (v : Int) : Option Color :=
-  if v = 0 then Option.some .red else if v = 1 then Option.some .green else if v = 2 then Option.some .blue else Option.none
+def Color.tags : Zig.TagTree Color :=
+  (.node (.node .nil 0 .red .nil) 1 .green (.node .nil 2 .blue .nil))
+
+def Color.ofInt? (v : Int) : Option Color := Zig.TagTree.find? Color.tags v
 
 def Color.isNamed (_ : Color) : Bool := true
 
@@ -57,9 +59,9 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 def Color.tagName (e : Color) : Zig.Result Zig.Slice :=
   match e with
-  | .red => pure ⟨⟨some 2, 0⟩, 3⟩
-  | .green => pure ⟨⟨some 3, 0⟩, 5⟩
-  | .blue => pure ⟨⟨some 4, 0⟩, 4⟩
+  | .red => pure ⟨⟨Option.some 2, 0⟩, 3⟩
+  | .green => pure ⟨⟨Option.some 3, 0⟩, 5⟩
+  | .blue => pure ⟨⟨Option.some 4, 0⟩, 4⟩
 
 def errorNameOf (e : Zig.ErrName) : Zig.Result Zig.Slice :=
   if e = "Empty" then pure ⟨⟨some 5, 0⟩, 5⟩ else

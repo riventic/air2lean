@@ -60,9 +60,21 @@ Each enum `E` also gets:
 | Def | What |
 |---|---|
 | `E.toBits : E → BitVec N` | the tag value (`@intFromEnum`) |
-| `E.ofInt? : Int → Option E` | the value with that tag, or `none` (`@enumFromInt` → `Zig.enumOf (E.ofInt? …)`, which throws `.panic` on `none` for `intcast_safe`, Sema's `invalidEnumValue` check in the op, and `.illegal` for the unchecked `intcast`: `Zig.enumOf … (safe := false)`) |
-| `E.isNamed : E → Bool` | `is_named_enum_value` |
+| `E.tags : Zig.TagTree E` | the named values by their tags (`Zig.val` of the tag type), a balanced search tree |
+| `E.ofInt? : Int → Option E` | the value with that tag, or `none` (`@enumFromInt` → `Zig.enumOf (E.ofInt? …)`, which throws `.panic` on `none` for `intcast_safe`, Sema's `invalidEnumValue` check in the op, and `.illegal` for the unchecked `intcast`: `Zig.enumOf … (safe := false)`); exhaustive: `Zig.TagTree.find? E.tags`, non-exhaustive: every tag of the tag type |
+| `E.isNamed : E → Bool` | `is_named_enum_value`: exhaustive `true`, non-exhaustive a lookup in `E.tags` |
 | `E.<name> : E` | a named value (non-exhaustive enum only; an exhaustive one has the constructor) |
+
+The tags are one search tree (`Zig.TagTree`, `ZigLean/TagTree.lean`) for every enum, whatever its
+size, tag width or signedness, and whether its tags are dense, sparse or declared out of order:
+the translator sorts them and puts the middle one at each root, so the term's depth, its
+elaboration and a lookup are logarithmic in the number of names (an enum of 256 items is 9 levels
+deep). A non-exhaustive enum's `tagName` (`@tagName`) is a tree of its own: the name slices, keyed
+by the tag's bits read unsigned. The proofs read the tree through library lemmas only:
+`Zig.TagTree.find?_tag` (what a tree finds at `x` has the tag `x`, once one evaluation checks every
+node, `tagged`) and `find?_eq_none`. `fsym` derives an exhaustive enum's `LawfulEnc` by one lookup
+per value and its `LawfulPacked` with `find?_tag` (`tests/roadmap/emit-large`, `big_enum.py`:
+enums of 3 to 256 items).
 
 Each tagged union `U` with tag enum `UTag` also gets, per field `f`:
 

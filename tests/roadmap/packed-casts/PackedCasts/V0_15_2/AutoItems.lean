@@ -13,8 +13,10 @@ def TTag.toBits : TTag → BitVec 1
   | .a => (0 : BitVec 1)
   | .b => (1 : BitVec 1)
 
-def TTag.ofInt? (v : Int) : Option TTag :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+def TTag.tags : Zig.TagTree TTag :=
+  (.node (.node .nil 0 .a .nil) 1 .b .nil)
+
+def TTag.ofInt? (v : Int) : Option TTag := Zig.TagTree.find? TTag.tags v
 
 def TTag.isNamed (_ : TTag) : Bool := true
 
