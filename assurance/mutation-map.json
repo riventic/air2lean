@@ -1840,6 +1840,7 @@
       "mutants": [
         {"name": "task-result-wrong", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
         {"name": "second-await-result-dropped", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
+        {"name": "pair-reuses-first-handle", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "task-write-through-capture-lost", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "task-error-not-propagated", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "cancel-is-await", "path": "tests/roadmap/futures/mutations.py", "category": "other"},

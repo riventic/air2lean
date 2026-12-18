@@ -37,6 +37,10 @@ MUTANTS = {
     "second-await-result-dropped": ([
         ("let i8 ← pure (Zig.addWrap i6 i7)", "let i8 ← pure i6"),
     ], ("runtime", "a second await did not return the stored result for 1")),
+    # Awaiting the first handle again would lose the second task and return the wrong result.
+    "pair-reuses-first-handle": ([
+        ("let i12 ← Zig.awaitC (α := BitVec 32) p0 i7", "let i12 ← Zig.awaitC (α := BitVec 32) p0 i3"),
+    ], ("runtime", "two future results did not preserve their handles for 0")),
     # The task stores another value through its captured pointer.
     "task-write-through-capture-lost": ([
         ("Zig.store (α := BitVec 32) 4 p0 p1\n", "Zig.store (α := BitVec 32) 4 p0 (0 : BitVec 32)\n"),
