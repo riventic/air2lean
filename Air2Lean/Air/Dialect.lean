@@ -335,6 +335,10 @@ structure Target where
 /-- The Zig versions with T04 probe records for both aarch64 profiles. -/
 def Target.aarch64Probed : List ZigVersion := [.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1]
 
+/-- Versions with native stage2_x86_64 Linux baseline records. A new
+version requires its own records before its AIR can qualify. -/
+def Target.x86Stage2Recorded : List ZigVersion := [.v0_15_2, .v0_16_0, .v0_17_1]
+
 /-- The qualified targets: 64-bit little endian (`ZigLean/Mem`), 64-bit big endian (s390x,
 mips64; `ZigLean/Endian.lean`) and 32-bit little endian (`ZigLean/Mem/Width.lean`). wasm32
 admits integer atomics up to its 32-bit `atomicBits` and rejects pointer atomics (`Check.lean`).

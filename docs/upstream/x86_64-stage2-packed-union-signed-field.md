@@ -59,4 +59,4 @@ The output is the same in Debug, and for Zig 0.14.1, 0.15.2, 0.16.0 and 0.17.1 (
 
 ## Issue #131 row
 
-| x86_64 stage2: signed sub-byte packed-union field read without sign extension | 0.14.1–0.17.1, `-fno-llvm`, native x86_64-linux, Debug and ReleaseSafe | [draft](docs/upstream/x86_64-stage2-packed-union-signed-field.md) | air2lean rejects the read on the stage2_x86_64 profile (`checkStage2Backend`); `layout` excluded from the stage2 records |
+| x86_64 stage2: signed sub-byte packed-union field read without sign extension | 0.14.1–0.17.1, `-fno-llvm`, native x86_64-linux, Debug and ReleaseSafe | [draft](x86_64-stage2-packed-union-signed-field.md) | air2lean rejects the read on the stage2_x86_64 profile (`checkStage2Backend`); `layout` excluded from the stage2 records |

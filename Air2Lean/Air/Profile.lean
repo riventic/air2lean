@@ -292,7 +292,8 @@ ABI at `-mcpu=baseline` (the `x86_64` CPU model with exactly its features). Anot
 or feature set (an AVX lowering, `Dialect.x86VecAvx`) was not run, so its AIR needs the opt-in. -/
 def qualifiedBuilds : List QualifiedBuild :=
   [{ mode := "ReleaseSafe", backend := Target.llvmBackend },
-   { mode := "ReleaseSafe", backend := "stage2_x86_64", versions := some ["0.15.2", "0.16.0", "0.17.1"],
+   { mode := "ReleaseSafe", backend := "stage2_x86_64",
+     versions := some (Target.x86Stage2Recorded.map ZigVersion.toString),
      target := fun p => p.targetTriple.startsWith "x86_64-" && tripleOs p.targetTriple == "linux" &&
        p.abi == "gnu" && p.cpu == "x86_64" && p.features.qsort (· < ·) == x86BaselineFeatures,
      targetText := " on x86_64-linux-gnu at -mcpu=baseline" }]
