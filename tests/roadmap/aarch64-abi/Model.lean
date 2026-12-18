@@ -15,8 +15,8 @@ import Air2Lean.Air.Dialect
   lines must be exactly that profile's kernel-checked table (so the theorem is about that file),
   and each float/atomic result line must be allowed by the model (`Zig.Float.Allowed`: bit for
   bit, or any NaN for a NaN), except the declared divergences of that profile, which must
-  diverge. A divergence is printed and never counted as a match. The vector byte images are
-  L09's (`tests/roadmap/vector-layouts/Model.lean`).
+  diverge. A divergence is printed and never counted as a match. `--image` checks the
+  extended-precision vector images whose padding the packed-vector probe masks.
 * Synchronization rows: each `rmw` row is the model's `RmwOp.apply`; the `order` rows are the
   same for every ordering the compiler accepts; the `litmus` rows are the sequentially forced
   counts and zero forbidden outcomes; the `limit` rows are the rejected-program messages. The
@@ -40,13 +40,17 @@ open Zig
 
 namespace T04
 
+inductive LaneKind where
+  | int | bool | float
+  deriving BEq, Repr
+
 /-- A profile's recorded layouts. Integers: name, bits, size, align. Floats: name, format,
-size, align. Vectors: name, lanes, lane bits, `bool` lanes, size, align. Atomic cells: name,
+size, align. Vectors: name, lanes, lane bits, lane kind, size, align. Atomic cells: name,
 bits, size, align. -/
 structure Recorded where
   ints : List (String × Nat × Nat × Nat)
   floats : List (String × FloatFmt × Nat × Nat)
-  vectors : List (String × Nat × Nat × Bool × Nat × Nat)
+  vectors : List (String × Nat × Nat × LaneKind × Nat × Nat)
   atomics : List (String × Nat × Nat × Nat)
   /-- The widest integer `@atomicRmw` accepts (`limits/atomic_u256.zig` must be rejected). -/
   atomicMaxBits : Nat
@@ -68,9 +72,14 @@ def Recorded.consistent (r : Recorded) (cap : Nat → Option Nat) : Bool :=
     r.floats.all (fun (_, fmt, size, align) =>
       let e := floatEncOf .little fmt (cap fmt.width)
       e.size == size && e.align == align) &&
-    r.vectors.all (fun (_, n, w, isBool, size, align) =>
-      let l := if isBool then boolVecLayout n else packedVecLayout n w
-      l == size && l == align) &&
+    r.vectors.all (fun (_, n, w, kind, size, align) =>
+      if kind == .float && w == 80 && cap 80 == some 8 then
+        let e := floatEncOf .little .f80 (cap 80)
+        VecStride.array.size n e.size e.align == size &&
+          VecStride.array.align n e.size e.align == align
+      else
+        let l := if kind == .bool then boolVecLayout n else packedVecLayout n w
+        l == size && l == align) &&
     r.atomics.all (fun (_, bits, size, align) =>
       Enc.size (BitVec bits) == size && Enc.align (BitVec bits) == align && size == align &&
         bits ≤ r.atomicMaxBits)
@@ -84,12 +93,12 @@ def common (longDouble : FloatFmt) (size f80Align f128Align : Nat) : Recorded wh
   floats := [("f16", .f16, 2, 2), ("f32", .f32, 4, 4), ("f64", .f64, 8, 8),
     ("f80", .f80, 16, f80Align), ("f128", .f128, 16, f128Align),
     ("c_longdouble", longDouble, size, size)]
-  vectors := [("u9x4", 4, 9, false, 8, 8), ("i9x2", 2, 9, false, 4, 4),
-    ("u12x3", 3, 12, false, 8, 8), ("u4x4", 4, 4, false, 2, 2), ("u1x8", 8, 1, false, 1, 1),
-    ("u24x2", 2, 24, false, 8, 8), ("u24x3", 3, 24, false, 16, 16),
-    ("u40x2", 2, 40, false, 16, 16), ("f80x2", 2, 80, false, 32, 32),
-    ("bool5", 5, 1, true, 1, 1), ("bool16", 16, 1, true, 2, 2), ("u8x3", 3, 8, false, 4, 4),
-    ("u16x3", 3, 16, false, 8, 8), ("u32x3", 3, 32, false, 16, 16)]
+  vectors := [("u9x4", 4, 9, .int, 8, 8), ("i9x2", 2, 9, .int, 4, 4),
+    ("u12x3", 3, 12, .int, 8, 8), ("u4x4", 4, 4, .int, 2, 2), ("u1x8", 8, 1, .int, 1, 1),
+    ("u24x2", 2, 24, .int, 8, 8), ("u24x3", 3, 24, .int, 16, 16),
+    ("u40x2", 2, 40, .int, 16, 16), ("f80x2", 2, 80, .float, 32, if f80Align == 8 then 8 else 32),
+    ("bool5", 5, 1, .bool, 1, 1), ("bool16", 16, 1, .bool, 2, 2), ("u8x3", 3, 8, .int, 4, 4),
+    ("u16x3", 3, 16, .int, 8, 8), ("u32x3", 3, 32, .int, 16, 16)]
   atomics := [("u8", 8, 1, 1), ("u16", 16, 2, 2), ("u24", 24, 4, 4), ("u32", 32, 4, 4),
     ("u40", 40, 8, 8), ("u64", 64, 8, 8), ("u128", 128, 16, 16)]
   atomicMaxBits := 128
@@ -125,25 +134,6 @@ example : floatCap "linux" .v0_16_0 80 = none ∧ floatCap "linux" .v0_17_1 80 =
 example : (floatEncOf .little .f80 (some 8)).size = 16 ∧ (floatEncOf .little .f80 (some 8)).align = 8 :=
   ⟨rfl, rfl⟩
 example : (linuxGnu .v0_16_0).floats ≠ (macosNone .v0_16_0).floats := by decide
-
-/-! ### Zig 0.17.1 vector layout
-
-Zig 0.17.1 also aligns the `f80x2` vector to 8 bytes, and its second lane is not where
-`Vec.packedEnc` puts it. The model keeps the packed image (vectors of `f80` lanes are L09's,
-`tests/roadmap/vector-layouts`), so that row is a declared divergence of the 0.17.1 files: the
-translator compares the layout of every type in memory with the exporter's (`checkMemTy`) and
-rejects such a vector in memory on 0.17.1 aarch64. -/
-
-/-- The rows of a 0.17.1 file whose alignment is 8, not the model's 32. -/
-def layoutDivergences017 : List String := ["vector f80x2"]
-
-/-- The table that a file of `version` must record: the kernel-checked one, with the 0.17.1
-divergent vector rows at alignment 8. -/
-def Recorded.forVersion (r : Recorded) (version : String) : Recorded :=
-  if version != "0.17.1" then r else
-  { r with
-    vectors := r.vectors.map fun (n, k, w, b, s, a) =>
-      (n, k, w, b, s, if layoutDivergences017.contains s!"vector {n}" then 8 else a) }
 
 /-! ## Float and atomic results (run time) -/
 
@@ -506,8 +496,8 @@ def f80AtomicRow? : List String → Option String
 Each scalar float value that `image.zig` stores (`1.0`, `-2.0`) must have the size and alignment
 of the encoding the generated code binds for it (`floatEncOf .little fmt (floatCap os v bits)`),
 and its bytes must be that encoding's: a value byte equal, a padding byte (`.undef` in the model)
-anything. The vector, array and struct rows are native observations of the layouts that L09
-models (`vector-layouts`); they are printed, never counted as matches. -/
+anything. The f80 vector is checked before and after the store. The other
+aggregate images remain observations. -/
 
 /-- The value of an `image` row: name, format, bits. -/
 def imageValues (longDouble : FloatFmt) : List (String × FloatFmt × Nat) :=
@@ -517,18 +507,28 @@ def imageValues (longDouble : FloatFmt) : List (String × FloatFmt × Nat) :=
      if longDouble = .f64 then 0x3ff0000000000000 else 0x3fff0000000000000000000000000000)]
 
 /-- The rows `image.zig` prints that are observations only. -/
-def imageObservations : List String := ["f80array2", "f80x2", "f80x2[1]", "f128x2"]
+def imageObservations : List String := ["f80array2", "f128x2"]
 
-/-- Whether an `image` row of a scalar is the model's encoding under the translator's cap. -/
-def imageCase (os : String) (v : Air2Lean.ZigVersion) (fmt : FloatFmt) (bits : Nat)
+def imageMatches {α : Type} (enc : Enc α) (value : α)
     (size align : Nat) (bytes : List String) : Bool :=
-  let enc := floatEncOf .little fmt (floatCap os v fmt.width)
-  let model := (enc.encode (bitsF fmt bits)).toList
+  let model := (enc.encode value).toList
   enc.size == size && enc.align == align && model.length == bytes.length &&
     (model.zip bytes).all fun (b, s) => match b with
       | .undef => true
       | .int x => hexNat? s == some x.toNat
       | _ => false
+
+/-- Read the same target rule as normalization. The second image replaces lane 1
+with 0.5. Both lanes must match through the entire encoding, modulo padding. -/
+def vectorImageCase (os : String) (v : Air2Lean.ZigVersion) (changed : Bool)
+    (size align : Nat) (bytes : List String) : Bool :=
+  let d : Air2Lean.Dialect :=
+    { version := v, arch := "aarch64", os, backend := "stage2_llvm", buildMode := "ReleaseSafe" }
+  let e := floatEncOf .little .f80 (d.floatAlignCap 80)
+  let v : Vec F80 2 := ⟨#v[bitsF .f80 0x3fff8000000000000000, bitsF .f80 0xc0008000000000000000]⟩
+  d.llvmF80ArrayLanes.any fun array =>
+    let enc : Enc (Vec F80 2) := if array then @Vec.stridedEnc F80 e 2 e.align else inferInstance
+    imageMatches enc (if changed then v.set 1 (bitsF .f80 0x3ffe8000000000000000) else v) size align bytes
 
 /-- `Model.lean --image TRIPLE FILE`: the whole-image rows of `image.zig`. -/
 def mainImage (triple path : String) : IO UInt32 := do
@@ -554,19 +554,22 @@ def mainImage (triple path : String) : IO UInt32 := do
       seen := seen ++ [name]
       match (imageValues longDouble).find? (·.1 == name), size.toNat?, align.toNat? with
       | some (_, fmt, bits), some s, some a =>
-        unless imageCase os zig fmt bits s a bytes do bad := bad ++ [s!"image {name}"]
-      | none, some _, some _ =>
-        if imageObservations.contains name then
+        let enc := floatEncOf .little fmt (floatCap os zig fmt.width)
+        unless imageMatches enc (bitsF fmt bits) s a bytes do bad := bad ++ [s!"image {name}"]
+      | none, some s, some a =>
+        if name == "f80x2" || name == "f80x2[1]" then
+          unless vectorImageCase os zig (name == "f80x2[1]") s a bytes do bad := bad ++ [s!"image {name}"]
+        else if imageObservations.contains name then
           IO.println s!"observation (not a match) image {name} {size} {align}"
         else bad := bad ++ [s!"image {name}: unknown row"]
       | _, _, _ => bad := bad ++ [s!"image {name}: malformed"]
     | "struct" :: _ => IO.println s!"observation (not a match) {" ".intercalate l}"
     | _ => pure ()
-  for name in (imageValues longDouble).map (·.1) ++ imageObservations do
+  for name in (imageValues longDouble).map (·.1) ++ ["f80x2", "f80x2[1]"] ++ imageObservations do
     unless seen.count name == 1 do bad := bad ++ [s!"image {name}: {seen.count name} rows, expected 1"]
   for b in bad do IO.eprintln s!"aarch64-abi: {path}: {b}"
   unless bad.isEmpty do return 1
-  IO.println s!"aarch64-abi: {path}: {(imageValues longDouble).length} scalar images are the model's encoding at Zig {version.getD ""}"
+  IO.println s!"aarch64-abi: {path}: {(imageValues longDouble).length} scalar and 2 vector images match Zig {version.getD ""}"
   return 0
 
 def main (args : List String) : IO UInt32 := do
@@ -607,12 +610,9 @@ def main (args : List String) : IO UInt32 := do
   let r ← match parseLayouts ref lines with
     | .ok r => pure r
     | .error e => throw (IO.userError s!"aarch64-abi: {path}: {e}")
-  unless r == ref.forVersion version do
+  unless r == ref do
     IO.eprintln s!"aarch64-abi: {path}: layout lines differ from the kernel-checked {triple} table:\n{repr r}"
     return 1
-  if version == "0.17.1" then
-    for row in layoutDivergences017 do
-      IO.println s!"divergence (not a match) {row}: 8-aligned in Zig 0.17.1, 32 in the model"
   let mut matched := 0
   let mut rejected : List String := []
   let mut diverged : List String := []
@@ -690,4 +690,15 @@ def main (args : List String) : IO UInt32 := do
 
 end T04
 
-def main (args : List String) : IO UInt32 := T04.main args
+/-- Replay every profile's layout and image files in one elaboration. -/
+def main (args : List String) : IO UInt32 := do
+  if let ["--matrix", root] := args then
+    for version in Air2Lean.Target.aarch64Probed do
+      for triple in ["aarch64-linux-gnu", "aarch64-macos-none"] do
+        let stem := s!"{root}/{version}/{triple}-ReleaseSafe"
+        let result ← T04.main [triple, stem ++ ".txt"]
+        if result != 0 then return result
+        let imageResult ← T04.mainImage triple (stem ++ "-image.txt")
+        if imageResult != 0 then return imageResult
+    return 0
+  T04.main args

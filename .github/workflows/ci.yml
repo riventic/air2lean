@@ -2508,8 +2508,8 @@ jobs:
           done
 
       # Zig 0.17.1 aligns f80 (and f128 on macOS) to 8, as the model's per-version caps do
-      # (Target.floatAlign8); the f80x2 vector's alignment 8 is a declared divergence
-      # (Model.lean) and its image is not compared.
+      # (Target.floatAlign8). The older vector probe masks part of the second f80
+      # lane. Model.lean --image checks both lanes against whole images below.
       - name: aarch64 ABI profile proofs (T04, 0.17.1)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         env:
