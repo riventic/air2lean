@@ -970,9 +970,10 @@ def first_difference(committed, fresh):
 
 class Translator:
     """Fresh translations, each made once per case."""
-    def __init__(self, binary, work):
+    def __init__(self, binary, work, *, certify=False):
         self.binary, self.work, self.done = binary, Path(work), {}
-        self.arguments = {}
+        self.certify = certify
+        self.bindings = {}
         # Per case: the translator's Canon rewrite list and the rewrites that changed a function
         # (`--canon-trace-json`), for `canon_coverage_errors`.
         self.canon = {}
@@ -1002,6 +1003,21 @@ class Translator:
             legacy = ["--profile", "legacy-abi64-le"] if "--profile" not in case.args and all(
                 json.loads(f.read_bytes()).get("schema", 0) < 12 for f in air.glob("*.json")) else []
             arguments = [str(air), "-o", str(out), *legacy, *case.args]
+            if self.certify:
+                # The evidence and program must describe the very same translation.
+                # Split only the first newline. Preserve all remaining bytes verbatim.
+                result = subprocess.run([self.binary, *arguments, "--canon-certificate-with-source"],
+                                        capture_output=True)
+                if result.returncode:
+                    message = result.stderr.decode(errors="replace").strip()
+                    raise ValueError(f"AIR native binding does not translate: {message[:300]}")
+                binding, _, program = result.stdout.partition(b"\n")
+                if not binding or not program:
+                    raise ValueError("translator did not emit native canonicalization binding evidence and source")
+                self.bindings[index] = binding
+                out.write_bytes(program)
+                self.done[index] = program
+                return program
             trace = self.work / f"canon{index}.json"
             result = subprocess.run([self.binary, *arguments, "--canon-trace-json", str(trace)],
                                     capture_output=True, text=True)
@@ -1010,7 +1026,6 @@ class Translator:
                 self.done[index] = ValueError(f"AIR does not translate: {message.splitlines()[0][:300]}")
             else:
                 self.done[index] = out.read_bytes()
-                self.arguments[index] = arguments
                 record = json.loads(trace.read_bytes())
                 self.canon[index] = (tuple(record["rewrites"]),
                                      {name for function in record["functions"] for name in function["fired"]})
@@ -1020,16 +1035,7 @@ class Translator:
 
     def certificate(self, index, case):
         self.output(index, case)
-        # Main alone parses the exact original configuration. Native binding mode writes
-        # only stdout, so output paths and aliases cannot overwrite another result.
-        result = subprocess.run([self.binary, *self.arguments[index], "--canon-certificate"],
-                                capture_output=True)
-        if result.returncode != 0:
-            message = (result.stderr or result.stdout).decode(errors="replace").strip()
-            raise ValueError(f"AIR native binding does not translate: {message[:300]}")
-        if not result.stdout:
-            raise ValueError("translator did not emit native canonicalization binding evidence")
-        return result.stdout
+        return self.bindings[index]
 
     def matches(self, index, case, path):
         """None if `path` equals the fresh output of `case`, else the difference."""
@@ -1307,7 +1313,7 @@ def run(args, cases):
     workspace = (contextlib.nullcontext(args.work_dir.resolve()) if args.work_dir is not None else
                  tempfile.TemporaryDirectory(prefix="air2lean-gen-integrity."))
     with workspace as work:
-        translator = Translator(args.translator, work)
+        translator = Translator(args.translator, work, certify=args.command == "certify")
         if args.command == "certify":
             errors = coverage_errors(cases)
             if errors:

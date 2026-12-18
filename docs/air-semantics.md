@@ -502,11 +502,12 @@ normalization or the snapshot connection. The emitter/checker is excluded from t
 kernel-checked stage's source components.
 
 `scripts/gen-integrity.py certify` checks every existing translation case, including cases
-that share a generated-module path. It runs ordinary translation with the case's full
-configuration and verifies the generated output, then captures certificate mode with the
-same arguments. Main alone parses and validates the configuration; certificate mode returns
-before any program, template or sidecar write. There is no second output path or Python
-option grammar. Every native result must have the exact evidence schema and is retained
+that share a generated-module path. With `--canon-certificate-with-source`, the translator
+prints the same compact evidence line followed by the Lean source from that translation.
+The checker splits stdout at the first newline and compares the remaining bytes to the
+retained module using the case's comparison policy. Both certificate modes return before
+any program, template or sidecar write. Only Main parses the configuration.
+Every native result must have the exact evidence schema and is retained
 with its actual case. The existing Assurance checker freshly replays the generic
 `CanonSem` module once, binding its actual artifact and explicit generic theorem roots.
 Native JSON is never an Assurance theorem. No success cache, new audit pipeline or duplicate
