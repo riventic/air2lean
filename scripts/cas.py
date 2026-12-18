@@ -571,16 +571,20 @@ def native_build(zig, argv):
 
 # ------------------------------------------------------------------ eviction
 
-def size_of(path):
-    total = 0
+def file_stats(path):
     for dirpath, _, filenames in os.walk(path):
         for name in filenames:
+            file = os.path.join(dirpath, name)
             try:
-                st = os.lstat(os.path.join(dirpath, name))
-            except OSError:
+                st = os.lstat(file)
+            except FileNotFoundError:
+                # Lake can replace a temporary output during the scan.
                 continue
-            total += st.st_size
-    return total
+            yield file, st
+
+
+def size_of(path):
+    return sum(st.st_size for _, st in file_stats(path))
 
 
 def published(store, kind):
@@ -588,30 +592,34 @@ def published(store, kind):
     return [e for e in (store.path / kind).iterdir() if (e / MARKER).is_file()]
 
 
-def candidates(store):
-    """(items, pinned): (last_use, bytes, path, kind) of every evictable item, and the bytes of Lake
-    outputs still linked from a worktree (no candidates: evicting one frees nothing)."""
-    items, pinned = [], 0
+def eviction_inventory(store):
+    """Count all files once, including unpublished entries and Lake metadata. Only published
+    entries and unlinked Lake artifacts are eviction candidates (last_use, bytes, path, kind)."""
+    items, pinned, total = [], 0, 0
     for kind in KINDS:
-        for entry in published(store, kind):
-            used = max((entry / f).stat().st_mtime for f in (MARKER, USED) if (entry / f).exists())
-            items.append((used, size_of(entry), entry, kind))
+        for entry in (store.path / kind).iterdir():
+            if not entry.is_dir():
+                total += os.lstat(entry).st_size
+                continue
+            if entry.is_symlink():  # As in os.walk, never descend through directory links.
+                continue
+            size = size_of(entry)
+            total += size
+            if (entry / MARKER).is_file():
+                used = max((entry / f).stat().st_mtime for f in (MARKER, USED) if (entry / f).exists())
+                items.append((used, size, entry, kind))
     lake = store.path / 'lake'
-    for dirpath, _, filenames in os.walk(lake / 'artifacts'):
-        for name in filenames:
-            path = Path(dirpath) / name
-            st = os.lstat(path)
-            # A restoring hard link updates the inode change time; a worktree link keeps the
-            # data alive, so evicting a file with other links frees nothing (it is still used).
-            if st.st_nlink == 1:
-                items.append((max(st.st_atime, st.st_ctime, st.st_mtime), st.st_size, path, 'lake'))
-            else:
-                pinned += st.st_size
-    return items, pinned
-
-
-def total_size(store):
-    return sum(size_of(store.path / kind) for kind in KINDS + ('lake',))
+    artifacts = str(lake / 'artifacts') + os.sep
+    for file, st in file_stats(lake):
+        total += st.st_size
+        if not file.startswith(artifacts):
+            continue
+        # Restoring a hard link updates ctime. Evicting a linked file frees nothing.
+        if st.st_nlink == 1:
+            items.append((max(st.st_atime, st.st_ctime, st.st_mtime), st.st_size, Path(file), 'lake'))
+        else:
+            pinned += st.st_size
+    return total, pinned, items
 
 
 def gc(max_bytes, min_age):
@@ -623,11 +631,12 @@ def gc(max_bytes, min_age):
         for stale in (store.path / 'tmp').iterdir():  # Abandoned stages (killed builders).
             if time.time() - stale.stat().st_mtime > 2 * 86400:
                 shutil.rmtree(stale, ignore_errors=True)
-        items, pinned = candidates(store)
-        items.sort()
-        total = total_size(store)
+        total, pinned, items = eviction_inventory(store)
         # The cap applies to what eviction can free; else it could be unreachable and gc would
         # evict everything.
+        if total - pinned <= max_bytes:
+            return total, 0
+        items.sort()
         freed = 0
         for used, size, path, kind in items:
             if total - pinned - freed <= max_bytes:
