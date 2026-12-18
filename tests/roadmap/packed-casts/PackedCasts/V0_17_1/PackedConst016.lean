@@ -10,13 +10,13 @@ structure UW where
 
 def UW.get_x (u : UW) : Zig.Result (BitVec 128) := Zig.PackedU.get (BitVec 128) u.bytes
 
-def UW.modify_x (g : BitVec 128 → BitVec 128) (u : UW) : UW :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 128) u.bytes)))⟩
+def UW.set_x (v : BitVec 128) (u : UW) : UW :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def UW.get_y (u : UW) : Zig.Result (BitVec 128) := Zig.PackedU.get (BitVec 128) u.bytes
 
-def UW.modify_y (g : BitVec 128 → BitVec 128) (u : UW) : UW :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 128) u.bytes)))⟩
+def UW.set_y (v : BitVec 128) (u : UW) : UW :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed UW 128 where
   toBits u := Zig.PackedU.bitsOf 128 u.bytes.toArray
@@ -35,13 +35,13 @@ structure US where
 
 def US.get_i (u : US) : Zig.Result (BitVec 12) := (letI : Zig.Enc (BitVec 12) := Zig.intEncExt .little false 12; Zig.PackedU.get (BitVec 12) u.bytes)
 
-def US.modify_i (g : BitVec 12 → BitVec 12) (u : US) : US :=
-  (letI : Zig.Enc (BitVec 12) := Zig.intEncExt .little false 12; ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 12) u.bytes)))⟩)
+def US.set_i (v : BitVec 12) (u : US) : US :=
+  (letI : Zig.Enc (BitVec 12) := Zig.intEncExt .little false 12; ⟨Zig.PackedU.set u.bytes v⟩)
 
 def US.get_j (u : US) : Zig.Result (BitVec 12) := (letI : Zig.Enc (BitVec 12) := Zig.intEncExt .little true 12; Zig.PackedU.get (BitVec 12) u.bytes)
 
-def US.modify_j (g : BitVec 12 → BitVec 12) (u : US) : US :=
-  (letI : Zig.Enc (BitVec 12) := Zig.intEncExt .little true 12; ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 12) u.bytes)))⟩)
+def US.set_j (v : BitVec 12) (u : US) : US :=
+  (letI : Zig.Enc (BitVec 12) := Zig.intEncExt .little true 12; ⟨Zig.PackedU.set u.bytes v⟩)
 
 instance : Zig.Packed US 12 where
   toBits u := Zig.PackedU.bitsOf 12 u.bytes.toArray
@@ -60,13 +60,13 @@ structure UF where
 
 def UF.get_i (u : UF) : Zig.Result (BitVec 32) := Zig.PackedU.get (BitVec 32) u.bytes
 
-def UF.modify_i (g : BitVec 32 → BitVec 32) (u : UF) : UF :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 32) u.bytes)))⟩
+def UF.set_i (v : BitVec 32) (u : UF) : UF :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def UF.get_f (u : UF) : Zig.Result (Zig.F32) := Zig.PackedU.get (Zig.F32) u.bytes
 
-def UF.modify_f (g : Zig.F32 → Zig.F32) (u : UF) : UF :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Zig.F32) u.bytes)))⟩
+def UF.set_f (v : Zig.F32) (u : UF) : UF :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed UF 32 where
   toBits u := Zig.PackedU.bitsOf 32 u.bytes.toArray
@@ -85,13 +85,13 @@ structure UE where
 
 def UE.get_i (u : UE) : Zig.Result (BitVec 16) := Zig.PackedU.get (BitVec 16) u.bytes
 
-def UE.modify_i (g : BitVec 16 → BitVec 16) (u : UE) : UE :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 16) u.bytes)))⟩
+def UE.set_i (v : BitVec 16) (u : UE) : UE :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def UE.get_j (u : UE) : Zig.Result (BitVec 16) := Zig.PackedU.get (BitVec 16) u.bytes
 
-def UE.modify_j (g : BitVec 16 → BitVec 16) (u : UE) : UE :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 16) u.bytes)))⟩
+def UE.set_j (v : BitVec 16) (u : UE) : UE :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed UE 16 where
   toBits u := Zig.PackedU.bitsOf 16 u.bytes.toArray
@@ -110,13 +110,13 @@ structure U3 where
 
 def U3.get_a (u : U3) : Zig.Result (BitVec 3) := (letI : Zig.Enc (BitVec 3) := Zig.intEncExt .little false 3; Zig.PackedU.get (BitVec 3) u.bytes)
 
-def U3.modify_a (g : BitVec 3 → BitVec 3) (u : U3) : U3 :=
-  (letI : Zig.Enc (BitVec 3) := Zig.intEncExt .little false 3; ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 3) u.bytes)))⟩)
+def U3.set_a (v : BitVec 3) (u : U3) : U3 :=
+  (letI : Zig.Enc (BitVec 3) := Zig.intEncExt .little false 3; ⟨Zig.PackedU.set u.bytes v⟩)
 
 def U3.get_b (u : U3) : Zig.Result (BitVec 3) := (letI : Zig.Enc (BitVec 3) := Zig.intEncExt .little true 3; Zig.PackedU.get (BitVec 3) u.bytes)
 
-def U3.modify_b (g : BitVec 3 → BitVec 3) (u : U3) : U3 :=
-  (letI : Zig.Enc (BitVec 3) := Zig.intEncExt .little true 3; ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 3) u.bytes)))⟩)
+def U3.set_b (v : BitVec 3) (u : U3) : U3 :=
+  (letI : Zig.Enc (BitVec 3) := Zig.intEncExt .little true 3; ⟨Zig.PackedU.set u.bytes v⟩)
 
 instance : Zig.Packed U3 3 where
   toBits u := Zig.PackedU.bitsOf 3 u.bytes.toArray
@@ -135,13 +135,13 @@ structure U where
 
 def U.get_i (u : U) : Zig.Result (BitVec 16) := Zig.PackedU.get (BitVec 16) u.bytes
 
-def U.modify_i (g : BitVec 16 → BitVec 16) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 16) u.bytes)))⟩
+def U.set_i (v : BitVec 16) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def U.get_j (u : U) : Zig.Result (BitVec 16) := Zig.PackedU.get (BitVec 16) u.bytes
 
-def U.modify_j (g : BitVec 16 → BitVec 16) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 16) u.bytes)))⟩
+def U.set_j (v : BitVec 16) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed U 16 where
   toBits u := Zig.PackedU.bitsOf 16 u.bytes.toArray

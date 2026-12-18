@@ -68,7 +68,7 @@ theorem wrong_contract_false :
 /-! ## Compositional calls use proved contracts
 
 `fsym [tardiness_total]` executes the call of `tardiness` by its contract: its result is the
-fact `x✝³` below, not its body. Without bounds, the obligations of `weightedTardiness` are the
+fact `x✝²` below (about `i5`), not its body. Without bounds, the obligations of `weightedTardiness` are the
 overflow of its `add` (the last goal) and of its `mul` (the second), each split off as the
 premise of its step rule (`hc✝`, `hc`), and its result at the return (the first), where the
 product is the fact `x✝` of `mul_step`. -/
@@ -78,29 +78,29 @@ error: unsolved goals
 j : Basic.Job
 start : BitVec 32
 hc✝ : start.toNat + j.duration.toNat < 2 ^ 32
-x✝⁶ : BitVec 32
-x✝⁵ : x✝⁶.toNat = start.toNat + j.duration.toNat
-x✝⁴ : BitVec 32
-x✝³ : x✝⁴.toNat = x✝⁶.toNat - j.due.toNat
-x✝² : BitVec 32
-x✝¹ : x✝².toNat = j.weight.toNat
-hc : x✝⁴.toNat * x✝².toNat < 2 ^ 32
-x : BitVec 32
-x✝ : x.toNat = x✝⁴.toNat * x✝².toNat
-⊢ x.toNat = (start.toNat + j.duration.toNat - j.due.toNat) * j.weight.toNat
+i3 : BitVec 32
+x✝³ : i3.toNat = start.toNat + j.duration.toNat
+i5 : BitVec 32
+x✝² : i5.toNat = i3.toNat - j.due.toNat
+i7 : BitVec 32
+x✝¹ : i7.toNat = j.weight.toNat
+hc : i5.toNat * i7.toNat < 2 ^ 32
+i8 : BitVec 32
+x✝ : i8.toNat = i5.toNat * i7.toNat
+⊢ i8.toNat = (start.toNat + j.duration.toNat - j.due.toNat) * j.weight.toNat
 
 case h
 j : Basic.Job
 start : BitVec 32
 hc✝ : start.toNat + j.duration.toNat < 2 ^ 32
-x✝⁴ : BitVec 32
-x✝³ : x✝⁴.toNat = start.toNat + j.duration.toNat
-x✝² : BitVec 32
-x✝¹ : x✝².toNat = x✝⁴.toNat - j.due.toNat
-x : BitVec 32
-x✝ : x.toNat = j.weight.toNat
-hc : ¬x✝².toNat * x.toNat < 2 ^ 32
-⊢ x✝².toNat * x.toNat < 2 ^ 32
+i3 : BitVec 32
+x✝² : i3.toNat = start.toNat + j.duration.toNat
+i5 : BitVec 32
+x✝¹ : i5.toNat = i3.toNat - j.due.toNat
+i7 : BitVec 32
+x✝ : i7.toNat = j.weight.toNat
+hc : ¬i5.toNat * i7.toNat < 2 ^ 32
+⊢ i5.toNat * i7.toNat < 2 ^ 32
 
 case h
 j : Basic.Job
@@ -144,9 +144,9 @@ hc : gt false c 57#8 = true
 c : BitVec 8
 hc✝ : ¬lt false c 48#8 = true
 hc : ¬gt false c 57#8 = true
-x : BitVec 8
-x✝ : x.toNat + (48#8).toNat = c.toNat
-⊢ Except.ok x = if c.toNat < 48 ∨ 57 < c.toNat then Except.error "NotDigit" else Except.ok (c - 48)
+i11 : BitVec 8
+x✝ : i11.toNat + (48#8).toNat = c.toNat
+⊢ Except.ok i11 = if c.toNat < 48 ∨ 57 < c.toNat then Except.error "NotDigit" else Except.ok (c - 48)
 -/
 #guard_msgs in
 example (c : BitVec 8) :
@@ -227,13 +227,13 @@ error: unsolved goals
 case h
 p : Ptr
 delta : BitVec 32
-x✝¹ x : BitVec 64
-x✝ : x.toNat = delta.toNat
+i2 i3 : BitVec 64
+x✝ : i3.toNat = delta.toNat
 right✝ : 0 ≤ p.off
 w✝ : BlockId
 h✝ : p.block = some w✝
-hc : ¬x✝¹.toNat + x.toNat < 2 ^ 64
-⊢ x✝¹.toNat + x.toNat < 2 ^ 64
+hc : ¬i2.toNat + i3.toNat < 2 ^ 64
+⊢ i2.toNat + i3.toNat < 2 ^ 64
 -/
 #guard_msgs in
 example (p : Ptr) (delta : BitVec 32) (old : BitVec 64) :
@@ -245,7 +245,7 @@ example (p : Ptr) (delta : BitVec 32) (old : BitVec 64) :
 /--
 error: unsolved goals
 p q : Ptr
-x✝² x✝¹ : BitVec 32
+i2 i3 : BitVec 32
 x✝ x : Unit
 right✝¹ : 0 ≤ q.off
 w✝¹ : BlockId
@@ -253,7 +253,7 @@ h✝¹ : q.block = some w✝¹
 right✝ : 0 ≤ p.off
 w✝ : BlockId
 h✝ : p.block = some w✝
-⊢ EUpd (up (pts q 4 x✝²) ⋆ up (pts p 4 x✝¹)) (up (pts p 4 x✝²) ⋆ up (pts q 4 x✝¹))
+⊢ EUpd (up (pts q 4 i2) ⋆ up (pts p 4 i3)) (up (pts p 4 i2) ⋆ up (pts q 4 i3))
 -/
 #guard_msgs in
 example (p q : Ptr) (x y : BitVec 32) :
@@ -273,12 +273,12 @@ with the precondition
 error: unsolved goals
 p q : Ptr
 ⊢ FLogic.total.T emp
-    (ptrEqAddr p q >>= fun x =>
+    (ptrEqAddr p q >>= fun i2 =>
       (do
           let e ←
             (fun x => x.fst) <$> do
-                let p ← pure (x, default)
-                StateT.run (pure (Pointers.sameExit.ret p.fst)) p.snd
+                let i2 ← pure (i2, default)
+                StateT.run (pure (Pointers.sameExit.ret i2.fst)) i2.snd
           match e with
             | Pointers.sameExit.ret v => pure v) >>=
         pure)
