@@ -158,7 +158,7 @@ those members, so a constructor named `toBits` or `get_a` keeps its source spell
 def helperNames (ty : Ty) (reserved : Array String := #[]) : Array (String × String) := Id.run do
   let stems := match ty with
     | .enum _ _ exhaustive _ =>
-      (if exhaustive then #[] else #["bits", "mk"]) ++ #["toBits", "ofInt?", "isNamed", "tagName"]
+      (if exhaustive then #[] else #["bits", "mk"]) ++ #["toBits", "ofInt?", "isNamed", "tagName", "tags"]
     | .union _ _ tag fs =>
       -- An `extern` or `packed` union writes a field whole (`set_f`), never reading it.
       (if tag.isSome then #["tag"] else #[]) ++ (fs.flatMap fun (p : String × TyId) =>
@@ -610,6 +610,21 @@ def collectNamed (funcs : Array Func) (prefix_ : String) : Array NamedType := Id
 def tagLit (bits : Nat) (v : Int) : String :=
   if v < 0 then s!"(-({(-v).toNat} : BitVec {bits}))" else s!"({v.toNat} : BitVec {bits})"
 
+/-- The balanced search tree (`Zig.TagTree`, `ZigLean/TagTree.lean`) of `items`, each a tag and the
+text of what it names: sorted by tag, the middle item at each root, so the term's depth and a
+lookup are logarithmic in the number of items, at every size (`docs/generated-code.md` §Enums). -/
+def tagTreeText (items : Array (Int × String)) : String :=
+  let sorted := items.qsort (·.1 < ·.1)
+  let rec go (lo hi : Nat) : String :=
+    if h : lo < hi then
+      let (t, a) := sorted[(lo + hi) / 2]!
+      let t := if t < 0 then s!"({t})" else toString t
+      s!"(.node {go lo ((lo + hi) / 2)} {t} {a} {go ((lo + hi) / 2 + 1) hi})"
+    else ".nil"
+  termination_by hi - lo
+  decreasing_by all_goals omega
+  go 0 sorted.size
+
 /-- The `Zig.Raw` (`extern`) or `Zig.PackedU` (`packed`) namespace of an `extern` or `packed`
 union (`ZigLean/Union.lean`). -/
 def rawUnionNs (layout : String) : String := if layout == "packed" then "Zig.PackedU" else "Zig.Raw"
@@ -723,15 +738,17 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
     let (signed, bits) := match s.srcTypes[tag]! with | .int sg b => (sg, b) | _ => (false, 0)
     let lo : Int := if signed then -(2 ^ (bits - 1)) else 0
     let hi : Int := if signed then 2 ^ (bits - 1) - 1 else 2 ^ bits - 1
+    -- The named tags as a balanced search tree (`Zig.TagTree`): its depth, and so the
+    -- elaboration and a lookup, is logarithmic in the number of names.
+    let tags := [s!"def {n}.{hn "tags"} : Zig.TagTree {n} :=",
+      s!"  {tagTreeText (fields.map fun (f, v) => (v, s!".{fm f}"))}", ""]
     if exhaustive then
       let ctors := fields.toList.map fun (f, _) => s!"  | {fm f}"
       let toBits := fields.toList.map fun (f, v) => s!"  | .{fm f} => {tagLit bits v}"
-      -- `Option.none`: in the namespace of `{n}`, a field named `none` would be `{n}.none`.
-      let ofInt := fields.foldr (fun (f, v) acc => s!"if v = {v} then Option.some .{fm f} else {acc}") "Option.none"
       String.intercalate "\n"
         ([s!"inductive {n} where"] ++ ctors ++ ["  deriving Repr, Inhabited, DecidableEq", "",
-          s!"def {n}.{hn "toBits"} : {n} → BitVec {bits}"] ++ toBits ++ ["",
-          s!"def {n}.{hn "ofInt?"} (v : Int) : Option {n} :=", s!"  {ofInt}", "",
+          s!"def {n}.{hn "toBits"} : {n} → BitVec {bits}"] ++ toBits ++ [""] ++ tags ++ [
+          s!"def {n}.{hn "ofInt?"} (v : Int) : Option {n} := Zig.TagTree.find? {n}.{hn "tags"} v", "",
           s!"def {n}.{hn "isNamed"} (_ : {n}) : Bool := true", "",
           -- A field of a packed struct (`ZigLean/Packed.lean`): a tag value without a name is
           -- not `valid`.
@@ -740,14 +757,14 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
           s!"  valid b := ({n}.{hn "ofInt?"} (Zig.val {signed} b)).isSome"])
     else
       let named := fields.toList.map fun (f, v) => s!"def {n}.{fm f} : {n} := ⟨{tagLit bits v}⟩"
-      let isNamed := String.intercalate " || " (fields.toList.map fun (_, v) => s!"e.{hn "bits"} == {tagLit bits v}")
       String.intercalate "\n"
         ([s!"structure {n} where"] ++ (if hn "mk" == "mk" then [] else [s!"  {hn "mk"} ::"]) ++ [s!"  {hn "bits"} : BitVec {bits}", "  deriving Repr, Inhabited, DecidableEq", ""]
           ++ named ++ ["",
           s!"def {n}.{hn "toBits"} (e : {n}) : BitVec {bits} := e.{hn "bits"}", "",
           s!"def {n}.{hn "ofInt?"} (v : Int) : Option {n} :=",
-          s!"  if {lo} ≤ v ∧ v ≤ {hi} then Option.some ⟨BitVec.ofInt {bits} v⟩ else Option.none", "",
-          s!"def {n}.{hn "isNamed"} (e : {n}) : Bool := {if isNamed.isEmpty then "false" else isNamed}", "",
+          s!"  if {lo} ≤ v ∧ v ≤ {hi} then Option.some ⟨BitVec.ofInt {bits} v⟩ else Option.none", ""] ++ tags ++ [
+          s!"def {n}.{hn "isNamed"} (e : {n}) : Bool :=",
+          s!"  (Zig.TagTree.find? {n}.{hn "tags"} (Zig.val {signed} e.{hn "bits"})).isSome", "",
           s!"instance : Zig.Packed {n} {bits} where", s!"  toBits := {n}.{hn "toBits"}", "  ofBits b := ⟨b⟩"])
   | .union _ layout none fields =>
     -- `extern`, `packed`: the bytes; every field at byte 0 (`ZigLean/Union.lean`).
@@ -5186,17 +5203,21 @@ def emitTagName (lean : String) (fields : Array (String × Int)) (exhaustive : B
   let ty := Ty.enum "" 0 exhaustive fields
   let fm := memberLookup ty reserved
   let hn := helperLookup ty reserved
-  let slice (k : Nat) (f : String) := s!"⟨⟨some {first + k}, 0⟩, {f.toUTF8.size}⟩"
+  -- `Option.some`/`Option.none` here and below: in the namespace of the enum, a field named
+  -- `some` or `none` would be the enum's (big_enum.py's non-exhaustive enums).
+  let slice (k : Nat) (f : String) := s!"⟨⟨Option.some {first + k}, 0⟩, {f.toUTF8.size}⟩"
   let head := s!"def {lean}.{hn "tagName"} (e : {lean}) : Zig.Result {sliceTyName ptrBits} :="
   if exhaustive then
     let arms := fields.toList.zipIdx.map fun ((f, _), k) => s!"  | .{fm f} => pure {slice k f}"
     String.intercalate "\n" ([head, "  match e with"] ++ arms)
   else
     -- A value without a name has no tag name: illegal behaviour, which with safety the AIR
-    -- checks before (`is_named_enum_value`).
-    let arms := fields.toList.zipIdx.map fun ((f, v), k) =>
-      s!"  if e.{hn "toBits"} == {tagLit bits v} then pure {slice k f} else"
-    String.intercalate "\n" ([head] ++ arms ++ ["  throw .illegal"])
+    -- checks before (`is_named_enum_value`). The names keyed by the tag's bits read unsigned, in
+    -- their own balanced search tree (`Zig.TagTree`).
+    let names := tagTreeText (fields.zipIdx.map fun ((f, v), k) => (v % 2 ^ bits, slice k f))
+    String.intercalate "\n" [head,
+      s!"  match Zig.TagTree.find? (α := {sliceTyName ptrBits}) {names} (Zig.val false e.{hn "toBits"}) with",
+      "  | Option.some s => pure s", "  | Option.none => throw .illegal"]
 
 /-! ## Top level -/
 

@@ -44,8 +44,10 @@ def FUTag.toBits : FUTag → BitVec 1
   | .f => (0 : BitVec 1)
   | .i => (1 : BitVec 1)
 
-def FUTag.ofInt? (v : Int) : Option FUTag :=
-  if v = 0 then Option.some .f else if v = 1 then Option.some .i else Option.none
+def FUTag.tags : Zig.TagTree FUTag :=
+  (.node (.node .nil 0 .f .nil) 1 .i .nil)
+
+def FUTag.ofInt? (v : Int) : Option FUTag := Zig.TagTree.find? FUTag.tags v
 
 def FUTag.isNamed (_ : FUTag) : Bool := true
 

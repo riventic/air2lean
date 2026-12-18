@@ -15,8 +15,10 @@ def WideTag.toBits : WideTag → BitVec 32
   | .half => (1 : BitVec 32)
   | .cells => (2 : BitVec 32)
 
-def WideTag.ofInt? (v : Int) : Option WideTag :=
-  if v = 0 then Option.some .none else if v = 1 then Option.some .half else if v = 2 then Option.some .cells else Option.none
+def WideTag.tags : Zig.TagTree WideTag :=
+  (.node (.node .nil 0 .none .nil) 1 .half (.node .nil 2 .cells .nil))
+
+def WideTag.ofInt? (v : Int) : Option WideTag := Zig.TagTree.find? WideTag.tags v
 
 def WideTag.isNamed (_ : WideTag) : Bool := true
 
@@ -132,8 +134,10 @@ def OuterTag.toBits : OuterTag → BitVec 64
   | .inner => (0 : BitVec 64)
   | .none => (1 : BitVec 64)
 
-def OuterTag.ofInt? (v : Int) : Option OuterTag :=
-  if v = 0 then Option.some .inner else if v = 1 then Option.some .none else Option.none
+def OuterTag.tags : Zig.TagTree OuterTag :=
+  (.node (.node .nil 0 .inner .nil) 1 .none .nil)
+
+def OuterTag.ofInt? (v : Int) : Option OuterTag := Zig.TagTree.find? OuterTag.tags v
 
 def OuterTag.isNamed (_ : OuterTag) : Bool := true
 
@@ -161,8 +165,10 @@ def BareTag.toBits : BareTag → BitVec 1
   | .byte => (0 : BitVec 1)
   | .pair => (1 : BitVec 1)
 
-def BareTag.ofInt? (v : Int) : Option BareTag :=
-  if v = 0 then Option.some .byte else if v = 1 then Option.some .pair else Option.none
+def BareTag.tags : Zig.TagTree BareTag :=
+  (.node (.node .nil 0 .byte .nil) 1 .pair .nil)
+
+def BareTag.ofInt? (v : Int) : Option BareTag := Zig.TagTree.find? BareTag.tags v
 
 def BareTag.isNamed (_ : BareTag) : Bool := true
 
@@ -320,8 +326,10 @@ def MixedTag.toBits : MixedTag → BitVec 32
   | .res => (0 : BitVec 32)
   | .raw => (1 : BitVec 32)
 
-def MixedTag.ofInt? (v : Int) : Option MixedTag :=
-  if v = 0 then Option.some .res else if v = 1 then Option.some .raw else Option.none
+def MixedTag.tags : Zig.TagTree MixedTag :=
+  (.node (.node .nil 0 .res .nil) 1 .raw .nil)
+
+def MixedTag.ofInt? (v : Int) : Option MixedTag := Zig.TagTree.find? MixedTag.tags v
 
 def MixedTag.isNamed (_ : MixedTag) : Bool := true
 
@@ -410,8 +418,10 @@ def LowTag.toBits : LowTag → BitVec 1
   | .wide => (0 : BitVec 1)
   | .pair => (1 : BitVec 1)
 
-def LowTag.ofInt? (v : Int) : Option LowTag :=
-  if v = 0 then Option.some .wide else if v = 1 then Option.some .pair else Option.none
+def LowTag.tags : Zig.TagTree LowTag :=
+  (.node (.node .nil 0 .wide .nil) 1 .pair .nil)
+
+def LowTag.ofInt? (v : Int) : Option LowTag := Zig.TagTree.find? LowTag.tags v
 
 def LowTag.isNamed (_ : LowTag) : Bool := true
 

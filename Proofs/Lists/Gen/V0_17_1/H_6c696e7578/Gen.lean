@@ -27,7 +27,11 @@ def debug_SafetyLock_State__enum_1.toBits (e : debug_SafetyLock_State__enum_1) :
 def debug_SafetyLock_State__enum_1.ofInt? (v : Int) : Option debug_SafetyLock_State__enum_1 :=
   if 0 ≤ v ∧ v ≤ 18446744073709551615 then Option.some ⟨BitVec.ofInt 64 v⟩ else Option.none
 
-def debug_SafetyLock_State__enum_1.isNamed (e : debug_SafetyLock_State__enum_1) : Bool := e.bits == (0 : BitVec 64) || e.bits == (18446744073709551615 : BitVec 64)
+def debug_SafetyLock_State__enum_1.tags : Zig.TagTree debug_SafetyLock_State__enum_1 :=
+  (.node (.node .nil 0 .unlocked .nil) 18446744073709551615 .exclusive .nil)
+
+def debug_SafetyLock_State__enum_1.isNamed (e : debug_SafetyLock_State__enum_1) : Bool :=
+  (Zig.TagTree.find? debug_SafetyLock_State__enum_1.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed debug_SafetyLock_State__enum_1 64 where
   toBits := debug_SafetyLock_State__enum_1.toBits

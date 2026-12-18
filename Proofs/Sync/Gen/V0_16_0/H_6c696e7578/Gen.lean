@@ -15,8 +15,10 @@ def Io_Mutex_State.toBits : Io_Mutex_State → BitVec 32
   | .locked_once => (1 : BitVec 32)
   | .contended => (2 : BitVec 32)
 
-def Io_Mutex_State.ofInt? (v : Int) : Option Io_Mutex_State :=
-  if v = 0 then Option.some .unlocked else if v = 1 then Option.some .locked_once else if v = 2 then Option.some .contended else Option.none
+def Io_Mutex_State.tags : Zig.TagTree Io_Mutex_State :=
+  (.node (.node .nil 0 .unlocked .nil) 1 .locked_once (.node .nil 2 .contended .nil))
+
+def Io_Mutex_State.ofInt? (v : Int) : Option Io_Mutex_State := Zig.TagTree.find? Io_Mutex_State.tags v
 
 def Io_Mutex_State.isNamed (_ : Io_Mutex_State) : Bool := true
 
@@ -188,8 +190,10 @@ def Io_Event.toBits : Io_Event → BitVec 32
   | .waiting => (1 : BitVec 32)
   | .is_set => (2 : BitVec 32)
 
-def Io_Event.ofInt? (v : Int) : Option Io_Event :=
-  if v = 0 then Option.some .unset else if v = 1 then Option.some .waiting else if v = 2 then Option.some .is_set else Option.none
+def Io_Event.tags : Zig.TagTree Io_Event :=
+  (.node (.node .nil 0 .unset .nil) 1 .waiting (.node .nil 2 .is_set .nil))
+
+def Io_Event.ofInt? (v : Int) : Option Io_Event := Zig.TagTree.find? Io_Event.tags v
 
 def Io_Event.isNamed (_ : Io_Event) : Bool := true
 

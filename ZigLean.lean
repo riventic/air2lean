@@ -1,4 +1,5 @@
 import ZigLean.Basic
+import ZigLean.TagTree
 import ZigLean.Bit
 import ZigLean.BitCast
 import ZigLean.Permutation
