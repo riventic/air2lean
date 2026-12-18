@@ -165,11 +165,12 @@ class SelfTest(unittest.TestCase):
 
     def test_normalizer_fails_closed(self):
         normalize = NORM["profile_for_air"]
-        for triple, base in PROFILES.items():
-            if not triple.startswith("aarch64-"):
-                continue
+        # Isolate each rejection. An unrelated missing baseline feature must not mask
+        # the negative control. The baseline test checks full profiles separately.
+        for triple in float_atomics.PROFILES:
+            control = list(required(triple))
             for version, features in admitted(triple).items():
-                doc = document(triple, version, base["features"])
+                doc = document(triple, version, control)
                 normalize(doc)
                 with patch.dict(normalize.__globals__, committed_swept_features=lambda: {}):
                     with self.assertRaisesRegex(ValueError, "no feature-sweep record"):
@@ -177,7 +178,7 @@ class SelfTest(unittest.TestCase):
                 for feature in ("lse128", "d128", "rcpc3", UNKNOWN):
                     self.assertNotIn(feature, features)
                     with self.assertRaisesRegex(ValueError, f"CPU feature {feature} is outside"):
-                        normalize(document(triple, version, [*base["features"], feature]))
+                        normalize(document(triple, version, [*control, feature]))
 
     def test_feature_evidence_is_target_specific(self):
         normalize = NORM["profile_for_air"]
@@ -245,17 +246,20 @@ class SelfTest(unittest.TestCase):
         self.assertIn(("0.17.1", "x86_64-linux-gnu", "znver4"), cpus)
         for (version, triple, cpu), profile in cpus.items():
             features = set(profile["features"])
-            if triple.startswith("aarch64-"):
-                self.assertIn(version, list(admitted(triple)), f"missing sweep for {triple} {version} ({cpu})")
-                self.assertLessEqual(features, admitted(triple)[version], (version, cpu))
-            self.assertTrue(set(required(triple)) <= features, (version, cpu))
+            with self.subTest(target=triple, version=version, cpu=cpu):
+                if triple.startswith("aarch64-"):
+                    self.assertIn(version, list(admitted(triple)))
+                    self.assertEqual(features - admitted(triple)[version], set())
+                self.assertTrue(set(required(triple)) <= features)
 
     def test_baselines_are_in_the_model(self):
         for triple, base in PROFILES.items():
             self.assertTrue(set(required(triple)) <= set(base["features"]), triple)
             if triple.startswith("aarch64-"):
                 for version, ok in admitted(triple).items():
-                    self.assertLessEqual(set(base["features"]), ok, (triple, version))
+                    with self.subTest(target=triple, version=version, cpu=base["cpu"]):
+                        self.assertEqual(set(base["features"]) - ok, set())
+                        NORM["profile_for_air"](document(triple, version, base["features"]))
 
 
 def main():

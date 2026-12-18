@@ -180,8 +180,9 @@ drops the rejection. The CLI test requires a diagnostic for every unadmitted fea
 
 ### Darwin outline helpers block the macOS baseline
 
-The Zig 0.17.1 sweeps give different results for the same feature. The third CPU
-starts without `lse` on Linux and with `lse` on macOS.
+The [sweep records](../../tests/roadmap/aarch64-abi/features) for Zig 0.17.1, 0.16.0,
+0.15.2 and 0.14.1 all show the same target difference. The third CPU starts without
+`lse` on Linux and with `lse` on macOS.
 
 | Target | `generic+lse` | `apple_m1-lse` | Toggle `lse` at the outline CPU | `generic+outline_atomics` |
 |---|---|---|---|---|
@@ -208,8 +209,9 @@ The table's `no-compile` includes the inability to obtain
 the complete helper assembly. No existing contract covers those unavailable bodies.
 The all-rows admission rule therefore excludes both `lse` and `outline_atomics` on this
 target, even though `lse` alone passes on the two ordinary CPUs. This blocks the
-`apple_m1` baseline and the `apple_m5` golden profile. The missing evidence must remain
-visible when deciding whether to qualify feature combinations separately.
+`apple_m1` baseline on all four versions and the macOS golden profiles on 0.17.1
+(`apple_m5`), 0.16.0 and 0.15.2 (`apple_m1`). The missing evidence must remain visible
+when deciding whether to qualify feature combinations separately.
 
 What stays open is the class: a feature whose effect lies outside `lowering.zig` (floats,
 layouts) at a CPU no probe ran. The full fix below closes it.
