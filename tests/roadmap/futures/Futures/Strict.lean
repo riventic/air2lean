@@ -70,11 +70,12 @@ theorem square_task (x : BitVec 32) (tgt : Tgt) (g : Gh Tgt) (hg : (squareProto 
     simp only [squareSlot] at hsl
     split at hsl
     · rename_i hy
-      cases hsl; subst hy
+      cases hsl; subst y
       rw [square_dispatch]
-      refine task_wp (fun v _ => LawfulEnc.size_encode v) (by decide)
-        (WP.liftMem' (fun _ he => by
-          have := MemM.lift_err he; rw [square_run] at this; cases this) fun v m' hr => ?_)
+      refine task_wp (tgt := .square_future slot x) (A := A)
+        (fun v _ => LawfulEnc.size_encode v) (by decide) ?_
+      refine WP.liftMem' (fun _ he => by
+        have := MemM.lift_err he; rw [square_run] at this; cases this) fun v m' hr => ?_
       obtain ⟨hsq, rfl⟩ := MemM.lift_ok hr
       rw [square_run] at hsq
       cases hsq
