@@ -19,6 +19,7 @@ floatconv.ofBits64
 floatconv.toByte
 floatconv.toI32
 floatconv.toU64
+floatops.cmp64
 floats.celsius
 floats.clamp
 floats.dot
@@ -45,6 +46,7 @@ layout.incCount
 layout.isOk
 layout.laneSet
 layout.maskCount
+layout.nibArg
 layout.parentOfX
 layout.parentOfY
 layout.ptrFromAddr
@@ -59,6 +61,9 @@ layout.setNum
 layout.setRegFlags
 layout.shapeArea
 layout.useRec
+layout.wordArg
+layout.wordByte
+layout.wordHalf
 layout.writeTable
 options.find
 options.findOr
@@ -105,6 +110,7 @@ variants.next
 variants.prioValue
 variants.scale
 variants.severity
+variants.totalArea
 vectors.andLanes
 vectors.checkedAdd
 vectors.interleave
@@ -113,7 +119,6 @@ vectors.minLane
 vectors.orLanes
 vectors.pick
 vectors.reverse
-variants.totalArea
 vectors.sMod
 vectors.sRem
 vectors.satAdd
