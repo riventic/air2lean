@@ -38,8 +38,10 @@ def TaggedTag.toBits : TaggedTag → BitVec 32
   | .byte => (0 : BitVec 32)
   | .pair => (1 : BitVec 32)
 
-def TaggedTag.ofInt? (v : Int) : Option TaggedTag :=
-  if v = 0 then Option.some .byte else if v = 1 then Option.some .pair else Option.none
+def TaggedTag.tags : Zig.TagTree TaggedTag :=
+  (.node (.node .nil 0 .byte .nil) 1 .pair .nil)
+
+def TaggedTag.ofInt? (v : Int) : Option TaggedTag := Zig.TagTree.find? TaggedTag.tags v
 
 def TaggedTag.isNamed (_ : TaggedTag) : Bool := true
 
@@ -130,8 +132,10 @@ def ShapeTag.toBits : ShapeTag → BitVec 2
   | .rect => (1 : BitVec 2)
   | .none => (2 : BitVec 2)
 
-def ShapeTag.ofInt? (v : Int) : Option ShapeTag :=
-  if v = 0 then Option.some .circle else if v = 1 then Option.some .rect else if v = 2 then Option.some .none else Option.none
+def ShapeTag.tags : Zig.TagTree ShapeTag :=
+  (.node (.node .nil 0 .circle .nil) 1 .rect (.node .nil 2 .none .nil))
+
+def ShapeTag.ofInt? (v : Int) : Option ShapeTag := Zig.TagTree.find? ShapeTag.tags v
 
 def ShapeTag.isNamed (_ : ShapeTag) : Bool := true
 
@@ -368,8 +372,10 @@ def NumTag.toBits : NumTag → BitVec 1
   | .int => (0 : BitVec 1)
   | .small => (1 : BitVec 1)
 
-def NumTag.ofInt? (v : Int) : Option NumTag :=
-  if v = 0 then Option.some .int else if v = 1 then Option.some .small else Option.none
+def NumTag.tags : Zig.TagTree NumTag :=
+  (.node (.node .nil 0 .int .nil) 1 .small .nil)
+
+def NumTag.ofInt? (v : Int) : Option NumTag := Zig.TagTree.find? NumTag.tags v
 
 def NumTag.isNamed (_ : NumTag) : Bool := true
 
@@ -485,8 +491,10 @@ def Mode.toBits : Mode → BitVec 2
   | .low => (1 : BitVec 2)
   | .high => (2 : BitVec 2)
 
-def Mode.ofInt? (v : Int) : Option Mode :=
-  if v = 0 then Option.some .off else if v = 1 then Option.some .low else if v = 2 then Option.some .high else Option.none
+def Mode.tags : Zig.TagTree Mode :=
+  (.node (.node .nil 0 .off .nil) 1 .low (.node .nil 2 .high .nil))
+
+def Mode.ofInt? (v : Int) : Option Mode := Zig.TagTree.find? Mode.tags v
 
 def Mode.isNamed (_ : Mode) : Bool := true
 
@@ -537,8 +545,8 @@ instance : Zig.Enc Ctl where
     let b : BitVec 8 ← Zig.Enc.decode bs
     Zig.Packed.ofBits? b
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: layout.double
   (#[.undef], 1, .constGlobal),
   -- 1: layout.square
@@ -547,6 +555,9 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   (#[.undef], 1, .constGlobal),
   -- 3: layout.table
   (Zig.Enc.encode ((#v[(10 : BitVec 32), (20 : BitVec 32), (30 : BitVec 32)] : Vector (BitVec 32) 3) : Vector (BitVec 32) 3), 4, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure addrEqLocals where
   deriving Inhabited

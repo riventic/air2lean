@@ -31,8 +31,8 @@ def air2lean_model_0_footprint : Zig.External.Footprint ((Zig.Ptr) × (BitVec 32
 -- Explicit imported-model assumption; reported in air2lean-models.
 axiom air2lean_model_0_evidence : air2lean_model_0_contract.Holds .«partial» [Zig.Error.illegal, Zig.Error.stackOverflow] .tracked _root_.CallbackModel.visit ∧ air2lean_model_0_contract.Respects air2lean_model_0_footprint
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: callbacks.ext_ops
   (Zig.Enc.encode (({ visit := (⟨some 1, 0⟩ : Zig.Ptr) } : Ops) : Ops), 8, .constGlobal),
   -- 1: extern:ext_visit
@@ -41,6 +41,9 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   (Zig.Enc.encode (({ visit := (⟨some 3, 0⟩ : Zig.Ptr) } : Ops) : Ops), 8, .constGlobal),
   -- 3: callbacks.sumVisit
   (#[.undef], 1, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The spawn targets of the program. -/
 inductive Tgt where

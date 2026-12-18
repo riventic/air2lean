@@ -84,8 +84,10 @@ def WordTag.toBits : WordTag → BitVec 1
   | .int => (0 : BitVec 1)
   | .ptr => (1 : BitVec 1)
 
-def WordTag.ofInt? (v : Int) : Option WordTag :=
-  if v = 0 then Option.some .int else if v = 1 then Option.some .ptr else Option.none
+def WordTag.tags : Zig.TagTree WordTag :=
+  (.node (.node .nil 0 .int .nil) 1 .ptr .nil)
+
+def WordTag.ofInt? (v : Int) : Option WordTag := Zig.TagTree.find? WordTag.tags v
 
 def WordTag.isNamed (_ : WordTag) : Bool := true
 
@@ -103,8 +105,10 @@ def PairWordTag.toBits : PairWordTag → BitVec 1
   | .int => (0 : BitVec 1)
   | .ptr => (1 : BitVec 1)
 
-def PairWordTag.ofInt? (v : Int) : Option PairWordTag :=
-  if v = 0 then Option.some .int else if v = 1 then Option.some .ptr else Option.none
+def PairWordTag.tags : Zig.TagTree PairWordTag :=
+  (.node (.node .nil 0 .int .nil) 1 .ptr .nil)
+
+def PairWordTag.ofInt? (v : Int) : Option PairWordTag := Zig.TagTree.find? PairWordTag.tags v
 
 def PairWordTag.isNamed (_ : PairWordTag) : Bool := true
 
@@ -122,8 +126,10 @@ def OptWordTag.toBits : OptWordTag → BitVec 1
   | .int => (0 : BitVec 1)
   | .ptr => (1 : BitVec 1)
 
-def OptWordTag.ofInt? (v : Int) : Option OptWordTag :=
-  if v = 0 then Option.some .int else if v = 1 then Option.some .ptr else Option.none
+def OptWordTag.tags : Zig.TagTree OptWordTag :=
+  (.node (.node .nil 0 .int .nil) 1 .ptr .nil)
+
+def OptWordTag.ofInt? (v : Int) : Option OptWordTag := Zig.TagTree.find? OptWordTag.tags v
 
 def OptWordTag.isNamed (_ : OptWordTag) : Bool := true
 
@@ -132,8 +138,11 @@ instance : Zig.Packed OptWordTag 1 where
   ofBits b := (OptWordTag.ofInt? (Zig.val false b)).getD default
   valid b := (OptWordTag.ofInt? (Zig.val false b)).isSome
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure addrOfOptUnionLocals where
   local1 : OptWord

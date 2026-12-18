@@ -28,8 +28,8 @@ structure ExternInit where
   /-- External storage: block 5 + `i` is `storage[i]`, after the program's globals. A pointer field may point into it, into a program global or nowhere; any assumption about where is a hypothesis on this value. -/
   storage : List Zig.ExternBlock
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. Blocks are added in order; an `extern` block holds its `ext` field, never a default. -/
-def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals σ ([
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 (ext : ExternInit) : List (Array Zig.Byte × Nat × Zig.BlockKind) := ([
   -- 0: ext_counter (extern: initial value `ext.ext_counter`)
   (Zig.Enc.encode (ext.ext_counter : BitVec 32), 4, .global),
   -- 1: ext_name (extern: initial value `ext.ext_name`)
@@ -40,6 +40,9 @@ def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals 
   (Zig.Enc.encode (({ v := (100 : BitVec 32), next := none } : Node) : Node), 8, .global),
   -- 4: ext_slot (extern: initial value `ext.ext_slot`)
   (Zig.Enc.encode (ext.ext_slot : Zig.Ptr), 8, .global)] ++ ext.storage.map Zig.ExternBlock.global)
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. Blocks are added in order; an `extern` block holds its `ext` field, never a default. -/
+def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals σ (globals0 ext)
 
 structure counterLocals where
   deriving Inhabited

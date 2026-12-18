@@ -21,6 +21,8 @@
 #     (mutants.sh). Rings of measure_groups.py within the bounds stay whole, rings above them are
 #     split, and a ring still above the member bound after splitting is rejected with
 #     RECURSIVE_GROUP_LIMIT (CLI and --diagnostics-json).
+#   - Large enums (big_enum.py, BigEnum.lean): enums of up to 256 items and non-exhaustive ones of
+#     300 names elaborate, and their helpers (one balanced tag tree) agree with Zig's names.
 #   --native   zig test emit_large.zig, clique.zig and tally.zig with a stock Zig 0.17.1
 #              (AIR2LEAN_ZIG_NATIVE)
 set -euo pipefail
@@ -191,4 +193,30 @@ ring m 8 200 - 8 24 prefix       # `Zig.M`, an accumulator passed to the call: 6
 ring mm 1 26 3 1 3 prefix        # the member bound alone: 80 definitions whole
 ring mm 64 1 - 64 192 prefix     # the member bound after splitting (704 whole)
 ring mm 65 1 - 65 195 reject     # above it even split
+
+# Large enums (docs/generated-code.md §Enums and unions; M04): big_enum.py's enums of every size
+# up to a full `u8`, dense, sparse and unordered `u16` tags, all 256 `i8` tags declared shuffled,
+# and non-exhaustive ones of 200 (`u8`) and 300 (`u16`) names, each with the functions that use
+# every emitted helper (`ofInt?`, `isNamed`, `tagName`, `Enc`, `Packed`), translated and
+# elaborated under Lean's default limits: the helpers are one balanced tag tree (`Zig.TagTree`),
+# logarithmic in the number of names. BigEnum.lean checks them against the fresh translations:
+# every value's tag decodes back to it, an unnamed tag panics, fsym derives each exhaustive enum's
+# LawfulEnc (a store) and LawfulPacked, and the non-exhaustive isNamed and tagName.
+for kn in dense3:Dense3 dense120:Dense120 dense128:Dense128 dense256:Dense256 sparse:Sparse \
+    signed:Signed open200:Open200 openwide:Openwide; do
+  k=${kn%%:*} ns=BigEnum${kn#*:}
+  d=$work/big-$k
+  mkdir -p "$d/air" "$work/$ns"
+  python3 -B "$here/big_enum.py" "$k" "$d/big_enum.zig"
+  (cd "$d" && ZIG_AIR_JSON_DIR="$d/air" ZIG_AIR_JSON_FILTER="big_enum." \
+    "$AIR2LEAN_ZIG_AIR" build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing \
+    -target x86_64-linux -mcpu=baseline big_enum.zig)
+  "$translator" "$d/air" -o "$work/$ns/Gen.lean" --namespace "$ns" --prefix big_enum.
+  "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean" >"$d/lean.log" 2>&1 \
+    || { cat "$d/lean.log" >&2; echo "emit-large: $ns does not elaborate" >&2; exit 1; }
+done
+python3 -B scripts/theorem_universe.py gate "$here/BigEnum.lean" --root "$here" --lean-path "$work" \
+  --output-dir "$work/universe-enum"
+# The designated mutants of the tag tree (enum_mutants.sh): a node out of order, an item dropped.
+bash "$here/enum_mutants.sh" "$work" "${lean_cmd[@]}"
 echo "emit-large: ok"
