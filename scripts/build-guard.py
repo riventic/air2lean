@@ -17,8 +17,8 @@ Admission (the lock `--lock`, default AIR2LEAN_BUILD_LOCK or ~/.cache/air2lean/b
   exclusively, so it still runs alone.
 - Fairness: acquirers queue on `<lock>.d/queue`; the one holding it (the head) collects its slots
   while later ones wait behind it, so a large workload is not starved by small ones.
-- Backfill: short of its slots, the head keeps only a reservation, ceil(weight x waited since
-  it first was the head / --backfill-ramp) slots (default 900 s; all of them from then on; a
+- Backfill: short of its slots, the head keeps only a reservation, ceil(weight x time in
+  the queue / --backfill-ramp) slots (default 900 s; all of them from then on; a
   head that gave the queue to a ticket goes on from there), and publishes in
   `<lock>.d/heads/` (flock-held) the part of it that it does not hold yet and the slots it still
   lacks. A normal guard waiting behind it, with no drain ticket queued, may run ahead in what is
@@ -948,7 +948,7 @@ class Admission:
         self.ticket = None
         self.mirror = None  # (entry name, handle) of a lifeline's ticket mirrored in `merge/`
         self.holds_queue = False  # while it collects as the queue head
-        self.head_since = None  # when it first was the queue head: its reservation grows from then
+        self.ramp_start = None  # set only after reaching the head, to the time it joined the queue
         self.slot_handles = None  # its handles on the slot files (`slot_files`)
         self.held = []  # those it holds as the queue head (while it collects, and once admitted)
         self.next_probe = 0.0
@@ -1212,8 +1212,8 @@ class Admission:
         Backfilling guards leave it free, so only the lifelines, which collect as queue heads, run
         in the slots it gave back: giving way opens no backfill a head would not allow. Not marked
         `lifeline_aware`: it holds no queue (`mirror_lifeline`)."""
-        if self.head_since is not None and not self.ticket and queued and self.leads(queued):
-            self.publish_head(self.reservation(time.monotonic() - self.head_since), self.weight, head=False)
+        if self.ramp_start is not None and not self.ticket and queued and self.leads(queued):
+            self.publish_head(self.reservation(time.monotonic() - self.ramp_start), self.weight, head=False)
         else:
             self.clear_head()
 
@@ -1223,7 +1223,7 @@ class Admission:
         bases. A sub-admission must already have been the head. Otherwise an entire batch
         can precede a workload with no running part. Siblings can still backfill and take
         their own lifeline once idle. They keep their FIFO names across the interruption."""
-        if self.a.sub_admission and self.head_since is None:
+        if self.a.sub_admission and self.ramp_start is None:
             return False
         queued = self.queued_tickets() if queued is None else queued
         return bool(self.waiting) and all(is_lifeline(name) and self.waiting[0] < name for name in queued) \
@@ -1239,7 +1239,7 @@ class Admission:
         lifeline leads the normal lane, in the slots this guard gives back. So a lifeline waits
         for finitely many heads, each admitted once parts end (no head waits for another running
         workload while a lifeline is queued), and a large normal guard is not sent back for good
-        by later lifelines: it keeps its place in line and its ramp (`head_since`), and leads again
+        by later lifelines: it keeps its place in line and its ramp (`ramp_start`), and leads again
         as soon as the running workloads leave it room."""
         queued = self.queued_tickets() if queued is None else queued
         if not queued:
@@ -1603,6 +1603,9 @@ class Admission:
                 self.clear_head()
                 if refused := wait(publish=False):
                     return refused
+            # Start after workspace and elastic eligibility waits. Only the head
+            # may reserve slots, but its wait behind earlier jobs counts too.
+            queued_at = time.monotonic()
             if self.priority != "normal" and not self.ticket:
                 self.join_queue()
             # The queue holder (the head) collects; a guard waiting behind it may backfill.
@@ -1614,8 +1617,8 @@ class Admission:
                     return None
                 if refused := wait():
                     return refused
-            if self.head_since is None:  # its reservation grows from its first time as the head
-                self.head_since = time.monotonic()
+            if self.ramp_start is None:
+                self.ramp_start = queued_at
             self.hold_queue(True)  # older guards may backfill beside it again
             if not self.a.exclusive and (refused := take(main, fcntl.LOCK_SH)):
                 return refused
@@ -1647,7 +1650,7 @@ class Admission:
                         if not admitted:
                             continue  # collect the declared slots
                     else:
-                        keep = self.reservation(time.monotonic() - self.head_since)
+                        keep = self.reservation(time.monotonic() - self.ramp_start)
                         while len(held) > keep:
                             handle = held.pop()
                             fcntl.flock(handle, fcntl.LOCK_UN)
