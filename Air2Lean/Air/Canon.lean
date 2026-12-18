@@ -78,12 +78,17 @@ supported version, so one translation (and the proofs over it) serves all versio
    `comptime` parameters of a generic instance (`dupeSentinel(allocator, comptime T, m)` reads
    `m` as `param 2`). The pass ranks these indices against runtime parameter slots that have
    AIR args, preserving slots for one-possible-value parameters (such as `void` and `u0`).
+   It is decoding, like `versionTags`: `normalizeCanonical` ranks every function it reads
+   (`decodeRaw`), so the function before the pass decodes as the function after it.
+   `canonicalizeTraced` rejects a canonical function that a second ranking would change
+   (`decodesAsItself`).
 5. `dropDeadAllocPlaceholders`. When Sema resolves a local's value at compile time (a
    `const` whose address is taken, `const u: U = .{ .b = 0 }; _ = &u;`), it puts the value in
    a constant global, points every live use at it, and rewrites the local's now-dead `alloc` and
    stores to `bitcast` of the integer 0 to the `alloc`'s pointer type (0.15.2, 0.16.0;
-   0.14.1 uses `bitcast` of a `u8` 0). Liveness marks these and their field/element pointers
-   unused, so no code is generated for them. The pass drops them when nothing but other such
+   0.14.1 uses an ordinary `u8` identity cast of 0, which we keep). Liveness marks these and
+   their field/element pointers unused, so no code is generated for them. The pass drops
+   them when nothing but other such
    pointers and debug instructions reads them; a read one is rejected by `Check.lean`.
 6. `dropDeadRuntimeLanePtrs`. For `v[i] = x` with a runtime index into a vector whose lanes are
    bit-packed, 0.14.1 and 0.15.2 make a lane pointer with `vector_index: "runtime"` that nothing
@@ -656,10 +661,12 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
 constant (`resolveComptimeKnownAllocPtr`); operand 0 is the parent pointer. Sema rewrites the
 writing ones (`optional_payload_ptr_set`, `errunion_payload_ptr_set`) to placeholders itself, so
 one that reads a placeholder is not dropped. -/
-def allocProjectionTags : List String :=
+def allocAddressTags : List String :=
   ["struct_field_ptr", "struct_field_ptr_index_0", "struct_field_ptr_index_1",
-   "struct_field_ptr_index_2", "struct_field_ptr_index_3", "ptr_slice_ptr_ptr",
-   "ptr_slice_len_ptr", "ptr_elem_ptr", "bitcast"]
+   "struct_field_ptr_index_2", "struct_field_ptr_index_3", "ptr_elem_ptr"]
+
+def allocProjectionTags : List String :=
+  allocAddressTags ++ ["ptr_slice_ptr_ptr", "ptr_slice_len_ptr", "bitcast"]
 
 /-- `dropDeadAllocPlaceholders` (module doc). A placeholder is a `bitcast` of the integer 0 to a
 non-`allowzero`, non-C pointer: Sema's rewrite of the `alloc` and the stores of a comptime-known
@@ -676,18 +683,38 @@ def dropDeadAllocPlaceholders (f : RawFunc) : RawFunc := Id.run do
       | some t => (match f.types[t]? with | some (.ptr size _ _) => size != "slice" | _ => false) &&
           !nullablePtrTy f.types f.layouts t
       | none => false
-  if !all.any placeholder then return f
-  -- The placeholders and, to a fixpoint, the projections of one.
+  -- 0.14.1 finishResolveComptimeKnownAllocPtr uses bitcast(u8, zero_u8)
+  -- as a no-op. It is a valid integer, so keep it and all its ordinary uses.
+  -- Only unread address formations based on it can be dropped (Sem.formation).
+  let mut zeros : Std.HashSet InstId := {}
+  if f.version? == some .v0_14_1 then
+    for i in all do
+      if i.tag == "bitcast" && i.args.size == 1 then
+        if let (some t, some (.int s 0)) := (i.ty, (i.args[0]? : Option Val)) then
+          if t == s && f.types[t]? == some (.int false 8) then zeros := zeros.insert i.id
+  if zeros.isEmpty && !all.any placeholder then return f
+  -- Pointer placeholders are stuck, so projections through a bitcast are
+  -- stuck too. A byte identity is a value. Its projections must stay within
+  -- the silent address formations covered by Drop.aloneOk.
   let mut dead : Std.HashSet InstId := {}
   for i in all do
     if placeholder i then dead := dead.insert i.id
+  let mut addresses : Std.HashSet InstId := zeros
   let mut changed := true
   while changed do
     changed := false
     for i in all do
       if !dead.contains i.id && allocProjectionTags.contains i.tag then
         if let some (.inst p) := (i.args[0]? : Option Val) then
-          if dead.contains p then dead := dead.insert i.id; changed := true
+          if addresses.contains p then
+            if allocAddressTags.contains i.tag then
+              addresses := addresses.insert i.id
+              dead := dead.insert i.id
+              changed := true
+          else if dead.contains p then
+            dead := dead.insert i.id
+            changed := true
+  if dead.isEmpty then return f
   -- Every non-debug reader must itself go.
   let read := all.any fun i => !isDbgTag i.tag && !dead.contains i.id && i.uses.any dead.contains
   if read then return f
@@ -770,37 +797,52 @@ partial def onePossibleValue (types : Array Ty) (id : TyId) (seen : Array TyId :
   | some (.optional c) => types[c]? == some .noreturn
   | _ => false
 
-private def argRanking (f : RawFunc) : Array Nat × Array Nat :=
-  let ps := ((flatten f.body).filterMap fun i => if i.tag == "arg" then i.param else none)
+/-- Collect the argument instructions once for ranking and validation. -/
+private def argRanking (f : RawFunc) : Array Nat × Array Nat × Array Violation := Id.run do
+  let args := (flatten f.body).filter (·.tag == "arg")
+  let ps := args.filterMap (·.param)
   let ranks := (ps.qsort (· < ·)).toList.eraseDups.toArray
   let slots := (Array.range f.params.size).filter fun k => !onePossibleValue f.types f.params[k]!
-  (ranks, slots)
+  unless ranks.size == slots.size do
+    return (ranks, slots, #[⟨none, s!"{f.name}: AIR args do not match non-OPV runtime parameters ({ranks.size} args, {slots.size} slots)"⟩])
+  let rank (p : Nat) : Nat := slots[(ranks.idxOf? p).getD slots.size]!
+  let mut acc : Array Violation := #[]
+  for i in args do
+    match i.param with
+    | none => acc := acc.push ⟨some i.id, s!"{f.name}: inst {i.id}: 'arg' needs 'param'"⟩
+    | some p =>
+      unless i.ty == some f.params[rank p]! do
+        acc := acc.push ⟨some i.id, s!"{f.name}: inst {i.id}: arg type does not match its runtime parameter"⟩
+  return (ranks, slots, acc)
 
 /-- Every `arg` that cannot be ranked. A count mismatch makes every rank meaningless, so it
 is reported alone; otherwise each malformed `arg` is reported. -/
-def argViolations (f : RawFunc) : Array Violation := Id.run do
-  let (ranks, slots) := argRanking f
-  unless ranks.size == slots.size do
-    return #[⟨none, s!"{f.name}: AIR args do not match non-OPV runtime parameters ({ranks.size} args, {slots.size} slots)"⟩]
-  let rank (p : Nat) : Nat := slots[(ranks.idxOf? p).getD slots.size]!
-  let mut acc := #[]
-  for i in flatten f.body do
-    if i.tag == "arg" then
-      match i.param with
-      | none => acc := acc.push ⟨some i.id, s!"{f.name}: inst {i.id}: 'arg' needs 'param'"⟩
-      | some p =>
-        unless i.ty == some f.params[rank p]! do
-          acc := acc.push ⟨some i.id, s!"{f.name}: inst {i.id}: arg type does not match its runtime parameter"⟩
-  return acc
+def argViolations (f : RawFunc) : Array Violation := (argRanking f).2.2
 
 /-- Rank source indexes against non-OPV runtime slots, preserving omitted OPV parameters. -/
 def argRanks (f : RawFunc) : Except String RawFunc := do
-  if let some v := (argViolations f)[0]? then throw v.message
-  let (ranks, slots) := argRanking f
+  let (ranks, slots, violations) := argRanking f
+  if let some v := violations[0]? then throw v.message
+  if ranks == slots then return f
   let rank (p : Nat) : Nat := slots[(ranks.idxOf? p).getD slots.size]!
   let body := rewriteBody (body := f.body) fun i =>
     some (if i.tag == "arg" then { i with param := i.param.map rank } else i)
   pure { f with body }
+
+/-- The raw part of decoding: `Normalize.normalizeCanonical` reads every function through the tag
+renames of `versionTags` (0) and the ranks of `argRanks` (4), so a snapshot of
+`canonicalizeTraced` from before either rewrite decodes as after it. -/
+def decodeRaw (f : RawFunc) : Except String RawFunc := return versionTags (← argRanks f)
+
+/-- `f` decodes as itself: `decodeRaw` succeeds and changes nothing. `canonicalizeTraced` requires
+it of every canonical function, so that decoding reads the parameter slots `argRanks` chose. It
+holds there: ranked indices rank to themselves (their sorted distinct values are the slots), and
+no alias target of `versionTags` is an alias key (`CanonTags.lean`). -/
+def decodesAsItself (f : RawFunc) : Bool :=
+  -- `decodeRaw` changes only the body (`versionTags` and `argRanks` both return `{ f with body }`).
+  match decodeRaw f with
+  | .ok g => g.body == f.body
+  | .error _ => false
 
 /-- The AIR tags of error return tracing that `errTraces` resolves before `normalizeOp`, each with
 the canonical tags it becomes (`scripts/coverage.py` reads this table). -/
@@ -1023,6 +1065,10 @@ def canonicalizeTraced (f : RawFunc) (track : Bool) : Except String CanonTrace :
   validateRefs f
   let (f, steps) ← rewrites.foldlM step (f, #[])
   validateRefs f
+  -- Decoding renames and ranks again (`decodeRaw`): fail closed where that would change it.
+  unless decodesAsItself f do
+    throw s!"{f.name}: the canonical function does not decode as itself (`Raw.decodeRaw` would \
+      rename its tags or rank its parameters again)"
   let trace := renumberTraced f
   pure { toRenumberTrace := trace,
          steps := if track && trace.afterDebug != f then steps.push ("renumber", f, trace.afterDebug)

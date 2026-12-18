@@ -435,13 +435,15 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   | some (.vector len c) =>
     -- The lane layout is the backend's, the same at both pointer widths: L09's probe prints the
     -- 64-bit model's images under Node's WASI too (`tests/roadmap/vector-layouts/README.md`; on
-    -- 0.17.1 an `f80` vector's alignment 8, rejected by the alignment comparison as on aarch64). The
+    -- 0.17.1 an `f80` vector's alignment 8, rejected by the alignment comparison on wasm32). The
     -- self-hosted wasm backend keeps lanes at their ABI stride and a `bool` lane in a byte: only
     -- LLVM's layout is observed on a 32-bit profile.
     if pb != 8 && !(layouts[id]?.any (·.packedLanes)) then
       throw "a vector in memory on a 32-bit profile needs the LLVM backend (stage2_llvm), whose \
         lane layout the model encodes"
     if layouts[id]?.any (·.unprobedLanes) then
+      if (types[c]? matches some (.float 80)) && layouts[c]?.any (·.alignCap == some 8) then
+        throw "a vector of capped f80 lanes needs a measured target, version and build mode (tests/roadmap/vector-layouts/f80)"
       throw "a vector in memory with the C backend (stage2_c) is outside the subset except on \
         x86_64-linux in a Debug or ReleaseSafe build (the target, version and modes of its \
         layout probe, tests/roadmap/vector-layouts/stage2-c-x86_64-linux.txt)"
@@ -450,7 +452,7 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     | some (.int _ bits) | some (.float bits) =>
       let (s, a) ← modelLayout types layouts c errBits reprCast
       if bits == 0 then throw "a vector of zero-bit lanes in memory is outside the subset"
-      -- The self-hosted x86_64 or the C backend: every lane at its ABI stride
+      -- The self-hosted x86_64 backend or array storage: every lane at its ABI stride
       -- (`Zig.Vec.stridedEnc` at `Zig.VecStride.align`).
       if let some r := stride? then return (r.size len s a, r.align len s a)
       -- Lanes that fill their capped ABI size `s` (`fillsAbiSize`, `byteStridedLane`) at a byte
@@ -3701,15 +3703,6 @@ private def checkThreadlocalGlobal (f : Func) (g : Global) (what : String) : Exc
   checkTy f.name f.types f.layouts 0 g.ty
   checkMemTy f.name f.types f.layouts 0 g.ty f.errorSetBits
 
-/-- The globals that the pointer constants of `v` point into, at any depth. -/
-partial def Val.ptrGlobals (v : Val) : Array Nat :=
-  match v with
-  | .ptrConst _ g _ => #[g]
-  | .agg _ elems => elems.flatMap Val.ptrGlobals
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => v.ptrGlobals
-  | .sliceConst _ p l => p.ptrGlobals ++ l.ptrGlobals
-  | _ => #[]
-
 /-- A constant pointer has one address in every thread, so it cannot point into a `threadlocal`
 global (0.14.1 writes the address of a thread-local as a constant). -/
 private def checkNoThreadlocalConstant (f : Func) (v : Val) : Except String Unit := do
@@ -4496,6 +4489,10 @@ private def checkFunctionStructure (f : Func) (index : OperandTypes) : Except St
         unless g.name == some name && g.isConst && (f.types[g.ty]?.map isFnTy).getD false do
           throw s!"{f.name}: global function initializer must be its named constant function block"
       else checkConstant f index g.ty v
+  -- The block table places an unnamed constant after the ones it points into (`constOrder`).
+  if let some (j, _) := (f.constOrder (Array.range f.globals.size)).find? (·.2) then
+    throw s!"{f.name}: unnamed constant {j} is on a cycle of pointers between unnamed constants \
+      (their blocks cannot be ordered)"
   for i in insts do
     let e := i.op.effects
     for v in e.values ++ e.places ++ e.debug do value v

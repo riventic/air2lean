@@ -27,9 +27,10 @@ with `%3` after `%5`, panics at the check (`CanonSink.sink_before`, `sink_after`
 
 State: proved up to `≼`. `Sink.execFunc_sink` says, for every function, every set of
 instructions, argument list, memory and oracle, that the function before is stuck, `.illegal`, or
-has the outcome of the function after (`CanonSink.sink_ub` is the instance). Whether `≼` is
-enough to take a rewrite off the `trusted-Canon` line is the open decision of
-[canon-drop-rewrites.md](canon-drop-rewrites.md); until then `sinkPastChecks` stays trusted.
+has the outcome of the function after (`CanonSink.sink_ub` is the instance). Where its binding
+holds (`CanonCertificate.sinkBound`), `sinkPastChecks` leaves `trusted-Canon` for the
+`ub-refined-Canon` line, which every claim of no illegal behaviour treats as trusted (decision of
+2026-12-17, option C, [canon-drop-rewrites.md](canon-drop-rewrites.md)).
 
 ## 2. Past a call: not `≼` for every oracle
 
