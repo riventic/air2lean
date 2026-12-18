@@ -252,6 +252,11 @@ The report has a versioned schema and contains:
   An unlabeled numerical theorem or a label that contradicts the graph is a violation
   (`docs/float-semantics.md`).
 
+The audit groups mutually dependent declarations into strongly connected components.
+It computes the report facts for each component once, visiting dependencies first. All
+members reach the same facts, even when a cycle has several exits. Each theorem then adds
+its own compiler-reported axioms. An axiom missing from the graph still fails the audit.
+
 Logical dependency edges do not include `implemented_by` replacement edges. The report
 records those targets separately because execution and kernel proof reduction use different
 bodies. An unlisted project replacement fails even if a theorem about its logical body is

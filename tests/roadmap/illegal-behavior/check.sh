@@ -89,11 +89,11 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   done
 done
 
-# `@fieldParentPtr` to a tuple (tupleparent.zig): a tuple in memory is rejected.
-if lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --namespace TupleParent --prefix tupleparent. > "$work/tuple.log" 2>&1 ||
-    ! grep -q 'a tuple in memory' "$work/tuple.log"; then
-  echo 'tupleparent.zig: a tuple parent pointer is not rejected' >&2; cat "$work/tuple.log" >&2; exit 1
-fi
+# `@fieldParentPtr` to a tuple (tupleparent.zig, 0.17.1): a tuple in memory has no defined
+# layout, so its parent pointer is checked like an `auto` struct's (TupleCases.lean).
+lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --namespace TupleParent --prefix tupleparent.
+cat "$work/Tuple.lean" "$here/TupleCases.lean" > "$work/TupleCases.lean"
+lake env lean --run "$work/TupleCases.lean"
 # One comptime-known copy length with runtime safety off (arraylen.zig): each copy is rejected
 # (`Check.checkCopyLenFact`). Each function alone: the translator stops at the first rejection.
 for fn in copyToArray copyFromArray moveToArray moveFromArray; do

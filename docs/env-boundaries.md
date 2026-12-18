@@ -34,12 +34,11 @@ The checker `tests/roadmap/env-boundaries/test_env_boundaries.py` requires one r
 
 | Operation | Contract fields | Premise |
 |---|---|---|
-| `monotonicNow` | `readMonotone`, `writeMonotone`, `closeMonotone` | ENV-02 |
-| `wallNow` | none: no ordering, may decrease | ENV-02 |
+| `clock` | `clockMonotone` | ENV-02 |
 | `isOpen` | `readFrame`, `writeFrame`, `closeReleases`, `closeFrame` | ENV-01 |
-| `read` | `readBound`, `readError`, `readFrame`, `readMonotone` | ENV-01 |
-| `write` | `writeProgress`, `writeError`, `writeFrame`, `writeMonotone` | ENV-01 |
-| `close` | `closeReleases`, `closeFrame`, `closeMonotone` | ENV-01 |
+| `read` | `readBound`, `readError`, `readFrame` | ENV-01 |
+| `write` | `writeProgress`, `writeError`, `writeFrame` | ENV-01 |
+| `close` | `closeReleases`, `closeFrame` | ENV-01 |
 
 Every contract clause covers an open handle only:
 
@@ -54,11 +53,17 @@ Every contract clause covers an open handle only:
   translated std code maps those to its Zig error names.
 - **Handles.** Reads and writes leave the set of open handles unchanged. `close` releases
   its handle and leaves other handles unchanged.
-- **Clocks.** The monotonic and wall clocks are distinct observations in nanoseconds. No
-  operation moves the monotonic clock backwards. The wall clock has no contract.
-  `scripted_wall_runs_backwards` shows a contract instance whose wall clock decreases.
-  This clock is separate from the scheduler-facing `Zig.Time.AwakeEnvironment` (TMR-02).
-  No bridge between them is proved.
+- **Clocks.** `clock s k` reads OSK-01's clock `k` (`real`, `awake`, `boot`; nanoseconds)
+  and is an operation like the others: it returns the next state, so two adjacent reads may
+  differ. For a monotone clock (`awake`, `boot`) no request, a clock read included, makes a
+  later read return less (`clockMonotone`); `real` has no ordering.
+  `scripted_wall_runs_backwards` shows a contract instance whose `real` clock decreases.
+  OSK-01's model of `clock_gettime` (`Zig.Os.readClock`) is an instance
+  (`ZigLean/Env/OsClock.lean`, `Ops.withOsClock`: the state is the run's read count, and
+  OSK-01's `clock_mono` gives the field; `tests/roadmap/env-boundaries/OsClock.lean`: a
+  non-vacuous instance), so the two clock models of E03 are one. This clock is separate
+  from the scheduler-facing `Zig.Time.AwakeEnvironment` (TMR-02). No bridge between them is
+  proved.
 
 Behavior on a closed handle is unconstrained. The client wrappers `writeAll` and
 `closeOnce` instead return `Fault.closedHandle` before calling the environment. A write
@@ -76,10 +81,10 @@ it never faults, and:
   form a proper prefix, and the `failed` event is the only non-write event before cleanup.
 - on both paths, the log ends with exactly one `closed h`, `h` is no longer open, and
   other handles are unchanged.
-- the monotonic clock does not decrease.
+- no monotone clock reads less afterwards.
 
 `scripted_contract` shows the contract is satisfiable. It uses an explicit result script
-whose wall clock runs backwards. `demo_partial`, `demo_error` and `demo_closed` evaluate
+whose `real` clock runs backwards. `demo_partial`, `demo_error` and `demo_closed` evaluate
 the client on that oracle. They cover retried partial writes, a stop at the first error
 with cleanup, and a fault on a closed handle.
 
@@ -186,8 +191,8 @@ writer, a buffered reader, stdout through `Io.Threaded.global_single_threaded`, 
   `File.Writer.initInterface` and `File.Reader.initInterface` have an unresolved global alias.
   `Io.Writer` / `Io.Reader` are also inconsistent shared types.
 - `Threaded.io()` places every vtable function in a global initializer, so stdout through
-  `global_single_threaded` pulls in about 640 functions. Diagnostics inspect at most 256
-  input files.
+  `global_single_threaded` pulls in about 640 functions. Diagnostics inspect every input file
+  (the 256-file cap was removed; the 64 MiB byte budget is the one bound).
 - `os.linux.x86_64.syscall1` / `syscall3`: the asm `memory` clobber (M21). This is the
   intended boundary.
 
@@ -198,12 +203,13 @@ the `Io` vtable dispatch translate. `posix.read` and `closeFd` call the bound
 ## Premises
 
 - [ENV-01](premises.md#env-01): the selected handle/read/write/close contract.
-- [ENV-02](premises.md#env-02): distinct monotonic and wall clock observations.
+- [ENV-02](premises.md#env-02): a clock read is an environment operation; monotone clocks
+  never go back.
 - [ENV-03](premises.md#env-03): the Linux raw `read`/`write`/`close` behave as the bound
   models.
 
 `scripts/premises.py` derives ENV-01 from the `ZigLean.Env` module mapping, ENV-01 and ENV-03
-from `ZigLean.Env.Linux`, and ENV-02 from the `monotonicNow`/`wallNow` tokens. The generated
+from `ZigLean.Env.Linux`, and ENV-02 from the `Ops.clock`/`clockMonotone` tokens. The generated
 modules add TRU-02 and their profile premise. Translated clocks and timed waits are the OS
 rows OSK-01 and OSF-01 ([os-threads.md](os-threads.md)); the opt-in timed scheduler is TMR-02
 ([deadline-runtime.md](deadline-runtime.md)).

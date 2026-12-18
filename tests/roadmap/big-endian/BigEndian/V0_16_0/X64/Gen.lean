@@ -10,18 +10,18 @@ structure U where
 
 def U.get_w (u : U) : Zig.Result (BitVec 32) := Zig.Raw.get (BitVec 32) u.bytes
 
-def U.modify_w (g : BitVec 32 → BitVec 32) (u : U) : U :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 32) u.bytes)))⟩
+def U.set_w (v : BitVec 32) (u : U) : U :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def U.get_h (u : U) : Zig.Result (Vector (BitVec 16) 2) := Zig.Raw.get (Vector (BitVec 16) 2) u.bytes
 
-def U.modify_h (g : Vector (BitVec 16) 2 → Vector (BitVec 16) 2) (u : U) : U :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Vector (BitVec 16) 2) u.bytes)))⟩
+def U.set_h (v : Vector (BitVec 16) 2) (u : U) : U :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def U.get_b (u : U) : Zig.Result (Vector (BitVec 8) 4) := Zig.Raw.get (Vector (BitVec 8) 4) u.bytes
 
-def U.modify_b (g : Vector (BitVec 8) 4 → Vector (BitVec 8) 4) (u : U) : U :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Vector (BitVec 8) 4) u.bytes)))⟩
+def U.set_b (v : Vector (BitVec 8) 4) (u : U) : U :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 instance : Zig.Enc U where
   size := 4

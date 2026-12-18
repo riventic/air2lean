@@ -457,7 +457,7 @@ example : graphGenericSelf.recursive "apply" = true ∧ graphGenericSelf.entryTi
   decide +kernel
 
 /-- The emitter's tick policy is the semantics' (`Program.tickPolicy_eq`). -/
-example : graphSelf.tickPolicy "self" = { loop := true, entry := true } ∧
+example : graphSelf.tickPolicy "self" = { loop := true, entry := true, frame := true } ∧
     graphPureSelf.tickPolicy "pureSelf" = {} ∧
     graphChain.tickPolicy "chain0" = { loop := true } := by decide +kernel
 

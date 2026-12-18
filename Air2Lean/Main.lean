@@ -710,9 +710,14 @@ private def run (args : List String) : IO UInt32 := do
                   | .error e => throw (IO.userError s!"{airPath}: {e}")
                 let definition := declOf.getD f.name f.name
                 let api := if a.proofApi then some (proofLemmaIndex f) else none
-                pure (SourceMap.record doc airName (airPath.fileName.getD airPath.toString) definition api)
+                let sites ← match Raw.parseFile text a.allocatorModel >>= Diagnostics.siteTable with
+                  | .ok sites => pure sites
+                  | .error e => throw (IO.userError s!"{airPath}: {e}")
+                let locals := localsStructName definition
+                pure (SourceMap.record doc airName (airPath.fileName.getD airPath.toString) definition api
+                  locals sites)
               let spawn := match a.spawnSemantics with | .available => "available" | .fallible => "fallible"
-              let sidecar := Lean.Json.mkObj [("format", .str "air2lean-source-map-v3"),
+              let sidecar := Lean.Json.mkObj [("format", .str "air2lean-source-map-v4"),
                 ("namespace", .str a.ns), ("metadata", metadata),
                 ("translator", Lean.toJson translator), ("runtime", Lean.toJson runtime),
                 ("options", Lean.Json.mkObj ([("spawn_policy", .str spawn),
