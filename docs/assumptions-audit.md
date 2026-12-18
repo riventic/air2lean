@@ -76,7 +76,9 @@ toolchain is always hashed afresh.
 
 `scripts/theorem_universe.py` defines the theorem universe once: the shipped `ZigLean/` and
 `Proofs/` modules plus every module `docs/premise-index.md` indexes (`premises.theorem_files`:
-tutorials, case studies, `tests/roadmap` theorem directories). Lean exits 0 on
+tutorials, case studies, `tests/roadmap` theorem directories). Compilation planning uses the
+same parser for imports, declaration names, conditional scopes and premise marker validation.
+Only premise indexing needs references inside declaration bodies. Lean exits 0 on
 `declaration uses 'sorry'`, so `audit` compiles each indexed module outside the Lake targets
 to an olean under `--output-dir`, fails on any `sorry` warning (examples never reach an olean),
 and runs this audit (axiom policy, `sorryAx`, kernel replay) over all of them, packing modules

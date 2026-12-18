@@ -92,6 +92,7 @@ def help : String :=
   "                               If it cannot be built, the translation fails before any write.\n" ++
   "  --air-certificate-import <M> The module the certificates import (the generated -o file).\n" ++
   "  --canon-certificate          Check native debug-ID binding; print JSON evidence, no files.\n" ++
+  "  --canon-certificate-with-source  Print that JSON line followed by the generated Lean source.\n" ++
   "  --canon-trace-json <json>    Also write each function's Canon rewrites that changed it (JSON).\n" ++
   "  --print-op-table             Print every known AIR tag's op, effect class and emitter route (JSON).\n" ++
   "  --print-asm-feature-table    Print the CPU features of every inline-asm instruction (JSON).\n" ++
@@ -155,6 +156,7 @@ structure Args where
   airCertificateImport : Option String := none
   /-- Print only the final canonicalization step's certificate, relative to `Sem`. -/
   canonCertificate : Bool := false
+  canonSource : Bool := false
   /-- `--canon-trace-json`: each function's fired Canon rewrites (`Raw.canonicalizeTraced`) and
   the whole rewrite list, for `scripts/gen-integrity.py`'s coverage of the rewrites. -/
   canonTraceJson : Option String := none
@@ -265,10 +267,10 @@ private partial def parseArgsGo (args : List String)
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.airCertificateImport.isSome then .error s!"duplicate --air-certificate-import\n{usage}"
     else .ok { a with airCertificateImport := some v }
-  | "--canon-certificate" :: rest => do
+  | "--canon-certificate" :: rest | "--canon-certificate-with-source" :: rest => do
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.canonCertificate then .error s!"duplicate --canon-certificate\n{usage}"
-    else .ok { a with canonCertificate := true }
+    else .ok { a with canonCertificate := true, canonSource := args.head? == some "--canon-certificate-with-source" }
   | "--canon-trace-json" :: v :: rest => do
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.canonTraceJson.isSome then .error s!"duplicate --canon-trace-json\n{usage}"
@@ -623,7 +625,9 @@ private def run (args : List String) : IO UInt32 := do
                   uses the 64-bit runtime name '{name}'")
             if a.canonCertificate then
               match CanonCertificate.emit canonSnapshots with
-              | .ok source => IO.print source
+              | .ok binding =>
+                IO.print binding
+                if a.canonSource then IO.print src
               | .error error => throw (IO.userError error)
               return 0
             -- The exact output plan is reused for private compilation and publication.

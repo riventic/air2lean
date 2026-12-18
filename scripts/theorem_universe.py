@@ -105,7 +105,7 @@ def universe(root: Path = ROOT) -> tuple[list[str], list[Unit]]:
     """Shipped Lake modules and every indexed file outside them, with its module root."""
     premises = premises_module()
     config = premises.load_config(root / premises.CONFIG)
-    repo = premises.load_repository(root, config)
+    repo = premises.source_inventory(root, config)
     if repo.errors:
         raise ValueError("; ".join(repo.errors))
     shipped = shipped_modules(root)
