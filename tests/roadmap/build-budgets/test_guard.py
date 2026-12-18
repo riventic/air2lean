@@ -677,6 +677,25 @@ fixture_pause()
                                               cwd=self.worktree("a"))
                 self.assertEqual((code, evidence["outcome"]), (75, "lock_busy"))
 
+    def test_backfill_counts_the_wait_behind_the_previous_head(self):
+        queued = self.admission("--backfill-ramp", "100", "--lock-wait", "200", rss="8192")
+        take = queued.takes_queue
+        now = 1000.0
+
+        def delayed(queue):
+            nonlocal now
+            if now == 1000.0:
+                now += 80
+                return False
+            self.assertTrue(take(queue))
+            return True
+
+        with mock.patch.object(guard.time, "monotonic", lambda: now), \
+                mock.patch.object(queued, "announce"), \
+                mock.patch.object(queued, "takes_queue", delayed):
+            self.assertIsNone(queued.acquire([False]))
+            self.assertEqual(queued.reservation(now - queued.ramp_start), 7)
+
     def test_the_backfill_ramp(self):
         for value in ("-1", "inf", "nan"):
             with self.subTest(value=value), self.assertRaises(SystemExit), \
@@ -1727,7 +1746,7 @@ os._exit(0)
             part.publish_waiting()
             part.line_up(True)
         head = batch[0]
-        head.head_since = time.monotonic()
+        head.ramp_start = time.monotonic()
         names = [part.in_line[0] for part in batch]
         idle = self.part("idle")
         self.assertTrue(self.take(idle))
@@ -1865,7 +1884,7 @@ os._exit(0)
         self.assertFalse(small.takes_queue(small.open("queue")))
         # Having been the head (past its ramp), it keeps its reservation published without the
         # queue: no normal guard backfills in the slots it gave back to the lifeline.
-        large.head_since = time.monotonic() - guard.BACKFILL_RAMP
+        large.ramp_start = time.monotonic() - guard.BACKFILL_RAMP
         self.assertFalse(large.takes_queue(large.open("queue")))
         self.assertEqual(guard.head_reservations(large.heads), [(6, 6)])
         self.assertEqual(guard.head_reservations(large.heads, but=large.head[0]), [])
