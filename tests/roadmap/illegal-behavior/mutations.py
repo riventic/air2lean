@@ -69,6 +69,16 @@ def main():
     text = gen.read_text()
     for name in names:
         mutated = text
+        if name == 'slice-nonnull-fact-unchecked':
+            # The C-to-single-pointer cast checks null independently. Run the
+            # control without that guard before dropping the slice fact itself.
+            mutated, count = re.subn(
+                r'(def cPrefixPtr\b(?:(?!\ndef )[\s\S])*?)Zig\.callM \(Zig\.ptrRequireNonNull (i\d+)\)',
+                r'\1pure \2', text)
+            if count != 1:
+                raise SystemExit(f'expected one C pointer cast in cPrefixPtr in {gen}')
+            (out / name).mkdir(parents=True, exist_ok=True)
+            (out / name / 'Control.lean').write_text(mutated)
         for pattern, repl in [MUTANTS[name]] if isinstance(MUTANTS[name], tuple) else MUTANTS[name]:
             mutated, n = re.subn(pattern, repl, mutated)
             if n == 0:

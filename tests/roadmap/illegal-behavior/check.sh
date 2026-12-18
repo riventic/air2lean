@@ -84,6 +84,10 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     lake env lean --run "$work/$cases-$version.lean"
     for mutant in $mutants; do
       python3 -B "$here/mutations.py" "$gen" "$work/m-$ns-$version" "$mutant"
+      if [ "$mutant" = slice-nonnull-fact-unchecked ]; then
+        cat "$work/m-$ns-$version/$mutant/Control.lean" "$here/$cases.lean" > "$work/control.lean"
+        lake env lean --run "$work/control.lean"
+      fi
       cat "$work/m-$ns-$version/$mutant/Gen.lean" "$here/$cases.lean" > "$work/m-$cases-$version.lean"
       if lake env lean --run "$work/m-$cases-$version.lean" > "$work/m.log" 2>&1 ||
           ! grep -q "^uncaught exception: illegal-behavior case" "$work/m.log"; then
