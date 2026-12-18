@@ -15,8 +15,10 @@ def Kind.toBits : Kind → BitVec 8
   | .gone => (7 : BitVec 8)
   | .y => (9 : BitVec 8)
 
-def Kind.ofInt? (v : Int) : Option Kind :=
-  if v = 3 then Option.some .x else if v = 7 then Option.some .gone else if v = 9 then Option.some .y else Option.none
+def Kind.tags : Zig.TagTree Kind :=
+  (.node (.node .nil 3 .x .nil) 7 .gone (.node .nil 9 .y .nil))
+
+def Kind.ofInt? (v : Int) : Option Kind := Zig.TagTree.find? Kind.tags v
 
 def Kind.isNamed (_ : Kind) : Bool := true
 
@@ -100,8 +102,10 @@ def UTag.toBits : UTag → BitVec 2
   | .b => (1 : BitVec 2)
   | .c => (2 : BitVec 2)
 
-def UTag.ofInt? (v : Int) : Option UTag :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else if v = 2 then Option.some .c else Option.none
+def UTag.tags : Zig.TagTree UTag :=
+  (.node (.node .nil 0 .a .nil) 1 .b (.node .nil 2 .c .nil))
+
+def UTag.ofInt? (v : Int) : Option UTag := Zig.TagTree.find? UTag.tags v
 
 def UTag.isNamed (_ : UTag) : Bool := true
 
@@ -191,8 +195,10 @@ def OneTag.toBits : OneTag → BitVec 1
   | .never => (0 : BitVec 1)
   | .only => (1 : BitVec 1)
 
-def OneTag.ofInt? (v : Int) : Option OneTag :=
-  if v = 0 then Option.some .never else if v = 1 then Option.some .only else Option.none
+def OneTag.tags : Zig.TagTree OneTag :=
+  (.node (.node .nil 0 .never .nil) 1 .only .nil)
+
+def OneTag.ofInt? (v : Int) : Option OneTag := Zig.TagTree.find? OneTag.tags v
 
 def OneTag.isNamed (_ : OneTag) : Bool := true
 
@@ -228,8 +234,10 @@ def Io_Terminal_ModeTag.toBits : Io_Terminal_ModeTag → BitVec 2
   | .escape_codes => (1 : BitVec 2)
   | .windows_api => (2 : BitVec 2)
 
-def Io_Terminal_ModeTag.ofInt? (v : Int) : Option Io_Terminal_ModeTag :=
-  if v = 0 then Option.some .no_color else if v = 1 then Option.some .escape_codes else if v = 2 then Option.some .windows_api else Option.none
+def Io_Terminal_ModeTag.tags : Zig.TagTree Io_Terminal_ModeTag :=
+  (.node (.node .nil 0 .no_color .nil) 1 .escape_codes (.node .nil 2 .windows_api .nil))
+
+def Io_Terminal_ModeTag.ofInt? (v : Int) : Option Io_Terminal_ModeTag := Zig.TagTree.find? Io_Terminal_ModeTag.tags v
 
 def Io_Terminal_ModeTag.isNamed (_ : Io_Terminal_ModeTag) : Bool := true
 
@@ -305,8 +313,11 @@ instance : Zig.Enc Holder where
   encode v := Zig.Enc.fields 8 [(4, Zig.Enc.encode v.mode), (0, Zig.Enc.encode v.n)]
   decode bs := do pure { mode := ← Zig.Enc.decodeAt bs 4, n := ← Zig.Enc.decodeAt bs 0 }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure get_air2lean1Locals where
   deriving Inhabited

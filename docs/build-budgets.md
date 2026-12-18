@@ -252,7 +252,10 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   (lean-peaks.py `typical`): the 95th-percentile request of every unit the machine measured,
   selected or not (a request already holds the unit's margin, MEM_MARGIN, since its peak is
   sampled; 4136 MiB over the remote host's 76 units of 2026-11-05; 11000 MiB only when no unit
-  is measured). A unit that outgrows it costs one retry at 11000 MiB. Before, every unmeasured
+  is measured). The scheduler fits the initial requests into whole slots after subtracting
+  the enclosing guard's base. A smaller unit can use a gap while a larger one waits. Other
+  worktrees compete for these same slots at admission. A unit that outgrows its charge
+  costs one retry at 11000 MiB. Before, every unmeasured
   unit was charged 11000 MiB and made an 11-slot queue head, as unmeasured modules did. Outside
   an elastic admission no limit backs a request, and an unmeasured unit requests `--mem-mib`.
 - **Waiting.** A part waits for slots like any guard, up to 8 h (`PART_TIMEOUT`, the full
@@ -266,8 +269,12 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   guard waits for no running workload, so it is admitted and ends) and ahead of every exclusive
   ticket (which waits for every running workload, the elastic one too). The lifeline reserves,
   it does not drain. Behind no drain ticket, the first lifeline leads the normal lane as its
-  queue head. The exceptions are normal guards that began to wait before it and whose weight
-  fits beside the slots that stay held while every elastic workload waits (`Admission.pinned`):
+  queue head. A waiting part of another elastic workload can lead a later lifeline only
+  if it already reached the queue head. Otherwise a single fixture batch could put every
+  one of its jobs ahead of a workload with no running jobs. The other parts keep their
+  queue names and may still backfill or take their own lifeline.
+  Any normal guard leading a lifeline must have begun waiting before it and must
+  fit beside the slots that stay held while every elastic workload waits (`Admission.pinned`):
   all that other guards hold, less the slots of the running parts (each names them in
   `<lock>.d/leaves/`), so the elastic bases and the other running workloads. Such a guard is
   admitted once the running parts end, so it keeps or takes the head first. Every other normal

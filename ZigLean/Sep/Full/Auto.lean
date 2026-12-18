@@ -7,6 +7,7 @@ import ZigLean.Sep.Full.AutoReport
 import ZigLean.Sep.Full.Struct
 import ZigLean.PackedLayout
 import ZigLean.EndianLemmas
+import ZigLean.TagTree
 import Lean.Elab.PreDefinition.PartialFixpoint.Eqns
 
 /-!
@@ -2657,7 +2658,8 @@ def enumLawfulEnc? (U inst : Expr) : TacticM (Option Expr) := do
       | exact inferInstance
       | exact Zig.intEncOf_lawful _ _ _
       | exact Zig.intEncExt_lawful _ _ _ _)) <&&>
-    -- (last: quadratic in the number of values, each `rfl` reads `ofInt?`)
+    -- (last: each value's `rfl` is a lookup in the tag tree of `ofInt?`, logarithmic in the
+    -- number of values)
     closeWith hk.mvarId! (← `(tactic| (intro v; cases v <;> rfl)))
   let pf ← instantiateMVars (mkAppN fn ms)
   unless ok && !pf.hasExprMVar do
@@ -2870,18 +2872,24 @@ where
         unless b' == b && !o.appFn!.containsFVar b.fvarId! do return none
         return some (sgn, o.appFn!)
       | return none
-    let .const ofIntName _ := ofInt.getAppFn | return none
+    let .const _ _ := ofInt.getAppFn | return none
     let inh ← synthInstance (mkApp (mkConst ``Inhabited [1]) T)
     let mk := mkAppN (mkConst ``EnumTags.mk) #[T, n, inst, inh, sgn, ofInt]
     let (ms, _, _) ← forallMetaTelescope (← inferType mk)
     unless ms.size == 4 do return none
     unless ← closeWith (← goal ms[0]!) (← `(tactic| exact fun _ => rfl)) do return none
     unless ← closeWith (← goal ms[1]!) (← `(tactic| exact fun _ => rfl)) do return none
+    -- each value's tag: a lookup in the tag tree, logarithmic in the number of values
     unless ← closeWith (← goal ms[2]!) (← `(tactic| intro v; cases v <;> rfl)) do return none
-    -- a tag read as a value: the `ofInt?` tests split, each value's tag computed
-    unless ← closeSeq (← goal ms[3]!) #[← `(tactic| intro x v h),
-        ← `(tactic| unfold $(mkIdent ofIntName) at h), ← `(tactic| repeat' (split at h)),
-        ← `(tactic| first | (cases h; subst_vars; rfl) | cases h)] do return none
+    -- a tag read as a value: `ofInt?` is a lookup in a tag tree (`Zig.TagTree.find?`), and
+    -- whatever a tree finds has that tag once every node is checked (one evaluation); the tag
+    -- function given, `fun w => val signed (toBits w)`
+    let tagFn ← withLocalDeclD `w T fun w => do
+      mkLambdaFVars #[w] (← mkAppM ``Zig.val #[sgn, ← mkAppOptM ``Packed.toBits
+        #[T, n, inst, w]])
+    let lem ← Term.exprToSyntax (← mkAppOptM ``Zig.TagTree.find?_tag #[T, tagFn])
+    unless ← closeSeq (← goal ms[3]!) #[← `(tactic| intro _ _ h),
+        ← `(tactic| refine $lem ?_ h), ← `(tactic| decide)] do return none
     return some (← mkAppM ``EnumTags.lawful #[mkAppN mk ms])
   /-- A packed struct: each field `Packed.get` of the bits at its offset. -/
   struct? : TacticM (Option Expr) := do

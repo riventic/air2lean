@@ -74,8 +74,8 @@ instance : Zig.Enc Lanes_f32_Holder where
   encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
   decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: lane_values.Lanes(f64).g
   (Zig.Enc.encode (((⟨#v[(Zig.Float.ofBits (4607182418800017408 : BitVec 64) : Zig.F64), (Zig.Float.ofBits (4611686018427387904 : BitVec 64) : Zig.F64), (Zig.Float.ofBits (4613937818241073152 : BitVec 64) : Zig.F64), (Zig.Float.ofBits (4616189618054758400 : BitVec 64) : Zig.F64)]⟩) : Zig.Vec (Zig.F64) 4) : Zig.Vec (Zig.F64) 4), 32, .global),
   -- 1: lane_values.Lanes(u128).g
@@ -84,6 +84,9 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   (Zig.Enc.encode (((⟨#v[(1559087157 : BitVec 32), (3118174314 : BitVec 32), (382294175 : BitVec 32), (1941381332 : BitVec 32)]⟩) : Zig.Vec (BitVec 32) 4) : Zig.Vec (BitVec 32) 4), 16, .global),
   -- 3: lane_values.Lanes(u8).g
   (Zig.Enc.encode (((⟨#v[(53 : BitVec 8), (106 : BitVec 8), (159 : BitVec 8), (212 : BitVec 8)]⟩) : Zig.Vec (BitVec 8) 4) : Zig.Vec (BitVec 8) 4), 4, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure Lanes_f32_bitsLocals where
   deriving Inhabited

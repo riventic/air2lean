@@ -60,9 +60,21 @@ Each enum `E` also gets:
 | Def | What |
 |---|---|
 | `E.toBits : E → BitVec N` | the tag value (`@intFromEnum`) |
-| `E.ofInt? : Int → Option E` | the value with that tag, or `none` (`@enumFromInt` → `Zig.enumOf (E.ofInt? …)`, which throws `.panic` on `none` for `intcast_safe`, Sema's `invalidEnumValue` check in the op, and `.illegal` for the unchecked `intcast`: `Zig.enumOf … (safe := false)`) |
-| `E.isNamed : E → Bool` | `is_named_enum_value` |
+| `E.tags : Zig.TagTree E` | the named values by their tags (`Zig.val` of the tag type), a balanced search tree |
+| `E.ofInt? : Int → Option E` | the value with that tag, or `none` (`@enumFromInt` → `Zig.enumOf (E.ofInt? …)`, which throws `.panic` on `none` for `intcast_safe`, Sema's `invalidEnumValue` check in the op, and `.illegal` for the unchecked `intcast`: `Zig.enumOf … (safe := false)`); exhaustive: `Zig.TagTree.find? E.tags`, non-exhaustive: every tag of the tag type |
+| `E.isNamed : E → Bool` | `is_named_enum_value`: exhaustive `true`, non-exhaustive a lookup in `E.tags` |
 | `E.<name> : E` | a named value (non-exhaustive enum only; an exhaustive one has the constructor) |
+
+The tags are one search tree (`Zig.TagTree`, `ZigLean/TagTree.lean`) for every enum, whatever its
+size, tag width or signedness, and whether its tags are dense, sparse or declared out of order:
+the translator sorts them and puts the middle one at each root, so the term's depth, its
+elaboration and a lookup are logarithmic in the number of names (an enum of 256 items is 9 levels
+deep). A non-exhaustive enum's `tagName` (`@tagName`) is a tree of its own: the name slices, keyed
+by the tag's bits read unsigned. The proofs read the tree through library lemmas only:
+`Zig.TagTree.find?_tag` (what a tree finds at `x` has the tag `x`, once one evaluation checks every
+node, `tagged`) and `find?_eq_none`. `fsym` derives an exhaustive enum's `LawfulEnc` by one lookup
+per value and its `LawfulPacked` with `find?_tag` (`tests/roadmap/emit-large`, `big_enum.py`:
+enums of 3 to 256 items).
 
 Each tagged union `U` with tag enum `UTag` also gets, per field `f`:
 
@@ -241,16 +253,24 @@ A target that aligns a type below its natural alignment ([profiles.md](profiles.
 A function file lists the globals that its pointer constants point into (`docs/air-json.md` §Global). The translator makes one program-wide table: a named global is one block, shared by name; an unnamed constant (a string literal) with the same type and value as another one shares its block. Then one block per name of each enum that a function reads with `@tagName`, and one per name of each error of the program's error sets if a function reads `@errorName`. `mem0 σ` is the memory at program start: block `k` is global `k`, with its initial bytes, at the address that the placement `σ` gives it ([address-placement.md](address-placement.md)); a theorem about the program start quantifies over `σ`. A pointer constant is `⟨some k, off⟩`. An array with a sentinel (`[12:0]u8`) is stored with its sentinel.
 
 ```lean
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: slices.counter
-  (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4),
+  (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global),
   ...]
+
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 def Color.tagName (e : Color) : Zig.Result Zig.Slice :=
   match e with
   | .red => pure ⟨⟨some 2, 0⟩, 3⟩
   ...
 ```
+
+The globals are named: `globals0` (reducible and `simp`; `globals0 ext` with an `ExternInit`) is the list
+`mem0` places, so a proof from `mem0` states the globals it uses as a prefix
+(`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)` by `rfl`) and frames the others with
+`FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Full/WitnessStart.lean), however many
+there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/AllocFba/Start.lean`).
 
 `mem0` holds the globals of every function, also of a pure one, so each global's type has a `Zig.Enc` instance when the program has `mem0`. A comptime-resolved local (`const u: U = .{ .b = 0 }; _ = &u;`) is such a constant global: Sema points its live uses at the global (`⟨some k, 0⟩`) and leaves its dead `alloc` and stores as `bitcast`s of address 0, which the translator drops; a read one is rejected (`tests/roadmap/const-locals`).
 
@@ -273,10 +293,12 @@ structure ExternInit where
   /-- Block 0: `global_init.counter` (`var`, writable). -/
   counter : BitVec 32
 
-def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals σ [
+@[simp] abbrev globals0 (ext : ExternInit) : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: global_init.counter (extern: initial value `ext.counter`)
   (Zig.Enc.encode (ext.counter : BitVec 32), 4, .global),
   ...]
+
+def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals σ (globals0 ext)
 ```
 
 The blocks of `mem0` are added in order (`Mem.ofGlobals`), which fixes the initialization
@@ -316,9 +338,11 @@ instance**, and its index is the global's **key**. The exporter writes each use 
 `Zig.tlsPtr key`, the current thread's instance at offset 0 (`ZigLean/Mem/Tls.lean`):
 
 ```lean
-def mem0 : Zig.Mem := (Zig.Mem.ofGlobals [
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: thread_locals.counter (threadlocal: the main thread's instance)
-  (Zig.Enc.encode ((7 : BitVec 32) : BitVec 32), 4, .global)]).mainTls #[0]
+  (Zig.Enc.encode ((7 : BitVec 32) : BitVec 32), 4, .global)]
+
+def mem0 (σ : Zig.Placement) : Zig.Mem := (Zig.Mem.ofGlobals σ globals0).mainTls #[0]
 
 def tlsInit : List (Zig.BlockId × Array Zig.Byte × Nat) := [
   -- thread_locals.counter
@@ -808,6 +832,11 @@ Leave client claims outside these blocks. Build the affected modules to check ea
 instance against its own translation.
 
 ### Check trees
+
+When the proof fixture package has finished a kernel replay, a check tree can copy its
+Lake build logs under a shared lock. A busy workspace starts cold. The tree generates its
+own replay sources, checks the lookup path and asks Lake to validate each receipt against
+the local module and dependency traces. A changed dependency forces another kernel check.
 
 Verification never writes a tracked file, so a receipt or release record binds exactly the committed tree, and CI fails if any step leaves `git status --porcelain` non-empty. The committed `Proofs/<Ex>/Gen.lean` and `tests/golden/<v>/<ex>/Gen*.lean` files are canonical *bodies*: the comparisons skip the first-line `-- air2lean-profile:` record, which is host-specific (the target triple names the kernel and libc versions) and is kept, with its receipt, in `.lake/check-reports/<v>/<ex>.Gen.lean` and `<ex>.json`.
 
