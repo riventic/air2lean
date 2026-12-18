@@ -4919,42 +4919,56 @@
         "kind": "check",
         "target": "tests/roadmap/vector-layouts/strided.sh"
       },
-      "block_sha256": "798a48c8b3f5c934a7cb014328a7c940f6da8d391798153214310032e5d4992c"
+      "block_sha256": "fa19032704e75b25999dab081043a894b087dceb7d66661634ef24c15ccdc306"
+    },
+    "tests/roadmap/vector-layouts/strided_mutants.py#c_array_padded": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/vector-layouts/strided.sh"
+      },
+      "block_sha256": "fa19032704e75b25999dab081043a894b087dceb7d66661634ef24c15ccdc306"
+    },
+    "tests/roadmap/vector-layouts/strided_mutants.py#c_bool_packed": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/vector-layouts/strided.sh"
+      },
+      "block_sha256": "fa19032704e75b25999dab081043a894b087dceb7d66661634ef24c15ccdc306"
     },
     "tests/roadmap/vector-layouts/strided_mutants.py#lane_cell_base": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vector-layouts/strided.sh"
       },
-      "block_sha256": "798a48c8b3f5c934a7cb014328a7c940f6da8d391798153214310032e5d4992c"
+      "block_sha256": "fa19032704e75b25999dab081043a894b087dceb7d66661634ef24c15ccdc306"
     },
     "tests/roadmap/vector-layouts/strided_mutants.py#lane_cell_tight": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vector-layouts/strided.sh"
       },
-      "block_sha256": "798a48c8b3f5c934a7cb014328a7c940f6da8d391798153214310032e5d4992c"
+      "block_sha256": "fa19032704e75b25999dab081043a894b087dceb7d66661634ef24c15ccdc306"
     },
     "tests/roadmap/vector-layouts/strided_mutants.py#runtime_cell_packed": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vector-layouts/strided.sh"
       },
-      "block_sha256": "798a48c8b3f5c934a7cb014328a7c940f6da8d391798153214310032e5d4992c"
+      "block_sha256": "fa19032704e75b25999dab081043a894b087dceb7d66661634ef24c15ccdc306"
     },
     "tests/roadmap/vector-layouts/strided_mutants.py#stride_as_packed": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vector-layouts/strided.sh"
       },
-      "block_sha256": "798a48c8b3f5c934a7cb014328a7c940f6da8d391798153214310032e5d4992c"
+      "block_sha256": "fa19032704e75b25999dab081043a894b087dceb7d66661634ef24c15ccdc306"
     },
     "tests/roadmap/vector-layouts/strided_mutants.py#stride_lane_loose": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vector-layouts/strided.sh"
       },
-      "block_sha256": "798a48c8b3f5c934a7cb014328a7c940f6da8d391798153214310032e5d4992c"
+      "block_sha256": "fa19032704e75b25999dab081043a894b087dceb7d66661634ef24c15ccdc306"
     },
     "tests/roadmap/volatile-effects/device-mutants.py#drop_unused_read": {
       "killed_by": {
