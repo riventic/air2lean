@@ -876,7 +876,14 @@ thread (2026-11-03), and the guard's whole-tree sample could not name the file.
 A fourth phase builds the **proof-fixture package** and runs the **proof-fixture checks**. The
 package (`tests/roadmap/lakefile.toml`, one library per converted fixture directory,
 [build-cache.md](build-cache.md#proof-fixtures)) is built first by `scripts/fixture-checks.py`
-itself, before any unit and in its guard, every library in one `scripts/fixtures.py build`. In an
+itself, before any unit and in its guard. A full run builds every library in one
+`scripts/fixtures.py build`. With `--only`, the runner selects libraries whose `srcDir`
+contains a selected check or falls under its directory. It includes other libraries
+named by literal `fixtures.py build` commands, and Lake builds their imports.
+Dynamic build arguments trigger a full package build.
+An unresolved check, an unmapped fixture-package script or an empty selection of libraries
+falls back to the full package. The runner lists its selection in `progress.txt` and still
+fails if a check changes shared build outputs. In an
 elastic admission Lake runs up to `--build-lean-threads` Lean processes of that build at once (the
 full build's `--lean-threads`, defaulting to [available workers](build-budgets.md#elastic-workloads)), each a sub-admission charged its module's
 measured peak; the units' own Lake keeps `--lean-threads` (1). Until 2026-11-24 the package was
