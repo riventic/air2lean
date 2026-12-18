@@ -53,16 +53,15 @@ PROFILES = dict(float_atomics.PROFILES, **{
 
 
 def golden_cpus():
-    """(version, target, CPU) -> the profile of an aarch64 or x86_64 golden export
-    (`tests/golden`): they must stay accepted."""
+    """Each distinct retained profile, including different flags on the same named CPU."""
     out = {}
     for path in sorted((ROOT / "tests/golden").glob("*/*/air*/*.json")):
         profile = json.loads(path.read_text()).get("profile", {})
         arch, os_, abi = (profile.get("target_triple", "").split("-") + ["", "", ""])[:3]
         name = f"{arch}-{os_.split('.')[0]}-{abi.split('.')[0]}"
         if name in PROFILES:
-            out.setdefault((profile["zig_version"], name, profile["cpu"]), profile)
-    return out
+            out.setdefault(json.dumps(profile, sort_keys=True), (name, profile))
+    return list(out.values())
 
 
 def admitted(triple):
@@ -129,9 +128,10 @@ def check(binary, _zig=None, _tmp=None):
                     assert code == 1 and codes == [CODE], (triple, version, f, codes)
                     assert any(f"needs the CPU feature {f} " in m for m in messages), messages
                     checks += 1
-        for (version, triple, cpu), profile in golden_cpus().items():
+        for triple, profile in golden_cpus():
+            version = profile["zig_version"]
             code, status, codes, _ = verdict(binary, air, document(triple, version, None, profile))
-            assert code == 0 and status == "checked", (version, triple, cpu, codes)
+            assert code == 0 and status == "checked", (profile, codes)
             checks += 1
     return checks
 
@@ -240,13 +240,25 @@ class SelfTest(unittest.TestCase):
         self.assertEqual(versions, expected)
         self.assertEqual({(t, v) for t, vs in NORM["swept_features"]().items() for v in vs}, expected)
 
+    def test_distinct_flags_on_the_same_cpu_are_checked(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict(globals(), ROOT=Path(work)):
+            air = ROOT / "tests/golden/0.17.1/demo/air"
+            air.mkdir(parents=True)
+            for i, flags in enumerate((["a"], ["b"], ["a"])):
+                profile = dict(PROFILES["aarch64-macos-none"], zig_version="0.17.1", features=flags)
+                (air / f"{i}.json").write_text(json.dumps({"profile": profile}))
+            self.assertEqual([p["features"] for _, p in golden_cpus()], [["a"], ["b"]])
+
     def test_golden_cpus_are_in_the_model(self):
         cpus = golden_cpus()
-        self.assertIn(("0.17.1", "aarch64-macos-none", "apple_m5"), cpus)
-        self.assertIn(("0.17.1", "x86_64-linux-gnu", "znver4"), cpus)
-        for (version, triple, cpu), profile in cpus.items():
+        names = {(p["zig_version"], triple, p["cpu"]) for triple, p in cpus}
+        self.assertIn(("0.17.1", "aarch64-macos-none", "apple_m5"), names)
+        self.assertIn(("0.17.1", "x86_64-linux-gnu", "znver4"), names)
+        for triple, profile in cpus:
+            version, cpu = profile["zig_version"], profile["cpu"]
             features = set(profile["features"])
-            with self.subTest(target=triple, version=version, cpu=cpu):
+            with self.subTest(target=profile["target_triple"], version=version, cpu=cpu,
+                              feature_count=len(features)):
                 if triple.startswith("aarch64-"):
                     self.assertIn(version, list(admitted(triple)))
                     self.assertEqual(features - admitted(triple)[version], set())

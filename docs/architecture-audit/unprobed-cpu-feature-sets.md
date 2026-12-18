@@ -213,6 +213,12 @@ target, even though `lse` alone passes on the two ordinary CPUs. This blocks the
 (`apple_m5`), 0.16.0 and 0.15.2 (`apple_m1`). The missing evidence must remain visible
 when deciding whether to qualify feature combinations separately.
 
+The golden checks compare complete profiles. Grouping by CPU name hid six M5 exports
+without `fuse_aes` among 77 with it and collapsed different macOS version ranges.
+The four baseline and six distinct golden profile checks each reject `lse`. The two
+M5 feature sets differ from the probed M1 baseline. A shared CPU name or a subset of
+recorded flags cannot establish an exact profile match.
+
 What stays open is the class: a feature whose effect lies outside `lowering.zig` (floats,
 layouts) at a CPU no probe ran. The full fix below closes it.
 
