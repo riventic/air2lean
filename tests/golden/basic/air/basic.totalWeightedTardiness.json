@@ -1,13 +1,59 @@
 {
- "schema": 11,
+ "schema": 12,
  "zig_version": "0.15.2",
+ "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.16-gnu.2.31",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "gnu",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
  "name": "basic.totalWeightedTardiness",
+ "module": "root",
+ "src": {
+  "file": "basic.zig",
+  "module": "basic",
+  "decl_line": 35
+ },
  "params": [
   0
  ],
+ "noalias": [],
  "ret": 1,
  "body": [
   {
@@ -20,7 +66,8 @@
    "id": 1,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 2
+   "line": 2,
+   "column": 5
   },
   {
    "id": 2,
@@ -56,7 +103,8 @@
    "id": 5,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 3
+   "line": 3,
+   "column": 5
   },
   {
    "id": 6,
@@ -92,7 +140,8 @@
    "id": 9,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 4
+   "line": 4,
+   "column": 5
   },
   {
    "id": 10,
@@ -143,7 +192,8 @@
          "id": 16,
          "tag": "dbg_stmt",
          "ty": 2,
-         "line": 5
+         "line": 5,
+         "column": 12
         },
         {
          "id": 17,
@@ -159,7 +209,8 @@
          "id": 18,
          "tag": "dbg_stmt",
          "ty": 2,
-         "line": 5
+         "line": 5,
+         "column": 20
         },
         {
          "id": 19,
@@ -218,7 +269,8 @@
            "id": 24,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 6
+           "line": 6,
+           "column": 9
           },
           {
            "id": 25,
@@ -234,7 +286,8 @@
            "id": 26,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 6
+           "line": 6,
+           "column": 34
           },
           {
            "id": 27,
@@ -250,7 +303,8 @@
            "id": 28,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 6
+           "line": 6,
+           "column": 39
           },
           {
            "id": 29,
@@ -311,6 +365,7 @@
                "callee": {
                 "ty": 10,
                 "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+                "module": "std",
                 "noreturn": true
                },
                "args": [
@@ -358,7 +413,8 @@
            "id": 38,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 6
+           "line": 6,
+           "column": 34
           },
           {
            "id": 39,
@@ -367,6 +423,7 @@
            "callee": {
             "ty": 12,
             "func": "basic.weightedTardiness",
+            "module": "root",
             "noreturn": false
            },
            "args": [
@@ -392,7 +449,8 @@
            "id": 41,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 6
+           "line": 6,
+           "column": 14
           },
           {
            "id": 42,
@@ -424,7 +482,8 @@
            "id": 44,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 7
+           "line": 7,
+           "column": 9
           },
           {
            "id": 45,
@@ -450,7 +509,8 @@
            "id": 47,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 7
+           "line": 7,
+           "column": 18
           },
           {
            "id": 48,
@@ -511,6 +571,7 @@
                "callee": {
                 "ty": 10,
                 "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+                "module": "std",
                 "noreturn": true
                },
                "args": [
@@ -548,7 +609,8 @@
            "id": 56,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 7
+           "line": 7,
+           "column": 21
           },
           {
            "id": 57,
@@ -565,7 +627,8 @@
            "id": 58,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 7
+           "line": 7,
+           "column": 11
           },
           {
            "id": 59,
@@ -597,7 +660,8 @@
            "id": 61,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 8
+           "line": 8,
+           "column": 5
           },
           {
            "id": 62,
@@ -608,7 +672,8 @@
            "id": 64,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 5
+           "line": 5,
+           "column": 29
           },
           {
            "id": 65,
@@ -624,7 +689,8 @@
            "id": 66,
            "tag": "dbg_stmt",
            "ty": 2,
-           "line": 5
+           "line": 5,
+           "column": 31
           },
           {
            "id": 67,
@@ -697,7 +763,8 @@
    "id": 73,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 9
+   "line": 9,
+   "column": 5
   },
   {
    "id": 74,
@@ -713,7 +780,8 @@
    "id": 75,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 9
+   "line": 9,
+   "column": 5
   },
   {
    "id": 76,
@@ -735,6 +803,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 16,
@@ -760,6 +829,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -780,6 +850,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -793,6 +864,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -820,6 +892,7 @@
   {
    "k": "struct",
    "name": "basic.Job",
+   "module": "root",
    "layout": "auto",
    "fields": [
     {
