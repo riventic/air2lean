@@ -13,9 +13,9 @@ state `Done`, the result's property `R`) and discharges the per-item obligations
 lemmas (`task_start`, `task_wp`, `wp_async`, `wp_await`, `wp_cancel`) are stated once for every
 client and every task body.
 
-- **`square`** (`awaitValue`, `awaitTwice`): a by-value capture, the result `x *% x`
-  (`square_task`: every spawned `square` task ends completed under the protocol, `run_safe`'s
-  dispatch obligation).
+`awaitValue` and `awaitError` capture values. `cancelValue` also stops at a cancelation point.
+`awaitOwned` transfers the output block to the task until its join. For all four clients,
+`run_safe` rules out scheduler errors other than stack overflow under available spawn.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
@@ -173,5 +173,227 @@ theorem awaitError_safe (env : Env) (henv : env.spawn = .available) {σ : Placem
     (fun _ => .none) rfl (checked_task x) (fun _ _ _ _ hq => hq.2) rfl (awaitError_main σ io x)
 
 end Checked
+
+section Cancellation
+
+open Futures.Proofs (cancelSlot canceledEnc cancelSpec_lawful undef_canceled cancellable_dispatch)
+
+local instance : Enc (Except ErrName (BitVec 32)) := canceledEnc
+
+abbrev cancelResult (x : BitVec 32) (v : Except ErrName (BitVec 32)) :=
+  v = .ok (x + 1) ∨ v = .error "Canceled"
+
+abbrev cancelProto (x : BitVec 32) :=
+  FutureS.proto (cancelSlot x) (fun _ => emp) (fun _ _ => emp) (cancelResult x)
+
+/-- In both a task and the eager branch, only checkCancel can observe a request. -/
+theorem cancellable_body (x : BitVec 32) (io : Io) (u : ThreadId) (g : Gh Tgt)
+    (G : ThreadId → Gh Tgt) (m : Mem) (n : Nat)
+    (hi : FutureS.Inv (cancelSlot x) (fun _ _ => emp) (cancelResult x) (upd G u g) m) :
+    (cancelProto x).WP u (Futures.cancellable io x) (fun v G' m' _ =>
+      cancelResult x v ∧ FutureS.Inv (cancelSlot x) (fun _ _ => emp) (cancelResult x)
+        (upd G' u g) m' ∧ m'.current = u) G m n := by
+  unfold Futures.cancellable
+  refine WP.bind ?_
+  rw [StateT.run'_eq]
+  refine WP.map ?_
+  simp only [StateT.run_bind]
+  refine WP.bind (wp_checkCancel hi fun c G₁ m₁ k h hi₁ hc => ?_)
+  rcases h with rfl | rfl
+  · exact WP.pure' (WP.pure' ⟨.inl rfl, hi₁, hc⟩)
+  · dsimp only
+    simp only [StateT.run_bind]
+    refine WP.bind (WP.callRC_ok rfl ?_)
+    exact WP.pure' (WP.pure' ⟨.inr rfl, hi₁, hc⟩)
+
+theorem cancellable_task (x : BitVec 32) (tgt : Tgt) (g : Gh Tgt) (hg : (cancelProto x).init tgt g)
+    (u : ThreadId) (G : ThreadId → Gh Tgt) (m : Mem) (n : Nat) (_hu : 0 < u) (hgu : G u = g)
+    (hi : (cancelProto x).inv G m) :
+    (cancelProto x).WP u (Futures.dispatch tgt) ((cancelProto x).QKid u) G
+      { m with current := u } n := by
+  obtain ⟨r, A, slot, rfl, hsl, hi', hp⟩ := task_start hg hgu hi
+  cases tgt with
+  | cancellable_future slot' args =>
+    obtain ⟨io, y⟩ := args
+    simp only [cancelSlot] at hsl
+    split at hsl
+    · cases hsl; subst y
+      rw [cancellable_dispatch]
+      refine task_wp (tgt := .cancellable_future slot (io, x)) (A := A)
+        (fun v hv => (cancelSpec_lawful x v hv).1) (by decide) ?_
+      exact WP.mono (fun _ _ _ _ ⟨hv, hi₁, hc⟩ =>
+        ⟨hv, hc, r, hi₁, sep_lift.mpr ⟨by simp [cancelSlot], hp⟩⟩)
+        (cancellable_body x io u _ G _ n (hi'.current u))
+    · cases hsl
+  | _ => cases hsl
+
+set_option maxHeartbeats 1000000 in
+theorem cancelValue_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
+    (cancelProto x).WP 0 (Futures.cancelValue io x)
+      (fun v _ m _ => cancelResult x v ∧ joinedAll 0 m)
+      (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
+  unfold Futures.cancelValue
+  obtain ⟨ho, hp, ht, -⟩ := FOwned.start0_facts (σ := σ) (m := Futures.mem0 σ) rfl
+  refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _)
+    ho rfl (by simp [Futures.mem0, Mem.ofGlobals]) hp fun p m r _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
+  obtain ⟨A, b, hr⟩ := hq₁
+  obtain ⟨⟨hb, h0, ha⟩, hr⟩ := sep_lift.mp hr
+  have hal : (A + p.off.toNat) % Future.align (Except ErrName (BitVec 32)) = 0 := by
+    rw [h0]; exact ha
+  rw [upd_upd] at ho₁
+  have hi : FutureS.Inv (cancelSlot x) (fun _ _ => emp) (cancelResult x)
+      (upd (fun _ => .none) 0 (.main r [])) m := Inv.init ho₁ (by rw [ht₁]; exact ht)
+  refine WP.bind ?_
+  rw [StateT.run'_eq]
+  refine WP.map ?_
+  simp only [StateT.run_bind, StateT.run_get, pure_bind]
+  refine wp_async_value (io := io) hi (sep_comm hr) (Unshared.bext _ _ _)
+    (fun slot => by simp [cancelSlot]) (.inr rfl)
+    (fun G₁ m₁ k hi₁ _ => cancellable_body x io 0 _ _ _ k (by rw [upd_upd]; exact hi₁))
+    hal (by decide) (by decide) (by decide) (by decide)
+    (fun w => errorUnionEnc_size_encode (d := ⟨#["Canceled"], by decide, by decide⟩) w)
+    (fun w hw => (cancelSpec_lawful x w hw).2) undef_canceled (by decide)
+    fun v _ _ _ _ hv hi' hc hpart => WP.pure' ?_
+  exact wp_free_last hi' hc hpart hb h0 (FutureProto.consumed_size
+    (cancelSpec_lawful x v hv).1) (by decide) fun _ hj => ⟨hv, hj⟩
+
+theorem cancelValue_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
+    (io : Io) (x : BitVec 32) {fuel : Nat} {o : Nat → Nat} {e : Error} :
+    e ≠ .stackOverflow →
+      (Sched.run env Futures.dispatch fuel o (Futures.cancelValue io x) (Futures.mem0 σ)).run ≠
+        some (.error e) :=
+  (cancelProto x).run_safe env (Proto.of_available henv) Futures.dispatch
+    (fun _ => .none) rfl (cancellable_task x) (fun _ _ _ _ hq => hq.2) rfl (cancelValue_main σ io x)
+
+end Cancellation
+
+section Owned
+
+/-- A captured output block carries its storage and the extent needed to free it after join. -/
+def output (p : Ptr) (w : BitVec 32) : FAssn :=
+  FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+    ⟪p.block = some b ∧ p.off = 0 ∧ A % 4 = 0⟫ ⋆
+      (up (bytesAt p A 4 .stack (Enc.encode w)) ⋆ bext b 4 .stack)
+
+def fillSlot : Tgt → Option Ptr
+  | .fill_future slot _ => some slot
+  | _ => none
+
+def fillCap : Tgt → FAssn
+  | .fill_future _ (p, _) => output p 0
+  | _ => emp
+
+def fillDone : Tgt → Unit → FAssn
+  | .fill_future _ (p, w), _ => output p w
+  | _, _ => emp
+
+abbrev fillProto := FutureS.proto fillSlot fillCap fillDone (fun _ => True)
+
+theorem fill_spec (p : Ptr) (w : BitVec 32) :
+    FTTriple (output p 0) (Futures.fill p w) (fun _ => ⟪True⟫ ⋆ output p w) := by
+  refine FTTriple.ex fun A => FTTriple.ex fun b => FTTriple.lift fun ⟨hb, h0, ha⟩ => ?_
+  have hwrite : writeBytes (Enc.encode (0 : BitVec 32)) 0 (Enc.encode w) = Enc.encode w :=
+    writeBytes_all (by rw [LawfulEnc.size_encode, LawfulEnc.size_encode])
+  have ht : FTTriple (up (bytesAt p A 4 .stack (Enc.encode (0 : BitVec 32))) ⋆ bext b 4 .stack)
+      (Futures.fill p w) (fun _ => up (bytesAt p A 4 .stack (Enc.encode w)) ⋆ bext b 4 .stack) := by
+    unfold Futures.fill
+    fsym [hwrite]
+  exact ht.post fun _ _ h => sep_lift.mpr ⟨trivial, A, b, sep_lift.mpr ⟨⟨hb, h0, ha⟩, h⟩⟩
+
+theorem fill_task (tgt : Tgt) (g : Gh Tgt) (hg : fillProto.init tgt g)
+    (u : ThreadId) (G : ThreadId → Gh Tgt) (m : Mem) (n : Nat) (_hu : 0 < u) (hgu : G u = g)
+    (hi : fillProto.inv G m) :
+    fillProto.WP u (Futures.dispatch tgt) (fillProto.QKid u) G { m with current := u } n := by
+  obtain ⟨r, A, slot, rfl, hsl, hi', hp⟩ := task_start hg hgu hi
+  cases tgt with
+  | fill_future slot' args =>
+    obtain ⟨p, w⟩ := args
+    cases hsl
+    rw [Futures.Proofs.fill_dispatch]
+    exact task_wp_memory hi' hp rfl (fill_spec p w) (fun _ _ => rfl) (by decide)
+  | _ => cases hsl
+
+set_option maxHeartbeats 1500000 in
+theorem awaitOwned_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
+    fillProto.WP 0 (Futures.awaitOwned io x) (fun v _ m _ => v = x ∧ joinedAll 0 m)
+      (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
+  unfold Futures.awaitOwned
+  obtain ⟨ho, hp, ht, -⟩ := FOwned.start0_facts (σ := σ) (m := Futures.mem0 σ) rfl
+  refine WP.bind (WP.liftMem_fowned (by fsym : FTTriple plain _ _)
+    ho rfl (by simp [Futures.mem0, Mem.ofGlobals]) hp fun out m₁ r₁ _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
+  obtain ⟨Ax, bx, hx⟩ := hq₁
+  obtain ⟨⟨hxb, hx0, hxa⟩, hx⟩ := sep_lift.mp hx
+  refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _).frameL
+    ho₁ hc₁ (by rw [ht₁]; simp [Futures.mem0, Mem.ofGlobals]) hx
+    fun p m₂ r₂ _ _ ho₂ hq₂ hc₂ ht₂ _ _ _ _ _ => ?_)
+  obtain ⟨A, hq⟩ := Full.sep_ex.mp (Full.sep_comm hq₂)
+  obtain ⟨b, hq⟩ := Full.sep_ex.mp hq
+  obtain ⟨⟨hb, h0, ha⟩, hq⟩ := sep_lift_right (Full.sep_comm hq)
+  have hal : (A + p.off.toNat) % Future.align Unit = 0 := by rw [h0]; exact ha
+  have ht₂' : m₂.threads = #[{ spawner := 0, joined := true }] := by rw [ht₂, ht₁]; exact ht
+  refine WP.bind ?_
+  rw [StateT.run'_eq]
+  refine WP.map ?_
+  simp only [StateT.run_bind, StateT.run_get, pure_bind]
+  refine WP.bind (WP.liftM_fowned ((FTTriple.storeAt (k := 0) (a := 4) (0 : BitVec 32) hxb
+    (by simp [Ptr.add]) (by decide) (by simp; decide) (by simp [hx0, hxa]) (by decide)).frame)
+    ho₂ hc₂ (by rw [ht₂']; decide) hq fun _ m₃ r₃ _ ho₃ hq₃ hc₃ ht₃ => ?_)
+  rw [upd_upd, upd_upd, upd_upd] at ho₃
+  have hi : FutureS.Inv fillSlot fillDone (fun _ => True) (upd (fun _ => .none) 0 (.main r₃ [])) m₃ :=
+    Inv.init ho₃ (by rw [ht₃]; exact ht₂')
+  rw [writeBytes_all (by simp [LawfulEnc.size_encode_u32])] at hq₃
+  have hr : ((bext b 8 .stack ⋆ up (bytesAt p A 8 .stack (Array.replicate 8 .undef))) ⋆
+      output out 0) r₃ :=
+    Full.sep_mono (fun _ h => Full.sep_comm h)
+      (fun _ h => ⟨Ax, bx, sep_lift.mpr ⟨⟨hxb, hx0, hxa⟩, h⟩⟩) (Full.sep_comm hq₃)
+  refine wp_async_capture (io := io) (D := fun _ => output out x) hi hr (Unshared.bext _ _ _)
+    (fun _ => rfl) (fun _ => rfl) (fun _ _ => rfl) (.inl rfl) ?_
+    hal (by decide) (by decide) (by decide) (by decide) (fun _ => rfl) (fun _ _ => rfl)
+    (fun v _ => (Future.decode_consumed_cases (r := v) rfl rfl).resolve_right
+      (fun h => h.1 rfl)) (fun _ => ⟨(), rfl⟩) ?_
+  · intro G m k hi₀ hc
+    obtain ⟨_, ho'⟩ := hi₀.own
+    refine WP.liftMem_fowned (fill_spec out x).frameL ho' hc
+      (Array.getElem?_eq_some_iff.mp hi₀.t0).1 (by rw [ownOf_main]; exact hr)
+      fun _ m' r' _ _ ho' hpost hc' ht' _ _ _ _ _ => ?_
+    obtain ⟨-, hpost'⟩ := sep_lift_right hpost
+    exact ⟨trivial, hc', r', by rw [upd_upd]; exact Inv.mainStep hi₀ ho' ht',
+      Full.sep_assoc' (Full.sep_mono_right (fun _ h => Full.sep_comm h) (Full.sep_assoc hpost'))⟩
+  · intro _ G m k r _ hi₄ hc₄ hpost
+    obtain ⟨_, ho₄⟩ := hi₄.own
+    have hret := Full.sep_assoc (Full.sep_mono_left (fun _ h => Full.sep_comm h) hpost)
+    obtain ⟨Ay, hret⟩ := Full.sep_ex.mp hret
+    obtain ⟨by', hret⟩ := Full.sep_ex.mp hret
+    obtain ⟨⟨hyb, hy0, hya⟩, hret⟩ := sep_lift.mp (Full.sep_assoc hret)
+    have hld : FTTriple (up (bytesAt out Ay 4 .stack (Enc.encode x)) ⋆ bext by' 4 .stack)
+        (load (BitVec 32) 4 out)
+        (fun v => ⟪v = x⟫ ⋆ (up (bytesAt out Ay 4 .stack (Enc.encode x)) ⋆ bext by' 4 .stack)) := by
+      fsym [FTotalTriple.loadBlock (T := BitVec 32) (A := Ay) (S := 4) (K := .stack)
+        (al := 4) hyb (by decide) (by rw [LawfulEnc.size_encode_u32]; decide)
+        (LawfulEnc.decode_extract x) (by simp [hy0, hya])]
+    refine WP.bind (WP.liftM_fowned hld.frame ho₄ hc₄ (Array.getElem?_eq_some_iff.mp hi₄.t0).1
+      (by rw [ownOf_main]; exact hret) fun v m₅ r₅ _ ho₅ hq₅ hc₅ ht₅ => WP.pure' ?_)
+    obtain ⟨hv, hpost₅⟩ := sep_lift.mp (Full.sep_assoc hq₅)
+    subst v
+    have hi₅ := Inv.mainStep hi₄ ho₅ ht₅
+    obtain ⟨_, ho₅'⟩ := hi₅.own
+    have hs := FutureProto.consumed_size (r := ()) rfl
+    have hf := FTTriple.ofSeq (FTotalTriple.free (A := A) (K := .stack) hb hs h0
+      (by decide) (by decide)).1 (ThreadLocal.free_of (Within.refl _).sepL (Within.refl _).sepR hb hs h0)
+    refine WP.bind (WP.liftMem_fowned hf.frameL ho₅' hc₅ (Array.getElem?_eq_some_iff.mp hi₅.t0).1
+      (by rw [ownOf_main]; exact Full.sep_mono_right (fun _ h => Full.sep_comm h) hpost₅)
+      fun _ m₆ r₆ _ _ ho₆ hq₆ hc₆ ht₆ _ _ _ _ _ => ?_)
+    exact wp_free_last (Inv.mainStep hi₅ ho₆ ht₆) hc₆ (Full.sep_comm (Full.sep_emp.mp hq₆))
+      hyb hy0 (LawfulEnc.size_encode_u32 x) (by decide) fun _ hj => ⟨rfl, hj⟩
+
+theorem awaitOwned_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
+    (io : Io) (x : BitVec 32) {fuel : Nat} {o : Nat → Nat} {e : Error} :
+    e ≠ .stackOverflow →
+      (Sched.run env Futures.dispatch fuel o (Futures.awaitOwned io x) (Futures.mem0 σ)).run ≠
+        some (.error e) :=
+  fillProto.run_safe env (Proto.of_available henv) Futures.dispatch
+    (fun _ => .none) rfl fill_task (fun _ _ _ _ hq => hq.2) rfl (awaitOwned_main σ io x)
+
+end Owned
 
 end Futures.Strict

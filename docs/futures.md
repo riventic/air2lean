@@ -96,6 +96,19 @@ results are partial correctness over every oracle and every fuel (`Conc.run_soun
   (`decide +kernel`) that report `.illegal`. `join_foreign_illegal` is the model rule behind
   them.
 
+`Futures/Strict.lean` proves `awaitValue_safe`, `awaitError_safe`, `cancelValue_safe` and
+`awaitOwned_safe` over both translations. For every schedule and fuel with
+`env.spawn = .available`, the scheduler cannot return an error other than stack overflow.
+A Zig error such as `error.Zero` or `error.Canceled` is a task result. These theorems use
+`Proto.run_safe` and the full-state protocol in `ZigLean/Sep/Full/Future.lean`.
+
+The spawner retains the task ID. The task receives the result cells, the record's extent
+and its captured resources. The join returns them to the spawner before it frees the record.
+In `awaitOwned` this lets the task write the caller's output block and the caller read it
+after joining. A pending `Future(void)` decodes with a result already present because
+its encoding takes zero bytes. The task field still selects the join. A double free of
+the future's storage breaks `awaitOwned_main` in the mutation check.
+
 `Futures/Runtime.lean` and `FallibleRuntime.lean` enumerate **every** schedule (and policy
 choice) of each fixture and of the negative clients. Both cancel outcomes occur. Every schedule
 of leak, foreign await and concurrent double await is `.illegal`. `native.zig` runs the same
@@ -104,17 +117,16 @@ with `async_limit = .nothing`.
 
 The AIR of both versions is exported by `scripts/fixture-exports.py` from `exports.json`. The
 retained `Futures/Gen.lean` is the 0.17.1 translation. `check.sh` translates both exports and
-checks `Futures/Proofs.lean`, `Futures/Runtime.lean` and `FallibleRuntime.lean` over each
+checks `Futures/Proofs.lean`, `Futures/Strict.lean`, `Futures/Runtime.lean` and `FallibleRuntime.lean` over each
 version's translation. The text is the same for both versions.
 
 ## Limits
 
-- The all-schedule proofs are partial correctness: no result satisfies them, and so does an
-  error at which the native program stops (`Proto.ErrOk`): never `.unspecified`, so `await` of a
-  consumed future needs a result with a defined byte (`reads_consumed_def`) and the loads of
-  `await`/`cancel` need decoding bytes (`Proto.Decodes`). No schedule is proved free of errors
-  (strict mode). The negative results hold for every
-  enumerated schedule at runtime, and the kernel checks one schedule.
+- The strict protocol uses one result type per instance. Thread 0 spawns and consumes
+  the futures. The four safety theorems use the STD-09 model. An implementation contract
+  for translated Io slots remains [open](engine-ledger.md#row-io-future-contract).
+  The fallible environment and `awaitTwice` are covered by runtime checks.
+  The negative clients fail for every enumerated schedule and the kernel checks one schedule.
 - A `Future.cancel` request is delivered only at `Io.checkCancel` (see Rejected APIs).
   `Io.Group.cancel` (C05, [std-models.md](std-models.md#spurious-wakeups-and-cancelation)) shares
   the request set `Mem.cancels`: its requests are also delivered at cancelable futex waits and

@@ -354,12 +354,11 @@ theorem decode_consumed {r : α} (hs : (Enc.encode r).size = Enc.size α)
     ExceptT.map]
 
 
-/-- A consumed future reads back as itself, or (when all the result's bytes are undefined) as a
-consumed future without a result. -/
-theorem decode_consumed_or {r : α} (hs : (Enc.encode r).size = Enc.size α)
+/-- Only a nonempty result encoding can be confused with undefined storage. -/
+theorem decode_consumed_cases {r : α} (hs : (Enc.encode r).size = Enc.size α)
     (hd : Enc.decode (Enc.encode r) = (pure r : Result α)) :
     (Enc.decode (Enc.encode ({ task := none, result := some r } : Future α)) :
-      Result (Future α)) = pure { task := none, result := some r } ∨
+      Result (Future α)) = pure { task := none, result := some r } ∨ Enc.size α ≠ 0 ∧
     (Enc.decode (Enc.encode ({ task := none, result := some r } : Future α)) :
       Result (Future α)) = pure { task := none, result := none } := by
   cases hdef : (Enc.encode r).all (· == .undef)
@@ -388,6 +387,16 @@ theorem decode_consumed_or {r : α} (hs : (Enc.encode r).size = Enc.size α)
         ExceptT.mk, ExceptT.bindCont, Functor.map, ExceptT.map]
     rw [e]
     by_cases hz : Enc.size α = 0 <;> simp [hz]
+
+/-- A consumed future reads back as itself, or (when all the result's bytes are undefined) as a
+consumed future without a result. -/
+theorem decode_consumed_or {r : α} (hs : (Enc.encode r).size = Enc.size α)
+    (hd : Enc.decode (Enc.encode r) = (pure r : Result α)) :
+    (Enc.decode (Enc.encode ({ task := none, result := some r } : Future α)) :
+      Result (Future α)) = pure { task := none, result := some r } ∨
+    (Enc.decode (Enc.encode ({ task := none, result := some r } : Future α)) :
+      Result (Future α)) = pure { task := none, result := none } :=
+  (decode_consumed_cases hs hd).imp_right And.right
 
 variable {Tgt σ : Type}
 
