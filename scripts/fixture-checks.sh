@@ -5,6 +5,7 @@
 #   scripts/fixture-checks.sh [--logs DIR] [--only TEXT]... [--jobs N] [--rss-mib M] [--lean-threads T]
 #                             [--build-lean-threads B] [--rerun]
 #   scripts/fixture-checks.sh [--logs DIR] --build-only MODULE...   (no audits or pass records)
+#   scripts/fixture-checks.sh [--logs DIR] --build-importers MODULE...   (include transitive importers)
 #
 # The units' compilers are resolved first, outside the guard (a patched-compiler miss builds
 # under its own guard). A unit with a recorded pass of exactly its inputs does not run
@@ -26,13 +27,14 @@
 set -euo pipefail
 cd "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
-logs= args=() jobs= rss= threads=1 build_threads= targets=() adaptive=()
+logs='' args=() jobs='' rss='' threads=1 build_threads='' targets=() adaptive=()
 while [ $# -gt 0 ]; do
   case $1 in
-    --build-only)
+    --build-only|--build-importers)
+      action=$1
       shift
       if [ "$#" = 0 ] || [ "${#args[@]}" != 0 ]; then
-        echo 'fixture-checks: --build-only needs modules and excludes --only and --rerun' >&2
+        echo "fixture-checks: $action needs modules and excludes --only and --rerun" >&2
         exit 2
       fi
       targets=("$@")
@@ -41,6 +43,11 @@ while [ $# -gt 0 ]; do
           -*|'') echo "fixture-checks: expected a module, got '$target'" >&2; exit 2 ;;
         esac
       done
+      if [ "$action" = --build-importers ]; then
+        plan=$(python3 -B scripts/lean-deps.py --importers "$@")
+        targets=()
+        while IFS= read -r target; do targets+=("$target"); done <<< "$plan"
+      fi
       break ;;
     --build-lean-threads) build_threads=${2:?--build-lean-threads needs a number}; shift 2 ;;
     --logs) logs=${2:?--logs needs a directory}; shift 2 ;;

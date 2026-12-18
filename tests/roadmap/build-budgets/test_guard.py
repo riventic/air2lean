@@ -1721,6 +1721,38 @@ os._exit(0)
         self.assertFalse(early.my_turn())
         self.assertEqual(early.drain_tickets(), [merge.ticket])
 
+    def test_waiting_batch_yields_to_an_idle_workload_except_its_head(self):
+        batch = [self.part("batch") for _ in range(18)]
+        for part in batch:
+            part.publish_waiting()
+            part.line_up(True)
+        head = batch[0]
+        head.head_since = time.monotonic()
+        names = [part.in_line[0] for part in batch]
+        idle = self.part("idle")
+        self.assertTrue(self.take(idle))
+        self.assertEqual([p for p in batch if p.my_turn()], [head])
+        for part in batch:
+            part.line_up(part.my_turn())
+        self.assertTrue(idle.my_turn())
+        idle.release()
+        self.assertTrue(all(p.my_turn() for p in batch))
+        self.assertEqual([p.in_line[0] for p in batch], names)
+
+    def test_queue_scan_stops_at_first_fresh_predecessor(self):
+        first, second, last = (self.lock_admission() for _ in range(3))
+        for admission in (first, second, last):
+            admission.line_up(True)
+        with mock.patch.object(guard.json, "loads", wraps=guard.json.loads) as decode:
+            self.assertFalse(last.first_in_line())
+            self.assertEqual(decode.call_count, 1)
+            os.utime(first.lined_up / first.in_line[0], (1, 1))
+            decode.reset_mock()
+            self.assertFalse(last.first_in_line())
+            self.assertEqual(decode.call_count, 2)
+        second.leave_line()
+        self.assertTrue(last.first_in_line())
+
     def test_normal_guards_take_the_queue_in_arrival_order(self):
         # A lane job waits in the queue loop; the part of an elastic workload comes after it.
         # However often the part polls, the queue is the lane job's first. A guard waiting for

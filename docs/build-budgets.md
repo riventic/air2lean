@@ -269,8 +269,12 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   guard waits for no running workload, so it is admitted and ends) and ahead of every exclusive
   ticket (which waits for every running workload, the elastic one too). The lifeline reserves,
   it does not drain. Behind no drain ticket, the first lifeline leads the normal lane as its
-  queue head. The exceptions are normal guards that began to wait before it and whose weight
-  fits beside the slots that stay held while every elastic workload waits (`Admission.pinned`):
+  queue head. A waiting part of another elastic workload can lead a later lifeline only
+  if it already reached the queue head. Otherwise a single fixture batch could put every
+  one of its jobs ahead of a workload with no running jobs. The other parts keep their
+  queue names and may still backfill or take their own lifeline.
+  Any normal guard leading a lifeline must have begun waiting before it and must
+  fit beside the slots that stay held while every elastic workload waits (`Admission.pinned`):
   all that other guards hold, less the slots of the running parts (each names them in
   `<lock>.d/leaves/`), so the elastic bases and the other running workloads. Such a guard is
   admitted once the running parts end, so it keeps or takes the head first. Every other normal

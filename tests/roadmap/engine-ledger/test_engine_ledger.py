@@ -67,6 +67,20 @@ class Tree:
 
 
 class Rows(unittest.TestCase):
+    def test_lookup_and_index_use_current_status_without_duplicating_history(self):
+        rows = [row('alpha'), row('beta', 'closed', progress='open before review')]
+        tree = Tree(rows)
+        self.assertEqual(el.render({'rows': rows}).count('open before review'), 1)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(el.main(['show', 'beta', 'alpha', '--root', str(tree.root)]), 0)
+        text = out.getvalue()
+        self.assertLess(text.index('#beta'), text.index('#alpha'))
+        self.assertIn('Status: **closed**', text)
+        self.assertIn('Historical note: open before review', text)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            el.main(['show', 'unknown', '--root', str(tree.root)])
+
     def test_valid(self):
         t = Tree([row('1'), row('2', 'closed'), row('3', sites=['A.lean'], plan='delete it'),
                   row('pick-bind'), row('P09-E1'), row('20a')], {'A.lean': '-- x\n'})
