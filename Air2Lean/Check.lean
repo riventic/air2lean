@@ -3581,14 +3581,25 @@ private def checkErrorGlobalInstruction (enabled : Bool) (f : Func) (insts : Arr
   let reject : Except String Unit := throw s!"{f.name}: inst {i.id}: an escaping, arithmetic or unresolved pointer alias into an error-bearing global is outside the finite error-storage fragment"
   -- A numeric getter does not carry an interprocedural proof for recovering a
   -- symbolic parent. Enforce this also in callees with no local global table.
-  if let .fieldParentPtr p _ := i.op then
+  if let .fieldParentPtr p idx := i.op then
     if let some (_, parent) := globalAliasPointer? f i.ty then
       let some parentCap := castErrorCapability f.types parent
         | throw s!"{f.name}: inst {i.id}: parent recovery has unresolved symbolic storage provenance"
-      if parentCap then
-        let source := ((aliasValueTy? insts p).bind (globalAliasPointer? f)).map (·.2)
-        unless (source.bind (castErrorCapability f.types)) == some true do
-          throw s!"{f.name}: inst {i.id}: recovering an error-bearing parent from a numeric pointer needs unsupported interprocedural provenance"
+      let unknown := s!"{f.name}: inst {i.id}: parent recovery needs a matching symbolic field type"
+      let some (_, source) := (aliasValueTy? insts p).bind (globalAliasPointer? f)
+        | throw unknown
+      let some sourceCap := castErrorCapability f.types source | throw unknown
+      if parentCap && !sourceCap then
+        throw s!"{f.name}: inst {i.id}: recovering an error-bearing parent from a numeric pointer needs unsupported interprocedural provenance"
+      -- A symbolic pointer to a different field or error domain is not evidence
+      -- for this field. Check the decoder in both directions.
+      if sourceCap then
+        let field := match f.types[parent]? with
+          | some (.struct _ _ fs) | some (.union _ _ _ fs) => fs[idx]?.map (·.2)
+          | some (.tuple fs) => fs[idx]?
+          | _ => none
+        let some t := field | throw unknown
+        unless sameTyUpToIds f.types f.layouts source t do throw unknown
   if !enabled then return
   if (globalAliasPointer? f i.ty).isSome && dependsOnErrorGlobal f insts (.inst i.id) then
     let some (g, off) := fixedGlobalOrigin? f insts (.inst i.id) | reject

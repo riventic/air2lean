@@ -47,21 +47,24 @@ private def reject (f : Func) (message : String) : IO Unit := do
 -- Recover a parent from its numeric first field. The worklist visits the
 -- recursive link before the payload, so cutting the walk at a back edge
 -- would overlook symbolic storage in that payload.
-private def recursiveParent (payload : TyId) : Func :=
+private def recursiveParent (payload : TyId) (source : TyId := 8) (field : Nat := 0) : Func :=
   let node := types.size
   let ptr := node + 1
   {base "recursiveParent" errorGlobal with
-    globals := #[], params := #[8], ret := ptr
+    globals := #[], params := #[source], ret := ptr
     types := types ++ #[.struct "Node" "auto" #[("key", 1), ("payload", payload), ("next", ptr)],
                         .ptr "one" false node]
     layouts := layouts ++ #[{size := some 16, align := some 8, offsets := #[0,2,8]}, pointer 8]
-    body := #[{id := 0, ty := 8, op := .arg 0},
-              {id := 1, ty := ptr, op := .fieldParentPtr (.inst 0) 0},
+    body := #[{id := 0, ty := source, op := .arg 0},
+              {id := 1, ty := ptr, op := .fieldParentPtr (.inst 0) field},
               {id := 2, ty := 4, op := .ret (.inst 1)}]}
 
 def main : IO Unit := do
   accept (recursiveParent 1)
   reject (recursiveParent 0) "recovering an error-bearing parent"
+  accept (recursiveParent 0 7 1)
+  reject (recursiveParent 0 7 0) "matching symbolic field type"
+  reject (recursiveParent 1 7 0) "matching symbolic field type"
   -- Exact input-validation regression: a self-referential pointer global is error-free.
   let recursiveTypes : Array Ty := #[.void, .ptr "one" false 1]
   let recursiveGlobal : Global := { name := some "recursive_plain", ty := 1, isConst := false, threadlocal := false, isExtern := false, init := some (.ptrConst 1 0 0) }

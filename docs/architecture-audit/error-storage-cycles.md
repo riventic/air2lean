@@ -59,7 +59,10 @@ walks from `BufNode` into `SinglyLinkedList.Node.next` and back through `?*Node`
 The separate parent scan rejected this error-free cycle. Parent and source now use the same
 reachability check as pointer casts. A numeric field still cannot justify recovery of an
 error-bearing parent. `GlobalAlias.lean` varies the sibling payload while keeping the recursive
-link and numeric field identical.
+link and numeric field identical. It also supplies a pointer to the error payload
+as if it pointed to the numeric key. A capability bit alone would let this malformed
+AIR recover the wrong base address. Recovery checks the symbolic pointee against
+the selected field, including its error domain, and accepts the matching payload.
 
 ## Original change
 
