@@ -31,6 +31,28 @@ def run_par(*args, env=None):
 
 
 class Output(unittest.TestCase):
+    def test_unit_schedule_changes_only_start_order(self):
+        spec = importlib.util.spec_from_file_location('units', ROOT / 'scripts/unit-tests.py')
+        units = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(units)
+        paths = ['short', 'long', 'new', 'tie']
+        with tempfile.TemporaryDirectory() as tmp:
+            schedule = Path(tmp) / 'times'
+            self.assertEqual(units.start_order(paths, schedule), [0, 1, 2, 3])
+            schedule.write_text('broken')
+            self.assertEqual(units.start_order(paths, schedule), [0, 1, 2, 3])
+            schedule.write_text('{"extra":99,"long":4,"short":1,"tie":1,"new":true}')
+            order = units.start_order(paths, schedule)
+            self.assertEqual(order, [2, 1, 0, 3])
+            stats = []
+            jobs = [par.Job(p, ['sh', '-c', f'exit {i}']) for i, p in enumerate(paths)]
+            with mock.patch.object(par, '_Sampler', side_effect=AssertionError), io.BytesIO() as sink:
+                status = par.run(jobs, 2, sink, sink, order=order, stats=stats, wall_only=True)
+            self.assertEqual(status, [0, 1, 2, 3])
+            self.assertEqual([s['status'] for s in stats], status)
+            units.save_times(paths, stats, schedule)
+            self.assertEqual(units.start_order(paths, schedule), [1, 2, 3, 0])
+
     def test_adaptive_dispatch_recovers_after_a_busy_start(self):
         progress = io.StringIO()
         samples = iter([0])

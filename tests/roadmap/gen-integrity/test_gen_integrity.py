@@ -37,8 +37,9 @@ namespace = sys.argv[sys.argv.index('--namespace') + 1] if '--namespace' in sys.
 output = header + 'import ZigLean\\n' + (f'namespace {namespace}\\n' if namespace else '')
 output += ''.join(f"def {d['name'].replace('.', '_')} := 0\\n" for d in sorted(docs, key=lambda d: d['name']))
 output += f'end {namespace}\\n' if namespace else ''
-if '--canon-certificate' in sys.argv:
+if '--canon-certificate-with-source' in sys.argv:
     print(json.dumps(dict(kind='canon-debug-native-binding', version=1, functions=len(docs), changed=True)))
+    sys.stdout.write(output)
 else:
     out.write_text(output)
 if '--canon-trace-json' in sys.argv:
@@ -150,6 +151,37 @@ class SyntheticTests(unittest.TestCase):
         self.assertEqual((self.fx.root / "Proofs/Demo/Gen.lean").read_bytes(), public)
         self.fx.git("add", "-A")
         return [case for case in gi.all_cases() if case.namespaced]
+
+    def test_open_fixture_cases_cover_supported_versions_using_the_public_options(self):
+        goldens = self.enroll()
+        public = "Proofs/Demo/Open.lean"
+        self.fx.write(public, "")
+        args = ["--namespace", "Demo.Open", "--prefix", "demo.", "--allocator-model", "translated"]
+        gi.FIXTURES.append((public, "tests/roadmap/interfaces/air/0.16.0/demo", args, "exact"))
+        for version in ("0.15.2", "0.16.0"):
+            directory = f"tests/roadmap/interfaces/air/{version}/demo"
+            doc = dict(schema=12, zig_version=version, name="demo.f", profile=profile(version))
+            self.fx.write(f"{directory}/f.json", json.dumps(doc))
+        status, _, err = self.fx.run("write")
+        self.assertEqual(status, 0, err)
+        cases = [c for c in gi.all_cases() if c.namespaced and c.stream == "Open"]
+        self.assertEqual({c.version for c in cases}, {"0.15.2", "0.16.0"})
+        aggregate = (self.fx.root / "Proofs/Demo/Cases.lean").read_text()
+        for case in cases + goldens:
+            self.assertIn("import " + case.path[:-5].replace("/", "."), aggregate)
+        for case in cases:
+            self.assertEqual(case.args[2:], args[2:])
+            self.assertTrue(case.args[1].startswith("Demo.Open.V"))
+        self.fx.git("add", "-A")
+        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "open")
+        base = subprocess.check_output(["git", "-C", str(self.fx.root), "rev-parse", "HEAD"], text=True).strip()
+        self.assertEqual(self.fx.run("case-check")[0], 0)
+        (cases[0].dirs[0] / "f.json").write_text(air("demo.f"))
+        self.assertFails("legacy downgrade refused", "case-check")
+        shutil.rmtree(cases[0].dirs[0])
+        self.assertFails("AIR input missing", "case-coverage")
+        (self.fx.root / public).unlink()
+        self.assertFails("interface case family withdrawn", "enrollment", "--base", base)
 
     def test_complete_family_outputs_have_disjoint_namespaces_and_duplicate_short_names(self):
         cases = self.enroll()
@@ -524,7 +556,7 @@ class SyntheticTests(unittest.TestCase):
 
     def test_absent_translator_certificate_fails_closed(self):
         self.fx.translator.write_text(self.fx.translator.read_text().replace(
-            "if '--canon-certificate' in sys.argv:", "if False:"))
+            "if '--canon-certificate-with-source' in sys.argv:", "if False:"))
         self.assertFails("translator did not emit native canonicalization binding evidence", "certify")
 
     def test_certificate_stdout_keeps_original_arguments_and_program(self):
@@ -533,16 +565,20 @@ class SyntheticTests(unittest.TestCase):
         case.args += ["--future-semantic-option", "--timing-json"]
         work = Path(self.temp.name) / "translation"
         work.mkdir()
-        translator = gi.Translator(str(self.fx.translator), work)
-        program = translator.output(0, case)
-        arguments = translator.arguments[0].copy()
+        translator = gi.Translator(str(self.fx.translator), work, certify=True)
         with mock.patch.object(gi.subprocess, "run", wraps=subprocess.run) as run:
+            program = translator.output(0, case)
             certificate = translator.certificate(0, case)
-        self.assertEqual(run.call_args.args[0], [str(self.fx.translator), *arguments, "--canon-certificate"])
-        self.assertEqual(translator.arguments[0], arguments)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][-len(case.args)-1:], [*case.args, "--canon-certificate-with-source"])
+        self.assertTrue(program.startswith(b"-- air2lean-profile:"))
         self.assertEqual((work / "Gen0.lean").read_bytes(), program)
         self.assertEqual(json.loads(certificate), dict(kind='canon-debug-native-binding', version=1,
                                                     functions=2, changed=True))
+
+    def test_certificate_rejects_missing_program(self):
+        self.fx.translator.write_text(self.fx.translator.read_text().replace("sys.stdout.write(output)", "pass"))
+        self.assertFails("translator did not emit native canonicalization binding evidence and source", "certify")
 
     def test_shared_module_certification_requires_every_case(self):
         path = "Proofs/Demo/Gen.lean"

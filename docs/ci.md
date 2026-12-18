@@ -609,6 +609,13 @@ Locally, preflight defaults to fetched `origin/main`; `AIR2LEAN_CASE_BASE` can p
 comparison commit. Equal HEAD is a no-transition comparison, not an error. The ratchet retains
 both whole families and each family's actual version/host identities, so deleting a golden
 overlay, its module and aggregate import together cannot erase the expected case.
+For an enrolled family with a public `Proofs/<Family>/Open.lean`, the same check
+retains the open interface as well. Each compiler in `compatibility.json` must
+have its own Linux export in `tests/roadmap/interfaces/air/<version>/<family>`.
+`gen-integrity.py write` uses the public module's translator options, including
+its model registry, and gives each translation a distinct namespace below
+`<Family>.Open`. The family’s `Cases.lean` imports both sets. This checks
+translation coverage independently of whether per-case proofs exist.
 The one exception is a retired Zig version: the baseline's `compatibility.json` lists it and
 HEAD's does not (for example, 0.17.1 replacing 0.17.0). Its cases go with it. A version that the
 baseline never listed keeps its recorded cases.
@@ -1002,7 +1009,11 @@ script's `OUTSIDE` table with what it needs and stays where it runs: its CI step
 with an offline `--self-test` mode run in that mode. An `OUTSIDE` test that nothing runs is an error:
 a workflow or a script must name its path, a shell script in its directory its file name, or a
 `unittest discover -s` its directory. `scripts/unit-tests.py --list` prints where
-each test stands. A test file that runs longer than `--timeout` (default: the script's `TIMEOUT_SECONDS`) is stopped
+each test stands. The runner reports the three slowest files. A full run saves elapsed times
+for successful files in `~/.cache/air2lean/unit-tests/schedule.json` across local worktrees.
+Unmeasured tests start first, then the longest measured tests. Filtering with `--only`
+leaves the history intact. Timings affect only start order. Every selected test runs.
+A test file that runs longer than `--timeout` (default: the script's `TIMEOUT_SECONDS`) is stopped
 and has failed (`scripts/par.py`, `Job.timeout_s`), so a hung test fails the gate. Preflight also runs `scripts/review-checks.sh`, the regressions of the shell
 scripts, which likewise start no Lean and no compiler.
 

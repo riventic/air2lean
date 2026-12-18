@@ -1312,6 +1312,11 @@
           "category": "layout"
         },
         {
+          "name": "f80_array_stride",
+          "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "layout"
+        },
+        {
           "name": "f80_lane_stride",
           "path": "tests/roadmap/lang-long-tail/mutants.py",
           "category": "layout"
