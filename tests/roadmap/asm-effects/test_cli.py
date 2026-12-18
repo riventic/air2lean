@@ -125,7 +125,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="air2lean-asm-effects-") as d:
         out = Path(d) / "Gen.lean"
         result = subprocess.run([str(binary), str(ROOT / "tests/golden/asm/air"), "-o", str(out),
-                                 "--namespace", "Asm", "--prefix", "asm.", "--profile", "legacy-abi64-le",
+                                 "--namespace", "Asm", "--prefix", "asm.",
                                  "--assume-asm-cpu-features", "lzcnt,popcnt"], text=True,
                                 capture_output=True, check=False, timeout=60)
         assert result.returncode == 0, result.stderr

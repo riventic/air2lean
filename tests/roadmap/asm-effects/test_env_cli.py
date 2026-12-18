@@ -236,7 +236,11 @@ def check_cpu_features(binary, docs):
         air = Path(d) / "air"
         air.mkdir()
         out = Path(d) / "Gen.lean"
-        (air / "asm.lzcnt64.json").write_bytes((golden / "asm.lzcnt64.json").read_bytes())
+        # Exercise the legacy reader explicitly. The retained golden now carries a profile.
+        lzcnt = json.loads((golden / "asm.lzcnt64.json").read_text())
+        del lzcnt["profile"]
+        lzcnt["schema"] = 11
+        (air / "asm.lzcnt64.json").write_text(json.dumps(lzcnt))
         base = [str(binary), str(air), "-o", str(out), "--namespace", "L", "--prefix", "asm."]
         def translate(*extra):
             return subprocess.run([*base, *extra], text=True, capture_output=True, check=False, timeout=60)
@@ -280,7 +284,6 @@ def check_cpu_features(binary, docs):
             assert result.returncode == 1 and marker in result.stderr, (value, result.stderr)
             checks += 1
         # Check-only mode agrees with translation.
-        (air / "asm.lzcnt64.json").write_bytes((golden / "asm.lzcnt64.json").read_bytes())
         check = [str(binary), "--diagnostics-json", str(air), *legacy]
         report = json.loads(subprocess.run(check, text=True, capture_output=True, check=False, timeout=60).stdout)
         found = [x for x in report["diagnostics"] if "needs the CPU feature(s) [lzcnt]" in x["message"]]

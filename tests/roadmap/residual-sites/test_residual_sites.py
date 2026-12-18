@@ -109,7 +109,7 @@ def test_goldens(binary, lean_output, work):
     sidecars = {}
     for ex in ('basic', 'pointers'):
         command = [str(binary), str(ROOT / 'tests/golden' / ex / 'air'), '-o', str(work / f'{ex}.lean'),
-                   '--namespace', ex.capitalize(), '--prefix', ex + '.', '--profile', 'legacy-abi64-le',
+                   '--namespace', ex.capitalize(), '--prefix', ex + '.',
                    '--source-map-json', str(work / f'{ex}.json')]
         args = ROOT / 'examples' / ex / 'translate.args'
         if args.is_file(): command += args.read_text().split()
