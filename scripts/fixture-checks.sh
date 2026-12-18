@@ -4,17 +4,18 @@
 #
 #   scripts/fixture-checks.sh [--logs DIR] [--only TEXT]... [--jobs N] [--rss-mib M] [--lean-threads T]
 #                             [--build-lean-threads B] [--rerun]
+#   scripts/fixture-checks.sh [--logs DIR] --build-only MODULE...   (no audits or pass records)
 #
 # The units' compilers are resolved first, outside the guard (a patched-compiler miss builds
 # under its own guard). A unit with a recorded pass of exactly its inputs does not run
 # (scripts/fixture-checks.py; --rerun: every unit runs); when no unit is left, nothing waits for
-# the guard. The others run up to --jobs at once (default 8) in an elastic --rss-mib
+# the guard. The others run up to --jobs at once (default par.py --build-workers when elastic) in a --rss-mib
 # guard (default 4096, at most an enclosing guard's admission: scripts/full-build.sh;
 # docs/build-budgets.md#elastic-workloads), each unit's Lake with up to --lean-threads Lean
 # processes (default 1), the longest first, each unit a sub-admission charged its measured peak
 # (scripts/fixture-checks.py `schedule`), and each Lean process of the proof-fixture package's
 # build one charged its module's (scripts/lean-peaks.py); Lake runs up to --build-lean-threads of
-# those at once (default min(8, cores), as scripts/full-build.sh's Lake phases: the slots they
+# those at once (default as scripts/full-build.sh's Lake phases: the slots they
 # hold bound their memory, not the count). Without room for that (a small budget,
 # inside a plain admission) the guard is plain, at most 11000 MiB or the enclosing limit, the
 # units' requests share it, and the package is built with --lean-threads. Each unit's wall time, peak RSS and time by process kind go to
@@ -25,9 +26,22 @@
 set -euo pipefail
 cd "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
-logs= args=() jobs=8 rss= threads=1 build_threads=
+logs= args=() jobs= rss= threads=1 build_threads= targets=() adaptive=()
 while [ $# -gt 0 ]; do
   case $1 in
+    --build-only)
+      shift
+      if [ "$#" = 0 ] || [ "${#args[@]}" != 0 ]; then
+        echo 'fixture-checks: --build-only needs modules and excludes --only and --rerun' >&2
+        exit 2
+      fi
+      targets=("$@")
+      for target in "$@"; do
+        case "$target" in
+          -*|'') echo "fixture-checks: expected a module, got '$target'" >&2; exit 2 ;;
+        esac
+      done
+      break ;;
     --build-lean-threads) build_threads=${2:?--build-lean-threads needs a number}; shift 2 ;;
     --logs) logs=${2:?--logs needs a directory}; shift 2 ;;
     --jobs) jobs=${2:?--jobs needs a number}; shift 2 ;;
@@ -43,13 +57,37 @@ done
 read -r mode rss < <(python3 -B scripts/build-guard.py --elastic-plan "${rss:-4096}")
 elastic=()
 [ "$mode" = plain ] || elastic=(--elastic)
-if [ -z "$build_threads" ]; then
-  cores=$(python3 -c 'import os; print(os.cpu_count() or 1)')
-  [ "$mode" = plain ] && build_threads=$threads || build_threads=$((cores < 8 ? cores : 8))
+if [ "$mode" = plain ]; then
+  jobs=${jobs:-8}
+  build_threads=${build_threads:-$threads}
+else
+  build_threads=${build_threads:-auto}
+  if [ -z "$jobs" ]; then
+    jobs=$(python3 -B scripts/par.py --build-ceiling)
+    adaptive=(--adaptive-jobs)
+  fi
 fi
 [ -n "$logs" ] || logs=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-fixture-checks.XXXXXX")
 mkdir -p "$logs"
 
+guarded() {
+  local name=$1
+  shift
+  python3 -B scripts/cas.py run -- python3 -B scripts/build-guard.py --cwd "$PWD" ${elastic[@]+"${elastic[@]}"} \
+    --lean-threads "$threads" --jobs "$jobs" --rss-mib "$rss" --report "$logs/$name.json" --log "$logs/$name.log" \
+    --timeout 28800 --lock-wait "${AIR2LEAN_LOCK_WAIT:-3600}" -- \
+    python3 -B scripts/fixture-checks.py --build-lean-threads "$build_threads" ${adaptive[@]+"${adaptive[@]}"} "$@"
+}
+if [ "${#targets[@]}" != 0 ]; then
+  [ "$mode" = elastic ] || build_threads=$threads
+  echo "fixture-checks: build only, Lean processes $build_threads (logs: $logs)"
+  status=0
+  guarded build --build-only "${targets[@]}" || status=$?
+  if [ "$status" != 0 ]; then
+    grep -A 6 -m 10 '^error:' "$logs/build.log" >&2 || tail -20 "$logs/build.log" >&2 || true
+  fi
+  exit "$status"
+fi
 python3 -B scripts/fixture-checks.py --prepare ${args[@]+"${args[@]}"}
 start=$SECONDS
 # The same environment as the guarded run below (the shared cache's Lake variables), so the same keys.
@@ -57,11 +95,7 @@ if python3 -B scripts/cas.py run -- python3 -B scripts/fixture-checks.py --pendi
   echo "fixture-checks: $((SECONDS - start)) s"
   exit 0
 fi
-if ! python3 -B scripts/cas.py run -- python3 -B scripts/build-guard.py --cwd "$PWD" ${elastic[@]+"${elastic[@]}"} \
-    --lean-threads "$threads" --jobs "$jobs" --rss-mib "$rss" --report "$logs/fixtures.json" --log "$logs/fixtures.log" \
-    --timeout 28800 --lock-wait "${AIR2LEAN_LOCK_WAIT:-3600}" -- \
-    python3 -B scripts/fixture-checks.py --logs "$logs/units" --report "$logs/units.json" \
-    --build-lean-threads "$build_threads" \
+if ! guarded fixtures --logs "$logs/units" --report "$logs/units.json" \
     ${args[@]+"${args[@]}"}; then
   grep '^fixture-checks' "$logs/fixtures.log" >&2 || true
   echo "fixture-checks: failed (log: $logs/fixtures.log)" >&2

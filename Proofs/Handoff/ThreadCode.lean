@@ -194,9 +194,6 @@ namespace ThreadHandoffCode
 
 attribute [instance] ThreadHandoffCode.encB ThreadHandoffCode.inhp
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (K : ThreadHandoffCode Tgt)
 
 /-- The `Box`'s layout of the instance: its mutex's contended value. -/

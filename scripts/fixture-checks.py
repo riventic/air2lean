@@ -479,6 +479,16 @@ def log_tail(log: Path, lines=15):
     return ''.join('\n    ' + line for line in tail)
 
 
+def build_package(build_threads, targets=(), out=None):
+    """One Lake graph, with per-module guard admissions when elastic."""
+    grant = elastic_grant()
+    env = lean_processes_env(grant) if grant else None
+    if env is not None and build_threads:
+        env['LEAN_NUM_THREADS'] = str(build_threads)
+    return subprocess.run([*FIXTURE_BUILD, *targets], cwd=ROOT, env=env,
+                          stdout=out, stderr=subprocess.STDOUT).returncode
+
+
 def prepare_shared(log: Path, build_threads=None):
     """Build what the units share before any of them starts, so no unit builds it under the
     others: every library of the proof-fixture package (a unit's own `fixtures.py build` is then
@@ -489,12 +499,8 @@ def prepare_shared(log: Path, build_threads=None):
     With the units' one thread the package (the largest modules of the tree) was built one module
     at a time. Returns the failure, or None."""
     try:
-        grant = elastic_grant()
-        env = lean_processes_env(grant) if grant else None
-        if env is not None and build_threads:
-            env['LEAN_NUM_THREADS'] = str(build_threads)
         with open(log, 'wb') as out:
-            status = subprocess.run(FIXTURE_BUILD, cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT).returncode
+            status = build_package(build_threads, out=out)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return 'the proof-fixture package: %s' % error
     if status:
@@ -743,10 +749,12 @@ def record(key, unit, elapsed, head):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--list', action='store_true', help='print the units, their checks and toolchains')
+    parser.add_argument('--build-only', nargs='+', metavar='MODULE', help='build named modules without checking units')
     parser.add_argument('--prepare', action='store_true', help='resolve the units\' toolchains only')
     parser.add_argument('--only', action='append', default=[], help='units whose name or checks contain TEXT')
     parser.add_argument('--jobs', type=int)
-    parser.add_argument('--build-lean-threads', type=int, metavar='N',
+    parser.add_argument('--adaptive-jobs', action='store_true', help='sample available CPUs after the package build')
+    parser.add_argument('--build-lean-threads', type=lambda v: v if v == 'auto' else int(v), metavar='N',
                         help='in an elastic admission, the Lean processes Lake runs at once while it builds '
                         'the proof-fixture package before the units (default: the units\' LEAN_NUM_THREADS)')
     # A unit's peak: three at once reached 10.4 GiB under the full build's 11000 MiB guard.
@@ -758,6 +766,12 @@ def main(argv=None):
     parser.add_argument('--pending', action='store_true',
                         help='exit 0 when every unit has a recorded pass of its inputs (nothing to run), else 1')
     a = parser.parse_args(argv)
+    if a.build_lean_threads == 'auto':
+        a.build_lean_threads = par.build_workers()
+    if a.build_only:
+        if a.only or a.rerun or a.pending or a.list or a.prepare or a.report:
+            parser.error('--build-only excludes unit operations')
+        return build_package(a.build_lean_threads, a.build_only)
     tree = Tree()
     units = [u for u in discover(tree)
              if not a.only or any(t in u['name'] or any(t in c for c in u['checks']) for t in a.only)]
@@ -819,9 +833,6 @@ def main(argv=None):
                     job.mem_mib = request
             workers = par.workers(a.jobs, None, len(jobs))
             budget = None if grant else int(par.memory_budget_mib() * MEM_SHARE)
-            print('fixture-checks: running %d units, up to %d at once, %s'
-                  % (len(units), workers, 'each its own sub-admission' if grant else 'within %d MiB' % budget),
-                  flush=True)
             stats, statuses, before = [], None, None
             try:
                 # The units' audits share one toolchain-runtime digest, hashed again when they end
@@ -834,6 +845,9 @@ def main(argv=None):
                     if error := prepare_shared(logs / 'shared-build.log', a.build_lean_threads):
                         failed.append(error)
                     else:
+                        print('fixture-checks: running %d units, up to %d at once, %s'
+                              % (len(units), workers, 'each its own sub-admission' if grant else 'within %d MiB' % budget),
+                              flush=True)
                         before = shared_outputs()
                         if inputs is not None:
                             # The shared build writes the worktree's build outputs: the units start
@@ -857,7 +871,8 @@ def main(argv=None):
                                 job.env[assumptions.RUNTIME_RUN] = os.environ[assumptions.RUNTIME_RUN]
                         try:
                             statuses = par.run(jobs, workers, out=null, err=null, log_dir=logs, stats=stats,
-                                               order=order, mem_budget_mib=budget, progress=progress)
+                                               order=order, mem_budget_mib=budget, progress=progress,
+                                               adaptive=bool(grant and a.adaptive_jobs and sys.platform == 'darwin'))
                         except (OSError, ValueError) as error:  # a bad order, a job that cannot spawn
                             failed.append('the run: %s' % error)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

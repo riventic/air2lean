@@ -93,6 +93,7 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
   check 'case family enrollment history' python3 -B scripts/gen-integrity.py enrollment
 fi
 check 'generated loop invariant records' python3 -B scripts/gen-integrity.py invgen
+check 'generated case instances' python3 -B scripts/gen-integrity.py instances
 check 'release compatibility metadata' python3 scripts/compat.py check
 check 'build-mode qualification records' python3 -B scripts/build-modes.py check
 # Q07: the committed upgrade record of the default Zig version (docs/coverage.md#upgrade-qualification);

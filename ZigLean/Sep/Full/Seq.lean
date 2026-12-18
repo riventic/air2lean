@@ -109,7 +109,7 @@ theorem step_solo (env : Env) (d : Tgt → ConcM Tgt Unit) :
       simp only at hk
       subst hk
       simp only [settle]
-      unfold go
+      unfold go nextWith
       have hready : (State.mk (TS.paused ⟨n, op, k⟩) #[] m step trace : State Tgt α).ready =
           #[0] := by
         simp [State.ready, canGo_solo hsolo]
@@ -156,7 +156,7 @@ theorem run_solo (env : Env) (d : Tgt → ConcM Tgt Unit) (fuel : Nat) (main : C
     (run env d fuel (fun _ => 0) main m0).run = seqTree (main fuel { m0 with current := 0 }) := by
   have := step_solo env d fuel fuel (Nat.le_refl _) _ ht
     { main := .done, kids := #[], mem := { m0 with current := 0 }, step := 0, trace := #[] } rfl
-  simp only [run, runTrace, ExceptT.mk, ExceptT.run]
+  simp only [run, runTrace, startWith, ExceptT.mk, ExceptT.run]
   rw [← this]
   split <;> simp_all
 

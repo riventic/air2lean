@@ -212,11 +212,11 @@ def own_flags(module):
     return bits
 
 
-def closure_flags(nodes):
-    """Reachable float/ops/compiler-rt flags per declaration.
+def closure_union(nodes, own, empty):
+    """Union facts over the dependency closure, including the declaration itself.
 
     Iterative Tarjan: components are emitted after every component they reach, so each
-    component's flags are its members' own flags plus those of already-emitted successors.
+    component shares one immutable result (integer flags or a frozenset of audit facts).
     """
     index, low, on_stack, stack, component, flags = {}, {}, set(), [], {}, {}
     for start in nodes:
@@ -250,17 +250,21 @@ def closure_flags(nodes):
                         members.append(member)
                         if member == name:
                             break
-                    bits = 0
+                    bits = empty
                     for member in members:
                         component[member] = name
                     for member in members:
-                        bits |= own_flags(nodes[member]['module'])
+                        bits |= own(member)
                         for child in nodes[member]['dependencies']:
                             if component.get(child) != name:
                                 bits |= flags[child]
                     for member in members:
                         flags[member] = bits
     return flags
+
+
+def closure_flags(nodes):
+    return closure_union(nodes, lambda name: own_flags(nodes[name]['module']), 0)
 
 
 def dependency_flags(node, flags):
