@@ -107,7 +107,10 @@ def render(version: str, units: list[tuple[str, dict]]) -> tuple[str, dict[int, 
                 lines.append(f"    _ = a{op['name'][1:]};")
         outs = ", ".join(f"[{op['name']}] \"{op['constraint']}\" ({op['name']})" for op in inst["outputs"])
         ins = ", ".join(f"[{op['name']}] \"{op['constraint']}\" (a{op['name'][1:]})" for op in inst["inputs"])
-        lines.append(f"    asm volatile (\"int3\\n{inst['template']}\\nint3\"")
+        # Keep multiline register initialization inside one Zig string and one
+        # source line so compiler diagnostics still map to the right probe.
+        literal = json.dumps("int3\n" + inst["template"] + "\nint3", ensure_ascii=False)
+        lines.append(f"    asm volatile ({literal}")
         lines.append(f"        : {outs}")
         lines.append(f"        : {ins}")
         lines.append(f"        : {clobbers});")

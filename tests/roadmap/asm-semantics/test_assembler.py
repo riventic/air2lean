@@ -12,6 +12,14 @@ spec.loader.exec_module(probe)
 
 
 class ProbeTests(unittest.TestCase):
+    def test_multiline_template_keeps_function_boundaries(self):
+        inst = {"template": "xorl %%eax, %%eax\nadd %%ax, %%si",
+                "inputs": [], "outputs": [], "clobbers": ["eax", "esi"]}
+        source, starts = probe.render("0.16.0", [("p1", inst), ("p2", inst)])
+        self.assertIn(r'"int3\nxorl %%eax, %%eax\nadd %%ax, %%si\nint3"', source)
+        for line, name in starts.items():
+            self.assertTrue(source.splitlines()[line - 1].startswith(f"export fn {name}("))
+
     def test_error_lines_belong_to_preceding_function(self):
         units = [(name, {}) for name in ("p1", "p2", "p3", "p4")]
         errors = "probe.zig:1:1: error: preamble\nprobe.zig:9:3: error: end\n" \
