@@ -17,8 +17,11 @@ instance : Zig.Enc Event where
   encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.time), (8, Zig.Enc.encode v.seq)]
   decode bs := do pure { time := ← Zig.Enc.decodeAt bs 0, seq := ← Zig.Enc.decodeAt bs 8 }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The routine of this profile's transcendental functions (premise MTH-02). -/
 def libmImpl : Zig.LibmImpl := ⟨"0.17.1 wasm32-wasi.0.1...0.3-musl musl lime1 bulk_memory_opt,call_indirect_overlong,extended_const,multivalue,mutable_globals,nontrapping_fptoint,sign_ext"⟩

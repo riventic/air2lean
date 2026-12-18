@@ -75,6 +75,9 @@ def main():
     assert text == GEN.read_text(), "fresh translation differs from GlobalInit/Gen.lean"
     assert "structure ExternInit where" in text
     assert "def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem" in text
+    # The start globals are named and applied to the external state as one argument.
+    assert "abbrev globals0 (ext : ExternInit) : List (Array Zig.Byte × Nat × Zig.BlockKind)" in text
+    assert "Zig.Mem.ofGlobals σ (globals0 ext)" in text
     assert text.index("  counter : BitVec 32") < text.index("  limit : BitVec 32"), "block order"
     assert "(Zig.Enc.encode (ext.counter : BitVec 32), 4, .global)" in text
     assert "(Zig.Enc.encode (ext.limit : BitVec 32), 4, .constGlobal)" in text

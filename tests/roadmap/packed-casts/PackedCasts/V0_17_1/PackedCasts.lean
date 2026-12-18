@@ -81,8 +81,10 @@ def Mode.toBits : Mode → BitVec 2
   | .low => (1 : BitVec 2)
   | .high => (2 : BitVec 2)
 
-def Mode.ofInt? (v : Int) : Option Mode :=
-  if v = 0 then Option.some .off else if v = 1 then Option.some .low else if v = 2 then Option.some .high else Option.none
+def Mode.tags : Zig.TagTree Mode :=
+  (.node (.node .nil 0 .off .nil) 1 .low (.node .nil 2 .high .nil))
+
+def Mode.ofInt? (v : Int) : Option Mode := Zig.TagTree.find? Mode.tags v
 
 def Mode.isNamed (_ : Mode) : Bool := true
 
@@ -124,12 +126,15 @@ instance : Zig.Enc R where
     let b : BitVec 40 ← Zig.Enc.decode bs
     Zig.Packed.ofBits? b
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: packed_casts.r
   (Array.replicate (Zig.Enc.size (R)) .undef, 8, .global),
   -- 1: packed_casts.w
   (Array.replicate (Zig.Enc.size (W)) .undef, 8, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure bytesToULocals where
   deriving Inhabited

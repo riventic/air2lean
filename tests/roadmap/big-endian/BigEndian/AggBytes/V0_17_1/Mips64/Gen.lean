@@ -15,8 +15,10 @@ def UTag.toBits : UTag → BitVec 1
   | .a => (0 : BitVec 1)
   | .b => (1 : BitVec 1)
 
-def UTag.ofInt? (v : Int) : Option UTag :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+def UTag.tags : Zig.TagTree UTag :=
+  (.node (.node .nil 0 .a .nil) 1 .b .nil)
+
+def UTag.ofInt? (v : Int) : Option UTag := Zig.TagTree.find? UTag.tags v
 
 def UTag.isNamed (_ : UTag) : Bool := true
 
@@ -108,8 +110,11 @@ instance : Zig.Enc A where
   encode v := Zig.Enc.fields 8 [(6, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]
   decode bs := do pure { a := ← Zig.Enc.decodeAt bs 6, b := ← Zig.Enc.decodeAt bs 0, c := ← Zig.Enc.decodeAt bs 4 }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure optional64ByteLocals where
   v : Zig.Ptr

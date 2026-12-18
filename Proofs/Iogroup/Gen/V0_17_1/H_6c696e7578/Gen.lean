@@ -15,8 +15,10 @@ def Io_Mutex_State.toBits : Io_Mutex_State → BitVec 32
   | .locked_once => (1 : BitVec 32)
   | .contended => (2 : BitVec 32)
 
-def Io_Mutex_State.ofInt? (v : Int) : Option Io_Mutex_State :=
-  if v = 0 then Option.some .unlocked else if v = 1 then Option.some .locked_once else if v = 2 then Option.some .contended else Option.none
+def Io_Mutex_State.tags : Zig.TagTree Io_Mutex_State :=
+  (.node (.node .nil 0 .unlocked .nil) 1 .locked_once (.node .nil 2 .contended .nil))
+
+def Io_Mutex_State.ofInt? (v : Int) : Option Io_Mutex_State := Zig.TagTree.find? Io_Mutex_State.tags v
 
 def Io_Mutex_State.isNamed (_ : Io_Mutex_State) : Bool := true
 
@@ -67,8 +69,11 @@ instance : Zig.Enc Counter where
   encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.io), (16, Zig.Enc.encode v.m), (20, Zig.Enc.encode v.n)]
   decode bs := do pure { io := ← Zig.Enc.decodeAt bs 0, m := ← Zig.Enc.decodeAt bs 16, n := ← Zig.Enc.decodeAt bs 20 }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The spawn targets of the program. -/
 inductive Tgt where

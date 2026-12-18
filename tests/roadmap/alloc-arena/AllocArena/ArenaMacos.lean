@@ -45,7 +45,11 @@ def mem_Alignment.toBits (e : mem_Alignment) : BitVec 6 := e.bits
 def mem_Alignment.ofInt? (v : Int) : Option mem_Alignment :=
   if 0 ≤ v ∧ v ≤ 63 then Option.some ⟨BitVec.ofInt 6 v⟩ else Option.none
 
-def mem_Alignment.isNamed (e : mem_Alignment) : Bool := e.bits == (0 : BitVec 6) || e.bits == (1 : BitVec 6) || e.bits == (2 : BitVec 6) || e.bits == (3 : BitVec 6) || e.bits == (4 : BitVec 6) || e.bits == (5 : BitVec 6) || e.bits == (6 : BitVec 6)
+def mem_Alignment.tags : Zig.TagTree mem_Alignment :=
+  (.node (.node (.node .nil 0 .«1» .nil) 1 .«2» (.node .nil 2 .«4» .nil)) 3 .«8» (.node (.node .nil 4 .«16» .nil) 5 .«32» (.node .nil 6 .«64» .nil)))
+
+def mem_Alignment.isNamed (e : mem_Alignment) : Bool :=
+  (Zig.TagTree.find? mem_Alignment.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed mem_Alignment 6 where
   toBits := mem_Alignment.toBits
@@ -105,8 +109,10 @@ def heap_ArenaAllocator_ResetModeTag.toBits : heap_ArenaAllocator_ResetModeTag �
   | .retain_capacity => (1 : BitVec 2)
   | .retain_with_limit => (2 : BitVec 2)
 
-def heap_ArenaAllocator_ResetModeTag.ofInt? (v : Int) : Option heap_ArenaAllocator_ResetModeTag :=
-  if v = 0 then Option.some .free_all else if v = 1 then Option.some .retain_capacity else if v = 2 then Option.some .retain_with_limit else Option.none
+def heap_ArenaAllocator_ResetModeTag.tags : Zig.TagTree heap_ArenaAllocator_ResetModeTag :=
+  (.node (.node .nil 0 .free_all .nil) 1 .retain_capacity (.node .nil 2 .retain_with_limit .nil))
+
+def heap_ArenaAllocator_ResetModeTag.ofInt? (v : Int) : Option heap_ArenaAllocator_ResetModeTag := Zig.TagTree.find? heap_ArenaAllocator_ResetModeTag.tags v
 
 def heap_ArenaAllocator_ResetModeTag.isNamed (_ : heap_ArenaAllocator_ResetModeTag) : Bool := true
 
@@ -178,8 +184,10 @@ def heap_ArenaAllocator_PushResultTag.toBits : heap_ArenaAllocator_PushResultTag
   | .success => (0 : BitVec 1)
   | .failure => (1 : BitVec 1)
 
-def heap_ArenaAllocator_PushResultTag.ofInt? (v : Int) : Option heap_ArenaAllocator_PushResultTag :=
-  if v = 0 then Option.some .success else if v = 1 then Option.some .failure else Option.none
+def heap_ArenaAllocator_PushResultTag.tags : Zig.TagTree heap_ArenaAllocator_PushResultTag :=
+  (.node (.node .nil 0 .success .nil) 1 .failure .nil)
+
+def heap_ArenaAllocator_PushResultTag.ofInt? (v : Int) : Option heap_ArenaAllocator_PushResultTag := Zig.TagTree.find? heap_ArenaAllocator_PushResultTag.tags v
 
 def heap_ArenaAllocator_PushResultTag.isNamed (_ : heap_ArenaAllocator_PushResultTag) : Bool := true
 
@@ -300,8 +308,10 @@ def c_MAP__struct_1__enum_1.toBits : c_MAP__struct_1__enum_1 → BitVec 4
   | .SHARED => (1 : BitVec 4)
   | .PRIVATE => (2 : BitVec 4)
 
-def c_MAP__struct_1__enum_1.ofInt? (v : Int) : Option c_MAP__struct_1__enum_1 :=
-  if v = 1 then Option.some .SHARED else if v = 2 then Option.some .PRIVATE else Option.none
+def c_MAP__struct_1__enum_1.tags : Zig.TagTree c_MAP__struct_1__enum_1 :=
+  (.node (.node .nil 1 .SHARED .nil) 2 .PRIVATE .nil)
+
+def c_MAP__struct_1__enum_1.ofInt? (v : Int) : Option c_MAP__struct_1__enum_1 := Zig.TagTree.find? c_MAP__struct_1__enum_1.tags v
 
 def c_MAP__struct_1__enum_1.isNamed (_ : c_MAP__struct_1__enum_1) : Bool := true
 
@@ -328,8 +338,8 @@ instance : Zig.Packed c_MAP__struct_1 32 where
   ofBits b := { TYPE := Zig.Packed.get b 0, FIXED := Zig.Packed.get b 4, _5 := Zig.Packed.get b 5, NORESERVE := Zig.Packed.get b 6, _7 := Zig.Packed.get b 7, HASSEMAPHORE := Zig.Packed.get b 9, NOCACHE := Zig.Packed.get b 10, JIT := Zig.Packed.get b 11, ANONYMOUS := Zig.Packed.get b 12, «_» := Zig.Packed.get b 13 }
   valid b := Zig.Packed.validAt (c_MAP__struct_1__enum_1) b 0
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
-def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: arena.small
   (Array.replicate (Zig.Enc.size (Vector (BitVec 8) 256)) .undef, 1, .global),
   -- 1: heap.PageAllocator.vtable
@@ -367,7 +377,10 @@ def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem :
   -- 17: a constant
   (Zig.Enc.encode (({ alloc := (⟨some 8, 0⟩ : Zig.Ptr), resize := (⟨some 9, 0⟩ : Zig.Ptr), remap := (⟨some 10, 0⟩ : Zig.Ptr), free := (⟨some 11, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal),
   -- 18: a constant
-  (Zig.Enc.encode (({ alloc := (⟨some 12, 0⟩ : Zig.Ptr), resize := (⟨some 13, 0⟩ : Zig.Ptr), remap := (⟨some 14, 0⟩ : Zig.Ptr), free := (⟨some 15, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal)] with arbitrary }
+  (Zig.Enc.encode (({ alloc := (⟨some 12, 0⟩ : Zig.Ptr), resize := (⟨some 13, 0⟩ : Zig.Ptr), remap := (⟨some 14, 0⟩ : Zig.Ptr), free := (⟨some 15, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
 
 /-- The spawn targets of the program. -/
 inductive Tgt where

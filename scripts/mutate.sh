@@ -793,9 +793,9 @@ if ! want_mutation e; then
 elif ! has_example variants; then
   echo "mutation (e): skipped (AIR2LEAN_EXAMPLES excludes variants)"
 else
-  sed -i.bak 's/else if v = 2 then Option.some .green else Option.none/else if v = 2 then Option.some .green else if v = 3 then Option.some .red else Option.none/' "$variants_gen"
+  sed -i.bak 's/(\.node \.nil 2 \.green \.nil)/(.node .nil 2 .green (.node .nil 3 .red .nil))/' "$variants_gen"
   rm -f "$variants_gen.bak"
-  grep -q 'if v = 3 then Option.some .red' "$variants_gen" || {
+  grep -q '(.node .nil 3 .red .nil)' "$variants_gen" || {
     echo "error: mutation (e): sed did not change Light.ofInt?" >&2
     exit 1
   }

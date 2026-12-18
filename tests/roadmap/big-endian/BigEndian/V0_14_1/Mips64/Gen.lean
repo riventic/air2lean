@@ -89,8 +89,10 @@ def UTag.toBits : UTag → BitVec 2
   | .h => (1 : BitVec 2)
   | .b => (2 : BitVec 2)
 
-def UTag.ofInt? (v : Int) : Option UTag :=
-  if v = 0 then Option.some .w else if v = 1 then Option.some .h else if v = 2 then Option.some .b else Option.none
+def UTag.tags : Zig.TagTree UTag :=
+  (.node (.node .nil 0 .w .nil) 1 .h (.node .nil 2 .b .nil))
+
+def UTag.ofInt? (v : Int) : Option UTag := Zig.TagTree.find? UTag.tags v
 
 def UTag.isNamed (_ : UTag) : Bool := true
 
@@ -99,8 +101,11 @@ instance : Zig.Packed UTag 2 where
   ofBits b := (UTag.ofInt? (Zig.val false b)).getD default
   valid b := (UTag.ofInt? (Zig.val false b)).isSome
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure byteOfF64Locals where
   v : Zig.Ptr
