@@ -335,6 +335,10 @@ structure Target where
 /-- The Zig versions with T04 probe records for both aarch64 profiles. -/
 def Target.aarch64Probed : List ZigVersion := [.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1]
 
+/-- Versions with native stage2_x86_64 Linux baseline records. A new
+version requires its own records before its AIR can qualify. -/
+def Target.x86Stage2Recorded : List ZigVersion := [.v0_15_2, .v0_16_0, .v0_17_1]
+
 /-- The qualified targets: 64-bit little endian (`ZigLean/Mem`), 64-bit big endian (s390x,
 mips64; `ZigLean/Endian.lean`) and 32-bit little endian (`ZigLean/Mem/Width.lean`). wasm32
 admits integer atomics up to its 32-bit `atomicBits` and rejects pointer atomics (`Check.lean`).
@@ -623,6 +627,22 @@ def intMulLowered (d : Dialect) (bits : Nat) : Bool :=
   match d.backendKind with
   | .x86_64 => d.version != .v0_14_1 || bits ≤ 64
   | .llvm | .legacy | .c | .wasm | .unrecorded => true
+
+/-- Whether Sema expands a safety-checked `@enumFromInt` to an exhaustive enum into an unchecked
+`bitcast` to the enum, `is_named_enum_value` of it and a safety check with the `invalidEnumValue`
+handler (`checkExpandedEnumCasts` then reads that cast as checked). Zig 0.14.1's
+`Sema.zirEnumFromInt` (`src/Sema.zig` 8867–8883) emits `intcast_safe` only for a backend with the
+feature `safety_checked_instructions` (`src/target.zig` `backendSupportsFeature`: LLVM only);
+otherwise it emits the `bitcast`, and the check only for a backend with `is_named_enum_value`
+(LLVM and the self-hosted x86_64 backend). So the expansion with its check is the self-hosted
+x86_64 backend's at 0.14.1. The C and wasm backends get the `bitcast` without a check, which
+stays `.illegal`. From 0.15.2 Sema always emits `intcast_safe`: the AIR export precedes the
+backend's Legalize pass (`expand_intcast_safe`, `src/Air/Legalize.zig`). An unrecorded backend
+or a legacy profile is not assumed to expand. -/
+def enumFromIntExpanded (d : Dialect) : Bool :=
+  match d.backendKind with
+  | .x86_64 => d.version == .v0_14_1
+  | .llvm | .legacy | .c | .wasm | .unrecorded => false
 
 /-- An aarch64 profile whose CPU features show an LLVM lowering (`affected`), that has no CPU
 features, or whose backend is not LLVM: such a profile cannot be classified and counts as affected

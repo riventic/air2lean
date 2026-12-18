@@ -296,6 +296,14 @@
         },
         {
           "path": "tests/roadmap/build-modes/stage2_rules.py",
+          "anchor": "def test_enum_from_int_expansion_checked"
+        },
+        {
+          "path": "tests/roadmap/build-modes/stage2_rules.py",
+          "anchor": "def test_enum_from_int_expansion_shape_only"
+        },
+        {
+          "path": "tests/roadmap/build-modes/stage2_rules.py",
           "anchor": "def test_wide_mul_rejected_at_0141"
         },
         {
@@ -371,7 +379,37 @@
           "category": "profile-selection"
         },
         {
+          "name": "enum-from-int-expansion-unchecked",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-from-int-expansion-any-backend",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-cast-check-of-any-cast",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-cast-any-handler-or-condition",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "enum-cast-check-anywhere-later",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
           "name": "wide-mul-0141-admitted",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "stage2-admitted-any-target",
           "path": "tests/roadmap/build-modes/mutations.py",
           "category": "profile-selection"
         },

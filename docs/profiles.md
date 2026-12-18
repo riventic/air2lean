@@ -57,7 +57,9 @@ explicit `--profile legacy-abi64-le`. Scripts that translate committed schema-11
 pass the flag; `scripts/project.py` passes it for a legacy manifest profile.
 
 Schema-12 profiles are admitted only for a qualified build mode and backend
-([build-modes.md](build-modes.md): `ReleaseSafe` with `stage2_llvm`). Other profiles need
+([build-modes.md](build-modes.md): `ReleaseSafe` with `stage2_llvm`; `ReleaseSafe` with
+`stage2_x86_64` at Zig 0.15.2, 0.16.0 and 0.17.1 on x86_64-linux-gnu at `-mcpu=baseline`,
+`BuildProfile.qualifiedBuilds`). Other profiles need
 `--allow-unqualified-build-mode`, which the generated header records as
 `"admission": "unqualified-build-mode"`. The opt-in admits only a backend that Zig names
 (`Target.zigBackends`); every backend-specific lowering is a selector of `Dialect` that matches
