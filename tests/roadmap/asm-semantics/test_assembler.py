@@ -24,6 +24,27 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(refused, {"p2": "end", "p3": "start"})
         self.assertEqual(compiler.call_args.args[-1], [units[0], units[3]])
 
+    def test_first_error_only_bounds_repeated_source(self):
+        units = [(f"p{i}", {}) for i in range(1024)]
+        bad = {name for name, _ in units[::3]}
+        rendered = 0
+
+        def build(*args):
+            nonlocal rendered
+            starts = dict(enumerate((name for name, _ in args[-1]), 1))
+            rendered += len(starts)
+            for line, name in starts.items():
+                if name in bad:
+                    error = f"probe.zig:{line}:1: error: refused"
+                    return subprocess.CompletedProcess([], 1, stderr=error), starts, "probe.zig", {}
+            return subprocess.CompletedProcess([], 0), starts, "probe.zig", dict.fromkeys(starts.values())
+
+        with patch.object(probe, "build", side_effect=build):
+            refused, decoded = probe.compile_groups(None, "zig", "0.17.1", "stage2_llvm", "baseline", [units])
+        self.assertEqual(set(refused), bad)
+        self.assertEqual(set(decoded), {name for name, _ in units} - bad)
+        self.assertLess(rendered, 16 * len(units))
+
     def test_require_both_markers_in_same_function(self):
         text = """0 <probe.p1>:
  0: int3

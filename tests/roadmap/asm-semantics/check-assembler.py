@@ -197,6 +197,19 @@ def compile_groups(disk: Disk, zig: str, version: str, backend: str, cpu: str, g
         if failing:
             refused.update(failing)
             pending = [g for g in ([u for u in g if u[0] not in failing] for g in pending) if g]
+            # Some backends stop after the first error. Retrying nearly the
+            # entire file for each refusal would render quadratic source.
+            # Bisect survivors by instance, even within a large shape. Keep
+            # singleton groups so crash handling cannot skip any survivor.
+            if len(starts) > 8 * len(failing):
+                survivors = [[u] for g in pending for u in g]
+                mid = len(survivors) // 2
+                decoded = {}
+                for part in (survivors[:mid], survivors[mid:]):
+                    r, d = compile_groups(disk, zig, version, backend, cpu, part)
+                    refused.update(r)
+                    decoded.update(d)
+                return refused, decoded
             continue
         if len(pending) == 1 and len(pending[0]) == 1:
             lines = result.stderr.strip().splitlines() or ["?"]
