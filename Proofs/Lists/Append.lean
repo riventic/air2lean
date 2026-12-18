@@ -147,7 +147,7 @@ abbrev hdrVal (ptr : Ptr) (len cap : BitVec 64) : array_list_Aligned_u32_null :=
   constructor
   · exact ⟨ptr, len⟩
   · exact cap
-  all_goals exact default
+  all_goals exact ⟨.unlocked⟩
 
 omit [Ext] in
 /-- The address of `ptr`'s block is known (the items pointer of a list without a buffer). -/
