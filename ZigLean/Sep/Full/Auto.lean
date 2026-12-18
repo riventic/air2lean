@@ -9786,9 +9786,13 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
         unless l.isEmpty do incomplete "segment not walked completely"
         left := left ++ l
       left := left ++ (← solveAll after)
+      -- A goal's existing witness can be fixed by the continuation, e.g.
+      -- a child resource in the ghost map. Never propagate a rule's own holes.
       for arg in args do
         let ai ← instantiateMVars arg
-        if ai.hasExprMVar && !(← isProp (← inferType arg)) then throwError "undetermined {ai}"
+        if ai.hasExprMVar && !(← isProp (← inferType arg)) then
+          let pending ← (← caches).wpWitnesses.get
+          unless (ai.collectMVars {}).result.all pending.contains do throwError "undetermined {ai}"
       Report.record g left "side_condition_not_proved" "rule_premise" (some x) (some r)
       pure (some (← instantiateMVars (mkAppN r args), qid?.isSome, Qr, conts, left))
     catch ex =>

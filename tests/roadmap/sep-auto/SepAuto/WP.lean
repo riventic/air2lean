@@ -275,10 +275,11 @@ theorem or_witness {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : Thread
 /-- The first conjunct fixes the constructor. Only the continuation fixes its payload,
 as when a protocol chooses a child's resource at a spawn. -/
 theorem nested_witness {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId)
-    (G : ThreadId → γ) (m : Mem) (n k : Nat) :
+    (G : ThreadId → γ) (m : Mem) (n k : Nat) (p : Ptr)
+    (hp : (ptrProject p (·.add 8)).run m = pure (p.add 8, m)) :
     P.WP t (pure ()) (fun _ G' m' d => ∃ v, (∃ i : Nat, v = some i) ∧
-      P.WP t (pure ()) (fun _ _ _ _ => v = some k) G' m' d) G m n := by
-  fsym
+      P.WP t (ConcM.liftMem (ptrProject p (·.add 8))) (fun _ _ _ _ => v = some k) G' m' d) G m n := by
+  fsym [WP.liftMem_pure hp rfl]
 
 -- A consumed payload may still be defaulted once the continuation is done.
 example {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId)
