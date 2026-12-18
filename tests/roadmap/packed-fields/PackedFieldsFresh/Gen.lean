@@ -79,13 +79,13 @@ structure Word where
 
 def Word.get_reg (u : Word) : Zig.Result (Reg) := Zig.PackedU.get (Reg) u.bytes
 
-def Word.modify_reg (g : Reg → Reg) (u : Word) : Word :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Reg) u.bytes)))⟩
+def Word.set_reg (v : Reg) (u : Word) : Word :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def Word.get_raw (u : Word) : Zig.Result (BitVec 24) := Zig.PackedU.get (BitVec 24) u.bytes
 
-def Word.modify_raw (g : BitVec 24 → BitVec 24) (u : Word) : Word :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 24) u.bytes)))⟩
+def Word.set_raw (v : BitVec 24) (u : Word) : Word :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed Word 24 where
   toBits u := Zig.PackedU.bitsOf 24 u.bytes.toArray

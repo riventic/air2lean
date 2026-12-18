@@ -97,14 +97,12 @@ model. check.sh runs each row over every schedule and environment choice of the 
 | a constant other than `Io.Group.init` | rejected | rejected |
 | the API only, also in a user struct or passed on (controls) | the native result | the native result |
 
-| Use (`future_handles.zig`, 0.16.0) | Both allocator models |
+| Use (`future_handles.zig`, 0.17.1 and 0.16.0) | Both allocator models |
 |---|---|
 | `@as(*const usize, @ptrCast(&f)).*`, its null test | `.unspecified` |
 | the record at that address `+ 8` | `.unspecified` |
 | a neighbouring field's `[*]u64` | `.unspecified` |
 | the API only, also in a user struct (controls) | the native result |
-
-On 0.17.1 `Io.async` is not qualified, so every function of `future_handles.zig` is rejected.
 
 ## Zig versions
 
@@ -130,7 +128,7 @@ the form of every unsupported type; it stays rejected with `type '…' is outsid
 | `handle_fields.zig`, `air-fields/<version>` | Fields of `mem.Allocator` and `Thread` handles (all four versions): rejected as values, translated as addresses and under `--allocator-model translated` |
 | `io_fields.zig`, `air-io-fields/<version>` | Fields of `Io` and `Io.Future` handles (0.17.1, 0.16.0) |
 | `group_handles.zig`, `air-group/<version>` | The bytes of an `Io.Group` (0.17.1, 0.16.0) |
-| `future_handles.zig`, `air-future/<version>` | The bytes of an `Io.Future`'s `any_future` (0.16.0; 0.17.1 rejected) |
+| `future_handles.zig`, `air-future/<version>` | The bytes of an `Io.Future`'s `any_future` (0.17.1, 0.16.0) |
 | `RunnerHandles.lean`, `RunnerGroup.lean`, `RunnerGroupTranslated.lean`, `RunnerFuture.lean` | The model runs of those rows, appended to the fresh translations by check.sh |
 | `Runner.lean`, `RunnerRecover.lean` | The model's transcript of `main`, appended to the fresh translations |
 | `expected.txt` | The transcript: the native lines, and `model` lines for the two `@alignCast` panics that would end the native run |
