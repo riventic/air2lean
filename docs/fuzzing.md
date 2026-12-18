@@ -399,6 +399,13 @@ Three programs are not translated, and two harness bugs were fixed before the ru
 Larger ranges are a manual command; CI runs `ext` seeds 0-2, the control and the committed
 reproducers.
 
+## Zig 0.17.1 campaign follow-up
+
+The earlier `core` run on p0 covered seeds 0–96. The remaining seeds 97–99 passed on
+the Mac at `19a400579`. All 100 `wide` seeds 0–99 passed on the Mac with the campaign
+started at `9680b8377`. The linked-list export change during that run affects only
+the `lang` arena cases. Neither run on the Mac had a missing result.
+
 ## Heavy differential run, `lang` profile
 
 `check.sh --campaign` on the x86_64-linux build hosts (arc, p0), each version's stock and patched
@@ -412,7 +419,7 @@ diagnostic of its class (below); no seed gave a native/model mismatch.
 | 0.17.1 | lang 400-499 | bc9673785, 12ca5271b | 97 | LB 405 453 499 | tuple 411 rerun ok (12ca5271b) |
 | 0.16.0 | lang 0-399 | d7364f46b, 12ca5271b | 395 | LB 56 102 268 293 300 | tuple 65 86 256 260 271 299 340 rerun ok (12ca5271b) |
 | 0.15.2 | lang 0-49 | fa97cec15 | 26 | FBA 24 | |
-| 0.15.2 | lang 50-99 | 4822af0cd | 38 | arena 50 61 62 91 92 94 95 97 98; tuple 65 86; LB 56 | arena: filter fixed at 6ac861299, the rerun is still owed; tuple 65 86: rerun owed on 0.15.2 |
+| 0.15.2 | lang 50-99 | 4822af0cd | 38 | arena 50 61 62 91 92 94 95 97 98; tuple 65 86; LB 56 | follow-up below |
 | 0.15.2 | ext 0-24 | fa97cec15 | 11 | FBA 14 | |
 | 0.15.2 | ext 25-49 | 4822af0cd | 25 | | |
 | 0.14.1 | lang 0-99 | fa97cec15, c89dc0000 | 54 | FBA 42; tuple 65 86; LB 56 | 16 (below) |
@@ -432,6 +439,19 @@ modelled on every version (#1146). The 0.14.1 rows were first run with the newes
 failures, except lang seed 16 (below), were reference deltas (`LEGACY_CHECKS`) and were rerun with
 the fixed reference. Seed 16 still fails the native stage on 0.14.1: the binary disagrees with the
 reference, not with the model.
+
+The follow-up selected seeds 50, 61, 62, 65, 86, 91, 92, 94, 95, 97 and 98.
+On 0.15.2, all 88 native and Lean outcomes agreed on the Mac. The generator at
+`7aeca27ef` includes the linked-list helpers in the arena export. The Zig sources and
+native drivers matched the first run byte for byte. The translator from #1171
+(`ca4f68a36`) accepts the recursive node type while still checking error storage.
+
+On 0.14.1 in a Linux ARM container on the Mac, all 88 native and Lean outcomes agreed.
+The nine arena cases used the generator at `7aeca27ef` and translator at `ca4f68a36`
+(#1171). The two tuple cases additionally used the normalization change from `95b866872`
+(#1204). The older compiler leaves unread field addresses based on a byte-valued
+placeholder for an allocation it resolved at compile time. The normalizer retains the
+byte and checks that no live instruction needs the removed addresses.
 
 0.14.1 lang seed 16, shrunk: `const sa: [1:0]u8 = .{x}` with a comptime-known `x`, then
 `sa[0..n :0]` with a run-time `n = 1`. The 0.14.1 binary panics `sentinelMismatch` (it reads a
