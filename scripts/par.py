@@ -257,10 +257,11 @@ class _Sampler(threading.Thread):
 
 def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | None = None,
         stats: list | None = None, order: list[int] | None = None,
-        mem_budget_mib: int | None = None, progress=None, adaptive=False) -> list[int]:
+        mem_budget_mib: int | None = None, progress=None, adaptive=False, wall_only=False) -> list[int]:
     """Run `jobs`, at most `max_workers` at once; return their exit statuses in job order. With
     `stats` (a list), set each finished job's {'status', 'elapsed_s', 'peak_rss_kib', 'busy_s'} in
-    job order (None for a job that did not finish).
+    job order (None for a job that did not finish). With wall_only, omit process sampling
+    and report just status and elapsed_s.
     `adaptive`: periodically resize dispatch within max_workers for separately guarded jobs.
     `progress`: optional text stream for live dispatch and completion events, independent
     of the ordered output. Counts cover finished jobs, including failures.
@@ -273,8 +274,9 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
     go on."""
     sampler = None
     if stats is not None:
-        sampler = _Sampler()
-        sampler.start()
+        if not wall_only:
+            sampler = _Sampler()
+            sampler.start()
         stats[:] = [None] * len(jobs)
     out = out or sys.stdout.buffer
     err = err or sys.stderr.buffer
@@ -459,9 +461,9 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
                 finished[index] = entry
                 event(index, entry.status)
                 reserved -= entry.job.mem_mib or 0
-                if sampler:
+                if stats is not None:
                     stats[index] = {'status': entry.status, 'elapsed_s': round(time.monotonic() - entry.started, 1),
-                                    **sampler.remove(entry.process.pid)}
+                                    **(sampler.remove(entry.process.pid) if sampler else {})}
         return statuses
     finally:
         if sampler:
