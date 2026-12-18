@@ -79,6 +79,13 @@ def check_libm(binary):
 def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
     check_libm(binary)
+    linked = copy.deepcopy(CURRENT)
+    linked["profile"].update(link_libc=True, link_mode="static")
+    run(binary, [linked], ["--assume-no-libc"], error="contradicts profile.link_libc")
+    linked["profile"]["link_libc"] = False
+    run(binary, [linked], ["--assume-no-libc"])
+    del linked["profile"]["link_libc"]
+    run(binary, [linked], ["--assume-no-libc"])
     run(binary, [CURRENT])
     # A schema-11 export records no profile: its ABI is an assumption the caller admits by name.
     run(binary, [LEGACY], error="has no target profile")

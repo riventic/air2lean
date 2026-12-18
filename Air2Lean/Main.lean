@@ -558,6 +558,8 @@ private def run (args : List String) : IO UInt32 := do
         match BuildProfile.checkProgram profiles a.profile a.allowUnqualified with
         | .error e => die e
         | .ok profile =>
+          if a.assumeNoLibc && profile.linkLibc == some true then
+            return ← die "--assume-no-libc contradicts profile.link_libc = true"
           if !a.registryTemplate || a.canonCertificate then
             if let .error e := checkAsmCpuFeatures funcs profile (a.asmCpuFeatures.getD []) then
               return ← die e

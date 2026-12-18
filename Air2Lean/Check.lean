@@ -1334,7 +1334,7 @@ def CheckCtx.checkFloatMod (cx : CheckCtx) (line : Nat) (op : Op) : Except Strin
 `@floor`/`@ceil`/`@trunc`/`@round` (`floorl`, …), `@min`/`@max` (`fminl`/`fmaxl`) and the
 division family other than `/` (`truncl`, `floorl`, `fmodl`, …). Linked with libc, these are
 libc's routines, not the compiler_rt ones that the model ports (before 0.16.0 their `@sqrt`
-differs). The profile records no `link_libc` fact, so only `--assume-no-libc` admits them. The
+differs). These operations still require the explicit `--assume-no-libc` admission. The
 opaque transcendentals (`sinl`, …) state nothing about either routine and stay admitted. -/
 def CheckCtx.checkLongDoubleCall (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let some d := cx.dialect | return
@@ -1351,8 +1351,8 @@ def CheckCtx.checkLongDoubleCall (cx : CheckCtx) (line : Nat) (op : Op) : Except
   if cx.laneTy? a == some (.float 128) then
     let why := if d.llvmLowered then
         "so the op calls a long double libm routine (sqrtl, fmal, floorl, …), which is \
-        compiler_rt's only in a program without libc, and the AIR profile records no link_libc \
-        fact; pass --assume-no-libc for a program linked without libc"
+        compiler_rt's only in a program without libc; pass --assume-no-libc for a program \
+        linked without libc"
       else s!"and only LLVM's lowering of the op is recorded, not backend '{d.backend}''s"
     cx.fail line s!"{what} on f128 is outside the {t.arch}-{t.os} model: f128 is this target's \
       c_longdouble, {why} (docs/floats.md §Targets)"
