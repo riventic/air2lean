@@ -56,15 +56,23 @@ retained_of() {
   if [ -f "$here/LangLongTail/$1-$2.lean" ]; then echo "$here/LangLongTail/$1-$2.lean"
   else echo "$here/LangLongTail/$1.lean"; fi
 }
-# Elaborate one version's translation (retained key $1) as LangLongTail.$2 in $work/$1/<version>;
-# print its LEAN_PATH.
+# Resolve the exact retained source once. The cache lasts only for this check:
+# one Lean command, base import path and build tree. Different retained files
+# or module names never share an olean, even if they have the same namespace.
+select_translation() {
+  retained=$(retained_of "$1" "$3")
+  module_dir="$work/compiled/${retained##*/}/$2"
+  path="$module_dir:$base_path"
+}
 elaborate() {
-  local key=$1 ns=$2 version=$3 dir="$work/$1/$3"
-  mkdir -p "$dir/LangLongTail"
-  cp "$(retained_of "$key" "$version")" "$dir/LangLongTail/$ns.lean"
-  LEAN_PATH="$dir:$base_path" "${lean_cmd[@]}" -R "$dir" -o "$dir/LangLongTail/$ns.olean" \
-    "$dir/LangLongTail/$ns.lean" >&2
-  echo "$dir:$base_path"
+  local module="$module_dir/LangLongTail/$1"
+  if [ -f "$module.olean" ]; then
+    cmp "$retained" "$module.lean"
+    return
+  fi
+  mkdir -p "$module_dir/LangLongTail"
+  cp "$retained" "$module.lean"
+  LEAN_PATH="$path" "${lean_cmd[@]}" -R "$module_dir" -o "$module.olean" "$module.lean" >&2
 }
 # <stem>.reject: `<version> <message>` lines, the versions whose export the translator must
 # reject (fail closed), with a fragment of the diagnostic.
@@ -112,9 +120,9 @@ for entry in "${fixtures[@]}"; do
     # shellcheck disable=SC2086 # extra holds whitespace-separated translator flags
     "$translator" "$here/air/$stem/$version" -o "$work/$key-$version.lean" \
       --namespace "$ns" --prefix "$module" $extra
-    retained=$(retained_of "$key" "$version")
+    select_translation "$key" "$ns" "$version"
     cmp <(tail -n +2 "$work/$key-$version.lean") <(tail -n +2 "$retained")
-    path=$(elaborate "$key" "$ns" "$version")
+    elaborate "$ns"
     model_args=()
     if [ "$key" = FloatLanesArray ]; then model_args=(--array); fi
     LEAN_PATH="$path" "${lean_cmd[@]}" --run "$here/Model$ns.lean" "$here/native/$stem-$version.txt" \
@@ -131,7 +139,8 @@ for entry in "${fixtures[@]}"; do
   if [ -f "$here/Proofs$key.lean" ]; then
     proved=0.16.0
     in_versions "$proved" || proved=${only_versions%% *}
-    LEAN_PATH="$work/$key/$proved:$base_path" "${lean_cmd[@]}" "$here/Proofs$key.lean"
+    select_translation "$key" "$ns" "$proved"
+    LEAN_PATH="$path" "${lean_cmd[@]}" "$here/Proofs$key.lean"
   fi
 done
 python3 "$here/test_cli.py" "$translator"
@@ -161,7 +170,8 @@ if [ "${1:-}" = --native ]; then
       (cd "$here" && "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} $args \
         "${root_src:-probe_$stem.zig}" $native_extra -femit-bin="$work/probe-$stem-$version")
       "$work/probe-$stem-$version" 2> "$work/$stem-$version.txt"
-      LEAN_PATH="$work/$key/$version:$base_path" "${lean_cmd[@]}" --run "$here/Model$ns.lean" \
+      select_translation "$key" "$ns" "$version"
+      LEAN_PATH="$path" "${lean_cmd[@]}" --run "$here/Model$ns.lean" \
         "$work/$stem-$version.txt"
       ran=1
     done
