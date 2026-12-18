@@ -292,6 +292,16 @@ class Passes(unittest.TestCase):
             (self.temp / "schedule.json").write_text("{}")
             self.assertEqual(fc.schedule(units, 5000, elastic=True)[1], [fc.GUARD.PROCESS_MIB] * 21)  # none measured
 
+    def test_dispatch_packs_whole_slots_and_leaves_the_base_held(self):
+        jobs = [fc.par.Job(str(i), ["true"]) for i in range(3)]
+        requests = [1024, 1025, 17000]
+        grant = {"budget_mib": 16383, "rss_mib": 1025}
+        self.assertEqual(fc.dispatch_budget(jobs, requests, grant), 13 * 1024)
+        self.assertEqual([j.mem_mib for j in jobs], [1024, 2048, 11 * 1024])
+        with mock.patch.object(fc.par, "memory_budget_mib", return_value=10000):
+            self.assertEqual(fc.dispatch_budget(jobs, requests, None), 8500)
+        self.assertEqual([j.mem_mib for j in jobs], requests)
+
     def test_a_unit_in_an_elastic_guard_is_a_sub_admission_charged_its_request(self):
         grant = {"lock": "/l/build.lock", "elastic": {"id": "e"}}
         with mock.patch.dict(os.environ, {fc.GUARD.INHERIT: json.dumps(grant)}):
