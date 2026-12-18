@@ -78,7 +78,7 @@ def fixture_pause():
         for _ in range(3):
             rows = subprocess.run(["ps", "-axo", "pid=,pgid=,stat=,command="],
                                   capture_output=True, text=True, check=True,
-                                  timeout=2, env={**os.environ, "LC_ALL": "C"})
+                                  timeout=guard.PS_TIMEOUT, env={**os.environ, "LC_ALL": "C"})
             groups = set()
             for line in rows.stdout.splitlines():
                 fields = line.split(None, 3)
@@ -1013,47 +1013,46 @@ else:
         self.assertTrue(report["drain_incomplete"])
         self.assertTrue(report["log_truncated"])
 
-    def fake_ps(self, hang_calls):
-        """A bin directory whose `ps` hangs on its first `hang_calls` calls (None: always), then runs the real one."""
+    def run_with_hung_ps(self, source, *options):
         bin_dir = self.root / "fakebin"
         bin_dir.mkdir(exist_ok=True)
-        counter = self.root / "ps-calls"
-        counter.write_text("")
-        real = subprocess.run(["/usr/bin/which", "ps"], capture_output=True, text=True).stdout.strip()
-        limit = "10**9" if hang_calls is None else str(hang_calls)
         script = bin_dir / "ps"
-        script.write_text(f'''#!{sys.executable}
-import os, sys, time
-c = {str(counter)!r}
-open(c, "a").write("x")
-if len(open(c).read()) <= {limit}:
-    time.sleep(30)
-os.execv({real!r}, ["ps"] + sys.argv[1:])
-''')
+        script.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(30)\n")
         script.chmod(0o755)
-        return bin_dir, counter
-
-    def run_with_ps(self, bin_dir, source, *options):
         args, report, log = self.command(source, *options)
         env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
         subprocess.run(args, capture_output=True, text=True, timeout=25, env=env)
         return json.loads(report.read_text())
 
     def test_one_slow_ps_sample_does_not_abort_the_build(self):
-        bin_dir, counter = self.fake_ps(1)
-        # A real ps on a loaded host takes well over 0.3 s (a second failed sample, 2026-12-08):
-        # the timeout leaves it seconds, and the workload outlives the hung first call.
-        report = self.run_with_ps(bin_dir, "import time; time.sleep(5)",
-                                  "--ps-timeout", "2", "--sample-stale", "30", "--timeout", "20")
+        # Inject exactly one timeout. Subsequent samples run real ps with
+        # the guard's normal deadline, even when other builds saturate the host.
+        released = self.root / "sampled"
+        args, _, _ = self.command(
+            f"import os, time\nwhile not os.path.exists({str(released)!r}): time.sleep(0.02)",
+            "--timeout", "30")
+        real = guard.processes
+        first = True
+
+        def sample(timeout):
+            nonlocal first
+            if first:
+                first = False
+                raise subprocess.TimeoutExpired("ps", timeout)
+            rows = real(timeout)
+            released.touch()
+            return rows
+
+        with mock.patch.object(guard, "processes", side_effect=sample):
+            report = guard.run(guard.parse_args(args[2:]))
         self.assertEqual((report["exit_code"], report["outcome"]), (0, "success"))
         self.assertEqual(report["failed_samples"], 1)
         self.assertGreater(report["samples"], 0)
 
     def test_ps_that_keeps_timing_out_aborts_after_the_stale_window(self):
-        bin_dir, counter = self.fake_ps(None)
         started = time.monotonic()
-        report = self.run_with_ps(bin_dir, "fixture_pause()",
-                                  "--ps-timeout", "0.2", "--sample-stale", "1", "--timeout", "20")
+        report = self.run_with_hung_ps("fixture_pause()",
+                                      "--ps-timeout", "0.2", "--sample-stale", "1", "--timeout", "20")
         self.assertEqual(report["samples"], 0)
         self.assertGreater(report["failed_samples"], 1)
         self.assertEqual(report["exit_code"], 70)
