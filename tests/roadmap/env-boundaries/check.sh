@@ -19,8 +19,11 @@ python3 -B scripts/fixture-exports.py check env-boundaries
 # OSK-01's clock reads are an instance of ENV-02's clock operation.
 "${lean_cmd[@]}" "$here/OsClock.lean"
 "$here/translate.sh" "$work"
-for ns in EnvStd15 EnvStd16 EnvStd17 EnvWriter16 EnvWriter17 EnvDiscard16 EnvDiscard17; do
-  "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean"
+# Every translated closure elaborates, with its ENV-03 bindings' evidence (x86_64- and
+# aarch64-linux; std I/O and writev/readv).
+for gen in "$work"/Env*/Gen.lean; do
+  ns=$(basename "$(dirname "$gen")")
+  "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$gen"
 done
 # The lemmas shared by the proofs of every version.
 "${lean_cmd[@]}" -R "$here" -o "$work/EnvStdIo.olean" "$here/EnvStdIo.lean"

@@ -152,7 +152,8 @@ class EnvBoundaryTests(unittest.TestCase):
                       self.run_check(lean=lean))
 
     def test_bound_primitive_rows_are_required(self):
-        self.assertEqual(bound_symbols(), ["os.linux.close", "os.linux.write", "os.linux.read"])
+        self.assertEqual(bound_symbols(), ["os.linux.close", "os.linux.write", "os.linux.read",
+                                           "os.linux.writev", "os.linux.readv"])
         doc = self.doc.replace("| `os.linux.read` |", "| `os.linux.pread` |")
         self.assertIn("bound primitive os.linux.read: no row in docs/env-boundaries.md#bound-primitives",
                       self.run_check(doc=doc))
