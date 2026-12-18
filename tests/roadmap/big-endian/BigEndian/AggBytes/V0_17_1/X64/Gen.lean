@@ -13,8 +13,10 @@ def UTag.toBits : UTag → BitVec 1
   | .a => (0 : BitVec 1)
   | .b => (1 : BitVec 1)
 
-def UTag.ofInt? (v : Int) : Option UTag :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+def UTag.tags : Zig.TagTree UTag :=
+  (.node (.node .nil 0 .a .nil) 1 .b .nil)
+
+def UTag.ofInt? (v : Int) : Option UTag := Zig.TagTree.find? UTag.tags v
 
 def UTag.isNamed (_ : UTag) : Bool := true
 

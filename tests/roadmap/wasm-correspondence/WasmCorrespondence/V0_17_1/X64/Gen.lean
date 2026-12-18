@@ -22,7 +22,7 @@ instance : Zig.Enc Event where
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The routine of this profile's transcendental functions (premise MTH-02). -/
-def libmImpl : Zig.LibmImpl := ⟨"0.17.1 x86_64-linux.5.10...7.2-musl musl x86_64 64bit,cmov,cx8,fxsr,idivq_to_divl,macrofusion,mmx,nopl,slow_3ops_lea,slow_incdec,sse,sse2,vzeroupper,x87"⟩
+def libmImpl : Zig.LibmImpl := ⟨"[\"0.17.1\",\"x86_64-linux.5.10...7.2-musl\",\"musl\",\"x86_64\",[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]"⟩
 
 structure addDuration__anon_416c8a64dc69Locals where
   deriving Inhabited

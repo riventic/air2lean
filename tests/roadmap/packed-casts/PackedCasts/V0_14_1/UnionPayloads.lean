@@ -13,8 +13,10 @@ def TS.toBits : TS → BitVec 16
   | .s => (0 : BitVec 16)
   | .z => (1 : BitVec 16)
 
-def TS.ofInt? (v : Int) : Option TS :=
-  if v = 0 then Option.some .s else if v = 1 then Option.some .z else Option.none
+def TS.tags : Zig.TagTree TS :=
+  (.node (.node .nil 0 .s .nil) 1 .z .nil)
+
+def TS.ofInt? (v : Int) : Option TS := Zig.TagTree.find? TS.tags v
 
 def TS.isNamed (_ : TS) : Bool := true
 
@@ -119,8 +121,10 @@ def UOptErrTag.toBits : UOptErrTag → BitVec 1
   | .o => (0 : BitVec 1)
   | .x => (1 : BitVec 1)
 
-def UOptErrTag.ofInt? (v : Int) : Option UOptErrTag :=
-  if v = 0 then Option.some .o else if v = 1 then Option.some .x else Option.none
+def UOptErrTag.tags : Zig.TagTree UOptErrTag :=
+  (.node (.node .nil 0 .o .nil) 1 .x .nil)
+
+def UOptErrTag.ofInt? (v : Int) : Option UOptErrTag := Zig.TagTree.find? UOptErrTag.tags v
 
 def UOptErrTag.isNamed (_ : UOptErrTag) : Bool := true
 
@@ -209,8 +213,10 @@ def UOptETag.toBits : UOptETag → BitVec 1
   | .o => (0 : BitVec 1)
   | .x => (1 : BitVec 1)
 
-def UOptETag.ofInt? (v : Int) : Option UOptETag :=
-  if v = 0 then Option.some .o else if v = 1 then Option.some .x else Option.none
+def UOptETag.tags : Zig.TagTree UOptETag :=
+  (.node (.node .nil 0 .o .nil) 1 .x .nil)
+
+def UOptETag.ofInt? (v : Int) : Option UOptETag := Zig.TagTree.find? UOptETag.tags v
 
 def UOptETag.isNamed (_ : UOptETag) : Bool := true
 
@@ -301,8 +307,10 @@ def TO.toBits : TO → BitVec 16
   | .x => (1 : BitVec 16)
   | .n => (2 : BitVec 16)
 
-def TO.ofInt? (v : Int) : Option TO :=
-  if v = 0 then Option.some .o else if v = 1 then Option.some .x else if v = 2 then Option.some .n else Option.none
+def TO.tags : Zig.TagTree TO :=
+  (.node (.node .nil 0 .o .nil) 1 .x (.node .nil 2 .n .nil))
+
+def TO.ofInt? (v : Int) : Option TO := Zig.TagTree.find? TO.tags v
 
 def TO.isNamed (_ : TO) : Bool := true
 
@@ -407,8 +415,10 @@ def UErrTag.toBits : UErrTag → BitVec 1
   | .u => (0 : BitVec 1)
   | .x => (1 : BitVec 1)
 
-def UErrTag.ofInt? (v : Int) : Option UErrTag :=
-  if v = 0 then Option.some .u else if v = 1 then Option.some .x else Option.none
+def UErrTag.tags : Zig.TagTree UErrTag :=
+  (.node (.node .nil 0 .u .nil) 1 .x .nil)
+
+def UErrTag.ofInt? (v : Int) : Option UErrTag := Zig.TagTree.find? UErrTag.tags v
 
 def UErrTag.isNamed (_ : UErrTag) : Bool := true
 
@@ -497,8 +507,10 @@ def TE.toBits : TE → BitVec 16
   | .e => (0 : BitVec 16)
   | .x => (1 : BitVec 16)
 
-def TE.ofInt? (v : Int) : Option TE :=
-  if v = 0 then Option.some .e else if v = 1 then Option.some .x else Option.none
+def TE.tags : Zig.TagTree TE :=
+  (.node (.node .nil 0 .e .nil) 1 .x .nil)
+
+def TE.ofInt? (v : Int) : Option TE := Zig.TagTree.find? TE.tags v
 
 def TE.isNamed (_ : TE) : Bool := true
 
@@ -587,8 +599,10 @@ def UAnyTag.toBits : UAnyTag → BitVec 1
   | .e => (0 : BitVec 1)
   | .x => (1 : BitVec 1)
 
-def UAnyTag.ofInt? (v : Int) : Option UAnyTag :=
-  if v = 0 then Option.some .e else if v = 1 then Option.some .x else Option.none
+def UAnyTag.tags : Zig.TagTree UAnyTag :=
+  (.node (.node .nil 0 .e .nil) 1 .x .nil)
+
+def UAnyTag.ofInt? (v : Int) : Option UAnyTag := Zig.TagTree.find? UAnyTag.tags v
 
 def UAnyTag.isNamed (_ : UAnyTag) : Bool := true
 
