@@ -1447,7 +1447,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
     s!"  refine execFunc_view program m {air} _ call {viewTerm} viewTy_{d}",
     s!"    (by simp only [roBody, roNested, roCases, roInst, argAt, {sourceSet}, view_{d}, viewTy_{d},",
     "      List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])",
-    s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d}",
+    s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m)",
     "  intro k items idx t hk ha",
     s!"  simp only [view_{d}] at hk"]
   for v in views do
