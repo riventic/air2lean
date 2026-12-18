@@ -317,7 +317,9 @@ machine overcommits memory and thrashes, and every build gets slower. Do not use
 
 The guard sets `LEAN_NUM_THREADS=1` (`--lean-threads N` sets N; proof receipts and the
 performance gate require 1), `AIR2LEAN_JOBS=1` (`--jobs N` sets N) and `AIR2LEAN_MEM_MIB` to the
-`--rss-mib` budget; `scripts/par.py` sizes its worker pool from the last two (see
+current memory limit. A sub-admission starts with `--charge-mib` and gets the larger
+`--rss-mib` only if retried at that bound. Other jobs use `--rss-mib` throughout.
+`scripts/par.py` sizes its worker pool from the last two variables (see
 [Parallel jobs](#parallel-jobs)). For a direct `zig build` command, it inserts
 `-j1` at a guaranteed build-option position, rejects conflicting build job counts
 and response files that could hide job options, and records both requested and
