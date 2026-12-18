@@ -280,13 +280,14 @@ Under emulated x86_64-linux (Docker `linux/amd64`, stock Zig 0.16.0 `x86_64-linu
 Zig 0.17.1. Stock 0.17.1 (ReleaseSafe, Debug, ReleaseFast) passed `lanes.zig`'s test and printed
 the same probe lines on x86_64-linux (Docker `linux/amd64`), and on aarch64-macos and
 aarch64-linux (a `linux/arm64` container; layout evidence only, ReleaseFast stays unqualified,
-[build-modes.md](build-modes.md)) except the two `f80x2` lines, the declared layout
-divergence of [aarch64-abi.md](aarch64-abi.md) §Zig 0.17.1 (an `f80` and a vector of it in memory
-are rejected there by the layout comparison of `checkMemTy`:
-`lang-long-tail/float_lanes_aarch64.reject`). 0.17.1 writes `&v[i]` as a `ptr_cast` of the vector
+[build-modes.md](build-modes.md)) except the two `f80x2` lines. At 0.17.1 AArch64
+stores each `f80` lane in a 16-byte cell. In Debug and ReleaseSafe the translator uses
+`Vec.stridedEnc` with alignment 8 and accesses the cell at byte `16 * i`
+([aarch64-abi.md](aarch64-abi.md), `lang-long-tail/float_lanes_aarch64`).
+0.17.1 writes `&v[i]` as a `ptr_cast` of the vector
 pointer to the lane pointer type, for every lane type; `Canon.laneElemPtrs` gives it 0.16.0's form,
 `ptr_elem_ptr` with the lane index, so one rule (`CheckCtx.lanePtr`, `Zig.loadLane`/`Zig.storeLane`)
-serves every version. The pointer type decides the model, whatever the lane: a lane pointer type
+serves every version of the packed layout. The pointer type decides the model: a lane pointer type
 (`vector_index`) is the vector's address with the lane in the type, the bit-pointer into the
 vector's integer; a plain `*T` is the element's address. Up to 0.16.0 `&v[i]` of a lane of a whole
 power-of-two number of bytes (`u8`, `u32`, `f64`) is a plain `*T`; 0.17.1 gives it the lane
@@ -295,7 +296,7 @@ host size '0'"), and `@intFromPtr(&v[1])` is the vector's address there
 (`lang-long-tail/lane_values.zig`: `u8`, `i16`, `u32`, `u64`, `u128`, `f32` and `f64` lane
 pointers as a parameter, a result, a struct field, a `const` lane and a constant, and the address
 offset, 0.14.1–0.17.1, native probes of the four stock compilers equal to the model). A store
-through a lane pointer of any lane is `Zig.storeLane`, which reads and writes the vector's whole
+through a packed lane pointer is `Zig.storeLane`, which reads and writes the vector's whole
 host bytes, so two threads that write different lanes of one vector through lane pointers race in
 the model (`.illegal`): a conservative over-approximation where the backend stores only the lane.
 

@@ -81,22 +81,8 @@ def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
     simp only [Thread_ResetEvent_wait, ThreadEventCode.waitOf, bind_assoc, pure_bind,
       Norm.ite_bind] <;> rfl, by rfl, by rfl⟩
 
-when_defined Thread_Futex_LinuxImpl_wake
-
-/-- **`Thread.ResetEvent` is an event** (`EventImpl`) in this program; Linux: the setter's wake
-is the library's (`LinuxWakeCode.swWake_wp` at the program's `Futex.linuxWake`). -/
+/-- The setter uses the OS-specific wake proof of the translated futex code. -/
 def resetEvent [Zig.Os.HasEnv] : EventImpl Tgt :=
-  eventCode.impl fun hE hcost => Futex.linuxWake.swWake_wp hE hcost
-
-end_when
-
-when_defined Thread_Futex_DarwinImpl_wake
-
-/-- **`Thread.ResetEvent` is an event** (`EventImpl`) in this program; macOS: the setter's wake
-is the library's (`DarwinWakeCode.swWake_wp` at the program's `Futex.darwinWake`). -/
-def resetEvent [Zig.Os.HasEnv] : EventImpl Tgt :=
-  eventCode.impl fun hE hcost => Futex.darwinWake.swWake_wp hE hcost
-
-end_when
+  eventCode.impl fun hE hcost => Futex.wakeCode.swWake_wp hE hcost
 
 end Threadsync
