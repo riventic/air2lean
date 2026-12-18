@@ -42,7 +42,7 @@
  "src": {
   "file": "agg_bytes.zig",
   "module": "agg_bytes",
-  "decl_line": 56
+  "decl_line": 57
  },
  "params": [
   0,

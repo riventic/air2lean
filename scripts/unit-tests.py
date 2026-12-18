@@ -63,6 +63,7 @@ LAKE = 'starts lake'
 BUILT = 'uses build outputs or a compiler when it finds them'
 OUTSIDE = {
     'tests/roadmap/aarch64-abi/test_cpu.py': LAKE,
+    'tests/roadmap/aarch64-abi/test_float_align.py': SELF_TEST,
     'tests/roadmap/aarch64-abi/test_float_atomics.py': SELF_TEST,
     'tests/roadmap/aarch64-abi/test_futex.py': LAKE,
     'tests/roadmap/aarch64-abi/test_mul_add.py': SELF_TEST,
@@ -118,6 +119,7 @@ OUTSIDE = {
     'tests/roadmap/theorem-universe/test_universe.py': LAKE,
     'tests/roadmap/thread-locals/test_cli.py': ARGUMENT,
     'tests/roadmap/try-pointers/test_compiler_qualification.py': BUILT,
+    'tests/roadmap/tuple-memory/test_cli.py': ARGUMENT,
     'tests/roadmap/undef-operands/test_cli.py': ARGUMENT,
     'tests/roadmap/union-bases/test_cli.py': ARGUMENT,
     'tests/roadmap/vector-layouts/test_lane_reads.py': ARGUMENT,

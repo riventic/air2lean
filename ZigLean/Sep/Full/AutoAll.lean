@@ -28,6 +28,7 @@ import ZigLean.Sep.Full.ResetLedger
 import ZigLean.Sep.Full.OsFutex
 import ZigLean.Sep.Full.TSum
 import ZigLean.Sep.Full.ListSeg
+import ZigLean.Sep.Full.MapIface
 import ZigLean.VecMem
 import ZigLean.ReprCast
 import ZigLean.Sep.Full.WPSolo

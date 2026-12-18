@@ -187,6 +187,9 @@ def main (args : List String) : IO Unit := do
     "known panic handler rejected"
   require (panicErrorFor? "debug.FullPanic((function 'defaultPanic')).shiftRhsTooBig" == some ".overflow")
     "shift-count panic handler not mapped like shlOverflow/shrOverflow"
+  for m in ["castTruncatedData", "negativeToUnsigned"] do
+    require (panicErrorFor? s!"debug.FullPanic((function 'defaultPanic')).{m}" == some ".overflow")
+      s!"Zig 0.14 @intCast panic handler {m} not mapped like integerOutOfBounds"
   require (panicErrorFor? "debug.defaultPanic" == some ".panic")
     "exact standard default panic handler rejected"
   let defaultPanic ← accept (file "defaultPanic" #[intTy 8, nrTy] #[] 0
