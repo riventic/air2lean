@@ -76,7 +76,11 @@ class Passes(unittest.TestCase):
             out = self.hidden / "out"
             return {"worktree": ["/w", [["src/input", (self.hidden / "input").read_text()],
                                         [".lake/out", out.read_text() if out.exists() else None]], "g"]}
-        for patch in (mock.patch.object(fc, "discover", lambda tree: [dict(self.unit)]),
+        # A concurrent local build must not change this synthetic checkout. The race
+        # tests below install their own real compiled files under the temporary root.
+        for patch in (mock.patch.object(fc, "Tree", return_value=object()),
+                      mock.patch.object(fc, "SHARED", (self.temp / "build",)),
+                      mock.patch.object(fc, "discover", lambda tree: [dict(self.unit)]),
                       mock.patch.object(fc, "resolve", no_toolchain),
                       mock.patch.object(fc, "run_inputs", inputs),
                       mock.patch.object(fc, "PASSES", self.temp / "passes"),
