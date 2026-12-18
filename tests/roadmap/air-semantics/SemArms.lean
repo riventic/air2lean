@@ -1621,6 +1621,15 @@ def unPI8 : TyId := un0 16
 def unT2 : TyId := un0 17
 def unP2 : TyId := un0 18
 def unPP2 : TyId := un0 19
+def unWE : TyId := un0 20
+def unPUn : TyId := un0 21
+def unPPUn : TyId := un0 22
+def unPWE : TyId := un0 23
+def unSU : TyId := un0 24
+def unNib : TyId := un0 25
+def unU16 : TyId := un0 26
+def unH : TyId := un0 27
+def unPNib : TyId := un0 28
 
 def unTypes : Array Ty := #[
   .enum "UTag" tU8 true #[("a", 0), ("b", 1), ("c", 2)],
@@ -1633,7 +1642,12 @@ def unTypes : Array Ty := #[
   .union "E" "extern" none #[("i", tU32), ("b", tU8)], .ptr "one" false unE,
   .union "Pk" "packed" none #[("r", tU8), ("s", tI8)], .ptr "one" false unPk, .ptr "one" false tI8,
   .enum "T2" pkU2 true #[("a", 0), ("b", 1)], .union "P2" "auto" (some unT2) #[("a", tU8), ("b", tU8)],
-  .ptr "one" false unP2]
+  .ptr "one" false unP2,
+  .struct "WE" "extern" #[("lo", tU32), ("hi", tU32)],
+  .union "PU" "extern" none #[("p", tPU8), ("w", unWE)], .ptr "one" false unPUn, .ptr "one" false unWE,
+  .union "SU" "extern" none #[("s", tSlice)],
+  .union "Nib" "packed" none #[("u", pkU4), ("t", pkI3)], .int false 16,
+  .union "H" "packed" none #[("h", unU16), ("b", tU8)], .ptr "one" false unNib]
 
 def unLayouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 8, align := some 4 }, ptrLayout 4, ptrLayout 4,
@@ -1641,7 +1655,10 @@ def unLayouts : Array Layout := #[
   { size := some 4, align := some 4 }, ptrLayout 4, { size := some 1, align := some 1 },
   { size := some 2, align := some 1 }, { size := some 4, align := some 4 }, ptrLayout 4,
   { size := some 1, align := some 1 }, ptrLayout 1, ptrLayout 1, { size := some 1, align := some 1 },
-  { size := some 2, align := some 1 }, ptrLayout 1]
+  { size := some 2, align := some 1 }, ptrLayout 1,
+  { size := some 8, align := some 4, offsets := #[0, 4] }, { size := some 8, align := some 8 },
+  ptrLayout 8, ptrLayout 4, { size := some 16, align := some 8 }, { size := some 1, align := some 1 },
+  { size := some 2, align := some 2 }, { size := some 2, align := some 2 }, ptrLayout 1]
 
 def ufn (params : Array TyId) (body : Array Inst) : Func :=
   { fn params body with types := types ++ pkTypes ++ unTypes, layouts := layouts ++ pkLayouts ++ unLayouts }
@@ -1667,7 +1684,7 @@ def unionChecks : List Check := [
     [uv 0 (u32 7)] .illegal,
   stuckOn "union.field.past" (ufn #[unU] #[⟨1, tU8, .structFieldVal (.inst 0) 5⟩, ret 2 (.inst 1)])
     [uv 0 (u32 7)],
-  -- An `extern` union has no value here: no argument of its type.
+  -- An `extern` union's value is its bytes, not fields.
   stuckOn "union.arg.extern" (ufn #[unE] #[ret 1 (.inst 0)]) [.ofList [u32 1, u8 2]],
   good "union.const" (ufn #[] #[ret 0 (.unionVal unU 1 (.int tU8 5))]) [] (uv 1 (u8 5)),
   -- An argument is a named tag and a payload of its field's type.
@@ -1718,6 +1735,99 @@ def unionChecks : List Check := [
   ⟨"union.extern.set.tag", withBytes fun p => exec (ufn #[unPE] #[⟨1, tVoid, .setUnionTag (.inst 0)
     (.enumTag unTag 1)⟩, ⟨2, unPU8, .fieldPtr (.inst 0) 1⟩, load 3 tU8 2, ret 4 (.inst 3)]) [.ptr p],
     .val (u8 10)⟩]
+
+/-! ## `extern` and `packed` union values
+
+A value is its bytes (`Value.bytes`). `WE = extern struct { lo: u32, hi: u32 }`, `PU = extern
+union { p: *u8, w: WE }`, `SU = extern union { s: []u8 }` (no Zig type: a slice field),
+`Nib = packed union { u: u4, t: i3 }` (4 bits) and `H = packed union { h: u16, b: u8 }`. -/
+
+/-- The bytes `xs`, each defined. -/
+def ib (xs : List Nat) : Value := .bytes (xs.map fun n => Zig.Byte.int (BitVec.ofNat 8 n)).toArray
+
+def bigEndian : Dialect := { llvm .v0_17_1 with endian := .big }
+
+/-- `u = PU{ .p = p }` in a stack local, then `u.w.lo = 0` through field pointers, then `rest`
+(ids from 8) with the local's pointer at 3. -/
+def puWrite (rest : Array Inst) : Func :=
+  ufn #[tPU8] (#[⟨1, unPUn, .unionInit 0 (.inst 0)⟩, ⟨2, unPPUn, .alloc⟩,
+    ⟨3, unPPUn, .bitcast false (.inst 2)⟩, store 4 3 (.inst 1), ⟨5, unPWE, .fieldPtr (.inst 3) 1⟩,
+    ⟨6, unPU32, .fieldPtr (.inst 5) 0⟩, store 7 6 (.int tU32 0)] ++ rest)
+
+/-- The run of `f` on the pointer to `withBytes`'s bytes, compared with `want p`. -/
+def onPtrIs (name : String) (f : Func) (want : Zig.Ptr → Value) : Check :=
+  ⟨name, withBytes fun p => do pure (.bool (decide ((← exec f [.ptr p]) = want p))), .val (.bool true)⟩
+
+def rawUnionChecks : List Check := [
+  -- `extern`: `union_init` writes the field's bytes, the rest undefined.
+  good "union.extern.init" (ufn #[tU32] #[⟨1, unE, .unionInit 0 (.inst 0)⟩, ret 2 (.inst 1)]) [u32 7]
+    (ib [7, 0, 0, 0]),
+  good "union.extern.init.short" (ufn #[tU8] #[⟨1, unE, .unionInit 1 (.inst 0)⟩, ret 2 (.inst 1)])
+    [u8 7] (.bytes #[.int 7, .undef, .undef, .undef]),
+  stuckOn "union.extern.init.mistyped" (ufn #[tU8] #[⟨1, unE, .unionInit 0 (.inst 0)⟩, ret 2 (.inst 1)])
+    [u8 7],
+  good "union.extern.const" (ufn #[] #[ret 0 (.unionVal unE 0 (.int tU32 7))]) [] (ib [7, 0, 0, 0]),
+  -- A field read decodes the first bytes; an undefined one is `.unspecified`, never a value.
+  good "union.extern.field" (ufn #[unE] #[⟨1, tU32, .structFieldVal (.inst 0) 0⟩, ret 2 (.inst 1)])
+    [ib [1, 2, 3, 4]] (u32 0x04030201),
+  good "union.extern.field.byte" (ufn #[unE] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)])
+    [ib [1, 2, 3, 4]] (u8 1),
+  bad "union.extern.field.undef" (ufn #[tU8] #[⟨1, unE, .unionInit 1 (.inst 0)⟩,
+    ⟨2, tU32, .structFieldVal (.inst 1) 0⟩, ret 3 (.inst 2)]) [u8 7] .unspecified,
+  -- An argument is as many bytes as the union's size.
+  good "union.extern.arg" (ufn #[unE] #[ret 1 (.inst 0)]) [ib [1, 2, 3, 4]] (ib [1, 2, 3, 4]),
+  stuckOn "union.extern.arg.size" (ufn #[unE] #[ret 1 (.inst 0)]) [ib [1, 2]],
+  -- In memory the bytes as they are; a field write keeps the other bytes.
+  good "union.extern.mem.round.trip" (onU unE unPE #[load 4 unE 2, ret 5 (.inst 4)]) [ib [1, 2, 3, 4]]
+    (ib [1, 2, 3, 4]),
+  good "union.extern.mem.write.keeps" (onU unE unPE #[⟨4, unPU8, .fieldPtr (.inst 2) 1⟩,
+    store 5 4 (cU8 9), load 6 unE 2, ret 7 (.inst 6)]) [ib [1, 2, 3, 4]] (ib [9, 2, 3, 4]),
+  good "union.extern.mem.bigendian" { onU unE unPE #[load 4 unE 2, ret 5 (.inst 4)] with
+    dialect := bigEndian } [ib [1, 2, 3, 4]] (ib [1, 2, 3, 4]),
+  -- A pointer's bytes: a field read of the pointer reads it back.
+  onPtrIs "union.extern.ptr" (ufn #[tPU8] #[⟨1, unPUn, .unionInit 0 (.inst 0)⟩,
+    ⟨2, tPU8, .structFieldVal (.inst 1) 0⟩, ret 3 (.inst 2)]) .ptr,
+  -- `u.w.lo = 0` over a pointer keeps the pointer's other bytes (`Emit.lean`'s field write once
+  -- made them 0), and `u.w` read as integers is `.unspecified`, never `hi == 0`.
+  onPtrIs "union.extern.ptr.write.keeps" (puWrite #[load 8 unPUn 3, ret 9 (.inst 8)]) fun p =>
+    .bytes #[.int 0, .int 0, .int 0, .int 0, .ptrFrag p 4, .ptrFrag p 5, .ptrFrag p 6, .ptrFrag p 7],
+  ⟨"union.extern.ptr.write.hi", withBytes fun p => exec (puWrite #[load 8 unPUn 3,
+    ⟨9, unWE, .structFieldVal (.inst 8) 1⟩, ⟨10, tU32, .structFieldVal (.inst 9) 1⟩, ret 11 (.inst 10)])
+    [.ptr p], .err .unspecified⟩,
+  -- A field with a slice (no Zig type) and a field of an `extern` union at a target without the
+  -- memory dictionaries: stuck.
+  ⟨"union.extern.slice", withBytes fun p => exec (ufn #[tSlice] #[⟨1, unSU, .unionInit 0 (.inst 0)⟩,
+    ret 2 (.inst 1)]) [whole p], .stuck⟩,
+  stuckOn "union.extern.field.bigendian" { ufn #[unE] #[⟨1, tU32, .structFieldVal (.inst 0) 0⟩,
+    ret 2 (.inst 1)] with dialect := bigEndian } [ib [1, 2, 3, 4]],
+  -- `packed`: every field is the low bits of the backing integer.
+  good "union.packed.init" (ufn #[pkU4] #[⟨1, unNib, .unionInit 0 (.inst 0)⟩, ret 2 (.inst 1)])
+    [pkInt 4 5] (.bytes #[.part 4 5]),
+  good "union.packed.const" (ufn #[] #[ret 0 (.unionVal unNib 0 (.int pkU4 5))]) [] (.bytes #[.part 4 5]),
+  good "union.packed.const.bits" (ufn #[] #[ret 0 (.int unNib 9)]) [] (.bytes #[.part 4 9]),
+  good "union.packed.field" (ufn #[unNib] #[⟨1, pkU4, .structFieldVal (.inst 0) 0⟩, ret 2 (.inst 1)])
+    [ib [0xA5]] (pkInt 4 5),
+  good "union.packed.field.signed" (ufn #[unNib] #[⟨1, pkI3, .structFieldVal (.inst 0) 1⟩,
+    ret 2 (.inst 1)]) [ib [0xA5]] (.int true 3 (BitVec.ofInt 3 (-3))),
+  bad "union.packed.field.undef" (ufn #[pkI3] #[⟨1, unNib, .unionInit 1 (.inst 0)⟩,
+    ⟨2, pkU4, .structFieldVal (.inst 1) 0⟩, ret 3 (.inst 2)]) [.int true 3 1] .unspecified,
+  good "union.packed.bitcast.to.int" (ufn #[unNib] #[⟨1, pkU4, .bitcast false (.inst 0)⟩, ret 2 (.inst 1)])
+    [ib [0x35]] (pkInt 4 5),
+  good "union.packed.bitcast.from.int" (ufn #[pkU4] #[⟨1, unNib, .bitcast false (.inst 0)⟩,
+    ret 2 (.inst 1)]) [pkInt 4 9] (.bytes #[.part 4 9]),
+  good "union.packed.eq" (ufn #[unNib, unNib] #[⟨2, tBool, .cmp .eq (.inst 0) (.inst 1)⟩, ret 3 (.inst 2)])
+    [ib [0x15], ib [0x25]] (.bool true),
+  bad "union.packed.eq.undef" (ufn #[unNib, unNib] #[⟨2, tBool, .cmp .eq (.inst 0) (.inst 1)⟩,
+    ret 3 (.inst 2)]) [.bytes #[.part 3 1], ib [1]] .unspecified,
+  good "union.packed.mem.round.trip" (onU unNib unPNib #[load 4 unNib 2, ret 5 (.inst 4)])
+    [.bytes #[.part 4 5]] (.bytes #[.part 4 5]),
+  -- The low bits are the backing integer's: its first byte little-endian, its last big-endian.
+  good "union.packed.field.little" (ufn #[unH] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)])
+    [ib [0x12, 0x34]] (u8 0x12),
+  good "union.packed.field.big" { ufn #[unH] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)]
+    with dialect := bigEndian } [ib [0x12, 0x34]] (u8 0x34),
+  good "union.packed.init.big" { ufn #[tU8] #[⟨1, unH, .unionInit 1 (.inst 0)⟩, ret 2 (.inst 1)]
+    with dialect := bigEndian } [u8 7] (.bytes #[.undef, .int 7])]
 
 /-! ## Pointer optionals and optionals in memory -/
 
@@ -1914,6 +2024,11 @@ def globalCheck (name : String) (gs : Array Global) (body : Array Inst) (want : 
   ⟨name, execG (fnG gs body), want⟩
 
 def globalChecks : List Check := [
+  -- An extern union copies all fragments of a read-only global pointer.
+  ⟨"global.const.union-roundtrip", execG { ufn #[]
+    #[⟨0, unPUn, .unionInit 0 (gptr tPU8 0)⟩, ⟨1, tPU8, .structFieldVal (.inst 0) 0⟩,
+      load 2 tU8 1, ret 3 (.inst 2)] with globals := #[gNamed "g" true tU8 (some (cU8 7))] },
+    .val (u8 7)⟩,
   -- A `var` holds its initial value, takes a store, and keeps it.
   globalCheck "global.var.load" #[gNamed "g" false tU32 (some (.int tU32 7))]
     #[⟨0, tU32, .load (gptr tPU32 0)⟩, ret 1 (.inst 0)] (.val (u32 7)),
@@ -1985,7 +2100,7 @@ def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ vecChecks ++ globalChecks ++
-  unionChecks
+  unionChecks ++ rawUnionChecks
 
 /-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
