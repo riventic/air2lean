@@ -210,6 +210,29 @@ class Run(Repo):
         self.assertEqual(fx.run(out, ["A.Main:A.main"]), 1)
 
 
+class RuntimeCommand(unittest.TestCase):
+    def test_child_status_and_arguments(self):
+        fx.scripts_on_path()
+        with without_cache(), mock.patch("assumptions.runtime_run", contextlib.nullcontext), \
+                mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 7)) as run:
+            self.assertEqual(fx.main(["with-runtime", "bash", "check.sh", "--write"]), 7)
+            run.assert_called_once_with(["bash", "check.sh", "--write"])
+
+    def test_changed_runtime_overrides_success(self):
+        @contextlib.contextmanager
+        def changed():
+            yield
+            raise ValueError("toolchain runtime changed")
+
+        fx.scripts_on_path()
+        errors = io.StringIO()
+        with without_cache(), mock.patch("assumptions.runtime_run", changed), \
+                mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), \
+                contextlib.redirect_stderr(errors):
+            self.assertEqual(fx.main(["with-runtime", "bash", "check.sh"]), 1)
+        self.assertIn("toolchain runtime changed", errors.getvalue())
+
+
 class Audit(unittest.TestCase):
     """Controls of `fixtures.py audit` against this repository's extractor (tools.Assurance,
     built by scripts/assumptions.py): a Lake-built module with a `sorry` or a non-standard axiom
