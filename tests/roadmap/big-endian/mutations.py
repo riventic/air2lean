@@ -8,8 +8,8 @@ cap, a padding encoding):
 
 * `BigEndian/V0_17_1/S390x/Gen.lean` (`big_endian.zig`): a bit-pointer access with the
   little-endian order, or the big-endian instances not opened (every memory encoding
-  little-endian under the s390x profile). `BigEndian.Proofs` (`fieldFromBytes_orders_0_17`,
-  `setFieldBytes_orders_0_17`, `externToBytes_orders_0_17`) fails on it;
+  little-endian under the s390x profile). `BigEndian.V0_17_1.Proofs` (`fieldFromBytes_orders`,
+  `setFieldBytes_orders`, `externToBytes_orders`) fails on it;
 * `BigEndian/PackedBits/V0_17_1/S390x/Gen.lean` (`packed_bits.zig`): a packed union read, or its
   bits, at the little-endian order, or a packed struct with a float field encoded at it.
   `BigEndian.PackedBits.V0_17_1.Proofs` (`union_s390x`, `struct_s390x`, `nested_s390x`) fails;
@@ -48,7 +48,7 @@ LANES = "BigEndian/VectorLanes/V0_17_1/S390x/Gen.lean"
 WIDE = "BigEndian/WideAlign/V0_17_1/S390x/Gen.lean"
 AGG = "BigEndian/AggBytes/V0_17_1/S390x/Gen.lean"
 F80 = "BigEndian/F80/V0_17_1/S390x/Gen.lean"
-PROOFS = {GEN: "BigEndian.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
+PROOFS = {GEN: "BigEndian.V0_17_1.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
           LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs",
           AGG: "BigEndian.AggBytes.V0_17_1.Proofs", F80: "BigEndian.F80.V0_17_1.Proofs"}
 
