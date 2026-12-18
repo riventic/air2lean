@@ -28,8 +28,11 @@ instance : Zig.Enc AzBox where
   encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.tag), (4, (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.Enc.encode v.p))]
   decode bs := do pure { tag := ← Zig.Enc.decodeAt bs 0, p := ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.Enc.decodeAt bs 4) }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure azAddrLocals where
   deriving Inhabited

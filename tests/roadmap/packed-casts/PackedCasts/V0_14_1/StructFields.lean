@@ -24,8 +24,10 @@ def UStructTag.toBits : UStructTag → BitVec 1
   | .s => (0 : BitVec 1)
   | .x => (1 : BitVec 1)
 
-def UStructTag.ofInt? (v : Int) : Option UStructTag :=
-  if v = 0 then Option.some .s else if v = 1 then Option.some .x else Option.none
+def UStructTag.tags : Zig.TagTree UStructTag :=
+  (.node (.node .nil 0 .s .nil) 1 .x .nil)
+
+def UStructTag.ofInt? (v : Int) : Option UStructTag := Zig.TagTree.find? UStructTag.tags v
 
 def UStructTag.isNamed (_ : UStructTag) : Bool := true
 
@@ -119,8 +121,10 @@ def UTag.toBits : UTag → BitVec 1
   | .a => (0 : BitVec 1)
   | .b => (1 : BitVec 1)
 
-def UTag.ofInt? (v : Int) : Option UTag :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+def UTag.tags : Zig.TagTree UTag :=
+  (.node (.node .nil 0 .a .nil) 1 .b .nil)
+
+def UTag.ofInt? (v : Int) : Option UTag := Zig.TagTree.find? UTag.tags v
 
 def UTag.isNamed (_ : UTag) : Bool := true
 

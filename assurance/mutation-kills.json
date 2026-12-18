@@ -3662,6 +3662,20 @@
       },
       "block_sha256": "f3b9f32f9dab236645ce525c6a852ec32c4c4fb0c85c258d1ae6de3efbebd7b1"
     },
+    "tests/roadmap/emit-large/enum_mutants.sh#tag-tree-item-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/emit-large/check.sh"
+      },
+      "block_sha256": "fb700f38caa21ed5478ae40b26b0717355e914edf190ded1929d26eab37a2a2b"
+    },
+    "tests/roadmap/emit-large/enum_mutants.sh#tag-tree-node-misplaced": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/emit-large/check.sh"
+      },
+      "block_sha256": "fb700f38caa21ed5478ae40b26b0717355e914edf190ded1929d26eab37a2a2b"
+    },
     "tests/roadmap/emit-large/mutants.sh#prefix-resume-order": {
       "killed_by": {
         "kind": "check",

@@ -18,7 +18,11 @@ def Level.toBits (e : Level) : BitVec 16 := e.bits
 def Level.ofInt? (v : Int) : Option Level :=
   if 0 ≤ v ∧ v ≤ 65535 then Option.some ⟨BitVec.ofInt 16 v⟩ else Option.none
 
-def Level.isNamed (e : Level) : Bool := e.bits == (1 : BitVec 16) || e.bits == (4660 : BitVec 16)
+def Level.tags : Zig.TagTree Level :=
+  (.node (.node .nil 1 .low .nil) 4660 .high .nil)
+
+def Level.isNamed (e : Level) : Bool :=
+  (Zig.TagTree.find? Level.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed Level 16 where
   toBits := Level.toBits
@@ -35,8 +39,10 @@ def Color.toBits : Color → BitVec 2
   | .green => (1 : BitVec 2)
   | .blue => (2 : BitVec 2)
 
-def Color.ofInt? (v : Int) : Option Color :=
-  if v = 0 then Option.some .red else if v = 1 then Option.some .green else if v = 2 then Option.some .blue else Option.none
+def Color.tags : Zig.TagTree Color :=
+  (.node (.node .nil 0 .red .nil) 1 .green (.node .nil 2 .blue .nil))
+
+def Color.ofInt? (v : Int) : Option Color := Zig.TagTree.find? Color.tags v
 
 def Color.isNamed (_ : Color) : Bool := true
 
@@ -48,8 +54,8 @@ instance : Zig.Packed Color 2 where
 /-- The compilation's error numbering (the exporter's `error-table.air2lean`): code `i + 1` is `errorTable[i]`. -/
 def errorTable : Array Zig.ErrName := #["Empty", "TooLong", "DiskQuota", "FileTooBig", "InputOutput", "NoSpaceLeft", "DeviceBusy", "InvalidArgument", "AccessDenied", "BrokenPipe", "SystemResources", "OperationAborted", "NotOpenForWriting", "LockViolation", "WouldBlock", "ConnectionResetByPeer", "ProcessNotFound", "NoDevice", "Unexpected", "MissingDebugInfo", "UnsupportedOperatingSystem", "InvalidDebugInfo", "Found", "OutOfMemory", "SharingViolation", "PathAlreadyExists", "FileNotFound", "PipeBusy", "NameTooLong", "InvalidUtf8", "InvalidWtf8", "BadPathName", "NetworkNotFound", "AntivirusInterference", "SymLinkLoop", "ProcessFdQuotaExceeded", "SystemFdQuotaExceeded", "IsDir", "NotDir", "FileLocksNotSupported", "FileBusy", "NotSupported", "FileSystem", "NotLink", "UnrecognizedVolume", "PermissionDenied", "UnknownName", "Unseekable", "MemoryMappingNotSupported", "LockedMemoryLimitExceeded", "MappingAlreadyExists", "InvalidElfMagic", "InvalidElfVersion", "InvalidElfEndian", "UnimplementedDwarfForeignEndian", "Overflow", "EndOfBuffer", "InvalidBuffer", "InvalidAddrSize", "PointerBaseNotSpecified", "NonNativeIndirection", "PointerOverflow", "UnsupportedAddrSize", "UnsupportedDwarfVersion", "UnsupportedDwarfSection", "EndOfFile", "ConnectionTimedOut", "NotOpenForReading", "SocketNotConnected", "Canceled", "Utf8ExpectedContinuation", "Utf8OverlongEncoding", "Utf8EncodesSurrogateHalf", "Utf8CodepointTooLarge", "InvalidExe", "EndOfStream", "BadGzipHeader", "BadZlibHeader", "WrongGzipChecksum", "WrongGzipSize", "WrongZlibChecksum", "InvalidCode", "OversubscribedHuffmanTree", "IncompleteHuffmanTree", "MissingEndOfBlockCode", "InvalidMatch", "InvalidBlockType", "WrongStoredBlockNlen", "InvalidDynamicBlockHeader", "Timeout", "UnsupportedCpuArchitecture", "InvalidRegister", "UnimplementedArch", "UnimplementedOs", "RegisterContextRequired", "ThreadContextNotSupported", "IncompatibleRegisterSize", "PkgConfigCrashed", "PkgConfigFailed", "PkgConfigNotInstalled", "PkgConfigInvalidOutput", "CurrentWorkingDirectoryUnlinked", "InvalidBatchScriptArg", "ResourceLimitReached", "InvalidUserId", "ProcessAlreadyExec", "InvalidProcessGroupId", "InvalidName", "InvalidHandle", "WaitAbandoned", "WaitTimeOut", "Utf8InvalidStartByte", "TruncatedInput", "Utf8CannotEncodeSurrogateHalf", "CodepointTooLarge", "UnsupportedReparsePointType", "UnmappedMemory", "InvalidSyscallParameters"]
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: the name of Color.red
   (Zig.Enc.encode (#v[114, 101, 100, 0] : Vector (BitVec 8) 4), 1, .constGlobal),
   -- 1: the name of Color.green
@@ -297,16 +303,19 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   -- 122: the name of error.InvalidSyscallParameters
   (Zig.Enc.encode (#v[73, 110, 118, 97, 108, 105, 100, 83, 121, 115, 99, 97, 108, 108, 80, 97, 114, 97, 109, 101, 116, 101, 114, 115, 0] : Vector (BitVec 8) 25), 1, .constGlobal)]
 
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
+
 def Color.tagName (e : Color) : Zig.Result Zig.Slice :=
   match e with
-  | .red => pure ⟨⟨some 0, 0⟩, 3⟩
-  | .green => pure ⟨⟨some 1, 0⟩, 5⟩
-  | .blue => pure ⟨⟨some 2, 0⟩, 4⟩
+  | .red => pure ⟨⟨Option.some 0, 0⟩, 3⟩
+  | .green => pure ⟨⟨Option.some 1, 0⟩, 5⟩
+  | .blue => pure ⟨⟨Option.some 2, 0⟩, 4⟩
 
 def Level.tagName (e : Level) : Zig.Result Zig.Slice :=
-  if e.toBits == (1 : BitVec 16) then pure ⟨⟨some 3, 0⟩, 3⟩ else
-  if e.toBits == (4660 : BitVec 16) then pure ⟨⟨some 4, 0⟩, 4⟩ else
-  throw .illegal
+  match Zig.TagTree.find? (α := Zig.Slice) (.node (.node .nil 1 ⟨⟨Option.some 3, 0⟩, 3⟩ .nil) 4660 ⟨⟨Option.some 4, 0⟩, 4⟩ .nil) (Zig.val false e.toBits) with
+  | Option.some s => pure s
+  | Option.none => throw .illegal
 
 def errorNameOf (e : Zig.ErrName) : Zig.Result Zig.Slice :=
   match errorTable.idxOf? e with
