@@ -506,7 +506,7 @@ def focused_libraries(units, package=None):
             if line.lstrip().startswith('#') or 'fixtures.py' not in line or 'build' not in line:
                 continue
             command = re.search(r'fixtures\.py\s+build\b([^;&|)]*)', line)
-            if not command:
+            if not command or line.count('fixtures.py') != 1:
                 return False
             args = command[1].split()
             if not args:

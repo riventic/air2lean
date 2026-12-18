@@ -59,6 +59,8 @@ class FocusedLibraries(unittest.TestCase):
         unit = {"checks": ["tests/roadmap/outcome-taxonomy/check.sh"]}
         self.assertEqual(fc.focused_libraries([unit]), ("Outcomes", "StrengthLog"))
         self.assertEqual(fc.focused_libraries([dict(unit, run='scripts/fixtures.py build "$target"')]), ())
+        chained = 'scripts/fixtures.py build Outcomes && scripts/fixtures.py build "$target"'
+        self.assertEqual(fc.focused_libraries([dict(unit, run=chained)]), ())
 
     def test_nested_and_shared_directories_build_once_without_siblings(self):
         with tempfile.TemporaryDirectory() as tmp:
