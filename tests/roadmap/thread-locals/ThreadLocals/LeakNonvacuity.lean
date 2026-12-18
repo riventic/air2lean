@@ -30,7 +30,19 @@ def prepared (p : Ptr) : FAssn :=
 
 theorem prepareSlot_spec :
     FTTriple (globals Leak.startGlobals ⋆ plain) prepareSlot prepared := by
-  fsym [prepareSlot, prepared]
+  have localSlot : FTTriple plain prepareSlot (fun p =>
+      FAssn.ex fun b : BlockId => FAssn.ex fun A : Nat =>
+        ⟪p.block = some b ∧ p.off = 0 ∧ A % 8 = 0⟫ ⋆
+          ((up (bytesAt p A 8 .stack (writeBytes (Array.replicate 8 .undef) 0
+              (Array.replicate (Enc.size Ptr) .undef))) ⋆ bext b 8 .stack) ⋆ plain)) := by
+    fsym [prepareSlot]
+  refine localSlot.frameL.post fun p r h => ?_
+  obtain ⟨rg, rs, hd, he, hg, b, A, hs⟩ := h
+  obtain ⟨ha, hs⟩ := sep_lift.mp hs
+  rw [Leak.slot_undef] at hs
+  refine ⟨b, A, sep_lift.mpr ⟨ha, ?_⟩⟩
+  rw [Full.sep_left_comm_eq]
+  exact ⟨rg, rs, hd, he, hg, hs⟩
 
 /-- The actual constructor returns the output-slot pointer required by the original program.
 Only the result is specified; the entire memory is obtained from that run, never seeded. -/
@@ -51,7 +63,7 @@ liveness_witness prepareSlot_spec := by
   change Witness.FTTLive (globals Leak.startGlobals ⋆ plain) prepareSlot
   obtain ⟨m', hr⟩ := prepareSlot_returns
   obtain ⟨hh, hp⟩ := initRes_holds_plain .fresh Leak.startGlobals (by simp [Leak.startGlobals])
-  have hs := Mem.init_fseq .fresh Leak.startGlobals (by decide)
+  have hs := Mem.init_fseq .fresh Leak.startGlobals Leak.start_fit
   have hh' : Holds (ThreadLocals.mem0 .fresh) _ rnil :=
     Holds.congrMem (m := Mem.ofGlobals .fresh Leak.startGlobals) rfl rfl hh
   have hc : (ThreadLocals.mem0 .fresh).FConc := by

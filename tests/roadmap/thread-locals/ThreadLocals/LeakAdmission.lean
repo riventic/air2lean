@@ -26,7 +26,7 @@ def startPart : Res :=
 theorem start_all_owned :
     FOwned (upd (fun _ => rnil) 0 startPart) rnil (ThreadLocals.mem0 .fresh) := by
   obtain ⟨hh, _⟩ := initRes_holds_plain .fresh Leak.startGlobals (by simp [Leak.startGlobals])
-  have hs := Mem.init_fseq .fresh Leak.startGlobals (by decide)
+  have hs := Mem.init_fseq .fresh Leak.startGlobals Leak.start_fit
   have hh' : Holds (ThreadLocals.mem0 .fresh) startPart rnil :=
     Holds.congrMem (m := Mem.ofGlobals .fresh Leak.startGlobals) rfl rfl hh
   exact FOwned.one hh' rfl rfl rfl hs.2.1 hs.2.2 (Mem.MsgCov.of_atomics rfl)
@@ -64,7 +64,7 @@ theorem prepared_owned :
   obtain ⟨hnc, hh'⟩ := hh'.dropCurF
   rw [Res.owned_addGh, Res.shared_addGh] at hs
   have ho' := ho.step rfl ht hR hRO hh' hcm' how hs.interL hnc
-  rw [Proto.upd_upd] at ho'
+  rw [show m0.current = 0 from rfl, Proto.upd_upd] at ho'
   exact ⟨m', r, hr, ho', hq, hs.current, hs.threads⟩
 
 /-- The actual prefix and logical protocol fork admit a nonempty worker part. The parent retains
@@ -107,7 +107,7 @@ theorem protocol_inputs :
     hr, hf, hP, hK, hd, upd_self _ _ _, ?_, hiF⟩
   simp [upd]
 
-/-- This command computes the original dispatcher theorem's premise telescope.
+/- This command computes the original dispatcher theorem's premise telescope.
 It is witnessed by the real initialized/allocated/forked state, not an assumed invariant. -/
 nonvacuity_witness Leak.dispatch_spec := by
   obtain ⟨_, mF, _, rK, G, _, _, _, _, _, _, h1, hi⟩ := protocol_inputs
