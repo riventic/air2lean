@@ -420,6 +420,14 @@ structure AsmBackendRow where
   suffix : List Bool := [false, true]
   kinds : List (List AsmIsaKind)
 
+/-- Both backends keep pinned and explicitly named operand registers distinct from a
+clobber. Only LLVM also keeps a compiler-allocated register distinct from it. -/
+private def namedClobbers : List (List AsmIsaKind) :=
+  [[.clob, .clob], [.clob, .lit], [.clob, .pin], [.lit, .clob], [.pin, .clob]]
+
+private def llvmClobbers : List (List AsmIsaKind) :=
+  namedClobbers ++ [[.reg, .clob], [.clob, .reg]]
+
 /-- The probe's result (module comment; `tests/roadmap/asm-semantics/check-assembler.py` checks
 that it is exactly what the probe shows). Every row holds at every supported Zig version (0.14.1
 to 0.17.1 give the same result).
@@ -430,10 +438,45 @@ to 0.17.1 give the same result).
 * `stage2_x86_64` misassembles two spellings: a pinned operand prints at the width of the pin's
   name (`add $1, %[x]` with a `u8` `{rdi}` operand is `addq`,
   `docs/upstream/x86_64-stage2-asm-pin-width.md`), and an `r` operand can get the register of a
-  pinned or named one (`docs/upstream/x86_64-stage2-asm-shared-register.md`); those shapes are
+  pinned or named one, including an explicit clobber
+  (`docs/upstream/x86_64-stage2-asm-shared-register.md`); those shapes are
   missing below. It refuses a memory operand without the size suffix and the feature
   instructions on a CPU without the feature (no `lacks` row). -/
 def asmBackendTable : List AsmBackendRow := [
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["inc", "dec", "neg", "not", "div"], kinds := [[.clob]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["bswap"], widths := [.w32, .w64], kinds := [[.clob]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor"],
+    kinds := llvmClobbers ++ [[.imm, .clob], [.mem, .clob]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["mov"], kinds := [[.clob, .mem]] },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["xchg"], kinds := llvmClobbers },
+  { backend := "stage2_llvm", mode := .has,
+    stems := ["lzcnt", "tzcnt", "popcnt", "bsr", "bsf"], widths := [.w16, .w32, .w64],
+    kinds := llvmClobbers ++ [[.mem, .clob]] },
+  { backend := "stage2_llvm", mode := .lacks,
+    stems := ["lzcnt", "tzcnt", "popcnt"], widths := [.w16, .w32, .w64],
+    kinds := llvmClobbers ++ [[.mem, .clob]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["inc", "dec", "neg", "not", "div"], kinds := [[.clob]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["bswap"], widths := [.w32, .w64], kinds := [[.clob]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor"], kinds := namedClobbers ++ [[.imm, .clob]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["xchg"], kinds := namedClobbers },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["mov", "add", "sub", "and", "or", "xor", "xchg"], suffix := [true],
+    kinds := [[.mem, .clob], [.clob, .mem]] },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["lzcnt", "tzcnt", "popcnt", "bsr", "bsf"], widths := [.w16, .w32, .w64],
+    kinds := namedClobbers },
+  { backend := "stage2_x86_64", mode := .has,
+    stems := ["lzcnt", "tzcnt", "popcnt", "bsr", "bsf"], widths := [.w16, .w32, .w64],
+    suffix := [true], kinds := [[.mem, .clob]] },
   { backend := "stage2_llvm", mode := .has,
     stems := ["mov", "add", "sub", "and", "or", "xor"],
     widths := [.w8, .w16, .w32, .w64],

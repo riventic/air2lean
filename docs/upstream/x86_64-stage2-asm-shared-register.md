@@ -15,6 +15,12 @@ statement is pinned to, although both are live at once, so the two values merge 
 `[x] "+r"` and `[y] "+{eax}"`, `xchgl %[x], %[y]` is emitted as `xchgl %eax, %eax` (encoded
 `90`, a `nop`); `add %%eax, %[x]` with an `{eax}` operand becomes `addl %eax, %eax`.
 
+The probe also checks clobbers. In the multiline `mov.8.cr` probe, the template zeroes
+`%eax` and copies `%al` to an `=r` output while declaring `rax` clobbered. On Zig
+0.14.1 and 0.16.0 at baseline, LLVM chose `%cl` for the output and the self-hosted
+backend chose `%al`. This example exposes the register overlap even though both
+instructions produce zero. The table excludes the overlapping placement.
+
 ## Reproducer
 
 ```zig
