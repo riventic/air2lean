@@ -59,8 +59,10 @@ reports hash agreement rather than proof attestation.
 
 `--diagnostic-limit` is 1–4096, default 256, per root, and `--unit-diagnostic-limit`
 1–4096, default 64, per input file; both are forwarded to the producer. The producer's
-retained diagnostic payload is bounded to 1 MiB, files to 256, and input contents to
-64 MiB per invocation. The receipt's `caps` must equal these bounds exactly; per-unit
+retained diagnostic payload is bounded to 1 MiB and input contents to 64 MiB per invocation.
+The producer checks every selected file within this budget. The project manifest separately
+limits the inventory to 4096 files by default.
+The receipt's `caps` must equal the producer bounds exactly. Per-unit
 retained counts must respect the unit cap; `capped_units` must be sorted, name known
 files, and account (with the retained diagnostics) for `diagnostics_observed`; and it
 must be non-empty exactly when the receipt is truncated.

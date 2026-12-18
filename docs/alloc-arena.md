@@ -27,7 +27,13 @@ only `posix.mmap`/`munmap`/`mremap` are trusted (OSM-01), and there is no model 
 |---|---|---|
 | 0.16.0 | `ArenaAllocator.zig`: lock-free (`used_list`/`free_list` atomics, `end_index` bumped by `@atomicRmw .Add`, `Node.Size` packed with a `resizing` bit) | translated (x86_64-linux, aarch64-macos); patched (`upstream/arena-fix.patch`): x86_64-linux |
 | 0.17.1 | the same implementation (only the tests differ) | translated over a `FixedBufferAllocator` child (x86_64-linux, aarch64-macos) and run against the native run (M02's growth by `remap` and `realloc`, `tests/roadmap/alloc-translated`, `arena_grow`); this fixture's clients translated from their 0.17.1 AIR (`exports.json`, x86_64-linux and aarch64-macos; the arena's functions translate to the same code as 0.16.0's, the `mem.Allocator` wrappers differ), and the same library (the obstructions, the `#guard`s, `ArenaSpec`, `ArenaSpecMacos`) built and audited over them in a check tree: one proof text over both versions |
-| 0.15.2 | `arena_allocator.zig`: the older single-threaded arena (`SinglyLinkedList` of `BufNode`s, `state.end_index`) | not translated: `@fieldParentPtr` over the cyclic list (parent recovery), and translated mode is 0.16.0-only |
+| 0.15.2, 0.14.1 | `arena_allocator.zig` uses a single-threaded list of `BufNode`s and `state.end_index` | Translated allocator clients in the language fuzz suite exercise the older arena with a fixed-buffer child. The lock-free arena proofs above cover 0.16.0 and 0.17.1 only. |
+
+For the earlier arena, export the linked-list methods as well as `heap.arena_allocator.`.
+Their names start with `linked_list.` in 0.14.1 and `SinglyLinkedList.` in 0.15.2.
+Recovering the parent through the embedded list node checks every reachable type once.
+The [cycle audit](architecture-audit/error-storage-cycles.md) explains why an error-bearing
+sibling still prevents recovery from a numeric field.
 
 ## Translation
 
@@ -37,15 +43,14 @@ rejects the same AIR):
 * **Pointer casts over a cyclic error-free type graph.** `Node.allocatedSliceUnsafe`,
   `beginResize`, `loadBuf`, `reset`, `alloc`, `free` and `resize` cast between `*Node` and its
   bytes, and `Node` points to itself (`next: ?*Node`). The capability scan of a cast's pointee
-  (`castErrorCapability`, `Air2Lean/Check.lean`; every allocator model) counts reachable error
-  storage, so a type met again on the path adds nothing. Where that scan does not finish (the
-  `*anyopaque` fields below), it falls back to the bounded closed-graph proof that global aliases
-  already use (`closedErrorFreeAliasGraph`): no type reachable from the pointee is an error set or
-  error union. A cyclic cast that reaches an error union stays rejected (`test_cli.py`).
+  (`castErrorCapability`, `Air2Lean/Check.lean`; every allocator model, also for global
+  aliases) is reachability of error storage, so a type met again adds nothing. A cyclic cast
+  that reaches an error union stays rejected (`test_cli.py`).
 * **`*anyopaque` fields.** The arena state contains `child_allocator.ptr: *anyopaque`, so the
-  recovery of `*ArenaAllocator` from `ctx` met an opaque type. In that fallback a `*anyopaque`
-  edge is not followed: an opaque pointee is no typed storage, and every recovery of a typed
-  pointer from it is itself a checked cast (`fromOpaque`).
+  recovery of `*ArenaAllocator` from `ctx` meets an opaque type. The walk does not follow a
+  `*anyopaque` edge: an opaque pointee is no typed storage, and every recovery of a typed
+  pointer from it is itself a checked cast (`fromOpaque`,
+  [audit](architecture-audit/2026-12-17-error-storage-cast-rules.md)).
 * **`unordered` loads of packed structs.** `endResize` asserts on
   `@atomicLoad(Size, &node.size, .unordered)`. `Zig.atomicLoadUnorderedAsC`
   (`ZigLean/Conc/AtomicWord.lean`) is the integer `unordered` load, decoded with the packed
