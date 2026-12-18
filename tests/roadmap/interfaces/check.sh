@@ -267,8 +267,8 @@ stop = "info: fsym: no rule for the command\n  extCall "
 want = {  # the open goal, or fsym's stop at the vtable call
     "take_zero": "⊢ 0 < n.toNat\n", "fit_zero": "⊢ 0 < n.toNat\n", "move_zero": "⊢ 0 < n.toNat\n",
     "give_other_length": "⊢ m.len.toNat = bs.size\n",
-    "give_other_alignment": stop + "(Ext.call3 fns.free ctx m mem_Alignment.«4» x)\n",
-    "fit_other_alignment": stop + "(Ext.call1 fns.resize ctx m mem_Alignment.«4» n x)\n",
+    "give_other_alignment": stop + "(Ext.call3 fns.free ctx m mem_Alignment.«4» i2)\n",
+    "fit_other_alignment": stop + "(Ext.call1 fns.resize ctx m mem_Alignment.«4» n i3)\n",
 }
 assert status == "0" and not text.strip(), f"RawNeg.lean: Lean exit {status}, want a clean run\n{text}"
 assert set(want) == set(re.findall(r"^theorem (\S+)", source, re.M)), "RawNeg.lean: theorems"
