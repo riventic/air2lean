@@ -54,6 +54,30 @@ def offline_prepared_tool(prepare=lambda: None):
     yield {}
 
 
+class FocusedLibraries(unittest.TestCase):
+    def test_nested_and_shared_directories_build_once_without_siblings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp)
+            (package / "lakefile.toml").write_text(
+                '[[lean_lib]]\nname="Alpha"\nsrcDir="a"\n'
+                '[[lean_lib]]\nname="Beta"\nsrcDir="a/nested"\n'
+                '[[lean_lib]]\nname="Gamma"\nsrcDir="a"\n'
+                '[[lean_lib]]\nname="Extra"\nsrcDir="ab"\n')
+            def unit(path, content=""):
+                script = package / path / "check.sh"
+                script.parent.mkdir(parents=True, exist_ok=True)
+                script.write_text(content)
+                return {"checks": [f"tests/roadmap/{path}/check.sh"]}
+            parent, nested = unit("a"), unit("a/nested")
+            for selection in ([parent], [nested], [parent, nested, unit("standalone")]):
+                self.assertEqual(fc.focused_libraries(selection, package), ("Alpha", "Beta", "Gamma"))
+            for unknown in (unit("other", "python3 scripts/fixtures.py build Extra"),
+                            {"checks": ["tests/roadmap/missing/check.sh"]},
+                            {"checks": ["tests/external/check.sh"]},
+                            {"checks": []}, dict(parent, error="unknown")):
+                self.assertEqual(fc.focused_libraries([parent, unknown], package), ())
+
+
 class Passes(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="air2lean fixture-checks ")
@@ -76,7 +100,11 @@ class Passes(unittest.TestCase):
             out = self.hidden / "out"
             return {"worktree": ["/w", [["src/input", (self.hidden / "input").read_text()],
                                         [".lake/out", out.read_text() if out.exists() else None]], "g"]}
-        for patch in (mock.patch.object(fc, "discover", lambda tree: [dict(self.unit)]),
+        # A concurrent local build must not change this synthetic checkout. The race
+        # tests below install their own real compiled files under the temporary root.
+        for patch in (mock.patch.object(fc, "Tree", return_value=object()),
+                      mock.patch.object(fc, "SHARED", (self.temp / "build",)),
+                      mock.patch.object(fc, "discover", lambda tree: [dict(self.unit)]),
                       mock.patch.object(fc, "resolve", no_toolchain),
                       mock.patch.object(fc, "run_inputs", inputs),
                       mock.patch.object(fc, "PASSES", self.temp / "passes"),

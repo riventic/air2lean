@@ -59,7 +59,7 @@ The units of one run audit one build, so their `fixtures.py audit`s share one ke
 Lake-built module that one audit replayed is not replayed again in this run
 (scripts/assumptions.py `kernel_replay`). They also share one digest of the Lean toolchain's
 runtime, hashed when the run starts and again when it ends (a change fails the run;
-assumptions.py `runtime_run`). Before the units start, every library of the proof-fixture
+assumptions.py `runtime_run`). Before the units start, the selected libraries of the proof-fixture
 package (tests/roadmap/lakefile.toml, `scripts/fixtures.py build`) and the compiled assurance
 extractor (assumptions.py `prepared_tool`) are built (`prepare_shared`): no unit builds a module
 of the root or the fixture package, and a run in which one changed fails. Nothing outlives the run.
@@ -489,9 +489,38 @@ def build_package(build_threads, targets=(), out=None):
                           stdout=out, stderr=subprocess.STDOUT).returncode
 
 
-def prepare_shared(log: Path, build_threads=None):
+def focused_libraries(units, package=None):
+    """Map check directories to Lake libraries. An empty target list builds the whole package."""
+    package = package or ROOT / 'tests/roadmap'
+    config = package / 'lakefile.toml'
+    if not config.is_file():
+        return ()
+    libraries = tomllib.loads(config.read_text(encoding='utf-8')).get('lean_lib', [])
+    targets = set()
+    for unit in units:
+        if not unit['checks'] or unit.get('error'):
+            return ()
+        for check in unit['checks']:
+            path = Path(check)
+            if '..' in path.parts or not path.is_relative_to('tests/roadmap'):
+                return ()
+            script = package / path.relative_to('tests/roadmap')
+            if not script.is_file():
+                return ()
+            # The package assigns libraries by srcDir. A parent check may invoke nested
+            # checks, and a nested check can use the enclosing fixture's library.
+            matches = {lib['name'] for lib in libraries
+                       if (src := package / lib.get('srcDir', '.')).is_relative_to(script.parent)
+                       or script.parent.is_relative_to(src)}
+            if not matches and 'fixtures.py' in script.read_text(encoding='utf-8'):
+                return ()
+            targets.update(matches)
+    return tuple(sorted(targets))
+
+
+def prepare_shared(log: Path, build_threads=None, targets=()):
     """Build what the units share before any of them starts, so no unit builds it under the
-    others: every library of the proof-fixture package (a unit's own `fixtures.py build` is then
+    others: the requested libraries of the proof-fixture package (a unit's own `fixtures.py build` is then
     an up-to-date check), and the compiled assurance extractor (assumptions.py `prepared_tool`).
     In an elastic admission Lake runs up to `build_threads` Lean processes of the package at once
     (--build-lean-threads; default the units' LEAN_NUM_THREADS): each is a sub-admission on one
@@ -500,7 +529,7 @@ def prepare_shared(log: Path, build_threads=None):
     at a time. Returns the failure, or None."""
     try:
         with open(log, 'wb') as out:
-            status = build_package(build_threads, out=out)
+            status = build_package(build_threads, targets, out=out)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return 'the proof-fixture package: %s' % error
     if status:
@@ -842,7 +871,9 @@ def main(argv=None):
                     print(f'preparing shared build for {len(jobs)} units', file=progress, flush=True)
                     # They also share the proof-fixture package and the compiled extractor, built
                     # here, before the units, so no unit builds them under the units that read them.
-                    if error := prepare_shared(logs / 'shared-build.log', a.build_lean_threads):
+                    targets = focused_libraries(units) if a.only else ()
+                    print('shared libraries: ' + (' '.join(targets) or 'all'), file=progress, flush=True)
+                    if error := prepare_shared(logs / 'shared-build.log', a.build_lean_threads, targets):
                         failed.append(error)
                     else:
                         print('fixture-checks: running %d units, up to %d at once, %s'
