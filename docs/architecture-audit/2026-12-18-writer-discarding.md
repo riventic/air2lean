@@ -27,3 +27,20 @@ The generic client can still assume the original contract of its vtable entries.
 Discarding as an instance would require a separately approved bounded contract covering
 both the offered length and cumulative count, or a change to the implementation. A
 caller-side bound on a single write alone cannot control an arbitrary previous count.
+
+## Empty slices in the generic write client
+
+The proposed `write_spec` has a separate problem before any drain call. Take an empty
+input, an empty pending list and a buffer with space. The fast path forms both end
+pointers and calls `ptrLe` to check for overlap. Even at length zero the comparison
+resolves the input pointer's address.
+
+[The region test](../../tests/roadmap/sep-auto/SepAuto/Region.lean) proves
+`empty_bytes_missing_block`. For any block ID missing from the memory, a pointer to
+that block at offset zero satisfies `bytesAt` for the empty array on the empty heap.
+Comparing it to any other pointer with `ptrLe` returns `.illegal`. The length and
+capacity bounds do not exclude this case. This checks the failing operation in
+isolation. It does not construct an entire writer run.
+
+A proof needs evidence for address resolution on the empty path, or a program that
+skips the comparison on that path. The current statement and memory model are unchanged.

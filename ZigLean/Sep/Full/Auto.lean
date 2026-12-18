@@ -3281,6 +3281,13 @@ where
             let some i ← g.withContext (if t.isAppOfArity ``LawfulEnc 2 then
                 lawfulEncOf? t else observing? (synthInstance t)) | pure false
             g.assign i; pure true)
+        else if depth == 0 && !t.hasExprMVar then
+          -- A closed rule premise can remain undecided while another rule applies.
+          -- Try full arithmetic on the plain facts first. Probe disjunctions within
+          -- the usual case budget, as refutedSide does for the negation. Splitting
+          -- every pairwise region disjointness here can exhaust the walk on a
+          -- speculative zero-length test before it tries the general rule.
+          arith g (cases := false) <||> arith g (quick := true)
         else arith g
       if ok then return ← go' rest
       if depth > 0 then
