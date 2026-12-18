@@ -5,27 +5,27 @@ Each row lists the premise IDs that a theorem uses. Their meanings are in
 [premises.md](premises.md). `scripts/premises.py explain <theorem>` shows why each
 premise was derived. This index covers the committed generated modules.
 
-8742 theorems in 585 files.
+8743 theorems in 586 files.
 
 | Premise | Theorems | Title |
 |---|---|---|
 | [PRF-01](premises.md#prf-01) | 593 | Legacy 64-bit little-endian reference model |
-| [PRF-02](premises.md#prf-02) | 1544 | Recorded `abi64-le-v1` schema-12 profile |
+| [PRF-02](premises.md#prf-02) | 1546 | Recorded `abi64-le-v1` schema-12 profile |
 | [PRF-03](premises.md#prf-03) | 282 | Gate-time generated module |
 | [PRF-04](premises.md#prf-04) | 3986 | Parameterized pointer width |
 | [PRF-05](premises.md#prf-05) | 153 | Recorded `abi64-be-v1` big-endian profile |
-| [ALC-01](premises.md#alc-01) | 6383 | Single modelled allocator |
+| [ALC-01](premises.md#alc-01) | 6384 | Single modelled allocator |
 | [ALC-02](premises.md#alc-02) | 4105 | Allocation failure and request-cap policy |
-| [ALC-03](premises.md#alc-03) | 6383 | Byte remap policy |
+| [ALC-03](premises.md#alc-03) | 6384 | Byte remap policy |
 | [ALC-04](premises.md#alc-04) | 4132 | Byte sentinel allocation |
 | [ALC-05](premises.md#alc-05) | 4132 | Byte realloc |
-| [ALC-08](premises.md#alc-08) | 6295 | Address reuse and provenance recovery |
+| [ALC-08](premises.md#alc-08) | 6296 | Address reuse and provenance recovery |
 | [ALC-09](premises.md#alc-09) | 28 | Caller-supplied `Allocator` behaves as the std model |
 | [ALC-10](premises.md#alc-10) | 3699 | Thread-safe allocator in concurrent code |
 | [IOM-01](premises.md#iom-01) | 153 | Caller-supplied `Io` behaves as the std model |
-| [THR-01](premises.md#thr-01) | 4246 | Interleaving scheduler and partial-correctness meaning |
+| [THR-01](premises.md#thr-01) | 4251 | Interleaving scheduler and partial-correctness meaning |
 | [THR-02](premises.md#thr-02) | 3879 | Thread spawn/join with the `available` policy |
-| [THR-03](premises.md#thr-03) | 3780 | Fallible thread assignment policy |
+| [THR-03](premises.md#thr-03) | 3785 | Fallible thread assignment policy |
 | [THR-04](premises.md#thr-04) | 3742 | `Io.Group` tasks are model threads |
 | [THR-05](premises.md#thr-05) | 4151 | Futex model |
 | [THR-06](premises.md#thr-06) | 3744 | Darwin `os_unfair_lock` contract |
@@ -35,12 +35,12 @@ premise was derived. This index covers the committed generated modules.
 | [THR-10](premises.md#thr-10) | 3879 | Detached threads and explicit handle transfer |
 | [THR-11](premises.md#thr-11) | 47 | `Io.Future` tasks and cancelation (0.16.0, 0.17.1) |
 | [THR-12](premises.md#thr-12) | 583 | A gone event setter is not joined while it sets |
-| [ORD-01](premises.md#ord-01) | 6432 | RC11 approximation for atomics |
-| [ORD-02](premises.md#ord-02) | 6432 | No load buffering in compiled code |
-| [ORD-03](premises.md#ord-03) | 6432 | `seq_cst` treated as `acq_rel` |
+| [ORD-01](premises.md#ord-01) | 6433 | RC11 approximation for atomics |
+| [ORD-02](premises.md#ord-02) | 6433 | No load buffering in compiled code |
+| [ORD-03](premises.md#ord-03) | 6433 | `seq_cst` treated as `acq_rel` |
 | [ORD-04](premises.md#ord-04) | 3879 | Weak CAS spurious failure |
 | [ORD-05](premises.md#ord-05) | 3013 | Pointer atomics keep provenance and compare identities |
-| [ORD-06](premises.md#ord-06) | 6439 | Memory-model adequacy of the compiled code |
+| [ORD-06](premises.md#ord-06) | 6440 | Memory-model adequacy of the compiled code |
 | [TMR-02](premises.md#tmr-02) | 30 | Opt-in awake clock and timed scheduler |
 | [MTH-01](premises.md#mth-01) | 6467 | Executable IEEE-754 float model |
 | [MTH-02](premises.md#mth-02) | 348 | Opaque libm transcendentals |
@@ -55,29 +55,29 @@ premise was derived. This index covers the committed generated modules.
 | [ASM-06](premises.md#asm-06) | 18 | Memory-region asm accesses only its declared regions |
 | [ASM-07](premises.md#asm-07) | 83 | The x86_64 instruction model matches the CPU and the compiled block |
 | [ASM-09](premises.md#asm-09) | 29 | The running CPU has the asm features that the profile lacks |
-| [SEM-01](premises.md#sem-01) | 7528 | Zig value and safety semantics |
-| [SEM-02](premises.md#sem-02) | 6403 | Byte-level block memory model |
-| [SEM-03](premises.md#sem-03) | 7272 | Loops and triples are partial correctness |
+| [SEM-01](premises.md#sem-01) | 7529 | Zig value and safety semantics |
+| [SEM-02](premises.md#sem-02) | 6404 | Byte-level block memory model |
+| [SEM-03](premises.md#sem-03) | 7273 | Loops and triples are partial correctness |
 | [SEM-04](premises.md#sem-04) | 3073 | Total-correctness statements |
 | [SEM-05](premises.md#sem-05) | 3196 | Model step and allocation counts are not time or memory measurements |
 | [SEM-06](premises.md#sem-06) | 191 | Canonical AIR fragment semantics |
-| [SEM-07](premises.md#sem-07) | 6403 | Block addresses are the environment's placement |
-| [STK-01](premises.md#stk-01) | 7267 | The native stack holds every call chain |
-| [STK-02](premises.md#stk-02) | 6295 | Stack reserves lie in address space the native run never maps |
+| [SEM-07](premises.md#sem-07) | 6404 | Block addresses are the environment's placement |
+| [STK-01](premises.md#stk-01) | 7268 | The native stack holds every call chain |
+| [STK-02](premises.md#stk-02) | 6296 | Stack reserves lie in address space the native run never maps |
 | [EXT-01](premises.md#ext-01) | 2364 | User external model contracts |
 | [EXT-02](premises.md#ext-02) | 11 | Assumed contracts and project axioms |
 | [EXT-03](premises.md#ext-03) | 11 | Extern functions at their linker identity |
 | [EXT-04](premises.md#ext-04) | 2364 | Registry models in concurrent programs |
 | [EXT-05](premises.md#ext-05) | 3742 | Environment implementations of open interfaces |
-| [EXT-06](premises.md#ext-06) | 6295 | External static storage is not written during the run |
+| [EXT-06](premises.md#ext-06) | 6296 | External static storage is not written during the run |
 | [EXT-07](premises.md#ext-07) | 0 | A weak definition is the symbol's definition in the image |
-| [TRU-01](premises.md#tru-01) | 8742 | Lean kernel and standard axioms |
-| [TRU-02](premises.md#tru-02) | 2503 | Zig exporter and air2lean translation |
-| [TRU-03](premises.md#tru-03) | 2503 | Backend lowering and native execution |
+| [TRU-01](premises.md#tru-01) | 8743 | Lean kernel and standard axioms |
+| [TRU-02](premises.md#tru-02) | 2505 | Zig exporter and air2lean translation |
+| [TRU-03](premises.md#tru-03) | 2505 | Backend lowering and native execution |
 | [TRU-04](premises.md#tru-04) | 354 | Reviewed opaque, extern and runtime-redirection policy |
 | [TRU-05](premises.md#tru-05) | 0 | Artifact signing key |
 | [TRU-06](premises.md#tru-06) | 0 | Filesystem publication atomicity |
-| [DEV-01](premises.md#dev-01) | 6295 | Declared device: trace and read oracle |
+| [DEV-01](premises.md#dev-01) | 6296 | Declared device: trace and read oracle |
 | [ENV-01](premises.md#env-01) | 35 | Selected handle read/write/close contract |
 | [ENV-02](premises.md#env-02) | 36 | A clock read is an environment operation; monotone clocks never go back |
 | [ENV-03](premises.md#env-03) | 26 | Linux raw read/write/close are the bound models |
@@ -94,7 +94,7 @@ premise was derived. This index covers the committed generated modules.
 | [OST-03](premises.md#ost-03) | 2439 | Thread ids, process id and CPU count |
 | [OSY-01](premises.md#osy-01) | 2405 | Yield |
 | [SCH-01](premises.md#sch-01) | 2 | Weak fairness of the scheduler |
-| [STD-01](premises.md#std-01) | 6383 | Hand model of the `std.mem.Allocator` wrappers |
+| [STD-01](premises.md#std-01) | 6384 | Hand model of the `std.mem.Allocator` wrappers |
 | [STD-02](premises.md#std-02) | 3879 | Hand model of `Thread.spawn` and `Thread.join` |
 | [STD-03](premises.md#std-03) | 3879 | Hand model of `Thread.detach` |
 | [STD-05](premises.md#std-05) | 4151 | Hand model of the std futex interface |
@@ -6243,6 +6243,14 @@ File premises: PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, T
 | `Interfaces.WideSpec.resize64_grant` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `Interfaces.WideSpec.release64_spec` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 
+## `tests/roadmap/interfaces/ListHeader.lean`
+
+File premises: ALC-01, ALC-03, ALC-08, THR-01, THR-03, ORD-01, ORD-02, ORD-03, ORD-06, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, STD-01
+
+| Theorem | Premises |
+|---|---|
+| `example@L7` | ALC-01, ALC-03, ALC-08, THR-01, THR-03, ORD-01, ORD-02, ORD-03, ORD-06, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, STD-01 |
+
 ## `tests/roadmap/invariant-synthesis/CreationFamily.lean`
 
 File premises: PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08
@@ -6370,7 +6378,7 @@ File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, A
 
 | Theorem | Premises |
 |---|---|
-| `ListsFba.NotDead.free_keeps_block` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
+| `ListsFba.NotDead.free_keeps_block` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-03, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 | `ListsFba.NotDead.free_not_dead` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 
 ## `tests/roadmap/lists-fba/ListsFba/Sentinel.lean`
@@ -6400,11 +6408,11 @@ File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, A
 | `ListsFba.env_runs` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `ListsFba.bs0_size` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 | `ListsFba.bs2_size` | ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, STD-01 |
-| `ListsFba.bs3_size` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, STD-01 |
-| `ListsFba.bs3_decode` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `ListsFba.bs3_size` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-03, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
+| `ListsFba.bs3_decode` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `ListsFba.bs2_decode` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
-| `ListsFba.fit` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
-| `ListsFba.lo` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
+| `ListsFba.fit` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-03, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
+| `ListsFba.lo` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, THR-01, THR-03, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 | `ListsFba.buffer_parts` | ALC-01, ALC-03, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `ListsFba.header_parts` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `ListsFba.start_admissible_at` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
