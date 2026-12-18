@@ -491,6 +491,8 @@ def main : IO Unit := do
   let (pre, post) ← IO.ofExcept (decoded Raw.dropDeadAllocPlaceholders raw)
   expect "byte placeholder keeps scalar use" true (post.body.map (·.id) == #[0, 3])
   expect "unread address projections bound to ≼" true (CanonCertificate.dropBound .ub pre post)
+  expect "plain byte-rooted projections pass the report's nonvacuity check" true
+    (CanonCertificate.ubDropBound pre post)
   let live := { raw with body := raw.body.pop ++
     #[inst 3 "load" 2 #[.inst 1], inst 4 "ret" 1 #[.inst 3]] }
   expect "read field pointer retained" true
