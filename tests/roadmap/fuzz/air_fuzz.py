@@ -420,7 +420,7 @@ def diagnostic_codes(stdout):
 
 def disagreement(emit_code, diag_code, codes):
     """Emission and diagnostics must agree, except for diagnostics-only input limits
-    (docs/diagnostics.md: 1024-character names, 256 files, aggregate bytes)."""
+    (docs/diagnostics.md: 1024-character names, aggregate bytes)."""
     if emit_code == diag_code:
         return None
     if emit_code == 0 and diag_code == 1 and codes == {"INPUT_LIMIT"}:

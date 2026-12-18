@@ -339,7 +339,7 @@
   },
   {
    "k": "struct",
-   "name": "union_field_write.N__struct_254",
+   "name": "union_field_write.N__struct_269",
    "module": "root",
    "layout": "extern",
    "fields": [
@@ -364,7 +364,7 @@
   },
   {
    "k": "union",
-   "name": "union_field_write.N__struct_254__union_256",
+   "name": "union_field_write.N__struct_269__union_271",
    "module": "root",
    "layout": "extern",
    "fields": [

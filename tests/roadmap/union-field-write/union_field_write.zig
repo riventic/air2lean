@@ -97,7 +97,26 @@ pub fn packedBits(x: u16, v: u8) u16 {
     return u.b;
 }
 
+/// The payload and error code occupy distinct halves of this storage.
+/// Both fields have the alignment of the payload, so recovery needs no extra alignment.
+pub const ErrorView = extern union { s: extern struct { a: u32, b: u32 }, words: [2]u32 };
+
+fn writePayload(ptr: *anyopaque, v: u32) void {
+    const u: *ErrorView = @ptrCast(@alignCast(ptr));
+    var c = u.*;
+    c.s.a = v;
+    u.* = c;
+}
+
+pub fn errorKept(v: u32) u8 {
+    var e: anyerror!u32 = error.Busy;
+    writePayload(@ptrCast(&e), v);
+    _ = e catch |err| return if (err == error.Busy) 1 else 2;
+    return 0;
+}
+
 comptime {
+    _ = &errorKept;
     _ = &externByte;
     _ = &externPtrField;
     _ = &externNested;
