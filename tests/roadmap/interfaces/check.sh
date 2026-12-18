@@ -85,30 +85,43 @@ programs=(
   "raw|Raw|Interfaces.Raw|$here/Interfaces/Raw.lean|raw.|$here/air/{v}/raw|$here/registry-alloc.json|--allocator-model translated"
 )
 translate() {  # translate VERSION ENTRY OUT
-  local name module namespace retained prefix air registry extra
-  IFS='|' read -r name module namespace retained prefix air registry extra <<< "$2"
+  local namespace prefix air registry extra
+  IFS='|' read -r _ _ namespace _ prefix air registry extra <<< "$2"
   # shellcheck disable=SC2086
   "$translator" "${air//\{v\}/$1}" -o "$3" --namespace "$namespace" --prefix "$prefix" \
     --profile abi64-le-v1 --model-registry "${registry//\{v\}/$1}" $extra
 }
+# Each round writes distinct modules. Finish every reader before replacing the
+# version's sources and oleans. par.py respects the job and memory budgets.
+parallel_lean=(python3 -B scripts/par.py --mem-mib 2048 --)
+logged_lean() {
+  local log=$1
+  shift
+  "${parallel_lean[@]}" bash -c '
+    log=$1
+    shift
+    "$@" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
+  ' bash "$log" "${lean_cmd[@]}" -R "$work" "$@"
+}
 for version in 0.16.0 0.15.2 0.14.1 0.17.1; do
+  modules=()
   for entry in "${programs[@]}"; do
     module=$(cut -d'|' -f2 <<< "$entry")
     # Zig 0.16.0 rejects `realloc`, `remap` and `resize` of a sentinel slice at compile time:
     # grow.zig has no 0.16.0 export (exports.json).
     if [ "$version:$module" = 0.16.0:Grow ]; then continue; fi
     translate "$version" "$entry" "$work/Interfaces/$module.lean"
-    "${lean_cmd[@]}" -R "$work" -o "$work/Interfaces/$module.olean" "$work/Interfaces/$module.lean"
+    modules+=("$module")
     if [ "$module" = Lists ]; then cp "$work/Interfaces/Lists.lean" "$work/lists-$version.lean"; fi
   done
+  "${parallel_lean[@]}" "${lean_cmd[@]}" -R "$work" -o "$work/Interfaces/{}.olean" \
+    "$work/Interfaces/{}.lean" ::: "${modules[@]}"
   # The sentinel proofs (`u8`, the wider item types, the other item kinds and the integer-like
   # items) and the proofs of the raw entry points hold for this version's translation too
   # (0.17.1: the axioms loop below).
   if [ "$version" != 0.17.1 ]; then
-    for spec in SentinelSpec WideSpec KindsSpec KindsIntSpec KindsPadLooseSpec RawSpec; do
-      "${lean_cmd[@]}" -R "$work" "$here/Interfaces/$spec.lean" > "$work/$spec-$version.txt" 2>&1 || {
-        cat "$work/$spec-$version.txt" >&2; exit 1; }
-    done
+    logged_lean "$work/{}-$version.txt" "$here/Interfaces/{}.lean" ::: \
+      SentinelSpec WideSpec KindsSpec KindsIntSpec KindsPadLooseSpec RawSpec
   fi
   # Integers with padding bits: one statement per encoding (Dialect.intPadding). Zig 0.17.1
   # stores the padding extended (KindsPadExtSpec), the older versions leave it unspecified
@@ -211,14 +224,19 @@ bash "$here/append-mutants.sh"
 # The proofs over the 0.17.1 translations (docs/interfaces.md, proof side), kernel-checked with
 # only the standard axioms; ClosureCX (after MixSpec, which it imports) is the counterexample to
 # using the environment's contract for a vtable of the program.
-for spec in MixSpec ClosureCX RndSpec CallbacksSpec SentinelSpec WideSpec KindsSpec KindsIntSpec \
-    KindsPadExtSpec GrowSpec RawSpec; do
+specs=(MixSpec RndSpec CallbacksSpec SentinelSpec WideSpec KindsSpec KindsIntSpec
+       KindsPadExtSpec GrowSpec RawSpec)
+for spec in "${specs[@]}" ClosureCX; do
   { cat "$here/Interfaces/$spec.lean"; echo
     grep -o '^theorem [^ :({\[]*' "$here/Interfaces/$spec.lean" | while read -r _ t; do
       echo "#print axioms Interfaces.$spec.$t"; done; } > "$work/Interfaces/$spec.lean"
-  "${lean_cmd[@]}" -R "$work" \
-    -o "$work/Interfaces/$spec.olean" "$work/Interfaces/$spec.lean" \
-    > "$work/$spec.txt" 2>&1 || { cat "$work/$spec.txt" >&2; exit 1; }
+done
+compile_specs() {
+  logged_lean "$work/{}.txt" -o "$work/Interfaces/{}.olean" "$work/Interfaces/{}.lean" ::: "$@"
+}
+compile_specs "${specs[@]}"
+compile_specs ClosureCX
+for spec in "${specs[@]}" ClosureCX; do
   python3 - "$work/$spec.txt" "$(grep -c '^theorem ' "$here/Interfaces/$spec.lean")" <<'PY'
 import re, sys
 text, n = open(sys.argv[1]).read(), int(sys.argv[2])
