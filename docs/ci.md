@@ -960,10 +960,14 @@ runtime digest, the content of each Zig compiler the unit names, python3, bash a
 the host, the inherited environment (every variable but the run's own scratch, admission and
 session ones), and the unit's rendered CI step (`run_inputs`, `unit_key` in
 `scripts/fixture-checks.py`). So any edit anywhere runs every unit again, and only an unchanged
-tree reuses passes: a second full build, or `preflight.sh` after one, runs none and takes no
-admission (`fixture-checks.py --pending`). A pass is recorded in
-`~/.cache/air2lean/fixture-checks/passes` (one file per key, never in the artifact cache) only
-when those inputs are the same at the end of the run as at its start; `--rerun` runs every unit.
+tree reuses passes. The runner records a pass only when the inputs match at the start and
+end of the run. Use `--rerun` to run every selected unit.
+
+Local passes live under `~/.cache/air2lean/fixture-checks/passes`, grouped by checkout path
+and Git state. When that directory is missing, `fixture-checks.py --pending` requests a
+guarded run immediately. A possible hit still requires the complete input digest. When all
+selected units match, the runner takes no build admission.
+
 Outside the key stay the host system below Python and the toolchains (the OS, the SDK, system
 tools), the shared artifact cache (content-addressed) and a file a unit reads outside the
 checkout by a path of its own. The phase once remembered a pass under a key of only the files a
