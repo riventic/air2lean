@@ -1217,10 +1217,13 @@ def run_attest(translator, cases, paths):
     return errors
 
 
-# A nonempty map renames the public module's declarations. Otherwise a named case
-# supplies the block verbatim. Lean checks each copy against its own Gen module.
+# A nonempty map renames declarations from the public module's checked blocks.
+# Otherwise a named case supplies the block verbatim. Lean checks each copy against its Gen.
 INSTANCE_NAMES = {
-    "Mutex": {}, "Cond": {}, "Event": {},
+    "Mutex": {}, "Cond": {},
+    "Futex": dict(wakeCode="Futex.wakeCode"),
+    "DeadlineInit": dict(dl0="Threadsync.dl0", dinit_timeout="Threadsync.dinit_timeout"),
+    "Event": dict(resetEvent="event"),
     "Handoff": dict(threadMutex="mutex", threadCond="cond", resetEvent="event",
                     code="handoffCode", allCode="handoffAllCode"),
     "WaitGroup": dict(threadMutex="mutex", resetEvent="event",
@@ -1249,14 +1252,21 @@ def case_instances(write=False):
         sources = {}
         if names:
             public = src.read_text()
-            lo, hi, role, key = instance_block(public, src)
-            if role:
-                raise ValueError(f"{src}: public instance must be unnamed")
-            # Match complete identifiers, including primes and Lean predicate suffixes.
-            sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), public[lo:hi])
+            # A public module can have distinct checked implementations per backend.
+            blocks = re.split(r"(?=^-- BEGIN case instances)", public, flags=re.M)
+            if len(blocks) == 1 or any(marker in blocks[0] for marker in
+                                       ("-- BEGIN case instances", "-- END case instances")):
+                raise ValueError(f"{src}: missing or malformed public instance")
+            for block in blocks[1:]:
+                lo, hi, role, key = instance_block(block, src)
+                if role == "from" or key in sources or (len(blocks) > 2 and not key):
+                    raise ValueError(f"{src}: expected distinct public instance sources")
+                # Match complete identifiers, including primes and Lean predicate suffixes.
+                sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
         parts = re.split(r"(?=^namespace Threadsync\.CaseContracts\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
+        used = set()
         for i, case in enumerate(parts[1:], 1):
             lo, hi, role, key = instance_block(case, dst)
             if role == "source":
@@ -1266,7 +1276,10 @@ def case_instances(write=False):
             elif key not in sources:
                 raise ValueError(f"{dst}: missing source for case instance {key}")
             else:
+                used.add(key)
                 parts[i] = case[:lo] + sources[key] + case[hi:]
+        if names and sources.keys() - used:
+            raise ValueError(f"{dst}: public source without a corresponding case")
         expected = "".join(parts)
         if current != expected:
             changes[dst] = expected

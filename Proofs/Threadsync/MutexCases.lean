@@ -1,4 +1,4 @@
-import Proofs.Threadsync.Cases
+import Proofs.Threadsync.FutexCases
 import ZigLean.Sep.Full.ThreadMutex
 import Proofs.MutexCounter.ThreadCode
 
@@ -31,39 +31,6 @@ namespace Threadsync.CaseContracts.V0_15_2.H_6c696e7578
 open Threadsync.Gen.V0_15_2.H_6c696e7578
 
 -- BEGIN case instances source orLock
-/-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
-`SUCCESS`. -/
-theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
-    os_linux_errnoFromSyscall x = pure os_linux_E__enum_1.SUCCESS := by
-  unfold os_linux_errnoFromSyscall
-  cases hg : Zig.gt true x (-(4096 : BitVec 64)) <;> simp only [pure_bind, h, hg] <;> rfl
-
-/-- `Thread.Futex.wake`'s Linux code in this profile. -/
-def linuxWake : LinuxWakeCode Tgt where
-  Er := os_linux_E__enum_1
-  success := os_linux_E__enum_1.SUCCESS
-  inval := os_linux_E__enum_1.INVAL
-  fault := os_linux_E__enum_1.FAULT
-  errno := os_linux_errnoFromSyscall
-  errno_ok _ h := errno_nonneg h
-  impl := Thread_Futex_LinuxImpl_wake
-  -- the steps of `Threadsync.Futex.wakeCode` (`Proofs/Threadsync/Futex.lean`)
-  impl_eq _ c := by
-    unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
-    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
-    simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
-      LinuxWakeCode.intCast31_count, Zig.intCast_unsigned_widen _ 32 (by decide : 31 ≤ 32),
-      LinuxWakeCode.setWidth_count, CNorm.liftMem_lift_pure, pure_bind]
-    rcases hg : Zig.gt false c (2147483647 : BitVec 32) <;>
-      simp only [zig_run, hg, LinuxWakeCode.count_of_gt, LinuxWakeCode.count_of_not_gt,
-        LinuxWakeCode.intCastSigned_of_not_gt, StateT.run'_eq, StateT.run_pure,
-        StateT.run_bind, fsym_norm, bind_assoc, pure_bind, Option.isSome_none,
-        Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;> rfl
-  wake := Thread_Futex_wake
-  wake_eq _ _ := by
-    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
-    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
-
 /-- `Thread.Mutex`'s code in this profile (`tryLock`: an acquire `or(1)`). -/
 def mutexCode : ThreadMutexCode Tgt where
   M := Thread_Mutex
@@ -74,7 +41,7 @@ def mutexCode : ThreadMutexCode Tgt where
     rw [fields_whole h, fields_whole h, fields_whole h]
   dassert := debug_assert
   dassert_true := rfl
-  W := linuxWake
+  W := Futex.wakeCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -142,39 +109,6 @@ namespace Threadsync.CaseContracts.V0_15_2.H_6c696e75782d61617263683634
 open Threadsync.Gen.V0_15_2.H_6c696e75782d61617263683634
 
 -- BEGIN case instances source casLock
-/-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
-`SUCCESS`. -/
-theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
-    os_linux_errnoFromSyscall x = pure os_linux_E__enum_1.SUCCESS := by
-  unfold os_linux_errnoFromSyscall
-  cases hg : Zig.gt true x (-(4096 : BitVec 64)) <;> simp only [pure_bind, h, hg] <;> rfl
-
-/-- `Thread.Futex.wake`'s Linux code in this profile. -/
-def linuxWake : LinuxWakeCode Tgt where
-  Er := os_linux_E__enum_1
-  success := os_linux_E__enum_1.SUCCESS
-  inval := os_linux_E__enum_1.INVAL
-  fault := os_linux_E__enum_1.FAULT
-  errno := os_linux_errnoFromSyscall
-  errno_ok _ h := errno_nonneg h
-  impl := Thread_Futex_LinuxImpl_wake
-  -- the steps of `Threadsync.Futex.wakeCode` (`Proofs/Threadsync/Futex.lean`)
-  impl_eq _ c := by
-    unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
-    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
-    simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
-      LinuxWakeCode.intCast31_count, Zig.intCast_unsigned_widen _ 32 (by decide : 31 ≤ 32),
-      LinuxWakeCode.setWidth_count, CNorm.liftMem_lift_pure, pure_bind]
-    rcases hg : Zig.gt false c (2147483647 : BitVec 32) <;>
-      simp only [zig_run, hg, LinuxWakeCode.count_of_gt, LinuxWakeCode.count_of_not_gt,
-        LinuxWakeCode.intCastSigned_of_not_gt, StateT.run'_eq, StateT.run_pure,
-        StateT.run_bind, fsym_norm, bind_assoc, pure_bind, Option.isSome_none,
-        Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;> rfl
-  wake := Thread_Futex_wake
-  wake_eq _ _ := by
-    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
-    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
-
 /-- `Thread.Mutex`'s code in this profile (`tryLock`: a weak acquire `cmpxchg 0 → 1`). -/
 def mutexCode : ThreadMutexCode Tgt where
   M := Thread_Mutex
@@ -185,7 +119,7 @@ def mutexCode : ThreadMutexCode Tgt where
     rw [fields_whole h, fields_whole h, fields_whole h]
   dassert := debug_assert
   dassert_true := rfl
-  W := linuxWake
+  W := Futex.wakeCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -253,39 +187,6 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 open Threadsync.Gen.V0_14_1.H_6c696e7578
 
 -- BEGIN case instances from orLock
-/-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
-`SUCCESS`. -/
-theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
-    os_linux_errnoFromSyscall x = pure os_linux_E__enum_1.SUCCESS := by
-  unfold os_linux_errnoFromSyscall
-  cases hg : Zig.gt true x (-(4096 : BitVec 64)) <;> simp only [pure_bind, h, hg] <;> rfl
-
-/-- `Thread.Futex.wake`'s Linux code in this profile. -/
-def linuxWake : LinuxWakeCode Tgt where
-  Er := os_linux_E__enum_1
-  success := os_linux_E__enum_1.SUCCESS
-  inval := os_linux_E__enum_1.INVAL
-  fault := os_linux_E__enum_1.FAULT
-  errno := os_linux_errnoFromSyscall
-  errno_ok _ h := errno_nonneg h
-  impl := Thread_Futex_LinuxImpl_wake
-  -- the steps of `Threadsync.Futex.wakeCode` (`Proofs/Threadsync/Futex.lean`)
-  impl_eq _ c := by
-    unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
-    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
-    simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
-      LinuxWakeCode.intCast31_count, Zig.intCast_unsigned_widen _ 32 (by decide : 31 ≤ 32),
-      LinuxWakeCode.setWidth_count, CNorm.liftMem_lift_pure, pure_bind]
-    rcases hg : Zig.gt false c (2147483647 : BitVec 32) <;>
-      simp only [zig_run, hg, LinuxWakeCode.count_of_gt, LinuxWakeCode.count_of_not_gt,
-        LinuxWakeCode.intCastSigned_of_not_gt, StateT.run'_eq, StateT.run_pure,
-        StateT.run_bind, fsym_norm, bind_assoc, pure_bind, Option.isSome_none,
-        Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;> rfl
-  wake := Thread_Futex_wake
-  wake_eq _ _ := by
-    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
-    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
-
 /-- `Thread.Mutex`'s code in this profile (`tryLock`: an acquire `or(1)`). -/
 def mutexCode : ThreadMutexCode Tgt where
   M := Thread_Mutex
@@ -296,7 +197,7 @@ def mutexCode : ThreadMutexCode Tgt where
     rw [fields_whole h, fields_whole h, fields_whole h]
   dassert := debug_assert
   dassert_true := rfl
-  W := linuxWake
+  W := Futex.wakeCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -364,39 +265,6 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
 open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
 
 -- BEGIN case instances from casLock
-/-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
-`SUCCESS`. -/
-theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
-    os_linux_errnoFromSyscall x = pure os_linux_E__enum_1.SUCCESS := by
-  unfold os_linux_errnoFromSyscall
-  cases hg : Zig.gt true x (-(4096 : BitVec 64)) <;> simp only [pure_bind, h, hg] <;> rfl
-
-/-- `Thread.Futex.wake`'s Linux code in this profile. -/
-def linuxWake : LinuxWakeCode Tgt where
-  Er := os_linux_E__enum_1
-  success := os_linux_E__enum_1.SUCCESS
-  inval := os_linux_E__enum_1.INVAL
-  fault := os_linux_E__enum_1.FAULT
-  errno := os_linux_errnoFromSyscall
-  errno_ok _ h := errno_nonneg h
-  impl := Thread_Futex_LinuxImpl_wake
-  -- the steps of `Threadsync.Futex.wakeCode` (`Proofs/Threadsync/Futex.lean`)
-  impl_eq _ c := by
-    unfold Thread_Futex_LinuxImpl_wake LinuxWakeCode.implOf
-    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
-    simp (config := { failIfUnchanged := false }) only [LinuxWakeCode.min_count,
-      LinuxWakeCode.intCast31_count, Zig.intCast_unsigned_widen _ 32 (by decide : 31 ≤ 32),
-      LinuxWakeCode.setWidth_count, CNorm.liftMem_lift_pure, pure_bind]
-    rcases hg : Zig.gt false c (2147483647 : BitVec 32) <;>
-      simp only [zig_run, hg, LinuxWakeCode.count_of_gt, LinuxWakeCode.count_of_not_gt,
-        LinuxWakeCode.intCastSigned_of_not_gt, StateT.run'_eq, StateT.run_pure,
-        StateT.run_bind, fsym_norm, bind_assoc, pure_bind, Option.isSome_none,
-        Option.isSome_some, Bool.false_eq_true, ↓reduceIte] <;> rfl
-  wake := Thread_Futex_wake
-  wake_eq _ _ := by
-    unfold Thread_Futex_wake LinuxWakeCode.wakeOf
-    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
-
 /-- `Thread.Mutex`'s code in this profile (`tryLock`: a weak acquire `cmpxchg 0 → 1`). -/
 def mutexCode : ThreadMutexCode Tgt where
   M := Thread_Mutex
@@ -407,7 +275,7 @@ def mutexCode : ThreadMutexCode Tgt where
     rw [fields_whole h, fields_whole h, fields_whole h]
   dassert := debug_assert
   dassert_true := rfl
-  W := linuxWake
+  W := Futex.wakeCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret

@@ -623,6 +623,15 @@ The two-commit withdrawal control compares the actual push baseline, never an as
 parent. Schedule and dispatch are not transitions: main already arrived through a ratcheted
 push, so they skip this history comparison while keeping all producer and check steps.
 
+For Threadsync, `python3 scripts/gen-integrity.py write-instances` derives the marked
+proof blocks in the case modules. Edit the public block or its named source, then
+regenerate. A public module with multiple implementations marks each with
+`-- BEGIN case instances source NAME`. A case selects one with
+`-- BEGIN case instances from NAME`. Preflight checks for drift, duplicate names,
+unknown selections and unused public sources. Lean checks the selected equations
+against that case's own translation. The Linux and Darwin wake implementations in
+`Futex.lean` both supply `Futex.wakeCode` to the same ResetEvent proof.
+
 `.github/workflows/generated.yml` structurally wakes its publication step only after an
 original CI `push` to `main` completes in this repository. The macOS rows are not part of that
 run (`ci-macos.yml`, [section 3](#3-macos-rows)), so publication never waits for a macOS runner:

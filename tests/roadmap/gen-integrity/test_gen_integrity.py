@@ -647,6 +647,35 @@ class SyntheticTests(unittest.TestCase):
 
 
 class CaseInstanceTests(unittest.TestCase):
+    def test_public_variants(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"wake": "Futex.wake"}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            src, dst = root / "Demo.lean", root / "DemoCases.lean"
+            def public(name, value):
+                return f"-- BEGIN case instances source {name}\ndef wake := {value}\n-- END case instances\n"
+            def case(name):
+                return (f"namespace Threadsync.CaseContracts.{name}\n"
+                        f"-- BEGIN case instances from {name}\nstale\n-- END case instances\nend\n")
+            source = public("a", 1) + public("b", 2)
+            cases = case("b") + case("a")
+            src.write_text(source)
+            dst.write_text(cases)
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(dst.read_text(), case("b").replace("stale", "def Futex.wake := 2") +
+                             case("a").replace("stale", "def Futex.wake := 1"))
+            for bad, targets in ((source, case("a")), (source, case("unknown")),
+                                 ("x -- BEGIN case instances\n" + source, cases),
+                                 (source + public("a", 3), cases),
+                                 (source.replace(" source b", ""), cases),
+                                 (source.replace("source a", "from a"), cases)):
+                src.write_text(bad)
+                dst.write_text(targets)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+                self.assertEqual(dst.read_text(), targets)
+
     def test_validate_all_markers_before_writing(self):
         names = {"Early": {"lock": "mutex"}, "Late": {"lock": "mutex"}}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \

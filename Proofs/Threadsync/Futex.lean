@@ -17,7 +17,7 @@ their primitive at the OS wake (`FLock.wp_osWake`, `FEvent.wp_osWake`, `FCond.wp
   file gives the program's code as its instance (`wakeCode`). The instance's proofs name no
   exit, block or `FUTEX_OP` of the translation, so the same text holds for 0.15.2 (`@min` and two
   casts, a packed `FUTEX_OP`) and 0.14.1 (`math.cast(i32, …) orelse maxInt(i32)`, the literal
-  op `129`). Every Linux golden case has its own instance in `Proofs/Threadsync/MutexCases.lean`.
+  op `129`). Each Linux and Darwin profile has its own instance in `Proofs/Threadsync/FutexCases.lean`.
 - **macOS** (`DarwinImpl.wake`): a loop of `__ulock_wake` with `COMPARE_AND_WAIT | NO_ERRNO`
   (and `WAKE_ALL` for more than one waiter), again after a spurious `EINTR`. The walk is
   `DarwinWakeCode.wake_wp` (`ZigLean/Sep/Full/ThreadFutex.lean`), once for every program; this
@@ -35,6 +35,7 @@ variable {γ : Type} {P : Proto Tgt γ}
 
 when_defined Thread_Futex_LinuxImpl_wake
 
+-- BEGIN case instances source linux
 /-- A syscall result that is not negative as an `isize` is no errno: `errnoFromSyscall` is
 `SUCCESS`. -/
 theorem errno_nonneg {x : BitVec 64} (h : Zig.lt true x (0 : BitVec 64) = false) :
@@ -72,6 +73,8 @@ def wakeCode : LinuxWakeCode Tgt where
     unfold Thread_Futex_wake LinuxWakeCode.wakeOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
 
+-- END case instances
+
 /-- **`Thread.Futex.wake(p, c)`** (Linux, `c ≠ 0`) at a live word `p`: the OS wake of up to
 `wakeLimit v` waiters at `p`'s private key, where `v = min(c, maxInt(i32))`; it returns after a
 wake of `j ≤ 2^31 − 1` threads (`LinuxWakeCode.wake_wp` at `wakeCode`). -/
@@ -88,6 +91,7 @@ end_when
 
 when_defined Thread_Futex_DarwinImpl_wake
 
+-- BEGIN case instances source darwin
 /-- `UL{ .op = .COMPARE_AND_WAIT, .NO_ERRNO = true, .WAKE_ALL = all }` as the `u32` the kernel
 reads: the request `DarwinWakeCode.ulOp all`. -/
 theorem ul_bits (all : Bool) :
@@ -131,6 +135,7 @@ def wakeCode : DarwinWakeCode Tgt where
     unfold Thread_Futex_wake LinuxWakeCode.wakeOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
 
+-- END case instances
 end_when
 
 end Futex
