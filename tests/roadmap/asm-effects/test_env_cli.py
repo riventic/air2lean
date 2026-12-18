@@ -229,26 +229,23 @@ def check_cpu_features(binary, docs):
         checks += 3
     # The documented counterexample: `lzcnt` at a CPU without LZCNT runs as `bsr` (lzcnt(1) = 63,
     # bsr(1) = 0; tests/roadmap/asm-semantics/expected_x86_64.txt), so the model's value would
-    # be wrong there. Rejected on the legacy profile (it lists no feature) and on the baseline
-    # x86_64 CPU; accepted when the profile's CPU has `lzcnt`, or under the admission.
+    # be wrong there. Rejected on the golden's profile (the baseline x86_64 CPU) and on the
+    # baseline CPU of the `loadm` export; accepted when the profile's CPU has `lzcnt`, or under
+    # the admission.
     golden = HERE.parent.parent / "golden/asm/air"
     with tempfile.TemporaryDirectory(prefix="air2lean-asm-lzcnt-") as d:
         air = Path(d) / "air"
         air.mkdir()
         out = Path(d) / "Gen.lean"
-        # Exercise the legacy reader explicitly. The retained golden now carries a profile.
-        lzcnt = json.loads((golden / "asm.lzcnt64.json").read_text())
-        del lzcnt["profile"]
-        lzcnt["schema"] = 11
-        (air / "asm.lzcnt64.json").write_text(json.dumps(lzcnt))
+        (air / "asm.lzcnt64.json").write_bytes((golden / "asm.lzcnt64.json").read_bytes())
         base = [str(binary), str(air), "-o", str(out), "--namespace", "L", "--prefix", "asm."]
         def translate(*extra):
             return subprocess.run([*base, *extra], text=True, capture_output=True, check=False, timeout=60)
-        legacy = ("--profile", "legacy-abi64-le")
-        result = translate(*legacy)
+        profile = ("--profile", "abi64-le-v1")
+        result = translate(*profile)
         assert result.returncode == 1 and not out.exists(), result.stderr
         assert "instruction 'lzcnt' needs the CPU feature(s) [lzcnt]" in result.stderr, result.stderr
-        result = translate(*legacy, assume, "popcnt,lzcnt,popcnt")
+        result = translate(*profile, assume, "popcnt,lzcnt,popcnt")
         assert result.returncode == 0, result.stderr
         record = header(out.read_text())
         # Sorted, without duplicates.
@@ -280,11 +277,12 @@ def check_cpu_features(binary, docs):
                               (("lzcnt,",), "needs a comma-separated list"),
                               (("lzcnt,avx1024",), "'avx1024' is not a CPU feature of the asm feature table"),
                               (("lzcnt", assume, "popcnt"), "duplicate --assume-asm-cpu-features")):
-            result = translate(*legacy, assume, *value)
+            result = translate(*profile, assume, *value)
             assert result.returncode == 1 and marker in result.stderr, (value, result.stderr)
             checks += 1
         # Check-only mode agrees with translation.
-        check = [str(binary), "--diagnostics-json", str(air), *legacy]
+        (air / "asm.lzcnt64.json").write_bytes((golden / "asm.lzcnt64.json").read_bytes())
+        check = [str(binary), "--diagnostics-json", str(air), *profile]
         report = json.loads(subprocess.run(check, text=True, capture_output=True, check=False, timeout=60).stdout)
         found = [x for x in report["diagnostics"] if "needs the CPU feature(s) [lzcnt]" in x["message"]]
         assert report["status"] == "rejected" and len(found) == 1 and found[0]["code"] == "MODEL_FAILURE", report

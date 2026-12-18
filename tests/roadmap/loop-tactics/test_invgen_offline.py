@@ -4,7 +4,9 @@ the probe itself, which sends no packet (a UDP `connect` only picks a route)."""
 import os
 import subprocess
 import sys
+import threading
 import unittest
+from unittest import mock
 from pathlib import Path
 from unittest import mock
 
@@ -16,6 +18,28 @@ PROBE = 'import sys; sys.path.insert(0, "scripts"); import invgen; sys.exit(0 if
 
 
 class OfflineTest(unittest.TestCase):
+    def test_independent_generators_overlap_before_contract_imports(self):
+        ready = threading.Barrier(2, timeout=10)
+        published = []
+        def generate(target):
+            path = target[0]
+            if path == 'contract':
+                self.assertEqual(published, ['one', 'two'])
+            else:
+                ready.wait()
+            return path, b'fresh'
+
+        with mock.patch.object(invgen, 'CONTRACTS', {'contract': ()}), \
+                mock.patch.object(invgen, 'generate_target', generate):
+            for path, _ in invgen.generated([('one',), ('contract',), ('two',)], 2):
+                published.append(path)
+        self.assertEqual(published, ['one', 'two', 'contract'])
+
+    def test_failed_phase_publishes_nothing(self):
+        with mock.patch.object(invgen, 'generate_target', side_effect=[('one', b'ok'), SystemExit('bad')]):
+            with self.assertRaisesRegex(SystemExit, 'bad'):
+                next(invgen.generated([('one',), ('two',)], 1))
+
     def test_argv_per_platform(self):
         self.assertEqual(invgen.offline_argv(['x'], 'darwin')[:2], ['sandbox-exec', '-p'])
         self.assertIn('(deny network*)', invgen.offline_argv(['x'], 'darwin')[2])
@@ -78,30 +102,20 @@ class GenerationTest(unittest.TestCase):
         out.write_bytes(argv[2].encode())
         return subprocess.CompletedProcess(argv, 0)
 
-    def test_check_shares_inputs_only_within_one_translation(self):
-        targets = [self.plain, self.variant, self.contract]
-        self.assertEqual(list(invgen.generated(targets, 'check')),
-                         [('Inv.lean', b'Client'), ('Other.lean', b'Other'), ('variant/Inv.lean', b'Client')])
-        self.assertEqual(self.sidecar.call_count, 2)
-        self.build.assert_called_once_with(['lake', 'build', '-q', 'Client.Gen', 'Spec'],
-                                           cwd=invgen.ROOT, check=True)
-        plain, contract, variant = (c.args for c in self.overlay.in_front.call_args_list)
-        self.assertEqual(plain[0], contract[0])
-        self.assertNotEqual(plain[0], variant[0])
+    def test_translations_and_contracts_use_private_overlays(self):
+        targets = [self.plain, self.contract, self.variant]
+        self.assertEqual(list(invgen.generated(targets, 1)),
+                         [('Inv.lean', b'Client'), ('variant/Inv.lean', b'Client'), ('Other.lean', b'Other')])
+        self.assertEqual(self.sidecar.call_count, 3)
+        self.assertEqual(self.build.call_count, 2)
+        plain, variant, contract = (c.args for c in self.overlay.in_front.call_args_list)
+        self.assertEqual(len({args[0][0] for args in (plain, variant, contract)}), 3)
         self.assertNotIn('--spec', plain[1])
         self.assertNotIn('--contract', variant[1])
         self.assertEqual(contract[1][5:10], ['--spec', 'Spec', 'Spec.lean', '--contract', 'lemma'])
 
-    def test_write_rebuilds_after_each_target(self):
-        results = invgen.generated([self.plain, self.variant, self.contract], 'write')
-        self.assertEqual(next(results), ('Inv.lean', b'Client'))
-        self.assertEqual(self.build.call_count, 1)
-        self.assertEqual(list(results), [('variant/Inv.lean', b'Client'), ('Other.lean', b'Other')])
-        self.assertEqual(self.sidecar.call_count, 3)
-        self.assertEqual(self.build.call_count, 2)
-
     def test_second_target_cannot_reuse_first_output(self):
-        results = invgen.generated([self.plain, self.contract], 'check')
+        results = invgen.generated([self.plain, self.contract], 1)
         self.assertEqual(next(results), ('Inv.lean', b'Client'))
         self.overlay.in_front.side_effect = [subprocess.CompletedProcess([], 0)]
         # A generator returning success without producing its output must still fail.
