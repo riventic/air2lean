@@ -1168,6 +1168,26 @@ needs = [{needs}]
 """
 
 
+def replay_receipt(raw: str, module: str, coverage: list[str]) -> dict:
+    """Validate the checker exit and exact, unordered, duplicate-free verbose transcript."""
+    def unique(pairs):
+        if len(pairs) != len(dict(pairs)):
+            raise ValueError(f"duplicate kernel-replay field for {module}")
+        return dict(pairs)
+
+    record = json.loads(raw, object_pairs_hook=unique)
+    if (not isinstance(record, dict) or set(record) != {"module", "output", "status", "exit_code"}
+            or record["module"] != module or not isinstance(record["output"], str)
+            or type(record["exit_code"]) is not int or not 0 <= record["exit_code"] < 128
+            or record["status"] != ("pass" if record["exit_code"] == 0 else "fail")):
+        raise ValueError(f"invalid kernel-replay receipt for {module}")
+    if record["status"] == "pass":
+        if sorted(record["output"].split("\n")) != ["", *(f"replaying {m}" for m in coverage)]:
+            raise ValueError(f"kernel-replay coverage mismatch for {module}")
+        record["output"] = ""
+    return record
+
+
 def lake_kernel_replay(modules: list[str], package: Path, checker_sha: str, runtime_sha: str,
                        lean_path: str, root: Path = ROOT) -> dict[str, dict] | None:
     """Each module's `leanchecker` result as a Lake-built receipt (tools/KernelReplay.lean), in
@@ -1193,12 +1213,24 @@ def lake_kernel_replay(modules: list[str], package: Path, checker_sha: str, runt
     workspace = package / ".lake/replay"
     roots = [(root / entry).resolve() for entry in lean_path.split(os.pathsep)]
     sources, manifest, all_needs = {}, REPLAY_MANIFEST.format(package=json.dumps(name)), []
+    coverage, owner = {}, {}
+    requested = set(modules)
+    if len(requested) != len(modules):
+        raise ValueError("duplicate requested kernel-replay module")
     for module in sorted(modules):
-        needs = module_needs(checked_modules(module, roots), roots, [root, package])
+        # A component prefix sorts before its children. Only cover actual oleans selected
+        # by that prefix on this exact lookup path, including every unrequested sibling.
+        if module in owner:
+            continue
+        checked = checked_modules(module, roots)
+        coverage[module] = checked
+        owner.update((m, module) for m in checked if m in requested)
+        needs = module_needs(checked, roots, [root, package])
         if needs is None:
             return None  # no Lake package of this workspace builds it: replay afresh
         all_needs += needs
         text = (f"-- The kernel-replay receipt of {module} in {workspace} (scripts/assumptions.py).\n"
+                f"-- coverage {modules_digest(checked)}\n"
                 f"-- leanchecker {checker_sha}\n-- toolchain runtime {runtime_sha}\n{NO_ARTIFACT_CACHE}"
                 f"import tools.KernelReplay\n#eval Air2Lean.KernelReplay.run {json.dumps(module)}\n")
         digest = hashlib.sha256(text.encode()).hexdigest()[:32]
@@ -1240,13 +1272,28 @@ def lake_kernel_replay(modules: list[str], package: Path, checker_sha: str, runt
              for receipt, (module, _) in sources.items()}
     receipts = {}
     for line in result.stdout.splitlines():
-        if (match := own.match(line)) and (module := paths.get((workspace / match.group(1)).resolve())):
-            record = json.loads(line[match.end():])
-            if record.get("module") != module or module in receipts:
+        if match := own.match(line):
+            module = paths.get((workspace / match.group(1)).resolve())
+            if module is None or module in receipts:
                 raise ValueError(f"foreign or repeated kernel-replay receipt for {module}")
-            receipts[module] = record
-    if sorted(receipts) != sorted(modules):
-        raise ValueError("kernel-replay receipts missing for " + ", ".join(sorted(set(modules) - set(receipts))))
+            receipts[module] = replay_receipt(line[match.end():], module, coverage[module])
+    if receipts.keys() != coverage.keys():
+        raise ValueError("kernel-replay receipts missing for " + ", ".join(sorted(coverage.keys() - receipts.keys())))
+    # A rejected prefix says nothing about which descendants passed. Keep the rejection
+    # and check its requested children separately, outside the workspace lock.
+    retry = []
+    for module, prefix in owner.items():
+        if module == prefix:
+            continue
+        if receipts[prefix]["status"] == "pass":
+            receipts[module] = dict(receipts[prefix], module=module)
+        else:
+            retry.append(module)
+    if retry:
+        children = lake_kernel_replay(retry, package, checker_sha, runtime_sha, lean_path, root)
+        if children is None:
+            raise ValueError("kernel-replay lookup changed after prefix rejection")
+        receipts.update(children)
     return receipts
 
 
