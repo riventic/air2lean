@@ -55,6 +55,11 @@ def offline_prepared_tool(prepare=lambda: None):
 
 
 class FocusedLibraries(unittest.TestCase):
+    def test_check_can_build_an_importer_in_a_different_directory(self):
+        unit = {"checks": ["tests/roadmap/outcome-taxonomy/check.sh"]}
+        self.assertEqual(fc.focused_libraries([unit]), ("Outcomes", "StrengthLog"))
+        self.assertEqual(fc.focused_libraries([dict(unit, run='scripts/fixtures.py build "$target"')]), ())
+
     def test_nested_and_shared_directories_build_once_without_siblings(self):
         with tempfile.TemporaryDirectory() as tmp:
             package = Path(tmp)

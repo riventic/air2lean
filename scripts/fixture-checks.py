@@ -463,7 +463,7 @@ def report(units, statuses, stats, path, top=20):
 
 
 # The compiled modules the units import: the root package's and the proof-fixture package's
-# (tests/roadmap/lakefile.toml), whose every library `FIXTURE_BUILD` builds before the units.
+# (tests/roadmap/lakefile.toml). FIXTURE_BUILD prepares the selected libraries before the units.
 SHARED_PACKAGES = (ROOT / '.lake', ROOT / 'tests/roadmap/.lake')  # the two packages' Lake directories
 SHARED = tuple(p / 'build/lib/lean' for p in SHARED_PACKAGES)
 # The shared build (`prepare_shared`) writes only below a package's `.lake` (Lake's build tree, its
@@ -496,9 +496,34 @@ def focused_libraries(units, package=None):
     if not config.is_file():
         return ()
     libraries = tomllib.loads(config.read_text(encoding='utf-8')).get('lean_lib', [])
+    names = {lib['name'] for lib in libraries}
+
+    def include_builds(text):
+        # A check may build a second library that imports its own, so it isn't
+        # necessarily in the first library's Lake dependency closure. Accept
+        # literal targets only. Dynamic shell commands need the entire package.
+        for line in text.splitlines():
+            if line.lstrip().startswith('#') or 'fixtures.py' not in line or 'build' not in line:
+                continue
+            command = re.search(r'fixtures\.py\s+build\b([^;&|)]*)', line)
+            if not command:
+                return False
+            args = command[1].split()
+            if not args:
+                return False
+            for arg in args:
+                if not re.fullmatch(r'[\w.-]+', arg):
+                    return False
+                owner = arg.split('.')[0]
+                if owner in names:
+                    targets.add(owner)
+                elif owner not in {'Air2Lean', 'ZigLean', 'Proofs'}:
+                    return False
+        return True
+
     targets = set()
     for unit in units:
-        if not unit['checks'] or unit.get('error'):
+        if not unit['checks'] or unit.get('error') or not include_builds(unit.get('run', '')):
             return ()
         for check in unit['checks']:
             path = Path(check)
@@ -512,7 +537,8 @@ def focused_libraries(units, package=None):
             matches = {lib['name'] for lib in libraries
                        if (src := package / lib.get('srcDir', '.')).is_relative_to(script.parent)
                        or script.parent.is_relative_to(src)}
-            if not matches and 'fixtures.py' in script.read_text(encoding='utf-8'):
+            text = script.read_text(encoding='utf-8')
+            if (not matches and 'fixtures.py' in text) or not include_builds(text):
                 return ()
             targets.update(matches)
     return tuple(sorted(targets))

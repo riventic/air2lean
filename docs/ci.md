@@ -878,7 +878,9 @@ package (`tests/roadmap/lakefile.toml`, one library per converted fixture direct
 [build-cache.md](build-cache.md#proof-fixtures)) is built first by `scripts/fixture-checks.py`
 itself, before any unit and in its guard. A full run builds every library in one
 `scripts/fixtures.py build`. With `--only`, the runner selects libraries whose `srcDir`
-contains a selected check or falls under its directory. Lake builds their imports.
+contains a selected check or falls under its directory. It includes other libraries
+named by literal `fixtures.py build` commands, and Lake builds their imports.
+Dynamic build arguments trigger a full package build.
 An unresolved check, an unmapped fixture-package script or an empty selection of libraries
 falls back to the full package. The runner lists its selection in `progress.txt` and still
 fails if a check changes shared build outputs. In an
