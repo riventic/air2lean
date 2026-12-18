@@ -1783,7 +1783,8 @@ and masks (`extraFacts`), then `omega`; unless `quick`, also the congruence of r
 (`modCongr`); unless a probe (`quick` or `budget`), `omega` again with the relevant facts each
 normalized against all the facts (`renormFacts`) and the congruence of atoms (`atomCongr`). Without `cases`, no search through the
 case facts (`omegaFacts`); a probe (`quick` or `budget`) searches them within `probeCaseBudget`. -/
-def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false) : TacticM Bool :=
+def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
+    (speculative := false) : TacticM Bool :=
     g.withContext do
   if ← assumptionR g then return true
   let s ← saveState
@@ -1822,7 +1823,7 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false) : 
     -- (a target that normalizes to `False`, `8 ∣ 1`, is refuted: the case facts only for a
     -- refutation of the context that the target asks for, `False` itself)
     let cs := cases && (!r.expr.isFalse || tgt0.consumeMData.isFalse)
-    let ok ← omegaFacts all r.expr (cases := cs) (budget := quick || budget)
+    let ok ← omegaFacts all r.expr (cases := cs) (budget := quick || budget || speculative)
     trace[fsym.prof] "omegaT {((← IO.getNumHeartbeats) - h1) / 1000} {ok.isSome}"
     if let some pf := ok then close pf; return true
     unless quick do
@@ -1841,7 +1842,7 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false) : 
         trace[fsym.arith] "omega again {r.expr} from {← all'.mapM fun f => inferType f}"
         -- (the case facts as for the first `omega`; a refutation of the context, a target
         -- `False`, searches them within the probe's budget: this pass runs on every failed one)
-        if let some pf ← omegaFacts all' r.expr (cases := cs) (budget := r.expr.isFalse) then
+        if let some pf ← omegaFacts all' r.expr (cases := cs) (budget := r.expr.isFalse || speculative) then
           close pf; return true
     s.restore; return false
   catch ex =>
@@ -1942,7 +1943,8 @@ def matchCase? (g : MVarId) : MetaM (Option MVarId) := g.withContext do
 /-- The arithmetic solver; a conjunction (also behind a user definition) is split. Returns the
 goals it did not prove. `quick`: a probe (no congruence of remainders, no library facts, no
 hypotheses up to arithmetic); `cases` off: no search through the case facts (`omegaFacts`). -/
-partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (List MVarId) :=
+partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculative := false) :
+    TacticM (List MVarId) :=
     g.withContext do
   if ← g.isAssigned then return []
   -- a hypothesis as stated first (an update's `hv : FV.Facts ctx s` that the context has whole:
@@ -1962,7 +1964,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (
   if t'.isAppOfArity ``And 2 then
     let g ← applySimpResultToTarget g t u
     let [g1, g2] ← g.apply (mkConst ``And.intro) | return [g]
-    return (← arithGoals g1 quick cases) ++ (← arithGoals g2 quick cases)
+    return (← arithGoals g1 quick cases speculative) ++ (← arithGoals g2 quick cases speculative)
   -- an implication (`s.it = none → x0 = none`, a loop invariant's fact): its premise a fact for
   -- its conclusion (a premise the facts refute, `some p = none`, closes it); else the solver on
   -- the implication as stated
@@ -1970,7 +1972,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (
     if !body.hasLooseBVars && (← isProp dom) then
       let s ← saveState
       let (_, g') ← g.intro1
-      if (← arithGoals g' quick cases).isEmpty then return []
+      if (← arithGoals g' quick cases speculative).isEmpty then return []
       s.restore
   -- a user definition (`w.FirstFacts`): its unfolding, a `match` by the case a hypothesis selects,
   -- or a hypothesis of the unfolded form (`w.Cov` destructured earlier)
@@ -1979,7 +1981,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (
     let r ← u.mkEqTrans (← reduceProjsEq t')
     let t'' := r.expr
     let g' ← applySimpResultToTarget g t r
-    if let some g'' ← matchCase? g' then return ← arithGoals g'' quick cases
+    if let some g'' ← matchCase? g' then return ← arithGoals g'' quick cases speculative
     if ← assumptionR g' then return []
     -- an unfolding of library form (a result predicate `r = 1 ∨ r = 2 ∨ …`, a negation, an
     -- implication): the solver on it, as the arithmetic normalization does not unfold the user
@@ -1988,7 +1990,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (
       | .const c _ => isLibrary c
       | _ => pure t''.isArrow
     if libHead then
-      if (← arithGoals g' quick cases).isEmpty then return []
+      if (← arithGoals g' quick cases speculative).isEmpty then return []
     s.restore
   if !t.hasFVar && !t.hasMVar then
     if ← closeWith g (← `(tactic| decide)) then return []
@@ -2038,20 +2040,21 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (
       if let some pf ← observing? (mkAppM ``Std.le_refl #[t.getArg! 2]) then
         g.assign pf
         return []
-  if ← arithCore g quick cases then return []
+  if ← arithCore g quick cases (speculative := speculative) then return []
   unless quick do
     if ← closeWith g (← `(tactic| fsym_fact)) then return []
     if ← assumptionEq g cases then return []
   return [g]
 
-def arith (g : MVarId) (quick := false) (cases := true) : TacticM Bool := g.withContext do
+def arith (g : MVarId) (quick := false) (cases := true) (speculative := false) : TacticM Bool := g.withContext do
   -- cached per run: a proof where its free variables are in scope; a failure in the same
   -- context (the same last hypothesis)
   let t ← instantiateMVars (← g.getType)
   let lctx ← getLCtx
   let last := (lctx.lastDecl.map (·.fvarId.name)).getD .anonymous
   let posKey := mkApp (mkConst `fsym.arith) t
-  let negKey := mkApp4 (mkConst `fsym.arithNo) t (toExpr quick) (toExpr cases) (toExpr last)
+  let negKey := mkApp4 (mkConst (if speculative then `fsym.arithProbeNo else `fsym.arithNo))
+    t (toExpr quick) (toExpr cases) (toExpr last)
   let cacheable := !t.hasMVar
   if cacheable then
     match (← (← caches).probe.get).get? posKey with
@@ -2060,7 +2063,7 @@ def arith (g : MVarId) (quick := false) (cases := true) : TacticM Bool := g.with
     if ((← (← caches).probe.get).get? negKey).isSome then return false
   let s ← saveState
   let h0 ← IO.getNumHeartbeats
-  let ok := (← arithGoals g quick cases).isEmpty
+  let ok := (← arithGoals g quick cases speculative).isEmpty
   trace[fsym.prof] "arith {((← IO.getNumHeartbeats) - h0) / 1000} {ok} {quick}: {t}"
   if ok then
     if cacheable then
@@ -3294,7 +3297,10 @@ where
             let some i ← g.withContext (if t.isAppOfArity ``LawfulEnc 2 then
                 lawfulEncOf? t else observing? (synthInstance t)) | pure false
             g.assign i; pure true)
-        else arith g
+        -- A determined rule premise may stay undecided while another rule applies.
+        -- Bound only omega's exponential case split here. Keep normalization,
+        -- congruence and the full search for committed goals.
+        else arith g (speculative := depth == 0 && !t.hasExprMVar)
       if ok then return ← go' rest
       if depth > 0 then
         -- (both without unknowns: the match fixes none of the rule's)
@@ -5675,6 +5681,25 @@ def noteSplit (Q c : Expr) : TacticM Unit := do
   unless (atoms (← instantiateMVars Q)).any isAssnHole do return
   (← caches).splits.modify fun cs => if cs.contains c then cs else cs.push c
 
+/-- An unknown of a structure type that no local has (a bundle of the lemma's variables, such
+as `v : FV` of a precondition `v.L`) becomes its constructor applied to fresh unknowns, so that
+its projections (`v.N`) unify field by field. An unknown of a type that a local has unifies with
+it through its projections (`?s.ptr` with `s.ptr`) and stays. -/
+def etaStructArgs (args : Array Expr) : MetaM Unit := do
+  let env ← getEnv
+  for a in args do
+    if ← a.mvarId!.isAssigned then continue
+    let ty ← whnfD (← inferType a)
+    let .const n us := ty.getAppFn | continue
+    unless isStructure env n do continue
+    if (← isClass? ty).isSome || (← isProp ty) then continue
+    if ← (← getLCtx).anyM fun d => do
+        return !d.isImplementationDetail && (← withNewMCtxDepth (isDefEq (← whnfD d.type) ty)) then
+      continue
+    let ctor := mkAppN (mkConst (getStructureCtor env n).name us) ty.getAppArgs
+    let (fs, _, _) ← forallMetaTelescope (← inferType ctor)
+    discard <| isDefEq a (mkAppN ctor fs)
+
 /-- Close `EUpd P Q`: open `Q`'s existentials, plan regions and shares, match the remaining
 atoms (up to provable equations of their arguments), drop `up` atoms into `Junk`, prove `Q`'s
 facts by arithmetic. Unproved facts are left as goals; on failure the update goal is left. -/
@@ -5910,6 +5935,9 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
           let closed ← try
               let c ← mkAppOptM ctor (params.map some)
               let (fs, _, _) ← forallMetaTelescope (← inferType c)
+              -- Folding a list of records exposes projections of the head. Let separate
+              -- atoms determine those fields just as for a caller's update lemma.
+              etaStructArgs fs
               unless ← isDefEq (.mvar m) (mkAppN c fs) do throwError "fold"
               let g2 ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[P, ← instantiateMVars Qi])
               g.assign (← mkAppM ``EUpd.trans #[g2, ← mkAppM ``EUpd.of_imp #[pQ]])
@@ -6713,25 +6741,6 @@ private def updType? (e : Expr) : MetaM (Option Expr) := do
 
 def isUpd (e : Expr) : MetaM Bool := do
   return (← updType? e).isSome
-
-/-- An unknown of a structure type that no local has (a bundle of the lemma's variables, such
-as `v : FV` of a precondition `v.L`) becomes its constructor applied to fresh unknowns, so that
-its projections (`v.N`) unify field by field. An unknown of a type that a local has unifies with
-it through its projections (`?s.ptr` with `s.ptr`) and stays. -/
-def etaStructArgs (args : Array Expr) : MetaM Unit := do
-  let env ← getEnv
-  for a in args do
-    if ← a.mvarId!.isAssigned then continue
-    let ty ← whnfD (← inferType a)
-    let .const n us := ty.getAppFn | continue
-    unless isStructure env n do continue
-    if (← isClass? ty).isSome || (← isProp ty) then continue
-    if ← (← getLCtx).anyM fun d => do
-        return !d.isImplementationDetail && (← withNewMCtxDepth (isDefEq (← whnfD d.type) ty)) then
-      continue
-    let ctor := mkAppN (mkConst (getStructureCtor env n).name us) ty.getAppArgs
-    let (fs, _, _) ← forallMetaTelescope (← inferType ctor)
-    discard <| isDefEq a (mkAppN ctor fs)
 
 /-! ## Views of atoms (`@[fsym_view]`)
 

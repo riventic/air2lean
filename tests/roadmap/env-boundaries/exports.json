@@ -17,6 +17,24 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "closure": ["std_io16.readClose"],
       "stop": ["os.linux.read", "os.linux.write", "os.linux.close", "debug.FullPanic(*", "debug.defaultPanic"]
+    },
+    {
+      "out": "air-writer/{version}",
+      "source": "std_writer.zig",
+      "filter": "std_writer.,Io.Writer.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["std_writer.writeFlush"],
+      "stop": ["debug.FullPanic(*", "debug.defaultPanic"]
+    },
+    {
+      "out": "air-discard/{version}",
+      "source": "std_writer_discard.zig",
+      "filter": "Io.Writer.Discarding.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["Io.Writer.Discarding.drain"],
+      "stop": ["debug.FullPanic(*", "debug.defaultPanic"]
     }
   ]
 }

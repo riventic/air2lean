@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -130,6 +131,42 @@ class SyntheticTests(unittest.TestCase):
         self.assertEqual(status, 0, err)
         self.assertIn("ok demo 0.16.0 linux: Proofs/Demo/Gen.lean", err)
         self.assertIn("ok demo 0.15.2 linux: tests/golden/0.15.2/demo/Gen.lean", err)
+
+    def test_parallel_write_translates_once_per_index_and_rechecks_in_order(self):
+        cases = gi.all_cases()
+        barrier = threading.Barrier(2, timeout=15)
+        seen = []
+        output = gi.Translator.output
+
+        def measure(translator, index, case):
+            if index not in translator.done:
+                seen.append(index)
+                if index < 2:
+                    barrier.wait()
+            return output(translator, index, case)
+
+        (self.fx.root / cases[0].path).write_text("stale")
+        with mock.patch.dict(os.environ, AIR2LEAN_JOBS="2"), mock.patch.object(gi.Translator, "output", measure):
+            status, _, log = self.fx.run("write")
+        self.assertEqual(status, 0, log)
+        self.assertEqual(sorted(seen), list(range(len(cases))))
+        self.assertEqual([line for line in log.splitlines() if line.startswith("ok ")],
+                         [f"ok {case.label}: {case.path}" for case in cases])
+
+    def test_parallel_failure_cannot_publish_a_partial_translation(self):
+        case = gi.all_cases()[0]
+        path = self.fx.root / case.path
+        before = path.read_bytes()
+        output = gi.Translator.output
+
+        def fail(translator, index, selected):
+            if index == 0 and index not in translator.done:
+                raise ValueError("invalid translation trace")
+            return output(translator, index, selected)
+
+        with mock.patch.dict(os.environ, AIR2LEAN_JOBS="3"), mock.patch.object(gi.Translator, "output", fail):
+            self.assertFails("invalid translation trace", "write")
+        self.assertEqual(path.read_bytes(), before)
 
     def enroll(self):
         self.fx.write("examples/demo/zig-versions", "0.15.2\n")

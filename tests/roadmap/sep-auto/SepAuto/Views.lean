@@ -1,5 +1,6 @@
 import ZigLean.Sep.Full.Auto
 import ZigLean.Sep.Full.AllocSpec
+import ZigLean.Sep.Full.WriterIface
 
 /-!
 # Views of atoms (`@[fsym_view]`, `docs/proof-automation.md` §Views)
@@ -157,5 +158,23 @@ theorem fact_left (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (xs : 
     EUpd (up (regionIn p A S K 8 bs)) (⟪Split xs⟫ ⋆ up (regionIn p A S K 8 bs)) := by
   fsym_entail
   exact List.take_append_drop 1 xs
+
+/-- The array argument of `Io.Writer.write`'s drain call. The stored slice fixes the
+descriptor's slice field. The independent byte range fixes the other fields. -/
+theorem stored_slice_array (p : Ptr) (A B S : Nat) (K : BlockKind) (s : Slice)
+    (bs : List UInt8) (ha : (A + p.off.toNat) % 8 = 0) (hs : s.len.toNat = bs.length) :
+    EUpd (up (bytesAt p A 16 .stack (writeBytes (Array.replicate 16 .undef) 0 (Enc.encode s))) ⋆
+          up (bytesAt s.ptr B S K (bs.map wbyte).toArray))
+      (FAssn.ex fun ds : List DataPart => ⟪ds.length = 1⟫ ⋆ dataAt p ds) := by
+  fsym_entail
+
+set_option linter.unusedVariables false in
+/-- The bytes of the slice header alone do not grant ownership of the payload. -/
+example (p : Ptr) (A : Nat) (s : Slice) (ha : (A + p.off.toNat) % 8 = 0) : True := by
+  fail_if_success
+    have : EUpd (up (bytesAt p A 16 .stack (writeBytes (Array.replicate 16 .undef) 0 (Enc.encode s))))
+        (FAssn.ex fun ds : List DataPart => ⟪ds.length = 1⟫ ⋆ dataAt p ds) := by
+      fsym_entail
+  trivial
 
 end SepAuto.Views
