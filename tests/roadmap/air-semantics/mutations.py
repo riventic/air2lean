@@ -14,7 +14,8 @@ on the mutated module, must complete and fail every check the mutant names (`kil
 - `sem`: an arm of `Air2Lean/Sem.lean` (an operation of `evalPure`, `evalMem` or `execInst`, or a
   table or helper an arm reads: `arithFn`, `divFn`, `bitFn`, `cmpFn`, `panicOf?`, the operand,
   cell and frame helpers). `SemArms.lean` states the meaning of each instruction kind on concrete
-  inputs. Where the mutant has a `cert`, `Air2Lean.SemView` must still build and the committed
+  inputs. Where the mutant has a `cert`, `Air2Lean.SemView` must still build. A `view_proof`
+  edit supplies the proof of the unchanged view theorem for the mutant's operation. The committed
   certificate `Proofs/<Ex>/AirCert.lean` must fail in the named theorems and nowhere outside the
   certificate (scripts/lean_mutant.py `reject`): the generated code of that function no longer
   agrees with the interpreter.
@@ -62,8 +63,8 @@ COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW]
 TREES = ROOT / '.lake/check-tree'
 
 
-def one(old, new, kills, cert=None, proof=()):
-    return dict(edits=[(old, new)], kills=kills.split(), cert=cert, proof=list(proof))
+def one(old, new, kills, cert=None, proof=(), view_proof=()):
+    return dict(edits=[(old, new)], kills=kills.split(), cert=cert, proof=list(proof), view_proof=view_proof)
 
 
 def arith(op, mode, new, kills, cert=None):
@@ -349,13 +350,19 @@ SEM = {
                                  '  | .errUnionErr _ n => if true then pure (.errErr n) else stuck',
                                  'const.errunion.unknown'),
     # Memory: loads and stores of blocks and register locals, fields, items.
+    # Omitting the store preserves the read-only view by purity. An offset load still
+    # reads in the same global block (InGlobals.add). Keep the view theorem checked so
+    # the certificates have to reject the changed results themselves.
     'store-dropped': one('      storeAs f env q a v\n      pure .void', '      pure .void',
-                         'mem.block mem.block.last.store mem.field.b', ('Pointers', ['swap_step'])),
+                         'mem.block mem.block.last.store mem.field.b', ('Pointers', ['swap_step']),
+                         view_proof=[('memFree_bind (memFree_storeAs hg hq _ _ _) fun _ _ => memFree_pure trivial',
+                                      'memFree_pure trivial')]),
     'store-undef-keeps-bytes': one('    | .int s w => storeUndefInt f s w p align', '    | .int _ _ => pure ()',
                                    'mem.block.store.undef'),
     'load-address-off-by-one': one('      loadAs f i.ty q a\n  -- Through a bit-pointer',
                                    '      loadAs f i.ty (q.add 1) a\n  -- Through a bit-pointer',
-                                   'mem.block mem.field.a', ('Pointers', ['addTo_step'])),
+                                   'mem.block mem.field.a', ('Pointers', ['addTo_step']),
+                                   view_proof=[('memFree_loadAs hg hq _ _', 'memFree_loadAs hg (hq.add 1) _ _')]),
     'field-offset-zero': one('    | some off => do pure (.ptr (← Zig.ptrProject q (·.add off)))',
                              '    | some _ => do pure (.ptr (← Zig.ptrProject q (·.add 0)))',
                              'mem.field.a mem.field.b', ('Pointers', ['dueOf_step'])),
@@ -958,6 +965,9 @@ def kill(tree, work, name):
         if mutant['cert']:
             example, theorems = mutant['cert']
             cert = f'Proofs/{example}/AirCert.lean'
+            if mutant.get('view_proof'):
+                view = lean_mutant.edit((ROOT / VIEW).read_text(encoding='utf-8'), mutant['view_proof'], name)
+                (tree / VIEW).write_text(view, encoding='utf-8')
             build(tree, name, VIEW)
             rc, out = lean(tree, cert)
             lean_mutant.reject(name, rc, out, tree / cert, theorems)
