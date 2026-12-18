@@ -13,8 +13,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace SepAuto.WPTls
 
-attribute [local irreducible] Proto.WP
-
 /-- A partial protocol's read through its own dead-block knowledge cannot return. -/
 theorem dead_read {Tgt γ T : Type} [Enc T] (P : Proto Tgt γ) (hs : P.strict = false)
     (t : ThreadId) (G : ThreadId → γ) (m : Mem) (n : Nat) (own : ThreadId → Res) (rO : Res)
@@ -41,7 +39,7 @@ theorem free_then_read {Tgt γ T : Type} [Enc T] (P : Proto Tgt γ) (hs : P.stri
     P.WP t (ConcM.liftMem (freeBlocks [b]) >>= fun _ =>
         ConcM.liftMem (load T a ⟨some b, 0⟩))
       (fun _ _ _ _ => False) G m n := by
-  fsym [FTTriple.freeBlocks_dead [b], tlsDead]
+  fsym [FTTriple.freeBlocks_dead [b], tlsDead, List.foldr_cons, List.foldr_nil, Auto.sep_emp_eq']
 
 /-- A thread exit frees the instances in its own record and transfers their deadness to the
 next step, which cannot read the ended instance. -/
@@ -52,7 +50,7 @@ theorem exit_then_read {Tgt γ T : Type} [Enc T] (P : Proto Tgt γ) (hs : P.stri
     (hp : (tlsDying [b] ⋆ R) (own t)) :
     P.WP t (ConcM.liftMem tlsExit >>= fun _ => ConcM.liftMem (load T a ⟨some b, 0⟩))
       (fun _ _ _ _ => False) G m n := by
-  fsym [hids, tlsDead]
+  fsym [hids, tlsDead, List.foldr_cons, List.foldr_nil, Auto.sep_emp_eq']
 
 set_option linter.unusedVariables false in
 /-- The no-return rule cannot establish safety for a strict protocol. -/
