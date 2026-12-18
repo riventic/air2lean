@@ -12,6 +12,11 @@ case "${1:-}" in
   --write) write=1 ;;
   *) echo "usage: tests/roadmap/claims/check.sh [--write]" >&2; exit 2 ;;
 esac
+# Standalone regeneration and direct checks need the same toolchain binding as
+# fixture-checks. The wrapper publishes it before re-entering this script.
+if [ -z "${AIR2LEAN_TOOLCHAIN_RUNTIME_RUN:-}" ]; then
+  exec python3 -B scripts/fixtures.py with-runtime bash tests/roadmap/claims/check.sh "$@"
+fi
 out=.lake/assurance/claims
 mkdir -p "$out"
 # The unit tests (Python only) run meanwhile; their result is required below.
