@@ -215,8 +215,9 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   1.3 x its module's measured peak (a guess for a changed or new module: Measured peaks, below).
   Lake runs up to `--lean-threads` of them at once. The slots they hold bound their memory.
   Elastic builds on macOS use `scripts/par.py --build-workers` to estimate idle cores at
-  admission from total process CPU use. Fixture checks sample again before dispatching
-  units. The count stays fixed for that phase while the guard
+  the start of each root, diff and standalone phase from total process CPU use.
+  Fixture checks sample again before dispatching units and adjust as jobs run.
+  Each Lake invocation keeps its worker count while the guard
   admits work as memory slots become available. Other hosts and failed samples use
   `min(8, cores)`. Explicit counts take precedence.
   The assurance tools refuse a `LEAN_SYSROOT` overlay, so
