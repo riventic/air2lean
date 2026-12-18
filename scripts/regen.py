@@ -182,6 +182,17 @@ def simple(check_argv, write_argv):
     return step
 
 
+def step_aircert(check):
+    """Run the independent example checks together. --write also checks its outputs."""
+    jobs = par.workers(jobs=generation_workers(), mem_mib=1024)
+    command = [PY, '-B', 'tests/roadmap/air-semantics/test_cli.py',
+               ROOT / '.lake/build/bin/air2lean', '--jobs', str(jobs)]
+    if check:
+        run(command)
+    elif not ok(command):
+        run(command + ['--write'])
+
+
 def step_op_table(check):
     fresh = run([ROOT / '.lake/build/bin/air2lean', '--print-op-table'], quiet=True, stdout=subprocess.PIPE).stdout
     target = 'coverage/op-table/op-table.json'
@@ -434,9 +445,7 @@ STEPS = [
      simple([PY, 'scripts/trust-report.py', 'check'], [PY, 'scripts/trust-report.py', 'write'])),
     ('op-table', 'pr', ['coverage/op-table/op-table.json'], step_op_table),
     ('aircert', 'pr', ['Proofs/<Ex>/AirCert.lean (AIR semantics certificates)'],
-     simple([PY, '-B', 'tests/roadmap/air-semantics/test_cli.py', ROOT / '.lake/build/bin/air2lean'],
-            [PY, '-B', 'tests/roadmap/air-semantics/test_cli.py', ROOT / '.lake/build/bin/air2lean',
-             '--write'])),
+     step_aircert),
     ('coverage', 'tree', ['coverage/<version>.json'], step_coverage),
     ('pins', 'pr', ['tests/roadmap/try-pointers/emitter-integration.json',
                       'tests/roadmap/try-pointers/integration-qualification.json'], step_pins),

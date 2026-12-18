@@ -3,6 +3,7 @@
 
     python3 -B scripts/lean-deps.py [--build] FILE_OR_DIR...
     python3 -B scripts/lean-deps.py --all
+    python3 -B scripts/lean-deps.py --importers MODULE...
     python3 -B scripts/lean-deps.py --files
     python3 -B scripts/lean-deps.py --elaborate [--jobs N] [--mem-mib M]
     python3 -B scripts/lean-deps.py --precompiled check|write
@@ -189,13 +190,52 @@ def library_files() -> list[str]:
     return [t.replace(".", "/") + ".lean" for t in all_targets() if "." in t]
 
 
-def fixture_files() -> list[str]:
-    """The modules of the proof-fixture package (tests/roadmap/lakefile.toml): their checks build
-    them with Lake (scripts/fixtures.py), so they are not standalone files."""
+def fixture_tools():
     spec = importlib.util.spec_from_file_location("air2lean_fixtures", pathlib.Path(__file__).with_name("fixtures.py"))
     fixtures = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fixtures)
-    return fixtures.files(ROOT)
+    return fixtures
+
+
+def fixture_files() -> list[str]:
+    """The modules of the proof-fixture package, built with Lake by their checks."""
+    return fixture_tools().files(ROOT)
+
+
+def importers(modules: list[str]) -> list[str]:
+    """Plan a focused build from literal imports in root and proof-fixture sources.
+
+    Lake still resolves the forward dependencies. Standalone checks, executable
+    linking and dependencies declared through Lake's needs are outside this plan.
+    """
+    lake = tomllib.loads((ROOT / "lakefile.toml").read_text(encoding="utf-8"))
+    lib_roots(strict_sources=True)  # Reject non-default source directories before scanning.
+    names = {r for lib in lake.get("lean_lib", []) for r in lib.get("roots", [lib["name"]])}
+    names.update(exe["root"] for exe in lake.get("lean_exe", []) if "root" in exe)
+    for lib in lake.get("lean_lib", []):
+        if "roots" not in lib:
+            names.update(".".join(p.relative_to(ROOT).with_suffix("").parts)
+                         for p in (ROOT / lib["name"]).rglob("*.lean"))
+    sources = {m: module_file(m) for m in names if module_file(m).is_file()}
+    for file, src in fixture_tools().source_roots(ROOT).items():
+        name = ".".join(pathlib.Path(file).relative_to(src).with_suffix("").parts)
+        if sources.setdefault(name, ROOT / file) != ROOT / file:
+            raise ValueError(f"ambiguous module: {name}")
+    if not modules:
+        raise ValueError("--importers needs at least one module")
+    if missing := set(modules) - sources.keys():
+        raise ValueError("unknown root or proof-fixture modules: " + ", ".join(sorted(missing)))
+    reverse: dict[str, set[str]] = {}
+    for name, path in sources.items():
+        for dep in imports(path):
+            reverse.setdefault(dep, set()).add(name)
+    seen, todo = set(modules), list(modules)
+    while todo:
+        for name in reverse.get(todo.pop(), ()):
+            if name not in seen:
+                seen.add(name)
+                todo.append(name)
+    return sorted(seen)
 
 
 def classify() -> tuple[list[str], list[str]]:
@@ -482,6 +522,13 @@ def elaborate(jobs: int | None, mem_mib: int) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--importers"]:
+        try:
+            print("\n".join(importers(argv[1:])))
+        except ValueError as error:
+            print(f"lean-deps: {error}", file=sys.stderr)
+            return 2
+        return 0
     if argv == ["--all"]:
         print("\n".join(all_targets()))
         return 0

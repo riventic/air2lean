@@ -85,6 +85,17 @@ Run this from the repository root. The command starts its own build guard.
 scripts/fixture-checks.sh --build-only SepAuto.Arith SepAuto.Updates SepAuto.Walk SepAuto.WP
 ```
 
+To find downstream proofs after editing a shared module, preview the import graph or
+build the module and its transitive importers in one guarded Lake invocation.
+
+```sh
+python3 -B scripts/lean-deps.py --importers ZigLean.Sep.Full.AutoAll
+scripts/fixture-checks.sh --build-importers ZigLean.Sep.Full.AutoAll
+```
+
+This scans literal imports in the root package and the proof fixtures. Standalone
+checks, executable linking and non-import Lake dependencies still need their own checks.
+
 Lake rebuilds changed dependencies once and schedules independent modules in parallel.
 The guard charges each Lean process separately when the memory budget allows.
 This skips fixture discovery, Zig preparation, mutants outside the selected modules and

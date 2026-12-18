@@ -38,7 +38,7 @@ I : FAllocInv
 n : BitVec 64
 hfit : I.fits n.toNat 2
 h : CAllocSpec (CVTable.env env fns) ctx I
-x : BitVec 64
+i2 : BitVec 64
 right✝³ : 0 ≤ vtp.off
 w✝ : BlockId
 h✝³ : vtp.block = some w✝
@@ -78,7 +78,7 @@ K : BlockKind
 q : Frac
 b : BlockId
 x✝¹ x✝ : m.ptr.block = some b
-x : BitVec 64
+i3 : BitVec 64
 left✝ : 0 ≤ m.ptr.off
 right✝⁴ : (A + m.ptr.off.toNat) % 2 ^ 2 = 0
 right✝³ : 0 ≤ vtp.off
@@ -122,7 +122,7 @@ K : BlockKind
 q : Frac
 b : BlockId
 x✝¹ x✝ : m.ptr.block = some b
-x : BitVec 64
+i3 : BitVec 64
 left✝ : 0 ≤ m.ptr.off
 right✝⁵ : (A + m.ptr.off.toNat) % 2 ^ 2 = 0
 right✝⁴ : 0 ≤ vtp.off
@@ -165,7 +165,7 @@ K : BlockKind
 q : Frac
 b : BlockId
 x✝¹ x✝ : m.ptr.block = some b
-x : BitVec 64
+i2 : BitVec 64
 left✝ : 0 ≤ m.ptr.off
 right✝⁵ : (A + m.ptr.off.toNat) % 2 ^ 2 = 0
 right✝⁴ : 0 ≤ vtp.off
@@ -192,7 +192,7 @@ theorem give_other_length (m : Slice) (bs : Array Byte) (hpos : 0 < bs.size)
 
 /--
 info: fsym: no rule for the command
-  extCall (Ext.call3 fns.free ctx m mem_Alignment.«4» x)
+  extCall (Ext.call3 fns.free ctx m mem_Alignment.«4» i2)
 with the precondition
   cpts (vtp.add 24) 8 fns.free ⋆
     bclaim b m.ptr.off.toNat (m.ptr.off.toNat + bs.size) I.tag ⋆
@@ -217,7 +217,7 @@ K : BlockKind
 q : Frac
 b : BlockId
 x✝¹ x✝ : m.ptr.block = some b
-x : BitVec 64
+i2 : BitVec 64
 left✝ : 0 ≤ m.ptr.off
 right✝⁵ : (A + m.ptr.off.toNat) % 2 ^ 0 = 0
 right✝⁴ : 0 ≤ vtp.off
@@ -239,18 +239,18 @@ h✝ : (vtp.add 24).block = some w✝
           up (regionIn m.ptr A S K (2 ^ 0) bs) ⋆
             I.tok m.ptr bs.size 0 A S K q φ ⋆
               I.own ⋆ cpts vtp 8 fns.alloc ⋆ cpts (vtp.add 8) 8 fns.resize ⋆ cpts ((vtp.add 8).add 8) 8 fns.remap)
-    (extCall (Ext.call3 fns.free ctx m mem_Alignment.«4» x) >>= fun x =>
+    (extCall (Ext.call3 fns.free ctx m mem_Alignment.«4» i2) >>= fun _i8 =>
       (do
           let e ←
             (fun x => x.fst) <$> do
-                let p ← pure (x, default)
+                let _i8 ← pure (_i8, default)
                 StateT.run
                     (do
                       let __do_lift ← pure giveExit.br3
                       match __do_lift with
                         | giveExit.br3 => pure giveExit.ret
                         | e => pure e)
-                    p.snd
+                    _i8.snd
           match e with
             | giveExit.ret => pure ()
             | x => throw Error.panic) >>=
@@ -266,7 +266,7 @@ theorem give_other_alignment (m : Slice) (bs : Array Byte) (hlen : m.len.toNat =
 
 /--
 info: fsym: no rule for the command
-  extCall (Ext.call1 fns.resize ctx m mem_Alignment.«4» n x)
+  extCall (Ext.call1 fns.resize ctx m mem_Alignment.«4» n i3)
 with the precondition
   cpts (vtp.add 8) 8 fns.resize ⋆
     bclaim b m.ptr.off.toNat (m.ptr.off.toNat + bs.size) I.tag ⋆
@@ -295,7 +295,7 @@ K : BlockKind
 q : Frac
 b : BlockId
 x✝¹ x✝ : m.ptr.block = some b
-x : BitVec 64
+i3 : BitVec 64
 left✝ : 0 ≤ m.ptr.off
 right✝⁴ : (A + m.ptr.off.toNat) % 2 ^ 0 = 0
 right✝³ : 0 ≤ vtp.off
@@ -317,18 +317,18 @@ h✝ : (((vtp.add 8).add 8).add 8).block = some w✝
               I.own ⋆
                 cpts vtp 8 fns.alloc ⋆
                   cpts ((vtp.add 8).add 8) 8 fns.remap ⋆ cpts (((vtp.add 8).add 8).add 8) 8 fns.free)
-    (extCall (Ext.call1 fns.resize ctx m mem_Alignment.«4» n x) >>= fun x =>
+    (extCall (Ext.call1 fns.resize ctx m mem_Alignment.«4» n i3) >>= fun i9 =>
       (do
           let e ←
             (fun x => x.fst) <$> do
-                let p ← pure (x, default)
+                let i9 ← pure (i9, default)
                 StateT.run
                     (do
-                      let __do_lift ← pure (fitExit.br4 p.fst)
+                      let __do_lift ← pure (fitExit.br4 i9.fst)
                       match __do_lift with
                         | fitExit.br4 v4 => pure (fitExit.ret v4)
                         | e => pure e)
-                    p.snd
+                    i9.snd
           match e with
             | fitExit.ret v => pure v
             | x => throw Error.panic) >>=

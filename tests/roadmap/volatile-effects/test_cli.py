@@ -386,17 +386,37 @@ def asm_fixtures(version="0.16.0"):
     }
 
 
+def profiled_asm(document):
+    """Use the ordinary x86_64 LLVM profile for the requested Zig dialect."""
+    base = json.loads(PROFILE_DOCUMENT.read_text())
+    body = copy.deepcopy(document["body"])
+    for inst in body:
+        if inst["tag"] in ("arg", "assembly"):
+            del inst["args"]
+    return dict(document, schema=base["schema"], target_endian=base["target_endian"],
+                profile=dict(base["profile"], zig_version=document["zig_version"]),
+                body=body, module="root", noalias=[])
+
+
 def check_asm(binary, tmp, air):
     """Inline asm: the reviewed allowlist, ASM_VOLATILE_EFFECT, and device asm events."""
     checks = 0
     out = tmp / "Gen.lean"
-    # The synthetic legacy profile lists no CPU features; `rdrand` needs `rdrnd` and `lzcnt`
+    # The synthetic CPU lacks these features. `rdrand` needs `rdrnd` and `lzcnt`
     # needs `lzcnt` (ASM-09, checked in tests/roadmap/asm-effects), so the translations below
     # assume the running CPU has them.
     assume = ("--assume-asm-cpu-features", "lzcnt,rdrnd")
-    for version in VERSIONS:
-        for name, (document, default, device) in asm_fixtures(version).items():
-            write(air, {name: document})
+    for version in (*VERSIONS, "0.17.1"):
+        cases = asm_fixtures(version)
+        # A feature assumption cannot qualify an unknown assembler backend.
+        write(air, {"lzcnt": cases["lzcnt"][0]})
+        out.write_text("KEEP\n")
+        result = invoke(binary, air, "-o", out, "--namespace", "Asm", *assume)
+        assert result.returncode == 1 and out.read_text() == "KEEP\n", result.stderr
+        assert "not qualified for the backend 'unverified'" in result.stderr, result.stderr
+        checks += 1
+        for name, (document, default, device) in cases.items():
+            write(air, {name: profiled_asm(document)})
             for flags, expected in (((), default), (("--device-contract", TSC_CONTRACT), device)):
                 result = invoke(binary, "--diagnostics-json", air, *flags)
                 assert result.stderr == "", result.stderr
@@ -417,6 +437,8 @@ def check_asm(binary, tmp, air):
                 else:
                     assert result.returncode == 0, (name, result.stderr)
                     text = out.read_text()
+                    if name == "lzcnt":
+                        assert ".cnt .lzcnt .w64" in text, text
                     assert ("Zig.vasm air2lean_device" in text) == (name == "rdtsc_twice" and bool(flags)), text
                     env = name in ("rdtsc_plain", "rdrand") or (name == "rdtsc_twice" and not flags)
                     assert ("Zig.Asm.envWord" in text) == env, text
