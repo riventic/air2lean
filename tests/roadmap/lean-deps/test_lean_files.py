@@ -47,6 +47,20 @@ class TinyRepo(unittest.TestCase):
         path.write_text(text)
 
 
+class Importers(TinyRepo):
+    def test_multiple_roots_and_transitive_fixture_users(self):
+        self.write("tests/roadmap/lakefile.toml",
+                   '[[lean_lib]]\nname="Client"\nsrcDir="check"\nglobs=["Client.+"]\n')
+        self.write("tests/roadmap/check/Client/Use.lean", "public import Lib.B\n")
+        self.write("tests/roadmap/check/Client/Check.lean", "import Client.Use\n")
+        self.write("Lib/Unrelated.lean", "import Lean\n")
+        self.assertEqual(ld.importers(["Lib.A", "Lib.B"]),
+                         ["Client.Check", "Client.Use", "Lib.A", "Lib.B"])
+        self.assertEqual(ld.importers(["Client.Use"]), ["Client.Check", "Client.Use"])
+        with self.assertRaisesRegex(ValueError, "Lib.Missing"):
+            ld.importers(["Lib.A", "Lib.Missing"])
+
+
 class Classify(TinyRepo):
     def classify(self):
         subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)

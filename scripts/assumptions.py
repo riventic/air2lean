@@ -1230,7 +1230,9 @@ def lake_kernel_replay(modules: list[str], package: Path, checker_sha: str, runt
         if needs is None:
             return None  # no Lake package of this workspace builds it: replay afresh
         all_needs += needs
-        text = (f"-- The kernel-replay receipt of {module} in {workspace} (scripts/assumptions.py).\n"
+        # A check tree clones the build log, then resolves its own path and rebuilds
+        # against its own dependency traces. An absolute path defeats that reuse.
+        text = (f"-- The kernel-replay receipt of {module} in {name} (scripts/assumptions.py).\n"
                 f"-- coverage {modules_digest(checked)}\n"
                 f"-- leanchecker {checker_sha}\n-- toolchain runtime {runtime_sha}\n{NO_ARTIFACT_CACHE}"
                 f"import tools.KernelReplay\n#eval Air2Lean.KernelReplay.run {json.dumps(module)}\n")
