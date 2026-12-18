@@ -1,0 +1,3 @@
+literal 104 111 101 108
+handle 5
+model writeLiteral illegal

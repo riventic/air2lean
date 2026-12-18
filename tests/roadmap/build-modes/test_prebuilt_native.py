@@ -38,6 +38,34 @@ class PrebuiltNative(unittest.TestCase):
     def stamp(self, text):
         (self.native / "air2lean-native.txt").write_text(text + "\n")
 
+    def test_native_qualification_refuses_inherited_diff_overrides(self):
+        for key in ("AIR2LEAN_DIFF_TARGET", "AIR2LEAN_DIFF_PREBUILT"):
+            with self.subTest(key=key):
+                env = {k: v for k, v in os.environ.items() if not k.startswith("AIR2LEAN_")}
+                env.update(AIR2LEAN_ZIG=str(self.zig), **{key: "override"})
+                result = subprocess.run(["bash", "scripts/build-mode-native.sh", "0.16.0", "llvm",
+                                         str(self.dir), "Debug"], cwd=ROOT, env=env,
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(key, result.stderr)
+
+    def test_rosetta_cannot_claim_a_native_run(self):
+        # A Rosetta machine reports x86_64 and VirtualApple, even with its link workaround off.
+        for name, script in {
+            "uname": 'case "$1" in -s) echo Linux;; -m) echo x86_64;; esac',
+            "grep": 'test "$2" = VirtualApple && test "$3" = /proc/cpuinfo',
+        }.items():
+            path = self.dir / name
+            path.write_text("#!/bin/sh\n" + script + "\n")
+            path.chmod(0o755)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("AIR2LEAN_")}
+        env.update(AIR2LEAN_ZIG=str(self.zig), AIR2LEAN_ROSETTA="0", PATH=f"{self.dir}:{env['PATH']}")
+        result = subprocess.run(["bash", "scripts/build-mode-native.sh", "0.17.1", "stage2_x86_64",
+                                 str(self.dir), "Debug"], cwd=ROOT, env=env,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("without emulation", result.stderr)
+
     def test_other_zig_version_is_refused(self):
         self.stamp("zig=0.15.2 optimize=ReleaseSafe backend=default target=host")
         r = self.run_diff()

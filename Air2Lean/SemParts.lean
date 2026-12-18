@@ -1,4 +1,5 @@
 import Air2Lean.Sem
+import ZigLean.Mem.Lemmas
 
 /-!
 # Predicates on the parts of a value (V01)
@@ -17,8 +18,144 @@ that a mutant can change without a proof of this file failing to build
 
 namespace Air2Lean.Sem
 
-/-- `P` holds of the scalars that are neither a pointer nor a register address, of an optional
-whose payload has it, and of an aggregate exactly when its fields or items have it. -/
+/-- No byte of `bs` is a pointer's (`Zig.Byte.ptrFrag`): the bytes of an `extern` or `packed` union
+that hold no pointer. -/
+def noFrag (bs : Array Zig.Byte) : Bool := bs.all fun b => !b.isPtrFrag
+
+theorem noFrag_iff (bs : Array Zig.Byte) : noFrag bs = true ↔ ∀ b ∈ bs, b.isPtrFrag = false := by
+  simp only [noFrag, Array.all_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true]
+  constructor
+  · intro h b hb
+    obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.1 hb
+    exact h i hi
+  · intro h i hi
+    exact h _ (Array.getElem_mem hi)
+
+theorem noFrag_append {a b : Array Zig.Byte} (ha : noFrag a = true) (hb : noFrag b = true) :
+    noFrag (a ++ b) = true := by
+  rw [noFrag_iff] at *
+  intro x hx
+  rcases Array.mem_append.1 hx with h | h
+  · exact ha x h
+  · exact hb x h
+
+theorem noFrag_extract {a : Array Zig.Byte} (ha : noFrag a = true) (i j : Nat) :
+    noFrag (a.extract i j) = true := by
+  rw [noFrag_iff] at *
+  intro x hx
+  obtain ⟨k, hk, rfl⟩ := Array.mem_iff_getElem.1 hx
+  rw [Array.getElem_extract]
+  exact ha _ (Array.getElem_mem _)
+
+theorem noFrag_replicate_undef (n : Nat) : noFrag (Array.replicate n Zig.Byte.undef) = true := by
+  rw [noFrag_iff]
+  intro x hx
+  rw [(Array.mem_replicate.1 hx).2]; rfl
+
+theorem noFrag_reverse {a : Array Zig.Byte} (ha : noFrag a = true) : noFrag a.reverse = true := by
+  rw [noFrag_iff] at *
+  intro x hx
+  exact ha x (Array.mem_reverse.1 hx)
+
+/-- `Zig.Raw.ofArray` takes bytes of `bs`, and undefined ones after its end. -/
+theorem noFrag_ofArray {bs : Array Zig.Byte} (h : noFrag bs = true) (n : Nat) :
+    noFrag (Zig.Raw.ofArray n bs).toArray = true := by
+  rw [noFrag_iff] at *
+  intro b hb
+  simp only [Zig.Raw.ofArray, Vector.toArray_ofFn, Array.mem_ofFn] at hb
+  obtain ⟨i, rfl⟩ := hb
+  rw [Array.getD_eq_getD_getElem?]
+  cases hi : bs[i.1]? with
+  | none => rfl
+  | some b => exact h b (Array.mem_of_getElem? hi)
+
+theorem noFrag_intBytes {n : Nat} (v : BitVec n) : noFrag (Zig.intBytes v) = true := by
+  rw [noFrag_iff]
+  intro b hb
+  simp only [Zig.intBytes, Array.mem_map, Array.mem_range] at hb
+  obtain ⟨i, _, rfl⟩ := hb
+  split <;> rfl
+
+theorem noFrag_intBytesOf (o : Zig.ByteOrder) {n : Nat} (v : BitVec n) :
+    noFrag (Zig.intBytesOf o v) = true := by
+  cases o
+  · exact noFrag_intBytes v
+  · exact noFrag_reverse (noFrag_intBytes v)
+
+theorem ofDefBits_noFrag (d x : BitVec 8) : (Zig.Byte.ofDefBits d x).isPtrFrag = false := by
+  unfold Zig.Byte.ofDefBits
+  repeat' split
+  all_goals rfl
+
+theorem noFrag_maskedBytes {n : Nat} (v m : BitVec n) : noFrag (Zig.maskedBytes v m) = true := by
+  rw [noFrag_iff]
+  intro b hb
+  simp only [Zig.maskedBytes, Array.mem_map, Array.mem_range] at hb
+  obtain ⟨i, _, rfl⟩ := hb
+  exact ofDefBits_noFrag _ _
+
+theorem noFrag_padTo {a : Array Zig.Byte} (ha : noFrag a = true) (n : Nat) :
+    noFrag (Zig.padTo n a) = true :=
+  noFrag_append ha (noFrag_replicate_undef _)
+
+theorem noFrag_writeBytes {a b : Array Zig.Byte} (ha : noFrag a = true) (hb : noFrag b = true)
+    (o : Nat) : noFrag (Zig.writeBytes a o b) = true := by
+  rw [Zig.writeBytes_eq]
+  exact noFrag_append (noFrag_append (noFrag_extract ha _ _) hb) (noFrag_extract ha _ _)
+
+theorem noFrag_leBytes (o : Zig.ByteOrder) (w : Nat) {a : Array Zig.Byte} (ha : noFrag a = true) :
+    noFrag (Zig.PackedU.leBytes o w a) = true := by
+  cases o
+  · exact ha
+  · exact noFrag_append (noFrag_reverse (noFrag_extract ha _ _)) (noFrag_extract ha _ _)
+
+theorem noFrag_flatten {as : Array (Array Zig.Byte)} (h : ∀ a ∈ as, noFrag a = true) :
+    noFrag as.flatten = true := by
+  rw [noFrag_iff]
+  intro x hx
+  obtain ⟨a, ha, hx⟩ := Array.mem_flatten.1 hx
+  exact (noFrag_iff a).1 (h a ha) x hx
+
+/-- An `extern` union's field is read and written through its memory dictionary, of a type
+without a slice. -/
+theorem rawField?_ext {f : Func} {t : TyId} {idx size : Nat} {e : Zig.Enc Value} {ft : TyId}
+    (h : rawField? f t idx = some (size, .ext e ft)) :
+    itemEnc? f ft = some e ∧ sliceFree f.noBody (f.types.size + 1) ft = true := by
+  unfold rawField? at h
+  repeat' split at h
+  all_goals (try simp only [Option.map_eq_some_iff] at h)
+  all_goals first
+    | (cases h; done)
+    | (obtain ⟨_, _, h⟩ := h; cases h; done)
+    | (obtain ⟨_, he, h⟩ := h; cases h; exact ⟨he, ‹_›⟩)
+
+/-- A `packed` union's field is read and written through a packable type's dictionary. -/
+theorem rawField?_pkd {f : Func} {t : TyId} {idx size : Nat} {o : Zig.ByteOrder} {w : Nat}
+    {d : PackedDict} (h : rawField? f t idx = some (size, .pkd o w d)) :
+    ∃ ft, packable? f ft = some d := by
+  unfold rawField? at h
+  repeat' split at h
+  all_goals (try simp only [Option.map_eq_some_iff] at h)
+  all_goals first
+    | (cases h; done)
+    | (obtain ⟨_, _, h⟩ := h; cases h; done)
+    | (cases h; exact ⟨_, ‹_›⟩)
+
+/-- `union_init` of an `extern` or `packed` union never panics: it has a value or is stuck. -/
+theorem rawInit_run (f : Func) (t : TyId) (idx : Nat) (v : Value) :
+    (rawInit f t idx v).run = none ∨ ∃ w, (rawInit f t idx v).run = some (.ok w) := by
+  unfold rawInit; repeat' split
+  all_goals first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+
+/-- `union_init` of an `extern` or `packed` union gives bytes. -/
+theorem rawInit_bytes {f : Func} {t : TyId} {idx : Nat} {v r : Value}
+    (h : (rawInit f t idx v).run = some (.ok r)) : ∃ bs, r = .bytes bs := by
+  unfold rawInit at h; repeat' split at h
+  all_goals first | (cases h; exact ⟨_, rfl⟩) | cases h
+
+/-- `P` holds of the scalars that are neither a pointer nor a register address (bytes without a
+pointer's byte among them), of an optional whose payload has it, and of an aggregate exactly when
+its fields or items have it; `union_init` of an `extern` or `packed` union keeps it. -/
 structure PartWise (P : Value → Prop) : Prop where
   int : ∀ s w x, P (.int s w x)
   float : ∀ fmt x, P (.float fmt x)
@@ -28,6 +165,8 @@ structure PartWise (P : Value → Prop) : Prop where
   optSome : ∀ v, P v → P (.optSome v)
   nil : P .aggNil
   cons : ∀ a b, P (.aggCons a b) ↔ P a ∧ P b
+  bytes : ∀ bs, noFrag bs = true → P (.bytes bs)
+  init : ∀ f t idx v r, P v → (rawInit f t idx v).run = some (.ok r) → P r
 
 /-- The values of a `mapM` have what each step's value has. -/
 theorem Result.mapM_ok {α β : Type} {P : β → Prop} (g : α → Zig.Result β) :
@@ -89,8 +228,18 @@ theorem constAgg_run (f : Func) :
       · exact .inl ((Result.bind_run _ _).1 h)
       · exact .inr ⟨.ofList ws, ((Result.bind_run _ _).2 ws h).trans rfl⟩
     · exact .inl rfl
+  | .unionVal t idx v => by
+    simp only [constAgg]; split
+    · split
+      · rcases constAgg_run f v with h | ⟨w, h⟩
+        · exact .inl ((Result.bind_run _ _).1 h)
+        · exact .inr ⟨_, ((Result.bind_run _ _).2 w h).trans rfl⟩
+      · exact .inl rfl
+    · rcases constAgg_run f v with h | ⟨w, h⟩
+      · exact .inl ((Result.bind_run _ _).1 h)
+      · rw [(Result.bind_run _ _).2 w h]; exact rawInit_run f t idx w
   | .inst .. | .undef .. | .func .. | .err .. | .errUnionErr .. | .errUnionOk ..
-  | .unionVal .. | .ptrConst .. | .ptrNull .. | .ptrOther .. | .ptrInt ..
+  | .ptrConst .. | .ptrNull .. | .ptrOther .. | .ptrInt ..
   | .sliceConst .. => by simp only [constAgg]; exact .inl rfl
 
 theorem constAggs_run (f : Func) :
@@ -130,27 +279,131 @@ theorem Option.mapM_mem {α β : Type} (g : α → Option β) :
 /-! ## What a memory dictionary decodes
 
 Each lemma: when every value that the part dictionaries decode has a property, every value that
-the built dictionary decodes has the built property. -/
+the built dictionary decodes has the built property. The bytes decoded have their pointer bytes
+from pointers with `R` (`BytesIn`): a decoded pointer is one of them (`decode_ptr_in`), and a
+property of values may ask that of its pointers. `R := fun _ => True` asks nothing. -/
 
-theorem decodes_encVia {α : Type} {P : Value → Prop} {Q : α → Prop} {e : Zig.Enc α}
-    (he : ∀ bs a, (e.decode bs).run = some (.ok a) → Q a) (inj : α → Value)
-    (proj : Value → Option α) (hinj : ∀ a, Q a → P (inj a)) :
-    ∀ bs v, ((encVia e inj proj).decode bs).run = some (.ok v) → P v := by
-  intro bs v hv
+/-- Every pointer byte of `bs` is a byte of a pointer with `R`. -/
+def BytesIn (R : Zig.Ptr → Prop) (bs : Array Zig.Byte) : Prop :=
+  ∀ q i, Zig.Byte.ptrFrag q i ∈ bs → R q
+
+theorem BytesIn.true (bs : Array Zig.Byte) : BytesIn (fun _ => True) bs := fun _ _ _ => trivial
+
+theorem BytesIn.extract {R : Zig.Ptr → Prop} {bs : Array Zig.Byte} (h : BytesIn R bs) (i j : Nat) :
+    BytesIn R (bs.extract i j) := by
+  intro q k hm
+  apply h q k
+  rw [← Array.mem_toList_iff, Array.toList_extract] at hm
+  exact Array.mem_toList_iff.mp (List.mem_of_mem_drop (List.mem_of_mem_take hm))
+
+theorem BytesIn.of_noFrag {R : Zig.Ptr → Prop} {bs : Array Zig.Byte}
+    (h : noFrag bs = Bool.true) : BytesIn R bs := by
+  intro q i hm
+  have h' := (noFrag_iff bs).1 h _ hm
+  cases h'
+
+/-- Raw values copy bytes and fill any missing tail with undefined bytes. -/
+theorem BytesIn.ofArray {R : Zig.Ptr → Prop} {bs : Array Zig.Byte} (h : BytesIn R bs) (n : Nat) :
+    BytesIn R (Zig.Raw.ofArray n bs).toArray := by
+  intro q k hm
+  simp only [Zig.Raw.ofArray, Vector.toArray_ofFn, Array.mem_ofFn] at hm
+  obtain ⟨i, hi⟩ := hm
+  rw [Array.getD_eq_getD_getElem?] at hi
+  cases he : bs[i.1]? with
+  | none => rw [he] at hi; cases hi
+  | some b =>
+    rw [he] at hi
+    apply h q k
+    rw [← hi]
+    exact Array.mem_of_getElem? he
+
+
+/-- A load's retry with the pointer bytes as addresses (`Zig.exposeBytes`) keeps the pointer
+bytes it does not replace. -/
+theorem BytesIn.expose {R : Zig.Ptr → Prop} {bs : Array Zig.Byte} (h : BytesIn R bs)
+    (blocks : Array Zig.Block) : BytesIn R (Zig.exposeBytes blocks bs) := by
+  intro q k hm
+  simp only [Zig.exposeBytes, Array.mem_map] at hm
+  obtain ⟨b, hb, he⟩ := hm
+  cases b with
+  | ptrFrag q' k' =>
+    dsimp only at he
+    split at he
+    · cases he
+    · cases he; exact h _ _ hb
+  | _ => cases he
+
+/-- A decoded pointer is one whose bytes were decoded (`Zig.Enc Zig.Ptr`). -/
+theorem decode_ptr_in {R : Zig.Ptr → Prop} {bs : Array Zig.Byte} {p : Zig.Ptr} (h : BytesIn R bs)
+    (hd : (Zig.Enc.decode bs : Zig.Result Zig.Ptr).run = some (.ok p)) : R p := by
+  change (match (bs[0]? : Option Zig.Byte) with
+    | some (.ptrFrag p _) =>
+      if bs.extract 0 8 == (Array.finRange 8).map (.ptrFrag p) then pure p else throw .unspecified
+    | some (.int _) => throw .illegal
+    | _ => throw .unspecified : Zig.Result Zig.Ptr).run = some (.ok p) at hd
+  split at hd
+  · rename_i q k hq
+    split at hd
+    · cases hd; exact h _ k (Array.mem_of_getElem? hq)
+    · cases hd
+  all_goals cases hd
+
+/-- A decoded optional pointer (`Option Zig.Ptr`, null the address 0) is null or decoded. -/
+theorem decode_optPtr_in {R : Zig.Ptr → Prop} {bs : Array Zig.Byte} {o : Option Zig.Ptr}
+    (h : BytesIn R bs) (hd : (Zig.Enc.decode bs : Zig.Result (Option Zig.Ptr)).run = some (.ok o)) :
+    ∀ p, o = some p → R p := by
+  change (if bs.extract 0 8 == Array.replicate 8 (.int 0) then pure none
+    else some <$> (Zig.Enc.decode bs : Zig.Result Zig.Ptr) : Zig.Result (Option Zig.Ptr)).run =
+      some (.ok o) at hd
+  split at hd
+  · cases hd; intro p hp; cases hp
+  · obtain ⟨q, hq, rfl⟩ := Result.map_ok_inv hd
+    intro p hp; cases hp; exact decode_ptr_in h hq
+
+/-- A decoded slice's item pointer is decoded (`Zig.Enc Zig.Slice`). -/
+theorem decode_slice_in {R : Zig.Ptr → Prop} {bs : Array Zig.Byte} {s : Zig.Slice}
+    (h : BytesIn R bs) (hd : (Zig.Enc.decode bs : Zig.Result Zig.Slice).run = some (.ok s)) :
+    R s.ptr := by
+  change (do pure ⟨← (Zig.Enc.decode (bs.extract 0 8) : Zig.Result Zig.Ptr),
+    ← (Zig.Enc.decode (bs.extract 8 16) : Zig.Result (BitVec 64))⟩ : Zig.Result Zig.Slice).run =
+      some (.ok s) at hd
+  obtain ⟨p, hp, hd⟩ := Result.bind_ok hd
+  obtain ⟨l, _, hd⟩ := Result.bind_ok hd
+  cases hd
+  exact decode_ptr_in (h.extract 0 8) hp
+
+/-- A decoded optional slice (`Option Zig.Slice`) is null or a decoded slice. -/
+theorem decode_optSlice_in {R : Zig.Ptr → Prop} {bs : Array Zig.Byte} {o : Option Zig.Slice}
+    (h : BytesIn R bs) (hd : (Zig.Enc.decode bs : Zig.Result (Option Zig.Slice)).run = some (.ok o)) :
+    ∀ s : Zig.Slice, o = some s → R s.ptr := by
+  change (if bs.extract 0 8 == Array.replicate 8 (.int 0) then pure none
+    else some <$> (Zig.Enc.decode bs : Zig.Result Zig.Slice) : Zig.Result (Option Zig.Slice)).run =
+      some (.ok o) at hd
+  split at hd
+  · cases hd; intro s hs; cases hs
+  · obtain ⟨q, hq, rfl⟩ := Result.map_ok_inv hd
+    intro s hs; cases hs; exact decode_slice_in h hq
+
+theorem decodes_encVia {α : Type} {R : Zig.Ptr → Prop} {P : Value → Prop} {Q : α → Prop}
+    {e : Zig.Enc α} (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → Q a)
+    (inj : α → Value) (proj : Value → Option α) (hinj : ∀ a, Q a → P (inj a)) :
+    ∀ bs v, BytesIn R bs → ((encVia e inj proj).decode bs).run = some (.ok v) → P v := by
+  intro bs v hbs hv
   obtain ⟨a, ha, rfl⟩ := Result.map_ok_inv hv
-  exact hinj a (he bs a ha)
+  exact hinj a (he bs a hbs ha)
 
 /-- `decodes_encVia` for an injection whose every value has `P`. -/
-theorem decodes_encVia_of {α : Type} {P : Value → Prop} (e : Zig.Enc α) (inj : α → Value)
-    (proj : Value → Option α) (hinj : ∀ a, P (inj a)) :
-    ∀ bs v, ((encVia e inj proj).decode bs).run = some (.ok v) → P v :=
-  decodes_encVia (Q := fun _ => True) (fun _ _ _ => trivial) inj proj fun a _ => hinj a
+theorem decodes_encVia_of {α : Type} {R : Zig.Ptr → Prop} {P : Value → Prop} (e : Zig.Enc α)
+    (inj : α → Value) (proj : Value → Option α) (hinj : ∀ a, P (inj a)) :
+    ∀ bs v, BytesIn R bs → ((encVia e inj proj).decode bs).run = some (.ok v) → P v :=
+  decodes_encVia (Q := fun _ => True) (fun _ _ _ _ => trivial) inj proj fun a _ => hinj a
 
 /-- An enum's dictionary decodes an integer, its tag. -/
-theorem decodes_enumEnc {P : Value → Prop} (s : Bool) (w : Nat) (e : Zig.Enc (BitVec w))
-    (exhaustive : Bool) (fields : Array (String × Int)) (hint : ∀ x, P (.int s w x)) :
-    ∀ bs v, ((enumEnc s w e exhaustive fields).decode bs).run = some (.ok v) → P v := by
-  intro bs v hv
+theorem decodes_enumEnc {R : Zig.Ptr → Prop} {P : Value → Prop} (s : Bool) (w : Nat)
+    (e : Zig.Enc (BitVec w)) (exhaustive : Bool) (fields : Array (String × Int))
+    (hint : ∀ x, P (.int s w x)) :
+    ∀ bs v, BytesIn R bs → ((enumEnc s w e exhaustive fields).decode bs).run = some (.ok v) → P v := by
+  intro bs v _ hv
   have hv' : ((e.decode bs) >>= fun x =>
       if !exhaustive || (Value.int s w x).named fields then (pure (.int s w x) : Zig.Result Value)
       else throw .illegal).run = some (.ok v) := hv
@@ -160,10 +413,11 @@ theorem decodes_enumEnc {P : Value → Prop} (s : Bool) (w : Nat) (e : Zig.Enc (
   · cases hv'
 
 /-- A decoded optional holds a payload that its payload dictionary decodes. -/
-theorem decodes_optionWith {α : Type} {P : α → Prop} {e : Zig.Enc α}
-    (he : ∀ bs a, (e.decode bs).run = some (.ok a) → P a) :
-    ∀ bs o, ((Zig.Enc.optionWith e).decode bs).run = some (.ok o) → ∀ a, o = some a → P a := by
-  intro bs o h
+theorem decodes_optionWith {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
+    (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → P a) :
+    ∀ bs o, BytesIn R bs → ((Zig.Enc.optionWith e).decode bs).run = some (.ok o) →
+      ∀ a, o = some a → P a := by
+  intro bs o hbs h
   rw [show (Zig.Enc.optionWith e).decode bs =
     (match (bs[e.size]? : Option Zig.Byte) with
       | some (.int 0) => pure none
@@ -173,16 +427,16 @@ theorem decodes_optionWith {α : Type} {P : α → Prop} {e : Zig.Enc α}
   split at h
   · cases h; intro a ha; cases ha
   · obtain ⟨b, hb, rfl⟩ := Result.map_ok_inv h
-    intro a ha; cases ha; exact he bs _ hb
+    intro a ha; cases ha; exact he bs _ hbs hb
   · cases h
   · cases h
 
 /-- A decoded array holds items that its item dictionary decodes. -/
-theorem decodes_vectorWith {α : Type} {P : α → Prop} {e : Zig.Enc α}
-    (he : ∀ bs a, (e.decode bs).run = some (.ok a) → P a) (n : Nat) :
-    ∀ bs (v : Vector α n), ((Zig.Enc.vectorWith n e).decode bs).run = some (.ok v) →
+theorem decodes_vectorWith {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
+    (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → P a) (n : Nat) :
+    ∀ bs (v : Vector α n), BytesIn R bs → ((Zig.Enc.vectorWith n e).decode bs).run = some (.ok v) →
       ∀ a ∈ v.toList, P a := by
-  intro bs v h
+  intro bs v hbs h
   rw [show (Zig.Enc.vectorWith n e).decode bs =
     (do
       let xs ← (Array.range n).mapM fun i =>
@@ -194,18 +448,36 @@ theorem decodes_vectorWith {α : Type} {P : α → Prop} {e : Zig.Enc α}
   split at h
   · cases h
     intro a ha
-    exact Result.mapM_ok _ _ l hl (fun _ _ r hr => he _ r hr) a (by simpa using ha)
+    exact Result.mapM_ok _ _ l hl (fun _ _ r hr => he _ r (hbs.extract _ _) hr) a (by simpa using ha)
   · cases h
+
+/-- The bytes of `p`'s block in `m` have their pointer bytes from pointers with `R`. -/
+def BlockBytesIn (R : Zig.Ptr → Prop) (m : Zig.Mem) (p : Zig.Ptr) : Prop :=
+  ∀ b blk, p.block = some b → m.blocks[b]? = some blk → BytesIn R blk.bytes
+
+theorem BlockBytesIn.true (m : Zig.Mem) (p : Zig.Ptr) : BlockBytesIn (fun _ => True) m p :=
+  fun _ _ _ _ => BytesIn.true _
+
+/-- The bytes that a load reads are a range of its block's (`Zig.loadBytes`). -/
+theorem loadBytes_in {R : Zig.Ptr → Prop} {p : Zig.Ptr} {n al : Nat} {m m' : Zig.Mem}
+    {bs : Array Zig.Byte} (hb : BlockBytesIn R m p)
+    (h : ((Zig.loadBytes p n al).run m).run = some (.ok (bs, m'))) :
+    BytesIn R bs ∧ m'.blocks = m.blocks := by
+  obtain ⟨b, blk, o, hacc, -, rfl, rfl⟩ := Zig.loadBytes_inv (m := m) (m' := m') (ExceptT.ext h)
+  obtain ⟨hpb, hblk, -⟩ := Zig.access_eq hacc
+  exact ⟨(hb b blk hpb hblk).extract _ _, by simp⟩
 
 /-- A load through a dictionary gives a value that the dictionary decodes (`Zig.decodeLoad`: of
 the bytes read, or of those bytes with the pointer bytes as addresses). -/
-theorem load_decodes {P : Value → Prop} {e : Zig.Enc Value}
-    (he : ∀ bs a, (e.decode bs).run = some (.ok a) → P a) (align : Nat) (p : Zig.Ptr) (m : Zig.Mem) :
+theorem load_decodes {R : Zig.Ptr → Prop} {P : Value → Prop} {e : Zig.Enc Value}
+    (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → P a) (align : Nat)
+    (p : Zig.Ptr) (m : Zig.Mem) (hb : BlockBytesIn R m p) :
     ∀ r, ((@Zig.load Value e align p).run m).run = some (.ok r) → P r.1 := by
   intro r hr
   unfold Zig.load at hr
   rw [StateT.run_bind] at hr
-  obtain ⟨⟨bs, m'⟩, _, hr⟩ := Result.bind_ok hr
+  obtain ⟨⟨bs, m'⟩, hbs, hr⟩ := Result.bind_ok hr
+  have hin := (loadBytes_in hb hbs).1
   have hr' : ((get >>= fun s : Zig.Mem =>
       (StateT.lift (@Zig.decodeLoad Value e s.blocks bs) : Zig.MemM Value)).run m').run =
         some (.ok r) := hr
@@ -221,14 +493,14 @@ theorem load_decodes {P : Value → Prop} {e : Zig.Enc Value}
   | some x =>
     rw [hd] at ha
     cases x with
-    | ok v => cases ha; exact he _ _ hd
+    | ok v => cases ha; exact he _ _ hin hd
     | error err =>
       by_cases hu : err = .unspecified
       · subst hu
         by_cases hb : bs.any Zig.Byte.isPtrFrag = true
         · have hx : (e.decode (Zig.exposeBytes m'.blocks bs)).run = some (.ok a) := by
             simpa [hb] using ha
-          exact he _ _ hx
+          exact he _ _ (hin.expose _) hx
         · simp [hb] at ha
       · cases err <;> first | exact absurd rfl hu | cases ha
 
@@ -239,7 +511,7 @@ theorem packedConst_run (f : Func) (t : TyId) (n : Int) :
 
 /-- The result dictionary of a packed `@bitCast` is the result type's. -/
 theorem packedCast?_snd {f : Func} {src dst : TyId} {d₁ d₂ : PackedDict}
-    (hc : packedCast? f src dst = some (d₁, d₂)) : packable? f dst = some d₂ := by
+    (hc : packedCast? f src dst = some (d₁, d₂)) : packedAny? f dst = some d₂ := by
   unfold packedCast? at hc
   split at hc
   · split at hc
@@ -295,6 +567,71 @@ theorem item (k : BitVec 64) (w : Value) (hw : P w) :
     · cases hr
   · cases hr
 
+/-! ### Tagged unions -/
+
+/-- A tagged union value, its tag and its payload, has `P` when they have. -/
+theorem pair {a b : Value} (ha : P a) (hb : P b) : P (.ofList [a, b]) :=
+  (h.ofList _).2 fun x hx => by
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+    rcases hx with rfl | rfl
+    · exact ha
+    · exact hb
+
+/-- A union's tag value is an integer. -/
+theorem unionTagVal {f : Func} {t : TyId} {idx : Nat} {tag : Value}
+    (ht : unionTagVal? f t idx = some tag) : P tag := by
+  unfold unionTagVal? at ht
+  obtain ⟨⟨s, w, v⟩, _, rfl⟩ := Option.map_eq_some_iff.1 ht
+  exact h.int _ _ _
+
+/-- `get_union_tag` and `struct_field_val` of a tagged union value with `P` have `P`. -/
+theorem unionField (f : Func) (t : TyId) (idx : Nat) (w : Value) (hw : P w) :
+    ∀ r, (Sem.unionField f t idx w).run = some (.ok r) → P r := by
+  intro r hr
+  unfold Sem.unionField at hr
+  obtain ⟨tag, _, hr⟩ := Result.bind_ok hr
+  split at hr
+  · split at hr
+    · exact h.field 1 w hw r hr
+    · cases hr
+  · cases hr
+
+/-- A tagged union's dictionary decodes a tag and a payload that its parts decode. -/
+theorem decodes_unionEnc {R : Zig.Ptr → Prop} (size align to po : Nat) (te : Zig.Enc Value)
+    (parts : List (Value × Zig.Enc Value))
+    (hte : ∀ bs v, BytesIn R bs → (te.decode bs).run = some (.ok v) → P v)
+    (hparts : ∀ part ∈ parts, ∀ bs v, BytesIn R bs → (part.2.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, BytesIn R bs → ((unionEnc size align to po te parts).decode bs).run = some (.ok v) → P v := by
+  intro bs v hbs hv
+  have hv' : ((do
+      let tag ← @Zig.Enc.decodeAt Value te bs to
+      match parts.find? (·.1 == tag) with
+      | some (_, e) => do pure (Value.ofList [tag, ← @Zig.Enc.decodeAt Value e bs po])
+      | none => throw .illegal : Zig.Result Value)).run = some (.ok v) := hv
+  obtain ⟨tag, htag, hv'⟩ := Result.bind_ok hv'
+  cases hf : parts.find? (·.1 == tag) with
+  | none => rw [hf] at hv'; cases hv'
+  | some pe =>
+    obtain ⟨k, e⟩ := pe
+    rw [hf] at hv'
+    dsimp only at hv'
+    obtain ⟨x, hx, hv'⟩ := Result.bind_ok hv'
+    cases hv'
+    exact h.pair (hte _ _ (hbs.extract _ _) htag)
+      (hparts _ (List.mem_of_find?_eq_some hf) _ _ (hbs.extract _ _) hx)
+
+theorem decodes_unionEncOf {R : Zig.Ptr → Prop} {te : Option (Zig.Enc Value)} {offs l : Option (Nat × Nat)}
+    {parts : Option (List (Value × Zig.Enc Value))} {e : Zig.Enc Value}
+    (he : unionEncOf te offs l parts = some e)
+    (hte : ∀ t', te = some t' → ∀ bs v, BytesIn R bs → (t'.decode bs).run = some (.ok v) → P v)
+    (hparts : ∀ ps, parts = some ps → ∀ part ∈ ps, ∀ bs v, BytesIn R bs → (part.2.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
+  unfold unionEncOf at he
+  split at he
+  · cases he
+    exact h.decodes_unionEnc _ _ _ _ _ _ (hte _ rfl) (hparts _ rfl)
+  · cases he
+
 /-! ### Packed structs -/
 
 omit h in
@@ -329,7 +666,43 @@ theorem ofBits_packedOf (f : Func) :
       · cases hd
     · cases hd
 
-/-- The value of a packed struct constant has `P`. -/
+/-- Every value that a packed struct's dictionary makes of bits has `P`. -/
+theorem ofBits_packedStruct {f : Func} {t : TyId} {d : PackedDict} (hd : packedStruct? f t = some d) :
+    ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b) := by
+  unfold packedStruct? at hd
+  split at hd
+  · split at hd
+    · exact h.ofBits_packedOf _ _ _ _ hd
+    · cases hd
+  · cases hd
+
+/-- Every value that a packed union's dictionary makes of bits, its bytes, has `P`. -/
+theorem ofBits_packedUnion {f : Func} {t : TyId} {d : PackedDict} (hd : packedUnion? f t = some d) :
+    ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b) := by
+  unfold packedUnion? at hd
+  split at hd
+  · cases hd
+    intro b
+    exact h.bytes _ (noFrag_ofArray (noFrag_intBytesOf _ b) _)
+  · cases hd
+
+/-- Every value that the dictionary of a packed struct or union makes of bits has `P`. -/
+theorem ofBits_packedVal {f : Func} {t : TyId} {d : PackedDict} (hd : packedVal? f t = some d) :
+    ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b) := by
+  unfold packedVal? at hd
+  cases hs : packedStruct? f t with
+  | some d' => rw [hs] at hd; cases hd; exact h.ofBits_packedStruct hs
+  | none => rw [hs] at hd; exact h.ofBits_packedUnion hd
+
+/-- Every value that the dictionary of a packable type or packed union makes of bits has `P`. -/
+theorem ofBits_packedAny {f : Func} {t : TyId} {d : PackedDict} (hd : packedAny? f t = some d) :
+    ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b) := by
+  unfold packedAny? at hd
+  cases hs : packedUnion? f t with
+  | some d' => rw [hs] at hd; cases hd; exact h.ofBits_packedUnion hs
+  | none => rw [hs] at hd; exact h.ofBits_packedOf _ _ _ _ hd
+
+/-- The value of a packed struct or packed union constant has `P`. -/
 theorem packedConst_ok (f : Func) (t : TyId) (n : Int) :
     ∀ r, (packedConst f t n).run = some (.ok r) → P r := by
   intro r hr
@@ -337,12 +710,7 @@ theorem packedConst_ok (f : Func) (t : TyId) (n : Int) :
   split at hr
   · rename_i d hd
     cases hr
-    unfold packedStruct? at hd
-    split at hd
-    · split at hd
-      · exact h.ofBits_packedOf _ _ _ _ hd _
-      · cases hd
-    · cases hd
+    exact h.ofBits_packedVal hd _
   · cases hr
 
 /-- The value of a packed `@bitCast` has `P`. -/
@@ -356,7 +724,7 @@ theorem packedBitCast_ok {f : Func} {src dst : TyId} {d₁ d₂ : PackedDict}
     · obtain ⟨b, _, hr⟩ := Result.bind_ok hr
       unfold Zig.Packed.ofBits? at hr
       split at hr
-      · cases hr; exact h.ofBits_packedOf _ _ _ _ (packedCast?_snd hc) _
+      · cases hr; exact h.ofBits_packedAny (packedCast?_snd hc) _
       · cases hr
     · cases hr
   · cases hr
@@ -404,10 +772,10 @@ theorem loadBits_ok {d : PackedDict} (hd : ∀ b, P (@Zig.Packed.ofBits Value d.
     cases ha
 
 /-- A packed struct's dictionary decodes a value of its bits. -/
-theorem decodes_packedEnc (size align : Nat) (d : PackedDict)
+theorem decodes_packedEnc {R : Zig.Ptr → Prop} (size align : Nat) (d : PackedDict)
     (hd : ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b)) :
-    ∀ bs v, ((packedEnc size align d).decode bs).run = some (.ok v) → P v := by
-  intro bs v hv
+    ∀ bs v, BytesIn R bs → ((packedEnc size align d).decode bs).run = some (.ok v) → P v := by
+  intro bs v _ hv
   have hv' : ((Zig.Enc.decode bs : Zig.Result (BitVec d.bits)) >>= fun b =>
       @Zig.Packed.ofBits? Value d.bits d.inst b).run = some (.ok v) := hv
   obtain ⟨b, _, hv'⟩ := Result.bind_ok hv'
@@ -416,10 +784,10 @@ theorem decodes_packedEnc (size align : Nat) (d : PackedDict)
   · cases hv'; exact hd b
   · cases hv'
 
-theorem decodes_packedEncOf {k : Bool} {l : Option Layout} {d : Option PackedDict}
-    {e : Zig.Enc Value} (he : packedEncOf k l d = some e)
+theorem decodes_packedEncOf {R : Zig.Ptr → Prop} {k : Bool} {l : Option Layout}
+    {d : Option PackedDict} {e : Zig.Enc Value} (he : packedEncOf k l d = some e)
     (hd : ∀ d', d = some d' → ∀ b, P (@Zig.Packed.ofBits Value d'.bits d'.inst b)) :
-    ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
+    ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
   unfold packedEncOf at he
   split at he
   · split at he
@@ -456,8 +824,17 @@ theorem constAgg_ok (f : Func) :
     · obtain ⟨vs, hvs, hr⟩ := Result.bind_ok hr; cases hr
       exact (h.ofList vs).2 (constAggs_ok f elems vs hvs)
     · cases hr
+  | .unionVal t idx v, r, hr => by
+    simp only [Sem.constAgg] at hr; split at hr
+    · rename_i tag htag
+      split at hr
+      · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr; cases hr
+        exact h.pair (h.unionTagVal htag) (constAgg_ok f v a ha)
+      · cases hr
+    · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr
+      exact h.init _ _ _ _ _ (constAgg_ok f v a ha) hr
   | .inst .., r, hr | .undef .., r, hr | .func .., r, hr | .err .., r, hr
-  | .errUnionErr .., r, hr | .errUnionOk .., r, hr | .unionVal .., r, hr
+  | .errUnionErr .., r, hr | .errUnionOk .., r, hr
   | .ptrConst .., r, hr | .ptrNull .., r, hr | .ptrOther .., r, hr | .ptrInt .., r, hr
   | .sliceConst .., r, hr => by simp only [Sem.constAgg] at hr; cases hr
 
@@ -493,20 +870,23 @@ theorem ofList_sentinel (f : Func) (t : TyId) (vs : List Value) (hvs : ∀ v ∈
     P (.ofList (vs ++ (sentinelValue? f t).toList)) :=
   (h.ofList _).2 fun v hv => (List.mem_append.1 hv).elim (hvs v) (h.sentinel f t v)
 
-theorem decodes_structEnc (size align : Nat) (parts : List (Nat × Zig.Enc Value))
-    (hparts : ∀ part ∈ parts, ∀ bs v, (part.2.decode bs).run = some (.ok v) → P v) :
-    ∀ bs v, ((structEnc size align parts).decode bs).run = some (.ok v) → P v := by
-  intro bs v hv
+
+theorem decodes_structEnc {R : Zig.Ptr → Prop} (size align : Nat) (parts : List (Nat × Zig.Enc Value))
+    (hparts : ∀ part ∈ parts, ∀ bs v, BytesIn R bs → (part.2.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, BytesIn R bs → ((structEnc size align parts).decode bs).run = some (.ok v) → P v := by
+  intro bs v hbs hv
   have hv' : ((parts.mapM fun part => @Zig.Enc.decodeAt Value part.2 bs part.1) >>= fun vs =>
       (pure (Value.ofList vs) : Zig.Result Value)).run = some (.ok v) := hv
   obtain ⟨vs, hvs, hv'⟩ := Result.bind_ok hv'
   cases hv'
-  exact (h.ofList vs).2 (Result.mapM_ok _ parts vs hvs fun part hp r hr => hparts part hp _ r hr)
+  exact (h.ofList vs).2 (Result.mapM_ok _ parts vs hvs fun part hp r hr =>
+    hparts part hp _ r (hbs.extract _ _) hr)
 
-theorem decodes_structEncOf {l : Option Layout} {n : Nat} {encs : Option (List (Zig.Enc Value))}
-    {e : Zig.Enc Value} (he : structEncOf l n encs = some e)
-    (hencs : ∀ es, encs = some es → ∀ e' ∈ es, ∀ bs v, (e'.decode bs).run = some (.ok v) → P v) :
-    ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
+theorem decodes_structEncOf {R : Zig.Ptr → Prop} {l : Option Layout} {n : Nat}
+    {encs : Option (List (Zig.Enc Value))} {e : Zig.Enc Value} (he : structEncOf l n encs = some e)
+    (hencs : ∀ es, encs = some es → ∀ e' ∈ es, ∀ bs v, BytesIn R bs →
+      (e'.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
   unfold structEncOf at he
   split at he
   · split at he
@@ -520,26 +900,29 @@ theorem decodes_structEncOf {l : Option Layout} {n : Nat} {encs : Option (List (
 
 /-- An optional's dictionary (`optEncOf`) decodes `null` or a payload: a pointer or a slice for an
 optional pointer or slice, else what the payload's dictionary `e0` decodes. -/
-theorem decodes_optEncOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) {f : Func} {t c : TyId}
+theorem decodes_optEncOf {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
+    (hs : ∀ s : Zig.Slice, R s.ptr → P (.slice s)) {f : Func} {t c : TyId}
     {e0 : Option (Zig.Enc Value)} {e : Zig.Enc Value} (he : optEncOf f t c e0 = some e)
-    (he0 : ∀ e', e0 = some e' → ∀ bs v, (e'.decode bs).run = some (.ok v) → P v) :
-    ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
+    (he0 : ∀ e', e0 = some e' → ∀ bs v, BytesIn R bs → (e'.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
   unfold optEncOf at he
   repeat' split at he
   all_goals first
     | (cases he; done)
     | (cases he
        unfold optPtrEnc
-       exact decodes_encVia_of _ _ _ fun o => by
+       exact decodes_encVia (Q := fun o => ∀ p, o = some p → R p)
+         (fun _ _ hbs hd => decode_optPtr_in hbs hd) _ _ fun o ho => by
          cases o with
          | none => exact h.optNone
-         | some p => exact h.optSome _ (hp p))
+         | some p => exact h.optSome _ (hp p (ho p rfl)))
     | (cases he
        unfold optSliceEnc
-       exact decodes_encVia_of _ _ _ fun o => by
+       exact decodes_encVia (Q := fun o => ∀ s : Zig.Slice, o = some s → R s.ptr)
+         (fun _ _ hbs hd => decode_optSlice_in hbs hd) _ _ fun o ho => by
          cases o with
          | none => exact h.optNone
-         | some s => exact h.optSome _ (hs s))
+         | some s => exact h.optSome _ (hs s (ho s rfl)))
     | (obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
        exact decodes_encVia (decodes_optionWith (he0 _ he')) _ _ fun o ho => by
          cases o with
@@ -547,16 +930,16 @@ theorem decodes_optEncOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) {f 
          | some a => exact h.optSome a (ho a rfl))
 
 /-- A decoded vector is the aggregate of its decoded lanes, each made by `inj`. -/
-theorem decodes_vecEnc {α : Type} (n : Nat) (e : Zig.Enc (Zig.Vec α n)) (inj : α → Value)
+theorem decodes_vecEnc {R : Zig.Ptr → Prop} {α : Type} (n : Nat) (e : Zig.Enc (Zig.Vec α n)) (inj : α → Value)
     (proj : Value → Option α) (hinj : ∀ a, P (inj a)) :
-    ∀ bs v, ((vecEnc n e inj proj).decode bs).run = some (.ok v) → P v :=
+    ∀ bs v, BytesIn R bs → ((vecEnc n e inj proj).decode bs).run = some (.ok v) → P v :=
   decodes_encVia_of _ _ _ fun v => (h.ofList _).2 fun x hx => by
     obtain ⟨a, _, rfl⟩ := List.mem_map.1 hx
     exact hinj a
 
 /-- A vector of integer or `bool` lanes (`vecEncOf`) decodes values with `P`. -/
-theorem decodes_vecEncOf {f : Func} {t : TyId} {n : Nat} {c : TyId} {e : Zig.Enc Value}
-    (he : vecEncOf f t n c = some e) : ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
+theorem decodes_vecEncOf {R : Zig.Ptr → Prop} {f : Func} {t : TyId} {n : Nat} {c : TyId} {e : Zig.Enc Value}
+    (he : vecEncOf f t n c = some e) : ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
   unfold vecEncOf at he
   have he' := Option.eq_some_of_filter_eq_some he
   unfold vecLaneEnc at he'
@@ -571,10 +954,12 @@ theorem decodes_vecEncOf {f : Func} {t : TyId} {n : Nat} {c : TyId} {e : Zig.Enc
   · split at he' <;> cases he' <;> exact h.decodes_vecEnc _ _ _ _ h.bool
   · cases he'
 
-/-- A value that a memory dictionary of `encOf` decodes has `P`, when pointers and slices have
-it. -/
-theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : Func) :
-    ∀ n t e, encOf f n t = some e → ∀ bs v, (e.decode bs).run = some (.ok v) → P v := by
+/-- A value that a memory dictionary of `encOf` decodes has `P`, when pointers and slices whose
+pointers have `R` have it. -/
+theorem decodes_encOf {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
+    (hs : ∀ s : Zig.Slice, R s.ptr → P (.slice s))
+    (hb : ∀ n bs, BytesIn R bs → P (.bytes (Zig.Raw.ofArray n bs).toArray)) (f : Func) :
+    ∀ n t e, encOf f n t = some e → ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
   intro n
   induction n with
   | zero => intro t e he; cases he
@@ -596,10 +981,11 @@ theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : F
       exact decodes_encVia_of _ _ _ fun _ => h.void
     · split at he
       · cases he
-        exact decodes_encVia_of _ _ _ hp
+        exact decodes_encVia (fun _ _ hbs hd => decode_ptr_in hbs hd) _ _ hp
       · split at he
         · cases he
-          exact decodes_encVia_of _ _ _ hs
+          exact decodes_encVia (Q := fun s : Zig.Slice => R s.ptr)
+            (fun _ _ hbs hd => decode_slice_in hbs hd) _ _ hs
         · cases he
     · exact h.decodes_optEncOf hp hs he fun e' he' => ih _ _ he'
     · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
@@ -617,11 +1003,29 @@ theorem decodes_encOf (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : F
       · obtain ⟨e0, _, rfl⟩ := Option.map_eq_some_iff.1 he
         exact decodes_enumEnc _ _ _ _ _ (h.int _ _)
       · cases he
+    · split at he
+      · exact h.decodes_unionEncOf he (fun _ hte => ih _ _ hte) fun ps hps part hp => by
+          obtain ⟨⟨⟨_, ft⟩, k⟩, _, hft⟩ := Option.mapM_mem _ _ ps hps part hp
+          dsimp only at hft
+          obtain ⟨tv, _, he'⟩ := Option.bind_eq_some_iff.1 hft
+          obtain ⟨e', he'', rfl⟩ := Option.map_eq_some_iff.1 he'
+          exact ih _ _ he''
+      · cases he
+    -- An `extern` or `packed` union: its bytes (`rawEnc`).
+    · split at he
+      · obtain ⟨⟨size, align⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+        intro bs v hbs hv
+        cases hv
+        exact hb size bs hbs
+      · cases he
     · cases he
 
-/-- A value loaded through `loadEnc` has `P`, when pointers and slices have it. -/
-theorem loadEnc_ok (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : Func) (t : TyId)
-    (p : Zig.Ptr) (align : Nat) (m : Zig.Mem) :
+/-- A value loaded through `loadEnc` has `P`, when pointers and slices whose pointers have `R`
+have it and the pointer bytes of `p`'s block are of pointers with `R`. -/
+theorem loadEnc_ok {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
+    (hs : ∀ s : Zig.Slice, R s.ptr → P (.slice s))
+    (hraw : ∀ n bs, BytesIn R bs → P (.bytes (Zig.Raw.ofArray n bs).toArray)) (f : Func) (t : TyId)
+    (p : Zig.Ptr) (align : Nat) (m : Zig.Mem) (hb : BlockBytesIn R m p) :
     ∀ r, ((loadEnc f t p align).run m).run = some (.ok r) → P r.1 := by
   intro r hr
   unfold loadEnc at hr
@@ -629,13 +1033,45 @@ theorem loadEnc_ok (hp : ∀ p, P (.ptr p)) (hs : ∀ s, P (.slice s)) (f : Func
   · rename_i e he
     unfold encFor at he
     split at he
-    · cases he
+    · exact load_decodes (h.decodes_encOf hp hs hraw _ _ _ _ he) _ _ _ hb r hr
     · split at he
-      · exact load_decodes (h.decodes_encOf hp hs _ _ _ _ he) _ _ _ r hr
       · cases he
+      · split at he
+        · exact load_decodes (h.decodes_encOf hp hs hraw _ _ _ _ he) _ _ _ hb r hr
+        · cases he
   · rw [StateT.run_lift] at hr
     obtain ⟨a, ha, _⟩ := Result.bind_ok hr
     cases ha
+
+/-- `struct_field_val` of an `extern` or `packed` union value read of bytes with `BytesIn R` has `P`: the
+field's dictionary decodes the bytes (`decodes_encOf`), or its bits make a packable value. -/
+theorem rawFieldVal_ok {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
+    (hs : ∀ s : Zig.Slice, R s.ptr → P (.slice s))
+    (hb : ∀ n bs, BytesIn R bs → P (.bytes (Zig.Raw.ofArray n bs).toArray))
+    (f : Func) (t : TyId) (idx : Nat) (bs : Array Zig.Byte) (hbs : BytesIn R bs) :
+    ∀ r, (rawFieldVal f t idx (.bytes bs)).run = some (.ok r) → P r := by
+  intro r hr
+  cases hf : rawField? f t idx with
+  | none => simp only [rawFieldVal, hf] at hr; cases hr
+  | some p =>
+    obtain ⟨size, rf⟩ := p
+    cases rf with
+    | ext e ft =>
+      simp only [rawFieldVal, hf] at hr
+      have he := (rawField?_ext hf).1
+      unfold itemEnc? at he
+      split at he
+      · cases he
+      · exact h.decodes_encOf hp hs hb _ _ _ _ he _ _ ((hbs.ofArray _).extract _ _) hr
+    | pkd o w d =>
+      simp only [rawFieldVal, hf] at hr
+      obtain ⟨ft, hd⟩ := rawField?_pkd hf
+      unfold Zig.PackedU.getOf Zig.PackedU.get at hr
+      obtain ⟨b, _, hr⟩ := Result.bind_ok hr
+      unfold Zig.Packed.ofBits? at hr
+      split at hr
+      · cases hr; exact h.ofBits_packedOf _ _ _ _ hd _
+      · cases hr
 
 end PartWise
 

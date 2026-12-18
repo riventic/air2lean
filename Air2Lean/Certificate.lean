@@ -16,7 +16,10 @@ For each function in the certificate fragment (`fragmentReason?`), writes a Lean
   Canon rewrites that fired on each function (`trusted-Canon`: the theorems are over canonical
   AIR, so these rewrites stay in the trusted base). A rewrite whose actual input and output are
   natively bound to a generic theorem (`CanonCertificate.bound`) is left out; its binding (TRU-02)
-  and the program-level renaming stay trusted (docs/air-semantics.md §Canonicalization).
+  and the program-level renaming stay trusted (docs/air-semantics.md §Canonicalization). One
+  bound only up to `≼` (illegal behaviour admitted before, `CanonCertificate.boundRel`) is
+  named on a line of its own (`ub-refined-Canon`), which every claim of no illegal behaviour
+  must treat as trusted.
 
 The certificate is a separate file: the ordinary translation output does not change. Nothing
 here is trusted for soundness except source quotation (the printed term must be the decoded `Func`;
@@ -1444,7 +1447,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
     s!"  refine execFunc_view program m {air} _ call {viewTerm} viewTy_{d}",
     s!"    (by simp only [roBody, roNested, roCases, roInst, argAt, {sourceSet}, view_{d}, viewTy_{d},",
     "      List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])",
-    s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d}",
+    s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m)",
     "  intro k items idx t hk ha",
     s!"  simp only [view_{d}] at hk"]
   for v in views do
@@ -1462,11 +1465,12 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
 declaration plan. Native effects/costs remain derived from `program`; declaration names,
 capture shapes and executable proof cliques come from the same emitter's `parts`.
 `genModule` defines these declarations in namespace `ns`. `canonFired` names each function's
-fired Canon rewrites (`Raw.CanonTrace.steps`, without the natively bound ones); the report
-lists them as trusted-Canon, and a function without an entry fails the certificate closed. -/
+fired Canon rewrites on their two report lines (`CanonCertificate.reportLines`: those without a
+binding, and those bound only up to `≼`); the report lists them as trusted-Canon and
+ub-refined-Canon, and a function without an entry fails the certificate closed. -/
 def emit (program : Program) (ns : String) (parts : EmitParts)
     (genModule : String) (metadata : Lean.Json)
-    (canonFired : Array (String × Array String)) : Except String String := do
+    (canonFired : Array (String × Array String × Array String)) : Except String String := do
   let compiled ← (compiledGroups metadata).mapError ("compiler fixpoint metadata: " ++ ·)
   unless compiled.size == parts.declGroups.countP (·.recursive) do
     throw "compiler fixpoint metadata has missing or unexpected executable cliques"
@@ -1512,10 +1516,19 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md",
     "§Canonicalization lists); that binding is per function, and the program-level renaming",
     "stays trusted:", ""]
-  let firedOf : Std.HashMap String (Array String) := .ofList canonFired.toList
+  let firedOf : Std.HashMap String (Array String × Array String) := .ofList canonFired.toList
+  let mut ubRefined := #[]
   for f in funcs do
-    let some fired := firedOf[f.name]? | throw s!"no Canon trace for {f.name}"
+    let some (fired, ub) := firedOf[f.name]? | throw s!"no Canon trace for {f.name}"
     lines := lines.push s!"* `{f.name}` trusted-Canon: {if fired.isEmpty then "none" else ", ".intercalate fired.toList}"
+    unless ub.isEmpty do
+      ubRefined := ubRefined.push s!"* `{f.name}` ub-refined-Canon: {", ".intercalate ub.toList}"
+  -- Only a report with a rewrite bound up to `≼` has these lines.
+  unless ubRefined.isEmpty do
+    lines := lines ++ #["", "The rewrites below are bound only up to `≼` (`CanonCertificate.boundRel`). A run that",
+      "is neither stuck nor illegal before the rewrite has the same outcome after it. A claim",
+      "of no illegal behaviour must still treat these rewrites as trusted.", ""] ++
+      ubRefined
   lines := lines ++ #["-/", ""]
   if frag.isEmpty then
     lines := lines.push s!"end {ns}.AirCert"
