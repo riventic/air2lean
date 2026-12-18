@@ -1,5 +1,4 @@
 import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.ThreadTls
 
 /-!
 # Thread-local lifetime knowledge in protocol walks

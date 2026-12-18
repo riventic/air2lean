@@ -1,5 +1,4 @@
 import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.ThreadTls
 
 /-! TLS lookup through thread records and framed ownership. -/
 

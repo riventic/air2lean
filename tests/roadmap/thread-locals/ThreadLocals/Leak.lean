@@ -2,7 +2,6 @@ import ThreadLocals.Gen
 import ZigLean.Sep.Full.AutoAll
 import ZigLean.Sep.Full.ThreadSpawn
 import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.ThreadTls
 
 /-!
 # A thread-local pointer used after its thread ended
