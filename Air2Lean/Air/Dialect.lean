@@ -313,7 +313,7 @@ structure Target where
   requiredFeatures : List String := []
   /-- A profile lists only the CPU features that the feature-sweep record of its Zig version gives
   evidence for (`Target.sweptFeatures`, `Air2Lean/Air/CpuFeatures.lean`, generated from
-  `tests/roadmap/aarch64-abi/features/<version>.txt`); without a record for the architecture or
+  `tests/roadmap/aarch64-abi/features/<target>/<version>.txt`); without a record for the target or
   the version, none (`BuildProfile.collect`). aarch64. -/
   featureSweep : Bool := false
   /-- The widest atomic integer in bits (Zig's `max_atomic_bits` at the baseline CPU: x86_64

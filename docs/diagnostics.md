@@ -124,8 +124,8 @@ instruction.
 `CPU_FEATURE_UNMODELLED` (phase `profile`, category `validation_failure`, no anchor) marks a
 profile whose CPU feature set is outside its target's model. Either it lacks a feature the
 target's rules need (`Target.requiredFeatures`: aarch64's `fp_armv8`, x86_64's `sse` and
-`sse2`), or, on aarch64, it has a feature without evidence at its Zig version
-(`Target.sweptFeatures`). The evidence is `tests/roadmap/aarch64-abi/features/<version>.txt`: one
+`sse2`), or, on aarch64, it has a feature without evidence at its target and Zig version
+(`Target.sweptFeatures`). The evidence is `tests/roadmap/aarch64-abi/features/<target>/<version>.txt`: one
 row per feature, switched at the probed CPUs, with whether `Lowering.lean` checks the resulting
 lowering; a feature is admitted when all its rows are `same` or `checked`, and a feature the
 record does not name is rejected.

@@ -44,7 +44,7 @@ def digest(data):
 REQUIRED_FEATURES = {"aarch64": ("fp_armv8",), "x86_64": ("sse", "sse2")}
 # Mirror Target.featureSweep independently of the records. Missing evidence fails closed.
 SWEPT_ARCHES = {"aarch64"}
-# `Target.sweptFeatures`: the CPU features a profile of a swept architecture may list, per Zig
+# `Target.sweptFeatures`: the CPU features a profile of a swept target may list, per Zig
 # version (docs/architecture-audit/unprobed-cpu-feature-sets.md). Read from the translator's own
 # generated module, not copied: `tests/roadmap/aarch64-abi/feature_sweep.py emit` writes it from
 # the feature-sweep records.
@@ -52,16 +52,17 @@ SWEPT_FEATURES = Path(__file__).resolve().parent.parent / "Air2Lean/Air/CpuFeatu
 
 
 def swept_features(text=None):
-    """{arch: {zig version: frozenset of admitted features}} of `Target.sweptFeatures`."""
-    out, arch, version = {}, None, None
+    """{target triple: {zig version: admitted features}} of `Target.sweptFeatures`."""
+    out, target, version = {}, None, None
     for line in (SWEPT_FEATURES.read_text(encoding="utf-8") if text is None else text).splitlines():
-        if m := re.fullmatch(r'  \("(\w+)", \[', line):
-            arch = out.setdefault(m.group(1), {})
+        if m := re.fullmatch(r'  \("(\w+-\w+-\w+)", \[', line):
+            target = out.setdefault(m.group(1), {})
+            version = None
         elif m := re.fullmatch(r"    \(\.v(\d+)_(\d+)_(\d+), \[", line):
             version = ".".join(m.groups())
-            arch[version] = frozenset()
-        elif arch is not None and version is not None and line.startswith("      \""):
-            arch[version] |= frozenset(re.findall(r'"([^"]+)"', line))
+            target[version] = frozenset()
+        elif target is not None and version is not None and line.startswith("      \""):
+            target[version] |= frozenset(re.findall(r'"([^"]+)"', line))
     if not out:
         raise ValueError(f"{SWEPT_FEATURES}: no Target.sweptFeatures rows")
     return out
@@ -134,14 +135,15 @@ def profile_for_air(doc):
         if feature not in fs:
             raise ValueError(f"incompatible target profile: the {target[0]} model needs the CPU feature {feature}")
     if target[0] in SWEPT_ARCHES:
-        swept = committed_swept_features().get(target[0], {})
+        key = "-".join((*target, p["abi"]))
+        swept = committed_swept_features().get(key, {})
         if version not in swept:
-            raise ValueError(f"incompatible target profile: the {target[0]} model has no feature-sweep "
+            raise ValueError(f"incompatible target profile: the {key} model has no feature-sweep "
                              f"record for Zig {version}")
         for feature in fs:
             if feature not in swept[version]:
                 raise ValueError(f"incompatible target profile: the CPU feature {feature} is outside "
-                                 f"the {target[0]} model at Zig {version}")
+                                 f"the {key} model at Zig {version}")
     if (p["build_mode"] not in {"Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"} or
             p["float_mode"] != "per-instruction" or p["error_layout"] != "type-table" or
             p["export_stage"] != "analyzed-air"):

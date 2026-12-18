@@ -588,7 +588,7 @@ Not covered:
 - the `-mcpu` features other than those of the profile's `CPUS` (§`@mulAdd` and other CPUs).
   A profile with another feature set is translated by the same rules, without a native
   observation of that set, provided each of its features has evidence: every row of the
-  feature in the version's sweep record (`features/<version>.txt`) is `same` or `checked`
+  feature in the target and version's sweep record (`features/<target>/<version>.txt`) is `same` or `checked`
   (`Target.sweptFeatures`). A profile with any other feature, unknown ones included, is
   rejected with `CPU_FEATURE_UNMODELLED`
   ([audit](architecture-audit/unprobed-cpu-feature-sets.md));

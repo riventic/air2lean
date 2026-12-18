@@ -133,9 +133,9 @@ Other x86_64 features checked against the rules:
 
 - **aarch64.** A feature is admitted only on evidence. `tests/roadmap/aarch64-abi/feature_sweep.py`
   switches each of Zig's aarch64 features on or off at the probed CPUs (`generic`, `apple_m1`,
-  `generic+outline_atomics`), compiles `lowering.zig` and records whether the `lower` rows are
+  and the target's outline-atomics CPU), compiles `lowering.zig` and records whether the `lower` rows are
   the same, differ and pass `Lowering.lean`, or differ and fail it
-  (`tests/roadmap/aarch64-abi/features/<version>.txt`, every recorded version). At a Zig
+  (`tests/roadmap/aarch64-abi/features/<target>/<version>.txt`, every recorded version). At a Zig
   version the translator admits exactly the features whose every row in that version's record
   is `same` or `checked` (`Target.sweptFeatures`, `Air2Lean/Air/CpuFeatures.lean`, generated
   from the records by `feature_sweep.py emit`; `scripts/normalize-generated.py` reads the same
@@ -147,7 +147,7 @@ Other x86_64 features checked against the rules:
 - **x86_64.** The row requires `sse` and `sse2` (`Target.requiredFeatures`). A profile without
   them is rejected with `CPU_FEATURE_UNMODELLED`, as an aarch64 profile without `fp_armv8` now is.
 
-The sweep (`feature_sweep.py record`, every aarch64 feature of Zig switched at `generic`,
+The Zig 0.17.1 Linux sweep (`feature_sweep.py record`, every feature switched at `generic`,
 `apple_m1` and `generic+outline_atomics`) finds `unchecked` rows for eight features:
 
 - `lse128`, and `d128`, which brings it: `swpp`, `ldsetp`, `ldclrp` (above).
@@ -165,9 +165,16 @@ versions up to `v9_5a`, `lse`, `lse2`, `rcpc`, `rcpc_immo`, `outline_atomics`,
 
 `test_cpu_features.py --self-test` requires a sweep record for each supported Zig version
 and checks every golden CPU and baseline against its version's model. Without a record,
-the translator and normalizer both reject aarch64 profiles at that version. The probe
-currently targets `aarch64-linux-gnu`. Its architecture-wide table also governs macOS,
-so the record alone does not establish that the same lowering holds on macOS.
+the translator and normalizer reject that target and version. The table keys each
+record by architecture, OS and ABI after stripping version suffixes from the triple.
+Linux and macOS never share records. The third CPU is `generic+outline_atomics`
+on Linux and `apple_m1+outline_atomics` on macOS, matching each target's ABI probes.
+
+Run `feature_sweep.py record --target TRIPLE --zig STOCK_ZIG --jobs N` under the build
+guard for each missing target and compiler pair. Each pair publishes its file atomically
+after all checks, so interrupted runs can restart at the missing pair. Run
+`feature_sweep.py emit` after the writers finish, then `test_cpu_features.py --self-test`.
+
 Mutant `cpu-feature-admission-dropped` (`tests/roadmap/aarch64-abi/outline_mutants.py`)
 drops the rejection. The CLI test requires a diagnostic for every unadmitted feature.
 
