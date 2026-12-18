@@ -1113,6 +1113,21 @@
           "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
           "category": "layout",
           "anchor": "errPairFail: 0x9"
+        },
+        {
+          "name": "decode-then-default",
+          "path": "tests/roadmap/union-field-write/mutations.py",
+          "category": "layout"
+        },
+        {
+          "name": "store-wrong-width",
+          "path": "tests/roadmap/union-field-write/mutations.py",
+          "category": "layout"
+        },
+        {
+          "name": "packed-wrong-offset",
+          "path": "tests/roadmap/union-field-write/mutations.py",
+          "category": "layout"
         }
       ],
       "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional, a tuple item's fields packed, reordered or reversed, an optional tuple's flag first, a tuple's padded integer field without its padding or after the next field, error items reversed, an error union's code before its payload or ignored, `?E`'s code 0 not null, tuple fields of items reversed, an optional field's flag first, an error union field's payload at its code, an optional tuple's flag ignored, an error union's code read from its payload tuple, a tagged union field's neighbour read from its padding, `auto` struct items reversed, a struct field read from an error union field's padding, an optional struct field's flag first, nested struct items reversed, a struct's tuple field at its declaration-order offset, an error union's code read before its payload struct, a struct's error field read from the other item, an optional struct item's flag ignored); tuple-memory/expected/wrong.txt holds a tuple in memory read as the `auto` struct of its fields, a struct's tuple field with its fields swapped, a union payload tuple's optional field read as null and a tuple's optional error dropped. check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
@@ -3557,12 +3572,39 @@
         {
           "path": "tests/roadmap/counterexamples/test_row.py",
           "anchor": "def test_from_case_decides_a_stated_postcondition_on_the_row"
+        },
+        {
+          "path": "tests/roadmap/residual-sites/test_residual_sites.py",
+          "anchor": "def test_without_src_no_absolute_line_is_derived"
+        },
+        {
+          "path": "tests/roadmap/residual-sites/test_residual_sites.py",
+          "anchor": "def test_other_function_or_id_is_unresolved"
+        },
+        {
+          "path": "tests/roadmap/residual-sites/Sites.lean",
+          "anchor": "-- a unit command: the translator does not name it (yet), so no instruction, also not the"
         }
       ],
       "mutants": [
         {
           "name": "counterexample-automation-limit-is-bug",
           "path": "tests/roadmap/mutation-map/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "ax",
+          "path": "scripts/mutate.sh",
+          "category": "other"
+        },
+        {
+          "name": "ay",
+          "path": "scripts/mutate.sh",
+          "category": "other"
+        },
+        {
+          "name": "az",
+          "path": "scripts/mutate.sh",
           "category": "other"
         }
       ]
@@ -3590,6 +3632,12 @@
         {"name": "array-items-swapped", "path": "tests/roadmap/loop-tactics/counted/mutants.json", "category": "other"},
         {"name": "sum-wrong-term", "path": "tests/roadmap/loop-tactics/counted/mutants.json", "category": "other"},
         {"name": "credits-plain-kept", "path": "tests/roadmap/loop-tactics/counted/mutants.json", "category": "other"},
+        {"name": "search-prefix-dropped", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-wrong-sentinel", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-measure-constant", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-exit-past-sentinel", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-index-strict", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "search-credit-count", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
         {"name": "relation", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},

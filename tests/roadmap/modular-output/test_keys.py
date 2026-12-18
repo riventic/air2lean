@@ -66,7 +66,8 @@ def write(directory, texts=None, metadata=METADATA, extra=(), revision=TRANSLATO
 def sidecar(directory, changed=()):
     functions = [dict(source=f'ex.{g}', air_name=f'ex.{g}', air_file=f'ex.{g}.json', definition=f'ex.{g}',
                       proof_api=None, callees=[f'ex.{c}' for c in callees],
-                      canonical={'body': ['changed' if g in changed else 'same']}, lines=[])
+                      canonical={'body': ['changed' if g in changed else 'same']}, lines=[], locals=f'ex.{g}Locals',
+                      sites=[])
                  for g, callees in GROUPS.items()]
     path = directory / 'map.json'
     path.write_text(json.dumps(dict(format=ms.fp.SIDECAR, namespace='Ex', metadata=METADATA,

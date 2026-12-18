@@ -76,6 +76,20 @@ package that requires the root package by path, so the same Lake artifact cache 
 
 ## Proof fixtures
 
+For quick feedback after an engine edit, give Lake the affected modules together.
+Run this from the repository root. The command starts its own build guard.
+
+```sh
+scripts/fixture-checks.sh --build-only SepAuto.Arith SepAuto.Updates SepAuto.Walk SepAuto.WP
+```
+
+Lake rebuilds changed dependencies once and schedules independent modules in parallel.
+The guard charges each Lean process separately when the memory budget allows.
+This skips fixture discovery, Zig preparation, mutants outside the selected modules and
+kernel replay. It records no fixture pass. Run each affected fixture's full check before merging.
+For a direct guarded audit, set both `--jobs` and `--lean-threads` on the guard. The former
+defaults to one and limits concurrent kernel replays even with several Lake threads.
+
 The Lean files of the proof fixtures (`tests/roadmap/<fixture>/check.sh`) are one Lake package,
 `tests/roadmap/lakefile.toml` (name `fixtures`), with one library per fixture directory: its
 `srcDir` is the directory, so a module's name is its path below it (`AllocArena.Core`,

@@ -189,7 +189,7 @@
    "title": "A std module's code-structure instance is hand-written text repeated per translation: five copies of the `LinuxWakeCode`/`ThreadMutexCode` instance, three each of `ThreadFutexCode`, `ThreadCondCode` and `ThreadEventCode`, six of `ThreadHandoffCode`",
    "status": "open",
    "requester": "lane threadsync-cond (PR 3 of threadsync-0141, coordinator brief 2026-12-14)",
-   "progress": "Open. The instance of a code structure (`LinuxWakeCode`, `ThreadMutexCode`, `ThreadCondCode`; as `IoMutexCode`, `IoCondCode`, `IoEventCode` in Sync) is the same text in every translation up to its namespace and a few generated names: `Threadsync.Futex.linuxWake` and `ThreadMutex.mutexCode` (public) and the four Linux cases of Proofs/Threadsync/MutexCases.lean are five copies of one `linuxWake` (with `errno_nonneg`) and one `mutexCode`; `Threadsync.condCode` (Proofs/Threadsync/Cond.lean) and the two 0.14.1 cases of Proofs/Threadsync/CondCases.lean are three copies of one `condCode` (with a per-case `dinit_eq`), which differ in four generated names of `FutexImpl.wait`'s inner loop (0.15.2 `loop107`/`again107`/`.br106`/`.rep107`, 0.14.1 `loop108`/`again108`/`.br107`/`.rep108`) and in 0.14.1's payload unwraps (`pay`, `payW`). Each field proof is `simp only [<generated def>, <normal form>, bind_assoc, pure_bind, Norm.ite_bind] <;> rfl` or `rfl`: nothing in a copy is a proof decision, except the decode of the start value's struct (`Threadsync.MutexCounter.cnt_decode` and the inline `decode` proofs of the two 0.14.1 `MutexCounter` namespaces of MutexCases.lean; `Threadsync.WG.tally_decode` and its two copies in WaitGroupCases.lean): one hand proof per translation over its generated `Enc` instance of `Counter`/`Tally`, the same script, to be replaced by one library lemma on the decode of a generated struct from its fields' words. The Condition instance reuses the case's `mutex` (MutexCases.lean) and the program's `Thread.Futex.wake`, so it adds no further copy of the wake or mutex instance. A shared lemma cannot carry the text: every copy is over its own case's distinct generated types (`Thread_Condition_FutexImpl_waitLocals` of each namespace), and a command or tactic that re-elaborates the text per namespace would be new automation (forbidden). 2026-12-17 (branch claude/threadsync-handoff): the futex fields every primitive shares (`wake`, `debug.assert`, `Deadline.init`/`wait`, with `dinit_eq`) left `condCode` for one `futexCode` per translation (`ThreadFutexCode`: public in Proofs/Threadsync/DeadlineInit.lean, the cases in CondCases.lean), which `condCode` and `eventCode` share, so they are not copied per primitive; new copies of the same kind: three of `eventCode` (`ThreadEventCode`: Proofs/Threadsync/Event.lean and the two cases of EventCases.lean, identical up to the namespace) and six of the hand-off's instance (`ThreadHandoffCode`: `code`/`allCode` in Proofs/Threadsync/Handoff.lean and per case in HandoffCases.lean; `allCode` differs from `code` in the producer and the wake only), three of `ThreadMutexCounterCode` (Proofs/Threadsync/Mutex.lean and the two `MutexCounter` namespaces of MutexCases.lean) and three of `ThreadWaitGroupCode` (Proofs/Threadsync/WaitGroup.lean and WaitGroupCases.lean), identical up to the namespace and the `Box`/`Counter`/`Tally` start value's mutex record.",
+   "progress": "`scripts/gen-integrity.py instances` now checks 14 declarations in the Mutex, Cond, Event, Handoff and WaitGroup cases. The public Handoff and WaitGroup declarations supply their copies. Other cases share a checked source for each distinct implementation, keeping OR and CAS separate. Remaining work includes deriving the source instances from the translation, sharing public and case-specific structures across different generated names, and deriving the Counter and Tally decodes from a general library lemma.",
    "request": "Derive a code-structure instance from the translated code instead of writing it: either the translator (or `scripts/gen-integrity.py`, which already writes every case module) emits, next to each translation that holds a std module with a registered code structure, the instance's field assignments (names of the generated functions, locals, exits and loop predicates, which the translator knows when it numbers them) and the fixed field proofs; or an elaboration-time engine feature that, given a code structure and a translation namespace, finds the generated function of each field by its std source name and proves each equation with the field's normal-form unfolding. Either way the instance is checked by Lean as today; only its text stops being hand-copied.",
    "workaround_sites": ["Proofs/Threadsync/Futex.lean", "Proofs/Threadsync/ThreadMutex.lean", "Proofs/Threadsync/MutexCases.lean", "Proofs/Threadsync/DeadlineInit.lean", "Proofs/Threadsync/Cond.lean", "Proofs/Threadsync/CondCases.lean", "Proofs/Threadsync/Event.lean", "Proofs/Threadsync/EventCases.lean", "Proofs/Threadsync/Handoff.lean", "Proofs/Threadsync/HandoffCases.lean", "Proofs/Threadsync/Mutex.lean", "Proofs/Threadsync/WaitGroup.lean", "Proofs/Threadsync/WaitGroupCases.lean"],
    "deletion_plan": "Replace the hand-written instances (`linuxWake`, `mutexCode`, `futexCode`, `condCode`, `eventCode`, the hand-off's `code`/`allCode`/`handoffCode`/`handoffAllCode`, and the case `dinit_eq`/`errno_nonneg`) and the clients' `code` instances of `ThreadMutexCounterCode` and `ThreadWaitGroupCode` (with their `kW`/`finW`/`finM`/`finWG`/`tallyInit`/`*_eq`/`dispatch_*` helpers; the struct decodes `cnt_decode`/`tally_decode` by the library lemma named in the progress) of the thirteen workaround sites by the generated ones, one per translation, delete the copies, and close this row."
@@ -218,9 +218,9 @@
   {
    "id": "3",
    "title": "ruleConcl? recognize generic FLogic.T L … rules (FAllocSpec generic in partial/total)",
-   "status": "open",
+   "status": "closed",
    "requester": "coordinator for D2/allocator",
-   "progress": "STILL OPEN, reproduced 2026-11-24 (triage): a caller's rule whose conclusion is written `L.T P c Q` is not a rule for `fsym`. `ruleConcl?` (ZigLean/Sep/Full/Auto.lean) reads a conclusion only by the constants `FTotalTriple`, `FTriple`, `FTTotalTriple`, `FTTriple`, `CTriple`; `tryRule` then traces `rule …: not a triple` and the walk stops with `fsym: no rule for the command c`. Minimal repro, each rejected: (1) `(L : FLogic) (h : L.T P c fun r => ⟪r = 0⟫ ⋆ P) ⊢ L.T P (do let r ← c; pure (r + 1)) fun r => ⟪r = 1⟫ ⋆ P := by fsym [h]`; (2) the same with `h : ∀ L : FLogic, L.T P c …` against an `FTotalTriple` or `FTriple` goal; (3) `fsym [h FLogic.total]`, although its type is definitionally the `FTotalTriple` (the goal's own view `view` restates the other way, `FTotalTriple` as `FLogic.total.T`). So a field of `FAllocSpec L vt ctx I` cannot be passed as it is; the clients restate it: tests/roadmap/alloc-fba/AllocFba/Wrappers.lean takes per-entry hypotheses `hA`/`hM`/`hF : … → FTotalTriple …` and its `…_of` corollaries hand them `h.alloc …` by definitional equality; the concurrent clients use `CAllocSpec` (`CTriple` fields), which is read. Needed: `ruleConcl?` also reads `FLogic.T L α P c Q` and `TLogic.T L α P c Q` (arity 5), the kind from `L` (`FLogic.total`/`FLogic.partial`, or unified with the goal's logic when `L` is a variable). A change of about fifteen lines inside the engine, not a library rule, so it waits for the coordinator's approval (no plan was recorded here).",
+   "progress": "The selector reads both `FLogic.T L` and its reduced projection. Matching specializes the rule to the sequential goal's logic. `SepAuto.Walk` proves the four former expected failures and checks that a partial contract does not prove a total goal.",
    "request": "ruleConcl? recognize generic `FLogic.T L …` rules (FAllocSpec generic in partial/total)",
    "workaround_sites": [],
    "deletion_plan": ""
@@ -1024,15 +1024,12 @@
   {
    "id": "68",
    "title": "WP walk: a side goal whose unknown is fixed by a LATER conjunct is not re-solved",
-   "status": "open",
+   "status": "closed",
    "requester": "L9",
-   "progress": "half fixed (checked 2026-11-24). `workInv` is back in its natural order in both files (`∃ k, s.local1.toNat = k ∧ k ≤ 2 ∧ P.inv (upd G t (gOut rp k)) m`): the deferred `?k` goals are solved once `P.inv` fixes `k` (both modules build). `workPost` still states `P.inv … ∧ k = 2`: in the order `k = 2 ∧ P.inv …` the first conjunct fixes `k := 2` and the walk leaves `(L lo).Inv (upd G m.current (gOut rp 2)) ?m m'` beside the hypothesis at `gOut rp s.local1.toNat` (with `s.local1.toNat = 2` only by arithmetic from the exit test). Missing in the WP backend: a hypothesis matched with a goal up to arithmetic in a ghost argument (`wpAtom`), or the equation `?k = 2` deferred like the other side goals.",
+   "progress": "The WP solver retries conjuncts that share a witness if the first order leaves goals. Both `workPost` definitions now put the equality first. The two mutex modules build and `SepAuto.WP.and_witness` covers the symbolic case.",
    "request": "**WP walk: a side goal whose unknown is fixed by a LATER conjunct is not re-solved**: post `∃ k, s.local1.toNat = k ∧ k ≤ 2 ∧ P.inv (upd G t (gOut k)) m` — the walk defers `s.local1.toNat = ?k` / `?k ≤ 2`, `P.inv` fixes `k` by unification, and the deferred goals (`s.local1.toNat = 2` from `¬ lt false a 2 = true`, `0 = 0`, `0 ≤ 2`) are left unsolved although `fsym_arith` proves each in the same context. Needed: retry deferred side goals with the arithmetic solver once their unknowns are assigned. WORKAROUND (deletion plan: reorder back once fixed): Proofs/Sync/Mutex.lean (and Threadsync/Mutex) `workInv`/`workPost` state the conjunct that fixes `k` (`P.inv …`) first. Repro: swap the conjunct order in `Sync.MutexCounter.workInv`.",
-   "workaround_sites": [
-    "Proofs/Sync/Mutex.lean",
-    "Proofs/MutexCounter/ThreadCode.lean"
-   ],
-   "deletion_plan": "`workInv` is reordered back. Reorder `workPost` back (`k = 2 ∧ P.inv …`) in both files (`Proofs/Sync/Mutex.lean` and, since the walk of `Proofs/Threadsync/Mutex.lean` moved into the code structure, `Proofs/MutexCounter/ThreadCode.lean`) once the WP backend matches a hypothesis up to arithmetic in a ghost argument, or defers an equation that fixes an unknown; then close the row."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "68d",
@@ -1162,7 +1159,7 @@
    "title": "(perf) whole-state updates at every return: the arena's resize",
    "status": "open",
    "requester": "arena-gen (arena macros -> fsym)",
-   "progress": "open, unchanged (checked 2026-11-24): `resize_ct` still carries `set_option maxHeartbeats 4250000` (tests/roadmap/alloc-arena/ArenaSpec.lean), `free_ct` and its neighbours 2.6M to 3.1M. Both candidates of the request are engine work; the first is P09-E5 (pending the maintainer's approval), so this row waits for that decision.",
+   "progress": "The planner tries matching postcondition heads and constructors first, retaining alternatives for views and frames. In `ArenaSpec/Entries.lean` the resize walk fell from 852,375 to 730,351 reported heartbeats (`trace.fsym.total`, baseline 20d761fb3). Free was essentially unchanged at 269,121 and 269,124. Matching updates with different preconditions can still trigger expensive failed planning. Use `trace.fsym.prof` to count attempts and rejections before tuning further.",
    "request": "**(perf)** the arena's `resize_ct` takes ~160 s and 8M heartbeats per module (free ~40 s), against ~13 s with the hand tactics it replaces: four whole-state updates (a 30-atom state) are planned at each return until one closes it, and a failed plan costs seconds. Candidates: try only the updates whose postcondition head matches the return's (P09-E5's registry keyed by heads), and reject a precondition early when an atom head of `P₀` is missing from the state.",
    "workaround_sites": [],
    "deletion_plan": ""
@@ -1376,8 +1373,28 @@
    "title": "a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line",
    "status": "open",
    "requester": "P08 lane p08-diag (2026-12-08; report only, nothing built)",
-   "progress": "Open, PR #993 (Phase 1 gap list). P08 asks to map failed obligations to Zig file/line, AIR instruction and contract. For a model failure this exists (counterexample bundles: candidate AIR sites with I05 spans). For a proof obligation, the `fsym.report` origin (P09-E1) names the judgment, condition, reason, rule and the command as Lean text (`program`), but nothing that identifies the AIR instruction: binders print as the walk named them (`x`), a `Zig.store` has no binder, and an inlined callee's commands look like the caller's. Mapping the text back to an instruction would be a guess, so the tooling does not do it.",
+   "progress": "Phase 1 done (branch claude/p08-diag; coordinator decision 2026-12-17: option (b), name-preserving normalization). The rewrites of the program normal form that rebind a continuation (`StateT.run_bind`, `lift_bind`, `bind_assoc`, `bind_map_left`, `map_bind`) are `fsym_norm` simprocs that keep the generated binder `i<id>` (the lemma's proof, a binder name differs); the report's `origin.air` (additive to schema 1) names the command's instruction ID and the locals structure of its function, or gives a reason (`unnamed_binder`, `no_continuation`, `unknown_function`), never a guessed ID; the sidecar `air2lean-source-map-v4` lists every instruction's span (`sites`), and `scripts/residual-sites.py` maps a report to the AIR instruction and Zig line (docs/counterexamples.md §Residual goals; tests/roadmap/residual-sites, mutants ax/ay/az). Open: phase 2, the emitter names unit commands (`let _i5 ← Zig.store …`), so a residual at a `Zig.store` or a local's `modify` names its instruction too (today `unnamed_binder`); a regenerated tree, sequenced by the coordinator.",
    "request": "Each residual's origin carries the canonical AIR instruction id (and function) of the command it stopped at, from provenance the walk does not have to guess: for example the emitter names every command's binder `i<id>` (also a `Unit` one, which changes no term up to binder names) and the report reads the binder of the command's continuation, or the emitter marks commands with a reducible identity the rules see through. Which carrier is a design choice (translator output vs engine); a tool then maps id -> AIR `dbg_stmt`/`src` span as counterexample bundles do.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "golden-schema-12",
+   "title": "the committed schema-11 goldens migrate to schema 12, so their residual goals and counterexample sites get Zig source spans",
+   "status": "open",
+   "requester": "P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately)",
+   "progress": "Open. 153 of the 199 AIR files under `tests/golden/*/air` are schema 11 (Zig 0.15.2/0.16.0 exports without `src`; only `threadsync` is schema 12 with `src`). Their sites are `unavailable_in_AIR`: `scripts/residual-sites.py` and the counterexample bundles give the instruction and the AIR's `nearest_dbg_line` (relative to the declaration), no Zig line (docs/counterexamples.md §Residual goals). This is not an exporter change: the patched compilers already emit `src` (schema 12). It is a migration of the goldens, and it changes (1) every golden's profile: schema 11 selects `legacy-abi64-le` (docs/profiles.md), so the translations, their `-- air2lean-profile:` headers, the `--profile legacy-abi64-le` flags of the scripts that translate goldens and `scripts/check.sh`'s schema-12/profile-to-schema-11 comparison receipts change; (2) the generated `Proofs/*/Gen.lean` headers, the AIR certificates and the theorem inventory; (3) the exported files and their pins.",
+   "request": "Re-export every golden example with the newest patched compiler of its version at schema 12 (with `src`), regenerate the translations and certificates by `scripts/regen.sh`, and retire the schema-11 receipt path where no committed input needs it.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "naming-simprocs-cost",
+   "title": "the name-keeping normalization costs no more than the lemmas it replaces",
+   "status": "open",
+   "requester": "P08 lane p08-diag (2026-12-17; coordinator: record, do not work around)",
+   "progress": "Open. The five naming simprocs of `ZigLean/Sep/Full/AutoRules.lean` (`runBindNaming`, `liftBindNaming`, `bindAssocNaming`, `bindMapNaming`, `mapBindNaming`, ledger #residual-air-site) replace the `fsym_norm` lemmas `StateT.run_bind`, `lift_bind`, `bind_assoc`, `bind_map_left`, `map_bind`. Each firing instantiates its lemma (`rewriteNaming`: telescope, `isDefEq` at instances transparency, instance synthesis), also where no generated name is involved, while the lemmas were matched by the simp set's discrimination tree. Measured on arc, 3 interleaved rounds (PR #1169): the sep-auto suite costs +1.9% (median; mean +3.6% with one outlier round, min +2.5%); Proofs/Lists/Append and Proofs/Slices/Sep are not slower. A cheap fallback that keeps the lemmas for ungenerated binders is impossible in the post phase: `Simp.postDefault` tries lemmas before simprocs, so a lemma would rewrite first and drop the name.",
+   "request": "Give the naming rewrites a cheaper place: pre-simprocs (`simproc ↓`) that run before the post lemmas, so the plain lemmas stay in `fsym_norm` for every binder that is not generated, which needs `lazyMethods`' `pre` in `Auto.lean` to run the set's pre-simprocs; or an instantiation of each lemma that is built once (`SimpTheorem`) instead of per firing.",
    "workaround_sites": [],
    "deletion_plan": ""
   },
@@ -1436,10 +1453,10 @@
    "title": "Generic total correctness of a recursive function group",
    "status": "open",
    "requester": "L8b-1 tick coverage (Task 09); P03/stack",
-   "progress": "The sequential group rules merged in PR #433 and the finite compiler-member/contract-only engine slice in PR #557, including the existing stronger thread-total companions. Parity (PR #597), all-input gcd (PR #613) and bounded factorial fact_total in Proofs/Recursion/Proofs.lean use rec_group with one fsym step per group; factorial retains n.toNat <= 12 and the separate 13! overflow boundary. The parity group closes by fsym alone since the arithmetic reads an equation of two Bool results as the equivalence of their propositions (p03-loops: `Bool.beq_eq_decide_eq`, `not_decide_eq`, `decide_eq_decide` in fsym_arith, ZigLean/Range.lean); its dispatch lemmas parity_step0/1 are deleted. The gcd and factorial groups still close their leftover per-item side goals after fsym with a hand `all_goals first | apply ...` dispatch over private lemmas: fsym's lemma chaining rejects equation conclusions (isChainConcl: gcd_zero, gcd_value_step, fact_value_step), fsym [fact_mul_bound] does not fire because the leftover hypothesis keeps `p.toNat + (1#32).toNat = n.toNat` unnormalized, and gcd's rank step needs a bound for a remainder by a symbolic divisor (row arith-rem-divisor-bound). factValue/gcdValue are per-item mathematics (natFact, Nat.gcd), not engine debt; the dispatch is. That dispatch is open matcher debt of this row. The isEven_isOdd_aux, gcd_spec_aux and fact_ok_aux compatibility projections are deleted (maintainer decision 2026-12-17, recommended option A of the p03-recursion memo): each was a k-indexed corollary of a kept contract theorem (isEven_spec/isOdd_spec, fact_ok, gcd_spec) with no consumer. Proofs/Pointers/Sep.lean addDown_total proves the current generated MemM program with its exact accumulator result, current-thread token, original stack depth and unmetered mode: one fsym step, a strictly smaller input, nonoverflow and room for n+1 frames, including the base case. Its concrete start-memory witness has a real 32-byte stack reserve. addDown_group closes by fsym alone after one per-item hint (`sumDown_ge`: the added n is at most the sum). The engine now matches the arithmetic-equal post value itself, so lane p03-recursion deleted the hand congruence (EUpd.of_imp/of_eq, separation reordering, congrArg) and its helpers sumDown_step, addDown_sum_step and addDown_bound_step. The gcd and factorial dispatches after fsym are tracked by their own rows: chain-equation-conclusion (equation conclusions), arith-literal-tonat-hyp (fact_mul_bound) and arith-rem-divisor-bound (gcd's rank). Its AIR correspondence is certified (lane p03-recursion, PR #1130): Sem.execFunc charges the same frame as the generated code from one shared policy (Program.framed), and Pointers.AirCert proves addDown_step and addDown_sound; the native differential runs addDown (tests/diff/pointers). tests/roadmap/loop-tactics/Recursion.lean (cited by docs/proof-tools.md) now consumes the public gcd, parity and bounded factorial contract projections, preserving its three theorem statements, each under a standard-axiom guard, without per-program generated-code induction. Unknown initial conditionals, protocol clients and legacy retirement remain open. This row stays open.",
+   "progress": "The sequential group rules merged in PR #433 and the finite compiler-member/contract-only engine slice in PR #557, including the existing stronger thread-total companions. Parity (PR #597), all-input gcd (PR #613) and bounded factorial fact_total in Proofs/Recursion/Proofs.lean use rec_group with one fsym step per group; factorial retains n.toNat <= 12 and the separate 13! overflow boundary. The parity group closes by fsym alone since the arithmetic reads an equation of two Bool results as the equivalence of their propositions (p03-loops: `Bool.beq_eq_decide_eq`, `not_decide_eq`, `decide_eq_decide` in fsym_arith, ZigLean/Range.lean); its dispatch lemmas parity_step0/1 are deleted. The gcd and factorial groups close with `fsym [gcd_zero, gcd_value_step]` and `fsym [fact_mul_bound, fact_value_step]`. The walker uses the supplied equations (`chain-equation-conclusion`), normalizes the literal in the factorial predecessor hypothesis (`arith-literal-tonat-hyp`) and bounds the remainder for the gcd rank (`arith-rem-divisor-bound`). The per-item lemmas relate factValue and gcdValue to natFact and Nat.gcd. The isEven_isOdd_aux, gcd_spec_aux and fact_ok_aux compatibility projections are deleted (maintainer decision 2026-12-17, recommended option A of the p03-recursion memo): each was a k-indexed corollary of a kept contract theorem (isEven_spec/isOdd_spec, fact_ok, gcd_spec) with no consumer. Proofs/Pointers/Sep.lean addDown_total proves the current generated MemM program with its exact accumulator result, current-thread token, original stack depth and unmetered mode: one fsym step, a strictly smaller input, nonoverflow and room for n+1 frames, including the base case. Its concrete start-memory witness has a real 32-byte stack reserve. addDown_group closes by fsym alone after one per-item hint (`sumDown_ge`: the added n is at most the sum). The engine now matches the arithmetic-equal post value itself, so lane p03-recursion deleted the hand congruence (EUpd.of_imp/of_eq, separation reordering, congrArg) and its helpers sumDown_step, addDown_sum_step and addDown_bound_step. The addDown AIR correspondence is certified (lane p03-recursion, PR #1130): Sem.execFunc charges the same frame as the generated code from one shared policy (Program.framed), and Pointers.AirCert proves addDown_step and addDown_sound; the native differential runs addDown (tests/diff/pointers). tests/roadmap/loop-tactics/Recursion.lean (cited by docs/proof-tools.md) now consumes the public gcd, parity and bounded factorial contract projections, preserving its three theorem statements, each under a standard-axiom guard, without per-program generated-code induction. Unknown initial conditionals, protocol clients and legacy retirement remain open. This row stays open.",
    "request": "One general library rule per emitted recursive partial_fixpoint group: a contract for each member and a well-founded measure on the arguments. fsym must discharge each recursive call through the callee's contract at a smaller measure, with recursive frames charged to the stack-depth token (#402, STK-01). The same full-state framework must support sequential, thread and protocol clients without a new judgment, tactic, proof template or per-program induction. Exact exploratory goal: for `def recur (n : Nat) : MemM Unit := do Zig.tick; if n == 0 then pure () else recur (n - 1)` with `partial_fixpoint`, prove `FTTotalTriple (R ⋆ plain) (recur n) (fun _ => R ⋆ plain)` from a supplied invariant/contract and argument measure, with fsym walking the body. The existing `FTriple.admissible_fun` supplies partial correctness only; `FTotalTriple.loop_ghost`/`loop_measure` and their thread forms apply to Zig.loop, not recursive call groups. Per-instance `Nat.strongRecOn; rw [recur.eq_def]; fsym [ih]` is explicitly not the required API and is not retained as a workaround.",
    "workaround_sites": [],
-   "deletion_plan": "Nothing left in this row: the addDown_group hand block is deleted (lane p03-recursion), and the gcd/factorial dispatch sites are listed by chain-equation-conclusion, arith-literal-tonat-hyp and arith-rem-divisor-bound. The row closes with the generic recursive-group entry point (request).",
+   "deletion_plan": "The manual addDown_group proof block and the gcd and factorial dispatches are gone. Keep this row open for the generic recursive-group entry point and protocol clients.",
    "note": "Decision: https://github.com/riventic/air2lean/pull/393#issuecomment-6211327766 . The displayed goal identifies the missing generic entry point. The exploratory input containing per-program inductions elaborated, but that is not generic total-recursion coverage and no bare-fsym failure is claimed. The rejected scaffolding was removed. The separately scheduled feature closes the P03 memory-recursion/stack-budget gap."
   },
   {
@@ -1992,12 +2009,12 @@
   {
    "id": "fsym-or-witness-order",
    "title": "fsym's post solver chooses an existential's witness by a disjunction before the conjunct that determines it",
-   "status": "open",
+   "status": "closed",
    "requester": "claude/fsym-fvar (found closing row fsym-unknown-fvar-mutex-loop, 2026-11-05)",
-   "progress": "open, reproduced minimally 2026-11-24 (SepAuto/LedgerOpen.lean, row fsym-or-witness-order): `P.WP t (pure ()) (fun _ _ _ _ => ∃ x, (x = a ∨ x = b) ∧ R x) G m n` with `hR : R b` leaves `⊢ R a`. Engine change in `wpGoal`'s `And`/`Or` cases as the request says; when it lands the example becomes a theorem next to SepAuto/WP.lean `and_retry`.",
+   "progress": "`wpGoal` retries the shared witness in the opposite order when an early disjunct gives an unusable witness. `SepAuto.WP.or_witness` and the Darwin swap build of `Proofs.Threadsync.ThreadMutex` pass with the disjunction first.",
    "request": "A post `∃ x, (x = a ∨ x = b) ∧ Inv x` with a hypothesis `Inv b`: `wpGoal`'s `And` case proves the first part first, its `Or` case proves the side `?x = a` whole (`wpAtom`, `eqFixesUnknowns`: the unknown is a side) and commits `?x := a`, and `Inv a` is then left open. The `And` case retries a first part left open, but not a first part closed with a choice the second part refutes. Repro: `Proofs/Threadsync/ThreadMutex.lean`'s `lockInvD` with its original order `∃ g₀, (g₀ = g ∨ g₀ = L.set g .spin rnil) ∧ P.inv (upd G t g₀) m`, swap-built against `tests/golden/0.15.2/threadsync/Gen-darwin.lean`: the wait branch leaves `P.inv (upd G₁ c g) m'` with `P.inv (upd G₁ c (L.set g .spin rnil)) m'` in context. Needed (a separate engine PR): a conjunction whose second part fails after its first part committed an unknown is retried in the other order (the general form of the existing retry, not one more ordering special case); regression in SepAuto.WP next to `and_retry`.",
-   "workaround_sites": ["Proofs/Threadsync/ThreadMutex.lean"],
-   "deletion_plan": "Transitional: once the solver orders such a conjunction itself, state `lockInvD` (darwin) in its natural order `∃ g₀, (g₀ = g ∨ g₀ = L.set g .spin rnil) ∧ P.inv (upd G t g₀) m` again, swap-build `Proofs.Threadsync.ThreadMutex` against the darwin translation, and close this row.",
+   "workaround_sites": [],
+   "deletion_plan": "",
    "note": "Not a soundness issue (the walk fails closed). The workaround states an equivalent invariant (the conjuncts swapped), not a weakened one."
   },
   {
@@ -2036,12 +2053,12 @@
   {
    "id": "fsym-forward-bool-fact",
    "title": "fsym does not forward a hint term's Bool-equation fact, so a rule's autoParam guard cannot use it",
-   "status": "open",
+   "status": "closed",
    "requester": "S6 (#649, futex address validation)",
-   "progress": "open (workaround), reproduced 2026-11-24 (SepAuto/LedgerOpen.lean, row fsym-forward-bool-fact): the lock's futex wait with `fsym [hP.wordAt hi, wp_osWait hP rfl hg hok hi]` and no `have hw` leaves the address-error case `⊢ P.ErrOk er` and the wait result's side goals with unassigned unknowns (`⊢ ¬ ?w = WaitResult.timedOut`): the OS rule's guard did not see `m.wordAt p = true`, so the walk took the unguarded path. Engine change in the WP backend's forwarding (`wpForwardEx`), as the request says.",
+   "progress": "Done 2026-12-17 (lane fsym-engine8): `evalFsym` (ZigLean/Sep/Full/Auto.lean) makes a caller's closed Boolean fact (`isBoolFact`: `b = true`/`b = false`, no binders, no unknowns, such as `hP.wordAt hi : m.wordAt p = true`) a hypothesis of the walk from its start, if the context does not have it, besides its simp role; an autoParam guard's `assumption` (`hword` of the OS rules) then finds it. The term needs no premise to be matched, so `wpForwardEx` (an `∃` from the newest hypothesis) is not the place. The six `have hw` workarounds of SepAuto.WPOsFutex are deleted (the terms are in the `fsym` lists) and the LedgerOpen example is gone; a rejected case: a closed fact about another word does not discharge the guard. Earlier: open (workaround), reproduced 2026-11-24 (SepAuto/LedgerOpen.lean, row fsym-forward-bool-fact): the lock's futex wait with `fsym [hP.wordAt hi, wp_osWait hP rfl hg hok hi]` and no `have hw` leaves the address-error case `⊢ P.ErrOk er` and the wait result's side goals with unassigned unknowns (`⊢ ¬ ?w = WaitResult.timedOut`): the OS rule's guard did not see `m.wordAt p = true`, so the walk took the unguarded path. Engine change in the WP backend's forwarding (`wpForwardEx`), as the request says.",
    "request": "The OS futex rules `WP.futex_4arg_of_aligned`, `WP.futex_3arg_of_aligned`, `WP.ulock_wait2` and `WP.ulock_wake` (ZigLean/Sep/Full/OsFutex.lean) select on the autoParam guard `hword : m.wordAt p = true := by first | assumption | decide`, which `runAutoParam` closes in the goal's local context. A protocol supplies the fact as a hint term, `fsym [hP.wordAt hi, …]` (`FLock.Fits.wordAt`, `Fits.wordWordAt`), but fsym forwards a hint term's conclusion as a hypothesis only when it is an `∃` (`wpForwardEx`) or arithmetic (`wpForward`), and `wpChain` proves side goals backwards only for a conclusion that is not an equation. So the guard sees no `m.wordAt p = true` and the rule does not apply. Needed: a hint term whose conclusion is a fact about the current memory (a Bool equation such as `m.wordAt p = true`) is forwarded like an `∃` fact, at the stop where its premises hold, so that an autoParam guard's `assumption` finds it. Regression: SepAuto.WPOsFutex with the `have hw` lines removed and `hP.wordAt hi` in the list.",
-   "workaround_sites": ["tests/roadmap/sep-auto/SepAuto/WPOsFutex.lean"],
-   "deletion_plan": "Transitional: once fsym forwards such a fact, delete the `have hw := …` before each `fsym` in SepAuto.WPOsFutex, pass the term in the `fsym` list instead, and close this row.",
+   "workaround_sites": [],
+   "deletion_plan": "Done: the `have hw := …` before each `fsym` in SepAuto.WPOsFutex are deleted, the terms are passed in the `fsym` lists.",
    "note": "Recorded with #649 (S6 address validation)."
   },
   {
@@ -2192,6 +2209,20 @@
    "note": "Kernel-checked counterexample of the hand wake: tests/roadmap/architecture-audit/soundness-1014/futex-wake/WakeCount.lean (`hand_wakes_more`, `hand_leaves_one`)."
   },
   {
+   "id": "io-future-contract",
+   "title": "No generic contract for the future slots of `std.Io` (`async`, `await`, `cancel`, `checkCancel`); futures rest on the STD-09 hand model",
+   "status": "open",
+   "requester": "C08 lane c08-futures (2026-12-17)",
+   "progress": "Open. Today `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` are the hand model STD-09 (`ZigLean/Conc/Future.lean`), proved through `futureProto`'s `Proto.WP` rules (`ZigLean/Conc/FutureLemmas.lean`). C08's remaining items R2 (a `Future.cancel` request reaches only `Io.checkCancel`), R3 (only the spawner may consume a future) and R4 (no Io operations) stay rejected until this contract exists: extending the hand model was rejected (coordinator 2026-12-17, option B).",
+   "request": "A future contract in the form of the other concurrent contracts (`MutexImpl`, `CondImpl`: a `*Impl` structure of `Proto.WP` rules for every protocol that fits the future's resources), not `FnSpec`: `CTriple.Run` fails closed at a spawn or a join (`SyncOp.Solo`, `ZigLean/Sep/Full/Seq.lean`), so `async`/`await` have no `CTriple`. Clients of the futures fixture are then proved against the contract only; `Io.Threaded`'s translated `async`/`await`/`cancel`/`checkCancel` prove it once the translated thread model exists (STD-02, STD-08, B11 of docs/thread-io-translation.md).",
+   "workaround_sites": [
+    "ZigLean/Conc/Future.lean",
+    "ZigLean/Conc/FutureLemmas.lean",
+    "Air2Lean/StdModels.lean"
+   ],
+   "deletion_plan": "When `Io.Threaded`'s translated future slots prove the contract: delete the STD-09 rows, `Zig.asyncWithPolicyC`/`asyncC`/`awaitC`/`cancelC`/`checkCancelC`, `Ty.future`, the hand-model instance of the contract, THR-11 and STD-09 (docs/std-models.md, Retiring the hand models); then lift R2/R3 (`checkFutureCancelation`, `join_foreign_illegal` for futures)."
+  },
+  {
    "id": "returns-within-adequacy",
    "title": "Proto.returnsWithin concludes ReturnsWithin directly",
    "status": "open",
@@ -2240,14 +2271,12 @@
   {
    "id": "queue-length-fact-loop",
    "title": "a length fact over a representation's list makes the arithmetic simp loop",
-   "status": "open",
+   "status": "closed",
    "requester": "queue-adt lane (tests/roadmap/queue-adt/QueueAdt/Ring.lean, observed 2026-11-24 at f75425bf1)",
-   "progress": "Open; not re-checked after the merge of 2026-11-25. A representation that states both `len.toNat = xs.length` and `xs = window items head len.toNat` gives, once `xs` is substituted, the fact `len.toNat = (window items head len.toNat).length`, and the walk stops with \"fsym: recursion depth limit in the rule @FTotalTriple.arr_store_zero on the command store 4 (buf.elem 4 x) v\". Ring.lean states the length as a conditional `fsym_arith` rewrite (`length_window`) instead of a fact.",
+   "progress": "Reproduced the recursive rewrite during the pointer equality fallback for an array store. The simplifier skips cyclic local rewrites while arithmetic retains the equations. `QueueAdt.Ring` builds with an explicit length fact and no local `length_window` attribute. `SepAuto.Unify` exercises direct cycles, indirect cycles and a terminating chain.",
    "request": "Facts whose two sides normalize into each other (a variable and a term that rewrites to it under a side condition) are oriented or dropped instead of looping, so that a representation may state its length as a fact.",
-   "workaround_sites": [
-    "tests/roadmap/queue-adt/QueueAdt/Ring.lean"
-   ],
-   "deletion_plan": "Restate `ring` with the fact `xs.length = len.toNat` and delete the local `fsym_arith` attribute on `length_window` in Ring.lean."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "upd-precondition-user-def",
@@ -2284,26 +2313,22 @@
   {
    "id": "chain-equation-conclusion",
    "title": "fsym leaves a per-item equation goal that a supplied lemma with an equation conclusion closes",
-   "status": "open",
+   "status": "closed",
    "requester": "p03-recursion (P03 item 4a, 2026-12-17): the gcd and factorial groups of Proofs/Recursion/Proofs.lean",
-   "progress": "Open. Recorded from a probe on coord/batch-1217ae (a `trace_state` after `fsym` in `fact_group_total` and `gcd_pair_total`, then the unchanged dispatch). After `fsym` these value goals remain, each closed today by `apply <lemma>` of a hand `all_goals first | ...` dispatch. The lemmas' conclusions are equations, which fsym's lemma chaining refuses (`isChainConcl`). (1) factorial step: `hb : n.toNat ≤ 12`, `hp : p.toNat + (1#32).toNat = n.toNat`, `hc : n.toNat * (factValue p).toNat < 2 ^ 32`, `hr : r.toNat = n.toNat * (factValue p).toNat` ⊢ `r = factValue n` (fact_value_step). (2) gcd base: `hc : a.snd = 0#32` ⊢ `a.fst = gcdValue a` (gcd_zero). (3) gcd step: `hc : ¬a.snd = 0#32`, `hr : r.toNat = a.fst.toNat % a.snd.toNat` ⊢ `gcdValue (a.snd, r) = gcdValue a` (gcd_value_step). (4) The dispatch also keeps a factorial base arm, fact_zero: `h : n = 0#32` ⊢ `1#32 = factValue n`. The probe's leftover list did not show this goal, so the arm may be dead; whoever deletes the dispatch checks it with the same probe. Here factValue n = BitVec.ofNat 32 (natFact n.toNat) and gcdValue a = BitVec.ofNat 32 (Nat.gcd a.fst.toNat a.snd.toNat), both private per-item definitions. factValue/gcdValue and their lemmas are permanent per-item mathematics; only the dispatch is debt.",
+   "progress": "After the walk, `fsym` tries supplied lemmas on residual equations without unknowns. It accepts a match only when every premise is proved. `Proofs.Recursion.Proofs` builds without the factorial and GCD dispatches. `SepAuto.Arith` checks both a successful step and a missing premise.",
    "request": "`fsym [l₁, …]` (or the walk's leftover pass) closes a leftover goal `lhs = rhs` by a supplied lemma whose conclusion is an equation that unifies with it. Its hypotheses are discharged as for an inequality conclusion (assumption, fsym_arith). The goal is closed only when every hypothesis is discharged, and an equation lemma is never used as a rewrite of other goals. Then `fsym [fact_value_step, fact_zero]` and `fsym [gcd_zero, gcd_value_step]` close the goals above without a dispatch.",
-   "workaround_sites": [
-    "Proofs/Recursion/Proofs.lean"
-   ],
-   "deletion_plan": "Delete the `apply fact_value_step`, `apply fact_zero`, `apply gcd_zero` and `apply gcd_value_step` arms of the dispatches in `fact_group_total` and `gcd_pair_total` (Proofs/Recursion/Proofs.lean). Pass the lemmas to `fsym` instead, and delete each dispatch once its last arm is gone (rows arith-literal-tonat-hyp and arith-rem-divisor-bound hold the others)."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "arith-literal-tonat-hyp",
    "title": "a hypothesis with an unnormalized literal `(k#w).toNat` blocks a supplied lemma whose premise has `k`",
-   "status": "open",
+   "status": "closed",
    "requester": "p03-recursion (P03 item 4b, 2026-12-17): the factorial group of Proofs/Recursion/Proofs.lean",
-   "progress": "Open. Recorded from the same probe as chain-equation-conclusion (coord/batch-1217ae). After `fsym` in `fact_group_total`, the overflow branch of the checked multiply leaves `hb : n.toNat ≤ 12`, `hp : p.toNat + (1#32).toNat = n.toNat`, `hc : ¬n.toNat * (factValue p).toNat < 2 ^ 32` ⊢ `n.toNat * (factValue p).toNat < 2 ^ 32`. `fact_mul_bound (n p) (hb : n.toNat ≤ 12) (hp : p.toNat + 1 = n.toNat) : n.toNat * (factValue p).toNat < 2 ^ 32` closes it, but `fsym [fact_mul_bound]` does not fire: the hypothesis keeps `(1#32).toNat` where the lemma's premise has `1`, so the premise is not found by assumption. Today a hand `apply fact_mul_bound <;> first | assumption | omega` arm closes it.",
+   "progress": "The final pass reuses bounded premise solving, including arithmetic normalization. The factorial overflow case builds with `fsym [fact_mul_bound, fact_value_step]`. The independent 8-bit test in `SepAuto.Arith` checks literal normalization and rejects a missing bound.",
    "request": "When fsym chains a supplied lemma, a premise that a hypothesis matches up to `BitVec.toNat` of a literal (`(k#w).toNat = k` for `k < 2^w`) or another fsym_arith normalization is discharged: either the walk normalizes literal `toNat` in the hypotheses it introduces, or premise discharge tries fsym_arith (omega over the facts) before it gives up. Then `fsym [fact_mul_bound]` closes the goal above.",
-   "workaround_sites": [
-    "Proofs/Recursion/Proofs.lean"
-   ],
-   "deletion_plan": "Delete the `apply fact_mul_bound <;> first | assumption | omega` arm of the dispatch in `fact_group_total` (Proofs/Recursion/Proofs.lean) and pass `fact_mul_bound` to `fsym`."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "fba-0171-wrapper-stack",
@@ -2389,16 +2414,24 @@
    "deletion_plan": "Done: tests/roadmap/queue-adt/QueueAdt/Inv.lean is a `scripts/invgen.py` target that queue-adt/check.sh reproduces; Shift.lean's `popInv`, `popPost`, `pop_step`, `pop_loop_exact`, `moved_upd`, `moved_exit_upd` and Moved.lean's `moved` lemmas are deleted; `pop_spec` is `fsym [popped_upd, arrMove_upd, arrMove_exit_upd]` with its statement unchanged; the seeded mutants shift-pop-no-move and shift-pop-steps-short run against the generated invariant."
   },
   {
+   "id": "p09-prefix-compare-test",
+   "title": "the prefix comparison's test (`memcmp`: `@as(c_int, a[i]) -% @as(c_int, b[i]) != 0`) stays a raw `subWrap … != 0#32` over two widened items in the walk, so no prefix rewrite meets it",
+   "status": "open",
+   "requester": "P09 lane p09-search (prefix family, second instance; client compiler_rt `memcmp` of lane x01-libc, Zig 0.17.1 x86_64-linux; observed 2026-12-17 on branch claude/p09-search)",
+   "progress": "Open. The first instance (sentinel search, `std.mem.findSentinel` at u8/u16/u32) walks with library rules only (ZigLean/Sep/Full/Prefix.lean). Probe of `memcmp`'s loop (`i < n`, loads `p0.elem 1 i`, `p1.elem 1 i`, `intCast false true 32`, `subWrap`, `!= 0#32` → `ret`) under a hand-shaped invariant `s.i ≤ p2 ∧ p2 ≤ as.length ∧ p2 ≤ bs.length ∧ s.i ≤ prefixLen (fun k x => bs[k]? = some x) as ⋆ up (arr p0 as) ⋆ up (arr p1 bs)`: the loads and widenings walk, and both residuals keep the test raw. Side exit: hypotheses `x✝².toNat = (BitVec.ofInt 32 (val false as[s.i.toNat])).toNat`, `x.toNat = (BitVec.ofInt 32 (val false bs[s.i.toNat])).toNat`, `hc : (subWrap x✝² x != 0#32) = true`, goal the exit post over `s.i.toNat = prefixLen … as`. Repeat: `hc : ¬(subWrap x✝⁴ x✝² != 0#32) = true`, `x.toNat = s.i.toNat + (1#64).toNat`, goal `x.toNat ≤ prefixLen (fun k x => bs[k]? = some x) as`. Neither the `(a.toNat : Int) - b.toNat ≠ 0` form nor `as[k] = bs[k]` appears, so a pair rewrite on `as[k] = bs[k]` cannot fire. Nothing is worked around: the generator does not recognize the comparison yet.",
+   "request": "Arithmetic normal forms for the general operations, not for memcmp: (1) `subWrap a b = 0#w` ↔ `a = b` (a wrapping difference is zero exactly at equality; any width), reached from `(subWrap a b != 0#w) = true`; (2) the toNat of an unsigned value widened to a signed word, `(BitVec.ofInt m (val false v)).toNat = v.toNat` for `v : BitVec n`, `n < m` (the reader's `intCast false true`); (3) with (1) and (2), two words whose toNat equal the toNats of `as[k]` and `bs[k]` are equal iff `as[k] = bs[k]`, then the pair rewrite `as[k] = bs[k]` ↔ `k = prefixLen (fun k x => bs[k]? = some x) as` under `k ≤ prefixLen …` (Prefix.lean, as the scalar one). (1) and (2) are `@[fsym_arith]` library rules; (3)'s first step needs the solver to equate the two `BitVec` items from equal toNats (`BitVec.eq_of_toNat_eq`) inside a hypothesis, which may be an engine feature.",
+   "workaround_sites": [],
+   "deletion_plan": "When closed: the generator reads the comparison (two loads at one index, a counter test, a side exit on their difference) as the prefix family's pair instance, `tests/roadmap/loop-tactics/search` gets a `std.mem.eql`/`memcmp` client with mutants, and lane x01-libc's compiler_rt `memcmp` proof uses the generated invariant."
+  },
+  {
    "id": "sched-turn-copy",
    "title": "`Sched.next`/`Sched.start` (ZigLean/Conc/Fair.lean) copy the turn body of `Sched.go` and the prelude of `Sched.runTrace`",
-   "status": "open",
+   "status": "closed",
    "requester": "C13 lane c13-fair (2026-12-08, PR #1024)",
-   "progress": "Open. `WeakFair` (SCH-01) reads the turns of `Sched.go`, which `go` does not expose, and `ZigLean/Conc/Sched.lean` was not to be edited by this lane. So `next` (one turn) and `start` (the state before the first turn) restate `go`'s turn and `runTrace`'s prelude, and the kernel checks them against the originals (`Sched.go_succ`, `Sched.runTrace_of_start`): a change to `go` breaks the build, never silently.",
+   "progress": "`Sched.nextWith` implements the turn for `go` and `next`. `Sched.startWith` implements the prelude for `runTrace` and `start`. The two fairness lemmas retain their public statements and prove the correspondence between the continuations.",
    "request": "Define `Sched.go` as `next` repeated and `Sched.runTrace` through `start` in `ZigLean/Conc/Sched.lean` (same results by `rfl`), so the turn is written once.",
-   "workaround_sites": [
-    "ZigLean/Conc/Fair.lean"
-   ],
-   "deletion_plan": "Move `next` and `start` into Sched.lean as the definitions `go` and `runTrace` use, then delete `go_succ` and `runTrace_of_start` (they become definitional) and the copies in Fair.lean."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "unify-binder-ill-typed",

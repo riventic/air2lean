@@ -59,7 +59,7 @@ The units of one run audit one build, so their `fixtures.py audit`s share one ke
 Lake-built module that one audit replayed is not replayed again in this run
 (scripts/assumptions.py `kernel_replay`). They also share one digest of the Lean toolchain's
 runtime, hashed when the run starts and again when it ends (a change fails the run;
-assumptions.py `runtime_run`). Before the units start, every library of the proof-fixture
+assumptions.py `runtime_run`). Before the units start, the selected libraries of the proof-fixture
 package (tests/roadmap/lakefile.toml, `scripts/fixtures.py build`) and the compiled assurance
 extractor (assumptions.py `prepared_tool`) are built (`prepare_shared`): no unit builds a module
 of the root or the fixture package, and a run in which one changed fails. Nothing outlives the run.
@@ -463,7 +463,7 @@ def report(units, statuses, stats, path, top=20):
 
 
 # The compiled modules the units import: the root package's and the proof-fixture package's
-# (tests/roadmap/lakefile.toml), whose every library `FIXTURE_BUILD` builds before the units.
+# (tests/roadmap/lakefile.toml). FIXTURE_BUILD prepares the selected libraries before the units.
 SHARED_PACKAGES = (ROOT / '.lake', ROOT / 'tests/roadmap/.lake')  # the two packages' Lake directories
 SHARED = tuple(p / 'build/lib/lean' for p in SHARED_PACKAGES)
 # The shared build (`prepare_shared`) writes only below a package's `.lake` (Lake's build tree, its
@@ -479,9 +479,74 @@ def log_tail(log: Path, lines=15):
     return ''.join('\n    ' + line for line in tail)
 
 
-def prepare_shared(log: Path, build_threads=None):
+def build_package(build_threads, targets=(), out=None):
+    """One Lake graph, with per-module guard admissions when elastic."""
+    grant = elastic_grant()
+    env = lean_processes_env(grant) if grant else None
+    if env is not None and build_threads:
+        env['LEAN_NUM_THREADS'] = str(build_threads)
+    return subprocess.run([*FIXTURE_BUILD, *targets], cwd=ROOT, env=env,
+                          stdout=out, stderr=subprocess.STDOUT).returncode
+
+
+def focused_libraries(units, package=None):
+    """Map check directories to Lake libraries. An empty target list builds the whole package."""
+    package = package or ROOT / 'tests/roadmap'
+    config = package / 'lakefile.toml'
+    if not config.is_file():
+        return ()
+    libraries = tomllib.loads(config.read_text(encoding='utf-8')).get('lean_lib', [])
+    names = {lib['name'] for lib in libraries}
+
+    def include_builds(text):
+        # A check may build a second library that imports its own, so it isn't
+        # necessarily in the first library's Lake dependency closure. Accept
+        # literal targets only. Dynamic shell commands need the entire package.
+        for line in text.splitlines():
+            if line.lstrip().startswith('#') or 'fixtures.py' not in line or 'build' not in line:
+                continue
+            command = re.search(r'fixtures\.py\s+build\b([^;&|)]*)', line)
+            if not command or line.count('fixtures.py') != 1:
+                return False
+            args = command[1].split()
+            if not args:
+                return False
+            for arg in args:
+                if not re.fullmatch(r'[\w.-]+', arg):
+                    return False
+                owner = arg.split('.')[0]
+                if owner in names:
+                    targets.add(owner)
+                elif owner not in {'Air2Lean', 'ZigLean', 'Proofs'}:
+                    return False
+        return True
+
+    targets = set()
+    for unit in units:
+        if not unit['checks'] or unit.get('error') or not include_builds(unit.get('run', '')):
+            return ()
+        for check in unit['checks']:
+            path = Path(check)
+            if '..' in path.parts or not path.is_relative_to('tests/roadmap'):
+                return ()
+            script = package / path.relative_to('tests/roadmap')
+            if not script.is_file():
+                return ()
+            # The package assigns libraries by srcDir. A parent check may invoke nested
+            # checks, and a nested check can use the enclosing fixture's library.
+            matches = {lib['name'] for lib in libraries
+                       if (src := package / lib.get('srcDir', '.')).is_relative_to(script.parent)
+                       or script.parent.is_relative_to(src)}
+            text = script.read_text(encoding='utf-8')
+            if (not matches and 'fixtures.py' in text) or not include_builds(text):
+                return ()
+            targets.update(matches)
+    return tuple(sorted(targets))
+
+
+def prepare_shared(log: Path, build_threads=None, targets=()):
     """Build what the units share before any of them starts, so no unit builds it under the
-    others: every library of the proof-fixture package (a unit's own `fixtures.py build` is then
+    others: the requested libraries of the proof-fixture package (a unit's own `fixtures.py build` is then
     an up-to-date check), and the compiled assurance extractor (assumptions.py `prepared_tool`).
     In an elastic admission Lake runs up to `build_threads` Lean processes of the package at once
     (--build-lean-threads; default the units' LEAN_NUM_THREADS): each is a sub-admission on one
@@ -489,12 +554,8 @@ def prepare_shared(log: Path, build_threads=None):
     With the units' one thread the package (the largest modules of the tree) was built one module
     at a time. Returns the failure, or None."""
     try:
-        grant = elastic_grant()
-        env = lean_processes_env(grant) if grant else None
-        if env is not None and build_threads:
-            env['LEAN_NUM_THREADS'] = str(build_threads)
         with open(log, 'wb') as out:
-            status = subprocess.run(FIXTURE_BUILD, cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT).returncode
+            status = build_package(build_threads, targets, out=out)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return 'the proof-fixture package: %s' % error
     if status:
@@ -743,10 +804,12 @@ def record(key, unit, elapsed, head):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--list', action='store_true', help='print the units, their checks and toolchains')
+    parser.add_argument('--build-only', nargs='+', metavar='MODULE', help='build named modules without checking units')
     parser.add_argument('--prepare', action='store_true', help='resolve the units\' toolchains only')
     parser.add_argument('--only', action='append', default=[], help='units whose name or checks contain TEXT')
     parser.add_argument('--jobs', type=int)
-    parser.add_argument('--build-lean-threads', type=int, metavar='N',
+    parser.add_argument('--adaptive-jobs', action='store_true', help='sample available CPUs after the package build')
+    parser.add_argument('--build-lean-threads', type=lambda v: v if v == 'auto' else int(v), metavar='N',
                         help='in an elastic admission, the Lean processes Lake runs at once while it builds '
                         'the proof-fixture package before the units (default: the units\' LEAN_NUM_THREADS)')
     # A unit's peak: three at once reached 10.4 GiB under the full build's 11000 MiB guard.
@@ -758,6 +821,12 @@ def main(argv=None):
     parser.add_argument('--pending', action='store_true',
                         help='exit 0 when every unit has a recorded pass of its inputs (nothing to run), else 1')
     a = parser.parse_args(argv)
+    if a.build_lean_threads == 'auto':
+        a.build_lean_threads = par.build_workers()
+    if a.build_only:
+        if a.only or a.rerun or a.pending or a.list or a.prepare or a.report:
+            parser.error('--build-only excludes unit operations')
+        return build_package(a.build_lean_threads, a.build_only)
     tree = Tree()
     units = [u for u in discover(tree)
              if not a.only or any(t in u['name'] or any(t in c for c in u['checks']) for t in a.only)]
@@ -819,9 +888,6 @@ def main(argv=None):
                     job.mem_mib = request
             workers = par.workers(a.jobs, None, len(jobs))
             budget = None if grant else int(par.memory_budget_mib() * MEM_SHARE)
-            print('fixture-checks: running %d units, up to %d at once, %s'
-                  % (len(units), workers, 'each its own sub-admission' if grant else 'within %d MiB' % budget),
-                  flush=True)
             stats, statuses, before = [], None, None
             try:
                 # The units' audits share one toolchain-runtime digest, hashed again when they end
@@ -831,9 +897,14 @@ def main(argv=None):
                     print(f'preparing shared build for {len(jobs)} units', file=progress, flush=True)
                     # They also share the proof-fixture package and the compiled extractor, built
                     # here, before the units, so no unit builds them under the units that read them.
-                    if error := prepare_shared(logs / 'shared-build.log', a.build_lean_threads):
+                    targets = focused_libraries(units) if a.only else ()
+                    print('shared libraries: ' + (' '.join(targets) or 'all'), file=progress, flush=True)
+                    if error := prepare_shared(logs / 'shared-build.log', a.build_lean_threads, targets):
                         failed.append(error)
                     else:
+                        print('fixture-checks: running %d units, up to %d at once, %s'
+                              % (len(units), workers, 'each its own sub-admission' if grant else 'within %d MiB' % budget),
+                              flush=True)
                         before = shared_outputs()
                         if inputs is not None:
                             # The shared build writes the worktree's build outputs: the units start
@@ -857,7 +928,8 @@ def main(argv=None):
                                 job.env[assumptions.RUNTIME_RUN] = os.environ[assumptions.RUNTIME_RUN]
                         try:
                             statuses = par.run(jobs, workers, out=null, err=null, log_dir=logs, stats=stats,
-                                               order=order, mem_budget_mib=budget, progress=progress)
+                                               order=order, mem_budget_mib=budget, progress=progress,
+                                               adaptive=bool(grant and a.adaptive_jobs and sys.platform == 'darwin'))
                         except (OSError, ValueError) as error:  # a bad order, a job that cannot spawn
                             failed.append('the run: %s' % error)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:

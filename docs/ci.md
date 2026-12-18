@@ -876,9 +876,16 @@ thread (2026-11-03), and the guard's whole-tree sample could not name the file.
 A fourth phase builds the **proof-fixture package** and runs the **proof-fixture checks**. The
 package (`tests/roadmap/lakefile.toml`, one library per converted fixture directory,
 [build-cache.md](build-cache.md#proof-fixtures)) is built first by `scripts/fixture-checks.py`
-itself, before any unit and in its guard, every library in one `scripts/fixtures.py build`. In an
+itself, before any unit and in its guard. A full run builds every library in one
+`scripts/fixtures.py build`. With `--only`, the runner selects libraries whose `srcDir`
+contains a selected check or falls under its directory. It includes other libraries
+named by literal `fixtures.py build` commands, and Lake builds their imports.
+Dynamic build arguments trigger a full package build.
+An unresolved check, an unmapped fixture-package script or an empty selection of libraries
+falls back to the full package. The runner lists its selection in `progress.txt` and still
+fails if a check changes shared build outputs. In an
 elastic admission Lake runs up to `--build-lean-threads` Lean processes of that build at once (the
-full build's `--lean-threads`; default min(8, cores)), each a sub-admission charged its module's
+full build's `--lean-threads`, defaulting to [available workers](build-budgets.md#elastic-workloads)), each a sub-admission charged its module's
 measured peak; the units' own Lake keeps `--lean-threads` (1). Until 2026-11-24 the package was
 built with the units' one thread, one module at a time. The units' compilers are resolved
 (`fixture-checks.py --prepare`) before the full build takes its admission: a patched-compiler miss
@@ -910,9 +917,12 @@ VERSION; on macOS a stock 0.14.1 or 0.15.2 links with a failing `xcrun` first on
 than the job's runner (the dev Mac for the x86_64-linux rows), the native-execution invocations
 (a `tests/` script called with `--native…`, the convention of `scripts/target-matrix.py`) become
 no-ops, and the run says how many: they execute binaries of the runner's target, so they run in
-the Rosetta container (`scripts/local-ci.sh part PART`, [rosetta.md](rosetta.md)). Units run up
-to eight at once inside their own elastic guard (`--jobs`; base `--rss-mib` 4096, at most an
-enclosing guard's), each with one Lean process (`--lean-threads`), the longest first by the last
+the Rosetta container (`scripts/local-ci.sh part PART`, [rosetta.md](rosetta.md)). Units run
+in parallel inside their own elastic guard (`--jobs` defaults to available workers, base `--rss-mib` 4096, at most an
+enclosing guard's). On the Mac the dispatcher samples spare CPU capacity every two seconds while
+units are waiting, so it can fill cores released by another build. An explicit `--jobs` fixes
+the worker limit. The guard still checks memory for every unit. Units run with one Lean process
+each (`--lean-threads`), the longest first by the last
 runs' wall times, each a sub-admission charged 1.5x the unit's largest recent sampled peak
 (11000 MiB unmeasured; [build-budgets.md](build-budgets.md#elastic-workloads)); the measurements
 (`~/.cache/air2lean/fixture-checks/schedule.json`) decide order and admission only. **A unit

@@ -16,6 +16,12 @@ spec.loader.exec_module(coverage)
 
 
 class InventoryTests(unittest.TestCase):
+    def test_symbol_candidates_still_require_identifier_boundaries(self):
+        cache = coverage.SourceCache()
+        paths = [ROOT / name for name in ('prefix', 'suffix', 'exact')]
+        cache.texts.update(zip(paths, ('my_add', 'add1', 'Op.add x y')))
+        self.assertEqual(coverage.source_hits(paths, 'add', cache), ['exact'])
+
     def test_nested_comments_strings_and_methods(self):
         source = '''pub const Tag = enum(u8) {
           // fake_tag,
