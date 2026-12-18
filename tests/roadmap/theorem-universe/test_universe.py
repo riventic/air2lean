@@ -53,7 +53,11 @@ class UniverseTests(unittest.TestCase):
         shipped, units = universe.universe()
         self.assertEqual(shipped, assumptions.shipped_modules())
         config = premises.load_config(ROOT / premises.CONFIG)
-        indexed = {f.rel for f in premises.theorem_files(premises.load_repository(ROOT, config))}
+        repo = premises.load_repository(ROOT, config)
+        indexed = {f.rel for f in premises.theorem_files(repo)}
+        for unit in units:
+            expected = {d.name for d in repo.files[unit.file].decls if d.name}
+            self.assertEqual(unit.names, tuple(sorted(expected)), unit.file)
         audited = {u.file for u in units} | {m.replace('.', '/') + '.lean' for m in shipped}
         self.assertEqual(indexed - audited, set())
         self.assertTrue({'tutorials/first-proof/Main.lean', 'tests/roadmap/vcs/Memory.lean',

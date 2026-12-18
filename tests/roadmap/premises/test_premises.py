@@ -469,6 +469,9 @@ class FixtureTests(unittest.TestCase):
                 self.marked(marker, before)
                 errors, _ = self.fixture.check(write=True)
                 self.assertTrue(any(message in e for e in errors), errors)
+                config = premises.load_config(self.fixture.root / premises.CONFIG)
+                inventory = premises.source_inventory(self.fixture.root, config)
+                self.assertTrue(any(message in e for e in inventory.errors), inventory.errors)
 
     def test_register_cites_only_defined_or_marked_premises(self):
         """A register clause naming an undefined premise ID fails unless it marks the ID."""
