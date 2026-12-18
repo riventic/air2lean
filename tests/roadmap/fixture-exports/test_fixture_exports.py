@@ -64,6 +64,30 @@ class Synthetic(unittest.TestCase):
     def test_clean_fixture_passes(self):
         self.assertEqual(fx.check('demo'), [])
 
+    def test_inherited_filter_files_are_inputs_only_for_selected_versions(self):
+        with patch.object(fx, 'ROOT', self.top / 'repo'):
+            directory = fx.ROOT / 'examples/demo'
+            directory.mkdir(parents=True)
+            (directory / 'demo.zig').write_text('pub fn add() void {}')
+            entry = dict(self.entry, source='../../../examples/demo/demo.zig')
+            data = {'exports': [entry]}
+            explicit = fx.sources('demo', data)
+            del entry['filter']
+            (directory / 'filter-other').write_text('unrelated.')
+            self.assertEqual(fx.sources('demo', data), explicit)
+            for name in ('filter', 'filter-' + VERSION):
+                path = directory / name
+                path.write_text('foo.')
+                before = fx.sources('demo', data)
+                self.assertNotEqual(before, explicit)
+                path.write_text('bar.')
+                self.assertNotEqual(fx.sources('demo', data), before)
+                entry['filter'] = 'demo.'
+                self.assertEqual(fx.sources('demo', data), explicit)
+                del entry['filter']
+                path.unlink()
+                self.assertEqual(fx.sources('demo', data), explicit)
+
     def fake_export(self, command, *, env, **kwargs):
         target = Path(env['ZIG_AIR_JSON_DIR'])
         (target / 'demo.add.json').write_text(json.dumps(document('demo.add')))

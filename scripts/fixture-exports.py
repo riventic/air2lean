@@ -121,14 +121,19 @@ def entry_filter(fixture, entry, version):
     return entry['filter'] if 'filter' in entry else example_filter(example_of(fixture, entry), version)
 
 
+def filter_files(example, version):
+    for name in ('filter', 'filter-' + version):
+        path = ROOT / 'examples' / example / name
+        if path.is_file():
+            yield path
+
+
 def example_filter(example, version):
     """The one implementation of the example filter rule that scripts/check.sh states in shell
     (scripts/stage2-translations.py calls this)."""
     out = [example + '.']
-    for name in ('filter', 'filter-' + version):
-        path = ROOT / 'examples' / example / name
-        if path.is_file():
-            out += [line.strip() for line in path.read_text().splitlines() if line.strip()]
+    for path in filter_files(example, version):
+        out += [line.strip() for line in path.read_text().splitlines() if line.strip()]
     return ','.join(out)
 
 
@@ -203,12 +208,17 @@ def outputs(fixture, data):
 
 def sources(fixture, data):
     """{path relative to the fixture: sha256} of the fixture's .zig files outside its OUTs and of
-    the .zig files of the directory of each SOURCE or module that lies outside the fixture."""
+    the .zig files of each external source directory, plus inherited example filters."""
     here = FIXTURES / fixture
     owned = [here / out for _, _, out in jobs(fixture, data)]
     found = {p.relative_to(here).as_posix(): sha256(p) for p in sorted(here.rglob('*.zig'))
              if not any(o in p.parents for o in owned)}
     for entry in data['exports']:
+        if 'filter' not in entry:
+            example = example_of(fixture, entry)
+            for version in entry['versions']:
+                for path in filter_files(example, version):
+                    found[os.path.relpath(path, here)] = sha256(path)
         for path in (entry['source'], *entry.get('modules', {}).values()):
             directory = (here / path).resolve().parent
             if here.resolve() != directory and here.resolve() not in directory.parents:
