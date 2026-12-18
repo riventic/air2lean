@@ -156,6 +156,21 @@ class Passes(unittest.TestCase):
         self.assertEqual(self.runs_of_unit(), 3)
         self.assertEqual(list(self.cas.iterdir()), [])  # no pass is published to the shared store
 
+    def test_pending_only_hashes_possible_hits(self):
+        (self.hidden / "input").write_text("ok\n")
+        with mock.patch.object(fc, "git_state", return_value=["a"]):
+            with mock.patch.object(fc, "run_inputs", side_effect=AssertionError):
+                self.assertEqual(self.run_checks("--pending")[0], 1)
+            self.assertEqual(self.run_checks()[0], 0)
+            self.assertEqual(self.run_checks("--pending")[0], 0)
+            with mock.patch.object(fc, "run_inputs", side_effect=AssertionError):
+                self.assertEqual(self.run_checks("--pending", "--rerun")[0], 1)
+            (self.hidden / "input").write_text("edited\n")
+            self.assertEqual(self.run_checks("--pending")[0], 1)
+        with mock.patch.object(fc, "git_state", return_value=["b"]), \
+                mock.patch.object(fc, "run_inputs", side_effect=AssertionError):
+            self.assertEqual(self.run_checks("--pending")[0], 1)
+
     def test_a_pass_of_the_same_inputs_is_reused_unless_rerun(self):
         (self.hidden / "input").write_text("ok\n")
         self.assertEqual(self.run_checks("--pending")[0], 1)
