@@ -178,6 +178,38 @@ after all checks, so interrupted runs can restart at the missing pair. Run
 Mutant `cpu-feature-admission-dropped` (`tests/roadmap/aarch64-abi/outline_mutants.py`)
 drops the rejection. The CLI test requires a diagnostic for every unadmitted feature.
 
+### Darwin outline helpers block the macOS baseline
+
+The Zig 0.17.1 sweeps give different results for the same feature. The third CPU
+starts without `lse` on Linux and with `lse` on macOS.
+
+| Target | `generic+lse` | `apple_m1-lse` | Toggle `lse` at the outline CPU | `generic+outline_atomics` |
+|---|---|---|---|---|
+| `aarch64-linux-gnu` | checked | checked | checked | checked |
+| `aarch64-macos-none` | checked | checked | no-compile | no-compile |
+
+On macOS, `apple_m1+outline_atomics-lse` enables out-of-line atomics while disabling
+the LSE instructions. The emitted assembly calls `___aarch64_cas16_acq_rel` among other
+helpers. All four Zig releases omit `compiler_rt/aarch64_outline_atomics.zig` on Darwin
+(`lib/compiler_rt.zig`), so the checker cannot obtain the helper bodies. The Zig source
+points to libSystem, but the tested Mac did not export `__aarch64_cas16_acq` there.
+Reproduce the link failure with stock Zig 0.17.1 from the repository root:
+
+```sh
+work=$(mktemp -d)
+zig build-exe -fllvm -OReleaseSafe -target aarch64-macos-none \
+  -mcpu=apple_m1+outline_atomics-lse -femit-bin="$work/probe" -femit-asm="$work/atomic.s" \
+  -Mroot="$PWD/tests/roadmap/aarch64-abi/lowering.zig"
+```
+
+The link reports undefined symbols including `___aarch64_cas4_acq` and
+`___aarch64_cas8_acq_rel`. The table's `no-compile` includes the inability to obtain
+the complete helper assembly. No existing contract covers those unavailable bodies.
+The all-rows admission rule therefore excludes both `lse` and `outline_atomics` on this
+target, even though `lse` alone passes on the two ordinary CPUs. This blocks the
+`apple_m1` baseline and the `apple_m5` golden profile. The missing evidence must remain
+visible when deciding whether to qualify feature combinations separately.
+
 What stays open is the class: a feature whose effect lies outside `lowering.zig` (floats,
 layouts) at a CPU no probe ran. The full fix below closes it.
 
