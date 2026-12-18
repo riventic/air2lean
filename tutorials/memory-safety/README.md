@@ -29,7 +29,8 @@ uses `sorry` or `native_decide`. `#print axioms` on the theorems lists only `pro
 
 Prove that reversing a list with the generated `reverse` and then freeing it with the
 generated `freeAll` leaks nothing: from the list and the allocator's state, the run ends with
-the allocator's state and the fee of every node only.
+the allocator's state and the fee of every node only. Both loops take their steps in the plain
+mode (`plain`: no meter, no stack budget).
 
 ```lean
 def reverseThenFree (a : mem_Allocator) (hd : Option Ptr) : ConcM Tgt Unit :=
@@ -38,8 +39,8 @@ def reverseThenFree (a : mem_Allocator) (hd : Option Ptr) : ConcM Tgt Unit :=
 theorem reverseThenFree_spec (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt)
     (φ : Frac) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) (hd : Option Ptr)
     (xs : List (BitVec 32)) :
-    CTriple (I.own ⋆ (list I φ hd xs ⋆ vtR vtp fns.toList)) (reverseThenFree ⟨ctx, vtp⟩ hd)
-      (fun _ => I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList))
+    CTriple (I.own ⋆ (list I φ hd xs ⋆ vtR vtp fns.toList) ⋆ plain) (reverseThenFree ⟨ctx, vtp⟩ hd)
+      (fun _ => I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ plain)
 ```
 
 Hint: compose `Lists.Linked.reverse_thread` (`reverse` as a step of the thread that owns the
@@ -57,7 +58,7 @@ mismatch
 ## The code
 
 [`examples/lists/lists.zig`](../../examples/lists/lists.zig) is translated to
-[`Proofs/Lists/Open.lean`](../../Proofs/Lists/Open.lean) (Zig 0.17.0) with its
+[`Proofs/Lists/Open.lean`](../../Proofs/Lists/Open.lean) (Zig 0.17.1) with its
 `std.mem.Allocator` parameter as an open interface ([docs/interfaces.md](../../docs/interfaces.md)):
 every call through the allocator reaches the environment, which can be any allocator. The
 tutorial uses three of its generated functions unchanged: `push` (`a.create(Node)`, then two
@@ -169,8 +170,8 @@ The theorems of `Main.lean` hold in the model under the premises of
 * [TRU-01](../../docs/premises.md#tru-01): the Lean kernel and its standard axioms.
 
 The source runtime fallback additionally reports these conservative attributions from
-reachable runtime declarations and their imports: ALC-02, ALC-04, ALC-05, ALC-06, ALC-08,
-ALC-10, DEV-01, ENV-02, EXT-01, EXT-04, EXT-06, MTH-01, ORD-03, ORD-04, OSF-01, OSF-02,
+reachable runtime declarations and their imports: ALC-02, ALC-04, ALC-05, ALC-08,
+ALC-10, DEV-01, EXT-01, EXT-04, EXT-06, MTH-01, ORD-03, ORD-04, OSF-01, OSF-02,
 OSG-01, OSK-01, OSK-02, OSM-02, OST-01, OST-02, OST-03, OSY-01, PRF-04, SEM-05,
 STD-02, STD-03, STD-05, STD-06, STD-08, STK-02, THR-02, THR-03, THR-04, THR-05,
 THR-06, THR-07 and THR-10. Their definitions are in the
@@ -196,7 +197,7 @@ about addresses, which the placement chooses.
   proof.
 * **Single-threaded.** `CTriple` reads the run in one thread; concurrent clients use the
   schedule-quantified proofs of [docs/proofs.md](../../docs/proofs.md#proofs-over-all-schedules).
-* **Supported versions.** The proofs are about the committed 0.17.0 translation
+* **Supported versions.** The proofs are about the committed 0.17.1 translation
   `Proofs/Lists/Open.lean`; `tests/roadmap/interfaces` translates the same functions for 0.16.0,
   0.15.2 and 0.14.1. Only code in the [supported subset](../../README.md#scope) translates.
 * **Refuted clients.** The properties are not vacuous:

@@ -1,16 +1,17 @@
 # CI: structure, result reuse, merge queue and caches
 
-This document is the design of `.github/workflows/ci.yml` and `.github/workflows/ci-cache.yml`:
-what runs where, when a check's earlier result may stand in for a new run, how a change reaches
-`main`, and how the Actions cache is kept useful. Local runs come first (CLAUDE.md, "Local first,
-CI confirms"); CI is the final, independent check.
+This document is the design of the CI workflows (`.github/workflows/`: `ci.yml`, `ci-macos.yml`,
+`ci-cache.yml`, `generated.yml`, `cancel-closed-pr.yml`): what runs where, when a check's earlier
+result may stand in for a new run, how a change reaches `main`, and how the Actions cache is kept
+useful. The rules for local runs, merging and CI's role are in
+[CLAUDE.md, "Workflow"](../CLAUDE.md#workflow); this page describes the mechanism.
 
 ## Baseline (2026-10-11, after PR #141 split CI into part rows)
 
 | quantity | value |
 | --- | --- |
 | jobs per run | 28 (21 test rows, 3 macOS rows, 3 aarch64-linux jobs, `lake`, `all-checks`) |
-| slowest rows | macOS 0.15.2 18.9 min, macOS 0.17.0 16.1 min, test receipt 14.6 min, test inputs 14.0 min |
+| slowest rows | macOS 0.15.2 18.9 min, macOS 0.17.1 16.1 min, test receipt 14.6 min, test inputs 14.0 min |
 | `lake` | 6.4 min cold, 1.0 min warm |
 | whole run | 49.8 min wall, queue-dominated (max queue 29.7 min) |
 | queue | median 35 min with 4-5 open PRs (Free plan: 20 concurrent jobs, 5 macOS) |
@@ -29,7 +30,7 @@ other step.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 38182713444 | workflow_dispatch | 30.8 | 332 (66) | 11.9 / 51 | 38 / 292 | 18.0 (golden 0.15.2) | 24.0 |
 | 38182983305 | pull_request (docs only) | 35.7 | 275 (43) | 16.0 / 197 | 25 / 249 | 16.1 | 16.2 |
-| 38180914212 | pull_request | 26.6 | 343 (60) | 6.0 / 36 | 39 / 302 | 20.6 (golden 0.17.0) | 24.2 |
+| 38180914212 | pull_request | 26.6 | 343 (60) | 6.0 / 36 | 39 / 302 | 20.6 (golden 0.17.1) | 24.2 |
 | 38178362017 | pull_request | 37.5 | 349 (72) | 11.7 / 81 | 39 / 308 | 19.4 | 25.6 |
 | 38179421984 | push (old workflow) | 32.2 | 265 (58) | 12.6 / 156 | 13 / 250 | 17.4 | 23.4 |
 
@@ -44,7 +45,7 @@ other step.
 - Sinks: (1) the macOS rows rebuilt all of `Proofs` (13.7 min of the 24-min 0.16.0 row): the
   `main` cache entry had been saved by the old workflow without `Proofs` under the same key, so
   `ci-cache.yml` saw a hit and never rebuilt it; (2) tracing cost 1.3-1.9x on the rows that
-  declare the whole tree (golden 0.17.0 17-19 min instead of 10-14) although such a row can only
+  declare the whole tree (golden 0.17.1 17-19 min instead of 10-14) although such a row can only
   be reused on an identical tree; (3) the docs-only PR #149 reused 3 of 35 jobs: every traced
   row observed every tracked file, because `git status` in the final "Checkout unchanged" step
   stats them from threads that the reducer did not attribute to git; and any edit of a `test`
@@ -52,16 +53,16 @@ other step.
 
 ### After PR #153 (2026-10-12)
 
-| run | event | wall | runner min (macOS) | queue max / sum | golden 0.15.2 / 0.17.0 / 0.14.1 | macOS rows |
+| run | event | wall | runner min (macOS) | queue max / sum | golden 0.15.2 / 0.17.1 / 0.14.1 | macOS rows |
 | --- | --- | --- | --- | --- | --- | --- |
 | 38220406483 | merge_group (#149, docs only) | 29.5 | 286 (53) | 6.2 / 43 | 9.3 / 10.0 / 4.5 | 14.6-20.3 |
 | 38221218328 | pull_request (#151, 94 Lean files) | 51.0 | 370 (61) | 18.9 / 215 | 10.0 / 10.3 / 6.9 | 17.5-21.6 |
 | before: 38182713444, 38180914212 | dispatch, PR | 26.6-30.8 | 332-343 (60-66) | 6-12 / 36-51 | 18.0-20.6 / 17.2-19.5 / 7.1-7.5 | 17.6-24.2 |
 
-- Golden rows of 0.15.2 and 0.17.0: 17-21 min to 9-10 min. Part of it is PR #152 (in-job
+- Golden rows of 0.15.2 and 0.17.1: 17-21 min to 9-10 min. Part of it is PR #152 (in-job
   parallelism, merged just before): the 0.16.0 golden row, untraced before and after, went from
   15 to 9 min; the rest is dropping the tracer (`commit_bound`).
-- The narrowed rows (mutation, build modes, lean of 0.14.1/0.15.2/0.17.0) are reusable for
+- The narrowed rows (mutation, build modes, lean of 0.14.1/0.15.2/0.17.1) are reusable for
   changes outside their directories; a `merge_group` run still executes them (see
   [reuse in the merge queue](#reuse-in-the-merge-queue)).
 - macOS: both runs above restored a `main` entry from before `ci-cache.yml` rebuilt it with
@@ -93,16 +94,22 @@ other step.
    and `main` runs restore (Lake builds, patched compilers, harness caches) and prunes stale cache
    entries. Only `main` saves cache entries; PR and queue runs restore only and share in-run
    build products as artifacts (item 4).
-5. **macOS rows run only macOS evidence** and start from a warm `main` cache that already holds
-   the built `Proofs` (item 3).
+5. **macOS rows run only macOS evidence, in their own workflow** (`ci-macos.yml`, [section
+   3](#3-macos-rows)), and start from a warm `main` cache that already holds the built `Proofs`
+   (item 3). A `ci.yml` run therefore completes when its Linux part does, and `main` keeps at
+   most one running and one pending macOS run.
 
 ## 1. Input-hash result reuse
 
 ### Parts and their input sets
 
 A *part* is one CI job row: a `test` matrix row (`test/<zig>/<part>[/<shard>]`), a `macos` row
-(`macos/<zig>`) or a matrix-free job (`aarch64-linux`, `bitops-native-arm`,
-`build-modes-aarch64-linux`). `.github/ci-inputs.json` declares for each part either
+(`macos/<zig>`, in `ci-macos.yml`) or a matrix-free job (`aarch64-linux`, `bitops-native-arm`,
+`build-modes-aarch64-linux`). The CI workflows are `ci.yml` and `ci-macos.yml`
+(`scripts/target-matrix.py` `CI_WORKFLOWS`); a job ID names one job across them, and every tool
+that reads the workflow (reuse, release records, target matrix, local CI, matrix rows, fixture
+checks) reads both and fails closed on a job defined twice. A part's key carries the
+workflow-level fields of its own file. `.github/ci-inputs.json` declares for each part either
 `"reuse": false` (always runs, on the whole checkout) or its input set: `inputs`, path patterns
 (`dir/**`, `*.lean`, exact paths) of the tracked files whose content the part may read; the
 `exclude` patterns remove paths from the wildcard patterns (an exact path is always an input). `defaults` apply to every part; the reuse machinery
@@ -205,8 +212,8 @@ index advanced into a later second; no fixed sleep or Git stat-check configurati
 The final restricted-file check continues to reject an actual read of any withheld file.
 
 `scripts/local-ci.sh part <job/part>` selects the workflow's exact job row: for example,
-`test/0.16.0/inputs`, `macos/0.17.0`, `aarch64-linux`, `build-modes-aarch64-linux`,
-`bitops-native-arm`, `lake`, `zig-air/0.17.0`, `generated`, `provenance` or `preflight`.
+`test/0.16.0/inputs`, `macos/0.17.1`, `aarch64-linux`, `build-modes-aarch64-linux`,
+`bitops-native-arm`, `lake`, `zig-air/0.17.1`, `generated`, `provenance` or `preflight`.
 Ubuntu x86 rows run in the Rosetta `linux/amd64` container, ARM rows in a native `linux/arm64`
 container, and macOS rows on the Apple silicon host. An ARM row refuses an x86 Docker engine.
 Use `discover macos/<version>` for the explicitly unrestricted host diagnostic; a restricted
@@ -428,8 +435,9 @@ upload and GitHub binds it to the run that uploaded it; it is not in the evictab
 Retention: 90 days. A record is accepted only when, according to the API (not the artifact
 content):
 
-- the producing run belongs to this repository's `CI` workflow (`.github/workflows/ci.yml`) and
-  its head repository is this repository (no fork can produce a record);
+- the producing run belongs to the workflow that defines the part (`CI`,
+  `.github/workflows/ci.yml`, or `CI macOS`, `.github/workflows/ci-macos.yml`) and its head
+  repository is this repository (no fork can produce a record);
 - for a `pull_request` run: the producing event is `pull_request`, `push`, `merge_group` or
   `workflow_dispatch`; for a `push` or `merge_group` run: only `push`, `merge_group` or
   `workflow_dispatch`, and the producing run's head commit is `main` or an ancestor of it
@@ -452,10 +460,8 @@ its job.
 
 ## 2. Merging
 
-Merges are admin merges (maintainer decision 2026-10-12, CLAUDE.md "Workflow"): once the PR
-has `main` merged in and every CI part it touches is green locally, `gh pr merge <N> --admin
---merge`, one PR at a time. CI runs on every PR and on `main` as a warning; a red result after
-the merge is fixed forward at once. The admin merge bypasses the ruleset below, so no
+Merges are admin merges after the light merge gate; the gate and the merge command are the rules of
+[CLAUDE.md, "Workflow"](../CLAUDE.md#workflow). The admin merge bypasses the ruleset below, so no
 `merge_group` run exists for such a commit; the `push` run on `main` takes its place.
 
 - `ci.yml` triggers: `pull_request`, `push` to `main` (every merge: the run on the commit `main`
@@ -467,7 +473,9 @@ the merge is fixed forward at once. The admin merge bypasses the ruleset below, 
   `push` and `merge_group` runs: only records of `push`/`merge_group`/`workflow_dispatch` runs
   on `main` reused (item 1), never a PR's (a PR controls its own `ci.yml`). Every executing part
   runs restricted and records its result.
-- `all-checks` aggregates every job.
+- `all-checks` aggregates every `ci.yml` job. The macOS rows report their own statuses
+  (`macos (<zig>)` of `ci-macos.yml`); the ruleset below requires only `all-checks`, so if the
+  queue is turned back on, add those checks to it.
 - Repository ruleset `main-protection` on `main` (applied with `gh api`, 2026-10-12):
   required status check `all-checks` (integration: GitHub Actions), merge queue with merge method
   `MERGE`, grouping `ALLGREEN`, build concurrency 2, group size 1-5, no wait for a minimum group,
@@ -477,7 +485,10 @@ the merge is fixed forward at once. The admin merge bypasses the ruleset below, 
   (append-only); bypass only for the admin role. `generated.yml` only fast-forwards it, so the
   Actions token needs no bypass.
 - `scripts/release-record.py` accepts `push`, `merge_group`, `workflow_dispatch` and `schedule`
-  runs as evidence (each tested its `headSha` itself), never a `pull_request` run.
+  runs as evidence (each tested its `headSha` itself), never a `pull_request` run. A step whose
+  condition reads `github.event_name` is evaluated for each run event: a gate only some events
+  execute (the plan's `gate_events`) takes evidence only from a run of such an event, must be
+  skipped by a run of another event, and has no local-CI evidence.
 
 ### Merge queue flow (not in use)
 
@@ -519,7 +530,8 @@ restricted checkout" below.
 ### Whole-tree generated files
 
 Decision (user, 2026-10-11): generated files that describe the whole tree leave PRs; they are
-produced in CI at merge, they are still in the repository, and they are still checked. They are
+produced in CI at merge, published on the `generated` branch (not committed, below), and still
+checked. They are
 listed in `assurance/generated.json` (scripts/generated.py is the one tool that produces,
 publishes and supplies them):
 
@@ -527,6 +539,7 @@ publishes and supplies them):
 | --- | --- | --- |
 | `coverage` | `coverage/<version>.json` per supported version | `coverage.py generate --os linux` over the pinned pristine source |
 | `premise-index` | `docs/premise-index.md` | `premises.py write` |
+| `theorem-inventory` | `assurance/theorem-inventory.json`, `docs/theorem-inventory.md` | `regen.py --only inventory`: the runs planned from the committed `assurance/theorem-list.json`, each a guarded Lean build, recorded; the document rendered from `docs/theorem-inventory.template.md` |
 | `provenance`, `provenance-gap` | `manifest.json`, `pins.json`, `receipt/{audit,plan,receipt}.json` of `assurance/provenance{,-gap}/` | `provenance-evidence.py regenerate --refresh`, `install`, `record` |
 
 A file is whole-tree when its content depends on most of the tree (translator, runtime, goldens,
@@ -536,16 +549,18 @@ manifest/pin and 6 premise-index regeneration commits in the week before this ch
 that changes only with its own subject stays committed and is checked for staleness as before:
 goldens, `Gen.lean` modules, the fixtures' source, AIR and proofs, `docs/support-matrix.md`
 (its coverage counts change only with dispositions, i.e. with a translator change), the trust
-report. The theorem inventory's run records (`assurance/theorem-inventory.json` `runs`) are
-whole-tree too but are recorded from Lean builds that CI does not run per translation yet; they
-stay committed until CI records them (next step: one deterministic swap-build record per
-required translation, timing fields dropped).
+report. The theorem inventory (decision, maintainer, 2026-11-05) is whole-tree: its recorded
+runs depend on every `Proofs` source and translation, its regeneration (Lean builds, about 25
+minutes) kept losing the race with `main`, and it conflicted on almost every merge. The hand-written
+part, the list of headline theorems, stays committed (`assurance/theorem-list.json`, and the
+document's prose in `docs/theorem-inventory.template.md`); the runs and the rendered table are
+generated.
 
 **Not committed.** The files are in `.gitignore`. No PR adds or changes one, and agents never
 regenerate them for a PR.
 
 **Produced twice on the tested tree.** Every CI run (PR, `push`, `merge_group`, `workflow_dispatch`, `schedule`) has
-two jobs that regenerate them on exactly the checked-out tree:
+three jobs that regenerate them on exactly the checked-out tree:
 
 - `generated` (no build; about a minute): `scripts/generated.py produce --group coverage --group
   premise-index`. Each generator runs twice; the two outputs must be byte-identical. The files
@@ -562,6 +577,14 @@ two jobs that regenerate them on exactly the checked-out tree:
   excluded fields); then the strict `check` and strict
   `replay` of both fixtures and the fixture regressions run on them. Uploaded as
   `generated-provenance`.
+- `theorem-inventory` (after `lake`; no Zig): the runs planned from the list (one `lake build` over
+  the committed translations, one `swap-build` per Zig version and target over the goldens), twice;
+  the runs' start time, duration, host and log digest are the `run_bound` fields. Then the
+  inventory regressions and the full `theorem-inventory.py check` run on the result. Uploaded as
+  `generated-theorem-inventory`. Readers fail closed when the files are missing (`run
+  scripts/generated.py materialize`); `preflight` checks the committed list alone
+  (`check --list`), because the copy `materialize` fetches is main's, not the tree of a PR that
+  changes a `Proofs` source. The main health run (`regen.sh`) regenerates and fully checks it.
 
 A generator that fails (a missing coverage disposition, a fresh AIR or `Gen.lean` that differs
 from the committed one, a strict check) fails the job, so a PR whose tree does not regenerate
@@ -586,12 +609,18 @@ Locally, preflight defaults to fetched `origin/main`; `AIR2LEAN_CASE_BASE` can p
 comparison commit. Equal HEAD is a no-transition comparison, not an error. The ratchet retains
 both whole families and each family's actual version/host identities, so deleting a golden
 overlay, its module and aggregate import together cannot erase the expected case.
+The one exception is a retired Zig version: the baseline's `compatibility.json` lists it and
+HEAD's does not (for example, 0.17.1 replacing 0.17.0). Its cases go with it. A version that the
+baseline never listed keeps its recorded cases.
 The two-commit withdrawal control compares the actual push baseline, never an assumed first
 parent. Schedule and dispatch are not transitions: main already arrived through a ratcheted
 push, so they skip this history comparison while keeping all producer and check steps.
 
 `.github/workflows/generated.yml` structurally wakes its publication step only after an
-original CI `push` to `main` completes in this repository. The wakeup can be unsuccessful:
+original CI `push` to `main` completes in this repository. The macOS rows are not part of that
+run (`ci-macos.yml`, [section 3](#3-macos-rows)), so publication never waits for a macOS runner:
+from 2026-11-25 09:00 to 21:00 UTC the CI push runs on `main` waited 4-9 hours for their macOS
+rows, and the freshness check failed 40 times in a row. The wakeup can be unsuccessful:
 if older push A was running when newer B with passing producers tried to publish, B waited for A;
 A's completion must wake catch-up so the publisher can publish A if its producers passed, or
 skip A otherwise, then publish B's producer evidence.
@@ -689,10 +718,14 @@ recommended ruleset below blocks force pushes and deletion), and anyone can repr
 
 ### Requirement register
 
+Use `python3 scripts/register.py remaining` for the unfinished IDs, classifications and
+titles. Use `python3 scripts/register.py show T02` for one acceptance section, even before
+regenerating the documents. Both read the working tree and leave it unchanged.
+
 Every roadmap PR used to edit the same lines of `ROADMAP.md` and `remaining-acceptance.md` (the
 counts line, table rows), so parallel PRs conflicted. The register is now data: one file per
 requirement, `assurance/register/<ID>.md` (header `id`, `title`, `status`, `row`, then `---` and the
-acceptance text; format in `scripts/register.py`). `scripts/register.py generate` renders the
+acceptance text; format in `scripts/register.py`). `python3 scripts/register.py generate` renders the
 table, the counts and the acceptance sections into the marked regions of the two documents (the rest
 of both stays hand-written); `check` fails on drift and runs in `scripts/preflight.sh`, in
 `scripts/regen.sh` (step `register`) and in the CI support-matrix step. `support-matrix.py` and
@@ -704,9 +737,10 @@ A branch that still edits the markdown rows converts after merging `main`:
 
 ```
 git merge origin/main     # ROADMAP.md / remaining-acceptance.md conflict: leave them
-scripts/register.py import --from HEAD --base "$(git merge-base HEAD origin/main)"
+python3 scripts/register.py import --from HEAD --base "$(git merge-base HEAD origin/main)"
 git checkout origin/main -- ROADMAP.md remaining-acceptance.md
-scripts/register.py generate && git add -A && git commit
+python3 scripts/register.py generate
+git diff    # review the resolution before staging it
 ```
 
 `import` writes only the requirements the branch changed relative to the merge base (new IDs
@@ -718,9 +752,10 @@ register have merged.
 
 The list of what `fsym` still lacks, with the workaround sites and their deletion plans, is data too:
 `assurance/engine-ledger.json` (one record per row), rendered to `docs/engine-ledger.md` by
-`scripts/engine-ledger.py generate` (`scripts/regen.sh`, step `engine-ledger`). `scripts/engine-ledger.py
-check` runs in `scripts/preflight.sh` (tests: `tests/roadmap/engine-ledger`) and fails on a malformed row, a
-stale view, a `ledger #N` citation in a tracked `.lean`/`.md`/`.py` file whose row does not exist, and a
+`python3 scripts/engine-ledger.py generate` (`scripts/regen.sh`, step `engine-ledger`), which also writes the row
+count after ROADMAP.md's link to the ledger (`(N rows: O open, C closed)`; never edit it by hand).
+`python3 scripts/engine-ledger.py check` runs in `scripts/preflight.sh` (tests: `tests/roadmap/engine-ledger`) and
+fails on a malformed row, a stale view or row count, a `ledger #N` citation in a tracked `.lean`/`.md`/`.py` file whose row does not exist, and a
 closed row cited next to the word "workaround" (the workaround is still there). A PR that adds a workaround
 adds or cites its row; a PR that deletes the last workaround of a row closes it. Rows of two PRs are separate
 records in one file; after a merge conflict take both sides and run `generate`.
@@ -731,9 +766,11 @@ Queued `pull_request` runs of PRs that were already merged (admin merge, batch P
 ahead of `main`'s runs and starved the generated-files publisher (2026-10-15: 16 runs cancelled by
 hand). Two mechanisms, neither touches `main`:
 
-- `ci.yml` `concurrency`: a `pull_request` run is grouped by the PR ref with `cancel-in-progress`,
-  so a newer push to the PR cancels the older commit's queued and running run. `merge_group`,
-  `workflow_dispatch` and `schedule` runs are grouped by their own SHA and never cancelled.
+- `ci.yml` and `ci-macos.yml` `concurrency`: a `pull_request` run is grouped by the PR ref with
+  `cancel-in-progress`, so a newer push to the PR cancels the older commit's queued and running
+  run. `merge_group`, `workflow_dispatch` and `schedule` runs are grouped by their own SHA and
+  never cancelled. `ci.yml`'s `push` runs are grouped by SHA too; `ci-macos.yml`'s by the ref
+  ([section 3](#3-macos-rows)).
 - `.github/workflows/cancel-closed-pr.yml` (`pull_request: closed`, `actions: write`, no checkout):
   concurrency alone does not remove the queued runs once nothing newer is pushed, so this cancels
   every queued, waiting or running run with `event=pull_request` that belongs to the closed PR
@@ -742,6 +779,28 @@ hand). Two mechanisms, neither touches `main`:
 
 
 ## 3. macOS rows
+
+**Their own workflow** (2026-11-25). The `macos` job is `.github/workflows/ci-macos.yml`
+(`CI macOS`): the same triggers, checkout, reuse decision and records as `ci.yml`, in a run of
+its own. Two reasons, both measured on 2026-11-25:
+
+- GitHub-hosted macOS capacity is about five concurrent jobs, shared with every PR run and with
+  `ci-cache.yml`'s two macOS jobs per `main` push. A macOS row takes 19-54 minutes (median about
+  40: proofs 16-18, stock-Zig download 3-17, weak-ordering litmus 5.5, golden/differential 4-5,
+  `lake build` 3; the patched compiler is almost always a cache hit). Each of the 20+ daily
+  `main` pushes added three rows, so the backlog only grew: `main`'s rows waited 4-9 hours for a
+  runner.
+- In one run, the macOS rows held the run open, and with it the `generated` branch publisher
+  ([whole-tree generated files](#whole-tree-generated-files)), which wakes on CI completion.
+
+Concurrency: `pull_request` runs are grouped by the PR ref and cancel the older commit's run.
+`push` runs are grouped by the ref (`ci-macos-refs/heads/main`) without `cancel-in-progress`:
+GitHub keeps one running and one pending run per group and cancels the pending one when a newer
+push arrives, so `main` runs at most one macOS set at a time and the newest commit always gets
+one, while an intermediate commit may get none (its CI run still covers every Linux part).
+`merge_group`, `workflow_dispatch` and `schedule` runs are grouped by their commit and never
+cancelled. A release record cites a `CI macOS` run of its revision; for a commit without one,
+`gh workflow run ci-macos.yml --ref main` while it is `main`'s head.
 
 Each macOS row keeps only aarch64-macos evidence: stock-Zig install, ABI probes and T04 ABI
 qualification, the Darwin AIR export, translation and native differential test (`check.sh`),
@@ -790,13 +849,15 @@ default targets (`ZigLean`, `Air2Lean`, `air2lean`); the `ZigLean` root imports 
 full-state logic (`ZigLean.Sep.Full.*`) nor `Proofs`, so a check that runs `lake env lean` after
 it reads whatever oleans an earlier build left, possibly stale ones. The full build is every
 library and executable of `lakefile.toml` with every tracked module of `ZigLean/`, `Air2Lean/` and
-`Proofs/`, and the `tests/diff` libraries, under `scripts/build-guard.py` (2 Lean threads,
-11000 MiB by default) and through the shared artifact cache ([build-cache.md](build-cache.md)).
+`Proofs/`, and the `tests/diff` libraries, under `scripts/build-guard.py` (an elastic admission:
+each Lean process holds its module's measured need while it runs,
+[build-budgets.md](build-budgets.md#elastic-workloads)) and through the shared artifact cache
+([build-cache.md](build-cache.md)).
 A third phase elaborates the **standalone Lean files** (`scripts/lean-deps.py --elaborate`): every
 tracked `.lean` file outside the libraries' directories that imports only Lean and modules of this
 package (the strength logs, the proof-client fixtures, the tutorials; `lean-deps.py --files` lists
-them), with `lake env lean`, three at a time inside the same guard. The libraries cannot import
-such files, so before this phase a break in one (a renamed module, #342 and the strength logs)
+them), with `lake env "$LEAN"`, each its own sub-admission inside the same guard. The libraries
+cannot import such files, so before this phase a break in one (a renamed module, #342 and the strength logs)
 was found only by the `check.sh` that happened to run it. The set is derived, not listed: a new
 file is covered by being committed. Two rules besides "it checks": an import of a package module
 that has no file fails for every Lean file, standalone or not; and the files under `reject` in
@@ -807,13 +868,27 @@ that fixture's check, and a module of the proof-fixture package (`scripts/fixtur
 Lake. A pass is remembered under a hash of the file, its transitive package
 imports, the lakefile and the toolchain (`$AIR2LEAN_CAS_DIR/lean-files/`, else
 `.lake/lean-files/`), so a rerun after an unrelated change costs seconds; after a library change
-the files that import it run again (about 3.5 min for all 360 on the dev Mac).
+the files that import it run again (about 3.5 min for all 360 on the dev Mac). The phase prints
+its five largest sampled peaks (summed RSS of each file's process group and its descendants, in MiB) with their files,
+because they size its guard. On the remote build host the phase peaked at 10.4 GB with one Lean
+thread (2026-11-03), and the guard's whole-tree sample could not name the file.
 
 A fourth phase builds the **proof-fixture package** and runs the **proof-fixture checks**. The
 package (`tests/roadmap/lakefile.toml`, one library per converted fixture directory,
-[build-cache.md](build-cache.md#proof-fixtures)) is built first, every library in one guarded
-`scripts/fixtures.py build`: the checks run in parallel, and Lake has no build lock, so they must
-find their modules built rather than build the same module at once. A converted check builds its
+[build-cache.md](build-cache.md#proof-fixtures)) is built first by `scripts/fixture-checks.py`
+itself, before any unit and in its guard, every library in one `scripts/fixtures.py build`. In an
+elastic admission Lake runs up to `--build-lean-threads` Lean processes of that build at once (the
+full build's `--lean-threads`, defaulting to [available workers](build-budgets.md#elastic-workloads)), each a sub-admission charged its module's
+measured peak; the units' own Lake keeps `--lean-threads` (1). Until 2026-11-24 the package was
+built with the units' one thread, one module at a time. The units' compilers are resolved
+(`fixture-checks.py --prepare`) before the full build takes its admission: a patched-compiler miss
+builds under a guard of its own, which cannot run inside the build's elastic base. The
+checks run in parallel, and Lake has no build lock, so they must find their modules built rather
+than build the same module at once. A run in which a unit changed a compiled module of the root
+or the fixture package fails, naming the modules: every audit binds the compiled modules on its
+lookup path, so such a unit fails the others' audits ("imported inputs changed"). A check that
+rebuilds a library on purpose does it in a check tree (`architecture-audit/claims/test_cache.py`).
+A converted check builds its
 library again (`fixtures.py build LIB`; Lake's trace makes that a no-op on an unchanged tree,
 seconds), reads the axioms from the built environment (`fixtures.py audit`, which runs
 `assumptions.py` with kernel replay) and builds its mutants with Lake (`fixtures.py mutant`), so
@@ -823,7 +898,7 @@ the Lean files that import a fixture's own generated modules are elaborated only
 and before this phase only CI ran those (#342 and the strength logs, 984ab3533 and
 dispatch-templates, #372 and alloc-fba/lists-fba were each found after the merge). The checks are
 derived from `.github/workflows/ci.yml`, not listed: every step that runs a `tests/**/check.sh`
-whose directory holds tracked `.lean` files, for every job row its `if:` may run for
+or `tests/**/check-NAME.sh` (`volatile-effects/check-device.sh`) whose directory holds tracked `.lean` files, for every job row its `if:` may run for
 (`ci-reuse.py`'s `may_run`), rendered for that row and run once per distinct rendering, the whole
 `run:` script with its `env:` (prerequisites, sibling gates and mode switches as in CI).
 `--list` prints the units, their checks and the toolchains they name. The CI layout comes from
@@ -835,28 +910,98 @@ VERSION; on macOS a stock 0.14.1 or 0.15.2 links with a failing `xcrun` first on
 than the job's runner (the dev Mac for the x86_64-linux rows), the native-execution invocations
 (a `tests/` script called with `--native…`, the convention of `scripts/target-matrix.py`) become
 no-ops, and the run says how many: they execute binaries of the runner's target, so they run in
-the Rosetta container (`scripts/local-ci.sh part PART`, [rosetta.md](rosetta.md)). Units run up
-to two at once inside their own guard (11000 MiB). **Every unit runs on every invocation**: no
-result is reused across runs until a sound input tracer exists (maintainer decision on #443,
-2026-10-19). The phase once remembered a pass under a key of the files a unit's scanned text named
-by path, and of the stock compiler's path, size and modification time. That key missed every input
-reached by a path built in code, a false green: `tests/roadmap/callbacks/mutants.py` reaches
-`ROADMAP / "asm-effects"`, so after `theorem elapsed_counter` in
-`tests/roadmap/asm-effects/AsmEnv/Proofs.lean` became `private theorem`, the unit "test: Callback
-contracts" kept its key and its stale pass while `callbacks/check.sh` failed. The phase takes 16
-to 22 min on the dev Mac (75 units, 59 checks). `scripts/fixture-checks.sh` runs the phase on its
-own (`--only TEXT`: the units whose name or checks contain TEXT). It writes each unit's wall time,
-peak RSS (its process group, sampled) and wall time by process kind (lean, zig, the translator,
-lake, python) to `DIR/units.json` and prints the 20 longest units; these are measurements, used
-for nothing else.
+the Rosetta container (`scripts/local-ci.sh part PART`, [rosetta.md](rosetta.md)). Units run
+in parallel inside their own elastic guard (`--jobs` defaults to available workers, base `--rss-mib` 4096, at most an
+enclosing guard's). On the Mac the dispatcher samples spare CPU capacity every two seconds while
+units are waiting, so it can fill cores released by another build. An explicit `--jobs` fixes
+the worker limit. The guard still checks memory for every unit. Units run with one Lean process
+each (`--lean-threads`), the longest first by the last
+runs' wall times, each a sub-admission charged 1.5x the unit's largest recent sampled peak
+(11000 MiB unmeasured; [build-budgets.md](build-budgets.md#elastic-workloads)); the measurements
+(`~/.cache/air2lean/fixture-checks/schedule.json`) decide order and admission only. **A unit
+runs unless a pass of exactly its inputs is recorded.** Its key covers everything it can read, not the files it names: the content
+of every file of the checkout (tracked and untracked) and of the whole-tree generated files, every
+build output of the three Lake packages (`.`, `tests/roadmap`, `tests/diff`), the Lean toolchain's
+runtime digest, the content of each Zig compiler the unit names, python3, bash and git on PATH,
+the host, the inherited environment (every variable but the run's own scratch, admission and
+session ones), and the unit's rendered CI step (`run_inputs`, `unit_key` in
+`scripts/fixture-checks.py`). So any edit anywhere runs every unit again, and only an unchanged
+tree reuses passes: a second full build, or `preflight.sh` after one, runs none and takes no
+admission (`fixture-checks.py --pending`). A pass is recorded in
+`~/.cache/air2lean/fixture-checks/passes` (one file per key, never in the artifact cache) only
+when those inputs are the same at the end of the run as at its start; `--rerun` runs every unit.
+Outside the key stay the host system below Python and the toolchains (the OS, the SDK, system
+tools), the shared artifact cache (content-addressed) and a file a unit reads outside the
+checkout by a path of its own. The phase once remembered a pass under a key of only the files a
+unit's scanned text named by path, and of the stock compiler's path, size and modification time.
+That key missed every input reached by a path built in code, a false green:
+`tests/roadmap/callbacks/mutants.py` reaches `ROADMAP / "asm-effects"`, so after `theorem
+elapsed_counter` in `tests/roadmap/asm-effects/AsmEnv/Proofs.lean` became `private theorem`, the
+unit "test: Callback contracts" kept its key and its stale pass while `callbacks/check.sh` failed;
+reuse was then off until a key over every input existed (maintainer decision on #443,
+2026-10-19). The whole-tree key above is that key; the maintainer approved reuse under it on
+#570 (2026-11-03). CI never reuses or records a pass (`GITHUB_ACTIONS` or `CI` set: pull
+requests, `main`, the nightly and release runs): its runs stay the independent confirmation.
+
+#### Diagnose a fixture run
+
+Use `scripts/fixture-checks.sh --logs DIR` with a fresh directory. Add `--only TEXT`
+to select units by name or check path. A full build with `--logs DIR` puts these
+files under `DIR/fixtures/` instead.
+
+| Question | Where to look |
+|---|---|
+| Has a unit finished? | The last line of `DIR/units/progress.txt` gives counts in completion order. A start means dispatch. The unit may still be waiting for admission. |
+| Which unit failed? | Search that file for `FAILED`, then open `DIR/units/<name>.log` for the named unit if it produced output. |
+| Why is there no progress file? | Check whether all passes were reused, toolchain preparation failed or the guard is still waiting. A guard outcome of `lock_busy` means the command never started. |
+| Where did time go? | `DIR/units.json` records wall time, sampled peak RSS and time by process kind. The final summary lists the 20 longest units. |
+
+Use the command's exit status for the verdict. The shared build and final input checks
+can fail independently of individual units. Keep the checkout unchanged until the command
+exits so that successful units can record reusable passes.
+
 `scripts/worktree-init.sh` passes `--no-fixtures` to the full build (it prepares a worktree, it
 does not test one).
 
-One derivation names the modules: `scripts/lean-deps.py --all` for the full build (CI's `lake`
-job builds exactly `scripts/full-build.sh --targets`), `scripts/lean-deps.py --build FILES` for
+One derivation names the modules: `python3 scripts/lean-deps.py --all` for the full build (CI's `lake`
+job builds exactly `scripts/full-build.sh --targets`), `python3 scripts/lean-deps.py --build FILES` for
 the imports of one check's Lean files (what the `check.sh` scripts run first).
 `scripts/worktree-init.sh` and `scripts/preflight.sh` (unless `--no-translator`) run the full
-build; run it after every merge of `main` and before any check that elaborates Lean files.
+build. Run it after merging `main` and before checks that elaborate Lean files with
+`lake env lean`. See the [merge workflow](../CLAUDE.md#workflow) for the light PR gate.
+
+### Runtime root
+
+`assurance/runtime-root.json` declares the Lean runtime root, the one module that generated code
+and executables import (`import ZigLean`), and the theory floor: the modules that carry the proofs
+about the runtime's own definitions (`ZigLean.Mem.Lemmas`, `ZigLean.Conc.Lemmas`). A module is
+proof-only when its import closure contains a floor module. `scripts/lean-deps.py --runtime-root
+check` (preflight) fails, with the import chain, when the root's closure reaches one. This is what
+lets `scripts/mutate.sh` run its differential windows on the root as committed: Lean-runtime
+mutants (f, k, n) correctly break those lemmas, so a proof-only module reachable from the root
+would stop `scripts/diff.sh` before its `TOTAL` line. A proof imports the proof-only module it
+needs (`import ZigLean.Conc.WeakCas`); the root does not.
+
+### Unit tests
+
+CI does not gate merges, so a unit test that only a CI step ran could stay red on `main`
+unnoticed. `scripts/unit-tests.py` (preflight, so the light merge gate) runs every Python unit
+test that needs no Lean build and no compiler. The tests are found, not listed: every
+`tests/**/test_*.py` and `tests/**/*-tests.py` is run as `python3 -B FILE`, so a new test file is
+gated without an edit. A test that cannot run there (it takes a built translator, a compiler or a
+report as an argument, starts `lake`, or uses build outputs when it finds them) is entered in the
+script's `OUTSIDE` table with what it needs and stays where it runs: its CI step, its fixture's
+`check.sh` (`scripts/fixture-checks.sh`), or the full `scripts/preflight.sh`. Of those, the tests
+with an offline `--self-test` mode run in that mode. An `OUTSIDE` test that nothing runs is an error:
+a workflow or a script must name its path, a shell script in its directory its file name, or a
+`unittest discover -s` its directory. `scripts/unit-tests.py --list` prints where
+each test stands. A test file that runs longer than `--timeout` (default: the script's `TIMEOUT_SECONDS`) is stopped
+and has failed (`scripts/par.py`, `Job.timeout_s`), so a hung test fails the gate. Preflight also runs `scripts/review-checks.sh`, the regressions of the shell
+scripts, which likewise start no Lean and no compiler.
+
+Preflight also runs `scripts/doc-links.py`: every Markdown link and anchor in the tracked files,
+and every `docs/<page>.md` or `<page>.md#anchor` named in a script, workflow, data file or Lean
+comment, must resolve (offline; external URLs are not fetched).
 
 ### Current declarations
 
@@ -864,7 +1009,7 @@ build; run it after every merge of `main` and before any check that elaborates L
   former tracer, then coarsened so that a new file in an already-read directory needs no
   declaration change): the three build-mode rows and the five mutation shards (`Air2Lean`,
   `Proofs`, `ZigLean`, `assurance`, `examples`, `scripts`, `tests`, `zig-patch` and the Lake
-  files), the lean rows of 0.14.1 (the same without `examples`), 0.15.2 and 0.17.0 (plus
+  files), the lean rows of 0.14.1 (the same without `examples`), 0.15.2 and 0.17.1 (plus
   `case-studies`, `tutorials` and `docs/allocation-policy-report.json`, the one file under
   `docs/` they read). `aarch64-linux`, `bitops-native-arm` and `build-modes-aarch64-linux` from
   the traces of runs 38166335511 and 38173731089.
@@ -872,9 +1017,9 @@ build; run it after every merge of `main` and before any check that elaborates L
   documentation files their gates read (found with `scripts/local-ci.sh discover`, which
   attributes every read to its step): `docs/allocation-policy-report.json`; `README.md` for the
   host-accounting claims of the golden rows; `docs/premises.md` for `audit` and `receipt`;
-  `docs/c-frontend.md`, `docs/env-boundaries.md`, `docs/premises.md`, `docs/std-models.md` and
-  `docs/trust-report.md` for `inputs`. These are the 0.16.0 `golden`, `lean`, `inputs`,
-  `native` and `audit` parts, the golden rows of 0.14.1, 0.15.2 and 0.17.0, the macOS rows and
+  `docs/c-frontend.md`, `docs/env-boundaries.md`, `docs/premises.md`, `docs/std-models.md`,
+  `docs/target-matrix.md` (its generated tables) and `docs/trust-report.md` for `inputs`. These are the 0.16.0 `golden`, `lean`, `inputs`,
+  `native` and `audit` parts, the golden rows of 0.14.1, 0.15.2 and 0.17.1, the macOS rows and
   the aarch64-linux jobs. They were commit-bound (their gates read `HEAD`) or `"reuse": false`
   (`audit`: under the former tracer it exceeded the job limit); in the restricted checkout
   `HEAD` is a function of the key.
@@ -893,6 +1038,49 @@ build; run it after every merge of `main` and before any check that elaborates L
   are published as this commit's `generated` branch entry, which binds the commit and its tree
   (docs/ci.md#whole-tree-generated-files): a result passed by reference to another commit's run
   has no such artifacts. `provenance` also builds the receipt that binds the tested revision.
+
+## Local runner (`scripts/local-ci.sh`)
+
+`scripts/local-ci.sh targeted <version> "<examples>" | full [version] | part|discover <job/part> |
+matrix | mutations` runs CI's rows in a local Ubuntu 24.04 container (Python 3.12, pinned x86_64
+Lean/Zig, matching CI's float/export target). The 0.14.1 row uses CI's restricted examples;
+0.15.2 also builds the macOS threadsync translation's proofs. If every full-version row already
+passed locally, run `mutations` to finish the matrix without repeating them. Full, matrix and
+mutations modes execute the actual shell steps and environments from
+`.github/workflows/ci.yml`, including coverage, budgets, project/flow gates and proof
+receipts. Before builds and between matrix rows, the local runner prunes recognized
+Lake v4.34.0 module artifacts whose declared repository module has no tracked current
+`.lean` source. It preserves current modules and never clears package/toolchain caches;
+unsafe symlink paths fail explicitly. Unsupported workflow syntax fails explicitly. Only checkout/cache/upload
+actions and the three equivalent pinned tool setup recipes are replaced locally.
+Matrix rows and mutation shards run sequentially in one container limited to 8 GiB
+memory (including swap), two CPUs and 512 processes. The container always uses
+`linux/amd64`, preserving CI's x86 shell, coreutils, example selection and GNU
+compiler target. On an arm64 Docker engine, only Ubuntu's Python 3.12 and its YAML
+package use native arm64 binaries; Python memory gates then exclude x86 emulator
+overhead. Lean, Zig and other tools remain x86 binaries. The first compiler build
+can be slow. Docker Desktop provides the required binary emulation on Apple
+Silicon; an arm64 Linux engine needs x86 binfmt support.
+
+The runner snapshots current contents of Git-tracked files, including staged additions
+and unstaged edits/deletions. Stage new source files first (`git add`); untracked files,
+Git metadata and host `.lake`/compiler caches are excluded. Tests work on a private
+writable checkout, so generated translations and mutation tests never change host files.
+Zig and elan downloads use the checksums in `zig-patch/versions.toml`; Lean uses
+`lean-toolchain`. Linux toolchains persist in `air2lean-local-linux-toolchains`
+(override with `AIR2LEAN_LOCAL_TOOL_VOLUME`); Lake outputs persist in separate
+`air2lean-linux-amd64-*` volumes, namespaced by the toolchain volume name so
+different toolchain volumes also have separate Lake caches. Concurrent runs sharing these
+caches are rejected. GNU `timeout` (or macOS `gtimeout` from coreutils) bounds each attached
+run to six hours; override with `AIR2LEAN_LOCAL_TIMEOUT`. Without it, stop the runner
+with Ctrl-C. Cleanup removes only its own container and temporary source snapshot.
+Published reports, receipts and the container log are exported to a unique run directory under
+`.lake/local-ci-results`, whose absolute path is printed on success or failure.
+Set `AIR2LEAN_LOCAL_RESULTS` to use another parent directory. Each matrix row has
+its own output directory in the container; export gives files the host caller's
+ownership. Workflow scratch cleanup still runs as written. If export fails, the
+runner reports failure and retains its stopped container for recovery. Results are
+excluded from source snapshots.
 
 ## Rollout order
 

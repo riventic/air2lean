@@ -43,7 +43,7 @@ theorem _root_.Zig.Mem.FSeq.ticked {m : Mem} (hs : m.FSeq) : m.ticked.FSeq :=
 the new cell is valid and authorized in the memory after the step. -/
 theorem GOk.ticked {m : Mem} {g gF g' : Ghost} (h : GOk m g gF) (hl : g'.led = g.led)
     (hx : g'.extent = g.extent) (hc : g'.cl = g.cl) (hv : (g'.add gF).ac.Valid)
-    (hM : MemAuth m.ticked (g'.add gF).ac) : GOk m.ticked g' gF := by
+    (hM : MemAuth m.ticked (g'.add gF).ac (g'.add gF).dev) : GOk m.ticked g' gF := by
   obtain ⟨⟨hV, hF⟩, ht, hcf, -⟩ := h
   replace ht := ht.keep (m' := m.ticked) (KeepsExt.of_blocks rfl)
   replace hcf := hcf.mono (m' := m.ticked) (Nat.le_refl _)
@@ -77,7 +77,8 @@ theorem Holds.tick_unmetered {m : Mem} {r rF : Res} (hh : Holds m r rF)
   generalize hcg : (r.gh.add rF.gh).ac = c at hM hV hu' hna ho
   have e : ((r.gh.add Ghost.spent1).add rF.gh).ac = (ACell.fragAt .spent 1).add c := by
     rw [← hcg]; ext <;> simp <;> omega
-  refine ⟨hd, hm, hk, hkF, hg.ticked ?_ ?_ ?_ ?_ ?_⟩
+  refine ⟨hd, hm.reShare (Ghost.share_add₂ Ghost.share_add_none rfl), hk, hkF,
+    hg.ticked ?_ ?_ ?_ ?_ ?_⟩
   · funext γ; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
   · funext b; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
   · funext b x; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
@@ -89,10 +90,10 @@ theorem Holds.tick_unmetered {m : Mem} {r rF : Res} (hh : Holds m r rF)
         by simpa using h4, by simpa using h5⟩
     · exact (hV k).congr (by simp [hk]) (by simp) (by simp)
   · rw [e]
-    obtain ⟨hs, ⟨-, t2, t3⟩, hn, -, hcur⟩ := hM
+    obtain ⟨hs, ⟨-, t2, t3⟩, hn, -, hcur, hdev⟩ := hM
     refine ⟨(hs.congr (fun k v => by simp)).ticked, ⟨fun L hL => ?_, ?_, fun hp L => ?_⟩,
       fun hp => hn (by simpa using hp), fun k L hk => by simpa using ho k L hk,
-      fun v hv => hcur v (by simpa using hv)⟩
+      fun v hv => hcur v (by simpa using hv), by simpa [Ghost.ofAC] using hdev⟩
     · simp [hna L] at hL
     · simp; omega
     · simpa using hna L
@@ -111,7 +112,10 @@ theorem Holds.tick_credit {m : Mem} {r₀ rF : Res} (hh : Holds m ⟨r₀.heap, 
   have e : ((r₀.gh.add Ghost.spent1).add rF.gh).ac = (ACell.fragAt .spent 1).add c := by
     rw [← hcg]; ext <;> simp <;> omega
   rw [e0] at hM hV ho
-  refine ⟨hd, hm, hk, hkF, hg.ticked ?_ ?_ ?_ ?_ ?_⟩
+  refine ⟨hd, hm.reShare (Ghost.share_add₂ (by
+      show (r₀.gh.add Ghost.spent1).share = (r₀.gh.add (Ghost.cred 1)).share
+      rw [Ghost.share_add_none, Ghost.share_add_none]) rfl), hk, hkF,
+    hg.ticked ?_ ?_ ?_ ?_ ?_⟩
   · funext γ; simp [Ghost.add, Ghost.ofAC, Ghost.cred, Ghost.unit]
   · funext b; simp [Ghost.add, Ghost.ofAC, Ghost.cred, Ghost.unit]
   · funext b x; simp [Ghost.add, Ghost.ofAC, Ghost.cred, Ghost.unit]
@@ -130,9 +134,10 @@ theorem Holds.tick_credit {m : Mem} {r₀ rF : Res} (hh : Holds m ⟨r₀.heap, 
           by simpa using h4, by simpa using h5⟩
       · exact (hV k).congr (by simp [hks, hkc]) (by simp) (by simp)
   · rw [e]
-    obtain ⟨hs, ⟨t1, t2, t3⟩, hn, -, hcur⟩ := hM
+    obtain ⟨hs, ⟨t1, t2, t3⟩, hn, -, hcur, hdev⟩ := hM
     refine ⟨(hs.congr (fun k v => by simp)).ticked, ⟨fun L hL => ?_, ?_, fun hp L => ?_⟩,
-      fun hp => hn (by simpa using hp), fun k L hk => ?_, fun v hv => hcur v (by simpa using hv)⟩
+      fun hp => hn (by simpa using hp), fun k L hk => ?_, fun v hv => hcur v (by simpa using hv),
+      by simpa [Ghost.cred, Ghost.ofAC] using hdev⟩
     · have := t1 L (by simpa using hL); simp at this ⊢; omega
     · have := t2; simp at this ⊢; omega
     · simpa using t3 (by simpa using hp) L
@@ -158,14 +163,18 @@ theorem spent_add (a b : Nat) : spent (a + b) = (spent a ⋆ spent b) := by
 
 theorem spent_zero : spent 0 = emp := by funext r; simp [spent, emp]
 
+/-! **Credits and receipts are counted** (sum laws, `docs/proof-automation.md` §Sum laws): `fsym`
+splits the credits of a step or a call off the credits held, and joins the receipts. -/
+attribute [fsym_plan] credits_add spent_add
+
 /-- **Receipts and credits that are not used are dropped.** -/
 @[fsym_drop] theorem EUpd.spent_drop {n : Nat} {R : FAssn} : EUpd (spent n ⋆ R) R :=
   EUpd.trans (EUpd.of_imp fun _ h => sep_comm h)
-    (EUpd.drop fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact fun _ _ => rfl⟩)
+    (EUpd.drop fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩)
 
 @[fsym_drop] theorem EUpd.credits_drop {n : Nat} {R : FAssn} : EUpd (credits n ⋆ R) R :=
   EUpd.trans (EUpd.of_imp fun _ h => sep_comm h)
-    (EUpd.drop fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact fun _ _ => rfl⟩)
+    (EUpd.drop fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩)
 
 /-- **The plain mode splits off a resource that holds its fragments** (`Res.Plain`,
 `Holds.splitPlain`): a precondition whose resources hold the plain mode (an exact thread part, a
@@ -203,16 +212,40 @@ theorem FTotalTriple.tick_plain : FTotalTriple plain Zig.tick (fun _ => plain �
   (FLogic.frameL (L := FLogic.total) (R := noStack) FTotalTriple.tick_unmetered).post
     fun _ _ h => sep_assoc' h
 
+/-- A caller part carrying the unmetered fragment keeps its exact resource after a tick when
+the unused receipt is dropped. No assumption about turn cost supplies this fragment. The rule
+does not require or discard any stack-budget fact. -/
+theorem FTotalTriple.tick_part_unmetered (r₀ : Res) (hu : 0 < r₀.gh.ac.frag .unmetered) :
+    FTotalTriple (fun r => r = r₀) Zig.tick (fun _ r => r = r₀) :=
+  FTotalTriple.of_run fun m r rF hh hr hs => by
+    subst r
+    let r' : Res := ⟨r₀.heap, r₀.know, r₀.gh.add Ghost.spent1⟩
+    have hh' : Holds m.ticked r' rF := hh.tick_unmetered hu
+    have hsep : ((fun r => r = r₀) ⋆ spent 1) r' :=
+      ⟨r₀, ⟨FHeap.empty, Know.none, Ghost.spent1⟩, fun _ => .inr rfl,
+        by simp [r', FHeap.union_empty, Know.union_none], rfl, rfl, rfl, rfl⟩
+    obtain ⟨r'', hh'', hr''⟩ := EUpd.spent_drop m.ticked r' rF hh' (sep_comm hsep) hs.ticked
+    exact ⟨(), m.ticked, r'', tick_run' m, hh'', hr'', hs.ticked⟩
+
 /-! ## Thread locality (`fsym` derives the thread rules) -/
+
+/-- A tick preserves every framed byte and every thread's native state. Only the counter
+changes; this summary does not assert the primitive-only `Mem.Aux`. -/
+theorem _root_.Zig.FStepIn.ticked (m : Mem) (hF : Heap) : FStepIn hF m m.ticked :=
+  .of_same fun _ h => h
 
 /-- **A step is local**: it reads no record and touches no byte. -/
 @[fsym_provider] theorem ThreadLocal.tick {P : FAssn} : ThreadLocal P Zig.tick :=
   ThreadLocal.intro fun m _ _ _ _ _ _ => ⟨rfl, fun v m₀ e => by
     rw [tick_run'] at e
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-    exact ⟨.of_stepIn ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, VClock.le_refl _,
-      Nat.le_refl _, fun _ he => .inl he, fun _ he => .inl he⟩ (fun _ _ h => h) (fun _ he hn => absurd he hn)
-      (fun _ h => h), fun _ _ _ h => h⟩⟩
+    exact ⟨(FStepIn.ticked _ _).reads, fun _ _ _ h => h⟩⟩
+
+/-- The exact caller-part rule in a concurrent memory. Its complete frame, including a held
+resource, is preserved by the existing thread-local lifting kernel. -/
+theorem FTTotalTriple.tick_part_unmetered (r : Res) (hu : 0 < r.gh.ac.frag .unmetered) :
+    FTTotalTriple (fun r' => r' = r) Zig.tick (fun _ r' => r' = r) :=
+  .ofSeq (FTotalTriple.tick_part_unmetered r hu) ThreadLocal.tick
 
 attribute [fsym] FTotalTriple.tick_plain FTotalTriple.tick_unmetered FTotalTriple.tick_credit
 

@@ -7,7 +7,7 @@ separate contract for programs whose behavior depends on addresses.
 
 The short answer: lifetime safety does not depend on fresh addresses. A pointer is a block id and
 an offset. Block ids are never reused. Every liveness check (`Mem.access`, `free`, `rawFree`,
-`poisonFree`, the ownership checks of `ZigLean/Mem/Owned.lean`) looks up the block id, never an
+`poisonFree`) looks up the block id, never an
 address. Addresses matter only for the operations that observe them: `@intFromPtr`,
 `@ptrFromInt`, pointer order and address equality, the alignment check and the `@memcpy`
 overlap check.
@@ -35,11 +35,11 @@ legacy `Sep/AddrReuse.lean` is deleted):
 | `alloc_new_id` | The new block's id differs from every existing id. |
 | `access_stale` | Use after free: after a free and any sequence of allocations at any addresses, an access through the stale pointer throws `.illegal`. |
 | `free_stale` | Double free: a free of a dead block throws `.illegal`, also when a live block now has its address. |
-| `FTriple.withPlacement`, `FTotalTriple.withPlacement` (legacy: `Triple.withPlacement`, `TotalTriple.withPlacement`) | Every separation-logic triple holds from a memory with any placement and provenance mode that keeps the threads' stack reserves (no stack budget, or an address space at least as large: `m.NoStack ∨ m.place.addrLimit ≤ σ.addrLimit`). |
+| `FTriple.withPlacement`, `FTotalTriple.withPlacement` (their legacy forms left with the legacy layer, [legacy-retirement.md](legacy-retirement.md)) | Every separation-logic triple holds from a memory with any placement and provenance mode that keeps the threads' stack reserves (no stack budget, or an address space at least as large: `m.NoStack ∨ m.place.addrLimit ≤ σ.addrLimit`). |
 | `reuse_witness`, `reuse_stale_load` | Reuse does happen: block 1 gets block 0's address, and a load through block 0's pointer still throws `.illegal`. |
 
-`Triple`, `TotalTriple`, `alloc_run`, `rawAlloc_run` and the other rules of `ZigLean/Sep/`
-hold for every `Mem` with the single-thread invariant (`Mem.Seq`), which says nothing about
+`alloc_run` and the other `*_run` rules of `ZigLean/Sep/Base/` (the legacy `Triple`,
+`TotalTriple` and `rawAlloc_run` left with the legacy layer) hold for every `Mem` with the single-thread invariant (`Mem.Seq`), which says nothing about
 addresses. `alloc_run_core` holds for every address the block gets, and its heap is per block
 id. So every client proof built from these rules over an arbitrary `Mem` also holds under every
 placement, without change: for example `Proofs/Lists`. `Proofs/Lists/Client.lean` (the client of `tutorials/memory-safety`) proves its headline client
@@ -59,14 +59,13 @@ stale pointer names the dead block, not the live one at its address.
 | `ptrAddr` (`@intFromPtr`), `ptrLt`, `ptrLe`, `ptrEqAddr`, `ptrIsNull` | the block's address | a dead and a live pointer can have the same address: address-sensitive |
 | `ptrFromAddr` (`@ptrFromInt`) | the block whose range covers the address | ambiguous when two blocks cover it (below) |
 | `Mem.growFree` (in-place growth) | the grown range is clear of every other live block | growth succeeds or fails with the placement |
-| `fixedBufferNext` | padding from the buffer's base address | only the padding; the block address comes from `alloc` |
-| footprint, futex waiters, `Io.Group` table | block id and offset (`Ptr`) | unaffected: keyed by provenance |
+| footprint, `Io.Group` table | block id and offset (`Ptr`) | unaffected: keyed by provenance |
+| futex waiters | the futex key: numeric address and domain (`FutexKey`, `Mem.keyAt`) | a word placed at a freed word's address has its key, so a wake there reaches the freed word's waiters, as on Linux; protocols keep their words live, so their keys stay apart (`Mem.keyAt_ne`) |
 
 | Lemma | Address use | Status |
 | --- | --- | --- |
 | `alloc_run`, `rawAlloc_run`, `Lists.alloc_run` | "the new block's range is clear of every live block" (`Mem.newAddr_clear`) | true under every placement; no order |
-| `Lists.append_run` (`Proofs/Lists/Cost.lean`, legacy `std` heap model) | the `@memcpy` overlap check of `ensureTotalCapacityPrecise` | uses the clearance, not the order |
-| `Lists.Append.append_spec` (`Proofs/Lists/Append.lean`, every allocator) | the same check, on two grants of the allocator | the grants are disjoint; no order |
+| `Lists.Append.append_spec` (`Proofs/Lists/Append.lean`, every allocator) | the `@memcpy` overlap check of `ensureTotalCapacityPrecise`, on two grants of the allocator | the grants are disjoint; no order |
 | `alloc_ok` (`ZigLean/Conc/Lemmas.lean`) | the new block id and `Mem.afterAlloc` | every placement |
 
 The concurrent proofs (`Proofs/Atomics`, `Proofs/Sync`, `Proofs/Threadsync`, `Proofs/Iogroup`,
@@ -106,7 +105,9 @@ free `p`, allocate `q` (reusing the address), store 7 in `q`, load through `@ptr
 
 `tests/roadmap/address-reuse/Check.lean` adds runtime regressions. A proposal is refused over a
 live block, when misaligned, when 0 and past 2^64; an adjacent, lower or far address is taken.
-Stack blocks are placed the same way. An arena reuses a reset block's address.
+Stack blocks are placed the same way. (A translated allocator's slices lie in the blocks it gets
+from its child or the OS, so an arena's reuse after a reset is the child's: the
+`FixedBufferAllocator`'s end index or `mmap`'s placement; `tests/roadmap/alloc-arena`.)
 `std.mem.Allocator` use after free and double free stay `.illegal` under reuse. The one-past
 address of a dead block that a live block starts at is ambiguous (no provenance under
 `.strict`). An address with one covering block keeps that block's provenance; a dead block

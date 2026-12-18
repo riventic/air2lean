@@ -14,7 +14,7 @@ python3 scripts/semantic-fingerprints.py compare old.source-map.json new.source-
   --old-generated old/Gen.lean --new-generated new/Gen.lean --fail-on-change
 ```
 
-## Sidecar (`air2lean-source-map-v3`)
+## Sidecar (`air2lean-source-map-v4`)
 
 The top level records the namespace, the same profile/float metadata as the
 generated `-- air2lean-profile:` header, the semantic options (spawn policy and
@@ -30,6 +30,12 @@ emission order, has:
 | `callees` | Every function the body references: calls, function values, spawn targets |
 | `canonical` | Params, return, type table, globals and body, debug instructions removed, instruction IDs renumbered `0, 1, …` in pre-order |
 | `lines` | `[canonical instruction, dbg_stmt line]` pairs: a source map, not hashed |
+| `locals` | The emitted locals structure (in `namespace`), which an `fsym` report names a residual's function by |
+| `sites` | Every live instruction of the translator's canonical function, the IDs the generated Lean binds as `i<id>`: `id`, `tag`, `source_span`/`source_span_status` (I05, [diagnostics.md](diagnostics.md)), `nearest_dbg_line` (relative to the declaration of its inline scope) and `inline_depth`; not hashed ([counterexamples.md](counterexamples.md#residual-goals)) |
+
+v4 added `locals` and `sites`. `lines` numbers the export's instructions without its debug
+instructions, before the translator's rewrites; `sites` numbers them after the rewrites, as the
+generated Lean does.
 
 ## Translator revision
 
@@ -55,7 +61,7 @@ fingerprint and of every I04 module key: a runtime change invalidates every proo
 (`runtime_changed` in the comparison report), even though no translator input changed.
 `tests/roadmap/stable-generation/test_cli.py` checks the recorded module list against the
 import closure read from the checkout and each digest against the file. Scope: proof
-libraries outside that closure (`ZigLean.Sep`, `ZigLean.Conc.Spec`, ...) do not alter the
+libraries outside that closure (`ZigLean.Sep.Full`, ...) do not alter the
 meaning of generated definitions; they are covered by the I07 manifest's `runtime` link
 (all of `ZigLean/`) and by rebuilding the proofs.
 

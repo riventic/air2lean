@@ -1,4 +1,4 @@
-"""AIR semantics certificates (V01 slice): translator-side checks, no Lean or Zig.
+"""AIR semantics certificates (V01 slice): translator-side checks, no Zig extraction.
 
 Runs the built translator on the committed golden AIR of every example whose Proofs/<Ex>/Gen.lean
 is that AIR's translation, and checks that
@@ -7,8 +7,11 @@ is that AIR's translation, and checks that
 (b) the certificate equals the committed Proofs/<Ex>/AirCert.lean;
 (c) the certified set is the expected one, and every other function of the example is listed
     with a reason (fail closed);
-(d) the flag's argument checks reject incomplete or clashing outputs;
+(d) the flag's argument checks reject incomplete or clashing outputs, and a fired Canon rewrite
+    leaves a `trusted-Canon` line only where its native binding to a theorem holds;
 (e) the semantics, the generator and the certificates contain no sorry/admit/native_decide.
+Recursive emitted cliques prepare exact Gen through Lean to read compiler induction facts;
+acyclic-only certificates need no preparation. Confined preparation controls use no compiler.
 `lake build Proofs` kernel-checks the committed certificates; test_lean.py runs the round
 trip and mutation checks. `--write` regenerates the committed certificates instead
 (`scripts/regen.sh`, step `aircert`).
@@ -18,6 +21,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -33,7 +37,7 @@ CERTIFIED = {
     'errors': ['errors.digitOrZero', 'errors.parseDigit'],
     'iogroup': ['debug.assert'],
     'options': ['options.find'],
-    'pointers': ['pointers.addTo', 'pointers.delay', 'pointers.dueOf', 'pointers.same', 'pointers.sumTo',
+    'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.delay', 'pointers.dueOf', 'pointers.same', 'pointers.sumTo',
                  'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'threads': ['threads.writeFlag'],
@@ -41,7 +45,7 @@ CERTIFIED = {
 }
 
 
-def run(binary, ex, out, *flags):
+def run(binary, ex, out, *flags, env=None):
     # The shared goldens are schema-11 AIR: translating them needs the explicit legacy profile.
     # The example's own admissions (examples/<ex>/translate.args, as scripts/check.sh) apply too.
     args = ROOT / 'examples' / ex / 'translate.args'
@@ -49,7 +53,7 @@ def run(binary, ex, out, *flags):
     command = [str(binary), str(ROOT / 'tests/golden' / ex / 'air'), '-o', str(out),
                '--namespace', ex.capitalize(), '--prefix', ex + '.', '--profile', 'legacy-abi64-le',
                *admissions, *flags]
-    return subprocess.run(command, capture_output=True, text=True, timeout=300)
+    return subprocess.run(command, capture_output=True, text=True, timeout=300, env=env)
 
 
 def certificate_sets(text):
@@ -57,6 +61,27 @@ def certificate_sets(text):
     certified = re.findall(r'`([^`]+)`', certified)
     excluded = re.findall(r'^\* `([^`]+)`: ', text, re.M)
     return certified, excluded
+
+
+# The Canon rewrites in pipeline order (Air2Lean/Air/Canon.lean `canonicalizeTraced`).
+CANON_PASSES = ['laneElemPtrs', 'versionTags', 'boolOps', 'argRanks', 'errTraces',
+                'dropDeadAllocPlaceholders', 'dropDeadRuntimeLanePtrs', 'forwardReadOnlyCopies',
+                'itemReads', 'dropTrueChecks', 'sinkPastChecks', 'renumber']
+
+# The rewrites that a native binding to a theorem in `=` or `⊑` can take off a `trusted-Canon`
+# line (`CanonCertificate.bound`).
+BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps'}
+
+
+def trusted_canon(text):
+    """Each function's fired Canon rewrites, from the report's `trusted-Canon` lines."""
+    fired = {}
+    for name, passes in re.findall(r'^\* `([^`]+)` trusted-Canon: (.*)$', text, re.M):
+        assert name not in fired, name
+        fired[name] = [] if passes == 'none' else passes.split(', ')
+        indices = [CANON_PASSES.index(p) for p in fired[name]]
+        assert indices == sorted(set(indices)), (name, passes)
+    return fired
 
 
 def check_example(binary, ex, work):
@@ -80,6 +105,26 @@ def check_example(binary, ex, work):
     golden = (ROOT / 'tests/golden' / ex / 'air').glob('*.json')
     names = sorted(json.loads(path.read_text())['name'] for path in golden)
     assert sorted(certified + excluded) == names, (ex, certified, excluded, names)
+    # Every function, certified or not, names the Canon rewrites it trusts. `renumber` is never
+    # among them: the native binding (`CanonCertificate.renumberBound`) matches each function's
+    # renumbering to `renFunc` of its input, so `execFunc_rename` covers it.
+    trusted = trusted_canon(text)
+    assert sorted(trusted) == names, ex
+    assert not [name for name, passes in trusted.items() if 'renumber' in passes], (ex, trusted)
+    # The Canon trace (scripts/gen-integrity.py's rewrite coverage) leaves the Lean output alone
+    # and names every rewrite that fired: the trusted ones and the natively bound ones
+    # (`CanonCertificate.bound`), which only a rewrite with a theorem in `BOUND_REWRITES` can be.
+    traced, trace = work / f'{ex}.traced.lean', work / f'{ex}.canon-trace.json'
+    result = run(binary, ex, traced, '--canon-trace-json', str(trace))
+    assert result.returncode == 0, result.stderr
+    assert plain.read_bytes() == traced.read_bytes(), f'{ex}: --canon-trace-json changed generated Lean'
+    record = json.loads(trace.read_text())
+    assert record['rewrites'] == CANON_PASSES, record['rewrites']
+    fired = {f['name']: f['fired'] for f in record['functions']}
+    assert sorted(fired) == names, ex
+    for name, passes in fired.items():
+        assert [p for p in passes if p in trusted[name]] == trusted[name], (ex, name)
+        assert set(passes) - set(trusted[name]) <= BOUND_REWRITES, (ex, name, passes)
     canon = work / f'{ex}.canon.json'
     result = run(binary, ex, canon, '--canon-certificate')
     assert result.returncode == 0, result.stderr
@@ -101,6 +146,11 @@ def check_example(binary, ex, work):
     if any(not re.search(rf'^theorem {re.sub(r"\W", "_", n.removeprefix(ex + "."))}_view ', text, re.M)
            for n in certified):
         assert re.search(r'^theorem run_le_gen ', text, re.M)
+    if certified:
+        # The step policies are one kernel evaluation (the call graph computed once); each
+        # function's `policy_`/`entry_` lemma is a projection of it.
+        assert len(re.findall(r'^theorem policies : program\.tickPolicies =', text, re.M)) == 1, ex
+        assert not re.search(r'^theorem (policy|entry)_\w+ .*\n.*decide \+kernel', text, re.M), ex
 
 
 def check_flags(binary, work):
@@ -116,11 +166,46 @@ def check_flags(binary, work):
     assert lone.returncode == 1 and 'go together' in lone.stderr, lone
     clash = run(binary, 'basic', out, '--air-certificate', str(out), '--air-certificate-import', 'M')
     assert clash.returncode == 1 and 'another output' in clash.stderr, clash
+    split_out = work / 'Collision/Gen.lean'
+    for destination in (work / 'Collision/Gen/Types.lean', work / 'Collision/Gen/types.lean',
+                        work / 'Collision/Gen.modules.json'):
+        clash = run(binary, 'basic', split_out, '--split-modules', 'Collision.Gen',
+                    '--air-certificate', str(destination), '--air-certificate-import', 'Collision.Gen')
+        assert clash.returncode == 1 and 'must not name' in clash.stderr, clash
+        assert not destination.exists() and not split_out.exists(), 'collision wrote a public output'
+    for option in ('--timing-json', '--source-map-json'):
+        clash = run(binary, 'basic', split_out, '--split-modules', 'Collision.Gen',
+                    '--air-certificate', str(work / 'SeparateCert.lean'),
+                    '--air-certificate-import', 'Collision.Gen', option, str(work / 'Collision/Gen/Types.lean'))
+        assert clash.returncode == 1 and 'must not name' in clash.stderr, clash
+        assert not split_out.exists(), 'sidecar collision wrote a public output'
+    linked = work / 'Linked/Gen/Types.lean'
+    linked.parent.mkdir(parents=True)
+    linked.write_bytes(b'preserve linked output\n')
+    linked_cert = work / 'LinkedCert.lean'
+    linked_cert.hardlink_to(linked)
+    clash = run(binary, 'basic', work / 'Linked/Gen.lean', '--split-modules', 'Linked.Gen',
+                '--air-certificate', str(linked_cert), '--air-certificate-import', 'Linked.Gen')
+    assert clash.returncode == 1 and 'hard-linked output' in clash.stderr, clash
+    assert linked.read_bytes() == linked_cert.read_bytes() == b'preserve linked output\n'
+    # A requested certificate that cannot be built (here: recursion's compiler metadata, without
+    # python3 on PATH) fails the whole translation closed with one diagnostic; nothing is written.
+    no_meta_out, no_meta_cert = work / 'NoMeta.lean', work / 'NoMetaCert.lean'
+    failed = run(binary, 'recursion', no_meta_out, '--air-certificate', str(no_meta_cert),
+                 '--air-certificate-import', 'Proofs.Recursion.Gen', env={'PATH': ''})
+    assert failed.returncode == 1 and \
+        '--air-certificate: cannot build the AIR certificate, nothing written: compiler metadata' \
+        in failed.stderr, failed
+    assert not no_meta_out.exists() and not no_meta_cert.exists(), 'a failed certificate wrote output'
     twice = run(binary, 'basic', out, '--air-certificate', 'a.lean', '--air-certificate', 'b.lean',
                 '--air-certificate-import', 'M')
     assert twice.returncode == 1 and 'duplicate --air-certificate' in twice.stderr, twice
     twice = run(binary, 'basic', out, '--canon-certificate', '--canon-certificate')
     assert twice.returncode == 1 and 'duplicate --canon-certificate' in twice.stderr, twice
+    clash = run(binary, 'basic', out, '--canon-trace-json', str(out))
+    assert clash.returncode == 1 and '--canon-trace-json must not name another output' in clash.stderr, clash
+    clash = run(binary, 'basic', out, '--canon-trace-json', str(work / 't.json'), '--canon-certificate')
+    assert clash.returncode == 1 and 'cannot be combined' in clash.stderr, clash
     extra = run(binary, 'basic', out, '--canon-certificate', 'unexpected.lean')
     assert extra.returncode == 1 and 'unexpected argument' in extra.stderr, extra
     cert = str(work / 'clash.lean')
@@ -152,10 +237,63 @@ def check_flags(binary, work):
     assert 'import Air2Lean.CanonCertificate' not in conflict.stdout, conflict
 
 
+def check_bound_rewrites(binary, work):
+    """A fired rewrite leaves a `trusted-Canon` line exactly where its actual input and output are
+    bound to a theorem (`CanonCertificate.bound`), on Zig 0.15.2 goldens that no committed
+    certificate covers: `0 <= x` checks (`TrueCheck.execFunc_zeroLe`) and a duplicate check with
+    only still instructions between (`DupCheck.execFunc_dupTyped`: `s[a..b]`'s second `a <= b`) or
+    with an integer constant past a store (`layout.writeTable`'s second `i < 3`) go, and so does
+    `x <= x + y` after its unsigned `add` (`slices.copyWithin`, the same theorem, `DupCheck.addLe`).
+    Such a constant duplicate past a store or a load goes in the
+    other versions too. On Zig 0.17.1, `versionTags` (a renaming of tags that the decoder applies
+    too, bound by `renumberBound`) goes;
+    `None` as the fired list asks only that `versionTags` fired."""
+    fro, dtc = 'forwardReadOnlyCopies', 'dropTrueChecks'
+    expected = {
+        ('0.15.2', 'lists'): {'array_list.Aligned(u32,null).allocatedSlice': ([], [dtc]),
+                              'array_list.Aligned(u32,null).ensureTotalCapacityPrecise':
+                                  ([fro], [fro, dtc])},
+        ('0.15.2', 'layout'): {'layout.writeTable': ([], [dtc])},
+        ('0.15.2', 'slices'): {'slices.subZ': ([fro], [fro, dtc]), 'slices.sumMid': ([fro], [fro, dtc]),
+                               'slices.sentinelArr': ([], [dtc]),
+                               'slices.copyWithin': ([fro], [fro, dtc])},
+        # `boolOps` (a `bool` `bit_and`/`bit_or`, `BoolOps.execFunc_boolOps`) goes too.
+        # A duplicate with an integer constant past a store (`writeTable`) or a load (`sentinelArr`,
+        # whose `itemReads` stays trusted), in each version that has it.
+        ('0.14.1', 'layout'): {'layout.writeTable': ([], [dtc])},
+        ('0.16.0', 'layout'): {'layout.writeTable': ([], [dtc])},
+        ('0.16.0', 'slices'): {'slices.sentinelArr': (['itemReads'], ['itemReads', dtc])},
+        ('0.17.1', 'layout'): {'layout.writeTable': ([], ['versionTags', dtc])},
+        ('0.17.1', 'slices'): {'slices.copy': ([], ['boolOps']),
+                               'slices.sentinelArr': (['itemReads'], ['versionTags', 'itemReads', dtc]),
+                               **{name: ([], None) for name in (
+                                   'slices.colorName', 'slices.sumSlice', 'slices.failName')}},
+    }
+    for (version, ex), functions in expected.items():
+        stem = f'{ex}-{version}'
+        out, cert, trace = work / f'{stem}.lean', work / f'{stem}.cert.lean', work / f'{stem}.json'
+        result = subprocess.run([str(binary), str(ROOT / 'tests/golden' / version / ex / 'air'), '-o', str(out),
+                                 '--namespace', 'X', '--air-certificate', str(cert),
+                                 '--air-certificate-import', 'X', '--canon-trace-json', str(trace)],
+                                capture_output=True, text=True, timeout=300)
+        assert result.returncode == 0, result.stderr
+        trusted = trusted_canon(cert.read_text())
+        fired = {f['name']: [p for p in f['fired'] if p != 'renumber']
+                 for f in json.loads(trace.read_text())['functions']}
+        for name, (want_trusted, want_fired) in functions.items():
+            got = (trusted[name], fired[name])
+            if want_fired is None:
+                assert got[0] == want_trusted and 'versionTags' in got[1], (version, ex, name, got)
+            else:
+                assert got == (want_trusted, want_fired), (version, ex, name, got)
+
+
 def check_no_escape_hatches():
     paths = [ROOT / 'Air2Lean/Sem.lean', ROOT / 'Air2Lean/SemView.lean', ROOT / 'Air2Lean/SemAttr.lean',
              ROOT / 'Air2Lean/Certificate.lean',
              ROOT / 'Air2Lean/CanonSem.lean', ROOT / 'Air2Lean/CanonCertificate.lean',
+             ROOT / 'Air2Lean/Renumber.lean', ROOT / 'Air2Lean/SemRewrite.lean',
+             ROOT / 'Air2Lean/RenumberProgram.lean',
              *(ROOT / 'Proofs' / ex.capitalize() / 'AirCert.lean' for ex in EXAMPLES)]
     for path in paths:
         code = re.sub(r'/-.*?-/|--[^\n]*', '', path.read_text(), flags=re.S)
@@ -169,7 +307,7 @@ def check_coverage():
     committed = sorted(p.parent.name.lower() for p in (ROOT / 'Proofs').glob('*/AirCert.lean'))
     assert committed == EXAMPLES, (committed, EXAMPLES)
     round_trip = (ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean').read_text()
-    listed = re.findall(r'^#eval checkTable "tests/golden/(\w+)/air" \w+\.AirCert\.(table|views)$', round_trip, re.M)
+    listed = re.findall(r'^#eval checkTable "tests/golden/(\w+)/air" \w+\.AirCert\.(table|views) \w+\.AirCert\.program$', round_trip, re.M)
     assert sorted({ex for ex, _ in listed}) == sorted(CERTIFIED), (listed, 'RoundTrip.lean')
     # Both tables of a certificate (`table`: the fixpoint program, `views`: functions with a viewed
     # slice parameter) are checked.
@@ -186,6 +324,9 @@ def main():
     parser.add_argument('--write', action='store_true',
                         help='regenerate the committed Proofs/<Ex>/AirCert.lean, then check')
     args = parser.parse_args()
+    controls = subprocess.run([sys.executable, '-I', '-B', str(Path(__file__).with_name('test_prepare.py'))],
+                              cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert controls.returncode == 0, controls.stdout + controls.stderr
     if args.write:
         with tempfile.TemporaryDirectory() as tmp:
             for ex in EXAMPLES:
@@ -199,6 +340,7 @@ def main():
         work = Path(tmp)
         for ex in EXAMPLES:
             check_example(args.binary, ex, work)
+        check_bound_rewrites(args.binary, work)
         check_flags(args.binary, work)
     print('AIR semantics certificate checks passed')
 

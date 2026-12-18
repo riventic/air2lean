@@ -123,7 +123,7 @@ theorem Holds.congrMem {m m' : Mem} {r rF : Res} (hb : m'.blocks = m.blocks)
   obtain ⟨hd, hm, hkn, hkF, hg, ht, hcf, hma⟩ := hh
   refine ⟨hd, ?_, e3 ▸ hkn, e3 ▸ hkF, hg, fun x => ?_, fun x hx => hcf x (by rw [← hb]; exact hx),
     hma.keep hk⟩
-  · unfold FMatch; rw [e1, e2]; exact hm
+  · exact hm.of_whole (by unfold FMatch; rw [e1, e2]; exact hm.whole) fun _ => id
   · have := ht x; unfold ECell.TrueIn at this ⊢; simpa only [hb] using this
 
 /-- **A change of the counter cell with the stack states** (`GOk.reAC`): a memory with the same
@@ -134,13 +134,17 @@ theorem Holds.reAC {m m' : Mem} {r rF : Res} {g gF : Ghost} (hh : Holds m r rF)
     (hb : m'.blocks = m.blocks) (ha : m'.atomics = m.atomics)
     (hl : (g.add gF).led = (r.gh.add rF.gh).led) (hx : (g.add gF).extent = (r.gh.add rF.gh).extent)
     (hc : (g.add gF).cl = (r.gh.add rF.gh).cl) (hv : (g.add gF).ac.Valid)
-    (hM : MemAuth m' (g.add gF).ac) : Holds m' ⟨r.heap, r.know, g⟩ ⟨rF.heap, rF.know, gF⟩ := by
+    (hM : MemAuth m' (g.add gF).ac (g.add gF).dev)
+    (hs : (g.add gF).share = (r.gh.add rF.gh).share := by
+      funext _; simp +zetaDelta [Ghost.add_share, Ghost.ofAC, Ghost.cur]) :
+    Holds m' ⟨r.heap, r.know, g⟩ ⟨rF.heap, rF.know, gF⟩ := by
   have e1 : m'.heap = m.heap := by funext ⟨x, o⟩; simp only [Mem.heap, hb]
   have e2 : shapes m' = shapes m := by simp only [shapes, ha]
-  have e3 : m'.kn = m.kn := by funext f; cases f <;> simp only [Mem.kn, hb]
   obtain ⟨hd, hm, hkn, hkF, hg⟩ := hh
-  refine ⟨hd, ?_, e3 ▸ hkn, e3 ▸ hkF, hg.reAC hb hl hx hc hv hM⟩
-  unfold FMatch; rw [e1, e2]; exact hm
+  have e3 : m'.kn = m.kn := by funext f; cases f <;> simp only [Mem.kn, hb]
+  have hm' := hm.reShare hs
+  refine ⟨hd, hm'.of_whole ?_ fun _ => id, e3 ▸ hkn, e3 ▸ hkF, hg.reAC hb hl hx hc hv hM⟩
+  unfold FMatch; rw [e1, e2]; exact hm'.whole
 
 /-- **A scheduler stop** (only `current` changes) keeps what a memory holds when no resource
 holds the running thread's token `cur` (`MemAuth.stop`). -/
@@ -233,26 +237,40 @@ theorem up_bytesAt_cell {r : Res} {b : BlockId} (hp : up (bytesAt p A S K bs) r)
   rw [ite_eq_left ⟨rfl, by omega, by omega⟩, Nat.add_sub_cancel_left] at e
   exact erase_cell e
 
-/-- **The block of owned bytes** (`0 < bs.size`): live, at address `A`, of a kind with `K`'s
+/-- **`m` has the bytes `bs` at `p`** as live bytes read as the cells `⟨bs[j]!, A, S, K⟩` (up to
+`Cell.norm`): what owning them exclusively (`Holds.bytesRead`) or by shares (`Holds.sbytesRead`,
+`Share.lean`) gives, and all a read of them needs (`Mem.bytes_block`, `Mem.bytes_access`). -/
+def _root_.Zig.Mem.BytesRead (m : Mem) (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) : Prop :=
+  ∃ b, p.block = some b ∧ 0 ≤ p.off ∧ ∀ j, j < bs.size →
+    ∃ c, m.heap (b, p.off.toNat + j) = some c ∧ c.norm = (⟨bs[j]!, A, S, K⟩ : Cell).norm
+
+/-- Owned bytes are read in `m` (`Holds.cellN`). -/
+theorem Holds.bytesRead {m : Mem} {r rF : Res} (hh : Holds m r rF)
+    (hp : up (bytesAt p A S K bs) r) : m.BytesRead p A S K bs := by
+  obtain ⟨b, hpb, h0, -⟩ := hp.1
+  refine ⟨b, hpb, h0, fun j hj => ?_⟩
+  obtain ⟨fc, hfc, hc⟩ := up_bytesAt_cell hp hpb hj
+  rw [← hc]; exact hh.cellN hfc
+
+/-- **The block of bytes read in `m`** (`0 < bs.size`): live, at address `A`, of a kind with `K`'s
 normal form, with the bytes `bs` at `p`, at or above its first live offset. -/
-theorem Holds.bytesAt_block {m : Mem} {r rF : Res} (hh : Holds m r rF)
-    (hp : up (bytesAt p A S K bs) r) (hpos : 0 < bs.size) :
+theorem Mem.bytes_block {m : Mem} (hr : m.BytesRead p A S K bs) (hpos : 0 < bs.size) :
     ∃ b blk, p.block = some b ∧ m.blocks[b]? = some blk ∧ blk.live = true ∧ 0 ≤ p.off ∧
       blk.kind.mappedLo ≤ p.off.toNat ∧ p.off.toNat + bs.size ≤ blk.bytes.size ∧ blk.addr = A ∧
       blk.kind.norm = K.norm ∧
       blk.bytes.extract p.off.toNat (p.off.toNat + bs.size) = bs := by
-  obtain ⟨b, hpb, h0, -⟩ := hp.1
+  obtain ⟨b, hpb, h0, hcell⟩ := hr
   have cell : ∀ j (hj : j < bs.size), ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧
       blk.kind.mappedLo ≤ p.off.toNat + j ∧ blk.addr = A ∧ blk.kind.norm = K.norm ∧
       blk.bytes[p.off.toNat + j]? = some bs[j] := by
     intro j hj
-    obtain ⟨fc, hfc, hc⟩ := up_bytesAt_cell hp hpb hj
-    obtain ⟨blk, hb, hl, -, hlo, ha, hk⟩ := hh.block hfc
-    obtain ⟨c', hc', hn⟩ := hh.cellN hfc
+    obtain ⟨c', hc', hn⟩ := hcell j hj
+    obtain ⟨blk, hb, hl, -, hlo, ha, hk⟩ :=
+      Mem.block_of_cell (fc := ⟨⟨bs[j]!, A, S, K⟩, none⟩) ⟨c', hc', hn⟩
     obtain ⟨blk', hb', -, hx', rfl⟩ := Mem.heap_some hc'
     rw [hb] at hb'; cases hb'
     have hbyte := congrArg Cell.byte hn
-    simp only [Cell.norm, hc] at hbyte ha hk
+    simp only [Cell.norm] at hbyte ha hk
     refine ⟨blk, hb, hl, hlo, ha.symm, hk.symm, ?_⟩
     rw [Array.getElem?_eq_getElem hx', hbyte, getElem!_pos bs j hj]
   obtain ⟨blk, hb, hl, hlo, ha, hk, -⟩ := cell 0 hpos
@@ -268,15 +286,23 @@ theorem Holds.bytesAt_block {m : Mem} {r rF : Res} (hh : Holds m r rF)
     simp only [Array.getElem_extract]
     exact (Array.getElem?_eq_some_iff.mp hx).2
 
-/-- An access to `n > 0` of the owned bytes, from byte `k` on, with an aligned address: it
+/-- **The block of owned bytes** (`Mem.bytes_block`). -/
+theorem Holds.bytesAt_block {m : Mem} {r rF : Res} (hh : Holds m r rF)
+    (hp : up (bytesAt p A S K bs) r) (hpos : 0 < bs.size) :
+    ∃ b blk, p.block = some b ∧ m.blocks[b]? = some blk ∧ blk.live = true ∧ 0 ≤ p.off ∧
+      blk.kind.mappedLo ≤ p.off.toNat ∧ p.off.toNat + bs.size ≤ blk.bytes.size ∧ blk.addr = A ∧
+      blk.kind.norm = K.norm ∧
+      blk.bytes.extract p.off.toNat (p.off.toNat + bs.size) = bs :=
+  Mem.bytes_block (hh.bytesRead hp) hpos
+
+/-- An access to `n > 0` of bytes read in `m`, from byte `k` on, with an aligned address: it
 succeeds in the bytes' block and sees them. -/
-theorem Holds.bytesAt_access {m : Mem} {r rF : Res} (hh : Holds m r rF)
-    (hp : up (bytesAt p A S K bs) r) {k n al : Nat} (hn : 0 < n) (hk : k + n ≤ bs.size)
-    (ha : (A + p.off.toNat + k) % al = 0) :
+theorem Mem.bytes_access {m : Mem} (hr : m.BytesRead p A S K bs) {k n al : Nat} (hn : 0 < n)
+    (hk : k + n ≤ bs.size) (ha : (A + p.off.toNat + k) % al = 0) :
     ∃ b blk, m.access (p.add k) n al = pure (b, blk, p.off.toNat + k) ∧
       m.blocks[b]? = some blk ∧ blk.kind.norm = K.norm ∧
       blk.bytes.extract (p.off.toNat + k) (p.off.toNat + k + n) = bs.extract k (k + n) := by
-  obtain ⟨b, blk, hpb, hb, hl, h0, hlo, hfit, hA, hK, hx⟩ := hh.bytesAt_block hp (by omega)
+  obtain ⟨b, blk, hpb, hb, hl, h0, hlo, hfit, hA, hK, hx⟩ := Mem.bytes_block hr (by omega)
   have e : (p.add k).off.toNat = p.off.toNat + k := by simp only [Ptr.add]; omega
   refine ⟨b, blk, ?_, hb, hK, ?_⟩
   · have := access_of (m := m) (p := p.add k) (n := n) (a := al) (by simpa using hpb) hb hl
@@ -285,6 +311,15 @@ theorem Holds.bytesAt_access {m : Mem} {r rF : Res} (hh : Holds m r rF)
     rwa [e] at this
   · rw [← hx, Array.extract_extract]
     congr 1 <;> omega
+
+/-- An access to owned bytes (`Mem.bytes_access`). -/
+theorem Holds.bytesAt_access {m : Mem} {r rF : Res} (hh : Holds m r rF)
+    (hp : up (bytesAt p A S K bs) r) {k n al : Nat} (hn : 0 < n) (hk : k + n ≤ bs.size)
+    (ha : (A + p.off.toNat + k) % al = 0) :
+    ∃ b blk, m.access (p.add k) n al = pure (b, blk, p.off.toNat + k) ∧
+      m.blocks[b]? = some blk ∧ blk.kind.norm = K.norm ∧
+      blk.bytes.extract (p.off.toNat + k) (p.off.toNat + k + n) = bs.extract k (k + n) :=
+  Mem.bytes_access (hh.bytesRead hp) hn hk ha
 
 /-- The resource after a write of `bs'` at byte `o` of block `b`: its cells there hold the new
 bytes, with their labels and tags. -/
@@ -308,7 +343,8 @@ theorem Holds.write {m : Mem} {r rF : Res} {b : BlockId} {blk : Block} {o : Nat}
     rintro ⟨x, y⟩ ⟨rfl, h1, h2⟩
     have := hown (y - o) (by omega)
     rwa [show o + (y - o) = y by omega] at this
-  refine ⟨fun l => ?_, ⟨fun l => ?_, fun l fc hfc => ?_⟩, hh.know.trans hkm, hh.knowF.trans hkm,
+  refine ⟨fun l => ?_, hh.heap.of_whole ⟨fun l => ?_, fun l fc hfc => ?_⟩ fun l hl => ?_,
+    hh.know.trans hkm, hh.knowF.trans hkm,
     hh.ghost.keep (m' := m.write b blk o bs')
       (KeepsExt.set (nb := { blk with bytes := writeBytes blk.bytes o bs' }) hb rfl
         (writeBytes_size _ _ _ hn) rfl rfl)
@@ -327,7 +363,7 @@ theorem Holds.write {m : Mem} {r rF : Res} {b : BlockId} {blk : Block} {o : Nat}
       rw [hc.1, hb] at hb'; cases hb'
       simp only [ite_eq_left hc, FHeap.union_apply, Res.writeAt, hfc, Option.map_some, Option.some_or,
         Cell.norm, ha, hk]
-    · have hF := hh.heap.1 l
+    · have hF := hh.heap.whole.1 l
       simp only [ite_eq_right hc, FHeap.union_apply, Res.writeAt] at hF ⊢
       exact hF
   · -- tags: the layout and every cell's tag stay
@@ -335,12 +371,15 @@ theorem Holds.write {m : Mem} {r rF : Res} {b : BlockId} {blk : Block} {o : Nat}
     simp only [FHeap.union_apply, Res.writeAt] at hfc
     split at hfc
     · cases e : r.heap l with
-      | none => rw [e, Option.map_none, Option.none_or] at hfc; exact hh.tagF hfc
+      | none => exact hh.heap.whole.2 l fc (by simpa [FHeap.union_apply, e] using hfc)
       | some fc₀ =>
-        rw [e, Option.map_some, Option.some_or, Option.some.injEq] at hfc
+        rw [e, Option.map_some, Option.some_or, Option.some_or, Option.some.injEq] at hfc
         subst hfc
-        exact hh.heap.2 l fc₀ (by simp [e])
-    · exact hh.heap.2 l fc hfc
+        exact hh.heap.tag (l := l) (fc := fc₀) (by simp [e])
+    · exact hh.heap.whole.2 l fc (by simpa [FHeap.union_apply] using hfc)
+  · -- no new location
+    simp only [FHeap.union_apply, Res.writeAt] at hl ⊢
+    split at hl <;> cases e : r.heap l <;> simp_all
 
 /-- Owned bytes after a write of `bs'` at byte `k` of them: `writeBytes bs k bs'`. -/
 theorem up_bytesAt_writeAt {r : Res} {b : BlockId} {k : Nat} {bs' : Array Byte}
@@ -482,17 +521,26 @@ theorem loadBytes_bytesAt {n : Nat} (hn : 0 < n) (hk : k + n ≤ bs.size)
       (noRace_of_singleThread hs.1.single _ _ _ _),
       hh.readAt _ _ _ _ _, sep_lift.mpr ⟨hx, hp⟩, hs.readAt _ _ _ _ _⟩
 
+/-- **Load of a `T`** at byte `k` of bytes that every resource of `P` reads in the memory
+(`Mem.BytesRead`: owned, tagged or shared bytes alike), decoding to `v` there: `P` stays. -/
+theorem load_of_read {P : FAssn} {T : Type} [Enc T] {v : T}
+    (hr : ∀ m r rF, Holds m r rF → P r → m.BytesRead q A S K bs) (hn : 0 < Enc.size T)
+    (hk : k + Enc.size T ≤ bs.size) (ha : (A + q.off.toNat + k) % al = 0)
+    (hv : Enc.decode (bs.extract k (k + Enc.size T)) = pure v) :
+    FTotalTriple P (Zig.load T al (q.add k)) (fun x => ⟪x = v⟫ ⋆ P) :=
+  of_run fun m r rF hh hp hs => by
+    obtain ⟨b, blk, hacc, -, -, hx⟩ := Mem.bytes_access (hr m r rF hh hp) hn hk ha
+    exact ⟨v, _, r, load_read hacc (by rw [hx]; exact hv)
+      (noRace_of_singleThread hs.1.single _ _ _ _), hh.readAt _ _ _ _ _, sep_lift.mpr ⟨rfl, hp⟩,
+      hs.readAt _ _ _ _ _⟩
+
 /-- **Load of a `T`** at byte `k` of owned bytes that decode to `v` there. -/
 theorem load_bytesAt {T : Type} [Enc T] {v : T} (hn : 0 < Enc.size T)
     (hk : k + Enc.size T ≤ bs.size) (ha : (A + q.off.toNat + k) % al = 0)
     (hv : Enc.decode (bs.extract k (k + Enc.size T)) = pure v) :
     FTotalTriple (up (bytesAt q A S K bs)) (Zig.load T al (q.add k))
       (fun x => ⟪x = v⟫ ⋆ up (bytesAt q A S K bs)) :=
-  of_run fun m r rF hh hp hs => by
-    obtain ⟨b, blk, hacc, -, -, hx⟩ := hh.bytesAt_access hp hn hk ha
-    exact ⟨v, _, r, load_read hacc (by rw [hx]; exact hv)
-      (noRace_of_singleThread hs.1.single _ _ _ _), hh.readAt _ _ _ _ _, sep_lift.mpr ⟨rfl, hp⟩,
-      hs.readAt _ _ _ _ _⟩
+  load_of_read (fun _ _ _ hh hp => hh.bytesRead hp) hn hk ha hv
 
 /-- **Store of the bytes `bs'`** at byte `k` of owned bytes, not of a `const` global: the bytes
 become `writeBytes bs k bs'`. -/
@@ -550,33 +598,44 @@ def _root_.Zig.memsetBytes {α : Type} [Enc α] (n : Nat) (v : Option α) : Arra
 
 /-- **`@memset`** of `n` items at byte `k` of owned bytes, not of a `const` global: the bytes
 there become `memsetBytes n v` (`hsz`: `v`'s bytes have the item size, which `LawfulEnc` and
-undefined bytes give). -/
-theorem memset_bytesAt {α : Type} [Enc α] {n : BitVec 64} {v : Option α}
+undefined bytes give). The item count is a `usize` of any width (`memsetOf`); `memset_bytesAt`
+is its 64-bit instance. -/
+theorem memsetOf_bytesAt {α : Type} [Enc α] {w : Nat} {n : BitVec w} {v : Option α}
     (hsz : (memsetBytes n.toNat v).size = n.toNat * Enc.size α)
     (hk : k + n.toNat * Enc.size α ≤ bs.size) (ha : (A + q.off.toNat + k) % al = 0)
     (hK : K ≠ .constGlobal) :
-    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memset al (q.add k) n v)
+    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memsetOf al (q.add k) n v)
       (fun _ => up (bytesAt q A S K (writeBytes bs k (memsetBytes n.toNat v)))) := by
   by_cases h0 : n.toNat = 0 ∨ Enc.size α = 0
   · have e : memsetBytes n.toNat v = #[] := Array.eq_empty_of_size_eq_zero (by
       rw [hsz]; rcases h0 with h | h <;> simp [h])
     rw [e, writeBytes_empty (by omega)]
     exact of_run fun m r rF hh hp hs =>
-      ⟨(), m, r, by simp [Zig.memset, h0, zig_unfold], hh, hp, hs⟩
+      ⟨(), m, r, by simp [Zig.memsetOf, h0, zig_unfold], hh, hp, hs⟩
   have hpos : 0 < n.toNat * Enc.size α := Nat.mul_pos (by omega) (by omega)
   refine of_runEq fun m r rF hh hp hs => ⟨_, m, ?_, hh, hs,
     storeBytes_bytesAt (bs' := memsetBytes n.toNat v) (by omega) (by omega) ha hK⟩
   obtain ⟨b, blk, hacc, -⟩ := hh.bytesAt_access hp hpos hk ha
-  cases v <;> simp [Zig.memset, h0, zig_unfold, hacc, memsetBytes]
+  cases v <;> simp [Zig.memsetOf, h0, zig_unfold, hacc, memsetBytes]
+
+theorem memset_bytesAt {α : Type} [Enc α] {n : BitVec 64} {v : Option α}
+    (hsz : (memsetBytes n.toNat v).size = n.toNat * Enc.size α)
+    (hk : k + n.toNat * Enc.size α ≤ bs.size) (ha : (A + q.off.toNat + k) % al = 0)
+    (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memset al (q.add k) n v)
+      (fun _ => up (bytesAt q A S K (writeBytes bs k (memsetBytes n.toNat v)))) :=
+  memsetOf_bytesAt hsz hk ha hK
 
 /-- **`@memmove`** of `n` items of `sz` bytes from byte `j` of the owned bytes `bsrc` to byte `k`
-of the separately owned bytes `bd`, not of a `const` global. -/
-theorem memmove_bytesAt {d s : Ptr} {A' S' sz da sa j : Nat} {K' : BlockKind} {bd bsrc : Array Byte}
-    {n : BitVec 64} (hkd : k + n.toNat * sz ≤ bd.size) (hjs : j + n.toNat * sz ≤ bsrc.size)
+of the separately owned bytes `bd`, not of a `const` global; the count is a `usize` of any width
+(`memmoveOf`), `memmove_bytesAt` its 64-bit instance. -/
+theorem memmoveOf_bytesAt {d s : Ptr} {A' S' sz da sa j : Nat} {K' : BlockKind}
+    {bd bsrc : Array Byte} {w : Nat}
+    {n : BitVec w} (hkd : k + n.toNat * sz ≤ bd.size) (hjs : j + n.toNat * sz ≤ bsrc.size)
     (had : (A + d.off.toNat + k) % da = 0) (has : (A' + s.off.toNat + j) % sa = 0)
     (hK : K ≠ .constGlobal) :
     FTotalTriple (up (bytesAt d A S K bd) ⋆ up (bytesAt s A' S' K' bsrc))
-      (Zig.memmove sz da sa (d.add k) (s.add j) n)
+      (Zig.memmoveOf sz da sa (d.add k) (s.add j) n)
       (fun _ => up (bytesAt d A S K (writeBytes bd k (bsrc.extract j (j + n.toNat * sz)))) ⋆
         up (bytesAt s A' S' K' bsrc)) := by
   by_cases h0 : n.toNat = 0 ∨ sz = 0
@@ -584,7 +643,7 @@ theorem memmove_bytesAt {d s : Ptr} {A' S' sz da sa j : Nat} {K' : BlockKind} {b
     rw [e, Nat.add_zero, show bsrc.extract j j = #[] from Array.eq_empty_of_size_eq_zero (by simp; omega),
       writeBytes_empty (by omega)]
     exact of_run fun m r rF hh hp hs =>
-      ⟨(), m, r, by simp [Zig.memmove, h0, zig_unfold], hh, hp, hs⟩
+      ⟨(), m, r, by simp [Zig.memmoveOf, h0, zig_unfold], hh, hp, hs⟩
   have hpos : 0 < n.toNat * sz := Nat.mul_pos (by omega) (by omega)
   have hsz : (bsrc.extract j (j + n.toNat * sz)).size = n.toNat * sz := by
     simp only [Array.size_extract]; omega
@@ -604,22 +663,34 @@ theorem memmove_bytesAt {d s : Ptr} {A' S' sz da sa j : Nat} {K' : BlockKind} {b
   refine of_runEq fun m r rF hh hp hs => ⟨_, m, ?_, hh, hs, ht⟩
   obtain ⟨r₁, r₂, hd, rfl, h1, -⟩ := hp
   obtain ⟨b, blk, hacc, -⟩ := (Holds.split hd hh).bytesAt_access h1 hpos hkd had
-  simp [Zig.memmove, h0, zig_unfold, hacc]
+  simp [Zig.memmoveOf, h0, zig_unfold, hacc]
+
+theorem memmove_bytesAt {d s : Ptr} {A' S' sz da sa j : Nat} {K' : BlockKind} {bd bsrc : Array Byte}
+    {n : BitVec 64} (hkd : k + n.toNat * sz ≤ bd.size) (hjs : j + n.toNat * sz ≤ bsrc.size)
+    (had : (A + d.off.toNat + k) % da = 0) (has : (A' + s.off.toNat + j) % sa = 0)
+    (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt d A S K bd) ⋆ up (bytesAt s A' S' K' bsrc))
+      (Zig.memmove sz da sa (d.add k) (s.add j) n)
+      (fun _ => up (bytesAt d A S K (writeBytes bd k (bsrc.extract j (j + n.toNat * sz)))) ⋆
+        up (bytesAt s A' S' K' bsrc)) :=
+  memmoveOf_bytesAt hkd hjs had has hK
 
 /-- **`@memmove`** of `n` items of `sz` bytes from byte `j` to byte `k` of the same owned bytes,
-not of a `const` global: the ranges may overlap (the bytes are read before they are written). -/
-theorem memmove_bytesAt_self {sz da sa j : Nat} {n : BitVec 64}
+not of a `const` global: the ranges may overlap (the bytes are read before they are written).
+The count is a `usize` of any width (`memmoveOf`); `memmove_bytesAt_self` is its 64-bit
+instance. -/
+theorem memmoveOf_bytesAt_self {sz da sa j : Nat} {w : Nat} {n : BitVec w}
     (hkd : k + n.toNat * sz ≤ bs.size) (hjs : j + n.toNat * sz ≤ bs.size)
     (had : (A + q.off.toNat + k) % da = 0) (has : (A + q.off.toNat + j) % sa = 0)
     (hK : K ≠ .constGlobal) :
-    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memmove sz da sa (q.add k) (q.add j) n)
+    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memmoveOf sz da sa (q.add k) (q.add j) n)
       (fun _ => up (bytesAt q A S K (writeBytes bs k (bs.extract j (j + n.toNat * sz))))) := by
   by_cases h0 : n.toNat = 0 ∨ sz = 0
   · have e : n.toNat * sz = 0 := by rcases h0 with h | h <;> simp [h]
     rw [e, Nat.add_zero, show bs.extract j j = #[] from Array.eq_empty_of_size_eq_zero (by simp; omega),
       writeBytes_empty (by omega)]
     exact of_run fun m r rF hh hp hs =>
-      ⟨(), m, r, by simp [Zig.memmove, h0, zig_unfold], hh, hp, hs⟩
+      ⟨(), m, r, by simp [Zig.memmoveOf, h0, zig_unfold], hh, hp, hs⟩
   have hpos : 0 < n.toNat * sz := Nat.mul_pos (by omega) (by omega)
   have ht : FTotalTriple (up (bytesAt q A S K bs))
       (Zig.loadBytes (q.add j) (n.toNat * sz) sa >>= fun x => Zig.storeBytes (q.add k) da x)
@@ -630,7 +701,15 @@ theorem memmove_bytesAt_self {sz da sa j : Nat} {n : BitVec 64}
         (by simp only [Array.size_extract]; omega) had hK
   refine of_runEq fun m r rF hh hp hs => ⟨_, m, ?_, hh, hs, ht⟩
   obtain ⟨b, blk, hacc, -⟩ := hh.bytesAt_access hp hpos hkd had
-  simp [Zig.memmove, h0, zig_unfold, hacc]
+  simp [Zig.memmoveOf, h0, zig_unfold, hacc]
+
+theorem memmove_bytesAt_self {sz da sa j : Nat} {n : BitVec 64}
+    (hkd : k + n.toNat * sz ≤ bs.size) (hjs : j + n.toNat * sz ≤ bs.size)
+    (had : (A + q.off.toNat + k) % da = 0) (has : (A + q.off.toNat + j) % sa = 0)
+    (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt q A S K bs)) (Zig.memmove sz da sa (q.add k) (q.add j) n)
+      (fun _ => up (bytesAt q A S K (writeBytes bs k (bs.extract j (j + n.toNat * sz))))) :=
+  memmoveOf_bytesAt_self hkd hjs had has hK
 
 end OwnedBytes
 
@@ -654,6 +733,34 @@ theorem store {T : Type} [Enc T] [LawfulEnc T] {a : Nat} {v : T} (hn : 0 < Enc.s
     exact ⟨_, _, t, hb, fun _ _ hb' => ⟨A, S, K, _, ha, hw, LawfulEnc.decode_encode w, hb', hK⟩⟩
 
 end FTotalTriple
+
+/-- **Two typed values at the same pointer of one resource are the same**: their bytes are the
+resource's cells there. -/
+theorem pts_agree {T : Type} [Enc T] {p : Ptr} {a a' : Nat} {v v' : T} {A B : FAssn} {r : Res}
+    (h : (up (pts p a v) ⋆ A) r) (h' : (up (pts p a' v') ⋆ B) r) : v = v' := by
+  have key : ∀ {a : Nat} {v : T} {A : FAssn}, (up (pts p a v) ⋆ A) r → ∃ bs b,
+      p.block = some b ∧ bs.size = Enc.size T ∧ Enc.decode bs = pure v ∧
+      ∀ j < bs.size, ∃ fc, r.heap (b, p.off.toNat + j) = some fc ∧ fc.cell.byte = bs[j]! := by
+    intro a v A hA
+    obtain ⟨r₁, r₂, -, hr, h₁, -⟩ := hA
+    obtain ⟨A', S', K', bs, ⟨-, hs, hv, -⟩, hb⟩ := FTotalTriple.up_pts_iff_bytesAt.mp h₁
+    obtain ⟨⟨b, hpb, -⟩, -, -⟩ := id hb
+    refine ⟨bs, b, hpb, hs, hv, fun j hj => ?_⟩
+    obtain ⟨fc, hfc, hcell⟩ := up_bytesAt_cell hb hpb hj
+    refine ⟨fc, ?_, by rw [hcell]⟩
+    rw [hr]; show (r₁.heap _).or _ = _; rw [hfc]; rfl
+  obtain ⟨bs, b, hpb, hs, hv, hc⟩ := key h
+  obtain ⟨bs', b', hpb', hs', hv', hc'⟩ := key h'
+  rw [hpb] at hpb'; cases hpb'
+  have hbs : bs = bs' := Array.ext (by rw [hs, hs']) fun j hj hj' => by
+    obtain ⟨fc, h1, h2⟩ := hc j hj
+    obtain ⟨fc', h1', h2'⟩ := hc' j hj'
+    rw [h1] at h1'; cases h1'
+    rw [← getElem!_pos bs j hj, ← getElem!_pos bs' j hj', ← h2, ← h2']
+  subst hbs
+  have e := hv.symm.trans hv'
+  simp only [pure, ExceptT.pure, ExceptT.mk] at e
+  exact Except.ok.inj (Option.some.inj e)
 
 /-! ## Thread rules
 
@@ -711,14 +818,32 @@ theorem ptrProject_of {k : Int} (hqb : q.block = some b) (h : Reaches b K P) (h0
     exact ptrProject_add_run (inBounds_of hqb hb h0 (by omega))
       (inBounds_of (p := q.add k) hqb hb (by simp [Ptr.add]; omega) (by simp [Ptr.add]; omega))
 
-/-- `ptrProject_of` for an item pointer `q.elem size i`. -/
+/-- `ptrProject_of` for an item pointer `q.elemOf size i`, the index a `usize` of any width. -/
+theorem ptrProject_elemOf_of {size w : Nat} {i : BitVec w} (hqb : q.block = some b)
+    (h : Reaches b K P) (h0 : 0 ≤ q.off) (hk : q.off + ((size * i.toNat : Nat) : Int) ≤ K) :
+    FTTotalTriple P (ptrProject q (·.elemOf size i)) (fun r => ⟪r = q.elemOf size i⟫ ⋆ P) :=
+  ptrProject_of (k := ((size * i.toNat : Nat) : Int)) hqb h h0 (by omega) (by omega) hk
+
+/-- `ptrProject_of` for an item pointer `q.elem size i` (`ptrProject_elemOf_of` at 64 bits). -/
 theorem ptrProject_elem_of {size : Nat} {i : BitVec 64} (hqb : q.block = some b)
     (h : Reaches b K P) (h0 : 0 ≤ q.off) (hk : q.off + ((size * i.toNat : Nat) : Int) ≤ K) :
-    FTTotalTriple P (ptrProject q (·.elem size i)) (fun r => ⟪r = q.elem size i⟫ ⋆ P) := by
-  have e : (fun x : Ptr => x.elem size i) = (·.add ((size * i.toNat : Nat) : Int)) := by
-    funext x; exact Ptr.elem_eq x size i
-  rw [e, Ptr.elem_eq]
-  exact ptrProject_of hqb h h0 (by omega) (by omega) hk
+    FTTotalTriple P (ptrProject q (·.elem size i)) (fun r => ⟪r = q.elem size i⟫ ⋆ P) :=
+  ptrProject_elemOf_of hqb h h0 hk
+
+/-- **`@intFromPtr`** as a `usize` of the target's width `w` (`ptrAddrOf`) of a pointer into
+block `b` at address `A`, when that address fits the target's address space (else the model
+chooses no address, `.unspecified`). -/
+theorem ptrAddrOf_of {w : PtrWidth} (hqb : q.block = some b) (h : AddrOf b A P)
+    (hfit : (A : Int) + q.off < w.bound) (h0 : 0 ≤ (A : Int) + q.off) :
+    FTTotalTriple P (Zig.ptrAddrOf w q)
+      (fun x => ⟪x.toNat = ((A : Int) + q.off).toNat⟫ ⋆ P) := by
+  unfold Zig.ptrAddrOf
+  refine bind (ptrAddr_of hqb h) fun x => lift fun hx => ?_
+  subst hx
+  rw [if_pos ⟨h0, hfit⟩]
+  refine conseq (ret (Q := fun x : BitVec w.bits => ⟪x.toNat = ((A : Int) + q.off).toNat⟫ ⋆ P) _)
+    (fun _ hh => sep_lift.mpr ⟨?_, hh⟩) (fun _ _ h => h)
+  rw [BitVec.toNat_ofInt, Int.emod_eq_of_lt h0 (by simpa [PtrWidth.bound] using hfit)]
 
 /- The owned accesses in a thread (`load`, `store`, byte reads and writes, `@memset`,
 `@memmove`) are their sequential rules with the locality of the access: `fsym` applies each
@@ -770,11 +895,24 @@ theorem ptrProject_of {k : Int} (hqb : q.block = some b) (h : Reaches b K P) (h0
     FTotalTriple P (ptrProject q (·.add k)) (fun r => ⟪r = q.add k⟫ ⋆ P) :=
   (FTTotalTriple.ptrProject_of hqb h h0 hq hk0 hk).toFTotalTriple
 
-/-- `ptrProject_of` for an item pointer `q.elem size i`. -/
+/-- `ptrProject_of` for an item pointer `q.elemOf size i`, the index a `usize` of any width. -/
+theorem ptrProject_elemOf_of {size w : Nat} {i : BitVec w} (hqb : q.block = some b)
+    (h : Reaches b K P) (h0 : 0 ≤ q.off) (hk : q.off + ((size * i.toNat : Nat) : Int) ≤ K) :
+    FTotalTriple P (ptrProject q (·.elemOf size i)) (fun r => ⟪r = q.elemOf size i⟫ ⋆ P) :=
+  (FTTotalTriple.ptrProject_elemOf_of hqb h h0 hk).toFTotalTriple
+
+/-- `ptrProject_of` for an item pointer `q.elem size i` (`ptrProject_elemOf_of` at 64 bits). -/
 theorem ptrProject_elem_of {size : Nat} {i : BitVec 64} (hqb : q.block = some b)
     (h : Reaches b K P) (h0 : 0 ≤ q.off) (hk : q.off + ((size * i.toNat : Nat) : Int) ≤ K) :
     FTotalTriple P (ptrProject q (·.elem size i)) (fun r => ⟪r = q.elem size i⟫ ⋆ P) :=
   (FTTotalTriple.ptrProject_elem_of hqb h h0 hk).toFTotalTriple
+
+/-- **`@intFromPtr`** as a `usize` of the target's width (`FTTotalTriple.ptrAddrOf_of`). -/
+theorem ptrAddrOf_of {w : PtrWidth} (hqb : q.block = some b) (h : AddrOf b A P)
+    (hfit : (A : Int) + q.off < w.bound) (h0 : 0 ≤ (A : Int) + q.off) :
+    FTotalTriple P (Zig.ptrAddrOf w q)
+      (fun x => ⟪x.toNat = ((A : Int) + q.off).toNat⟫ ⋆ P) :=
+  (FTTotalTriple.ptrAddrOf_of hqb h hfit h0).toFTotalTriple
 
 end FTotalTriple
 
@@ -836,6 +974,8 @@ theorem Ghost.exts_extOne (b : BlockId) (S : Nat) (K : BlockKind) :
   · funext x; simp only [Ghost.atExt, Ghost.exts, extOne]; split <;> simp_all
   · funext x y; simp [Ghost.atExt, Ghost.exts]
   · simp [Ghost.atExt, Ghost.exts]
+  · rfl
+  · rfl
 
 end Full
 end Zig

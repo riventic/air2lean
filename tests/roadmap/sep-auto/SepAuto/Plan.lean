@@ -57,7 +57,7 @@ theorem not_law {lo hi : Nat} : span lo hi = span lo hi := rfl
 theorem span_split' {lo m hi : Nat} (h1 : lo ≤ m) (h2 : m ≤ hi) : (span lo m ⋆ span m hi) = span lo hi :=
   span_split h1 h2
 
-/-- error: @[fsym_plan] SepAuto.Plan.not_law: the left side is not a separating conjunction; expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …` -/
+/-- error: @[fsym_plan] SepAuto.Plan.not_law: expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …` (the left side is not a separating conjunction) or a sum law `X … (a + b) … = X … a … ⋆ X … b …` (not exactly one side is a separating conjunction) -/
 #guard_msgs in
 attribute [fsym_plan] not_law
 

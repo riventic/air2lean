@@ -52,55 +52,14 @@ Run: `lake exe difftest` from `tests/diff/` (its own Lake package, see lakefile.
 open Lean (Json)
 open DiffOutcome (Observation ReturnedError)
 
-/-! ## Asm's diff-test-only implementation
+/-! ## Asm
 
-`Proofs/Asm/Gen.lean`'s `Asm.airAsm_*` opaques carry no defining equation in the main pipeline —
-M21's whole point is that a proof gets only what the caller states about one, no built-in
-axiom. For the differential test to actually run, though, an executable needs real behaviour, the
-same problem `ZigLean/Float/Libm.lean` solves for the transcendental ops. That file's
-`@[implemented_by]` is attached inline, at the opaque's own declaration, in the same module — it
-does not apply here: `Asm.airAsm_*` are auto-generated pipeline output, declared in
-`Proofs/Asm/Gen.lean`, a module already imported by the time this file runs, and both
-`@[implemented_by]` and `@[extern]` refuse to attach to a declaration from an imported module
-(`Lean.throwAttrDeclInImportedModule`; the same `ParametricAttribute` machinery backs both).
-
-`@[csimp]` does not have that restriction: it tags a fresh theorem (declared here, not imported)
-stating `@f = @g`, and swaps `f` for `g` in compiled code only, never in the kernel or type theory
-(its doc comment). The theorem needs a real proof term, and there is none — an asm opaque's whole
-point is that no equation is derivable from the main pipeline alone — so this is the one place in
-the repo that assumes rather than proves, via `sorry` (the unsound path `@[csimp]`'s own doc
-comment names). Confined to this diff-test package, never `ZigLean`/`Proofs`
-(`scripts/no-sorry.sh` checks only those two dirs), and load-bearing only for turning the archive's
-real implementation into what the differential test runs against `examples/asm/asm.zig`'s inline
-asm — not for anything the main pipeline emits or proves.
-
-Raw `@[extern]` opaques into `tests/diff/asm/asm.zig`'s archive (docs/generated-code.md §Inline
-asm), marshaled through `UInt32`/`UInt64` — everything here fits one register, unlike libm's
-f80/f128 hi/lo split. -/
-
-@[extern "air2lean_asm_bswap32"] private opaque asmBswap32 : UInt32 → UInt32
-@[extern "air2lean_asm_popcnt64"] private opaque asmPopcnt64 : UInt64 → UInt64
-@[extern "air2lean_asm_lzcnt64"] private opaque asmLzcnt64 : UInt64 → UInt64
-@[extern "air2lean_asm_divmod32"] private opaque asmDivmod32 : UInt32 → UInt32 → UInt64
-
-private def airAsm_3500345798_impl (x : BitVec 32) : BitVec 32 :=
-  (asmBswap32 (.ofBitVec x)).toBitVec
-
-private def airAsm_3884223243_impl (x : BitVec 64) : BitVec 64 :=
-  (asmLzcnt64 (.ofBitVec x)).toBitVec
-
-private def airAsm_4040357768_impl (x : BitVec 64) : BitVec 64 :=
-  (asmPopcnt64 (.ofBitVec x)).toBitVec
-
-/-- Two outputs: the archive packs them in one `UInt64` (quotient low, remainder high). -/
-private def airAsm_3653072158_impl (a b : BitVec 32) : BitVec 32 × BitVec 32 :=
-  let r := (asmDivmod32 (.ofBitVec a) (.ofBitVec b)).toBitVec
-  (r.extractLsb' 0 32, r.extractLsb' 32 32)
-
-@[csimp] theorem airAsm_3653072158_eq : @Asm.airAsm_3653072158 = @airAsm_3653072158_impl := sorry
-@[csimp] theorem airAsm_3500345798_eq : @Asm.airAsm_3500345798 = @airAsm_3500345798_impl := sorry
-@[csimp] theorem airAsm_3884223243_eq : @Asm.airAsm_3884223243 = @airAsm_3884223243_impl := sorry
-@[csimp] theorem airAsm_4040357768_eq : @Asm.airAsm_4040357768 = @airAsm_4040357768_impl := sorry
+`Proofs/Asm/Gen.lean`'s asm blocks are defined functions over the x86_64 instruction model
+(`Asm.airIsa_*`, `ZigLean/Isa/X86.lean`; A02 decision 1, premise ASM-07), so the generated
+wrappers (`Asm.bswap32`, ...) run as they are: the differential test compares the model's
+instruction semantics with `examples/asm/asm.zig`'s real inline asm on the native CPU. Nothing
+here stands in for an instruction (the earlier `@[extern]` archive of Zig builtins and its
+`@[csimp]` redirection by `sorry` are gone). -/
 
 namespace DiffTest
 
@@ -220,16 +179,80 @@ def optFloatStr {fmt : Zig.FloatFmt} (v : Option (Zig.Float fmt)) : String :=
   | none => "null"
   | some x => floatStr x
 
+/-! ## Per-case CPU budget
+
+A generated function with a `loop` or a recursive call is a `partial_fixpoint`: its compiled code
+never stops on an input where the model diverges (a mutant that never advances a loop counter).
+Each case therefore runs on its own thread, and the runner stops waiting for it once that thread
+has used `caseCpuBudgetNs` of CPU time (`tests/diff/cpuclock/cpuclock.c`). CPU time, not wall-clock
+time: a loaded host delays a slow but terminating case without charging it more CPU. The budget
+is a fixed count far above every terminating case (the slowest is printed at the end of a run), not
+a multiple of the native time: a native case takes microseconds, and the model's cost per native
+step differs by orders of magnitude between examples (a schedule search against straight-line
+integer code). The model itself has no fuel; the budget bounds only this runner. -/
+
+@[extern "air2lean_thread_handle"] opaque threadHandle : BaseIO UInt64
+@[extern "air2lean_thread_cpu_ns"] opaque threadCpuNs (handle : UInt64) : BaseIO UInt64
+
+/-- The model's CPU budget for one case. -/
+def caseCpuBudgetNs : UInt64 := 120 * 1000000000
+
+/-- `step` on a dedicated thread, with the CPU time it used, or `none` when that thread used more
+than `caseCpuBudgetNs` before it finished. Its thread then keeps running: the caller ends the
+process (`processFile`). -/
+def withCpuBudget (step : IO Observation) : IO (Option (Observation × UInt64)) := do
+  let handle ← IO.Promise.new
+  let task ← IO.asTask (prio := .dedicated) do
+    let self ← threadHandle
+    if (← threadCpuNs self) == UInt64.ofNat (2 ^ 64 - 1) then
+      throw (IO.userError "difftest: this host gives no thread CPU clock (tests/diff/cpuclock)")
+    handle.resolve self
+    let out ← step
+    pure (out, ← threadCpuNs self)
+  let wait (task : Task (Except IO.Error (Observation × UInt64))) : IO (Observation × UInt64) := do
+    match ← IO.wait task with
+    | .ok out => pure out
+    | .error e => throw e
+  -- A failure before the handle resolves (no clock) ends the task without one.
+  let worker ← IO.waitAny [handle.result?.map (fun h => some h), task.map (fun _ => none)]
+  let some (some thread) := worker | some <$> wait task
+  let mut polls := 0
+  repeat
+    if ← IO.hasFinished task then break
+    -- Recheck completion after the clock: an exited thread's clock is gone (UINT64_MAX).
+    if (← threadCpuNs thread) > caseCpuBudgetNs && !(← IO.hasFinished task) then return none
+    -- A case takes microseconds: yield first, then back off to 50 ms between clock reads.
+    IO.sleep (if polls < 64 then 0 else min 50 (polls - 63).toUInt32)
+    polls := polls + 1
+  some <$> wait task
+
+/-- The functions a run finished (`AIR2LEAN_DIFF_RESUME`, `scripts/diff.sh`). -/
+def finishedPath : String := "tests/diff/out/lean/finished.txt"
+
+/-- The slowest case of this run: (CPU ns, `<ex>.<fn> input#<n>`). -/
+initialize slowestCase : IO.Ref (UInt64 × String) ← IO.mkRef (0, "")
+
 /-- Read `tests/diff/<ex>/inputs/<name>.jsonl`, write `tests/diff/out/lean/<ex>/<name>.jsonl`:
-`step` runs once per non-empty input line and returns the already-rendered output line. -/
+`step` runs once per non-empty input line and returns the already-rendered output line.
+
+A case that uses up its CPU budget (`withCpuBudget`) is written as `budgetExceeded`, the function
+stops there and the process exits with status 3 (its runaway thread cannot be stopped otherwise):
+`scripts/diff.sh` runs it again with `AIR2LEAN_DIFF_RESUME=1`, which skips every function listed in
+`finishedPath`. The inputs after the overrun stay without a model line (`scripts/diff-report.py`
+counts them as not run). -/
 def processFile (ex name : String) (step : Json → IO Observation) : IO Unit := do
+  let fn := ex ++ "." ++ name
+  if (← IO.getEnv "AIR2LEAN_DIFF_RESUME").isSome &&
+      (← IO.FS.lines finishedPath).contains fn then return
   let inPath := "tests/diff/" ++ ex ++ "/inputs/" ++ name ++ ".jsonl"
   let outPath := "tests/diff/out/lean/" ++ ex ++ "/" ++ name ++ ".jsonl"
   let raw ← IO.FS.lines inPath
-  IO.FS.withFile outPath .write fun h =>
+  let overrun ← IO.FS.withFile outPath .write fun h =>
     IO.FS.withFile (outPath ++ ".outcomes") .write fun metadata => do
+      let mut index := 0
       for line in raw do
         if line.trimAscii.isEmpty then continue
+        index := index + 1
         let recordFailure : IO Unit := metadata.putStrLn
           (({
               line := "{}"
@@ -240,12 +263,21 @@ def processFile (ex name : String) (step : Json → IO Observation) : IO Unit :=
             recordFailure
             throw (IO.userError s!"{ex}.{name}: parse {e}")
         let out ← try
-          step j
+          withCpuBudget (step j)
         catch e =>
           recordFailure
           throw e
+        let some (out, cpu) := out | do
+          h.putStrLn DiffOutcome.budgetExceeded.line
+          metadata.putStrLn DiffOutcome.budgetExceeded.metadata.compress
+          IO.eprintln s!"difftest: {fn} input#{index} used up its CPU budget of {caseCpuBudgetNs / 1000000000} s; the function stops here"
+          return true
+        if cpu > (← slowestCase.get).1 then slowestCase.set (cpu, s!"{fn} input#{index}")
         h.putStrLn out.line
         metadata.putStrLn out.metadata.compress
+      return false
+  IO.FS.withFile finishedPath .append fun f => f.putStrLn fn
+  if overrun then IO.Process.exit 3
 
 def runScale : IO Unit :=
   processFile "basic" "scale" fun j => do
@@ -746,21 +778,35 @@ def optPtrOf (g : Nat) (j : Json) : IO (Option Zig.Ptr) :=
 def sliceOf (g : Nat) (j : Json) : IO Zig.Slice := do
   pure ⟨← ptrOf g j, bv 64 (← getField j "len")⟩
 
-/-- A byte as two hex digits; `??` for an undefined byte (it matches any Zig byte, diff.sh). -/
-def byteStr : Zig.Byte → String
-  | .int x => natToHex x.toNat 2
-  | .undef => "??"
+/-- A byte of a buffer, per bit (docs/generated-code.md §Differential test): from its defined
+bits `d` and their values `x` (`Zig.Byte.defBits`), a hex digit where all four bits of the digit
+are defined and `?` where none is; a byte with a digit that is only partly defined is
+`(<d>:<x>)`, both two hex digits. `scripts/diff-report.py` matches a Zig byte `z` iff
+`z &&& d = x`, so every defined bit is compared (BM-3,
+docs/architecture-audit/2026-11-25-build-modes-0171.md). A pointer byte is `pp` (it matches no
+Zig byte). An error-code byte (the compiler numbers the errors per compilation; the model keeps
+the name) and a model handle's byte (the target's data the model does not have) have no defined
+bits: `??`. -/
+def byteStr (b : Zig.Byte) : String :=
+  match b with
   | .ptrFrag .. => "pp"
-  -- The compiler numbers the errors per compilation: the model keeps the name (a wildcard).
-  | .errFrag .. => "??"
-  -- A model handle's bytes are the target's data that the model does not have: a wildcard.
-  | .handle .. => "??"
-  -- Only the low `m` bits are defined: `?` for the high hex digit, and for the low one if `m < 4`.
-  | .part m x => if 4 ≤ m then "?" ++ natToHex (x.toNat % 16) 1 else "??"
-  -- Only the bits of `d` are defined: a hex digit only where all four of its bits are.
-  | .mask d x =>
-    let digit (k : Nat) := if (d.toNat >>> k) % 16 = 15 then natToHex ((x.toNat >>> k) % 16) 1 else "?"
-    digit 4 ++ digit 0
+  | _ =>
+    let (d, x) := b.defBits.getD (0, 0)
+    let nib (v : BitVec 8) (k : Nat) := (v.toNat >>> k) % 16
+    let digit (k : Nat) := if nib d k = 15 then natToHex (nib x k) 1 else "?"
+    if [0, 15].contains (nib d 4) && [0, 15].contains (nib d 0) then digit 4 ++ digit 0
+    else "(" ++ natToHex d.toNat 2 ++ ":" ++ natToHex x.toNat 2 ++ ")"
+
+-- BM-3 regression: a byte with 1 to 3 (or 5 to 7) defined bits shows them, so a wrong defined
+-- bit of a `bool`, `u1`…`u7` or packed field is a mismatch (tests/roadmap/outcome-accounting).
+#guard byteStr (.int 0xa5) = "a5"
+#guard byteStr .undef = "??"
+#guard byteStr (.part 1 1) = "(01:01)"
+#guard byteStr (.part 3 5) = "(07:05)"
+#guard byteStr (.part 4 0xc) = "?c"
+#guard byteStr (.part 7 0x5a) = "(7f:5a)"
+#guard byteStr (.mask 0xf0 0x30) = "3?"
+#guard byteStr (.mask 0x24 0x04) = "(24:04)"
 
 /-- A pointer result, the same as common.zig writes it: `{"buf":i,"off":o}` (with `"len":n` for
 a slice) into the input buffers, else `{"bytes":"<hex>"}`, the `size` bytes at the pointer (a
@@ -904,6 +950,22 @@ def runLayout : IO Unit := do
   processMem ex m0 "shapeArea" (fun g a => return Layout.shapeArea (← ptrOf g a[0]!))
     fun _ v => natStr v false
   processMem ex m0 "growCircle" (fun g a => return Layout.growCircle (← ptrOf g a[0]!)) unitStr
+  -- A `Shape` value from `[kind, a, b]`, as tests/diff/layout/harness.zig's `shapeOf`.
+  let shapeOf (k x y : Int) : Layout.Shape :=
+    match k with
+    | 0 => .circle (bv 32 x)
+    | 1 => .rect { w := bv 16 x, h := bv 16 y }
+    | _ => .none
+  processMem ex m0 "copyShape" (fun g a => do
+    return Layout.copyShape (← ptrOf g a[0]!)
+      (shapeOf (← getInt a[1]!) (← getInt a[2]!) (← getInt a[3]!)))
+    fun _ v => natStr v false
+  processMem ex m0 "bumpTagged"
+    (fun g a => return Layout.bumpTagged (← ptrOf g a[0]!) (bv 8 (← getInt a[1]!)))
+    fun _ v => natStr v false
+  processMem ex m0 "bumpInner" (fun g a => do
+    return Layout.bumpInner (← ptrOf g a[0]!) (bv 16 (← getInt a[1]!)) (bv 8 (← getInt a[2]!)))
+    fun _ v => natStr v false
   processMem ex m0 "bumpDigit" (fun _ a => return Layout.bumpDigit (bv 8 (← getInt a[0]!)))
     fun _ v => natStr v false
   processMem ex m0 "setNum" (fun g a => do
@@ -918,6 +980,9 @@ def runLayout : IO Unit := do
     (fun _ a => return Layout.wordByte (bv 32 (← getInt a[0]!)) (bv 2 (← getInt a[1]!)))
     fun _ v => natStr v false
   processMem ex m0 "wordHalf" (fun _ a => return pureMem (Layout.wordHalf (bv 32 (← getInt a[0]!))))
+    fun _ v => natStr v false
+  processMem ex m0 "useRec"
+    (fun _ a => return pureMem (Layout.useRec (bv 32 (← getInt a[0]!)) (bv 8 (← getInt a[1]!))))
     fun _ v => natStr v false
   processMem ex m0 "setHalf"
     (fun g a => return Layout.setHalf (← ptrOf g a[0]!) (bv 16 (← getInt a[1]!)))
@@ -986,10 +1051,36 @@ def allocationPolicyNat (j : Json) : IO Nat := do
   if n < 0 ∨ 2 ^ 63 ≤ n then throw (IO.userError "invalid allocator policy integer")
   return n.toNat
 
+/-- The fields of a policy object, each a natural or (with `nullable`) `null`; any other field
+is rejected, since the native side would not read it. -/
+def allocationPolicyFields (j : Json) (allowed nullable : List String) (skip : List String := []) :
+    IO (String → Option Nat) := do
+  let mut found : List (String × Nat) := []
+  for (k, v) in (← orFail j.getObj? "allocator policy").toArray do
+    if skip.contains k then continue
+    unless allowed.contains k do throw (IO.userError s!"invalid allocator policy field {k}")
+    if v.isNull && nullable.contains k then continue
+    found := (k, ← allocationPolicyNat v) :: found
+  return fun k => found.lookup k
+
+/-- One rule of a failure oracle over (attempt index, request bytes), as
+`TestAllocator.OracleRule` (`tests/diff/common.zig`): it matches when every bound holds. -/
+def allocationOracleRule (j : Json) : IO (Nat → Nat → Bool) := do
+  let f ← allocationPolicyFields j
+    ["attempt_min", "attempt_max", "attempt_mod", "attempt_rem", "bytes_min", "bytes_max"] []
+  let modulus := (f "attempt_mod").getD 1
+  if modulus = 0 then throw (IO.userError "invalid allocator policy: attempt_mod 0")
+  let within (lo hi : String) (x : Nat) : Bool :=
+    decide ((f lo).getD 0 ≤ x) && (match f hi with | none => true | some h => decide (x ≤ h))
+  return fun i n => within "attempt_min" "attempt_max" i &&
+    i % modulus == (f "attempt_rem").getD 0 && within "bytes_min" "bytes_max" n
+
 /-- A function that takes an allocator: legacy null/index or an explicit object with
-`fail_at`, `failures` and `max_bytes`. This is the test-model policy, not native malloc. The
-harness keeps its 1 MiB request cap (`AllocPolicy.harness`, `TestAllocator.max_alloc_bytes`)
-explicitly; the model default has no fixed cap. -/
+`fail_at`, `failures`, `max_bytes`, `oracle` (a list of rules: `AllocPolicy.fails` holds when
+one matches) and `budget` (`AllocPolicy.budget`). This is the test-model policy, not native
+malloc. The harness keeps its 1 MiB request cap (`AllocPolicy.harness`,
+`TestAllocator.max_alloc_bytes`) explicitly; the model default has no fixed cap, and
+`"max_bytes": null` selects it (`unboundedAllocBytes`; natively `maxInt(usize)`). -/
 def withFailAt {α : Type} (fa : Json) (r : Zig.MemM α) : IO (Zig.MemM α) := do
   let (f, policy) ← match fa with
     | .null => pure (none, Zig.AllocPolicy.harness)
@@ -997,19 +1088,24 @@ def withFailAt {α : Type} (fa : Json) (r : Zig.MemM α) : IO (Zig.MemM α) := d
       let n ← allocationPolicyNat fa
       pure (some n, Zig.AllocPolicy.harness)
     | .obj _ => do
-      let f ← match fa.getObjVal? "fail_at" with
-        | .ok .null => pure none
-        | .ok j => some <$> allocationPolicyNat j
-        | .error _ => pure none
-      let cap ← match fa.getObjVal? "max_bytes" with
-        | .ok j => allocationPolicyNat j
-        | .error _ => pure Zig.maxAllocBytes
+      let nat ← allocationPolicyFields fa ["fail_at", "max_bytes", "budget"]
+        ["fail_at", "max_bytes", "budget"] (skip := ["failures", "oracle"])
+      -- `"max_bytes": null` is the model default, no cap; a missing field is the harness cap.
+      let uncapped := match fa.getObjVal? "max_bytes" with | .ok .null => true | _ => false
       let failures ← match fa.getObjVal? "failures" with
         | .ok j => do
           let items ← getArr j
           (items.toList.mapM allocationPolicyNat)
         | .error _ => pure []
-      pure (f, ({ maxBytes := cap, failures } : Zig.AllocPolicy))
+      let rules ← match fa.getObjVal? "oracle" with
+        | .ok j => do (← getArr j).toList.mapM allocationOracleRule
+        | .error _ => pure []
+      let policy : Zig.AllocPolicy :=
+        { maxBytes := if uncapped then Zig.unboundedAllocBytes else (nat "max_bytes").getD Zig.maxAllocBytes
+          failures := failures
+          fails := fun i n => rules.any fun rule => rule i n
+          budget := nat "budget" }
+      pure (nat "fail_at", policy)
     | _ => throw (IO.userError "invalid allocator policy")
   return (do modify fun m => { m with failAt := f, allocPolicy := policy }; r)
 
@@ -1063,62 +1159,46 @@ def runAtomics : IO Unit := do
     processConcurrent "atomics" name
 
 def runSync : IO Unit := do
-  for name in ["mutexCounter", "handoff", "semaphoreCounter", "rwLockRead", "rwLockSnapshotPair"] do
+  for name in ["mutexCounter", "handoff", "handoffAll", "gatePair", "semaphoreCounter",
+      "rwLockRead", "rwLockSnapshotPair"] do
     processConcurrent "sync" name
 
 def runThreadsync : IO Unit := do
-  for name in ["mutexCounter", "handoff", "waitGroup"] do
+  for name in ["mutexCounter", "handoff", "handoffAll", "waitGroup"] do
     processConcurrent "threadsync" name
 
 def runIogroup : IO Unit := do
   for name in ["groupCounter", "groupConcurrent"] do
     processConcurrent "iogroup" name
 
--- Calls the opaque directly (`Asm.airAsm_*`), not the generated wrapper (`Asm.bswap32` etc.):
--- the wrapper's own body is compiled once, inside `Proofs/Asm/Gen.lean`, before this file's
--- `@[csimp]` swap exists to see -- `@[csimp]` only redirects references compiled after it, so a
--- call already baked into the wrapper stays on the opaque's own placeholder value (`Inhabited`'s
--- default; the `airAsm_*_eq` theorems above never fire there). A direct call from this file *is*
--- compiled after the swap, so it does. The wrapper itself is one-line pass-through boilerplate
--- (`let i1 ← pure (airAsm_* p0); pure (.ret i1)`) shared in shape with every other example's
--- generated code, already exercised by every other example's diff test -- calling the opaque
--- directly here still compares the real archive's behaviour against `examples/asm/asm.zig`'s
--- actual inline asm, which is the property this test exists to check.
+-- The generated wrappers themselves (`Asm.bswap32`, ...): each runs its decoded block on the
+-- instruction model. The native side runs `examples/asm/asm.zig`'s inline asm.
 def runBswap32 : IO Unit :=
   processFile "asm" "bswap32" fun j => do
     let items ← getArr j
     let x ← getInt items[0]!
-    pure (render (pure (Asm.airAsm_3500345798 (bv 32 x)) : Zig.Result (BitVec 32)) false)
+    pure (render (Asm.bswap32 (bv 32 x)) false)
 
 def runPopcnt64 : IO Unit :=
   processFile "asm" "popcnt64" fun j => do
     let items ← getArr j
     let x ← getWideInt items[0]!
-    pure (render (pure (Asm.airAsm_4040357768 (bv 64 x)) : Zig.Result (BitVec 64)) true)
+    pure (render (Asm.popcnt64 (bv 64 x)) true)
 
 def runLzcnt64 : IO Unit :=
   processFile "asm" "lzcnt64" fun j => do
     let items ← getArr j
     let x ← getWideInt items[0]!
-    pure (render (pure (Asm.airAsm_3884223243 (bv 64 x)) : Zig.Result (BitVec 64)) true)
+    pure (render (Asm.lzcnt64 (bv 64 x)) true)
 
--- The right side of `Proofs/Asm/Proofs.lean`'s `divmod_spec`, from the opaque's two outputs:
--- the test checks the asm op, the proof checks the translation around it (the tuple and the
--- store to `rem`). The fault decision is the generated wrapper's own (S7): its `Zig.asmTrap`
--- guard throws `trap` for a zero divisor (native: SIGFPE); its value, computed from the
--- opaque's placeholder, is not used. The archive is called only when the wrapper does not trap:
--- `divl` by zero would kill this process on x86_64.
+-- `divmod`: the wrapper's fault guard is the block's own (`div`'s #DE, `Zig.Asm.isaFault`): a
+-- zero divisor is `trap` in the model and SIGFPE natively.
 def runDivmod : IO Unit :=
   processFile "asm" "divmod" fun j => do
     let items ← getArr j
     let a := bv 32 (← getInt items[0]!)
     let b := bv 32 (← getInt items[1]!)
-    let value : Zig.Result (BitVec 64) := match (Asm.divmod a b).run with
-      | some (.error e) => throw e
-      | _ =>
-        let (q, r) := Asm.airAsm_3653072158 a b
-        pure (r.setWidth 64 <<< 32 ||| q.setWidth 64)
-    pure (render value true)
+    pure (render (Asm.divmod a b) true)
 
 end DiffTest
 
@@ -1126,6 +1206,8 @@ end DiffTest
 `scripts/diff.sh`), or all of them if it is unset or empty. -/
 def main : IO Unit := do
   let only := ((← IO.getEnv "AIR2LEAN_EXAMPLES").getD "").splitOn " " |>.filter (· != "")
+  IO.FS.createDirAll "tests/diff/out/lean"
+  if (← IO.getEnv "AIR2LEAN_DIFF_RESUME").isNone then IO.FS.writeFile DiffTest.finishedPath ""
   let run (ex : String) (tests : IO Unit) : IO Unit := do
     if only.isEmpty || only.contains ex then
       IO.FS.createDirAll s!"tests/diff/out/lean/{ex}"
@@ -1226,3 +1308,7 @@ def main : IO Unit := do
     DiffTest.runDivmod
 
   run "layout" DiffTest.runLayout
+
+  let (cpu, slowest) ← DiffTest.slowestCase.get
+  if !slowest.isEmpty then
+    IO.eprintln s!"difftest: slowest case {slowest}: {cpu / 1000000} ms of CPU (budget {DiffTest.caseCpuBudgetNs / 1000000} ms)"

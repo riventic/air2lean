@@ -10,21 +10,26 @@ Eight rewrites of the raw JSON (`Raw.RawFunc`), the same for every Zig version, 
 `Normalize.lean` reads the tags. After them, the same Zig code gives the same `Func` in every
 supported version, so one translation (and the proofs over it) serves all versions.
 
-0. `versionTags`. The canonical tag vocabulary is 0.16.0's. Zig 0.17.0 renamed `intcast`,
-   `intcast_safe` and `struct_field_val` (`int_cast`, `int_cast_safe`, `agg_field_val`) and split
-   the overloaded `bitcast` by operand kind (`bit_cast`, `bit_cast_safe`, `ptr_cast`,
-   `ptr_from_int`, `int_from_ptr`, `error_cast`, `error_from_int`, `int_from_error`); 0.16.0
-   lowered every one of these through `bitcast`, and `Check.lean`/`Emit.lean` dispatch a
-   `bitcast` on its operand and result types. `bit_cast_safe` adds only
-   the invalid-tag check for an exhaustive-enum destination; it becomes the canonical-only tag
-   `bitcast_safe` (`Op.bitcast true`), so that check (`.panic`) stays apart from the unchecked
-   `bit_cast`, whose unnamed tag is `.illegal`. The pass renames them back, so the
-   rewrites below match one vocabulary. 0.17.0 also dropped `bool_and`/`bool_or`: Sema's
-   safety checks combine their conditions with `bit_and`/`bit_or` on `bool` (or `bool` vector)
-   operands, which the pass renames to `bool_and`/`bool_or` (both evaluate both operands, so
-   the meaning is the same). A `ptr_cast` to a whole-byte vector lane becomes 0.16.0's
-   `ptr_elem_ptr` (`laneElemPtrs`). It rejects a tag that the file's `zig_version` does not
-   have (`airTagReason?`), before the rename can make a misplaced tag look canonical.
+0. The Zig 0.17.1 tags, in three rewrites after one check. The canonical tag vocabulary is
+   0.16.0's. Before any rewrite, a tag that the file's `zig_version` does not have is rejected
+   (`checkTags`, `airTagReason?`), so no rename can make a misplaced tag look canonical.
+   * `laneElemPtrs`: a `ptr_cast` of a vector pointer to one of its lane pointers becomes
+     0.16.0's `ptr_elem_ptr` (see `laneElemPtrs`).
+   * `versionTags`: Zig 0.17.0 renamed `intcast`, `intcast_safe` and `struct_field_val`
+     (`int_cast`, `int_cast_safe`, `agg_field_val`) and split the overloaded `bitcast` by
+     operand kind (`bit_cast`, `bit_cast_safe`, `ptr_cast`, `ptr_from_int`, `int_from_ptr`,
+     `error_cast`, `error_from_int`, `int_from_error`); 0.16.0 lowered every one of these
+     through `bitcast`, and `Check.lean`/`Emit.lean` dispatch a `bitcast` on its operand and
+     result types. `bit_cast_safe` adds only the invalid-tag check for an exhaustive-enum
+     destination; it becomes the canonical-only tag `bitcast_safe` (`Op.bitcast true`), so that
+     check (`.panic`) stays apart from the unchecked `bit_cast`, whose unnamed tag is `.illegal`.
+     The pass renames them back (`renameTags017`), so the rewrites below match one vocabulary.
+     It is decoding: `normalizeCanonical` reads a Zig 0.17.1 function through the same renames,
+     so the function before the pass decodes as the function after it.
+   * `boolOps`: 0.17.0 also dropped `bool_and`/`bool_or`: Sema's safety checks combine their
+     conditions with `bit_and`/`bit_or` on `bool` (or `bool` vector) operands, which the pass
+     renames to `bool_and`/`bool_or`. Both evaluate both operands, so the meaning is the same
+     (`BoolOps.execFunc_boolOps`, an equality in `Sem` for a `bool` result).
 
 1. `forwardReadOnlyCopies`. Sema lowers `&v` of a constant value `v` (a parameter, a union
    payload) to a read-only stack copy: `alloc`, one `store` of `v`, and `bitcast`s to a const
@@ -43,14 +48,32 @@ supported version, so one translation (and the proofs over it) serves all versio
    and is not a lane pointer (`vector_index`), which stays a bit-pointer; a load of a vector whose
    lanes are not power-of-two bytes (`bool`, `u3`, `u24`, `f80`) is not folded either.
    A `slice_elem_ptr`/`load` pair similarly becomes `slice_elem_val` at the load's position.
-   For the second pair, the `array_elem_val` must come directly after the `load` in its body, so
-   no write comes between them.
+   In every pair, the second instruction must come directly after the first in its body (debug
+   instructions aside): no write comes between a `load` and its `array_elem_val`, and an item
+   pointer's bounds check is not moved past anything that could end the run first.
 3. `dropTrueChecks`. For `s[a..b]`, 0.15.2 checks `a <= b` a second time, after the check
    that panics when it is false, and for `s[0..b]` it checks `0 <= b`; 0.16.0 does neither. The
-   pass drops a safety check (`checkCond?`) that is always true, and its comparison: a comparison
-   with the same tag and operands as an earlier check in the same body, `0 <= x`, or `x <= x + y`
-   after the `add` (it does not wrap), for unsigned `x` and `y`. For `s[a..][0..n]`, 0.15.2
-   checks `a <= a + n`.
+   pass drops a safety check (`checkCond?`) that is always true, and its comparison: `0 <= x`,
+   `x <= x + y` after the `add` (it does not wrap), for unsigned `x` and `y`, or a comparison
+   with the same tag and operands as an earlier check's comparison in the same body. For
+   `s[a..][0..n]`, 0.15.2 checks `a <= a + n`. A duplicate of integers has the value of the
+   first wherever it is: its operands are instruction IDs and constants, and on operands of an
+   integer type `Sem`'s comparison reads no state (a pointer value bound at an integer type, an
+   oracle's result say, is stuck: `Sem.ptrOperand` checks the bound type). A duplicate of
+   pointers is dropped only if both
+   comparisons are in this body with nothing but `sinkPassable` instructions between the two
+   COMPARISONS (where the checks are does not matter: in `cmp; call; check` the comparison ran
+   before the call). `Sem` compares pointers by their addresses (`Zig.ptrAddr`), which it reads
+   from one component of the state, the memory (the blocks' addresses); a pointer's block and
+   offset are its value, bound once in the environment; the call oracle is asked only at a call.
+   A `sinkPassable` instruction leaves the memory unchanged where the run goes on
+   (`Sem.evalMem_still` for the operations of `sinkPassTags`, which
+   `tests/roadmap/air-semantics/CanonSink.lean` decodes to `Sem.quiet`; a debug instruction does
+   nothing; a check's `else` body ends the run), so the two comparisons read one memory, for
+   every oracle. Past any other instruction (a call, a load, a store, an `alloc`, a block) a
+   pointer comparison is not taken to repeat: a call's oracle may move a block
+   (`CanonCheck.dup_not_ub`, `order_not_ub`; docs/architecture-audit/canon-true-checks.md
+   finding 3).
 4. `argRanks`. An `arg`'s `param` is the source index of the parameter, and it counts the
    `comptime` parameters of a generic instance (`dupeSentinel(allocator, comptime T, m)` reads
    `m` as `param 2`). The pass ranks these indices against runtime parameter slots that have
@@ -73,11 +96,16 @@ supported version, so one translation (and the proofs over it) serves all versio
    the check; the model's checked formation (`Zig.ptrProject`) is `.illegal` at once. The pass
    moves a pointer formation (`ptr_add`, `ptr_sub`, `ptr_elem_ptr`, a struct field pointer, a
    pointer `bitcast`) from a C/allowzero base past the safety checks (`checkCond?`) that come
-   before its first use in its body, to just before that use; chains (`ptr_add` then `bitcast`)
-   move together. A pointer formation has no effect but its `.illegal`, and a check does not read
-   it, so a run that passes the checks is unchanged. The same holds for every base (`s[a..b]`
-   with `a` past the allocation panics natively); the pass is limited to nullable bases until
-   the committed proofs that walk the current order (`Proofs/Slices` `subZ_start`/`subZ_oob`,
+   before its first use in its body, towards that use; chains (`ptr_add` then `bitcast`)
+   move together. It moves only past instructions that leave the memory alone (`sinkPassable`:
+   the checks, their comparisons and other operations that only compute a value, debug
+   information) and stops before the first other one (a call, a `load`, a store, an `alloc`,
+   another block, any tag outside `sinkPassTags`): a formation is checked against the memory,
+   so after an instruction that changes it the formation need not have the value it had before.
+   A pointer formation has no effect but its `.illegal`, and a check does not read it, so a run
+   that passes the checks is unchanged. The same holds for every base (`s[a..b]` with `a` past
+   the allocation panics natively); the pass is limited to nullable bases until the committed
+   proofs that walk the current order (`Proofs/Slices` `subZ_start`/`subZ_oob`,
    `Proofs/Atomics/Stack`) are re-walked.
 8. `renumber`. Instruction IDs name generated definitions (`<fn>.loop<id>`, `.br<id>`), and the
    debug instructions that a version adds shift them. The pass gives the non-debug instructions
@@ -86,24 +114,24 @@ supported version, so one translation (and the proofs over it) serves all versio
 
 namespace Air2Lean.Raw
 
-/-- Zig 0.17.0 AIR tags renamed to their 0.16.0 spelling (`versionTags`, module doc). -/
+/-- Zig 0.17.1 AIR tags renamed to their 0.16.0 spelling (`versionTags`, module doc). -/
 def tagAliases017 : List (String × String) :=
   [("int_cast", "intcast"), ("int_cast_safe", "intcast_safe"), ("agg_field_val", "struct_field_val"),
    ("bit_cast", "bitcast"), ("bit_cast_safe", "bitcast_safe"), ("ptr_cast", "bitcast"),
    ("ptr_from_int", "bitcast"), ("int_from_ptr", "bitcast"), ("error_cast", "bitcast"),
    ("error_from_int", "bitcast"), ("int_from_error", "bitcast")]
 
-/-- Canonical tags that no Zig version writes: a 0.17.0 tag with no 0.16.0 spelling that `Normalize`
+/-- Canonical tags that no Zig version writes: a 0.17.1 tag with no 0.16.0 spelling that `Normalize`
 must still tell apart (`bit_cast_safe`, which checks an enum result's tag in the op; soundness
 audit 2026-10-14 S3). An AIR file with one of these is rejected (`airTagReason?`). -/
 def canonicalOnlyTags : List String := ["bitcast_safe"]
 
-/-- Zig 0.17.0 AIR tags without a 0.16.0 spelling. -/
+/-- Zig 0.17.1 AIR tags without a 0.16.0 spelling. -/
 def tagsOnly017 : List String :=
   ["div_ceil", "div_ceil_optimized", "array_to_vector", "union_from_enum", "spirv_runtime_array_len"] ++
     tagAliases017.map (·.1)
 
-/-- 0.16.0 AIR tags that Zig 0.17.0 removed or renamed (0.17.0 writes `bool_and`/`bool_or` as
+/-- 0.16.0 AIR tags that Zig 0.17.0 removed or renamed (0.17.1 writes `bool_and`/`bool_or` as
 `bit_and`/`bit_or` on `bool` operands). -/
 def tagsRemoved017 : List String :=
   ["bitcast", "intcast", "intcast_safe", "struct_field_val", "bool_and", "bool_or"]
@@ -119,7 +147,7 @@ def airTagReason? (tags : ZigVersion.AirTags) (zigVersion tag : String) : Option
     some s!"is not an AIR tag of any Zig version (the translator's canonical spelling only)"
   else if tags == .v017 then
     if tagsRemoved017.contains tag then
-      some s!"is not a Zig 0.17.0 AIR tag (removed or renamed in 0.17.0)"
+      some s!"is not a Zig 0.17.1 AIR tag (removed or renamed in 0.17.0)"
     else none
   else if tagsOnly017.contains tag then
     some s!"is not a Zig {zigVersion} AIR tag (introduced in 0.17.0)"
@@ -140,41 +168,32 @@ partial def rewriteBody (g : RawInst → Option RawInst) (body : Array RawInst) 
       elseBody := rewriteBody g i.elseBody,
       cases := i.cases.map fun c => { c with body := rewriteBody g c.body } }
 
-/-- Zig 0.17.0 writes `&v[i]` as a `ptr_cast` of the vector pointer to a lane pointer
-(`Layout.vectorIndex`). 0.16.0 wrote `ptr_elem_ptr` of the vector pointer and the lane index,
-typed as a plain element pointer, when the lane is a power-of-two number of whole bytes. This
-gives those lanes the 0.16.0 form (adding the element pointer and `usize` types if the table
-lacks them); other lane pointers stay, and `Check.lean` rejects them. A lane pointer carries the
-vector pointer's alignment (`*align(16:0:4:1) u32`); the element pointer gets the alignment of
-its own address, as in 0.16.0: `gcd(align, k * size)`, the power of two the lane offset keeps. -/
+/-- Zig 0.17.1 writes `&v[i]` as a `ptr_cast` of the vector pointer to a lane pointer
+(`Layout.vectorIndex`) for every lane type. 0.16.0 wrote `ptr_elem_ptr` of the vector pointer and
+the lane index, typed as the lane pointer for a lane that is not a power-of-two number of whole
+bytes (`u9`, `u24`, `bool`, `f80`) and as a plain element pointer `*T` for the others (`u8`,
+`u32`, `f64`). This gives every 0.17.1 `&v[i]` the 0.16.0 form of the first case: `ptr_elem_ptr`
+of the vector pointer and the lane index (adding the `usize` type if the table lacks it), keeping
+the lane pointer type (`Check.lean`'s `CheckCtx.lanePtr` then compares the type's lane with the
+index). The type decides the model: a lane pointer type, whatever its lane, is the vector's
+address with the lane in the type (`lanePtrLayout`), as natively (`@intFromPtr(&v[1])` is
+`@intFromPtr(v)` in 0.17.1, `lang-long-tail/lane_values.zig`); a plain `*T` is the element's
+address. A `ptr_cast` to a lane pointer from anything else than a pointer to its vector stays a
+cast. -/
 def laneElemPtrs (f : RawFunc) : RawFunc := Id.run do
-  let mut types := f.types
-  let mut layouts := f.layouts
   let producers : Std.HashMap InstId TyId := (flatten f.body).foldl (init := {}) fun m i =>
     match i.ty with | some t => m.insert i.id t | none => m
-  let mut repl : Std.HashMap InstId (TyId × Nat) := {}
+  let mut repl : Std.HashMap InstId Nat := {}
   for i in flatten f.body do
     let (true, #[.inst p], some ty) := (i.tag == "ptr_cast", i.args, i.ty) | continue
-    let some (.ptr "one" isConst lane) := types[ty]? | continue
-    let some l := layouts[ty]? | continue
-    let some k := l.vectorIndex | continue
-    let some (.ptr "one" _ vec) := (producers[p]?).bind (types[·]?) | continue
-    let some (.vector n child) := types[vec]? | continue
-    let bits := match types[lane]? with | some (.int _ b) | some (.float b) => b | _ => 0
-    let bytes := ((layouts[lane]?).bind (·.size)).getD 0
-    unless child == lane && k < n && bytes ∈ [1, 2, 4, 8, 16] && bits == 8 * bytes do continue
-    let plain : Layout :=
-      { l with hostSize := 0, bitOffset := 0, vectorIndex := none, vectorIndexExported := false,
-               ptrAlign := l.ptrAlign.map (Nat.gcd · (k * bytes)) }
-    let t := Ty.ptr "one" isConst lane
-    let id := match (types.zip layouts).findIdx? (· == (t, plain)) with
-      | some id => id
-      | none => types.size
-    if id == types.size then
-      types := types.push t
-      layouts := layouts.push plain
-    repl := repl.insert i.id (id, k)
+    let some (.ptr "one" _ lane) := f.types[ty]? | continue
+    let some k := (f.layouts[ty]?).bind (·.vectorIndex) | continue
+    let some (.ptr "one" _ vec) := (producers[p]?).bind (f.types[·]?) | continue
+    let some (.vector n child) := f.types[vec]? | continue
+    if child == lane && k < n then repl := repl.insert i.id k
   if repl.isEmpty then return f
+  let mut types := f.types
+  let mut layouts := f.layouts
   let usize : Layout := { size := some 8, align := some 8 }
   let u := match (types.zip layouts).findIdx? (· == (.int false 64, usize)) with
     | some u => u
@@ -184,30 +203,44 @@ def laneElemPtrs (f : RawFunc) : RawFunc := Id.run do
     layouts := layouts.push usize
   let body := rewriteBody (body := f.body) fun i =>
     some <| match repl[i.id]? with
-      | some (ty, k) => { i with tag := "ptr_elem_ptr", ty := some ty, args := #[i.args[0]!, .int u k] }
+      | some k => { i with tag := "ptr_elem_ptr", args := #[i.args[0]!, .int u k] }
       | none => i
   return { f with body, types, layouts }
 
-/-- `versionTags` (module doc). -/
-def versionTags (f : RawFunc) : Except String RawFunc := do
+/-- The tag check that comes before every rewrite (module doc, 0): a tag that the file's
+`zig_version` does not have is rejected. -/
+def checkTags (f : RawFunc) : Except String Unit := do
   let tags := airTagsOf f.version?
   for i in flatten f.body do
     if let some reason := airTagReason? tags f.profile.zigVersion i.tag then
       throw s!"{f.name}: inst {i.id}: tag '{i.tag}' {reason}"
-  if tags != .v017 then return f
-  let f := laneElemPtrs f
+
+/-- `body` with Zig 0.17.1's renamed and split tags in their 0.16.0 spelling (`tagAliases017`),
+nested bodies included. Decoding: `Normalize.normalizeCanonical` reads a Zig 0.17.1 function
+through it too. -/
+def renameTags017 (body : Array RawInst) : Array RawInst :=
+  rewriteBody (body := body) fun i =>
+    some (match tagAliases017.lookup i.tag with | some tag => { i with tag } | none => i)
+
+/-- `versionTags` (module doc, 0): the renames of a Zig 0.17.1 function. -/
+def versionTags (f : RawFunc) : RawFunc :=
+  if airTagsOf f.version? == .v017 then { f with body := renameTags017 f.body } else f
+
+/-- `boolOps` (module doc, 0): a Zig 0.17.1 `bit_and`/`bit_or` of `bool` (or `bool` vector)
+type as `bool_and`/`bool_or`. -/
+def boolOps (f : RawFunc) : RawFunc :=
+  if airTagsOf f.version? != .v017 then f else
   let boolTyped (ty : Option TyId) : Bool :=
     match ty.bind (f.types[·]?) with
     | some .bool => true
     | some (.vector _ c) => f.types[c]? == some .bool
     | _ => false
   let rename (i : RawInst) : RawInst :=
-    match tagAliases017.lookup i.tag, i.tag with
-    | some tag, _ => { i with tag }
-    | none, "bit_and" => if boolTyped i.ty then { i with tag := "bool_and" } else i
-    | none, "bit_or" => if boolTyped i.ty then { i with tag := "bool_or" } else i
-    | none, _ => i
-  return { f with body := rewriteBody (body := f.body) fun i => some (rename i) }
+    match i.tag with
+    | "bit_and" => if boolTyped i.ty then { i with tag := "bool_and" } else i
+    | "bit_or" => if boolTyped i.ty then { i with tag := "bool_or" } else i
+    | _ => i
+  { f with body := rewriteBody (body := f.body) fun i => some (rename i) }
 
 /-- `i` with `f` applied to each value operand (not to nested bodies), asm operands included. -/
 def RawInst.mapVals (f : Val → Val) (i : RawInst) : RawInst :=
@@ -488,6 +521,32 @@ def checkCond? (b : RawInst) : Option InstId :=
     | _, _, _, _ => none
   | _, _ => none
 
+/-- The tags of the operations that only compute a value from their operands and leave the
+memory alone: the raw tags of `Sem.quiet` (`tests/roadmap/air-semantics/CanonSink.lean` decodes
+every tag and checks that these are they). An allow-list: a value-only tag that is not here (a
+pointer `bitcast`, `slice_len`, a shift, an overflow-flag or float operation) is not passed
+either. -/
+def sinkPassTags : Array String := #[
+  "cmp_lt", "cmp_lte", "cmp_eq", "cmp_neq", "cmp_gte", "cmp_gt",
+  "add", "add_safe", "add_wrap", "add_sat", "sub", "sub_safe", "sub_wrap", "sub_sat",
+  "mul", "mul_safe", "mul_wrap", "mul_sat", "div_trunc", "div_floor", "div_exact", "div_ceil",
+  "rem", "mod", "min", "max", "bit_and", "bit_or", "xor", "not", "bool_and", "bool_or",
+  "intcast", "intcast_safe", "trunc", "is_null", "is_non_null", "optional_payload",
+  "wrap_optional", "is_err", "is_non_err", "unwrap_errunion_payload", "unwrap_errunion_err",
+  "wrap_errunion_payload", "wrap_errunion_err", "ptr_add", "ptr_sub", "ptr_elem_ptr",
+  "slice_elem_ptr", "struct_field_ptr", "struct_field_ptr_index_0", "struct_field_ptr_index_1",
+  "struct_field_ptr_index_2", "struct_field_ptr_index_3"]
+
+/-- An instruction that leaves the memory alone: debug information, a safety check, or an
+operation of `sinkPassTags`. `sinkPastChecks` moves a pointer formation only past these, and
+`dropTrueChecks` takes a pointer comparison to repeat an earlier one only if nothing else lies
+between the two comparisons (module doc;
+docs/architecture-audit/canon-sink-rewrite.md, canon-true-checks.md). Where `sinkPastChecks`
+does not move a formation, the model is `.illegal` at it where the native program panics at the
+check: a conservative over-approximation. -/
+def sinkPassable (i : RawInst) : Bool :=
+  isDbgTag i.tag || (checkCond? i).isSome || sinkPassTags.contains i.tag
+
 /-- `dropTrueChecks` (module doc). -/
 partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
   let all := flatten f.body
@@ -498,11 +557,25 @@ partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
   let byId : Std.HashMap InstId RawInst := all.foldl (fun m i => m.insert i.id i) {}
   let key (c : InstId) : Option (String × Array Val) :=
     (byId[c]?).bind fun i => if i.tag.startsWith "cmp_" then some (i.tag, i.args) else none
+  let isInt (t : Option TyId) : Bool :=
+    match t.bind (f.types[·]?) with | some (.int ..) => true | _ => false
+  -- An operand of an integer type: a constant, or an instruction's result.
+  let intVal : Val → Bool
+    | .int t _ => isInt (some t)
+    | .inst y => isInt ((byId[y]?).bind (·.ty))
+    | _ => false
   let mut gone : Std.HashSet InstId := {}
   let bodies := #[f.body] ++ all.flatMap fun i =>
     #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
   for b in bodies do
-    let mut known : Array (String × Array Val) := #[]
+    -- The number of instructions that are not `sinkPassable` before each instruction of `b`: a
+    -- pointer comparison repeats an earlier one only at the same count (module doc).
+    let mut epoch : Nat := 0
+    let mut epochs : Std.HashMap InstId Nat := {}
+    for i in b do
+      epochs := epochs.insert i.id epoch
+      unless sinkPassable i do epoch := epoch + 1
+    let mut known : Array ((String × Array Val) × Option Nat) := #[]
     for i in b do
       let some c := checkCond? i | continue
       unless (i.ty.bind (f.types[·]?)) == some .void && (users.getD i.id #[]).isEmpty do continue
@@ -517,10 +590,13 @@ partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
           | none => false
         | _ => false
       -- The condition has no use but this check, and it is always true.
-      if (alwaysLe || known.contains k) &&
+      let ep := epochs[c]?
+      let repeats := known.any fun (k', ep') =>
+        k' == k && (k.2.all intVal || (ep.isSome && ep' == ep))
+      if (alwaysLe || repeats) &&
           (users.getD c #[]).all (fun u => some u.id == (i.body[0]?.map (·.id))) then
         gone := (gone.insert c).insert i.id
-      else known := known.push k
+      else known := known.push (k, ep)
   let body := rewriteBody (body := f.body) fun i =>
     if gone.contains i.id || (isDbgTag i.tag && i.uses.any gone.contains) then none else some i
   return { f with body }
@@ -544,12 +620,14 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
   for x in all do
     match x.tag, x.args[0]?, x.args[1]?, only x.id with
     | "slice_elem_ptr", some s, some idx, some u =>
-      if u.tag == "load" && u.args[0]? == some (.inst x.id) then
+      -- The `load` comes directly after its item pointer: the pointer's bounds check
+      -- (`Sem.itemBase`) stays where it was, with nothing between that could end the run first.
+      if u.tag == "load" && u.args[0]? == some (.inst x.id) && next[x.id]? == some u.id then
         repl := repl.insert u.id ("slice_elem_val", s, idx); gone := gone.insert x.id
     | "ptr_elem_ptr", some p, some i, some u =>
       -- A lane pointer (`&v[i]` of a bit-packed vector) is a bit-pointer, not an item.
       let lane := ((x.ty.bind (f.layouts[·]?)).map (·.isLanePtr)).getD false
-      if !lane && u.tag == "load" && u.args[0]? == some (.inst x.id) then
+      if !lane && u.tag == "load" && u.args[0]? == some (.inst x.id) && next[x.id]? == some u.id then
         repl := repl.insert u.id ("ptr_elem_val", p, i); gone := gone.insert x.id
     | "load", some p, _, some u =>
       -- A lane of a bit-packed vector (`bool`, `u3`, `u24`, `f80`) is not an item at a byte
@@ -559,7 +637,10 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
           | some (.int _ bits) | some (.float bits) => bits < 8 || bits &&& (bits - 1) != 0
           | _ => true
         | _ => false
-      if !packed && u.tag == "array_elem_val" && u.args[0]? == some (.inst x.id) &&
+      -- A `load` that is itself folded with its item pointer stays as that item read: folding it
+      -- again would name the pointer that goes.
+      let folded := repl.contains x.id
+      if !packed && !folded && u.tag == "array_elem_val" && u.args[0]? == some (.inst x.id) &&
           next[x.id]? == some u.id then
         if let some i := u.args[1]? then
           repl := repl.insert u.id ("ptr_elem_val", p, i); gone := gone.insert x.id
@@ -669,7 +750,7 @@ def renumber (f : RawFunc) : RawFunc := (renumberTraced f).afterDebug
 
 /-- Types whose parameter has no AIR `arg`: Zig still keeps their slot in the runtime
 function signature. Comptime parameters, in contrast, have no slot in `params`. This follows
-Zig's `Type.onePossibleValue` (0.14.1 to 0.17.0), which is null for every error set and error
+Zig's `Type.onePossibleValue` (0.14.1 to 0.17.1), which is null for every error set and error
 union: a one-name `error{A}` still has a runtime error code (L10), so its parameter has an `arg`.
 An enum has one value exactly when its integer tag has none (`u0`): a one-field `enum(u8)` does
 not. -/
@@ -892,11 +973,12 @@ partial def sinkBody (movable : RawInst → Bool) (body : Array RawInst) : Array
     -- Debug instructions do not use a value; those of `id` move with it.
     let usesId (j : RawInst) := !isDbgTag j.tag && (deepUses j).contains id
     let some q := (b.extract (p + 1) b.size).findIdx? usesId | continue
-    let between := b.extract (p + 1) (p + 1 + q)
+    -- Up to the first use, and no further than the instructions that it may pass.
+    let between := (b.extract (p + 1) (p + 1 + q)).takeWhile sinkPassable
     unless between.any (checkCond? · |>.isSome) do continue
     let dbg := between.filter fun j => isDbgTag j.tag && j.uses.contains id
     let rest := between.filter fun j => !(isDbgTag j.tag && j.uses.contains id)
-    b := b.extract 0 p ++ rest ++ #[moved] ++ dbg ++ b.extract (p + 1 + q) b.size
+    b := b.extract 0 p ++ rest ++ #[moved] ++ dbg ++ b.extract (p + 1 + between.size) b.size
   return b
 
 /-- `sinkPastChecks` (module doc). -/
@@ -906,20 +988,48 @@ def sinkPastChecks (f : RawFunc) : RawFunc :=
   let tyOf (v : Val) : Option TyId := match v with | .inst id => tys[id]? | v => v.constTy?
   { f with body := sinkBody (nullableFormation f tyOf) f.body }
 
-/-- The rewrites (module doc), retaining the actual snapshots of the final debug step. -/
-def canonicalizeTraced (f : RawFunc) : Except String RenumberTrace := do
-  let f ← versionTags f
+/-- `canonicalize`'s run on one function: the final debug step's snapshots, and the rewrites
+that fired. The certificate report names them as trusted (`trusted-Canon`, docs/air-semantics.md
+§Canonicalization). -/
+structure CanonTrace extends RenumberTrace where
+  /-- With `track`, the rewrites (module doc) whose output differs from their input in any
+  `RawFunc` field, `renumber` included: each by its function name, in pipeline order, with its
+  actual input and output. The certificate path binds a pair to a generic theorem where it can
+  (`CanonCertificate.bound`). -/
+  steps : Array (String × RawFunc × RawFunc)
+
+/-- The rewrites before `renumber` (module doc), in pipeline order, with the names
+`CanonTrace.steps` reports (`tests/roadmap/air-semantics/test_cli.py` `CANON_PASSES` lists the
+same order). The tags are checked (`checkTags`) and the references validated before the first
+and again before `renumber`. -/
+def rewrites : Array (String × (RawFunc → Except String RawFunc)) := #[
+  ("laneElemPtrs", pure ∘ laneElemPtrs), ("versionTags", pure ∘ versionTags),
+  ("boolOps", pure ∘ boolOps), ("argRanks", argRanks), ("errTraces", errTraces),
+  ("dropDeadAllocPlaceholders", pure ∘ dropDeadAllocPlaceholders),
+  ("dropDeadRuntimeLanePtrs", pure ∘ dropDeadRuntimeLanePtrs),
+  ("forwardReadOnlyCopies", pure ∘ forwardReadOnlyCopies), ("itemReads", pure ∘ itemReads),
+  ("dropTrueChecks", pure ∘ dropTrueChecks), ("sinkPastChecks", pure ∘ sinkPastChecks)]
+
+/-- The rewrites (module doc), retaining the actual snapshots of the final debug step and, with
+`track`, the rewrites that fired. A rewrite is compared as a whole `RawFunc`, so any change it
+makes counts; without `track` (the ordinary path) nothing is compared and `steps` is empty. -/
+def canonicalizeTraced (f : RawFunc) (track : Bool) : Except String CanonTrace := do
+  let step (s : RawFunc × Array (String × RawFunc × RawFunc))
+      (r : String × (RawFunc → Except String RawFunc)) :
+      Except String (RawFunc × Array (String × RawFunc × RawFunc)) := do
+    let g ← r.2 s.1
+    pure (g, if track && g != s.1 then s.2.push (r.1, s.1, g) else s.2)
+  checkTags f
   validateRefs f
-  let f ← argRanks f
-  let f ← errTraces f
-  let f := dropTrueChecks (itemReads (forwardReadOnlyCopies
-    (dropDeadRuntimeLanePtrs (dropDeadAllocPlaceholders f))))
-  let f := sinkPastChecks f
+  let (f, steps) ← rewrites.foldlM step (f, #[])
   validateRefs f
-  pure (renumberTraced f)
+  let trace := renumberTraced f
+  pure { toRenumberTrace := trace,
+         steps := if track && trace.afterDebug != f then steps.push ("renumber", f, trace.afterDebug)
+           else steps }
 
 /-- The ordinary and certificate paths share the complete canonicalization pipeline. -/
 def canonicalize (f : RawFunc) : Except String RawFunc := do
-  return (← canonicalizeTraced f).afterDebug
+  return (← canonicalizeTraced f (track := false)).afterDebug
 
 end Air2Lean.Raw

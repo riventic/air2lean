@@ -1,0 +1,629 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...7.2-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.17.1",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "export_stage": "analyzed-air"
+ },
+ "name": "atomics.valueFetch",
+ "module": "root",
+ "src": {
+  "file": "atomics.zig",
+  "module": "atomics",
+  "decl_line": 66
+ },
+ "params": [
+  0,
+  0
+ ],
+ "noalias": [],
+ "ret": 0,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 0,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 13
+  },
+  {
+   "id": 3,
+   "tag": "dbg_inline_block",
+   "ty": 1,
+   "src": {
+    "file": "atomic.zig",
+    "module": "std",
+    "decl_line": 24
+   },
+   "body": [
+    {
+     "id": 4,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 2,
+       "ptr": {
+        "global": 0,
+        "off": 0
+       }
+      }
+     ],
+     "name": "self"
+    },
+    {
+     "id": 5,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "inst": 0
+      }
+     ],
+     "name": "value"
+    },
+    {
+     "id": 6,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 3,
+       "enum": "5"
+      }
+     ],
+     "name": "order"
+    },
+    {
+     "id": 7,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 34
+    },
+    {
+     "id": 8,
+     "tag": "atomic_store_seq_cst",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 4,
+       "ptr": {
+        "global": 0,
+        "off": 0
+       }
+      },
+      {
+       "inst": 0
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "tag": "br",
+     "ty": 5,
+     "target": 3,
+     "args": [
+      {
+       "ty": 1,
+       "val": "{}"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 3,
+   "column": 20
+  },
+  {
+   "id": 11,
+   "tag": "dbg_inline_block",
+   "ty": 0,
+   "src": {
+    "file": "atomic.zig",
+    "module": "std",
+    "decl_line": 52
+   },
+   "body": [
+    {
+     "id": 12,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 2,
+       "ptr": {
+        "global": 0,
+        "off": 0
+       }
+      }
+     ],
+     "name": "self"
+    },
+    {
+     "id": 13,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "inst": 1
+      }
+     ],
+     "name": "operand"
+    },
+    {
+     "id": 14,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 3,
+       "enum": "1"
+      }
+     ],
+     "name": "order"
+    },
+    {
+     "id": 15,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 39
+    },
+    {
+     "id": 16,
+     "tag": "atomic_rmw",
+     "ty": 0,
+     "args": [
+      {
+       "ty": 4,
+       "ptr": {
+        "global": 0,
+        "off": 0
+       }
+      },
+      {
+       "inst": 1
+      }
+     ],
+     "op": "Add",
+     "order": "monotonic"
+    },
+    {
+     "id": 17,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 13
+    },
+    {
+     "id": 18,
+     "tag": "br",
+     "ty": 5,
+     "target": 11,
+     "args": [
+      {
+       "inst": 16
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 4,
+   "column": 23
+  },
+  {
+   "id": 20,
+   "tag": "dbg_inline_block",
+   "ty": 0,
+   "src": {
+    "file": "atomic.zig",
+    "module": "std",
+    "decl_line": 56
+   },
+   "body": [
+    {
+     "id": 21,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 2,
+       "ptr": {
+        "global": 0,
+        "off": 0
+       }
+      }
+     ],
+     "name": "self"
+    },
+    {
+     "id": 22,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 0,
+       "val": "1"
+      }
+     ],
+     "name": "operand"
+    },
+    {
+     "id": 23,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 3,
+       "enum": "3"
+      }
+     ],
+     "name": "order"
+    },
+    {
+     "id": 24,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 39
+    },
+    {
+     "id": 25,
+     "tag": "atomic_rmw",
+     "ty": 0,
+     "args": [
+      {
+       "ty": 4,
+       "ptr": {
+        "global": 0,
+        "off": 0
+       }
+      },
+      {
+       "ty": 0,
+       "val": "1"
+      }
+     ],
+     "op": "Sub",
+     "order": "release"
+    },
+    {
+     "id": 26,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 13
+    },
+    {
+     "id": 27,
+     "tag": "br",
+     "ty": 5,
+     "target": 20,
+     "args": [
+      {
+       "inst": 25
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 28,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 4,
+   "column": 47
+  },
+  {
+   "id": 29,
+   "tag": "dbg_inline_block",
+   "ty": 0,
+   "src": {
+    "file": "atomic.zig",
+    "module": "std",
+    "decl_line": 20
+   },
+   "body": [
+    {
+     "id": 30,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 6,
+       "ptr": {
+        "global": 0,
+        "off": 0
+       }
+      }
+     ],
+     "name": "self"
+    },
+    {
+     "id": 31,
+     "tag": "dbg_arg_inline",
+     "ty": 1,
+     "args": [
+      {
+       "ty": 3,
+       "enum": "2"
+      }
+     ],
+     "name": "order"
+    },
+    {
+     "id": 32,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 40
+    },
+    {
+     "id": 33,
+     "tag": "atomic_load",
+     "ty": 0,
+     "args": [
+      {
+       "ty": 7,
+       "ptr": {
+        "global": 0,
+        "off": 0
+       }
+      }
+     ],
+     "order": "acquire"
+    },
+    {
+     "id": 34,
+     "tag": "dbg_stmt",
+     "ty": 1,
+     "line": 2,
+     "column": 13
+    },
+    {
+     "id": 35,
+     "tag": "br",
+     "ty": 5,
+     "target": 29,
+     "args": [
+      {
+       "inst": 33
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 36,
+   "tag": "add_wrap",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 20
+    },
+    {
+     "inst": 29
+    }
+   ]
+  },
+  {
+   "id": 37,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 38,
+   "tag": "ret_safe",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 36
+    }
+   ]
+  }
+ ],
+ "globals": [
+  {
+   "name": "atomics.av",
+   "module": "root",
+   "ty": 8,
+   "const": false,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 8,
+    "elems": [
+     {
+      "ty": 0,
+      "val": "0"
+     }
+    ]
+   }
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 8,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "lang.AtomicOrder",
+   "module": "std",
+   "tag": 9,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "unordered",
+     "value": "0"
+    },
+    {
+     "name": "monotonic",
+     "value": "1"
+    },
+    {
+     "name": "acquire",
+     "value": "2"
+    },
+    {
+     "name": "release",
+     "value": "3"
+    },
+    {
+     "name": "acq_rel",
+     "value": "4"
+    },
+    {
+     "name": "seq_cst",
+     "value": "5"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 8,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 0,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(usize)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 0,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 3,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ]
+}

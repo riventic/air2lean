@@ -14,8 +14,9 @@ Shared by `Check.lean` and `Emit.lean` (`docs/generated-code.md` §Memory):
   child type. A place whose `alloc` does not escape stays a `Locals` field.
 * An `alloc` **escapes** if one of its places is used other than as the pointer operand of
   `load`, `store`, `struct_field_ptr`, `field_parent_ptr`, `ptr_slice_len_ptr`, `ptr_slice_ptr_ptr`, `bitcast`,
-  `set_union_tag`, `ret_load`, an atomic op, or in `dbg`. An escaping `alloc` is a stack block in
+  `set_union_tag`, `ret_load`, or in `dbg`. An escaping `alloc` is a stack block in
   memory. A cast to a different pointee also escapes: its loads and stores reinterpret bytes.
+  So does the place of an atomic access (`atomicPlaces`): the model's atomic ops act on memory.
   A place passed to `Thread.spawn` escapes (it is not in this list), so a variable shared
   with a spawned thread is a memory block subject to the race check (`ZigLean/Mem/Thread.lean`).
   A store of a partly `undefined` constant to a place also escapes: a `Locals` field has no
@@ -25,18 +26,27 @@ Shared by `Check.lean` and `Emit.lean` (`docs/generated-code.md` §Memory):
   `byteLocalOk`, else it escapes.
 * A function is **pure** if no parameter and not the return type contains a pointer (a top-level
   `[]const T` parameter with a pointer-free `T` is allowed), no `alloc` escapes, it has no
-  pointer constant, no integer-to-pointer `bitcast` (`@ptrFromInt`) and no memory op (`memoryOp`, which includes a call to the allocator model),
+  pointer constant, no pointer value (`Func.ptrValueAt`: an instruction of pointer or optional
+  pointer type that is not a place, e.g. `@ptrFromInt` or a pointer field read out of a union)
+  and no memory op (`memoryOp`, which includes a call to the allocator model),
   and it calls only pure functions. Every other function **uses memory**.
 -/
 
 namespace Air2Lean
 
 mutual
-partial def flattenInst (acc : Array Inst) (i : Inst) : Array Inst :=
+def flattenInst (acc : Array Inst) (i : Inst) : Array Inst :=
   flattenOp (acc.push i) i.op
+termination_by sizeOf i
+decreasing_by cases i; simp; omega
 
-partial def flattenOp (acc : Array Inst) (op : Op) : Array Inst :=
-  op.effects.control.bodies.foldl (fun acc body => body.foldl flattenInst acc) acc
+def flattenOp (acc : Array Inst) (op : Op) : Array Inst :=
+  op.effects.control.bodies.attach.foldl (fun acc body =>
+    body.val.attach.foldl (fun acc inst => flattenInst acc inst.val) acc) acc
+termination_by sizeOf op
+decreasing_by
+  exact Nat.lt_trans (Array.sizeOf_lt_of_mem inst.property)
+    (Op.controlBody_size_lt op body.property)
 end
 
 def Func.allInsts (f : Func) : Array Inst := f.body.foldl flattenInst #[]
@@ -52,6 +62,30 @@ def placeRoots (insts : Array Inst) : Array (InstId × InstId) :=
     | .fieldPtr b _ | .fieldParentPtr b _ | .bitcast _ b | .sliceFieldPtr _ b => match root? b with
       | some r => acc.push (i.id, r)
       | none => acc
+    | _ => acc
+
+/-- The pointee type of the pointer-typed instruction `id` of `insts`. -/
+def instPtrChild? (types : Array Ty) (insts : Array Inst) (id : InstId) : Option TyId :=
+  ((insts.find? (·.id == id)).map (·.ty)).bind fun (t : TyId) => match types[t]? with
+    | some (.ptr _ _ c) => some c
+    | _ => none
+
+/-- The instruction `b` of `insts` is a pointer to an `extern` or `packed` union (a union
+without a tag). -/
+def ptrToRawUnion (types : Array Ty) (insts : Array Inst) (b : InstId) : Bool :=
+  (instPtrChild? types insts b).any (types[·]? matches some (.union _ _ none _))
+
+/-- The pointers of `insts` into a field of an `extern` or `packed` union: a field pointer of a
+pointer to such a union, and every field pointer, `bitcast` and `field_parent_ptr` of one. A
+`Locals` field holds such a union as its bytes (`ZigLean/Union.lean`), so only a whole field
+is a place; a place inside a field makes its `alloc` escape (`usesEscapingAllocs`). -/
+def rawFieldPtrs (types : Array Ty) (insts : Array Inst) : Array InstId :=
+  insts.foldl (init := #[]) fun acc i =>
+    match i.op with
+    | .fieldPtr (.inst b) _ =>
+      if acc.contains b || ptrToRawUnion types insts b then acc.push i.id else acc
+    | .fieldParentPtr (.inst b) _ | .bitcast _ (.inst b) =>
+      if acc.contains b then acc.push i.id else acc
     | _ => acc
 
 /-- Typed provenance for a local projection. Slice fields cannot be undone by
@@ -121,17 +155,30 @@ def valueOperands (op : Op) : Array Val := op.effects.values
 /-- The pointer operands that `valueOperands` leaves out (`Effects.places`). -/
 def ptrOperands (op : Op) : Array Val := op.effects.places
 
+/-- The pointer operands of `op`'s atomic accesses (`Access.atomic`). The model's atomic ops
+(`Zig.atomicRmwC`, …) act on memory only; a `Locals` field has no atomic form, so such a place
+makes its `alloc` escape (`usesEscapingAllocs`). Read off the effects table, so every atomic op
+the classifier knows is covered. -/
+def atomicPlaces (op : Op) : Array Val :=
+  op.effects.access.filterMap fun (p, a) => if a matches .atomic then some p else none
+
+/-- `v` is or contains an `undefined` whose type `admit` does not admit. -/
+def Val.hasUndefExcept (admit : TyId → Bool) (v : Val) : Bool :=
+  match v with
+  | .undef t => !admit t
+  | .agg _ elems => elems.attach.any fun ⟨e, _⟩ => e.hasUndefExcept admit
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => v.hasUndefExcept admit
+  | .sliceConst _ p l => p.hasUndefExcept admit || l.hasUndefExcept admit
+  | _ => false
+termination_by sizeOf v
+decreasing_by all_goals simp_wf; decreasing_trivial
+
 /-- An `undefined` strictly below the root of a constant. Emission would read it as a typed
 default (`0`, `false`), so a partly undefined global initializer fails closed. -/
-partial def Val.hasNestedUndef (v : Val) : Bool :=
-  let undefOrNested (v : Val) : Bool := match v with
-    | .undef _ => true
-    | v => v.hasNestedUndef
+def Val.hasNestedUndef (v : Val) : Bool :=
   match v with
-  | .agg _ elems => elems.any undefOrNested
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => undefOrNested v
-  | .sliceConst _ p l => undefOrNested p || undefOrNested l
-  | _ => false
+  | .undef _ => false
+  | _ => v.hasUndefExcept (fun _ => false)
 
 /-- The type and byte offset of each of the `n` items or fields of a constant of type `tid`: an
 array, a non-`packed` struct or a tuple, from the exporter's sizes and field offsets; `none` for
@@ -180,6 +227,12 @@ def floatFmtOfWidth? : Nat → Option Zig.FloatFmt
   | 128 => some .f128
   | _ => none
 
+/-- A float constant of width `w` with bits `bits` is a NaN (any payload, quiet or signaling). -/
+def floatBitsNaN (w bits : Nat) : Bool :=
+  match floatFmtOfWidth? w with
+  | some fmt => (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN
+  | none => false
+
 /-- The NaN float constants in the constant `v`: the byte offset (from `base`), bit width and
 bits of each, each at the type the constant carries. A float's memory encoding leaves a NaN's
 bits undefined (`Zig.Float.detMask`, `ZigLean/Mem/Enc.lean`), because the model's NaN results
@@ -194,12 +247,7 @@ partial def nanConstParts (types : Array Ty) (layouts : Array Layout) (v : Val) 
   match v with
   | .float ty bits =>
     match types[ty]? with
-    | some (.float w) =>
-      match floatFmtOfWidth? w with
-      | some fmt =>
-        if (Zig.Float.ofBits (BitVec.ofNat fmt.width bits) : Zig.Float fmt).isNaN then
-          #[(base, w, bits)] else #[]
-      | none => #[]
+    | some (.float w) => if floatBitsNaN w bits then #[(base, w, bits)] else #[]
     | _ => #[]
   | .agg ty elems =>
     match aggParts? types layouts ty elems.size with
@@ -212,16 +260,23 @@ partial def nanConstParts (types : Array Ty) (layouts : Array Layout) (v : Val) 
 /-- The `alloc`s of `f` that escape by their uses. A store of a partly `undefined` constant to a
 place makes its `alloc` escape: memory holds the undefined parts as undefined bytes
 (`undefByteRanges`). So does a store of `undefined` through a bit-pointer: memory holds the
-field's undefined bits (`Zig.storeUndefBits`), a `Locals` field has none. -/
+field's undefined bits (`Zig.storeUndefBits`), a `Locals` field has none. So does the place of
+an atomic access (`atomicPlaces`; Q01: `@atomicRmw(u32, &x, …)` on a local `x` reached the
+emitter's `unbound inst` placeholder). So does a place inside a field of an `extern` or `packed`
+union (`rawFieldPtrs`): a write there changes only the bytes (or bits) it covers, which memory
+holds and a `Locals` union field, decoded and written whole, does not
+(docs/architecture-audit/2026-12-17-union-field-write-default.md). -/
 def usesEscapingAllocs (f : Func) : Array InstId :=
   let insts := f.allInsts
   let roots := placeRoots insts
+  let raw := rawFieldPtrs f.types insts
   let bitPtr (p : Val) : Bool := match p with
     | .inst id => ((insts.find? (·.id == id)).bind (f.layouts[·.ty]?) |>.map (·.hostSize)).getD 0 != 0
     | _ => false
   insts.foldl (init := #[]) fun acc i =>
-    let operands := valueOperands i.op ++ match i.op with
+    let operands := valueOperands i.op ++ atomicPlaces i.op ++ match i.op with
       | .store p v => if v.hasNestedUndef || (v matches .undef _) && bitPtr p then #[p] else #[]
+      | .fieldPtr p@(.inst b) _ => if raw.contains b then #[p] else #[]
       | .bitcast _ v@(.inst id) =>
         match insts.find? (·.id == id) with
         | some source => if samePointee f.types source.ty i.ty then #[] else #[v]
@@ -276,13 +331,22 @@ def packedFieldBit (types : Array Ty) (fields : Array (String × TyId)) (idx : N
 
 /-- The type `id` contains a pointer (a slice too), through struct, tuple, union and array
 fields, optionals and error unions. -/
-partial def hasPtr (types : Array Ty) (id : TyId) : Bool :=
-  match types[id]? with
-  | some (.ptr ..) | some .allocator | some .io | some (.future _) => true
-  | some (.array _ c _) | some (.optional c) | some (.errorUnion _ c) => hasPtr types c
-  | some (.struct _ _ fs) | some (.union _ _ _ fs) => fs.any (hasPtr types ·.2)
-  | some (.tuple fs) => fs.any (hasPtr types)
-  | _ => false
+def hasPtr (types : Array Ty) (id : TyId) : Bool :=
+  let rec visit : Nat → List TyId → TyId → Bool
+    | 0, _, _ => false
+    | depth + 1, seen, id =>
+      if seen.contains id then false else
+      let seen := id :: seen
+      match types[id]? with
+      | some (.ptr ..) | some .allocator | some .io | some .ioGroup | some (.future _) => true
+      | some (.array _ c _) | some (.optional c) | some (.errorUnion _ c) => visit depth seen c
+      | some (.struct _ _ fs) | some (.union _ _ _ fs) => fs.any (fun (_, c) => visit depth seen c)
+      | some (.tuple fs) => fs.any (visit depth seen)
+      | _ => false
+  -- A path expands at most `types.size` distinct type IDs before a repeat or absent ID;
+  -- the extra step processes that endpoint too. Keep the original short-circuit order,
+  -- without scanning unrelated types or treating a cycle as an invented pointer fact.
+  visit (types.size + 1) [] id
 
 /-- A parameter that a pure function can have: pointer-free, or a top-level `[]const T` with a
 pointer-free `T`. -/
@@ -295,8 +359,15 @@ def pureParam (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool :=
   | _ => !hasPtr types id
 
 /-- The instruction list of `body` and of each nested body. -/
-partial def bodyLists (body : Array Inst) : Array (Array Inst) :=
-  #[body] ++ body.flatMap fun i => i.op.effects.control.bodies.flatMap bodyLists
+def bodyLists (body : Array Inst) : Array (Array Inst) :=
+  #[body] ++ body.attach.flatMap fun i =>
+    i.val.op.effects.control.bodies.attach.flatMap fun nested => bodyLists nested.val
+termination_by sizeOf body
+decreasing_by
+  have hi := Array.sizeOf_lt_of_mem i.property
+  have hn := Op.controlBody_size_lt i.val.op nested.property
+  have hop : sizeOf i.val.op < sizeOf i.val := by cases i.val; simp; omega
+  omega
 
 /-- Every operand of `op` that can be a place: the value operands, the pointer operands and the
 places that an asm output writes. -/
@@ -308,6 +379,58 @@ def placeOperands (op : Op) : Array Val :=
 def placesOf (roots : Array (InstId × InstId)) (a : InstId) : Array InstId :=
   roots.filterMap fun (p, r) => if r == a then some p else none
 
+/-- `v` refers to the instruction `a`. -/
+def Val.isInst (a : InstId) : Val → Bool
+  | .inst id => id == a
+  | _ => false
+
+/-- `v` refers to one of the instructions `ids`. -/
+def Val.instIn (ids : Array InstId) : Val → Bool
+  | .inst id => ids.contains id
+  | _ => false
+
+/-- `v` is a wholly `undefined` value. -/
+def Val.isUndef : Val → Bool
+  | .undef _ => true
+  | _ => false
+
+def Op.isAlloc : Op → Bool
+  | .alloc => true
+  | _ => false
+
+def Op.isArg : Op → Bool
+  | .arg _ => true
+  | _ => false
+
+def Op.isDbg : Op → Bool
+  | .dbg .. => true
+  | _ => false
+
+/-- A store of a wholly `undefined` value. -/
+def Op.isUndefStore : Op → Bool
+  | .store _ (.undef _) => true
+  | _ => false
+
+/-- `j` (or a body inside it) can jump to a block or loop that encloses `j`. -/
+def Inst.leavesBody (j : Inst) : Bool :=
+  let inner := flattenInst #[] j
+  inner.any fun x => x.op.effects.control.jumpTarget?.any fun t => !inner.any (·.id == t)
+
+/-- `j` (or a body inside it) has one of the places `ps` as an operand, `dbg` aside. -/
+def Inst.usesPlaceOf (ps : Array InstId) (j : Inst) : Bool :=
+  (flattenInst #[] j).any fun x => !x.op.isDbg && (placeOperands x.op).any (·.instIn ps)
+
+/-- `j` writes the whole local `a` (with the places `ps`) with a defined value: a `store` of a
+value with no `undefined` part, or an output-only `=` asm output whose inputs read no place of
+`a`. -/
+def Inst.overwritesLocal (ps : Array InstId) (a : InstId) (j : Inst) : Bool :=
+  match j.op with
+  | .store p v => p.isInst a && !v.isUndef && !v.hasNestedUndef
+  | .asm _ _ _ outputs inputs =>
+    outputs.any (fun o => o.ref.any (·.isInst a) && o.constraint.startsWith "=") &&
+      !inputs.any (·.ref.any (·.instIn ps))
+  | _ => false
+
 /-- The stores of a wholly `undefined` value to an `alloc` itself that no read can observe: the
 next instruction of the same body that uses a place of the `alloc` (`dbg` aside) writes the
 whole local with a defined value (a `store`, or an output-only `=` asm output), and no
@@ -315,41 +438,21 @@ instruction before it can leave the body to an enclosing block or loop (`br`, `r
 dispatch), which could reach a read past the write. -/
 def deadUndefStores (f : Func) : Array InstId :=
   let insts := f.allInsts
-  -- `j` (or a body inside it) can jump to a block or loop that encloses `j`.
-  let leaves (j : Inst) : Bool :=
-    let inner := flattenInst #[] j
-    inner.any fun x => match x.op.effects.control.jumpTarget? with
-      | some t => !inner.any (·.id == t)
-      | none => false
   let roots := placeRoots insts
   (bodyLists f.body).foldl (init := #[]) fun acc body =>
     body.zipIdx.foldl (init := acc) fun acc (i, k) => match i.op with
       | .store (.inst a) (.undef _) =>
-        if !insts.any (fun j => j.id == a && j.op matches .alloc) then acc else
+        if !insts.any (fun j => j.id == a && j.op.isAlloc) then acc else
         let ps := placesOf roots a
-        let usesA (j : Inst) : Bool := (flattenInst #[] j).any fun x => match x.op with
-          | .dbg .. => false
-          | op => (placeOperands op).any fun v => match v with
-            | .inst id => ps.contains id
-            | _ => false
-        let overwrites (j : Inst) : Bool := match j.op with
-          | .store (.inst p) v => p == a && !(v matches .undef _) && !v.hasNestedUndef
-          | .asm _ _ _ outputs inputs =>
-            outputs.any (fun o => o.ref == some (.inst a) && o.constraint.startsWith "=") &&
-              !inputs.any fun o => match o.ref with
-                | some (.inst id) => ps.contains id
-                | _ => false
-          | _ => false
-        match (body.extract (k + 1) body.size).find? (fun j => usesA j || leaves j) with
-        | some j => if overwrites j then acc.push i.id else acc
-        | none => acc
+        let next := (body.extract (k + 1) body.size).find? fun j => j.usesPlaceOf ps || j.leavesBody
+        if next.any (·.overwritesLocal ps a) then acc.push i.id else acc
       | _ => acc
 
 /-- The `alloc`s that receive a store of a wholly `undefined` value that a read can observe
 (not `deadUndefStores`), through any of their places. -/
 def undefAllocs (f : Func) : Array InstId :=
   let insts := f.allInsts
-  if !insts.any (fun i => i.op matches .store _ (.undef _)) then #[] else
+  if !insts.any (·.op.isUndefStore) then #[] else
   let roots := placeRoots insts
   let dead := deadUndefStores f
   insts.foldl (init := #[]) fun acc i => match i.op with
@@ -369,28 +472,27 @@ def structFieldOffset? (types : Array Ty) (layouts : Array Layout) (tid : TyId) 
   if offsets.size != fields.size then none
   offsets[idx]?
 
+/-- The instruction `i` of `insts` uses the places `ps` only as a byte local's (`byteLocalOk`):
+as the pointer of a `load` or `store`, of a field pointer of a non-`packed` struct, or in
+`dbg`. -/
+def byteLocalUseOk (f : Func) (insts : Array Inst) (ps : Array InstId) (i : Inst) : Bool :=
+  if !(placeOperands i.op).any (·.instIn ps) then true else
+  match i.op with
+  | .load p => p.instIn ps
+  | .store p v => p.instIn ps && !v.instIn ps
+  | .fieldPtr p@(.inst b) idx =>
+    p.instIn ps && (f.layouts[i.ty]?.map (·.hostSize)).getD 0 == 0 &&
+      ((instPtrChild? f.types insts b).bind (structFieldOffset? f.types f.layouts · idx)).isSome
+  | .dbg .. => true
+  | _ => false
+
 /-- The `alloc` `a` can be a byte local (`Zig.Bytes`): its type has no pointer, and each of its
 places is the `alloc` or a field pointer of a non-`packed` struct, used only by `load`, `store`
 (as the pointer), `struct_field_ptr` and `dbg`. -/
 def byteLocalOk (f : Func) (insts : Array Inst) (roots : Array (InstId × InstId)) (a : InstId) :
     Bool :=
   let ps := placesOf roots a
-  let isP (v : Val) : Bool := match v with | .inst id => ps.contains id | _ => false
-  let tyOf (id : InstId) : Option TyId := (insts.find? (·.id == id)).map (·.ty)
-  let child (id : InstId) : Option TyId := (tyOf id).bind fun t => match f.types[t]? with
-    | some (.ptr _ _ c) => some c
-    | _ => none
-  (child a).any (!hasPtr f.types ·) &&
-  insts.all fun i =>
-    if !(placeOperands i.op).any isP then true else
-    match i.op with
-    | .load p => isP p
-    | .store p v => isP p && !isP v
-    | .fieldPtr p@(.inst b) idx =>
-      isP p && (f.layouts[i.ty]?.map (·.hostSize)).getD 0 == 0 &&
-        ((child b).bind (structFieldOffset? f.types f.layouts · idx)).isSome
-    | .dbg .. => true
-    | _ => false
+  (instPtrChild? f.types insts a).any (!hasPtr f.types ·) && insts.all (byteLocalUseOk f insts ps)
 
 /-- The byte locals of `f`: the `undefAllocs` that do not escape by their uses and are
 `byteLocalOk`. Each is a `Locals` field of type `Zig.Bytes T`. -/
@@ -435,21 +537,14 @@ depends on `--allocator-model` (`modelledStdFn`). -/
 def memoryOp (op : Op) (mode : AllocatorModel := .std) : Bool := (op.effectsIn mode).memoryOnly
 
 /-- A constant that points into memory. -/
-partial def Val.pointsToMem (v : Val) : Bool :=
+def Val.pointsToMem (v : Val) : Bool :=
   match v with
   | .ptrConst .. | .ptrNull .. | .ptrOther .. | .ptrInt .. | .sliceConst .. => true
-  | .agg _ elems => elems.any Val.pointsToMem
+  | .agg _ elems => elems.attach.any fun ⟨e, _⟩ => e.pointsToMem
   | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => v.pointsToMem
   | _ => false
-
-/-- `v` is or contains an `undefined` whose type `admit` does not admit. -/
-partial def Val.hasUndefExcept (admit : TyId → Bool) (v : Val) : Bool :=
-  match v with
-  | .undef t => !admit t
-  | .agg _ elems => elems.any (Val.hasUndefExcept admit)
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => v.hasUndefExcept admit
-  | .sliceConst _ p l => p.hasUndefExcept admit || l.hasUndefExcept admit
-  | _ => false
+termination_by sizeOf v
+decreasing_by all_goals simp_wf; decreasing_trivial
 
 /-- `--allocator-model translated`: an `undefined` operand of type `t` is an arbitrary
 non-dereferenceable pointer (`Zig.undefPtr`, an oracle read): `t` is a single/many-item
@@ -458,35 +553,48 @@ def Func.admitsUndefPtr (f : Func) (t : TyId) : Bool :=
   f.allocatorModel == .translated &&
     (match f.types[t]? with | some (.ptr "one" ..) | some (.ptr "many" ..) => true | _ => false)
 
-/-- `f` uses memory by itself, not counting its calls. -/
+/-- A pointer or optional pointer type: `Zig.Ptr` or `Option Zig.Ptr` in the model; a slice
+(`Zig.Slice`) too. -/
+def ptrValueTy (types : Array Ty) (t : TyId) : Bool :=
+  match types[t]? with
+  | some (.ptr ..) => true
+  | some (.optional c) => match types[c]? with | some (.ptr ..) => true | _ => false
+  | _ => false
+
+/-- The instruction `i` of `f` yields a **pointer value**: its type is a pointer or optional
+pointer (`ptrValueTy`) and it is neither a place (`roots`: `placeRoots`) nor a parameter (whose
+type `pureParam` classifies). Every operation on a pointer value reads `Zig.Mem` (its address
+`Zig.ptrAddr`, a comparison `Zig.ptrEqAddr`, a null test `Zig.ptrIsNull`, a projection
+`Zig.ptrProject`, an access `Zig.load`/`Zig.store`, an alignment check), so this is the one
+reason for every such emission (`FCtx.isPtr` in `Emit.lean`), whatever produced the value: a
+pointer field read out of a union, struct, array or optional, a cast, `@ptrFromInt`, a call. -/
+def Func.ptrValueAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) : Bool :=
+  ptrValueTy f.types i.ty && !i.op.isArg && !roots.any (·.1 == i.id)
+
+/-- The instruction `i` of `f` (`roots`: its places, `placeRoots`) uses memory by itself. -/
+def Func.usesMemoryAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) : Bool :=
+  let values := valueOperands i.op
+  memoryOp i.op f.allocatorModel || i.op.isDeviceAsm f.dialect.arch ||
+  i.op.isMemAsm f.dialect.arch ||
+  values.any Val.pointsToMem ||
+  -- An admitted `undefined` pointer operand reads the oracle in `Zig.Mem` (`Zig.undefPtr`);
+  -- `checkUndefOperands` admits it as a pointer operand too.
+  (values ++ ptrOperands i.op).any (Val.hasUndefExcept (!f.admitsUndefPtr ·)) ||
+  -- A pointer value (`@ptrFromInt` resolves its address against the memory's blocks,
+  -- `Zig.ptrFromAddr`).
+  f.ptrValueAt roots i ||
+  -- A nullable (C/allowzero) pointer needs address observations also where it is a place,
+  -- which `ptrValueAt` does not count.
+  nullablePtrTy f.types f.layouts i.ty ||
+  -- A place operand that is a pointer constant is memory, not a local.
+  i.op.effects.places.any Val.pointsToMem
+
+/-- `f` uses memory by itself, not counting its calls. A C-ABI conversion at a bound extern call
+(`Func.abiCalls`) reads addresses and bytes (`Zig.abiPtrCheck`). -/
 def Func.usesMemoryLocally (f : Func) : Bool :=
   let insts := f.allInsts
-  -- A pointer or optional pointer type.
-  let ptrLike (t : Option TyId) : Bool := match t.bind (f.types[·]?) with
-    | some (.ptr ..) => true
-    | some (.optional c) => match f.types[c]? with | some (.ptr ..) => true | _ => false
-    | _ => false
-  let tyOf (v : Val) : Option TyId := match v with
-    | .inst id => (insts.find? (·.id == id)).map (·.ty)
-    | v => v.constTy?
   !f.params.all (pureParam f.types f.layouts) || hasPtr f.types f.ret || !(escapingAllocs f).isEmpty ||
-    insts.any fun i =>
-      let values := valueOperands i.op
-      memoryOp i.op f.allocatorModel || i.op.isDeviceAsm f.dialect.arch ||
-      i.op.isMemAsm f.dialect.arch ||
-      values.any Val.pointsToMem ||
-      -- An admitted `undefined` pointer operand reads the oracle in `Zig.Mem` (`Zig.undefPtr`);
-      -- `checkUndefOperands` admits it as a pointer operand too.
-      (values ++ ptrOperands i.op).any (Val.hasUndefExcept (!f.admitsUndefPtr ·)) ||
-      -- `@ptrFromInt` resolves the address against the memory's blocks (`Zig.ptrFromAddr`).
-      (match i.op with
-       | .bitcast _ a => ptrLike (some i.ty) && !ptrLike (tyOf a)
-       | _ => false) ||
-      -- Nullable pointer temporaries need address observations even with no pointer
-      -- parameters, no dereference and an integer/bool return.
-      nullablePtrTy f.types f.layouts i.ty ||
-      -- A place operand that is a pointer constant is memory, not a local.
-      i.op.effects.places.any Val.pointsToMem
+    !f.abiCalls.isEmpty || insts.any (f.usesMemoryAt (placeRoots insts))
 
 /-- Is `id`'s value read anywhere in `f`, chasing it through a block-exit `br` that only
 forwards it as the block's own value: a call to a generic/inline std function (e.g. `fetchAdd`)
@@ -556,13 +664,18 @@ def Func.callees (f : Func) (refs : Array (String × String)) : Array String :=
 
 /-- The names of the functions in `funcs` that use memory: the local reasons, then every caller
 of such a function, up to a fixpoint. -/
-partial def memoryFunctions (funcs : Array Func) (externalMemory : Array String := #[]) : Array String :=
+def memoryFunctions (funcs : Array Func) (externalMemory : Array String := #[]) : Array String := Id.run do
   let refs := fnRefs funcs
-  let rec go (mem : Array String) : Array String :=
+  let mut mem := externalMemory ++ funcs.filterMap fun f =>
+    if f.usesMemoryLocally then some f.name else none
+  -- A nonempty round adds a new source-function name. There are at most `funcs.size`
+  -- such names, so every caller in the finite graph is included after these rounds.
+  for _ in [:funcs.size] do
     let next := funcs.filterMap fun f =>
       if !mem.contains f.name && (f.callees refs).any mem.contains then some f.name else none
-    if next.isEmpty then mem else go (mem ++ next)
-  go (externalMemory ++ funcs.filterMap fun f => if f.usesMemoryLocally then some f.name else none)
+    if next.isEmpty then return mem
+    mem := mem ++ next
+  return mem
 
 /-- `f` calls through a pointer of an open interface's function type (`Func.openFnTys`): the
 call's last arm calls the environment (`docs/interfaces.md`). -/
@@ -579,13 +692,16 @@ def Func.syncLocally (f : Func) : Bool :=
 /-- The names of the concurrent functions in `funcs` (`Zig.ConcM`): the ones with a sync op,
 then every caller of such a function, up to a fixpoint. A concurrent function also uses memory
 (`memoryOp`). -/
-partial def concFunctions (funcs : Array Func) : Array String :=
+def concFunctions (funcs : Array Func) : Array String := Id.run do
   let refs := fnRefs funcs
-  let rec go (conc : Array String) : Array String :=
+  let mut conc := funcs.filterMap fun f => if f.syncLocally then some f.name else none
+  -- The same finite caller closure as `memoryFunctions`, retaining its original order.
+  for _ in [:funcs.size] do
     let next := funcs.filterMap fun f =>
       if !conc.contains f.name && (f.callees refs).any conc.contains then some f.name else none
-    if next.isEmpty then conc else go (conc ++ next)
-  go (funcs.filterMap fun f => if f.syncLocally then some f.name else none)
+    if next.isEmpty then return conc
+    conc := conc ++ next
+  return conc
 
 /-- The names of the functions in `funcs` that reach an OS primitive whose model takes the OS
 environment (`OsFn.env`): the callers of such a primitive, then every caller of such a function

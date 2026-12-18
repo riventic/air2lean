@@ -8,6 +8,7 @@ import ZigLean.Float.Libm
 import ZigLean.Lemmas
 import ZigLean.Loop
 import ZigLean.Mem
+import ZigLean.Mem.Abi
 import ZigLean.Packed
 import ZigLean.Endian
 import ZigLean.PackedLemmas
@@ -19,6 +20,8 @@ import ZigLean.Vec
 import ZigLean.External
 import ZigLean.VersionGate
 import ZigLean.External.Callback
+import ZigLean.Isa.X86
+import ZigLean.Isa.X86Placement
 import ZigLean.Asm
 import ZigLean.Os.Mmap
 import ZigLean.Os

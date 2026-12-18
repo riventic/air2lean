@@ -19,7 +19,8 @@ variable {α : Type} [Enc α]
 /-- The message that a pointer store of `v` writes (`atomicStorePtrAt`). -/
 def storePtrMsg (m : Mem) (ord : AtomicOrder) (v : α) : Msg :=
   let cl := m.clocks[m.current]!
-  { id := m.nextMsg, bytes := Enc.encode v, clock := cl, relClock := if ord.isRel then cl else #[] }
+  { id := m.nextMsg, bytes := Enc.encode v, clock := cl, relClock := if ord.isRel then cl else #[],
+    sc := ord.isSc }
 
 /-- `atomicStorePtrAt` at place `slot` of location `li` on `m` (after `storePrep`). -/
 def storePtrM (m : Mem) (li slot : Nat) (ord : AtomicOrder) (v : α) : Mem :=
@@ -41,7 +42,7 @@ theorem atomicStorePtrAt_ok {c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr
   dsimp only at h₁
   split at h₁
   · rename_i slot hslot
-    refine ⟨slot, ha, hnr, hl, hslot, ?_⟩
+    refine ⟨slot, ha, hnr, hl, scSlots_getElem? hslot, ?_⟩
     obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
     obtain ⟨_, m₃, hi, h₃⟩ := MemM.bind_ok h₂
@@ -88,7 +89,7 @@ theorem atomicLoadPtrAt_ok {c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr}
   dsimp only at h₁
   split at h₁
   · rename_i pos hpos
-    refine ⟨pos, ha, hnr, hl, hpos, ?_⟩
+    refine ⟨pos, ha, hnr, hl, scReads_getElem? hpos, ?_⟩
     obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
     obtain ⟨_, m₃, ho, h₃⟩ := MemM.bind_ok h₂

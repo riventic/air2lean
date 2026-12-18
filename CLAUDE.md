@@ -1,7 +1,9 @@
 # CLAUDE.md
 
-Standing rules for anyone (human or agent) working on air2lean. Project scope and status live in
-[README.md](README.md), [ROADMAP.md](ROADMAP.md) and [remaining-acceptance.md](remaining-acceptance.md).
+Start with the [current goal](ROADMAP.md#current-state) and the branch handoff.
+Use `python3 scripts/register.py remaining` for the shortlist and
+`python3 scripts/register.py show ID` for one acceptance section. Read the matching
+`assurance/register/ID.md` for prior work. Avoid loading entire generated tables into context.
 
 ## Direction
 
@@ -22,7 +24,13 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
 - **General tactics over module-specific ones.** A proof about a module supplies its invariant and
   little else; the generated code is walked by general tactics and rules in the libraries
   (`ZigLean`). When a module-specific tactic seems necessary, generalize it into the library
-  instead. Module-specific tactic glue is debt to be removed.
+  instead. Module-specific tactic glue is debt to be removed. An upstream std change is then
+  absorbed by re-translation, not by editing proofs.
+- **Invariants are generated, not hand-written (P09).** Humans state the specification; an
+  untrusted generator produces invariants, loop invariants, measures and bounds, and `fsym` and the
+  kernel check them. A hand-written invariant is debt the generator removes. Hint producers are
+  offline local solvers only; no repository code goes to an external AI service
+  ([docs/invariant-synthesis.md](docs/invariant-synthesis.md), decision 4).
 - **One mechanism over special cases.** When something fails, fix the underlying model, translator
   rule or proof rule. Do not add per-case exceptions, premises or allow-lists.
 - **Soundness first.** A soundness finding outranks new features. Every finding needs a concrete
@@ -33,11 +41,19 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
 - **No weakened statements.** Do not weaken a theorem or a spec (`AllocSpec`, `FAllocSpec`, the
   sync specs) to make a proof go through. Report the exact obstruction, with a kernel-checked
   counterexample where possible.
+- **Decide yourself.** Apply these rules without waiting. Ask the maintainer only for what this
+  file reserves to them (a framework, statement or premise change, a side track) and before
+  outward-facing actions.
 
 - **Zig 0.17 first, older versions still supported.** New features, std translations, targets and
   proofs target Zig 0.17 first. Solve gaps in older versions too. An older version may be left
   partially supported only when supporting it would weaken support for another version. Then it
   rejects the construct with a clear diagnostic and is never mis-modelled.
+- **One release per minor line: the newest patch.** Each minor line in `ZigVersion.all`
+  (`Air2Lean/Air/Dialect.lean`) is supported only at its newest patch release. A new patch
+  release replaces the old one everywhere (registry, pins, compiler patch, goldens, coverage);
+  notes that date a language change stay. The translator is shared; a version only selects its
+  deltas.
 
 ## One proof framework
 
@@ -58,13 +74,14 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
 - **Extend it, never fork it.** New capability comes as library lemmas and `@[fsym]` rules.
   Do not add a new judgment (`…Triple`, `…Returns`, `…Within`, `Stops`, `Halts`, …), tactic
   (`syntax`/`macro`/`elab … : tactic`), proof template or automation, and do not add to the legacy
-  layer (`ZigLean/Sep` outside `Full/`: `Triple`, `TotalTriple`, `TTriple`, templates, `vc_gen`
-  targets), which is being migrated and deleted. If `fsym` cannot do something, stop and report
+  layer (`ZigLean/Sep` outside `Full/`: `Triple`, `TotalTriple`, `TTriple`, templates), which is
+  being migrated and deleted. If `fsym` cannot do something, stop and report
   the exact missing rule or engine feature instead of building around it.
 - **The allow-list is the gate.** `assurance/proof-framework.json` lists every judgment and
   tactic and every file that still uses the legacy layer; `scripts/proof-framework.py` (preflight,
-  so CI) fails on new entries, and the lists only shrink. Changing it needs the maintainer's
-  approval ([docs/proof-framework.md](docs/proof-framework.md)).
+  so CI) fails on new entries, and the lists only shrink. An addition carries a recorded approval:
+  the coordinator records the entries it approved (`"approved"`), and a status change needs the
+  maintainer's (`"status_approved"`; [docs/proof-framework.md](docs/proof-framework.md)).
 
 ## Coordination
 
@@ -73,9 +90,20 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
   handoff and a pushed WIP branch.
 - **Scope agents to the framework, not just to a requirement.** Every task brief names the
   framework rules above. "Make requirement X complete" never licenses new machinery.
+  Name one acceptance criterion or shared blocker, the check that demonstrates progress and
+  the stopping point. When several lanes hit the same blocker, give it one owner. Hand off
+  dependent work with a reproducer and resume when the fix is available. Report what now
+  passes on main, what remains blocked and the next check. Count ready work separately.
 - **Few branches, short-lived.** A branch merges or is closed; no stacked chains of PRs on unmerged
-  branches. Remove a worktree when its branch is merged or parked, and delete merged branches.
+  branches. Right after a merge (Workflow, step 5), without asking, remove its clean worktree (a
+  dirty one goes to its owner first) and archive its handoff.
 - **Before merging, check the diff for new judgments, tactics or legacy-layer additions.**
+- **Fresh agents over long ones.** Retire an agent at a phase end or once its context passes 400k
+  tokens; a fresh agent continues from its handoff file. Resume an agent only for a small
+  follow-up. Give routine work (tooling, docs, regeneration, searches) to a cheaper model and
+  semantics, soundness and proofs to the strongest.
+- **Never cancel or re-run CI runs** without asking the maintainer. Every actor posts from the same
+  account, and the maintainer re-runs cancelled runs on purpose.
 
 ### Working with Codex
 
@@ -116,44 +144,70 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
   safety and opt-in admissions such as `--assume-no-libc`. Claims list their premises.
 - **C goes through `zig translate-c`** and the existing pipeline. There are no C-specific runtime
   models.
-- **Upstream Zig bugs** are drafted in `docs/upstream/` and collected on our own issue board. They
-  are never filed upstream without the maintainer's decision.
+- **Upstream Zig bugs** are drafted in `docs/upstream/` and each gets a row in the table in the body
+  of our issue #131; no separate issue per bug. They are never filed upstream without the
+  maintainer's decision.
 
 ## Workflow
 
-- Run `/review` and `/simple` on every PR. Keep PRs small.
-- **Merge when green locally; CI does not block** (maintainer decision 2026-10-12). Before
-  merging: merge `main` into the PR, run `scripts/regen.sh --pr`, `scripts/preflight.sh` and every
-  CI part the PR touches locally (including x86_64-linux under Rosetta); then merge it at once
-  (`gh pr merge <N> --admin --merge`), one PR at a time. CI still runs on every PR and on `main`
-  as a warning; a red result after merge is fixed forward immediately.
+- Run `/review` and `/simple` on every PR. Keep PRs small. Use the repo's
+  [cleanup skill](.claude/skills/simple/SKILL.md) inline by default. Keep the diff in context
+  across both passes and refresh changed hunks after fixes. Report both passes and their scope.
+- **Finish ready work first.** Use a fixed main SHA for each lane. Keep ready heads in the
+  handoff with their base, checks and blockers. When a head is ready, start landing it before
+  opening another lane. If the maintainer requests a batch, freeze its member SHAs before
+  regeneration or builds. Queue later heads separately. Only fixes needed to land that set
+  reopen it. Record the new SHA and recheck affected work. Never start lanes from a moving batch.
+- **Light merge gate; CI does not block** (maintainer decisions 2026-10-12 and 2026-11-04: end
+  results over per-PR checks). Before merging:
+  1. Merge `main` into the PR.
+  2. On that merged tree, build the Lean modules the PR changes and their importers
+     ([guarded build example](docs/build-budgets.md)).
+  3. Run the PR's own unit tests and the check scripts of the fixtures it changes.
+  4. Run `scripts/preflight.sh --no-translator` once. It runs both `scripts/no-sorry.sh`
+     and `scripts/proof-framework.py`. Check the exit status.
+  5. Merge it at once with `gh pr merge <N> --admin --merge` (never a squash), one PR at a time.
+     GitHub deletes the remote branch on merge; delete the local branch only after the merge
+     succeeded.
+
+  Keep the tested revision fixed through the gate. If main moves after a pass, merge main
+  again, rebuild the touched modules and merge. A failed stage fails the run even if a later
+  command succeeds. Keep the log, report the failed stage and fix it before retrying.
+  Leave full builds, full fixture checks, native rows and regeneration to main health unless
+  the task itself requires them. Use the fixture cache unless fresh evidence such as mutation
+  kills is required.
+- **Main health run.** About every 3 hours, `scripts/preflight.sh` (full build and fixture checks)
+  and `scripts/regen.sh` run on `main`. A red result is fixed forward at once, ahead of feature
+  work, and stale generated files go into one regen PR. CI still runs on every PR and on `main` as
+  a warning.
 - Every executing CI part runs in a restricted checkout that withholds undeclared files, and the
   nightly run executes everything unrestricted (docs/ci.md#restricted-checkout).
 - **Whole-tree generated files are never committed in PRs** (`assurance/generated.json`: coverage
-  inventories, premise index, provenance manifests, pins and receipts). CI produces them on the
+  inventories, theorem inventory, premise index, provenance manifests, pins and receipts). CI produces them on the
   merged tree and publishes them on the `generated` branch (docs/ci.md#whole-tree-generated-files);
   `scripts/generated.py materialize` (or `fetch`/`regen`) puts them in a checkout.
-- Run heavy builds through `scripts/build-guard.py`. Regenerate the other generated files (theorem
-  inventory, goldens, `Gen.lean`) rather than hand-merging them.
-- After merging `main`, run `scripts/regen.sh`: it regenerates every generated file in order
-  (`--pr` skips the whole-tree files). Do not write private regeneration scripts; fix or extend
-  `scripts/regen.py` instead.
+- **Every Lean run goes through `scripts/build-guard.py`** (`lake build`, `lake env lean`, a
+  fixture check script), within its memory cap: the machines are shared. Do not kernel-evaluate a
+  large module (`decide` over a whole std allocator); check small concrete values or a symbolic
+  counterexample instead. Regenerate the other generated files (theorem inventory, goldens,
+  `Gen.lean`) rather than hand-merging them.
+- After merging `main`, run `scripts/regen.sh` (`--pr` skips whole-tree files).
+  Extend `scripts/regen.py` for missing steps. Never write private regeneration scripts.
 - **The requirement register is data.** Never hand-edit the register table, the counts or the
   acceptance sections in `ROADMAP.md` / `remaining-acceptance.md` (between `register:` markers).
   Edit `assurance/register/<ID>.md` (status, row, acceptance), then run
-  `scripts/register.py generate`. A branch that already edited the markdown converts with
-  `scripts/register.py import` (docs/ci.md#requirement-register).
+  `python3 scripts/register.py generate`. See [register conversion](docs/ci.md#requirement-register)
+  for branches with edits to generated sections.
 - On the dev Mac, set `AIR2LEAN_CAS_DIR=$HOME/.cache/air2lean/cas`: worktrees then share patched
   compilers (`scripts/zig-air.sh <version>`), Lean build outputs and AIR exports. Unset (CI), nothing
   is cached. See [docs/build-cache.md](docs/build-cache.md).
+- **Worktrees live in `.claude/worktrees/<name>`** (gitignored), never beside the repo:
+  `git worktree add .claude/worktrees/<name> -b <branch> origin/main`.
 - Start every new worktree with `scripts/worktree-init.sh [--zig <version>]`: it builds the Lean
   packages through the shared cache (only modules no worktree has built yet are compiled), the
   requested patched compilers and the generated files.
-- Run `scripts/preflight.sh` before every push: it materializes the whole-tree files and checks
-  every committed generated file CI checks for staleness, in minutes.
-- **Local first.** Every CI part can be run on the development Mac, and a PR is pushed and merged
-  only after the parts it touches are green locally. CI is never the test loop and never a
-  merge gate. Do not push to find out whether something is still red.
+- **Local first.** Every CI part can be run on the development Mac. CI is never the test loop and
+  never a merge gate. Do not push to find out whether something is still red.
 - **x86_64-linux runs locally under Rosetta.** Native x86_64-linux runs (build modes, native
   differential, harnesses) go in a `--platform linux/amd64` Docker container, which runs under
   Rosetta at near-native speed. Never copy `-z norelro` into a script: source
@@ -162,7 +216,11 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
   `qemu-x86_64` only for a binary that still fails, and record its `readelf -lW`
   ([docs/rosetta.md](docs/rosetta.md)). aarch64-linux runs go in a native `linux/arm64` container,
   and aarch64-macos runs on the host. No platform needs CI just to get a result.
-- Agents keep a handoff file in `~/.cache/air2lean/handoffs/` and use private scratch directories.
+- **Agents keep a handoff file** `~/.cache/air2lean/handoffs/<branch, / as __>.md` (goal, done
+  SHAs, running command and log, ordered next steps, findings, checks) so a fresh agent can resume
+  at any time. Rewrite it after each milestone, before a long run and at least every ~15 tool
+  calls, and commit WIP regularly. Helper scripts go in a private scratch directory, never a shared
+  one.
 
 ## Agent working style
 
@@ -170,18 +228,28 @@ Standing rules for anyone (human or agent) working on air2lean. Project scope an
   `sed -i` or heredocs. Read files with Read and search with Grep/Glob, not `cat`/`sed -n`/`grep`
   in the shell.
 - **Inner loop: build only what you changed.** While working, build the touched module
-  (`scripts/build-guard.py … lake build <Module>`) or run the one check script of the fixture.
-  Run `scripts/regen.sh --pr`, `scripts/preflight.sh` and the native/Docker rows once, before
-  merging, not after every edit.
+  under the guard or run the one check script of the fixture.
+  For shared work, assign one owner to each required full build of the same tree and target.
+  Record the job, host and log once. Avoid simultaneous full builds on multiple hosts for
+  the same result. When a job is queued, inspect admission waits before submitting more work.
+  Before merging, run the light merge gate above, not the full checks.
 - **"Full build" means `scripts/full-build.sh`** ([docs/ci.md#full-build](docs/ci.md#full-build)):
   every ZigLean/Air2Lean module, Proofs and the tests/diff libraries, under build-guard. A bare
   `lake build` builds only the default targets and leaves the full-state logic and Proofs stale.
-  Run the full build after merging `main` and before any check that elaborates Lean files with
-  `lake env lean`.
-- **No polling.** Do not loop on CI or on other agents; CI does not gate merges. Wait for a
-  background command with one `until` loop at most. Wait on a log line
+  Run it after merging `main` and before any check that elaborates Lean files with
+  `lake env lean`. The main health preflight includes this full build.
+- **No polling.** Do not loop on CI or on other agents; CI does not gate merges. Prefer one
+  background completion notification per job. Record its ID, SHA and log in the handoff.
+  For `fixture-checks.sh --logs DIR` use a fresh DIR. For a status request, read the last
+  line of `DIR/units/progress.txt` and any `FAILED` lines before opening individual logs.
+  Do independent work or yield. Read a bounded error excerpt on failure. If notifications
+  are unavailable, set a deadline and use at most one `until` loop. Wait on a log line
   (`until grep -qE "<done>|failed" <log>`), never on `pgrep -f <pattern>`: the pattern matches the
   waiting shell itself, so the loop never ends.
+- **Measure locally.** For a retrospective run `python3 -B scripts/session-usage.py SESSION.jsonl`
+  on the coordinator log. Add `--compare BASE TIP` for requirement, engine and workaround
+  counts at two commits across all contributors. Compare cache writes and output per landed
+  change separately from cache reads. Keep transcripts private.
 - **Stop only your own processes.** Many agents share this machine. Kill a process by the PID you
   started (`$!`, a recorded PID file), never by a pattern (`pkill -f …`, `killall`): a pattern
   also matches other agents' builds and wait loops.

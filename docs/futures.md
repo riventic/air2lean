@@ -1,11 +1,11 @@
-# Futures (`std.Io.Future`, Zig 0.16.0)
+# Futures (`std.Io.Future`, Zig 0.17.1 and 0.16.0)
 
 `Io.Group` support is **not** general async support. Groups are a separate model
 ([std-models.md](std-models.md) §Thread model, [spawn-failure.md](spawn-failure.md)). Futures
 are qualified separately, and only for the APIs listed here. Every other `std.Io` async,
 cancelation or I/O-operation API is rejected with a reason, or has no model.
 
-## Qualified APIs (Zig 0.16.0 only)
+## Qualified APIs (Zig 0.17.1 and 0.16.0)
 
 | Zig API | Model (`ZigLean/Conc/Future.lean`) | Notes |
 | --- | --- | --- |
@@ -14,7 +14,8 @@ cancelation or I/O-operation API is rejected with a reason, or has no model.
 | `Future(T).cancel(io)` | `Zig.cancelC` | Returns the task's result or the `error.Canceled` that the task propagated. |
 | `io.checkCancel()` | `Zig.checkCancelC` | The only cancelation point that the model delivers. |
 
-The table rows are in `Air2Lean/StdModels.lean` and are version-qualified to `0.16.0`. The
+The table rows are in `Air2Lean/StdModels.lean` and are version-qualified to `0.16.0` and
+`0.17.1` (`std.Io` has no `async` before 0.16.0). The
 translator maps `Io.Future(T)` to `Zig.Future T` (`Ty.future`). It checks the exporter's field
 offsets (`any_future` at 0, `result` at `alignUp 8 (align T)`) and the worker's signature
 against the future's result type.
@@ -34,7 +35,11 @@ against the future's result type.
 
 ## Semantics
 
-These rules follow the audited `lib/std/Io.zig` and `lib/std/Io/Threaded.zig` of 0.16.0.
+These rules follow the audited `lib/std/Io.zig` and `lib/std/Io/Threaded.zig` of 0.16.0 and
+0.17.1. `Io.Future(T)`, `Io.async` and `Io.checkCancel` are byte-identical in the two versions.
+In `Io/Threaded.zig`, `async`, `await`, `cancel` and `checkCancel` differ only by the builtin renames
+(`@backingInt`, `@fromBackingInt`) and by `mutexLockUncancelable`, which is 0.17.1's name for
+0.16.0's uncancelable `mutexLock` (same body).
 
 - **Task states.** `Io.async` allocates a runtime record (`Io.AnyFuture`, `Future.slotAlloc`)
   and spawns the task. The task is a thread. It is *pending/running* until its last step writes
@@ -67,7 +72,7 @@ These rules follow the audited `lib/std/Io.zig` and `lib/std/Io/Threaded.zig` of
   late as the awaiter's join. The translation's `--spawn-policy` does not change this; every
   proof covers both executions.
 - **Ownership.** The task gets its by-value argument tuple as a spawn target. `Tgt.captures`
-  classifies every field for `Zig.Conc.Capture.grant`, as for `Thread.spawn`. The task owns the
+  classifies every field for `Zig.Full.FCapture.grant`, as for `Thread.spawn`. The task owns the
   result cells of its record until the join returns them to the awaiter. The record is not a
   capture.
 
@@ -94,9 +99,13 @@ results are partial correctness over every oracle and every fuel (`Conc.run_soun
 `Futures/Runtime.lean` and `FallibleRuntime.lean` enumerate **every** schedule (and policy
 choice) of each fixture and of the negative clients. Both cancel outcomes occur. Every schedule
 of leak, foreign await and concurrent double await is `.illegal`. `native.zig` runs the same
-source on stock Zig 0.16.0 `Io.Threaded`, with assigned tasks and with `async_limit = .nothing`.
-`check.sh --export` re-exports fresh AIR with a patched compiler and requires the committed
-translation.
+source on stock Zig 0.17.1 or 0.16.0 `Io.Threaded` (`check.sh --native`), with assigned tasks and
+with `async_limit = .nothing`.
+
+The AIR of both versions is exported by `scripts/fixture-exports.py` from `exports.json`. The
+retained `Futures/Gen.lean` is the 0.17.1 translation. `check.sh` translates both exports and
+checks `Futures/Proofs.lean`, `Futures/Runtime.lean` and `FallibleRuntime.lean` over each
+version's translation. The text is the same for both versions.
 
 ## Limits
 

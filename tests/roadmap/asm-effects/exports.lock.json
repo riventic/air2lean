@@ -1,0 +1,35 @@
+{
+  "air_sha256": {
+    "air-env/0.15.2/asm_env.copy.json": "4fee3cde2b416ae30360b483cc94d03e7fc7d31d5585ffd0e0c60e6666d22d2a",
+    "air-env/0.15.2/asm_env.elapsed.json": "742e17e35c2d671cf3936881eef2fb355485be2316cfd4b1ff0a41f95938b022",
+    "air-env/0.15.2/asm_env.fill.json": "707d131d9b73806837e3e0b82f8a242a3da186ce44a43da05e5b5c426d5d7b97",
+    "air-env/0.15.2/asm_env.loadm.json": "5fa89fcb99006e8c07ff58a5aa9fe73439fbd353894fde1567db3b66ecdd4368",
+    "air-env/0.15.2/asm_env.rand64.json": "ba0a40773abb7a45a48c0ad849c8c8adda7a559df978773d205ba89496c22e3a",
+    "air-env/0.15.2/asm_env.random.json": "ef0a9dcc759e868022a5eba707ec749efdd42a8368a4df7460d16df6b5150666",
+    "air-env/0.15.2/asm_env.ticks.json": "c8d551e86405b128214e97904e4890c25669418263a9037f39978c64c28f0b54",
+    "air-env/0.16.0/asm_env.copy.json": "8b50f4b2d692fa9101b7a6193d9bff6406ca4208d7796bd5e2859dcede58d897",
+    "air-env/0.16.0/asm_env.elapsed.json": "a4855395883b25457f90cb34b813fa9f5d8a1ba9236aeb173e95c5e088d7a1b2",
+    "air-env/0.16.0/asm_env.fill.json": "887b68a920475493dc2df034b73bd9b0130249a820f4b8d6272baa841e74aca6",
+    "air-env/0.16.0/asm_env.loadm.json": "820b25d28ea82d36f2e63010e1b01c4a2381604341046f9b1a2fdcd267804499",
+    "air-env/0.16.0/asm_env.rand64.json": "bf9ff23b9e433f77cdeebc1cc588b095616b89bd0c15416b5bcb2ec546c310ca",
+    "air-env/0.16.0/asm_env.random.json": "e6721ac1189cb5c1b719c11d8b91283d02ef05f807c1cf41fcb52f8dfe237f54",
+    "air-env/0.16.0/asm_env.ticks.json": "cb68a9bd35b81ab885e574a036a041a0017dd844938cd2970964aa9760140d75",
+    "air-env/0.17.1/asm_env.copy.json": "74cb5fdfd3359ff56121eb0aa472ec3ccedd4a0bd77641dc2d9726115357f2c5",
+    "air-env/0.17.1/asm_env.elapsed.json": "1d83448ad19be9c9d3fb6526e18f4d74576019a909ed2a5f6e8f63ca793e0893",
+    "air-env/0.17.1/asm_env.fill.json": "0bf2bfea62229ef56ce8444bcbede21484637b816458299659e516f29a30f7db",
+    "air-env/0.17.1/asm_env.loadm.json": "4c680b9c981abc843ee71419c4fa97e07bb9ddfd804cacc952b09e7c05ca4268",
+    "air-env/0.17.1/asm_env.rand64.json": "baa47307b16fc98fdbe4009a52209aad8ba15f8c892e30316922feff0697b7f1",
+    "air-env/0.17.1/asm_env.random.json": "2e4a5d5c488e9a7a35768f49675737dcc37c366d043e4d250e5fdc5d29e111d5",
+    "air-env/0.17.1/asm_env.ticks.json": "a52aaf25870ff6143889452084bfd666cabc980c3a8f0d8fc1c616603cca2271"
+  },
+  "compilers": {
+    "0.15.2": "084ed76ce8f4cf01c489b7fcd0d75179bfce5700e257a7525b13401a92d93f8f",
+    "0.16.0": "034adc948e9261e50e71affe848bd53ecaaa3c7d0b4f38556e5ea5eddbe17c31",
+    "0.17.1": "590faf47ce50d9659db504b405dd6616bc545e96c6956765949f30b5ebf0c2b1"
+  },
+  "manifest_sha256": "a7031a70bf7e3756bd0c4d4d9b3fe394c0cb4a6cb7727fdc4fb7eeff05e52461",
+  "schema": 1,
+  "sources_sha256": {
+    "asm_env.zig": "acdde128bf0008e87d5457ee3e798e7b469c5bc84f69c1f329557c0c31943643"
+  }
+}

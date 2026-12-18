@@ -29,9 +29,9 @@ A violation is one concrete run inside the theorems' premises:
   fee and the vtable (`vtR`), in the plain mode;
 * **the run** (`Sched.soloRun`, the reading of `Main.lean`'s theorems) is computed by the kernel
   (`decide +kernel`). A loop (`freeAll`, `sum`) is a `partial_fixpoint`, which the kernel does
-  not compute: its defining equation (`Zig.loop.eq_1`) unfolds it once per iteration the run
-  takes (two for a list of one node), and the kernel never reaches the loop left in the branch
-  that would repeat again.
+  not compute: the `zig_run` set unfolds the generated code and each loop once per pass, more
+  often than the run takes (two for a list of one node), and the kernel never reaches the loop
+  left in the branch that would repeat again (`docs/proof-tools.md`).
 
 The bugs stay bugs under address reuse (`*Reuse_unsafe`): under a placement that maps a second
 `push`'s page at the freed page's address, the stale pointer still names the freed block, so the
@@ -263,14 +263,14 @@ attribute [local instance] ext
 
 theorem doubleFree_run :
     isIllegal ((Sched.soloRun 100 (doubleFree ⟨ctx, vtp⟩)).run (mem0 .fresh)).run = true := by
-  unfold doubleFree freeAll
-  rw [Zig.loop.eq_1, Zig.loop.eq_1]
+  unfold doubleFree
+  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 theorem useAfterFree_run :
     isIllegal ((Sched.soloRun 100 (useAfterFree ⟨ctx, vtp⟩)).run (mem0 .fresh)).run = true := by
-  unfold useAfterFree freeAll sum
-  rw [Zig.loop.eq_1 (freeAll.loop5 _), Zig.loop.eq_1 (freeAll.loop5 _), Zig.loop.eq_1 sum.loop6]
+  unfold useAfterFree
+  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 theorem forgetFree_run :
@@ -283,28 +283,27 @@ def σReuse : Placement := { propose := fun b => if b == 7 || b == 9 then some (
 
 theorem reuse_happens :
     reused ((Sched.soloRun 100 (pushFreePush ⟨ctx, vtp⟩)).run (mem0 σReuse)).run = true := by
-  unfold pushFreePush freeAll
-  rw [Zig.loop.eq_1, Zig.loop.eq_1]
+  unfold pushFreePush
+  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 theorem doubleFreeReuse_run :
     isIllegal ((Sched.soloRun 100 (doubleFreeReuse ⟨ctx, vtp⟩)).run (mem0 σReuse)).run = true := by
-  unfold doubleFreeReuse freeAll
-  rw [Zig.loop.eq_1, Zig.loop.eq_1]
+  unfold doubleFreeReuse
+  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 theorem useAfterFreeReuse_run :
     isIllegal ((Sched.soloRun 100 (useAfterFreeReuse ⟨ctx, vtp⟩)).run (mem0 σReuse)).run = true := by
-  unfold useAfterFreeReuse freeAll sum
-  rw [Zig.loop.eq_1 (freeAll.loop5 _), Zig.loop.eq_1 (freeAll.loop5 _), Zig.loop.eq_1 sum.loop6]
+  unfold useAfterFreeReuse
+  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 /-- The right client returns `ok` from the same memory, with the node freed. -/
 theorem pushThenFree_returns :
     freedOk ((Sched.soloRun 100 (pushThenFree ⟨ctx, vtp⟩)).run (mem0 .fresh)).run = true := by
-  unfold pushThenFree buildThenFree build reverse freeAll
-  rw [Zig.loop.eq_1 reverse.loop6, Zig.loop.eq_1 reverse.loop6, Zig.loop.eq_1 (freeAll.loop5 _),
-    Zig.loop.eq_1 (freeAll.loop5 _)]
+  unfold pushThenFree buildThenFree build
+  iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 /-! ## The refutations -/
@@ -334,38 +333,23 @@ theorem doubleFreeReuse_unsafe : ¬ NoIllegal 1 @doubleFreeReuse := not_noIllega
 theorem useAfterFreeReuse_unsafe : ¬ NoIllegal 1 @useAfterFreeReuse :=
   not_noIllegal _ useAfterFreeReuse_run
 
-/-- A separating conjunction of two parts without the byte `l` has no byte `l`. -/
-theorem sep_heap_none {P Q : FAssn} {r : Res} {l : Loc} (h : (P ⋆ Q) r)
-    (hP : ∀ r, P r → r.heap l = none) (hQ : ∀ r, Q r → r.heap l = none) : r.heap l = none := by
-  obtain ⟨r₁, r₂, -, rfl, h1, h2⟩ := h
-  simp [FHeap.union_apply, hP _ h1, hQ _ h2]
-
-theorem Persistent.heap_none {P : FAssn} (hP : Persistent P) {l : Loc} :
-    ∀ r, P r → r.heap l = none := fun r h => by rw [(hP r h).1]; rfl
-
-/-- **The precondition owns no byte of the node's mapping**: the hint word is global 0, and the
-fee, the vtable and the plain mode own no bytes. -/
-theorem pre_avoids {r : Res} (h : pre PageAlloc.ainv Frac.one vtp fns 1 r) (o : Nat) :
-    r.heap (nodeBlock, o) = none := by
-  refine sep_heap_none h (fun r h => ?_) fun r h => sep_heap_none h
-    (Persistent.heap_none (Persistent.sep (Persistent.sep Persistent.emp Persistent.emp) Persistent.vtR))
-    fun r h => sep_heap_none h (fun r h => by rw [h.1]; rfl) fun r h => by rw [h.1]; rfl
-  obtain ⟨hv, h⟩ := h
-  refine sep_heap_none h (fun r h => ?_) fun r h => ?_
-  · obtain ⟨A, S, K, bs, -, -, -, -, -, -, b, hb, -, hl⟩ := h
-    rw [hl]
-    simp only [Option.some.injEq] at hb
-    subst hb
-    simp
-  · cases hv with
-    | none => rw [h.1]; rfl
-    | some _ => exact Persistent.heap_none (Persistent.ex fun _ => Persistent.ex fun _ =>
-        Persistent.sep Persistent.lift Persistent.known) r h
+/-- **The precondition holds nothing of the node's mapping**, neither a byte nor a share of one:
+the hint word is global 0, and the fee, the vtable and the plain mode hold no bytes and no
+shares. -/
+theorem pre_avoids (o : Nat) : Avoids (pre PageAlloc.ainv Frac.one vtp fns 1) (nodeBlock, o) :=
+  Avoids.sep (P := PageAlloc.own)
+    (Avoids.ex fun hv => Avoids.sep (Avoids.aptsE (by simp)) (by
+      cases hv with
+      | none => exact Avoids.of_persistent Persistent.emp _
+      | some _ => exact Avoids.of_persistent (Persistent.ex fun _ => Persistent.ex fun _ =>
+          Persistent.sep Persistent.lift Persistent.known) _))
+    (Avoids.sep (Avoids.of_persistent
+      (Persistent.sep (Persistent.sep Persistent.emp Persistent.emp) Persistent.vtR) _) (Avoids.plain _))
 
 /-- **Leak**: the no-leak property `NoLeak` is false for `forgetFree`. The run returns with the
-node's mapping live; the frame owned none of its bytes at start (the block did not exist), and the
-precondition owns none (`pre_avoids`), so no resource that holds the memory after the run is the
-precondition with the same frame. -/
+node's mapping live; the frame held none of its bytes and no share of one at start (the block did
+not exist), and the precondition holds none (`pre_avoids`), so no resource that holds the memory
+after the run is the precondition with the same frame. -/
 theorem forgetFree_leaks : ¬ NoLeak 1 @forgetFree := fun h => by
   obtain ⟨r, rF, hh, hp⟩ := start .fresh
   have hk := forgetFree_run
@@ -374,19 +358,10 @@ theorem forgetFree_leaks : ¬ NoLeak 1 @forgetFree := fun h => by
   · rename_i v m' hrun
     obtain ⟨r', hh', hp'⟩ := h ext ctx vtp fns _ env0 Frac.one page_fits page_spec 100 _ r rF hh hp
       (fseq _) v m' hrun
-    -- block 7 does not exist at start, so the frame owns none of its bytes
+    -- block 7 does not exist at start, so the frame holds none of its bytes and no share
     have h0 : ((mem0 .fresh).heap (nodeBlock, 0)).isNone = true := by decide +kernel
-    have hF : rF.heap (nodeBlock, 0) = none := by
-      have := hh.heap.1 (nodeBlock, 0)
-      rw [Option.isNone_iff_eq_none.mp h0] at this
-      simp only [Option.map_none, FHeap.union_apply] at this
-      cases e : rF.heap (nodeBlock, 0) with
-      | none => rfl
-      | some _ => cases e' : r.heap (nodeBlock, 0) <;> simp [e, e'] at this
-    have := hh'.heap.1 (nodeBlock, 0)
-    rw [FHeap.union_apply, pre_avoids hp' 0, hF] at this
-    simp only [Option.none_or, Option.map_none, Option.map_eq_none_iff] at this
-    rw [this] at hk
+    have hF := (hh.avoids_of_none (Option.isNone_iff_eq_none.mp h0)).2
+    rw [hh'.none_of_avoids (pre_avoids 0 r' hp') hF] at hk
     cases hk
   · cases hk
 

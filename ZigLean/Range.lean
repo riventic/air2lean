@@ -1,13 +1,15 @@
 import ZigLean.Lemmas
+import ZigLean.Sep.Full.AutoAttr
 
 /-!
 # Arithmetic ranges and BitVec/Int/Nat conversions
 
 Conditional rewrite lemmas that move fixed-width arithmetic to `Nat`/`Int` once a range
-premise holds, and range bounds for sums of fixed-width values. Every lemma is an ordinary
-kernel-checked theorem (no compiled decision procedure, no evaluation of large numerals). The
-premises are ordinary hypotheses. Proofs in the full-state logic reach them through `fsym`'s step
-rules and its arithmetic solver `fsym_arith` (`ZigLean/Sep/Full/AutoRules.lean`).
+premise holds, range bounds for sums of fixed-width values, and the propositional normal form of
+`Bool` results. Every lemma is an ordinary kernel-checked theorem (no compiled decision
+procedure, no evaluation of large numerals). The premises are ordinary hypotheses. Proofs in the
+full-state logic reach them through `fsym`'s step rules and its arithmetic solver `fsym_arith`
+(`ZigLean/Sep/Full/AutoRules.lean`).
 -/
 
 namespace Zig
@@ -41,6 +43,34 @@ theorem toNat_setWidth_of_lt {a : BitVec n} (h : a.toNat < 2 ^ m) :
 
 theorem toNat_ofNat_of_lt {k : Nat} (h : k < 2 ^ n) : (BitVec.ofNat n k).toNat = k := by
   rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt h
+
+/-! ## Contiguous bit fields -/
+
+/-- A mask selects a contiguous field, retaining its original bit positions. -/
+theorem land_field (x lo hi : Nat) (h : lo ≤ hi) :
+    x &&& (2 ^ hi - 2 ^ lo) = (x / 2 ^ lo % 2 ^ (hi - lo)) * 2 ^ lo := by
+  have hp := Nat.two_pow_pos lo
+  have hm : 2 ^ hi - 2 ^ lo = (2 ^ (hi - lo) - 1) * 2 ^ lo := by
+    rw [Nat.sub_mul, Nat.one_mul, Nat.pow_sub_mul_pow 2 h]
+  have hd : (x &&& (2 ^ hi - 2 ^ lo)) / 2 ^ lo = x / 2 ^ lo % 2 ^ (hi - lo) := by
+    rw [Nat.and_div_two_pow, hm, Nat.mul_div_left _ hp,
+      Nat.and_two_pow_sub_one_eq_mod]
+  have hz : (x &&& (2 ^ hi - 2 ^ lo)) % 2 ^ lo = 0 := by
+    rw [Nat.and_mod_two_pow, hm]
+    simp
+  have he := Nat.mod_add_div (x &&& (2 ^ hi - 2 ^ lo)) (2 ^ lo)
+  rw [hz, hd, Nat.zero_add, Nat.mul_comm] at he
+  exact he.symm
+
+/-- The fixed-width instance, with both field endpoints inside the word. -/
+theorem toNat_and_field (x : BitVec n) (lo hi : Nat) (hlo : lo ≤ hi) (hhi : hi ≤ n) :
+    (x &&& BitVec.ofNat n (2 ^ hi - 2 ^ lo)).toNat =
+      (x.toNat / 2 ^ lo % 2 ^ (hi - lo)) * 2 ^ lo := by
+  have hm : 2 ^ hi - 2 ^ lo < 2 ^ n :=
+    Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.two_pow_pos hi) (Nat.two_pow_pos lo))
+      (Nat.pow_le_pow_right (by decide) hhi)
+  rw [BitVec.toNat_and, toNat_ofNat_of_lt hm]
+  exact land_field _ _ _ hlo
 
 /-! ## BitVec ↔ Int -/
 
@@ -88,6 +118,22 @@ theorem intCast_unsigned_of_lt {a : BitVec n} {safe : Bool} (h : a.toNat < 2 ^ m
     omega
   simp only [intCast, intLo_unsigned, intHi_unsigned, val, Bool.false_eq_true, ↓reduceIte, Int.natCast_nonneg, hfit, and_self]
   rw [BitVec.ofInt_natCast]
+
+/-! ## `Bool` results as propositions
+
+A specification often states a `Bool` result by a comparison (`v = (n.toNat % 2 == 0)`), and a
+recursive or looping step then has to show that two such results agree. The arithmetic solver
+reads propositions, so these laws (in `fsym_arith`) take every `==` of a lawful `BEq` type, and
+every `!` of a decision, to a `decide`, and an equation of two decisions to the equivalence of
+their propositions, which `omega` decides (`(a % 2 == 1) = (b % 2 == 0)` from `a + 1 = b`).
+`decide … = true` and `= false` are already propositions (`decide_eq_true_eq`,
+`decide_eq_false_iff_not`). -/
+
+@[fsym_arith] theorem not_decide_eq (p : Prop) [Decidable p] : (!decide p) = decide (¬p) :=
+  decide_not.symm
+
+-- An equivalence with a constant side (`a == a` reads as `True`) is the other side.
+attribute [fsym_arith] Bool.beq_eq_decide_eq decide_eq_decide iff_true true_iff iff_false false_iff
 
 /-! ## Range bounds -/
 

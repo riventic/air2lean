@@ -69,6 +69,8 @@ def runner (ex name : String) (input : Json) (fuel : Nat) : IO Runner := do
     let main ← match name with
       | "mutexCounter" => pure (Sync.mutexCounter {})
       | "handoff" => pure (Sync.handoff {})
+      | "handoffAll" => pure (Sync.handoffAll {})
+      | "gatePair" => pure (Sync.gatePair {})
       | "semaphoreCounter" => pure (Sync.semaphoreCounter {})
       | "rwLockRead" => pure (Sync.rwLockRead {})
       | "rwLockSnapshotPair" => pure (Sync.rwLockSnapshotPair {})
@@ -82,6 +84,7 @@ def runner (ex name : String) (input : Json) (fuel : Nat) : IO Runner := do
     let main ← match name with
       | "mutexCounter" => pure Threadsync.mutexCounter
       | "handoff" => pure Threadsync.handoff
+      | "handoffAll" => pure Threadsync.handoffAll
       | "waitGroup" => pure Threadsync.waitGroup
       | _ => throw (IO.userError s!"unknown concurrent function {ex}.{name}")
     pure (runWith fuel Threadsync.dispatch (Threadsync.mem0 .fresh) main payload)

@@ -160,6 +160,27 @@ class ReceiptTests(unittest.TestCase):
         nested["body"].append({"vector_index": None})
         self.assertIn("vector_index", NORMALIZER["normalize"](nested)["body"][-1])
 
+    def test_opaque_kind_matches_golden_that_predates_it_but_alignment_stays_observable(self):
+        base = len(CURRENT["types"])
+        pointer = {"k": "ptr", "size": "one", "child": base}
+        golden = copy.deepcopy(CURRENT)
+        golden["types"] += [{"k": "other", "name": "c.pthread_t__opaque_7"}, dict(pointer)]
+        fresh = copy.deepcopy(CURRENT)
+        fresh["types"] += [{"k": "opaque", "name": "c.pthread_t__opaque_9", "module": "std"},
+                           dict(pointer, ptr_align=1)]
+        self.assertEqual(NORMALIZER["normalize"](fresh), NORMALIZER["normalize"](golden))
+        # Another alignment, or the alignment of a pointer to another type, stays observable.
+        aligned = copy.deepcopy(fresh)
+        aligned["types"][-1]["ptr_align"] = 8
+        self.assertEqual(NORMALIZER["normalize"](aligned)["types"][-1]["ptr_align"], 8)
+        typed = copy.deepcopy(fresh)
+        typed["types"][-1]["child"] = 0
+        self.assertEqual(NORMALIZER["normalize"](typed)["types"][-1]["ptr_align"], 1)
+        # Another name is another type.
+        renamed = copy.deepcopy(fresh)
+        renamed["types"][base]["name"] = "Handle"
+        self.assertNotEqual(NORMALIZER["normalize"](renamed), NORMALIZER["normalize"](golden))
+
     def test_unsupported_golden_schema_and_profile_are_not_stripped(self):
         receipt = json.loads(self.report.read_text())["metadata"]["profile"]
         changed = copy.deepcopy(CURRENT)
@@ -367,6 +388,9 @@ print("Proofs.Basic.Cases")
     def build_tree(self):
         return Path((self.repo / ".lake/check-reports/0.16.0/build-tree").read_text().strip())
 
+    def diff_tree(self):
+        return Path((self.repo / ".lake/check-reports/0.16.0/diff-tree").read_text().strip())
+
     def tearDown(self):
         self.temp.cleanup()
 
@@ -420,6 +444,7 @@ print("Proofs.Basic.Cases")
         self.assertEqual((tree / "Proofs/Basic/Gen.lean").read_bytes(), generated(self.fixture, version_body))
         self.assertIn("build Proofs.Basic.Gen", (tree / "calls.log").read_text())
         self.assertNotIn("build Proofs", (self.repo / "calls.log").read_text())  # only the translator is built here
+        self.assertEqual(self.diff_tree(), tree)
         # A golden that is not this translation fails, still without writing.
         golden.write_bytes(BODY.replace(b"42", b"39"))
         self.commit("stale golden")
@@ -427,6 +452,26 @@ print("Proofs.Basic.Cases")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("generated semantics changed", result.stderr)
         self.assert_checkout_unchanged()
+
+    def test_case_family_keeps_its_public_module_where_proofs_build(self):
+        # A case family's cases are their own modules with per-case proofs: the build tree keeps
+        # the committed public module, and only the differential test gets this translation.
+        os_name = subprocess.run(["uname", "-s"], check=True, capture_output=True, text=True).stdout.strip().lower()
+        golden = self.repo / f"tests/golden/0.16.0/basic/Gen-{os_name}.lean"
+        golden.parent.mkdir(parents=True)
+        version_body = BODY.replace(b"42", b"40")
+        golden.write_bytes(version_body)
+        (self.repo / "generated.txt").write_bytes(generated(self.fixture, version_body))
+        (self.repo / "examples/basic/all-cases").touch()
+        self.commit("case family with a version golden")
+        result = self.pipeline()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_checkout_unchanged()
+        self.assertEqual(self.build_tree(), self.repo.resolve())
+        self.assertIn("build Proofs.Basic.Gen Proofs.Basic.Cases", (self.repo / "calls.log").read_text())
+        diff_tree = self.diff_tree()
+        self.assertEqual(diff_tree, (self.repo / ".lake/check-tree/0.16.0-diff").resolve())
+        self.assertEqual((diff_tree / "Proofs/Basic/Gen.lean").read_bytes(), generated(self.fixture, version_body))
 
     def test_new_translation_outside_ci_is_tested_in_a_check_tree(self):
         changed = BODY.replace(b"42", b"41")
@@ -496,7 +541,7 @@ class ModelVersionTests(unittest.TestCase):
         self.module.parent.mkdir(parents=True)
         self.module.write_bytes(BODY)
         self.other = BODY.replace(b"42", b"17")
-        golden = self.checkout / "tests/golden/0.17.0/basic/Gen.lean"
+        golden = self.checkout / "tests/golden/0.17.1/basic/Gen.lean"
         golden.parent.mkdir(parents=True)
         golden.write_bytes(self.other)
         self.check = runpy.run_path(str(ROOT / "scripts/check-tree.py"))["check_models"]
@@ -513,20 +558,20 @@ class ModelVersionTests(unittest.TestCase):
 
     def test_checkout_holds_the_reference_translation_only(self):
         self.assert_model(self.checkout, "0.16.0", True)
-        self.assert_model(self.checkout, "0.17.0", False)  # 0.17.0 has its own translation
+        self.assert_model(self.checkout, "0.17.1", False)  # 0.17.1 has its own translation
 
     def test_check_tree_with_another_versions_committed_translation(self):
         tree = Path(self.temp.name) / "tree"
         shutil.copytree(self.checkout, tree)
         (tree / ".air2lean-check-tree.json").write_text(json.dumps({"checkout": str(self.checkout)}))
         (tree / "Proofs/Basic/Gen.lean").write_bytes(self.other)
-        self.assert_model(tree, "0.17.0", True)
+        self.assert_model(tree, "0.17.1", True)
         self.assert_model(tree, "0.16.0", False)  # not the checkout's translation
 
     def test_fresh_translation_names_its_version(self):
         self.module.write_bytes(generated(CURRENT, self.other))  # a 0.16.0 profile record
         self.assert_model(self.checkout, "0.16.0", True)
-        self.assert_model(self.checkout, "0.17.0", False)
+        self.assert_model(self.checkout, "0.17.1", False)
 
 
 if __name__ == "__main__":

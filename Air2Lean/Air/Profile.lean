@@ -54,6 +54,18 @@ def isBigEndian (p : BuildProfile) : Bool := Endian.ofString? p.endian == some .
 /-- The profile's Zig version, if supported. -/
 def version? (p : BuildProfile) : Option ZigVersion := ZigVersion.ofString? p.zigVersion
 
+/-- The key of the profile's transcendental functions (`Zig.LibmImpl`, premise MTH-02): what
+selects the routine that implements `@sin` … `@log10` in the binary. The routine is the
+target's (compiler_rt without libc, libSystem on macOS, the C library otherwise), of the Zig
+version's compiler_rt, built for the CPU. Two profiles with different keys have unrelated
+transcendental functions (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md).
+A legacy (schema < 12) profile records no target: its translation is the x86_64 reference model
+(`Dialect`), so its key is that of the version's legacy reference, distinct from every recorded
+profile's. -/
+def libmKey (p : BuildProfile) : String :=
+  if p.targetTriple == unverified then s!"{p.zigVersion} legacy (x86_64 reference model)"
+  else s!"{p.zigVersion} {p.targetTriple} {p.abi} {p.cpu} {",".intercalate p.features.toList}"
+
 /-- The OS name of a Zig `arch-os-abi` triple without its version suffix (`linux`, `macos`);
 empty unless the triple has exactly three components (a legacy profile). -/
 def tripleOs (triple : String) : String :=
@@ -173,6 +185,11 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
     unless profileVersion == zigVersion do
       report "profile.zig_version differs from top-level zig_version"
   let backend ← take? (strField p "backend")
+  -- Only a code generator Zig names; the lowerings key on it (`Dialect.backendKind`).
+  if let some backend := backend then
+    unless Target.zigBackends.contains backend do
+      report s!"profile.backend '{backend}' is not a Zig code generator \
+        ({", ".intercalate Target.zigBackends})"
   -- The big-endian bit-pointer host is the `(bits + 7) / 8`-byte integer of the LLVM backend
   -- (`Zig.loadBitsOf`), and its vector lanes are LLVM's; other backends are not qualified there.
   if let (some "big", some backend) := (endian, backend) then
@@ -186,13 +203,12 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
   for f in features.getD #[] do
     unless !f.isEmpty && !seen.contains f do report "profile.features: empty or duplicate feature"
     seen := seen.insert f
-  -- The float rules are those of the target's baseline CPU (`FloatRules`): without `fullfp16`
-  -- (aarch64-linux `generic`) an `f16` `@mulAdd` rounds through `f32`. A CPU with `fullfp16`
-  -- fuses it, which those rules do not state (fail closed).
+  -- The target's rules need these CPU features (`Target.requiredFeatures`): fail closed.
   if let (some t, some fs) := (qualifiedTarget, features) then
-    if t.floatRules == .aarch64 (fusedF16 := false) && fs.contains "fullfp16" then
-      report s!"profile.features: fullfp16 is outside the {t.arch}-{t.os} float rules (baseline \
-        CPU without fullfp16: an f16 @mulAdd rounds through f32; docs/floats.md §Targets)"
+    for f in t.requiredFeatures do
+      unless fs.contains f do
+        report s!"profile.features: the {t.arch}-{t.os} model needs the CPU feature {f} \
+          (docs/floats.md §Targets)"
   let buildMode ← take? (do canonicalBuildMode zigVersion (← strField p "build_mode"))
   let floatMode ← take? (strField p "float_mode")
   if let some floatMode := floatMode then
@@ -316,6 +332,7 @@ def Dialect.ofProfile (version : ZigVersion) (p : BuildProfile) : Dialect :=
     os := ((parts.getD 1 "").splitOn ".").headD ""
     ptrBytes := p.pointerBits / 8
     endian := (Endian.ofString? p.endian).getD .little
-    errorSetBits := p.errorSetBits, backend := p.backend, buildMode := p.buildMode }
+    errorSetBits := p.errorSetBits, backend := p.backend, buildMode := p.buildMode
+    features := p.features }
 
 end Air2Lean

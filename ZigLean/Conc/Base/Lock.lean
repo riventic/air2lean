@@ -28,13 +28,67 @@ inductive LPh where
   | wake
   /-- Out of the lock's code, at the futex wait of another sync object: it can sleep there. -/
   | away
+  /-- It holds the lock and is at the futex wait of another sync object (an inner lock of a lock
+  order, a semaphore): it can sleep there (`LockWord.nest`). -/
+  | holdsAway
   deriving DecidableEq
 
 /-- In the lock's code, after `lock`'s first try: the thread will take the lock or wake a
 waiter. -/
 def LPh.busy : LPh → Bool
-  | .spin | .wait | .holds | .wake => true
+  | .spin | .wait | .holds | .wake | .holdsAway => true
   | _ => false
+
+/-- The thread holds the lock: awake (`holds`) or at another object's futex wait
+(`holdsAway`). -/
+def LPh.held : LPh → Bool
+  | .holds | .holdsAway => true
+  | _ => false
+
+/-- **The places a step of the lock's code goes to** from a place (`FLock.Fits.stable`): `lock`'s
+first try from `out` to `spin`, `wait` or `holds`; `lock`'s loop from `spin` to `wait` or `holds`
+and its futex wait from `wait` to `spin`; `unlock`'s release from `holds` to `out` or `wake`, and
+its futex wake from `wake` to `out`; and every step that keeps the place (a load, a spurious wake,
+an interrupt's delivery). No step of the lock's code starts at `gone`, `away` or `holdsAway`. The
+set is the rules' (`ZigLean/Sep/Full/LockRules.lean`, its table). -/
+def LPh.next : LPh → LPh → Bool
+  | .out, .out | .out, .spin | .out, .wait | .out, .holds => true
+  | .spin, .spin | .spin, .wait | .spin, .holds => true
+  | .wait, .wait | .wait, .spin => true
+  | .holds, .holds | .holds, .wake | .holds, .out => true
+  | .wake, .wake | .wake, .out => true
+  | _, _ => false
+
+theorem LPh.ne_gone_of_next {p q : LPh} (h : p.next q = true) : p ≠ .gone := by
+  rintro rfl; cases q <;> cases h
+
+theorem LPh.ne_away_of_next {p q : LPh} (h : p.next q = true) : p ≠ .away := by
+  rintro rfl; cases q <;> cases h
+
+theorem LPh.ne_holdsAway_of_next {p q : LPh} (h : p.next q = true) : p ≠ .holdsAway := by
+  rintro rfl; cases q <;> cases h
+
+/-- A transition from a place given by an equation (`h`), for the rules at a fixed place. -/
+theorem LPh.next_of_eq {a b p : LPh} (h : a = b) (hn : b.next p = true) : a.next p = true :=
+  h ▸ hn
+
+/-- A step of the lock's code that keeps the place. -/
+theorem LPh.next_self {p : LPh} (hg : p ≠ .gone) (ha : p ≠ .away) (hz : p ≠ .holdsAway) :
+    p.next p = true := by
+  cases p <;> first | rfl | exact absurd rfl hg | exact absurd rfl ha | exact absurd rfl hz
+
+theorem LPh.held_of_holds {p : LPh} (h : p = .holds) : p.held = true := by
+  rw [h]; rfl
+
+theorem LPh.ne_gone_of_held {p : LPh} (h : p.held = true) : p ≠ .gone := by
+  rintro rfl; cases h
+
+/-- A holder that is not at `holdsAway` is awake. -/
+theorem LPh.holds_of_held {p : LPh} (h : p.held = true) (hz : p ≠ .holdsAway) : p = .holds := by
+  cases p <;> first | rfl | exact absurd rfl hz | cases h
+
+theorem LPh.busy_of_held {p : LPh} (h : p.held = true) : p.busy = true := by
+  cases p <;> first | rfl | cases h
 
 /-- The clock `c` happened before every thread. -/
 def AllLe (m : Mem) (c : VClock) : Prop :=
@@ -43,6 +97,43 @@ def AllLe (m : Mem) (c : VClock) : Prop :=
 /-- The clock `c` happened before a thread. -/
 def SomeLe (m : Mem) (c : VClock) : Prop :=
   ∃ u < m.threads.size, VClock.le c (m.clocks[u]!) = true
+
+/-- The clock `c` happened before every thread of the set `A` (a protocol's threads that may still
+access a word: `Word.Ok`). With every thread in `A` it is `AllLe`. -/
+def AllLeOn (A : ThreadId → Prop) (m : Mem) (c : VClock) : Prop :=
+  ∀ u < m.threads.size, A u → VClock.le c (m.clocks[u]!) = true
+
+theorem AllLe.on {m : Mem} {c : VClock} (h : AllLe m c) (A : ThreadId → Prop) : AllLeOn A m c :=
+  fun u hu _ => h u hu
+
+/-- A smaller set. -/
+theorem AllLeOn.anti {A B : ThreadId → Prop} {m : Mem} {c : VClock} (h : AllLeOn A m c)
+    (hB : ∀ u, B u → A u) : AllLeOn B m c :=
+  fun u hu hb => h u hu (hB u hb)
+
+theorem allLeOn_mono {A : ThreadId → Prop} {m m' : Mem} {c : VClock} (ht : m'.threads = m.threads)
+    (hcl : ∀ u < m.threads.size, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
+    (h : AllLeOn A m c) : AllLeOn A m' c := fun u hu ha =>
+  VClock.le_trans (h u (ht ▸ hu) ha) (hcl u (ht ▸ hu))
+
+theorem allLe_mono {m m' : Mem} {c : VClock} (ht : m'.threads = m.threads)
+    (hcl : ∀ u < m.threads.size, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
+    (h : AllLe m c) : AllLe m' c := fun u hu =>
+  allLeOn_mono ht hcl (h.on fun _ => True) u hu trivial
+
+theorem someLe_mono {m m' : Mem} {c : VClock} (ht : m'.threads = m.threads)
+    (hcl : ∀ u < m.threads.size, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
+    (h : SomeLe m c) : SomeLe m' c := by
+  obtain ⟨u, hu, hle⟩ := h
+  exact ⟨u, ht ▸ hu, VClock.le_trans hle (hcl u hu)⟩
+
+/-- Recording an access does not lower a clock. -/
+theorem recordAt_le (m : Mem) (b o n : Nat) (k : AccessKind) (u : Nat) :
+    VClock.le (m.clocks[u]!) ((m.recordAt b o n k).clocks[u]!) = true := by
+  simp only [Mem.recordAt]; rw [Proto.getElem!_set!_ite]
+  split
+  · rename_i h; rw [h.1]; exact VClock.le_bump _ _
+  · exact VClock.le_refl _
 
 /-- `findIdx?` with a predicate that has the same value at each index. -/
 theorem findIdx?_congr {α : Type} {xs ys : Array α} {p : α → Bool} (hs : ys.size = xs.size)
@@ -132,14 +223,6 @@ theorem joinedB_fork {m m' : Mem} {t c : ThreadId} {gt : Bool}
   · rename_i h; subst h; simp
   · rfl
 
-/-- A fork or deferred fork keeps the spawning thread current. -/
-theorem fork_current {m m' : Mem} {t c : ThreadId} {gt : Bool}
-    (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
-    m'.current = t := by
-  rw [Proto.forkWith_run] at hf
-  simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hf
-  exact (congrArg Mem.current hf.2).symm
-
 theorem fork_threads {m m' : Mem} {t c : ThreadId} {gt : Bool}
     (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
     c = m.threads.size ∧ m'.threads = m.threads.push { spawner := t, joined := false, gated := gt } := by
@@ -147,6 +230,51 @@ theorem fork_threads {m m' : Mem} {t c : ThreadId} {gt : Bool}
   simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hf
   obtain ⟨rfl, rfl⟩ := hf
   exact ⟨rfl, rfl⟩
+
+theorem fork_eq {m m' : Mem} {t c : ThreadId} {gt : Bool}
+    (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
+    c = m.threads.size ∧ m' = { m with
+      current := t,
+      clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
+      threads := m.threads.push { spawner := t, joined := false, gated := gt } } := by
+  rw [Proto.forkWith_run] at hf
+  simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hf
+  obtain ⟨rfl, rfl⟩ := hf
+  exact ⟨rfl, rfl⟩
+
+/-- The clocks after a fork by `t`: the old ones are not smaller, the new thread's is above
+`t`'s, and the others stay. -/
+theorem fork_clocks {cs : Array VClock} {t : ThreadId} (ht : t < cs.size) :
+    (∀ u < cs.size, VClock.le (cs[u]!) (((cs.set! t (VClock.bump (cs[t]!) t)).push
+      (VClock.bump (cs[t]!) t))[u]!) = true) ∧
+    VClock.le (cs[t]!) (((cs.set! t (VClock.bump (cs[t]!) t)).push
+      (VClock.bump (cs[t]!) t))[cs.size]!) = true ∧
+    (∀ u < cs.size, u ≠ t → ((cs.set! t (VClock.bump (cs[t]!) t)).push
+      (VClock.bump (cs[t]!) t))[u]! = cs[u]!) := by
+  refine ⟨fun u hu => ?_, ?_, fun u hu hut => ?_⟩
+  · rw [Proto.getElem!_push, if_pos (by simp; omega), Proto.getElem!_set!_ite]
+    split
+    · rename_i h; rw [h.1]; exact VClock.le_bump _ _
+    · exact VClock.le_refl _
+  · rw [Proto.getElem!_push, if_neg (by simp), if_pos (by simp)]
+    exact VClock.le_bump _ _
+  · rw [Proto.getElem!_push, if_pos (by simp; omega), Proto.getElem!_set!_ite, if_neg (by omega)]
+
+/-- **The clocks over a spawn** by `t`: no thread's clock moves back, and the new thread's clock
+is above `t`'s (`fork_clocks`, at every thread id). -/
+theorem fork_mem_clocks {m m' : Mem} {t c : ThreadId} {gt : Bool} (ht : t < m.threads.size)
+    (hcs : m.clocks.size = m.threads.size)
+    (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
+    (∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) ∧
+      VClock.le (m.clocks[t]!) (m'.clocks[m.threads.size]!) = true := by
+  rw [Proto.forkWith_run] at hf
+  simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hf
+  obtain ⟨-, rfl⟩ := hf
+  obtain ⟨hcl, hcn, -⟩ := fork_clocks (cs := m.clocks) (t := t) (by rw [hcs]; exact ht)
+  refine ⟨fun u => ?_, by rw [← hcs]; exact hcn⟩
+  by_cases hu : u < m.clocks.size
+  · exact hcl u hu
+  · rw [getElem!_neg m.clocks u hu]; exact VClock.le_default _
 
 theorem join_threads {m m' : Mem} {t u : ThreadId} {rec : ThreadRec}
     (hr : m.threads[u]? = some rec)
@@ -156,6 +284,34 @@ theorem join_threads {m m' : Mem} {t u : ThreadId} {rec : ThreadRec}
   simp only at hr'
   rw [hr] at hr'; cases hr'
   exact ⟨rfl, Array.set!_eq_setIfInBounds⟩
+
+/-- **The joined threads after a join of `u`**: `u`, and those before it. -/
+theorem joinedB_join {m m' : Mem} {t u : ThreadId} (hu0 : u ≠ 0)
+    (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
+    (w : ThreadId) : joinedB m' w = if w = u then true else joinedB m w := by
+  obtain ⟨rec, hr, -, rfl⟩ := Proto.join_eq hj
+  have hul : u < m.threads.size := (Array.getElem?_eq_some_iff.mp hr).1
+  unfold joinedB
+  simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
+  by_cases hw : w = u
+  · subst hw; simp [hu0, hul]
+  · simp [hw, Ne.symm hw]
+
+/-- **The memory after a join by `t`**: the current thread is `t`, the clocks grew, and there are
+as many threads; the blocks, the atomic locations, the record of accesses and the futex queue
+stay. -/
+theorem join_mem {m m' : Mem} {t u : ThreadId}
+    (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m'))) :
+    ∃ cs ts, m' = { m with current := t, clocks := cs, threads := ts } ∧
+      ts.size = m.threads.size ∧ ∀ w : Nat, VClock.le (m.clocks[w]!) (cs[w]!) = true := by
+  obtain ⟨rec, -, -, rfl⟩ := Proto.join_eq hj
+  refine ⟨_, _, rfl, by simp, fun w => ?_⟩
+  show VClock.le (m.clocks[w]!) ((m.clocks.set! t _)[w]!) = true
+  rw [Proto.getElem!_set!_ite]
+  split
+  · rename_i h; rw [h.1]
+    exact VClock.le_trans (VClock.le_bump _ _) (VClock.le_merge_left _ _)
+  · exact VClock.le_refl _
 
 theorem upd_comm {β : Type} (f : ThreadId → β) {t u : ThreadId} (x y : β) (h : t ≠ u) :
     upd (upd f t x) u y = upd (upd f u y) t x := by

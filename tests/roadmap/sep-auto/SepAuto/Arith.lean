@@ -34,6 +34,26 @@ theorem add_no_overflow (a b : BitVec 64) (h : a.toNat + b.toNat < 2 ^ 64) :
     (Zig.addWithOverflow false a b).snd = 0#1 ∧ (Zig.addWithOverflow false a b).fst.toNat = a.toNat + b.toNat := by
   constructor <;> fsym_arith
 
+/-- A remainder by a nonzero divisor that is not a literal is below it and at most the dividend
+(the rank step of the `gcd` recursion, `Proofs/Recursion/Proofs.lean`; ledger
+#arith-rem-divisor-bound). -/
+theorem rem_lt_divisor (x y r : BitVec 32) (hy : ¬y = 0#32) (hr : r.toNat = x.toNat % y.toNat) :
+    r.toNat < y.toNat ∧ r.toNat ≤ x.toNat := by
+  constructor <;> fsym_arith
+
+/-- … also next to a fact with a remainder under a binder that names its variable (no bound is
+stated for that one). -/
+theorem rem_lt_divisor_binder (x y r : BitVec 32) (hy : ¬y = 0#32)
+    (_hall : ∀ i : Nat, (x.toNat + i) % y.toNat ≤ x.toNat + i)
+    (hr : r.toNat = x.toNat % y.toNat) : r.toNat < y.toNat := by
+  fsym_arith
+
+/-- … but a remainder by a divisor that may be zero is not below it. -/
+example (x y r : BitVec 32) (_hr : r.toNat = x.toNat % y.toNat) : True := by
+  fail_if_success
+    have : r.toNat < y.toNat := by fsym_arith
+  trivial
+
 /-! ## Range conversions (the scenarios of the retired `zig_range`) -/
 
 /-- A sum that fits does not wrap. -/
@@ -208,6 +228,117 @@ theorem implies_post (P : FAssn) (p : Ptr) (x : Option Ptr) :
     FTotalTriple P (pure (some p) : MemM (Option Ptr)) (fun r => ⟪r = none → x = none⟫ ⋆ P) := by
   fsym
 
+/-! ## Disjunctions, user functions of constructors, constructor equations (ledger #21)
+
+The measure goals of a dispatch loop (`FTotalTriple.loop_dispatch`, a lexicographic order written
+as a disjunction), the rank of a state (a user `Nat` function by `match`, evaluated on a
+constructor with no `fsym_arith` tag: `unfoldUserValue`), and an exit's value. -/
+
+/-- A disjunction whose second side holds. -/
+theorem or_goal (n : Nat) : n < n ∨ 1 < 2 := by
+  fsym_arith
+
+/-- A lexicographic step from an order hypothesis. -/
+theorem or_goal_imp (m n : Nat) : m ≤ n → m < n ∨ m = n ∧ 1 < 2 := by
+  fsym_arith
+
+/-- The states of a small machine and their ranks. -/
+inductive Ph where
+  | idle | count | done
+
+def rk : Ph → Nat
+  | .done => 0 | .count => 1 | .idle => 2
+
+/-- A user `Nat` function on constructors, untagged. -/
+theorem rank_of_ctor : rk .count < rk .idle := by
+  fsym_arith
+
+/-- An exit that carries a value. -/
+inductive Ex where
+  | ret (n : Nat)
+  | rep
+
+/-- Constructors are injective for the solver: the fields' equation, by arithmetic. -/
+theorem ctor_inj (acc N : Nat) (h : acc + 0 = N) : Ex.ret acc = Ex.ret N := by
+  fsym_arith
+
+open Zig.Full Zig.Full.FAssn in
+/-- … in a return's entailment (a machine's exit `machExit.ret acc` against `.ret N`), and the
+rank of the returned state. -/
+theorem ctor_inj_post (P : FAssn) (acc N : Nat) (h : acc = N) :
+    FTotalTriple P (pure (Ex.ret acc, Ph.count) : MemM (Ex × Ph))
+      (fun r => ⟪r.1 = .ret N ∧ rk r.2 < rk .idle⟫ ⋆ P) := by
+  fsym
+
+/-! ## Casts and bit counts of word literals (ledger #21a)
+
+`fsym_norm` evaluates `@intCast`, `@ctz`, `@clz`, `@popCount`, `@truncate` and `Zig.val` of a word
+literal to a literal width (`reduceLitIntCast`, `reduceLitWordCore`). Each equation below is
+closed by that simproc alone (no lemma of the cast): what it rewrites to is exactly the
+definition's value, as a literal `v#w`; an `@intCast` out of range rewrites to its `throw` (with
+the `safe` flag of the cast). Operands are word literals as the translator emits them (a negative
+value is its two's-complement word: `0xff80 : BitVec 16` is `-128`). -/
+
+section Lits
+open Zig.Full.Auto
+
+/-- Unsigned to unsigned: in range, at the top boundary, one past it. -/
+example : Zig.intCast false false 8 (255 : BitVec 16) = pure 255#8 := by
+  simp only [reduceLitIntCast]
+example : Zig.intCast false false 8 (256 : BitVec 16) = throw (.ifSafe true .overflow) := by
+  simp only [reduceLitIntCast]
+/-- … the unchecked form panics as illegal behaviour (`Error.ifSafe false`). -/
+example : Zig.intCast false false 8 (256 : BitVec 16) false = throw (.ifSafe false .overflow) := by
+  simp only [reduceLitIntCast]
+
+/-- Signed to signed: both boundaries (`-128`, `127`) and one past each (`-129`, `128`). -/
+example : Zig.intCast true true 8 (0xff80 : BitVec 16) = pure 128#8 := by
+  simp only [reduceLitIntCast]
+example : Zig.intCast true true 8 (127 : BitVec 16) = pure 127#8 := by
+  simp only [reduceLitIntCast]
+example : Zig.intCast true true 8 (0xff7f : BitVec 16) = throw (.ifSafe true .overflow) := by
+  simp only [reduceLitIntCast]
+example : Zig.intCast true true 8 (128 : BitVec 16) = throw (.ifSafe true .overflow) := by
+  simp only [reduceLitIntCast]
+
+/-- Across signedness: `-1` to an unsigned type, an unsigned value above the signed range, a
+widening of `-1`. -/
+example : Zig.intCast true false 64 (0xff : BitVec 8) = throw (.ifSafe true .overflow) := by
+  simp only [reduceLitIntCast]
+example : Zig.intCast false true 8 (200 : BitVec 8) = throw (.ifSafe true .overflow) := by
+  simp only [reduceLitIntCast]
+example : Zig.intCast false true 8 (127 : BitVec 8) = pure 127#8 := by
+  simp only [reduceLitIntCast]
+example : Zig.intCast true true 64 (0xff : BitVec 8) = pure 0xffffffffffffffff#64 := by
+  simp only [reduceLitIntCast]
+
+/-- Zero-width targets hold only `0`. -/
+example : Zig.intCast false false 0 (0 : BitVec 8) = pure 0#0 := by simp only [reduceLitIntCast]
+example : Zig.intCast true true 0 (1 : BitVec 8) = throw (.ifSafe true .overflow) := by
+  simp only [reduceLitIntCast]
+
+/-- Bit counts (zero counts the width), truncation and the value of literals. -/
+example : Zig.ctz 7 (8 : BitVec 64) = 3#7 := by simp only [reduceLitCtz]
+example : Zig.ctz 7 (0 : BitVec 64) = 64#7 := by simp only [reduceLitCtz]
+example : Zig.clz 7 (1 : BitVec 64) = 63#7 := by simp only [reduceLitClz]
+example : Zig.popcount 4 (0xff : BitVec 64) = 8#4 := by simp only [reduceLitPopcount]
+example : Zig.trunc 8 (0x1ff : BitVec 16) = 255#8 := by simp only [reduceLitTrunc]
+example : Zig.val true (0xff : BitVec 8) = -1 := by simp only [reduceLitVal]
+example : Zig.val false (0xff : BitVec 8) = 255 := by simp only [reduceLitVal]
+
+/-- `mem.Alignment.fromByteUnits 8`: `ctz`, then `intCast` to the `u6` log2. -/
+example : Zig.intCast false false 6 (Zig.ctz 7 (8 : BitVec 64)) = pure 3#6 := by
+  simp only [reduceLitCtz, reduceLitIntCast]
+
+set_option linter.unusedVariables false in
+/-- A symbolic operand is not evaluated. -/
+example (a : BitVec 16) : True := by
+  fail_if_success
+    have : Zig.intCast false false 8 a = pure (a.setWidth 8) := by simp only [reduceLitIntCast]
+  trivial
+
+end Lits
+
 /-! ## A probe's budget (`withBudget`, ledger #probe-case-budget)
 
 A probe searches the case facts within a budget of heartbeats of its own. These checks spend the
@@ -267,5 +398,163 @@ def budget_within_limit : MetaM Unit := do
 run_meta budget_within_limit
 
 end Budget
+
+/-! ## Shared certificates (`omegaRaw`; docs/proof-automation.md, "`omega`'s certificates are
+shared") -/
+
+section Shared
+open Lean Meta Zig.Full.Auto
+
+/-- **The certificates of a run are maximally shared**, each and together: hash-consing them
+again finds no duplicate node. The problem chains four facts over five atoms, so a certificate
+combines constraints in several steps over the same coefficient lists; the second goal of the
+run uses the same facts and atoms. (Core `omega` alone: 2576 nodes for 739 distinct ones on the
+first goal.) Nor does the run keep `omega`'s goals, which hold the certificate unshared. A
+problem with an unknown is still proved. -/
+def omega_proofs_shared : MetaM Unit := do
+  let id ← fsymRunCounter.modifyGet fun n => (n + 1, n + 1)
+  fsymRuns.modify (·.insert id (← RunCaches.new))
+  try
+    withOptions (·.set `fsym.run id) <|
+    withLocalDeclD `a (mkConst ``Nat) fun a => withLocalDeclD `b (mkConst ``Nat) fun b =>
+    withLocalDeclD `c (mkConst ``Nat) fun c => withLocalDeclD `d (mkConst ``Nat) fun d =>
+    withLocalDeclD `e (mkConst ``Nat) fun e => do
+    let le (x y : Expr) := mkAppM ``LE.le #[x, y]
+    let add (x y : Expr) := mkAppM ``HAdd.hAdd #[x, y]
+    let t1 ← le (← add a b) c
+    let t2 ← le (← add c d) e
+    let t3 ← le e (mkNatLit 10)
+    let t4 ← le (mkNatLit 1) b
+    let ty1 ← mkAppM ``LT.lt #[← add a d, mkNatLit 10]
+    let ty2 ← le (← add (← add a b) d) (mkNatLit 10)
+    withLocalDeclD `h1 t1 fun h1 => withLocalDeclD `h2 t2 fun h2 =>
+    withLocalDeclD `h3 t3 fun h3 => withLocalDeclD `h4 t4 fun h4 => do
+    let goals : MetaM Nat := return (← getMCtx).decls.foldl (fun n _ _ => n + 1) 0
+    let before ← goals
+    let some p1 ← omegaRaw #[h1, h2, h3, h4] ty1 | throwError "omega_proofs_shared: no proof"
+    let some p2 ← omegaRaw #[h1, h2, h3, h4] ty2 | throwError "omega_proofs_shared: no proof"
+    -- `omega`'s own goals hold the unshared certificate: none is kept
+    let after ← goals
+    unless after == before do
+      throwError "omega_proofs_shared: {before} goals before omega, {after} after"
+    for (p, ty) in [(p1, ty1), (p2, ty2)] do
+      Meta.check p
+      unless ← isDefEq (← inferType p) ty do throwError "omega_proofs_shared: {p} does not prove {ty}"
+    -- facts that are proof terms, not locals, enter `omega` as locals and are substituted back:
+    -- the proof type-checks in the context, states the target and mentions none of those locals
+    let f1 ← mkAppM ``Nat.le_trans #[h1, ← mkAppM ``Nat.le_add_right #[c, d]]
+    let f2 ← mkAppM ``Nat.le_trans #[h2, h3]
+    let ty3 ← le (← add a b) (mkNatLit 10)
+    let some p3 ← omegaRaw #[f1, h4, f2] ty3 | throwError "omega_proofs_shared: no proof from terms"
+    Meta.check p3
+    unless ← isDefEq (← inferType p3) ty3 do
+      throwError "omega_proofs_shared: {p3} does not prove {ty3}"
+    let lctx ← getLCtx
+    if p3.hasAnyFVar (fun f => !lctx.contains f) then
+      throwError "omega_proofs_shared: a local of `omega`'s context is left in {p3}"
+    unless (p3.find? (· == f1)).isSome && (p3.find? (· == f2)).isSome do
+      throwError "omega_proofs_shared: the facts' proofs are not in {p3}"
+    unless (← goals) == before do throwError "omega_proofs_shared: goals kept (facts as terms)"
+    for (what, x) in [("the first", p1), ("both", mkApp2 (mkConst ``Prod.mk) p1 p2)] do
+      let n ← x.numObjs
+      let m ← (ShareCommon.shareCommon' x).numObjs
+      unless n == m do throwError "omega_proofs_shared: {what}: {n} term nodes, {m} distinct"
+    -- a problem with an unknown is solved at the context's depth, as before the sharing
+    let w ← mkFreshExprMVar (mkConst ``Nat)
+    let some _ ← omegaRaw #[h1] (← le w (← add w (mkNatLit 1)))
+      | throwError "omega_proofs_shared: no proof of ?w ≤ ?w + 1"
+    -- terms that differ only in a binder's name or annotation stay apart
+    let tbl ← IO.mkRef {}
+    let fs := [(`x, .default), (`y, .default), (`x, .implicit)].map fun (n, bi) =>
+      mkLambda n bi (mkConst ``Nat) (.bvar 0)
+    for e in fs do
+      unless (← internTerms tbl e).equal e do
+        throwError "omega_proofs_shared: {e} interned as a different term"
+    -- `Nat`, `#0` and the three functions
+    let size ← (← tbl.get).foldM (fun n _ => pure (n + 1)) (0 : Nat)
+    unless size == 5 do throwError "omega_proofs_shared: binder names or annotations merged: {size}"
+  finally fsymRuns.modify (·.erase id)
+
+run_meta omega_proofs_shared
+
+end Shared
+
+/-! ### A fact in normal form states it (`mpResult`, `normFacts`)
+
+A simp result whose last steps have no proof (a `dsimproc`'s fold, `Nat.reduceSub`) keeps the
+proof of the steps before: `pf : P = Q` with `r.expr` past `Q`. The fact must state `r.expr`, not
+`Q`, or the second pass (`renormFacts`) reads `Q` and folds it again on every failed side goal
+(PageSpec's `bs.size ≤ 18446744073709551616 - 4096`, 41 times in `remap_spec`). -/
+section Stated
+open Lean Meta Zig.Full.Auto
+
+run_meta do
+  withLocalDeclD `x (mkConst ``Nat) fun x => do
+  let two64 := mkNatLit 18446744073709551616
+  let q ← mkAppM ``LE.le #[x, ← mkAppM ``HSub.hSub #[two64, mkNatLit 4096]]
+  let nf ← mkAppM ``LE.le #[x, mkNatLit 18446744073709547520]
+  withLocalDeclD `h q fun h => do
+  -- a proof of the steps with a proof (none here: `Q = Q`), the fold after it without one
+  let r : Simp.Result := { expr := nf, proof? := some (← mkEqRefl q) }
+  let p ← mpResult r h
+  Meta.check p
+  let ty ← inferType p
+  unless ty == nf do throwError "mpResult: the fact states {ty}, not its normal form {nf}"
+  -- a result whose proof states it keeps the proof as it is
+  let r' : Simp.Result := { expr := q, proof? := some (← mkEqRefl q) }
+  unless (← inferType (← mpResult r' h)) == q do throwError "mpResult: {q} not kept"
+
+end Stated
+
+/-! ## `Bool` results as propositions (`ZigLean/Range.lean`)
+
+Two `Bool` results agree when their propositions are equivalent: a recursive step's parity
+(`Proofs/Recursion/Proofs.lean`), a word comparison, a negated decision. A disagreement is not
+proved. -/
+
+section BoolResults
+
+example (a b : Nat) (h : a + 1 = b) : (a % 2 == 1) = (b % 2 == 0) := by fsym_arith
+
+example (x y : BitVec 32) (h : x.toNat + (1#32).toNat = y.toNat) :
+    (x.toNat % 2 == 0) = (y.toNat % 2 == 1) := by fsym_arith
+
+example (x y : BitVec 8) (h : x.toNat = y.toNat) : (x == y) = decide (y.toNat ≤ x.toNat ∧ x.toNat ≤ y.toNat) := by
+  fsym_arith
+
+example (a b : Nat) (h : a < b) : (!decide (b ≤ a)) = (a == a) := by fsym_arith
+
+example (a b : Nat) (h : a + 1 = b) : True := by
+  fail_if_success have : (a % 2 == 0) = (b % 2 == 0) := by fsym_arith
+  trivial
+
+end BoolResults
+
+section Closing
+open Zig.Full Zig.Full.FAssn
+
+/-- The conclusion fixes `n` and `r`. Only the last premise determines `p`, and the
+preceding one needs the arithmetic interpretation of a word literal. -/
+example (P : FAssn) (f : BitVec 8 → BitVec 8) (n p r : BitVec 8)
+    (step : ∀ a b x : BitVec 8, a.toNat ≤ 12 → b.toNat + 1 = a.toNat →
+      x.toNat = a.toNat * (f b).toNat → x = f a)
+    (hb : n.toNat ≤ 12) (hp : p.toNat + (1#8).toNat = n.toNat)
+    (hr : r.toNat = n.toNat * (f p).toNat) :
+    FTotalTriple P (pure r : MemM (BitVec 8)) (fun v => ⟪v = f n⟫ ⋆ P) := by
+  fsym [step]
+
+/-- The same step cannot close the goal without the bound. -/
+example (P : FAssn) (f : BitVec 8 → BitVec 8) (n p r : BitVec 8)
+    (step : ∀ a b x : BitVec 8, a.toNat ≤ 12 → b.toNat + 1 = a.toNat →
+      x.toNat = a.toNat * (f b).toNat → x = f a)
+    (hp : p.toNat + (1#8).toNat = n.toNat)
+    (hr : r.toNat = n.toNat * (f p).toNat) : True := by
+  fail_if_success
+    have : FTotalTriple P (pure r : MemM (BitVec 8)) (fun v => ⟪v = f n⟫ ⋆ P) := by
+      fsym [step]
+      done
+  trivial
+
+end Closing
 
 end SepAuto.Arith

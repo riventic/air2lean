@@ -1,6 +1,7 @@
 import ZigLean.Conc.Basic
 import ZigLean.Basic
 import ZigLean.Mem.Thread
+import ZigLean.SimpAttr
 
 /-!
 # Calls and sync ops in a concurrent function
@@ -123,9 +124,31 @@ instance : Enc Io where
   decode bs := do
     if (← handleOfBytes 16 bs) = .io then pure ⟨⟩ else throw .unspecified
 
-/-- `Io.futexWaitUncancelable(T, ptr, expected)`: the `u32` bits of `expected`. -/
+/-- `std.Io.Group`: the model keeps a group's tasks in `Mem.groups`, keyed by the group's
+address (`Thread.groupAdd`), and writes nothing into the group. Its fields (`token`, the
+implementation's record, and `state`) are not translated: `Io.Threaded` writes them, the model
+does not. The only value is `Io.Group.init`. -/
+structure IoGroup where
+  deriving DecidableEq, Repr, Inhabited
+
+/-- `Io.Group.init`. -/
+def IoGroup.init : IoGroup := ⟨⟩
+
+/-- 16 bytes, the size of `std.Io.Group` (a pointer and a `usize`), held as the model handle
+`.ioGroup` (`Byte.handle`): no other type reads them, so no view of a group (a field, a cast, a
+neighbouring field's pointer, an integer address) gives a value where the native bytes are
+`Io.Threaded`'s. -/
+instance : Enc IoGroup where
+  size := 16
+  align := 8
+  encode _ := handleBytes .ioGroup 16
+  decode bs := do
+    if (← handleOfBytes 16 bs) = .ioGroup then pure ⟨⟩ else throw .unspecified
+
+/-- `Io.futexWaitUncancelable(T, ptr, expected)`: the `u32` bits of `expected`, at a private key
+(`Io.Threaded`'s futexes are private). -/
 def futexWaitC {α : Type} {n : Nat} [Packed α n] (_ : Io) (p : Ptr) (expected : α) : CM Tgt σ Unit :=
-  StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.wait p ((Packed.toBits expected).setWidth 32))))
+  StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.wait p ((Packed.toBits expected).setWidth 32) false)))
 
 /-- The option of the oracle with which a cancelation request that arrived during a blocking
 cancelation point is delivered there (`error.Canceled`); option 1 leaves it pending for the next
@@ -157,7 +180,7 @@ def futexWaitCancelableC {α : Type} {n : Nat} [Packed α n] (io : Io) (p : Ptr)
     futexWaitC io p expected
     lateCancelC
 
-/-- `Io.futexWake(T, ptr, max_waiters)`. -/
+/-- `Io.futexWake(T, ptr, max_waiters)`, at `ptr`'s private key (`Thread.futexWakePtr`). -/
 def futexWakeC (_ : Io) (p : Ptr) (n : BitVec 32) : CM Tgt σ Unit :=
   StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.wake p n.toNat)))
 
@@ -244,11 +267,12 @@ translated `Thread.Mutex.FutexImpl.unlock` (`Air2Lean.ownerCheckedUnlocks`): the
 offset 0 of `p`. -/
 def mutexOwnerCheck (p : Ptr) : ConcM Tgt Unit := ConcM.liftMem (Thread.mutexOwnerCheck p)
 
-/-- `Thread.Futex.wait(ptr, expect)`: the futex wait of the model (no `Io`). -/
+/-- `Thread.Futex.wait(ptr, expect)`: the futex wait of the model (no `Io`), at a private key
+(`FUTEX_PRIVATE_FLAG`; a process-local ulock on macOS). -/
 def threadFutexWaitC (p : Ptr) (expected : BitVec 32) : CM Tgt σ Unit :=
-  StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.wait p expected)))
+  StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.wait p expected false)))
 
-/-- `Thread.Futex.wake(ptr, max_waiters)`. -/
+/-- `Thread.Futex.wake(ptr, max_waiters)`, at `ptr`'s private key (`Thread.futexWakePtr`). -/
 def threadFutexWakeC (p : Ptr) (n : BitVec 32) : CM Tgt σ Unit :=
   StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.wake p n.toNat)))
 
@@ -266,6 +290,9 @@ sleeps at the futex (so a deadlock is `.deadlock`). -/
 def osUnfairLockC (p : Ptr) : CM Tgt σ Unit := do
   let _ ← loop (osUnfairLockTry p) id
   pure ()
+
+-- A model that holds a loop is in the kernel-run set (`ZigLean.SimpAttr`).
+attribute [zig_run] osUnfairLockC
 
 /-- `os_unfair_lock_unlock`: the owner check (`Thread.mutexOwnerCheck`: an unlock by a thread
 that does not hold the lock is `.illegal`, as the C function terminates the process), a release

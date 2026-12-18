@@ -24,7 +24,7 @@ it. On the dev Mac agents set it in their shell:
 | `AIR2LEAN_HOST_ZIG_<v>` | stock Zig `<v>` (dots as `_`) that bootstraps a patched build; default `$AIR2LEAN_CACHE/host-<v>/zig`, else `zig` on `PATH` of that version |
 | `AIR2LEAN_BUILD_LOCK`, `AIR2LEAN_LOCK_WAIT` | build-guard lock (keep the default: one per machine, see below) and lock wait (seconds) of the heavy steps |
 | `AIR2LEAN_BUILD_MEM_MIB` | memory budget of all guarded workloads of the machine (default 75% of RAM) |
-| `AIR2LEAN_REGEN_RSS_MIB` | `scripts/regen.sh`: the RSS limit of its guarded builds (default 11000) |
+| `AIR2LEAN_REGEN_RSS_MIB` | `scripts/regen.sh`: the RSS limit of its guarded builds (default 6144; theorem-inventory renewals 11000) |
 
 ## What is cached, and why a hit is always right
 
@@ -34,15 +34,41 @@ input is a different key, so an entry cannot be stale; it can only be missing.
 | kind | path | key |
 | --- | --- | --- |
 | patched compiler | `zig/<version>-<key>/prefix` | the files `zig-patch/build.sh` reads for that version (`air-json/*.zig`, the hook patch, `build.sh`, `lock.sh`, `toml-get.sh`) and the version's `versions.toml` table (pinned tarball digest); the bootstrapping host Zig (binary SHA-256 and a digest of its `lib/`); host OS and architecture; `AIR2LEAN_OPTIMIZE`; the macOS `xcrun` shim. `AIR2LEAN_LLVM=1` builds are never cached. |
-| Lean outputs | `lake/` | Lake's own artifact cache (`LAKE_ARTIFACT_CACHE`, `LAKE_CACHE_DIR`). Lake looks a module up by its input hash: the module's source, the traces of all its imports, the toolchain and the build options; outputs (`.olean`, `.ilean`, `.c`, ...) are stored by their content hash. `LAKE_RESTORE_ARTIFACTS` restores every output into `.lake/build` as a read-only hard link, so tools that read `.lake/build` see a normal build. |
+| Lean outputs | `lake/` | Lake's own artifact cache (`LAKE_ARTIFACT_CACHE`, `LAKE_CACHE_DIR`). Lake looks a module up by its input hash: the module's source, the compiled outputs of its imports (not their sources: see [Source revisions](#source-revisions)), its library's `needs`, the toolchain and the build options; outputs (`.olean`, `.ilean`, `.c`, ...) are stored by their content hash. `LAKE_RESTORE_ARTIFACTS` restores every output into `.lake/build` as a read-only hard link, so tools that read `.lake/build` see a normal build. |
 | AIR export | `air/<key>` | the compiler entry's key, the export arguments and `ZIG_AIR_JSON_FILTER`, the host identity (OS, version, architecture, CPU; a native target depends on them) and every file under the root source's directory (a Zig module imports only files below its root). Only a plain `build-obj`/`build-exe`/`build-lib` of one `.zig` root with known flags into an empty output directory is cached; anything else (modules, C sources, libc, `ZIG_LIB_DIR`, a symlink under the module directory) runs uncached. |
 | native build | `native/<key>` | `scripts/diff.sh`'s stock-Zig builds (`cas.py native -- ZIG build-exe\|build-lib ARGS`): the compiler binary and its `lib/` (path, size, mtime), the arguments, the target (the host identity without `-target`) and every `.zig`/`.zon` file under each source root's directory. The output (`-femit-bin`), stdout and stderr are stored and replayed. A tree that uses `@embedFile`, `ZIG_LIB_DIR` or no `-femit-bin` runs uncached. |
 | pristine source | `src/zig-<version>-<sha256>` | the `versions.toml` tarball digest (checked before extraction) |
 
-The proof-fixture checks (`scripts/fixture-checks.py`) cache nothing: every unit runs on every
-invocation, and no result is reused across runs until a sound input tracer exists (maintainer
-decision on #443, 2026-10-19; [ci.md](ci.md#full-build)). A `fixture-checks/` directory that an
-earlier version left in the cache (or in `.lake/` without it) is unused and can be deleted.
+### Source revisions
+
+A module's Lake trace holds its own source and the compiled outputs of its imports, not their
+sources: an edit that leaves an import's `.olean` as it was (a comment, a changed letter in one)
+rebuilds that import alone. A module whose elaboration reads other files is therefore keyed only
+by what Lake sees. The translator's entry points `Air2Lean.Main` and `Air2Lean.InvGenMain` record
+the SHA-256 of the sources of every imported Air2Lean and ZigLean module (`translator_revision%`,
+`runtime_revision%`, Air2Lean/Revision.lean); `scripts/certificate-query.py` requires those sources
+to be the workspace's, and source maps, module manifests and the invariant generator's records
+carry them. Before 2026-12-08 a comment edit in `Air2Lean/Air/Canon.lean` left `Air2Lean.Main`'s
+input hash as it was: the binary kept the earlier revision, and the cache restored that `Main` to
+any worktree with the same compiled imports. `lakefile.toml` now gives both modules a library of
+their own (`Air2LeanEntry`) whose `needs` are the source trees (`Air2Lean.lean` and `Air2Lean/`,
+`ZigLean.lean` and `ZigLean/`, as `input_file`/`input_dir` targets, bytes without line-ending
+normalization), and the executables `air2lean` and `air2lean-invgen` name the same `needs`, so
+both builds of a root module have one trace. Any source edit there rebuilds them, and their cache
+entries are keyed by those sources. The input targets go in `needs`: Lake 4.34 drops the trace of
+an input target named in `extraDepTargets` (its trace entry is `<nil>`).
+`tests/roadmap/build-cache/test_revision_inputs.py` checks the rule for every user of the two
+elaborators. A new elaborator that reads files has to be added there and to `lakefile.toml`.
+
+`lake build Air2Lean.Main` builds the module, not the executable: run a check with the binary only
+after `lake build air2lean` (a stale binary fails `--air-certificate` closed, `certificate workspace
+differs from the invoking binary`).
+
+The proof-fixture checks (`scripts/fixture-checks.py`) keep nothing in this cache: a unit's pass
+is recorded under a key of every input of the whole tree in `~/.cache/air2lean/fixture-checks/passes`
+(per machine; [ci.md](ci.md#full-build)), so only an unchanged tree reuses it. A `fixture-checks/`
+directory that an earlier version left in the cache (or in `.lake/` without it) is unused and can
+be deleted.
 
 Lean files outside the root package's libraries that need compiled outputs are built by a Lake
 package that requires the root package by path, so the same Lake artifact cache covers them:
@@ -50,22 +76,39 @@ package that requires the root package by path, so the same Lake artifact cache 
 
 ## Proof fixtures
 
+For quick feedback after an engine edit, give Lake the affected modules together.
+Run this from the repository root. The command starts its own build guard.
+
+```sh
+scripts/fixture-checks.sh --build-only SepAuto.Arith SepAuto.Updates SepAuto.Walk SepAuto.WP
+```
+
+Lake rebuilds changed dependencies once and schedules independent modules in parallel.
+The guard charges each Lean process separately when the memory budget allows.
+This skips fixture discovery, Zig preparation, mutants outside the selected modules and
+kernel replay. It records no fixture pass. Run each affected fixture's full check before merging.
+For a direct guarded audit, set both `--jobs` and `--lean-threads` on the guard. The former
+defaults to one and limits concurrent kernel replays even with several Lake threads.
+
 The Lean files of the proof fixtures (`tests/roadmap/<fixture>/check.sh`) are one Lake package,
 `tests/roadmap/lakefile.toml` (name `fixtures`), with one library per fixture directory: its
 `srcDir` is the directory, so a module's name is its path below it (`AllocArena.Core`,
 `ArenaSpec`). The outputs go to `tests/roadmap/.lake/build`, outside the root
 `.lake/build/lib/lean`, where proof receipts reject untracked compiled modules. Converted so far:
 `alloc-arena`, `alloc-fba`, `alloc-translated`, `lists-fba` (and the two `interfaces` modules it
-imports), the architecture-audit claim fixtures and the claim-strength fixtures
-(`tests/roadmap/claims`); the other checks still elaborate with `lake env lean`.
+imports), the architecture-audit claim fixtures, the claim-strength fixtures
+(`tests/roadmap/claims`), `packed-casts`, `nan-bits`, `enc-exactness` and
+`try-pointers/lifetimes`; the other checks still elaborate with `lake env lean`.
 
 `scripts/fixtures.py` is the one entry point; a converted check runs nothing else on Lean files:
 
 | command | what it does |
 | --- | --- |
 | `fixtures.py build [TARGET...]` | `lake build` of fixture libraries or modules (no target: every library) in the package, through `cas.py run`. Lake also builds the root-package modules they import, into the root `.lake/build`. |
-| `fixtures.py audit M... [--declaration NAME]...` | `scripts/assumptions.py --no-build --all-declarations` over the built modules: the axioms come from the compiled environment, with kernel replay (`leanchecker`), not from a message log. Fails unless every theorem of the modules uses only `propext`, `Classical.choice`, `Quot.sound`, no declaration of the modules depends on `sorry`, every named declaration exists in them, and each reaches only the standard axioms in the extractor's dependency graph (a definition whose value carries proofs, such as `AllocFba.FBA.ledger`, is checked like a theorem); every audited fixture module is the Lake-built olean. The extractor's driver (the `#assurance_audit` file) is built by Lake (`assumptions.py --extract-in`, in the generated workspace `tests/roadmap/.lake/extraction`, which requires the package): its trace (the driver's text, every import's trace, `tools.Assurance` included, the toolchain) decides when the extraction runs again, and an unchanged one replays the build's stored log, which carries the report. The policy, the kernel replay and the freshness checks run on every audit. |
+| `fixtures.py audit M... [--declaration NAME]...` | `scripts/assumptions.py --no-build --all-declarations` over the built modules: the axioms come from the compiled environment, with kernel replay (`leanchecker`), not from a message log. Fails unless every theorem of the modules uses only `propext`, `Classical.choice`, `Quot.sound`, no declaration depends on `sorry`, the report has no violation in the modules (an axiom, opaque or unsafe declaration outside the policy, a float-semantics label issue), every named declaration exists in them, and each reaches only the standard axioms in the extractor's dependency graph (a definition whose value carries proofs, such as `AllocFba.FBA.ledger`, is checked like a theorem); every audited fixture module is the Lake-built olean. The extractor's driver (a file that runs the compiled extractor `.lake/build/bin/assurance`) is built by Lake (`assumptions.py --extract-in`, in the generated workspace `tests/roadmap/.lake/extraction`, which requires the package): its trace (the driver's text with the extractor's SHA-256, each audited module's trace, the toolchain) decides when the extraction runs again, and an unchanged one replays the build's stored log, which carries the report. The policy, the kernel replay and the freshness checks run on every audit. |
 | `fixtures.py mutant NAME --src DIR --fails M [--expect TEXT]...` | a negative check: DIR is the fixture's sources with one mutation, built as a workspace of its own (`tests/roadmap/.lake/mutants/NAME`). `lake build M` must fail on M itself: Lake's list of failed targets is exactly M, an error is located in M's source, and each `--expect` text occurs. A failed import, a missing module or a killed process is not a kill. |
+| `fixtures.py instance PRIMARY --subst OLD=NEW... [--write]` | a module stated once for several Zig versions or targets: the instance is PRIMARY with each OLD name component (`V0_17_1`) replaced by NEW, in its text and its path. Fails unless the committed instance is that text byte for byte (`--write` writes it). |
+| `fixtures.py run OUTDIR M:DECL...` | runs each `IO Unit` DECL of a built module M in one `lean --run` of the package, its output to `OUTDIR/DECL.txt`; fails unless the modules are up to date in Lake's trace (`lake build --no-build`) |
 | `fixtures.py files` | the package's module files (`lean-deps.py` does not treat them as standalone files) |
 
 **Reuse is Lake's trace, nothing else.** A module is elaborated again exactly when its trace
@@ -85,6 +128,15 @@ check result is never reused.
 is a tracked module of the library. The check first translates the AIR afresh and requires the
 output to be byte-identical (`cmp`), then builds: a changed translator output fails the comparison
 before any proof runs, and a regenerated file has new content, so a new trace.
+
+**One model, several versions.** A fixture that checks the same model against the translation of
+each Zig version (or target) has one translation and one model module per version, with distinct
+module names and namespaces (`NanBits.V0_16_0.Gen`, `NanBits.V0_16_0.Model`): two same-named
+modules cannot share a workspace, and distinct namespaces let one audit load every version. The
+model is written once, for the newest version; the check requires every other version's module to
+be that file with the version name replaced (`fixtures.py instance`), so no version's theorems can
+drift. A model's `main` (the lines compared with native output) runs from the built modules
+(`fixtures.py run`), not by elaborating the file again.
 
 **Mutants** are other files: copying the fixture's modules with one changed keeps every module
 name, and a workspace of their own keeps the two apart (in one workspace Lake would build only
@@ -113,7 +165,9 @@ mutant cannot fail on a heartbeat budget that the native proof meets. Outside th
 `scripts/theorem_universe.py audit` (CI part `audit`) still compiles the theorem-indexed fixture
 files itself with `lake env lean -o`: it rejects a file whose elaboration printed `declaration
 uses 'sorry'` (a `sorry` in an `example` never reaches the `.olean`), which a Lake-built olean
-does not show. The remaining `lake env
+does not show. It loads the native code Lake would load for the file's import closure
+(`lake setup-file` with the closure's Lake imports, `--load-dynlib`), so a heartbeat budget the
+Lake build meets is met there too. The remaining `lake env
 lean` run in these checks is the audit driver of `assumptions.py`, which loads oleans and runs no
 tactic (`maxHeartbeats 0`).
 
@@ -139,10 +193,10 @@ tables of the modules below it) runs as native code in every Lake build of a mod
 package and `tests/diff`. Lean's interpreter runs the same code otherwise. This is a build mode,
 not a proof rule: the elaborator produces the same terms and the kernel checks them as before
 (the `.olean` of every measured module is byte-identical in both modes, on aarch64-macos and
-x86_64-linux). Meta code above `Auto` (the `fsym_norm` simprocs of `Wrappers`, `unroll_solo` in
-`Unroll`) stays interpreted. Native code does change one thing: `native_decide` and
-`Lean.ofReduceBool` would evaluate a closure function with compiled code. Both are already
-rejected (`scripts/no-sorry.sh`, the claim policy).
+x86_64-linux). Meta code above `Auto` (the `fsym_norm` simprocs of `Wrappers`) stays
+interpreted. Native code does change one thing: `native_decide` and `Lean.ofReduceBool` would
+evaluate a closure function with compiled code. Both are already rejected
+(`scripts/no-sorry.sh`, the claim policy).
 
 Two libraries of `lakefile.toml` do it:
 
@@ -172,8 +226,14 @@ and the compiler arguments, and restores the shared libraries under their names
 (`buildLeanSharedLib`, `restore := true`).
 
 `lake env lean FILE` loads no native code; the checks that still elaborate with it (the ones not
-yet converted to the proof-fixture package, `perf-budgets.py heartbeats`,
-`theorem_universe.py audit`, `lean-deps.py --elaborate`) run `fsym` interpreted. Results agree,
+yet converted to the proof-fixture package, `perf-budgets.py heartbeats`) run `fsym` interpreted.
+`theorem_universe.py`, `lean-deps.py --elaborate` and the checks that elaborate their proof files
+with `lean-deps.py --lean` (a `lake env lean` with them) pass Lake's `--load-dynlib` options
+themselves (`lean-deps.py` `native_code`: `lake setup-file` for the precompiled modules of the
+file's import closure, above). `--lean` follows only the file's library imports: a file that
+reaches `fsym` only through a module of its check's work directory still runs it interpreted.
+Interpreted, `fsym` exceeded the budgets of
+`PageSpec.resize_spec` and the `ArenaSpec*` proofs that their Lake builds meet. Results agree,
 but a heartbeat count does not. The native engine spends no more heartbeats than the interpreter
 in every declaration measured (2026-10-20: `ArenaSpec.resize_ct` 3 383 680 thousand interpreted,
 1 913 890 thousand native; `Proofs/Lists` up to 23 % fewer), so a budget measured interpreted
@@ -243,7 +303,9 @@ are hashed before and after preparation and extraction; a change rejects the res
 persistent metadata-only digest cache is used. Loader overlays (`LD_*`, `DYLD_*`) are rejected.
 Caller `LEAN_PATH` libraries remain supported for theorem-universe and witness fixtures:
 their ordered roots, top-level directory selection, logical/IR/shared-library bytes and aliases
-join the same fresh binding. Changes, including added or removed companions, fail closed.
+are bound per run (the trace's `caller_lean_path`; not the record's context, since Lake compiles
+the extractor on the workspace's own path). Changes during a run, including added or removed
+companions, fail closed.
 Caller `LEAN_SYSROOT` replacement, empty/nonabsolute Lake sysroots and empty path components
 are rejected. A caller library written during preparation is rejected rather than rebound.
 This sidecar binding concerns extractor inputs; it does not authenticate replay-cache
@@ -276,9 +338,84 @@ restoring hard link updates; a Lake artifact still linked from a worktree frees 
 skipped. Nothing used within the last hour (`--min-age`) is evicted. A deleted Lake artifact is
 a miss: Lake rebuilds the module.
 
+## Remote build host
+
+The heavy work of a worktree (full builds, fixture checks, `scripts/regen.sh`, a PR's gate) can
+run on a second machine, while the development machine only edits and runs git. The repository
+needs nothing special for this. The host is an ordinary checkout with its own cache, and the
+coordinator's tooling holds the host's name and the runner script. The mechanism:
+
+- **Host.** Linux on x86_64; a VM such as WSL2 works. It needs git, curl, tar, xz and
+  python ≥ 3.12 ([ci.md](ci.md); build-guard's `os.waitid` needs 3.13 only on macOS). Install
+  elan from the `[ci.elan]` pin of `zig-patch/versions.toml` (sha256-checked) and the
+  `lean-toolchain` release. Install the stock Zig of each version from `[ci.host-zig."V"]` as
+  `$AIR2LEAN_CACHE/host-V/zig`, where `cas.py host-zig` finds it. `scripts/zig-air.sh V` then
+  builds the patched compilers into the host's own `AIR2LEAN_CAS_DIR`. Set that variable in every
+  job, so the host's worktrees share Lake artifacts and compilers as on any machine.
+- **Code transfer.** A bare repository on the host receives pushes over ssh:
+  `git push --receive-pack='<prefix> git-receive-pack' <host>:<path>/repo.git <sha>:refs/heads/<name>`.
+  `<prefix>` reaches the Linux shell when the ssh login shell is a different one, e.g.
+  `wsl -d <distro> --`. Set `receive.shallowUpdate=true` if the pushing clone is shallow. No
+  GitHub credential goes on the host. Before each job, the host's bare repository fetches `main`
+  and `generated` read-only from the public origin, for merge bases, main-relative steps and
+  `scripts/generated.py fetch`. `refs/remotes/origin/main` is one ref that all the host's
+  worktrees share, so it holds the origin's main, never one lane's copy. A dirty worktree is
+  shipped as one snapshot commit, made through a private index: `git add -A` into a temporary
+  `GIT_INDEX_FILE`, `git write-tree`, `git commit-tree -p HEAD`. The lane's index, worktree and
+  refs stay unchanged.
+- **Worktrees and concurrency.** The host keeps one worktree per branch, reset to the pushed
+  commit before each job (`checkout -f`, `clean -fd`). Ignored build outputs stay, so `.lake` is
+  warm. A lock file serializes the jobs of one worktree. Jobs in different worktrees run at once,
+  and the host's own build-guard lock admits them within the host's budget:
+  `AIR2LEAN_BUILD_MEM_MIB` is the host's memory less about 3000 MiB for the OS and unguarded
+  tools ([build-budgets.md](build-budgets.md#admission)). Every job runs under
+  `scripts/build-guard.py`. The host skips the wrapper guard only for an entry point that guards
+  its own Lean and Lake work: `full-build.sh`, `worktree-init.sh`, `fixture-checks.sh`,
+  `regen.sh`, `preflight.sh`, `zig-air.sh`, `build-guard.py`. It rejects any other command
+  without a guard, `bash -c` included, so the check fails closed. Without the guard there is no
+  budget and no `LEAN_NUM_THREADS=1`: one unguarded cold kernel replay (`leanchecker ZigLean` on
+  every core) passed 24 GB and drove a shared host into the OOM killer. A per-process watchdog of
+  12 GiB on `lean`, `lake` and `leanchecker` backs the guard up. The caller's
+  `AIR2LEAN_GUARD_PRIORITY` reaches every guard of the job: a gate run while holding the merge
+  lock passes `merge`, so it takes a drain ticket on the host as it would locally.
+- **Identity.** Jobs set a neutral git author and committer, because full `regen.sh` commits.
+  Those commits stay on the host; only their content comes back, in the patch.
+- **Results.** The job's output streams back over the ssh connection, which also carries its
+  exit status. Files the job produced, such as regenerated generated files, come back as a binary
+  diff of the host worktree against the pushed commit, which the lane applies with `git apply`.
+  The job writes the diff while it still holds the worktree's lock, because the next job of that
+  worktree resets it.
+- **Lifetime.** A job is detached from the connection that started it. It runs in its own
+  session (`setsid`, `nohup`), appends to a log on the host and writes its exit status there
+  when it ends. The client only follows the log, so a dropped connection loses nothing. Clients
+  can attach to the job again (replaying the log from the start), cancel it (its process group
+  gets SIGTERM, then SIGKILL), and starting an identical unfinished job attaches to it instead of
+  queueing a twin. A WSL host must keep the distro running without a session
+  (`instanceIdleTimeout=-1` in `.wslconfig`); otherwise WSL ends every process when the last
+  session closes. Set `AIR2LEAN_GUARD_IDLE_MINUTES` in the host's job environment: a job no one
+  watches then still ends when it hangs ([build-budgets.md](build-budgets.md)).
+- **Docker.** The few steps that call `docker run` themselves need Docker inside the host's
+  Linux. Examples are `scripts/local-ci.sh` parts, `scripts/build-mode-docker.sh` and the
+  `--docker-linux` modes. A job that needs Docker checks `docker info` first and fails at once
+  if it is not available. The native x86_64-linux runs need no container on an x86_64 Linux
+  host.
+
+Which work runs where:
+
+- Oleans are portable between hosts, but the precompiled `fsym` library
+  ([above](#precompiled-fsym)) is a native library for one platform. Each host therefore builds
+  its own `.lake` through its own cache. Never copy `.lake` between hosts.
+- An x86_64-linux host runs the x86_64-linux parts natively, without Rosetta: the CI `test`
+  rows, and every `--native` invocation of a fixture check, which `scripts/fixture-checks.py`
+  skips on the Mac (`fixture-checks.py --list`: `not on aarch64-macos (needs x86_64-linux)`).
+- The aarch64-macos parts stay on the Mac: the `macos` CI part ([ci.md](ci.md#3-macos-rows)).
+  So do the aarch64-linux native parts, in the Mac's native `linux/arm64` container
+  ([CLAUDE.md](../CLAUDE.md), [rosetta.md](rosetta.md)); the x86_64-linux invocations of
+  `tests/roadmap/dispatch/check.sh --native-only` run on the host.
+
 ## `scripts/regen.sh`
 
-Run it after every merge of `main`; do not write private regeneration scripts.
+When to run it is a rule of [CLAUDE.md, "Workflow"](../CLAUDE.md#workflow).
 
     scripts/regen.sh                  # everything; provenance last (commits PR-scoped outputs first)
     scripts/regen.sh --pr             # only PR-scoped files
@@ -286,25 +423,21 @@ Run it after every merge of `main`; do not write private regeneration scripts.
     scripts/regen.sh --list           # steps, scope, outputs
     scripts/regen.sh --only coverage,premises
 
-Steps, in order (`scripts/regen.sh --list`): translator build; generated `Gen.lean` modules
-(`gen-integrity.py write`, from committed AIR); CI matrix; trust report; op table; coverage
-inventories (pristine sources); try-pointers input pins; premise index; support matrix; claims
-fixture report (`tests/roadmap/claims/check.sh --write`); the architecture-audit exposure report
-(`tests/roadmap/architecture-audit/claims/build.sh`, which also builds the libraries the fixtures
-import: one guarded run, so one build-lock admission); theorem inventory (every recorded run
-whose recorded hashes no longer match is re-run with its recorded command and re-recorded); and
-last provenance: when `provenance-evidence.py check --strict` or `replay --strict` fails, the
-earlier (committed) outputs are committed, then `scripts/generated.py regen --group provenance-gap
---group provenance` regenerates both fixtures in place (the receipts need a clean tracked tree).
+`scripts/regen.sh --list` prints the steps in order, with each one's scope and outputs; the list
+is not repeated here. Two steps need more than their line: the theorem inventory re-runs, with its
+recorded command, every recorded run whose recorded hashes no longer match, and re-records it; and
+provenance comes last: when `provenance-evidence.py check --strict` or `replay --strict` fails,
+the earlier (committed) outputs are committed, then `scripts/generated.py regen --group
+provenance-gap --group provenance` regenerates both fixtures in place (the receipts need a clean
+tracked tree).
 
 A step whose own check passes is skipped, so a second run changes nothing. Heavy steps run under
 `scripts/build-guard.py` and are retried while the lock is busy (exit 75).
 
 Scope: the `tree` steps generate the whole-tree files of `assurance/generated.json` (coverage
-inventories, premise index, provenance fixtures). They are never committed: CI regenerates them
-on every tested tree and publishes the merge queue's files on the `generated` branch
-([ci.md](ci.md#whole-tree-generated-files)); `--pr` skips them. Every other step's output (op
-table, try-pointers pins, support matrix, claims fixture, theorem inventory, translations, CI
-matrix, trust report) is committed and checked in every CI run, so a PR regenerates it. Run records that need dedicated heavy runs (build-mode
+inventories, premise index, theorem inventory, provenance fixtures). They are never committed: CI
+regenerates them on every tested tree and publishes `main`'s on the `generated` branch
+([ci.md](ci.md#whole-tree-generated-files)); `--pr` skips them. Every `pr` step that writes a file has
+it committed and checked in every CI run, so a PR regenerates it. Run records that need dedicated heavy runs (build-mode
 records, performance budgets, mutation kills, exporter-hash fixture records) are checked by
 `--check` and keep their own commands.

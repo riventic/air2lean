@@ -1,8 +1,8 @@
 # Compiler-derived coverage inventory
 
 `python3 scripts/coverage.py` inventories the actual Zig compiler sources, without
-starting Zig, Lake or Lean. The checked inventories in `coverage/` record Zig
-0.14.1, 0.15.2, 0.16.0 and 0.17.0. Every AIR enum field, `std.builtin.Type` field,
+starting Zig, Lake or Lean. Its inventories, `coverage/<version>.json`, record Zig
+0.14.1, 0.15.2, 0.16.0 and 0.17.1; they are whole-tree generated files (below), not committed. Every AIR enum field, `std.builtin.Type` field,
 `InternPool.Key` field and pointer `BaseAddr` field receives a named disposition.
 InternPool keys include internal and comptime entries: this is an exhaustive
 compiler representation list, not a claim that every key reaches executable AIR.
@@ -75,8 +75,8 @@ records `mechanical` or `reviewed-override`.
 
 **AIR tags.** Derived in pipeline order from the exporter's `writeInst` switch
 (with comptime `Compat.vNN` branches resolved for the inventory's version),
-`normalizeOp` and the emitter's instruction dispatch (`emitScalar`, `emitStmts`,
-`emitTerminator`):
+`normalizeOp` and the emitter's instruction dispatch (`emitScalar`, `lowerStmts`,
+`lowerTerminator`):
 
 | Disposition | Mechanical rule |
 | --- | --- |
@@ -151,7 +151,11 @@ semantic support claims.
 * **Emission:** `dispatch-arm`, `erased-dispatch-arm`, `not-reached` (the tag is
   rejected earlier) or `missing-dispatch-arm`. A dispatch arm is a source match
   arm, not evidence that every operand type is emitted correctly.
-* **Semantics/proofs:** constructor-symbol occurrences provide reviewer
+* **Semantics:** from the op table's `sem_outside_reason` (`Sem.outside?`, the
+  V01 coverage lint): `interpreted` when the AIR semantics interprets each of
+  the tag's constructors, `outside-fragment` with the reasons otherwise,
+  `resolved-in-canon` or `not-decoded` for a tag without constructors.
+* **Proofs:** constructor-symbol occurrences provide reviewer
   navigation. A hit can occur in comments or unrelated code; it is explicitly a
   symbol index, not a semantic implementation or theorem-coverage assertion.
   A missing hit is not a proof that the operation is unsupported. No theorem
@@ -221,7 +225,7 @@ Counts (AIR tags passing every source stage; `coverage.py l14`):
 | 0.14.1 | 157 | 0 | 38 |
 | 0.15.2 | 161 | 0 | 39 |
 | 0.16.0 | 161 | 0 | 41 |
-| 0.17.0 | 167 | 0 | 45 |
+| 0.17.1 | 167 | 0 | 45 |
 
 No emitted tag lacks a compiler fixture. `is_null_ptr`, `is_err` and `is_err_ptr` are
 `unreachable-at-export` in every version by the producer scan: Sema only produces the `is_non_*`
@@ -229,7 +233,7 @@ forms, and the backends' legalization runs after the hook. `is_non_err_ptr` on 0
 0.14.1 is produced only by `zirRetLoad` under error return tracing; the error-tracing export
 (`tests/roadmap/error-tracing`, every version, `-ferror-tracing`) contains it, together with the
 four trace tags (`resolved-in-canon`). Its model runs equal the native runs of all four versions
-on aarch64-macos (0.15.2–0.17.0), x86_64-linux and aarch64-linux.
+on aarch64-macos (0.15.2–0.17.1), x86_64-linux and aarch64-linux.
 
 **Stage decisions for rejected tags.** Each rejection message names the tag and
 appends its reason and guidance (the structured `EXPORTER_UNSUPPORTED` /
@@ -245,19 +249,33 @@ appends its reason and guidance (the structured `EXPORTER_UNSUPPORTED` /
 | `assembly` (0.14.1) | Exporter does not decode the 0.14.1 layout | Use 0.15.2/0.16.0 for assembly wrappers |
 
 **Runtime-tags export.** `tests/roadmap/runtime-tags/runtime_tags.zig` holds one function
-per tag that no golden or earlier roadmap export contained. `export.sh` exports it with each
-patched compiler into `tests/roadmap/runtime-tags/air/<version>` (a `COMPILER_FIXTURE_ROOTS`
-entry; `provenance.json` records the source, exporter and compiler hashes and every file's
-hash, checked by `test_provenance.py`):
+per tag that no golden or earlier roadmap export contained. Each patched compiler exports it
+into `tests/roadmap/runtime-tags/air/<version>`, as its `exports.json` declares (see
+[Fixture exports](#fixture-exports)).
+
+## Fixture exports
+
+Committed compiler-exported AIR of a roadmap fixture is made and pinned by one tool,
+`scripts/fixture-exports.py` (its docstring has the format). The fixture's `exports.json`
+declares each export (source, filter, flags, versions, output directory, optional call-closure
+selection); `exports.lock.json`, written only by the tool, pins the manifest, the fixture's
+`.zig` sources (and the directory of a source outside the fixture), each version's patched
+compiler (the digest of exactly what `zig-patch/build.sh` reads, so the same on every host) and
+every exported file. The closure keeps what its roots (function names, or `*` prefixes) reach
+through calls and function values; `stop` names cut it at a function the model binds or the
+translator normalizes (a bound OS primitive, the panic handlers). Each output directory is a
+`COMPILER_FIXTURE_ROOTS` entry derived from the manifest, unless `NON_COMPILER_AIR` reviews it as
+no coverage evidence (the AIR of a rejected program).
 
 ```sh
-AIR2LEAN_ZIG_AIR=<dir holding zig-air-<version>/bin/zig> tests/roadmap/runtime-tags/export.sh
-python3 tests/roadmap/runtime-tags/test_provenance.py --refresh
+python3 -B scripts/fixture-exports.py check [FIXTURE...]    # no compiler: lock and files agree
+python3 -B scripts/fixture-exports.py verify [FIXTURE...]   # a fresh export equals the files
+python3 -B scripts/fixture-exports.py export [FIXTURE...]   # re-export, rewrite the lock
 ```
 
-The canonical compilers are built by `zig-patch/build.sh` from this checkout's `zig-patch` tree;
-`export.sh --check` refuses a compiler whose `bin/zig-unlocked` hash differs from
-`provenance.json` and otherwise compares a fresh export byte for byte.
+`check` runs in each fixture's `check.sh` and in CI. A changed exporter, source or manifest makes
+it fail until `export` (`scripts/regen.sh --only exports` re-exports every stale fixture);
+the AIR diff is reviewed like any other change.
 
 Some tags need a particular lowering, so a function can differ from what one would expect:
 `div_exact` and `shl_exact` appear only with runtime safety off (safe builds lower them to
@@ -265,7 +283,7 @@ Some tags need a particular lowering, so a function can differ from what one wou
 safety check, and 0.16.0 lowers `p[i]` of a many-pointer to `ptr_elem_ptr` plus `load`, so its
 `ptr_elem_val` comes from the sentinel check of a comptime-length sentinel slice. A tag with a
 fixture drops out of the requests (`FIXTURE_REQUESTS` keeps rows only while an inventory
-still lacks an export; every version, 0.17.0 included, now has one).
+still lacks an export; every version, 0.17.1 included, now has one).
 
 ## Upgrade change impact
 

@@ -141,7 +141,7 @@ pub fn main() !void {
     try genClaim();
     try genAtomics();
     try genSync();
-    try genNoArgs("tests/diff/threadsync/inputs", .{ "mutexCounter", "handoff", "waitGroup" });
+    try genNoArgs("tests/diff/threadsync/inputs", .{ "mutexCounter", "handoff", "handoffAll", "waitGroup" });
     try genNoArgs("tests/diff/iogroup/inputs", .{ "groupCounter", "groupConcurrent" });
     // The fitness generator runs last, so every earlier input stays the same.
     try genFitness(rng);
@@ -833,6 +833,28 @@ fn genFloatOp(rng: std.Random, comptime T: type, comptime name: []const u8) !voi
         }
     }
     try writeTieRows(writer, T);
+    try writeMulAddRows(writer, T);
+}
+
+/// `@mulAdd` operands whose result depends on where the rounding happens, appended like the tie
+/// rows (no random draw). `f16`: an `f16` multiply-add and one done in `f32` and rounded to `f16`
+/// differ by an ulp, which is how the targets and Zig versions differ (docs/floats.md §Targets;
+/// the `fma` rows of tests/roadmap/aarch64-abi). `f32` and `f64`: a multiply-add differs from the
+/// rounded product plus the addend. Random operands and the edge pairs never hit these.
+fn writeMulAddRows(writer: anytype, comptime T: type) !void {
+    const B = compat.Bits(T);
+    const rows: []const [3]B = switch (T) {
+        f16 => &.{
+            .{ 0xc290, 0xc47c, 0x0ffe }, .{ 0xbf80, 0x74e8, 0x154e },
+            .{ 0xee40, 0xb848, 0x0643 }, .{ 0x3e00, 0x3c01, 0x8001 },
+        },
+        f32 => &.{.{ 0x3f800001, 0x3f7fffff, 0x28000001 }},
+        f64 => &.{.{ 0x3ff0000000000001, 0x3fefffffffffffff, 0xbff0000000000000 }},
+        else => &.{},
+    };
+    for (rows) |r| {
+        try writeFloatOpLine(writer, T, 4, @bitCast(r[0]), @bitCast(r[1]), @bitCast(r[2]));
+    }
 }
 
 /// Exact round-half-even ties, appended after the 7,800 rows (no random draw, so every other
@@ -1756,6 +1778,63 @@ fn writeFailAt(writer: anytype, rng: std.Random, i: usize, max: usize) !void {
     if (i % 3 == 0) try writer.writeAll("null") else try writer.print("{d}", .{rng.uintAtMost(usize, max)});
 }
 
+/// The lines per lists function, after its `N` lines, whose allocator argument is a policy
+/// object with a failure oracle and a live-byte budget (M03, docs/allocation-policy.md).
+const policy_lines = 40;
+
+/// The lines of `sumRange` under the model's default policy, with requests above 1 MiB.
+const large_lines = 6;
+
+/// The generator of one function's policy lines: its own stream, so the `N` lines of every
+/// function stay the same.
+fn policyPrng(comptime name: []const u8) std.Random.DefaultPrng {
+    return std.Random.DefaultPrng.init(seed ^ std.hash.Fnv1a_64.hash("policy " ++ name));
+}
+
+fn writePolicyField(writer: anytype, first: *bool, name: []const u8, value: usize) !void {
+    if (!first.*) try writer.writeAll(",");
+    first.* = false;
+    try writer.print("\"{s}\":{d}", .{ name, value });
+}
+
+/// A policy object (`TestAllocator.fromJson`) for a function that makes up to `attempts`
+/// requests of up to `bytes` bytes: up to three oracle rules (an attempt, the attempts from one
+/// on, or a residue class of attempts; and a lower or an upper bound of the request), a budget
+/// on half of the lines, and on some a failure list and a request cap.
+fn writePolicy(writer: anytype, rng: std.Random, attempts: usize, bytes: usize) !void {
+    try writer.writeAll("{\"oracle\":[");
+    for (0..rng.uintAtMost(usize, 3)) |k| {
+        if (k > 0) try writer.writeAll(",");
+        try writer.writeAll("{");
+        var first = true;
+        switch (rng.uintLessThan(u8, 4)) {
+            0 => {},
+            1 => {
+                const a = rng.uintAtMost(usize, attempts);
+                try writePolicyField(writer, &first, "attempt_min", a);
+                try writePolicyField(writer, &first, "attempt_max", a);
+            },
+            2 => try writePolicyField(writer, &first, "attempt_min", rng.uintAtMost(usize, attempts)),
+            else => {
+                const m = 2 + rng.uintLessThan(usize, 3);
+                try writePolicyField(writer, &first, "attempt_mod", m);
+                try writePolicyField(writer, &first, "attempt_rem", rng.uintLessThan(usize, m));
+            },
+        }
+        switch (rng.uintLessThan(u8, 3)) {
+            0 => {},
+            1 => try writePolicyField(writer, &first, "bytes_min", rng.uintAtMost(usize, bytes)),
+            else => try writePolicyField(writer, &first, "bytes_max", rng.uintAtMost(usize, bytes)),
+        }
+        try writer.writeAll("}");
+    }
+    try writer.writeAll("]");
+    if (rng.boolean()) try writer.print(",\"budget\":{d}", .{rng.uintAtMost(usize, 2 * bytes)});
+    if (rng.uintLessThan(u8, 4) == 0) try writer.print(",\"failures\":[{d}]", .{rng.uintAtMost(usize, attempts)});
+    if (rng.uintLessThan(u8, 4) == 0) try writer.print(",\"max_bytes\":{d}", .{rng.uintAtMost(usize, bytes)});
+    try writer.writeAll("}");
+}
+
 fn genLists(rng: std.Random) !void {
     // sumRange(n): small `n`, and sizes that cannot be allocated (more than 1 MiB, or an
     // overflow of `4 * n`). A JSON integer is at most `maxInt(i64)`.
@@ -1769,6 +1848,33 @@ fn genLists(rng: std.Random) !void {
             try writeFailAt(writer, rng, i, 1);
             const n = if (i % 10 == 9) big[rng.uintLessThan(usize, big.len)] else rng.uintAtMost(usize, 40);
             try writer.print(",{d}]}}\n", .{n});
+        }
+        // The policy object: a failure list with a raised cap, and a cap at and below the
+        // request of 16 bytes.
+        try writer.writeAll("{\"bufs\":[],\"args\":[{\"fail_at\":null,\"failures\":[0,2],\"max_bytes\":2097152},4]}\n" ++
+            "{\"bufs\":[],\"args\":[{\"failures\":[],\"max_bytes\":16},4]}\n" ++
+            "{\"bufs\":[],\"args\":[{\"failures\":[],\"max_bytes\":15},4]}\n");
+        var policy_prng = policyPrng("sumRange");
+        const policy_rng = policy_prng.random();
+        for (0..policy_lines) |_| {
+            try writer.writeAll("{\"bufs\":[],\"args\":[");
+            try writePolicy(writer, policy_rng, 1, 160);
+            try writer.print(",{d}]}}\n", .{policy_rng.uintAtMost(usize, 40)});
+        }
+        // Under the model's default policy (`"max_bytes": null`: no cap), requests above the
+        // harness's 1 MiB cap succeed: a buffer of 1 MiB + 4 bytes up to 4 MiB, written and read
+        // item by item (M03). An overflow of `4 * n` still fails, before any request. A request
+        // the host cannot hold is not an input: the model represents every allocated byte.
+        var large_prng = policyPrng("large sumRange");
+        const large_rng = large_prng.random();
+        for (0..large_lines) |k| {
+            const n: usize = if (k == 0)
+                (1 << 18) + 1
+            else if (k + 1 == large_lines)
+                1 << 62
+            else
+                large_rng.intRangeAtMost(usize, (1 << 18) + 2, 1 << 20);
+            try writer.print("{{\"bufs\":[],\"args\":[{{\"max_bytes\":null}},{d}]}}\n", .{n});
         }
     }
     // dupe(xs: []const u8), evens(xs: []const u32), listSum(xs: []const u32): the allocation that
@@ -1786,8 +1892,11 @@ fn genLists(rng: std.Random) !void {
             try writeSlice(writer, 0, a, rng.uintAtMost(usize, n - a));
             try writer.writeAll("]}\n");
         }
+        try writeBytesPolicyLines(writer, "dupe", 0);
     }
-    inline for (.{ .{ "evens", 40, 3 }, .{ "listSum", 10, 11 } }) |g| {
+    // The policy lines of evens and listSum: several requests live at once (the list's old and
+    // new buffer, every node), so the budget and the attempt rules decide later requests too.
+    inline for (.{ .{ "evens", 40, 3, 8, 256 }, .{ "listSum", 10, 11, 10, 160 } }) |g| {
         var file = try openLists(g[0]);
         defer file.close();
         const writer = file.writer();
@@ -1795,6 +1904,16 @@ fn genLists(rng: std.Random) !void {
             const n = rng.uintAtMost(usize, g[1]);
             try writeBuf(writer, rng, 4 * n, 0);
             try writeFailAt(writer, rng, i, g[2]);
+            try writer.writeAll(",");
+            try writeSlice(writer, 0, 0, n);
+            try writer.writeAll("]}\n");
+        }
+        var policy_prng = policyPrng(g[0]);
+        const policy_rng = policy_prng.random();
+        for (0..policy_lines) |_| {
+            const n = policy_rng.uintAtMost(usize, g[1]);
+            try writeBuf(writer, policy_rng, 4 * n, 0);
+            try writePolicy(writer, policy_rng, g[3], g[4]);
             try writer.writeAll(",");
             try writeSlice(writer, 0, 0, n);
             try writer.writeAll("]}\n");
@@ -2619,6 +2738,55 @@ fn genLayout(rng: std.Random) !void {
             try writer.print(",{d}]}}\n", .{rng.int(u6)});
         }
     }
+    try genLayoutUnionPtrs();
+}
+
+/// copyShape, bumpTagged and bumpInner, from their own stream (`policyPrng`), so that the
+/// inputs of every function before them stay byte-identical.
+fn genLayoutUnionPtrs() !void {
+    var prng = policyPrng("layout union pointers");
+    const rng = prng.random();
+    // copyShape(p: *Shape, s: Shape): a 12-byte buffer at offset 0 or 4 (`Shape` is 8 bytes,
+    // align 4); `s` as `[kind, a, b]` (0 `.circle = a`, 1 `.rect = .{ .w = a, .h = b }`,
+    // 2 `.none`), each kind in a third of the lines.
+    {
+        var file = try openLayout("copyShape");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |i| {
+            try writeBufs(writer, &.{Bytes.random(rng, 12)});
+            try writePtr(writer, 0, 4 * rng.uintLessThan(usize, 2));
+            const kind = i % 3;
+            const a: u32 = if (kind == 1) rng.int(u16) else edgyU32(rng);
+            try writer.print(",{d},{d},{d}]}}\n", .{ kind, a, rng.int(u16) });
+        }
+    }
+    // bumpTagged(p: *Tagged, d: u8): `Tagged` is 8 bytes (the u32 tag at 0, the payload at 4) in
+    // a 12-byte buffer at offset 0 or 4; the tag is 0 (`.byte`) or 1 (`.pair`).
+    {
+        var file = try openLayout("bumpTagged");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |i| {
+            var b = Bytes.random(rng, 12);
+            const off = 4 * rng.uintLessThan(usize, 2);
+            b.setU32(off, @intCast(i % 2));
+            try writeBufs(writer, &.{b});
+            try writePtr(writer, 0, off);
+            try writer.print(",{d}]}}\n", .{rng.int(u8)});
+        }
+    }
+    // bumpInner(o: *Outer, bits: u16, d: u8): a 4-byte buffer at offset 0 or 2.
+    {
+        var file = try openLayout("bumpInner");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |_| {
+            try writeBufs(writer, &.{Bytes.random(rng, 4)});
+            try writePtr(writer, 0, 2 * rng.uintLessThan(usize, 2));
+            try writer.print(",{d},{d}]}}\n", .{ rng.int(u16), rng.int(u8) });
+        }
+    }
 }
 
 // --- examples/vectors: the other lane-wise ops ---------------------------------------------
@@ -2747,6 +2915,23 @@ fn genDupeZ(rng: std.Random) !void {
         try writeSlice(writer, 0, a, rng.uintAtMost(usize, n - a));
         try writer.writeAll("]}\n");
     }
+    try writeBytesPolicyLines(writer, "dupeZLen", 6);
+}
+
+/// The policy lines of dupe and dupeZLen (one request of up to 25 bytes): a byte slice as in
+/// their other lines.
+fn writeBytesPolicyLines(writer: anytype, comptime name: []const u8, zeros: u8) !void {
+    var policy_prng = policyPrng(name);
+    const rng = policy_prng.random();
+    for (0..policy_lines) |_| {
+        const n = rng.uintAtMost(usize, 24);
+        try writeBuf(writer, rng, n, zeros);
+        try writePolicy(writer, rng, 1, 25);
+        try writer.writeAll(",");
+        const a = rng.uintAtMost(usize, n);
+        try writeSlice(writer, 0, a, rng.uintAtMost(usize, n - a));
+        try writer.writeAll("]}\n");
+    }
 }
 
 /// ctlSum(b: u8), ctlMode(p: *const Ctl): every byte (a mode of 3 has no name).
@@ -2799,6 +2984,15 @@ fn genVecMem(rng: std.Random) !void {
             try writer.print(",{d}]}}\n", .{edgyU32(rng)});
         }
     }
+    // useRec(a: u32, b: u8): its own PRNG, so no other layout input moves.
+    {
+        var rec_prng = policyPrng("layout useRec");
+        const rec_rng = rec_prng.random();
+        var file = try openLayout("useRec");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |_| try writer.print("{{\"bufs\":[],\"args\":[{d},{d}]}}\n", .{ edgyU32(rec_rng), rec_rng.int(u8) });
+    }
 }
 
 /// divmod(a: u32, b: u32): edges of `a` with small and large `b`, random fill with `b > 0`, then
@@ -2849,5 +3043,5 @@ fn genAtomics() !void {
 
 /// sync: the `std.Io` argument only; 20 runs of each function.
 fn genSync() !void {
-    try genNoArgs("tests/diff/sync/inputs", .{ "mutexCounter", "handoff", "semaphoreCounter", "rwLockRead" });
+    try genNoArgs("tests/diff/sync/inputs", .{ "mutexCounter", "handoff", "handoffAll", "gatePair", "semaphoreCounter", "rwLockRead" });
 }

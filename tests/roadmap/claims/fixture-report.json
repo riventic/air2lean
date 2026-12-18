@@ -224,6 +224,7 @@
     "ZigLean.Basic",
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -4977,6 +4978,7 @@
     "ZigLean.Basic",
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -5992,6 +5994,7 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
     "ZigLean.Sep.Full.AllocSpec",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -6934,6 +6937,7 @@
     "ZigLean.Basic",
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -7072,6 +7076,7 @@
     "ZigLean.Basic",
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -7224,6 +7229,7 @@
     "ZigLean.Basic",
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -10045,6 +10051,7 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Sep.Full.ACell",
     "ZigLean.Sep.Full.AllocSpec",
+    "ZigLean.Sep.Full.MemAuth",
     "ZigLean.Sep.Full.Res",
     "ZigLean.Sep.Full.StackDepth",
     "ZigLean.Sep.Heap"
@@ -12575,7 +12582,7 @@
      }
     ],
     "head": {
-     "fingerprint": "52337a8c84e7af03ef11c8ab60144e83",
+     "fingerprint": "09bab934c338192ce216f423f057d3dc",
      "kind": "definition",
      "module": "ZigLean.Sep.Full.Conc",
      "name": "Zig.Full.CTriple"
@@ -12616,6 +12623,7 @@
    ],
    "runtime_modules": [
     "ZigLean.Basic",
+    "ZigLean.Conc.Base.Heap",
     "ZigLean.Conc.Basic",
     "ZigLean.Conc.Clock",
     "ZigLean.Env.Host",
@@ -12648,10 +12656,8 @@
     "Zig.Full.Holds",
     "Zig.Full.Res",
     "Zig.Mem.FConc",
-    "Zig.Mem.Owns",
-    "Zig.Mem.current",
-    "Zig.Full.FHeap.erase",
-    "Zig.Full.Res.heap"
+    "Zig.Mem.OwnsRes",
+    "Zig.Mem.current"
    ],
    "module": "Fixture",
    "name": "ClaimFixture.cret_partial.nonvacuous",
@@ -12760,12 +12766,10 @@
     "Zig.Full.Holds",
     "Zig.Full.Res",
     "Zig.Mem.FConc",
-    "Zig.Mem.Owns",
+    "Zig.Mem.OwnsRes",
     "Zig.Mem.current",
     "Zig.Sched.Out",
-    "Zig.Sched.soloTree",
-    "Zig.Full.FHeap.erase",
-    "Zig.Full.Res.heap"
+    "Zig.Sched.soloTree"
    ],
    "module": "Fixture",
    "name": "ClaimFixture.cret_partial.returns",
@@ -15607,8 +15611,8 @@
     "Zig.BlockId",
     "Zig.DevEvent",
     "Zig.FootprintEntry",
+    "Zig.FutexKey",
     "Zig.NaScope",
-    "Zig.OwnedAlloc",
     "Zig.Ptr",
     "Zig.StackState",
     "Zig.ThreadId",
@@ -15714,9 +15718,6 @@
         "closed": "List.toArray"
        },
        {
-        "closed": "List.toArray"
-       },
-       {
         "closed": "Option.none"
        },
        {
@@ -15754,7 +15755,6 @@
       "fn": "Zig.Mem.mk",
       "fn_module": "ZigLean.Mem.Basic",
       "params": [
-       "default",
        "default",
        "default",
        "default",
@@ -16299,7 +16299,7 @@
      }
     ],
     "head": {
-     "fingerprint": "6925f4258e0f3781a89d7bb0a13efac3",
+     "fingerprint": "dbf536d63058251377bdd05d87bb3f62",
      "kind": "definition",
      "module": "ZigLean.Sep.Full.Thread",
      "name": "Zig.Full.FTTriple"
@@ -16340,6 +16340,7 @@
    ],
    "runtime_modules": [
     "ZigLean.Basic",
+    "ZigLean.Conc.Base.Heap",
     "ZigLean.Conc.Clock",
     "ZigLean.Env.Host",
     "ZigLean.Mem.Basic",
@@ -16369,10 +16370,8 @@
     "Zig.Full.Holds",
     "Zig.Full.Res",
     "Zig.Mem.FConc",
-    "Zig.Mem.Owns",
-    "Zig.Mem.current",
-    "Zig.Full.FHeap.erase",
-    "Zig.Full.Res.heap"
+    "Zig.Mem.OwnsRes",
+    "Zig.Mem.current"
    ],
    "module": "Fixture",
    "name": "ClaimFixture.tret_partial.nonvacuous",
@@ -16480,10 +16479,8 @@
     "Zig.Full.Holds",
     "Zig.Full.Res",
     "Zig.Mem.FConc",
-    "Zig.Mem.Owns",
-    "Zig.Mem.current",
-    "Zig.Full.FHeap.erase",
-    "Zig.Full.Res.heap"
+    "Zig.Mem.OwnsRes",
+    "Zig.Mem.current"
    ],
    "module": "Fixture",
    "name": "ClaimFixture.tret_partial.returns",
@@ -16696,6 +16693,7 @@
    ],
    "runtime_modules": [
     "ZigLean.Basic",
+    "ZigLean.Conc.Base.Heap",
     "ZigLean.Conc.Clock",
     "ZigLean.Env.Host",
     "ZigLean.Mem.Basic",
@@ -16725,10 +16723,8 @@
     "Zig.Full.Holds",
     "Zig.Full.Res",
     "Zig.Mem.FConc",
-    "Zig.Mem.Owns",
-    "Zig.Mem.current",
-    "Zig.Full.FHeap.erase",
-    "Zig.Full.Res.heap"
+    "Zig.Mem.OwnsRes",
+    "Zig.Mem.current"
    ],
    "module": "Fixture",
    "name": "ClaimFixture.tret_total.nonvacuous",

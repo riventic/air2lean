@@ -33,6 +33,9 @@ ALL_TARGETS = ['aarch64-linux', 'aarch64-macos', 'x86_64-linux']
 IEEE = {'semantics': 'ieee', 'targets': ALL_TARGETS, 'correspondence': 'model'}
 ABSTRACT = {'semantics': 'abstract-spec', 'targets': ALL_TARGETS, 'correspondence': 'model'}
 RT = {'semantics': 'compiler-rt', 'zig_versions': ALL, 'targets': ALL_TARGETS, 'correspondence': 'model'}
+# Every supported version (zig-patch/versions.toml), the only version list a combined label takes.
+EVERY = sorted(fs.supported_versions(), key=lambda v: tuple(map(int, v.split('.'))))
+BOTH = {'semantics': 'ieee+compiler-rt', 'zig_versions': EVERY, 'targets': ALL_TARGETS, 'correspondence': 'model'}
 
 
 def write(path, text):
@@ -75,8 +78,11 @@ class RegistryTests(unittest.TestCase):
     def test_shipped_registry_is_valid_and_complete(self):
         registry = fs.load_registry()
         self.assertEqual(fs.check_sources(ROOT, registry), [])
-        semantics = {entry['semantics'] for entry in registry['theorems'].values()}
+        semantics = {entry['semantics'] for entry in [*registry['theorems'].values(), *registry['module_defaults'].values()]}
         self.assertEqual(semantics, set(fs.SEMANTICS))
+        # The interpreter families hold for every dialect: both modes, every version.
+        for family in ('Air2Lean.Canon', 'Air2Lean.Renumber', 'Air2Lean.Sem'):
+            self.assertEqual({k: v for k, v in registry['module_defaults'][family].items() if k != 'reason'}, BOTH)
         self.assertTrue(all(e['correspondence'] == 'model' for e in registry['theorems'].values()))
         # The compiler-rt example's helper-dependent theorems are labeled with their versions.
         self.assertEqual(registry['theorems']['Proofs.Floatops.Proofs::op16_spec'], RT)
@@ -109,6 +115,11 @@ class RegistryTests(unittest.TestCase):
             (dict(RT, zig_versions=['0.13.0']), 'unsupported Zig version'),
             (dict(IEEE, zig_versions=ALL), 'invalid label fields'),
             (dict(IEEE, note='x'), 'invalid label fields'),
+            # The combined label is stated for every dialect: every supported version, no subset.
+            ({k: v for k, v in BOTH.items() if k != 'zig_versions'}, 'invalid label fields'),
+            (dict(BOTH, zig_versions=EVERY[:-1]), 'must list every supported Zig version'),
+            (dict(BOTH, zig_versions=EVERY[1:]), 'must list every supported Zig version'),
+            (dict(BOTH, zig_versions=list(reversed(EVERY))), 'sorted unique Zig versions'),
         ]
         for entry, message in cases:
             with self.subTest(entry=entry):
@@ -131,6 +142,29 @@ class RegistryTests(unittest.TestCase):
         write(self.root / 'assurance/float-semantics.json', '{"schema_version": 1, "schema_version": 1}')
         with self.assertRaisesRegex(ValueError, 'duplicate JSON key'):
             fs.load_registry(root=self.root)
+
+    def test_malformed_module_defaults_are_rejected(self):
+        cases = [
+            ({'Proofs.Floats': dict(IEEE, reason='r')}, 'must name Air2Lean modules'),
+            ({'ZigLean.Float': dict(IEEE, reason='r')}, 'must name Air2Lean modules'),
+            ({'Air2Lean.': dict(IEEE, reason='r')}, 'must name Air2Lean modules'),
+            ({'Air2Lean.Sem': dict(IEEE, reason='r'), 'Air2Lean.SemSink': dict(IEEE, reason='r')}, 'overlapping'),
+            ({'Air2Lean.Sem': IEEE}, 'needs a reason'),
+            ({'Air2Lean.Sem': dict(IEEE, reason=' ')}, 'needs a reason'),
+            ({'Air2Lean.Sem': dict(IEEE, reason='r', correspondence='binary')}, 'binary-correspondence'),
+            ({'Air2Lean.Sem': dict(RT, zig_versions=['0.13.0'], reason='r')}, 'unsupported Zig version'),
+            ({'Air2Lean.Sem': dict(IEEE, reason='r', note='x')}, 'invalid label fields'),
+        ]
+        for defaults, message in cases:
+            with self.subTest(defaults=defaults):
+                bad = copy.deepcopy(self.registry)
+                bad['module_defaults'] = defaults
+                with self.assertRaisesRegex(ValueError, message):
+                    self.load(bad)
+        bad = copy.deepcopy(self.registry)
+        del bad['module_defaults']
+        with self.assertRaisesRegex(ValueError, 'unsupported float-semantics registry schema'):
+            self.load(bad)
 
     def test_witness_commands_declare_companions(self):
         text = 'namespace A\nnonvacuity_witness t := ⟨Float.zero⟩\nliveness_witness t :=\n  rfl\nend A\n'
@@ -173,7 +207,7 @@ class SourceTests(unittest.TestCase):
               'open Ex\n\ntheorem op_spec (x : Zig.F64) : f x = g x := by\n  rfl\n\n'
               'theorem nat_only (n : Nat) : n = n := rfl\n')
         write(self.root / 'tests/review/Check.lean', 'example : (Zig.Float.zero false : Zig.F32).isNaN = false := rfl\n')
-        self.registry = {'schema_version': 1, 'non_numerical': {},
+        self.registry = {'schema_version': 1, 'non_numerical': {}, 'module_defaults': {},
                          'theorems': {'ZigLean.Float.Fixture::Zig.fmt_fact': ABSTRACT, 'Proofs.Ex.Proofs::op_spec': IEEE},
                          'checks': {'tests/review/Check.lean': {'labels': ['ieee'], 'correspondence': 'model'}}}
 
@@ -236,6 +270,23 @@ class SourceTests(unittest.TestCase):
         write(self.root / 'Proofs/Ex/Gen.lean', '-- air2lean-profile: ' + json.dumps(header) + '\n')
         with self.assertRaisesRegex(ValueError, 'generated code claims unsupported correspondence'):
             self.problems(registry)
+
+    def test_combined_label_needs_every_dialect(self):
+        # A translation selects one mode, so an example's theorem is never stated for both.
+        registry = copy.deepcopy(self.registry)
+        registry['theorems']['Proofs.Ex.Proofs::op_spec'] = BOTH
+        self.assertEqual(self.problems(registry),
+                         ['Proofs.Ex.Proofs::op_spec: ieee+compiler-rt label but the translation selects ieee only'])
+        write(self.root / 'examples/ex/translate.args', '--float-semantics compiler-rt\n')
+        self.assertEqual(self.problems(registry),
+                         ['Proofs.Ex.Proofs::op_spec: ieee+compiler-rt label but the translation selects compiler-rt only'])
+
+    def test_module_default_must_name_a_module(self):
+        registry = copy.deepcopy(self.registry)
+        registry['module_defaults']['Air2Lean.Sem'] = dict(IEEE, reason='interpreter')
+        self.assertEqual(self.problems(registry), ['module_defaults::Air2Lean.Sem: module default names no module'])
+        write(self.root / 'Air2Lean/SemFixture.lean', 'theorem t : True := trivial\n')
+        self.assertEqual(self.problems(registry), [])
 
     def test_cli_exit_codes(self):
         write(self.root / 'assurance/float-semantics.json', json.dumps(self.registry))
@@ -326,6 +377,29 @@ class GraphTests(unittest.TestCase):
                 report = self.report(self.raw([(name, dependencies)]), self.labels(**{name: entry}))
                 self.assertEqual(self.classes(report), [(name, trust)])
 
+    def test_combined_label_needs_both_dependencies(self):
+        both = 'ieee+compiler-rt@' + ','.join(EVERY)
+        report = self.report(self.raw([('exec_spec', ['Zig.Float.mulRt'])]), self.labels(exec_spec=BOTH))
+        self.assertEqual(report['status'], 'pass', report['violations'])
+        record = next(t for t in report['theorems'] if t['name'] == 'exec_spec')['float_semantics']
+        self.assertEqual(record, dict(BOTH, scope='stated', label=both, binary_correspondence='not_claimed'))
+        self.assertEqual(report['float_semantics']['labels'], {both: 1})
+        # A helper port without an IEEE operation behind it.
+        extra = [self.node('Zig.Float.rtOnly', 'ZigLean.Float.CompilerRt')]
+        cases = [
+            # No compiler-rt dependency: the combined label is rejected (IEEE only, or values only).
+            ('add_spec', ['Zig.Float.add'], BOTH),
+            ('round_spec', ['Zig.Float.roundRat'], BOTH),
+            # A compiler-rt dependency without an IEEE operation one.
+            ('rt_spec', ['Zig.Float.rtOnly'], BOTH),
+            # A theorem that reaches the helper ports is still rejected with a plain `ieee` label.
+            ('exec_spec', ['Zig.Float.mulRt'], IEEE),
+        ]
+        for name, dependencies, entry in cases:
+            with self.subTest(name=name, entry=entry):
+                report = self.report(self.raw([(name, dependencies)], extra), self.labels(**{name: entry}))
+                self.assertEqual(self.classes(report), [(name, 'float-semantics-mismatch')])
+
     def test_labels_record_targets(self):
         for targets in (['aarch64-macos'], ['x86_64-linux'], ALL_TARGETS):
             with self.subTest(targets=targets):
@@ -361,6 +435,98 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(report['float_semantics']['compiler_generated'], 2)
         report = self.report(raw, self.labels(cyclic=IEEE))
         self.assertEqual(self.classes(report), [('_private.Proofs.Fixture.0.cyclic', 'float-semantics-mismatch')])
+
+    def family(self, module, theorems, defaults, **entries):
+        """A graph whose theorems live in `module`, audited with `defaults` and own `entries`."""
+        raw = self.raw([])
+        for name, dependencies in theorems:
+            raw['nodes'].append(self.node(name, module, dependencies, kind='theorem'))
+            raw['theorems'].append({'name': name, 'module': module, 'axioms': []})
+        raw['modules'] = [module]
+        registry = copy.deepcopy(self.registry)
+        registry['module_defaults'] = {k: dict(v, reason='test family') for k, v in defaults.items()}
+        registry['theorems'].update({module + '::' + k: v for k, v in entries.items()})
+        return self.report(raw, registry), registry
+
+    def test_module_default_labels_unlabeled_family_theorems(self):
+        report, registry = self.family('Air2Lean.SemFixture', [('exec_spec', ['Zig.Float.add']),
+                                                                ('nat_spec', ['Nat.add'])],
+                                       {'Air2Lean.Sem': IEEE})
+        self.assertEqual(report['status'], 'pass', report['violations'])
+        records = {t['name']: t.get('float_semantics') for t in report['theorems']}
+        self.assertEqual(records['exec_spec'], dict(IEEE, scope='stated', label='ieee', module_default='Air2Lean.Sem',
+                                                    binary_correspondence='not_claimed'))
+        self.assertIsNone(records['nat_spec'])
+        self.assertEqual(report['float_semantics']['labels'], {'ieee': 1})
+        self.assertEqual(fs.report_problems(report, registry), [])
+
+    def test_own_label_wins_over_module_default(self):
+        report, _ = self.family('Air2Lean.SemFixture', [('round_spec', ['Zig.Float.roundRat']),
+                                                         ('exec_spec', ['Zig.Float.add'])],
+                                {'Air2Lean.Sem': IEEE}, round_spec=ABSTRACT)
+        self.assertEqual(report['status'], 'pass', report['violations'])
+        records = {t['name']: t['float_semantics'] for t in report['theorems']}
+        self.assertEqual(records['round_spec']['label'], 'abstract-spec')
+        self.assertNotIn('module_default', records['round_spec'])
+        self.assertEqual(records['exec_spec']['module_default'], 'Air2Lean.Sem')
+
+    def test_module_default_is_checked_against_the_graph(self):
+        cases = [(IEEE, ['Zig.Float.mulRt']), (ABSTRACT, ['Zig.Float.add']), (RT, ['Zig.Float.add'])]
+        for entry, dependencies in cases:
+            with self.subTest(entry=entry):
+                report, _ = self.family('Air2Lean.SemFixture', [('exec_spec', dependencies)], {'Air2Lean.Sem': entry})
+                self.assertEqual(self.classes(report), [('exec_spec', 'float-semantics-mismatch')])
+
+    def test_combined_module_default_follows_the_helper_dependency(self):
+        # A family stated for every dialect: a theorem that reaches the helper ports gets the
+        # combined label, one that reaches only what both modes share gets `ieee`.
+        both = 'ieee+compiler-rt@' + ','.join(EVERY)
+        report, registry = self.family('Air2Lean.SemFixture', [('exec_spec', ['Zig.Float.mulRt']),
+                                                                ('add_spec', ['Zig.Float.add']),
+                                                                ('value_spec', ['Zig.Float.roundRat'])],
+                                       {'Air2Lean.Sem': BOTH})
+        self.assertEqual(report['status'], 'pass', report['violations'])
+        records = {t['name']: t['float_semantics'] for t in report['theorems']}
+        self.assertEqual(records['exec_spec'], dict(BOTH, scope='stated', label=both, module_default='Air2Lean.Sem',
+                                                    binary_correspondence='not_claimed'))
+        for name in ('add_spec', 'value_spec'):
+            self.assertEqual(records[name], dict(IEEE, scope='stated', label='ieee', module_default='Air2Lean.Sem',
+                                                 binary_correspondence='not_claimed'))
+        self.assertEqual(report['float_semantics']['labels'], {both: 1, 'ieee': 2})
+        self.assertEqual(fs.report_problems(report, registry), [])
+        # An own label still has to match: a combined one on a theorem without helper ports fails.
+        report, _ = self.family('Air2Lean.SemFixture', [('add_spec', ['Zig.Float.add'])],
+                                {'Air2Lean.Sem': BOTH}, add_spec=BOTH)
+        self.assertIn(('add_spec', 'float-semantics-mismatch'), self.classes(report))
+        # A combined default that gives no theorem its own label is dead: it claims too much.
+        report, _ = self.family('Air2Lean.SemFixture', [('add_spec', ['Zig.Float.add'])], {'Air2Lean.Sem': BOTH})
+        self.assertEqual(self.classes(report), [('module_defaults::Air2Lean.Sem', 'stale-float-semantics-label')])
+        # A helper port without an IEEE operation: the derived combined label fails.
+        extra = [self.node('Zig.Float.rtOnly', 'ZigLean.Float.CompilerRt')]
+        raw = self.raw([], extra)
+        raw['nodes'].append(self.node('rt_spec', 'Air2Lean.SemFixture', ['Zig.Float.rtOnly'], kind='theorem'))
+        raw['theorems'].append({'name': 'rt_spec', 'module': 'Air2Lean.SemFixture', 'axioms': []})
+        raw['modules'] = ['Air2Lean.SemFixture']
+        registry = copy.deepcopy(self.registry)
+        registry['module_defaults'] = {'Air2Lean.Sem': dict(BOTH, reason='test family')}
+        self.assertEqual(self.classes(self.report(raw, registry)), [('rt_spec', 'float-semantics-mismatch')])
+
+    def test_dead_module_default_fails(self):
+        report, _ = self.family('Air2Lean.SemFixture', [('nat_spec', ['Nat.add'])], {'Air2Lean.Sem': IEEE})
+        self.assertEqual(self.classes(report), [('module_defaults::Air2Lean.Sem', 'stale-float-semantics-label')])
+        # Every numerical theorem states its own label: the default labels nothing.
+        report, _ = self.family('Air2Lean.SemFixture', [('exec_spec', ['Zig.Float.add'])],
+                                {'Air2Lean.Sem': IEEE}, exec_spec=IEEE)
+        self.assertEqual(self.classes(report), [('module_defaults::Air2Lean.Sem', 'stale-float-semantics-label')])
+        # A family outside the audited modules is not dead.
+        report, _ = self.family('Air2Lean.SemFixture', [('exec_spec', ['Zig.Float.add'])],
+                                {'Air2Lean.Sem': IEEE, 'Air2Lean.Canon': IEEE})
+        self.assertEqual(report['status'], 'pass', report['violations'])
+
+    def test_module_default_outside_air2lean_does_not_apply(self):
+        # A `Proofs` theorem is never labeled by a family (the registry cannot name one there).
+        report, _ = self.family('Proofs.Fixture', [('add_spec', ['Zig.Float.add'])], {'Air2Lean.Sem': IEEE})
+        self.assertEqual(self.classes(report), [('add_spec', 'unlabeled-numerical-theorem')])
 
     def test_report_and_receipt_claims_are_rejected(self):
         registry = self.labels(add_spec=IEEE)

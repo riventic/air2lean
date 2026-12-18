@@ -16,6 +16,13 @@ schema in `docs/air-json.md`, for the Lean 4 translator to read.
   which the illegal behaviour already permits. The only per-version file of the exporter.
 - `<version>/TAGS.md`: that version's AIR differences from the other versions.
 
+After analysis the exporter writes two tables beside the function files, each only when the
+compilation needs it: `error-table.air2lean` (the error numbering, for a compilation that
+converts between errors and integers) and, on Zig 0.17.1, `export-table.air2lean` (every
+linker symbol the compilation defines, for a compilation that defines one with `@export`: its
+name, linkage and exporting function). The translator binds an extern call to a symbol that
+`@export` defines through the second (`docs/air-json.md` §Export table).
+
 New dumps include `target_endian` (`little` or `big`) in schema 11. The translator rejects
 explicitly non-little-endian dumps; older dumps without this optional field assume little
 endian. Memory layout checks also enforce the model's 64-bit ABI.
@@ -24,11 +31,16 @@ A pointer to one vector lane (`&v[i]`) exports `vector_index`; its `host_size` i
 vector length. Zig 0.17.0 makes every such pointer a lane pointer (earlier versions only for
 lanes that are not whole power-of-two bytes), so a reader must not take it as a bit-pointer.
 
-Zig 0.16.0 and 0.17.0 byte sentinel pointer types additionally export `sentinel_byte` as decimal text, read
+Zig 0.16.0 and 0.17.1 byte sentinel pointer types (an 8-bit integer item, `u8` or `i8`/`c_char`)
+additionally export `sentinel_byte` as decimal text (the two's-complement byte), read
 from the exact comptime sentinel in the result pointer type. `allocSentinel(u8, n, s)`
 requires this field; sentinel presence alone cannot supply the stored byte. Initial
-source/native qualification is restricted to Zig 0.16.0 (0.17.0 exports the field but is not
+source/native qualification is restricted to Zig 0.16.0 (0.17.1 exports the field but is not
 qualified yet). Existing 0.14.1/0.15.2 exports retain their prior sentinel-presence metadata.
+
+Every version's array types with an integer, float, `bool`, enum, error-set or `null` sentinel
+(`[N:s]T`) export `sentinel_value`, the constant `s` as a `Ref`: the item after the `N` items,
+which `aggregate_init` and an array `splat` do not pass. A pointer sentinel has none.
 
 ## Env vars
 - `ZIG_AIR_JSON_DIR` — output directory. Unset disables the exporter.
@@ -56,7 +68,7 @@ An invalid existing cache entry is reported with its path; remove it before retr
 |---|---|---|
 | What the compiler can do | write AIR only (`build-obj -fno-emit-bin`) | everything a stock zig can do, plus AIR |
 | Lock | yes: `lock.sh` puts a wrapper in `bin/zig` that refuses every other command; the compiler is `bin/zig-unlocked` | no |
-| Needs | a host `zig` | also cmake, and LLVM, Clang and LLD of the version in `versions.toml` (`llvm`: 19 for 0.14.1, 20 for 0.15.2, 21 for 0.16.0, 22 for 0.17.0) |
+| Needs | a host `zig` | also cmake, and LLVM, Clang and LLD of the version in `versions.toml` (`llvm`: 19 for 0.14.1, 20 for 0.15.2, 21 for 0.16.0, 22 for 0.17.1) |
 | Build | `zig build` | `cmake` configures only (writes `build/config.h`), then `zig build -Denable-llvm -Dconfig_h=…` |
 
 `AIR2LEAN_LLVM_PREFIX` gives the LLVM, Clang and LLD install prefixes (`;`-separated); the default is Homebrew's `llvm@<N>` and `lld@<N>`. CI uses the default: the checks only write AIR.

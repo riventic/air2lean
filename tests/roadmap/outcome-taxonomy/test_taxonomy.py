@@ -188,7 +188,8 @@ class ClaimsEvidenceTests(unittest.TestCase):
         # The statements are synthetic test input, not a kernel replay. Keep the real
         # compiler-owned Unit/source plan and prepare it BEFORE the fake compiler runs.
         with mock.patch.dict(os.environ, cls.env):
-            with mock.patch.object(assumptions, 'prepared_tool', contextlib.nullcontext):
+            with mock.patch.object(assumptions, 'prepared_tool', contextlib.nullcontext), \
+                    mock.patch.object(universe, 'native_code', return_value=[]):
                 context = universe.prepare_compilation(selected, by_file, base / 'producer')
             with mock.patch.object(universe, 'compile_unit', side_effect=compile_fixture):
                 errors = universe.compile_all(universe.closure(selected, by_file), by_file,
@@ -237,9 +238,12 @@ class ClaimsEvidenceTests(unittest.TestCase):
         self.diff.write_text(json.dumps(tamper(summary) if tamper else summary))
         extra = ['--diff', str(self.diff)] if diff else []
         # The checkout under test may have uncommitted changes (the evidence binding is tested here).
+        # No time limit of its own: the checker is pure and no test here is about its speed; a hang
+        # is caught by the per-file bound of scripts/unit-tests.py (a constant here only fails
+        # on a loaded host).
         result = subprocess.run([sys.executable, str(CLAIMS), 'check', str(path), '--assurance', str(self.report),
                                  '--allow-dirty', *extra],
-                                capture_output=True, text=True, timeout=30, env=self.env)
+                                capture_output=True, text=True, env=self.env)
         return result.returncode, json.loads(result.stdout) if result.stdout else None, result.stderr
 
     def test_clean_and_error_return_evidence_accepted(self):

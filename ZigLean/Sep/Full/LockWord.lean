@@ -18,14 +18,18 @@ with the resource moved between a thread's part and the protocol's rest.
   `Thread.Mutex` on macOS).
 - **The places** (`P : ThreadId → LPh`): where each thread is in the lock's code.
 - **The invariant** (`WInv P m`): the word is `0` if no thread holds the lock, else `1` or `c`; at
-  most one thread holds it. The word's atomic location is an RMW chain, and no other location
-  overlaps the word. An access to the word is atomic, or happened before every thread that has not
-  ended. A thread in the futex queue waits at the word or at another futex (`away`); if a thread
-  waits at the word, a thread that is not asleep is in the lock's code (`wit`), so there is no
-  deadlock at the word. The holder made the newest acquire of the word (`owner`).
+  most one thread holds it (`holds`, or `holdsAway`: at the futex wait of another object). The
+  word's atomic location is an RMW chain, and no other location overlaps the word. An access to
+  the word is atomic, or happened before every thread that has not ended. A thread in the futex
+  queue waits at the word, at another futex (`away`), or holds the lock and sleeps at a futex of
+  the lock's nest (`holdsAway`, `LockWord.nest`); if a thread waits at the word, a thread in the
+  lock's code is not asleep, or is the holder at `holdsAway` (`wit`), so there is no deadlock at
+  the word (for the holder asleep elsewhere, by the protocol's `FLock.Fits.holdLive`). The holder
+  made the newest acquire of the word (`owner`).
 - **A step of the lock's code** (`Step t m m'`): the threads, the groups and the other threads'
-  clocks stay, only the word's bytes change, each new access is an atomic access to the word, and
-  the atomic layout changes at most by a new location at the word.
+  clocks stay, only the word's bytes change, each new access is an atomic access to the word, the
+  atomic layout changes at most by a new location at the word, the other threads' pending
+  wakes stay, and only the stepping thread joins the futex queue (`newQ`).
 - **The free resource's clocks** (`Owns P m h`): each access to `h` happened before every thread
   that has not ended, or before the release clock of the word's newest message. An acquire gives
   them to the acquiring thread's clock (`Acq`), a release takes them from the releasing thread's
@@ -47,6 +51,11 @@ structure LockWord where
   Linux) or `1` (`Thread.Mutex`, macOS: the word is only `0` or `1`). -/
   c : Nat := 2
   c_ok : c = 1 ∨ c = 2 ∨ c = 3 := by decide
+  /-- The futexes at which a holder of the lock may sleep: the inner objects of a lock order
+  (`lock A; lock B`: `B`'s word is in `A`'s `nest`). None by default: a holder never sleeps. A
+  protocol whose lock has a nest shows that a sleeping holder is not in a deadlock
+  (`FLock.Fits.holdLive`). -/
+  nest : Ptr → Prop := fun _ => False
 
 namespace LockWord
 
@@ -54,6 +63,26 @@ variable (L : LockWord)
 
 /-- The address of the word. -/
 def ptr : Ptr := ⟨some L.b, (L.o : Int)⟩
+
+/-- The futex key of the word in `m` (`Mem.wordKey`, private): the key of the lock's futex waits
+and wakes (`Mem.keyAt_wordKey`). It reads only the block's address, so every memory with the same
+block addresses has it (`LockWord.key_of_addrs`). -/
+def key (m : Mem) : FutexKey := m.wordKey L.b L.o
+
+/-- A futex key of the lock's `nest` in `m`: the private key of a pointer of the nest. A holder
+sleeps at a nest futex only in the private domain (`WInv.waitNest`), the domain of every lock's
+word (`key`), so a nest of inner locks' words has exactly their keys (`FLock.holdLive_inners`). -/
+def NestKey (m : Mem) (k : FutexKey) : Prop := ∃ p, L.nest p ∧ m.keyAt p false = some k
+
+/-- The word's key stays while its block does, at its address (`FStepIn.addrs`). -/
+theorem key_of_addrs {m m' : Mem} (h : m.SameAddrs m') {blk : Block}
+    (hb : m.blocks[L.b]? = some blk) : L.key m' = L.key m :=
+  h.wordKey hb L.o false
+
+theorem NestKey.of_addrs {m m' : Mem} {k : FutexKey} (h : m.SameAddrs m') (hk : L.NestKey m k) :
+    L.NestKey m' k := by
+  obtain ⟨p, hn, hp⟩ := hk
+  exact ⟨p, hn, Mem.keyAt_of_addrs h hp⟩
 
 /-- The values of the word: `0`, `1`, `c`. -/
 def Val (w : Nat) : Prop := w = 0 ∨ w = 1 ∨ w = L.c
@@ -98,9 +127,10 @@ structure LocOk (m : Mem) : Prop where
   plain : ∀ i l, L.Loc m i l → PlainLe m L.b L.o 4 l.lastClock
 
 /-- The clock `c` happened before every thread that has not ended (`gone`) at the places `P`: a
-thread that ended does not access the word or the resource again. -/
-def LiveLe (P : ThreadId → LPh) (m : Mem) (c : VClock) : Prop :=
-  ∀ u < m.threads.size, P u ≠ .gone → VClock.le c (m.clocks[u]!) = true
+thread that ended does not access the word or the resource again (the lock word's live set,
+`AllLeOn`). -/
+abbrev LiveLe (P : ThreadId → LPh) (m : Mem) (c : VClock) : Prop :=
+  AllLeOn (fun u => P u ≠ .gone) m c
 
 /-- The clock `c` happened before the release clock of the newest message of the word. -/
 def Before (m : Mem) (c : VClock) : Prop :=
@@ -108,24 +138,58 @@ def Before (m : Mem) (c : VClock) : Prop :=
 
 /-- The free lock owns `h` at the places `P`: each access to it (or to a block that does not
 exist yet) happened before every thread that has not ended, or before the release clock of the
-newest message of the word. -/
-def Owns (P : ThreadId → LPh) (m : Mem) (h : Heap) : Prop :=
-  ∀ e ∈ m.footprint, (e.Touches h ∨ m.blocks.size ≤ e.block) → LiveLe P m e.clock ∨ L.Before m e.clock
+newest message of the word. With `w` (**read ownership**, `Mem.OwnsR`) only each write: the free
+lock's partial read shares, which other holders of the share may read meanwhile
+(`docs/sep-full-state.md` §Read shares, option R). -/
+def Owns (P : ThreadId → LPh) (m : Mem) (h : Heap) (w : Bool := false) : Prop :=
+  ∀ e ∈ m.footprint, (w = true → e.kind.isWrite = true) → (e.Touches h ∨ m.blocks.size ≤ e.block) →
+    LiveLe P m e.clock ∨ L.Before m e.clock
+
+/-- The free lock's resource `r`: its exclusive bytes owned, its shared bytes read
+(`docs/sep-full-state.md` §Read shares; `Mem.OwnsRes` for a thread). -/
+def OwnsRes (P : ThreadId → LPh) (m : Mem) (r : Res) : Prop :=
+  L.Owns P m r.excl ∧ L.Owns P m r.shared true
 
 /-- The access `e` touches a byte of the word (`FootprintEntry.Touches`). -/
 def Hits (e : FootprintEntry) : Prop :=
   e.block = L.b ∧ ∃ x, e.off ≤ x ∧ x < e.off + e.len ∧ L.o ≤ x ∧ x < L.o + 4
 
-/-- No thread holds the lock. -/
-def Free (P : ThreadId → LPh) : Prop := ∀ u, P u ≠ .holds
+/-- No thread holds the lock (awake or at another object's futex wait). -/
+def Free (P : ThreadId → LPh) : Prop := ∀ u, (P u).held = true → False
 
-/-- A thread waits at the word in the futex queue `ws`. -/
-def Waits (ws : Array (ThreadId × Ptr)) : Prop := ws.any (·.2 == L.ptr) = true
+theorem Free.held {P : ThreadId → LPh} (h : Free P) (u : ThreadId) : (P u).held = false :=
+  Bool.eq_false_iff.mpr (h u)
 
-/-- The futex queue `ws`: a thread at the word is at `lock`'s futex wait; a thread at another
-futex is `away`. -/
-def Queue (P : ThreadId → LPh) (ws : Array (ThreadId × Ptr)) : Prop :=
-  ∀ w ∈ ws, (w.2 = L.ptr ∧ P w.1 = .wait) ∨ (w.2 ≠ L.ptr ∧ P w.1 = .away)
+theorem Free.of_held {P : ThreadId → LPh} (h : ∀ u, (P u).held = false) : Free P := fun u hu => by
+  rw [h u] at hu; cases hu
+
+theorem Free.not {P : ThreadId → LPh} (h : Free P) {u : ThreadId} (hu : (P u).held = true) :
+    False :=
+  h u hu
+
+/-- A thread waits at the word's key in `m` (`LockWord.key`) in the futex queue `ws`. -/
+def Waits (m : Mem) (ws : Array (ThreadId × FutexKey)) : Prop := ws.any (·.2 == L.key m) = true
+
+/-- The futex queue `ws` with the word's key in `m`: a thread at the word's key is at `lock`'s
+futex wait; a thread at another key is `away`, or `holdsAway` at a key of the lock's `nest`. -/
+def Queue (P : ThreadId → LPh) (m : Mem) (ws : Array (ThreadId × FutexKey)) : Prop :=
+  ∀ w ∈ ws, (w.2 = L.key m ∧ P w.1 = .wait) ∨ (w.2 ≠ L.key m ∧ P w.1 = .away) ∨
+    (w.2 ≠ L.key m ∧ P w.1 = .holdsAway ∧ L.NestKey m w.2)
+
+/-- The queue in a memory with the same block addresses and the same key of the word
+(`key_of_addrs`, `Step.key`). -/
+theorem Queue.of_key {P : ThreadId → LPh} {m m' : Mem} {ws : Array (ThreadId × FutexKey)}
+    (hk : L.key m' = L.key m) (h : m.SameAddrs m') (hq : L.Queue P m ws) :
+    L.Queue P m' ws := fun w hw => by
+  rw [hk]
+  rcases hq w hw with hq | hq | ⟨h1, h2, h3⟩
+  · exact .inl hq
+  · exact .inr (.inl hq)
+  · exact .inr (.inr ⟨h1, h2, NestKey.of_addrs L h h3⟩)
+
+theorem Waits.of_key {m m' : Mem} {ws : Array (ThreadId × FutexKey)} (hk : L.key m' = L.key m)
+    (hw : L.Waits m' ws) : L.Waits m ws := by
+  unfold LockWord.Waits at hw; rw [hk] at hw; exact hw
 
 /-- The word's block: live, with the word inside, aligned, writable, mapped at the word. -/
 def BlkOk (m : Mem) : Prop :=
@@ -138,34 +202,51 @@ theorem BlkOk.ptrAddr_aligned {L : LockWord} {m : Mem} (h : L.BlkOk m) :
   obtain ⟨blk, hb, -, -, ha, -, -⟩ := h
   exact Full.ptrAddr_aligned hb ha
 
+/-- The word's private futex key is `LockWord.key`. -/
+theorem BlkOk.keyAt {L : LockWord} {m : Mem} (h : L.BlkOk m) : m.keyAt L.ptr false = some (L.key m) := by
+  obtain ⟨blk, hb, -⟩ := h
+  exact Mem.keyAt_wordKey hb L.o false
+
+/-- The word's key stays in a memory with the same block addresses (`key_of_addrs`;
+`Word.Ok.key_of_addrs`). -/
+theorem BlkOk.key_of_addrs {L : LockWord} {m m' : Mem} (h : L.BlkOk m) (ha : m.SameAddrs m') :
+    L.key m' = L.key m := by
+  obtain ⟨blk, hb, -⟩ := h
+  exact L.key_of_addrs ha hb
+
 /-- The invariant of the word at the places `P` (module doc). -/
 structure WInv (P : ThreadId → LPh) (m : Mem) : Prop where
   csize : m.clocks.size = m.threads.size
   live : ∀ u, P u ≠ .gone → u < m.threads.size ∧ joinedB m u = false
   blk : L.BlkOk m
   word : ∃ w, L.Val w ∧ L.U32 m (BitVec.ofNat 32 w) ∧ (w = 0 ↔ Free P)
-  one : ∀ u v, P u = .holds → P v = .holds → u = v
+  one : ∀ u v, (P u).held = true → (P v).held = true → u = v
   loc : L.LocOk m
   /-- An access to the word is atomic, or happened before every thread that has not ended. -/
   wfp : ∀ e ∈ m.footprint, L.Hits e →
     (e.kind.isAtomic = true ∧ SomeLe m e.clock) ∨ LiveLe P m e.clock
   /-- The release clock of the newest message happened before a thread, and before the holder. -/
   rel : ∀ i l, L.Loc m i l → SomeLe m (l.msgs.back!).relClock ∧
-    ∀ u, P u = .holds → VClock.le (l.msgs.back!).relClock (m.clocks[u]!) = true
-  fq : L.Queue P m.waiters
-  wit : L.Waits m.waiters → ∃ v, v < m.threads.size ∧ m.waiters.any (·.1 == v) = false ∧
-    (P v).busy = true ∧ (P v = .holds → L.U32 m (BitVec.ofNat 32 L.c))
+    ∀ u, (P u).held = true → VClock.le (l.msgs.back!).relClock (m.clocks[u]!) = true
+  fq : L.Queue P m m.waiters
+  /-- A thread at the word has a witness in the lock's code: a busy thread that is not asleep at
+  the word. A thread at `spin`, `wake` or `holds` is never in the queue (`fq`); a holder at
+  `holdsAway` may sleep at a futex of the `nest` (`FLock.Fits.holdLive`). -/
+  wit : L.Waits m m.waiters → ∃ v, v < m.threads.size ∧
+    (P v = .wait → m.waiters.any (·.1 == v) = false) ∧
+    (P v).busy = true ∧ ((P v).held = true → L.U32 m (BitVec.ofNat 32 L.c))
   /-- The holder made the most recent successful acquire of the word (`ALoc.holder`), for the
   owner check of the unlock (`Thread.mutexOwnerCheck`). -/
-  owner : ∀ u, P u = .holds → ∃ i l, L.Loc m i l ∧ l.holder = some u
+  owner : ∀ u, (P u).held = true → ∃ i l, L.Loc m i l ∧ l.holder = some u
 
 /-- The atomic layout after a step at the word: the same, or one new location at the word, apart
 from every other one. -/
 def ShapesStep (m m' : Mem) : Prop :=
   shapes m' = shapes m ∨ (shapes m' = shapes m ++ [L.shape] ∧ ∀ s ∈ shapes m, Apart s L.shape)
 
-/-- A step of thread `t` in the lock's code: the threads, the groups and the other threads'
-clocks stay, `t`'s clock does not get smaller, and only the word's bytes can change. -/
+/-- A step of thread `t` in the lock's code: the threads, the groups, the other threads' clocks
+and pending wakes stay, `t`'s clock does not get smaller, only the word's bytes can change, and
+only `t` can join the futex queue. -/
 structure Step (t : ThreadId) (m m' : Mem) : Prop where
   threads : m'.threads = m.threads
   fp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨
@@ -177,8 +258,12 @@ structure Step (t : ThreadId) (m m' : Mem) : Prop where
   bsize : m'.blocks.size = m.blocks.size
   blocks : m'.blocks = m.blocks ∨ ∃ blk bs, m.blocks[L.b]? = some blk ∧ blk.live = true ∧
     bs.size = 4 ∧ L.o + 4 ≤ blk.bytes.size ∧ m'.blocks = (m.write L.b blk L.o bs).blocks
-  /-- The threads at another futex stay in the queue. -/
-  waiters : ∀ w, w.2 ≠ L.ptr → (w ∈ m'.waiters ↔ w ∈ m.waiters)
+  /-- The queue entries at other futex keys stay exactly (in order and number): the lock's futex
+  wait adds an entry at the word's key, its wake removes entries at the word's key. -/
+  waiters : m'.waiters.filter (·.2 != L.key m) = m.waiters.filter (·.2 != L.key m)
+  /-- Another thread's pending wake stays: the lock's futex wake only adds entries, and only
+  `t`'s own futex wait consumes one (`t`'s). -/
+  woken : ∀ u, u ≠ t → m.woken.contains u = true → m'.woken.contains u = true
   /-- A clock that happened before the newest message of the word still does. -/
   before : ∀ c, L.Before m c → L.Before m' c
   /-- The actual array effect at the word: no change, or replacement of the first
@@ -202,10 +287,37 @@ structure Step (t : ThreadId) (m m' : Mem) : Prop where
   `t`. The destination's raw `current` is not constrained by this summary. -/
   atomics : ∀ hF, L.Off hF → ∃ σ,
     AMap hF { m with current := t } { m' with current := t } σ
+  /-- A new queue entry is `t`'s: the lock's futex wait queues only its caller. Without it a step
+  could queue another thread at the word, and another lock's invariant (whose `Queue` places
+  that thread) would not survive this lock's step (the two-lock product). -/
+  newQ : ∀ w ∈ m'.waiters, w ∉ m.waiters → w.1 = t
 
 section
 
 variable {L}
+
+/-- A lock step keeps every block's address, so every futex key (`Mem.keyAt_of_addrs`). -/
+theorem Step.addrs {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') : m.SameAddrs m' := by
+  rcases hs.blocks with h | ⟨blk, bs, hb, -, -, -, h⟩
+  · exact Mem.SameAddrs.of_blocks h
+  · exact (Mem.sameAddrs_write (o := L.o) (bs := bs) hb).trans
+      (Mem.SameAddrs.of_blocks (m := m.write L.b blk L.o bs) h)
+
+/-- A lock step keeps the word's futex key. -/
+theorem Step.key {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') : L.key m' = L.key m := by
+  rcases hs.blocks with h | ⟨blk, bs, hb, -, -, -, -⟩
+  · exact Mem.wordKey_of_blocks h L.b L.o false
+  · exact L.key_of_addrs hs.addrs hb
+
+/-- A lock step keeps the queue's keys. -/
+theorem Queue.of_step {P : ThreadId → LPh} {t : ThreadId} {m m' : Mem}
+    {ws : Array (ThreadId × FutexKey)} (hs : L.Step t m m') (hq : L.Queue P m ws) :
+    L.Queue P m' ws :=
+  hq.of_key L hs.key hs.addrs
+
+theorem Waits.of_step {t : ThreadId} {m m' : Mem} {ws : Array (ThreadId × FutexKey)}
+    (hs : L.Step t m m') (hw : L.Waits m' ws) : L.Waits m ws :=
+  Waits.of_key L hs.key hw
 
 /-- A record introduced by a lock step is a record of the lock word. This follows
 from the actual array effect, without a layout or well-formedness premise. -/
@@ -283,15 +395,27 @@ theorem Step.first_iff {t : ThreadId} {m m' : Mem} (hs : L.Step t m m')
 
 end
 
+/-- The clock `c` owns `h` in `m`, with `w` only its writes (`Mem.OwnsC`, `Mem.OwnsRC`:
+`ownsW_false`, `ownsW_true`). -/
+def OwnsW (w : Bool) (m : Mem) (c : VClock) (h : Heap) : Prop :=
+  ∀ e ∈ m.footprint, (w = true → e.kind.isWrite = true) → (e.Touches h ∨ m.blocks.size ≤ e.block) →
+    VClock.le e.clock c = true
+
+theorem ownsW_false {m : Mem} {c : VClock} {h : Heap} : OwnsW false m c h ↔ m.OwnsC c h :=
+  ⟨fun ho e he ht => ho e he nofun ht, fun ho e he _ ht => ho e he ht⟩
+
+theorem ownsW_true {m : Mem} {c : VClock} {h : Heap} : OwnsW true m c h ↔ m.OwnsRC c h :=
+  ⟨fun ho e he hw ht => ho e he (fun _ => hw) ht, fun ho e he hw ht => ho e he (hw rfl) ht⟩
+
 /-- An acquire of thread `t` from `m` to `m'`: each heap without the word's bytes that the free
-lock owns in `m` at the places `P`, `t`'s clock owns in `m'`. -/
+lock owns in `m` at the places `P` (or may read: `w`), `t`'s clock owns (may read) in `m'`. -/
 def Acq (P : ThreadId → LPh) (t : ThreadId) (m m' : Mem) : Prop :=
-  ∀ h, L.Owns P m h → L.Off h → m'.OwnsC (m'.clocks[t]!) h
+  ∀ h w, L.Owns P m h w → L.Off h → OwnsW w m' (m'.clocks[t]!) h
 
 /-- A release of thread `t` from `m` to `m'`: each heap without the word's bytes that `t`'s clock
-owns in `m`, the free lock owns in `m'` at the places `P'`. -/
+owns (may read: `w`) in `m`, the free lock owns (may read) in `m'` at the places `P'`. -/
 def Rel (t : ThreadId) (P' : ThreadId → LPh) (m m' : Mem) : Prop :=
-  ∀ h, m.OwnsC (m.clocks[t]!) h → L.Off h → L.Owns P' m' h
+  ∀ h w, OwnsW w m (m.clocks[t]!) h → L.Off h → L.Owns P' m' h w
 
 /-- Thread `t` recorded an access to the word at its clock (an RMW's recorded access before its
 message, whose clock is the thread's: the message is covered, `Mem.MsgCov`). -/
@@ -300,36 +424,38 @@ def Rec (m : Mem) (t : ThreadId) : Prop :=
 
 variable {L}
 
-/-! ## Basic facts -/
-
-theorem allLe_mono {m m' : Mem} {c : VClock} (ht : m'.threads = m.threads)
-    (hcl : ∀ u < m.threads.size, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
-    (h : AllLe m c) : AllLe m' c := fun u hu =>
-  VClock.le_trans (h u (ht ▸ hu)) (hcl u (ht ▸ hu))
-
-theorem someLe_mono {m m' : Mem} {c : VClock} (ht : m'.threads = m.threads)
-    (hcl : ∀ u < m.threads.size, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
-    (h : SomeLe m c) : SomeLe m' c := by
-  obtain ⟨u, hu, hle⟩ := h
-  exact ⟨u, ht ▸ hu, VClock.le_trans hle (hcl u hu)⟩
+/-! ## Basic facts (`allLe_mono`, `someLe_mono`: `ZigLean/Conc/Base/Lock.lean`) -/
 
 theorem LiveLe.mono {P : ThreadId → LPh} {m m' : Mem} {c : VClock} (ht : m'.threads = m.threads)
     (hcl : ∀ u < m.threads.size, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
-    (h : LiveLe P m c) : LiveLe P m' c := fun u hu hg =>
-  VClock.le_trans (h u (ht ▸ hu) hg) (hcl u (ht ▸ hu))
+    (h : LiveLe P m c) : LiveLe P m' c := allLeOn_mono ht hcl h
 
 /-- Fewer threads that have not ended. -/
 theorem LiveLe.weaken {P P' : ThreadId → LPh} {m : Mem} {c : VClock}
     (hg : ∀ u, P' u ≠ .gone → P u ≠ .gone) (h : LiveLe P m c) : LiveLe P' m c :=
-  fun u hu hu' => h u hu (hg u hu')
+  AllLeOn.anti h hg
 
-theorem Owns.weaken {P P' : ThreadId → LPh} {m : Mem} {h : Heap}
-    (hg : ∀ u, P' u ≠ .gone → P u ≠ .gone) (ho : L.Owns P m h) : L.Owns P' m h :=
-  fun e he ht => (ho e he ht).imp (LiveLe.weaken hg) id
+theorem Owns.weaken {P P' : ThreadId → LPh} {m : Mem} {h : Heap} {w : Bool}
+    (hg : ∀ u, P' u ≠ .gone → P u ≠ .gone) (ho : L.Owns P m h w) : L.Owns P' m h w :=
+  fun e he hw ht => (ho e he hw ht).imp (LiveLe.weaken hg) id
 
-theorem Owns.sub {P : ThreadId → LPh} {m : Mem} {h h₁ : Heap} (ho : L.Owns P m h)
-    (hs : ∀ l, h₁ l ≠ none → h l ≠ none) : L.Owns P m h₁ :=
-  fun e he ht => ho e he (ht.imp (fun ⟨x, h1, h2, h3⟩ => ⟨x, h1, h2, hs _ h3⟩) id)
+theorem Owns.sub {P : ThreadId → LPh} {m : Mem} {h h₁ : Heap} {w : Bool} (ho : L.Owns P m h w)
+    (hs : ∀ l, h₁ l ≠ none → h l ≠ none) : L.Owns P m h₁ w :=
+  fun e he hw ht => ho e he hw (ht.imp (fun ⟨x, h1, h2, h3⟩ => ⟨x, h1, h2, hs _ h3⟩) id)
+
+/-- What the free lock owns, it may read. -/
+theorem Owns.toR {P : ThreadId → LPh} {m : Mem} {h : Heap} (ho : L.Owns P m h) :
+    L.Owns P m h true :=
+  fun e he _ ht => ho e he nofun ht
+
+theorem Owns.union {P : ThreadId → LPh} {m : Mem} {h₁ h₂ : Heap} {w : Bool}
+    (h1 : L.Owns P m h₁ w) (h2 : L.Owns P m h₂ w) : L.Owns P m (h₁ ∪ h₂) w := by
+  intro e he hw ht
+  rcases ht with ⟨x, hx1, hx2, hx3⟩ | hb
+  · by_cases hn : h₁ (e.block, x) = none
+    · exact h2 e he hw (.inl ⟨x, hx1, hx2, by simpa [hn] using hx3⟩)
+    · exact h1 e he hw (.inl ⟨x, hx1, hx2, hn⟩)
+  · exact h1 e he hw (.inr hb)
 
 /-- `wfp` for other places with fewer threads that have not ended. -/
 theorem WInv.wfpW {P P' : ThreadId → LPh} {m : Mem} (hi : L.WInv P m)
@@ -353,21 +479,70 @@ theorem ShapesStep.trans {m₁ m₂ m₃ : Mem} (h₁ : L.ShapesStep m₁ m₂) 
     have := ha₂ L.shape (by rw [e₁]; simp)
     rcases this rfl with h | h <;> simp [LockWord.shape] at h <;> omega
 
+/-- No new queue entry: the new queue `ws'` is within the old one `ws` (`Step.newQ`). Generic in
+the queue's key. -/
+theorem newQ_of_sub {α : Type} {t : ThreadId} {ws ws' : Array (ThreadId × α)}
+    (h : ∀ w ∈ ws', w ∈ ws) : ∀ w ∈ ws', w ∉ ws → w.1 = t :=
+  fun w hw hn => absurd (h w hw) hn
+
+/-- The one new queue entry is `t`'s (`Step.newQ` of a futex wait by `t`). -/
+theorem newQ_push {α : Type} {t : ThreadId} {p : α} {ws : Array (ThreadId × α)} :
+    ∀ w ∈ ws.push (t, p), w ∉ ws → w.1 = t := fun w hw hn => by
+  rcases Array.mem_push.mp hw with hw | rfl
+  · exact absurd hw hn
+  · rfl
+
 /-- A step that keeps the threads, the groups, the blocks, the clocks, the footprint, the atomic
-locations and the threads at another futex. -/
+locations, the queue entries at other futexes exactly, and (`hk`, by default unchanged) the other
+threads' pending wakes; no thread but `t` joins the queue (`hq`, by default an unchanged
+queue). -/
 theorem Step.same {t : ThreadId} {m m' : Mem} (ht : m'.threads = m.threads)
     (hg : m'.groups = m.groups) (hb : m'.blocks = m.blocks) (hc : m'.clocks = m.clocks)
     (hf : m'.footprint = m.footprint) (ha : m'.atomics = m.atomics)
-    (hw : ∀ w, w.2 ≠ L.ptr → (w ∈ m'.waiters ↔ w ∈ m.waiters))
-    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl⟩)
+    (hw : m'.waiters.filter (·.2 != L.key m) = m.waiters.filter (·.2 != L.key m))
+    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl, rfl⟩)
     (hs : m'.seen = m.seen := by first | rfl | assumption)
-    (hn : m.nextMsg ≤ m'.nextMsg := by first | exact Nat.le_refl _ | assumption) : L.Step t m m' :=
+    (hn : m.nextMsg ≤ m'.nextMsg := by first | exact Nat.le_refl _ | assumption)
+    (hk : ∀ u, u ≠ t → m.woken.contains u = true → m'.woken.contains u = true :=
+      by first | exact fun _ _ h => h | assumption)
+    (hq : ∀ w ∈ m'.waiters, w ∉ m.waiters → w.1 = t :=
+      by first | exact fun _ hw hn => absurd hw hn | assumption) : L.Step t m m' :=
   ⟨ht, fun e he => .inl (hf ▸ he), hg, by rw [hc], fun _ _ => by rw [hc],
-    by rw [hc]; exact VClock.le_refl _, by rw [hb], .inl hb, hw,
+    by rw [hc]; exact VClock.le_refl _, by rw [hb], .inl hb, hw, hk,
     fun _ ⟨i, l, hl, hle⟩ => ⟨i, l, by unfold LockWord.Loc; rw [ha]; exact hl, hle⟩, .inl ha,
     fun e he => .inl (hf ▸ he), .of_atomics ha, hx,
     (fun h => h.keep (fun _ hl _ => ha ▸ hl) (fun _ _ _ hin => hin.of_blocks hb) fun _ he => hf ▸ he),
-    hn, fun _ _ => ⟨some, AMap.of_eq ha hs⟩⟩
+    hn, fun _ _ => ⟨some, AMap.of_eq ha hs⟩, hq⟩
+
+/-- A queue entry at another futex is in the queue after a lock step iff it was before (from the
+exact `waiters` equality, which also keeps their order and multiplicity). -/
+theorem Step.waiters_mem {t : ThreadId} {m m' : Mem} (hs : L.Step t m m')
+    (w : ThreadId × FutexKey) (hw : w.2 ≠ L.key m) : w ∈ m'.waiters ↔ w ∈ m.waiters := by
+  simpa only [Array.mem_filter, bne_iff_ne.mpr hw, and_true, eq_iff_iff]
+    using congrArg (w ∈ ·) hs.waiters
+
+/-- Filtering by `p && q` is filtering by `p` when `p` implies `q` on the members. -/
+theorem _root_.Array.filter_and_of_imp {α : Type _} {xs : Array α} {p q : α → Bool}
+    (h : ∀ a ∈ xs, p a = true → q a = true) :
+    xs.filter (fun a => p a && q a) = xs.filter p := by
+  apply Array.toList_inj.mp
+  simp only [Array.toList_filter]
+  refine List.filter_congr fun a ha => ?_
+  cases hp : p a
+  · simp
+  · simp [h a (Array.mem_toList_iff.mp ha) hp]
+
+/-- **A lock step keeps the queue at another futex exactly** (from `Step.waiters`, its part off the
+word's key). -/
+theorem Step.waitersAt {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') {k : FutexKey}
+    (hk : k ≠ L.key m) : m'.waiters.filter (·.2 == k) = m.waiters.filter (·.2 == k) := by
+  have key : ∀ M : Mem, M.waiters.filter (·.2 == k) =
+      (M.waiters.filter (·.2 != L.key m)).filter (·.2 == k) := fun M => by
+    rw [Array.filter_filter, Array.filter_and_of_imp]
+    intro a _ hae
+    have : a.2 = k := by simpa using hae
+    simpa [this] using hk
+  rw [key m', key m, hs.waiters]
 
 /-- The same memory, but `current`, `seen`, `nextMsg` and `woken`. -/
 theorem WInv.same {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (c : ThreadId)
@@ -387,8 +562,9 @@ theorem WInv.current {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (t : Thr
   hi.same t m.seen m.nextMsg m.woken
 
 /-- The queue with fewer threads, whose places stay. -/
-theorem Queue.mono {P P' : ThreadId → LPh} {ws ws' : Array (ThreadId × Ptr)} (hq : L.Queue P ws)
-    (hsub : ∀ w ∈ ws', w ∈ ws) (hph : ∀ w ∈ ws', P' w.1 = P w.1) : L.Queue P' ws' := fun w hw => by
+theorem Queue.mono {P P' : ThreadId → LPh} {m : Mem} {ws ws' : Array (ThreadId × FutexKey)}
+    (hq : L.Queue P m ws) (hsub : ∀ w ∈ ws', w ∈ ws) (hph : ∀ w ∈ ws', P' w.1 = P w.1) :
+    L.Queue P' m ws' := fun w hw => by
   rw [hph w hw]; exact hq w (hsub w hw)
 
 theorem joinedB_congr {m m' : Mem} (h : m'.threads = m.threads) : joinedB m' = joinedB m := by
@@ -398,6 +574,23 @@ theorem joinedB_congr {m m' : Mem} (h : m'.threads = m.threads) : joinedB m' = j
 theorem upd_apply {P : ThreadId → LPh} {t u : ThreadId} {p : LPh} :
     upd P t p u = if u = t then p else P u := by
   unfold upd; split <;> rfl
+
+/-- A change of place of `t` that keeps whether it holds the lock (between places that do not
+hold it, or between `holds` and `holdsAway`) keeps who holds it. -/
+theorem held_upd {P : ThreadId → LPh} {t : ThreadId} {p : LPh} {b : Bool} (h1 : (P t).held = b)
+    (h2 : p.held = b) (u : ThreadId) : (upd P t p u).held = (P u).held := by
+  rw [upd_apply]; split
+  · rename_i h; subst h; rw [h1, h2]
+  · rfl
+
+/-- At most one thread holds the lock (`one`): with `u` a holder, any other thread `t` is not. -/
+theorem WInv.held_false_of_ne {P : ThreadId → LPh} {m : Mem} {t u : ThreadId} (hi : L.WInv P m)
+    (hu : (P u).held = true) (h : u ≠ t) : (P t).held = false :=
+  Bool.eq_false_iff.mpr fun ht => h (hi.one u t hu ht)
+
+theorem free_upd {P : ThreadId → LPh} {t : ThreadId} {p : LPh} (h1 : (P t).held = false)
+    (h2 : p.held = false) : Free (upd P t p) ↔ Free P :=
+  forall_congr' fun u => by rw [held_upd h1 h2]
 
 /-! ## The word in the heap -/
 
@@ -548,7 +741,7 @@ theorem LiveLe.le {P : ThreadId → LPh} {m : Mem} {c c' : VClock} (hc : VClock.
 
 /-- **The word's location stays** over a step whose frame `hF` has the word (`FStepIn`): the
 word's location (if any) has the word's 4 bytes (`hok`), so it is in the frame. -/
-theorem loc_fstep {m m' : Mem} {hF : Heap} (hs : FStepIn hF m m')
+theorem loc_fstep {m m' : Mem} {hF hR : Heap} (hs : FStepIn hF m m' hR)
     (hwF : ∀ x, L.o ≤ x → x < L.o + 4 → hF (L.b, x) ≠ none) (hok : ∀ i l, L.Loc m i l → l.len = 4)
     (l : ALoc) : (∃ i, L.Loc m' i l) ↔ (∃ i, L.Loc m i l) := by
   obtain ⟨σ, ha⟩ := hs.atomics
@@ -563,10 +756,29 @@ theorem loc_fstep {m m' : Mem} {hF : Heap} (hs : FStepIn hF m m')
   · simp only [Bool.and_eq_true, beq_iff_eq] at hp
     rw [hp.1, hp.2]; exact hwF L.o (Nat.le_refl _) (by omega)
 
-/-- A step of a thread on its own part (`FStepIn hF`, with the word in its frame `hF`), after
-which the word's cells are the same up to `Cell.norm`, keeps the invariant. -/
-theorem WInv.stepIn {P : ThreadId → LPh} {m m' : Mem} {hF : Heap} (hi : L.WInv P m)
-    (hs : FStepIn hF m m') (hwF : ∀ x, L.o ≤ x → x < L.o + 4 → hF (L.b, x) ≠ none)
+/-- **The word's releases stay** over a step whose frame `hF` has the word (`loc_fstep`). -/
+theorem WInv.before_fstep {P : ThreadId → LPh} {m m' : Mem} {hF hR : Heap} (hi : L.WInv P m)
+    (hs : FStepIn hF m m' hR) (hwF : ∀ x, L.o ≤ x → x < L.o + 4 → hF (L.b, x) ≠ none) :
+    ∀ c, L.Before m c → L.Before m' c := by
+  rintro c ⟨i, l, hl, hle⟩
+  obtain ⟨i', hl'⟩ := (L.loc_fstep hs hwF (fun i l hl => (hi.loc.ok i l hl).1) l).mpr ⟨i, hl⟩
+  exact ⟨i', l, hl', hle⟩
+
+/-- A new access that may read the frame's shares `hR` (`FootprintEntry.ReadsIn`) does not hit the
+word, which is in the frame and not a share of it. -/
+theorem not_hits_of_reads {e : FootprintEntry} {hF hR : Heap} (hh : L.Hits e)
+    (hr : e.ReadsIn hF hR) (hwF : ∀ x, L.o ≤ x → x < L.o + 4 → hF (L.b, x) ≠ none)
+    (hwR : ∀ x, L.o ≤ x → x < L.o + 4 → hR (L.b, x) = none) : False := by
+  obtain ⟨hb, x, h1, h2, h3, h4⟩ := hh
+  have := (hr x h1 h2 (by rw [hb]; exact hwF x h3 h4)).2
+  rw [hb] at this; exact this (hwR x h3 h4)
+
+/-- A step of a thread on its own part (`FStepIn hF`, with the word in its frame `hF` and not in
+its read shares `hR`), after which the word's cells are the same up to `Cell.norm`, keeps the
+invariant. -/
+theorem WInv.stepIn {P : ThreadId → LPh} {m m' : Mem} {hF hR : Heap} (hi : L.WInv P m)
+    (hs : FStepIn hF m m' hR) (hwF : ∀ x, L.o ≤ x → x < L.o + 4 → hF (L.b, x) ≠ none)
+    (hwR : ∀ x, L.o ≤ x → x < L.o + 4 → hR (L.b, x) = none)
     (hcells : ∀ x, L.o ≤ x → x < L.o + 4 →
       (m'.heap (L.b, x)).map Cell.norm = (m.heap (L.b, x)).map Cell.norm) :
     L.WInv P m' := by
@@ -577,10 +789,12 @@ theorem WInv.stepIn {P : ThreadId → LPh} {m m' : Mem} {hF : Heap} (hi : L.WInv
   have hU32 : ∀ v, L.U32 m' v ↔ L.U32 m v := fun v => by unfold LockWord.U32; rw [hcur]
   have hloc := L.loc_fstep hs hwF fun i l hl => (hi.loc.ok i l hl).1
   obtain ⟨σ, ha⟩ := hs.atomics
+  obtain ⟨blk₀, hb₀, -⟩ := hi.blk
   refine ⟨by rw [hs.size, hs.threads]; exact hi.csize, fun u hu => ?_, hblk', ?_, hi.one,
     ⟨fun l hl hb h1 h2 => ?_, fun i l hl => ?_, fun i l hl => ?_⟩,
-    fun e he hh => ?_, fun i l hl => ?_, by rw [hs.waiters]; exact hi.fq, fun hp => ?_,
-    fun u hu => ?_⟩
+    fun e he hh => ?_, fun i l hl => ?_, by rw [hs.waiters]; exact (hi.fq.of_key L
+      (L.key_of_addrs hs.addrs hb₀) hs.addrs),
+    fun hp => ?_, fun u hu => ?_⟩
   · rw [hs.threads, hjb]; exact hi.live u hu
   · obtain ⟨w, hw, hu, hz⟩ := hi.word
     exact ⟨w, hw, (hU32 _).mpr hu, hz⟩
@@ -601,53 +815,58 @@ theorem WInv.stepIn {P : ThreadId → LPh} {m m' : Mem} {hF : Heap} (hi : L.WInv
     · rcases hi.wfp e₀ he₀ (L.hits_narrows hn hh) with ⟨ha, hle⟩ | hle
       · exact .inl ⟨hn.2.2.1 ▸ ha, someLe_mono hs.threads hcl (someLe_le hn.clock hle)⟩
       · exact .inr (LiveLe.mono hs.threads hcl (hle.le hn.clock))
-    · exact absurd (touches_word hh hwF) hnt
+    · exact (not_hits_of_reads hh hnt hwF hwR).elim
   · obtain ⟨i₀, hl₀⟩ := (hloc l).mp ⟨i, hl⟩
     obtain ⟨h1, h2⟩ := hi.rel i₀ l hl₀
     refine ⟨someLe_mono hs.threads hcl h1, fun u hu => ?_⟩
-    exact VClock.le_trans (h2 u hu) (hcl u (hi.live u (by rw [hu]; decide)).1)
-  · obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit (hs.waiters ▸ hp)
+    exact VClock.le_trans (h2 u hu) (hcl u (hi.live u (LPh.ne_gone_of_held hu)).1)
+  · obtain ⟨v, hv, hq, h1, h2⟩ :=
+      hi.wit (Waits.of_key L (L.key_of_addrs hs.addrs hb₀) (hs.waiters ▸ hp))
     exact ⟨v, hs.threads ▸ hv, hs.waiters ▸ hq, h1, fun hh => (hU32 _).mpr (h2 hh)⟩
   · obtain ⟨i, l, hl, hw⟩ := hi.owner u hu
     obtain ⟨j, hl'⟩ := (hloc l).mpr ⟨i, hl⟩
     exact ⟨j, l, hl', hw⟩
 
 /-- A step of a thread on its own part keeps what the free lock owns in its frame (which has the
-word, whose location has its 4 bytes). -/
-theorem Owns.stepIn {P : ThreadId → LPh} {m m' : Mem} {hF h : Heap} (ho : L.Owns P m h)
-    (hs : FStepIn hF m m') (hsub : ∀ l, h l ≠ none → hF l ≠ none)
-    (hwF : ∀ x, L.o ≤ x → x < L.o + 4 → hF (L.b, x) ≠ none) (hok : ∀ i l, L.Loc m i l → l.len = 4) :
-    L.Owns P m' h := by
-  intro e he htc
+word, whose location has its 4 bytes). The step may read the frame's shares `hR`: the free lock
+keeps what it owns off them (`hd`), and everything it may read (`w`). -/
+theorem Owns.stepIn {P : ThreadId → LPh} {m m' : Mem} {hF hR h : Heap} {w : Bool}
+    (ho : L.Owns P m h w) (hs : FStepIn hF m m' hR) (hsub : ∀ l, h l ≠ none → hF l ≠ none)
+    (hwF : ∀ x, L.o ≤ x → x < L.o + 4 → hF (L.b, x) ≠ none) (hok : ∀ i l, L.Loc m i l → l.len = 4)
+    (hd : w = false → ∀ l, h l ≠ none → hR l = none := by intro _ _ _; rfl) :
+    L.Owns P m' h w := by
+  intro e he hw htc
   rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, hb, -⟩
   · have htc₀ : e₀.Touches h ∨ m.blocks.size ≤ e₀.block :=
       htc.imp hn.touches fun h => hn.2.1 ▸ Nat.le_trans hs.blocks h
-    rcases ho e₀ he₀ htc₀ with h | ⟨i, l, hl, hle⟩
+    rcases ho e₀ he₀ (fun h => by rw [← hn.2.2.1]; exact hw h) htc₀ with h | ⟨i, l, hl, hle⟩
     · exact .inl (LiveLe.mono hs.threads (fun u _ => hs.clock u) (h.le hn.clock))
     · obtain ⟨j, hl'⟩ := (L.loc_fstep hs hwF hok l).mpr ⟨i, hl⟩
       exact .inr ⟨j, l, hl', VClock.le_trans hn.clock hle⟩
   · rcases htc with ⟨x, h1, h2, h3⟩ | hb'
-    · exact absurd ⟨x, h1, h2, hsub _ h3⟩ hnt
+    · obtain ⟨hk, hr⟩ := hnt x h1 h2 (hsub _ h3)
+      cases w with
+      | true => rw [hw rfl] at hk; cases hk
+      | false => exact absurd (hd rfl _ h3) hr
     · exact absurd hb' (Nat.not_le.mpr hb)
 
-/-- A change of the place of thread `t` outside the lock's code: `t` is `out` before, and `out`,
-`gone` or `away` after. -/
-theorem WInv.ghost {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {p : LPh} (hi : L.WInv P m)
-    (hph : P t = .out) (hg : p = .out ∨ p = .gone ∨ p = .away)
+/-- A change of the place of thread `t` outside the lock's code: `t` is `out` or `away` before
+and not in the futex queue (at `away` it may sleep at another object's futex, so the caller shows
+it awake), and `out`, `gone` or `away` after. -/
+theorem WInv.ghostOff {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {p : LPh} (hi : L.WInv P m)
+    (hph : P t = .out ∨ P t = .away) (hq : ∀ w ∈ m.waiters, w.1 ≠ t)
+    (hg : p = .out ∨ p = .gone ∨ p = .away)
     (hlive : p ≠ .gone → t < m.threads.size ∧ joinedB m t = false) : L.WInv (upd P t p) m := by
-  have hnh : P t ≠ .holds := by rw [hph]; decide
-  have hgh : p ≠ .holds := by rcases hg with h | h | h <;> rw [h] <;> decide
-  have htb : (P t).busy = false := by rw [hph]; rfl
+  have hnh : (P t).held = false := by rcases hph with h | h <;> rw [h] <;> rfl
+  have hgh : p.held = false := by rcases hg with h | h | h <;> rw [h] <;> rfl
+  have htb : (P t).busy = false := by rcases hph with h | h <;> rw [h] <;> rfl
   have hphu : ∀ u, upd P t p u = if u = t then p else P u := fun u => upd_apply
-  have hholds : ∀ u, upd P t p u = .holds ↔ P u = .holds := by
-    intro u; rw [hphu]; split
-    · rename_i h; subst h; exact ⟨fun h => absurd h hgh, fun h => absurd h hnh⟩
-    · exact Iff.rfl
-  have hfree : Free (upd P t p) ↔ Free P := by
-    unfold LockWord.Free; exact forall_congr' fun u => not_congr (hholds u)
+  have hholds : ∀ u, (upd P t p u).held = true ↔ (P u).held = true := fun u => by
+    rw [held_upd hnh hgh]
+  have hfree : Free (upd P t p) ↔ Free P := free_upd hnh hgh
   have hgw : ∀ u, upd P t p u ≠ .gone → P u ≠ .gone := fun u h => by
     rw [hphu] at h; split at h
-    · rename_i e; subst e; rw [hph]; decide
+    · rename_i e; subst e; rcases hph with h' | h' <;> rw [h'] <;> decide
     · exact h
   refine ⟨hi.csize, fun u hu => ?_, hi.blk, ?_, fun u v hu hv => hi.one u v ((hholds u).mp hu)
     ((hholds v).mp hv), hi.loc, hi.wfpW hgw, fun i l hl => ?_, fun w hw => ?_, fun hp => ?_,
@@ -659,41 +878,37 @@ theorem WInv.ghost {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {p : LPh} (hi
   · obtain ⟨w, hw, hu, hz⟩ := hi.word; exact ⟨w, hw, hu, hz.trans hfree.symm⟩
   · obtain ⟨h1, h2⟩ := hi.rel i l hl
     exact ⟨h1, fun u hu => h2 u ((hholds u).mp hu)⟩
-  · have hwt : w.1 ≠ t := fun e => by
-      rcases hi.fq w hw with ⟨-, h2⟩ | ⟨-, h2⟩ <;>
-        rw [e, hph] at h2 <;> cases h2
-    rw [upd_ne _ _ hwt]; exact hi.fq w hw
+  · rw [upd_ne _ _ (hq w hw)]; exact hi.fq w hw
   · obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit hp
     have hvt : v ≠ t := fun e => by rw [e, htb] at h1; cases h1
-    exact ⟨v, hv, hq, by rw [upd_ne _ _ hvt]; exact h1,
+    exact ⟨v, hv, by rw [upd_ne _ _ hvt]; exact hq, by rw [upd_ne _ _ hvt]; exact h1,
       fun hh => h2 (by rw [upd_ne _ _ hvt] at hh; exact hh)⟩
 
-/-! ## Spawn, join, start -/
+/-- A thread not at `wait`, `away` or `holdsAway` has no entry in the futex queue (`Queue`). -/
+theorem WInv.notQ_mem {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi : L.WInv P m)
+    (hw : P t ≠ .wait) (ha : P t ≠ .away) (hh : P t ≠ .holdsAway) :
+    ∀ w ∈ m.waiters, w.1 ≠ t := fun w hw' e => by
+  rcases hi.fq w hw' with ⟨-, h2⟩ | ⟨-, h2⟩ | ⟨-, h2, -⟩ <;> rw [e] at h2
+  · exact hw h2
+  · exact ha h2
+  · exact hh h2
 
-/-- The clocks after a fork by `t`: the old ones are not smaller, the new thread's is above
-`t`'s, and the others stay. -/
-theorem fork_clocks {cs : Array VClock} {t : ThreadId} (ht : t < cs.size) :
-    (∀ u < cs.size, VClock.le (cs[u]!) (((cs.set! t (VClock.bump (cs[t]!) t)).push
-      (VClock.bump (cs[t]!) t))[u]!) = true) ∧
-    VClock.le (cs[t]!) (((cs.set! t (VClock.bump (cs[t]!) t)).push
-      (VClock.bump (cs[t]!) t))[cs.size]!) = true ∧
-    (∀ u < cs.size, u ≠ t → ((cs.set! t (VClock.bump (cs[t]!) t)).push
-      (VClock.bump (cs[t]!) t))[u]! = cs[u]!) := by
-  refine ⟨fun u hu => ?_, ?_, fun u hu hut => ?_⟩
-  · rw [Proto.getElem!_push, if_pos (by simp; omega), Proto.getElem!_set!_ite]
-    split
-    · rename_i h; rw [h.1]; exact VClock.le_bump _ _
-    · exact VClock.le_refl _
-  · rw [Proto.getElem!_push, if_neg (by simp), if_pos (by simp)]
-    exact VClock.le_bump _ _
-  · rw [Proto.getElem!_push, if_pos (by simp; omega), Proto.getElem!_set!_ite, if_neg (by omega)]
+/-- A change of the place of thread `t` outside the lock's code: `t` is `out` before, and `out`,
+`gone` or `away` after (`ghostOff`). -/
+theorem WInv.ghost {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {p : LPh} (hi : L.WInv P m)
+    (hph : P t = .out) (hg : p = .out ∨ p = .gone ∨ p = .away)
+    (hlive : p ≠ .gone → t < m.threads.size ∧ joinedB m t = false) : L.WInv (upd P t p) m :=
+  hi.ghostOff (.inl hph) (hi.notQ_mem (by rw [hph]; decide) (by rw [hph]; decide)
+    (by rw [hph]; decide)) hg hlive
+
+/-! ## Spawn, join, start (`fork_clocks`: `ZigLean/Conc/Base/Lock.lean`) -/
 
 /-- A spawn by `t`, which is out of the lock's code: the new thread starts out of it. -/
 theorem WInv.fork {P : ThreadId → LPh} {m m' : Mem} {t c : ThreadId} {gt : Bool}
     (hi : L.WInv P m) (hout : P t = .out)
     (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
     c = m.threads.size ∧ L.WInv (upd P c .out) m' ∧
-      ∀ h, L.Owns P m h → L.Owns (upd P c .out) m' h := by
+      ∀ h w, L.Owns P m h w → L.Owns (upd P c .out) m' h w := by
   have hcs := hi.csize
   obtain ⟨ht, hjt⟩ := hi.live t (by rw [hout]; decide)
   have hjb := joinedB_fork hf
@@ -719,9 +934,11 @@ theorem WInv.fork {P : ThreadId → LPh} {m m' : Mem} {t c : ThreadId} {gt : Boo
     simp only [Array.size_push] at hu
     by_cases hu' : u < m.threads.size
     · have hu'' : u ≠ m.threads.size := Nat.ne_of_lt hu'
-      exact VClock.le_trans (h u hu' (by rw [← hphu u hu'']; exact hg)) (hcl u (hcs ▸ hu'))
+      exact VClock.le_trans (h u hu' (by show P u ≠ .gone; rw [← hphu u hu'']; exact hg))
+        (hcl u (hcs ▸ hu'))
     · have : u = m.threads.size := by omega
-      subst this; rw [← hcs]; exact VClock.le_trans (h t ht (by rw [hout]; decide)) hcn
+      subst this; rw [← hcs]
+      exact VClock.le_trans (h t ht (by show P t ≠ .gone; rw [hout]; decide)) hcn
   have hsome : ∀ {c : VClock}, SomeLe m c → SomeLe { m with
       current := t,
       clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
@@ -729,13 +946,10 @@ theorem WInv.fork {P : ThreadId → LPh} {m m' : Mem} {t c : ThreadId} {gt : Boo
     rintro c ⟨u, hu, hle⟩
     exact ⟨u, by simp only [Array.size_push]; exact Nat.lt_succ_of_lt hu,
       VClock.le_trans hle (hcl u (hcs ▸ hu))⟩
-  have hholds : ∀ u, upd P m.threads.size .out u = .holds ↔ P u = .holds := by
-    intro u
-    by_cases hu : u = m.threads.size
-    · subst hu; rw [upd_self, hGc]; decide
-    · rw [hphu u hu]
-  have hfree : Free (upd P m.threads.size .out) ↔ Free P := by
-    unfold LockWord.Free; exact forall_congr' fun u => not_congr (hholds u)
+  have hGh : (P m.threads.size).held = false := by rw [hGc]; rfl
+  have hholds : ∀ u, (upd P m.threads.size .out u).held = true ↔ (P u).held = true := fun u => by
+    rw [held_upd hGh rfl]
+  have hfree : Free (upd P m.threads.size .out) ↔ Free P := free_upd hGh rfl
   have hloc : ∀ i l, L.Loc { m with
       current := t,
       clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
@@ -743,7 +957,7 @@ theorem WInv.fork {P : ThreadId → LPh} {m m' : Mem} {t c : ThreadId} {gt : Boo
     fun _ _ => Iff.rfl
   refine ⟨⟨by simp [hcs], fun u hu => ?_, hi.blk, ?_, fun u v hu hv => ?_, ⟨hi.loc.only, hi.loc.ok,
     hi.loc.plain⟩, fun e he hh => ?_, fun i l hl => ?_, fun w hw => ?_, fun hp => ?_,
-    fun u hu => hi.owner u ((hholds u).mp hu)⟩, fun h ho e he htc => ?_⟩
+    fun u hu => hi.owner u ((hholds u).mp hu)⟩, fun h w ho e he hw htc => ?_⟩
   · by_cases hc : u = m.threads.size
     · subst hc
       exact ⟨by simp only [Array.size_push]; exact Nat.lt_succ_self _, by rw [hjb]; exact hjc⟩
@@ -758,20 +972,19 @@ theorem WInv.fork {P : ThreadId → LPh} {m m' : Mem} {t c : ThreadId} {gt : Boo
   · obtain ⟨h1, h2⟩ := hi.rel i l hl
     refine ⟨hsome h1, fun u hu => ?_⟩
     rw [hholds] at hu
-    have hu' := (hi.live u (by rw [hu]; decide)).1
-    have hut : u ≠ t := fun e => by rw [e, hout] at hu; cases hu
+    have hu' := (hi.live u (LPh.ne_gone_of_held hu)).1
+    have hut : u ≠ t := fun e => by rw [e, hout] at hu; exact absurd hu (by decide)
     show VClock.le _ ((_ : Array VClock)[u]!) = true
     rw [hco u (hcs ▸ hu') hut]; exact h2 u hu
   · have hwc : w.1 ≠ m.threads.size :=
-      hnc w.1 (by rcases hi.fq w hw with ⟨-, h2⟩ | ⟨-, h2⟩ <;> rw [h2] <;> decide)
-    rcases hi.fq w hw with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact .inl ⟨h1, by rw [hphu w.1 hwc]; exact h2⟩
-    · exact .inr ⟨h1, by rw [hphu w.1 hwc]; exact h2⟩
+      hnc w.1 (by rcases hi.fq w hw with ⟨-, h2⟩ | ⟨-, h2⟩ | ⟨-, h2, -⟩ <;> rw [h2] <;> decide)
+    rw [hphu w.1 hwc]; exact hi.fq w hw
   · obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit hp
     have hvc : v ≠ m.threads.size := hnc v (fun e => by rw [e] at h1; cases h1)
-    exact ⟨v, by simp only [Array.size_push]; exact Nat.lt_succ_of_lt hv, hq,
+    exact ⟨v, by simp only [Array.size_push]; exact Nat.lt_succ_of_lt hv,
+      fun hn => hq (by rwa [hphu v hvc] at hn),
       by rw [hphu v hvc]; exact h1, fun hh => h2 (by rw [← hphu v hvc]; exact hh)⟩
-  · rcases ho e he htc with h | ⟨i, l, hl, hle⟩
+  · rcases ho e he hw htc with h | ⟨i, l, hl, hle⟩
     · exact .inl (hall h)
     · exact .inr ⟨i, l, hl, hle⟩
 
@@ -779,7 +992,7 @@ theorem WInv.fork {P : ThreadId → LPh} {m m' : Mem} {t c : ThreadId} {gt : Boo
 theorem WInv.join {P : ThreadId → LPh} {m m' : Mem} {t u : ThreadId} (hi : L.WInv P m)
     (hut : u ≠ t) (hu0 : u ≠ 0) (hout : P t = .out) (huo : P u = .gone)
     (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m'))) :
-    L.WInv P m' ∧ ∀ h, L.Owns P m h → L.Owns P m' h := by
+    L.WInv P m' ∧ ∀ h w, L.Owns P m h w → L.Owns P m' h w := by
   have hcs := hi.csize
   obtain ⟨ht, hjt⟩ := hi.live t (by rw [hout]; decide)
   obtain ⟨rec, hr, -, rfl⟩ := Proto.join_eq hj
@@ -820,7 +1033,7 @@ theorem WInv.join {P : ThreadId → LPh} {m m' : Mem} {t u : ThreadId} (hi : L.W
   have hnu : ∀ w, P w ≠ .gone → w ≠ u := fun w hw e => hw (by rw [e, huo])
   refine ⟨⟨by simp [hcs], fun w hw => ?_, hi.blk, hi.word, hi.one,
     ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, fun e he hh => ?_,
-    fun i l hl => ?_, hi.fq, fun hp => ?_, hi.owner⟩, fun h ho e he htc => ?_⟩
+    fun i l hl => ?_, hi.fq, fun hp => ?_, hi.owner⟩, fun h w ho e he hw htc => ?_⟩
   · obtain ⟨h1, h2⟩ := hi.live w hw
     exact ⟨by rw [hsz]; exact h1, by rw [hjb, if_neg (hnu w hw)]; exact h2⟩
   · rcases hi.wfp e he hh with ⟨ha, hle⟩ | hle
@@ -832,31 +1045,45 @@ theorem WInv.join {P : ThreadId → LPh} {m m' : Mem} {t u : ThreadId} (hi : L.W
     rw [hco w (fun e => by rw [e, hout] at hw; cases hw)]; exact h2 w hw
   · obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit hp
     exact ⟨v, by rw [hsz]; exact hv, hq, h1, h2⟩
-  · rcases ho e he htc with h | ⟨i, l, hl, hle⟩
+  · rcases ho e he hw htc with h | ⟨i, l, hl, hle⟩
     · exact .inl (hall h)
     · exact .inr ⟨i, l, hl, hle⟩
 
-/-- The start of the lock: each thread is out of the lock's code (and alive) or gone, the word
-holds `0`, no atomic location is in its block, no thread waits at a futex, and each access to the
-word happened before every thread that has not ended. -/
+/-- An empty futex queue meets every waiter premise (`WInv.make`'s `hq` at a program's start). -/
+theorem waiters_empty {m : Mem} {Q : ThreadId × FutexKey → Prop} (h : m.waiters = #[]) :
+    ∀ w ∈ m.waiters, Q w := fun w hw => by rw [h] at hw; simp at hw
+
+/-- The start of the lock, at any point of a program: each thread is out of the lock's code or
+`away` (and alive), or gone; the word holds `0`; no atomic location overlaps the word (`hat`: one
+can be elsewhere in its block); no thread waits at the word's futex key, and a thread that waits
+at another key is `away` (`hq`); and each access to the word happened before every thread that
+has not ended. -/
 theorem WInv.make {P : ThreadId → LPh} {m : Mem}
     (hc : m.clocks.size = m.threads.size)
-    (hph : ∀ u, (P u = .out ∧ u < m.threads.size ∧ joinedB m u = false) ∨ P u = .gone)
-    (hblk : L.BlkOk m) (h0 : L.U32 m 0) (hat : ∀ l ∈ m.atomics, l.block ≠ L.b) (hq : m.waiters = #[])
+    (hph : ∀ u, ((P u = .out ∨ P u = .away) ∧ u < m.threads.size ∧ joinedB m u = false) ∨
+      P u = .gone)
+    (hblk : L.BlkOk m) (h0 : L.U32 m 0)
+    (hat : ∀ l ∈ m.atomics, l.block = L.b → L.o + 4 ≤ l.off ∨ (l.off < L.o ∧ l.off + l.len ≤ L.o))
+    (hq : ∀ w ∈ m.waiters, w.2 ≠ L.key m ∧ P w.1 = .away)
     (hwle : ∀ e ∈ m.footprint, L.Hits e → LiveLe P m e.clock) : L.WInv P m := by
-  have hfree : Free P := fun u => by rcases hph u with ⟨h, -⟩ | h <;> rw [h] <;> decide
+  have hfree : Free P := fun u => by
+    rcases hph u with ⟨h | h, -⟩ | h <;> rw [h] <;> decide
   have hnoloc : ∀ i l, ¬ L.Loc m i l := by
     rintro i l ⟨hf, -⟩
     obtain ⟨hi', hp, -⟩ := Array.findIdx?_eq_some_iff_getElem.mp hf
     simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    exact hat _ (Array.getElem_mem hi') hp.1
+    have := hat _ (Array.getElem_mem hi') hp.1
+    omega
   exact ⟨hc, fun u hu => ((hph u).resolve_right hu).2, hblk,
-    ⟨0, .inl rfl, h0, ⟨fun _ => hfree, fun _ => rfl⟩⟩, fun u _ hu => absurd hu (hfree u),
-    ⟨fun l hl hb => absurd hb (hat l hl), fun i l hl => absurd hl (hnoloc i l),
+    ⟨0, .inl rfl, h0, ⟨fun _ => hfree, fun _ => rfl⟩⟩, fun u _ hu => (hfree.not hu).elim,
+    ⟨fun l hl hb h1 h2 => by have := hat l hl hb; omega, fun i l hl => absurd hl (hnoloc i l),
       fun i l hl => absurd hl (hnoloc i l)⟩, fun e he hh => .inr (hwle e he hh),
     fun i l hl => absurd hl (hnoloc i l),
-    fun w hw => by rw [hq] at hw; simp at hw, fun hp => by rw [hq] at hp; simp [LockWord.Waits] at hp,
-    fun u hu => absurd hu (hfree u)⟩
+    fun w hw => .inr (.inl (hq w hw)), fun hp => by
+      unfold LockWord.Waits at hp
+      obtain ⟨w, hw, he⟩ := Array.any_eq_true'.mp hp
+      exact absurd (beq_iff_eq.mp he) (hq w hw).1,
+    fun u hu => (hfree.not hu).elim⟩
 
 /-! ## A step in the lock's code -/
 
@@ -875,10 +1102,14 @@ theorem Step.allLe {t : ThreadId} {m m' : Mem} {c : VClock} (hs : L.Step t m m')
     (h : AllLe m c) : AllLe m' c :=
   allLe_mono hs.threads (fun u _ => hs.clocks u) h
 
+theorem Step.allLeOn {A : ThreadId → Prop} {t : ThreadId} {m m' : Mem} {c : VClock}
+    (hs : L.Step t m m') (h : AllLeOn A m c) : AllLeOn A m' c :=
+  allLeOn_mono hs.threads (fun u _ => hs.clocks u) h
+
 theorem Step.liveLe {P P' : ThreadId → LPh} {t : ThreadId} {m m' : Mem} {c : VClock}
     (hs : L.Step t m m') (hg : ∀ u, P' u ≠ .gone → P u ≠ .gone)
     (h : LiveLe P m c) : LiveLe P' m' c :=
-  (LiveLe.mono hs.threads (fun u _ => hs.clocks u) h).weaken hg
+  (hs.allLeOn h).anti hg
 
 theorem Step.someLe {t : ThreadId} {m m' : Mem} {c : VClock} (hs : L.Step t m m')
     (h : SomeLe m c) : SomeLe m' c :=
@@ -919,10 +1150,12 @@ theorem Step.trans {t : ThreadId} {m₁ m₂ m₃ : Mem} (h₁ : L.Step t m₁ m
   refine ⟨h₂.threads.trans h₁.threads, fun e he => ?_, h₂.groups.trans h₁.groups,
     h₂.csize.trans h₁.csize,
     fun u hu => (h₂.others u hu).trans (h₁.others u hu), VClock.le_trans h₁.mine h₂.mine,
-    h₂.bsize.trans h₁.bsize, ?_, fun w hw => (h₂.waiters w hw).trans (h₁.waiters w hw),
-    fun c h => h₂.before c (h₁.before c h), hlocs, fun e he => ?_,
+    h₂.bsize.trans h₁.bsize, ?_, (h₁.key ▸ h₂.waiters).trans h₁.waiters,
+    fun u hu h => h₂.woken u hu (h₁.woken u hu h), fun c h => h₂.before c (h₁.before c h), hlocs,
+    fun e he => ?_,
     h₁.shapes.trans h₂.shapes, h₁.aux.trans h₂.aux, (fun h => h₂.cov (h₁.cov h)),
-    Nat.le_trans h₁.nextMsg h₂.nextMsg, fun hF hoff => ?_⟩
+    Nat.le_trans h₁.nextMsg h₂.nextMsg, fun hF hoff => ?_,
+    fun w hw h1 => if h2 : w ∈ m₂.waiters then h₁.newQ w h2 h1 else h₂.newQ w hw h2⟩
   rotate_right
   · obtain ⟨σ, hσ⟩ := h₁.atomics hF hoff
     obtain ⟨τ, hτ⟩ := h₂.atomics hF hoff
@@ -974,11 +1207,12 @@ theorem Step.fpOff {t : ThreadId} {m m' : Mem} {h : Heap} (hs : L.Step t m m') (
 
 /-- A lock step keeps what a clock of a thread owns without the word's bytes: `t`'s clock only
 grows, and no new access touches it. -/
-theorem OwnsC.step {t : ThreadId} {m m' : Mem} {h : Heap} (hs : L.Step t m m') (hoff : L.Off h)
-    (hbl : L.b < m.blocks.size) (ho : m.OwnsC (m.clocks[t]!) h) : m'.OwnsC (m'.clocks[t]!) h := by
-  intro e he htc
+theorem OwnsW.step {t : ThreadId} {m m' : Mem} {h : Heap} {w : Bool} (hs : L.Step t m m')
+    (hoff : L.Off h) (hbl : L.b < m.blocks.size) (ho : OwnsW w m (m.clocks[t]!) h) :
+    OwnsW w m' (m'.clocks[t]!) h := by
+  intro e he hw htc
   by_cases hm : e ∈ m.footprint
-  · exact VClock.le_trans (ho e hm (htc.imp id fun h => by rw [← hs.bsize]; exact h)) hs.mine
+  · exact VClock.le_trans (ho e hm hw (htc.imp id fun h => by rw [← hs.bsize]; exact h)) hs.mine
   · rcases htc with htc | hbe
     · exact absurd htc (hs.fpOff hoff he hm)
     · rcases hs.fp e he with h | ⟨heb, -⟩
@@ -989,10 +1223,11 @@ theorem OwnsC.step {t : ThreadId} {m m' : Mem} {h : Heap} (hs : L.Step t m m') (
 threads that have not ended. -/
 theorem Owns.step {P P' : ThreadId → LPh} {t : ThreadId} {m m' : Mem} {h : Heap}
     (hs : L.Step t m m') (hoff : L.Off h) (hbl : L.b < m.blocks.size)
-    (hg : ∀ u, P' u ≠ .gone → P u ≠ .gone) (ho : L.Owns P m h) : L.Owns P' m' h := by
-  intro e he htc
+    (hg : ∀ u, P' u ≠ .gone → P u ≠ .gone) {w : Bool} (ho : L.Owns P m h w) :
+    L.Owns P' m' h w := by
+  intro e he hw htc
   by_cases hm : e ∈ m.footprint
-  · rcases ho e hm (htc.imp id fun h => by rw [← hs.bsize]; exact h) with h | h
+  · rcases ho e hm hw (htc.imp id fun h => by rw [← hs.bsize]; exact h) with h | h
     · exact .inl (hs.liveLe hg h)
     · exact .inr (hs.before _ h)
   · rcases htc with htc | hbe
@@ -1004,23 +1239,70 @@ theorem Owns.step {P P' : ThreadId → LPh} {t : ThreadId} {m m' : Mem} {h : Hea
 /-- An acquire after a lock step without a place change. -/
 theorem Acq.pre {P : ThreadId → LPh} {t : ThreadId} {m m₁ M : Mem} (hs : L.Step t m m₁)
     (hbl : L.b < m.blocks.size) (h : L.Acq P t m₁ M) : L.Acq P t m M :=
-  fun h' ho hoff => h h' (ho.step hs hoff hbl fun _ h => h) hoff
+  fun h' w ho hoff => h h' w (ho.step hs hoff hbl fun _ h => h) hoff
 
 /-- An acquire followed by a lock step. -/
 theorem Acq.post {P : ThreadId → LPh} {t : ThreadId} {m M M' : Mem} (h : L.Acq P t m M)
     (hs : L.Step t M M') (hbl : L.b < M.blocks.size) : L.Acq P t m M' :=
-  fun h' ho hoff => OwnsC.step hs hoff hbl (h h' ho hoff)
+  fun h' w ho hoff => OwnsW.step hs hoff hbl (h h' w ho hoff)
 
 /-- A release after a lock step. -/
 theorem Rel.pre {P' : ThreadId → LPh} {t : ThreadId} {m m₁ M : Mem} (hs : L.Step t m m₁)
     (hbl : L.b < m.blocks.size) (h : L.Rel t P' m₁ M) : L.Rel t P' m M :=
-  fun h' ho hoff => h h' (OwnsC.step hs hoff hbl ho) hoff
+  fun h' w ho hoff => h h' w (OwnsW.step hs hoff hbl ho) hoff
 
 /-- A release followed by a lock step, for places with fewer threads that have not ended. -/
 theorem Rel.post {P' P'' : ThreadId → LPh} {t : ThreadId} {m M M' : Mem} (h : L.Rel t P' m M)
     (hs : L.Step t M M') (hbl : L.b < M.blocks.size) (hg : ∀ u, P'' u ≠ .gone → P' u ≠ .gone) :
     L.Rel t P'' m M' :=
-  fun h' ho hoff => (h h' ho hoff).step hs hoff hbl hg
+  fun h' w ho hoff => (h h' w ho hoff).step hs hoff hbl hg
+
+theorem Off.excl {r : Res} (h : L.Off r.owned) : L.Off r.excl := fun x h1 h2 =>
+  Classical.byContradiction fun hn => Res.owned_of_excl hn (h x h1 h2)
+
+theorem Off.shared {r : Res} (h : L.Off r.owned) : L.Off r.shared := fun x h1 h2 =>
+  Classical.byContradiction fun hn => Res.owned_of_shared hn (h x h1 h2)
+
+theorem OwnsRes.of_owns {P : ThreadId → LPh} {m : Mem} {r : Res} (ho : L.Owns P m r.owned) :
+    L.OwnsRes P m r :=
+  ⟨ho.sub fun _ => Res.owned_of_excl, (ho.sub fun _ => Res.owned_of_shared).toR⟩
+
+theorem OwnsRes.weaken {P P' : ThreadId → LPh} {m : Mem} {r : Res}
+    (hg : ∀ u, P' u ≠ .gone → P u ≠ .gone) (ho : L.OwnsRes P m r) : L.OwnsRes P' m r :=
+  ⟨ho.1.weaken hg, ho.2.weaken hg⟩
+
+/-- A lock step keeps the free lock's resource (`Owns.step`). -/
+theorem OwnsRes.step {P P' : ThreadId → LPh} {t : ThreadId} {m m' : Mem} {r : Res}
+    (hs : L.Step t m m') (hoff : L.Off r.owned) (hbl : L.b < m.blocks.size)
+    (hg : ∀ u, P' u ≠ .gone → P u ≠ .gone) (ho : L.OwnsRes P m r) : L.OwnsRes P' m' r :=
+  ⟨ho.1.step hs hoff.excl hbl hg, ho.2.step hs hoff.shared hbl hg⟩
+
+/-- A step of a thread on its own part keeps the free lock's resource (`Owns.stepIn`): the step
+may read the frame's shares `hR`, which hold none of the resource's exclusive bytes (`hd`). -/
+theorem OwnsRes.stepIn {P : ThreadId → LPh} {m m' : Mem} {hF hR : Heap} {r : Res}
+    (ho : L.OwnsRes P m r) (hs : FStepIn hF m m' hR) (hsub : ∀ l, r.owned l ≠ none → hF l ≠ none)
+    (hwF : ∀ x, L.o ≤ x → x < L.o + 4 → hF (L.b, x) ≠ none) (hok : ∀ i l, L.Loc m i l → l.len = 4)
+    (hd : ∀ l, r.excl l ≠ none → hR l = none) : L.OwnsRes P m' r :=
+  ⟨ho.1.stepIn hs (fun l hl => hsub l (Res.owned_of_excl hl)) hwF hok fun _ => hd,
+    ho.2.stepIn hs (fun l hl => hsub l (Res.owned_of_shared hl)) hwF hok nofun⟩
+
+/-- An acquire: the free lock's resource `r` is the acquiring thread's (`Mem.OwnsRes`). -/
+theorem Acq.ownsRes {P : ThreadId → LPh} {t : ThreadId} {m m' : Mem} {r : Res}
+    (h : L.Acq P t m m') (ho : L.OwnsRes P m r) (hoff : L.Off r.owned) :
+    m'.Owns t r.excl ∧ m'.OwnsR t r.shared :=
+  ⟨ownsW_false.mp (h _ false ho.1 (fun x h1 h2 => Classical.byContradiction fun hn =>
+      Res.owned_of_excl hn (hoff x h1 h2))),
+    ownsW_true.mp (h _ true ho.2 (fun x h1 h2 => Classical.byContradiction fun hn =>
+      Res.owned_of_shared hn (hoff x h1 h2)))⟩
+
+/-- A release: the releasing thread's resource `r` is the free lock's. -/
+theorem Rel.ownsRes {P' : ThreadId → LPh} {t : ThreadId} {m m' : Mem} {r : Res}
+    (h : L.Rel t P' m m') (ho : m.Owns t r.excl ∧ m.OwnsR t r.shared) (hoff : L.Off r.owned) :
+    L.OwnsRes P' m' r :=
+  ⟨h _ false (ownsW_false.mpr ho.1) (fun x h1 h2 => Classical.byContradiction fun hn =>
+      Res.owned_of_excl hn (hoff x h1 h2)),
+    h _ true (ownsW_true.mpr ho.2) (fun x h1 h2 => Classical.byContradiction fun hn =>
+      Res.owned_of_shared hn (hoff x h1 h2))⟩
 
 /-! ## Changes that keep the blocks and the locations -/
 
@@ -1039,10 +1321,13 @@ theorem WInv.mono {P : ThreadId → LPh} {m m' : Mem} (hi : L.WInv P m) (ht : m'
   have hU32 : ∀ v, L.U32 m' v ↔ L.U32 m v := fun v => by unfold LockWord.U32; rw [hcur]
   have hloc : ∀ i l, L.Loc m' i l ↔ L.Loc m i l := fun i l => by unfold LockWord.Loc; rw [ha]
   have hsome : ∀ {c}, SomeLe m c → SomeLe m' c := fun h => someLe_mono ht (fun u _ => hcl u) h
+  obtain ⟨blk₀, hb₀, -⟩ := hi.blk
+  have hadd : m.SameAddrs m' := .of_blocks hb
   refine ⟨by rw [hcs, ht]; exact hi.csize, fun u hu => ?_, ?_, ?_, hi.one,
     ⟨fun l hl => hi.loc.only l (ha ▸ hl), fun i l hl => ?_,
       fun i l hl => (hi.loc.plain i l ((hloc i l).mp hl)).of_fp hpl⟩,
-    fun e he hh => ?_, fun i l hl => ?_, by rw [hw]; exact hi.fq,
+    fun e he hh => ?_, fun i l hl => ?_, by rw [hw]; exact (hi.fq.of_key L
+      (L.key_of_addrs hadd hb₀) hadd),
     fun hp => ?_, fun u hu => let ⟨i, l, hl, hw⟩ := hi.owner u hu; ⟨i, l, (hloc i l).mpr hl, hw⟩⟩
   · rw [ht, hjb]; exact hi.live u hu
   · obtain ⟨blk, h1, h2⟩ := hi.blk; exact ⟨blk, by rw [hb]; exact h1, h2⟩
@@ -1056,20 +1341,20 @@ theorem WInv.mono {P : ThreadId → LPh} {m m' : Mem} (hi : L.WInv P m) (ht : m'
     · exact hat hh
   · obtain ⟨h1, h2⟩ := hi.rel i l ((hloc i l).mp hl)
     exact ⟨hsome h1, fun u hu => VClock.le_trans (h2 u hu) (hcl u)⟩
-  · obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit (hw ▸ hp)
+  · obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit (Waits.of_key L (L.key_of_addrs hadd hb₀) (hw ▸ hp))
     exact ⟨v, ht ▸ hv, hw ▸ hq, h1, fun hh => (hU32 _).mpr (h2 hh)⟩
 
 /-- `Owns` over a memory with the same threads, blocks and atomic locations, clocks that are not
 smaller, and new accesses that touch no byte of `h` or happened before each thread that has not
 ended. -/
-theorem Owns.mono {P : ThreadId → LPh} {m m' : Mem} {h : Heap} (ho : L.Owns P m h)
+theorem Owns.mono {P : ThreadId → LPh} {m m' : Mem} {h : Heap} {w : Bool} (ho : L.Owns P m h w)
     (ht : m'.threads = m.threads) (hb : m'.blocks = m.blocks) (ha : m'.atomics = m.atomics)
     (hcl : ∀ u : Nat, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
     (hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨
-      (¬ e.Touches h ∧ e.block < m.blocks.size) ∨ LiveLe P m' e.clock) : L.Owns P m' h := by
-  intro e he htc
+      (¬ e.Touches h ∧ e.block < m.blocks.size) ∨ LiveLe P m' e.clock) : L.Owns P m' h w := by
+  intro e he hw htc
   rcases hfp e he with h' | ⟨hnt, hbl⟩ | hle
-  · rcases ho e h' (by rw [← hb]; exact htc) with h | ⟨i, l, hl, hle⟩
+  · rcases ho e h' hw (by rw [← hb]; exact htc) with h | ⟨i, l, hl, hle⟩
     · exact .inl (LiveLe.mono ht (fun u _ => hcl u) h)
     · exact .inr ⟨i, l, by unfold LockWord.Loc; rw [ha]; exact hl, hle⟩
   · rcases htc with htc | hb'
@@ -1077,12 +1362,20 @@ theorem Owns.mono {P : ThreadId → LPh} {m m' : Mem} {h : Heap} (ho : L.Owns P 
     · rw [hb] at hb'; exact absurd hbl (Nat.not_lt.mpr hb')
   · exact .inl hle
 
-theorem recordAt_le (m : Mem) (b o n : Nat) (k : AccessKind) (u : Nat) :
-    VClock.le (m.clocks[u]!) ((m.recordAt b o n k).clocks[u]!) = true := by
-  simp only [Mem.recordAt]; rw [getElem!_set!_ite]
-  split
-  · rename_i h; rw [h.1]; exact VClock.le_bump _ _
-  · exact VClock.le_refl _
+/-- `OwnsRes` over such a memory (`Owns.mono` for both parts; a new access touches no byte of the
+resource's owned set). -/
+theorem OwnsRes.mono {P : ThreadId → LPh} {m m' : Mem} {r : Res} (ho : L.OwnsRes P m r)
+    (ht : m'.threads = m.threads) (hb : m'.blocks = m.blocks) (ha : m'.atomics = m.atomics)
+    (hcl : ∀ u : Nat, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
+    (hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨
+      (¬ e.Touches r.owned ∧ e.block < m.blocks.size) ∨ LiveLe P m' e.clock) :
+    L.OwnsRes P m' r :=
+  have sub : ∀ {h : Heap}, (∀ l, h l ≠ none → r.owned l ≠ none) → ∀ e ∈ m'.footprint,
+      e ∈ m.footprint ∨ (¬ e.Touches h ∧ e.block < m.blocks.size) ∨ LiveLe P m' e.clock :=
+    fun hs e he => (hfp e he).imp_right (Or.imp_left fun ⟨hnt, hbl⟩ =>
+      ⟨fun ⟨x, h1, h2, h3⟩ => hnt ⟨x, h1, h2, hs _ h3⟩, hbl⟩)
+  ⟨ho.1.mono ht hb ha hcl (sub fun _ => Res.owned_of_excl),
+    ho.2.mono ht hb ha hcl (sub fun _ => Res.owned_of_shared)⟩
 
 /-- The record of an atomic access to the word by the current thread. -/
 theorem WInv.record {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) {k : AccessKind}
@@ -1114,8 +1407,10 @@ theorem WInv.recordStep {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {k : Acc
     (hk : k.isAtomic = true) : L.Step t m (m.recordAt L.b L.o 4 k) := by
   have hcs : t < m.clocks.size := by rw [hi.csize]; exact ht
   refine ⟨rfl, fun e he => ?_, rfl, by simp [Mem.recordAt], ?_, ?_, rfl, .inl rfl,
-    fun _ _ => Iff.rfl, fun _ h => h, .inl rfl, fun e he => ?_, .of_atomics rfl, ⟨rfl, rfl, rfl⟩,
-    Mem.MsgCov.recordAt, Nat.le_refl _, fun _ _ => ⟨some, AMap.of_eq rfl rfl⟩⟩
+    rfl, fun _ _ h => h, fun _ h => h, .inl rfl, fun e he => ?_, .of_atomics rfl,
+    ⟨rfl, rfl, rfl, rfl⟩,
+    Mem.MsgCov.recordAt, Nat.le_refl _, fun _ _ => ⟨some, AMap.of_eq rfl rfl⟩,
+    newQ_of_sub fun _ h => h⟩
   · simp only [Mem.recordAt, Array.mem_push] at he
     rcases he with he | rfl
     · exact .inl he
@@ -1159,15 +1454,27 @@ theorem WInv.readK {P : ThreadId → LPh} {m : Mem} {b o n : Nat} {k : AccessKin
 /-- A read by the current thread of bytes that are not the word's keeps what the free lock owns
 of a heap that does not have them. -/
 theorem Owns.readK {P : ThreadId → LPh} {m : Mem} {b o n : Nat} {k : AccessKind} {h : Heap}
-    (ho : L.Owns P m h) (hb : b < m.blocks.size)
+    {w : Bool} (ho : L.Owns P m h w) (hb : b < m.blocks.size)
     (hnR : ∀ x, o ≤ x → x < o + n → h (b, x) = none) :
-    L.Owns P (m.recordAt b o n k) h := by
+    L.Owns P (m.recordAt b o n k) h w := by
   refine ho.mono rfl rfl rfl (recordAt_le m _ _ _ _) fun e he => ?_
   simp only [Mem.recordAt, Array.mem_push] at he
   rcases he with he | rfl
   · exact .inl he
   · refine .inr (.inl ⟨fun ⟨x, h1, h2, h3⟩ => ?_, hb⟩)
     dsimp only at h1 h2 h3; exact h3 (hnR x h1 (by omega))
+
+/-- A recorded read, by any thread, keeps what the free lock may read (`Mem.OwnsR.recordRead`). -/
+theorem Owns.recordRead {P : ThreadId → LPh} {m : Mem} {b o n : Nat} {k : AccessKind} {h : Heap}
+    (ho : L.Owns P m h true) (hk : k.isWrite = false) : L.Owns P (m.recordAt b o n k) h true := by
+  intro e he hw htc
+  simp only [Mem.recordAt, Array.mem_push] at he
+  rcases he with he | rfl
+  · rcases ho e he hw htc with h | ⟨i, l, hl, hle⟩
+    · exact .inl (LiveLe.mono (m := m) (m' := m.recordAt b o n k) rfl
+        (fun u _ => recordAt_le m b o n k u) h)
+    · exact .inr ⟨i, l, hl, hle⟩
+  · exact absurd (hw rfl) (by simp [hk])
 
 /-- A plain read by the current thread, the only thread that has not ended: it can read the
 word. The caller shows that the read does not race. -/
@@ -1193,9 +1500,10 @@ theorem WInv.readAll {P : ThreadId → LPh} {m : Mem} {b o n : Nat} (hi : L.WInv
   · exact .inr fun _ => .inr hle
 
 /-- `Owns` after a plain read by the only thread that has not ended. -/
-theorem Owns.readAll {P : ThreadId → LPh} {m : Mem} {b o n : Nat} {h : Heap} (ho : L.Owns P m h)
-    (hcs : m.current < m.clocks.size) (hsole : ∀ u < m.threads.size, u ≠ m.current → P u = .gone) :
-    L.Owns P (m.recordAt b o n .read) h := by
+theorem Owns.readAll {P : ThreadId → LPh} {m : Mem} {b o n : Nat} {h : Heap} {w : Bool}
+    (ho : L.Owns P m h w) (hcs : m.current < m.clocks.size)
+    (hsole : ∀ u < m.threads.size, u ≠ m.current → P u = .gone) :
+    L.Owns P (m.recordAt b o n .read) h w := by
   have hle : LiveLe P (m.recordAt b o n .read) (VClock.bump (m.clocks[m.current]!) m.current) := by
     intro u hu hg
     simp only [Mem.recordAt] at hu ⊢
@@ -1276,7 +1584,7 @@ theorem WInv.locIdx {P : ThreadId → LPh} {m m₁ : Mem} {li : Nat} (hi : L.WIn
     obtain ⟨rfl, rfl⟩ := locIdx_found hf (by rw [hg]; exact hlen) (by rw [hg]; exact hlast)
       (by rw [hg]; exact hi.loc.plain i _ hl) h
     exact ⟨_, hl, hi, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ h => h, .inl rfl, .refl _,
-      ⟨rfl, rfl, rfl⟩⟩
+      ⟨rfl, rfl, rfl, rfl⟩⟩
   | none =>
     have hno := noOverlap_of_only hf hi.loc.only
     obtain ⟨rfl, rfl⟩ := locIdx_new hf hno h
@@ -1290,7 +1598,7 @@ theorem WInv.locIdx {P : ThreadId → LPh} {m m₁ : Mem} {li : Nat} (hi : L.WIn
     have honly : ∀ i l, L.Loc { m with atomics := m.atomics.push nl, nextMsg := m.nextMsg + 1 }
         i l → i = m.atomics.size ∧ l = nl := fun i l hl => loc_unique hl hnl
     refine ⟨nl, hnl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun i l h => absurd h (hno' i l),
-      .inr ⟨nl, rfl, rfl⟩, .inr ⟨?_, fun s hs => ?_⟩, ⟨rfl, rfl, rfl⟩⟩
+      .inr ⟨nl, rfl, rfl⟩, .inr ⟨?_, fun s hs => ?_⟩, ⟨rfl, rfl, rfl, rfl⟩⟩
     · obtain ⟨w, hw, hu, -⟩ := hi.word
       exact ⟨hi.csize, hi.live, hi.blk, hi.word, hi.one,
         ⟨fun l hl hb h1 h2 => by
@@ -1340,7 +1648,7 @@ theorem rmw_eff {m₁ m₂ M : Mem} {li : Nat} {l : ALoc} {ord : AtomicOrder} {r
   have h2 : m₂.atomics = m₁.atomics ∧ m₂.blocks = m₁.blocks ∧ m₂.threads = m₁.threads ∧
       m₂.footprint = m₁.footprint ∧ m₂.waiters = m₁.waiters ∧ m₂.current = m₁.current ∧
       m₂.groups = m₁.groups ∧ m₁.Aux m₂ := by
-    subst hm₂; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    subst hm₂; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨ha₂, hb₂, ht₂, hf₂, hw₂, hc₂, hg₂, hx₂⟩ := h2
   have hl₂ : m₂.atomics[li]! = l := by rw [ha₂]; exact hl0
   have hblk₂ : m₂.blocks[(m₂.atomics[li]!).block]? = some blk := by rw [hl₂, hlb, hb₂]; exact hb
@@ -1352,7 +1660,7 @@ theorem rmw_eff {m₁ m₂ M : Mem} {li : Nat} {l : ALoc} {ord : AtomicOrder} {r
   rw [← hm₂, hp]
   dsimp only
   rw [hins]
-  refine ⟨ht₂, hf₂, hw₂, hg₂, hc₂, rfl, ?_, ?_, hx₂.trans ⟨rfl, rfl, rfl⟩⟩
+  refine ⟨ht₂, hf₂, hw₂, hg₂, hc₂, rfl, ?_, ?_, hx₂.trans ⟨rfl, rfl, rfl, rfl⟩⟩
   · simp only [observeM, Mem.write, hlb, hlo, hb₂]; rfl
   · simp only [observeM, ha₂]
 
@@ -1461,16 +1769,17 @@ theorem WInv.rmw {P P' : ThreadId → LPh} {m₁ M : Mem} {t : ThreadId} {li : N
     (hmr : msg.rmwOf = some (l.msgs[l.msgs.size - 1]!).id) (hms : msg.bytes.size = 4)
     (hw' : L.Val w') (hmv : (intOfBytes 32 msg.bytes).run = some (.ok (BitVec.ofNat 32 w')))
     (hlive : ∀ u, P' u ≠ .gone → P u ≠ .gone)
-    (hz : w' = 0 ↔ Free P') (hone : ∀ u v, P' u = .holds → P' v = .holds → u = v)
+    (hz : w' = 0 ↔ Free P')
+    (hone : ∀ u v, (P' u).held = true → (P' v).held = true → u = v)
     (hrel : SomeLe M msg.relClock ∧
-      ∀ u, P' u = .holds → VClock.le msg.relClock (M.clocks[u]!) = true)
-    (hfq : L.Queue P' M.waiters)
-    (hwit : L.U32 M (BitVec.ofNat 32 w') → L.Waits M.waiters → ∃ v, v < M.threads.size ∧
-      M.waiters.any (·.1 == v) = false ∧ (P' v).busy = true ∧
-      (P' v = .holds → L.U32 M (BitVec.ofNat 32 L.c)))
+      ∀ u, (P' u).held = true → VClock.le msg.relClock (M.clocks[u]!) = true)
+    (hfq : L.Queue P' M M.waiters)
+    (hwit : L.U32 M (BitVec.ofNat 32 w') → L.Waits M M.waiters → ∃ v, v < M.threads.size ∧
+      (P' v = .wait → M.waiters.any (·.1 == v) = false) ∧ (P' v).busy = true ∧
+      ((P' v).held = true → L.U32 M (BitVec.ofNat 32 L.c)))
     (hpt : P t ≠ .gone) (hmc : msg.clock = M.clocks[t]!)
-    (howner : ∀ u, P' u = .holds →
-      (Free P ∧ msg.writer = some u) ∨ (¬ Free P ∧ P u = .holds)) :
+    (howner : ∀ u, (P' u).held = true →
+      (Free P ∧ msg.writer = some u) ∨ (¬ Free P ∧ (P u).held = true)) :
     L.WInv P' M := by
   obtain ⟨blk₀, hb₀, hlv, hsz, ha4, hk, hlo⟩ := hi.blk
   rw [hb] at hb₀; cases hb₀
@@ -1532,7 +1841,7 @@ theorem WInv.rmw {P P' : ThreadId → LPh} {m₁ M : Mem} {t : ThreadId} {li : N
     have hx : word0 msg.bytes = false := by
       rw [word0_val hw'.lt hmv]
       simp only [beq_eq_false_iff_ne, ne_eq]
-      exact fun e => (hz.mp e) u hu
+      exact fun e => (hz.mp e).not hu
     rcases howner u hu with ⟨hF, hwr⟩ | ⟨hnF, hh⟩
     · rw [holder_acq h0 hx ((hi.back0 hl).mpr hF)]; exact hwr
     · rw [holder_keep h0 hx (by simpa using mt (hi.back0 hl).mp hnF)]
@@ -1591,7 +1900,8 @@ theorem WInv.rmwStep {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
     ord l.msgs[l.msgs.size - 1]! new) }
   refine ⟨blk, _, hb, rfl, ⟨hth, fun e he => .inl (hfp ▸ he), hg, by rw [hcl, hs1],
     fun u hu => by rw [hcl, hs2 u hu], by rw [hcl]; exact hs3, by rw [hbl]; simp [Mem.write],
-    .inr ⟨blk, _, hb, hlv, bs4 new, hsz, hbl⟩, fun _ _ => by rw [hwq],
+    .inr ⟨blk, _, hb, hlv, bs4 new, hsz, hbl⟩, by rw [hwq],
+    fun _ _ h => (htransport (fun _ => none) (fun _ _ _ => rfl)).woken ▸ h,
     fun c ⟨i, l₀, hl₀, hle⟩ => ?_, .inr ⟨next, by
       obtain ⟨hlb, hlo⟩ := loc_at hl
       simp only [next, ALoc.shape, LockWord.shape, hlb, hlo, (hi.loc.ok li l hl).1],
@@ -1599,7 +1909,8 @@ theorem WInv.rmwStep {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
     fun e he => .inl (hfp ▸ he), .inl (shapes_set hli hat (by rw [hl0]; rfl)), hax, hcov,
     (htransport (fun _ => none) (fun _ _ _ => rfl)).nextMsg, fun hF hoff => by
       obtain ⟨σ, ha⟩ := (htransport hF hoff).atomics
-      exact ⟨σ, ha.withCurrent hc⟩⟩,
+      exact ⟨σ, ha.withCurrent hc⟩,
+    newQ_of_sub fun _ h => hwq ▸ h⟩,
     hcur.trans hc, hwq, hcl, hbl, hat⟩
   obtain ⟨rfl, rfl⟩ := loc_unique hl hl₀
   refine ⟨_, _, loc_set hl hat rfl rfl, ?_⟩
@@ -1610,31 +1921,62 @@ theorem WInv.rmwStep {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   · exact VClock.le_trans hle (VClock.le_merge_left _ _)
   · exact hle
 
-theorem not_free_iff {P : ThreadId → LPh} : ¬ Free P ↔ ∃ u, P u = .holds := by
+theorem not_free_iff {P : ThreadId → LPh} : ¬ Free P ↔ ∃ u, (P u).held = true := by
   unfold LockWord.Free
   constructor
   · intro h; exact Classical.byContradiction fun hn => h fun u hu => hn ⟨u, hu⟩
   · rintro ⟨u, hu⟩ h; exact h u hu
 
-/-- `t` is not in the futex queue if its place is not `wait` or `away`. -/
+/-- A thread that is not in the futex queue is not the thread of a waiter. -/
+theorem ne_of_notQ {α : Type} {ws : Array (ThreadId × α)} {t : ThreadId}
+    (hq : ws.any (·.1 == t) = false) {w : ThreadId × α} (hw : w ∈ ws) : w.1 ≠ t := fun e => by
+  have : ws.any (·.1 == t) = true := Array.any_eq_true.mpr (by
+    obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hw
+    exact ⟨i, hi', by simp [e]⟩)
+  rw [hq] at this; cases this
+
+/-- A queue entry of a holder (at `holdsAway`) is at a futex key of the lock's `nest`. -/
+theorem WInv.nestQ {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi : L.WInv P m)
+    (hh : P t = .holdsAway) (hq : m.waiters.any (·.1 == t) = true) :
+    ∃ k, (t, k) ∈ m.waiters ∧ k ≠ L.key m ∧ L.NestKey m k := by
+  obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp hq
+  have ht : (m.waiters[i]).1 = t := by simpa using he
+  have hm := Array.getElem_mem hi'
+  rcases hi.fq _ hm with ⟨-, h2⟩ | ⟨-, h2⟩ | ⟨h1, -, h3⟩
+  · rw [ht, hh] at h2; cases h2
+  · rw [ht, hh] at h2; cases h2
+  · exact ⟨_, by rw [← ht]; exact hm, h1, h3⟩
+
+/-- **The lock order at the word**: a holder is never in the futex queue at an address outside
+the lock's nest (other than the word). So with an empty nest of `B`, the second thread of an AB/BA
+deadlock cannot sleep at `A`'s futex while it holds `B`: no rule moves it there. -/
+theorem WInv.held_notQ_off {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {k : FutexKey}
+    (hi : L.WInv P m) (hh : (P t).held = true) (hp : k ≠ L.key m) (hn : ¬ L.NestKey m k)
+    (hq : (t, k) ∈ m.waiters) : False := by
+  rcases hi.fq _ hq with ⟨h, -⟩ | ⟨-, h⟩ | ⟨-, -, h⟩
+  · exact hp h
+  · rw [h] at hh; cases hh
+  · exact hn h
+
+/-- `t` is not in the futex queue if its place is not `wait`, `away` or `holdsAway`. -/
 theorem WInv.notQ {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi : L.WInv P m)
-    (hw : P t ≠ .wait) (ha : P t ≠ .away) : m.waiters.any (·.1 == t) = false := by
+    (hw : P t ≠ .wait) (ha : P t ≠ .away) (hh : P t ≠ .holdsAway) :
+    m.waiters.any (·.1 == t) = false := by
   apply Bool.eq_false_iff.mpr
   intro h
   obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp h
   have ht : (m.waiters[i]).1 = t := by simpa using he
-  rcases hi.fq _ (Array.getElem_mem hi') with ⟨-, h2⟩ | ⟨-, h2⟩ <;> rw [ht] at h2
+  rcases hi.fq _ (Array.getElem_mem hi') with ⟨-, h2⟩ | ⟨-, h2⟩ | ⟨-, h2, -⟩ <;> rw [ht] at h2
   · exact hw h2
   · exact ha h2
+  · exact hh h2
 
 /-- The futex queue without `t`, which is not at a futex wait: the waiters stay. -/
 theorem fq_keep {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {p : LPh} (hi : L.WInv P m)
-    (hw : P t ≠ .wait) (ha : P t ≠ .away) : L.Queue (upd P t p) m.waiters :=
+    (hw : P t ≠ .wait) (ha : P t ≠ .away) (hh : P t ≠ .holdsAway) :
+    L.Queue (upd P t p) m m.waiters :=
   hi.fq.mono (fun w hw => hw) fun w hwm => by
-    have hwt : w.1 ≠ t := fun e => by
-      rcases hi.fq w hwm with ⟨-, h2⟩ | ⟨-, h2⟩ <;> rw [e] at h2
-      · exact hw h2
-      · exact ha h2
+    have hwt : w.1 ≠ t := ne_of_notQ (hi.notQ hw ha hh) hwm
     rw [upd_ne _ _ hwt]
 
 /-- Thread `t` takes the free lock with an acquire RMW that writes `w'` (`1` from `out`, `c` from
@@ -1648,6 +1990,7 @@ theorem WInv.acquire {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   have hpt : P t ≠ .gone := by rcases hph with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> decide
   have hnw : P t ≠ .wait := by rcases hph with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> decide
   have hna : P t ≠ .away := by rcases hph with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> decide
+  have hnA : P t ≠ .holdsAway := by rcases hph with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [h] <;> decide
   have hw3 : L.Val w' := by rcases hph with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> first | exact L.val1 | exact L.valC
   have hw0 : w' ≠ 0 := by rcases hph with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> first | decide | exact L.c_ne0
   obtain ⟨ht, -⟩ := hi.live t hpt
@@ -1662,20 +2005,20 @@ theorem WInv.acquire {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   have hphu : ∀ u, upd P t .holds u = if u = t then .holds else P u := fun u => upd_apply
   refine ⟨hst, hcM, hi.rmw hl hb hst hbM haM rfl (bs4 _) hw3 (intOfBytes_rmw _)
     (fun u hu => ?_) ?_ (fun u v hu hv => ?_) ?_
-    (by rw [hwM]; exact fq_keep hi hnw hna) (fun hU hp => ?_)
+    (by rw [hwM]; exact (fq_keep hi hnw hna hnA).of_step hst) (fun hU hp => ?_)
     hpt (by rw [hclM]; exact rmwMsg_clock (by simp [acqM, hc])) (fun u hu => ?_),
-    fun h ho hoff => ?_⟩
+    fun h w ho hoff => ?_⟩
   · rw [hphu] at hu
     split at hu
     · rename_i h; subst h; exact hpt
     · exact hu
-  · refine ⟨fun h => absurd h hw0, fun h => absurd (by rw [hphu]; simp) (h t)⟩
+  · refine ⟨fun h => absurd h hw0, fun h => (h t (by rw [upd_self]; rfl)).elim⟩
   · rw [hphu] at hu hv
     split at hu
     · split at hv
       · rename_i h1 h2; rw [h1, h2]
-      · exact absurd hv (hF v)
-    · exact absurd hu (hF u)
+      · exact (hF.not hv).elim
+    · exact (hF.not hu).elim
   · have hrel : (rmwMsg (acqM m₁ (l.msgs[l.msgs.size - 1]!).relClock) .acquire
         (l.msgs[l.msgs.size - 1]!) (BitVec.ofNat 32 w')).relClock =
         (l.msgs[l.msgs.size - 1]!).relClock := rfl
@@ -1684,9 +2027,12 @@ theorem WInv.acquire {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
     rw [hphu] at hu
     split at hu
     · rename_i h; subst h; rw [hct]; exact VClock.le_merge_right _ _
-    · exact absurd hu (hF u)
-  · obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit (hwM ▸ hp)
-    refine ⟨v, by rw [hst.threads]; exact hv, hwM ▸ hq, ?_, fun hh => ?_⟩
+    · exact (hF.not hu).elim
+  · obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit (Waits.of_step hst (hwM ▸ hp))
+    refine ⟨v, by rw [hst.threads]; exact hv, fun hw => ?_, ?_, fun hh => ?_⟩
+    · rw [hwM]; apply hq; rw [hphu] at hw; split at hw
+      · cases hw
+      · exact hw
     · rw [hphu]; split
       · rfl
       · exact h1
@@ -1696,16 +2042,16 @@ theorem WInv.acquire {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
         rcases hph with ⟨h, -⟩ | ⟨-, rfl⟩
         · rw [h] at h1; cases h1
         · exact hU
-      · exact absurd hh (hF v)
+      · exact (hF.not hh).elim
   · -- the new holder `t` made the acquire
     rw [hphu] at hu
     split at hu
     · rename_i h; subst h; exact .inl ⟨hF, by simp [rmwMsg, acqM, hc]⟩
-    · exact absurd hu (hF u)
+    · exact (hF.not hu).elim
   · -- the acquire adopts the release clock of the newest message
-    intro e he htc
+    intro e he hw htc
     by_cases hm : e ∈ m₁.footprint
-    · rcases ho e hm (htc.imp id fun h => by rw [← hst.bsize]; exact h) with h | ⟨i, l₀, hl₀, hle⟩
+    · rcases ho e hm hw (htc.imp id fun h => by rw [← hst.bsize]; exact h) with h | ⟨i, l₀, hl₀, hle⟩
       · exact VClock.le_trans (h t ht hpt) (hst.clocks t)
       · obtain ⟨rfl, rfl⟩ := loc_unique hl₀ hl
         rw [hct]
@@ -1733,27 +2079,27 @@ theorem WInv.contend {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   rw [hacq, if_pos rfl] at hm₂
   subst hm₂
   have hphu : ∀ u, upd P t .wait u = if u = t then .wait else P u := fun u => upd_apply
-  have hholds : ∀ u, upd P t .wait u = .holds ↔ P u = .holds := by
-    intro u; rw [hphu]; split
-    · rename_i h; subst h; rw [hph]; decide
-    · exact Iff.rfl
+  have hholds : ∀ u, (upd P t .wait u).held = true ↔ (P u).held = true := fun u => by
+    rw [held_upd (by rw [hph]; rfl) rfl]
+  have hfq : L.Queue (upd P t .wait) m₁ m₁.waiters :=
+    fq_keep hi (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide)
   refine ⟨hst, hcM, hi.rmw hl hb hst hbM haM rfl (bs4 _) L.valC (intOfBytes_rmw _)
     (fun u hu => ?_) ?_ (fun u v hu hv => ?_) ?_
-    (by rw [hwM]; exact fq_keep hi (by rw [hph]; decide) (by rw [hph]; decide)) (fun hU _ => ?_)
+    (by rw [hwM]; exact hfq.of_step hst) (fun hU _ => ?_)
     (by rw [hph]; decide) (by rw [hclM]; exact rmwMsg_clock (by simp [acqM, hc]))
     (fun u hu => .inr ⟨hnF, (hholds u).mp hu⟩)⟩
   · rw [hphu] at hu
     split at hu
     · rename_i h; subst h; rw [hph]; decide
     · exact hu
-  · exact ⟨fun h => absurd h L.c_ne0, fun h => absurd ((hholds u0).mpr hu0) (h u0)⟩
+  · exact ⟨fun h => absurd h L.c_ne0, fun h => (h.not ((hholds u0).mpr hu0)).elim⟩
   · exact hi.one u v ((hholds u).mp hu) ((hholds v).mp hv)
   · refine ⟨hst.someLe (hi.rel li l hl).1, fun u hu => ?_⟩
     exact VClock.le_trans ((hi.rel li l hl).2 u ((hholds u).mp hu)) (hst.clocks u)
-  · obtain ⟨hu0s, -⟩ := hi.live u0 (by rw [hu0]; decide)
-    refine ⟨u0, by rw [hst.threads]; exact hu0s, ?_, by rw [upd_ne _ _ hu0t, hu0]; rfl,
-      fun _ => hU⟩
-    rw [hwM]; exact hi.notQ (by rw [hu0]; decide) (by rw [hu0]; decide)
+  · obtain ⟨hu0s, -⟩ := hi.live u0 (LPh.ne_gone_of_held hu0)
+    refine ⟨u0, by rw [hst.threads]; exact hu0s, fun hw => ?_,
+      by rw [upd_ne _ _ hu0t]; exact LPh.busy_of_held hu0, fun _ => hU⟩
+    rw [upd_ne _ _ hu0t] at hw; rw [hw] at hu0; cases hu0
 
 /-- Thread `t` (at `out` or `spin`) writes again the value `w ≠ 0` of the held lock (an acquire
 RMW, as `Thread.Mutex`'s `or 1` on a held lock): the holder stays, and `t` goes to `spin` or to the
@@ -1766,9 +2112,10 @@ theorem WInv.rmwKeep {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
       (BitVec.ofNat 32 w)) :
     L.Step t m₁ M ∧ M.current = t ∧ L.WInv (upd P t p) M := by
   have hng : P t ≠ .gone := by rcases hph with h | h <;> rw [h] <;> decide
-  have hnh : P t ≠ .holds := by rcases hph with h | h <;> rw [h] <;> decide
+  have hnh : (P t).held = false := by rcases hph with h | h <;> rw [h] <;> rfl
   have hnw : P t ≠ .wait := by rcases hph with h | h <;> rw [h] <;> decide
   have hna : P t ≠ .away := by rcases hph with h | h <;> rw [h] <;> decide
+  have hnA : P t ≠ .holdsAway := by rcases hph with h | h <;> rw [h] <;> decide
   have hph' : p ≠ .holds := by rcases hp with rfl | rfl <;> decide
   have hpb : p.busy = true := by rcases hp with rfl | rfl <;> rfl
   have hnF : ¬ Free P := fun hF => hw0 ((hi.free_iff hw hU0).mpr hF)
@@ -1779,25 +2126,27 @@ theorem WInv.rmwKeep {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   rw [hacq, if_pos rfl] at hm₂
   subst hm₂
   have hphu : ∀ u, upd P t p u = if u = t then p else P u := fun u => upd_apply
-  have hholds : ∀ u, upd P t p u = .holds ↔ P u = .holds := by
-    intro u; rw [hphu]; split
-    · rename_i h; subst h; exact ⟨fun h => absurd h hph', fun h => absurd h hnh⟩
-    · exact Iff.rfl
+  have hholds : ∀ u, (upd P t p u).held = true ↔ (P u).held = true := fun u => by
+    rw [held_upd hnh (by rcases hp with rfl | rfl <;> rfl)]
   refine ⟨hst, hcM, hi.rmw hl hb hst hbM haM rfl (bs4 _) hw (intOfBytes_rmw _)
     (fun u hu => ?_) ?_ (fun u v hu hv => ?_) ?_
-    (by rw [hwM]; exact fq_keep hi hnw hna) (fun hU hq => ?_) hng
+    (by rw [hwM]; exact (fq_keep hi hnw hna hnA).of_step hst) (fun hU hq => ?_) hng
     (by rw [hclM]; exact rmwMsg_clock (by simp [acqM, hc]))
     (fun u hu => .inr ⟨hnF, (hholds u).mp hu⟩)⟩
   · rw [hphu] at hu
     split at hu
     · rename_i h; subst h; exact hng
     · exact hu
-  · exact ⟨fun h => absurd h hw0, fun h => absurd ((hholds u0).mpr hu0) (h u0)⟩
+  · exact ⟨fun h => absurd h hw0, fun h => (h.not ((hholds u0).mpr hu0)).elim⟩
   · exact hi.one u v ((hholds u).mp hu) ((hholds v).mp hv)
   · refine ⟨hst.someLe (hi.rel li l hl).1, fun u hu => ?_⟩
     exact VClock.le_trans ((hi.rel li l hl).2 u ((hholds u).mp hu)) (hst.clocks u)
-  · obtain ⟨v, hv, hvq, h1, h2⟩ := hi.wit (hwM ▸ hq)
-    refine ⟨v, by rw [hst.threads]; exact hv, hwM ▸ hvq, ?_, fun hh => ?_⟩
+  · obtain ⟨v, hv, hvq, h1, h2⟩ := hi.wit (Waits.of_step hst (hwM ▸ hq))
+    refine ⟨v, by rw [hst.threads]; exact hv, fun hvw => ?_, ?_, fun hh => ?_⟩
+    · rw [hwM]
+      by_cases hvt : v = t
+      · subst hvt; exact hi.notQ hnw hna hnA
+      · rw [upd_ne _ _ hvt] at hvw; exact hvq hvw
     · rw [hphu]; split
       · exact hpb
       · exact h1
@@ -1819,7 +2168,8 @@ theorem WInv.release {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   obtain ⟨ht, -⟩ := hi.live t (by rw [hph]; decide)
   have hpg : p ≠ .gone := by rcases hp with ⟨-, rfl, -⟩ | ⟨-, rfl⟩ <;> decide
   have hph' : p ≠ .holds := by rcases hp with ⟨-, rfl, -⟩ | ⟨-, rfl⟩ <;> decide
-  have honly : ∀ u, P u = .holds → u = t := fun u hu => hi.one u t hu hph
+  have hph₁ : (P t).held = true := LPh.held_of_holds hph
+  have honly : ∀ u, (P u).held = true → u = t := fun u hu => hi.one u t hu hph₁
   obtain ⟨blk, m₂, hb, hm₂, hst, hcM, hwM, hclM, hbM, haM⟩ := hi.rmwStep hl hc ht hrec hM
   have hacq : AtomicOrder.release.isAcq = false := rfl
   rw [hacq] at hm₂
@@ -1827,11 +2177,15 @@ theorem WInv.release {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   subst m₂
   have hbl : L.b < m₁.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
   have hphu : ∀ u, upd P t p u = if u = t then p else P u := fun u => upd_apply
-  have hnh : ∀ u, upd P t p u ≠ .holds := by
-    intro u hu; rw [hphu] at hu
-    split at hu
-    · exact hph' hu
-    · rename_i h; exact h (honly u hu)
+  have hnh : ∀ u, (upd P t p u).held = false := by
+    intro u; rw [hphu]; split
+    · rcases hp with ⟨-, rfl, -⟩ | ⟨-, rfl⟩ <;> rfl
+    · rename_i h; cases hu : (P u).held
+      · rfl
+      · exact absurd (honly u hu) h
+  have hnh' : ∀ u, (upd P t p u).held = true → False := fun u hu => by rw [hnh u] at hu; cases hu
+  have hfq : L.Queue (upd P t p) m₁ m₁.waiters :=
+    fq_keep hi (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide)
   have hg : ∀ u, upd P t p u ≠ .gone → P u ≠ .gone := by
     intro u hu; rw [hphu] at hu
     split at hu
@@ -1842,38 +2196,38 @@ theorem WInv.release {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
       VClock.merge (l.msgs[l.msgs.size - 1]!).relClock (m₁.clocks[t]!) := by
     simp [rmwMsg, AtomicOrder.isRel, hc]
   have hrt : VClock.le (l.msgs[l.msgs.size - 1]!).relClock (m₁.clocks[t]!) = true :=
-    (hi.rel li l hl).2 t hph
+    (hi.rel li l hl).2 t hph₁
   have hl' := loc_set hl haM rfl rfl
   have hbf : L.Before M (m₁.clocks[t]!) := ⟨li, _, hl', by
       rw [back_push, hrelM]; exact VClock.le_merge_right _ _⟩
   refine ⟨hst, hcM, hbf,
     hi.rmw hl hb hst hbM haM rfl (bs4 _) L.val0 (intOfBytes_rmw _)
-    hg ⟨fun _ => hnh, fun _ => rfl⟩ (fun u v hu _ => absurd hu (hnh u)) ?_
-    (by rw [hwM]; exact fq_keep hi (by rw [hph]; decide) (by rw [hph]; decide))
+    hg ⟨fun _ => hnh', fun _ => rfl⟩ (fun u v hu _ => (hnh' u hu).elim) ?_
+    (by rw [hwM]; exact hfq.of_step hst)
     (fun hU hp' => ?_) (by rw [hph]; decide) (by rw [hclM]; exact rmwMsg_clock (by simp [acqM, hc]))
-    (fun u hu => absurd hu (hnh u)), fun h ho hoff => ?_⟩
+    (fun u hu => (hnh' u hu).elim), fun h w ho hoff => ?_⟩
   · rw [hrelM]
-    refine ⟨⟨t, by rw [hst.threads]; exact ht, ?_⟩, fun u hu => absurd hu (hnh u)⟩
+    refine ⟨⟨t, by rw [hst.threads]; exact ht, ?_⟩, fun u hu => (hnh' u hu).elim⟩
     rw [hcl]; exact merge_le hrt (VClock.le_refl _)
   · rcases hp with ⟨rfl, rfl, hc1⟩ | ⟨rfl, rfl⟩
     · -- `w = 1`: the old witness is not `t`
-      obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit (hwM ▸ hp')
+      obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit (Waits.of_step hst (hwM ▸ hp'))
       have hvt : v ≠ t := fun e => by
         subst e
-        have := ofNat_inj (by decide) L.c_lt (u32_eq hw (h2 hph))
+        have := ofNat_inj (by decide) L.c_lt (u32_eq hw (h2 hph₁))
         exact hc1 this.symm
-      refine ⟨v, by rw [hst.threads]; exact hv, hwM ▸ hq, by rw [upd_ne _ _ hvt]; exact h1,
-        fun hh => absurd hh (hnh v)⟩
+      refine ⟨v, by rw [hst.threads]; exact hv,
+        fun hvw => by rw [hwM]; exact hq (by rwa [upd_ne _ _ hvt] at hvw),
+        by rw [upd_ne _ _ hvt]; exact h1, fun hh => (hnh' v hh).elim⟩
     · -- `w = c`: `t` is at the wake
-      refine ⟨t, by rw [hst.threads]; exact ht, ?_, by rw [upd_self]; rfl,
-        fun hh => absurd hh (hnh t)⟩
-      rw [hwM]; exact hi.notQ (by rw [hph]; decide) (by rw [hph]; decide)
+      exact ⟨t, by rw [hst.threads]; exact ht, fun hw => (by rw [upd_self] at hw; cases hw),
+        by rw [upd_self]; rfl, fun hh => (hnh' t hh).elim⟩
   · -- the free lock owns what `t`'s clock owned: the release clock of the new message
-    intro e he htc
+    intro e he hw htc
     by_cases hm : e ∈ m₁.footprint
     · refine .inr ⟨li, _, hl', ?_⟩
       rw [back_push, hrelM]
-      exact VClock.le_trans (ho e hm (htc.imp id fun h => by rw [← hst.bsize]; exact h))
+      exact VClock.le_trans (ho e hm hw (htc.imp id fun h => by rw [← hst.bsize]; exact h))
         (VClock.le_merge_right _ _)
     · rcases htc with htc | hbe
       · exact absurd htc (hst.fpOff hoff he hm)
@@ -1883,30 +2237,20 @@ theorem WInv.release {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
 
 /-! ## The futex queue -/
 
-/-- A thread that is not in the futex queue is not the thread of a waiter. -/
-theorem ne_of_notQ {ws : Array (ThreadId × Ptr)} {t : ThreadId} (hq : ws.any (·.1 == t) = false)
-    {w : ThreadId × Ptr} (hw : w ∈ ws) : w.1 ≠ t := fun e => by
-  have : ws.any (·.1 == t) = true := Array.any_eq_true.mpr (by
-    obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hw
-    exact ⟨i, hi', by simp [e]⟩)
-  rw [hq] at this; cases this
-
 /-- A change of the futex queue and of the place of thread `t` (`t` does not hold the lock and
 goes to `p`, not `holds`): the memory is the same but `current`, `waiters` and `woken`. -/
 theorem WInv.queue {P : ThreadId → LPh} {m : Mem} {t c : ThreadId} {p : LPh}
-    {ws : Array (ThreadId × Ptr)} {wk : Array ThreadId} (hi : L.WInv P m)
-    (hnh : P t ≠ .holds) (hng : P t ≠ .gone) (hp : p ≠ .holds) (hpg : p ≠ .gone)
-    (hfq : L.Queue (upd P t p) ws)
-    (hwit : L.Waits ws → ∃ v, v < m.threads.size ∧ ws.any (·.1 == v) = false ∧
-      (upd P t p v).busy = true ∧ (upd P t p v = .holds → L.U32 m (BitVec.ofNat 32 L.c))) :
+    {ws : Array (ThreadId × FutexKey)} {wk : Array ThreadId} (hi : L.WInv P m)
+    (hnh : (P t).held = false) (hng : P t ≠ .gone) (hp : p.held = false) (hpg : p ≠ .gone)
+    (hfq : L.Queue (upd P t p) m ws)
+    (hwit : L.Waits m ws → ∃ v, v < m.threads.size ∧
+      (upd P t p v = .wait → ws.any (·.1 == v) = false) ∧
+      (upd P t p v).busy = true ∧ ((upd P t p v).held = true → L.U32 m (BitVec.ofNat 32 L.c))) :
     L.WInv (upd P t p) { m with current := c, waiters := ws, woken := wk } := by
   have hphu : ∀ u, upd P t p u = if u = t then p else P u := fun u => upd_apply
-  have hholds : ∀ u, upd P t p u = .holds ↔ P u = .holds := by
-    intro u; rw [hphu]; split
-    · rename_i h; subst h; exact ⟨fun h => absurd h hp, fun h => absurd h hnh⟩
-    · exact Iff.rfl
-  have hfree : Free (upd P t p) ↔ Free P := by
-    unfold LockWord.Free; exact forall_congr' fun u => not_congr (hholds u)
+  have hholds : ∀ u, (upd P t p u).held = true ↔ (P u).held = true := fun u => by
+    rw [held_upd hnh hp]
+  have hfree : Free (upd P t p) ↔ Free P := free_upd hnh hp
   have hgw : ∀ u, upd P t p u ≠ .gone → P u ≠ .gone := fun u h => by
     rw [hphu] at h; split at h
     · rename_i e; subst e; exact hng
@@ -1924,30 +2268,33 @@ theorem WInv.queue {P : ThreadId → LPh} {m : Mem} {t c : ThreadId} {p : LPh}
 
 /-- The old witness of the queue, if `t` keeps a busy place or was not busy. -/
 theorem wit_keep {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {p : LPh} (hi : L.WInv P m)
-    (hnh : P t ≠ .holds) (hp : p ≠ .holds) (hb : (P t).busy = true → p.busy = true) :
-    L.Waits m.waiters → ∃ v, v < m.threads.size ∧ m.waiters.any (·.1 == v) = false ∧
-      (upd P t p v).busy = true ∧ (upd P t p v = .holds → L.U32 m (BitVec.ofNat 32 L.c)) := by
+    (hnh : (P t).held = false) (hp : p.held = false)
+    (hpw : p = .wait → m.waiters.any (·.1 == t) = false)
+    (hb : (P t).busy = true → p.busy = true) :
+    L.Waits m m.waiters → ∃ v, v < m.threads.size ∧
+      (upd P t p v = .wait → m.waiters.any (·.1 == v) = false) ∧
+      (upd P t p v).busy = true ∧ ((upd P t p v).held = true → L.U32 m (BitVec.ofNat 32 L.c)) := by
   intro hpos
   obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit hpos
-  refine ⟨v, hv, hq, ?_, fun hh => ?_⟩
+  refine ⟨v, hv, fun hw => ?_, ?_, fun hh => ?_⟩
+  · rw [upd_apply] at hw; split at hw
+    · rename_i h; subst h; exact hpw hw
+    · exact hq hw
   · rw [upd_apply]; split
     · rename_i h; subst h; exact hb h1
     · exact h1
-  · rw [upd_apply] at hh
-    split at hh
-    · exact absurd hh hp
-    · exact h2 hh
+  · rw [held_upd hnh hp] at hh; exact h2 hh
 
 /-- `lock`'s futex wait for `c` by thread `t` (at `wait`, not in the queue). If it sleeps, the
 invariant holds with `t` in the queue: the word is `c`, so a thread holds the lock. Else `t` goes
 to `spin`. -/
 theorem WInv.wait {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {b : Bool} (hi : L.WInv P m)
     (hph : P t = .wait) (hq : m.waiters.any (·.1 == t) = false)
-    (h : ((Thread.futexWait L.ptr (BitVec.ofNat 32 L.c)).run { m with current := t }).run =
+    (h : ((Thread.futexWait L.ptr (BitVec.ofNat 32 L.c) false).run { m with current := t }).run =
       some (.ok (b, m'))) :
     L.Step t m m' ∧ if b then L.WInv P m' else
       (m'.current = t ∧ L.WInv (upd P t .spin) m') := by
-  have hnh : P t ≠ .holds := by rw [hph]; decide
+  have hnh : (P t).held = false := by rw [hph]; rfl
   have hng : P t ≠ .gone := by rw [hph]; decide
   have ht : t < m.threads.size := (hi.live t hng).1
   let M := ({ m with current := t } : Mem).recordAt L.b L.o 4 .atomicRead
@@ -1955,31 +2302,36 @@ theorem WInv.wait {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {b : Bool} 
   have hiM : L.WInv P M := hi₀.record (by rfl) ht
   have hsM : L.Step t m M :=
     (Step.same (t := t) (m := m) (m' := { m with current := t }) rfl rfl rfl rfl rfl rfl
-      (fun _ _ => Iff.rfl)).trans (hi₀.recordStep (k := .atomicRead) rfl ht rfl) (.inl rfl)
+      rfl).trans (hi₀.recordStep (k := .atomicRead) rfl ht rfl) (.inl rfl)
   have hspin : ∀ (mm : Mem) (wk : Array ThreadId), L.WInv P mm → mm.waiters = m.waiters →
       L.WInv (upd P t .spin) { mm with current := t, waiters := mm.waiters, woken := wk } :=
     fun mm wk hii hw =>
     hii.queue hnh hng (by decide) (by decide)
       (hii.fq.mono (fun w hw => hw) fun w hw' => by
         rw [hw] at hw'; rw [upd_ne _ _ (ne_of_notQ hq hw')])
-      (wit_keep hii hnh (by decide) fun _ => rfl)
+      (wit_keep hii hnh (by decide) nofun fun _ => rfl)
   rcases futexWait_eq h with ⟨-, rfl, rfl⟩ | ⟨-, bid, blk, o, v, ha, -, hv, ⟨rfl, rfl, rfl⟩ | ⟨-, rfl, rfl⟩⟩
-  · exact ⟨Step.same rfl rfl rfl rfl rfl rfl (fun _ _ => Iff.rfl), rfl, hspin m _ hi rfl⟩
+  · exact ⟨Step.same rfl rfl rfl rfl rfl rfl rfl (hk := fun _ hu h =>
+      Array.contains_iff_mem.mpr ((Array.mem_erase_of_ne hu).mpr (Array.contains_iff_mem.mp h))),
+      rfl, hspin m _ hi rfl⟩
   · -- it sleeps: the word is `c`
     obtain ⟨blk₀, hb₀, -, -, ha₀, -⟩ := hi.blk.access
     have : ({ m with current := t } : Mem).access L.ptr 4 4 = m.access L.ptr 4 4 := rfl
     rw [this, ha₀] at ha
+    have hkey : blk₀.key L.o false = L.key M := (Mem.wordKey_of (m := M) hb₀ L.o false).symm
     cases ha
-    refine ⟨hsM.trans (Step.same rfl rfl rfl rfl rfl rfl fun w hw => ?_) (.inr rfl), ?_⟩
-    · simp only [Array.mem_push]
-      exact ⟨fun h => h.resolve_right fun e => hw (by rw [e]), .inl⟩
+    refine ⟨hsM.trans (Step.same rfl rfl rfl rfl rfl rfl
+      (by rw [hkey]; simp only [Array.size_push, bne_self_eq_false, Bool.false_eq_true,
+            not_false_eq_true, Nat.add_left_cancel_iff, Array.filter_push_of_neg]; rfl)
+      (hq := newQ_push)) (.inr rfl), ?_⟩
     simp only [↓reduceIte]
+    rw [hkey]
     have h2 : L.U32 M (BitVec.ofNat 32 L.c) := (u32_bytes (m := M) hb₀).mpr hv
     obtain ⟨u0, hu0⟩ := not_free_iff.mp fun hF =>
       absurd ((hiM.free_iff L.valC h2).mpr hF) L.c_ne0
     have hu0t : u0 ≠ t := fun e => by rw [e, hph] at hu0; cases hu0
     have hG : upd P t .wait = P := by rw [← hph]; exact upd_same P t
-    have := hiM.queue (c := t) (ws := M.waiters.push (t, L.ptr)) (wk := M.woken) (p := .wait) hnh hng
+    have := hiM.queue (c := t) (ws := M.waiters.push (t, L.key M)) (wk := M.woken) (p := .wait) hnh hng
       (by decide) (by decide) (fun w hw => ?_) (fun _ => ?_)
     · rw [hG] at this; exact this
     · rw [hG]
@@ -1987,10 +2339,9 @@ theorem WInv.wait {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {b : Bool} 
       · exact hiM.fq w hw
       · exact .inl ⟨rfl, hph⟩
     · rw [hG]
-      obtain ⟨hu0s, -⟩ := hiM.live u0 (by rw [hu0]; decide)
-      refine ⟨u0, hu0s, ?_, by rw [hu0]; rfl, fun _ => h2⟩
-      rw [Array.any_push, hiM.notQ (by rw [hu0]; decide) (by rw [hu0]; decide)]
-      simp [Ne.symm hu0t]
+      obtain ⟨hu0s, -⟩ := hiM.live u0 (LPh.ne_gone_of_held hu0)
+      exact ⟨u0, hu0s, fun hw => (by rw [hw] at hu0; cases hu0), LPh.busy_of_held hu0,
+        fun _ => h2⟩
   · obtain ⟨blk₀, hb₀, -, -, ha₀, -⟩ := hi.blk.access
     have : ({ m with current := t } : Mem).access L.ptr 4 4 = m.access L.ptr 4 4 := rfl
     rw [this, ha₀] at ha
@@ -2003,42 +2354,50 @@ theorem WInv.spurious {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi : L.WI
     (hph : P t = .wait) (hq : m.waiters.any (·.1 == t) = false) :
     L.Step t m { m with current := t } ∧ { m with current := t }.current = t ∧
       L.WInv (upd P t .spin) { m with current := t } := by
-  have hnh : P t ≠ .holds := by rw [hph]; decide
+  have hnh : (P t).held = false := by rw [hph]; rfl
   have hng : P t ≠ .gone := by rw [hph]; decide
-  exact ⟨Step.same rfl rfl rfl rfl rfl rfl (fun _ _ => Iff.rfl), rfl,
+  exact ⟨Step.same rfl rfl rfl rfl rfl rfl rfl, rfl,
     hi.queue (wk := m.woken) hnh hng (by decide) (by decide)
       (hi.fq.mono (fun w hw => hw) fun w hw => by rw [upd_ne _ _ (ne_of_notQ hq hw)])
-      (wit_keep hi hnh (by decide) fun _ => rfl)⟩
+      (wit_keep hi hnh (by decide) nofun fun _ => rfl)⟩
 
 /-- `unlock`'s futex wake of `n ≥ 1` waiters by thread `t` (at `wake`): `t` goes to `out`; a woken
 thread is the new witness of the queue. -/
 theorem WInv.wake {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {n : Nat} {cs : List Nat}
     (hi : L.WInv P m) (hph : P t = .wake) (hn : 1 ≤ n)
-    (h : ((Thread.futexWake L.ptr n cs).run { m with current := t }).run = some (.ok ((), m'))) :
+    (h : ((Thread.futexWake (L.key m) n cs).run { m with current := t }).run =
+      some (.ok ((), m'))) :
     L.Step t m m' ∧ m'.current = t ∧ L.WInv (upd P t .out) m' := by
-  have hnh : P t ≠ .holds := by rw [hph]; decide
+  have hnh : (P t).held = false := by rw [hph]; rfl
   have hng : P t ≠ .gone := by rw [hph]; decide
   have hm' := Proto.modify_ok h
-  generalize hwk : Thread.wakeSet m.waiters L.ptr n cs = woke at hm'
+  generalize hwk : Thread.wakeSet m.waiters (L.key m) n cs = woke at hm'
   have hwoke : ∀ u ∈ woke, P u = .wait := by
     intro u hu
     rw [← hwk] at hu
     obtain ⟨w, hw, hp, rfl⟩ := Thread.mem_wakeSet hu
-    rcases hi.fq w hw with ⟨-, h⟩ | ⟨h1, -⟩
+    rcases hi.fq w hw with ⟨-, h⟩ | ⟨h1, -⟩ | ⟨h1, -⟩
     · exact h
     · exact absurd hp h1
+    · exact absurd hp h1
   subst hm'
-  refine ⟨Step.same rfl rfl rfl rfl rfl rfl fun w hw => ?_, rfl,
+  refine ⟨Step.same rfl rfl rfl rfl rfl rfl (by
+        -- an entry at another futex is a thread `away` or `holdsAway`, not a woken one (at `wait`)
+        dsimp only
+        rw [Array.filter_filter]
+        refine Array.filter_and_of_imp fun w hwm hw => ?_
+        rw [Bool.not_eq_true']
+        apply Bool.eq_false_iff.mpr
+        intro hc
+        rcases hi.fq w hwm with ⟨h1, -⟩ | ⟨-, h2⟩ | ⟨-, h2, -⟩
+        · exact (bne_iff_ne.mp hw) h1
+        · rw [hwoke w.1 (Array.contains_iff_mem.mp hc)] at h2; cases h2
+        · rw [hwoke w.1 (Array.contains_iff_mem.mp hc)] at h2; cases h2)
+      (hk := fun _ _ h => by simp only [Array.contains_append, h, Bool.true_or])
+      (hq := newQ_of_sub fun _ hw => (Array.mem_filter.mp hw).1), rfl,
     hi.queue hnh hng (by decide) (by decide)
-    ((fq_keep hi (by rw [hph]; decide) (by rw [hph]; decide)).mono
+    ((fq_keep hi (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide)).mono
       (fun w hw => (Array.mem_filter.mp hw).1) fun _ _ => rfl) (fun hpos => ?_)⟩
-  · simp only [Array.mem_filter, Bool.not_eq_true', and_iff_left_iff_imp]
-    intro hwm
-    apply Bool.eq_false_iff.mpr
-    intro hc
-    rcases hi.fq w hwm with ⟨h1, -⟩ | ⟨-, h2⟩
-    · exact hw h1
-    · rw [hwoke w.1 (Array.contains_iff_mem.mp hc)] at h2; cases h2
   obtain ⟨u0, hw0⟩ : ∃ u0, u0 ∈ woke := by
     rw [← hwk]
     refine Thread.wakeSet_nonempty (by omega) ?_
@@ -2047,7 +2406,7 @@ theorem WInv.wake {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {n : Nat} {
   have hw0p : P u0 = .wait := hwoke _ hw0
   have hw0t : u0 ≠ t := fun e => by rw [e, hph] at hw0p; cases hw0p
   obtain ⟨hw0s, -⟩ := hi.live u0 (by rw [hw0p]; decide)
-  refine ⟨u0, hw0s, ?_, by rw [upd_ne _ _ hw0t, hw0p]; rfl, fun hh => ?_⟩
+  refine ⟨u0, hw0s, fun _ => ?_, by rw [upd_ne _ _ hw0t, hw0p]; rfl, fun hh => ?_⟩
   · apply Array.any_eq_false.mpr
     intro i hi' he
     have hm := Array.getElem_mem hi'
@@ -2059,24 +2418,36 @@ theorem WInv.wake {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {n : Nat} {
     cases this
   · rw [upd_ne _ _ hw0t, hw0p] at hh; cases hh
 
+/-- `WInv.wake` at the word's pointer (`Thread.futexWakePtr`, `futexWakeC`): its private key is
+the word's key. -/
+theorem WInv.wakePtr {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {n : Nat} {cs : List Nat}
+    (hi : L.WInv P m) (hph : P t = .wake) (hn : 1 ≤ n)
+    (h : ((Thread.futexWakePtr L.ptr n cs).run { m with current := t }).run =
+      some (.ok ((), m'))) :
+    L.Step t m m' ∧ m'.current = t ∧ L.WInv (upd P t .out) m' := by
+  have hk : ({ m with current := t } : Mem).keyAt L.ptr false = some (L.key m) := hi.blk.keyAt
+  rw [Thread.futexWakePtr_eq hk] at h
+  exact hi.wake hph hn h
+
 /-- A change of the futex queue and the woken threads, with the same places. -/
-theorem WInv.requeue {P : ThreadId → LPh} {m : Mem} {c : ThreadId} {ws : Array (ThreadId × Ptr)}
-    {wk : Array ThreadId} (hi : L.WInv P m) (hfq : L.Queue P ws)
-    (hwit : L.Waits ws → ∃ v, v < m.threads.size ∧ ws.any (·.1 == v) = false ∧
-      (P v).busy = true ∧ (P v = .holds → L.U32 m (BitVec.ofNat 32 L.c))) :
+theorem WInv.requeue {P : ThreadId → LPh} {m : Mem} {c : ThreadId}
+    {ws : Array (ThreadId × FutexKey)} {wk : Array ThreadId} (hi : L.WInv P m) (hfq : L.Queue P m ws)
+    (hwit : L.Waits m ws → ∃ v, v < m.threads.size ∧ (P v = .wait → ws.any (·.1 == v) = false) ∧
+      (P v).busy = true ∧ ((P v).held = true → L.U32 m (BitVec.ofNat 32 L.c))) :
     L.WInv P { m with current := c, waiters := ws, woken := wk } :=
   ⟨hi.csize, hi.live, hi.blk, hi.word, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
     hi.rel, hfq, hwit, hi.owner⟩
 
-/-- A futex wait of thread `t` (`away`, not in the queue) at another futex `p`, whose bytes are
-not the word's. If it sleeps, the invariant holds with `t` in the queue; else `t` goes to `out`. -/
+/-- A futex wait of thread `t` (`away`, not in the queue) at another futex key, at `p` whose bytes
+are not the word's. If it sleeps, the invariant holds with `t` in the queue; else `t` goes to
+`out`. -/
 theorem WInv.waitOff {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {p : Ptr} {e : BitVec 32}
-    {b : Bool} (hi : L.WInv P m) (hph : P t = .away) (hp : p ≠ L.ptr)
+    {sh b : Bool} (hi : L.WInv P m) (hph : P t = .away) (hp : m.keyAt p sh ≠ some (L.key m))
     (hoff : ∀ bid blk o, m.access p 4 4 = pure (bid, blk, o) → bid ≠ L.b ∨ o + 4 ≤ L.o ∨ L.o + 4 ≤ o)
     (hq : m.waiters.any (·.1 == t) = false)
-    (h : ((Thread.futexWait p e).run { m with current := t }).run = some (.ok (b, m'))) :
+    (h : ((Thread.futexWait p e sh).run { m with current := t }).run = some (.ok (b, m'))) :
     if b then L.WInv P m' else (m'.current = t ∧ L.WInv (upd P t .out) m') := by
-  have hnh : P t ≠ .holds := by rw [hph]; decide
+  have hnh : (P t).held = false := by rw [hph]; rfl
   have hng : P t ≠ .gone := by rw [hph]; decide
   have hout : ∀ (mm : Mem) (wk : Array ThreadId), L.WInv P mm → mm.waiters = m.waiters →
       L.WInv (upd P t .out) { mm with current := t, waiters := mm.waiters, woken := wk } :=
@@ -2084,28 +2455,109 @@ theorem WInv.waitOff {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {p : Ptr
     hii.queue hnh hng (by decide) (by decide)
       (hii.fq.mono (fun w hw => hw) fun w hw' => by
         rw [hw] at hw'; rw [upd_ne _ _ (ne_of_notQ hq hw')])
-      (wit_keep hii hnh (by decide) fun h => by rw [hph] at h; cases h)
+      (wit_keep hii hnh (by decide) nofun fun h => by rw [hph] at h; cases h)
   rcases futexWait_eq h with ⟨-, rfl, rfl⟩ | ⟨-, bid, blk, o, v, ha, -, -, hc⟩
   · exact ⟨rfl, hout m _ hi rfl⟩
   have ha' : m.access p 4 4 = pure (bid, blk, o) := ha
+  have hk : blk.key o sh ≠ L.key m := fun e => hp (by rw [Mem.keyAt_of_access ha' sh, e])
   have hiM : L.WInv P (({ m with current := t } : Mem).recordAt bid o 4 .atomicRead) :=
     (hi.current t).readK (by decide) (hoff bid blk o ha')
   rcases hc with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
   · refine hiM.requeue (fun w hw => ?_) fun hw => ?_
     · rcases Array.mem_push.mp hw with hw | rfl
       · exact hiM.fq w hw
-      · exact .inr ⟨hp, hph⟩
-    · have hw' : L.Waits m.waiters := by
+      · exact .inr (.inl ⟨hk, hph⟩)
+    · have hw' : L.Waits m m.waiters := by
         unfold LockWord.Waits at hw ⊢
         rw [Array.any_push] at hw
-        simpa [hp] using hw
+        have hkm : L.key (({ m with current := t } : Mem).recordAt bid o 4 .atomicRead) =
+            L.key m := rfl
+        simpa [hk, hkm] using hw
       obtain ⟨v, hv, hvq, h1, h2⟩ := hiM.wit hw'
       have hvt : v ≠ t := fun e => by rw [e, hph] at h1; cases h1
-      have hvq' : m.waiters.any (·.1 == v) = false := hvq
-      refine ⟨v, hv, ?_, h1, h2⟩
-      show (m.waiters.push (t, p)).any (·.1 == v) = false
+      refine ⟨v, hv, fun hvw => ?_, h1, h2⟩
+      have hvq' : m.waiters.any (·.1 == v) = false := hvq hvw
+      show (m.waiters.push (t, blk.key o sh)).any (·.1 == v) = false
       rw [Array.any_push, hvq']; simp [Ne.symm hvt]
   · exact ⟨rfl, hout _ _ hiM rfl⟩
+
+/-- A futex wait of a holder `t` at `holdsAway` at a futex `p` of the lock's `nest` (an inner
+lock's word, a semaphore's condition), in the private domain, whose key and bytes are not the
+word's: the invariant holds with the same places, with `t` in the queue if it sleeps. A shared
+wait at a nest futex has no rule: its key is no lock word's (`NestKey`), fail closed. -/
+theorem WInv.waitNest {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {p : Ptr} {e : BitVec 32}
+    {b : Bool} (hi : L.WInv P m) (hph : P t = .holdsAway) (hp : m.keyAt p false ≠ some (L.key m))
+    (hn : L.nest p)
+    (hoff : ∀ bid blk o, m.access p 4 4 = pure (bid, blk, o) → bid ≠ L.b ∨ o + 4 ≤ L.o ∨ L.o + 4 ≤ o)
+    (h : ((Thread.futexWait p e false).run { m with current := t }).run = some (.ok (b, m'))) :
+    L.WInv P m' := by
+  rcases futexWait_eq h with ⟨-, rfl, rfl⟩ | ⟨-, bid, blk, o, v, ha, -, -, hc⟩
+  · exact hi.requeue hi.fq hi.wit
+  have ha' : m.access p 4 4 = pure (bid, blk, o) := ha
+  have hk : blk.key o false ≠ L.key m := fun e => hp (by rw [Mem.keyAt_of_access ha' false, e])
+  have hiM : L.WInv P (({ m with current := t } : Mem).recordAt bid o 4 .atomicRead) :=
+    (hi.current t).readK (by decide) (hoff bid blk o ha')
+  rcases hc with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
+  · refine hiM.requeue (fun w hw => ?_) fun hw => ?_
+    · rcases Array.mem_push.mp hw with hw | rfl
+      · exact hiM.fq w hw
+      · exact .inr (.inr ⟨hk, hph, p, hn, Mem.keyAt_of_access ha' false⟩)
+    · have hw' : L.Waits m m.waiters := by
+        unfold LockWord.Waits at hw ⊢
+        rw [Array.any_push] at hw
+        have hkm : L.key (({ m with current := t } : Mem).recordAt bid o 4 .atomicRead) =
+            L.key m := rfl
+        simpa [hk, hkm] using hw
+      obtain ⟨v, hv, hvq, h1, h2⟩ := hiM.wit hw'
+      refine ⟨v, hv, fun hvw => ?_, h1, h2⟩
+      have hvt : v ≠ t := fun e => by rw [e, hph] at hvw; cases hvw
+      have hvq' : m.waiters.any (·.1 == v) = false := hvq hvw
+      show (m.waiters.push (t, blk.key o false)).any (·.1 == v) = false
+      rw [Array.any_push, hvq']; simp [Ne.symm hvt]
+  · exact hiM.requeue hiM.fq hiM.wit
+
+/-- A holder `t` that is not in the futex queue changes between the holding places (`holds`,
+`holdsAway`). No memory step. -/
+theorem WInv.reheld {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {p : LPh} (hi : L.WInv P m)
+    (hph : (P t).held = true) (hp : p.held = true) (hq : m.waiters.any (·.1 == t) = false) :
+    L.WInv (upd P t p) m := by
+  have hh : ∀ u, (upd P t p u).held = (P u).held := held_upd hph hp
+  have hph' : ∀ u, upd P t p u ≠ .gone ↔ P u ≠ .gone := fun u => by
+    rw [upd_apply]; split
+    · rename_i e; subst e
+      exact ⟨fun _ => LPh.ne_gone_of_held hph, fun _ => LPh.ne_gone_of_held hp⟩
+    · exact Iff.rfl
+  refine ⟨hi.csize, fun u hu => hi.live u ((hph' u).mp hu), hi.blk, ?_,
+    fun u v hu hv => hi.one u v (by rw [← hh]; exact hu) (by rw [← hh]; exact hv), hi.loc,
+    hi.wfpW fun u => (hph' u).mp, fun i l hl => ⟨(hi.rel i l hl).1, fun u hu =>
+      (hi.rel i l hl).2 u (by rw [← hh]; exact hu)⟩, fun w hw => ?_, fun hw => ?_,
+    fun u hu => hi.owner u (by rw [← hh]; exact hu)⟩
+  · obtain ⟨w, hw, hu, hz⟩ := hi.word
+    exact ⟨w, hw, hu, hz.trans (forall_congr' fun u => by rw [hh])⟩
+  · rw [upd_ne _ _ (ne_of_notQ hq hw)]; exact hi.fq w hw
+  · obtain ⟨v, hv, hq', h1, h2⟩ := hi.wit hw
+    refine ⟨v, hv, fun hvw => hq' ?_, ?_, fun hvh => h2 (by rw [← hh]; exact hvh)⟩
+    · rw [upd_apply] at hvw; split at hvw
+      · subst hvw; cases hp
+      · exact hvw
+    · rw [upd_apply]; split
+      · exact LPh.busy_of_held hp
+      · exact h1
+
+/-- A holder that may sleep elsewhere: `t` goes from `holds` to `holdsAway` (before the futex
+wait of an inner object of the lock's `nest`). No memory step. -/
+theorem WInv.nap {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi : L.WInv P m)
+    (hph : P t = .holds) : L.WInv (upd P t .holdsAway) m :=
+  hi.reheld (LPh.held_of_holds hph) rfl
+    (hi.notQ (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide))
+
+/-- A holder at `holdsAway` that is not in the futex queue goes back to `holds` (after the inner
+object's code returned; the caller shows that it is awake, e.g. from the inner object's
+invariant). No memory step. -/
+theorem WInv.unnap {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi : L.WInv P m)
+    (hph : P t = .holdsAway) (hq : m.waiters.any (·.1 == t) = false) :
+    L.WInv (upd P t .holds) m :=
+  hi.reheld (by rw [hph]; rfl) rfl hq
 
 /-- A spurious return of a futex wait of thread `t` (`away`, not in the queue) at another
 futex: `t` goes to `out` with the memory before the wait. -/
@@ -2113,39 +2565,32 @@ theorem WInv.spuriousOff {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi : L
     (hph : P t = .away) (hq : m.waiters.any (·.1 == t) = false) :
     ({ m with current := t } : Mem).current = t ∧
       L.WInv (upd P t .out) { m with current := t } := by
-  have hnh : P t ≠ .holds := by rw [hph]; decide
+  have hnh : (P t).held = false := by rw [hph]; rfl
   have hng : P t ≠ .gone := by rw [hph]; decide
   exact ⟨rfl, hi.queue (wk := m.woken) hnh hng (by decide) (by decide)
     (hi.fq.mono (fun w hw => hw) fun w hw => by rw [upd_ne _ _ (ne_of_notQ hq hw)])
-    (wit_keep hi hnh (by decide) fun h => by rw [hph] at h; cases h)⟩
+    (wit_keep hi hnh (by decide) nofun fun h => by rw [hph] at h; cases h)⟩
 
-/-- A futex wake by thread `t` at another futex `p`: the threads at the word stay. -/
-theorem WInv.wakeOff {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {p : Ptr} {n : Nat}
-    {cs : List Nat} (hi : L.WInv P m) (hp : p ≠ L.ptr)
-    (h : ((Thread.futexWake p n cs).run { m with current := t }).run = some (.ok ((), m'))) :
+/-- A futex wake by thread `t` at another futex key `k`: the threads at the word stay. -/
+theorem WInv.wakeOff {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {k : FutexKey} {n : Nat}
+    {cs : List Nat} (hi : L.WInv P m) (hp : k ≠ L.key m)
+    (h : ((Thread.futexWake k n cs).run { m with current := t }).run = some (.ok ((), m'))) :
     L.WInv P m' := by
   have hm' := Proto.modify_ok h
-  generalize hwk : Thread.wakeSet m.waiters p n cs = woke at hm'
-  have hwoke : ∀ u ∈ woke, P u = .away := by
-    intro u hu
-    rw [← hwk] at hu
-    obtain ⟨w, hw, hwp, rfl⟩ := Thread.mem_wakeSet hu
-    rcases hi.fq w hw with ⟨h1, -⟩ | ⟨-, h⟩
-    · exact absurd (hwp.symm.trans h1) hp
-    · exact h
+  generalize hwk : Thread.wakeSet m.waiters k n cs = woke at hm'
   subst hm'
   have hsub : ∀ w ∈ m.waiters.filter (fun w => !woke.contains w.1), w ∈ m.waiters :=
     fun w hw => (Array.mem_filter.mp hw).1
   refine hi.requeue (hi.fq.mono hsub fun _ _ => rfl) fun hw => ?_
-  have hw' : L.Waits m.waiters := by
+  have hw' : L.Waits m m.waiters := by
     obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp hw
     exact Array.any_eq_true.mpr (by
       obtain ⟨j, hj, hje⟩ := Array.mem_iff_getElem.mp (hsub _ (Array.getElem_mem hi'))
       exact ⟨j, hj, by rw [hje]; exact he⟩)
   obtain ⟨v, hv, hvq, h1, h2⟩ := hi.wit hw'
-  refine ⟨v, hv, Bool.eq_false_iff.mpr fun hc => ?_, h1, h2⟩
+  refine ⟨v, hv, fun hvw => Bool.eq_false_iff.mpr fun hc => ?_, h1, h2⟩
   obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp hc
-  have := ne_of_notQ hvq (hsub _ (Array.getElem_mem hi'))
+  have := ne_of_notQ (hvq hvw) (hsub _ (Array.getElem_mem hi'))
   exact this (by simpa using he)
 
 /-! ## The ops of `Io.Mutex` -/
@@ -2190,14 +2635,17 @@ theorem WInv.prepK {P : ThreadId → LPh} {m m₁ : Mem} {t li : Nat} {k : Acces
     unfold Rec at this ⊢; rw [hf₁, hc₁]; exact this
   refine ⟨l, hl', hi₁, ⟨by rw [ht₁]; rfl, fun e he => ?_, by rw [hg₁]; rfl,
     by rw [hc₁]; simp [Mem.recordAt], fun u hu => ?_, ?_, by rw [hb₁]; rfl, .inl (by rw [hb₁]; rfl),
-    fun _ _ => by rw [hw₁]; rfl, fun _ ⟨i, l₀, h₀, hle⟩ => ⟨i, l₀, hlk i l₀ h₀, hle⟩,
+    by rw [hw₁]; rfl,
+    fun _ _ h => (htransport (fun _ => none) (fun _ _ _ => rfl)).woken ▸ h,
+    fun _ ⟨i, l₀, h₀, hle⟩ => ⟨i, l₀, hlk i l₀ h₀, hle⟩,
     (by simpa only [Mem.recordAt] using hks), fun e he => ?_,
     (ShapesStep.of_atomics (m := m) (m' := m.recordAt L.b L.o 4 k) rfl).trans hsh,
     (Mem.Aux.refl m).trans hax, hcov,
     (htransport (fun _ => none) (fun _ _ _ => rfl)).nextMsg, fun hF hoff => by
       obtain ⟨σ, ha⟩ := (htransport hF hoff).atomics
       have hr : AMap hF m (m.recordAt L.b L.o 4 k) some := AMap.of_eq rfl rfl
-      exact ⟨_, (hr.trans ha rfl).withCurrent hc⟩⟩,
+      exact ⟨_, (hr.trans ha rfl).withCurrent hc⟩,
+    newQ_of_sub fun _ h => hw₁ ▸ h⟩,
     by rw [hcu₁, ← hc]; rfl, by rw [hw₁]; rfl, by rw [hb₁]; rfl, (loc_get hl').2.2, hrec⟩
   · rw [hf₁] at he
     simp only [Mem.recordAt, Array.mem_push] at he
@@ -2294,8 +2742,9 @@ theorem Step.observe {t : ThreadId} {m₁ : Mem} {li id : Nat} {l : ALoc}
     (hc : m₁.current = t) (hl : L.Loc m₁ li l) (hlen : l.len = 4) :
     L.Step t m₁ (observeM m₁ li id) := by
   refine ⟨rfl, fun _ he => .inl he, rfl, rfl, fun _ _ => rfl, VClock.le_refl _, rfl,
-    .inl rfl, fun _ _ => Iff.rfl, fun _ h => h, .inl rfl, fun _ he => .inl he,
-    .of_atomics rfl, .refl _, (fun h => h), Nat.le_refl _, fun hF hoff => ?_⟩
+    .inl rfl, rfl, fun _ _ h => h, fun _ h => h, .inl rfl, fun _ he => .inl he,
+    .of_atomics rfl, .refl _, (fun h => h), Nat.le_refl _, fun hF hoff => ?_,
+    newQ_of_sub fun _ h => h⟩
   have hnot : ¬ (m₁.atomics[li]!).In hF := by
     rw [(loc_get hl).2.2]
     intro hin
@@ -2303,7 +2752,7 @@ theorem Step.observe {t : ThreadId} {m₁ : Mem} {li id : Nat} {l : ALoc}
     have hx := hin L.o (by omega) (by omega)
     rw [hb] at hx
     exact hx (hoff L.o (Nat.le_refl _) (by omega))
-  obtain ⟨σ, ha⟩ := (FStepIn.observe id hnot).atomics
+  obtain ⟨σ, ha⟩ := (FStepIn.observe (hR := Heap.empty) id hnot).atomics
   exact ⟨σ, ha.withCurrent hc⟩
 
 /-- The core of a CAS `0 → 1` with an acquire, by thread `t` at `out` or `spin`: on success `t`
@@ -2361,7 +2810,7 @@ theorem WInv.cas {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {α : Type} [Pa
   have core : ∀ o, ((cmpxchgAt c .acquire .relaxed 4 L.ptr (Packed.toBits S.unl)
       (Packed.toBits S.one)).run m).run = some (.ok (o, m')) → _ := fun o ho => by
     rw [S.bits0, S.bits1] at ho; exact hi.casCore (.inl hph) hc ho
-  have hnh : P t ≠ .holds := by rw [hph]; decide
+  have hnh : (P t).held = false := by rw [hph]; rfl
   have hng : P t ≠ .gone := by rw [hph]; decide
   rcases cmpxchgAs_ok h with ⟨rfl, ho⟩ | ⟨b, v, rfl, ho, hd⟩
   · obtain ⟨hst, hcu, h1 | ⟨w, -, -, he, -⟩⟩ := core none ho
@@ -2370,10 +2819,12 @@ theorem WInv.cas {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {α : Type} [Pa
   · obtain ⟨hst, hcu, ⟨he, -⟩ | ⟨w, hw, hw0, he, hi'⟩⟩ := core (some b) ho
     · cases he
     · cases he
-      have hret : ∀ p : LPh, p ≠ .holds → p ≠ .gone → L.WInv (upd P t p) m' := fun p hp hpg => by
+      have hret : ∀ p : LPh, p.held = false → p ≠ .gone → L.WInv (upd P t p) m' :=
+        fun p hp hpg => by
+        have hnq := hi'.notQ (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide)
         have := hi'.queue (c := m'.current) (ws := m'.waiters) (wk := m'.woken) hnh hng hp hpg
-          (fq_keep hi' (by rw [hph]; decide) (by rw [hph]; decide))
-          (wit_keep hi' hnh hp fun h => by rw [hph] at h; cases h)
+          (fq_keep hi' (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide))
+          (wit_keep hi' hnh hp (fun _ => hnq) fun h => by rw [hph] at h; cases h)
         cases m'; exact this
       obtain ⟨v', hv', hcase⟩ := S.dec hS hw
       have := decode_eq hd hv'
@@ -2457,7 +2908,7 @@ theorem WInv.xchgUnlock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {α : Ty
   obtain ⟨b, hb, hd⟩ := atomicRmwAs_ok h
   obtain ⟨m₁, li, l, w, hl', hi₁, hst₁, hcu₁, hb₁, hw, rfl, hU, hrec₁, hm'⟩ := hi.xchgAt hc ht hb
   rw [S.bits0] at hm'
-  have hw0 : w ≠ 0 := fun e => (hi₁.free_iff hw hU).mp e t hph
+  have hw0 : w ≠ 0 := fun e => ((hi₁.free_iff hw hU).mp e).not (LPh.held_of_holds hph)
   obtain ⟨v', hv', hcase⟩ := S.dec hS hw
   have := decode_eq hd hv'
   subst this
@@ -2597,14 +3048,21 @@ theorem WInv.load_noErr {P : ThreadId → LPh} {m : Mem} {c : Nat} {ord : Atomic
   simp only [Bool.false_eq_true, ↓reduceIte] at ha hl
   obtain ⟨rfl, rfl, l, hl', hi₁, -, -, -, -, hl0, -⟩ := hi.prepR rfl ht ha hl
   obtain ⟨-, h0, -, hval, -⟩ := hi₁.loc.ok li l hl'
-  have hne := readOpts_ne (m := m₁) (li := li) (by rw [hl0]; exact h0)
-  have hcnt : loadCount 32 ord 4 L.ptr m = (readOpts m₁ li false).size := by
+  have hne := scReads_readOpts_ne (sc := ord.isSc) (rmw := false) (m := m₁) (li := li)
+    (by rw [hl0]; exact h0)
+  have hcnt : loadCount 32 ord 4 L.ptr m =
+      (scReads ord.isSc (m₁.atomics[li]!) (readOpts m₁ li false)).size := by
     unfold loadCount; rw [optCount_eq hp]
-  have hc : c < (readOpts m₁ li false).size := by rw [hcnt] at hcr; omega
-  have hlt := readOpts_lt (Array.getElem?_eq_getElem hc)
+  have hc : c < (scReads ord.isSc (m₁.atomics[li]!) (readOpts m₁ li false)).size := by
+    rw [hcnt] at hcr; omega
+  obtain ⟨pos, hpos⟩ : ∃ pos,
+      (scReads ord.isSc (m₁.atomics[li]!) (readOpts m₁ li false))[c]? = some pos :=
+    ⟨_, Array.getElem?_eq_getElem hc⟩
+  have hlt := readOpts_lt (scReads_getElem? hpos)
+  refine ⟨pos, hpos, ?_⟩
   rw [hl0] at hlt ⊢
   obtain ⟨w, -, hw⟩ := hval _ hlt
-  exact ⟨_, Array.getElem?_eq_getElem hc, _, by rw [getElem!_pos l.msgs _ hlt]; exact hw⟩
+  exact ⟨_, by rw [getElem!_pos l.msgs _ hlt]; exact hw⟩
 
 /-- The same memory, but the OS state (an interrupt's delivery, `Os.takeInterrupt`). -/
 theorem WInv.osState {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (o : OsState) :
@@ -2675,10 +3133,10 @@ theorem WInv.rmw_noErr {P : ThreadId → LPh} {m : Mem} {c : Nat} {op : RmwOp} {
   have hro : readOpts m₁ li true = #[l.msgs.size - 1] := by
     rw [readOpts_chain (by rw [hl0]; exact hsz) (by rw [hl0]; exact hch), hl0]
   have hcnt : rmwCount 32 ord 4 L.ptr m = 1 := by
-    unfold rmwCount; rw [optCount_eq hp, hro]; rfl
+    unfold rmwCount; rw [optCount_eq hp, hro, hl0, scReads_newest hsz]; rfl
   have hc0 : c = 0 := by rw [hcnt] at hcr; omega
   subst hc0
-  refine ⟨l.msgs.size - 1, by rw [hro]; rfl, ?_⟩
+  refine ⟨l.msgs.size - 1, by rw [hro, hl0, scReads_newest hsz]; rfl, ?_⟩
   obtain ⟨w, -, hw⟩ := hval (l.msgs.size - 1) (by omega)
   exact ⟨_, by rw [hl0, getElem!_pos l.msgs _ (by omega)]; exact hw⟩
 
@@ -2695,9 +3153,10 @@ theorem WInv.xchg_noErr {P : ThreadId → LPh} {m : Mem} {c : Nat} {ord : Atomic
   exact ⟨v, hv⟩
 
 /-- The futex wait at the word does not throw. -/
-theorem WInv.wait_ok {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {e : BitVec 32}
+theorem WInv.wait_ok {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {e : BitVec 32} {sh : Bool}
     (hi : L.WInv P m) (ht : t < m.threads.size) (hg : P t ≠ .gone) :
-    ∃ b m', ((Thread.futexWait L.ptr e).run { m with current := t }).run = some (.ok (b, m')) := by
+    ∃ b m', ((Thread.futexWait L.ptr e sh).run { m with current := t }).run =
+      some (.ok (b, m')) := by
   by_cases hw : ({ m with current := t } : Mem).woken.contains ({ m with current := t } : Mem).current = true
   · exact ⟨_, _, futexWait_run_woken hw⟩
   · obtain ⟨blk, hb, -, -, ha, -⟩ := hi.blk.access
@@ -2718,15 +3177,17 @@ theorem WInv.casD {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {r : Option (B
       ((r = none ∧ Free P ∧ L.WInv (upd P t .holds) m' ∧ L.Acq P t m m') ∨
        (r = some (BitVec.ofNat 32 L.c) ∧ L.WInv (upd P t .wait) m')) := by
   have hng : P t ≠ .gone := by rcases hph with h | h <;> rw [h] <;> decide
-  have hnh : P t ≠ .holds := by rcases hph with h | h <;> rw [h] <;> decide
+  have hnh : (P t).held = false := by rcases hph with h | h <;> rw [h] <;> rfl
   have hnw : P t ≠ .wait := by rcases hph with h | h <;> rw [h] <;> decide
   have hna : P t ≠ .away := by rcases hph with h | h <;> rw [h] <;> decide
+  have hnA : P t ≠ .holdsAway := by rcases hph with h | h <;> rw [h] <;> decide
   obtain ⟨hst, hcu, h1 | ⟨w, hw, hw0, rfl, hi'⟩⟩ :=
     hi.casCore (hph.elim .inl fun h => .inr ⟨h, hc1⟩) hc h
   · exact ⟨hst, hcu, .inl h1⟩
   · have hwc : w = L.c := by rcases hw with h | h | h <;> omega
     have hq := hi'.queue (c := m'.current) (ws := m'.waiters) (wk := m'.woken) (p := .wait) hnh hng
-      (by decide) (by decide) (fq_keep hi' hnw hna) (wit_keep hi' hnh (by decide) fun _ => rfl)
+      (by decide) (by decide) (fq_keep hi' hnw hna hnA)
+      (wit_keep hi' hnh (by decide) (fun _ => hi'.notQ hnw hna hnA) fun _ => rfl)
     refine ⟨hst, hcu, .inr ⟨by rw [hwc], ?_⟩⟩
     cases m'; exact hq
 
@@ -2740,7 +3201,7 @@ theorem WInv.xchgRel {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {b : BitVec
       L.WInv (upd P t .wake) m' ∧ L.Rel t (upd P t .wake) m m' := by
   obtain ⟨ht, -⟩ := hi.live t (by rw [hph]; decide)
   obtain ⟨m₁, li, l, w, hl', hi₁, hst₁, hcu₁, hb₁, hw, rfl, hU, hrec₁, hm'⟩ := hi.xchgAt hc ht h
-  have hw0 : w ≠ 0 := fun e => (hi₁.free_iff hw hU).mp e t hph
+  have hw0 : w ≠ 0 := fun e => ((hi₁.free_iff hw hU).mp e).not (LPh.held_of_holds hph)
   have hwc : w = L.c := by rcases hw with h | h | h <;> omega
   obtain ⟨hst₂, hcM, hbf, hi', hrel⟩ :=
     hi₁.release (p := .wake) hl' hcu₁ hrec₁ hph hU (.inr ⟨hwc, rfl⟩) hm'
@@ -2759,9 +3220,10 @@ theorem WInv.casWeakLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {r : Op
       ((r = none ∧ Free P ∧ L.WInv (upd P t .holds) m' ∧ L.Acq P t m m') ∨
        ((∃ v, r = some v) ∧ L.WInv (upd P t .spin) m')) := by
   have hng : P t ≠ .gone := by rw [hph]; decide
-  have hnh : P t ≠ .holds := by rw [hph]; decide
+  have hnh : (P t).held = false := by rw [hph]; rfl
   have hnw : P t ≠ .wait := by rw [hph]; decide
   have hna : P t ≠ .away := by rw [hph]; decide
+  have hnA : P t ≠ .holdsAway := by rw [hph]; decide
   obtain ⟨ht, -⟩ := hi.live t hng
   obtain ⟨b, blk, off, li, m₁, pos, spurious, old, hacc, -, hl, hpos, hold, hcase⟩ :=
     cmpxchgWeakAt_ok h
@@ -2790,7 +3252,8 @@ theorem WInv.casWeakLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {r : Op
       rw [hm']; unfold loadM; rfl
     have hi' : L.WInv P m' := by rw [hmM]; exact hi₁.observe
     have hq := hi'.queue (c := m'.current) (ws := m'.waiters) (wk := m'.woken) (p := .spin) hnh hng
-      (by decide) (by decide) (fq_keep hi' hnw hna) (wit_keep hi' hnh (by decide) fun _ => rfl)
+      (by decide) (by decide) (fq_keep hi' hnw hna hnA)
+      (wit_keep hi' hnh (by decide) (fun _ => hi'.notQ hnw hna hnA) fun _ => rfl)
     refine ⟨hst₁.trans (by rw [hmM]; exact Step.observe hcu₁ hl' (hi₁.loc.ok li l hl').1) (.inl hb₁),
       by rw [hmM, ← hcu₁]; rfl,
       .inr ⟨⟨_, rfl⟩, ?_⟩⟩
@@ -2848,7 +3311,7 @@ theorem WInv.ownerCheck {P : ThreadId → LPh} {m : Mem} {t : ThreadId}
     (hi : L.WInv P m) (hph : P t = .holds) (hc : m.current = t) :
     ((Thread.mutexOwnerCheck L.ptr).run m).run = some (.ok ((), m)) := by
   obtain ⟨blk, -, -, -, ha, -⟩ := hi.blk.access
-  obtain ⟨i, l, hl, hwr⟩ := hi.owner t hph
+  obtain ⟨i, l, hl, hwr⟩ := hi.owner t (LPh.held_of_holds hph)
   exact mutexOwnerCheck_ok ha hl (by rw [hwr, hc])
 
 end LockWord

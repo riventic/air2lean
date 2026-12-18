@@ -60,14 +60,47 @@ class Driver(unittest.TestCase):
                 self.assertIn('litmus mp_release_acquire violations 0 ', text)
                 self.assertIn('litmus sb_seq_cst both_zero 0 unset 0 ', text)
 
+    def test_every_version_records_every_f80_atomic_op_once(self):
+        for version in ('0.17.1', '0.16.0', '0.15.2', '0.14.1'):
+            for triple in ('aarch64-linux-gnu', 'aarch64-macos-none'):
+                text = (ROOT / f'tests/roadmap/aarch64-abi/expected/{version}/{triple}-ReleaseSafe.txt').read_text()
+                rows = [l.split() for l in text.splitlines() if l.startswith('f80atomic ')]
+                self.assertEqual([r[1] for r in rows], list(abi.F80_OPS), (version, triple))
+                # Only 0.17.1's `@atomicStore` compiles, and it does not store the operand.
+                stores = ['store_monotonic', 'store_release', 'store_seq_cst'] if version == '0.17.1' else []
+                self.assertEqual([r[1:4] for r in rows if r[2] == 'runs'],
+                                 [[op, 'runs', 'cell=other'] for op in stores], (version, triple))
+
+    def test_llvm_error_drops_the_version_suffix(self):
+        found = abi.LLVM_ERROR.search("error: Invalid cast (Producer: 'zig 0.17.1' Reader: 'LLVM 22.1.8')")
+        self.assertEqual(found.group(1), 'Invalid cast')
+        found = abi.LLVM_ERROR.search('  %3 = atomicrmw fadd ptr %1\n ptrLLVM ERROR: Broken module found, compilation aborted!\n')
+        self.assertEqual(found.group(1), 'Broken module found, compilation aborted!')
+        self.assertIsNone(abi.LLVM_ERROR.search('x.zig:1:2: error: expected type'))
+
     def test_older_versions_differ_from_0_16_0_only_in_soft_float_sqrt(self):
+        def split(lines):
+            # The `lower` rows (instructions, which follow the LLVM version) are test_lowering.py's.
+            return ([l for l in lines if not l.startswith(('cpu ', 'lower '))],
+                    [l for l in lines if l.startswith('cpu ')])
+
         for triple in ('aarch64-linux-gnu', 'aarch64-macos-none'):
-            new = (EXPECTED / f'{triple}-ReleaseSafe.txt').read_text().splitlines()
+            new, new_cpus = split((EXPECTED / f'{triple}-ReleaseSafe.txt').read_text().splitlines())
             for version in ('0.15.2', '0.14.1'):
-                old = (EXPECTED.parent / version / f'{triple}-ReleaseSafe.txt').read_text().splitlines()
+                old, old_cpus = split((EXPECTED.parent / version / f'{triple}-ReleaseSafe.txt').read_text().splitlines())
                 self.assertEqual(len(old), len(new))
                 changed = [a.split(' sqrt(2)')[0] for a, b in zip(old, new) if a != b]
                 self.assertEqual(changed, ['meta zig ' + version, 'fop f80', 'fop f128'], (version, triple))
+                # The other CPUs: the same rows, and on aarch64-linux with `outline_atomics` four
+                # padded `u40`/`i40` `.Max`/`.Min` results more (test_cpu.py).
+                more = [l for l in old_cpus if l not in new_cpus]
+                if triple == 'aarch64-macos-none':
+                    self.assertEqual(old_cpus, new_cpus, version)
+                else:
+                    self.assertEqual([l.split()[:5] for l in more],
+                                     [['cpu', 'generic+outline_atomics', 'rmw', ty, op]
+                                      for ty, op in (('u40', 'Max'), ('u40', 'Min'), ('i40', 'Max'), ('i40', 'Max'))] +
+                                     [['cpu', 'generic+outline_atomics', 'same', '308', 'of']], version)
 
     def test_exact_file_matches(self):
         code, output = main('compare', '--target', 'aarch64-linux-gnu',

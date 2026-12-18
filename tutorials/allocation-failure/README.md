@@ -14,7 +14,7 @@ pub fn push(a: Allocator, next: ?*Node, val: u32) !*Node {
 ```
 
 The translation is `Lists.Open.push` in [`Proofs/Lists/Open.lean`](../../Proofs/Lists/Open.lean)
-(Zig 0.17.0), with the `Allocator` parameter as an open interface
+(Zig 0.17.1), with the `Allocator` parameter as an open interface
 ([docs/interfaces.md](../../docs/interfaces.md)): `a.create` calls the environment's `alloc`
 entry, which can be any allocator. The theorems assume only that it meets the contract
 `CAllocSpec`, whose `alloc` may always return `null`, so they cover both outcomes.
@@ -107,8 +107,8 @@ lake env lean tutorials/allocation-failure/Negative.lean   # must fail
 - [TRU-01](../../docs/premises.md#tru-01): the Lean kernel and its standard axioms.
 
 The source runtime fallback additionally reports these conservative attributions from
-reachable runtime declarations and their imports: ALC-02, ALC-04, ALC-05, ALC-06, ALC-08,
-ALC-10, DEV-01, ENV-02, EXT-01, EXT-04, EXT-06, MTH-01, ORD-03, ORD-04, OSF-01, OSF-02,
+reachable runtime declarations and their imports: ALC-02, ALC-04, ALC-05, ALC-08,
+ALC-10, DEV-01, EXT-01, EXT-04, EXT-06, MTH-01, ORD-03, ORD-04, OSF-01, OSF-02,
 OSG-01, OSK-01, OSK-02, OSM-02, OST-01, OST-02, OST-03, OSY-01, PRF-04, SEM-05,
 STD-02, STD-03, STD-05, STD-06, STD-08, STK-02, THR-02, THR-03, THR-04, THR-05,
 THR-06, THR-07 and THR-10. Their definitions are in the

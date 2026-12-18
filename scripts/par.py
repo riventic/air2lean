@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run independent jobs on a bounded number of workers; print their output in job order.
 
-    par.py [--jobs N] [--mem-mib M] [--log-dir DIR] -- COMMAND... ::: ITEM...
+    par.py [--jobs N] [--mem-mib M] [--timeout SECONDS] [--log-dir DIR] -- COMMAND... ::: ITEM...
     par.py --print-jobs [--jobs N] [--mem-mib M] [--count K]
 
 One job per ITEM: COMMAND with every `{}` in its arguments replaced by the item (the item is
@@ -21,13 +21,19 @@ running the jobs one after another. --log-dir DIR also writes each job's combine
 DIR/<item>.log.
 
 Statistics (`run(..., stats=[])`, scripts/fixture-checks.py's report): each job's wall time, the
-peak RSS of its process group (summed, sampled with `ps` every SAMPLE_SECONDS) and its wall time
+peak RSS of its processes (summed, sampled with `ps` every SAMPLE_SECONDS: its process group and
+every descendant of it, also one in a session of its own such as the workload of a build-guard
+sub-admission) and its wall time
 by the kind of process running in it (KINDS: the first kind present in a sample, in that order,
-takes the sample's interval). They are measurements only: nothing is scheduled or reused by them.
+takes the sample's interval). Scheduling (`run(..., order=, mem_budget_mib=)`): the start order
+and per-job memory requests (`Job.mem_mib`) admitted within a budget; scripts/fixture-checks.py
+takes both from a previous run's statistics. Statistics never decide a job's result.
 
 Exit status: 0 when every job succeeded; otherwise the status of the first failed job in job
 order (a job killed by a signal: 128 + signal), after a list of every failed job on stderr. Every
-job runs to completion; a failure does not cancel the others. SIGINT, SIGTERM and SIGHUP stop
+job runs to completion; a failure does not cancel the others. With --timeout SECONDS (`Job.timeout_s`)
+a job that runs longer is stopped (its process group: TERM, then KILL after 10 seconds) and fails
+with status 124; nothing else is stopped. SIGINT, SIGTERM and SIGHUP stop
 every running job's process group (TERM, then KILL after 10 seconds) and exit 128 + signal.
 """
 from __future__ import annotations
@@ -47,6 +53,7 @@ import time
 
 MEM_FRACTION = 0.8
 GRACE_SECONDS = 10
+TIMEOUT_STATUS = 124  # a job stopped at its timeout, as timeout(1) reports it
 CGROUP = Path('/sys/fs/cgroup')
 SAMPLE_SECONDS = 2.0
 KINDS = ('lean', 'leanchecker', 'zig', 'air2lean', 'lake', 'python', 'other')  # a sample's interval goes to the first present
@@ -77,6 +84,39 @@ def cpu_count() -> int:
     if quota:
         count = min(count, max(1, int(quota + 0.5)))
     return max(1, count)
+
+
+def build_ceiling() -> int:
+    return min(256 if sys.platform == 'darwin' else 8, cpu_count())
+
+
+def idle_cores() -> int | None:
+    """Estimate spare CPU capacity, including zero when fully busy.
+
+    On the dev Mac, sample total CPU use (100% per busy core). A one-minute load
+    average still counts the previous build. Keep the existing default elsewhere,
+    including containers where ps may see a different CPU set.
+    """
+    cores = build_ceiling()
+    if sys.platform == 'darwin':
+        try:
+            sample = subprocess.check_output(
+                ['ps', '-A', '-o', '%cpu='], text=True, timeout=3,
+                env={**os.environ, 'LC_ALL': 'C'}).split()
+            if sample:
+                busy = sum(map(float, sample)) / 100
+                return max(0, min(cores, round(cores - busy)))
+        except (OSError, subprocess.SubprocessError, ValueError, OverflowError):
+            pass
+    return None
+
+
+def build_workers(running: int = 0) -> int:
+    """Keep running work and admit more when CPU capacity becomes available."""
+    spare = idle_cores()
+    if spare is None:
+        return min(8, build_ceiling())
+    return max(1, min(build_ceiling(), running + spare))
 
 
 def memory_budget_mib() -> int:
@@ -115,6 +155,8 @@ class Job:
     argv: list[str]
     cwd: str | None = None
     env: dict | None = None
+    mem_mib: int | None = None  # the memory request of `run(..., mem_budget_mib=...)`
+    timeout_s: float | None = None  # wall time after which the job is stopped and fails (TIMEOUT_STATUS)
 
 
 @dataclass
@@ -126,6 +168,7 @@ class _Running:
     open_streams: int = 2
     status: int | None = None
     started: float = field(default_factory=time.monotonic)
+    stopped: float | None = None  # when the job passed its timeout and its group got SIGTERM
 
 
 class Interrupted(Exception):
@@ -141,6 +184,37 @@ def _status(code: int) -> int:
 def _kind(name: str) -> str:
     name = name.lower()
     return next((k for k in KINDS[:-1] if name == k or (k == 'python' and name.startswith('python'))), 'other')
+
+
+def group_usage(text: str, groups: set[int]) -> tuple[dict[int, int], dict[int, set]]:
+    """From `ps -o pid=,ppid=,pgid=,rss=,comm=` output: each tracked group's summed RSS (KiB) and
+    process kinds. A group's processes are its members and their descendants: a child that starts
+    a session of its own (build-guard runs its workload so; a fixture unit in an elastic guard is
+    such a sub-admission) still counts for the job that started it. Counting only the members
+    measured the sub-admission guard's own ~36 MB, so every unit was charged the 1 GiB floor, outgrew
+    it and ran again at 11 GiB, one at a time (remote hosts, 2026-11-25)."""
+    rows = {}
+    for line in text.splitlines():
+        fields = line.split(None, 4)
+        if len(fields) == 5 and all(f.isdigit() for f in fields[:4]):
+            pid, parent, group, rss = map(int, fields[:4])
+            rows[pid] = (parent, group, rss, _kind(Path(fields[4]).name))
+    children: dict[int, list[int]] = {}
+    for pid, (parent, *_) in rows.items():
+        children.setdefault(parent, []).append(pid)
+    usage: dict[int, int] = {}
+    kinds: dict[int, set] = {}
+    for group in groups:
+        owned = {pid for pid, row in rows.items() if row[1] == group}
+        pending = list(owned)
+        while pending:
+            for child in children.get(pending.pop(), []):
+                if child not in owned:
+                    owned.add(child)
+                    pending.append(child)
+        usage[group] = sum(rows[pid][2] for pid in owned)
+        kinds[group] = {rows[pid][3] for pid in owned}
+    return usage, kinds
 
 
 class _Sampler(threading.Thread):
@@ -165,18 +239,13 @@ class _Sampler(threading.Thread):
     def run(self):
         while not self.done.wait(SAMPLE_SECONDS):
             try:
-                text = subprocess.run(['ps', '-axo', 'pgid=,rss=,comm='], capture_output=True, text=True,
+                text = subprocess.run(['ps', '-axo', 'pid=,ppid=,pgid=,rss=,comm='], capture_output=True, text=True,
                                       timeout=30, env=dict(os.environ, LC_ALL='C')).stdout
             except (OSError, subprocess.SubprocessError):
                 continue
-            rss: dict[int, int] = {}
-            kinds: dict[int, set] = {}
-            for line in text.splitlines():
-                fields = line.split(None, 2)
-                if len(fields) == 3 and fields[0].isdigit() and fields[1].isdigit():
-                    group = int(fields[0])
-                    rss[group] = rss.get(group, 0) + int(fields[1])
-                    kinds.setdefault(group, set()).add(_kind(Path(fields[2]).name))
+            with self.lock:
+                tracked = set(self.groups)
+            rss, kinds = group_usage(text, tracked)
             now = time.monotonic()
             with self.lock:
                 for group, entry in self.groups.items():
@@ -187,10 +256,21 @@ class _Sampler(threading.Thread):
 
 
 def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | None = None,
-        stats: list | None = None) -> list[int]:
+        stats: list | None = None, order: list[int] | None = None,
+        mem_budget_mib: int | None = None, progress=None, adaptive=False) -> list[int]:
     """Run `jobs`, at most `max_workers` at once; return their exit statuses in job order. With
     `stats` (a list), set each finished job's {'status', 'elapsed_s', 'peak_rss_kib', 'busy_s'} in
-    job order (None for a job that did not finish)."""
+    job order (None for a job that did not finish).
+    `adaptive`: periodically resize dispatch within max_workers for separately guarded jobs.
+    `progress`: optional text stream for live dispatch and completion events, independent
+    of the ordered output. Counts cover finished jobs, including failures.
+    `order`: the job indices in the order to start them (default: job order). `mem_budget_mib`:
+    a job starts only while the `mem_mib` requests of the running jobs and its own fit in it (one
+    job always runs). The first job in `order` that fits starts; jobs pass the first waiting one
+    at most `max_workers` times, then it is next (a large job is delayed, never starved).
+    A job with a `timeout_s` that runs longer is stopped (its process group: TERM, then KILL after
+    GRACE_SECONDS) and has the status TIMEOUT_STATUS, with a line on its stderr; the other jobs
+    go on."""
     sampler = None
     if stats is not None:
         sampler = _Sampler()
@@ -204,7 +284,12 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
     finished: dict[int, _Running] = {}
     selector = selectors.DefaultSelector()
     head = 0  # the first job whose output is not yet fully written
-    started = 0
+    pending = list(range(len(jobs))) if order is None else list(order)
+    if sorted(pending) != list(range(len(jobs))):
+        raise ValueError('order must be a permutation of the job indices')
+    reserved = 0  # MiB: the requests of the running jobs
+    dispatch_limit, next_sample = max_workers, 0.0
+    bypassed = 0  # jobs started past the first pending one since it became first
     received = []
 
     def on_signal(sig, _frame):
@@ -225,8 +310,26 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
         entry.spool.seek(0)
         entry.spool.truncate()
 
+    completed = failures = 0
+
+    def event(index, status=None):
+        nonlocal completed, failures, progress
+        if progress is None:
+            return
+        if status is not None:
+            completed += 1
+            failures += int(status != 0)
+        action = 'start' if status is None else ('ok' if status == 0 else f'FAILED exit={status}')
+        try:
+            print(f'{completed}/{len(jobs)} done, {failures} failed | {action} {jobs[index].name}',
+                  file=progress, flush=True)
+        except OSError:
+            # A lost observer must not leave the other process groups running unattended.
+            progress = None
+
     def start(index: int):
         job = jobs[index]
+        event(index)
         env = dict(job.env if job.env is not None else os.environ, AIR2LEAN_JOBS='1')
         try:
             process = subprocess.Popen(job.argv, cwd=job.cwd, env=env, stdin=subprocess.DEVNULL,
@@ -237,6 +340,7 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
             entry.spool.write(message)
             entry.chunks.append((2, len(message)))
             finished[index] = entry
+            event(index, entry.status)
             return
         entry = _Running(job, process, tempfile.TemporaryFile())
         running[index] = entry
@@ -246,13 +350,26 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
             os.set_blocking(pipe.fileno(), False)
             selector.register(pipe, selectors.EVENT_READ, (index, number))
 
+    def emit(index: int, entry: _Running, stream: int, data: bytes):
+        """One chunk of a running job: written now for the head job, kept for the others."""
+        if index == head:
+            write(stream, data)
+        else:
+            entry.spool.write(data)
+            entry.chunks.append((stream, len(data)))
+        if log_dir is not None:
+            _log(log_dir, entry.job.name, data)
+
+    def signal_group(entry: _Running, sig: int):
+        try:
+            os.killpg(entry.process.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
+
     def stop_all():
         for sig in (signal.SIGTERM, signal.SIGKILL):
             for entry in running.values():
-                try:
-                    os.killpg(entry.process.pid, sig)
-                except (ProcessLookupError, PermissionError):
-                    pass
+                signal_group(entry, sig)
             deadline = time.monotonic() + GRACE_SECONDS
             while time.monotonic() < deadline and any(e.process.poll() is None for e in running.values()):
                 time.sleep(0.05)
@@ -283,9 +400,23 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
                     entry = finished.get(index) or running[index]
                     replay(entry)
                 raise Interrupted(received[0])
-            while started < len(jobs) and len(running) < max_workers:
-                start(started)
-                started += 1
+            if adaptive and pending and time.monotonic() >= next_sample:
+                dispatch_limit = min(max_workers, build_workers(len(running)))
+                next_sample = time.monotonic() + SAMPLE_SECONDS
+            while pending and len(running) < dispatch_limit:
+                # The first pending job that fits; a later one passes the first at most
+                # max_workers times, then the first waits for room (it is not starved).
+                fits = [i for i in (pending if bypassed < max_workers else pending[:1])
+                        if mem_budget_mib is None or not running
+                        or reserved + (jobs[i].mem_mib or 0) <= mem_budget_mib]
+                if not fits:
+                    break
+                index = fits[0]
+                bypassed = 0 if index == pending[0] else bypassed + 1
+                pending.remove(index)
+                start(index)
+                if index in running:
+                    reserved += jobs[index].mem_mib or 0
             advance()
             if not running:
                 continue
@@ -301,17 +432,33 @@ def run(jobs: list[Job], max_workers: int, out=None, err=None, log_dir: Path | N
                     key.fileobj.close()
                     entry.open_streams -= 1
                     continue
-                if index == head:
-                    write(number, data)
-                else:
-                    entry.spool.write(data)
-                    entry.chunks.append((number, len(data)))
-                if log_dir is not None:
-                    _log(log_dir, entry.job.name, data)
+                emit(index, entry, number, data)
+            now = time.monotonic()
+            for index, entry in running.items():
+                limit = entry.job.timeout_s
+                if limit is None or entry.open_streams == 0:  # no limit, or it has just ended
+                    continue
+                if entry.stopped is None and now - entry.started >= limit:
+                    entry.stopped = now
+                    emit(index, entry, 2, f'par: {entry.job.name}: timed out after {limit:g} s\n'.encode())
+                    signal_group(entry, signal.SIGTERM)
+                elif entry.stopped is not None and now - entry.stopped >= GRACE_SECONDS:
+                    # A descendant in a session of its own survives the group and may hold the
+                    # pipes open: stop reading, so the job ends here.
+                    signal_group(entry, signal.SIGKILL)
+                    entry.process.kill()  # also when the group could not be signalled: `wait` must return
+                    for pipe in (entry.process.stdout, entry.process.stderr):
+                        if not pipe.closed:
+                            selector.unregister(pipe)
+                            pipe.close()
+                    entry.open_streams = 0
             for index in [i for i, e in running.items() if e.open_streams == 0]:
                 entry = running.pop(index)
-                entry.status = _status(entry.process.wait())
+                status = _status(entry.process.wait())
+                entry.status = status if entry.stopped is None else TIMEOUT_STATUS
                 finished[index] = entry
+                event(index, entry.status)
+                reserved -= entry.job.mem_mib or 0
                 if sampler:
                     stats[index] = {'status': entry.status, 'elapsed_s': round(time.monotonic() - entry.started, 1),
                                     **sampler.remove(entry.process.pid)}
@@ -344,10 +491,20 @@ def main(argv=None) -> int:
     parser.add_argument('--jobs', type=lambda v: positive_int(v, '--jobs'))
     parser.add_argument('--mem-mib', type=lambda v: positive_int(v, '--mem-mib'),
                         help='peak memory of one job (MiB): bounds the workers by the memory budget')
+    parser.add_argument('--timeout', type=lambda v: positive_int(v, '--timeout'), metavar='SECONDS',
+                        help=f'stop a job that runs longer; it fails with exit status {TIMEOUT_STATUS}')
     parser.add_argument('--log-dir', type=Path, help="also write each job's output to DIR/<item>.log")
+    parser.add_argument('--build-workers', action='store_true', help='print initial elastic build concurrency')
+    parser.add_argument('--build-ceiling', action='store_true', help='print maximum elastic build concurrency')
     parser.add_argument('--print-jobs', action='store_true', help='print the number of workers and exit')
     parser.add_argument('--count', type=int, help='with --print-jobs: the number of jobs')
     args = parser.parse_args(argv)
+    if args.build_ceiling:
+        print(build_ceiling())
+        return 0
+    if args.build_workers:
+        print(build_workers())
+        return 0
     if args.print_jobs:
         print(workers(args.jobs, args.mem_mib, args.count))
         return 0
@@ -357,7 +514,7 @@ def main(argv=None) -> int:
     template, items = command[:split], command[split + 1:]
     if not any('{}' in arg for arg in template):
         template = template + ['{}']
-    jobs = [Job(item, [arg.replace('{}', item) for arg in template]) for item in items]
+    jobs = [Job(item, [arg.replace('{}', item) for arg in template], timeout_s=args.timeout) for item in items]
     if not jobs:
         return 0
     names = [safe_name(job.name) for job in jobs]

@@ -1,35 +1,32 @@
 #!/usr/bin/env bash
-# L04 pointer-try lifetimes and native runs (README.md). Run in the serialized build queue.
-#   check.sh [--check]          translate air/<version>/ (0.14.1, 0.15.2, 0.16.0, 0.17.0), compare
-#                               with gen/<version>.lean, build it and run Lifetimes.lean
-#                               (kernel-checked sequential theorems, 32 scheduler oracles)
+# L04 pointer-try lifetimes and native runs (README.md). Lake builds the library TryLifetimes
+# (tests/roadmap/lakefile.toml; scripts/fixtures.py, run it under scripts/build-guard.py).
+#   check.sh [--check]          translate air/<version>/ and air-payloads/<version>/ (0.14.1,
+#                               0.15.2, 0.16.0, 0.17.1), compare with TryLifetimes/<version>/
+#                               Gen.lean and PayloadsGen.lean, check that each version's
+#                               Lifetimes.lean and Payloads.lean are the 0.17.1 ones with the
+#                               version renamed, build the library, audit the axioms and run each
+#                               version's `main`s (kernel-checked sequential theorems, 32 scheduler
+#                               oracles; the payload-shape runtime cases), then build each mutant
+#                               of mutations.py and require its module to fail
 #   check.sh --native VERSION   with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE): the tests of
-#                               try_pointers.zig, try_aliases.zig and try_lifetimes.zig for
-#                               x86_64-linux-musl, ReleaseSafe and Debug, in Docker linux/amd64
+#                               try_pointers.zig, try_aliases.zig, try_lifetimes.zig and
+#                               try_payloads.zig for x86_64-linux-musl, ReleaseSafe and Debug, in
+#                               Docker linux/amd64
 #                               (AIR2LEAN_X86_64_RUN overrides the runner; empty: the host)
-#   check.sh --export VERSION DIR   fresh AIR of try_lifetimes.zig (AIR2LEAN_ZIG_AIR)
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)
 cd "$repo_root"
 dir=tests/roadmap/try-pointers/lifetimes
-versions=(0.14.1 0.15.2 0.16.0 0.17.0)
+versions=(0.14.1 0.15.2 0.16.0 0.17.1)
 case "${1:---check}" in
-  --export)
-    [ "$#" -eq 3 ] || { echo 'usage: check.sh --export VERSION DIR' >&2; exit 2; }
-    : "${AIR2LEAN_ZIG_AIR:?set a patched Zig with the repository exporter}"
-    mkdir -p "$3"
-    [ -z "$(find "$3" -mindepth 1 -maxdepth 1 -print -quit)" ] || { echo "$3 must be empty" >&2; exit 1; }
-    ZIG_AIR_JSON_DIR="$(cd -- "$3" && pwd)" ZIG_AIR_JSON_FILTER=try_lifetimes. \
-      "$AIR2LEAN_ZIG_AIR" build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing \
-      -target x86_64-linux -mcpu=baseline "$dir/try_lifetimes.zig"
-    exit ;;
   --native)
     [ "$#" -eq 2 ] || { echo 'usage: check.sh --native VERSION' >&2; exit 2; }
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock Zig of that version}"
     work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-try-native.XXXXXX")
     trap 'rm -rf "$work"' EXIT
     for src in tests/roadmap/try-pointers/try_pointers.zig tests/roadmap/try-pointers/try_aliases.zig \
-        "$dir/try_lifetimes.zig"; do
+        "$dir/try_lifetimes.zig" "$dir/try_payloads.zig"; do
       for mode in ReleaseSafe Debug; do
         bin="$work/$(basename "$src" .zig)-$mode"
         "$AIR2LEAN_ZIG_NATIVE" test "$src" "-O$mode" -target x86_64-linux-musl --test-no-exec \
@@ -45,27 +42,57 @@ case "${1:---check}" in
     done
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check]' >&2; exit 2; } ;;
-  *) echo 'usage: check.sh [--check|--native VERSION|--export VERSION DIR]' >&2; exit 2 ;;
+  *) echo 'usage: check.sh [--check|--native VERSION]' >&2; exit 2 ;;
 esac
-python3 -B scripts/lean-deps.py --build "$dir"
+# air/<version>: try-pointers/exports.json, pinned by its exports.lock.json.
+python3 -B scripts/fixture-exports.py check try-pointers
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
-lean_cmd=(lake env lean)
-if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-try-lifetimes.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+modules=() mains=() theorems=()
 for v in "${versions[@]}"; do
-  w="$work/$v"
-  mkdir -p "$w/TryLifetimes"
-  "$translator" "$dir/air/$v" -o "$w/TryLifetimes/Gen.lean" --namespace TryLifetimes \
+  t="V${v//./_}"
+  # The retained translations are the fresh ones, byte for byte (Lake builds the retained files).
+  "$translator" "$dir/air/$v" -o "$work/$t.lean" --namespace "TryLifetimes.$t" \
     --prefix try_lifetimes.
-  cmp "$w/TryLifetimes/Gen.lean" "$dir/gen/$v.lean"
-  cp "$dir/Lifetimes.lean" "$w/"
-  LEAN_PATH="$w:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}" \
-    "${lean_cmd[@]}" -R "$w" -o "$w/TryLifetimes/Gen.olean" "$w/TryLifetimes/Gen.lean"
-  echo "$v: $(LEAN_PATH="$w:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}" \
-    "${lean_cmd[@]}" -R "$w" --run "$w/Lifetimes.lean")"
-  # Compiled and audited (axioms, sorry, kernel replay), not only run: it is indexed (F2).
-  python3 -B scripts/theorem_universe.py gate "$w/Lifetimes.lean" --root "$w" \
-    --lean-path "$w" --output-dir "$w/universe" --replay-cache "$work/replay-cache.json" > /dev/null
+  cmp "$work/$t.lean" "$dir/TryLifetimes/$t/Gen.lean"
+  "$translator" "$dir/air-payloads/$v" -o "$work/$t.payloads.lean" \
+    --namespace "TryLifetimes.$t.Payloads" --prefix try_payloads.
+  cmp "$work/$t.payloads.lean" "$dir/TryLifetimes/$t/PayloadsGen.lean"
+  # Every version's modules state the same theorems: the 0.17.1 ones, the version renamed.
+  for primary in Lifetimes Payloads; do
+    [ "$t" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
+      "$dir/TryLifetimes/V0_17_1/$primary.lean" --subst "V0_17_1=$t"
+  done
+  modules+=("TryLifetimes.$t.Lifetimes" "TryLifetimes.$t.Payloads")
+  mains+=("TryLifetimes.$t.Lifetimes:TryLifetimes.$t.Lifetimes.main"
+    "TryLifetimes.$t.Payloads:TryLifetimes.$t.PayloadRules.main")
+  theorems+=(--declaration "TryLifetimes.$t.Lifetimes.readDangling_illegal"
+    --declaration "TryLifetimes.$t.PayloadRules.cleanup64_owned"
+    --declaration "TryLifetimes.$t.PayloadRules.resetOnErrorPair_owned"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadBytes32_native"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadHalves64_native"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadBytes32_error"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadHalves64_error")
+done
+python3 -B scripts/fixtures.py build TryLifetimes
+# Compiled and audited (axioms, sorry, kernel replay), not only run: they are indexed (F2).
+python3 -B scripts/fixtures.py audit "${modules[@]}" "${theorems[@]}"
+python3 -B scripts/fixtures.py run "$work/out" "${mains[@]}"
+# Mutants of the payload at another element type (mutations.py): each translation builds, and
+# the kernel-checked native values of Payloads.lean fail on it (Payloads.lean alone).
+python3 -B "$dir/mutations.py" --self-test
+mapfile -t mutants < <(python3 -B "$dir/mutations.py" generate "$work/mutants")
+[ "${#mutants[@]}" -gt 0 ] || { echo 'mutations.py generated no mutant' >&2; exit 1; }
+for line in "${mutants[@]}"; do
+  read -r name module <<< "$line"
+  python3 -B scripts/fixtures.py mutant "try-lifetimes-$name" --src "$work/mutants/$name" \
+    --fails "$module"
+  python3 -B "$dir/mutations.py" kill "$name"
+done
+for v in "${versions[@]}"; do
+  t="V${v//./_}"
+  echo "$v: $(cat "$work/out/TryLifetimes.$t.Lifetimes.main.txt")"
+  echo "$v: $(cat "$work/out/TryLifetimes.$t.PayloadRules.main.txt")"
 done

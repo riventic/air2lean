@@ -58,7 +58,7 @@ class ValidateAir(unittest.TestCase):
         files = v.committed_air()
         self.assertGreater(len(files), 400)
         versions = {json.loads(p.read_text(encoding='utf-8'))['zig_version'] for p in files}
-        self.assertEqual(versions, {'0.14.1', '0.15.2', '0.16.0', '0.17.0'})
+        self.assertEqual(versions, {'0.14.1', '0.15.2', '0.16.0', '0.17.1'})
         cache = {}
         bad = {str(p): r for p in files if (r := v.validate_text(p.read_text(encoding='utf-8'), cache=cache))}
         self.assertEqual(bad, {})
@@ -124,6 +124,12 @@ class ValidateAir(unittest.TestCase):
     def test_constant_type_out_of_range(self):
         self.assertFinding(self.mutate(lambda d: find(d['body'], 3)['args'].__setitem__(1, {'ty': 99, 'val': '0'})),
                            'type reference 99')
+
+    def test_opaque_type(self):
+        entry = {'k': 'opaque', 'name': 'basic.Handle', 'module': 'root'}
+        self.assertEqual(findings(self.mutate(lambda d: d['types'].append(dict(entry)))), [])
+        self.assertFinding(self.mutate(lambda d: d['types'].append(dict(entry, abi_size=0))),
+                           'opaque type with a size or alignment')
 
     def test_cyclic_value_type(self):
         def change(d):

@@ -19,6 +19,21 @@ Outside the certificate fragment:
 * `floats.hypot2`: a parameter that is not an integer, bool, plain pointer or slice
 * `floats.isNan`: a parameter that is not an integer, bool, plain pointer or slice
 * `floats.lerp`: a parameter that is not an integer, bool, plain pointer or slice
+
+The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
+is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
+A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
+generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
+§Canonicalization lists); that binding is per function, and the program-level renaming
+stays trusted:
+
+* `floats.celsius` trusted-Canon: none
+* `floats.clamp` trusted-Canon: none
+* `floats.dot` trusted-Canon: none
+* `floats.fitness` trusted-Canon: none
+* `floats.hypot2` trusted-Canon: none
+* `floats.isNan` trusted-Canon: none
+* `floats.lerp` trusted-Canon: none
 -/
 
 end Floats.AirCert

@@ -55,15 +55,24 @@ theorem Holds.reblock_heap {m m' : Mem} {r rF : Res} {b : BlockId} {blk nb : Blo
     (hkeep : ∀ o c c', m.heap (b, o) = some c → m'.heap (b, o) = some c' → c'.byte = c.byte)
     (hdom : ∀ l, r.heap l ≠ none ↔ (l.1 = b ∧ m.heap l ≠ none ∧ m'.heap l = none)) :
     FHeap.Disjoint (reblockRes m m' b nb).heap rF.heap ∧
-      FMatch m' ((reblockRes m m' b nb).heap ∪ rF.heap) := by
+      SMatch m' ((reblockRes m m' b nb).heap ∪ rF.heap) (r.gh.add rF.gh).share := by
   have hget := blocks_set_get hb hbs
   have hb' : m'.blocks[b]? = some nb := by rw [hget]; simp
   have hoth : ∀ l : Loc, l.1 ≠ b → m'.heap l = m.heap l := fun ⟨x, o⟩ hx => by
     simp only [Mem.heap]; rw [hget x, if_neg hx]
   have hFlive : ∀ l fc, rF.heap l = some fc → m.heap l ≠ none := fun l fc h => by
     obtain ⟨c, hc, -⟩ := hh.swap.cellN h; rw [hc]; simp
-  have hold := hh.heap.1
-  refine ⟨fun l => ?_, ⟨fun l => ?_, fun l fc hfc => ?_⟩⟩
+  have hold := hh.heap.whole.1
+  -- a share is on a live byte that the resource does not hold
+  have hS : ∀ l, SCells (r.gh.add rF.gh).share l ≠ none → m.heap l ≠ none ∧ r.heap l = none ∧
+      rF.heap l = none := fun l hs => by
+    refine ⟨hh.heap.share_live hs, ?_⟩
+    rcases hh.heap.apart l with e | e
+    · exact Option.or_eq_none_iff.mp (by rwa [FHeap.union_apply] at e)
+    · exact absurd e hs
+  have hSn : ∀ l, m.heap l = none → SCells (r.gh.add rF.gh).share l = none := fun l hm =>
+    Classical.byContradiction fun hs => (hS l hs).1 hm
+  refine ⟨fun l => ?_, ⟨fun l => ?_, fun l fc hfc => ?_⟩, fun l => ?_, hh.heap.total⟩
   · -- disjoint
     by_cases hc : l.1 = b ∧ m.heap l = none
     · right
@@ -79,7 +88,7 @@ theorem Holds.reblock_heap {m m' : Mem} {r rF : Res} {b : BlockId} {blk nb : Blo
           cases e : rF.heap l with
           | none => rfl
           | some fc => exact absurd hm (hFlive _ _ e)
-        rw [if_pos ⟨hx, hm⟩, hFn]
+        rw [if_pos ⟨hx, hm⟩, hFn, hSn l hm, Option.or_none, Option.or_none]
         cases m'.heap l <;> rfl
       · rw [if_neg (fun h => hm h.2), Option.none_or]
         by_cases hm' : m'.heap l = none
@@ -88,10 +97,12 @@ theorem Holds.reblock_heap {m m' : Mem} {r rF : Res} {b : BlockId} {blk nb : Blo
             rcases hh.disj l with e | e
             · exact absurd e hr
             · exact e
-          rw [hm', hFn]; rfl
+          have hSl : SCells (r.gh.add rF.gh).share l = none :=
+            Classical.byContradiction fun hs => hr (hS l hs).2.1
+          rw [hm', hFn, hSl]; rfl
         · have hrn : r.heap l = none := Classical.byContradiction fun hc => hm' ((hdom l).mp hc).2.2
           have h1 := hold l
-          rw [FHeap.union_apply, hrn, Option.none_or] at h1
+          simp only [FHeap.union_apply, hrn, Option.none_or] at h1
           rw [← h1]
           obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp hm
           obtain ⟨c', hc'⟩ := Option.ne_none_iff_exists'.mp hm'
@@ -109,15 +120,38 @@ theorem Holds.reblock_heap {m m' : Mem} {r rF : Res} {b : BlockId} {blk nb : Blo
     · rw [if_neg (fun h => hx h.1), Option.none_or, hoth l hx]
       have hrn : r.heap l = none := Classical.byContradiction fun hc => hx ((hdom l).mp hc).1
       have h1 := hold l
-      rw [FHeap.union_apply, hrn, Option.none_or] at h1
+      simp only [FHeap.union_apply, hrn, Option.none_or] at h1
       exact h1
   · -- tags
     simp only [FHeap.union_apply, reblockRes] at hfc
+    rw [hsh]
     split at hfc
-    · cases e : m'.heap l with
-      | none => rw [e, Option.map_none, Option.none_or] at hfc; rw [hsh]; exact hh.tagF hfc
-      | some c => rw [e, Option.map_some, Option.some_or] at hfc; cases hfc; trivial
-    · rw [Option.none_or] at hfc; rw [hsh]; exact hh.tagF hfc
+    next hcb =>
+      cases e : m'.heap l with
+      | none =>
+        rw [e, Option.map_none, Option.none_or] at hfc
+        have hrn : r.heap l = none :=
+          Classical.byContradiction fun hc => ((hdom l).mp hc).2.1 hcb.2
+        exact hh.heap.whole.2 l fc (by simpa [FHeap.union_apply, hrn] using hfc)
+      | some c =>
+        rw [e, Option.map_some, Option.some_or, Option.some_or] at hfc; cases hfc; trivial
+    next =>
+      rw [Option.none_or] at hfc
+      cases e : r.heap l with
+      | none => exact hh.heap.whole.2 l fc (by simpa [FHeap.union_apply, e] using hfc)
+      | some fc₀ =>
+        have hFn : rF.heap l = none := (hh.disj l).resolve_left (by simp [e])
+        have hSl : SCells (r.gh.add rF.gh).share l = none :=
+          Classical.byContradiction fun hs => by simp [(hS l hs).2.1] at e
+        rw [hFn, hSl] at hfc; cases hfc
+  · -- no share on a byte that became live or that the frame holds
+    by_cases hc : l.1 = b ∧ m.heap l = none
+    · exact .inr (hSn l hc.2)
+    · rcases hh.heap.apart l with e | e
+      · left
+        rw [FHeap.union_apply, Option.or_eq_none_iff] at e
+        simp [reblockRes, hc, e.2]
+      · exact .inr e
 
 /-- **One block's extent changes under its full extent** (module doc): block `b` becomes `nb` at
 the same address with a kind of the same normal form, its live bytes keep their values, and the
@@ -148,7 +182,7 @@ theorem Holds.reblock {m m' : Mem} {r rF : Res} {b : BlockId} {blk nb : Block} {
     have := full_excl hok (b := b) (S := S) (K := K) (by simp [Ghost.exts, extOne])
     rwa [Ghost.ls_exts_add] at this
   obtain ⟨hdisj, hmatch⟩ := hh.reblock_heap hb hbs hsh ha hk hkeep hdom
-  refine ⟨hdisj, hmatch, Know.sub_none _,
+  refine ⟨hdisj, hmatch.reShare (Ghost.share_add₂ (by rw [hrg]; rfl) rfl), Know.sub_none _,
     hh.knowF.trans (KMono.set hb ha hc hbs fun hd => by
       obtain ⟨blk', hb', hl', -⟩ := hh.bauth (sep_comm hp)
       rw [hb] at hb'; cases hb'; rw [hl'] at hd; cases hd),
@@ -260,7 +294,7 @@ theorem Holds.grow {m m' : Mem} {r rF : Res} {b : BlockId} {blk nb : Block} {S :
     intro c; funext γ e p; simp [Ghost.ls, Ghost.add, Ghost.atExt]
   rw [ecb, els] at hvb
   obtain ⟨hz, hv', he⟩ := ECell.auth1_move (S' := nb.bytes.size) (K' := nb.kind) hvb.1
-  refine ⟨hdisj, hmatch, Know.sub_none _,
+  refine ⟨hdisj, hmatch.reShare (Ghost.share_add₂ (by rw [hrg]; rfl) rfl), Know.sub_none _,
     hh.knowF.trans (KMono.set hb ha hc hbs fun hd => by rw [hl0] at hd; cases hd), ?_⟩
   show GOk m' (Ghost.atExt b (ECell.auth1 nb.bytes.size nb.kind q)) rF.gh
   refine ⟨⟨⟨fun γ => ?_, fun x => ?_, hok.1.2.2.1.congr (by funext x y; simp) (by rw [els, els]),
@@ -436,7 +470,7 @@ theorem FTotalTriple.munmapTail' (os : Os.Target) {p : Ptr} {b : BlockId} {A S S
       blocks := m.blocks.set! b (Os.Unmap.apply blk (.tail (lo + k))) }
   obtain ⟨hh', hpost, hld⟩ := Holds.trim (m' := m')
     (hi := lo + k) hh hpre hb hl hsz hK hpb hoff (by omega) (by omega) (by omega) rfl rfl
-    ⟨rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl⟩
   have hs' : m'.FSeq := ⟨⟨singleThread_recordAt hs.1.single _ _ _ _⟩, hs.2.1, hld hs.2.2⟩
   exact ⟨(), _, _, hrun, hh'.retire hs'.2.1 _ _ _, hpost, Mem.FSeq.retire hs' _ _ _⟩
 
@@ -500,7 +534,7 @@ theorem FTotalTriple.munmapPrefix' (os : Os.Target) {p : Ptr} {b : BlockId} {A S
           exact ⟨by omega, by omega⟩
       · simp [hx])
     (MemAuth.Keep.shrink hb hl rfl rfl (Nat.le_refl _)
-      (by simp only [nb, hK, BlockKind.mappedLo_mapped]; omega) ⟨rfl, rfl, rfl⟩)
+      (by simp only [nb, hK, BlockKind.mappedLo_mapped]; omega) ⟨rfl, rfl, rfl, rfl⟩)
   have hpost := reblockRes_bext (m := m) (m' := m') (b := b) (nb := nb) fun o h' => by
     have := (hheap' o).mp h'; exact (hheap o).mpr ⟨by omega, this.2⟩
   rw [show nb.bytes.size = S from hsz] at hpost
@@ -597,7 +631,7 @@ theorem FTotalTriple.mremapGrow' (os : Os.Target) (hhas : os.hasMremap = true) {
       show nb.bytes.size ≤ blk.kind.mappedLo ∨ S = 0 ∨
         blk.addr + nb.bytes.size ≤ (m.stackOf t).base ∨
         (m.stackOf t).base + S ≤ blk.addr + blk.kind.mappedLo
-      rw [h3, hK, BlockKind.mappedLo_mapped]; omega) ⟨rfl, rfl, rfl⟩)
+      rw [h3, hK, BlockKind.mappedLo_mapped]; omega) ⟨rfl, rfl, rfl, rfl⟩)
   refine ⟨_, m₂, _, hrun, hh₂, sep_lift.mpr ⟨rfl, ⟨blk.addr, ?_⟩⟩,
     ⟨⟨Mem.SingleThread.forgetFrom (m := m₁) hs.1.single _ _⟩,
     hs.2.1, LDMono.grow (nb := nb) (lo := lo) (len := alignUp n os.pageSize) hb₁ hl rfl (by omega)
@@ -660,7 +694,7 @@ theorem FTotalTriple.mremapShrink' (os : Os.Target) (hhas : os.hasMremap = true)
     blocks := m.blocks.set! b { blk with bytes := blk.bytes.extract 0 (lo + newLen.toNat) } }
   obtain ⟨hh', hpost, hld⟩ := Holds.trim (m' := m')
     (hi := lo + newLen.toNat) hh hpre hb hl hsz hK rfl (by show ((lo + newLen.toNat : Nat) : Int).toNat = _; omega)
-    (by omega) hn hcut rfl rfl ⟨rfl, rfl, rfl⟩
+    (by omega) hn hcut rfl rfl ⟨rfl, rfl, rfl, rfl⟩
   have hs' : m'.FSeq := ⟨⟨singleThread_recordAt hs.1.single _ _ _ _⟩, hs.2.1, hld hs.2.2⟩
   exact ⟨_, _, _, hrun, hh'.retire hs'.2.1 _ _ _, sep_lift.mpr ⟨rfl, hpost⟩, Mem.FSeq.retire hs' _ _ _⟩
 
@@ -1117,7 +1151,7 @@ theorem FTotalTriple.mremapMoveC (os : Os.Target) (hhas : os.hasMremap = true) {
       have el : lo' = lo := by have := h2.2.1; rw [hs, hp0] at this; exact_mod_cast this.symm
       subst eb el
       exact sep_lift.mpr ⟨h1, b', A', lo', sep_lift.mpr ⟨h2, sep_assoc h⟩⟩
-    · refine (EUpd.drop (fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact fun _ _ => rfl⟩)).trans
+    · refine (EUpd.drop (fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩)).trans
         (EUpd.of_imp fun r h => ?_)
       simp only [nb, lo', if_neg hs, fmremapPost, fmremapPostC] at h ⊢
       obtain ⟨h1, h⟩ := sep_lift.mp (sep_assoc h)
@@ -1340,7 +1374,7 @@ theorem _root_.Zig.FStepIn.bumpAllocs {m : Mem} {hF : Heap} :
   size := rfl
   others _ _ := rfl
   mine := VClock.le_refl _
-  blocks := Nat.le_refl _
+  addrs := .of_blocks rfl
   nextMsg := Nat.le_refl _
   atomics := ⟨some, AMap.of_eq rfl rfl⟩
   fp e he := .inl ⟨e, he, .refl e⟩
@@ -1359,7 +1393,7 @@ theorem _root_.Zig.FStepIn.push {m : Mem} {hF : Heap} (x : Block) :
   size := rfl
   others _ _ := rfl
   mine := VClock.le_refl _
-  blocks := by simp
+  addrs := .of_push rfl
   nextMsg := Nat.le_refl _
   atomics := ⟨some, AMap.of_eq rfl rfl⟩
   fp e he := .inl ⟨e, he, .refl e⟩
@@ -1472,11 +1506,12 @@ theorem munmap (os : Os.Target) (s : Slice)
                 alignUp s.len.toNat os.pageSize) blk.bytes.size - s.ptr.off.toNat)
               omega
             rw [hnh] at hh'; cases hh'
-        refine ⟨((FStepIn.recordAt (m := m.noFp) hc.1 (FHeap.erase_disjoint hh.disj) hown' hbs
+        refine ⟨((FStepIn.recordAt (m := m.noFp) hc.1 (hh.erase_disj_owned) hown' hbs
             (fun _ ⟨blk', e1, e2⟩ => ?_)).trans
             (FStepIn.retire fun x h1 h2 =>
-              ((FHeap.erase_disjoint hh.disj) (b, x)).resolve_left (hown' x h1 h2))).trans
-            (FStepIn.setBlock (fun hK => ?_) hsz),
+              ((hh.erase_disj_owned) (b, x)).resolve_left (hown' x h1 h2))).trans
+            (FStepIn.setBlock (fun _ h => by cases hb.symm.trans h; cases u <;> rfl)
+              (fun hK => ?_) hsz),
           Mem.NoRevive.setBlock (m := m) hb rfl ?_ ?_ ?_⟩
         · rw [hb] at e1; cases e1; rw [hk] at e2; cases e2
         · cases u <;> simp [Os.Unmap.apply, hk] at hK
@@ -1504,18 +1539,18 @@ theorem mmap (os : Os.Target) (hint : Option Ptr) (len : BitVec 64) (prot flags 
   obtain ⟨_, m₃, h5, h6⟩ := Conc.Proto.MemM.bind_ok h4
   have e1 := Conc.Proto.MemM.set_ok h5
   subst e1
-  have hst : FStepIn rF.heap.erase m.noFp { m.noFp with allocs := m.noFp.allocs + 1 } :=
+  have hst : FStepIn rF.owned m.noFp { m.noFp with allocs := m.noFp.allocs + 1 } :=
     FStepIn.bumpAllocs
   split at h6
   · obtain ⟨-, rfl⟩ := Conc.Proto.MemM.pure_ok h6
-    exact ⟨hst, fun _ _ _ h => h⟩
+    exact ⟨hst.reads, fun _ _ _ h => h⟩
   · obtain ⟨_, m₄, h7, h8⟩ := Conc.Proto.MemM.bind_ok h6
     obtain ⟨rfl, rfl⟩ := Conc.Proto.MemM.get_ok h7
     obtain ⟨_, m₅, h9, h10⟩ := Conc.Proto.MemM.bind_ok h8
     obtain ⟨-, rfl⟩ := Conc.Proto.MemM.pure_ok h10
     have e2 := Conc.Proto.MemM.set_ok h9
     subst e2
-    exact ⟨hst.trans (FStepIn.push _), Mem.NoRevive.push rfl⟩
+    exact ⟨(hst.trans (FStepIn.push _)).reads, Mem.NoRevive.push rfl⟩
 
 /-- **The `mremap` shrink of bytes that `P` owns is local**: in every memory of `P` the request
 shrinks the mapping at `p`, and `P` owns the cut bytes (none for an empty cut, whose zero-length
@@ -1578,12 +1613,12 @@ theorem mremapShrink (os : Os.Target) (p : Ptr) (oldLen newLen : BitVec 64) (fla
         simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
         exact ⟨⟨⟨⟨e, by omega⟩, hlen⟩, by omega⟩, by omega⟩
       rw [hnh] at hh'; cases hh'
-    refine ⟨((FStepIn.recordAt (m := m.noFp) hc.1 (FHeap.erase_disjoint hh.disj) hin'
+    refine ⟨((FStepIn.recordAt (m := m.noFp) hc.1 (hh.erase_disj_owned) hin'
       (Array.getElem?_eq_some_iff.mp hb).1
         (fun _ ⟨blk', e1, e2⟩ => ?_)).trans
         (FStepIn.retire fun x h1 h2 =>
-          ((FHeap.erase_disjoint hh.disj) (b, x)).resolve_left (hin' x h1 h2))).trans
-        (FStepIn.setBlock (fun hK => ?_) hsz), ?_⟩
+          ((hh.erase_disj_owned) (b, x)).resolve_left (hin' x h1 h2))).trans
+        (FStepIn.setBlock (fun _ h => by cases hb.symm.trans h; rfl) (fun hK => ?_) hsz), ?_⟩
     · rw [hb] at e1; cases e1; rw [hk] at e2; cases e2
     · simp [hk] at hK
     exact Mem.NoRevive.setBlock (m := m) hb rfl (fun h => h)
@@ -1596,7 +1631,7 @@ theorem _root_.Zig.Mem.mremapGrown_step {m : Mem} {hF : Heap} {P : Nat} {b : Blo
     FStepIn hF m (m.mremapGrown P b blk lo n) ∧ m.RevivesOwned (m.mremapGrown P b blk lo n) := by
   refine ⟨(FStepIn.forgetFrom b blk.bytes.size fun blk' h => by
       rw [hb] at h; cases h; exact Nat.le_refl _).trans
-    (FStepIn.setBlock (m := m.forgetFrom b blk.bytes.size) (fun h => ⟨blk, hb, h⟩)
+    (FStepIn.setBlock_of (m := m.forgetFrom b blk.bytes.size) hb rfl id
       fun l _ e _ ⟨blk', h1, h2⟩ => by
         have h1' : m.blocks[b]? = some blk' := by rw [← e]; exact h1
         rw [hb] at h1'; cases h1'
@@ -1642,18 +1677,18 @@ theorem mremapGrow (os : Os.Target) (hhas : os.hasMremap = true) {b : BlockId} {
   · rw [hrun m hb, hrun m.noFp hb, e1, e2]
     split <;> (try split) <;> rfl
   · have hb₁ : ({ m with allocs := m.allocs + 1 } : Mem).blocks[b]? = some blk := hb
-    have hst₁ : FStepIn rF.heap.erase m { m with allocs := m.allocs + 1 } := FStepIn.bumpAllocs
+    have hst₁ : FStepIn rF.owned m { m with allocs := m.allocs + 1 } := FStepIn.bumpAllocs
     rw [hrun m hb] at e
     split at e
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-      exact ⟨hst₁, (Mem.NoRevive.refl m).revivesOwned⟩
+      exact ⟨hst₁.reads, (Mem.NoRevive.refl m).revivesOwned⟩
     split at e
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-      exact ⟨hst₁, (Mem.NoRevive.refl m).revivesOwned⟩
+      exact ⟨hst₁.reads, (Mem.NoRevive.refl m).revivesOwned⟩
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-      obtain ⟨hst₂, hrev₂⟩ := Mem.mremapGrown_step (hF := rF.heap.erase) (P := os.pageSize)
+      obtain ⟨hst₂, hrev₂⟩ := Mem.mremapGrown_step (hF := rF.owned) (P := os.pageSize)
         (n := newLen.toNat) hb₁ hl hK
-      exact ⟨hst₁.trans hst₂, hrev₂⟩
+      exact ⟨(hst₁.trans hst₂).reads, hrev₂⟩
 
 /-- **A growth of a whole mapping that `P` owns is local**, with or without `MAYMOVE`: in every
 memory of `P` the request grows the live mapping at `p`, and `P` owns its live bytes `[lo, S)`.
@@ -1707,21 +1742,21 @@ theorem mremapMove (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec
   · rw [hrun m hb hnr.2, hrun m.noFp hb hnr.1, e1, e2, e3, e4, e5, e6]
     split <;> (try split) <;> (try split) <;> rfl
   · have hb₁ : ({ m with allocs := m.allocs + 1 } : Mem).blocks[b]? = some blk := hb
-    have hst₁ : FStepIn rF.heap.erase m { m with allocs := m.allocs + 1 } := FStepIn.bumpAllocs
+    have hst₁ : FStepIn rF.owned m { m with allocs := m.allocs + 1 } := FStepIn.bumpAllocs
     rw [hrun m hb hnr.2] at e
     split at e
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-      exact ⟨hst₁, (Mem.NoRevive.refl m).revivesOwned⟩
+      exact ⟨hst₁.reads, (Mem.NoRevive.refl m).revivesOwned⟩
     split at e
     · split at e
       · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-        exact ⟨hst₁, (Mem.NoRevive.refl m).revivesOwned⟩
+        exact ⟨hst₁.reads, (Mem.NoRevive.refl m).revivesOwned⟩
       · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
         -- the move: the owned write of the old bytes, the end of the old block, the new block
         let mr := ({ m with allocs := m.allocs + 1 } : Mem).recordAt b lo (blk.bytes.size - lo) .write
         have hbr : mr.blocks[b]? = some blk := hb
-        have hrec : FStepIn rF.heap.erase { m with allocs := m.allocs + 1 } mr :=
-          FStepIn.recordAt hc.1 (FHeap.erase_disjoint hh.disj) hin' (Array.getElem?_eq_some_iff.mp hb).1
+        have hrec : FStepIn rF.owned { m with allocs := m.allocs + 1 } mr :=
+          FStepIn.recordAt hc.1 (hh.erase_disj_owned) hin' (Array.getElem?_eq_some_iff.mp hb).1
             fun _ ⟨blk', h1, h2⟩ => by
               have h1' : m.blocks[b]? = some blk' := h1
               rw [hb] at h1'; cases h1'; rw [hK] at h2; cases h2
@@ -1729,9 +1764,9 @@ theorem mremapMove (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec
           { bytes := blk.bytes.extract lo blk.bytes.size ++ mremapFill os.pageSize (blk.bytes.size - lo) n,
             align := os.pageSize, kind := .mapped 0, live := true, addr := mr.mapAddr os.pageSize n }
         let mk : Mem := { mr with blocks := mr.blocks.set! b { blk with live := false } }
-        have hpush : FStepIn rF.heap.erase mk (mr.mremapMoved os.pageSize b blk lo n) :=
+        have hpush : FStepIn rF.owned mk (mr.mremapMoved os.pageSize b blk lo n) :=
           FStepIn.push (m := mk) nnb
-        refine ⟨((hst₁.trans hrec).trans (FStepIn.kill hbr)).trans hpush, ?_⟩
+        refine ⟨(((hst₁.trans hrec).trans (FStepIn.kill hbr)).trans hpush).reads, ?_⟩
         have hk : mr.NoRevive mk := Mem.NoRevive.kill mr b blk
         have hn' : mk.NoRevive (mr.mremapMoved os.pageSize b blk lo n) := Mem.NoRevive.push rfl
         have : mr.NoRevive (mr.mremapMoved os.pageSize b blk lo n) :=
@@ -1739,11 +1774,11 @@ theorem mremapMove (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec
         exact Mem.NoRevive.revivesOwned this
     split at e
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-      exact ⟨hst₁, (Mem.NoRevive.refl m).revivesOwned⟩
+      exact ⟨hst₁.reads, (Mem.NoRevive.refl m).revivesOwned⟩
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-      obtain ⟨hst₂, hrev₂⟩ := Mem.mremapGrown_step (hF := rF.heap.erase) (P := os.pageSize)
+      obtain ⟨hst₂, hrev₂⟩ := Mem.mremapGrown_step (hF := rF.owned) (P := os.pageSize)
         (n := newLen.toNat) hb₁ hl hK
-      exact ⟨hst₁.trans hst₂, hrev₂⟩
+      exact ⟨(hst₁.trans hst₂).reads, hrev₂⟩
 
 /-- **The move or growth of a mapping of `S` bytes from offset `lo`** (provider form of
 `mremapMove`): the precondition owns its live bytes (`OwnsPtr`, which makes the block live) and

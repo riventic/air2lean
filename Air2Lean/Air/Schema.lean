@@ -102,7 +102,8 @@ def typeKeys : String → Option (List Key)
       opt "ptr_align" .nat, req "volatile" .bool, req "allowzero" .bool,
       req "address_space" .str, req "sentinel" .bool, opt "sentinel_byte" .str,
       req "host_size" .nat, opt "bit_offset" .nat, opt "vector_index" .lane]
-  | "array" => some [req "len" .nat, req "child" .nat, req "sentinel" .bool]
+  | "array" => some [req "len" .nat, req "child" .nat, req "sentinel" .bool,
+      opt "sentinel_value" .obj]
   | "vector" => some [req "len" .nat, req "child" .nat]
   | "optional" => some [req "child" .nat]
   | "error_union" => some [req "error" .nat, req "payload" .nat]
@@ -114,6 +115,7 @@ def typeKeys : String → Option (List Key)
       req "fields" .arr]
   | "union" => some [req "name" .str, moduleKey, req "layout" (.oneOf containerLayouts),
       opt "no_fields" .marker, opt "tag" .nat, opt "safety_tag" .nat, opt "fields" .arr]
+  | "opaque" => some [req "name" .str, moduleKey]
   | "other" => some [req "name" .str]
   | _ => none
 
@@ -246,7 +248,7 @@ where
     "shr_exact", "min", "max", "set_union_tag", "memset", "memset_safe", "memcpy", "memmove",
     "atomic_store_unordered", "atomic_store_monotonic", "atomic_store_release",
     "atomic_store_seq_cst",
-    -- Zig 0.17.0 only (`Compat.isNewBinOp`).
+    -- Zig 0.17.1 only (`Compat.isNewBinOp`).
     "div_ceil"]
   unTags : List String := ["is_null", "is_non_null", "is_err", "is_non_err", "ret", "ret_safe",
     "ret_load", "neg", "is_named_enum_value", "is_null_ptr", "is_non_null_ptr", "tag_name",
@@ -263,7 +265,7 @@ where
     "int_from_float", "int_from_float_safe", "float_from_int", "get_union_tag",
     "optional_payload_ptr", "optional_payload_ptr_set", "splat", "unwrap_errunion_payload_ptr",
     "unwrap_errunion_err_ptr", "errunion_payload_ptr_set",
-    -- Zig 0.17.0's renamed and split casts (`Compat.isNewTyOp`; `Canon.tagAliases017`).
+    -- Zig 0.17.1's renamed and split casts (`Compat.isNewTyOp`; `Canon.tagAliases017`).
     "bit_cast", "bit_cast_safe", "int_cast", "int_cast_safe", "ptr_cast", "ptr_from_int",
     "int_from_ptr", "error_cast", "error_from_int", "int_from_error", "union_from_enum",
     "array_to_vector"]
@@ -359,6 +361,7 @@ def checkType (path : String) (j : Json) : Except String Unit := do
   let some keys := typeKeys k | throw s!"{path}: unknown type kind '{k}'"
   checkKeys path (layoutKeys ++ keys) j
   for f in (← items path j "fields") do checkKeys s!"{path} field" (fieldKeys k) f
+  if let some s := child? j "sentinel_value" then checkRef s!"{path} sentinel_value" s
   for e in (← items path j "errors") do
     unless Shape.str.accepts e do throw s!"{path}: errors must be strings"
 

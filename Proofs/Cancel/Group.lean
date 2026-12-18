@@ -47,9 +47,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Cancel.Group
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Threads/Disjoint.lean`).
-attribute [local irreducible] Proto.WP
-
 /-! ## Words -/
 
 theorem enc_u32 (v : BitVec 32) : (Enc.encode v).size = 4 := LawfulEnc.size_encode v
@@ -186,7 +183,7 @@ keeps the groups. -/
 theorem inv_keep {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m)
     (hb : m'.blocks = m.blocks) (ha : m'.atomics = m.atomics) (ht : m'.threads = m.threads)
     (hc : m'.clocks = m.clocks) (hf : m'.footprint = m.footprint) (hg : m'.groups = m.groups)
-    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl⟩) :
+    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl, rfl⟩) :
     Inv G m' := by
   have hown : ownOf G m' = ownOf G m := by funext u; simp only [ownOf, joinedB_congr ht]
   refine ⟨hown ▸ hi.own.keep hb ha ht hc hf hx, hi.task, ?_, ?_⟩
@@ -487,7 +484,7 @@ theorem inv_main {G : ThreadId → Gh} {m m' : Mem} {ph ph' : MPh} {r : Res} {W 
     {g : Ptr} (hi : Inv G m) (hg : G 0 = .main ph r W g) (hb : m'.blocks = m.blocks)
     (ha : m'.atomics = m.atomics) (ht : m'.threads = m.threads) (hc : m'.clocks = m.clocks)
     (hf : m'.footprint = m.footprint) (hs : Shape W g (upd G 0 (.main ph' r W g)) m' ph')
-    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl⟩) :
+    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl, rfl⟩) :
     Inv (upd G 0 (.main ph' r W g)) m' := by
   have hown : ownOf (upd G 0 (.main ph' r W g)) m' = ownOf G m := by
     funext u
@@ -676,6 +673,11 @@ theorem main_spec (n : Nat) :
     have := hi₉.own.disj (u := 0) (v := 1) (by rw [hsz₉]; decide) (by rw [hsz₉]; decide) (by decide)
     rwa [hown0, hown1] at this
   have ho₁₀ := FOwned.join (hi₉.own.current 0) (by rw [hsz₉]; decide) (show (1 : ThreadId) ≠ 0 by decide) hj
+    -- the task's part is its two words (`Words.A`), without read shares: the join gathers none
+    fun l => .inr (by
+      rw [hown1]
+      exact (FAssn.Unshared.sep (.sep (.up _) (.bext _ _ _)) (.sep (.up _) (.bext _ _ _)) :
+        FAssn.Unshared (Words.A _ _ _)) rT hTA l)
   obtain ⟨rec, -, -, hm₁₀⟩ := Proto.join_eq hj
   rw [hown0, hown1] at ho₁₀
   have hc₁₀ : m₁₀.current = 0 := by rw [hm₁₀]
@@ -714,15 +716,16 @@ theorem main_spec (n : Nat) :
     (by rw [hs₁₅.threads, hs₁₄.threads, hs₁₃.threads, hs₁₂.threads, ht₁₀]; decide)
     hq₁₅ fun _ m₁₆ r₁₆ _ _ ho₁₆ hq₁₆ hs₁₆ => ?_)
   have he : r₁₆.heap = FHeap.empty := hq₁₆.1
-  refine WP.pure' ⟨hout, ho₁₆.heap_empty (fun u _ => ?_) (fheap_empty_mem)⟩
+  refine WP.pure' ⟨hout, ho₁₆.heap_empty (fun u _ => ?_) (Res.owned_eq_empty fheap_empty_mem)⟩
   by_cases h0 : u = 0
-  · subst h0; rw [upd_self]; exact he
+  · subst h0; rw [upd_self]; exact Res.owned_eq_empty he (by rw [hq₁₆.2.2]; rfl)
   · simp only [upd_upd]
     rw [upd_ne _ _ h0]
     by_cases h1 : u = 1
-    · subst h1; rw [upd_self]
+    · subst h1; rw [upd_self]; exact Res.owned_eq_empty rfl
     · rw [upd_ne _ _ h1]
       simp [ownOf, hn₉ u (by unfold ThreadId at *; omega), Gh.res]
+      exact Res.owned_eq_empty rfl
 
 /-! ## The results -/
 

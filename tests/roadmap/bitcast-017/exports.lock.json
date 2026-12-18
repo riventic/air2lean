@@ -1,0 +1,22 @@
+{
+  "air_sha256": {
+    "air/0.17.1/bitcast017.boolsToInt.json": "ed71ae6878a60e2dac2a6b7b3671400c58c9bc95288748102686ca86b2b81d83",
+    "air/0.17.1/bitcast017.bytesToInt.json": "1b17051d73190b328824f20697509443440beed7bcc3f4b58dd84696c95b0712",
+    "air/0.17.1/bitcast017.enumToSigned.json": "440f86440a4872d657cb6f8904a7fff2a88beb59136b5ab4a2970ea990ea280f",
+    "air/0.17.1/bitcast017.intToEnum.json": "b38a34fad0024f18833462c98c5b41834deb4d2b15eca24f33071ea660f2a670",
+    "air/0.17.1/bitcast017.intToPadded.json": "6b7beabdd2c8bf6782b12a6c7a0cdf79ee420df88ece7f95ac9bbf64440a669e",
+    "air/0.17.1/bitcast017.intToVec.json": "8517124da88447aed344ce2687a6b1a0e88f22ac330758360c22c7240a2905cb",
+    "air/0.17.1/bitcast017.packedToBits.json": "a943c0b589e5ca43a059ec6c72e540979361d3147bf364c52fa523a1f27bd7c5",
+    "air/0.17.1/bitcast017.paddedToInt.json": "0c2aa74a1e9960b8f21279d95efe02b8f5caf853675e532f1d5d9526850bc270",
+    "air/0.17.1/bitcast017.vecToArray.json": "224c78b56c1223d2c88fd4a3ee341dfdad2ec273e9313855a38e081e3c7b4fd0",
+    "air/0.17.1/bitcast017.vecToInt.json": "afe959e9881de2643d97b44595d554bca50f57ec8c3e19537ed1b38e2914a6f0"
+  },
+  "compilers": {
+    "0.17.1": "590faf47ce50d9659db504b405dd6616bc545e96c6956765949f30b5ebf0c2b1"
+  },
+  "manifest_sha256": "841c6c054d92428f56aa6acfa9c748dd78d9db1fc2f81fc73b3e29bc62293653",
+  "schema": 1,
+  "sources_sha256": {
+    "bitcast017.zig": "ae9bd4be61a07999483bedf14693a76e62c9bc4400a4b95afd88d70d92e963c9"
+  }
+}

@@ -6,14 +6,17 @@ The translator retains every field of the Zig argument tuple in source order. Em
 
 `ThreadTuples/Proofs.lean` kernel-checks the actual generated dispatcher for zero and four-field captures, plus the full captured target passed to `Tgt.spawnInit` (generated for programs with an empty or multi-field capture). A protocol records the captured tuple and the child private heap. Its fork theorems use `Owned.fork` with an explicit disjoint split of the parent's heap. The mixed-worker grant separates both ordinary output cells; the atomic-worker grant transfers its ordinary output and requires its private heap to be disjoint from the shared atomic resource. Sharing an atomic pointer requires a global invariant; capturing a pointer alone supplies no exclusive permission. The proofs introduce no additional axioms.
 
-The generated `Tgt.captures` classifies every captured field from its AIR type. Here the classes are `[.value, .ptr out, .value, .ptr other]` for `mixedWorker` and `[.ptr out, .ptr shared, .value, .value]` for `atomicWorker`. `ownedProtocol mode` requires each child's private heap to satisfy the generated per-argument obligation `Capture.grant mode target.captures` (`ZigLean/Conc/Transfer.lean`). `atomic_spawn` covers a value + pointer + atomic tuple: the output cell is handed over (`Transfer.owned`), the atomic is `Transfer.shared` and disjoint from the child, and the copied values add nothing. `mixed_spawn` hands over two disjoint output cells. `worker_join` regains the joined child's whole part. Two negative theorems show that, when a pointer's mode is `owned`, the obligation cannot be discharged if the caller does not own that pointer's region. Marking a pointer `shared` hands the child no cells. Any access through that pointer must then be justified by the global invariant. `reused_output_rejected` covers an output cell already held by another thread, and `unowned_output_rejected` covers a parent with an empty part.
+The generated `Tgt.captures` classifies every captured field from its AIR type. Here the classes are `[.value, .ptr out, .value, .ptr other]` for `mixedWorker` and `[.ptr out, .ptr shared, .value, .value]` for `atomicWorker`. `ownedProtocol mode` requires each child's private heap to satisfy the generated per-argument obligation `FCapture.grant mode target.captures` (`ZigLean/Sep/Full/ThreadSpawn.lean`). `atomic_spawn` covers a value + pointer + atomic tuple: the output cell is handed over (`FTransfer.owned`), the atomic is `FTransfer.shared` and disjoint from the child, and the copied values add nothing. `mixed_spawn` hands over two disjoint output cells. `worker_join` regains the joined child's whole part. Two negative theorems show that, when a pointer's mode is `owned`, the obligation cannot be discharged if the caller does not own that pointer's region. Marking a pointer `shared` hands the child no cells. Any access through that pointer must then be justified by the global invariant. `reused_output_rejected` covers an output cell already held by another thread, and `unowned_output_rejected` covers a parent with an empty part.
 
 `Pipeline.lean` exercises all three spawn boundaries (`Thread.spawn`, `Io.Group.async`, `Io.Group.concurrent`) with zero, one, and four arguments; rejects wrong arity, an incompatible middle field, a non-tuple capture, and unsupported worker results; and checks const/alignment qualification across different local AIR type tables. It emits and kernel-checks the legacy scalar constructor without the new alias, three ordered fields, a nested tuple retained as one argument, and two independently converted pure-worker slices. A mutation swaps the second and third fields of a same-width tuple. The worker performs checked subtraction of the second and third arguments, so the mutation changes its error behavior even though the worker result is discarded; the dispatcher equality must stop proving.
 
 ## Qualification and provenance
 
-`provenance.json` records the twelve required AIR roots, their hashes, inspected std Thread
-source hashes, and the declared Zig 0.16.0 export profile. The checked source SHA-256 is
+`provenance.json` records the twelve required AIR roots, their hashes for each exported Zig
+version (`air/0.17.1`, `air/0.16.0`), inspected std Thread source hashes, and the declared export
+profile. Both exports translate to the same body, the retained `ThreadTuples/Gen.lean`;
+`check.sh` checks the proofs, runtime schedules and fallible-policy schedules against each
+version's fresh translation. The checked source SHA-256 is
 `77ecd985ecaf82efa54412941189af7b1eaed6e5338a90b1bc4eb20363336a9d`.
 The export command uses `-target x86_64-linux -mcpu=baseline -OReleaseSafe
 -fno-error-tracing`. The checked AIR is schema 12 and carries the exported
@@ -44,8 +47,8 @@ which of the two occurred. Both follow from the missing await.
 The native test runs the failing path with `std.Io.Threaded` `concurrent_limit = .nothing`. It
 exercises the failure exit natively; it cannot itself detect a late write to a freed frame.
 
-The inspected Zig 0.14.1, 0.15.2 and 0.16.0 std `Thread.zig` implementations copy the entire
-generic `Args` into child storage and invoke `@call(.auto, f, args)`. Zig 0.16 `Io.Group`
+The inspected Zig 0.14.1, 0.15.2, 0.16.0 and 0.17.1 std `Thread.zig` implementations copy the
+entire generic `Args` into child storage and invoke `@call(.auto, f, args)`. Zig 0.16 and 0.17 `Io.Group`
 converts the capture to `std.meta.ArgsTuple`, copies the context by value, and calls the
 worker with that tuple. AIR fields supply logical argument order; translation does not
 assume tuple byte offsets or host layout. Source inspection alone does not qualify live
@@ -116,8 +119,8 @@ This is partial C01 qualification of the accepted spawn boundaries and their exp
 ownership obligations. Capturing an ordinary pointer grants no ownership; the fork proof
 requires disjoint child heaps, while shared atomics require a global invariant. The generated
 per-argument obligation decomposes only top-level pointer and slice fields. Aggregates that
-embed pointers are `other`, and a protocol built on `Capture.grant` cannot discharge them.
-A protocol may still use `Tgt.spawnInit` directly; `Capture.grant` does not force a client
+embed pointers are `other`, and a protocol built on `FCapture.grant` cannot discharge them.
+A protocol may still use `Tgt.spawnInit` directly; `FCapture.grant` does not force a client
 to use it. Sixteen
 schedules are finite samples, and the kernel ownership proofs do not establish general
 lifecycle behavior or native weak-memory adequacy. No detached-thread, TLS, or foreign-memory

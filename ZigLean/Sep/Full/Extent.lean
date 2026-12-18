@@ -407,9 +407,11 @@ theorem GOk.ext1 {m : Mem} {L : Ghost} (hL : ∀ x, L.extent x = ECell.unit) {b 
     (by rw [← eb]; exact ht b)
   have ecl : ((L.add (Ghost.atExt b c')).add gF).cl = ((L.add (Ghost.atExt b c)).add gF).cl := by
     funext x y; simp
+  have edev : ((L.add (Ghost.atExt b c')).add gF).dev = ((L.add (Ghost.atExt b c)).add gF).dev := by
+    funext D; simp [Ghost.add, Ghost.atExt]
   refine ⟨⟨⟨by rw [eled]; exact hv, fun x => ?_, hcv.1.congr ecl eep, by simpa using hcv.2⟩, N, fun γ hγ =>
     ⟨by rw [eled]; exact (hN γ hγ).1, fun x e k => ?_, by rw [eled]; exact (hN γ hγ).2.2⟩⟩, fun x => ?_,
-    hcf.congr ecl, by simpa using hma⟩
+    hcf.congr ecl, by rw [edev]; simpa using hma⟩
   · rw [eep]
     by_cases e : x = b
     · subst e; rw [eb]; exact ⟨hb.1, hb.2.1⟩
@@ -472,10 +474,11 @@ variable {P P' P'' R : FAssn}
 
 /-- A ghost update (`Upd`) is an update in every memory: it keeps the extent claims. -/
 theorem of_upd (hu : Upd P P') : EUpd P P' := fun m r rF hh hp _ => by
-  obtain ⟨r', hp', e, k, x, xc, xa, hg, ht⟩ := hu r hp rF.gh hh.ghost.1
-  exact ⟨r', ⟨by rw [e]; exact hh.disj, by rw [e]; exact hh.heap, by rw [k]; exact hh.know,
+  obtain ⟨r', hp', e, k, x, xc, xa, xs, xd, hg, ht⟩ := hu r hp rF.gh hh.ghost.1
+  exact ⟨r', ⟨by rw [e]; exact hh.disj, by rw [e]; exact hh.heap.reShare (Ghost.share_add₂ xs rfl),
+    by rw [k]; exact hh.know,
     hh.knowF, ⟨hg, ht m hh.ghost.2.1, hh.ghost.2.2.1.congr (by funext x y; simp [xc]),
-      by simpa [xa] using hh.ghost.2.2.2⟩⟩, hp'⟩
+      MemAuth.congrGh (by simp [xa]) (by funext D; simp [xd]) hh.ghost.2.2.2⟩⟩, hp'⟩
 
 /-- Ghost resources (anything that owns no bytes, no knowledge and no stack token: extent claims,
 ledger tokens, epoch tokens, credits) can be dropped. -/
@@ -486,11 +489,12 @@ theorem drop {K : FAssn}
   obtain ⟨e1, e2, ha⟩ := hK _ hk
   obtain ⟨hd, hm, hkn, hkF, hg⟩ := hh
   simp only [e1, e2, FHeap.union_empty, Know.union_none] at hd hm hkn
+  rw [ha.share_add] at hm
   exact ⟨r₁, ⟨hd, hm, hkn, hkF, GOk.mono hg ha⟩, hp⟩
 
 /-- A part of an epoch token can be dropped (`EUpd.drop`). -/
 theorem dropEp {γ e : Nat} {q : Frac} : EUpd (P ⋆ epTok γ e q) P :=
-  drop fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact fun _ _ => rfl⟩
+  drop fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩
 
 /-- The same affine ghost disposal with the discarded resource on the left. -/
 theorem dropL {K : FAssn}
@@ -751,7 +755,7 @@ theorem Holds.bshare {t : STag} {m : Mem} {r rF : Res} {R : FAssn} (hh : Holds m
 /-! ### Parts of a separating conjunction -/
 
 /-- `X` is one of the separated parts of `P`: every resource of `P` splits into one of `X` and a
-rest. The `within` tactic finds `X` in the separating conjunctions of `P`. -/
+rest. `fsym_entail` closes such a goal: it finds `X` in the separating conjunctions of `P`. -/
 def Within (X P : FAssn) : Prop := ∀ r, P r → ∃ R : FAssn, (X ⋆ R) r
 
 theorem Within.refl (X : FAssn) : Within X X := fun _ h => ⟨emp, sep_emp.mpr h⟩
@@ -769,17 +773,6 @@ theorem Within.trans {X Y P : FAssn} (h₁ : Within X Y) (h₂ : Within Y P) : W
   obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := h
   obtain ⟨R', h'⟩ := h₁ r₁ h1
   exact ⟨R' ⋆ R, sep_assoc ⟨r₁, r₂, hd, rfl, h', h2⟩⟩
-
-/-- `within`: prove `Within X P` by finding `X` among the separated parts of `P`. Definitions
-are unfolded to find the separating conjunctions; a part matches `X` up to reducible unfolding
-(state `X` with the same definitions as `P`'s parts). -/
-syntax "within" : tactic
-macro_rules
-  | `(tactic| within) =>
-    `(tactic| first
-      | with_reducible exact Within.refl _
-      | (apply Within.sepL; within)
-      | (apply Within.sepR; within))
 
 /-- **A held share gives a live block**, for a share among the parts of the resource
 (`Holds.bshare`). -/

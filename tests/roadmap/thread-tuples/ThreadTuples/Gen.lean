@@ -13,31 +13,10 @@ instance : Zig.Enc atomic_Value_u32 where
   encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
   decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
 
-structure atomic_Value___anyopaque where
-  raw : Option (Zig.Ptr)
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc atomic_Value___anyopaque where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
-
 structure Thread_SpawnConfig where
   stack_size : BitVec 64
   allocator : Option (Zig.Allocator)
   deriving Repr, Inhabited, DecidableEq
-
-structure Io_Group where
-  token : atomic_Value___anyopaque
-  state : BitVec 64
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc Io_Group where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.token), (8, Zig.Enc.encode v.state)]
-  decode bs := do pure { token := ← Zig.Enc.decodeAt bs 0, state := ← Zig.Enc.decodeAt bs 8 }
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
@@ -57,7 +36,7 @@ abbrev Tgt.spawnInit {γ : Type} (P : Zig.Conc.Proto Tgt γ) (target : Tgt) (gho
 
 /-- Each captured field in source order. A value is copied and carries no ownership;
 a pointer or slice copies only its identity, so a spawn proof must hand over or share its
-region (`Zig.Conc.Capture.grant`). An `other` field's obligation cannot be discharged. -/
+region (`Zig.Full.FCapture.grant`). An `other` field's obligation cannot be discharged. -/
 def Tgt.captures : Tgt → List Zig.Conc.Capture
   | .atomicWorker (capture0, capture1, _, _) => [.ptr capture0, .ptr capture1, .value, .value]
   | .copyWorker (capture0, _, _, _) => [.ptr capture0, .value, .value, .value]
@@ -79,6 +58,8 @@ def atomic_Value_u32_init (p0 : BitVec 32) : Zig.Result (atomic_Value_u32) := do
   match e with
   | .ret v => pure v
 
+attribute [zig_run] atomic_Value_u32_init
+
 structure ZeroWorker_u8_runLocals where
   deriving Inhabited
 
@@ -90,6 +71,8 @@ def ZeroWorker_u8_run  : Zig.Result (Unit) := do
     pure .ret) : Zig.M ZeroWorker_u8_runLocals ZeroWorker_u8_runExit).run' (default : ZeroWorker_u8_runLocals)
   match e with
   | .ret => pure ()
+
+attribute [zig_run] ZeroWorker_u8_run
 
 structure atomicWorkerLocals where
   deriving Inhabited
@@ -112,6 +95,8 @@ def atomicWorker (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 32) (p3 : BitVec 32)
   match e with
   | .ret => pure ()
   | _ => throw .panic
+
+attribute [zig_run] atomicWorker
 
 structure atomicSharedLocals where
   shared : Zig.Ptr
@@ -176,6 +161,8 @@ def atomicShared (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.E
   | .ret v => pure v
   | _ => throw .panic
 
+attribute [zig_run] atomicShared
+
 structure copyWorkerLocals where
   deriving Inhabited
 
@@ -193,6 +180,8 @@ def copyWorker (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : BitVec 32) (p3 : BitVec 32)
     pure .ret) : Zig.MM copyWorkerLocals copyWorkerExit).run' (default : copyWorkerLocals)
   match e with
   | .ret => pure ()
+
+attribute [zig_run] copyWorker
 
 structure copiedLocals where
   snapshot : BitVec 32
@@ -229,6 +218,8 @@ def copied (p0 : BitVec 32) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (E
   match e with
   | .ret v => pure v
 
+attribute [zig_run] copied
+
 structure zeroWorkerLocals where
   deriving Inhabited
 
@@ -240,6 +231,8 @@ def zeroWorker  : Zig.Result (Unit) := do
     pure .ret) : Zig.M zeroWorkerLocals zeroWorkerExit).run' (default : zeroWorkerLocals)
   match e with
   | .ret => pure ()
+
+attribute [zig_run] zeroWorker
 
 structure emptyLocals where
   deriving Inhabited
@@ -262,6 +255,8 @@ def empty  : Zig.ConcM Tgt (Except Zig.ErrName (Unit)) := do
   match e with
   | .ret v => pure v
 
+attribute [zig_run] empty
+
 structure genericEmptyLocals where
   deriving Inhabited
 
@@ -283,6 +278,8 @@ def genericEmpty  : Zig.ConcM Tgt (Except Zig.ErrName (Unit)) := do
   match e with
   | .ret v => pure v
 
+attribute [zig_run] genericEmpty
+
 structure mixedWorkerLocals where
   deriving Inhabited
 
@@ -302,6 +299,8 @@ def mixedWorker (p0 : BitVec 32) (p1 : Zig.Ptr) (p2 : BitVec 32) (p3 : Zig.Ptr) 
     pure .ret) : Zig.MM mixedWorkerLocals mixedWorkerExit).run' (default : mixedWorkerLocals)
   match e with
   | .ret => pure ()
+
+attribute [zig_run] mixedWorker
 
 structure groupMixedLocals where
   out : Zig.Ptr
@@ -323,7 +322,7 @@ def groupMixed (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (
     let i5 ← pure (← get).other
     Zig.store (α := BitVec 32) 4 i5 (0 : BitVec 32)
     let i7 ← pure (← get).group
-    Zig.store (α := Io_Group) 8 i7 ({ token := ({ raw := none } : atomic_Value___anyopaque), state := (0 : BitVec 64) } : Io_Group)
+    Zig.store (α := Zig.IoGroup) 8 i7 Zig.IoGroup.init
     let _i9 ← Zig.groupAsyncWithPolicyC .available i7 p0 (Tgt.zeroWorker ()) ((fun a => (do discard (Zig.ConcM.liftMem (StateT.lift (zeroWorker))) : Zig.ConcM Tgt Unit)) ())
     let i10 ← pure (p1, i3, p2, i5)
     let _i11 ← Zig.groupAsyncWithPolicyC .available i7 p0 (Tgt.mixedWorker i10) ((fun a => (do let (capture0, capture1, capture2, capture3) := a; discard (Zig.ConcM.liftMem (mixedWorker capture0 capture1 capture2 capture3)) : Zig.ConcM Tgt Unit)) i10)
@@ -357,6 +356,8 @@ def groupMixed (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (
   Zig.free s7
   match e with
   | .ret v => pure v
+
+attribute [zig_run] groupMixed
 
 structure mixedLocals where
   out : Zig.Ptr
@@ -395,6 +396,8 @@ def mixed (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName 
   match e with
   | .ret v => pure v
 
+attribute [zig_run] mixed
+
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .atomicWorker a =>
@@ -408,5 +411,7 @@ def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .mixedWorker a =>
     let (capture0, capture1, capture2, capture3) := a
     discard (Zig.ConcM.liftMem (mixedWorker capture0 capture1 capture2 capture3))
+
+attribute [zig_run] dispatch
 
 end ThreadTuples

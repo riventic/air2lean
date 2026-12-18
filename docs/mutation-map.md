@@ -43,8 +43,9 @@ python3 scripts/mutation-map.py check --json   # problems, per-category mutants,
 row lacks evidence, a `scripts/mutate.sh` or `mutants.py` mutation is mapped to no ID, or one of
 the six categories has no mutant anywhere. It prints the mutants per category and one `gap` line
 per incomplete row that lacks negative tests, mutants or a declared category. Classification
-comes from ROADMAP.md, so promoting a row to `complete` fails until its evidence is mapped. The
-checker reads text only; it does not show that a mutant is killed.
+comes from ROADMAP.md, so promoting a row to `complete` fails until its evidence is mapped. Every
+designated mutant outside `mutants.py` must also have a recorded kill (below); a `complete` row
+may not rely on a mutant whose kill is `unrecorded`.
 
 ## Python-side mutants
 
@@ -60,10 +61,17 @@ optimize mode (`scripts/build-modes.py`), automation limits classified as counte
 (`scripts/counterexample.py`), evidence from a CI job on another host
 (`scripts/target-matrix.py`), hidden compiled-mode source gaps and unmapped runtime modules
 (`scripts/premises.py`), and pull-request runs, masked failures and ledger entries without a
-reviewed revision in release records (`scripts/release-record.py`), Lean errors or
-open obligations hidden by the verification-condition report (`scripts/vc-report.py`), untyped
+reviewed revision in release records (`scripts/release-record.py`), untyped
 host differences and unpinned model exclusions in differential accounting (`scripts/diff-report.py`),
-and a dropped asm fault-condition premise (`scripts/claims.py`). Each one replaces one exact anchor, compiles the result under the
+and a dropped asm fault-condition premise (`scripts/claims.py`), the perf-budget gate
+(`scripts/perf-budgets.py`), safe publication (`scripts/safe-output.py`), upgrade qualification records
+(`scripts/qualify-upgrade.py`), schedule-cap accounting (`scripts/diff-report.py`), the AIR validator
+and trust report (`scripts/validate-air.py`, `scripts/trust-report.py`), the ABI probe
+(`scripts/abi-probe.py`), the Q01 generator's type checker and evaluator
+(`tests/roadmap/fuzz/zig_gen.py`), the native/wasm32 relation (`scripts/wasm-correspondence.py`)
+the C front-end record (`tests/roadmap/c-frontend/run.py`) and the fail-closed gates of fast math
+(F03: the `*_optimized` rejection rows of `scripts/coverage.py`, the tested sources of
+`scripts/build-modes.py`). Each one replaces one exact anchor, compiles the result under the
 script's own path, swaps it into the loaded regression test module and runs only the named
 killing tests. The control (unmutated) must pass those tests. The mutant is killed only by an
 assertion failure. A test error such as a crash does not count.
@@ -75,26 +83,87 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/mutation-map/test_mutation_map.p
 ```
 
 All three run in CI ("Mutation map and Python-side mutants"). The other Lean/Zig mutants the
-map names (`tests/roadmap/*/check.sh`, `mutations.py`) stay in their own gates.
+map names (`tests/roadmap/*/check.sh`, `mutations.py`) stay in their own gates, which report
+their kills to the ledger below.
 
-## Kill evidence for `scripts/mutate.sh`
+## Lean-side fixture mutants
 
-`assurance/mutation-kills.json` records, for each `scripts/mutate.sh` mutation, the regression
-that killed it: `{"kind": "diff", "target": "<example>"}` (the differential test of that example
-reported a mismatch or an eligible count change) or `{"kind": "proof", "target": "<module>"}`
-(`lake build <module>` failed with a Lean error, possibly in a dependency such as
-`ZigLean.Conc.Lemmas`), plus `block_sha256`, the hash of the mutation's text in `mutate.sh`.
-`check` fails when a designated `mutate.sh` mutant has no recorded kill, the killing example or
-module does not exist, the hash differs (the mutation was edited after its kill was recorded),
-or the ledger names a mutation that is gone. A survivor can never be recorded.
+A fixture whose check elaborates retained Lean (`tests/roadmap/{pointer-width,futures,env-boundaries}/mutations.py`)
+builds one mutated copy of its translation (or of its scripted client instance) per mutant below the
+check's work directory and runs the fixture's own proofs or runtime schedules on it. `scripts/lean_mutant.py`
+holds the shared steps: `edit` (each anchor occurs exactly once), `build_gen` (an invalid mutant aborts the
+run) and `reject`, which accepts a kill only when Lean fails, every error lies in the checked file and each
+declaration the mutant must break contains an error; a runtime mutant is killed only by the named `require`
+message. A mutant that passes or fails for another reason aborts the check: a survivor is a finding.
+The seeded mutants of the generated loop invariants (`tests/roadmap/loop-tactics/<fixture>/mutants.json`,
+P09) follow the same rule in `tests/roadmap/loop-tactics/invgen_mutants.py`: the mutated `Inv.lean`
+must elaborate and the proof must fail inside the mutant's named theorems.
+
+Four more runners report kills of mutants that are not edits of a retained translation:
+
+- `tests/roadmap/packed-casts/check.sh` (L07): each line of `expected/wrong.txt` is the result of a
+  wrong model of a cast. Put in place of the model's line of that name, it must fail the comparison
+  with the retained native observation. The mutant's name is the line's name and its map entry's
+  `anchor` is the line.
+- `tests/roadmap/air-semantics/test_lean.py` (V01, V02): the named one-operator changes of the AIR
+  a committed certificate embeds (`MUTATIONS`), each rejected in its function's theorem; a guessed
+  motive order of a recursive clique; and the wrong canonical functions of `CanonBinding.lean`
+  (`BINDING_MUTANTS`), which the native bindings must not bind.
+- `tests/roadmap/air-semantics/mutations.py` (V01, V02): mutants of the translator's own sources,
+  each applied in a check tree (`scripts/check-tree.py`), where the mutated module must still build.
+  `sem`: one changed arm of the interpreter `Air2Lean/Sem.lean` per mutant, over every family of
+  arms (arithmetic in each overflow mode, division, bit and boolean operations, comparisons,
+  casts, optionals and error unions, memory, control flow, calls). `SemArms.lean`, which states
+  the meaning of each instruction kind on concrete inputs, must fail the checks the mutant names;
+  for the arms a committed certificate exercises, `Proofs/<Ex>/AirCert.lean` must also fail in the
+  named theorems. `canon`: one mutant per Canon rewrite without a preservation theorem, which
+  drops the condition that makes the rewrite meaning-preserving; `CanonRewrites.lean` holds a raw
+  function per rewrite on which that condition decides the result.
+- `tests/roadmap/sc-order/mutations.py` (C10): mutants of the SC floors of
+  `ZigLean/Mem/Thread.lean` (`MODEL_MUTANTS`: the mutated module's text is elaborated together
+  with `Sc.lean`), of `Sc.lean`'s two oracles (the sequentially consistent interleavings and the
+  axiomatic RC11 oracle) and of its observation check. A mutant is killed by a failing named
+  `#guard`, or by a wrong observation (`BAD_OBSERVATIONS`) that it accepts and the unmutated check
+  rejects.
+
+A research row has mutants only for code that exists. Where a row is a design without an
+implementation (C13, F02), or the mutants cover only part of it (C10, F03, V01, V02), the entry's
+`note` says so and names the mutants that are due with the implementation.
+
+## Kill evidence
+
+`assurance/mutation-kills.json` records, for each `scripts/mutate.sh` mutation and each
+designated fixture mutant, the regression that killed it: `{"kind": "diff", "target":
+"<example>"}` (the differential test of that example reported a mismatch or an eligible count
+change), `{"kind": "proof", "target": "<module>"}` (`lake build <module>` failed with a Lean
+error, possibly in a dependency such as `ZigLean.Conc.Lemmas`), or `{"kind": "check", "target":
+"<path>"}` (a `tests/` or `scripts/` file that a `.github/workflows/*.yml` step names, so a
+hyphenated fixture such as `tests/roadmap/big-endian/check.sh` can be the killer), plus
+`block_sha256`. A `mutate.sh` mutation's key is its label and its hash covers the mutation's text
+in `mutate.sh`; a fixture mutant's key is `<path>#<name>` (the map entry's path and name) and its
+hash covers the whole file at `path`. `check` fails when a designated mutant has no recorded
+kill, the killing example, module or check does not exist (or the check is run by no workflow),
+the hash differs (the mutant's file was edited after its kill was recorded), or the ledger names
+a mutant that is no longer designated. A survivor can never be recorded. A mutant no CI check
+runs may carry `{"unrecorded": reason, block_sha256}` (for example the patch-only
+`tests/roadmap/resize-remap/mutations.py`): `check` lists it as a gap, and a `complete` row
+relying on it fails.
+
+Fixture runners report a kill only after their own classification: `scripts/mutation_kill_log.py`
+(`killed(path, names, check)` from Python, or `python3 -B scripts/mutation_kill_log.py --check
+CHECK MUTANT_FILE NAME...` after a check that must reject the mutants, for example a Lean file of
+`fail_if_success` mutants) appends `<path>#<name> killed check <check>` to
+`AIR2LEAN_MUTATION_KILL_LOG` and does nothing when it is unset.
 
 ```sh
 AIR2LEAN_MUTATION_KILL_LOG=kills.log scripts/mutate.sh        # also per shard (heavy)
+AIR2LEAN_MUTATION_KILL_LOG=focused.log scripts/mutate.sh --only au  # one label and its controls, without shard settings
 python3 scripts/mutation-map.py kills record --log kills.log  # merge killed mutations into the ledger
 python3 scripts/mutation-map.py kills verify --log kills.log  # fail unless each was killed by the recorded regression
 ```
 
-`mutate.sh` appends one line per mutation it runs (`<label> killed|survived diff|proof <target>`).
+`mutate.sh` appends one line per mutation it runs (`<label> killed|survived diff|proof <target>`);
+running a fixture's CI check with the variable set appends its fixture kills the same way.
 `record` refuses a log with a survivor; the CI mutation shards run `verify` on their own log, so a
 mutant that survives or is killed by something else than the recorded regression fails the job.
 `mutate.sh` aborts as a setup failure, never reporting "killed" or "survived", when a mutation

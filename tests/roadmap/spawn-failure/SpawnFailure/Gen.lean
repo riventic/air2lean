@@ -6,31 +6,10 @@ import ZigLean
 
 namespace SpawnFailure
 
-structure atomic_Value___anyopaque where
-  raw : Option (Zig.Ptr)
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc atomic_Value___anyopaque where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
-
 structure Thread_SpawnConfig where
   stack_size : BitVec 64
   allocator : Option (Zig.Allocator)
   deriving Repr, Inhabited, DecidableEq
-
-structure Io_Group where
-  token : atomic_Value___anyopaque
-  state : BitVec 64
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc Io_Group where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.token), (8, Zig.Enc.encode v.state)]
-  decode bs := do pure { token := ← Zig.Enc.decodeAt bs 0, state := ← Zig.Enc.decodeAt bs 8 }
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
@@ -46,7 +25,7 @@ abbrev Tgt.spawnInit {γ : Type} (P : Zig.Conc.Proto Tgt γ) (target : Tgt) (gho
 
 /-- Each captured field in source order. A value is copied and carries no ownership;
 a pointer or slice copies only its identity, so a spawn proof must hand over or share its
-region (`Zig.Conc.Capture.grant`). An `other` field's obligation cannot be discharged. -/
+region (`Zig.Full.FCapture.grant`). An `other` field's obligation cannot be discharged. -/
 def Tgt.captures : Tgt → List Zig.Conc.Capture
   | .writeWorker (capture0, _) => [.ptr capture0, .value]
 
@@ -62,6 +41,8 @@ def writeWorker (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
     pure .ret) : Zig.MM writeWorkerLocals writeWorkerExit).run' (default : writeWorkerLocals)
   match e with
   | .ret => pure ()
+
+attribute [zig_run] writeWorker
 
 structure groupAsyncLocals where
   out : Zig.Ptr
@@ -79,7 +60,7 @@ def groupAsync (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrNam
     let i2 ← pure (← get).out
     Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (← get).group
-    Zig.store (α := Io_Group) 8 i4 ({ token := ({ raw := none } : atomic_Value___anyopaque), state := (0 : BitVec 64) } : Io_Group)
+    Zig.store (α := Zig.IoGroup) 8 i4 Zig.IoGroup.init
     let i6 ← pure (i2, p1)
     let _i7 ← Zig.groupAsyncWithPolicyC .fallible i4 p0 (Tgt.writeWorker i6) ((fun a => (do let (capture0, capture1) := a; discard (Zig.ConcM.liftMem (writeWorker capture0 capture1)) : Zig.ConcM Tgt Unit)) i6)
     let i8 ← Zig.groupAwaitC i4 p0
@@ -98,6 +79,8 @@ def groupAsync (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrNam
   match e with
   | .ret v => pure v
 
+attribute [zig_run] groupAsync
+
 structure groupConcurrentLocals where
   out : Zig.Ptr
   group : Zig.Ptr
@@ -114,7 +97,7 @@ def groupConcurrent (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.E
     let i2 ← pure (← get).out
     Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (← get).group
-    Zig.store (α := Io_Group) 8 i4 ({ token := ({ raw := none } : atomic_Value___anyopaque), state := (0 : BitVec 64) } : Io_Group)
+    Zig.store (α := Zig.IoGroup) 8 i4 Zig.IoGroup.init
     let i6 ← pure (i2, p1)
     let i7 ← Zig.groupConcurrentWithPolicyC .fallible i4 p0 (Tgt.writeWorker i6)
     match i7 with
@@ -142,6 +125,8 @@ def groupConcurrent (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.E
   Zig.free s2
   match e with
   | .ret v => pure v
+
+attribute [zig_run] groupConcurrent
 
 structure threadCatchLocals where
   out : Zig.Ptr
@@ -176,6 +161,8 @@ def threadCatch (p0 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   match e with
   | .ret v => pure v
   | _ => throw .panic
+
+attribute [zig_run] threadCatch
 
 structure threadPairLocals where
   left : Zig.Ptr
@@ -225,10 +212,14 @@ def threadPair (p0 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32))
   match e with
   | .ret v => pure v
 
+attribute [zig_run] threadPair
+
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .writeWorker a =>
     let (capture0, capture1) := a
     discard (Zig.ConcM.liftMem (writeWorker capture0 capture1))
+
+attribute [zig_run] dispatch
 
 end SpawnFailure

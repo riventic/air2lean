@@ -10,19 +10,21 @@ import ZigLean.Sep.Full.ThreadOwned
 
 **One form for memory steps.** The walk sees a concurrent body in normal form: a memory step of
 generated code (`(callMC x).run s`, `(liftM x).run s`, `(callRC x).run s`, `liftR`) is
-`ConcM.liftMem x >>= fun a => pure (a, s)` (`fsym_norm`, `CNorm.run_*`), and consecutive steps are
-one `ConcM.liftMem` (`liftMem_bind`). So every rule for a memory step, of the library or of a
-protocol (`fsym [r]`), is stated on `ConcM.liftMem x` with a post over the step's value `a`; a
-rule stated on the step form (`WP.liftM_fowned`, `WP.callMC_ptrProject`, …: hand proofs) never
-applies. Stops (atomics, `sync`, `spawn`, `join`) keep their step form (`WP.spawnC`, the lock
-rules `wp_casOn`, …): their definitions are not unfolded in a `WP` walk.
+`ConcM.liftMem x >>= fun a => pure (a, s)` (`fsym_norm`, `CNorm.run_*`), and a sequence of
+steps under one `callMC` is one `ConcM.liftMem` per step (`liftMem_bind`). So every rule for a
+memory step, of the library or of a protocol (`fsym [r]`), is stated on `ConcM.liftMem x` with a
+post over the step's value `a`; a rule stated on the step form (`WP.liftM_fowned`,
+`WP.callMC_ptrProject`, …: hand proofs) never applies. Stops (atomics, `sync`, `spawn`, `join`)
+keep their step form (`WP.spawnC`, the lock rules `wp_casOn`, …): their definitions are not
+unfolded in a `WP` walk.
 
 - **`MemM` segments** of a thread that owns its part (`FOwned`): `WP.liftMem_fowned` (a
   partial thread triple, for a protocol with `Proto.Partial`) and `WP.liftMem_fownedT` (a total
   one, for every protocol). The segment's triple is walked by the thread backend, its post
   inferred.
-- **Steps without a stop**: `WP.liftMem_liftR` (a pure function's result; the checked `+`/`-`
-  that do not overflow by `WP.liftMem_add`/`_sub`, their values as facts), `WP.liftMem_pure` (a
+- **Steps without a stop**: `WP.liftMem_liftR` (a pure function's result; the checked `+`/`-`/`*`
+  that do not overflow by `WP.liftMem_add`/`_sub`/`_mul`, their values as facts),
+  `WP.liftMem_checkIndex` (a bounds check of an index in range), `WP.liftMem_pure` (a
   step whose run a protocol lemma gives: a field pointer of a shared object, `fsym
   [WP.liftMem_pure h]`).
 - **Stops**: `spawn` and `join` (`WP.spawnC`, `WP.joinC`): the thread's ghost value at the stop
@@ -108,6 +110,24 @@ theorem WP.liftMem_sub {w : Nat} {a b : BitVec w} {safe : Bool}
       Q G m n :=
   WP.liftMem_pure (by rw [Auto.sub_ok hle]; rfl) rfl (h _ (Auto.sub_val hle))
 
+/-- **A checked unsigned `*` that does not overflow** (as `WP.liftMem_add`): its value as a
+fact. -/
+theorem WP.liftMem_mul {w : Nat} {a b : BitVec w} {safe : Bool}
+    {Q : BitVec w → (ThreadId → γ) → Mem → Nat → Prop}
+    (hlt : a.toNat * b.toNat < 2 ^ w)
+    (h : ∀ r : BitVec w, r.toNat = a.toNat * b.toNat → Q r G m n) :
+    P.WP t (ConcM.liftMem (StateT.lift (Zig.mul false a b safe) : MemM (BitVec w)) :
+      ConcM Tgt (BitVec w)) Q G m n :=
+  WP.liftMem_pure (by rw [Auto.mul_ok hlt]; rfl) rfl
+    (h _ (by rw [BitVec.toNat_mul, Nat.mod_eq_of_lt hlt]))
+
+/-- **The item bounds check** (`checkIndex`, `slice_elem_ptr`/`ptr_elem_ptr`) of an index below
+the length (as `checkIndex_of` of a thread's walk): no stop, no error, the memory as it is. -/
+theorem WP.liftMem_checkIndex {w : Nat} {len i : BitVec w}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (hlt : i.toNat < len.toNat) (h : Q () G m n) :
+    P.WP t (ConcM.liftMem (checkIndex len i) : ConcM Tgt Unit) Q G m n :=
+  WP.liftMem_pure (by rw [checkIndex_of_lt hlt]; rfl) rfl h
+
 /-! ## The facts of a step's run (`@[fsym_run]`)
 
 A segment's rule gives the continuation the step's run (`(x.run m).run = some (.ok (a, m'))`);
@@ -185,6 +205,18 @@ retain the zero-divisor error, and signed overflow uses the runtime's existing p
   obtain ⟨b, blk, o, -, -, -, rfl⟩ := load_ok h
   exact hc.readAt _ _ _ _ _
 
+/-- `free` keeps the clocks: what happened before a step still happened before the next after a
+thread frees a block (e.g. a waiter's stack block, `FEvent.Synced.of_clocks`). -/
+@[fsym_run] theorem free_clocks {m m' : Mem} {q : Ptr} {x : Unit}
+    (h : ((free q).run m).run = some (.ok (x, m'))) : m'.clocks = m.clocks := by
+  obtain ⟨_, _, _, _, rfl⟩ := free_ok h
+  rfl
+
+/-- A pure step (`StateT.lift` of a `Result`, a `debug_assert`) keeps the clocks. -/
+@[fsym_run] theorem lift_clocks {α : Type} {x : Result α} {a : α} {m m' : Mem}
+    (h : ((StateT.lift x : MemM α).run m).run = some (.ok (a, m'))) : m'.clocks = m.clocks := by
+  rw [(MemM.lift_ok h).2]
+
 /-- A field pointer leaves the memory as it is. -/
 @[fsym_run] theorem ptrProject_runFacts {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr}
     (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) : m' = m := by
@@ -193,15 +225,41 @@ retain the zero-divisor error, and signed overflow uses the runtime's existing p
   · simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at h; exact h.2.symm
   · simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run] at h
 
+/-- `WP.spawnC` with the new thread's ghost value chosen after the fork: the fork's result is a
+function of the memory, so a ghost value per result is one ghost value for the step (a start
+value exists for the case of no result). A protocol whose start values carry what the parent
+splits off at the fork (`Proto.init` with a part) states the split per fork result. -/
+theorem WP.spawnC_after {tgt : Tgt} {s : σ}
+    {Q : Except ErrName ThreadId × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (∃ g₀, P.init tgt g₀) ∧ ∀ child m',
+        (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
+        ∃ g₀, P.init tgt g₀ ∧ Q (.ok child, s) (upd G₁ child g₀) m' k)
+    (hsf : P.spawnFails = false := by rfl)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
+  refine WP.spawnC (fun k hk => ?_) hsf hcost
+  obtain ⟨g, hi, hc⟩ := h k hk
+  refine ⟨g, hi, fun G₁ m₁ hg hi₁ => ?_⟩
+  obtain ⟨⟨g₁, hg₁⟩, hk'⟩ := hc G₁ m₁ hg hi₁
+  match hf : (Thread.fork.run { m₁ with current := t }).run with
+  | some (.ok (child, m')) =>
+    obtain ⟨g₀, hg₀, hq⟩ := hk' child m' hf
+    exact ⟨g₀, hg₀, fun c m'' hf' => by cases hf'; exact hq⟩
+  | some (.error _) => exact ⟨g₁, hg₁, fun _ _ hf' => by cases hf'⟩
+  | none => exact ⟨g₁, hg₁, fun _ _ hf' => by cases hf'⟩
+
 -- (after the general pure step: tried first, they leave facts instead of a run's equation)
 attribute [fsym] WP.liftMem_liftR
-attribute [fsym] WP.liftMem_add WP.liftMem_sub
+attribute [fsym] WP.liftMem_add WP.liftMem_sub WP.liftMem_mul WP.liftMem_checkIndex
 
 -- the total forms first: the rules are tried last-registered first, so a partial protocol
 -- takes the partial triple (no termination needed) and a turn-counting one the total triple
 attribute [fsym] WP.liftMem_fownedT
 attribute [fsym] WP.liftMem_fowned
-attribute [fsym] WP.spawnC WP.joinC
+-- the spawn with the new thread's start value per fork result (`WP.spawnC_after`): a start value
+-- that the parent's split at the fork determines comes from the facts of that fork
+attribute [fsym] WP.spawnC_after WP.joinC
 
 end Proto
 end Conc

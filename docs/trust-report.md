@@ -22,6 +22,7 @@ premise, checker or test, or a check whose test CI does not run.
 | JSON decode and schema/profile validation | `unverified-assumption` | TRU-02, PRF-02 | — |
 | Canonicalization (reference validation, copy forwarding, renumbering) | `unverified-assumption` | TRU-02 | — |
 | Debug definition-ID mapping of reified normalized AIR | `kernel-checked` | TRU-01, SEM-06, SEM-01, SEM-02, SEM-03, TRU-04 | `scripts/assumptions.sh` / `tests/roadmap/gen-integrity/test_certification.py` |
+| Instruction-ID renumbering of reified normalized AIR | `kernel-checked` | TRU-01, SEM-06, SEM-01, SEM-02, SEM-03, TRU-04 | `Air2Lean/CanonCertificate.lean` / `tests/roadmap/air-semantics/test_cli.py`<br>`scripts/assumptions.sh` / `tests/roadmap/gen-integrity/test_certification.py`<br>`Air2Lean/CanonCertificate.lean` / `tests/roadmap/air-semantics/CanonBinding.lean` |
 | Per-version tag normalization | `unverified-assumption` | TRU-02 | — |
 | Whole-program checker | `unverified-assumption` | TRU-02, PRF-01, PRF-02 | — |
 | Lean emitter (Gen.lean) | `unverified-assumption` | TRU-02 | — |
@@ -30,6 +31,7 @@ premise, checker or test, or a check whose test CI does not run.
 | Theorems over generated modules and the ZigLean library | `kernel-checked` | TRU-01, TRU-04 | `scripts/assumptions.sh` / `tests/roadmap/assurance/test_policy.py`<br>`scripts/theorem_universe.py` / `tests/roadmap/theorem-universe/test_universe.py`<br>`scripts/premises.py` / `tests/roadmap/premises/test_premises.py` |
 | Lean kernel and toolchain | `unverified-assumption` | TRU-01 | — |
 | Native backend, linker, OS and hardware | `unverified-assumption` | TRU-03, PRF-02 | — |
+| Artifact publication (staged file, fsync, atomic rename or no-clobber link) | `unverified-assumption` | TRU-06 | — |
 
 ## kernel-checked
 
@@ -37,9 +39,20 @@ premise, checker or test, or a check whose test CI does not run.
 
 One generic theorem proves that mapping only debug definition IDs in any reified normalized Func preserves the complete Sem.execFunc result for every same arbitrary oracle, argument list and start memory. The equality is vacuous when both executions are stuck, including outside Sem's fragment or with unresolved references; it does not establish defined execution or semantic-fragment coverage. The generic theorem is kernel-checked once at ordinary Lean limits and freshly replayed by the independent checker. Actual per-case structural native comparisons are binding evidence under TRU-02, not repeated kernel proofs. CanonCertificate.lean, Canon.lean as a whole, Raw/snapshot binding, decoding, normalization, serialization and the remaining rewrites retain TRU-02.
 
-- Components: `Air2Lean/CanonSem.lean`
+- Components: `Air2Lean/CanonSem.lean`, `Air2Lean/SemRewrite.lean`
 - Premises: [TRU-01](premises.md#tru-01), [SEM-06](premises.md#sem-06), [SEM-01](premises.md#sem-01), [SEM-02](premises.md#sem-02), [SEM-03](premises.md#sem-03), [TRU-04](premises.md#tru-04)
 - Check: generic debug-ID erasure and full execution equality, exact generic-module artifact binding and fresh independent kernel replay; native per-case comparisons are separate TRU-02 evidence: `scripts/assumptions.sh`, tested by `tests/roadmap/gen-integrity/test_certification.py` (CI: `python3 -I -B scripts/gen-integrity.py certify`, `python3 -I -B tests/roadmap/gen-integrity/test_certification.py`)
+- Further evidence (not a check of this stage): `tests/roadmap/air-semantics/RenumberOracle.lean`, `docs/air-semantics.md`
+
+### Instruction-ID renumbering of reified normalized AIR
+
+One generic theorem (Renumber.execFunc_rename) proves that renaming every instruction ID, operand and branch target of any reified normalized Func by any injective map preserves the complete Sem.execFunc result for every argument list, start memory and oracle that keeps the register-cell contract Oracle.CellFree; the program's own run and runOn keep it (run_cellFree, runOn_cellFree). The equality is vacuous when both executions are stuck. The kernel checks it in the translator build (it is imported by CanonCertificate). Per-function native comparisons (CanonCertificate.renumberBound: the canonical Func equals the decoded renumber input renamed by Renumber.zipRen of the zipped instruction IDs, with distinct targets, so the map is injective by Renumber.zipRen_inj) are binding evidence under TRU-02; where one fails, renumber stays in the function's trusted-Canon line. The binding is per function inside the canonical program. The program-level part is kernel-checked: RenumberProgram.run_renumber (with runOn_renumber and the shared SemRewrite.run_map) proves that run of a program whose every function is renamed by an injective map equals run of the original program; the local memory, sync and callee facts behind the tick policies (memoryFunctions, concFunctions, callGroups) are proved renaming-invariant (usesMemoryLocally_ren, syncLocally_ren, callees_ren, calleesOf_ren).
+
+- Components: `Air2Lean/Renumber.lean`, `Air2Lean/RenumberProgram.lean`, `Air2Lean/SemRewrite.lean`
+- Premises: [TRU-01](premises.md#tru-01), [SEM-06](premises.md#sem-06), [SEM-01](premises.md#sem-01), [SEM-02](premises.md#sem-02), [SEM-03](premises.md#sem-03), [TRU-04](premises.md#tru-04)
+- Check: generic renaming theorem kernel-checked in the translator build; the certificate report omits renumber exactly where the native binding holds: `Air2Lean/CanonCertificate.lean`, tested by `tests/roadmap/air-semantics/test_cli.py` (CI: `python3 -I -B tests/roadmap/air-semantics/test_cli.py`, `lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean`)
+- Check: exact generic-module artifact binding and fresh independent kernel replay of Renumber with its theorem roots (together with CanonSem): `scripts/assumptions.sh`, tested by `tests/roadmap/gen-integrity/test_certification.py` (CI: `python3 -I -B scripts/gen-integrity.py certify`, `python3 -I -B tests/roadmap/gen-integrity/test_certification.py`)
+- Check: causal controls: an injective renaming binds; a collapsed ID, a changed operand or changed metadata keeps renumber trusted: `Air2Lean/CanonCertificate.lean`, tested by `tests/roadmap/air-semantics/CanonBinding.lean` (CI: `python3 -I -B tests/roadmap/air-semantics/test_lean.py`)
 - Further evidence (not a check of this stage): `tests/roadmap/air-semantics/RenumberOracle.lean`, `docs/air-semantics.md`
 
 ### Theorems over generated modules and the ZigLean library
@@ -94,7 +107,7 @@ Decoding is unproved Lean code. Its rejection policy (V05) is regression-tested;
 
 ### Canonicalization (reference validation, copy forwarding, renumbering)
 
-The Raw pipeline's connection to normalized snapshots, live-ID and operand renumbering, reference validation, copy forwarding and the other rewrites remain unproved (V02 research). The separate debug-ID stage certifies only the stated mapping of reified Func values. Complete structural native comparisons bind actual before/after snapshots to that map as evidence, not a kernel proof of Raw, decoding, normalization or serialization.
+The Raw pipeline's connection to normalized snapshots, reference validation, copy forwarding and the other rewrites remain unproved (V02 research). The separate debug-ID and renumbering stages certify only their stated maps of reified Func values. Complete structural native comparisons bind actual before/after snapshots to those maps as evidence, not a kernel proof of Raw, decoding, normalization or serialization; where the renumbering comparison fails, `renumber` stays trusted.
 
 - Components: `Air2Lean/Air/Canon.lean`, `Air2Lean/CanonCertificate.lean`
 - Premises: [TRU-02](premises.md#tru-02)
@@ -146,3 +159,11 @@ Proofs concern AIR before code generation. Native behavior is related to the mod
 - Components: `zig-patch/versions.toml`
 - Premises: [TRU-03](premises.md#tru-03), [PRF-02](premises.md#prf-02)
 - Further evidence (not a check of this stage): `scripts/diff.sh`, `scripts/abi-probe.py`
+
+### Artifact publication (staged file, fsync, atomic rename or no-clobber link)
+
+A translation, check report, proof receipt or project report reaches its published path only by one atomic rename or no-clobber link of an fsynced temporary file, so a failed, interrupted or timed-out run leaves the prior artifact and no prefix there. The tests drive the real writers with stub tools; the atomicity and durability of rename, link and fsync are the host filesystem's.
+
+- Components: `scripts/safe-output.py`, `scripts/workflow-common.sh`
+- Premises: [TRU-06](premises.md#tru-06)
+- Further evidence (not a check of this stage): `docs/safe-output.md`, `tests/roadmap/safe-output/test_safe_output.py`

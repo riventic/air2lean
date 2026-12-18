@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Generated-module integrity gate: synthetic fail-closed fixtures and, when the translator is
-built, the real repository (every committed generated module is a fresh translation)."""
+"""Generated-module integrity gate: synthetic fail-closed fixtures with a stub translator. The
+real repository is checked by `scripts/gen-integrity.py check` itself (CI, scripts/preflight.sh)."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -39,6 +41,13 @@ if '--canon-certificate' in sys.argv:
     print(json.dumps(dict(kind='canon-debug-native-binding', version=1, functions=len(docs), changed=True)))
 else:
     out.write_text(output)
+if '--canon-trace-json' in sys.argv:
+    # Every function is changed by every rewrite except $STUB_UNFIRED.
+    import os
+    rewrites = ['sinkPastChecks', 'renumber']
+    fired = [r for r in rewrites if r != os.environ.get('STUB_UNFIRED')]
+    trace = dict(rewrites=rewrites, functions=[dict(name=d['name'], fired=fired) for d in docs])
+    Path(sys.argv[sys.argv.index('--canon-trace-json') + 1]).write_text(json.dumps(trace))
 """
 
 
@@ -47,9 +56,13 @@ def air(name, version="0.16.0", schema=11):
 
 
 def profile(version, target="x86_64-linux-gnu"):
+    """A toy profile that `profile_for_air` accepts: the features are the ones it requires of the
+    architecture, read from its own table."""
+    arch = target.split("-", 1)[0]
     return dict(name="abi64-le-v1", zig_version=version, target_triple=target,
                 pointer_bits=64, endian="little", abi=target.rsplit("-", 1)[1],
-                backend="stage2_llvm", cpu=target.split("-", 1)[0], features=[],
+                backend="stage2_llvm", cpu=arch,
+                features=list(gi.generated_helpers()["REQUIRED_FEATURES"].get(arch, ())),
                 build_mode="ReleaseSafe", float_mode="per-instruction", error_set_bits=16,
                 error_layout="type-table", error_tracing=False, export_stage="analyzed-air")
 
@@ -174,7 +187,7 @@ class SyntheticTests(unittest.TestCase):
         original = path.read_bytes()
         path.write_bytes(original + b"def extra := 1\n")
         self.assertFails(case.label, "case-check")
-        path.write_bytes(original.replace(b'"0.15.2"', b'"0.17.0"', 1))
+        path.write_bytes(original.replace(b'"0.15.2"', b'"0.17.1"', 1))
         self.assertFails(case.label, "case-check")
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
             gi.main(["case-check", "--only", "linux"])
@@ -274,20 +287,66 @@ class SyntheticTests(unittest.TestCase):
                 source, output = Path(work) / "air", Path(work) / "output"
                 source.mkdir()
                 output.mkdir()
-                doc = json.loads(air("demo.f", "0.17.0", 12))
-                doc["profile"] = profile("0.17.0", target)
+                doc = json.loads(air("demo.f", "0.17.1", 12))
+                doc["profile"] = profile("0.17.1", target)
                 (source / "demo.f.json").write_text(json.dumps(doc))
-                gi.compose([source], output, "0.17.0", require_profile=True, host=host)
+                gi.compose([source], output, "0.17.1", require_profile=True, host=host)
                 self.assertEqual(json.loads((output / "demo.f.json").read_text()), doc)
+
+    def test_kept_profile_must_be_the_golden_hosts_target(self):
+        # A bare `linux` host is x86_64-linux and `darwin` aarch64-macos, enrolled or not
+        # (docs/architecture-audit/golden-host.md: a Mac export filed as the linux golden).
+        for host, target, namespaced in (("linux", "aarch64-macos-none", False),
+                                         ("linux", "aarch64-macos-none", True),
+                                         ("linux", "aarch64-linux-gnu", False),
+                                         ("linux", "aarch64-linux-gnu", True),
+                                         ("darwin", "x86_64-linux-gnu", False),
+                                         ("linux-aarch64", "x86_64-linux-gnu", False)):
+            with self.subTest(host=host, target=target, namespaced=namespaced), \
+                    tempfile.TemporaryDirectory() as work:
+                source, output = Path(work) / "air", Path(work) / "output"
+                source.mkdir()
+                output.mkdir()
+                doc = json.loads(air("demo.f", "0.17.1", 12))
+                doc["profile"] = profile("0.17.1", target)
+                (source / "demo.f.json").write_text(json.dumps(doc))
+                with self.assertRaisesRegex(ValueError, f"actual profile {target} does not match golden host {host} "):
+                    gi.compose([source], output, "0.17.1", require_profile=namespaced, host=host)
+                self.assertEqual(list(output.iterdir()), [])
+
+    def test_golden_check_refuses_another_hosts_export_filed_as_linux(self):
+        for path in (self.fx.root / "tests/golden/demo/air").glob("*.json"):
+            doc = json.loads(path.read_text())
+            doc.update(schema=12, zig_version="0.15.2", profile=profile("0.15.2", "aarch64-macos-none"))
+            path.write_text(json.dumps(doc))
+        self.assertFails("0.15.2 linux: actual profile aarch64-macos-none does not match golden host linux "
+                         "(x86_64-linux)", "check")
+
+    def test_profile_record_names_the_translated_target(self):
+        def generated(target):
+            record = dict(correspondence="model", float_semantics="ieee",
+                          profile=dict(profile("0.17.1", target), schema=12))
+            return gi.PROFILE_PREFIX + json.dumps(record).encode() + b"\nimport ZigLean\n"
+        self.assertIsNone(gi.header_error(generated("x86_64-linux-gnu"), generated("x86_64-linux-gnu")))
+        self.assertIn("translation used aarch64-macos-none",
+                      gi.header_error(generated("x86_64-linux-gnu"), generated("aarch64-macos-none")))
+        # A darwin case whose body equals the linux one shares the linux module and its record.
+        self.assertIsNone(gi.header_error(generated("x86_64-linux-gnu"), generated("aarch64-macos-none"), own=False))
+        golden = lambda host: gi.Case("p", [], [], "golden", "l", host=host)
+        self.assertTrue(gi.owns_record(golden("linux"), "Proofs/Demo/Gen.lean"))
+        self.assertTrue(gi.owns_record(golden("linux"), "tests/golden/0.17.1/demo/Gen.lean"))
+        self.assertFalse(gi.owns_record(golden("darwin"), "Proofs/Demo/Gen.lean"))
+        self.assertTrue(gi.owns_record(golden("darwin"), "tests/golden/0.17.1/demo/Gen-darwin.lean"))
+        self.assertFalse(gi.owns_record(golden("linux-aarch64"), "tests/golden/0.17.1/demo/Gen-linux.lean"))
 
     def test_namespaced_composition_requires_explicit_valid_host(self):
         source = self.fx.write("single-air/demo.f.json", json.dumps(dict(
-            schema=12, zig_version="0.17.0", name="demo.f", body=[], profile=profile("0.17.0")))).parent
+            schema=12, zig_version="0.17.1", name="demo.f", body=[], profile=profile("0.17.1")))).parent
         output = self.fx.root / "single-output"
         output.mkdir()
         for host in (None, "", "linux-", "Linux", "linux/aarch64"):
             with self.subTest(host=host), self.assertRaisesRegex(ValueError, "explicit valid golden host identity"):
-                gi.compose([source], output, "0.17.0", require_profile=True, host=host)
+                gi.compose([source], output, "0.17.1", require_profile=True, host=host)
         self.assertEqual(list(output.iterdir()), [])
 
     def test_selected_write_does_not_rewrite_an_unselected_aggregate(self):
@@ -400,6 +459,34 @@ class SyntheticTests(unittest.TestCase):
         self.assertIn("demo 0.14.1 darwin: supported golden case withdrawn", err)
         self.assertIn("demo 0.14.1 linux: supported golden case withdrawn", err)
 
+    def test_a_version_retired_from_compatibility_json_takes_its_cases(self):
+        cases = self.enroll()
+        compat = self.fx.root / "compatibility.json"
+        kept = compat.read_text()
+        listed = json.loads(kept)
+        listed["zig"]["versions"].append({"version": "0.14.1"})
+        compat.write_text(json.dumps(listed))
+        for path in (self.fx.root / "tests/golden/demo/air").glob("*.json"):
+            doc = json.loads(path.read_text())
+            other = dict(doc, zig_version="0.14.1", profile=profile("0.14.1", "x86_64-linux-gnu"))
+            self.fx.write(f"tests/golden/0.14.1/demo/air-linux/{path.name}", json.dumps(other))
+        self.assertEqual(self.fx.run("write")[0], 0)
+        self.fx.git("add", "-A")
+        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "cases")
+        base = subprocess.check_output(["git", "-C", str(self.fx.root), "rev-parse", "HEAD"], text=True).strip()
+        compat.write_text(kept)  # 0.14.1 retired
+        shutil.rmtree(self.fx.root / "tests/golden/0.14.1")
+        for path in (self.fx.root / "Proofs/Demo/Gen/V0_14_1").rglob("*.lean"):
+            path.unlink()
+        shutil.rmtree(self.fx.root / "tests/golden/0.15.2/demo/air-darwin")
+        (self.fx.root / next(c.path for c in cases if c.host == "darwin")).unlink()
+        for rel, content in gi.case_aggregates(c.path for c in gi.all_cases() if c.namespaced).items():
+            self.fx.write(rel, content.decode())
+        status, _, err = self.fx.run("enrollment", "--base", base)
+        self.assertEqual(status, 1, err)
+        self.assertNotIn("0.14.1", err)
+        self.assertIn("demo 0.15.2 darwin: supported golden case withdrawn", err)
+
     def test_baseline_retains_an_air_only_host_with_git_quoted_unicode_filenames(self):
         cases = self.enroll()
         self.fx.git("config", "core.quotePath", "true")
@@ -421,6 +508,19 @@ class SyntheticTests(unittest.TestCase):
         path = self.fx.root / "Proofs/Demo/Gen.lean"
         path.write_text(path.read_text() + "def handWritten := 1\n")
         self.assertFails("Proofs/Demo/Gen.lean [demo 0.16.0 linux]: not the fresh translation")
+
+    def test_a_canon_rewrite_no_case_exercises_fails(self):
+        with mock.patch.dict(os.environ, STUB_UNFIRED="sinkPastChecks"):
+            self.assertFails("Canon rewrite sinkPastChecks changes no function of a retranslated case")
+            # A selection is not the whole set of cases: no coverage claim.
+            status, _, err = self.fx.run("check", "--only", "Proofs/Demo")
+            self.assertEqual(status, 0, err)
+
+    def test_canon_coverage_needs_one_rewrite_list_and_a_translation(self):
+        self.assertIn("different Canon rewrites", gi.canon_coverage_errors(
+            [(("a", "renumber"), {"a", "renumber"}), (("renumber",), {"renumber"})])[0])
+        self.assertIn("coverage unknown", gi.canon_coverage_errors([])[0])
+        self.assertEqual(gi.canon_coverage_errors([(("a", "b"), {"a"}), (("a", "b"), {"b"})]), [])
 
     def test_absent_translator_certificate_fails_closed(self):
         self.fx.translator.write_text(self.fx.translator.read_text().replace(
@@ -515,12 +615,181 @@ class SyntheticTests(unittest.TestCase):
         self.assertFails("Proofs/Demo/Gen.lean: not a fresh translation", "attest")
 
 
-@unittest.skipUnless(os.access(ROOT / ".lake/build/bin/air2lean", os.X_OK), "translator not built")
-class RepositoryTests(unittest.TestCase):
-    def test_every_committed_generated_module_is_fresh(self):
-        result = subprocess.run([sys.executable, "-B", str(ROOT / "scripts/gen-integrity.py"), "check"],
-                                capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
+class CaseInstanceTests(unittest.TestCase):
+    def test_validate_all_markers_before_writing(self):
+        names = {"Early": {"lock": "mutex"}, "Late": {"lock": "mutex"}}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", names):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            block = "-- BEGIN case instances\ndef code := lock\n-- END case instances\n"
+            for name in names:
+                (root / f"{name}.lean").write_text(block)
+            stale = f"namespace Threadsync.CaseContracts.A\n{block}end\n"
+            early, late = root / "EarlyCases.lean", root / "LateCases.lean"
+            early.write_text(stale)
+            end = "-- END case instances"
+            client = "theorem client : True := trivial"
+            for marker in ("", f"{client} {end}", f"{end} \n{client}\n{end}"):
+                with self.subTest(marker=marker):
+                    broken = stale.replace(end, marker)
+                    late.write_text(broken)
+                    with self.assertRaisesRegex(ValueError, "LateCases"):
+                        gi.case_instances(write=True)
+                    self.assertEqual(early.read_text(), stale)
+                    self.assertEqual(late.read_text(), broken)
+
+    def test_named_case_sources(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            cases = root / "DemoCases.lean"
+
+            def block(ns, role, value):
+                return (f"namespace Threadsync.CaseContracts.{ns}\n-- BEGIN case instances {role}\n"
+                        f"def code := {value}\n-- END case instances\nend\n")
+
+            sources = block("A", "source first", 1) + block("B", "source second", 2)
+            cases.write_text(sources + block("C", "from second", 0))
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(cases.read_text(), sources + block("C", "from second", 2))
+            for role in ("source first", "from missing", "invalid"):
+                cases.write_text(sources + block("C", role, 0))
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+
+    def test_derivation_and_drift(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"lock": "mutex"}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            source = root / "Demo.lean"
+            cases = root / "DemoCases.lean"
+            block = "-- BEGIN case instances\ndef lockOf := lock lock' lock?\n-- END case instances\n"
+            source.write_text(block)
+            original = "".join(f"namespace Threadsync.CaseContracts.{ns}\n{block}end\n" for ns in "AB")
+            cases.write_text(original)
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(cases.read_text(), original.replace(":= lock ", ":= mutex "))
+            self.assertEqual(gi.case_instances(), [])
+            source.write_text(block.replace("lockOf", "unlock"))
+            self.assertTrue(gi.case_instances())
+            for broken in (original.replace(block, "", 1), original + block, block + original, ""):
+                cases.write_text(broken)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+                self.assertEqual(cases.read_text(), broken)
+
+
+class InvgenRecordTests(unittest.TestCase):
+    """`invgen`: an `Inv.lean` record against the checkout's generator and inputs."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "lean-toolchain").write_text("leanprover/lean4:v4.34.0\n")
+        (self.root / "Air2Lean").mkdir()
+        (self.root / "Air2Lean/InvGen.lean").write_text("-- generator\n")
+        (self.root / "Air2Lean/InvGenMain.lean").write_text("-- generator main\n")
+        (self.root / "Fx/Fx").mkdir(parents=True)
+        (self.root / "Fx/Fx/Gen.lean").write_text("-- translation\n")
+        self.write_record()
+        self.tracked = ["Fx/Fx/Gen.lean", "Fx/Fx/Inv.lean"]
+        for patch in (mock.patch.object(gi, "ROOT", self.root),
+                      mock.patch.object(gi, "git_files", side_effect=lambda *_: self.tracked)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    TARGETS = [("Fx/Fx/Inv.lean", "Fx", "Fx.Gen", "Fx")]
+    REVISION = staticmethod(runpy.run_path(str(ROOT / "scripts/semantic-fingerprints.py"))["translator_revision"])
+
+    def digest(self, rel):
+        return hashlib.sha256((self.root / rel).read_bytes()).hexdigest()
+
+    def write_record(self, path="Fx/Fx/Inv.lean", revision=None, body="import Fx.Gen\n",
+                     modules=("Air2Lean.InvGen", "Air2Lean.InvGenMain"), **changes):
+        generator = {"lean": "4.34.0", "modules": [[m, self.digest(m.replace(".", "/") + ".lean")] for m in modules]}
+        generator["revision"] = revision or self.REVISION(generator)
+        record = {"version": 3, "generator": generator, "inputs": [["Fx/Fx/Gen.lean", self.digest("Fx/Fx/Gen.lean")]],
+                  "module": "Fx.Gen", "namespace": "Fx",
+                  "loops": [{"loop": "f.loop5", "function": "f", "fingerprint": "ab" * 32, "none": "a call"}],
+                  "output": hashlib.sha256(body.encode()).hexdigest(), **changes}
+        (self.root / path).write_text(f"-- air2lean-invgen: {json.dumps(record)}\n{body}")
+
+    def errors(self):
+        return gi.invgen_errors(self.TARGETS)
+
+    def test_current_record_passes_and_other_files_are_ignored(self):
+        self.assertEqual(self.errors(), [])
+
+    def test_changed_input_generator_or_toolchain_is_stale(self):
+        (self.root / "Fx/Fx/Gen.lean").write_text("-- changed translation\n")
+        (self.root / "Air2Lean/InvGen.lean").write_text("-- changed generator\n")
+        (self.root / "lean-toolchain").write_text("leanprover/lean4:v4.35.0\n")
+        error, = self.errors()
+        self.assertIn("Fx/Fx/Inv.lean is stale", error)
+        for what in ("Lean 4.34.0 (lean-toolchain leanprover/lean4:v4.35.0)", "generator module Air2Lean.InvGen",
+                     "input Fx/Fx/Gen.lean"):
+            self.assertIn(what, error)
+
+    def test_hand_edit_below_the_record_fails(self):
+        with open(self.root / "Fx/Fx/Inv.lean", "a") as f:
+            f.write("def handWritten := 1\n")
+        error, = self.errors()
+        self.assertIn("not the generator's output", error)
+
+    def test_inconsistent_old_foreign_or_missing_record_fails_closed(self):
+        for changes, why in (({"revision": "0" * 64}, "consistent generator revision"),
+                             ({"inputs": [[1, "x"]]}, "not the record of Fx.Gen"),
+                             ({"inputs": [["/etc/hosts", "x"]]}, "not the record of Fx.Gen"),
+                             ({"namespace": "Other"}, "not the record of Fx.Gen"),
+                             ({"version": 2}, "not a version 3 record"),
+                             ({"loops": [{"loop": "f.loop5", "none": "a call"}]}, "semantic fingerprint"),
+                             ({"loops": [{"loop": "f.loop5", "function": "f", "fingerprint": "x"}]},
+                              "semantic fingerprint"),
+                             ({"modules": ("Air2Lean.InvGen",)}, "not the generator's")):
+            self.write_record(**changes)
+            error, = self.errors()
+            self.assertIn("no valid air2lean-invgen record", error)
+            self.assertIn(why, error)
+        (self.root / "Fx/Fx/Inv.lean").write_text("import Fx.Gen\n")
+        error, = self.errors()
+        self.assertIn("no air2lean-invgen record on its first line", error)
+        (self.root / "Fx/Fx/Inv.lean").unlink()
+        error, = self.errors()
+        self.assertIn("Fx/Fx/Inv.lean: no valid air2lean-invgen record", error)
+
+    def test_target_with_contracts_records_its_specification(self):
+        """A target generated with contracts (scripts/invgen.py CONTRACTS): the record names the
+        specification module and the rules, and the module's source is an input: a module of the
+        repository's package (`Fx.Spec` is `Fx/Spec.lean`), not of the target's fixture root, so
+        that a variant of the target reads the same hand-written file."""
+        (self.root / "Fx/Spec.lean").write_text("-- contracts\n")
+        contracts = {"Fx/Fx/Inv.lean": ("Fx.Spec", ["Fx.rule"])}
+        inputs = [[p, self.digest(p)] for p in ("Fx/Fx/Gen.lean", "Fx/Spec.lean")]
+        self.write_record(inputs=inputs, specs=["Fx.Spec"], contracts=["Fx.rule"])
+        self.assertEqual(gi.invgen_errors(self.TARGETS, contracts), [])
+        # a record without them is not this target's, nor is one of other rules
+        self.assertIn("not the record of Fx.Gen", gi.invgen_errors(self.TARGETS, {})[0])
+        self.write_record(inputs=inputs, specs=["Fx.Spec"], contracts=["Fx.other"])
+        self.assertIn("not the record of the contracts", gi.invgen_errors(self.TARGETS, contracts)[0])
+        self.write_record()
+        self.assertIn("not the record of Fx.Gen", gi.invgen_errors(self.TARGETS, contracts)[0])
+        # a changed specification makes the file stale
+        self.write_record(inputs=inputs, specs=["Fx.Spec"], contracts=["Fx.rule"])
+        (self.root / "Fx/Spec.lean").write_text("-- changed contracts\n")
+        error, = gi.invgen_errors(self.TARGETS, contracts)
+        self.assertIn("is stale (input Fx/Spec.lean changed)", error)
+
+    def test_record_outside_the_targets_fails(self):
+        self.write_record(path="Fx/Fx/Other.lean")
+        self.tracked = self.tracked + ["Fx/Fx/Other.lean", "Fx/Fx/Deleted.lean"]
+        error, = self.errors()
+        self.assertIn("Fx/Fx/Other.lean: an air2lean-invgen record that is not a target", error)
 
 
 if __name__ == "__main__":

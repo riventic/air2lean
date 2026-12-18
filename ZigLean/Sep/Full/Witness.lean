@@ -67,12 +67,12 @@ def FLive (P : FAssn) (c : MemM α) : Prop :=
 /-- An admissible input of a thread triple with precondition `P`. -/
 def FTTAdmit (P : FAssn) : Prop :=
   ∃ (m : Mem) (r rF : Res) (_ : Holds m r rF) (_ : P r) (_ : m.FConc)
-    (_ : m.Owns m.current r.heap.erase), True
+    (_ : m.OwnsRes m.current r), True
 
 /-- An admissible input of a thread triple with precondition `P` on which `c` returns. -/
 def FTTLive (P : FAssn) (c : MemM α) : Prop :=
   ∃ (m : Mem) (r rF : Res) (_ : Holds m r rF) (_ : P r) (_ : m.FConc)
-    (_ : m.Owns m.current r.heap.erase), ∃ v, (c.run m).run = some (.ok v)
+    (_ : m.OwnsRes m.current r), ∃ v, (c.run m).run = some (.ok v)
 
 /-- An admissible input of a concurrent triple with precondition `P`, at some depth: a thread
 triple's (`FTTAdmit`). -/
@@ -82,7 +82,7 @@ def CAdmit (P : FAssn) : Prop := ∃ (_ : Nat), FTTAdmit P
 (`soloTree`: each stop answered in the memory it stopped with), returns. -/
 def CLive {Tgt : Type} (P : FAssn) (x : ConcM Tgt α) : Prop :=
   ∃ (n : Nat) (m : Mem) (r rF : Res) (_ : Holds m r rF) (_ : P r) (_ : m.FConc)
-    (_ : m.Owns m.current r.heap.erase), ∃ v, soloTree (x n m) = some (.ok v)
+    (_ : m.OwnsRes m.current r), ∃ v, soloTree (x n m) = some (.ok v)
 
 /-- A memory without stack budgets holds its native full heap with an empty frame. -/
 theorem holds_mem (m : Mem) (hns : m.NoStack := by exact Mem.noStack_of_stacks rfl) :
@@ -191,26 +191,26 @@ theorem FTTAdmit.of_mem {P : FAssn} {m : Mem} (hp : P ⟨m.fheap, Know.none, Gho
     (hs : m.FSeq) (hf : m.footprint = #[]) (hns : m.NoStack := by exact Mem.noStack_of_stacks rfl) :
     FTTAdmit P :=
   have ⟨rF, hh⟩ := holds_mem m hns
-  ⟨m, _, rF, hh, hp, hs.fconc, owns_of_footprint hf _ _, trivial⟩
+  ⟨m, _, rF, hh, hp, hs.fconc, .of_owns (owns_of_footprint hf _ _), trivial⟩
 
 theorem FTTLive.of_mem {P : FAssn} {c : MemM α} {m : Mem} (hp : P ⟨m.fheap, Know.none, Ghost.unit⟩)
     (hs : m.FSeq) (hf : m.footprint = #[]) (hr : ∃ v, (c.run m).run = some (.ok v))
     (hns : m.NoStack := by exact Mem.noStack_of_stacks rfl) : FTTLive P c :=
   have ⟨rF, hh⟩ := holds_mem m hns
-  ⟨m, _, rF, hh, hp, hs.fconc, owns_of_footprint hf _ _, hr⟩
+  ⟨m, _, rF, hh, hp, hs.fconc, .of_owns (owns_of_footprint hf _ _), hr⟩
 
 theorem FTTAdmit.of_exts {P : FAssn} {m : Mem} {k : Know} {E : BlockId → Option (Nat × BlockKind)}
     (hk : Know.Sub k m.kn) (ht : ExtTrue m (Ghost.exts E)) (hp : P ⟨m.fheap, k, Ghost.exts E⟩)
     (hs : m.FSeq) (hf : m.footprint = #[]) (hns : m.NoStack := by exact Mem.noStack_of_stacks rfl) :
     FTTAdmit P :=
-  ⟨m, _, _, holds_exts (FMatch.fheap m) hk ht hns, hp, hs.fconc, owns_of_footprint hf _ _, trivial⟩
+  ⟨m, _, _, holds_exts (FMatch.fheap m) hk ht hns, hp, hs.fconc, .of_owns (owns_of_footprint hf _ _), trivial⟩
 
 theorem FTTLive.of_exts {P : FAssn} {c : MemM α} {m : Mem} {k : Know}
     {E : BlockId → Option (Nat × BlockKind)} (hk : Know.Sub k m.kn) (ht : ExtTrue m (Ghost.exts E))
     (hp : P ⟨m.fheap, k, Ghost.exts E⟩) (hs : m.FSeq) (hf : m.footprint = #[])
     (hr : ∃ v, (c.run m).run = some (.ok v)) (hns : m.NoStack := by exact Mem.noStack_of_stacks rfl) :
     FTTLive P c :=
-  ⟨m, _, _, holds_exts (FMatch.fheap m) hk ht hns, hp, hs.fconc, owns_of_footprint hf _ _, hr⟩
+  ⟨m, _, _, holds_exts (FMatch.fheap m) hk ht hns, hp, hs.fconc, .of_owns (owns_of_footprint hf _ _), hr⟩
 
 /-- A total thread triple returns on every admissible input. -/
 theorem FTTLive.of_total {P : FAssn} {c : MemM α} {Q : α → FAssn} (ht : FTTotalTriple P c Q)
@@ -218,6 +218,40 @@ theorem FTTLive.of_total {P : FAssn} {c : MemM α} {Q : α → FAssn} (ht : FTTo
   obtain ⟨m, r, rF, hh, hp, hc, ho, -⟩ := h
   obtain ⟨v, m', e⟩ := ht.2 m r rF hh hp hc ho
   exact ⟨m, r, rF, hh, hp, hc, ho, (v, m'), by rw [e]; rfl⟩
+
+theorem FTTAdmit.mono {P P' : FAssn} (h : FTTAdmit P) (hp : ∀ r, P r → P' r) : FTTAdmit P' :=
+  have ⟨m, r, rF, hh, h, hc, ho, _⟩ := h
+  ⟨m, r, rF, hh, hp r h, hc, ho, trivial⟩
+
+/-- **A part of a thread's admissible input is admissible**: the other part joins the frame, and
+the thread owns each part of what it owns (`Mem.OwnsRes.sepL`). -/
+theorem FTTAdmit.frame {P R : FAssn} (h : FTTAdmit (P ⋆ R)) : FTTAdmit P := by
+  obtain ⟨m, r, rF, hh, ⟨r₁, r₂, hd, rfl, h1, -⟩, hc, ho, -⟩ := h
+  exact ⟨m, r₁, _, Holds.split hd hh, h1, hc, ho.sepL rfl rfl, trivial⟩
+
+theorem FTTAdmit.ex {γ : Type} {P : γ → FAssn} (h : FTTAdmit (FAssn.ex P)) :
+    ∃ x, FTTAdmit (P x) :=
+  have ⟨m, r, rF, hh, ⟨x, h⟩, hc, ho, _⟩ := h
+  ⟨x, m, r, rF, hh, h, hc, ho, trivial⟩
+
+theorem FTTAdmit.lift {φ : Prop} {P : FAssn} (h : FTTAdmit (⟪φ⟫ ⋆ P)) : φ ∧ FTTAdmit P :=
+  have ⟨m, r, rF, hh, h, hc, ho, _⟩ := h
+  have ⟨hφ, hp⟩ := Full.sep_lift.mp h
+  ⟨hφ, m, r, rF, hh, hp, hc, ho, trivial⟩
+
+/-- **A total thread triple carries admissibility from its precondition to a state of its
+postcondition** (the thread analogue of `FAdmit.of_total`): the step returns (`FTTReturns`), and
+the memory it returns with holds the postcondition at the returned value, next to the same frame,
+owned by the thread (`FTTriple`). A witness for a claim whose precondition only a run reaches (a
+grant of an allocator) runs the steps that reach it from an admissible start. -/
+theorem FTTAdmit.of_total {P : FAssn} {c : MemM α} {Q : α → FAssn} (ht : FTTotalTriple P c Q)
+    (h : FTTAdmit P) : ∃ v, FTTAdmit (Q v) := by
+  obtain ⟨m, r, rF, hh, hp, hc, ho, -⟩ := h
+  obtain ⟨v, m', e⟩ := ht.2 m r rF hh hp hc ho
+  have h1 := ht.1 m r rF hh hp hc ho
+  rw [e] at h1
+  obtain ⟨r', hh', hq, hc', ho', -⟩ := h1
+  exact ⟨v, m', r', rF, hh', hq, hc', ho', trivial⟩
 
 /-! ## Concrete `FSeq` memories -/
 

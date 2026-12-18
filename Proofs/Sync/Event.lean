@@ -1,169 +1,80 @@
 import Proofs.Sync.Gen
-import ZigLean.Sep.Full.Event
+import ZigLean.Sep.Full.IoEvent
 
 /-!
 # `Io.Event` of `examples/sync` as an event (`EventImpl`)
 
-The per-item obligation of `Io.Event` (Zig 0.16.0's std code; 0.17.0 translates to the same code)
-in this program's generated code: `waitUncancelable` and `set` walked with the rules of the
-futex event (`ZigLean/Sep/Full/Event.lean`), for every protocol that has the event next to a lock.
+The per-item obligation of `Io.Event` (Zig 0.16.0's std code; 0.17.1 translates to the same code)
+in this program's generated code: its `waitUncancelable` and `set` are `Io.Event`'s code
+(`IoEventCode`, `ZigLean/Sep/Full/IoEvent.lean`), so they satisfy the event contract
+(`EventImpl`) for every protocol that has the event next to a lock. This file gives the program's
+names and the unfolding equations.
 -/
 
-open Zig Zig.Conc Zig.Full Zig.Conc.Proto
+open Zig Zig.Conc Zig.Full
 
 namespace Sync
 
-theorem ioEvent_dec : ∀ b : BitVec 32, (b = 0 ∨ b = 1 ∨ b = 2) →
-    ∃ r, (Packed.ofBits? (α := Io_Event) b).run = some (.ok r) := by
-  rintro b (rfl | rfl | rfl) <;> exact ⟨_, rfl⟩
-
-theorem ioEvent_of0 {r : Io_Event} (h : (Packed.ofBits? (α := Io_Event) 0).run = some (.ok r)) :
-    r = .unset := by
-  have : (Packed.ofBits? (α := Io_Event) 0).run = some (.ok .unset) := rfl
-  rw [this] at h; cases h; rfl
-
-theorem ioEvent_of1 {r : Io_Event} (h : (Packed.ofBits? (α := Io_Event) 1).run = some (.ok r)) :
-    r = .waiting := by
-  have : (Packed.ofBits? (α := Io_Event) 1).run = some (.ok .waiting) := rfl
-  rw [this] at h; cases h; rfl
-
-theorem ioEvent_of2 {r : Io_Event} (h : (Packed.ofBits? (α := Io_Event) 2).run = some (.ok r)) :
-    r = .is_set := by
-  have : (Packed.ofBits? (α := Io_Event) 2).run = some (.ok .is_set) := rfl
-  rw [this] at h; cases h; rfl
-
-section
-variable {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
-  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
-
-/-- `Io.Event.set` by a thread out of the event's and the lock's code. -/
-theorem ioEvent_set_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
-    {p : Ptr} (hp : p = E.W.ptr) (t : ThreadId) (g : γ) (hgx : E.ph g = .out)
-    (hgo : L.ph g = .out) (hsx : E.sx g) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hi : P.inv (upd G t g) m) :
-    P.WP t (Io_Event_set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
-      P.inv (upd G' t g) m') G m d := by
-  subst hp
-  unfold Io_Event_set
-  refine WP.bind ?_
-  rw [StateT.run'_eq]
-  refine WP.map ?_
-  rw [StateT.run_bind]
-  refine WP.bind (FEvent.wp_xchgAs hE rfl ioEvent_dec hgx hgo hsx hi
-    fun k hk G₁ m₁ o r hc₁ ho3 hd hs hcase => ?_)
-  rcases hcase with ⟨rfl, hi₁⟩ | ⟨ho, hi₁⟩
-  · obtain rfl := ioEvent_of1 hd
-    simp only [StateT.run_bind, StateT.run_pure, pure_bind, bind_assoc]
-    refine WP.bind (FEvent.wp_wake hE (by decide) (E.ph_set _ _) (by rw [hE.lph]; exact hgo)
-      hi₁ fun k₂ hk₂ G₂ m₂ hc₂ hs₂ hi₂ => ?_)
-    rw [E.set_set, FEvent.set_of hgx] at hi₂
-    exact WP.pure' (WP.pure' ⟨by omega, hc₂, hs₂, hi₂⟩)
-  · rw [FEvent.set_of hgx] at hi₁
-    rcases ho3 with rfl | rfl | rfl
-    · obtain rfl := ioEvent_of0 hd
-      exact WP.pure' (WP.pure' ⟨by omega, hc₁, hs, hi₁⟩)
-    · exact absurd rfl ho
-    · obtain rfl := ioEvent_of2 hd
-      exact WP.pure' (WP.pure' ⟨by omega, hc₁, hs, hi₁⟩)
-
-/-- `waitUncancelable`'s loop invariant: `t` is a waiter at `w1`. -/
-def waitInv (P : Proto Tgt γ) (E : FEvent γ) (t : ThreadId) (g : γ) (D : Nat)
-    (_ : Io_Event_waitUncancelableLocals) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
-  d < D ∧ m.current = t ∧ P.inv (upd G t (E.set g .w1)) m
-
-/-- `waitUncancelable`'s loop ends when the event is set: `t` is out. -/
-def waitPost (P : Proto Tgt γ) (E : FEvent γ) (t : ThreadId) (g : γ) (D : Nat)
-    (r : Io_Event_waitUncancelableExit × Io_Event_waitUncancelableLocals) (G : ThreadId → γ)
-    (m : Mem) (d : Nat) : Prop :=
-  r.1 = .ret ∧ d < D ∧ m.current = t ∧ E.IsSet m ∧ P.inv (upd G t g) m
-
-/-- One repeat of `waitUncancelable`'s loop: the futex wait, then an acquire load. -/
-theorem wait_body (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
-    (t : ThreadId) (g : γ) (hgx : E.ph g = .out) (hgo : L.ph g = .out) (D : Nat) (io : Io)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁)
-    (s : Io_Event_waitUncancelableLocals) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (h : waitInv P E t g D s G m d) :
-    P.WP t ((Io_Event_waitUncancelable.loop17 E.W.ptr io).run s) (fun r G' m' d' =>
-      if Io_Event_waitUncancelable.again17 r.1 then waitInv P E t g D r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : Io_Event_waitUncancelableLocals) => 0) s)
-      else waitPost P E t g D r G' m' d') G m d := by
-  obtain ⟨hD, -, hi⟩ := h
-  have hg1 : E.ph (E.set g .w1) = .w1 := E.ph_set _ _
-  have hgo1 : L.ph (E.set g .w1) = .out := by rw [hE.lph]; exact hgo
-  unfold Io_Event_waitUncancelable.loop17
-  simp only [StateT.run_bind, pure_bind, bind_assoc]
-  refine WP.bind (FEvent.wp_wait hE (by decide) hg1 hgo1 hi hlive
-    fun k hk G₁ m₁ hc₁ hi₁ => ?_)
-  refine WP.bind (FEvent.wp_loadAs hE ioEvent_dec (.inr hg1) hgo1 hi₁
-    fun k₂ hk₂ G₂ m₂ b r hc₂ hd hcase => ?_)
-  rcases hcase with ⟨-, h0, -⟩ | ⟨rfl, hi₂⟩ | ⟨rfl, hs, hi₂⟩
-  · rw [hg1] at h0; cases h0
-  · obtain rfl := ioEvent_of1 hd
-    rw [E.set_set] at hi₂
-    refine WP.pure' ?_
-    simp only [Io_Event_waitUncancelable.again17, ↓reduceIte]
-    exact ⟨⟨by omega, hc₂, hi₂⟩, .inl (by omega)⟩
-  · obtain rfl := ioEvent_of2 hd
-    rw [E.set_set, FEvent.set_of hgx] at hi₂
-    exact WP.pure' ⟨rfl, by omega, hc₂, hs, hi₂⟩
-
-/-- **`Io.Event.waitUncancelable`** by a thread out of the event's and the lock's code, as the
-only waiter (`hone`, `hhb`): it returns when the event is set. -/
-theorem ioEvent_wait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
-    {p : Ptr} (hp : p = E.W.ptr) (t : ThreadId) (g : γ) (hgx : E.ph g = .out)
-    (hgo : L.ph g = .out) (hwx : E.wx g) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hone : ∀ u, u ≠ t → E.ph (G u) = .out ∨ E.ph (G u) = .sw)
-    (hhb : ∀ j < (E.W.hist m).size, (E.W.hist m)[j]!.Val (1 : BitVec 32) →
-      VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
-    (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
-      P.Live t G₁ m₁)
-    (_hpl : (L.part g).Plain) (hi : P.inv (upd G t g) m) :
-    P.WP t (Io_Event_waitUncancelable p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-      E.IsSet m' ∧ P.inv (upd G' t g) m') G m d := by
-  subst hp
-  have hi0 := hE.enterWait hgx hgo hwx hone hhb hi
-  have hg0 : E.ph (E.set g .w0) = .w0 := E.ph_set _ _
-  have hgo0 : L.ph (E.set g .w0) = .out := by rw [hE.lph]; exact hgo
-  have hloop : ∀ G₃ m₃ d₃, waitInv P E t g d default G₃ m₃ d₃ →
-      P.WP t ((loop (Io_Event_waitUncancelable.loop17 E.W.ptr io)
-        Io_Event_waitUncancelable.again17).run default) (waitPost P E t g d) G₃ m₃ d₃ :=
-    fun G₃ m₃ d₃ h₃ => WP.loop _ _ (waitInv P E t g d) (fun _ => 0) (waitPost P E t g d)
-      (wait_body hE hcost t g hgx hgo d io hlive) default G₃ m₃ d₃ h₃
-  unfold Io_Event_waitUncancelable
-  refine WP.bind ?_
-  rw [StateT.run'_eq]
-  refine WP.map ?_
-  simp only [StateT.run_bind, pure_bind, bind_assoc]
-  refine WP.bind (FEvent.wp_casAs hE rfl rfl ioEvent_dec hg0 hgo0 hi0
-    fun k hk G₁ m₁ hc₁ => ⟨fun hi₁ => ?_, fun b r hd hcase => ?_⟩)
-  · rw [E.set_set] at hi₁
-    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, StateT.run_pure, pure_bind]
-    refine WP.mono ?_ (hloop G₁ m₁ k ⟨by omega, hc₁, hi₁⟩)
-    rintro ⟨e, s'⟩ G' m' d' ⟨rfl, hd', hc', hs', hi'⟩
-    exact WP.pure' ⟨hd', hc', hs', hi'⟩
-  · simp only [Option.isSome_some, ↓reduceIte, StateT.run_bind, bind_assoc]
-    refine WP.bind (WP.callRC (fun e he => by cases he) fun a ha => ?_)
-    cases ha
-    rcases hcase with ⟨rfl, hi₁⟩ | ⟨rfl, hs, hi₁⟩
-    · obtain rfl := ioEvent_of1 hd
-      rw [E.set_set] at hi₁
-      simp only [StateT.run_pure, pure_bind]
-      refine WP.mono ?_ (hloop G₁ m₁ k ⟨by omega, hc₁, hi₁⟩)
-      rintro ⟨e, s'⟩ G' m' d' ⟨rfl, hd', hc', hs', hi'⟩
-      exact WP.pure' ⟨hd', hc', hs', hi'⟩
-    · obtain rfl := ioEvent_of2 hd
-      rw [E.set_set, FEvent.set_of hgx] at hi₁
-      simp only [StateT.run_pure, pure_bind]
-      exact WP.pure' (WP.pure' ⟨by omega, hc₁, hs, hi₁⟩)
-
-end
+/-- `Io.Event`'s code in this program. -/
+def ioEventCode : IoEventCode Tgt where
+  ε := Io_Event
+  unset := .unset
+  waiting := .waiting
+  isSet := .is_set
+  μ := Io_Event_setLocals
+  ν := Io_Event_setExit
+  smid := .br3
+  sret := .ret
+  kX p io
+    | .waiting => do
+      Zig.futexWakeC io p (4294967295 : BitVec 32)
+      pure .br3
+    | .unset | .is_set => pure .br3
+  kS
+    | .br3 => pure .ret
+    | e => pure e
+  sfin
+    | .ret => pure ()
+    | _ => throw .panic
+  set := Io_Event_set
+  set_eq _ _ := by simp only [Io_Event_set, IoEventCode.setOf, pure_bind]; rfl
+  σ := Io_Event_waitUncancelableLocals
+  E := Io_Event_waitUncancelableExit
+  ret := .ret
+  mid := .br2
+  rep := .rep17
+  again := Io_Event_waitUncancelable.again17
+  kB v := do
+    match ← ((match v with
+      | .unset => throw .unreachable
+      | .waiting => pure .br18
+      | .is_set => pure .ret) :
+        CM Tgt Io_Event_waitUncancelableLocals Io_Event_waitUncancelableExit) with
+    | .br18 => pure .rep17
+    | e => pure e
+  body := Io_Event_waitUncancelable.loop17
+  body_eq _ _ := by
+    simp only [Io_Event_waitUncancelable.loop17, IoEventCode.bodyOf, bind_assoc, pure_bind]; rfl
+  kP v := do
+    match ← ((match v with
+      | .unset => throw .unreachable
+      | .waiting => pure .br7
+      | .is_set => pure .ret) :
+        CM Tgt Io_Event_waitUncancelableLocals Io_Event_waitUncancelableExit) with
+    | .br7 => pure .br2
+    | e => pure e
+  kL p io
+    | .br2 => Zig.loop (Io_Event_waitUncancelable.loop17 p io) Io_Event_waitUncancelable.again17
+    | e => pure e
+  fin
+    | .ret => pure ()
+    | _ => throw .panic
+  wait := Io_Event_waitUncancelable
+  wait_eq _ _ := by
+    simp only [Io_Event_waitUncancelable, IoEventCode.waitOf, bind_assoc, pure_bind]
+    rfl
 
 /-- **`Io.Event` is an event** (`EventImpl`) in this program. -/
-def ioEvent : EventImpl Tgt where
-  wait := Io_Event_waitUncancelable
-  set := Io_Event_set
-  wait_wp := ioEvent_wait_wp
-  set_wp := ioEvent_set_wp
+def ioEvent : EventImpl Tgt := ioEventCode.impl
 
 end Sync

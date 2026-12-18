@@ -12,6 +12,9 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     fresh certificate checks.
 (e) PlacementCounterexample.lean: an extra block changes a later allocation's address, so a
     memory extension cannot relate a promoted local to a block.
+(f) Fresh recursive certificates use the compiled clique's actual motive order; replacing it
+    with rendered declaration order fails. A present modeled-panic handler can break executable
+    recursion without changing the complete original program's recursive cost classification.
 """
 import argparse
 import json
@@ -20,33 +23,108 @@ import re
 import shutil
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from mutation_kill_log import killed as log_kill  # noqa: E402
 
-MUTATIONS = [
-    ('Basic', '(.arith .mul .checked (.inst 0) (.inst 2))', '(.arith .mul .wrap (.inst 0) (.inst 2))', 'scale_step', 'def'),
-    ('Basic', '(.cmp .gt (.inst 0) (.inst 1))', '(.cmp .lt (.inst 0) (.inst 1))', 'absDiff_step', 'def'),
-    ('Basic', '(.arith .add .sat (.inst 0) (.inst 1))', '(.arith .sub .sat (.inst 0) (.inst 1))', 'clampAdd_step', 'def'),
-    ('Recursion', '(.div .rem (.inst 0) (.inst 1))', '(.div .divTrunc (.inst 0) (.inst 1))', 'gcd_step', 'def'),
-    ('Recursion', '(.ret (.bool true))', '(.ret (.bool false))', 'isEven_step', 'def'),
+# This file and the fixture of the rejected bindings, as the kill ledger names them (Q02).
+SELF = 'tests/roadmap/air-semantics/test_lean.py'
+BINDING = 'tests/roadmap/air-semantics/CanonBinding.lean'
+
+# name -> (example, AIR text, mutated text, the theorem that must break, scope). The names are the
+# designated mutants of assurance/mutation-map.json (V01; `sum-view-key` V02).
+MUTATIONS = {
+    'scale-mul-wrapping': ('Basic', '(.arith .mul .checked (.inst 0) (.inst 2))', '(.arith .mul .wrap (.inst 0) (.inst 2))', 'scale_step', 'def'),
+    'absdiff-gt-as-lt': ('Basic', '(.cmp .gt (.inst 0) (.inst 1))', '(.cmp .lt (.inst 0) (.inst 1))', 'absDiff_step', 'def'),
+    'clampadd-add-as-sub': ('Basic', '(.arith .add .sat (.inst 0) (.inst 1))', '(.arith .sub .sat (.inst 0) (.inst 1))', 'clampAdd_step', 'def'),
+    'gcd-rem-as-divtrunc': ('Recursion', '(.div .rem (.inst 0) (.inst 1))', '(.div .divTrunc (.inst 0) (.inst 1))', 'gcd_step', 'def'),
+    'iseven-ret-false': ('Recursion', '(.ret (.bool true))', '(.ret (.bool false))', 'isEven_step', 'def'),
     # Memory: a field offset, a store's value, a pointer comparison, a load's address.
-    ('Pointers', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 2)', 'dueOf_step', 'def'),
-    ('Pointers', '(.store (.inst 0) (.inst 3))', '(.store (.inst 0) (.inst 2))', 'swap_step', 'def'),
-    ('Pointers', '(.cmp .eq (.inst 0) (.inst 1))', '(.cmp .ne (.inst 0) (.inst 1))', 'same_step', 'def'),
-    ('Threads', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 0)', 'writeFlag_step', 'def'),
+    'dueof-field-offset': ('Pointers', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 2)', 'dueOf_step', 'def'),
+    'swap-store-wrong-value': ('Pointers', '(.store (.inst 0) (.inst 3))', '(.store (.inst 0) (.inst 2))', 'swap_step', 'def'),
+    'same-eq-as-ne': ('Pointers', '(.cmp .eq (.inst 0) (.inst 1))', '(.cmp .ne (.inst 0) (.inst 1))', 'same_step', 'def'),
+    'writeflag-field-offset': ('Threads', '(.fieldPtr (.inst 0) 1)', '(.fieldPtr (.inst 0) 0)', 'writeFlag_step', 'def'),
     # A loop: the checked increment of the loop counter made wrapping. The loop's AIR also appears
     # in its field and loop lemmas, so the mutation goes everywhere: the iteration lemma breaks.
-    ('Pointers', '(.arith .add .checked (.inst 13) (.int 0 (1 : Int)))',
-     '(.arith .add .wrap (.inst 13) (.int 0 (1 : Int)))', 'sumTo_loop6_body', 'all'),
+    'sumto-counter-wrapping': ('Pointers', '(.arith .add .checked (.inst 13) (.int 0 (1 : Int)))',
+                               '(.arith .add .wrap (.inst 13) (.int 0 (1 : Int)))', 'sumTo_loop6_body', 'all'),
     # A pure function with a slice parameter (a view): its loop's sum, and the view's wiring.
-    ('Basic', '(.arith .add .checked (.inst 15) (.inst 16))', '(.arith .sub .checked (.inst 15) (.inst 16))',
-     'sum_loop7_body', 'all'),
-    ('Basic', 'if k = 0 then some', 'if k = 1 then some', 'sum_loop7_body', 'once'),
+    'sum-add-as-sub': ('Basic', '(.arith .add .checked (.inst 15) (.inst 16))', '(.arith .sub .checked (.inst 15) (.inst 16))',
+                       'sum_loop7_body', 'all'),
+    'sum-view-key': ('Basic', 'if k = 0 then some', 'if k = 1 then some', 'sum_loop7_body', 'once'),
     # Error unions: the test, and the error a function returns.
-    ('Errors', '(.isNonErr (.inst 2))', '(.isErr (.inst 2))', 'digitOrZero_step', 'def'),
-    ('Errors', '(.errUnionErr 1 "NotDigit")', '(.errUnionErr 1 "Other")', 'parseDigit_step', 'def'),
-]
+    'digitorzero-nonerr-as-err': ('Errors', '(.isNonErr (.inst 2))', '(.isErr (.inst 2))', 'digitOrZero_step', 'def'),
+    'parsedigit-wrong-error': ('Errors', '(.errUnionErr 1 "NotDigit")', '(.errUnionErr 1 "Other")', 'parseDigit_step', 'def'),
+}
+
+# CanonBinding.lean's wrong canonical functions, which the native binding must reject (V02's
+# designated mutants): ledger name -> the line the fixture prints for the rejection.
+BINDING_MUTANTS = {
+    'debug-wrong-live-id': 'native-debug-binding: wrong live ID rejected',
+    'debug-wrong-nested-body': 'native-debug-binding: wrong nested body rejected',
+    'debug-wrong-layout': 'native-debug-binding: wrong layout rejected',
+    'debug-wrong-function-metadata': 'native-debug-binding: wrong function metadata rejected',
+    'debug-wrong-offset': 'native-debug-binding: wrong offset rejected',
+    'debug-wrong-global-initializer': 'native-debug-binding: wrong global initializer rejected',
+    'debug-one-bad-item': 'native-debug-binding: one bad item rejected',
+    'renumber-collapsed-ids': 'native-renumber-binding: collapsed IDs rejected',
+    'renumber-wrong-operand': 'native-renumber-binding: wrong operand rejected',
+    'renumber-wrong-function-metadata': 'native-renumber-binding: wrong function metadata rejected',
+}
+
+# The certificate embeds each function's AIR once, as a `source_<i>` term printed with explicit
+# names (`@_root_.Air2Lean.Op.arith …`); loop lemmas restate a body in the short form above.
+# `explicit` renders a short-form mutation text in the embedded term's syntax: every argument of
+# an application on a line of its own (`Reify.term`; one long line made the `.ilean` writer slow).
+CTOR_TYPES = {
+    'Op': ('arith', 'cmp', 'div', 'ret', 'fieldPtr', 'store', 'isNonErr', 'isErr'),
+    'ArithOp': ('mul', 'add', 'sub'), 'Mode': ('checked', 'wrap', 'sat'),
+    'CmpOp': ('gt', 'lt', 'eq', 'ne'), 'DivOp': ('rem', 'divTrunc'),
+    'Val': ('inst', 'bool', 'int', 'errUnionErr'),
+}
+CTOR_TYPE = {ctor: ty for ty, ctors in CTOR_TYPES.items() for ctor in ctors}
+
+
+def explicit(short):
+    tokens = re.findall(r'"[^"]*"|\(\d+ : Int\)|[()]|[^\s()]+', short)
+    pos = 0
+
+    def term():
+        nonlocal pos
+        tok = tokens[pos]
+        pos += 1
+        if tok == '(':
+            head = term()
+            args = []
+            while tokens[pos] != ')':
+                args.append(term())
+            pos += 1
+            return '(' + '\n'.join([head] + args) + ')'
+        if tok.startswith('.'):
+            return f'@_root_.Air2Lean.{CTOR_TYPE[tok[1:]]}.{tok[1:]}'
+        if tok in ('true', 'false'):
+            return f'@_root_.Bool.{tok}'
+        if tok.startswith('"'):
+            return tok
+        if tok.endswith(': Int)'):
+            n = tok[1:].split()[0]
+            return f'(@_root_.OfNat.ofNat\n@_root_.Int\n(nat_lit {n})\n(@_root_.instOfNat\n(nat_lit {n})))'
+        assert tok.isdigit(), (short, tok)
+        return f'(@_root_.OfNat.ofNat\n@_root_.Nat\n(nat_lit {tok})\n(@_root_.instOfNatNat\n(nat_lit {tok})))'
+
+    rendered = term()
+    assert pos == len(tokens), short
+    return rendered
+
+
+def source_block(source, fn):
+    """The span of the `source_<i>` definition that `air_<fn>` names."""
+    name = re.search(rf'^def air_{re.escape(fn)} : _root_\.Air2Lean\.Func := (source_\d+)$', source, re.M)[1]
+    start = source.index(f'def {name} : _root_.Air2Lean.Func :=\n')
+    return start, source.index('\n\n', start)
 
 
 def lean(path):
@@ -80,11 +158,14 @@ def check_native_binding():
     assert result.returncode == 0, result.stdout + result.stderr
     lines = result.stdout.splitlines()
     assert lines[0] == 'native-debug-binding: 17 complete snapshots checked', result.stdout
-    for label in ('wrong live ID', 'wrong nested body', 'wrong layout', 'wrong function metadata',
-                  'wrong offset', 'wrong global initializer', 'one bad item'):
-        assert lines.count(f'native-debug-binding: {label} rejected') == 1, result.stdout
+    # A wrong debug-ID snapshot is rejected. `renumber`: an injective renaming binds; a collapsed
+    # ID, a changed operand or changed metadata keeps it trusted (fail closed).
+    assert lines.count('native-renumber-binding: injective renaming bound') == 1, result.stdout
+    for line in BINDING_MUTANTS.values():
+        assert lines.count(line) == 1, result.stdout
     assert json.loads(lines[-1]) == dict(kind='canon-debug-native-binding', version=1,
                                       functions=17, changed=True), result.stdout
+    log_kill(BINDING, list(BINDING_MUTANTS), SELF)
     print(result.stdout, end='')
 
 
@@ -126,6 +207,105 @@ def check_caller(binary, tmp):
     print('caller fixture: scaleTwice_eq checks')
 
 
+def translate_fixture(binary, tmp, fixture, namespace):
+    gen, cert = tmp / f'{namespace}Gen.lean', tmp / f'{namespace}Cert.lean'
+    result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/air-semantics/fixtures' / fixture),
+                             '-o', str(gen), '--namespace', namespace, '--prefix', f'{fixture}.',
+                             '--profile', 'legacy-abi64-le', '--air-certificate', str(cert),
+                             '--air-certificate-import', gen.stem],
+                            capture_output=True, text=True, timeout=1800)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return gen, cert
+
+
+def compiler_metadata(gen, tmp):
+    """Read facts from the freshly compiled Gen through the existing Assurance helper."""
+    marker = 'AIR2LEAN_FIXPOINT_JSON:'
+    query = tmp / f'{gen.stem}Facts.lean'
+    query.write_text(f'import tools.Assurance\nimport {gen.stem}\n'
+                     'run_meta do\n'
+                     f'  let result ← Air2Lean.Assurance.partialFixpointData #["{gen.stem}"]\n'
+                     f'  liftM <| IO.println ("{marker}" ++ result.compress)\n')
+    result = check_certificate(query, tmp)
+    payloads = [line[len(marker):] for line in result.stdout.splitlines() if line.startswith(marker)]
+    assert len(payloads) == 1, result.stdout
+    return json.loads(payloads[0])['fixpoint_groups']
+
+
+def check_clique_order(binary, tmp):
+    gen, cert = translate_fixture(binary, tmp, 'clique', 'Clique')
+    source = cert.read_text()
+    names = ['aB', 'bC', 'cA']
+    for name in names:
+        for suffix in ('sound', 'complete', 'eq'):
+            assert f'theorem {name}_{suffix} ' in source, (name, suffix)
+    check_module(gen, cert, tmp)
+    definitions = r'^def (' + '|'.join(re.escape(name) for name in names) + r') '
+    rendered = [f'Clique.{name}' for name in re.findall(definitions, gen.read_text(), re.M)]
+    groups = compiler_metadata(gen, tmp)
+    assert len(groups) == 1, groups
+    group = groups[0]
+    actual = [member['name'] for member in group['members']]
+    assert len(rendered) == len(actual) == len(names) and set(actual) == set(rendered), (rendered, actual)
+    # B's first branch calls present panic handler H, whose original body calls C. The
+    # complete Program follows B→H→C→A; panic lowering removes B→H, leaving the actual
+    # three-member executable clique. The two existing graph passes expose this mismatch.
+    assert rendered != actual, (rendered, actual)
+    lines, changed = source.splitlines(keepends=True), []
+    for induction in group['inductions']:
+        roles = induction['members']
+        assert [role['name'] for role in roles] == actual, induction
+        guessed = dict(zip(rendered, roles))
+        labels = {role['motive']['name']: guessed[role['name']]['motive']['name'] for role in roles}
+        pattern = r'\((' + '|'.join(re.escape(label) for label in labels) + r') :='
+        matching = [i for i, line in enumerate(lines)
+                    if line.lstrip().startswith(f'apply {induction["name"]} ')]
+        assert len(matching) == 1, (induction['name'], matching)
+        index = matching[0]
+        mutated, count = re.subn(pattern, lambda match: f'({labels[match[1]]} :=', lines[index])
+        assert count == len(names) and mutated != lines[index], (induction['name'], lines[index])
+        lines[index] = mutated
+        changed.append(index + 1)
+    assert len(changed) == len(names), changed
+    mutant = tmp / 'CliqueGuessedOrder.lean'
+    mutant.write_text(''.join(lines))
+    result = run_certificate(mutant, tmp)
+    output = result.stdout + result.stderr
+    errors = [int(line.split(':')[1]) for line in output.splitlines()
+              if line.startswith(str(mutant) + ':') and ': error' in line]
+    assert result.returncode != 0 and errors and errors[0] in changed, output
+    log_kill(SELF, 'clique-guessed-motive-order', SELF)
+    print(f'clique: rendered {rendered}, compiler {actual}; guessed motive order rejected')
+
+
+def check_modeled_panic_cycle(binary, tmp):
+    gen, cert = translate_fixture(binary, tmp, 'panic', 'PanicCycle')
+    source, generated = cert.read_text(), gen.read_text()
+    assert 'theorem f_run ' in source and 'theorem f_complete ' in source, source
+    body = re.search(r'^def f [^\n]*\n(?:[ \t].*\n|\n)*', generated, re.M)
+    assert body and 'throw .overflow' in body[0], generated
+    assert 'partial_fixpoint' not in generated, generated
+    assert 'PanicCycle.f.fixpoint_induct' not in source, source
+    # Check the actual certificate plus independent kernel-computed facts about its complete
+    # original Program. The executable graph is acyclic; native recursion and D5 stay original.
+    # This pure case does not cover a positive MM/CM entry charge: source-recursive memory
+    # and concurrent functions remain outside the certificate fragment.
+    handler = "debug.FullPanic((function 'defaultPanic')).integerOverflow"
+    checks = tmp / 'PanicCyclePolicy.lean'
+    program = 'PanicCycle.AirCert.program'
+    checks.write_text(source + '\n' + '\n'.join([
+        f'example : ({program}.lookup {json.dumps(handler)}).isSome = true := by decide +kernel',
+        f'example : {program}.recursive {json.dumps(handler)} = true := by decide +kernel',
+        f'example : {program}.recursive "panic.f" = true := by decide +kernel',
+        f'example : {program}.usesMemory "panic.f" = false := by decide +kernel',
+        f'example : {program}.ticked "panic.f" = false := by decide +kernel',
+        f'example : {program}.entryTicked "panic.f" = false := by decide +kernel',
+    ]) + '\n')
+    check_module(gen, checks, tmp)
+    assert compiler_metadata(gen, tmp) == [], 'modeled panic must remove the executable cycle'
+    print('modeled panic: acyclic executable certificate checks; original recursive policy retained')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('binary', type=Path)
@@ -135,35 +315,39 @@ def main():
     if args.native_binding_only:
         check_native_binding()
         return
-    # Audit regressions for the placement and same-arbitrary-oracle boundaries.
-    for name in ('PlacementCounterexample', 'RenumberOracle'):
+    # Audit regressions for the placement and same-arbitrary-oracle boundaries, and for an integer
+    # with padding bits in memory.
+    for name in ('PlacementCounterexample', 'RenumberOracle', 'PaddedInt'):
         result = lean(ROOT / f'tests/roadmap/air-semantics/{name}.lean')
         assert result.returncode == 0, result.stdout + result.stderr
     result = lean(ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean')
     assert result.returncode == 0, result.stdout + result.stderr
     tables = (ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean').read_text().count('\n#eval checkTable ')
-    assert result.stdout.count('certified AIR terms equal the decoded golden files') == tables, result.stdout
+    # RoundTrip's line per table: the complete original program binds the certified names.
+    assert len(re.findall(r'original AIR terms and \d+ certified names bound', result.stdout)) == tables, \
+        result.stdout
     print(result.stdout, end='')
     with tempfile.TemporaryDirectory() as tmp:
         check_native_binding()
-        for index, (ex, old, new, theorem, scope) in enumerate(MUTATIONS):
+        for index, (name, (ex, old, new, theorem, scope)) in enumerate(MUTATIONS.items()):
             source = (ROOT / 'Proofs' / ex / 'AirCert.lean').read_text()
             if scope == 'once':
                 # A text that occurs once in the certificate (a view's key).
                 assert source.count(old) == 1, (ex, theorem, old)
                 mutated = source.replace(old, new)
-            elif scope == 'all':
-                # A function with loops restates its AIR in its loop lemmas: mutate every copy.
-                assert source.count(old) >= 2, (ex, theorem, old)
-                mutated = source.replace(old, new)
             else:
-                # Mutate the theorem's own function: the AIR def it names.
-                fn = theorem.rsplit('_', 1)[0]
-                start_def = source.index(f'def air_{fn} : Func :=')
-                end_def = source.index('\n\n', start_def)
+                # Mutate the theorem's own function where the certificate embeds its AIR: the
+                # `source_<i>` term that `air_<fn>` names.
+                fn = re.sub(r'_(step|loop\d+_body)$', '', theorem)
+                start_def, end_def = source_block(source, fn)
                 block = source[start_def:end_def]
-                assert block.count(old) == 1, (ex, fn, old)
-                mutated = source[:start_def] + block.replace(old, new) + source[end_def:]
+                assert block.count(explicit(old)) == 1, (ex, fn, old)
+                mutated = source[:start_def] + block.replace(explicit(old), explicit(new)) + source[end_def:]
+                if scope == 'all':
+                    # A function with loops restates its AIR in its body and loop lemmas: mutate
+                    # every copy too, so only the generated code disagrees with the AIR.
+                    assert mutated.count(old) >= 2, (ex, theorem, old)
+                    mutated = mutated.replace(old, new)
             mutant = Path(tmp) / f'Mutant{index}.lean'
             mutant.write_text(mutated)
             result = lean(mutant)
@@ -175,9 +359,12 @@ def main():
             errors = [int(l.split(':')[1]) for l in output.splitlines()
                       if l.startswith(str(mutant)) and ': error' in l]
             assert errors and all(start < n <= end + 1 for n in errors[:1]), (theorem, errors, output[:2000])
-            print(f'mutant {index}: {theorem} rejected')
+            log_kill(SELF, name, SELF)
+            print(f'mutant {index} ({name}): {theorem} rejected')
         check_caller(args.binary, Path(tmp))
         check_slices(args.binary, Path(tmp))
+        check_clique_order(args.binary, Path(tmp))
+        check_modeled_panic_cycle(args.binary, Path(tmp))
     print('AIR semantics Lean checks passed')
 
 

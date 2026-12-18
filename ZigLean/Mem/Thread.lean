@@ -12,7 +12,8 @@ calls an atomic op after a `pick` (`ZigLean/Conc/Call.lean`).
 
 The ordering argument decodes through `parseOrder` (`Air2Lean/Air/Normalize.lean`): relaxed
 operations do not synchronize; release writes publish their clocks and acquire reads adopt
-them. There is no global sequentially consistent order. Integer, enum, bool and packed-struct
+them; `seq_cst` loads, stores and RMWs follow the scheduler's order of SC ops (the SC floors
+below). Integer, enum, bool and packed-struct
 pointees use integer operations on their bits (`Air2Lean/Check.lean`, `Zig.Packed`).
 -/
 
@@ -32,8 +33,8 @@ instance : Enc ThreadId where
 
 /-! ## Atomics (RC11)
 
-The memory model approximates RC11's operational form without promises. Its missing SC order
-and read-view transfer can permit extra outcomes
+The memory model approximates RC11's operational form without promises. Its unfloored
+`cmpxchg` and missing read-view transfer can permit extra outcomes
 (`docs/std-models.md` §Thread model). An atomic location (`ALoc`) keeps its writes (`Msg`) in
 modification order; the block's
 bytes are those of the last one. At each atomic op the oracle picks (`SyncOp.pick`, the options
@@ -45,9 +46,14 @@ from `*Count`):
 - A write goes to any place after those messages, but not between an RMW and the message it
   read. Option 0 is the end.
 - An RMW reads a message that has no RMW after it yet, and goes right after it.
-- A `seq_cst` op has the rule of `acq_rel`: the model has no global SC order. So it allows more
-  results than RC11 (a proof never depends on a result that RC11 forbids), but a proof that needs
-  the SC order (store buffering, Dekker) does not go through.
+- A `seq_cst` op has the clock rule of `acq_rel`, and the SC order is the order in which the
+  scheduler runs the `seq_cst` ops (C10, `docs/research/C10.md`): a `seq_cst` store or RMW marks
+  its message (`Msg.sc`); a `seq_cst` load or RMW reads at or after the newest marked message of
+  the location (`ALoc.lastSc`, `scReads`), and a `seq_cst` store goes after it (`scSlots`). No
+  happens-before edge is added, so the race check is unchanged. A `cmpxchg` is not floored yet
+  (its counts do not take the failure order; premise ORD-03): its success still marks its message
+  when `succ` is `seq_cst`, which is sound because a run that follows an RC11 execution meets the
+  floors at that message anyway.
 - An acquire read adopts the message's release clock (`Msg.relClock`): the writer's clock for a
   release write, joined along the RMWs after it. That is the only happens-before edge of atomics.
 
@@ -213,6 +219,22 @@ def writeSlots (m : Mem) (li : Nat) : Array Nat :=
   let f := floorPos m li
   ((Array.range (n - f)).map fun k => n - k).filter fun p => p == n || !l.hasRmwAfter (p - 1)
 
+/-- The position of the newest `seq_cst` message of `l` (`Msg.sc`; `0` if there is none, which
+bounds no read and no slot). Derived from the messages, no state of its own. -/
+def ALoc.lastSc (l : ALoc) : Nat :=
+  l.msgs.zipIdx.foldl (fun a (x, i) => if x.sc then Nat.max a i else a) 0
+
+/-- The SC read floor (C10): a `seq_cst` read (a load, or the read of an RMW) reads at or after
+`lastSc`. The positions (`readOpts`) are newest first, so these are their leading positions
+`≥ lastSc`: option `c` of the floored read is option `c` of the unfloored one. -/
+def scReads (sc : Bool) (l : ALoc) (opts : Array Nat) : Array Nat :=
+  if sc then let f := l.lastSc; opts.takeWhile (f ≤ ·) else opts
+
+/-- The SC write floor (C10): a `seq_cst` store goes after `lastSc` in modification order. The
+slots (`writeSlots`) are the end first, so these are their leading slots `> lastSc`. -/
+def scSlots (sc : Bool) (l : ALoc) (slots : Array Nat) : Array Nat :=
+  if sc then let f := l.lastSc; slots.takeWhile (f < ·) else slots
+
 /-- The current thread has read or written message `id` of location `li`. -/
 def observe (li id : Nat) : MemM Unit := modify fun m =>
   { m with seen := (m.seen.filter fun (t, j, _) => !(t == m.current && j == li)).push (m.current, li, id) }
@@ -238,14 +260,17 @@ def optCount {α : Type} (x : MemM (Array α)) (m : Mem) : Nat :=
   | some (.ok (a, _)) => a.size
   | _ => 1
 
-/-- An atomic read of `n` bits at `p`: the access, the race record, the location, the options. -/
+/-- An atomic read of `n` bits at `p`: the access, the race record, the location, the options
+(`readOpts`, under the SC read floor for a `seq_cst` op; an RMW writes right after the message it
+reads, so for it the read floor is also the write floor). -/
 def loadPrep (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (rmw : Bool) :
     MemM (Nat × Array Nat) := do
   let m ← get
   let (b, _, o) ← (if rmw then m.accessW p (intSize n) align else m.access p (intSize n) align)
   recordAccess b o (intSize n) (if rmw then .atomicWrite else .atomicRead)
   let li ← locIdx b o (intSize n)
-  pure (li, readOpts (← get) li rmw)
+  let m ← get
+  pure (li, scReads ord.isSc m.atomics[li]! (readOpts m li rmw))
 
 /-- Atomic read preparation returns options or an error for every input and memory. -/
 theorem loadPrep_run_ne_none (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (rmw : Bool) :
@@ -290,11 +315,14 @@ theorem atomicLoadAt_run_ne_none {n : Nat} (c : Nat) (ord : AtomicOrder) (align 
     · exact M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)
   · exact M.throw_run_ne_none _
 
+/-- An atomic write of `n` bits at `p`: the access, the race record, the location, the slots
+(`writeSlots`, under the SC write floor for a `seq_cst` store). -/
 def storePrep (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) : MemM (Nat × Array Nat) := do
   let (b, _, o) ← (← get).accessW p (intSize n) align
   recordAccess b o (intSize n) .atomicWrite
   let li ← locIdx b o (intSize n)
-  pure (li, writeSlots (← get) li)
+  let m ← get
+  pure (li, scSlots ord.isSc m.atomics[li]! (writeSlots m li))
 
 /-- Atomic write preparation returns slots or an error for every input and memory. -/
 theorem storePrep_run_ne_none (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) :
@@ -320,7 +348,7 @@ def atomicStoreAt {n : Nat} (c : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr
   let id := m.nextMsg
   let msg : Msg :=
     { id := id, bytes := padTo (intSize n) (intBytes v), clock := cl,
-      relClock := (if ord.isRel then cl else #[]), writer := some m.current }
+      relClock := (if ord.isRel then cl else #[]), writer := some m.current, sc := ord.isSc }
   insertMsg li slot msg
   observe li id
 
@@ -370,7 +398,7 @@ def rmwWrite {n : Nat} (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (new : BitV
   let msg : Msg :=
     { id := id, bytes := padTo (intSize n) (intBytes new), clock := cl,
       relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id,
-      writer := some m.current }
+      writer := some m.current, sc := ord.isSc }
   insertMsg li (pos + 1) msg
   observe li id
 
@@ -721,11 +749,11 @@ The scheduler (`ZigLean/Conc/Sched.lean`) calls these at a `wait`/`wake` sync op
 schedules (`ZigLean/Conc/Logic.lean`) can name it. -/
 
 /-- A futex wait of the current thread at `p` for the value `e`: `true` if the thread sleeps
-(it is added to `waiters`). A woken thread goes on. Else the kernel compares the `u32` at `p`,
-the newest write (the block's bytes): the thread sleeps if it is `e`, else it goes on. The
-kernel's compare is an atomic read of the word (`recordAccess … .atomicRead`): a plain write
-that races with it is `.illegal`. -/
-def futexWait (p : Ptr) (e : BitVec 32) : MemM Bool := do
+(it is added to `waiters` at the word's key in the domain `shared`, `Block.key`). A woken thread
+goes on. Else the kernel compares the `u32` at `p`, the newest write (the block's bytes): the
+thread sleeps if it is `e`, else it goes on. The kernel's compare is an atomic read of the word
+(`recordAccess … .atomicRead`): a plain write that races with it is `.illegal`. -/
+def futexWait (p : Ptr) (e : BitVec 32) (shared : Bool) : MemM Bool := do
   let m ← get
   if m.woken.contains m.current then
     set { m with woken := m.woken.erase m.current }
@@ -736,7 +764,7 @@ def futexWait (p : Ptr) (e : BitVec 32) : MemM Bool := do
     let m ← get
     let v ← intOfBytes 32 (blk.bytes.extract o (o + 4))
     if v = e then
-      set { m with waiters := m.waiters.push (m.current, p) }
+      set { m with waiters := m.waiters.push (m.current, blk.key o shared) }
       pure true
     else pure false
 
@@ -750,19 +778,44 @@ def wakePick : Nat → List ThreadId → List Nat → List ThreadId
     let i := cs.headD 0 % (ws.length + 1)
     (w :: ws)[i]'(Nat.mod_lt _ (Nat.succ_pos _)) :: wakePick n ((w :: ws).eraseIdx i) cs.tail
 
-/-- The waiters that a wake of up to `n` waiters at `p` wakes, picked by the choices `cs`. -/
-def wakeSet (ws : Array (ThreadId × Ptr)) (p : Ptr) (n : Nat) (cs : List Nat) : Array ThreadId :=
+/-- The waiters that a wake of up to `n` waiters at the key `p` wakes, picked by the choices
+`cs`. -/
+def wakeSet (ws : Array (ThreadId × FutexKey)) (p : FutexKey) (n : Nat) (cs : List Nat) :
+    Array ThreadId :=
   (wakePick n ((ws.filter (·.2 == p)).toList.map (·.1)) cs).toArray
 
-/-- A futex wake at `p`: up to `n` of the waiters at `p` are woken, the ones that the choices
-`cs` pick (`wakeSet`; the scheduler takes them from the oracle). No happens-before edge (the std
-code reads the value again with an acquire). -/
-def futexWake (p : Ptr) (n : Nat) (cs : List Nat) : MemM Unit := modify fun m =>
-  let woke := wakeSet m.waiters p n cs
+/-- A futex wake at the key `k`: up to `n` of the waiters at `k` are woken, the ones that the
+choices `cs` pick (`wakeSet`; the scheduler takes them from the oracle). No happens-before edge
+(the std code reads the value again with an acquire). -/
+def futexWake (k : FutexKey) (n : Nat) (cs : List Nat) : MemM Unit := modify fun m =>
+  let woke := wakeSet m.waiters k n cs
   { m with waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
 
-/-- The number of waiters at `p`. -/
-def waitersAt (ws : Array (ThreadId × Ptr)) (p : Ptr) : Nat := (ws.filter (·.2 == p)).size
+/-- A futex wake at `p` (`Io.futexWake`, `Thread.Futex.wake`): `futexWake` at `p`'s private key
+(`Mem.keyAt`), resolved in the step that wakes, as the kernel resolves it in the syscall. A
+protocol's invariant then reads its word's key in the memory of the wake (`Mem.wordKey`): no key
+resolved earlier has to stay valid across other threads' steps. A pointer into a block id that
+does not exist has no key and wakes no thread; a pointer with no block (`⟨none, off⟩`) has the
+private key of its address `off`, as a raw address has in the kernel. -/
+def futexWakePtr (p : Ptr) (n : Nat) (cs : List Nat) : MemM Unit := modify fun m =>
+  match m.keyAt p false with
+  | some k =>
+    let woke := wakeSet m.waiters k n cs
+    { m with waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
+  | none => m
+
+/-- The wake at a pointer with a key is the wake at the key. -/
+theorem futexWakePtr_eq {p : Ptr} {k : FutexKey} {m : Mem} (h : m.keyAt p false = some k)
+    (n : Nat) (cs : List Nat) : (futexWakePtr p n cs).run m = (futexWake k n cs).run m := by
+  simp only [futexWakePtr, futexWake, StateT.run_modify, h]
+
+/-- The wake at a pointer without a key changes nothing. -/
+theorem futexWakePtr_none {p : Ptr} {m : Mem} (h : m.keyAt p false = none) (n : Nat)
+    (cs : List Nat) : ((futexWakePtr p n cs).run m).run = some (.ok ((), m)) := by
+  simp only [futexWakePtr, StateT.run_modify, h]; rfl
+
+/-- The number of waiters at the key `p`. -/
+def waitersAt (ws : Array (ThreadId × FutexKey)) (p : FutexKey) : Nat := (ws.filter (·.2 == p)).size
 
 theorem wakePick_mem : ∀ {n : Nat} {l : List ThreadId} {cs : List Nat} {u : ThreadId},
     u ∈ wakePick n l cs → u ∈ l
@@ -805,8 +858,8 @@ theorem mem_wakePick_of_length_le :
 
 /-- A request covering the actual queue at `p` selects each of its entries' IDs.
 No singleton-waiter or distinct-thread-ID premise is required. -/
-theorem mem_wakeSet_of_count {ws : Array (ThreadId × Ptr)} {p : Ptr}
-    {n : Nat} {cs : List Nat} {w : ThreadId × Ptr}
+theorem mem_wakeSet_of_count {ws : Array (ThreadId × FutexKey)} {p : FutexKey}
+    {n : Nat} {cs : List Nat} {w : ThreadId × FutexKey}
     (hn : waitersAt ws p ≤ n) (hw : w ∈ ws) (hp : w.2 = p) :
     w.1 ∈ wakeSet ws p n cs := by
   have hl : ((ws.filter (·.2 == p)).toList.map (·.1)).length ≤ n := by
@@ -823,7 +876,7 @@ theorem wakePick_ne_nil {n : Nat} {l : List ThreadId} {cs : List Nat} (hn : 0 < 
   simp [wakePick]
 
 /-- A woken thread waited at `p`. -/
-theorem mem_wakeSet {ws : Array (ThreadId × Ptr)} {p : Ptr} {n : Nat} {cs : List Nat}
+theorem mem_wakeSet {ws : Array (ThreadId × FutexKey)} {p : FutexKey} {n : Nat} {cs : List Nat}
     {u : ThreadId} (h : u ∈ wakeSet ws p n cs) : ∃ w ∈ ws, w.2 = p ∧ w.1 = u := by
   unfold wakeSet at h
   have := wakePick_mem (List.mem_toArray.mp h)
@@ -832,7 +885,7 @@ theorem mem_wakeSet {ws : Array (ThreadId × Ptr)} {p : Ptr} {n : Nat} {cs : Lis
   exact ⟨w, hw, hp, rfl⟩
 
 /-- A wake of at least one waiter at `p`, where one waits, wakes one. -/
-theorem wakeSet_nonempty {ws : Array (ThreadId × Ptr)} {p : Ptr} {n : Nat} {cs : List Nat}
+theorem wakeSet_nonempty {ws : Array (ThreadId × FutexKey)} {p : FutexKey} {n : Nat} {cs : List Nat}
     (hn : 0 < n) (hw : ∃ w ∈ ws, w.2 = p) : ∃ u, u ∈ wakeSet ws p n cs := by
   have hl : (ws.filter (·.2 == p)).toList.map (·.1) ≠ [] := by
     obtain ⟨w, hw, hp⟩ := hw
@@ -845,7 +898,7 @@ theorem wakeSet_nonempty {ws : Array (ThreadId × Ptr)} {p : Ptr} {n : Nat} {cs 
 
 /-- A wake of at least one waiter at `p`, where every waiter at `p` is thread `u` and one waits,
 wakes `u`. -/
-theorem mem_wakeSet_of_all {ws : Array (ThreadId × Ptr)} {p : Ptr} {n : Nat} {cs : List Nat}
+theorem mem_wakeSet_of_all {ws : Array (ThreadId × FutexKey)} {p : FutexKey} {n : Nat} {cs : List Nat}
     {u : ThreadId} (hn : 0 < n) (hw : ∃ w ∈ ws, w.2 = p) (hall : ∀ w ∈ ws, w.2 = p → w.1 = u) :
     u ∈ wakeSet ws p n cs := by
   obtain ⟨v, hv⟩ := wakeSet_nonempty (cs := cs) hn hw

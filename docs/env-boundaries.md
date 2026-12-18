@@ -24,7 +24,7 @@ lake build ZigLean ZigLean.Env.Linux air2lean
 lake env lean tests/roadmap/env-boundaries/WriteAll.lean
 python3 -B tests/roadmap/env-boundaries/test_env_boundaries.py
 tests/roadmap/env-boundaries/check.sh      # translate std I/O, elaborate, check StdIo.lean
-tests/roadmap/env-boundaries/export.sh     # fresh AIR with the patched 0.15.2/0.16.0 compilers
+scripts/fixture-exports.py verify env-boundaries   # fresh AIR with the patched 0.15.2/0.16.0 compilers
 ```
 
 ## Operations
@@ -34,12 +34,11 @@ The checker `tests/roadmap/env-boundaries/test_env_boundaries.py` requires one r
 
 | Operation | Contract fields | Premise |
 |---|---|---|
-| `monotonicNow` | `readMonotone`, `writeMonotone`, `closeMonotone` | ENV-02 |
-| `wallNow` | none: no ordering, may decrease | ENV-02 |
+| `clock` | `clockMonotone` | ENV-02 |
 | `isOpen` | `readFrame`, `writeFrame`, `closeReleases`, `closeFrame` | ENV-01 |
-| `read` | `readBound`, `readError`, `readFrame`, `readMonotone` | ENV-01 |
-| `write` | `writeProgress`, `writeError`, `writeFrame`, `writeMonotone` | ENV-01 |
-| `close` | `closeReleases`, `closeFrame`, `closeMonotone` | ENV-01 |
+| `read` | `readBound`, `readError`, `readFrame` | ENV-01 |
+| `write` | `writeProgress`, `writeError`, `writeFrame` | ENV-01 |
+| `close` | `closeReleases`, `closeFrame` | ENV-01 |
 
 Every contract clause covers an open handle only:
 
@@ -54,11 +53,17 @@ Every contract clause covers an open handle only:
   translated std code maps those to its Zig error names.
 - **Handles.** Reads and writes leave the set of open handles unchanged. `close` releases
   its handle and leaves other handles unchanged.
-- **Clocks.** The monotonic and wall clocks are distinct observations in nanoseconds. No
-  operation moves the monotonic clock backwards. The wall clock has no contract.
-  `scripted_wall_runs_backwards` shows a contract instance whose wall clock decreases.
-  This clock is separate from the scheduler-facing `Zig.Time.AwakeEnvironment` (TMR-02).
-  No bridge between them is proved.
+- **Clocks.** `clock s k` reads OSK-01's clock `k` (`real`, `awake`, `boot`; nanoseconds)
+  and is an operation like the others: it returns the next state, so two adjacent reads may
+  differ. For a monotone clock (`awake`, `boot`) no request, a clock read included, makes a
+  later read return less (`clockMonotone`); `real` has no ordering.
+  `scripted_wall_runs_backwards` shows a contract instance whose `real` clock decreases.
+  OSK-01's model of `clock_gettime` (`Zig.Os.readClock`) is an instance
+  (`ZigLean/Env/OsClock.lean`, `Ops.withOsClock`: the state is the run's read count, and
+  OSK-01's `clock_mono` gives the field; `tests/roadmap/env-boundaries/OsClock.lean`: a
+  non-vacuous instance), so the two clock models of E03 are one. This clock is separate
+  from the scheduler-facing `Zig.Time.AwakeEnvironment` (TMR-02). No bridge between them is
+  proved.
 
 Behavior on a closed handle is unconstrained. The client wrappers `writeAll` and
 `closeOnce` instead return `Fault.closedHandle` before calling the environment. A write
@@ -76,10 +81,10 @@ it never faults, and:
   form a proper prefix, and the `failed` event is the only non-write event before cleanup.
 - on both paths, the log ends with exactly one `closed h`, `h` is no longer open, and
   other handles are unchanged.
-- the monotonic clock does not decrease.
+- no monotone clock reads less afterwards.
 
 `scripted_contract` shows the contract is satisfiable. It uses an explicit result script
-whose wall clock runs backwards. `demo_partial`, `demo_error` and `demo_closed` evaluate
+whose `real` clock runs backwards. `demo_partial`, `demo_error` and `demo_closed` evaluate
 the client on that oracle. They cover retried partial writes, a stop at the first error
 with cleanup, and a fault on a closed handle.
 
@@ -121,23 +126,28 @@ binding, so no libc target is covered here.
 ## Translated std I/O
 
 `tests/roadmap/env-boundaries/` holds two sources and their committed AIR closures
-(`air/std15`, `air/std16`). `export.sh` re-exports the AIR with the patched compilers and
-compares it with the committed AIR (`--update` rewrites it). `refresh-air.py` keeps the
-direct-call closure of the roots without the three bound primitives and the `syscallN`
-wrappers below them. `translate.sh` translates the closures with the filled registry and
+(`air/0.15.2`, `air/0.16.0`, `air/0.17.1`), declared in `exports.json` and pinned by `exports.lock.json`
+([coverage.md](coverage.md#fixture-exports)). Each export keeps the call closure of its roots,
+cut (`stop`) at the three bound primitives, so the `syscallN` wrappers below them are not
+kept, and at the panic handlers, which the translator normalizes.
+`scripts/fixture-exports.py verify env-boundaries` re-exports the AIR with the patched
+compilers and compares it with the committed AIR (`export` rewrites it). `translate.sh` translates the closures with the filled registry and
 compares the output with `expected/` and `registry/`. `check.sh` then elaborates the output
-and checks `StdIo.lean`.
+and checks `StdIo.lean` and `ReadClose/`.
 
 - **Zig 0.15.2** (`std_io15.zig`): `writeAllClose` (`defer file.close(); try
   file.writeAll(bytes)`) and `readAllClose`. The translated std code is `fs.File.writeAll`,
   `write`, `close`, `readAll` and `read`, plus `posix.write`, `read`, `close`, `errno` and
   `unexpectedErrno`.
-- **Zig 0.16.0** (`std_io16.zig`): `readClose` (`defer std.Io.Threaded.closeFd(fd); return
-  posix.read(fd, buf)`). The translated std code is `posix.read`, `os.linux.errno`,
-  `Io.Threaded.closeFd` and `recoverableOsBugDetected`.
+- **Zig 0.16.0 and 0.17.1** (`std_io16.zig`): `readClose` (`defer std.Io.Threaded.closeFd(fd);
+  return posix.read(fd, buf)`). The translated std code is `posix.read`, `os.linux.errno`,
+  `Io.Threaded.closeFd` and `recoverableOsBugDetected` (`EnvStd16`, `EnvStd17`). Both versions'
+  `posix.read` and `closeFd` sources are the same; 0.17.1's `errno` is an anonymous instance
+  with an extra cast of the code.
 
-`StdIo.lean` proves these theorems on the generated code, from ENV-01 and the ENV-03 models
-only. No std function has a hand-written model.
+`StdIo.lean` (0.15.2) and `ReadClose/EnvStd17.lean` (0.17.1; `ReadClose/EnvStd16.lean` is the
+same file for 0.16.0, `scripts/fixtures.py instance`) prove these theorems on the generated
+code, from ENV-01 and the ENV-03 models only. No std function has a hand-written model.
 
 - `EnvStd15.Proofs.writeAllClose_spec`: on an open descriptor whose buffer bytes are in
   memory, in a single-threaded memory, the generated code never faults, and leaves memory
@@ -147,9 +157,10 @@ only. No std function has a hand-written model.
   unchanged. Partial writes are retried by the translated `fs.File.writeAll` loop. Each
   `write` offers at most `0x7ffff000` bytes (`posix.write`'s cap).
   `writeAllClose_spec_replay` restates it for any `Ops σ` through `Ops.replay`.
-- `EnvStd16.Proofs.readClose_spec`: on an open descriptor and a nonempty writable buffer, the
-  result is the received byte count, with those bytes now in the buffer, or the error's name
-  in 0.16.0 `posix.read`'s switch. The handle is closed exactly once and last.
+- `EnvStd17.Proofs.readClose_spec` and `EnvStd16.Proofs.readClose_spec`: on an open descriptor
+  and a nonempty writable buffer, the result is the received byte count, with those bytes now
+  in the buffer, or the error's name in `posix.read`'s switch. The handle is closed exactly
+  once and last.
 - Two `#guard` runs execute the generated `writeAllClose` against a scripted host. In the
   first, five bytes are accepted two at a time. In the second, a `brokenPipe` after the first
   write stops the loop, and the handle is still closed once.
@@ -192,12 +203,13 @@ the `Io` vtable dispatch translate. `posix.read` and `closeFd` call the bound
 ## Premises
 
 - [ENV-01](premises.md#env-01): the selected handle/read/write/close contract.
-- [ENV-02](premises.md#env-02): distinct monotonic and wall clock observations.
+- [ENV-02](premises.md#env-02): a clock read is an environment operation; monotone clocks
+  never go back.
 - [ENV-03](premises.md#env-03): the Linux raw `read`/`write`/`close` behave as the bound
   models.
 
 `scripts/premises.py` derives ENV-01 from the `ZigLean.Env` module mapping, ENV-01 and ENV-03
-from `ZigLean.Env.Linux`, and ENV-02 from the `monotonicNow`/`wallNow` tokens. The generated
+from `ZigLean.Env.Linux`, and ENV-02 from the `Ops.clock`/`clockMonotone` tokens. The generated
 modules add TRU-02 and their profile premise. Translated clocks and timed waits are the OS
 rows OSK-01 and OSF-01 ([os-threads.md](os-threads.md)); the opt-in timed scheduler is TMR-02
 ([deadline-runtime.md](deadline-runtime.md)).

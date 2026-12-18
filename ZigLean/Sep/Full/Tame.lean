@@ -1,9 +1,10 @@
 import ZigLean.Sep.Full.Triple
 import ZigLean.Os.Mmap
 import ZigLean.Mem.Null
+import ZigLean.Mem.Width
 
 /-!
-# More `Tame` programs, and the `tame` tactic
+# More `Tame` programs
 
 `Tame c` (`ZigLean/Sep/Full/Triple.lean`): `c` keeps the atomic layout and every block's address,
 and keeps live blocks apart (`LDMono`): the facts of a run that a rule proved on `Holds` needs.
@@ -12,9 +13,6 @@ This file adds the control flow of normalized generated code (`throw`, `if`, `ma
 `Os.munmap` and `Os.mremap` keep every address and keep live blocks apart (`munmap_mono`,
 `mremap_mono`; the full-state OS mapping rules read `LDMono` from them) but are not `Tame`:
 ending bytes retires the atomic locations over them (`Mem.retire`).
-
-`tame` proves `Tame c` for a `MemM` program built from these, after the generated function is
-normalized to its `MemM` program (`fsym_norm`, with the lemmas of `ZigLean/Sep/AllocSpec/Norm.lean`).
 -/
 
 namespace Zig
@@ -74,7 +72,7 @@ theorem arbitraryWord : Tame Zig.arbitraryWord := of_eq fun m v m' h => by
 
 theorem returnAddress : Tame Zig.returnAddress := arbitraryWord
 
-theorem checkSliceEnd (srcLen start len : BitVec 64) (extra : Nat) :
+theorem checkSliceEnd {n : Nat} (srcLen start len : BitVec n) (extra : Nat) :
     Tame (Zig.checkSliceEnd srcLen start len extra) := by
   unfold Zig.checkSliceEnd; exact ite (pure' _) (throw _)
 
@@ -83,6 +81,9 @@ theorem checkIndex {n : Nat} (len i : BitVec n) : Tame (Zig.checkIndex len i) :=
 
 theorem checkSentinelIndex {n : Nat} (len i : BitVec n) : Tame (Zig.checkSentinelIndex len i) := by
   unfold Zig.checkSentinelIndex; exact ite (pure' _) (throw _)
+
+theorem checkCopyLen {n : Nat} (a b : BitVec n) : Tame (Zig.checkCopyLen a b) := by
+  unfold Zig.checkCopyLen; exact ite (pure' _) (throw _)
 
 theorem checkAlign (al : Nat) (p : Ptr) : Tame (Zig.checkAlign al p) := by
   unfold Zig.checkAlign
@@ -97,6 +98,10 @@ theorem ptrProject (p : Ptr) (f : Ptr → Ptr) : Tame (Zig.ptrProject p f) := of
     obtain ⟨-, rfl⟩ := h; exact ⟨rfl, KMono.refl _, LDMono.refl _, MemAuth.Keep.refl _⟩
   · simp [MonadExcept.throw, throwThe, MonadExceptOf.throw, ExceptT.run, ExceptT.mk] at h
 
+/-- `@intFromPtr` as a `usize` of the target's width `w` (`ZigLean/Mem/Width.lean`). -/
+theorem ptrAddrOf (w : PtrWidth) (p : Ptr) : Tame (Zig.ptrAddrOf w p) := by
+  unfold Zig.ptrAddrOf; exact bind (ptrAddr p) fun _ => ite (pure' _) (throw _)
+
 theorem ptrEqAddr (a b : Ptr) : Tame (Zig.ptrEqAddr a b) := by
   unfold Zig.ptrEqAddr; exact bind (ptrAddr _) fun _ => bind (ptrAddr _) fun _ => pure' _
 
@@ -104,20 +109,32 @@ theorem ptrLe (a b : Ptr) : Tame (Zig.ptrLe a b) := by
   unfold Zig.ptrLe
   exact bind (ptrAddr a) fun _ => bind (ptrAddr b) fun _ => pure' _
 
-theorem memset {β : Type} [Enc β] (a : Nat) (p : Ptr) (n : BitVec 64) (v : Option β) :
-    Tame (Zig.memset a p n v) := by
-  unfold Zig.memset
+/-! The byte operations for an item count of any width (`ZigLean/Mem/Width.lean`); the 64-bit
+ones are their instances (the same definition at `BitVec 64`). -/
+
+theorem memsetOf {β : Type} [Enc β] {w : Nat} (a : Nat) (p : Ptr) (n : BitVec w) (v : Option β) :
+    Tame (Zig.memsetOf a p n v) := by
+  unfold Zig.memsetOf
   exact ite (pure' _) (bind get fun m => bind (liftM _) fun _ => storeBytes _ _ _ _)
 
-theorem memmove (size da sa : Nat) (d s : Ptr) (n : BitVec 64) :
-    Tame (Zig.memmove size da sa d s n) := by
-  unfold Zig.memmove
+theorem memmoveOf {w : Nat} (size da sa : Nat) (d s : Ptr) (n : BitVec w) :
+    Tame (Zig.memmoveOf size da sa d s n) := by
+  unfold Zig.memmoveOf
   exact ite (pure' _) (bind get fun m => bind (liftM _) fun _ =>
     bind (loadBytes _ _ _ _) fun _ => storeBytes _ _ _ _)
 
+theorem memcpyOf {w : Nat} (size da sa : Nat) (d s : Ptr) (n m : BitVec w) :
+    Tame (Zig.memcpyOf size da sa d s n m) := by
+  unfold Zig.memcpyOf; exact ite (throw _) (memmoveOf _ _ _ _ _ _)
+
+theorem memset {β : Type} [Enc β] (a : Nat) (p : Ptr) (n : BitVec 64) (v : Option β) :
+    Tame (Zig.memset a p n v) := memsetOf a p n v
+
+theorem memmove (size da sa : Nat) (d s : Ptr) (n : BitVec 64) :
+    Tame (Zig.memmove size da sa d s n) := memmoveOf size da sa d s n
+
 theorem memcpy (size da sa : Nat) (d s : Ptr) (n m : BitVec 64) :
-    Tame (Zig.memcpy size da sa d s n m) := by
-  unfold Zig.memcpy; exact ite (throw _) (memmove _ _ _ _ _ _)
+    Tame (Zig.memcpy size da sa d s n m) := memcpyOf size da sa d s n m
 
 /-! ## OS page mappings (premise OSM-01) -/
 
@@ -369,47 +386,6 @@ theorem mmap (os : Os.Target) (hint : Option Ptr) (len : BitVec 64) (prot flags 
       have := le_alignUp len.toNat os.pageSize
       omega
 end Tame
-
-/-- `Tame` goals of normalized generated code. Callees are taken from the hypotheses
-(`have := …` the callee's `Tame` lemma first). -/
-macro "tame" : tactic => `(tactic| set_option maxRecDepth 8192 in repeat' (first
-  | (guard_target = ∀ _, _; intro)
-  | with_reducible exact Tame.pure' _
-  | with_reducible exact Tame.throw _
-  | with_reducible exact Tame.lift _
-  | with_reducible exact Tame.liftM _
-  | with_reducible exact Tame.get
-  | with_reducible exact Tame.load _ _ _
-  | with_reducible exact Tame.store _ _ _
-  | with_reducible exact Tame.loadBytes _ _ _ _
-  | with_reducible exact Tame.storeBytes _ _ _ _
-  | with_reducible exact Tame.alloc _ _ _ (by decide)
-  | with_reducible exact Tame.free _
-  | with_reducible exact Tame.ptrAddr _
-  | with_reducible exact Tame.ptrFromAddr _
-  | with_reducible exact Tame.recordAccess _ _ _ _
-  | with_reducible exact Tame.returnAddress
-  | with_reducible exact Tame.ptrLe _ _
-  | with_reducible exact Tame.ptrEqAddr _ _
-  | with_reducible exact Tame.checkAlign _ _
-  | with_reducible exact Tame.checkSliceEnd _ _ _ _
-  | with_reducible exact Tame.checkIndex _ _
-  | with_reducible exact Tame.checkSentinelIndex _ _
-  | with_reducible exact Tame.memcpy _ _ _ _ _ _ _
-  | with_reducible exact Tame.ptrProject _ _
-  | with_reducible exact Tame.memset _ _ _ _
-  | with_reducible exact Tame.memmove _ _ _ _ _ _
-  | with_reducible exact Tame.arbitraryWord
-  | with_reducible exact Tame.mmap _ _ _ _ _ _ _
-  | with_reducible apply_assumption
-  | with_reducible apply Tame.map
-  | with_reducible apply Tame.ite
-  | with_reducible apply Tame.elim
-  | with_reducible apply Tame.bind
-  | split
-  | exact Tame.memset _ _ _ _
-  | exact Tame.memmove _ _ _ _ _ _))
-
 
 end Full
 end Zig

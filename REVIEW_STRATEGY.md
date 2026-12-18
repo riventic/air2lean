@@ -1,5 +1,8 @@
 # 1.0 review strategy
 
+Status: historical record of the 1.0 review; it is not updated. The review ledger it produced,
+`REVIEW_COVERAGE.tsv`, is still checked ([release record](docs/release-record.md#review-ledger)).
+
 Baseline: `5a849265f4a38d6bd05aec81aa270b6c81d11b5d`; 838 tracked files. The working tree was clean when the review began. `REVIEW_COVERAGE.tsv` preserves the original 20 independent GPT-6.1 Sol reviewers' per-file coverage and baseline SHA-256 hashes. Temporary finding reports were lost in the interrupted session; the ledger records review depth, not a surviving finding report or final test result. Each ledger entry's `reviewed_revision` column names the commit whose file content was reviewed (this baseline for all 838 entries); `python3 scripts/release-record.py ledger` fails when an entry lacks one or its baseline hash differs from that revision's content ([release record](docs/release-record.md)).
 
 1. Inventory all tracked project files, including hidden CI configuration, generated code, patches, data and documentation. Exclude Git internals, build caches and downloaded dependencies.

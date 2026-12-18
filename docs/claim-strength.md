@@ -63,7 +63,11 @@ through the fixture's spoofs, registered in a test-only registry. A head whose c
 in its conclusion) implies none of the three unconditional claims, so every declared strength is
 rejected for it with a reason naming the premise. A head with a `bound` (unit `loop_body_runs`
 or `scheduler_turns`, argument `bound_arg`) reports a `bound` object with the unit and, from the
-extracted argument, its closed value or printed form. Other theorems report `bound: null`.
+extracted argument, its closed value or printed form. Other theorems report `bound: null`
+and `cost_bound_status: "no cost bound established"`. A plain/unmetered mode atom, an emitted
+tick or a successful unbounded proof does not establish a bound. When a registered conclusion
+states a bound, the status is `"explicit bound in theorem conclusion"`; the existing unit,
+value and expression checks still decide whether a manifest's claimed bound is accepted.
 
 ## Witnesses
 
@@ -96,16 +100,14 @@ The companions of the shipped theorems are concrete: arguments, a memory that sa
 precondition (`Witness.mem1 bs`, one block holding `bs`, and `Witness.mem2`, in
 `ZigLean/Mem/Witness.lean`; for the full-state heads `FAdmit`/`FLive`, `CAdmit`/`CLive` and
 `FTTAdmit`/`FTTLive` in `ZigLean/Sep/Full/Witness.lean`, over `Mem.FSeq` memories such as
-`fseq_default` and `mem1_fseq`; the legacy thread-triple `TAdmit`/`TLive` in
-`ZigLean/Conc/Witness.lean` until its last users go, L7 in
-[legacy-retirement.md](legacy-retirement.md)), and for a
+`fseq_default` and `mem1_fseq`), and for a
 partial triple a run that the kernel evaluates (`ok_of_okb (by decide +kernel)`) or that a
 total triple of the same program gives (`FLive.of_total`, `FTTLive.of_total`). The reserved
 legacy heads (`Triple`, `TotalTriple`, `TTriple`, …) back no claim, so their library rules have
 no companions. `Zig.loop` is a `partial_fixpoint`,
 which the kernel does not unfold, so a loop's run comes from a total triple or an input that
-skips the loop (a run of the scheduler can cut each loop instead: `unroll_sched`,
-[proof-tools.md](proof-tools.md#concrete-runs-of-programs-with-loops-unroll_sched)). A `Proofs/` theorem has its companions next to it; the library lemmas of
+skips the loop (a run of the scheduler can unfold each loop by `Zig.loop.eq_1` first,
+[proof-tools.md](proof-tools.md#concrete-runs-of-programs-with-loops)). A `Proofs/` theorem has its companions next to it; the library lemmas of
 `ZigLean/` have theirs in `ZigLean/Witnesses/*.lean`, since modules that generated code imports
 must not import the witness commands. A premise about an `opaque` function (the assembly
 theorems of `Proofs/Asm/Proofs.lean`) has no companion: the kernel cannot evaluate it, so those
@@ -237,7 +239,9 @@ no-panic or guaranteed-return claim over one also [ASM-04](premises.md#asm-04), 
 fault conditions, S7; a theorem whose closure reaches the scheduler or the atomics model, by the
 audit's per-theorem `runtime_modules`, carries [ORD-06](premises.md#ord-06), the memory-model
 adequacy premise, C12). An audit without `runtime_modules`, or with a runtime module that has no
-premise mapping, leaves `premises` null and rejects the goal. `python3 scripts/claims.py check MANIFEST --assurance REPORT` checks
+premise mapping, leaves `premises` null and rejects the goal. A goal that rests on ORD-06 is
+rejected when the profile header of its root's generated module records a target without a
+qualification entry in the `memory_model` record of `assurance/premises.json`. `python3 scripts/claims.py check MANIFEST --assurance REPORT` checks
 every project goal (`docs/project-workflow.md`) against its root's generated definition
 `namespace.(function without prefix)`. A goal is rejected (exit 1) when:
 

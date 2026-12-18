@@ -3,7 +3,7 @@ import ZigLean.Sep.Full.Witness
 import ZigLean.Witness
 
 /-!
-Private, uncompiled resource-admission companion. This executes the actual allocation/store
+This executes the actual allocation/store
 prefix of `ThreadLocals.leaked` from the generated nonempty-global memory. It does not replace
 the generated main or worker and does not claim that the invalid program safely returns.
 

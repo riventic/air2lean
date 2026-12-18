@@ -1,0 +1,303 @@
+import Air2Lean.ModelRegistry
+import Init.Data.Array.Find
+import Init.Data.Array.Lemmas
+
+/-!
+# Original source programs
+
+The emitter, reference semantics and certificates share this finite original program. Its
+memory effects, concurrency effects and recursive call groups are derived from the complete
+source functions and validated external-model bindings, before helper extraction or certificate
+fragmentation. There is no second lookup or independently selectable instrumentation policy.
+-/
+
+namespace Air2Lean
+
+namespace Graph
+
+/-- Keep the first occurrence of each graph key, retaining successor order. -/
+def dedupKeys {κ : Type} [BEq κ] (a : Array κ) : Array κ :=
+  a.foldl (fun acc x => if acc.contains x then acc else acc.push x) #[]
+
+/-- One finite adjacency table from the producer's nodes and references. References to external
+declarations are excluded from this graph; they cannot form a component with its nodes. -/
+private def successorTable {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
+    (successors : α → Array κ) : Array (κ × Array κ) :=
+  let keys := nodes.map key
+  nodes.map fun node => (key node, dedupKeys ((successors node).filter keys.contains))
+
+/-- The successors of `k` in a table (`successorTable`). Each walk binds the table as a value
+first and passes `successorsIn table` to the walks, which are not specialized
+(`@[nospecialize]`): a specialized walk over a successor function that builds the table itself
+rebuilt it, calling `successors` on every node, at each lookup (threadsync: `emit` 0.02 s ->
+0.45 s, docs/perf-budgets.md). -/
+private def successorsIn {κ : Type} [BEq κ] (edges : Array (κ × Array κ)) (k : κ) : Array κ :=
+  ((edges.find? (·.1 == k)).map (·.2)).getD #[]
+
+/-- The single bounded DFS used by both source-function and emitted-declaration graphs. -/
+@[nospecialize] private def topoVisitCore {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
+    (next : κ → Array κ) (vo : Array κ × Array α) (name : κ) : Array κ × Array α :=
+  let rec visit : Nat → (Array κ × Array α) → κ → Array κ × Array α
+    | 0, state, _ => state
+    | depth + 1, (visited, order), name =>
+      if visited.contains name then (visited, order)
+      else
+        let visited := visited.push name
+        match nodes.find? (fun node => key node == name) with
+        | none => (visited, order)
+        | some node =>
+          let (visited, order) := (next name).foldl (visit depth) (visited, order)
+          (visited, order.push node)
+  -- A descent expands a new node key. The extra step processes the final already-visited
+  -- or absent key after at most `nodes.size` expansions.
+  visit (nodes.size + 1) vo name
+
+@[nospecialize] private def topoOrderCore {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
+    (next : κ → Array κ) : Array α :=
+  ((nodes.map key).foldl (topoVisitCore nodes key next) (#[], #[])).2
+
+@[nospecialize] private def reachableCore {κ : Type} [BEq κ] (keys : Array κ) (nextOf : κ → Array κ)
+    (name : κ) : Array κ := Id.run do
+  let mut seen := #[]
+  let mut todo := [name]
+  -- Each successor is in `keys` and is added to `seen` before another node is processed.
+  -- It is enqueued once; only the initial key can occur once more through a cycle.
+  for _ in [:keys.size + 1] do
+    let n :: rest := todo | return seen
+    let next := (nextOf n).toList.filter (!seen.contains ·)
+    seen := seen ++ next.toArray
+    todo := rest ++ next
+  return seen
+
+def topoOrderBy {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
+    (successors : α → Array κ) : Array α :=
+  let table := successorTable nodes key successors
+  topoOrderCore nodes key (successorsIn table)
+
+/-- The internal node keys reachable by one or more edges, in discovery order. -/
+def reachableBy {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
+    (successors : α → Array κ) (name : κ) : Array κ :=
+  let table := successorTable nodes key successors
+  reachableCore (nodes.map key) (successorsIn table) name
+
+/-- Tarjan's walk over node positions (`sccVisit`). `index` holds the preorder number plus one
+(0: unvisited); `comp` the component of every finished member, `flags` the recursive flag of
+every component in completion order. -/
+private structure SccState where
+  index : Array Nat
+  low : Array Nat
+  onStack : Array Bool
+  stack : Array Nat
+  comp : Array Nat
+  post : Array Nat
+  flags : Array Bool
+  counter : Nat
+
+/-- Pop the component of `root` off the Tarjan stack as component `id`. -/
+private def sccPop (root id : Nat) : Nat → SccState → SccState
+  | 0, s => s
+  | fuel + 1, s =>
+    match s.stack.back? with
+    | none => s
+    | some w =>
+      let s := { s with stack := s.stack.pop, onStack := s.onStack.set! w false,
+                        comp := s.comp.set! w id }
+      if w == root then s else sccPop root id fuel s
+
+/-- Tarjan's depth-first walk from position `v`, in successor order. A descent enters an
+unvisited position, so `positions + 1` fuel never runs out. A component completes at its root,
+the member where the walk entered it, which is its last member in DFS post-order. -/
+@[nospecialize] private def sccVisit (succ : Array (Array Nat)) :
+    Nat → Nat → SccState → SccState
+  | 0, _, s => s
+  | fuel + 1, v, s =>
+    let s := { s with index := s.index.set! v (s.counter + 1), low := s.low.set! v (s.counter + 1),
+                      counter := s.counter + 1, onStack := s.onStack.set! v true,
+                      stack := s.stack.push v }
+    let s := succ[v]!.foldl (init := s) fun s w =>
+      if s.index[w]! == 0 then
+        let s := sccVisit succ fuel w s
+        let low := min s.low[v]! s.low[w]!
+        { s with low := s.low.set! v low }
+      else if s.onStack[w]! then
+        let low := min s.low[v]! s.index[w]!
+        { s with low := s.low.set! v low }
+      else s
+    let s := { s with post := s.post.push v }
+    if s.low[v]! == s.index[v]! then
+      let depth := s.stack.size
+      let s := sccPop v s.flags.size depth s
+      { s with flags := s.flags.push (depth - s.stack.size > 1 || succ[v]!.contains v) }
+    else s
+
+/-- The components over node positions. A key stands for its first node (`successorsIn`), and a
+successor outside the keys is dropped (`successorTable`); each key is resolved to its position
+once, and the walk then indexes arrays by position. A repeated successor is not removed: the
+walk finds it visited, and its lowpoint update is idempotent. -/
+private def sccCore {κ : Type} [BEq κ] (keys : Array κ) (succs : Array (Array κ)) :
+    Array (Array Nat × Bool) :=
+  let positions := keys.size
+  let first (k : κ) : Option Nat := keys.findIdx? (· == k)
+  let succ := succs.map (·.filterMap first)
+  let init : SccState :=
+    { index := .replicate positions 0, low := .replicate positions 0,
+      onStack := .replicate positions false, stack := #[], comp := .replicate positions 0,
+      post := #[], flags := #[], counter := 0 }
+  -- The roots are the keys in node order; a repeated key is already visited at its first node.
+  let s := keys.zipIdx.foldl (init := init) fun s (k, i) =>
+    if s.index[i]! == 0 && first k == some i then sccVisit succ (positions + 1) i s else s
+  s.post.foldl (init := s.flags.map fun flag => (#[], flag)) fun groups v =>
+    groups.modify s.comp[v]! fun (members, flag) => (members.push v, flag)
+
+/-- Ordered strongly connected components, with the original DFS ordering. A component is
+emitted at its last member in DFS post-order; members retain that post-order. The Boolean is
+true exactly for a multi-node component or a positive self-path. Tarjan's algorithm over node
+positions: linear in nodes and edges after one resolution of every key, a scan of the keys
+(they have only `BEq`, which the kernel evaluates). -/
+def callGroupsBy {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
+    (successors : α → Array κ) : Array (Array α × Bool) :=
+  (sccCore (nodes.map key) (nodes.map successors)).map fun (members, recursive) =>
+    (members.filterMap (nodes[·]?), recursive)
+
+/-- Mapping node payloads preserves the existing ordered components: the walk sees only the keys
+and successors, and the members are the nodes at its positions. -/
+theorem callGroupsBy_map {A B K : Type} [BEq K]
+    (nodes : Array A) (project : A → B) (key : B → K) (next : B → Array K) :
+    callGroupsBy (nodes.map project) key next =
+      (callGroupsBy nodes (fun x => key (project x)) (fun x => next (project x))).map
+        (fun (members, recursive) => (members.map project, recursive)) := by
+  simp only [callGroupsBy, Array.map_map, Function.comp_def, Array.getElem?_map,
+    Array.map_filterMap]
+
+end Graph
+
+def dedupNames (a : Array String) : Array String := Graph.dedupKeys a
+
+def calleesOf (allNames : Array String) (refs : Array (String × String)) (f : Func) :
+    Array String :=
+  -- A call with a comptime function argument (`comptime_fn`: a spawned worker, an `Io.async`
+  -- task, or any generic instance's function argument) has two edges: the callee itself, when it
+  -- is a source function (a generic instance calling itself is recursive), and the function
+  -- argument, which runs under the call (the std spawn wrappers are not source functions).
+  let direct := f.allInsts.flatMap fun i => match i.op with
+    | .call (.func nm _ spawnFn) _ => (#[nm] ++ spawnFn.toArray).filter allNames.contains
+    | _ => #[]
+  dedupNames (direct ++ (f.indirectCallees refs).filter allNames.contains)
+
+/-- DFS post-order over the original call graph. The explicit-name API retains absent keys in
+its visited set, as before; complete-program callers use `Graph.topoOrderBy` below. -/
+def topoVisit (funcs : Array Func) (allNames : Array String) (refs : Array (String × String))
+    (vo : Array String × Array Func) (name : String) : Array String × Array Func :=
+  Graph.topoVisitCore funcs (·.name) (fun n =>
+    ((funcs.find? (·.name == n)).map (calleesOf allNames refs)).getD #[]) vo name
+
+def topoOrder (funcs : Array Func) : Array Func :=
+  Graph.topoOrderBy funcs (·.name) (calleesOf (funcs.map (·.name)) (fnRefs funcs))
+
+/-- Every original function name reachable from `name` by one or more calls. -/
+def reachable (funcs : Array Func) (allNames : Array String) (refs : Array (String × String))
+    (name : String) : Array String :=
+  Graph.reachableCore allNames (fun n =>
+    ((funcs.find? (·.name == n)).map (calleesOf allNames refs)).getD #[]) name
+
+/-- The original source-function components; effect and cost policy never use the emitted
+declaration graph. -/
+def callGroups (funcs : Array Func) : Array (Array Func × Bool) :=
+  Graph.callGroupsBy funcs (·.name) (calleesOf (funcs.map (·.name)) (fnRefs funcs))
+
+/-- A complete normalized source program and its validated project-model bindings. The CLI
+constructs this after checking the whole program; reified semantics retain every original body,
+including functions outside an individual certificate's supported fragment. -/
+structure Program where
+  funcs : Array Func
+  models : Array ModelBinding := #[]
+
+/-- Lookup never invents a body for an absent source function. -/
+def Program.lookup (p : Program) (name : String) : Option Func :=
+  p.funcs.find? (·.name == name)
+
+def Program.memFuncs (p : Program) : Array String :=
+  memoryFunctions p.funcs (p.models.map (·.symbol))
+
+def Program.concFuncs (p : Program) : Array String :=
+  concFunctions p.funcs
+
+def Program.groups (p : Program) : Array (Array Func × Bool) :=
+  callGroups p.funcs
+
+/-- `name` is a member of a recursive group of `groups`. -/
+def recursiveIn (groups : Array (Array Func × Bool)) (name : String) : Bool :=
+  groups.any fun (members, recursive) => recursive && members.any (·.name == name)
+
+def Program.recursive (p : Program) (name : String) : Bool :=
+  recursiveIn p.groups name
+
+def Program.usesMemory (p : Program) (name : String) : Bool :=
+  p.memFuncs.contains name
+
+def Program.concurrent (p : Program) (name : String) : Bool :=
+  p.concFuncs.contains name
+
+/-- Every memory/concurrent loop iteration pays one tick, including its final exit. -/
+def Program.ticked (p : Program) (name : String) : Bool :=
+  p.usesMemory name || p.concurrent name
+
+/-- A recursive original memory/concurrent function also pays one entry tick. Extracted loop
+helpers use the original function's classification and do not introduce another entry. -/
+def Program.entryTicked (p : Program) (name : String) : Bool :=
+  p.recursive name && p.ticked name
+
+/-- A recursive original function in `Zig.MemM` (memory, not concurrent) charges its frame to
+the running thread's stack budget on entry (`Zig.enterFrame`) and releases it on return
+(`Zig.leaveFrame`): MM-5, STK-01. A call graph without recursion bounds the depth, so no other
+function is charged. A concurrent function's frames are outside the budget model. -/
+def Program.framed (p : Program) (name : String) : Bool :=
+  p.recursive name && p.usesMemory name && !p.concurrent name
+
+/-- A function without step ticks has no charged frame. -/
+theorem Program.framed_of_ticked {p : Program} {name : String} (h : p.ticked name = false) :
+    p.framed name = false := by
+  simp only [Program.ticked, Bool.or_eq_false_iff] at h
+  simp only [Program.framed, h.1, Bool.and_false, Bool.false_and]
+
+/-- A function's entry/step policy: one tick per loop-body run (`loop`), one per entry (`entry`)
+and a charged stack frame per entry (`frame`). The emitter reads it from the same `Program` as
+the semantics (`tickPolicy`). -/
+structure TickPolicy where
+  loop : Bool := false
+  entry : Bool := false
+  frame : Bool := false
+  deriving Inhabited, DecidableEq, Repr
+
+/-- The policy of a function from its classification: the formula of `Program.ticked`,
+`Program.entryTicked` and `Program.framed` (`Program.tickPolicy_eq`), also used by standalone
+emission. -/
+def TickPolicy.of (recursive mem conc : Bool) : TickPolicy :=
+  { loop := mem || conc, entry := recursive && (mem || conc), frame := recursive && mem && !conc }
+
+def Program.tickPolicy (p : Program) (name : String) : TickPolicy :=
+  { loop := p.ticked name, entry := p.entryTicked name, frame := p.framed name }
+
+theorem Program.tickPolicy_eq (p : Program) (name : String) :
+    p.tickPolicy name = TickPolicy.of (p.recursive name) (p.usesMemory name) (p.concurrent name) :=
+  rfl
+
+/-- The policy of every function, the call groups and classifications computed once (`let`):
+the table the emitter reads and an AIR certificate states in one kernel evaluation. -/
+def Program.tickPolicies (p : Program) : Array (String × TickPolicy) :=
+  let groups := p.groups
+  let mem := p.memFuncs
+  let conc := p.concFuncs
+  p.funcs.map fun f =>
+    (f.name, TickPolicy.of (recursiveIn groups f.name) (mem.contains f.name) (conc.contains f.name))
+
+/-- Every entry of the table is the policy of its name (`Program.tickPolicy`), whatever the
+table was computed to be (`h`, by one kernel evaluation in a certificate). -/
+theorem Program.tickPolicy_of_tickPolicies {p : Program} {xs : Array (String × TickPolicy)}
+    (h : p.tickPolicies = xs) (i : Nat) (hi : i < xs.size) :
+    p.tickPolicy xs[i].1 = xs[i].2 := by
+  subst h
+  simp only [tickPolicies, Array.getElem_map]
+  rfl
+
+end Air2Lean

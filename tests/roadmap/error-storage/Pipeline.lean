@@ -53,7 +53,7 @@ def main (args : List String) : IO Unit := do
   let emptyUnionTypes := types.push (.errorUnion 0 8) |>.set! 0 (.errorSet (some #[]))
   let emptyUnionLayouts := layouts.push {size := some 4, align := some 2}
   discard (accept (checkMemTy "emptyUnion" emptyUnionTypes emptyUnionLayouts 0 11))
-  let gen := emit #[f] "ErrorStorage" "error_storage." .ieee
+  let gen := emit #[f] "ErrorStorage" "error_storage."
   require ((gen.splitOn "Zig.optionalErrorEnc").length > 1) "optional dictionary missing"
   require ((gen.splitOn "Option (Zig.ErrName)").length > 1) "public optional API changed"
   require ((gen.splitOn "instance : Zig.Enc Zig.ErrName").length == 1) "global String encoder"

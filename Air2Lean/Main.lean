@@ -43,21 +43,13 @@ def translator : Revision.Translator := translator_revision%
 /-- The runtime (`ZigLean`) this CLI was built against (`Air2Lean/Revision.lean`). -/
 def runtime : Revision.Translator := runtime_revision%
 
-/-- `translator` as recorded in the source-map sidecar and the module manifest. -/
-def revisionJson (t : Revision.Translator) : Lean.Json := Lean.Json.mkObj [("lean", .str t.lean),
-  ("revision", .str t.revision),
-  ("modules", .arr (t.modules.map fun (m, h) => .arr #[.str m, .str h]))]
-
-def translatorJson : Lean.Json := revisionJson translator
-
-/-- `runtime` as recorded in the source-map sidecar and the module manifest. -/
-def runtimeJson : Lean.Json := revisionJson runtime
-
 def usage : String :=
   "usage: air2lean <air-dir> -o <out.lean> --namespace <Ns> [--prefix <p>] " ++
-    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-asm-cpu-features] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--allocator-model std|translated]\n" ++
-    "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--device-contract <json>] [--allocator-model std|translated]\n" ++
-    "       air2lean --print-op-table"
+    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--allocator-model std|translated]\n" ++
+    "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--allocator-model std|translated]\n" ++
+    "       air2lean --print-op-table\n" ++
+    "       air2lean --print-asm-feature-table\n" ++
+    "       air2lean --print-asm-isa-table"
 
 def help : String :=
   "Translate exported Zig AIR JSON into Lean definitions.\n\n" ++ usage ++
@@ -74,11 +66,22 @@ def help : String :=
   "                               docs/build-modes.md does not qualify (recorded in the header).\n" ++
   "  --assume-no-libc             The program links no libc: admit the f128 ops that call long double\n" ++
   "                               libm routines where c_longdouble is f128 (recorded in the header).\n" ++
-  "  --assume-asm-cpu-features    Admit allowlisted asm whose CPU feature (lzcnt, popcnt, rdrnd) the profile\n" ++
-  "                               lacks: the running CPU has it (premise ASM-09; recorded in the header).\n" ++
+  "  --assume-asm-cpu-features <f,...>  Admit inline asm that needs these CPU features (lzcnt,popcnt)\n" ++
+  "                               although the profile's CPU lacks them: the running CPU has them\n" ++
+  "                               (premise ASM-09; recorded in the header). Other asm whose feature\n" ++
+  "                               the profile lacks stays rejected; see docs/volatile-effects.md.\n" ++
+  "  --assume-weak-exports        Bind an extern call to the program's weak definition of the symbol: the\n" ++
+  "                               image links no other definition (premise EXT-07; recorded in the header).\n" ++
   "  --model-registry <json>      Bind external calls to user models; see docs/external-models.md.\n" ++
   "  --model-registry-template    Write a registry template to -o instead of Lean.\n" ++
   "  --proof-api                  Emit stable model/unfold/loop-step lemmas; see docs/generated-code.md.\n" ++
+  "  --split-weight <n>           Split bodies heavier than n into part definitions (default: the\n" ++
+  "                               measured bound); see docs/generated-code.md#split-bodies.\n" ++
+  "  --split-group-weight <n>     Reject a recursive declaration group (one mutual block) whose total\n" ++
+  "                               weight exceeds n (default: the measured bound); see\n" ++
+  "                               docs/generated-code.md#split-bodies.\n" ++
+  "  --split-group-members <n>    Reject a recursive declaration group of more than n definitions\n" ++
+  "                               (default: the measured bound).\n" ++
   "  --device-contract <json>     Model volatile integer accesses as device events; see docs/volatile-effects.md.\n" ++
   "  --allocator-model <mode>     std (default) or translated; see docs/allocator-model.md.\n" ++
   "  --assume-no-lb               Accept relaxed load-then-store code (premise ORD-02); see docs/std-models.md.\n" ++
@@ -90,9 +93,13 @@ def help : String :=
   "  --split-modules <Module>     Write one module per call group; -o is the umbrella <Module>.\n" ++
   "                               See docs/modular-output.md.\n" ++
   "  --air-certificate <lean>     Also write AIR semantics certificates; see docs/air-semantics.md.\n" ++
+  "                               If it cannot be built, the translation fails before any write.\n" ++
   "  --air-certificate-import <M> The module the certificates import (the generated -o file).\n" ++
   "  --canon-certificate          Check native debug-ID binding; print JSON evidence, no files.\n" ++
+  "  --canon-trace-json <json>    Also write each function's Canon rewrites that changed it (JSON).\n" ++
   "  --print-op-table             Print every known AIR tag's op, effect class and emitter route (JSON).\n" ++
+  "  --print-asm-feature-table    Print the CPU features of every inline-asm instruction (JSON).\n" ++
+  "  --print-asm-isa-table        Print which inline-asm allowlist entries the instruction model covers (JSON).\n" ++
   "  -h, --help                   Show this help.\n\n" ++
   "Supported AIR: Zig " ++ ZigVersion.helpList ++ ", a checked subset only;\n" ++
   "see docs/support-matrix.md for versions, examples and open requirements.\n\n" ++
@@ -122,15 +129,28 @@ structure Args where
   assumeNoLb : Bool := false
   /-- `--assume-no-libc` (`Dialect.noLibc`); recorded in the generated header. -/
   assumeNoLibc : Bool := false
-  /-- `--assume-asm-cpu-features`: skip `checkAsmCpuFeatures` (premise ASM-09); recorded in the
+  /-- `--assume-asm-cpu-features <f,...>`: the features that `checkAsmCpuFeatures` admits
+  although the profile lacks them (premise ASM-09; `parseAsmCpuFeatures`); recorded in the
   generated header. -/
-  assumeAsmCpu : Bool := false
+  asmCpuFeatures : Option (List String) := none
+  /-- `--assume-weak-exports`: `resolveExterns` binds an extern call to a weak definition
+  (premise EXT-07); recorded in the generated header. -/
+  assumeWeakExports : Bool := false
   /-- `--timing-json`: per-phase timing report path (`docs/perf-budgets.md`). -/
   timingJson : Option String := none
   /-- `--source-map-json`: per-function source map sidecar (`docs/stable-generation.md`). -/
   sourceMapJson : Option String := none
   /-- `--split-modules`: the umbrella module name (`docs/modular-output.md`). -/
   splitModules : Option String := none
+  /-- `--split-weight`: the weight above which a body is split into `part` definitions
+  (`SplitBound`, `docs/generated-code.md` §Split bodies); default the measured bound. -/
+  splitWeight : Option Nat := none
+  /-- `--split-group-weight`: the bound on a recursive declaration group's total weight
+  (`SplitBound.groupWeight`, `groupConcWeight`); default the measured bound. -/
+  splitGroupWeight : Option Nat := none
+  /-- `--split-group-members`: the bound on a recursive declaration group's number of definitions
+  (`SplitBound.groupMembers`); default the measured bound. -/
+  splitGroupMembers : Option Nat := none
   /-- `--device-contract`: the declared device (`docs/volatile-effects.md`, L13). -/
   deviceContract : Option String := none
   /-- `--air-certificate`: AIR semantics certificate path (`docs/air-semantics.md`). -/
@@ -139,6 +159,9 @@ structure Args where
   airCertificateImport : Option String := none
   /-- Print only the final canonicalization step's certificate, relative to `Sem`. -/
   canonCertificate : Bool := false
+  /-- `--canon-trace-json`: each function's fired Canon rewrites (`Raw.canonicalizeTraced`) and
+  the whole rewrite list, for `scripts/gen-integrity.py`'s coverage of the rewrites. -/
+  canonTraceJson : Option String := none
   /-- `--allocator-model` (default `std`; `docs/allocator-model.md`). -/
   allocatorModel : AllocatorModel := .std
 
@@ -167,10 +190,10 @@ private partial def parseArgsGo (args : List String)
       let spawning ← match spawnPolicy with
         | none => pure .available
         | some value => (parseSpawnPolicy value).mapError (fun message => s!"{message}\n{usage}")
-      match floatSemantics with
-      | none | some "ieee" => .ok { airDir, outPath, ns, prefix_ := prefix_.getD "", floatSemantics := .ieee, spawnSemantics := spawning, profile, modelRegistry, registryTemplate }
-      | some "compiler-rt" => .ok { airDir, outPath, ns, prefix_ := prefix_.getD "", floatSemantics := .compilerRt, spawnSemantics := spawning, profile, modelRegistry, registryTemplate }
-      | some other => .error s!"invalid --float-semantics '{other}' (want 'ieee' or 'compiler-rt')\n{usage}"
+      let word := floatSemantics.getD FloatSemantics.ieee.name
+      let some floatSemantics := FloatSemantics.ofName? word
+        | .error s!"invalid --float-semantics '{word}' (want 'ieee' or 'compiler-rt')\n{usage}"
+      .ok { airDir, outPath, ns, prefix_ := prefix_.getD "", floatSemantics, spawnSemantics := spawning, profile, modelRegistry, registryTemplate }
     | none, _, _ => .error s!"missing <air-dir>\n{usage}"
     | _, none, _ => .error s!"missing -o <out.lean>\n{usage}"
     | _, _, none => .error s!"missing --namespace <Ns>\n{usage}"
@@ -195,9 +218,14 @@ private partial def parseArgsGo (args : List String)
   | "--assume-no-libc" :: rest =>
     (parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate).map
       (fun a => { a with assumeNoLibc := true })
-  | "--assume-asm-cpu-features" :: rest =>
+  | "--assume-weak-exports" :: rest =>
     (parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate).map
-      (fun a => { a with assumeAsmCpu := true })
+      (fun a => { a with assumeWeakExports := true })
+  | "--assume-asm-cpu-features" :: v :: rest => do
+    let features ← (parseAsmCpuFeatures v).mapError (fun message => s!"{message}\n{usage}")
+    let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
+    if a.asmCpuFeatures.isSome then .error s!"duplicate --assume-asm-cpu-features\n{usage}"
+    else .ok { a with asmCpuFeatures := some features }
   | "--model-registry-template" :: rest => parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy true
   | "--timing-json" :: v :: rest => do
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
@@ -211,6 +239,24 @@ private partial def parseArgsGo (args : List String)
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.splitModules.isSome then .error s!"duplicate --split-modules\n{usage}"
     else .ok { a with splitModules := some v }
+  | "--split-weight" :: v :: rest => do
+    let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
+    let some n := v.toNat? | .error s!"invalid --split-weight '{v}' (want a number of at least 2)\n{usage}"
+    if n < 2 then .error s!"invalid --split-weight '{v}' (want a number of at least 2)\n{usage}"
+    else if a.splitWeight.isSome then .error s!"duplicate --split-weight\n{usage}"
+    else .ok { a with splitWeight := some n }
+  | "--split-group-weight" :: v :: rest => do
+    let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
+    let some n := v.toNat? | .error s!"invalid --split-group-weight '{v}' (want a number of at least 2)\n{usage}"
+    if n < 2 then .error s!"invalid --split-group-weight '{v}' (want a number of at least 2)\n{usage}"
+    else if a.splitGroupWeight.isSome then .error s!"duplicate --split-group-weight\n{usage}"
+    else .ok { a with splitGroupWeight := some n }
+  | "--split-group-members" :: v :: rest => do
+    let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
+    let some n := v.toNat? | .error s!"invalid --split-group-members '{v}' (want a number of at least 1)\n{usage}"
+    if n < 1 then .error s!"invalid --split-group-members '{v}' (want a number of at least 1)\n{usage}"
+    else if a.splitGroupMembers.isSome then .error s!"duplicate --split-group-members\n{usage}"
+    else .ok { a with splitGroupMembers := some n }
   | "--device-contract" :: v :: rest => do
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.deviceContract.isSome then .error s!"duplicate --device-contract\n{usage}"
@@ -227,7 +273,11 @@ private partial def parseArgsGo (args : List String)
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.canonCertificate then .error s!"duplicate --canon-certificate\n{usage}"
     else .ok { a with canonCertificate := true }
-  | ["--device-contract"] | ["-o"] | ["--namespace"] | ["--prefix"] | ["--float-semantics"] | ["--profile"] | ["--model-registry"] | ["--spawn-policy"] | ["--timing-json"] | ["--source-map-json"] | ["--split-modules"] | ["--air-certificate"] | ["--air-certificate-import"] =>
+  | "--canon-trace-json" :: v :: rest => do
+    let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
+    if a.canonTraceJson.isSome then .error s!"duplicate --canon-trace-json\n{usage}"
+    else .ok { a with canonTraceJson := some v }
+  | ["--device-contract"] | ["--assume-asm-cpu-features"] | ["-o"] | ["--namespace"] | ["--prefix"] | ["--float-semantics"] | ["--profile"] | ["--model-registry"] | ["--spawn-policy"] | ["--timing-json"] | ["--source-map-json"] | ["--split-modules"] | ["--split-weight"] | ["--split-group-weight"] | ["--split-group-members"] | ["--air-certificate"] | ["--air-certificate-import"] | ["--canon-trace-json"] =>
     .error s!"missing value for {args.head!}\n{usage}"
   | v :: rest =>
     if v.startsWith "-" then .error s!"unknown option: '{v}'\n{usage}"
@@ -264,11 +314,23 @@ def parseArgs (args : List String) : Except String Args := do
     throw "--device-contract cannot be combined with --model-registry-template"
   if a.airCertificate.isSome != a.airCertificateImport.isSome then
     throw s!"--air-certificate and --air-certificate-import go together\n{usage}"
+  if let some genModule := a.airCertificateImport then
+    unless ModuleSplit.validRoot genModule do
+      throw s!"invalid --air-certificate-import '{genModule}': use a dot-separated module name\n{usage}"
+    if let some root := a.splitModules then
+      unless genModule == root do
+        throw "--air-certificate-import must name the --split-modules umbrella"
   if let some path := a.airCertificate then
     if path == a.outPath.toString || a.timingJson == some path || a.sourceMapJson == some path then
       throw s!"--air-certificate must not name another output\n{usage}"
     if a.registryTemplate || a.modelRegistry.isSome then
       throw "--air-certificate cannot be combined with model registries"
+  if let some path := a.canonTraceJson then
+    if path == a.outPath.toString || a.timingJson == some path || a.sourceMapJson == some path ||
+        a.airCertificate == some path then
+      throw s!"--canon-trace-json must not name another output\n{usage}"
+    if a.registryTemplate || a.canonCertificate then
+      throw "--canon-trace-json cannot be combined with --model-registry-template or --canon-certificate"
   unless (a.ns.splitOn ".").all (fun part => !part.isEmpty && mangleField part == part) do
     throw s!"invalid --namespace '{a.ns}': use dot-separated Lean identifiers, such as My.Program\n{usage}"
   if let some p := a.profile then
@@ -320,6 +382,59 @@ def die (msg : String) : IO UInt32 := do
   IO.eprintln msg
   pure 1
 
+/-- A requested certificate that cannot be built fails the whole translation closed, before any
+output is written: neither the Lean output nor any sidecar appears. Functions outside the
+certificate fragment are not failures (the certificate lists them with their reasons); this is
+for a certificate that cannot be built at all. (A later file-system error writing an output is
+reported as such and may leave the outputs written before it.) -/
+private def certificateFailure (reason : String) : String :=
+  s!"--air-certificate: cannot build the AIR certificate, nothing written: {reason}"
+
+/-- Construction data from the current renderer's fresh compiled modules. It is never an
+assurance admission; the resulting certificate still goes through the kernel. -/
+private def certificateMetadata (genModule : String) (modules : Array Lean.Json) : IO Lean.Json := do
+  let app ← IO.appPath
+  let nativeRoot := (List.range 4).foldl (fun (p : System.FilePath) _ => p.parent.getD p) app
+  let cwd ← IO.currentDir
+  let root ← if ← (nativeRoot / "scripts/certificate-query.py").pathExists then pure nativeRoot
+    else pure cwd
+  let script := root / "scripts/certificate-query.py"
+  unless ← script.pathExists do
+    throw (IO.userError "AIR certificates require the air2lean Lean workspace and scripts/certificate-query.py")
+  let input := Lean.Json.mkObj [("module", .str genModule), ("modules", .arr modules),
+    ("translator", Lean.toJson translator), ("runtime", Lean.toJson runtime)]
+  let result ← IO.Process.output { cmd := "python3", args := #["-B", script.toString], cwd := some root }
+    (some input.compress)
+  unless result.exitCode == 0 do
+    throw (IO.userError result.stderr)
+  match Lean.Json.parse result.stdout with
+  | .ok metadata => pure metadata
+  | .error error => throw (IO.userError s!"invalid certificate compiler metadata: {error}")
+
+/-- Resolve existing aliases and missing output suffixes without creating directories. -/
+private partial def outputIdentity (path : System.FilePath) : IO System.FilePath := do
+  try
+    let identity ← IO.FS.realPath path
+    let metadata ← path.metadata
+    if metadata.type == .file && metadata.numLinks > 1 then
+      throw (IO.userError s!"cannot publish a hard-linked output {path}")
+    pure identity
+  catch error =>
+    match error with
+    | .noFileOrDirectory .. =>
+      -- A dangling alias may acquire a target when another planned output is written.
+      let metadata ← try pure (some (← path.symlinkMetadata)) catch e =>
+        match e with
+        | .noFileOrDirectory .. => pure none
+        | _ => throw e
+      if metadata.isSome then
+        throw (IO.userError s!"cannot resolve output alias {path}")
+      let some parent := path.parent | throw error
+      let some name := path.fileName | throw error
+      let parent ← outputIdentity parent
+      pure (if name == "." then parent else if name == ".." then parent.parent.getD parent else parent / name)
+    | _ => throw error
+
 private def run (args : List String) : IO UInt32 := do
   match parseArgs args with
   | .error e => die e
@@ -340,6 +455,7 @@ private def run (args : List String) : IO UInt32 := do
         try StrictJson.readFile path catch e =>
           throw (IO.userError s!"reading AIR file {path}: {e}")
       let errorTable ← readErrorTable a.airDir
+      let exportTableText ← readExportTableText a.airDir
       let (models, interfaces) ← match a.modelRegistry with
         | none => pure (#[], #[])
         | some path =>
@@ -361,11 +477,18 @@ private def run (args : List String) : IO UInt32 := do
       times := { times with read := (← IO.monoNanosNow) - readStart }
       -- Preserve the historical <full name>.json emission order even when storage
       -- uses hashes or project staging names. Cache before anonymous renumbering.
-      let ((originalNames, rewrittenTexts), renumberNs) ← timed fun _ => Anon.renumberAllWithNames texts
+      -- The export table names functions too: it is renumbered with them.
+      let ((originalNames, rewrittenTexts, exportTableText), renumberNs) ←
+        timed fun _ => Anon.renumberAllWithTable texts exportTableText
+      let exportTable ← parseExportTableOf a.airDir exportTableText
       times := { times with renumber := renumberNs }
       let mut profiles : Array BuildProfile := #[]
       let mut funcs : Array Func := #[]
       let mut canonSnapshots : Array (Nat × Func × Func) := #[]
+      -- Each function's fired Canon rewrites, for the AIR certificate's report (without the
+      -- natively bound ones, `CanonCertificate.bound`) and for `--canon-trace-json` (all of them).
+      let mut canonFired : Array (String × Array String) := #[]
+      let mut canonTrace : Array (String × Array String) := #[]
       let mut err : Option String := none
       for (path, contents) in jsonPaths.zip rewrittenTexts do
         if err.isNone then
@@ -383,16 +506,26 @@ private def run (args : List String) : IO UInt32 := do
                 let (offset, before, after) ← normalizeDebugTrace raw
                 let before ← withErrorTable before errorTable
                 let after ← withErrorTable after errorTable
-                pure (after, some (offset, before, after))
+                pure (after, some (offset, before, after), #[], #[])
               else
-                pure (← withErrorTable (← normalize raw) errorTable, none)
-              : Except String (Func × Option (Nat × Func × Func)))
+                let (f, steps) ← normalizeTraced raw
+                  (track := a.airCertificate.isSome || a.canonTraceJson.isSome)
+                let f ← withErrorTable f errorTable
+                let trusted := if a.airCertificate.isSome then
+                  CanonCertificate.trusted (withErrorTable · errorTable) steps else #[]
+                pure (f, none, steps.map (·.1), trusted)
+              : Except String (Func × Option (Nat × Func × Func) × Array String × Array String))
             times := { times with normalize := times.normalize + normalizeNs }
             match normalized with
             | .error e => err := some s!"{path}: {e}"
-            | .ok (f, snapshot) =>
+            | .ok (f, snapshot, fired, trusted) =>
               if let some pair := snapshot then canonSnapshots := canonSnapshots.push pair
-              let f := if a.assumeNoLibc then { f with dialect := { f.dialect with noLibc := true } } else f
+              else
+                canonFired := canonFired.push (f.name, trusted)
+                canonTrace := canonTrace.push (f.name, fired)
+              -- The options that select the model travel with the function (`Dialect`): the
+              -- emitter and the AIR interpreter (`Sem`) read them there.
+              let f := { f with dialect := f.dialect.withOptions a.assumeNoLibc a.floatSemantics }
               let (checkedOne, checkNs) ← timed fun _ => check f device
               times := { times with check := times.check + checkNs }
               match checkedOne with
@@ -401,8 +534,10 @@ private def run (args : List String) : IO UInt32 := do
       let (checked, programNs) ← timed fun _ => (do
         match err with | some e => throw e | none => pure ()
         -- A template lists the extern calls that bind to no definition as model symbols.
-        if a.registryTemplate && !a.canonCertificate then return (← resolveExternsCollect funcs models).1
-        let resolved ← resolveExterns funcs models
+        let exports ← exportRecordsFor funcs exportTable
+        if a.registryTemplate && !a.canonCertificate then
+          return (← resolveExternsCollect funcs models exports a.assumeWeakExports).1
+        let resolved ← resolveExterns funcs models exports a.assumeWeakExports
         -- docs/interfaces.md: the open function types, before every whole-program analysis
         -- (a function that calls the environment is concurrent).
         let openTys ← ModelRegistry.openFnTypes interfaces resolved
@@ -421,8 +556,9 @@ private def run (args : List String) : IO UInt32 := do
         match BuildProfile.checkProgram profiles a.profile a.allowUnqualified with
         | .error e => die e
         | .ok profile =>
-          if !a.assumeAsmCpu && (!a.registryTemplate || a.canonCertificate) then
-            if let .error e := checkAsmCpuFeatures funcs profile device then return ← die e
+          if !a.registryTemplate || a.canonCertificate then
+            if let .error e := checkAsmCpuFeatures funcs profile (a.asmCpuFeatures.getD []) then
+              return ← die e
           if a.registryTemplate && !a.canonCertificate then
             match ModelRegistry.template profile funcs with
             | .error error => die error
@@ -440,13 +576,21 @@ private def run (args : List String) : IO UInt32 := do
             let emissionKeys := (if keyed then funcs.map (·.name) else originalNames).map (· ++ ".json")
             let emissionFuncs := ((emissionKeys.zip funcs).qsort
               (fun a b => decide (a.1 < b.1))).map (·.2)
-            let semantics := match a.floatSemantics with | .ieee => "ieee" | .compilerRt => "compiler-rt"
+            -- One complete original program supplies emission and exact reference semantics;
+            -- helper extraction and certificate fragmentation cannot select another graph.
+            let program : Program := ⟨emissionFuncs, models⟩
+            let semantics := a.floatSemantics.name
             -- An admission opt-in is part of the claim scope: the header records it.
             let optIns := (if a.allowUnqualified then ["unqualified-build-mode"] else []) ++
               (if a.assumeNoLibc then ["no-libc"] else []) ++
-              (if a.assumeAsmCpu then ["asm-cpu-features"] else [])
+              (if a.asmCpuFeatures.isSome then ["asm-cpu-features"] else []) ++
+              (if a.assumeWeakExports then ["weak-exports"] else [])
             let admission := if optIns.isEmpty then [] else
               [("admission", Lean.Json.str (",".intercalate optIns))]
+            -- ASM-09 names its features: the claim is about exactly these.
+            let admission := admission ++ match a.asmCpuFeatures with
+              | some features => [("asm_cpu_features", Lean.toJson features)]
+              | none => []
             let admission := admission ++ if a.allocatorModel == .translated then
               [("allocator_model", Lean.Json.str "translated")] else []
             let metadata := Lean.Json.mkObj ([("profile", profile.toJson),
@@ -460,19 +604,21 @@ private def run (args : List String) : IO UInt32 := do
               (match device with
                 | none => ""
                 | some c => "-- air2lean-device: " ++ c.report.compress ++ "\n")
+            let split : SplitBound := {}
+            let split := a.splitWeight.elim split fun weight => { split with weight, concWeight := weight }
+            let split := a.splitGroupWeight.elim split fun weight =>
+              { split with groupWeight := weight, groupConcWeight := weight }
+            let split := a.splitGroupMembers.elim split fun groupMembers => { split with groupMembers }
             let ((src, parts), emitNs) ← timed fun _ =>
-              let parts := emitParts emissionFuncs a.prefix_ a.floatSemantics models a.spawnSemantics
-                a.proofApi device
+              let parts := emitProgramParts program a.prefix_ a.spawnSemantics
+                a.proofApi device split
               (header ++ parts.render a.ns, parts)
             let declNames := parts.declNames
             times := { times with emit := emitNs }
-            -- Fail closed (MM-6): an emitter placeholder means the checker let through input
-            -- that has no translation; nothing is written.
-            let kinds := placeholdersIn src
-            unless kinds.isEmpty do
-              return ← die s!"EMITTER_PLACEHOLDER: the input reached emitter arms that the checker \
-                should exclude ({"; ".intercalate (kinds.extract 0 8).toList}); nothing was written. \
-                This is a translator bug: please report the AIR input."
+            -- Fail closed: a recursive declaration group above a bound, or an emitter placeholder (MM-6);
+            -- nothing is written.
+            if let Except.error message := parts.checkGroupLimits *> checkPlaceholders src then
+              return ← die message
             -- Fail closed: a 32-bit translation uses only width-parameterized runtime names.
             if profile.pointerBits != 64 then
               if let some name := width64Leak src then
@@ -483,29 +629,72 @@ private def run (args : List String) : IO UInt32 := do
               | .ok source => IO.print source
               | .error error => throw (IO.userError error)
               return 0
+            -- The exact output plan is reused for private compilation and publication.
+            let stem := (a.outPath.fileName.getD "").dropEnd ".lean".length |>.toString
+            let split := a.splitModules.map fun root =>
+              ModuleSplit.modules parts a.ns root stem header
+            if let some path := a.airCertificate then
+              let base := a.outPath.parent.getD "."
+              let generated := match split with
+                  | none => #[a.outPath]
+                  | some mods => mods.map (fun m => base / m.file) ++ #[ModuleSplit.manifestPath a.outPath]
+              let outputs := generated ++
+                (a.timingJson.toArray ++ a.sourceMapJson.toArray ++ #[path]).map System.FilePath.mk
+              let cwd ← IO.currentDir
+              let mut identities : Array String := #[]
+              for output in outputs do
+                -- The split allocator already requires portable case-insensitive names.
+                -- Apply the same uniqueness discipline to every published sidecar.
+                let identity := (← outputIdentity (cwd / output)).toString.toLower
+                if identities.contains identity then
+                  throw (IO.userError "--air-certificate and sidecars must not name a generated module, manifest or another output")
+                identities := identities.push identity
+            -- Reify and validate the complete certificate before public output writes.
+            -- Compiler metadata is read only from a fresh private copy of these exact bytes.
+            let certificate ← match (a.airCertificate, a.airCertificateImport) with
+              | (some path, some genModule) => do
+                let metadata ← if parts.declGroups.any (·.recursive) then
+                    let modules := match split with
+                      | none => #[Lean.Json.mkObj [("name", .str genModule), ("source", .str src),
+                          ("imports", .arr (parts.headerImports.toArray.map Lean.Json.str))]]
+                      | some mods => mods.map fun m => Lean.Json.mkObj [("name", .str m.name),
+                          ("source", .str m.text), ("imports", .arr (m.imports.map Lean.Json.str))]
+                    try certificateMetadata genModule modules catch error =>
+                      throw (IO.userError (certificateFailure s!"compiler metadata: {error}"))
+                  else pure (Lean.Json.mkObj [("fixpoint_groups", .arr #[])])
+                match Certificate.emit program a.ns parts genModule metadata canonFired with
+                | .ok cert => pure (some (path, cert))
+                | .error error => throw (IO.userError (certificateFailure error))
+              | _ => pure none
             let writeStart ← IO.monoNanosNow
-            match a.splitModules with
+            match split with
             | none =>
               try IO.FS.writeFile a.outPath src catch e =>
                 throw (IO.userError s!"writing Lean output {a.outPath}: {e}")
-            | some root =>
+            | some mods =>
               -- The same parts as `src`, one module per call group (`Air2Lean/ModuleSplit.lean`).
-              let stem := (a.outPath.fileName.getD "").dropEnd ".lean".length |>.toString
               let base := a.outPath.parent.getD "."
-              let mods := ModuleSplit.modules parts a.ns root stem header
               ModuleSplit.write (base / stem) base mods
-              let manifest := ModuleSplit.manifest a.ns root metadata translatorJson runtimeJson mods
+              let root := a.splitModules.getD ""
+              let manifest := ModuleSplit.manifest a.ns root metadata (Lean.toJson translator)
+                (Lean.toJson runtime) mods
               let manifestPath := ModuleSplit.manifestPath a.outPath
               try IO.FS.writeFile manifestPath (manifest.pretty ++ "\n") catch e =>
                 throw (IO.userError s!"writing module manifest {manifestPath}: {e}")
             times := { times with write := (← IO.monoNanosNow) - writeStart }
             if let some path := a.timingJson then
               writeTiming path times jsonPaths.size funcs.size inputBytes src.utf8ByteSize
-            if let (some path, some genModule) := (a.airCertificate, a.airCertificateImport) then
-              let cert := Certificate.emit emissionFuncs a.ns declNames genModule parts.memFuncs
-                parts.concFuncs parts.shapes
+            if let some (path, cert) := certificate then
               try IO.FS.writeFile path cert catch e =>
                 throw (IO.userError s!"writing AIR certificate {path}: {e}")
+            if let some path := a.canonTraceJson then
+              -- Every rewrite in pipeline order, so a reader needs no list of its own.
+              let trace := Lean.Json.mkObj [("format", .str "air2lean-canon-trace-v1"),
+                ("rewrites", Lean.toJson ((Raw.rewrites.map (·.1)).push "renumber")),
+                ("functions", .arr (canonTrace.map fun (name, fired) =>
+                  Lean.Json.mkObj [("name", .str name), ("fired", Lean.toJson fired)]))]
+              try IO.FS.writeFile path (trace.compress ++ "\n") catch e =>
+                throw (IO.userError s!"writing Canon trace {path}: {e}")
             if let some path := a.sourceMapJson then
               -- Path order matches `funcs`: every file reached emission. Records follow
               -- the same identity order as emission.
@@ -518,11 +707,16 @@ private def run (args : List String) : IO UInt32 := do
                   | .error e => throw (IO.userError s!"{airPath}: {e}")
                 let definition := declOf.getD f.name f.name
                 let api := if a.proofApi then some (proofLemmaIndex f) else none
-                pure (SourceMap.record doc airName (airPath.fileName.getD airPath.toString) definition api)
+                let sites ← match Raw.parseFile text a.allocatorModel >>= Diagnostics.siteTable with
+                  | .ok sites => pure sites
+                  | .error e => throw (IO.userError s!"{airPath}: {e}")
+                let locals := localsStructName definition
+                pure (SourceMap.record doc airName (airPath.fileName.getD airPath.toString) definition api
+                  locals sites)
               let spawn := match a.spawnSemantics with | .available => "available" | .fallible => "fallible"
-              let sidecar := Lean.Json.mkObj [("format", .str "air2lean-source-map-v3"),
+              let sidecar := Lean.Json.mkObj [("format", .str "air2lean-source-map-v4"),
                 ("namespace", .str a.ns), ("metadata", metadata),
-                ("translator", translatorJson), ("runtime", runtimeJson),
+                ("translator", Lean.toJson translator), ("runtime", Lean.toJson runtime),
                 ("options", Lean.Json.mkObj ([("spawn_policy", .str spawn),
                   ("models", if models.isEmpty then .null else ModelRegistry.report models)] ++
                   (match device with | none => [] | some c => [("device", c.report)]))),
@@ -531,11 +725,58 @@ private def run (args : List String) : IO UInt32 := do
                 throw (IO.userError s!"writing source map {path}: {e}")
             pure 0
 
+/-- `--print-asm-feature-table`: the CPU-feature table of inline-asm instructions
+(`Air2Lean/AsmFeatures.lean`) and, for every entry of the reviewed allowlist, the instructions of
+its template with their features (or the error that rejects it). -/
+def asmFeatureTableJson : Lean.Json :=
+  let instrs (found : Except String (List (String × List String))) : List (String × Lean.Json) :=
+    match found with
+    | .ok instrs => [("instructions", .arr (instrs.toArray.map fun (mnemonic, features) =>
+        Lean.Json.mkObj [("mnemonic", .str mnemonic), ("features", Lean.toJson features)]))]
+    | .error e => [("error", .str e)]
+  Lean.Json.mkObj [
+    ("format", Lean.toJson (1 : Nat)),
+    ("unknown_instructions", .str "rejected"),
+    ("features", Lean.toJson asmKnownFeatures),
+    ("targets", Lean.Json.mkObj (asmFeatureTable.map fun (arch, rows) =>
+      (arch, .arr (rows.toArray.map fun row => Lean.Json.mkObj [
+        ("mnemonics", Lean.toJson row.mnemonics), ("sized", Lean.toJson row.sized),
+        ("prefix_of", Lean.toJson row.prefixOf), ("features", Lean.toJson row.features)])))),
+    ("allowlist", .arr (asmAllowlist.toArray.map fun e => Lean.Json.mkObj ([
+      ("template", .str e.template), ("target", .str e.target),
+      ("constraints", Lean.toJson e.constraints), ("clobbers", Lean.toJson e.clobbers)] ++
+      instrs e.instrs)))]
+
+/-- `--print-asm-isa-table`: the coverage of the reviewed allowlist by the instruction model
+(`Air2Lean/AsmIsa.lean`, A02). For every entry: its semantics and whether the model covers its
+template (`asmIsaStmts`), with the modelled instructions or the reason it is not covered. An
+`isa` entry is covered; an `opaque` entry is not (no covered entry stays an opaque). -/
+def asmIsaTableJson : Lean.Json :=
+  Lean.Json.mkObj [
+    ("format", Lean.toJson (1 : Nat)),
+    ("model", .str "ZigLean/Isa/X86.lean"),
+    ("instructions", Lean.toJson asmIsaStems),
+    ("allowlist", .arr (asmAllowlist.toArray.map fun e => Lean.Json.mkObj ([
+      ("template", .str e.template), ("target", .str e.target),
+      ("constraints", Lean.toJson e.constraints), ("clobbers", Lean.toJson e.clobbers),
+      ("semantics", .str (match e.semantics with
+        | .isa => "isa" | .opaque => "opaque" | .spinHint => "spinHint" | .envRead => "envRead"))] ++
+      match asmIsaStmts e.target e.template e.regions with
+      | .ok stmts => [("covered", Lean.toJson true),
+          ("modelled", Lean.toJson (stmts.map (·.mnemonic)))]
+      | .error err => [("covered", Lean.toJson false), ("reason", .str err.message)])))]
+
 def main (args : List String) : IO UInt32 := do
-  if args.head? == some "--diagnostics-json" then
+  if args == ["--print-asm-isa-table"] then
+    IO.println asmIsaTableJson.pretty
+    pure 0
+  else if args.head? == some "--diagnostics-json" then
     Diagnostics.runCheck args
   else if args == ["--print-op-table"] then
     IO.println opTableJson.pretty
+    pure 0
+  else if args == ["--print-asm-feature-table"] then
+    IO.println asmFeatureTableJson.pretty
     pure 0
   else if args == ["--help"] || args == ["-h"] then
     IO.println help

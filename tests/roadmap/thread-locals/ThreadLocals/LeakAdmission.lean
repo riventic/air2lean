@@ -1,7 +1,7 @@
 import ThreadLocals.LeakNonvacuity
 
 /-!
-Private, uncompiled Task02 continuation. The initializer's returned memory is obtained
+The initializer's returned memory is obtained
 from its real run, and the complete initialized globals/plain resource is owned by main.
 The whole initializer judgment transports that resource once; the existing logical
 `Thread.fork` bookkeeping then transfers the complete output slot. These are invariant/admission constructors, not

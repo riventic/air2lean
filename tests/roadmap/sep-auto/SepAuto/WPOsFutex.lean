@@ -18,8 +18,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock Zig.Os
 
 namespace SepAuto.WPOsFutex
 
-attribute [local irreducible] Proto.WP
-
 variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
@@ -31,7 +29,23 @@ theorem linux_wait (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId)
     P.WP t (Linux.futex_4arg L.ptr 0x80 (BitVec.ofNat 32 L.c) none)
       (fun r G' m' d' => (∃ w : WaitResult, w ≠ .timedOut ∧ r = Linux.waitCode w) ∧ d' < d ∧
         m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
-  fsym [hP.ptrAddr_aligned, wp_osWait hP rfl hg hok hi]
+  -- (the rows' `hword` guard: the word fact, a closed Boolean fact of the list, is a hypothesis
+  -- of the walk; so here and below)
+  fsym [hP.wordAt hi, wp_osWait hP rfl hg hok hi]
+
+set_option linter.unusedVariables false in
+/-- Rejected: a closed Boolean fact about another word (`q`) is a hypothesis too, but not the
+guard of the wait at the lock's word. -/
+example (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId) (g : γ)
+    (hg : L.ph g = .spin) (hok : ok g) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t g) m) (q : Ptr) (hq : ∀ m : Mem, m.wordAt q = true) : True := by
+  fail_if_success
+    have : P.WP t (Linux.futex_4arg L.ptr 0x80 (BitVec.ofNat 32 L.c) none)
+        (fun r G' m' d' => (∃ w : WaitResult, w ≠ .timedOut ∧ r = Linux.waitCode w) ∧ d' < d ∧
+          m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
+      fsym [hq m, wp_osWait hP rfl hg hok hi]
+      done
+  trivial
 
 /-- Linux: `unlock`'s wake of one waiter at the word (`futex_3arg(WAKE | PRIVATE, 1)`), by the
 thread at `wake`: it goes on at `out`. -/
@@ -41,8 +55,7 @@ theorem linux_wake (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId)
     P.WP t (Linux.futex_3arg L.ptr 0x81 1)
       (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t (L.set g .out rnil)) m')
       G m d := by
-  fsym [hP.ptrAddr_aligned,
-    wp_osWake hP (w := some (Linux.wakeLimit 1))
+  fsym [hP.wordAt hi, wp_osWake hP (w := some (Linux.wakeLimit 1))
       (fun k hk => by cases hk; exact Linux.wakeLimit_pos 1) hg hok hi]
 
 /-- macOS: the OS wait for `c` at the word, by a thread at `spin`: it goes on at `spin`. -/
@@ -53,18 +66,20 @@ theorem darwin_wait (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId
       (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
   have he : (BitVec.ofNat 64 L.c).setWidth 32 = BitVec.ofNat 32 L.c := by
     apply BitVec.eq_of_toNat_eq; simp
-  fsym [wp_osWait hP he hg hok hi]
+  fsym [hP.wordAt hi, wp_osWait hP he hg hok hi, wp_ulockResult hP]
 
 /-- macOS: `wake(p, n)` with `n > 1` sets `WAKE_ALL` (`__ulock_wake(… | WAKE_ALL, 0)`): by the
-thread at `wake`, it goes on at `out`, or after a spurious `EINTR` at `wake`. -/
+thread at `wake`, after the oracle's stop for the code's `live` (`wp_pick`), it goes on at `out`,
+or after a spurious `EINTR` at `wake`. -/
 theorem darwin_wakeAll (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId) (g : γ)
     (hg : L.ph g = .wake) (hok : ok g) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) :
     P.WP t (Darwin.__ulock_wake 0x01000101 (some L.ptr) 0)
       (fun r G' m' d' => d' < d ∧ m'.current = t ∧
         (P.inv (upd G' t (L.set g .out rnil)) m' ∨
-         r = Darwin.wakeCode none ∧ P.inv (upd G' t g) m')) G m d := by
-  fsym [wp_osWake hP (w := none) (fun k hk => by cases hk) hg hok hi]
+         r = negErrno32 Darwin.E.INTR ∧ P.inv (upd G' t g) m')) G m d := by
+  fsym [hP.wordAt hi, wp_pick hP hi, wp_osWake hP (w := none) (fun k hk => by cases hk) hg hok,
+    Darwin.wakeCode_none]
 
 /-- Linux: an event's waiter at `w1` waits for `waiting` (1) at the event's word, by the word
 protocol's OS wait (`FEvent.wp_osWait`, over `wp_wordOsWait`): it goes on at `w1`. -/
@@ -75,31 +90,31 @@ theorem event_wait (E : FEvent γ) (hE : L.Fits (E.prim L) P U ok) (hcost : P.co
       P.Live t G₁ m₁) :
     P.WP t (Linux.futex_4arg E.W.ptr 0x80 1 none)
       (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
-  -- workaround (ledger #current-thread-subst): `fsym` substitutes `hc` away after elaborating the
-  -- rule term, so the rule takes the current thread itself
-  subst hc
-  fsym [hE.wordPtrAddr_aligned (hE.wRest rfl),
-    FEvent.wp_osWait hE rfl hg hgo rfl hi hlive]
+  -- the rule's term takes `hc`, which the walk substitutes away (ledger #current-thread-subst)
+  fsym [hE.wordWordAt (hE.wRest rfl) hi, FEvent.wp_osWait hE rfl hg hgo hc hi hlive]
 
 /-- macOS: an event's setter at `sw` wakes every waiter (`__ulock_wake(… | WAKE_ALL, 0)`,
-`FEvent.wp_osWake`, over `wp_wordOsWake`): the event is set and it leaves, or after a spurious
-`EINTR` it is still at `sw`. -/
+`FEvent.wp_osWake`, over `wp_wordOsWake`), after the oracle's stop for the code's `live`
+(`wp_pick`): the event is set and it is done (`sd`), or after a spurious `EINTR` it is still at
+`sw`. -/
 theorem event_wakeAll (E : FEvent γ) (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (t : ThreadId) (g : γ) (hg : E.ph g = .sw) (hgo : L.ph g = .out) (G : ThreadId → γ)
     (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (Darwin.__ulock_wake 0x01000101 (some E.W.ptr) 0)
       (fun r G' m' d' => d' < d ∧ m'.current = t ∧
-        (E.IsSet m' ∧ P.inv (upd G' t (E.set g .out)) m' ∨
-         r = Darwin.wakeCode none ∧ P.inv (upd G' t g) m')) G m d := by
-  fsym [FEvent.wp_osWake hE (w := none) (fun k hk => by cases hk) hg hgo hi]
+        (E.IsSet m' ∧ P.inv (upd G' t (E.set g .sd)) m' ∨
+         r = negErrno32 Darwin.E.INTR ∧ P.inv (upd G' t g) m')) G m d := by
+  fsym [hE.wordWordAt (hE.wRest rfl) hi, wp_pick hE hi, FEvent.wp_osWake hE (w := none) (fun k hk => by cases hk) hg (.inl hgo),
+    Darwin.wakeCode_none]
 
-/-- A retained address run must not make the walker commit to the unaligned case before
-checking its guard. The address and protocol are arbitrary. -/
+/-- A retained address run (`ha`, `hal`) must not make the walker commit to the unaligned case
+before checking the aligned rule's guard, the live word `hw`. The address and protocol are
+arbitrary. -/
 theorem aligned_wake_selection (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
     (m : Mem) (d : Nat) (p : Ptr) (a : Int)
-    (ha : (Zig.ptrAddr p).run m = pure (a, m)) (hal : a % 4 = 0)
+    (ha : (Zig.ptrAddr p).run m = pure (a, m)) (hal : a % 4 = 0) (hw : m.wordAt p = true)
     (Q : BitVec 64 → (ThreadId → γ) → Mem → Nat → Prop)
-    (h : P.WP t (Os.futexWake p (some (Linux.wakeLimit 1)) false : ConcM Tgt (Option Nat))
+    (h : P.WP t (Os.futexWake p false (some (Linux.wakeLimit 1)) false : ConcM Tgt (Option Nat))
       (fun r => Q (BitVec.ofNat 64 (r.getD 0))) G m d) :
     P.WP t (Linux.futex_3arg p 0x81 1) Q G m d := by
   fsym [h]
@@ -122,35 +137,35 @@ theorem unaligned_wait (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ) (
 
 /-! A finite count covering this key’s queue suffices for broadcast. -/
 
-example {c n : Nat} {p : Ptr} {m m' : Mem} {j : Nat}
+example {c n : Nat} {p : FutexKey} {m m' : Mem} {j : Nat}
     (hr : ((Os.wakeAt c p (some n)).run m).run = some (.ok (some j, m')))
     (hn : (m.waitersAt p).length ≤ n) : m'.waitersAt p = [] :=
   (Os.wakeAt_all_of_le hr hn).2
 
-private def boundPtr : Ptr := ⟨none, 4096⟩
-private def otherPtr : Ptr := ⟨none, 8192⟩
+private def boundKey : FutexKey := ⟨false, 4096⟩
+private def otherKey : FutexKey := ⟨false, 8192⟩
 private def boundQueue : Mem := {
-  waiters := #[(1, boundPtr), (2, boundPtr), (3, otherPtr)]
+  waiters := #[(1, boundKey), (2, boundKey), (3, otherKey)]
   woken := #[9]
 }
 
 private def boundWake (n c : Nat) (m : Mem) :=
-  (((Os.wakeAt c boundPtr (some n)).run m).run).map
+  (((Os.wakeAt c boundKey (some n)).run m).run).map
     (·.map fun (j, m') => (j, m'.waiters, m'.woken))
 
 /-- Exact and larger bounds clear only the selected key, preserving prior wake bookkeeping. -/
-example : boundWake 2 0 boundQueue = some (.ok (some 2, #[(3, otherPtr)], #[9, 1, 2])) ∧
+example : boundWake 2 0 boundQueue = some (.ok (some 2, #[(3, otherKey)], #[9, 1, 2])) ∧
     boundWake 3 0 boundQueue = boundWake 2 0 boundQueue := by
   constructor <;> rfl
 
 /-- A smaller count leaves a waiter, for either valid oracle selection. -/
-example : boundWake 1 0 boundQueue = some (.ok (some 1, #[(2, boundPtr), (3, otherPtr)], #[9, 1])) ∧
-    boundWake 1 1 boundQueue = some (.ok (some 1, #[(1, boundPtr), (3, otherPtr)], #[9, 2])) := by
+example : boundWake 1 0 boundQueue = some (.ok (some 1, #[(2, boundKey), (3, otherKey)], #[9, 1])) ∧
+    boundWake 1 1 boundQueue = some (.ok (some 1, #[(1, boundKey), (3, otherKey)], #[9, 2])) := by
   constructor <;> rfl
 
 /-- Zero covers an empty queue at this key, even when another key still has a waiter. -/
-example : boundWake 0 0 { waiters := #[(3, otherPtr)], woken := #[9] } =
-    some (.ok (some 0, #[(3, otherPtr)], #[9])) := by
+example : boundWake 0 0 { waiters := #[(3, otherKey)], woken := #[9] } =
+    some (.ok (some 0, #[(3, otherKey)], #[9])) := by
   decide +kernel
 
 end SepAuto.WPOsFutex

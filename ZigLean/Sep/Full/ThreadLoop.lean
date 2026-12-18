@@ -33,12 +33,12 @@ variable {α σ ε : Type}
 theorem FTTriple.admissible {P : FAssn} {Q : α → FAssn} :
     Lean.Order.admissible (fun c : MemM α => FTTriple P c Q) :=
   admissible_pi_apply (β := fun _ : Mem => Result (α × Mem))
-    (fun m o => ∀ r rF, Holds m r rF → P r → m.FConc → m.Owns m.current r.heap.erase →
+    (fun m o => ∀ r rF, Holds m r rF → P r → m.FConc → m.OwnsRes m.current r →
       match o.run with
       | none => True
       | some (.error e) => e = .stackOverflow
       | some (.ok (v, m')) => ∃ r', Holds m' r' rF ∧ Q v r' ∧ m'.FConc ∧
-          m'.Owns m'.current r'.heap.erase ∧ FStepIn rF.heap.erase m m')
+          m'.OwnsRes m'.current r' ∧ FStepIn rF.owned m m' (rF.shared.inter r.shared))
     fun _ => by
       change Lean.Order.admissible fun x : FlatOrder none => _
       exact admissible_flatOrder _ fun _ _ _ _ _ _ => trivial
@@ -65,6 +65,25 @@ theorem FTTriple.loop {body : MM σ ε} {again : ε → Bool} (inv : σ → FAss
     exact hl s'
 
 /-! ## Total correctness -/
+
+/-- A recursive group of thread steps. Each smaller invocation supplies the existing stronger
+thread-total contract; sequential totality alone cannot establish thread locality/frame safety. -/
+theorem FTTotalTriple.rec_group_wf {A M : Type} {B : A → Type}
+    (f : (a : A) → MemM (B a)) (P : A → FAssn) (Q : (a : A) → B a → FAssn)
+    (μ : A → M) {r : M → M → Prop} (wf : WellFounded r)
+    (step : ∀ a, (∀ b, r (μ b) (μ a) → FTTotalTriple (P b) (f b) (Q b)) →
+      FTTotalTriple (P a) (f a) (Q a)) :
+    ∀ a, FTTotalTriple (P a) (f a) (Q a) :=
+  fun a => (InvImage.wf μ wf).induction a step
+
+/-- The same group rule for a natural measure, retaining all thread-total obligations. -/
+theorem FTTotalTriple.rec_group {A : Type} {B : A → Type}
+    (f : (a : A) → MemM (B a)) (P : A → FAssn) (Q : (a : A) → B a → FAssn)
+    (μ : A → Nat)
+    (step : ∀ a, (∀ b, μ b < μ a → FTTotalTriple (P b) (f b) (Q b)) →
+      FTTotalTriple (P a) (f a) (Q a)) :
+    ∀ a, FTTotalTriple (P a) (f a) (Q a) :=
+  FTTotalTriple.rec_group_wf f P Q μ Nat.lt_wfRel.wf step
 
 /-- **A thread's loop with an invariant and a ghost measure** (`FTotalTriple.loop_ghost`). -/
 theorem FTTotalTriple.loop_ghost {body : MM σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn)

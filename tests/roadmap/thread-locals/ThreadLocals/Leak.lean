@@ -2,17 +2,16 @@ import ThreadLocals.Gen
 import ZigLean.Sep.Full.AutoAll
 import ZigLean.Sep.Full.ThreadSpawn
 import ZigLean.Sep.Full.ThreadFacts
+import ZigLean.Sep.Full.ThreadTls
 
 /-!
 # A thread-local pointer used after its thread ended
 
-Private, uncompiled Task02 candidate. The protocol carries complete full-state resources.
+The protocol carries complete full-state resources.
 `fsym` walks the generated dispatcher and main; the other proofs construct the invariant at
 its synchronization boundaries. The original public no-success statement is unchanged.
 
-This uses the existing non-strict protocol WP backend over `FOwned`. An expected native
-stopping error is not a strict `CTriple` safety claim. The published TLS normalization
-controls still fail at their recorded preparation goals; this file does not assert otherwise.
+The non-strict protocol over `FOwned` permits a native stopping error.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
@@ -130,7 +129,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
       Inv (upd (upd G 1 (.kid none rK)) 0 (.main true rP)) m' := by
   obtain ⟨hn, hsz⟩ := hi.pre _ hg
   obtain ⟨rfl, hth⟩ := fork_threads hf
-  have hcur : m'.current = 0 := fork_current hf
+  have hcur : m'.current = 0 := congrArg Mem.current (fork_eq hf).2
   obtain ⟨rO, ho⟩ := hi.own
   have hown : ownOf G m 0 = rsum rP rK := by simp [ownOf, joinedB, hg, Gh.res]
   have ho' := FOwned.fork (ho.current 0) (by rw [hsz]; decide) hown hd hf

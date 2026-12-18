@@ -1,18 +1,126 @@
 {
- "schema": 11,
+ "schema": 12,
  "zig_version": "0.15.2",
+ "target_endian": "little",
  "unchecked_ib": [
   "for_len"
  ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.7.0...7.0-gnu.2.43",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "gnu",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "znver4",
+  "features": [
+   "64bit",
+   "adx",
+   "aes",
+   "allow_light_256_bit",
+   "avx",
+   "avx2",
+   "avx512bf16",
+   "avx512bitalg",
+   "avx512bw",
+   "avx512cd",
+   "avx512dq",
+   "avx512f",
+   "avx512ifma",
+   "avx512vbmi",
+   "avx512vbmi2",
+   "avx512vl",
+   "avx512vnni",
+   "avx512vpopcntdq",
+   "bmi",
+   "bmi2",
+   "branchfusion",
+   "clflushopt",
+   "clwb",
+   "clzero",
+   "cmov",
+   "crc32",
+   "cx16",
+   "cx8",
+   "evex512",
+   "f16c",
+   "fast_15bytenop",
+   "fast_bextr",
+   "fast_dpwssd",
+   "fast_imm16",
+   "fast_lzcnt",
+   "fast_movbe",
+   "fast_scalar_fsqrt",
+   "fast_scalar_shift_masks",
+   "fast_variable_perlane_shuffle",
+   "fast_vector_fsqrt",
+   "fma",
+   "fsgsbase",
+   "fsrm",
+   "fxsr",
+   "gfni",
+   "idivq_to_divl",
+   "invpcid",
+   "lzcnt",
+   "macrofusion",
+   "mmx",
+   "movbe",
+   "nopl",
+   "pclmul",
+   "pku",
+   "popcnt",
+   "prfchw",
+   "rdpid",
+   "rdrnd",
+   "rdseed",
+   "sahf",
+   "sbb_dep_breaking",
+   "sha",
+   "slow_shld",
+   "smap",
+   "smep",
+   "sse",
+   "sse2",
+   "sse3",
+   "sse4_1",
+   "sse4_2",
+   "sse4a",
+   "ssse3",
+   "vaes",
+   "vpclmulqdq",
+   "vzeroupper",
+   "wbnoinvd",
+   "x87",
+   "xsave",
+   "xsavec",
+   "xsaveopt",
+   "xsaves"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "export_stage": "analyzed-air"
+ },
  "name": "atomics.sbRelaxed",
+ "module": "root",
+ "src": {
+  "file": "atomics.zig",
+  "module": "atomics",
+  "decl_line": 61
+ },
  "params": [],
+ "noalias": [],
  "ret": 0,
  "body": [
   {
    "id": 0,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 2
+   "line": 2,
+   "column": 5
   },
   {
    "id": 1,
@@ -23,7 +131,8 @@
    "id": 2,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 2
+   "line": 2,
+   "column": 19
   },
   {
    "id": 3,
@@ -32,6 +141,7 @@
    "callee": {
     "ty": 4,
     "func": "atomic.Value(u32).init",
+    "module": "std",
     "noreturn": false
    },
    "args": [
@@ -69,7 +179,8 @@
    "id": 7,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 3
+   "line": 3,
+   "column": 5
   },
   {
    "id": 8,
@@ -80,7 +191,8 @@
    "id": 9,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 3
+   "line": 3,
+   "column": 19
   },
   {
    "id": 10,
@@ -89,6 +201,7 @@
    "callee": {
     "ty": 4,
     "func": "atomic.Value(u32).init",
+    "module": "std",
     "noreturn": false
    },
    "args": [
@@ -126,7 +239,8 @@
    "id": 14,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 4
+   "line": 4,
+   "column": 5
   },
   {
    "id": 15,
@@ -162,7 +276,8 @@
    "id": 18,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 5
+   "line": 5,
+   "column": 5
   },
   {
    "id": 19,
@@ -198,7 +313,8 @@
    "id": 22,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 6
+   "line": 6,
+   "column": 5
   },
   {
    "id": 23,
@@ -289,7 +405,8 @@
    "id": 31,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 7
+   "line": 7,
+   "column": 5
   },
   {
    "id": 32,
@@ -380,7 +497,8 @@
    "id": 40,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 8
+   "line": 8,
+   "column": 32
   },
   {
    "id": 42,
@@ -396,7 +514,8 @@
    "id": 44,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 8
+   "line": 8,
+   "column": 32
   },
   {
    "id": 45,
@@ -404,9 +523,12 @@
    "ty": 11,
    "callee": {
     "ty": 12,
-    "func": "Thread.spawn__anon_1499",
+    "func": "Thread.spawn__anon_1885",
+    "module": "std",
+    "instance_key": "f596b82cf015e1962f4d4f1b3befc15c1020cbc5c214929ca2f14512568988eb",
     "noreturn": false,
-    "comptime_fn": "atomics.sb"
+    "comptime_fn": "atomics.sb",
+    "comptime_fn_module": "root"
    },
    "args": [
     {
@@ -451,7 +573,8 @@
      "id": 47,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 8
+     "line": 8,
+     "column": 16
     },
     {
      "id": 48,
@@ -528,7 +651,8 @@
    "id": 56,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 10
+   "line": 10,
+   "column": 32
   },
   {
    "id": 58,
@@ -544,7 +668,8 @@
    "id": 60,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 10
+   "line": 10,
+   "column": 32
   },
   {
    "id": 61,
@@ -552,9 +677,12 @@
    "ty": 11,
    "callee": {
     "ty": 12,
-    "func": "Thread.spawn__anon_1499",
+    "func": "Thread.spawn__anon_1885",
+    "module": "std",
+    "instance_key": "f596b82cf015e1962f4d4f1b3befc15c1020cbc5c214929ca2f14512568988eb",
     "noreturn": false,
-    "comptime_fn": "atomics.sb"
+    "comptime_fn": "atomics.sb",
+    "comptime_fn_module": "root"
    },
    "args": [
     {
@@ -599,7 +727,8 @@
      "id": 63,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 9
+     "line": 9,
+     "column": 21
     },
     {
      "id": 64,
@@ -615,7 +744,8 @@
      "id": 65,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 9
+     "line": 9,
+     "column": 21
     },
     {
      "id": 66,
@@ -624,6 +754,7 @@
      "callee": {
       "ty": 22,
       "func": "Thread.join",
+      "module": "std",
       "noreturn": false
      },
      "args": [
@@ -636,7 +767,8 @@
      "id": 67,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 10
+     "line": 10,
+     "column": 16
     },
     {
      "id": 68,
@@ -713,7 +845,8 @@
    "id": 76,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 11
+   "line": 11,
+   "column": 12
   },
   {
    "id": 77,
@@ -729,7 +862,8 @@
    "id": 78,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 11
+   "line": 11,
+   "column": 12
   },
   {
    "id": 79,
@@ -738,6 +872,7 @@
    "callee": {
     "ty": 22,
     "func": "Thread.join",
+    "module": "std",
     "noreturn": false
    },
    "args": [
@@ -750,7 +885,8 @@
    "id": 80,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 12
+   "line": 12,
+   "column": 12
   },
   {
    "id": 81,
@@ -766,7 +902,8 @@
    "id": 82,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 12
+   "line": 12,
+   "column": 12
   },
   {
    "id": 83,
@@ -775,6 +912,7 @@
    "callee": {
     "ty": 22,
     "func": "Thread.join",
+    "module": "std",
     "noreturn": false
    },
    "args": [
@@ -787,7 +925,8 @@
    "id": 84,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 13
+   "line": 13,
+   "column": 5
   },
   {
    "id": 85,
@@ -813,7 +952,8 @@
    "id": 87,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 13
+   "line": 13,
+   "column": 21
   },
   {
    "id": 88,
@@ -846,7 +986,8 @@
    "id": 90,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 13
+   "line": 13,
+   "column": 5
   },
   {
    "id": 91,
@@ -890,6 +1031,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -898,6 +1040,7 @@
   {
    "k": "struct",
    "name": "atomic.Value(u32)",
+   "module": "std",
    "layout": "extern",
    "fields": [
     {
@@ -928,6 +1071,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -941,6 +1085,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -954,6 +1099,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -967,6 +1113,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -997,6 +1144,7 @@
   {
    "k": "struct",
    "name": "Thread.SpawnConfig",
+   "module": "std",
    "layout": "auto",
    "fields": [
     {
@@ -1029,6 +1177,7 @@
   {
    "k": "struct",
    "name": "Thread",
+   "module": "std",
    "layout": "auto",
    "fields": [
     {
@@ -1075,6 +1224,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1088,6 +1238,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1107,6 +1258,7 @@
   {
    "k": "struct",
    "name": "atomics.SbCtx",
+   "module": "root",
    "layout": "auto",
    "fields": [
     {
@@ -1131,6 +1283,7 @@
   {
    "k": "struct",
    "name": "mem.Allocator",
+   "module": "std",
    "layout": "auto",
    "fields": [
     {
@@ -1150,6 +1303,7 @@
   {
    "k": "struct",
    "name": "Thread.LinuxThreadImpl",
+   "module": "std",
    "layout": "auto",
    "fields": [
     {
@@ -1169,6 +1323,7 @@
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1181,6 +1336,7 @@
    "child": 31,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1193,6 +1349,7 @@
    "child": 32,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1205,6 +1362,7 @@
   {
    "k": "struct",
    "name": "mem.Allocator.VTable",
+   "module": "std",
    "layout": "auto",
    "fields": [
     {
@@ -1228,6 +1386,7 @@
   {
    "k": "struct",
    "name": "Thread.LinuxThreadImpl.ThreadCompletion",
+   "module": "std",
    "layout": "auto",
    "fields": [
     {
@@ -1255,6 +1414,7 @@
    "child": 41,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1267,6 +1427,7 @@
    "child": 42,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1279,6 +1440,7 @@
    "child": 43,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1291,6 +1453,7 @@
    "child": 44,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1298,7 +1461,8 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_457)",
+   "name": "atomic.Value(Thread.Completion__enum_454)",
+   "module": "std",
    "layout": "extern",
    "fields": [
     {
@@ -1310,6 +1474,7 @@
   {
    "k": "struct",
    "name": "atomic.Value(i32)",
+   "module": "std",
    "layout": "extern",
    "fields": [
     {
@@ -1333,6 +1498,7 @@
    "ptr_align": 4096,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 16,
@@ -1356,7 +1522,8 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_457",
+   "name": "Thread.Completion__enum_454",
+   "module": "std",
    "tag": 46,
    "exhaustive": true,
    "fields": [

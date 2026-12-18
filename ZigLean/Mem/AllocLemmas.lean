@@ -10,8 +10,7 @@ M03: the same decision for every `usize` request, `allocDenied_asOracle`, `rawAl
 `mapDenied_asOracle` in `ZigLean/Os/MmapRun.lean` for the page mappings of the translated
 allocators); the byte remap's runs branch by branch
 (`remapByteBuffer_default_run`, `_inPlace_throw`, `_inPlace_illegal`, `_inPlace_none`,
-`_inPlace_run`). Both logics use them: the legacy rules (`ZigLean/Sep/Alloc.lean`)
-and the full-state rules (`ZigLean/Sep/Full/Block.lean`). Proof-only: this module imports
+`_inPlace_run`). The full-state rules (`ZigLean/Sep/Full/Block.lean`) use them. Proof-only: this module imports
 `ZigLean.Mem.Lemmas`, so it stays out of the runtime umbrella.
 -/
 
@@ -56,7 +55,7 @@ failure decision. -/
 theorem allocDenied_asOracle (m : Mem) (n : Nat) (hn : n < unboundedAllocBytes) :
     ({ m with allocPolicy := m.allocPolicy.asOracle } : Mem).allocDenied n ↔ m.allocDenied n := by
   have hcap : ¬ unboundedAllocBytes < n := Nat.not_lt.mpr (Nat.le_of_lt hn)
-  simp only [Mem.allocDenied, Mem.oracleDenies, AllocPolicy.asOracle, Mem.liveHeapBytes, hcap,
+  simp only [Mem.allocDenied, Mem.oracleDenies, AllocPolicy.asOracle, Mem.liveAllocBytes, hcap,
     List.not_mem_nil, or_false, Bool.or_eq_true, decide_eq_true_eq, List.contains_iff_mem]
   constructor
   · rintro (h | ((h | h) | h) | h)

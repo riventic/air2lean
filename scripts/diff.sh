@@ -34,7 +34,7 @@
 # kind, a disagreement counts as "host"; any other difference is a mismatch (F3). A panic, error
 # or exclusion against a value is never a host difference. CI (x86_64-linux) is the reference.
 #
-# The native side (each example's harness, the libm archive and its self-check, the asm archive)
+# The native side (each example's harness, the libm archive and its self-check)
 # is built and the harnesses run in parallel, one job per example (scripts/par.py: AIR2LEAN_JOBS
 # workers, output in example order). With AIR2LEAN_CAS_DIR set, every stock-Zig build goes through
 # the shared cache (`scripts/cas.py native`, docs/build-cache.md): an unchanged harness is not
@@ -157,6 +157,14 @@ export repo_root zig_bin optimize backend_flag target_flags
 
 native_dir=${build_only:-${AIR2LEAN_DIFF_PREBUILT:-}}
 build_dir=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-diff.XXXXXX")
+# Use the same SDK discovery as the patched compiler and the local fixture runner.
+# Older Zig cannot link against the current macOS SDK discovered through xcrun.
+if [ "$(uname -s)" = Darwin ] && [[ "$zig_version" = 0.14.1 || "$zig_version" = 0.15.2 ]]; then
+  mkdir "$build_dir/no-xcrun"
+  printf '#!/bin/sh\nexit 1\n' > "$build_dir/no-xcrun/xcrun"
+  chmod +x "$build_dir/no-xcrun/xcrun"
+  export PATH="$build_dir/no-xcrun:$PATH"
+fi
 if [ -z "$native_dir" ]; then native_dir=$build_dir; fi
 export native_dir
 # What the native side was built with. A prebuilt native side records it (`--build-only`) and
@@ -215,7 +223,7 @@ pub inline fn symbol(comptime func: *const anyopaque, comptime name: []const u8)
     _ = func;
     _ = name;
 }
-// 0.17.0's op files declare their (unexported, see `symbol`) C wrappers with these ABI types.
+// 0.17.1's op files declare their (unexported, see `symbol`) C wrappers with these ABI types.
 // Bytes, not the float: f80 is not a C-ABI parameter type on every host (aarch64).
 fn BytesAbi(comptime T: type) type {
     return struct {
@@ -233,6 +241,15 @@ pub const @"f32" = BytesAbi(f32);
 pub const @"f64" = BytesAbi(f64);
 pub const @"f80" = BytesAbi(f80);
 pub const @"f128" = BytesAbi(f128);
+// 0.17.1's op files register their long-double C names only when this holds (lib/compiler_rt.zig,
+// copied; declarations are analysed lazily, so the other versions never evaluate it).
+pub const have_c_longdouble = if (builtin.target.cTypeBitSize(.longdouble)) |bits| switch (bits) {
+    else => true,
+    80 => switch (@import("std").zig.target.compilerRtFloatAbi(&builtin.target, bits)) {
+        .soft => false,
+        .hard => true,
+    },
+} else false;
 EOF
 cat >"$crt_root/air2lean_root.zig" <<'EOF'
 pub const sin = @import("compiler_rt/sin.zig");
@@ -264,14 +281,12 @@ EOF
   # shellcheck disable=SC2086  # $target_flags are flags
   stock_zig build-exe -OReleaseSafe -mcpu=baseline ${AIR2LEAN_DIFF_TARGET:+-target "$AIR2LEAN_DIFF_TARGET"} ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} \
     -femit-bin="$native_dir/libm_selfcheck" tests/diff/libm/selfcheck.zig "$native_dir/air2lean_libm.a"
-
-  echo "== building asm archive ==" >&2
-# tests/diff/asm/asm.zig re-implements examples/asm/asm.zig's ops with ordinary Zig builtins
-# (@byteSwap/@popCount/@clz, `/` and `%`) instead of inline asm, so it builds on any host, unlike the example
-# itself (x86_64 only). No compiler_rt dependency (unlike libm): these are plain integer ops.
+  # The Lean side's thread CPU clock (tests/diff/cpuclock/cpuclock.c), linked into difftest like
+  # the libm archive. -OReleaseFast: a C file of a safe build mode would need the UBSan runtime.
   # shellcheck disable=SC2086  # $target_flags are flags
-  stock_zig build-lib -static -fPIC -OReleaseFast $target_flags --name air2lean_asm \
-    -femit-bin="$native_dir/air2lean_asm.a" -Mroot=tests/diff/asm/asm.zig
+  stock_zig build-lib -static -OReleaseFast -lc $target_flags --name air2lean_cpuclock \
+    -femit-bin="$native_dir/air2lean_cpuclock.a" tests/diff/cpuclock/cpuclock.c
+
   printf '%s\n' "$native_stamp" > "$native_dir/air2lean-native.txt"
 fi
 [ -z "$build_only" ] || exit 0
@@ -283,9 +298,9 @@ echo "== running zig harnesses ==" >&2
 # shellcheck disable=SC2086  # $examples is a space-separated list
 python3 scripts/par.py --mem-mib 512 -- "$native_dir/{}" ::: $examples
 diff_phase=build_libm
-mkdir -p tests/diff/out/libm tests/diff/out/asm
+mkdir -p tests/diff/out/libm tests/diff/out/cpuclock
 cp "$native_dir/air2lean_libm.a" tests/diff/out/libm/air2lean_libm.a
-cp "$native_dir/air2lean_asm.a" tests/diff/out/asm/air2lean_asm.a
+cp "$native_dir/air2lean_cpuclock.a" tests/diff/out/cpuclock/air2lean_cpuclock.a
 echo "== libm self-check ==" >&2
 "$native_dir/libm_selfcheck"
 
@@ -302,8 +317,16 @@ diff_phase=check_models
 # shellcheck disable=SC2086  # $examples is a space-separated list
 python3 scripts/check-tree.py check-models "$zig_version" $examples
 diff_phase=run_model
-# Diff.lean runs only the examples this script compares.
-AIR2LEAN_EXAMPLES="$examples" tests/diff/.lake/build/bin/difftest
+# Diff.lean runs only the examples this script compares. A model case that uses up its CPU budget
+# ends the run with status 3 after writing that case (`processFile`); the next run resumes after
+# every function it finished. Each such run finishes at least one more function, so this ends.
+model_status=0
+AIR2LEAN_EXAMPLES="$examples" tests/diff/.lake/build/bin/difftest || model_status=$?
+while [ "$model_status" -eq 3 ]; do
+  model_status=0
+  AIR2LEAN_EXAMPLES="$examples" AIR2LEAN_DIFF_RESUME=1 tests/diff/.lake/build/bin/difftest || model_status=$?
+done
+[ "$model_status" -eq 0 ] || exit "$model_status"
 
 # Compare: scripts/diff-report.py is the one classifier. It types every case, prints a "MISMATCH
 # (typed)" line per mismatch, the per-function, per-example and "TOTAL:" counter lines (every typed

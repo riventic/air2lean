@@ -37,18 +37,17 @@ def apply_policy(raw, *args):
 class ExtractTests(unittest.TestCase):
     """Driver/validation units; every compiler and extractor operation is mocked."""
 
-    def test_supported_module_names_reach_the_same_driver_and_context(self):
+    def test_supported_module_names_reach_the_same_extractor_and_context(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            commands, drivers = [], []
+            commands = []
             def run(command, *, root):
                 commands.append((command, root))
-                if command[1] != 'build':
-                    drivers.append(Path(command[-1]).read_text())
                 return audit.MARKER + '{}\n'
+            tool = {'executable': audit.EXTRACTOR, 'lean_sysroot': '/toolchain'}
             @contextlib.contextmanager
             def prepared(root, runner):
-                yield {'prepared': True}
+                yield tool
             with mock.patch.object(audit, 'run', side_effect=run), \
                  mock.patch.object(audit, 'prepared_tool', side_effect=prepared), \
                  mock.patch.object(audit, 'verify_extractor_inputs') as verify, \
@@ -56,16 +55,14 @@ class ExtractTests(unittest.TestCase):
                 result = audit.extract(["Proofs.Dep'", 'Proofs.Check!'], True,
                                        ['Fixture.Witness?'], root=root, lean_path='selected:libs')
             self.assertEqual(commands[0], (['lake', 'build', "Proofs.Dep'", 'Proofs.Check!'], root))
-            self.assertEqual(commands[1][0][1:5], ['env', 'env', 'LEAN_PATH=selected:libs', 'lean'])
+            # The compiled extractor on the selected lookup path, with the modules as arguments: it
+            # imports them itself, without running their initializers (E1).
+            self.assertEqual(commands[1][0], ['lake', 'env', 'env', 'LEAN_PATH=selected:libs',
+                                              str(root / audit.EXTRACTOR), '--sysroot', '/toolchain',
+                                              'Fixture.Witness?', 'Proofs.Check!', "Proofs.Dep'"])
             self.assertTrue(all(cwd == root for _, cwd in commands))
-            # The driver imports only the extractor; the audit command names (and imports) the
-            # modules without running their initializers (E1).
-            self.assertEqual([l for l in drivers[0].splitlines() if l.startswith('import ')],
-                             ['import tools.Assurance'])
-            self.assertIn('#assurance_audit ["Fixture.Witness?", "Proofs.Check!", "Proofs.Dep\'"]\n', drivers[0])
-            self.assertEqual(result['extractor'], {'prepared': True})
-            verify.assert_called_once_with({'prepared': True}, root, 'extraction')
-            self.assertEqual(list((root / '.lake/assurance').iterdir()), [])
+            self.assertEqual(result['extractor'], tool)
+            verify.assert_called_once_with(tool, root, 'extraction')
 
     def test_invalid_selected_and_witness_names_never_dispatch(self):
         for invalid in ('', 'A..B', 'A/B', '../A', 'A B', '«A»', 'A\\B', 1):
@@ -141,6 +138,24 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(report["theorems"][0]["violations"], ["hidden"])
         self.assertFalse(report["theorems"][0]["allowed"])
 
+    def test_shared_cycle_and_inventory_only_axioms(self):
+        raw = self.raw(["left"], [
+            self.node("other", "theorem", ["right"]),
+            self.node("left", "definition", ["right", "hidden"], module="ZigLean.A"),
+            self.node("right", "definition", ["left", "hidden"], module="ZigLean.B"),
+            self.node("hidden", "opaque", module="Other.Hidden"),
+            self.node("inventory", "axiom", ["unrelated"], module="ZigLean.C"),
+            self.node("unrelated", "definition", module="ZigLean.Unrelated"),
+        ], ["inventory", "missing"])
+        raw["theorems"].append({"name": "other", "module": "Proofs.Fixture", "axioms": []})
+        first, second = apply_policy(raw, self.policy)["theorems"]
+        self.assertEqual(first["runtime_modules"], ["ZigLean.A", "ZigLean.B", "ZigLean.C"])
+        self.assertEqual(second["runtime_modules"], ["ZigLean.A", "ZigLean.B"])
+        for theorem in (first, second):
+            self.assertEqual(theorem["opaque_dependencies"], ["hidden"])
+        self.assertEqual(first["violations"], ["hidden", "inventory", "missing"])
+        self.assertEqual(second["violations"], ["hidden"])
+
     def test_new_axiom_and_unused_axiom_fail(self):
         raw = self.raw([], [self.node("newAxiom", "axiom")])
         self.assertEqual(apply_policy(raw, self.policy)["status"], "fail")
@@ -157,12 +172,20 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(audit.is_compiler_axiom("fixture._native.bv_decide.ax_3_2"))
 
     def test_opaque_body_does_not_make_an_axiom(self):
-        opaque = self.node("Asm.airAsm_3500345798", "opaque", module="Proofs.Asm.Gen")
-        report = apply_policy(self.raw([opaque["name"]], [opaque]), self.policy)
+        # `rep stosb`: a block outside the instruction model, so still a generated opaque (A02).
+        sources = {"AsmEnv.Gen": "tests/roadmap/asm-effects/AsmEnv/Gen.lean"}
+        opaque = self.node("AsmEnv.airAsmFx_2696465393", "opaque", module="AsmEnv.Gen")
+        report = apply_policy(self.raw([opaque["name"]], [opaque]), self.policy, None, True, sources)
         self.assertEqual(report["status"], "pass")
         self.assertEqual(report["theorems"][0]["axioms"], [])
+        self.assertEqual(report["theorems"][0]["declaration_premises"], ["ASM-01", "ASM-03"])
         opaque["module"] = "Untrusted.Import"
-        self.assertEqual(apply_policy(self.raw([opaque["name"]], [opaque]), self.policy)["status"], "fail")
+        self.assertEqual(apply_policy(self.raw([opaque["name"]], [opaque]), self.policy, None, True, sources)["status"],
+                         "fail")
+        # A block the model covers is a definition: an opaque under its old name in the generated
+        # module of examples/asm is declared by no source, so it is a violation.
+        stale = self.node("Asm.airAsm_3500345798", "opaque", module="Proofs.Asm.Gen")
+        self.assertEqual(apply_policy(self.raw([stale["name"]], [stale]), self.policy)["status"], "fail")
 
     def test_simp_extension_policy_is_exact(self):
         name = "ext._@.ZigLean.SimpAttr.2786263690._hygCtx._hyg.3"
@@ -379,7 +402,7 @@ class GeneratedDeclarationTests(unittest.TestCase):
                               self.node("Fix.airAsm_7", "opaque"), self.node("Fix.airAsmFx_8", "opaque"),
                               self.node("Model.visit", "opaque", "Model"))
         self.assertEqual(found, {"Fix.air2lean_model_0_evidence": ["EXT-02", "EXT-03"],
-                                 "Fix.airAsm_7": ["ASM-01"], "Fix.airAsmFx_8": ["ASM-03"],
+                                 "Fix.airAsm_7": ["ASM-01"], "Fix.airAsmFx_8": ["ASM-01", "ASM-03"],
                                  "Model.visit": ["EXT-01", "EXT-03"]})
 
     def test_unknown_axioms_and_opaques_stay_unclassified(self):

@@ -19,19 +19,32 @@ import tempfile
 import time
 
 ROOT = Path(__file__).absolute().parents[1]
-# The full assumption audit is ~65 MB at 11k theorems and grows with the proof corpus.
+# The full assumption audit is written compactly (~165 MB at 29k theorems) and grows with the proof corpus.
 MAX_JSON = 256 * 1024 * 1024
-MAX_FILES = 30000
-MAX_DECLARATIONS = 65536
+MAX_FILES = 30000  # Files of a checkout/inventory; independent of the audit's entry counts below.
+
+
+def entry_limit(byte_limit, smallest_entry):
+    """Most entries of a JSON array that fit in `byte_limit` bytes: each takes at least the compact
+    encoding of the smallest entry its validator accepts, plus a separating comma."""
+    return byte_limit // (len(json.dumps(smallest_entry, separators=(',', ':'))) + 1)
+
+
+# Entry-count limits on the audit's arrays follow from the JSON byte limit (docs/proof-receipts.md).
+MAX_THEOREMS = entry_limit(MAX_JSON, {'allowed': True, 'module': '', 'name': ''})
+MAX_DECLARATIONS = entry_limit(MAX_JSON, {'dependencies': [], 'kind': '', 'module': '', 'name': ''})
+MAX_ARTIFACTS = entry_limit(MAX_JSON, {'module': ''})
 MAX_FILE = 512 * 1024 * 1024
 MAX_TOTAL = 16 * 1024 * 1024 * 1024
 OVERLAYS = ('LEAN', 'LAKE', 'LEAN_PATH', 'LEAN_SRC_PATH', 'LEAN_SYSROOT', 'LAKE_HOME', 'ELAN_TOOLCHAIN',
-            'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES')
+            'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES',
+            # An enclosing run's toolchain digest (assumptions.py runtime_run): a receipt hashes its own.
+            'AIR2LEAN_TOOLCHAIN_RUNTIME_RUN')
 INPUTS = ('lean-toolchain', 'lakefile.toml', 'assurance/policy.json', 'scripts/assumptions.py',
-          'tools/Assurance.lean', 'scripts/proof-receipt.py', 'tests/roadmap/proof-receipts/check.sh',
+          'tools/Assurance.lean', 'tools/AssuranceMain.lean', 'tools/AssuranceRun.lean', 'scripts/proof-receipt.py', 'tests/roadmap/proof-receipts/check.sh',
           'assurance/float-semantics.json', 'scripts/float-semantics.py', 'scripts/gen-integrity.py',
           'scripts/premise_markers.py', 'assurance/witness-fixtures.json', 'scripts/theorem_universe.py',
-          'scripts/premises.py', 'scripts/lean-deps.py')
+          'scripts/premises.py', 'scripts/lean-deps.py', 'scripts/par.py')
 OUTPUTS = ('before.json', 'audit.json', 'after.json')
 REPLAY_JOBS = 2  # concurrent kernel replays that fit the guard RSS budget (worker)
 
@@ -408,7 +421,7 @@ def artifact_rows(freshness):
     """module -> its row in the audit's freshness binding (scripts/assumptions.py
     `replay_and_freshness`): the olean the audit loaded, its source, and both digests."""
     rows = freshness.get('artifacts')
-    demand(isinstance(rows, list) and len(rows) <= MAX_FILES, 'invalid audit artifact binding')
+    demand(isinstance(rows, list) and len(rows) <= MAX_ARTIFACTS, 'invalid audit artifact binding')
     bound = {}
     for row in rows:
         mapping(row, 'audit artifact')
@@ -437,7 +450,7 @@ def audit_ok(plan, audit):
            and audit.get('modules') == plan['modules'] and audit.get('build_checked') is True,
            'audit status/scope/build mismatch')
     theorems = audit.get('theorems')
-    demand(isinstance(theorems, list) and bool(theorems) and len(theorems) <= MAX_FILES,
+    demand(isinstance(theorems, list) and bool(theorems) and len(theorems) <= MAX_THEOREMS,
            'empty/oversized theorem inventory')
     for theorem in theorems:
         mapping(theorem, 'theorem entry')
@@ -491,8 +504,9 @@ def audit_ok(plan, audit):
     for key, path in [('source_sha256', ROOT / 'tools/Assurance.lean'),
                       ('olean_sha256', ROOT / '.lake/build/lib/lean/tools/Assurance.olean'),
                       ('lake_trace_sha256', ROOT / '.lake/build/lib/lean/tools/Assurance.trace'),
+                      ('executable_sha256', ROOT / '.lake/build/bin/assurance'),
                       ('lean_toolchain_sha256', ROOT / 'lean-toolchain'), ('lake_config_sha256', ROOT / 'lakefile.toml')]:
-        demand(extractor[key] == fingerprint(path)['sha256'], 'extractor identity mismatch: ' + key)
+        demand(extractor.get(key) == fingerprint(path)['sha256'], 'extractor identity mismatch: ' + key)
 
 
 def worker(attempt):
@@ -655,6 +669,9 @@ def verify(attempt, release=False):
 def main():
     if len(sys.argv) > 1 and sys.argv[1] in ('manifest', 'check-manifest'):
         return helper('artifact-manifest').manifest_main(sys.argv[1:])  # Loaded only when used.
+    if sys.argv[1:] == ['inputs']:  # The guard's --input paths, one source (proof-receipts/check.sh).
+        print('\n'.join(INPUTS))
+        return 0
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('prepare', 'worker', 'seal', 'verify'))
     parser.add_argument('attempt', type=Path)

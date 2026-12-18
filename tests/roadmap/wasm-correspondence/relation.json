@@ -11,6 +11,13 @@
    "pointer_bits": 32,
    "model_target": "wasm32-freestanding"
   },
+  "wasm32-wasi": {
+   "pointer_bits": 32,
+   "model_target": "wasm32-wasi",
+   "runtime": {
+    "node": "24.16.0"
+   }
+  },
   "x86_64-linux": {
    "pointer_bits": 64,
    "model_target": "x86_64-linux"
@@ -21,22 +28,26 @@
   }
  },
  "matrix": {
-  "0.17.0": [
+  "0.17.1": [
    "wasm32-freestanding",
+   "wasm32-wasi",
    "x86_64-linux",
    "aarch64-macos"
   ],
   "0.16.0": [
    "wasm32-freestanding",
+   "wasm32-wasi",
    "x86_64-linux",
    "aarch64-macos"
   ],
   "0.15.2": [
    "wasm32-freestanding",
+   "wasm32-wasi",
    "x86_64-linux"
   ],
   "0.14.1": [
    "wasm32-freestanding",
+   "wasm32-wasi",
    "x86_64-linux"
   ]
  },
@@ -211,7 +222,7 @@
     "u64"
    ],
    "expect": "NONE if a >= 2 ** bits or 4 * a >= 2 ** bits else 4 * a",
-   "why": "pointer_width.byteCount overflows at 2^bits (PRF-04): theorems byteCount_w32 and byteCount_x64."
+   "why": "pointer_width.byteCount overflows at 2^bits (PRF-04): the contract WasmCorrespondence.byteCountAt at the profile's width; translations agree exactly when their widths agree (Kernels.Meets.pw_byte_count_eq_iff)."
   },
   "pw_succ": {
    "class": "target-specific",
@@ -219,7 +230,7 @@
     "u64"
    ],
    "expect": "TRAP if a % 2 ** bits == 2 ** bits - 1 else a % 2 ** bits + 1",
-   "why": "pointer_width.succ overflows at 2^bits - 1 (PRF-04): theorems succ_w32 and succ_x64."
+   "why": "pointer_width.succ overflows at 2^bits - 1 (PRF-04): the contract WasmCorrespondence.succAt at the profile's width; translations agree exactly when their widths agree (Kernels.Meets.pw_succ_eq_iff)."
   },
   "f64_arith": {
    "class": "tolerated",
@@ -276,26 +287,242 @@
   {
    "kernel": "pw_byte_count",
    "target": "wasm32-freestanding",
-   "theorem": "PointerWidth.Proofs.byteCount_w32",
-   "file": "tests/roadmap/pointer-width/PointerWidth/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_byte_count_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "pw_byte_count",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_byte_count_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
   },
   {
    "kernel": "pw_byte_count",
    "target": "x86_64-linux",
-   "theorem": "PointerWidth.Proofs.byteCount_x64",
-   "file": "tests/roadmap/pointer-width/PointerWidth/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_byte_count_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "pw_byte_count",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_byte_count_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
   },
   {
    "kernel": "pw_succ",
    "target": "wasm32-freestanding",
-   "theorem": "PointerWidth.Proofs.succ_w32",
-   "file": "tests/roadmap/pointer-width/PointerWidth/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_succ_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "pw_succ",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_succ_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
   },
   {
    "kernel": "pw_succ",
    "target": "x86_64-linux",
-   "theorem": "PointerWidth.Proofs.succ_x64",
-   "file": "tests/roadmap/pointer-width/PointerWidth/Proofs.lean"
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_succ_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "pw_succ",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.pw_succ_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_time_add32",
+   "target": "x86_64-linux",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_time_add32_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_time_add32",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_time_add32_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_time_add32",
+   "target": "wasm32-freestanding",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_time_add32_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_time_add32",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_time_add32_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_time_add64",
+   "target": "x86_64-linux",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_time_add64_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_time_add64",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_time_add64_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_time_add64",
+   "target": "wasm32-freestanding",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_time_add64_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_time_add64",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_time_add64_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_event_before",
+   "target": "x86_64-linux",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_event_before_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_event_before",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_event_before_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_event_before",
+   "target": "wasm32-freestanding",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_event_before_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "des_event_before",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.des_event_before_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "usize_bits",
+   "target": "x86_64-linux",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.usize_bits_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "usize_bits",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.usize_bits_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "usize_bits",
+   "target": "wasm32-freestanding",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.usize_bits_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "usize_bits",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.usize_bits_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_mix",
+   "target": "x86_64-linux",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_mix_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_mix",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_mix_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_mix",
+   "target": "wasm32-freestanding",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_mix_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_mix",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_mix_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_divmod",
+   "target": "x86_64-linux",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_divmod_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_divmod",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_divmod_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_divmod",
+   "target": "wasm32-freestanding",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_divmod_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_divmod",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_divmod_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_add_checked",
+   "target": "x86_64-linux",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_add_checked_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_add_checked",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_add_checked_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_add_checked",
+   "target": "wasm32-freestanding",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_add_checked_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_add_checked",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_add_checked_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_shl_exact",
+   "target": "x86_64-linux",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_shl_exact_x64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_shl_exact",
+   "target": "aarch64-macos",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_shl_exact_a64",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_shl_exact",
+   "target": "wasm32-freestanding",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_shl_exact_wasm32",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
+  },
+  {
+   "kernel": "int_shl_exact",
+   "target": "wasm32-wasi",
+   "theorem": "WasmCorrespondence.V0_17_1.Proofs.int_shl_exact_wasi",
+   "file": "tests/roadmap/wasm-correspondence/WasmCorrespondence/V0_17_1/Proofs.lean"
   }
  ]
 }

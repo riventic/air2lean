@@ -6,12 +6,12 @@ import ZigLean.Sep.Full.AutoRules
 Code that grows a buffer of items (`std.ArrayList`'s `ensureTotalCapacityPrecise` and its
 `growCapacity`) multiplies an item count by the item size with a checked `*`, grows a capacity
 with a saturating `+|`, forms the pointer to item `0` of a buffer that may have no bytes, and
-copies no items with `@memcpy` when the old buffer is empty. Four rules for `fsym`, for every
-width, item size and pointer:
+copies no items with `@memcpy` when the old buffer is empty. The checked `*` is the engine's
+`Auto.mul_step` (`AutoRules.lean`); three rules for `fsym` here, for every width, item size and
+pointer:
 
-* `mul_step`: a checked unsigned `*` that does not overflow returns the product.
 * `addSat_false`: the value of an unsigned `+|` (an `fsym_arith` equation).
-* `ptrProject_elem_zero`: the pointer to item `0` is the pointer itself; formed for any pointer
+* `ptrProject_elemOf_zero`: the pointer to item `0` is the pointer itself; formed for any pointer
   (MM-3), so it needs no ownership.
 * `memcpy_zero`: `@memcpy` of no items does nothing, whatever the pointers are.
 
@@ -21,12 +21,6 @@ Proof-only: not reachable from `ZigLean.lean`.
 namespace Zig.Full
 
 open FAssn
-
-/-- An unsigned `*` that does not overflow (`mul_safe` or plain `mul`). -/
-@[fsym] theorem mul_step {w : Nat} {P : FAssn} {a b : BitVec w} {safe : Bool} (h : a.toNat * b.toNat < 2 ^ w) :
-    FTotalTriple P (StateT.lift (Zig.mul false a b safe) : MemM (BitVec w))
-      (fun r => ⟪r.toNat = a.toNat * b.toNat⟫ ⋆ P) := by
-  rw [Auto.mul_lit (decide_eq_true h)]; exact Auto.read_val (BitVec.toNat_mul_of_lt h)
 
 /-- Unsigned `+|`, as of the values. -/
 @[fsym_arith] theorem addSat_false {w : Nat} (a b : BitVec w) :
@@ -44,21 +38,34 @@ open FAssn
   rw [hm, Int.emod_eq_of_lt (by omega) (by omega)]
   simp
 
-/-- `@memcpy` of no items: nothing. -/
-@[fsym] theorem memcpy_zero {P : FAssn} {sz da sa : Nat} {d s : Ptr} {n m : BitVec 64}
-    (hn : n.toNat = 0) (hm : m.toNat = 0) : FTotalTriple P (Zig.memcpy sz da sa d s n m) (fun _ => P) := by
-  have e : Zig.memcpy sz da sa d s n m = pure () := by
+/-- `@memcpy` of no items, the counts `usize`s of any width (`memcpyOf`): nothing. -/
+@[fsym] theorem memcpyOf_zero {P : FAssn} {sz da sa w : Nat} {d s : Ptr} {n m : BitVec w}
+    (hn : n.toNat = 0) (hm : m.toNat = 0) :
+    FTotalTriple P (Zig.memcpyOf sz da sa d s n m) (fun _ => P) := by
+  have e : Zig.memcpyOf sz da sa d s n m = pure () := by
     have : n = m := BitVec.eq_of_toNat_eq (by omega)
     subst this
-    simp [Zig.memcpy, Zig.memmove, Ptr.overlaps, hn]
+    simp [Zig.memcpyOf, Zig.memmoveOf, Ptr.overlaps, hn]
   rw [e]; exact FTotalTriple.ret (Q := fun _ => P) ()
 
-/-- The pointer to item `0`: the pointer itself (formed for any pointer, MM-3). -/
-@[fsym] theorem ptrProject_elem_zero {P : FAssn} {p : Ptr} {s : Nat} {i : BitVec 64} (hi : i.toNat = 0) :
-    FTotalTriple P (ptrProject p (·.elem s i)) (fun q => ⟪q = p⟫ ⋆ P) := by
-  have e : (fun x : Ptr => x.elem s i) = fun x => x := by
-    funext x; simp [Ptr.elem, hi, Ptr.add]
+/-- `memcpyOf_zero` at 64 bits (`Zig.memcpy`). -/
+@[fsym] theorem memcpy_zero {P : FAssn} {sz da sa : Nat} {d s : Ptr} {n m : BitVec 64}
+    (hn : n.toNat = 0) (hm : m.toNat = 0) : FTotalTriple P (Zig.memcpy sz da sa d s n m) (fun _ => P) :=
+  memcpyOf_zero hn hm
+
+/-- The pointer to item `0`, the index a `usize` of any width: the pointer itself (formed for
+any pointer, MM-3). -/
+@[fsym] theorem ptrProject_elemOf_zero {P : FAssn} {p : Ptr} {s w : Nat} {i : BitVec w}
+    (hi : i.toNat = 0) : FTotalTriple P (ptrProject p (·.elemOf s i)) (fun q => ⟪q = p⟫ ⋆ P) := by
+  have e : (fun x : Ptr => x.elemOf s i) = fun x => x := by
+    funext x; simp [Ptr.elemOf, hi, Ptr.add]
   rw [e]
   exact FTotalTriple.of_read fun m _ _ _ _ _ => ptrProject_id p m
+
+/-- `ptrProject_elemOf_zero` at 64 bits (`Ptr.elem`). Not `@[fsym]`: the any-width rule matches a
+64-bit item pointer (`AutoRules`, the pointer rules). -/
+theorem ptrProject_elem_zero {P : FAssn} {p : Ptr} {s : Nat} {i : BitVec 64} (hi : i.toNat = 0) :
+    FTotalTriple P (ptrProject p (·.elem s i)) (fun q => ⟪q = p⟫ ⋆ P) :=
+  ptrProject_elemOf_zero hi
 
 end Zig.Full

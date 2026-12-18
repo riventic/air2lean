@@ -2,16 +2,19 @@
 # A02 probes (docs/research/A02.md): allowlisted and candidate instructions run natively, and the
 # backend asymmetry for inline asm, compared with the recorded observations.
 #
-#   check.sh [ZIG]   ZIG is a stock Zig 0.17.0 (default: `scripts/cas.py host-zig 0.17.0`).
+#   check.sh [ZIG]   ZIG is a stock Zig 0.17.1 (default: `scripts/cas.py host-zig 0.17.1`).
 #
 # x86_64-linux runs in `docker run --platform linux/amd64` (Rosetta on an aarch64 Mac); the
 # aarch64 probe runs on an aarch64 host (skipped elsewhere). Not part of any proof.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 dir=$repo_root/tests/roadmap/asm-semantics
-zig=${1:-$(python3 "$repo_root/scripts/cas.py" host-zig 0.17.0)}
+zig=${1:-$(python3 "$repo_root/scripts/cas.py" host-zig 0.17.1)}
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+
+# The translator's CPU-feature table agrees with the compiler's own tables (ASM-09).
+bash "$dir/check-feature-table.sh"
 
 "$zig" build-exe "$dir/probe_x86_64.zig" -target x86_64-linux-musl -mcpu=x86_64_v2 -OReleaseSafe \
   -femit-bin="$out/probe_x86_64"
@@ -21,7 +24,7 @@ echo "x86_64-linux probe matches expected_x86_64.txt"
 
 # The self-hosted x86_64 backend has its own encoder: a feature-gated instruction that LLVM
 # assembles for any CPU is "emit MIR failed ... (Zig compiler bug)" at the baseline CPU
-# (docs/upstream/05-stage2-x86_64-asm-popcnt-lzcnt.md). The same translation unit means two
+# (upstream draft 05 of issue #131, not in this tree). The same translation unit means two
 # different assemblers: an instruction table keys on the decoded instruction, not the template.
 for fn in lzcnt popcnt; do
   src=$out/t_$fn.zig

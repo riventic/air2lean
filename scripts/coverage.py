@@ -231,6 +231,11 @@ def op_table(cache=None):
     return dict(data, tags=rows)
 
 
+# The AIR semantics (V01). The op table's `sem_outside_reason` is `Sem.outside?`: null for a
+# constructor that it interprets; tests/roadmap/op-effects checks it against the interpreter.
+SEM = 'Air2Lean/Sem.lean'
+
+
 def table_reasons(table, field):
     """{tag: reason} for one reason column (`runtime_reason`, `exporter_reason`)."""
     return {tag: row[field] for tag, row in table['tags'].items() if row[field]}
@@ -307,7 +312,7 @@ def producer_literals(source, cache):
 
 
 def canon_aliases(text):
-    """Canon.lean's `tagAliases017`: Zig 0.17.0 tags read in their 0.16.0 spelling."""
+    """Canon.lean's `tagAliases017`: Zig 0.17.1 tags read in their 0.16.0 spelling."""
     section = text.split('def tagAliases017', 1)[1].split('\n\n', 1)[0]
     pairs = re.findall(r'\("([^"]+)", "([^"]+)"\)', section)
     if not pairs:
@@ -350,18 +355,11 @@ COMPILER_FIXTURE_ROOTS = {
     'tests/roadmap/thread-tuples/air/{version}': 'tests/roadmap/thread-tuples/provenance.json',
     'tests/roadmap/try-pointers/air/{version}': 'tests/roadmap/try-pointers/provenance.json',
     'tests/roadmap/bitops/qualified/{version}/air': 'tests/roadmap/bitops/qualified/0.16.0/manifest.json',
-    'tests/roadmap/idle-loops/air': 'tests/roadmap/idle-loops/provenance.json',
     'tests/roadmap/spawn-failure/air/{version}': 'tests/roadmap/spawn-failure/air/provenance.json',
     'tests/roadmap/thread-locals/air/{version}': 'tests/roadmap/thread-locals/README.md',
-    'tests/roadmap/futures/air/{version}': 'tests/roadmap/futures/check.sh',
+    'tests/roadmap/detached-threads/air/{version}': 'tests/roadmap/detached-threads/README.md',
+    'tests/roadmap/detached-threads/air-handles/{version}': 'tests/roadmap/detached-threads/README.md',
     'tests/roadmap/pointer-width/air/{version}/x86_64-linux': 'tests/roadmap/pointer-width/README.md',
-    'tests/roadmap/const-bases/air-fresh/{version}': 'tests/roadmap/const-bases/provenance.json',
-    'tests/roadmap/union-bases/air/{version}': 'tests/roadmap/union-bases/provenance.json',
-    'tests/roadmap/const-bases/air-llvm/{version}': 'tests/roadmap/const-bases/provenance.json',
-    'tests/roadmap/error-tracing/air/{version}': 'tests/roadmap/error-tracing/provenance.json',
-    'tests/roadmap/null-pointers/air/{version}': 'tests/roadmap/null-pointers/provenance.json',
-    'tests/roadmap/null-pointers/air-reject/{version}': 'tests/roadmap/null-pointers/provenance.json',
-    'tests/roadmap/loop-tactics/nested/air': 'tests/roadmap/loop-tactics/nested/provenance.json',
     'tests/roadmap/vector-layouts/air/{version}': 'tests/roadmap/vector-layouts/README.md',
     'tests/roadmap/vector-layouts/air-reads/{version}': 'tests/roadmap/vector-layouts/README.md',
     'tests/roadmap/const-locals/air/{version}': 'tests/roadmap/const-locals/provenance.json',
@@ -369,97 +367,93 @@ COMPILER_FIXTURE_ROOTS = {
     'tests/roadmap/const-locals/air-fuzz_s19/{version}': 'tests/roadmap/const-locals/provenance.json',
     'tests/roadmap/volatile-effects/air/{version}': 'tests/roadmap/volatile-effects/air/provenance.json',
     'tests/roadmap/volatile-effects/air-asm/{version}': 'tests/roadmap/volatile-effects/air-asm/provenance.json',
-    # T03: patched-compiler exports of big_endian.zig/reject.zig (check.sh --export, README).
-    'tests/roadmap/big-endian/air/{version}/s390x-linux': 'tests/roadmap/big-endian/README.md',
-    'tests/roadmap/big-endian/air/{version}/x86_64-linux': 'tests/roadmap/big-endian/README.md',
-    'tests/roadmap/big-endian/air/{version}/s390x-reject': 'tests/roadmap/big-endian/README.md',
-    'tests/roadmap/big-endian/air/{version}/mips64-linux': 'tests/roadmap/big-endian/README.md',
-    # T03: concurrency.zig at both byte orders (concurrency.sh --export).
-    'tests/roadmap/big-endian/air/{version}/concurrency/s390x-linux': 'tests/roadmap/big-endian/README.md',
-    'tests/roadmap/big-endian/air/{version}/concurrency/mips64-linux': 'tests/roadmap/big-endian/README.md',
-    'tests/roadmap/big-endian/air/{version}/concurrency/x86_64-linux': 'tests/roadmap/big-endian/README.md',
-    # L07/L08: one directory per source and version (check.sh --export).
-    'tests/roadmap/packed-casts/air/{version}/packed_casts': 'tests/roadmap/packed-casts/README.md',
-    'tests/roadmap/packed-casts/air/{version}/logical017': 'tests/roadmap/packed-casts/README.md',
-    'tests/roadmap/packed-casts/air/{version}/vector_fields': 'tests/roadmap/packed-casts/README.md',
-    'tests/roadmap/packed-casts/air/{version}/auto_items': 'tests/roadmap/packed-casts/README.md',
-    'tests/roadmap/packed-casts/air/{version}/reject_lanes': 'tests/roadmap/packed-casts/README.md',
-    # nan_bits.zig (nan-bits/check.sh --export; docs/architecture-audit/nan-bits.md).
-    'tests/roadmap/nan-bits/air/{version}/nan_bits': 'tests/roadmap/nan-bits/README.md',
-    # enc_exactness.zig, opaque_bytes.zig (enc-exactness/check.sh --export).
-    'tests/roadmap/enc-exactness/air/{version}/enc_exactness': 'tests/roadmap/enc-exactness/README.md',
-    'tests/roadmap/enc-exactness/air/{version}/opaque_bytes': 'tests/roadmap/enc-exactness/README.md',
-    # L04: try_lifetimes.zig (lifetimes/check.sh --export).
-    'tests/roadmap/try-pointers/lifetimes/air/{version}': 'tests/roadmap/try-pointers/lifetimes/README.md',
-    'tests/roadmap/env-boundaries/air/{version}': 'tests/roadmap/env-boundaries/air/provenance.json',
-    'tests/roadmap/zig017/divceil/air/{version}': 'tests/roadmap/zig017/divceil/provenance.json',
-    'tests/roadmap/bitcast-017/air/{version}': 'docs/bitcast-semantics.md',
-    'tests/roadmap/zig017/casts/air/{version}': 'tests/roadmap/zig017/casts/provenance.json',
-    # T06: self-hosted (stage2_x86_64) exports of the backend-divergence reproducers.
-    'tests/roadmap/build-modes/stage2-air/{version}': 'tests/roadmap/build-modes/stage2_rules.py',
-    'tests/roadmap/zig017/overflow/air/{version}': 'tests/roadmap/zig017/overflow/provenance.json',
     'tests/roadmap/extern-calls/air/{version}': 'tests/roadmap/extern-calls/provenance.json',
-    # Open interfaces: closures of lists.zig, mix.zig, rnd.zig and sentinel-realloc/source.zig
-    # (interfaces/export.sh).
-    'tests/roadmap/interfaces/air/{version}/lists': 'tests/roadmap/interfaces/provenance.json',
-    'tests/roadmap/interfaces/air/{version}/mix': 'tests/roadmap/interfaces/provenance.json',
-    'tests/roadmap/interfaces/air/{version}/rnd': 'tests/roadmap/interfaces/provenance.json',
-    'tests/roadmap/interfaces/air/{version}/sentinel': 'tests/roadmap/interfaces/provenance.json',
-    # E02/A01: patched-compiler exports of callbacks.zig, async_cb.zig and asm_env.zig.
-    'tests/roadmap/callbacks/air/{version}': 'tests/roadmap/callbacks/provenance.json',
-    'tests/roadmap/callbacks/air-async/{version}': 'tests/roadmap/callbacks/provenance.json',
-    'tests/roadmap/asm-effects/air-env/{version}': 'tests/roadmap/asm-effects/provenance-env.json',
     'tests/roadmap/noreturn-variants/air/{version}': 'tests/roadmap/noreturn-variants/provenance.json',
-    # L10: patched-compiler exports of error_width.zig at six `--error-limit` widths (export.sh).
-    'tests/roadmap/error-width/air-fresh/{version}/bits2': 'tests/roadmap/error-width/provenance.json',
-    'tests/roadmap/error-width/air-fresh/{version}/bits8': 'tests/roadmap/error-width/provenance.json',
-    'tests/roadmap/error-width/air-fresh/{version}/bits10': 'tests/roadmap/error-width/provenance.json',
-    'tests/roadmap/error-width/air-fresh/{version}/bits16': 'tests/roadmap/error-width/provenance.json',
-    'tests/roadmap/error-width/air-fresh/{version}/bits17': 'tests/roadmap/error-width/provenance.json',
-    'tests/roadmap/error-width/air-fresh/{version}/bits32': 'tests/roadmap/error-width/provenance.json',
-    'tests/roadmap/alloc-translated/air/{version}/page-linux': 'tests/roadmap/alloc-translated/provenance.json',
-    'tests/roadmap/alloc-translated/air/{version}/page-macos': 'tests/roadmap/alloc-translated/provenance.json',
-    'tests/roadmap/alloc-translated/air/{version}/fba-linux': 'tests/roadmap/alloc-translated/provenance.json',
-    'tests/roadmap/alloc-translated/air/{version}/fba-macos': 'tests/roadmap/alloc-translated/provenance.json',
-    'tests/roadmap/alloc-fba/air/{version}/client-linux': 'tests/roadmap/alloc-fba/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-linux': 'tests/roadmap/alloc-arena/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-macos': 'tests/roadmap/alloc-arena/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-fixed-linux': 'tests/roadmap/alloc-arena/provenance.json',
-    'tests/roadmap/runtime-tags/air/{version}': 'tests/roadmap/runtime-tags/provenance.json',
-    'tests/roadmap/aggregate-casts/air/{version}': 'tests/roadmap/aggregate-casts/provenance.json',
-    # L-series long tail: one directory per fixture source (export.sh, provenance.json).
-    'tests/roadmap/lang-long-tail/air/error_params/{version}': 'tests/roadmap/lang-long-tail/provenance.json',
-    'tests/roadmap/lang-long-tail/air/vector_casts/{version}': 'tests/roadmap/lang-long-tail/provenance.json',
-    'tests/roadmap/lang-long-tail/air/tls_pointers/{version}': 'tests/roadmap/lang-long-tail/provenance.json',
-    'tests/roadmap/lang-long-tail/air/extern_storage/{version}': 'tests/roadmap/lang-long-tail/provenance.json',
-    'tests/roadmap/lang-long-tail/air/error_ints/{version}': 'tests/roadmap/lang-long-tail/provenance.json',
-    'tests/roadmap/lang-long-tail/air/error_ints_w8/{version}': 'tests/roadmap/lang-long-tail/provenance.json',
-    'tests/roadmap/lang-long-tail/air/runtime_lanes/{version}': 'tests/roadmap/lang-long-tail/provenance.json',
-    'tests/roadmap/lang-long-tail/air/float_lanes/{version}': 'tests/roadmap/lang-long-tail/provenance.json',
-    # B10 L04/L08: patched-compiler exports with their qualification records.
-    'tests/roadmap/try-pointers/air-fresh/{version}': 'tests/roadmap/try-pointers/compiler-qualification.json',
-    'tests/roadmap/try-pointers/aliases/air-fresh/{version}': 'tests/roadmap/try-pointers/compiler-qualification.json',
+    # Zig 0.16.0's hand export (provenance.json); 0.17.1's is the fixture's exports.json.
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-linux': 'tests/roadmap/alloc-arena/provenance.json',
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-macos': 'tests/roadmap/alloc-arena/provenance.json',
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-fixed-linux': 'tests/roadmap/alloc-arena/provenance.json',
+    # B10 L08: patched-compiler exports with their qualification records.
     'tests/roadmap/packed-fields/air-fresh/{version}/llvm': 'tests/roadmap/packed-fields/compiler-provenance.json',
     'tests/roadmap/packed-fields/air-fresh/{version}/x86_64': 'tests/roadmap/packed-fields/compiler-provenance.json',
 }
+
+
+def manifest_roots():
+    """The output directories of every fixture export manifest (scripts/fixture-exports.py),
+    each recorded by its fixture's exports.lock.json."""
+    roots = {}
+    for path in sorted((ROOT / 'tests/roadmap').glob('*/exports.json')):
+        fixture = path.parent.relative_to(ROOT).as_posix()
+        for entry in json.loads(path.read_text())['exports']:
+            roots['%s/%s' % (fixture, entry['out'])] = fixture + '/exports.lock.json'
+    return roots
+
+
 NON_COMPILER_AIR = {
     'tests/roadmap/undef-operands/air': 'hand-written AIR in the exporter schema (README)',
     'tests/roadmap/global-init/air': 'hand-written AIR in the exporter schema (README)',
     'tests/roadmap/undef-locals/air': 'hand-written AIR in the exporter schema (README)',
     'tests/roadmap/aggregate-casts/air-handwritten': 'earlier hand-written AIR in the exporter schema (README)',
     'tests/roadmap/packed-fields/air': 'hand-written AIR in the exporter schema (README)',
+    'tests/roadmap/packed-casts/air-handwritten':
+        'hand-written AIR of the zero-bit `bitcast`, which Sema folds and no compiler emits (README)',
     'tests/roadmap/try-pointers/aliases/air': 'hand-written AIR (provenance.json air_origin; the compiler export is aliases/air-fresh)',
     'tests/roadmap/error-width/air': 'hand-written AIR per error-code width (make-fixtures.py, README)',
     'tests/roadmap/asm-effects/air': 'hand-written AIR in the exporter schema (README)',
     'tests/roadmap/const-bases/air': 'hand-written AIR in the exporter schema (README)',
-    'tests/roadmap/pointer-width/air/0.16.0/wasm32-freestanding':
+    'tests/roadmap/pointer-width/air/{version}/wasm32-freestanding':
         'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
-    'tests/roadmap/pointer-width/air/0.16.0/wasm32-wasi':
+    'tests/roadmap/pointer-width/air/{version}/wasm32-wasi':
         'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
-    'tests/roadmap/pointer-width/air/0.16.0/wasm32-reject':
+    'tests/roadmap/pointer-width/air/{version}/names/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/names/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/c_ints/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/c_ints/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/pointer_width/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/pointer_width/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/atomics/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/atomics/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/alloc-fba/air/{version}/client-wasm32':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/c_char/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/c_char/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/cptrs/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/cptrs/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors_runtime/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors_runtime/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors_f80/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/wasm32-reject':
         'wasm32 compiler export of rejected forms (reject.zig, README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/reject/wasm32-freestanding':
+        'wasm32 compiler export of rejected forms (reject.zig, README), not this inventory',
+    'tests/roadmap/wasm-correspondence/air/{version}/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T05 contracts of the 32-bit profile only (check.sh), not this inventory',
+    'tests/roadmap/wasm-correspondence/air/{version}/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T05 contracts of the 32-bit profile only (check.sh), not this inventory',
     'tests/roadmap/noreturn-variants/air-reject': 'compiler AIR for layout rejections (test_cli.py, provenance.json); not tag evidence',
-    'tests/roadmap/union-bases/air-reject': 'compiler AIR of rejected union-member bases (test_cli.py, provenance.json); not tag evidence',
+    'tests/roadmap/union-bases/air-reject': 'compiler AIR of rejected union-member bases (test_cli.py, exports.json); not tag evidence',
+    'tests/roadmap/opaque-pointers/air-reject': 'compiler AIR of rejected opaque-type uses (check.sh, exports.json); not tag evidence',
+    'tests/roadmap/extern-abi/air-reject': 'compiler AIR of extern calls the C-ABI conversion leaves rejected (test_cli.py, exports.json); not tag evidence',
     'tests/roadmap/fuzz': 'fuzzer-mutated AIR regressions',
     'tests/roadmap/models': 'synthetic model-boundary inputs',
     'tests/roadmap/profiles': 'synthetic profile inputs',
@@ -467,9 +461,15 @@ NON_COMPILER_AIR = {
     'tests/roadmap/architecture-audit': 'audit counterexamples (compiler exports and hand edits), not coverage evidence',
     'tests/roadmap/illegal-behavior': 'illegal-behaviour fixtures (compiler exports; docs/illegal-behavior.md), not coverage evidence',
     'tests/roadmap/noalias': 'noalias fixtures (compiler exports; docs/illegal-behavior.md), not coverage evidence',
-    'tests/roadmap/zig017/air': 'synthetic 0.17.0 AIR in the exporter schema (tests/roadmap/zig017/test_cli.py)',
-    'tests/roadmap/zig017/reject': 'synthetic 0.17.0 rejection inputs (tests/roadmap/zig017/test_cli.py)',
+    'tests/roadmap/zig017/air': 'synthetic 0.17.1 AIR in the exporter schema (tests/roadmap/zig017/test_cli.py)',
+    'tests/roadmap/zig017/reject': 'synthetic 0.17.1 rejection inputs (tests/roadmap/zig017/test_cli.py)',
 }
+# A manifest output is compiler AIR unless NON_COMPILER_AIR reviews it as no coverage evidence
+# (rejected programs).
+_MANIFEST_ROOTS = {out: lock for out, lock in manifest_roots().items()
+                   if not any(out == r or out.startswith(r + '/') for r in NON_COMPILER_AIR)}
+assert not set(_MANIFEST_ROOTS) & set(COMPILER_FIXTURE_ROOTS), 'a manifest output is also hand-listed'
+COMPILER_FIXTURE_ROOTS.update(_MANIFEST_ROOTS)
 
 
 def is_air_json(data):
@@ -486,10 +486,16 @@ def roadmap_fixture_paths(version):
     return selected
 
 
+def _template_match(template, directory, below=False):
+    """Whether `directory` is `template` (`{version}`: any one path component), or with `below`
+    a directory under it."""
+    pattern = re.escape(template).replace(re.escape('{version}'), r'[^/]+')
+    return re.fullmatch(pattern + ('(/.*)?' if below else ''), directory) is not None
+
+
 def compiler_fixture_root(directory):
     """Whether a repository-relative directory is a reviewed COMPILER_FIXTURE_ROOTS entry."""
-    return any(re.fullmatch(re.escape(t).replace(re.escape('{version}'), r'[^/]+'), directory)
-               for t in COMPILER_FIXTURE_ROOTS)
+    return any(_template_match(t, directory) for t in COMPILER_FIXTURE_ROOTS)
 
 
 def unreviewed_air_roots():
@@ -498,7 +504,7 @@ def unreviewed_air_roots():
     for path in (ROOT/'tests/roadmap').rglob('*.json'):
         relative = str(path.parent.relative_to(ROOT))
         if compiler_fixture_root(relative) or \
-                any(relative == r or relative.startswith(r + '/') for r in NON_COMPILER_AIR):
+                any(_template_match(r, relative, below=True) for r in NON_COMPILER_AIR):
             continue
         try:
             data = json.loads(path.read_text())
@@ -734,7 +740,9 @@ def lean_section(text, name):
     match = re.search(r'^(?:(?:private|partial|noncomputable) )*def ' + re.escape(name) + r'(?![^\s])', text, re.M)
     if not match:
         raise ValueError(f'missing Lean definition {name}')
-    end = re.compile(r'^(?:/--|@\[|end\b|mutual\b|theorem |(?:(?:private|partial|noncomputable) )*def )', re.M).search(text, match.end())
+    end = re.compile(r'^(?:/--|@\[|#|(?:end|mutual|namespace|section|open|attribute|set_option)\b|'
+                     r'(?:(?:private|protected|partial|noncomputable|unsafe) )*'
+                     r'(?:def|theorem|lemma|abbrev|instance|structure|inductive|class|example|opaque|axiom)\b)', re.M).search(text, match.end())
     return text[match.start():end.start() if end else len(text)]
 
 
@@ -881,7 +889,7 @@ def generate(version, source, os_name='linux'):
     rejection_reasons = table_reasons(table, 'runtime_reason')
     exporter_reasons = table_reasons(table, 'exporter_reason')
     fast_guidance = table['fast_math_reason']
-    # Canon.versionTags renames 0.17.0's split and renamed tags to the 0.16.0 spelling before
+    # Canon.versionTags renames 0.17.1's split and renamed tags to the 0.16.0 spelling before
     # normalizeOp reads them: such a tag has its canonical tag's constructors.
     for alias, canonical in canon_aliases(cache.text(ROOT/'Air2Lean/Air/Canon.lean')).items():
         if canonical in norms:
@@ -889,12 +897,18 @@ def generate(version, source, os_name='linux'):
     resolved = canon_resolved(cache.text(ROOT/'Air2Lean/Air/Canon.lean'))
     produced = producer_literals(source, cache)
     fixture_text = cache.text(ROOT/FIXTURE_SOURCE)
-    semantic_paths = sorted((ROOT/'ZigLean').rglob('*.lean'))
+    sem_reasons = {row['constructor']: row['sem_outside_reason'] for row in table['tags'].values() if row['constructor']}
+    def semantics(ops, disposition):
+        # V01: a tag is interpreted when Sem.lean interprets each of its constructors.
+        if not ops:
+            status = 'resolved-in-canon' if disposition == 'resolved-in-canon' else 'not-decoded'
+            return {'status': status, 'paths': [], 'reasons': []}
+        reasons = [f'{op}: {sem_reasons[op]}' for op in dict.fromkeys(ops) if sem_reasons[op]]
+        return {'status': 'outside-fragment' if reasons else 'interpreted', 'paths': [SEM], 'reasons': reasons}
     proof_paths = sorted((ROOT/'Proofs').rglob('*.lean'))
-    path_groups = {'semantics': semantic_paths, 'proofs': proof_paths}
     @lru_cache(maxsize=None)
-    def hits(group, symbol):
-        return source_hits(path_groups[group], symbol, cache)
+    def hits(symbol):
+        return source_hits(proof_paths, symbol, cache)
 
     # Parse actual selected golden and reviewed roadmap compiler-exported JSON; a malformed
     # fixture is not silently evidence.
@@ -961,10 +975,10 @@ def generate(version, source, os_name='linux'):
                      'normalization': {'status': 'explicit-source-rejection' if rejection_reason else 'fast-math-rejection' if tag.endswith(fast_suffix) else 'explicit-source-branch' if tag in norms else 'canon-resolved' if disposition == 'resolved-in-canon' else 'unknown-tag-rejection', 'constructors': ops},
                      'parser': {'status': 'generic-schema-source-only', 'paths': ['Air2Lean/Air/Schema.lean', 'Air2Lean/Air/Json.lean', 'Air2Lean/Air/Canon.lean']},
                      'checker': {'status': 'conditional-type-and-layout-review-required', 'paths': ['Air2Lean/Check.lean']},
-                     'semantics': {'status': 'symbol-index-only', 'paths': sorted(set(p for op in ops for p in hits('semantics', op)))},
+                     'semantics': semantics(ops, disposition),
                      'emission': {'status': emission, 'paths': ['Air2Lean/Emit.lean'] if reached else []},
                      'tests': {'status': 'compiler-fixture-presence-only', 'paths': sorted(test_tags.get(tag, []))},
-                     'proofs': {'status': 'symbol-index-only-not-proof-coverage', 'paths': sorted(set(p for op in ops for p in hits('proofs', op)))},
+                     'proofs': {'status': 'symbol-index-only-not-proof-coverage', 'paths': sorted(set(p for op in ops for p in hits(op)))},
                      'rejection': {'reason': reason, 'source': 'Air2Lean/Air/Normalize.lean', 'definition': REJECTION_DEFINITIONS[disposition]} if reason else None,
                      'fixture_request': request if disposition == 'emitted-unfixtured' else None,
                      'guidance': (reason + '; source-only rejection classification, no compiler fixture or support qualification') if reason else DISPOSITIONS['tags'][disposition] + ' Qualification needs a compiler fixture, rejection/differential tests and a checked contract.'}))

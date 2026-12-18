@@ -2,12 +2,17 @@
 """Every proof-fixture check that CI runs, run locally (scripts/full-build.sh, docs/ci.md#full-build).
 
     scripts/fixture-checks.sh [--logs DIR] [--only TEXT]...   (guarded; full-build.sh)
-    python3 -B scripts/fixture-checks.py [--jobs N] [--mem-mib M] [--only TEXT]... [--logs DIR]
+    python3 -B scripts/fixture-checks.py [--jobs N] [--mem-mib M] [--only TEXT]... [--logs DIR] [--rerun]
+                                         [--build-lean-threads N]
+    python3 -B scripts/fixture-checks.py --pending [--only TEXT]...
     python3 -B scripts/fixture-checks.py --list [--only TEXT]...
     python3 -B scripts/fixture-checks.py --prepare [--only TEXT]...
 
 The checks are derived from the workflow, not listed: a *proof-fixture check* is a
-`tests/**/check.sh` whose directory holds tracked `.lean` files, and its *unit* is the CI step
+`tests/**/check.sh` or `tests/**/check-NAME.sh` (a fixture's second gate:
+tests/roadmap/volatile-effects/check-device.sh, which no local run covered while only `check.sh`
+matched, so its proofs stayed red on main from 2026-11-03 to 2026-11-24) whose directory holds
+tracked `.lean` files, and its *unit* is the CI step
 that runs it (the whole `run:` script, with its `env:`), for every job row the step's `if:` may
 run for (scripts/ci-reuse.py's `may_run`). The step is rendered for that row (`matrix.*`,
 `github.workspace`, `runner.temp`); rows whose rendered step is the same run it once. So a new
@@ -28,17 +33,36 @@ invocations, a tests/ script called with `--native...` (scripts/target-matrix.py
 are no-ops: they run binaries of the runner's target (scripts/local-ci.sh part PART runs them in
 the Rosetta container, docs/rosetta.md). `--list` names them; a run prints their count.
 
-Units run in parallel (scripts/par.py: --jobs, else AIR2LEAN_JOBS; at most budget/--mem-mib at
-once), in the checkout, after the full build's Lean phases. Every unit runs on every invocation:
-no result is reused across runs until a sound input tracer exists (maintainer decision on #443,
-2026-10-19; docs/ci.md#full-build). A key over the files a unit's text names missed every input
-reached by a path built in code (a stale pass of tests/roadmap/callbacks after an edit of
-tests/roadmap/asm-effects).
+Units run in parallel (scripts/par.py: --jobs, else AIR2LEAN_JOBS), in the checkout, after the
+full build's Lean phases: the longest first, each admitted while the memory requests of the
+running units fit in the guard's budget (`schedule`; from the last runs' wall times and peaks,
+`hints_path`; --mem-mib for a unit not measured yet). Those measurements decide only order and
+admission.
+
+A unit runs unless a pass of exactly its inputs is recorded. Its key covers everything it can
+read, not the files it names (a key over those missed every input reached by a path built in
+code: a stale pass of tests/roadmap/callbacks after an edit of tests/roadmap/asm-effects, #443):
+the content of every file of the checkout, tracked or not, and of the whole-tree generated
+files; every build output of the three Lake packages; the Lean toolchain's runtime digest; the
+content of each Zig compiler it names; python3, bash and git on PATH; the host; the inherited
+environment (all of it but RUN_VARIABLES, RUN_PREFIXES); and its CI step (`run_inputs`, `unit_key`). So any edit
+anywhere runs every unit again, and an unchanged tree runs none (docs/ci.md#full-build). The
+one exception is `OUTPUT_ROOTS`, the directories a check only writes (check trees, claim reports):
+no input, so a check that writes there still records its pass. A pass
+is recorded (~/.cache/air2lean/fixture-checks/passes, AIR2LEAN_FIXTURE_PASSES) only when those
+inputs are the same at the end of the run as at its start. CI (GITHUB_ACTIONS or CI set: pull
+requests, main, nightly, release) never reuses or records a pass. `--rerun` runs every unit;
+`--pending` exits 0 when no unit would run (scripts/fixture-checks.sh then takes no admission).
 
 The units of one run audit one build, so their `fixtures.py audit`s share one kernel-replay cache
 (AIR2LEAN_FIXTURE_REPLAY_CACHE, a file in the run's scratch directory, removed with it): a
 Lake-built module that one audit replayed is not replayed again in this run
-(scripts/assumptions.py `kernel_replay`). Nothing outlives the run.
+(scripts/assumptions.py `kernel_replay`). They also share one digest of the Lean toolchain's
+runtime, hashed when the run starts and again when it ends (a change fails the run;
+assumptions.py `runtime_run`). Before the units start, every library of the proof-fixture
+package (tests/roadmap/lakefile.toml, `scripts/fixtures.py build`) and the compiled assurance
+extractor (assumptions.py `prepared_tool`) are built (`prepare_shared`): no unit builds a module
+of the root or the fixture package, and a run in which one changed fails. Nothing outlives the run.
 
 `--prepare` resolves the toolchains of the units that will run (a patched-compiler miss builds it
 under its own scripts/build-guard.py); scripts/full-build.sh calls it before its guarded run.
@@ -48,21 +72,26 @@ Exit status: 0 when every unit passed, else 1 with each failure's log tail.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 import par  # noqa: E402
+import assumptions  # noqa: E402
 
 
 def _load(name, rel):
@@ -75,11 +104,26 @@ def _load(name, rel):
 CR = _load('air2lean_ci_reuse', 'scripts/ci-reuse.py')
 TM = CR.TM
 CAS = _load('air2lean_cas', 'scripts/cas.py')
+GUARD = _load('air2lean_build_guard', 'scripts/build-guard.py')
+PEAKS = _load('air2lean_lean_peaks', 'scripts/lean-peaks.py')
 
 WS, TMP = '@WORKSPACE@', '@RUNNER_TEMP@'  # placeholders for the unit's scratch paths
-CHECK = re.compile(r'(?<![\w/.-])(tests/[\w/.-]+/check\.sh)\b')
+CHECK = re.compile(r'(?<![\w/.-])(tests/[\w/.-]+/check(?:-[\w-]+)?\.sh)\b')
 ARG = r'(?:[ \t]+(?:\\\n[ \t]*)?[^\s;&|()<>]+)'
 NATIVE = re.compile(r'(?<![\w/.:-])(?:bash[ \t]+)?tests/[\w/.-]+\.sh%s*?[ \t]+--native[\w-]*%s*' % (ARG, ARG))
+# A native row's runner (AIR2LEAN_<ARCH>_RUN, a command prefix; empty: the host): `_stage` fails a
+# unit whose runner is not installed, since a check script may send the runner's errors to a file.
+RUNNER = re.compile(r'AIR2LEAN_\w+_RUN')
+# Scheduling (`schedule`): a request is the largest of a unit's last HINT_RUNS sampled peaks times
+# MEM_MARGIN (sampling every 2 s misses short spikes), at least MEM_FLOOR_MIB. In an elastic
+# admission (scripts/fixture-checks.sh, scripts/full-build.sh) each unit is a sub-admission of
+# build-guard charged its request (`admitted`); elsewhere the requests of the running units stay
+# within MEM_SHARE of the guard's limit (AIR2LEAN_MEM_MIB), which the guard enforces on their sum.
+HINT_RUNS, MEM_MARGIN, MEM_FLOOR_MIB, MEM_SHARE = 5, 1.5, 1024, 0.85
+# The measurement a hint holds: 2 counts the whole unit (par.py `group_usage`: its descendants in
+# sessions of their own too). Hints of version 1 measured a sub-admission's guard alone (~36 MB),
+# so they under-charge every unit: an entry of another version is unmeasured (`_hint`).
+HINT_VERSION = 2
 _ARCH = {'arm64': 'aarch64', 'amd64': 'x86_64'}
 HOST = '%s-%s' % (_ARCH.get(platform.machine().lower(), platform.machine().lower()),
                   {'Darwin': 'macos'}.get(platform.system(), platform.system().lower()))
@@ -280,7 +324,127 @@ def _stage(unit, scratch):
         return text.replace(WS, str(workspace)).replace(TMP, str(temp))
 
     env.update({name: place(value) for name, value in unit['env'].items()})
-    return ['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', place(unit['run'])], env
+    if unit['runner'] == HOST:  # its native runs execute here, each through its row's runner
+        for name in sorted(n for n in unit['env'] if RUNNER.fullmatch(n) and env[n].strip()):
+            if not shutil.which(env[name].split()[0], path=env['PATH']):
+                raise Unavailable('missing prerequisite: %s=%s is not installed '
+                                  '(scripts/doctor.sh native-runners)' % (name, env[name]))
+    # Every attempt starts from the staged temp, as a CI job starts from a fresh runner.temp:
+    # build-guard runs a unit stopped at its charge again with the same command
+    # (`retries_at_declared`), and the stopped attempt's outputs there are no input of the rerun
+    # (spawn-failure's evidence directory must be empty). The staged entries are the host-zig links.
+    reset = 'find %s -mindepth 1 -maxdepth 1 ! -name "host-zig-*" -exec rm -rf -- {} +\n' % shlex.quote(str(temp))
+    return ['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', reset + place(unit['run'])], env
+
+
+def elastic_grant():
+    """The enclosing guard's admission when it is elastic (build-guard.py --elastic: the units'
+    guard, scripts/fixture-checks.sh), else None."""
+    grant = GUARD.read_grant()
+    return grant if grant and grant.get('elastic') and isinstance(grant.get('lock'), str) else None
+
+
+def admitted(command, request_mib, grant):
+    """A unit's command as a sub-admission of the elastic guard: it holds its own slots, charged
+    its request, while it runs, and runs again at build-guard's PROCESS_MIB if it outgrows them.
+    It keeps the units' guard's jobs and Lean threads (which the sub-admission sets again), samples
+    as often as the hints were measured (`write_hints`)."""
+    return [sys.executable, '-B', str(ROOT / 'scripts/build-guard.py'),
+            *GUARD.part_options(request_mib, grant['lock'], 2), '--cwd', str(ROOT),
+            '--jobs', os.environ.get('AIR2LEAN_JOBS') or '1',
+            '--lean-threads', os.environ.get('LEAN_NUM_THREADS') or '1', '--', *command]
+
+
+def lean_processes_env(grant):
+    """The environment of the proof-fixture package's build in an elastic admission: each of its
+    Lean processes is a sub-admission charged its module's measured peak (build-guard.py
+    --lean-processes; the package holds the largest modules, 9 GB and more). Only that build:
+    the assurance tools refuse a LEAN_SYSROOT overlay."""
+    sysroot = subprocess.run(['lean', '--print-prefix'], cwd=ROOT, check=True, capture_output=True,
+                             text=True).stdout.strip()
+    return os.environ | GUARD.lean_processes_env(sysroot, Path(grant['lock']))
+
+
+def hints_path():
+    """The last runs' per-unit measurements, one file per machine (every worktree runs the same
+    units, and a gate's worktree is fresh): $AIR2LEAN_FIXTURE_SCHEDULE, else beside the build
+    lock in ~/.cache/air2lean. It holds no result, so it is not in the artifact cache."""
+    path = os.environ.get('AIR2LEAN_FIXTURE_SCHEDULE')
+    return Path(path) if path else Path.home() / '.cache' / 'air2lean' / 'fixture-checks' / 'schedule.json'
+
+
+def lean_threads():
+    """The Lean processes each unit's Lake runs at once (LEAN_NUM_THREADS, set by the guard)."""
+    text = os.environ.get('LEAN_NUM_THREADS', '')
+    return int(text) if text.isdigit() and int(text) > 0 else 1
+
+
+def _hint(entry):
+    """A well-formed measurement, else None (the file is a cache: a bad entry is unmeasured)."""
+    number = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and x >= 0
+    if (isinstance(entry, dict) and entry.get('version') == HINT_VERSION and number(entry.get('elapsed_s'))
+            and isinstance(entry.get('peak_rss_kib'), list) and all(map(number, entry['peak_rss_kib']))
+            and isinstance(entry.get('lean_threads'), int) and entry['lean_threads'] > 0):
+        return entry
+    return None
+
+
+def read_hints():
+    try:
+        data = json.loads(hints_path().read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if _hint(v)} if isinstance(data, dict) else {}
+
+
+def write_hints(units, stats):
+    """Record each measured unit's wall time and its peaks of the last HINT_RUNS runs with this
+    run's Lean thread count (peaks measured with another count are dropped). A file that cannot
+    be written only loses the measurements: a warning, never a failed run."""
+    hints, threads = read_hints(), lean_threads()
+    for u, s in zip(units, stats):
+        if s:
+            old = hints.get(u['name'])
+            peaks = old['peak_rss_kib'] if old and old['lean_threads'] == threads else []
+            hints[u['name']] = {'version': HINT_VERSION, 'elapsed_s': s['elapsed_s'], 'lean_threads': threads,
+                                'peak_rss_kib': ([s['peak_rss_kib']] + peaks)[:HINT_RUNS]}
+    path, written = hints_path(), None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as handle:
+            written = handle.name
+            json.dump(hints, handle, indent=1, sort_keys=True)
+        os.replace(written, path)
+    except OSError as error:
+        print('fixture-checks: the schedule was not recorded: %s' % error, file=sys.stderr)
+        if written:
+            Path(written).unlink(missing_ok=True)
+
+
+def schedule(units, mem_mib, elastic=False):
+    """(start order, memory requests in MiB): the longest units first by their last wall time, an
+    unmeasured one before all; a request is the largest recent peak with a margin (MEM_MARGIN,
+    at least MEM_FLOOR_MIB), scaled up by the ratio of Lean threads when this run has more than
+    the measured one. An unmeasured unit requests `mem_mib`; in an elastic admission, where its
+    request is its limit and one that outgrows it runs again at PROCESS_MIB (`admitted`), it
+    requests the typical request of every unit this machine measured, selected or not
+    (lean-peaks.py `typical`, the quantile a Lean module never measured is charged by), at most
+    PROCESS_MIB. Only order and admission depend on these measurements, never a unit's result."""
+    hints, threads = read_hints(), lean_threads()
+
+    def request(hint):
+        if not hint or not hint['peak_rss_kib']:
+            return None
+        return max(MEM_FLOOR_MIB, int(max(hint['peak_rss_kib']) / 1024 * MEM_MARGIN
+                                      * max(1, threads / hint['lean_threads'])))
+
+    known = [hints.get(u['name']) for u in units]
+    order = sorted(range(len(units)), key=lambda i: -(known[i]['elapsed_s'] if known[i] else float('inf')))
+    unmeasured = mem_mib
+    if elastic:
+        typical = PEAKS.typical(filter(None, map(request, hints.values())))
+        unmeasured = min(GUARD.PROCESS_MIB, typical or GUARD.PROCESS_MIB)
+    return order, [request(h) or unmeasured for h in known]
 
 
 def report(units, statuses, stats, path, top=20):
@@ -298,22 +462,72 @@ def report(units, statuses, stats, path, top=20):
                                          row['name']))
 
 
-SHARED = ROOT / '.lake/build/lib/lean'
+# The compiled modules the units import: the root package's and the proof-fixture package's
+# (tests/roadmap/lakefile.toml), whose every library `FIXTURE_BUILD` builds before the units.
+SHARED_PACKAGES = (ROOT / '.lake', ROOT / 'tests/roadmap/.lake')  # the two packages' Lake directories
+SHARED = tuple(p / 'build/lib/lean' for p in SHARED_PACKAGES)
+# The shared build (`prepare_shared`) writes only below a package's `.lake` (Lake's build tree, its
+# traces, the extractor's tool traces): the only paths that may differ after it, as outputs.
+SHARED_BUILD_OUTPUTS = tuple(str(p.relative_to(ROOT)) + os.sep for p in SHARED_PACKAGES)
+FIXTURE_BUILD = [sys.executable, '-B', str(ROOT / 'scripts/fixtures.py'), 'build']
+
+
+def log_tail(log: Path, lines=15):
+    """The last lines of a failure's log, indented, for the failure message (the log may not
+    outlive the run)."""
+    tail = log.read_text(errors='replace').strip().splitlines()[-lines:] if log.is_file() else []
+    return ''.join('\n    ' + line for line in tail)
+
+
+def build_package(build_threads, targets=(), out=None):
+    """One Lake graph, with per-module guard admissions when elastic."""
+    grant = elastic_grant()
+    env = lean_processes_env(grant) if grant else None
+    if env is not None and build_threads:
+        env['LEAN_NUM_THREADS'] = str(build_threads)
+    return subprocess.run([*FIXTURE_BUILD, *targets], cwd=ROOT, env=env,
+                          stdout=out, stderr=subprocess.STDOUT).returncode
+
+
+def prepare_shared(log: Path, build_threads=None):
+    """Build what the units share before any of them starts, so no unit builds it under the
+    others: every library of the proof-fixture package (a unit's own `fixtures.py build` is then
+    an up-to-date check), and the compiled assurance extractor (assumptions.py `prepared_tool`).
+    In an elastic admission Lake runs up to `build_threads` Lean processes of the package at once
+    (--build-lean-threads; default the units' LEAN_NUM_THREADS): each is a sub-admission on one
+    Lean thread, so the slots they hold bound their memory, as in the full build's root phase.
+    With the units' one thread the package (the largest modules of the tree) was built one module
+    at a time. Returns the failure, or None."""
+    try:
+        with open(log, 'wb') as out:
+            status = build_package(build_threads, out=out)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return 'the proof-fixture package: %s' % error
+    if status:
+        return 'the proof-fixture package: fixtures.py build exited %d (log %s)%s' % (status, log, log_tail(log))
+    try:
+        with assumptions.prepared_tool():
+            pass
+    except (OSError, ValueError, RuntimeError) as error:
+        return 'the assurance extractor: %s' % error
+    return None
 
 
 def shared_outputs():
-    """Identity (inode, size, mtime) of every root-package module the units import, its .olean.
-    The full build compiles them before this phase; Lake has no build lock, so a unit that
-    rebuilds one in place races every unit importing it (a missing .olean mid-write, compiled
-    inputs changed during a kernel replay). Lake's trace and hash files are not compared: an
-    up-to-date check may rewrite them."""
+    """Identity (inode, size, mtime) of every compiled file of the shared packages (`SHARED`):
+    each module's .olean and its companions, the files an audit binds (assumptions.py
+    `COMPILED_SUFFIXES`, `lean_path_binding`). They are built before the units (`prepare_shared`);
+    Lake has no build lock, so a unit that rebuilds or deletes one in place races every unit that
+    reads the package (a missing .olean mid-walk, "compiler-owned Unit imported inputs changed").
+    Lake's trace and hash files are not compared: an up-to-date check may rewrite them."""
     found = {}
-    for path in SHARED.rglob('*.olean'):
-        try:
-            info = path.lstat()
-        except FileNotFoundError:
-            continue
-        found[str(path.relative_to(SHARED))] = (info.st_ino, info.st_size, info.st_mtime_ns)
+    for shared in SHARED:
+        for path in (p for suffix in assumptions.COMPILED_SUFFIXES for p in shared.rglob('*' + suffix)):
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                continue
+            found[os.path.relpath(path, ROOT)] = (info.st_ino, info.st_size, info.st_mtime_ns)
     return found
 
 
@@ -321,18 +535,243 @@ def changed_outputs(before, after):
     return sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
 
 
+# ---- passes of unchanged inputs ---------------------------------------------------------------
+
+SCHEMA = 'air2lean-fixture-pass-v1'
+PASSES = Path(os.environ.get('AIR2LEAN_FIXTURE_PASSES') or Path.home() / '.cache/air2lean/fixture-checks/passes')
+# CI (every workflow run: pull requests, main, nightly, release) never reuses or records a pass:
+# its runs are the independent confirmation of the local ones.
+IN_CI = bool(os.environ.get('GITHUB_ACTIONS') or os.environ.get('CI'))
+# The environment a unit inherits is an input, every variable of it except these: the run's own
+# scratch paths, admission, worker counts and pass store, which differ per run and select no
+# result (the guard always sets ELAN_NO_OVERRIDE_NOTICE for the units; LEAN_NUM_THREADS and
+# AIR2LEAN_GUARD_MODE schedule, and differ between `--pending` and the guarded run); and the
+# shell's and the terminal's session state (RUN_PREFIXES). A variable not named here is an
+# input: a new one runs every unit again.
+RUN_VARIABLES = ('AIR2LEAN_FIXTURE_REPLAY_CACHE', 'AIR2LEAN_TOOLCHAIN_RUNTIME_RUN', 'AIR2LEAN_GUARD_ADMISSION',
+                 'AIR2LEAN_GUARD_MODE', 'AIR2LEAN_GUARD_PRIORITY', 'AIR2LEAN_JOBS', 'AIR2LEAN_MEM_MIB',
+                 'AIR2LEAN_LOCK_WAIT', 'AIR2LEAN_BUILD_MEM_MIB',
+                 'AIR2LEAN_FIXTURE_PASSES', 'AIR2LEAN_FULL_BUILD_INNER', 'GITHUB_WORKSPACE',
+                 'LEAN_NUM_THREADS', 'ELAN_NO_OVERRIDE_NOTICE', 'PWD', 'OLDPWD', 'SHLVL', '_', 'TERM')
+RUN_PREFIXES = ('CLAUDE', 'AI_AGENT', 'WARP_', 'TERM_', 'COLORTERM', 'SSH_', 'XPC_', '__CF', 'HIST')
+
+
+# The worktree directories a check script only ever writes, never reads as an input of a later
+# run (the one list `worktree_records` leaves out of the digest, at the start and at the end of a
+# run alike: a run's leftovers must not change the next run's key either). A directory is here
+# only when it is rebuilt from scratch or overwritten before anything reads it:
+#   .lake/check-tree/                  derived workspaces (scripts/check-tree.py `create` removes
+#                                      DEST first); a copy of the checkout, never its source
+#   .lake/architecture-audit/claims/   the audit claims' reports (build.sh, test_cache.py), each
+#                                      written by the run that reads it
+#   .lake/assurance/claims/            the claim fixtures' reports (tests/roadmap/claims/check.sh)
+# A source, script, generated file or Lake build output is never here: an edit of it during a run
+# still prevents the pass.
+OUTPUT_ROOTS = ('.lake/check-tree', '.lake/architecture-audit/claims', '.lake/assurance/claims')
+
+
+class Unkeyable(Exception):
+    """An input the key cannot cover: nothing is reused or recorded."""
+
+
+def directory_records(path):
+    """Every file below PATH (followed through aliases) with its content digest, and each alias's
+    target (scripts/assumptions.py input_tree_records); None when PATH does not exist."""
+    if not path.exists():
+        return None
+    return [[str(p.relative_to(path)), link, content]
+            for p, link, content in assumptions.input_tree_records(path, binaries=True)]
+
+
+def worktree_records(root):
+    """Every file of the worktree ROOT, ignored or not, by content: the checkout, its generated
+    files, every Lake package's `.lake` (build outputs, receipts, extraction drivers, tool traces,
+    mutants) and any other file a unit may read below ROOT. Left out: `.git` (its state: `git_state`)
+    and `__pycache__` (bytecode Python checks against its source). An alias records its target;
+    one that leaves ROOT also records what it reaches."""
+    records = []
+    for directory, dirs, files in os.walk(root):
+        here = Path(directory)
+        skip = {'__pycache__', '.git'} if here == root else {'__pycache__'}  # `.git`: a file in a worktree
+        dirs[:] = sorted(d for d in dirs if d not in skip and str((here / d).relative_to(root)) not in OUTPUT_ROOTS)
+        for name in sorted({*dirs, *files} - skip):
+            path = here / name
+            rel = str(path.relative_to(root))
+            if path.is_symlink():
+                target, reached = os.readlink(path), path.resolve()
+                inside = reached == root or root in reached.parents
+                records.append([rel, '->', target, None if inside else
+                                directory_records(reached) if reached.is_dir() else
+                                assumptions.file_sha256(reached) if reached.is_file() else 'missing'])
+                if name in dirs:
+                    dirs.remove(name)  # not descended: an alias inside ROOT is covered by its target
+            elif name in files:
+                records.append([rel, assumptions.file_sha256(path)])
+    return records
+
+
+def git_state(root):
+    """What git reports beside the files: HEAD, the index and the main branch it is compared to."""
+    def git(*args):
+        result = subprocess.run(['git', *args], cwd=root, capture_output=True)
+        return [result.returncode, hashlib.sha256(result.stdout).hexdigest()]
+    return [git('rev-parse', 'HEAD'), git('ls-files', '-s', '-z'), git('rev-parse', '--verify', '-q', 'origin/main')]
+
+
+def tool_records(name):
+    """A tool on PATH: its real file, content and version."""
+    path = shutil.which(name)
+    if not path:
+        return None
+    real = Path(path).resolve()
+    return [path, str(real), assumptions.file_sha256(real),
+            subprocess.run([path, '--version'], capture_output=True, text=True).stdout.strip()]
+
+
+def python_records():
+    """The `python3` the units run: its interpreter and its standard and site libraries."""
+    out = subprocess.run(['python3', '-I', '-c', 'import json, sys, sysconfig; print(json.dumps('
+                          '[sys.executable, sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["purelib"]]))'],
+                         capture_output=True, text=True, check=True).stdout
+    executable, stdlib, purelib = json.loads(out)
+    return [tool_records('python3'), assumptions.file_sha256(Path(executable).resolve()),
+            *(CAS.digest(directory_records(Path(p))) for p in (stdlib, purelib))]
+
+
+def compiler_root(kind, zig):
+    """The installation directory of a Zig binary: its `lib` beside it, or one level up (bin/)."""
+    if kind == 'patched':
+        return zig.parent.parent
+    return zig.parent.parent if zig.parent.name == 'bin' else zig.parent
+
+
+def compiler_digests(units):
+    """(kind, version) -> digest of the content of that Zig compiler's installation, for every
+    compiler a unit names and every unit's stock Zig (put first on its PATH, `_stage`); for a
+    stock Zig this host cannot provide, the `zig` on PATH the unit then runs (or None)."""
+    found = {}
+    wanted = {(k, v) for u in units for k, vs in u['toolchains'].items() for v in vs}
+    wanted |= {('stock', u['zig']) for u in units}
+    for kind, version in sorted(wanted):
+        try:
+            zig = resolve(kind, version)
+        except Unavailable:
+            fallback = shutil.which('zig')
+            found[kind, version] = fallback and ['path', CAS.digest(directory_records(
+                compiler_root('stock', Path(fallback).resolve())))]
+            continue
+        found[kind, version] = CAS.digest(directory_records(compiler_root(kind, zig)))
+    return sorted(found.items())
+
+
+def run_inputs(units):
+    """Everything a unit can read that the run does not choose per unit (`Unkeyable` when it
+    cannot be read): every file of the worktree, ignored or not (`worktree_records`), the
+    worktree's path and git state, the whole Lean toolchain, every Zig compiler the units run,
+    python3 with its libraries, bash and git, the host and the inherited environment (all of it
+    but RUN_VARIABLES and RUN_PREFIXES). A unit's own key adds its CI step (`unit_key`)."""
+    try:
+        sysroot = assumptions.lake_env('LEAN_SYSROOT')
+        if not sysroot:
+            raise Unkeyable('Lake reports no LEAN_SYSROOT')
+        # The components are independent reads of separate trees: hash them at once (hashlib and
+        # file reads release the GIL), so the digest takes about as long as the worktree alone.
+        with ThreadPoolExecutor() as pool:
+            worktree = pool.submit(worktree_records, ROOT)
+            lean = pool.submit(directory_records, Path(sysroot).resolve())
+            zig = pool.submit(compiler_digests, units)
+            python = pool.submit(python_records)
+            return {
+                'schema': SCHEMA,
+                'worktree': [str(ROOT), worktree.result(), git_state(ROOT)],
+                'lean': [sysroot, lean.result()],
+                'zig': zig.result(),
+                'tools': [python.result(), tool_records('bash'), tool_records('git')],
+                'host': [platform.platform(), platform.machine(), HOST],
+                'environment': {k: v for k, v in os.environ.items()
+                                if k not in RUN_VARIABLES and not k.startswith(RUN_PREFIXES)},
+            }
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        raise Unkeyable(str(error)) from error
+
+
+def input_changes(before, after):
+    """What differs between two `run_inputs` snapshots: the changed, added or removed worktree
+    paths, and the other components that differ ('git state', 'lean', ...)."""
+    paths, components = [], []
+    for component in sorted(before.keys() | after.keys()):
+        if component == 'worktree' and component in before and component in after:
+            old, new = ({r[0]: r for r in side[component][1]} for side in (before, after))
+            paths = sorted(p for p in old.keys() | new.keys() if old.get(p) != new.get(p))
+            if before[component][0] != after[component][0] or before[component][2] != after[component][2]:
+                components.append('git state')
+        elif before.get(component) != after.get(component):
+            components.append(component)
+    return paths, components
+
+
+def changed_inputs(before, after, top=10):
+    """The differences of `input_changes` as names, the worktree paths first (AFTER None: the
+    inputs could not be read again; at most TOP paths are named)."""
+    if after is None:
+        return ['the inputs could not be read again']
+    paths, components = input_changes(before, after)
+    return paths[:top] + ['... (%d paths in all)' % len(paths)] * (len(paths) > top) + components
+
+
+def outside_build_outputs(before, after):
+    """What a shared build changed besides its own outputs (`SHARED_BUILD_OUTPUTS`): a source edited
+    while it ran, the git state, any other component. Empty: the inputs are those the units start from."""
+    paths, components = input_changes(before, after)
+    return [p for p in paths if not p.startswith(SHARED_BUILD_OUTPUTS)] + components
+
+
+def unit_key(unit, run_digest):
+    """The key of UNIT's pass: the run's inputs (`run_inputs`, as RUN_DIGEST) and the CI step it
+    is (its rendered script, environment and the native runs it leaves out on this host)."""
+    return CAS.digest([SCHEMA, run_digest, unit['name'], unit['zig'], unit['toolchains'], unit['run'],
+                       unit['env'], unit['skipped'], unit['error']])
+
+
+def recorded(key):
+    try:
+        return json.loads((PASSES / (key + '.json')).read_text()).get('key') == key
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def record(key, unit, elapsed, head):
+    PASSES.mkdir(parents=True, exist_ok=True)
+    assumptions.write_report(PASSES / (key + '.json'), {'key': key, 'unit': unit['name'], 'elapsed_s': elapsed,
+                                                'head': head, 'recorded': time.strftime('%Y-%m-%dT%H:%M:%S%z')})
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--list', action='store_true', help='print the units, their checks and toolchains')
+    parser.add_argument('--build-only', nargs='+', metavar='MODULE', help='build named modules without checking units')
     parser.add_argument('--prepare', action='store_true', help='resolve the units\' toolchains only')
     parser.add_argument('--only', action='append', default=[], help='units whose name or checks contain TEXT')
     parser.add_argument('--jobs', type=int)
+    parser.add_argument('--adaptive-jobs', action='store_true', help='sample available CPUs after the package build')
+    parser.add_argument('--build-lean-threads', type=lambda v: v if v == 'auto' else int(v), metavar='N',
+                        help='in an elastic admission, the Lean processes Lake runs at once while it builds '
+                        'the proof-fixture package before the units (default: the units\' LEAN_NUM_THREADS)')
     # A unit's peak: three at once reached 10.4 GiB under the full build's 11000 MiB guard.
     parser.add_argument('--mem-mib', type=int, default=5000, help='peak memory of one unit (default 5000)')
     parser.add_argument('--logs', type=Path, help='keep every unit\'s log here')
     parser.add_argument('--report', type=Path, help='write each unit\'s status, wall time, peak RSS and '
                         'wall time by process kind (scripts/par.py) to this JSON file')
+    parser.add_argument('--rerun', action='store_true', help='run every unit, also one with a recorded pass')
+    parser.add_argument('--pending', action='store_true',
+                        help='exit 0 when every unit has a recorded pass of its inputs (nothing to run), else 1')
     a = parser.parse_args(argv)
+    if a.build_lean_threads == 'auto':
+        a.build_lean_threads = par.build_workers()
+    if a.build_only:
+        if a.only or a.rerun or a.pending or a.list or a.prepare or a.report:
+            parser.error('--build-only excludes unit operations')
+        return build_package(a.build_lean_threads, a.build_only)
     tree = Tree()
     units = [u for u in discover(tree)
              if not a.only or any(t in u['name'] or any(t in c for c in u['checks']) for t in a.only)]
@@ -354,7 +793,25 @@ def main(argv=None):
             except Unavailable as error:  # the units that need it fail in the run, naming it
                 print('fixture-checks: %s' % error, file=sys.stderr)
         return 0
-    failed = []
+    failed, keys, inputs = [], {}, None
+    selected = units  # the run's inputs are those of every selected unit, also a reused one
+    if units and not IN_CI:
+        try:
+            if len({u['name'] for u in units}) != len(units):
+                raise Unkeyable('two units have one name')
+            snapshot = run_inputs(selected)
+            inputs = CAS.digest(snapshot)
+            keys = {u['name']: unit_key(u, inputs) for u in units}
+        except Unkeyable as error:  # every unit runs, and no pass is recorded
+            print('fixture-checks: no pass is reused or recorded: %s' % error, file=sys.stderr)
+            inputs = None
+    reused = {u['name'] for u in units if inputs and not a.rerun and recorded(keys[u['name']])}
+    for name in sorted(reused):
+        print('fixture-checks: %s: a pass of the same inputs is recorded (%s)' % (name, keys[name][:16]))
+    units = [u for u in units if u['name'] not in reused]
+    if a.pending:
+        print('fixture-checks: %d units to run, %d with a recorded pass' % (len(units), len(reused)))
+        return 1 if units else 0
     if units:
         scratch = Path(tempfile.mkdtemp(prefix='air2lean-fixture-checks.'))
         logs = a.logs or Path(tempfile.mkdtemp(prefix='air2lean-fixture-logs.'))
@@ -367,32 +824,96 @@ def main(argv=None):
                 if env is not None:  # one build: the units' audits share their kernel replays
                     env['AIR2LEAN_FIXTURE_REPLAY_CACHE'] = str(scratch / 'kernel-replay.json')
                 jobs.append(par.Job(names[u['name']], command, cwd=str(ROOT), env=env))
-            workers = par.workers(a.jobs, a.mem_mib, len(jobs))
-            print('fixture-checks: running %d units, %d at once' % (len(units), workers), flush=True)
-            stats, statuses = [], None
-            before = shared_outputs()
+            grant = elastic_grant()
+            order, requests = schedule(units, a.mem_mib, elastic=bool(grant))
+            for job, request in zip(jobs, requests):
+                if grant:  # each unit admitted by build-guard, beside every other workload
+                    job.argv = admitted(job.argv, request, grant)
+                else:
+                    job.mem_mib = request
+            workers = par.workers(a.jobs, None, len(jobs))
+            budget = None if grant else int(par.memory_budget_mib() * MEM_SHARE)
+            stats, statuses, before = [], None, None
             try:
-                with open(os.devnull, 'wb') as null:
-                    statuses = par.run(jobs, workers, out=null, err=null, log_dir=logs, stats=stats)
+                # The units' audits share one toolchain-runtime digest, hashed again when they end
+                # (assumptions.runtime_run): a toolchain changed during the run fails it.
+                with assumptions.runtime_run(), open(os.devnull, 'wb') as null, \
+                        (logs / 'progress.txt').open('w') as progress:
+                    print(f'preparing shared build for {len(jobs)} units', file=progress, flush=True)
+                    # They also share the proof-fixture package and the compiled extractor, built
+                    # here, before the units, so no unit builds them under the units that read them.
+                    if error := prepare_shared(logs / 'shared-build.log', a.build_lean_threads):
+                        failed.append(error)
+                    else:
+                        print('fixture-checks: running %d units, up to %d at once, %s'
+                              % (len(units), workers, 'each its own sub-admission' if grant else 'within %d MiB' % budget),
+                              flush=True)
+                        before = shared_outputs()
+                        if inputs is not None:
+                            # The shared build writes the worktree's build outputs: the units start
+                            # from, and their pass is keyed on, the inputs as it left them.
+                            # Anything else that changed (a source edited while it built, so its
+                            # outputs may be of the old text) is a concurrent edit: no pass.
+                            try:
+                                built = run_inputs(selected)
+                                if outside := outside_build_outputs(snapshot, built):
+                                    print('fixture-checks: the inputs changed during the shared build: '
+                                          'no pass is recorded: %s' % ', '.join(outside[:10]))
+                                    inputs = None
+                                else:
+                                    snapshot, inputs = built, CAS.digest(built)
+                                    keys = {u['name']: unit_key(u, inputs) for u in units}
+                            except Unkeyable as error:
+                                print('fixture-checks: no pass is recorded: %s' % error, file=sys.stderr)
+                                inputs = None
+                        for job in jobs:
+                            if job.env is not None:
+                                job.env[assumptions.RUNTIME_RUN] = os.environ[assumptions.RUNTIME_RUN]
+                        try:
+                            statuses = par.run(jobs, workers, out=null, err=null, log_dir=logs, stats=stats,
+                                               order=order, mem_budget_mib=budget, progress=progress,
+                                               adaptive=bool(grant and a.adaptive_jobs and sys.platform == 'darwin'))
+                        except (OSError, ValueError) as error:  # a bad order, a job that cannot spawn
+                            failed.append('the run: %s' % error)
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+                failed.append('the toolchain runtime: %s' % error)
             finally:  # also the finished units of a stopped run (a guard's timeout)
                 report(units, statuses or [None] * len(units), stats, a.report)
-            if changed := changed_outputs(before, shared_outputs()):
-                failed.append('the root package\'s build outputs changed while the units ran (a unit '
-                              'built root modules, racing the units that read them): '
+                write_hints(units, stats)
+            if before is not None and (changed := changed_outputs(before, shared_outputs())):
+                failed.append('the shared build outputs changed while the units ran (a unit built '
+                              'modules of the root or the proof-fixture package, racing the units '
+                              'that read them): '
                               + ', '.join(changed[:20]) + (' ...' if len(changed) > 20 else ''))
+            # A pass is recorded only for the inputs the whole run saw: unchanged from its start
+            # to its end (a unit that changed an input, or an edit during the run, records none),
+            # and only of a run that ran its units and failed no shared step (the shared build,
+            # the toolchain runtime, the scheduler). inputs None: in CI, or the inputs were unkeyable.
+            elif statuses is not None and not failed and inputs is not None:
+                try:
+                    after_snapshot = run_inputs(selected)
+                    after = CAS.digest(after_snapshot)
+                except Unkeyable:
+                    after_snapshot = after = None
+                if after == inputs:
+                    head = assumptions.git_revision(ROOT)['head']
+                    for u, status, s in zip(units, statuses, stats):  # stats: one per job, in order
+                        if status == 0:
+                            record(keys[u['name']], u, (s or {}).get('elapsed_s'), head)
+                else:
+                    print('fixture-checks: the inputs changed during the run: no pass is recorded: %s'
+                          % ', '.join(changed_inputs(snapshot, after_snapshot)))
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
-        for u, status in zip(units, statuses):
+        for u, status in zip(units, statuses or []):  # none: the run did not start
             if status != 0:
                 log = logs / (names[u['name']] + '.log')
-                tail = log.read_text(errors='replace').strip().splitlines()[-15:] if log.is_file() else []
-                failed.append('%s (exit %d, log %s)%s' % (u['name'], status, log,
-                                                          ''.join('\n    ' + l for l in tail)))
+                failed.append('%s (exit %d, log %s)%s' % (u['name'], status, log, log_tail(log)))
         if not failed and not a.logs:
             shutil.rmtree(logs, ignore_errors=True)
     skipped = sum(len(u['skipped']) for u in units)
-    print('fixture-checks: %d units (%d checks) run, %d failed'
-          % (len(units), len({c for u in units for c in u['checks']}), len(failed)))
+    print('fixture-checks: %d units (%d checks) run, %d failed, %d with a recorded pass of the same inputs'
+          % (len(units), len({c for u in units for c in u['checks']}), len(failed), len(reused)))
     if skipped:
         print('fixture-checks: %d native runs need their CI host, not %s (--list names them; '
               'scripts/local-ci.sh part PART runs them)' % (skipped, HOST))

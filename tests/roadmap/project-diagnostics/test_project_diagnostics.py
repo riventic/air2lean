@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -426,6 +427,20 @@ class AdapterTests(unittest.TestCase):
         result = adapter.invoke([sys.executable, '-c', 'print("x"*4096)'], self.base, limits)
         self.assertIsNotNone(result['failure'])
         self.assertLessEqual(len(result['stdout']) + len(result['stderr']), 1024)
+
+    def test_a_group_that_answers_eperm_is_stopped_not_a_crash(self):
+        # macOS answers EPERM to killpg for a group that only zombies are left in (gate of #936).
+        real = os.killpg
+        def eperm(pid, sig):
+            real(pid, sig)
+            raise PermissionError(1, 'Operation not permitted')
+        limits = dict(project.LIMITS, timeout_seconds=1, max_output_bytes=1024)
+        with mock.patch.object(os, 'killpg', side_effect=eperm):
+            result = adapter.invoke([sys.executable, '-c', 'import time;time.sleep(30)'], self.base, limits)
+            self.assertEqual(result['failure'], 'CHECK_TIMEOUT')
+            parent = 'import subprocess,sys;subprocess.Popen([sys.executable,"-c","import time;time.sleep(30)"])'
+            result = adapter.invoke([sys.executable, '-c', parent], self.base, limits)
+            self.assertEqual(result['failure'], 'CHECK_DESCENDANTS')  # a member answering EPERM is still a member
 
     def test_shared_air_decoded_once_and_schema_independent_of_name(self):
         self.manifest['roots'].append(dict(self.root, id='sibling'))

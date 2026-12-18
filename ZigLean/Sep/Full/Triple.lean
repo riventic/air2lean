@@ -77,12 +77,12 @@ instance (sh : List Shape) : Decidable (ShapesWF sh) := inferInstanceAs (Decidab
 
 instance (m : Mem) : Decidable m.FSeq := inferInstanceAs (Decidable (_ ∧ _))
 
-/-- `m` holds the resource `r` and the frame `rF`: their disjoint union matches `m` (its live
-bytes, each byte's tag constraint: `FMatch`), their knowledge is true in `m`, and their ghost
-states compose (`Ghost.Ok`). -/
+/-- `m` holds the resource `r` and the frame `rF`: their disjoint union with the cells their
+read shares read matches `m` (its live bytes, each byte's tag constraint: `SMatch`, `FMatch`),
+their knowledge is true in `m`, and their ghost states compose (`Ghost.Ok`). -/
 structure Holds (m : Mem) (r rF : Res) : Prop where
   disj : FHeap.Disjoint r.heap rF.heap
-  heap : FMatch m (r.heap ∪ rF.heap)
+  heap : SMatch m (r.heap ∪ rF.heap) (r.gh.add rF.gh).share
   know : Know.Sub r.know m.kn
   knowF : Know.Sub rF.know m.kn
   ghost : GOk m r.gh rF.gh
@@ -128,7 +128,8 @@ theorem frame (ht : FTriple P c Q) : FTriple (P ⋆ R) c (fun v => Q v ⋆ R) :=
   obtain ⟨hdisj, hheap, hk, hkF, hg⟩ := hh
   obtain ⟨hPF, hRF⟩ := FHeap.disjoint_union_left.mp hdisj
   have := ht m rP ⟨rR.heap ∪ rF.heap, rR.know.union rF.know, rR.gh.add rF.gh⟩
-    ⟨FHeap.disjoint_union_right.mpr ⟨hd, hPF⟩, by rw [← FHeap.union_assoc]; exact hheap, hk.left,
+    ⟨FHeap.disjoint_union_right.mpr ⟨hd, hPF⟩,
+      by rw [← FHeap.union_assoc, ← Ghost.add_assoc]; exact hheap, hk.left,
       hk.right.union hkF, GOk.assoc.mp hg⟩ hp hs
   split at this
   · trivial
@@ -136,7 +137,8 @@ theorem frame (ht : FTriple P c Q) : FTriple (P ⋆ R) c (fun v => Q v ⋆ R) :=
   · obtain ⟨r', ⟨hd', hh', hk', hkF', hg'⟩, hq, hs'⟩ := this
     obtain ⟨hQR, hQF⟩ := FHeap.disjoint_union_right.mp hd'
     exact ⟨⟨r'.heap ∪ rR.heap, r'.know.union rR.know, r'.gh.add rR.gh⟩,
-      ⟨FHeap.disjoint_union_left.mpr ⟨hQF, hRF⟩, by rw [FHeap.union_assoc]; exact hh',
+      ⟨FHeap.disjoint_union_left.mpr ⟨hQF, hRF⟩,
+        by rw [FHeap.union_assoc, Ghost.add_assoc]; exact hh',
         hk'.union hkF'.left, hkF'.right, GOk.assoc.mpr hg'⟩, ⟨r', rR, hQR, rfl, hq, hr⟩, hs'⟩
 
 /-- Frame on the left. -/
@@ -186,6 +188,7 @@ theorem drop {K : α → FAssn} (ht : FTriple P c (fun v => Q v ⋆ K v))
   · obtain ⟨r', ⟨hd, hm, hk, hkF, hg⟩, ⟨r₁, r₂, -, rfl, hq, hk2⟩, hs'⟩ := this
     obtain ⟨e, ha⟩ := hK _ _ hk2
     simp only [e, FHeap.union_empty] at hd hm
+    rw [ha.share_add] at hm
     exact ⟨r₁, ⟨hd, hm, hk.left, hkF, GOk.mono hg ha⟩, hq, hs'⟩
 
 /-- A step that does not change the memory and returns: every assertion stays. -/
@@ -205,14 +208,13 @@ theorem Holds.cellN {m : Mem} {r rF : Res} (hh : Holds m r rF) {l : Loc} {c : FC
     (hc : r.heap l = some c) : ∃ c', m.heap l = some c' ∧ c'.norm = c.cell.norm :=
   hh.heap.cell (by rw [FHeap.union_apply, hc]; rfl)
 
-/-- **An owned byte is a live byte**: owning byte `x` of block `b` gives a live block whose size
-is above `x` (and whose mapping start is at most `x`), at the cell's address. In-bounds facts
-come from ownership (`docs/sep-full-state.md` §Block extents). -/
-theorem Holds.block {m : Mem} {r rF : Res} (hh : Holds m r rF) {b : BlockId} {x : Nat} {fc : FCell}
-    (h : r.heap (b, x) = some fc) : ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧
-      x < blk.bytes.size ∧ blk.kind.mappedLo ≤ x ∧ fc.cell.addr = blk.addr ∧
+/-- A live byte read as the cell `fc` (up to `Cell.norm`) is in a live block whose size is above
+it, at the cell's address and kind. -/
+theorem Mem.block_of_cell {m : Mem} {b : BlockId} {x : Nat} {fc : FCell}
+    (h : ∃ c, m.heap (b, x) = some c ∧ c.norm = fc.cell.norm) : ∃ blk, m.blocks[b]? = some blk ∧
+      blk.live = true ∧ x < blk.bytes.size ∧ blk.kind.mappedLo ≤ x ∧ fc.cell.addr = blk.addr ∧
       fc.cell.kind.norm = blk.kind.norm := by
-  obtain ⟨c, hc, hn⟩ := hh.cellN h
+  obtain ⟨c, hc, hn⟩ := h
   obtain ⟨blk, hb, hl, hx, he⟩ := Mem.heap_some hc
   obtain ⟨blk', hb', hlo⟩ := Mem.heap_some_lo hc
   rw [hb] at hb'; cases hb'
@@ -220,6 +222,21 @@ theorem Holds.block {m : Mem} {r rF : Res} (hh : Holds m r rF) {b : BlockId} {x 
   have hk := congrArg Cell.kind hn
   subst he
   exact ⟨blk, hb, hl, hx, hlo, ha.symm, hk.symm⟩
+
+/-- **An owned byte is a live byte**: owning byte `x` of block `b` gives a live block whose size
+is above `x` (and whose mapping start is at most `x`), at the cell's address. In-bounds facts
+come from ownership (`docs/sep-full-state.md` §Block extents). -/
+theorem Holds.block {m : Mem} {r rF : Res} (hh : Holds m r rF) {b : BlockId} {x : Nat} {fc : FCell}
+    (h : r.heap (b, x) = some fc) : ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧
+      x < blk.bytes.size ∧ blk.kind.mappedLo ≤ x ∧ fc.cell.addr = blk.addr ∧
+      fc.cell.kind.norm = blk.kind.norm :=
+  Mem.block_of_cell (hh.cellN h)
+
+/-- **A share reads a live byte** (`SMatch.share_cell`): a positive fraction of `fc` at `l` gives
+the memory's cell there, as an exclusive cell does (`Holds.cellN`). -/
+theorem Holds.cellS {m : Mem} {r rF : Res} (hh : Holds m r rF) {l : Loc} {fc : FCell}
+    (hq : 0 < (r.gh.share l fc).val) : ∃ c', m.heap l = some c' ∧ c'.norm = fc.cell.norm :=
+  hh.heap.share_cell (Ghost.add_share _ _ _) hq
 
 /-! ### Cells with their block's actual extent (`Res.fix`)
 
@@ -258,39 +275,51 @@ theorem FHeap.Sim.some {h₁ h₂ : FHeap} (hs : FHeap.Sim h₁ h₂) {l : Loc} 
 
 theorem FHeap.Sim.symm {h₁ h₂ : FHeap} (hs : FHeap.Sim h₁ h₂) : FHeap.Sim h₂ h₁ := fun l => (hs l).symm
 
+theorem FHeap.Sim.refl (h : FHeap) : FHeap.Sim h h := fun _ => rfl
+
 theorem FHeap.Sim.norm {h₁ h₂ : FHeap} (hs : FHeap.Sim h₁ h₂) (l : Loc) :
     (h₁ l).map (fun fc => fc.cell.norm) = (h₂ l).map (fun fc => fc.cell.norm) := by
   have := congrArg (Option.map Prod.fst) (hs l)
   simpa [Option.map_map, Function.comp_def] using this
 
+theorem FHeap.Sim.union {a a' b b' : FHeap} (ha : FHeap.Sim a a') (hb : FHeap.Sim b b') :
+    FHeap.Sim (a ∪ b) (a' ∪ b') := fun l => by
+  have e1 := ha l
+  simp only [FHeap.union_apply]
+  cases x : a l <;> cases y : a' l <;> rw [x, y] at e1
+  · exact hb l
+  · cases e1
+  · cases e1
+  · exact e1
+
+/-- **`SMatch` sees cells up to `Cell.norm`**: a heap with the same cells up to it, with the same
+tags, matches with the same shares. -/
+theorem SMatch.sim {m : Mem} {h h' : FHeap} {s : Loc → SCell} (hm : SMatch m h s)
+    (hs : FHeap.Sim h' h) : SMatch m h' s := by
+  have hu : FHeap.Sim (h' ∪ SCells s) (h ∪ SCells s) := hs.union (FHeap.Sim.refl _)
+  refine ⟨⟨fun l => by rw [hm.whole.1 l]; exact (hu.norm l).symm, fun l fc hl => ?_⟩,
+    fun l => ?_, hm.total⟩
+  · obtain ⟨fc', h1, -, ha⟩ := hu.symm.some hl
+    rw [← ha]; exact hm.whole.2 l fc' h1
+  · rcases hm.apart l with e | e
+    · exact .inl (hs.none.mpr e)
+    · exact .inr e
+
 /-- The resource and the frame swapped. -/
 theorem Holds.swap {m : Mem} {r rF : Res} (hh : Holds m r rF) : Holds m rF r :=
-  ⟨hh.disj.symm, by rw [FHeap.union_comm hh.disj.symm]; exact hh.heap, hh.knowF, hh.know,
+  ⟨hh.disj.symm, by rw [FHeap.union_comm hh.disj.symm, Ghost.add_comm]; exact hh.heap, hh.knowF,
+    hh.know,
     by have := hh.ghost; unfold GOk at this ⊢; rw [Ghost.Ok.comm, Ghost.add_comm]; exact this⟩
 
 /-- A frame that is the same up to `Cell.norm` (and keeps its knowledge and ghost state) is held
 by the same memory. -/
 theorem Holds.congrF {m : Mem} {r rF rF' : Res} (hh : Holds m r rF) (hs : FHeap.Sim rF'.heap rF.heap)
     (hk : rF'.know = rF.know) (hg : rF'.gh = rF.gh) : Holds m r rF' := by
-  refine ⟨fun l => ?_, ⟨fun l => ?_, fun l fc hl => ?_⟩, hh.know, hk ▸ hh.knowF, hg ▸ hh.ghost⟩
+  refine ⟨fun l => ?_, ?_, hh.know, hk ▸ hh.knowF, hg ▸ hh.ghost⟩
   · rcases hh.disj l with e | e
     · exact .inl e
     · exact .inr (hs.none.mpr e)
-  · rw [hh.heap.1 l]
-    simp only [FHeap.union_apply]
-    cases e : r.heap l with
-    | some _ => rfl
-    | none => simp only [Option.none_or]; exact (hs.norm l).symm
-  · simp only [FHeap.union_apply] at hl
-    cases e : r.heap l with
-    | some fc0 =>
-      rw [e] at hl; cases hl
-      exact hh.heap.2 l fc (by simp [e])
-    | none =>
-      rw [e, Option.none_or] at hl
-      obtain ⟨fc', h', -, ha⟩ := hs.symm.some hl
-      rw [← ha]
-      exact hh.heap.2 l fc' (by simp [e, h'])
+  · rw [hg]; exact hh.heap.sim (FHeap.Sim.union (FHeap.Sim.refl _) hs)
 
 theorem FMatch.fix_cell {m : Mem} {h : FHeap} (hm : FMatch m h) {l : Loc} {fc : FCell}
     (hl : h l = some fc) : ∃ c, m.heap l = some c ∧ h.fix m l = some ⟨c, fc.atom⟩ ∧
@@ -305,22 +334,30 @@ theorem FMatch.fix_cell {m : Mem} {h : FHeap} (hm : FMatch m h) {l : Loc} {fc : 
   rw [he]; rw [he] at hby ha
   cases fc with | mk cell atom => cases cell; simp_all
 
+theorem SMatch.fix_cell {m : Mem} {h : FHeap} {s : Loc → SCell} (hm : SMatch m h s) {l : Loc}
+    {fc : FCell} (hl : h l = some fc) : ∃ c, m.heap l = some c ∧ h.fix m l = some ⟨c, fc.atom⟩ ∧
+      c.norm = fc.cell.norm := by
+  obtain ⟨c, hc, hf, hn⟩ := hm.whole.fix_cell (l := l) (fc := fc) (by simp [hl])
+  refine ⟨c, hc, ?_, hn⟩
+  rw [FHeap.fix_union, FHeap.union_apply] at hf
+  cases e : h.fix m l with
+  | none => exact absurd (FHeap.fix_none.mp e) (by simp [hl])
+  | some x => rw [e, Option.some_or] at hf; exact hf
+
+/-- A heap with its cells' actual sizes and kinds is the heap up to `Cell.norm`. -/
+theorem SMatch.fix_sim {m : Mem} {h : FHeap} {s : Loc → SCell} (hm : SMatch m h s) :
+    FHeap.Sim (h.fix m) h := fun l => by
+  cases e : h l with
+  | none => simp [FHeap.fix, e]
+  | some fc =>
+    obtain ⟨c, -, hf, hn⟩ := hm.fix_cell e
+    simp only [hf, Option.map_some, hn]
+
 /-- Under `Holds`, the resource and the frame with their actual sizes and kinds are held. -/
-theorem Holds.fix {m : Mem} {r rF : Res} (hh : Holds m r rF) : Holds m (r.fix m) (rF.fix m) := by
-  refine ⟨FHeap.fix_disjoint hh.disj, ⟨fun l => ?_, fun l fc hl => ?_⟩, hh.know, hh.knowF, hh.ghost⟩
-  · show _ = ((r.heap.fix m ∪ rF.heap.fix m) l).map _
-    rw [← FHeap.fix_union]
-    cases e : (r.heap ∪ rF.heap) l with
-    | none => rw [hh.heap.none e, (FHeap.fix_none (m := m)).mpr e]; rfl
-    | some fc =>
-      obtain ⟨c, hc, hf, -⟩ := hh.heap.fix_cell e
-      rw [hc, hf]; rfl
-  · simp only [Res.fix] at hl
-    rw [← FHeap.fix_union] at hl
-    simp only [FHeap.fix, Option.map_eq_some_iff] at hl
-    obtain ⟨fc0, h0, rfl⟩ := hl
-    have := hh.heap.2 l fc0 h0
-    split <;> exact this
+theorem Holds.fix {m : Mem} {r rF : Res} (hh : Holds m r rF) : Holds m (r.fix m) (rF.fix m) :=
+  ⟨FHeap.fix_disjoint hh.disj, by
+    show SMatch m (r.heap.fix m ∪ rF.heap.fix m) (r.gh.add rF.gh).share
+    rw [← FHeap.fix_union]; exact hh.heap.sim hh.heap.fix_sim, hh.know, hh.knowF, hh.ghost⟩
 
 theorem Holds.fix_exact {m : Mem} {r rF : Res} (hh : Holds m r rF) : Exact m (r.fix m) := by
   intro l fc hl
@@ -357,9 +394,11 @@ theorem Holds.fix_sim {m : Mem} {r rF : Res} (hh : Holds m r rF) : FHeap.Sim (rF
     simp only [FHeap.union_apply, (FHeap.fix_none (m := m)).mpr hr, Option.none_or] at hf
     simp only [Res.fix, hf, Option.map_some, hn]
 
-/-- The live bytes of a memory that holds `r` and `rF` with their exact cells. -/
+/-- The live bytes of a memory that holds `r` and `rF` with their exact cells, and no read
+shares. -/
 theorem Holds.heap_exact {m : Mem} {r rF : Res} (hh : Holds m r rF) (hx : Exact m r)
-    (hxF : Exact m rF) : m.heap = r.heap.erase ∪ rF.heap.erase := by
+    (hxF : Exact m rF) (hns : ∀ l, ((r.gh.add rF.gh).share l).Empty) :
+    m.heap = r.heap.erase ∪ rF.heap.erase := by
   funext l
   simp only [Heap.union_apply, FHeap.erase]
   cases e : r.heap l with
@@ -367,7 +406,17 @@ theorem Holds.heap_exact {m : Mem} {r rF : Res} (hh : Holds m r rF) (hx : Exact 
   | none =>
     cases e' : rF.heap l with
     | some fc => simp [hxF l fc e']
-    | none => exact hh.heap.none (by simp [e, e'])
+    | none => exact hh.heap.none (by simp [e, e']) (SCell.cell_eq_none (hns l))
+
+/-- **The live bytes of a memory are an exact resource's cells and others** (the frame's, the
+cells read shares read). -/
+theorem Exact.heap_split {m : Mem} {r : Res} (hx : Exact m r) :
+    ∃ hF, m.heap = r.heap.erase ∪ hF :=
+  ⟨fun l => if r.heap l = none then m.heap l else none, funext fun l => by
+    simp only [Heap.union_apply, FHeap.erase]
+    cases e : r.heap l with
+    | some fc => simp [hx l fc e]
+    | none => simp⟩
 
 /-- **Rules from exact cells.** To prove a triple, it is enough to prove it for resources whose
 cells are the memory's exact cells, if the precondition survives reading the actual sizes
@@ -391,10 +440,432 @@ theorem FTriple.of_fix {α : Type} {P : FAssn} {c : MemM α} {Q : α → FAssn}
 /-- A frame byte meets its tag constraint. -/
 theorem Holds.tagF {m : Mem} {r rF : Res} (hh : Holds m r rF) {l : Loc} {fc : FCell}
     (hc : rF.heap l = some fc) : TagSat (shapes m) l.1 l.2 fc.atom := by
-  refine hh.heap.2 l fc ?_
+  refine hh.heap.tag (l := l) (fc := fc) ?_
   rcases hh.disj l with e | e
   · rw [FHeap.union_apply, e, Option.none_or, hc]
   · rw [e] at hc; cases hc
+
+/-! ### The bytes a resource holds (§Read shares) -/
+
+/-- **The bytes a resource holds**: its exclusive cells and the bytes it holds a read share of.
+A thread's race ownership covers them (`FTTriple`): which bytes these are is fixed by the memory
+and the frame (`Holds.owned_sub`), because the memory accounts for every byte's shares exactly
+(`SCell.Total`). Only the domain counts (`Mem.OwnsC`, `FootprintEntry.Touches`). -/
+noncomputable def Res.owned (r : Res) : Heap := fun l =>
+  ((r.heap l).map (·.cell)).or ((r.gh.share l).cell.map (·.cell))
+
+theorem Res.owned_ne {r : Res} {l : Loc} :
+    r.owned l ≠ none ↔ r.heap l ≠ none ∨ (r.gh.share l).Pos := by
+  simp only [Res.owned, ne_eq, Option.or_eq_none_iff, Option.map_eq_none_iff,
+    SCell.cell_eq_none_iff]
+  grind
+
+theorem Res.owned_of_heap {r : Res} {l : Loc} (h : r.heap l ≠ none) : r.owned l ≠ none :=
+  Res.owned_ne.mpr (.inl h)
+
+/-- A byte a resource does not own is not in its heap. -/
+theorem Res.heap_of_owned {r : Res} {l : Loc} (h : r.owned l = none) : r.heap l = none :=
+  Classical.byContradiction fun e => Res.owned_of_heap e h
+
+theorem Res.owned_of_erase {r : Res} {l : Loc} (h : r.heap.erase l ≠ none) : r.owned l ≠ none :=
+  Res.owned_of_heap fun e => h (by simp [FHeap.erase, e])
+
+/-- A byte of a resource made of two parts is a byte of one of them. -/
+theorem Res.owned_sep {r r₁ r₂ : Res} (hh : r.heap = r₁.heap ∪ r₂.heap)
+    (hg : r.gh = r₁.gh.add r₂.gh) {l : Loc} :
+    r.owned l ≠ none ↔ r₁.owned l ≠ none ∨ r₂.owned l ≠ none := by
+  simp only [Res.owned_ne, hh, hg, FHeap.union_apply, ne_eq, Option.or_eq_none_iff,
+    Ghost.add_share, SCell.pos_add_iff]
+  grind
+
+/-- The owned bytes of the two parts own the bytes of the whole (`Mem.OwnsC.union`). -/
+theorem Res.owned_sub_union {r r₁ r₂ : Res} (hh : r.heap = r₁.heap ∪ r₂.heap)
+    (hg : r.gh = r₁.gh.add r₂.gh) {l : Loc} (hl : r.owned l ≠ none) :
+    (r₁.owned ∪ r₂.owned) l ≠ none := fun hn => by
+  simp only [Heap.union_apply, Option.or_eq_none_iff] at hn
+  rcases (Res.owned_sep hh hg).mp hl with h | h
+  · exact h hn.1
+  · exact h hn.2
+
+/-- Reading the actual sizes and kinds keeps the owned bytes. -/
+theorem Res.owned_fix {m : Mem} {r : Res} {l : Loc} : (r.fix m).owned l ≠ none ↔ r.owned l ≠ none := by
+  simp only [Res.owned_ne, Res.fix, ne_eq, FHeap.fix_none]
+
+/-- Ghost state without shares (a counter cell, a token) adds nothing to the owned set. -/
+theorem Res.owned_addGh {h : FHeap} {k : Know} {a g : Ghost}
+    (hb : g.share = fun _ => SCell.zero := by rfl) :
+    (⟨h, k, a.add g⟩ : Res).owned = (⟨h, k, a⟩ : Res).owned := by
+  funext l; simp only [Res.owned, Ghost.share_add_none hb]
+
+/-- Without shares, a resource owns exactly the bytes of its cells. -/
+theorem Res.owned_eq_erase {r : Res} (hs : r.gh.share = fun _ => SCell.zero := by rfl) :
+    r.owned = r.heap.erase := by
+  funext l
+  simp only [Res.owned, hs, SCell.cell_eq_none SCell.empty_zero, Option.map_none, Option.or_none]
+  rfl
+
+/-- A resource with no cell and no share owns nothing (`emp`, `rnil`, a mode token). -/
+theorem Res.owned_eq_empty {r : Res} (hh : r.heap = FHeap.empty)
+    (hs : r.gh.share = fun _ => SCell.zero := by rfl) : r.owned = Heap.empty := by
+  rw [Res.owned_eq_erase hs, hh]; rfl
+
+/-- A resource without ghost state owns exactly its cells. -/
+theorem Res.owned_plain {r : Res} (hg : r.gh = Ghost.unit) {l : Loc} (h : r.heap l = none) :
+    r.owned l = none := by
+  rw [Res.owned_eq_erase (by rw [hg]; rfl)]
+  simp [FHeap.erase, h]
+
+/-- No share of a byte where a resource or its frame has an exclusive cell. -/
+theorem Holds.not_pos_of_heap {m : Mem} {r rF : Res} (hh : Holds m r rF) {l : Loc}
+    (h : (r.heap ∪ rF.heap) l ≠ none) : ¬ ((r.gh.add rF.gh).share l).Pos := by
+  rw [← SCell.cell_eq_none_iff]
+  exact (hh.heap.apart l).resolve_left h
+
+/-- At a byte a resource holds as a cell, and no share of, the frame holds no share. -/
+theorem Holds.frame_share_zero {m : Mem} {r rF : Res} (hh : Holds m r rF) {l : Loc}
+    (hu : r.gh.share l = SCell.zero) (hl : r.heap l ≠ none) : rF.gh.share l = SCell.zero := by
+  have hn : ¬ ((r.gh.add rF.gh).share l).Pos := hh.not_pos_of_heap (by
+    simp only [FHeap.union_apply]; intro e; exact hl (Option.or_eq_none_iff.mp e).1)
+  rw [Ghost.add_share, hu, SCell.zero_add, SCell.not_pos_iff] at hn
+  exact hn.eq
+
+/-- A live byte that neither the resource nor the frame holds exclusively is shared. -/
+theorem Holds.pos_of_live {m : Mem} {r rF : Res} (hh : Holds m r rF) {l : Loc} {c : Cell}
+    (hc : m.heap l = some c) (h : (r.heap ∪ rF.heap) l = none) : ((r.gh.add rF.gh).share l).Pos := by
+  refine Classical.byContradiction fun hp => ?_
+  rw [hh.heap.none h (SCell.cell_eq_none_iff.mpr hp)] at hc; cases hc
+
+/-- A byte a resource holds is live, and not the frame's exclusive cell. -/
+theorem Holds.live_of_owned {m : Mem} {r rF : Res} (hh : Holds m r rF) {l : Loc}
+    (hl : r.owned l ≠ none) : (∃ c, m.heap l = some c) ∧ rF.heap l = none := by
+  rcases Res.owned_ne.mp hl with h' | h'
+  · obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp h'
+    obtain ⟨c, hc, -⟩ := hh.heap.cell (l := l) (fc := fc) (by simp [hfc])
+    exact ⟨⟨c, hc⟩, (hh.disj l).resolve_left h'⟩
+  · have hn : SCells (r.gh.add rF.gh).share l ≠ none := by
+      show ((r.gh.add rF.gh).share l).cell ≠ none
+      rw [ne_eq, SCell.cell_eq_none_iff, Classical.not_not, Ghost.add_share]
+      exact SCell.pos_add_iff.mpr (.inl h')
+    obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp hn
+    have hx := (hh.heap.apart l).resolve_right (by rw [hfc]; simp)
+    obtain ⟨c, hc, -⟩ := hh.heap.whole.cell (l := l) (fc := fc) (by simp [hx, hfc])
+    simp only [FHeap.union_apply, Option.or_eq_none_iff] at hx
+    exact ⟨⟨c, hc⟩, hx.2⟩
+
+/-- **The bytes a resource holds are fixed by the frame**: if a memory holds `r` next to `rF`
+and another (or the same) memory holds `r'` next to `rF`, a byte live in the first that `r'`
+holds, `r` holds. A byte is the frame's, or the resource's (exclusively or by a share: the
+memory accounts for the whole of a shared byte, `SCell.Total`). -/
+theorem Holds.owned_sub' {m m' : Mem} {r r' rF : Res} (hh : Holds m r rF) (hh' : Holds m' r' rF)
+    {l : Loc} (hlive : ∃ c, m.heap l = some c) (hl : r'.owned l ≠ none) : r.owned l ≠ none := by
+  by_cases hr' : r.heap l ≠ none
+  · exact Res.owned_of_heap hr'
+  have hr : r.heap l = none := Classical.byContradiction hr'
+  obtain ⟨c₀, hc₀⟩ := hlive
+  have hrF := (hh'.live_of_owned hl).2
+  -- under `r` it is shared, wholly (`SCell.Total`)
+  have hP := hh.pos_of_live hc₀ (by simp [hr, hrF])
+  obtain ⟨c, e⟩ := (hh.heap.total l).resolve_left fun e => by
+    rw [e] at hP; exact SCell.not_pos_iff.mpr SCell.empty_zero hP
+  refine Res.owned_ne.mpr (.inr (Classical.byContradiction fun hn => ?_))
+  -- if `r` held none of it, the frame would hold the whole, and `r'` nothing
+  have eF : rF.gh.share l = SCell.of c Frac.one := by
+    rw [← e, Ghost.add_share, (SCell.not_pos_iff.mp hn).eq, SCell.zero_add]
+  have h1 : (rF.gh.share l c).val = 1 := by rw [eF, SCell.of_self]; rfl
+  rcases Res.owned_ne.mp hl with h' | h'
+  · exact hh'.not_pos_of_heap (l := l) (by simp [h'])
+      (by rw [Ghost.add_share]; exact SCell.pos_add_iff.mpr (.inr ⟨c, by rw [h1]; decide⟩))
+  · have hv : ((rF.gh.share l).add (r'.gh.share l)).Valid := by
+      rw [SCell.add_comm, ← Ghost.add_share]; exact hh'.heap.valid l
+    exact SCell.not_pos_iff.mpr (hv.whole h1) h'
+
+/-- **The bytes a resource holds are fixed by the memory and the frame**: next to the same frame,
+a memory holds no resource with a byte another one it holds lacks (`owned_sub'`). So an update
+(`EUpd`) never gives a thread a byte: a read share becomes exclusive only with its byte already
+held. -/
+theorem Holds.owned_sub {m : Mem} {r r' rF : Res} (hh : Holds m r rF) (hh' : Holds m r' rF)
+    {l : Loc} (hl : r'.owned l ≠ none) : r.owned l ≠ none :=
+  hh.owned_sub' hh' (hh'.live_of_owned hl).1 hl
+
+/-- A byte the resource holds exclusively is no byte of the frame. -/
+theorem Holds.frame_not_owned {m : Mem} {r rF : Res} (hh : Holds m r rF) {l : Loc}
+    (h : r.heap l ≠ none) : rF.owned l = none := by
+  refine Classical.byContradiction fun hn => ?_
+  rcases Res.owned_ne.mp hn with h' | h'
+  · rcases hh.disj l with e | e
+    · exact h e
+    · exact h' e
+  · exact hh.not_pos_of_heap (l := l) (by simpa [Option.or_eq_none_iff] using fun e => absurd e h)
+      (by rw [Ghost.add_share]; exact SCell.pos_add_iff.mpr (.inr h'))
+
+/-- **Every live byte is owned** by the resource or the frame: an exclusive cell or a share. -/
+theorem Holds.owned_of_live {m : Mem} {r rF : Res} (hh : Holds m r rF) {l : Loc}
+    (hl : m.heap l ≠ none) : r.owned l ≠ none ∨ rF.owned l ≠ none := by
+  by_cases hs : SCells (r.gh.add rF.gh).share l = none
+  · cases e : (r.heap ∪ rF.heap) l with
+    | none => exact absurd (hh.heap.none e hs) hl
+    | some _ =>
+      rw [FHeap.union_apply] at e
+      cases e₁ : r.heap l with
+      | some _ => exact .inl (Res.owned_of_heap (by simp [e₁]))
+      | none => rw [e₁, Option.none_or] at e; exact .inr (Res.owned_of_heap (by simp [e]))
+  · have hp : ((r.gh.add rF.gh).share l).Pos :=
+      Classical.byContradiction fun hn => hs (SCell.cell_eq_none_iff.mpr hn)
+    rw [Ghost.add_share] at hp
+    rcases SCell.pos_add_iff.mp hp with h | h
+    · exact .inl (Res.owned_ne.mpr (.inr h))
+    · exact .inr (Res.owned_ne.mpr (.inr h))
+
+/-- The resource's exclusive bytes and the frame's owned bytes are apart: an access to the
+former steps outside the frame. -/
+theorem Holds.erase_disj_owned {m : Mem} {r rF : Res} (hh : Holds m r rF) :
+    Heap.Disjoint r.heap.erase rF.owned := fun l => by
+  cases e : r.heap l with
+  | none => exact .inl (by simp [FHeap.erase, e])
+  | some _ => exact .inr (hh.frame_not_owned (by simp [e]))
+
+/-! ### Exclusive and shared bytes (§Read shares, slice F4, option R)
+
+A thread's race ownership (`Mem.OwnsRes`, `ZigLean/Sep/Full/Thread.lean`) splits a resource's
+bytes in two. **Exclusive bytes** (`Res.excl`): its cells and the bytes it holds a *whole* share
+of; no one else can read them, so the thread owns every recorded access to them (`Mem.Owns`).
+**Shared bytes** (`Res.shared`): the bytes it holds a *partial* share of; another thread may read
+them at the same time, so the thread owns only every recorded write to them (`Mem.OwnsR`).
+
+A whole share counts as exclusive, so turning it into a cell or a cell into it changes no
+thread's ownership (`Holds.excl_sub'`), and every update lifts into a thread (`FTTriple.eupd`).
+A share becomes whole in a thread only where a part gains the other pieces from another part or
+the protocol's rest (`FOwned.move`, a lock's acquire), which then needs `Mem.Owns` of the bytes:
+the order a protocol's RMWs give (`tests/roadmap/sep-full/ShareRaceCX.lean`). -/
+
+/-- A share holding some cell at least whole. -/
+def SCell.Whole (a : SCell) : Prop := ∃ c, 1 ≤ (a c).val
+
+theorem SCell.Whole.pos {a : SCell} (h : a.Whole) : a.Pos :=
+  let ⟨c, hc⟩ := h; ⟨c, by grind⟩
+
+theorem SCell.Whole.add {a : SCell} (b : SCell) (h : a.Whole) : (a.add b).Whole :=
+  let ⟨c, hc⟩ := h; ⟨c, by rw [SCell.add_val]; have := (b c).nonneg; grind⟩
+
+theorem SCell.Whole.add' (a : SCell) {b : SCell} (h : b.Whole) : (a.add b).Whole := by
+  rw [SCell.add_comm]; exact h.add a
+
+/-- Next to a whole share, a valid frame holds nothing. -/
+theorem SCell.Whole.frame {a b : SCell} (hv : (a.add b).Valid) (h : a.Whole) : b.Empty := by
+  obtain ⟨c, hc⟩ := h
+  have h1 := (hv.of_add).2 c
+  exact hv.whole (c := c) (by grind)
+
+open Classical in
+/-- **The exclusive bytes** of a resource: its cells and its whole shares (module doc). -/
+noncomputable def Res.excl (r : Res) : Heap := fun l =>
+  if r.heap l ≠ none ∨ (r.gh.share l).Whole then r.owned l else none
+
+open Classical in
+/-- **The shared bytes** of a resource: its partial shares (module doc). -/
+noncomputable def Res.shared (r : Res) : Heap := fun l =>
+  if r.heap l ≠ none ∨ (r.gh.share l).Whole then none else r.owned l
+
+/-- Ghost state without shares changes neither the exclusive nor the shared bytes. -/
+theorem Res.excl_addGh {h : FHeap} {k : Know} {a g : Ghost}
+    (hb : g.share = fun _ => SCell.zero := by rfl) :
+    (⟨h, k, a.add g⟩ : Res).excl = (⟨h, k, a⟩ : Res).excl := by
+  funext l; simp only [Res.excl, Res.owned_addGh hb]; rw [Ghost.share_add_none hb]
+
+theorem Res.shared_addGh {h : FHeap} {k : Know} {a g : Ghost}
+    (hb : g.share = fun _ => SCell.zero := by rfl) :
+    (⟨h, k, a.add g⟩ : Res).shared = (⟨h, k, a⟩ : Res).shared := by
+  funext l; simp only [Res.shared, Res.owned_addGh hb]; rw [Ghost.share_add_none hb]
+
+theorem Res.excl_ne {r : Res} {l : Loc} :
+    r.excl l ≠ none ↔ r.heap l ≠ none ∨ (r.gh.share l).Whole := by
+  unfold Res.excl
+  split
+  · rename_i h
+    refine ⟨fun _ => h, fun _ => Res.owned_ne.mpr ?_⟩
+    rcases h with h | h
+    · exact .inl h
+    · exact .inr h.pos
+  · rename_i h; simp only [ne_eq, not_true_eq_false, false_iff]; exact h
+
+theorem Res.shared_ne {r : Res} {l : Loc} :
+    r.shared l ≠ none ↔ r.heap l = none ∧ ¬ (r.gh.share l).Whole ∧ (r.gh.share l).Pos := by
+  unfold Res.shared
+  split
+  · rename_i h; simp only [ne_eq, not_true_eq_false, false_iff]; grind
+  · rename_i h
+    rw [Res.owned_ne]
+    grind
+
+theorem Res.excl_of_heap {r : Res} {l : Loc} (h : r.heap l ≠ none) : r.excl l ≠ none :=
+  Res.excl_ne.mpr (.inl h)
+
+theorem Res.excl_of_erase {r : Res} {l : Loc} (h : r.heap.erase l ≠ none) : r.excl l ≠ none :=
+  Res.excl_of_heap fun e => h (by simp [FHeap.erase, e])
+
+theorem Res.owned_of_excl {r : Res} {l : Loc} (h : r.excl l ≠ none) : r.owned l ≠ none := by
+  rcases Res.excl_ne.mp h with h | h
+  · exact Res.owned_of_heap h
+  · exact Res.owned_ne.mpr (.inr h.pos)
+
+theorem Res.owned_of_shared {r : Res} {l : Loc} (h : r.shared l ≠ none) : r.owned l ≠ none :=
+  Res.owned_ne.mpr (.inr (Res.shared_ne.mp h).2.2)
+
+/-- A byte a resource holds is exclusive or shared. -/
+theorem Res.excl_or_shared {r : Res} {l : Loc} (h : r.owned l ≠ none) :
+    r.excl l ≠ none ∨ r.shared l ≠ none := by
+  by_cases hx : r.heap l ≠ none ∨ (r.gh.share l).Whole
+  · exact .inl (Res.excl_ne.mpr hx)
+  · refine .inr (Res.shared_ne.mpr ⟨?_, ?_, ?_⟩)
+    · exact Classical.byContradiction fun e => hx (.inl e)
+    · exact fun e => hx (.inr e)
+    · rcases Res.owned_ne.mp h with e | e
+      · exact absurd (.inl e) hx
+      · exact e
+
+theorem Res.excl_shared_disj {r : Res} {l : Loc} (h : r.excl l ≠ none) : r.shared l = none := by
+  refine Classical.byContradiction fun hs => ?_
+  obtain ⟨h1, h2, -⟩ := Res.shared_ne.mp hs
+  rcases Res.excl_ne.mp h with e | e
+  · exact e h1
+  · exact h2 e
+
+/-- An exclusive byte of a part is an exclusive byte of the whole. -/
+theorem Res.excl_sep {r r₁ r₂ : Res} (hh : r.heap = r₁.heap ∪ r₂.heap)
+    (hg : r.gh = r₁.gh.add r₂.gh) {l : Loc} (h : r₁.excl l ≠ none ∨ r₂.excl l ≠ none) :
+    r.excl l ≠ none := by
+  refine Res.excl_ne.mpr ?_
+  rw [hh, hg, Ghost.add_share, FHeap.union_apply]
+  rcases h with h | h <;> rcases Res.excl_ne.mp h with e | e
+  · exact .inl fun hn => e (Option.or_eq_none_iff.mp hn).1
+  · exact .inr (e.add _)
+  · exact .inl fun hn => e (Option.or_eq_none_iff.mp hn).2
+  · exact .inr (e.add' _)
+
+/-- A shared byte of the whole that a part holds is a shared byte of the part. -/
+theorem Res.shared_sep {r r₁ r₂ : Res} (hh : r.heap = r₁.heap ∪ r₂.heap)
+    (hg : r.gh = r₁.gh.add r₂.gh) {l : Loc} (h : r.shared l ≠ none) (h₁ : r₁.owned l ≠ none) :
+    r₁.shared l ≠ none := by
+  obtain ⟨hn, hw, -⟩ := Res.shared_ne.mp h
+  rw [hh, FHeap.union_apply, Option.or_eq_none_iff] at hn
+  rw [hg, Ghost.add_share] at hw
+  refine Res.shared_ne.mpr ⟨hn.1, fun e => hw (e.add _), ?_⟩
+  rcases Res.owned_ne.mp h₁ with e | e
+  · exact absurd hn.1 e
+  · exact e
+
+theorem Res.shared_sep' {r r₁ r₂ : Res} (hh : r.heap = r₁.heap ∪ r₂.heap)
+    (hg : r.gh = r₁.gh.add r₂.gh) {l : Loc} (h : r.shared l ≠ none) (h₂ : r₂.owned l ≠ none) :
+    r₂.shared l ≠ none := by
+  obtain ⟨hn, hw, -⟩ := Res.shared_ne.mp h
+  rw [hh, FHeap.union_apply, Option.or_eq_none_iff] at hn
+  rw [hg, Ghost.add_share] at hw
+  refine Res.shared_ne.mpr ⟨hn.2, fun e => hw (e.add' _), ?_⟩
+  rcases Res.owned_ne.mp h₂ with e | e
+  · exact absurd hn.2 e
+  · exact e
+
+/-- Without shares, a resource's exclusive bytes are its cells' bytes, and it has no shared byte. -/
+theorem Res.excl_eq_erase {r : Res} (hs : r.gh.share = fun _ => SCell.zero := by rfl) :
+    (∀ l, r.excl l ≠ none ↔ r.heap l ≠ none) ∧ ∀ l, r.shared l = none := by
+  have hw : ∀ l, ¬ (r.gh.share l).Whole := fun l ⟨c, hc⟩ => by
+    rw [hs] at hc; exact absurd hc (by rw [SCell.zero_val]; decide)
+  refine ⟨fun l => ?_, fun l => Classical.byContradiction fun h => ?_⟩
+  · rw [Res.excl_ne]; exact ⟨fun h => h.resolve_right (hw l), .inl⟩
+  · obtain ⟨-, -, hp⟩ := Res.shared_ne.mp h
+    rw [hs] at hp; exact SCell.not_pos_iff.mpr SCell.empty_zero hp
+
+/-- **An assertion without partial shares**: every resource it holds has no shared byte
+(`Res.shared`), so its bytes are all exclusive. Such a resource never gathers a read share at a
+join or a lock acquire (`FOwned.join`, `FLock.NoGather.of_R`). It is closed under `⋆` and `∃`, and
+every assertion without ghost shares has it (`Unshared.of_share`). -/
+def FAssn.Unshared (P : FAssn) : Prop := ∀ r, P r → ∀ l, r.shared l = none
+
+namespace FAssn.Unshared
+
+theorem of_share {P : FAssn} (h : ∀ r, P r → r.gh.share = fun _ => SCell.zero) : P.Unshared :=
+  fun r hr => (Res.excl_eq_erase (h r hr)).2
+
+theorem of_gh {P : FAssn} (h : ∀ r, P r → r.gh = Ghost.unit) : P.Unshared :=
+  of_share fun r hr => by rw [h r hr]; rfl
+
+theorem up (P : Assn) : (FAssn.up P).Unshared := of_gh fun _ h => h.2.2
+theorem emp : FAssn.emp.Unshared := of_gh fun _ h => h.2.2
+theorem lift (φ : Prop) : (FAssn.lift φ).Unshared := of_gh fun _ h => h.2.2.2
+theorem bauth (b : BlockId) (S : Nat) (K : BlockKind) (q : Frac) : (Zig.Full.bauth b S K q).Unshared :=
+  of_share fun _ h => by rw [h.2.2]; rfl
+theorem bext (b : BlockId) (S : Nat) (K : BlockKind) : (Zig.Full.bext b S K).Unshared :=
+  Unshared.bauth b S K Frac.one
+
+theorem ex {γ : Type} {P : γ → FAssn} (h : ∀ x, (P x).Unshared) : (FAssn.ex P).Unshared :=
+  fun r ⟨x, hx⟩ => h x r hx
+
+theorem sep {P Q : FAssn} (hP : P.Unshared) (hQ : Q.Unshared) : (P ⋆ Q).Unshared := by
+  rintro r ⟨r₁, r₂, -, rfl, h₁, h₂⟩ l
+  refine Classical.byContradiction fun hs => ?_
+  have hp := (Res.shared_ne.mp hs).2.2
+  simp only [Ghost.add_share] at hp
+  rcases SCell.pos_add_iff.mp hp with hp | hp
+  · exact Res.shared_sep rfl rfl hs (Res.owned_ne.mpr (.inr hp)) (hP r₁ h₁ l)
+  · exact Res.shared_sep' rfl rfl hs (Res.owned_ne.mpr (.inr hp)) (hQ r₂ h₂ l)
+
+end FAssn.Unshared
+
+/-- **Next to a byte the resource holds, the frame holds at most a partial share of it**: not a
+cell (`Holds.erase_disj_owned`, the heap's apartness), not a whole share (`SCell.Whole.frame`).
+So a read of the resource's bytes touches only the frame's read shares (`FStepIn`'s `hR`). -/
+theorem Holds.frame_shared {m : Mem} {r rF : Res} (hh : Holds m r rF) {l : Loc}
+    (hr : r.owned l ≠ none) (hF : rF.owned l ≠ none) : rF.shared l ≠ none := by
+  -- `r` holds no cell there, so it holds a positive share
+  have hrh : r.heap l = none := by
+    have := (hh.erase_disj_owned l).resolve_right hF
+    simpa [FHeap.erase] using this
+  have hrp : (r.gh.share l).Pos := (Res.owned_ne.mp hr).resolve_left (· hrh)
+  have hFh : rF.heap l = none := Classical.byContradiction fun e =>
+    hh.not_pos_of_heap (l := l) (by simpa [FHeap.union_apply, hrh] using e)
+      (by rw [Ghost.add_share]; exact SCell.pos_add_iff.mpr (.inl hrp))
+  refine Res.shared_ne.mpr ⟨hFh, fun hw => ?_, (Res.owned_ne.mp hF).resolve_left (· hFh)⟩
+  have hv : ((rF.gh.share l).add (r.gh.share l)).Valid := by
+    rw [SCell.add_comm, ← Ghost.add_share]; exact hh.heap.valid l
+  exact SCell.not_pos_iff.mpr (hw.frame hv) hrp
+
+/-- **The exclusive bytes are fixed by the memory and the frame** (`Holds.owned_sub'`): next to the
+same frame, a byte live in the first memory that the second resource holds exclusively (a cell
+or a whole share), the first holds exclusively. An update turns a whole share into a cell and
+back, never a partial share into either. -/
+theorem Holds.excl_sub' {m m' : Mem} {r r' rF : Res} (hh : Holds m r rF) (hh' : Holds m' r' rF)
+    {l : Loc} (hlive : ∃ c, m.heap l = some c) (hl : r'.excl l ≠ none) : r.excl l ≠ none := by
+  -- the frame holds nothing of the byte
+  have hF : rF.heap l = none ∧ (rF.gh.share l).Empty := by
+    rcases Res.excl_ne.mp hl with h | h
+    · refine ⟨(hh'.disj l).resolve_left h, ?_⟩
+      have hn := hh'.not_pos_of_heap (l := l) (by simp [FHeap.union_apply, h])
+      rw [Ghost.add_share, SCell.pos_add_iff] at hn
+      exact SCell.not_pos_iff.mp fun hp => hn (.inr hp)
+    · have hv : ((r'.gh.share l).add (rF.gh.share l)).Valid := by
+        rw [← Ghost.add_share]; exact hh'.heap.valid l
+      refine ⟨?_, h.frame hv⟩
+      have hp : ((r'.gh.add rF.gh).share l).Pos := by rw [Ghost.add_share]; exact (h.add _).pos
+      have := (hh'.heap.apart l).resolve_right (by
+        show ¬ ((r'.gh.add rF.gh).share l).cell = none
+        rw [SCell.cell_eq_none_iff, Classical.not_not]; exact hp)
+      simp only [FHeap.union_apply, Option.or_eq_none_iff] at this
+      exact this.2
+  obtain ⟨c₀, hc₀⟩ := hlive
+  rcases hh.owned_of_live (l := l) (by simp [hc₀]) with h | h
+  · by_cases hr : r.heap l ≠ none
+    · exact Res.excl_of_heap hr
+    · have hr' : r.heap l = none := Classical.byContradiction hr
+      -- `r` holds a share of the byte, and with an empty frame it is the whole
+      have hP := hh.pos_of_live hc₀ (by simp [FHeap.union_apply, hr', hF.1])
+      obtain ⟨c, e⟩ := (hh.heap.total l).resolve_left fun e => by
+        rw [e] at hP; exact SCell.not_pos_iff.mpr SCell.empty_zero hP
+      rw [Ghost.add_share, hF.2.eq, SCell.add_zero] at e
+      exact Res.excl_ne.mpr (.inr ⟨c, by rw [e, SCell.of_self]; decide⟩)
+  · exfalso
+    rcases Res.owned_ne.mp h with e | e
+    · exact e hF.1
+    · exact SCell.not_pos_iff.mpr hF.2 e
 
 /-- **Knowledge true in the memory can be added at any time** (a fact of `Mem.kn m` is
 persistent, so whoever holds it later keeps it true). -/
@@ -772,14 +1243,16 @@ theorem Ghost.exts_split {E : BlockId → Option (Nat × BlockKind)} {b : BlockI
     Ghost.exts E = (Ghost.atExt b (ECell.auth1 S K Frac.one)).add
       (Ghost.exts fun x => if x = b then none else E x) := by
   ext1
-  · funext γ; simp [Ghost.add, Ghost.atExt, Ghost.exts]
+  · funext γ; simp [Ghost.add, Ghost.atExt, Ghost.exts, Ghost.unit]
   · funext x
     simp only [Ghost.add, Ghost.atExt, Ghost.exts]
     by_cases hx : x = b
     · subst hx; simp [h]
     · simp [hx]
-  · funext x y; simp [Ghost.add, Ghost.atExt, Ghost.exts]
+  · funext x y; simp [Ghost.add, Ghost.atExt, Ghost.exts, Ghost.unit]
   · simp
+  · funext l; simp [Ghost.add, Ghost.atExt, Ghost.exts, Ghost.unit]
+  · funext D; simp [Ghost.add, Ghost.atExt, Ghost.exts, Ghost.unit]
 
 /-- A legacy assertion with the full extent of one block. -/
 theorem up_sep_bext {P : Assn} {b : BlockId} {S : Nat} {K : BlockKind} {r : Res}
@@ -788,10 +1261,12 @@ theorem up_sep_bext {P : Assn} {b : BlockId} {S : Nat} {K : BlockKind} {r : Res}
   refine ⟨by simpa [h2] using hp, by simp [k1, k2, Know.union_none], ?_⟩
   simp only [g1, g2, Ghost.unit_add]
   ext1
-  · funext γ; simp [Ghost.atExt, Ghost.exts]
+  · funext γ; simp [Ghost.atExt, Ghost.exts, Ghost.unit]
   · funext x; simp only [Ghost.atExt, Ghost.exts]; split <;> simp_all
-  · funext x y; simp [Ghost.atExt, Ghost.exts]
+  · funext x y; simp [Ghost.atExt, Ghost.exts, Ghost.unit]
   · simp
+  · funext l; simp [Ghost.atExt, Ghost.exts, Ghost.unit]
+  · funext D; simp [Ghost.atExt, Ghost.exts, Ghost.unit]
 
 /-! ## Address disjointness of live blocks (stage 3) -/
 

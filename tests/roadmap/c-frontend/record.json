@@ -20,13 +20,17 @@
   ]
  ],
  "translate_c_target": "x86_64-linux-musl",
- "air_target": "-target x86_64-linux -mcpu=baseline",
+ "air_target": "-target x86_64-linux-musl -mcpu=baseline -lc -fcompiler-rt",
  "std_filter": [
   "zig.c_translation."
  ],
+ "allocator_model": "translated",
+ "link_premises": [
+  "--assume-weak-exports"
+ ],
  "tools": {
-  "zig_native": "0.16.0",
-  "zig_air": "0.16.0",
+  "zig_native": "0.17.1",
+  "zig_air": "0.17.1",
   "zig_native_0152": "0.15.2"
  },
  "files": {
@@ -47,19 +51,36 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 390,
+     "lines": 397,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
     },
     "zig_native": {
-     "status": "compile_error",
-     "log": "arrays_2d_native.zig:29:30: error: expected type '[3]c_uint', found 'comptime_int'\n    row.*[@as(c_int, 2)] +%= 9;\n                             ^\nreferenced by:\n    test.c_frontend_native: arrays_2d_native.zig:394:54\n"
+     "status": "ok"
     },
     "air_export": {
-     "status": "failed",
-     "files": 0,
-     "log": "...    }, {\n              %277 = break(%242, @void_value)\n            }) node_offset:37:9 to :37:14\n          }) node_offset:37:9 to :37:14\n          %251 = repeat() node_offset:37:9 to :37:14\n        }) node_offset:37:9 to :37:14\n        %278 = ensure_result_used(%242) node_offset:37:9 to :37:14\n        %279 = restore_err_ret_index_unconditional(%235) node_offset:34:5 to :34:5\n        %280 = break(%235, @void_value)\n      }) node_offset:34:5 to :34:5\n      %281 = dbg_stmt(33, 5)\n      %282 = decl_val(\"trace\") token_offset:41:13 to :41:18\n      %283 = dbg_stmt(33, 18)\n      %284 = call(.auto, %282, [\n        {\n          %285 = dbg_stmt(33, 19)\n          %286 = extended(ptr_cast_full(ptr_cast, align_cast, %284, %86)) node_offset:41:19 to :41:43\n          %287 = break_inline(%284, %286)\n        },\n      ]) node_offset:41:13 to :41:44\n      %288 = int(7)\n      %289 = as_node(@c_uint_type, %288) node_offset:41:60 to :41:61\n      %290 = mulwrap(%284, %289) node_offset:41:13 to :41:62\n      %291 = load(%229) node_offset:41:67 to :41:68\n      %292 = addwrap(%290, %291) node_offset:41:12 to :41:68\n      %293 = restore_err_ret_index_unconditional(.none) node_offset:41:5 to :41:68\n      %294 = dbg_stmt(33, 5)\n      %295 = ret_node(%292) node_offset:41:5 to :41:68\n    For full context, use the command\n      $AIR2LEAN_ZIG_AIR/bin/zig-unlocked ast-check -t arrays_2d.zig\n\n\nthread 51100070 panic: reached unreachable code\nCannot print stack trace: stack tracing is disabled\n"
+     "status": "ok",
+     "functions": 2,
+     "filter": [
+      "c_arrays_2d.",
+      "zig.c_translation."
+     ],
+     "std_functions": [],
+     "unexported_callees": [
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
+     ]
+    },
+    "air2lean": {
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 240
     }
    },
    "c_defined_functions": [
@@ -73,7 +94,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "bitfield_packet": {
    "source_sha256": "23600fedb5b5bc98324453f528df604ba31facd15475b89be28667ba4c38fb27",
@@ -93,7 +115,7 @@
     },
     "translate_c": {
      "status": "demoted",
-     "lines": 428,
+     "lines": 442,
      "warnings": [
       "bitfield_packet.c:12:10: unable to translate function, demoted to extern",
       "bitfield_packet.c:17:23: member access of demoted record",
@@ -107,7 +129,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: undefined symbol: _entry\n    note: referenced by $HOME/.cache/zig/o/df71bf66fb5dd877c83b90f414869c93/test_zcu.o:_bitfield_packet_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/df71bf66fb5dd877c83b90f414869c93/test_zcu.o:_bitfield_packet_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/df71bf66fb5dd877c83b90f414869c93/test_zcu.o:_bitfield_packet_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/df71bf66fb5dd877c83b90f414869c93/test_zcu.o:_bitfield_packet_native.test.c_frontend_native\n"
+     "log": "error: ld.lld: undefined symbol: entry\n    note: referenced by c_bitfield_packet_native.zig:446\n    note:               $HOME/.cache/zig/o/044029f15dacd441c3021a11f90d3f69/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced by c_bitfield_packet_native.zig:447\n    note:               $HOME/.cache/zig/o/044029f15dacd441c3021a11f90d3f69/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced by c_bitfield_packet_native.zig:448\n    note:               $HOME/.cache/zig/o/044029f15dacd441c3021a11f90d3f69/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced 1 more times\n"
     },
     "air_export": {
      "status": "failed",
@@ -131,7 +153,13 @@
      "entry"
     ],
     "extern_calls": []
-   }
+   },
+   "gates": [
+    {
+     "id": "TC-BITFIELD",
+     "evidence": "bitfield_packet.c:5:14: struct demoted to opaque type - has bitfield"
+    }
+   ]
   },
   "bitfields": {
    "source_sha256": "6c939f138833d00225b5b6046ac29899b2edaa4537f66065e8d1f89e04742735",
@@ -150,7 +178,7 @@
     },
     "translate_c": {
      "status": "demoted",
-     "lines": 356,
+     "lines": 365,
      "warnings": [
       "bitfields.c:11:6: member access of demoted record",
       "bitfields.c:3:14: struct demoted to opaque type - has bitfield",
@@ -163,7 +191,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: undefined symbol: _entry\n    note: referenced by $HOME/.cache/zig/o/59d76fa3c920e17deb5f1017e089d743/test_zcu.o:_bitfields_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/59d76fa3c920e17deb5f1017e089d743/test_zcu.o:_bitfields_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/59d76fa3c920e17deb5f1017e089d743/test_zcu.o:_bitfields_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/59d76fa3c920e17deb5f1017e089d743/test_zcu.o:_bitfields_native.test.c_frontend_native\n"
+     "log": "error: ld.lld: undefined symbol: entry\n    note: referenced by c_bitfields_native.zig:369\n    note:               $HOME/.cache/zig/o/1491da263e1ca858a68fd35520a0a9b4/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced by c_bitfields_native.zig:370\n    note:               $HOME/.cache/zig/o/1491da263e1ca858a68fd35520a0a9b4/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced by c_bitfields_native.zig:371\n    note:               $HOME/.cache/zig/o/1491da263e1ca858a68fd35520a0a9b4/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced 1 more times\n"
     },
     "air_export": {
      "status": "failed",
@@ -189,7 +217,13 @@
      "entry"
     ],
     "extern_calls": []
-   }
+   },
+   "gates": [
+    {
+     "id": "TC-BITFIELD",
+     "evidence": "bitfields.c:3:14: struct demoted to opaque type - has bitfield"
+    }
+   ]
   },
   "bool_logic": {
    "source_sha256": "8c3900204213f54cae5a064b594af3275bfd571ce76d237033568d8d72e68c32",
@@ -208,7 +242,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 380,
+     "lines": 387,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -219,6 +253,10 @@
     "air_export": {
      "status": "ok",
      "functions": 2,
+     "filter": [
+      "c_bool_logic.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": []
     },
@@ -230,7 +268,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 166
+     "gen_lines": 170
     }
    },
    "c_defined_functions": [
@@ -244,7 +282,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "casts": {
    "source_sha256": "c14593dce2e84ea304e862b7e18b53193ca6b073d8facfa09a9ec93cca3e6cf9",
@@ -264,7 +303,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 510,
+     "lines": 517,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -275,33 +314,25 @@
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_casts.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
-      "debug.FullPanic((function 'defaultPanic')).incorrectAlignment"
+      "debug.FullPanic((function 'defaultPanic')).incorrectAlignment",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
      ]
     },
     "air2lean": {
-     "status": "rejected",
-     "codes": {
-      "INSTRUCTION_FAILURE": 2
-     },
-     "diagnostics": [
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "casts.entry",
-       "message": "casts.entry: near line 29: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "casts.entry",
-       "message": "casts.entry: near line 31: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      }
-     ],
-     "diagnostic_count": 2
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 154
     }
    },
    "c_defined_functions": [
@@ -314,7 +345,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "enums": {
    "source_sha256": "ef18918a3a24986ace771738b33109ea56bd095d5b622faaba690b145b384f1d",
@@ -334,7 +366,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 392,
+     "lines": 397,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -344,11 +376,13 @@
     },
     "air_export": {
      "status": "ok",
-     "functions": 8,
+     "functions": 2,
+     "filter": [
+      "c_enums.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
-     "unexported_callees": [
-      "debug.FullPanic((function 'defaultPanic')).outOfBounds"
-     ]
+     "unexported_callees": []
     },
     "air2lean": {
      "status": "checked",
@@ -358,7 +392,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 377
+     "gen_lines": 94
     }
    },
    "c_defined_functions": [
@@ -372,7 +406,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "expressions": {
    "source_sha256": "34f74be4a87f927327db40a2a015c20e40126d38b24b5519db459146523ca78a",
@@ -391,7 +426,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 408,
+     "lines": 415,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -402,6 +437,10 @@
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_expressions.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).outOfBounds"
@@ -415,7 +454,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 161
+     "gen_lines": 163
     }
    },
    "c_defined_functions": [
@@ -428,7 +467,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "float_basic": {
    "source_sha256": "8067057e22d5a0de605f413c114113e250b61a784204389b2aac0d9670bb8dea",
@@ -447,7 +487,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 370,
+     "lines": 377,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -458,6 +498,10 @@
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_float_basic.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": []
     },
@@ -469,7 +513,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 86
+     "gen_lines": 88
     }
    },
    "c_defined_functions": [
@@ -482,7 +526,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "func_pointers": {
    "source_sha256": "8a4d98aabab654c5ef6f762394332f7dab54a67cd0774187eac41b8dd7da6efa",
@@ -501,7 +546,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 405,
+     "lines": 412,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -512,6 +557,10 @@
     "air_export": {
      "status": "ok",
      "functions": 5,
+     "filter": [
+      "c_func_pointers.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).outOfBounds",
@@ -526,7 +575,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 205
+     "gen_lines": 216
     }
    },
    "c_defined_functions": [
@@ -543,7 +592,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "globals": {
    "source_sha256": "240be98a7fc9051ae17763fa9f3881f15781eac80b797d020064e9d5272270cb",
@@ -562,7 +612,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 396,
+     "lines": 403,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -573,6 +623,10 @@
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_globals.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).outOfBounds"
@@ -586,7 +640,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 173
+     "gen_lines": 177
     }
    },
    "c_defined_functions": [
@@ -599,7 +653,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "goto_cleanup": {
    "source_sha256": "c792edca4580e4177aaeceb220f5ebadd019dacc54a380f06212fe7f931b3ab9",
@@ -618,7 +673,7 @@
     },
     "translate_c": {
      "status": "demoted",
-     "lines": 367,
+     "lines": 376,
      "warnings": [
       "goto_cleanup.c:4:17: unable to translate function, demoted to extern",
       "goto_cleanup.c:6:27: TODO goto"
@@ -630,37 +685,48 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: undefined symbol: _run\n    note: referenced by $HOME/.cache/zig/o/3816d327bf80b08a901e87fbd80daf6e/test_zcu.o:_goto_cleanup_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/3816d327bf80b08a901e87fbd80daf6e/test_zcu.o:_goto_cleanup_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/3816d327bf80b08a901e87fbd80daf6e/test_zcu.o:_goto_cleanup_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/3816d327bf80b08a901e87fbd80daf6e/test_zcu.o:_goto_cleanup_native.test.c_frontend_native\n    note: referenced 4 more times\n"
+     "log": "error: ld.lld: undefined symbol: run\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/4bb183a954304dc7488935fb2df34c7d/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/4bb183a954304dc7488935fb2df34c7d/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/4bb183a954304dc7488935fb2df34c7d/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced 7 more times\n"
     },
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_goto_cleanup.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": []
     },
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "AIR_DECODE": 1,
-      "PREREQUISITE_SKIPPED": 1
+      "CALLEE_EXTERN_UNBOUND": 1,
+      "PROGRAM_FAILURE": 2
      },
      "diagnostics": [
       {
-       "code": "AIR_DECODE",
-       "phase": "decode",
-       "category": "validation_failure",
-       "function": "goto_cleanup.entry",
-       "message": "goto_cleanup.entry: constant of unsupported type Air2Lean.Ty.other \"fn (c_uint) callconv(.c) c_uint\""
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "c_goto_cleanup.entry",
+       "message": "c_goto_cleanup.entry: CALLEE_EXTERN_UNBOUND: extern function 'run' has no definition in the program (an `export fn run` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:run' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
       },
       {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "normalize",
-       "category": "skipped_prerequisite",
-       "function": "goto_cleanup.entry",
-       "message": "not inspected: prerequisite failed"
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c_goto_cleanup.entry",
+       "message": "c_goto_cleanup.entry: CALLEE_EXTERN_UNBOUND: extern function 'run' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c_goto_cleanup.entry",
+       "message": "c_goto_cleanup.entry: CALLEE_EXTERN_UNBOUND: extern function 'run' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
-     "diagnostic_count": 2
+     "diagnostic_count": 3
     }
    },
    "c_defined_functions": [
@@ -680,7 +746,13 @@
      "run"
     ],
     "extern_calls": []
-   }
+   },
+   "gates": [
+    {
+     "id": "TC-GOTO",
+     "evidence": "goto_cleanup.c:6:27: TODO goto"
+    }
+   ]
   },
   "goto_state_machine": {
    "source_sha256": "99dade758ab27ac5ec4e4dafd37256f3a0e4db8cba0a6b28bbb0eb07f3aa95db",
@@ -699,7 +771,7 @@
     },
     "translate_c": {
      "status": "demoted",
-     "lines": 374,
+     "lines": 382,
      "warnings": [
       "goto_state_machine.c:2:17: unable to translate function, demoted to extern",
       "goto_state_machine.c:4:1: TODO goto"
@@ -711,11 +783,15 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: undefined symbol: _scan\n    note: referenced by $HOME/.cache/zig/o/e509507ae4b5f57936cb753d1bdaf5ff/test_zcu.o:_goto_state_machine_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/e509507ae4b5f57936cb753d1bdaf5ff/test_zcu.o:_goto_state_machine_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/e509507ae4b5f57936cb753d1bdaf5ff/test_zcu.o:_goto_state_machine_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/e509507ae4b5f57936cb753d1bdaf5ff/test_zcu.o:_goto_state_machine_native.test.c_frontend_native\n"
+     "log": "error: ld.lld: undefined symbol: scan\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/a1b4f0ec12d8d8e459612e2c48736b65/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/a1b4f0ec12d8d8e459612e2c48736b65/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/a1b4f0ec12d8d8e459612e2c48736b65/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced 2 more times\n    note: did you mean: scanf\n    note: defined in: /usr/lib/x86_64-linux-gnu/libc.so.6\n"
     },
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_goto_state_machine.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).outOfBounds"
@@ -724,23 +800,23 @@
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "AIR_DECODE": 1,
-      "PREREQUISITE_SKIPPED": 1
+      "CALLEE_EXTERN_UNBOUND": 1,
+      "PROGRAM_FAILURE": 1
      },
      "diagnostics": [
       {
-       "code": "AIR_DECODE",
-       "phase": "decode",
-       "category": "validation_failure",
-       "function": "goto_state_machine.entry",
-       "message": "goto_state_machine.entry: constant of unsupported type Air2Lean.Ty.other \"fn ([*c]const u8, c_uint) callconv(.c) c_uint\""
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "c_goto_state_machine.entry",
+       "message": "c_goto_state_machine.entry: CALLEE_EXTERN_UNBOUND: extern function 'scan' has no definition in the program (an `export fn scan` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:scan' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
       },
       {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "normalize",
-       "category": "skipped_prerequisite",
-       "function": "goto_state_machine.entry",
-       "message": "not inspected: prerequisite failed"
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c_goto_state_machine.entry",
+       "message": "c_goto_state_machine.entry: CALLEE_EXTERN_UNBOUND: extern function 'scan' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
      "diagnostic_count": 2
@@ -762,7 +838,13 @@
      "scan"
     ],
     "extern_calls": []
-   }
+   },
+   "gates": [
+    {
+     "id": "TC-GOTO",
+     "evidence": "goto_state_machine.c:4:1: TODO goto"
+    }
+   ]
   },
   "hash_table": {
    "source_sha256": "fb7c2932d842e6bd9f0fed8181707a5e3348678f2ab6d69a527df30ba6786de5",
@@ -782,19 +864,41 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 596,
+     "lines": 603,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
     },
     "zig_native": {
-     "status": "runtime_error",
-     "log": "1/1 hash_table_native.test.c_frontend_native...error: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/a6a1e692b253d513ed9fc6cca2e374e0/test --seed=0xad5fb554\n"
+     "status": "ok"
     },
     "air_export": {
-     "status": "failed",
-     "files": 1,
-     "log": "...1) node_offset:91:25 to :91:28\n          %473 = dbg_stmt(16, 28)\n          %474 = field_ptr_load(%471, \"value\") node_offset:91:25 to :91:34\n          %475 = store_node(%469, %474) node_offset:91:17 to :91:34\n          %476 = dbg_stmt(17, 17)\n          %477 = decl_val(\"true\") token_offset:92:24 to :92:31\n          %478 = cmp_neq(%477, @zero) node_offset:92:24 to :92:36\n          %479 = restore_err_ret_index_unconditional(.none) node_offset:92:17 to :92:36\n          %480 = dbg_stmt(17, 17)\n          %481 = ret_node(%478) node_offset:92:17 to :92:36\n        }, {\n          %482 = break(%467, @void_value)\n        }) node_offset:90:13 to :90:15\n      }) node_offset:90:13 to :90:15\n      %483 = ensure_result_used(%467) node_offset:90:13 to :90:15\n      %484 = dbg_stmt(19, 9)\n      %485 = extended(dbg_empty_stmt())\n      %486 = break(%405, @void_value)\n    For full context, use the command\n      $AIR2LEAN_ZIG_AIR/bin/zig-unlocked ast-check -t hash_table.zig\n\n  in hash_table.zig\n    > %405 = block({%413..%486}) node_offset:86:9 to :86:14\n  in hash_table.zig\n    > %403 = condbr(%402, {%405..%487}, {%488}) node_offset:86:9 to :86:14\n  in hash_table.zig\n    > %404 = block({%399..%403}) node_offset:86:9 to :86:14\n  in hash_table.zig\n    > %398 = loop({%404, %406}) node_offset:86:9 to :86:14\n  in hash_table.zig\n    > %391 = block({%392..%491}) node_offset:83:5 to :83:5\n\nthread 51131549 panic: reached unreachable code\nCannot print stack trace: stack tracing is disabled\n"
+     "status": "ok",
+     "functions": 6,
+     "filter": [
+      "c_hash_table.",
+      "zig.c_translation.",
+      "mem.zeroes__func_686",
+      "mem.asBytes__func_687"
+     ],
+     "std_functions": [
+      "mem.asBytes__func_687",
+      "mem.zeroes__func_686"
+     ],
+     "unexported_callees": [
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
+     ]
+    },
+    "air2lean": {
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 668
     }
    },
    "c_defined_functions": [
@@ -812,7 +916,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "initializers": {
    "source_sha256": "2d494ebbb0a68ddc5833107fad586451a612ed7a9aed039f137e745913940a4d",
@@ -831,7 +936,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 409,
+     "lines": 416,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -841,43 +946,34 @@
     },
     "air_export": {
      "status": "ok",
-     "functions": 2,
-     "std_functions": [],
+     "functions": 6,
+     "filter": [
+      "c_initializers.",
+      "zig.c_translation.",
+      "mem.zeroes__func_686",
+      "mem.zeroes__func_687",
+      "mem.asBytes__func_688",
+      "mem.zeroes__func_689"
+     ],
+     "std_functions": [
+      "mem.asBytes__func_688",
+      "mem.zeroes__func_686",
+      "mem.zeroes__func_687",
+      "mem.zeroes__func_689"
+     ],
      "unexported_callees": [
-      "mem.zeroes__anon_1064",
-      "mem.zeroes__anon_194"
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
      ]
     },
     "air2lean": {
-     "status": "rejected",
-     "codes": {
-      "CALLEE_MISSING": 2,
-      "PROGRAM_FAILURE": 1
-     },
-     "diagnostics": [
-      {
-       "code": "CALLEE_MISSING",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "initializers.entry",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "CALLEE_MISSING",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "initializers.entry",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": null,
-       "message": "initializers.entry: the callee 'mem.zeroes__anon_1' has no AIR file and no model (add its name to the example's `filter` file, docs/std-models.md)"
-      }
-     ],
-     "diagnostic_count": 3
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 206
     }
    },
    "c_defined_functions": [
@@ -893,7 +989,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "inline_static": {
    "source_sha256": "183c8aa1945272f4a0c5677547480f8311d54b5f43861eccbf3fce7e6fa8621b",
@@ -912,7 +1009,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 380,
+     "lines": 387,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -923,6 +1020,10 @@
     "air_export": {
      "status": "ok",
      "functions": 3,
+     "filter": [
+      "c_inline_static.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": []
     },
@@ -934,7 +1035,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 86
+     "gen_lines": 92
     }
    },
    "c_defined_functions": [
@@ -949,7 +1050,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "int_promotion": {
    "source_sha256": "8056d8002a6951a3367dd3af7372b0a0ac5d1ba6d1aa5dbb1632349dfd453696",
@@ -968,7 +1070,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 382,
+     "lines": 389,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -979,6 +1081,10 @@
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_int_promotion.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": []
     },
@@ -990,7 +1096,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 118
+     "gen_lines": 120
     }
    },
    "c_defined_functions": [
@@ -1003,7 +1109,121 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
+  },
+  "libc_ctype": {
+   "source_sha256": "af2cd61f4db33595a6f2ebad9b805334512ffb2ddefa7eea6b211d56c490daec",
+   "constructs": [
+    "libc ctype",
+    "libc stdlib"
+   ],
+   "stages": {
+    "c_native": {
+     "status": "ok",
+     "expected": [
+      4190682507,
+      3588718453,
+      2455772879,
+      2430164641
+     ]
+    },
+    "translate_c": {
+     "status": "ok",
+     "lines": 602,
+     "warnings": [],
+     "demoted_functions": [],
+     "extern_calls": [
+      "abs",
+      "isalpha",
+      "isdigit",
+      "isspace",
+      "labs",
+      "tolower",
+      "toupper"
+     ]
+    },
+    "zig_native": {
+     "status": "ok"
+    },
+    "air_export": {
+     "status": "ok",
+     "functions": 15,
+     "filter": [
+      "c_libc_ctype.",
+      "zig.c_translation.",
+      "c.ctype.isalpha",
+      "c.ctype.isdigit",
+      "c.ctype.isspace",
+      "c.ctype.tolower",
+      "c.ctype.toupper",
+      "c.stdlib.abs",
+      "c.stdlib.labs",
+      "ascii.isAlphabetic",
+      "ascii.isDigit",
+      "ascii.isWhitespace",
+      "ascii.toLower",
+      "ascii.toUpper",
+      "ascii.isLower",
+      "ascii.isUpper"
+     ],
+     "std_functions": [
+      "ascii.isAlphabetic",
+      "ascii.isDigit",
+      "ascii.isLower",
+      "ascii.isUpper",
+      "ascii.isWhitespace",
+      "ascii.toLower",
+      "ascii.toUpper",
+      "c.ctype.isalpha",
+      "c.ctype.isdigit",
+      "c.ctype.isspace",
+      "c.ctype.tolower",
+      "c.ctype.toupper",
+      "c.stdlib.abs",
+      "c.stdlib.labs"
+     ],
+     "unexported_callees": [
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds"
+     ]
+    },
+    "air2lean": {
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 473
+    }
+   },
+   "c_defined_functions": [
+    "entry"
+   ],
+   "libc_symbols": [
+    "isalpha",
+    "isdigit",
+    "isspace",
+    "tolower",
+    "toupper"
+   ],
+   "translate_c_0.15.2": {
+    "status": "ok",
+    "lines": 731,
+    "warnings": [],
+    "demoted_functions": [],
+    "extern_calls": [
+     "abs",
+     "isalpha",
+     "isdigit",
+     "isspace",
+     "labs",
+     "tolower",
+     "toupper"
+    ]
+   },
+   "gates": []
   },
   "libc_stdio": {
    "source_sha256": "78e0fee5c2ea1d6b349dc80f4a85fa00a47b8ecd4b282fd6ce0cd85574e7f5c0",
@@ -1023,7 +1243,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 611,
+     "lines": 621,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": [
@@ -1038,6 +1258,10 @@
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_libc_stdio.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).outOfBounds"
@@ -1046,23 +1270,23 @@
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "AIR_DECODE": 1,
-      "PREREQUISITE_SKIPPED": 1
+      "CALLEE_EXTERN_UNBOUND": 1,
+      "PROGRAM_FAILURE": 1
      },
      "diagnostics": [
       {
-       "code": "AIR_DECODE",
-       "phase": "decode",
-       "category": "validation_failure",
-       "function": "libc_stdio.entry",
-       "message": "libc_stdio.entry: constant of unsupported type Air2Lean.Ty.other \"fn (noalias [*c]u8, usize, noalias [*c]const u8, ...) callconv(.c) c_int\""
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "c_libc_stdio.entry",
+       "message": "c_libc_stdio.entry: CALLEE_EXTERN_UNBOUND: extern function 'snprintf' is variadic, which is outside the subset (docs/air-json.md \u00a7Extern calls)"
       },
       {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "normalize",
-       "category": "skipped_prerequisite",
-       "function": "libc_stdio.entry",
-       "message": "not inspected: prerequisite failed"
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c_libc_stdio.entry",
+       "message": "c_libc_stdio.entry: CALLEE_EXTERN_UNBOUND: extern function 'snprintf' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
      "diagnostic_count": 2
@@ -1082,110 +1306,17 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": [
-     "asprintf",
-     "clearerr",
-     "clearerr_unlocked",
-     "ctermid",
-     "cuserid",
-     "dprintf",
-     "fclose",
-     "fdopen",
-     "feof",
-     "feof_unlocked",
-     "ferror",
-     "ferror_unlocked",
-     "fflush",
-     "fflush_unlocked",
-     "fgetc",
-     "fgetc_unlocked",
-     "fgetln",
-     "fgetpos",
-     "fgets",
-     "fileno",
-     "fileno_unlocked",
-     "flockfile",
-     "fmemopen",
-     "fopen",
-     "fprintf",
-     "fputc",
-     "fputc_unlocked",
-     "fputs",
-     "fread",
-     "fread_unlocked",
-     "freopen",
-     "fscanf",
-     "fseek",
-     "fseeko",
-     "fsetpos",
-     "ftell",
-     "ftello",
-     "ftrylockfile",
-     "funlockfile",
-     "fwrite",
-     "fwrite_unlocked",
-     "getc",
-     "getc_unlocked",
-     "getchar",
-     "getchar_unlocked",
-     "getdelim",
-     "getline",
-     "getw",
-     "isalnum_l",
      "isalpha",
-     "isalpha_l",
-     "isascii",
-     "isblank_l",
-     "iscntrl_l",
      "isdigit",
-     "isdigit_l",
-     "isgraph_l",
-     "islower_l",
-     "isprint_l",
-     "ispunct_l",
-     "isspace_l",
-     "isupper_l",
-     "isxdigit_l",
-     "open_memstream",
-     "pclose",
-     "perror",
-     "popen",
-     "printf",
-     "putc",
-     "putc_unlocked",
-     "putchar",
-     "putchar_unlocked",
-     "puts",
-     "putw",
-     "remove",
-     "rename",
-     "renameat",
-     "rewind",
-     "scanf",
-     "setbuf",
-     "setbuffer",
-     "setlinebuf",
-     "setvbuf",
-     "snprintf",
-     "sprintf",
-     "sscanf",
-     "tempnam",
-     "tmpfile",
-     "tmpnam",
-     "toascii",
-     "tolower_l",
-     "toupper_l",
-     "ungetc",
-     "vasprintf",
-     "vdprintf",
-     "vfprintf",
-     "vfscanf",
-     "vprintf",
-     "vscanf",
-     "vsnprintf",
-     "vsprintf",
-     "vsscanf"
+     "snprintf"
     ]
-   }
+   },
+   "gates": [
+    {
+     "id": "EXT-VARIADIC",
+     "evidence": "snprintf"
+    }
+   ]
   },
   "libc_stdlib": {
    "source_sha256": "5a720923edab283c46081363c8d201733a868516cb1a8b157d25205828a8eb47",
@@ -1205,7 +1336,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 540,
+     "lines": 550,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": [
@@ -1218,54 +1349,323 @@
     },
     "zig_native": {
      "status": "runtime_error",
-     "log": "1/1 libc_stdlib_native.test.c_frontend_native...thread 51136316 panic: integer overflow\n$REPO/.scratch/heavy/libc_stdlib/libc_stdlib_native.zig:106:32: 0x10252a91b in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x18beda07b in ??? (/usr/lib/system/libsystem_c.dylib)\n$REPO/.scratch/heavy/libc_stdlib/libc_stdlib_native.zig:124:10: 0x1024ecbbf in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$REPO/.scratch/heavy/libc_stdlib/libc_stdlib_native.zig:545:57: 0x1024eca8b in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$HOME/.cache/air2lean/host-0.16.0/lib/compiler/test_runner.zig:291:25: 0x10252b277 in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x18bc6fe7f in start (/usr/lib/dyld)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/cc2c7a499b392e972727217900324c15/test --seed=0xa7a3e560\n"
+     "log": "1/1 c_libc_stdlib_native.test.c_frontend_native...thread 3650272 panic: integer overflow\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:106:32: 0x10736cd in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x758bc244ad4c in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244ac20 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244ac04 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244b0c0 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244b1bc in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:124:10: 0x101c4c4 in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:555:57: 0x101c36c in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x107464f in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x758bc242a600 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc242a717 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x101bee4 in _start (???)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/c57ce425c4aedd65bc18815f755572c1/test --seed=0x9e089c30\n"
     },
     "air_export": {
      "status": "ok",
-     "functions": 2,
-     "std_functions": [],
+     "functions": 64,
+     "filter": [
+      "c_libc_stdlib.",
+      "zig.c_translation.",
+      "c.malloc.calloc",
+      "c.malloc.free",
+      "c.malloc.malloc",
+      "c.stdlib.abs",
+      "c.stdlib.qsort",
+      "c.malloc.Header.get",
+      "c.malloc.Header.set",
+      "c.malloc.nomem",
+      "heap.SmpAllocator.alloc",
+      "heap.SmpAllocator.free",
+      "math.cast__func_850",
+      "math.mul__func_84",
+      "mem.Alignment.toByteUnits",
+      "mem.sortUnstableContext__func_745",
+      "atomic.Mutex.tryLock",
+      "debug.assert",
+      "heap.PageAllocator.map",
+      "heap.PageAllocator.unmap",
+      "heap.SmpAllocator.Thread.lock",
+      "heap.SmpAllocator.Thread.unlock",
+      "heap.SmpAllocator.getCpuCount",
+      "heap.SmpAllocator.sizeClassIndex",
+      "heap.SmpAllocator.slotSize",
+      "mem.Alignment.fromByteUnits",
+      "sort.pdq.pdqContext__func_747",
+      "Thread.getCpuCount",
+      "atomic.Mutex.unlock",
+      "math.isPowerOfTwo__func_73",
+      "math.log2_int__func_163",
+      "math.sub__func_173",
+      "mem.alignForward__func_88",
+      "mem.alignPointer__func_717",
+      "posix.mmap",
+      "posix.munmap",
+      "sort.heapContext__func_752",
+      "sort.insertionContext__func_750",
+      "sort.pdq.breakPatterns__func_753",
+      "sort.pdq.chosePivot__func_754",
+      "sort.pdq.partialInsertionSort__func_756",
+      "sort.pdq.partitionEqual__func_757",
+      "sort.pdq.partition__func_758",
+      "sort.pdq.reverseRange__func_755",
+      "sort.pdq.unguardedInsertionContext__func_751",
+      "Thread.PosixThreadImpl.getCpuCount",
+      "c.errno__func_298",
+      "math.ceilPowerOfTwoAssert__func_203",
+      "mem.alignBackward__func_70",
+      "mem.alignPointerOffset__func_718",
+      "mem.isValidAlignGeneric__func_74",
+      "posix.unexpectedErrno",
+      "sort.pdq.sort3__func_759",
+      "sort.siftDown__func_760",
+      "Thread.LinuxThreadImpl.getCpuCount",
+      "math.ceilPowerOfTwo__func_204",
+      "mem.isValidAlign",
+      "math.ceilPowerOfTwoPromote__func_206",
+      "os.linux.CPU_COUNT",
+      "posix.sched_getaffinity"
+     ],
+     "std_functions": [
+      "Thread.LinuxThreadImpl.getCpuCount",
+      "Thread.PosixThreadImpl.getCpuCount",
+      "Thread.getCpuCount",
+      "atomic.Mutex.tryLock",
+      "atomic.Mutex.unlock",
+      "c.errno__func_298",
+      "c.malloc.Header.get",
+      "c.malloc.Header.set",
+      "c.malloc.calloc",
+      "c.malloc.free",
+      "c.malloc.malloc",
+      "c.malloc.nomem",
+      "c.stdlib.abs",
+      "c.stdlib.qsort",
+      "c.stdlib.qsort__struct_744.wrap",
+      "c.stdlib.qsort_r",
+      "c.stdlib.qsort_r.Context.lessThan",
+      "c.stdlib.qsort_r.Context.swap",
+      "debug.assert",
+      "heap.PageAllocator.map",
+      "heap.PageAllocator.unmap",
+      "heap.SmpAllocator.Thread.lock",
+      "heap.SmpAllocator.Thread.unlock",
+      "heap.SmpAllocator.alloc",
+      "heap.SmpAllocator.free",
+      "heap.SmpAllocator.getCpuCount",
+      "heap.SmpAllocator.sizeClassIndex",
+      "heap.SmpAllocator.slotSize",
+      "math.cast__func_850",
+      "math.ceilPowerOfTwoAssert__func_203",
+      "math.ceilPowerOfTwoPromote__func_206",
+      "math.ceilPowerOfTwo__func_204",
+      "math.isPowerOfTwo__func_73",
+      "math.log2_int__func_163",
+      "math.mul__func_84",
+      "math.sub__func_173",
+      "mem.Alignment.fromByteUnits",
+      "mem.Alignment.toByteUnits",
+      "mem.alignBackward__func_70",
+      "mem.alignForward__func_88",
+      "mem.alignPointerOffset__func_718",
+      "mem.alignPointer__func_717",
+      "mem.isValidAlign",
+      "mem.isValidAlignGeneric__func_74",
+      "mem.sortUnstableContext__func_745",
+      "os.linux.CPU_COUNT",
+      "posix.mmap",
+      "posix.munmap",
+      "posix.sched_getaffinity",
+      "posix.unexpectedErrno",
+      "sort.heapContext__func_752",
+      "sort.insertionContext__func_750",
+      "sort.pdq.breakPatterns__func_753",
+      "sort.pdq.chosePivot__func_754",
+      "sort.pdq.partialInsertionSort__func_756",
+      "sort.pdq.partitionEqual__func_757",
+      "sort.pdq.partition__func_758",
+      "sort.pdq.pdqContext__func_747",
+      "sort.pdq.reverseRange__func_755",
+      "sort.pdq.sort3__func_759",
+      "sort.pdq.unguardedInsertionContext__func_751",
+      "sort.siftDown__func_760"
+     ],
      "unexported_callees": [
-      "debug.FullPanic((function 'defaultPanic')).incorrectAlignment"
+      "debug.FullPanic((function 'defaultPanic')).castToNull",
+      "debug.FullPanic((function 'defaultPanic')).divideByZero",
+      "debug.FullPanic((function 'defaultPanic')).forLenMismatch",
+      "debug.FullPanic((function 'defaultPanic')).incorrectAlignment",
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+      "debug.FullPanic((function 'defaultPanic')).reachedUnreachable",
+      "debug.FullPanic((function 'defaultPanic')).shiftRhsTooBig",
+      "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd",
+      "debug.FullPanic((function 'defaultPanic')).unwrapError",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
      ]
     },
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "AIR_DECODE": 1,
-      "INSTRUCTION_FAILURE": 2,
-      "PREREQUISITE_SKIPPED": 1
+      "CALLEE_BLOCKED": 4,
+      "CALLEE_EXTERN_UNBOUND": 7,
+      "CONSTANT_FAILURE": 2,
+      "INSTRUCTION_FAILURE": 1,
+      "PROGRAM_FAILURE": 9
      },
      "diagnostics": [
       {
        "code": "INSTRUCTION_FAILURE",
        "phase": "check",
        "category": "validation_failure",
-       "function": "libc_stdlib.cmp",
-       "message": "libc_stdlib.cmp: near line 6: a pointer cast has unresolved or cyclic symbolic storage provenance"
+       "function": "atomic.Mutex.unlock",
+       "message": "atomic.Mutex.unlock: near line 2: an `unordered` load of a type other than an integer, a packed struct or a pointer is outside the subset"
       },
       {
-       "code": "INSTRUCTION_FAILURE",
+       "code": "CONSTANT_FAILURE",
        "phase": "check",
-       "category": "validation_failure",
-       "function": "libc_stdlib.cmp",
-       "message": "libc_stdlib.cmp: near line 8: a pointer cast has unresolved or cyclic symbolic storage provenance"
+       "category": "unsupported_semantics",
+       "function": "zigc:c.malloc.malloc",
+       "message": "zigc:c.malloc.malloc: inst 11: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
       },
       {
-       "code": "AIR_DECODE",
-       "phase": "decode",
-       "category": "validation_failure",
-       "function": "libc_stdlib.entry",
-       "message": "libc_stdlib.entry: constant of unsupported type Air2Lean.Ty.other \"fn (usize) callconv(.c) ?*anyopaque\""
+       "code": "CONSTANT_FAILURE",
+       "phase": "check",
+       "category": "unsupported_semantics",
+       "function": "zigc:c.malloc.free",
+       "message": "zigc:c.malloc.free: inst 18: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
       },
       {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "normalize",
-       "category": "skipped_prerequisite",
-       "function": "libc_stdlib.entry",
-       "message": "not inspected: prerequisite failed"
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "c.errno__anon_9d61af0f3ff7",
+       "message": "c.errno__anon_9d61af0f3ff7: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "c_libc_stdlib.entry",
+       "message": "c_libc_stdlib.entry: CALLEE_EXTERN_UNBOUND: extern function 'qsort' differs from its definition 'zigc:c.stdlib.qsort' in its parameter 3 type, which the C-ABI conversion does not cover: the source type is a function pointer (its signature is not converted at an indirect call) (docs/c-frontend.md \u00a7libc boundary) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "posix.mmap",
+       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function 'mmap' (library 'c') has no definition in the program (an `export fn mmap` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:mmap' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "posix.mmap",
+       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "posix.munmap",
+       "message": "posix.munmap: CALLEE_EXTERN_UNBOUND: extern function 'munmap' (library 'c') has no definition in the program (an `export fn munmap` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:munmap' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "posix.sched_getaffinity",
+       "message": "posix.sched_getaffinity: CALLEE_EXTERN_UNBOUND: extern function 'sched_getaffinity' (library 'c') has no definition in the program (an `export fn sched_getaffinity` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:sched_getaffinity' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "zigc:c.malloc.nomem",
+       "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_BLOCKED",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "heap.SmpAllocator.Thread.unlock",
+       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
+      },
+      {
+       "code": "CALLEE_BLOCKED",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "heap.SmpAllocator.Thread.unlock",
+       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
+      },
+      {
+       "code": "CALLEE_BLOCKED",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "heap.SmpAllocator.Thread.unlock",
+       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
+      },
+      {
+       "code": "CALLEE_BLOCKED",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "zigc:c.malloc.calloc",
+       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.mmap",
+       "message": "posix.mmap: translated function conflicts with built-in std model 'posix.mmap' (narrow the example's `filter`, docs/std-models.md)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.munmap",
+       "message": "posix.munmap: translated function conflicts with built-in std model 'posix.munmap' (narrow the example's `filter`, docs/std-models.md)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c.errno__anon_9d61af0f3ff7",
+       "message": "c.errno__anon_9d61af0f3ff7: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c_libc_stdlib.entry",
+       "message": "c_libc_stdlib.entry: CALLEE_EXTERN_UNBOUND: extern function 'qsort' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.mmap",
+       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function 'mmap' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.mmap",
+       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.munmap",
+       "message": "posix.munmap: CALLEE_EXTERN_UNBOUND: extern function 'munmap' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.sched_getaffinity",
+       "message": "posix.sched_getaffinity: CALLEE_EXTERN_UNBOUND: extern function 'sched_getaffinity' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "zigc:c.malloc.nomem",
+       "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
-     "diagnostic_count": 4
+     "diagnostic_count": 23
     }
    },
    "c_defined_functions": [
@@ -1284,14 +1684,19 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": [
-     "__ctype_get_mb_cur_max",
      "abs",
      "calloc",
      "free",
      "malloc",
      "qsort"
     ]
-   }
+   },
+   "gates": [
+    {
+     "id": "NATIVE-DIVERGENCE",
+     "evidence": "runtime_error"
+    }
+   ]
   },
   "libc_string": {
    "source_sha256": "d7d3e805e3444cca8d8d84bfa3ace33d80a5b7771e66f16cebeaede316ea905e",
@@ -1310,7 +1715,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 444,
+     "lines": 454,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": [
@@ -1327,36 +1732,204 @@
     },
     "air_export": {
      "status": "ok",
-     "functions": 1,
-     "std_functions": [],
+     "functions": 38,
+     "filter": [
+      "c_libc_string.",
+      "zig.c_translation.",
+      "c.string.strchr",
+      "c.string.strcmp",
+      "compiler_rt.fastMemset",
+      "compiler_rt.memcmp",
+      "compiler_rt.memcpy.memcpyFast",
+      "compiler_rt.strlen",
+      "c.string.strncmp",
+      "compiler_rt.memsetSmallPowerOf2__func_851",
+      "compiler_rt.shortMemset__func_852",
+      "mem.alignBackward__func_70",
+      "mem.alignForward__func_88",
+      "mem.findScalar__func_55",
+      "mem.len__func_563",
+      "mem.len__func_740",
+      "compiler_rt.shortMemset__func_853",
+      "compiler_rt.shortMemset__func_854",
+      "debug.assert",
+      "mem.boundedOrderZ__func_742",
+      "mem.findScalarPos__func_56",
+      "mem.findSentinel__func_400",
+      "mem.findSentinel__func_741",
+      "mem.isValidAlignGeneric__func_74",
+      "compiler_rt.shortMemset__func_855",
+      "compiler_rt.shortMemset__func_856",
+      "compiler_rt.shortMemset__func_857",
+      "compiler_rt.shortMemset__func_858",
+      "math.isPowerOfTwo__func_57",
+      "math.isPowerOfTwo__func_73",
+      "math.order__func_726",
+      "simd.firstTrue__func_58",
+      "simd.firstTrue__func_59",
+      "compiler_rt.memsetSmallPowerOf2__func_859",
+      "compiler_rt.memsetSmallPowerOf2__func_860",
+      "compiler_rt.memsetSmallPowerOf2__func_863",
+      "compiler_rt.shortMemset__func_861",
+      "compiler_rt.shortMemset__func_862",
+      "compiler_rt.memsetSmallPowerOf2__func_864"
+     ],
+     "std_functions": [
+      "c.string.strchr",
+      "c.string.strcmp",
+      "c.string.strncmp",
+      "compiler_rt.fastMemset",
+      "compiler_rt.memcmp",
+      "compiler_rt.memcpy.memcpyFast",
+      "compiler_rt.memsetSmallPowerOf2__func_851",
+      "compiler_rt.memsetSmallPowerOf2__func_859",
+      "compiler_rt.memsetSmallPowerOf2__func_860",
+      "compiler_rt.memsetSmallPowerOf2__func_863",
+      "compiler_rt.memsetSmallPowerOf2__func_864",
+      "compiler_rt.shortMemset__func_852",
+      "compiler_rt.shortMemset__func_853",
+      "compiler_rt.shortMemset__func_854",
+      "compiler_rt.shortMemset__func_855",
+      "compiler_rt.shortMemset__func_856",
+      "compiler_rt.shortMemset__func_857",
+      "compiler_rt.shortMemset__func_858",
+      "compiler_rt.shortMemset__func_861",
+      "compiler_rt.shortMemset__func_862",
+      "compiler_rt.strlen",
+      "debug.assert",
+      "math.isPowerOfTwo__func_57",
+      "math.isPowerOfTwo__func_73",
+      "math.order__func_726",
+      "mem.alignBackward__func_70",
+      "mem.alignForward__func_88",
+      "mem.boundedOrderZ__func_742",
+      "mem.findScalarPos__func_56",
+      "mem.findScalar__func_55",
+      "mem.findSentinel__func_400",
+      "mem.findSentinel__func_741",
+      "mem.isValidAlignGeneric__func_74",
+      "mem.len__func_563",
+      "mem.len__func_740",
+      "simd.firstTrue__func_58",
+      "simd.firstTrue__func_59"
+     ],
      "unexported_callees": [
+      "debug.FullPanic((function 'defaultPanic')).castToNull",
+      "debug.FullPanic((function 'defaultPanic')).corruptSwitch",
       "debug.FullPanic((function 'defaultPanic')).exactDivisionRemainder",
-      "debug.FullPanic((function 'defaultPanic')).outOfBounds"
+      "debug.FullPanic((function 'defaultPanic')).incorrectAlignment",
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+      "debug.FullPanic((function 'defaultPanic')).reachedUnreachable",
+      "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
      ]
     },
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "AIR_DECODE": 1,
-      "PREREQUISITE_SKIPPED": 1
+      "INSTRUCTION_FAILURE": 14
      },
      "diagnostics": [
       {
-       "code": "AIR_DECODE",
-       "phase": "decode",
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
        "category": "validation_failure",
-       "function": "libc_string.entry",
-       "message": "libc_string.entry: constant of unsupported type Air2Lean.Ty.other \"fn (?*anyopaque, c_int, usize) callconv(.c) ?*anyopaque\""
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
       },
       {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "normalize",
-       "category": "skipped_prerequisite",
-       "function": "libc_string.entry",
-       "message": "not inspected: prerequisite failed"
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 14: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 14: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 18: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
+      },
+      {
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
+       "category": "validation_failure",
+       "function": "compiler_rt:compiler_rt.memcpy.memcpyFast",
+       "message": "compiler_rt:compiler_rt.memcpy.memcpyFast: near line 19: a pointer cast between a vector and another pointee type is illegal behaviour (a vector has no defined byte layout); copy the lanes with `@bitCast` or an array instead"
       }
      ],
-     "diagnostic_count": 2
+     "diagnostic_count": 14
     }
    },
    "c_defined_functions": [
@@ -1383,7 +1956,13 @@
      "strcmp",
      "strlen"
     ]
-   }
+   },
+   "gates": [
+    {
+     "id": "RT-VECTOR-PTRCAST",
+     "evidence": "compiler_rt:compiler_rt.memcpy.memcpyFast (line 14, 18, 19)"
+    }
+   ]
   },
   "linked_list": {
    "source_sha256": "acc9202d31e3e8617ea686cc5201505e616dd0811b6cedd81dd2f05edd0ac311",
@@ -1403,7 +1982,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 443,
+     "lines": 451,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -1414,42 +1993,25 @@
     "air_export": {
      "status": "ok",
      "functions": 4,
+     "filter": [
+      "c_linked_list.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
-      "debug.FullPanic((function 'defaultPanic')).outOfBounds"
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
      ]
     },
     "air2lean": {
-     "status": "rejected",
-     "codes": {
-      "INSTRUCTION_FAILURE": 1,
-      "PREREQUISITE_SKIPPED": 1,
-      "STRUCTURE_FAILURE": 1
-     },
-     "diagnostics": [
-      {
-       "code": "STRUCTURE_FAILURE",
-       "phase": "check",
-       "category": "malformed_input",
-       "function": "linked_list.entry",
-       "message": "linked_list.entry: global has no initial value"
-      },
-      {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "check",
-       "category": "skipped_prerequisite",
-       "function": "linked_list.entry",
-       "message": "not inspected: prerequisite failed"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "linked_list.remove_if_odd",
-       "message": "linked_list.remove_if_odd: near line 4: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      }
-     ],
-     "diagnostic_count": 3
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 466
     }
    },
    "c_defined_functions": [
@@ -1465,7 +2027,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "loops": {
    "source_sha256": "b0370fd2b9b8afb273ba8e230f1a9a071f69af26b09920cb40765c68081ab3eb",
@@ -1484,7 +2047,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 400,
+     "lines": 407,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -1495,6 +2058,10 @@
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_loops.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": []
     },
@@ -1506,7 +2073,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 281
+     "gen_lines": 283
     }
    },
    "c_defined_functions": [
@@ -1519,7 +2086,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "macros": {
    "source_sha256": "0f50cf101327cffd3581919152ec547cfc213116626b5dbd5d6b351a98e0f9ae",
@@ -1538,7 +2106,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 387,
+     "lines": 397,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -1549,6 +2117,10 @@
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_macros.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": []
     },
@@ -1560,7 +2132,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 82
+     "gen_lines": 84
     }
    },
    "c_defined_functions": [
@@ -1573,7 +2145,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "malloc_vec": {
    "source_sha256": "ac269403b88b3362da31447972c58e86d82c28d89647a98b7833fc6e5eb0e3a9",
@@ -1593,7 +2166,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 561,
+     "lines": 571,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": [
@@ -1606,49 +2179,327 @@
     },
     "air_export": {
      "status": "ok",
-     "functions": 2,
-     "std_functions": [],
+     "functions": 42,
+     "filter": [
+      "c_malloc_vec.",
+      "zig.c_translation.",
+      "c.malloc.free",
+      "c.malloc.realloc",
+      "c.malloc.Header.get",
+      "c.malloc.Header.set",
+      "c.malloc.malloc",
+      "c.malloc.nomem",
+      "heap.SmpAllocator.alloc",
+      "heap.SmpAllocator.free",
+      "heap.SmpAllocator.remap",
+      "math.cast__func_850",
+      "mem.Alignment.toByteUnits",
+      "atomic.Mutex.tryLock",
+      "debug.assert",
+      "heap.PageAllocator.map",
+      "heap.PageAllocator.realloc",
+      "heap.PageAllocator.unmap",
+      "heap.SmpAllocator.Thread.lock",
+      "heap.SmpAllocator.Thread.unlock",
+      "heap.SmpAllocator.getCpuCount",
+      "heap.SmpAllocator.sizeClassIndex",
+      "heap.SmpAllocator.slotSize",
+      "mem.Alignment.fromByteUnits",
+      "Thread.getCpuCount",
+      "atomic.Mutex.unlock",
+      "math.isPowerOfTwo__func_73",
+      "mem.alignForward__func_88",
+      "mem.alignPointer__func_717",
+      "posix.mmap",
+      "posix.mremap",
+      "posix.munmap",
+      "Thread.PosixThreadImpl.getCpuCount",
+      "c.errno__func_298",
+      "mem.alignBackward__func_70",
+      "mem.alignPointerOffset__func_718",
+      "mem.isValidAlignGeneric__func_74",
+      "posix.unexpectedErrno",
+      "Thread.LinuxThreadImpl.getCpuCount",
+      "mem.isValidAlign",
+      "os.linux.CPU_COUNT",
+      "posix.sched_getaffinity"
+     ],
+     "std_functions": [
+      "Thread.LinuxThreadImpl.getCpuCount",
+      "Thread.PosixThreadImpl.getCpuCount",
+      "Thread.getCpuCount",
+      "atomic.Mutex.tryLock",
+      "atomic.Mutex.unlock",
+      "c.errno__func_298",
+      "c.malloc.Header.get",
+      "c.malloc.Header.set",
+      "c.malloc.free",
+      "c.malloc.malloc",
+      "c.malloc.nomem",
+      "c.malloc.realloc",
+      "debug.assert",
+      "heap.PageAllocator.map",
+      "heap.PageAllocator.realloc",
+      "heap.PageAllocator.unmap",
+      "heap.SmpAllocator.Thread.lock",
+      "heap.SmpAllocator.Thread.unlock",
+      "heap.SmpAllocator.alloc",
+      "heap.SmpAllocator.free",
+      "heap.SmpAllocator.getCpuCount",
+      "heap.SmpAllocator.remap",
+      "heap.SmpAllocator.sizeClassIndex",
+      "heap.SmpAllocator.slotSize",
+      "math.cast__func_850",
+      "math.isPowerOfTwo__func_73",
+      "mem.Alignment.fromByteUnits",
+      "mem.Alignment.toByteUnits",
+      "mem.alignBackward__func_70",
+      "mem.alignForward__func_88",
+      "mem.alignPointerOffset__func_718",
+      "mem.alignPointer__func_717",
+      "mem.isValidAlign",
+      "mem.isValidAlignGeneric__func_74",
+      "os.linux.CPU_COUNT",
+      "posix.mmap",
+      "posix.mremap",
+      "posix.munmap",
+      "posix.sched_getaffinity",
+      "posix.unexpectedErrno"
+     ],
      "unexported_callees": [
-      "debug.FullPanic((function 'defaultPanic')).incorrectAlignment"
+      "debug.FullPanic((function 'defaultPanic')).castToNull",
+      "debug.FullPanic((function 'defaultPanic')).copyLenMismatch",
+      "debug.FullPanic((function 'defaultPanic')).divideByZero",
+      "debug.FullPanic((function 'defaultPanic')).incorrectAlignment",
+      "debug.FullPanic((function 'defaultPanic')).memcpyAlias",
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+      "debug.FullPanic((function 'defaultPanic')).reachedUnreachable",
+      "debug.FullPanic((function 'defaultPanic')).startGreaterThanEnd",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
      ]
     },
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "AIR_DECODE": 2,
-      "PREREQUISITE_SKIPPED": 2
+      "CALLEE_BLOCKED": 5,
+      "CALLEE_EXTERN_UNBOUND": 8,
+      "CONSTANT_FAILURE": 5,
+      "INSTRUCTION_FAILURE": 1,
+      "PROGRAM_FAILURE": 11
      },
      "diagnostics": [
       {
-       "code": "AIR_DECODE",
-       "phase": "decode",
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
        "category": "validation_failure",
-       "function": "malloc_vec.entry",
-       "message": "malloc_vec.entry: constant of unsupported type Air2Lean.Ty.other \"fn (?*anyopaque) callconv(.c) void\""
+       "function": "atomic.Mutex.unlock",
+       "message": "atomic.Mutex.unlock: near line 2: an `unordered` load of a type other than an integer, a packed struct or a pointer is outside the subset"
       },
       {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "normalize",
-       "category": "skipped_prerequisite",
-       "function": "malloc_vec.entry",
-       "message": "not inspected: prerequisite failed"
+       "code": "CONSTANT_FAILURE",
+       "phase": "check",
+       "category": "unsupported_semantics",
+       "function": "zigc:c.malloc.malloc",
+       "message": "zigc:c.malloc.malloc: inst 11: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
       },
       {
-       "code": "AIR_DECODE",
-       "phase": "decode",
+       "code": "CONSTANT_FAILURE",
+       "phase": "check",
+       "category": "unsupported_semantics",
+       "function": "zigc:c.malloc.realloc",
+       "message": "zigc:c.malloc.realloc: inst 37: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
+      },
+      {
+       "code": "CONSTANT_FAILURE",
+       "phase": "check",
+       "category": "unsupported_semantics",
+       "function": "zigc:c.malloc.realloc",
+       "message": "zigc:c.malloc.realloc: inst 55: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
+      },
+      {
+       "code": "CONSTANT_FAILURE",
+       "phase": "check",
+       "category": "unsupported_semantics",
+       "function": "zigc:c.malloc.realloc",
+       "message": "zigc:c.malloc.realloc: inst 112: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
+      },
+      {
+       "code": "CONSTANT_FAILURE",
+       "phase": "check",
+       "category": "unsupported_semantics",
+       "function": "zigc:c.malloc.free",
+       "message": "zigc:c.malloc.free: inst 18: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "c.errno__anon_9d61af0f3ff7",
+       "message": "c.errno__anon_9d61af0f3ff7: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "posix.mmap",
+       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function 'mmap' (library 'c') has no definition in the program (an `export fn mmap` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:mmap' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "posix.mmap",
+       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "posix.mremap",
+       "message": "posix.mremap: CALLEE_EXTERN_UNBOUND: extern function 'mremap' (library 'c') is variadic, which is outside the subset (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "posix.mremap",
+       "message": "posix.mremap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "posix.munmap",
+       "message": "posix.munmap: CALLEE_EXTERN_UNBOUND: extern function 'munmap' (library 'c') has no definition in the program (an `export fn munmap` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:munmap' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "posix.sched_getaffinity",
+       "message": "posix.sched_getaffinity: CALLEE_EXTERN_UNBOUND: extern function 'sched_getaffinity' (library 'c') has no definition in the program (an `export fn sched_getaffinity` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:sched_getaffinity' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "zigc:c.malloc.nomem",
+       "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_BLOCKED",
+       "phase": "program",
        "category": "validation_failure",
-       "function": "malloc_vec.vec_push",
-       "message": "malloc_vec.vec_push: constant of unsupported type Air2Lean.Ty.other \"fn (?*anyopaque, usize) callconv(.c) ?*anyopaque\""
+       "function": "heap.SmpAllocator.Thread.unlock",
+       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
       },
       {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "normalize",
-       "category": "skipped_prerequisite",
-       "function": "malloc_vec.vec_push",
-       "message": "not inspected: prerequisite failed"
+       "code": "CALLEE_BLOCKED",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "heap.SmpAllocator.Thread.unlock",
+       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
+      },
+      {
+       "code": "CALLEE_BLOCKED",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "heap.SmpAllocator.Thread.unlock",
+       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
+      },
+      {
+       "code": "CALLEE_BLOCKED",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "zigc:c.malloc.realloc",
+       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
+      },
+      {
+       "code": "CALLEE_BLOCKED",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "zigc:c.malloc.realloc",
+       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.mmap",
+       "message": "posix.mmap: translated function conflicts with built-in std model 'posix.mmap' (narrow the example's `filter`, docs/std-models.md)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.mremap",
+       "message": "posix.mremap: translated function conflicts with built-in std model 'posix.mremap' (narrow the example's `filter`, docs/std-models.md)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.munmap",
+       "message": "posix.munmap: translated function conflicts with built-in std model 'posix.munmap' (narrow the example's `filter`, docs/std-models.md)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c.errno__anon_9d61af0f3ff7",
+       "message": "c.errno__anon_9d61af0f3ff7: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.mmap",
+       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function 'mmap' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.mmap",
+       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.mremap",
+       "message": "posix.mremap: CALLEE_EXTERN_UNBOUND: extern function 'mremap' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.mremap",
+       "message": "posix.mremap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.munmap",
+       "message": "posix.munmap: CALLEE_EXTERN_UNBOUND: extern function 'munmap' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "posix.sched_getaffinity",
+       "message": "posix.sched_getaffinity: CALLEE_EXTERN_UNBOUND: extern function 'sched_getaffinity' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "zigc:c.malloc.nomem",
+       "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
-     "diagnostic_count": 4
+     "diagnostic_count": 30
     }
    },
    "c_defined_functions": [
@@ -1666,11 +2517,11 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": [
-     "__ctype_get_mb_cur_max",
      "free",
      "realloc"
     ]
-   }
+   },
+   "gates": []
   },
   "memcpy_loops": {
    "source_sha256": "5f4a5774268ccba0a8297aa5818af8e30dd116161790b54a533973d074066f91",
@@ -1690,7 +2541,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 488,
+     "lines": 496,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -1701,132 +2552,25 @@
     "air_export": {
      "status": "ok",
      "functions": 4,
+     "filter": [
+      "c_memcpy_loops.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
-      "debug.FullPanic((function 'defaultPanic')).outOfBounds"
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
      ]
     },
     "air2lean": {
-     "status": "rejected",
-     "codes": {
-      "CALLEE_BLOCKED": 4,
-      "INSTRUCTION_FAILURE": 12
-     },
-     "diagnostics": [
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.entry",
-       "message": "memcpy_loops.entry: near line 8: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.entry",
-       "message": "memcpy_loops.entry: near line 14: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.entry",
-       "message": "memcpy_loops.entry: near line 14: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.entry",
-       "message": "memcpy_loops.entry: near line 15: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.entry",
-       "message": "memcpy_loops.entry: near line 15: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.entry",
-       "message": "memcpy_loops.entry: near line 16: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.entry",
-       "message": "memcpy_loops.entry: near line 16: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.my_memcpy",
-       "message": "memcpy_loops.my_memcpy: near line 8: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.my_memcpy",
-       "message": "memcpy_loops.my_memcpy: near line 10: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.my_memmove",
-       "message": "memcpy_loops.my_memmove: near line 8: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.my_memmove",
-       "message": "memcpy_loops.my_memmove: near line 10: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "memcpy_loops.my_memset",
-       "message": "memcpy_loops.my_memset: near line 8: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "memcpy_loops.entry",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "memcpy_loops.entry",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "memcpy_loops.entry",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "memcpy_loops.entry",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      }
-     ],
-     "diagnostic_count": 16
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 489
     }
    },
    "c_defined_functions": [
@@ -1842,7 +2586,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "ptr_arith": {
    "source_sha256": "528b0861626594e860c1196dc63fb24ceff7c0cc7abc34b1455811358065c1f2",
@@ -1861,7 +2606,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 392,
+     "lines": 399,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -1872,10 +2617,15 @@
     "air_export": {
      "status": "ok",
      "functions": 2,
+     "filter": [
+      "c_ptr_arith.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).exactDivisionRemainder",
-      "debug.FullPanic((function 'defaultPanic')).outOfBounds"
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
      ]
     },
     "air2lean": {
@@ -1886,7 +2636,7 @@
     },
     "lean": {
      "status": "guard_failed",
-     "log": "$REPO/.scratch/heavy2/ptr_arith/Check.lean:202:0: error: Expression\n  successful (StateT.run' (entry 0#32 0#32) mem0) == some 94#32\ndid not evaluate to `true`\n$REPO/.scratch/heavy2/ptr_arith/Check.lean:203:0: error: Expression\n  successful (StateT.run' (entry 1#32 2#32) mem0) == some 129#32\ndid not evaluate to `true`\n$REPO/.scratch/heavy2/ptr_arith/Check.lean:204:0: error: Expression\n  successful (StateT.run' (entry 4294967295#32 7#32) mem0) == some 189#32\ndid not evaluate to `true`\n$REPO/.scratch/heavy2/ptr_arith/Check.lean:205:0: error: Expression\n  successful (StateT.run' (entry 305419896#32 2863311530#32) mem0) == some 2958755158#32\ndid not evaluate to `true`\n"
+     "log": "$WORK/ptr_arith/Check.lean:227:0: error: Expression\n  successful (StateT.run' (entry 0#32 0#32) (mem0 Zig.Placement.fresh)) == some 94#32\ndid not evaluate to `true`\n$WORK/ptr_arith/Check.lean:228:0: error: Expression\n  successful (StateT.run' (entry 1#32 2#32) (mem0 Zig.Placement.fresh)) == some 129#32\ndid not evaluate to `true`\n$WORK/ptr_arith/Check.lean:229:0: error: Expression\n  successful (StateT.run' (entry 4294967295#32 7#32) (mem0 Zig.Placement.fresh)) == some 189#32\ndid not evaluate to `true`\n$WORK/ptr_arith/Check.lean:230:0: error: Expression\n  successful (StateT.run' (entry 305419896#32 2863311530#32) (mem0 Zig.Placement.fresh)) == some 2958755158#32\ndid not evaluate to `true`\n"
     }
    },
    "c_defined_functions": [
@@ -1900,7 +2650,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "ptr_int_casts": {
    "source_sha256": "2532afa6dccc46597700069b132549921b0287cd502913fca5b00f2011512cd7",
@@ -1919,7 +2670,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 516,
+     "lines": 524,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -1930,35 +2681,26 @@
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_ptr_int_casts.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).incorrectAlignment",
-      "debug.FullPanic((function 'defaultPanic')).outOfBounds"
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
      ]
     },
     "air2lean": {
-     "status": "rejected",
-     "codes": {
-      "PREREQUISITE_SKIPPED": 1,
-      "STRUCTURE_FAILURE": 1
-     },
-     "diagnostics": [
-      {
-       "code": "STRUCTURE_FAILURE",
-       "phase": "check",
-       "category": "malformed_input",
-       "function": "ptr_int_casts.entry",
-       "message": "ptr_int_casts.entry: global has no initial value"
-      },
-      {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "check",
-       "category": "skipped_prerequisite",
-       "function": "ptr_int_casts.entry",
-       "message": "not inspected: prerequisite failed"
-      }
-     ],
-     "diagnostic_count": 2
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 158
     }
    },
    "c_defined_functions": [
@@ -1971,7 +2713,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "recursion": {
    "source_sha256": "7af1244ef43f2cf919f175036f4c88ed2b9035d85fc01bb9f3d7865bc68b1b2f",
@@ -1990,7 +2733,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 380,
+     "lines": 387,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -2001,6 +2744,10 @@
     "air_export": {
      "status": "ok",
      "functions": 5,
+     "filter": [
+      "c_recursion.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).divideByZero"
@@ -2014,7 +2761,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 187
+     "gen_lines": 195
     }
    },
    "c_defined_functions": [
@@ -2031,7 +2778,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "ring_buffer": {
    "source_sha256": "3e08cc7a2e5481109f649474a973c774dae47b4815f9b0d747bf8b9cb09e03ab",
@@ -2051,19 +2799,36 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 441,
+     "lines": 448,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
     },
     "zig_native": {
-     "status": "compile_error",
-     "log": "ring_buffer_native.zig:26:9: error: expected type '[8]c_uint', found 'c_uint'\n    ] = v;\n        ^\nreferenced by:\n    entry: ring_buffer_native.zig:66:34\n    test.c_frontend_native: ring_buffer_native.zig:445:56\nring_buffer_native.zig:35:21: error: expected type 'c_uint', found '[8]c_uint'\n    out.* = r.*.data[\n            ~~~~~~~~^\n"
+     "status": "ok"
     },
     "air_export": {
-     "status": "failed",
-     "files": 1,
-     "log": "...:23:18\n        %120 = load(%109) node_offset:23:13 to :23:24\n        %121 = typeof(%120) node_offset:23:13 to :23:24\n        %122 = as_node(%121, @one) node_offset:23:23 to :23:24\n        %123 = addwrap(%120, %122) node_offset:23:13 to :23:24\n        %124 = store_node(%109, %123) node_offset:23:13 to :23:24\n        %125 = dbg_stmt(12, 13)\n        %126 = extended(restore_err_ret_index(%104.none) node_offset:24:24 to :24:27\n        %127 = break(%104, %114)\n      }) node_offset:20:10 to :20:10\n      %128 = decl_val(\"CAP\") token_offset:25:15 to :25:18\n      %129 = as_node(@c_uint_type, @one) node_offset:25:34 to :25:35\n      %130 = subwrap(%128, %129) node_offset:25:15 to :25:36\n      %131 = bit_and(%104, %130) node_offset:25:12 to :25:12\n      %132 = dbg_stmt(7, 13)\n    > %133 = elem_ptr_node(%103, %131) node_offset:19:5 to :19:5\n      %134 = load(%73) node_offset:26:9 to :26:10\n      %135 = store_node(%133, %134) node_offset:26:7 to :26:10\n      %136 = dbg_stmt(15, 5)\n      %137 = decl_val(\"true\") token_offset:27:12 to :27:19\n      %138 = cmp_neq(%137, @zero) node_offset:27:12 to :27:24\n      %139 = restore_err_ret_index_unconditional(.none) node_offset:27:5 to :27:24\n      %140 = dbg_stmt(15, 5)\n      %141 = ret_node(%138) node_offset:27:5 to :27:24\n    For full context, use the command\n      $AIR2LEAN_ZIG_AIR/bin/zig-unlocked ast-check -t ring_buffer.zig\n\n\nthread 51149372 panic: reached unreachable code\nCannot print stack trace: stack tracing is disabled\n"
+     "status": "ok",
+     "functions": 3,
+     "filter": [
+      "c_ring_buffer.",
+      "zig.c_translation."
+     ],
+     "std_functions": [],
+     "unexported_callees": [
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
+     ]
+    },
+    "air2lean": {
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 453
     }
    },
    "c_defined_functions": [
@@ -2080,7 +2845,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "setjmp_longjmp": {
    "source_sha256": "b691a51feed68a938ff1bc2470a317e84b011958ed9d89f8e27054c439925dfd",
@@ -2099,7 +2865,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 405,
+     "lines": 415,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": [
@@ -2109,11 +2875,15 @@
     },
     "zig_native": {
      "status": "mismatch",
-     "log": "1/1 setjmp_longjmp_native.test.c_frontend_native...expected 1006, found 1000\nFAIL (TestExpectedEqual)\n0 passed; 0 skipped; 1 failed.\nerror: the following test command failed with exit code 1:\n$HOME/.cache/zig/o/2c1c181cc931d5da20df4ad58a98d1c5/test --seed=0xe5665fa7\n"
+     "log": "1/1 c_setjmp_longjmp_native.test.c_frontend_native...expected 1006, found 1000\nFAIL (TestExpectedEqual)\n0 passed; 0 skipped; 1 failed.\nerror: the following test command failed with exit code 1:\n$HOME/.cache/zig/o/4f83c4a92aaa34d577d301943101e513/test --seed=0xb025078c\n"
     },
     "air_export": {
      "status": "ok",
      "functions": 2,
+     "filter": [
+      "c_setjmp_longjmp.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).noreturnReturned"
@@ -2122,40 +2892,56 @@
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "AIR_DECODE": 2,
-      "PREREQUISITE_SKIPPED": 2
+      "CALLEE_BLOCKED": 1,
+      "CALLEE_EXTERN_UNBOUND": 2,
+      "INSTRUCTION_FAILURE": 2,
+      "PROGRAM_FAILURE": 1
      },
      "diagnostics": [
       {
-       "code": "AIR_DECODE",
-       "phase": "decode",
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
        "category": "validation_failure",
-       "function": "setjmp_longjmp.check",
-       "message": "setjmp_longjmp.check: constant of unsupported type Air2Lean.Ty.other \"fn ([*c]setjmp_longjmp.struct___jmp_buf_tag, c_int) callconv(.c) noreturn\""
+       "function": "c_setjmp_longjmp.check",
+       "message": "c_setjmp_longjmp.check: near line 5: a call to the noreturn extern function 'longjmp' is outside the subset (docs/air-json.md \u00a7Extern calls)"
       },
       {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "normalize",
-       "category": "skipped_prerequisite",
-       "function": "setjmp_longjmp.check",
-       "message": "not inspected: prerequisite failed"
-      },
-      {
-       "code": "AIR_DECODE",
-       "phase": "decode",
+       "code": "INSTRUCTION_FAILURE",
+       "phase": "check",
        "category": "validation_failure",
-       "function": "setjmp_longjmp.entry",
-       "message": "setjmp_longjmp.entry: constant of unsupported type Air2Lean.Ty.other \"fn ([*c]setjmp_longjmp.struct___jmp_buf_tag) callconv(.c) c_int\""
+       "function": "c_setjmp_longjmp.check",
+       "message": "c_setjmp_longjmp.check: near line 5: noreturn callee 'debug.FullPanic((function 'defaultPanic')).noreturnReturned' is not a known panic-handler function (docs/generated-code.md \u00a7Panics)"
       },
       {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "normalize",
-       "category": "skipped_prerequisite",
-       "function": "setjmp_longjmp.entry",
-       "message": "not inspected: prerequisite failed"
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "c_setjmp_longjmp.check",
+       "message": "c_setjmp_longjmp.check: CALLEE_EXTERN_UNBOUND: extern function 'longjmp' has no definition in the program (an `export fn longjmp` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:longjmp' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "c_setjmp_longjmp.entry",
+       "message": "c_setjmp_longjmp.entry: CALLEE_EXTERN_UNBOUND: extern function 'setjmp' has no definition in the program (an `export fn setjmp` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:setjmp' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "CALLEE_BLOCKED",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c_setjmp_longjmp.entry",
+       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c_setjmp_longjmp.entry",
+       "message": "c_setjmp_longjmp.entry: CALLEE_EXTERN_UNBOUND: extern function 'setjmp' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
-     "diagnostic_count": 4
+     "diagnostic_count": 6
     }
    },
    "c_defined_functions": [
@@ -2175,7 +2961,17 @@
      "longjmp",
      "setjmp"
     ]
-   }
+   },
+   "gates": [
+    {
+     "id": "LIBC-SETJMP",
+     "evidence": "longjmp, setjmp"
+    },
+    {
+     "id": "NATIVE-DIVERGENCE",
+     "evidence": "mismatch"
+    }
+   ]
   },
   "signed_ops": {
    "source_sha256": "d7e8af49e11fa622ebbbb1e14b0a534cd528ec99b37ca7e561bbeb87a4daefee",
@@ -2194,7 +2990,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 384,
+     "lines": 391,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -2204,46 +3000,31 @@
     },
     "air_export": {
      "status": "ok",
-     "functions": 3,
+     "functions": 4,
+     "filter": [
+      "c_signed_ops.",
+      "zig.c_translation.",
+      "debug.assert"
+     ],
      "std_functions": [
-      "zig.c_translation.helpers.signedRemainder__anon_1146"
+      "debug.assert",
+      "zig.c_translation.helpers.signedRemainder__func_686"
      ],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).divideByZero",
       "debug.FullPanic((function 'defaultPanic')).integerOverflow",
-      "debug.assert"
+      "debug.FullPanic((function 'defaultPanic')).reachedUnreachable"
      ]
     },
     "air2lean": {
-     "status": "rejected",
-     "codes": {
-      "CALLEE_MISSING": 2,
-      "PROGRAM_FAILURE": 1
-     },
-     "diagnostics": [
-      {
-       "code": "CALLEE_MISSING",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "zig.c_translation.helpers.signedRemainder__anon_1",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "CALLEE_MISSING",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "zig.c_translation.helpers.signedRemainder__anon_1",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": null,
-       "message": "zig.c_translation.helpers.signedRemainder__anon_1: the callee 'debug.assert' has no AIR file and no model (add its name to the example's `filter` file, docs/std-models.md)"
-      }
-     ],
-     "diagnostic_count": 3
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 233
     }
    },
    "c_defined_functions": [
@@ -2257,7 +3038,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "sort_callback": {
    "source_sha256": "88b360c03c85aed2621c7a7d88e50e162320007ab08028730b17cc7bbc3cd111",
@@ -2278,18 +3060,22 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 450,
+     "lines": 458,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
     },
     "zig_native": {
      "status": "runtime_error",
-     "log": "1/1 sort_callback_native.test.c_frontend_native...thread 51152718 panic: integer overflow\n$REPO/.scratch/heavy/sort_callback/sort_callback_native.zig:72:32: 0x10271f097 in by_value (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n$REPO/.scratch/heavy/sort_callback/sort_callback_native.zig:57:50: 0x1026e0dd3 in isort (test)\n            while ((j > @as(usize, 0)) and (cmp.?(@ptrCast(@alignCast(b + ((j -% @as(usize, 1)) *% size))), @ptrCast(@alignCast(b + (j *% size)))) > @as(c_int, 0))) : (j -%= 1) {\n                                                 ^\n$HOME/.cache/air2lean/host-0.16.0/lib/compiler/test_runner.zig:291:25: 0x10271fca3 in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x18bc6fe7f in start (/usr/lib/dyld)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/e3b87d06e8052d9ef4d921354089aa53/test --seed=0xe293cd1c\n"
+     "log": "1/1 c_sort_callback_native.test.c_frontend_native...thread 29681 panic: integer overflow\n$WORK/sort_callback/c_sort_callback_native.zig:72:32: 0x107435d in by_value (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n$WORK/sort_callback/c_sort_callback_native.zig:57:50: 0x101c6c3 in isort (test)\n            while ((j > @as(usize, 0)) and (cmp.?(@ptrCast(@alignCast(b + ((j -% @as(usize, 1)) *% size))), @ptrCast(@alignCast(b + (j *% size)))) > @as(c_int, 0))) : (j -%= 1) {\n                                                 ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x10752e9 in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x79ff1042a600 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x79ff1042a717 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x101be74 in _start (???)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/8d95cb8141a04e8622a746a33fb7e0c6/test --seed=0x776283a0\n"
     },
     "air_export": {
      "status": "ok",
      "functions": 4,
+     "filter": [
+      "c_sort_callback.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).incorrectAlignment",
@@ -2298,63 +3084,10 @@
      ]
     },
     "air2lean": {
-     "status": "rejected",
-     "codes": {
-      "CALLEE_BLOCKED": 1,
-      "INSTRUCTION_FAILURE": 6
-     },
-     "diagnostics": [
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "sort_callback.by_value",
-       "message": "sort_callback.by_value: near line 6: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "sort_callback.by_value",
-       "message": "sort_callback.by_value: near line 8: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "sort_callback.entry",
-       "message": "sort_callback.entry: near line 15: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "sort_callback.isort",
-       "message": "sort_callback.isort: near line 10: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "sort_callback.isort",
-       "message": "sort_callback.isort: near line 18: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "sort_callback.isort",
-       "message": "sort_callback.isort: near line 18: a pointer cast has unresolved or cyclic symbolic storage provenance"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "sort_callback.entry",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      }
-     ],
-     "diagnostic_count": 7
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
     }
    },
    "c_defined_functions": [
@@ -2370,7 +3103,13 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": [
+    {
+     "id": "NATIVE-DIVERGENCE",
+     "evidence": "runtime_error"
+    }
+   ]
   },
   "static_locals": {
    "source_sha256": "7118fbe1f6e8daeeeca5fa585c95d63413eaa7a16a3ecb84d992cd683f827680",
@@ -2389,7 +3128,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 400,
+     "lines": 407,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -2400,6 +3139,10 @@
     "air_export": {
      "status": "ok",
      "functions": 2,
+     "filter": [
+      "c_static_locals.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).outOfBounds"
@@ -2413,7 +3156,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 160
+     "gen_lines": 165
     }
    },
    "c_defined_functions": [
@@ -2427,7 +3170,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "string_literals": {
    "source_sha256": "0801e0291b9d9a0c2fe647fa3e8f0fef3c6f62e9bffedbeb1a0e800a5ce43925",
@@ -2446,7 +3190,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 384,
+     "lines": 391,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -2457,6 +3201,10 @@
     "air_export": {
      "status": "ok",
      "functions": 2,
+     "filter": [
+      "c_string_literals.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).outOfBounds"
@@ -2470,7 +3218,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 153
+     "gen_lines": 158
     }
    },
    "c_defined_functions": [
@@ -2484,7 +3232,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "strings_loops": {
    "source_sha256": "29b465a9b6a369815b0efe052d340d085a319b6f95b6fb5080a808875f96b574",
@@ -2504,7 +3253,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 442,
+     "lines": 449,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -2515,10 +3264,15 @@
     "air_export": {
      "status": "ok",
      "functions": 5,
+     "filter": [
+      "c_strings_loops.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).exactDivisionRemainder",
-      "debug.FullPanic((function 'defaultPanic')).outOfBounds"
+      "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
      ]
     },
     "air2lean": {
@@ -2529,7 +3283,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 422
+     "gen_lines": 548
     }
    },
    "c_defined_functions": [
@@ -2546,7 +3300,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "struct_layout": {
    "source_sha256": "56f4e4ff826ee5bb598c624627473edd4098c8b4e35dd2c7b7e2e763d5f40132",
@@ -2565,19 +3320,35 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 535,
+     "lines": 543,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
     },
     "zig_native": {
-     "status": "compile_error",
-     "log": "struct_layout_native.zig:42:77: error: no member named 'a' in '[2]struct_layout_native.struct_inner'\n    return (((@as(u32, @bitCast(@as(c_int, @as(c_int, o.*.in[@as(c_int, 0)].a)))) +% o.*.in[@as(c_int, 0)].b) +% @as(u32, @bitCast(@as(c_int, @as(c_int, o.*.in[@as(c_int, 1)].c))))) +% @as(u32, @truncate(o.*.wide))) +% @as(u32, o.*.tag);\n                                                                            ^\nreferenced by:\n    entry: struct_layout_native.zig:74:18\n    test.c_frontend_native: struct_layout_native.zig:539:58\n"
+     "status": "ok"
     },
     "air_export": {
-     "status": "failed",
-     "files": 1,
-     "log": "...6) node_offset:42:154 to :42:177\n      %148 = as_node(@c_int_type, %147) node_offset:42:143 to :42:178\n      %149 = bitcast(@u32_type, %148) node_offset:42:123 to :42:180\n      %150 = as_node(@u32_type, %149) node_offset:42:123 to :42:180\n      %151 = addwrap(%137, %150) node_offset:42:14 to :42:181\n      %152 = load(%110) node_offset:42:205 to :42:206\n      %153 = validate_deref(%152) node_offset:42:205 to :42:208\n      %154 = dbg_stmt(4, 208)\n      %155 = field_ptr_load(%152, \"wide\") node_offset:42:205 to :42:213\n      %156 = dbg_stmt(4, 195)\n      %157 = truncate(@u32_type, %155) node_offset:42:195 to :42:214\n      %158 = as_node(@u32_type, %157) node_offset:42:195 to :42:214\n      %159 = addwrap(%151, %158) node_offset:42:13 to :42:215\n      %160 = load(%110) node_offset:42:229 to :42:230\n      %161 = validate_deref(%160) node_offset:42:229 to :42:232\n      %162 = dbg_stmt(4, 232)\n      %163 = field_ptr_load(%160, \"tag\") node_offset:42:229 to :42:236\n      %164 = as_node(@u32_type, %163) node_offset:42:229 to :42:236\n      %165 = addwrap(%159, %164) node_offset:42:12 to :42:237\n      %166 = restore_err_ret_index_unconditional(.none) node_offset:42:5 to :42:237\n      %167 = dbg_stmt(4, 5)\n      %168 = ret_node(%165) node_offset:42:5 to :42:237\n    For full context, use the command\n      $AIR2LEAN_ZIG_AIR/bin/zig-unlocked ast-check -t struct_layout.zig\n\n\nthread 51157014 panic: reached unreachable code\nCannot print stack trace: stack tracing is disabled\n"
+     "status": "ok",
+     "functions": 2,
+     "filter": [
+      "c_struct_layout.",
+      "zig.c_translation."
+     ],
+     "std_functions": [],
+     "unexported_callees": [
+      "debug.FullPanic((function 'defaultPanic')).unwrapNull"
+     ]
+    },
+    "air2lean": {
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 204
     }
    },
    "c_defined_functions": [
@@ -2594,7 +3365,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "switch_fallthrough": {
    "source_sha256": "c6379c3ca86b545f7c0fddaca216f5ba4e6c0298ab69fbdad57b424d83101e9e",
@@ -2613,7 +3385,7 @@
     },
     "translate_c": {
      "status": "demoted",
-     "lines": 400,
+     "lines": 408,
      "warnings": [
       "switch_fallthrough.c:15:17: unable to translate function, demoted to extern",
       "switch_fallthrough.c:21:5: TODO complex switch"
@@ -2625,11 +3397,15 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: undefined symbol: _duff_sum\n    note: referenced by $HOME/.cache/zig/o/4bd92c9d23e9ce06f661a9d33e81b755/test_zcu.o:_switch_fallthrough_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/4bd92c9d23e9ce06f661a9d33e81b755/test_zcu.o:_switch_fallthrough_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/4bd92c9d23e9ce06f661a9d33e81b755/test_zcu.o:_switch_fallthrough_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/4bd92c9d23e9ce06f661a9d33e81b755/test_zcu.o:_switch_fallthrough_native.test.c_frontend_native\n"
+     "log": "error: ld.lld: undefined symbol: duff_sum\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/b56b24dcf9a6002df95efda38d153637/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/b56b24dcf9a6002df95efda38d153637/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/b56b24dcf9a6002df95efda38d153637/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced 2 more times\n"
     },
     "air_export": {
      "status": "ok",
      "functions": 2,
+     "filter": [
+      "c_switch_fallthrough.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).outOfBounds"
@@ -2638,23 +3414,23 @@
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "AIR_DECODE": 1,
-      "PREREQUISITE_SKIPPED": 1
+      "CALLEE_EXTERN_UNBOUND": 1,
+      "PROGRAM_FAILURE": 1
      },
      "diagnostics": [
       {
-       "code": "AIR_DECODE",
-       "phase": "decode",
-       "category": "validation_failure",
-       "function": "switch_fallthrough.entry",
-       "message": "switch_fallthrough.entry: constant of unsupported type Air2Lean.Ty.other \"fn ([*c]const u8, c_uint) callconv(.c) c_uint\""
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "c_switch_fallthrough.entry",
+       "message": "c_switch_fallthrough.entry: CALLEE_EXTERN_UNBOUND: extern function 'duff_sum' has no definition in the program (an `export fn duff_sum` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:duff_sum' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
       },
       {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "normalize",
-       "category": "skipped_prerequisite",
-       "function": "switch_fallthrough.entry",
-       "message": "not inspected: prerequisite failed"
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c_switch_fallthrough.entry",
+       "message": "c_switch_fallthrough.entry: CALLEE_EXTERN_UNBOUND: extern function 'duff_sum' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
      "diagnostic_count": 2
@@ -2677,7 +3453,13 @@
      "duff_sum"
     ],
     "extern_calls": []
-   }
+   },
+   "gates": [
+    {
+     "id": "TC-COMPLEX-SWITCH",
+     "evidence": "switch_fallthrough.c:21:5: TODO complex switch"
+    }
+   ]
   },
   "switch_simple": {
    "source_sha256": "cf4878674ab930e85bee7f083aa7f3f72194735e9c738a92e67b37be5f0074a9",
@@ -2696,7 +3478,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 383,
+     "lines": 389,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -2707,6 +3489,10 @@
     "air_export": {
      "status": "ok",
      "functions": 2,
+     "filter": [
+      "c_switch_simple.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": []
     },
@@ -2718,7 +3504,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 72
+     "gen_lines": 76
     }
    },
    "c_defined_functions": [
@@ -2732,7 +3518,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "unions": {
    "source_sha256": "5daf23455dbb89bd2c18c577c2a94cad0dfc29478dabcf4f5f9d8cb6814bcd5a",
@@ -2751,7 +3538,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 404,
+     "lines": 411,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -2762,6 +3549,10 @@
     "air_export": {
      "status": "ok",
      "functions": 2,
+     "filter": [
+      "c_unions.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": []
     },
@@ -2773,7 +3564,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 162
+     "gen_lines": 166
     }
    },
    "c_defined_functions": [
@@ -2789,7 +3580,8 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   },
   "varargs_sum": {
    "source_sha256": "7c1772146f96a66f82c8fb22d7f9a7549f01c068ab57ab570ff30f62b77eb42a",
@@ -2808,7 +3600,7 @@
     },
     "translate_c": {
      "status": "demoted",
-     "lines": 375,
+     "lines": 388,
      "warnings": [
       "varargs_sum.c:4:17: TODO unable to translate variadic function, demoted to extern"
      ],
@@ -2819,37 +3611,55 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: undefined symbol: _sum\n    note: referenced by $HOME/.cache/zig/o/d45b1179d2de689705c7f09afe079e83/test_zcu.o:_varargs_sum_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/d45b1179d2de689705c7f09afe079e83/test_zcu.o:_varargs_sum_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/d45b1179d2de689705c7f09afe079e83/test_zcu.o:_varargs_sum_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/d45b1179d2de689705c7f09afe079e83/test_zcu.o:_varargs_sum_native.test.c_frontend_native\n    note: referenced 8 more times\n"
+     "log": "error: ld.lld: undefined symbol: sum\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/b07b04787d31d2d8a7cb9afcd529f8fc/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/b07b04787d31d2d8a7cb9afcd529f8fc/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/b07b04787d31d2d8a7cb9afcd529f8fc/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced 12 more times\n"
     },
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_varargs_sum.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": []
     },
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "AIR_DECODE": 1,
-      "PREREQUISITE_SKIPPED": 1
+      "CALLEE_EXTERN_UNBOUND": 1,
+      "PROGRAM_FAILURE": 3
      },
      "diagnostics": [
       {
-       "code": "AIR_DECODE",
-       "phase": "decode",
-       "category": "validation_failure",
-       "function": "varargs_sum.entry",
-       "message": "varargs_sum.entry: constant of unsupported type Air2Lean.Ty.other \"fn (c_int, ...) callconv(.c) c_uint\""
+       "code": "CALLEE_EXTERN_UNBOUND",
+       "phase": "program",
+       "category": "unsupported_semantics",
+       "function": "c_varargs_sum.entry",
+       "message": "c_varargs_sum.entry: CALLEE_EXTERN_UNBOUND: extern function 'sum' is variadic, which is outside the subset (docs/air-json.md \u00a7Extern calls)"
       },
       {
-       "code": "PREREQUISITE_SKIPPED",
-       "phase": "normalize",
-       "category": "skipped_prerequisite",
-       "function": "varargs_sum.entry",
-       "message": "not inspected: prerequisite failed"
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c_varargs_sum.entry",
+       "message": "c_varargs_sum.entry: CALLEE_EXTERN_UNBOUND: extern function 'sum' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c_varargs_sum.entry",
+       "message": "c_varargs_sum.entry: CALLEE_EXTERN_UNBOUND: extern function 'sum' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
+      },
+      {
+       "code": "PROGRAM_FAILURE",
+       "phase": "program",
+       "category": "validation_failure",
+       "function": "c_varargs_sum.entry",
+       "message": "c_varargs_sum.entry: CALLEE_EXTERN_UNBOUND: extern function 'sum' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
-     "diagnostic_count": 2
+     "diagnostic_count": 4
     }
    },
    "c_defined_functions": [
@@ -2867,7 +3677,13 @@
      "sum"
     ],
     "extern_calls": []
-   }
+   },
+   "gates": [
+    {
+     "id": "TC-VARIADIC-DEF",
+     "evidence": "varargs_sum.c:4:17: TODO unable to translate variadic function, demoted to extern"
+    }
+   ]
   },
   "wide_ints": {
    "source_sha256": "7eaebecdde3500a5c8dbc32c387aadd3f8ab2d95a10430c5d32ebc339e1d5aec",
@@ -2886,7 +3702,7 @@
     },
     "translate_c": {
      "status": "ok",
-     "lines": 497,
+     "lines": 504,
      "warnings": [],
      "demoted_functions": [],
      "extern_calls": []
@@ -2897,6 +3713,10 @@
     "air_export": {
      "status": "ok",
      "functions": 1,
+     "filter": [
+      "c_wide_ints.",
+      "zig.c_translation."
+     ],
      "std_functions": [],
      "unexported_callees": [
       "debug.FullPanic((function 'defaultPanic')).divideByZero"
@@ -2910,7 +3730,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 128
+     "gen_lines": 130
     }
    },
    "c_defined_functions": [
@@ -2923,63 +3743,91 @@
     "warnings": [],
     "demoted_functions": [],
     "extern_calls": []
-   }
+   },
+   "gates": []
   }
  },
  "summary": {
-  "files": 40,
+  "files": 41,
   "stage_status": {
    "c_native": {
-    "ok": 40
+    "ok": 41
    },
    "translate_c": {
     "demoted": 6,
-    "ok": 34
+    "ok": 35
    },
    "zig_native": {
-    "compile_error": 9,
+    "compile_error": 6,
     "mismatch": 1,
-    "ok": 27,
-    "runtime_error": 3
+    "ok": 32,
+    "runtime_error": 2
    },
    "air_export": {
-    "failed": 6,
-    "ok": 34
+    "failed": 2,
+    "ok": 39
    },
    "air2lean": {
-    "checked": 18,
-    "rejected": 16
+    "checked": 30,
+    "rejected": 9
    },
    "lean": {
     "guard_failed": 1,
-    "ok": 17
+    "ok": 28
    }
   },
   "headline": {
-   "air2lean": 12,
-   "air_export": 4,
+   "air2lean": 1,
+   "gated": 11,
    "lean": 1,
-   "lean_ok": 17,
-   "translate_c": 6
+   "lean_ok": 28
+  },
+  "gates": {
+   "EXT-VARIADIC": [
+    "libc_stdio"
+   ],
+   "LIBC-SETJMP": [
+    "setjmp_longjmp"
+   ],
+   "NATIVE-DIVERGENCE": [
+    "libc_stdlib",
+    "setjmp_longjmp",
+    "sort_callback"
+   ],
+   "RT-VECTOR-PTRCAST": [
+    "libc_string"
+   ],
+   "TC-BITFIELD": [
+    "bitfield_packet",
+    "bitfields"
+   ],
+   "TC-COMPLEX-SWITCH": [
+    "switch_fallthrough"
+   ],
+   "TC-GOTO": [
+    "goto_cleanup",
+    "goto_state_machine"
+   ],
+   "TC-VARIADIC-DEF": [
+    "varargs_sum"
+   ]
   },
   "rejection_codes_by_file": {
-   "AIR_DECODE": 9,
-   "CALLEE_BLOCKED": 2,
-   "CALLEE_MISSING": 2,
-   "INSTRUCTION_FAILURE": 5,
-   "PREREQUISITE_SKIPPED": 11,
-   "PROGRAM_FAILURE": 2,
-   "STRUCTURE_FAILURE": 2
+   "CALLEE_BLOCKED": 3,
+   "CALLEE_EXTERN_UNBOUND": 8,
+   "CONSTANT_FAILURE": 2,
+   "INSTRUCTION_FAILURE": 4,
+   "PROGRAM_FAILURE": 8
   },
   "outcome_by_construct": {
    "64-bit arithmetic": {
     "lean_ok": 1
    },
    "bitfields": {
-    "translate_c": 2
+    "gated": 2
    },
    "designated/compound initializers": {
-    "air2lean": 1
+    "lean_ok": 1
    },
    "enums": {
     "lean_ok": 1
@@ -2988,30 +3836,34 @@
     "lean_ok": 1
    },
    "function pointers": {
-    "air2lean": 2,
+    "gated": 2,
     "lean_ok": 1
    },
    "globals": {
     "lean_ok": 1
    },
    "goto": {
-    "translate_c": 2
+    "gated": 2
    },
    "integer casts": {
-    "air2lean": 1
+    "lean_ok": 1
    },
    "integer promotions": {
     "lean_ok": 1
    },
+   "libc ctype": {
+    "lean_ok": 1
+   },
    "libc stdio": {
-    "air2lean": 1
+    "gated": 1
    },
    "libc stdlib": {
-    "air2lean": 2
+    "air2lean": 1,
+    "gated": 1,
+    "lean_ok": 1
    },
    "libc string": {
-    "air2lean": 1,
-    "translate_c": 1
+    "gated": 2
    },
    "loops/break/continue": {
     "lean_ok": 1
@@ -3020,28 +3872,28 @@
     "lean_ok": 1
    },
    "multi-dim arrays": {
-    "air_export": 1
+    "lean_ok": 1
    },
    "object-representation casts": {
-    "air2lean": 1
+    "lean_ok": 1
    },
    "pointer arithmetic": {
     "lean": 1,
     "lean_ok": 1
    },
    "pointer<->integer casts": {
-    "air2lean": 1
+    "lean_ok": 1
    },
    "realistic": {
-    "air2lean": 4,
-    "air_export": 2,
-    "lean_ok": 1
+    "air2lean": 1,
+    "gated": 1,
+    "lean_ok": 5
    },
    "recursion": {
     "lean_ok": 1
    },
    "setjmp/longjmp": {
-    "air2lean": 1
+    "gated": 1
    },
    "short-circuit/_Bool": {
     "lean_ok": 1
@@ -3050,7 +3902,7 @@
     "lean_ok": 1
    },
    "signed arithmetic": {
-    "air2lean": 1
+    "lean_ok": 1
    },
    "static inline": {
     "lean_ok": 1
@@ -3062,36 +3914,37 @@
     "lean_ok": 1
    },
    "struct layout": {
-    "air_export": 1
+    "lean_ok": 1
    },
    "structs+pointers": {
-    "air2lean": 1,
-    "air_export": 2
+    "lean_ok": 3
    },
    "switch": {
     "lean_ok": 2
    },
    "switch fallthrough": {
-    "translate_c": 1
+    "gated": 1
    },
    "unions": {
     "lean_ok": 1
    },
    "variadic call": {
-    "air2lean": 1
+    "gated": 1
    },
    "variadic definition": {
-    "translate_c": 1
+    "gated": 1
    },
    "void* byte loops": {
-    "air2lean": 2
+    "gated": 1,
+    "lean_ok": 1
    }
   },
   "libc_symbols": {
    "calloc": 1,
    "free": 2,
-   "isalpha": 1,
-   "isdigit": 1,
+   "isalpha": 2,
+   "isdigit": 2,
+   "isspace": 1,
    "longjmp": 1,
    "malloc": 1,
    "memcmp": 1,
@@ -3103,14 +3956,18 @@
    "snprintf": 1,
    "strchr": 1,
    "strcmp": 1,
-   "strlen": 1
+   "strlen": 1,
+   "tolower": 1,
+   "toupper": 1
   },
   "zig_extern_calls": {
-   "abs": 1,
+   "abs": 2,
    "calloc": 1,
    "free": 2,
-   "isalpha": 1,
-   "isdigit": 1,
+   "isalpha": 2,
+   "isdigit": 2,
+   "isspace": 1,
+   "labs": 1,
    "longjmp": 1,
    "malloc": 1,
    "memcmp": 1,
@@ -3122,7 +3979,9 @@
    "snprintf": 1,
    "strchr": 1,
    "strcmp": 1,
-   "strlen": 1
+   "strlen": 1,
+   "tolower": 1,
+   "toupper": 1
   }
  }
 }

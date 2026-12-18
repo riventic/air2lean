@@ -66,11 +66,14 @@ memory without stack budgets. -/
 theorem holds_exts {m : Mem} {h : FHeap} {k : Know} {E : BlockId → Option (Nat × BlockKind)}
     (hm : FMatch m h) (hk : Know.Sub k m.kn) (ht : ExtTrue m (Ghost.exts E)) (hns : m.NoStack) :
     Holds m ⟨h, k, Ghost.exts E⟩ ⟨FHeap.empty, Know.none, Ghost.unit⟩ := by
-  refine ⟨FHeap.disjoint_empty _, by simpa using hm, hk, fun _ h => h.elim, ?_, ?_, ?_, ?_⟩
+  refine ⟨FHeap.disjoint_empty _,
+    SMatch.of_fmatch (by simpa using hm) fun _ => by rw [Ghost.add_unit]; exact SCell.empty_zero,
+    hk, fun _ h => h.elim, ?_, ?_, ?_, ?_⟩
   · exact exts_ok E
   · show ExtTrue m ((Ghost.exts E).add Ghost.unit); rw [Ghost.add_unit]; exact ht
   · show ClFresh m ((Ghost.exts E).add Ghost.unit); rw [Ghost.add_unit]; exact fun _ _ _ => rfl
-  · show MemAuth m ((Ghost.exts E).add Ghost.unit).ac; simpa using MemAuth.unit hns
+  · show MemAuth m ((Ghost.exts E).add Ghost.unit).ac ((Ghost.exts E).add Ghost.unit).dev
+    simpa using MemAuth.unit hns
 
 /-! ## The memory at program start -/
 
@@ -179,6 +182,8 @@ private theorem gextGh_eq (j : BlockId) (S : Nat) (K : BlockKind) :
     by_cases hb : b = j <;> by_cases hS : 0 < S <;> simp [hb, hS, Ghost.atExt, Ghost.exts, Ghost.unit]
   · funext b x; split <;> simp [Ghost.atExt, Ghost.exts, Ghost.unit]
   · split <;> simp
+  · split <;> rfl
+  · split <;> rfl
 
 private theorem exts_add {E E' : BlockId → Option (Nat × BlockKind)}
     (h : ∀ b, E b = none ∨ E' b = none) :
@@ -190,6 +195,8 @@ private theorem exts_add {E E' : BlockId → Option (Nat × BlockKind)}
     rcases h b with e | e <;> rw [e] <;> split <;> simp_all
   · funext b x; simp [Ghost.add, Ghost.exts]
   · simp
+  · funext l; simp [Ghost.add, Ghost.exts]
+  · funext D; simp [Ghost.add, Ghost.exts]
 
 private theorem initR_gh (m : Mem) (n : Nat) : (initR m n).gh = Ghost.exts (initE m n) := by
   induction n with
@@ -351,6 +358,26 @@ theorem FTotalTriple.run_init {α : Type} {c : MemM α} {Q : α → FAssn} (σ :
   obtain ⟨v, m', hr⟩ := ht.2 _ _ _ hi.1 hi.2 (Mem.init_fseq σ gs h)
   exact FTriple.run_init_ok σ gs h hK ht.1 ⟨.ok (v, m'), by rw [hr]; rfl, nofun⟩
 
+/-- A pure `Result` with a total full-state contract returns a value with the contract's
+postcondition: the `Result` contract `∃ v, x = pure v ∧ post v` of a pure function is the total
+triple of its lifted program, which `fsym` walks (`docs/vcs.md`). Empty globals supply one
+admissible memory; the computation's result is independent of that memory. -/
+theorem FTotalTriple.result_spec {α : Type} {x : Result α} {post : α → Prop}
+    (ht : FTotalTriple emp (StateT.lift x : MemM α) (fun w => ⟪post w⟫)) :
+    ∃ v, x = pure v ∧ post v := by
+  obtain ⟨a, m', r', hr, _, hq, _⟩ := ht.run_init default [] (by decide) (by simp)
+  change (x >>= fun a => pure (a, Mem.ofGlobals default [])) = pure (a, m') at hr
+  obtain ⟨w, hw, hpair⟩ := result_bind_eq_pure hr
+  have hwa : w = a := congrArg Prod.fst (Result.pure_inj hpair)
+  exact ⟨a, hwa ▸ hw, hq.1⟩
+
+/-- A pure `Result` with an exact total full-state contract equals that result. -/
+theorem FTotalTriple.result_eq {α : Type} {x : Result α} {v : α}
+    (ht : FTotalTriple emp (StateT.lift x : MemM α) (fun w => ⟪w = v⟫)) :
+    x = pure v := by
+  obtain ⟨w, hw, rfl⟩ := ht.result_spec
+  exact hw
+
 /-! ## Adequacy in the plain mode
 
 The memory at program start has no stack budget and no meter, so `main` also gets the plain mode
@@ -453,7 +480,8 @@ theorem initRes_holds_stack (σ : Placement) (gs : List (Array Byte × Nat × Bl
   have hv : c.Valid :=
     ACell.Valid.add_ex _ (ACell.Valid.add_ex _ hvu fun v => by simp) fun v => by
       simp [curCell]
-  refine ⟨hh.reAC (by rw [hws]) (by rw [hws]) ?_ ?_ ?_ (by rw [ec]; exact hv) ?_, ?_⟩
+  refine ⟨hh.reAC (by rw [hws]) (by rw [hws]) ?_ ?_ ?_ (by rw [ec]; exact hv) ?_
+    (by funext _; simp [Ghost.add, Ghost.stackStart, Ghost.cur, Ghost.ofAC, Ghost.unit]), ?_⟩
   · funext γ; simp [Ghost.add, Ghost.stackStart, Ghost.cur, Ghost.ofAC, Ghost.unit]
   · funext b; simp [Ghost.add, Ghost.stackStart, Ghost.cur, Ghost.ofAC, Ghost.unit]
   · funext b x; simp [Ghost.add, Ghost.stackStart, Ghost.cur, Ghost.ofAC, Ghost.unit]
@@ -464,7 +492,8 @@ theorem initRes_holds_stack (σ : Placement) (gs : List (Array Byte × Nat × Bl
         simp [c, curCell, this]
     refine ⟨hsa, ⟨fun L hL => by simp [c, spCell, curCell] at hL, by simp [c, spCell, curCell],
       fun _ L => by simp [c, spCell, curCell]⟩, fun h => by simp [c, spCell, curCell] at h,
-      fun k L _ => by simp [c, spCell, curCell], fun v hv => ?_⟩
+      fun k L _ => by simp [c, spCell, curCell], fun v hv => ?_, fun D hD => absurd hD (by
+        simp [Ghost.stackStart, Ghost.cur, Ghost.ofAC, initRes, initR_gh])⟩
     have : v = (0, 0) := Classical.byContradiction fun hne => by
       simp [c, spCell, curCell, hne] at hv
     subst this

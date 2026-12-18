@@ -1,4 +1,4 @@
--- air2lean-profile: {"correspondence":"model","float_semantics":"ieee","profile":{"abi":"musl","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"x86_64","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["64bit","cmov","cx8","fxsr","idivq_to_divl","macrofusion","mmx","nopl","rdrnd","slow_3ops_lea","slow_incdec","sse","sse2","vzeroupper","x87"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":64,"schema":12,"target_triple":"x86_64-linux.5.10...7.2-musl","zig_version":"0.17.0"}}
+-- air2lean-profile: {"correspondence":"model","float_semantics":"ieee","profile":{"abi":"musl","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"x86_64","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["64bit","cmov","cx8","fxsr","idivq_to_divl","macrofusion","mmx","nopl","rdrnd","slow_3ops_lea","slow_incdec","sse","sse2","vzeroupper","x87"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":64,"schema":12,"target_triple":"x86_64-linux.5.10...7.2-musl","zig_version":"0.17.1"}}
 import ZigLean
 
 
@@ -8,7 +8,19 @@ opaque airAsmFx_2096841937 (i0 : BitVec 64) (r0 : Array Zig.Byte) : BitVec 64 ×
 
 opaque airAsmFx_2696465393 (i0 : BitVec 8) (i1 : BitVec 64) : BitVec 64 × BitVec 64 × Array Zig.Byte
 
-opaque airAsm_1506351414 (i0 : BitVec 64) : BitVec 64
+def airIsa_1506351414_block : Zig.Isa.X86.Block where
+  instrs := [.bin .mov .w64 (.loc (.mem 1)) (.vreg 0)]
+  inputs := [(.mem 1, .w64)]
+  outputs := [(.vreg 0, .w64)]
+  early := []
+  clobbers := []
+
+theorem airIsa_1506351414_wf : airIsa_1506351414_block.check = none := by decide
+
+def airIsa_1506351414 (i0 : BitVec 64) : BitVec 64 :=
+  (airIsa_1506351414_block.out [i0.setWidth 64] 0).setWidth 64
+
+attribute [zig_unfold] airIsa_1506351414_block airIsa_1506351414
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
@@ -41,6 +53,8 @@ def copy (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MemM (Unit) := do
   match e with
   | .ret => pure ()
 
+attribute [zig_run] copy
+
 structure ticksLocals where
   deriving Inhabited
 
@@ -53,6 +67,8 @@ def ticks  : Zig.MemM (BitVec 64) := do
     pure (.ret i0)) : Zig.MM ticksLocals ticksExit).run' (default : ticksLocals)
   match e with
   | .ret v => pure v
+
+attribute [zig_run] ticks
 
 structure elapsedLocals where
   deriving Inhabited
@@ -68,6 +84,8 @@ def elapsed  : Zig.MemM (BitVec 64) := do
     pure (.ret i2)) : Zig.MM elapsedLocals elapsedExit).run' (default : elapsedLocals)
   match e with
   | .ret v => pure v
+
+attribute [zig_run] elapsed
 
 structure fillLocals where
   d : Zig.Ptr
@@ -91,6 +109,8 @@ def fill (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 8) : Zig.MemM (Unit) := do
   match e with
   | .ret => pure ()
 
+attribute [zig_run] fill
+
 structure loadmLocals where
   deriving Inhabited
 
@@ -100,10 +120,12 @@ inductive loadmExit where
 def loadm (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i1 ← Zig.load (BitVec 64) 8 p0
-    let i2 ← pure (airAsm_1506351414 i1)
+    let i2 ← pure (airIsa_1506351414 i1)
     pure (.ret i2)) : Zig.MM loadmLocals loadmExit).run' (default : loadmLocals)
   match e with
   | .ret v => pure v
+
+attribute [zig_run] loadm
 
 structure rand64Locals where
   v : BitVec 64
@@ -127,6 +149,8 @@ def rand64 (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   match e with
   | .ret v => pure v
 
+attribute [zig_run] rand64
+
 structure randomLocals where
   deriving Inhabited
 
@@ -139,5 +163,7 @@ def random  : Zig.MemM (BitVec 64) := do
     pure (.ret i0)) : Zig.MM randomLocals randomExit).run' (default : randomLocals)
   match e with
   | .ret v => pure v
+
+attribute [zig_run] random
 
 end AsmEnv

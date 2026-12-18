@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 PREFIX = b"-- air2lean-profile: "
-VERSIONS = {"0.14.1", "0.15.2", "0.16.0", "0.17.0"}
+VERSIONS = {"0.14.1", "0.15.2", "0.16.0", "0.17.1"}
 RAW_FIELDS = {"name", "target_triple", "pointer_bits", "endian", "abi", "zig_version",
               "backend", "cpu", "features", "build_mode", "float_mode", "error_set_bits",
               "error_layout", "error_tracing", "export_stage"}
@@ -34,6 +34,12 @@ def parse_json(text):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+# `Target.requiredFeatures` (Air2Lean/Air/Dialect.lean) by architecture: the CPU features a
+# profile must list. aarch64: the float rules need the float instructions.
+# tests/roadmap/profiles/test_required_features.py fails when this copy and the Lean rows differ.
+REQUIRED_FEATURES = {"aarch64": ("fp_armv8",)}
 
 
 def profile_for_air(doc):
@@ -82,7 +88,7 @@ def profile_for_air(doc):
                            ("wasm32", "wasi")}):
         raise ValueError("target triple is outside the supported model ABI scope")
     if target == ("aarch64", "linux") and (p["abi"] != "gnu" or
-                                           version not in ("0.14.1", "0.15.2", "0.16.0", "0.17.0")):
+                                           version not in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")):
         raise ValueError("target triple is outside the supported model ABI scope")
     if p["pointer_bits"] != (32 if target[0] == "wasm32" else 64):
         raise ValueError("incompatible target profile")
@@ -93,9 +99,9 @@ def profile_for_air(doc):
     if (not isinstance(fs, list) or any(not isinstance(f, str) or not f for f in fs) or
             len(fs) != len(set(fs)) or type(p["error_tracing"]) is not bool):
         raise ValueError("invalid profile features or error_tracing")
-    # aarch64-linux's float rules are the `generic` CPU's: `fullfp16` would fuse an f16 @mulAdd.
-    if target == ("aarch64", "linux") and "fullfp16" in fs:
-        raise ValueError("incompatible target profile: fullfp16 is outside the aarch64-linux float rules")
+    for feature in REQUIRED_FEATURES.get(target[0], ()):
+        if feature not in fs:
+            raise ValueError(f"incompatible target profile: the {target[0]} model needs the CPU feature {feature}")
     if (p["build_mode"] not in {"Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"} or
             p["float_mode"] != "per-instruction" or p["error_layout"] != "type-table" or
             p["export_stage"] != "analyzed-air"):
@@ -125,13 +131,24 @@ def fresh_linux_profile(doc, expected_version):
 
 
 # In the translator's recording order (`Air2Lean/Main.lean` `optIns`); the header lists a subset.
-ADMISSION_ORDER = ["unqualified-build-mode", "no-libc", "asm-cpu-features"]
+ADMISSION_ORDER = ["unqualified-build-mode", "no-libc", "asm-cpu-features", "weak-exports"]
 
 
 def valid_admission(value):
     parts = value.split(",") if isinstance(value, str) else []
     return bool(parts) and all(a in ADMISSION_ORDER for a in parts) and \
         parts == [a for a in ADMISSION_ORDER if a in parts]
+
+
+def valid_asm_cpu_features(metadata):
+    """`asm_cpu_features` (the features that `--assume-asm-cpu-features` admits, premise ASM-09):
+    present exactly with the admission `asm-cpu-features`, a sorted list of distinct names."""
+    admitted = "asm-cpu-features" in str(metadata.get("admission", "")).split(",")
+    features = metadata.get("asm_cpu_features")
+    if features is None:
+        return not admitted
+    return admitted and isinstance(features, list) and bool(features) and \
+        all(isinstance(f, str) and f for f in features) and features == sorted(set(features))
 
 
 def split_generated(data, required=False):
@@ -145,12 +162,15 @@ def split_generated(data, required=False):
     metadata = parse_json(first[len(PREFIX):].decode("utf-8"))
     # `admission` is present only when the translator was given an admission opt-in, in this
     # order: `--allow-unqualified-build-mode` (docs/build-modes.md), `--assume-no-libc`
-    # (docs/floats.md §Targets), `--assume-asm-cpu-features` (premise ASM-09).
+    # (docs/floats.md §Targets), `--assume-asm-cpu-features <f,...>` (premise ASM-09, with the
+    # admitted features in `asm_cpu_features`), `--assume-weak-exports` (premise EXT-07).
     # `allocator_model` is present only under `--allocator-model translated`
     # (docs/allocator-model.md): its trust base is the OS boundary (OSM-01).
     if (not isinstance(metadata, dict) or
-            set(metadata) - {"admission", "allocator_model"} != {"profile", "float_semantics", "correspondence"} or
+            set(metadata) - {"admission", "allocator_model", "asm_cpu_features"} !=
+            {"profile", "float_semantics", "correspondence"} or
             not valid_admission(metadata.get("admission", "no-libc")) or
+            not valid_asm_cpu_features(metadata) or
             metadata.get("allocator_model", "translated") != "translated" or
             not isinstance(metadata["float_semantics"], str) or
             metadata["float_semantics"] not in {"ieee", "compiler-rt"} or metadata["correspondence"] != "model"):

@@ -1,6 +1,7 @@
 # Translation and proof performance budgets
 
-Status: **recorded** (Darwin arm64 reference platform, 18 workloads). The gate has three
+Status: **recorded** (Linux x86_64 reference platform, the `neo` build host, 36 workloads:
+18 on 0.15.2/0.16.0 and 18 on 0.17.1; see Rebaseline 2026-11-25). The gate has three
 modes: the strict reference-platform limits, a portable mode with generous limits that CI runs
 on any runner, and a normalized mode that also gates proof time on any machine (see Gate).
 
@@ -30,17 +31,33 @@ or mismatched set.
 
 Eleven more golden examples were added with the same shape (`asm`, `atomics`, `errors`,
 `floatconv`, `floats`, `iogroup`, `options`, `pointers`, `recursion`, `sync`, `threads`),
-for 18 workloads in all. `lists` is not a workload: its committed golden AIR lacks the std
-callees that `examples/lists/filter` adds, so it cannot be translated from the committed
-files alone. `sync` has `reference_gen: null`: `Proofs/Sync/Gen.lean` carries a hand-added
-function (`rwLockSnapshotPair`) that the golden AIR does not produce, so its output is
-pinned only by the recorded SHA-256.
+for 18 workloads on 0.15.2 and 0.16.0. `sync` has `reference_gen: null`: `Proofs/Sync/Gen.lean`
+carries a hand-added function (`rwLockSnapshotPair`) that the golden AIR does not produce, so its
+output is pinned only by the recorded SHA-256.
+
+**Zig 0.17.1, the default version.** The committed 0.17.1 goldens are overlays (only the files
+that differ from the shared folder after normalization), so most do not form a uniform 0.17.1
+set. The 18 `<ex>-0.17.1` workloads therefore translate the `perf-budgets` fixture's exports
+(`tests/roadmap/perf-budgets/exports.json`, `scripts/fixture-exports.py`): every example that
+supports 0.17.1 (`threadsync` is 0.15.2 only) plus `lists`, exported with the patched 0.17.1
+compiler for `x86_64-linux` and the baseline CPU, with the filters `scripts/check.sh` uses
+(`examples/<ex>/filter`, `filter-0.17.1`; a test keeps them equal) and the example's
+`translate.args`. The lock pins the exporter, the examples' sources and every file, so a stale
+export fails `fixture-exports.py check` (preflight). Each translation equals the committed one
+that `scripts/check.sh` compares on Linux (`tests/golden/0.17.1/<ex>/Gen.lean`, else
+`Proofs/<Ex>/Gen.lean`), which is the workload's `reference_gen`. With the std callees in the
+export, `lists` is a workload too, and `lists-0.17.1` carries the `Proofs.Lists` proof modules.
+The other 0.17.1 workloads carry none: the proof phases build the committed `Proofs/<Ex>`
+modules, the same for every Zig version, and the example's older-version workload measures
+them already (a test requires that each example's proofs are measured by exactly one workload).
+The proofs of the four 0.17.1 translations that differ from `Proofs/<Ex>/Gen.lean` (`floatops`,
+`layout`, `lists`, `sync`) are built only in a check tree, which `record` does not measure.
 
 The golden AIR is legacy schema 11 (no target profile), so the translation step does
 not depend on the host. `layout` is the exception: its goldens are per-version schema-12
 exports (the translator rejects integers with padding bits in memory under a profile that
 names no backend; docs/architecture-audit/enc-exactness.md), translated with their own
-profile. The proof phases build the committed `Proofs/<Ex>` modules
+profile, and so are the 0.17.1 exports. The proof phases build the committed `Proofs/<Ex>` modules
 (the reference-host 0.16.0 translation where it differs from the golden AIR). Those
 modules are proof workloads, not outputs of the measured translation.
 
@@ -78,7 +95,11 @@ Limits:
   including reaped descendants (`lake` → `lean`). It is not a sum.
   `scripts/build-guard.py` reports the sampled sum.
 - "Cold" proof builds remove only the selected modules' `.olean`/`.ilean`/trace/IR
-  outputs. `ZigLean` and other dependencies stay built.
+  outputs. `ZigLean` and other dependencies stay built: `record` first builds the modules
+  (unmeasured), so a stale dependency is not timed as part of the cold build. The proof builds run with Lake's
+  artifact cache off (`LAKE_ARTIFACT_CACHE=false`; `scripts/build-guard.py` turns it on under
+  `AIR2LEAN_CAS_DIR`), and `record` fails a workload whose cold build did not write each
+  module's `.olean` anew: a restored output would time the cache, not the proof.
 - `translate.cold` is the first process start of the run. The OS file cache is not
   flushed.
 - Times depend on the host. A budget applies only on its `reference_platform`
@@ -121,6 +142,49 @@ with skipped phases (`--skip-elaborate`/`--skip-proof`), or without
 
 After a full baseline it sets `"status": "recorded"` and `reference_platform`.
 Commit the updated file together with the measurement's revision.
+
+## Rebaseline procedure
+
+A budget is rebaselined when a workload's output, AIR, reference translation or proof modules changed
+for a reason that is not a regression (`output-changed` with preservation evidence; the list is
+`python3 scripts/perf-budgets.py stale`, static, no measurement: each workload whose inputs differ
+between its recorded `revision` and HEAD, with the commands below for exactly those workloads). A
+changed number is never edited by hand.
+
+1. **Evidence first.** Per workload, the new output equals its reference translation
+   (`matches_reference`; `timing_cli.py`; `scripts/gen-integrity.py check`) and a line diff of the
+   reference from the recorded revision shows only the merged change that explains it. The evidence
+   goes into this file in the same commit as the new baseline (see the 2026-11-25 and 2026-11-26
+   sections). A diff that no merged change explains is a regression, not a rebaseline.
+2. **Host.** The reference platform (`reference_platform`: Linux x86_64, the `neo` build host), in a
+   clean tracked tree at the revision to be recorded, with no load outside the build guard: neither
+   a shared runner nor unguarded checkers. The load average is not the criterion (waiting for it
+   wasted three hours on 2026-11-26); the calibration is.
+3. **Calibration check.** Time `Calibration.lean` alone under the exclusive guard (`lake env lean
+   tests/roadmap/perf-budgets/Calibration.lean`, three runs, median, about 10 s each). Record only
+   if the median is within 5% of `calibration.baseline_seconds` (7.474 s) and the three runs spread
+   less than 5%. Otherwise stop: absolute times from a loaded host loosen every limit by the load
+   factor (11.73 s calibration would loosen them 1.6-fold).
+4. **Record.** The command of "Recording" with `--per-module` and one `--workload ID` per stale
+   workload (a partial record keeps the other workloads' unit); `--repeat 3` (the default) warm
+   translator runs. `record` takes the calibration of the same run, so a drift during the run shows
+   in the `runs` list; the run's calibration median must again be within 5% of the step 3 value.
+5. **Derive.** `baseline --measurement M.json --workload ID…` writes the limits, never by hand:
+   times are the medians (translator phases) or the single cold build (proof phases, so far one
+   sample per workload and module) of the record, converted to `max(baseline x ratio, baseline +
+   slack)` with the `tolerance` classes above, and `baseline_ratio`/`max_ratio` against the
+   calibration of the same run. `baseline` refuses a dirty tree, an unserialized run, a failed
+   workload or a mismatch with the reference translation.
+6. **Check the PR.** `gate --measurement M.json --workload ID…`, then `gate --normalized` for the
+   same workloads, exit 0; `scripts/perf-budgets.py validate`; the diff of
+   `assurance/perf-budgets.json` touches only the listed workloads (plus their `recorded`
+   revision, date and translator hash); the commit message names the host, the calibration median
+   and the measured revision. A normalized ratio that rose for a workload whose output did not
+   change is a finding to bisect before rebaselining, not a number to absorb.
+
+Gaps of this procedure: one sample per proof phase (a cold proof build takes minutes and the guard is
+exclusive, so `--repeat` covers only the translator); step 3 and 4's 5% bound is a rule of thumb from
+the 2026-11-25 spread (7.47 to 7.92 s), not yet derived from repeated quiet recordings.
 
 ## Gate
 
@@ -209,6 +273,99 @@ example, `scripts/check.sh` golden/committed-translation comparison and proof
 builds on the changed output. Rebaseline a changed output with
 `baseline --workload ID` only in the same commit as that evidence.
 
+### Rebaseline 2026-11-25 (reference platform Linux x86_64)
+
+The 18 recorded workloads failed `output-changed` (CI, test/0.16.0/lean) against the October
+baseline (revision `fce33b590`). Their AIR inputs are unchanged since then; the outputs changed
+with two merged translator changes, and each new output equals its committed reference
+translation (`matches_reference`, `timing_cli.py`; `sync` by `Proofs/Sync/Gen.lean`), which
+`scripts/check.sh` and `scripts/gen-integrity.py check` (all generated modules, run on the
+measured revision) compare and the example's proofs build on:
+
+| Change | What it adds to the output | Workloads |
+| --- | --- | --- |
+| #562 (L8 step ticks) | `Zig.tick` / `Zig.callM Zig.tick` / `Zig.callMC Zig.tick` at each memory-mode loop-body run and recursive entry; `recursion`'s `isEven`/`isOdd` mutual block in the new SCC order (same definitions, moved) | slices, threadsync, atomics, iogroup, pointers, recursion, sync, threads |
+| #690 (`zig_run` simp set) | one `attribute [zig_run] …` line after each declaration group (and `….eq_def` for recursive ones) | all 18 |
+
+A line-level diff of each reference translation from `fce33b590` to the measured revision has no
+other change. The measurement also found a translator regression from #562/#626, which is fixed,
+not absorbed: the call-graph walks (`Air2Lean/Program.lean`) were compiled into functions that
+rebuilt the whole successor table, calling `calleesOf` on every function, at each lookup;
+`emit` of threadsync went from 0.02 s to 0.45 s (sync 0.02 to 0.17 s; bisected: #562 0.23 s,
+then #626 doubled it, as `Program.tickPolicies` computes the call groups once more). The table is now built once per graph (output byte-identical: `gen-integrity.py check`,
+`timing_cli.py`, `tests/review/emitter.sh`): threadsync `emit` 0.045 s, sync 0.031 s. A first
+record also showed that the cold proof builds restored their outputs from Lake's artifact cache
+(0.14 s each); `record` now turns that cache off and fails a cold build that did not rebuild.
+
+The whole suite was then recorded once on the new reference platform (`record --per-module`,
+exclusive guard, calibration 7.47 s) and rebaselined. Against the October Darwin baseline, 14
+of the 18 workloads take fewer calibration units in both Lean phases (`elaborate`,
+`proof.cold`); more take `threadsync` `elaborate` (0.36 to 0.60 units: the generated module grew
+by the tick and `zig_run` lines), `layout` and `floatops` `elaborate` (0.34 to 0.41, 0.11 to
+0.15) and `variants` (`elaborate` 0.10 to 0.13, `proof.cold` 0.26 to 0.34), all within their
+old normalized limits; peak RSS is
+higher on every workload, by about the same amount whatever its size (translator +30%, Lean
++150 to +400 MiB, the `asm` elaboration included), which is the platform and import cost, not a
+workload.
+
+After merging main into the branch, three outputs changed again, each equal to its updated
+reference translation. They are not rebaselined yet: the only measurements of the merged tree
+ran on a loaded host (calibration 11.4 and 12.4 s instead of 7.5 s), whose absolute times would
+loosen the limits about 1.5-fold. They stay `output-changed` until a quiet-host
+`record --per-module --workload …` of them is rebaselined alone (`baseline --workload`; the
+current list of workloads is under "State on main 2026-11-26"):
+
+| Change | Output change | Workloads |
+| --- | --- | --- |
+| #800 (A02: asm blocks as definitions over `ZigLean/Isa/X86`) | each `opaque airAsm_*` becomes a `def airIsa_*_block` with its `check` theorem and `airIsa_*` (and `_fault`) definitions, as in the updated `Proofs/Asm/Gen.lean` | asm, asm-0.17.1 |
+| #812 (golden host gate: layout goldens re-exported on x86_64-linux) | only the first-line profile record (target x86_64-linux instead of aarch64-macos); the body still equals `Proofs/Layout/Gen.lean` | layout |
+
+### State on main 2026-11-26 (`eee692962`, unchanged at `78011d489`)
+
+Translating every workload on main (Mac, `air2lean` of the same revision; the translation does not
+depend on the host) gives six outputs that differ from the 2026-11-25 baseline (`446c159cf`). Each
+equals its reference translation (`matches_reference`), and a line diff of the reference from
+`446c159cf` to main shows only the listed change:
+
+| Change | Output change | Workloads |
+| --- | --- | --- |
+| #800 (as above) | 8 `opaque airAsm_*` lines become 60 lines of `airIsa_*_block` definitions, `check` theorems and `zig_unfold` attributes | asm, asm-0.17.1 |
+| #812 (as above) | profile record only | layout |
+| #812, then #859 (L09 lane values) | profile record (x86_64-linux), and `laneSet`/`maskStore` store and load vector lanes through `Zig.storeLane`/`Zig.loadLane` instead of `ptrProject` element pointers (13 lines out, 15 in), as in `tests/golden/0.17.1/layout/Gen.lean` | layout-0.17.1 |
+| #822 (S6 futex), #840 (C14 broadcast) | `Thread.Futex.wake` and `Thread.Futex.DarwinImpl.wake` translated instead of the `Zig.threadFutexWakeC` primitive (the 2 removed lines), and the new `Thread.Condition.broadcast` with its `FutexImpl.wake` instance (202 lines added, `tests/golden/0.15.2/threadsync/Gen-darwin.lean`) | threadsync |
+| #840 | `Io.Condition.broadcast` (91 lines, `tests/golden/0.17.1/sync/Gen.lean`) | sync-0.17.1 |
+
+`sync-0.17.1` showed that #840 had added `Io.Condition.broadcast` to `examples/sync/filter-0.17.1`
+but not to this fixture's export filter: the export kept the old hash, no longer matched its
+reference, and `test_fixture_exports_follow_the_examples` failed on main. The filter now follows the
+example, and the fixture is re-exported with the patched 0.17.1 compiler (one new file,
+`Io.Condition.broadcast.json`; `fixture-exports.py check` ok).
+
+The six workloads stay `output-changed`: they are not rebaselined, because no quiet reference host
+was available. `--exclusive` holds back only build-guard jobs, and neo also runs a self-hosted
+GitHub Actions runner of another project (zig tests, pytest, playwright) and kernel-replay checkers
+outside the guard. An exclusive `record --per-module` of the six workloads plus `sync`
+(2026-11-26 01:42 to 01:51, load 2.6 to 4.1) had calibration 11.73 s (runs 10.73, 11.73, 12.14)
+instead of 7.47 s. Its absolute times would loosen the limits about 1.6-fold. A probe that then waited
+3 h for six readings of the 1-minute load below 1.0 in a row never got them (the load ended at 29).
+A rebaseline needs a host without unguarded load, with the calibration within about 5% of 7.47 s.
+That calibration is the check: time `Calibration.lean` alone (about 10 s) under the exclusive
+guard, and run the record only if it is within 5%. Waiting on the load average wastes host time.
+
+The export filter is a copy of `examples/sync/filter*`, which `test_fixture_exports_follow_the_examples`
+compares. A manifest entry that derives its filter from the example's filter files (the rule
+`scripts/check.sh` uses) would remove the copy. That change is left to a follow-up in
+`scripts/fixture-exports.py`.
+
+That loaded recording still answers the open question about `sync`/`threadsync` `proof.cold`. On
+the loaded host of 2026-11-25 (calibration 11.41 s), they took 10.57 and 11.37 units instead of 8.68
+and 10.60. On main they took 8.45 and 9.76 units. Every hotspot module was at or below its baseline
+ratio (`Sync.SemCounter` 2.84 vs 3.09, `Sync.Handoff` 1.98 vs 2.38, `Threadsync.WaitGroup.Wait`
+3.33 vs 3.77, `Threadsync.Handoff` 1.22 vs 1.33). The rise is not reproduced, and no proof-time
+regression is visible, so no PR is bisected. Only `threadsync` `elaborate` grew, from 0.60 to 0.94 units:
+the generated module grew by the 202 lines of #822/#840. That is the output change above, not a regression.
+Normalizing on a loaded host is approximate: its calibration runs spread 13%.
+
 ## Measured hotspots and optimizations
 
 Measured on the reference platform (`record --per-module`, one serial lane, host shared
@@ -247,13 +404,30 @@ with other jobs, so differences below about 20% are noise):
   `ExceptT.run` over the whole term. The general lemma `Zig.Result.eq_pure_of_run`
   (`ZigLean/ResultRun.lean`) states the step once at a variable; no statement changed, and the
   module's elaboration went from 19-22 s to 15-17 s (three runs each, `-DElab.async=false`).
-  Remaining in `Threadsync.Handoff` and `WaitGroup`: kernel type checking of the large
-  `refine` chains (`sig_body` 4.5 s, `handoff_completes` 3.4 s, `fwait_spec`, `wus_spec`
-  2.7 s each, `inv_finish` 3.5 s). Other `have _ : x = pure a := h` steps exist in
-  `Proofs/Lists` and `ZigLean/Sep`; they are not hotspots.
+  Remaining in `Threadsync.Handoff` and `WaitGroup` at that profile: kernel type checking of
+  the large `refine` chains (`handoff_completes` 3.4 s; the other theorems it named, `sig_body`,
+  `fwait_spec`, `wus_spec` and `inv_finish`, went when both proofs moved to the full-state
+  logic). `WaitGroup`'s proof is now split over `Proofs/Threadsync/WaitGroup/` (#640), whose
+  modules are in the `threadsync` workload's `proof_modules`; its heaviest steps, `task_wp` and
+  `wp_wgWait` (the walks of the code structure, `WaitGroup/Code.lean`), raise `maxHeartbeats`. Other
+  `have _ : x = pure a := h` steps exist in `Proofs/Lists` and `ZigLean/Sep`; they are not
+  hotspots.
+
+- **Long lines and the `.ilean` writer.** Lake runs every elaboration with `-i` (the `.ilean`
+  reference index), and Lean converts each identifier's position by scanning its line from the
+  start: the cost is quadratic in the length of a line with many identifiers. The AIR
+  certificates printed each function's reified term (`Air2Lean/Reify.lean`) on one line, up to
+  324 000 characters (`Proofs/Iogroup/AirCert.lean`): 31 s to elaborate with `-o` alone, 420 s
+  with `-o -i`, and 555 s in the full build, the longest module of the tree and alone most of
+  the root package's critical path (x86_64-linux, 2026-11-24). `Reify.term` now starts a line
+  for each argument (the same term: only white space inside parentheses changed), and the same
+  file takes 34 s with `-o -i`. A profile with `lake env lean FILE` does not show this cost: it
+  writes no `.ilean`. Time a module as Lake runs it (`lake build -v` prints the command) before
+  concluding where its time goes, and keep generated terms off single long lines.
 
 No lookup-structure change in the translator is claimed: no translator phase other than
-`renumber` exceeds 16 ms. The remaining proof candidates are the `WaitGroup`/`Handoff` `refine` chains above.
+`renumber` exceeds 16 ms. The remaining proof candidates are `handoff_completes` and the split
+`WaitGroup` above; both await a profile on the full-state logic.
 
 `python3 tests/roadmap/perf-budgets/test_perf_budgets.py` tests the gate,
 baseline derivation, AIR overlay, module-local cold cleanup, `wait4` measurement

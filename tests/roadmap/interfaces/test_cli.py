@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CLI regressions for open interfaces (docs/interfaces.md). Usage: test_cli.py <air2lean>.
 
-`air/<version>/<program>` are the closures of `export.sh`. Never invokes a compiler."""
+`air/<version>/<program>` are the closure exports of `exports.json`. Never invokes a compiler."""
 import json
 from pathlib import Path
 import re
@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-VERSIONS = ("0.17.0", "0.16.0", "0.15.2", "0.14.1")
+VERSIONS = ("0.17.1", "0.16.0", "0.15.2", "0.14.1")
 ALLOC = json.loads((HERE / "registry-alloc.json").read_text())
 RANDOM = json.loads((HERE / "registry-random.json").read_text())
 
@@ -74,10 +74,19 @@ def main(exe):
             result = run(exe, rnd, out, "--prefix", "rnd.", "--model-registry", registry(tmp, RANDOM))
             assert result.returncode == 0, result.stderr
             assert "Zig.callC (Zig.extCall (Ext.call0 " in out.read_text()
-            checks += 4
-        # Rejections (fail closed), on the 0.17.0 exports.
-        lists = HERE / "air" / "0.17.0" / "lists"
-        rnd = HERE / "air" / "0.17.0" / "rnd"
+            # A NaN sentinel is rejected (`NAN_SENTINEL`): the array's `sentinel_value` and the
+            # `sentinelMismatch` check of `allocSentinel(f32, n, nan)`, which natively always panics.
+            nansent = HERE / "air" / version / "nansent"
+            rejects(run(exe, nansent, out, "--prefix", "nansent.", *translated), "NaN sentinel")
+            result = subprocess.run([str(exe), "--diagnostics-json", str(nansent), *translated],
+                                    capture_output=True, text=True, timeout=300)
+            nan = {d["function"].split("__")[0] for d in json.loads(result.stdout)["diagnostics"]
+                   if d["code"] == "NAN_SENTINEL"}
+            assert nan == {"nansent.arrayNan", "mem.Allocator.allocWithOptionsRetAddr"}, (version, nan)
+            checks += 6
+        # Rejections (fail closed), on the 0.17.1 exports.
+        lists = HERE / "air" / "0.17.1" / "lists"
+        rnd = HERE / "air" / "0.17.1" / "rnd"
         base = ("--prefix", "lists.", *translated)
         fn = "fn (*anyopaque, usize, mem.Alignment, usize) ?[*]u8"
         cases = [

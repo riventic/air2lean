@@ -1,5 +1,6 @@
 import ZigLean.Sep.Full.AutoAttr
 import ZigLean.Mem.Lemmas
+import ZigLean.Mem.Width
 import ZigLean.Range
 
 /-!
@@ -138,17 +139,18 @@ theorem and_not_lowMask' (x : BitVec w) (j : Nat) :
 /-- An exponent reduced modulo a bound it is below (`2 ^ (k % 64)` from a `u6` shift count). -/
 theorem pow_mod_elim {b x m : Nat} (h : x < m) : b ^ (x % m) = b ^ x := by rw [Nat.mod_eq_of_lt h]
 
-/-- Masks of natural numbers known by facts (the arithmetic solver's `addFacts`). -/
+/-- Masks of natural numbers known by facts (the arithmetic solver's `addFacts`): the two ends
+of the general field mask `Zig.land_field` (`ZigLean/Range.lean`). -/
 theorem land_low {a b j : Nat} (h : b = 2 ^ j - 1) : a &&& b = a % 2 ^ j := by
-  subst h; exact Nat.and_two_pow_sub_one_eq_mod a j
+  subst h; simpa using Zig.land_field a 0 j (Nat.zero_le j)
 theorem land_high' {a b j w : Nat} (ha : a < 2 ^ w) (hj : j ≤ w) (h : b = 2 ^ w - 2 ^ j) :
     a &&& b = a - a % 2 ^ j := by
-  have hjw : 2 ^ j ≤ 2 ^ w := Nat.pow_le_pow_right (by omega) hj
-  have hp := Nat.two_pow_pos j
-  have t := and_not_lowMask' (BitVec.ofNat w a) j
-  rw [BitVec.toNat_and, BitVec.toNat_not, BitVec.toNat_ofNat, BitVec.toNat_ofNat,
-    Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt (by omega : 2 ^ j - 1 < 2 ^ w)] at t
-  rw [h, ← t]; congr 1; omega
+  have hq : a / 2 ^ j < 2 ^ (w - j) := by
+    rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos j), ← Nat.pow_add, Nat.sub_add_cancel hj]
+    exact ha
+  have hd := Nat.mod_add_div a (2 ^ j)
+  rw [h, Zig.land_field a j w hj, Nat.mod_eq_of_lt hq, Nat.mul_comm]
+  omega
 
 /-- `land_high'` without truncated subtraction. -/
 theorem land_high {a b j w : Nat} (ha : a < 2 ^ w) (hj : j ≤ w) (h : b = 2 ^ w - 2 ^ j) :
@@ -239,6 +241,15 @@ end Values
 @[fsym_arith] theorem off_elem (p : Ptr) (s : Nat) (i : BitVec 64) :
     (p.elem s i).off = p.off + ((s * i.toNat : Nat) : Int) := rfl
 @[fsym_arith] theorem block_elem (p : Ptr) (s : Nat) (i : BitVec 64) : (p.elem s i).block = p.block := rfl
+/-- An item pointer whose index is a `usize` of any width (`Ptr.elemOf`). -/
+@[fsym_arith] theorem off_elemOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemOf s i).off = p.off + ((s * i.toNat : Nat) : Int) := rfl
+@[fsym_arith] theorem block_elemOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemOf s i).block = p.block := rfl
+
+/-- `Ptr.elemOf` as `Ptr.add` (`Ptr.elem_eq` for an index of any width). -/
+theorem _root_.Zig.Ptr.elemOf_eq (p : Ptr) (size : Nat) {w : Nat} (i : BitVec w) :
+    p.elemOf size i = p.add ((size * i.toNat : Nat) : Int) := rfl
 
 /-! ## The simp set -/
 
@@ -246,6 +257,24 @@ attribute [fsym_arith] BitVec.toNat_ofNat BitVec.toNat_ofInt BitVec.toNat_add Bi
   BitVec.lt_def BitVec.le_def decide_eq_true_eq decide_eq_false_iff_not Bool.not_eq_true
   Bool.not_eq_true' beq_iff_eq bne_iff_ne Int.natCast_add Int.natCast_mul Int.toNat_natCast
   Bool.or_eq_true Bool.and_eq_true Nat.not_lt Nat.not_le BlockKind.mapped.injEq
+
+-- The ghost lists of a list family (a list walk's visited and remaining items, ledger
+-- #list-walk-step) in a normal form: appends to the right, reversals of variables, sums and
+-- lengths of the parts.
+attribute [fsym_arith] List.append_nil List.nil_append List.cons_append List.append_assoc
+  List.singleton_append List.reverse_nil List.reverse_cons List.reverse_append List.reverse_reverse
+  List.length_append List.length_reverse List.map_nil List.map_cons List.map_append List.sum_nil
+  List.sum_cons List.sum_append
+
+-- An alignment divides itself (a rule's `al ∣ a` at an abstract type's own alignment, which
+-- `omega` reads as a product of two variables).
+attribute [fsym_arith] Nat.dvd_refl
+
+-- The fixed recursive frame charge is a numeral in stack-room arithmetic.
+attribute [fsym_arith] Zig.frameBase
+
+-- Pulling back a well-founded measure exposes its underlying arithmetic relation.
+attribute [fsym_arith] InvImage id WellFoundedRelation.rel
 
 open Lean Meta Simp in
 /-- `x &&& m` for a literal mask `m = 2 ^ k - 1`: `x % 2 ^ k` (for `omega`). -/
@@ -290,7 +319,8 @@ as a literal: evaluated by the kernel, whose reduction unfolds what the elaborat
 irreducible definitions when the simplifier transports hypotheses. -/
 simproc [fsym_arith] reduceClosedSize (Array.size _) := fun e => do
   unless e.isAppOfArity ``Array.size 2 && !e.hasFVar && !e.hasMVar do return .continue
-  let .ok v := Kernel.whnf (← getEnv) (← getLCtx) e | return .continue
+  let env := (← importEnvFor? e).getD (← getEnv)
+  let .ok v := Kernel.whnf env (← getLCtx) e | return .continue
   let some n := v.rawNatLit? <|> v.nat? | return .continue
   let rhs := mkNatLit n
   let pf ← mkExpectedTypeHint (← mkEqRefl e) (← mkEq e rhs)

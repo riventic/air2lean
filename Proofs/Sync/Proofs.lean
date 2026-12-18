@@ -1,9 +1,4 @@
 import Proofs.Sync.Gen
-import Proofs.Sync.RwLockContract
-import Proofs.Sync.RwLockSnapshotPair
-import Proofs.Sync.Contracts
-import Proofs.Sync.SnapshotCache
-import Proofs.Sync.Mailbox
 
 /-!
 # Proofs about `examples/sync/sync.zig`
@@ -12,7 +7,8 @@ import Proofs.Sync.Mailbox
 (`ZigLean/Mem/Thread.lean`, `ZigLean/Conc/Sched.lean`). The spec of `mutexCounter` over all
 schedules is in `Proofs/Sync/Mutex.lean`. This file has the steps without a loop, computed by the
 kernel (`decide +kernel`) under the sequentially consistent schedule, and the deadlock rule of
-the model.
+the model. It imports only the translation, so it builds against every translation of `sync`
+whose `Io.Mutex`, `dispatch` and futex calls have these names (0.16.0 and 0.17.1).
 -/
 
 open Zig Sync
@@ -48,7 +44,7 @@ theorem tryLock_twice :
 theorem wait_alone_deadlock :
     (match (Sched.run ⟨.any, .available⟩ dispatch 10 sc (do
       let p ← newMutex
-      ConcM.sync (Tgt := Tgt) (.wait p 0)) {}).run with
+      ConcM.sync (Tgt := Tgt) (.wait p 0 false)) {}).run with
      | some (.error .deadlock) => true
      | _ => false) = true := by
   decide +kernel
@@ -57,14 +53,14 @@ theorem wait_alone_deadlock :
 theorem wait_other_value :
     (match (Sched.run ⟨.any, .available⟩ dispatch 10 sc (do
       let p ← newMutex
-      ConcM.sync (Tgt := Tgt) (.wait p 1)) {}).run with
+      ConcM.sync (Tgt := Tgt) (.wait p 1 false)) {}).run with
      | some (.ok _) => true
      | _ => false) = true := by
   decide +kernel
 
 /-! ## Restricted snapshot race boundary
 
-The actual generated-client WP/result/safety theorems are imported above. Finite
+The generated client's result and safety theorems are in `Proofs/Sync/RwLockFixture.lean`. Finite
 looped client/lifetime/frame assertions execute in `tests/roadmap/rwlock-contracts/Runtime.lean`; the direct
 memory footprint negative below remains a kernel computation.
 -/

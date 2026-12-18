@@ -69,8 +69,13 @@ abbrev _root_.Zig.Mem.unstacked (m : Mem) : Mem := { m with stacks := #[] }
 whose counter cell is emptied. -/
 theorem Holds.unstack {m : Mem} {r rF : Res} (hh : Holds m r rF) (hr : r.gh = Ghost.ofAC r.gh.ac) :
     Holds m.unstacked ⟨r.heap, r.know, Ghost.unit⟩ ⟨rF.heap, rF.know, { rF.gh with ac := ACell.unit }⟩ := by
-  refine hh.reAC rfl rfl ?_ ?_ ?_ (by simpa using ACell.valid_unit)
-    (by simpa using MemAuth.unit (m := m.unstacked) (Mem.noStack_of_stacks rfl))
+  have hd := hh.ghost.2.2.2.dev
+  rw [hr] at hd
+  have hM : MemAuth m.unstacked ACell.unit rF.gh.dev :=
+    (MemAuth.unit (Mem.noStack_of_stacks rfl)).withDev fun D hD => by
+      simpa using hd D (by simpa using hD)
+  refine hh.reAC rfl rfl ?_ ?_ ?_ (by simpa using ACell.valid_unit) (by simpa using hM)
+    (by rw [hr]; funext _; simp [Ghost.ofAC])
   · rw [hr]; funext γ; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
   · rw [hr]; funext b; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
   · rw [hr]; funext b x; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
@@ -132,7 +137,10 @@ theorem FTotalTriple.allocStack_sp {t S D : Nat} (size align : Nat) (ha : 0 < al
       (by funext b x; simp [pushRes, Ghost.add, Ghost.ofAC, Ghost.unit, Ghost.exts])
       (by rw [ecell]; exact hv')
       (by
-        rw [ecell]
+        have edev : (((pushRes m.blocks.size nb).gh.add (Ghost.ofAC a')).add rF.gh).dev =
+            (r.gh.add rF.gh).dev := by
+          rw [hr]; simp [pushRes, Ghost.cur]
+        rw [ecell, edev]
         refine hM.restack hsa' rfl rfl (fun h => absurd (h t) (by rw [hS]; simp))
           (fun k => by simp [spCell, entCell]) (fun k n => by simp [spCell, entCell])
           (fun v => by simp [spCell, entCell]))
@@ -298,9 +306,7 @@ theorem RunFp.enterFrame {F : Array FootprintEntry} {m₀ : Mem} : RunFp F m₀ 
 /-- A change of the stack states only is a step outside every frame that revives no byte. -/
 theorem stacksStep {m : Mem} (hF : Heap) (ss : Array StackState) :
     FStepIn hF m { m with stacks := ss } ∧ m.NoRevive { m with stacks := ss } :=
-  ⟨.of_stepIn ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, VClock.le_refl _,
-      Nat.le_refl _, fun _ he => .inl he, fun _ he => .inl he⟩ (fun _ _ h => h)
-      (fun _ he hn => absurd he hn) (fun _ h => h), fun _ _ _ h => h⟩
+  ⟨.of_same fun _ h => h, fun _ _ _ h => h⟩
 
 /-- **Entering a frame is local**: it touches no byte and reads no record. -/
 @[fsym_provider] theorem ThreadLocal.enterFrame {P : FAssn} : ThreadLocal P Zig.enterFrame :=
@@ -314,7 +320,7 @@ theorem stacksStep {m : Mem} (hF : Heap) (ss : Array StackState) :
       by_cases hf : m.noFp.stackDepth m.noFp.current + frameBase ≤ S
       · rw [enterFrame_run_fits h hf] at e
         obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-        exact ⟨(stacksStep _ _).1, fun _ _ _ h => h⟩
+        exact ⟨(stacksStep _ _).1.reads, fun _ _ _ h => h⟩
       · have := enterFrame_overflow h (by omega)
         rw [e] at this; cases this⟩
 
@@ -338,7 +344,7 @@ theorem RunFp.leaveFrame {F : Array FootprintEntry} {m₀ : Mem} : RunFp F m₀ 
     | some S =>
       rw [leaveFrame_run_some h] at e
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-      exact ⟨(stacksStep _ _).1, fun _ _ _ h => h⟩⟩
+      exact ⟨(stacksStep _ _).1.reads, fun _ _ _ h => h⟩⟩
 
 /-- **The running thread's token is dropped** when a postcondition does not use it: the memory
 demands none (`MemAuth.dropCur`). The stack tokens are not dropped (`StackAuth` demands them). -/
@@ -356,7 +362,7 @@ demands none (`MemAuth.dropCur`). The stack tokens are not dropped (`StackAuth` 
       (by funext γ; simp [Ghost.add, Ghost.cur, Ghost.ofAC, Ghost.unit])
       (by funext x; simp [Ghost.add, Ghost.cur, Ghost.ofAC, Ghost.unit])
       (by funext x y; simp [Ghost.add, Ghost.cur, Ghost.ofAC, Ghost.unit])
-      hV.of_add_right hM.dropCur
+      hV.of_add_right (hM.dropCur.dropDev fun D => by simp [Ghost.cur, Ghost.ofAC])
     refine ⟨r₂, ?_, h2⟩
     simpa [FHeap.empty_union, Know.none_union] using h
 

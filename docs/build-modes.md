@@ -69,6 +69,15 @@ ReleaseSafe does not check. The memory-model audit
 gap, now closed: an inexact float `@divExact` quotient, which the ReleaseSafe check catches only
 when it is NaN, is `.illegal` in the model ([illegal-behavior.md](illegal-behavior.md)), and the
 re-recorded runs of all three targets record it as `illegal_exclusion`, with no mismatch.
+**Open finding (BM-1, 2026-11-25).** The premise also fails on legal executions that use a bare
+union: its hidden safety tag exists only with runtime safety, so its layout and `@sizeOf` differ
+in ReleaseFast and ReleaseSmall, and a no-throw proof can transfer a wrong value or miss an
+out-of-bounds index ([2026-11-25-build-modes-0171.md](architecture-audit/2026-11-25-build-modes-0171.md)).
+The maintainer chose option A (fail closed per type) on 2026-11-25. The classification of every
+mode-dependent layout (BM-4) shows the same for std types that branch on the mode at comptime:
+`std.debug.SafetyLock` makes the hash maps (every version) and `std.ArrayList` (0.17) 8 bytes
+smaller in ReleaseFast and ReleaseSmall, and the safe AIR does not mark them, so the mechanism
+that detects them is a second maintainer decision.
 
 **Fixed.** Address observation (MM-1, MM-2): every block's address is the environment's
 placement (`Mem.place`, premise SEM-07), and generated theorems hold for every placement, so a
@@ -105,14 +114,21 @@ triaged mismatches with a reproducer, and the examples left out. `scripts/build-
 runs the x86_64-linux pairs in the pinned linux/amd64 local-CI image (emulated on an arm64
 host; under Rosetta the harness is linked with `-z norelro`, see [rosetta.md](rosetta.md)).
 
-Zig 0.16.0 (stock), 86209 cases per aarch64-macos and aarch64-linux run (each host's own
-translations, `scripts/check-tree.py create --host-goldens 0.16.0`) and 87084 per x86_64-linux run (emulated). The
+Zig 0.16.0 (stock), 86410 cases per aarch64-macos and aarch64-linux run (each host's own
+translations, `scripts/check-tree.py create --host-goldens 0.16.0`) and 87614 per x86_64-linux run. The
 x86_64-linux Debug, ReleaseFast and ReleaseSmall LLVM records were re-recorded from the native CI
 run after batches 7-8 added examples (87409 cases), and again after the soundness batch (87413
 cases: four asm fault inputs; inexact float `@divExact`, MM-3 out-of-bounds pointers and the
 `@fieldParentPtr` cases are pinned illegal, so the 85 float `@divExact` mismatches are now
-`illegal_exclusion`); CI uploads those summaries (`build-mode-summaries-*`) and verifies the
-records on every run.
+`illegal_exclusion`), and again after the `lists` allocation-failure oracle added 200 cases
+(87614 per x86_64-linux run, 86410 per aarch64 run). The x86_64-linux LLVM records of all four
+modes were re-recorded from native runs on x86_64 Linux (stock Zig digest equal to the CI
+runner's), the aarch64-linux ones from a native `linux/arm64` container and the aarch64-macos
+ones on the Apple host; CI uploads the summaries (`build-mode-summaries-*`) and verifies the
+records on every run. Which `atomics.mpRelaxed` inputs count as `illegal_exclusion` varies from
+run to run (the harness prefers a schedule that matches the native result over a data race,
+`tests/diff/ScheduleSearch.lean`, and the native result of that deliberate race depends on thread
+timing); `record --verify` does not compare that count.
 
 | Target | Mode | Backend | Mismatches | `ub_excluded` |
 | --- | --- | --- | --- | --- |
@@ -130,13 +146,31 @@ No run counts a `host_difference`: each host tests its own translation, whose fl
 that target's (`docs/floats.md` §Targets).
 `examples/asm` is `host_excluded` on both aarch64 hosts.
 
+**Zig 0.17.1 runs.** `assurance/build-mode-runs/0.17.1--<target>--<mode>--llvm.json` holds the
+ReleaseSafe and Debug runs of x86_64-linux (arc, native; 87614 cases), aarch64-linux (native
+`linux/arm64` container; 86410) and aarch64-macos (Apple host; 86410), each against that host's
+0.17.1 translations (`check-tree.py create --host-goldens 0.17.1`): 0 mismatches, 0 `ub_excluded`.
+`examples/threadsync` is `version_excluded` (its `zig-versions` does not list 0.17.1). There is
+no ReleaseFast or ReleaseSmall record for 0.17.1: `layout.setNum` (171 cases, all three hosts)
+mismatches there: it is the open finding BM-1 above (the model writes `Num`'s hidden tag byte at
+offset 4, which the unchecked build's 4-byte `Num` does not have;
+[reproducer](../tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig)). The 0.16.0
+records hid it only because the oracle rendered the 0.16.0 tag byte (one defined bit) as a
+wildcard (BM-3, fixed): with per-bit comparison the 0.16.0 x86_64-linux ReleaseFast and
+ReleaseSmall runs show 155 `layout.setNum` mismatches too, so those committed records no longer
+reproduce until BM-1 is decided. The other
+0.17.1 mismatch, `floatops.op80`
+`@trunc` of the zero-extension f80 pseudo-denormal `0x00008000000000000000` (2 cases, ReleaseSmall
+on x86_64-linux), is fixed (BM-2): its result depends on the mode and target, so the model gives
+`.unspecified` there (docs/floats.md group I).
+
 **aarch64-linux runs.** They were recorded from `scripts/diff.sh` in a native `linux/arm64`
 container (Ubuntu 24.04, stock Zig 0.16.0 `aarch64-linux`, the Lean toolchain from
 `lean-toolchain`) on an Apple-silicon Docker VM: an aarch64 Linux kernel and aarch64 code, no
 instruction emulation (`emulated: false`). The CI job `build-modes-aarch64-linux`
 (`ubuntu-24.04-arm`, hosted hardware) re-runs all four modes against the records and
 checks the case count, examples, mismatches and exclusions; its counts are the container's
-(86209 cases; 4922 `ub_excluded` in ReleaseFast and ReleaseSmall, none otherwise).
+(86410 cases; 4922 `ub_excluded` in ReleaseFast and ReleaseSmall, none otherwise).
 
 The aarch64-linux runs include `floatops` and `floatconv`: they test the committed
 aarch64-linux translations (`tests/golden/0.16.0/<ex>/Gen-linux-aarch64.lean`, whose float rules
@@ -169,24 +203,47 @@ LLVM modes run on the hosted runner in about 16 minutes, Lean build excluded.
 **stage2_x86_64.** The self-hosted backend disagreed with the LLVM backend and the model on
 legal inputs in three places
 ([`stage2-x86_64-divergences.zig`](../tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig)).
-Each is now outside the subset on a `stage2_x86_64` profile, or no longer a divergence:
+Each is now modelled with the backend's own lowering, outside the subset on a `stage2_x86_64`
+profile, or no longer a divergence:
 
 - **float `@mod`** with a remainder of the other sign (346 cases): the backend computes
-  `r = fmod(a, b)` and adds `b` once when `r` and `b` differ in sign; the model is the LLVM
-  lowering `rem(rem(a, b) + b, b)`. They differ when `r + b` rounds to `b`. The translator
-  rejects a float `@mod` on a `stage2_x86_64` profile (`CheckCtx.checkStage2Backend`).
+  `r = fmod(a, b)` (compiler_rt's `__fmodh`, `fmodf`, `fmod`, `__fmodx`, `fmodq`/`fmodf128`) and
+  adds `b` once (`__addhf3`, `addss`/`addsd`, x87 `fadd`, `__addtf3`) when `r`'s sign bit differs
+  from `b`'s and its other bits are not all zero; the LLVM lowering is
+  `a < 0 ? rem(rem(a, b) + b, b) : rem(a, b)`. They differ when `r + b` rounds to `b`, when `b`
+  is negative or infinite, and on a zero remainder of a negative `a`. The code generator
+  (`src/codegen/x86_64/CodeGen.zig`, `.mod`; `src/arch/x86_64` before 0.16.0) has this sequence,
+  for scalars and vector lanes of every float width, at 0.14.1, 0.15.2, 0.16.0 and 0.17.1. The
+  translator emits it on a `stage2_x86_64` profile (`Dialect.floatModLowering?` `.addOnce`,
+  `Zig.Float.modAddOnceChk`/`modAddOnceRtChk`) and rejects a float `@mod` on a backend whose
+  lowering it does not state (`CheckCtx.checkFloatMod`; the C backend's `zig_mod_f*` is
+  `a - @divFloor(a, b) * b`, rounded twice:
+  [2026-12-17-backend-optin-llvm-semantics.md](architecture-audit/2026-12-17-backend-optin-llvm-semantics.md)).
+  `tests/roadmap/build-modes/float_mod.zig` runs both lowerings natively on x86_64-linux, every
+  width, scalar and vector, in Debug and ReleaseSafe, at all four versions (`float_mod.expected`,
+  160 rows, the same at each), and `FloatMod.lean` checks `Zig.Float.modRt` and
+  `Zig.Float.modAddOnceRt` against every row in the kernel.
 - **a signed packed-union field** narrower than a register (173 cases): a native probe
-  (Zig 0.16.0 and 0.17.0; widths 1, 2, 3, 4, 7, 12, 20, 24, 33, 48 and 63 diverge, 8, 16, 32
+  (Zig 0.16.0 and 0.17.1; widths 1, 2, 3, 4, 7, 12, 20, 24, 33, 48 and 63 diverge, 8, 16, 32
   and 64 do not) shows that the backend does not sign-extend a signed field of a
   `packed union` whose width is not 8, 16, 32 or 64 bits (`i4` `-8` reads as `8`,
   also through `@as(i64, ...)` and `< 0`), while packed struct fields and `@bitCast` are
   correct. The translator rejects such a read (or a pointer to the field, or a signed enum
-  tag field) on a `stage2_x86_64` profile.
+  tag field) on a `stage2_x86_64` profile, and on every backend other than LLVM whose sign
+  extension is not recorded (`Dialect.signExtendsNarrowUnionFields`).
 - **f80 `@min`/`@max` of signed zeros** (2 cases): the model leaves the sign of the zero
   unspecified on every target since [PR143](https://github.com/riventic/air2lean/pull/143).
+- **integer multiplication above 64 bits at Zig 0.14.1** (`@mulWithOverflow`, `*%`): the 0.14.1
+  backend takes the overflow of the partial products from `imul`'s signed `OF` and never
+  truncates below 128 bits. The translator rejects every integer multiplication wider than 64
+  bits (`*`, `*%`, `*|`, `@mulWithOverflow`, `@reduce(.Mul, …)`, scalar or vector lane) on a
+  0.14.1 `stage2_x86_64` profile (`Dialect.intMulLowered`;
+  [2026-12-17-stage2-0141-u128-mul-overflow.md](architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md)).
+  0.15.2 rewrote the lowering and is right.
 
 `tests/roadmap/build-modes/stage2-air/<version>/` holds the patched compilers' self-hosted
-exports of the reproducer's `modF16` and `setNib` (0.16.0, 0.17.0); `stage2_rules.py` checks
+exports of the reproducer's `modF16` and `setNib` (0.16.0, 0.17.1; declared in
+`tests/roadmap/build-modes/exports.json`, pinned by its `exports.lock.json`); `stage2_rules.py` checks
 that both are rejected under their profile and accepted when the profile names stage2_llvm.
 
 A stage2_x86_64 run tests the backend's own translation. `scripts/build-mode-docker.sh` first

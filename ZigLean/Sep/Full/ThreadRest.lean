@@ -28,6 +28,12 @@ open FAssn Conc Proto
 def cellsAt (W : Loc → Prop) [DecidablePred W] (m : Mem) : Res :=
   ⟨fun l => if W l then (m.heap l).map fun c => ⟨c, none⟩ else none, Know.none, Ghost.unit⟩
 
+/-- The cells hold no share: outside `W` they own nothing. -/
+theorem cellsAt_owned_none {W : Loc → Prop} [DecidablePred W] {m : Mem} {l : Loc} (h : ¬ W l) :
+    (cellsAt W m).owned l = none := by
+  simp only [Res.owned, cellsAt, if_neg h, Option.map_none, Option.none_or]
+  exact congrArg (Option.map _) (SCell.cell_eq_none SCell.empty_zero)
+
 theorem cellsAt_none {W : Loc → Prop} [DecidablePred W] {m : Mem} {l : Loc} (h : ¬ W l) :
     (cellsAt W m).heap l = none := by
   simp [cellsAt, h]
@@ -42,6 +48,28 @@ theorem cellsAt_some {W : Loc → Prop} [DecidablePred W] {m : Mem} {l : Loc} (h
   cases e : m.heap l with
   | none => exact absurd e hl
   | some c => simp
+
+/-- The cells at either of two sets of bytes are the cells at each. -/
+theorem cellsAt_or {P Q : Loc → Prop} [DecidablePred P] [DecidablePred Q] (m : Mem) :
+    cellsAt (fun l => P l ∨ Q l) m = rsum (cellsAt P m) (cellsAt Q m) := by
+  simp only [cellsAt, rsum, Res.mk.injEq, Know.none_union, Ghost.unit_add, and_true]
+  funext l
+  by_cases hp : P l <;> by_cases hq : Q l <;> simp [FHeap.union_apply, hp, hq]
+
+/-- The rest beside the cells is determined by its sum with them, when it has none of their
+places. -/
+theorem cellsAt_cancel {W : Loc → Prop} [DecidablePred W] {m : Mem} {a b : Res}
+    (h : rsum (cellsAt W m) a = rsum (cellsAt W m) b)
+    (ha : ∀ l, W l → a.heap l = none) (hb : ∀ l, W l → b.heap l = none) : a = b := by
+  obtain ⟨ah, ak, ag⟩ := a
+  obtain ⟨bh, bk, bg⟩ := b
+  simp only [rsum, cellsAt, Res.mk.injEq, Know.none_union, Ghost.unit_add] at h ha hb
+  obtain ⟨hh, rfl, rfl⟩ := h
+  have : ah = bh := funext fun l => by
+    by_cases hl : W l
+    · rw [ha l hl, hb l hl]
+    · simpa [FHeap.union_apply, hl] using congrFun hh l
+  rw [this]
 
 /-- A step that changes only the bytes `W`, which stay live, and records accesses only to them
 (module doc). -/
@@ -81,7 +109,7 @@ theorem trans {W : Loc → Prop} {m m₁ m' : Mem} (h₁ : RestStep W m m₁)
     · exact h₁.fp e he
     · exact .inr ⟨hw, by rw [h₁.bsize] at hb; exact hb⟩
   · refine ⟨fun c hc => ?_, h₂.auth.ticks.trans h₁.auth.ticks,
-      fun h => h₂.auth.noStack (h₁.auth.noStack h), rfl⟩
+      fun h => h₂.auth.noStack (h₁.auth.noStack h), rfl, h₂.auth.dev.trans h₁.auth.dev⟩
     have hmid : StackAuth m₁ c := (h₁.auth.stack c hc).keep_shape rfl rfl rfl
       fun _ blk hb => ⟨blk, hb, rfl, rfl, rfl, rfl⟩
     exact (h₂.auth.stack c hmid).keep_shape rfl rfl rfl
@@ -101,6 +129,36 @@ theorem of_blocks {W : Loc → Prop} {m m' : Mem} {hF : Heap} (hs : FStepIn hF m
     fun l hl => by simpa only [Mem.heap, hb] using hlive l hl,
     KMono.of_blocks hb, KeepsExt.of_blocks hb, LDMono.of_blocks hb, htag, hwf, hfp,
     MemAuth.Keep.of_aux (m' := {m' with current := m.current}) hb ha rfl, hs.msgCov⟩
+
+/-- A step at the shared bytes `W` keeps a thread's ownership of bytes off `W`. -/
+theorem owns {W : Loc → Prop} {m m' : Mem} {u : ThreadId} {h : Heap} (hs : RestStep W m m')
+    (ho : m.Owns u h) (hoff : ∀ l, W l → h l = none) : m'.Owns u h := by
+  intro e he htc
+  rcases hs.fp e he with h' | ⟨hw, hb⟩
+  · exact VClock.le_trans (ho e h' (htc.imp id fun h' => by rw [← hs.bsize]; exact h'))
+      (hs.clocks u)
+  · rcases htc with ⟨x, h1, h2, h3⟩ | hbe
+    · exact absurd (hoff _ (hw x h1 h2)) h3
+    · rw [hs.bsize] at hbe; exact absurd hb (Nat.not_lt.mpr hbe)
+
+/-- A step at the shared bytes `W` keeps a thread's read ownership of bytes off `W`. -/
+theorem ownsR {W : Loc → Prop} {m m' : Mem} {u : ThreadId} {h : Heap} (hs : RestStep W m m')
+    (ho : m.OwnsR u h) (hoff : ∀ l, W l → h l = none) : m'.OwnsR u h := by
+  intro e he hwr htc
+  rcases hs.fp e he with h' | ⟨hw, hb⟩
+  · exact VClock.le_trans (ho e h' hwr (htc.imp id fun h' => by rw [← hs.bsize]; exact h'))
+      (hs.clocks u)
+  · rcases htc with ⟨x, h1, h2, h3⟩ | hbe
+    · exact absurd (hoff _ (hw x h1 h2)) h3
+    · rw [hs.bsize] at hbe; exact absurd hb (Nat.not_lt.mpr hbe)
+
+/-- A step at the shared bytes `W` keeps a thread's ownership of a resource that owns nothing on
+`W`. -/
+theorem ownsRes {W : Loc → Prop} {m m' : Mem} {u : ThreadId} {r : Res} (hs : RestStep W m m')
+    (ho : m.OwnsRes u r) (hoff : ∀ l, W l → r.owned l = none) : m'.OwnsRes u r :=
+  ⟨hs.owns ho.1 fun l hl => Classical.byContradiction fun hn => Res.owned_of_excl hn (hoff l hl),
+    hs.ownsR ho.2 fun l hl =>
+      Classical.byContradiction fun hn => Res.owned_of_shared hn (hoff l hl)⟩
 
 end RestStep
 
@@ -136,6 +194,22 @@ theorem part_off (ho : FOwned own rO m) {u : ThreadId} (hu : u < m.threads.size)
   · exact e
   · simp only [FHeap.union_apply, Option.or_eq_none_iff] at e; exact absurd e.2 hl
 
+/-- A part owns nothing (no byte, no share) where the rest has a byte. -/
+theorem part_off_owned (ho : FOwned own rO m) {u : ThreadId} (hu : u < m.threads.size) {l : Loc}
+    (hl : rO.heap l ≠ none) : (own u).owned l = none := by
+  obtain ⟨rR, -, -, hh⟩ := ho.part hu
+  exact hh.swap.frame_not_owned (by
+    simp only [FHeap.union_apply]; intro e; exact hl (Option.or_eq_none_iff.mp e).2)
+
+/-- **No share reads a byte the rest holds as a cell** (the cells and the shares are apart,
+`Holds.not_pos_of_heap`). -/
+theorem rest_noShare (ho : FOwned own rO m) {l : Loc} (hl : rO.heap l ≠ none) :
+    ¬ (rO.gh.share l).Pos := fun hp => by
+  obtain ⟨rT, -, hh⟩ := ho.holds
+  exact hh.not_pos_of_heap (by
+      simp only [FHeap.union_apply]; intro e; exact hl (Option.or_eq_none_iff.mp e).2)
+    (by rw [Ghost.add_share]; exact SCell.pos_add_iff.mpr (.inr hp))
+
 /-- The threads' parts together have no byte of the rest. -/
 theorem parts_off {rT : Res} (hh : Holds m rT rO) {l : Loc} (hl : rO.heap l ≠ none) :
     rT.heap l = none :=
@@ -157,8 +231,18 @@ theorem restStep {W : Loc → Prop} [DecidablePred W] (ho : FOwned own (rsum (ce
       (rT.heap ∪ (cellsAt W m).heap ∪ Y.heap) l := fun l hl => by
     simp [cellsAt_none hl]
   have hshapes := hs.tag
-  refine ⟨⟨rT, by rw [hs.threads]; exact hsep, ⟨fun l => ?_, ⟨fun l => ?_, fun l fc hfc => ?_⟩,
-    hh.know.trans hs.kn, ?_, ?_⟩⟩, fun u hu e he htc => ?_, fun u hu => ho.outside u (hs.threads ▸ hu),
+  -- the shares (the rest's cells carry none); none is on `W`, whose bytes are the rest's
+  have hm : SMatch m (rT.heap ∪ (rsum (cellsAt W m) Y).heap)
+      (rT.gh.add (rsum (cellsAt W m') Y).gh).share := hh.heap
+  have hSW : ∀ l, W l → SCells (rT.gh.add (rsum (cellsAt W m') Y).gh).share l = none :=
+    fun l hl => (hm.apart l).resolve_left (by
+      simp only [FHeap.union_apply, rsum, cellsAt_of hl]
+      cases e : m.heap l with
+      | none => exact absurd e (hW l hl)
+      | some c => simp)
+  refine ⟨⟨rT, by rw [hs.threads]; exact hsep, ⟨fun l => ?_,
+    ⟨⟨fun l => ?_, fun l fc hfc => ?_⟩, fun l => ?_, hm.total⟩,
+    hh.know.trans hs.kn, ?_, ?_⟩⟩, fun u hu => ?_, fun u hu => ho.outside u (hs.threads ▸ hu),
     by rw [hs.csize, hs.threads]; exact ho.csize, ⟨hs.wf ho.conc.1, hs.layout ho.conc.2.1,
     hs.cov ho.conc.2.2⟩, ho.noCur.1, Res.noCur_rsum (fun _ => rfl) ho.noCur.2.right⟩
   · -- disjointness
@@ -170,21 +254,30 @@ theorem restStep {W : Loc → Prop} [DecidablePred W] (ho : FOwned own (rsum (ce
         exact ⟨cellsAt_none hl, e.2⟩
   · -- the cells
     by_cases hl : W l
-    · rw [← FHeap.union_assoc]
-      simp only [FHeap.union_apply, hTW l hl, hY l hl, cellsAt_of hl, Option.none_or, Option.or_none]
+    · simp only [FHeap.union_apply, rsum, hTW l hl, hY l hl, cellsAt_of hl, hSW l hl,
+        Option.none_or, Option.or_none]
       cases m'.heap l <;> rfl
-    · rw [hs.heap l hl, ← FHeap.union_assoc, hunion l hl, FHeap.union_assoc]; exact hh.heap.1 l
+    · rw [hs.heap l hl]
+      have := hm.whole.1 l
+      simp only [FHeap.union_apply, cellsAt_none (m := m) hl, cellsAt_none (m := m') hl, Option.none_or] at this ⊢
+      exact this
   · -- the tags
     obtain ⟨b, x⟩ := l
     by_cases hl : W (b, x)
-    · rw [← FHeap.union_assoc] at hfc
-      simp only [FHeap.union_apply, hTW _ hl, hY _ hl, cellsAt_of hl, Option.none_or,
-        Option.or_none, Option.map_eq_some_iff] at hfc
+    · simp only [FHeap.union_apply, rsum, hTW _ hl, hY _ hl, cellsAt_of hl, hSW _ hl,
+        Option.none_or, Option.or_none, Option.map_eq_some_iff] at hfc
       obtain ⟨c, -, rfl⟩ := hfc
       trivial
-    · rw [← FHeap.union_assoc, hunion _ hl, FHeap.union_assoc] at hfc
-      have := hh.heap.2 _ fc hfc
+    · have := hm.whole.2 (b, x) fc (by
+        simpa only [FHeap.union_apply, cellsAt_none (m := m) hl, cellsAt_none (m := m') hl, Option.none_or] using hfc)
       unfold TagSat at this ⊢; rw [hshapes b x hl]; exact this
+  · -- no share on `W` or on a byte of the parts and the rest
+    by_cases hl : W l
+    · exact .inr (hSW l hl)
+    · rcases hm.apart l with e | e
+      · left
+        simp only [FHeap.union_apply, cellsAt_none (m := m) hl, cellsAt_none (m := m') hl, Option.none_or] at e ⊢; exact e
+      · exact .inr e
   · -- the rest's knowledge
     exact (Know.Sub.union (Know.sub_none _) hh.knowF.right).trans hs.kn
   · have hg := hh.ghost.keep (m' := { m' with current := m.current }) hs.ext
@@ -192,24 +285,17 @@ theorem restStep {W : Loc → Prop} [DecidablePred W] (ho : FOwned own (rsum (ce
     exact ⟨hg.1, hg.2.1, hg.2.2.1, hg.2.2.2.stop (ho.holds_noCur hsep) m'.current⟩
   · -- the clocks of the parts
     rw [hs.threads] at hu
-    rcases hs.fp e he with h | ⟨hw, hb⟩
-    · exact VClock.le_trans (ho.owns u hu e h (htc.imp id fun h' => by rw [← hs.bsize]; exact h'))
-        (hs.clocks u)
-    · rcases htc with ⟨x, h1, h2, h3⟩ | hbe
-      · exfalso; apply h3
-        have hl := hw x h1 h2
-        have := ho.part_off hu (l := (e.block, x)) (by
-          simp only [FHeap.union_apply]; rw [cellsAt_of hl]
-          cases e' : m.heap (e.block, x) with
-          | none => exact absurd e' (hW _ hl)
-          | some c => simp)
-        simp [FHeap.erase, this]
-      · rw [hs.bsize] at hbe; exact absurd hb (Nat.not_lt.mpr hbe)
+    exact hs.ownsRes (ho.owns u hu) fun l hl => ho.part_off_owned hu (by
+      simp only [FHeap.union_apply]; rw [cellsAt_of hl]
+      cases e' : m.heap l with
+      | none => exact absurd e' (hW _ hl)
+      | some c => simp)
 
-/-- **Take**: thread `t` takes the resource `rA` of the rest `rsum rA Y`; its clock owns `rA`'s
-bytes (a lock's acquire). -/
+/-- **Take**: thread `t` takes the resource `rA` of the rest `rsum rA Y`; it owns its new part
+(`Mem.OwnsRes`: a lock's acquire, with `Mem.OwnsRes.addOwns` when its clock owns `rA`'s bytes, or
+`Mem.OwnsRes.gather` without gathering a share). -/
 theorem take {rA : Res} (ho : FOwned own (rsum rA Y) m) (ht : t < m.threads.size)
-    (hdA : FHeap.Disjoint rA.heap Y.heap) (hown : m.Owns t rA.heap.erase) :
+    (hdA : FHeap.Disjoint rA.heap Y.heap) (hown : m.OwnsRes t (rsum (own t) rA)) :
     FOwned (upd own t (rsum (own t) rA)) Y m := by
   obtain ⟨rR, hR, hRO, hh⟩ := ho.part ht
   have hd := FHeap.disjoint_union_right.mp hh.disj
@@ -234,11 +320,39 @@ theorem take {rA : Res} (ho : FOwned own (rsum rA Y) m) (ht : t < m.threads.size
       rw [rsum_assoc, rsum_comm hRA, ← rsum_assoc]
     rw [e] at h3; exact h3
   · by_cases hut : u = t
-    · subst hut; rw [upd_self]
-      simp only [rsum, FHeap.erase_union]
-      exact Mem.OwnsC.union (ho.owns u hu) hown
+    · subst hut; rw [upd_self]; exact hown
     · rw [upd_ne _ _ hut]; exact ho.owns u hu
   · rw [upd_ne _ _ (Nat.ne_of_gt (Nat.lt_of_lt_of_le ht hu))]; exact ho.outside u hu
+
+/-- **Ownership of a part with a read share of the rest** (a reader's acquire, `take`'s premise;
+engine ledger #share-gather): thread `t` owns `own t ⋆ sh` when `sh` holds no cell, `t` may read
+each of its bytes (`Mem.OwnsR`), and the rest keeps a positive share `s` next to `sh`'s at each of
+them. A whole share of the sum would leave nothing to the rest (`SCell.Whole.frame` over the
+memory's validity), so the sum's exclusive bytes are `own t`'s. -/
+theorem ownsShare {sh : Res} (ho : FOwned own rO m) (ht : t < m.threads.size)
+    (hh : ∀ l, sh.heap l = none) (hR : m.OwnsR t sh.owned)
+    (hX : ∀ l, sh.owned l ≠ none → ∃ s, rO.gh.share l = (sh.gh.share l).add s ∧ s.Pos) :
+    m.OwnsRes t (rsum (own t) sh) := by
+  have hot := ho.owns t ht
+  obtain ⟨rR, -, -, hhd⟩ := ho.part ht
+  refine ⟨hot.1.sub fun l hl => ?_, (Mem.OwnsRC.union hot.ownsR hR).sub Res.shared_rsum⟩
+  rcases Res.excl_ne.mp hl with e | e
+  · exact Res.excl_of_heap fun hn => e (by simp [FHeap.union_apply, hn, hh l])
+  · simp only [Ghost.add_share] at e
+    by_cases hs : sh.owned l ≠ none
+    · obtain ⟨s, hs', hp⟩ := hX l hs
+      have hv : ((((own t).gh.share l).add (sh.gh.share l)).add ((rR.gh.share l).add s)).Valid := by
+        have h := hhd.heap.valid l
+        simp only [Ghost.add_share, hs'] at h
+        have e' : ((own t).gh.share l).add ((rR.gh.share l).add ((sh.gh.share l).add s)) =
+            (((own t).gh.share l).add (sh.gh.share l)).add ((rR.gh.share l).add s) :=
+          SCell.ext fun c => by simp only [SCell.add_val]; grind
+        rwa [e'] at h
+      exact absurd (SCell.pos_add_iff.mpr (.inr hp)) (SCell.not_pos_iff.mpr (e.frame hv))
+    · have hz : (sh.gh.share l).Empty :=
+        SCell.not_pos_iff.mp fun hp => hs (Res.owned_ne.mpr (.inr hp))
+      rw [hz.eq, SCell.add_zero] at e
+      exact Res.excl_ne.mpr (.inr e)
 
 /-- **Give**: thread `t` gives the resource `rA` of its part `rsum a rA` to the rest (a lock's
 release). -/
@@ -269,33 +383,40 @@ theorem give {a rA : Res} (ho : FOwned own Y m) (ht : t < m.threads.size)
   · by_cases hut : u = t
     · subst hut; rw [upd_self]
       have := ho.owns u hu; rw [hsplit] at this
-      simp only [rsum, FHeap.erase_union] at this
-      exact this.left
+      exact this.sepL rfl rfl
     · rw [upd_ne _ _ hut]; exact ho.owns u hu
   · rw [upd_ne _ _ (Nat.ne_of_gt (Nat.lt_of_lt_of_le ht hu))]; exact ho.outside u hu
 
-/-- **A recorded access of the current thread `t` to bytes that no part has** keeps the parts
-and the rest. -/
+/-- **A recorded access of the current thread `t` to bytes that no part holds exclusively**
+(`Res.excl`: no cell, no whole share) keeps the parts and the rest; a write also needs that no
+part holds a share of them (`Res.owned`). A read of a byte that parts hold by partial shares
+keeps their read ownership (`Mem.OwnsR`: only writes are ordered). -/
 theorem recordRest {b : BlockId} {off len : Nat} {kind : AccessKind} (ho : FOwned own rO m)
     (hc : m.current = t) (ht : t < m.threads.size) (hb : b < m.blocks.size)
-    (hno : ∀ u < m.threads.size, ∀ x, off ≤ x → x < off + len → (own u).heap (b, x) = none) :
+    (hno : ∀ u < m.threads.size, ∀ x, off ≤ x → x < off + len → (own u).excl (b, x) = none)
+    (hnw : kind.isWrite = true →
+      ∀ u < m.threads.size, ∀ x, off ≤ x → x < off + len → (own u).owned (b, x) = none) :
     FOwned own rO (m.recordAt b off len kind) := by
-  have hcs : m.current < m.clocks.size := by rw [hc, ho.csize]; exact ht
-  refine ⟨?_, fun u hu e he htc => ?_, ho.outside, by simp [Mem.recordAt]; exact ho.csize,
+  refine ⟨?_, fun u hu => ⟨fun e he htc => ?_, fun e he hw htc => ?_⟩, ho.outside,
+    by simp [Mem.recordAt]; exact ho.csize,
     ⟨by simpa [shapes, Mem.recordAt] using ho.conc.1, ?_, ho.conc.2.2.recordAt⟩, ho.noCur⟩
   · obtain ⟨rT, h1, h2⟩ := ho.holds; exact ⟨rT, h1, Holds.congrMem (m := m) rfl rfl h2⟩
-  · have hle : VClock.le (m.clocks[u]!) ((m.recordAt b off len kind).clocks[u]!) = true := by
-      simp only [Mem.recordAt]; rw [getElem!_set!_ite]
-      split
-      · rename_i h; rw [h.1]; exact VClock.le_bump _ _
-      · exact VClock.le_refl _
-    simp only [Mem.recordAt, Array.mem_push] at he
+  · simp only [Mem.recordAt, Array.mem_push] at he
     rcases he with he | rfl
-    · exact VClock.le_trans (ho.owns u hu e he htc) hle
+    · exact VClock.le_trans ((ho.owns u hu).1 e he htc) (recordAt_clock_le u)
     · exfalso
       rcases htc with ⟨x, h1, h2, h3⟩ | hbe
       · simp only at h1 h2 h3
-        exact h3 (by simp [FHeap.erase, hno u hu x h1 h2])
+        exact h3 (hno u hu x h1 h2)
+      · simp only [Mem.recordAt] at hbe; exact absurd hb (Nat.not_lt.mpr hbe)
+  · simp only [Mem.recordAt, Array.mem_push] at he
+    rcases he with he | rfl
+    · exact VClock.le_trans ((ho.owns u hu).2 e he hw htc) (recordAt_clock_le u)
+    · exfalso
+      rcases htc with ⟨x, h1, h2, h3⟩ | hbe
+      · simp only at h1 h2 h3 hw
+        exact h3 (Classical.byContradiction fun hn =>
+          Res.owned_of_shared hn (hnw hw u hu x h1 h2))
       · simp only [Mem.recordAt] at hbe; exact absurd hb (Nat.not_lt.mpr hbe)
   · obtain ⟨hd, hbd⟩ := ho.conc.2.1
     exact ⟨fun b b' blk blk' hne h1 h2 => hd b b' blk blk' hne h1 h2, fun b blk h1 => hbd b blk h1⟩
@@ -318,36 +439,86 @@ theorem congrRestU {rO' : Res} (ho : FOwned own rO m)
     constructor
     · intro e; rw [e] at this; cases e' : rO.heap l <;> simp_all
     · intro e; rw [e] at this; cases e' : rO'.heap l <;> simp_all
-  refine ⟨⟨rT, hs, fun l => ?_, ⟨fun l => ?_, fun l fc hl => ?_⟩, hh.know, hk ▸ hh.knowF,
-    hg ▸ hh.ghost⟩, ho.owns, ho.outside, ho.csize, ho.conc, ho.noCur.1,
-    fun v => by rw [hg]; exact ho.noCur.2 v⟩
+  have hm : SMatch m (rT.heap ∪ rO.heap) (rT.gh.add rO'.gh).share := hh.heap.reShare (by rw [hg])
+  refine ⟨⟨rT, hs, fun l => ?_, hm.of_whole ⟨fun l => ?_, fun l fc hl => ?_⟩ fun l hl => ?_,
+    hh.know, hk ▸ hh.knowF, hg ▸ hh.ghost⟩, ho.owns, ho.outside, ho.csize, ho.conc,
+    ho.noCur.1, fun v => by rw [hg]; exact ho.noCur.2 v⟩
   · rcases hh.disj l with e | e
     · exact .inl e
     · exact .inr ((hnone l).mpr e)
-  · rw [hh.heap.1 l]
+  · rw [hm.whole.1 l]
     simp only [FHeap.union_apply]
     cases e : rT.heap l with
     | some _ => rfl
-    | none => simp only [Option.none_or]; exact (hn l).symm
+    | none =>
+      simp only [Option.none_or]
+      cases e' : rO.heap l with
+      | none => rw [(hnone l).mpr e']
+      | some fc =>
+        cases e'' : rO'.heap l with
+        | none => exact absurd ((hnone l).mp e'') (by simp [e'])
+        | some fc' => have := hn l; rw [e', e''] at this; simpa using this.symm
   · simp only [FHeap.union_apply] at hl
     cases e : rT.heap l with
     | some fc0 =>
-      rw [e] at hl; cases hl
-      exact hh.heap.2 l fc (by simp [e])
+      simp only [e, Option.some_or, Option.some.injEq] at hl; subst hl
+      exact hm.whole.2 l _ (by simp [FHeap.union_apply, e])
     | none =>
-      rw [e, Option.none_or] at hl
-      rcases ha l fc hl with h0 | ⟨fc', h', hat⟩
-      · unfold TagSat; rw [h0]; trivial
-      · rw [← hat]; exact hh.heap.2 l fc' (by simp [e, h'])
+      simp only [e, Option.none_or] at hl
+      cases e' : rO'.heap l with
+      | some fc' =>
+        simp only [e', Option.some_or, Option.some.injEq] at hl; subst hl
+        rcases ha l fc' e' with h0 | ⟨fc'', h', hat⟩
+        · unfold TagSat; rw [h0]; trivial
+        · rw [← hat]; exact hm.whole.2 l fc'' (by simp [FHeap.union_apply, e, h'])
+      | none =>
+        simp only [e', Option.none_or] at hl
+        exact hm.whole.2 l fc (by simp [FHeap.union_apply, e, (hnone l).mp e', hl])
+  · intro h; apply hl
+    rw [FHeap.union_apply, Option.or_eq_none_iff] at h ⊢
+    exact ⟨h.1, (hnone l).mpr h.2⟩
 
 /-- A byte of the rest is a live byte of the memory, up to `Cell.norm`. -/
 theorem rest_cell (ho : FOwned own rO m) {l : Loc} {fc : FCell} (hl : rO.heap l = some fc) :
     (m.heap l).map Cell.norm = some fc.cell.norm := by
   obtain ⟨rT, -, hh⟩ := ho.holds
   have hT : rT.heap l = none := parts_off hh (by rw [hl]; simp)
-  have := hh.heap.1 l
-  simp only [FHeap.union_apply, hT, hl, Option.none_or, Option.map_some] at this
+  have := hh.heap.whole.1 l
+  simp only [FHeap.union_apply, hT, hl, Option.none_or, Option.some_or, Option.map_some] at this
   exact this
+
+/-- **A resource of the rest read as the memory's cells**: `rW` has exactly the bytes `W`, with no
+knowledge and no ghost state, apart from the rest of the rest (a sync object's words at the
+start, after their owner gives them to the rest). -/
+theorem restCells {W : Loc → Prop} [DecidablePred W] {rW Y : Res}
+    (ho : FOwned own (rsum rW Y) m) (hW : ∀ l, rW.heap l ≠ none ↔ W l)
+    (hWk : rW.know = Know.none) (hWg : rW.gh = Ghost.unit)
+    (hd : FHeap.Disjoint rW.heap Y.heap) : FOwned own (rsum (cellsAt W m) Y) m := by
+  have hoff : ∀ l, ¬ W l → rW.heap l = none := fun l hl => by
+    cases e : rW.heap l with
+    | none => rfl
+    | some _ => exact absurd ((hW l).mp (by rw [e]; simp)) hl
+  refine ho.congrRestU (fun l => ?_) (fun l fc' hl => ?_) ?_ ?_
+  · by_cases hl : W l
+    · have hWl := (hW l).mpr hl
+      have hYl := (hd l).resolve_left hWl
+      obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp hWl
+      have := ho.rest_cell (l := l) (fc := fc) (by simp [rsum, FHeap.union_apply, hfc])
+      simp only [rsum, FHeap.union_apply, cellsAt_of hl, hYl, hfc, Option.or_none]
+      cases e : m.heap l with
+      | none => rw [e] at this; cases this
+      | some c => rw [e] at this; simpa [Cell.norm] using this
+    · simp [rsum, FHeap.union_apply, cellsAt_none hl, hoff l hl]
+  · by_cases hl' : W l
+    · have hYl := (hd l).resolve_left ((hW l).mpr hl')
+      simp only [rsum, FHeap.union_apply, cellsAt_of hl', hYl, Option.or_none,
+        Option.map_eq_some_iff] at hl
+      obtain ⟨c, -, rfl⟩ := hl
+      exact .inl rfl
+    · simp only [rsum, FHeap.union_apply, cellsAt_none hl', Option.none_or] at hl
+      exact .inr ⟨fc', by simp [rsum, FHeap.union_apply, hoff l hl', hl], rfl⟩
+  · simp [rsum, cellsAt, hWk, Know.none_union]
+  · simp [rsum, cellsAt, hWg]
 
 end FOwned
 
@@ -363,12 +534,15 @@ open Full
 variable {Tgt γ α : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {m : Mem}
   {n : Nat} {own : ThreadId → Res} {rO : Res}
 
-/-- `WP.liftMem_fownedS` whose step keeps the rest's bytes (`FStepIn` of the rest). -/
+/-- `WP.liftMem_fownedS` whose step keeps the rest's bytes (`FStepIn` of the rest) and reads only
+the rest's partial shares that the thread's part shares too (`FTTriple`'s step relation: a load
+needs a positive fraction, `Mem.BytesRead`; maintainer decision 2026-11-09, option (A),
+`docs/sep-full-state.md` §Read shares). -/
 theorem WP.liftMem_fownedR {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (ht : FTTriple Pa x Qa) (ho : FOwned own rO m)
     (hc : m.current = t) (htl : t < m.threads.size) (hp : Pa (own t))
     (h : ∀ a m' r', (x.run m).run = some (.ok (a, m')) → FOwned (upd own t r') rO m' →
-      Qa a r' → FStepIn rO.heap.erase m m' → Q a G m' n)
+      Qa a r' → FStepIn rO.owned m m' (rO.shared.inter (own t).shared) → Q a G m' n)
     (hret : P.Partial ∨ FTTReturns Pa x := by
       first
         | exact .inl (.inl rfl)
@@ -386,10 +560,9 @@ theorem WP.liftMem_fownedR {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
   · rw [hr] at hx
     obtain ⟨r', hh', hq, hc', ho', hs⟩ := hx
     obtain ⟨hnc, hh'⟩ := hh'.dropCurF
-    refine ⟨by rw [hs.threads], h a m' r' hr (ho.step hc htl hR hRO hh' hc' ho' hs hnc) hq
-      (hs.weaken fun l hl => ?_)⟩
-    simp only [FHeap.erase, FHeap.erase_union, Heap.union_apply, Option.map_eq_none_iff] at hl ⊢
-    cases e : rR.heap l <;> simp_all
+    rw [Res.owned_addGh, Res.shared_addGh] at hs
+    exact ⟨by rw [hs.threads], h a m' r' hr (ho.step hc htl hR hRO hh' hc' ho' hs.interL hnc) hq
+      hs.frameRight⟩
   · obtain ⟨v, m', e⟩ := hr m (own t) _ hh hp hcs (hc ▸ ho.owns t htl)
     rw [e] at hn; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hn
 

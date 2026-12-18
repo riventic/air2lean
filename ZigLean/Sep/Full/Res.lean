@@ -416,6 +416,179 @@ instance : DecidableEq Frac := fun a b =>
 
 end Frac
 
+/-! ## Read shares of heap cells
+
+Heap ownership is exclusive: a byte is in exactly one resource's `FHeap` (`Holds.disj`). A **read
+share** lets several resources read one byte at once: each holds a fraction of the byte's cell,
+the fractions of one byte sum to at most `1`, and all of them agree on the cell. A load needs a
+positive fraction; a store or a free needs the byte exclusively, so it never changes a byte that a
+share reads. The whole fraction is the byte itself and converts to and from exclusive ownership.
+A shared reader (an `Io.RwLock` shared holder) gets the protected resource at a fraction
+(maintainer decision 2026-11-06 on #637, option A; `docs/sep-full-state.md` §Read shares, which
+also lists the integration steps that follow this algebra).
+
+A share cell is total: `SCell` holds the fraction of each possible cell value, composition is
+pointwise addition (commutative, associative, unit `SCell.zero`), and validity (`SCell.Valid`)
+asks for at most one value with a positive fraction, held at most whole: two shares of one byte
+that disagree on its cell, or that sum above `1`, do not compose. The cell a valid share reads is
+`SCell.cell` (none when it holds nothing). Regressions: `tests/roadmap/sep-full/ShareCX.lean`. -/
+
+/-- The fractions of one byte's possible cells (§Read shares). -/
+abbrev SCell := FCell → Frac
+
+namespace SCell
+
+/-- No fraction of any cell. -/
+def zero : SCell := fun _ => Frac.zero
+
+open Classical in
+/-- The fraction `q` of the cell `c`, nothing of any other. -/
+noncomputable def of (c : FCell) (q : Frac) : SCell := fun c' => if c' = c then q else Frac.zero
+
+/-- Pointwise sum. -/
+def add (a b : SCell) : SCell := fun c => (a c).add (b c)
+
+theorem add_val (a b : SCell) (c : FCell) : ((a.add b) c).val = (a c).val + (b c).val := rfl
+
+theorem zero_val (c : FCell) : (zero c).val = 0 := rfl
+
+theorem of_self (c : FCell) (q : Frac) : (of c q c).val = q.val := by simp [of]
+
+theorem of_ne {c c' : FCell} (q : Frac) (h : c' ≠ c) : (of c q c').val = 0 := by
+  simp [of, h, Frac.zero]
+
+theorem ext {a b : SCell} (h : ∀ c, (a c).val = (b c).val) : a = b :=
+  funext fun c => Frac.eq (h c)
+
+theorem add_comm (a b : SCell) : a.add b = b.add a := funext fun _ => Frac.add_comm _ _
+
+theorem add_assoc (a b c : SCell) : (a.add b).add c = a.add (b.add c) :=
+  funext fun _ => Frac.add_assoc _ _ _
+
+@[simp] theorem add_zero (a : SCell) : a.add zero = a := funext fun _ => Frac.add_zero _
+
+@[simp] theorem zero_add (a : SCell) : zero.add a = a := funext fun _ => Frac.zero_add _
+
+/-- A positive part makes a positive sum. -/
+theorem pos_add {a : SCell} (b : SCell) {c : FCell} (h : 0 < (a c).val) : 0 < ((a.add b) c).val := by
+  rw [add_val]; have := (b c).nonneg; grind
+
+theorem pos_add' (a : SCell) {b : SCell} {c : FCell} (h : 0 < (b c).val) : 0 < ((a.add b) c).val := by
+  rw [add_val]; have := (a c).nonneg; grind
+
+/-- Holds no fraction of any cell. -/
+def Empty (a : SCell) : Prop := ∀ c, (a c).val = 0
+
+theorem empty_zero : zero.Empty := fun _ => rfl
+
+theorem Empty.eq {a : SCell} (h : a.Empty) : a = zero := ext fun c => h c
+
+theorem Empty.add {a b : SCell} (ha : a.Empty) (hb : b.Empty) : (a.add b).Empty := fun c => by
+  rw [add_val, ha c, hb c]; grind
+
+/-- At most one cell has a positive fraction, and it is held at most whole. -/
+def Valid (a : SCell) : Prop :=
+  (∀ c c', 0 < (a c).val → 0 < (a c').val → c = c') ∧ ∀ c, (a c).val ≤ 1
+
+theorem valid_zero : zero.Valid :=
+  ⟨fun c _ h => absurd h (by rw [zero_val c]; decide), fun c => by rw [zero_val c]; decide⟩
+
+theorem valid_of {c : FCell} {q : Frac} (hq : q.val ≤ 1) : (of c q).Valid := by
+  refine ⟨fun x y hx hy => ?_, fun x => ?_⟩
+  · by_cases ex : x = c
+    · by_cases ey : y = c
+      · rw [ex, ey]
+      · rw [of_ne q ey] at hy; exact absurd hy (by decide)
+    · rw [of_ne q ex] at hx; exact absurd hx (by decide)
+  · by_cases ex : x = c
+    · rw [ex, of_self]; exact hq
+    · rw [of_ne q ex]; decide
+
+/-- A part of a valid sum is valid: fractions are nonnegative, so each part's are below the sum's. -/
+theorem Valid.of_add {a b : SCell} (h : (a.add b).Valid) : a.Valid := by
+  refine ⟨fun c c' hc hc' => h.1 c c' (pos_add b hc) (pos_add b hc'), fun c => ?_⟩
+  have h2 := h.2 c; rw [add_val] at h2; have := (b c).nonneg; grind
+
+theorem Valid.of_add' {a b : SCell} (h : (a.add b).Valid) : b.Valid :=
+  Valid.of_add (by rw [add_comm]; exact h)
+
+open Classical in
+/-- **The cell a share reads**: the one cell with a positive fraction, none if it holds nothing. -/
+noncomputable def cell (a : SCell) : Option FCell :=
+  if h : ∃ c, 0 < (a c).val then some (Classical.choose h) else none
+
+theorem cell_eq_some {a : SCell} (hv : a.Valid) {c : FCell} (hc : 0 < (a c).val) :
+    a.cell = some c := by
+  have h : ∃ c, 0 < (a c).val := ⟨c, hc⟩
+  simp only [cell, h, dite_true]
+  exact congrArg some (hv.1 _ _ (Classical.choose_spec h) hc)
+
+theorem cell_eq_none {a : SCell} (h : a.Empty) : a.cell = none := by
+  have hn : ¬ ∃ c, 0 < (a c).val := fun ⟨c, hc⟩ => by rw [h c] at hc; exact absurd hc (by decide)
+  simp only [cell, hn, dite_false]
+
+theorem cell_zero : zero.cell = none := cell_eq_none empty_zero
+
+/-- **A positive part reads the sum's cell** (the load of a share). -/
+theorem cell_add {a b : SCell} (hv : (a.add b).Valid) {c : FCell} (hc : 0 < (a c).val) :
+    (a.add b).cell = some c :=
+  cell_eq_some hv (pos_add b hc)
+
+/-- **The whole fraction is exclusive**: next to a part holding `1` of a cell, a valid frame holds
+nothing (the conversion of a whole share to exclusive ownership, and back). -/
+theorem Valid.whole {a b : SCell} (hv : (a.add b).Valid) {c : FCell} (hc : (a c).val = 1) :
+    b.Empty := by
+  intro c'
+  have hb := (b c').nonneg
+  by_cases e : c' = c
+  · subst e; have h2 := hv.2 c'; rw [add_val] at h2; grind
+  · refine Classical.byContradiction fun hne => e (hv.1 _ _ (pos_add' a ?_) (pos_add b ?_))
+    · grind
+    · rw [hc]; decide
+
+/-- **Split and join are equalities**: `q₁ + q₂` of a cell is `q₁` of it next to `q₂` of it. -/
+theorem of_add (c : FCell) (q₁ q₂ : Frac) : (of c q₁).add (of c q₂) = of c (q₁.add q₂) :=
+  ext fun x => by
+    rw [add_val]
+    by_cases e : x = c
+    · rw [e, of_self, of_self, of_self]; rfl
+    · rw [of_ne _ e, of_ne _ e, of_ne _ e]; grind
+
+/-- **Nothing or the whole of one cell**: a memory accounts for a byte's shares exactly
+(`SMatch`), so who holds a byte, exclusively or by shares, is fixed by the memory and the frame
+(`Holds.owned_sub`). -/
+def Total (a : SCell) : Prop := a = zero ∨ ∃ c, a = of c Frac.one
+
+theorem Total.valid {a : SCell} (h : a.Total) : a.Valid := by
+  rcases h with rfl | ⟨c, rfl⟩
+  · exact valid_zero
+  · exact valid_of (by decide)
+
+/-- Holds a positive fraction of some cell. -/
+def Pos (a : SCell) : Prop := ∃ c, 0 < (a c).val
+
+theorem not_pos_iff {a : SCell} : ¬ a.Pos ↔ a.Empty := by
+  constructor
+  · intro h c; have := (a c).nonneg
+    exact Classical.byContradiction fun hne => h ⟨c, by grind⟩
+  · rintro h ⟨c, hc⟩; rw [h c] at hc; exact absurd hc (by decide)
+
+theorem pos_add_iff {a b : SCell} : (a.add b).Pos ↔ a.Pos ∨ b.Pos := by
+  constructor
+  · rintro ⟨c, hc⟩; rw [add_val] at hc
+    have := (a c).nonneg; have := (b c).nonneg
+    by_cases ha : 0 < (a c).val
+    · exact .inl ⟨c, ha⟩
+    · exact .inr ⟨c, by grind⟩
+  · rintro (⟨c, hc⟩ | ⟨c, hc⟩)
+    · exact ⟨c, pos_add b hc⟩
+    · exact ⟨c, pos_add' a hc⟩
+
+theorem cell_eq_none_iff {a : SCell} : a.cell = none ↔ ¬ a.Pos := by
+  unfold cell Pos; split <;> simp_all
+
+end SCell
+
 /-- A region named by a ledger token: its start pointer, its length in bytes, the fraction of
 its block's extent lent with it (`FAllocInv.granted`'s share), so that the allocator returns the
 share against exactly the receipt it holds for the grant, and the address and kind labels of its
@@ -695,6 +868,27 @@ theorem le_ftot (f : Nat → Frac) {k : Nat} : ∀ {n}, k < n → (f k).val ≤ 
 theorem ftot_congr {f g : Nat → Frac} (h : ∀ k, (f k).val = (g k).val) : ∀ n, ftot f n = ftot g n
   | 0 => rfl
   | n + 1 => by simp only [ftot, ftot_congr h n, h n]
+
+/-- Two fraction functions that agree below `n` have one sum below `n`. -/
+theorem ftot_eq_lt {f g : Nat → Frac} : ∀ {n}, (∀ k, k < n → f k = g k) → ftot f n = ftot g n
+  | 0, _ => rfl
+  | n + 1, h => by
+    simp only [ftot]
+    rw [ftot_eq_lt fun k hk => h k (by omega), h n (by omega)]
+
+/-- **One point changes** (`tsum_upd` for fractions): the sum moves by the difference there. -/
+theorem ftot_upd {f g : Nat → Frac} {t : Nat} (h : ∀ u, u ≠ t → f u = g u) :
+    ∀ {N}, t < N → ftot f N + (g t).val = ftot g N + (f t).val
+  | 0, ht => absurd ht (Nat.not_lt_zero _)
+  | N + 1, ht => by
+    simp only [ftot]
+    by_cases e : N = t
+    · subst e
+      rw [ftot_eq_lt fun k hk => h k (by omega)]
+      grind
+    · have := ftot_upd h (N := N) (by omega)
+      rw [h N e]
+      grind
 
 /-! ## Ledger status and the tag tree (`docs/sep-full-state.md` §Nested tags)
 
@@ -1137,19 +1331,32 @@ claims** by block and byte (`docs/sep-full-state.md` §Byte-range claims): one c
 the shares, tags and receipts of an extent cell at bound `0`. An exclusive claim on a byte is the
 whole fraction of its cell (`ZigLean/Sep/Full/Claims.lean`), and **the authoritative counter
 cell** (`ac`, §Authoritative counters: credits, step receipts, stack tokens, plain-mode facts;
-non-mintable, `MemAuth`). -/
+non-mintable, `MemAuth`), and **the read shares** of heap cells by location (`share`, §Read
+shares: a location with a share is no resource's exclusive cell; `Holds` matches the cell a share
+reads against the memory), and **the device cell** (`dev`, §Device state: the exclusive fragment
+`devOwn D` of the memory's device state, `MemAuth.dev`). -/
 @[ext] structure Ghost where
   led : Nat → GCell
   extent : BlockId → ECell
   cl : BlockId → Nat → ECell
   ac : KCell
+  share : Loc → SCell
+  dev : DCell
 
 namespace Ghost
 
-def unit : Ghost := ⟨fun _ => GCell.unit, fun _ => ECell.unit, fun _ _ => ECell.unit, ACell.unit⟩
+def unit : Ghost := ⟨fun _ => GCell.unit, fun _ => ECell.unit, fun _ _ => ECell.unit, ACell.unit,
+  fun _ => SCell.zero, DCell.unit⟩
+
+@[simp] theorem unit_led (γ : Nat) : unit.led γ = GCell.unit := rfl
+
+@[simp] theorem unit_extent (b : BlockId) : unit.extent b = ECell.unit := rfl
+
+@[simp] theorem unit_cl (b : BlockId) (x : Nat) : unit.cl b x = ECell.unit := rfl
 
 def add (g₁ g₂ : Ghost) : Ghost := ⟨fun γ => (g₁.led γ).add (g₂.led γ), fun b => (g₁.extent b).add (g₂.extent b),
-  fun b x => (g₁.cl b x).add (g₂.cl b x), g₁.ac.add g₂.ac⟩
+  fun b x => (g₁.cl b x).add (g₂.cl b x), g₁.ac.add g₂.ac, fun l => (g₁.share l).add (g₂.share l),
+  fun D => g₁.dev D + g₂.dev D⟩
 
 /-- The ledger statuses of `g`: ledger `γ`'s authority is at epoch `e` with parent tag `p`. -/
 def ls (g : Ghost) : LStat := fun γ e p => ∃ M, 0 < (g.led γ).auth (e, M, p)
@@ -1183,6 +1390,8 @@ theorem add_comm (g₁ g₂ : Ghost) : g₁.add g₂ = g₂.add g₁ := by
   · funext b; exact ECell.add_comm _ _
   · funext b x; exact ECell.add_comm _ _
   · exact ACell.add_comm _ _
+  · funext l; exact SCell.add_comm _ _
+  · funext D; exact Nat.add_comm _ _
 
 theorem add_assoc (g₁ g₂ g₃ : Ghost) : (g₁.add g₂).add g₃ = g₁.add (g₂.add g₃) := by
   ext1
@@ -1190,6 +1399,8 @@ theorem add_assoc (g₁ g₂ g₃ : Ghost) : (g₁.add g₂).add g₃ = g₁.add
   · funext b; exact ECell.add_assoc _ _ _
   · funext b x; exact ECell.add_assoc _ _ _
   · exact ACell.add_assoc _ _ _
+  · funext l; exact SCell.add_assoc _ _ _
+  · funext D; exact Nat.add_assoc _ _ _
 
 @[simp] theorem add_unit (g : Ghost) : g.add unit = g := by
   ext1 <;> (try funext x) <;> (try funext y) <;> simp [add, unit]
@@ -1319,7 +1530,6 @@ theorem ExtTrue.keep {m m' : Mem} {g : Ghost} (h : ExtTrue m g) (hk : KeepsExt m
 
 theorem ExtTrue.of_add {m : Mem} {a b : Ghost} (h : ExtTrue m (a.add b)) : ExtTrue m a :=
   fun x => ECell.TrueIn.of_le (Ghost.ls_add a b) (ECell.le_add _ _) (h x)
-
 /-- **No byte claim on a block that `m` has not created** (`docs/sep-full-state.md`
 §Byte-range claims): a new block's bytes can be claimed by its creator (`FTriple.mintClaim`). -/
 def ClFresh (m : Mem) (g : Ghost) : Prop := ∀ b, m.blocks.size ≤ b → ∀ x, g.cl b x = ECell.unit
@@ -1347,23 +1557,44 @@ theorem Ghost.CValid.congr {g g' : Ghost} (hcl : g'.cl = g.cl) (hls : g'.ls = g.
 
 @[simp] theorem Ghost.unit_ac : Ghost.unit.ac = ACell.unit := rfl
 
+@[simp] theorem Ghost.add_dev (a b : Ghost) (D : DevState) : (a.add b).dev D = a.dev D + b.dev D :=
+  rfl
+
+/-- The device cell of a sum, unapplied: `simp` normalizes `MemAuth m _ (g.add gF).dev` with it,
+as `Ghost.add_ac` does the counter cell. -/
+@[simp] theorem Ghost.add_dev_fun (a b : Ghost) : (a.add b).dev = fun D => a.dev D + b.dev D :=
+  rfl
+
+@[simp] theorem Ghost.unit_dev : Ghost.unit.dev = DCell.unit := rfl
+
 /-- The ghost states of a resource and its frame compose, their extent claims are true, they
-claim no byte of a block `m` has not created, and `m` authorizes their counter cell
-(`MemAuth`: the stack tokens, the step meter, the plain-mode facts). -/
+claim no byte of a block `m` has not created, and `m` authorizes their counter cell and their
+device cell (`MemAuth`: the stack tokens, the step meter, the plain-mode facts, the device
+state). -/
 def GOk (m : Mem) (g gF : Ghost) : Prop :=
-  Ghost.Ok g gF ∧ ExtTrue m (g.add gF) ∧ ClFresh m (g.add gF) ∧ MemAuth m (g.add gF).ac
+  Ghost.Ok g gF ∧ ExtTrue m (g.add gF) ∧ ClFresh m (g.add gF) ∧
+    MemAuth m (g.add gF).ac (g.add gF).dev
+
+/-- `MemAuth` reads a ghost state only through its counter cell and its device cell. -/
+theorem MemAuth.congrGh {m : Mem} {g g' : Ghost} (ha : g'.ac = g.ac) (hd : g'.dev = g.dev)
+    (h : MemAuth m g.ac g.dev) : MemAuth m g'.ac g'.dev := by
+  rw [ha, hd]; exact h
 
 theorem GOk.assoc {m : Mem} {a b c : Ghost} : GOk m (a.add b) c ↔ GOk m a (b.add c) := by
   unfold GOk; rw [Ghost.add_assoc, Ghost.Ok.assoc]
 
-/-- The ghost part `b` holds no exclusive fragment of the counter cell: no stack token. Such a
-part can be dropped (`GOk.mono`); a stack token cannot (`StackAuth` demands it). -/
-def Ghost.Affine (b : Ghost) : Prop := ∀ k v, b.ac.ex k v = 0
+/-- The ghost part `b` holds no exclusive fragment of the counter cell (no stack token) and no
+read share. Such a part can be dropped (`GOk.mono`); a stack token cannot (`StackAuth` demands
+it), and neither can a share (`Holds` matches the cell it reads against the memory, as it does
+an exclusive cell). -/
+def Ghost.Affine (b : Ghost) : Prop := (∀ k v, b.ac.ex k v = 0) ∧ ∀ l, (b.share l).Empty
 
-theorem Ghost.affine_unit : Ghost.unit.Affine := fun _ _ => rfl
+theorem Ghost.affine_unit : Ghost.unit.Affine := ⟨fun _ _ => rfl, fun _ => SCell.empty_zero⟩
 
 theorem Ghost.Affine.add {a b : Ghost} (ha : a.Affine) (hb : b.Affine) : (a.add b).Affine :=
-  fun k v => by simp [ha k v, hb k v]
+  ⟨fun k v => by simp [ha.1 k v, hb.1 k v], fun l c => by
+    show ((a.share l).add (b.share l) c).val = 0
+    rw [SCell.add_val, ha.2 l c, hb.2 l c]; grind⟩
 
 /-- **Ghost state without stack tokens can be dropped.** -/
 theorem GOk.mono {m : Mem} {a b c : Ghost} (h : GOk m (a.add b) c) (hb : b.Affine) : GOk m a c := by
@@ -1373,24 +1604,133 @@ theorem GOk.mono {m : Mem} {a b c : Ghost} (h : GOk m (a.add b) c) (hb : b.Affin
   have := h.2.1; rw [e] at this
   have h3 := h.2.2.1; rw [e] at h3
   have h4 := h.2.2.2; rw [e] at h4
-  exact ⟨ExtTrue.of_add this, ClFresh.of_add h3, MemAuth.drop h4 hb⟩
+  exact ⟨ExtTrue.of_add this, ClFresh.of_add h3,
+    (MemAuth.drop h4 hb.1).dropDev fun D => by simp only [Ghost.add_dev]; omega⟩
 
 theorem GOk.keep {m m' : Mem} {g gF : Ghost} (h : GOk m g gF) (hk : KeepsExt m m')
     (hs : m.blocks.size ≤ m'.blocks.size) (hm : MemAuth.Keep m m') : GOk m' g gF :=
   ⟨h.1, h.2.1.keep hk, h.2.2.1.mono hs, h.2.2.2.keep hm⟩
 
-/-- A memory with the same blocks, stack states, address space, step count and current thread
-(another footprint, clock, thread record, placement proposal...). -/
+/-- A memory with the same blocks, stack states, address space, step count, current thread and
+device state (another footprint, clock, thread record, placement proposal...). -/
 theorem GOk.of_blocks {m m' : Mem} {g gF : Ghost} (h : GOk m g gF) (hb : m'.blocks = m.blocks)
     (hst : m'.stacks = m.stacks) (hl : m'.place.addrLimit = m.place.addrLimit)
-    (ht : m'.ticks = m.ticks) (hc : m'.current = m.current := by first | rfl | assumption | simp) :
-    GOk m' g gF :=
-  h.keep (KeepsExt.of_blocks hb) (by rw [hb]; exact Nat.le_refl _) (MemAuth.Keep.of_blocks hb hst hl ht hc)
+    (ht : m'.ticks = m.ticks) (hc : m'.current = m.current := by first | rfl | assumption | simp)
+    (hd : m'.dev = m.dev := by first | rfl | assumption | simp) : GOk m' g gF :=
+  h.keep (KeepsExt.of_blocks hb) (by rw [hb]; exact Nat.le_refl _)
+    (MemAuth.Keep.of_blocks hb hst hl ht hc hd)
 
 /-- A ghost state without extent claims composes in every memory where it composes in one. -/
 theorem GOk.of_unit {m : Mem} {gF : Ghost} (h : GOk m Ghost.unit gF) (m' : Mem)
-    (hF : ExtTrue m' gF) (hC : ClFresh m' gF) (hM : MemAuth m' gF.ac) : GOk m' Ghost.unit gF :=
+    (hF : ExtTrue m' gF) (hC : ClFresh m' gF) (hM : MemAuth m' gF.ac gF.dev) :
+    GOk m' Ghost.unit gF :=
   ⟨h.1, by simpa using hF, by simpa using hC, by simpa using hM⟩
+
+/-! ## The heap with the read shares (§Read shares) -/
+
+@[simp] theorem Ghost.add_share (a b : Ghost) (l : Loc) :
+    (a.add b).share l = (a.share l).add (b.share l) := rfl
+
+@[simp] theorem Ghost.unit_share (l : Loc) : Ghost.unit.share l = SCell.zero := rfl
+
+/-- A part without shares leaves the shares of a sum as they are. -/
+theorem Ghost.Affine.share_add {a b c : Ghost} (hb : b.Affine) :
+    ((a.add b).add c).share = (a.add c).share := by
+  funext l; simp only [Ghost.add_share]; rw [(hb.2 l).eq, SCell.add_zero]
+
+/-- **The cells read shares read**: at each location, the cell its share reads (`SCell.cell`),
+none where it has no share. -/
+noncomputable def SCells (s : Loc → SCell) : FHeap := fun l => (s l).cell
+
+/-- **The heap `h` with the read shares `s` matches `m`**: `h` and the cells the shares read
+together match `m` (`FMatch`), no share is on a location of `h` (a shared cell is no resource's
+exclusive cell), and each location's shares are accounted for exactly: none, or the whole of one
+cell (`SCell.Total`). -/
+def SMatch (m : Mem) (h : FHeap) (s : Loc → SCell) : Prop :=
+  FMatch m (h ∪ SCells s) ∧ FHeap.Disjoint h (SCells s) ∧ ∀ l, (s l).Total
+
+namespace SMatch
+
+variable {m : Mem} {h : FHeap} {s : Loc → SCell}
+
+theorem whole (hm : SMatch m h s) : FMatch m (h ∪ SCells s) := hm.1
+
+theorem apart (hm : SMatch m h s) : FHeap.Disjoint h (SCells s) := hm.2.1
+
+theorem total (hm : SMatch m h s) : ∀ l, (s l).Total := hm.2.2
+
+theorem valid (hm : SMatch m h s) : ∀ l, (s l).Valid := fun l => (hm.total l).valid
+
+/-- An exclusive cell is a live byte of `m` (up to `Cell.norm`). -/
+theorem cell (hm : SMatch m h s) {l : Loc} {fc : FCell} (hl : h l = some fc) :
+    ∃ c, m.heap l = some c ∧ c.norm = fc.cell.norm :=
+  hm.whole.cell (by simp [hl])
+
+/-- An exclusive cell meets its tag constraint. -/
+theorem tag (hm : SMatch m h s) {l : Loc} {fc : FCell} (hl : h l = some fc) :
+    TagSat (shapes m) l.1 l.2 fc.atom :=
+  hm.whole.2 l fc (by simp [hl])
+
+/-- A location with neither an exclusive cell nor a share is no live byte. -/
+theorem none (hm : SMatch m h s) {l : Loc} (hl : h l = none) (hs : SCells s l = none) :
+    m.heap l = none :=
+  hm.whole.none (by simp [hl, hs])
+
+/-- **A share reads its cell from `m`**: a positive part `a` of the shares at `l` reads a live
+byte of `m` (up to `Cell.norm`), as an exclusive cell does (`cell`). -/
+theorem share_cell (hm : SMatch m h s) {l : Loc} {a b : SCell} (hs : s l = a.add b) {fc : FCell}
+    (hq : 0 < (a fc).val) : ∃ c, m.heap l = some c ∧ c.norm = fc.cell.norm := by
+  have hc : SCells s l = some fc := by
+    show (s l).cell = some fc
+    rw [hs]; exact SCell.cell_add (hs ▸ hm.valid l) hq
+  have hn : h l = Option.none := (hm.apart l).resolve_right (by rw [hc]; exact Option.some_ne_none _)
+  exact hm.whole.cell (by simp [FHeap.union_apply, hn, hc])
+
+/-- A shared cell is a live byte of `m`. -/
+theorem share_live (hm : SMatch m h s) {l : Loc} (hl : SCells s l ≠ Option.none) :
+    m.heap l ≠ Option.none := fun e => by
+  have := hm.whole.1 l
+  rw [e, Option.map_none, eq_comm, Option.map_eq_none_iff, FHeap.union_apply,
+    Option.or_eq_none_iff] at this
+  exact hl this.2
+
+/-- Without shares it is `FMatch`. -/
+theorem of_fmatch (hm : FMatch m h) (hs : ∀ l, (s l).Empty) : SMatch m h s := by
+  have e : SCells s = FHeap.empty := funext fun l => SCell.cell_eq_none (hs l)
+  refine ⟨by rw [e, FHeap.union_empty]; exact hm, by rw [e]; exact FHeap.disjoint_empty h,
+    fun l => .inl (hs l).eq⟩
+
+/-- The same shares, written another way (a ghost change that leaves them: `Ghost.share_add₂`). -/
+theorem reShare {s' : Loc → SCell} (hm : SMatch m h s) (e : s' = s) : SMatch m h s' := e ▸ hm
+
+/-- **The same shares over a new memory and heap**: `h'` with the shares matches `m'`, and `h'`
+has no location `h` lacks (a write, a retire or a re-tag of exclusive cells). -/
+theorem of_whole {m' : Mem} {h' : FHeap} (hm : SMatch m h s) (hf : FMatch m' (h' ∪ SCells s))
+    (hd : ∀ l, h' l ≠ Option.none → h l ≠ Option.none) : SMatch m' h' s :=
+  ⟨hf, fun l => (hm.apart l).imp_left fun e => Classical.byContradiction fun hn => hd l hn e,
+    hm.total⟩
+
+/-- **Another split of the same cells**: exclusive cells and shares that give the same cells at
+every location (`he`), apart and totalled, match the same memory. A whole share and the exclusive
+cell are two such splits (`Share.lean`: `EUpd.share_whole`, `EUpd.unshare_whole`). -/
+theorem of_full {h' : FHeap} {s' : Loc → SCell} (hm : SMatch m h s)
+    (he : ∀ l, (h' ∪ SCells s') l = (h ∪ SCells s) l) (hd : FHeap.Disjoint h' (SCells s'))
+    (ht : ∀ l, (s' l).Total) : SMatch m h' s' := by
+  have e : h' ∪ SCells s' = h ∪ SCells s := funext he
+  exact ⟨e ▸ hm.whole, hd, ht⟩
+
+end SMatch
+
+/-- A part without read shares leaves the shares of a sum as they are. For a ghost state built
+without shares (credits, counter cells, ledgers, extents, claims) the premise is `rfl`. -/
+theorem Ghost.share_add_none {a b : Ghost} (hb : b.share = fun _ => SCell.zero := by rfl) :
+    (a.add b).share = a.share := by
+  funext l; simp [hb]
+
+/-- Sums of parts with the same shares have the same shares. -/
+theorem Ghost.share_add₂ {a b a' b' : Ghost} (ha : a'.share = a.share) (hb : b'.share = b.share) :
+    (a'.add b').share = (a.add b).share := by
+  funext l; simp only [Ghost.add_share, ha, hb]
 
 /-! ## Resources and assertions -/
 
@@ -1794,19 +2134,23 @@ end ECell
 
 /-- The ghost state with the extent cell `c` at block `b` and nothing else. -/
 def Ghost.atExt (b : BlockId) (c : ECell) : Ghost :=
-  ⟨fun _ => GCell.unit, fun b' => if b' = b then c else ECell.unit, fun _ _ => ECell.unit, ACell.unit⟩
+  { Ghost.unit with extent := fun b' => if b' = b then c else ECell.unit }
 
 @[simp] theorem Ghost.atExt_cl (b : BlockId) (c : ECell) : (Ghost.atExt b c).cl = fun _ _ => ECell.unit := rfl
 
 @[simp] theorem Ghost.atExt_ac (b : BlockId) (c : ECell) : (Ghost.atExt b c).ac = ACell.unit := rfl
 
+@[simp] theorem Ghost.atExt_dev (b : BlockId) (c : ECell) : (Ghost.atExt b c).dev = DCell.unit := rfl
+
 theorem Ghost.atExt_add (b : BlockId) (c c' : ECell) :
     (Ghost.atExt b c).add (Ghost.atExt b c') = Ghost.atExt b (c.add c') := by
   ext1
-  · funext γ; simp [Ghost.add, Ghost.atExt]
+  · funext γ; simp [Ghost.add, Ghost.atExt, Ghost.unit]
   · funext b'; simp only [Ghost.add, Ghost.atExt]; split <;> simp
-  · funext b' x; simp [Ghost.add, Ghost.atExt]
+  · funext b' x; simp [Ghost.add, Ghost.atExt, Ghost.unit]
   · simp [Ghost.add, Ghost.atExt]
+  · funext l; simp [Ghost.add, Ghost.atExt, Ghost.unit]
+  · funext D; simp [Ghost.add, Ghost.atExt, Ghost.unit]
 
 /-- **The authority over block `b`'s extent with the fraction `q`**: `b` is live, `S` bytes,
 kind `K` (mapping start included); shares of `1 - q` are out. Owns no bytes. -/
@@ -1833,10 +2177,13 @@ def brcpt (b : BlockId) (q : Frac) (k γ e : Nat) : FAssn := fun r =>
 def Ghost.exts (E : BlockId → Option (Nat × BlockKind)) : Ghost :=
   ⟨fun _ => GCell.unit, fun b => match E b with
     | some (S, K) => ECell.auth1 S K Frac.one
-    | none => ECell.unit, fun _ _ => ECell.unit, ACell.unit⟩
+    | none => ECell.unit, fun _ _ => ECell.unit, ACell.unit, fun _ => SCell.zero, DCell.unit⟩
 
 @[simp] theorem Ghost.exts_ac (E : BlockId → Option (Nat × BlockKind)) :
     (Ghost.exts E).ac = ACell.unit := rfl
+
+@[simp] theorem Ghost.exts_dev (E : BlockId → Option (Nat × BlockKind)) :
+    (Ghost.exts E).dev = DCell.unit := rfl
 
 @[simp] theorem Ghost.exts_cl (E : BlockId → Option (Nat × BlockKind)) :
     (Ghost.exts E).cl = fun _ _ => ECell.unit := rfl

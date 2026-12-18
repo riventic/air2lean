@@ -1,7 +1,7 @@
 import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Full.ThreadTls
 
-/-! Private, uncompiled controls for the two proposed ordinary TLS library rules.
-The old WPTls.lean and its failed85925 source/receipts remain unchanged. -/
+/-! TLS lookup through thread records and framed ownership. -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 

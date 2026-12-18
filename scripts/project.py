@@ -494,8 +494,8 @@ def _run_bounded(argv, cwd, limits, *, merged, env=None):
         def kill_group():
             try:
                 os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            except (ProcessLookupError, PermissionError):
+                pass  # gone, or only zombies (macOS answers EPERM); wait() reaps the leader
             child.wait()
         def size():
             return sum(os.fstat(log.fileno()).st_size for log in logs)
@@ -514,11 +514,14 @@ def _run_bounded(argv, cwd, limits, *, merged, env=None):
                 kill_group()
             else:
                 # A wrapper exiting before its helpers finish has not completed the stage.
+                members = True  # EPERM too: members that cannot be signalled are still there (fail closed)
                 try:
                     os.killpg(child.pid, 0)
                 except ProcessLookupError:
+                    members = False
+                except PermissionError:
                     pass
-                else:
+                if members:
                     kill_group()
                     failure = 'descendants'
         except BaseException:
@@ -1532,7 +1535,9 @@ def run_guarded(tools, base, staging, name, phase, timeout, budget, lock, comman
             '--log', str(log_path), '--profile', 'project-check', '--phase', phase,
             '--timeout', str(timeout), '--rss-mib', str(budget['rss_mib']), '--log-bytes', str(16 * 1024 * 1024)]
     argv += ['--lock', str(lock)] if lock else []
-    argv += ['--lock-wait', str(lock_wait)] if lock_wait else []
+    # Always, 0 too (fail at once): omitted, the guard would wait AIR2LEAN_LOCK_WAIT seconds, past
+    # the timeout of communicate() below.
+    argv += ['--lock-wait', str(lock_wait)]
     child = subprocess.Popen([*argv, '--', *command], cwd=base, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:
         _, stderr = child.communicate(timeout=timeout + lock_wait + 120)

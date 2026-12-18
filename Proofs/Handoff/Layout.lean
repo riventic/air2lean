@@ -1,22 +1,23 @@
-import ZigLean.Sep.Full.Word
+import ZigLean.Sep.Full.StructRest
 
 /-!
 # The `Box` of `handoff`, abstractly
 
-`handoff` (examples/sync, Zig 0.16.0 and 0.17.0 `std.Io`; examples/threadsync, Zig 0.15.2
+`handoff` (examples/sync, Zig 0.16.0 and 0.17.1 `std.Io`; examples/threadsync, Zig 0.15.2
 `std.Thread`) is the same program in each version: `main` and a producer share a `Box` with a
 mutex, a condition (state and epoch), an event, `v` and `ready`. The versions differ in the
 `Box`'s layout (0.16.0 has `io` first), in the mutex's contended value, and in the generated code
 of the sync objects (proved once per version against the contracts `MutexImpl`, `CondImpl`,
 `EventImpl`). `Layout` is the part of the layout that the protocol (`Proofs/Handoff/Protocol.lean`)
-reads; each version's walk (`Proofs/Sync/Handoff.lean`, `Proofs/Threadsync/Handoff.lean`) gives its
-own and checks the facts by `decide`.
+reads; each version's walk (`Proofs/Handoff/IoCode.lean`: `ioLo`; `Proofs/Handoff/ThreadCode.lean`:
+`threadLo`) gives its own and checks the facts by `decide`. The `Box` is the library's struct on
+the stack (`Layout.st`, `StructLo`, `ZigLean/Sep/Full/StructRest.lean`), block 0 (`sPtr`).
 -/
 
 namespace Zig
 namespace Handoff
 
-open Conc
+open Conc Full
 
 /-- The `Box`'s layout (module doc): its size and alignment, the length of the `io` prefix (`0`
 when there is none), and the offsets of the mutex, the condition's state (its epoch follows), the
@@ -35,9 +36,9 @@ structure Layout where
   /-- The parts are in this order, 4-aligned, and in the `Box`. -/
   ok : io ≤ mo ∧ mo + 4 ≤ so ∧ so + 8 = vo ∧ vo + 4 ≤ xo ∧ xo + 4 ≤ ro ∧ ro + 1 ≤ size ∧
     mo % 4 = 0 ∧ so % 4 = 0 ∧ xo % 4 = 0 ∧ 0 < align ∧ 4 ∣ align
-
-/-- The `Box` (block 0). -/
-def bPtr : Ptr := ⟨some 0, 0⟩
+  /-- The `Box` fits a `usize` (every Zig type does), so its words' offsets tell their futex keys
+  apart (`Mem.wordKey_ne_off`). -/
+  fits : size < 2 ^ 64
 
 namespace Layout
 
@@ -72,6 +73,15 @@ theorem box_cases {l : Zig.Loc} (h : Lo.BoxW l) : Lo.WS.In l ∨ Lo.WE.In l ∨ 
   · by_cases b : l.2 < Lo.so + 8
     · exact .inr (.inl ⟨h1, by simp [WE]; omega, by simp [WE]; omega⟩)
     · exact .inr (.inr ⟨h1, by simp [WV]; omega, by simp [WV]; omega⟩)
+
+/-- The `Box` as a struct on the stack whose three shared words are in the protocol's rest
+(`StructLo`). -/
+def st : StructLo where
+  size := Lo.size
+  align := Lo.align
+  io := Lo.io
+  W := Lo.BoxW
+  w_in l h := ⟨h.1, by have := Lo.ok; have := h.2.2; omega⟩
 
 end Layout
 

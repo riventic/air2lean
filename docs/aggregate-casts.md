@@ -2,14 +2,15 @@
 
 Up to Zig 0.16.0, `@bitCast` of an array, `extern` struct or `extern` union reinterprets the
 value's **in-memory representation**, padding included. Zig 0.17.0 changed `@bitCast` to the
-logical bit order and made `extern` struct and union casts compile errors. The rules below
-apply to AIR with `zig_version` 0.14.1, 0.15.2 or 0.16.0 only (`ZigVersion.bitCast` is `.memory`,
+logical bit order and made `extern` struct and union casts compile errors. The representation
+casts below apply to AIR with `zig_version` 0.14.1, 0.15.2 or 0.16.0 only (`ZigVersion.bitCast` is `.memory`,
 `reprCastApplies` in `Air2Lean/Check.lean`). Any other version, and a checker context without a version, rejects
-them.
+them. The optional-pointer rules are pointer casts, not `@bitCast`s, and apply to every Zig
+version (a context without a version rejects them too).
 
 ## Representation casts
 
-A `bitcast` whose two types differ and that has an array (no sentinel), `extern` struct or
+A `bitcast` whose two types differ and that has an array, `extern` struct or
 `extern` union on either side translates to `Zig.reprCast T x` (`ZigLean/Mem/Repr.lean`). A
 packed struct or union and another packed struct or union, a float or a `bool` of the same bit
 size cast through their bits (`packedScalarCast`, `Zig.Packed.bitCast`) in every version:
@@ -35,17 +36,146 @@ proves vector → integer is `Vec.packBits`, integer → vector splits the lanes
 (0.16.0 copies a padded item such as `u24` lane by lane), so it is translated lane-wise
 (`vectorLaneCast?`). An array and a vector of other item types are a representation cast only
 when the source's items fill whole bytes (otherwise 0.16.0 copies item by item into lanes of
-another type). A packed union is its bytes (its backing integer). It rejects casts that involve these parts at
-any depth: an `auto` struct, a tuple or a tagged union (no guaranteed layout, which Sema also
+another type). A packed union is its bytes (its backing integer).
+
+A sentinel-terminated array `[n:s]T` is `n + 1` items, in the type's bit size
+(`lenIncludingSentinel`), in memory and in the model's value (`Vector T (n+1)`), so its cast is
+the same reinterpretation: the sentinel is the last item of the source's image, and the last item
+of a result is the source's bits. The cast does not check them against the type's sentinel, as
+the compilers do not (0.16.0 reads the item back from memory; 0.14.1 and 0.15.2 read it from
+memory at a runtime index, and Sema folds a comptime index `len` to the sentinel, which the AIR
+then has as a constant). A sentinel array and a vector are rejected: up to 0.15.2 the LLVM
+`bitCast` copies the items without the sentinel. `void` has no bits (an array of `void` and `u0`;
+Sema folds these casts). `tests/roadmap/packed-casts`: `sentinel_arrays.zig`, `void_casts.zig`.
+
+The checker rejects casts that involve these parts at any depth, each with its own diagnostic
+(`reprBitSize`): an `auto` struct or a tagged union (no guaranteed layout, which Sema also
 rejects at the outer type in every version, `tests/roadmap/packed-casts/compile-errors`), a slice,
-a sentinel array, error storage, or a pointer or optional pointer. One exception follows Sema:
+a tuple, error storage, an optional, or a pointer or optional pointer. One exception follows Sema:
 Zig 0.14.1 and 0.15.2 check only the outer types, so an *array item* may be an `auto` struct or a
 tagged union (`ZigVersion.bitCastAutoItems`); its memory image is the exporter's layout, padding
-undefined and the tag included (`tests/roadmap/packed-casts/auto_items.zig`). An array of tuples
-stays rejected: the memory model has no tuple layout. Pointer-bearing repr casts are rejected (fail
-closed): the model's pointer bytes carry provenance and are not integer bits, so it could not
+undefined and the tag included (`tests/roadmap/packed-casts/auto_items.zig`). So may a tuple
+(below). So may a
+non-pointer optional (`opt_items.zig`): its payload (any such item), a flag byte at the payload's
+size, then padding, the flag's offset pinned by the exporter's layouts. It is decoded with the
+cast's own dictionary (`Zig.Enc.optionRepr`): a flag byte other than 0 or 1 is `.unspecified`.
+Native code reads any nonzero flag as non-null and goes on, and nothing in Zig makes that
+illegal behaviour, so the model must not say `.illegal`, which a partial-correctness proof may
+drop (`Error.nativeStops`); the core `Enc (Option α)` still does, for an optional loaded from
+memory (`docs/architecture-audit/2026-11-26-optional-flag-illegal.md`). The rule covers an
+optional array item and such an item's optional payload; an optional field of an `auto` struct
+item is rejected. The bytes are decoded with the profile's storage encodings
+(`Dialect.intPadding`): the self-hosted x86_64 backend reads a `u24` payload's padding byte as
+part of the value, so on its profile a padding byte that is not the extension is `.unspecified`.
+On a profile that names no backend (a legacy profile) a padded integer in a repr cast is
+rejected, fail closed as `checkPaddedStorage` does for a padded integer in memory; before, such
+a cast was decoded with LLVM's encoding whatever the backend
+(`tests/roadmap/aggregate-casts/air-handwritten/reject-padded`). An optional pointer item, which those two
+versions accept too, stays rejected by name (`reject_items.zig`).
+
+So is error storage a memory reinterpretation (`error_items.zig`): an error set (`anyerror`
+too), `?E`, `E!T` or `?(E!T)` as an item, an optional item's payload or an error union item's
+payload. There an error's bytes are the error integer holding its code in the compilation's
+numbering (`ZigLean/Mem/ErrRepr.lean`: `Zig.errorCodeEnc`, `optionalErrorCodeEnc`,
+`errorUnionCodeEnc`), not the symbolic bytes the model stores elsewhere, so the cast needs that
+numbering: the patched exporter writes `error-table.air2lean` for such a cast
+(`docs/air-json.md` §Error table) and the translator rejects it without one. `?E` has no flag
+(null is code 0); `E!T` is the code and the payload at the error-union offsets (code 0: the
+payload); `?(E!T)` has its flag after the error union. Natively the cast checks no code: code 0 in
+an error set, a code without an error and the code of an error outside the item's set go on as a
+corrupt value (`==` is false, `@intFromError` returns the code, a later `switch` panics "switch on
+corrupt value"), so the model says `.unspecified` there, not `.illegal` (as for an optional's
+flag). The cast decodes every item, so such a code in an item the program never reads still
+makes the result `.unspecified` (a conservative over-approximation, `ModelErr.intToGrid_unreadCorrupt`). An error integer with padding bits (`--error-limit 1000`: a `u10`) is rejected, since which
+of them a load reads is the backend's (`reject_errwidth.zig`). So is error storage as a tuple
+field or an `auto` struct field of any of these (below). Error storage in a tagged union's payload
+stays outside: the union's own encoding stores errors symbolically. A
+comptime-known operand crashes the 0.14.1 and 0.15.2 compilers
+([upstream draft](upstream/bitcast-comptime-error-array.md)); the fixture's operands are runtime
+values.
+
+A tuple below an item is a memory reinterpretation too (`tuple_items.zig`): an item, an optional
+item's payload, a field of a tuple or `auto` struct item. Its bits are its ABI size and its image
+is the exporter's layout, each field at its offset (the tuple rule, [Tuples in
+memory](#tuples-in-memory)) and the padding undefined: `Zig.Enc.tupleCons`/`tupleLast`
+(`ZigLean/Mem/Tuple.lean`) build the dictionary of the right-nested Lean product from the last
+field to the first, and `modelLayout` checks each field's layout against its type's. A tuple is no container of its own
+there: the cast's own dictionaries decode its fields (`emitStorageEnc` threads `reprOpt` into
+`tupleCons`), so a tuple field takes whatever an item takes (`tuple_fields.zig`): error storage
+over the compilation's numbering (the exporter writes `error-table.air2lean` for an error in a
+tuple field of an item too), a non-pointer optional with the cast's flag rule, an `auto` struct or
+a tagged union. Below a tagged union's payload the union's encoding decodes the tuple, so an
+optional or error storage in it is rejected as in that payload itself (`reject_items.zig`). A field
+is decoded with the profile's storage encoding, as an optional's payload is: an integer field with padding bits (`struct { u24, u8 }`, `struct { i12, u8 }`) ignores
+them on the LLVM backend and reads them as part of the value on the self-hosted x86_64 backend,
+whose model says `.unspecified` unless they are the extension (`tuple_items_x64`,
+`ModelTupleX64.lean`). The LLVM model is conservative for the bits above an `iN`/`uN` in its last
+byte: it decodes the field only when they are zero and says `.unspecified` otherwise (natively
+LLVM ignores them; `ModelTuple.intToOdd10_upper`). Elsewhere in memory a tuple is stored by the
+same dictionary ([Tuples in memory](#tuples-in-memory)). An array of empty tuples
+cannot be exported: the Debug-built 0.14.1 and 0.15.2 compilers reach `unreachable` in Sema on
+its cast ([upstream draft](upstream/bitcast-empty-tuple-array.md)).
+
+An `auto` struct below an item is decoded the same way (`struct_fields.zig`): the cast binds
+`Zig.Enc.record` (`ZigLean/Mem/Tuple.lean`), the struct's registered instance with the cast's own
+field dictionaries, each field at the exporter's offset (the compiler orders the fields by
+alignment). The registered instance (`emitEnc`) is definitionally `Zig.Enc.record` at the fields'
+storage dictionaries (`ModelStructFields.instEnc_record`), so the two dictionaries of a struct
+differ only in the field dictionaries the cast chooses. A struct field thus takes whatever an item
+takes: error storage over the compilation's numbering (the exporter follows struct fields for
+`error-table.air2lean` too), a non-pointer optional with the cast's flag rule, a tuple, a nested
+struct; and such a struct may be a tuple field, an optional payload or an error union payload. A
+struct that holds an `anyerror` has no registered instance (it is in memory only as a cast
+operand); one that holds a tuple has one, with the tuple's dictionary at that field. A tagged union keeps its registered instance, whose payloads hold no error
+storage and no optional (`reject_items.zig`: a union item's payload, a union field of a struct or
+tuple item, a struct below a union's payload); a union item whose payload is an `auto` struct
+without them is a memory reinterpretation (`intToStructUnions`).
+
+Pointer-bearing repr casts are rejected (fail closed): the model's pointer bytes carry provenance and are not integer bits, so it could not
 give Zig's address there. It also rejects casts whose bit sizes differ. Enums, pointers and
 optionals on the outer side are rejected as before.
+
+## Tuples in memory
+
+A tuple is in memory like any other value at every version: a load, a store, a field pointer, a
+field of a struct, a union payload, an array item, an optional or error union payload
+(`tests/roadmap/tuple-memory`). Its storage dictionary is `Zig.Enc.tupleCons`/`tupleLast` at the
+exporter's offsets, bound at each access (`emitStorageEnc`); a container that holds a tuple
+stores it with that dictionary at the tuple's field.
+
+**One rule at every version.** Zig 0.14.1 to 0.17.1 lay out a tuple by the same code
+(`Type.structFieldOffset` of a `tuple_type`): unlike an `auto` struct, the fields stay in
+declaration order, each at its predecessor's end rounded up to its type's ABI alignment, and the
+size is the last end rounded up to the tuple's alignment. `struct { u8, u32, u8 }` is 12 bytes at
+offsets 0, 4, 8, where the `auto` struct of the same fields is 8 bytes at 4, 0, 5. The checker
+compares the exporter's offsets and size with this rule (`tupleLayoutError?`) and rejects a
+disagreement. Native probes confirm it on x86_64, aarch64, s390x (big endian) and x86 (32-bit)
+Linux at all four versions and on aarch64-macos at 0.16.0 and 0.17.1; the target's ABI alignment
+of each field type is what varies (`u64` is 4-aligned on x86, `u128` 8-aligned on s390x).
+
+**What differs by version** is only which fields have storage, and each field type's own
+encoding:
+- A comptime field has no storage, and the model stores every component of the Lean value, so a
+  tuple or struct with a comptime field is outside the subset (the exporter's `"comptime": true`,
+  `Schema.unmodeledAttrs`, rejected by `checkTy`). Before 0.16 a zero-bit tuple field (`void`,
+  `u0`) is a comptime field too (`@offsetOf` of it is a compile error), so `struct { u8, void, u16 }`
+  is rejected at 0.14.1 and 0.15.2 and modelled from 0.16.0 on, where the zero-bit field is a
+  runtime field at offset 0 (`zero_bit.zig`). The rule does not compare a zero-bit field's offset.
+- A field's type keeps its own deltas: a `u24`'s padding byte (zero at 0.17.1, undefined before),
+  `f80`'s alignment.
+
+A tuple whose size is not a multiple of its alignment is rejected. A zero-bit field's alignment
+counts for the tuple's alignment but not for its size, so `struct { u8, [0]u64 }` has size 1 and
+alignment 8, and the items of an array of it are 1 byte apart
+([upstream draft](upstream/tuple-size-alignment.md)).
+
+The dictionary is lawful by `ZigLean/Mem/TupleLaws.lean`: each level by one Boolean check of its
+field against the ranges after it (`Enc.tupleCons_lawful_of`, `Enc.tupleCons_readsOnly`). A
+proof of a whole-tuple load or store takes that `LawfulEnc` as an instance, and `fsym` walks it
+with the dictionary bound locally. `fsym` has no field view of a tuple yet: a load or store
+through a field pointer of a tuple's `pts` has no rule (engine ledger `tuple-field-views`: the
+struct field derivation is keyed on a registered `Enc` of a Lean structure, and a tuple is a
+right-nested `Prod` with a locally bound dictionary).
 
 ## Round trips: stated condition
 
@@ -56,6 +186,14 @@ optionals on the outer side are rejected as before.
   `reprCast α y = pure x`. This needs `LawfulEnc` of both types. The module provides
   `lawfulEnc_bitVec` (every width) and `lawfulEnc_vector` (arrays of lawful items).
   `reprCast_self` covers casting a value to its own type.
+- Tuples (`ZigLean/ReprCastTuple.lean`, proof-only too, over `ZigLean/Mem/TupleLaws.lean`): `Enc.tupleLast_lawful` and
+  `Enc.tupleCons_lawful` make a tuple's dictionary lawful
+  when each field's is, each field lies inside the tuple and the fields do not overlap. The last
+  is `Enc.Ignores` (the later fields do not read the bytes of an earlier one), which
+  `Enc.tupleLast_ignores` and `Enc.tupleCons_ignores` discharge from the offsets alone. A tuple
+  with padding is lawful too (its padding is undefined in the image and read by no field); only
+  the round trip with an integer needs no padding, as for every other type
+  (`reprCast_tuples_u64`: `[2]struct { u8, u8, u16 } ↔ u64`).
 - `intOfBytes_undef`, `reprCast_int_undef`: an integer that needs an undefined byte throws
   `.unspecified`.
 - Concrete cases: `[4]u8 ↔ u32` round-trips. `[2]u24 → u56` throws because it needs item 0's
@@ -83,12 +221,30 @@ ordinary optional single/many pointer only through the explicit null mapping of
 these rules). Casts between optional pointers and slices or other integers, and between a
 C/allowzero pointer and an optional slice, stay rejected.
 
+The three rules hold for every Zig version. Sema rejects a `@bitCast` to or from an optional
+pointer in 0.16.0 and in 0.17.1 ("cannot @bitCast from '?*u32'"), so such a `bitcast` in AIR is
+always `@ptrCast`, `@intFromPtr` or `@ptrFromInt`, which 0.17.0's redefinition of `@bitCast` does
+not touch. 0.17.1 writes the same instructions with their own tags (`ptr_cast`, `int_from_ptr`,
+`ptr_from_int`; `Air2Lean/Air/Canon.lean` renames them to `bitcast`): for
+`@intFromPtr(p)`, `@ptrFromInt(n)`, `@ptrCast(p)` and `@ptrCast(@alignCast(p))` on `?*T` the two
+versions' AIR differs in these tag names only. `opt_pointers.zig` (the four conversions and
+`@ptrCast(@alignCast(p))` from `?*u8`) is exported by every supported version
+(`tests/roadmap/aggregate-casts/air-opt/<version>`), and the four exports translate to the same
+text apart from the profile header (`AggregateCasts/OptPointers.lean`, the 0.17.1 one). Its
+theorems (`AggregateCasts/OptProofs.lean`: the null rules, the misaligned `@ptrFromInt` and
+`@alignCast` panics, unwrap of a nonzero address) therefore hold for every version, and its model
+lines (`OptModel.lean`) equal the native x86_64-linux output of every version, ReleaseSafe and
+Debug (`opt_probe.zig` runs the exported functions themselves; `opt_panic.zig` runs each
+panicking case in its own process; `check.sh --native-opt VERSION`). The translated
+`std.heap.PageAllocator` (`tests/roadmap/alloc-translated`: `map` takes `@intFromPtr` of the
+`?[*]u8` hint and `@ptrFromInt`s the derived hint) uses the same rules on 0.17.1.
+
 ## Evidence
 
 `tests/roadmap/aggregate-casts/` (`check.sh`):
 
 - `air/<version>`: exports of `aggregate_casts.zig` (the probe's casts) by patched 0.16.0, 0.15.2
-  and 0.14.1 compilers (x86_64-linux, ReleaseSafe), pinned by `provenance.json`.
+  and 0.14.1 compilers (x86_64-linux, ReleaseSafe), pinned by `exports.lock.json`.
   `AggregateCasts/Gen.lean` is the 0.16.0 translation, compared byte for byte; the other two
   translate to the same text apart from the profile header. The compiler also emits the
   `@ptrFromInt` alignment check and the `?*T` unwrap null check, which the earlier hand-written
@@ -109,12 +265,16 @@ C/allowzero pointer and an optional slice, stay rejected.
   `00` in this run but is unspecified. The three casts the model leaves `.unspecified` are only
   recorded.
 - `Checker.lean`: every accepted cast is accepted for 0.14.1, 0.15.2 and 0.16.0 and rejected
-  for 0.17.0 or no version. It also checks the layout, bit-size and optional-pointer rejections.
+  for no version; 0.17.1 rejects the representation casts and accepts the optional-pointer
+  casts. It also checks the layout, bit-size and optional-pointer rejections.
 
 The native probe covers only the listed values on one host. Packed unions, floats and float
 arrays and vectors in casts, and arrays of `auto` structs and tagged unions (0.14.1, 0.15.2), are
 exported for every version in `tests/roadmap/packed-casts`, with kernel-checked results and native
 x86_64-linux outputs; casts of `auto` structs, tuples and tagged unions are compile errors there.
-Sentinel arrays and error storage in casts have no export. Vector casts are
-exported for 0.14.1-0.17.0 in `tests/roadmap/lang-long-tail` (`vector_casts.zig`, with
+Sentinel arrays and arrays of `void` are exported there too (0.14.1-0.16.0), arrays of
+optionals and of tuples (0.14.1, 0.15.2) with kernel-checked results and native outputs, and
+arrays of error storage (0.14.1, 0.15.2) with kernel-checked results and native outputs of both
+x86_64 backends (0.15.2's Debug build uses the self-hosted one). Vector casts are
+exported for 0.14.1-0.17.1 in `tests/roadmap/lang-long-tail` (`vector_casts.zig`, with
 `std.mem.eql`'s `mem.eqlBytes`), with native probes of every version.

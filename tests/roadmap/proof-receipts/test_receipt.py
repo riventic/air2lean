@@ -14,7 +14,7 @@ import tempfile
 import types
 import unittest
 
-# Small reversible patches avoid unittest.mock's asyncio import in this 32 MiB suite.
+# Small reversible patches avoid unittest.mock's asyncio import in this suite (rss_budget.py).
 _UNSET = object()
 
 
@@ -82,10 +82,11 @@ class ReceiptTests(unittest.TestCase):
         self.names = []
         for name in ('scripts/assumptions.py', 'scripts/normalize-generated.py', 'scripts/build-guard.py',
                      'scripts/proof-receipt.py', 'tests/roadmap/proof-receipts/check.sh', 'assurance/policy.json',
-                     'tools/Assurance.lean', 'lakefile.toml', 'lake-manifest.json', 'lean-toolchain',
+                     'tools/Assurance.lean', 'tools/AssuranceMain.lean', 'tools/AssuranceRun.lean', 'lakefile.toml', 'lake-manifest.json', 'lean-toolchain',
                      'zig-patch/versions.toml', 'assurance/float-semantics.json', 'scripts/float-semantics.py',
                      'scripts/gen-integrity.py', 'scripts/premise_markers.py', 'assurance/witness-fixtures.json',
-                     'scripts/theorem_universe.py', 'scripts/premises.py', 'scripts/lean-deps.py'):
+                     'scripts/theorem_universe.py', 'scripts/premises.py', 'scripts/lean-deps.py',
+                     'scripts/par.py'):
             self.source(name, (ROOT / name).read_bytes())
         self.source('ZigLean.lean', b'import ZigLean.Basic\n')
         self.source('ZigLean/Basic.lean', b'def trivial := 0\n')
@@ -169,6 +170,8 @@ class ReceiptTests(unittest.TestCase):
             base = own / module.replace('.', '/')
             self.put(base.with_suffix('.olean'), b'checked artifact ' + module.encode())
             self.put(base.with_suffix('.trace'), b'Lake trace ' + module.encode())
+        executable = self.root / '.lake/build/bin/assurance'
+        self.put(executable, b'compiled extractor')
         auditor = r.helper('assumptions')
         raw = {'schema_version': 1, 'modules': ['Proofs.One'], 'project_declarations': [],
                'nodes': [{'name': 'Example.checked', 'module': 'Proofs.One', 'kind': 'theorem',
@@ -184,6 +187,7 @@ class ReceiptTests(unittest.TestCase):
         audit['extractor'] = {'source_sha256': r.fingerprint(self.root / 'tools/Assurance.lean')['sha256'],
               'olean_sha256': r.fingerprint(own / 'tools/Assurance.olean')['sha256'],
               'lake_trace_sha256': r.fingerprint(own / 'tools/Assurance.trace')['sha256'],
+              'executable_sha256': r.fingerprint(executable)['sha256'],
               'lean_toolchain_sha256': r.fingerprint(self.root / 'lean-toolchain')['sha256'],
               'lake_config_sha256': r.fingerprint(self.root / 'lakefile.toml')['sha256']}
         self.write('audit.json', audit)
@@ -766,20 +770,26 @@ class ReceiptTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             check()
 
+    def test_entry_limits_follow_from_json_byte_limit(self):
+        compact = lambda entry: len(json.dumps(entry, separators=(',', ':'))) + 1
+        theorem, node, row = ({'allowed': True, 'module': '', 'name': ''},
+                              {'dependencies': [], 'kind': '', 'module': '', 'name': ''}, {'module': ''})
+        for limit, entry in ((r.MAX_THEOREMS, theorem), (r.MAX_DECLARATIONS, node), (r.MAX_ARTIFACTS, row)):
+            self.assertLessEqual(limit * compact(entry), r.MAX_JSON)
+            self.assertGreater((limit + 1) * compact(entry), r.MAX_JSON)
+        self.assertEqual(r.entry_limit(100, {}), 100 // 3)
+        self.assertGreater(r.MAX_DECLARATIONS, 73591)  # CI's all-shipped audit (0.16.0)
+        self.assertGreater(r.MAX_THEOREMS, r.MAX_FILES)
+        self.assertEqual(r.MAX_FILES, 30000)
+
     def test_declaration_budget_is_independent_of_file_budget(self):
-        self.assertEqual((r.MAX_FILES, r.MAX_DECLARATIONS), (30000, 65536))
         audit = r.load(self.attempt / 'audit.json')
         node = audit['nodes'][0]
         diagnostic = '^declaration entry must be a JSON object$'
-        audit['nodes'] = [node] * 65537
-        with self.assertRaisesRegex(ValueError, '^invalid declaration graph$'): r.audit_ok(self.plan, audit)
-        for count in (65536, 30930, 30001):
-            del audit['nodes'][count:]  # Reuse one allocation within the 32 MiB offline budget.
-            audit['nodes'][-1] = None
-            with self.assertRaisesRegex(ValueError, diagnostic): r.audit_ok(self.plan, audit)
-            audit['nodes'][-1] = node
-        audit['nodes'][-1] = None
-        with mock.patch.object(r, 'MAX_DECLARATIONS', r.MAX_FILES), self.assertRaises(AssertionError):
+        with mock.patch.object(r, 'MAX_DECLARATIONS', 5):
+            audit['nodes'] = [node] * 6
+            with self.assertRaisesRegex(ValueError, '^invalid declaration graph$'): r.audit_ok(self.plan, audit)
+            audit['nodes'] = [node] * 4 + [None]  # exactly at the limit: reaches per-entry validation
             with self.assertRaisesRegex(ValueError, diagnostic): r.audit_ok(self.plan, audit)
         audit['nodes'].clear()
         with self.assertRaisesRegex(ValueError, '^file inventory exceeds bound$'):
@@ -788,7 +798,7 @@ class ReceiptTests(unittest.TestCase):
         audit['nodes'] += [dict(node, name='Example.budget' + str(i), kind='definition') for i in range(2)]
         auditor = r.helper('assumptions')
         audit.update(auditor.apply_policy(audit, auditor.load_policy(self.root / 'assurance/policy.json')))
-        with mock.patch.object(r, 'MAX_FILES', 2), mock.patch.object(r, 'MAX_DECLARATIONS', 3):
+        with mock.patch.object(r, 'MAX_ARTIFACTS', 2), mock.patch.object(r, 'MAX_DECLARATIONS', 3):
             r.audit_ok(self.plan, audit)  # Distinct small graph passes the complete policy/artifact validator.
 
 

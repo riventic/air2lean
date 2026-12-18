@@ -4,8 +4,11 @@
 `Zig.Slice`. Address zero is `Zig.Ptr.null = ⟨none, 0⟩`: no block and no allocation. The pointer
 representation is separate from dereference validity: being nonnull never establishes
 provenance, lifetime, bounds or alignment. The reference scope is the existing 64-bit
-little-endian, ReleaseSafe AIR model (C/allowzero pointers are rejected on 32-bit profiles,
-T02).
+little-endian, ReleaseSafe AIR model; on a 32-bit profile (wasm32, T02) a C/allowzero pointer
+is a value of the same `Zig.Ptr`, `[]allowzero T` a `Zig.Slice32`, and a stored one uses the
+width-generic dictionaries `Zig.nullablePtrEncOf .w32` / `Zig.nullableSliceEncOf .w32` (null is
+four zero bytes; `nullablePtrEncOf .w64` is `Zig.nullablePtrEnc`,
+`tests/roadmap/pointer-width/cptrs.zig`).
 
 | Operation | Rule |
 | --- | --- |
@@ -16,7 +19,7 @@ T02).
 | Nullable → nonnullable scalar pointer cast; C `p.?` | `ptrRequireNonNull` rejects zero with `.illegal` (illegal behaviour that the op checks itself; Sema's null check before it is ordinary AIR and panics first) and preserves a nonzero pointer. Being nonnull does not establish provenance, lifetime, bounds or alignment. |
 | Direct load/store through a scalar nullable pointer | The existing `Mem.access`/`accessW` rules apply. Positive-size accesses require a real live block, bounds and alignment; stores also require writable storage. Source AIR safety guards remain part of the translation. |
 | Zero pointer constant | An explicit `ptr: {"null": true, "off": 0}` becomes `Val.ptrNull`; the checker requires a C/allowzero type, also inside an aggregate constant. Other integer-base constants remain rejected. |
-| Nullable pointer stored in memory (`*[*c]T`, global, escaping local) | Load/store of the pointer value itself use the storage dictionary `Zig.nullablePtrEnc`: `Ptr.null` is eight zero integer bytes (the bytes of a null `?*T`); other pointers, including one that reaches address zero by arithmetic on its provenance, keep their provenance fragments. Zero bytes from any source read back as null; undefined or other integer bytes stay `.unspecified`. The access premises are those of the storage location, never of address zero. |
+| Nullable pointer stored in memory (`*[*c]T`, global, escaping local) | Load/store of the pointer value itself use the storage dictionary `Zig.nullablePtrEnc`: `Ptr.null` is eight zero integer bytes (the bytes of a null `?*T`); other pointers, including one that reaches address zero by arithmetic on its provenance, keep their provenance fragments. Zero bytes from any source read back as null; undefined bytes stay `.unspecified` and other integer bytes are `.illegal` (MM-11). The access premises are those of the storage location, never of address zero. |
 | C/allowzero pointers in extern/auto structs and arrays | The generated struct `Enc` and `Zig.Enc.vectorWith` select `Zig.nullablePtrEnc` per field/item; values of these aggregates are ordinary Lean structures/vectors of `Zig.Ptr`. |
 | Projection from a C/allowzero base (`struct_field_ptr`, `ptr_elem_ptr`, `ptr_add`, `ptr_sub`) | The checked pointer formation of every derived pointer, `ptrProject p project` (MM-3, `docs/architecture-audit/memory-model.md`): the same pointer is always allowed, so an offset-0 projection from address zero is defined (the compiler emits no `getelementptr`); any other result is `.illegal` unless base and result lie in bounds of the base's block, so a nonzero offset from address zero or another provenance-free address is `.illegal` (`getelementptr inbounds` poison). When the result type is nonnullable (0.14.1 and 0.15.2 type `&p.*.f` of a `[*c]T` as `*F`), `ptrProjectNonnull` also rejects address zero. The result keeps the base's provenance, so any access through it still needs the existing live-block/bounds/alignment premises. |
 | Item read through a C/allowzero pointer (`ptr_elem_val`, `p[i]`) | The existing item access; `Mem.access` rejects a null or raw base. |
@@ -24,7 +27,7 @@ T02).
 | Optional of a nullable pointer (`?*allowzero T`, `?[*c]T`, `?[]allowzero T`) | `Option Zig.Ptr` (`Option Zig.Slice`) whose `none` differs from `some Ptr.null`: the compiler gives it a flag byte after the payload (16 bytes), stored with `Zig.Enc.optionWith Zig.nullablePtrEnc` (`nullableSliceEnc`). `is_null`, `optional_payload`, `wrap_optional`, `==`, `is_null_ptr`/`optional_payload_ptr(_set)` (`Zig.optIsSome`/`optSetSome` on the flag) are the ordinary optional rules. `?*u8` → `?*allowzero u8` is Sema's payload cast then `wrap_optional`, so `null` becomes `some` of address zero (native runs agree). A `@ptrCast` or `@ptrFromInt` to or from it is rejected: Zig miscompiles it ([upstream draft](upstream/optional-nullable-casts.md)). |
 | Nullable pointers in unions, tuples and error-union payloads | The generated union `Enc`, the error-union dictionary (`Zig.Enc.errorUnionWith`, `Zig.errorUnionEnc`) and tuple values select `Zig.nullablePtrEnc` per payload; values are ordinary `Zig.Ptr`. Tuples have no memory encoding yet (any tuple in memory is rejected, not only a nullable one); a tuple local (`ret_ptr`, `struct_field_ptr`) is a value of nested pairs. Packed aggregates of pointers stay outside the subset. |
 | Nullable slice `[]allowzero T` | `⟨ptr, len⟩` with a possibly-null `ptr`, stored with `Zig.nullableSliceEnc` (the pointer half is `nullablePtrEnc`). `slice`, `array_to_slice` (`*allowzero [n]T`), `slice_ptr`, `slice_len`, item reads and item pointers are the ordinary slice rules: an item access through address zero is `.illegal` (`Mem.access`), forming item 0 is address zero, a nonzero item offset from it is `.illegal`. A cast between a nullable and another slice type is rejected; a nullable slice is never a pure `Array` parameter. |
-| Slicing a C pointer `p[a..b]` into `[]T` | Sema emits `ptr_add(p, a)`, the bounds check, the null check (`unwrapNull`, a panic) and `slice`. Canonicalization moves the start projection past the checks to its use (`sinkPastChecks`, `Air2Lean/Air/Canon.lean`, for every pointer formation that a safety check separates from its first use): an out-of-allocation `getelementptr inbounds` is poison, illegal only when used, and the native program panics on a null `p` with any start (native runs agree). The slice's pointer must not be address zero (`Zig.ptrNonnull`, `.illegal` when no check precedes). |
+| Slicing a C pointer `p[a..b]` into `[]T` | Sema emits `ptr_add(p, a)`, the bounds check, the null check (`unwrapNull`, a panic) and `slice`. Canonicalization moves the start projection past the checks to its use (`sinkPastChecks`, `Air2Lean/Air/Canon.lean`, for every pointer formation that only safety checks, their comparisons and other value-only instructions separate from its first use; it is not moved past a call, a `load` or a store): an out-of-allocation `getelementptr inbounds` is poison, illegal only when used, and the native program panics on a null `p` with any start (native runs agree). The slice's pointer must not be address zero (`Zig.ptrNonnull`, `.illegal` when no check precedes). |
 | Bulk memory (`@memset`, `@memcpy`) through nullable slices or C-pointer slices | The ordinary `Zig.memset`/`Zig.memcpy`: zero items touch nothing, also at address zero (`null_memset_empty`, `null_memcpy_empty`; LLVM's `memset`/`memcpy` with length 0 are no-ops); a positive count through address zero is `.illegal` (native: a segmentation fault, no safety check). A C-pointer operand is first sliced (`p[0..n]`), whose null check panics. |
 | `@fieldParentPtr` through `*allowzero F` | Pointer formation `ptrProject p (·.add (-offset))` (LLVM: `ptrtoint`, `sub nuw`, `inttoptr`): offset 0 from address zero is address zero; a nonzero field offset from address zero is `.illegal` (`null_field_parent`; `sub nuw` wraps, native code returns `2^64 - offset`); from a provenance-free nonzero address it is `.illegal` under SEM-02 (no object outside the model's blocks). A `[*c]F` operand must be cast to `*allowzero F` first (a Sema rule). |
 
@@ -53,7 +56,7 @@ stores through an `allowzero` pointer, so `allowzero` does not change the projec
 
 | Case | Zig 0.14.1–0.16.0 (native, aarch64-macos) | Model |
 | --- | --- | --- |
-| `&p.*.first` (offset 0), `p + 0`, `&p[0]`, `p - 0` from a null `[*c]T` | defined, address 0 (ReleaseSafe and Debug); Zig 0.17.0 checks `&p.*.f` of a C pointer (`is_non_null` in the AIR) and panics (`attempt to use null value`) | `Ptr.null` (0.14.1/0.15.2 `&p.*.first`, typed `*F`: `.illegal`; 0.17.0 `&p.*.f`: `.panic`) |
+| `&p.*.first` (offset 0), `p + 0`, `&p[0]`, `p - 0` from a null `[*c]T` | defined, address 0 (ReleaseSafe and Debug); Zig 0.17.1 checks `&p.*.f` of a C pointer (`is_non_null` in the AIR) and panics (`attempt to use null value`) | `Ptr.null` (0.14.1/0.15.2 `&p.*.first`, typed `*F`: `.illegal`; 0.17.1 `&p.*.f`: `.panic`) |
 | the same from `*allowzero T`/`[*]allowzero T` at address 0 | defined, address 0 | `Ptr.null` (0.14.1/0.15.2 `&p.first`, typed `*F`: `.illegal`) |
 | nonzero field offset, `p + n`, `&p[n]`, `p - n` (n ≠ 0) from address zero, C or `allowzero` | not address arithmetic: ReleaseSafe folds `(p + n) == null` to `p == null` (also for `allowzero`; 0.14.1 even in a `null_pointer_is_valid` function); Debug happens to yield `0 + offset` | `.illegal` |
 | load/store through a projection of address zero (C or `allowzero`) | segmentation fault; no safety check in ReleaseSafe or Debug (the langref calls a C-pointer dereference of address 0 safety-checked on hosted targets; these compilers emit no check) | `.illegal` (`Mem.access`) |
@@ -123,9 +126,9 @@ address is the same rule.
 ## Fresh exports and native observations
 
 `tests/roadmap/null-pointers/air/<version>` and `air-reject/<version>` are the exports of
-`nullpointers.zig` (47 roots) and `reject.zig` by patched 0.17.0, 0.16.0, 0.15.2 and 0.14.1
-compilers (x86_64-linux, baseline, ReleaseSafe; `export.sh`, `provenance.json`,
-`test_provenance.py`; `COMPILER_FIXTURE_ROOTS`). `check.sh` translates each version, runs the
+`nullpointers.zig` (47 roots) and `reject.zig` by patched 0.17.1, 0.16.0, 0.15.2 and 0.14.1
+compilers (x86_64-linux, baseline, ReleaseSafe; `exports.json`, `exports.lock.json`,
+[fixture exports](coverage.md#fixture-exports); `COMPILER_FIXTURE_ROOTS`). `check.sh` translates each version, runs the
 model on the native `main`'s inputs and compares with `expected/<version>.txt` (39 native `main`
 lines, four `case` lines and two model-only lines), and checks both rejection roots of each
 version (`optionalCast`, a cast of `?*allowzero u8`; `fixed`, a nonzero constant address).
@@ -135,9 +138,9 @@ address zero (`sliceCNull`, `memsetCNull`: the null-check panic, also with a non
 unwrap of a null `?*allowzero u8` (`optUnwrapNull`: panic) and a one-item `@memset` through a
 null `[]allowzero u8` (`memsetAzNull`: a segmentation fault, illegal behaviour that no check
 catches, recorded as `illegal`). It compares the transcript with the same file. It passed for
-stock 0.14.1, 0.15.2, 0.16.0 and 0.17.0 on x86_64-linux (linux/amd64 container) and
-aarch64-linux (linux/arm64 container), and for 0.15.2, 0.16.0 and 0.17.0 on aarch64-macos (stock
-0.14.1 does not link on this macOS), 43 lines each. The 0.17.0 `main` ends with the null-field
+stock 0.14.1, 0.15.2, 0.16.0 and 0.17.1 on x86_64-linux (linux/amd64 container) and
+aarch64-linux (linux/arm64 container), and for 0.15.2, 0.16.0 and 0.17.1 on aarch64-macos (stock
+0.14.1 does not link on this macOS), 43 lines each. The 0.17.1 `main` ends with the null-field
 panic, its last line. The model-only lines are illegal behaviour that native code runs without a
 check: a nonzero start from a null `[*]allowzero u8`, `@fieldParentPtr` of a nonzero field offset
 from address zero and from a provenance-free address, a one-item `@memset` at address zero, and

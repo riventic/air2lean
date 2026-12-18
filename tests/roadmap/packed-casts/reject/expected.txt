@@ -1,0 +1,42 @@
+# version source function, then the text the translator's diagnostic must contain (check.sh).
+# A function is translated alone, without the `error-table.air2lean` beside it (except
+# reject_errwidth, whose rows need it): the error_items, tuple_fields and struct_fields rows check that a cast of
+# error storage fails closed without the compilation's numbering.
+0.17.1 reject_sentinel sentToInt a Zig 0.17 `@bitCast` of a sentinel-terminated array (type
+0.17.1 reject_sentinel intToSentAt docs/upstream/bitcast-sentinel-array.md
+0.17.1 reject_sentinel nestedToInt a Zig 0.17 `@bitCast` of a sentinel-terminated array (type
+0.17.1 reject_sentinel sentToArray a Zig 0.17 `@bitCast` of a sentinel-terminated array (type
+0.15.2 reject_items optPtrsToInt a Zig ≤0.16 representation `@bitCast` involving a pointer in an optional (type
+0.15.2 reject_items intToOptPtrs a Zig ≤0.16 representation `@bitCast` involving a pointer in an optional (type
+0.15.2 reject_items comptimeFieldToInt a comptime field (no runtime storage): 'comptime' is true, the translator models only false
+0.14.1 reject_items comptimeFieldToInt a comptime field (no runtime storage): 'comptime' is true, the translator models only false
+0.15.2 reject_items structOptPtrToInt a Zig ≤0.16 representation `@bitCast` involving a pointer in an optional (type
+0.15.2 reject_items unionErrToInt a Zig ≤0.16 representation `@bitCast` involving error storage in a tagged union's payload or an `extern` field (type
+0.15.2 reject_items unionOptToInt a Zig ≤0.16 representation `@bitCast` involving an optional in a tagged union's payload or an `extern` field (type
+0.15.2 reject_items structUnionErrToInt a Zig ≤0.16 representation `@bitCast` involving error storage in a tagged union's payload or an `extern` field (type
+0.15.2 reject_items unionStructErrToInt a Zig ≤0.16 representation `@bitCast` involving error storage in a tagged union's payload or an `extern` field (type
+0.15.2 reject_items tupleUnionErrToInt a Zig ≤0.16 representation `@bitCast` involving error storage in a tagged union's payload or an `extern` field (type
+0.14.1 reject_items optPtrsToInt a Zig ≤0.16 representation `@bitCast` involving a pointer in an optional (type
+0.14.1 reject_items intToOptPtrs a Zig ≤0.16 representation `@bitCast` involving a pointer in an optional (type
+0.14.1 reject_items structOptPtrToInt a Zig ≤0.16 representation `@bitCast` involving a pointer in an optional (type
+0.14.1 reject_items unionErrToInt a Zig ≤0.16 representation `@bitCast` involving error storage in a tagged union's payload or an `extern` field (type
+0.14.1 reject_items unionOptToInt a Zig ≤0.16 representation `@bitCast` involving an optional in a tagged union's payload or an `extern` field (type
+0.14.1 reject_items structUnionErrToInt a Zig ≤0.16 representation `@bitCast` involving error storage in a tagged union's payload or an `extern` field (type
+0.14.1 reject_items unionStructErrToInt a Zig ≤0.16 representation `@bitCast` involving error storage in a tagged union's payload or an `extern` field (type
+0.14.1 reject_items tupleUnionErrToInt a Zig ≤0.16 representation `@bitCast` involving error storage in a tagged union's payload or an `extern` field (type
+0.15.2 error_items errorsToInt without the compilation's error numbering (its bytes are the error codes
+0.14.1 error_items intToOptErrorUnions without the compilation's error numbering (its bytes are the error codes
+0.15.2 tuple_fields errFieldsToInt without the compilation's error numbering (its bytes are the error codes
+0.14.1 tuple_fields intToUnionTuples without the compilation's error numbering (its bytes are the error codes
+0.15.2 struct_fields intToNestedStructs without the compilation's error numbering (its bytes are the error codes
+0.14.1 struct_fields errStructsToInt without the compilation's error numbering (its bytes are the error codes
+0.15.2 reject_errwidth errorsToInt with a 10-bit error integer (`--error-limit`): which of its padding bits a load reads is the backend's
+0.14.1 reject_errwidth errorsToInt with a 10-bit error integer (`--error-limit`): which of its padding bits a load reads is the backend's
+0.15.2 reject_ptrfield readThrough packed struct 'reject_ptrfield.P' has a field other than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector of these (a pointer field, Zig 0.14.1/0.15.2 only, has no bits in the model): outside the subset
+0.15.2 reject_ptrfield make packed struct 'reject_ptrfield.P' has a field other than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector of these (a pointer field, Zig 0.14.1/0.15.2 only, has no bits in the model): outside the subset
+0.14.1 reject_ptrfield readThrough packed struct 'reject_ptrfield.P' has a field other than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector of these (a pointer field, Zig 0.14.1/0.15.2 only, has no bits in the model): outside the subset
+0.14.1 reject_ptrfield make packed struct 'reject_ptrfield.P' has a field other than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector of these (a pointer field, Zig 0.14.1/0.15.2 only, has no bits in the model): outside the subset
+0.17.1 reject_parentptr parentOfBits `@fieldParentPtr` to the packed struct 'reject_parentptr.P': the LLVM backend computes another parent address
+0.17.1 reject_parentptr parentOfByte `@fieldParentPtr` to the packed struct 'reject_parentptr.Q': the LLVM backend computes another parent address
+0.14.1 reject_parentptr parentOfBits `@fieldParentPtr` to the packed struct 'reject_parentptr.P': the LLVM backend computes another parent address
+0.14.1 reject_parentptr parentOfByte `@fieldParentPtr` to the packed struct 'reject_parentptr.Q': the LLVM backend computes another parent address

@@ -66,27 +66,6 @@ instance : Zig.Enc Counter where
   encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.io), (16, Zig.Enc.encode v.m), (20, Zig.Enc.encode v.n)]
   decode bs := do pure { io := ← Zig.Enc.decodeAt bs 0, m := ← Zig.Enc.decodeAt bs 16, n := ← Zig.Enc.decodeAt bs 20 }
 
-structure atomic_Value___anyopaque where
-  raw : Option (Zig.Ptr)
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc atomic_Value___anyopaque where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
-
-structure Io_Group where
-  token : atomic_Value___anyopaque
-  state : BitVec 64
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc Io_Group where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.token), (8, Zig.Enc.encode v.state)]
-  decode bs := do pure { token := ← Zig.Enc.decodeAt bs 0, state := ← Zig.Enc.decodeAt bs 8 }
-
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
 
@@ -112,6 +91,7 @@ def Io_Mutex_lock.again27 : Io_Mutex_lockExit → Bool
   | _ => false
 
 def Io_Mutex_lock.loop27 (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.CM Tgt Io_Mutex_lockLocals Io_Mutex_lockExit := do
+  Zig.callMC Zig.tick
   match ← ((do
     let i29 ← pure p0
     match ← ((do
@@ -185,6 +165,8 @@ def Io_Mutex_lock (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrNa
   | .ret v => pure v
   | _ => throw .panic
 
+attribute [zig_run] Io_Mutex_lock.loop27 Io_Mutex_lock
+
 structure Io_Mutex_lockUncancelableLocals where
   deriving Inhabited
 
@@ -203,6 +185,7 @@ def Io_Mutex_lockUncancelable.again23 : Io_Mutex_lockUncancelableExit → Bool
   | _ => false
 
 def Io_Mutex_lockUncancelable.loop23 (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.CM Tgt Io_Mutex_lockUncancelableLocals Io_Mutex_lockUncancelableExit := do
+  Zig.callMC Zig.tick
   match ← ((do
     let i25 ← pure p0
     match ← ((do
@@ -264,6 +247,8 @@ def Io_Mutex_lockUncancelable (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.ConcM Tgt (Unit
   | .ret => pure ()
   | _ => throw .panic
 
+attribute [zig_run] Io_Mutex_lockUncancelable.loop23 Io_Mutex_lockUncancelable
+
 structure Io_Mutex_tryLockLocals where
   deriving Inhabited
 
@@ -285,6 +270,8 @@ def Io_Mutex_tryLock (p0 : Zig.Ptr) : Zig.ConcM Tgt (Bool) := do
   match e with
   | .ret v => pure v
   | _ => throw .panic
+
+attribute [zig_run] Io_Mutex_tryLock
 
 structure Io_Mutex_unlockLocals where
   deriving Inhabited
@@ -323,6 +310,8 @@ def Io_Mutex_unlock (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.ConcM Tgt (Unit) := do
   | .ret => pure ()
   | _ => throw .panic
 
+attribute [zig_run] Io_Mutex_unlock
+
 structure debug_assertLocals where
   deriving Inhabited
 
@@ -344,6 +333,8 @@ def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
   match e with
   | .ret => pure ()
   | _ => throw .panic
+
+attribute [zig_run] debug_assert
 
 structure addLocals where
   deriving Inhabited
@@ -370,6 +361,8 @@ def add (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
   match e with
   | .ret => pure ()
 
+attribute [zig_run] add
+
 structure groupConcurrentLocals where
   c : Zig.Ptr
   g : Zig.Ptr
@@ -387,6 +380,7 @@ def groupConcurrent.again13 : groupConcurrentExit → Bool
   | _ => false
 
 def groupConcurrent.loop13 (p0 : Zig.Io) (i1 : Zig.Ptr) (i8 : Zig.Ptr) : Zig.CM Tgt groupConcurrentLocals groupConcurrentExit := do
+  Zig.callMC Zig.tick
   let i14 ← pure ((← get).local10)
   match ← ((do
     let i16 ← pure (i14)
@@ -424,7 +418,7 @@ def groupConcurrent (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32
     let i6 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
     Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
     let i8 ← pure (← get).g
-    Zig.store (α := Io_Group) 8 i8 ({ token := ({ raw := none } : atomic_Value___anyopaque), state := (0 : BitVec 64) } : Io_Group)
+    Zig.store (α := Zig.IoGroup) 8 i8 Zig.IoGroup.init
     modify (fun s => { s with local10 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (groupConcurrent.loop13 p0 i1 i8) groupConcurrent.again13) : Zig.CM Tgt groupConcurrentLocals groupConcurrentExit) with
@@ -440,6 +434,8 @@ def groupConcurrent (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32
   match e with
   | .ret v => pure v
   | _ => throw .panic
+
+attribute [zig_run] groupConcurrent.loop13 groupConcurrent
 
 structure groupCounterLocals where
   c : Zig.Ptr
@@ -458,6 +454,7 @@ def groupCounter.again13 : groupCounterExit → Bool
   | _ => false
 
 def groupCounter.loop13 (p0 : Zig.Io) (i1 : Zig.Ptr) (i8 : Zig.Ptr) : Zig.CM Tgt groupCounterLocals groupCounterExit := do
+  Zig.callMC Zig.tick
   let i14 ← pure ((← get).local10)
   match ← ((do
     let i16 ← pure (i14)
@@ -487,7 +484,7 @@ def groupCounter (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) 
     let i6 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
     Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
     let i8 ← pure (← get).g
-    Zig.store (α := Io_Group) 8 i8 ({ token := ({ raw := none } : atomic_Value___anyopaque), state := (0 : BitVec 64) } : Io_Group)
+    Zig.store (α := Zig.IoGroup) 8 i8 Zig.IoGroup.init
     modify (fun s => { s with local10 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (groupCounter.loop13 p0 i1 i8) groupCounter.again13) : Zig.CM Tgt groupCounterLocals groupCounterExit) with
@@ -511,8 +508,12 @@ def groupCounter (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) 
   | .ret v => pure v
   | _ => throw .panic
 
+attribute [zig_run] groupCounter.loop13 groupCounter
+
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .add a => discard (add a)
+
+attribute [zig_run] dispatch
 
 end Iogroup

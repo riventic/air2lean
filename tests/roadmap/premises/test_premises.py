@@ -51,7 +51,7 @@ TITLES = {"PRF-01": "Legacy", "PRF-02": "Recorded", "PRF-03": "Gate", "ASM-01": 
           "ASM-02": "Asm hypothesis", "THR-01": "Scheduler", "SEM-01": "Semantics",
           "EXT-02": "Axiom", "TRU-01": "Kernel", "TRU-02": "Translator",
           "ALC-09": "Caller allocator", "IOM-01": "Caller Io", "ORD-06": "Memory-model adequacy",
-          "MTH-05": "No libc"}
+          "MTH-05": "No libc", "SCH-01": "Weak fairness"}
 
 PROFILE = ('-- air2lean-profile: {"correspondence":"model","float_semantics":"ieee",'
            '"profile":{"name":"abi64-le-v1","schema":12}}\n')
@@ -71,9 +71,13 @@ def fixture_config():
         "source_axiom": ["EXT-02"],
         "runtime_modules": {"ZigLean.Basic": ["SEM-01"], "ZigLean.Sched": ["THR-01"]},
         "rules": [{"premise": "ASM-01", "scope": "closure", "pattern": "(?:^|\\.)airAsm_[0-9]+$"},
-                  {"premise": "ASM-02", "scope": "statement", "pattern": "(?:^|\\.)airAsm_[0-9]+$"}],
+                  {"premise": "ASM-02", "scope": "statement", "pattern": "(?:^|\\.)airAsm_[0-9]+$"},
+                  {"premise": "SCH-01", "scope": "closure", "pattern": "(?:^|\\.)WeakFair(?:\\.|$)"}],
+        "fairness": {"head": "EventuallyReturnsUnder", "premises": ["SCH-01"]},
         "implies": {"ASM-02": ["ASM-01"], "TRU-02": ["SEM-01"], "THR-01": ["ORD-06"]},
+        "target_qualified": ["memory_model"],
         "memory_model": {"premise": "ORD-06", "concurrency": ["THR-01"],
+                         "unrecorded": "fixture: the qualified targets only",
                          "targets": {"x86_64-linux": {"hardware": "x86-TSO", "argument": "fixture",
                                                       "evidence": ["ZigLean/Sched.lean"]}},
                          "unqualified": {"wasm32-freestanding": "fixture"}},
@@ -356,6 +360,18 @@ class FixtureTests(unittest.TestCase):
         entries = self.written()
         self.assertIn("THR-01", entries["nested"]["premises"])
 
+    def test_root_qualified_reference_reaches_the_closure(self):
+        # `_root_.run_id` inside a namespace names the root theorem; its premises are inherited
+        # even though neither the statement nor the theorem's own name mentions it.
+        self.fixture.files["Proofs/Pin/Proofs.lean"] = """\
+            import Proofs.Conc.Proofs
+            namespace Pin
+            theorem pinned (n : Nat) : True := (fun _ => trivial) (_root_.run_id n)
+            end Pin
+            """
+        entries = self.written()
+        self.assertIn("THR-01", entries["Pin.pinned"]["premises"])
+
     def test_runtime_source_fallback_includes_transitive_imports(self):
         self.fixture.files["ZigLean/Low.lean"] = "def lowLevel := 0\n"
         self.fixture.files["ZigLean/Middle.lean"] = "import ZigLean.Low\ndef middle := lowLevel\n"
@@ -370,18 +386,45 @@ class FixtureTests(unittest.TestCase):
         self.fixture.files["Proofs/Choice/Proofs.lean"] = """\
             def airAsm_8 : Nat := 8
             def enabled : Nat := 0
-            if_decl enabled in
+            when_defined enabled
             def chosen : Nat := 0
-            end_if
-            if_decl absent in
+            end_when
+            when_defined absent
             def chosen : Nat := airAsm_8
-            end_if
+            end_when
             theorem branch : chosen = chosen := rfl
             """
         self.assertNotIn("ASM-01", self.written()["branch"]["premises"])
         self.fixture.files["Proofs/Choice/Proofs.lean"] = self.fixture.files[
             "Proofs/Choice/Proofs.lean"].replace("def enabled :", "def absent :")
         self.assertIn("ASM-01", self.written()["branch"]["premises"])
+
+    def test_condition_resolves_through_open_namespaces(self):
+        # Proofs/Lists/Append.lean: its gates are declarations of an opened namespace, one dotted.
+        self.fixture.files["Proofs/Choice/Proofs.lean"] = """\
+            def airAsm_8 : Nat := 8
+            def plain : Nat := 0
+            namespace Tr
+            def gate : Nat := 0
+            def fn.loop4 : Nat := 0
+            end Tr
+            open Tr
+            when_defined plain
+            def chosen : Nat := 0
+            def picked : Nat := 0
+            end_when
+            when_defined gate
+            def chosen : Nat := airAsm_8
+            end_when
+            theorem first : chosen = chosen := rfl
+            when_defined fn.loop4
+            def picked : Nat := airAsm_8
+            end_when
+            theorem second : picked = picked := rfl
+            """
+        written = self.written()
+        self.assertIn("ASM-01", written["first"]["premises"])
+        self.assertIn("ASM-01", written["second"]["premises"])
 
     def test_profile_header_and_gate_import(self):
         self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE + textwrap.dedent(self.fixture.files["Proofs/Asm/Gen.lean"])
@@ -427,6 +470,21 @@ class FixtureTests(unittest.TestCase):
                 errors, _ = self.fixture.check(write=True)
                 self.assertTrue(any(message in e for e in errors), errors)
 
+    def test_register_cites_only_defined_or_marked_premises(self):
+        """A register clause naming an undefined premise ID fails unless it marks the ID."""
+        register = self.fixture.root / "assurance/register"
+        register.mkdir(parents=True, exist_ok=True)
+        (register / "X01.md").write_text(
+            "row: a defined one, premise SEM-01; a planned rule, proposed SEM-08; "
+            "premises MTH-09/MTH-10 to be assigned; premise ALC-07 deleted; "
+            "the row ASM-08, which is not in the premise catalogue yet; requirement OSM-02 and V01-03.\n")
+        self.assertEqual(self.fixture.check(write=True)[0], [])
+        (register / "X01.md").write_text("row: lazy poison, premise SEM-08; done.\n")
+        errors = self.fixture.check()[0]
+        self.assertEqual([e for e in errors if "register" in e],
+                         ["assurance/register/X01.md:1: cites undefined premise SEM-08 "
+                          "(say proposed, to be assigned, deleted or not in the catalogue)"])
+
     def test_admission_is_a_premise(self):
         """An `--assume-no-libc` translation: every theorem over it lists MTH-05."""
         self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(
@@ -436,6 +494,20 @@ class FixtureTests(unittest.TestCase):
         self.assertIn("MTH-05", entries["plain_spec"]["premises"])
         self.assertIn("PRF-02", entries["plain_spec"]["premises"])
         self.assertNotIn("MTH-05", entries["pure_fact"]["premises"])
+
+    def test_admitted_cpu_features_are_named(self):
+        """`--assume-asm-cpu-features lzcnt,popcnt` (ASM-09 in the repository's mapping): the
+        admission's premise is listed, and its reason names the admitted features."""
+        self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(
+            '"float_semantics":"ieee"',
+            '"admission":"no-libc","asm_cpu_features":["lzcnt","popcnt"],"float_semantics":"ieee"') + \
+            textwrap.dedent(self.fixture.files["Proofs/Asm/Gen.lean"])
+        entries = self.written()
+        self.assertIn("MTH-05", entries["plain_spec"]["premises"])
+        self.assertTrue(any("(CPU features lzcnt,popcnt)" in reason
+                            for reason in entries["plain_spec"]["via"]["MTH-05"]), entries["plain_spec"]["via"])
+        mapping = json.loads((ROOT / "assurance/premises.json").read_text())["admissions"]
+        self.assertEqual(mapping["asm-cpu-features"], ["ASM-09"])
 
     def test_example_translate_args_admission(self):
         """A committed (headerless) example translation takes the opt-ins of its translate.args."""
@@ -479,6 +551,51 @@ class FixtureTests(unittest.TestCase):
         self.assertIn("Proofs/Conc/Proofs.lean: run_id makes a concurrency claim without the "
                       "memory-model adequacy premise ORD-06", errors)
 
+    def test_return_under_a_schedule_premise_needs_a_fairness_premise(self):
+        """C13, fail closed: `EventuallyReturnsUnder Fair` with a `Fair` that is neither a bound
+        variable nor a constant predicate needs a fairness premise (SCH-01)."""
+        self.fixture.files["ZigLean/Total.lean"] = """\
+            namespace Zig
+            def EventuallyReturnsUnder (Fair : (Nat → Nat) → Prop) (n : Nat) : Prop := ∀ o, Fair o → n = n
+            def Coop (o : Nat → Nat) : Prop := ∃ N, ∀ j, N ≤ j → o j = 0
+            end Zig
+            """
+        # In a module of its own: a whole-module source fallback must not discharge the check.
+        self.fixture.files["ZigLean/Fair.lean"] = """\
+            namespace Zig
+            def WeakFair (n : Nat) (o : Nat → Nat) : Prop := o n = o n
+            end Zig
+            """
+        self.fixture.config["runtime_modules"]["ZigLean.Total"] = ["THR-01"]
+        self.fixture.config["runtime_modules"]["ZigLean.Fair"] = ["THR-01"]
+        self.fixture.files["Proofs/Fair/Proofs.lean"] = """\
+            import ZigLean.Total
+            import ZigLean.Fair
+            open Zig
+            theorem generic (Fair : (Nat → Nat) → Prop) : EventuallyReturnsUnder Fair 1 := fun _ _ => rfl
+            theorem vacuous : EventuallyReturnsUnder (fun _ => False) 1 := fun _ _ => rfl
+            theorem fair : Zig.EventuallyReturnsUnder (WeakFair 1) 1 := fun _ _ => rfl
+            theorem coop : EventuallyReturnsUnder Coop 1 := fun _ _ => rfl
+            theorem inline : EventuallyReturnsUnder (fun o => o 0 = 0) 1 := fun _ _ => rfl
+            theorem named : EventuallyReturnsUnder (Fair := Coop) 1 := fun _ _ => rfl
+            theorem pinned (Fair : (Nat → Nat) → Prop) (h : Fair = fun o => o 0 = 0) :
+                EventuallyReturnsUnder Fair 1 := fun _ _ => rfl
+            theorem elsewhere (h : WeakFair 0 id) : EventuallyReturnsUnder Coop 1 := fun _ _ => rfl
+            """
+        errors, _ = self.fixture.check(write=True)
+        fairness = sorted(e for e in errors if "without a fairness premise" in e)
+        self.assertEqual(fairness, [
+            "Proofs/Fair/Proofs.lean:10: pinned states EventuallyReturnsUnder under Fair without a "
+            "fairness premise (SCH-01)",
+            "Proofs/Fair/Proofs.lean:12: elsewhere states EventuallyReturnsUnder under Coop without a "
+            "fairness premise (SCH-01)",
+            "Proofs/Fair/Proofs.lean:7: coop states EventuallyReturnsUnder under Coop without a "
+            "fairness premise (SCH-01)",
+            "Proofs/Fair/Proofs.lean:8: inline states EventuallyReturnsUnder under fun o => o 0 = 0 "
+            "without a fairness premise (SCH-01)",
+            "Proofs/Fair/Proofs.lean:9: named states EventuallyReturnsUnder under an unparsed premise "
+            "without a fairness premise (SCH-01)"])
+
     def test_concurrency_report_without_adequacy_premise_fails(self):
         self.fixture.titles["THR-01"] = "Scheduler"
         self.fixture.write()
@@ -492,6 +609,100 @@ class FixtureTests(unittest.TestCase):
         self.fixture.config["memory_model"]["targets"]["x86_64-linux"]["evidence"] = ["tests/gone.zig"]
         errors, _ = self.fixture.check(write=True)
         self.assertIn("memory_model.targets.x86_64-linux: evidence tests/gone.zig does not exist", errors)
+
+    def concurrent_translation(self, triple):
+        """A generated module of a concurrent function, its header recording `triple` (None: no
+        target), and a theorem about it."""
+        header = PROFILE if triple is None else PROFILE.replace('"schema":12', f'"schema":12,"target_triple":"{triple}"')
+        self.fixture.files["Proofs/Spin/Gen.lean"] = header + textwrap.dedent("""\
+            import ZigLean.Sched
+            namespace Spin
+            def spin (n : Nat) : Nat := Zig.Sched.run n
+            end Spin
+            """)
+        self.fixture.files["Proofs/Spin/Proofs.lean"] = """\
+            import Proofs.Spin.Gen
+            theorem spin_id (n : Nat) : Spin.spin n = n := rfl
+            """
+
+    def test_target_qualified_premise_needs_a_qualified_target(self):
+        """C12 target binding: a concurrency theorem about a translation for a target without a
+        memory-model qualification entry fails, whatever the translator accepts."""
+        self.concurrent_translation("x86_64-linux.5.10...7.2-musl")
+        entries = self.written()
+        self.assertIn("ORD-06", entries["spin_id"]["premises"])
+        self.assertEqual(entries["spin_id"]["binding"]["targets"], {"x86_64-linux"})
+        for triple, target in (("s390x-linux.5.10...7.2-musl", "s390x-linux"),
+                               ("wasm32-freestanding-none", "wasm32-freestanding")):
+            self.concurrent_translation(triple)
+            errors, _ = self.fixture.check(write=True)
+            self.assertEqual([e.split(" (unqualified")[0] for e in errors],
+                             [f"Proofs/Spin/Proofs.lean: spin_id carries ORD-06 for target {target}, which has no "
+                              "qualification entry in memory_model.targets"])
+        self.assertIn("(unqualified: fixture)", errors[0])
+
+    def test_target_qualified_premise_over_an_unrecorded_target(self):
+        """A module that records no target is bound only through the record's `unrecorded`."""
+        self.concurrent_translation(None)
+        self.written()
+        del self.fixture.config["memory_model"]["unrecorded"]
+        errors, _ = self.fixture.check(write=True)
+        self.assertEqual(errors, ["Proofs/Spin/Proofs.lean: spin_id carries ORD-06 over a translation that "
+                                  "records no target, and memory_model admits none"])
+
+    def test_target_binding_covers_every_target_qualified_record(self):
+        """The binding is not about ORD-06: any record listed in `target_qualified` binds its
+        premise, and a sequential theorem is bound by none."""
+        self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(
+            '"schema":12', '"schema":12,"target_triple":"aarch64-macos.13.0...15.6-none"') + textwrap.dedent(
+            self.fixture.files["Proofs/Asm/Gen.lean"])
+        self.written()
+        self.fixture.config["target_qualified"].append("asm_model")
+        self.fixture.config["asm_model"] = {"premise": "ASM-01", "unqualified": {},
+                                            "targets": {"x86_64-linux": {"evidence": ["ZigLean/Basic.lean"]}}}
+        errors, _ = self.fixture.check(write=True)
+        self.assertEqual(errors, ["Proofs/Asm/Proofs.lean: wrap_spec carries ASM-01 for target aarch64-macos, "
+                                  "which has no qualification entry in asm_model.targets"])
+        self.fixture.config["asm_model"]["targets"]["x86_64-linux"]["evidence"] = ["tests/gone.zig"]
+        errors, _ = self.fixture.check(write=True)
+        self.assertIn("asm_model.targets.x86_64-linux: evidence tests/gone.zig does not exist", errors)
+
+    def test_source_fallback_premise_is_not_bound(self):
+        """A premise the source index lists only as the upper bound of a runtime module's imports
+        is listed, but it is no claim about the translation: `compiled` binds the kernel's."""
+        self.fixture.files["ZigLean/Basic.lean"] = "import ZigLean.Sched\n" + textwrap.dedent(
+            self.fixture.files["ZigLean/Basic.lean"])
+        self.fixture.files["ZigLean/Sched.lean"] = self.fixture.files["ZigLean/Sched.lean"].replace(
+            "import ZigLean.Basic\n", "")
+        self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(
+            '"schema":12', '"schema":12,"target_triple":"s390x-linux.5.10...7.2-musl"') + textwrap.dedent(
+            self.fixture.files["Proofs/Asm/Gen.lean"])
+        plain = self.written()["plain_spec"]
+        self.assertIn("ORD-06", plain["premises"])
+        self.assertNotIn("ORD-06", plain["binding"]["premises"])
+        self.assertEqual(plain["binding"]["targets"], {"s390x-linux"})
+
+    def test_target_qualified_configuration_is_required(self):
+        self.fixture.config["target_qualified"] = []
+        self.fixture.write()
+        with self.assertRaisesRegex(ValueError, "target_qualified must list"):
+            premises.load_config(self.fixture.root / "assurance/premises.json")
+        self.fixture.config["target_qualified"] = ["memory_model", "gone"]
+        self.fixture.write()
+        with self.assertRaisesRegex(ValueError, "target-qualified record gone"):
+            premises.load_config(self.fixture.root / "assurance/premises.json")
+
+    def test_profile_target(self):
+        header = PROFILE.replace('"schema":12', '"schema":12,"target_triple":"{}"').strip()
+        for triple, target in (("s390x-linux.5.10...7.2-musl", "s390x-linux"),
+                               ("mips64-linux.5.10...7.2-muslabi64", "mips64-linux"),
+                               ("aarch64-macos.13.0...15.6-none", "aarch64-macos"),
+                               ("wasm32-wasi.0.1...0.3-musl", "wasm32-wasi"),
+                               ("wasm32-freestanding-none", "wasm32-freestanding"),
+                               ("unverified", None)):
+            self.assertEqual(premises.profile_target(header.replace("{}", triple)), target)
+        self.assertIsNone(premises.profile_target(PROFILE.strip()))
+        self.assertIsNone(premises.profile_target(""))
 
     def test_undefined_premise_fails(self):
         self.fixture.config["rules"].append({"premise": "ZZZ-99", "scope": "closure", "pattern": "x"})
@@ -620,6 +831,21 @@ class CompiledTests(unittest.TestCase):
         result = premises.compiled(report, self.fixture.root, self.config, None)
         self.assertIn("run_spec makes a concurrency claim without the memory-model adequacy premise ORD-06",
                       result["errors"])
+
+    def test_compiled_concurrency_needs_a_qualified_target(self):
+        """C12 target binding over the kernel graph: the generated module's recorded target."""
+        report = self.report()
+        report["nodes"][1]["dependencies"].append("Zig.Inner")  # Asm.wrap reaches the scheduler
+        gen = self.fixture.root / "Proofs/Asm/Gen.lean"
+        body = gen.read_text()
+        for triple, problem in (("x86_64-linux.5.10...7.2-musl", None),
+                                ("mips64-linux.5.10...7.2-muslabi64",
+                                 "wrap_spec carries ORD-06 for target mips64-linux, which has no qualification "
+                                 "entry in memory_model.targets")):
+            gen.write_text(PROFILE.replace('"schema":12', f'"schema":12,"target_triple":"{triple}"') + body)
+            result = premises.compiled(report, self.fixture.root, self.config, None)
+            self.assertIn("ORD-06", result["theorems"][0]["premises"])
+            self.assertEqual(result["errors"], [problem] if problem else [])
 
     def test_compiled_unmapped_module_and_axiom(self):
         result = premises.compiled(self.report("Zig.now", ["Fixture.extra"]), self.fixture.root, self.config, None)
@@ -1175,24 +1401,34 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({"PRF", "ALC", "THR", "ORD", "TMR", "MTH", "ASM", "TRU"}, prefixes)
 
     def test_every_shipped_proof_module_is_indexed(self):
+        # Every module with a theorem the selected translation elaborates (one outside an inactive
+        # `when_defined` block, as `Proofs/Threadsync/ThreadMutex.lean`'s macOS `lock_wp` on Linux).
         files = {f for f, _ in self.entries}
-        for path in sorted((ROOT / "Proofs").rglob("*.lean")):
-            text = path.read_text()
-            if "\ntheorem " in text or text.startswith("theorem "):
-                self.assertIn(path.relative_to(ROOT).as_posix(), files)
+        repo = premises.load_repository(ROOT, premises.load_config(ROOT / premises.CONFIG))
+        for rel, lean in sorted(repo.files.items()):
+            if rel.startswith("Proofs/") and any(d.kind in premises.THEOREM_KINDS for d in lean.decls):
+                self.assertIn(rel, files)
 
     def test_known_premises(self):
-        self.assertIn("ASM-02", self.premises_of("Proofs/Asm/Proofs.lean", "bswap32_involutive"))
+        # A02: the asm blocks of examples/asm are defined over the instruction model, so the
+        # theorem rests on ASM-07 and on no opaque or instruction hypothesis.
+        involutive = self.premises_of("Proofs/Asm/Proofs.lean", "bswap32_involutive")
+        self.assertIn("ASM-07", involutive)
+        self.assertFalse({"ASM-01", "ASM-02", "TRU-04"} & set(involutive), involutive)
+        # A memory-region block is outside the model: still an opaque.
+        fill = self.premises_of("tests/roadmap/asm-effects/AsmEnv/Proofs.lean", "fill_frame")
+        self.assertLessEqual({"ASM-01", "ASM-03", "ASM-06"}, set(fill))
+        self.assertNotIn("ASM-07", fill)
         self.assertIn("MTH-02", self.premises_of("Proofs/Floatops/Proofs.lean", "op64_spec"))
         self.assertEqual(self.premises_of("Proofs/Floatops/Proofs.lean", "sel_ne"), ["TRU-01"])
         counter = self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.parallelCounter_spec")
         self.assertLessEqual({"THR-01", "THR-02", "THR-08", "ORD-01", "ORD-02", "ORD-06", "TRU-02", "PRF-01"},
                              set(counter))
         # `Deadline.init` is translated with `std.time.Timer` over `clock_gettime` (OSK-01).
-        self.assertIn("OSK-01", self.premises_of("Proofs/Threadsync/Deadline.lean", "Threadsync.dinit_eq"))
+        self.assertIn("OSK-01", self.premises_of("Proofs/Threadsync/DeadlineInit.lean", "Threadsync.dinit_eq"))
         # Linux selects FutexImpl. The Darwin attribution comes only from the conservative
         # runtime-source fallback, rather than elaborating the inactive DarwinImpl block.
-        lock = self.entries[("Proofs/Threadsync/Lock.lean", "Threadsync.ThreadMutexOps.lock_spec")]
+        lock = self.entries[("Proofs/Threadsync/ThreadMutex.lean", "Threadsync.ThreadMutex.lock_wp")]
         self.assertIn("THR-05", lock["premises"])
         self.assertIn("THR-06", lock["premises"])
         self.assertTrue(lock["via"]["THR-06"])
@@ -1201,7 +1437,7 @@ class RepositoryTests(unittest.TestCase):
         direct_premises = {pid for pid, reasons in lock["via"].items()
                            if any("source runtime fallback" not in reason for reason in reasons)}
         self.assertNotIn("THR-06", direct_premises)
-        self.assertIn("PRF-02", self.premises_of("Proofs/Sync/RwLock.lean", "Sync.RwLockRead.rwLockRead_spec"))
+        self.assertIn("PRF-02", self.premises_of("Proofs/Sync/RwLockFixture.lean", "Sync.RwLockRead.rwLockRead_spec"))
         self.assertIn("ALC-04", self.premises_of("tests/roadmap/byte-sentinel/Check.lean", "example@L19"))
         self.assertIn("EXT-01", self.premises_of("tests/roadmap/models/Model.lean", "RegistryExample.evidence"))
         self.assertIn("TMR-02", {p for (f, _), e in self.entries.items()
@@ -1209,18 +1445,30 @@ class RepositoryTests(unittest.TestCase):
 
     def test_kernel_reviewed_gaps_are_indexed(self):
         """Premises that the compiled graph showed and the source index once missed."""
-        semaphore = "Proofs/Sync/Semaphore.lean"
-        # Field notation on `S : Sem X` / `hP : S.Fits P U` reaches Sem.R (pts) and the translation.
-        self.assertLessEqual({"PRF-02", "SEM-03", "ORD-01", "TRU-02"},
-                             set(self.premises_of(semaphore, "Sync.Sem.Fits.cur")))
+        # Field notation on `hC : L.Fits (C.prim L) P U ok` (`hC.lph`, `L.ph_set`) reaches the lock
+        # contract and the translation. (`Sync.gR_lph`, where the gap was found, and its
+        # `Thread.Condition` twin `gRD_lph` are now library lemmas, which the index does not cover;
+        # `w1_body` uses `hC.lph` in its walk and names no translation since `ThreadCondCode`, so it
+        # reaches neither a TRU premise nor a generated module's profile premise PRF-01.)
+        self.assertLessEqual({"SEM-03", "ORD-01"},
+                             set(self.premises_of("Proofs/Threadsync/CondCode.lean",
+                                                  "Zig.Full.ThreadCondCode.w1_body")))
+        # A theorem at an instance of a code structure reaches its translation (TRU-02) and that
+        # translation's profile: the public module's PRF-01, a golden case's PRF-02.
+        self.assertLessEqual({"PRF-01", "TRU-02"},
+                             set(self.premises_of("Proofs/Threadsync/Handoff.lean",
+                                                  "Threadsync.HO.handoff_spec")))
+        self.assertLessEqual({"PRF-02", "TRU-02"},
+                             set(self.premises_of("Proofs/Threadsync/HandoffCases.lean",
+                                                  "Threadsync.CaseContracts.V0_14_1.H_6c696e7578.HO.handoff_spec")))
         # `Enc ThreadId` is an instance of ZigLean.Mem.Thread.
         self.assertIn("ORD-01", self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.decode_tid"))
         # `.relaxed` is the unique AtomicOrder constructor; `throw .unspecified` is a Zig.Error.
-        self.assertIn("ORD-01", self.premises_of("Proofs/Atomics/Stack.lean", "Atomics.Stack.growsAt_loadM"))
-        self.assertIn("SEM-01", self.premises_of("Proofs/Floatconv/Proofs.lean", "Zig.Float.toInt_of_isNaN"))
+        self.assertIn("ORD-01", self.premises_of("Proofs/Atomics/StackInv.lean", "Atomics.Stack.growsAt_loadM"))
+        self.assertIn("SEM-01", self.premises_of("Proofs/Floatconv/Conv.lean", "Zig.Float.toInt_of_isNaN"))
         # The record update does not allocate. Its source estimate inherits ALC-03 from
         # runtime fallback and hence ALC-01 by implication; this is not a direct allocation.
-        step = self.entries[(semaphore, "Sync.Sem.Step.refl")]
+        step = self.entries[("Proofs/Threads/Counter.lean", "Threads.Counter.PreA.ticked")]
         self.assertTrue(all("source runtime fallback" in reason for reason in step["via"]["ALC-03"]))
         self.assertEqual(step["via"]["ALC-01"], ["implied by ALC-03"])
         self.assertNotIn("ALC-02", step["premises"])
@@ -1296,6 +1544,43 @@ class StripCommentsTests(unittest.TestCase):
             text = (ROOT / name).read_text(encoding="utf-8", errors="replace")
             with self.subTest(file=name):
                 self.assertEqual(premises.strip_comments(text), strip_comments_reference(text))
+
+
+class ClosureRuleTests(unittest.TestCase):
+    """The committed closure rules over sample closure tokens (no repository scan)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.config = premises.load_config(ROOT / "assurance/premises.json")
+
+    def premises_of(self, token):
+        via = {}
+        premises.apply_rules(self.config, via, [token], "closure")
+        return set(via)
+
+    def test_thr05_skips_the_futex_key_layer(self):
+        # The key layer (`Mem.Basic`: the key type and its address) is not the futex model: the
+        # modules that fall back to `Mem.Basic`'s tokens must not derive THR-05.
+        for token in ["Zig.FutexKey", "Zig.instDecidableEqFutexKey", "Zig.futexAddr",
+                      "Zig.futexKeyOf", "Zig.futexKeyOf.match_1", "Zig.futexKeyOf_run",
+                      "Zig.futexKeyOf'", "Zig.FutexKey.ne_of_shared"]:
+            with self.subTest(token=token):
+                self.assertNotIn("THR-05", self.premises_of(token))
+
+    def test_thr05_keeps_the_futex_model(self):
+        # Only an occurrence that is a key-layer word is skipped: a name that merely starts
+        # with one, or a futex-model name that also mentions one, keeps THR-05.
+        for token in ["Zig.Thread.futexWait", "Zig.Thread.futexWakePtr", "Zig.futexWaitC",
+                      "Zig.Conc.futexAddressWake", "Zig.Conc.FutexKeyedWait", "Zig.futexAddrα",
+                      "Zig.Thread.futexWait_futexAddr_eq", "Zig.Conc.futexWake.FutexKey.ne",
+                      "Zig.Conc.Proto.WP.futexKey"]:
+            with self.subTest(token=token):
+                self.assertIn("THR-05", self.premises_of(token))
+
+    def test_os_futex_rows_are_osf(self):
+        found = self.premises_of("Zig.Os.futexWake")
+        self.assertIn("OSF-02", found)
+        self.assertNotIn("THR-05", found)
 
 
 if __name__ == "__main__":

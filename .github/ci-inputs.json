@@ -41,6 +41,10 @@
       "reuse": false,
       "note": "produces the generated-files artifact that every row installs: it runs in every CI run"
     },
+    "theorem-inventory": {
+      "reuse": false,
+      "note": "produces the generated-theorem-inventory artifact for the generated branch; every Lean build of the recorded runs runs in every CI run"
+    },
     "provenance": {
       "reuse": false,
       "note": "produces the generated-provenance artifact for the generated branch; binds HEAD (proof receipts)"
@@ -76,6 +80,7 @@
         "docs/env-boundaries.md",
         "docs/premises.md",
         "docs/std-models.md",
+        "docs/target-matrix.md",
         "docs/trust-report.md"
       ],
       "exclude": [
@@ -173,7 +178,7 @@
       ],
       "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer"
     },
-    "test/0.17.0/golden": {
+    "test/0.17.1/golden": {
       "inputs": [
         "**",
         "docs/allocation-policy-report.json",
@@ -185,7 +190,7 @@
       ],
       "note": "every tracked file except the prose documentation (docs/**, top-level *.md), plus the documentation files its gates are known to read; conservative until narrowed (docs/ci.md#current-declarations); README.md: the host-accounting claims of the full golden rows"
     },
-    "test/0.17.0/lean": {
+    "test/0.17.1/lean": {
       "inputs": [
         "Air2Lean.lean",
         "Air2Lean/**",
@@ -194,6 +199,7 @@
         "ZigLean/**",
         "assurance/**",
         "case-studies/**",
+        "compatibility.json",
         "docs/allocation-policy-report.json",
         "examples/**",
         "lake-manifest.json",
@@ -204,7 +210,7 @@
         "tutorials/**",
         "zig-patch/**"
       ],
-      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer; docs/allocation-policy-report.json is the one docs/ file they read"
+      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer; docs/allocation-policy-report.json is the one docs/ file they read; compatibility.json: the fixtures audit's case list (scripts/gen-integrity.py golden_profiles, through scripts/assumptions.py retranslated) falls back to its Zig versions"
     },
     "test/0.15.2/golden": {
       "inputs": [
@@ -227,8 +233,10 @@
         "ZigLean/**",
         "assurance/**",
         "case-studies/**",
+        "compatibility.json",
         "docs/allocation-policy-report.json",
         "examples/*/translate.args",
+        "examples/*/zig-versions",
         "lake-manifest.json",
         "lakefile.toml",
         "lean-toolchain",
@@ -237,7 +245,7 @@
         "tutorials/**",
         "zig-patch/**"
       ],
-      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer; docs/allocation-policy-report.json is the one docs/ file they read; examples/*/translate.args: the examples' admissions, which the AIR semantics and stable-generation tests translate with"
+      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer; docs/allocation-policy-report.json is the one docs/ file they read; examples/*/translate.args: the examples' admissions, which the AIR semantics and stable-generation tests translate with; examples/*/zig-versions and compatibility.json: the fixtures audit's case list (scripts/gen-integrity.py golden_profiles, through scripts/assumptions.py retranslated)"
     },
     "test/0.14.1/golden": {
       "inputs": [
@@ -259,7 +267,9 @@
         "ZigLean.lean",
         "ZigLean/**",
         "assurance/**",
+        "compatibility.json",
         "examples/*/translate.args",
+        "examples/*/zig-versions",
         "lake-manifest.json",
         "lakefile.toml",
         "lean-toolchain",
@@ -267,7 +277,7 @@
         "tests/**",
         "zig-patch/**"
       ],
-      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer; examples/*/translate.args: the examples' admissions, which the AIR semantics and stable-generation tests translate with"
+      "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer; examples/*/translate.args: the examples' admissions, which the AIR semantics and stable-generation tests translate with; examples/*/zig-versions and compatibility.json: the fixtures audit's case list (scripts/gen-integrity.py golden_profiles, through scripts/assumptions.py retranslated)"
     },
     "test/0.16.0/mutation/1": {
       "inputs": [
@@ -359,7 +369,7 @@
       ],
       "note": "narrowed to top-level directories from the traces of run 38187552806 under the former tracer"
     },
-    "macos/0.17.0": {
+    "macos/0.17.1": {
       "inputs": [
         "**",
         "docs/allocation-policy-report.json"

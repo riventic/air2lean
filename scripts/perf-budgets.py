@@ -6,11 +6,15 @@ Subcommands (docs/perf-budgets.md):
   baseline  derive per-phase limits from a measurement into the budgets file
   gate      compare a measurement against the budgets; nonzero on a regression
             (--portable: any platform, translator and elaboration; --normalized: also proofs)
-  heartbeats check|record FILE…|show
+  stale     static: the workloads whose AIR, reference translation or proof modules changed since
+            their baseline revision, and the rebaseline commands for them (--fail-on-stale)
+  heartbeats check|record FILE… [--tree DIR]…|show
             the heartbeat budgets of proofs that raise `maxHeartbeats` (the budgets file's
             `heartbeats` section): `check` (static, preflight) that every raise of a gated file is
             exactly its recorded budget; `record` elaborates a measuring copy of each file (run it
-            under scripts/build-guard.py) and rewrites its entries; `show` lists them, worst first
+            under scripts/build-guard.py), also in each check tree `--tree` of a proof that is
+            built over several versions' translations (the worst counts), and rewrites its
+            entries; `show` lists them, worst first
 
 `record` starts the translator and Lake; run it once under scripts/build-guard.py so
 the whole suite holds the shared build lock with LEAN_NUM_THREADS=1. `baseline`
@@ -527,8 +531,8 @@ def measure(command, cwd, log, timeout, env=None):
             expired.set()
             try:
                 os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            except (ProcessLookupError, PermissionError):
+                pass  # gone, or only zombies (macOS EPERM); wait4 below reaps the leader
         timer = threading.Timer(timeout, expire)
         timer.start()
         try:
@@ -566,6 +570,28 @@ def remove_module_artifacts(root, modules):
                     path.unlink()
                     removed += 1
     return removed
+
+
+def uncached_env():
+    """The environment of a measured proof build: Lake's artifact cache off. With it on
+    (`scripts/cas.py lake_env`, which build-guard.py applies under AIR2LEAN_CAS_DIR) a "cold"
+    build restores the deleted outputs from the cache instead of elaborating the modules."""
+    env = {key: value for key, value in os.environ.items() if key != "LAKE_RESTORE_ARTIFACTS"}
+    env["LAKE_ARTIFACT_CACHE"] = "false"
+    return env
+
+
+def require_rebuilt(root, modules, since):
+    """Fail closed unless the cold build wrote each module's .olean anew (after `since`, not a
+    hard link into an artifact cache): a restored output would time the cache, not the proof.
+    The mtime is compared to the second, for file systems that store coarser times."""
+    stale = []
+    for module in modules:
+        olean = (root / ".lake/build/lib/lean").joinpath(*module.split(".")).with_suffix(".olean")
+        if not olean.is_file() or olean.stat().st_mtime < math.floor(since) - 1 or olean.stat().st_nlink != 1:
+            stale.append(module)
+    if stale:
+        raise RuntimeError(f"cold proof build did not rebuild {', '.join(stale)} (artifact cache?)")
 
 
 def run_workload(workload, args, work, log):
@@ -607,18 +633,28 @@ def run_workload(workload, args, work, log):
         phases["elaborate"] = wall_and_rss(step)
     modules = workload.get("proof_modules", [])
     if modules and not args.skip_proof:
+        env = uncached_env()
+        # Bring the modules and every dependency up to date first (not measured): the cold build
+        # then elaborates only the selected modules, not a stale dependency of theirs.
+        require_success(measure([args.lake, "build", *modules], ROOT, log, args.timeout, env),
+                        "proof build (dependencies)")
         removed = remove_module_artifacts(ROOT, modules)
+        since = time.time()
         for cache in ("cold", "warm"):
-            step = measure([args.lake, "build", *modules], ROOT, log, args.timeout)
+            step = measure([args.lake, "build", *modules], ROOT, log, args.timeout, env)
             require_success(step, f"proof build ({cache})")
             phases[f"proof.{cache}"] = wall_and_rss(step)
+            if cache == "cold":
+                require_rebuilt(ROOT, modules, since)
         phases["proof.cold"]["artifacts_removed"] = removed
         if args.per_module:
             result_modules = {}
             for module in modules:
                 remove_module_artifacts(ROOT, [module])
-                step = measure([args.lake, "build", module], ROOT, log, args.timeout)
+                since = time.time()
+                step = measure([args.lake, "build", module], ROOT, log, args.timeout, env)
                 require_success(step, f"cold build of {module}")
+                require_rebuilt(ROOT, [module], since)
                 result_modules[module] = wall_and_rss(step)
             return {"status": "ok", "phases": phases, "output": output, "modules": result_modules}
     return {"status": "ok", "phases": phases, "output": output}
@@ -835,13 +871,20 @@ def hb_measure(root, name):
     return found
 
 
-def hb_record(root, budgets, names):
+def hb_record(root, budgets, names, trees=()):
+    """Measure each file in the checkout and in every check tree (`scripts/check-tree.py`: the
+    same proofs over another version's translation); a declaration's budget is its worst."""
     section = hb_section(budgets)
     policy = section["policy"]
     for name in names:
         if name not in section["files"]:
             raise ValueError(f"{name} is not a gated file of the heartbeats section")
         found = hb_measure(root, name)
+        for tree in trees:
+            if (Path(tree) / name).read_text() != (root / name).read_text():
+                raise ValueError(f"{tree}: {name} differs from the checkout's; recreate the check tree")
+            for decl, hb in hb_measure(Path(tree), name).items():
+                found[decl] = max(found.get(decl, 0), hb)
         section["budgets"] = [e for e in section["budgets"] if e["file"] != name] + [
             {"file": name, "declaration": decl, "measured": hb, "budget": hb_budget_of(hb, policy)}
             for decl, hb in found.items() if hb > policy["default"] / policy["tolerance"]]
@@ -858,7 +901,7 @@ def heartbeats(args):
                 print(f"error: {error}")
             return 1 if errors else 0
         if args.action == "record":
-            hb_record(ROOT, budgets, args.files)
+            hb_record(ROOT, budgets, args.files, args.tree)
             write_json(args.budgets, budgets)
             return 0
     except (ValueError, RuntimeError) as error:
@@ -867,6 +910,62 @@ def heartbeats(args):
     for e in sorted(section["budgets"], key=lambda e: -e["measured"]):
         print(f"{e['measured']:>9}  budget {e['budget']:>8}  {e['file']}  {e['declaration']}")
     return 0
+
+
+def workload_inputs(workload):
+    """Repository paths whose change since the baseline can change a workload's measurement."""
+    paths = list(workload.get("air", []))
+    if workload.get("reference_gen"):
+        paths.append(workload["reference_gen"])
+    paths += ["/".join(module.split(".")) + ".lean" for module in workload.get("proof_modules", [])]
+    return paths
+
+
+def stale_workloads(budgets, changed):
+    """{id: (revision, paths)} of budgeted workloads with inputs changed after their recorded revision.
+
+    `changed(revision, paths)` lists the paths among `paths` that differ between `revision` and HEAD.
+    """
+    result = {}
+    for workload in budgets["workloads"]:
+        recorded = (workload.get("budget") or {}).get("recorded") or {}
+        revision = recorded.get("revision")
+        if not revision:
+            continue
+        paths = changed(revision, workload_inputs(workload))
+        if paths:
+            result[workload["id"]] = (revision, paths)
+    return result
+
+
+def git_changed(revision, paths):
+    out = git("diff", "--name-only", revision, "HEAD", "--", *paths)
+    if out is None:
+        raise RuntimeError(f"cannot diff {revision}..HEAD (is the revision fetched?)")
+    return out.splitlines()
+
+
+def stale(args, budgets):
+    """Static (no measurement): the workloads whose inputs changed since their baseline, and the rebaseline commands."""
+    try:
+        found = stale_workloads(budgets, git_changed)
+    except RuntimeError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    for ident, (revision, paths) in found.items():
+        print(f"{ident}: {len(paths)} input file(s) changed since {revision[:9]}: {', '.join(paths[:3])}"
+              + (", ..." if len(paths) > 3 else ""))
+    print(f"{len(found)} of {len(budgets['workloads'])} workloads have changed inputs")
+    if found:
+        # The commands of docs/perf-budgets.md "Rebaseline procedure", for these workloads only.
+        flags = " ".join(f"--workload {ident}" for ident in found)
+        print("rebaseline on the reference host after the calibration check (docs/perf-budgets.md):")
+        print("  python3 scripts/build-guard.py --cwd \"$PWD\" --profile perf-budgets --phase proof --exclusive "
+              "--lock-wait 7200 --cache unspecified --timeout 14400 --rss-mib 12288 "
+              f"-- python3 scripts/perf-budgets.py record --per-module {flags} --out M.json")
+        print(f"  python3 scripts/perf-budgets.py baseline --measurement M.json {flags}")
+        print(f"  python3 scripts/perf-budgets.py gate --measurement M.json {flags}")
+    return 1 if found and args.fail_on_stale else 0
 
 
 def main(argv=None):
@@ -912,12 +1011,18 @@ def main(argv=None):
     gat.add_argument("--json", type=Path, help="also write findings as JSON")
     val = sub.add_parser("validate", help="check the budgets file structure")
     val.add_argument("--budgets", type=Path, default=BUDGETS)
+    sta = sub.add_parser("stale", help="static: workloads whose inputs changed since their baseline revision")
+    sta.add_argument("--budgets", type=Path, default=BUDGETS)
+    sta.add_argument("--fail-on-stale", action="store_true")
     hb = sub.add_parser("heartbeats", help="heartbeat budgets of proofs that raise maxHeartbeats")
     hb.add_argument("--budgets", type=Path, default=BUDGETS)
     hb_sub = hb.add_subparsers(dest="action", required=True)
     hb_sub.add_parser("check", help="static: every raise of a gated file is its recorded budget")
     hb_rec = hb_sub.add_parser("record", help="measure the gated FILEs and rewrite their entries")
     hb_rec.add_argument("files", nargs="+")
+    hb_rec.add_argument("--tree", action="append", default=[],
+                        help="also measure in this check tree (another version's translation); "
+                             "the worst measurement is the budget")
     hb_sub.add_parser("show", help="the recorded entries, worst first")
     args = parser.parse_args(argv)
     if args.command == "heartbeats":
@@ -935,6 +1040,8 @@ def main(argv=None):
         pending = sum(workload.get("budget") is None for workload in budgets["workloads"])
         print(f"{len(budgets['workloads'])} workloads, {pending} pending; status {budgets['status']}")
         return 0
+    if args.command == "stale":
+        return stale(args, budgets)
     measurement = load_json(args.measurement)
     if args.command == "baseline":
         try:

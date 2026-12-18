@@ -144,8 +144,9 @@ theorem fconc : mArena.FConc := by
     · simp [mArena, mk] at h
 
 /-- Thread 0 owns the word: thread 1's write touches none of its bytes. -/
-theorem owns : mArena.Owns mArena.current (FHeap.ofHeap (shapes mArena) (hP mArena)).erase := by
-  rw [FHeap.ofHeap_erase]
+theorem owns : mArena.Owns mArena.current
+    (⟨FHeap.ofHeap (shapes mArena) (hP mArena), Know.none, Ghost.unit⟩ : Res).owned := by
+  rw [Res.owned_eq_erase (r := ⟨_, _, Ghost.unit⟩) rfl, FHeap.ofHeap_erase]
   intro e he hc
   have : e = wr := by simpa [mArena, mk] using he
   subst this
@@ -160,7 +161,7 @@ theorem arena_rule : ∃ m' r',
     Holds m' r'
       ⟨FHeap.ofHeap (shapes mArena) (hF mArena), Know.none, Ghost.exts (heapExts mArena (hF mArena))⟩ ∧
     apts p 0 r' := by
-  have h := FTTriple.atomicLoadW p 0 .relaxed mArena _ _ holds word fconc owns
+  have h := FTTriple.atomicLoadW p 0 .relaxed mArena _ _ holds word fconc (.of_owns owns)
   have hreads := arena_reads
   generalize ((Zig.atomicLoadAt (n := 64) 0 .relaxed 8 p).run mArena).run = res at h hreads ⊢
   rcases res with _ | (e | ⟨v, m'⟩)

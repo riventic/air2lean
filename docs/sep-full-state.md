@@ -1,9 +1,9 @@
 # Separation logic over the full state
 
-Status: proof-only modules in `ZigLean/Sep/Full/`: the prototype (`Res`, `Triple`, `Atomic`)
-and migration stages 1 and 2 (`Logic`, `AllocSpec`, `Tame`, see §Migration). `ZigLean.lean` does
-not import them, and no existing rule changes. CI builds them (`Full-state separation logic`). The
-axioms are `propext`, `Classical.choice` and `Quot.sound`. There is no `sorry`, `admit` or
+Status: this logic is the project's one proof framework ([proof-framework.md](proof-framework.md));
+its modules are in `ZigLean/Sep/Full/`, proof-only (the runtime root `ZigLean.lean` does not import
+them). Sections that describe its build-up (the prototype, §Migration, the phases) are kept as the
+design record. CI builds them (`Full-state separation logic`). The axioms are `propext`, `Classical.choice` and `Quot.sound`. There is no `sorry`, `admit` or
 `native_decide`.
 
 ## The problem
@@ -186,7 +186,7 @@ does not promise it: a `FixedBufferAllocator` `free` leaves the grant's block li
 | `Atomic` | `FTriple.atomicStore` | `{apts p v} atomicStoreAt 0 ord 8 p w {apts p w}`, any order |
 | `AtomicPtr` | `FTriple.atomicLoadUnorderedEnc`, `FTriple.cmpxchgPtr` | pointer-valued `aptsE`: the `unordered` load reads the value; a strong `cmpxchg` with the held value succeeds |
 | `Seq` | `Sched.run_solo`, `Sched.run_eq_seqRun`, `ThreadFreeC.*` | a one-thread scheduler run of a `ThreadFree` concurrent function is its sequential reading |
-| `Conc` | `CTriple.bind`, `liftMem`, `pick_bind`, `step`, `know_intro`, `forget`, `conc_norm` | full-state triples for a concurrent function called in one thread (`Sched.soloRun`, oracle `0`) |
+| `Conc` | `CTriple.bind`, `liftMem`, `pick_bind`, `step`, `know_intro`, `forget`, the `CNorm` lemmas (in `fsym_norm`) | full-state triples for a concurrent function called in one thread (`Sched.soloRun`, oracle `0`) |
 | `Atomic` | `apts_layout` | **O3**: a memory that holds a word as `apts` has no atomic location of another offset or size over it (`docs/alloc-page.md`'s `odd` memory holds no `apts` of the hint) |
 
 The prototype toy allocator (`Full/Toy.lean`: the shape of `PageAllocator.map`'s hint protocol,
@@ -349,7 +349,7 @@ stronger `FAllocSpec`; the arena's `alloc` and `reset` follow, see the table. It
     from its ledger (`act_gauthP`, parent `CI.tag`) and its child's `act`. An allocator that holds
     a child's grants reads their bounds with it (`FAllocInv.act_within`, `Holds.pshareW`), with
     no hypothesis on the child.
-  * General pieces in the library: `Within X P` with the `within` tactic (find a part of a
+  * General pieces in the library: `Within X P`, closed by `fsym_entail` (find a part of a
     separating conjunction; `Holds.bshareW`, `Owns.within` in the arena), `EUpd.ex`/`exAll`/
     `lift`/`withFact`, `EUpd.pweaken` (a grant share's bound), `pshare_iff`, `EUpd.relabel` (a
     region's cells with another size label and a kind of the same normal form: labels carry no
@@ -369,8 +369,10 @@ stronger `FAllocSpec`; the arena's `alloc` and `reset` follow, see the table. It
   (`Full/Block`); no mapping rule lifts a legacy triple.
 * Blocks (`Full/Block`): `FTriple.alloc'` returns the new block's `bext`; `FTriple.free'` takes it.
 * Removed: `FAllocSpec.ofTotal`, `FLogic.legacy`, `LegacyTokens`, `FAllocSpec.toLegacy` and
-  `ZigLean/Sep/Full/Wrappers.lean`. They read every legacy assertion as `up P`, which is unsound
-  here (`tests/roadmap/sep-full/BlockExtentsCX.lean`, `no_cell_size`).
+  the wrapper contracts built on them (the earlier `ZigLean/Sep/Full/Wrappers.lean`; the module of
+  that name now states the wrappers' contracts on their generated code over `FAllocSpec`). They
+  read every legacy assertion as `up P`, which is unsound here
+  (`tests/roadmap/sep-full/BlockExtentsCX.lean`, `no_cell_size`).
 
 ### The problem (O-G)
 
@@ -604,8 +606,8 @@ arena's child, the `std.mem.Allocator` clients M01–M04) could not both hold it
   an atomic write's message: its `accessW`; each primitive's `KMono` proof checks it) except
   `Zig.free`, which ended any live block at offset 0. **Model correction**: `Zig.free` of a `const`
   global throws `.illegal` (native code cannot free static storage; no generated `free` reaches
-  one: it frees stack slots, and `rawFree`/`ownedFree` check the kind first). The legacy free
-  lemmas got the side condition (`free_run_core`, `free_run`, `Triple.free`, `TTriple.free`,
+  one: it frees stack slots, and `rawFree`/`ownedFree` check the kind first). The free
+  lemmas got the side condition (`free_run_core`, `free_run`,
   `free_whole`, `FTriple.free'`: `K ≠ .constGlobal`, by `decide` for a concrete kind;
   `free_noErr`: `blk.kind ≠ .constGlobal`). So a live `const` global keeps its bytes, address and
   life in every later memory.
@@ -706,6 +708,199 @@ receipt and the parent world's claim on one byte cannot both hold (O-G, `docs/al
 which `held` carries the whole claim before and after (`heldW`, `rresizePostW`). That form asks the
 client for more and gives it the same claims back. `FAllocInv.resize_granted_of` (whole region)
 splits and joins the claim along with the bytes.
+
+### Read shares (maintainer decision 2026-11-06, #637)
+
+**The problem.** Heap ownership is exclusive: a byte is in exactly one resource's `FHeap`
+(`Holds.disj`), and knowledge (`Know`) is persistent, so it cannot stand for a read right that a
+later writer revokes. A generic `RwLockImpl` (any number of shared holders, any protected
+resource) must let several holders read the same bytes at once. The legacy `RwContract` avoided
+this with one reader and one writer.
+
+**The decision (option A).** Heap cells get fractions: a load needs a positive fraction of the
+byte's cell, a store or a free needs the byte exclusively, and shared acquire hands out the
+protected resource at a fraction. Rejected: an invariant-read rule (a load of bytes owned by a
+protocol's rest while its state excludes writers: no `Res` change, but a reader could not pass
+its access into sequential `FTriple` code such as a helper that reads a protected slice), and
+disjoint per-reader pieces (no shared reads of one cell, so not the whole family).
+
+**The share algebra** (`Res.lean` §Read shares, regressions `tests/roadmap/sep-full/ShareCX.lean`).
+A share cell `SCell := FCell → Frac` holds the fraction of each possible cell value; composition
+is pointwise addition, so it is total, commutative and associative with unit `SCell.zero`.
+`SCell.Valid` asks for at most one value with a positive fraction, held at most whole: shares
+that disagree on the cell, or that sum above `1`, do not compose. `SCell.cell` is the cell a valid
+share reads; a positive part reads the sum's cell (`cell_add`); next to the whole fraction a valid
+frame holds nothing (`Valid.whole`), which is the conversion between a whole share and exclusive
+ownership; split and join are equalities (`of_add`).
+
+**Integration.** The shares are a component of the ghost state (`Ghost.share`). `Holds` matches
+the memory against the exclusive heaps and the cells the composed shares read (`SMatch`): the
+cells and the shares are apart (`SMatch.apart`), and each shared byte's shares total exactly the
+whole fraction (`SCell.Total`), so no share is lost or minted (maintainer decision (i),
+2026-11-06). A resource *owns* its exclusive cells and the bytes of its shares (`Res.owned`), and
+every ownership fact of the concurrency layer is over that set: thread ownership
+(`Mem.Owns t r.owned`, `FOwned.owns`), the frame a step keeps (`FStepIn rF.owned`), a lock's
+free resource (`LockWord.Owns … rL.owned`). A share therefore races with no exclusive access,
+and the protocol's rest holds its cells as no one's share (`FOwned.rest_noShare`).
+
+**Shared resources** (`ZigLean/Sep/Full/Share.lean`). The share is stated once, for any heap:
+`sheap H q` holds the fraction `q` of each cell of `H`, and `shared P q` is `q` of a heap the
+exclusive assertion `P` holds alone. The whole share is the heap (`Holds.toShares`,
+`Holds.ofShares`: the same cells, split differently), so any `P` without knowledge or ghost state
+converts to its whole share and back (`EUpd.share_whole`, `EUpd.unshare_whole`). A share splits
+(`shared_split`), and two positive shares join when `P`'s heaps cover one domain
+(`FAssn.FixedDom`; shares of different cells of one byte do not compose, so the heaps agree).
+Shared bytes `sbytesAt p A S K bs q := shared (up (bytesAt …)) q` keep a tag per cell, and the
+typed share `spts p a q v` is a positive `q` of `up (pts p a v)`, so `p ↦ v` converts to
+`spts p a 1 v` and back. A load reads any bytes through one precondition (`Mem.BytesRead`,
+`FTotalTriple.load_of_read`), so `load_sbytesAt` and `@[fsym]` `sload` keep the share. Store and
+free stay exclusive (`OwnsPtr` needs cells), so no rule changes a byte that a share reads. In a
+thread a whole share is exclusive (`Res.excl`), so converting it to a cell and back needs no
+ordering premise; partial shares are only read (option R below).
+
+The race clocks for a partial share (several readers of one byte, ordered before a later
+exclusive acquire by the RwLock's state word RMWs) are option R below. A recorded access to the
+rest (`FOwned.recordRest`) needs that no part holds the bytes exclusively (`Res.excl`), and a
+write also that no part holds a share of them; `FOwned.heap_empty` needs the parts' and the
+rest's owned sets empty. Next, `RwLockImpl` hands shared holders the protected resource at a
+fraction: the generic share above, `sheap H q` of the protected heap `H` (no RwLock-specific
+algebra). The free lock's fraction halves at each shared acquire (`sheap_add`,
+`Frac.half_add_half`), so the fractions need no bound on the readers; the native counters do
+(ledger `rwlock-reader-admission-room`), and `RwLockImpl` carries that room as `hroom` premises,
+as `CondImpl`/`SemImpl` carry the condition's 65535-waiter limit (maintainer decision 2026-11-06).
+
+**The contract** (`ZigLean/Sep/Full/RwLockImpl.lean`, B2). `RwLockImpl` states the four
+uncancelable entry points of `std.Io.RwLock` for every protocol with the component
+`FRw γ X Y M L C S` (`FRw.Fits`): the outer mutex `M` with the rwlock as its primitive
+(`M.Fits W.prim`) and the semaphore next to its mutex `L` (`S.Fits`), `M` and `L` one pair over
+the ghost value (`FLock.Pair`). Building both views for one protocol is the two-lock product
+(ledger `two-lock-product`), which the contract takes as its interface. `M`'s view runs only at
+the rwlock's calm places (`out`, `wi`, `rd`, out of the semaphore's code), where an implementation
+calls `M` (maintainer decision 2026-11-09, #744): at the writer's `wr`, which `okM` cannot tell
+apart, a release step of `M` would break `FRw.Inv.wm`, and no protocol would meet the view
+(`tests/roadmap/sync-contracts/RwLockFitsCX.lean`). A reader gets
+`shareRes H q` (`sheap H q`) in its part at `rd q H`; the writer gets `r` exclusively, holding
+`M`. `FRw.Inv` keeps the state word's newest message at `RwState.encode` of the threads' places,
+the free resource in `M`'s rest (`R` with no reader, the share `1 - Σ q` of the readers' one heap
+with readers, `rnil` while it is away), and its ownership through the word's RMW chain, with a
+read of a shared byte below a current reader's clock admitted. The last reader posts the whole
+resource to a writer asleep at the semaphore through the semaphore's pool (`pool_posted`), so
+`SemImpl` orders its reads before the writer. The writer holds `M` while it may sleep in the
+semaphore's code, and a holder at `holds` is never in the futex queue, so an implementation naps
+`M` around its semaphore wait: `FRw.Fits` carries `UM`'s stability over that nap and unnap
+(`mnap`, `munnap`). Maintainer decision 2026-11-07 (#724): this is the nesting protocol's
+obligation, consistent with the decision on #667; it is not derived from `FLock.Fits.stable`,
+since a nap is no step of the outer mutex's code and meets no release premise, and every client
+discharges it. The facts every
+implementation walks its code with (`Fits.inRest`, `Fits.napW`/`unnapW`, `Fits.wstep`,
+`Owns.step`) are in the module; no instance or client is there.
+
+**A lock's steps are the code's place transitions** (maintainer decision 2026-11-09, seventh
+RwLock obstruction, part (b), option A, #745; ledger `two-lock-product`). `FLock.Fits.stable` admits a
+step of the lock's code only along the code's own transitions (`LPh.next`: `out` to `spin`,
+`wait` or `holds`; `spin` to `wait` or `holds`; `wait` to `spin`; `holds` to `wake` or `out`;
+`wake` to `out`; each place to itself) and, from `out`, only at an entry place of the primitive
+next to the lock (`FPrim.enter`: where the primitive's code calls `lock`). Before, it quantified
+over every place change. Counterexample (`Zig.Full.FRw.cx_nap_wait`, kernel-checked): the writer
+naps `M` (`holdsAway`) asleep in the semaphore's wait at `C.Ep`, in `M`'s nest; the slow reader
+just out of its `M.unlock` (at `M.out`, `rd`, the semaphore's mutex `away`) took any step into
+`M`'s futex queue, so with both asleep `M.holdLive` at the writer and `FRw.Fits.wlive` were
+unprovable for every rwlock protocol, the strict ones included. With the decision, the rwlock's
+primitive enters `M` only at `out` and `wi` (`FRw.prim`), so a reader at `rd` never reaches `M`'s
+`spin` or `wait`. The entry is a field of `FPrim` (as `calm`) rather than a parameter of `Fits`
+or a premise of the rules alone: every rule and contract is generic in `K` already, so it reaches
+each of them with no new parameter; `FPrim.empty`, `FPrim.ofWords` and the semaphore enter
+everywhere. The rules that may step from `out` (`Fits.step`, `stay`, `stepAt`, `stepAcq`,
+`osState`, `takeInterrupt`; `wp_casOn`, `wp_cas`, `wp_orLock`, `wp_casWeakLock`, `wp_casD`,
+`wp_loadLock`, `MutexImpl.lock_wp`) take the entry place; every client gets fewer obligations.
+Rejected: liveness only for strict protocols (weakens `noDeadlock`/`not_ABBA`), a liveness
+premise (false: the counterexample is reachable), a new lock place after `unlock` (`stable` still
+admitted the step from it into the wait).
+
+**Read ownership** (`ZigLean/Conc/Clock.lean` §Read ownership, regressions
+`tests/roadmap/sep-full/ShareRaceCX.lean`). Two reads never race (`racePair`), so a share holder
+needs only that every recorded *write* to its bytes happened before its clock (`Mem.OwnsR`); a
+read by any thread keeps it for every thread (`Mem.OwnsR.recordRead`), and a read by its holder
+does not race (`Mem.OwnsR.noRace`). Ownership (`Mem.Owns`) over a share cannot hold for two
+concurrent readers (`ShareRaceCX.reader_not_owns`), and for the same reason a whole share
+becomes an exclusive cell in a thread only with every earlier read before the thread's clock
+(`Mem.OwnsRC.owns`), which the protocol provides. `FOwned.heap_empty` stays as it is: a byte
+whose whole share is in the rest is live with no exclusive cell anywhere.
+
+**Thread ownership: option R** (maintainer decision 2026-11-06, #637 slice F4; regressions
+`ShareRaceCX.readers_ownsRes`, `gather_not_ownsRes`). A resource's owned bytes split in two:
+`Res.excl`, its cells and its whole shares, and `Res.shared`, its partial shares. A thread owns a
+resource (`Mem.OwnsRes t r := m.Owns t r.excl ∧ m.OwnsR t r.shared`) when every recorded access to
+its exclusive bytes and every recorded *write* to its shared bytes happened before its clock. So two
+concurrent readers each own their half share (`readers_ownsRes`), which `Mem.Owns` over
+`Res.owned` rejected. `Mem.OwnsRes.of_owns` gives it from ownership of all bytes (any share-free
+resource: `Res.owned_eq_erase`); `.ownsR` gives read ownership of every byte, and `.cells` gives
+ownership of the cells. The layer moves to it in one step:
+- `FTTriple` takes and returns `m.OwnsRes m.current r`; its frame relation is
+  `FStepIn rF.owned m m' (rF.shared.inter r.shared)`: the step reads only frame shares the
+  stepping resource `r` shares too (below, maintainer decision 2026-11-09). `ThreadLocal`,
+  `CTriple.Run` (which carries the segment's start part) and every rule that composes steps state
+  the same relation; a later step of the same thread reads only shares of its part then, which next
+  to the same frame are shares of the start part (`Holds.owned_sub'`, `FStepIn.transPart`).
+- `FStepIn hF m m' hR` gets a read heap `hR`: a new access of the thread touches no byte of the
+  frame `hF` except a *read* of the bytes `hR` (`FootprintEntry.ReadsIn`). Next to a byte the
+  resource holds, the frame holds at most a partial share (`Holds.frame_shared`), so a load of the
+  resource's bytes reads only frame shares the resource shares too.
+- The lock's and the sync primitives' rules hand this frame on to the protocol's rest `U`, never
+  only its cells (`.heap.erase`, which drops another lock's share bytes): `Inv.wp_liftMem`'s
+  continuation, `Fits.wp_hold`/`wp_holdParts`'s `hU`, `wp_liftPartW`'s continuation, the own-part
+  step of `FPrim.ofWords` (`Fits.wOwn`) and `FSem.Move.hold`, each with the read set
+  `rest.shared.inter (rsum (part g) (held g)).shared` of the stepping thread. A two-lock product's
+  `U` keeps the other lock over such a step (`FLock.Pair.U_partStep`, over any read set); a client
+  that needs only the cells takes them with `FStepIn.cells`.
+- **Frame reads only at the stepping resource's shares** (maintainer decision 2026-11-09, option
+  (A), "the most long-term clean version"; #743, ledger `two-lock-product`). Before,
+  the frame admitted a read of *any* partial share of the rest (`hR := rF.shared`, since #735
+  forwarded from `WP.liftMem_fownedR` through `Inv.wp_liftMem`, `FSem.Move.hold`,
+  `FPrim.ofWords`' own-part case and the `wp_liftPart` family), although a real load needs a
+  positive fraction of every byte it reads (`Mem.BytesRead`). Counterexample (the RwLock product's
+  sixth obstruction): a reader `u` at `rd (1/2) H` with `shareRes H (1/2)` in the common rest; the
+  writer `t` at `ww`, holding `M` at `holdsAway` and `L` in the semaphore's wait; a staying
+  `Move.hold` whose step reads a byte of `H` is admitted, records an entry at `t`'s bumped clock
+  (`Mem.recordAt`) after the word's newest release and not below `u`'s clock, and `t` is no
+  reader, so `FRw.Owns` fails after it and no client rest `U₀` meets `fitsM`'s `hsub`. Now the
+  frame admits a read only of bytes the stepping resource itself shares
+  (`hR := frame.shared ∩ own.shared`, `Heap.inter`), from `FTTriple` and `WP.liftMem_fownedR`
+  through `Inv.wp_liftMem`, `Move.hold`, `ofWords` and the `wp_liftPart` family; a base invariant
+  "only readers hold shares of `H`" then keeps `FRw.Owns`. Every rule and client discharges it
+  from facts it already has: a load of the resource's bytes reads frame bytes only where the
+  resource holds a partial share (`Holds.frame_shared` both ways). Rejected: (B) `FRw.Owns`
+  orders only writes of shared bytes (as `LockWord.OwnsRes`): the writer's take makes the share
+  exclusive, so every earlier read must be ordered (`ShareRaceCX`); (C) narrowing only
+  `Move.hold`/`ofWords`: client part steps have the same problem, and those rules get their frame
+  from `Inv.wp_liftMem` anyway.
+- `FOwned.owns` is `∀ u < size, m.OwnsRes u (own u)`, and the free lock's resource is
+  `LockWord.OwnsRes` (`LockWord.Owns … r.excl` and the write-only `LockWord.Owns … r.shared true`).
+- **Thread share load** (`ThreadLocal.loadOwned`, the locality provider `ThreadLocal.sload`): a
+  load of a byte the resource holds or reads (`spts`, a cell or a share) is local to the thread, so
+  `fsym` applies the sequential `sload` in a thread (`FTTotalTriple.ofSeq`) with no thread copy of
+  it. Its read ownership orders every write before the load (`Mem.OwnsR.noRace`), the other holders
+  may read the byte meanwhile, and the share stays.
+
+**Gathering fails closed** (engine ledger `share-gather`). When two partial shares held by
+different owners become one whole share, the byte turns exclusive. It then needs every *read* of
+it ordered before the gatherer, which read ownership does not record (`gather_not_ownsRes`). The
+rules that could gather reject it with an explicit premise:
+- `FOwned.join` and `FCapture.join_regain` take `hg`: at each byte, the joiner's part or the joined
+  part has no partial share (an autoParam for share-free parts).
+- `FLock.Inv.join` takes `hgat : FLock.NoGather`.
+- A lock acquire (`FLock.Inv.acq`, `Inv.take`) takes `FLock.NoGather`. A resource without partial
+  shares discharges it by `NoGather.of_R`, from `FAssn.Unshared`: no partial shares, closed under
+  `⋆` and `∃`, and every assertion without ghost shares has it (`Unshared.of_share`).
+- The protocols' final states carry `∀ l, g.1.part.shared l = none` (MutexCounter, Iogroup,
+  SemCounter, WaitGroup), so their joins discharge `hg`.
+- `FOwned.take` and `FOwned.move` take the gatherer's `Mem.OwnsRes` (with `Mem.OwnsRes.addOwns`
+  when its clock owns the taken bytes).
+
+This loses joining two reader threads to recover a whole share, and a mutex-protected partial share
+whose complement the acquirer holds. RwLock does not need it: its readers return their shares
+through the state word's RMWs, whose release/acquire orders their reads. The ledger row's deletion
+plan replaces the no-gather premises by an explicit `Mem.Owns` premise over the gathered bytes.
 
 ### The fee of a grant (coordinator decision 2026-10-12)
 
@@ -1135,6 +1330,61 @@ authorized before a step and not after it), `tick_without_credit`
 (`¬ FTriple emp Zig.tick (fun _ => emp)`, decision D3), `no_mint_spent`,
 `no_plain_under_meter` and the positive control `tick_credit_live`.
 
+**A tick in a protocol with a lock** (`FLock.Fits`, `ZigLean/Sep/Full/LockSteps.lean`) is paid by
+the ticking thread's own part, and the protocol's rest `U` is kept by the contract's `kstep`
+obligation at `FLock.PartTick`. The ticking thread is not `gone` for the lock, or it exists and
+was not joined: a thread that left the lock for good still owns its part until it is joined and
+may run a loop of another sync object's code (the translated macOS `Thread.Futex.DarwinImpl.wake`
+repeats on `EINTR` under `ResetEvent.set`, which WaitGroup's last finisher calls at `gone`). So
+every protocol proves `U` over the tick of such a thread too, once, in its `kstep` (maintainer
+decision 2026-11-24, audit S6 finding 4; ledger #s6-futex-hand-rows). The rules:
+`Fits.wp_tick_exactUnjoined` and `Fits.wp_tick_unmetered_exactUnjoined` take the thread's
+existence and `joinedB m t = false` and hold at every place (over `Inv.wp_liftPartUnjoined`);
+`Fits.wp_tick_exact`, `wp_tick`, `wp_tick_unmetered` and `wp_tick_plain` are the instances at a
+place that is not `gone`, where the lock's invariant gives both facts (`Inv.ht`).
+
+**Cost bounds** (`ZigLean/Sep/Full/Cost.lean`) are statements over these resources, not a
+judgment of their own:
+
+* *Plain mode from a cost proof.* No meter runs where `unmetered` is held, so credits can be
+  added there (`Holds.mintCredits`, `EUpd.credits_mint`). A proof with `n` credits gives the
+  plain-mode proof of the same program (`FTotalTriple.of_credits_unmetered`, `of_credits_plain`;
+  admissible inputs: `Witness.FAdmit.of_mem_plain`, `up_plain`, `of_mem_credits`).
+* *Exact counts.* From a start without credits, meter or `unmetered` (`MeterFree`), a run proved
+  with `N` credits makes at most `N` steps (`FTotalTriple.ticks_le`); from a start without
+  receipts, a run that returns `N` receipts makes at least `N` (`ticks_ge`; `Holds.addSpent` is
+  the adequacy step that puts the receipts of the past steps in the frame). A statement with both
+  counts its steps exactly (`ticks_eq`, from a `CreditFree` start), and
+  `FTotalTriple.not_fewer_credits` makes it tight: no proof pays the same run with fewer credits.
+* *Counted loops.* `FTotalTriple.loop_exact`: when one body run pays one credit, returns its
+  receipt and lowers the measure by exactly one (`floopExact`), the loop from the measure `n`
+  takes `n + 1` credits and returns `n + 1` receipts.
+
+Kernel-checked in `TicksCX.lean`: `two_steps_exact`, `two_steps_tight` and `two_steps_plain`.
+
+### Device state
+
+The device state `Mem.dev` (the oracles and the trace of L13's volatile accesses,
+`ZigLean/Mem/Device.lean`, `docs/volatile-effects.md`) is an exclusive ghost component of the
+full-state logic (maintainer decision 2026-11-25), as the stack depth and the step ticks are:
+
+* `Ghost.dev : DCell` counts the exclusive fragments by device state (`ZigLean/Sep/Full/MemAuth.lean`);
+  composition adds the counts.
+* `MemAuth.dev`: every fragment of a resource and its frame names the memory's device state, and
+  there is at most one. So two fragments never compose (`Holds.devOwn_excl`).
+* `MemAuth.Keep.dev`: every step but a device step leaves `Mem.dev` (`Mem.Aux` carries it, and the
+  `Keep` constructors take it, by `rfl` for a step that does not touch the device).
+* `devOwn D` (`ZigLean/Sep/Full/Ghost.lean`) holds the fragment of `D`: the memory's device state
+  is `D` (`Holds.dev`). A device step changes both together (`Holds.setDev`). A frame-preserving
+  ghost update keeps the device cell (`Upd`); only an adequacy theorem adds `devOwn m.dev`
+  (`Holds.addDev`), as with the running thread's token.
+
+Without `devOwn` a memory with silent oracles holds the same resources, so a device read has no
+triple (`tests/roadmap/sep-full/DeviceCX.lean`: `vload_no_triple`, `vasm_no_triple`); with it the
+read's answer and the step are fixed (`vload_run_of_devOwn`, `vload_step_holds`). The `@[fsym]`
+rules of the device operations build on this (engine-ledger row `device-read-rules`). The run
+equations of `ZigLean/Mem/Device.lean` stay as run-level lemmas beside them.
+
 ## Ghost state: epoch ledgers (revocable allocator tokens)
 
 ### The problem
@@ -1285,8 +1535,9 @@ through the existing rules, without a new environmental premise or judgment.
 See [sep-threads.md, “Seen floors and frame locality”](sep-threads.md) for the
 model argument, standards references and necessity/advancing-read controls.
 
-* **Ownership by threads** (`Mem.Owns`, `Owned` in `Conc/Csl.lean`) is about legacy heaps. It
-  carries over by putting `FHeap`s in the parts. A thread's part then owns its constraints too,
+* **Ownership by threads** (`Mem.Owns`; the legacy `Owned` of the deleted `Conc/Csl.lean`) was
+  about legacy heaps. It carried over by putting `FHeap`s in the parts (`FOwned`,
+  `Full/ThreadOwned.lean`). A thread's part then owns its constraints too,
   so an atomic op of thread `t` on its own word keeps another part's constraints (`holds_after`
   generalises: the new location covers only `t`'s bytes). With several threads a retire can
   throw `.unspecified` (a racing access to the old location); a concurrent rule needs the
@@ -1295,7 +1546,19 @@ model argument, standards references and necessity/advancing-read controls.
   futex and atomic ops do not touch block addresses). So `known` facts are stable under the rely
   and can live in any thread's ghost value or in `Proto.inv`. This is the Iris notion of a
   persistent proposition.
-* **Shared atomic words** (`Conc/Word.lean`: `Word.Ok` requires "no other location overlaps").
+* **Block addresses stay across every thread step** (maintainer decision 2026-11-05, audit
+  finding S6, ledger row `fstepin-addrs`): the step-level form of `KMono`'s address facts above.
+  The thread step relation `FStepIn` has the field `addrs : m.SameAddrs m'`: every block of `m`,
+  also one of the frame, exists in `m'` at the same address. The model never moves a block: a
+  write, `free`, an unmap or an in-place resize changes only bytes, `live` or `kind`, and every
+  `addr :=` is a new block (`Mem.afterAlloc`, a mapping, a moving `mremap`). So everything read
+  from addresses, `addrIn` and the futex keys, is stable under every `FStepIn` of the rely
+  (`Mem.SameAddrs.addrIn_eq`). Counterexample to the old relation (only
+  `m.blocks.size ≤ m'.blocks.size`): a frame step that moves block `b'` (a nested lock's word,
+  outside the frame) satisfies every other field, and a lock invariant that names `b'`'s futex key
+  (`LockWord.nest`) is false after it. Rejected alternative: a word-address field in each
+  protocol object (`LockWord`, `FCond`, `FSem`, `FEvent` would each repeat it).
+* **Shared atomic words** (`Conc/Base/Word.lean`: `Word.Ok` requires "no other location overlaps").
   This is the constraint `(o, n)` for a word that no thread owns. The full-state version keeps the word in the
   protocol invariant as `apts` contents with tag `some (o, n)`.
 * **A process-shared PageAllocator** then has `Proto.inv ⊇ ∃ v, hint ↦ₐ v ∗ addrOf v …`, and each
@@ -1344,17 +1607,19 @@ model argument, standards references and necessity/advancing-read controls.
       stay proof-only like the rest of `ZigLean/Sep`, so they are not added to `ZigLean.lean`.
    2. Done (`AllocSpec.lean`, `Tame.lean`): `FAllocSpec` over `FAllocInv` (next section).
       `FAllocSpec.ofTotal` turns a legacy total `AllocSpec` of a `VTame` vtable into a full one
-      (`AllocInv.toFull`). `tame` proves `Tame` for normalized generated code (`fsym_norm`), and the
+      (`AllocInv.toFull`). The `Tame` lemmas cover normalized generated code (`fsym_norm`), and the
       OS mappings (`Os.mmap`, `munmap`, `mremap`) are `Tame`. (`FAllocSpec.ofTotal` is gone with
       block extents; the FixedBufferAllocator's `FBA.fallocSpec` is now a native full-state proof,
       `tests/roadmap/alloc-fba/AllocFba/Full.lean`, with the rules of `ZigLean/Sep/Full/Ops.lean`.) The page
       allocator's `free`, `resize` and `remap` are proved against it
       (`tests/roadmap/alloc-translated/PageSpec.lean`), and its `alloc` for alignments up to a
-      page (`PageAlloc.lean`, `docs/alloc-page.md`; larger alignments: O5). The wrapper contracts and the FBA client stay on the legacy
-      `AllocSpec`.
+      page (`PageAlloc.lean`, `docs/alloc-page.md`; larger alignments: O5). The wrapper contracts (`ZigLean/Sep/Full/Wrappers.lean`) and the FBA
+      client (`tests/roadmap/alloc-fba/AllocFba/`) are now over `FAllocSpec`; the legacy
+      `AllocSpec` left with the legacy layer ([legacy-retirement.md](legacy-retirement.md)).
    3. Done (`Disjoint.lean`, `Triple.lean`, `Tame.lean`): `LiveDisjoint` in `FSeq`, `LDMono` in
       `Tame`, `Holds.apart` and `FTriple.apart`.
-   4. Once everything uses `FTriple`, fold the tag into `Cell` and make `Triple := FTriple`. Every
+   4. Superseded: the legacy `Triple` was deleted, not aliased
+      ([legacy-retirement.md](legacy-retirement.md)). The plan was: once everything uses `FTriple`, fold the tag into `Cell` and make `Triple := FTriple`. Every
       `bytesAt`-based lemma keeps its statement, because tags are "any" under `up`.
 4. **Cost.** The atomic rules took about 500 lines (`Atomic.lean`) on top of the existing
    `Conc/Lemmas` run lemmas (`atomicLoadAt_ok`, `locIdx_found`, …). A `cmpxchg` rule follows the

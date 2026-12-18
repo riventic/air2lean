@@ -64,7 +64,7 @@ def PB {β : Type} (cr : γ → Nat) (g : γ) (b : Nat) (p : Sched.Paused Tgt β
   1 ≤ cr g ∧ cr g ≤ p.depth ∧
     match p.op with
     | .spawn tgt => ∃ k, (∀ g₀, P.init tgt g₀ → 1 ≤ cr g₀ ∧ cr g₀ ≤ k) ∧ cr g + k ≤ b
-    | .wait _ _ | .gate | .spawnGated _ => False
+    | .wait _ _ _ | .gate | .spawnGated _ => False
     | _ => cr g ≤ b
 
 theorem PB.le {β : Type} {cr : γ → Nat} {g : γ} {b : Nat} {p : Sched.Paused Tgt β}
@@ -150,13 +150,14 @@ theorem turn_ne_none {α β : Type} (env : Env) (henv : env.spawn = .fallible �
     (dispatch : Tgt → ConcM Tgt Unit) (fuel : Nat) (o : Nat → Nat) {cr : γ → Nat}
     (hnp : ¬ P.Partial) {t : ThreadId} {Q : β → (ThreadId → γ) → Mem → Nat → Prop}
     {s : Sched.State Tgt α} {G : ThreadId → γ} {p : Sched.Paused Tgt β} {b : Nat}
-    (hinv : P.inv G s.mem) (hp : P.PausedOk t Q (G t) p) (hpb : P.PB cr (G t) b p)
+    (hinv : P.inv G s.mem) (hp : P.PausedOk t Q (G t) p) (ht : t < s.mem.threads.size)
+    (hpb : P.PB cr (G t) b p)
     (hgo : Sched.canGo s t p.op = true) (hdone : ∀ u, s.isDone u = true → P.fin (G u)) :
     Sched.turn env dispatch fuel o t s p ≠ .error none := by
   obtain ⟨d, op, k⟩ := p
   obtain ⟨h1, hd, hop⟩ := hpb
   have hd1 : 1 ≤ d := Nat.le_trans h1 hd
-  have hstep := hp G s.mem rfl hinv
+  have hstep := hp G s.mem rfl hinv ht
   cases op with
   | yield =>
     simp only [Sched.turn, Sched.turnTrace]; exact settle_ne_none hnp hstep hd1
@@ -215,9 +216,9 @@ theorem turn_budget {β : Type} {cr : γ → Nat} (hcost : P.cost = some cr) {t 
     {G G₂ : ThreadId → γ} {p p' : Sched.Paused Tgt β}
     {g : γ} {b : Nat} (hpb : P.PB cr (G t) b p) (hG : G₂ t = G t)
     (hc : (P.Charged t p'.op G₂ g ∧ p'.depth + 1 = p.depth) ∨
-      (p'.op = p.op ∧ ∃ ptr e, p.op = .wait ptr e)) :
+      (p'.op = p.op ∧ ∃ ptr e sh, p.op = .wait ptr e sh)) :
     P.PB cr g (cr (G t) - 1) p' := by
-  rcases hc with ⟨hch, hd⟩ | ⟨-, ptr, e, he⟩
+  rcases hc with ⟨hch, hd⟩ | ⟨-, ptr, e, sh, he⟩
   · have hco := hch cr hcost
     rw [hG] at hco
     have hgle : cr g + 1 ≤ cr (G t) := by
@@ -307,7 +308,7 @@ theorem go_some {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
     omega
   | succ fuel ih =>
     rintro s G hs ⟨bm, bk, hbm, hbk, hle⟩
-    simp only [Sched.go, Sched.State.choose]
+    simp only [Sched.go, Sched.nextWith, Sched.State.choose]
     split
     · have hrun : s.anyRunning = true := by
         obtain ⟨p, hp, -⟩ := hs.main; simp [Sched.State.anyRunning, hp]
@@ -338,7 +339,8 @@ theorem go_some {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
         · exact absurd hi.symm (Nat.succ_ne_zero i)
       rw [hp₀] at hbm
       simp only [hp₀]
-      have hnn := turn_ne_none env henv dispatch fuel o hnp hS₁.inv hok hbm hgo hS₁.done
+      have hnn := turn_ne_none env henv dispatch fuel o hnp hS₁.inv hok
+        (hS₁.lt_size (Nat.succ_pos _)) hbm hgo hS₁.done
       unfold Sched.turn at hnn
       split
       · rename_i e he
@@ -349,7 +351,7 @@ theorem go_some {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
       · simp
       · rename_i ts s₂ ht
         obtain ⟨G₂, hagree, hmain, hsize, hkids, hr⟩ := turn_ok env henv dispatch fuel o hdisp
-          hS₁.inv hS₁.size hok hgo hS₁.done ht
+          hS₁.inv hS₁.size hok (hS₁.lt_size (Nat.succ_pos _)) hgo hS₁.done ht
         have hG0 : G₂ 0 = G 0 := hagree 0 (Nat.succ_pos _)
         rcases hr with ⟨-, p', g, rfl, hi, hpk, hc⟩ | ⟨b, d, -, hov, -⟩
         · have hpb' := turn_budget hcost hbm hG0 hc
@@ -417,8 +419,8 @@ theorem go_some {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
         rw [he] at hpb
         have hbi : bk i ≤ bsum bk s₁.kids.size := by
           have := bsum_set (f := bk) (v := 0) hlt; omega
-        have hnn := turn_ne_none (s := s₁) env henv dispatch fuel o hnp hS₁.inv hok hpb
-          (hgo₁ _ _ hgo) hS₁.done
+        have hnn := turn_ne_none (s := s₁) env henv dispatch fuel o hnp hS₁.inv hok
+          (hS₁.lt_size (Nat.succ_lt_succ hlt)) hpb (hgo₁ _ _ hgo) hS₁.done
         unfold Sched.turn at hnn
         split
         · rename_i e he'
@@ -428,7 +430,8 @@ theorem go_some {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
           | some e => simp [Sched.outOf]
         · rename_i ts ov s₂ ht
           obtain ⟨G₂, hagree, hmain, hsize, hkids, hr⟩ := turn_ok (s := s₁) env henv dispatch fuel o
-            hdisp hS₁.inv hS₁.size hok (hgo₁ _ _ hgo) hS₁.done ht
+            hdisp hS₁.inv hS₁.size hok (hS₁.lt_size (Nat.succ_lt_succ hlt)) (hgo₁ _ _ hgo)
+            hS₁.done ht
           have hGi : G₂ (i + 1) = G (i + 1) := hagree _ (by omega)
           obtain ⟨p₀, hp₀, hok₀⟩ := hS₁.main
           have hmain' : ∀ g, ∃ p, s₂.main = .paused p ∧
@@ -507,9 +510,9 @@ theorem stop_needs_credits {cr : γ → Nat} (hcost : P.cost = some cr) {t : Thr
 
 /-- A futex wait has no charge: in a protocol that counts turns it has no proof (fail closed;
 its turns depend on another thread's progress). -/
-theorem wait_fails_closed {cr : γ → Nat} (hcost : P.cost = some cr) {t : ThreadId} {p : Ptr}
+theorem wait_fails_closed {cr : γ → Nat} (hcost : P.cost = some cr) {t : ThreadId} {p : Ptr} {sh : Bool}
     {e : BitVec 32} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} {G : ThreadId → γ} {m : Mem}
-    {n : Nat} : ¬ P.WP t (ConcM.sync (.wait p e)) Q G m (n + 1) := by
+    {n : Nat} : ¬ P.WP t (ConcM.sync (.wait p e sh)) Q G m (n + 1) := by
   intro h
   unfold WP at h
   simp only [ConcM.sync, Safe] at h
@@ -519,9 +522,11 @@ theorem wait_fails_closed {cr : γ → Nat} (hcost : P.cost = some cr) {t : Thre
 /-- **Termination within the summed credits.** A strict protocol proof of `main` (as for
 `Proto.run_safe`) whose protocol counts turns (`P.cost = some cr`), where `main` starts with
 `B = cr (G0 0) ≥ 1` credits: under every oracle, every run with at least `B` turns gives a
-result, and that result is `main`'s value with `QM`, or a stack overflow (premise STK-01; a run
-whose memory has no stack budget has none). The new threads' credits come out of their
-spawners' (`ChargeOk`), so `B` bounds the turns of all threads together. -/
+result, and that result is `main`'s value with `QM`, or a stack overflow (premise STK-01: an
+exhausted stack budget, or a block without room in the address space). The new threads'
+credits come out of their spawners' (`ChargeOk`), so `B` bounds the turns of all threads
+together. Neither `B - 1` turns (`returnsWithin_sharp_false`) nor `m0.NoStack`
+(`returnsWithin_noStack_false`) suffices to conclude `Total.ReturnsWithin`. -/
 theorem returnsWithin {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
     (dispatch : Tgt → ConcM Tgt Unit) {main : ConcM Tgt α} {m0 : Mem}
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop} (G0 : ThreadId → γ) {cr : γ → Nat}
@@ -538,7 +543,7 @@ theorem returnsWithin {α : Type} (env : Env) (henv : env.spawn = .fallible → 
     · rw [hstr] at h; cases h
     · rw [hcost] at h; cases h
   have hsome : (Sched.run env dispatch fuel o main m0).run ≠ none := by
-    simp only [Sched.run, Sched.runTrace, ExceptT.run, ExceptT.mk]
+    simp only [Sched.run, Sched.runTrace, Sched.startWith, ExceptT.run, ExceptT.mk]
     have hsafe : P.Safe 0 QM 1 G0 (main fuel { m0 with current := 0 }) := by
       have := hmain fuel; unfold WP at this
       rwa [show ({ m0 with current := 0 } : Mem).threads.size = 1 from hsize] at this
@@ -580,6 +585,118 @@ theorem returnsWithin {α : Type} (env : Env) (henv : env.spawn = .fallible → 
     · exact .inr (by rw [he])
     · exact absurd rfl (herr hstr e he)
   · exact .inl ⟨v, m, rfl, hok v m rfl⟩
+
+/-! ## The bound and the stack-overflow outcome are tight
+
+`returnsWithin`'s conclusion is not `Total.ReturnsWithin (cr (G0 0) - 1)` for two reasons, each
+with a kernel-checked counterexample that meets every hypothesis of `returnsWithin`:
+
+* **`cr (G0 0) - 1` turns are not enough** (`returnsWithin_sharp_false`). A thread with `c`
+  credits makes at most `c - 1` stops, but it needs depth `c`, not `c - 1`: the segment after its
+  last stop must run at a depth of at least one, where `Safe` (strict, with a cost) forbids "no
+  result". `main` runs at depth `fuel`, so `fuel = c - 1` leaves that segment at depth `0`, where a
+  `ConcM` may have no result (`ConcM` is any function of the depth). A program whose depth is
+  only spent by its stops (`countdown`) needs one turn less, but nothing in `Proto.WP` says so.
+* **`m0.NoStack` does not exclude `.stackOverflow`** (`returnsWithin_noStack_false`). Without a
+  stack budget `enterFrame` changes nothing, but `alloc` still throws `.stackOverflow` when the
+  address space has no room (`Mem.allocOk`, premise STK-01), and `Safe`'s error leaf admits
+  `.stackOverflow` in every mode. So no scheduler lemma derives "no `.stackOverflow`" from
+  `m0.NoStack`.
+-/
+
+/-- The protocol of the counterexamples: strict, every stop charged, one credit per thread, no
+spawn. -/
+def cxProto : Proto Unit Unit where
+  inv _ _ := True
+  init _ _ := False
+  fin _ := True
+  strict := true
+  spawnFails := true
+  cost := some fun _ => 1
+
+/-- A `main` without stops that has no result at depth `0` and returns at every other depth. -/
+def cxShallow : ConcM Unit Unit := fun n m =>
+  if n = 0 then .leaf none else .leaf (some (.ok ((), m)))
+
+/-- `cxShallow` keeps `cxProto` at every depth. -/
+theorem cxShallow_wp (n : Nat) : cxProto.WP 0 cxShallow (fun _ _ m _ => joinedAll 0 m)
+    (fun _ => ()) { ({} : Mem) with current := 0 } n := by
+  cases n <;> simp [WP, cxShallow, Safe, joinedAll]
+
+/-- **`cr (G0 0) - 1` turns do not suffice** (kernel-checked): the sharper `returnsWithin`, with
+`cr (G0 0) - 1 ≤ fuel` and only "some result" as its conclusion, is false. `cxShallow` under
+`cxProto` (one credit) meets every hypothesis, and its run with `0` turns has no result. -/
+theorem returnsWithin_sharp_false : ¬ ∀ {α : Type} (P : Proto Unit Unit) (env : Env)
+    (dispatch : Unit → ConcM Unit Unit) (main : ConcM Unit α) (m0 : Mem)
+    (QM : α → (ThreadId → Unit) → Mem → Nat → Prop) (G0 : ThreadId → Unit) (cr : Unit → Nat),
+    (env.spawn = .fallible → P.spawnFails = true) → P.cost = some cr → P.strict = true →
+    (∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
+      P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n) →
+    (∀ v G m d, QM v G m d → joinedAll 0 m) → m0.threads.size = 1 →
+    (∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n) → 1 ≤ cr (G0 0) →
+    ∀ o fuel, cr (G0 0) - 1 ≤ fuel →
+      ∃ r, (Sched.run env dispatch fuel o main m0).run = some r := by
+  intro h
+  obtain ⟨r, hr⟩ := h cxProto ⟨.any, .available⟩ (fun _ => pure ()) cxShallow {}
+    (fun _ _ m _ => joinedAll 0 m) (fun _ => ()) (fun _ => 1) (fun _ => rfl) rfl rfl
+    (fun _ _ hi => (hi : False).elim) (fun _ _ _ _ hq => hq) rfl cxShallow_wp (Nat.le_refl 1)
+    (fun _ => 0) 0 (Nat.le_refl 0)
+  cases hr
+
+/-- A `main` that makes a stack block larger than `m0`'s address space. -/
+def cxOverflow (m0 : Mem) : ConcM Unit Ptr :=
+  ConcM.liftMem (alloc .stack (m0.place.addrLimit + 1) 1)
+
+/-- Every run of `cxOverflow m0` from a memory without stack budgets (`hns` is `Mem.NoStack`,
+`Full/MemAuth`, unfolded: this module does not import the full-state logic) keeps `cxProto`
+and, under every environment, dispatch, fuel and oracle, ends in `.stackOverflow`. -/
+theorem noStack_overflows (m0 : Mem) (hns : ∀ t, (m0.stackOf t).budget = none) :
+    (∀ n, cxProto.WP 0 (cxOverflow m0) (fun _ _ m _ => joinedAll 0 m) (fun _ => ())
+      { m0 with current := 0 } n) ∧
+    ∀ env (dispatch : Unit → ConcM Unit Unit) fuel o,
+      (Sched.run env dispatch fuel o (cxOverflow m0) m0).run = some (.error .stackOverflow) := by
+  have hb : (({ m0 with current := 0 } : Mem).stackOf
+      ({ m0 with current := 0 } : Mem).current).budget = none := hns 0
+  have hroom : ({ m0 with current := 0 } : Mem).allocOk .stack (m0.place.addrLimit + 1) 1 =
+      false := by
+    simp only [Mem.allocOk, Mem.stackBudget?, hb, decide_eq_false_iff_not]
+    omega
+  have h := alloc_run_noRoom _ hroom
+  refine ⟨fun n => WP.liftMem' (fun e he => ?_) (fun a m' hm => ?_) (fun hn => ?_), ?_⟩
+  · rw [h] at he; cases he; exact .inr rfl
+  · rw [h] at hm; cases hm
+  · rw [h] at hn; cases hn
+  · intro env dispatch fuel o
+    have h' : (alloc .stack (m0.place.addrLimit + 1) 1).run { m0 with current := 0 } =
+        ExceptT.mk (some (.error .stackOverflow)) := h
+    show (Sched.runTrace env dispatch fuel o (cxOverflow m0) m0).1 = _
+    simp only [Sched.runTrace, Sched.startWith, cxOverflow, ConcM.liftMem, h', ExceptT.mk, Sched.settle,
+      Sched.outOf]
+
+/-- **`m0.NoStack` does not exclude a stack overflow** (kernel-checked): `returnsWithin` with a
+memory without stack budgets and the outcome `.stackOverflow` excluded is false, for every bound.
+`cxOverflow {}` under `cxProto` meets every hypothesis, and every run of it overflows. -/
+theorem returnsWithin_noStack_false : ¬ ∀ {α : Type} (P : Proto Unit Unit) (env : Env)
+    (dispatch : Unit → ConcM Unit Unit) (main : ConcM Unit α) (m0 : Mem)
+    (QM : α → (ThreadId → Unit) → Mem → Nat → Prop) (G0 : ThreadId → Unit) (cr : Unit → Nat),
+    (∀ t, (m0.stackOf t).budget = none) →
+    (env.spawn = .fallible → P.spawnFails = true) → P.cost = some cr → P.strict = true →
+    (∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
+      P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n) →
+    (∀ v G m d, QM v G m d → joinedAll 0 m) → m0.threads.size = 1 →
+    (∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n) → 1 ≤ cr (G0 0) →
+    ∀ o fuel, cr (G0 0) ≤ fuel →
+      ∃ r, (Sched.run env dispatch fuel o main m0).run = some r ∧ r ≠ .error .stackOverflow := by
+  intro h
+  have hns : ∀ t, (({} : Mem).stackOf t).budget = none := fun t => by
+    simp [Mem.stackOf] <;> rfl
+  obtain ⟨r, hr, hne⟩ := h cxProto ⟨.any, .available⟩ (fun _ => pure ()) (cxOverflow {}) {}
+    (fun _ _ m _ => joinedAll 0 m) (fun _ => ()) (fun _ => 1) hns (fun _ => rfl) rfl rfl
+    (fun _ _ hi => (hi : False).elim) (fun _ _ _ _ hq => hq) rfl (noStack_overflows {} hns).1
+    (Nat.le_refl 1) (fun _ => 0) 1 (Nat.le_refl 1)
+  rw [(noStack_overflows {} hns).2] at hr
+  cases hr
+  exact hne rfl
 
 end Proto
 end Conc

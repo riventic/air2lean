@@ -18,14 +18,17 @@ esac
 here=tests/roadmap/dispatch-templates
 python3 -B scripts/lean-deps.py --build "$here"
 lake build ZigLean.Sep.Full.Loop ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Arr ZigLean.Sep.Full.Strength air2lean
-lake env lean "$here/Template.lean"
+# The small machines (DispatchTemplate/Template.lean): the fixture library DispatchTemplate
+# (tests/roadmap/lakefile.toml), built by Lake (scripts/fixtures.py).
+python3 -B scripts/fixtures.py build DispatchTemplate
 if [ "$native" = 0 ]; then echo 'dispatch loop regressions passed'; exit 0; fi
 
-version=${AIR2LEAN_DISPATCH_ZIG_VERSION:-0.16.0}  # zig-pin: this check is qualified on 0.16.0 and older, not on the default
+version=${AIR2LEAN_DISPATCH_ZIG_VERSION:-$(python3 -B scripts/compat.py default)}
 zig_air=${AIR2LEAN_DISPATCH_ZIG_AIR:-"$repo_root/zig-air-$version/bin/zig"}
 zig_stock=${AIR2LEAN_DISPATCH_ZIG_STOCK:-zig}
-# The proof names the 0.16.0 translation's loop (`loop10`/`dispatchValue10`).
-[ "$version" = 0.16.0 ] || { echo "dispatch-template proof is qualified on 0.16.0 only, not $version" >&2; exit 2; }
+# The proof names the translation's renumbered loop (`loop10`/`dispatchValue10`), the same on
+# the 0.17.1 and 0.16.0 exports.
+case "$version" in 0.17.1|0.16.0) ;; *) echo "dispatch-template proof is qualified on 0.17.1 and 0.16.0, not $version" >&2; exit 2;; esac
 [ "$("$zig_stock" version)" = "$version" ] || { echo 'stock compiler version mismatch' >&2; exit 1; }
 [ "$("$zig_air" version)" = "$version" ] || { echo 'exporter version mismatch' >&2; exit 1; }
 work=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-dispatch-templates.XXXXXX")
@@ -62,6 +65,6 @@ python3 -B scripts/theorem_universe.py gate "$here/TokenizerProof.lean" \
   --root "$here" --lean-path "$work/gen" --output-dir "$work/universe"
 # The strength log of the proof (tests/roadmap/strength-log).
 export LEAN_PATH="$work/gen${LEAN_PATH:+:$LEAN_PATH}"
-lake env lean -R "$here" -o "$work/gen/TokenizerProof.olean" "$here/TokenizerProof.lean"
+python3 -B scripts/lean-deps.py --lean -R "$here" -o "$work/gen/TokenizerProof.olean" "$here/TokenizerProof.lean"
 lake env lean tests/roadmap/strength-log/DispatchTemplates.lean
 echo "dispatch loop regressions and generated tokenizer proof passed: Zig $version"

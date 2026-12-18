@@ -1,4 +1,5 @@
 import ZigLean.Sep.Full.Thread
+import ZigLean.Mem.Width
 
 /-!
 # Thread rules of the memory primitives (`docs/sep-threads.md`, S2)
@@ -58,8 +59,8 @@ theorem Holds.withFp {m₀ : Mem} {r rF : Res} (hh : Holds m₀ r rF) (F : Array
     Holds (m₀.withFp F) r rF :=
   ⟨hh.disj, hh.heap, hh.know, hh.knowF, hh.ghost.of_blocks rfl rfl rfl rfl⟩
 
-theorem _root_.Zig.FStepIn.withFp {hF : Heap} {m m₀ : Mem} (hs : FStepIn hF m.noFp m₀) :
-    FStepIn hF m (m₀.withFp m.footprint) where
+theorem _root_.Zig.FStepIn.withFp {hF hR : Heap} {m m₀ : Mem} (hs : FStepIn hF m.noFp m₀ hR) :
+    FStepIn hF m (m₀.withFp m.footprint) hR where
   current := hs.current
   threads := hs.threads
   waiters := hs.waiters
@@ -68,7 +69,7 @@ theorem _root_.Zig.FStepIn.withFp {hF : Heap} {m m₀ : Mem} (hs : FStepIn hF m.
   size := hs.size
   others := hs.others
   mine := hs.mine
-  blocks := hs.blocks
+  addrs := hs.addrs
   nextMsg := hs.nextMsg
   atomics := let ⟨σ, ha⟩ := hs.atomics; ⟨σ, ha.mono, ha.kept, ha.frame, ha.new, ha.seen, ha.own⟩
   fp e he := by
@@ -103,8 +104,9 @@ theorem _root_.Zig.Mem.NoRevive.revivesOwned {m m' : Mem} (h : m.NoRevive m') : 
   fun b x hb h' hn => absurd hn (h b x hb h')
 
 /-- Two steps of the thread that revive only bytes it owns revive only bytes it owns. -/
-theorem _root_.Zig.Mem.RevivesOwned.trans {m m₁ m₂ : Mem} {hF hF' : Heap} (h₁ : m.RevivesOwned m₁)
-    (hs₁ : FStepIn hF m m₁) (h₂ : m₁.RevivesOwned m₂) (hs₂ : FStepIn hF' m₁ m₂) :
+theorem _root_.Zig.Mem.RevivesOwned.trans {m m₁ m₂ : Mem} {hF hF' hR hR' : Heap}
+    (h₁ : m.RevivesOwned m₁) (hs₁ : FStepIn hF m m₁ hR) (h₂ : m₁.RevivesOwned m₂)
+    (hs₂ : FStepIn hF' m₁ m₂ hR') :
     m.RevivesOwned m₂ := by
   intro b x hb hl hd e he heb h1 h2
   by_cases hl₁ : m₁.heap (b, x) = none
@@ -132,34 +134,53 @@ theorem _root_.Zig.Mem.RevivesOwned.of_forgetFrom {m m₁ m' : Mem} {b : BlockId
   · rw [hc]; exact VClock.le_default _
   · omega
 
-/-- **Ownership after a step**: the thread owns the bytes of a resource that the memory after the
-step holds next to the frame. A byte of it was a byte of the resource before (the frame keeps its
-own), or is in a new block, or came alive with no access but the thread's (`RevivesOwned`). -/
-theorem owns_step {m m' : Mem} {r r' rF : Res} (hh : Holds m r rF)
-    (ho : m.Owns m.current r.heap.erase) (hs : FStepIn rF.heap.erase m m')
-    (hrev : m.RevivesOwned m') (hh' : Holds m' r' rF) :
-    m'.Owns m'.current r'.heap.erase := by
+/-- **Read ownership after a step** (`owns_step_of`, for the recorded writes). -/
+theorem ownsR_step_of {m m' : Mem} {h h' hF hR : Heap} (hs : FStepIn hF m m' hR)
+    (hrev : m.RevivesOwned m') (hlive : ∀ l, h' l ≠ none → m'.heap l ≠ none)
+    (hsub : ∀ l, (∃ c, m.heap l = some c) → h' l ≠ none → h l ≠ none)
+    (ho : m.OwnsR m.current h) : m'.OwnsR m'.current h' := by
+  intro e he hw ht
+  have hcur : m'.current = m.current := hs.current
+  show VClock.le e.clock (m'.clocks[m'.current]!) = true
+  rw [hcur]
+  rcases hs.fpc e he with ⟨e₀, he₀, hn⟩ | hle
+  · obtain ⟨-, hb₀, hk₀, ho₀, hl₀, hc₀⟩ := hn
+    by_cases hrv : ∃ x, e.off ≤ x ∧ x < e.off + e.len ∧ h' (e.block, x) ≠ none ∧
+        e.block < m.blocks.size ∧ m.heap (e.block, x) = none
+    · obtain ⟨x, h1, h2, h3, hb, hm⟩ := hrv
+      rw [← hcur]
+      exact hrev _ x hb (hlive _ h3) hm e he rfl h1 h2
+    refine VClock.le_trans hc₀ (VClock.le_trans (ho e₀ he₀ (hk₀ ▸ hw) ?_) hs.mine)
+    rcases ht with ⟨x, h1, h2, h3⟩ | hb
+    · by_cases hb : e.block < m.blocks.size
+      · have hm : m.heap (e.block, x) ≠ none := fun hm => hrv ⟨x, h1, h2, h3, hb, hm⟩
+        left
+        refine ⟨x, by omega, by omega, ?_⟩
+        rw [← hb₀]
+        exact hsub _ (Option.ne_none_iff_exists'.mp hm) h3
+      · exact .inr (by rw [← hb₀]; exact Nat.le_of_not_lt hb)
+    · exact .inr (by rw [← hb₀]; exact Nat.le_trans hs.blocks hb)
+  · exact hle
+
+/-- **Ownership after a step**, for any heaps: the thread owns `h'` after the step if a byte of it
+was a byte of `h` before (when it was live), is in a new block, or came alive with no access but
+the thread's (`RevivesOwned`). -/
+theorem owns_step_of {m m' : Mem} {h h' hF hR : Heap} (hs : FStepIn hF m m' hR)
+    (hrev : m.RevivesOwned m') (hlive : ∀ l, h' l ≠ none → m'.heap l ≠ none)
+    (hsub : ∀ l, (∃ c, m.heap l = some c) → h' l ≠ none → h l ≠ none)
+    (ho : m.Owns m.current h) : m'.Owns m'.current h' := by
   intro e he ht
   have hcur : m'.current = m.current := hs.current
   show VClock.le e.clock (m'.clocks[m'.current]!) = true
   rw [hcur]
-  -- a byte of `r'` is live in `m'`
-  have hlive : ∀ x, r'.heap.erase (e.block, x) ≠ none → m'.heap (e.block, x) ≠ none := by
-    intro x h3
-    obtain ⟨fc, hfc⟩ : ∃ fc, r'.heap (e.block, x) = some fc := by
-      cases e' : r'.heap (e.block, x) with
-      | none => simp [FHeap.erase, e'] at h3
-      | some fc => exact ⟨fc, rfl⟩
-    obtain ⟨c, hc, -⟩ := hh'.heap.cell (l := (e.block, x)) (fc := fc) (by simp [hfc])
-    rw [hc]; simp
   rcases hs.fpc e he with ⟨e₀, he₀, hn⟩ | hle
   · obtain ⟨-, hb₀, -, ho₀, hl₀, hc₀⟩ := hn
-    by_cases hrv : ∃ x, e.off ≤ x ∧ x < e.off + e.len ∧ r'.heap.erase (e.block, x) ≠ none ∧
+    by_cases hrv : ∃ x, e.off ≤ x ∧ x < e.off + e.len ∧ h' (e.block, x) ≠ none ∧
         e.block < m.blocks.size ∧ m.heap (e.block, x) = none
     · -- a byte that came alive: the thread owns it
       obtain ⟨x, h1, h2, h3, hb, hm⟩ := hrv
       rw [← hcur]
-      exact hrev _ x hb (hlive x h3) hm e he rfl h1 h2
+      exact hrev _ x hb (hlive _ h3) hm e he rfl h1 h2
     refine VClock.le_trans hc₀ (VClock.le_trans (ho e₀ he₀ ?_) hs.mine)
     rcases ht with ⟨x, h1, h2, h3⟩ | hb
     · by_cases hb : e.block < m.blocks.size
@@ -167,28 +188,39 @@ theorem owns_step {m m' : Mem} {r r' rF : Res} (hh : Holds m r rF)
         left
         refine ⟨x, by omega, by omega, ?_⟩
         rw [← hb₀]
-        obtain ⟨fc, hfc⟩ : ∃ fc, r'.heap (e.block, x) = some fc := by
-          cases e' : r'.heap (e.block, x) with
-          | none => simp [FHeap.erase, e'] at h3
-          | some fc => exact ⟨fc, rfl⟩
-        have hrF : rF.heap (e.block, x) = none := (hh'.disj _).resolve_left (by simp [hfc])
-        intro hn
-        have hr : r.heap (e.block, x) = none := by simpa [FHeap.erase] using hn
-        exact hm (hh.heap.none (by simp [hr, hrF]))
+        exact hsub _ (Option.ne_none_iff_exists'.mp hm) h3
       · exact .inr (by rw [← hb₀]; exact Nat.le_of_not_lt hb)
     · exact .inr (by rw [← hb₀]; exact Nat.le_trans hs.blocks hb)
   · exact hle
+
+/-- **Ownership after a step**: the thread owns a resource that the memory after the step holds
+next to the frame. An exclusive byte of it was an exclusive byte of the resource before
+(`Holds.excl_sub'`), any byte of it a byte of it before (the frame keeps its own), or it is in a
+new block, or came alive with no access but the thread's (`RevivesOwned`). -/
+theorem owns_step {m m' : Mem} {r r' rF : Res} {hR : Heap} (hh : Holds m r rF)
+    (ho : m.OwnsRes m.current r) (hs : FStepIn rF.owned m m' hR)
+    (hrev : m.RevivesOwned m') (hh' : Holds m' r' rF) :
+    m'.OwnsRes m'.current r' := by
+  have hlive : ∀ l, r'.owned l ≠ none → m'.heap l ≠ none := fun l h3 => by
+    obtain ⟨c, hc⟩ := (hh'.live_of_owned h3).1
+    rw [hc]; simp
+  refine ⟨owns_step_of hs hrev (fun l hl => hlive l (Res.owned_of_excl hl))
+      (fun l hm hl => hh.excl_sub' hh' hm hl) ho.1,
+    ownsR_step_of hs hrev (fun l hl => hlive l (Res.owned_of_shared hl))
+      (fun l hm hl => hh.owned_sub' hh' hm (Res.owned_of_shared hl)) ho.ownsR⟩
 
 /-! ## Local steps and the kernel -/
 
 /-- **A step local to the thread that owns `P`** (module doc): its run from `m` is its run from
 `m.noFp` up to the record of accesses, and a result of it is a step of the thread outside the
-frame that revives only bytes the thread owns. -/
+frame that revives only bytes the thread owns, and reads only frame shares the resource shares
+too (`FTTriple`). -/
 def ThreadLocal {α : Type} (P : FAssn) (c : MemM α) : Prop :=
-  ∀ m r rF, Holds m r rF → P r → m.FConc → m.Owns m.current r.heap.erase →
+  ∀ m r rF, Holds m r rF → P r → m.FConc → m.OwnsRes m.current r →
     (c.run m).run.map (Except.map fun p => (p.1, p.2.noFp)) =
       ((c.run m.noFp).run).map (Except.map fun p => (p.1, p.2.noFp)) ∧
-    ∀ v m', c.run m = pure (v, m') → FStepIn rF.heap.erase m m' ∧ m.RevivesOwned m'
+    ∀ v m', c.run m = pure (v, m') →
+      FStepIn rF.owned m m' (rF.shared.inter r.shared) ∧ m.RevivesOwned m'
 
 /-- The run from `m` agrees with the run from `m.noFp` up to the record: a result of one is a
 result of the other with the same value and the same memory up to the record. -/
@@ -245,12 +277,10 @@ theorem pre (hl : ThreadLocal P c) (hp : ∀ r, P' r → P r) : ThreadLocal P' c
 theorem frame (hl : ThreadLocal P c) : ThreadLocal (P ⋆ R) c := by
   intro m r rF hh hpr hc ho
   obtain ⟨rP, rR, hd, rfl, hp, -⟩ := hpr
-  have ho2 : m.Owns m.current (rP.heap.erase ∪ rR.heap.erase) := by simpa using ho
-  obtain ⟨h1, h2⟩ := hl m rP _ (Holds.split hd hh) hp hc (Mem.OwnsC.left ho2)
+  obtain ⟨h1, h2⟩ := hl m rP _ (Holds.split hd hh) hp hc (ho.sepL rfl rfl)
   refine ⟨h1, fun v m₀ e => ?_⟩
   obtain ⟨hst, hrev⟩ := h2 v m₀ e
-  refine ⟨hst.weaken fun l hl => ?_, hrev⟩
-  simp only [FHeap.erase_union, Heap.union_apply]; cases e : rR.heap.erase l <;> simp_all
+  exact ⟨hst.framePart hh, hrev⟩
 
 theorem frameL (hl : ThreadLocal P c) : ThreadLocal (R ⋆ P) c :=
   hl.frame.pre fun _ h => sep_comm h
@@ -521,9 +551,10 @@ theorem run_withFp_ok {α : Type} {x : MemM α} {m m₂ : Mem} {w : α} {F : Arr
 record in front (`RunFp`), and a result of the run from `m.noFp` is a step outside the frame that
 makes no byte of an old block alive. The memory primitives are local this way. -/
 theorem ThreadLocal.intro {α : Type} {P : FAssn} {c : MemM α}
-    (h : ∀ m r rF, Holds m r rF → P r → m.FConc → m.Owns m.current r.heap.erase →
+    (h : ∀ m r rF, Holds m r rF → P r → m.FConc → m.OwnsRes m.current r →
       RunFp m.footprint m.noFp c ∧
-      ∀ v m₀, c.run m.noFp = pure (v, m₀) → FStepIn rF.heap.erase m.noFp m₀ ∧ m.NoRevive m₀) :
+      ∀ v m₀, c.run m.noFp = pure (v, m₀) →
+        FStepIn rF.owned m.noFp m₀ (rF.shared.inter r.shared) ∧ m.NoRevive m₀) :
     ThreadLocal P c := by
   intro m r rF hh hp hc ho
   obtain ⟨hr, hl⟩ := h m r rF hh hp hc ho
@@ -538,11 +569,6 @@ theorem ThreadLocal.intro {α : Type} {P : FAssn} {c : MemM α}
 
 /-! ## New and ended blocks -/
 
-theorem _root_.Zig.StepIn.afterAlloc (m : Mem) (hF : Heap) (kind : BlockKind) (size align : Nat) :
-    StepIn hF m (m.afterAlloc kind size align) :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, VClock.le_refl _,
-    by simp [Mem.afterAlloc], fun _ he => .inl he, fun _ he => .inl he⟩
-
 /-- A new block at the end leaves the old ones as they are. -/
 theorem _root_.Zig.FStepIn.afterAlloc (m : Mem) (hF : Heap) (kind : BlockKind) (size align : Nat) :
     FStepIn hF m (m.afterAlloc kind size align) where
@@ -554,7 +580,7 @@ theorem _root_.Zig.FStepIn.afterAlloc (m : Mem) (hF : Heap) (kind : BlockKind) (
   size := rfl
   others _ _ := rfl
   mine := VClock.le_refl _
-  blocks := by simp [Mem.afterAlloc]
+  addrs := .of_push rfl
   nextMsg := Nat.le_refl _
   atomics := ⟨some, AMap.of_eq rfl rfl⟩
   fp e he := .inl ⟨e, he, .refl e⟩
@@ -578,7 +604,7 @@ theorem _root_.Zig.Mem.NoRevive.afterAlloc (m : Mem) (kind : BlockKind) (size al
 theorem _root_.Zig.FStepIn.kill {m : Mem} {hF : Heap} {b : BlockId} {blk : Block}
     (hb : m.blocks[b]? = some blk) :
     FStepIn hF m { m with blocks := m.blocks.set! b { blk with live := false } } :=
-  FStepIn.setBlock (fun h => ⟨blk, hb, h⟩) fun l _ e _ ⟨blk', h1, h2⟩ => by
+  FStepIn.setBlock_of hb rfl id fun l _ e _ ⟨blk', h1, h2⟩ => by
     rw [e, hb] at h1; cases h1; exact h2
 
 theorem _root_.Zig.Mem.NoRevive.kill (m : Mem) (b : BlockId) (blk : Block) :
@@ -640,7 +666,7 @@ theorem alloc (kind : BlockKind) (size align : Nat) : ThreadLocal P (Zig.alloc k
   refine intro fun m r rF hh hp hc ho => ⟨?_, fun v m₀ e => ?_⟩
   · exact RunFp.alloc kind size align
   · obtain ⟨-, rfl⟩ := Proto.alloc_ok (m := m.noFp) e
-    exact ⟨FStepIn.afterAlloc _ _ _ _ _, Mem.NoRevive.afterAlloc _ _ _ _⟩
+    exact ⟨(FStepIn.afterAlloc _ _ _ _ _).reads, Mem.NoRevive.afterAlloc _ _ _ _⟩
 
 /-- **`free` of a block that `P` owns whole** is local: no access to it races with its end. -/
 theorem free {p : Ptr} {b : BlockId} (hpb : p.block = some b)
@@ -650,10 +676,11 @@ theorem free {p : Ptr} {b : BlockId} (hpb : p.block = some b)
   refine intro fun m r rF hh hp hc ho => ⟨?_, fun v m₀ e => ?_⟩
   · refine RunFp.free hpb fun blk hb => ?_
     rw [Mem.noFp_withFp, freeRaces_of_singleThread hc.noFp.1.single]
-    refine freeRaces_of_clock fun e he heb hl hoff => ho e he (.inl ⟨e.off, Nat.le_refl _, by omega, ?_⟩)
+    refine freeRaces_of_clock fun e he heb hl hoff =>
+      ho.cells e he (.inl ⟨e.off, Nat.le_refl _, by omega, ?_⟩)
     rw [heb]; exact hown m r rF hh hp blk hb e.off hoff
   · obtain ⟨b', blk, -, hb, rfl⟩ := Proto.free_ok (m := m.noFp) e
-    exact ⟨FStepIn.kill hb, Mem.NoRevive.kill _ _ _⟩
+    exact ⟨(FStepIn.kill hb).reads, Mem.NoRevive.kill _ _ _⟩
 
 end ThreadLocal
 
@@ -724,44 +751,84 @@ theorem bytesAt {A S : Nat} {K : BlockKind} {bs : Array Byte} :
 
 end OwnsPtr
 
+/-- The `n` bytes at `p` are bytes that every resource of `P` holds or reads by a share
+(`Res.owned`, §Read shares): what a local read needs (`ThreadLocal.loadOwned`,
+`ThreadLocal.loadBytesOwned`). A provider kind of `fsym` (`ReadsPtr.of_within`). -/
+def ReadsPtr (P : FAssn) (p : Ptr) (n : Nat) : Prop :=
+  ∀ b, p.block = some b → ∀ r, P r → ∀ x, p.off.toNat ≤ x → x < p.off.toNat + n →
+    r.owned (b, x) ≠ none
+
+namespace ReadsPtr
+
+variable {P X : FAssn} {p : Ptr} {n : Nat}
+
+/-- Owned bytes are read. -/
+theorem of_owns (h : OwnsPtr P p n) : ReadsPtr P p n :=
+  fun b hb r hp x h1 h2 => Res.owned_of_erase (h b hb r hp x h1 h2)
+
+theorem of_within (h : ReadsPtr X p n) (hw : Within X P) : ReadsPtr P p n :=
+  fun b hb r hp x h1 h2 => by
+    obtain ⟨R, r₁, r₂, -, rfl, hx, -⟩ := hw r hp
+    exact (Res.owned_sep rfl rfl).mpr (.inl (h b hb r₁ hx x h1 h2))
+
+end ReadsPtr
+
 namespace ThreadLocal
 
 variable {P : FAssn} {p : Ptr} {n a : Nat} {k : AccessKind} {b : BlockId}
 
 /-- The race checks of an owned access pass in `m` (ownership) and in `m.noFp` (one thread). -/
 theorem noRace_owned {m : Mem} {r : Res} {o : Nat} (hc : m.FConc)
-    (ho : m.Owns m.current r.heap.erase)
+    (ho : m.OwnsRes m.current r)
     (hin : ∀ x, o ≤ x → x < o + n → r.heap.erase (b, x) ≠ none) :
     NoRace m.noFp b o n k ∧ NoRace (m.noFp.withFp m.footprint) b o n k := by
   refine ⟨noRace_of_singleThread hc.noFp.1.single _ _ _ _, ?_⟩
-  rw [Mem.noFp_withFp]; exact ho.noRace hin
+  rw [Mem.noFp_withFp]; exact ho.cells.noRace fun x h1 h2 => hin x h1 h2
 
-/-- **An owned read of bytes** (`loadBytes`) is local. Its access is a read (`hk`): `loadBytes`
-checks no `const` global, so a recorded write kind would be a write to one. -/
-theorem loadBytes (hown : OwnsPtr P p n) (hk : k.isWrite = false := by decide) :
-    ThreadLocal P (Zig.loadBytes p n a k) := by
-  refine intro fun m r rF hh hp hc ho => ⟨?_, fun v m₀ e => ?_⟩
-  · refine RunFp.loadBytes fun b blk o h => ?_
-    obtain ⟨hpb, rfl, -⟩ := access_at h
-    exact noRace_owned hc ho (hown b hpb r hp)
-  · obtain ⟨b, blk, o, h, -, -, rfl⟩ := Proto.loadBytes_ok (m := m.noFp) e
-    obtain ⟨hpb, rfl, -, hb⟩ := access_at h
-    exact ⟨FStepIn.readAt hc.1 (FHeap.erase_disjoint hh.disj) (hown b hpb r hp) hb
-        (fun hw => absurd hw (by simp [hk])),
-      fun _ _ _ h => by rwa [Mem.heap_readAt] at h⟩
-
-/-- **An owned typed load** is local. -/
-theorem load {T : Type} [Enc T] (hown : OwnsPtr P p (Enc.size T)) :
+/-- **A typed load of bytes the resource holds or reads** (a cell or a share: `Res.owned`, §Read
+shares) is local: the thread's read ownership orders every write to them before it
+(`Mem.OwnsRes.ownsR`, `Mem.OwnsR.noRace`), and the frame holds at most read shares of them
+(`Holds.frame_shared`), which the step may read (`FStepIn.readAt_reads`). -/
+theorem loadOwned {T : Type} [Enc T] (hin : ReadsPtr P p (Enc.size T)) :
     ThreadLocal P (Zig.load T a p) := by
   refine intro fun m r rF hh hp hc ho => ⟨?_, fun v m₀ e => ?_⟩
   · refine RunFp.load (T := T) fun b blk o h => ?_
     obtain ⟨hpb, rfl, -⟩ := access_at h
-    exact noRace_owned hc ho (hown b hpb r hp)
+    refine ⟨noRace_of_singleThread hc.noFp.1.single _ _ _ _, ?_⟩
+    rw [Mem.noFp_withFp]; exact ho.ownsR.noRace rfl (hin b hpb r hp)
   · obtain ⟨b, blk, o, h, -, -, rfl⟩ := Proto.load_ok (m := m.noFp) e
     obtain ⟨hpb, rfl, -, hb⟩ := access_at h
-    exact ⟨FStepIn.readAt hc.1 (FHeap.erase_disjoint hh.disj) (hown b hpb r hp) hb
-        (fun hw => absurd hw (by decide)),
+    exact ⟨FStepIn.readAt_reads hc.1 rfl
+        (fun x h1 h2 hF => Heap.inter_ne.mpr ⟨hh.frame_shared (hin b hpb r hp x h1 h2) hF,
+          hh.swap.frame_shared hF (hin b hpb r hp x h1 h2)⟩) hb,
       fun _ _ _ h => by rwa [Mem.heap_readAt] at h⟩
+
+/-- **A read of bytes the resource holds or reads** (`ReadsPtr`) is local, as a typed one
+(`loadOwned`): several holders of a share may read one byte at once. Its access is a read
+(`hk`): `loadBytes` checks no `const` global, so a recorded write kind would be a write to one. -/
+theorem loadBytesOwned (hin : ReadsPtr P p n) (hk : k.isWrite = false := by decide) :
+    ThreadLocal P (Zig.loadBytes p n a k) := by
+  refine intro fun m r rF hh hp hc ho => ⟨?_, fun v m₀ e => ?_⟩
+  · refine RunFp.loadBytes fun b blk o h => ?_
+    obtain ⟨hpb, rfl, -⟩ := access_at h
+    refine ⟨noRace_of_singleThread hc.noFp.1.single _ _ _ _, ?_⟩
+    rw [Mem.noFp_withFp]; exact ho.ownsR.noRace hk (hin b hpb r hp)
+  · obtain ⟨b, blk, o, h, -, -, rfl⟩ := Proto.loadBytes_ok (m := m.noFp) e
+    obtain ⟨hpb, rfl, -, hb⟩ := access_at h
+    exact ⟨FStepIn.readAt_reads hc.1 hk
+        (fun x h1 h2 hF => Heap.inter_ne.mpr ⟨hh.frame_shared (hin b hpb r hp x h1 h2) hF,
+          hh.swap.frame_shared hF (hin b hpb r hp x h1 h2)⟩) hb,
+      fun _ _ _ h => by rwa [Mem.heap_readAt] at h⟩
+
+/-- **An owned read of bytes** (`loadBytes`) is local (`loadBytesOwned`). -/
+theorem loadBytes (hown : OwnsPtr P p n) (hk : k.isWrite = false := by decide) :
+    ThreadLocal P (Zig.loadBytes p n a k) :=
+  loadBytesOwned (ReadsPtr.of_owns hown) hk
+
+/-- **An owned typed load** is local (`loadOwned`: a cell is a byte the resource holds). -/
+theorem load {T : Type} [Enc T] (hown : OwnsPtr P p (Enc.size T)) :
+    ThreadLocal P (Zig.load T a p) :=
+  loadOwned (ReadsPtr.of_owns hown)
 
 /-- **An owned write of bytes** (`storeBytes`) is local. -/
 theorem storeBytes {bs : Array Byte} (hown : OwnsPtr P p bs.size) :
@@ -775,7 +842,7 @@ theorem storeBytes {bs : Array Byte} (hown : OwnsPtr P p bs.size) :
     have h0 := (access_eq h).2.2.2.1
     obtain ⟨hpb, ho', hblk, hb⟩ := access_at h
     subst o
-    refine ⟨(FStepIn.recordAt (m := m.noFp) hc.1 (FHeap.erase_disjoint hh.disj)
+    refine ⟨(FStepIn.recordAt (m := m.noFp) hc.1 (hh.erase_disj_owned)
       (hown b hpb r hp) hb fun _ ⟨blk', h1, h2⟩ => ?_).trans
         (FStepIn.write (m := m.noFp.recordAt b p.off.toNat bs.size k) hblk _ _),
       fun b' x _ h => ?_⟩
@@ -842,15 +909,18 @@ theorem bind {Q : α → FAssn} {c : MemM α} {f : α → MemM β} (hc : ThreadL
       ((f v).run m₁').run.map (Except.map fun p => (p.1, p.2.noFp)) =
         ((f v).run m₁).run.map (Except.map fun p => (p.1, p.2.noFp)) ∧
       ∀ w m₂', (f v).run m₁' = Pure.pure (w, m₂') →
-        FStepIn rF.heap.erase m₁' m₂' ∧ m₁'.RevivesOwned m₂' := by
+        FStepIn rF.owned m₁' m₂' (rF.shared.inter r.shared) ∧ m₁'.RevivesOwned m₂' := by
     intro v m₁' e
     obtain ⟨m₁, e₁, hm⟩ := run_noFp_ok hrun e
     obtain ⟨r₀, hh₀, hq₀, hs₀⟩ := hq m.noFp r rF hh.toNoFp hp hcm.noFp v m₁ e₁
     obtain ⟨hst, hrev⟩ := hloc v m₁' e
     have hh₀' := hh₀.of_noFp_eq hm
     obtain ⟨h1, h1'⟩ := hf v m₁' r₀ rF hh₀' hq₀ (hs₀.fconc.of_noFp hm) (owns_step hh ho hst hrev hh₀')
-    obtain ⟨h0, -⟩ := hf v m₁ r₀ rF hh₀ hq₀ hs₀.fconc (hs₀.1.single.owns _)
-    exact ⟨m₁, e₁, by rw [h1, h0, hm], h1'⟩
+    obtain ⟨h0, -⟩ := hf v m₁ r₀ rF hh₀ hq₀ hs₀.fconc (.of_owns (hs₀.1.single.owns _))
+    refine ⟨m₁, e₁, by rw [h1, h0, hm], fun w m₂' e₂ => ?_⟩
+    obtain ⟨hst₂, hrev₂⟩ := h1' w m₂' e₂
+    exact ⟨hst₂.toShared hh fun _ hl hs =>
+      hh.owned_sub' hh₀' (hh.swap.live_of_owned hl).1 (Res.owned_of_shared hs), hrev₂⟩
   refine ⟨?_, fun w m₂' e => ?_⟩
   · rw [StateT.run_bind, ExceptT.run_bind, StateT.run_bind, ExceptT.run_bind]
     have hr := hrun
@@ -884,6 +954,25 @@ theorem bind {Q : α → FAssn} {c : MemM α} {f : α → MemM β} (hc : ThreadL
     obtain ⟨m₁, -, -, h2⟩ := step v m₁' e1
     obtain ⟨hst2, hrev2⟩ := h2 w m₂' e2
     exact ⟨hst.trans hst2, hrev.trans hst hrev2 hst2⟩
+
+/-- **Sequencing after a step that keeps the memory** (a lift of a `Result`, pointer formation):
+`P` stays for the rest. -/
+theorem bind_keep {c : MemM α} {f : α → MemM β} (hc : ThreadLocal P c)
+    (hk : ∀ m v m₁, c.run m = Pure.pure (v, m₁) → m₁ = m) (hf : ∀ v, ThreadLocal P (f v)) :
+    ThreadLocal P (c >>= f) :=
+  bind (Q := fun _ => P) hc (fun m r rF hh hp hs v m₁ e => by
+    obtain rfl := hk m v m₁ e
+    exact ⟨r, hh, hp, hs⟩) hf
+
+/-- **Sequencing by the step's sequential triple**: a local step with the triple `P c Q`, then a
+step local for `Q` (`bind`, whose premise about the successful runs is the triple's). -/
+theorem bind_of {Q : α → FAssn} {c : MemM α} {f : α → MemM β} (hc : ThreadLocal P c)
+    (ht : FTriple P c Q) (hf : ∀ v, ThreadLocal (Q v) (f v)) : ThreadLocal P (c >>= f) :=
+  bind hc (fun m r rF hh hp hs v m₁ e => by
+    have h := ht m r rF hh hp hs
+    have e' : (c.run m).run = some (.ok (v, m₁)) := e
+    rw [e'] at h
+    exact h) hf
 
 /-- **A read of the blocks**, then a local step. -/
 theorem readBind {g : Mem → Result γ} {f : γ → MemM α} (hg : ∀ m F, g (m.withFp F) = g m)
@@ -926,20 +1015,37 @@ theorem loadBytes_post {p : Ptr} {n a : Nat} {k : AccessKind} :
   refine ⟨r, hh.readAt _ _ _ _ _, sep_lift.mpr ⟨?_, hp⟩, hs.readAt _ _ _ _ _⟩
   simp only [Array.size_extract]; omega
 
-/-- **`@memmove`** of `n` items of `size` bytes between owned bytes. -/
-theorem memmove {size da sa : Nat} {d s : Ptr} {n : BitVec 64}
+/-- **A read of bytes `P` reads** (`ReadsPtr`), then a step local for `P`. -/
+theorem loadBytes_bind {p : Ptr} {n a : Nat} {f : Array Byte → MemM α} (h : ReadsPtr P p n)
+    (hf : ∀ bs, ThreadLocal P (f bs)) : ThreadLocal P (Zig.loadBytes p n a >>= f) :=
+  bind (loadBytesOwned h) loadBytes_post fun bs => lift fun _ => hf bs
+
+/-- **`@memmove`** of `n` items of `size` bytes between owned bytes; the count a `usize` of any
+width (`memmoveOf`). -/
+theorem memmoveOf {size da sa w : Nat} {d s : Ptr} {n : BitVec w}
     (hd : OwnsPtr P d (n.toNat * size)) (hs : OwnsPtr P s (n.toNat * size)) :
-    ThreadLocal P (Zig.memmove size da sa d s n) := by
-  unfold Zig.memmove
+    ThreadLocal P (Zig.memmoveOf size da sa d s n) := by
+  unfold Zig.memmoveOf
   refine ite (fun _ => pure _) fun _ => readBind (fun _ _ => rfl) fun _ =>
     bind (loadBytes hs) loadBytes_post fun bs => lift fun hbs => storeBytes (by rw [hbs]; exact hd)
 
-/-- **`@memcpy`** of `n` items of `size` bytes between owned bytes. -/
+/-- **`@memcpy`** of `n` items of `size` bytes between owned bytes; the counts `usize`s of any
+width (`memcpyOf`). -/
+theorem memcpyOf {size da sa w : Nat} {d s : Ptr} {n n' : BitVec w}
+    (hd : OwnsPtr P d (n.toNat * size)) (hs : OwnsPtr P s (n.toNat * size)) :
+    ThreadLocal P (Zig.memcpyOf size da sa d s n n') := by
+  unfold Zig.memcpyOf
+  exact ite (fun _ => throw _) fun _ => memmoveOf hd hs
+
+/-- `memmoveOf` at 64 bits (`Zig.memmove`). -/
+theorem memmove {size da sa : Nat} {d s : Ptr} {n : BitVec 64}
+    (hd : OwnsPtr P d (n.toNat * size)) (hs : OwnsPtr P s (n.toNat * size)) :
+    ThreadLocal P (Zig.memmove size da sa d s n) := memmoveOf hd hs
+
+/-- `memcpyOf` at 64 bits (`Zig.memcpy`). -/
 theorem memcpy {size da sa : Nat} {d s : Ptr} {n n' : BitVec 64}
     (hd : OwnsPtr P d (n.toNat * size)) (hs : OwnsPtr P s (n.toNat * size)) :
-    ThreadLocal P (Zig.memcpy size da sa d s n n') := by
-  unfold Zig.memcpy
-  exact ite (fun _ => throw _) fun _ => memmove hd hs
+    ThreadLocal P (Zig.memcpy size da sa d s n n') := memcpyOf hd hs
 
 /-- **`@memset`** of `n` items over owned bytes. -/
 theorem memset {δ : Type} [Enc δ] {al : Nat} {p : Ptr} {n : BitVec 64} {v : Option δ}

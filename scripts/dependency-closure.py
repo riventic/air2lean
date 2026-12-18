@@ -52,7 +52,7 @@ MODEL_ROW = re.compile(r'^  (allocModel|threadModel|osModel) "([^"\n]+)" "[A-Z]{
 ZIG_VERSION = re.compile(r'\.v(\d+)_(\d+)_(\d+)\b')
 REVIEW_HELPER = re.compile(r'^private def (\w+)(?: \([^)]*\))? : Array StdReview :=\s*review "[^"]+"\s*(?:<\|\s*)?\[(.*?)\]',
                            re.M | re.S)
-# Zig 0.17.0 names a generic instance `<fn>__func_<n>` (`Air2Lean/Air/Anon.lean` `funcInstances017`).
+# Zig 0.17.1 names a generic instance `<fn>__func_<n>` (`Air2Lean/Air/Anon.lean` `funcInstances017`).
 FUNC_017 = re.compile(r'__func_([0-9])')
 REJECTED_ROW = re.compile(r'symbol := "([^"\n]+)",\s*kind := \.rejected "([^"\n]*)"')
 # `Air2Lean/StdModels.lean`'s `asyncReason symbol reason` (C08 futures).
@@ -155,7 +155,7 @@ def scan(air):
     """References of one AIR function: calls, function values, indirect calls, globals."""
     if not isinstance(air, dict) or not isinstance(air.get('name'), str) or not isinstance(air.get('body'), list):
         raise Invalid('AIR must be an object with a function name and body')
-    if air.get('zig_version') == '0.17.0':
+    if air.get('zig_version') == '0.17.1':
         air = json.loads(FUNC_017.sub(r'__anon_\1', json.dumps(air)))
     types = air.get('types') if isinstance(air.get('types'), list) else []
     insts, calls, values, indirect = {}, [], [], []
@@ -465,6 +465,17 @@ def manifest_closure(path, registry=None, models=None, project=None):
     return out
 
 
+def host_oses(version, base=ROOT):
+    """The OSes of VERSION's hosts in compatibility.json (`aarch64-macos` is darwin); OSES for a
+    version it does not list."""
+    compat = base / 'compatibility.json'
+    hosts = next((v['hosts'] for v in json.loads(compat.read_text(encoding='utf-8'))['zig']['versions']
+                  if v['version'] == version), None) if compat.is_file() else None
+    if hosts is None:
+        return OSES
+    return tuple(os for os in OSES if any(h.split('-')[-1] == {'darwin': 'macos'}.get(os, os) for h in hosts))
+
+
 def golden_sets(example, base=ROOT):
     """Effective golden AIR per (Zig version, host OS), with the check.sh overlay order."""
     versions_file = base / 'examples' / example / 'zig-versions'
@@ -474,9 +485,11 @@ def golden_sets(example, base=ROOT):
         if not any(d.is_dir() for d in dirs):
             continue
         # Hosts without an OS overlay use the shared directories alone (`None`, reported as
-        # 'other'); when every host OS has its overlay, no host uses the shared set alone.
+        # 'other'); when every host OS of the version has its overlay (0.14.1 has no macOS host),
+        # no host uses the shared set alone.
+        oses_of = host_oses(version, base)
         overlaid = [os for os in OSES if (base / 'tests/golden' / version / example / f'air-{os}').is_dir()]
-        oses = ([None] if len(overlaid) < len(OSES) else []) + overlaid
+        oses = ([None] if not set(oses_of) <= set(overlaid) else []) + overlaid
         for os in oses:
             overlay = dirs + ([base / 'tests/golden' / version / example / f'air-{os}'] if os else [])
             functions = {}

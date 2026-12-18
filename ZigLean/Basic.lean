@@ -66,7 +66,7 @@ def Error.nativeStops : Error → Bool
   | .unspecified | .unsupportedTimer => false
 
 /-- The outcome of an op whose illegal-behaviour precondition fails. `safe` (the `_safe` AIR form,
-`add_safe`, `intcast_safe`, 0.17.0's `bit_cast_safe`) carries Sema's check in the op, which fires
+`add_safe`, `intcast_safe`, 0.17.1's `bit_cast_safe`) carries Sema's check in the op, which fires
 with the handler's panic `e`. The plain form has no check in it, and none before it (runtime
 safety off, or a Sema-internal op that cannot fail), so the failure is unchecked illegal
 behaviour: `.illegal` (`docs/illegal-behavior.md` rows 6, 7, 18). -/
@@ -206,7 +206,7 @@ behaviour, `.illegal` (`docs/illegal-behavior.md` rows 7, 8). -/
                   else pure (.ofInt n (Int.fdiv a.toInt b.toInt)))
   else pure (a.udiv b)
 
-/-- `@divCeil` (Zig 0.17.0): the quotient rounded toward positive infinity. Division by zero
+/-- `@divCeil` (Zig 0.17.1): the quotient rounded toward positive infinity. Division by zero
 and `minInt / -1` are illegal, as for `@divFloor`. -/
 @[inline] def divCeil (s : Bool) (a b : BitVec n) : Result (BitVec n) :=
   if b = 0 then throw .illegal
@@ -298,9 +298,12 @@ of two (`shiftRhsTooBig`, which the translator rejects); the `Log2Int` count of 
 width is always in range. -/
 @[inline] def shiftCountOk {m : Nat} (n : Nat) (b : BitVec m) : Bool := b.toNat < n || b.toNat == 0
 
-/-- `<<|` saturates when set bits would be shifted out. -/
+/-- `<<|` saturates when set bits would be shifted out: the clamp of `a * 2 ^ b`
+(`Zig.shlSat_eq_clamp`). A count past the width saturates like the width itself, so the exponent is
+capped at `n`: a count such as `2 ^ 96` would otherwise make the evaluator compute `2 ^ (2 ^ 96)`
+(`Nat.pow exponent is too big`; Q01, `<<|` with a `u97` count). -/
 @[inline] def shlSat {m : Nat} (s : Bool) (a : BitVec n) (b : BitVec m) : BitVec n :=
-  clamp s n (val s a * 2 ^ b.toNat)
+  clamp s n (val s a * 2 ^ Min.min b.toNat n)
 
 @[inline] def shr {m : Nat} (s : Bool) (a : BitVec n) (b : BitVec m) : BitVec n :=
   if s then a.sshiftRight b.toNat else a >>> b.toNat
@@ -410,7 +413,7 @@ that the op checks itself (`.illegal`), as `unwrapPayload`. -/
 
 /-- `@enumFromInt`, `@bitCast` to an enum: `o` is the enum's `ofInt?` of the value (generated per
 enum). An unnamed value of an exhaustive enum is the safety panic `invalidEnumValue` when the op
-checks it (`safe`: `intcast_safe`, 0.17.0's `bit_cast_safe`), else unchecked illegal behaviour,
+checks it (`safe`: `intcast_safe`, 0.17.1's `bit_cast_safe`), else unchecked illegal behaviour,
 `.illegal` (`Error.ifSafe`, `docs/illegal-behavior.md` row 18). -/
 @[inline] def enumOf {α : Type} (o : Option α) (safe : Bool := true) : Result α :=
   match o with

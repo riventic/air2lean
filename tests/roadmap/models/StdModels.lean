@@ -17,7 +17,7 @@ private def allocFns : Array AllocFn :=
   #[.create, .destroy, .alloc, .alignedAlloc, .allocSentinel, .free, .dupe, .remap, .realloc]
 private def threadFns : Array ThreadFn :=
   #[.spawn, .join, .detach, .futexWait, .futexWaitU, .futexWake,
-    .threadFutexWait, .threadFutexWake, .osLock, .osUnlock, .osTryLock,
+    .threadFutexWait, .osLock, .osUnlock, .osTryLock,
     .groupAsync, .groupConcurrent, .groupAwait, .groupCancel,
     .futureAsync, .futureAwait, .futureCancel, .checkCancel]
 
@@ -65,7 +65,7 @@ def main : IO Unit := do
       require (!m.reviewed.isEmpty) s!"{m.symbol}: modelled row without reviewed Zig versions"
       require (m.zigVersions.toList.eraseDups.length == m.zigVersions.size) s!"{m.symbol}: duplicate reviewed version"
       require (m.reviewed.all fun r => r.sha256.length == 64 && !r.file.isEmpty) s!"{m.symbol}: malformed std review"
-    -- A Zig version qualifies exactly when the row has a reviewed std source for it (the 0.17.0
+    -- A Zig version qualifies exactly when the row has a reviewed std source for it (the 0.17.1
     -- audit, docs/std-models.md); an unreviewed release is never qualified.
     for v in ZigVersion.all do
       require (m.qualifies v == m.reviewed.any (·.zigVersion == v))
@@ -87,7 +87,7 @@ def main : IO Unit := do
     -- The page-mapping rows are translated-allocator-only; the other OS rows are active in
     -- every mode (their std callers, `Thread.yield`, are translated in both).
     | .os .mmap | .os .munmap | .os .mremap =>
-      m.allocatorModel == some .translated && m.zigVersions == #[.v0_16_0]
+      m.allocatorModel == some .translated && m.zigVersions == #[.v0_16_0, .v0_17_1]
     | _ => m.allocatorModel.isNone) "allocator-model row scopes"
   require ((allocFn? "mem.Allocator.alloc__anon_3" .translated).isNone) "translated allocator wrappers"
   require (osFn? "posix.mmap" .translated == some .mmap && (osFn? "posix.mmap").isNone) "OS projection"
@@ -111,8 +111,17 @@ def main : IO Unit := do
     "OSF-01 projection"
   -- 0.14.1 has `futex_wait` where 0.15.2 has `futex_4arg`: the same system call, one row each.
   require ((stdModel? "os.linux.futex_wait").map (·.zigVersions) == some #[.v0_14_1] &&
-    (stdModel? "os.linux.futex_4arg").map (·.zigVersions) == some #[.v0_15_2, .v0_16_0, .v0_17_0])
+    (stdModel? "os.linux.futex_4arg").map (·.zigVersions) == some #[.v0_15_2, .v0_16_0, .v0_17_1])
     "futex wait rows per version"
+  -- The wake rows (OSF-02), active in every allocator model: `futex_wake` (0.14.1) and
+  -- `futex_3arg` (0.15.2 on) are the same system call, one row each.
+  require (osFn? "os.linux.futex_3arg" == some .futex3 && osFn? "extern:__ulock_wake" == some .ulockWake &&
+    osFn? "os.linux.futex_wake" (mode := .translated) == some .futexWakeRaw) "OSF-02 projection"
+  require ((stdModel? "os.linux.futex_wake").map (·.zigVersions) == some #[.v0_14_1] &&
+    (stdModel? "os.linux.futex_3arg").map (·.zigVersions) == some #[.v0_15_2, .v0_16_0, .v0_17_1] &&
+    #["os.linux.futex_3arg", "os.linux.futex_wake", "extern:__ulock_wake"].all fun s =>
+      (stdModel? s).bind (·.premise) == some "OSF-02")
+    "futex wake rows per version"
   require ((rejectedThreadFn? "Io.futexWaitTimeout").isSome) "rejection projection"
   require (threadFn? "Thread.detach" == some .detach) "detach projection"
   -- C05: cancelable APIs outside the cancelation model are rejected with their reason; the
@@ -130,7 +139,8 @@ def main : IO Unit := do
   require ((rejectedThreadFn? "Io.Select(union).async__anon_9").isSome) "Select rejection"
   require ((rejectedThreadFn? "Io.concurrent__anon_3").isSome) "Io.concurrent rejection"
   require ((stdModel? "Io.Futurex(u32).await").isNone) "generic prefix is exact"
-  require ((stdModel? "Io.async").map (·.zigVersions) == some #[.v0_16_0]) "futures are 0.16.0 only"
+  require ((stdModel? "Io.async").map (·.zigVersions) == some #[.v0_16_0, .v0_17_1])
+    "futures are 0.16.0 and 0.17.1"
 
   let raw ← get <| Raw.parseFile (← IO.FS.readFile "tests/roadmap/models/client.json")
   let f ← get <| normalize raw
@@ -152,12 +162,15 @@ def main : IO Unit := do
   require (!qualifies "Thread.Futex.wait" .v0_16_0) "Thread.Futex.wait: not qualified for 0.16.0"
   for symbol in #["mem.Allocator.dupe", "mem.Allocator.allocSentinel", "Thread.spawn", "Io.futexWait",
       "Io.Group.await"] do
-    require (qualifies symbol .v0_17_0) s!"{symbol}: audited for 0.17.0"
-  for symbol in #["Thread.Futex.wait", "Thread.Futex.wake"] do
-    require (!qualifies symbol .v0_17_0) s!"{symbol}: not qualified for 0.17.0"
+    require (qualifies symbol .v0_17_1) s!"{symbol}: audited for 0.17.1"
+  require (!qualifies "Thread.Futex.wait" .v0_17_1) "Thread.Futex.wait: not qualified for 0.17.1"
+  -- `Thread.Futex.wake` has no model: it is translated from std down to the OS wake rows
+  -- (OSF-02; audit S6, finding 4).
+  require (stdModel? "Thread.Futex.wake").isNone "Thread.Futex.wake is translated"
   -- An OS row with an environment (`OsFn.env`) checks its signature like any OS row, and every
   -- function that reaches it, and only those, takes the OS environment (`envFunctions`).
   expectError (checkProgram #[caller f "client" "os.linux.clock_gettime"]) "has an incompatible"
+  expectError (checkProgram #[caller f "client" "os.linux.futex_3arg"]) "has an incompatible"
   let clockUser := caller f "clockUser" "os.linux.clock_gettime"
   let clockCaller := caller f "clockCaller" "clockUser"
   let other := caller f "other" "os.linux.sched_yield"
@@ -165,12 +178,13 @@ def main : IO Unit := do
     "envFunctions: the callers of an environment row, transitively"
   require (envFunctions #[other] == #[]) "envFunctions: sched_yield takes no environment"
   -- A rejection row qualifies no version; it is rejected in every version.
-  require (!qualifies "Io.futexWaitTimeout" .v0_17_0 && (rejectedThreadFn? "Io.futexWaitTimeout").isSome)
+  require (!qualifies "Io.futexWaitTimeout" .v0_17_1 && (rejectedThreadFn? "Io.futexWaitTimeout").isSome)
     "a rejection holds in every version"
-  -- C07 detach and the C08 future API are audited for 0.16.0 only.
-  for symbol in #["Thread.detach", "Io.async", "Io.checkCancel"] do
-    require (!qualifies symbol .v0_17_0) s!"{symbol}: not qualified for 0.17.0"
-  expectError (checkProgram #[atVersion .v0_17_0 (caller f "client" "Thread.Futex.wait")])
+  -- C07 detach is audited for 0.16.0 only; the C08 future API for 0.16.0 and 0.17.1.
+  require (!qualifies "Thread.detach" .v0_17_1) "Thread.detach: not qualified for 0.17.1"
+  for symbol in #["Io.async", "Io.Future.await", "Io.Future.cancel", "Io.checkCancel"] do
+    require (qualifies symbol .v0_17_1 && !qualifies symbol .v0_15_2) s!"{symbol}: 0.16.0 and 0.17.1"
+  expectError (checkProgram #[atVersion .v0_17_1 (caller f "client" "Thread.Futex.wait")])
     "Thread.Futex.wait qualified Zig 0.14.1, 0.15.2"
   expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "mem.Allocator.realloc__anon_1")])
     "mem.Allocator.realloc qualified Zig 0.16.0"
@@ -178,7 +192,7 @@ def main : IO Unit := do
     "Thread.detach qualified Zig 0.16.0"
   expectError (checkProgram #[caller f "client" "Thread.detach"]) "has an incompatible Thread/void signature"
   expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "Io.Future(u8).await")])
-    "Io.Future.await qualified Zig 0.16.0"
+    "Io.Future.await qualified Zig 0.16.0, 0.17.1"
   expectError (checkProgram #[caller f "client" "Io.concurrent__anon_1"])
     "Io.concurrent is not a qualified async API"
   -- An empty review list qualifies nothing (it never means "every audited version").

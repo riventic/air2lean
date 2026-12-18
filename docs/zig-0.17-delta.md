@@ -21,15 +21,15 @@ Universe: 214 → 224 tags (16 added, 6 removed). Renames appear as remove + add
 | `bitcast` (`@intFromPtr`, pointer compares) | `int_from_ptr` (314) | Result always `usize`. Also emitted by Sema for `==` on slices/pointers (Sema.zig 15110). | exporter, translator | Z1, Z3 |
 | `bitcast` (error sets) | `error_cast` (319), `error_from_int` (324), `int_from_error` (329) | Split out of `bitcast`. | exporter; translator (`Check` error-storage rules keyed on `.bitcast`) | Z1, Z3 |
 | `bitcast` (enum → tagged union) | `union_from_enum` (334) | Enum → tagged union with only void payloads. Was already outside the subset as an aggregate bitcast. | exporter (stays rejected) | Z1, Z3 |
-| (array → vector coercion) | `array_to_vector` (760) | New explicit tag. Vector bitcasts were already rejected. | exporter (stays rejected) | Z1, Z3 |
+| (array → vector coercion) | `array_to_vector` (760) | New explicit tag: `[n]T` (sentinel or not) → `@Vector(n, T)`, lane `i` = item `i`, the sentinel dropped. | exporter, translator (`Op.arrayToVector`; `tests/roadmap/zig017/tovec`, native differential) | Z1, Z3 |
 | `intcast` (598), `intcast_safe` (604) | `int_cast` (644), `int_cast_safe` (650) | Rename only, same `ty_op` and safety checks. `@enumFromInt` still lowers here (Sema.zig 7974/7976). | exporter, translator (Normalize string) | Z1, Z3 |
 | `struct_field_val` (657) | `agg_field_val` (702) | Rename only, same `ty_pl` + `StructField` payload. | exporter (explicit arm), translator (Normalize; `Canon` maps field-ptr loads to `"struct_field_val"`) | Z1, Z3 |
 | `bool_and` (543), `bool_or` (546) | removed | Sema safety conditions now use `bit_and`/`bit_or` on `bool` operands (Sema.zig 4181, 14472, 14485, 21681). | translator: `.bit .and/.or` must type-check and emit on `bool`; `.boolAnd/.boolOr` stay for ≤0.16 | Z3 |
 | — | `div_ceil` (150), `div_ceil_optimized` (152) | `@divCeil`, `bin_op`, see (c). | exporter, translator, ZigLean semantics | Z1, Z3 |
 | — | `spirv_runtime_array_len` (985) | SPIR-V only; unreachable on supported targets. | none (stays rejected) | Z1 |
-| `splat` (731) | `splat` (786) | Result may now be an array, including a sentinel array, not only a vector. | translator (`Check` must reject or model array splat) | Z3 |
+| `splat` (731) | `splat` (786) | Result may now be an array, including a sentinel array, not only a vector. | translator: an array splat is `Vector.replicate len a`, then the sentinel of a sentinel array (the type's `sentinel_value`; rejected without it) | Z3 |
 
-Inventory dispositions for 0.17.0 with the ported exporter (Z1, `zig-patch/0.17.0/TAGS.md`):
+Inventory dispositions for 0.17.0 with the ported exporter (Z1, `zig-patch/0.17.1/TAGS.md`):
 the 14 added tags the exporter decodes (`agg_field_val`, `array_to_vector`, `bit_cast`,
 `bit_cast_safe`, `div_ceil`, `error_cast`, `error_from_int`, `int_cast`, `int_cast_safe`,
 `int_from_error`, `int_from_ptr`, `ptr_cast`, `ptr_from_int`, `union_from_enum`) are
@@ -65,7 +65,7 @@ authority.
 - `@intFromEnum`/`@enumFromInt`, `std.fmt.bufPrint`/`allocPrint` and `std.builtin` still
   compile but are deprecated. `Type`/`Value`/`Zcu`/`InternPool` removed no other pub function the
   exporter calls.
-- Found by the build (done, `zig-patch/0.17.0/TAGS.md`): `Value.fmtValue`/`Type.fmt` take a
+- Found by the build (done, `zig-patch/0.17.1/TAGS.md`): `Value.fmtValue`/`Type.fmt` take a
   `*Zcu`; `Type.containerTypeName` returns `{ name, fqn }`; `std.lang.Optimize` tags are
   `debug`/`safe`/`fast`/`small` (`profile.build_mode` keeps the `-O` names); `build.zig` needs
   `-Dversion-string` on a tarball tree; `&v[i]` is a `ptr_cast` to a lane pointer whose lane is
@@ -93,7 +93,7 @@ authority.
 |---|---|---|---|---|
 | `@divCeil(a, b)` | `zirDivCeil` (Sema.zig 14263) emits `div_ceil` (`div_ceil_optimized` in `@setFloatMode(.optimized)`) on the peer-resolved type (14325). Ints and floats (ceil(a/b)); vectors allowed. | `addDivIntOverflowSafety` (signed `minInt / -1` → `integer_overflow`) and `addDivByZeroSafety` (`divide_by_zero`) precede the op (14320–14323), as for `@divFloor`. LLVM computes signed results as `sdiv`/`srem` plus an adjustment (`codegen/llvm/FuncGen.zig` 3584) and float results as `div` then `ceil`. | New Op (`div .divCeil`) in Normalize/Emit and ZigLean: round toward +∞. Integer `div_ceil` cannot overflow except at `minInt/-1`, which Sema guards. | Z1, Z3 |
 | `@backingInt(x)` | `zirBackingInt` (9502). Enum → `bit_cast` to the backing int (9557). A tagged union first lowers through `unionToTag` (`get_union_tag`). A packed struct/union with an explicit backing int → `bit_cast`. Comptime values fold. | none | Same AIR as `@intFromEnum` (still accepted, deprecated, 7919: `bit_cast`). Today's `.bitcast` enum → int path covers it once the tag is mapped. | Z3 |
-| `@fromBackingInt(i)` | `zirFromBackingInt` (9586). The operand is coerced to the backing int, then `bit_cast_safe` (safety on, 9633) or `bit_cast` (9635). The destination may be an enum or an explicit-backed packed struct/union. | `bit_cast_safe` checks the named-tag condition only for an exhaustive enum destination (Legalize `safeBitcastBlockPayload`, `Air/Legalize.zig` 2163–2216, returns plain `bit_cast` otherwise). Undefined input to an exhaustive enum is illegal behaviour. | New in AIR: an int → enum `bit_cast_safe` (0.16 used `intcast_safe` via `@enumFromInt`, which still exists and still emits `int_cast_safe`, 7974). Translator: `bit_cast_safe` to an exhaustive enum = bits + `isNamedEnum` check → `invalidEnumValue` (`.panic`), the same contract as `intcast_safe` today (`Emit.lean` 831). | Z3 |
+| `@fromBackingInt(i)` | `zirFromBackingInt` (9586). The operand is coerced to the backing int, then `bit_cast_safe` (safety on, 9633) or `bit_cast` (9635). The destination may be an enum or an explicit-backed packed struct/union. | `bit_cast_safe` checks the named-tag condition only for an exhaustive enum destination (Legalize `safeBitcastBlockPayload`, `Air/Legalize.zig` 2163–2216, returns plain `bit_cast` otherwise). Undefined input to an exhaustive enum is illegal behaviour. | New in AIR: an int → enum `bit_cast_safe` (0.16 used `intcast_safe` via `@enumFromInt`, which still exists and still emits `int_cast_safe`, 7974). Translator: `bit_cast_safe` to an exhaustive enum = bits + `isNamedEnum` check → `invalidEnumValue` (`.panic`), the same contract as `intcast_safe` today (`Emit.lean` 831). A packed union constant with an explicit backing integer is printed `@fromBackingInt(k)` (`print_value.zig`, `bitpack`, `.explicit`); `Json.lean`'s `parsePackedUnionLit` reads it (`tests/roadmap/packed-casts/packed_const016.zig`). | Z3 |
 | `@bitCast` to an enum (new) | `zirBitcast` (9403) emits `bit_cast_safe` when safety is on and `bit_cast` otherwise (9495–9499). **This is for every runtime `@bitCast`, not only enum destinations.** | Same enum check as above. For non-enum destinations `bit_cast_safe` behaves as `bit_cast` (Legalize 2171–2176). | **Every runtime `@bitCast` in ReleaseSafe goldens becomes `bit_cast_safe`**: `floatconv` 32/35, `layout` 70–151 and std code. Z3 must accept `bit_cast_safe` for all `bit_cast` shapes and add the enum check only for exhaustive enum results. | Z3, Z5 |
 | `@SpirvType` | SPIR-V targets only (compile error otherwise). | — | none | — |
 
@@ -217,7 +217,8 @@ Diffed `lib/std/{mem/Allocator,Thread,Io,Io/RwLock,Io/Semaphore,atomic,time,arra
   - New `div_ceil` op.
   - `bit_and`/`bit_or` on `bool`.
   - `Canon.forwardReadOnlyCopies` keyed on `ptr_cast`.
-  - Reject array `splat`, `union_from_enum`, `array_to_vector`, `noreturn`-tagged enums.
+  - Array `splat` (sentinel arrays rejected); `array_to_vector` (lane-wise, a sentinel dropped);
+    reject `union_from_enum`, `noreturn`-tagged enums.
   - Panic policy for `loadUninstantiableType`/`unexpectedErrorCode`.
 - **Z4 bitcast semantics:**
   - Version-gated logical bitcast: LSB-first concatenation, dense, endian-agnostic, for
@@ -240,3 +241,24 @@ Diffed `lib/std/{mem/Allocator,Thread,Io,Io/RwLock,Io/Semaphore,atomic,time,arra
   - `i0` byte-permutation probe gated to ≤0.16.
   - Run the `qualification/0.17.0.json` obligations: 7 reviews, 5 probes, 19 translations, 19
     proof sets.
+
+## 0.17.0 → 0.17.1
+
+0.17.1 replaces 0.17.0. This section compares the tarballs `zig-0.17.0.tar.xz`
+(sha256 `b6c7f172…8abd`) and `zig-0.17.1.tar.xz` (sha256 `1e89bf06…`). It covers the files that
+`qualification/0.17.1.json` selects, plus compiler_rt. The AIR universes are unchanged: tags,
+intern keys, types and pointer bases. Every committed 0.17.1 AIR file is a fresh 0.17.1 export
+(`scripts/fixture-exports.py`). Against 0.17.0 the exports differ only in the numbering of
+generic instances (`__func_N`, `__enum_N`), with one exception: `@shrExact` (below).
+
+| Change | Source (0.17.1) | Effect on the model |
+| --- | --- | --- |
+| With safety on, `@shrExact` lowers to `shr` and the exactness check. Without safety it still lowers to `shr_exact`. | `Sema.zirShr` | This fixes our draft [shr-exact-check-poison](upstream/shr-exact-check-poison.md). `runtime_tags.shrExact` turns safety off, so the fixture still emits `shr_exact`. |
+| `fma`/`fmaq`/`fmaf` fixes: a far smaller addend returns `z`, a zero high sum returns the scaled low part, `add_and_denorm`'s condition is negated, and `fmaf` corrects the `f32` midpoint. | `lib/compiler_rt/fma.zig` | Version-keyed: `Float.fmaRt017` (docs/floats.md §Per-version differences). |
+| The op files register their long-double C names only when `compiler_rt.have_c_longdouble` holds. | `lib/compiler_rt/*.zig` | The compiler_rt stub of the diff harness (`scripts/diff.sh`) defines it. |
+| A vector's ABI size with hard-float or integer lanes is `ceilPow2` of its bytes, then rounded up to its alignment. 0.17.0 used the bytes rounded up to the alignment. The two differ only where the alignment is capped below `ceilPow2`: on ARM, AArch64 and s390x, at the stack alignment. | `Type.abiSize` | `checkMemTy` compares the model's size and alignment with the exporter's. The model's alignment for a vector over 16 bytes is uncapped (`Zig.vecLayout`), so on aarch64 such a vector in memory is rejected on every version. |
+| A pointer's alignment comes from `std.zig.target.intAlignment` (it was `ptrBitWidth / 8` with an eZ80 case). | `Type.ptrAbiAlignment` | The value is the same on the modelled 64-bit and 32-bit targets. The ABI probes pass. |
+| Peer type resolution takes types as well as instructions, and array concatenation and coercion now include the sentinel element. A runtime `break` out of an inline block targets the enclosing runtime block. | `Sema` (`resolvePeerTypes`, `zirArrayCat`, `coerceArrayLike`, `coerceTupleToArray`, `ensurePostHoc`) | These are compiler bug fixes and add no new AIR form. A sentinel element arrives as an ordinary aggregate element. |
+| Union-capture and sentinel loop fixes, and `@syntheticField` spellings. | `InternPool` | Compiler internals, with no AIR change. |
+| The LLVM struct kind (`packed` vs `normal`) is chosen by one helper, `Object.structType`. Also: weak exports over an alias, and parameter iteration with an `sret` or error-trace slot. | `codegen/llvm.zig` | Native code only. Zig's ABI layout (`Type.zig`) decides memory, and the ABI probes and native observations were re-run with stock 0.17.1. |
+| `Io.Event.waitTimeout` loops until the deadline instead of returning `error.Timeout` on a spurious wakeup. A failing file write rejects a non-empty header. | `lib/std/Io.zig` | Translated std code. `Io.futexWaitTimeout` and `Io.Clock.now` keep their timed model (STD-10). |

@@ -50,6 +50,38 @@ theorem memsetUndef_total (n : BitVec 64) (bs : Array Byte) (h : n.toNat = bs.si
       (fun _ => up (regionIn p A S K 1 (Array.replicate n.toNat .undef))) := by
   fsym
 
+/-- The same at the region's alignment (the `@memset` of a `free` of `[]align(8) u8`): the rule for
+any alignment (`memsetRegion`) leaves `memsetBytes n none`, which is the undefined bytes
+(`memsetBytes_undef`). -/
+theorem memsetUndef_aligned (n : BitVec 64) (bs : Array Byte) (h : n.toNat = bs.size) :
+    FTotalTriple (up (regionIn p A S K 8 bs)) (Zig.memset (α := BitVec 8) 8 p n none)
+      (fun _ => up (regionIn p A S K 8 (Array.replicate n.toNat .undef))) := by
+  fsym
+
+/-- Undefined items of a wider type: `n` items of 4 bytes. -/
+theorem memsetUndef_words (n : BitVec 64) (bs : Array Byte) (h : n.toNat * 4 = bs.size) :
+    FTotalTriple (up (regionIn p A S K 4 bs)) (Zig.memset (α := BitVec 32) 4 p n none)
+      (fun _ => up (regionIn p A S K 4 (Array.replicate (n.toNat * 4) .undef))) := by
+  fsym
+
+/-- Undefined items of any lawful type. -/
+theorem memsetUndef_items {T : Type} [Enc T] [LawfulEnc T] (n : BitVec 64) (bs : Array Byte)
+    (h : n.toNat * Enc.size T = bs.size) :
+    FTotalTriple (up (regionIn p A S K (Enc.align T) bs))
+      (Zig.memset (α := T) (Enc.align T) p n none)
+      (fun _ => up (regionIn p A S K (Enc.align T) (Array.replicate (n.toNat * Enc.size T) .undef))) := by
+  fsym
+
+/-- An aligned undefined memset, then a store into the undefined bytes and its read-back. -/
+theorem memsetUndef_store (bs : Array Byte) (h : bs.size = 8) (w : BitVec 32) :
+    FTotalTriple (up (regionIn p A S K 4 bs))
+      (do Zig.memset (α := BitVec 32) 4 p 2 none
+          Zig.store 4 (p.elem 4 1) w
+          Zig.load (BitVec 32) 4 (p.elem 4 1))
+      (fun r => ⟪r = w⟫ ⋆ up (regionIn p A S K 4
+        (writeBytes (Array.replicate 8 .undef) 4 (Enc.encode w)))) := by
+  fsym
+
 /-- Defined bytes written by memset are readable as their original value. -/
 theorem memset_read (bs : Array Byte) (h : bs.size = 4) (v : BitVec 8) :
     FTotalTriple (up (regionIn p A S K 1 bs))
@@ -66,6 +98,40 @@ theorem memset_word_reads (bs : Array Byte) (h : bs.size = 6) (v : BitVec 16) :
         let y ← Zig.load (BitVec 16) 2 (p.add 2)
         pure (x, y))
       (fun r => ⟪r = (v, v)⟫ ⋆ up (regionIn p A S K 2 (memsetBytes 3 (some v)))) := by
+  fsym
+
+/-- A read of a memset's byte past a store to another byte (`extract_writeBytes_other`). -/
+theorem read_unwritten (v w : BitVec 8) :
+    FTotalTriple
+      (up (regionIn p A S K 1 (writeBytes (memsetBytes 8 (some v)) 7 (Enc.encode w))))
+      (Zig.load (BitVec 8) 1 (p.elem 1 0#64))
+      (fun r => ⟪r = v⟫ ⋆
+        up (regionIn p A S K 1 (writeBytes (memsetBytes 8 (some v)) 7 (Enc.encode w)))) := by
+  fsym
+
+/-- A word item of a memset past a store to another item (`extract_memsetBytes_item`). -/
+theorem read_unwritten_word (v w : BitVec 16) :
+    FTotalTriple
+      (up (regionIn p A S K 2 (writeBytes (memsetBytes 4 (some v)) 6 (Enc.encode w))))
+      (Zig.load (BitVec 16) 2 (p.add 2))
+      (fun r => ⟪r = v⟫ ⋆
+        up (regionIn p A S K 2 (writeBytes (memsetBytes 4 (some v)) 6 (Enc.encode w)))) := by
+  fsym
+
+/-- A kept prefix of one byte (`replicate 1`, not a singleton, until it is decoded). -/
+theorem read_kept_one (v w : BitVec 8) (bs : Array Byte) (hs : bs.size = 8)
+    (hk : keepsPrefix (memsetBytes 1 (some v)) bs) :
+    FTotalTriple (up (regionIn p A S K 1 (writeBytes bs 7 (Enc.encode w))))
+      (Zig.load (BitVec 8) 1 (p.elem 1 0#64))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K 1 (writeBytes bs 7 (Enc.encode w)))) := by
+  fsym
+
+/-- A read of a reallocation's kept prefix, past a store to a byte after it (`keptExtract`). -/
+theorem read_kept (v w : BitVec 8) (bs : Array Byte) (hs : bs.size = 8)
+    (hk : keepsPrefix (memsetBytes 4 (some v)) bs) :
+    FTotalTriple (up (regionIn p A S K 1 (writeBytes bs 7 (Enc.encode w))))
+      (Zig.load (BitVec 8) 1 (p.elem 1 3#64))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K 1 (writeBytes bs 7 (Enc.encode w)))) := by
   fsym
 
 /-- A whole region copied onto a separate one of the same size. -/
@@ -106,7 +172,63 @@ theorem aliasCheck_pre (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.s
   unfold aliasCheck
   fsym
 
+/-- **The aliasing check and the copy from owned bytes of any kind** (a `[]const u8` argument,
+which may be a constant global's bytes; `std.Io.Writer.write`'s copy into its buffer): the
+address of owned bytes (`AddrOf.bytesAt`), their distance from a separately owned region
+(`MemFacts.bytes_region_apart`) and the copy (`memcpyBytes`). -/
+theorem aliasCheck_bytes (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.size)
+    (h2 : n.toNat = bs.size) (hpos : 0 < n.toNat) :
+    FTotalTriple (up (regionIn p A S K 1 bd) ⋆ up (bytesAt q A' S' K' bs))
+      (do aliasCheck p q n; Zig.memcpy 1 1 1 p q n n)
+      (fun _ => up (regionIn p A S K 1 bs) ⋆ up (bytesAt q A' S' K' bs)) := by
+  unfold aliasCheck
+  fsym
+
+/-- The same between two owned byte ranges (`MemFacts.bytes_apart`). -/
+theorem aliasCheck_bytes_bytes (n : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.size)
+    (h2 : n.toNat = bs.size) (hpos : 0 < n.toNat) :
+    FTotalTriple (up (bytesAt p A S K bd) ⋆ up (bytesAt q A' S' K' bs)) (aliasCheck p q n)
+      (fun _ => up (bytesAt p A S K bd) ⋆ up (bytesAt q A' S' K' bs)) := by
+  unfold aliasCheck
+  fsym
+
+section Total
+
+attribute [local fsym_facts] MemFacts.bytes_region_total
+
+/-- **The checked sum of two separately owned sizes** (`Io.Writer.write`'s `end + bytes.len`, a
+region's size and owned bytes' of any kind) does not overflow: they hold at most `2 ^ 63` bytes
+together (`MemFacts.bytes_region_total`, opt-in). -/
+theorem total_add (n k : BitVec 64) (bd bs : Array Byte) (h1 : n.toNat = bd.size)
+    (h2 : k.toNat = bs.size) :
+    FTotalTriple (up (regionIn p A S K 1 bd) ⋆ up (bytesAt q A' S' K' bs))
+      (StateT.lift (Zig.add false n k) : MemM (BitVec 64))
+      (fun r => ⟪r.toNat = bd.size + bs.size⟫ ⋆ up (regionIn p A S K 1 bd) ⋆
+        up (bytesAt q A' S' K' bs)) := by
+  fsym
+
+end Total
+
 set_option linter.unusedVariables false
+
+/-- Rejected: the sum of a region's size and another number may overflow. -/
+example (n k : BitVec 64) (bd : Array Byte) (h1 : n.toNat = bd.size) : True := by
+  fail_if_success
+    have : FTotalTriple (up (regionIn p A S K 1 bd) ⋆ up (bytesAt q A' S' K' #[]))
+        (StateT.lift (Zig.add false n k) : MemM (BitVec 64))
+        (fun r => ⟪r.toNat = bd.size + k.toNat⟫ ⋆ up (regionIn p A S K 1 bd) ⋆
+          up (bytesAt q A' S' K' #[])) := by
+      fsym
+  trivial
+
+/-- Rejected: owned bytes checked against themselves overlap, so the panic is reachable. -/
+example (n : BitVec 64) (bs : Array Byte) (h1 : n.toNat = bs.size) (hpos : 0 < n.toNat) : True := by
+  fail_if_success
+    have : FTotalTriple (up (bytesAt q A' S' K' bs)) (aliasCheck q q n)
+        (fun _ => up (bytesAt q A' S' K' bs)) := by
+      unfold aliasCheck
+      fsym
+  trivial
 
 /-- Rejected: a region checked against itself overlaps, so the panic is reachable (the facts of
 a pair are about two separately owned atoms). -/
@@ -195,5 +317,118 @@ theorem free_large_sized (r u : Ptr) (b : BlockId) (sz ei : BitVec 64) (nxt : Op
         up (regionIn r A S K 8 c2) ⋆ up (regionIn u A S K 8 c3) ⋆ up (regionIn (q.add 24) A S K 8 c4) ⋆
         up (regionIn (r.add 24) A S K 8 c5) ⋆ up (regionIn (u.add 24) A S K 8 c6)) := by
   fsym [giveBackN_spec]
+
+/-- A grant behind a definition: a token that names its size, and its bytes. -/
+def TokGrant (T : Nat → FAssn) (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) : FAssn :=
+  T bs.size ⋆ up (regionIn p A S K 1 bs)
+
+/-- **A token does not fix the bytes of the region whose size it names** (`abstractMeasures`):
+the state's token `T old.size` names an array of the grant's size, not the bytes its region holds
+(`cur`, as after a write). The rule's bytes behind `TokGrant` come from the region, carved at the
+token's size, and the token matches up to arithmetic. -/
+theorem hidden_bytes_from_region (T : Nat → FAssn) (s : Slice) (old cur : Array Byte) (n : Nat)
+    (c : MemM Unit) (hn : s.len.toNat = n) (hold : old.size = n) (hcur : cur.size = n)
+    (rule : ∀ bs : Array Byte, s.len.toNat = bs.size →
+      FTotalTriple (TokGrant T s.ptr A S K bs) c (fun _ => TokGrant T s.ptr A S K bs)) :
+    FTotalTriple (T old.size ⋆ up (regionIn s.ptr A S K 1 cur)) c
+      (fun _ => TokGrant T s.ptr A S K cur) := by
+  fsym [rule]
+
+/-- The same without a size premise of the rule: the token alone defers the bytes. -/
+theorem hidden_bytes_no_premise (T : Nat → FAssn) (p : Ptr) (old cur : Array Byte) (n : Nat)
+    (c : MemM Unit) (hold : old.size = n) (hcur : cur.size = n)
+    (rule : ∀ bs : Array Byte,
+      FTotalTriple (TokGrant T p A S K bs) c (fun _ => TokGrant T p A S K bs)) :
+    FTotalTriple (T old.size ⋆ up (regionIn p A S K 1 cur)) c
+      (fun _ => TokGrant T p A S K cur) := by
+  fsym [rule]
+
+/-- A grant whose token names its size in a field of an argument, as a ledger fragment keys a
+grant by `(p, bs.size, …)`. -/
+def TupGrant (T : Ptr × Nat → FAssn) (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) :
+    FAssn :=
+  T (p, bs.size) ⋆ up (regionIn p A S K 1 bs)
+
+/-- The same with the size in a tuple that the token takes. -/
+theorem hidden_bytes_in_tuple (T : Ptr × Nat → FAssn) (p : Ptr) (old cur : Array Byte) (n : Nat)
+    (c : MemM Unit) (hold : old.size = n) (hcur : cur.size = n)
+    (rule : ∀ bs : Array Byte,
+      FTotalTriple (TupGrant T p A S K bs) c (fun _ => TupGrant T p A S K bs)) :
+    FTotalTriple (T (p, old.size) ⋆ up (regionIn p A S K 1 cur)) c
+      (fun _ => TupGrant T p A S K cur) := by
+  fsym [rule]
+
+/-- A grant's key, a structure with the size as a field. -/
+structure GrantKey where
+  ptr : Ptr
+  len : Nat
+
+/-- A grant whose token takes a structure with its size as a field. -/
+def KeyGrant (T : GrantKey → FAssn) (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) :
+    FAssn :=
+  T ⟨p, bs.size⟩ ⋆ up (regionIn p A S K 1 bs)
+
+/-- The same with the size in a field of a structure that the token takes. -/
+theorem hidden_bytes_in_field (T : GrantKey → FAssn) (p : Ptr) (old cur : Array Byte) (n : Nat)
+    (c : MemM Unit) (hold : old.size = n) (hcur : cur.size = n)
+    (rule : ∀ bs : Array Byte,
+      FTotalTriple (KeyGrant T p A S K bs) c (fun _ => KeyGrant T p A S K bs)) :
+    FTotalTriple (T ⟨p, old.size⟩ ⋆ up (regionIn p A S K 1 cur)) c
+      (fun _ => KeyGrant T p A S K cur) := by
+  fsym [rule]
+
+/-- A grant whose token names its size under arithmetic (a header's length). -/
+def HdrGrant (T : Nat → FAssn) (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) : FAssn :=
+  T (bs.size + 8) ⋆ up (regionIn p A S K 1 bs)
+
+/-- The same with the size under arithmetic, not a constructor. -/
+theorem hidden_bytes_in_sum (T : Nat → FAssn) (p : Ptr) (old cur : Array Byte) (n : Nat)
+    (c : MemM Unit) (hold : old.size = n) (hcur : cur.size = n)
+    (rule : ∀ bs : Array Byte,
+      FTotalTriple (HdrGrant T p A S K bs) c (fun _ => HdrGrant T p A S K bs)) :
+    FTotalTriple (T (old.size + 8) ⋆ up (regionIn p A S K 1 cur)) c
+      (fun _ => HdrGrant T p A S K cur) := by
+  fsym [rule]
+
+/-- Two grants under one token: the first one's bytes a size the rule demands (the token waits
+for them), the second one's named by the token alone. -/
+def TwoGrant (T : Nat → Nat → FAssn) (p q : Ptr) (A S : Nat) (K : BlockKind) (bs cs : Array Byte) :
+    FAssn :=
+  T bs.size cs.size ⋆ (up (regionIn p A S K 1 bs) ⋆ up (regionIn q A S K 1 cs))
+
+/-- The token that waits for demanded bytes does not fix the other grant's bytes either. -/
+theorem hidden_bytes_waiting (T : Nat → Nat → FAssn) (p q : Ptr) (b0 old cur : Array Byte)
+    (n m : Nat) (c : MemM Unit) (hb0 : b0.size = n) (hold : old.size = m) (hcur : cur.size = m)
+    (rule : ∀ bs cs : Array Byte, bs.size = n →
+      FTotalTriple (TwoGrant T p q A S K bs cs) c (fun _ => TwoGrant T p q A S K bs cs)) :
+    FTotalTriple (T b0.size old.size ⋆ (up (regionIn p A S K 1 b0) ⋆ up (regionIn q A S K 1 cur))) c
+      (fun _ => TwoGrant T p q A S K b0 cur) := by
+  fsym [rule]
+
+/-- A measure of an unknown that nothing else determines: the final match still takes the
+state's array (any array of that size is a witness). -/
+theorem measure_only (T : Nat → FAssn) (old : Array Byte) (c : MemM Unit)
+    (rule : ∀ bs : Array Byte, FTotalTriple (T bs.size) c (fun _ => T bs.size)) :
+    FTotalTriple (T old.size) c (fun _ => T old.size) := by
+  fsym [rule]
+
+/-- A store and a load through a literal pointer (generated code's address of a global's item,
+evaluated) into a region of the state: the walk restates the pointer from the region's
+(`rebaseLitPtr?`). -/
+theorem literal_store_load (bs : Array Byte) (hs : bs.size = 4) (x : BitVec 8) :
+    FTotalTriple (up (regionIn ((⟨some 0, 0⟩ : Ptr).add 12) A 16 .global 1 bs))
+      (do Zig.store 1 (⟨some 0, 15⟩ : Ptr) x; Zig.load (BitVec 8) 1 (⟨some 0, 15⟩ : Ptr))
+      (fun r => ⟪r = x⟫ ⋆ FAssn.ex fun t : Array Byte =>
+        up (regionIn ((⟨some 0, 0⟩ : Ptr).add 12) A 16 .global 1 t)) := by
+  fsym
+
+/-- The same into a region that starts at an offset of a pointer the facts place. -/
+theorem literal_store_offset (p : Ptr) (hb : p.block = some 0) (ho : p.off = 0)
+    (bs cs : Array Byte) (hs : bs.size = 16) (hc : cs.size = 4) (x : BitVec 8) :
+    FTotalTriple (up (regionIn (p.add (bs.extract 0 12).size) A 16 .global 1 cs))
+      (Zig.store 1 (⟨some 0, 15⟩ : Ptr) x)
+      (fun _ => up (regionIn (p.add (bs.extract 0 12).size) A 16 .global 1
+        (writeBytes cs 3 (Enc.encode x)))) := by
+  fsym
 
 end SepAuto.Region

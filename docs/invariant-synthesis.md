@@ -1,7 +1,8 @@
 # Invariant synthesis (P09)
 
-Status: design, approved as part of the end state by the maintainer on 2026-10-14. Nothing here is
-implemented yet. Register entry: `assurance/register/P09.md`. Spike:
+Status: design, approved as part of the end state by the maintainer on 2026-10-14. The first
+generator slice (counted loops, stage S2) is implemented: see "Implemented: counted loops" below.
+Register entry: `assurance/register/P09.md`. Spike:
 `tests/roadmap/invariant-synthesis/Vacuity.lean` (kernel-checked, not in CI).
 
 ## Goal
@@ -33,11 +34,12 @@ Measured on `origin/main` at `d77a7b768`. "Lemmas" counts `theorem`/`lemma` decl
 | Arena `tests/roadmap/alloc-arena/AllocArena/Core.lean` | 2769 | 95 | 68 | 11 tactic + 1 command | invariant `own`/`OV`, ghost updates `free_last_upd` …, hand `CTriple` walks inside macros |
 | Arena `AllocArena/Reset.lean` | 668 | 23 | 8 | 0 | chain split/join, coverage and release lemmas |
 | Arena `ArenaSpec.lean`, `ArenaSpecFixed.lean`, `ArenaSpecMacos.lean` | 328 / 214 / 211 | 13 / 12 / 12 | 7 each | 0 | loop invariants `Inv9`, `Inv19`, `Lists9` by hand; `count_loop` by hand induction |
-| Lists `Proofs/Lists/Linked.lean` | 269 | 15 | 7 | 0 | `revInv`, `sumInv` and their `*_step`/`*_loop` lemmas by hand |
-| Lists `Proofs/Lists/Alloc.lean` | 377 | 22 | 11 | 0 | `freeInv`, `freePost`, `freeAll_loop` by hand |
+| Lists `Proofs/Lists/Linked.lean` | 269 | 15 | 7 | 0 | `revInv`, `sumInv` and their `*_step`/`*_loop` lemmas by hand (measured at S0; since S2d the loop invariants are generated, `Proofs/Lists/OpenInv.lean`, and since 2026-11-24 `sum_exact`'s too: the credit-mode invariant) |
+| Lists `Proofs/Lists/Alloc.lean` | 377 | 22 | 11 | 0 | `freeInv`, `freePost`, `freeAll_loop` by hand (measured at S0; since 2026-11-24 the loop invariant is generated from `destroy`'s contract, `Proofs/Lists/AllocInv.lean`, and `freeAll_exact`'s too: the credit-mode invariant) |
 
-Of the 95 arena lemmas, 11 are declared by the `arena_spec_statements` command. The 12 macros are
-the `legacy-to-retire` entries of `assurance/proof-framework.json` for `AllocArena.Core`.
+Of the 95 arena lemmas, 11 are declared by the `arena_spec_statements` command. At that measurement the 12 macros
+were the `legacy-to-retire` entries of `assurance/proof-framework.json` for `AllocArena.Core`;
+the file lists none of them now.
 
 The FBA on main is close to the target: a hand invariant, and `fsym` for every entry. The ledger
 version shows where the cost goes. Once ghost state enters, every entry needs hand-written
@@ -340,7 +342,7 @@ features that consume it and serve as its oracle.**
 are `FAssn`-valued; facts are `Prop`-valued over values, not over programs; the generator never
 emits a structure with program and assertion fields. No new `tactics` or commands: the generator
 is an executable, and the generated file uses only built-in commands. No new `legacy_users`. The
-list **shrinks**: stage S4 deletes the 12 `AllocArena.Core` entries (11 tactics,
+list **shrinks**: stage S4 deleted the 12 `AllocArena.Core` entries (11 tactics,
 `arena_spec_statements`). `scripts/proof-framework.py` stays the gate. A generated file that
 declared a tactic would fail it like any other file.
 
@@ -369,7 +371,7 @@ candidate's residual goals (the remaining premises, P03's acceptance wording). P
 
 The arena's three modules (stock and patched x86_64-linux, aarch64-macos) read the same layout.
 The generator writes one invariant module for them when the fingerprints of the types it read
-agree, as `arena_spec_statements` shares statements today.
+agree, as `arena_spec_statements` shared statements before stage S4 deleted it.
 
 **Staleness and reproducibility.** `scripts/gen-integrity.py check` recomputes the input hashes in
 the record. Equal hashes mean the file is current (the generator is deterministic). Different
@@ -426,9 +428,11 @@ from a finite set of candidates, each checked.
 
 **4. Guess-and-check fallback.** When layers 1–3 leave goals, the hints file is consulted: a
 committed `<Module>/Inv.hints.json` of candidate *terms* (invariants, facts, measures, family
-choices) as Lean source text, each with its provenance (`heuristic`, `chc:<solver>@<version>`, or
-`llm:<model>@<date>`, with the prompt's hash). Producers (heuristics, CHC solvers, LLMs) are
-offline tools that write hints. They never run in `scripts/regen.sh`, in CI or in a build. The
+choices) as Lean source text, each with its provenance (`heuristic` or `chc:<solver>@<version>`).
+Producers are offline local tools (heuristics, CHC solvers) that write hints; by maintainer
+decision 4 no producer is an external AI service and no repository code or data leaves the
+machine, so the generator rejects any other provenance (fail closed). They never run in
+`scripts/regen.sh`, in CI or in a build. The
 generator treats hints like any other candidate: pruned by `fsym`, dropped and reported if they do
 not check. Hints count as hand-written lines in the acceptance metrics.
 
@@ -470,7 +474,11 @@ Measured as in the table above. "Hand-written" means lines in files that are nei
   `end_index` back for a slice that is not the last one) get no invariant that checks. The generator reports residual goals and the
   build fails.
 * **Determinism**: `scripts/regen.sh` twice gives byte-identical `Inv.lean` files, with the
-  network disabled.
+  network disabled. Checked: `scripts/invgen.py check --offline` reproduces every committed
+  `Inv.lean` inside a sandbox without network (macOS `sandbox-exec`, Linux `unshare --net`, as
+  root, in a user namespace or through `sudo -n`), after probing that no route leaves the machine,
+  runs as it is where none leaves already (a container without network), and fails otherwise; preflight,
+  `regen.py`'s `invgen` check and the fixture checks run it so.
 * **Cost**: generation at most 15 minutes per module on the development Mac with a warm cache;
   proofs within their current heartbeat budgets.
 
@@ -489,7 +497,473 @@ Each stage is a permanent part of the end state, and none adds a shim.
 | S6 | acceptance measured; P09 complete; P03's "invariants and measures are not inferred" closed | — |
 
 P09-E1 is implemented: `Auto.runReport` returns residual attribution, and `fsym.report` emits
-the documented JSON schema. P09-E2 and P09-E3 remain open, so S1 is not complete.
+the documented JSON schema. P09-E2 and P09-E3 are implemented
+(`docs/proof-automation.md`, §Inferred posts and §Machine-readable residual reports), so S1 is
+complete:
+
+* **P09-E2.** An unknown postcondition is inferred as the strongest post of the walk's returns,
+  in the sequential, thread and concurrent backends. This includes an unknown applied to computed
+  arguments, such as a loop step's exit `(label, s)`, whose returns are joined when its walk
+  ends. A loop with a registered invariant and no registered `B.post` continues from the
+  strongest post of its step's exits. The report's `posts` lists each inferred post (`return`,
+  `loop_exit`).
+* **P09-E3.** A stop with no rule, or an invariant that does not hold at a loop's entry, lists in
+  its origin's `plans` the rules whose precondition had no plan. Each comes with the atoms it
+  missed and their unknowns: the abduced anti-frame.
+
+The generator does not read either output yet. It still emits `B.post` from its reading, which
+the callers' walks check. Reading the inferred exit post instead, and the bi-abduction loop over
+`plans`, are generator work of S2 and later, not engine work.
+
+P09-E4 is implemented (`docs/proof-automation.md`, §Loops): `@[fsym_inv]` registers `B.inv`,
+`B.meas` and the exit post `B.post` of a loop body `B`, and `air2lean-invgen` emits all three
+with the attribute. The exit post was registered because the invariant alone forgets the exit's
+label and test, which a translated caller matches on. Since P09-E2, `fsym` infers the strongest
+post at a loop's exits when no `B.post` is registered. Since 2026-11-24 the registry is keyed by
+the body and the walk's mode: a body also registers `B.credits.inv` and `B.credits.post` for a
+walk that pays its steps with credits ("Implemented: the credit mode" below).
+
+### Implemented: counted loops (S2, first slice)
+
+`air2lean-invgen` (`Air2Lean/InvGen.lean`, executable `Air2Lean/InvGenMain.lean`, lake target
+`air2lean-invgen`) is the generator of decision 5: a compiled Lean program in this package, with
+no `syntax`, `macro`, `elab`, tactic or command. `air2lean-invgen MODULE NAMESPACE --source SRC -o FILE`, run
+under `lake env`, imports the translated module (and `ZigLean.Sep.Full.AutoAll`, for the
+pruning walks of S2f), finds every `Zig.loop body again` in its
+definitions and reads the body as the elaborated term that `fsym` walks: a symbolic run over
+`bind`, `pure`, `get`, `modify`, `ite`, the lifted `Zig.load`/`Zig.store`/`Zig.add`/`Zig.sub`/
+`Zig.intCast`, the unsigned comparisons and `!=`, `Zig.tick` and a `match` on a known exit gives
+each path of one iteration with its guard, its result, the adds and subtractions it ran and its
+changes to the locals and to the cells behind pointer parameters. This reading only proposes; it
+is not a semantics anything relies on, and `fsym` decides inside the generator which of its
+candidate facts stay (Houdini pruning, S2f below). It writes `Inv.lean`: a first line
+`-- air2lean-invgen: {…}` recording the generator's revision (its Lean version and the SHA-256 of
+each of its modules, as `translator_revision%` records the translator's), the inputs it read (the
+translated module's source, `--source`, with its SHA-256), the module, its namespace and, per
+loop, the family or why the loop has none; then the `def`s, registered with `@[fsym_inv]`. A module with no loop, or a loop
+body outside the given namespace, is an error. `scripts/invgen.py check|write` regenerates every
+committed `Inv.lean` (its `TARGETS` table); it is the `invgen` step of `scripts/regen.py`, right
+after `gen`, so a retranslation regenerates the invariants with it.
+Each loop's entry in the record names the function that runs the loop and that function's
+**semantic fingerprint** (S2b, `docs/stable-generation.md`): `scripts/invgen.py` translates the
+module's committed AIR again (its case of `scripts/gen-integrity.py`) with `--source-map-json`,
+computes the fingerprints of its functions (`scripts/semantic-fingerprints.py`) and passes them to
+the generator (`--fingerprints`). The fingerprint is the documented one without the translator's
+and the runtime's revisions: those change every fingerprint at every translator or runtime
+change, and would make every `Inv.lean` change with them, while the input hash already covers a
+change of what the translator emits and `scripts/invgen.py check` a change of the library's
+pruning. So a recorded fingerprint changes when the function's translated AIR, a callee's, the
+target profile or the translation options change, for example on a retranslation for another
+Zig version. When a file is stale, `scripts/invgen.py check` names the functions whose
+fingerprints changed and their loops.
+The record also holds the SHA-256 of the rest of the file. `scripts/gen-integrity.py invgen`
+(preflight, also without a translator) checks each target's record against the checkout without
+running Lean: a changed generator module, toolchain or input makes the file stale, a hand edit
+below the record or a record of another module (or of another generator) fails, and so does a
+record outside the targets. (The record's `loops` summary, with the pruning decisions, is not
+hashed: an edit there changes no definition.) The `invgen` regen step still always runs the
+generator: a runtime (`ZigLean`) change can change how an unchanged translation elaborates and
+which candidates `fsym` prunes, which the record does not hash (hashing the runtime would mark
+every `Inv.lean` stale at every runtime change). So a library change can make a committed
+`Inv.lean` stale without `gen-integrity.py invgen` noticing; `scripts/invgen.py check` (the
+`invgen` regen step, and each fixture's `check.sh`) finds it.
+
+The slice's family is the **counted loop** (widened in S2c, below): one repeating path, guarded by an unsigned `x < b`
+(`b` a local the loop does not write, a loop parameter or a literal), that adds 1 to the local
+`x`, adds a constant `cₖ` to each cell `*pₖ` it writes (an unsigned word behind a loop
+parameter), writes no other local and runs no add other than partial sums of these; and exit
+paths, guarded by `¬ x < b`, that touch no memory and no local. For the loop body `F.loopN` the
+generator writes `F.loopN.inv params s0 v₀ … s` (the other locals pinned to the entry locals
+`s0`, `s0.x ≤ x ≤ b`, each cell `vₖ + cₖ * (x - s0.x)` and the no-overflow fact
+`vₖ + cₖ * (b - s0.x) < 2 ^ w` of its checked adds, and `plain` when the body ticks) and
+`F.loopN.meas params s := b - x`, and the exit post `F.loopN.post params s0 v₀ … r` (the exit's
+label, the other locals at their entry values, the counter at its exit value `b` and each cell at
+`vₖ + cₖ * (b - s0.x)`).
+`fsym` applies `FTotalTriple.loop_measure` with the three at the loop (P09-E4), so a caller's walk
+needs no loop lemma. The invariant needs `s0.x ≤ b` at entry: the client
+establishes it (a loop entered past its bound is not an instance). Every other loop gets no definition and the reason (a nested
+loop, a call, a signed test, a second test, a cell at an offset, an increment that is not a
+constant, an uncovered add, a literal that wraps, a parameter named like a generated binder, …): a
+proof that needs it does not build.
+
+First client: the inner loop `pairs.loop14` of `tests/roadmap/loop-tactics/nested` (the
+translated `while (j < i) : (j += 1) acc.* += 1`). Its hand-written `innerI` and measure are
+deleted; `Proof.lean` imports the committed `Nested/Inv.lean`, and the walk of the outer body
+(`outer_step`, by `fsym`) applies the inner loop's registered invariant, measure and exit post:
+no inner step or loop lemma (P09-E4 deleted `inner_step` and `inner_loop`), and `pairs_total` is
+unchanged. `nested/check.sh`:
+
+* regenerates `Inv.lean` from the committed translation and compares it byte for byte
+  (`lake exe air2lean-invgen`, as `scripts/invgen.py check` does);
+* checks the proof against it;
+* checks three seeded mutants of the generated file (a wrong cell relation, a dropped bound `x ≤ b`,
+  a measure that does not decrease): each still elaborates, and the proof then fails with an
+  elaboration error inside `pairs_total`, the theorem whose walk runs the inner loop (until S2c′,
+  the hand-written `outer_step`).
+
+The outer loop `pairs.loop5` runs a loop in its body. Since S2c′ (below) its invariant is generated
+too, from the inner loop's exit post; the hand `outerI` is deleted, and so are `outer_step` and
+`outer_loop`: `pairs_total` is a bare `fsym`, whose walk of each outer iteration applies the inner
+loop's definitions, so the mutants above now fail inside `pairs_total`.
+
+### Implemented: the counted family widened (S2c)
+
+The counter may go up or down by 1 (`Zig.add`/`Zig.sub`), under any unsigned test of it that
+moves towards the bound: `x < b` and `x <= b` going up, `x > b` and `x >= b` going down, and
+`x != b` either way, with the counter on either side of the test and either branch of an order
+test repeating (`¬ x < b` repeating is `x >= b`; `==` is outside the family, as are a `>= 0` and a
+`<= maxInt` test, which hold until the step wraps). As in S2, the invariant holds at entry only for
+a counter that starts on the repeating side of its exit value or at it; the client proves that.
+The bound may also be the length of a slice parameter (`p.len`) or a cell the loop only reads
+(`*p`, read in every iteration); a read-only cell is owned at its entry value `vₖ`, and a measure
+with it as bound takes `vₖ`. The invariant bounds the counter between its entry value and the
+value it exits at; for `<=` and `>=` that value is one past the bound, so the invariant carries the
+fact that the counter's step there does not wrap (`b + 1 < 2 ^ w`, resp. `1 ≤ b`): `upLe(n)` with
+`n` the largest `u32` panics, and its proof must exclude it. Each written cell is
+`vₖ + cₖ * d` (`d` the iterations so far: `x - x₀` going up, `x₀ - x` going down) with the
+no-overflow fact `vₖ + cₖ * n < 2 ^ w` (`n` all iterations); the measure is the iterations left.
+
+Client: `tests/roadmap/loop-tactics/counted`, the retained Zig 0.17.1 AIR of `counted.zig`, one
+exported function per shape (`down`: `i > 0`, `i -= 1`, `acc.* += 3`; `upNe`; `upLe`; `lenCount`
+over `xs.len`; `readBound` over `lim.*`). `Proof.lean` proves each function's total triple
+(`F_total`) by `fsym` alone, with the generated invariant, measure and exit post: no hand
+invariant and no step or loop lemma. No other loop in the corpus has these shapes in the full-state logic: the translated
+counted loops of `Proofs/` (`sum`, `find`, `sumDigits`, `advance`, `totalWeightedTardiness`,
+`dot`) are pure-layer loops (`Zig.loop_spec` over `M`, not `MM` over memory) whose invariants are
+prefix sums over array items, and `Proofs/Slices/Sep.lean`'s `reverse` swaps items (S2e).
+`check.sh` (shared with `nested` through `../invgen-fixture.sh`) regenerates and compares the
+translation and `Inv.lean`, checks the proof, and runs the seeded mutants of `mutants.json`
+(`../invgen_mutants.py`): a wrong down-counting relation, a dropped `x ≤ b` under `!=`, a dropped
+`x ≤ b + 1` of a `<=` counter, a measure that does not decrease over a slice length, a
+dropped read-only cell and an exit post that is too strong (`down`'s counter at `1`, which its
+caller does not need, so only the loop rule's exit obligation rejects it) each fail inside their
+function's theorem. (A dropped no-wrap fact of the
+`<=` counter is not among them: the walk runs in `upLe_total`'s context, whose premise
+`n + 1 < 2 ^ 32` restores it.)
+
+### Implemented: array items, counter-dependent sums, inner loops (S2c′)
+
+Three more shapes of the counted family, each a general reading (no per-loop case):
+
+* **Items of an array parameter.** A body that indexes a parameter `p` with a literal index
+  (`Zig.ptrProject p (·.elem size k)`; `p` itself is item `0`) accesses an array (`arraysOf`
+  finds such parameters before the reading; every access through `p` is then an item). The
+  invariant owns it as one atom, `up (arr p (x₀ :: … :: xₘ :: tₚ))`: the items up to the last one
+  the body reaches, each written item `xₖ = wₖ` an existential with its facts (as a written cell:
+  `wₖ = vₖ + cₖ * d`), each item it only reads at its entry value `vₖ`, and the rest `tₚ` (a
+  parameter of any length, so the invariant fits every array at least that long). `fsym` walks
+  the items by `FTotalTriple.arr_load`/`arr_store` (item `0` by `arr_load_zero`/`arr_store_zero`)
+  and matches the stored list against the invariant's constructors (closed ledger row
+  #atom-args-normal-form). Client: `counted.pairAt` (`acc[0] += 1; acc[1] += 2`), `pairAt_total`.
+* **A cell that goes up by a value of the counter.** In a loop that counts up, an increment may be
+  a value `g u` of the counter's value `u` at the iteration's start (also of the parameters, the
+  locals the body does not write and the cells it only reads; the constant part joins `g`). With
+  the library sum `tsum n g` (`ZigLean/Sep/Full/TSum.lean`, `g u` over `u < n`) the invariant is
+  linear: `v + (tsum e g - tsum x g) = vₖ + (tsum e g - tsum x₀ g)` (`e` the counter's exit
+  value: the increments still to come plus the cell stay at the entry value plus all of them),
+  with the no-overflow fact `vₖ + (tsum e g - tsum x₀ g) < 2 ^ w`, and the exit post
+  `v = vₖ + (tsum e g - tsum x₀ g)`. `fsym` walks the step: the counter's step relates
+  `tsum x.toNat g` to `tsum (i.toNat + 1) g` by the congruence of atoms (closed ledger row
+  #arith-atom-congruence), and `tsum_sub_of_lt` under the loop test bounds the add. Client:
+  `counted.tri` (`acc.* += i`), `tri_total`. A loop that counts down with such an increment is
+  outside (recorded): its sum runs over the values above the counter, a form the arithmetic has
+  no regression for.
+* **An inner counted loop** (`execInner`). A body that runs `Zig.loop inner again` reads the inner
+  body as a counted loop over the same locals and continues after it with the inner loop's exit
+  post as values: the inner counter at its exit value, each cell it writes up by its constant
+  increment times the distance its counter goes. A cell that the inner loop moves by a distance
+  that depends on the outer counter is then a counter-dependent sum (above). The inner counter is
+  a **scratch local**: the body sets it before it reads it, so no path reads its value at an
+  iteration's start, and the invariant and the exit post do not state it. The generator
+  generates the inner loop first (`generate` orders the loops by the loops their bodies run) and
+  puts its generated definitions in front of every walk of the outer loop's step (`Cand.deps`),
+  which applies them at the inner loop as a client's walk does. Client: `nested.pairs.loop5`; its
+  hand invariant `outerI`, `outerPost`, `outer_step` and `outer_loop` are deleted and
+  `pairs_total` (unchanged statement) is a bare `fsym`. An inner loop with an increment that is not
+  a constant, with a loop of its own or with several exits is outside (recorded).
+
+An outer body that runs an inner loop which takes steps gets no credit-mode definitions (the record
+says why): one run of it takes more than the one step that the counted loop rule pays with one
+credit, so its exact count is not the outer measure.
+
+A file whose definitions name `arr` or `tsum` imports `ZigLean.Sep.Full.Arr` or
+`ZigLean.Sep.Full.TSum` (`Cand.imports`), and only then.
+
+### Implemented: Houdini pruning (S2f)
+
+The reading proposes candidate facts, and `fsym` decides which of them stay (`houdini` in
+`Air2Lean/InvGen.lean`). Every candidate holds at loop entry (`s = s0`, each cell at its entry
+value) or is an entry obligation of the family that the client discharges:
+
+* the pinned locals;
+* the counter on either side of its entry value (`x₀ ≤ x` and `x ≤ x₀`);
+* the counter on the repeating side of its exit value (the family's entry condition);
+* the no-wrap and no-overflow facts (constraints on the entry values only, so no walk can drop
+  them);
+* each written cell counted both up and down from its entry value (`v = vₖ + cₖ * (x - x₀)`
+  and `v = vₖ + cₖ * (x₀ - x)`; a cell that goes up by `0` keeps both, so it gets only the one
+  of the reading's direction).
+
+So the reading no longer chooses the side of the counter or the direction of a cell's count;
+the checker does. Pruning works in four steps:
+
+1. The generator writes a check (`Cand.check`): each kept candidate as a definition
+   `F.loopN.candᵢ`, the invariant over them, the measure, and one iteration's step triple. From
+   the invariant, a repeating iteration ends in the invariant with a smaller measure, and an
+   exiting one ends in the invariant (in the counted family, an exit changes no local and no
+   memory).
+2. It elaborates the check with `Lean.Elab.process` in its own environment, with the opens of
+   the generated file. `InvGenMain` imports the translated module and
+   `ZigLean.Sep.Full.AutoAll`, so the step's proof is `unfold …; fsym` with `fsym.report` on:
+   `Auto.runReport`, the single entry point.
+3. It reads the report (P09-E1). A residual whose origin is the postcondition and whose goal is
+   a candidate's definition names that candidate: a candidate named as a definition stays folded
+   when `fsym` cannot prove it, while an inlined conjunct comes back split, over fresh names, and
+   could not be traced to its candidate. The walk drops those candidates.
+4. It repeats until a walk leaves no residual. That walk is a proof of the step with the kept
+   candidates, kernel-checked inside the generator.
+
+The following mean no invariant (fail closed), and the loop is recorded with the reason:
+
+* a residual that no candidate explains (the measure, an overflow, a missed atom);
+* any error besides those residuals' unsolved goals (an ill-typed candidate is such an error,
+  never a pruned fact);
+* a walk that does not give exactly one report.
+
+Each walk drops at least one candidate, so the fixpoint takes at most one walk per candidate,
+plus one. Each loop runs with its own heartbeat budget.
+
+The output is the definitions with the kept facts written out, in the S2c text, registered
+with `@[fsym_inv]` beside the exit post `F.loopN.post` (P09-E4). The post is no candidate: after
+the fixpoint the generator walks the output once more, with the post at the exit as the loop rule's
+step has it, and a residual there means no invariant (fail closed, at generation). The callers'
+proofs check the post again. The proofs of the
+fixtures, which are the kernel checks that count, are bare `fsym` walks of the callers. Every pruning decision is
+in the record: each loop's entry in `loops` lists, under `pruned`, the dropped fact, the walk
+that dropped it and its residual goal there. On every loop of `counted` and on `nested`'s inner
+loop, the first walk drops the wrong side of the counter and the wrong direction of the cell's
+count, and the second walk proves the step: about 20 s for both targets, with `fsym` in Lean's
+interpreter. Two seeded mutants of `counted/mutants.json` check the pruning against the proof:
+
+* `houdini-pruned-kept` puts the pruned `s0.i ≤ s.i` back into `down`'s invariant;
+* `houdini-kept-dropped` drops the kept `s.i ≤ s0.i`, which the proof needs.
+
+Each fails inside `down_total`, whose walk applies `down`'s registered invariant. A generated invariant is only as strong as the candidates. A loop
+whose proof needs a fact that is not a candidate gets an invariant that is too weak, and its
+proof fails.
+
+### Implemented: a list walk with a call, by the call's contract (S2d, layer 3 for one call)
+
+A walk may hand each node to a call: `while (p) |n| { p = n.next; a.destroy(n); }`
+(`freeAll.loop5` of `Proofs/Lists/Open.lean`, a `CM` body). Its invariant needs what the call
+takes and leaves, which only the call's contract says. So the generator takes contracts:
+
+    air2lean-invgen MODULE NAMESPACE --source FILE --spec SPEC SPECFILE --contract RULE -o FILE
+
+`SPEC` is a hand-written specification module (it is imported, and its source is an input of the
+record), and `RULE` a theorem of it about the function that the loop calls,
+`∀ ys, T P (f as) (fun _ => Q)`. This is the first piece of the design's **spec header**: the
+contract is specification, the invariant between the contracts is generated. `scripts/invgen.py`
+lists such a target's module and rules in `CONTRACTS`; `scripts/gen-integrity.py invgen` checks
+them and the specification's hash in the record. A file generated with contracts holds the loops
+that call by one of them; the module's other loops stay in its file without contracts.
+
+The generator reads the body as before (now also a body of `CM Tgt σ ε`, checked as a `CTriple`
+step; an instance parameter `[Ext]` of the body is an explicit parameter `inst0` of the
+definitions, as `@[fsym_inv]` wants them). At a call `callC (f as)`, `callM` or `callMC` of a
+function with a given contract it reads the contract (`readContract`, in order, the first that
+fits):
+
+* The call fixes the rule's variables: one is the node's pointer (the cursor's payload), the
+  others are terms over the loop's parameters (`ctx := p0.ptr`, `vtp := p0.vtable` for the rule's
+  `⟨ctx, vtp⟩` at the loop's `p0`), found by unifying the rule's command with the call.
+* The precondition's atoms (through reducible definitions, so a node may be written by its
+  layout's name) that name the node's pointer or the value of one of its fields
+  (`up (pts (p.add k) a y)`) are **the node** (`F.loopN.node`); the others are **the frame**.
+* The postcondition must return the frame atom for atom. What it holds besides is **what the
+  call leaves of a node** (`F.loopN.done`): the fee and `I.freed p` for `destroy`, the node
+  itself for a call that only reads it.
+
+The invariant of the walk `w` with the contract is then, with `xs` the list's items:
+
+    ∃ ys zs, ⟪xs = ys.reverse ++ zs ∧ zs.length = n ∧ …⟫ ⋆
+      listSegRev (F.loopN.done …) s0.cur s.cur ys ⋆ listSeg (F.loopN.node …) s.cur none zs ⋆
+      frame ⋆ plain
+
+and the exit post `listSegRev (F.loopN.done …) s0.cur none xs.reverse ⋆ frame ⋆ plain`. Its
+parameters are the loop's, then the contract's variables that the node, the frame or a node
+passed names (`fns`, `I`, `φ`), which the plan at the loop's entry determines; a variable that only
+a node passed names is rejected (nothing at the entry determines it). The contract's other
+variables (its hypotheses, here `h : CAllocSpec …` and the `e` it names) are binders of the step's
+check only, and the check walks the call by the contract (`fsym [fun p v q => @RULE … p v q h]`).
+A client's walk passes the contract itself, as for any call.
+
+**Why `listSegRev`.** The nodes passed are the segment at the `done` layout *told from its end*
+(`ZigLean/Sep/Full/ListSeg.lean`: `listSegRev N hd tl (v :: vs) = ∃ p, N p v tl ⋆ listSegRev N hd
+(some p) vs`, and `listSeg_of_listSegRev`: it is `listSeg N hd tl vs.reverse`). A visit without a
+call joins a node to `listSeg` at its end by the update `listSeg_snoc_upd`, whose arguments (the
+item `v`, the next pointer `q`) `fsym` reads from the node's atoms. What `destroy` leaves of a
+node names neither, and the update is then rejected (`tryUpd`: an argument that its precondition
+does not determine; kernel-checked in experiments on `freeAll`, 2026-11-24: with the nodes passed
+as `listSeg done s0.p s.p ys` the walk reaches the repetition and stops there, also with the item
+given). Told from its end, the node joins by the *constructor*, as the prefix of a reversal does:
+the planner's constructor fold takes the next pointer from the goal's own index and the item from
+the list's equation. So this needs neither a fold over an unknown `Nat` (the count of fees, the
+obstruction recorded for the hand-written attempt of 2026-11-07) nor the updates registry
+(P09-E5).
+
+Outside this slice, each recorded with its reason (fail closed): two calls in one iteration, a
+call before the body's last access to the node or with a store to the node, a call on another
+node or that takes a value of the body, a contract that does not return its frame, that owns
+more than one value of the node besides `next`, whose postcondition reads the result or that
+returns a value.
+
+Client: `Proofs/Lists/AllocInv.lean` (target of `scripts/invgen.py`; specification
+`Proofs/Lists/AllocNode.lean`, contract `Lists.Alloc.destroy_fields`, for every allocator that
+meets `CAllocSpec`). `Proofs/Lists/Alloc.lean`'s `freeAll_done` is a bare
+`fsym [destroy_fields …]` over the generated invariant; `freeInv`, `freeAll_step_nil`,
+`freeAll_step_cons`, `freeAll_step` and `freeAll_loop` are deleted, and `freeAll_freed` and
+`freeAll_spec` are unchanged statements (the nodes passed are the fees and `freedSeg`,
+`fees_freed_of_done`).
+
+### Implemented: the credit mode (a second invariant per loop body)
+
+A statement with an exact step count (`sum_exact`, `freeAll_exact`) walks its loop while paying
+each body run with a credit. Its invariant is the plain-mode one without `plain`, at the exact
+count of the body runs left. `@[fsym_inv]` held one invariant per loop body, the plain-mode one,
+so these loops stayed hand-written (`sumInv`, `freeInvExact`, hand-applied `loop_exact`).
+
+**Maintainer decision (2026-11-24): a loop body registers a second invariant, selected by mode.**
+Rejected: one mode-generic invariant with a higher-order parameter `K : Nat → FAssn` for the
+mode's resources (the planner cannot assign a higher-order unknown at the loop's entry), and
+keeping the hand-written loops. This is an extension of the `@[fsym_inv]` registry only: no new
+attribute, tactic or judgment, and the updates registry (P09-E5) is not needed.
+
+* **The registry's key** is the loop body and the mode (`LoopMode`: `plain`, `credits`), read off
+  the registered name: `B.inv`, `B.meas`, `B.post` are the plain mode's, `B.credits.inv` and
+  `B.credits.post` the credit mode's (`ZigLean/Sep/Full/AutoAttr.lean`).
+* **Selection** (`docs/proof-automation.md`, §Loops): the walk is in the credit mode at a loop
+  when its state holds `credits n` and neither `plain` nor `unmetered`. `fsym` then applies the
+  counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`) with the credit parts; the
+  rule adds `credits (n + 1)` and returns `spent (n + 1)`, so the invariant names neither.
+* **One mode registered.** Plain walks are unchanged. A credit walk at a body with only a
+  plain-mode invariant is an error that names the missing definition. `fsym` never falls back to
+  the plain-mode invariant, which would change what the walk means.
+* **The generator derives the credit parts from the plain ones**, for every family alike
+  (`Cand.creditOutput`, `creditOf` in `Air2Lean/InvGen.lean`). After the Houdini fixpoint and the
+  check of the exit post:
+  1. the credit candidate is the plain one's kept facts and resources without `plain`, with the
+     count `n` as last parameter. The count is the family's measure read exactly: a list walk's
+     ghost measure is the count already (`zs.length = n`, the nodes left), and a counted loop's
+     measure `B.meas` (the iterations left) becomes the fact `n = meas`;
+  2. the generator walks the counted rule's step with it (`Cand.creditCheck`): from the invariant
+     at `n` and one credit, a body run returns one receipt and repeats at exactly `n - 1` or
+     exits at `n = 0` with the exit post;
+  3. a walk with no residual gives `B.credits.inv` and `B.credits.post` (registered), and the
+     record's loop entry gets `"credits": {"count": …}`. Any residual or error gives no credit
+     parts and `"credits": {"none": why}` (a body that takes no step has nothing to count). The
+     plain parts are emitted either way.
+
+  The measure is exact for both families because each body run moves it by exactly one and the
+  exit is at zero: a counted loop's counter moves by 1 towards its exit value, and a list walk
+  passes one node. A family whose measure is only an upper bound would fail step 2 and get no
+  credit parts.
+
+The counted fixture proves two of its functions with their exact step counts too (`down_exact`,
+`upNe_exact` in `tests/roadmap/loop-tactics/counted/Proof.lean`: `n + 1` credits in, `n + 1`
+receipts out, by `fsym` alone), and three seeded mutants of the credit-mode definitions fail
+inside them: a wrong count (`n = 2 * meas`), a dropped count, and a credit-mode invariant that
+keeps `plain`. Because a loop's two invariants repeat their facts, a mutant of `mutants.json`
+may name the definition it changes (`def`); `old` then occurs exactly once in that definition.
+
+Clients (instances, not special cases): `Proofs/Lists/OpenInv.lean` (`sum.loop6`,
+`reverse.loop6`), `Proofs/Lists/AllocInv.lean` (`freeAll.loop5`, a `CM` body with a call),
+`tests/roadmap/loop-tactics/counted` and `nested` (the counted family). `sum_exact`,
+`sum_loop_exact` and `freeAll_exact` are unchanged statements proved by `fsym` over them;
+`sumInv`, `sumPost`, `sum_step`, `freeInvExact`, `freePost`, `freeAll_step_nil_exact`,
+`freeAll_step_cons_exact`, `freeAll_step_exact` and `freeAll_loop_exact` are deleted.
+
+### Implemented: retranslation needs a regeneration only
+
+The acceptance sentence "retranslation for another Zig version or with permuted struct fields
+needs regeneration only" is checked mechanically for every client of the generator
+(`tests/roadmap/loop-tactics/check-variants.sh`, CI step "Retranslated loop-invariant clients").
+
+A **variant** of a client is a fixture root that holds another translation of the same program
+under the module names of the first one, and the `Inv.lean` files generated from it
+(`scripts/invgen.py` `VARIANTS`; the translations are rows of `scripts/gen-integrity.py`
+`FIXTURES`, the invariants targets of `scripts/invgen.py`, so `scripts/regen.sh` regenerates both
+and preflight checks their records like the first translation's). The hand-written files, the
+specifications and the proofs, exist once. For each variant `invgen_variants.py`
+
+1. checks that the translation is the translator's output for the variant's committed AIR and
+   that each `Inv.lean` is the generator's output for that translation: the two regenerations;
+2. elaborates the client's hand-written files against the variant, unchanged
+   (`scripts/lean_overlay.py`: the variant's modules replace the first translation's, each
+   module that imports a replaced one is compiled again, and Lean's search path has the
+   replacements in front of the Lake package's own library);
+3. applies each seeded mutant of the client's `mutants.json` to the variant's generated
+   invariants and requires the proof to fail inside the mutant's theorems.
+
+| Client | First translation | Variants |
+|---|---|---|
+| `tests/roadmap/loop-tactics/counted` (`Proof.lean`, 14 mutants) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 |
+| `tests/roadmap/loop-tactics/nested` (`Proof.lean`) | Zig 0.16.0 | 0.17.1, 0.15.2, 0.14.1 |
+| the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
+
+The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other
+order (`tests/roadmap/loop-tactics/lists/permuted/lists.zig`; the check requires that the two
+sources differ in nothing else).
+
+What was measured (2026-11-26):
+
+* **Other Zig versions.** The translations of `counted.zig` and `nested.zig` by Zig 0.14.1,
+  0.15.2, 0.16.0 and 0.17.1 are the same text after the profile record. The list's translations
+  differ in the std code (`Allocator.create`/`destroy` and what they call), not in the names of
+  the loops, their exits or the std instances the proofs name. In all of them the regenerated
+  invariants are those of the first translation, the theorems over them check unchanged and the
+  mutants are rejected. One finding outside the generated invariants: for the list's Zig 0.14.1
+  translation, the walks of the translated `Allocator.create` in `Proofs/Lists/Alloc.lean`
+  (`create_spec`, `push_grant`, `push_spec`; no loop) reached Lean's default recursion limit, so
+  these three now set `maxRecDepth` as the file's `freeAll` theorems do, and the file checks
+  against every version's translation. A walk budget that does not depend on the translation is
+  open.
+* **Permuted fields, same layout.** Zig lays the fields of a plain `struct` out by alignment, so
+  the permuted `Node` keeps `next` at offset 0 and `val` at 8: the translation changes only in
+  the order of the fields of the generated structure `Node` and of its `Enc` instance, and
+  regeneration is enough.
+* **Permuted layout** (`layout`: `Node` an `extern struct`, `val` at offset 0, `next` at 8).
+  The generator follows the layout: `sum.loop6.node` is `up (pts (p.add 8) 8 q) ⋆ up (pts p 8 v)
+  ⋆ X p`. A node layout that owns no field at offset 0 (`reverse`'s: `next` at 8 and an abstract
+  rest) now states `⟪0 ≤ p.off⟫`, which the projection to `next` needs; before, `reverse.loop6`
+  got no invariant there (residual `0 ≤ p.off`). **Regeneration is not enough for this variant,
+  and must not be**: `Proofs/Lists/Linked.lean` states the node's layout by hand (`node`: `next`
+  at 0, `val` at 8), as do `AllocNode.nodeRest` (the padding at offset 12) and `Alloc.nodeBytes`.
+  Those statements are false of the `layout` translation, and the check requires that
+  `reverse_thread` and `sum_total` are rejected against it (a pinned negative control;
+  `scripts/invgen.py` `PARTIAL`: the variant has no `AllocInv.lean`, whose contract module is
+  among the rejected files). A specification that survives a change of layout has to state a
+  node through the translated type (`pts p 8 (n : Node)`, with the `Enc` instance the translator
+  writes) and the generated layout has to be the pieces of that (`StructLayout.split`/`join`,
+  `ZigLean/Sep/Full/Struct.lean`): the struct atoms of S3.
+* **Names from the translation in hand-written statements.** `sum_loop_exact` (and
+  `Bounded.lean`) name `sum.loop6`, `sum.again6` and `.br5`; `freeAll_done` names
+  `freeAll.loop5.done`; a mutant names its definition (`down.loop5.inv`). The numbers are AIR
+  instruction indices. They were equal in every variant here, but an edit that moves the loop in
+  its function's AIR (a statement in front of it) renames them, and then these statements and
+  mutants need a hand edit. Loop names that do not depend on the instruction index are a
+  translator decision (not made here).
+
+What the slices do not have yet (next slices, sizes S < M < L):
+
+| Next | Content | Size |
+|---|---|---|
+| S2b | **Done** (2026-11-25): each loop's entry in the record names its function and that function's semantic fingerprint, and `scripts/invgen.py check` names the functions that changed (above) | S |
+| S2c′ | **Done** (2026-11-25): array items, counter-dependent sums and inner counted loops ("Implemented: array items, counter-dependent sums, inner loops"). Still outside: a counter-dependent increment in a loop that counts down, an inner loop whose increments are not constants, loops nested three deep | M |
+| S2d | the list-walk family on the library list family (layer 1, measure the ghost list's length): `revInv`, `sumInv` (`Proofs/Lists/Linked.lean`), `freeInv` (`Proofs/Lists/Alloc.lean`), `loop-tactics/Queue.lean` unchanged on top. Not covered yet (checked 2026-11-06 by running `air2lean-invgen Proofs.Lists.Gen Lists`): `reverse.loop6` and `sum.loop6` give "an unsupported term: i8.isSome", and `freeAll.loop5` gives "an unsupported term: i7.isSome". The loop test is on an optional node pointer (`?*Node`), not on a counter. The engine side is done (ledger #list-walk-step, `docs/proof-automation.md`): `fsym` splits the ghost list at the cursor's test, folds the node back constructor by constructor at a repetition (a node at a segment's end by the caller's update `lseg_snoc_upd`), and applies an `@[fsym_inv]` invariant with a ghost measure (`B.inv … s n`, the nodes left, which the locals do not determine; `loop_ghost_ex`). `Proofs/Lists/Linked.lean`'s `reverse` and `sum` are bare `fsym` walks; their step and loop lemmas are deleted. **Generator done (PR #725)**: `air2lean-invgen` reads `Option.isSome`/`some`/`Zig.optPayload` on an optional-pointer cursor and the loads and stores of a node's fields (`Zig.ptrProject` offsets), recognizes a list walk (a visit, or a reversal that points each node back to a prefix local; accumulators that add the item or a constant), and emits the invariant, with a ghost measure, over the library list family `listSeg` (`ZigLean/Sep/Full/ListSeg.lean`, the S3 list family) at the node layout read off the body (`F.loopN.node`: `next`, the item field if read, the rest as a parameter); the facts are Houdini candidates, the step's walk with the exit post decides. `Proofs/Lists/OpenInv.lean` (target of `scripts/invgen.py`) replaces the hand invariants of `Linked.lean`, whose `node`/`lseg`/`list` are the family's instance; `reverse` is proved for every node with a `next` field. **`freeAll.loop5` done** (2026-11-24, "a list walk with a call" above): the generator reads `CM` bodies and the contract of the call (`--spec`/`--contract`), and states the nodes passed over `listSegRev` at what the contract leaves of a node, so no fold over an unknown `Nat` is needed; `Proofs/Lists/AllocInv.lean` replaces `freeInv` and the hand step and loop lemmas of `Proofs/Lists/Alloc.lean`. **Exact step counts done** (2026-11-24, "the credit mode" above): `sum_exact` and `freeAll_exact` walk their loops from generated credit-mode invariants, the second registration of the body | L |
+| S2e | loops over array contents. First increment (`claude/p09-invgen`): the **item-move family**, a counted loop that copies item `x` of one array to item `x - d` (constant `d`), over the library closed form `Zig.Full.arrMove` (ZigLean/Sep/Full/ArrMove.lean, with its step and exit updates `arrMove_upd`/`arrMove_exit_upd`), the array reached through a slice field of a read-only header struct (the first struct atom of S3 in the generator: the header owned as one `pts q a (h : T)` at the translated type, its fields read off the AIR sidecar's canonical types, `air2lean-invgen --headers`), and index-check paths that the invariant's bound facts close. Built: library and generator; the generated invariant's step and exit walk close. Blocked: the client's walk does not plan the invariant at the loop's entry (engine-ledger row `p09-closed-form-entry`), so `Shift_pop.loop22` of `tests/roadmap/queue-adt` keeps its hand loop until that row closes (then `popInv`, `popPost`, `pop_step`, `pop_loop_exact`, `moved_upd`, `moved_exit_upd` are deleted). Later: `Proofs/Slices/Reverse.lean`'s `Slices.Reverse.inv` (quantified item facts from a permutation template) | L |
+
+S3 to S6 follow the staging table above.
 
 The arena lane does not rewrite the arena invariant by hand in the meantime (coordinator,
 2026-10-14). Its work after #337, moving the macro steps into general `fsym` rules, is a
@@ -511,8 +985,7 @@ New rows. Numbers are assigned when the fsym lane records them in its ledger.
 * **P09-E5** `@[fsym_upd]` ghost-update registry, keyed by heads, tried at returns. It generalizes
   the caller updates of 9f.
 
-Existing open rows on the path: #9 (arena macros), #21 (disjunctions in `fsym_arith`:
-Houdini candidates with case splits), #55 and #60 (cost in large states: generation runs many
+Existing open rows on the path: #55 and #60 (cost in large states: generation runs many
 walks over the arena's state), #58, #59, #61 (arena planning), #62 (struct ownership in a thread),
 #64–#67 (the FBA updates' workarounds, which E5 and the bump-ledger family replace).
 
@@ -524,7 +997,7 @@ walks over the arena's state), #58, #59, #61 (arena planning), #62 (struct owner
    parameters are hand-stated. A creation triple with an `FAdmit` companion is mandatory for every
    instance, including an arena creation theorem that does not exist today.
 3. **Register status: `open`** (no new `planned` status).
-4. **External hint producers: open.** Whether LLMs or CHC solvers (Z3/Spacer, Eldarica) may produce
-   hints, and what source may be sent to an external service, is not decided. Until it is, the
-   generator uses no external producer; the acceptance targets need none.
+4. **Hint producers: local solvers only.** CHC solvers such as Z3/Spacer and Eldarica may produce
+   hints. They run offline, never in CI, and their results are committed as hints. No external
+   AI service is used: no repository source is sent out. The acceptance targets need no producer.
 5. **Generator home: the `Air2Lean` package**, a Lean executable importing `ZigLean.Sep.Full.Auto`.

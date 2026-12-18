@@ -119,9 +119,12 @@ end ECell
 
 /-- The ghost state with the claim cells `C` on block `b` and nothing else. -/
 def Ghost.atCl (b : BlockId) (C : Nat → ECell) : Ghost :=
-  ⟨fun _ => GCell.unit, fun _ => ECell.unit, fun b' x => if b' = b then C x else ECell.unit, ACell.unit⟩
+  { Ghost.unit with cl := fun b' x => if b' = b then C x else ECell.unit }
 
 @[simp] theorem Ghost.atCl_ac (b : BlockId) (C : Nat → ECell) : (Ghost.atCl b C).ac = ACell.unit := rfl
+
+@[simp] theorem Ghost.atCl_dev (b : BlockId) (C : Nat → ECell) : (Ghost.atCl b C).dev = DCell.unit :=
+  rfl
 
 theorem Ghost.atCl_add (b : BlockId) (C C' : Nat → ECell) :
     (Ghost.atCl b C).add (Ghost.atCl b C') = Ghost.atCl b fun x => (C x).add (C' x) := by
@@ -130,6 +133,8 @@ theorem Ghost.atCl_add (b : BlockId) (C C' : Nat → ECell) :
   · funext x; simp [Ghost.add, Ghost.atCl]
   · funext x y; simp only [Ghost.add, Ghost.atCl]; split <;> simp
   · simp
+  · funext l; simp [Ghost.add, Ghost.atCl, Ghost.unit]
+  · funext D; simp [Ghost.add, Ghost.atCl, Ghost.unit]
 
 /-- **An exclusive claim** on the bytes `[lo, hi)` of block `b` in world `t` (the root for
 `t = none`, a tag's world for `t = some (γ, e)`). Owns no bytes, no knowledge. -/
@@ -249,9 +254,10 @@ theorem GOk.cl1 {m : Mem} {L : Ghost} (hL : ∀ x y, L.cl x y = ECell.unit) {b :
     · simp [Ghost.atCl, hL, hb]
   have hst := h ((L.add (Ghost.atCl b C)).add gF).ls
     (fun γ e p h => Ghost.ls_add _ _ _ _ _ (Ghost.ls_add _ _ _ _ _ h)) hV.uniq
+  have edev : ((L.add (Ghost.atCl b C')).add gF).dev = ((L.add (Ghost.atCl b C)).add gF).dev := rfl
   refine ⟨⟨⟨hv, by rw [ex, els]; exact hx, ⟨fun x y => ?_, Max.max NC N, fun γ hγ x y e k => ?_⟩,
     by simpa using hcr⟩, N, fun γ hγ => hN γ hγ⟩, ExtTrue.congr ex els ht, fun x hx y => ?_,
-    by simpa using hma⟩
+    by rw [edev]; simpa using hma⟩
   · rw [ecl, els]
     have h0 := hcv x y
     rw [ecl] at h0
@@ -448,9 +454,11 @@ theorem GOk.addCl {m : Mem} {g gF : Ghost} {b : BlockId} {C : Nat → ECell} (ho
     by_cases h : x = b
     · subst h; simp only [Ghost.add_cl, Ghost.atCl, if_true, hz, ECell.unit_add]
     · simp only [Ghost.add_cl, Ghost.atCl, h, if_false, ECell.add_unit]
+  have edev : ((g.add gF).add (Ghost.atCl b C)).dev = (g.add gF).dev := by
+    funext D; simp [Ghost.add, Ghost.atCl]
   refine ⟨⟨⟨by rw [eled]; exact hv, by rw [ex, els]; exact hx, ⟨fun x y => ?_, NC, fun γ hγ x y e k => ?_⟩,
     by simpa using hcr⟩, N, fun γ hγ => ?_⟩, ExtTrue.congr ex els ht, fun x hx y => ?_,
-    by simpa using hma⟩
+    by rw [edev]; simpa using hma⟩
   · rw [ecl, els]; split
     · exact hC y _ hu
     · exact hcv x y
@@ -498,7 +506,8 @@ theorem FTriple.mintClaimOpt {α : Type} {P : FAssn} {c : MemM α} {Q : α → F
           rw [hQ v b r' hnb hq y, hh.ghost.2.2.1.frame b h1 y, ECell.add_unit]
         refine ⟨⟨r'.heap ∪ FHeap.empty, r'.know.union Know.none,
             r'.gh.add (Ghost.atCl b (ECell.onRange (lo v) (hi v) (ECell.shareT none Frac.one 0)))⟩,
-          ⟨by rw [FHeap.union_empty]; exact hh'.disj, by rw [FHeap.union_empty]; exact hh'.heap,
+          ⟨by rw [FHeap.union_empty]; exact hh'.disj,
+            by rw [FHeap.union_empty]; exact hh'.heap.reShare (Ghost.share_add₂ Ghost.share_add_none rfl),
             by rw [Know.union_none]; exact hh'.know, hh'.knowF,
             GOk.addCl hh'.ghost hz h2 (fun y ls hu => onRange_share_ok (lo v) (hi v) y ls hu)
               (fun y γ e k => onRange_share_tags (lo v) (hi v) y γ e k)⟩, ?_, hs'⟩
@@ -607,12 +616,12 @@ theorem pcrcpt_split (h1 : lo ≤ m) (h2 : m ≤ hi) :
 theorem pclaim_ghost {r : Res} (h : pclaim p lo hi t r) :
     r.heap = FHeap.empty ∧ r.know = Know.none ∧ r.gh.Affine := by
   obtain ⟨b, h⟩ := h; obtain ⟨-, h, k, g⟩ := sep_lift.mp h
-  exact ⟨h, k, by rw [g]; exact fun _ _ => rfl⟩
+  exact ⟨h, k, by rw [g]; exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩
 
 theorem pcrcpt_ghost {r : Res} (h : pcrcpt p lo hi γ e r) :
     r.heap = FHeap.empty ∧ r.know = Know.none ∧ r.gh.Affine := by
   obtain ⟨b, h⟩ := h; obtain ⟨-, h, k, g⟩ := sep_lift.mp h
-  exact ⟨h, k, by rw [g]; exact fun _ _ => rfl⟩
+  exact ⟨h, k, by rw [g]; exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩
 
 end PtrClaims
 

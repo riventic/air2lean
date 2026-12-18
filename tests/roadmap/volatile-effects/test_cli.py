@@ -344,10 +344,14 @@ TSC_CONTRACT = Path(__file__).resolve().parent / "tsc.json"
 TSC = "rdtsc\n\tshlq $32, %%rdx\n\torq %%rdx, %%rax"
 
 
-def asm(i, ty, source, *, volatile=True, clobbers=(), outputs=(), inputs=()):
+def asm(i, ty, source, *, volatile=True, clobbers=(), outputs=(), inputs=(), names=()):
+    """An `assembly` instruction. NAMES are the operand names the template's `%[name]` refers to,
+    outputs first (`asm (… : [ret] "=r" … : [x] "r" …)`); unnamed operands get `o<k>`/`i<k>`."""
+    named = list(names) + [None] * (len(outputs) + len(inputs) - len(names))
     return inst(i, "assembly", ty, source=source, volatile=volatile, clobbers=list(clobbers),
-                outputs=[dict(constraint=c, name=f"o{k}") for k, c in enumerate(outputs)],
-                inputs=[dict(constraint=c, name=f"i{k}", ref=r) for k, (c, r) in enumerate(inputs)])
+                outputs=[dict(constraint=c, name=named[k] or f"o{k}") for k, c in enumerate(outputs)],
+                inputs=[dict(constraint=c, name=named[len(outputs) + k] or f"i{k}", ref=r)
+                        for k, (c, r) in enumerate(inputs)])
 
 
 def asm_fixtures(version="0.16.0"):
@@ -363,7 +367,8 @@ def asm_fixtures(version="0.16.0"):
         "rdtsc_twice": (f("rdtsc_twice", 8, [tsc(0), tsc(1), inst(2, "sub_wrap", 8, [ref(1), ref(0)]),
                                             returning(3, ref(2))]), 0, 0),
         "rdtsc_plain": (f("rdtsc_plain", 8, [tsc(0, volatile=False), returning(1, ref(0))]), 0, 1),
-        "rdrand": (f("rdrand", 8, [asm(0, 8, "rdrand %[ret]", clobbers=("cc",), outputs=("=r",)),
+        "rdrand": (f("rdrand", 8, [asm(0, 8, "rdrand %[ret]", clobbers=("cc",), outputs=("=r",),
+                                       names=("ret",)),
                                    returning(1, ref(0))]), 0, 0),
         "outputless": (f("outputless", 1, [asm(0, 1, "mfence"), returning(1, void)]), 1, 1),
         # A `memory` clobber off A01's registry (whose only entry is the empty barrier).
@@ -371,10 +376,11 @@ def asm_fixtures(version="0.16.0"):
         # Allowlisted (Air2Lean/AsmAllowlist.lean): input-determined, and the C03 spin hint.
         "lzcnt": (f("lzcnt", 8, [inst(0, "arg", 8, param=0),
                                  asm(1, 8, "lzcnt %[x], %[ret]", clobbers=("cc",), outputs=("=r",),
-                                     inputs=(("r", ref(0)),)),
+                                     inputs=(("r", ref(0)),), names=("ret", "x")),
                                  returning(2, ref(1))], params=(8,)), 0, 0),
         "lzcnt_other_clobbers": (f("lzcnt_other_clobbers", 8, [inst(0, "arg", 8, param=0),
-                                 asm(1, 8, "lzcnt %[x], %[ret]", outputs=("=r",), inputs=(("r", ref(0)),)),
+                                 asm(1, 8, "lzcnt %[x], %[ret]", outputs=("=r",), inputs=(("r", ref(0)),),
+                                     names=("ret", "x")),
                                  returning(2, ref(1))], params=(8,)), 1, 1),
         "pause": (f("pause", 1, [asm(0, 1, "pause"), returning(1, void)]), 0, 0),
     }
@@ -384,9 +390,10 @@ def check_asm(binary, tmp, air):
     """Inline asm: the reviewed allowlist, ASM_VOLATILE_EFFECT, and device asm events."""
     checks = 0
     out = tmp / "Gen.lean"
-    # The synthetic legacy profile lists no CPU features; `rdrand` needs `rdrnd` (ASM-09, checked in
-    # tests/roadmap/asm-effects), so the translations below assume the running CPU has it.
-    assume = ("--assume-asm-cpu-features",)
+    # The synthetic legacy profile lists no CPU features; `rdrand` needs `rdrnd` and `lzcnt`
+    # needs `lzcnt` (ASM-09, checked in tests/roadmap/asm-effects), so the translations below
+    # assume the running CPU has them.
+    assume = ("--assume-asm-cpu-features", "lzcnt,rdrnd")
     for version in VERSIONS:
         for name, (document, default, device) in asm_fixtures(version).items():
             write(air, {name: document})
@@ -426,6 +433,67 @@ def check_asm(binary, tmp, air):
         assert len(found) == 1, (flags, result.stdout)
         checks += 1
     assert "spin hint" in found[0]["message"], found
+    # A device contract states what an instruction does, not that the CPU has it (ASM-09): a
+    # declared `rdrand` on a profile without `rdrnd` (#UD on such a CPU) is rejected unless the
+    # feature is admitted, in both modes; an instruction outside the CPU-feature table
+    # (`rdtscp`: no Zig/LLVM feature names it) is rejected whatever is admitted.
+    cpu = tmp / "cpu.json"
+    cpu.write_text(json.dumps({"schema": 1, "device": "cpu", "registers": [], "asm": [
+        {"template": "rdrand %[ret]", "constraints": ["=r"], "clobbers": ["cc"]},
+        {"template": "rdtscp", "constraints": ["={rax}"], "clobbers": ["cc", "rdx", "rcx"]}]}))
+    contract = ("--device-contract", cpu)
+    write(air, {"rdrand": asm_fixtures()["rdrand"][0]})
+    for mode in ((binary, "--diagnostics-json", air), (binary, air, "-o", out, "--namespace", "Asm")):
+        check_only = "--diagnostics-json" in mode
+        out.write_text("KEEP\n")
+        result = invoke(*mode, *contract)
+        text = result.stdout if check_only else result.stderr
+        assert result.returncode == 1 and "instruction 'rdrand' needs the CPU feature(s) [rdrnd]" in text, text
+        assert "ASM-09" in text and out.read_text() == "KEEP\n", text
+        # Another feature does not admit it.
+        result = invoke(*mode, *contract, "--assume-asm-cpu-features", "lzcnt,popcnt")
+        assert result.returncode == 1 and "[rdrnd]" in (result.stdout if check_only else result.stderr)
+        result = invoke(*mode, *contract, "--assume-asm-cpu-features", "rdrnd")
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        assert check_only or "Zig.vasm air2lean_device" in out.read_text()
+        checks += 3
+    write(air, {"rdtscp": function("rdtscp", [], 8, [
+        asm(0, 8, "rdtscp", clobbers=("cc", "rdx", "rcx"), outputs=("={rax}",)), returning(1, ref(0))])})
+    out.write_text("KEEP\n")
+    result = invoke(binary, air, "-o", out, "--namespace", "Asm", *contract, *assume)
+    assert result.returncode == 1 and out.read_text() == "KEEP\n", result.stderr
+    assert "instruction 'rdtscp' is not in the CPU-feature table of target 'x86_64'" in result.stderr, result.stderr
+    checks += 1
+    # Templates that hide an instruction or change one (`Air2Lean/AsmFeatures.lean`): a prefix
+    # before an instruction it is not defined for (`rep bsf` is `tzcnt` on a CPU with BMI1), also
+    # as its own statement; a prefix that ends the template (it prefixes the compiler's next
+    # instruction); a carriage return between statements; a label whose name is a mnemonic.
+    for template, marker in (("rep bsf %%rcx, %%rax", "prefix 'rep' before 'bsf'"),
+                             ("rep; bsf %%rcx, %%rax", "prefix 'rep' before 'bsf'"),
+                             ("lock\n\tmovq %%rcx, %%rax", "prefix 'lock' before 'movq'"),
+                             ("rdtsc\n\trep", "prefix 'rep' ends the template"),
+                             ("nop\rpopcnt %%rcx, %%rax", "instruction 'popcnt' needs the CPU feature(s) [popcnt]"),
+                             ("nop : popcnt %%rcx, %%rax", "'nop :' is a label or a symbol assignment")):
+        hidden = tmp / "hidden.json"
+        hidden.write_text(json.dumps({"schema": 1, "device": "cpu", "registers": [], "asm": [
+            {"template": template, "constraints": ["={rax}"], "clobbers": ["cc", "rcx", "rdx"]}]}))
+        write(air, {"hidden": function("hidden", [], 8, [
+            asm(0, 8, template, clobbers=("cc", "rcx", "rdx"), outputs=("={rax}",)), returning(1, ref(0))])})
+        for mode in ((binary, "--diagnostics-json", air), (binary, air, "-o", out, "--namespace", "Asm")):
+            out.write_text("KEEP\n")
+            result = invoke(*mode, "--device-contract", hidden, *assume)
+            text = result.stdout if "--diagnostics-json" in mode else result.stderr
+            assert result.returncode == 1 and marker in text and out.read_text() == "KEEP\n", (template, text)
+            checks += 1
+    # A prefix before an instruction it is defined for is accepted (`rep nop` is `pause`).
+    for template in ("rep; nop", "rep nop"):
+        hidden.write_text(json.dumps({"schema": 1, "device": "cpu", "registers": [], "asm": [
+            {"template": template, "constraints": ["={rax}"], "clobbers": ["cc", "rcx", "rdx"]}]}))
+        write(air, {"hidden": function("hidden", [], 8, [
+            asm(0, 8, template, clobbers=("cc", "rcx", "rdx"), outputs=("={rax}",)), returning(1, ref(0))])})
+        result = invoke(binary, air, "-o", out, "--namespace", "Asm", "--device-contract", hidden)
+        assert result.returncode == 0 and "Zig.vasm air2lean_device" in out.read_text(), (template, result.stderr)
+        checks += 1
     # Device asm entries: a `memory` clobber is outside the contract (DEV-01), templates are unique.
     contract = json.loads(TSC_CONTRACT.read_text())
     entry = contract["asm"][0]

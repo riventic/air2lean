@@ -1,3 +1,4 @@
+import ZigLean.Conc.Base.Lock
 import ZigLean.Conc.PtrAtomic
 import ZigLean.Conc.PtrAtomicLemmas
 import ZigLean.Mem.Alloc
@@ -409,13 +410,6 @@ theorem noRace_slot {G : ThreadId → Gh} {m : Mem} {k : AccessKind} (hk : k.isA
 
 /-! ## A: the allocation and the write of 42 -/
 
-theorem recordAt_le' (m : Mem) (b o n : Nat) (k : AccessKind) (u : Nat) :
-    VClock.le (m.clocks[u]!) ((m.recordAt b o n k).clocks[u]!) = true := by
-  simp only [Mem.recordAt]; rw [getElem!_set!_ite]
-  split
-  · rename_i h; rw [h.1]; exact VClock.le_bump _ _
-  · exact VClock.le_refl _
-
 /-- The node block that A's allocation makes. -/
 def nodeBlk (m : Mem) : Block :=
   { bytes := Array.replicate 4 .undef, align := 4, kind := .heap, live := true,
@@ -541,7 +535,7 @@ theorem step_node {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m) (hg : G 1 = 
   have hMb : M.blocks = (allocM m).blocks := by rw [← hM]; rfl
   have hb1 : M.blocks[1]? = some (nodeBlk m) := by rw [hMb]; exact allocM_node hs1
   have hcl : ∀ u, VClock.le (m.clocks[u]!) (M.clocks[u]!) = true := fun u => by
-    rw [← hM]; exact recordAt_le' (allocM m) 1 0 _ .write u
+    rw [← hM]; exact recordAt_le (allocM m) 1 0 _ .write u
   have hMc : M.clocks[1]! = VClock.bump (m.clocks[1]!) 1 := by
     rw [← hM, ← hc]
     simp only [Mem.recordAt]; rw [getElem!_set!_ite]
@@ -1047,19 +1041,20 @@ theorem slotLoad_noErr {G : ThreadId → Gh} {m : Mem} {c : Nat} {ord : AtomicOr
   obtain ⟨rfl, rfl, -⟩ := acc_slot hi.b0 hacc'
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_slot hir.slot hl
   have hl0 : ({ m.recordAt 0 0 (intSize 64) .atomicRead with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
-  have hcount : loadCount 64 ord 8 sPtr m = (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false).size := optCount_eq hp
-  have hne : 0 < (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false).size := readOpts_ne (by rw [hl0]; exact hfl.pos)
+  have hcount : loadCount 64 ord 8 sPtr m = (scReads ord.isSc l (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 false)).size := optCount_eq hp
+  have hne : 0 < (scReads ord.isSc l (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 false)).size :=
+    scReads_readOpts_ne (rmw := false) (by rw [hl0]; exact hfl.pos)
   rw [hcount] at hcr
-  have hc : c < (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with atomics := #[l], nextMsg := k } 0 false).size := by
+  have hc : c < (scReads ord.isSc l (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with atomics := #[l], nextMsg := k } 0 false)).size := by
     rcases hcr with h | ⟨h0, -⟩
     · exact h
     · exact absurd h0 (Nat.pos_iff_ne_zero.mp hne)
-  obtain ⟨pos, hpos⟩ : ∃ pos, (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false)[c]? = some pos := ⟨_, Array.getElem?_eq_getElem hc⟩
+  obtain ⟨pos, hpos⟩ : ∃ pos, (scReads ord.isSc l (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 false))[c]? = some pos := ⟨_, Array.getElem?_eq_getElem hc⟩
   refine ⟨pos, hpos, ?_⟩
-  have hlt := readOpts_lt hpos
+  have hlt := readOpts_lt (scReads_getElem? hpos)
   rw [hl0] at hlt ⊢
   obtain ⟨-, -, -, -, -, ⟨m0, hms, h0⟩ | ⟨m0, m1, hms, h0, h1, -⟩⟩ := hfl
   · rw [hms] at hlt ⊢
@@ -1236,7 +1231,7 @@ theorem step_last {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : Option Ptr} 
   have hir := hi.record (b := 0) (o := 0) (len := intSize 64) (k := .atomicRead) ht
     (fun h => by cases h) (fun _ h => by cases h) (.inr (.inr (.inr ⟨rfl, rfl⟩)))
   have hcl0 : VClock.le (m.clocks[0]!) ((m.recordAt 0 0 (intSize 64) .atomicRead).clocks[0]!) = true :=
-    recordAt_le' _ _ _ _ _ _
+    recordAt_le _ _ _ _ _ _
   have hcur : (m.recordAt 0 0 (intSize 64) .atomicRead).current = 0 := hc
   have hthr : (m.recordAt 0 0 (intSize 64) .atomicRead).threads = m.threads := rfl
   have hblk : (m.recordAt 0 0 (intSize 64) .atomicRead).blocks = m.blocks := rfl

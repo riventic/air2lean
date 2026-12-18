@@ -7,8 +7,10 @@ deletion plan for every transitional item; for an engine gap this file is that r
 row as ledger `<slug-id>` or `ledger #<id>` (also lists after "ledger rows"); the gate below resolves
 every citation, including unknown slugs.
 
-  generate [--root R]   render docs/engine-ledger.md from the JSON
-  check    [--root R] [--base REV]   validate against origin/main (or REV) and check the view/citations
+  generate [--root R]   render docs/engine-ledger.md from the JSON and write the row count that
+                        ROADMAP.md gives after its link to the ledger
+  check    [--root R] [--base REV]   validate against origin/main (or REV) and check the view, the
+                        ROADMAP.md row count and the citations
 
 Row (assurance/engine-ledger.json, "rows"):
     id                 existing ids stay valid; new ids are lower-case hyphenated slugs; unique
@@ -27,7 +29,7 @@ Gate (`check`):
     a closed row has no sites;
   * new ids are descriptive slugs (e.g. "pick-bind"), never the next number; merged id/title pairs
     are stable, so an independently added row cannot reuse an id under another title;
-  * the view docs/engine-ledger.md is what `generate` writes;
+  * the view docs/engine-ledger.md and the row count in ROADMAP.md are what `generate` writes;
   * every citation in a tracked .lean/.md/.py file names an existing row;
   * a closed row is not cited near the word "workaround" (the line and two lines either side): the
     workaround is still there, so the row is not closed.
@@ -46,6 +48,9 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 DATA = 'assurance/engine-ledger.json'
 VIEW = 'docs/engine-ledger.md'
+# ROADMAP.md cites the ledger with its row count; `generate` writes the count, `check` compares it.
+ROADMAP = 'ROADMAP.md'
+ROADMAP_COUNT = re.compile(r'(\[engine ledger\]\(' + re.escape(VIEW) + r'\)\s*)\(\d+ rows: \d+ open, \d+ closed\)')
 STATUSES = ('open', 'closed')
 FIELDS = ('id', 'title', 'status', 'requester', 'progress', 'request', 'workaround_sites', 'deletion_plan')
 NUMERIC_ID = r'[0-9]+[a-z]?|[A-Z][0-9]+(?:-[A-Z][0-9]+)?|P[0-9]+-E[0-9]+'
@@ -244,9 +249,34 @@ def anchor(rid):
     return rid.lower()
 
 
+def roadmap_count(data):
+    rows = data['rows']
+    n_open = sum(r['status'] == 'open' for r in rows)
+    return f'({len(rows)} rows: {n_open} open, {len(rows) - n_open} closed)'
+
+
+def roadmap_with_count(root, data):
+    """(ROADMAP.md, ROADMAP.md as `generate` writes it, None) or (None, None, problem): the row
+    count after its link to the ledger."""
+    try:
+        text = (Path(root) / ROADMAP).read_text(encoding='utf-8')
+    except OSError as e:
+        return None, None, f'{ROADMAP}: cannot read: {e}'
+    new, n = ROADMAP_COUNT.subn(lambda m: m[1] + roadmap_count(data), text)
+    if n != 1:
+        return None, None, (f'{ROADMAP}: expected one engine-ledger row count "[engine ledger]({VIEW}) '
+                            f'(N rows: O open, C closed)", found {n}')
+    return text, new, None
+
+
 def cmd_generate(root):
     data = load(root)
     (Path(root) / VIEW).write_text(render(data), encoding='utf-8')
+    _, roadmap, problem = roadmap_with_count(root, data)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
+    (Path(root) / ROADMAP).write_text(roadmap, encoding='utf-8')
     return 0
 
 
@@ -258,6 +288,12 @@ def cmd_check(root, base='origin/main'):
     view = Path(root) / VIEW
     if not out and (not view.is_file() or view.read_text(encoding='utf-8') != render(data)):
         out.append(f'{VIEW} is stale; run scripts/engine-ledger.py generate')
+    if not out:
+        text, roadmap, problem = roadmap_with_count(root, data)
+        if problem:
+            out.append(problem)
+        elif roadmap != text:
+            out.append(f'{ROADMAP}: the engine-ledger row count is stale; run scripts/engine-ledger.py generate')
     out += problems_in_citations(data, root)
     for p in out:
         print(p, file=sys.stderr)

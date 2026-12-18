@@ -8,6 +8,7 @@ one. Each numerical theorem has exactly one label in `assurance/float-semantics.
 |---|---|---|
 | `ieee` | The model's IEEE 754 semantics (`docs/floats.md` §Semantics): correctly rounded ops, comparisons, NaN classes. This is what `--float-semantics ieee` emits. It also covers ops that both modes share. | No `ZigLean.Float.CompilerRt` dependency |
 | `compiler-rt@<versions>` | The ported compiler_rt helpers (`ZigLean/Float/CompilerRt.lean`, groups A, B and E–H) of the listed Zig versions. This is what `--float-semantics compiler-rt` emits. | Requires a `ZigLean.Float.CompilerRt` dependency |
+| `ieee+compiler-rt@<every version>` | Both: a theorem stated for every dialect (e.g. for every `Func` of the interpreter `Air2Lean.Sem`, whose dialect selects the mode, `Sem.floatRt`), so for `--float-semantics ieee` and `compiler-rt` at every Zig version of `zig-patch/versions.toml`. | Requires a `ZigLean.Float.CompilerRt` and a `ZigLean.Float.Ops` dependency; `zig_versions` must list every supported version |
 | `abstract-spec` | An abstract numerical specification: formats, encodings, exact rational values and the rounding function. It selects no operation semantics. | No `ZigLean.Float.Ops` or `ZigLean.Float.CompilerRt` dependency |
 
 A compiler-rt label lists the Zig versions it holds for, e.g.
@@ -39,6 +40,28 @@ value. The differential test (`scripts/diff.sh`) and the float probe
 Lean-generated companions are reported as `compiler-generated` and need no label of their
 own: equation, `inj`/`injEq`, `sizeOf_spec`, sparse-case and abstracted `_proof_` lemmas.
 
+`module_defaults` gives one label to a family of modules (module-name prefix → label fields
+plus a `reason`). The prefix is a string prefix of the module name, not a namespace:
+`Air2Lean.Sem` covers `Air2Lean.Sem`, `Air2Lean.SemSink` and every module added later whose
+name starts with it. A numerical theorem of a matching module that has no entry of its own gets
+the family label, and its report record names the family (`module_default`). A theorem's own
+entry wins over the default. The graph rules above are checked per theorem as for an own label,
+so an `ieee` default on a theorem that reaches `ZigLean.Float.CompilerRt` is a
+`float-semantics-mismatch`. The combined label `ieee+compiler-rt` exists for these families:
+their theorems hold for every dialect, so for both modes and every version, and neither
+`ieee` nor `compiler-rt@…` alone states that. A family whose default is the combined label
+gives it to each theorem that reaches `ZigLean.Float.CompilerRt` (which must then also reach
+`ZigLean.Float.Ops`). A theorem that does not reach the helper ports reaches only what both modes
+share (float values, formats and shared operations) and gets `ieee`, with the family's
+targets. A combined default that gives no audited theorem the combined label is a
+`stale-float-semantics-label`. The combined label in a `Proofs/<Ex>` module is rejected by the source check, since a
+translation selects one mode. A default is allowed only for a family whose theorems are stated
+about the interpreter or canonical form of every program, never for a model or example proof:
+a prefix must start with `Air2Lean.`, so `ZigLean/Float/` and `Proofs/` theorems always state
+their own label. Prefixes may not overlap (none is a prefix of another). A family whose audited modules have no numerical
+theorem that takes its label is a `stale-float-semantics-label`, and the source check reports a
+prefix that names no `Air2Lean/` module.
+
 `non_numerical` lists reviewed exemptions (`module::name` → reason). A theorem may be
 exempt only if its closure does not reach the float model. `checks` lists Lean test files
 outside `ZigLean/`/`Proofs/` that contain anonymous float `example`s, e.g.
@@ -48,8 +71,8 @@ outside `ZigLean/`/`Proofs/` that contain anonymous float `example`s, e.g.
 
 | Command | Build | Rejects |
 |---|---|---|
-| `python3 scripts/float-semantics.py check` | none | a `theorem` in `ZigLean/Float/`, or one whose declaration mentions float types, with no label or exemption; a label that names no declared theorem; a theorem that mentions an aarch64-only model function and whose label lists no aarch64 target; an unlisted float check file; a compiler-rt helper in a check without a compiler-rt label; a compiler-rt label in a `Proofs/<Ex>` module whose translation (`Gen.lean` header, else `examples/<ex>/translate.args`) selects `ieee`; a generated header claiming correspondence other than `model`; any malformed or binary-correspondence label |
-| `scripts/assumptions.sh` | yes | on the checked declaration graph: an unlabeled numerical theorem (`unlabeled-numerical-theorem`), a label that contradicts the graph rules above or an exempt theorem that is numerical (`float-semantics-mismatch`), and a label or exemption for an audited module that names no checked theorem or a non-numerical one (`stale-float-semantics-label`) |
+| `python3 scripts/float-semantics.py check` | none | a `theorem` in `ZigLean/Float/`, or one whose declaration mentions float types, with no label or exemption; a label that names no declared theorem; a theorem that mentions an aarch64-only model function and whose label lists no aarch64 target; an unlisted float check file; a module default that names no module; a compiler-rt helper in a check without a compiler-rt label; a compiler-rt label in a `Proofs/<Ex>` module whose translation (`Gen.lean` header, else `examples/<ex>/translate.args`) selects `ieee`; a generated header claiming correspondence other than `model`; any malformed or binary-correspondence label |
+| `scripts/assumptions.sh`, `scripts/fixtures.py audit` (the audited fixture modules) | yes | on the checked declaration graph: an unlabeled numerical theorem (`unlabeled-numerical-theorem`), a label that contradicts the graph rules above or an exempt theorem that is numerical (`float-semantics-mismatch`), and a label or exemption for an audited module that names no checked theorem or a non-numerical one, or a module default that labels no numerical theorem of its audited modules (`stale-float-semantics-label`) |
 | `python3 scripts/float-semantics.py check-report FILE...` | none | a report or receipt without a float-semantics summary, or with any `binary_correspondence`/`native_correspondence` other than `not_claimed`, `native_adequacy`/`source_correspondence` other than `not_attested`, or `correspondence` other than `model`. For an assumption report with its graph, it also recomputes every label and fails if one differs |
 
 The source check is a fast pre-build filter: it reads declaration text, not the checked
@@ -59,7 +82,7 @@ environment. The audit gate is authoritative.
 
 `scripts/assumptions.py` adds `float_semantics` to every numerical theorem in the report.
 A labeled theorem gets `scope: stated`, `label`, `semantics`, `targets`, and `zig_versions`
-when the label is compiler-rt. A generated companion gets `scope: compiler-generated`. Both kinds
+when the label is compiler-rt, and `module_default` (the prefix) for a family default. A generated companion gets `scope: compiler-generated`. Both kinds
 have `correspondence: model` and `binary_correspondence: not_claimed`. The top-level
 `float_semantics` summary records the registry SHA256 and the number of stated theorems
 per label. A label violation makes the audit fail (exit 1), like an unlisted axiom.

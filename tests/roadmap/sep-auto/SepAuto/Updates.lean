@@ -50,6 +50,30 @@ example (p q : Ptr) (x : BitVec 64) (hx : x.toNat = 12) : True := by
       fsym [pub_upd]
   trivial
 
+/-- A small word at `p`: a raw predicate, which the planner does not unfold. -/
+def Lt10 (p : Ptr) : FAssn := fun r => (FAssn.ex fun v : BitVec 64 => ⟪v.toNat < 10⟫ ⋆ apts p v) r
+
+/-- An update whose first hypothesis names a variable `n` that only its second fixes (the shifting
+queue's count update: `len.toNat < cap.toNat` before `j = len.toNat`). -/
+theorem lt10_upd {p : Ptr} {v n : BitVec 64} (h : n.toNat < 10) (hv : v = n) :
+    EUpd (apts p v) (Lt10 p) :=
+  EUpd.of_imp fun _ hr => ⟨v, sep_lift.mpr ⟨by subst hv; exact h, hr⟩⟩
+
+/-- The hypothesis with the unknown is proved once the later one fixed it (ledger
+#arith-word-ne-cons-length). -/
+theorem ret_later_fixed (p : Ptr) (x : BitVec 64) (hx : x.toNat < 3) :
+    FTotalTriple (apts p x) (pure ()) (fun _ => Lt10 p) := by
+  fsym [lt10_upd]
+
+set_option linter.unusedVariables false in
+/-- Rejected: once fixed, the hypothesis does not hold. -/
+example (p : Ptr) (x : BitVec 64) (hx : x.toNat = 12) : True := by
+  fail_if_success
+    have : FTotalTriple (apts p x) (pure ()) (fun _ => Lt10 p) := by
+      fsym [lt10_upd]
+      done
+  trivial
+
 /-- Two owned nonempty regions of one block: the same address and kind labels. -/
 theorem region_labels (p q : Ptr) (b : BlockId) (A S A' S' : Nat) (K K' : BlockKind) (bs cs : Array Byte)
     (hp : p.block = some b) (hq : q.block = some b) (hb : 0 < bs.size) (hc : 0 < cs.size) :
@@ -143,6 +167,263 @@ example (P Q : FAssn) (h : EUpd P Q) : True := by
       throwError "assigned-type update left proof unknowns"
   trivial
 
+/-! ## Several inferred frames (a caller contract's frame plus the walk's outer frame)
+
+Only the first hole takes unconsumed resources; independent later holes are empty.
+Shared holes and explicit spatial atoms retain their ordinary multiplicity. -/
+
+example {α : Type} {φ : Prop} (hφ : φ) (x : MemM α) (X R : FAssn)
+    (h : ∀ F, FTotalTriple ((⟪φ⟫ ⋆ X) ⋆ F) x (fun _ => F)) :
+    FTotalTriple (X ⋆ R) x (fun _ => R) := by
+  fsym [h]
+
+open Lean Meta Elab Tactic Zig.Full.Auto in
+example {φ : Prop} (hφ : φ) (X R : FAssn) : True := by
+  run_tac withRunCaches do
+    discard arithSimpCtx
+    let X := (← getLocalDeclFromUserName `X).toExpr
+    let R := (← getLocalDeclFromUserName `R).toExpr
+    let φ := (← getLocalDeclFromUserName `φ).toExpr
+    for count in [2, 3] do
+      let frames ← (List.range count).toArray.mapM fun _ => mkFreshExprMVar (mkConst ``FAssn)
+      let target := sepOf (#[mkSep (mkApp (mkConst ``FAssn.lift) φ) X] ++ frames)
+      let g ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[mkSep X R, target])
+      unless (← closeEntail g.mvarId!).isEmpty do
+        throwError "independent frame holes did not close"
+      unless (← instantiateMVars frames[0]!) == R do
+        throwError "first frame did not retain the exact remainder"
+      for frame in frames.extract 1 frames.size do
+        unless (← instantiateMVars frame).isConstOf ``FAssn.emp do
+          throwError "later independent frame is not empty"
+      if (← instantiateMVars g).hasExprMVar then
+        throwError "independent frame proof has unknowns"
+  trivial
+
+open Lean Meta Elab Tactic Zig.Full.Auto in
+example (X R : FAssn) : True := by
+  run_tac withRunCaches do
+    discard arithSimpCtx
+    let X := (← getLocalDeclFromUserName `X).toExpr
+    let R := (← getLocalDeclFromUserName `R).toExpr
+    let frame ← mkFreshExprMVar (mkConst ``FAssn)
+    let g ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep X R, sepOf #[X, frame, frame]])
+    let left ← closeEntail g.mvarId!
+    unless left == [g.mvarId!] && !(← g.mvarId!.isAssigned) &&
+        !(← frame.mvarId!.isAssigned) do
+      throwError "shared frame duplicated resources or leaked its rejected choice"
+    let later ← mkFreshExprMVar (mkConst ``FAssn)
+    let good ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep X R, sepOf #[X, frame, later]])
+    unless (← closeEntail good.mvarId!).isEmpty do
+      throwError "a rejected shared frame spoiled a later independent choice"
+    if (← instantiateMVars good).hasExprMVar then
+      throwError "later frame proof has unknowns"
+    let source ← mkFreshExprMVar (mkConst ``FAssn)
+    let shared ← mkFreshExprMVar (mkConst ``FAssn)
+    let alias ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep X source, sepOf #[X, shared, shared]])
+    unless (← closeEntail alias.mvarId!) == [alias.mvarId!] &&
+        !(← source.mvarId!.isAssigned) && !(← shared.mvarId!.isAssigned) do
+      throwError "a shared frame forced its source remainder to empty"
+  trivial
+
+open Lean Meta Elab Tactic Zig.Full.Auto in
+example (X : FAssn) : True := by
+  run_tac withRunCaches do
+    discard arithSimpCtx
+    let X := (← getLocalDeclFromUserName `X).toExpr
+    let frame ← mkFreshExprMVar (mkConst ``FAssn)
+    let later ← mkFreshExprMVar (mkConst ``FAssn)
+    let g ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[X, sepOf #[X, frame, frame, later]])
+    unless (← closeEntail g.mvarId!).isEmpty do
+      throwError "empty shared and independent frames did not close"
+    unless (← instantiateMVars frame).isConstOf ``FAssn.emp &&
+        (← instantiateMVars later).isConstOf ``FAssn.emp do
+      throwError "an empty remainder acquired resources"
+    if (← instantiateMVars g).hasExprMVar then throwError "empty frame proof has unknowns"
+  trivial
+
+open Lean Meta Elab Tactic Zig.Full.Auto in
+example (X R : FAssn) (a b : Nat) : True := by
+  run_tac withRunCaches do
+    discard arithSimpCtx
+    let X := (← getLocalDeclFromUserName `X).toExpr
+    let R := (← getLocalDeclFromUserName `R).toExpr
+    let a := (← getLocalDeclFromUserName `a).toExpr
+    let b := (← getLocalDeclFromUserName `b).toExpr
+    let fnType ← mkArrow (mkConst ``Nat) (mkConst ``FAssn)
+    let first ← mkFreshExprMVar fnType
+    let later ← mkFreshExprMVar fnType
+    let g ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep X R, sepOf #[X, mkApp first a, mkApp later b]])
+    unless (← closeEntail g.mvarId!).isEmpty do
+      throwError "independent applied frames did not close"
+    unless ← withNewMCtxDepth (isDefEq (← instantiateMVars (mkApp first a)) R) do
+      throwError "applied first frame lost its remainder"
+    unless ← withNewMCtxDepth
+        (isDefEq (← instantiateMVars (mkApp later b)) (mkConst ``FAssn.emp)) do
+      throwError "applied later frame is not empty"
+    if (← instantiateMVars g).hasExprMVar then throwError "applied frame proof has unknowns"
+    let dependent ← mkFreshExprMVar
+      (← mkArrow (mkConst ``FAssn) (mkConst ``FAssn))
+    let root ← mkFreshExprMVar (mkConst ``FAssn)
+    let dep ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep X R, sepOf #[X, root, mkApp dependent root]])
+    unless (← closeEntail dep.mvarId!).isEmpty do
+      throwError "a dependent independent-head frame did not close"
+    unless (← instantiateMVars root) == R do
+      throwError "a dependent frame changed its input remainder"
+    if (← instantiateMVars dep).hasExprMVar then
+      throwError "dependent frame proof has unknowns"
+    let shared ← mkFreshExprMVar fnType
+    let bad ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep X R, sepOf #[X, mkApp shared a, mkApp shared b]])
+    unless (← closeEntail bad.mvarId!) == [bad.mvarId!] &&
+        !(← bad.mvarId!.isAssigned) && !(← shared.mvarId!.isAssigned) do
+      throwError "a shared application head duplicated resources or leaked assignments"
+  trivial
+
+open Lean Meta Elab Tactic Zig.Full.Auto in
+example (X R : FAssn) : True := by
+  run_tac withRunCaches do
+    discard arithSimpCtx
+    let X := (← getLocalDeclFromUserName `X).toExpr
+    let R := (← getLocalDeclFromUserName `R).toExpr
+    let frame ← mkFreshExprMVar (mkConst ``FAssn)
+    let g ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep X R, sepOf #[X, R, frame]])
+    unless (← closeEntail g.mvarId!).isEmpty do
+      throwError "a determined explicit frame was not preserved"
+    unless (← instantiateMVars frame).isConstOf ``FAssn.emp do
+      throwError "a determined frame was overwritten"
+    let extra ← mkFreshExprMVar (mkConst ``FAssn)
+    let bad ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep X R, sepOf #[X, R, R, extra]])
+    unless (← closeEntail bad.mvarId!) == [bad.mvarId!] &&
+        !(← bad.mvarId!.isAssigned) && !(← extra.mvarId!.isAssigned) do
+      throwError "an explicit spatial atom was duplicated or dropped"
+    if (← instantiateMVars g).hasExprMVar then throwError "explicit frame proof has unknowns"
+  trivial
+
+open Lean Meta Elab Tactic Zig.Full.Auto in
+example (X R : FAssn) : True := by
+  run_tac withRunCaches do
+    discard arithSimpCtx
+    let X := (← getLocalDeclFromUserName `X).toExpr
+    let R := (← getLocalDeclFromUserName `R).toExpr
+    let first ← mkFreshExprMVar (mkConst ``FAssn)
+    let later ← mkFreshExprMVar (mkConst ``FAssn)
+    let target := sepOf #[mkSep (mkApp (mkConst ``FAssn.lift) (mkConst ``False)) X,
+      first, later]
+    let g ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[mkSep X R, target])
+    let left ← closeEntail g.mvarId!
+    unless ← left.anyM fun m => return (← instantiateMVars (← m.getType)).isFalse do
+      throwError "a false pure fact was not retained as an actual False obligation"
+    unless (← instantiateMVars first) == R &&
+        (← instantiateMVars later).isConstOf ``FAssn.emp do
+      throwError "the false-fact residual changed the frame allocation"
+  trivial
+
+end SepAuto.Updates
+
+namespace SepAuto.Updates
+
+open Zig Zig.Full Zig.Full.FAssn Lean Meta Elab Tactic Zig.Full.Auto
+
+/-- Matching a structured atom can introduce a live alias into a still-raw source atom. -/
+example (U : FAssn → FAssn) (a : Nat) : True := by
+  run_tac withRunCaches do
+    discard arithSimpCtx
+    let U := (← getLocalDeclFromUserName `U).toExpr
+    let a := (← getLocalDeclFromUserName `a).toExpr
+    let source ← mkFreshExprMVar (mkConst ``FAssn)
+    let first ← mkFreshExprMVar (mkConst ``FAssn)
+    let shared ← mkFreshExprMVar (← mkArrow (mkConst ``Nat) (mkConst ``FAssn))
+    let value := mkApp shared a
+    let g ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep (mkApp U source) source,
+        sepOf #[mkApp U value, first, value]])
+    unless (← closeEntail g.mvarId!) == [g.mvarId!] && !(← g.mvarId!.isAssigned) &&
+        !(← source.mvarId!.isAssigned) && !(← first.mvarId!.isAssigned) &&
+        !(← shared.mvarId!.isAssigned) do
+      throwError "matching an atom forced its aliased source remainder to empty"
+  trivial
+
+/-- Positive direct API controls check their completed intermediate proofs with the kernel,
+in addition to the public caller-contract theorem and Meta-level allocation/refusal checks. -/
+example {φ : Prop} (hφ : φ) (X R : FAssn) (a b : Nat) : True := by
+  run_tac withRunCaches do
+    discard arithSimpCtx
+    let X := (← getLocalDeclFromUserName `X).toExpr
+    let R := (← getLocalDeclFromUserName `R).toExpr
+    let φ := (← getLocalDeclFromUserName `φ).toExpr
+    for count in [2, 3] do
+      let frames ← (List.range count).toArray.mapM fun _ => mkFreshExprMVar (mkConst ``FAssn)
+      let g ← mkFreshExprSyntheticOpaqueMVar
+        (← mkAppM ``EUpd #[mkSep X R,
+          sepOf (#[mkSep (mkApp (mkConst ``FAssn.lift) φ) X] ++ frames)])
+      unless (← closeEntail g.mvarId!).isEmpty do
+        throwError "independent frame proof did not close for kernel checking"
+      checkWithKernel (← mkExpectedTypeHint (← instantiateMVars g)
+        (← instantiateMVars (← g.mvarId!.getType)))
+    let shared ← mkFreshExprMVar (mkConst ``FAssn)
+    let later ← mkFreshExprMVar (mkConst ``FAssn)
+    let empty ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[X, sepOf #[X, shared, shared, later]])
+    unless (← closeEntail empty.mvarId!).isEmpty do
+      throwError "empty shared frame proof did not close for kernel checking"
+    checkWithKernel (← mkExpectedTypeHint (← instantiateMVars empty)
+      (← instantiateMVars (← empty.mvarId!.getType)))
+    let a := (← getLocalDeclFromUserName `a).toExpr
+    let b := (← getLocalDeclFromUserName `b).toExpr
+    let fnType ← mkArrow (mkConst ``Nat) (mkConst ``FAssn)
+    let first ← mkFreshExprMVar fnType
+    let second ← mkFreshExprMVar fnType
+    let applied ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep X R, sepOf #[X, mkApp first a, mkApp second b]])
+    unless (← closeEntail applied.mvarId!).isEmpty do
+      throwError "applied frame proof did not close for kernel checking"
+    checkWithKernel (← mkExpectedTypeHint (← instantiateMVars applied)
+      (← instantiateMVars (← applied.mvarId!.getType)))
+    let root ← mkFreshExprMVar (mkConst ``FAssn)
+    let dependent ← mkFreshExprMVar (← mkArrow (mkConst ``FAssn) (mkConst ``FAssn))
+    let dep ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep X R, sepOf #[X, root, mkApp dependent root]])
+    unless (← closeEntail dep.mvarId!).isEmpty do
+      throwError "dependent frame proof did not close for kernel checking"
+    checkWithKernel (← mkExpectedTypeHint (← instantiateMVars dep)
+      (← instantiateMVars (← dep.mvarId!.getType)))
+    let explicit ← mkFreshExprMVar (mkConst ``FAssn)
+    let determined ← mkFreshExprSyntheticOpaqueMVar
+      (← mkAppM ``EUpd #[mkSep X R, sepOf #[X, R, explicit]])
+    unless (← closeEntail determined.mvarId!).isEmpty do
+      throwError "explicit frame proof did not close for kernel checking"
+    checkWithKernel (← mkExpectedTypeHint (← instantiateMVars determined)
+      (← instantiateMVars (← determined.mvarId!.getType)))
+  trivial
+
+/- An applied hole whose argument is a local out of the head's scope (`?Q v` at a return,
+`v` introduced after `?Q`): a rest that names `v` is taken by abstracting it. -/
+open Lean Meta Elab Tactic Zig.Full.Auto in
+example (X : FAssn) (F : Nat → FAssn) : True := by
+  run_tac withRunCaches do
+    discard arithSimpCtx
+    let X := (← getLocalDeclFromUserName `X).toExpr
+    let F := (← getLocalDeclFromUserName `F).toExpr
+    let q ← mkFreshExprMVar (← mkArrow (mkConst ``Nat) (mkConst ``FAssn))
+    withLocalDeclD `v (mkConst ``Nat) fun v => do
+      let g ← mkFreshExprSyntheticOpaqueMVar
+        (← mkAppM ``EUpd #[mkSep X (mkApp F v), mkSep X (mkApp q v)])
+      unless (← closeEntail g.mvarId!).isEmpty do
+        throwError "an out-of-scope argument's rest was not taken"
+      unless (← instantiateMVars (mkApp q v)).headBeta == mkApp F v do
+        throwError "the applied hole did not take the rest that names its argument"
+      checkWithKernel (← mkExpectedTypeHint (← instantiateMVars g)
+        (← instantiateMVars (← g.mvarId!.getType)))
+  trivial
+
 /-- An unavailable provider rejects the first rule after planning; the next rule keeps all
 bytes and the arbitrary exclusive frame. A portable arithmetic proof may make this pass on
 the old engine too; no disappearing declaration or exact cache contents are asserted. -/
@@ -156,5 +437,109 @@ theorem failed_rule_retry (op : MemM Unit) (b : BlockId) (A : Nat) (bs : Array B
     FTotalTriple (up (bytesAt ⟨some b, 0⟩ A 24 .stack bs) ⋆ R)
       op (fun _ => up (bytesAt ⟨some b, 0⟩ A 24 .stack bs) ⋆ R) := by
   fsym [bad, good]
+
+/-- A preceding contract atom forces the conditional's structural reorder before witness
+selection. The opaque command prevents a pure-body bypass; the arbitrary exclusive frame
+remains in both the precondition and postcondition. -/
+example (F : Array Byte → FAssn) (base fee R : FAssn) (c : MemM Unit)
+    (bytes : Array Byte) (hne : bytes.size ≠ 0)
+    (rule : ∀ bs : Array Byte,
+      FTotalTriple (base ⋆ (if bs.size = 0 then fee else F bs)) c
+        (fun _ => base ⋆ (if bs.size = 0 then fee else F bs))) :
+    FTotalTriple (base ⋆ F bytes ⋆ R) c (fun _ => base ⋆ F bytes ⋆ R) := by
+  fsym [rule]
+
+/-! ## Splits on a condition the facts do not decide
+
+The walk splits the goal on a condition (each case with it, or its negation, as a fact) where one
+case analysis inside a plan cannot serve: a rule's precondition with an `if` and a frame to infer
+(ledger #61), a return whose state has an `if` that the caller's updates need decided (#64), and
+a returned `Bool` that the postcondition matches on (#return-bool-split). -/
+
+namespace Split
+
+/-- The `if` behind a definition, as the allocators' `relBytes`. -/
+def rel (A : FAssn) (n len : Nat) : FAssn := if n < len then A else emp
+
+/-- The state holds `A`, the rule asks for `rel A n len`, the facts do not decide `n < len`: in
+one case the frame is `emp`, in the other `A`. -/
+theorem rule_if (c : MemM Nat) (P A : FAssn) (n len : Nat)
+    (h : FTotalTriple (P ⋆ rel A n len) c (fun r => ⟪r = 0⟫ ⋆ P ⋆ rel A n len)) :
+    FTotalTriple (A ⋆ P) (do let r ← c; pure r) (fun r => ⟪r = 0⟫ ⋆ P ⋆ A) := by
+  fsym [h]
+
+/-- The `if` of released bytes `tl` that only its first case mentions (`relBytes … tl`). -/
+def relB (A : Array Byte → FAssn) (n len : Nat) (tl : Array Byte) : FAssn :=
+  if n < len then A tl else emp
+
+/-- The facts refute the case that mentions the rule's argument `tl`: no atom determines it, and
+any value serves (the refined `resize` of a growth). -/
+theorem rule_if_unused (c : MemM Nat) (P : FAssn) (A : Array Byte → FAssn) (n len : Nat)
+    (h : ∀ tl, FTotalTriple (P ⋆ relB A n len tl) c (fun r => ⟪r = 0⟫ ⋆ P ⋆ relB A n len tl))
+    (hn : ¬ n < len) :
+    FTotalTriple P (do let r ← c; pure r) (fun r => ⟪r = 0⟫ ⋆ P) := by
+  fsym [h]
+
+/-- A cell with some value. -/
+def Cell (p : Ptr) : FAssn := fun r => (FAssn.ex fun v => apts p v) r
+
+theorem cell {p : Ptr} {v : BitVec 64} (_h : v.toNat < 10) : EUpd (apts p v) (Cell p) :=
+  EUpd.of_imp fun _ hr => ⟨v, hr⟩
+
+theorem cell_lt {p q : Ptr} {v w : BitVec 64} {n len : Nat} (_h : n < len) :
+    EUpd (apts p v ⋆ apts q w) (Cell p ⋆ Cell q) :=
+  EUpd.of_imp fun _ hr => by
+    obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := hr
+    exact ⟨r₁, r₂, hd, rfl, ⟨v, h1⟩, ⟨w, h2⟩⟩
+
+theorem cell_ge {p : Ptr} {v : BitVec 64} {n len : Nat} (_h : ¬ n < len) :
+    EUpd (apts p v) (Cell p) :=
+  EUpd.of_imp fun _ hr => ⟨v, hr⟩
+
+/-- The two-cell rule matches the post's outer `⋆`, but only the one-cell rule under
+a frame can reach the post. A head mismatch must leave the update available. -/
+example (p : Ptr) (v : BitVec 64) (R : FAssn) (hv : v.toNat < 10) :
+    FTotalTriple (apts p v ⋆ R) (pure ()) (fun _ => Cell p ⋆ R) := by
+  fsym [cell, cell_lt (n := 0) (len := 1)]
+
+set_option linter.unusedVariables false in
+/-- The deferred update still has to prove its side condition. -/
+example (p : Ptr) (v : BitVec 64) (R : FAssn) (hv : v.toNat = 12) : True := by
+  fail_if_success
+    have : FTotalTriple (apts p v ⋆ R) (pure ()) (fun _ => Cell p ⋆ R) := by
+      fsym [cell, cell_lt (n := 0) (len := 1)]
+      done
+  trivial
+
+/-- The state and the post have an undecided `if`; each case of the state's takes its update. -/
+theorem state_if (p q : Ptr) (v w : BitVec 64) (n len : Nat) :
+    FTotalTriple (apts p v ⋆ (if n < len then apts q w else emp)) (pure ())
+      (fun _ => Cell p ⋆ (if n < len then Cell q else emp)) := by
+  fsym [cell_lt (n := n) (len := len), cell_ge (n := n) (len := len)]
+
+/-- A post by cases of the returned `Bool`. -/
+def PostB (p : Ptr) (n len : Nat) : Bool → FAssn
+  | true => ⟪n ≤ len⟫ ⋆ Cell p
+  | false => ⟪len < n⟫ ⋆ Cell p
+
+/-- The result is `decide (n ≤ len)`, undecided; the post matches on it. -/
+theorem return_bool (p : Ptr) (v : BitVec 64) (n len : Nat) (hv : v.toNat < 10) :
+    FTotalTriple (apts p v) (pure (decide (n ≤ len)) : MemM Bool) (fun r => PostB p n len r) := by
+  fsym [cell (v := v) hv]
+
+/-- … and without an update. -/
+theorem return_bool_match (P : FAssn) (n len : Nat) :
+    FTotalTriple P (pure (decide (n ≤ len)) : MemM Bool)
+      (fun r => (match r with | true => ⟪n ≤ len⟫ | false => ⟪len < n⟫) ⋆ P) := by
+  fsym
+
+/-- A post that mentions the returned `Bool` without matching on it: no split, the goal
+`f a = g a` is left as it is (`Proofs/Recursion/Proofs.lean`, `parity_total`). -/
+theorem return_bool_mention (f g : Nat → Bool) (a : Nat) (h : f a = g a) :
+    FTotalTriple emp (pure (f a) : MemM Bool) (fun v => ⟪v = g a⟫) := by
+  fsym
+  all_goals exact h
+
+end Split
 
 end SepAuto.Updates

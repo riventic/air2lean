@@ -20,22 +20,22 @@ export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}
 cmp "$work/AsmEffects/Gen.lean" tests/roadmap/asm-effects/AsmEffects/Gen.lean
 "${lean_cmd[@]}" -R "$work" -o "$work/AsmEffects/Gen.olean" "$work/AsmEffects/Gen.lean"
 "${lean_cmd[@]}" -R tests/roadmap/asm-effects tests/roadmap/asm-effects/AsmEffects/Proofs.lean
+# A02: each rule of the footprint check is needed for placement independence
+# (`Block.check_placement`): a block that only this rule rejects computes another value on the
+# machine. Q02: the kills of the designated mutants (assurance/mutation-map.json, A02).
+"${lean_cmd[@]}" tests/roadmap/asm-effects/Placement.lean
+python3 -B scripts/mutation_kill_log.py --check tests/roadmap/asm-effects/check.sh \
+  tests/roadmap/asm-effects/Placement.lean \
+  stale-read-unchecked stale-address-unchecked undefined-read-unchecked undeclared-write-unchecked \
+  mem-width-unchecked output-undefined-unchecked
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/asm-effects/test_cli.py "$translator"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/asm-effects/harness.py
-# A01 environment reads, memory inputs and memory-region contracts on fresh 0.17.0/0.16.0/0.15.2
-# exports of asm_env.zig (provenance-env.json): retained translation, proofs, CLI rejections.
-python3 - <<'PY'
-import hashlib, json, pathlib
-here = pathlib.Path('tests/roadmap/asm-effects')
-record = json.loads((here / 'provenance-env.json').read_text())
-for name, digest in record['source_sha256'].items():
-    assert hashlib.sha256((here / name).read_bytes()).hexdigest() == digest, name
-files = {str(p.relative_to(here)): hashlib.sha256(p.read_bytes()).hexdigest()
-         for p in sorted((here / 'air-env').rglob('*.json'))}
-assert files == record['air_sha256'], 'AIR fixtures differ from provenance-env.json'
-PY
+# A01 environment reads, memory inputs and memory-region contracts on fresh 0.17.1/0.16.0/0.15.2
+# exports of asm_env.zig (exports.json, pinned by exports.lock.json): retained translation, proofs,
+# CLI rejections.
+python3 -B scripts/fixture-exports.py check asm-effects
 mkdir -p "$work/AsmEnv"
-"$translator" tests/roadmap/asm-effects/air-env/0.17.0 --profile abi64-le-v1 -o "$work/AsmEnv/Gen.lean" \
+"$translator" tests/roadmap/asm-effects/air-env/0.17.1 --profile abi64-le-v1 -o "$work/AsmEnv/Gen.lean" \
   --namespace AsmEnv --prefix asm_env.
 cmp "$work/AsmEnv/Gen.lean" tests/roadmap/asm-effects/AsmEnv/Gen.lean
 "${lean_cmd[@]}" -R "$work" -o "$work/AsmEnv/Gen.olean" "$work/AsmEnv/Gen.lean"

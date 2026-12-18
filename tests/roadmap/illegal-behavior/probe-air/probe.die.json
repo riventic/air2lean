@@ -178,6 +178,10 @@
    "len": 3,
    "child": 8,
    "sentinel": true,
+   "sentinel_value": {
+    "ty": 8,
+    "val": "0"
+   },
    "abi_size": 4,
    "abi_align": 1
   },

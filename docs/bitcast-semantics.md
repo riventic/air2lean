@@ -1,13 +1,13 @@
 # `@bitCast` semantics: Zig 0.16.0 vs 0.17.0
 
 Zig 0.17.0 changed what `@bitCast` means. 0.16.0 reinterpreted the **in-memory**
-representation. 0.17.0 reinterprets the **logical bit representation**, which is the same on
+representation. 0.17.1 reinterprets the **logical bit representation**, which is the same on
 every target. The translator selects the rules from the function's `zig_version`
 (`ZigVersion.bitCast` in `Air2Lean/Air/Dialect.lean`, `Air2Lean/BitCast.lean`). ≤0.16 inputs keep the existing rules
 unchanged, including the memory representation casts of arrays and `extern` aggregates
-(`Zig.reprCast`, [aggregate-casts.md](aggregate-casts.md)). Sources: the 0.16.0 and 0.17.0 release tarballs (sha256 pins in
-`zig-patch/versions.toml`; 0.17.0 `b6c7f172…8abd`) and the 0.17.0 release notes
-("@bitCast changes").
+(`Zig.reprCast`, [aggregate-casts.md](aggregate-casts.md)). Sources: the 0.16.0 and 0.17.0 release tarballs (0.17.0 `b6c7f172…8abd`) and the 0.17.0
+release notes ("@bitCast changes"). 0.17.1 changes none of it
+([zig-0.17-delta.md](zig-0.17-delta.md) §0.17.0 → 0.17.1).
 
 ## The two definitions
 
@@ -24,7 +24,7 @@ unchanged, including the memory representation casts of arrays and `extern` aggr
   which LLVM packs: lane 0 goes in the low bits on little-endian and the high bits on
   big-endian. An array is stored with each element in its ABI slot.
 
-**0.17.0.**
+**0.17.1.**
 - `zirBitcast` (0.17 `src/Sema.zig` 9403) accepts every type with
   `Type.hasBitRepresentation` (0.17 `src/Type.zig` 3242). That is void, bool, int, float, an enum
   with an *explicit* tag type, a packed struct or union, and an array or vector of these.
@@ -50,7 +50,7 @@ unchanged, including the memory representation casts of arrays and `extern` aggr
 The "Same bits?" column is measured with stock Zig on aarch64-macos (§Evidence). "CE" means
 compile error.
 
-| Source → destination | 0.16.0 | 0.17.0 | Same bits? |
+| Source → destination | 0.16.0 | 0.17.1 | Same bits? |
 |---|---|---|---|
 | int ↔ int, int ↔ float, `bool` ↔ `u1`, packed struct/union ↔ backing int | bit copy | bit copy | yes |
 | `@Vector(n, uW)` ↔ `u(n*W)`, any `W` (`@Vector(4,u5)`→`u20`, `@Vector(3,u9)`→`u27`) | LLVM packed vector, lane 0 low | logical, lane 0 low | yes (LE). On BE, 0.16 puts lane 0 high |
@@ -68,7 +68,10 @@ compile error.
 0.16's memory reinterpretation and 0.17's logical order coincide on little-endian exactly when
 every array element fills its ABI size. They always coincide for vectors. Padded or non-byte
 array elements, `bool` arrays, nested arrays, array↔vector regrouping, and every big-endian
-target differ. (The model rejects big-endian targets anyway: `Profile.lean`.)
+target differ. The 0.17 model is the logical order on every profile: on the qualified
+big-endian profiles `tests/roadmap/big-endian` checks that a 0.17.1 `@bitCast` between `u32`,
+`f32` or a packed struct and `[n]u8` gives the little-endian target's bytes, natively on s390x
+and mips64 and in the model.
 
 ## What the translator does for a 0.17 input
 
@@ -84,8 +87,10 @@ pointer casts) keeps the existing rules, which agree with 0.17 for those types.
 | lane aggregate ↔ lane aggregate of other shape, packed struct, float, bool, enum | **model**: compose through `BitVec (bits)` |
 | int ↔ enum (any tag signedness), enum ↔ enum/packed/float | **model**: tag bits. An exhaustive destination becomes `Zig.enumOf (E.ofInt? …)`: an unnamed tag throws `.panic` (`invalidEnumValue`) for `bit_cast_safe`, which checks it in the op, and `.illegal` for the unchecked `bit_cast` (`Zig.enumOf … (safe := false)`, [illegal-behavior.md](illegal-behavior.md) row 18). An enum ↔ exactly its tag type keeps the ≤0.16 text |
 | nested arrays, arrays/vectors of floats, enums, packed structs or packed unions, a packed union | **model**: the type's `Zig.Packed` instance (`ZigLean/PackedRepr.lean`): `Zig.Packed.toBits?` then `Zig.Packed.ofBits?`. An element is its own logical bits, element 0 lowest, at any depth; a NaN has no determined bits (`.unspecified`); an enum item without a name is `.illegal` (0.17 checks only a scalar enum result) |
-| sentinel-terminated arrays (also as elements) | **reject**: `… of a sentinel-terminated array …` / `… whose element has no logical bit representation …` |
-| `void`, an `auto`/`extern` struct, tuple, tagged/`extern` union, pointer, optional, error type | **reject**: `… to or from a type other than …` (Sema rejects every one of these but `void`) |
+| `void`, `[n]void`, `@Vector(n, void)` ↔ another zero-bit type (`u0`, `[0]T`) | **model**: `Zig.Packed Unit 0`, no bits. Sema folds every cast of a zero-bit type, so the compiler emits none (`tests/roadmap/packed-casts`: `void_casts.zig`, `void017.zig` for the folded source casts, `air-handwritten/0.17.1/void_cast` for the instruction) |
+| sentinel-terminated arrays (also as elements) | **reject**: `… of a sentinel-terminated array (type N): Zig 0.17's comptime evaluation and its backends disagree on the sentinel's bits …`. Sema accepts the cast (`len_including_sentinel` items), but comptime evaluation, the LLVM backend and the self-hosted x86_64 backend give three different results ([upstream draft](upstream/bitcast-sentinel-array.md)); `reject_sentinel.zig` |
+| an array or vector of pointers or optionals | **reject**: `… whose element has no logical bit representation …` (Sema rejects them too) |
+| an `auto`/`extern` struct, tuple, tagged/`extern` union, pointer, optional, error type | **reject**: `… to or from a type other than …` (Sema rejects every one of these) |
 | total bit sizes differ (cannot come from Sema) | **reject**: `… between types of A and B logical bits …` |
 
 Every rejection message starts with "a Zig 0.17 `@bitCast`" and ends with "(logical bit order,
@@ -134,11 +139,11 @@ docs/bitcast-semantics.md)". No 0.17 aggregate cast falls back to the ≤0.16 ru
     `[2]u24→u48` is the reverse. An extern struct cast passes on 0.16 and fails on 0.17.
   - 0.17 `@bitCast(@as(u8, 3))` to `enum(u8){a,b,c}` panics with `invalid enum value` (exit 134).
 - `tests/roadmap/bitcast-017/check.sh`:
-  - It translates real 0.17.0 AIR of `bitcast017.zig` (patched exporter, ReleaseSafe, all
+  - It translates real 0.17.1 AIR of `bitcast017.zig` (patched exporter, ReleaseSafe, all
     `bit_cast_safe`) and pins `BitCastReal/Gen.lean`.
   - It runs that translation against the values `zig test` checks natively.
   - It runs the synthetic accept/reject, ≤0.16-unchanged and emitted-runtime regressions
     (`Pipeline.lean`).
-- `tests/roadmap/packed-casts`: real 0.17.0 AIR of `logical017.zig` (nested arrays, arrays and
+- `tests/roadmap/packed-casts`: real 0.17.1 AIR of `logical017.zig` (nested arrays, arrays and
   vectors of floats, enums, packed structs and packed unions, packed union ↔ `[4]u4`) with
   kernel-checked results equal to the native x86_64-linux output.

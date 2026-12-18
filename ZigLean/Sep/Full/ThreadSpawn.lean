@@ -1,12 +1,13 @@
 import ZigLean.Sep.Full.ThreadOwned
 import ZigLean.Conc.SpawnLemmas
+import ZigLean.Conc.Capture
 
 /-!
 # Captures and failed spawns over the threads' parts
 
-The full-state forms of the spawn-ownership lemmas (`ZigLean/Conc/Transfer.lean`,
-`ZigLean/Conc/SpawnLemmas.lean`), for proofs that keep `FOwned` (`Full/ThreadOwned.lean`) in their
-protocol invariant:
+The spawn-ownership rules over the threads' parts (`ZigLean/Conc/SpawnLemmas.lean` has the
+resource-free ones), for proofs that keep `FOwned` (`Full/ThreadOwned.lean`) in their protocol
+invariant. The captured fields are the generated `Tgt.captures` (`ZigLean/Conc/Capture.lean`):
 
 - `FTransfer`, `FCapture.grant mode cs`: how a spawn hands the region of each captured field
   (the generated `Tgt.captures`) to the child, as a full-state assertion on the child's part: the
@@ -146,13 +147,12 @@ theorem fork_grant {keep child : Res} {gt : Bool} (ho : FOwned own rO m) (ht : t
     FOwned (upd (upd own t keep) ch child) rO m' ∧ grant mode cs (upd (upd own t keep) ch child ch) :=
   ⟨FOwned.fork ho ht hsplit hd hf, by rw [upd_self]; exact hg⟩
 
-/-- **Join**: the parent `t` regains every byte that the joined thread `u` holds. -/
-theorem join_regain (ho : FOwned own rO m) (ht : t < m.threads.size) (hut : u ≠ t)
-    (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m'))) :
-    FOwned (upd (upd own u rnil) t (rsum (own t) (own u))) rO m' ∧
-      ∀ l fc, (own u).heap l = some fc →
-        (upd (upd own u rnil) t (rsum (own t) (own u)) t).heap l = some fc := by
-  refine ⟨FOwned.join ho ht hut hj, fun l fc hl => ?_⟩
+/-- **Join, the cells**: the parent's part after the join holds every cell of the joined thread
+`u`'s part. A fact about the parts alone, so it needs no share premise (`join_regain`). -/
+theorem join_cells (ho : FOwned own rO m) (ht : t < m.threads.size) (hut : u ≠ t) :
+    ∀ l fc, (own u).heap l = some fc →
+      (upd (upd own u rnil) t (rsum (own t) (own u)) t).heap l = some fc := by
+  intro l fc hl
   rw [upd_self]
   have hd : FHeap.Disjoint (own t).heap (own u).heap := by
     by_cases hu : u < m.threads.size
@@ -162,6 +162,17 @@ theorem join_regain (ho : FOwned own rO m) (ht : t < m.threads.size) (hut : u �
   rcases hd l with e | e
   · rw [e, hl]; rfl
   · rw [e] at hl; cases hl
+
+/-- **Join**: the parent `t` regains every byte that the joined thread `u` holds, when the join
+gathers no share (`hg`, `FOwned.join`: fail closed). -/
+theorem join_regain (ho : FOwned own rO m) (ht : t < m.threads.size) (hut : u ≠ t)
+    (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
+    (hg : ∀ l, (own t).shared l = none ∨ (own u).shared l = none := by
+      intro l; exact .inl ((Res.excl_eq_erase).2 l)) :
+    FOwned (upd (upd own u rnil) t (rsum (own t) (own u))) rO m' ∧
+      ∀ l fc, (own u).heap l = some fc →
+        (upd (upd own u rnil) t (rsum (own t) (own u)) t).heap l = some fc :=
+  ⟨FOwned.join ho ht hut hj hg, join_cells ho ht hut⟩
 
 end FCapture
 

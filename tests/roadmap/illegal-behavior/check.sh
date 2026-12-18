@@ -4,9 +4,11 @@
 #   - translates each probe.zig function alone (probe-air/) and checks expected.json;
 #   - runs Runtime.lean (runtime ops) and Cases.lean (generated functions) and the
 #     emitter-output mutants of mutations.py, each of which Cases.lean must reject.
-# Optional: AIR2LEAN_ZIG_AIR=patched-0.16/bin/zig re-exports the AIR and compares it with air/;
-# AIR2LEAN_ZIG=stock 0.16.0 zig reruns native.zig in ReleaseSafe and ReleaseFast and compares
-# its rows with native/<mode>.txt.
+# The AIR (air/, probe-air/, for-air/, align-air/, shift-air/, operand-air/<version>/, sentinel-air/<version>/,
+# parent-air/<version>/, tuple-air/, copylen-air/<version>/, move-air/<version>/ and arraylen-air/) is declared in exports.json and pinned by
+# exports.lock.json (checked here; scripts/fixture-exports.py verify illegal-behavior re-exports it).
+# Optional: AIR2LEAN_ZIG=stock 0.16.0 zig reruns native.zig in ReleaseSafe and ReleaseFast and compares
+# its rows with native/<mode>.txt, and sentinels_native.zig with native/sentinels.txt.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -16,23 +18,93 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-illegal.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 lake build ZigLean Air2Lean air2lean
 
-if [ -n "${AIR2LEAN_ZIG_AIR:-}" ]; then
-  for src in ib probe; do
-    dir=air; [ "$src" = probe ] && dir=probe-air
-    mkdir "$work/$dir"
-    ZIG_AIR_JSON_DIR="$work/$dir" ZIG_AIR_JSON_FILTER="$src." "$AIR2LEAN_ZIG_AIR" build-obj \
-      -fno-emit-bin -OReleaseSafe -target x86_64-linux -mcpu=baseline -fno-error-tracing "$here/$src.zig"
-    diff -r "$here/$dir" "$work/$dir"
-  done
-fi
+python3 -B scripts/fixture-exports.py check illegal-behavior
 
 lake exe air2lean "$here/air" -o "$work/Gen.lean" --namespace IllegalBehavior --prefix ib.
 cmp "$work/Gen.lean" "$here/Gen.lean"
 python3 -B "$here/probes.py" "$repo_root/.lake/build/bin/air2lean"
 
 lake env lean --run "$here/Runtime.lean"
+lake env lean --run "$here/SafetyCheck.lean"
 lake env lean -R "$work" -o "$work/Gen.olean" "$work/Gen.lean"
 LEAN_PATH="$work:$(lake env printenv LEAN_PATH)" lake env lean -R "$work" --run "$here/Cases.lean"
+
+# `@alignCast` with runtime safety off (aligncast.zig, row 20), every supported version: each
+# translation gives `.illegal` for a misaligned operand in every cast shape (AlignCases.lean).
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  lake exe air2lean "$here/align-air/$version" -o "$work/Align-$version.lean" --namespace AlignCast \
+    --prefix aligncast.
+  cat "$here/AlignCases.lean" >> "$work/Align-$version.lean"
+  lake env lean --run "$work/Align-$version.lean"
+done
+
+# Shifts of a 24-bit integer with Sema's shift-amount check on some paths only (shiftguard.zig,
+# row 14), every supported version: a shift is total only where its own check guards it, and
+# every other one gives `.illegal` for an amount of 24 or more (ShiftCases.lean).
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  lake exe air2lean "$here/shift-air/$version" -o "$work/Shift-$version.lean" --namespace ShiftGuard \
+    --prefix shiftguard.
+  cat "$here/ShiftCases.lean" >> "$work/Shift-$version.lean"
+  lake env lean --run "$work/Shift-$version.lean"
+done
+# Hand-made AIR: a signed or wider shift amount is rejected, and a check that is not next to its
+# `>>` does not guard it.
+python3 -B "$here/shift_cli.py" "$repo_root/.lake/build/bin/air2lean"
+# Hand-made AIR: value ops whose operands or result disagree in type are rejected (operands.zig,
+# docs/input-validation.md §Operand agreement), every supported version.
+python3 -B "$here/operand_cli.py" "$repo_root/.lake/build/bin/air2lean"
+# Arrays with a sentinel made at runtime (sentinels.zig), every supported version: each item and
+# the sentinel read as natively (the rows of native/sentinels.txt, SentinelCases.lean).
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  lake exe air2lean "$here/sentinel-air/$version" -o "$work/Sentinel-$version.lean" \
+    --namespace Sentinels --prefix sentinels.
+  cat "$here/SentinelCases.lean" >> "$work/Sentinel-$version.lean"
+  lake env lean --run "$work/Sentinel-$version.lean" "$here/native/sentinels.txt"
+done
+
+# `@fieldParentPtr` to every kind of parent (parents.zig, row 40) and copies of slices with
+# runtime safety off (copylen.zig, and movelen.zig from 0.15.2 on, row 25), every supported
+# version: a parent with no defined layout around a lone field and unequal copy lengths are
+# `.illegal` (ParentCases.lean, CopyLenCases.lean, MoveLenCases.lean). The mutant that drops the
+# parent check, and the one that drops `@memmove`'s length check, must fail those cases.
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  for run in parent-air:parents:Parents:ParentCases:parent-unchecked copylen-air:copylen:CopyLen:CopyLenCases: \
+      move-air:movelen:MoveLen:MoveLenCases:memmove-length-unchecked; do
+    IFS=: read -r dir prefix ns cases mutant <<< "$run"
+    [ -d "$here/$dir/$version" ] || continue
+    gen=$work/$ns-$version.lean
+    lake exe air2lean "$here/$dir/$version" -o "$gen" --namespace "$ns" --prefix "$prefix."
+    cat "$gen" "$here/$cases.lean" > "$work/$cases-$version.lean"
+    lake env lean --run "$work/$cases-$version.lean"
+    [ -n "$mutant" ] || continue
+    python3 -B "$here/mutations.py" "$gen" "$work/m-$ns-$version" "$mutant"
+    cat "$work/m-$ns-$version/$mutant/Gen.lean" "$here/$cases.lean" > "$work/m-$cases-$version.lean"
+    if lake env lean --run "$work/m-$cases-$version.lean" > "$work/m.log" 2>&1 ||
+        ! grep -q "^uncaught exception: illegal-behavior case" "$work/m.log"; then
+      echo "mutant $mutant survived ($version)" >&2; cat "$work/m.log" >&2; exit 1
+    fi
+    echo "mutant $mutant killed ($version)"
+    [ "$version" != 0.17.1 ] ||
+      python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutations.py" "$mutant"
+  done
+done
+
+# `@fieldParentPtr` to a tuple (tupleparent.zig, 0.17.1): a tuple in memory has no defined
+# layout, so its parent pointer is checked like an `auto` struct's (TupleCases.lean).
+lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --namespace TupleParent --prefix tupleparent.
+cat "$work/Tuple.lean" "$here/TupleCases.lean" > "$work/TupleCases.lean"
+lake env lean --run "$work/TupleCases.lean"
+# One comptime-known copy length with runtime safety off (arraylen.zig): each copy is rejected
+# (`Check.checkCopyLenFact`). Each function alone: the translator stops at the first rejection.
+for fn in copyToArray copyFromArray moveToArray moveFromArray; do
+  mkdir -p "$work/arraylen-$fn"
+  cp "$here/arraylen-air/arraylen.$fn.json" "$work/arraylen-$fn/"
+  if lake exe air2lean "$work/arraylen-$fn" -o "$work/ArrayLen.lean" --namespace ArrayLen \
+      --prefix arraylen. > "$work/arraylen.log" 2>&1 ||
+      ! grep -q "arraylen\.$fn: inst [0-9]*: a \`@memcpy\`/\`@memmove\` operand is a slice cast" "$work/arraylen.log"; then
+    echo "arraylen.zig: $fn is not rejected for its copy length" >&2; cat "$work/arraylen.log" >&2; exit 1
+  fi
+done
 
 python3 -B "$here/mutations.py" "$work/Gen.lean" "$work/mutants"
 # Each mutant in its own directory, in parallel (scripts/par.py, AIR2LEAN_JOBS).
@@ -46,7 +118,8 @@ LEAN_PATH="$dir:$2" lake env lean -R "$dir" --run "$3/Cases.lean" > "$dir/log" 2
 if [ "$status" = 0 ] || ! grep -q "^uncaught exception: illegal-behavior case" "$dir/log"; then
   echo "mutant $name survived (status $status)" >&2; cat "$dir/log" >&2; exit 1
 fi
-echo "mutant $name killed"' mutant {} "$lean_path" "$here" ::: "$work"/mutants/*/
+echo "mutant $name killed"
+python3 -B scripts/mutation_kill_log.py --check "$3/check.sh" "$3/mutations.py" "$name"' mutant {} "$lean_path" "$here" ::: "$work"/mutants/*/
 
 if [ -n "${AIR2LEAN_ZIG:-}" ]; then
   [ "$("$AIR2LEAN_ZIG" version)" = 0.16.0 ] || { echo 'native.zig needs stock Zig 0.16.0' >&2; exit 1; }
@@ -59,6 +132,13 @@ if [ -n "${AIR2LEAN_ZIG:-}" ]; then
     cmp <(cut -d' ' -f1,2 "$work/$mode.txt") <(cut -d' ' -f1,2 "$here/native/$mode.txt")
     diff "$here/native/$mode.txt" "$work/$mode.txt" || echo "note: $mode values differ from native/$mode.txt"
   done
+  # The sentinel rows are legal code: every value must agree (0.17.1, 0.15.2 and 0.14.1 give the
+  # same rows).
+  "$AIR2LEAN_ZIG" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -mcpu=baseline \
+    -femit-bin="$work/native-sentinels" --dep sentinels -Mroot="$here/sentinels_native.zig" \
+    -Msentinels="$here/sentinels.zig"
+  "$work/native-sentinels" 2> "$work/sentinels.txt"
+  cmp "$work/sentinels.txt" "$here/native/sentinels.txt"
 fi
 python3 -B tests/roadmap/architecture-audit/trust-chain/check.py --require-fixed unchecked-memcpy
 echo 'illegal-behavior passed'

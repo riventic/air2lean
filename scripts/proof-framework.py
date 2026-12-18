@@ -20,8 +20,15 @@ lists what exists today, so that nothing parallel is added:
   name, kind (`attribute`, `simp-set`, `rule-set`) and module. Applying one (`@[fsym]`,
   `attribute [fsym] …`, `simp [fsym_norm]`, `simproc [fsym_norm] …`) is not a declaration. A
   registry is a second way to add automation, so a new one is reviewed like a new tactic;
-* `legacy_users`: every Lean file that uses the legacy separation logic (imports a module of
-  `LEGACY_MODULES` or names a legacy triple, `LEGACY_NAMES`), by path.
+* `legacy_users`: every Lean file that uses the deleted legacy logic (imports a module of its
+  concurrent chain, `LEGACY_MODULES`, or names a legacy triple, `LEGACY_NAMES`), by path; the
+  list is empty and stays so;
+* `tactic_uses`: per file and per tactic, how often a tactic of `tactics` with kind `syntax` and
+  status `legacy-to-retire` (`unroll_sched`, `tomega`, …) occurs in the code (`scan_uses`: a word
+  match outside comments and strings; a local variable of the same name counts, a conservative
+  over-approximation). Declaring a tactic is gated above, using it needs its own entry, so a new
+  file cannot build on a tactic to retire without a reviewed addition. A count that rises is a
+  new use; one that falls is stale (lower it with `--write`).
 
 Status is `target` (the framework) or `legacy-to-retire` (to be migrated and deleted). The check
 fails on an entry that the tree has and the file lacks (a new judgment, tactic, registry or legacy
@@ -31,9 +38,10 @@ unless it records the coordinator's approval (`"approved": "<who, date, where>"`
 shrinks except by an explicit, reviewed decision.
 
 A judgment is recognised by name (`SUFFIXES`) and by structure (`structural_judgment`: a Prop-valued
-declaration over a program and an assertion, a contract structure with program and assertion
-fields, a step relation over two memories), so a new judgment with any name is reported. A registry
-is recognised by the syntax form that declares it, never by the name it declares.
+declaration over a program and an assertion, a contract structure with program fields and an
+assertion field or a field stating a judgment, a step relation over two memories), so a new
+judgment with any name is reported. A registry is recognised by the syntax form that declares it,
+never by the name it declares.
 
 Usage: scripts/proof-framework.py [--root DIR] [--base REV] [--write [--approve WHO]]
   --write   rewrite the file from the tree (keeps statuses and approvals; a new entry gets a
@@ -63,7 +71,8 @@ SUFFIXES = ("Triple", "TripleIn", "Returns", "ReturnsUnder", "Within", "Stk", "S
 #             computation or a `Proto`) together with an assertion or a postcondition
 #             (`Assn`, `FAssn`, `Res`, a `… → Prop` argument);
 #  (contract) it is a structure or class with such a program field and such an assertion field
-#             (`MutexImpl`: `lock : … → ConcM …` with `lock_wp : … P.WP …`), or with a field of
+#             or a field stating a judgment (JUDGMENT_USE; `MutexImpl`: `lock : … → ConcM …` with
+#             `lock_wp : … P.WP …`, also when the postcondition is a named one), or with a field of
 #             separation-logic assertions (`ResetLedger`: `B : W → FAssn`);
 #  (step)     it is a Prop-valued structure relating two memories (`FStepIn hF m m'`), the step
 #             relation of a program logic.
@@ -73,6 +82,11 @@ PROGRAM_TYPES = ("ExceptT", "StateT", "Zig.CoN", "Zig.Conc.Proto", "Zig.ConcM", 
 PROGRAM_TYPE = re.compile(r"\b(?:" + "|".join(re.escape(name.rsplit(".", 1)[-1])
                                             for name in PROGRAM_TYPES) + r")\b")
 ASSERTION_TYPE = re.compile(r"\b(?:F?Assn|Res)\b|→\s*Prop\b")
+# A use of a judgment, a name the name gate recognises (`FTriple`, `CTriple`, `P.WP`, `FAllocSpec`):
+# a field stating one makes a contract however its postcondition is spelled (a named `tailPost`
+# has no assertion type in the text). A name the declaration binds itself (`∃ (Stk : Type)`, a
+# field `Spec : Type`) is a variable, not a judgment.
+JUDGMENT_USE = re.compile(r"(?<![\w'])(?=[A-Z])[\w']*(?:" + "|".join(SUFFIXES) + r")(?![\w'])")
 SEP_ASSERTION = re.compile(r"\bF?Assn\b")
 MEM_BINDER = re.compile(r"((?:[\w']+\s+)+):\s*Mem\b")
 DECL_START = re.compile(
@@ -85,7 +99,7 @@ TACTIC_DECL = re.compile(r"(?:@\[[^\]]*\]\s*)*(?:(?:scoped|local)\s+)?(?:syntax|
 TACTIC_RULES = re.compile(r"(?:@\[[^\]]*\]\s*)*(?:(?:scoped|local)\s+)?(?:macro_rules|elab_rules)\b")
 TACTIC_RULE = re.compile(r"^\s*(?:macro_rules|elab_rules[^|]*)?\s*\|\s*`\((?:(tactic|command)\|)?\s*([^\s$)\]]+)", re.M)
 # The syntax category of a declaration (before its `=>`) or of a rules block (`elab_rules : command`).
-# A command elaborator can add, hide or rewrite declarations (`if_decl … end_if` drops theorems when
+# A command elaborator can add, hide or rewrite declarations (`when_defined … end_when` drops theorems when
 # its condition fails), so new commands are gated like new tactics.
 CATEGORY = re.compile(r":\s*(tactic|command)\b")
 DECL_KIND = {"tactic": "syntax", "command": "command"}
@@ -116,15 +130,13 @@ REGISTRY_COMMAND = re.compile(
 REGISTRY_CALL = re.compile(r"(?<![\w'])(?:[\w']+\.)*(register\w*Attr\w*|KeyedDeclsAttribute\.init)(?![\w'])")
 DEFINITION_BEFORE = re.compile(r"\b(?:def|abbrev|opaque|theorem|instance)\s+$")
 
-# The legacy separation logic, deleted in Plan A's last phase. The base vocabulary that stays
-# (`Sep/Heap`, `Sep/Assert`, `Sep/AllocSpec/{Region,Norm,Ops}`) is not listed. `Sep/Triple` also
-# holds the vocabulary (`pts`, `arr`): until that is split out, its importers count as users.
-LEGACY_MODULES = re.compile(
-    r"^ZigLean\.Sep(\.(Triple|Total|Bounded|Loop|LoopTemplate|DispatchTemplate|Step|Automation"
-    r"|Array|Array\.\w+|Block|Try|TryAlias|Discard|Sentinel|SentinelRealloc|Remap|RawAlloc|Alloc"
-    r"|Owned|OsMalloc|ArenaClient|AddrReuse|Cost|Witness|Mmap|AllocSpec"
-    r"|AllocSpec\.(Wrap|Wrappers|Dispatch|Toy)|Full\.Pinned))?$"
-    r"|^ZigLean\.Conc\.(Own|Csl|TlsLemmas|Witness|Lock|LockBase|LockRules)$")
+# The legacy logic is deleted (docs/legacy-retirement.md); the patterns stay so that none of it
+# comes back. The modules of the legacy concurrent chain are listed by name. The modules of the
+# legacy sequential logic (`ZigLean/Sep` outside `Full/`) are not: `ZigLean/Sep` is the directory
+# of the one logic, and a module there may carry a name the legacy logic had (`Triple`, `Loop`,
+# `Block`, …). A legacy triple that came back would be named (`LEGACY_NAMES`) and would be a new
+# judgment.
+LEGACY_MODULES = re.compile(r"^ZigLean\.Conc\.(Own|Csl|TlsLemmas|Witness|Lock|LockBase|LockRules)$")
 LEGACY_NAMES = re.compile(r"\b(Triple|TotalTriple|TotalTripleIn|TTriple|TTripleIn|TotalTripleWithin)\b")
 IMPORT = re.compile(r"^import\s+(\S+)", re.M)
 IMPORT_LINE = re.compile(r"^[ \t]*(?:public\s+|meta\s+)*import\b[^\n]*", re.M)
@@ -214,6 +226,18 @@ def prop_valued(head):
     return colon >= 0 and re.search(r"\bProp\s*$", head[colon + 1:]) is not None
 
 
+def states_judgment(chunk):
+    """Whether `chunk` uses a judgment (JUDGMENT_USE) that it does not bind as a variable."""
+    for name in {m[0] for m in JUDGMENT_USE.finditer(chunk)}:
+        names = r"\s*(?:[\w']+\s+)*" + re.escape(name) + r"(?:\s+[\w']+)*\s*"
+        # a field or bracketed binder `(x Stk : T)`; a quantifier or `fun` binder `∃ Stk,`
+        binder = re.compile(r"(?:^[ \t]*|[(\{⦃\[])" + names + r":(?!=)|(?:[∃∀λ]|\bfun\b)" + names
+                            + r"(?::(?!=)|,|=>|↦)", re.M)
+        if not binder.search(chunk):
+            return True
+    return False
+
+
 def structural_judgment(kind, chunk):
     """Whether the declaration `chunk` of the given kind is a judgment candidate (see PROGRAM_TYPE)."""
     head = signature(chunk)
@@ -222,7 +246,8 @@ def structural_judgment(kind, chunk):
         return True
     if kind not in ("structure", "class"):
         return False
-    if SEP_ASSERTION.search(chunk) or PROGRAM_TYPE.search(chunk) and ASSERTION_TYPE.search(chunk):
+    if SEP_ASSERTION.search(chunk) or PROGRAM_TYPE.search(chunk) and (
+            ASSERTION_TYPE.search(chunk) or states_judgment(chunk)):
         return True
     return prop and sum(len(m.split()) for m in MEM_BINDER.findall(head)) >= 2
 
@@ -344,7 +369,37 @@ def entry_keys(data):
         out[("registry", e["registry"], e["kind"], e["module"])] = e
     for e in data.get("legacy_users", []):
         out[("legacy user", e["path"])] = e
+    for e in data.get("tactic_uses", []):
+        out[("tactic use", e["path"], e["tactic"])] = e
     return out
+
+
+def retiring_tactics(data):
+    """The keywords of the tactics (kind `syntax`) that are to retire, whose uses are gated."""
+    return sorted({e["tactic"] for e in data.get("tactics", [])
+                   if e["kind"] == "syntax" and e.get("status") == "legacy-to-retire"})
+
+
+# A command that only gives attributes to names (`attribute [zig_run] f g`) holds no tactic: a
+# keyword in it is a declaration's name, e.g. a translated Zig function `within`.
+ATTRIBUTE_LINE = re.compile(r"^attribute\s+\[[^\]\n]*\](?:[ \t]+[\w.'«»]+)+[ \t]*$", re.M)
+
+
+def scan_uses(root, keywords):
+    """{(path, keyword): occurrences} of the given tactic keywords in the tree's Lean code."""
+    if not keywords:
+        return {}
+    word = re.compile(r"(?<![\w'.!?])(" + "|".join(r"\s+".join(map(re.escape, kw.split()))
+                                                 for kw in keywords) + r")(?![\w'!?])")
+    found = {}
+    for path in tracked_lean(root):
+        text = (root / path).read_text(encoding="utf-8")
+        if not any(kw.split()[0] in text for kw in keywords):
+            continue
+        for m in word.finditer(ATTRIBUTE_LINE.sub("", strip_comments_and_strings(text))):
+            kw = " ".join(m[1].split())
+            found[(path, kw)] = found.get((path, kw), 0) + 1
+    return found
 
 
 def keys(data):
@@ -363,15 +418,14 @@ def default_status(entry):
     if "name" in entry:
         if entry["name"].split(".")[-1] in TARGET_JUDGMENTS:
             return "target"
-        # Structural candidates: the legacy layer's and the hand-written sync specs' are to retire.
-        legacy = LEGACY_MODULES.match(entry["module"]) or entry["module"].startswith("ZigLean.Conc.Spec.")
-        return "legacy-to-retire" if legacy or entry["name"].endswith(SUFFIXES) else "target"
+        # Structural candidates: parallel judgments by name are to retire.
+        return "legacy-to-retire" if entry["name"].endswith(SUFFIXES) else "target"
     # A tactic or registry that is not `fsym`'s is a candidate for a parallel automation; the
     # review of its approval sets `target` when it belongs to the framework.
     return "target" if TARGET_AUTOMATION.match(entry.get("tactic") or entry["registry"]) else "legacy-to-retire"
 
 
-def render(judgments, tactics, registries, users, old, approved=None):
+def render(judgments, tactics, registries, users, old, approved=None, uses=None):
     known = entry_keys(old)
 
     def keep(key, e):
@@ -391,15 +445,18 @@ def render(judgments, tactics, registries, users, old, approved=None):
     ts = [keep(("tactic", *k), e) for k, e in sorted(tactics.items())]
     rs = [keep(("registry", *k), e) for k, e in sorted(registries.items())]
     us = [keep(("legacy user", p), {"path": p}) for p in sorted(users)]
+    tus = [keep(("tactic use", p, kw), {"path": p, "tactic": kw, "count": n})
+           for (p, kw), n in sorted((uses or {}).items())]
     return {
         "description": "One proof framework (docs/proof-framework.md): the program judgments, "
-                       "tactics, attribute and simp-set registries and legacy-logic users that "
-                       "exist. Only shrinks; additions need the coordinator "
+                       "tactics, attribute and simp-set registries, legacy-logic users and uses "
+                       "of tactics to retire that exist. Only shrinks; additions need the coordinator "
                        "(scripts/proof-framework.py).",
         "judgments": js,
         "tactics": ts,
         "registries": rs,
         "legacy_users": us,
+        "tactic_uses": tus,
     }
 
 
@@ -456,9 +513,12 @@ def main(argv=None):
     old = json.loads(path.read_text()) if path.exists() else {}
     judgments, tactics, registries, users = scan(root)
     if args.write:
-        path.write_text(json.dumps(render(judgments, tactics, registries, users, old, args.approve),
-                                   indent=2) + "\n")
+        data = render(judgments, tactics, registries, users, old, args.approve)
+        data = render(judgments, tactics, registries, users, old, args.approve,
+                      scan_uses(root, retiring_tactics(data)))
+        path.write_text(json.dumps(data, indent=2) + "\n")
         old = json.loads(path.read_text())
+    uses = scan_uses(root, retiring_tactics(old))
     errors = []
     for e in old.get("judgments", []) + old.get("tactics", []) + old.get("registries", []):
         if e.get("status") not in STATUSES:
@@ -474,6 +534,15 @@ def main(argv=None):
                       "(docs/proof-framework.md); a new one is a coordinator decision")
     for p in sorted(set(users) - fu):
         errors.append(f"{p}: uses the legacy logic ({users[p]}); {hint}")
+    filed = {(e["path"], e["tactic"]): e["count"] for e in old.get("tactic_uses", [])}
+    for (p, kw), n in sorted(uses.items()):
+        if n > filed.get((p, kw), 0):
+            errors.append(f"{p}: {n - filed.get((p, kw), 0)} new use(s) of the tactic to retire `{kw}`; "
+                          f"{hint}")
+    for (p, kw), n in sorted(filed.items()):
+        if n > uses.get((p, kw), 0):
+            errors.append(f"{FILE}: {p} uses `{kw}` {uses.get((p, kw), 0)} time(s), not {n}; "
+                          "lower or delete its tactic_uses entry (--write)")
     for name, mod in sorted(fj - set(judgments)):
         errors.append(f"{FILE}: judgment `{name}` ({mod}) is gone; delete its entry")
     for kw, kind, mod in sorted(ft - set(tactics)):
@@ -495,6 +564,10 @@ def main(argv=None):
             retiring = {k for k, e in before.items() if e.get("status") == "legacy-to-retire"}
             moved = {k[:-1] for k in retiring if k not in now}
             for k, e in sorted(now.items(), key=lambda x: str(x[0])):
+                if (k[0] == "tactic use" and k in before and e["count"] > before[k]["count"]
+                        and not e.get("approved")):
+                    errors.append(f"{FILE}: {k} rises from {before[k]['count']} to {e['count']} "
+                                  f"against {rev}'s file; the file only shrinks (\"approved\")")
                 if k not in before and not e.get("approved"):
                     errors.append(f"{FILE}: {k} is not in {rev}'s file; the file only shrinks "
                                   "(an addition records the coordinator's approval: \"approved\")")
@@ -506,7 +579,7 @@ def main(argv=None):
         print(e, file=sys.stderr)
     if not errors:
         print(f"proof-framework: {len(fj)} judgments, {len(ft)} tactic entries, {len(fr)} registries, "
-              f"{len(fu)} legacy users; nothing new")
+              f"{len(fu)} legacy users, {len(filed)} tactic-use entries; nothing new")
     return 1 if errors else 0
 
 

@@ -42,7 +42,7 @@
  "src": {
   "file": "ib.zig",
   "module": "ib",
-  "decl_line": 168
+  "decl_line": 175
  },
  "params": [
   0,
@@ -233,6 +233,10 @@
    "len": 3,
    "child": 2,
    "sentinel": true,
+   "sentinel_value": {
+    "ty": 2,
+    "val": "0"
+   },
    "abi_size": 4,
    "abi_align": 1
   }

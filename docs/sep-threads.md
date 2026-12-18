@@ -1,21 +1,26 @@
 # Threads in the full-state separation logic
 
-Status: design (Plan A, phase A4: one proof logic; `~/.cache/air2lean/handoffs/plans/architecture-ABC.md`)
-and the first library modules (`ZigLean/Sep/Full/Thread.lean`, `ZigLean/Sep/Full/ThreadOwned.lean`).
+This page is the design of the thread judgments of the full-state logic and a guide to their library
+(`ZigLean/Sep/Full/Thread*.lean`, `Conc.lean`, `AutoThread.lean`, `AutoConc.lean`). "Before the
+migration" below is the 2026-10 starting point, kept as a record.
 The sequential full-state logic is [sep-full-state.md](sep-full-state.md); `fsym` is
 [proof-automation.md](proof-automation.md).
 
-## Today
+## Before the migration
 
-The concurrent proofs have two layers.
+This section is the starting point of the design (2026-10). The legacy layer it describes
+(`ZigLean/Conc/{Own,Csl,Lock,LockRules,Witness}.lean`: `TTriple`, `Owned`, `WP.liftMem_owned`) is
+deleted ([legacy-retirement.md](legacy-retirement.md), stage D-d); its clients are on `FTTriple`
+and `FOwned` below.
+
+The concurrent proofs had two layers.
 
 * **Proofs over all schedules** (`ZigLean/Conc/Logic.lean`): a protocol `Proto` with an invariant
   on the ghost values and the whole memory, and `Proto.WP t x Q G m n`, a weakest precondition of
   thread `t` that holds at every stop. `run_safe` / `run_sound` turn it into statements about
   `Sched.run`. This layer has no heap assertions and stays as it is.
 * **Concurrent separation logic** over the legacy `Heap` (`ZigLean/Conc/Own.lean`, `Csl.lean`,
-  `Lock.lean`, `LockRules.lean`, `Detach.lean`, `Transfer.lean`, `TlsLemmas.lean`,
-  `SpawnLemmas.lean`, `Witness.lean`, `Unroll.lean`; about 7.5k lines):
+  `Lock.lean`, `LockRules.lean`, `Witness.lean`; about 5.5k lines):
   * `Mem.Owns m t h`: every recorded access to a byte of `h` happened before `t`'s clock;
   * `TTriple P c Q`: `Triple` with ownership in place of `SingleThread`, plus `StepIn hF m m'`
     (the step touches no frame byte and changes no other thread's clock);
@@ -104,7 +109,8 @@ provable. Now no `CTriple` with an admissible precondition holds across such a s
 relied on the old answers: none of the clients spawns, joins or waits.
 
 **Why not `∀ n, FTTriple P (soloRun n x) Q`** (the first plan, withdrawn): `Proto.WP` resumes a
-thread at each sync stop in an *arbitrary* memory `m₁` (other threads ran) and for a pick with
+thread at each sync stop in an *arbitrary* memory `m₁` (other threads ran; it knows only the
+invariant, its ghost value and that it exists, `t < m₁.threads.size`) and for a pick with
 *any* `c < count m₁` (`Conc/Logic.lean`, `Safe`/`Step`). A thread triple of the uninterrupted
 `soloRun` from `m` says nothing about the continuation `k c m₁`, so no rule for a thread follows;
 its only consumer would stay the sequential caller, which the current definition already serves.
@@ -154,8 +160,8 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
     is the step's half of the `const` ruling (decision (a) below): no step of a thread records a
     write to a `const` global, so a reader of one races with nobody.
 
-  A `StepIn` that writes no `const` global and makes none is an `FStepIn` (`FStepIn.of_stepIn`);
-  the primitives' locality gives it directly (`FStepIn.recordAt`, `write`, `setBlock`,
+  A change of fields that `FStepIn` does not read is one (`FStepIn.of_same`; `StepIn` and
+  `FStepIn.of_stepIn` are deleted, 2026-11-25); the primitives' locality gives it directly (`FStepIn.recordAt`, `write`, `setBlock`,
   `afterAlloc`, `kill`). `ThreadLocal.loadBytes` takes a read kind (`hk`, decided by default): a
   `loadBytes` checks no `const` global. Ownership (`Mem.OwnsC.fstep`) and a lock's invariant
   (`LockWord.WInv.stepIn`, `Owns.stepIn`) only need the clock bounds of the entries, which a
@@ -221,7 +227,8 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   the sequential rule is `.toFTotalTriple` of a thread rule proved directly).
 
   Locality composes: `ThreadLocal.bind` (a local step whose successful sequential runs end in
-  `Q`, then a step local for `Q`), `pure`, `throw`, `ite`, `readBind` (a read of the blocks, as
+  `Q`, then a step local for `Q`; `bind_of` takes those runs from the step's sequential triple:
+  an error union's `errSetOk`, `Full/Try.lean`), `pure`, `throw`, `ite`, `readBind` (a read of the blocks, as
   `Mem.access`); from these `@memset`, `@memmove` and `@memcpy` are local from the ownership of
   their bytes. Ownership providers: `OwnsPtr.bytesAt_add`, `arr_elem`, `pts_add`, and for
   `fsym` (`Full/AutoThread.lean`) `OwnsPtr.bytesAt_in`, `regionIn_in`, `region_in`, `pts_in`,
@@ -241,7 +248,7 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   Done: `Full/Block` (`alloc`, `allocStack`, `free` have no thread copy: a term-level bridge takes
   the step as `(by fsym : FTTriple P _ _)`, whose post is the rule's, `Auto.stepPost`), `Full/Ops`
   (`ptrAddr_of`, `checkAlign_of`, `ptrEqAddr_of`,
-  `ptrProject_of`, `ptrProject_elem_of`; `load_bytesAt` and `storeBytes_bytesAt` stay for the
+  `ptrProject_of`, `ptrProject_elemOf_of`; `load_bytesAt` and `storeBytes_bytesAt` stay for the
   rules framed with `bext` in `Full/Local`: `FTTriple.storeAt`, `loadAt`, `ptrProjectAt`).
   `Full/Region` (`ptrLe_of`, `ptrLt_of`, `checkIndex_of`, `checkSentinelIndex_of`): the pointer
   order and bounds checks read no byte, so their thread rules are the proofs and the sequential
@@ -466,24 +473,26 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
   protocol fits the lock if its invariant is `∃ rX, Inv G rX m ∧ U G rX m` with `U` stable under
   lock steps. The client contract is `MutexImpl` (`lock_wp`, `unlock_wp`); an implementation
   (std `Io.Mutex`, `Thread.Mutex`) proves it from the rules, a client uses only the contract.
-* **Transfer** (`Transfer.lean`, C01 captures): `Capture.grant` over `Res`; `fork_grant` and
-  `join_regain` are `FOwned.fork`/`join`. Done in `Full/ThreadSpawn.lean` (`FTransfer`,
-  `FCapture.grant`, `FCapture.fork_grant`/`join_regain`; `tests/roadmap/spawn-failure` migrated).
-* **Spawn failure** (`SpawnLemmas.lean`): the frame of a failed spawn keeps `FOwned` unchanged.
-  Done in `Full/ThreadSpawn.lean` (`WP.spawnFailureRetains_fowned`). A struct store whose encoding
-  is not `LawfulEnc` (an `Io.Group`) is `FTTriple.storeAt'` (`Full/Local.lean`).
-* **Detach** (`Detach.lean`): `FOwned.setThread` (a `keep`), and `not_bytesAt_granted` for
-  `up (bytesAt …)` in a part.
-* **TLS** (`TlsLemmas.lean`): a thread-local block is a part of its thread; its knowledge may be
-  shared. Done in `Full/ThreadTls.lean` (`tests/roadmap/thread-locals` migrated): an instance is a
-  `.global` block with its full extent in its thread's part (`tlsOwn`, `tlsDying`); the thread
-  start and end are `FTTriple`s on the part (`FTTriple.tlsAllocs`, `freeBlocks`) with the record
-  update kept by `FOwned.setTls` (`WP.liftMem_tlsEnter_fowned`, `WP.liftMem_tlsExit_fowned`).
+* **Transfer** (C01 captures, `Full/ThreadSpawn.lean`): `FTransfer` and `FCapture.grant` over
+  `Res`; `FCapture.fork_grant` and `join_regain` are `FOwned.fork`/`join`
+  (`tests/roadmap/spawn-failure`, `tests/roadmap/thread-tuples`).
+* **Spawn failure** (`Full/ThreadSpawn.lean`; the resource-free rules are in `SpawnLemmas.lean`):
+  the frame of a failed spawn keeps `FOwned` unchanged (`WP.spawnFailureRetains_fowned`). A
+  store that needs only the size of the value's encoding (the `Io.Group` handle,
+  `Zig.IoGroup.init`) is `FTTriple.storeAt'` (`Full/Local.lean`).
+* **Detach** (`Conc/Detach.lean`, off the legacy layer): `not_bytesAt_granted` for
+  `up (bytesAt …)` in a part (`FOwned`); a detach keeps the parts by `FOwned.setThread` (a
+  `keep`, `Full/ThreadOwned.lean`).
+* **TLS** (`TlsLemmas.lean`, deleted): a thread-local block is a part of its thread; its knowledge
+  may be shared. Done in `Full/ThreadTls.lean` (`tests/roadmap/thread-locals` migrated): an
+  instance is a `.global` block with its full extent in its thread's part (`tlsOwn`, `tlsDying`);
+  the thread start and end are `FTTriple`s on the part (`FTTriple.tlsAllocs`, `freeBlocks`) with
+  the record update kept by `FOwned.setTls` (`WP.liftMem_tlsEnter_fowned`, `WP.liftMem_tlsExit_fowned`).
   `tlsPtr` reads only the thread records, which are protocol facts, not resources: it is resolved
   against the current memory inside a `MemM` step (`WP.liftMem_tlsPtr_bind`), so no thread triple
   needs the records (the legacy `TTripleIn` has no counterpart). `main`'s instances are start
   globals in its part (`FOwned.one`, `initRes_holds`).
-* **Witnesses / Unroll** (`Witness.lean`, `Unroll.lean`): no heap assertions of their own; they
+* **Witnesses** (`Witness.lean`): no heap assertions of their own; they
   follow the parts' type.
 
 ## Termination and turn cost: `Proto.cost`, not a second judgment
@@ -582,8 +591,8 @@ theorems (`## Strength` at the end of the file).
 | T1 | `FTTriple`, structural rules, `toFTriple` (`Full/Thread.lean`); the bridge `ofTTriple` (removed) | done |
 | T2 | `FOwned` + `WP.liftMem_fowned` (`Full/ThreadOwned.lean`); thread `alloc`/`free'`/`storeAt`; `Proofs/Detach/Worker` | done |
 | T3 | `Proofs/Threads` (`Disjoint` done: `FOwned.join`, `disj`, `WP.callMC_fowned`), `Proofs/Cancel/Group` (done: `FOwned.keep`, `recordAt`, `cover`, `WP.callMC_fownedS`), `Proofs/Detach/Transfer` | next |
-| T4 | `Transfer`, `SpawnLemmas` (done: `Full/ThreadSpawn`), `Detach`, `TlsLemmas` (done: `Full/ThreadTls`) restated; `spawn-failure` (done), `thread-locals` (done), `thread-tuples`, `detached-threads` | next |
-| T5 | `Lock`, `LockRules` over `FOwned`; `Proofs/Iogroup/Counter` (a lock that owns the counter), `Proofs/Sync`, `Proofs/Threadsync`, `rwlock-contracts`, `sync-contracts`, `shared-reclamation`, `pointer-atomics` | library done (`Full/LockWord`, `ThreadRest`, `Lock`, `LockRules`, `Mutex`, `Word`, `WordRules`); one judgment for every sync primitive: `FLock.Fits L K P U ok` (the protocol with the lock `L` keeps the primitive `K : FPrim`, a data record: place, roles, what the rest keeps, its steps; the lock alone is `FPrim.empty`, a primitive over futex words is `FPrim.ofWords`, with its generic lemmas `Fits.back`, `Fits.atOp`, `Fits.wStep`, `Fits.wOwn`); `Io.Mutex` proved once over its code (`Full/IoMutex`, `IoMutexCode`; instances `Proofs/Iogroup/Lock`, `Proofs/Sync/IoMutex`); `Thread.Mutex` of 0.15.2 (Linux x86/aarch64, macOS) in `Proofs/Threadsync/ThreadMutex`; `Proofs/Iogroup/Counter` done (over `MutexImpl`); the futex event `Full/Event` (`FEvent`, `EventImpl`; scope: one waiter at a time, after every earlier `waiting` write, because a read's model facts give its happens-before floor but not the read-read coherence of `Mem.seen`; several waiters are a follow-up; roles: the client names who may wait (`FEvent.wx`) and who may set (`FEvent.sx`, the setter role that `set_wp` requires and that a setter keeps after its `set`), and a step of one sync object moves a thread's place in the other's code only between `out` and `away`, `away` only for a waiter (the steps of `FCond.prim`, `FEvent.prim`); a condition step is indexed by the word it splits off the rest (`FCond.MStep W`)), `Io.Event` in `Proofs/Sync/Event` (0.16.0 and 0.17.0 translations); `Thread.ResetEvent` of 0.15.2 in `Proofs/Threadsync/Event` (its `Deadline` stack block is in the waiter's part: `FLock.setPart`, `FEvent.wp_liftPart`); the futex-epoch condition `Full/Cond` (`FCond`, `CondImpl`; scope: one waiter at a time that enters after every epoch write, and signallers whose stops come after the registration, for the same reason as the event; several waiters are a follow-up), `Io.Condition` in `Proofs/Sync/Cond` (0.16.0 `waitInner` and the 0.17.0 inlined loops), `Thread.Condition` of 0.15.2 in `Proofs/Threadsync/Cond` (its `Deadline` block is allocated while the waiter holds the mutex: `FLock.Inv.wp_liftPart` frames the held resource, `FCond.wp_liftPart`); `handoff` done once over `MutexImpl`, `CondImpl` and `EventImpl` for every `Box` layout (`Proofs/Handoff/`: protocol, steps, operations; `io` read for a layout with an `io` prefix whose alignment divides the `Box`'s), walked per version in `Proofs/Sync/Handoff` (0.16.0, 0.17.0) and `Proofs/Threadsync/Handoff` (0.15.2) |
+| T4 | `Transfer`, `SpawnLemmas` (done: `Full/ThreadSpawn`; the legacy `Transfer` is deleted), `Detach`, `TlsLemmas` (done: `Full/ThreadTls`) restated; `spawn-failure` (done), `thread-locals` (done), `thread-tuples`, `detached-threads` | next |
+| T5 | `Lock`, `LockRules` over `FOwned`; `Proofs/Iogroup/Counter` (a lock that owns the counter), `Proofs/Sync`, `Proofs/Threadsync`, `rwlock-contracts`, `sync-contracts`, `shared-reclamation`, `pointer-atomics` | library done (`Full/LockWord`, `ThreadRest`, `Lock`, `LockRules`, `Mutex`, `Word`, `WordRules`); one judgment for every sync primitive: `FLock.Fits L K P U ok` (the protocol with the lock `L` keeps the primitive `K : FPrim`, a data record: place, roles, what the rest keeps, its steps; the lock alone is `FPrim.empty`, a primitive over futex words is `FPrim.ofWords`, with its generic lemmas `Fits.back`, `Fits.atOp`, `Fits.wStep`, `Fits.wOwn`); `Io.Mutex` proved once over its code (`Full/IoMutex`, `IoMutexCode`; instances `Proofs/Iogroup/Lock`, `Proofs/Sync/IoMutex`); `Thread.Mutex` of 0.15.2 (Linux x86/aarch64, macOS) in `Proofs/Threadsync/ThreadMutex`; `Proofs/Iogroup/Counter` done (over `MutexImpl`); the futex event `Full/Event` (`FEvent`, `EventImpl`; scope: one waiter at a time, after every earlier `waiting` write, because a read's model facts give its happens-before floor but not the read-read coherence of `Mem.seen`; several waiters are a follow-up; roles: the client names who may wait (`FEvent.wx`) and who may set (`FEvent.sx`, the setter role that `set_wp` requires and that a setter keeps after its `set`); the event's steps write only the waiter's `waiting` and at most one release `is_set` per set, by a setter from `out` (none when the set finds the event set), and `set` returns done (`sd`; `FEvent.Next`, `EPh.Next`); so a set that writes orders memory: the waiter that read `is_set` with acquire (`FEvent.Synced`) has the first set's writer clock below its own (`FEvent.Inv.synced_first`); counterexamples without these rules: `tests/roadmap/sync-contracts/EventSet.lean`. A step of one sync object moves a thread's place in the other's code only between `out` and `away`, `away` only for a waiter (the steps of `FCond.prim`, `FEvent.prim`; a setter that left the lock for good steps in the event's code and stays `gone`); a condition step is indexed by the word it splits off the rest (`FCond.MStep W`)), `Io.Event` in `Proofs/Sync/Event` (0.16.0 and 0.17.1 translations); `Thread.ResetEvent` of 0.15.2 in `Proofs/Threadsync/Event` (its `Deadline` stack block is in the waiter's part: `FLock.setPart`, `FEvent.wp_liftPart`); the futex-epoch condition `Full/Cond` (`FCond`, invariant `Full/CondInv`, `CondImpl`; any number of waiters and signallers: the invariant keeps the history of the state's writes and the count of claims, a signaller's place carries its call snapshot, and the primitive's steps take a signaller's entry and post as the code does (`FCond.SigStep`: it reaches `inc` only at its own post, `SigStep.inc_fresh`); the window: the client's rest bounds the epoch writes past the save of every registered waiter on its way to its futex wait (neither queued nor woken) below `2^32` (`FCond.Fits.win`); `signal_wp` returns the history post `SigPost` for the call snapshot, from which a client with one waiter reads that the waiter is signalled (`SigPost.one`); `broadcast` is a follow-up in register C14), `Io.Condition` proved once over its code (`Full/IoCond`, `IoCondCode`: 0.16.0 `waitInner` and the 0.17.1 inlined loops; instances `Proofs/Sync/Cond` for the public 0.16.0 translation and `Proofs/Sync/CondCases` per golden case), `Thread.Condition` of 0.15.2 in `Proofs/Threadsync/Cond` (its `Deadline` block is allocated while the waiter holds the mutex: `FLock.Inv.wp_liftPart` frames the held resource, `FCond.wp_liftPart`); `handoff` done once over `MutexImpl`, `CondImpl` and `EventImpl` for every `Box` layout (`Proofs/Handoff/`: protocol, steps, operations; `io` read for a layout with an `io` prefix whose alignment divides the `Box`'s), walked in `Proofs/Sync/Handoff` (the public 0.16.0 translation) and `Proofs/Sync/HandoffCases` (the 0.17.1 translation, with its per-case contracts `MutexCases`, `CondCases`, `EventCases`) and `Proofs/Threadsync/Handoff` (0.15.2) |
 | T6 = T-ctriple S1–S4 | generalized race relation, atomic thread rules (S1); primitives as `FTTotalTriple` (S2); `TLogic` `fsym` backend (S3, engine lane); stop-wise `CTriple`, `WP.call_fowned` (S4) | next (after T3, T-term) |
 | T-term | credits in `Res` (merged, #193), `WPT`, `returnsWithin` from credits; #178's theorems | next |
-| T7 | delete `Conc/Own`, `Csl` and the legacy halves (with A7) | after A6 |
+| T7 | delete `Conc/Own`, `Csl` and the legacy halves (with A7) | done (stage D-d, [legacy-retirement.md](legacy-retirement.md)) |

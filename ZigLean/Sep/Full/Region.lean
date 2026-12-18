@@ -15,20 +15,27 @@ what generated code that works on regions needs beyond the step rules of `AutoRu
 
 * **Memory facts** (`MemFacts P φ`): a fact of every memory that holds `P` (not only of the
   resource, as `AtomFacts`; `@[fsym_facts]`, `fsym` adds them for a pair of atoms when it needs
-  more facts). `MemFacts.regions_apart`: two separately owned nonempty regions lie
-  at disjoint address ranges: in one block by separation, in two blocks because live blocks lie
-  apart (`Holds.apart`). This is the `@memcpy` aliasing check of the generated `dupe` and
-  `realloc` wrappers (`ptrLe(src + n, dst) or ptrLe(dst + n, src)`); no premise about the
-  placement is needed.
+  more facts). `MemFacts.bytes_apart`: two separately owned nonempty byte ranges of any kinds
+  (`regions_apart`, `bytes_region_apart`: a region on either side) lie at disjoint address
+  ranges: in one block by separation, in two blocks because live blocks lie apart
+  (`Holds.apart`). This is the `@memcpy` aliasing check of the generated `dupe` and `realloc`
+  wrappers and of `std.Io.Writer.write` (`ptrLe(src + n, dst) or ptrLe(dst + n, src)`); no
+  premise about the placement is needed. Opt-in (`local fsym_facts`): owned bytes lie below
+  `2 ^ 63` (`bytesAt_bound`), two separately owned ranges hold at most `2 ^ 63` bytes together
+  (`bytes_total` and its region forms).
 * **Pointer order** (`@[fsym]`): `ptrLe`/`ptrLt` of two pointers into blocks with known addresses
-  (`AddrOf` providers): the addresses compared (`docs/architecture-audit/memory-model.md`, MM-4).
+  (`AddrOf` providers, `AddrOf.region` and `AddrOf.bytesAt`): the addresses compared
+  (`docs/architecture-audit/memory-model.md`, MM-4).
 * **Bounds checks** (`@[fsym]`): the model's item checks `checkIndex`, `checkSentinelIndex` in
   bounds.
 * **Byte operations on regions** (`@[fsym]`): `@memset(_, undefined)` of a whole region
   (`memsetUndef`), the store of an item (`regionStore`, and `regionStoreAdd` through a pointer
   that `ptrProject` formed with `Ptr.add`), the load of an item that a store wrote
-  (`regionLoadWritten`, `regionLoadWrittenAdd`), and `@memcpy` between two separate regions (`memcpyRegions`; the model's
-  overlap check passes by separation). They are the native rules of owned bytes (`Ops.lean`)
+  (`regionLoadWritten`, `regionLoadWrittenAdd`), the same for an item of any encoding by facts
+  about the one value (`regionStoreEnc`, `regionLoadEnc` and their `Add` forms; §Items of any
+  encoding), and `@memcpy` between two separate regions (`memcpyRegions`; the model's
+  overlap check passes by separation) or from owned bytes of any kind into a region
+  (`memcpyBytes`: a `[]const u8` source that may be a constant global's). They are the native rules of owned bytes (`Ops.lean`)
   with the region's alignment and kind (`FTotalTriple.region_of`). Not `@[fsym]`: a store of a
   value over a whole region, relabelled with the store's alignment (`region_storeAll`).
 * **Words over plain bytes**: an 8-byte region as a word with any tag constraint
@@ -46,10 +53,10 @@ section Apart
 
 variable {p q : Ptr} {A S A' S' a a' : Nat} {K K' : BlockKind} {bs cs : Array Byte}
 
-/-- Byte `i` of a region is a cell of the resource, at the region's address label. -/
-theorem region_cell {b : BlockId} {r : Res} (hb : p.block = some b) {i : Nat} (hi : i < bs.size)
-    (hr : up (regionIn p A S K a bs) r) : ∃ fc, r.heap (b, p.off.toNat + i) = some fc ∧ fc.cell.addr = A := by
-  obtain ⟨⟨-, -, b', hb', -, hl⟩, -⟩ := hr
+/-- Byte `i` of owned bytes is a cell of the resource, at their address label. -/
+theorem bytes_cell {b : BlockId} {r : Res} (hb : p.block = some b) {i : Nat} (hi : i < bs.size)
+    (hr : up (bytesAt p A S K bs) r) : ∃ fc, r.heap (b, p.off.toNat + i) = some fc ∧ fc.cell.addr = A := by
+  obtain ⟨⟨b', hb', -, hl⟩, -⟩ := hr
   rw [hb] at hb'; cases hb'
   have := hl (b, p.off.toNat + i)
   simp only [FHeap.erase] at this
@@ -61,10 +68,16 @@ theorem region_cell {b : BlockId} {r : Res} (hb : p.block = some b) {i : Nat} (h
     simp only [Option.map_some, Option.some.injEq] at this
     exact ⟨fc, rfl, by rw [this]⟩
 
-/-- **Two separately owned regions lie at disjoint address ranges** (one of them may be empty).
-In one block their bytes are disjoint cells; in two blocks the blocks lie apart (`Holds.apart`). -/
-theorem MemFacts.regions_apart :
-    MemFacts (up (regionIn p A S K a bs) ⋆ up (regionIn q A' S' K' a' cs))
+/-- Byte `i` of a region is a cell of the resource, at the region's address label. -/
+theorem region_cell {b : BlockId} {r : Res} (hb : p.block = some b) {i : Nat} (hi : i < bs.size)
+    (hr : up (regionIn p A S K a bs) r) : ∃ fc, r.heap (b, p.off.toNat + i) = some fc ∧ fc.cell.addr = A :=
+  bytes_cell hb hi (up_imp (fun _ h => h.2.2) hr)
+
+/-- **Two separately owned byte ranges lie at disjoint address ranges** (one of them may be
+empty), whatever their kinds (a constant global's bytes too). In one block their bytes are
+disjoint cells; in two blocks the blocks lie apart (`Holds.apart`). -/
+theorem MemFacts.bytes_apart :
+    MemFacts (up (bytesAt p A S K bs) ⋆ up (bytesAt q A' S' K' cs))
       (bs.size = 0 ∨ cs.size = 0 ∨ (A : Int) + p.off + bs.size ≤ (A' : Int) + q.off ∨
         (A' : Int) + q.off + cs.size ≤ (A : Int) + p.off) := by
   intro m r rF hh hp hs
@@ -74,8 +87,8 @@ theorem MemFacts.regions_apart :
   · exact Or.inr (Or.inl h0)
   right; right
   obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := hp
-  obtain ⟨b, hb, hp0, -⟩ := h1.1.2.2
-  obtain ⟨b', hb', hq0, -⟩ := h2.1.2.2
+  obtain ⟨b, hb, hp0, -⟩ := h1.1
+  obtain ⟨b', hb', hq0, -⟩ := h2.1
   -- a cell of a part is a cell of the whole
   have inL : ∀ l fc, r₁.heap l = some fc → (r₁.heap ∪ r₂.heap) l = some fc := fun l fc e => by
     simp [e]
@@ -88,8 +101,8 @@ theorem MemFacts.regions_apart :
   by_cases hbb : b = b'
   · subst hbb
     -- one block: the same address, and disjoint offsets
-    obtain ⟨f1, e1, a1⟩ := region_cell hb (i := 0) hn h1
-    obtain ⟨f2, e2, a2⟩ := region_cell hb' (i := 0) hn' h2
+    obtain ⟨f1, e1, a1⟩ := bytes_cell hb (i := 0) hn h1
+    obtain ⟨f2, e2, a2⟩ := bytes_cell hb' (i := 0) hn' h2
     obtain ⟨blk, hblk, -, -, -, ha1, -⟩ := hh.block (inL _ _ e1)
     obtain ⟨blk', hblk', -, -, -, ha2, -⟩ := hh.block (inR _ _ e2)
     rw [hblk] at hblk'; cases hblk'
@@ -101,8 +114,8 @@ theorem MemFacts.regions_apart :
           (q.off.toNat ≤ x ∧ x < q.off.toNat + cs.size) :=
         ⟨Nat.max p.off.toNat q.off.toNat, by simp only [Nat.max_def]; split <;> omega,
           by simp only [Nat.max_def]; split <;> omega⟩
-      obtain ⟨g1, f1', -⟩ := region_cell hb (i := x - p.off.toNat) (by omega) h1
-      obtain ⟨g2, f2', -⟩ := region_cell hb' (i := x - q.off.toNat) (by omega) h2
+      obtain ⟨g1, f1', -⟩ := bytes_cell hb (i := x - p.off.toNat) (by omega) h1
+      obtain ⟨g2, f2', -⟩ := bytes_cell hb' (i := x - q.off.toNat) (by omega) h2
       rw [show p.off.toNat + (x - p.off.toNat) = x by omega] at f1'
       rw [show q.off.toNat + (x - q.off.toNat) = x by omega] at f2'
       rcases hd (b, x) with e | e
@@ -110,15 +123,32 @@ theorem MemFacts.regions_apart :
       · rw [e] at f2'; cases f2'
     omega
   · -- two blocks: the last byte of each lies before the first byte of the other
-    obtain ⟨f1, e1, a1⟩ := region_cell hb (i := bs.size - 1) (by omega) h1
-    obtain ⟨f2, e2, a2⟩ := region_cell hb' (i := cs.size - 1) (by omega) h2
-    obtain ⟨g1, e1', -⟩ := region_cell hb (i := 0) hn h1
-    obtain ⟨g2, e2', -⟩ := region_cell hb' (i := 0) hn' h2
+    obtain ⟨f1, e1, a1⟩ := bytes_cell hb (i := bs.size - 1) (by omega) h1
+    obtain ⟨f2, e2, a2⟩ := bytes_cell hb' (i := cs.size - 1) (by omega) h2
+    obtain ⟨g1, e1', -⟩ := bytes_cell hb (i := 0) hn h1
+    obtain ⟨g2, e2', -⟩ := bytes_cell hb' (i := 0) hn' h2
     have := hh.apart hs hbb (inL _ _ e1) (inL _ _ e1') (inR _ _ e2) (inR _ _ e2')
     rw [a1, a2] at this
     omega
 
-attribute [fsym_facts] MemFacts.regions_apart
+/-- **Two separately owned regions lie at disjoint address ranges** (`bytes_apart`). -/
+theorem MemFacts.regions_apart :
+    MemFacts (up (regionIn p A S K a bs) ⋆ up (regionIn q A' S' K' a' cs))
+      (bs.size = 0 ∨ cs.size = 0 ∨ (A : Int) + p.off + bs.size ≤ (A' : Int) + q.off ∨
+        (A' : Int) + q.off + cs.size ≤ (A : Int) + p.off) :=
+  fun m r rF hh hp hs => MemFacts.bytes_apart m r rF hh
+    (sep_mono (fun _ => up_imp fun _ h => h.2.2) (fun _ => up_imp fun _ h => h.2.2) hp) hs
+
+/-- **Owned bytes and a separately owned region lie at disjoint address ranges** (`bytes_apart`;
+the other order is the same lemma on the swapped pair). -/
+theorem MemFacts.bytes_region_apart :
+    MemFacts (up (bytesAt p A S K bs) ⋆ up (regionIn q A' S' K' a' cs))
+      (bs.size = 0 ∨ cs.size = 0 ∨ (A : Int) + p.off + bs.size ≤ (A' : Int) + q.off ∨
+        (A' : Int) + q.off + cs.size ≤ (A : Int) + p.off) :=
+  fun m r rF hh hp hs => MemFacts.bytes_apart m r rF hh
+    (sep_mono (fun _ h => h) (fun _ => up_imp fun _ h => h.2.2) hp) hs
+
+attribute [fsym_facts] MemFacts.bytes_apart MemFacts.regions_apart MemFacts.bytes_region_apart
 
 /-- **Owned bytes lie below `2 ^ 63`** (`Mem.LiveBounded`, part of `Mem.FSeq`): a fact of every
 memory that holds them. Not a default facts lemma (it would be tried at every owned atom of every
@@ -135,6 +165,41 @@ region a postcondition names before it adds the state's facts). -/
 theorem MemFacts.regionIn_bound (hpos : 0 < bs.size) :
     MemFacts (up (regionIn p A S K a bs)) (A + p.off.toNat + bs.size ≤ 2 ^ 63) :=
   fun m r rF hh hp hs => MemFacts.bytesAt_bound hpos m r rF hh (up_imp (fun _ h => h.2.2) hp) hs
+
+/-- **Two separately owned byte ranges hold at most `2 ^ 63` bytes together**, whatever their
+kinds: they lie at disjoint address ranges (`bytes_apart`) below `2 ^ 63` (`bytesAt_bound`). So
+the checked `end + len` of a copy from one into the other (`std.Io.Writer.write`'s copy into its
+buffer) does not overflow a `usize`. Not a default facts lemma (as `bytesAt_bound`); a proof that
+needs it makes it `local fsym_facts`. -/
+theorem MemFacts.bytes_total :
+    MemFacts (up (bytesAt p A S K bs) ⋆ up (bytesAt q A' S' K' cs)) (bs.size + cs.size ≤ 2 ^ 63) := by
+  intro m r rF hh hp hs
+  have ha := MemFacts.bytes_apart m r rF hh hp hs
+  obtain ⟨_, _, _, _, ⟨⟨_, _, hp0, _⟩, _⟩, ⟨⟨_, _, hq0, _⟩, _⟩⟩ := id hp
+  have ep : (p.off.toNat : Int) = p.off := Int.toNat_of_nonneg hp0
+  have eq : (q.off.toNat : Int) = q.off := Int.toNat_of_nonneg hq0
+  rcases Nat.eq_zero_or_pos bs.size with h0 | hn
+  · rcases Nat.eq_zero_or_pos cs.size with h0' | hn'
+    · omega
+    have := (MemFacts.bytesAt_bound hn').sepL m r rF hh (sep_comm hp) hs
+    omega
+  have hb := (MemFacts.bytesAt_bound hn).sepL m r rF hh hp hs
+  rcases Nat.eq_zero_or_pos cs.size with h0' | hn'
+  · omega
+  have hc := (MemFacts.bytesAt_bound hn').sepL m r rF hh (sep_comm hp) hs
+  omega
+
+/-- `bytes_total` for owned bytes and a separately owned region. -/
+theorem MemFacts.bytes_region_total :
+    MemFacts (up (bytesAt p A S K bs) ⋆ up (regionIn q A' S' K' a' cs)) (bs.size + cs.size ≤ 2 ^ 63) :=
+  fun m r rF hh hp hs => MemFacts.bytes_total m r rF hh
+    (sep_mono (fun _ h => h) (fun _ => up_imp fun _ h => h.2.2) hp) hs
+
+/-- `bytes_total` for two separately owned regions. -/
+theorem MemFacts.regions_total :
+    MemFacts (up (regionIn p A S K a bs) ⋆ up (regionIn q A' S' K' a' cs)) (bs.size + cs.size ≤ 2 ^ 63) :=
+  fun m r rF hh hp hs => MemFacts.bytes_total m r rF hh
+    (sep_mono (fun _ => up_imp fun _ h => h.2.2) (fun _ => up_imp fun _ h => h.2.2) hp) hs
 
 end Apart
 
@@ -294,55 +359,169 @@ and byte value. Read providers can use their ordinary array facts after this nor
   simp only [memsetBytes, Enc.encode_byte]
   exact Region.flatten_replicate_single _ _
 
+/-- The bytes of an undefined memset are undefined bytes, for every item type and count (the
+twin of `memsetBytes_byte`): what `memsetRegion` leaves for `@memset(_, undefined)` at any
+alignment. -/
+@[fsym_arith] theorem _root_.Zig.memsetBytes_undef {T : Type} [Enc T] (n : Nat) :
+    memsetBytes n (none : Option T) = Array.replicate (n * Enc.size T) .undef := by
+  simp only [memsetBytes]
+  exact Array.flatten_replicate_replicate
+
+/-! ### Reads of bytes (the arithmetic normalization of a provider's `Enc.decode (bs.extract lo hi)`)
+
+A read normalizes the bytes it reads: through a store that wrote other bytes, a memset's item, a
+replicated byte, the prefix that a reallocation kept; and then decodes them. -/
+
+/-- Bytes that a write did not touch are the old ones. -/
+@[fsym_arith] theorem _root_.Zig.extract_writeBytes_other {a cs : Array Byte} {o lo hi : Nat}
+    (h : o + cs.size ≤ a.size) (hlo : lo ≤ hi) (hhi : hi ≤ a.size)
+    (hd : o + cs.size ≤ lo ∨ hi ≤ o) :
+    (writeBytes a o cs).extract lo hi = a.extract lo hi := by
+  have := extract_writeBytes_disjoint a o cs lo (hi - lo) h (by omega) (by omega)
+  rwa [Nat.add_sub_cancel' hlo] at this
+
+/-- An item of a defined-value memset is the value's encoding. -/
+@[fsym_arith] theorem _root_.Zig.extract_memsetBytes_item {T : Type} [Enc T] [LawfulEnc T]
+    {count lo hi : Nat} {v : T} (hpos : 0 < Enc.size T) (hitem : lo % Enc.size T = 0)
+    (hhi : hi = lo + Enc.size T) (hfit : hi ≤ count * Enc.size T) :
+    (memsetBytes count (some v)).extract lo hi = Enc.encode v := by
+  have hw := LawfulEnc.size_encode v
+  have hj : lo / Enc.size T < count := (Nat.div_lt_iff_lt_mul hpos).mpr (by omega)
+  have hk : Enc.size T * (lo / Enc.size T) = lo := by
+    have := Nat.mod_add_div lo (Enc.size T); omega
+  have he := Array.extract_flatten_replicate (Enc.encode v) count (lo / Enc.size T) hj
+  subst hhi
+  simpa only [memsetBytes, hw, hk] using he
+
+/-- Bytes of a replicated byte within its extent. -/
+@[fsym_arith] theorem _root_.Zig.extract_replicate_le {α : Type} {a : α} {n i j : Nat} (h : j ≤ n) :
+    (Array.replicate n a).extract i j = Array.replicate (j - i) a := by
+  simp [Array.extract_replicate, Nat.min_eq_left h]
+
+/-- One byte decodes to itself (as the read of a replicated byte leaves it, `replicate 1`: a
+singleton `#[b]` would not match `extract_replicate_le` when a one-byte memset is read). -/
+@[fsym_arith] theorem _root_.Zig.decode_byte (v : BitVec 8) :
+    (Enc.decode (Array.replicate 1 (Byte.int v)) : Result (BitVec 8)) = pure v := by
+  rw [Array.replicate_one, ← Enc.encode_byte]; exact LawfulEnc.decode_encode v
+
+attribute [fsym_arith] LawfulEnc.decode_encode
+
+/-- Bytes within a kept prefix (`keepsPrefix old new`, a reallocation's) are the old ones. -/
+theorem _root_.Zig.extract_of_keepsPrefix {old new : Array Byte} {lo hi : Nat}
+    (hk : keepsPrefix old new) (h1 : hi ≤ old.size) (h2 : hi ≤ new.size) :
+    new.extract lo hi = old.extract lo hi := by
+  unfold keepsPrefix at hk
+  have := congrArg (fun a => Array.extract a lo hi) hk
+  simp only [Array.extract_extract, Nat.zero_add, Nat.min_eq_left h1, Nat.min_eq_left h2] at this
+  exact this
+
+open Lean Meta Simp in
+/-- A read `x.extract lo hi` of bytes `x` that a fact `keepsPrefix old x` of the context relates to
+`old` (a reallocation's kept bytes): `old.extract lo hi`, when `hi` is within both (by the
+discharger). -/
+simproc [fsym_arith] keptExtract (Array.extract _ _ _) := fun e => do
+  unless e.isAppOfArity ``Array.extract 4 do return .continue
+  let x := e.getArg! 1
+  unless x.isFVar do return .continue
+  let (lo, hi) := (e.getArg! 2, e.getArg! 3)
+  for d in ← getLCtx do
+    if d.isImplementationDetail || !d.type.isAppOfArity ``Zig.keepsPrefix 2 then continue
+    let ty ← instantiateMVars d.type
+    unless ty.isAppOfArity ``Zig.keepsPrefix 2 && ty.appArg! == x do continue
+    let old := ty.appFn!.appArg!
+    -- (no cycle: `old` mentions `x`, or a fact `keepsPrefix x old` leads back; a reallocation's
+    -- facts form a chain, old to new)
+    if old.containsFVar x.fvarId! then continue
+    if old.isFVar && (← getLCtx).any fun d' => d'.type.isAppOfArity ``Zig.keepsPrefix 2 &&
+        d'.type.appFn!.appArg! == x && d'.type.appArg! == old then continue
+    let some p1 ← (← getMethods).discharge? (← mkAppM ``LE.le #[hi, ← mkAppM ``Array.size #[old]])
+      | continue
+    let some p2 ← (← getMethods).discharge? (← mkAppM ``LE.le #[hi, ← mkAppM ``Array.size #[x]])
+      | continue
+    let pf ← mkAppOptM ``Zig.extract_of_keepsPrefix #[old, x, lo, hi, d.toExpr, p1, p2]
+    return .visit { expr := ← mkAppM ``Array.extract #[old, lo, hi], proof? := pf }
+  return .continue
+
 /-- Set a whole region to `n` copies of a lawful encoded value, or to undefined bytes. The
-native byte rule handles zero-sized encodings and empty ranges as well. -/
-@[fsym] theorem memsetRegion {T : Type} [Enc T] [LawfulEnc T] {n : BitVec 64}
+native byte rule handles zero-sized encodings and empty ranges as well. The count is a `usize`
+of any width (`memsetOf`); `memsetRegion` is the 64-bit instance. -/
+@[fsym] theorem memsetRegionOf {T : Type} [Enc T] [LawfulEnc T] {w : Nat} {n : BitVec w}
     {v : Option T} {al : Nat} (hn : n.toNat * Enc.size T = bs.size) (hal : al ∣ a) :
-    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memset al p n v)
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memsetOf al p n v)
       (fun _ => up (regionIn p A S K a (memsetBytes n.toNat v))) := by
   have hsz : (memsetBytes n.toNat v).size = n.toNat * Enc.size T := by
     cases v <;> simp [memsetBytes, LawfulEnc.size_encode]
   refine region_of' fun ha hK => ?_
-  have t := memset_bytesAt (q := p) (k := 0) (A := A) (S := S) (bs := bs)
+  have t := memsetOf_bytesAt (q := p) (k := 0) (A := A) (S := S) (bs := bs)
     (n := n) (v := v) hsz (by omega)
     (by simpa using Nat.mod_eq_zero_of_dvd (Nat.dvd_trans hal (Nat.dvd_of_mod_eq_zero ha))) hK
   simpa only [Int.natCast_zero, Ptr.add_zero, writeBytes_all (hsz.trans hn)] using t
 
+@[fsym] theorem memsetRegion {T : Type} [Enc T] [LawfulEnc T] {n : BitVec 64}
+    {v : Option T} {al : Nat} (hn : n.toNat * Enc.size T = bs.size) (hal : al ∣ a) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memset al p n v)
+      (fun _ => up (regionIn p A S K a (memsetBytes n.toNat v))) :=
+  memsetRegionOf hn hal
+
 /-- **`@memset(region, undefined)`** of all `n` bytes of a region: the region's bytes become
-undefined (the `@memset` of `allocBytesWithAlignment` and of `free`). -/
-@[fsym] theorem memsetUndef {n : BitVec 64} (hn : n.toNat = bs.size) :
-    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memset (α := BitVec 8) 1 p n none)
+undefined (the `@memset` of `allocBytesWithAlignment` and of `free`). The count is a `usize` of
+any width; `memsetUndef` is the 64-bit instance. -/
+@[fsym] theorem memsetUndefOf {w : Nat} {n : BitVec w} (hn : n.toNat = bs.size) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memsetOf (α := BitVec 8) 1 p n none)
       (fun _ => up (regionIn p A S K a (Array.replicate n.toNat .undef))) := by
-  have e : memsetBytes n.toNat (none : Option (BitVec 8)) = Array.replicate n.toNat .undef :=
-    Region.flatten_replicate_single _ _
-  have t := memsetRegion (p := p) (A := A) (S := S) (K := K) (T := BitVec 8) (n := n) (v := none)
+  have e : memsetBytes n.toNat (none : Option (BitVec 8)) = Array.replicate n.toNat .undef := by
+    rw [memsetBytes_undef, Region.enc_size_byte, Nat.mul_one]
+  have t := memsetRegionOf (p := p) (A := A) (S := S) (K := K) (T := BitVec 8) (n := n) (v := none)
     (by simpa only [Region.enc_size_byte, Nat.mul_one] using hn) (Nat.one_dvd a)
   simpa only [e] using t
 
-/-- **Store of an item** `v` at item `i` of a region (aligned to `al`): its bytes are `v`'s. -/
+@[fsym] theorem memsetUndef {n : BitVec 64} (hn : n.toNat = bs.size) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.memset (α := BitVec 8) 1 p n none)
+      (fun _ => up (regionIn p A S K a (Array.replicate n.toNat .undef))) :=
+  memsetUndefOf hn
+
+/-- **Store of an item** `v` at item `i` of a region (aligned to `al`): its bytes are `v`'s. The
+index is a `usize` of any width; `regionStore` is the 64-bit instance. -/
+@[fsym] theorem regionStoreOf {T : Type} [Enc T] [LawfulEnc T] {w : Nat} {i : BitVec w} {al : Nat}
+    (v : T) (hpos : 0 < Enc.size T) (ho : Enc.size T * i.toNat + Enc.size T ≤ bs.size)
+    (hal : al ∣ a) (halo : al ∣ Enc.size T * i.toNat) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elemOf (Enc.size T) i) v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) := by
+  rw [Ptr.elemOf_eq]
+  exact region_of' fun hA hK => store_bytesAt v (by rw [LawfulEnc.size_encode]; exact hpos)
+    (by rw [LawfulEnc.size_encode]; exact ho) (mod_add_dvd hA hal halo) hK
+
 @[fsym] theorem regionStore {T : Type} [Enc T] [LawfulEnc T] {i : BitVec 64} {al : Nat} (v : T)
     (hpos : 0 < Enc.size T) (ho : Enc.size T * i.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a)
     (halo : al ∣ Enc.size T * i.toNat) :
     FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elem (Enc.size T) i) v)
-      (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) := by
-  rw [Ptr.elem_eq]
-  exact region_of' fun hA hK => store_bytesAt v (by rw [LawfulEnc.size_encode]; exact hpos)
-    (by rw [LawfulEnc.size_encode]; exact ho) (mod_add_dvd hA hal halo) hK
+      (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) :=
+  regionStoreOf v hpos ho hal halo
 
-/-- **Load of an item that a store wrote** (at item `i`, byte `o`): its value. -/
+/-- **Load of an item that a store wrote** (at item `i`, byte `o`): its value. The index is a
+`usize` of any width; `regionLoadWritten` is the 64-bit instance. -/
+@[fsym] theorem regionLoadWrittenOf {T : Type} [Enc T] [LawfulEnc T] {w : Nat} {i : BitVec w}
+    {al o : Nat} {v : T}
+    (hpos : 0 < Enc.size T) (ho : o + Enc.size T ≤ bs.size) (hoi : Enc.size T * i.toNat = o)
+    (hal : al ∣ a) (halo : al ∣ o) :
+    FTotalTriple (up (regionIn p A S K a (writeBytes bs o (Enc.encode v))))
+      (Zig.load T al (p.elemOf (Enc.size T) i))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) := by
+  have hw := LawfulEnc.size_encode v
+  have hs : (writeBytes bs o (Enc.encode v)).size = bs.size := writeBytes_size _ _ _ (by omega)
+  rw [Ptr.elemOf_eq, hoi]
+  refine region_of fun hA _ => load_bytesAt hpos (by omega) (mod_add_dvd hA hal halo) ?_
+  have e := extract_writeBytes bs o (Enc.encode v) (by omega)
+  rw [hw] at e
+  rw [e]; exact LawfulEnc.decode_encode v
+
 @[fsym] theorem regionLoadWritten {T : Type} [Enc T] [LawfulEnc T] {i : BitVec 64} {al o : Nat} {v : T}
     (hpos : 0 < Enc.size T) (ho : o + Enc.size T ≤ bs.size) (hoi : Enc.size T * i.toNat = o)
     (hal : al ∣ a) (halo : al ∣ o) :
     FTotalTriple (up (regionIn p A S K a (writeBytes bs o (Enc.encode v))))
       (Zig.load T al (p.elem (Enc.size T) i))
-      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) := by
-  have hw := LawfulEnc.size_encode v
-  have hs : (writeBytes bs o (Enc.encode v)).size = bs.size := writeBytes_size _ _ _ (by omega)
-  rw [Ptr.elem_eq, hoi]
-  refine region_of fun hA _ => load_bytesAt hpos (by omega) (mod_add_dvd hA hal halo) ?_
-  have e := extract_writeBytes bs o (Enc.encode v) (by omega)
-  rw [hw] at e
-  rw [e]; exact LawfulEnc.decode_encode v
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) :=
+  regionLoadWrittenOf hpos ho hoi hal halo
 
 /-- **Store of an item** `v` at byte offset `k` of a region (a pointer formed by `ptrProject`
 with `Ptr.add`). -/
@@ -391,11 +570,12 @@ theorem regionLoadWritten0 {T : Type} [Enc T] [LawfulEnc T] {al : Nat} {v : T}
     (o := 0) (al := al) (v := v) hpos (by simpa using ho) (by simp) hal (Nat.dvd_zero al)
   simpa only [Ptr.add_zero] using t
 
-/-- Two separate nonempty regions do not overlap as the model's `@memcpy` check sees them. -/
-theorem _root_.Zig.Region.not_overlaps {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {a' : Nat}
+/-- Two separately owned byte ranges (any kinds) do not overlap as the model's `@memcpy` check
+sees them. -/
+theorem _root_.Zig.Region.bytes_not_overlaps {d s : Ptr} {A' S' : Nat} {K' : BlockKind}
     {bd bsrc : Array Byte} {n : Nat} {h : Heap} (hnd : n ≤ bd.size) (hns : n ≤ bsrc.size)
-    (hp : (regionIn d A S K a bd ∗ regionIn s A' S' K' a' bsrc) h) : d.overlaps s n = false := by
-  obtain ⟨h₁, h₂, hd, rfl, ⟨-, -, b, hb, h0, hl⟩, ⟨-, -, b', hb', h0', hl'⟩⟩ := hp
+    (hp : (bytesAt d A S K bd ∗ bytesAt s A' S' K' bsrc) h) : d.overlaps s n = false := by
+  obtain ⟨h₁, h₂, hd, rfl, ⟨b, hb, h0, hl⟩, ⟨b', hb', h0', hl'⟩⟩ := hp
   unfold Ptr.overlaps
   rw [Bool.eq_false_iff]
   simp only [ne_eq, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, hb, hb', Option.some.injEq]
@@ -412,23 +592,30 @@ theorem _root_.Zig.Region.not_overlaps {d s : Ptr} {A' S' : Nat} {K' : BlockKind
   · rw [e] at e1; cases e1
   · rw [e] at e2; cases e2
 
+/-- Two separate nonempty regions do not overlap as the model's `@memcpy` check sees them. -/
+theorem _root_.Zig.Region.not_overlaps {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {a' : Nat}
+    {bd bsrc : Array Byte} {n : Nat} {h : Heap} (hnd : n ≤ bd.size) (hns : n ≤ bsrc.size)
+    (hp : (regionIn d A S K a bd ∗ regionIn s A' S' K' a' bsrc) h) : d.overlaps s n = false := by
+  obtain ⟨h₁, h₂, hd, rfl, ⟨-, -, hb₁⟩, ⟨-, -, hb₂⟩⟩ := hp
+  exact Region.bytes_not_overlaps hnd hns ⟨h₁, h₂, hd, rfl, hb₁, hb₂⟩
+
 /-- **`@memcpy`** of `n` items of `sz` bytes from the region `s` to the start of the separate
 region `d`: the model's checks pass (equal counts; no overlap, by separation). -/
-@[fsym] theorem memcpyRegions {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {a' sz da sa : Nat}
-    {bd bsrc : Array Byte} {n m : BitVec 64} (hm : n.toNat = m.toNat) (hnd : n.toNat * sz ≤ bd.size)
+@[fsym] theorem memcpyRegionsOf {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {a' sz da sa w : Nat}
+    {bd bsrc : Array Byte} {n m : BitVec w} (hm : n.toNat = m.toNat) (hnd : n.toNat * sz ≤ bd.size)
     (hns : n.toNat * sz ≤ bsrc.size) (hda : da ∣ a) (hsa : sa ∣ a') :
     FTotalTriple (up (regionIn d A S K a bd) ⋆ up (regionIn s A' S' K' a' bsrc))
-      (Zig.memcpy sz da sa d s n m)
+      (Zig.memcpyOf sz da sa d s n m)
       (fun _ => up (regionIn d A S K a (writeBytes bd 0 (bsrc.extract 0 (n.toNat * sz)))) ⋆
         up (regionIn s A' S' K' a' bsrc)) := by
   have e : n = m := BitVec.eq_of_toNat_eq hm
   subst e
   refine of_cases fun r hp => ?_
   have hov := Region.not_overlaps hnd hns (sep_up hp).1
-  have ec : Zig.memcpy sz da sa d s n n = Zig.memmove sz da sa d s n := by
-    unfold Zig.memcpy; simp [hov]
+  have ec : Zig.memcpyOf sz da sa d s n n = Zig.memmoveOf sz da sa d s n := by
+    unfold Zig.memcpyOf; simp [hov]
   obtain ⟨r₁, r₂, hd, rfl, ⟨⟨hA, hK, hb₁⟩, hk₁, hg₁⟩, ⟨⟨hA', hK', hb₂⟩, hk₂, hg₂⟩⟩ := hp
-  have t := memmove_bytesAt (d := d) (s := s) (k := 0) (j := 0) (A := A) (S := S) (K := K)
+  have t := memmoveOf_bytesAt (d := d) (s := s) (k := 0) (j := 0) (A := A) (S := S) (K := K)
     (A' := A') (S' := S') (K' := K') (bd := bd) (bsrc := bsrc) (sz := sz) (da := da) (sa := sa)
     (n := n) (by omega) (by omega) (mod_add_dvd hA hda (Nat.dvd_zero _))
     (mod_add_dvd hA' hsa (Nat.dvd_zero _)) hK
@@ -437,19 +624,101 @@ region `d`: the model's checks pass (equal counts; no overlap, by separation). -
   obtain ⟨q₁, q₂, hdq, rfl, ⟨hq₁, hk₁', hg₁'⟩, ⟨hq₂, hk₂', hg₂'⟩⟩ := h
   exact ⟨q₁, q₂, hdq, rfl, ⟨⟨hA, hK, hq₁⟩, hk₁', hg₁'⟩, ⟨⟨hA', hK', hq₂⟩, hk₂', hg₂'⟩⟩
 
-/-- `@memcpy` of a whole region onto a separate one of the same size: a copy of its bytes. -/
+/-- `@memcpy` of a whole region onto a separate one of the same size: a copy of its bytes. The
+counts are `usize`s of any width. -/
+@[fsym] theorem memcpyRegionsAllOf {d s : Ptr} {A' S' : Nat} {K' : BlockKind}
+    {a' sz da sa w : Nat} {bd bsrc : Array Byte} {n m : BitVec w} (hm : n.toNat = m.toNat)
+    (hnd : n.toNat * sz = bd.size) (hns : n.toNat * sz = bsrc.size) (hda : da ∣ a) (hsa : sa ∣ a') :
+    FTotalTriple (up (regionIn d A S K a bd) ⋆ up (regionIn s A' S' K' a' bsrc))
+      (Zig.memcpyOf sz da sa d s n m)
+      (fun _ => up (regionIn d A S K a bsrc) ⋆ up (regionIn s A' S' K' a' bsrc)) := by
+  have e : writeBytes bd 0 (bsrc.extract 0 (n.toNat * sz)) = bsrc := by
+    rw [Array.extract_eq_self_of_le (by omega), writeBytes_all (by omega)]
+  have t := memcpyRegionsOf (d := d) (s := s) (A := A) (S := S) (K := K) (a := a) (A' := A')
+    (S' := S') (K' := K') (a' := a') (sz := sz) (da := da) (sa := sa) (bd := bd) (bsrc := bsrc)
+    (n := n) (m := m) hm (by omega) (by omega) hda hsa
+  rw [e] at t; exact t
+
+/-! `memcpyRegionsOf` and `memcpyRegionsAllOf` at 64 bits (`Zig.memcpy`). -/
+
+@[fsym] theorem memcpyRegions {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {a' sz da sa : Nat}
+    {bd bsrc : Array Byte} {n m : BitVec 64} (hm : n.toNat = m.toNat) (hnd : n.toNat * sz ≤ bd.size)
+    (hns : n.toNat * sz ≤ bsrc.size) (hda : da ∣ a) (hsa : sa ∣ a') :
+    FTotalTriple (up (regionIn d A S K a bd) ⋆ up (regionIn s A' S' K' a' bsrc))
+      (Zig.memcpy sz da sa d s n m)
+      (fun _ => up (regionIn d A S K a (writeBytes bd 0 (bsrc.extract 0 (n.toNat * sz)))) ⋆
+        up (regionIn s A' S' K' a' bsrc)) :=
+  memcpyRegionsOf hm hnd hns hda hsa
+
 @[fsym] theorem memcpyRegionsAll {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {a' sz da sa : Nat}
     {bd bsrc : Array Byte} {n m : BitVec 64} (hm : n.toNat = m.toNat) (hnd : n.toNat * sz = bd.size)
     (hns : n.toNat * sz = bsrc.size) (hda : da ∣ a) (hsa : sa ∣ a') :
     FTotalTriple (up (regionIn d A S K a bd) ⋆ up (regionIn s A' S' K' a' bsrc))
       (Zig.memcpy sz da sa d s n m)
-      (fun _ => up (regionIn d A S K a bsrc) ⋆ up (regionIn s A' S' K' a' bsrc)) := by
+      (fun _ => up (regionIn d A S K a bsrc) ⋆ up (regionIn s A' S' K' a' bsrc)) :=
+  memcpyRegionsAllOf hm hnd hns hda hsa
+
+/-- **`@memcpy`** of `n` items of `sz` bytes from owned bytes `s` of any kind (a `[]const u8`
+argument, which may be a constant global's) to the start of the separate region `d`: the model's
+checks pass (equal counts; no overlap, by separation; the source's alignment from its address). -/
+@[fsym] theorem memcpyBytesOf {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {sz da sa w : Nat}
+    {bd bsrc : Array Byte} {n m : BitVec w} (hm : n.toNat = m.toNat) (hnd : n.toNat * sz ≤ bd.size)
+    (hns : n.toNat * sz ≤ bsrc.size) (hda : da ∣ a) (hsa : (A' + s.off.toNat) % sa = 0) :
+    FTotalTriple (up (regionIn d A S K a bd) ⋆ up (bytesAt s A' S' K' bsrc))
+      (Zig.memcpyOf sz da sa d s n m)
+      (fun _ => up (regionIn d A S K a (writeBytes bd 0 (bsrc.extract 0 (n.toNat * sz)))) ⋆
+        up (bytesAt s A' S' K' bsrc)) := by
+  have e : n = m := BitVec.eq_of_toNat_eq hm
+  subst e
+  refine of_cases fun r hp => ?_
+  have hov : d.overlaps s (n.toNat * sz) = false := by
+    obtain ⟨h₁, h₂, hd, he, ⟨-, -, hb₁⟩, hb₂⟩ := (sep_up hp).1
+    exact Region.bytes_not_overlaps hnd hns ⟨h₁, h₂, hd, he, hb₁, hb₂⟩
+  have ec : Zig.memcpyOf sz da sa d s n n = Zig.memmoveOf sz da sa d s n := by
+    unfold Zig.memcpyOf; simp [hov]
+  obtain ⟨r₁, r₂, hd, rfl, ⟨⟨hA, hK, hb₁⟩, hk₁, hg₁⟩, ⟨hb₂, hk₂, hg₂⟩⟩ := hp
+  have t := memmoveOf_bytesAt (d := d) (s := s) (k := 0) (j := 0) (A := A) (S := S) (K := K)
+    (A' := A') (S' := S') (K' := K') (bd := bd) (bsrc := bsrc) (sz := sz) (da := da) (sa := sa)
+    (n := n) (by omega) (by omega) (mod_add_dvd hA hda (Nat.dvd_zero _))
+    (by rw [Nat.add_zero]; exact hsa) hK
+  simp only [Int.natCast_zero, Ptr.add_zero, Nat.zero_add] at t
+  refine ⟨_, _, ec ▸ t, ⟨r₁, r₂, hd, rfl, ⟨hb₁, hk₁, hg₁⟩, ⟨hb₂, hk₂, hg₂⟩⟩, fun _ _ h => ?_⟩
+  obtain ⟨q₁, q₂, hdq, rfl, ⟨hq₁, hk₁', hg₁'⟩, ⟨hq₂, hk₂', hg₂'⟩⟩ := h
+  exact ⟨q₁, q₂, hdq, rfl, ⟨⟨hA, hK, hq₁⟩, hk₁', hg₁'⟩, ⟨hq₂, hk₂', hg₂'⟩⟩
+
+/-- `@memcpy` of whole owned bytes of any kind onto a separate region of the same size. -/
+@[fsym] theorem memcpyBytesAllOf {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {sz da sa w : Nat}
+    {bd bsrc : Array Byte} {n m : BitVec w} (hm : n.toNat = m.toNat)
+    (hnd : n.toNat * sz = bd.size) (hns : n.toNat * sz = bsrc.size) (hda : da ∣ a)
+    (hsa : (A' + s.off.toNat) % sa = 0) :
+    FTotalTriple (up (regionIn d A S K a bd) ⋆ up (bytesAt s A' S' K' bsrc))
+      (Zig.memcpyOf sz da sa d s n m)
+      (fun _ => up (regionIn d A S K a bsrc) ⋆ up (bytesAt s A' S' K' bsrc)) := by
   have e : writeBytes bd 0 (bsrc.extract 0 (n.toNat * sz)) = bsrc := by
     rw [Array.extract_eq_self_of_le (by omega), writeBytes_all (by omega)]
-  have t := memcpyRegions (d := d) (s := s) (A := A) (S := S) (K := K) (a := a) (A' := A')
-    (S' := S') (K' := K') (a' := a') (sz := sz) (da := da) (sa := sa) (bd := bd) (bsrc := bsrc)
+  have t := memcpyBytesOf (d := d) (s := s) (A := A) (S := S) (K := K) (a := a) (A' := A')
+    (S' := S') (K' := K') (sz := sz) (da := da) (sa := sa) (bd := bd) (bsrc := bsrc)
     (n := n) (m := m) hm (by omega) (by omega) hda hsa
   rw [e] at t; exact t
+
+/-! `memcpyBytesOf` and `memcpyBytesAllOf` at 64 bits (`Zig.memcpy`). -/
+
+@[fsym] theorem memcpyBytes {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {sz da sa : Nat}
+    {bd bsrc : Array Byte} {n m : BitVec 64} (hm : n.toNat = m.toNat) (hnd : n.toNat * sz ≤ bd.size)
+    (hns : n.toNat * sz ≤ bsrc.size) (hda : da ∣ a) (hsa : (A' + s.off.toNat) % sa = 0) :
+    FTotalTriple (up (regionIn d A S K a bd) ⋆ up (bytesAt s A' S' K' bsrc))
+      (Zig.memcpy sz da sa d s n m)
+      (fun _ => up (regionIn d A S K a (writeBytes bd 0 (bsrc.extract 0 (n.toNat * sz)))) ⋆
+        up (bytesAt s A' S' K' bsrc)) :=
+  memcpyBytesOf hm hnd hns hda hsa
+
+@[fsym] theorem memcpyBytesAll {d s : Ptr} {A' S' : Nat} {K' : BlockKind} {sz da sa : Nat}
+    {bd bsrc : Array Byte} {n m : BitVec 64} (hm : n.toNat = m.toNat) (hnd : n.toNat * sz = bd.size)
+    (hns : n.toNat * sz = bsrc.size) (hda : da ∣ a) (hsa : (A' + s.off.toNat) % sa = 0) :
+    FTotalTriple (up (regionIn d A S K a bd) ⋆ up (bytesAt s A' S' K' bsrc))
+      (Zig.memcpy sz da sa d s n m)
+      (fun _ => up (regionIn d A S K a bsrc) ⋆ up (bytesAt s A' S' K' bsrc)) :=
+  memcpyBytesAllOf hm hnd hns hda hsa
 
 /-- **A store of a value over a whole owned region** of the value's size at an address aligned
 for the store: the region holds its encoding, labelled with the store's alignment (a fresh node's
@@ -504,6 +773,104 @@ theorem FTotalTriple.region_storePacked_wpts {p : Ptr} {A S : Nat} {K : BlockKin
     show Zig.storeBytes p 8 (Enc.encode w) = Zig.storeBytes p 8 (Enc.encode (Packed.toBits w))
     rw [he]
   rw [e]; exact FTotalTriple.region_store_wpts (a := a) _ hA
+
+/-! ## Items of any encoding
+
+The item rules above (`regionStore`, `regionLoadWritten` and their `Add` forms) ask for
+`LawfulEnc T`: every value of `T` reads back from its bytes. Not every item type has that
+instance: a float's NaN has undefined bytes (`Float.detMask`), so a load of them is
+`.unspecified`. The rules here are stated for every `Enc T` and ask for what one step needs, as
+facts about the one value:
+
+* a **store** needs the size of the value's bytes (`regionStoreEnc`, `regionStoreAddEnc`): the
+  region holds the bytes afterwards, whatever they are (as `Auto.storeEnc_region` at a region's
+  start);
+* a **load** of bytes a store wrote needs that this value reads back (`regionLoadEnc`,
+  `regionLoadAddEnc`).
+
+Both facts hold for every value of a `LawfulEnc` type, so these rules and the ones above give the
+same triple where both apply. For an item type without a `LawfulEnc` instance the rules above
+leave that instance open and `fsym` takes these. For a float the two facts are
+`Float.size_encode` and the decidable read-back `Float.decidableReadsBack`
+(`ZigLean/ReprCast.lean`, which a proof about floats in memory imports): a float constant's
+read-back is its NaN check. -/
+
+namespace FTotalTriple
+
+variable {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Array Byte}
+
+/-- **Store an item** `v` of any encoding at the byte offset `k` of a region (a pointer formed
+by `ptrProject` or `Ptr.add`, aligned to `al`): its bytes are `v`'s. `hsz` is the one fact about
+`v`'s encoding the step needs. -/
+@[fsym] theorem regionStoreAddEnc {T : Type} [Enc T] {k : Int} {al : Nat} (v : T)
+    (hsz : (Enc.encode v).size = Enc.size T) (hpos : 0 < Enc.size T) (h0 : 0 ≤ k)
+    (ho : k.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a) (halo : al ∣ k.toNat) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.add k) v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs k.toNat (Enc.encode v)))) := by
+  have e : p.add k = p.add ((k.toNat : Nat) : Int) := by rw [Int.toNat_of_nonneg h0]
+  rw [e]
+  exact region_of' fun hA hK => store_bytesAt v (by rw [hsz]; exact hpos)
+    (by rw [hsz]; exact ho) (mod_add_dvd hA hal halo) hK
+
+/-- **Load an item a store wrote** at the byte offset `o`, through a pointer formed with
+`Ptr.add`, for a value `v` that reads back from its bytes (`hdec`): its value. -/
+@[fsym] theorem regionLoadAddEnc {T : Type} [Enc T] {k : Int} {al o : Nat} {v : T}
+    (hsz : (Enc.encode v).size = Enc.size T) (hdec : Enc.decode (Enc.encode v) = pure v)
+    (hpos : 0 < Enc.size T) (ho : o + Enc.size T ≤ bs.size) (hko : k = (o : Int))
+    (hal : al ∣ a) (halo : al ∣ o) :
+    FTotalTriple (up (regionIn p A S K a (writeBytes bs o (Enc.encode v))))
+      (Zig.load T al (p.add k))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) := by
+  have hs : (writeBytes bs o (Enc.encode v)).size = bs.size := writeBytes_size _ _ _ (by omega)
+  subst hko
+  refine region_of fun hA _ => load_bytesAt hpos (by omega) (mod_add_dvd hA hal halo) ?_
+  have e := extract_writeBytes bs o (Enc.encode v) (by omega)
+  rw [hsz] at e
+  rw [e]; exact hdec
+
+/-- **Store an item** `v` of any encoding at item `i` of a region (aligned to `al`): its bytes are
+`v`'s. The index is a `usize` of any width; `regionStoreEnc` is the 64-bit instance. -/
+@[fsym] theorem regionStoreEncOf {T : Type} [Enc T] {w : Nat} {i : BitVec w} {al : Nat} (v : T)
+    (hsz : (Enc.encode v).size = Enc.size T) (hpos : 0 < Enc.size T)
+    (ho : Enc.size T * i.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a)
+    (halo : al ∣ Enc.size T * i.toNat) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elemOf (Enc.size T) i) v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) := by
+  rw [Ptr.elemOf_eq]
+  exact region_of' fun hA hK => store_bytesAt v (by rw [hsz]; exact hpos)
+    (by rw [hsz]; exact ho) (mod_add_dvd hA hal halo) hK
+
+@[fsym] theorem regionStoreEnc {T : Type} [Enc T] {i : BitVec 64} {al : Nat} (v : T)
+    (hsz : (Enc.encode v).size = Enc.size T) (hpos : 0 < Enc.size T)
+    (ho : Enc.size T * i.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a)
+    (halo : al ∣ Enc.size T * i.toNat) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elem (Enc.size T) i) v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) :=
+  regionStoreEncOf v hsz hpos ho hal halo
+
+/-- **Load an item a store wrote** (at item `i`, byte `o`), for a value `v` that reads back from
+its bytes (`hdec`): its value. The index is a `usize` of any width; `regionLoadEnc` is the 64-bit
+instance. -/
+@[fsym] theorem regionLoadEncOf {T : Type} [Enc T] {w : Nat} {i : BitVec w} {al o : Nat} {v : T}
+    (hsz : (Enc.encode v).size = Enc.size T) (hdec : Enc.decode (Enc.encode v) = pure v)
+    (hpos : 0 < Enc.size T) (ho : o + Enc.size T ≤ bs.size) (hoi : Enc.size T * i.toNat = o)
+    (hal : al ∣ a) (halo : al ∣ o) :
+    FTotalTriple (up (regionIn p A S K a (writeBytes bs o (Enc.encode v))))
+      (Zig.load T al (p.elemOf (Enc.size T) i))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) := by
+  rw [Ptr.elemOf_eq, hoi]
+  exact regionLoadAddEnc hsz hdec hpos ho rfl hal halo
+
+@[fsym] theorem regionLoadEnc {T : Type} [Enc T] {i : BitVec 64} {al o : Nat} {v : T}
+    (hsz : (Enc.encode v).size = Enc.size T) (hdec : Enc.decode (Enc.encode v) = pure v)
+    (hpos : 0 < Enc.size T) (ho : o + Enc.size T ≤ bs.size) (hoi : Enc.size T * i.toNat = o)
+    (hal : al ∣ a) (halo : al ∣ o) :
+    FTotalTriple (up (regionIn p A S K a (writeBytes bs o (Enc.encode v))))
+      (Zig.load T al (p.elem (Enc.size T) i))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs o (Enc.encode v)))) :=
+  regionLoadEncOf hsz hdec hpos ho hoi hal halo
+
+end FTotalTriple
 
 /-! ## In a thread
 
