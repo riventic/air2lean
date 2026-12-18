@@ -1,5 +1,5 @@
--- Appended to the freshly emitted OpaquePtrs translation of `air-recover/<version>` under
--- `--allocator-model translated` by check.sh: the model's last transcript line of `main`.
+-- Appended to the freshly emitted OpaquePtrs translation of `air-recover/<version>`, in each
+-- allocator model, by check.sh: the model's last transcript line of `main`.
 private def observed (x : Zig.MemM α) : IO α :=
   match (x.run (OpaquePtrs.mem0 .fresh)).run with
   | some (.ok (v, _)) => pure v

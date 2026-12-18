@@ -207,6 +207,21 @@ class AdapterTests(unittest.TestCase):
         self.assertFalse(report['complete'])
         self.assertEqual(report['status'], 'rejected')
 
+    def test_full_inventory_and_dependency_chain_beyond_256_files(self):
+        air_dir = self.base / 'selected'
+        mapping = {str(air_dir / f'{i:06}.json'): f'f{i:03}.json' for i in range(300)}
+        chain = [f'f{i:03}' for i in range(300)] + ['missing']
+        blocker = diagnostic(next(reversed(mapping)), 'CALLEE_MISSING', 'program', 'validation_failure', chain)
+        for code, items in [(0, []), (1, [blocker])]:
+            report = receipt(mapping, items)
+            parsed = adapter.validate_receipt(json.dumps(report).encode(), code, mapping, air_dir, 256)
+            self.assertEqual([f['file'] for f in parsed['files']], list(mapping.values()))
+            if items:
+                self.assertEqual(parsed['diagnostics'][0]['dependency_chain'], chain)
+            report['files'] = report['files'][:256]
+            with self.assertRaisesRegex(ValueError, 'incomplete or reordered'):
+                adapter.validate_receipt(json.dumps(report).encode(), code, mapping, air_dir, 256)
+
     def test_invalid_protocol_controls(self):
         air_dir = self.base / 'selected'
         mapping = {str(air_dir / '000000.json'): 'air.json'}

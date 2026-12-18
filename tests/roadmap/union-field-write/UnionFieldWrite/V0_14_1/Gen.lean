@@ -306,6 +306,37 @@ instance : Zig.Enc N where
   encode v := v.bytes.toArray
   decode bs := pure ⟨Zig.Raw.ofArray 8 bs⟩
 
+structure ErrorView__struct_1 where
+  a : BitVec 32
+  b : BitVec 32
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc ErrorView__struct_1 where
+  size := 8
+  align := 4
+  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.a), (4, Zig.Enc.encode v.b)]
+  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, b := ← Zig.Enc.decodeAt bs 4 }
+
+structure ErrorView where
+  bytes : Vector Zig.Byte 8
+  deriving Repr, Inhabited, DecidableEq
+
+def ErrorView.get_s (u : ErrorView) : Zig.Result (ErrorView__struct_1) := Zig.Raw.get (ErrorView__struct_1) u.bytes
+
+def ErrorView.set_s (v : ErrorView__struct_1) (u : ErrorView) : ErrorView :=
+  ⟨Zig.Raw.set u.bytes v⟩
+
+def ErrorView.get_words (u : ErrorView) : Zig.Result (Vector (BitVec 32) 2) := Zig.Raw.get (Vector (BitVec 32) 2) u.bytes
+
+def ErrorView.set_words (v : Vector (BitVec 32) 2) (u : ErrorView) : ErrorView :=
+  ⟨Zig.Raw.set u.bytes v⟩
+
+instance : Zig.Enc ErrorView where
+  size := 8
+  align := 4
+  encode v := v.bytes.toArray
+  decode bs := pure ⟨Zig.Raw.ofArray 8 bs⟩
+
 inductive UTag where
   | q
   | w
@@ -447,6 +478,88 @@ def copyBack (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   | .ret => pure ()
 
 attribute [zig_run] copyBack
+
+structure writePayloadLocals where
+  c : Zig.Ptr
+  deriving Inhabited
+
+inductive writePayloadExit where
+  | ret
+  | br5
+
+def writePayload (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
+  let s11 ← Zig.allocStack 8 4
+  let e ← ((do
+    let i2 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr p0)))
+    let i3 ← pure (i2 &&& (3 : BitVec 64))
+    let i4 ← pure (i3 == (0 : BitVec 64))
+    match ← ((do
+      if i4 then (do
+        pure .br5)
+      else (do
+        throw .panic)) : Zig.MM writePayloadLocals writePayloadExit) with
+    | .br5 => (do
+      let i10 ← Zig.callM (Zig.checkAlign 4 p0 >>= fun _ => pure p0)
+      let i11 ← pure (← get).c
+      let i12 ← Zig.load (ErrorView) 4 i10
+      Zig.store (α := ErrorView) 4 i11 i12
+      let i14 ← pure i11
+      let i15 ← pure i14
+      Zig.store (α := BitVec 32) 4 i15 p1
+      let i17 ← Zig.load (ErrorView) 4 i11
+      Zig.store (α := ErrorView) 4 i10 i17
+      pure .ret)
+    | e => pure e) : Zig.MM writePayloadLocals writePayloadExit).run' { (default : writePayloadLocals) with c := s11 }
+  Zig.free s11
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] writePayload
+
+structure errorKeptLocals where
+  e : Zig.Ptr
+  deriving Inhabited
+
+inductive errorKeptExit where
+  | ret (v : BitVec 8)
+  | br5
+  | br13 (v : BitVec 8)
+
+def errorKept (p0 : BitVec 32) : Zig.MemM (BitVec 8) := do
+  let s1 ← Zig.allocStack 8 4
+  let e ← ((do
+    let i1 ← pure (← get).e
+    Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 i1 (.error "Busy" : Except Zig.ErrName (BitVec 32))
+    let i3 ← pure (i1)
+    let _i4 ← Zig.callM (writePayload i3 p0)
+    match ← ((do
+      let i6 ← Zig.load (Except Zig.ErrName (BitVec 32)) 4 i1
+      let i7 ← pure (Zig.isNonErr i6)
+      if i7 then (do
+        let _i9 ← Zig.callR (Zig.unwrapPayload i6)
+        pure .br5)
+      else (do
+        let _i11 ← Zig.callR (Zig.unwrapErr i6)
+        let i12 ← Zig.callR (Zig.unwrapErr i6)
+        match ← ((do
+          let i14 ← pure (i12 == "Busy")
+          if i14 then (do
+            pure (.br13 (1 : BitVec 8)))
+          else (do
+            pure (.br13 (2 : BitVec 8)))) : Zig.MM errorKeptLocals errorKeptExit) with
+        | .br13 v13 => (do
+          pure (.ret v13))
+        | e => pure e)) : Zig.MM errorKeptLocals errorKeptExit) with
+    | .br5 => (do
+      pure (.ret (0 : BitVec 8)))
+    | e => pure e) : Zig.MM errorKeptLocals errorKeptExit).run' { (default : errorKeptLocals) with e := s1 }
+  Zig.free s1
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] errorKept
 
 structure externByteLocals where
   u : Zig.Ptr

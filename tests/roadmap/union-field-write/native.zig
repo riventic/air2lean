@@ -34,4 +34,5 @@ pub fn main() void {
     hex("viaCopy", uf.viaCopy(ld(u64, &flag2), ld(u32, &v32)));
     hex("packedByte", uf.packedByte(ld(u16, &enum5), ld(u8, &v8)));
     hex("packedBits", uf.packedBits(ld(u16, &bits5), ld(u8, &v8)));
+    hex("errorKept", uf.errorKept(ld(u32, &v32)));
 }
