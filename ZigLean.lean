@@ -10,6 +10,7 @@ import ZigLean.Lemmas
 import ZigLean.Loop
 import ZigLean.Mem
 import ZigLean.Mem.Abi
+import ZigLean.Mem.ForeignBytes
 import ZigLean.Packed
 import ZigLean.Endian
 import ZigLean.PackedLemmas

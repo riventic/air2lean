@@ -32,7 +32,7 @@ maintenance cost only. Costs are rough agent-days (d) or weeks (w).
 | CI | 1 workflow, 1322 lines, 131 steps, 78 `if:` conditions, 9 jobs; about 34 min wall time and about 150 job-minutes per green run (run 37811576830); 19 of the last 30 runs were cancelled (11) or failed (8) | `gh run list/view` |
 | Python | 57 scripts (14.7k lines) and 131 test `.py` files under `tests/roadmap` (25k lines); 11 scripts load sibling scripts with `spec_from_file_location` | `wc`, grep |
 | Whole closure of the tiny `examples/lists` (0.16.0, unfiltered export) | **1742 functions, 62 MB of AIR, 154k instructions.** About 65% of the JSON bytes are per-function copies of the type table | `scratch/closure` (not committed) |
-| The same closure in `--diagnostics-json` | Only the first 256 files are inspected (`Diagnose.maxFiles`). Of those, 146 pass and 110 are rejected or blocked; 624 diagnostics are "named dependency absent/blocked" | translator from main lineage |
+| The same closure in `--diagnostics-json` | Only the first 256 files are inspected (`Diagnose.maxFiles`, removed 2026-12-17). Of those, 146 pass and 110 are rejected or blocked; 624 diagnostics are "named dependency absent/blocked" | translator from main lineage |
 | Generated output | Largest Gen.lean 1543 lines. Elaboration takes 0.6–2.2 s per example; the cold threadsync proof takes 30 s | `assurance/perf-budgets.json` |
 
 ## Fix status (soundness batch)
@@ -199,7 +199,8 @@ Three structural risks remain:
   re-elaborated per program.
 * The exporter writes the full type table into every function file: 24 MB of the 37 MB JSON in
   the `lists` closure.
-* The diagnostics mode stops at 256 files.
+* The diagnostics mode stops at 256 files. (Removed 2026-12-17: every selected file is
+  inspected, and the 64 MiB byte budget is the one input bound, fail closed.)
 
 The D1 plan ("prove PageAllocator once for any vt ⊨ AllocSpec") needs translated std code
 to be a **shared, versioned library**, not part of each program's Gen.lean.

@@ -102,6 +102,13 @@ def opaqueTy (types : Array Ty) (id : TyId) : Bool :=
   | some (.opaque _ std) => !std
   | _ => false
 
+/-- Type `id` is an opaque type that the standard library declares (`Io.AnyFuture`): a pointer
+to it can be a handle of a hand-written std model, so it is in no use of the subset. -/
+def stdOpaqueTy (types : Array Ty) (id : TyId) : Bool :=
+  match types[id]? with
+  | some (.opaque _ std) => std
+  | _ => false
+
 /-- `@fieldParentPtr` to a parent of type `ty` is unchecked illegal behaviour unless the field
 pointer is that field of a parent (langref `@fieldParentPtr`, 0.14.1 to 0.17.1): the parents
 with no defined layout, an `auto` struct, an `auto` union (bare or tagged) and a tuple.
