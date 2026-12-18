@@ -47,8 +47,11 @@ attribute [zig_run] air2lean_model_1
 
 theorem air2lean_model_1_evidence : air2lean_model_1_contract.Holds .total [Zig.Error.illegal, Zig.Error.unspecified] .tracked _root_.Zig.Env.Linux.writev := _root_.Zig.Env.Linux.writevEvidence
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure readvRawLocals where
   deriving Inhabited
