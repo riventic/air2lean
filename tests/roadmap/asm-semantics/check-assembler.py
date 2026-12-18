@@ -11,7 +11,8 @@ instruction's features, and x86_64_v4; `lacks`: the baseline CPU, for an instruc
 features), every instance is compiled into an object (`zig build-obj -target x86_64-linux`, a
 cross-compilation on any host), with `int3` before and after the template in the same asm
 statement. `llvm-objdump` disassembles the object; between the markers there must be exactly the
-decoded instruction: mnemonic with size suffix, each pinned or named register, an `r` operand as
+zeroing instructions for any clobbered registers it reads, then the decoded instruction:
+mnemonic with size suffix, each pinned or named register, an `r` operand as
 some register of its width (the same one for the same operand, distinct from the other operands'
 registers unless it is an input tied to an output), a memory operand, the immediate modulo the
 width (`xchg` either way round).
@@ -32,6 +33,7 @@ import argparse
 import atexit
 import collections
 import concurrent.futures
+import functools
 import json
 import os
 import re
@@ -58,6 +60,7 @@ GPRS = {
 REG_BITS = {name: bits for bits, names in GPRS.items() for name in names}
 
 
+@functools.cache
 def objdump_tool() -> str:
     for candidate in (os.environ.get("LLVM_OBJDUMP"), shutil.which("llvm-objdump"), shutil.which("objdump")):
         if not candidate:
@@ -213,7 +216,11 @@ def compile_groups(disk: Disk, zig: str, version: str, backend: str, cpu: str, g
                 for name, _ in rest:
                     refused[name] = f"not probed: {refused[first[0][0]]}"
                 return refused, disasm
-            parts = [[[u]] for u in rest]
+            # A matching shape still needs every remaining instance checked. Batch them
+            # and bisect on failure, keeping singleton groups so none can be skipped.
+            if not rest:
+                return refused, disasm
+            parts = [[[u] for u in rest]]
         for part in parts:
             r, d = compile_groups(disk, zig, version, backend, cpu, part)
             refused.update(r)
@@ -238,10 +245,10 @@ def disassemble(obj: Path) -> dict[str, list[tuple[str, list[str]]]]:
     marked = {}
     for name, instrs in funcs.items():
         mnemonics = [mn for mn, _ in instrs]
-        if "int3" not in mnemonics:
+        if mnemonics.count("int3") < 2:
             continue
         start = mnemonics.index("int3")
-        end = mnemonics.index("int3", start + 1) if "int3" in mnemonics[start + 1:] else len(instrs)
+        end = mnemonics.index("int3", start + 1)
         marked[name] = instrs[start + 1:end]
     return marked
 

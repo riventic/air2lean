@@ -1,0 +1,61 @@
+"""Offline controls for the ASM-08 probe. No compiler or disassembler required."""
+import importlib.util
+from pathlib import Path
+import subprocess
+import unittest
+from unittest.mock import patch
+
+
+spec = importlib.util.spec_from_file_location("assembler", Path(__file__).with_name("check-assembler.py"))
+probe = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(probe)
+
+
+class ProbeTests(unittest.TestCase):
+    def test_require_both_markers_in_same_function(self):
+        text = """0 <probe.p1>:
+ 0: int3
+ 1: nop
+2 <p2>:
+ 2: int3
+ 3: nop
+ 4: int3
+"""
+        with patch.object(probe, "objdump_tool", return_value="objdump"), \
+                patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, text)):
+            self.assertEqual(probe.disassemble(Path("probe.o")), {"p2": [("nop", [])]})
+
+    def test_clobbers_cover_aliases_and_address_registers(self):
+        inst = {"clobbers": ["rcx"], "outputs": [], "inputs": [{"constraint": "r"}]}
+        self.assertIn("clobbered", probe.placement(inst, {0: "%cl"}, []))
+        self.assertIn("clobbered", probe.placement(inst, {}, ["8(%rax,%rcx,4)"]))
+        self.assertIsNone(probe.placement(inst, {0: "%dl"}, ["(%rax)"]))
+
+    def test_batch_surviving_instances_after_compiler_crash(self):
+        units = [(f"p{i}", {}) for i in range(100)]
+
+        crashes = {"p0"}
+
+        def build(*args):
+            names = [name for name, _ in args[-1]]
+            crash = not crashes.isdisjoint(names)
+            result = subprocess.CompletedProcess([], -6 if crash else 0, stderr="aborted" if crash else "")
+            return result, {}, "probe.zig", {} if crash else dict.fromkeys(names, [("nop", [])])
+
+        with patch.object(probe, "build", side_effect=build) as compiler:
+            refused, decoded = probe.compile_groups(None, "zig", "0.17.1", "stage2_llvm", "baseline", [units])
+        self.assertEqual(refused, {"p0": "aborted"})
+        self.assertEqual(set(decoded), {name for name, _ in units[1:]})
+        self.assertLessEqual(compiler.call_count, probe.PROBE_FIRST + 2)
+
+        # A second failing batch must still probe every survivor, including the last
+        # instance even if the first three of the remaining batch all crash.
+        crashes.update(["p3", "p4", "p5", "p98"])
+        with patch.object(probe, "build", side_effect=build):
+            refused, decoded = probe.compile_groups(None, "zig", "0.17.1", "stage2_llvm", "baseline", [units])
+        self.assertEqual(set(refused), crashes)
+        self.assertEqual(set(decoded), {name for name, _ in units} - crashes)
+
+
+if __name__ == "__main__":
+    unittest.main()

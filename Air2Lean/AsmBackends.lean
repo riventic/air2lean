@@ -20,8 +20,9 @@ register but `rsp`, the pin's name at each width), and as `%%reg`; with and with
 suffix; immediates at the ends of the encodable range. Each instance is decoded by the
 translator's own decoder (`asmIsaBlock`), which must give back the form's instruction. The
 *shape* (`AsmIsaShape`) is what the rule can see of a block: mnemonic stem, width, whether the
-suffix is written, and each operand's spelling (`AsmIsaKind`: `r`, pinned, `%%`, memory,
-immediate). The spelling is part of the shape because a backend can assemble one spelling of an
+suffix is written, and each operand's spelling (`AsmIsaKind`: `r`, pinned, `%%` naming an operand,
+`%%` naming a clobber, memory, immediate). The distinction matters because a clobbered register
+must stay free of compiler-assigned operands and their addresses. A backend can assemble one spelling of an
 instruction right and another wrong (below).
 
 **The evidence.** `tests/roadmap/asm-semantics/check-assembler.py` compiles every instance with
