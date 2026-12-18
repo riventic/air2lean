@@ -5,21 +5,21 @@ Each row lists the premise IDs that a theorem uses. Their meanings are in
 [premises.md](premises.md). `scripts/premises.py explain <theorem>` shows why each
 premise was derived. This index covers the committed generated modules.
 
-8660 theorems in 575 files.
+8667 theorems in 576 files.
 
 | Premise | Theorems | Title |
 |---|---|---|
 | [PRF-01](premises.md#prf-01) | 616 | Legacy 64-bit little-endian reference model |
-| [PRF-02](premises.md#prf-02) | 1487 | Recorded `abi64-le-v1` schema-12 profile |
+| [PRF-02](premises.md#prf-02) | 1491 | Recorded `abi64-le-v1` schema-12 profile |
 | [PRF-03](premises.md#prf-03) | 276 | Gate-time generated module |
 | [PRF-04](premises.md#prf-04) | 3922 | Parameterized pointer width |
 | [PRF-05](premises.md#prf-05) | 153 | Recorded `abi64-be-v1` big-endian profile |
-| [ALC-01](premises.md#alc-01) | 6308 | Single modelled allocator |
+| [ALC-01](premises.md#alc-01) | 6312 | Single modelled allocator |
 | [ALC-02](premises.md#alc-02) | 4041 | Allocation failure and request-cap policy |
-| [ALC-03](premises.md#alc-03) | 6308 | Byte remap policy |
+| [ALC-03](premises.md#alc-03) | 6312 | Byte remap policy |
 | [ALC-04](premises.md#alc-04) | 4068 | Byte sentinel allocation |
 | [ALC-05](premises.md#alc-05) | 4068 | Byte realloc |
-| [ALC-08](premises.md#alc-08) | 6220 | Address reuse and provenance recovery |
+| [ALC-08](premises.md#alc-08) | 6224 | Address reuse and provenance recovery |
 | [ALC-09](premises.md#alc-09) | 28 | Caller-supplied `Allocator` behaves as the std model |
 | [ALC-10](premises.md#alc-10) | 3634 | Thread-safe allocator in concurrent code |
 | [IOM-01](premises.md#iom-01) | 153 | Caller-supplied `Io` behaves as the std model |
@@ -35,14 +35,14 @@ premise was derived. This index covers the committed generated modules.
 | [THR-10](premises.md#thr-10) | 3814 | Detached threads and explicit handle transfer |
 | [THR-11](premises.md#thr-11) | 47 | `Io.Future` tasks and cancelation (0.16.0, 0.17.1) |
 | [THR-12](premises.md#thr-12) | 583 | A gone event setter is not joined while it sets |
-| [ORD-01](premises.md#ord-01) | 6357 | RC11 approximation for atomics |
-| [ORD-02](premises.md#ord-02) | 6357 | No load buffering in compiled code |
-| [ORD-03](premises.md#ord-03) | 6357 | `seq_cst` treated as `acq_rel` |
+| [ORD-01](premises.md#ord-01) | 6361 | RC11 approximation for atomics |
+| [ORD-02](premises.md#ord-02) | 6361 | No load buffering in compiled code |
+| [ORD-03](premises.md#ord-03) | 6361 | `seq_cst` treated as `acq_rel` |
 | [ORD-04](premises.md#ord-04) | 3814 | Weak CAS spurious failure |
 | [ORD-05](premises.md#ord-05) | 2951 | Pointer atomics keep provenance and compare identities |
-| [ORD-06](premises.md#ord-06) | 6364 | Memory-model adequacy of the compiled code |
+| [ORD-06](premises.md#ord-06) | 6368 | Memory-model adequacy of the compiled code |
 | [TMR-02](premises.md#tmr-02) | 30 | Opt-in awake clock and timed scheduler |
-| [MTH-01](premises.md#mth-01) | 6392 | Executable IEEE-754 float model |
+| [MTH-01](premises.md#mth-01) | 6396 | Executable IEEE-754 float model |
 | [MTH-02](premises.md#mth-02) | 344 | Opaque libm transcendentals |
 | [MTH-03](premises.md#mth-03) | 541 | Version-specific compiler-rt float semantics |
 | [MTH-04](premises.md#mth-04) | 683 | aarch64 float lowering |
@@ -55,29 +55,29 @@ premise was derived. This index covers the committed generated modules.
 | [ASM-06](premises.md#asm-06) | 18 | Memory-region asm accesses only its declared regions |
 | [ASM-07](premises.md#asm-07) | 83 | The x86_64 instruction model matches the CPU and the compiled block |
 | [ASM-09](premises.md#asm-09) | 29 | The running CPU has the asm features that the profile lacks |
-| [SEM-01](premises.md#sem-01) | 7449 | Zig value and safety semantics |
-| [SEM-02](premises.md#sem-02) | 6328 | Byte-level block memory model |
-| [SEM-03](premises.md#sem-03) | 7193 | Loops and triples are partial correctness |
+| [SEM-01](premises.md#sem-01) | 7453 | Zig value and safety semantics |
+| [SEM-02](premises.md#sem-02) | 6332 | Byte-level block memory model |
+| [SEM-03](premises.md#sem-03) | 7197 | Loops and triples are partial correctness |
 | [SEM-04](premises.md#sem-04) | 3011 | Total-correctness statements |
 | [SEM-05](premises.md#sem-05) | 3134 | Model step and allocation counts are not time or memory measurements |
 | [SEM-06](premises.md#sem-06) | 190 | Canonical AIR fragment semantics |
-| [SEM-07](premises.md#sem-07) | 6328 | Block addresses are the environment's placement |
-| [STK-01](premises.md#stk-01) | 7188 | The native stack holds every call chain |
-| [STK-02](premises.md#stk-02) | 6220 | Stack reserves lie in address space the native run never maps |
+| [SEM-07](premises.md#sem-07) | 6332 | Block addresses are the environment's placement |
+| [STK-01](premises.md#stk-01) | 7192 | The native stack holds every call chain |
+| [STK-02](premises.md#stk-02) | 6224 | Stack reserves lie in address space the native run never maps |
 | [EXT-01](premises.md#ext-01) | 2308 | User external model contracts |
 | [EXT-02](premises.md#ext-02) | 11 | Assumed contracts and project axioms |
 | [EXT-03](premises.md#ext-03) | 11 | Extern functions at their linker identity |
 | [EXT-04](premises.md#ext-04) | 2308 | Registry models in concurrent programs |
 | [EXT-05](premises.md#ext-05) | 3677 | Environment implementations of open interfaces |
-| [EXT-06](premises.md#ext-06) | 6220 | External static storage is not written during the run |
+| [EXT-06](premises.md#ext-06) | 6224 | External static storage is not written during the run |
 | [EXT-07](premises.md#ext-07) | 0 | A weak definition is the symbol's definition in the image |
-| [TRU-01](premises.md#tru-01) | 8660 | Lean kernel and standard axioms |
-| [TRU-02](premises.md#tru-02) | 2463 | Zig exporter and air2lean translation |
-| [TRU-03](premises.md#tru-03) | 2463 | Backend lowering and native execution |
+| [TRU-01](premises.md#tru-01) | 8667 | Lean kernel and standard axioms |
+| [TRU-02](premises.md#tru-02) | 2467 | Zig exporter and air2lean translation |
+| [TRU-03](premises.md#tru-03) | 2467 | Backend lowering and native execution |
 | [TRU-04](premises.md#tru-04) | 350 | Reviewed opaque, extern and runtime-redirection policy |
 | [TRU-05](premises.md#tru-05) | 0 | Artifact signing key |
 | [TRU-06](premises.md#tru-06) | 0 | Filesystem publication atomicity |
-| [DEV-01](premises.md#dev-01) | 6220 | Declared device: trace and read oracle |
+| [DEV-01](premises.md#dev-01) | 6224 | Declared device: trace and read oracle |
 | [ENV-01](premises.md#env-01) | 35 | Selected handle read/write/close contract |
 | [ENV-02](premises.md#env-02) | 36 | A clock read is an environment operation; monotone clocks never go back |
 | [ENV-03](premises.md#env-03) | 26 | Linux raw read/write/close are the bound models |
@@ -94,7 +94,7 @@ premise was derived. This index covers the committed generated modules.
 | [OST-03](premises.md#ost-03) | 2397 | Thread ids, process id and CPU count |
 | [OSY-01](premises.md#osy-01) | 2363 | Yield |
 | [SCH-01](premises.md#sch-01) | 2 | Weak fairness of the scheduler |
-| [STD-01](premises.md#std-01) | 6308 | Hand model of the `std.mem.Allocator` wrappers |
+| [STD-01](premises.md#std-01) | 6312 | Hand model of the `std.mem.Allocator` wrappers |
 | [STD-02](premises.md#std-02) | 3814 | Hand model of `Thread.spawn` and `Thread.join` |
 | [STD-03](premises.md#std-03) | 3814 | Hand model of `Thread.detach` |
 | [STD-05](premises.md#std-05) | 4085 | Hand model of the std futex interface |
@@ -6782,6 +6782,16 @@ File premises: PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, T
 | `OneLogic.Typed.bumpOk_spec` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `OneLogic.Typed.cgetY_spec` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-06, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-03, ORD-04, ORD-05, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 
+## `tests/roadmap/opaque-pointers/KernelRoundtrip.lean`
+
+File premises: TRU-01
+
+| Theorem | Premises |
+|---|---|
+| `Roundtrip.Kernel.peekCode_none` | TRU-01 |
+| `Roundtrip.Kernel.peekCode_busy_unspecified` | TRU-01 |
+| `Roundtrip.Kernel.peekCode_gone_unspecified` | TRU-01 |
+
 ## `tests/roadmap/os-mmap/Check.lean`
 
 File premises: ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01, OSM-01, STD-01
@@ -11951,6 +11961,7 @@ File premises: PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, M
 | `UnionFieldWrite.V0_14_1.Model.packedBits_keeps` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 | `UnionFieldWrite.V0_14_1.Model.externPointer_keeps` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 | `UnionFieldWrite.V0_14_1.Model.externPointer_keeps_fresh` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
+| `UnionFieldWrite.V0_14_1.Model.errorKept_busy` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 
 ## `tests/roadmap/union-field-write/UnionFieldWrite/V0_15_2/Model.lean`
 
@@ -11968,6 +11979,7 @@ File premises: PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, M
 | `UnionFieldWrite.V0_15_2.Model.packedBits_keeps` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 | `UnionFieldWrite.V0_15_2.Model.externPointer_keeps` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 | `UnionFieldWrite.V0_15_2.Model.externPointer_keeps_fresh` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
+| `UnionFieldWrite.V0_15_2.Model.errorKept_busy` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 
 ## `tests/roadmap/union-field-write/UnionFieldWrite/V0_16_0/Model.lean`
 
@@ -11985,6 +11997,7 @@ File premises: PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, M
 | `UnionFieldWrite.V0_16_0.Model.packedBits_keeps` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 | `UnionFieldWrite.V0_16_0.Model.externPointer_keeps` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 | `UnionFieldWrite.V0_16_0.Model.externPointer_keeps_fresh` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
+| `UnionFieldWrite.V0_16_0.Model.errorKept_busy` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 
 ## `tests/roadmap/union-field-write/UnionFieldWrite/V0_17_1/Model.lean`
 
@@ -12002,6 +12015,7 @@ File premises: PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, M
 | `UnionFieldWrite.V0_17_1.Model.packedBits_keeps` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 | `UnionFieldWrite.V0_17_1.Model.externPointer_keeps` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 | `UnionFieldWrite.V0_17_1.Model.externPointer_keeps_fresh` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
+| `UnionFieldWrite.V0_17_1.Model.errorKept_busy` | PRF-02, ALC-01, ALC-03, ALC-08, ORD-01, ORD-02, ORD-03, ORD-06, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, STD-01 |
 
 ## `tests/roadmap/vcs/Extract.lean`
 
