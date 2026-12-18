@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import runpy
 import shutil
 import sys
 import tempfile
@@ -14,6 +15,33 @@ import unittest
 sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+class Stage2Translation(unittest.TestCase):
+    def test_substitute_only_the_requested_backend_and_profile(self):
+        stage2 = runpy.run_path(str(ROOT / 'scripts/stage2-translations.py'))
+        norm = stage2['load_script']('normalize-generated.py')
+        air = Path(__file__).parent / 'stage2-air/0.17.1'
+        profile = norm.profile_for_air(json.loads((air / 'stage2-x86_64-divergences.modF16.json').read_text()))
+        body = b'import ZigLean\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            gen = Path(tmp) / 'Gen.lean'
+            gen.write_bytes(body)
+            with self.assertRaises(RuntimeError):
+                stage2['stage2_body'](gen, '0.17.1')
+            for change in ({}, {'backend': 'stage2_llvm'}, {'zig_version': '0.16.0'},
+                           {'abi': 'musl', 'target_triple': 'x86_64-linux-musl'},
+                           {'features': profile['features'] + ['avx2']}, {'build_mode': 'Debug'}):
+                with self.subTest(change=change):
+                    meta = dict(profile=profile | change, correspondence='model', float_semantics='ieee')
+                    gen.write_bytes(norm.PREFIX + json.dumps(meta).encode() + b'\n' + body)
+                    if change:
+                        with self.assertRaises(RuntimeError):
+                            stage2['stage2_body'](gen, '0.17.1')
+                    else:
+                        self.assertEqual(stage2['stage2_body'](gen, '0.17.1'), body)
+
+
 spec = importlib.util.spec_from_file_location('build_modes', ROOT / 'scripts/build-modes.py')
 bm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bm)

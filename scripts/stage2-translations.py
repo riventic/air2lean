@@ -24,6 +24,7 @@ DIR/examples gets the accepted examples (space-separated). Exit 0 unless an expo
 translator rejection is not a backend rule.
 """
 import argparse
+import functools
 import importlib.util
 import json
 import os
@@ -46,6 +47,7 @@ def namespace(ex):
     return ex[:1].upper() + ex[1:]
 
 
+@functools.lru_cache(maxsize=None)
 def load_script(name):
     spec = importlib.util.spec_from_file_location(name.replace('-', '_')[:-3], ROOT / 'scripts' / name)
     module = importlib.util.module_from_spec(spec)
@@ -65,6 +67,17 @@ def committed_gen(ex, version):
 def run(argv, **kw):
     return subprocess.run(argv, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           text=True, check=False, **kw)
+
+
+def stage2_body(gen, version):
+    """A run may substitute only a translation carrying its own export profile."""
+    norm = load_script('normalize-generated.py')
+    try:
+        metadata, body = norm.split_generated(gen.read_bytes(), required=True)
+        norm.linux_baseline_profile(metadata['profile'], version, 'stage2_x86_64', {'gnu'})
+    except ValueError as error:
+        raise RuntimeError(f'{gen}: invalid stage2_x86_64 translation: {error}') from error
+    return body
 
 
 def translate(ex, version, zig_air, tmp, out):
@@ -99,7 +112,7 @@ def translate(ex, version, zig_air, tmp, out):
                                f'{done.stderr[-2000:]}')
         return None, diagnostics, False
     split = load_script('normalize-generated.py').split_generated
-    own = split(gen.read_bytes())[1] != split(committed_gen(ex, version).read_bytes())[1]
+    own = stage2_body(gen, version) != split(committed_gen(ex, version).read_bytes())[1]
     return gen, [], own
 
 

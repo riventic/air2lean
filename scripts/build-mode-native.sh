@@ -19,6 +19,12 @@ if [ "${1:-}" = --verify ]; then verify=--verify; shift; fi
 [ "$#" -ge 4 ] || { sed -n 11,14p "$0" >&2; exit 2; }
 version=$1 backend=$2 out=$3
 shift 3
+# The record derives its target from uname and hashes the compiler below. diff.sh
+# can otherwise reuse binaries of a different compiler or override the target.
+if [ -n "${AIR2LEAN_DIFF_PREBUILT:-}" ] || [ -n "${AIR2LEAN_DIFF_TARGET:-}" ]; then
+  echo "error: native qualification cannot use AIR2LEAN_DIFF_PREBUILT or AIR2LEAN_DIFF_TARGET" >&2
+  exit 2
+fi
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo"
 case "$(uname -s)-$(uname -m)" in
@@ -27,12 +33,15 @@ case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) target=aarch64-macos arch=aarch64 ;;
   *) echo "error: no build-mode target for $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
-# `emulated: false` is claimed, so refuse a user-mode emulator: under Rosetta or qemu-user,
-# `uname -m` says x86_64 while the kernel's /proc/cpuinfo describes the aarch64 host (no x86
-# `vendor_id`). Use scripts/build-mode-docker.sh there; it records `emulated: true`.
-if [ "$target" = x86_64-linux ] && ! /usr/bin/grep -q '^vendor_id' /proc/cpuinfo; then
-  echo "error: /proc/cpuinfo has no x86 vendor_id: an emulated x86_64-linux (Rosetta, qemu-user) is not a native run" >&2
-  exit 1
+# Rosetta can expose an x86 vendor_id. Always check the host, even if a caller
+# disabled the Rosetta linker workaround. Use build-mode-docker.sh for emulation.
+if [ "$target" = x86_64-linux ]; then
+  source scripts/rosetta.sh
+  if [ "${AIR2LEAN_ROSETTA:-}" = 1 ] || AIR2LEAN_ROSETTA= air2lean_under_rosetta ||
+      ! /usr/bin/grep -q '^vendor_id' /proc/cpuinfo; then
+    echo "error: native qualification needs x86_64-linux hardware without emulation" >&2
+    exit 1
+  fi
 fi
 if [ "$backend" = stage2_x86_64 ] && [ "$target" != x86_64-linux ]; then
   echo "error: stage2_x86_64 runs on x86_64-linux only" >&2; exit 1
