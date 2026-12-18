@@ -462,6 +462,45 @@ def dirty_state():
     return {path: cas.sha256_file(ROOT / path) if (ROOT / path).is_file() else None for path in changed_paths()}
 
 
+def export_example(example, version, target, cpu, output):
+    """Stage a complete example overlay without overwriting tracked or local files."""
+    source = ROOT / 'examples' / example / (example + '.zig')
+    if (not example.isidentifier() or not source.is_file() or version not in versions()
+            or not target or not cpu):
+        raise Failed('expected a known example, supported Zig version, target and CPU')
+    output = Path(output).resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        raise Failed(f'{output} already exists')
+    exports = load('fixture_exports', 'fixture-exports.py')
+    names = load('normalize_air', 'normalize-air.py')
+    zig = run(['scripts/zig-air.sh', version], stdout=subprocess.PIPE, text=True).stdout.strip()
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        raw = Path(tmp) / 'raw'
+        raw.mkdir()
+        env = dict(os.environ, ZIG_AIR_JSON_DIR=str(raw),
+                   ZIG_AIR_JSON_FILTER=exports.example_filter(example, version))
+        run([zig, 'build-obj', '-fno-emit-bin', '-OReleaseSafe', '-fno-error-tracing',
+             '-target', target, '-mcpu=' + cpu, source.relative_to(ROOT)], env=env)
+        staged = Path(tmp) / 'staged'
+        staged.mkdir()
+        for path in raw.glob('*.json'):
+            doc = json.loads(path.read_bytes())
+            if (doc.get('zig_version') != version or not isinstance(doc.get('name'), str)
+                    or not doc['name']):
+                raise Failed(f'invalid function or Zig version in {path.name}')
+            identity = names.storage_name(doc['name'], doc)
+            name = names.canonical_filename(names.IDENTITY_MARKER.sub(r'__\1_N', identity))
+            if names.HASHED_NAME.fullmatch(name):
+                name = names.canonical_filename(identity)
+            if (staged / name).exists():
+                raise Failed(f'conflicting normalized golden name {name}')
+            shutil.copyfile(path, staged / name)
+        if not any(staged.iterdir()):
+            raise Failed('example export produced no AIR')
+        staged.rename(output)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--check', action='store_true', help='check only (runs scripts/preflight.sh)')
@@ -471,7 +510,18 @@ def main(argv=None):
     parser.add_argument('--keep-going', action='store_true', help='run the remaining steps after a failure')
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--export-example', nargs=5, metavar=('EXAMPLE', 'ZIG', 'TARGET', 'CPU', 'OUT'),
+                        help='stage fresh example AIR in a new directory for golden review')
     a = parser.parse_args(argv)
+    if a.export_example:
+        if any(value for key, value in vars(a).items() if key != 'export_example'):
+            parser.error('--export-example runs alone')
+        try:
+            export_example(*a.export_example)
+        except (Failed, OSError, ValueError) as error:
+            log('FAILED example export: %s' % error)
+            return 1
+        return 0
     names = [s[0] for s in STEPS]
     only = [n for n in a.only.split(',') if n]
     if any(n not in names for n in only):

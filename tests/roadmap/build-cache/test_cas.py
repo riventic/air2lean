@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[3]
@@ -231,6 +232,34 @@ class CasTests(unittest.TestCase):
 
 
 class RegenTests(unittest.TestCase):
+    def test_example_staging_is_complete_and_preserves_existing_output(self):
+        version = regen.versions()[0]
+        functions = []
+
+        def fake_run(argv, **kwargs):
+            if argv[0] == 'scripts/zig-air.sh':
+                return subprocess.CompletedProcess(argv, 0, stdout='zig\n')
+            env = kwargs['env']
+            self.assertTrue(env['ZIG_AIR_JSON_FILTER'].startswith('floatops.'))
+            for i, name in enumerate(functions):
+                path = Path(env['ZIG_AIR_JSON_DIR']) / f'{i}.json'
+                path.write_text(json.dumps({'name': name, 'zig_version': version}))
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(regen, 'run', fake_run):
+            out = Path(tmp) / 'air'
+            args = ('floatops', version, 'x86_64-linux-gnu', 'baseline', out)
+            with self.assertRaisesRegex(regen.Failed, 'no AIR'):
+                regen.export_example(*args)
+            functions.extend(['f__anon_1', 'f__anon_2'])
+            with self.assertRaisesRegex(regen.Failed, 'conflicting'):
+                regen.export_example(*args)
+            self.assertFalse(out.exists())
+            functions.pop()
+            regen.export_example(*args)
+            with self.assertRaisesRegex(regen.Failed, 'already exists'):
+                regen.export_example(*args)
+            self.assertEqual(json.loads((out / 'f__anon_N.json').read_text())['name'], 'f__anon_1')
+
     def test_every_step_has_a_scope_and_provenance_is_last(self):
         names = [s[0] for s in regen.STEPS]
         self.assertEqual(names[-1], 'provenance')

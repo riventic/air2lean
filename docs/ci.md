@@ -842,6 +842,23 @@ and the native wide bit-operation differential. What changes:
   key prefix and deletes every other entry (older `main` entries, every PR- or queue-scoped
   entry). `main` stays far under 10 GB, so no `main` entry is ever evicted by size.
 
+### Refresh an example golden
+
+Stage one target in an empty scratch location with the repository's patched compiler.
+For example, the Linux AArch64 float case uses the baseline CPU.
+
+```sh
+scratch=$(mktemp -d)
+scripts/regen.sh --export-example floatops 0.17.1 aarch64-linux-gnu baseline "$scratch/air"
+diff -qr tests/golden/0.17.1/floatops/air-linux-aarch64 "$scratch/air"
+```
+
+The command uses the example's filters and the ReleaseSafe flags from `scripts/check.sh`.
+It refuses an existing destination, an empty export or a normalized name collision.
+Review the target, profile and AIR differences before replacing the matching overlay.
+Then run the guarded `gen-integrity.py write --only floatops` and check the affected proofs.
+Cross-compiling AIR supplies no native execution evidence.
+
 ### Full build
 
 "Full build" means `scripts/full-build.sh`, nothing less. A bare `lake build` builds only the
