@@ -47,7 +47,7 @@ def mutexCode : ThreadMutexCode Tgt where
     rw [fields_whole h, fields_whole h, fields_whole h]
   dassert := debug_assert
   dassert_true := rfl
-  W := Futex.linuxWake
+  W := Futex.wakeCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret

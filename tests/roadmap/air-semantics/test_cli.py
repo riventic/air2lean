@@ -46,13 +46,16 @@ CERTIFIED = {
 
 
 def run(binary, ex, out, *flags, env=None):
-    # The shared goldens are schema-11 AIR: translating them needs the explicit legacy profile.
+    # Only legacy goldens need a profile supplied by the caller. Mixed schemas
+    # still reach the translator without a legacy admission.
     # The example's own admissions (examples/<ex>/translate.args, as scripts/check.sh) apply too.
     args = ROOT / 'examples' / ex / 'translate.args'
     admissions = args.read_text().split() if args.is_file() else []
-    command = [str(binary), str(ROOT / 'tests/golden' / ex / 'air'), '-o', str(out),
-               '--namespace', ex.capitalize(), '--prefix', ex + '.', '--profile', 'legacy-abi64-le',
-               *admissions, *flags]
+    air = ROOT / 'tests/golden' / ex / 'air'
+    legacy = ['--profile', 'legacy-abi64-le'] if '--profile' not in admissions and all(
+        json.loads(p.read_bytes())['schema'] < 12 for p in air.glob('*.json')) else []
+    command = [str(binary), str(air), '-o', str(out),
+               '--namespace', ex.capitalize(), '--prefix', ex + '.', *legacy, *admissions, *flags]
     return subprocess.run(command, capture_output=True, text=True, timeout=300, env=env)
 
 
@@ -150,6 +153,10 @@ def check_example(binary, ex, work):
     binding = json.loads(result.stdout)
     assert binding['kind'] == 'canon-debug-native-binding' and binding['functions'] == len(names), ex
     assert 'theorem ' not in result.stdout, 'native evidence must not emit per-case proofs'
+    combined = run(binary, ex, canon, '--canon-certificate-with-source')
+    assert combined.returncode == 0, combined.stderr
+    assert not canon.exists(), f'{ex}: combined mode wrote an output file'
+    assert combined.stdout == result.stdout + plain.read_text(), ex
     for name in certified:
         # The certificate's stem: the generated name (prefix stripped), other characters as `_`.
         decl = re.sub(r'\W', '_', name.removeprefix(ex + '.'))
@@ -220,6 +227,10 @@ def check_flags(binary, work):
     assert twice.returncode == 1 and 'duplicate --air-certificate' in twice.stderr, twice
     twice = run(binary, 'basic', out, '--canon-certificate', '--canon-certificate')
     assert twice.returncode == 1 and 'duplicate --canon-certificate' in twice.stderr, twice
+    for flags in (('--canon-certificate', '--canon-certificate-with-source'),
+                  ('--canon-certificate-with-source', '--canon-certificate')):
+        duplicate = run(binary, 'basic', out, *flags)
+        assert duplicate.returncode == 1 and 'duplicate --canon-certificate' in duplicate.stderr, duplicate
     clash = run(binary, 'basic', out, '--canon-trace-json', str(out))
     assert clash.returncode == 1 and '--canon-trace-json must not name another output' in clash.stderr, clash
     clash = run(binary, 'basic', out, '--canon-trace-json', str(work / 't.json'), '--canon-certificate')
