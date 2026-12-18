@@ -424,8 +424,9 @@ relaxed atomic write to another location (load buffering) is outside the model` 
 opt-in `--assume-no-lb`); FBA = `heap.FixedBufferAllocator.allocator: inconsistent shared type
 'mem.Allocator'` (the pre-0.16 exporter writes `mem.Allocator.VTable` without a layout in some
 files; M02); arena = `the callee 'heap.arena_allocator.ArenaAllocator.init' has no AIR file`, a
-harness bug: before 0.16 the arena is declared in `heap/arena_allocator.zig`, and the case's
-`--filter` named only `heap.ArenaAllocator` (fixed: `write_case`, `ARENA_FILE_VERSIONS`). The
+harness bug. Before 0.16 the arena lives in `heap/arena_allocator.zig` and delegates to a
+linked list. The filter in `write_case` now includes both the arena and the list declaration
+for each older version (`ARENA_FILTERS`). The
 tuple seeds of 0.17.1 and 0.16.0 translate and agree with native code since tuples in memory are
 modelled on every version (#1146). The 0.14.1 rows were first run with the newest version's reference; their native-stage
 failures, except lang seed 16 (below), were reference deltas (`LEGACY_CHECKS`) and were rerun with

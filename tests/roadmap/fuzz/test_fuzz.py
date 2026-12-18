@@ -1185,6 +1185,8 @@ class ZigGenerator(unittest.TestCase):
                 zig_gen.write_case(program, tmp, zig)
                 names = json.loads((Path(tmp) / "expected.json").read_text())["translate_args"][1].split(",")
             self.assertIn(name, names, zig)
+            self.assertEqual("SinglyLinkedList." in names, zig == "0.15.2")
+            self.assertEqual("linked_list." in names, zig == "0.14.1")
             self.assertNotIn({"heap.ArenaAllocator": "heap.arena_allocator.",
                               "heap.arena_allocator.": "heap.ArenaAllocator"}[name], names, zig)
 

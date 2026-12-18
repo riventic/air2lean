@@ -1497,8 +1497,12 @@ class _Illegal(_Panic):
 #   is a poison value the optimizer may let through: native code panics, panics elsewhere or crashes.
 #   The model says `.illegal` (`int_from_float`, docs/floats.md).
 LEGACY_CHECKS = ("0.14.1",)
-# The versions whose `std.heap.ArenaAllocator` is `heap.arena_allocator.ArenaAllocator` (`write_case`).
-ARENA_FILE_VERSIONS = ("0.15.2", "0.14.1")
+# Before 0.16 the arena delegates to the standard singly linked list. The
+# list became non-generic and moved out of linked_list.zig in 0.15.
+ARENA_FILTERS = {
+    "0.14.1": "heap.arena_allocator.,linked_list.",
+    "0.15.2": "heap.arena_allocator.,SinglyLinkedList.",
+}
 
 
 class Machine:
@@ -5172,9 +5176,7 @@ def write_case(program, out, zig=None):
         # The native harness, and what the translation needs beyond the module's own functions: the
         # translated allocator's code (docs/allocator-model.md) when the program allocates.
         (out / "driver.zig").write_text(renderer.driver(module))
-        # `std.heap.ArenaAllocator` is declared in `heap/arena_allocator.zig` before Zig 0.16.
-        arena = "" if not renderer.arena else \
-            ",heap.arena_allocator." if zig in ARENA_FILE_VERSIONS else ",heap.ArenaAllocator"
+        arena = "," + ARENA_FILTERS.get(zig, "heap.ArenaAllocator") if renderer.arena else ""
         case["translate_args"] = ["--filter", f"{module}.,heap.FixedBufferAllocator{arena},mem.,math.,debug.assert",
                                   "--closure", f"{module}.*", "--allocator-model", "translated"] \
             if renderer.heap else []
