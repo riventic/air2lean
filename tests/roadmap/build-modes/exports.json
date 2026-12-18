@@ -11,6 +11,17 @@
       "closure": ["stage2-x86_64-divergences.modF16", "stage2-x86_64-divergences.setNib"]
     },
     {
+      "out": "stage2-air-wide-mul/{version}",
+      "source": "reproducers/stage2-0141-wide-mul.zig",
+      "filter": "stage2-0141-wide-mul.,fmt.,math.,ascii.,unicode.",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-fno-llvm", "-target", "x86_64-linux-gnu", "-mcpu=baseline"],
+      "cwd": "repo",
+      "command": "build-exe",
+      "closure": ["stage2-0141-wide-mul.mulOvU128", "stage2-0141-wide-mul.mulWrapU100",
+                  "stage2-0141-wide-mul.parseU128"]
+    },
+    {
       "out": "stage2-air-enum/{version}",
       "source": "reproducers/stage2-0141-enum-from-int.zig",
       "filter": "stage2-0141-enum-from-int.",

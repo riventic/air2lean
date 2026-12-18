@@ -718,10 +718,14 @@ recommended ruleset below blocks force pushes and deletion), and anyone can repr
 
 ### Requirement register
 
+Use `python3 scripts/register.py remaining` for the unfinished IDs, classifications and
+titles. Use `python3 scripts/register.py show T02` for one acceptance section, even before
+regenerating the documents. Both read the working tree and leave it unchanged.
+
 Every roadmap PR used to edit the same lines of `ROADMAP.md` and `remaining-acceptance.md` (the
 counts line, table rows), so parallel PRs conflicted. The register is now data: one file per
 requirement, `assurance/register/<ID>.md` (header `id`, `title`, `status`, `row`, then `---` and the
-acceptance text; format in `scripts/register.py`). `scripts/register.py generate` renders the
+acceptance text; format in `scripts/register.py`). `python3 scripts/register.py generate` renders the
 table, the counts and the acceptance sections into the marked regions of the two documents (the rest
 of both stays hand-written); `check` fails on drift and runs in `scripts/preflight.sh`, in
 `scripts/regen.sh` (step `register`) and in the CI support-matrix step. `support-matrix.py` and
@@ -733,9 +737,10 @@ A branch that still edits the markdown rows converts after merging `main`:
 
 ```
 git merge origin/main     # ROADMAP.md / remaining-acceptance.md conflict: leave them
-scripts/register.py import --from HEAD --base "$(git merge-base HEAD origin/main)"
+python3 scripts/register.py import --from HEAD --base "$(git merge-base HEAD origin/main)"
 git checkout origin/main -- ROADMAP.md remaining-acceptance.md
-scripts/register.py generate && git add -A && git commit
+python3 scripts/register.py generate
+git diff    # review the resolution before staging it
 ```
 
 `import` writes only the requirements the branch changed relative to the merge base (new IDs
@@ -747,9 +752,9 @@ register have merged.
 
 The list of what `fsym` still lacks, with the workaround sites and their deletion plans, is data too:
 `assurance/engine-ledger.json` (one record per row), rendered to `docs/engine-ledger.md` by
-`scripts/engine-ledger.py generate` (`scripts/regen.sh`, step `engine-ledger`), which also writes the row
+`python3 scripts/engine-ledger.py generate` (`scripts/regen.sh`, step `engine-ledger`), which also writes the row
 count after ROADMAP.md's link to the ledger (`(N rows: O open, C closed)`; never edit it by hand).
-`scripts/engine-ledger.py check` runs in `scripts/preflight.sh` (tests: `tests/roadmap/engine-ledger`) and
+`python3 scripts/engine-ledger.py check` runs in `scripts/preflight.sh` (tests: `tests/roadmap/engine-ledger`) and
 fails on a malformed row, a stale view or row count, a `ledger #N` citation in a tracked `.lean`/`.md`/`.py` file whose row does not exist, and a
 closed row cited next to the word "workaround" (the workaround is still there). A PR that adds a workaround
 adds or cites its row; a PR that deletes the last workaround of a row closes it. Rows of two PRs are separate
@@ -934,20 +939,33 @@ reuse was then off until a key over every input existed (maintainer decision on 
 2026-10-19). The whole-tree key above is that key; the maintainer approved reuse under it on
 #570 (2026-11-03). CI never reuses or records a pass (`GITHUB_ACTIONS` or `CI` set: pull
 requests, `main`, the nightly and release runs): its runs stay the independent confirmation.
-The phase takes 16 to 22 min on the dev Mac when its units run (75 units, 59 checks).
-`scripts/fixture-checks.sh` runs the phase on its own (`--only TEXT`: the units whose name or
-checks contain TEXT). It writes each unit's wall time,
-peak RSS (its process group and its descendants, sampled) and wall time by process kind (lean, zig, the translator,
-lake, python) to `DIR/units.json` and prints the 20 longest units; these are measurements, used
-only for the order and admission above.
+
+#### Diagnose a fixture run
+
+Use `scripts/fixture-checks.sh --logs DIR` with a fresh directory. Add `--only TEXT`
+to select units by name or check path. A full build with `--logs DIR` puts these
+files under `DIR/fixtures/` instead.
+
+| Question | Where to look |
+|---|---|
+| Has a unit finished? | The last line of `DIR/units/progress.txt` gives counts in completion order. A start means dispatch. The unit may still be waiting for admission. |
+| Which unit failed? | Search that file for `FAILED`, then open `DIR/units/<name>.log` for the named unit if it produced output. |
+| Why is there no progress file? | Check whether all passes were reused, toolchain preparation failed or the guard is still waiting. A guard outcome of `lock_busy` means the command never started. |
+| Where did time go? | `DIR/units.json` records wall time, sampled peak RSS and time by process kind. The final summary lists the 20 longest units. |
+
+Use the command's exit status for the verdict. The shared build and final input checks
+can fail independently of individual units. Keep the checkout unchanged until the command
+exits so that successful units can record reusable passes.
+
 `scripts/worktree-init.sh` passes `--no-fixtures` to the full build (it prepares a worktree, it
 does not test one).
 
-One derivation names the modules: `scripts/lean-deps.py --all` for the full build (CI's `lake`
-job builds exactly `scripts/full-build.sh --targets`), `scripts/lean-deps.py --build FILES` for
+One derivation names the modules: `python3 scripts/lean-deps.py --all` for the full build (CI's `lake`
+job builds exactly `scripts/full-build.sh --targets`), `python3 scripts/lean-deps.py --build FILES` for
 the imports of one check's Lean files (what the `check.sh` scripts run first).
 `scripts/worktree-init.sh` and `scripts/preflight.sh` (unless `--no-translator`) run the full
-build; run it after every merge of `main` and before any check that elaborates Lean files.
+build. Run it after merging `main` and before checks that elaborate Lean files with
+`lake env lean`. See the [merge workflow](../CLAUDE.md#workflow) for the light PR gate.
 
 ### Runtime root
 

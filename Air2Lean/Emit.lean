@@ -40,7 +40,15 @@ def vectorLit (items : Array String) : String :=
   let lit := s!"#v[{", ".intercalate items.toList}]"
   if items.size ≤ 64 then lit else s!"(set_option maxRecDepth {512 + 8 * items.size} in {lit})"
 
-/-! ## Name mangling (`docs/generated-code.md` §Names) -/
+/-- The term of a tuple value: the right-nested tuple of its fields (`emitTy`), `()` for none,
+ascribed the type `ty` when given (a constant, whose numeric fields need it). -/
+def tupleLit (items : Array String) (ty : Option String := none) : String :=
+  if items.isEmpty then "()"
+  else
+    let lit := s!"({", ".intercalate items.toList})"
+    match ty with
+    | some t => s!"({lit} : {t})"
+    | none => lit
 
 /-- Identifier-shaped reserved tokens from the pinned Lean parser and core notation modules.
 Contextual `nonReservedSymbol` words and the non-reserved leading words of tactic/attribute syntax are excluded. -/
@@ -293,9 +301,10 @@ def intStorageEnc (intExt : Option String) (order : String) (layouts : Array Lay
   (intExtEnc intExt signed bits cap).orElse fun _ => intCapEnc order bits cap
 
 /-- Whether the memory model lays out `id` outside a representation cast (`modelLayout` without
-`tuples`): only then does a named struct get a registered `Zig.Enc` instance (`memNamed`). A
-struct that holds a tuple or an `anyerror` has none; `emitStorageEnc` decodes it with
-`Zig.Enc.record`. -/
+`reprCast`): only then does a named struct get a registered `Zig.Enc` instance (`memNamed`). A
+struct that holds an `anyerror` has none; `emitStorageEnc` decodes it with `Zig.Enc.record`. A
+struct that holds a tuple has one, with the tuple's dictionary (`Zig.Enc.tupleCons`) at its
+field. -/
 def hasRegisteredEnc (types : Array Ty) (layouts : Array Layout) (errBits : Nat) (id : TyId) :
     Bool :=
   (modelLayout types layouts id errBits).toOption.isSome
@@ -404,7 +413,7 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
     -- Below a representation cast's item (`reprOpt`): the struct's registered instance with the
     -- cast's field dictionaries (`Zig.Enc.record`, `ZigLean/Mem/Tuple.lean`); `Check.reprBitSize`
     -- admits in its fields what it admits in an item. Also the registered instance's form for a
-    -- struct that has none (`memNamed`: it holds a tuple or an `anyerror`, stored by casts only).
+    -- struct that has none (`memNamed`: it holds an `anyerror`, stored by casts only).
     unless reprOpt || !hasRegisteredEnc types layouts errBits id do none
     let (size, align, offsets) ← fieldLayout fields.size
     let fm := memberLookup ty (structNames.map (·.2))
@@ -852,15 +861,15 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
   | _ => ""
 
 /-- The named types reachable from `id` through struct and tuple fields, optionals and arrays,
-that the memory model encodes (`modelLayout`; `tuples`: a representation cast's operand). -/
+that the memory model encodes (`modelLayout`; `reprCast`: a representation cast's operand). -/
 partial def memNamed (types : Array Ty) (layouts : Array Layout) (errBits : Nat) (acc : Array String)
-    (id : TyId) (tuples : Bool := false) : Array String :=
-  let recur (acc : Array String) (t : TyId) := memNamed types layouts errBits acc t tuples
-  if (modelLayout types layouts id errBits tuples).toOption.isNone then acc else
+    (id : TyId) (reprCast : Bool := false) : Array String :=
+  let recur (acc : Array String) (t : TyId) := memNamed types layouts errBits acc t reprCast
+  if (modelLayout types layouts id errBits reprCast).toOption.isNone then acc else
   match types[id]? with
   | some (.struct name _ fs) =>
-    -- A struct that holds a tuple or an `anyerror` (`tuples`) is in memory only as a
-    -- representation cast's operand, decoded by `Zig.Enc.record` (`emitStorageEnc`): no instance.
+    -- A struct that holds an `anyerror` (`reprCast`) is in memory only as a representation cast's
+    -- operand, decoded by `Zig.Enc.record` (`emitStorageEnc`): no instance.
     if acc.contains name then acc
     else
       let acc := if hasRegisteredEnc types layouts errBits id then acc.push name else acc
@@ -897,7 +906,7 @@ def encTypeNames (funcs : Array Func) (memFuncs : Array String) : Array String :
         | some s =>
           if reprCastApplies f.dialect.bitCast f.types s i.ty then
             memNamed f.types f.layouts f.errorSetBits
-              (memNamed f.types f.layouts f.errorSetBits acc s (tuples := true)) i.ty (tuples := true)
+              (memNamed f.types f.layouts f.errorSetBits acc s (reprCast := true)) i.ty (reprCast := true)
           else acc
         | none => acc
       | _ => acc
@@ -1545,7 +1554,7 @@ partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Va
       let assigns := (fields.zip elems).toList.map fun ((f, _), e) =>
         s!"{fm f} := {resolve e}"
       s!"(\{ {", ".intercalate assigns} } : {fc.emitTyOf tid})"
-    | .tuple _ => if elems.isEmpty then "()" else s!"({items elems})"
+    | .tuple _ => tupleLit (elems.map resolve) (some (fc.emitTyOf tid))
     -- The type's only constant (`Json.lean`'s `parseVal`).
     | .ioGroup => "Zig.IoGroup.init"
     | _ => placeholder "an aggregate constant of another type"
@@ -3864,11 +3873,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindVal fc env inst.id s!"({vectorLit items} : {fc.emitTyOf inst.ty})"
       (env, some l)
     | .tuple _ =>
-      -- `Thread.spawn`'s `args` tuple (`docs/std-models.md` §Thread model) is the only source of
-      -- a tuple-typed `aggregate_init` in the subset: positional, no field names.
-      let items := ", ".intercalate (elems.map rv).toList
-      let term := if elems.isEmpty then "()" else s!"({items})"
-      let (env, l) := bindVal fc env inst.id s!"{term}"
+      -- Positional, no field names: the right-nested tuple of the items (`emitTy`), as a
+      -- `Thread.spawn` `args` tuple (`docs/std-models.md` §Thread model) or a tuple in memory.
+      let (env, l) := bindVal fc env inst.id (tupleLit (elems.map rv))
       (env, some l)
     | .vector .. =>
       let (env, l) := bindVal fc env inst.id s!"((⟨{vectorLit (elems.map rv)}⟩ : {fc.emitTyOf inst.ty}))"
@@ -4626,7 +4633,7 @@ def lowerFunctionBody (fc : FCtx) (localsName exitName : String)
   -- A recursive function that uses memory charges its frame against the stack budget
   -- (`Zig.enterFrame`, MM-5): the fixed per-call part (`Zig.frameBase`); its escaping locals are
   -- charged by their own stack blocks (MM-18).
-  let (enterLines, leaveLines) := if fc.recursive && fc.mem && !fc.conc then
+  let (enterLines, leaveLines) := if fc.ticks.frame then
       (["  Zig.enterFrame"], ["  Zig.leaveFrame"])
     else ([], [])
   -- Original call-group members pay once per entry, independently of their extracted loop

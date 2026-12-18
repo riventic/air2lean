@@ -368,7 +368,7 @@ closed):
 | A `packed union` with a field narrower than the union (Zig 0.14.1 and 0.15.2 allow one; from 0.16 every field has the union's width) | No big-endian evidence for a narrower field |
 | A vector of `f80` lanes | No big-endian lane evidence (lanes at a 16-byte stride, the vector aligned to 32 up to 0.16 and to 8 from 0.17, natively) |
 | A vector field of a packed struct or union (Zig 0.14.1 and 0.15.2) | Natively lane 0 is the field's high bits, the model's `Zig.Packed` puts it lowest, and 0.15.2 loses the lanes ([architecture-audit/big-endian-packed-vector-field.md](architecture-audit/big-endian-packed-vector-field.md)) |
-| An `f80` op other than `@bitCast`, `-x` and `@abs` (arithmetic, comparison, conversion, `@sqrt`, …) | compiler_rt soft float there (`__addxf3`, `__ltxf2`, …), which reads a noncanonical encoding where the reference rules model the x87; premise MTH-04 states that lowering for aarch64 only |
+| An `f80` op other than `@bitCast`, `-x`, `@abs` and a widening `@floatCast` (arithmetic, comparison, narrowing conversion, `@sqrt`, …) | compiler_rt soft float there (`__addxf3`, `__ltxf2`, …), which reads a noncanonical encoding where the reference rules model the x87; premise MTH-04 states that lowering for aarch64 only. Not a big-endian rule: every target whose row states no `f80` lowering rejects it (`Target.f80`, `Dialect.f80Arith`; wasm32 too; [floats.md](floats.md#targets)) |
 | `error_set_bits` other than 16 | No big-endian error-width evidence |
 | Inline assembly | Unqualified |
 | Byte pointers into packed structs (`@fieldParentPtr` to a packed struct is rejected at both orders: [upstream draft](upstream/field-parent-ptr-packed.md)) | The model's byte offset is the little-endian one. No supported Zig version makes one on a big-endian target (0.14.1 to 0.16.0 `Type.packedStructFieldPtrInfo` only for a little-endian one, 0.17.1 never), so this guard rejects no real export |
@@ -423,17 +423,24 @@ cap as the second parameter of the one encoding (`Zig.capAlign`, `Zig.intAlignAt
 c`, `Zig.intEncExt o s n c`, `Zig.floatEncOf o fmt c`, `Zig.Vec.packedEncOf … c` and
 `Zig.Packed.encodeOf o v c`. An integer's ABI size is its byte count rounded up to the capped
 alignment, so the cap moves the size of an integer wider than 128 bits too. The caps are facts of
-the target row and the Zig version (`Target.intAlign8`, `longDoubleAlign`, `vecAlign8`,
-`Air2Lean/Air/Dialect.lean`); `normalize` records each type's in `Layout.alignCap`, the layout
-check (`modelLayout`) computes the model's size and alignment under it and compares them with the
-exporter's (a mismatch is rejected), and the generated code binds the capped encoding where the
-cap changes it (`emitStorageEnc`). The native layouts, printed by every supported version:
+the target row and the Zig version (`Target.intAlign8`, `longDoubleAlign`, `floatAlign8`,
+`vecAlign8`, `Air2Lean/Air/Dialect.lean`); `normalize` records each type's in `Layout.alignCap`,
+the layout check (`modelLayout`) computes the model's size and alignment under it and compares
+them with the exporter's (a mismatch is rejected), and the generated code binds the capped
+encoding where the cap changes it (`emitStorageEnc`). The native layouts, printed by every
+supported version:
 
-| Target | Integers above 64 bits (packed backing integers, enum tags) | `f128`, `c_longdouble` | Vectors of 16 bytes or more |
-| --- | --- | --- | --- |
-| x86_64-linux, aarch64 | 16 | 16 | their size (LLVM backend) |
-| s390x-linux | 8 (`u136`: 24 bytes; x86_64: 32) | 8 | 8 from Zig 0.17 (the size up to 0.16; Zig's rule, whatever the `-mcpu`) |
-| mips64-linux | 8 at Zig 0.14.1, 16 from 0.15 | 16 | their size |
+| Target | Integers above 64 bits (packed backing integers, enum tags) | `f128`, `c_longdouble` | `f80` | Vectors of 16 bytes or more |
+| --- | --- | --- | --- | --- |
+| x86_64-linux | 16 | 16 | 16 | their size (LLVM backend) |
+| aarch64-linux | 16 | 16 | 8 from Zig 0.17 (16 up to 0.16) | their size |
+| aarch64-macos | 16 | `f128` 8 from Zig 0.17 (16 up to 0.16); `c_longdouble` is `f64` | 8 from Zig 0.17 (16 up to 0.16) | their size |
+| s390x-linux | 8 (`u136`: 24 bytes; x86_64: 32) | 8 | rejected at big endian | 8 from Zig 0.17 (the size up to 0.16; Zig's rule, whatever the `-mcpu`) |
+| mips64-linux | 8 at Zig 0.14.1, 16 from 0.15 | 16 | rejected at big endian | their size |
+
+The aarch64 float caps are checked by `tests/roadmap/aarch64-abi` (`Model.lean`'s per-version
+tables under `Dialect.floatAlignCap`, the whole images of `image.zig`, and `test_float_align.py`
+on real exports; [aarch64-abi.md](aarch64-abi.md#zig-0171)).
 
 `wide_align.zig` (a `u128`'s, an `i128`'s, a `u136`'s and an `f128`'s bytes in memory, a
 `c_longdouble` through memory, an `auto` struct and an `extern` struct whose field offset the cap
@@ -452,7 +459,7 @@ sizes.
 `f80.zig` does for `f80` in memory what `wide_align.zig` does for the caps: where `long double` is not `f80`,
 Zig up to 0.16 stores it as a `u80` (10 value bytes at the target's order, aligned as integers:
 8 on s390x and on mips64 at 0.14.1, else 16), and 0.17 as the 64-bit mantissa word then the 16-bit
-sign and exponent word, each at the target's order, aligned to 8 on both (`Target.f80Align8`,
+sign and exponent word, each at the target's order, aligned to 8 on both (`Target.floatAlign8`,
 `Dialect.f80Words`, `Zig.floatEncOf`'s words; stock-compiler probes in Debug and ReleaseSafe).
 Its byte facts are kernel-evaluated per version against that version's expected bytes
 (`BigEndian.F80.<version>.Expected`, written per version; the proofs are one statement), and the

@@ -73,6 +73,9 @@ MUTANTS = {
         '  let s ← (← body[← nextNonDebug body (n + 1)]?).safetyCheck?',
         '  let s ← ((body.extract (n + 1) body.size).filterMap (·.safetyCheck?)).back?',
         ('Stage2Rules.test_enum_from_int_expansion_shape_only',)),
+    'wide-mul-0141-admitted': (
+        'translator', 'Air2Lean/Air/Dialect.lean', '  | .x86_64 => d.version != .v0_14_1 || bits ≤ 64',
+        '  | .x86_64 => true', ('Stage2Rules.test_wide_mul_rejected_at_0141',)),
 }
 
 

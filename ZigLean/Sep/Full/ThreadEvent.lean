@@ -21,8 +21,8 @@ The fields are programs and equations between programs only; the event contract 
 proved once over them (`ThreadEventCode.impl`, `Proofs/Threadsync/EventCode.lean`), and each
 translation instantiates the fields with its generated names and `rfl`/`simp` proofs of the
 equations. The proof takes the target's wake of the setter as a premise: on Linux it is
-`LinuxWakeCode.swWake_wp` (below), on macOS the program's `DarwinImpl.wake` loop
-(`Proofs/Threadsync/Event.lean`).
+`LinuxWakeCode.swWake_wp` (below), on macOS `DarwinWakeCode.swWake_wp` (below) over the
+`DarwinImpl.wake` loop. The waiter's ghost value (`gD`) and its rules are here too.
 -/
 
 namespace Zig
@@ -224,6 +224,39 @@ namespace ThreadEventCode
 attribute [instance] ThreadEventCode.inhi ThreadEventCode.inhs ThreadEventCode.inh
   ThreadEventCode.inhf ThreadEventCode.inhw
 
+/-! ## The waiter's ghost value -/
+
+section
+variable {Tgt γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
+  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+
+/-- A waiter's ghost value: `g` at the event's place `p`, with the part `r` (its deadline
+block). -/
+abbrev gD (L : FLock γ) (E : FEvent γ) (g : γ) (p : EPh) (r : Res) : γ := L.setPart (E.set g p) r
+
+theorem gD_ph (hE : L.Fits (E.prim L) P U ok) {g : γ} {p : EPh} {r : Res} :
+    E.ph (gD L E g p r) = p := by
+  rw [hE.ph_part, E.ph_set]
+
+theorem gD_lph (hE : L.Fits (E.prim L) P U ok) {g : γ} {p : EPh} {r : Res} :
+    L.ph (gD L E g p r) = L.ph g := by
+  rw [L.ph_setPart, hE.lph]
+
+theorem gD_set (hE : L.Fits (E.prim L) P U ok) {g : γ} {p q : EPh} {r : Res} :
+    E.set (gD L E g p r) q = gD L E g q r := by
+  rw [hE.set_part, E.set_set]
+
+theorem gD_setPart {g : γ} {p : EPh} {r r' : Res} :
+    L.setPart (gD L E g p r) r' = gD L E g p r' := L.setPart_setPart _ _ _
+
+theorem gD_part {g : γ} {p : EPh} {r : Res} : L.part (gD L E g p r) = r := L.part_setPart _ _
+
+theorem gD_self (hE : L.Fits (E.prim L) P U ok) {g : γ} {p : EPh} :
+    gD L E g p (L.part g) = E.set g p := by
+  have := L.setPart_self (E.set g p); rwa [hE.lpart] at this
+
+end
+
 end ThreadEventCode
 
 namespace LinuxWakeCode
@@ -255,6 +288,64 @@ theorem swWake_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) {t : T
     · cases hsp
 
 end LinuxWakeCode
+
+namespace DarwinWakeCode
+
+variable {Tgt : Type} (K : DarwinWakeCode Tgt) {γ : Type} {L : FLock γ} {E : FEvent γ}
+  {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+
+open FEvent (GoneUnjoined)
+
+/-- The tick of std's macOS wake loop by the setter at `sw`, paid from its positive unmetered
+fragment: out of the lock's code by the lock's invariant, `gone` by its existence (`Inv.swex`)
+and THR-12 (`FLock.Fits.wp_tick_unmetered_exactUnjoined`). -/
+theorem tickSw (hE : L.Fits (E.prim L) P U ok) {t : ThreadId} {g : γ}
+    (hgo : L.ph g = .out ∨ L.ph g = .gone) (hu : 0 < (L.part g).gh.ac.frag .unmetered)
+    (hjoin : GoneUnjoined L E P t g) {G : ThreadId → γ} {m : Mem} {d : Nat}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hc : m.current = t) (hi : P.inv (upd G t (E.set g .sw)) m)
+    (h : ∀ m', m'.current = t → P.inv (upd G t (E.set g .sw)) m' → Q () G m' d) :
+    P.WP t (ConcM.liftMem Zig.tick : ConcM Tgt Unit) Q G m d := by
+  have hu' : 0 < (L.part (E.set g .sw)).gh.ac.frag .unmetered := by rw [hE.lpart]; exact hu
+  rcases hgo with hgo | hgo
+  · exact hE.wp_tick_unmetered_exact hi hc (by rw [hE.lph, hgo]; decide) hu'
+      fun hc' hi' => h _ hc' hi'
+  · obtain ⟨rX, -, hU⟩ := (hE.inv _ _).mp hi
+    exact hE.wp_tick_unmetered_exactUnjoined hi hc
+      ((hE.wInv _ _ _ hU).swex t (by rw [upd_self, E.ph_set]))
+      (hjoin hgo _ m .sw (by rw [upd_self]) hi) hu' fun hc' hi' => h _ hc' hi'
+
+/-- **The setter's wake** on macOS (`ThreadEventCode.impl`'s `hwake`): `wake(maxInt(u32))` at
+`sw` is std's loop of `__ulock_wake` with `WAKE_ALL`, repeated on a spurious `EINTR`
+(`DarwinWakeCode.wake_wp`); each tick is paid by `tickSw`; it is done (`sd`). -/
+theorem swWake_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) {t : ThreadId}
+    {g : γ} (hgo : L.ph g = .out ∨ L.ph g = .gone)
+    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hjoin : GoneUnjoined L E P t g)
+    {G : ThreadId → γ} {m : Mem} {k : Nat} (hc : m.current = t)
+    (hi : P.inv (upd G t (E.set g .sw)) m) :
+    P.WP t (K.wake E.W.ptr (4294967295 : BitVec 32)) (fun _ G' m' d' => d' < k ∧
+      m'.current = t ∧ E.IsSet m' ∧ P.inv (upd G' t (E.set g .sd)) m') G m k :=
+  K.wake_wp hcost (by decide)
+    (I := fun G m => m.current = t ∧ P.inv (upd G t (E.set g .sw)) m)
+    (D := fun G m => m.current = t ∧ E.IsSet m ∧ P.inv (upd G t (E.set g .sd)) m)
+    (fun _ _ hI => hE.wordWordAt (hE.wRest rfl) hI.2)
+    (fun hI hq => tickSw hE hgo hu hjoin hI.1 hI.2 fun m' hc' hi' => hq m' ⟨hc', hi'⟩)
+    (fun hI hq => FLock.wp_pick hE hI.2
+      (fun k hk a G₁ m' hc hi' => hq k hk a G₁ m' ⟨hc, hi'⟩) hcost)
+    (fun hI hq => FEvent.wp_osWake hE (spurious := true)
+      (fun k hk => by
+        rw [show (if Zig.gt false (4294967295 : BitVec 32) (1 : BitVec 32) then
+          (none : Option Nat) else some 1) = none by decide] at hk
+        cases hk)
+      (E.ph_set _ _) (by rw [hE.lph]; exact hgo) hI.2 fun k hk r G₁ m' hc hr =>
+        hq k hk r G₁ m' (by
+          rcases hr with ⟨⟨j, rfl, -⟩, hs, hi'⟩ | ⟨-, rfl, hi'⟩
+          · rw [E.set_set] at hi'
+            exact .inl ⟨⟨j, rfl⟩, hc, hs, hi'⟩
+          · exact .inr ⟨rfl, hc, hi'⟩))
+    ⟨hc, hi⟩ fun _ _ _ hd hD => ⟨hd, hD⟩
+
+end DarwinWakeCode
 
 end Full
 end Zig

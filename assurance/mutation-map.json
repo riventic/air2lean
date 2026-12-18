@@ -90,6 +90,10 @@
         {
           "path": "tests/roadmap/pointer-width/PointerWidth/CPtrs/V0_17_1/Wasm32/Lines.lean",
           "anchor": "#guard run bool (cWordIsNull 2) == \"error Zig.Error.panic\""
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "def check_f80(binary):"
         }
       ],
       "mutants": [
@@ -116,10 +120,16 @@
         {"name": "wasm32-vector-usize-lane-stride-64", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "x64-vector-after-usize-at-offset-4", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-c-pointer-u16-stride-1", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-c-pointer-stored-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-c-pointer-zero-bytes-not-null", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
-        {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"}
+        {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "f80-arith-every-target", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
+        {"name": "f80-arith-soft-float", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
+        {"name": "f80-arith-big-endian-only", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
+        {"name": "f80-narrowing-admitted", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"}
       ],
-      "note": "mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutant.sh deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
+      "note": "f80_mutants.py builds a translator whose f80-arithmetic rejection covers no unmodelled target, ignores x86_64's soft_float, covers big-endian targets only, or takes every @floatCast to f80 as a widening (docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md); test_cli.py's check_f80 (real wasm32 and x86_64 +soft_float exports of f80_ops.zig) misses an expected rejection on each. mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutant.sh deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
     },
     "T03": {
       "categories": [
@@ -212,6 +222,10 @@
         {
           "path": "tests/roadmap/aarch64-abi/test_outline_atomics.py",
           "anchor": "assert codes == sorted([code, \"PROFILE_FAILURE\"]), codes"
+        },
+        {
+          "path": "tests/roadmap/aarch64-abi/test_float_align.py",
+          "anchor": "assert result.returncode == 1 and layout in result.stderr, (where, bits, result.stderr[-500:])"
         }
       ],
       "mutants": [
@@ -224,7 +238,9 @@
         {"name": "lowering-retry-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "lowering-lse2-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "outline-atomic-ignores-features", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "profile-selection"},
-        {"name": "outline-atomic-strong-only", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"}
+        {"name": "outline-atomic-strong-only", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"},
+        {"name": "float-align-cap-dropped", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "layout"},
+        {"name": "float-align8-every-version", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "layout"}
       ]
     },
     "T05": {
@@ -241,9 +257,13 @@
         {"name": "wasm-profile-model-native-width", "path": "tests/roadmap/mutation-map/mutants.py", "category": "profile-selection"},
         {"name": "wasm-one-sided-nan-tolerated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "wasm-ulp-bound-ignored", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
-        {"name": "wasm-stale-sources-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"}
+        {"name": "wasm-stale-sources-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "int-mix-constant", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "divmod-panics-swapped", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "add-checked-wraps", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "shl-exact-cast-unchecked", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"}
       ],
-      "note": "The native/wasm32 relation checker (scripts/wasm-correspondence.py): a target-specific kernel meets each side's own profile model, a tolerated float pair needs both or no NaN and the declared ulp bound, and a record of other kernel sources is stale."
+      "note": "The native/wasm32 relation checker (scripts/wasm-correspondence.py): a target-specific kernel meets each side's own profile model, a tolerated float pair needs both or no NaN and the declared ulp bound, and a record of other kernel sources is stale. The one-statement contract (tests/roadmap/wasm-correspondence/mutations.py): a wrong wasm32 translation of an integer kernel (a constant, the two panics of @divTrunc swapped, a wrapping checked add, an unchecked @intCast) fails the statement every target shares, built by check.sh."
     },
     "T06": {
       "categories": [
@@ -281,6 +301,14 @@
         {
           "path": "tests/roadmap/build-modes/stage2_rules.py",
           "anchor": "def test_enum_from_int_expansion_shape_only"
+        },
+        {
+          "path": "tests/roadmap/build-modes/stage2_rules.py",
+          "anchor": "def test_wide_mul_rejected_at_0141"
+        },
+        {
+          "path": "tests/roadmap/build-modes/WideMul0141.lean",
+          "anchor": "Row 1: `@mulWithOverflow"
         },
         {
           "path": "tests/roadmap/build-modes/FloatMod.lean",
@@ -372,6 +400,11 @@
         },
         {
           "name": "enum-cast-check-anywhere-later",
+          "path": "tests/roadmap/build-modes/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "wide-mul-0141-admitted",
           "path": "tests/roadmap/build-modes/mutations.py",
           "category": "profile-selection"
         },
@@ -735,6 +768,10 @@
         {
           "path": "tests/roadmap/lang-long-tail/test_cli.py",
           "anchor": "def ptr_values"
+        },
+        {
+          "path": "tests/roadmap/tuple-memory/test_cli.py",
+          "anchor": "is not the tuple rule"
         }
       ],
       "mutants": [
@@ -1035,9 +1072,45 @@
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
           "category": "layout",
           "anchor": "sf_intToOptStructItems: 0x300"
+        },
+        {
+          "name": "byteAt0",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "byteAt0: 0x55"
+        },
+        {
+          "name": "byteAt4",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "byteAt4: 0x11"
+        },
+        {
+          "name": "byteAt5",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "byteAt5: 0x66"
+        },
+        {
+          "name": "inStruct",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "inStruct: 0xffffffa6"
+        },
+        {
+          "name": "unionPayload",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "unionPayload: 0x46"
+        },
+        {
+          "name": "errPairFail",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "errPairFail: 0x9"
         }
       ],
-      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional, a tuple item's fields packed, reordered or reversed, an optional tuple's flag first, a tuple's padded integer field without its padding or after the next field, error items reversed, an error union's code before its payload or ignored, `?E`'s code 0 not null, tuple fields of items reversed, an optional field's flag first, an error union field's payload at its code, an optional tuple's flag ignored, an error union's code read from its payload tuple, a tagged union field's neighbour read from its padding, `auto` struct items reversed, a struct field read from an error union field's padding, an optional struct field's flag first, nested struct items reversed, a struct's tuple field at its declaration-order offset, an error union's code read before its payload struct, a struct's error field read from the other item, an optional struct item's flag ignored). check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
+      "note": "expected/wrong.txt holds the results other readings of the casts would give (a sentinel left out of the bits, the result's sentinel forced, an array of `void` with bits, a float array and a packed union with their bytes swapped, an optional item's flag byte before its payload, in the item's last byte, left out or shared by a nested optional, a tuple item's fields packed, reordered or reversed, an optional tuple's flag first, a tuple's padded integer field without its padding or after the next field, error items reversed, an error union's code before its payload or ignored, `?E`'s code 0 not null, tuple fields of items reversed, an optional field's flag first, an error union field's payload at its code, an optional tuple's flag ignored, an error union's code read from its payload tuple, a tagged union field's neighbour read from its padding, `auto` struct items reversed, a struct field read from an error union field's padding, an optional struct field's flag first, nested struct items reversed, a struct's tuple field at its declaration-order offset, an error union's code read before its payload struct, a struct's error field read from the other item, an optional struct item's flag ignored); tuple-memory/expected/wrong.txt holds a tuple in memory read as the `auto` struct of its fields, a struct's tuple field with its fields swapped, a union payload tuple's optional field read as null and a tuple's optional error dropped. check.sh (`wrong_models_rejected`) puts each in place of the model's line of that name and requires the comparison with the retained native observation to fail; the mutants are results of a wrong model, not edits of the Lean model, so a kill shows that the observation separates the readings."
     },
     "L08": {
       "categories": [
@@ -1227,6 +1300,16 @@
           "name": "lane_constant_offset",
           "path": "tests/roadmap/lang-long-tail/mutants.py",
           "category": "layout"
+        },
+        {
+          "name": "bool_cast_lanes_reversed",
+          "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "operand-order"
+        },
+        {
+          "name": "bool_cast_bits_reversed",
+          "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "operand-order"
         },
         {
           "name": "stride_as_packed",
@@ -3137,9 +3220,19 @@
           "path": "tests/roadmap/loop-tactics/Queue.lean",
           "category": "other",
           "anchor": "/-- `queue-sum-off-by-one`: the same walk does not prove a sum one too large. -/"
+        },
+        {
+          "name": "entry-frame-dropped",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "entry-frame-kept",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
         }
       ],
-      "note": "The queue mutants are fail_if_success walks next to a control walk in Queue.lean; the CI step that elaborates the file records their kills."
+      "note": "The queue mutants are fail_if_success walks next to a control walk in Queue.lean; the CI step that elaborates the file records their kills. The entry-frame mutants drop a step of the AIR reference's frame charge of a recursive memory function (Sem.execFunc, Program.framed); SemArms and the committed pointers.addDown certificate kill them (tests/roadmap/air-semantics/mutations.py)."
     },
     "P04": {
       "categories": [],

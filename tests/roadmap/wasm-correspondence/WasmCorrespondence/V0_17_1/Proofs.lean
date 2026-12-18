@@ -5,7 +5,7 @@ import WasmCorrespondence.V0_17_1.Wasm32.Gen
 import WasmCorrespondence.V0_17_1.Wasi.Gen
 
 /-!
-# T05: every translation of the DES kernels meets the one contract
+# T05: every translation of the kernels meets the one contract
 
 `kernels.zig` translated from its x86_64-linux, aarch64-macos, wasm32-freestanding and
 wasm32-wasi exports by one Zig version (`check.sh`). `meets` proves the contract of
@@ -35,13 +35,65 @@ def Target.width : Target → PtrWidth
 /-- A target's translation. -/
 def kernels : Target → Kernels
   | .x64 => ⟨X64.des_time_add32, X64.des_time_add64, X64.des_event_before, X64.usize_bits,
-      X64.pw_byte_count, X64.pw_succ⟩
+      X64.pw_byte_count, X64.pw_succ, X64.int_mix, X64.int_divmod, X64.int_add_checked,
+      X64.int_shl_exact⟩
   | .a64 => ⟨A64.des_time_add32, A64.des_time_add64, A64.des_event_before, A64.usize_bits,
-      A64.pw_byte_count, A64.pw_succ⟩
+      A64.pw_byte_count, A64.pw_succ, A64.int_mix, A64.int_divmod, A64.int_add_checked,
+      A64.int_shl_exact⟩
   | .wasm32 => ⟨Wasm32.des_time_add32, Wasm32.des_time_add64, Wasm32.des_event_before,
-      Wasm32.usize_bits, Wasm32.pw_byte_count, Wasm32.pw_succ⟩
+      Wasm32.usize_bits, Wasm32.pw_byte_count, Wasm32.pw_succ, Wasm32.int_mix, Wasm32.int_divmod,
+      Wasm32.int_add_checked, Wasm32.int_shl_exact⟩
   | .wasi => ⟨Wasi.des_time_add32, Wasi.des_time_add64, Wasi.des_event_before, Wasi.usize_bits,
-      Wasi.pw_byte_count, Wasi.pw_succ⟩
+      Wasi.pw_byte_count, Wasi.pw_succ, Wasi.int_mix, Wasi.int_divmod, Wasi.int_add_checked,
+      Wasi.int_shl_exact⟩
+
+/-! ## The integer kernels, one theorem each for every target -/
+
+set_option maxRecDepth 20000 in
+theorem int_mix_eq (t : Target) (a b : BitVec 64) : (kernels t).int_mix a b = pure (intMix a b) := by
+  -- The 128-bit product does not overflow, and the rotate count is `b % 64`.
+  have hm : ¬ 2 ^ 128 ≤ a.toNat * b.toNat := by
+    have := Nat.mul_lt_mul'' a.isLt b.isLt
+    rw [← Nat.pow_add] at this
+    exact Nat.not_le.mpr this
+  -- `std.math.rotl`'s count: `b % 64` through `u7`, `u16` and `u6`.
+  have hb : b.toNat % 64 < 64 := Nat.mod_lt _ (by decide)
+  have hr : (BitVec.setWidth 6 (BitVec.setWidth 16 (BitVec.setWidth 7 (b % 64#64)) % 64#16)).toNat =
+      b.toNat % 64 := by
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_umod, BitVec.toNat_ofNat, Nat.reducePow,
+      Nat.reduceMod]
+    omega
+  -- `Zig.rem` by the literal, stated once: unfolding it inside the walk leaves the kernel a
+  -- divisor test it times out on.
+  have er : Zig.rem false b (64 : BitVec 64) = pure (b % 64) := by
+    simp only [Zig.rem, show (64 : BitVec 64) ≠ 0 by decide, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  cases t <;>
+    simp only [kernels, X64.int_mix, A64.int_mix, Wasm32.int_mix, Wasi.int_mix, er] <;>
+    simp [zig_run, zig_unfold, hm, Zig.mul, BitVec.umulOverflow, trunc, intCast_unsigned_eq,
+      BitVec.ofNat_toNat, Zig.mod, hb, shl_or_shr_neg_eq_rotateLeft, hr] <;>
+    simp [intMix, shl, shr, addWrap, subWrap, mulWrap]
+
+theorem int_divmod_eq (t : Target) (a b : BitVec 64) : (kernels t).int_divmod a b = divMod a b := by
+  have intMin64 : BitVec.intMin 64 = 9223372036854775808#64 := by decide
+  have allOnes64 : BitVec.allOnes 64 = 18446744073709551615#64 := by decide
+  cases t <;> by_cases h1 : a = 9223372036854775808#64 <;> by_cases h2 : b = -1 <;>
+    by_cases h3 : b = 0 <;>
+    simp_all [kernels, zig_run, zig_unfold, divMod, divTrunc, Zig.mod, remOverflows,
+      BitVec.sdivOverflow_eq] <;> rfl
+
+theorem int_add_checked_eq (t : Target) (a b : BitVec 64) :
+    (kernels t).int_add_checked a b = addChecked a b := by
+  cases t <;> by_cases h : 2 ^ 64 ≤ a.toNat + b.toNat <;>
+    simp [kernels, zig_run, zig_unfold, addChecked, h] <;> rfl
+
+theorem int_shl_exact_eq (t : Target) (a b : BitVec 64) :
+    (kernels t).int_shl_exact a b = shlExact b := by
+  by_cases h : b.toNat < 64
+  · have h' : ¬ 64 ≤ b.toNat := by omega
+    cases t <;> simp [kernels, zig_run, zig_unfold, shlExact, intCast_unsigned_eq, h, h']
+  · have h' : 64 ≤ b.toNat := by omega
+    cases t <;> simp [kernels, zig_run, zig_unfold, shlExact, intCast_unsigned_eq, h, h'] <;> rfl
 
 /-- Every translation meets the contract at its profile's pointer width. -/
 theorem meets (t : Target) : (kernels t).Meets t.width where
@@ -94,6 +146,10 @@ theorem meets (t : Target) : (kernels t).Meets t.width where
     cases t <;> by_cases c1 : 18446744073709551615 ≤ n.toNat <;>
       by_cases c2 : 4294967295 ≤ n.toNat % 4294967296 <;>
       simp [kernels, Target.width, succAt, zig_run, zig_unfold, trunc, s64, s32, c1, c2]
+  int_mix := int_mix_eq t
+  int_divmod := int_divmod_eq t
+  int_add_checked := int_add_checked_eq t
+  int_shl_exact := int_shl_exact_eq t
 
 /-! ## Instances: one target's generated module each -/
 
@@ -147,5 +203,41 @@ theorem pw_succ_a64 (n : BitVec 64) : A64.pw_succ n = succAt .w64 n := (meets .a
 theorem pw_succ_wasm32 (n : BitVec 64) : Wasm32.pw_succ n = succAt .w32 n :=
   (meets .wasm32).pw_succ n
 theorem pw_succ_wasi (n : BitVec 64) : Wasi.pw_succ n = succAt .w32 n := (meets .wasi).pw_succ n
+
+theorem int_mix_x64 (a b : BitVec 64) : X64.int_mix a b = pure (intMix a b) :=
+  (meets .x64).int_mix a b
+theorem int_mix_a64 (a b : BitVec 64) : A64.int_mix a b = pure (intMix a b) :=
+  (meets .a64).int_mix a b
+theorem int_mix_wasm32 (a b : BitVec 64) : Wasm32.int_mix a b = pure (intMix a b) :=
+  (meets .wasm32).int_mix a b
+theorem int_mix_wasi (a b : BitVec 64) : Wasi.int_mix a b = pure (intMix a b) :=
+  (meets .wasi).int_mix a b
+
+theorem int_divmod_x64 (a b : BitVec 64) : X64.int_divmod a b = divMod a b :=
+  (meets .x64).int_divmod a b
+theorem int_divmod_a64 (a b : BitVec 64) : A64.int_divmod a b = divMod a b :=
+  (meets .a64).int_divmod a b
+theorem int_divmod_wasm32 (a b : BitVec 64) : Wasm32.int_divmod a b = divMod a b :=
+  (meets .wasm32).int_divmod a b
+theorem int_divmod_wasi (a b : BitVec 64) : Wasi.int_divmod a b = divMod a b :=
+  (meets .wasi).int_divmod a b
+
+theorem int_add_checked_x64 (a b : BitVec 64) : X64.int_add_checked a b = addChecked a b :=
+  (meets .x64).int_add_checked a b
+theorem int_add_checked_a64 (a b : BitVec 64) : A64.int_add_checked a b = addChecked a b :=
+  (meets .a64).int_add_checked a b
+theorem int_add_checked_wasm32 (a b : BitVec 64) : Wasm32.int_add_checked a b = addChecked a b :=
+  (meets .wasm32).int_add_checked a b
+theorem int_add_checked_wasi (a b : BitVec 64) : Wasi.int_add_checked a b = addChecked a b :=
+  (meets .wasi).int_add_checked a b
+
+theorem int_shl_exact_x64 (a b : BitVec 64) : X64.int_shl_exact a b = shlExact b :=
+  (meets .x64).int_shl_exact a b
+theorem int_shl_exact_a64 (a b : BitVec 64) : A64.int_shl_exact a b = shlExact b :=
+  (meets .a64).int_shl_exact a b
+theorem int_shl_exact_wasm32 (a b : BitVec 64) : Wasm32.int_shl_exact a b = shlExact b :=
+  (meets .wasm32).int_shl_exact a b
+theorem int_shl_exact_wasi (a b : BitVec 64) : Wasi.int_shl_exact a b = shlExact b :=
+  (meets .wasi).int_shl_exact a b
 
 end WasmCorrespondence.V0_17_1.Proofs

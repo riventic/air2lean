@@ -7,6 +7,15 @@
       "versions": ["0.16.0", "0.17.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "closure": ["policy.*"]
+    },
+    {
+      "out": "air/{version}/lp-linux",
+      "source": "lp.zig",
+      "modules": {"lists": "../../../examples/lists/lists.zig"},
+      "filter": "lp.,lists.,heap.PageAllocator,mem.,math.,debug.assert,array_list.Aligned(u32,null).,debug.SafetyLock.",
+      "versions": ["0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["lp.*"]
     }
   ]
 }

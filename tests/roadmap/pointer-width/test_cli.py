@@ -8,6 +8,7 @@ operations which are not width-parameterized are rejected with a reason. Never b
 or runs a compiler.
 """
 import copy
+import importlib.util
 import json
 import re
 from pathlib import Path
@@ -271,8 +272,63 @@ def main():
                            ("0.14.1", "size 16 and alignment 16, the compiler 16 and 8")]:
         run(binary, load("vectors_f80/wasm32-wasi", version), error=error, prefix="vectors_f80.")
         checks += 1
+    checks += check_f80(binary)
 
     print(f"pointer-width CLI checks passed ({checks})")
+
+
+F80_OP = "an `f80` operation other than `@bitCast`, `-x` and `@abs`"
+F80_LAYOUT = "size 16 and alignment 16, the compiler 16 and 8"
+
+
+def big_endian_cli():
+    """tests/roadmap/big-endian/test_cli.py, for its `f80_op_variants`."""
+    path = HERE.parent / "big-endian" / "test_cli.py"
+    spec = importlib.util.spec_from_file_location("big_endian_test_cli", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+F80_UNMODELLED = ("wasm32-freestanding", "wasm32-wasi", "x86_64-linux-soft_float")
+
+
+def check_f80(binary):
+    """`f80` where its lowering is not modelled (`Dialect.f80Arith`;
+    docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md): wasm32, and x86_64
+    with the CPU feature `soft_float` (LLVM calls `__ltxf2`, `__divxf3`). Their arithmetic is
+    compiler_rt soft float, which the reference (x87) rules do not state: the real exports of
+    `f80_ops.zig`'s `lt`, `div` and `narrow` (`f128` to `f80`) are rejected there at every version
+    and translated on x86_64-linux, and `negBits` (sign-bit ops) and `widen` (`f64` to `f80`,
+    exact) are translated everywhere; every other float op family made of `negBits`' `-x` is
+    rejected. An `f80` in memory on wasm32 (`big-endian/f80.zig`, whose test passes natively under
+    Node's WASI at every version) is admitted where the compiler lays it out as the model does
+    (16 bytes, alignment 16: Zig 0.16.0 and 0.15.2) and rejected by the layout comparison where it
+    aligns it to 8 (0.17.1, 0.14.1)."""
+    variants = big_endian_cli().f80_op_variants
+    checks = 0
+    for version in ("0.17.1", "0.16.0", "0.15.2", "0.14.1"):
+        native = load("f80_ops/x86_64-linux", version)
+        text = run(binary, native, prefix="f80_ops.")
+        assert "Zig.Float.lt" in text and "Zig.Float.div" in text, version
+        checks += 1
+        for target in F80_UNMODELLED:
+            docs = load(f"f80_ops/{target}", version)
+            profile = docs["f80_ops.lt.json"]["profile"]
+            assert profile["target_triple"].startswith(target.split("-soft_float")[0]), (version, target)
+            assert ("soft_float" in profile["features"]) == target.endswith("soft_float"), (version, target)
+            of = one(docs, "f80_ops.of.json")  # the callee that builds each `f80` (sign-bit ops only)
+            cases = [(one(docs, f"f80_ops.{name}.json"), F80_OP) for name in ("lt", "div", "narrow")]
+            cases += [(one(docs, f"f80_ops.{name}.json"), None) for name in ("negBits", "widen")]
+            cases += [(bad, F80_OP) for bad in variants(docs, "f80_ops.negBits.json")]
+            for doc, error in cases:
+                run(binary, {**doc, **of}, error=error, prefix="f80_ops.")
+                checks += 1
+            if target.startswith("wasm32"):
+                error = None if version in ("0.16.0", "0.15.2") else F80_LAYOUT
+                run(binary, load(f"f80_memory/{target}", version), error=error, prefix="f80.")
+                checks += 1
+    return checks
 
 
 if __name__ == "__main__":
