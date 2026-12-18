@@ -256,7 +256,7 @@ class Workers(unittest.TestCase):
             echo "$count"
           elif [[ $2 = scripts/cas.py ]]; then
             while [[ $1 != --lean-threads ]]; do shift || return 1; done
-            echo "guard $2"
+            echo "guard $2 $4"
           fi
         }
         lean() { echo /unused; }
@@ -264,13 +264,16 @@ class Workers(unittest.TestCase):
         export AIR2LEAN_FULL_BUILD_INNER=elastic
         bash scripts/full-build.sh --no-fixtures --logs "$@"
         '''
-        for args, expected in [([], ['1', '12', '4']), (['--lean-threads', '3'], ['3'] * 3)]:
+        for args, expected, canon in [([], ['1', '12', '4', '9'], '4'),
+                                      (['--lean-threads', '3'], ['3'] * 4, '3'),
+                                      (['--rss-mib', '768'], ['1', '12', '4', '9'], '1')]:
             with tempfile.TemporaryDirectory() as logs:
                 output = subprocess.check_output(
                     ['bash', '-c', driver, 'test', logs, *args], cwd=ROOT,
-                    input='1\n12\n4\n', text=True)
-            counts = [line.split()[-1] for line in output.splitlines() if line.startswith('guard ')]
-            self.assertEqual(counts, [*expected, expected[-1]])
+                    input='1\n12\n4\n9\n', text=True)
+            guards = [line.split()[1:] for line in output.splitlines() if line.startswith('guard ')]
+            self.assertEqual([threads for threads, _ in guards], expected)
+            self.assertEqual([jobs for _, jobs in guards], ['1', '1', expected[2], canon])
 
     @mock.patch.object(par.sys, 'platform', 'darwin')
     @mock.patch.object(par, 'cpu_count', return_value=18)

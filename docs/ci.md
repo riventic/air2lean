@@ -889,6 +889,13 @@ library and executable of `lakefile.toml` with every tracked module of `ZigLean/
 each Lean process holds its module's measured need while it runs,
 [build-budgets.md](build-budgets.md#elastic-workloads)) and through the shared artifact cache
 ([build-cache.md](build-cache.md)).
+Each phase samples spare cores unless `--lean-threads` pins the count. The Canon
+translations also budget one GiB per worker within the base admission. The kernel
+audit then applies its separate replay memory budget. Full preflight keeps the
+fixture regressions, translation comparisons and offline invariant checks under
+the build guard. The first two write reports beside the full build in `--logs`,
+and the invariant check uses the regeneration logs in `.lake/regen`.
+
 A third phase elaborates the **standalone Lean files** (`scripts/lean-deps.py --elaborate`): every
 tracked `.lean` file outside the libraries' directories that imports only Lean and modules of this
 package (the strength logs, the proof-client fixtures, the tutorials; `lean-deps.py --files` lists
