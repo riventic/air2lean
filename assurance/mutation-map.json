@@ -1878,13 +1878,15 @@
       "mutants": [
         {"name": "task-result-wrong", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
         {"name": "second-await-result-dropped", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
+        {"name": "pair-reuses-first-handle", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "task-write-through-capture-lost", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "task-error-not-propagated", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
         {"name": "cancel-is-await", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
         {"name": "cancel-point-skipped", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
-        {"name": "future-storage-leaked", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"}
+        {"name": "future-storage-leaked", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"},
+        {"name": "owned-future-double-free", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"}
       ],
-      "note": "mutations.py mutates the retained translation; check.sh runs Futures/Runtime.lean (every schedule) or Futures/Proofs.lean on each and requires the named failure."
+      "note": "mutations.py mutates the retained translation. The runtime schedules, partial proofs or strict proofs must reject each mutant for its named reason."
     },
     "C09": {
       "categories": [
