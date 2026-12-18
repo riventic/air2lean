@@ -295,13 +295,23 @@ PY
 # the sentinel slice itself Interfaces/Grow.lean, for the raw entry points Interfaces/Raw.lean and
 # for the other item kinds Interfaces/Kinds.lean): the unchanged SentinelSpec, WideSpec, GrowSpec,
 # RawSpec and KindsSpec proofs must reject each one.
-python3 -B tests/roadmap/callbacks/mutants.py generate sentinel "$work/mutants" | while IFS=: read -r name module proofs; do
-  mroot="$work/mutants/$name"
-  "${lean_cmd[@]}" -R "$mroot" -o "$mroot/${module%.lean}.olean" "$mroot/$module"
-  cp "$here/$proofs" "$mroot/$proofs"
+python3 -B tests/roadmap/callbacks/mutants.py generate sentinel "$work/mutants" > "$work/mutations"
+mutations=()
+while IFS= read -r row; do mutations+=("$row"); done < "$work/mutations"
+# One private import root per mutation. Keep the two dependent Lean invocations
+# together, and retain the failing diagnostics before the temporary tree goes away.
+"${parallel_lean[@]}" bash -ec '
+  IFS=: read -r name module proofs <<< "$1"
+  mroot="$2/$name"
+  cp "$3/$proofs" "$mroot/$proofs"
+  shift 3
+  "$@" -R "$mroot" -o "$mroot/${module%.lean}.olean" "$mroot/$module"
   status=0
-  LEAN_PATH="$mroot:$LEAN_PATH" "${lean_cmd[@]}" -R "$mroot" "$mroot/$proofs" > "$mroot/log" 2>&1 || status=$?
-  python3 -B tests/roadmap/callbacks/mutants.py classify "$name" "$status" "$mroot/log" "$mroot/$proofs"
-done
+  # A failed walk explores more branches than the successful proof. Give it
+  # room to report the actual obstruction. The classifier rejects timeouts.
+  LEAN_PATH="$mroot:$LEAN_PATH" "$@" -DmaxHeartbeats=800000 -R "$mroot" "$mroot/$proofs" > "$mroot/log" 2>&1 || status=$?
+  python3 -B tests/roadmap/callbacks/mutants.py classify "$name" "$status" "$mroot/log" "$mroot/$proofs" ||
+    { tail -60 "$mroot/log" >&2; exit 1; }
+' bash {} "$work/mutants" "$here" "${lean_cmd[@]}" ::: "${mutations[@]}"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 echo "interfaces: ok"
