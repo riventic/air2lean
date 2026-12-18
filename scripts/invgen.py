@@ -203,12 +203,25 @@ def changed_functions(committed, fresh):
                      for f in changed) or 'none'
 
 
-def generate(root, module, namespace, work, spec=None, contracts=()):
-    """`air2lean-invgen`'s output for `module` (a module of the fixture at `root`), as bytes; with
-    the contracts `contracts` of the specification module `spec`, if given."""
+def batches(targets, mode):
+    """Only checks have immutable inputs. A write of OpenInv changes the imports of
+    AllocNode (through Linked), which the next invocation needs to build afresh."""
+    if mode != 'check':
+        return [[target] for target in targets]
+    grouped = {}
+    for target in targets:
+        _, root, module, _ = target
+        grouped.setdefault((root, module), []).append(target)
+    return grouped.values()
+
+
+def generate(batch, work):
+    """Share one translation and overlay. Generate each target separately, with its own
+    namespace, specification, contracts and fresh output path."""
     # (here, not at the top: scripts/gen-integrity.py reads TARGETS and `source` without Lean)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import lean_overlay
+    _, root, module, _ = batch[0]
     src = source(root, module)
     doc = sidecar(src, work)
     (work / 'fingerprints.json').write_text(json.dumps(fingerprints(doc)))
@@ -217,7 +230,8 @@ def generate(root, module, namespace, work, spec=None, contracts=()):
     # and, for a variant of a program of the Lake package, the package's modules that import them
     # (the specification module of a retranslation) are compiled here; the rest is Lake's.
     overlay = lean_overlay.Overlay([] if root == '.' else [root], work / 'olean')
-    modules = [module] + ([spec] if spec else [])
+    specs = [CONTRACTS[path][0] for path, *_ in batch if path in CONTRACTS]
+    modules = dict.fromkeys([module, *specs])
     try:
         for name in modules:
             overlay.compile(name)
@@ -226,20 +240,28 @@ def generate(root, module, namespace, work, spec=None, contracts=()):
     lake = [name for name in modules if not overlay.dirty(name)]
     if lake:
         subprocess.run(['lake', 'build', '-q', *lake], cwd=ROOT, check=True)
-    out = work / 'Inv.lean'
-    options = []
-    if spec:
-        options += ['--spec', spec, spec_source(spec)]
-        for contract in contracts:
-            options += ['--contract', contract]
     overlay.link()
-    result = lean_overlay.in_front(overlay.lean_path(), [
-        str(ROOT / '.lake/build/bin/air2lean-invgen'), module, namespace, '--source', src, *options,
-        '--fingerprints', str(work / 'fingerprints.json'), '--headers', str(work / 'headers.json'),
-        '-o', str(out)])
-    if result.returncode:
-        sys.exit(result.stdout[-4000:] + f'air2lean-invgen failed for {src}')
-    return out.read_bytes()
+    for i, (path, _, _, namespace) in enumerate(batch):
+        out = work / f'Inv-{i}.lean'
+        options = []
+        if path in CONTRACTS:
+            spec, contracts = CONTRACTS[path]
+            options += ['--spec', spec, spec_source(spec)]
+            for contract in contracts:
+                options += ['--contract', contract]
+        result = lean_overlay.in_front(overlay.lean_path(), [
+            str(ROOT / '.lake/build/bin/air2lean-invgen'), module, namespace, '--source', src, *options,
+            '--fingerprints', str(work / 'fingerprints.json'), '--headers', str(work / 'headers.json'),
+            '-o', str(out)])
+        if result.returncode:
+            sys.exit(result.stdout[-4000:] + f'air2lean-invgen failed for {src}')
+        yield path, out.read_bytes()
+
+
+def generated(targets, mode):
+    for batch in batches(targets, mode):
+        with tempfile.TemporaryDirectory(prefix='air2lean-invgen.') as work:
+            yield from generate(batch, Path(work))
 
 
 # Set in the environment of the run that `--offline` starts inside the sandbox.
@@ -322,9 +344,7 @@ def main(argv=None):
     stale = []
     # The generator, and the library it imports for its pruning walks (Air2Lean/InvGenMain.lean).
     subprocess.run(['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY], cwd=ROOT, check=True)
-    for path, root, module, namespace in [known[p] for p in args.paths] or TARGETS:
-        with tempfile.TemporaryDirectory(prefix='air2lean-invgen.') as work:
-            fresh = generate(root, module, namespace, Path(work), *CONTRACTS.get(path, ()))
+    for path, fresh in generated([known[p] for p in args.paths] or TARGETS, args.mode):
         committed = ROOT / path
         if committed.is_file() and committed.read_bytes() == fresh:
             continue
