@@ -78,7 +78,7 @@ def fixture_pause():
         for _ in range(3):
             rows = subprocess.run(["ps", "-axo", "pid=,pgid=,stat=,command="],
                                   capture_output=True, text=True, check=True,
-                                  timeout=2, env={**os.environ, "LC_ALL": "C"})
+                                  timeout=guard.PS_TIMEOUT, env={**os.environ, "LC_ALL": "C"})
             groups = set()
             for line in rows.stdout.splitlines():
                 fields = line.split(None, 3)
@@ -321,6 +321,11 @@ fixture_pause()
         self.assertEqual((result.returncode, report["outcome"]), (125, "rss_limit"))
         self.assertGreater(report["peak_sampled_rss_kib"], 1024)
 
+    def wait_holder(self, holder):
+        # Cancellation may need a fresh process table before and after the
+        # signal. Don't expire the test before the guard's observation deadline.
+        holder.communicate(timeout=2 * guard.PS_TIMEOUT)
+
     def start_holder(self, *options, cwd=None):
         """A guarded workload that holds its admission until cancelled."""
         ready = self.root / f"ready{self.counter + 1}"
@@ -396,7 +401,7 @@ fixture_pause()
         code, _ = self.attempt(*budget, "--exclusive", cwd=self.worktree("x"))
         self.assertEqual(code, 75)
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.start_holder(*budget, "--exclusive", cwd=self.worktree("y"))
         code, _ = self.attempt(*budget, cwd=self.worktree("z"))
         self.assertEqual(code, 75)
@@ -464,7 +469,7 @@ fixture_pause()
         self.assertEqual(snapshot["unreserved_mib"], 2048)
         self.assertEqual(snapshot["budget_mib"], 4096)
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.assertEqual(guard.free_mib(lock, 4096), 4096)
 
     def test_a_stale_grant_is_not_an_admission(self):
@@ -528,7 +533,7 @@ fixture_pause()
         self.assertIn("normal priority", (self.root / "normal-1.err").read_text())
         self.assertIsNone(holder.poll())  # the running workload is not preempted
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(merge, first, second)
         self.assertEqual(order.read_text().split()[0], "merge")
         self.assertEqual(sorted(order.read_text().split()), ["merge", "normal-1", "normal-2"])
@@ -541,7 +546,7 @@ fixture_pause()
         normal, _ = self.start_waiter("normal", order, *budget)
         merges = [self.start_waiter(f"merge-{i}", order, *budget, "--priority", "merge")[0] for i in (1, 2, 3)]
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(*merges, normal)
         self.assertEqual(order.read_text().split(), ["merge-1", "merge-2", "merge-3", "normal"])
 
@@ -557,7 +562,7 @@ fixture_pause()
         self.assertIsNone(holder.poll())
         self.assertIsNone(big.poll())
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(big)  # nothing was lost: it is admitted once the holder ends
         self.assertEqual(order.read_text().split(), ["big"])
 
@@ -566,7 +571,7 @@ fixture_pause()
         holder, _ = self.start_holder(*budget)
         waiters = [self.start_waiter(f"normal-{i}", order, *budget)[0] for i in (1, 2, 3)]
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(*waiters)
         self.assertEqual(sorted(order.read_text().split()), ["normal-1", "normal-2", "normal-3"])
         self.assertFalse(self.tickets.exists())  # no merge guard, no queue state
@@ -584,7 +589,7 @@ fixture_pause()
         self.assertTrue(evidence["admission"]["backfilled"])
         self.assertIsNone(big.poll())
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(big)
         self.assertEqual(order.read_text().split(), ["big"])
         self.assertEqual(os.listdir(Path(str(self.root / "shared.lock") + ".d") / "heads"), [])
@@ -598,7 +603,7 @@ fixture_pause()
         self.assertEqual((code, evidence["outcome"]), (75, "lock_busy"))
         self.assertFalse(evidence["admission"]["backfilled"])
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(big)
 
     def stand_in_head(self, content, enter=None):
@@ -675,7 +680,7 @@ fixture_pause()
         code, evidence = self.attempt(*budget, "--lock-wait", "2", cwd=self.worktree("small"))
         self.assertEqual((code, evidence["outcome"]), (75, "lock_busy"))
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(merge)
 
     def test_normal_guards_wait_for_a_live_merge_ticket_and_ignore_a_dead_one(self):
@@ -717,7 +722,7 @@ fixture_pause()
         self.assertIsNone(holder.poll())  # the running workload is not preempted
         self.assertIsNone(exclusive.poll())
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(exclusive, normal)
         self.assertEqual(order.read_text().split(), ["exclusive", "normal"])
         self.assertEqual(os.listdir(self.tickets), [])
@@ -732,7 +737,7 @@ fixture_pause()
                   self.start_waiter("normal", order, *budget)[0],
                   self.start_waiter("exclusive-2", order, *budget, "--exclusive")[0]]
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(*guards)
         self.assertEqual(order.read_text().split(), ["merge-1", "exclusive-1", "merge-2", "exclusive-2", "normal"])
 
@@ -757,7 +762,7 @@ fixture_pause()
         self.assertIn("background priority", err.read_text())
         normal, _ = self.start_waiter("normal", order, *budget)
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(normal, background)
         self.assertEqual(order.read_text().split(), ["normal", "background"])
         self.assertFalse(self.tickets.exists() and os.listdir(self.tickets))
@@ -774,7 +779,7 @@ fixture_pause()
         self.assertEqual((code, evidence["admission"]["backfilled"]), (0, False))
         self.assertIsNone(background.poll())
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(background)
         self.assertEqual(order.read_text().split(), ["background"])
 
@@ -802,7 +807,7 @@ fixture_pause()
         # Had the background guard taken the workspace, the normal one would wait for it.
         normal, _ = self.start_waiter("normal", self.root / "order", *budget, cwd=self.worktree("shared"))
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(normal, background)
         self.assertEqual((self.root / "order").read_text().split(), ["normal", "background"])
 
@@ -1013,47 +1018,46 @@ else:
         self.assertTrue(report["drain_incomplete"])
         self.assertTrue(report["log_truncated"])
 
-    def fake_ps(self, hang_calls):
-        """A bin directory whose `ps` hangs on its first `hang_calls` calls (None: always), then runs the real one."""
+    def run_with_hung_ps(self, source, *options):
         bin_dir = self.root / "fakebin"
         bin_dir.mkdir(exist_ok=True)
-        counter = self.root / "ps-calls"
-        counter.write_text("")
-        real = subprocess.run(["/usr/bin/which", "ps"], capture_output=True, text=True).stdout.strip()
-        limit = "10**9" if hang_calls is None else str(hang_calls)
         script = bin_dir / "ps"
-        script.write_text(f'''#!{sys.executable}
-import os, sys, time
-c = {str(counter)!r}
-open(c, "a").write("x")
-if len(open(c).read()) <= {limit}:
-    time.sleep(30)
-os.execv({real!r}, ["ps"] + sys.argv[1:])
-''')
+        script.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(30)\n")
         script.chmod(0o755)
-        return bin_dir, counter
-
-    def run_with_ps(self, bin_dir, source, *options):
         args, report, log = self.command(source, *options)
         env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
         subprocess.run(args, capture_output=True, text=True, timeout=25, env=env)
         return json.loads(report.read_text())
 
     def test_one_slow_ps_sample_does_not_abort_the_build(self):
-        bin_dir, counter = self.fake_ps(1)
-        # A real ps on a loaded host takes well over 0.3 s (a second failed sample, 2026-12-08):
-        # the timeout leaves it seconds, and the workload outlives the hung first call.
-        report = self.run_with_ps(bin_dir, "import time; time.sleep(5)",
-                                  "--ps-timeout", "2", "--sample-stale", "30", "--timeout", "20")
+        # Inject exactly one timeout. Subsequent samples run real ps with
+        # the guard's normal deadline, even when other builds saturate the host.
+        released = self.root / "sampled"
+        args, _, _ = self.command(
+            f"import os, time\nwhile not os.path.exists({str(released)!r}): time.sleep(0.02)",
+            "--timeout", "30")
+        real = guard.processes
+        first = True
+
+        def sample(timeout):
+            nonlocal first
+            if first:
+                first = False
+                raise subprocess.TimeoutExpired("ps", timeout)
+            rows = real(timeout)
+            released.touch()
+            return rows
+
+        with mock.patch.object(guard, "processes", side_effect=sample):
+            report = guard.run(guard.parse_args(args[2:]))
         self.assertEqual((report["exit_code"], report["outcome"]), (0, "success"))
         self.assertEqual(report["failed_samples"], 1)
         self.assertGreater(report["samples"], 0)
 
     def test_ps_that_keeps_timing_out_aborts_after_the_stale_window(self):
-        bin_dir, counter = self.fake_ps(None)
         started = time.monotonic()
-        report = self.run_with_ps(bin_dir, "fixture_pause()",
-                                  "--ps-timeout", "0.2", "--sample-stale", "1", "--timeout", "20")
+        report = self.run_with_hung_ps("fixture_pause()",
+                                      "--ps-timeout", "0.2", "--sample-stale", "1", "--timeout", "20")
         self.assertEqual(report["samples"], 0)
         self.assertGreater(report["failed_samples"], 1)
         self.assertEqual(report["exit_code"], 70)
@@ -1554,9 +1558,11 @@ os._exit(0)
 
     def test_a_sub_admission_over_its_charge_runs_again_at_its_declared_bound(self):
         count, report = self.root / "count", self.root / "inner.json"
+        # The guard must stop the first run. Keep its allocation live until
+        # that happens. The second run's kernel high-water mark needs no sleep.
         source = (f"import pathlib, time; p = pathlib.Path({str(count)!r}); n = len(p.read_text()) + 1 "
                   f"if p.exists() else 1; p.write_text('x' * n); print('run', n); "
-                  "block = bytearray(320 << 20); time.sleep(0.5)")
+                  "block = bytearray(320 << 20); time.sleep(30 if n == 1 else 0)")
         inner = self.sub_args(source, "--charge-mib", "40", "--rss-mib", "800", report=report)
         result, outer, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB)
         self.assertEqual(result.returncode, 0, log.read_text() + json.dumps(outer))
@@ -1593,7 +1599,7 @@ os._exit(0)
         code, _ = self.attempt(*ELASTIC_BUDGET, "--rss-mib", "1024", cwd=self.worktree("normal"))
         self.assertEqual(code, 0)
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         code, evidence = self.attempt("--elastic", *ELASTIC_BUDGET, "--rss-mib", "1024", cwd=self.worktree("second"))
         self.assertEqual(code, 0)
         code, evidence = self.attempt("--elastic", *ELASTIC_BUDGET, "--rss-mib", "3072", cwd=self.worktree("big"))
@@ -1609,7 +1615,7 @@ os._exit(0)
         self.assertTrue(leaf.my_turn())
         leaf.release()
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(merge)
 
     def lock_admission(self, *options, rss="1024"):
@@ -1743,7 +1749,7 @@ os._exit(0)
         # A later normal guard (17 slots) waits; once the holder ends, the lifeline goes first.
         late, _ = self.start_waiter("late", order, *budget, "--rss-mib", "17408")
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         elastic.communicate(timeout=12)
         self.assertEqual(elastic.returncode, 0, log.read_text())
         self.finish(late)
