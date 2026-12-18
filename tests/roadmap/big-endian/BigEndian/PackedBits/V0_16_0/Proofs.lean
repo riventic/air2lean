@@ -7,7 +7,7 @@ import BigEndian.PackedBits.V0_16_0.X64.Gen
 
 `packed_bits.zig` translated from its s390x-linux, mips64-linux (big endian) and x86_64-linux
 (little endian) exports by one Zig version (`check.sh`). The file of the 0.17.1 translations is
-written; the file of the 0.16.0 ones is it with that version's names (`scripts/fixtures.py
+written; the older versions use the same proofs with their own namespaces (`scripts/fixtures.py
 instance`). A packed union is its backing integer in memory, every field at its low bits, and a
 packed struct with a float field is its backing integer with a NaN's bits undefined, both at the
 profile's order. Each value below is the one `packed_bits.zig`'s native test expects on that
@@ -46,7 +46,7 @@ low bits; a write through the low half's bit-pointer keeps the high half. -/
 theorem union_s390x :
     ((S390x.unionBytes 0x1234).run' (S390x.mem0 .fresh)).run = some (.ok #v[0x12, 0x34]) ∧
     ((S390x.unionFromBytes #v[0x12, 0x34]).run' (S390x.mem0 .fresh)).run = some (.ok 0x1234) ∧
-    ((S390x.unionLow 0x1234).run' (S390x.mem0 .fresh)).run = some (.ok 0x34) ∧
+    ((S390x.unionLow 0x1234 : MemM _).run' (S390x.mem0 .fresh)).run = some (.ok 0x34) ∧
     ((S390x.unionWriteLow 0x1234 0xab).run' (S390x.mem0 .fresh)).run = some (.ok 0x12ab) ∧
     ((S390x.halfBytes one).run' (S390x.mem0 .fresh)).run = some (.ok #v[0x3c, 0x00]) := by
   decide +kernel
@@ -86,7 +86,7 @@ theorem nested_s390x :
 theorem union_mips64 :
     ((Mips64.unionBytes 0x1234).run' (Mips64.mem0 .fresh)).run = some (.ok #v[0x12, 0x34]) ∧
     ((Mips64.unionFromBytes #v[0x12, 0x34]).run' (Mips64.mem0 .fresh)).run = some (.ok 0x1234) ∧
-    ((Mips64.unionLow 0x1234).run' (Mips64.mem0 .fresh)).run = some (.ok 0x34) ∧
+    ((Mips64.unionLow 0x1234 : MemM _).run' (Mips64.mem0 .fresh)).run = some (.ok 0x34) ∧
     ((Mips64.unionWriteLow 0x1234 0xab).run' (Mips64.mem0 .fresh)).run = some (.ok 0x12ab) ∧
     ((Mips64.halfBytes one).run' (Mips64.mem0 .fresh)).run = some (.ok #v[0x3c, 0x00]) := by
   decide +kernel
@@ -122,7 +122,7 @@ theorem nested_mips64 :
 theorem union_x64 :
     ((X64.unionBytes 0x1234).run' (X64.mem0 .fresh)).run = some (.ok #v[0x34, 0x12]) ∧
     ((X64.unionFromBytes #v[0x12, 0x34]).run' (X64.mem0 .fresh)).run = some (.ok 0x3412) ∧
-    ((X64.unionLow 0x1234).run' (X64.mem0 .fresh)).run = some (.ok 0x34) ∧
+    ((X64.unionLow 0x1234 : MemM _).run' (X64.mem0 .fresh)).run = some (.ok 0x34) ∧
     ((X64.unionWriteLow 0x1234 0xab).run' (X64.mem0 .fresh)).run = some (.ok 0x12ab) ∧
     ((X64.halfBytes one).run' (X64.mem0 .fresh)).run = some (.ok #v[0x00, 0x3c]) := by
   decide +kernel
