@@ -1,5 +1,6 @@
 import Proofs.Handoff.ThreadCode
 import Proofs.Threadsync.EventCases
+import Proofs.Threadsync.CondCases
 
 /-!
 # `threadsync.handoff` and `handoffAll` in the Zig 0.14.1 threadsync golden cases
