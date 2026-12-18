@@ -12,7 +12,6 @@ Never builds or runs a compiler.
 import copy
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -181,12 +180,15 @@ def check_version(binary, version):
     text = run(binary, lanes_big, prefix="vector_lanes.")
     # `hostSize align bitOffset`: the lane pointer's alignment differs between versions (a `u9`
     # lane's is 2 from Zig 0.16 and the vector's 8 before); the host and the bit offset do not.
-    for op in (r"Zig\.loadLaneOf \.big \(BitVec 9\) 5 \d+ 9 ", r"Zig\.storeLaneOf \.big \(α := BitVec 9\) 5 \d+ 18 ",
-               r"Zig\.loadLaneOf \.big \(Bool\) 1 \d+ 1 "):
-        assert re.search(op, text), op
+    minor = int(version.split(".")[1])
+    align = 8 if minor < 16 else 2
+    for op in (f"Zig.loadLaneOf .big (BitVec 9) 5 {align} 9 ",
+               f"Zig.storeLaneOf .big (α := BitVec 9) 5 {align} 18 ",
+               "Zig.loadLaneOf .big (Bool) 1 1 1 "):
+        assert op in text, op
     assert "Zig.loadLane (" not in text and "Zig.storeLane (" not in text
     text = run(binary, load(version, "vector_lanes/x86_64-linux"), prefix="vector_lanes.")
-    assert "Of .big" not in text and re.search(r"Zig\.loadLane \(BitVec 9\) 5 \d+ 18 ", text)
+    assert "Of .big" not in text and f"Zig.loadLane (BitVec 9) 5 {align} 18 " in text
     checks += 2
     # A vector of `f80` lanes stays rejected at big endian (`f80` has a version-dependent
     # big-endian layout): `vector_lanes.u9Lane` with its lane type made `f80`.
@@ -217,7 +219,7 @@ def check_version(binary, version):
         ("reject.errorUnionByte.json", "a pointer cast exposing symbolic error storage as numeric or opaque bytes"),
         # Translated up to 0.16, which leaves integer padding undefined (`Dialect.intPadding`):
         # the value bytes first, as the model stores them (`reject.zig`).
-        ("reject.paddedPacked.json", None if int(version.split(".")[1]) < 17 else
+        ("reject.paddedPacked.json", None if minor < 17 else
          "a packed struct or union whose backing integer has padding bytes"),
     ]:
         run(binary, one(rejects, name), error=error, prefix="reject.")
