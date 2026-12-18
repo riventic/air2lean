@@ -19,7 +19,7 @@ A project cannot hand-model other std code either (W4 of the
 [models audit](architecture-audit/models.md)). A binding whose symbol starts with a top-level
 `lib/std` namespace (`mem.`, `heap.`, `fmt.`, `Io.`, `posix.`, ...; `Identity.stdNamespaces`) is
 rejected unless it is one of the OS primitives in `osPrimitiveBindings` (`os.linux.read`,
-`write`, `close`, `mmap`, `munmap`, `mremap`, `clock_gettime`, the futex calls,
+`write`, `close`, `readv`, `writev`, `mmap`, `munmap`, `mremap`, `clock_gettime`, the futex calls,
 `sched_yield`, and `posix.mmap`/`munmap`/`mremap`): everything above them is translated from
 its source or is a reviewed `stdModels` row. The template does not offer such a symbol. The
 match uses the callee's module identity (B1, `Air2Lean/Air/Identity.lean`): a binding is std

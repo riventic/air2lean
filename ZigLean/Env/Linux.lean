@@ -5,9 +5,11 @@ import ZigLean.External
 /-!
 # Linux raw-syscall primitives bound to the environment boundary (E03, ENV-03)
 
-The only trusted part of translated std I/O. On `x86_64-linux` without libc, Zig's
-`std.posix.system` is `std.os.linux`, whose `read`, `write` and `close` are one `syscall`
-instruction each (rejected by the translator: an asm `memory` clobber, M21). Everything above them
+The only trusted part of translated std I/O. On `x86_64-linux` and `aarch64-linux` without libc,
+Zig's `std.posix.system` is `std.os.linux`, whose `read`, `write`, `close`, `readv` and `writev`
+are one `syscall` (`svc #0`) instruction each (rejected by the translator: an asm `memory`
+clobber, M21); the syscall numbers lie below these functions, so the bindings and the models are
+the same on both targets. Everything above them
 in std (`posix.read`/`posix.write`/`posix.close`, `fs.File.write`/`writeAll`/`read`/`readAll`/
 `close` on 0.15.2, `posix.read` and `Io.Threaded.closeFd` on 0.16.0) is translated from AIR.
 
@@ -530,5 +532,362 @@ theorem close_ok {m : Mem} {fd : BitVec 32} {h : Handle} (ho : OpenAt fd m h) :
     close fd m = pure (0, { m with host := m.host.afterClose h }) := by
   have hoh : (openHandle fd m).run = some (.ok h) := by simp [openHandle, ho.1, ho.2]
   simp only [close, hoh]
+
+/-! ## Vectored I/O (`readv`, `writev`)
+
+`os.linux.readv`/`writev` take an array of `count` iovecs `{ base, len }` (16 bytes each, at
+alignment 8, on both 64-bit targets). The kernel reads the iovecs, then gathers (`writev`) or
+scatters (`readv`) the bytes they name with one request, so the models load the iovecs and ask
+`Ops.write`/`Ops.read` once. -/
+
+/-- Linux's `IOV_MAX` (`UIO_MAXIOV`): a larger iovec count is the kernel's `EINVAL`, here
+`.illegal`. -/
+def iovMax : Nat := 1024
+
+/-- Bound the entire request by a positive signed result's range. Individual iovecs
+may alias, so a bound on each length or on the size of memory is insufficient. -/
+def iovByteLimit : Nat := 2 ^ 63 - 1
+
+/-- `iov[i]` of an `iovec`/`iovec_const` array (`{ base: [*]u8, len: usize }`, 16 bytes). -/
+def iovAt (iov : Ptr) (i : Nat) : Ptr := iov.add (16 * i)
+
+/-- The non-empty iovecs `iov[i..i+k]` in order, as base and length. Each length is loaded, then
+the base unless the length is 0 (the kernel does not touch the base of an empty iovec). A
+length exceeding the remaining signed byte budget is rejected before gathering bytes or
+asking the host. This includes a negative `isize` and conservatively rejects large sums. -/
+def loadIovecs (iov : Ptr) (i room : Nat) : Nat → MemM (List (Ptr × Nat))
+  | 0 => pure []
+  | k + 1 => do
+    let len ← load (BitVec 64) 8 ((iovAt iov i).add 8)
+    if room < len.toNat then throw .illegal else do
+    let rest ← loadIovecs iov (i + 1) (room - len.toNat) k
+    if len.toNat = 0 then pure rest else do
+    let base ← load Ptr 8 (iovAt iov i)
+    pure ((base, len.toNat) :: rest)
+
+/-- The bytes of the iovecs, concatenated in order (a checked, recorded read of each). -/
+def gather : List (Ptr × Nat) → MemM (List Byte)
+  | [] => pure []
+  | (p, n) :: rest => do
+    let bs ← loadBytes p n 1
+    let r ← gather rest
+    pure (bs.toList ++ r)
+
+/-- `bytes` stored across the iovecs in order, each one filled before the next (a checked,
+recorded write of each part); the iovecs after the last byte are not touched. -/
+def scatter : List (Ptr × Nat) → List UInt8 → MemM Unit
+  | [], bytes => if bytes.isEmpty then pure () else throw .illegal
+  | (p, n) :: rest, bytes =>
+    if bytes.isEmpty then pure () else do
+    storeBytes p 1 (received (bytes.take n))
+    scatter rest (bytes.drop n)
+
+-- Reject a response outside ENV-01 before narrowing the count to a machine word.
+private def validWriteCount (buf : List UInt8) : Except IoError Nat → Bool
+  | .ok n => 0 < n && n ≤ buf.length
+  | .error _ => true
+
+/-- `os.linux.writev(fd, iov, count) usize`. The bytes of the `count` iovecs at `iov`,
+concatenated in order, are offered to `Ops.write` as one request (as in `write`, no bytes at all
+return 0 without a request). More than `iovMax` iovecs is `.illegal`. -/
+def writev (args : BitVec 32 × Ptr × BitVec 64) : MemM (BitVec 64) := fun m =>
+  match (openHandle args.1 m).run with
+  | some (.ok h) =>
+    if iovMax < args.2.2.toNat then throw .illegal else
+    match (loadIovecs args.2.1 0 iovByteLimit args.2.2.toNat >>= gather) m with
+    | some (.ok (bytes, m1)) =>
+      if bytes.isEmpty then pure (0, m1) else
+      match byteValues? bytes with
+      | some buf =>
+        if validWriteCount buf (m1.host.ops.write m1.host.env h buf).1 then
+          let out := m1.host.afterWrite h buf
+          pure (out.1, { m1 with host := out.2 })
+        else throw .illegal
+      | none => throw .unspecified
+    | some (.error e) => throw e
+    | none => ExceptT.mk none
+  | _ => throw .illegal
+
+/-- `os.linux.readv(fd, iov, count) usize`. `Ops.read` is asked once for at most the sum of the
+lengths of the `count` iovecs at `iov`, and the received bytes are stored across the iovecs in
+order (`scatter`; as in `read`, a zero sum returns 0 without a request). More than `iovMax`
+iovecs is `.illegal`. -/
+def readv (args : BitVec 32 × Ptr × BitVec 64) : MemM (BitVec 64) := fun m =>
+  match (openHandle args.1 m).run with
+  | some (.ok h) =>
+    if iovMax < args.2.2.toNat then throw .illegal else
+    match loadIovecs args.2.1 0 iovByteLimit args.2.2.toNat m with
+    | some (.ok (iovs, m1)) =>
+      let total := (iovs.map (·.2)).sum
+      if total = 0 then pure (0, m1) else
+      let m2 := { m1 with host := (m1.host.afterRead h total).2 }
+      match (m1.host.afterRead h total).1 with
+      | .error e => pure (errReturn e, m2)
+      | .ok bytes =>
+        match scatter iovs bytes m2 with
+        | some (.ok ((), m3)) => pure (BitVec.ofNat 64 bytes.length, m3)
+        | some (.error e) => throw e
+        | none => ExceptT.mk none
+    | some (.error e) => throw e
+    | none => ExceptT.mk none
+  | _ => throw .illegal
+
+/-! ### The parts as step contracts (`External.Contract.ofStep`) -/
+
+/-- The safety errors of the vectored models. -/
+abbrev iovErrors : List Error := [.illegal, .unspecified]
+
+/-- Reads only: the blocks and the host stay, and every recorded access is a read. -/
+abbrev readsOnly (α : Type) : External.Contract Unit α :=
+  External.Contract.ofStep (fun m m' => m'.blocks = m.blocks ∧ m'.host = m.host)
+    (·.kind = .read)
+
+/-- A block without its bytes: what a store keeps. -/
+def blockShape (blk : Block) : Block := { blk with bytes := #[] }
+
+/-- Byte accesses only: the host and every block but its bytes stay, and every recorded access
+is a read or a write. -/
+abbrev bytesOnly (α : Type) : External.Contract Unit α :=
+  External.Contract.ofStep
+    (fun m m' => m'.host = m.host ∧
+      ∀ b : BlockId, (m'.blocks[b]?).map blockShape = (m.blocks[b]?).map blockShape)
+    (fun e => e.kind = .read ∨ e.kind = .write)
+
+theorem readsOnly_trans (m1 m2 m3 : Mem) :
+    (m2.blocks = m1.blocks ∧ m2.host = m1.host) → (m3.blocks = m2.blocks ∧ m3.host = m2.host) →
+      m3.blocks = m1.blocks ∧ m3.host = m1.host :=
+  fun ⟨b1, h1⟩ ⟨b2, h2⟩ => ⟨b2.trans b1, h2.trans h1⟩
+
+theorem bytesOnly_trans (m1 m2 m3 : Mem) :
+    (m2.host = m1.host ∧ ∀ b : BlockId,
+      (m2.blocks[b]?).map blockShape = (m1.blocks[b]?).map blockShape) →
+    (m3.host = m2.host ∧ ∀ b : BlockId,
+      (m3.blocks[b]?).map blockShape = (m2.blocks[b]?).map blockShape) →
+    m3.host = m1.host ∧ ∀ b : BlockId,
+      (m3.blocks[b]?).map blockShape = (m1.blocks[b]?).map blockShape :=
+  fun ⟨h1, b1⟩ ⟨h2, b2⟩ => ⟨h2.trans h1, fun b => (b2 b).trans (b1 b)⟩
+
+theorem readsOnly_bytesOnly {α : Type} {impl : Unit → MemM α}
+    (h : (readsOnly α).Holds .total iovErrors .tracked impl) :
+    (bytesOnly α).Holds .total iovErrors .tracked impl :=
+  External.Contract.ofStep_mono (fun _ _ ⟨hb, hh⟩ => ⟨hh, fun b => by rw [hb]⟩)
+    (fun _ => .inl) (fun _ => id) h
+
+theorem readsOnly_loadBytes (p : Ptr) (n a : Nat) :
+    (readsOnly _).Holds .total iovErrors .tracked fun _ => loadBytes p n a := by
+  intro _ m _
+  dsimp only
+  rcases loadBytes_cases p n a m with h | ⟨b, blk, o, -, h⟩
+  · rw [show loadBytes p n a .read m = _ from h]; exact ⟨by simp, trivial⟩
+  · rw [show loadBytes p n a .read m = _ from h]
+    by_cases hK : blk.kind = .constGlobal
+    · rw [Mem.readAt_const hK]
+      exact ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, ⟨#[], by simp, by simp⟩, fun h => nomatch h⟩
+    · rw [Mem.readAt_of_ne hK]
+      exact ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, ⟨#[FootprintEntry.mk m.current
+        ((m.clocks[m.current]!).bump m.current) b o n .read], by simp [Mem.recordAt],
+        fun e he => by simp at he; subst he; rfl⟩, fun h => nomatch h⟩
+
+theorem readsOnly_load {α : Type} [Enc α] (hd : DecodeErrors α) (al : Nat) (p : Ptr) :
+    (readsOnly α).Holds .total iovErrors .tracked fun _ => load α al p := by
+  unfold load
+  refine External.Contract.ofStep_bind readsOnly_trans
+    (External.Contract.ofStep_mono (fun _ _ => id) (fun _ => id) (fun _ => id)
+      (readsOnly_loadBytes p (Enc.size α) al)) fun bs => ?_
+  intro _ m _
+  obtain ⟨hn, he⟩ := decodeLoad_errors hd m.blocks bs
+  simp only [bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, liftM, monadLift,
+    MonadLift.monadLift, StateT.lift, ExceptT.run, ExceptT.bind, ExceptT.mk, pure,
+    ExceptT.pure] at hn he ⊢
+  simp only [Option.bind_some, ExceptT.bindCont]
+  revert hn he
+  rcases (decodeLoad m.blocks bs : Option (Except Error α)) with _ | e | x
+  · intro hn; exact absurd rfl hn
+  · intro _ he; exact ⟨by rcases he e rfl with rfl | rfl <;> simp, trivial⟩
+  · intro _ _; exact ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩, ⟨#[], by simp, by simp⟩, fun h => nomatch h⟩
+
+theorem readsOnly_loadIovecs (iov : Ptr) : ∀ k i room,
+    (readsOnly _).Holds .total iovErrors .tracked fun _ => loadIovecs iov i room k
+  | 0, _, _ => External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _
+  | k + 1, i, room => by
+    unfold loadIovecs
+    refine External.Contract.ofStep_bind readsOnly_trans
+      (readsOnly_load (decodeErrors_int 64) _ _) fun len => ?_
+    refine External.Contract.ofStep_ite (External.Contract.ofStep_throw (by simp)) ?_
+    refine External.Contract.ofStep_bind readsOnly_trans
+      (readsOnly_loadIovecs iov k (i + 1) (room - len.toNat)) fun rest => ?_
+    refine External.Contract.ofStep_ite
+      (External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _) ?_
+    exact External.Contract.ofStep_bind readsOnly_trans (readsOnly_load decodeErrors_ptr _ _)
+      fun _ => External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _
+
+theorem readsOnly_gather : ∀ iovs,
+    (readsOnly _).Holds .total iovErrors .tracked fun _ => gather iovs
+  | [] => External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _
+  | (p, n) :: rest =>
+    External.Contract.ofStep_bind readsOnly_trans (readsOnly_loadBytes p n 1) fun _ =>
+      External.Contract.ofStep_bind readsOnly_trans (readsOnly_gather rest) fun _ =>
+        External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _
+
+theorem bytesOnly_storeBytes (p : Ptr) (a : Nat) (bs : Array Byte) :
+    (bytesOnly _).Holds .total iovErrors .tracked fun _ => storeBytes p a bs := by
+  intro _ m _
+  dsimp only
+  rcases storeBytes_cases p a bs m with h | ⟨b, blk, o, hacc, h⟩
+  · rw [show storeBytes p a bs .write m = _ from h]; exact ⟨by simp, trivial⟩
+  · rw [show storeBytes p a bs .write m = _ from h]
+    have hblk := (access_eq hacc).2.1
+    have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hblk).1
+    have hshape : ∀ b' : BlockId,
+        (((m.recordAt b o bs.size .write).write b blk o bs).blocks[b']?).map blockShape =
+          (m.blocks[b']?).map blockShape := by
+      intro b'
+      simp only [Mem.write, Mem.recordAt, Array.set!_eq_setIfInBounds]
+      by_cases hb : b = b'
+      · subst hb
+        rw [Array.getElem?_setIfInBounds_self_of_lt hlt, hblk]
+        rfl
+      · rw [Array.getElem?_setIfInBounds_ne hb]
+    exact ⟨⟨rfl, hshape⟩, ⟨rfl, hshape⟩, ⟨#[FootprintEntry.mk m.current
+      ((m.clocks[m.current]!).bump m.current) b o bs.size .write], by simp [Mem.write, Mem.recordAt],
+      fun e he => by simp at he; subst he; exact .inr rfl⟩, fun h => nomatch h⟩
+
+theorem bytesOnly_scatter : ∀ iovs bytes,
+    (bytesOnly _).Holds .total iovErrors .tracked fun _ => scatter iovs bytes
+  | [], bytes => by
+    unfold scatter
+    exact External.Contract.ofStep_ite
+      (External.Contract.ofStep_pure (fun _ => ⟨rfl, fun _ => rfl⟩) _ _)
+      (External.Contract.ofStep_throw (by simp))
+  | (p, n) :: rest, bytes => by
+    unfold scatter
+    exact External.Contract.ofStep_ite
+      (External.Contract.ofStep_pure (fun _ => ⟨rfl, fun _ => rfl⟩) _ _)
+      (External.Contract.ofStep_bind bytesOnly_trans (bytesOnly_storeBytes p 1 _) fun _ =>
+        bytesOnly_scatter rest _)
+
+/-! ### Registry evidence of `writev` and `readv`
+
+Both are bound like `write`/`read` (`termination: total`, `effects: tracked`), but declare no
+footprint: the bytes they access are named by the iovecs in memory, not by an argument
+(`docs/external-models.md`, footprints), so a concurrent program cannot call them (EXT-04). -/
+
+def writevContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64) where
+  pre := fun _ _ => True
+  post := fun args before r after => ∃ h, OpenAt args.1 before h ∧ after.blocks = before.blocks ∧
+    ((r = 0 ∧ after.host = before.host) ∨ (∃ buf, (r, after.host) = before.host.afterWrite h buf))
+  frame := fun _ before after => after.blocks = before.blocks
+  access := fun _ _ entry => entry.kind = .read
+  failure := fun args before error => (error = .illegal ∨ error = .unspecified) ∧
+    (NotOpen args.1 before ∨ args.2.2.toNat ≠ 0)
+  divergence := fun _ _ => False
+
+theorem writevEvidence : writevContract.Holds .total iovErrors .tracked writev := by
+  intro ⟨fd, iov, n⟩ before _
+  show match writev (fd, iov, n) before with | _ => _
+  rcases openHandle_cases fd before with ⟨e, hf⟩ | ⟨h, e, hopen⟩
+  · simp only [writev, e]
+    exact ⟨by simp, .inl rfl, .inl hf⟩
+  · simp only [writev, e]
+    by_cases hmax : iovMax < n.toNat
+    · simp only [hmax, ↓reduceIte]
+      exact ⟨by simp, .inl rfl, .inr (show n.toNat ≠ 0 by unfold iovMax at hmax; omega)⟩
+    simp only [hmax, ↓reduceIte]
+    by_cases hn : n.toNat = 0
+    · have hrun : (loadIovecs iov 0 iovByteLimit n.toNat >>= gather) before = some (.ok ([], before)) := by
+        rw [hn]; rfl
+      rw [hrun]
+      exact ⟨⟨h, hopen, rfl, .inl ⟨rfl, rfl⟩⟩, rfl, ⟨#[], by simp, by simp⟩, fun h => nomatch h⟩
+    have hr := External.Contract.ofStep_bind readsOnly_trans (readsOnly_loadIovecs iov n.toNat 0 iovByteLimit)
+      readsOnly_gather () before trivial
+    dsimp only at hr
+    revert hr
+    rcases ((loadIovecs iov 0 iovByteLimit n.toNat >>= gather) before :
+        Option (Except Error (List Byte × Mem))) with _ | e | ⟨bytes, m1⟩
+    · exact fun h => nomatch h.1
+    · rintro ⟨he, -⟩
+      exact ⟨he, by simpa using he, .inr hn⟩
+    · rintro ⟨⟨hb, hh⟩, -, ⟨d, hd, hk⟩, -⟩
+      dsimp only
+      by_cases hemp : bytes.isEmpty = true
+      · simp only [hemp, ↓reduceIte]
+        exact ⟨⟨h, hopen, hb, .inl ⟨rfl, hh⟩⟩, hb, ⟨d, hd, hk⟩, fun h => nomatch h⟩
+      simp only [hemp, Bool.false_eq_true, ↓reduceIte]
+      cases hv : byteValues? bytes with
+      | none => exact ⟨by simp, .inr rfl, .inr hn⟩
+      | some buf =>
+        by_cases hvw : validWriteCount buf (m1.host.ops.write m1.host.env h buf).1 = true <;>
+          simp only [hvw, Bool.false_eq_true, ↓reduceIte]
+        · exact ⟨⟨h, hopen, hb, .inr ⟨buf, by rw [hh]⟩⟩, hb, ⟨d, hd, hk⟩, fun h => nomatch h⟩
+        · exact ⟨by simp, .inl rfl, .inr hn⟩
+
+def readvContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64) where
+  pre := fun _ _ => True
+  post := fun args before r after => ∃ h, OpenAt args.1 before h ∧
+    ((r = 0 ∧ after.host = before.host) ∨
+     (∃ max, max ≠ 0 ∧ after.host = (before.host.afterRead h max).2 ∧
+       r = readRet (before.host.afterRead h max).1))
+  frame := fun _ before after => ∀ b : BlockId,
+    (after.blocks[b]?).map blockShape = (before.blocks[b]?).map blockShape
+  access := fun _ _ entry => entry.kind = .read ∨ entry.kind = .write
+  failure := fun args before error => (error = .illegal ∨ error = .unspecified) ∧
+    (NotOpen args.1 before ∨ args.2.2.toNat ≠ 0)
+  divergence := fun _ _ => False
+
+theorem readvEvidence : readvContract.Holds .total iovErrors .tracked readv := by
+  intro ⟨fd, iov, n⟩ before _
+  show match readv (fd, iov, n) before with | _ => _
+  rcases openHandle_cases fd before with ⟨e, hf⟩ | ⟨h, e, hopen⟩
+  · simp only [readv, e]
+    exact ⟨by simp, .inl rfl, .inl hf⟩
+  · simp only [readv, e]
+    by_cases hmax : iovMax < n.toNat
+    · simp only [hmax, ↓reduceIte]
+      exact ⟨by simp, .inl rfl, .inr (show n.toNat ≠ 0 by unfold iovMax at hmax; omega)⟩
+    simp only [hmax, ↓reduceIte]
+    by_cases hn : n.toNat = 0
+    · have hrun : loadIovecs iov 0 iovByteLimit n.toNat before = some (.ok ([], before)) := by
+        rw [hn]; rfl
+      rw [hrun]
+      exact ⟨⟨h, hopen, .inl ⟨rfl, rfl⟩⟩, fun _ => rfl, ⟨#[], by simp, by simp⟩,
+        fun h => nomatch h⟩
+    have hr := readsOnly_bytesOnly (readsOnly_loadIovecs iov n.toNat 0 iovByteLimit) () before trivial
+    revert hr
+    rcases (loadIovecs iov 0 iovByteLimit n.toNat before :
+        Option (Except Error (List (Ptr × Nat) × Mem))) with _ | e | ⟨iovs, m1⟩
+    · exact fun h => nomatch h.1
+    · rintro ⟨he, -⟩
+      exact ⟨he, by simpa using he, .inr hn⟩
+    · rintro ⟨⟨hh, hb⟩, -, ⟨d, hd, hk⟩, -⟩
+      dsimp only
+      by_cases ht : (iovs.map (·.2)).sum = 0
+      · simp only [ht, ↓reduceIte]
+        exact ⟨⟨h, hopen, .inl ⟨rfl, hh⟩⟩, hb, ⟨d, hd, hk⟩, fun h => nomatch h⟩
+      simp only [ht, ↓reduceIte]
+      rw [hh]
+      cases hrd : (before.host.afterRead h (iovs.map (·.2)).sum).1 with
+      | error e =>
+        dsimp only
+        exact ⟨⟨h, hopen, .inr ⟨_, ht, rfl, by simp [readRet, hrd]⟩⟩, hb, ⟨d, hd, hk⟩,
+          fun h => nomatch h⟩
+      | ok bytes =>
+        dsimp only
+        have h2 := bytesOnly_scatter iovs bytes ()
+          { m1 with host := (before.host.afterRead h (iovs.map (·.2)).sum).2 } trivial
+        dsimp only at h2
+        revert h2
+        rcases (scatter iovs bytes
+            { m1 with host := (before.host.afterRead h (iovs.map (·.2)).sum).2 } :
+            Option (Except Error (Unit × Mem))) with _ | e | ⟨⟨⟩, m3⟩
+        · exact fun h => nomatch h.1
+        · rintro ⟨he, -⟩
+          exact ⟨he, by simpa using he, .inr hn⟩
+        · rintro ⟨⟨hh3, hb3⟩, -, ⟨d3, hd3, hk3⟩, -⟩
+          refine ⟨⟨h, hopen, .inr ⟨_, ht, hh3, by simp [readRet, hrd]⟩⟩,
+            fun b => (hb3 b).trans (hb b), ⟨d ++ d3, by rw [hd3, hd, Array.append_assoc], ?_⟩,
+            fun h => nomatch h⟩
+          intro e he
+          simp only [Array.toList_append, List.mem_append] at he
+          exact he.elim (hk e) (hk3 e)
 
 end Zig.Env.Linux

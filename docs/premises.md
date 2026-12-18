@@ -649,20 +649,29 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [env-boundaries.md](env-boundaries.md#operations).
 
 <a id="env-03"></a>
-### ENV-03 — Linux raw read/write/close are the bound models
+### ENV-03 — Linux raw read/write/close/readv/writev are the bound models
 
 - Kind: environment.
-- Statement: On `x86_64-linux` without libc, each call of `std.os.linux.read`, `write` or
-  `close` (one `syscall` instruction each) behaves as `Zig.Env.Linux.read`/`write`/`close` over
-  the `Zig.Env.Host` installed in `Zig.Mem`: the raw `usize` result is the byte count or
-  `-errno` for the six modelled errors (EAGAIN, EPIPE, ENOSPC, EACCES, EIO, ECONNRESET), `write`
-  offers exactly the `count` bytes at `buf` and `read` stores the received bytes there. The
-  models are stricter than the kernel: a descriptor that is negative or not open is `.illegal`
-  (no `EBADF`, no reuse), and `EINTR`, other errnos, signals and blocking are not modelled.
-  Everything above these three functions in std is translated from AIR, not assumed.
+- Statement: On `x86_64-linux` and `aarch64-linux` without libc, each call of
+  `std.os.linux.read`, `write`, `close`, `readv` or `writev` (one `syscall` or `svc #0`
+  instruction each; the syscall numbers lie below these functions, so the bindings and the
+  models are the same on both targets) behaves as `Zig.Env.Linux.read`/`write`/`close`/`readv`/
+  `writev` over the `Zig.Env.Host` installed in `Zig.Mem`: the raw `usize` result is the byte
+  count or `-errno` for the six modelled errors (EAGAIN, EPIPE, ENOSPC, EACCES, EIO, ECONNRESET;
+  the same numbers on both targets), `write` offers exactly the `count` bytes at `buf` and `read`
+  stores the received bytes there; `writev` offers the bytes of its `count` iovecs, concatenated
+  in order, as one `Ops.write` request, and `readv` asks one `Ops.read` for at most the sum of
+  the iovec lengths and stores the received bytes across the iovecs in order. The models are
+  stricter than the kernel: a descriptor that is negative or not open is `.illegal` (no `EBADF`,
+  no reuse), an iovec count above 1024 (`IOV_MAX`) or an iovec length that is negative as an
+  `isize` (both the kernel's `EINVAL`) is `.illegal`. The model also conservatively rejects
+  aggregate lengths above `2^63 - 1` to keep successful byte counts in signed range.
+  `EINTR`, other errnos, signals,
+  blocking and the positional `preadv`/`pwritev` are not modelled. Everything above these five
+  functions in std is translated from AIR, not assumed.
 - Derived from: `ZigLean.Env.Linux` (with ENV-01 for the operations' contract).
 - Sources: [env-boundaries.md](env-boundaries.md#bound-primitives),
-  `tests/roadmap/env-boundaries/StdIo.lean`.
+  `tests/roadmap/env-boundaries/StdIo.lean`, `tests/roadmap/env-boundaries/std_iov.zig`.
 
 ## Device effects
 

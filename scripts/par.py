@@ -519,7 +519,9 @@ def main(argv=None) -> int:
     jobs = [Job(item, [arg.replace('{}', item) for arg in template], timeout_s=args.timeout) for item in items]
     if not jobs:
         return 0
-    names = [safe_name(job.name) for job in jobs]
+    # Only log filenames are sanitized and truncated. Distinct input paths
+    # often share a long prefix in fixture runners' temporary directories.
+    names = items if args.log_dir is None else [safe_name(item) for item in items]
     if len(set(names)) != len(names):
         parser.error('items must be distinct')
     if args.log_dir is not None:
