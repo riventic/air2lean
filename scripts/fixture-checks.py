@@ -76,6 +76,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -353,6 +354,23 @@ def admitted(command, request_mib, grant):
             *GUARD.part_options(request_mib, grant['lock'], 2), '--cwd', str(ROOT),
             '--jobs', os.environ.get('AIR2LEAN_JOBS') or '1',
             '--lean-threads', os.environ.get('LEAN_NUM_THREADS') or '1', '--', *command]
+
+
+def dispatch_budget(jobs, requests, grant):
+    """Pack units before starting their guards. The guard still owns admission and retries."""
+    if not grant:
+        for job, request in zip(jobs, requests, strict=True):
+            job.mem_mib = request
+        return int(par.memory_budget_mib() * MEM_SHARE)
+
+    # Even on an otherwise idle machine the whole batch cannot exceed the
+    # shared budget minus its own base. Reserve in the guard's slot units so
+    # smaller jobs can fill gaps instead of queuing behind oversized requests.
+    slot = GUARD.SLOT_MIB
+    for job, request in zip(jobs, requests, strict=True):
+        job.mem_mib = math.ceil(min(request, GUARD.PROCESS_MIB) / slot) * slot
+    slots = int(grant['budget_mib'] // slot) - math.ceil(grant['rss_mib'] / slot)
+    return max(1, slots) * slot
 
 
 def lean_processes_env(grant):
@@ -881,13 +899,11 @@ def main(argv=None):
                 jobs.append(par.Job(names[u['name']], command, cwd=str(ROOT), env=env))
             grant = elastic_grant()
             order, requests = schedule(units, a.mem_mib, elastic=bool(grant))
-            for job, request in zip(jobs, requests):
-                if grant:  # each unit admitted by build-guard, beside every other workload
+            budget = dispatch_budget(jobs, requests, grant)
+            if grant:
+                for job, request in zip(jobs, requests):
                     job.argv = admitted(job.argv, request, grant)
-                else:
-                    job.mem_mib = request
             workers = par.workers(a.jobs, None, len(jobs))
-            budget = None if grant else int(par.memory_budget_mib() * MEM_SHARE)
             stats, statuses, before = [], None, None
             try:
                 # The units' audits share one toolchain-runtime digest, hashed again when they end
