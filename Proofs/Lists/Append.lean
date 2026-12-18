@@ -238,15 +238,9 @@ theorem growFrom_one {c n : Nat} (h : n ≤ c + (c / 2 + 32)) :
 -- A list grows only when it is full: from `n - 1` items (and capacity) to `n`. `growTo n`: the
 -- capacity `ensureTotalCapacity` then asks for, in the translation at hand. Zig 0.15.2 grows from
 -- the capacity (`growFrom (n - 1) n`, one round), Zig 0.16.0 and later from the new length alone.
-when_defined array_list_Aligned_u32_null_growCapacity.loop4
-/-- The capacity a full list asks for when it grows to `n` items (Zig 0.15.2: `growFrom (n - 1) n`,
-one round). -/
-def growth := Growth.fromCapacity
-end_when
-when_defined mem_absorbSentinel__anon_6f5b4b6f7cb0
-/-- The capacity a full list asks for when it grows to `n` items (Zig 0.16.0 and later). -/
-def growth := Growth.fromLength
-end_when
+open scoped Growth in
+/-- The capacity formula checked against each translated call in `GrowthCases`. -/
+def growth := Growth.ofCall array_list_Aligned_u32_null_growCapacity
 
 def growTo (n : Nat) : Nat := growth.growTo n
 

@@ -23,7 +23,7 @@ private theorem value (x : BitVec 64) :
 
 open Lists.Open.V0_15_2.H_6c696e7578 in
 def linux0152 : Code where
-  toGrowth := fromCapacity
+  toGrowth := ofCall array_list_Aligned_u32_null_growCapacity
   call := array_list_Aligned_u32_null_growCapacity
   run c n hn := by
     let next := Zig.addSat false c (c / 2#64 + 32#64)
@@ -46,19 +46,22 @@ def linux0152 : Code where
       exact value c
     unfold array_list_Aligned_u32_null_growCapacity
     simp [hloop, eq]
+    rfl
 
 open Lists.Open.V0_16_0.H_6c696e7578 in
 def linux0160 : Code where
-  toGrowth := fromLength
+  toGrowth := ofCall array_list_Aligned_u32_null_growCapacity
   call _ := array_list_Aligned_u32_null_growCapacity
   run _ n _ := by
     simp [array_list_Aligned_u32_null_growCapacity, Zig.divTrunc, Zig.add, bump_safe, value]
+    rfl
 
 open Lists.Open.V0_17_1.H_6c696e7578 in
 def linux0171 : Code where
-  toGrowth := fromLength
+  toGrowth := ofCall array_list_Aligned_u32_null_growCapacity
   call _ := array_list_Aligned_u32_null_growCapacity
   run _ n _ := by
     simp [array_list_Aligned_u32_null_growCapacity, Zig.divTrunc, Zig.add, bump_safe, value]
+    rfl
 
 end Lists.Append.Growth
