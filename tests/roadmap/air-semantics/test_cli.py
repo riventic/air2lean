@@ -46,13 +46,16 @@ CERTIFIED = {
 
 
 def run(binary, ex, out, *flags, env=None):
-    # The shared goldens are schema-11 AIR: translating them needs the explicit legacy profile.
+    # Only legacy goldens need a profile supplied by the caller. Mixed schemas
+    # still reach the translator without a legacy admission.
     # The example's own admissions (examples/<ex>/translate.args, as scripts/check.sh) apply too.
     args = ROOT / 'examples' / ex / 'translate.args'
     admissions = args.read_text().split() if args.is_file() else []
-    command = [str(binary), str(ROOT / 'tests/golden' / ex / 'air'), '-o', str(out),
-               '--namespace', ex.capitalize(), '--prefix', ex + '.', '--profile', 'legacy-abi64-le',
-               *admissions, *flags]
+    air = ROOT / 'tests/golden' / ex / 'air'
+    legacy = ['--profile', 'legacy-abi64-le'] if '--profile' not in admissions and all(
+        json.loads(p.read_bytes())['schema'] < 12 for p in air.glob('*.json')) else []
+    command = [str(binary), str(air), '-o', str(out),
+               '--namespace', ex.capitalize(), '--prefix', ex + '.', *legacy, *admissions, *flags]
     return subprocess.run(command, capture_output=True, text=True, timeout=300, env=env)
 
 
