@@ -54,10 +54,12 @@ The proofs of the four 0.17.1 translations that differ from `Proofs/<Ex>/Gen.lea
 `layout`, `lists`, `sync`) are built only in a check tree, which `record` does not measure.
 
 The golden AIR is legacy schema 11 (no target profile), so the translation step does
-not depend on the host. `layout` is the exception: its goldens are per-version schema-12
-exports (the translator rejects integers with padding bits in memory under a profile that
-names no backend; docs/architecture-audit/enc-exactness.md), translated with their own
-profile, and so are the 0.17.1 exports. The proof phases build the committed `Proofs/<Ex>` modules
+not depend on the host. `layout` and `asm` are the exceptions. `layout`'s goldens are
+per-version schema-12 exports (the translator rejects integers with padding bits in memory under
+a profile that names no backend; docs/architecture-audit/enc-exactness.md), translated with
+their own profile, and so are the 0.17.1 exports. `asm`'s golden AIR is schema 12 with a fixed
+`stage2_llvm` profile (the translator accepts an asm instruction only for a backend shown to
+assemble it, `Air2Lean/AsmBackends.lean`). The proof phases build the committed `Proofs/<Ex>` modules
 (the reference-host 0.16.0 translation where it differs from the golden AIR). Those
 modules are proof workloads, not outputs of the measured translation.
 
