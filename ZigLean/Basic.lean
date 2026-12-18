@@ -96,6 +96,19 @@ theorem Result.bind_run_ne_none {α β : Type} {r : Result α} {f : α → Resul
   | some (.error _) => simp [pure]
   | some (.ok a) => simpa using hf a
 
+/-- The error of a bind is the first result's, or the second one's after a success. -/
+theorem Result.bind_run_error {α β : Type} {r : Result α} {g : α → Result β} {e : Error}
+    (h : (r >>= g).run = some (.error e)) :
+    r.run = some (.error e) ∨ ∃ x, r.run = some (.ok x) ∧ (g x).run = some (.error e) := by
+  revert h
+  simp only [bind, ExceptT.bind, ExceptT.run, ExceptT.mk]
+  cases (r : Option (Except Error α)) with
+  | none => intro h; cases h
+  | some x =>
+    cases x with
+    | error e' => intro h; cases h; exact .inl rfl
+    | ok x => intro h; exact .inr ⟨x, rfl, h⟩
+
 theorem Result.exists_ok_of_run_ne_none {α : Type} {r : Result α} (hr : r.run ≠ none)
     (he : ∀ e, r.run ≠ some (.error e)) : ∃ a, r.run = some (.ok a) := by
   match h : r.run with

@@ -413,7 +413,8 @@ only, the trusted base of the allocators-from-OS-primitives design (class A of
 `docs/architecture-audit/models.md`). Every other std function is translated from its source or
 modelled by a reviewed `stdModels` row; a project cannot hand-model it. -/
 def osPrimitiveBindings : Array String := #[
-  "os.linux.read", "os.linux.write", "os.linux.close", "os.linux.mmap", "os.linux.munmap",
+  "os.linux.read", "os.linux.write", "os.linux.close", "os.linux.readv", "os.linux.writev",
+  "os.linux.mmap", "os.linux.munmap",
   "os.linux.mremap", "os.linux.clock_gettime", "os.linux.futex_3arg", "os.linux.futex_4arg",
   "os.linux.futex_wait", "os.linux.futex_wake", "os.linux.sched_yield",
   "posix.mmap", "posix.munmap", "posix.mremap"]

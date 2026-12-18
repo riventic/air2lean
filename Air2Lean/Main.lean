@@ -776,7 +776,9 @@ def asmIsaTableJson : Lean.Json :=
 (`Air2Lean/AsmBackends.lean`). Every instance of every instruction form (template, operands,
 the disassembly it must give) or the error of one that does not decode back to its form, and
 the shapes that `asmBackendTable` qualifies, one `"<version> <backend> <mode> <shape>"` each. -/
-def asmBackendProbesJson : Lean.Json :=
+def asmBackendProbesJson (forms : List Zig.Isa.X86.Instr) : Lean.Json :=
+  let instances := asmIsaInstances forms
+  let shapes := asmIsaShapes instances
   let operand (o : AsmIsaProbeOperand) : Lean.Json := Lean.Json.mkObj [("name", .str o.name),
     ("constraint", .str o.constraint), ("bits", Lean.toJson o.bits)]
   let arg : AsmIsaExpectArg → Lean.Json
@@ -795,22 +797,28 @@ def asmBackendProbesJson : Lean.Json :=
         ("expect", .arr (i.expect.toArray.map arg)), ("commutative", Lean.toJson i.commutative)]
   let backends := (asmBackendTable.map (·.backend)).eraseDups
   let qualified := ZigVersion.all.flatMap fun v => backends.flatMap fun b =>
-    [AsmCpuMode.has, .lacks].flatMap fun m => asmIsaShapes.filterMap fun s =>
+    [AsmCpuMode.has, .lacks].flatMap fun m => shapes.filterMap fun s =>
       if asmIsaQualified v b m s then some s!"{v} {b} {m.name} {s.key}" else none
   Lean.Json.mkObj [
     ("format", Lean.toJson (1 : Nat)),
     ("model", .str "ZigLean/Isa/X86.lean"),
     ("versions", Lean.toJson (ZigVersion.all.map toString)),
-    ("shapes", Lean.toJson (asmIsaShapes.map (·.key))),
-    ("instances", .arr (asmIsaInstances.toArray.map inst)),
+    ("shapes", Lean.toJson (shapes.map (·.key))),
+    ("instances", .arr (instances.toArray.map inst)),
     ("qualified", Lean.toJson qualified)]
+
+-- Keep the compiler from hoisting the entire probe enumeration and JSON rendering
+-- into module initialization. Only the probe command needs this work.
+set_option compiler.extract_closed false in
+@[noinline] private def printAsmBackendProbes : IO Unit :=
+  IO.println (asmBackendProbesJson asmIsaForms).compress
 
 def main (args : List String) : IO UInt32 := do
   if args == ["--print-asm-isa-table"] then
     IO.println asmIsaTableJson.pretty
     pure 0
   else if args == ["--print-asm-backend-probes"] then
-    IO.println asmBackendProbesJson.compress
+    printAsmBackendProbes
     pure 0
   else if args.head? == some "--diagnostics-json" then
     Diagnostics.runCheck args

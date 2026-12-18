@@ -378,12 +378,12 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
          expect := (isaExplicit expected).map expectArg, commutative := stem == "xchg" }
 
 /-- Every instance of every form: the form and the instance, or why it does not decode back. -/
-def asmIsaInstances : List (Instr × Except String AsmIsaInstance) :=
-  asmIsaForms.flatMap fun form => (asmIsaVariants form).map fun v => (form, asmIsaInstance form v)
+def asmIsaInstances (forms : List Instr) : List (Instr × Except String AsmIsaInstance) :=
+  forms.flatMap fun form => (asmIsaVariants form).map fun v => (form, asmIsaInstance form v)
 
 /-- The shapes of the instances: every spelling of every form that decodes. -/
-def asmIsaShapes : List AsmIsaShape :=
-  (asmIsaInstances.filterMap fun (_, i) => i.toOption.map (·.shape)).eraseDups
+def asmIsaShapes (instances : List (Instr × Except String AsmIsaInstance)) : List AsmIsaShape :=
+  (instances.filterMap fun (_, i) => i.toOption.map (·.shape)).eraseDups
 
 /-! ## The table -/
 

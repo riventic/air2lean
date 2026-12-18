@@ -451,11 +451,24 @@ FIXTURES = [
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"),
                        ("A64", "aarch64-linux"))
 ] + [
-    # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives.
-    (f"tests/roadmap/env-boundaries/expected/EnvStd{v}.lean", f"tests/roadmap/env-boundaries/air/{zv}",
-     ["--namespace", f"EnvStd{v}", "--prefix", f"{src}.",
-      "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/std{v}.json")], "exact")
-    for v, zv, src in (("15", "0.15.2", "std_io15"), ("16", "0.16.0", "std_io16"), ("17", "0.17.1", "std_io16"))
+    # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives
+    # (std I/O and writev/readv, x86_64-linux and aarch64-linux; its `namespaces` table).
+    (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",
+     ["--namespace", ns, "--prefix", f"{src}.",
+      "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/{reg}.json")], "exact")
+    for ns, air, src, reg in (
+        ("EnvStd15", "air/0.15.2", "std_io15", "std15"),
+        ("EnvStd16", "air/0.16.0", "std_io16", "std16"),
+        ("EnvStd17", "air/0.17.1", "std_io16", "std17"),
+        ("EnvStdA64v15", "air-a64/0.15.2", "std_io15", "a64-std15"),
+        ("EnvStdA64v16", "air-a64/0.16.0", "std_io16", "a64-std16"),
+        ("EnvStdA64v17", "air-a64/0.17.1", "std_io16", "a64-std17"),
+        ("EnvIov15", "air-iov/0.15.2", "std_iov", "iov15"),
+        ("EnvIov16", "air-iov/0.16.0", "std_iov", "iov16"),
+        ("EnvIov17", "air-iov/0.17.1", "std_iov", "iov17"),
+        ("EnvIovA64v15", "air-iov-a64/0.15.2", "std_iov", "a64-iov15"),
+        ("EnvIovA64v16", "air-iov-a64/0.16.0", "std_iov", "a64-iov16"),
+        ("EnvIovA64v17", "air-iov-a64/0.17.1", "std_iov", "a64-iov17"))
 ] + [
     # The `Io.Writer` client of translate.sh, `Io.Writer.VTable` opened (EXT-05).
     (f"tests/roadmap/env-boundaries/expected/EnvWriter{v}.lean", f"tests/roadmap/env-boundaries/air-writer/{zv}",

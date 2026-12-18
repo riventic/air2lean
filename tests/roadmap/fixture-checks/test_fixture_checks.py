@@ -55,6 +55,10 @@ def offline_prepared_tool(prepare=lambda: None):
 
 
 class FocusedLibraries(unittest.TestCase):
+    def test_allocator_version_checks_stay_in_the_allocator_library(self):
+        unit = {"checks": ["tests/roadmap/alloc-fba/check.sh"]}
+        self.assertEqual(fc.focused_libraries([unit]), ("AllocFba",))
+
     def test_check_can_build_an_importer_in_a_different_directory(self):
         unit = {"checks": ["tests/roadmap/outcome-taxonomy/check.sh"]}
         self.assertEqual(fc.focused_libraries([unit]), ("Outcomes", "StrengthLog"))
