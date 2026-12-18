@@ -17,6 +17,7 @@ trip and mutation checks. `--write` regenerates the committed certificates inste
 (`scripts/regen.sh`, step `aircert`).
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
@@ -385,9 +386,12 @@ def check_coverage():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('binary', type=Path)
+    parser.add_argument('--jobs', type=int, default=1, help='concurrent example translations')
     parser.add_argument('--write', action='store_true',
                         help='regenerate the committed Proofs/<Ex>/AirCert.lean, then check')
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error('--jobs must be positive')
     controls = subprocess.run([sys.executable, '-I', '-B', str(Path(__file__).with_name('test_prepare.py'))],
                               cwd=ROOT, capture_output=True, text=True, timeout=60)
     assert controls.returncode == 0, controls.stdout + controls.stderr
@@ -402,8 +406,10 @@ def main():
     check_coverage()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        for ex in EXAMPLES:
-            check_example(args.binary, ex, work)
+        # Each example owns its output names. Consume results in the registry's
+        # order, so failures propagate before the shared flag tests run.
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            list(pool.map(lambda ex: check_example(args.binary, ex, work), EXAMPLES))
         check_bound_rewrites(args.binary, work)
         check_flags(args.binary, work)
     print('AIR semantics certificate checks passed')
