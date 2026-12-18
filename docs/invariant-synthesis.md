@@ -311,6 +311,10 @@ features that consume it and serve as its oracle.**
   It imports the generated module and the library, calls `fsym` through its single entry point
   for checking and pruning, and writes `<Module>/Inv.lean`. Engine row #14 (open) is to expose
   that entry point as `Zig.Full.Auto.run`.
+  The driver prepares private overlays one at a time and runs independent generators
+  concurrently within the guard's job and memory limits. It finishes ordinary targets
+  before preparing specifications, since `AllocNode` imports `OpenInv` through `Linked`.
+  A failed phase publishes no files from that phase.
   The file holds only `def`/`abbrev`/`structure` declarations and registry attributes: no
   theorems, no tactics, no commands. Its first line is a record
   `-- air2lean-invgen: {…}` with the generator revision, the hash of every input (the generated
