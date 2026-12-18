@@ -188,11 +188,26 @@ class Output(unittest.TestCase):
 
     def test_stats_count_a_child_in_a_session_of_its_own(self):
         # A build-guard sub-admission runs its workload in a new session: its memory is the job's.
-        hold = (f'import os, subprocess, sys; subprocess.run([sys.executable, "-c", "import os; x = os.urandom(1 << 20) * 64; '
-                f'import time; time.sleep(3 * {par.SAMPLE_SECONDS})"], start_new_session=True, check=True)')
-        stats = []
-        with open(os.devnull, 'wb') as null:
-            self.assertEqual(par.run([par.Job('a', [sys.executable, '-c', hold])], 1, null, null, stats=stats), [0])
+        # Release the child after a real sample, regardless of how long ps
+        # takes. A missing sample still fails, with a bounded child lifetime.
+        with tempfile.TemporaryDirectory() as tmp:
+            sampled = Path(tmp) / 'sampled'
+            child = ('import os, time\nx = os.urandom(1 << 20) * 64\n'
+                     'end = time.monotonic() + 30\n'
+                     f'while not os.path.exists({str(sampled)!r}) and time.monotonic() < end: time.sleep(0.05)')
+            hold = (f'import subprocess, sys; subprocess.run([sys.executable, "-c", {child!r}], '
+                    'start_new_session=True, check=True)')
+            measure = par.group_usage
+
+            def observe(text, groups):
+                rss, kinds = measure(text, groups)
+                if any(size > 64 << 10 for size in rss.values()):
+                    sampled.touch()
+                return rss, kinds
+
+            stats = []
+            with open(os.devnull, 'wb') as null, mock.patch.object(par, 'group_usage', observe):
+                self.assertEqual(par.run([par.Job('a', [sys.executable, '-c', hold])], 1, null, null, stats=stats), [0])
         self.assertGreater(stats[0]['peak_rss_kib'], 64 << 10)
 
     def test_group_usage(self):
