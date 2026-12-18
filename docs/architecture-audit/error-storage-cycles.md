@@ -31,9 +31,9 @@ blanket cycle rejection, not on any property of error storage.
 
 ## Why the analysis is sound
 
-- `errorCapabilityScan` with `cycles` is a depth-first walk that cuts only at a type already on
-  the current path. The cut type is still being walked higher up the path, and that first visit
-  follows every one of its edges. So every type reachable from the root is visited, and the
+- `castReach` queues each type once. The first visit follows every value and typed pointer
+  edge. Pointers to functions and opaque objects do not provide a typed view of storage.
+  Recovering such a view requires a separately checked cast. Every reachable type is visited, and the
   result is the least fixpoint of "reaches an `errorSet`/`errorUnion`". A cycle adds nothing and
   hides nothing. Unknown types, `anyerror` and the 1024-node budget still return `none`, which
   fails closed.
@@ -52,7 +52,19 @@ behaves as required:
 | `*u32 → *MA` (recovery) | rejected |
 | `*ENode → ?*ENode`, `*ENode → *const ENode` | accepted (decoder unchanged) |
 
-## Change
+## Parent recovery
+
+Zig 0.15.2 language fuzz seed 86 reaches `ArenaAllocator.alloc`, where parent recovery
+walks from `BufNode` into `SinglyLinkedList.Node.next` and back through `?*Node`.
+The separate parent scan rejected this error-free cycle. Parent and source now use the same
+reachability check as pointer casts. A numeric field still cannot justify recovery of an
+error-bearing parent. `GlobalAlias.lean` varies the sibling payload while keeping the recursive
+link and numeric field identical. It also supplies a pointer to the error payload
+as if it pointed to the numeric key. A capability bit alone would let this malformed
+AIR recover the wrong base address. Recovery checks the symbolic pointee against
+the selected field, including its error domain, and accepts the matching payload.
+
+## Original change
 
 `Qualifier.lean` now checks the property itself rather than the side effect:
 
