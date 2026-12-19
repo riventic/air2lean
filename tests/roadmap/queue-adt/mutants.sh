@@ -10,8 +10,8 @@
 #                                       instead of 0 (Gen.lean): QueueAdt.Ring's pop_spec fails.
 #   "pushall-capacity-premise-dropped"  the capacity premise of pushAll's bound is weakened from
 #                                       `xs.length + ys.length ≤ C` to `xs.length ≤ C`
-#                                       (Clients.lean): a push may fail, the exact count
-#                                       `ys.length + 1` is not provable, QueueAdt.Clients fails.
+#                                       (Bounds.lean): a push may fail, the exact count
+#                                       is not provable, QueueAdt.Bounds fails.
 #   "shift-pop-no-move"                 the shifting array's pop leaves the cells where they are
 #                                       (Gen.lean): QueueAdt.Shift's pop_spec fails.
 #   "shift-pop-steps-short"             the shifting array's pop is stated for one credit fewer
@@ -76,11 +76,11 @@ echo "queue-adt mutant: ring-pop-no-wrap rejected (the ring's pop_spec fails for
 
 # 3. the bound of pushAll without its capacity premise
 mkdir -p "$work/room/QueueAdt"
-mutate "$here/QueueAdt/Clients.lean" "" '(hroom : xs.length + ys.length ≤ C)' '(hroom : xs.length ≤ C)' \
-  "$work/room/QueueAdt/Clients.lean"
-cp "$here/QueueAdt/Gen.lean" "$work/room/QueueAdt/"
+mutate "$here/QueueAdt/Bounds.lean" "" '(hroom : xs.length + ys.length ≤ C)' '(hroom : xs.length ≤ C)' \
+  "$work/room/QueueAdt/Bounds.lean"
+cp "$here/QueueAdt/Gen.lean" "$here/QueueAdt/Clients.lean" "$work/room/QueueAdt/"
 python3 -B scripts/fixtures.py mutant "pushall-capacity-premise-dropped" --src "$work/room" \
-  --fails QueueAdt.Clients
+  --fails QueueAdt.Bounds
 echo "queue-adt mutant: pushall-capacity-premise-dropped rejected (pushAll's step count needs the capacity premise)"
 
 # 4. pop of the shifting array without its moves

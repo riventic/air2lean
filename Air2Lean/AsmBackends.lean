@@ -263,7 +263,6 @@ inductive AsmIsaExpectArg where
   | imm (v : Nat)
 
 structure AsmIsaInstance where
-  form : Instr
   shape : AsmIsaShape
   template : String
   outputs : List AsmIsaProbeOperand
@@ -356,9 +355,10 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
   let asOperand (o : AsmIsaProbeOperand) : AsmOperand :=
     { constraint := o.constraint, name := o.name, ref := none }
   let clobbers := clobbered.map (x86GprName · .w64)
-  let block ← (asmIsaBlock "x86_64" template (outputs.map asOperand).toArray
+  let .regs block ← (asmIsaBlock "x86_64" template (outputs.map asOperand).toArray
       (inputs.map asOperand).toArray (outputs.map (·.bits)).toArray (inputs.map (·.bits)).toArray
       clobbers.toArray []).mapError fun e => s!"'{template}': {e.message}"
+    | throw "register probe decoded as a string block"
   unless block.instrs == pre ++ [expected] do
     throw s!"'{template}' decodes to {repr block.instrs}, not {repr (pre ++ [expected])}"
   let expectArg : Src → AsmIsaExpectArg
@@ -373,16 +373,53 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
       | some s => pure s
       | none => throw s!"'{template}': no instruction"
     | .error e => throw s!"'{template}': {e}"
-  pure { form, shape, template, outputs, inputs, clobbers,
+  pure { shape, template, outputs, inputs, clobbers,
          zeroed := zeroed.map (x86GprName · .w32), mnemonic,
          expect := (isaExplicit expected).map expectArg, commutative := stem == "xchg" }
 
-/-- Every instance of every form: the form and the instance, or why it does not decode back. -/
-def asmIsaInstances (forms : List Instr) : List (Instr × Except String AsmIsaInstance) :=
-  forms.flatMap fun form => (asmIsaVariants form).map fun v => (form, asmIsaInstance form v)
+/-- Repeated string instructions use implicit operands and a mandatory size suffix. -/
+def asmStrShape (op : StrOp) (w : Width) : AsmIsaShape :=
+  { stem := if op == .stos then "stos" else "movs", width := w, suffix := true, kinds := [] }
+
+private def stringForms : List (StrOp × Width) :=
+  [StrOp.stos, .movs].flatMap fun op => asmIsaWidths.map fun w => (op, w)
+
+private def stringTemplate (shape : AsmIsaShape) : String :=
+  "rep " ++ shape.stem ++ x86SizeSuffix shape.width
+
+/-- The public ISA table enumerates the same string forms as the backend probes. -/
+def asmIsaStrMnemonics : List String :=
+  stringForms.map fun (op, w) => stringTemplate (asmStrShape op w)
+
+/-- Every operand has a fixed register and is implicit in the template. Decode the probe
+against the corresponding region layout before counting it as evidence. -/
+def asmStrInstance (op : StrOp) (w : Width) : Except String AsmIsaInstance := do
+  let shape := asmStrShape op w
+  let template := stringTemplate shape
+  let regs := if op == .stos then ["rdi", "rcx"] else ["rdi", "rsi", "rcx"]
+  let outputs : List AsmIsaProbeOperand := regs.zipIdx.map fun (r, k) =>
+    { name := s!"o{k}", constraint := "+{" ++ r ++ "}", bits := 64 }
+  let inputs : List AsmIsaProbeOperand := if op == .stos then
+    [{ name := "i2", constraint := "{" ++ x86GprName 0 w ++ "}", bits := w.bits }] else []
+  let len : AsmLen := { operand := regs.length - 1, scale := w.bytes }
+  let regions := (if op == .stos then [] else [{ base := 1, len, access := .read : AsmRegion }]) ++
+    [{ base := 0, len, access := .write }]
+  let operands (os : List AsmIsaProbeOperand) : Array AsmOperand :=
+    os.toArray.map fun o => { name := o.name, constraint := o.constraint, ref := none }
+  let .str b ← (asmIsaBlock "x86_64" template (operands outputs) (operands inputs)
+      (outputs.map (·.bits)).toArray (inputs.map (·.bits)).toArray #["memory"] regions).mapError
+      fun e => e.message | throw "string probe decoded as a register block"
+  unless b.op == op && b.w == w do throw "wrong string operation or width"
+  return {
+    shape, template, outputs, inputs, clobbers := ["memory"], zeroed := [],
+    mnemonic := template, expect := [], commutative := false }
+
+def asmIsaInstances (forms : List Instr) : List (String × Except String AsmIsaInstance) :=
+  (forms.flatMap fun form => (asmIsaVariants form).map fun v => (reprStr form, asmIsaInstance form v)) ++
+    (stringForms.map fun (op, w) => ((asmStrShape op w).key, asmStrInstance op w))
 
 /-- The shapes of the instances: every spelling of every form that decodes. -/
-def asmIsaShapes (instances : List (Instr × Except String AsmIsaInstance)) : List AsmIsaShape :=
+def asmIsaShapes (instances : List (String × Except String AsmIsaInstance)) : List AsmIsaShape :=
   (instances.filterMap fun (_, i) => i.toOption.map (·.shape)).eraseDups
 
 /-! ## The table -/
@@ -443,6 +480,8 @@ to 0.17.1 give the same result).
   missing below. It refuses a memory operand without the size suffix and the feature
   instructions on a CPU without the feature (no `lacks` row). -/
 def asmBackendTable : List AsmBackendRow := [
+  { backend := "stage2_llvm", mode := .has, stems := ["stos", "movs"], suffix := [true], kinds := [[]] },
+  { backend := "stage2_x86_64", mode := .has, stems := ["stos", "movs"], suffix := [true], kinds := [[]] },
   { backend := "stage2_llvm", mode := .has,
     stems := ["inc", "dec", "neg", "not", "div"], kinds := [[.clob]] },
   { backend := "stage2_llvm", mode := .has,
@@ -640,8 +679,11 @@ def asmIsaQualified (version : ZigVersion) (backend : String) (mode : AsmCpuMode
 on the same template and operands) is qualified for the program's backend. `dialect` is `none`
 for a function without a profile: nothing qualifies. -/
 def checkAsmIsaBackend (dialect : Option Dialect) (arch source : String)
-    (outputs inputs : Array AsmOperand) (block : Block) : Except String Unit := do
-  for (s, n) in (← asmIsaShapesOf arch source outputs inputs block).zipIdx do
+    (outputs inputs : Array AsmOperand) (block : IsaBlock) : Except String Unit := do
+  let shapes ← match block with
+    | .regs b => asmIsaShapesOf arch source outputs inputs b
+    | .str b => pure [asmStrShape b.op b.w]
+  for (s, n) in shapes.zipIdx do
     let (version, backend, mode) := match dialect with
       | some d => (some d.version, d.backend, asmCpuMode d.features s.stem)
       | none => (none, "unknown", .lacks)
