@@ -608,11 +608,13 @@ jobs:
           sudo apt-get update -qq
           if [ '${{ matrix.part }}' = inputs ]; then
             sudo apt-get install --no-install-recommends -y -qq ripgrep
-          elif [ '${{ matrix.part }}' = native ] && [ '${{ matrix.zig }}' = 0.16.0 ]; then
-            # The pointer-width shared-memory control disassembles both wasm32 modules.
-            sudo apt-get install --no-install-recommends -y -qq qemu-user-static wabt
           else
-            sudo apt-get install --no-install-recommends -y -qq qemu-user-static
+            packages=(qemu-user-static)
+            # The pointer-width shared-memory control disassembles both wasm32 modules.
+            case '${{ matrix.part }}/${{ matrix.zig }}' in
+              native/0.16.0|lean/0.17.1) packages+=(wabt) ;;
+            esac
+            sudo apt-get install --no-install-recommends -y -qq "${packages[@]}"
           fi
 
       # docs/ci.md#1-input-hash-result-reuse: on a pull request or in the merge queue, a part
