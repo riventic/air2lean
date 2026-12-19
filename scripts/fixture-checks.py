@@ -107,6 +107,7 @@ CR = _load('air2lean_ci_reuse', 'scripts/ci-reuse.py')
 TM = CR.TM
 CAS = _load('air2lean_cas', 'scripts/cas.py')
 GUARD = _load('air2lean_build_guard', 'scripts/build-guard.py')
+DEPS = _load('air2lean_lean_deps', 'scripts/lean-deps.py')
 PEAKS = _load('air2lean_lean_peaks', 'scripts/lean-peaks.py')
 
 WS, TMP = '@WORKSPACE@', '@RUNNER_TEMP@'  # placeholders for the unit's scratch paths
@@ -525,6 +526,43 @@ def needs_invgen(units):
     return False
 
 
+def root_build_targets(units):
+    """Prepare literal dependencies even for standalone checks. Dynamic builds remain
+    covered by the shared output check. Never evaluate shell expressions from a unit."""
+    targets, sources = set(), set()
+    roadmap = ROOT / 'tests/roadmap'
+    libraries = DEPS.lib_roots()
+    command = re.compile(r'\s*(lake\s+build|(?:python3\s+(?:-B\s+)?)?(?:scripts/)?'
+                         r'(?:fixtures\.py\s+build|lean-deps\.py\s+--build))\s+([^;&|)#]+)')
+
+    def include(text):
+        for line in text.replace('\\\n', ' ').splitlines():
+            match = command.match(line)
+            if not match:
+                continue
+            for name in match[2].split():
+                if name in ('-q', '--quiet', '--verbose'):
+                    continue
+                if 'lean-deps.py' in match[1]:
+                    path = ROOT / name
+                    if path.is_relative_to(roadmap) and path.exists() and path.resolve() == path:
+                        sources.add(str(path))
+                elif not DEPS.MODULE_NAME.fullmatch(name):
+                    break
+                elif name.split('.')[0] in libraries or (name == 'air2lean' and match[1].startswith('lake')):
+                    targets.add(name)
+
+    for unit in units:
+        include(unit.get('run', ''))
+        for check in unit['checks']:
+            path = ROOT / check
+            if path.is_relative_to(roadmap) and path.is_file() and path.resolve() == path:
+                include(path.read_text(encoding='utf-8'))
+    if sources:
+        targets.update(DEPS.repo_modules(DEPS.lean_files(sorted(sources))))
+    return sorted(targets)
+
+
 def focused_libraries(units, package=None):
     """Return library names, () for the whole package, or None for standalone checks."""
     package = (package or ROOT / 'tests/roadmap').resolve()
@@ -603,6 +641,9 @@ def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     at a time. Returns the failure, or None."""
     try:
         with open(log, 'wb') as out:
+            roots = root_build_targets(units)
+            if roots and shared_build(['lake', 'build', *roots], build_threads, out):
+                return 'root dependencies: build failed (log %s)%s' % (log, log_tail(log))
             # Standalone checks still need the extractor and the shared output checks.
             status = 0 if targets is None else build_package(build_threads, targets, out=out)
             if not status and needs_invgen(units):
