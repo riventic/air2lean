@@ -135,7 +135,7 @@ name = "Air2Lean"
 # one names the same `needs`, so both builds of it have one trace.
 [[lean_lib]]
 name = "Air2LeanEntry"
-roots = ["Air2Lean.Main", "Air2Lean.InvGenMain"]
+roots = ["Air2Lean.Main", "Air2Lean.InvGenMain", "Air2Lean.RuntimeRevision"]
 needs = ["Air2LeanRoot", "Air2LeanSources", "ZigLeanRoot", "ZigLeanSources"]
 
 [[input_file]]

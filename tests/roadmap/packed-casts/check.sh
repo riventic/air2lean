@@ -13,6 +13,7 @@
 #   error_items.zig    0.14.1 0.15.2                 (PackedCasts/<version>/ErrorItems.lean, ModelErr.lean)
 #   tuple_fields.zig   0.14.1 0.15.2                 (PackedCasts/<version>/TupleFields.lean, ModelTupleFields.lean)
 #   struct_fields.zig  0.14.1 0.15.2                 (PackedCasts/<version>/StructFields.lean, ModelStructFields.lean)
+#   union_payloads.zig 0.14.1 0.15.2                 (PackedCasts/<version>/UnionPayloads.lean, ModelUnionPayloads.lean)
 #   sentinel_arrays.zig 0.14.1 0.15.2 0.16.0         (PackedCasts/<version>/SentinelArrays.lean, ModelSentinel.lean)
 #   void_casts.zig     0.14.1 0.15.2 0.16.0 0.17.1   (PackedCasts/<version>/VoidCasts.lean, ModelVoid.lean)
 #   void017.zig        0.17.1                        (PackedCasts/<version>/Void017.lean, ModelVoid017.lean)
@@ -28,8 +29,7 @@
 #   reject_lanes.zig   0.14.1 0.15.2                 (rejected: docs/upstream/packed-vector-lane-ptr.md)
 #   reject_sentinel.zig 0.17.1                       (rejected: docs/upstream/bitcast-sentinel-array.md)
 #   reject_items.zig   0.14.1 0.15.2                 (rejected: optional pointers in items or
-#                                                    struct fields; an optional or an error in a
-#                                                    tagged union's payload, at any depth)
+#                                                    struct fields; a comptime tuple field)
 #   reject_errwidth.zig 0.14.1 0.15.2                (rejected: error items with a padded error
 #                                                    integer, `--error-limit 1000`)
 #   reject_ptrfield.zig 0.14.1 0.15.2                (rejected: a pointer field in a packed struct)
@@ -74,6 +74,7 @@ sources=(
   "error_items:ErrorItems:ModelErr:0.15.2 0.14.1"
   "tuple_fields:TupleFields:ModelTupleFields:0.15.2 0.14.1"
   "struct_fields:StructFields:ModelStructFields:0.15.2 0.14.1"
+  "union_payloads:UnionPayloads:ModelUnionPayloads:0.15.2 0.14.1"
   "sentinel_arrays:SentinelArrays:ModelSentinel:0.16.0 0.15.2 0.14.1"
   "void_casts:VoidCasts:ModelVoid:0.17.1 0.16.0 0.15.2 0.14.1"
   "void017:Void017:ModelVoid017:0.17.1"
@@ -232,7 +233,10 @@ for t in V0_14_1 V0_15_2; do
     --declaration "PackedCasts.$t.ModelTupleFields.intToOptFields_badFlag" --declaration "PackedCasts.$t.ModelTupleFields.intToUnionTuples_ok"
     --declaration "PackedCasts.$t.ModelStructFields.instEnc_record" --declaration "PackedCasts.$t.ModelStructFields.instEnc_record_nested"
     --declaration "PackedCasts.$t.ModelStructFields.errStructsToInt_ok"
-    --declaration "PackedCasts.$t.ModelStructFields.intToNestedStructs_ok" --declaration "PackedCasts.$t.ModelStructFields.intToUnionStructItems_other")
+    --declaration "PackedCasts.$t.ModelStructFields.intToNestedStructs_ok" --declaration "PackedCasts.$t.ModelStructFields.intToUnionStructItems_other"
+    --declaration "PackedCasts.$t.ModelUnionPayloads.instEnc_tagged" --declaration "PackedCasts.$t.ModelUnionPayloads.unionErrToInt_ok"
+    --declaration "PackedCasts.$t.ModelUnionPayloads.intToErrUnions_other" --declaration "PackedCasts.$t.ModelUnionPayloads.intToOptUnions_badFlag"
+    --declaration "PackedCasts.$t.ModelUnionPayloads.intToStructErrUnions_ok")
 done
 theorems+=(--declaration PackedCasts.V0_17_1.ModelLogical.intToModes_unnamed)
 for t in V0_14_1 V0_15_2 V0_16_0; do

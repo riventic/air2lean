@@ -3,7 +3,11 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -86,6 +90,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": true,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "heap.PageAllocator.realloc",
@@ -539,7 +545,7 @@
    "ty": 2,
    "callee": {
     "ty": 16,
-    "func": "mem.alignForward__anon_20498",
+    "func": "mem.alignForward__anon_20432",
     "module": "std",
     "instance_key": "589277751031c8f4ead7a1e6141dd8310c62f404a013efbc8b46bca7e601064b",
     "noreturn": false
@@ -605,7 +611,7 @@
    "ty": 2,
    "callee": {
     "ty": 16,
-    "func": "mem.alignForward__anon_20498",
+    "func": "mem.alignForward__anon_20432",
     "module": "std",
     "instance_key": "589277751031c8f4ead7a1e6141dd8310c62f404a013efbc8b46bca7e601064b",
     "noreturn": false

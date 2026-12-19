@@ -82,19 +82,19 @@ def T.setTag_b : T → T
 
 def T.set_b (v : BitVec 8) (_ : T) : T := .b v
 
-instance : Zig.Enc T where
-  size := 4
-  align := 2
-  encode v := match v with
-    | .a x => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .b x => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_a _ _ => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag)]
-    | .undef_b _ _ => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : TTag ← Zig.Enc.decodeAt bs 2
-    match t with
-    | .a => pure (.a (← Zig.Enc.decodeAt bs 0))
-    | .b => pure (.b (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `T`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def T.encArms (d₀ : Zig.Enc (BitVec 16)) (d₁ : Zig.Enc (BitVec 8)) : Zig.Enc.Arms T TTag where
+  parts v := match v with
+    | .a x₀ => [(0, d₀.encode x₀)]
+    | .b x₀ => [(0, d₁.encode x₀)]
+    | .undef_a _ _ => []
+    | .undef_b _ _ => []
+  decode t bs := match t with
+    | .a => do pure (.a (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .b => do pure (.b (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc T :=
+  Zig.Enc.tagged 4 2 2 (inferInstance : Zig.Enc TTag) T.tag (T.encArms (inferInstance : Zig.Enc (BitVec 16)) (inferInstance : Zig.Enc (BitVec 8)))
 
 structure S where
   a : BitVec 16
@@ -148,7 +148,7 @@ inductive unionPayload1Exit where
 
 def unionPayload1 (p0 : BitVec 64) : Zig.Result (BitVec 16) := do
   let e ← ((do
-    let i1 ← Zig.reprCast (Vector (T) 2) (p0 : BitVec 64)
+    let i1 ← (letI : Zig.Enc (Vector (T) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.tagged 4 2 2 (inferInstance : Zig.Enc TTag) T.tag (T.encArms (inferInstance : Zig.Enc (BitVec 16)) (inferInstance : Zig.Enc (BitVec 8)))); Zig.reprCast (Vector (T) 2) (p0 : BitVec 64))
     let i2 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
     let i3 ← pure (T.tag i2)
     match ← ((do
@@ -177,7 +177,7 @@ inductive unionsToIntExit where
 
 def unionsToInt (p0 : Vector (T) 2) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    let i1 ← Zig.reprCast (BitVec 64) (p0 : Vector (T) 2)
+    let i1 ← (letI : Zig.Enc (Vector (T) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.tagged 4 2 2 (inferInstance : Zig.Enc TTag) T.tag (T.encArms (inferInstance : Zig.Enc (BitVec 16)) (inferInstance : Zig.Enc (BitVec 8)))); Zig.reprCast (BitVec 64) (p0 : Vector (T) 2))
     pure (.ret i1)) : Zig.M unionsToIntLocals unionsToIntExit).run' (default : unionsToIntLocals)
   match e with
   | .ret v => pure v

@@ -107,8 +107,9 @@ class RevisionInputs(unittest.TestCase):
         self.config = tomllib.loads((ROOT / 'lakefile.toml').read_text())
         self.used = users()
 
-    def test_the_cli_modules_are_the_users(self):
-        self.assertEqual(self.used, {'Air2Lean.Main': {'Air2Lean', 'ZigLean'},
+    def test_revision_users(self):
+        self.assertEqual(self.used, {'Air2Lean.Main': {'Air2Lean'},
+                                     'Air2Lean.RuntimeRevision': {'ZigLean'},
                                      'Air2Lean.InvGenMain': {'Air2Lean'}})
 
     def test_lakefile_keys_every_user_by_its_sources(self):
@@ -135,7 +136,7 @@ class RevisionInputs(unittest.TestCase):
 
         def drop_runtime(config):  # runtime_revision% reads ZigLean
             config['input_dir'] = [t for t in config['input_dir'] if t['path'] != 'ZigLean']
-        self.assertIn('Air2Lean.Main: library Air2LeanEntry does not depend on the sources of ZigLean',
+        self.assertIn('Air2Lean.RuntimeRevision: library Air2LeanEntry does not depend on the sources of ZigLean',
                       ' '.join(edited(drop_runtime)))
 
         def normalize(config):  # line-ending normalization hides a byte change the revision sees
