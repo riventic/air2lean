@@ -920,10 +920,13 @@ def prepare_tool(root: Path, runner) -> dict:
                             root, 'preparation')
     record = {**context, "library_source_inputs": sources, "olean_sha256": file_sha256(artifact),
               "lake_trace_sha256": file_sha256(lake_trace), "executable_sha256": file_sha256(executable)}
-    record["cache_reused"] = bool(valid and all(cached.get(key) == record[key] for key in
-                                                ("olean_sha256", "lake_trace_sha256", "executable_sha256")))
-    write_report(manifest, record)
-    return {**record, "caller_lean_path": caller_path}
+    # A hit describes this invocation. Persisting it changes the fixture input
+    # snapshot on the first warm run even when every verified byte is identical.
+    reused = valid and all(cached.get(key) == record[key] for key in
+                           ("olean_sha256", "lake_trace_sha256", "executable_sha256"))
+    if cached != record:
+        write_report(manifest, record)
+    return {**record, "cache_reused": reused, "caller_lean_path": caller_path}
 
 
 def framework_runtime_types() -> tuple[str, ...]:
