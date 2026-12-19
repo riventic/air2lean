@@ -7,7 +7,8 @@ derives the premises from them per theorem; proof receipts and scripts/claims.py
 audited theorem (`caller_obligations`). It also reads the translator's metadata of a generated
 module (`generated_module`: namespace and model bindings), from which scripts/assumptions.py
 classifies generated axioms and opaques by premise. Kept small and dependency-free: the
-proof-receipt suite runs under a 32 MiB budget.
+proof-receipt suite runs under a memory budget (tests/roadmap/proof-receipts/rss_budget.py
+`GROWTH_BUDGET`, 40 MiB).
 """
 from __future__ import annotations
 

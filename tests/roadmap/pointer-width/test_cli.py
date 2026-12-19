@@ -8,6 +8,7 @@ operations which are not width-parameterized are rejected with a reason. Never b
 or runs a compiler.
 """
 import copy
+import importlib.util
 import json
 import re
 from pathlib import Path
@@ -18,8 +19,9 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 TARGETS = ("wasm32-freestanding", "wasm32-wasi", "x86_64-linux")
 # The AIR directories of pointer_width.zig and reject.zig per exported Zig version (0.16.0 by
-# check.sh --export, 0.17.1 by exports.json).
-POINTER_WIDTH = {"0.16.0": "{target}", "0.17.1": "pointer_width/{target}"}
+# check.sh --export, the others by exports.json).
+POINTER_WIDTH = {"0.16.0": "{target}",
+                 **{v: "pointer_width/{target}" for v in ("0.17.1", "0.15.2", "0.14.1")}}
 REJECT = {"0.16.0": "wasm32-reject", "0.17.1": "reject/wasm32-freestanding"}
 
 
@@ -27,17 +29,18 @@ def load(target, version="0.16.0"):
     return {p.name: json.loads(p.read_text()) for p in sorted((HERE / "air" / version / target).glob("*.json"))}
 
 
-def run(binary, documents, error=None, prefix="pointer_width."):
+def run(binary, documents, error=None, prefix="pointer_width.", extra=()):
     with tempfile.TemporaryDirectory(prefix="air2lean-pointer-width-") as directory:
         directory = Path(directory)
         air = directory / "air"
         air.mkdir()
         for name, doc in documents.items():
-            (air / name).write_text(json.dumps(doc))
+            # A sidecar (`error-table.air2lean`) is text; an AIR document is JSON.
+            (air / name).write_text(doc if isinstance(doc, str) else json.dumps(doc))
         out = directory / "out.lean"
         out.write_text("sentinel\n")
         result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", "PW",
-                                 "--prefix", prefix], text=True, capture_output=True, check=False)
+                                 "--prefix", prefix, *extra], text=True, capture_output=True, check=False)
         if error is not None:
             assert result.returncode != 0, (error, result.stdout)
             assert error in result.stderr, (error, result.stderr)
@@ -106,7 +109,11 @@ def main():
     for version in sorted(p.name for p in (HERE / "air").iterdir() if (p / "names").is_dir()):
         for target in TARGETS:
             wasm = target.startswith("wasm32")
-            text = run(binary, load(f"names/{target}", version), prefix="names.")
+            docs = load(f"names/{target}", version)
+            # Zig 0.14.1's `@errorName` needs the compilation's error table (its bound on the codes).
+            table = HERE / "air" / version / "names" / target / "error-table.air2lean"
+            with_table = {**docs, table.name: table.read_text()} if table.exists() else docs
+            text = run(binary, with_table, prefix="names.")
             slice_ty = "Zig.Slice32" if wasm else "Zig.Slice"
             for term in (f"def Color.tagName (e : Color) : Zig.Result {slice_ty} :=",
                          f"def Level.tagName (e : Level) : Zig.Result {slice_ty} :=",
@@ -115,6 +122,12 @@ def main():
             if wasm:
                 assert not re.search(r"\bZig\.Slice\b", text), (version, target)
             checks += 1
+            # Without the error table, 0.14.1's `@errorName` (which reads out of bounds for a code
+            # of 2^15 or more) is rejected, not translated unbounded.
+            if version == "0.14.1":
+                run(binary, docs, prefix="names.",
+                    error="`@errorName` is rejected for Zig 0.14.1: it reads out of bounds")
+                checks += 1
 
     # The C integer types (c_ints.zig, every exported version): `c_long`, `c_ulong` and `isize`
     # take the profile's pointer width, the fixed-width C types keep theirs on every target, and
@@ -149,17 +162,173 @@ def main():
             run(binary, bad, error="the memory model gives type", prefix="c_ints.")
             checks += 1
 
-    # Real wasm32 exports of operations that stay 64-bit only (`reject.zig`), every version.
+    # `extern` struct and union layouts (layouts.zig, every exported version and target): the
+    # compiler's layouts pass the C layout rule, also with explicit field alignments, and a
+    # changed type table does not: fields out of declaration order, a size that is not the
+    # rounded-up end, an alignment that is no power of two, and a field type whose model layout
+    # is not the exporter's although the function never loads that field.
+    def named(doc, name):
+        return next(t for t in doc["types"] if t.get("name") == name)
+
+    def swap(doc):
+        fields = named(doc, "layouts.Plain")["fields"]
+        fields[1]["offset"], fields[2]["offset"] = fields[2]["offset"], fields[1]["offset"]
+
+    def grow(name):
+        def change(doc):
+            entry = named(doc, name)
+            entry["abi_size"] += entry["abi_align"]
+        return change
+
+    def odd_align(doc):
+        named(doc, "layouts.Under")["abi_align"] = 3
+
+    def unloaded_field(doc):
+        # `n: c_long` of `Plain`: `plainT` loads only `t`.
+        entry = doc["types"][named(doc, "layouts.Plain")["fields"][2]["ty"]]
+        entry["abi_align"] //= 2
+
+    not_c = "is not a C layout: "
+    layout_cases = [
+        ("layouts.plainN.json", swap, "`extern` struct 'layouts.Plain' " + not_c + "a field at offset"),
+        ("layouts.plainN.json", grow("layouts.Plain"), "`extern` struct 'layouts.Plain' " + not_c + "its size"),
+        ("layouts.underC.json", odd_align, "`extern` struct 'layouts.Under' " + not_c + "its alignment 3"),
+        ("layouts.eitherB.json", grow("layouts.Either"), "`extern` union 'layouts.Either' " + not_c + "its size"),
+        ("layouts.plainT.json", unloaded_field, ", a field of struct 'layouts.Plain', size"),
+    ]
+    for version in sorted(p.name for p in (HERE / "air").iterdir() if (p / "layouts").is_dir()):
+        for target in TARGETS:
+            if not (HERE / "air" / version / "layouts" / target).is_dir():
+                continue
+            docs = load(f"layouts/{target}", version)
+            run(binary, docs, prefix="layouts.")
+            checks += 1
+            for name, change, error in layout_cases:
+                bad = one(docs, name)
+                change(bad[name])
+                run(binary, bad, error=error, prefix="layouts.")
+                checks += 1
+
+    # Real wasm32 exports of operations that stay 64-bit only (`reject.zig`), every version; its
+    # integer atomic load is the control that is admitted at 32 bits.
     for version, directory in REJECT.items():
         rejects = load(directory, version)
         for name, error in [
-            ("reject.atomicRead.json", "an atomic op is outside the 32-bit pointer model"),
+            ("reject.atomicPtrRead.json", "an atomic op on a pointer is outside the 32-bit pointer model"),
+            ("reject.asmBarrier.json", "inline assembly is outside the 32-bit pointer model"),
             ("reject.copyOf.json", "is outside the 32-bit pointer model (only create, alloc"),
         ]:
-            run(binary, one(rejects, name), error=error)
+            run(binary, one(rejects, name), error=error, prefix="reject.")
+            checks += 1
+        control = run(binary, one(rejects, "reject.atomicRead.json"), prefix="reject.")
+        assert "Zig.atomicLoadC (n := 32) Zig.AtomicOrder.seqCst 4 p0" in control, control
+        checks += 1
+
+    # atomics.zig at 32 bits: an atomic op wider than wasm32's 32-bit atomics (`Target.atomicBits`;
+    # Zig itself rejects one) and a `cmpxchg` on a padded representation (`u24`) are rejected.
+    for version in ["0.17.1", "0.14.1"]:
+        atomics = load("atomics/wasm32-wasi", version)
+        for name, change, error in [
+            ("atomics.usizeAdd.json", dict(bits=64, abi_size=8, abi_align=8),
+             "64-bit integer representation is outside the wasm32-wasi model"),
+            ("atomics.usizeCas.json", dict(bits=24), "a 24-bit integer representation with padding bits"),
+        ]:
+            changed = one(atomics, name)
+            # Every `usize` (`u32`) of the function gets the changed width.
+            for ty in changed[name]["types"]:
+                if ty.get("k") == "int" and ty.get("bits") == 32 and not ty.get("signed"):
+                    ty.update(change)
+            run(binary, changed, error=error, prefix="atomics.")
             checks += 1
 
+    # cptrs.zig at 32 bits: `@ptrFromInt` to `?*T` takes the profile's `usize`; the same export
+    # with a 64-bit integer (the 64-bit profile's `usize`) is rejected.
+    for version in ["0.17.1", "0.14.1"]:
+        name = "cptrs.cFromOptional.json"
+        changed = one(load("cptrs/wasm32-freestanding", version), name)
+        for ty in changed[name]["types"]:
+            if ty.get("k") == "int" and ty.get("bits") == 32 and not ty.get("signed"):
+                ty.update(bits=64, abi_size=8, abi_align=8)
+        run(binary, changed, error="a bitcast between an optional pointer (`?*T`) and another type",
+            prefix="cptrs.")
+        checks += 1
+
+    # vectors.zig at 32 bits: only the LLVM backend's lane layout is observed (the self-hosted
+    # wasm backend keeps lanes at their ABI stride and a `bool` lane in a byte), so a vector in
+    # memory under another backend is rejected.
+    for version in ["0.17.1", "0.14.1"]:
+        vectors = load("vectors/wasm32-wasi", version)
+        for name in ["vectors.u9Image.json", "vectors.u24Load.json", "vectors.u8x3Pair.json"]:
+            changed = one(vectors, name)
+            changed[name]["profile"]["backend"] = "stage2_wasm"
+            run(binary, changed, error="a vector in memory on a 32-bit profile needs the LLVM backend",
+                prefix="vectors.", extra=["--allow-unqualified-build-mode"])
+            checks += 1
+    # vectors_f80.zig: `@Vector(2, f80)` in memory on wasm32 is the 64-bit model's bit-packed
+    # layout in 0.16.0 and 0.15.2 (admitted); 0.17.1 aligns it to 8 and 0.14.1 a scalar `f80` to 8
+    # (both rejected by the layout comparison).
+    for version, error in [("0.17.1", "size 32 and alignment 32, the compiler 32 and 8"),
+                           ("0.16.0", None), ("0.15.2", None),
+                           ("0.14.1", "size 16 and alignment 16, the compiler 16 and 8")]:
+        run(binary, load("vectors_f80/wasm32-wasi", version), error=error, prefix="vectors_f80.")
+        checks += 1
+    checks += check_f80(binary)
+
     print(f"pointer-width CLI checks passed ({checks})")
+
+
+F80_OP = "an `f80` operation other than `@bitCast`, `-x` and `@abs`"
+F80_LAYOUT = "size 16 and alignment 16, the compiler 16 and 8"
+
+
+def big_endian_cli():
+    """tests/roadmap/big-endian/test_cli.py, for its `f80_op_variants`."""
+    path = HERE.parent / "big-endian" / "test_cli.py"
+    spec = importlib.util.spec_from_file_location("big_endian_test_cli", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+F80_UNMODELLED = ("wasm32-freestanding", "wasm32-wasi", "x86_64-linux-soft_float")
+
+
+def check_f80(binary):
+    """`f80` where its lowering is not modelled (`Dialect.f80Arith`;
+    docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md): wasm32, and x86_64
+    with the CPU feature `soft_float` (LLVM calls `__ltxf2`, `__divxf3`). Their arithmetic is
+    compiler_rt soft float, which the reference (x87) rules do not state: the real exports of
+    `f80_ops.zig`'s `lt`, `div` and `narrow` (`f128` to `f80`) are rejected there at every version
+    and translated on x86_64-linux, and `negBits` (sign-bit ops) and `widen` (`f64` to `f80`,
+    exact) are translated everywhere; every other float op family made of `negBits`' `-x` is
+    rejected. An `f80` in memory on wasm32 (`big-endian/f80.zig`, whose test passes natively under
+    Node's WASI at every version) is admitted where the compiler lays it out as the model does
+    (16 bytes, alignment 16: Zig 0.16.0 and 0.15.2) and rejected by the layout comparison where it
+    aligns it to 8 (0.17.1, 0.14.1)."""
+    variants = big_endian_cli().f80_op_variants
+    checks = 0
+    for version in ("0.17.1", "0.16.0", "0.15.2", "0.14.1"):
+        native = load("f80_ops/x86_64-linux", version)
+        text = run(binary, native, prefix="f80_ops.")
+        assert "Zig.Float.lt" in text and "Zig.Float.div" in text, version
+        checks += 1
+        for target in F80_UNMODELLED:
+            docs = load(f"f80_ops/{target}", version)
+            profile = docs["f80_ops.lt.json"]["profile"]
+            assert profile["target_triple"].startswith(target.split("-soft_float")[0]), (version, target)
+            assert ("soft_float" in profile["features"]) == target.endswith("soft_float"), (version, target)
+            of = one(docs, "f80_ops.of.json")  # the callee that builds each `f80` (sign-bit ops only)
+            cases = [(one(docs, f"f80_ops.{name}.json"), F80_OP) for name in ("lt", "div", "narrow")]
+            cases += [(one(docs, f"f80_ops.{name}.json"), None) for name in ("negBits", "widen")]
+            cases += [(bad, F80_OP) for bad in variants(docs, "f80_ops.negBits.json")]
+            for doc, error in cases:
+                run(binary, {**doc, **of}, error=error, prefix="f80_ops.")
+                checks += 1
+            if target.startswith("wasm32"):
+                error = None if version in ("0.16.0", "0.15.2") else F80_LAYOUT
+                run(binary, load(f"f80_memory/{target}", version), error=error, prefix="f80.")
+                checks += 1
+    return checks
 
 
 if __name__ == "__main__":

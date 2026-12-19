@@ -138,7 +138,9 @@ for i, name in enumerate(names):
   for suffix, key, value in [('target','target_triple','aarch64-macos-none'),('cpu','cpu','haswell'),
                             ('mode','build_mode','Debug'),('tracing','error_tracing',True)]:
    if mode=='profile-'+suffix: data['profile'][key]=value
-  if mode=='profile-target': data['profile']['abi']='none'
+  # A whole aarch64-macos profile (scripts/normalize-generated.py REQUIRED_FEATURES), so that it
+  # is this fixture's own gate that rejects the target.
+  if mode=='profile-target': data['profile'].update(abi='none', features=['fp_armv8'])
  (Path(os.environ['ZIG_AIR_JSON_DIR'])/(str(i)+'.json')).write_text(json.dumps(data))
 """)
         self.tool.chmod(0o755)

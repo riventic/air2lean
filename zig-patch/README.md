@@ -9,10 +9,13 @@ schema in `docs/air-json.md`, for the Lean 4 translator to read.
   the version differences (comptime branches on `builtin.zig_version`).
 - `<version>/hook.patch`: the one-line call in `src/Zcu/PerThread.zig`, after the
   function body is analysed, and one `src/Sema.zig` change: with runtime safety off, `zirForLen`
-  still compares the `for` operand lengths and lowers a mismatch to `if (!ok) unreachable`
-  (`air2leanUncheckedIb`), since that illegal behaviour otherwise leaves no trace in the AIR. The
-  exporter then writes `"unchecked_ib": ["for_len"]` (`docs/air-json.md`). This is the only
-  change to what the compiler analyses: a backend may take the `unreachable` as an assumption,
+  still compares the `for` operand lengths, `zirMemcpy` the two lengths of a
+  `@memcpy`/`@memmove`, and `analyzeSlice` a comptime-length slicing's end, sentinel and C
+  pointer, and each lowers a failure to `if (!ok) unreachable` (`air2leanUncheckedIb`), since
+  that illegal behaviour otherwise leaves no trace in the AIR. The exporter then writes
+  `"unchecked_ib": ["for_len", "copy_len", "slice_end", "slice_sentinel", "slice_nonnull"]`
+  (`docs/air-json.md`). This is the
+  only change to what the compiler analyses: a backend may take the `unreachable` as an assumption,
   which the illegal behaviour already permits. The only per-version file of the exporter.
 - `<version>/TAGS.md`: that version's AIR differences from the other versions.
 
@@ -37,6 +40,10 @@ from the exact comptime sentinel in the result pointer type. `allocSentinel(u8, 
 requires this field; sentinel presence alone cannot supply the stored byte. Initial
 source/native qualification is restricted to Zig 0.16.0 (0.17.1 exports the field but is not
 qualified yet). Existing 0.14.1/0.15.2 exports retain their prior sentinel-presence metadata.
+
+Every version's array types with an integer, float, `bool`, enum, error-set or `null` sentinel
+(`[N:s]T`) export `sentinel_value`, the constant `s` as a `Ref`: the item after the `N` items,
+which `aggregate_init` and an array `splat` do not pass. A pointer sentinel has none.
 
 ## Env vars
 - `ZIG_AIR_JSON_DIR` — output directory. Unset disables the exporter.

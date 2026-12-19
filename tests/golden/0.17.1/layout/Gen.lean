@@ -10,24 +10,116 @@ structure Word where
 
 def Word.get_int (u : Word) : Zig.Result (BitVec 32) := Zig.Raw.get (BitVec 32) u.bytes
 
-def Word.modify_int (g : BitVec 32 → BitVec 32) (u : Word) : Word :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 32) u.bytes)))⟩
+def Word.set_int (v : BitVec 32) (u : Word) : Word :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def Word.get_half (u : Word) : Zig.Result (BitVec 16) := Zig.Raw.get (BitVec 16) u.bytes
 
-def Word.modify_half (g : BitVec 16 → BitVec 16) (u : Word) : Word :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 16) u.bytes)))⟩
+def Word.set_half (v : BitVec 16) (u : Word) : Word :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def Word.get_bytes (u : Word) : Zig.Result (Vector (BitVec 8) 4) := Zig.Raw.get (Vector (BitVec 8) 4) u.bytes
 
-def Word.modify_bytes (g : Vector (BitVec 8) 4 → Vector (BitVec 8) 4) (u : Word) : Word :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Vector (BitVec 8) 4) u.bytes)))⟩
+def Word.set_bytes (v : Vector (BitVec 8) 4) (u : Word) : Word :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 instance : Zig.Enc Word where
   size := 4
   align := 4
   encode v := v.bytes.toArray
   decode bs := pure ⟨Zig.Raw.ofArray 4 bs⟩
+
+inductive TaggedTag where
+  | byte
+  | pair
+  deriving Repr, Inhabited, DecidableEq
+
+def TaggedTag.toBits : TaggedTag → BitVec 32
+  | .byte => (0 : BitVec 32)
+  | .pair => (1 : BitVec 32)
+
+def TaggedTag.tags : Zig.TagTree TaggedTag :=
+  (.node (.node .nil 0 .byte .nil) 1 .pair .nil)
+
+def TaggedTag.ofInt? (v : Int) : Option TaggedTag := Zig.TagTree.find? TaggedTag.tags v
+
+def TaggedTag.isNamed (_ : TaggedTag) : Bool := true
+
+instance : Zig.Packed TaggedTag 32 where
+  toBits := TaggedTag.toBits
+  ofBits b := (TaggedTag.ofInt? (Zig.val false b)).getD default
+  valid b := (TaggedTag.ofInt? (Zig.val false b)).isSome
+
+instance : Zig.Enc TaggedTag where
+  size := 4
+  align := 4
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 32 ← Zig.Enc.decode bs
+    match TaggedTag.ofInt? (Zig.val false b) with
+    | some v => pure v
+    | none => throw .illegal
+
+inductive Tagged where
+  | byte (v : BitVec 8)
+  | pair (v : Vector (BitVec 8) 2)
+  | undef_byte (v : BitVec 8) (written : List String)
+  | undef_pair (v : Vector (BitVec 8) 2) (written : List String)
+  deriving Repr, Inhabited, DecidableEq
+
+def Tagged.tag : Tagged → TaggedTag
+  | .byte _ => .byte
+  | .undef_byte _ _ => .byte
+  | .pair _ => .pair
+  | .undef_pair _ _ => .pair
+
+def Tagged.get_byte : Tagged → Zig.Result (BitVec 8)
+  | .byte v => pure v
+  | .undef_byte _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Tagged.modify_byte (g : BitVec 8 → BitVec 8) : Tagged → Tagged
+  | .byte v => .byte (g v)
+  | .undef_byte v w => .undef_byte (g v) w
+  | _ => .undef_byte (g default) []
+
+def Tagged.setTag_byte : Tagged → Tagged
+  | .byte v => .byte v
+  | .undef_byte v w => .undef_byte v w
+  | _ => .undef_byte default []
+
+def Tagged.set_byte (v : BitVec 8) (_ : Tagged) : Tagged := .byte v
+
+def Tagged.get_pair : Tagged → Zig.Result (Vector (BitVec 8) 2)
+  | .pair v => pure v
+  | .undef_pair _ _ => throw .unspecified
+  | _ => throw .illegal
+
+def Tagged.modify_pair (g : Vector (BitVec 8) 2 → Vector (BitVec 8) 2) : Tagged → Tagged
+  | .pair v => .pair (g v)
+  | .undef_pair v w => .undef_pair (g v) w
+  | _ => .undef_pair (g default) []
+
+def Tagged.setTag_pair : Tagged → Tagged
+  | .pair v => .pair v
+  | .undef_pair v w => .undef_pair v w
+  | _ => .undef_pair default []
+
+def Tagged.set_pair (v : Vector (BitVec 8) 2) (_ : Tagged) : Tagged := .pair v
+
+/-- The arms of `Tagged`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Tagged.encArms (d₀ : Zig.Enc (BitVec 8)) (d₁ : Zig.Enc (Vector (BitVec 8) 2)) : Zig.Enc.Arms Tagged TaggedTag where
+  parts v := match v with
+    | .byte x₀ => [(4, d₀.encode x₀)]
+    | .pair x₀ => [(4, d₁.encode x₀)]
+    | .undef_byte _ _ => []
+    | .undef_pair _ _ => []
+  decode t bs := match t with
+    | .byte => do pure (.byte (← @Zig.Enc.decodeAt _ d₀ bs 4))
+    | .pair => do pure (.pair (← @Zig.Enc.decodeAt _ d₁ bs 4))
+
+instance : Zig.Enc Tagged :=
+  Zig.Enc.tagged 8 4 0 (inferInstance : Zig.Enc TaggedTag) Tagged.tag (Tagged.encArms (inferInstance : Zig.Enc (BitVec 8)) (inferInstance : Zig.Enc (Vector (BitVec 8) 2)))
 
 inductive ShapeTag where
   | circle
@@ -40,8 +132,10 @@ def ShapeTag.toBits : ShapeTag → BitVec 2
   | .rect => (1 : BitVec 2)
   | .none => (2 : BitVec 2)
 
-def ShapeTag.ofInt? (v : Int) : Option ShapeTag :=
-  if v = 0 then Option.some .circle else if v = 1 then Option.some .rect else if v = 2 then Option.some .none else Option.none
+def ShapeTag.tags : Zig.TagTree ShapeTag :=
+  (.node (.node .nil 0 .circle .nil) 1 .rect (.node .nil 2 .none .nil))
+
+def ShapeTag.ofInt? (v : Int) : Option ShapeTag := Zig.TagTree.find? ShapeTag.tags v
 
 def ShapeTag.isNamed (_ : ShapeTag) : Bool := true
 
@@ -137,21 +231,21 @@ def Shape.setTag_none : Shape → Shape
   | .none => .none
   | _ => .none
 
-instance : Zig.Enc Shape where
-  size := 8
-  align := 4
-  encode v := match v with
-    | .circle x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .rect x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .none => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-    | .undef_circle _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-    | .undef_rect _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : ShapeTag ← Zig.Enc.decodeAt bs 4
-    match t with
-    | .circle => pure (.circle (← Zig.Enc.decodeAt bs 0))
-    | .rect => pure (.rect (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `Shape`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Shape.encArms (d₀ : Zig.Enc (BitVec 32)) (d₁ : Zig.Enc (Rect)) : Zig.Enc.Arms Shape ShapeTag where
+  parts v := match v with
+    | .circle x₀ => [(0, d₀.encode x₀)]
+    | .rect x₀ => [(0, d₁.encode x₀)]
+    | .none => []
+    | .undef_circle _ _ => []
+    | .undef_rect _ _ => []
+  decode t bs := match t with
+    | .circle => do pure (.circle (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .rect => do pure (.rect (← @Zig.Enc.decodeAt _ d₁ bs 0))
     | .none => pure .none
+
+instance : Zig.Enc Shape :=
+  Zig.Enc.tagged 8 4 4 (inferInstance : Zig.Enc ShapeTag) Shape.tag (Shape.encArms (inferInstance : Zig.Enc (BitVec 32)) (inferInstance : Zig.Enc (Rect)))
 
 structure Flags where
   ready : Bool
@@ -178,18 +272,18 @@ structure Reg where
 
 def Reg.get_raw (u : Reg) : Zig.Result (BitVec 8) := Zig.PackedU.get (BitVec 8) u.bytes
 
-def Reg.modify_raw (g : BitVec 8 → BitVec 8) (u : Reg) : Reg :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 8) u.bytes)))⟩
+def Reg.set_raw (v : BitVec 8) (u : Reg) : Reg :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def Reg.get_signed (u : Reg) : Zig.Result (BitVec 8) := Zig.PackedU.get (BitVec 8) u.bytes
 
-def Reg.modify_signed (g : BitVec 8 → BitVec 8) (u : Reg) : Reg :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 8) u.bytes)))⟩
+def Reg.set_signed (v : BitVec 8) (u : Reg) : Reg :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def Reg.get_flags (u : Reg) : Zig.Result (Flags) := Zig.PackedU.get (Flags) u.bytes
 
-def Reg.modify_flags (g : Flags → Flags) (u : Reg) : Reg :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Flags) u.bytes)))⟩
+def Reg.set_flags (v : Flags) (u : Reg) : Reg :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed Reg 8 where
   toBits u := Zig.PackedU.bitsOf 8 u.bytes.toArray
@@ -201,6 +295,11 @@ instance : Zig.Enc Reg where
   align := 1
   encode v := v.bytes.toArray
   decode bs := pure ⟨Zig.Raw.ofArray 1 bs⟩
+
+structure Rec where
+  a : BitVec 32
+  b : BitVec 8
+  deriving Repr, Inhabited, DecidableEq
 
 structure Point where
   x : BitVec 32
@@ -230,6 +329,40 @@ instance : Zig.Enc Pair where
     let b : BitVec 6 ← Zig.Enc.decode bs
     Zig.Packed.ofBits? b
 
+structure Inner where
+  a : BitVec 4
+  b : BitVec 8
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Packed Inner 12 where
+  toBits v := ((Zig.Packed.toBits v.a).setWidth 12 <<< 0) ||| ((Zig.Packed.toBits v.b).setWidth 12 <<< 4)
+  ofBits b := { a := Zig.Packed.get b 0, b := Zig.Packed.get b 4 }
+
+instance : Zig.Enc Inner where
+  size := 2
+  align := 2
+  encode v := Zig.Enc.encode (Zig.Packed.toBits v)
+  decode bs := do
+    let b : BitVec 12 ← Zig.Enc.decode bs
+    Zig.Packed.ofBits? b
+
+structure Outer where
+  lo : BitVec 4
+  mid : Inner
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Packed Outer 16 where
+  toBits v := ((Zig.Packed.toBits v.lo).setWidth 16 <<< 0) ||| ((Zig.Packed.toBits v.mid).setWidth 16 <<< 4)
+  ofBits b := { lo := Zig.Packed.get b 0, mid := Zig.Packed.get b 4 }
+
+instance : Zig.Enc Outer where
+  size := 2
+  align := 2
+  encode v := Zig.Enc.encode (Zig.Packed.toBits v)
+  decode bs := do
+    let b : BitVec 16 ← Zig.Enc.decode bs
+    Zig.Packed.ofBits? b
+
 inductive NumTag where
   | int
   | small
@@ -239,8 +372,10 @@ def NumTag.toBits : NumTag → BitVec 1
   | .int => (0 : BitVec 1)
   | .small => (1 : BitVec 1)
 
-def NumTag.ofInt? (v : Int) : Option NumTag :=
-  if v = 0 then Option.some .int else if v = 1 then Option.some .small else Option.none
+def NumTag.tags : Zig.TagTree NumTag :=
+  (.node (.node .nil 0 .int .nil) 1 .small .nil)
+
+def NumTag.ofInt? (v : Int) : Option NumTag := Zig.TagTree.find? NumTag.tags v
 
 def NumTag.isNamed (_ : NumTag) : Bool := true
 
@@ -306,19 +441,19 @@ def Num.setTag_small : Num → Num
 
 def Num.set_small (v : BitVec 8) (_ : Num) : Num := .small v
 
-instance : Zig.Enc Num where
-  size := 8
-  align := 4
-  encode v := match v with
-    | .int x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .small x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_int _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-    | .undef_small _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : NumTag ← Zig.Enc.decodeAt bs 4
-    match t with
-    | .int => pure (.int (← Zig.Enc.decodeAt bs 0))
-    | .small => pure (.small (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `Num`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Num.encArms (d₀ : Zig.Enc (BitVec 32)) (d₁ : Zig.Enc (BitVec 8)) : Zig.Enc.Arms Num NumTag where
+  parts v := match v with
+    | .int x₀ => [(0, d₀.encode x₀)]
+    | .small x₀ => [(0, d₁.encode x₀)]
+    | .undef_int _ _ => []
+    | .undef_small _ _ => []
+  decode t bs := match t with
+    | .int => do pure (.int (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .small => do pure (.small (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc Num :=
+  Zig.Enc.tagged 8 4 4 (inferInstance : Zig.Enc NumTag) Num.tag (Num.encArms (inferInstance : Zig.Enc (BitVec 32)) (inferInstance : Zig.Enc (BitVec 8)))
 
 structure Nib where
   bytes : Vector Zig.Byte 1
@@ -326,13 +461,13 @@ structure Nib where
 
 def Nib.get_lo (u : Nib) : Zig.Result (BitVec 4) := (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little false 4; Zig.PackedU.get (BitVec 4) u.bytes)
 
-def Nib.modify_lo (g : BitVec 4 → BitVec 4) (u : Nib) : Nib :=
-  (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little false 4; ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 4) u.bytes)))⟩)
+def Nib.set_lo (v : BitVec 4) (u : Nib) : Nib :=
+  (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little false 4; ⟨Zig.PackedU.set u.bytes v⟩)
 
 def Nib.get_signed (u : Nib) : Zig.Result (BitVec 4) := (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little true 4; Zig.PackedU.get (BitVec 4) u.bytes)
 
-def Nib.modify_signed (g : BitVec 4 → BitVec 4) (u : Nib) : Nib :=
-  (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little true 4; ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 4) u.bytes)))⟩)
+def Nib.set_signed (v : BitVec 4) (u : Nib) : Nib :=
+  (letI : Zig.Enc (BitVec 4) := Zig.intEncExt .little true 4; ⟨Zig.PackedU.set u.bytes v⟩)
 
 instance : Zig.Packed Nib 4 where
   toBits u := Zig.PackedU.bitsOf 4 u.bytes.toArray
@@ -356,8 +491,10 @@ def Mode.toBits : Mode → BitVec 2
   | .low => (1 : BitVec 2)
   | .high => (2 : BitVec 2)
 
-def Mode.ofInt? (v : Int) : Option Mode :=
-  if v = 0 then Option.some .off else if v = 1 then Option.some .low else if v = 2 then Option.some .high else Option.none
+def Mode.tags : Zig.TagTree Mode :=
+  (.node (.node .nil 0 .off .nil) 1 .low (.node .nil 2 .high .nil))
+
+def Mode.ofInt? (v : Int) : Option Mode := Zig.TagTree.find? Mode.tags v
 
 def Mode.isNamed (_ : Mode) : Bool := true
 
@@ -408,8 +545,8 @@ instance : Zig.Enc Ctl where
     let b : BitVec 8 ← Zig.Enc.decode bs
     Zig.Packed.ofBits? b
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: layout.double
   (#[.undef], 1, .constGlobal),
   -- 1: layout.square
@@ -418,6 +555,9 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   (#[.undef], 1, .constGlobal),
   -- 3: layout.table
   (Zig.Enc.encode ((#v[(10 : BitVec 32), (20 : BitVec 32), (30 : BitVec 32)] : Vector (BitVec 32) 3) : Vector (BitVec 32) 3), 4, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure addrEqLocals where
   deriving Inhabited
@@ -630,6 +770,24 @@ def bump (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
 
 attribute [zig_run] bump
 
+structure bumpB__anon_1ede8521fb2aLocals where
+  deriving Inhabited
+
+inductive bumpB__anon_1ede8521fb2aExit where
+  | ret
+
+def bumpB__anon_1ede8521fb2a (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Unit) := do
+  let e ← ((do
+    let i2 ← pure p0
+    let i3 ← Zig.loadBits (BitVec 8) 2 2 8 i2
+    let i4 ← pure (Zig.addWrap i3 p1)
+    Zig.storeBits (α := BitVec 8) 2 2 8 i2 i4
+    pure .ret) : Zig.MM bumpB__anon_1ede8521fb2aLocals bumpB__anon_1ede8521fb2aExit).run' (default : bumpB__anon_1ede8521fb2aLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] bumpB__anon_1ede8521fb2a
+
 structure digitLocals where
   deriving Inhabited
 
@@ -704,6 +862,26 @@ def bumpDigit (p0 : BitVec 8) : Zig.MemM (BitVec 8) := do
 
 attribute [zig_run] bumpDigit
 
+structure bumpInnerLocals where
+  deriving Inhabited
+
+inductive bumpInnerExit where
+  | ret (v : BitVec 16)
+
+def bumpInner (p0 : Zig.Ptr) (p1 : BitVec 16) (p2 : BitVec 8) : Zig.MemM (BitVec 16) := do
+  let e ← ((do
+    let i3 ← Zig.Packed.ofBits? (α := Outer) p1
+    Zig.store (α := Outer) 2 p0 i3
+    let i5 ← pure p0
+    let _i6 ← Zig.callM (bumpB__anon_1ede8521fb2a i5 p2)
+    let i7 ← Zig.load (Outer) 2 p0
+    let i8 ← pure (Zig.Packed.toBits i7)
+    pure (.ret i8)) : Zig.MM bumpInnerLocals bumpInnerExit).run' (default : bumpInnerLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] bumpInner
+
 structure bumpPairLocals where
   deriving Inhabited
 
@@ -726,6 +904,37 @@ def bumpPair (p0 : Zig.Ptr) (p1 : BitVec 6) : Zig.MemM (BitVec 3) := do
 
 attribute [zig_run] bumpPair
 
+structure bumpTaggedLocals where
+  deriving Inhabited
+
+inductive bumpTaggedExit where
+  | ret (v : BitVec 8)
+
+def bumpTagged (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (BitVec 8) := do
+  let e ← ((do
+    let i2 ← Zig.load (Tagged) 4 p0
+    let i3 ← pure (Tagged.tag i2)
+    match i3 with
+    | .byte => (do
+      let i7 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+      let i8 ← Zig.load (BitVec 8) 1 i7
+      let i9 ← pure (Zig.addWrap i8 p1)
+      Zig.store (α := BitVec 8) 1 i7 i9
+      let i11 ← Zig.load (BitVec 8) 1 i7
+      pure (.ret i11))
+    | .pair => (do
+      let i13 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+      let i14 ← pure i13
+      let i15 ← Zig.load (BitVec 8) 1 i14
+      let i16 ← pure (Zig.addWrap i15 p1)
+      Zig.store (α := BitVec 8) 1 i14 i16
+      let i18 ← Zig.callM (Zig.load (BitVec 8) 1 (i13.elem 1 (1 : BitVec 64)))
+      pure (.ret i18))) : Zig.MM bumpTaggedLocals bumpTaggedExit).run' (default : bumpTaggedLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] bumpTagged
+
 structure byteToFlagsLocals where
   deriving Inhabited
 
@@ -740,6 +949,60 @@ def byteToFlags (p0 : BitVec 8) : Zig.Result (Flags) := do
   | .ret v => pure v
 
 attribute [zig_run] byteToFlags
+
+structure shapeAreaLocals where
+  deriving Inhabited
+
+inductive shapeAreaExit where
+  | ret (v : BitVec 32)
+  | br3 (v : BitVec 32)
+
+def shapeArea (p0 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
+  let e ← ((do
+    let i1 ← Zig.load (Shape) 4 p0
+    let i2 ← pure (Shape.tag i1)
+    match ← ((do
+      match i2 with
+      | .circle => (do
+        let i7 ← Zig.callR (Shape.get_circle i1)
+        let i8 ← pure (Zig.mulWrap (3 : BitVec 32) i7)
+        let i9 ← pure (Zig.mulWrap i8 i7)
+        pure (.br3 i9))
+      | .rect => (do
+        let i11 ← Zig.callR (Shape.get_rect i1)
+        let i12 ← pure ((i11).w)
+        let i13 ← Zig.intCast false false 32 i12 (safe := false)
+        let i14 ← pure ((i11).h)
+        let i15 ← Zig.intCast false false 32 i14 (safe := false)
+        let i16 ← pure (Zig.mulWrap i13 i15)
+        pure (.br3 i16))
+      | .none => (do
+        pure (.br3 (0 : BitVec 32)))) : Zig.MM shapeAreaLocals shapeAreaExit) with
+    | .br3 v3 => (do
+      pure (.ret v3))
+    | e => pure e) : Zig.MM shapeAreaLocals shapeAreaExit).run' (default : shapeAreaLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] shapeArea
+
+structure copyShapeLocals where
+  deriving Inhabited
+
+inductive copyShapeExit where
+  | ret (v : BitVec 32)
+
+def copyShape (p0 : Zig.Ptr) (p1 : Shape) : Zig.MemM (BitVec 32) := do
+  let e ← ((do
+    Zig.store (α := Shape) 4 p0 p1
+    let i3 ← pure (p0)
+    let i4 ← Zig.callM (shapeArea i3)
+    pure (.ret i4)) : Zig.MM copyShapeLocals copyShapeExit).run' (default : copyShapeLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] copyShape
 
 structure ctlModeLocals where
   deriving Inhabited
@@ -1053,6 +1316,23 @@ def maskStore (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
 
 attribute [zig_run] maskStore
 
+structure mkRecLocals where
+  local2 : Rec
+  deriving Inhabited
+
+inductive mkRecExit where
+  | ret (v : Rec)
+
+def mkRec (p0 : BitVec 32) (p1 : BitVec 8) : Zig.Result (Rec) := do
+  let e ← ((do
+    modify (fun s => { s with local2 := { s.local2 with a := p0 } })
+    modify (fun s => { s with local2 := { s.local2 with b := p1 } })
+    pure (.ret (← get).local2)) : Zig.M mkRecLocals mkRecExit).run' (default : mkRecLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] mkRec
+
 structure nibSignedLocals where
   deriving Inhabited
 
@@ -1295,7 +1575,7 @@ inductive regSignedExit where
 
 def regSigned (p0 : BitVec 8) : Zig.Result (BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (Reg.modify_raw (fun _ => p0) s.local1) })
+    modify (fun s => { s with local1 := (Reg.set_raw (p0) s.local1) })
     let i6 ← pure ((← Zig.call (Reg.get_signed (← get).local1)))
     pure (.ret i6)) : Zig.M regSignedLocals regSignedExit).run' (default : regSignedLocals)
   match e with
@@ -1394,43 +1674,6 @@ def setRegFlags (p0 : Zig.Ptr) (p1 : Flags) : Zig.MemM (BitVec 8) := do
 
 attribute [zig_run] setRegFlags
 
-structure shapeAreaLocals where
-  deriving Inhabited
-
-inductive shapeAreaExit where
-  | ret (v : BitVec 32)
-  | br3 (v : BitVec 32)
-
-def shapeArea (p0 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
-  let e ← ((do
-    let i1 ← Zig.load (Shape) 4 p0
-    let i2 ← pure (Shape.tag i1)
-    match ← ((do
-      match i2 with
-      | .circle => (do
-        let i7 ← Zig.callR (Shape.get_circle i1)
-        let i8 ← pure (Zig.mulWrap (3 : BitVec 32) i7)
-        let i9 ← pure (Zig.mulWrap i8 i7)
-        pure (.br3 i9))
-      | .rect => (do
-        let i11 ← Zig.callR (Shape.get_rect i1)
-        let i12 ← pure ((i11).w)
-        let i13 ← Zig.intCast false false 32 i12 (safe := false)
-        let i14 ← pure ((i11).h)
-        let i15 ← Zig.intCast false false 32 i14 (safe := false)
-        let i16 ← pure (Zig.mulWrap i13 i15)
-        pure (.br3 i16))
-      | .none => (do
-        pure (.br3 (0 : BitVec 32)))) : Zig.MM shapeAreaLocals shapeAreaExit) with
-    | .br3 v3 => (do
-      pure (.ret v3))
-    | e => pure e) : Zig.MM shapeAreaLocals shapeAreaExit).run' (default : shapeAreaLocals)
-  match e with
-  | .ret v => pure v
-  | _ => throw .panic
-
-attribute [zig_run] shapeArea
-
 structure twiceLocals where
   deriving Inhabited
 
@@ -1454,6 +1697,25 @@ def twice (p0 : Bool) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
   | _ => throw .panic
 
 attribute [zig_run] twice
+
+structure useRecLocals where
+  deriving Inhabited
+
+inductive useRecExit where
+  | ret (v : BitVec 32)
+
+def useRec (p0 : BitVec 32) (p1 : BitVec 8) : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    let i2 ← Zig.call (mkRec p0 p1)
+    let i3 ← pure ((i2).a)
+    let i4 ← pure ((i2).b)
+    let i5 ← Zig.intCast false false 32 i4 (safe := false)
+    let i6 ← pure (Zig.addWrap i3 i5)
+    pure (.ret i6)) : Zig.M useRecLocals useRecExit).run' (default : useRecLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] useRec
 
 structure wordArgLocals where
   deriving Inhabited
@@ -1480,7 +1742,7 @@ inductive wordOfExit where
 
 def wordOf (p0 : BitVec 32) : Zig.Result (Word) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (Word.modify_int (fun _ => p0) s.local1) })
+    modify (fun s => { s with local1 := (Word.set_int (p0) s.local1) })
     pure (.ret (← get).local1)) : Zig.M wordOfLocals wordOfExit).run' (default : wordOfLocals)
   match e with
   | .ret v => pure v

@@ -1556,6 +1556,21 @@ theorem Inv.stay {G : ThreadId → γ} {m m' : Mem} (hI : C.Inv L G m)
       exact Nat.add_le_add_left (regCl_mono (qd_filter hk hwq 0) (by rw [hE]) (hwk 0)) _))
   rwa [upd_same] at this
 
+/-- **A thread out of the condition's code takes another ghost value out of it**, at the same
+memory (a client's change of its program place or part): no write, no queue entry, and `t`'s
+place and claim stay those of `out` (`Inv.frame`). -/
+theorem Inv.out_upd {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ} (hI : C.Inv L G m)
+    (h₀ : C.ph (G t) = .out) (h₁ : C.ph g = .out) : C.Inv L (upd G t g) m :=
+  hI.frame rfl rfl rfl rfl rfl (fun w hw _ _ => hw) (Nat.le_refl _)
+    (fun _ => VClock.le_refl _)
+    (fun h => by rw [h₁, h₀] at h; rcases h with h | h <;> cases h)
+    (fun _ _ h => by rw [h₁] at h; cases h) (fun _ _ _ _ h => by rw [h₁] at h; cases h)
+    (fun h => by obtain ⟨_, _, _, h'⟩ := hI.qd_reg h; rw [h₀] at h'; cases h')
+    (fun h => by rw [h₁] at h; cases h) (fun h => by rw [h₁] at h; cases h)
+    (fun h => absurd h₁ h)
+    (hI.cnt_frame rfl rfl (fun _ => rfl) (fun _ _ _ h => h) (by rw [h₁, h₀]) (by rw [h₁, h₀])
+      (by simp [cl, h₁, h₀, regCl, CPh.incN]))
+
 /-- **A step of `t` outside the condition's code** (another component's code, e.g. an event's):
 `t` keeps its place in the condition, its lock place in the condition's busy code, and as a
 registered waiter stays in a futex wait it is in (`hlaw`: lock place `away`); both words' writes
@@ -1727,6 +1742,29 @@ theorem Inv.sated_push {G : ThreadId → γ} {m m' : Mem} {x : Word.Entry} (hI :
   rw [lastS_push h]
   unfold SStep at hst
   omega
+
+/-- **Only a registration raises the waiters without a signal** (`waiters - signals`): from
+state write `k` to a later write `k + d` with no registration between them (`waiters` does not
+rise from a write to the next), `waiters` is not higher, and `waiters - signals` is not either
+(`steps`: a post lowers it, a consume keeps it). `Inv.sated_push` is one such write after a sated
+one. -/
+theorem Inv.unserved_le {G : ThreadId → γ} {m : Mem} (hI : C.Inv L G m) {k : Nat} :
+    ∀ d, k + d < (C.S.hist m).size →
+    (∀ p, k ≤ p → p < k + d → wOf (C.S.hist m)[p + 1]! ≤ wOf (C.S.hist m)[p]!) →
+    wOf (C.S.hist m)[k + d]! ≤ wOf (C.S.hist m)[k]! ∧
+      wOf (C.S.hist m)[k + d]! + sOf (C.S.hist m)[k]! ≤
+        wOf (C.S.hist m)[k]! + sOf (C.S.hist m)[k + d]! := by
+  intro d
+  induction d with
+  | zero => intro _ _; exact ⟨Nat.le_refl _, Nat.le_refl _⟩
+  | succ d ih =>
+    intro hd hnr
+    have hst := hI.steps (k + d) (by omega)
+    have hn := hnr (k + d) (by omega) (by omega)
+    obtain ⟨h1, h2⟩ := ih (by omega) fun p hp hp' => hnr p hp (by omega)
+    unfold SStep at hst
+    rw [show k + (d + 1) = k + d + 1 by omega]
+    omega
 
 /-- **A post** (`signal`'s or `broadcast`'s release `cmpxchg`) by `t`, out of the condition's
 code, outside or holding the mutex, that may signal: the state's new write `x` keeps `waiters`

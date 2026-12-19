@@ -100,8 +100,8 @@ mkdir -p "$check/scripts" "$check/examples/basic" "$check/tests/golden/basic/air
 cp "$repo_root/scripts/check.sh" "$repo_root/scripts/normalize-air.py"   "$repo_root/scripts/normalize-generated.py" \
   "$repo_root/scripts/workflow-common.sh" "$repo_root/scripts/safe-output.py" "$repo_root/scripts/par.py" \
   "$repo_root/scripts/zig-default.sh" "$repo_root/scripts/compat.py" \
-  "$repo_root/scripts/gen-integrity.py" "$repo_root/scripts/premise_markers.py" \
-  "$repo_root/scripts/canon_certification.py" "$check/scripts/"
+  "$repo_root/scripts/gen-integrity.py" "$repo_root/scripts/invgen.py" "$repo_root/scripts/premise_markers.py" \
+  "$repo_root/scripts/canon_certification.py" "$repo_root/scripts/example_args.py" "$check/scripts/"
 cp "$repo_root/compatibility.json" "$check/"
 cat >"$check/tests/golden/basic/air/basic.foo.json" <<'EOF'
 {
@@ -237,6 +237,9 @@ for path in $mutated_sources; do
   cp "$repo_root/$path" "$mutate/$path"
 done
 cp "$mutate/ZigLean/Mem/Thread.lean" "$mutate/original-thread.lean"
+# The runtime root: mutate.sh builds on it as committed and must never edit it, so it backs up
+# no copy and the list above does not name it.
+cp "$repo_root/ZigLean/Conc.lean" "$mutate/ZigLean/Conc.lean"
 cp "$mutate/ZigLean/Conc.lean" "$mutate/original-conc.lean"
 cat >"$mutate/bin/lake" <<'EOF'
 #!/usr/bin/env bash
@@ -358,10 +361,7 @@ after = Path('ZigLean/Mem/Alloc.lean').read_text()
 old = 'poisonFree s.ptr (size * (s.len.toNat + 1))'
 new = 'poisonFree s.ptr (size * s.len.toNat)'
 assert before.count(old) == 1 and after == before.replace(old, new), 'mutation changed more than sentinel byte count'
-proof_import = 'import ZigLean.Conc.WeakCas\n'
-before_conc = Path('original-conc.lean').read_text()
-assert before_conc.count(proof_import) == 1
-assert Path('ZigLean/Conc.lean').read_text() == before_conc.replace(proof_import, ''), 'wrong proof import window'
+assert Path('ZigLean/Conc.lean').read_text() == Path('original-conc.lean').read_text(), 'the runtime root was edited'
 PYTEST
 if [ "$DIFF_MODE" = undetected ]; then echo 'TOTAL: mismatch=0'; exit 0; fi
 echo 'TOTAL: mismatch=1'

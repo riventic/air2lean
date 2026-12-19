@@ -16,7 +16,11 @@ def E24.toBits (e : E24) : BitVec 24 := e.bits
 def E24.ofInt? (v : Int) : Option E24 :=
   if 0 ≤ v ∧ v ≤ 16777215 then Option.some ⟨BitVec.ofInt 24 v⟩ else Option.none
 
-def E24.isNamed (e : E24) : Bool := e.bits == (5 : BitVec 24) || e.bits == (8388608 : BitVec 24)
+def E24.tags : Zig.TagTree E24 :=
+  (.node (.node .nil 5 .a .nil) 8388608 .b .nil)
+
+def E24.isNamed (e : E24) : Bool :=
+  (Zig.TagTree.find? E24.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed E24 24 where
   toBits := E24.toBits
@@ -30,12 +34,15 @@ instance : Zig.Enc E24 where
     let b : BitVec 24 ← Zig.Enc.decode bs
     pure ⟨b⟩
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: enc_exactness.w16
   (Zig.Enc.encode ((0 : BitVec 16) : BitVec 16), 2, .global),
   -- 1: enc_exactness.w32
   (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure boolByteLocals where
   deriving Inhabited

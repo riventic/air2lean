@@ -1,11 +1,11 @@
-# Futures (`std.Io.Future`, Zig 0.16.0)
+# Futures (`std.Io.Future`, Zig 0.17.1 and 0.16.0)
 
 `Io.Group` support is **not** general async support. Groups are a separate model
 ([std-models.md](std-models.md) §Thread model, [spawn-failure.md](spawn-failure.md)). Futures
 are qualified separately, and only for the APIs listed here. Every other `std.Io` async,
 cancelation or I/O-operation API is rejected with a reason, or has no model.
 
-## Qualified APIs (Zig 0.16.0 only)
+## Qualified APIs (Zig 0.17.1 and 0.16.0)
 
 | Zig API | Model (`ZigLean/Conc/Future.lean`) | Notes |
 | --- | --- | --- |
@@ -14,7 +14,8 @@ cancelation or I/O-operation API is rejected with a reason, or has no model.
 | `Future(T).cancel(io)` | `Zig.cancelC` | Returns the task's result or the `error.Canceled` that the task propagated. |
 | `io.checkCancel()` | `Zig.checkCancelC` | The only cancelation point that the model delivers. |
 
-The table rows are in `Air2Lean/StdModels.lean` and are version-qualified to `0.16.0`. The
+The table rows are in `Air2Lean/StdModels.lean` and are version-qualified to `0.16.0` and
+`0.17.1` (`std.Io` has no `async` before 0.16.0). The
 translator maps `Io.Future(T)` to `Zig.Future T` (`Ty.future`). It checks the exporter's field
 offsets (`any_future` at 0, `result` at `alignUp 8 (align T)`) and the worker's signature
 against the future's result type.
@@ -34,7 +35,11 @@ against the future's result type.
 
 ## Semantics
 
-These rules follow the audited `lib/std/Io.zig` and `lib/std/Io/Threaded.zig` of 0.16.0.
+These rules follow the audited `lib/std/Io.zig` and `lib/std/Io/Threaded.zig` of 0.16.0 and
+0.17.1. `Io.Future(T)`, `Io.async` and `Io.checkCancel` are byte-identical in the two versions.
+In `Io/Threaded.zig`, `async`, `await`, `cancel` and `checkCancel` differ only by the builtin renames
+(`@backingInt`, `@fromBackingInt`) and by `mutexLockUncancelable`, which is 0.17.1's name for
+0.16.0's uncancelable `mutexLock` (same body).
 
 - **Task states.** `Io.async` allocates a runtime record (`Io.AnyFuture`, `Future.slotAlloc`)
   and spawns the task. The task is a thread. It is *pending/running* until its last step writes
@@ -91,21 +96,43 @@ results are partial correctness over every oracle and every fuel (`Conc.run_soun
   (`decide +kernel`) that report `.illegal`. `join_foreign_illegal` is the model rule behind
   them.
 
+`Futures/Strict.lean` proves `awaitValue_safe`, `awaitError_safe`, `cancelValue_safe`,
+`awaitOwned_safe` and `awaitPair_safe` over both translations. For every schedule and fuel with
+`env.spawn = .available`, the scheduler cannot return an error other than stack overflow.
+A Zig error such as `error.Zero` or `error.Canceled` is a task result. These theorems use
+`Proto.run_safe` and the full-state protocol in `ZigLean/Sep/Full/Future.lean`.
+
+The spawner retains the task ID. The task receives the result cells, the record's extent
+and its captured resources. The join returns them to the spawner before it frees the record.
+In `awaitOwned` this lets the task write the caller's output block and the caller read it
+after joining. A pending `Future(void)` decodes with a result already present because
+its encoding takes zero bytes. The task field still selects the join. A double free of
+the future's storage breaks `awaitOwned_main` in the mutation check.
+
+`awaitPair` launches two tasks and awaits the older handle first. The proof uses
+`Held` to connect each handle to its own table entry and shows that joining one task
+preserves the other entries. The schedule checks compare the ordered difference of the
+two results, so a mutant that reuses the first handle fails. Both schedule enumerators
+reject an incomplete search when the run limit is reached.
+
 `Futures/Runtime.lean` and `FallibleRuntime.lean` enumerate **every** schedule (and policy
 choice) of each fixture and of the negative clients. Both cancel outcomes occur. Every schedule
 of leak, foreign await and concurrent double await is `.illegal`. `native.zig` runs the same
-source on stock Zig 0.16.0 `Io.Threaded`, with assigned tasks and with `async_limit = .nothing`.
-`check.sh --export` re-exports fresh AIR with a patched compiler and requires the committed
-translation.
+source on stock Zig 0.17.1 or 0.16.0 `Io.Threaded` (`check.sh --native`), with assigned tasks and
+with `async_limit = .nothing`.
+
+The AIR of both versions is exported by `scripts/fixture-exports.py` from `exports.json`. The
+retained `Futures/Gen.lean` is the 0.17.1 translation. `check.sh` translates both exports and
+checks `Futures/Proofs.lean`, `Futures/Strict.lean`, `Futures/Runtime.lean` and `FallibleRuntime.lean` over each
+version's translation. The text is the same for both versions.
 
 ## Limits
 
-- The all-schedule proofs are partial correctness: no result satisfies them, and so does an
-  error at which the native program stops (`Proto.ErrOk`): never `.unspecified`, so `await` of a
-  consumed future needs a result with a defined byte (`reads_consumed_def`) and the loads of
-  `await`/`cancel` need decoding bytes (`Proto.Decodes`). No schedule is proved free of errors
-  (strict mode). The negative results hold for every
-  enumerated schedule at runtime, and the kernel checks one schedule.
+- The strict protocol uses one result type per instance. Thread 0 spawns and consumes
+  the futures. The five safety theorems use the STD-09 model. An implementation contract
+  for translated Io slots remains [open](engine-ledger.md#row-io-future-contract).
+  The fallible environment and `awaitTwice` are covered by runtime checks.
+  The negative clients fail for every enumerated schedule and the kernel checks one schedule.
 - A `Future.cancel` request is delivered only at `Io.checkCancel` (see Rejected APIs).
   `Io.Group.cancel` (C05, [std-models.md](std-models.md#spurious-wakeups-and-cancelation)) shares
   the request set `Mem.cancels`: its requests are also delivered at cancelable futex waits and

@@ -7,8 +7,8 @@ fails when any of these selects it:
 - `maxBytes`, a per-request cap;
 - `failures`, a finite list of zero-based attempt indices;
 - `fails`, an arbitrary failure oracle over (attempt index, request bytes);
-- `budget`, an optional bound on live heap bytes including the request
-  (`Mem.liveHeapBytes`, summed only when a budget is set).
+- `budget`, an optional bound on the live allocated bytes including the request
+  (`Mem.liveAllocBytes`: heap blocks and OS mappings, summed only when a budget is set).
 
 All failures leave the caller's existing heap intact. Each attempted nonzero request
 increments `Mem.allocs`, including failed ones. Zero-byte requests do not allocate or consume
@@ -36,12 +36,21 @@ outcome and memory apart from the policy field. `rawAlloc_eq` characterizes ever
 run: it either fails after only counting the attempt, or allocates a new heap block. Policies
 do not qualify native malloc, a custom allocator's policy, successful resize or address reuse.
 Those remain separate M02/M05 work. Allocator identities, arenas and fixed buffers (M01) are
-translated from their Zig code ([allocator-identity.md](allocator-identity.md)).
+translated from their Zig code ([alloc-arena.md](alloc-arena.md#allocator-identity-and-arenas-m01)).
 
 **Translated allocators.** With `--allocator-model translated` the same policy decides the OS
 primitives: `mmap` and a growing `mremap` fail exactly when `rawAlloc` would
 (`mapDenied_iff`), so the oracle embedding holds for them too (`mapDenied_asOracle`,
-`ZigLean/Os/MmapRun.lean`). `tests/roadmap/alloc-translated/AllocTranslated/Eval.lean` runs the translated
+`ZigLean/Os/MmapRun.lean`). The budget counts the live mappings (`Block.heldBytes`: a mapping's
+bytes from its first live offset, as the calls requested them; the page allocator requests whole
+pages), so it bounds the live mapped total. Not counted: the part of a mapping lent to a running
+thread as its stack (`Zig.Os.Linux.giveStack` moves the first live offset past it until the thread
+ends), as stack frames are not counted either; before M03's OS-level
+cases it counted heap blocks only, and under translated allocators, where every allocation is a
+mapping, it bounded each request alone (three held two-page mappings under a five-page budget
+were all allowed). A growing `mremap` is decided at its new length on top of the live bytes,
+the old mapping's included: a conservative choice, which denies more than the net growth would.
+`tests/roadmap/alloc-translated/AllocTranslated/Eval.lean` runs the translated
 `std.heap.page_allocator` under finite failure lists, index and size oracles, a cap and the
 oracle form of a list policy, with several failures in one run; every failure takes the
 allocator's `OutOfMemory` path. In the proofs a failure is the `null` that `FAllocSpec.alloc`
@@ -97,7 +106,9 @@ the live allocations plus the request exceed it (`Mem.oracleDenies`; natively
 `TestAllocator.overBudget` over its live list). The model side builds the policy from the
 same object (`withFailAt`, `tests/diff/Diff.lean`).
 
-Missing fields default to the legacy policy; malformed/negative policy values, an
+Missing fields default to the legacy policy; `"max_bytes": null` selects the model's default,
+no request cap (`unboundedAllocBytes`; natively `TestAllocator.request_cap = maxInt(usize)`, so
+on both sides every `usize` request passes the size check). Malformed/negative policy values, an
 `attempt_mod` of 0 and a field that is not part of the policy are rejected on both sides.
 The shared JSON transport uses nonnegative signed-64-bit integers on native 64-bit fixtures,
 while semantic indices/caps are Lean naturals. The complete input object is part of the
@@ -115,19 +126,70 @@ other inputs stay the same, and `scripts/fresh-inputs.sh` regenerates them with 
 and `listSum` (every node live) make the budget and the attempt rules decide later requests
 too. Each case compares the result, the buffers and the live-allocation count, as every lists
 case does; there are no exclusion pins for these lines. The functions return at their first
-`OutOfMemory`, so a run with several failures is compared by the standalone fixture.
+`OutOfMemory`, so runs with several failures are the OS-level policy cases' (below).
+These lines run the `std` allocator model. The same five functions run without it in
+`tests/roadmap/allocation-policy`
+([README](../tests/roadmap/allocation-policy/README.md#the-lists-clients-under-generated-policies)):
+`lp.zig` calls them with the translated `std.heap.page_allocator`, `gen_cases.py` writes 200
+generated policies in the same rule language for both sides, the model decides each `mmap` by
+`Mem.mapDenied`, and natively the seccomp supervisor makes the kernel deny the same calls; the
+lines (result, attempts, live bytes) are equal.
 
-**Standalone fixture.** `tests/roadmap/allocation-policy` compares twenty exact cases of
-`rawAlloc` against `TestAllocator`. Ten cover the failure index, the list and the cap: legacy
+**Large requests under the default policy.** After its policy lines, `sumRange` gets six lines
+under `{"max_bytes": null}` (`large_lines`, a generator stream of their own): a buffer of
+1 MiB + 4 bytes (`n = 2^18 + 1`, one item past the harness cap), four of up to 4 MiB, each
+written and read item by item, and `n = 2^62`, whose byte count `4 * n` overflows, so
+`Allocator.alloc` returns `OutOfMemory` before any request. Natively and in the model the large
+buffers are allocated and the sums agree: a valid large input does not fail because of a
+model constant. The lines are only requests the host can hold, because the model represents
+every allocated byte. They are practical because a store costs its own bytes, not its
+block's ([kernel-eval-bytes.md](kernel-eval-bytes.md#compiled-execution-stores-in-place-m03));
+before, a loop of stores into one block was quadratic in its size. Run of 2026-11-25 on native
+x86_64-linux (ReleaseSafe), Zig 0.16.0, 0.17.1 and 0.15.2 each: 1,710 lists cases, 1,709 exact
+matches (the six large lines among them), 0 mismatches, the pinned `allocatorWord` exclusion;
+each whole run, the build of the Lean side included, took under two minutes.
+
+**Large requests through the translated allocator.** The lines above run the `std` allocator
+model. `tests/roadmap/alloc-translated`
+([README](../tests/roadmap/alloc-translated/README.md#requests-above-1-mib-against-the-native-run-m03))
+sends requests of 1 MiB + 1 byte and 4 MiB through the translated `PageAllocator`
+(`page_sum`, down to `Zig.Os.mmap`; the failure decision there is `Mem.mapDenied`, the same policy)
+under the default policy and compares the results with the native run, for the Zig 0.17.1 and
+0.16.0 translations on x86_64-linux and aarch64-macos. The model's side is a compiled executable:
+Lean's interpreter keeps a frame per iteration of a loop in the concurrent monad and does not run
+loops of that length. Under the harness policy (the old cap) the same run is denied, which the
+check requires. The designated mutant of this clause is the model itself with the old cap as the
+default of `AllocPolicy.maxBytes` (`tests/roadmap/alloc-translated/mutant-cap.sh`, in a check
+tree): the runner built over it prints `page_large ok 0 0`, not the native line, so the fixture's
+check kills it (recorded in `assurance/mutation-kills.json`).
+
+**OS-level policy cases, natively denied by the kernel.** `tests/roadmap/allocation-policy`
+([README](../tests/roadmap/allocation-policy/README.md#the-os-level-cases)) runs the twenty policy
+cases below over the translated `std.heap.page_allocator` (`policy.zig`, Zig 0.17.1 and 0.16.0,
+x86_64-linux), with no allocator model: each nonzero request is one `mmap`, decided by
+`Mem.mapDenied` under the case's policy. Natively the same code runs under a seccomp
+user-notification supervisor that makes the kernel answer `ENOMEM` at exactly the calls the same
+policy denies (`native.zig`). Model and native lines are equal (`expected-linux.txt`: outcomes,
+attempt count, live mapped bytes 0 at the end), with several failures in one run. The supervisor
+decides, not real memory pressure: the native run shows that the std code takes the model's path
+under the kernel's `ENOMEM`, not that a kernel would deny these calls. The designated mutant
+`budget-ignores-mappings` (`mutant.sh`) is the budget before this change.
+
+**Standalone fixture.** `tests/roadmap/allocation-policy` has twenty exact cases. Ten cover the failure index, the list and the cap: legacy
 success/failure, several failures, combined legacy/trace failure, duplicate indices, all
 failures, cap equality/overflow, raised-cap success above 1 MiB, harness-cap rejection (case
 `default-cap`, the legacy 1 MiB cap), and zero-size allocation. Ten cover the oracle and the
 budget: every even attempt (three failures in one run), by size, by attempt and size, two
 rules, every request, an oracle with a list and a cap; a budget with every block held (its
 boundary and the held bytes are compared), a budget whose blocks are released, a budget of 0,
-and a budget with an oracle. `Check.lean` states each oracle as a Lean function and
-`fixture.zig` as rules, so the comparison also checks the rule semantics. Each run checks the
-attempt count and the absence of live blocks. `compare.py` requires all twenty cases by name.
+and a budget with an oracle. They run over the translated page allocator as the OS-level cases
+above (`AllocPolicy/Os.lean` states each oracle as a Lean function, `native.zig` as a Zig
+function; `static.py` requires every oracle and budget case on each side, and `check.sh` all
+twenty lines). `fixture.zig` asserts the same outcomes, the attempt count and the absence of
+live blocks of the lists differential's `TestAllocator`, with the oracles in its rule language.
+Until 2026-12-17 the cases compared the `std` model's `rawAlloc` with `TestAllocator`
+(`Check.lean`, `compare.py`); that comparison is retired, as the lists differential compares the
+two line by line and the cases themselves now run without an allocator model.
 
 Qualification commands (the coordinator runs compiler commands sequentially under its
 sampled memory/time guard):
@@ -151,7 +213,7 @@ were detected. This is a local run, not a qualification record.
 
 The seven semantic mutants ignore the failure trace, ignore the cap, omit live-allocation
 removal, ignore the failure oracle, ignore the budget, count only the request against the
-budget, or drop a rule's upper bound on the request. Each must compile, then fail an explicit fixture outcome/ownership assertion.
+budget, or drop a rule's upper bound on the request, all in `TestAllocator`. Each must compile, then fail an explicit fixture outcome/ownership assertion.
 Compiler errors, unexpected panics, missing tools and killed processes do not count as
 mutation detection. Temporary copies preserve the original source. Existing mutation (h)
 continues to remove only legacy `failAt`, retaining the configured policy.
@@ -185,19 +247,17 @@ an incomplete gate.
 ## Sentinel bytes and raw allocator preconditions (M04)
 
 Sentinel bytes count in every request. `allocSentinel(u8, n, s)` asks for `n + 1` bytes;
-sentinel reallocation (`Zig.Allocator.reallocSentinel`, the `len + 1`-byte absorbed-buffer
-pattern over the recognized 0.16.0 byte `realloc`) asks for `n + 1` bytes and stores the
-sentinel at `n`; `freeSentinel` releases all `len + 1` bytes. The cap therefore applies to
-the request including the sentinel, and every attempt consumes one policy decision.
-`tests/roadmap/sentinel-realloc/Check.lean` runs these rules (every remap mode, failure traces,
-overflow, a payload-only `realloc`). The sentinel invariant itself is proved over the translated
+a sentinel reallocation (the client's `len + 1`-byte absorbed-buffer pattern over the
+recognized 0.16.0 byte `realloc`, `tests/roadmap/sentinel-realloc/source.zig`) asks for `n + 1`
+bytes and stores the sentinel at `n`; `freeSentinel` releases all `len + 1` bytes. The cap
+therefore applies to the request including the sentinel, and every attempt consumes one policy
+decision. `tests/roadmap/sentinel-realloc/Check.lean` runs these rules (every remap mode, failure
+traces, a payload-only `realloc`). The sentinel invariant itself is proved over the translated
 `std.mem.Allocator` wrappers for every allocator that meets `CAllocSpec`, not over this model:
 `Interfaces.SentinelSpec` (`tests/roadmap/interfaces`; [alloc-spec.md](alloc-spec.md#retired-claims)).
 
-The model's raw interface (`vtableAlloc`, `vtableResize`, `vtableRemap`, `vtableFree`,
-`ZigLean/Mem/Alloc.lean`) requires an alignment `2 ^ k`, `k < 64`, a nonzero length, and for
-resize/remap/free the whole live heap block allocated with that alignment; violations are
-`.illegal` (executable checks in `tests/roadmap/sentinel-realloc/Check.lean`). The translator does
-not reach it: the raw calls are `inline` vtable dispatch, and under `--allocator-model
-translated` they are calls through the vtable whose contract is `FAllocSpec`. See
-`tests/roadmap/sentinel-realloc/README.md`.
+The model has no raw interface: its hand-written `vtableAlloc`, `vtableResize`, `vtableRemap`
+and `vtableFree` (premise ALC-06) are deleted. The raw calls are `inline` vtable dispatch, which
+only `--allocator-model translated` translates: they are calls through the vtable whose contract
+is `FAllocSpec` (`Interfaces.RawSpec`; a call without a precondition has no proof,
+`Interfaces/RawNeg.lean`).

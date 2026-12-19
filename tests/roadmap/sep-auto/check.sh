@@ -2,10 +2,13 @@
 # The general symbolic executor `fsym` (ZigLean/Sep/Full/Auto.lean, docs/proof-automation.md) on
 # small library-only examples: the arithmetic solver, walks/returns, the concurrent backend,
 # variable pointers (Facts), a large generated body (Large), and the scenarios of the retired
-# step/frame tactics and total-correctness checks (Steps, Frame, Total), range laws (Plan), the
+# step/frame tactics and total-correctness checks (Steps, Frame, Total), range laws (Plan),
+# the checked integer divisions, remainders, negations and shifts (IntSteps),
+# sum laws (Sums: credits and receipts counted at steps and calls), the
 # region library (Region) and providers over the whole precondition (Providers: tagged shares,
 # pointer `==` across live blocks, `Within`) and the planning order with terms equal up to
-# arithmetic (Unify: a grant whose bytes changed, hypotheses up to arithmetic) and the caller's
+# arithmetic (Unify: a grant whose bytes changed, hypotheses up to arithmetic, a rule's binder
+# unified only by well-typed assignments) and the caller's
 # updates at returns (Updates: `fsym [u]` with `u : EUpd P Q`) and the fields of a stored struct
 # (Fields: `EncField`, whole and field access) and plain accesses of atomic words that keep
 # their tag (AtomicPlain) and accesses of a struct whose fields several parts own (Parts) and

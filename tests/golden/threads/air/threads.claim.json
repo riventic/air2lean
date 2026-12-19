@@ -1,13 +1,110 @@
 {
- "schema": 11,
+ "schema": 12,
  "zig_version": "0.16.0",
+ "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "aarch64-macos.13.0...15.6-none",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "none",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "apple_m1",
+  "features": [
+   "aes",
+   "aggressive_fma",
+   "alternate_sextload_cvt_f32_pattern",
+   "altnzcv",
+   "am",
+   "arith_bcc_fusion",
+   "arith_cbz_fusion",
+   "ccdp",
+   "ccidx",
+   "ccpp",
+   "complxnum",
+   "contextidr_el2",
+   "crc",
+   "disable_latency_sched_heuristic",
+   "dit",
+   "dotprod",
+   "el2vmsa",
+   "el3",
+   "flagm",
+   "fp16fml",
+   "fp_armv8",
+   "fptoint",
+   "fullfp16",
+   "fuse_address",
+   "fuse_aes",
+   "fuse_arith_logic",
+   "fuse_crypto_eor",
+   "fuse_csel",
+   "fuse_literals",
+   "jsconv",
+   "lor",
+   "lse",
+   "lse2",
+   "mpam",
+   "neon",
+   "nv",
+   "pan",
+   "pan_rwv",
+   "pauth",
+   "perfmon",
+   "predres",
+   "ras",
+   "rcpc",
+   "rcpc_immo",
+   "rdm",
+   "sb",
+   "sel2",
+   "sha2",
+   "sha3",
+   "specrestrict",
+   "ssbs",
+   "store_pair_suppress",
+   "tlb_rmi",
+   "tracev8_4",
+   "uaops",
+   "v8_1a",
+   "v8_2a",
+   "v8_3a",
+   "v8_4a",
+   "v8a",
+   "vh",
+   "zcm_fpr64",
+   "zcm_gpr64",
+   "zcz",
+   "zcz_gp"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": true,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
  "name": "threads.claim",
+ "module": "root",
+ "src": {
+  "file": "threads.zig",
+  "module": "threads",
+  "decl_line": 112
+ },
  "params": [
   0
  ],
+ "noalias": [],
  "ret": 1,
  "body": [
   {
@@ -48,7 +145,8 @@
    "id": 4,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 2
+   "line": 2,
+   "column": 9
   },
   {
    "id": 5,
@@ -59,7 +157,8 @@
      "id": 6,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 2
+     "line": 2,
+     "column": 12
     },
     {
      "id": 7,
@@ -85,7 +184,8 @@
      "id": 9,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 2
+     "line": 2,
+     "column": 32
     },
     {
      "id": 10,
@@ -101,12 +201,18 @@
      "id": 11,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 2
+     "line": 2,
+     "column": 32
     },
     {
      "id": 12,
      "tag": "dbg_inline_block",
      "ty": 6,
+     "src": {
+      "file": "atomic.zig",
+      "module": "std",
+      "decl_line": 42
+     },
      "body": [
       {
        "id": 13,
@@ -199,7 +305,8 @@
        "id": 21,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 8
+       "line": 8,
+       "column": 43
       },
       {
        "id": 22,
@@ -245,7 +352,8 @@
        "id": 25,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 8
+       "line": 8,
+       "column": 13
       },
       {
        "id": 26,
@@ -284,7 +392,8 @@
        "id": 28,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 3
+       "line": 3,
+       "column": 16
       },
       {
        "id": 29,
@@ -310,7 +419,8 @@
        "id": 31,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 3
+       "line": 3,
+       "column": 30
       },
       {
        "id": 32,
@@ -326,12 +436,18 @@
        "id": 33,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 3
+       "line": 3,
+       "column": 30
       },
       {
        "id": 34,
        "tag": "dbg_inline_block",
        "ty": 15,
+       "src": {
+        "file": "atomic.zig",
+        "module": "std",
+        "decl_line": 52
+       },
        "body": [
         {
          "id": 35,
@@ -400,7 +516,8 @@
          "id": 41,
          "tag": "dbg_stmt",
          "ty": 1,
-         "line": 2
+         "line": 2,
+         "column": 39
         },
         {
          "id": 42,
@@ -442,7 +559,8 @@
          "id": 45,
          "tag": "dbg_stmt",
          "ty": 1,
-         "line": 2
+         "line": 2,
+         "column": 13
         },
         {
          "id": 46,
@@ -508,6 +626,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -526,6 +645,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -539,6 +659,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -552,6 +673,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -565,6 +687,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -579,6 +702,7 @@
   {
    "k": "enum",
    "name": "threads.Phase",
+   "module": "root",
    "tag": 15,
    "exhaustive": true,
    "fields": [
@@ -601,6 +725,7 @@
   {
    "k": "enum",
    "name": "builtin.AtomicOrder",
+   "module": "std",
    "tag": 20,
    "exhaustive": true,
    "fields": [
@@ -640,6 +765,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -653,6 +779,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -674,6 +801,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -687,6 +815,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -707,6 +836,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -720,6 +850,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -728,6 +859,7 @@
   {
    "k": "struct",
    "name": "threads.ClaimCtx",
+   "module": "root",
    "layout": "auto",
    "fields": [
     {
@@ -747,6 +879,7 @@
   {
    "k": "struct",
    "name": "atomic.Value(threads.Phase)",
+   "module": "std",
    "layout": "extern",
    "fields": [
     {
@@ -768,6 +901,7 @@
   {
    "k": "struct",
    "name": "atomic.Value(u32)",
+   "module": "std",
    "layout": "extern",
    "fields": [
     {

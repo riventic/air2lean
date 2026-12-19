@@ -17,6 +17,25 @@
         "-mcpu=baseline"
       ],
       "cwd": "repo"
+    },
+    {
+      "out": "air-opt/{version}",
+      "source": "opt_pointers.zig",
+      "filter": "opt_pointers.",
+      "versions": [
+        "0.17.1",
+        "0.16.0",
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ],
+      "cwd": "repo"
     }
   ]
 }

@@ -151,16 +151,18 @@ theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
     (hs : L.PartTick t G rX m G' rX' m') (hu : U G rX m) : U G' rX' m' := by
   have hsi := hu.sinv.partTick (fun _ _ => rfl) (fun _ _ => rfl) hs
   obtain ⟨hc, _, hi, r, _, rfl, rfl, rfl, hi'⟩ := hs
-  obtain ⟨rY, hrX, hY⟩ := Rest.split (fun _ => ws_box) hu.um.rest
+  obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (S := st) (fun _ => ws_box) hu.um.rest
   subst hrX
   have hfs := FStepIn.ticked m (rsum (L.wordR m) (rsum (WS.cellsR m) rY)).heap.erase
   have hS : WS.hist m.ticked = WS.hist m :=
     Word.hist_fstep hu.um.ws hfs
-      (fun l hl => frame_rest (rest_box hu.um.rest (fun _ => box_live hu.um) (ws_box hl)))
+      (fun l hl => StructLo.frame_rest
+        (StructLo.rest_W hu.um.rest (fun _ => box_live hu.um) (ws_box hl)))
       (fun l _ => rfl)
   have hE : WE.hist m.ticked = WE.hist m :=
     Word.hist_fstep hu.um.we hfs
-      (fun l hl => frame_rest (rest_box hu.um.rest (fun _ => box_live hu.um) (we_box hl)))
+      (fun l hl => StructLo.frame_rest
+        (StructLo.rest_W hu.um.rest (fun _ => box_live hu.um) (we_box hl)))
       (fun l _ => rfl)
   have hci : C.Inv L (upd G t (L.setPart (G t) r)) m.ticked :=
     hu.cinv.other rfl (fun _ => rfl) (fun _ h => h) id hS hE rfl rfl (by rw [hfs.waiters])
@@ -385,11 +387,12 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hbef : ∀ c, L.Before m c → L.Before m' c := fun _ ⟨i, l, hl, hc⟩ =>
     ⟨i, l, hs.lockLoc (two_ap hW2) apE hl, hc⟩
   have hwd := fun W' (hW' : Two W') (h : W'.Ok m) =>
-    hs.word_rmw h (two_word hW2 hW') (two_word (W := WE) (.inr rfl) hW')
+    hs.word_rmw h (twoW.word hW2 hW') (twoW.word (V := WE) (.inr rfl) hW')
   have hn' : CPh.Next ((G t).2.c) p := hn
-  have hst0 : (C.prim L).Step t G (rsum (W.cellsR m) rY) m (upd G t (L.set (C.set (G t) p) q h))
-      (rsum (W.cellsR m') rY) m' :=
-    ⟨W, rY, hW, rfl, rfl, hY, hI, .inl ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg⟩, hWI, rfl⟩⟩
+  have hst0 : (C.ph (G t) = .out → L.ph (G t) ≠ .gone) →
+      (C.prim L).Step t G (rsum (W.cellsR m) rY) m (upd G t (L.set (C.set (G t) p) q h))
+        (rsum (W.cellsR m') rY) m' := fun hgo =>
+    ⟨W, rY, hW, rfl, rfl, hY, hI, .inl ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, hgo⟩, hWI, rfl⟩⟩
   -- the new ghost values
   obtain ⟨G', hG'⟩ : ∃ G', G' = upd G t (L.set (C.set (G t) p) q h) := ⟨_, rfl⟩
   rw [← hG'] at hI hsi hst0 ⊢
@@ -471,7 +474,8 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hld : ∀ i e, p = .ld i e → (G t).2.c = .en → (WE.hist m).size = i + 1 ∧
       WE.hist m' = WE.hist m := fun i e hp hen => by
     obtain ⟨hi, hh⟩ := FCond.ld_newest (C := C) hu.lg.ehb (fun _ _ _ => rfl) (fun _ _ => rfl)
-      hst0 hu.cinv hen (by show (G' t).2.c = _; rw [hct, hp])
+      (hst0 fun h => by rw [show C.ph (G t) = .en from hen] at h; cases h) hu.cinv hen
+      (by show (G' t).2.c = _; rw [hct, hp])
     have hlt : i < (WE.hist m').size := (hI.ld t i e (by show (G' t).2.c = _; rw [hct, hp])).1
     have hh' : WE.hist m' = WE.hist m := hh
     have hi' : i = (WE.hist m).size - 1 := hi
@@ -479,16 +483,16 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     exact ⟨by omega, hh'⟩
   -- the memory's part
   have hum : UM G' (rsum (W.cellsR m') rY) m' := by
-    refine ⟨?_, fun e he hr => ?_, Rest.step (two_box hW2) hu.um.rest rfl hY
+    refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (S := st) (twoW.box hW2) hu.um.rest rfl hY
         fun l _ hw => hs.cells hw,
       hu.um.blk.of_block fun _ _ hb => hs.block hb, hwS, hwE, fun w hw => ?_⟩
     · exact hu.um.shape.congr hth (funext fun u => (hph u).1)
-    · rcases (hs.fp he).imp_right fun h => h.elim (two_fp hW2) (two_fp (.inr rfl)) with
+    · rcases (hs.fp he).imp_right fun h => h.elim (twoW.fp (fun _ => two_o) hW2) (twoW.fp (fun _ => two_o) (.inr rfl)) with
         h' | ⟨-, ho⟩
       · rcases hu.um.io e h' hr with ⟨hk, h''⟩ | h''
         · exact .inl ⟨hk, Conc.someLe_mono hth (fun u _ => hclk u) h''⟩
         · exact .inr (Conc.allLe_mono hth (fun u _ => hclk u) h'')
-      · have := hr.2.2; omega
+      · have : e.off < 16 := hr.2.2; omega
     · rw [hs.key hu.um.we, hWI.blk.key_of_addrs hs.addrs]
       rcases hs.waiters hw with h' | rfl
       · exact hu.um.q w h'
@@ -676,7 +680,7 @@ theorem kstep (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem) (G' : Th
     (hu : U G rX m) : U G' rX' m' := by
   rcases hs with ⟨hsi, hs | ⟨hci, hs⟩⟩ | hs
   · rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
-      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg⟩, hWI, rfl⟩ | ⟨r, -, hi, -, hs, -, hw', hh, hL, rfl⟩⟩
+      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, hWI, rfl⟩ | ⟨r, -, hi, -, hs, -, hw', hh, hL, rfl⟩⟩
     · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hWI hI hsi
     · exact U_own hW hu hi hY hs.cells hw' hh hL rfl rfl hI hsi
   · cases hs with
@@ -710,8 +714,8 @@ theorem fits : S.Fits (proto semOf) U ok where
     kjoins := fun g h => by show (g.2.c, g.2.sp) = (CPh.out, SPh.out); rw [h.2]
     sub := fun _ _ _ hu => ⟨⟨hu.cinv, fun W hW => by
       rcases hW with rfl | rfl
-      · exact ⟨hu.um.ws, Rest.split (fun _ => ws_box) hu.um.rest⟩
-      · exact ⟨hu.um.we, Rest.split (fun _ => we_box) hu.um.rest⟩⟩, hu.sinv⟩
+      · exact ⟨hu.um.ws, StructLo.Rest.split (S := st) (fun _ => ws_box) hu.um.rest⟩
+      · exact ⟨hu.um.we, StructLo.Rest.split (S := st) (fun _ => we_box) hu.um.rest⟩⟩, hu.sinv⟩
     apart := fun W hW => by rcases hW with rfl | rfl <;> first | exact apS | exact apE
     lph := fun _ _ => rfl
     lpart := fun _ _ => rfl

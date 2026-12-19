@@ -145,7 +145,7 @@ If translation reports no AIR files, check that the function is exported or refe
 
 ## Go further
 
-- [More tutorials](#more-tutorials) on mutable arrays, generic containers, external contracts, allocation failure and concurrent clients, each with an exercise, a negative control and its assumptions.
+- [More tutorials](#more-tutorials) on mutable arrays, generic containers, external contracts, allocation failure, memory safety, concurrent clients and cross-target locking, each with an exercise, a negative control and its assumptions.
 - [Generated code and naming](generated-code.md): return values, memory, loops, and generated names.
 - [Memory and concurrency proofs](proofs.md): invariants, separation logic, and proofs over schedules.
 - [Supported subset](../PLAN.md#subset) and [std models](std-models.md): supported constructs and modeled library calls.
@@ -166,6 +166,7 @@ remaining obligations** section listing the [premise IDs](premises.md) that
 | [generic-containers](../tutorials/generic-containers/README.md) | with any allocator that meets the contract, `ArrayListUnmanaged(u32).append` gives `xs ++ [v]` | `Proofs.Lists.Append` |
 | [external-contracts](../tutorials/external-contracts/README.md) | a model, its contract and a client of the contract | `ZigLean.External` |
 | [allocation-failure](../tutorials/allocation-failure/README.md) | with any allocator that meets the contract, a failed `try a.create(Node)` leaves the caller's resources unchanged | `Proofs.Lists.Alloc` |
+| [memory-safety](../tutorials/memory-safety/README.md) | with any allocator that meets the contract: no use after free, no double free, no leak | `Proofs.Lists.Client` |
 | [concurrent-clients](../tutorials/concurrent-clients/README.md) | two threads under an `Io.Mutex` always return 4 | `Proofs.Sync.Mutex` |
 | [cross-target](../tutorials/cross-target/README.md) | `Thread.Mutex.lock` keeps the locking thread running on the Linux and macOS translations | `Proofs.Threadsync.ThreadMutex` |
 

@@ -22,6 +22,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from assumptions import STANDARD_AXIOMS, write_report  # noqa: E402
+from example_args import example_args  # noqa: E402
 from premise_markers import (GeneratedMarkers, generated_module, markers as premise_markers,  # noqa: E402
                              module_path as generated_path)
 
@@ -134,7 +135,7 @@ def load_config(path: Path) -> dict:
         raise ValueError("unsupported premise configuration schema")
     for key in ("catalog", "index", "universal", "theorem_roots", "import_roots", "excluded", "generated_imports",
                 "generated_premises", "generated_markers", "profiles", "float_semantics", "source_axiom",
-                "runtime_modules", "rules", "implies", "memory_model"):
+                "runtime_modules", "rules", "implies", "memory_model", "fairness"):
         if key not in config:
             raise ValueError(f"premise configuration lacks {key}")
     model = config["memory_model"]
@@ -173,6 +174,7 @@ def config_ids(config: dict) -> list[tuple[str, str]]:
     model = config["memory_model"]
     found += [(f"{key}.premise", config[key]["premise"]) for key in config["target_qualified"]]
     found += [("memory_model.concurrency", p) for p in model["concurrency"]]
+    found += [("fairness.premises", p) for p in config["fairness"]["premises"]]
     return found
 
 
@@ -425,6 +427,10 @@ def instance_type(decl: Decl) -> frozenset:
 
 
 def parse_file(path: Path, root: Path) -> LeanFile:
+    return _parse_file(path, root, references=True)
+
+
+def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
     raw = path.read_text()
     text = strip_comments(raw)
     rel = path.relative_to(root)
@@ -454,7 +460,7 @@ def parse_file(path: Path, root: Path) -> LeanFile:
     file_vars: list[tuple[str, str]] = []
     ambient_vars: list[tuple[int, set[str], set[str]]] = []
     for keyword, number, lines in items:
-        body = "\n".join(lines)
+        body = "\n".join(lines) if references else ""
         head = lines[0]
         rest = COMMAND_RE.sub("", head, count=1)
         namespaces = tuple(p for s in scopes if s[0] == "namespace" for p in s[1])
@@ -464,9 +470,10 @@ def parse_file(path: Path, root: Path) -> LeanFile:
             scopes.append([keyword, [], [], []])
         elif keyword == "when_defined":
             scopes.append([keyword, [], [], [], rest.split()[0]])
-        elif keyword == "variable":
-            (scopes[-1][3] if scopes else file_vars).extend(binders(body))
-            names = {n for n, _ in binders(body)}
+        elif keyword == "variable" and references:
+            bindings = binders(body)
+            (scopes[-1][3] if scopes else file_vars).extend(bindings)
+            names = {n for n, _ in bindings}
             ambient_vars.append((len(scopes), names, name_tokens(body) - names - {"variable"}))
         elif keyword in {"end", "end_when"}:
             if scopes:
@@ -496,6 +503,11 @@ def parse_file(path: Path, root: Path) -> LeanFile:
                 full = ".".join([*namespaces, name]) if name else ""
             conditions = tuple(s[4] for s in scopes if s[0] == "when_defined")
             decl = Decl(full, keyword, lean, number, body, namespaces, opens, conditions)
+            if keyword == "def" and number in markers:
+                decl.markers = markers.pop(number)
+            lean.decls.append(decl)
+            if not references:
+                continue
             decl.tokens = name_tokens(body)
             # A used section variable carries its whole declared type, including concrete
             # generated target parameters absent from this theorem's explicit telescope.
@@ -511,9 +523,6 @@ def parse_file(path: Path, root: Path) -> LeanFile:
                 decl.binders.setdefault(name, set()).add(head)
             if keyword in {"theorem", "lemma", "example"}:
                 decl.statement = statement_of(body)
-            if keyword == "def" and number in markers:
-                decl.markers = markers.pop(number)
-            lean.decls.append(decl)
     # A marker that does not sit directly above a `def` would silently drop its premise.
     lean.errors += [f"{lean.rel}:{number - 1}: air2lean-premises marker does not precede a def"
                     for number in markers]
@@ -588,7 +597,19 @@ def resolve_import(module: str, lean: LeanFile, root: Path, extra: list[str] = (
     return None
 
 
-def load_repository(root: Path, config: dict) -> Repository:
+@dataclass
+class SourceInventory:
+    """Names and imports for compilation planning. Only Repository supports premise resolution."""
+    config: dict
+    files: dict[str, LeanFile]
+    errors: list[str]
+
+
+def source_inventory(root: Path, config: dict) -> SourceInventory:
+    return _load_sources(root, config, references=False)
+
+
+def _load_sources(root: Path, config: dict, *, references: bool) -> SourceInventory:
     errors: list[str] = []
     files: dict[str, LeanFile] = {}
     pending = []
@@ -604,7 +625,7 @@ def load_repository(root: Path, config: dict) -> Repository:
         rel = path.relative_to(root).as_posix()
         if rel in files:
             continue
-        lean = files[rel] = parse_file(path, root)
+        lean = files[rel] = _parse_file(path, root, references=references)
         errors += lean.errors
         errors += [f"{rel}: air2lean-premises marker names {p}, not a generated_markers premise"
                    for d in lean.decls for p in d.markers if p not in config["generated_markers"]]
@@ -628,6 +649,12 @@ def load_repository(root: Path, config: dict) -> Repository:
         lean.decls = [d for d in lean.decls
                       if all(any((f"{b}.{c}" if b else c) in names for b in scope_bases(d))
                              for c in d.conditions)]
+    return SourceInventory(config, files, errors)
+
+
+def load_repository(root: Path, config: dict) -> Repository:
+    sources = _load_sources(root, config, references=True)
+    files, errors = sources.files, sources.errors
     table: dict[str, list[Decl]] = {}
     ctors: dict[str, list[Decl]] = {}
     for lean in files.values():
@@ -730,13 +757,11 @@ ADMISSION_FLAGS = {"--allow-unqualified-build-mode": "unqualified-build-mode", "
 
 def example_admissions(lean: LeanFile) -> list[str]:
     """A committed example translation (`Proofs/<Ex>/Gen.lean`) is a canonical body without a
-    header; its admission opt-ins are those of `examples/<ex>/translate.args`, which every
-    translation of the example uses (scripts/check.sh)."""
+    header. Its admissions follow the Linux translation options, including OS overrides."""
     parts = lean.rel.split("/")
     if len(parts) != 3 or parts[0] != "Proofs" or parts[2] != "Gen.lean":
         return []
-    args = lean.path.parents[2] / "examples" / parts[1].lower() / "translate.args"
-    tokens = args.read_text().split() if args.is_file() else []
+    tokens = example_args(lean.path.parents[2], parts[1].lower())
     return [ADMISSION_FLAGS[t] for t in tokens if t in ADMISSION_FLAGS]
 
 
@@ -925,7 +950,7 @@ def is_excluded(config: dict, rel: str) -> bool:
 THEOREM_KINDS = {"theorem", "lemma", "example"}
 
 
-def theorem_files(repo: Repository) -> list[LeanFile]:
+def theorem_files(repo: Repository | SourceInventory) -> list[LeanFile]:
     """The indexed theorem files. scripts/theorem_universe.py compiles and audits exactly these."""
     roots = tuple(f"{r}/" for r in repo.config["theorem_roots"])
     return [repo.files[rel] for rel in sorted(repo.files)
@@ -984,6 +1009,68 @@ def render_index(entries: list[dict], premises: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+# A schedule premise that assumes nothing about the schedule: always true (the unconditional result)
+# or always false (vacuous, `Total.under_false`; the claim layer rejects such a return).
+CONSTANT_FAIR = {"True", "False", "fun _ => True", "fun _ => False"}
+# The names a bracketed binder group binds, whatever its type (`(Fair : (Nat → Nat) → Prop)`).
+BOUND_RE = re.compile(r"[(\[{⦃]\s*((?:" + IDENT + r"\s+)*" + IDENT + r")\s*:(?!=)")
+
+
+def fair_argument(text: str) -> str | None:
+    """The first explicit argument at the start of `text`: an identifier or a parenthesized term
+    (without its parentheses, spaces normalized); None when there is none or it is named
+    (`(Fair := …)`) or explicit-mode (`@…`)."""
+    text = text.lstrip()
+    if text.startswith("("):
+        depth = 0
+        for i, c in enumerate(text):
+            depth += c in "([{⟨⦃"
+            depth -= c in ")]}⟩⦄"
+            if depth == 0:
+                inner = " ".join(text[1:i].split())
+                return None if top_level(inner, ":=") >= 0 else inner
+        return None
+    match = TOKEN_RE.match(text)
+    return match.group(0) if match else None
+
+
+def fairness_errors(config: dict, repo: Repository) -> list[str]:
+    """C13, fail closed: a theorem whose statement states a return under a schedule premise
+    (`fairness.head`, `EventuallyReturnsUnder Fair …`) names a fairness premise in that `Fair`
+    argument itself (a token whose rule gives one of `fairness.premises`: SCH-01's `WeakFair`, or
+    THR-09's `Cooperative` until it is retired), unless `Fair` is a variable the statement binds
+    and constrains nowhere else (it holds for every premise) or a constant predicate
+    (CONSTANT_FAIR). A premise elsewhere in the closure does not count, nor does a definition
+    that wraps one (fail closed)."""
+    record = config["fairness"]
+    head = re.compile(r"(?<![\w'.])(?:[\w']+\.)*" + re.escape(record["head"]) + r"(?![\w'.])")
+    rules = [r["regex"] for r in config["rules"] if r["premise"] in record["premises"]]
+    errors = []
+    for lean in theorem_files(repo):
+        for decl in lean.decls:
+            statement = decl.statement
+            if decl.kind not in THEOREM_KINDS or record["head"] not in statement:
+                continue
+            bound = {name for group in BOUND_RE.findall(statement) for name in group.split()}
+            uses = [fair_argument(statement[m.end():]) for m in head.finditer(statement)]
+
+            def fair_ok(fair: str | None) -> bool:
+                if fair is None:
+                    return False
+                if fair in CONSTANT_FAIR or any(r.search(t) for r in rules for t in name_tokens(fair)):
+                    return True
+                # A bound `Fair` counts only at its binder and as the head's arguments.
+                occurrences = re.findall(r"(?<![\w'.])" + re.escape(fair) + r"(?![\w'])", statement)
+                return fair in bound and len(occurrences) == 1 + uses.count(fair)
+
+            bad = next((fair for fair in uses if not fair_ok(fair)), "")
+            if bad != "":
+                errors.append(f"{lean.rel}:{decl.line}: {decl.name} states {record['head']} "
+                              f"under {bad or 'an unparsed premise'} without a fairness premise "
+                              f"({' or '.join(record['premises'])})")
+    return errors
+
+
 def runtime_errors(repo: Repository) -> list[str]:
     errors = []
     mapping = repo.config["runtime_modules"]
@@ -1000,9 +1087,33 @@ def runtime_errors(repo: Repository) -> list[str]:
     return errors
 
 
+# A clause of a register file may name a premise ID the catalogue does not define only when it
+# says so: an ID still to be allocated, or one that was removed.
+REGISTER_DIR = "assurance/register"
+UNDEFINED_MARK_RE = re.compile(r"proposed|to be assigned|deleted|not in the (?:premise )?catalogue",
+                               re.IGNORECASE)
+
+
+def register_errors(root: Path, premises: dict) -> list[str]:
+    """Register clauses that cite a premise ID (a catalogue prefix) the catalogue does not define."""
+    prefixes = {pid[:3] for pid in premises}
+    errors = []
+    for path in sorted((root / REGISTER_DIR).glob("*.md")):
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            for clause in re.split(r";|\.\s", line):
+                undefined = {pid for pid in ID_RE.findall(clause)
+                             if pid[:3] in prefixes and pid not in premises}
+                if undefined and not UNDEFINED_MARK_RE.search(clause):
+                    errors += [f"{REGISTER_DIR}/{path.name}:{number}: cites undefined premise {pid} "
+                               "(say proposed, to be assigned, deleted or not in the catalogue)"
+                               for pid in sorted(undefined)]
+    return errors
+
+
 def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = None) -> tuple[list[str], list[dict]]:
     config = load_config(root / CONFIG)
     premises, reports, errors = load_catalog(root / config["catalog"])
+    errors += register_errors(root, premises)
     referenced = set()
     for where, pid in config_ids(config):
         referenced.add(pid)
@@ -1021,6 +1132,7 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
     entries, index_errors = build_index(repo)
     errors += index_errors
     errors += memory_model_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
+    errors += fairness_errors(config, repo)
     errors += target_binding_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
     errors += target_record_errors(config, root)
     errors += memory_model_record_errors(config, reports, root)

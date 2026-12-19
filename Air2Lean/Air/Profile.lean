@@ -29,6 +29,11 @@ structure BuildProfile where
   errorSetBits : Nat := 16
   errorLayout : String := "reference-model"
   errorTracing : Option Bool := none
+  /-- `link_libc`: the compilation links libc (`-lc`). Additive: an export from an exporter
+  before it has `none`, and every reader that needs the fact rejects `none` (fail closed). -/
+  linkLibc : Option Bool := none
+  /-- Static or dynamic linkage, when the exporter recorded it. -/
+  linkMode : Option String := none
   exportStage : String := "unverified"
   deriving BEq, Repr
 
@@ -53,6 +58,22 @@ def isBigEndian (p : BuildProfile) : Bool := Endian.ofString? p.endian == some .
 
 /-- The profile's Zig version, if supported. -/
 def version? (p : BuildProfile) : Option ZigVersion := ZigVersion.ofString? p.zigVersion
+
+/-- The model key of a static artifact's transcendental functions (`Zig.LibmImpl`, MTH-02).
+The export describes compilation, not a loaded runtime. A dynamic link can resolve the same
+symbol to different libraries without changing any profile field. Even a static object can
+later be linked against a system library, so this key never certifies the final binding.
+Two profiles with different keys have unrelated
+transcendental functions (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md).
+Build mode and backend can affect folding. Without linkage facts (including legacy AIR),
+the checker rejects transcendental calls. Encode fields structurally to preserve boundaries. -/
+def libmKey (p : BuildProfile) : Option String := do
+  guard (p.targetTriple != unverified)
+  let libc ← p.linkLibc
+  let mode ← p.linkMode
+  guard (mode == "static")
+  return (Json.arr #[.str p.zigVersion, .str p.targetTriple, .str p.abi, .str p.cpu,
+    Lean.toJson p.features, .str p.buildMode, .str p.backend, .bool libc, .str mode]).compress
 
 /-- The OS name of a Zig `arch-os-abi` triple without its version suffix (`linux`, `macos`);
 empty unless the triple has exactly three components (a legacy profile). -/
@@ -114,7 +135,7 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
   let some fields ← take? (p.getObj? |>.mapError fun e => s!"profile: {e}") | return none
   let allowed := ["name", "target_triple", "pointer_bits", "endian", "abi", "zig_version",
     "backend", "cpu", "features", "build_mode", "float_mode", "error_set_bits",
-    "error_layout", "error_tracing", "export_stage"]
+    "error_layout", "error_tracing", "link_libc", "link_mode", "export_stage"]
   for (key, _) in fields.toArray do
     unless allowed.contains key do report s!"unsupported profile field '{key}'"
   let name ← take? (strField p "name")
@@ -173,6 +194,11 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
     unless profileVersion == zigVersion do
       report "profile.zig_version differs from top-level zig_version"
   let backend ← take? (strField p "backend")
+  -- Only a code generator Zig names; the lowerings key on it (`Dialect.backendKind`).
+  if let some backend := backend then
+    unless Target.zigBackends.contains backend do
+      report s!"profile.backend '{backend}' is not a Zig code generator \
+        ({", ".intercalate Target.zigBackends})"
   -- The big-endian bit-pointer host is the `(bits + 7) / 8`-byte integer of the LLVM backend
   -- (`Zig.loadBitsOf`), and its vector lanes are LLVM's; other backends are not qualified there.
   if let (some "big", some backend) := (endian, backend) then
@@ -186,13 +212,12 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
   for f in features.getD #[] do
     unless !f.isEmpty && !seen.contains f do report "profile.features: empty or duplicate feature"
     seen := seen.insert f
-  -- The float rules are those of the target's baseline CPU (`FloatRules`): without `fullfp16`
-  -- (aarch64-linux `generic`) an `f16` `@mulAdd` rounds through `f32`. A CPU with `fullfp16`
-  -- fuses it, which those rules do not state (fail closed).
+  -- The target's rules need these CPU features (`Target.requiredFeatures`): fail closed.
   if let (some t, some fs) := (qualifiedTarget, features) then
-    if t.floatRules == .aarch64 (fusedF16 := false) && fs.contains "fullfp16" then
-      report s!"profile.features: fullfp16 is outside the {t.arch}-{t.os} float rules (baseline \
-        CPU without fullfp16: an f16 @mulAdd rounds through f32; docs/floats.md §Targets)"
+    for f in t.requiredFeatures do
+      unless fs.contains f do
+        report s!"profile.features: the {t.arch}-{t.os} model needs the CPU feature {f} \
+          (docs/floats.md §Targets)"
   let buildMode ← take? (do canonicalBuildMode zigVersion (← strField p "build_mode"))
   let floatMode ← take? (strField p "float_mode")
   if let some floatMode := floatMode then
@@ -211,6 +236,16 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
     unless errorLayout == "type-table" do report "profile.error_layout: expected 'type-table'"
   let errorTracing ← take? (((p.getObjVal? "error_tracing").bind Json.getBool?).mapError
     fun e => s!"profile.error_tracing: {e}")
+  -- Optional (additive): absent in an export from an exporter before it.
+  let linkLibc ← match p.getObjVal? "link_libc" with
+    | .error _ => pure none
+    | .ok v => take? (v.getBool?.mapError fun e => s!"profile.link_libc: {e}")
+  let linkMode ← match p.getObjVal? "link_mode" with
+    | .error _ => pure none
+    | .ok _ => take? (strField p "link_mode")
+  if let some mode := linkMode then
+    unless mode == "static" || mode == "dynamic" do
+      report "profile.link_mode: expected 'static' or 'dynamic'"
   let exportStage ← take? (strField p "export_stage")
   if let some exportStage := exportStage then
     unless exportStage == "analyzed-air" do
@@ -232,6 +267,8 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
     errorSetBits := errorSetBits.getD base.errorSetBits
     errorLayout := errorLayout.getD base.errorLayout
     errorTracing
+    linkLibc
+    linkMode
     exportStage := exportStage.getD base.exportStage
   }
 
@@ -241,9 +278,8 @@ def parse (j : Json) (schema : Nat) (zigVersion : String) : Except String BuildP
   | (some p, #[]) => .ok p
   | (_, errors) => .error (errors[0]?.getD "invalid profile metadata")
 
-/-- Serialized in generated source and proof reports. Legacy assumptions remain explicit. -/
-def toJson (p : BuildProfile) : Json :=
-  Json.mkObj [("name", .str p.name), ("schema", Lean.toJson p.schema),
+private def fields (p : BuildProfile) : List (String × Json) :=
+  [("name", .str p.name), ("schema", Lean.toJson p.schema),
     ("zig_version", .str p.zigVersion), ("target_triple", .str p.targetTriple),
     ("pointer_bits", Lean.toJson p.pointerBits), ("endian", .str p.endian),
     ("abi", .str p.abi), ("backend", .str p.backend), ("cpu", .str p.cpu),
@@ -251,10 +287,55 @@ def toJson (p : BuildProfile) : Json :=
     ("float_mode", .str p.floatMode), ("error_set_bits", Lean.toJson p.errorSetBits),
     ("error_layout", .str p.errorLayout), ("error_tracing", Lean.toJson p.errorTracing), ("export_stage", .str p.exportStage)]
 
-/-- The (build mode, backend) pairs that `assurance/build-modes.json` qualifies. -/
-def qualifiedBuilds : List (String × String) := [("ReleaseSafe", Target.llvmBackend)]
+/-- Stable generated header. Legacy assumptions remain explicit. -/
+def toJson (p : BuildProfile) : Json := Json.mkObj p.fields
 
-def qualified (p : BuildProfile) : Bool := qualifiedBuilds.contains (p.buildMode, p.backend)
+/-- Exact model bindings retain the optional linkage fields when present. -/
+def exactJson (p : BuildProfile) : Json :=
+  Json.mkObj (p.fields ++ p.linkLibc.toList.map (fun v => ("link_libc", .bool v)) ++
+    p.linkMode.toList.map (fun v => ("link_mode", .str v)))
+
+/-- The CPU features of `-mcpu=baseline` on x86_64 (Zig's `x86_64` model), sorted, as the
+exporters of 0.15.2, 0.16.0 and 0.17.1 list them (`scripts/normalize-generated.py`
+`BASELINE_FEATURES` is the same list). -/
+def x86BaselineFeatures : Array String :=
+  #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea",
+    "slow_incdec", "sse", "sse2", "vzeroupper", "x87"]
+
+/-- A build whose AIR `assurance/build-modes.json` qualifies: its build mode and backend, the Zig
+versions (`none`: every version) and the targets (`target`, named by `targetText`) its evidence
+covers. -/
+structure QualifiedBuild where
+  mode : String
+  backend : String
+  versions : Option (List String) := none
+  target : BuildProfile → Bool := fun _ => true
+  targetText : String := ""
+
+/-- The qualified builds: the reference build on every version and target; the self-hosted x86_64
+backend at the versions with a native x86_64-linux run record of its own translations,
+ReleaseSafe and Debug (`assurance/build-mode-runs/<version>--x86_64-linux--*--stage2_x86_64.json`,
+docs/build-modes.md §stage2_x86_64), on the target those runs cover: x86_64-linux with the GNU
+ABI at `-mcpu=baseline` (the `x86_64` CPU model with exactly its features). Another OS, ABI, CPU
+or feature set (an AVX lowering, `Dialect.x86VecAvx`) was not run, so its AIR needs the opt-in. -/
+def qualifiedBuilds : List QualifiedBuild :=
+  [{ mode := "ReleaseSafe", backend := Target.llvmBackend },
+   { mode := "ReleaseSafe", backend := "stage2_x86_64",
+     versions := some (Target.x86Stage2Recorded.map ZigVersion.toString),
+     target := fun p => p.targetTriple.startsWith "x86_64-" && tripleOs p.targetTriple == "linux" &&
+       p.abi == "gnu" && p.cpu == "x86_64" && p.features.qsort (· < ·) == x86BaselineFeatures,
+     targetText := " on x86_64-linux-gnu at -mcpu=baseline" }]
+
+def qualified (p : BuildProfile) : Bool :=
+  qualifiedBuilds.any fun q =>
+    q.mode == p.buildMode && q.backend == p.backend && q.versions.all (·.contains p.zigVersion) &&
+      q.target p
+
+/-- `qualifiedBuilds` as a diagnostic names it. -/
+def qualifiedText : String :=
+  ", ".intercalate <| qualifiedBuilds.map fun q =>
+    s!"{q.mode}/{q.backend}" ++ (q.versions.map (fun vs => s!" (Zig {", ".intercalate vs})")).getD "" ++
+      q.targetText
 
 /-- Admission (deny by default): a legacy profile needs `--profile legacy-abi64-le`, and a
 current profile (either byte order) outside `qualifiedBuilds` needs
@@ -267,7 +348,7 @@ def admit (p : BuildProfile) (expected : Option String) (allowUnqualified : Bool
       assumption explicitly (docs/profiles.md)"
   if p.name != legacyName && !p.qualified && !allowUnqualified then
     throw s!"build mode {p.buildMode} with backend {p.backend} is not qualified \
-      (docs/build-modes.md); only {qualifiedBuilds} AIR is translated by default. \
+      at Zig {p.zigVersion} (docs/build-modes.md); only {qualifiedText} AIR is translated by default. \
       Pass --allow-unqualified-build-mode to translate it anyway; the generated header \
       records the opt-in"
 
@@ -282,11 +363,13 @@ def programViolations (profiles : Array BuildProfile) (expected : Option String 
   if let some expected := expected then
     unless first.name == expected do
       errors := errors.push s!"selected profile '{expected}' differs from input profile '{first.name}'"
-  let fields := (first.toJson.getObj?).toOption.getD {}
+  -- Compare linkage even when absent from the first file. Emission uses one key per program.
+  let fields := first.fields ++ [("link_libc", Lean.toJson first.linkLibc),
+    ("link_mode", Lean.toJson first.linkMode)]
   for p in profiles do
     unless p == first do
-      let current := p.toJson
-      for (key, value) in fields.toArray do
+      let current := p.exactJson
+      for (key, value) in fields do
         let other := current.getObjValD key
         unless value == other do
           errors := errors.push s!"mixed AIR profiles: field '{key}' differs ({value.compress} vs {other.compress})"
@@ -316,6 +399,7 @@ def Dialect.ofProfile (version : ZigVersion) (p : BuildProfile) : Dialect :=
     os := ((parts.getD 1 "").splitOn ".").headD ""
     ptrBytes := p.pointerBits / 8
     endian := (Endian.ofString? p.endian).getD .little
-    errorSetBits := p.errorSetBits, backend := p.backend, buildMode := p.buildMode }
+    errorSetBits := p.errorSetBits, backend := p.backend, buildMode := p.buildMode
+    features := p.features }
 
 end Air2Lean

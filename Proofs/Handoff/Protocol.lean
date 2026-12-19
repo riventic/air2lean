@@ -115,8 +115,8 @@ def vOf (x : X) : Nat := if x.ph.hasV then 7 else 0
 
 /-- The mutex's resource: `v` and `ready`, from the producer's place. -/
 def R (Y : ThreadId → X) : FAssn :=
-  up (pts (bPtr.add Lo.xo) 4 (BitVec.ofNat 32 (vOf (Y 1)))) ⋆
-    up (pts (bPtr.add Lo.ro) 1 (Y 1).ph.hasR)
+  up (pts (sPtr.add Lo.xo) 4 (BitVec.ofNat 32 (vOf (Y 1)))) ⋆
+    up (pts (sPtr.add Lo.ro) 1 (Y 1).ph.hasR)
 
 /-- The mutex. -/
 abbrev L : FLock Gh := FLock.prod 0 Lo.mo (R Lo) Lo.c Lo.c_ok
@@ -173,26 +173,6 @@ code, and not the producer while it holds the mutex (`Full/Cond.lean`, `CPh.busy
 def ok (g : Gh) : Prop :=
   (g.2.c).busy = false ∧ g.2.e = .out ∧ g.2.ph ≠ .hl ∧ g.2.ph ≠ .v7
 
-/-- The accesses to the bytes of `io` (`0 .. io` of the `Box`; a zero-length access touches
-none). -/
-def IoR (e : FootprintEntry) : Prop := e.block = 0 ∧ 0 < e.len ∧ e.off < Lo.io
-
-/-- The bytes of `io` and the `Box`'s full extent, in the protocol's rest. The extent pins the
-block (its size and kind) for every thread's step, so the cells of the shared words in the rest
-are the memory's at every stop (`Rest`, `Word.InRest`). -/
-def IoRest (r : Res) : Prop :=
-  ∃ A bs, A % Lo.align = 0 ∧ bs.size = Lo.io ∧ (Lo.io = Enc.size Io → Enc.decode bs = pure (⟨⟩ : Io)) ∧
-    (up (bytesAt bPtr A Lo.size .stack bs) ⋆ bext 0 Lo.size .stack) r
-
-/-- The protocol's rest `rX`: the cells of the condition's and the event's words, and `io`. -/
-def Rest (rX : Res) (m : Mem) : Prop :=
-  ∃ rIO, IoRest Lo rIO ∧ (∀ l, Lo.BoxW l → rIO.heap l = none) ∧
-    rX = rsum (cellsAt Lo.BoxW m) rIO
-
-/-- Block 0 is the live `Box`, `size` bytes on the stack. -/
-def BlkOk (m : Mem) : Prop :=
-  ∃ blk, m.blocks[0]? = some blk ∧ blk.live = true ∧ blk.bytes.size = Lo.size ∧ blk.kind = .stack
-
 /-- The threads: `main` alone before its spawn; then `main` and the producer, which `main`
 spawned and did not join yet. -/
 def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
@@ -204,9 +184,9 @@ def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
 /-- The rest of the invariant (module doc). -/
 structure U (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
   shape : Shape (fun u => (G u).2) m
-  io : ReadShared (IoR Lo) m
-  rest : Rest Lo rX m
-  blk : BlkOk Lo m
+  io : ReadShared Lo.st.IoR m
+  rest : Lo.st.Rest rX m
+  blk : Lo.st.BlkOk m
   ws : Lo.WS.Ok m
   we : Lo.WE.Ok m
   wv : Lo.WV.Ok m
@@ -253,7 +233,7 @@ variable {Tgt : Type}
 /-- The protocol, in strict mode; `prodOf` reads the producer's argument from a spawn target. -/
 def proto (prodOf : Tgt → Option Ptr) : Proto Tgt Gh where
   inv G m := ∃ rX, (L Lo).Inv G rX m ∧ U Lo G rX m
-  init tgt g := prodOf tgt = some bPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
+  init tgt g := prodOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
   fin g := g.1.ph = .gone ∧ g.2 = { ph := .fin }
   strict := true
   joins g := g.1.ph = .out ∧ g.2 = { ph := .joins }
@@ -261,12 +241,6 @@ def proto (prodOf : Tgt → Option Ptr) : Proto Tgt Gh where
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
   fun v _ m _ => v = .ok 7 ∧ joinedAll 0 m
-
-/-! ## The rest: the shared words' cells -/
-
-theorem res_eq {a b : Res} (hh : a.heap = b.heap) (hk : a.know = b.know) (hg : a.gh = b.gh) :
-    a = b := by
-  cases a; cases b; simp only at hh hk hg; subst hh hk hg; rfl
 
 variable {Lo}
 
@@ -293,108 +267,6 @@ theorem wlast {G : ThreadId → Gh} {m : Mem} (hI : (C Lo).Inv (L Lo) G m)
       · show (if ((G u).2.c).isReg = true then 1 else 0) = 0; rw [hr]; rfl
       · exact absurd (h0 u hr) e
 
-/-- A word of the three in the rest: its cells and the others. -/
-theorem Rest.split {rX : Res} {m : Mem} {W : Word 32 4} (hW : ∀ l, W.In l → Lo.BoxW l)
-    (h : Rest Lo rX m) : ∃ rY, rX = rsum (W.cellsR m) rY ∧ ∀ l, W.In l → rY.heap l = none := by
-  obtain ⟨rIO, -, hIO, rfl⟩ := h
-  refine ⟨rsum (cellsAt (fun l => Lo.BoxW l ∧ ¬ W.In l) m) rIO, res_eq ?_ ?_ ?_, fun l hl => ?_⟩
-  · funext l
-    simp only [FHeap.union_apply, Word.cellsR]
-    by_cases hw : W.In l
-    · rw [cellsAt_of hw, cellsAt_of (hW l hw), cellsAt_none (fun h => h.2 hw), hIO l (hW l hw)]
-      simp
-    · rw [cellsAt_none hw]
-      by_cases hb : Lo.BoxW l
-      · rw [cellsAt_of hb, cellsAt_of (W := fun l => Lo.BoxW l ∧ ¬ W.In l) ⟨hb, hw⟩]; simp
-      · rw [cellsAt_none hb, cellsAt_none (W := fun l => Lo.BoxW l ∧ ¬ W.In l) (fun h => hb h.1)]
-        simp
-  · simp [cellsAt, Word.cellsR, Know.none_union]
-  · simp [cellsAt, Word.cellsR]
-  · simp only [FHeap.union_apply]
-    rw [cellsAt_none (W := fun l => Lo.BoxW l ∧ ¬ W.In l) (fun h => h.2 hl), hIO l (hW l hl)]; rfl
-
-/-- After a step that changes only the bytes of the word `W` among the three (the others' cells
-stay), the rest has `W`'s new cells. -/
-theorem Rest.step {rX rY : Res} {m m' : Mem} {W : Word 32 4} (hW : ∀ l, W.In l → Lo.BoxW l)
-    (h : Rest Lo rX m) (hX : rX = rsum (W.cellsR m) rY) (hY : ∀ l, W.In l → rY.heap l = none)
-    (hm : ∀ l, Lo.BoxW l → ¬ W.In l → m'.heap l = m.heap l) :
-    Rest Lo (rsum (W.cellsR m') rY) m' := by
-  obtain ⟨rIO, hR, hIO, rfl⟩ := h
-  have hk : rY.know = rIO.know := by
-    have := congrArg Res.know hX; simpa [cellsAt, Word.cellsR, Know.none_union] using this.symm
-  have hg : rY.gh = rIO.gh := by
-    have := congrArg Res.gh hX; simpa [cellsAt, Word.cellsR] using this.symm
-  refine ⟨rIO, hR, hIO, res_eq ?_ ?_ ?_⟩
-  · funext l
-    have hl := congrFun (congrArg Res.heap hX) l
-    simp only [FHeap.union_apply, Word.cellsR] at hl ⊢
-    by_cases hw : W.In l
-    · rw [cellsAt_of hw, cellsAt_of (hW l hw), hY l hw, hIO l (hW l hw)]
-    · rw [cellsAt_none hw, Option.none_or] at hl ⊢
-      rw [← hl]
-      by_cases hb : Lo.BoxW l
-      · rw [cellsAt_of hb, cellsAt_of hb, hm l hb hw]
-      · rw [cellsAt_none hb, cellsAt_none hb]
-  · simp [cellsAt, Word.cellsR, Know.none_union, hk]
-  · simp [cellsAt, Word.cellsR, hg]
-
-/-- A step that keeps the cells of the three words keeps the rest. -/
-theorem Rest.congr {rX : Res} {m m' : Mem} (h : Rest Lo rX m)
-    (hm : ∀ l, Lo.BoxW l → m'.heap l = m.heap l) : Rest Lo rX m' := by
-  obtain ⟨rIO, hR, hIO, rfl⟩ := h
-  refine ⟨rIO, hR, hIO, res_eq ?_ rfl rfl⟩
-  funext l
-  simp only [FHeap.union_apply]
-  by_cases hb : Lo.BoxW l
-  · rw [cellsAt_of hb, cellsAt_of hb, hm l hb]
-  · rw [cellsAt_none hb, cellsAt_none hb]
-
-/-- **The `Box` is block 0**: live, `size` bytes on the stack (the extent in the rest). -/
-theorem blk_of {G : ThreadId → Gh} {rX : Res} {m m₀ : Mem} (hi : (L Lo).Inv G rX m)
-    (hr : Rest Lo rX m₀) : ∃ blk, m.blocks[0]? = some blk ∧ blk.live = true ∧
-      blk.bytes.size = Lo.size ∧ blk.kind = .stack := by
-  obtain ⟨rL, ho, -⟩ := hi.rest
-  obtain ⟨rT, -, hh⟩ := ho.holds
-  have he := hh.swap.extTrue
-  obtain ⟨rIO, ⟨A, bs, -, -, -, r₁, r₂, -, rfl, -, h2⟩, -, rfl⟩ := hr
-  simp only at he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [bauth_eq h2] at he
-  obtain ⟨blk, h1, h2, h3, h4, -⟩ := (he 0).1 Lo.size .stack (by simp [Ghost.atExt, ECell.auth1])
-  exact ⟨blk, h1, h2, h3, h4⟩
-
-theorem heap_blk {m : Mem} {blk : Block} (hb : m.blocks[0]? = some blk) (hl : blk.live = true)
-    (hk : blk.kind = .stack) {x : Nat} (hx : x < blk.bytes.size) :
-    m.heap (0, x) = some ⟨blk.bytes[x], blk.addr, blk.bytes.size, blk.kind⟩ := by
-  simp [Mem.heap, hb, hl, hx, hk, BlockKind.mappedLo]
-
-/-- **A step that keeps the rest keeps the shared words' cells**: the lock's invariant after it
-has them up to `Cell.norm`, and the extent in the rest pins the block. -/
-theorem cells_same {G' : ThreadId → Gh} {rX : Res} {m m' : Mem} (hbk : BlkOk Lo m)
-    (hi' : (L Lo).Inv G' rX m') (hr : Rest Lo rX m) : ∀ l, Lo.BoxW l → m'.heap l = m.heap l := by
-  rintro ⟨b, x⟩ hl
-  obtain ⟨h0, h1, h2⟩ := hl
-  simp only at h0 h1 h2; subst h0
-  obtain ⟨blk, hb, hlv, hs, hk⟩ := hbk
-  obtain ⟨blk', hb', hlv', hs', hk'⟩ := blk_of hi' hr
-  have hx : x < Lo.size := by have := Lo.ok; omega
-  have e := heap_blk hb hlv hk (by omega : x < blk.bytes.size)
-  have e' := heap_blk hb' hlv' hk' (by omega : x < blk'.bytes.size)
-  have hrc := hi'.restCell (l := (0, x)) (fc := ⟨⟨blk.bytes[x], blk.addr, blk.bytes.size, blk.kind⟩, none⟩) (by
-    obtain ⟨rIO, -, hIO, rfl⟩ := hr
-    have hB : Lo.BoxW (0, x) := ⟨rfl, h1, h2⟩
-    simp only [FHeap.union_apply, cellsAt_of hB, e, hIO (0, x) hB]
-    rfl)
-  rw [e', e]
-  rw [e'] at hrc
-  simp only [Option.map_some, Option.some.injEq, Cell.norm, Cell.mk.injEq] at hrc
-  obtain ⟨hby, had, -⟩ := hrc
-  simp only [Option.some.injEq, Cell.mk.injEq]
-  exact ⟨hby, had, by omega, by rw [hk, hk']⟩
-
 /-! ## The protocol has the lock -/
 
 theorem apS : Lo.WS.ApartL (L Lo).toLockWord := .inr (.inl (by have := Lo.ok; simp [Layout.WS, L, FLock.prod]; omega))
@@ -406,23 +278,8 @@ theorem box_notL {l : Zig.Loc} (h : Lo.BoxW l) : ¬ (L Lo).In l := fun ⟨_, h2,
   have := Lo.ok; obtain ⟨-, h5, -⟩ := h; simp [L, FLock.prod] at h2 h3; omega
 
 /-- The access `e` of the mutex's word is not to `io`. -/
-theorem io_notL {e : FootprintEntry} (h : e.off = (L Lo).o) : ¬ IoR Lo e := fun ⟨_, _, h2⟩ => by
-  have := Lo.ok; simp [L, FLock.prod] at h; omega
-
-/-- A step of the lock's code keeps the `Box`: it writes at most the mutex's bytes. -/
-theorem BlkOk.lstep {t : ThreadId} {m m' : Mem} (hb : BlkOk Lo m) (hs : (L Lo).Step t m m') :
-    BlkOk Lo m' := by
-  obtain ⟨blk, hb, hl, hsz, hk⟩ := hb
-  rcases hs.blocks with e | ⟨blk', bs, h1, -, h3, h4, h5⟩
-  · exact ⟨blk, by rw [e]; exact hb, hl, hsz, hk⟩
-  · have h1' : m.blocks[0]? = some blk' := h1
-    rw [hb] at h1'; cases h1'
-    refine ⟨{ blk with bytes := writeBytes blk.bytes Lo.mo bs }, ?_, hl, ?_, hk⟩
-    · rw [h5]; show (m.blocks.set! 0 _)[0]? = _
-      rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt
-        (Array.getElem?_eq_some_iff.mp hb).1]; rfl
-    · show (writeBytes blk.bytes Lo.mo bs).size = Lo.size
-      rw [writeBytes_size _ _ _ (by rw [h3]; exact h4), hsz]
+theorem io_notL {e : FootprintEntry} (h : e.off = (L Lo).o) : ¬ Lo.st.IoR e := fun ⟨_, _, h2⟩ => by
+  have := Lo.ok; simp [L, FLock.prod, Layout.st] at h h2; omega
 
 /-- **`U` after a step that keeps the threads' places (`ph`, `c`, `sz`) and the state's and the
 epoch's writes**: the fields that read only these carry over (`places`, `ep1`, `ep2`, `epS`,
@@ -431,8 +288,8 @@ at the old places and `reg` for the old registrations. -/
 theorem U.congrHist {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} (hu : U Lo G rX m)
     (hX : ∀ u, (G' u).2.ph = (G u).2.ph ∧ (G' u).2.c = (G u).2.c ∧ (G' u).2.sz = (G u).2.sz)
     (hhS : Lo.WS.hist m' = Lo.WS.hist m) (hhE : Lo.WE.hist m' = Lo.WE.hist m)
-    (shape : Shape (fun u => (G' u).2) m') (io : ReadShared (IoR Lo) m') (rest : Rest Lo rX' m')
-    (blk : BlkOk Lo m') (ws : Lo.WS.Ok m') (we : Lo.WE.Ok m') (wv : Lo.WV.Ok m')
+    (shape : Shape (fun u => (G' u).2) m') (io : ReadShared Lo.st.IoR m') (rest : Lo.st.Rest rX' m')
+    (blk : Lo.st.BlkOk m') (ws : Lo.WS.Ok m') (we : Lo.WE.Ok m') (wv : Lo.WV.Ok m')
     (cinv : (C Lo).Inv (L Lo) G' m') (einv : (E Lo).Inv (L Lo) G' m')
     (hold : (G 1).2.ph = .hl ∨ (G 1).2.ph = .v7 → (G' 1).1.ph = .holds)
     (reg : ∀ j, (C Lo).RegW m j →
@@ -477,7 +334,7 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
   obtain ⟨hwE, hhE⟩ := hu.we.lockStep hs apE
   obtain ⟨hwV, hhV⟩ := hu.wv.lockStep hs apV
   refine hu.congrHist (fun u => by rw [hX u]; exact ⟨rfl, rfl, rfl⟩) hhS hhE ?_
-    (fun e he hr => ?_) (hu.rest.congr fun l hl => hs.heap (box_notL hl)) (hu.blk.lstep hs)
+    (fun e he hr => ?_) (hu.rest.congr fun l hl => hs.heap (box_notL hl)) (hu.blk.lstep rfl hs)
     hwS hwE hwV (hu.cinv.lstep hu.ws hu.we apS apE (weKey_ne Lo m) hok.1 hna (fun _ _ _ => rfl) hs)
     (hu.einv.lstep hu.wv apV (wvKey_ne Lo m) hok.2.1 (fun _ _ _ => rfl) (fun _ _ _ => Iff.rfl)
       (fun _ _ _ => Iff.rfl) hs)
@@ -527,23 +384,6 @@ theorem atStop {G : ThreadId → Gh} {rX : Res} {m : Mem} (t : ThreadId) (hu : U
     hu.places, hu.ep1, hu.ep2, hu.epS, hu.incE, hu.ent, hu.hold, hu.reg, hu.w1, hu.snap, hu.lvc,
     hu.fin, hu.q, hu.xc⟩
 
-/-- The rest has the bytes of `io`. -/
-theorem rest_io {rX : Res} {m : Mem} (hr : Rest Lo rX m) {x : Nat} (hx : x < Lo.io) :
-    rX.heap (0, x) ≠ none := by
-  obtain ⟨rIO, ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, -⟩, -, rfl⟩ := hr
-  have := (up_bytesAt_some h1 rfl (0, x)).mpr ⟨rfl, by simp [bPtr], by simp [bPtr, hbs]; omega⟩
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro _ h; exact absurd h this
-
-/-- The rest has the cells of the three words. -/
-theorem rest_box {rX : Res} {m : Mem} (hr : Rest Lo rX m) (hw : ∀ l, Lo.BoxW l → m.heap l ≠ none)
-    {l : Zig.Loc} (hl : Lo.BoxW l) : rX.heap.erase l ≠ none := by
-  obtain ⟨rIO, -, -, rfl⟩ := hr
-  have := cellsAt_some hl (hw l hl) (m := m)
-  simp only [FHeap.erase, FHeap.union_apply, ne_eq, Option.map_eq_none_iff, Option.or_eq_none_iff,
-    not_and]
-  intro h; exact absurd h this
-
 /-- The words' cells are live. -/
 theorem box_live {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {l : Zig.Loc}
     (hl : Lo.BoxW l) : m.heap l ≠ none := by
@@ -552,11 +392,6 @@ theorem box_live {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {
   · exact hu.we.cellIn h
   · exact hu.wv.cellIn h
 
-theorem before_atomics {m m' : Mem} (ha : m'.atomics = m.atomics) {c : VClock}
-    (h : (L Lo).Before m c) : (L Lo).Before m' c := by
-  obtain ⟨i, l, ⟨h1, h2⟩, h3⟩ := h
-  exact ⟨i, l, ⟨by rw [ha]; exact h1, by rw [ha]; exact h2⟩, h3⟩
-
 /-- Transport the protocol invariant using a native framed step and the three words'
 validity and exact history. -/
 theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
@@ -564,7 +399,7 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
     (hio : ∀ x, x < Lo.io → hF (0, x) ≠ none)
     (hwL : ∀ x, (L Lo).o ≤ x → x < (L Lo).o + 4 → hF ((L Lo).b, x) ≠ none)
     (hwB : ∀ l, Lo.BoxW l → hF l ≠ none)
-    (hok : ∀ i l, (L Lo).Loc m i l → l.len = 4) (hrest : Rest Lo rX' m') (hbk : BlkOk Lo m')
+    (hok : ∀ i l, (L Lo).Loc m i l → l.len = 4) (hrest : Lo.st.Rest rX' m') (hbk : Lo.st.BlkOk m')
     (hwS : Lo.WS.Ok m') (hwE : Lo.WE.Ok m') (hwV : Lo.WV.Ok m')
     (hhS : Lo.WS.hist m' = Lo.WS.hist m)
     (hhE : Lo.WE.hist m' = Lo.WE.hist m)
@@ -620,71 +455,17 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
         exact .inr ⟨j, l, hl', hle⟩
   · show ((Lo.WV.hist m')[(Lo.WV.hist m').size - 1]!).Val _; rw [hhV]; exact hu.fin h1
 
-/-- `blk_of` for a rest whose ghost state is `io`'s. -/
-theorem blk_ofG {G : ThreadId → Gh} {rX rIO : Res} {m : Mem} (hi : (L Lo).Inv G rX m)
-    (hIO : IoRest Lo rIO) (hg : rX.gh = rIO.gh) : BlkOk Lo m := by
-  obtain ⟨rL, ho, -⟩ := hi.rest
-  obtain ⟨rT, -, hh⟩ := ho.holds
-  have he := hh.swap.extTrue
-  obtain ⟨A, bs, -, -, -, r₁, r₂, -, rfl, -, h2⟩ := hIO
-  simp only at he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [hg, Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [bauth_eq h2] at he
-  obtain ⟨blk, h1, h2, h3, h4, -⟩ := (he 0).1 Lo.size .stack (by simp [Ghost.atExt, ECell.auth1])
-  exact ⟨blk, h1, h2, h3, h4⟩
+/-- One of the three shared words. -/
+def Three (Lo : Layout) (W : Word 32 4) : Prop := W = Lo.WS ∨ W = Lo.WE ∨ W = Lo.WV
 
-/-- A byte of the `Box` that the rest after a step holds with its cell before it: the same cell
-(the block is pinned). -/
-theorem cell_eq {G' : ThreadId → Gh} {rX' : Res} {m m' : Mem} (hbk : BlkOk Lo m)
-    (hbk' : BlkOk Lo m') (hi' : (L Lo).Inv G' rX' m') {x : Nat} (hx : x < Lo.size)
-    (hr : rX'.heap (0, x) = (m.heap (0, x)).map fun c => ⟨c, none⟩) : m'.heap (0, x) = m.heap (0, x) := by
-  obtain ⟨blk, hb, hlv, hs, hk⟩ := hbk
-  obtain ⟨blk', hb', hlv', hs', hk'⟩ := hbk'
-  have e := heap_blk hb hlv hk (by omega : x < blk.bytes.size)
-  have e' := heap_blk hb' hlv' hk' (by omega : x < blk'.bytes.size)
-  rw [e] at hr
-  have hrc := hi'.restCell (l := (0, x)) hr
-  rw [e', e]
-  rw [e'] at hrc
-  simp only [Option.map_some, Option.some.injEq, Cell.norm, Cell.mk.injEq] at hrc
-  obtain ⟨hby, had, -⟩ := hrc
-  simp only [Option.some.injEq, Cell.mk.injEq]
-  exact ⟨hby, had, by omega, by rw [hk, hk']⟩
-
-/-- The three words: their bytes are in the `Box`, and two of them are equal or apart. -/
-theorem three_box {W : Word 32 4} (h : W = Lo.WS ∨ W = Lo.WE ∨ W = Lo.WV) :
-    ∀ l, W.In l → Lo.BoxW l := by
-  rcases h with rfl | rfl | rfl
-  · exact fun _ => Lo.ws_box
-  · exact fun _ => Lo.we_box
-  · exact fun _ => Lo.wv_box
-
-theorem three_apart {W W' : Word 32 4} (h : W = Lo.WS ∨ W = Lo.WE ∨ W = Lo.WV)
-    (h' : W' = Lo.WS ∨ W' = Lo.WE ∨ W' = Lo.WV) : W' = W ∨ ∀ l, W'.In l → ¬ W.In l := by
+/-- The three words are a family of words in the rest (`StructLo.Words`: `.box`, `.apart`,
+`.word`, `.b`). -/
+theorem threeW : Lo.st.Words (Three Lo) := by
   have := Lo.ok
-  rcases h with rfl | rfl | rfl <;> rcases h' with rfl | rfl | rfl <;>
-    first
-      | exact .inl rfl
-      | exact .inr fun l ⟨_, a, b⟩ ⟨_, c, d⟩ => by
-          simp only [Layout.WS, Layout.WE, Layout.WV] at a b c d; omega
-
-/-- The frame of a step on a part with the mutex's word and the rest `rX` (`FLock.Inv.wp_liftM`):
-it has the rest's bytes, and the mutex's. -/
-theorem frame_rest {rX : Res} {m : Mem} {l : Zig.Loc} (h : rX.heap.erase l ≠ none) :
-    (rsum ((L Lo).wordR m) rX).heap.erase l ≠ none := by
-  simp only [rsum, FHeap.erase, FHeap.union_apply, ne_eq, Option.map_eq_none_iff,
-    Option.or_eq_none_iff, not_and] at h ⊢
-  intro _; exact h
-
-theorem frame_word {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : (L Lo).Inv G rX m) {x : Nat}
-    (h1 : (L Lo).o ≤ x) (h2 : x < (L Lo).o + 4) :
-    (rsum ((L Lo).wordR m) rX).heap.erase ((L Lo).b, x) ≠ none := by
-  have := LockWord.wordR_some hi.w.blk (l := ((L Lo).b, x)) ⟨rfl, h1, h2⟩
-  simp only [rsum, FHeap.erase, FHeap.union_apply, ne_eq, Option.map_eq_none_iff,
-    Option.or_eq_none_iff, not_and]
-  intro h; exact absurd h this
+  rintro _ (rfl | rfl | rfl)
+  · exact ⟨rfl, by show Lo.so % 4 = 0; omega, fun _ => Lo.ws_box⟩
+  · exact ⟨rfl, by show (Lo.so + 4) % 4 = 0; omega, fun _ => Lo.we_box⟩
+  · exact ⟨rfl, by show Lo.vo % 4 = 0; omega, fun _ => Lo.wv_box⟩
 
 /-- **A step of `t` on its own part keeps `U`** (an `FStepIn` that keeps the mutex's word and the
 rest, `FLock.Inv.wp_liftM`), with `t`'s new ghost value `g` at the same places (a new part or
@@ -693,13 +474,13 @@ theorem U_stepIn {G G₀ G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : Thre
     (hu : U Lo G rX m) (hi : (L Lo).Inv G₀ rX m)
     (hs : FStepIn (rsum ((L Lo).wordR m) rX).heap.erase m m') (hi' : (L Lo).Inv G' rX m')
     (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) : U Lo (upd G t g) rX m' := by
-  have hcs := cells_same hu.blk hi' hu.rest
+  have hcs := StructLo.cells_same hu.blk hi' hu.rest
   have facts : ∀ (W : Word 32 4), (∀ l, W.In l → Lo.BoxW l) → W.Ok m →
       W.Ok m' ∧ W.hist m' = W.hist m := by
     intro W hW hw
     have hcover : ∀ l, W.In l →
         (rsum ((L Lo).wordR m) rX).heap.erase l ≠ none :=
-      fun l hl => frame_rest (rest_box hu.rest (fun _ => box_live hu) (hW l hl))
+      fun l hl => StructLo.frame_rest (StructLo.rest_W hu.rest (fun _ => box_live hu) (hW l hl))
     have hnorm : ∀ l, W.In l →
         (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
       intro l hl
@@ -709,11 +490,11 @@ theorem U_stepIn {G G₀ G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : Thre
   obtain ⟨hwE, hhE⟩ := facts _ (fun _ => Lo.we_box) hu.we
   obtain ⟨hwV, hhV⟩ := facts _ (fun _ => Lo.wv_box) hu.wv
   exact U_frame_native hu hs
-    (fun x hx => frame_rest (by simpa [FHeap.erase] using rest_io hu.rest hx))
-    (fun x h1 h2 => frame_word hi h1 h2)
-    (fun l hl => frame_rest (rest_box hu.rest (fun _ => box_live hu) hl))
+    (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
+    (fun x h1 h2 => StructLo.frame_word hi h1 h2)
+    (fun l hl => StructLo.frame_rest (StructLo.rest_W hu.rest (fun _ => box_live hu) hl))
     (fun i l hl => (hi.w.loc.ok i l hl).1)
-    (hu.rest.congr hcs) (blk_of hi' hu.rest) hwS hwE hwV hhS hhE hhV hX hph
+    (hu.rest.congr hcs) (StructLo.blk_of hi' hu.rest) hwS hwE hwV hhS hhE hhV hX hph
 
 /-- Transport an own-part step that keeps the word's cells (up to `Cell.norm`). -/
 theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
@@ -725,21 +506,22 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     (hi' : (L Lo).Inv (upd G t g) (rsum (W.cellsR m') rY) m')
     (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) :
     U Lo (upd G t g) (rsum (W.cellsR m') rY) m' := by
-  have hWb := three_box hW3
+  have hWb := (threeW (Lo := Lo)).box hW3
   obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hu.rest
   have hg : rY.gh = rIO.gh := by
     have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
-  have hbk' := blk_ofG hi' hIO (by simp [cellsAt, Word.cellsR, hg])
+  have hbk' := StructLo.blk_ofG hi' hIO (by simp [cellsAt, Word.cellsR, hg])
   have hcs : ∀ l, Lo.BoxW l → ¬ W.In l → m'.heap l = m.heap l := by
     rintro ⟨b, x⟩ hl hw
     obtain ⟨h0, h1, h2⟩ := hl
     simp only at h0 h1 h2; subst h0
-    refine cell_eq hu.blk hbk' hi' (by have := Lo.ok; omega) ?_
+    refine StructLo.cell_eq hu.blk hbk' hi' (show x < Lo.size by have := Lo.ok; omega) ?_
     have := congrFun (congrArg Res.heap hrX) (0, x)
     simp only [FHeap.union_apply] at this ⊢
     rw [cellsAt_none hw, Option.none_or] at this ⊢
-    rw [this, cellsAt_of (W := Lo.BoxW) ⟨rfl, h1, h2⟩, hIOoff _ ⟨rfl, h1, h2⟩, Option.or_none]
-  have hrest := Rest.step hWb ⟨rIO, hIO, hIOoff, hrX⟩ rfl hY hcs
+    rw [this, cellsAt_of (W := Lo.st.W) (l := (0, x)) ⟨rfl, h1, h2⟩, hIOoff (0, x) ⟨rfl, h1, h2⟩,
+      Option.or_none]
+  have hrest := StructLo.Rest.step (S := Lo.st) hWb ⟨rIO, hIO, hIOoff, hrX⟩ rfl hY hcs
   have facts : ∀ W', (W' = Lo.WS ∨ W' = Lo.WE ∨ W' = Lo.WV) →
       W'.Ok m' ∧ W'.hist m' = W'.hist m := by
     intro W' hW'
@@ -750,43 +532,26 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
       · exact hu.wv
     have hcover : ∀ l, W'.In l →
         (rsum ((L Lo).wordR m) (rsum (W.cellsR m) rY)).heap.erase l ≠ none :=
-      fun l hl => frame_rest
-        (rest_box hu.rest (fun _ => box_live hu) (three_box hW' l hl))
+      fun l hl => StructLo.frame_rest
+        (StructLo.rest_W hu.rest (fun _ => box_live hu) ((threeW (Lo := Lo)).box hW' l hl))
     have hnorm : ∀ l, W'.In l →
         (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
-      rcases three_apart hW3 hW' with rfl | hap
+      rcases (threeW (Lo := Lo)).apart hW3 hW' with rfl | hap
       · exact hcW
       · intro l hl
-        rw [hcs l (three_box hW' l hl) (hap l hl)]
+        rw [hcs l ((threeW (Lo := Lo)).box hW' l hl) (hap l hl)]
     exact ⟨hw.fstep hs hcover hnorm, Word.hist_fstep hw hs hcover hnorm⟩
   obtain ⟨hwS, hhS⟩ := facts _ (.inl rfl)
   obtain ⟨hwE, hhE⟩ := facts _ (.inr (.inl rfl))
   obtain ⟨hwV, hhV⟩ := facts _ (.inr (.inr rfl))
   exact U_frame_native hu hs
-    (fun x hx => frame_rest (by simpa [FHeap.erase] using rest_io hu.rest hx))
-    (fun x h1 h2 => frame_word hi h1 h2)
-    (fun l hl => frame_rest (rest_box hu.rest (fun _ => box_live hu) hl))
+    (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
+    (fun x h1 h2 => StructLo.frame_word hi h1 h2)
+    (fun l hl => StructLo.frame_rest (StructLo.rest_W hu.rest (fun _ => box_live hu) hl))
     (fun i l hl => (hi.w.loc.ok i l hl).1) hrest hbk'
     hwS hwE hwV hhS hhE hhV hX hph
 
 /-! ## A step of the condition's or the event's code, as the rest sees it -/
-
-/-- Two words whose bytes are apart: the condition of `Word.keep_op`. -/
-theorem apart_of {W W' : Word 32 4} (h : ∀ l, W'.In l → ¬ W.In l) :
-    W.b ≠ W'.b ∨ W.o + 4 ≤ W'.o ∨ W'.o + 4 ≤ W.o := by
-  by_cases hb : W.b = W'.b
-  · refine .inr (Classical.byContradiction fun hc => ?_)
-    by_cases h2 : W'.o ≤ W.o
-    · exact h (W'.b, W.o) ⟨rfl, h2, by dsimp only; omega⟩ ⟨hb.symm, Nat.le_refl _, by dsimp only; omega⟩
-    · exact h (W'.b, W'.o) ⟨rfl, Nat.le_refl _, by dsimp only; omega⟩
-        ⟨hb.symm, by dsimp only; omega, by dsimp only; omega⟩
-  · exact .inl hb
-
-/-- One of the three shared words. -/
-def Three (Lo : Layout) (W : Word 32 4) : Prop := W = Lo.WS ∨ W = Lo.WE ∨ W = Lo.WV
-
-theorem three_b {W : Word 32 4} (h : Three Lo W) : W.b = 0 := by
-  rcases h with rfl | rfl | rfl <;> rfl
 
 theorem three_o {W : Word 32 4} (h : Three Lo W) : Lo.so ≤ W.o := by
   have := Lo.ok
@@ -798,25 +563,10 @@ theorem three_ap {W : Word 32 4} (h : Three Lo W) : W.ApartL (L Lo).toLockWord :
   · exact apE
   · exact apV
 
-/-- Two of the three words: the same, or apart (`FCond.MStep.word`, `FEvent.MStep.word`). -/
-theorem three_word {W W' : Word 32 4} (h : Three Lo W) (h' : Three Lo W') :
-    W' = W ∨ W.b ≠ W'.b ∨ W.o + 4 ≤ W'.o ∨ W'.o + 4 ≤ W.o :=
-  (three_apart h h').imp_right apart_of
-
-/-- An access at one of the three words is in the `Box` past the mutex. -/
+/-- An access at one of the three words is in the `Box` past the mutex (`StructLo.Words.fp`). -/
 theorem three_fp {e : FootprintEntry} {W : Word 32 4} (hW : Three Lo W)
     (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ Lo.so ≤ e.off :=
-  ⟨h.1.trans (three_b hW), h.2.1 ▸ three_o hW⟩
-
-/-- The `Box` after a step that keeps each block as live, as large and of the same kind
-(`FCond.MStep.block`, `FEvent.MStep.block`). -/
-theorem BlkOk.of_block {m m' : Mem} (h : BlkOk Lo m)
-    (hb : ∀ (b : BlockId) (blk : Block), m.blocks[b]? = some blk → ∃ blk', m'.blocks[b]? = some blk' ∧
-      blk'.live = blk.live ∧ blk'.bytes.size = blk.bytes.size ∧ blk'.kind = blk.kind) :
-    BlkOk Lo m' := by
-  obtain ⟨blk, h1, h2, h3, h4⟩ := h
-  obtain ⟨blk', e1, e2, e3, e4⟩ := hb _ _ h1
-  exact ⟨blk', e1, by rw [e2]; exact h2, by rw [e3]; exact h3, by rw [e4]; exact h4⟩
+  (threeW (Lo := Lo)).fp (fun _ => three_o) hW h
 
 /-! ## The threads' places -/
 
@@ -916,7 +666,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hth := hs.threads
   have hclk := hs.clocks
   have hcells : ∀ l, ¬ W.In l → m'.heap l = m.heap l := fun _ h => hs.cells h
-  have hblk : BlkOk Lo m → BlkOk Lo m' := fun h => h.of_block fun _ _ hb => hs.block hb
+  have hblk : Lo.st.BlkOk m → Lo.st.BlkOk m' := fun h => h.of_block fun _ _ hb => hs.block hb
   have hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.block = 0 ∧ Lo.so ≤ e.off) := fun _ he =>
     (hs.fp he).imp_right fun h => h.elim (three_fp hW3) (three_fp (.inr (.inl rfl)))
   have hbef : ∀ c, (L Lo).Before m c → (L Lo).Before m' c := fun _ ⟨i, l, hl, hc⟩ =>
@@ -927,7 +677,8 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hkL : (L Lo).key m' = (L Lo).key m :=
     let ⟨_, hb₀, _⟩ := hu.blk; (L Lo).key_of_addrs hs.addrs hb₀
   have hwd := fun W' (hW' : Three Lo W') (h : W'.Ok m) =>
-    hs.word h (three_word hW3 hW') (three_word (W := Lo.WE) (.inr (.inl rfl)) hW')
+    hs.word h ((threeW (Lo := Lo)).word hW3 hW')
+      ((threeW (Lo := Lo)).word (V := Lo.WE) (.inr (.inl rfl)) hW')
   have hok3 := fun W' (hW' : Three Lo W') (h : W'.Ok m) => (hwd W' hW' h).1
   have hhist := fun W' (hW' : Three Lo W') (h : W'.Ok m) => (hwd W' hW' h).2
   have hn' : CPh.Next ((G t).2.c) p := hn
@@ -974,8 +725,8 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hSh : (C Lo).S.hist m' = (C Lo).S.hist m ∨
       ∃ x : Word.Entry, x.clock = m'.clocks[t]! ∧
         (C Lo).S.hist m' = ((C Lo).S.hist m).push x := by
-    rcases (hs.word_rmw hu.ws (three_word hW3 (.inl rfl))
-      (three_word (W := Lo.WE) (.inr (.inl rfl)) (.inl rfl))).2 with e | ⟨-, ord, v, e⟩
+    rcases (hs.word_rmw hu.ws ((threeW (Lo := Lo)).word hW3 (.inl rfl))
+      ((threeW (Lo := Lo)).word (V := Lo.WE) (.inr (.inl rfl)) (.inl rfl))).2 with e | ⟨-, ord, v, e⟩
     · exact .inl e
     · exact .inr ⟨_, rfl, e⟩
   have hwx : ∀ x, (C Lo).S.hist m' = ((C Lo).S.hist m).push x →
@@ -1011,7 +762,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
       · exact absurd e ne_VS
       · exact absurd e ne_VE
   have hVW : ∀ l, Lo.WV.In l → ¬ W.In l := by
-    rcases three_apart hW3 (.inr (.inr rfl)) with heq | hap
+    rcases (threeW (Lo := Lo)).apart hW3 (.inr (.inr rfl)) with heq | hap
     · rcases hW with rfl | rfl
       · exact False.elim (ne_VS heq)
       · exact False.elim (ne_VE heq)
@@ -1038,7 +789,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
         refine .inr ⟨rfl, hcw t ?_⟩
         have : (G' t).2.c = _ := h1
         rw [this]; rfl
-  refine ⟨?_, fun e he hr => ?_, Rest.step (three_box hW3) hu.rest rfl hY fun l _ hw => hcells l hw,
+  refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (S := Lo.st) ((threeW (Lo := Lo)).box hW3) hu.rest rfl hY fun l _ hw => hcells l hw,
     hblk hu.blk, hok3 _ (.inl rfl) hu.ws, hok3 _ (.inr (.inl rfl)) hu.we,
     hok3 _ (.inr (.inr rfl)) hu.wv, hI, ?_, ?_, fun h1 => ?_, ?_, fun h2 => ?_,
     fun q' n h' hq' => ?_, fun h0 => ?_, fun h1 => ?_, fun j hj => ?_, fun h0 => ?_,
@@ -1060,7 +811,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · rcases hu.io e h' hr with ⟨hk, h''⟩ | h''
       · exact .inl ⟨hk, Conc.someLe_mono hth (fun u _ => hclk u) h''⟩
       · exact .inr (Conc.allLe_mono hth (fun u _ => hclk u) h'')
-    · have := Lo.ok; have := hr.2.2; omega
+    · have := Lo.ok; have : e.off < Lo.io := hr.2.2; omega
   · -- the event's invariant
     refine hu.einv.other (fun u hu => hG u hu) (hph t).2.1 (fun hne => ?_) hV (fun w hw => ?_)
       hclk (Nat.le_of_eq (by rw [hth])) (fun h' => by show (_ = _ ∨ _ = _); rw [(hph t).1]; exact h')
@@ -1276,7 +1027,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hth := hs.threads
   have hclk := hs.clocks
   have hcells : ∀ l, ¬ Lo.WV.In l → m'.heap l = m.heap l := fun _ h => hs.cells h
-  have hblk : BlkOk Lo m → BlkOk Lo m' := fun h => h.of_block fun _ _ hb => hs.block hb
+  have hblk : Lo.st.BlkOk m → Lo.st.BlkOk m' := fun h => h.of_block fun _ _ hb => hs.block hb
   have hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.block = 0 ∧ Lo.so ≤ e.off) := fun _ he =>
     (hs.fp he).imp_right (three_fp (.inr (.inr rfl)))
   have hbef : ∀ c, (L Lo).Before m c → (L Lo).Before m' c := fun _ ⟨i, l, hl, hc⟩ =>
@@ -1287,7 +1038,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hkL : (L Lo).key m' = (L Lo).key m :=
     let ⟨_, hb₀, _⟩ := hu.blk; (L Lo).key_of_addrs hs.addrs hb₀
   have hwd := fun W' (hW' : Three Lo W') (h : W'.Ok m) =>
-    hs.word h (three_word (W := Lo.WV) (.inr (.inr rfl)) hW')
+    hs.word h ((threeW (Lo := Lo)).word (V := Lo.WV) (.inr (.inr rfl)) hW')
   have hok3 := fun W' (hW' : Three Lo W') (h : W'.Ok m) => (hwd W' hW' h).1
   have hhist := fun W' (hW' : Three Lo W') (h : W'.Ok m) => (hwd W' hW' h).2
   have hG : ∀ u, u ≠ t → upd G t ((L Lo).set ((E Lo).set (G t) p) q rnil) u = G u :=
@@ -1349,7 +1100,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · have h1 := (hI.q _ hw hkV.symm).1
       rw [hEt] at h1; exact .inr ⟨rfl, h1⟩
   refine hu.congrHist (fun u => ⟨(hph u).1, (hph u).2, hsz u⟩) hS hE ?_ (fun e he hr => ?_)
-    (Rest.step (fun _ => Lo.wv_box) hu.rest rfl hY fun l _ hw => hcells l hw)
+    (StructLo.Rest.step (S := Lo.st) (fun _ => Lo.wv_box) hu.rest rfl hY fun l _ hw => hcells l hw)
     (hblk hu.blk) (hok3 _ (.inl rfl) hu.ws) (hok3 _ (.inr (.inl rfl)) hu.we)
     (hok3 _ (.inr (.inr rfl)) hu.wv) ?_ hI (fun h1 => ?_) (fun j hj => ?_) (fun h1 => ?_)
     (fun w hw => ?_)
@@ -1377,7 +1128,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · rcases hu.io e h' hr with ⟨hk, h''⟩ | h''
       · exact .inl ⟨hk, Conc.someLe_mono hth (fun u _ => hclk u) h''⟩
       · exact .inr (Conc.allLe_mono hth (fun u _ => hclk u) h'')
-    · have := Lo.ok; have := hr.2.2; omega
+    · have := Lo.ok; have : e.off < Lo.io := hr.2.2; omega
   · -- the condition's invariant
     refine hu.cinv.other (t := t) rfl (fun hb => ?_)
       (fun hr ha => absurd ha (hnaw fun hc => by
@@ -1455,7 +1206,7 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
     (hu : U Lo G rX m) (hi : (L Lo).Inv G rX m)
     (hi' : (L Lo).Inv (upd G t ((L Lo).setPart (G t) r)) rX m) :
     U Lo (upd G t ((L Lo).setPart (G t) r)) rX m := by
-  obtain ⟨rY, hrX, hY⟩ := Rest.split (fun _ => Lo.ws_box) hu.rest
+  obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (S := Lo.st) (fun _ => Lo.ws_box) hu.rest
   subst rX
   exact U_own_native (.inl rfl) hu hi hY (FStepIn.refl _ _) (fun _ _ => rfl) hi' rfl rfl
 
@@ -1466,7 +1217,7 @@ theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
     (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
     (hs : (L Lo).PartTick t G rX m G' rX' m') (hu : U Lo G rX m) : U Lo G' rX' m' := by
   obtain ⟨_, _, hi, r, _, rfl, rfl, rfl, hi'⟩ := hs
-  obtain ⟨rY, hrX, hY⟩ := Rest.split (fun _ => Lo.ws_box) hu.rest
+  obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (S := Lo.st) (fun _ => Lo.ws_box) hu.rest
   subst hrX
   exact U_own_native (.inl rfl) hu hi hY (FStepIn.ticked _ _) (fun _ _ => rfl) hi' rfl rfl
 
@@ -1487,8 +1238,8 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo prodOf) (U Lo) ok where
   kjoins g h := by show g.2.c = _; rw [h.2]
   sub _ _ _ hu := ⟨hu.cinv, fun W hW => by
     rcases hW with rfl | rfl
-    · exact ⟨hu.ws, Rest.split (fun _ => Lo.ws_box) hu.rest⟩
-    · exact ⟨hu.we, Rest.split (fun _ => Lo.we_box) hu.rest⟩⟩
+    · exact ⟨hu.ws, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.ws_box) hu.rest⟩
+    · exact ⟨hu.we, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.we_box) hu.rest⟩⟩
   apart W hW := by rcases hW with rfl | rfl <;> first | exact apS | exact apE
   lph _ _ := rfl
   lpart _ _ := rfl
@@ -1512,7 +1263,7 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo prodOf) (U Lo) ok where
     intro t G rX m G' rX' m' hs hu
     rcases hs with hs | hs
     · rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
-      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg⟩, -, rfl⟩ | ⟨r, -, hi, -, hs, hcW, -, -, hL, rfl⟩⟩
+      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, -, rfl⟩ | ⟨r, -, hi, -, hs, hcW, -, -, hL, rfl⟩⟩
       · refine cstep G rY m m' t p q h W hW hn hq hu hY hs hEp (fun sh c q n h' e1 e2 => ?_) hI
         rw [e1, e2] at hsg
         obtain ⟨-, x, e⟩ := hsg
@@ -1524,7 +1275,7 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo prodOf) (U Lo) ok where
 theorem fitsE : (L Lo).Fits ((E Lo).prim (L Lo)) (proto Lo prodOf) (U Lo) ok := { fitsL with
   kfin g h := by show g.2.e = _; rw [h.2]
   kjoins g h := by show g.2.e = _; rw [h.2]
-  sub _ _ _ hu := ⟨hu.einv, fun _ hW => hW ▸ ⟨hu.wv.on _, Rest.split (fun _ => Lo.wv_box) hu.rest⟩⟩
+  sub _ _ _ hu := ⟨hu.einv, fun _ hW => hW ▸ ⟨hu.wv.on _, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.wv_box) hu.rest⟩⟩
   apart _ hW := hW ▸ apV
   lph _ _ := rfl
   lpart _ _ := rfl

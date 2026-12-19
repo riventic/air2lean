@@ -141,7 +141,7 @@ pub fn main() !void {
     try genClaim();
     try genAtomics();
     try genSync();
-    try genNoArgs("tests/diff/threadsync/inputs", .{ "mutexCounter", "handoff", "waitGroup" });
+    try genNoArgs("tests/diff/threadsync/inputs", .{ "mutexCounter", "handoff", "handoffAll", "waitGroup" });
     try genNoArgs("tests/diff/iogroup/inputs", .{ "groupCounter", "groupConcurrent" });
     // The fitness generator runs last, so every earlier input stays the same.
     try genFitness(rng);
@@ -833,6 +833,28 @@ fn genFloatOp(rng: std.Random, comptime T: type, comptime name: []const u8) !voi
         }
     }
     try writeTieRows(writer, T);
+    try writeMulAddRows(writer, T);
+}
+
+/// `@mulAdd` operands whose result depends on where the rounding happens, appended like the tie
+/// rows (no random draw). `f16`: an `f16` multiply-add and one done in `f32` and rounded to `f16`
+/// differ by an ulp, which is how the targets and Zig versions differ (docs/floats.md §Targets;
+/// the `fma` rows of tests/roadmap/aarch64-abi). `f32` and `f64`: a multiply-add differs from the
+/// rounded product plus the addend. Random operands and the edge pairs never hit these.
+fn writeMulAddRows(writer: anytype, comptime T: type) !void {
+    const B = compat.Bits(T);
+    const rows: []const [3]B = switch (T) {
+        f16 => &.{
+            .{ 0xc290, 0xc47c, 0x0ffe }, .{ 0xbf80, 0x74e8, 0x154e },
+            .{ 0xee40, 0xb848, 0x0643 }, .{ 0x3e00, 0x3c01, 0x8001 },
+        },
+        f32 => &.{.{ 0x3f800001, 0x3f7fffff, 0x28000001 }},
+        f64 => &.{.{ 0x3ff0000000000001, 0x3fefffffffffffff, 0xbff0000000000000 }},
+        else => &.{},
+    };
+    for (rows) |r| {
+        try writeFloatOpLine(writer, T, 4, @bitCast(r[0]), @bitCast(r[1]), @bitCast(r[2]));
+    }
 }
 
 /// Exact round-half-even ties, appended after the 7,800 rows (no random draw, so every other
@@ -1760,6 +1782,9 @@ fn writeFailAt(writer: anytype, rng: std.Random, i: usize, max: usize) !void {
 /// object with a failure oracle and a live-byte budget (M03, docs/allocation-policy.md).
 const policy_lines = 40;
 
+/// The lines of `sumRange` under the model's default policy, with requests above 1 MiB.
+const large_lines = 6;
+
 /// The generator of one function's policy lines: its own stream, so the `N` lines of every
 /// function stay the same.
 fn policyPrng(comptime name: []const u8) std.Random.DefaultPrng {
@@ -1835,6 +1860,21 @@ fn genLists(rng: std.Random) !void {
             try writer.writeAll("{\"bufs\":[],\"args\":[");
             try writePolicy(writer, policy_rng, 1, 160);
             try writer.print(",{d}]}}\n", .{policy_rng.uintAtMost(usize, 40)});
+        }
+        // Under the model's default policy (`"max_bytes": null`: no cap), requests above the
+        // harness's 1 MiB cap succeed: a buffer of 1 MiB + 4 bytes up to 4 MiB, written and read
+        // item by item (M03). An overflow of `4 * n` still fails, before any request. A request
+        // the host cannot hold is not an input: the model represents every allocated byte.
+        var large_prng = policyPrng("large sumRange");
+        const large_rng = large_prng.random();
+        for (0..large_lines) |k| {
+            const n: usize = if (k == 0)
+                (1 << 18) + 1
+            else if (k + 1 == large_lines)
+                1 << 62
+            else
+                large_rng.intRangeAtMost(usize, (1 << 18) + 2, 1 << 20);
+            try writer.print("{{\"bufs\":[],\"args\":[{{\"max_bytes\":null}},{d}]}}\n", .{n});
         }
     }
     // dupe(xs: []const u8), evens(xs: []const u32), listSum(xs: []const u32): the allocation that
@@ -2698,6 +2738,55 @@ fn genLayout(rng: std.Random) !void {
             try writer.print(",{d}]}}\n", .{rng.int(u6)});
         }
     }
+    try genLayoutUnionPtrs();
+}
+
+/// copyShape, bumpTagged and bumpInner, from their own stream (`policyPrng`), so that the
+/// inputs of every function before them stay byte-identical.
+fn genLayoutUnionPtrs() !void {
+    var prng = policyPrng("layout union pointers");
+    const rng = prng.random();
+    // copyShape(p: *Shape, s: Shape): a 12-byte buffer at offset 0 or 4 (`Shape` is 8 bytes,
+    // align 4); `s` as `[kind, a, b]` (0 `.circle = a`, 1 `.rect = .{ .w = a, .h = b }`,
+    // 2 `.none`), each kind in a third of the lines.
+    {
+        var file = try openLayout("copyShape");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |i| {
+            try writeBufs(writer, &.{Bytes.random(rng, 12)});
+            try writePtr(writer, 0, 4 * rng.uintLessThan(usize, 2));
+            const kind = i % 3;
+            const a: u32 = if (kind == 1) rng.int(u16) else edgyU32(rng);
+            try writer.print(",{d},{d},{d}]}}\n", .{ kind, a, rng.int(u16) });
+        }
+    }
+    // bumpTagged(p: *Tagged, d: u8): `Tagged` is 8 bytes (the u32 tag at 0, the payload at 4) in
+    // a 12-byte buffer at offset 0 or 4; the tag is 0 (`.byte`) or 1 (`.pair`).
+    {
+        var file = try openLayout("bumpTagged");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |i| {
+            var b = Bytes.random(rng, 12);
+            const off = 4 * rng.uintLessThan(usize, 2);
+            b.setU32(off, @intCast(i % 2));
+            try writeBufs(writer, &.{b});
+            try writePtr(writer, 0, off);
+            try writer.print(",{d}]}}\n", .{rng.int(u8)});
+        }
+    }
+    // bumpInner(o: *Outer, bits: u16, d: u8): a 4-byte buffer at offset 0 or 2.
+    {
+        var file = try openLayout("bumpInner");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |_| {
+            try writeBufs(writer, &.{Bytes.random(rng, 4)});
+            try writePtr(writer, 0, 2 * rng.uintLessThan(usize, 2));
+            try writer.print(",{d},{d}]}}\n", .{ rng.int(u16), rng.int(u8) });
+        }
+    }
 }
 
 // --- examples/vectors: the other lane-wise ops ---------------------------------------------
@@ -2895,6 +2984,15 @@ fn genVecMem(rng: std.Random) !void {
             try writer.print(",{d}]}}\n", .{edgyU32(rng)});
         }
     }
+    // useRec(a: u32, b: u8): its own PRNG, so no other layout input moves.
+    {
+        var rec_prng = policyPrng("layout useRec");
+        const rec_rng = rec_prng.random();
+        var file = try openLayout("useRec");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |_| try writer.print("{{\"bufs\":[],\"args\":[{d},{d}]}}\n", .{ edgyU32(rec_rng), rec_rng.int(u8) });
+    }
 }
 
 /// divmod(a: u32, b: u32): edges of `a` with small and large `b`, random fill with `b > 0`, then
@@ -2945,5 +3043,5 @@ fn genAtomics() !void {
 
 /// sync: the `std.Io` argument only; 20 runs of each function.
 fn genSync() !void {
-    try genNoArgs("tests/diff/sync/inputs", .{ "mutexCounter", "handoff", "semaphoreCounter", "rwLockRead" });
+    try genNoArgs("tests/diff/sync/inputs", .{ "mutexCounter", "handoff", "handoffAll", "gatePair", "semaphoreCounter", "rwLockRead" });
 }

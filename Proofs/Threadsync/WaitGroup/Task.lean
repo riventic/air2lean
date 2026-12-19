@@ -1,6 +1,4 @@
 import Proofs.Threadsync.WaitGroup.Start
-import Proofs.Threadsync.ThreadMutex
-import Proofs.Threadsync.Event
 import ZigLean.Sep.Full.WordNewest
 
 /-!
@@ -16,14 +14,14 @@ The task's operations are the library's contracts, used once each: `MutexImpl.lo
 `unlock_wp` (`wp_lockT`, `wp_unlockT`), `FLock.Fits.wp_hold` for the holder's steps (obligation
 `U_hold`), `FLock.wp_wordRmw` for the finish's RMW (obligation `inv_fin`) and `EventImpl.set_wp`
 for the setter (`wp_setT`, then its end `inv_end`). `fsym` walks `task` and `finish` with them
-(`task_spec`, `finish_spec`), and `dispatch_spec` gives the spawn's obligation for each target.
+(`ThreadWaitGroupCode.task_wp`, `finish_wp`, `Proofs/Threadsync/WaitGroup/Code.lean`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Threadsync
+open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Threadsync.WG
 
-attribute [local irreducible] Proto.WP
+variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
 
 /-- The setter after its finish (it read 3), before its `set`. -/
 def gS (rp : Res) (fc : VClock) : Gh := (⟨.gone, rp, rnil⟩, { ph := .st, fc := fc, sx := true })
@@ -93,10 +91,10 @@ theorem XEq.pre3 {x y : X} (hx : x.ph.pre3 = true) (hy : y.ph.pre3 = true) (he :
 
 /-- **`U` after a change of the threads' places that `U` reads alike** (`XEq`), at the same
 memory, with `main`'s place kept, the lock's places kept, the shape and the event's invariant. -/
-theorem U_congr {G G' : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U G rX m)
+theorem U_congr {G G' : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m)
     (hX : ∀ u, XEq (G' u).2 (G u).2) (h0 : (G' 0).2 = (G 0).2)
     (hP : ∀ u, (G' u).1.ph = (G u).1.ph) (hsh : Shape (fun u => (G' u).2) m)
-    (hE : E.Inv L G' m) : U G' rX m := by
+    (hE : E.Inv (L Lo) G' m) : U Lo G' rX m := by
   refine ⟨hsh, hu.rest, hu.blk, hu.wg.anti fun u h => ?_, hu.ev.anti fun u h => ?_, hE, ?_,
     fun u h => ?_, fun u h => ?_, fun h0' h1 h2 => ?_, fun j hj hs => ?_, hu.one,
     fun u h1 h2 => ?_, fun u h => ?_, fun u h => ?_, fun u h => ?_, fun u h => ?_,
@@ -136,10 +134,10 @@ theorem U_congr {G G' : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U G rX m)
 
 /-- **A task before its finish moves to another such place** (its lock's return, its store), at
 the same memory, keeping its lock place, out of the event's code. -/
-theorem U_task {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g : Gh} (hu : U G rX m)
+theorem U_task {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g : Gh} (hu : U Lo G rX m)
     (hp : (G t).2.ph.pre3 = true) (hp' : g.2.ph.pre3 = true) (he : g.2.e = .out)
     (he' : (G t).2.e = .out) (hfc : g.2.fc = (G t).2.fc) (hsx : g.2.sx = (G t).2.sx)
-    (hwk : g.2.wk = (G t).2.wk) (hph : g.1.ph = (G t).1.ph) : U (upd G t g) rX m := by
+    (hwk : g.2.wk = (G t).2.wk) (hph : g.1.ph = (G t).1.ph) : U Lo (upd G t g) rX m := by
   have hx : XEq g.2 (G t).2 := XEq.pre3 hp' hp (he.trans he'.symm) hfc hsx hwk
   have htk : ∀ {p : Ph}, p.pre3 = true → p.isTask = true := fun {p} h => by
     cases p <;> simp [Ph.pre3, Ph.isTask] at h ⊢
@@ -174,8 +172,8 @@ theorem R_congr {Y Y' : ThreadId → X} {r : Res} (h1 : (Y' 1).cnt = (Y 1).cnt)
 /-- **The lock's invariant after a change of `t`'s places outside the lock** (the same lock
 place, part and resource; the same store of the counter). -/
 theorem L_relabel {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g₀ g₁ : Gh}
-    (hL : L.Inv (upd G t g₀) rX m) (h1 : g₁.1 = g₀.1) (hc : g₁.2.cnt = g₀.2.cnt) :
-    L.Inv (upd G t g₁) rX m := by
+    (hL : (L Lo).Inv (upd G t g₀) rX m) (h1 : g₁.1 = g₀.1) (hc : g₁.2.cnt = g₀.2.cnt) :
+    (L Lo).Inv (upd G t g₁) rX m := by
   have hcu : ∀ u, (upd G t g₁ u).2.cnt = (upd G t g₀ u).2.cnt := fun u => by
     by_cases e : u = t
     · subst e; rw [upd_self, upd_self]; exact hc
@@ -191,8 +189,8 @@ theorem L_relabel {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g�
 
 /-- **A task after its `lock`**: it holds the mutex at `hl`. -/
 theorem inv_hl {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp rL : Res}
-    (hi : proto.inv (upd G t (gH rp rL { ph := .lk })) m) :
-    proto.inv (upd G t (gH rp rL { ph := .hl })) m := by
+    (hi : (proto Lo taskOf).inv (upd G t (gH rp rL { ph := .lk })) m) :
+    (proto Lo taskOf).inv (upd G t (gH rp rL { ph := .hl })) m := by
   obtain ⟨rX, hL, hu⟩ := hi
   refine ⟨rX, L_relabel hL rfl rfl, ?_⟩
   have := U_task (t := t) (g := gH rp rL { ph := .hl }) hu (by rw [upd_self]; rfl) rfl rfl
@@ -206,9 +204,9 @@ theorem inv_hl {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp rL : Res}
 `FLock.Fits.wp_hold`) keeps `U` with `t`'s new ghost value at the same places: the lock's
 invariant after it pins the block and the cells of the two words (`cell_eq`). -/
 theorem U_frame {G G'' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
-    (hu : U G rX m) (hc : m.current = t) (hng : (G t).1.ph ≠ .gone)
-    (hs : FStepIn (rsum (L.wordR m) rX).heap.erase m m') (hL : L.Inv G'' rX m')
-    (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) : U (upd G t g) rX m' := by
+    (hu : U Lo G rX m) (hc : m.current = t) (hng : (G t).1.ph ≠ .gone)
+    (hs : FStepIn (rsum ((L Lo).wordR m) rX).heap.erase m m') (hL : (L Lo).Inv G'' rX m')
+    (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) : U Lo (upd G t g) rX m' := by
   obtain ⟨rB, hB, hBoff, hrX⟩ := hu.rest
   have hbk' : BlkOk m' := blk_of (hrX ▸ hL) hB rfl
   have hcs : ∀ l, BoxW l → m'.heap l = m.heap l := by
@@ -217,7 +215,7 @@ theorem U_frame {G G'' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId}
     refine cell_eq hu.blk hbk' hL (by omega) ?_
     rw [hrX]; simp only [FHeap.union_apply]
     rw [cellsAt_of (W := BoxW) ⟨rfl, h1⟩, hBoff _ ⟨rfl, h1⟩, Option.or_none]
-  have hcov : ∀ l, BoxW l → (rsum (L.wordR m) rX).heap.erase l ≠ none :=
+  have hcov : ∀ l, BoxW l → (rsum ((L Lo).wordR m) rX).heap.erase l ≠ none :=
     fun l hl => frame_box hu.rest hl (box_live hu hl)
   have hnG : ∀ l, WG.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm :=
     fun l hl => by rw [hcs l (wg_box hl)]
@@ -237,10 +235,10 @@ theorem U_frame {G G'' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId}
 theorem U_hold {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} {t : ThreadId}
     {rp rL r : Res}
     {x₀ x₁ : X} (hx : x₀ = { ph := .hl } ∧ (x₁ = { ph := .hl } ∨ x₁ = { ph := .un }))
-    (hu : U (upd G t (gH rp rL x₀)) rX m) (hc : m.current = t)
-    (hs : FStepIn (rsum (L.wordR m) rX).owned m m' ((rsum (L.wordR m) rX).shared.inter hO))
-    (hL : L.Inv G' rX m') :
-    U (upd G t (gH rp r x₁)) rX m' := by
+    (hu : U Lo (upd G t (gH rp rL x₀)) rX m) (hc : m.current = t)
+    (hs : FStepIn (rsum ((L Lo).wordR m) rX).owned m m' ((rsum ((L Lo).wordR m) rX).shared.inter hO))
+    (hL : (L Lo).Inv G' rX m') :
+    U Lo (upd G t (gH rp r x₁)) rX m' := by
   obtain ⟨rfl, hx₁⟩ := hx
   have h1 := U_frame (g := gH rp r { ph := .hl }) hu hc (by rw [upd_self]; nofun) hs.cells hL
     (by rw [upd_self]; rfl) (by rw [upd_self]; rfl)
@@ -303,16 +301,16 @@ other task finished, and then it is the setter, whose clock is above both finish
 by the release sequence and the RMW's acquire). -/
 theorem inv_fin {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {rp : Res}
     {old : BitVec 64} (hg : G t = gO rp { ph := .un }) (hc : m.current = t)
-    (hu : U G (rsum (WG.cellsR m) rY) m) (hY : ∀ l, WG.In l → rY.heap l = none)
+    (hu : U Lo G (rsum (WG.cellsR m) rY) m) (hY : ∀ l, WG.In l → rY.heap l = none)
     (hv : (newest WG m).Val old)
     (hh : WG.hist m' = (WG.hist m).push
       (Word.rmwEnt m' t .acqRel (newest WG m) (RmwOp.apply .sub false old 2)))
     (hacq : VClock.le (newest WG m).relClock (m'.clocks[t]!) = true)
     (hw' : WG.Ok m' (fun u => WLive (G u)))
     (hA : ∀ hF : Heap, (∀ x, WG.o ≤ x → x < WG.o + 8 → hF (WG.b, x) = none) → FStepIn hF m m')
-    (hL : L.Inv G (rsum (WG.cellsR m') rY) m') :
-    (old = 3 ∧ proto.inv (upd G t (gS rp (m'.clocks[t]!))) m') ∨
-    ((old = 2 ∨ old = 4 ∨ old = 5) ∧ proto.inv (upd G t (gN rp (m'.clocks[t]!))) m') := by
+    (hL : (L Lo).Inv G (rsum (WG.cellsR m') rY) m') :
+    (old = 3 ∧ (proto Lo taskOf).inv (upd G t (gS rp (m'.clocks[t]!))) m') ∨
+    ((old = 2 ∨ old = 4 ∨ old = 5) ∧ (proto Lo taskOf).inv (upd G t (gN rp (m'.clocks[t]!))) m') := by
   -- the task
   have hgt : (G t).1.ph ≠ .gone := by rw [hg]; nofun
   obtain ⟨ht3, -⟩ := live3 hu hgt
@@ -369,7 +367,7 @@ theorem inv_fin {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {rp
     simp [FHeap.erase, hY (WG.b, x) ⟨rfl, h1, h2⟩]
   have hkE : EV.key m' = EV.key m := hu.ev.key_of_addrs hs.addrs
   obtain ⟨blk₀, hb₀, -⟩ := hu.blk
-  have hkL : L.key m' = L.key m := L.key_of_addrs hs.addrs hb₀
+  have hkL : (L Lo).key m' = (L Lo).key m := (L Lo).key_of_addrs hs.addrs hb₀
   obtain ⟨rB, hB, -, hrX⟩ := hu.rest
   have hgB : rY.gh = rB.gh := by
     have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
@@ -400,7 +398,7 @@ theorem inv_fin {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {rp
     · rw [hfdt] at h2; cases h2
   -- the new ghost value
   suffices key : ∀ b : Bool, (b = true ↔ old = 3) →
-      proto.inv (upd G t (gF rp (m'.clocks[t]!) b)) m' by
+      (proto Lo taskOf).inv (upd G t (gF rp (m'.clocks[t]!) b)) m' by
     by_cases e : old = 3
     · exact .inl ⟨e, key true (iff_of_true rfl e)⟩
     · refine .inr ⟨?_, key false (iff_of_false (by decide) e)⟩
@@ -412,7 +410,7 @@ theorem inv_fin {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {rp
   intro b hb
   have hb3 : b = true ↔ A = 1 ∧ B = 1 := by rw [hb, hold]; exact h3
   let g' : Gh := gF rp (m'.clocks[t]!) b
-  show proto.inv (upd G t g') m'
+  show (proto Lo taskOf).inv (upd G t g') m'
   have hG : ∀ u, u ≠ t → upd G t g' u = G u := fun u h => upd_ne _ _ h
   have hGt : upd G t g' t = g' := upd_self _ _ _
   have hfd' : g'.2.ph.fd = true := by
@@ -552,12 +550,12 @@ theorem inv_fin {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {rp
 /-- **`U` after the setter's end**: `t` (not `main`, past its finish) moves to `fin` at the same
 memory, keeping its lock place, finish clock and roles, with the event set (`sfin`). `sto`'s clock
 clause holds only at `st`, and every `is_set` write has the setter at `fin`. -/
-theorem U_end {G₀ G₁ : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} (hu : U G₀ rX m)
+theorem U_end {G₀ G₁ : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} (hu : U Lo G₀ rX m)
     (hset : E.IsSet m) (ht0 : t ≠ 0) (hne : ∀ u, u ≠ t → G₁ u = G₀ u)
     (hP : (G₁ t).1.ph = (G₀ t).1.ph) (hfc : (G₁ t).2.fc = (G₀ t).2.fc)
     (hsx : (G₁ t).2.sx = (G₀ t).2.sx) (hwk : (G₁ t).2.wk = (G₀ t).2.wk)
     (hfd : (G₀ t).2.ph.fd = true) (hfin : (G₁ t).2.ph = .fin) (hsxt : (G₁ t).2.sx = true)
-    (hsh : Shape (fun u => (G₁ u).2) m) (hE : E.Inv L G₁ m) : U G₁ rX m := by
+    (hsh : Shape (fun u => (G₁ u).2) m) (hE : E.Inv (L Lo) G₁ m) : U Lo G₁ rX m := by
   have lift : ∀ {α : Type} (f : Gh → α), f (G₁ t) = f (G₀ t) → ∀ u, f (G₁ u) = f (G₀ u) :=
     fun f h u => by
       by_cases e : u = t
@@ -621,8 +619,8 @@ theorem U_end {G₀ G₁ : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} 
 /-- **The protocol after the setter's end** (from its `set`'s end at `sd`, the event set): it
 leaves the event's code and finishes. -/
 theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res} {fc : VClock}
-    (hi : proto.inv (upd G t (E.set (gS rp fc) .sd)) m) (hset : E.IsSet m) :
-    proto.inv (upd G t (gE rp fc)) m := by
+    (hi : (proto Lo taskOf).inv (upd G t (E.set (gS rp fc) .sd)) m) (hset : E.IsSet m) :
+    (proto Lo taskOf).inv (upd G t (gE rp fc)) m := by
   obtain ⟨rX, hL, hu⟩ := hi
   have ht0 : t ≠ 0 := fun e => by
     subst e; have := hu.shape.2.1
@@ -632,7 +630,7 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res} {fc : 
     have hs := hu.shape; rw [upd_snd] at hs ⊢
     have := Shape.task hs (t := t) (x := (gE rp fc).2) (by rw [upd_self]; rfl) rfl fun _ => rfl
     rwa [upd_upd] at this
-  have hE : E.Inv L (upd G t (gE rp fc)) m := by
+  have hE : E.Inv (L Lo) (upd G t (gE rp fc)) m := by
     have := hu.einv.toOut (t := t) (g := gE rp fc) (by rw [upd_self]; exact .inr rfl) (.inl rfl)
       (fun h => by cases h)
       (fun h => by
@@ -646,7 +644,7 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res} {fc : 
 /-- **A task before its end was not joined**: task 1 is joined only at `main`'s `j1`, after its
 end (`Shape`), task 2 not before `main`'s end. This discharges the gone setter's hypothesis of
 `EventImpl.set_wp` (THR-12). -/
-theorem unjoined {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U G rX m) {t : ThreadId}
+theorem unjoined {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {t : ThreadId}
     (ht : (G t).2.ph.isTask = true) (hf : (G t).2.ph ≠ .fin) : joinedB m t = false := by
   obtain ⟨-, -, h3, hc⟩ := hu.shape
   have t3 : t < 3 := Nat.lt_of_not_le fun h => by
@@ -667,27 +665,27 @@ section Sync
 
 variable (mi : MutexImpl Tgt) (ei : EventImpl Tgt)
 
-theorem wp_lockT (hLc : L.c = mi.c) {p : Ptr} (hp : p = L.ptr) (io : Io) {t : ThreadId}
+theorem wp_lockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hpP : rp.Plain)
-    (hi : proto.inv (upd G t (gO rp { ph := .lk })) m) :
-    proto.WP t (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-      ∃ rL, proto.inv (upd G' t (gH rp rL { ph := .hl })) m') G m d :=
+    (hi : (proto Lo taskOf).inv (upd G t (gO rp { ph := .lk })) m) :
+    (proto Lo taskOf).WP t (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
+      ∃ rL, (proto Lo taskOf).inv (upd G' t (gH rp rL { ph := .hl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_hl hi'⟩)
     (mi.lock_wp fitsL rfl hp hLc t (gO rp { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial hpP.unmetered io G m
       d hi)
 
-theorem wp_unlockT (hLc : L.c = mi.c) {p : Ptr} (hp : p = L.ptr) (io : Io) {t : ThreadId}
+theorem wp_unlockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rL : Res}
-    (hi : proto.inv (upd G t (gH rp rL { ph := .un })) m) (hc : m.current = t) :
-    proto.WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
-      proto.inv (upd G' t (gO rp { ph := .un })) m') G m d :=
+    (hi : (proto Lo taskOf).inv (upd G t (gH rp rL { ph := .un })) m) (hc : m.current = t) :
+    (proto Lo taskOf).WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
+      (proto Lo taskOf).inv (upd G' t (gO rp { ph := .un })) m') G m d :=
   mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := .un }) rfl ⟨rfl, nofun⟩ io G m d hi hc
 
 theorem wp_setT {p : Ptr} (hp : p = EV.ptr) (io : Io) {t : ThreadId} {G : ThreadId → Gh} {m : Mem}
     {d : Nat} {rp : Res} {fc : VClock} (hpP : rp.Plain)
-    (hi : proto.inv (upd G t (gS rp fc)) m) :
-    proto.WP t (ei.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-      proto.inv (upd G' t (gE rp fc)) m') G m d :=
+    (hi : (proto Lo taskOf).inv (upd G t (gS rp fc)) m) :
+    (proto Lo taskOf).WP t (ei.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
+      (proto Lo taskOf).inv (upd G' t (gE rp fc)) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, hs, hi'⟩ => ⟨hd, hc, inv_end hi' hs⟩)
     (ei.set_wp fitsE rfl hp t (gS rp fc) rfl (.inr rfl) ⟨rfl, rfl⟩
       (fun _ _ _ _ hG ⟨_, _, hu₁⟩ => unjoined hu₁ (by rw [hG]; rfl)
@@ -697,15 +695,15 @@ theorem wp_setT {p : Ptr} (hp : p = EV.ptr) (io : Io) {t : ThreadId} {G : Thread
 end Sync
 
 theorem wp_finRmw {σ : Type} {s : σ} {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat}
-    {rp : Res} (hi : proto.inv (upd G t (gO rp { ph := .un })) m)
+    {rp : Res} (hi : (proto Lo taskOf).inv (upd G t (gO rp { ph := .un })) m)
     {Q : BitVec 64 × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m' (old : BitVec 64), m'.current = t →
-      ((old = 3 ∧ proto.inv (upd G₁ t (gS rp (m'.clocks[t]!))) m') ∨
-       ((old = 2 ∨ old = 4 ∨ old = 5) ∧ proto.inv (upd G₁ t (gN rp (m'.clocks[t]!))) m')) →
+      ((old = 3 ∧ (proto Lo taskOf).inv (upd G₁ t (gS rp (m'.clocks[t]!))) m') ∨
+       ((old = 2 ∨ old = 4 ∨ old = 5) ∧ (proto Lo taskOf).inv (upd G₁ t (gN rp (m'.clocks[t]!))) m')) →
       Q (old, s) G₁ m' k) :
-    proto.WP t ((atomicRmwC .sub false .acqRel 8 bPtr (2 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
+    (proto Lo taskOf).WP t ((atomicRmwC .sub false .acqRel 8 bPtr (2 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
       Q G m n := by
-  show proto.WP t ((atomicRmwC .sub false .acqRel 8 WG.ptr (2 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
+  show (proto Lo taskOf).WP t ((atomicRmwC .sub false .acqRel 8 WG.ptr (2 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
     Q G m n
   refine FLock.wp_wordRmw fitsL wg_inRest apG hi
     (fun k hk G₁ rY m₁ m' old hg₁ hc₁ hU _ hY hv _ hh hacq hw' _ _ _ hA _ _ hL => ?_) rfl rfl
@@ -713,72 +711,26 @@ theorem wp_finRmw {σ : Type} {s : σ} {t : ThreadId} {G : ThreadId → Gh} {m :
   exact h k hk G₁ m' old (by rw [hs.current, hc₁])
     (inv_fin hg₁ hc₁ hU hY hv hh (hacq rfl) hw' hA hL)
 
-variable [Zig.Os.HasEnv]
+/-! ## A task's start and end -/
 
-theorem finish_spec {t : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res}
-    (hpP : rp.Plain) (hrp : ∀ l, rp.shared l = none)
-    (hi : proto.inv (upd G t (gO rp { ph := .un })) m) (hc : m.current = t) :
-    proto.WP t (Thread_WaitGroup_finish bPtr) (fun _ G' m' _ => m'.current = t ∧
-      ∃ g, proto.fin g ∧ proto.inv (upd G' t g) m') G m d := by
-  unfold Thread_WaitGroup_finish
-  -- the task's part at its end is `rp`, without read shares (`proto.fin`)
-  fsym [WP.liftMem_pure (projI _ _) rfl, fitsL.wp_tick_plain, wp_finRmw,
-    debug_assert, wp_setT resetEvent rfl ⟨⟩ hpP]
-  all_goals exact hrp _
+/-- **A spawned thread at a task's start** (`lk`) is task 1 or 2. -/
+theorem task12 {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (hu : 0 < u)
+    (hi : (proto Lo taskOf).inv G m) (ht : (G u).2.ph.isTask = true) : u = 1 ∨ u = 2 := by
+  obtain ⟨rX, -, hU⟩ := hi
+  obtain ⟨-, -, h3, -⟩ := hU.shape
+  have hu3 : u < 3 := Nat.lt_of_not_le fun h => by
+    have := h3 u h; change (G u).2 = {} at this; rw [this] at ht; exact absurd ht (by decide)
+  rcases lt3 hu3 with rfl | h | h
+  · exact absurd hu (by decide)
+  · exact .inl h
+  · exact .inr h
 
-/-! ## A task -/
-
-set_option maxHeartbeats 800000 in
-/-- **A task** (thread 1 or 2, at `lk` with a plain part `rp`): `lock`, the counter's load, `+ 1`
-and store (the holder's steps, `FLock.Fits.wp_hold`, at `hl` and to `un`), `unlock`, and the
-group's `finish` (`finish_spec`); it ends `gone` at `fin`, out of the event's code. The walk splits
-on the thread (the counter's sum reads both tasks' stores). -/
-theorem task_spec {u : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
-    (hrp : ∀ l, rp.shared l = none) (_hu : u = 1 ∨ u = 2) (hi : proto.inv (upd G u (gO rp { ph := .lk })) m) (hc : m.current = u) :
-    proto.WP u (task bPtr) (fun _ G' m' _ => m'.current = u ∧
-      ∃ g, proto.fin g ∧ proto.inv (upd G' u g) m') G m d := by
-  unfold task
-  fsym [WP.liftMem_pure (projI _ _) rfl, fitsL.wp_tick_plain, wp_lockT threadMutex rfl rfl ⟨⟩ hp,
-    wp_unlockT threadMutex rfl rfl ⟨⟩, fitsL.wp_hold (g' := fun r => gH rp r { ph := .hl }),
-    fitsL.wp_hold (g' := fun r => gH rp r { ph := .un }), U_hold, cnt1_le, cnt2_le, cnt_un_l,
-    cnt_un_r, cnt_hl, Nat.zero_add, Nat.add_zero, finish_spec (hpP := hp)]
-
-omit [Zig.Os.HasEnv] in
 /-- **A task's end** (`QKid`), for any ghost value at the protocol's end. -/
 theorem qkid_fin {G : ThreadId → Gh} {m : Mem} {d : Nat} {u : ThreadId} (hu : 0 < u) {g : Gh}
-    (hg : proto.fin g) (hi : proto.inv (upd G u g) m) : proto.QKid u () G m d := by
+    (hg : (proto Lo taskOf).fin g) (hi : (proto Lo taskOf).inv (upd G u g) m) :
+    (proto Lo taskOf).QKid u () G m d := by
   refine ⟨g, hi, hg, fun _ => ?_⟩
   obtain ⟨rX, -, hU⟩ := hi
   exact joinedAll_of_main (spawners hU.shape) hu
-
-omit [Zig.Os.HasEnv] in
-theorem dispatch_task (p : Ptr) : dispatch (Tgt.task p) = (fun _ => ()) <$> task p := rfl
-
-/-- **A spawned thread runs a task** (the protocol's `init`: the `producer` and `work` targets are
-not this program's), from its place `lk` to its end. -/
-theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId)
-    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : proto.inv G m) :
-    proto.WP u (dispatch tgt) (proto.QKid u) G { m with current := u } d := by
-  cases tgt with
-  | task p =>
-    obtain ⟨rfl, rp, hpP, rfl⟩ := hg
-    have hu12 : u = 1 ∨ u = 2 := by
-      obtain ⟨rX, -, hU⟩ := id hi
-      have ht : (G u).2.ph.isTask = true := by rw [hgu]; rfl
-      obtain ⟨-, hm, h3, -⟩ := hU.shape
-      have hu3 : u < 3 := Nat.lt_of_not_le fun h => by
-        have := h3 u h; change (G u).2 = {} at this; rw [this] at ht; exact absurd ht (by decide)
-      rcases lt3 hu3 with rfl | h | h
-      · exact absurd hu (by decide)
-      · exact .inl h
-      · exact .inr h
-    rw [dispatch_task]
-    refine WP.map (WP.mono ?_ (task_spec G _ d (Res.plain_of hpP) (FAssn.Unshared.plain rp hpP) hu12
-      (by rw [show gO rp { ph := .lk } = G u from hgu.symm, upd_same]
-          exact inv_cur u hi (by rw [hgu]; nofun)) rfl))
-    rintro _ G' m' _ ⟨-, g', hfin, hi'⟩
-    exact qkid_fin hu hfin hi'
-  | producer p => exact hg.elim
-  | work p => exact hg.elim
 
 end Threadsync.WG

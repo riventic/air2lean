@@ -99,7 +99,7 @@ The seeded mutants of the generated loop invariants (`tests/roadmap/loop-tactics
 P09) follow the same rule in `tests/roadmap/loop-tactics/invgen_mutants.py`: the mutated `Inv.lean`
 must elaborate and the proof must fail inside the mutant's named theorems.
 
-Three more runners report kills of mutants that are not edits of a retained translation:
+Four more runners report kills of mutants that are not edits of a retained translation:
 
 - `tests/roadmap/packed-casts/check.sh` (L07): each line of `expected/wrong.txt` is the result of a
   wrong model of a cast. Put in place of the model's line of that name, it must fail the comparison
@@ -109,10 +109,22 @@ Three more runners report kills of mutants that are not edits of a retained tran
   a committed certificate embeds (`MUTATIONS`), each rejected in its function's theorem; a guessed
   motive order of a recursive clique; and the wrong canonical functions of `CanonBinding.lean`
   (`BINDING_MUTANTS`), which the native bindings must not bind.
-- `tests/roadmap/sc-order/mutations.py` (C10): mutants of `Sc.lean`'s oracle of the sequentially
-  consistent outcomes and of its observation check. A mutant is killed by a failing `#guard` that
-  includes the ORD-03 one, by a committed observation it rejects, or by a wrong observation
-  (`BAD_OBSERVATIONS`) that it accepts and the unmutated check rejects.
+- `tests/roadmap/air-semantics/mutations.py` (V01, V02): mutants of the translator's own sources,
+  each applied in a check tree (`scripts/check-tree.py`), where the mutated module must still build.
+  `sem`: one changed arm of the interpreter `Air2Lean/Sem.lean` per mutant, over every family of
+  arms (arithmetic in each overflow mode, division, bit and boolean operations, comparisons,
+  casts, optionals and error unions, memory, control flow, calls). `SemArms.lean`, which states
+  the meaning of each instruction kind on concrete inputs, must fail the checks the mutant names;
+  for the arms a committed certificate exercises, `Proofs/<Ex>/AirCert.lean` must also fail in the
+  named theorems. `canon`: one mutant per Canon rewrite without a preservation theorem, which
+  drops the condition that makes the rewrite meaning-preserving; `CanonRewrites.lean` holds a raw
+  function per rewrite on which that condition decides the result.
+- `tests/roadmap/sc-order/mutations.py` (C10): mutants of the SC floors of
+  `ZigLean/Mem/Thread.lean` (`MODEL_MUTANTS`: the mutated module's text is elaborated together
+  with `Sc.lean`), of `Sc.lean`'s two oracles (the sequentially consistent interleavings and the
+  axiomatic RC11 oracle) and of its observation check. A mutant is killed by a failing named
+  `#guard`, or by a wrong observation (`BAD_OBSERVATIONS`) that it accepts and the unmutated check
+  rejects.
 
 A research row has mutants only for code that exists. Where a row is a design without an
 implementation (C13, F02), or the mutants cover only part of it (C10, F03, V01, V02), the entry's
@@ -145,6 +157,7 @@ CHECK MUTANT_FILE NAME...` after a check that must reject the mutants, for examp
 
 ```sh
 AIR2LEAN_MUTATION_KILL_LOG=kills.log scripts/mutate.sh        # also per shard (heavy)
+AIR2LEAN_MUTATION_KILL_LOG=focused.log scripts/mutate.sh --only au  # one label and its controls, without shard settings
 python3 scripts/mutation-map.py kills record --log kills.log  # merge killed mutations into the ledger
 python3 scripts/mutation-map.py kills verify --log kills.log  # fail unless each was killed by the recorded regression
 ```

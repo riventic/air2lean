@@ -26,7 +26,9 @@ ld = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ld)
 
 
-class Classify(unittest.TestCase):
+class TinyRepo(unittest.TestCase):
+    """A one-library repository (`Lib/A.lean`, `Lib/B.lean`) that `lean-deps` is pointed at."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -44,6 +46,22 @@ class Classify(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
+
+class Importers(TinyRepo):
+    def test_multiple_roots_and_transitive_fixture_users(self):
+        self.write("tests/roadmap/lakefile.toml",
+                   '[[lean_lib]]\nname="Client"\nsrcDir="check"\nglobs=["Client.+"]\n')
+        self.write("tests/roadmap/check/Client/Use.lean", "public import Lib.B\n")
+        self.write("tests/roadmap/check/Client/Check.lean", "import Client.Use\n")
+        self.write("Lib/Unrelated.lean", "import Lean\n")
+        self.assertEqual(ld.importers(["Lib.A", "Lib.B"]),
+                         ["Client.Check", "Client.Use", "Lib.A", "Lib.B"])
+        self.assertEqual(ld.importers(["Client.Use"]), ["Client.Check", "Client.Use"])
+        with self.assertRaisesRegex(ValueError, "Lib.Missing"):
+            ld.importers(["Lib.A", "Lib.Missing"])
+
+
+class Classify(TinyRepo):
     def classify(self):
         subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
         subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
@@ -73,6 +91,18 @@ class Classify(unittest.TestCase):
         self.write("Lib/A.lean", "def a := 2\n")  # imported by Lib.B, not by the file
         self.assertNotEqual(before, ld.input_key("t/Log.lean", toolchain, {}))
         self.assertNotEqual(before, ld.input_key("t/Log.lean", b"other", {}))
+
+    def test_batch_reads_shared_library_once_and_rechecks_entry_imports(self):
+        self.write("t/One.lean", "import Lib.B\n")
+        self.write("t/Two.lean", "import Lib.A Lib.B\n")
+        memo = {}
+        with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=Path.read_bytes) as read:
+            for name in ("One", "Two"):
+                self.assertEqual(ld.library_closure(f"t/{name}.lean", memo), {"Lib.A", "Lib.B"})
+            for name in ("A", "B"):
+                self.assertEqual(read.call_args_list.count(mock.call(self.repo / f"Lib/{name}.lean")), 1)
+        self.write("t/One.lean", "import Lib.A\n")
+        self.assertEqual(ld.library_closure("t/One.lean", memo), {"Lib.A"})
 
     def test_source_roots_include_explicit_roots_and_glob_prefixes(self):
         self.assertEqual(ld.lib_roots(), {'Lib'})
@@ -251,6 +281,37 @@ class Classify(unittest.TestCase):
         self.write("lakefile.toml", '[[lean_lib]]\nname = "P"\nglobs = ["Lib.Gone"]\nprecompileModules = true\n')
         with self.assertRaisesRegex(SystemExit, "must name existing modules"):
             ld.precompiled_libs()
+
+
+class RuntimeRoot(TinyRepo):
+    """--runtime-root check: the runtime root's closure holds no module above the theory floor."""
+
+    def violations(self, **declaration):
+        return ld.runtime_root_violations({"root": "Lib.Root", "theory_floor": ["Lib.Lemmas"], **declaration})
+
+    def setUp(self):
+        super().setUp()
+        self.write("Lib/Lemmas.lean", "import Lib.A\ntheorem t : True := trivial\n")
+        self.write("Lib/Proofs.lean", "import Lib.Lemmas\n")
+        self.write("Lib/Root.lean", "import Lib.B\nimport Lean\n")
+
+    def test_runtime_closure_without_proof_modules_is_clean(self):
+        self.assertEqual(self.violations(), [])
+
+    def test_a_proof_only_module_in_the_closure_is_reported_with_its_chain(self):
+        self.write("Lib/B.lean", "import Lib.A\nimport Lib.Proofs\n")
+        self.assertEqual(self.violations(),
+                         ["proof-only module Lib.Lemmas is reachable from the runtime root: "
+                          "Lib.Lemmas <- Lib.Proofs <- Lib.B <- Lib.Root"])
+
+    def test_a_proof_only_module_outside_the_closure_is_fine(self):
+        self.write("Lib/Other.lean", "import Lib.Proofs\nimport Lib.Root\n")  # proofs may import the root
+        self.assertEqual(self.violations(), [])
+
+    def test_malformed_declarations_are_errors(self):
+        self.assertEqual(len(self.violations(theory_floor=[])), 1)
+        self.assertEqual(len(self.violations(theory_floor=["Lib.Gone"])), 1)
+        self.assertEqual(len(self.violations(root="Lib.Gone")), 1)
 
 
 if __name__ == "__main__":

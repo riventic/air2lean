@@ -185,7 +185,11 @@ def os_linux_clockid_t.toBits (e : os_linux_clockid_t) : BitVec 32 := e.bits
 def os_linux_clockid_t.ofInt? (v : Int) : Option os_linux_clockid_t :=
   if 0 ≤ v ∧ v ≤ 4294967295 then Option.some ⟨BitVec.ofInt 32 v⟩ else Option.none
 
-def os_linux_clockid_t.isNamed (e : os_linux_clockid_t) : Bool := e.bits == (0 : BitVec 32) || e.bits == (1 : BitVec 32) || e.bits == (2 : BitVec 32) || e.bits == (3 : BitVec 32) || e.bits == (4 : BitVec 32) || e.bits == (5 : BitVec 32) || e.bits == (6 : BitVec 32) || e.bits == (7 : BitVec 32) || e.bits == (8 : BitVec 32) || e.bits == (9 : BitVec 32)
+def os_linux_clockid_t.tags : Zig.TagTree os_linux_clockid_t :=
+  (.node (.node (.node (.node .nil 0 .REALTIME .nil) 1 .MONOTONIC .nil) 2 .PROCESS_CPUTIME_ID (.node (.node .nil 3 .THREAD_CPUTIME_ID .nil) 4 .MONOTONIC_RAW .nil)) 5 .REALTIME_COARSE (.node (.node (.node .nil 6 .MONOTONIC_COARSE .nil) 7 .BOOTTIME .nil) 8 .REALTIME_ALARM (.node .nil 9 .BOOTTIME_ALARM .nil)))
+
+def os_linux_clockid_t.isNamed (e : os_linux_clockid_t) : Bool :=
+  (Zig.TagTree.find? os_linux_clockid_t.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed os_linux_clockid_t 32 where
   toBits := os_linux_clockid_t.toBits
@@ -222,8 +226,10 @@ def os_linux_FUTEX_COMMAND.toBits : os_linux_FUTEX_COMMAND → BitVec 7
   | .WAIT_REQUEUE_PI => (11 : BitVec 7)
   | .CMP_REQUEUE_PI => (12 : BitVec 7)
 
-def os_linux_FUTEX_COMMAND.ofInt? (v : Int) : Option os_linux_FUTEX_COMMAND :=
-  if v = 0 then Option.some .WAIT else if v = 1 then Option.some .WAKE else if v = 2 then Option.some .FD else if v = 3 then Option.some .REQUEUE else if v = 4 then Option.some .CMP_REQUEUE else if v = 5 then Option.some .WAKE_OP else if v = 6 then Option.some .LOCK_PI else if v = 7 then Option.some .UNLOCK_PI else if v = 8 then Option.some .TRYLOCK_PI else if v = 9 then Option.some .WAIT_BITSET else if v = 10 then Option.some .WAKE_BITSET else if v = 11 then Option.some .WAIT_REQUEUE_PI else if v = 12 then Option.some .CMP_REQUEUE_PI else Option.none
+def os_linux_FUTEX_COMMAND.tags : Zig.TagTree os_linux_FUTEX_COMMAND :=
+  (.node (.node (.node (.node .nil 0 .WAIT .nil) 1 .WAKE (.node .nil 2 .FD .nil)) 3 .REQUEUE (.node (.node .nil 4 .CMP_REQUEUE .nil) 5 .WAKE_OP .nil)) 6 .LOCK_PI (.node (.node (.node .nil 7 .UNLOCK_PI .nil) 8 .TRYLOCK_PI (.node .nil 9 .WAIT_BITSET .nil)) 10 .WAKE_BITSET (.node (.node .nil 11 .WAIT_REQUEUE_PI .nil) 12 .CMP_REQUEUE_PI .nil)))
+
+def os_linux_FUTEX_COMMAND.ofInt? (v : Int) : Option os_linux_FUTEX_COMMAND := Zig.TagTree.find? os_linux_FUTEX_COMMAND.tags v
 
 def os_linux_FUTEX_COMMAND.isNamed (_ : os_linux_FUTEX_COMMAND) : Bool := true
 
@@ -404,7 +410,11 @@ def os_linux_E__enum_1.toBits (e : os_linux_E__enum_1) : BitVec 16 := e.bits
 def os_linux_E__enum_1.ofInt? (v : Int) : Option os_linux_E__enum_1 :=
   if 0 ≤ v ∧ v ≤ 65535 then Option.some ⟨BitVec.ofInt 16 v⟩ else Option.none
 
-def os_linux_E__enum_1.isNamed (e : os_linux_E__enum_1) : Bool := e.bits == (0 : BitVec 16) || e.bits == (1 : BitVec 16) || e.bits == (2 : BitVec 16) || e.bits == (3 : BitVec 16) || e.bits == (4 : BitVec 16) || e.bits == (5 : BitVec 16) || e.bits == (6 : BitVec 16) || e.bits == (7 : BitVec 16) || e.bits == (8 : BitVec 16) || e.bits == (9 : BitVec 16) || e.bits == (10 : BitVec 16) || e.bits == (11 : BitVec 16) || e.bits == (12 : BitVec 16) || e.bits == (13 : BitVec 16) || e.bits == (14 : BitVec 16) || e.bits == (15 : BitVec 16) || e.bits == (16 : BitVec 16) || e.bits == (17 : BitVec 16) || e.bits == (18 : BitVec 16) || e.bits == (19 : BitVec 16) || e.bits == (20 : BitVec 16) || e.bits == (21 : BitVec 16) || e.bits == (22 : BitVec 16) || e.bits == (23 : BitVec 16) || e.bits == (24 : BitVec 16) || e.bits == (25 : BitVec 16) || e.bits == (26 : BitVec 16) || e.bits == (27 : BitVec 16) || e.bits == (28 : BitVec 16) || e.bits == (29 : BitVec 16) || e.bits == (30 : BitVec 16) || e.bits == (31 : BitVec 16) || e.bits == (32 : BitVec 16) || e.bits == (33 : BitVec 16) || e.bits == (34 : BitVec 16) || e.bits == (35 : BitVec 16) || e.bits == (36 : BitVec 16) || e.bits == (37 : BitVec 16) || e.bits == (38 : BitVec 16) || e.bits == (39 : BitVec 16) || e.bits == (40 : BitVec 16) || e.bits == (42 : BitVec 16) || e.bits == (43 : BitVec 16) || e.bits == (44 : BitVec 16) || e.bits == (45 : BitVec 16) || e.bits == (46 : BitVec 16) || e.bits == (47 : BitVec 16) || e.bits == (48 : BitVec 16) || e.bits == (49 : BitVec 16) || e.bits == (50 : BitVec 16) || e.bits == (51 : BitVec 16) || e.bits == (52 : BitVec 16) || e.bits == (53 : BitVec 16) || e.bits == (54 : BitVec 16) || e.bits == (55 : BitVec 16) || e.bits == (56 : BitVec 16) || e.bits == (57 : BitVec 16) || e.bits == (59 : BitVec 16) || e.bits == (60 : BitVec 16) || e.bits == (61 : BitVec 16) || e.bits == (62 : BitVec 16) || e.bits == (63 : BitVec 16) || e.bits == (64 : BitVec 16) || e.bits == (65 : BitVec 16) || e.bits == (66 : BitVec 16) || e.bits == (67 : BitVec 16) || e.bits == (68 : BitVec 16) || e.bits == (69 : BitVec 16) || e.bits == (70 : BitVec 16) || e.bits == (71 : BitVec 16) || e.bits == (72 : BitVec 16) || e.bits == (73 : BitVec 16) || e.bits == (74 : BitVec 16) || e.bits == (75 : BitVec 16) || e.bits == (76 : BitVec 16) || e.bits == (77 : BitVec 16) || e.bits == (78 : BitVec 16) || e.bits == (79 : BitVec 16) || e.bits == (80 : BitVec 16) || e.bits == (81 : BitVec 16) || e.bits == (82 : BitVec 16) || e.bits == (83 : BitVec 16) || e.bits == (84 : BitVec 16) || e.bits == (85 : BitVec 16) || e.bits == (86 : BitVec 16) || e.bits == (87 : BitVec 16) || e.bits == (88 : BitVec 16) || e.bits == (89 : BitVec 16) || e.bits == (90 : BitVec 16) || e.bits == (91 : BitVec 16) || e.bits == (92 : BitVec 16) || e.bits == (93 : BitVec 16) || e.bits == (94 : BitVec 16) || e.bits == (95 : BitVec 16) || e.bits == (96 : BitVec 16) || e.bits == (97 : BitVec 16) || e.bits == (98 : BitVec 16) || e.bits == (99 : BitVec 16) || e.bits == (100 : BitVec 16) || e.bits == (101 : BitVec 16) || e.bits == (102 : BitVec 16) || e.bits == (103 : BitVec 16) || e.bits == (104 : BitVec 16) || e.bits == (105 : BitVec 16) || e.bits == (106 : BitVec 16) || e.bits == (107 : BitVec 16) || e.bits == (108 : BitVec 16) || e.bits == (109 : BitVec 16) || e.bits == (110 : BitVec 16) || e.bits == (111 : BitVec 16) || e.bits == (112 : BitVec 16) || e.bits == (113 : BitVec 16) || e.bits == (114 : BitVec 16) || e.bits == (115 : BitVec 16) || e.bits == (116 : BitVec 16) || e.bits == (117 : BitVec 16) || e.bits == (118 : BitVec 16) || e.bits == (119 : BitVec 16) || e.bits == (120 : BitVec 16) || e.bits == (121 : BitVec 16) || e.bits == (122 : BitVec 16) || e.bits == (123 : BitVec 16) || e.bits == (124 : BitVec 16) || e.bits == (125 : BitVec 16) || e.bits == (126 : BitVec 16) || e.bits == (127 : BitVec 16) || e.bits == (128 : BitVec 16) || e.bits == (129 : BitVec 16) || e.bits == (130 : BitVec 16) || e.bits == (131 : BitVec 16) || e.bits == (132 : BitVec 16) || e.bits == (133 : BitVec 16) || e.bits == (160 : BitVec 16) || e.bits == (161 : BitVec 16) || e.bits == (162 : BitVec 16) || e.bits == (163 : BitVec 16) || e.bits == (164 : BitVec 16) || e.bits == (165 : BitVec 16) || e.bits == (166 : BitVec 16) || e.bits == (167 : BitVec 16) || e.bits == (168 : BitVec 16) || e.bits == (169 : BitVec 16) || e.bits == (170 : BitVec 16) || e.bits == (171 : BitVec 16) || e.bits == (172 : BitVec 16) || e.bits == (173 : BitVec 16) || e.bits == (174 : BitVec 16) || e.bits == (175 : BitVec 16) || e.bits == (176 : BitVec 16) || e.bits == (177 : BitVec 16)
+def os_linux_E__enum_1.tags : Zig.TagTree os_linux_E__enum_1 :=
+  (.node (.node (.node (.node (.node (.node (.node (.node .nil 0 .SUCCESS .nil) 1 .PERM .nil) 2 .NOENT (.node .nil 3 .SRCH .nil)) 4 .INTR (.node (.node (.node .nil 5 .IO .nil) 6 .NXIO .nil) 7 .«2BIG» (.node .nil 8 .NOEXEC .nil))) 9 .BADF (.node (.node (.node (.node .nil 10 .CHILD .nil) 11 .AGAIN .nil) 12 .NOMEM (.node .nil 13 .ACCES .nil)) 14 .FAULT (.node (.node .nil 15 .NOTBLK .nil) 16 .BUSY (.node .nil 17 .EXIST .nil)))) 18 .XDEV (.node (.node (.node (.node (.node .nil 19 .NODEV .nil) 20 .NOTDIR .nil) 21 .ISDIR (.node .nil 22 .INVAL .nil)) 23 .NFILE (.node (.node (.node .nil 24 .MFILE .nil) 25 .NOTTY .nil) 26 .TXTBSY (.node .nil 27 .FBIG .nil))) 28 .NOSPC (.node (.node (.node (.node .nil 29 .SPIPE .nil) 30 .ROFS .nil) 31 .MLINK (.node .nil 32 .PIPE .nil)) 33 .DOM (.node (.node .nil 34 .RANGE .nil) 35 .DEADLK (.node .nil 36 .NAMETOOLONG .nil))))) 37 .NOLCK (.node (.node (.node (.node (.node (.node .nil 38 .NOSYS .nil) 39 .NOTEMPTY .nil) 40 .LOOP (.node .nil 42 .NOMSG .nil)) 43 .IDRM (.node (.node (.node .nil 44 .CHRNG .nil) 45 .L2NSYNC .nil) 46 .L3HLT (.node .nil 47 .L3RST .nil))) 48 .LNRNG (.node (.node (.node (.node .nil 49 .UNATCH .nil) 50 .NOCSI .nil) 51 .L2HLT (.node .nil 52 .BADE .nil)) 53 .BADR (.node (.node .nil 54 .XFULL .nil) 55 .NOANO (.node .nil 56 .BADRQC .nil)))) 57 .BADSLT (.node (.node (.node (.node (.node .nil 59 .BFONT .nil) 60 .NOSTR .nil) 61 .NODATA (.node .nil 62 .TIME .nil)) 63 .NOSR (.node (.node (.node .nil 64 .NONET .nil) 65 .NOPKG .nil) 66 .REMOTE (.node .nil 67 .NOLINK .nil))) 68 .ADV (.node (.node (.node (.node .nil 69 .SRMNT .nil) 70 .COMM .nil) 71 .PROTO (.node .nil 72 .MULTIHOP .nil)) 73 .DOTDOT (.node (.node .nil 74 .BADMSG .nil) 75 .OVERFLOW (.node .nil 76 .NOTUNIQ .nil)))))) 77 .BADFD (.node (.node (.node (.node (.node (.node (.node .nil 78 .REMCHG .nil) 79 .LIBACC .nil) 80 .LIBBAD (.node .nil 81 .LIBSCN .nil)) 82 .LIBMAX (.node (.node (.node .nil 83 .LIBEXEC .nil) 84 .ILSEQ .nil) 85 .RESTART (.node .nil 86 .STRPIPE .nil))) 87 .USERS (.node (.node (.node (.node .nil 88 .NOTSOCK .nil) 89 .DESTADDRREQ .nil) 90 .MSGSIZE (.node .nil 91 .PROTOTYPE .nil)) 92 .NOPROTOOPT (.node (.node .nil 93 .PROTONOSUPPORT .nil) 94 .SOCKTNOSUPPORT (.node .nil 95 .OPNOTSUPP .nil)))) 96 .PFNOSUPPORT (.node (.node (.node (.node (.node .nil 97 .AFNOSUPPORT .nil) 98 .ADDRINUSE .nil) 99 .ADDRNOTAVAIL (.node .nil 100 .NETDOWN .nil)) 101 .NETUNREACH (.node (.node (.node .nil 102 .NETRESET .nil) 103 .CONNABORTED .nil) 104 .CONNRESET (.node .nil 105 .NOBUFS .nil))) 106 .ISCONN (.node (.node (.node (.node .nil 107 .NOTCONN .nil) 108 .SHUTDOWN .nil) 109 .TOOMANYREFS (.node .nil 110 .TIMEDOUT .nil)) 111 .CONNREFUSED (.node (.node .nil 112 .HOSTDOWN .nil) 113 .HOSTUNREACH (.node .nil 114 .ALREADY .nil))))) 115 .INPROGRESS (.node (.node (.node (.node (.node (.node .nil 116 .STALE .nil) 117 .UCLEAN .nil) 118 .NOTNAM (.node .nil 119 .NAVAIL .nil)) 120 .ISNAM (.node (.node (.node .nil 121 .REMOTEIO .nil) 122 .DQUOT .nil) 123 .NOMEDIUM (.node .nil 124 .MEDIUMTYPE .nil))) 125 .CANCELED (.node (.node (.node (.node .nil 126 .NOKEY .nil) 127 .KEYEXPIRED .nil) 128 .KEYREVOKED (.node .nil 129 .KEYREJECTED .nil)) 130 .OWNERDEAD (.node (.node .nil 131 .NOTRECOVERABLE .nil) 132 .RFKILL (.node .nil 133 .HWPOISON .nil)))) 160 .NSRNODATA (.node (.node (.node (.node (.node .nil 161 .NSRFORMERR .nil) 162 .NSRSERVFAIL .nil) 163 .NSRNOTFOUND (.node .nil 164 .NSRNOTIMP .nil)) 165 .NSRREFUSED (.node (.node .nil 166 .NSRBADQUERY .nil) 167 .NSRBADNAME (.node .nil 168 .NSRBADFAMILY .nil))) 169 .NSRBADRESP (.node (.node (.node (.node .nil 170 .NSRCONNREFUSED .nil) 171 .NSRTIMEOUT .nil) 172 .NSROF (.node .nil 173 .NSRFILE .nil)) 174 .NSRNOMEM (.node (.node .nil 175 .NSRDESTRUCTION .nil) 176 .NSRQUERYDOMAINTOOLONG (.node .nil 177 .NSRCNAMELOOP .nil)))))))
+
+def os_linux_E__enum_1.isNamed (e : os_linux_E__enum_1) : Bool :=
+  (Zig.TagTree.find? os_linux_E__enum_1.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed os_linux_E__enum_1 16 where
   toBits := os_linux_E__enum_1.toBits
@@ -421,8 +431,10 @@ def math_Order.toBits : math_Order → BitVec 2
   | .lt => (1 : BitVec 2)
   | .eq => (2 : BitVec 2)
 
-def math_Order.ofInt? (v : Int) : Option math_Order :=
-  if v = 0 then Option.some .gt else if v = 1 then Option.some .lt else if v = 2 then Option.some .eq else Option.none
+def math_Order.tags : Zig.TagTree math_Order :=
+  (.node (.node .nil 0 .gt .nil) 1 .lt (.node .nil 2 .eq .nil))
+
+def math_Order.ofInt? (v : Int) : Option math_Order := Zig.TagTree.find? math_Order.tags v
 
 def math_Order.isNamed (_ : math_Order) : Bool := true
 
@@ -447,12 +459,16 @@ instance : Zig.Enc Thread_Futex_Deadline where
   encode v := Zig.Enc.fields 48 [(0, Zig.Enc.encode v.timeout), (16, Zig.Enc.encode v.started)]
   decode bs := do pure { timeout := ← Zig.Enc.decodeAt bs 0, started := ← Zig.Enc.decodeAt bs 16 }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The spawn targets of the program. -/
 inductive Tgt where
   | producer (a : Zig.Ptr)
+  | producerAll (a : Zig.Ptr)
   | work (a : Zig.Ptr)
   | task (a : Zig.Ptr)
 
@@ -2362,6 +2378,99 @@ def handoff [Zig.Os.HasEnv]  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) :=
 
 attribute [zig_run] handoff.loop12 handoff
 
+structure producerAllLocals where
+  deriving Inhabited
+
+inductive producerAllExit where
+  | ret
+
+def producerAll (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i1 ← pure p0
+    let _i2 ← Zig.callC (Thread_Mutex_lock i1)
+    let i3 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
+    Zig.store (α := BitVec 32) 4 i3 (7 : BitVec 32)
+    let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
+    Zig.store (α := Bool) 1 i5 true
+    let i7 ← pure p0
+    let _i8 ← Zig.callC (Thread_Mutex_unlock i7)
+    let i9 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
+    let _i10 ← Zig.callC (Thread_Condition_broadcast i9)
+    let i11 ← Zig.callMC (Zig.ptrProject p0 (·.add 12))
+    let _i12 ← Zig.callC (Thread_ResetEvent_set i11)
+    pure .ret) : Zig.CM Tgt producerAllLocals producerAllExit).run' (default : producerAllLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] producerAll
+
+structure handoffAllLocals where
+  b : Zig.Ptr
+  deriving Inhabited
+
+inductive handoffAllExit where
+  | ret (v : Except Zig.ErrName (BitVec 32))
+  | br13
+  | br11
+  | rep12
+
+def handoffAll.again12 : handoffAllExit → Bool
+  | .rep12 => true
+  | _ => false
+
+def handoffAll.loop12 [Zig.Os.HasEnv] (i0 : Zig.Ptr) : Zig.CM Tgt handoffAllLocals handoffAllExit := do
+  Zig.callMC Zig.tick
+  match ← ((do
+    let i14 ← Zig.callMC (Zig.ptrProject i0 (·.add 20))
+    let i15 ← Zig.load (Bool) 1 i14
+    let i16 ← pure (!i15)
+    if i16 then (do
+      let i18 ← Zig.callMC (Zig.ptrProject i0 (·.add 4))
+      let i19 ← pure i0
+      let _i20 ← Zig.callC (Thread_Condition_wait i18 i19)
+      pure .br13)
+    else (do
+      pure .br11)) : Zig.CM Tgt handoffAllLocals handoffAllExit) with
+  | .br13 => (do
+    pure .rep12)
+  | e => pure e
+
+def handoffAll [Zig.Os.HasEnv]  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
+  let s0 ← Zig.allocStack 24 4
+  let e ← ((do
+    let i0 ← pure (← get).b
+    Zig.store (α := Box) 4 i0 ({ m := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_Mutex_FutexImpl) } : Thread_Mutex), c := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_Condition_FutexImpl) } : Thread_Condition), ready := false, done := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_ResetEvent_FutexImpl) } : Thread_ResetEvent), v := (0 : BitVec 32) } : Box)
+    let i2 ← pure (i0)
+    let i3 ← Zig.spawnC (Tgt.producerAll i2)
+    match i3 with
+    | .error _ => (do
+      let i5 ← Zig.callRC (Zig.unwrapErr i3)
+      let i6 ← pure (i5)
+      let i7 ← pure ((.error i6) : Except Zig.ErrName (BitVec 32))
+      pure (.ret i7))
+    | .ok v4 => (do
+      let i9 ← pure i0
+      let _i10 ← Zig.callC (Thread_Mutex_lock i9)
+      match ← ((do
+        Zig.loop (handoffAll.loop12 i0) handoffAll.again12) : Zig.CM Tgt handoffAllLocals handoffAllExit) with
+      | .br11 => (do
+        let i24 ← Zig.callMC (Zig.ptrProject i0 (·.add 16))
+        let i25 ← Zig.load (BitVec 32) 4 i24
+        let i26 ← pure i0
+        let _i27 ← Zig.callC (Thread_Mutex_unlock i26)
+        let i28 ← Zig.callMC (Zig.ptrProject i0 (·.add 12))
+        let _i29 ← Zig.callC (Thread_ResetEvent_wait i28)
+        let _i30 ← Zig.joinC v4
+        let i31 ← pure ((.ok i25) : Except Zig.ErrName (BitVec 32))
+        pure (.ret i31))
+      | e => pure e)) : Zig.CM Tgt handoffAllLocals handoffAllExit).run' { (default : handoffAllLocals) with b := s0 }
+  Zig.free s0
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] handoffAll.loop12 handoffAll
+
 structure workLocals where
   local1 : BitVec 64
   deriving Inhabited
@@ -2521,6 +2630,7 @@ attribute [zig_run] waitGroup
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .producer a => discard (producer a)
+  | .producerAll a => discard (producerAll a)
   | .work a => discard (work a)
   | .task a => discard (task a)
 

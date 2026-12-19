@@ -1,5 +1,6 @@
 import ZigLean.Mem
 import ZigLean.Conc.Call
+import ZigLean.Conc.Future
 
 open Zig
 
@@ -209,6 +210,35 @@ private def handleTests : IO Unit := do
   check "a thread reads back" (value (stored (β := ThreadId) (5 : ThreadId) 0)) (some (.ok 5))
   check "a thread's handle is no integer"
     (value (stored (β := BitVec 64) (5 : ThreadId) 0)) (some (.error .unspecified))
+  -- The model-owned objects (docs/architecture-audit/2026-11-26-std-model-handles.md): natively
+  -- `Io.Threaded` writes its record into an `Io.Group` and into a future's `any_future`.
+  check "an Io.Group reads back" (value (stored (β := IoGroup) IoGroup.init 0)) (some (.ok {}))
+  check "an Io.Group's token is no pointer"
+    (value (stored (β := Option Ptr) IoGroup.init 0)) (some (.error .unspecified))
+  check "an Io.Group's token is no integer"
+    (value (stored (β := BitVec 64) IoGroup.init 0)) (some (.error .unspecified))
+  check "an Io.Group's state is no integer"
+    (value (stored (β := BitVec 64) IoGroup.init 8)) (some (.error .unspecified))
+  check "an Io.Group is no Io" (value (stored (β := Io) IoGroup.init 0)) (some (.error .unspecified))
+  check "zero bytes are no Io.Group"
+    (value (stored (β := IoGroup) (0 : BitVec 128) 0)) (some (.error .unspecified))
+  let pending : Future (BitVec 32) := { task := some ⟨some 3, 0⟩, result := none }
+  let consumed : Future (BitVec 32) := { task := none, result := some 9 }
+  check "a pending future reads back"
+    ((value (stored (β := Future (BitVec 32)) pending 0)).map (·.map (·.task)))
+    (some (.ok (some (⟨some 3, 0⟩ : Ptr))))
+  check "a consumed future reads back"
+    ((value (stored (β := Future (BitVec 32)) consumed 0)).map (·.map fun f => (f.task, f.result)))
+    (some (.ok (none, some 9)))
+  check "a pending future's any_future is no pointer"
+    (value (stored (β := Option Ptr) pending 0)) (some (.error .unspecified))
+  check "a pending future's any_future is no integer"
+    (value (stored (β := BitVec 64) pending 0)) (some (.error .unspecified))
+  check "a consumed future's any_future is no integer"
+    (value (stored (β := BitVec 64) consumed 0)) (some (.error .unspecified))
+  check "a null pointer's bytes are no future"
+    ((value (stored (β := Future (BitVec 32)) (none : Option Ptr) 0)).map (·.map (·.task)))
+    (some (.error .unspecified))
   check "zero bytes are no allocator"
     (value (stored (β := Allocator) (0 : BitVec 128) 0)) (some (.error .unspecified))
   check "integer bytes are no thread"

@@ -51,11 +51,18 @@ structure Slice where
 
 /-- A value that the model keeps as a handle where the target has data it does not translate:
 `std.mem.Allocator` and `std.Io` (two pointers: the implementation's state and its `vtable`)
-and `std.Thread` (a platform handle, `pthread_t` or a pointer; the model keeps its `ThreadId`). -/
+and `std.Thread` (a platform handle, `pthread_t` or a pointer; the model keeps its `ThreadId`).
+Also the objects that a hand-written std model owns inside the program's memory, where the
+native implementation writes its own record and the model writes none or another one
+(`docs/architecture-audit/2026-11-26-std-model-handles.md`): `std.Io.Group` (`token`, `state`;
+the model keeps the group's tasks in `Mem.groups`) and the `any_future` word of
+`std.Io.Future(T)` (the model keeps its runtime record, `none` once consumed). -/
 inductive ModelHandle where
   | allocator
   | io
   | thread (tid : Nat)
+  | ioGroup
+  | future (task : Option Ptr)
   deriving DecidableEq, Repr, Inhabited
 
 inductive Byte where
@@ -230,6 +237,12 @@ def AtomicOrder.isRel : AtomicOrder → Bool
   | .release | .acqRel | .seqCst => true
   | _ => false
 
+/-- `seq_cst`: the op is in the SC order (C10: the scheduler order of SC ops, kept by the floors of
+`ZigLean/Mem/Thread.lean`). -/
+def AtomicOrder.isSc : AtomicOrder → Bool
+  | .seqCst => true
+  | _ => false
+
 /-- One write to an atomic location (RC11, `ZigLean/Mem/Thread.lean`). -/
 structure Msg where
   id : Nat
@@ -245,6 +258,10 @@ structure Msg where
   /-- The thread of an atomic store or RMW (`none` for a plain write). Ghost: it only decides
   the owner check of a mutex unlock (`Thread.mutexOwnerCheck`, `ALoc.holder`). -/
   writer : Option ThreadId := none
+  /-- Written by a `seq_cst` store or RMW (C10, `docs/research/C10.md`): a `seq_cst` load or RMW
+  reads at or after the newest such message of its location, and a `seq_cst` store goes after
+  it (`ALoc.lastSc`, `scReads`, `scSlots`). -/
+  sc : Bool := false
   deriving Repr, Inhabited
 
 /-- An atomic location: its writes in modification order. -/
@@ -656,11 +673,55 @@ theorem writeBytes_eq (a : Array Byte) (o : Nat) (bs : Array Byte) :
     List.extract, List.drop_zero, Nat.sub_zero, ← Array.length_toList, ← List.length_drop,
     List.take_length]
 
-/-- The compiler uses native array operations through a checked function equality;
-kernel reduction continues to use the list spine above. -/
-@[csimp] private theorem writeBytes_eq_array : writeBytes = writeBytesArray := by
+/-- `a` with `bs[i]` written at `o + i` for every `i` from `i` on, one `set!` each: in place
+when `a` is unshared, so a store costs its own bytes, not the block's. -/
+private def writeBytesLoop (a : Array Byte) (o : Nat) (bs : Array Byte) (i : Nat) : Array Byte :=
+  if h : i < bs.size then writeBytesLoop (a.set! (o + i) bs[i]) o bs (i + 1) else a
+termination_by bs.size - i
+
+private theorem writeBytesLoop_getElem? (a : Array Byte) (o : Nat) (bs : Array Byte) (i : Nat)
+    (hfit : o + bs.size ≤ a.size) (j : Nat) :
+    (writeBytesLoop a o bs i)[j]? = if o + i ≤ j ∧ j < o + bs.size then bs[j - o]? else a[j]? := by
+  induction a, i using writeBytesLoop.induct o bs with
+  | case1 a i h ih =>
+    rw [writeBytesLoop, dif_pos h, ih (by simpa using hfit)]
+    by_cases hji : j = o + i
+    · subst hji
+      simp [h, show o + i < a.size by omega]
+    · by_cases hin : o + (i + 1) ≤ j ∧ j < o + bs.size
+      · rw [if_pos hin, if_pos (by omega)]
+      · rw [if_neg hin, if_neg (by omega)]
+        simp [Ne.symm hji]
+  | case2 a i h =>
+    rw [writeBytesLoop, dif_neg h, if_neg (by omega)]
+
+/-- The compiled `writeBytes`: the in-place loop when `bs` fits, else the splice. -/
+private def writeBytesImpl (a : Array Byte) (o : Nat) (bs : Array Byte) : Array Byte :=
+  if o + bs.size ≤ a.size then writeBytesLoop a o bs 0 else writeBytesArray a o bs
+
+/-- The compiler uses native array operations through a checked function equality (a store
+that fits writes its bytes in place); kernel reduction continues to use the list spine above. -/
+@[csimp] private theorem writeBytes_eq_impl : writeBytes = writeBytesImpl := by
   funext a o bs
-  exact writeBytes_eq a o bs
+  rw [writeBytes_eq, writeBytesImpl]
+  split
+  · next hfit =>
+    symm
+    apply Array.ext_getElem?
+    intro j
+    rw [writeBytesLoop_getElem? a o bs 0 hfit j]
+    simp only [Array.getElem?_append, Array.getElem?_extract, Array.size_append,
+      Array.size_extract, Nat.add_zero]
+    rw [Nat.min_eq_left (by omega : o ≤ a.size), Nat.min_self, Nat.sub_zero, Nat.zero_add]
+    by_cases h1 : j < o
+    · simp [h1, show j < o + bs.size by omega, show ¬ o ≤ j by omega]
+    · by_cases h2 : j < o + bs.size
+      · simp [h1, h2, show o ≤ j by omega]
+      · rw [if_neg (by omega), if_neg h2]
+        by_cases h3 : j < a.size
+        · rw [if_pos (by omega)]; congr 1; omega
+        · rw [if_neg (by omega)]; simp; omega
+  · rfl
 
 /-- The race error of the first (chronologically earliest) footprint entry of `fp` that overlaps
 `block`/`off`/`len` with a concurrent clock and races with `kind` (`racePair`); `none` if no
@@ -677,8 +738,11 @@ def raceAt (fp : Array FootprintEntry) (clock : VClock) (block : BlockId) (off l
 /-- Only the main thread can run: it is the current thread and every spawned thread has been
 joined. Then no recorded access is concurrent with the current one: the main thread's own
 accesses happened before, and a join merged each joined thread's clock (which covers that
-thread's accesses and, through its own joins, its children's) into the joiner's. -/
-def Mem.solo (m : Mem) : Bool := m.current == 0 && m.threads.all (·.joined)
+thread's accesses and, through its own joins, its children's) into the joiner's. A `released`
+record (a detach, or a Linux `clone` thread's exit) is consumed without that merge, so it does
+not count as joined: after `Thread.detach` the detached thread's accesses are still concurrent
+with `main`'s (`docs/architecture-audit/2026-12-08-detached-solo-race.md`). -/
+def Mem.solo (m : Mem) : Bool := m.current == 0 && m.threads.all fun r => r.joined && !r.released
 
 /-- The race check of `recordAccess`: `raceAt` over the footprint, skipped when `m.solo`. In
 every memory that a run from `Mem.ofGlobals` reaches, `raceAt` is `none` when `m.solo`
@@ -783,6 +847,72 @@ def storeBytes (p : Ptr) (align : Nat) (bs : Array Byte) (kind : AccessKind := .
   recordAccess b o bs.size kind
   let m ← get
   set { m with blocks := m.blocks.set! b { blk with bytes := writeBytes blk.bytes o bs } }
+
+/-- The compiled `storeBytes`: the same steps, but the block is changed where the memory holds
+it (`Array.modify`), so no other reference shares its bytes and `writeBytes` writes them in
+place. `storeBytes` above copies the whole block on every store, which makes a loop of stores
+into one block quadratic in the block's size. -/
+private def storeBytesImpl (p : Ptr) (align : Nat) (bs : Array Byte) (kind : AccessKind := .write) :
+    MemM Unit := do
+  let (b, _, o) ← (← get).accessW p bs.size align
+  recordAccess b o bs.size kind
+  modify fun m => { m with blocks := m.blocks.modify b fun blk => { blk with bytes := writeBytes blk.bytes o bs } }
+
+private theorem storeBytes_run_eq_impl (p : Ptr) (align : Nat) (bs : Array Byte) (kind : AccessKind)
+    (m : Mem) : (storeBytes p align bs kind).run m = (storeBytesImpl p align bs kind).run m := by
+  have hblk : ∀ b blk o, m.access p bs.size align = pure (b, blk, o) → m.blocks[b]? = some blk := by
+    intro b blk o h
+    unfold Mem.access at h
+    split at h
+    · cases h
+    · split at h
+      · cases h
+      · split at h
+        · cases h; assumption
+        · cases h
+  have hset : ∀ (xs : Array Block) b blk (f : Block → Block), xs[b]? = some blk →
+      xs.set! b (f blk) = xs.modify b f := by
+    intro xs b blk f h
+    apply Array.ext_getElem?
+    intro j
+    rw [Array.getElem?_modify, Array.set!, Array.getElem?_setIfInBounds]
+    by_cases hj : b = j
+    · subst hj
+      rcases Nat.lt_or_ge b xs.size with hlt | hge
+      · have hx : xs[b] = blk := by simpa [hlt] using h
+        simp [hlt, hx]
+      · simp [Array.getElem?_eq_none hge] at h
+    · simp [hj]
+  -- Both sides run the same `Mem.accessW`; the proof uses only that a location it returns is the
+  -- block the memory holds, never which accesses it refuses.
+  have hw : m.accessW p bs.size align = throw .illegal ∨
+      ∃ b blk o, m.accessW p bs.size align = pure (b, blk, o) ∧ m.blocks[b]? = some blk := by
+    unfold Mem.accessW
+    rcases access_cases m p bs.size align with h | ⟨b, blk, o, h⟩
+    · rw [h]; exact .inl rfl
+    · rw [h]
+      simp only [pure_bind]
+      split
+      · exact .inl rfl
+      · exact .inr ⟨b, blk, o, rfl, hblk b blk o h⟩
+  simp only [storeBytes, storeBytesImpl, StateT.run_bind, StateT.run_get, pure_bind,
+    liftM, monadLift, MonadLift.monadLift]
+  rcases hw with h | ⟨b, blk, o, h, hb⟩
+  · rw [h]; rfl
+  · rw [h, show (StateT.lift (pure (b, blk, o)) : MemM _).run m = pure ((b, blk, o), m) from rfl]
+    unfold recordAccess
+    simp only [StateT.run_bind, StateT.run_get, pure_bind]
+    split
+    · rfl
+    · have := hset m.blocks b blk (fun blk => { blk with bytes := writeBytes blk.bytes o bs }) hb
+      simp only [StateT.run_set, StateT.run_modify, pure_bind, this]
+
+/-- The compiler runs `storeBytesImpl`; the kernel and every proof keep `storeBytes` (the
+lemmas that unfold it, e.g. `storeBytes_ok`, stay as they are). A change to `storeBytes` that
+`storeBytesImpl` does not mirror fails this theorem, so the two cannot drift apart. -/
+@[csimp] private theorem storeBytes_eq_impl : @storeBytes = @storeBytesImpl := by
+  funext p align bs kind
+  exact StateT.ext fun m => storeBytes_run_eq_impl p align bs kind m
 
 /-- `blk` does not constrain a range `[A, A + n)`: it is dead, one of the two ranges is empty, or
 they are disjoint. Zig guarantees disjoint storage for live objects, nothing else (no gap, no
@@ -1122,7 +1252,13 @@ that is `.unspecified` and meets pointer bytes is retried with the pointer bytes
 addresses (`exposeBytes`, over the memory's `blocks`). So the bytes of a pointer read as an
 integer (`asBytes(&p)`, a `*usize` cast of `&p`) give its address, as in Zig. A value that mixes
 a pointer and integer bytes holding a pointer then decodes its pointer from the address, without
-a block. Integer bytes read as a pointer give a pointer without a block (`Enc Ptr`). -/
+a block. Integer bytes read as a pointer give a pointer without a block (`Enc Ptr`).
+
+The retry exposes every pointer byte of the value, so in a value that is `.unspecified` for
+another reason and also holds a genuine pointer field (`extern struct { a: *u8, b: *u8 }` read as
+`extern struct { a: *u8, b: usize }`), that field reads integer bytes as a pointer: `.illegal`,
+where native code has a value. An over-approximation (a stop, never a wrong value;
+docs/architecture-audit/2026-12-17-union-field-write-default.md). -/
 def decodeLoad {α : Type} [Enc α] (blocks : Array Block) (bs : Array Byte) : Result α :=
   ExceptT.mk <|
     match (Enc.decode bs : Result α).run with
@@ -1223,6 +1359,13 @@ def memcpy (size dstAlign srcAlign : Nat) (dst src : Ptr) (n m : BitVec 64) : Me
   if n ≠ m || dst.overlaps src (n.toNat * size) then throw .illegal
   else memmove size dstAlign srcAlign dst src n
 
+/-- The item counts `n` of the destination and `m` of the source of `@memmove` (AIR `memmove`),
+`usize`s of the profile's width: unequal counts are illegal behaviour that only Sema's safety
+check (`copyLenMismatch`) catches, so the model checks them itself: `.illegal`
+(`docs/illegal-behavior.md` row 25; `memcpy` checks them as part of its own check). -/
+def checkCopyLen {w : Nat} (n m : BitVec w) : MemM Unit :=
+  if n = m then pure () else throw .illegal
+
 /-- Item `i` of an operand with `len` items: a slice's length, or the count of the array or
 vector that a pointer points to (`slice_elem_val`, `slice_elem_ptr`, `ptr_elem_val`,
 `ptr_elem_ptr`). An index at or past the length is illegal behaviour that only Sema's bounds
@@ -1234,8 +1377,9 @@ def checkIndex {n : Nat} (len i : BitVec n) : MemM Unit :=
 
 /-- Slicing `[start..start + len]` of an operand with `srcLen` items: an end past the length is
 illegal behaviour that only Sema's bounds check (`outOfBounds`) catches: `.illegal`. `extra` is
-`1` for a sentinel slicing whose sentinel item must also be an item of the operand. -/
-def checkSliceEnd (srcLen start len : BitVec 64) (extra : Nat) : MemM Unit :=
+`1` for a sentinel slicing whose sentinel item must also be an item of the operand. The counts
+are `usize`s of the profile's width (`n`: 64, or 32 on wasm32). -/
+def checkSliceEnd {n : Nat} (srcLen start len : BitVec n) (extra : Nat) : MemM Unit :=
   if start.toNat + len.toNat + extra ≤ srcLen.toNat then pure () else throw .illegal
 
 /-- `@fieldParentPtr` to a struct with no defined layout: the parent pointer `q` must address a

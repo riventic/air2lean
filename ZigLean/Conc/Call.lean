@@ -124,6 +124,27 @@ instance : Enc Io where
   decode bs := do
     if (← handleOfBytes 16 bs) = .io then pure ⟨⟩ else throw .unspecified
 
+/-- `std.Io.Group`: the model keeps a group's tasks in `Mem.groups`, keyed by the group's
+address (`Thread.groupAdd`), and writes nothing into the group. Its fields (`token`, the
+implementation's record, and `state`) are not translated: `Io.Threaded` writes them, the model
+does not. The only value is `Io.Group.init`. -/
+structure IoGroup where
+  deriving DecidableEq, Repr, Inhabited
+
+/-- `Io.Group.init`. -/
+def IoGroup.init : IoGroup := ⟨⟩
+
+/-- 16 bytes, the size of `std.Io.Group` (a pointer and a `usize`), held as the model handle
+`.ioGroup` (`Byte.handle`): no other type reads them, so no view of a group (a field, a cast, a
+neighbouring field's pointer, an integer address) gives a value where the native bytes are
+`Io.Threaded`'s. -/
+instance : Enc IoGroup where
+  size := 16
+  align := 8
+  encode _ := handleBytes .ioGroup 16
+  decode bs := do
+    if (← handleOfBytes 16 bs) = .ioGroup then pure ⟨⟩ else throw .unspecified
+
 /-- `Io.futexWaitUncancelable(T, ptr, expected)`: the `u32` bits of `expected`, at a private key
 (`Io.Threaded`'s futexes are private). -/
 def futexWaitC {α : Type} {n : Nat} [Packed α n] (_ : Io) (p : Ptr) (expected : α) : CM Tgt σ Unit :=

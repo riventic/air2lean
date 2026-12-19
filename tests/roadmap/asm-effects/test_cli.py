@@ -16,8 +16,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 AIR = HERE / "air" / "0.16.0"
 GEN = HERE / "AsmEffects" / "Gen.lean"
-# The fixture AIR is schema 11 (no target profile): the reference ABI is accepted explicitly.
-ARGS = ["--namespace", "AsmEffects", "--prefix", "asm_effects.", "--profile", "legacy-abi64-le"]
+# The fixture AIR names the self-hosted x86_64 backend (README.md): a build the profile does not
+# qualify, admitted explicitly.
+PROFILE = ["--profile", "abi64-le-v1", "--allow-unqualified-build-mode"]
+ARGS = ["--namespace", "AsmEffects", "--prefix", "asm_effects.", *PROFILE]
 
 
 def fixtures():
@@ -50,7 +52,7 @@ def reject(binary, documents, marker, code="INSTRUCTION_FAILURE"):
         assert result.returncode == 1, (marker, result.returncode, result.stderr)
         assert marker in result.stderr, (marker, result.stderr)
         assert out.read_text() == "sentinel\n", "a rejected input replaced the output"
-        diagnostics = subprocess.run([str(binary), "--diagnostics-json", str(Path(d) / "air"), "--profile", "legacy-abi64-le"],
+        diagnostics = subprocess.run([str(binary), "--diagnostics-json", str(Path(d) / "air"), *PROFILE],
                                      text=True, capture_output=True, check=False, timeout=60)
         assert diagnostics.returncode == 1, diagnostics.stderr
         report = json.loads(diagnostics.stdout)
@@ -125,7 +127,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="air2lean-asm-effects-") as d:
         out = Path(d) / "Gen.lean"
         result = subprocess.run([str(binary), str(ROOT / "tests/golden/asm/air"), "-o", str(out),
-                                 "--namespace", "Asm", "--prefix", "asm.", "--profile", "legacy-abi64-le",
+                                 "--namespace", "Asm", "--prefix", "asm.", "--profile", "abi64-le-v1",
                                  "--assume-asm-cpu-features", "lzcnt,popcnt"], text=True,
                                 capture_output=True, check=False, timeout=60)
         assert result.returncode == 0, result.stderr

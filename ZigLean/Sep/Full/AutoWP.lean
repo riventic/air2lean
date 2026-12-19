@@ -10,19 +10,21 @@ import ZigLean.Sep.Full.ThreadOwned
 
 **One form for memory steps.** The walk sees a concurrent body in normal form: a memory step of
 generated code (`(callMC x).run s`, `(liftM x).run s`, `(callRC x).run s`, `liftR`) is
-`ConcM.liftMem x >>= fun a => pure (a, s)` (`fsym_norm`, `CNorm.run_*`), and consecutive steps are
-one `ConcM.liftMem` (`liftMem_bind`). So every rule for a memory step, of the library or of a
-protocol (`fsym [r]`), is stated on `ConcM.liftMem x` with a post over the step's value `a`; a
-rule stated on the step form (`WP.liftM_fowned`, `WP.callMC_ptrProject`, …: hand proofs) never
-applies. Stops (atomics, `sync`, `spawn`, `join`) keep their step form (`WP.spawnC`, the lock
-rules `wp_casOn`, …): their definitions are not unfolded in a `WP` walk.
+`ConcM.liftMem x >>= fun a => pure (a, s)` (`fsym_norm`, `CNorm.run_*`), and a sequence of
+steps under one `callMC` is one `ConcM.liftMem` per step (`liftMem_bind`). So every rule for a
+memory step, of the library or of a protocol (`fsym [r]`), is stated on `ConcM.liftMem x` with a
+post over the step's value `a`; a rule stated on the step form (`WP.liftM_fowned`,
+`WP.callMC_ptrProject`, …: hand proofs) never applies. Stops (atomics, `sync`, `spawn`, `join`)
+keep their step form (`WP.spawnC`, the lock rules `wp_casOn`, …): their definitions are not
+unfolded in a `WP` walk.
 
 - **`MemM` segments** of a thread that owns its part (`FOwned`): `WP.liftMem_fowned` (a
   partial thread triple, for a protocol with `Proto.Partial`) and `WP.liftMem_fownedT` (a total
   one, for every protocol). The segment's triple is walked by the thread backend, its post
   inferred.
-- **Steps without a stop**: `WP.liftMem_liftR` (a pure function's result; the checked `+`/`-`
-  that do not overflow by `WP.liftMem_add`/`_sub`, their values as facts), `WP.liftMem_pure` (a
+- **Steps without a stop**: `WP.liftMem_liftR` (a pure function's result; the checked `+`/`-`/`*`
+  that do not overflow by `WP.liftMem_add`/`_sub`/`_mul`, their values as facts),
+  `WP.liftMem_checkIndex` (a bounds check of an index in range), `WP.liftMem_pure` (a
   step whose run a protocol lemma gives: a field pointer of a shared object, `fsym
   [WP.liftMem_pure h]`).
 - **Stops**: `spawn` and `join` (`WP.spawnC`, `WP.joinC`): the thread's ghost value at the stop
@@ -118,6 +120,13 @@ theorem WP.liftMem_mul {w : Nat} {a b : BitVec w} {safe : Bool}
       ConcM Tgt (BitVec w)) Q G m n :=
   WP.liftMem_pure (by rw [Auto.mul_ok hlt]; rfl) rfl
     (h _ (by rw [BitVec.toNat_mul, Nat.mod_eq_of_lt hlt]))
+
+/-- **The item bounds check** (`checkIndex`, `slice_elem_ptr`/`ptr_elem_ptr`) of an index below
+the length (as `checkIndex_of` of a thread's walk): no stop, no error, the memory as it is. -/
+theorem WP.liftMem_checkIndex {w : Nat} {len i : BitVec w}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (hlt : i.toNat < len.toNat) (h : Q () G m n) :
+    P.WP t (ConcM.liftMem (checkIndex len i) : ConcM Tgt Unit) Q G m n :=
+  WP.liftMem_pure (by rw [checkIndex_of_lt hlt]; rfl) rfl h
 
 /-! ## The facts of a step's run (`@[fsym_run]`)
 
@@ -242,7 +251,7 @@ theorem WP.spawnC_after {tgt : Tgt} {s : σ}
 
 -- (after the general pure step: tried first, they leave facts instead of a run's equation)
 attribute [fsym] WP.liftMem_liftR
-attribute [fsym] WP.liftMem_add WP.liftMem_sub WP.liftMem_mul
+attribute [fsym] WP.liftMem_add WP.liftMem_sub WP.liftMem_mul WP.liftMem_checkIndex
 
 -- the total forms first: the rules are tried last-registered first, so a partial protocol
 -- takes the partial triple (no termination needed) and a turn-counting one the total triple

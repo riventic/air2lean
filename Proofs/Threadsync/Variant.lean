@@ -1,4 +1,5 @@
 import ZigLean.VersionGate
+import ZigLean.Sep.Full.ThreadMutex
 import Proofs.Threadsync.Gen
 
 /-!
@@ -14,11 +15,12 @@ Used by the proofs over full-state resources (`Proofs/Threadsync/ThreadMutex.lea
 namespace Threadsync
 
 when_defined Thread_Mutex_FutexImpl_lock
-/-- The contended value of the mutex word (Linux `FutexImpl`). The lock of the proofs has this
-`c`. -/
-def mutexC : Nat := 3
+/-- The contended value of the mutex word (Linux `FutexImpl`, `Zig.Full.ThreadMutexCode.c`). The
+lock of the proofs has this `c`. -/
+def mutexC : Nat := Zig.Full.ThreadMutexCode.c
 
-/-- The `Thread.Mutex` with the word `w`. -/
+/-- The `Thread.Mutex` with the word `w` (the field `mutexOf` of the program's `ThreadMutexCode`,
+`Proofs/Threadsync/ThreadMutex.lean`). -/
 abbrev mutexOf (w : BitVec 32) : Thread_Mutex := { impl := { state := { raw := w } } }
 end_when
 

@@ -15,8 +15,10 @@ def Kind.toBits : Kind → BitVec 8
   | .gone => (7 : BitVec 8)
   | .y => (9 : BitVec 8)
 
-def Kind.ofInt? (v : Int) : Option Kind :=
-  if v = 3 then Option.some .x else if v = 7 then Option.some .gone else if v = 9 then Option.some .y else Option.none
+def Kind.tags : Zig.TagTree Kind :=
+  (.node (.node .nil 3 .x .nil) 7 .gone (.node .nil 9 .y .nil))
+
+def Kind.ofInt? (v : Int) : Option Kind := Zig.TagTree.find? Kind.tags v
 
 def Kind.isNamed (_ : Kind) : Bool := true
 
@@ -75,19 +77,19 @@ def V.setTag_y : V → V
   | .y => .y
   | _ => .y
 
-instance : Zig.Enc V where
-  size := 4
-  align := 2
-  encode v := match v with
-    | .x x => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .y => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag)]
-    | .undef_x _ _ => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : Kind ← Zig.Enc.decodeAt bs 2
-    match t with
-    | .x => pure (.x (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `V`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def V.encArms (d₀ : Zig.Enc (BitVec 16)) : Zig.Enc.Arms V Kind where
+  parts v := match v with
+    | .x x₀ => [(0, d₀.encode x₀)]
+    | .y => []
+    | .undef_x _ _ => []
+  decode t bs := match t with
+    | .x => do pure (.x (← @Zig.Enc.decodeAt _ d₀ bs 0))
     | .gone => throw .illegal
     | .y => pure .y
+
+instance : Zig.Enc V :=
+  Zig.Enc.tagged 4 2 2 (inferInstance : Zig.Enc Kind) V.tag (V.encArms (inferInstance : Zig.Enc (BitVec 16)))
 
 inductive UTag where
   | a
@@ -100,8 +102,10 @@ def UTag.toBits : UTag → BitVec 2
   | .b => (1 : BitVec 2)
   | .c => (2 : BitVec 2)
 
-def UTag.ofInt? (v : Int) : Option UTag :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else if v = 2 then Option.some .c else Option.none
+def UTag.tags : Zig.TagTree UTag :=
+  (.node (.node .nil 0 .a .nil) 1 .b (.node .nil 2 .c .nil))
+
+def UTag.ofInt? (v : Int) : Option UTag := Zig.TagTree.find? UTag.tags v
 
 def UTag.isNamed (_ : UTag) : Bool := true
 
@@ -167,20 +171,20 @@ def U.setTag_c : U → U
 
 def U.set_c (v : BitVec 32) (_ : U) : U := .c v
 
-instance : Zig.Enc U where
-  size := 8
-  align := 4
-  encode v := match v with
-    | .a x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .c x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_a _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-    | .undef_c _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : UTag ← Zig.Enc.decodeAt bs 4
-    match t with
-    | .a => pure (.a (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `U`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def U.encArms (d₀ : Zig.Enc (BitVec 8)) (d₁ : Zig.Enc (BitVec 32)) : Zig.Enc.Arms U UTag where
+  parts v := match v with
+    | .a x₀ => [(0, d₀.encode x₀)]
+    | .c x₀ => [(0, d₁.encode x₀)]
+    | .undef_a _ _ => []
+    | .undef_c _ _ => []
+  decode t bs := match t with
+    | .a => do pure (.a (← @Zig.Enc.decodeAt _ d₀ bs 0))
     | .b => throw .illegal
-    | .c => pure (.c (← Zig.Enc.decodeAt bs 0))
+    | .c => do pure (.c (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc U :=
+  Zig.Enc.tagged 8 4 4 (inferInstance : Zig.Enc UTag) U.tag (U.encArms (inferInstance : Zig.Enc (BitVec 8)) (inferInstance : Zig.Enc (BitVec 32)))
 
 inductive OneTag where
   | never
@@ -191,8 +195,10 @@ def OneTag.toBits : OneTag → BitVec 1
   | .never => (0 : BitVec 1)
   | .only => (1 : BitVec 1)
 
-def OneTag.ofInt? (v : Int) : Option OneTag :=
-  if v = 0 then Option.some .never else if v = 1 then Option.some .only else Option.none
+def OneTag.tags : Zig.TagTree OneTag :=
+  (.node (.node .nil 0 .never .nil) 1 .only .nil)
+
+def OneTag.ofInt? (v : Int) : Option OneTag := Zig.TagTree.find? OneTag.tags v
 
 def OneTag.isNamed (_ : OneTag) : Bool := true
 
@@ -228,8 +234,10 @@ def Io_Terminal_ModeTag.toBits : Io_Terminal_ModeTag → BitVec 2
   | .escape_codes => (1 : BitVec 2)
   | .windows_api => (2 : BitVec 2)
 
-def Io_Terminal_ModeTag.ofInt? (v : Int) : Option Io_Terminal_ModeTag :=
-  if v = 0 then Option.some .no_color else if v = 1 then Option.some .escape_codes else if v = 2 then Option.some .windows_api else Option.none
+def Io_Terminal_ModeTag.tags : Zig.TagTree Io_Terminal_ModeTag :=
+  (.node (.node .nil 0 .no_color .nil) 1 .escape_codes (.node .nil 2 .windows_api .nil))
+
+def Io_Terminal_ModeTag.ofInt? (v : Int) : Option Io_Terminal_ModeTag := Zig.TagTree.find? Io_Terminal_ModeTag.tags v
 
 def Io_Terminal_ModeTag.isNamed (_ : Io_Terminal_ModeTag) : Bool := true
 
@@ -281,18 +289,18 @@ def Io_Terminal_Mode.setTag_escape_codes : Io_Terminal_Mode → Io_Terminal_Mode
   | .escape_codes => .escape_codes
   | _ => .escape_codes
 
-instance : Zig.Enc Io_Terminal_Mode where
-  size := 1
-  align := 1
-  encode v := match v with
-    | .no_color => Zig.Enc.fields 1 [(0, Zig.Enc.encode v.tag)]
-    | .escape_codes => Zig.Enc.fields 1 [(0, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : Io_Terminal_ModeTag ← Zig.Enc.decodeAt bs 0
-    match t with
+/-- The arms of `Io_Terminal_Mode`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Io_Terminal_Mode.encArms : Zig.Enc.Arms Io_Terminal_Mode Io_Terminal_ModeTag where
+  parts v := match v with
+    | .no_color => []
+    | .escape_codes => []
+  decode t bs := match t with
     | .no_color => pure .no_color
     | .escape_codes => pure .escape_codes
     | .windows_api => throw .illegal
+
+instance : Zig.Enc Io_Terminal_Mode :=
+  Zig.Enc.tagged 1 1 0 (inferInstance : Zig.Enc Io_Terminal_ModeTag) Io_Terminal_Mode.tag (Io_Terminal_Mode.encArms)
 
 structure Holder where
   mode : Io_Terminal_Mode
@@ -305,8 +313,11 @@ instance : Zig.Enc Holder where
   encode v := Zig.Enc.fields 8 [(4, Zig.Enc.encode v.mode), (0, Zig.Enc.encode v.n)]
   decode bs := do pure { mode := ← Zig.Enc.decodeAt bs 4, n := ← Zig.Enc.decodeAt bs 0 }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure get_air2lean1Locals where
   deriving Inhabited

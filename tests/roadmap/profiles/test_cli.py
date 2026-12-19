@@ -10,6 +10,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 CURRENT = json.loads((HERE / "current.json").read_text())
 LEGACY = json.loads((HERE / "legacy.json").read_text())
+LEGACY_PROFILE = ["--profile", "legacy-abi64-le"]
 
 
 def run(binary, documents, extra=(), error=None, mode="ieee"):
@@ -37,12 +38,70 @@ def run(binary, documents, extra=(), error=None, mode="ieee"):
             assert metadata["float_semantics"] == mode
             assert metadata["correspondence"] == "model"
             assert "pure (.ret" in out.read_text()
+            return out.read_text()
+
+
+def check_libm(binary):
+    """Separate static models and reject calls whose dynamic runtime cannot be identified."""
+    doc = copy.deepcopy(CURRENT)
+    doc["params"] = [0]
+    doc["types"][0] = dict(k="float", bits=64, abi_size=8, abi_align=8)
+    doc["body"] = [
+        dict(id=0, tag="arg", ty=0, param=0),
+        dict(id=1, tag="sin", ty=0, args=[dict(inst=0)]),
+        dict(id=2, tag="ret", ty=1, args=[dict(inst=1)]),
+    ]
+    legacy = {key: doc[key] for key in LEGACY}
+    legacy["schema"] = 11
+    run(binary, [legacy], LEGACY_PROFILE, error="profile.link_libc")
+    keys = set()
+    for libc, mode, backend in [
+            (False, "ReleaseSafe", "stage2_llvm"),
+            (True, "ReleaseSafe", "stage2_llvm"),
+            (True, "Debug", "stage2_llvm"),
+            (True, "Debug", "stage2_x86_64")]:
+        doc["profile"].update(link_libc=libc, link_mode="static", build_mode=mode, backend=backend)
+        out = run(binary, [doc], ["--allow-unqualified-build-mode"])
+        keys.add(next(line for line in out.splitlines() if "def libmImpl :" in line))
+    assert len(keys) == 4, keys
+    doc["profile"].update(build_mode="ReleaseSafe", backend="stage2_llvm")
+    for libc in (True, False):
+        dynamic = copy.deepcopy(doc)
+        dynamic["profile"].update(link_mode="dynamic", link_libc=libc)
+        first = copy.deepcopy(CURRENT)
+        first.update(name="first", profile=dynamic["profile"])
+        # A dynamic link by itself is fine. A later function can introduce a libm call.
+        run(binary, [first])
+        for op in ("sin", "cos", "tan", "exp", "exp2", "log", "log2", "log10"):
+            dynamic["body"][1]["tag"] = op
+            run(binary, [first, dynamic], error="dynamic linkage lacks runtime library identity")
+        # A self-declared property in AIR cannot supply trusted runtime evidence.
+        dynamic["profile"]["runtime_library"] = "libm.so"
+        run(binary, [dynamic], error="unsupported profile field 'runtime_library'")
+    for field in ("link_libc", "link_mode"):
+        missing = copy.deepcopy(doc)
+        del missing["profile"][field]
+        run(binary, [missing], error=f"profile.{field}")
+        # A non-libm function may be first and must never supply an unrelated key.
+        first = copy.deepcopy(CURRENT)
+        first.update(name="first", profile=missing["profile"])
+        run(binary, [first, doc], error=f"field '{field}' differs")
 
 
 def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
+    check_libm(binary)
+    linked = copy.deepcopy(CURRENT)
+    linked["profile"].update(link_libc=True, link_mode="static")
+    run(binary, [linked], ["--assume-no-libc"], error="contradicts profile.link_libc")
+    linked["profile"]["link_libc"] = False
+    run(binary, [linked], ["--assume-no-libc"])
+    del linked["profile"]["link_libc"]
+    run(binary, [linked], ["--assume-no-libc"])
     run(binary, [CURRENT])
-    run(binary, [LEGACY])
+    # A schema-11 export records no profile: its ABI is an assumption the caller admits by name.
+    run(binary, [LEGACY], error="has no target profile")
+    run(binary, [LEGACY], LEGACY_PROFILE)
     versioned = copy.deepcopy(CURRENT)
     versioned["profile"]["target_triple"] = "x86_64-linux.4.19...6.1-gnu.2.28"
     run(binary, [versioned])
@@ -50,11 +109,12 @@ def main():
     mac["profile"]["target_triple"] = "aarch64-macos.13.0...15.0-none"
     mac["profile"]["abi"] = "none"
     mac["profile"]["cpu"] = "apple_m1"
-    mac["profile"]["features"] = ["neon"]
+    mac["profile"]["features"] = ["fp_armv8", "fullfp16", "neon"]
     run(binary, [mac])
     # aarch64-linux (T04): gnu only (every supported Zig version has a native probe record).
     arm = copy.deepcopy(CURRENT)
-    arm["profile"].update(target_triple="aarch64-linux.6.8...6.8-gnu.2.39", cpu="generic", features=["neon"])
+    arm["profile"].update(target_triple="aarch64-linux.6.8...6.8-gnu.2.39", cpu="generic",
+                          features=["fp_armv8", "neon"])
     run(binary, [arm])
     arm17 = copy.deepcopy(arm)
     arm17["zig_version"] = arm17["profile"]["zig_version"] = "0.17.1"
@@ -63,10 +123,16 @@ def main():
     musl = copy.deepcopy(arm)
     musl["profile"].update(target_triple="aarch64-linux-musl", abi="musl")
     run(binary, [musl], error="qualified for the gnu ABI only")
-    # The float rules are generic's: a CPU with fullfp16 fuses an f16 @mulAdd.
-    fp16 = copy.deepcopy(arm)
-    fp16["profile"]["features"] = ["fullfp16", "neon"]
-    run(binary, [fp16], error="fullfp16 is outside the aarch64-linux float rules")
+    # The f16 @mulAdd rule follows the CPU's fullfp16 on both aarch64 targets
+    # (tests/roadmap/aarch64-abi/test_mul_add.py); the float rules need the float instructions.
+    for base in (arm, mac):
+        other = copy.deepcopy(base)
+        fs = other["profile"]["features"]
+        other["profile"]["features"] = sorted(set(fs) ^ {"fullfp16"})
+        run(binary, [other])
+        soft = copy.deepcopy(base)
+        soft["profile"]["features"] = [f for f in fs if f != "fp_armv8"]
+        run(binary, [soft], error="needs the CPU feature fp_armv8")
     run(binary, [CURRENT], ["--profile", "abi64-le-v1", "--float-semantics", "compiler-rt"], mode="compiler-rt")
     for field in CURRENT["profile"]:
         malformed = copy.deepcopy(CURRENT)
@@ -79,6 +145,7 @@ def main():
         ("zig_version", "0.15.2", "differs from top-level"),
         ("error_set_bits", 0, "1..32-bit"), ("error_set_bits", 33, "1..32-bit"),
         ("error_tracing", "false", "error_tracing"),
+        ("link_libc", 1, "link_libc"), ("link_mode", "auto", "link_mode"),
         ("export_stage", "shipping-binary", "binary correspondence is unqualified"),
         ("float_mode", "fast", "optimized AIR remains unsupported"),
         ("features", ["sse", "sse"], "duplicate feature"),
@@ -110,7 +177,10 @@ def main():
     run(binary, [CURRENT], ["--profile"], error="missing value")
     mixed_current = copy.deepcopy(CURRENT)
     mixed_current["name"] = "secondProfileFixture"
-    run(binary, [LEGACY, mixed_current], error="mixed AIR profiles")
+    # A schema-11 and a schema-12 export differ before their profiles are compared: only the
+    # newer one names its modules.
+    run(binary, [LEGACY, mixed_current], error="cannot be combined with AIR that names modules")
+    run(binary, [LEGACY, mixed_current], LEGACY_PROFILE, error="cannot be combined with AIR that names modules")
     for field, value in [("cpu", "haswell"), ("build_mode", "Debug"),
                          ("backend", "stage2_x86_64"), ("error_tracing", True),
                          ("features", ["sse2", "sse"])]:

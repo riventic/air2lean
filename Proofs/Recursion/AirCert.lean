@@ -16,8 +16,10 @@ Outside the certificate fragment:
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
-`renumber` is not listed where its native binding (TRU-02) to `Renumber.execFunc_rename` holds;
-that binding is per function, and the program-level renaming stays trusted:
+A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
+generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
+§Canonicalization lists); that binding is per function, and the program-level renaming
+stays trusted:
 
 * `recursion.fact` trusted-Canon: none
 * `recursion.gcd` trusted-Canon: none
@@ -29,8 +31,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
-""
-""
+"x86_64"
+"linux"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -42,9 +44,56 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
-@_root_.Bool.false)
+"stage2_llvm"
+"ReleaseSafe"
+@_root_.Bool.false
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.cons
+@_root_.String
+"64bit"
+(@_root_.List.cons
+@_root_.String
+"cmov"
+(@_root_.List.cons
+@_root_.String
+"cx8"
+(@_root_.List.cons
+@_root_.String
+"fxsr"
+(@_root_.List.cons
+@_root_.String
+"idivq_to_divl"
+(@_root_.List.cons
+@_root_.String
+"macrofusion"
+(@_root_.List.cons
+@_root_.String
+"mmx"
+(@_root_.List.cons
+@_root_.String
+"nopl"
+(@_root_.List.cons
+@_root_.String
+"slow_3ops_lea"
+(@_root_.List.cons
+@_root_.String
+"slow_incdec"
+(@_root_.List.cons
+@_root_.String
+"sse"
+(@_root_.List.cons
+@_root_.String
+"sse2"
+(@_root_.List.cons
+@_root_.String
+"vzeroupper"
+(@_root_.List.cons
+@_root_.String
+"x87"
+(@_root_.List.nil
+@_root_.String))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "recursion.fact"
 (@_root_.List.toArray
 @_root_.Nat
@@ -488,6 +537,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -505,11 +556,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -540,6 +601,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -557,11 +620,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -592,6 +665,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -609,11 +684,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -634,6 +719,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -651,11 +738,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -676,6 +773,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -693,11 +792,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -714,8 +823,9 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "recursion.fact"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "recursion.fact"
 (@_root_.Option.none
 @_root_.String))
@@ -723,8 +833,9 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "recursion.fact"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "recursion.fact"
 (@_root_.Option.none
 @_root_.String))
@@ -734,8 +845,11 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ExternDecl
 (@_root_.List.nil
 @_root_.Air2Lean.ExternDecl))
-(@_root_.Option.none
-@_root_.Air2Lean.ExportDecl)
+(@_root_.Option.some
+@_root_.Air2Lean.ExportDecl
+(@_root_.Air2Lean.ExportDecl.mk
+"fact"
+"x86_64_sysv"))
 (@_root_.List.toArray
 @_root_.Nat
 (@_root_.List.nil
@@ -745,10 +859,25 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"linux"
+(@_root_.Option.some
+@_root_.String
+"[\"0.15.2\",\"x86_64-linux.5.10...6.16-gnu.2.31\",\"gnu\",\"x86_64\",[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -765,8 +894,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
-""
-""
+"x86_64"
+"linux"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -778,9 +907,56 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
-@_root_.Bool.false)
+"stage2_llvm"
+"ReleaseSafe"
+@_root_.Bool.false
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.cons
+@_root_.String
+"64bit"
+(@_root_.List.cons
+@_root_.String
+"cmov"
+(@_root_.List.cons
+@_root_.String
+"cx8"
+(@_root_.List.cons
+@_root_.String
+"fxsr"
+(@_root_.List.cons
+@_root_.String
+"idivq_to_divl"
+(@_root_.List.cons
+@_root_.String
+"macrofusion"
+(@_root_.List.cons
+@_root_.String
+"mmx"
+(@_root_.List.cons
+@_root_.String
+"nopl"
+(@_root_.List.cons
+@_root_.String
+"slow_3ops_lea"
+(@_root_.List.cons
+@_root_.String
+"slow_incdec"
+(@_root_.List.cons
+@_root_.String
+"sse"
+(@_root_.List.cons
+@_root_.String
+"sse2"
+(@_root_.List.cons
+@_root_.String
+"vzeroupper"
+(@_root_.List.cons
+@_root_.String
+"x87"
+(@_root_.List.nil
+@_root_.String))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "recursion.gcd"
 (@_root_.List.toArray
 @_root_.Nat
@@ -1339,6 +1515,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1356,11 +1534,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1391,6 +1579,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1408,11 +1598,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1443,6 +1643,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1460,11 +1662,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1485,6 +1697,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1502,11 +1716,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1527,6 +1751,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1544,11 +1770,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1569,6 +1805,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1586,11 +1824,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1607,8 +1855,9 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "recursion.gcd"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "recursion.gcd"
 (@_root_.Option.none
 @_root_.String))
@@ -1616,8 +1865,9 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "debug.FullPanic((function 'defaultPanic')).divideByZero"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "debug.FullPanic((function 'defaultPanic')).divideByZero"
 (@_root_.Option.none
 @_root_.String))
@@ -1625,8 +1875,9 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "recursion.gcd"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "recursion.gcd"
 (@_root_.Option.none
 @_root_.String))
@@ -1636,8 +1887,11 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ExternDecl
 (@_root_.List.nil
 @_root_.Air2Lean.ExternDecl))
-(@_root_.Option.none
-@_root_.Air2Lean.ExportDecl)
+(@_root_.Option.some
+@_root_.Air2Lean.ExportDecl
+(@_root_.Air2Lean.ExportDecl.mk
+"gcd"
+"x86_64_sysv"))
 (@_root_.List.toArray
 @_root_.Nat
 (@_root_.List.nil
@@ -1647,10 +1901,25 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"linux"
+(@_root_.Option.some
+@_root_.String
+"[\"0.15.2\",\"x86_64-linux.5.10...6.16-gnu.2.31\",\"gnu\",\"x86_64\",[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -1667,8 +1936,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
-""
-""
+"x86_64"
+"linux"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -1680,9 +1949,56 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
-@_root_.Bool.false)
+"stage2_llvm"
+"ReleaseSafe"
+@_root_.Bool.false
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.cons
+@_root_.String
+"64bit"
+(@_root_.List.cons
+@_root_.String
+"cmov"
+(@_root_.List.cons
+@_root_.String
+"cx8"
+(@_root_.List.cons
+@_root_.String
+"fxsr"
+(@_root_.List.cons
+@_root_.String
+"idivq_to_divl"
+(@_root_.List.cons
+@_root_.String
+"macrofusion"
+(@_root_.List.cons
+@_root_.String
+"mmx"
+(@_root_.List.cons
+@_root_.String
+"nopl"
+(@_root_.List.cons
+@_root_.String
+"slow_3ops_lea"
+(@_root_.List.cons
+@_root_.String
+"slow_incdec"
+(@_root_.List.cons
+@_root_.String
+"sse"
+(@_root_.List.cons
+@_root_.String
+"sse2"
+(@_root_.List.cons
+@_root_.String
+"vzeroupper"
+(@_root_.List.cons
+@_root_.String
+"x87"
+(@_root_.List.nil
+@_root_.String))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "recursion.isEven"
 (@_root_.List.toArray
 @_root_.Nat
@@ -2070,6 +2386,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2087,11 +2405,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2122,6 +2450,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2139,11 +2469,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2174,6 +2514,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2191,11 +2533,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2216,6 +2568,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2233,11 +2587,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2258,6 +2622,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2275,11 +2641,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2296,8 +2672,9 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "recursion.isEven"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "recursion.isEven"
 (@_root_.Option.none
 @_root_.String))
@@ -2305,8 +2682,9 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "recursion.isOdd"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "recursion.isOdd"
 (@_root_.Option.none
 @_root_.String))
@@ -2316,8 +2694,11 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ExternDecl
 (@_root_.List.nil
 @_root_.Air2Lean.ExternDecl))
-(@_root_.Option.none
-@_root_.Air2Lean.ExportDecl)
+(@_root_.Option.some
+@_root_.Air2Lean.ExportDecl
+(@_root_.Air2Lean.ExportDecl.mk
+"isEven"
+"x86_64_sysv"))
 (@_root_.List.toArray
 @_root_.Nat
 (@_root_.List.nil
@@ -2327,10 +2708,25 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"linux"
+(@_root_.Option.some
+@_root_.String
+"[\"0.15.2\",\"x86_64-linux.5.10...6.16-gnu.2.31\",\"gnu\",\"x86_64\",[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -2347,8 +2743,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_15_2
-""
-""
+"x86_64"
+"linux"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -2360,9 +2756,56 @@ def source_3 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
-@_root_.Bool.false)
+"stage2_llvm"
+"ReleaseSafe"
+@_root_.Bool.false
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.cons
+@_root_.String
+"64bit"
+(@_root_.List.cons
+@_root_.String
+"cmov"
+(@_root_.List.cons
+@_root_.String
+"cx8"
+(@_root_.List.cons
+@_root_.String
+"fxsr"
+(@_root_.List.cons
+@_root_.String
+"idivq_to_divl"
+(@_root_.List.cons
+@_root_.String
+"macrofusion"
+(@_root_.List.cons
+@_root_.String
+"mmx"
+(@_root_.List.cons
+@_root_.String
+"nopl"
+(@_root_.List.cons
+@_root_.String
+"slow_3ops_lea"
+(@_root_.List.cons
+@_root_.String
+"slow_incdec"
+(@_root_.List.cons
+@_root_.String
+"sse"
+(@_root_.List.cons
+@_root_.String
+"sse2"
+(@_root_.List.cons
+@_root_.String
+"vzeroupper"
+(@_root_.List.cons
+@_root_.String
+"x87"
+(@_root_.List.nil
+@_root_.String))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "recursion.isOdd"
 (@_root_.List.toArray
 @_root_.Nat
@@ -2750,6 +3193,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2767,11 +3212,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2802,6 +3257,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2819,11 +3276,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2854,6 +3321,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2871,11 +3340,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2896,6 +3375,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2913,11 +3394,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2938,6 +3429,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2955,11 +3448,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2976,8 +3479,9 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "recursion.isOdd"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "recursion.isOdd"
 (@_root_.Option.none
 @_root_.String))
@@ -2985,8 +3489,9 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "recursion.isEven"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "recursion.isEven"
 (@_root_.Option.none
 @_root_.String))
@@ -2996,8 +3501,11 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ExternDecl
 (@_root_.List.nil
 @_root_.Air2Lean.ExternDecl))
-(@_root_.Option.none
-@_root_.Air2Lean.ExportDecl)
+(@_root_.Option.some
+@_root_.Air2Lean.ExportDecl
+(@_root_.Air2Lean.ExportDecl.mk
+"isOdd"
+"x86_64_sysv"))
 (@_root_.List.toArray
 @_root_.Nat
 (@_root_.List.nil
@@ -3007,10 +3515,25 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"linux"
+(@_root_.Option.some
+@_root_.String
+"[\"0.15.2\",\"x86_64-linux.5.10...6.16-gnu.2.31\",\"gnu\",\"x86_64\",[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -3030,10 +3553,10 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 @_root_.Air2Lean.ModelBinding))⟩
 
 theorem policies : program.tickPolicies =
-    #[("recursion.fact", { loop := false, entry := false }),
-      ("recursion.gcd", { loop := false, entry := false }),
-      ("recursion.isEven", { loop := false, entry := false }),
-      ("recursion.isOdd", { loop := false, entry := false })] := by
+    #[("recursion.fact", { loop := false, entry := false, frame := false }),
+      ("recursion.gcd", { loop := false, entry := false, frame := false }),
+      ("recursion.isEven", { loop := false, entry := false, frame := false }),
+      ("recursion.isOdd", { loop := false, entry := false, frame := false })] := by
   decide +kernel
 
 /-- The decoded canonical AIR of `recursion.fact` in the original program. -/
@@ -3044,6 +3567,8 @@ theorem policy_fact : program.ticked "recursion.fact" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
 theorem entry_fact : program.entryTicked "recursion.fact" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
+theorem frame_fact : program.framed "recursion.fact" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 0 (by decide))
 
 /-- The decoded canonical AIR of `recursion.gcd` in the original program. -/
 def air_gcd : _root_.Air2Lean.Func := source_1
@@ -3053,6 +3578,8 @@ theorem policy_gcd : program.ticked "recursion.gcd" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
 theorem entry_gcd : program.entryTicked "recursion.gcd" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem frame_gcd : program.framed "recursion.gcd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
 
 /-- The decoded canonical AIR of `recursion.isEven` in the original program. -/
 def air_isEven : _root_.Air2Lean.Func := source_2
@@ -3062,6 +3589,8 @@ theorem policy_isEven : program.ticked "recursion.isEven" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
 theorem entry_isEven : program.entryTicked "recursion.isEven" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem frame_isEven : program.framed "recursion.isEven" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
 
 /-- The decoded canonical AIR of `recursion.isOdd` in the original program. -/
 def air_isOdd : _root_.Air2Lean.Func := source_3
@@ -3071,6 +3600,8 @@ theorem policy_isOdd : program.ticked "recursion.isOdd" = false :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
 theorem entry_isOdd : program.entryTicked "recursion.isOdd" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem frame_isOdd : program.framed "recursion.isOdd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
 
 theorem callee_0 : panicOf? "recursion.fact" = none := rfl
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
@@ -3102,7 +3633,7 @@ theorem fact_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_fact [(Value.int false 32 p0)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Recursion.fact p0 := by
   conv => rhs; rw [Recursion.fact]
-  simp only [air_fact, air_sem, policy_fact, entry_fact, source_0, callee_0, gen]
+  simp only [air_fact, air_sem, policy_fact, entry_fact, frame_fact, source_0, callee_0, gen]
 
 theorem fact_fix (args : List Value)
     (h : argsOk air_fact air_fact.params.toList args = true) :
@@ -3122,7 +3653,7 @@ theorem gcd_step (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_gcd [(Value.int false 32 p0), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Recursion.gcd p0 p1 := by
   conv => rhs; rw [Recursion.gcd]
-  simp only [air_gcd, air_sem, policy_gcd, entry_gcd, source_1, callee_1, callee_2, gen]
+  simp only [air_gcd, air_sem, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, gen]
 
 theorem gcd_fix (args : List Value)
     (h : argsOk air_gcd air_gcd.params.toList args = true) :
@@ -3145,7 +3676,7 @@ theorem isEven_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_isEven [(Value.int false 32 p0)]).run m =
       (fun v => ((Value.bool v), m)) <$> Recursion.isEven p0 := by
   conv => rhs; rw [Recursion.isEven]
-  simp only [air_isEven, air_sem, policy_isEven, entry_isEven, source_2, callee_3, gen]
+  simp only [air_isEven, air_sem, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, gen]
 
 theorem isEven_fix (args : List Value)
     (h : argsOk air_isEven air_isEven.params.toList args = true) :
@@ -3165,7 +3696,7 @@ theorem isOdd_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program gen air_isOdd [(Value.int false 32 p0)]).run m =
       (fun v => ((Value.bool v), m)) <$> Recursion.isOdd p0 := by
   conv => rhs; rw [Recursion.isOdd]
-  simp only [air_isOdd, air_sem, policy_isOdd, entry_isOdd, source_3, callee_4, gen]
+  simp only [air_isOdd, air_sem, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, gen]
 
 theorem isOdd_fix (args : List Value)
     (h : argsOk air_isOdd air_isOdd.params.toList args = true) :
@@ -3249,7 +3780,7 @@ theorem fact_complete (p0 : BitVec 32) (m : Zig.Mem) :
           exact Lean.Order.FlatOrder.rel.bot
       intro a0 m hfixed
       rw [runOn_of_lookup (by decide) lookup_fact]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell]
       all_goals repeat (first
         | exact Lean.Order.PartialOrder.rel_refl
         | exact hb_fn_fact _ _
@@ -3260,10 +3791,10 @@ theorem fact_complete (p0 : BitVec 32) (m : Zig.Mem) :
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
            intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell])
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell])
         | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell, *])
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell, *])
         | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
   exact h_complete p0 m (by simp)
@@ -3299,7 +3830,7 @@ theorem gcd_complete (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
           exact Lean.Order.FlatOrder.rel.bot
       intro a0 a1 m hfixed
       rw [runOn_of_lookup (by decide) lookup_gcd]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell]
       all_goals repeat (first
         | exact Lean.Order.PartialOrder.rel_refl
         | exact hb_fn_gcd _ _ _
@@ -3310,10 +3841,10 @@ theorem gcd_complete (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
            intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell])
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell])
         | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell, *])
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell, *])
         | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
   exact h_complete p0 p1 m (by simp)
@@ -3353,7 +3884,7 @@ theorem isEven_complete (p0 : BitVec 32) (m : Zig.Mem) :
           exact Lean.Order.FlatOrder.rel.bot
       intro a0 m hfixed
       rw [runOn_of_lookup (by decide) lookup_isEven]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell]
       all_goals repeat (first
         | exact Lean.Order.PartialOrder.rel_refl
         | exact hb_fn_isOdd _ _
@@ -3364,10 +3895,10 @@ theorem isEven_complete (p0 : BitVec 32) (m : Zig.Mem) :
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
            intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
         | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell, *])
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell, *])
         | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
     ·
@@ -3381,7 +3912,7 @@ theorem isEven_complete (p0 : BitVec 32) (m : Zig.Mem) :
           exact Lean.Order.FlatOrder.rel.bot
       intro a0 m hfixed
       rw [runOn_of_lookup (by decide) lookup_isOdd]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell]
       all_goals repeat (first
         | exact Lean.Order.PartialOrder.rel_refl
         | exact hb_fn_isEven _ _
@@ -3392,10 +3923,10 @@ theorem isEven_complete (p0 : BitVec 32) (m : Zig.Mem) :
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
            intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
         | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell, *])
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell, *])
         | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
   exact h_complete p0 m (by simp)
@@ -3429,7 +3960,7 @@ theorem isOdd_complete (p0 : BitVec 32) (m : Zig.Mem) :
           exact Lean.Order.FlatOrder.rel.bot
       intro a0 m hfixed
       rw [runOn_of_lookup (by decide) lookup_isEven]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell]
       all_goals repeat (first
         | exact Lean.Order.PartialOrder.rel_refl
         | exact hb_fn_isOdd _ _
@@ -3440,10 +3971,10 @@ theorem isOdd_complete (p0 : BitVec 32) (m : Zig.Mem) :
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
            intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
         | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell, *])
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell, *])
         | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
     ·
@@ -3457,7 +3988,7 @@ theorem isOdd_complete (p0 : BitVec 32) (m : Zig.Mem) :
           exact Lean.Order.FlatOrder.rel.bot
       intro a0 m hfixed
       rw [runOn_of_lookup (by decide) lookup_isOdd]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell]
       all_goals repeat (first
         | exact Lean.Order.PartialOrder.rel_refl
         | exact hb_fn_isEven _ _
@@ -3468,10 +3999,10 @@ theorem isOdd_complete (p0 : BitVec 32) (m : Zig.Mem) :
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
            intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
         | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell, *])
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell, *])
         | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
   exact h_complete p0 m (by simp)

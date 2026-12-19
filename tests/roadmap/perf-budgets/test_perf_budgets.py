@@ -14,10 +14,13 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from example_args import example_args  # noqa: E402
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("perf_budgets", ROOT / "scripts/perf-budgets.py")
 perf = importlib.util.module_from_spec(spec)
@@ -98,16 +101,24 @@ class CommittedBudgets(unittest.TestCase):
 
     def test_fixture_exports_follow_the_examples(self):
         # The 0.17.1 workloads translate the perf-budgets fixture's exports (exports.json,
-        # scripts/fixture-exports.py); each export's filter is the one scripts/check.sh uses.
+        # scripts/fixture-exports.py); no export declares a filter of its own: it is the example's,
+        # as scripts/check.sh builds it from examples/<x>/filter[-<version>].
         manifest = json.loads((ROOT / "tests/roadmap/perf-budgets/exports.json").read_text())
+        spec = importlib.util.spec_from_file_location("fixture_exports", ROOT / "scripts/fixture-exports.py")
+        fixture_exports = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fixture_exports)
+        fixture_exports.manifest("perf-budgets")  # every entry is an example without a filter
         for entry in manifest["exports"]:
+            self.assertNotIn("filter", entry, entry["out"])
             example = Path(entry["source"]).stem
-            prefixes = [example + "."]
-            for name in ("filter", *("filter-" + version for version in entry["versions"])):
-                path = ROOT / "examples" / example / name
-                if path.is_file():
-                    prefixes += [line.strip() for line in path.read_text().splitlines() if line.strip()]
-            self.assertEqual(entry["filter"], ",".join(prefixes), example)
+            for version in entry["versions"]:
+                derived = fixture_exports.entry_filter("perf-budgets", entry, version)
+                self.assertTrue(derived.startswith(example + "."))
+                extra = ROOT / "examples" / example
+                for name in ("filter", "filter-" + version):
+                    if (extra / name).is_file():
+                        for line in (extra / name).read_text().splitlines():
+                            self.assertIn(line.strip(), derived, (example, name))
         outs = {"tests/roadmap/perf-budgets/" + entry["out"].format(version=version)
                 for entry in manifest["exports"] for version in entry["versions"]}
         data = perf.load_json(perf.BUDGETS)
@@ -115,8 +126,7 @@ class CommittedBudgets(unittest.TestCase):
             if any(directory.startswith("tests/roadmap/perf-budgets/") for directory in workload["air"]):
                 self.assertTrue(set(workload["air"]) <= outs, workload["id"])
                 example = workload["prefix"].rstrip(".")
-                args = ROOT / "examples" / example / "translate.args"
-                self.assertEqual(workload["translate_args"], args.read_text().split() if args.is_file() else [],
+                self.assertEqual(workload["translate_args"], example_args(ROOT, example),
                                  workload["id"])
         if data["status"] == "pending":
             self.assertTrue(any(workload["budget"] is None for workload in data["workloads"]))
@@ -532,6 +542,19 @@ class RecordHelpers(unittest.TestCase):
             self.assertTrue(step["timed_out"])
             self.assertLess(step["seconds"], 10)
 
+    def test_measure_survives_eperm_from_the_timeout_kill(self):
+        # macOS answers EPERM to killpg for a group that only zombies are left in.
+        real = os.killpg
+        def eperm(pid, sig):
+            real(pid, sig)
+            raise PermissionError(1, "Operation not permitted")
+        with tempfile.TemporaryDirectory() as temporary, mock.patch.object(os, "killpg", side_effect=eperm), \
+                mock.patch.object(threading, "excepthook") as hook:  # the kill runs in a timer thread
+            step = perf.measure([sys.executable, "-c", "import time; time.sleep(30)"],
+                                temporary, Path(temporary) / "log", timeout=0.5)
+        self.assertTrue(step["timed_out"])
+        hook.assert_not_called()
+
 
 FAKE_AIR2LEAN = r'''#!/usr/bin/env python3
 import json, sys
@@ -592,6 +615,61 @@ class Record(unittest.TestCase):
                 mock.patch.dict(os.environ, {"LEAN_NUM_THREADS": "1", "AIR2LEAN_GUARD_MODE": "shared"}):
             with self.assertRaisesRegex(SystemExit, "--exclusive"):
                 perf.main(["record", "--out", str(Path(temporary) / "m.json"), "--no-build"])
+
+
+class Stale(unittest.TestCase):
+    """`stale`: static, from the revision each baseline recorded (no measurement, no translator)."""
+
+    def budgets(self):
+        budgets = recorded_budgets()
+        for workload in budgets["workloads"]:
+            workload["budget"]["recorded"]["revision"] = "abc123def"
+            workload["proof_modules"] = [f"Proofs.{workload['id'].capitalize()}.Gen"]
+        return budgets
+
+    def test_inputs_are_air_reference_and_proof_modules(self):
+        workload = self.budgets()["workloads"][0]
+        self.assertEqual(perf.workload_inputs(workload),
+                         [AIR_DIRS["basic"], "Proofs/Basic/Gen.lean", "Proofs/Basic/Gen.lean"])
+
+    def test_only_workloads_with_changed_inputs_are_stale(self):
+        seen = []
+
+        def changed(revision, paths):
+            seen.append(revision)
+            return ["Proofs/Layout/Gen.lean"] if "Proofs/Layout/Gen.lean" in paths else []
+
+        self.assertEqual(perf.stale_workloads(self.budgets(), changed),
+                         {"layout": ("abc123def", ["Proofs/Layout/Gen.lean"])})
+        self.assertEqual(seen, ["abc123def", "abc123def"])
+
+    def test_a_pending_workload_has_no_revision_to_compare(self):
+        budgets = self.budgets()
+        budgets["workloads"][0]["budget"] = None
+        self.assertEqual(perf.stale_workloads(budgets, lambda r, p: ["x"]), {"layout": ("abc123def", ["x"])})
+
+    def test_command_prints_the_rebaseline_for_stale_workloads_and_can_fail(self):
+        budgets = self.budgets()
+        args = mock.Mock(fail_on_stale=False)
+        with mock.patch.object(perf, "git_changed", lambda r, p: ["a"] if p[1].endswith("Layout/Gen.lean") else []), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(perf.stale(args, budgets), 0)
+            args.fail_on_stale = True
+            self.assertEqual(perf.stale(args, budgets), 1)
+        text = out.getvalue()
+        self.assertIn("1 of 2 workloads", text)
+        self.assertIn("baseline --measurement M.json --workload layout\n", text)
+        self.assertNotIn("--workload basic", text)
+
+    def test_nothing_stale_is_success_without_commands(self):
+        args = mock.Mock(fail_on_stale=True)
+        with mock.patch.object(perf, "git_changed", lambda r, p: []), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(perf.stale(args, self.budgets()), 0)
+        self.assertNotIn("rebaseline", out.getvalue())
+
+    def test_an_unknown_revision_fails_closed(self):
+        with mock.patch.object(perf, "git", lambda *a: None), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(perf.stale(mock.Mock(fail_on_stale=False), self.budgets()), 1)
 
 
 if __name__ == "__main__":

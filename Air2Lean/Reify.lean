@@ -17,6 +17,7 @@ open Lean
 
 deriving instance ToExpr for ZigVersion
 deriving instance ToExpr for Endian
+deriving instance ToExpr for FloatSemantics
 deriving instance ToExpr for Dialect
 deriving instance ToExpr for AllocatorModel
 deriving instance ToExpr for Ty
@@ -38,6 +39,7 @@ deriving instance ToExpr for AtomicOrder
 deriving instance ToExpr for RmwOp
 
 deriving instance ToExpr for Op, SwitchCase, Inst
+deriving instance ToExpr for SentinelItem
 deriving instance ToExpr for Layout
 deriving instance ToExpr for Global
 deriving instance ToExpr for Identity.Record

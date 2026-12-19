@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # C14 condition broadcast (README.md): every version's committed export translates to the
-# broadcast that the condition contract's implementations prove, function for function.
-#   check.sh                 the gate above (needs a built translator; no compiler, no Lean)
+# broadcast that the condition contract's implementations prove, function for function; and the
+# broadcast clients (`threadsync.handoffAll`, `sync.handoffAll`, `sync.gatePair`) are checked,
+# and their mutants (mutations.py) are not.
+#   check.sh                 the gate above (needs a built translator and Lake; no compiler). It
+#                            builds the clients' proofs and five check trees with Lake: run it
+#                            under scripts/build-guard.py
 #   check.sh --export [V..]  scripts/fixture-exports.py verify: a fresh export with the patched
 #                            compilers of versions V (default all) equals the committed one
 set -euo pipefail
@@ -72,3 +76,16 @@ print(f'cond-broadcast {version}: {", ".join(names)} equal {proved}')
 PY
 done
 echo 'condition broadcast gate passed: 0.15.2, 0.16.0 and 0.17.1 translate to the proved broadcast; 0.14.1 is rejected'
+# The clients: `threadsync.handoffAll` (0.15.2) calls `Thread.Condition.broadcast` and
+# `sync.handoffAll` (0.16.0; 0.17.1 through its case theorems) `Io.Condition.broadcast`; each is
+# proved from the condition contract (`CondImpl.broadcast_wp`), `sync`'s once for every
+# translation and implementation (`Proofs/Handoff/IoCode.lean`). `sync.gatePair` (two waiters, one
+# broadcast; 0.16.0, 0.17.1 through its case theorems) is proved the same way
+# (`Proofs/Gate/IoCode.lean`) and has the kernel-computed run `gatePair_completes`, under a
+# schedule in which both waiters sleep before the gate opens. Their mutants are each built in a
+# check tree and rejected in the client's module. Lake's own search path only (as the check trees).
+python3 -B "$here/mutations.py" --self-test
+env -u LEAN_PATH lake build Proofs.Threadsync.Handoff Proofs.Sync.Handoff Proofs.Sync.HandoffCases \
+  Proofs.Sync.Gate Proofs.Sync.GateCases
+env -u LEAN_PATH python3 -B "$here/mutations.py" run "$work"
+echo 'condition broadcast client gate passed: the handoffAll and gatePair clients are proved, gatePair completes; their mutants are rejected'

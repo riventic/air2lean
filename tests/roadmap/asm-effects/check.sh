@@ -15,11 +15,24 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/AsmEffects"
 export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
 # The retained translation is the fresh one, byte for byte.
-"$translator" tests/roadmap/asm-effects/air/0.16.0 --profile legacy-abi64-le -o "$work/AsmEffects/Gen.lean" \
-  --namespace AsmEffects --prefix asm_effects.
+"$translator" tests/roadmap/asm-effects/air/0.16.0 --profile abi64-le-v1 --allow-unqualified-build-mode \
+  -o "$work/AsmEffects/Gen.lean" --namespace AsmEffects --prefix asm_effects.
 cmp "$work/AsmEffects/Gen.lean" tests/roadmap/asm-effects/AsmEffects/Gen.lean
 "${lean_cmd[@]}" -R "$work" -o "$work/AsmEffects/Gen.olean" "$work/AsmEffects/Gen.lean"
 "${lean_cmd[@]}" -R tests/roadmap/asm-effects tests/roadmap/asm-effects/AsmEffects/Proofs.lean
+# A02: each rule of the footprint check is needed for placement independence
+# (`Block.check_placement`): a block that only this rule rejects computes another value on the
+# machine. Q02: the kills of the designated mutants (assurance/mutation-map.json, A02).
+"${lean_cmd[@]}" tests/roadmap/asm-effects/Placement.lean
+python3 -B scripts/mutation_kill_log.py --check tests/roadmap/asm-effects/check.sh \
+  tests/roadmap/asm-effects/Placement.lean \
+  stale-read-unchecked stale-address-unchecked undefined-read-unchecked undeclared-write-unchecked \
+  mem-width-unchecked output-undefined-unchecked
+# A02 backend rule (ASM-08 row): the self-hosted backend's two miscompiles are rejected, and each
+# arm of the shape is needed for it (Backends.lean).
+"${lean_cmd[@]}" tests/roadmap/asm-effects/Backends.lean
+python3 -B scripts/mutation_kill_log.py --check tests/roadmap/asm-effects/check.sh \
+  tests/roadmap/asm-effects/Backends.lean suffix-unchecked pin-unchecked
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/asm-effects/test_cli.py "$translator"
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/asm-effects/harness.py
 # A01 environment reads, memory inputs and memory-region contracts on fresh 0.17.1/0.16.0/0.15.2

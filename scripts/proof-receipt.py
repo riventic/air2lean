@@ -44,7 +44,7 @@ INPUTS = ('lean-toolchain', 'lakefile.toml', 'assurance/policy.json', 'scripts/a
           'tools/Assurance.lean', 'tools/AssuranceMain.lean', 'tools/AssuranceRun.lean', 'scripts/proof-receipt.py', 'tests/roadmap/proof-receipts/check.sh',
           'assurance/float-semantics.json', 'scripts/float-semantics.py', 'scripts/gen-integrity.py',
           'scripts/premise_markers.py', 'assurance/witness-fixtures.json', 'scripts/theorem_universe.py',
-          'scripts/premises.py', 'scripts/lean-deps.py', 'scripts/par.py')
+          'scripts/premises.py', 'scripts/example_args.py', 'scripts/lean-deps.py', 'scripts/par.py')
 OUTPUTS = ('before.json', 'audit.json', 'after.json')
 REPLAY_JOBS = 2  # concurrent kernel replays that fit the guard RSS budget (worker)
 

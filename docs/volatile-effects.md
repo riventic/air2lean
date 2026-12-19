@@ -122,7 +122,7 @@ the environment's oracle and the trace:
   misaligned address throws `.illegal`.
 
 So a device read is never a repeatable memory read: two reads are two events, and the second
-answer may depend on the first read (`statusTwice_not_merged` below).
+answer may depend on the first read (`statusTwice_not_merged_total` below).
 
 **Ordering guarantee.** The trace contains every executed volatile access of the program exactly
 once, in program order (the order in which the model executes the AIR instructions, across calls
@@ -146,19 +146,19 @@ translations are identical except for the profile header, and the 0.16.0 one is 
 as total triples of the full-state logic over the device state `devOwn D`, for every device
 state `D` (its oracles and its trace so far), walked by `fsym` with the device rules below:
 
-* `putc_trace`: for every oracle satisfying the polling contract `Answers` (busy answers `vs`,
+* `putc_trace_total`: for every oracle satisfying the polling contract `Answers` (busy answers `vs`,
   then a ready answer `r`), `putc uart c` takes `devOwn D ⋆ credits (vs.length + 1)` to `devOwn`
   of `D` with exactly one status read per poll appended, in order, then one data write of `c`,
   and `spent (vs.length + 1)`: one step per poll, paid by credits (the loop's credit-mode
   invariant `putc.loop3.credits.inv`, `docs/proof-automation.md` §Loops; the goals `fsym` leaves
   are the invariant's pure facts, lemmas of the contract). `putc_steps`: the run from program
   start with the device state `D` returns with the step count `vs.length + 1`.
-  `putc_eventually`: every oracle that reports ready within finitely many polls satisfies such a
+  `putc_eventually_total`: every oracle that reports ready within finitely many polls satisfies such a
   contract.
-* `statusTwice_trace`, `statusTwice_not_merged`: two read events; under a counting device the
+* `statusTwice_trace_total`, `statusTwice_not_merged_total`: two read events; under a counting device the
   result is `0 ^^^ 1 = 1`, which a merged read (`a ^^^ a = 0`) can never give.
-* `clearStatus_trace`: an unused read is still one event.
-* `sendThenStatus_trace`: the write precedes the read, and the oracle answers the read after
+* `clearStatus_trace_total`: an unused read is still one event.
+* `sendThenStatus_trace_total`: the write precedes the read, and the oracle answers the read after
   seeing the write.
 
 Nothing else changes: a triple frames every other resource.
@@ -170,8 +170,8 @@ the write, dropping the unused read, and an ordinary repeatable `Zig.load` for t
 `check-device.sh --export DIR` re-exports with `$AIR2LEAN_ZIG_AIR` and requires the same
 translation. `writeAll` is translated and pinned, but has no theorem.
 
-**Device rules** (`ZigLean/Sep/Full/Device.lean`, `@[fsym]`; `docs/sep-full-state.md` §Device
-state). In the full-state logic the device state is an exclusive ghost component (maintainer
+**Device rules** (`ZigLean/Sep/Full/Device.lean`, `@[fsym]`; `docs/sep-full-state.md` §Environment
+fragments). In the full-state logic the device state is an exclusive ghost component (maintainer
 decision 2026-11-25): `devOwn D` says the memory's device state (oracles and trace) is `D`, and
 only a device step changes it. The rules are stated once, for every declared device `d`, register
 and device state; a program's `air2lean_device` is an instance:
@@ -192,7 +192,7 @@ undeclared register, direction or template and a pointer into a model block have
 without `devOwn` no triple of a read exists (`tests/roadmap/sep-full/DeviceCX.lean`). There is no
 thread rule: a device access of a spawned thread is not modelled. A run gets `devOwn D` from the
 start memory with the device state `D` (`FTotalTriple.run_init_dev`, `initRes_holds_dev`,
-`ZigLean/Sep/Full/Init.lean`); `Holds.dev` reads the final device state off the postcondition
+`ZigLean/Sep/Full/Init.lean`); `Holds.env` reads the final device state off the postcondition
 (`DeviceAsm/Proofs.lean`, `elapsed_start`). Library regression for every device:
 `tests/roadmap/sep-auto/SepAuto/Device.lean`. The run equations of `ZigLean/Mem/Device.lean` stay
 as run-level lemmas (the rules are proved from them).
@@ -206,12 +206,14 @@ The fixture states these as `elapsed_run`, `statusTwice_run`, `clearStatus_run`,
 over every memory that fixes the whole final memory: it says nothing about a memory that is not
 `Mem.FSeq`, and it does not fix the fields that no resource reads
 (`tests/roadmap/sep-auto/SepAuto/DeviceRunCX.lean`: `not_every_memory`, `not_exact`,
-kernel-checked).
+kernel-checked). The original whole-memory theorems remain alongside the `_total` theorems.
+The six mutants must break both proof paths.
 
 ## Inline asm
 
-An M21 asm op is an `opaque` function of its register inputs, so two executions with equal inputs
-are equal in Lean. That is sound only for an instruction whose outputs depend only on its inputs.
+An input-determined asm operation uses the instruction model when covered, or an M21
+`opaque` function otherwise. Two executions with equal inputs are equal in Lean.
+That is sound only for an instruction whose outputs depend only on its inputs.
 It was unsound for `rdtsc`, `rdrand`, port I/O or an output-less effect: a proof could show that
 two counter reads are equal. The checker now accepts inline asm only in these two forms
 (`CheckCtx.checkAsmEffect`):
@@ -225,16 +227,16 @@ two counter reads are equal. The checker now accepts inline asm only in these tw
 
    | Template | Constraints | Clobbers | Target | Semantics | Faults | Fixture |
    | --- | --- | --- | --- | --- | --- | --- |
-   | `bswap %[ret]` | `=r`, `0` | none | x86_64 | opaque | never | `asm.bswap32` |
-   | `xorl %%edx, %%edx` / `divl %[b]` | `={eax}`, `=&{edx}`, `{eax}`, `r` | none | x86_64 | opaque | `b = 0` (#DE) | `asm.divmod` |
-   | `lzcnt %[x], %[ret]` | `=r`, `r` | `cc` | x86_64 | opaque | never | `asm.lzcnt64` (volatile) |
-   | `popcnt %[x], %[ret]` | `=r`, `r` | none | x86_64 | opaque | never | `asm.popcnt64` |
+   | `bswap %[ret]` | `=r`, `0` | none | x86_64 | ASM-07 | never | `asm.bswap32` |
+   | `xorl %%edx, %%edx` / `divl %[b]` | `={eax}`, `=&{edx}`, `{eax}`, `r` | none | x86_64 | ASM-07 | `b = 0` (#DE) | `asm.divmod` |
+   | `lzcnt %[x], %[ret]` | `=r`, `r` | `cc` | x86_64 | ASM-07 | never | `asm.lzcnt64` (volatile) |
+   | `popcnt %[x], %[ret]` | `=r`, `r` | none | x86_64 | ASM-07 | never | `asm.popcnt64` |
    | `rdtsc` / `shlq $32, %%rdx` / `orq %%rdx, %%rax` | `={rax}` | `cc`, `rdx` | x86_64 | A01 environment read (ASM-05) | never | `asm_env.ticks`, `device_asm.elapsed`, `device_asm.ticksPlain` |
    | `rdrand %[ret]` | `=r` | `cc` | x86_64 | A01 environment read (ASM-05) | never | `asm_env.random`, `device_asm.random` |
    | `rdrand %[v]` / `setc %[ok]` | `=r`, `=r` | `cc` | x86_64 | A01 environment read (ASM-05) | never | `asm_env.rand64` |
    | `movq %[x], %[ret]` | `=r`, `m` | none | x86_64 | opaque (A01 memory input) | never | `asm_env.loadm` |
-   | `rep stosb` | `+{rdi}`, `+{rcx}`, `{al}` | `memory` | x86_64 | opaque + write region (ASM-06) | never | `asm_env.fill` |
-   | `rep movsb` | `+{rdi}`, `+{rsi}`, `+{rcx}` | `memory` | x86_64 | opaque + read and write regions (ASM-06) | never | `asm_env.copy` |
+   | `rep stosb` | `+{rdi}`, `+{rcx}`, `{al}` | `memory` | x86_64 | defined string block (A02, ASM-07) + write region (ASM-06) | never | `asm_env.fill` |
+   | `rep movsb` | `+{rdi}`, `+{rsi}`, `+{rcx}` | `memory` | x86_64 | defined string block (A02, ASM-07) + read and write regions (ASM-06) | never | `asm_env.copy` |
    | `pause` | none | none | x86_64 | C03 spin hint | never | `progress.idle` |
    | `isb` | none | none | aarch64 | C03 spin hint | never | `docs/progress-hints.md` |
    | `incl %[x]`, `incl %[y]` | `+m` | `cc` | x86_64 | opaque (A01 effect contract) | never | `asm_effects.incm`, `asm_effects.incLocal` |
@@ -340,9 +342,13 @@ against the profile it is translated for (`checkAsmCpuFeatures`, maintainer deci
   theorem over the module. A name outside the table is a usage error. Check-only mode
   (`--diagnostics-json`) takes the same flag and reports the same rejection (`MODEL_FAILURE`).
 
-Committed fixtures: `examples/asm` (schema-11 goldens on the legacy profile) passes
-`--assume-asm-cpu-features lzcnt,popcnt` in its `translate.args`; `asm_env` is exported with
-`-mcpu=x86_64+rdrnd`, so `rdrand` needs no admission there; `device_asm.random` (`rdrand` at the
+The assembler backend must also be qualified for each modelled instruction
+(`Air2Lean/AsmBackends.lean`). Even with an explicit CPU feature assumption, the
+legacy profile's unverified backend cannot establish how it encodes `lzcnt`.
+
+The `examples/asm/translate.args` file passes `--assume-asm-cpu-features lzcnt,popcnt`
+for its profiled goldens. The `asm_env` export uses `-mcpu=x86_64+rdrnd`, so `rdrand`
+needs no admission there. The function `device_asm.random` (`rdrand` at the
 baseline CPU) passes its function check and is rejected by this check when translated. Every
 other committed asm fixture uses base instructions only.
 
@@ -369,13 +375,13 @@ environment-read entries: `elapsed`, `random` and `ticksPlain` are now accepted 
 reads, `fence` stays rejected. Under `tsc.json`, which declares only the `rdtsc` template, `elapsed`
 translates to two `Zig.vasm` (`DeviceAsm/Gen.lean`) and the others stay rejected. (The source
 comments of `device_asm.zig` predate A01's barrier entry; the source is pinned by `provenance.json`.)
-`DeviceAsm/Proofs.lean` proves `elapsed_trace` (a total triple over `devOwn D`, walked by `fsym`
+`DeviceAsm/Proofs.lean` proves `elapsed_trace_total` (a total triple over `devOwn D`, walked by `fsym`
 with `FTotalTriple.vasm`: two `asm` events in order, the second answered
 after the first; the result is their difference), `elapsed_run` (the run from a memory that holds
 resources), `elapsed_start` (the run from program start with
-the device state `D`) and `elapsed_not_merged` (under a counter oracle
+the device state `D`) and `elapsed_not_merged_total` (under a counter oracle
 the result is 1, and a merged value gives `a - a = 0`). The `merge_asm` and `repeatable_asm`
-mutants (an M21 opaque constant for both reads) are rejected by `elapsed_trace`.
+mutants (an M21 opaque constant for both reads) are rejected by `elapsed_trace_total`.
 `test_cli.py` repeats these rejections on exporter-schema fixtures for 0.14.1, 0.15.2 and 0.16.0.
 
 ## Residuals

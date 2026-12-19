@@ -10,9 +10,15 @@ patched compiler and translates them:
 
 | Program | Role |
 |---|---|
-| `a.zig` | One function per instantiation of the generics in `lib.zig` and of `mem.Allocator.dupe`: comptime types, integers, an enum, strings, functions, a struct value, a pointer to a declaration, and `anytype` parameters. |
+| `a.zig` | One function per instantiation of the generics in `lib.zig` and of `mem.Allocator.dupe`: comptime types, integers, an enum, strings, functions, a struct value, a pointer to a declaration, and `anytype` parameters. Two functions pass the function of a type without a name (`<f>__struct_<n>.wrap`) as a pointer: the pointer's global has the function's name, and the translator renumbers both alike (`Anon.identityTable`), so the constant stays the function's own block. |
 | `a_reordered.zig` | The same functions, declared and referenced in the opposite order. |
 | `b.zig` | Other instantiations first, then some of `a.zig`'s, under the same function names. |
+
+`check.sh` also exports and translates `exported.zig`: a symbol that `@export` defines for the
+function of a type without a name, called through the symbol. With an export table (Zig 0.17.1)
+the record names the function with the compiler's number; the translator renumbers the record
+with the function (`Anon.renumberAllWithTable`), so the call binds to it. An older compiler
+writes no table, and the call must stay unbound (`CALLEE_EXTERN_UNBOUND`).
 
 `check_instances.py` then checks:
 

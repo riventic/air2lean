@@ -1,4 +1,5 @@
 import ZigLean.Basic
+import ZigLean.TagTree
 import ZigLean.Bit
 import ZigLean.BitCast
 import ZigLean.Permutation
@@ -9,6 +10,7 @@ import ZigLean.Lemmas
 import ZigLean.Loop
 import ZigLean.Mem
 import ZigLean.Mem.Abi
+import ZigLean.Mem.ForeignBytes
 import ZigLean.Packed
 import ZigLean.Endian
 import ZigLean.PackedLemmas
@@ -21,6 +23,8 @@ import ZigLean.External
 import ZigLean.VersionGate
 import ZigLean.External.Callback
 import ZigLean.Isa.X86
+import ZigLean.Isa.X86Placement
+import ZigLean.Isa.X86String
 import ZigLean.Asm
 import ZigLean.Os.Mmap
 import ZigLean.Os

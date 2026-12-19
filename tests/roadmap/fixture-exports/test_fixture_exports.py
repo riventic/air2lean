@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location('fixture_exports', ROOT / 'scripts/fixture-exports.py')
@@ -29,7 +30,12 @@ def document(name, calls=(), version=VERSION, **profile):
 
 class Synthetic(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix='fixture-exports-test.'))
+        # A repository of its own, `<top>/repo`, with the fixtures two levels down as in the real
+        # one: what lies outside it does not depend on where the temporary directory is.
+        self.top = Path(tempfile.mkdtemp(prefix='fixture-exports-test.'))
+        self.root = self.top / 'repo' / 'tests' / 'roadmap'
+        self.root.mkdir(parents=True)
+        (self.top / 'outside.zig').write_text('pub fn add(a: u32) u32 { return a; }\n')
         self.saved = fx.FIXTURES
         fx.FIXTURES = self.root
         self.here = self.root / 'demo'
@@ -43,7 +49,7 @@ class Synthetic(unittest.TestCase):
 
     def tearDown(self):
         fx.FIXTURES = self.saved
-        shutil.rmtree(self.root)
+        shutil.rmtree(self.top)
 
     def write_manifest(self, exports):
         (self.here / fx.MANIFEST).write_text(json.dumps({'exports': exports}))
@@ -57,6 +63,104 @@ class Synthetic(unittest.TestCase):
 
     def test_clean_fixture_passes(self):
         self.assertEqual(fx.check('demo'), [])
+
+    def test_inherited_filter_files_are_inputs_only_for_selected_versions(self):
+        with patch.object(fx, 'ROOT', self.top / 'repo'):
+            directory = fx.ROOT / 'examples/demo'
+            directory.mkdir(parents=True)
+            (directory / 'demo.zig').write_text('pub fn add() void {}')
+            entry = dict(self.entry, source='../../../examples/demo/demo.zig')
+            data = {'exports': [entry]}
+            explicit = fx.sources('demo', data)
+            del entry['filter']
+            (directory / 'filter-other').write_text('unrelated.')
+            self.assertEqual(fx.sources('demo', data), explicit)
+            for name in ('filter', 'filter-' + VERSION):
+                path = directory / name
+                path.write_text('foo.')
+                before = fx.sources('demo', data)
+                self.assertNotEqual(before, explicit)
+                path.write_text('bar.')
+                self.assertNotEqual(fx.sources('demo', data), before)
+                entry['filter'] = 'demo.'
+                self.assertEqual(fx.sources('demo', data), explicit)
+                del entry['filter']
+                path.unlink()
+                self.assertEqual(fx.sources('demo', data), explicit)
+
+    def fake_export(self, command, *, env, **kwargs):
+        target = Path(env['ZIG_AIR_JSON_DIR'])
+        (target / 'demo.add.json').write_text(json.dumps(document('demo.add')))
+        return subprocess.CompletedProcess(command, 0)
+
+    def test_one_resolution_per_invocation_but_every_export_runs(self):
+        shutil.copytree(self.here, self.root / 'second')
+        zig = self.top / 'zig'
+        zig.touch()
+        with patch.object(fx, 'patched_compiler', return_value=zig) as resolve, \
+                patch.object(fx.subprocess, 'run', side_effect=self.fake_export) as run:
+            for n, action in enumerate(('export', 'verify'), 1):
+                with patch.object(sys, 'argv', ['fixture-exports.py', action, 'demo', 'second']):
+                    self.assertEqual(fx.main(), 0)
+                self.assertEqual(resolve.call_count, n)
+                self.assertEqual(run.call_count, 2 * n)
+        self.assertEqual(fx.check('demo'), [])
+        self.assertEqual(fx.check('second'), [])
+
+    def test_changed_compiler_is_not_reused(self):
+        zig = self.top / 'zig'
+        zig.touch()
+        compilers = {}
+        with patch.object(fx, 'patched_compiler', return_value=zig), \
+                patch.object(fx.subprocess, 'run', side_effect=self.fake_export) as run:
+            self.assertEqual(fx.verify('demo', compilers=compilers), [])
+            with patch.object(fx, 'compiler_identity', return_value='new patch'):
+                with self.assertRaisesRegex(fx.Error, 'compiler changed'):
+                    fx.verify('demo', compilers=compilers)
+            zig.write_text('replacement')
+            with self.assertRaisesRegex(fx.Error, 'compiler changed'):
+                fx.verify('demo', compilers=compilers)
+            self.assertEqual(run.call_count, 1)
+
+    def test_selected_version_uses_override_and_detects_its_removal(self):
+        other = fx.versions()[1]
+        self.write_manifest([dict(self.entry, versions=[VERSION, other])])
+        zig = self.top / ('zig-air-' + VERSION) / 'bin/zig'
+        zig.parent.mkdir(parents=True)
+        zig.touch()
+        compilers = {}
+        with patch.dict(fx.os.environ, AIR2LEAN_ZIG_AIR=str(self.top)), \
+                patch.object(fx.cas, 'zig_air', side_effect=AssertionError('unexpected CAS lookup')), \
+                patch.object(fx.subprocess, 'run', side_effect=self.fake_export) as run:
+            self.assertEqual(fx.verify('demo', [VERSION], compilers), [])
+            self.assertEqual(run.call_args.args[0][0], str(zig))
+            del fx.os.environ['AIR2LEAN_ZIG_AIR']
+            with self.assertRaisesRegex(fx.Error, 'compiler changed'):
+                fx.verify('demo', [VERSION], compilers)
+            self.assertEqual(run.call_count, 1)
+
+    def test_input_change_does_not_publish_air_or_lock(self):
+        zig = self.top / 'zig'
+        zig.touch()
+        lock = (self.here / fx.LOCK).read_bytes()
+        self.write_air('demo.add.json', document('demo.add', calls=['old']))
+        air = fx.outputs('demo', fx.manifest('demo'))
+
+        def change_source(*args, **kwargs):
+            (self.here / 'demo.zig').write_text('// changed')
+            return self.fake_export(*args, **kwargs)
+
+        with patch.object(fx, 'patched_compiler', return_value=zig), \
+                patch.object(fx.subprocess, 'run', side_effect=change_source):
+            with self.assertRaisesRegex(fx.Error, 'inputs changed'):
+                fx.export('demo')
+        with patch.object(fx, 'patched_compiler', return_value=zig), \
+                patch.object(fx.subprocess, 'run', side_effect=self.fake_export), \
+                patch.object(fx, 'entry_filter', side_effect=['demo.', 'demo.,new.']):
+            with self.assertRaisesRegex(fx.Error, 'inputs changed'):
+                fx.export('demo')
+        self.assertEqual(lock, (self.here / fx.LOCK).read_bytes())
+        self.assertEqual(air, fx.outputs('demo', fx.manifest('demo')))
 
     def test_each_pin_detects_its_change(self):
         self.write_air('demo.add.json', document('demo.add', calls=['demo.add']))
@@ -121,7 +225,7 @@ class Synthetic(unittest.TestCase):
                {'exports': [dict(self.entry, closure=[])]},
                {'exports': [dict(self.entry, closure=['*'])]},
                {'exports': [dict(self.entry, stop=['debug.*'])]},
-               {'exports': [dict(self.entry, source='../../../../etc/passwd')]},
+               {'exports': [dict(self.entry, source='../../../../outside.zig')]},
                {'exports': [self.entry, dict(self.entry, out='air/{version}/inner')]},
                {'exports': [self.entry, dict(self.entry)]}]
         for data in bad:
@@ -174,6 +278,23 @@ class Synthetic(unittest.TestCase):
         self.write_manifest([dict(self.entry, source='../shared/lib.zig')])
         self.assertEqual(sorted(fx.sources('demo', fx.manifest('demo'))),
                          ['../shared/dep.zig', '../shared/lib.zig', 'demo.zig'])
+
+    def test_a_named_module_is_passed_and_pinned(self):
+        shared = self.root / 'shared'
+        shared.mkdir()
+        (shared / 'dep.zig').write_text('pub const x = 1;\n')
+        self.write_manifest([dict(self.entry, modules={'dep': '../shared/dep.zig'})])
+        self.assertEqual(sorted(fx.sources('demo', fx.manifest('demo'))), ['../shared/dep.zig', 'demo.zig'])
+        # The lock made without the module's source is stale: a module's change is a source change.
+        self.assertTrue(any('a source changed' in p for p in fx.check('demo')))
+        self.assertEqual(fx.module_args('demo.zig', {}), ['demo.zig'])
+        self.assertEqual(fx.module_args('demo.zig', {'dep': '../shared/dep.zig', 'b': 'b.zig'}),
+                         ['--dep', 'dep', '--dep', 'b', '-Mroot=demo.zig', '-Mdep=../shared/dep.zig', '-Mb=b.zig'])
+        for modules in ({}, {'root': 'demo.zig'}, {'dep': 'missing.zig'}, {'a b': 'demo.zig'}, ['demo.zig']):
+            with self.subTest(modules=modules):
+                self.write_manifest([dict(self.entry, modules=modules)])
+                with self.assertRaises(fx.Error):
+                    fx.manifest('demo')
 
 
 class Committed(unittest.TestCase):

@@ -14,7 +14,7 @@ import tempfile
 import types
 import unittest
 
-# Small reversible patches avoid unittest.mock's asyncio import in this 32 MiB suite.
+# Small reversible patches avoid unittest.mock's asyncio import in this suite (rss_budget.py).
 _UNSET = object()
 
 
@@ -85,7 +85,7 @@ class ReceiptTests(unittest.TestCase):
                      'tools/Assurance.lean', 'tools/AssuranceMain.lean', 'tools/AssuranceRun.lean', 'lakefile.toml', 'lake-manifest.json', 'lean-toolchain',
                      'zig-patch/versions.toml', 'assurance/float-semantics.json', 'scripts/float-semantics.py',
                      'scripts/gen-integrity.py', 'scripts/premise_markers.py', 'assurance/witness-fixtures.json',
-                     'scripts/theorem_universe.py', 'scripts/premises.py', 'scripts/lean-deps.py',
+                     'scripts/theorem_universe.py', 'scripts/premises.py', 'scripts/example_args.py', 'scripts/lean-deps.py',
                      'scripts/par.py'):
             self.source(name, (ROOT / name).read_bytes())
         self.source('ZigLean.lean', b'import ZigLean.Basic\n')

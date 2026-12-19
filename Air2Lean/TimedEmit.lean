@@ -45,7 +45,7 @@ whole action, including locals, instead of rewriting emitted expression text. -/
 private def scalar (fc : FCtx) (env : Array (InstId × String)) (i : Inst) :
     Array (InstId × String) × Option String :=
   let (nextEnv, line) := emitSimple fc env i
-  match line with
+  match line.map (·.code) with
   | none => (nextEnv, none)
   | some line =>
     match nextEnv.find? (·.1 == i.id) with
@@ -98,9 +98,9 @@ private def functionDef (fc : FCtx) (f : Func) : String :=
 private def emitChecked (funcs : Array Func) (ns prefix_ : String) : String := Id.run do
   let names := funcs.map (·.name)
   let (named, functions) := allocateDeclNames (collectNamed funcs prefix_) funcs prefix_
-    (runtimeNames ++ #["mem0"] ++ externReservedNames funcs) #[] false
+    (runtimeNames ++ mem0ReservedNames funcs) #[] false
   let structNames := named.map fun n => (n.zigName, n.leanName)
-  let mk (f : Func) (ids : Array Nat) := mkFCtx f structNames functions .ieee names ids
+  let mk (f : Func) (ids : Array Nat) := mkFCtx f structNames functions names ids
   let (globals, globalIds) := collectGlobals funcs mk prefix_
   let types := named.toList.map (emitNamed structNames (encTypeNames funcs names))
   let mut output := ["import ZigLean", "import ZigLean.Conc.TimedBody", s!"namespace {ns}"] ++

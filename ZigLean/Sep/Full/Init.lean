@@ -72,7 +72,7 @@ theorem holds_exts {m : Mem} {h : FHeap} {k : Know} {E : BlockId → Option (Nat
   · exact exts_ok E
   · show ExtTrue m ((Ghost.exts E).add Ghost.unit); rw [Ghost.add_unit]; exact ht
   · show ClFresh m ((Ghost.exts E).add Ghost.unit); rw [Ghost.add_unit]; exact fun _ _ _ => rfl
-  · show MemAuth m ((Ghost.exts E).add Ghost.unit).ac ((Ghost.exts E).add Ghost.unit).dev
+  · show MemAuth m ((Ghost.exts E).add Ghost.unit).ac ((Ghost.exts E).add Ghost.unit).env
     simpa using MemAuth.unit hns
 
 /-! ## The memory at program start -/
@@ -432,31 +432,31 @@ theorem FTotalTriple.run_init_plain {α : Type} {c : MemM α} {Q : α → FAssn}
 A program with a declared device (L13, `--device-contract`) runs from the start memory with the
 environment's device state `D` (its oracles, and the trace so far) in place of the silent
 default of `Mem.dev` (premise DEV-01: the oracles are the environment's, and a statement
-quantifies over them). `main` holds `devOwn D` (`Holds.addDev`, `Holds.setDev`), so the device
-rules (`Full/Device`) apply to its accesses, and `Holds.dev` reads the final device state off the
+quantifies over them). `main` holds `devOwn D` (`Holds.addEnv`, `Holds.putEnv`), so the device
+rules (`Full/Device`) apply to its accesses, and `Holds.env` reads the final device state off the
 postcondition's `devOwn`. -/
 
 /-- The globals hold no device fragment. -/
 @[simp] theorem initRes_dev (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
-    (X : DevState) : (initRes σ gs).gh.dev X = 0 := by
+    (X : DevState) : (initRes σ gs).gh.env ⟨.dev, X⟩ = 0 := by
   rw [initRes, initR_gh]; rfl
 
 /-- **The memory at program start with the device state `D` holds every global and `devOwn D`.** -/
 theorem initRes_holds_dev (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
     (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (D : DevState) :
     Holds { Mem.ofGlobals σ gs with dev := D } ⟨(initRes σ gs).heap, (initRes σ gs).know,
-        (Ghost.devAt D).add (initRes σ gs).gh⟩ ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
+        (Ghost.envAt .dev D).add (initRes σ gs).gh⟩ ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
       (devOwn D ⋆ globals gs) ⟨(initRes σ gs).heap, (initRes σ gs).know,
-        (Ghost.devAt D).add (initRes σ gs).gh⟩ := by
+        (Ghost.envAt .dev D).add (initRes σ gs).gh⟩ := by
   obtain ⟨hh, hg⟩ := initRes_holds σ gs hK
-  exact ⟨(hh.addDev fun X => by rw [Ghost.add_unit]; exact initRes_dev σ gs X).setDev D,
-    devOwn_sep_intro hg⟩
+  exact ⟨(hh.addEnv .dev fun X => by rw [Ghost.add_unit]; exact initRes_dev σ gs X).putEnv (k := .dev) D,
+    envOwn_sep_intro (k := .dev) hg⟩
 
 /-- The start memory with a device state is a `Mem.FSeq` memory. -/
 theorem _root_.Zig.Mem.init_fseq_dev (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
     (h : Mem.GlobalsFit gs) (D : DevState) : ({ Mem.ofGlobals σ gs with dev := D } : Mem).FSeq :=
   have hs := Mem.init_fseq σ gs h
-  ⟨⟨hs.1.single⟩, hs.2.1, hs.2.2⟩
+  hs.putEnv .dev D
 
 /-- **Adequacy at program start with a device**: `FTriple.run_init` for a triple that also takes
 the device state. -/
@@ -546,7 +546,7 @@ theorem initRes_holds_stack (σ : Placement) (gs : List (Array Byte × Nat × Bl
         simp [c, curCell, this]
     refine ⟨hsa, ⟨fun L hL => by simp [c, spCell, curCell] at hL, by simp [c, spCell, curCell],
       fun _ L => by simp [c, spCell, curCell]⟩, fun h => by simp [c, spCell, curCell] at h,
-      fun k L _ => by simp [c, spCell, curCell], fun v hv => ?_, fun D hD => absurd hD (by
+      fun k L _ => by simp [c, spCell, curCell], fun v hv => ?_, fun f hf => absurd hf (by
         simp [Ghost.stackStart, Ghost.cur, Ghost.ofAC, initRes, initR_gh])⟩
     have : v = (0, 0) := Classical.byContradiction fun hne => by
       simp [c, spCell, curCell, hne] at hv
@@ -603,6 +603,21 @@ theorem globals_pick {gs : List (Array Byte × Nat × BlockKind)} {j : Nat} {bs 
   have hl : j < gs.length := (List.getElem?_eq_some_iff.mp hj).1
   unfold globals
   rw [sepN_pick hl, hj]
+
+/-- The globals `gs` at the blocks from `n` on (`globals gs` at `0`). -/
+def globalsAt (n : Nat) (gs : List (Array Byte × Nat × BlockKind)) : FAssn :=
+  sepN gs.length fun j => match gs[j]? with
+    | some (bs, a, K) => gblock (n + j) bs a K
+    | none => emp
+
+/-- **The globals of `gs ++ rest`**: those of `rest` at the blocks after `gs`'s, and `gs`'s. A
+start proof states the globals it uses (`gs`) and frames the others, whatever their number
+(the generated `globals0`). -/
+theorem globals_append (gs rest : List (Array Byte × Nat × BlockKind)) :
+    globals (gs ++ rest) = (globalsAt gs.length rest ⋆ globals gs) :=
+  sepN_list_append (fun j (o : Option (Array Byte × Nat × BlockKind)) => match o with
+    | some (bs, a, K) => gblock j bs a K
+    | none => emp) gs rest
 
 /-- What a global keeps besides its bytes: the knowledge of its address and its full extent. -/
 def gblock_rest (j : BlockId) (S : Nat) (K : BlockKind) : FAssn :=

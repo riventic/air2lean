@@ -35,16 +35,6 @@ theorem succ_parity0 (k : Nat) : ((k + 1) % 2 == 0) = (k % 2 == 1) := by
 theorem succ_parity1 (k : Nat) : ((k + 1) % 2 == 1) = (k % 2 == 0) := by
   rcases Nat.mod_two_eq_zero_or_one k with h | h <;> simp [h, Nat.add_mod]
 
-private theorem parity_step0 (a b : Nat) (h : a + 1 = b) :
-    (a % 2 == 1) = (b % 2 == 0) := by
-  subst b
-  exact (succ_parity0 a).symm
-
-private theorem parity_step1 (a b : Nat) (h : a + 1 = b) :
-    (a % 2 == 0) = (b % 2 == 1) := by
-  subst b
-  exact (succ_parity1 a).symm
-
 open Zig Zig.Full Zig.Full.FAssn
 
 /-- A tag selects the generated member; both members take every 32-bit unsigned input. -/
@@ -61,19 +51,15 @@ private def parityRank : ParityInvocation → Nat
   | .inl n | .inr n => n.toNat
 
 /-- The generated mutual group terminates with its parity result and preserves every frame.
-The rank is a termination measure, not a model of the native stack (STK-01). -/
+The rank is a termination measure, not a model of the native stack (STK-01). The step's
+parity agreements (`(a % 2 == 1) = (b % 2 == 0)` from `a + 1 = b`) are arithmetic: `fsym`
+reads `Bool` results as propositions (`ZigLean/Range.lean`). -/
 private theorem parity_total (a : ParityInvocation) :
     FTotalTriple emp (parityCode a) (fun v => ⟪v = parityValue a⟫) := by
   refine FTotalTriple.rec_group parityCode (fun _ => emp)
     (fun a v => ⟪v = parityValue a⟫) parityRank ?_ a
   intro a smaller
   fsym
-  all_goals
-    have hone : (1#32).toNat = 1 := rfl
-    simp only [parityValue]
-    first
-    | apply parity_step0; omega
-    | apply parity_step1; omega
 
 theorem isEven_total (n : BitVec 32) :
     FTotalTriple emp (StateT.lift (isEven n) : MemM Bool)
@@ -90,13 +76,6 @@ theorem isEven_spec (n : BitVec 32) : isEven n = pure (n.toNat % 2 == 0) :=
 
 theorem isOdd_spec (n : BitVec 32) : isOdd n = pure (n.toNat % 2 == 1) :=
   (isOdd_total n).result_eq
-
-/-- Compatibility with the original simultaneous statement, now from the group contract. -/
-theorem isEven_isOdd_aux :
-    ∀ k : Nat, ∀ n : BitVec 32, n.toNat = k →
-      isEven n = pure (k % 2 == 0) ∧ isOdd n = pure (k % 2 == 1) := by
-  intro k n h
-  simpa only [h] using And.intro (isEven_spec n) (isOdd_spec n)
 
 /-! ## `fact` -/
 
@@ -125,10 +104,6 @@ private theorem natFact_lt {k : Nat} (h : k ≤ 12) : natFact k < 2 ^ 32 := by
   have := natFact_12
   omega
 
-private theorem fact_zero (n : BitVec 32) (h : n = 0#32) : 1#32 = factValue n := by
-  subst h
-  rfl
-
 private theorem fact_product (n p : BitVec 32) (hb : n.toNat ≤ 12)
     (hp : p.toNat + 1 = n.toNat) : n.toNat * (factValue p).toNat = natFact n.toNat := by
   have hpl : p.toNat ≤ 12 := by omega
@@ -154,11 +129,7 @@ private theorem fact_group_total (n : BitVec 32) :
   refine FTotalTriple.rec_group factCode (fun n => ⟪n.toNat ≤ 12⟫)
     (fun n v => ⟪v = factValue n⟫) BitVec.toNat ?_ n
   intro n smaller
-  fsym
-  all_goals first
-    | apply fact_mul_bound <;> first | assumption | omega
-    | apply fact_value_step <;> first | assumption | omega
-    | apply fact_zero; assumption
+  fsym [fact_mul_bound, fact_value_step]
 
 theorem fact_total (n : BitVec 32) (h : n.toNat ≤ 12) :
     FTotalTriple emp (StateT.lift (fact n) : MemM (BitVec 32))
@@ -169,14 +140,6 @@ theorem fact_total (n : BitVec 32) (h : n.toNat ≤ 12) :
 theorem fact_ok (n : BitVec 32) (h : n.toNat ≤ 12) :
     fact n = pure (BitVec.ofNat 32 (natFact n.toNat)) :=
   (fact_total n h).result_eq
-
-/-- The original bounded auxiliary statement, as a consequence of the bounded group contract. -/
-theorem fact_ok_aux :
-    ∀ k : Nat, ∀ n : BitVec 32, n.toNat = k → k ≤ 12 →
-      fact n = pure (BitVec.ofNat 32 (natFact k)) := by
-  intro k n hn hb
-  subst hn
-  exact fact_ok n hb
 
 /-- `13! = 6227020800 ≥ 2^32`: the checked multiply `13 * fact 12` overflows. -/
 theorem fact_13_panics : fact (13 : BitVec 32) = throw .overflow := by
@@ -202,18 +165,6 @@ private theorem gcd_zero (a : BitVec 32 × BitVec 32) (h : a.2 = 0#32) :
     a.1 = gcdValue a := by
   simp [gcdValue, h]
 
-private theorem gcd_rank_step (a : BitVec 32 × BitVec 32) (r : BitVec 32)
-    (h : a.2 ≠ 0#32) (hr : r.toNat = a.1.toNat % a.2.toNat) :
-    (a.2, r).2.toNat < a.2.toNat := by
-  change r.toNat < a.2.toNat
-  rw [hr]
-  have hne : a.2.toNat ≠ 0 := by
-    intro h0
-    apply h
-    apply BitVec.eq_of_toNat_eq
-    simpa using h0
-  exact Nat.mod_lt _ (Nat.pos_of_ne_zero hne)
-
 private theorem gcd_value_step (a : BitVec 32 × BitVec 32) (r : BitVec 32)
     (hr : r.toNat = a.1.toNat % a.2.toNat) :
     gcdValue (a.2, r) = gcdValue a := by
@@ -228,11 +179,7 @@ private theorem gcd_pair_total (a : BitVec 32 × BitVec 32) :
   refine FTotalTriple.rec_group gcdCode (fun _ => emp)
     (fun a v => ⟪v = gcdValue a⟫) (fun a => a.2.toNat) ?_ a
   intro a smaller
-  fsym
-  all_goals first
-    | apply gcd_zero; assumption
-    | apply gcd_rank_step <;> assumption
-    | apply gcd_value_step; assumption
+  fsym [gcd_zero, gcd_value_step]
 
 theorem gcd_total (a b : BitVec 32) :
     FTotalTriple emp (StateT.lift (gcd a b) : MemM (BitVec 32))
@@ -242,16 +189,7 @@ theorem gcd_total (a b : BitVec 32) :
 theorem gcd_spec (a b : BitVec 32) : gcd a b = pure (BitVec.ofNat 32 (Nat.gcd a.toNat b.toNat)) :=
   (gcd_total a b).result_eq
 
-/-- The original auxiliary statement, as a consequence of the all-input group contract. -/
-theorem gcd_spec_aux :
-    ∀ b : Nat, ∀ a bb : BitVec 32, bb.toNat = b →
-      gcd a bb = pure (BitVec.ofNat 32 (Nat.gcd a.toNat b)) := by
-  intro b a bb hbb
-  simpa only [hbb] using gcd_spec a bb
-
 /-! ## Non-vacuity witnesses -/
 
 nonvacuity_witness fact_total := ⟨5, by decide, Witness.FAdmit.of_emp⟩
 nonvacuity_witness fact_ok := ⟨5, by decide, trivial⟩
-nonvacuity_witness fact_ok_aux := ⟨5, 5, rfl, by decide, trivial⟩
-nonvacuity_witness gcd_spec_aux := ⟨6, 4, 6, rfl, trivial⟩

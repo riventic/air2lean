@@ -1,0 +1,112 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "exports": [
+  {
+   "name": "arena_mixed",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "arena.arena_mixed",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "arena_fit",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "arena.arena_fit",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "_mh_execute_header",
+   "linkage": "weak",
+   "visibility": "default",
+   "function": null
+  },
+  {
+   "name": "arena_oom_free",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "arena.arena_oom_free",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "arena_oob_free",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "arena.arena_oob_free",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "arena_foreign_free",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "arena.arena_foreign_free",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "arena_page",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "arena.arena_page",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "arena_three",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "arena.arena_three",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "arena_reset",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "arena.arena_reset",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "arena_resize",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "arena.arena_resize",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "arena_sum",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "arena.arena_sum",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  }
+ ]
+}

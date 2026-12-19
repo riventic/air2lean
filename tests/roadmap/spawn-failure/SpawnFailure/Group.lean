@@ -31,9 +31,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn SpawnFailure
 
 namespace SpawnFailure.Group
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Threads/Disjoint.lean`).
-attribute [local irreducible] Proto.WP
-
 theorem writeWorker_eq (x : Ptr) (v : BitVec 32) :
     writeWorker x v = Zig.store (α := BitVec 32) 4 x v := by
   unfold writeWorker
@@ -81,10 +78,10 @@ theorem start (σ : Placement) (lim : Option Nat) :
   exact ⟨_, FOwned.start_plain (m := { ({ mem0 σ with spawnLimit := lim } : Mem) with current := 0 })
     rfl rfl hs.2.1 hs.2.2 (Mem.MsgCov.of_atomics rfl) (by simp [mem0, Mem.ofGlobals])⟩
 
-/-- The zero `Io.Group`. -/
-def group0 : Io_Group := { token := { raw := none }, state := 0 }
+/-- The initial `Io.Group` (the model handle `Zig.IoGroup`). -/
+def group0 : IoGroup := .init
 
-theorem enc_group : (Enc.encode group0).size = 16 := by decide +kernel
+theorem enc_group : (Enc.encode group0).size = 16 := LawfulEnc.size_encode group0
 
 /-- The two blocks of `groupAsync`: `out` and the `Io.Group`, with their block ids and
 addresses. -/

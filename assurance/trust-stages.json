@@ -85,7 +85,7 @@
           "what": "generic renaming theorem kernel-checked in the translator build; the certificate report omits renumber exactly where the native binding holds",
           "checker": "Air2Lean/CanonCertificate.lean",
           "test": "tests/roadmap/air-semantics/test_cli.py",
-          "ci": ["python3 -I -B tests/roadmap/air-semantics/test_cli.py", "lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\\.lean$##') Air2Lean.Main"]
+          "ci": ["python3 -I -B tests/roadmap/air-semantics/test_cli.py", "lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\\.lean$##') air2lean"]
         },
         {
           "what": "exact generic-module artifact binding and fresh independent kernel replay of Renumber with its theorem roots (together with CanonSem)",

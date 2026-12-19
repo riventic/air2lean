@@ -34,6 +34,26 @@ theorem add_no_overflow (a b : BitVec 64) (h : a.toNat + b.toNat < 2 ^ 64) :
     (Zig.addWithOverflow false a b).snd = 0#1 ∧ (Zig.addWithOverflow false a b).fst.toNat = a.toNat + b.toNat := by
   constructor <;> fsym_arith
 
+/-- A remainder by a nonzero divisor that is not a literal is below it and at most the dividend
+(the rank step of the `gcd` recursion, `Proofs/Recursion/Proofs.lean`; ledger
+#arith-rem-divisor-bound). -/
+theorem rem_lt_divisor (x y r : BitVec 32) (hy : ¬y = 0#32) (hr : r.toNat = x.toNat % y.toNat) :
+    r.toNat < y.toNat ∧ r.toNat ≤ x.toNat := by
+  constructor <;> fsym_arith
+
+/-- … also next to a fact with a remainder under a binder that names its variable (no bound is
+stated for that one). -/
+theorem rem_lt_divisor_binder (x y r : BitVec 32) (hy : ¬y = 0#32)
+    (_hall : ∀ i : Nat, (x.toNat + i) % y.toNat ≤ x.toNat + i)
+    (hr : r.toNat = x.toNat % y.toNat) : r.toNat < y.toNat := by
+  fsym_arith
+
+/-- … but a remainder by a divisor that may be zero is not below it. -/
+example (x y r : BitVec 32) (_hr : r.toNat = x.toNat % y.toNat) : True := by
+  fail_if_success
+    have : r.toNat < y.toNat := by fsym_arith
+  trivial
+
 /-! ## Range conversions (the scenarios of the retired `zig_range`) -/
 
 /-- A sum that fits does not wrap. -/
@@ -420,6 +440,21 @@ def omega_proofs_shared : MetaM Unit := do
     for (p, ty) in [(p1, ty1), (p2, ty2)] do
       Meta.check p
       unless ← isDefEq (← inferType p) ty do throwError "omega_proofs_shared: {p} does not prove {ty}"
+    -- facts that are proof terms, not locals, enter `omega` as locals and are substituted back:
+    -- the proof type-checks in the context, states the target and mentions none of those locals
+    let f1 ← mkAppM ``Nat.le_trans #[h1, ← mkAppM ``Nat.le_add_right #[c, d]]
+    let f2 ← mkAppM ``Nat.le_trans #[h2, h3]
+    let ty3 ← le (← add a b) (mkNatLit 10)
+    let some p3 ← omegaRaw #[f1, h4, f2] ty3 | throwError "omega_proofs_shared: no proof from terms"
+    Meta.check p3
+    unless ← isDefEq (← inferType p3) ty3 do
+      throwError "omega_proofs_shared: {p3} does not prove {ty3}"
+    let lctx ← getLCtx
+    if p3.hasAnyFVar (fun f => !lctx.contains f) then
+      throwError "omega_proofs_shared: a local of `omega`'s context is left in {p3}"
+    unless (p3.find? (· == f1)).isSome && (p3.find? (· == f2)).isSome do
+      throwError "omega_proofs_shared: the facts' proofs are not in {p3}"
+    unless (← goals) == before do throwError "omega_proofs_shared: goals kept (facts as terms)"
     for (what, x) in [("the first", p1), ("both", mkApp2 (mkConst ``Prod.mk) p1 p2)] do
       let n ← x.numObjs
       let m ← (ShareCommon.shareCommon' x).numObjs
@@ -470,5 +505,56 @@ run_meta do
   unless (← inferType (← mpResult r' h)) == q do throwError "mpResult: {q} not kept"
 
 end Stated
+
+/-! ## `Bool` results as propositions (`ZigLean/Range.lean`)
+
+Two `Bool` results agree when their propositions are equivalent: a recursive step's parity
+(`Proofs/Recursion/Proofs.lean`), a word comparison, a negated decision. A disagreement is not
+proved. -/
+
+section BoolResults
+
+example (a b : Nat) (h : a + 1 = b) : (a % 2 == 1) = (b % 2 == 0) := by fsym_arith
+
+example (x y : BitVec 32) (h : x.toNat + (1#32).toNat = y.toNat) :
+    (x.toNat % 2 == 0) = (y.toNat % 2 == 1) := by fsym_arith
+
+example (x y : BitVec 8) (h : x.toNat = y.toNat) : (x == y) = decide (y.toNat ≤ x.toNat ∧ x.toNat ≤ y.toNat) := by
+  fsym_arith
+
+example (a b : Nat) (h : a < b) : (!decide (b ≤ a)) = (a == a) := by fsym_arith
+
+example (a b : Nat) (h : a + 1 = b) : True := by
+  fail_if_success have : (a % 2 == 0) = (b % 2 == 0) := by fsym_arith
+  trivial
+
+end BoolResults
+
+section Closing
+open Zig.Full Zig.Full.FAssn
+
+/-- The conclusion fixes `n` and `r`. Only the last premise determines `p`, and the
+preceding one needs the arithmetic interpretation of a word literal. -/
+example (P : FAssn) (f : BitVec 8 → BitVec 8) (n p r : BitVec 8)
+    (step : ∀ a b x : BitVec 8, a.toNat ≤ 12 → b.toNat + 1 = a.toNat →
+      x.toNat = a.toNat * (f b).toNat → x = f a)
+    (hb : n.toNat ≤ 12) (hp : p.toNat + (1#8).toNat = n.toNat)
+    (hr : r.toNat = n.toNat * (f p).toNat) :
+    FTotalTriple P (pure r : MemM (BitVec 8)) (fun v => ⟪v = f n⟫ ⋆ P) := by
+  fsym [step]
+
+/-- The same step cannot close the goal without the bound. -/
+example (P : FAssn) (f : BitVec 8 → BitVec 8) (n p r : BitVec 8)
+    (step : ∀ a b x : BitVec 8, a.toNat ≤ 12 → b.toNat + 1 = a.toNat →
+      x.toNat = a.toNat * (f b).toNat → x = f a)
+    (hp : p.toNat + (1#8).toNat = n.toNat)
+    (hr : r.toNat = n.toNat * (f p).toNat) : True := by
+  fail_if_success
+    have : FTotalTriple P (pure r : MemM (BitVec 8)) (fun v => ⟪v = f n⟫ ⋆ P) := by
+      fsym [step]
+      done
+  trivial
+
+end Closing
 
 end SepAuto.Arith

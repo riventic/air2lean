@@ -30,6 +30,12 @@ Upstream assembles one prompt per model family and level. This file carries the 
 
 ## Routing
 
+Resolve the target before entering a level. On a topic branch without an explicit
+target, supply the PR base range (normally `origin/main...HEAD`) to that level
+and include working changes and intended new files. Confirm the base is available.
+A pushed branch can equal `@{upstream}` while its PR still has a substantial diff.
+Use this same scope for /simple.
+
 | Level | Section to run |
 |---|---|
 | `low` | [Level `low`](#level-low) |

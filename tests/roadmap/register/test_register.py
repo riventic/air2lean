@@ -72,6 +72,21 @@ class Scratch(unittest.TestCase):
         return (self.root / rel).read_text(encoding='utf-8')
 
 
+class Read(Scratch):
+    def test_remaining_skips_complete_and_omits_long_rows(self):
+        write_req(self.root, 'P09', 'Invariants', 'research', 'long row', 'Long body')
+        self.assertEqual(run('remaining', '--root', self.root), (0,
+            'L02  partial   Bit operations\nP09  research  Invariants\nX01  open      C programs\n'))
+        self.assertEqual(self.text('ROADMAP.md'), ROADMAP)
+
+    def test_show_uses_source_even_when_generated_document_is_stale(self):
+        self.assertEqual(run('show', 'L02', '--root', self.root),
+                         (0, '## L02 — Bit operations\n\nClassification: partial.\n\n' + FILES['L02'][3] + '\n'))
+        self.assertIn('Keep it so.', run('show', 'T01', '--root', self.root)[1])
+        self.assertEqual(run('show', 'X99', '--root', self.root)[0], 1)
+        self.assertEqual(self.text('remaining-acceptance.md'), ACCEPTANCE)
+
+
 class Generate(Scratch):
     def test_generate_renders_in_area_order_with_counts(self):
         self.assertEqual(run('check', '--root', self.root)[0], 1)

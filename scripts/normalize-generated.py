@@ -36,6 +36,12 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+# `Target.requiredFeatures` (Air2Lean/Air/Dialect.lean) by architecture: the CPU features a
+# profile must list. aarch64: the float rules need the float instructions.
+# tests/roadmap/profiles/test_required_features.py fails when this copy and the Lean rows differ.
+REQUIRED_FEATURES = {"aarch64": ("fp_armv8",)}
+
+
 def profile_for_air(doc):
     """Check metadata again when binding a real translation receipt to its AIR files."""
     if not isinstance(doc, dict):
@@ -57,6 +63,13 @@ def profile_for_air(doc):
                     float_mode="unverified", error_set_bits=16, error_layout="reference-model",
                     error_tracing=None, export_stage="unverified")
     p = doc.get("profile")
+    # Older exporters omit linkage. It is not part of the generated header.
+    if isinstance(p, dict):
+        if type(p.get("link_libc", False)) is not bool:
+            raise ValueError("profile.link_libc must be boolean")
+        if "link_mode" in p and p["link_mode"] not in ("static", "dynamic"):
+            raise ValueError("profile.link_mode must be static or dynamic")
+        p = {k: v for k, v in p.items() if k not in ("link_libc", "link_mode")}
     if not isinstance(p, dict) or set(p) != RAW_FIELDS:
         raise ValueError("schema 12 requires exactly the supported profile fields")
     string_fields = RAW_FIELDS - {"pointer_bits", "error_set_bits", "error_tracing", "features"}
@@ -93,9 +106,9 @@ def profile_for_air(doc):
     if (not isinstance(fs, list) or any(not isinstance(f, str) or not f for f in fs) or
             len(fs) != len(set(fs)) or type(p["error_tracing"]) is not bool):
         raise ValueError("invalid profile features or error_tracing")
-    # aarch64-linux's float rules are the `generic` CPU's: `fullfp16` would fuse an f16 @mulAdd.
-    if target == ("aarch64", "linux") and "fullfp16" in fs:
-        raise ValueError("incompatible target profile: fullfp16 is outside the aarch64-linux float rules")
+    for feature in REQUIRED_FEATURES.get(target[0], ()):
+        if feature not in fs:
+            raise ValueError(f"incompatible target profile: the {target[0]} model needs the CPU feature {feature}")
     if (p["build_mode"] not in {"Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"} or
             p["float_mode"] != "per-instruction" or p["error_layout"] != "type-table" or
             p["export_stage"] != "analyzed-air"):
@@ -112,12 +125,19 @@ BASELINE_FEATURES = {"64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusi
 def fresh_linux_profile(doc, expected_version):
     """Validate one fresh Linux/baseline ReleaseSafe export, with a caller-pinned version."""
     profile = profile_for_air(doc)
-    if doc.get("schema") != 12 or doc.get("zig_version") != expected_version:
+    if doc.get("target_endian") != "little":
+        raise ValueError("fresh AIR profile differs from Linux/baseline ReleaseSafe flags")
+    return linux_baseline_profile(profile, expected_version, "stage2_llvm", {"gnu", "musl"})
+
+
+def linux_baseline_profile(profile, expected_version, backend, abis):
+    """Check a validated AIR or generated-module profile against the export flags."""
+    if profile["schema"] != 12 or profile["zig_version"] != expected_version:
         raise ValueError("fresh AIR requires current schema 12 and matching version")
     arch, os_version, _ = profile["target_triple"].split("-")
-    if (doc.get("target_endian") != "little" or arch != "x86_64" or
-            os_version.split(".")[0] != "linux" or profile["abi"] not in {"gnu", "musl"} or
-            profile["backend"] != "stage2_llvm" or profile["cpu"] != "x86_64" or
+    if (profile["endian"] != "little" or arch != "x86_64" or
+            os_version.split(".")[0] != "linux" or profile["abi"] not in abis or
+            profile["backend"] != backend or profile["cpu"] != "x86_64" or
             set(profile["features"]) != BASELINE_FEATURES or
             profile["build_mode"] != "ReleaseSafe" or profile["error_tracing"] is not False):
         raise ValueError("fresh AIR profile differs from Linux/baseline ReleaseSafe flags")
