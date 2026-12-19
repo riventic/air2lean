@@ -39,7 +39,7 @@ def digest(data):
 # `Target.requiredFeatures` (Air2Lean/Air/Dialect.lean) by architecture: the CPU features a
 # profile must list. aarch64: the float rules need the float instructions.
 # tests/roadmap/profiles/test_required_features.py fails when this copy and the Lean rows differ.
-REQUIRED_FEATURES = {"aarch64": ("fp_armv8",)}
+REQUIRED_FEATURES = {"aarch64": ("fp_armv8",), "x86_64": ("sse", "sse2")}
 
 
 def profile_for_air(doc):

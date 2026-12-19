@@ -104,7 +104,11 @@ lake env lean tutorials/allocation-failure/Negative.lean   # must fail
 - [STK-01](../../docs/premises.md#stk-01): the native stack holds every call chain.
 - [OSM-01](../../docs/premises.md#osm-01): the mapping primitives of the library's allocator
   rules.
+- [PRF-02](../../docs/premises.md#prf-02) covers the recorded `abi64-le-v1` profile of
+  [the translated list operations](../../Proofs/Lists/Open.lean).
 - [TRU-01](../../docs/premises.md#tru-01): the Lean kernel and its standard axioms.
+- [TRU-02](../../docs/premises.md#tru-02) and [TRU-03](../../docs/premises.md#tru-03)
+  cover the translation of those operations and native lowering.
 
 The source runtime fallback additionally reports these conservative attributions from
 reachable runtime declarations and their imports: ALC-02, ALC-04, ALC-05, ALC-08,

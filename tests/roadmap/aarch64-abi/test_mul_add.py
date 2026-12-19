@@ -32,7 +32,7 @@ MODES = ("ieee", "compiler-rt")
 LLVM, SELF_HOSTED = "stage2_llvm", "stage2_x86_64"
 # name -> (profile fields, the row's `f16` rule from Zig 0.17.1 without an `f16` instruction)
 TARGETS = {
-    "x86_64-linux": (dict(target_triple="x86_64-linux-gnu", abi="gnu", cpu="x86_64", features=[]),
+    "x86_64-linux": (dict(target_triple="x86_64-linux-gnu", abi="gnu", cpu="x86_64", features=["sse", "sse2"]),
                      "f64-routine"),
     "aarch64-linux": (float_atomics.PROFILES["aarch64-linux-gnu"], "f64-instruction"),
     "aarch64-macos": (float_atomics.PROFILES["aarch64-macos-none"], "f64-instruction"),
@@ -112,14 +112,14 @@ def instruction(bits, target, features):
 def lowering(bits, target, version, backend, features):
     """How the profile's backend computes it for its CPU (`Dialect.mulAddLowering?`): None when
     that is not recorded."""
+    if backend not in (LLVM, SELF_HOSTED):
+        return None
     if instruction(bits, target, features):
         return f"f{bits}-instruction"
     if bits != 16:
         return f"f{bits}-routine"
     if version != "0.17.1" or backend == SELF_HOSTED:
         return "f32"
-    if backend != LLVM:
-        return None
     row = TARGETS[target][1]
     if row in ("f64-routine", "f64-instruction"):
         return "f64-instruction" if instruction(64, target, features) else "f64-routine"
@@ -147,19 +147,20 @@ def rejected(bits, target, version, backend=LLVM, features=None):
 
 def cpu_cases():
     """As `cases`, for CPUs and backends other than each target's own: an x86_64 CPU with a
-    multiply-add instruction (`fma`, `fma4`; `avx512fp16` for `f16`) and a backend whose `f16`
+    multiply-add instruction (`fma`, `fma4`; `avx512fp16` for `f16`) and a backend whose
     lowering is not recorded."""
     result = []
+    sse = TARGETS["x86_64-linux"][0]["features"]  # required (`Target.requiredFeatures`)
     for version in VERSIONS:
         for mode in MODES:
             for features in (["fma"], ["fma4"], ["avx512fp16", "fma"], ["avx512fp16"], ["avx2"]):
                 for bits in (16, 32, 64):
-                    result.append((bits, "x86_64-linux", version, mode, LLVM, features))
+                    result.append((bits, "x86_64-linux", version, mode, LLVM, sse + features))
             for bits in (16, 32, 64):
                 result.append((bits, "x86_64-linux", version, mode, "stage2_c", None))
             if version != "0.14.1":
                 for bits in (16, 32):
-                    result.append((bits, "x86_64-linux", version, mode, SELF_HOSTED, ["fma"]))
+                    result.append((bits, "x86_64-linux", version, mode, SELF_HOSTED, sse + ["fma"]))
     return result
 
 
@@ -279,10 +280,11 @@ class SelfTest(unittest.TestCase):
                 ((32, "x86_64-linux", "0.17.1", LLVM, ["avx512fp16"]), False),
                 ((32, "x86_64-linux", "0.17.1", SELF_HOSTED, ["fma"]), True),
                 ((16, "x86_64-linux", "0.17.1", SELF_HOSTED, ["fma"]), False),
-                # A backend whose `f16` lowering is not recorded, from 0.17.1.
+                # Unrecorded backends are rejected at every width and version.
                 ((16, "x86_64-linux", "0.17.1", "stage2_c", []), True),
-                ((16, "x86_64-linux", "0.16.0", "stage2_c", []), False),
-                ((64, "x86_64-linux", "0.17.1", "stage2_c", []), False)):
+                ((16, "x86_64-linux", "0.16.0", "stage2_c", []), True),
+                ((32, "x86_64-linux", "0.17.1", "stage2_c", ["fma"]), True),
+                ((64, "x86_64-linux", "0.17.1", "stage2_c", []), True)):
             self.assertEqual(rejected(*args), want, args)
         # The accepted cases of the CLI run still cover every target but for those two formats.
         self.assertEqual({(c[0], c[1]) for c in cases() if rejected(c[0], c[1], c[2], c[4], c[5])},

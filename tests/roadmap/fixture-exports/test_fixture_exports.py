@@ -288,11 +288,49 @@ class Synthetic(unittest.TestCase):
         # The lock made without the module's source is stale: a module's change is a source change.
         self.assertTrue(any('a source changed' in p for p in fx.check('demo')))
         self.assertEqual(fx.module_args('demo.zig', {}), ['demo.zig'])
-        self.assertEqual(fx.module_args('demo.zig', {'dep': '../shared/dep.zig', 'b': 'b.zig'}),
+        self.assertEqual(fx.module_args('demo.zig', {'dep': ('../shared/dep.zig', []), 'b': ('b.zig', [])}),
                          ['--dep', 'dep', '--dep', 'b', '-Mroot=demo.zig', '-Mdep=../shared/dep.zig', '-Mb=b.zig'])
         for modules in ({}, {'root': 'demo.zig'}, {'dep': 'missing.zig'}, {'a b': 'demo.zig'}, ['demo.zig']):
             with self.subTest(modules=modules):
                 self.write_manifest([dict(self.entry, modules=modules)])
+                with self.assertRaises(fx.Error):
+                    fx.manifest('demo')
+
+    def test_a_module_of_the_compilers_library(self):
+        zigc = {'path': '{zig_lib}/c.zig', 'args': ['-fno-stack-check', '-fno-builtin']}
+        self.write_manifest([dict(self.entry, args=ARGS + ['-fcompiler-rt'], modules={'zigc': zigc})])
+        data = fx.manifest('demo')
+        # Not hashed as a source: the compiler identity (versions.toml's pinned tarball and the
+        # patch) fixes the library, so a lock made before the module still pins the same sources.
+        self.assertEqual(sorted(fx.sources('demo', data)), ['demo.zig'])
+        asked = []
+        resolved = fx.resolve_modules(data['exports'][0]['modules'], self.here, self.here,
+                                      lambda: asked.append(1) or '/zig/lib')
+        self.assertEqual(resolved, {'zigc': ('/zig/lib/c.zig', ['-fno-stack-check', '-fno-builtin'])})
+        self.assertEqual(asked, [1])
+        # Per-module flags come right before the module's -M, after the root's.
+        self.assertEqual(fx.module_args('demo.zig', resolved),
+                         ['--dep', 'zigc', '-Mroot=demo.zig', '-fno-stack-check', '-fno-builtin',
+                          '-Mzigc=/zig/lib/c.zig'])
+        self.assertEqual(fx.resolve_modules({'dep': 'demo.zig'}, self.here, self.here, lambda: self.fail('asked')),
+                         {'dep': ('demo.zig', [])})
+        # The library changes only with the compiler, whose identity the lock pins.
+        self.lock()
+        self.assertEqual(fx.check('demo'), [])
+        saved = fx.compiler_identity
+        fx.compiler_identity = lambda version: 'another compiler and library'
+        try:
+            self.assertTrue(any('exporter (zig-patch/) changed' in p for p in fx.check('demo')))
+        finally:
+            fx.compiler_identity = saved
+        for value in ('{zig_src}/c.zig', '{zig_lib}/', '{zig_lib}/../c.zig', 'x/{zig_lib}/c.zig',
+                      '{zig_lib}//tmp/c.zig', {'path': '{zig_lib}/c.zig', 'args': None},
+                      {'path': '{zig_lib}/c.zig', 'args': ['-Mx=y.zig']},
+                      {'path': '{zig_lib}/c.zig', 'args': ['--dep']},
+                      {'path': '{zig_lib}/c.zig', 'args': '-fno-builtin'},
+                      {'path': '{zig_lib}/c.zig', 'other': 1}, {'args': []}):
+            with self.subTest(value=value):
+                self.write_manifest([dict(self.entry, modules={'zigc': value})])
                 with self.assertRaises(fx.Error):
                     fx.manifest('demo')
 
