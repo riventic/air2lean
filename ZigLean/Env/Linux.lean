@@ -192,6 +192,10 @@ theorem storeBytes_cases (p : Ptr) (a : Nat) (bs : Array Byte) (m : Mem) :
 def OpenAt (fd : BitVec 32) (m : Mem) (h : Handle) : Prop :=
   handle? fd = some h ∧ m.host.ops.isOpen m.host.env h = true
 
+theorem OpenAt.run {fd : BitVec 32} {m : Mem} {h : Handle} (ho : OpenAt fd m h) :
+    (openHandle fd m).run = some (.ok h) := by
+  simp [openHandle, ho.1, ho.2]
+
 /-- `fd` names no open handle. -/
 def NotOpen (fd : BitVec 32) (m : Mem) : Prop :=
   ∀ h, handle? fd = some h → m.host.ops.isOpen m.host.env h = false
@@ -478,8 +482,7 @@ theorem write_run {m : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {buf : List 
   obtain ⟨b, blk, hacc, hext⟩ := hb.access
   have hn : (BitVec.ofNat 64 buf.length).toNat = buf.length := by simp; omega
   have hpos : buf.length ≠ 0 := by simpa using hne
-  have hoh : (openHandle fd m).run = some (.ok h) := by
-    simp [openHandle, ho.1, ho.2]
+  have hoh := ho.run
   have hl := loadBytes_read (kind := .read) hacc (fun _ => rfl) (noRace_of_singleThread hst _ _ _ _)
   refine ⟨m.readAt blk b p.off.toNat buf.length .read, ?_, Mem.readAt_blocks, Mem.readAt_host,
     singleThread_readAt hst _ _ _ _ _⟩
@@ -511,7 +514,7 @@ theorem read_run {m : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {k : Nat}
       (∀ bytes, (m.host.afterRead h k).1 = .ok bytes → BytesAt m' p bytes) := by
   obtain ⟨b, blk, hb, hblk, hl, h0, hn, hK, hlo⟩ := hw
   have hkn : (BitVec.ofNat 64 k).toNat = k := by simp; omega
-  have hoh : (openHandle fd m).run = some (.ok h) := by simp [openHandle, ho.1, ho.2]
+  have hoh := ho.run
   simp only [read, hoh, hkn, hk0, if_false]
   unfold Host.afterRead
   cases hr : m.host.ops.read m.host.env h k with
@@ -573,8 +576,7 @@ theorem readContract_reached {m : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {
 /-- `close` of an open descriptor. -/
 theorem close_ok {m : Mem} {fd : BitVec 32} {h : Handle} (ho : OpenAt fd m h) :
     close fd m = pure (0, { m with host := m.host.afterClose h }) := by
-  have hoh : (openHandle fd m).run = some (.ok h) := by simp [openHandle, ho.1, ho.2]
-  simp only [close, hoh]
+  simp only [close, ho.run]
 
 /-- **`write` of loaded, defined bytes**, read off its contract (`writeEvidence`): on an open
 handle, `n ≠ 0` bytes at `p` that load to the defined bytes `buf` give the request's result and
@@ -658,8 +660,7 @@ theorem read_ok_none {m : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {n : Nat}
     read (fd, p, BitVec.ofNat 64 n) m =
       pure (readRet (m.host.afterRead h n).1, m.putEnv .host (m.host.afterRead h n).2) := by
   have hN : (BitVec.ofNat 64 n).toNat = n := by simp [Nat.mod_eq_of_lt hn64]
-  have hoh : (openHandle fd m).run = some (.ok h) := by simp [openHandle, ho.1, ho.2]
-  simp only [read, hoh, hN, hn, ↓reduceIte]
+  simp only [read, ho.run, hN, hn, ↓reduceIte]
   revert hr
   cases (m.host.afterRead h n).1 with
   | error e => intro; rfl

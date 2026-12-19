@@ -10,7 +10,8 @@ logic, over the host fragment `hostOwn H` (`ZigLean/Sep/Full/Ghost.lean`, `docs/
 §Environment fragments). Each rule is stated once for every installed host `H`: a client relies
 only on what `hostOwn H` and the request's arguments say, never on which host is installed. The
 rule of `read` takes ENV-01's `Env.Contract H.ops errs` (the received bytes fit the request);
-`write` and `close` need nothing of `H` beyond the open handle.
+`write` and `close` need nothing of `H` beyond the open handle. A zero count skips the
+request, so neither `read` nor `write` needs buffer ownership or a host contract in that case.
 
 Each request is the host component's own step (`Holds.putEnv` with `k := .host`): the fragment
 `hostOwn H` becomes `hostOwn H'` for the host after the request, and nothing else of the memory
@@ -56,7 +57,7 @@ result and the host after the request (`Host.afterWrite`); the bytes stay. -/
     exact ⟨_, _, _, hw, hh1.putEnv (k := .host) (H.afterWrite h buf).2,
       sep_lift.mpr ⟨rfl, envOwn_sep_intro hb₂⟩, hs1.putEnv .host (H.afterWrite h buf).2⟩
 
-/-- **`read` of at most `n` bytes** into byte `k` on of owned bytes (not a `const` global) on an
+/-- **`read` of at most `n` bytes** starting at offset `k` in an owned writable buffer on an
 open handle of a host that meets ENV-01's contract: the raw return (`readRet`), the host after the
 request (`Host.afterRead`), and the received bytes (`readGot`, none on an error) stored. -/
 @[fsym] theorem read_hostOwn {H : Env.Host} {errs : List Env.IoError}
@@ -112,6 +113,25 @@ request (`Host.afterRead`), and the received bytes (`readGot`, none on an error)
           rw [hH, hrun]; try rfl
         have hw := Env.Linux.read_ok ho' (by omega) hn64 (by rw [hH]; exact hR) hne hse
         exact ⟨_, _, _, hw, hh3, sep_lift.mpr ⟨rfl, sep_comm hq3⟩, hs3⟩
+
+/-- A zero count still checks the descriptor, but leaves the host and memory unchanged. -/
+private theorem zeroCount {H : Env.Host} {fd : BitVec 32} {h : Env.Handle}
+    {cmd : MemM (BitVec 64)} (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true)
+    (hrun : ∀ m, Env.Linux.OpenAt fd m h → cmd m = pure (0, m)) :
+    FTotalTriple (hostOwn H) cmd (fun v => ⟪v = 0⟫ ⋆ hostOwn H) :=
+  of_run fun m r rF hh hp hs => by
+    have hH : m.host = H := hh.env (sep_emp.mpr hp)
+    exact ⟨0, m, r, hrun m ⟨hfd, by rw [hH]; exact ho⟩, hh, sep_lift.mpr ⟨rfl, hp⟩, hs⟩
+
+@[fsym] theorem write_zero_hostOwn {H : Env.Host} {fd : BitVec 32} {h : Env.Handle} {p : Ptr}
+    (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true) :
+    FTotalTriple (hostOwn H) (Env.Linux.write (fd, p, 0)) (fun v => ⟪v = 0⟫ ⋆ hostOwn H) :=
+  zeroCount hfd ho fun _ hopen => by simp [Env.Linux.write, hopen.run]
+
+@[fsym] theorem read_zero_hostOwn {H : Env.Host} {fd : BitVec 32} {h : Env.Handle} {p : Ptr}
+    (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true) :
+    FTotalTriple (hostOwn H) (Env.Linux.read (fd, p, 0)) (fun v => ⟪v = 0⟫ ⋆ hostOwn H) :=
+  zeroCount hfd ho fun _ hopen => by simp [Env.Linux.read, hopen.run]
 
 /-- **`close` of an open handle**: returns `0`, and the host after the request
 (`Host.afterClose`). -/
