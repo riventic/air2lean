@@ -1291,6 +1291,8 @@ INSTANCE_NAMES = {
 # These contracts cover every enrolled profile. Their required identities must
 # survive deletion of a section (or of a whole case module).
 COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
+# Only shapes absent from the public declarations have a case-owned source.
+CASE_SOURCES = {"Mutex": {"orLock", "casLock"}, "Cond": {"condition"}}
 # Mutex clients currently cover every Linux translation. The suffixes are the
 # namespaces where theorem-inventory expects to find their public statements.
 MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
@@ -1342,9 +1344,7 @@ def case_instances(write=False):
         parts = re.split(r"(?=^namespace Threadsync\.CaseContracts\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
-        # A named public shape can coexist with older shapes supplied by cases.
-        # Coverage is checked independently of where the equations come from.
-        allow_case_sources = None not in sources
+        local_sources = set(CASE_SOURCES.get(module, ()))
         used = set()
         missing = expected_cases.copy() if module in COMPLETE_INSTANCES else None
         if module in MUTEX_INSTANCES:
@@ -1360,8 +1360,9 @@ def case_instances(write=False):
                 if re.findall(r"^open (Threadsync\.Gen\..*)$", case[:lo], re.M) != [translation]:
                     raise ValueError(f"{dst}: {namespace} must open {translation}")
             if role == "source":
-                if not allow_case_sources or key in sources:
+                if key not in local_sources or key in sources:
                     raise ValueError(f"{dst}: unexpected or repeated source {key}")
+                local_sources.remove(key)
                 sources[key] = case[lo:hi]
             elif key not in sources:
                 raise ValueError(f"{dst}: missing source for case instance {key}")
@@ -1370,6 +1371,8 @@ def case_instances(write=False):
                 parts[i] = case[:lo] + sources[key] + case[hi:]
         if missing:
             raise ValueError(f"{dst}: missing cases {sorted(missing)}")
+        if local_sources:
+            raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
         if names and sources.keys() - used:
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(parts)

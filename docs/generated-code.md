@@ -821,15 +821,16 @@ Edit a shared instance once and run `python3 scripts/gen-integrity.py write-inst
 Preflight runs `python3 scripts/gen-integrity.py instances` to check freshness. The
 `instances` step of `scripts/regen.sh` updates the same blocks.
 
-- `HandoffCases` and `WaitGroupCases` take their marked declarations from `Handoff.lean`
-  and `WaitGroup.lean`. The identifier mappings live in `INSTANCE_NAMES`.
-- In `MutexCases`, `CondCases` and `EventCases`, edit the block marked
-  `-- BEGIN case instances source NAME`. Later blocks marked
-  `-- BEGIN case instances from NAME` take its text verbatim. Keep distinct sources
-  for genuinely different equations, such as the two implementations of `tryLock`.
+Edit the marked declarations in the public module. This includes the result, safety
+and completion theorems for the counter, wait group and handoffs. The generator
+renames complete identifiers using `INSTANCE_NAMES` and checks each profile's imports.
 
-Leave client claims outside these blocks. Build the affected modules to check each
-instance against its own translation.
+The two Linux `tryLock` shapes in `MutexCases` and the older condition loop in
+`CondCases` have their own equations. Edit the block marked
+`-- BEGIN case instances source NAME` for those shapes. `CASE_SOURCES` records which
+shapes the cases own. Blocks marked `-- BEGIN case instances from NAME` receive
+the corresponding declarations. Build the affected modules to check the proofs
+against each translation.
 
 ### Check trees
 

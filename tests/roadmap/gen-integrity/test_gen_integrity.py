@@ -725,6 +725,7 @@ class CaseInstanceTests(unittest.TestCase):
     def test_mutex_clients_require_every_linux_namespace(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Mutex": {}}), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Mutex": {"lock", "counter"}}), \
                 mock.patch.object(gi, "enrolled_families", return_value={"threadsync"}), \
                 mock.patch.object(gi, "golden_profiles", return_value=[
                     ("threadsync", "0.15.2", host, []) for host in ("linux", "linux-aarch64", "darwin")]):
@@ -748,6 +749,7 @@ class CaseInstanceTests(unittest.TestCase):
 
     def test_public_and_older_case_sources(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Demo": {"older"}}), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"wake": "Futex.wake"}}):
             root = Path(tmp) / "Proofs/Threadsync"
             root.mkdir(parents=True)
@@ -806,7 +808,9 @@ class CaseInstanceTests(unittest.TestCase):
             self.assertEqual(gi.case_instances(write=True), [])
             self.assertEqual(dst.read_text(), case("b").replace("stale", "def Futex.wake := 2") +
                              case("a").replace("stale", "def Futex.wake := 1"))
-            for bad, targets in ((source, case("a")), (source, case("unknown")),
+            detached = self.case_block("C", "source detached", "def wake := 3")
+            for bad, targets in ((source, cases + detached + case("detached")),
+                                 (source, case("a")), (source, case("unknown")),
                                  ("x -- BEGIN case instances\n" + source, cases),
                                  (source + public("a", 3), cases),
                                  (source.replace(" source b", ""), cases),
@@ -842,6 +846,7 @@ class CaseInstanceTests(unittest.TestCase):
 
     def test_named_case_sources(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Demo": {"first", "second"}}), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {}}):
             root = Path(tmp) / "Proofs/Threadsync"
             root.mkdir(parents=True)
