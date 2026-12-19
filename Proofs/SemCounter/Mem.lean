@@ -55,14 +55,9 @@ theorem box_live {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : UM G rX m) {l 
 /-- **`UM` over a step of the lock's code** (it reads the client's places only). -/
 theorem UM.lstep {G G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} (hu : UM G rX m)
     (hs : L.Step t m m') (hX : xs G' = xs G) : UM G' rX m' := by
-  refine ⟨by rw [hX]; unfold Shape at *; rw [hs.threads]; exact hu.shape, fun e he hr => ?_,
+  refine ⟨by rw [hX]; unfold Shape at *; rw [hs.threads]; exact hu.shape, hu.io.lockStep hs io_notL,
     hu.rest.congr fun l hl => hs.heap (box_notL hl), hu.blk.lstep rfl hs,
     (hu.ws.lockStep hs apS).1, (hu.we.lockStep hs apE).1, fun w hw => ?_⟩
-  · rcases hs.fp e he with h' | ⟨-, ho', -⟩
-    · rcases hu.io e h' hr with ⟨hk, h''⟩ | h''
-      · exact .inl ⟨hk, hs.someLe h''⟩
-      · exact .inr (hs.allLe h'')
-    · exact absurd hr (io_notL ho')
   · rw [hs.key, hu.we.key_of_addrs hs.addrs]
     by_cases hl : w.2 = L.key m
     · exact .inl hl
@@ -83,23 +78,13 @@ theorem UM_frame_native {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {hF
     (hio : ∀ x, x < 16 → hF (0, x) ≠ none)
     (hrest : st.Rest rX' m') (hbk : st.BlkOk m') (hwS : WS.Ok m') (hwE : WE.Ok m')
     (hX : xs G' = xs G) : UM G' rX' m' := by
-  refine ⟨by rw [hX]; unfold Shape at *; rw [hs.threads]; exact hu.shape, fun e he hr => ?_,
+  refine ⟨by rw [hX]; unfold Shape at *; rw [hs.threads]; exact hu.shape,
+    Conc.ReadShared.prefixStep (b := 0) (n := 16) hu.io hs hio,
     hrest, hbk, hwS, hwE, fun w hw => by
       obtain ⟨_, hb₀, -⟩ := hu.blk
       rw [hs.waiters] at hw
       rw [L.key_of_addrs hs.addrs hb₀, hu.we.key_of_addrs hs.addrs]
       exact hu.q w hw⟩
-  have hro : e.off < 16 := hr.2.2
-  rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, -⟩
-  · obtain ⟨-, hb, hk, ho, hl, hc⟩ := hn
-    rcases hu.io e₀ he₀ ⟨hb.symm.trans hr.1, by have := hr.2.1; omega,
-      show e₀.off < 16 by omega⟩ with ⟨hk', h''⟩ | h''
-    · exact .inl ⟨hk.trans hk', Conc.someLe_mono hs.threads (fun u _ => hs.clock u)
-        (LockWord.someLe_le hc h'')⟩
-    · exact .inr (Conc.allLe_mono hs.threads (fun u _ => hs.clock u)
-        fun u hu => VClock.le_trans hc (h'' u hu))
-  · refine absurd ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩ hnt.empty
-    rw [hr.1]; exact hio _ hro
 
 /-- **A step of `t` on its own part or on the mutex's resource keeps `UM`** (an `FStepIn` that keeps
 the mutex's word and the rest: `FLock.Inv.wp_liftM`, `FSem.Move.hold`), with the condition's
