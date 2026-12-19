@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 239 rows, 72 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 239 rows, 71 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -37,7 +37,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [code-instance-copies](#row-code-instance-copies) | A std module's code-structure instance is hand-written text repeated per translation: five copies of the `LinuxWakeCode`/`ThreadMutexCode` instance, three each of `ThreadFutexCode`, `ThreadCondCode` and `ThreadEventCode`, six of `ThreadHandoffCode` | lane threadsync-cond (PR 3 of threadsync-0141, coordinator brief 2026-12-14) | `Proofs/Threadsync/Futex.lean`, `Proofs/Threadsync/ThreadMutex.lean`, `Proofs/Threadsync/MutexCases.lean`, `Proofs/Threadsync/DeadlineInit.lean`, `Proofs/Threadsync/Cond.lean`, `Proofs/Threadsync/CondCases.lean`, `Proofs/Threadsync/Event.lean`, `Proofs/Threadsync/EventCases.lean`, `Proofs/Threadsync/Handoff.lean`, `Proofs/Threadsync/HandoffCases.lean`, `Proofs/Threadsync/Mutex.lean`, `Proofs/Threadsync/WaitGroup.lean`, `Proofs/Threadsync/WaitGroupCases.lean` | Replace the hand-written instances (`linuxWake`, `mutexCode`, `futexCode`, `condCode`, `eventCode`, the hand-off's `code`/`allCode`/`handoffCode`/`handoffAllCode`, and the case `dinit_eq`/`errno_nonneg`) and the clients' `code` instances of `ThreadMutexCounterCode` and `ThreadWaitGroupCode` (with their `kW`/`finW`/`finM`/`finWG`/`tallyInit`/`*_eq`/`dispatch_*` helpers; the struct decodes `cnt_decode`/`tally_decode` by the library lemma named in the progress) of the thirteen workaround sites by the generated ones, one per translation, delete the copies, and close this row. |
 | [13](#row-13) | optPayload | one-logic-tactics (Lists.sum) | - | - |
 | [27](#row-27) | Planning a user rule whose precondition holds an if-guarded grant (I.owned 0 s.ptr bs = if bs.size = 0 then... | one-logic-alloc | `tests/roadmap/alloc-fba/AllocFba/Wrappers.lean` | state realloc_spec through reallocAdvanced_spec once fsym plans an if-guarded grant against the opened state; delete the inlined walk. |
-| [59](#row-59) | A rule's precondition fact that is an implication | arena | - | - |
 | [65](#row-65) | An update's Q₀ is compared with library atoms only | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | restate Q0 with the library definitions (`allocPost`, `pshare`, `epFee`) once tryUpd unfolds Q0's user definitions; delete the explicit-atom form. |
 | [66](#row-66) | The planner cannot produce an empty region | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | split `alloc_upd` back into carve and grant once the planner produces an empty region and carves at an exact start with a different alignment. |
 | [67](#row-67) | updHeads keeps a user head folded only at Qv's top level | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | write `fown` with `fbody` once updHeads keeps a nested user head folded. |
@@ -177,6 +176,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [56](#row-56) | A match on a loop exit variable under StateT.run is not split |
 | [57](#row-57) | Rule order for a store into an owned atomic word |
 | [58](#row-58) | fsym_entail panics |
+| [59](#row-59) | A rule's precondition fact that is an implication |
 | [60](#row-60) | (perf) The child's free of a node inside a large state |
 | [61](#row-61) | A rule whose precondition has an if the facts do not decide |
 | [62](#row-62) | A struct access over several parts in a thread |
@@ -1189,11 +1189,9 @@ Request: **`fsym_entail` panics** (`PANIC at Lean.Expr.appFn!`, "Unknown constan
 <a id="row-59"></a>
 ### #59 A rule's precondition fact that is an implication
 
-Status: **open**. Requester: arena.
+Status: **closed**. Requester: arena.
 
-Note: plain case works; needs the arena loop78 case
-
-Progress: open for the client only (checked 2026-11-24): the engine plans the fact, regressions SepAuto/Walk.lean `rule_fact_implication` (from a hypothesis) and `rule_fact_implication_state` (a rule over every locals, the fact about a field of the locals in the state). The arena still states `loop78_ct` from the loop's start state (ArenaSpec.lean, ArenaSpecFixed.lean, ArenaSpecMacos.lean); to close, state it for the invariant and rebuild the three arena specs (heavy builds, not run in the triage). Earlier note: the plain case WORKS on fsym-wp (agent 14 /tmp/fsym-eng/f14/T59.lean: the implication from a hypothesis, from the state's fact, or instantiated `none → …`). Needs the arena's loop78 case (locals `s.it` after `modify`) to reproduce
+Historical note: The three loop78_ct proofs now start at any state satisfying Inv78. The six Loop66C0 and Loop66C1 callers discharge the implication at loop entry through fsym, so no start-state adapter is needed. SepAuto.Walk covers the generic implication rule.
 
 Request: **A rule's precondition fact that is an implication** (`⟪s.it = none → x0 = none⟫`) is never planned ("no plan for its precondition"). Workaround: state the rule from the loop's start state (`loop78_ct`, the fact discharged inside).
 

@@ -914,13 +914,12 @@
   {
    "id": "59",
    "title": "A rule's precondition fact that is an implication",
-   "status": "open",
+   "status": "closed",
    "requester": "arena",
-   "progress": "open for the client only (checked 2026-11-24): the engine plans the fact, regressions SepAuto/Walk.lean `rule_fact_implication` (from a hypothesis) and `rule_fact_implication_state` (a rule over every locals, the fact about a field of the locals in the state). The arena still states `loop78_ct` from the loop's start state (ArenaSpec.lean, ArenaSpecFixed.lean, ArenaSpecMacos.lean); to close, state it for the invariant and rebuild the three arena specs (heavy builds, not run in the triage). Earlier note: the plain case WORKS on fsym-wp (agent 14 /tmp/fsym-eng/f14/T59.lean: the implication from a hypothesis, from the state's fact, or instantiated `none → …`). Needs the arena's loop78 case (locals `s.it` after `modify`) to reproduce",
+   "progress": "The three loop78_ct proofs now start at any state satisfying Inv78. The six Loop66C0 and Loop66C1 callers discharge the implication at loop entry through fsym, so no start-state adapter is needed. SepAuto.Walk covers the generic implication rule.",
    "request": "**A rule's precondition fact that is an implication** (`⟪s.it = none → x0 = none⟫`) is never planned (\"no plan for its precondition\"). Workaround: state the rule from the loop's start state (`loop78_ct`, the fact discharged inside).",
    "workaround_sites": [],
-   "deletion_plan": "",
-   "note": "plain case works; needs the arena loop78 case"
+   "deletion_plan": ""
   },
   {
    "id": "60",
