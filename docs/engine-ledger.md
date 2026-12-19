@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 239 rows, 75 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 239 rows, 74 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -88,7 +88,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [timed-budget-concm](#row-timed-budget-concm) | TimedBudget *_sound theorems are over the opt-in TimedSched interpreter | legacy-flip lane (maintainer decision 2026-11-25; design file note on TimedBudget) | - | When the deadline wait is a `SyncOp` of `ConcM` the `TimedSched` interpreter and its `resume_sound` rule are deleted and the `*_sound` theorems are restated over `ConcM`. |
 | [device-read-rules](#row-device-read-rules) | full-state rules for volatile device accesses and the device trace | device-proofs lane (fix-forward of tests/roadmap/volatile-effects/check-device.sh, 2026-11-24) | `tests/roadmap/volatile-effects/DeviceEffects/Proofs.lean`, `tests/roadmap/volatile-effects/DeviceAsm/Proofs.lean` | Restate `putc_trace`, `putc_eventually`, `statusTwice_trace`, `clearStatus_trace`, `sendThenStatus_trace` and `elapsed_trace` as `FTotalTriple`s over the trace resource, walked by `fsym`; delete the run-equation lemmas (`status_read`, `data_write`, `data_ptr`, `loop_busy`, `loop_ready`, `poll_run`, `tsc_run`) and the local `after`/`ticked` memory updates. The semantic mutants (device-mutants.py) keep their expected failures against the new statements. |
 | [contract-stack-room](#row-contract-stack-room) | a declared stack need in an interface contract, for both modes | queue-adt lane (P04/P06, ZigLean/Sep/Full/Queue.lean, 2026-11-25) | - | - |
-| [upd-precondition-user-def](#row-upd-precondition-user-def) | an update whose precondition names a user value definition is not planned | queue-adt lane (tests/roadmap/queue-adt/QueueAdt/Ring.lean, observed 2026-11-24 at f75425bf1) | `tests/roadmap/queue-adt/QueueAdt/Ring.lean` | Write the header of `pushed_upd`, `popped_upd` and `ring` with one value definition. |
 | [conc-call-total](#row-conc-call-total) | no total judgment and no fsym walk for a call of a concurrent function (PageAllocator.alloc, M01) | m01-page-total lane (2026-11-26; needs a maintainer decision on the framework) | - | No workaround in the tree: `PageAlloc.fallocSpec` and `PageAllocMacos.fallocSpec` stay `FAllocSpec FLogic.partial`. After the decision: `alloc_spec` becomes an `FTotalTriple` and both `fallocSpec`s `FAllocSpec FLogic.total`, with the invariant unchanged. |
 | [page-alloc-large-align](#row-page-alloc-large-align) | PageAllocator.alloc for alignments above a page: the walk does not pass map's tail and prefix munmap for a symbolic 2 ^ k | m01-page-total lane (2026-11-26) | `tests/roadmap/alloc-translated/PageAlloc.lean`, `tests/roadmap/alloc-translated/PageAllocMacos.lean` | Drop `∧ k ≤ 12` / `∧ k ≤ 14` from `PageAlloc.ainv.fits` and `PageAllocMacos.ainv.fits` (then `ainv = PageSpec.inv own`), and the `.1` projections of `hfit` in both `fallocSpec`s and in `PageThread.cAllocSpec`. |
 | [typed-cell-other-elem](#row-typed-cell-other-elem) | a store or load at another element type under a typed cell (`*u32` as `*[4]u8`; L04 payload view) | fsym-engine lane for L04 (2026-12-04; report only, nothing built) | - | No workaround in the tree: L04's register entry lists `the fsym walk of a payload accessed at another element type` under Remaining. When closed: fixtures for `*u32` as `*[4]u8` under an owned union in tests/roadmap/sep-auto; in the L04 lifetimes fixture, `payloadBytes32`/`payloadHalves64` get `_owned` triples next to their kernel-checked native values (Payloads.lean, README "What is not covered"), and that line of assurance/register/L04.md goes. |
@@ -251,6 +250,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [mutex-impl-relaxed-witness](#row-mutex-impl-relaxed-witness) | No kernel-checked witness that `MutexImpl` rejects a relaxed `unlock` |
 | [fstepin-addrs](#row-fstepin-addrs) | FStepIn does not keep the blocks' addresses, so a futex key of another block is lost across a frame step |
 | [queue-length-fact-loop](#row-queue-length-fact-loop) | a length fact over a representation's list makes the arithmetic simp loop |
+| [upd-precondition-user-def](#row-upd-precondition-user-def) | an update whose precondition names a user value definition is not planned |
 | [arith-word-ne-cons-length](#row-arith-word-ne-cons-length) | the walk's arithmetic leaves update premises that need a word disequality fact or a cons length |
 | [arith-rem-divisor-bound](#row-arith-rem-divisor-bound) | the arithmetic has no bound for a remainder by a divisor that is not a literal |
 | [chain-equation-conclusion](#row-chain-equation-conclusion) | fsym leaves a per-item equation goal that a supplied lemma with an equation conclusion closes |
@@ -2543,15 +2543,11 @@ Request: Facts whose two sides normalize into each other (a variable and a term 
 <a id="row-upd-precondition-user-def"></a>
 ### #upd-precondition-user-def an update whose precondition names a user value definition is not planned
 
-Status: **open**. Requester: queue-adt lane (tests/roadmap/queue-adt/QueueAdt/Ring.lean, observed 2026-11-24 at f75425bf1).
+Status: **closed**. Requester: queue-adt lane (tests/roadmap/queue-adt/QueueAdt/Ring.lean, observed 2026-11-24 at f75425bf1).
 
-Progress: Open; not re-checked after the merge of 2026-11-25. `fsym [u]` with an update `u` whose precondition holds `pts q 8 (hdr buf cap head len)` (a definition that builds the header structure) is not matched against the state's struct literal ("no plan for its precondition"); Ring.lean's `pushed_upd` and `popped_upd` write the literal `{ items := { ptr := buf, len := cap }, head := head, len := len }`.
+Historical note: The ring invariant and both update rules use the same reducible ringHeader. The existing matcher accepts the generated structure against this definition in the push and pop proofs.
 
 Request: The planner unfolds a reducible value definition (or matches up to `whnfR` of the value) in an update's precondition atom.
-
-Workaround sites: `tests/roadmap/queue-adt/QueueAdt/Ring.lean`
-
-Deletion plan: Write the header of `pushed_upd`, `popped_upd` and `ring` with one value definition.
 
 <a id="row-arith-word-ne-cons-length"></a>
 ### #arith-word-ne-cons-length the walk's arithmetic leaves update premises that need a word disequality fact or a cons length
