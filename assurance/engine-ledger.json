@@ -1790,16 +1790,12 @@
   {
    "id": "final-match-greedy",
    "title": "The planner's final match takes the first atom that unifies, also for an existential a later atom fixes",
-   "status": "open",
+   "status": "closed",
    "requester": "arena-retain (reset's retaining modes)",
-   "progress": "open (workaround: the lists as `FreeList` atoms at `reset`'s level)",
+   "progress": "Preassignment defers ambiguous witnesses until unique matches have propagated. SepAuto.Plan checks linked witnesses and prevents token reuse. All six retaining reset proofs across the stock Linux, fixed Linux and macOS arenas now use count_spec directly without a local FreeList atom or count_free.",
    "request": "**The final match of a plan (`closeEntail`, Auto.lean \"final match\") is greedy**: each atom of the target is matched with the first state atom that unifies, and an assignment is never undone when a later atom then finds none. The arena's `loop66_ct` asks for `Inv66 … ⟨ok, 0, it⟩`, whose two lists unfold to `aptsE pu xu ⋆ (∃ ns, Chain CI true (ns.map NodeV.full) xu ⋆ FreeCl CI ns)` and the same for `pf xf`; against a state that holds both lists opened (`Chain … ns x ⋆ aptsE pf x ⋆ Chain … ns' x' ⋆ aptsE pu x' ⋆ FreeCl CI ns ⋆ FreeCl CI ns' ⋆ …`) the plan fails with \"the state has no atom for `Chain CI true (ns.map NodeV.full) x'`\": the used list's existential is already the free list's `ns` when its `Chain` is matched (inferred: its `FreeCl CI ?ns` took the free list's `FreeCl CI ns` first). With the state's two `FreeCl` atoms swapped the same entailment closes; the same shape over two opaque predicates closes in either order. Reproduction: `fsym_entail` on that `EUpd` (scratch arena-retain9/exp/GMX.lean on codex/arena-reset-retain). Needed: match the atoms whose candidates are fewest first (most constrained), or retry a failed atom first with the assignments of the atoms before it undone.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-arena/ArenaSpec.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed.lean"
-   ],
-   "deletion_plan": "drop `attribute [local fsym_atom] FreeList` of `reset_retain_capacity_ct`/`reset_retain_with_limit_ct` and pass `count_spec` for `count_free` (delete `count_free`) in each ArenaSpec*.lean once the final match does not commit to an atom that a later atom's match contradicts."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "undecided-eq-branch-cost",

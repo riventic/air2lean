@@ -147,13 +147,6 @@ theorem count_spec (CI : Child) (ns : List NodeV) (x : Option Ptr) :
     unfold heap_ArenaAllocator_countListCapacity
     fsym [count_loop CI true]
 
-/-- **`countListCapacity`** of the free list `FreeList CI x`: the sum fits with a header in
-`2 ^ 63` (`count_spec`). -/
-theorem count_free (CI : Child) (x : Option Ptr) :
-    FTTotalTriple (FreeList CI x ⋆ plain) (heap_ArenaAllocator_countListCapacity x)
-      (fun c => ⟪c.toNat + 24 ≤ 2 ^ 63⟫ ⋆ (FreeList CI x ⋆ plain)) := by
-  fsym [count_spec CI]
-
 section Deinit
 
 variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
@@ -314,17 +307,13 @@ theorem reset_free_all_frame (CI : Child)
 
 end Reset
 
-/-! ### `reset`'s retaining modes
-
-The lists stay `FreeList` atoms at this level (`fsym_atom`): `count_free` and `loop66_ct` name each
-list by its head word (ledger #final-match-greedy). -/
+/-! ### `reset`'s retaining modes -/
 
 section ResetRetain
 
 variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
   (hfit : CI.FitsUpTo (2 ^ 63) 3)
 
-attribute [local fsym_atom] FreeList in
 include h hfit in
 /-- `reset(.retain_capacity)` from the released arena (`reset_release`): `loop66_ct` gives every
 node back to the child except at most one per list, and what is kept is the arena at epoch `e + 1`
@@ -334,9 +323,8 @@ theorem reset_retain_capacity_ct (γ e : Nat) (ctx : Ptr) :
       (fun _ => own CI γ (e + 1) ctx ⋆ epTok γ (e + 1) Frac.one ⋆ plain) := by
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset
-  fsym [count_free CI, loop66_ct CI h ctx, own_kept]
+  fsym [count_spec CI, loop66_ct CI h ctx, own_kept]
 
-attribute [local fsym_atom] FreeList in
 include h hfit in
 /-- `reset(.retain_with_limit l)` from the released arena: as `retain_capacity` with the limit
 `l` (a limit of `0` is `free_all`'s path: `deinit`, `own_empty`). -/
@@ -345,7 +333,7 @@ theorem reset_retain_with_limit_ct (γ e : Nat) (ctx : Ptr) (l : BitVec 64) :
       (fun _ => own CI γ (e + 1) ctx ⋆ epTok γ (e + 1) Frac.one ⋆ plain) := by
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset
-  fsym [count_free CI, loop66_ct CI h ctx, own_kept, deinit_ct CI h, own_empty]
+  fsym [count_spec CI, loop66_ct CI h ctx, own_kept, deinit_ct CI h, own_empty]
 
 include h hfit in
 /-- **`reset(.retain_capacity)` meets the reset contract** (`reset_free_all_spec`): from the

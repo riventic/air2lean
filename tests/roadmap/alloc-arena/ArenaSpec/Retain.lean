@@ -41,7 +41,7 @@ theorem child_decode (CI : Child) : Enc.decode CI.bytes = pure (⟨CI.cctx, CI.v
 
 /-! ## `reset`'s retaining modes
 
-`retain_capacity` and `retain_with_limit` sum each list's buffer sizes (`count_free`), then
+`retain_capacity` and `retain_with_limit` sum each list's buffer sizes (`count_spec`), then
 `loop66` handles the two lists in turn: `loop78` gives every node of a list back to the child but
 the last one, which the arena keeps (`Last`, `AllocArena/Reset.lean`), resized to the list's share
 of the limit (`std.mem.alignBackward(24 + limit, 2)` bytes): given back if that is just the header,
@@ -52,7 +52,7 @@ granted bytes: `region_storePacked_wpts`, `region_store_wpts`, `region_storeAll`
 it is (the result `ok` false). Each kept node is a whole node with `end_index` `0` and no next node
 (`Kept`); the walk folds it from the node's parts, whatever path made it. The child takes every
 request up to `2 ^ 63` bytes (`FAllocInv.FitsUpTo`, the hypothesis `hfit`): a kept node holds at
-most a list's buffer sizes and a header (`count_free`). The kept nodes are the arena at the next
+most a list's buffer sizes and a header (`count_spec`). The kept nodes are the arena at the next
 epoch (`own_kept`). -/
 
 section Retain

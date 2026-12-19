@@ -52,12 +52,6 @@ theorem count_spec (CI : Child) (ns : List NodeV) (x : Option Ptr) :
     unfold heap_ArenaAllocator_countListCapacity
     fsym [count_loop CI true]
 
-/-- **`countListCapacity`** of the free list (`ArenaSpec.count_free`). -/
-theorem count_free (CI : Child) (x : Option Ptr) :
-    FTTotalTriple (FreeList CI x ⋆ plain) (heap_ArenaAllocator_countListCapacity x)
-      (fun c => ⟪c.toNat + 24 ≤ 2 ^ 63⟫ ⋆ (FreeList CI x ⋆ plain)) := by
-  fsym [count_spec CI]
-
 section Deinit
 
 variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
@@ -190,18 +184,15 @@ section ResetRetain
 variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
   (hfit : CI.FitsUpTo (2 ^ 63) 3)
 
-attribute [local fsym_atom] FreeList in
 include h hfit in
-/-- `reset(.retain_capacity)` from the released arena (`ArenaSpec.reset_retain_capacity_ct`;
-ledger #final-match-greedy). -/
+/-- `reset(.retain_capacity)` from the released arena (`ArenaSpec.reset_retain_capacity_ct`). -/
 theorem reset_retain_capacity_ct (γ e : Nat) (ctx : Ptr) :
     CTriple (Tgt := Tgt) (Released CI γ e ctx ⋆ plain) (heap_ArenaAllocator_reset ctx .retain_capacity)
       (fun _ => own CI γ (e + 1) ctx ⋆ epTok γ (e + 1) Frac.one ⋆ plain) := by
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset
-  fsym [count_free CI, loop66_ct CI h ctx, own_kept]
+  fsym [count_spec CI, loop66_ct CI h ctx, own_kept]
 
-attribute [local fsym_atom] FreeList in
 include h hfit in
 /-- `reset(.retain_with_limit l)` from the released arena
 (`ArenaSpec.reset_retain_with_limit_ct`). -/
@@ -210,7 +201,7 @@ theorem reset_retain_with_limit_ct (γ e : Nat) (ctx : Ptr) (l : BitVec 64) :
       (fun _ => own CI γ (e + 1) ctx ⋆ epTok γ (e + 1) Frac.one ⋆ plain) := by
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset
-  fsym [count_free CI, loop66_ct CI h ctx, own_kept, deinit_ct CI h, own_empty]
+  fsym [count_spec CI, loop66_ct CI h ctx, own_kept, deinit_ct CI h, own_empty]
 
 include h hfit in
 /-- **`reset(.retain_capacity)` meets the reset contract** (`ArenaSpec.reset_retain_capacity_spec`). -/

@@ -5864,14 +5864,46 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
       -- (the most determined atoms first: `apts ?q 0` before `apts ?p ?v`, which would take any
       -- word of the state, whatever the order of its atoms)
       let ranked ← qats.mapM fun a => return (a, ((← instantiateMVars a).collectMVars {}).result.size)
-      for (a, _) in ranked.insertionSort (·.2 < ·.2) do
-        if ← skip a then continue
-        let (a, _) ← abstractMeasures a
-        for i in [0:st.ats.size] do
-          if taken.contains i then continue
-          let s' ← saveState
-          if ← unifyAtom a st.ats[i]! then taken := taken.push i; break
-          s'.restore
+      -- A short pattern can be the least constrained one: R ?xs may match either
+      -- list, while P ?xs ?p has just one match once another atom fixes ?p.
+      -- Postpone ambiguous assignments until the forced ones reach a fixed point.
+      -- If none is forced, keep the old stable preference for the first candidate.
+      let mut pending := (ranked.insertionSort (·.2 < ·.2)).map Prod.fst
+      for _ in [0:pending.size] do
+        let before := taken.size
+        let mut later := #[]
+        for pat in pending do
+          if ← skip pat then continue
+          let (a, _) ← abstractMeasures pat
+          for i in [0:st.ats.size] do
+            if taken.contains i then continue
+            let s' ← saveState
+            unless ← unifyAtom a st.ats[i]! do s'.restore; continue
+            if a.hasExprMVar && i + 1 < st.ats.size then
+              let matched ← saveState
+              s'.restore
+              let mut ambiguous := false
+              for j in [i+1:st.ats.size] do
+                if taken.contains j then continue
+                ambiguous ← unifyAtom a st.ats[j]!
+                s'.restore
+                if ambiguous then break
+              if ambiguous then
+                later := later.push pat
+                break
+              matched.restore
+            taken := taken.push i
+            break
+        if later.isEmpty then break
+        pending := later
+        if taken.size == before then
+          let (a, _) ← abstractMeasures pending[0]!
+          for i in [0:st.ats.size] do
+            if taken.contains i then continue
+            let s' ← saveState
+            if ← unifyAtom a st.ats[i]! then taken := taken.push i; break
+            s'.restore
+          pending := pending.eraseIdx! 0
       for a in qats do
         if ← skip a then continue
         if (← instantiateMVars a).hasExprMVar then
