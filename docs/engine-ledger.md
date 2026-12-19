@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 239 rows, 71 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 239 rows, 70 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -35,7 +35,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [lists-open-cases](#row-lists-open-cases) | Lists' proofs are over the open-allocator translation, which is not a golden case: `Append` keeps `when_defined` | enrollment batch B5 (lane enroll-b5, 2026-12-05; ledger row case-family-enrollment) | `Proofs/Lists/Append.lean`, `tests/roadmap/interfaces/check.sh` | State Proofs/Lists/Append.lean over the list's fields and a code structure with one instance per case (Proofs/Lists/AppendCases.lean, and the case theorems of Linked, Bounded, Alloc, Container), delete the remaining `when_defined` block and the `lists_tree` replacement in tests/roadmap/interfaces/check.sh, and close this row. |
 | [threadsync-code-cases](#row-threadsync-code-cases) | Threadsync's proofs are one text over the module's own `Tgt`, gated by `when_defined` per OS: no per-case instances | enrollment batch B5 (lane enroll-b5, 2026-12-05; ledger row case-family-enrollment) | `Proofs/Threadsync/Variant.lean`, `Proofs/Threadsync/Futex.lean`, `Proofs/Threadsync/ThreadMutex.lean`, `.github/workflows/ci.yml` | Complete the Darwin mutex code structure subject to the `os_unfair_lock` decision. Instantiate the mutex and condition for each remaining golden case, verify the client theorems and runs in those namespaces, then remove the six remaining `when_defined` blocks, Variant.lean and the CI translation swaps. |
 | [code-instance-copies](#row-code-instance-copies) | A std module's code-structure instance is hand-written text repeated per translation: five copies of the `LinuxWakeCode`/`ThreadMutexCode` instance, three each of `ThreadFutexCode`, `ThreadCondCode` and `ThreadEventCode`, six of `ThreadHandoffCode` | lane threadsync-cond (PR 3 of threadsync-0141, coordinator brief 2026-12-14) | `Proofs/Threadsync/Futex.lean`, `Proofs/Threadsync/ThreadMutex.lean`, `Proofs/Threadsync/MutexCases.lean`, `Proofs/Threadsync/DeadlineInit.lean`, `Proofs/Threadsync/Cond.lean`, `Proofs/Threadsync/CondCases.lean`, `Proofs/Threadsync/Event.lean`, `Proofs/Threadsync/EventCases.lean`, `Proofs/Threadsync/Handoff.lean`, `Proofs/Threadsync/HandoffCases.lean`, `Proofs/Threadsync/Mutex.lean`, `Proofs/Threadsync/WaitGroup.lean`, `Proofs/Threadsync/WaitGroupCases.lean` | Replace the hand-written instances (`linuxWake`, `mutexCode`, `futexCode`, `condCode`, `eventCode`, the hand-off's `code`/`allCode`/`handoffCode`/`handoffAllCode`, and the case `dinit_eq`/`errno_nonneg`) and the clients' `code` instances of `ThreadMutexCounterCode` and `ThreadWaitGroupCode` (with their `kW`/`finW`/`finM`/`finWG`/`tallyInit`/`*_eq`/`dispatch_*` helpers; the struct decodes `cnt_decode`/`tally_decode` by the library lemma named in the progress) of the thirteen workaround sites by the generated ones, one per translation, delete the copies, and close this row. |
-| [13](#row-13) | optPayload | one-logic-tactics (Lists.sum) | - | - |
 | [27](#row-27) | Planning a user rule whose precondition holds an if-guarded grant (I.owned 0 s.ptr bs = if bs.size = 0 then... | one-logic-alloc | `tests/roadmap/alloc-fba/AllocFba/Wrappers.lean` | state realloc_spec through reallocAdvanced_spec once fsym plans an if-guarded grant against the opened state; delete the inlined walk. |
 | [65](#row-65) | An update's Q₀ is compared with library atoms only | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | restate Q0 with the library definitions (`allocPost`, `pshare`, `epFee`) once tryUpd unfolds Q0's user definitions; delete the explicit-atom form. |
 | [66](#row-66) | The planner cannot produce an empty region | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | split `alloc_upd` back into carve and grant once the planner produces an empty region and carves at an exact start with a different alignment. |
@@ -128,6 +127,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [10](#row-10) | Full/Arr rules (arr_load/store/ptrProject, facts_arr, split/join) |
 | [11](#row-11) | CTriple backend on top of FTTriple (T-ctriple |
 | [12](#row-12) | Precondition planning: region atoms before size-dependent atoms |
+| [13](#row-13) | optPayload |
 | [14](#row-14) | One fsym entry for other front ends |
 | [15](#row-15) | Quiet stop |
 | [16](#row-16) | Keep path conditions |
@@ -713,9 +713,9 @@ Request: precondition planning: plan region atoms before size-dependent atoms (`
 <a id="row-13"></a>
 ### #13 optPayload
 
-Status: **open**. Requester: one-logic-tactics (Lists.sum).
+Status: **closed**. Requester: one-logic-tactics (Lists.sum).
 
-Progress: PARTLY FIXED (triage 2026-11-24). The request's own case works: with the fact in the precondition (`⟪s.cur = some p⟫ ⋆ pts p 8 v ⋆ pts (p.add 8) 8 w`), `optPayload s.cur`, `ptrProject x (·.add 8)` and the load are walked by bare `fsym` (regression tests/roadmap/sep-auto/SepAuto/Facts.lean `payload_of_fact`). LEFT: the same fact as a hypothesis of the context (`hs : s.cur = some p`, precondition without it). After the step the walk rewrites it to `hs : some x = some p` and leaves it so; `fsym` stops with `no rule for the command ptrProject x fun x => x.add 8` with the precondition `up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)` (kept as an expected failure next to the regression in Facts.lean). Needed: a hypothesis that a substitution rewrites into a constructor equation is destructed like a new fact (`destruct`: injection, then the substitution). Engine change, not a library rule; no proof in the tree carries a workaround for it (state the fact in the precondition).
+Historical note: Constructor injection already handles the payload and subsequent load. The remaining side condition `s.cur.isSome = true` now follows by rewriting the Boolean test with the caller's constructor equation and checking reflexivity. SepAuto.Facts covers a precondition fact, both orientations of a caller hypothesis and rejection of an absent payload.
 
 Request: optPayload: after `optPayload_step` the fact `s.p = some x` plus precondition fact `s.p = some p` give `some x = some p`, which is not injected/substituted; a later `ptrProject x (·.add 8)` then finds no provider (facts are about `p`). Workaround: state the step on locals `⟨t, some p⟩`. Request: Option.some injectivity (`some a = some b → a = b`, subst) in fact normalisation
 

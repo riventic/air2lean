@@ -2026,6 +2026,26 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
         g.assign (← if flip then mkEqSymm pf else pure pf)
         return []
     if ← withReducible (isDefEq x y) then g.assign (← mkEqRefl x); return []
+    -- A Boolean test on a value known by a constructor equation in the caller's
+    -- context (e.g. `o.isSome = true` from `o = some p`). Rewrite only this
+    -- obligation, and only keep the rewrite when the test then computes.
+    if ty.isConstOf ``Bool && !t.hasExprMVar then
+      let test := if x.isConst then y else x
+      if test.isApp then
+        let env ← getEnv
+        for h in ← getLCtx do
+          if h.isImplementationDetail then continue
+          let some (_, l, r) := h.type.eq? | continue
+          let symm := r == test.appArg!
+          unless (symm || l == test.appArg!) &&
+              (caseCtorName? env (if symm then l else r)).isSome do continue
+          let s ← saveState
+          try
+            let res ← g.rewrite t h.toExpr symm
+            unless res.mvarIds.isEmpty do s.restore; continue
+            (← g.replaceTargetEq res.eNew res.eqProof).refl
+            return []
+          catch _ => s.restore
     -- an equation of values that are not numbers (pointers `p.elem 4 i`, structures): one
     -- function, its arguments equal up to arithmetic
     let ty ← whnfR ty

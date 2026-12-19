@@ -403,9 +403,9 @@
   {
    "id": "13",
    "title": "optPayload",
-   "status": "open",
+   "status": "closed",
    "requester": "one-logic-tactics (Lists.sum)",
-   "progress": "PARTLY FIXED (triage 2026-11-24). The request's own case works: with the fact in the precondition (`⟪s.cur = some p⟫ ⋆ pts p 8 v ⋆ pts (p.add 8) 8 w`), `optPayload s.cur`, `ptrProject x (·.add 8)` and the load are walked by bare `fsym` (regression tests/roadmap/sep-auto/SepAuto/Facts.lean `payload_of_fact`). LEFT: the same fact as a hypothesis of the context (`hs : s.cur = some p`, precondition without it). After the step the walk rewrites it to `hs : some x = some p` and leaves it so; `fsym` stops with `no rule for the command ptrProject x fun x => x.add 8` with the precondition `up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)` (kept as an expected failure next to the regression in Facts.lean). Needed: a hypothesis that a substitution rewrites into a constructor equation is destructed like a new fact (`destruct`: injection, then the substitution). Engine change, not a library rule; no proof in the tree carries a workaround for it (state the fact in the precondition).",
+   "progress": "Constructor injection already handles the payload and subsequent load. The remaining side condition `s.cur.isSome = true` now follows by rewriting the Boolean test with the caller's constructor equation and checking reflexivity. SepAuto.Facts covers a precondition fact, both orientations of a caller hypothesis and rejection of an absent payload.",
    "request": "optPayload: after `optPayload_step` the fact `s.p = some x` plus precondition fact `s.p = some p` give `some x = some p`, which is not injected/substituted; a later `ptrProject x (·.add 8)` then finds no provider (facts are about `p`). Workaround: state the step on locals `⟨t, some p⟩`. Request: Option.some injectivity (`some a = some b → a = b`, subst) in fact normalisation",
    "workaround_sites": [],
    "deletion_plan": ""
