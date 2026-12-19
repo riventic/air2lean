@@ -626,7 +626,7 @@ theorem kmono_write {m m' : Mem} {b : BlockId} {blk : Block} {o : Nat} {bs : Arr
     KeepsExt.set (nb := { blk with bytes := writeBytes blk.bytes o bs }) hb rfl
       (by simp only; rw [writeBytes_size _ _ _ hn]) rfl h,
     MemAuth.Keep.set (nb := { blk with bytes := writeBytes blk.bytes o bs }) hb h rfl rfl
-      (by simp only; rw [writeBytes_size _ _ _ hn]) rfl hr.1 (by rw [hr.2.1]) hr.ticks hcur hr.dev⟩
+      (by simp only; rw [writeBytes_size _ _ _ hn]) rfl hr.1 (by rw [hr.2.1]) hr.ticks hcur hr.env⟩
 
 /-! ### Reading the actual extent (`FTriple.of_fix`) -/
 

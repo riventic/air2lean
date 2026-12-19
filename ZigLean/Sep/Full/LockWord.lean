@@ -277,7 +277,7 @@ structure Step (t : ThreadId) (m m' : Mem) : Prop where
   fpt : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.tid = t ∧ VClock.le e.clock (m'.clocks[t]!) = true)
   /-- The atomic layout changes at most by a new location at the word. -/
   shapes : L.ShapesStep m m'
-  /-- The stack states, the placement and the step count stay (`Mem.Aux`). -/
+  /-- The stack states, the placement, the step count and the environment stay (`Mem.Aux`). -/
   aux : m.Aux m'
   /-- The messages stay covered (`Mem.MsgCov`). -/
   cov : m.MsgCov → m'.MsgCov

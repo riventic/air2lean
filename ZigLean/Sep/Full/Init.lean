@@ -72,7 +72,7 @@ theorem holds_exts {m : Mem} {h : FHeap} {k : Know} {E : BlockId → Option (Nat
   · exact exts_ok E
   · show ExtTrue m ((Ghost.exts E).add Ghost.unit); rw [Ghost.add_unit]; exact ht
   · show ClFresh m ((Ghost.exts E).add Ghost.unit); rw [Ghost.add_unit]; exact fun _ _ _ => rfl
-  · show MemAuth m ((Ghost.exts E).add Ghost.unit).ac ((Ghost.exts E).add Ghost.unit).dev
+  · show MemAuth m ((Ghost.exts E).add Ghost.unit).ac ((Ghost.exts E).add Ghost.unit).env
     simpa using MemAuth.unit hns
 
 /-! ## The memory at program start -/
@@ -492,7 +492,7 @@ theorem initRes_holds_stack (σ : Placement) (gs : List (Array Byte × Nat × Bl
         simp [c, curCell, this]
     refine ⟨hsa, ⟨fun L hL => by simp [c, spCell, curCell] at hL, by simp [c, spCell, curCell],
       fun _ L => by simp [c, spCell, curCell]⟩, fun h => by simp [c, spCell, curCell] at h,
-      fun k L _ => by simp [c, spCell, curCell], fun v hv => ?_, fun D hD => absurd hD (by
+      fun k L _ => by simp [c, spCell, curCell], fun v hv => ?_, fun f hf => absurd hf (by
         simp [Ghost.stackStart, Ghost.cur, Ghost.ofAC, initRes, initR_gh])⟩
     have : v = (0, 0) := Classical.byContradiction fun hne => by
       simp [c, spCell, curCell, hne] at hv
