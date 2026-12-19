@@ -966,14 +966,12 @@
   {
    "id": "64",
    "title": "An update at a return against a state with an undecided if",
-   "status": "open",
+   "status": "closed",
    "requester": "fba-reset",
-   "progress": "engine part done by PR #843 (claude/fsym-split): at a return with the caller's updates, the walk splits the state's undecided assertion-level `if` first, so each case plans the updates with its own atoms; a rule's side goal left with such an `if` in the state splits the `if` first too (Auto.lean `walkCore`, `stateIf?`). Regression SepAuto/Updates.lean `Split.state_if` (the former LedgerOpen repro); the arena's `resize_ct` (ArenaSpec*.lean) dropped its `rcases Nat.lt_trichotomy`. Open only for the FBA site (`fresize_spec`'s `by_cases`, lane fba-0171).",
+   "progress": "The state split from PR #843 now handles both resize outcomes in fthread_resize directly. The fixed-buffer proof uses the same two update rules with no manual case split. SepAuto.Updates covers the generic rule.",
    "request": "**An update at a return against a state with an undecided `if`** (FBA `resize`: the spec's `relBytes … n len tl` = `if n < len then region ⋆ claim else emp`): the walk keeps the `if` to the return; `closeEntail` splits it, but `tryUpd` plans the update's P₀ in the unsplit state, so an update that applies in one branch (resize of the last grant: the released region joins the tail) applies in neither. Needed: split the state's undecided `if` before trying the caller's updates (each branch with its own update). WORKAROUND: `by_cases hc : n.toNat < s.len.toNat <;> fsym [...]` in tests/roadmap/alloc-fba/AllocFba/Full.lean `fresize_spec` (codex/fba-reset-ledger).",
-   "workaround_sites": [
-    "tests/roadmap/alloc-fba/AllocFba/Full.lean"
-   ],
-   "deletion_plan": "delete the `by_cases hc : n.toNat < s.len.toNat` split in `fresize_spec` now that the walk splits the state's undecided `if` before the caller's updates (the arena's sites went with PR #843)."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "65",

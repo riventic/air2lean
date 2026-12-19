@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 239 rows, 73 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 239 rows, 72 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -38,7 +38,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [13](#row-13) | optPayload | one-logic-tactics (Lists.sum) | - | - |
 | [27](#row-27) | Planning a user rule whose precondition holds an if-guarded grant (I.owned 0 s.ptr bs = if bs.size = 0 then... | one-logic-alloc | `tests/roadmap/alloc-fba/AllocFba/Wrappers.lean` | state realloc_spec through reallocAdvanced_spec once fsym plans an if-guarded grant against the opened state; delete the inlined walk. |
 | [59](#row-59) | A rule's precondition fact that is an implication | arena | - | - |
-| [64](#row-64) | An update at a return against a state with an undecided if | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | delete the `by_cases hc : n.toNat < s.len.toNat` split in `fresize_spec` now that the walk splits the state's undecided `if` before the caller's updates (the arena's sites went with PR #843). |
 | [65](#row-65) | An update's Q₀ is compared with library atoms only | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | restate Q0 with the library definitions (`allocPost`, `pshare`, `epFee`) once tryUpd unfolds Q0's user definitions; delete the explicit-atom form. |
 | [66](#row-66) | The planner cannot produce an empty region | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | split `alloc_upd` back into carve and grant once the planner produces an empty region and carves at an exact start with a different alignment. |
 | [67](#row-67) | updHeads keeps a user head folded only at Qv's top level | fba-reset | `tests/roadmap/alloc-fba/AllocFba/Full.lean` | write `fown` with `fbody` once updHeads keeps a nested user head folded. |
@@ -182,6 +181,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [61](#row-61) | A rule whose precondition has an if the facts do not decide |
 | [62](#row-62) | A struct access over several parts in a thread |
 | [63](#row-63) | planShares' split ignores tags |
+| [64](#row-64) | An update at a return against a state with an undecided if |
 | [enum-literal-unify](#row-enum-literal-unify) | A rule's named enum literal does not unify with the same value in constructor form |
 | [68](#row-68) | WP walk: a side goal whose unknown is fixed by a LATER conjunct is not re-solved |
 | [68d](#row-68d) | Full/ThreadCall (WP.call_fowned): used by fsym's WP backend |
@@ -1240,15 +1240,11 @@ Request: **planShares' split ignores tags**: "split, per block" groups state sha
 <a id="row-64"></a>
 ### #64 An update at a return against a state with an undecided if
 
-Status: **open**. Requester: fba-reset.
+Status: **closed**. Requester: fba-reset.
 
-Progress: engine part done by PR #843 (claude/fsym-split): at a return with the caller's updates, the walk splits the state's undecided assertion-level `if` first, so each case plans the updates with its own atoms; a rule's side goal left with such an `if` in the state splits the `if` first too (Auto.lean `walkCore`, `stateIf?`). Regression SepAuto/Updates.lean `Split.state_if` (the former LedgerOpen repro); the arena's `resize_ct` (ArenaSpec*.lean) dropped its `rcases Nat.lt_trichotomy`. Open only for the FBA site (`fresize_spec`'s `by_cases`, lane fba-0171).
+Historical note: The state split from PR #843 now handles both resize outcomes in fthread_resize directly. The fixed-buffer proof uses the same two update rules with no manual case split. SepAuto.Updates covers the generic rule.
 
 Request: **An update at a return against a state with an undecided `if`** (FBA `resize`: the spec's `relBytes … n len tl` = `if n < len then region ⋆ claim else emp`): the walk keeps the `if` to the return; `closeEntail` splits it, but `tryUpd` plans the update's P₀ in the unsplit state, so an update that applies in one branch (resize of the last grant: the released region joins the tail) applies in neither. Needed: split the state's undecided `if` before trying the caller's updates (each branch with its own update). WORKAROUND: `by_cases hc : n.toNat < s.len.toNat <;> fsym [...]` in tests/roadmap/alloc-fba/AllocFba/Full.lean `fresize_spec` (codex/fba-reset-ledger).
-
-Workaround sites: `tests/roadmap/alloc-fba/AllocFba/Full.lean`
-
-Deletion plan: delete the `by_cases hc : n.toNat < s.len.toNat` split in `fresize_spec` now that the walk splits the state's undecided `if` before the caller's updates (the arena's sites went with PR #843).
 
 <a id="row-65"></a>
 ### #65 An update's Q₀ is compared with library atoms only
