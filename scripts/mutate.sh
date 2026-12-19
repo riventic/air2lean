@@ -1356,7 +1356,7 @@ tree_mutation am pointers Air2Lean/Emit.lean \
 
 echo "== mutation (an): a tagged union's payload decoded at its tag's offset (translator) ==" >&2
 tree_mutation an layout Air2Lean/Emit.lean \
-  's#s!"Zig.Enc.decodeAt bs {po}"#s!"Zig.Enc.decodeAt bs {to}"#' 's!"Zig.Enc.decodeAt bs {to}"'
+  's#decodeAt _ {dictOf f} bs {po}#decodeAt _ {dictOf f} bs {to}#' 'decodeAt _ {dictOf f} bs {to}'
 
 echo "== mutation (ao): a packed struct decodes its fields at reversed offsets (translator) ==" >&2
 tree_mutation ao layout Air2Lean/Emit.lean \
@@ -1396,7 +1396,7 @@ tree_mutation as layout Air2Lean/Air/Dialect.lean \
 echo "== mutation (au): a tagged union's payload encoded at its tag's offset (translator) ==" >&2
 # layout's copyShape stores a whole Shape and reads it back.
 tree_mutation au layout Air2Lean/Emit.lean \
-  's#({po}, {withStorageEnc#({to}, {withStorageEnc#' '({to}, {withStorageEnc'
+  's#({po}, {dictOf f}[.]encode#({to}, {dictOf f}.encode#' '({to}, {dictOf f}.encode'
 
 echo "== mutation (av): a pointer to a tagged union's field points at the union (translator) ==" >&2
 # layout's bumpTagged writes through a pointer to Tagged's payload.

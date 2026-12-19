@@ -478,7 +478,7 @@ structure Dialect where
   buildMode : String := "unverified"
   /-- `--assume-no-libc`: the program is linked without libc, so the `long double` libm routines
   of a target whose `c_longdouble` is `f128` (`sqrtl`, `fmal`, `floorl`, …) are compiler_rt's.
-  The AIR profile records no `link_libc` fact; without this opt-in the checker rejects the `f128`
+  The opt-in must agree with any recorded linkage. Without it the checker rejects the `f128`
   ops that call them (`docs/floats.md` §Targets). -/
   noLibc : Bool := false
   /-- The profile's CPU features (`profile.features`); none for a legacy profile. A rule that

@@ -88,8 +88,7 @@ corrupt value"), so the model says `.unspecified` there, not `.illegal` (as for 
 flag). The cast decodes every item, so such a code in an item the program never reads still
 makes the result `.unspecified` (a conservative over-approximation, `ModelErr.intToGrid_unreadCorrupt`). An error integer with padding bits (`--error-limit 1000`: a `u10`) is rejected, since which
 of them a load reads is the backend's (`reject_errwidth.zig`). So is error storage as a tuple
-field or an `auto` struct field of any of these (below). Error storage in a tagged union's payload
-stays outside: the union's own encoding stores errors symbolically. A
+field, an `auto` struct field or a tagged union's payload of any of these (below). A
 comptime-known operand crashes the 0.14.1 and 0.15.2 compilers
 ([upstream draft](upstream/bitcast-comptime-error-array.md)); the fixture's operands are runtime
 values.
@@ -104,8 +103,7 @@ there: the cast's own dictionaries decode its fields (`emitStorageEnc` threads `
 `tupleCons`), so a tuple field takes whatever an item takes (`tuple_fields.zig`): error storage
 over the compilation's numbering (the exporter writes `error-table.air2lean` for an error in a
 tuple field of an item too), a non-pointer optional with the cast's flag rule, an `auto` struct or
-a tagged union. Below a tagged union's payload the union's encoding decodes the tuple, so an
-optional or error storage in it is rejected as in that payload itself (`reject_items.zig`). A field
+a tagged union, also below a tagged union's payload (`Zig.Enc.tagged`, below). A field
 is decoded with the profile's storage encoding, as an optional's payload is: an integer field with padding bits (`struct { u24, u8 }`, `struct { i12, u8 }`) ignores
 them on the LLVM backend and reads them as part of the value on the self-hosted x86_64 backend,
 whose model says `.unspecified` unless they are the extension (`tuple_items_x64`,
@@ -126,10 +124,19 @@ takes: error storage over the compilation's numbering (the exporter follows stru
 `error-table.air2lean` too), a non-pointer optional with the cast's flag rule, a tuple, a nested
 struct; and such a struct may be a tuple field, an optional payload or an error union payload. A
 struct that holds an `anyerror` has no registered instance (it is in memory only as a cast
-operand); one that holds a tuple has one, with the tuple's dictionary at that field. A tagged union keeps its registered instance, whose payloads hold no error
-storage and no optional (`reject_items.zig`: a union item's payload, a union field of a struct or
-tuple item, a struct below a union's payload); a union item whose payload is an `auto` struct
-without them is a memory reinterpretation (`intToStructUnions`).
+operand); one that holds a tuple has one, with the tuple's dictionary at that field.
+
+A tagged union below an item is decoded the same way (`union_payloads.zig`): the cast binds
+`Zig.Enc.tagged` (`ZigLean/Mem/Tuple.lean`: the tag at its offset, then the payload of the field the
+tag names, by the union's arms), at the union's arms `U.encArms` applied to the cast's own payload
+dictionaries. Every tagged union's registered instance is emitted as `Zig.Enc.tagged` at the same
+arms applied to its payloads' storage dictionaries (`emitEnc`; `ModelUnionPayloads.instEnc_tagged`),
+so the two dictionaries of a union differ only in those arguments. A payload thus takes whatever an
+item takes: error storage over the compilation's numbering (the exporter's error-table trigger
+follows tagged union payloads), a non-pointer optional with the cast's flag rule, a tuple, an `auto`
+struct holding them. A union whose payload has no registered dictionary (a struct holding
+an `anyerror`) has its arms only. An `extern` container's fields keep its registered instance
+(`inField`), where error storage and optionals stay rejected.
 
 Pointer-bearing repr casts are rejected (fail closed): the model's pointer bytes carry provenance and are not integer bits, so it could not
 give Zig's address there. It also rejects casts whose bit sizes differ. Enums, pointers and

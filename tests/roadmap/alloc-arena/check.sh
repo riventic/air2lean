@@ -14,7 +14,7 @@
 # translated afresh; the same library and audit over them in a check tree (one proof text).
 # Needs a built translator; runs no compiler. With
 # AIR2LEAN_NATIVE_ZIG (a stock Zig 0.16.0), also builds and runs native.zig against expected.txt, and
-# against expected-fixed.txt over a standard library with upstream/arena-fix.patch (needs `patch`).
+# against expected-fixed.txt with the patched arena as a local module (needs `patch`).
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -121,20 +121,11 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
     --global-cache-dir "$work/cache" -femit-bin="$work/native"
   "$work/native" 2> "$work/native.txt"
   diff "$here/expected.txt" "$work/native.txt"
-  # The patched arena: the same clients over a standard library with upstream/arena-fix.patch.
-  # The lib directory is copied (`std` is patched) except the libc sources, which are linked: Zig's
-  # cache check of a linked Zig source (`compiler_rt.zig`) failed with FileNotFound on the CI runner.
+  # Same local module and client preparation as the fixed AIR export.
   lib_dir=$("$AIR2LEAN_NATIVE_ZIG" env | sed -n 's/^ *\.lib_dir = "\(.*\)",$/\1/p')
   [ -d "$lib_dir/std" ] || { echo "no lib directory from '$AIR2LEAN_NATIVE_ZIG env'" >&2; exit 1; }
-  lib_dir=$(cd -- "$lib_dir" && pwd)
-  mkdir "$work/lib"
-  for entry in "$lib_dir"/*; do
-    if [ "$(basename -- "$entry")" = libc ]; then ln -s "$entry" "$work/lib/"
-    else cp -R "$entry" "$work/lib/"; fi
-  done
-  chmod -R u+w "$work/lib/std"
-  patch -s -d "$work/lib" -p1 < "$here/upstream/arena-fix.patch"
-  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe --zig-lib-dir "$work/lib" "$work/native.zig" \
+  python3 -B "$here/provenance.py" --prepare-fixed "$lib_dir" "$work/fixed"
+  "$AIR2LEAN_NATIVE_ZIG" build-exe -OReleaseSafe "$work/fixed/native.zig" \
     --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native-fixed"
   "$work/native-fixed" 2> "$work/native-fixed.txt"
   diff "$here/expected-fixed.txt" "$work/native-fixed.txt"
