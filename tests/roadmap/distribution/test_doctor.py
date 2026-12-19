@@ -113,7 +113,7 @@ class Doctor(unittest.TestCase):
         spec = importlib.util.spec_from_file_location('air2lean_doctor', self.repo / 'scripts/doctor.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        tools = ['node', 'qemu-aarch64-static', 'qemu-mips64-static', 'qemu-s390x-static']
+        tools = ['node', 'qemu-aarch64-static', 'qemu-mips64-static', 'qemu-s390x-static', 'wasm-objdump']
 
         def native(host):
             doctor = module.Doctor(self.repo, self.base, None, {'PATH': str(self.bin)})

@@ -473,7 +473,7 @@ QUALIFIED_TEST_SUBSTITUTIONS = {
     'Install elan': '111e31954544c1b3aea1847d515663a95c6b41c4de6a85d8724b93dd77b4bde9',
     'Download the generated files': '7943ff7c8c75d5a611d0f4583e972043d60aff3036de2f521f1e09b60f8effb0',
     'Install the generated files': '81da2ec3d6d6ea00b4f047363ac485e948138387d4c0db91fce322f85002db07',
-    'Install system packages': 'ac37875d21bfe8a17a2ae0aea1ef78708ff3a52f2f42deff26c2ec758271b714',
+    'Install system packages': '12bf67067d88881fa6d8aec2fc05f67ac618231eebf889d59cf25e1f9f074a6c',
     'Download the patched zig': '4957b671e28590f152168aa8301e609d273cdff1d054d9e0ca54e1fe4b74703b',
     'Unpack the patched zig': '68561281656560f917ca291aa71243cc2fb4b713302158c00e4af6e3d6efa756',
     'Download the Lake build': '141bbcf2d0c708db55fe20bfbc9158505439303bac5d18f08d08e4abeaaddf65',

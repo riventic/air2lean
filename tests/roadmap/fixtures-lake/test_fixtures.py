@@ -62,6 +62,20 @@ class Repo(unittest.TestCase):
 
 
 class Names(Repo):
+    def test_claims_build_includes_unimported_witnesses(self):
+        self.write("lakefile.toml", 'name = "air2lean"\n[[lean_lib]]\nname = "ZigLean"\n')
+        self.write("ZigLean/Witnesses/More/Proof.lean", "theorem ok : True := trivial\n")
+        self.write("tests/roadmap/a/A.lean", "def x := 1\n")
+        self.write("tests/roadmap/b/B.lean", "def y := 2\n")
+        self.fixtures([("Claims", "a", '["A"]'), ("Other", "b", '["B"]')])
+        witness = self.repo / ".lake/build/lib/lean/ZigLean/Witnesses/More/Proof.olean"
+        self.assertEqual(fx.build(["Other"]), 0)
+        self.assertFalse(witness.exists())
+        for targets in (["Claims"], []):
+            self.assertEqual(fx.build(targets), 0)
+            self.assertTrue(witness.exists())
+            witness.unlink()
+
     def test_same_module_in_two_libraries(self):
         self.write("tests/roadmap/a/Eval.lean", "def x := 1\n")
         self.write("tests/roadmap/b/Eval.lean", 'def y : Nat := "not a Nat"\n')
