@@ -78,6 +78,27 @@ class ShellInputs(unittest.TestCase):
 
 
 class FocusedLibraries(unittest.TestCase):
+    def test_prepare_root_builds_before_standalone_readers(self):
+        unit = {"checks": ["tests/roadmap/volatile-effects/check-device.sh"],
+                "run": "# lake build Proofs.No\nlake build ZigLean \\\n  Air2Lean.Check air2lean 2>&1 | tee log"}
+        self.assertIsNone(fc.focused_libraries([unit]))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fc, "shared_build") as build, \
+                mock.patch.object(fc.assumptions, "prepared_tool", offline_prepared_tool):
+            build.return_value = 1
+            error = fc.prepare_shared(Path(tmp) / "build.log", 4, None, [unit])
+            self.assertIn("root", error)
+            self.assertEqual(build.call_count, 1)
+            self.assertEqual(build.call_args.args[0],
+                             ["lake", "build", "Air2Lean.Check", "ZigLean", "ZigLean.Sep.Full.AutoAll",
+                              "ZigLean.Sep.Full.Cost", "air2lean"])
+
+    def test_prepare_translator_and_imports_of_sentinel_checks(self):
+        unit = {"checks": ["tests/roadmap/sentinel-realloc/check.sh"]}
+        self.assertEqual(fc.root_build_targets([unit]),
+                         ["Air2Lean", "Air2Lean.Check", "Air2Lean.Emit", "ZigLean", "ZigLean.Mem.Alloc", "air2lean"])
+        dynamic = {"checks": [], "run": 'lake build -q ZigLean "$other" Proofs.Unknown'}
+        self.assertEqual(fc.root_build_targets([dynamic]), ["ZigLean"])
+
     def test_prepare_invgen_before_readers_only_for_its_clients(self):
         def unit(name):
             return {"checks": [f"tests/roadmap/{name}/check.sh"]}
@@ -88,11 +109,12 @@ class FocusedLibraries(unittest.TestCase):
         self.assertTrue(fc.needs_invgen([dict(unit("other"), run="scripts/invgen.py check")]))
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fc, "shared_build") as build, \
                 mock.patch.object(fc.assumptions, "prepared_tool", offline_prepared_tool):
-            build.side_effect = [0, 1]
+            build.side_effect = [0, 0, 1]
             error = fc.prepare_shared(Path(tmp) / "build.log", 4, ("QueueAdt",), [unit("queue-adt")])
             self.assertIn("invariant generator", error)
-            self.assertEqual(build.call_args_list[0].args[0], [*fc.FIXTURE_BUILD, "QueueAdt"])
-            self.assertEqual(build.call_args_list[1].args[0],
+            self.assertEqual(build.call_args_list[0].args[0], ["lake", "build", "ZigLean.Sep.Full.Queue"])
+            self.assertEqual(build.call_args_list[1].args[0], [*fc.FIXTURE_BUILD, "QueueAdt"])
+            self.assertEqual(build.call_args_list[2].args[0],
                              ["lake", "build", "-q", "air2lean-invgen", *fc.invgen.LIBRARY])
 
     def test_standalone_checks_do_not_require_fixture_libraries(self):
