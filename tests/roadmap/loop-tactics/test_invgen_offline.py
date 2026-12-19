@@ -8,6 +8,7 @@ import threading
 import unittest
 from unittest import mock
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -73,6 +74,53 @@ class OfflineTest(unittest.TestCase):
         run = subprocess.run([sys.executable, '-B', '-c', code], cwd=ROOT, env=env, capture_output=True, text=True)
         self.assertNotEqual(run.returncode, 0)
         self.assertIn('no network sandbox', run.stderr)
+
+
+class GenerationTest(unittest.TestCase):
+    def setUp(self):
+        self.plain = ('Inv.lean', '.', 'Client.Gen', 'Client')
+        self.contract = ('Other.lean', '.', 'Client.Gen', 'Other')
+        self.variant = ('variant/Inv.lean', 'variant', 'Client.Gen', 'Client')
+        self.overlay = mock.Mock()
+        self.overlay.Overlay.side_effect = lambda roots, out: mock.Mock(
+            dirty=lambda name: bool(roots), lean_path=lambda: [out])
+        self.overlay.in_front.side_effect = self.invoke
+        self.build = mock.Mock()
+        self.sidecar = mock.Mock()
+        for patch in (mock.patch.dict(sys.modules, lean_overlay=self.overlay),
+                      mock.patch.object(subprocess, 'run', self.build),
+                      mock.patch.object(invgen, 'CONTRACTS', {'Other.lean': ('Spec', ['lemma'])}),
+                      mock.patch.object(invgen, 'sidecar', self.sidecar),
+                      mock.patch.object(invgen, 'fingerprints', return_value={}),
+                      mock.patch.object(invgen, 'pointees', return_value={})):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def invoke(self, layers, argv):
+        out = Path(argv[-1])
+        self.assertFalse(out.exists())
+        out.write_bytes(argv[2].encode())
+        return subprocess.CompletedProcess(argv, 0)
+
+    def test_translations_and_contracts_use_private_overlays(self):
+        targets = [self.plain, self.contract, self.variant]
+        self.assertEqual(list(invgen.generated(targets, 1)),
+                         [('Inv.lean', b'Client'), ('variant/Inv.lean', b'Client'), ('Other.lean', b'Other')])
+        self.assertEqual(self.sidecar.call_count, 3)
+        self.assertEqual(self.build.call_count, 2)
+        plain, variant, contract = (c.args for c in self.overlay.in_front.call_args_list)
+        self.assertEqual(len({args[0][0] for args in (plain, variant, contract)}), 3)
+        self.assertNotIn('--spec', plain[1])
+        self.assertNotIn('--contract', variant[1])
+        self.assertEqual(contract[1][5:10], ['--spec', 'Spec', 'Spec.lean', '--contract', 'lemma'])
+
+    def test_second_target_cannot_reuse_first_output(self):
+        results = invgen.generated([self.plain, self.contract], 1)
+        self.assertEqual(next(results), ('Inv.lean', b'Client'))
+        self.overlay.in_front.side_effect = [subprocess.CompletedProcess([], 0)]
+        # A generator returning success without producing its output must still fail.
+        with self.assertRaises(FileNotFoundError):
+            next(results)
 
 
 if __name__ == '__main__':

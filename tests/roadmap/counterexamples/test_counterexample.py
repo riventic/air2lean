@@ -264,10 +264,32 @@ class Bundles(unittest.TestCase):
 
     def test_real_atomics_air_localizes_the_relaxed_message_passing_race(self):
         loc = CX.localize(ROOT, 'atomics', 'mpRelaxed', 'illegal', None)
-        lines = {(s['function'], s['tag'], s['zig_line']) for s in loc['candidate_sites']}
+        lines, atomics = set(), set()
+        for site in loc['candidate_sites']:
+            span = site['source_span']
+            if site['inlined']:
+                # Inline statements point into std.atomic, with the original Zig caller
+                # retained separately. A declaration-only span keeps the caller's file.
+                self.assertEqual((span['module'], span['file']), ('std', 'atomic.zig'))
+                caller = site['call_site_span']
+                self.assertEqual((caller['module'], caller['file']), ('atomics', 'atomics.zig'))
+                if site['source_span_status'] == 'statement':
+                    self.assertEqual((site['zig_file'], site['zig_line']), (span['file'], span['line']))
+                    atomics.add((site['function'], site['tag'], caller['line']))
+                    continue
+                self.assertEqual(site['source_span_status'], 'declaration')
+                self.assertEqual(site['zig_line'], caller['line'])
+            elif span['module'] == 'std':
+                self.assertEqual((span['file'], site['zig_file']), ('atomic.zig', None))
+                continue
+            else:
+                self.assertEqual((span['module'], span['file']), ('atomics', 'atomics.zig'))
+                lines.add((site['function'], site['tag'], site['zig_line']))
+            self.assertEqual(site['zig_file'], 'examples/atomics/atomics.zig')
         self.assertIn(('atomics.mpRelaxed', 'load', 43), lines)              # reader: `... data else 0`
         self.assertIn(('atomics.mpWriterRelaxed', 'store_safe', 20), lines)  # writer: `c.data.* = 42`
-        self.assertTrue(all(s['zig_file'] in (None, 'examples/atomics/atomics.zig') for s in loc['candidate_sites']))
+        self.assertIn(('atomics.mpRelaxed', 'atomic_load', 43), atomics)
+        self.assertIn(('atomics.mpWriterRelaxed', 'atomic_store_monotonic', 21), atomics)
 
 
 SRC = dict(file='demo.zig', module='root', decl_line=30)

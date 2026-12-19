@@ -1,13 +1,59 @@
 {
- "schema": 11,
+ "schema": 12,
  "zig_version": "0.16.0",
+ "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.19-gnu.2.31",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "gnu",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
  "name": "Io.Mutex.tryLock",
+ "module": "std",
+ "src": {
+  "file": "Io.zig",
+  "module": "std",
+  "decl_line": 1598
+ },
  "params": [
   0
  ],
+ "noalias": [],
  "ret": 1,
  "body": [
   {
@@ -48,7 +94,8 @@
    "id": 4,
    "tag": "dbg_stmt",
    "ty": 3,
-   "line": 2
+   "line": 2,
+   "column": 17
   },
   {
    "id": 5,
@@ -74,12 +121,18 @@
    "id": 7,
    "tag": "dbg_stmt",
    "ty": 3,
-   "line": 2
+   "line": 2,
+   "column": 37
   },
   {
    "id": 8,
    "tag": "dbg_inline_block",
    "ty": 6,
+   "src": {
+    "file": "atomic.zig",
+    "module": "std",
+    "decl_line": 42
+   },
    "body": [
     {
      "id": 9,
@@ -172,7 +225,8 @@
      "id": 17,
      "tag": "dbg_stmt",
      "ty": 3,
-     "line": 8
+     "line": 8,
+     "column": 43
     },
     {
      "id": 18,
@@ -218,7 +272,8 @@
      "id": 21,
      "tag": "dbg_stmt",
      "ty": 3,
-     "line": 8
+     "line": 8,
+     "column": 13
     },
     {
      "id": 22,
@@ -247,7 +302,8 @@
    "id": 24,
    "tag": "dbg_stmt",
    "ty": 3,
-   "line": 2
+   "line": 2,
+   "column": 9
   },
   {
    "id": 25,
@@ -269,6 +325,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -287,6 +344,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -305,6 +363,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -318,6 +377,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -332,6 +392,7 @@
   {
    "k": "enum",
    "name": "Io.Mutex.State",
+   "module": "std",
    "tag": 15,
    "exhaustive": true,
    "fields": [
@@ -354,6 +415,7 @@
   {
    "k": "enum",
    "name": "builtin.AtomicOrder",
+   "module": "std",
    "tag": 16,
    "exhaustive": true,
    "fields": [
@@ -393,6 +455,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -406,6 +469,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -419,6 +483,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -430,6 +495,7 @@
   {
    "k": "struct",
    "name": "Io.Mutex",
+   "module": "std",
    "layout": "extern",
    "fields": [
     {
@@ -444,6 +510,7 @@
   {
    "k": "struct",
    "name": "atomic.Value(Io.Mutex.State)",
+   "module": "std",
    "layout": "extern",
    "fields": [
     {
