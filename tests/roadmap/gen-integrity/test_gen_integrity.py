@@ -689,6 +689,11 @@ class SyntheticTests(unittest.TestCase):
 
 
 class CaseInstanceTests(unittest.TestCase):
+    @staticmethod
+    def case_block(ns, role, body):
+        return (f"namespace Threadsync.CaseContracts.{ns}\n-- BEGIN case instances {role}\n"
+                f"{body}\n-- END case instances\nend\n")
+
     def test_complete_instance_profiles_follow_golden_inputs(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Event": {"resetEvent": "event"}}):
@@ -716,6 +721,72 @@ class CaseInstanceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     gi.case_instances(write=True)
                 self.assertEqual(dst.read_text(), bad)
+
+    def test_mutex_clients_require_every_linux_namespace(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Mutex": {}}), \
+                mock.patch.object(gi, "enrolled_families", return_value={"threadsync"}), \
+                mock.patch.object(gi, "golden_profiles", return_value=[
+                    ("threadsync", "0.15.2", host, []) for host in ("linux", "linux-aarch64", "darwin")]):
+            dst = Path(tmp) / "Proofs/Threadsync/MutexCases.lean"
+            dst.parent.mkdir(parents=True)
+
+            def cases(host, role):
+                ns = gi.case_api("threadsync", "0.15.2", host, "CaseContracts")[1]
+                gen = gi.case_api("threadsync", "0.15.2", host)[1]
+                return [f"namespace {ns}{suffix}\nopen {gen}\n-- BEGIN case instances {role} {name}\n"
+                        f"def code := 1\n-- END case instances\nend {ns}{suffix}\n"
+                        for suffix, name in (("", "lock"), (".MutexCounter", "counter"))]
+
+            blocks = cases("linux", "source") + cases("linux-aarch64", "from")
+            dst.write_text("".join(blocks))
+            self.assertEqual(gi.case_instances(), [])
+            for missing in (2, 3):
+                dst.write_text("".join(blocks[:missing] + blocks[missing+1:]))
+                with self.assertRaisesRegex(ValueError, "missing cases"):
+                    gi.case_instances(write=True)
+
+    def test_public_and_older_case_sources(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"wake": "Futex.wake"}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            (root / "Demo.lean").write_text(
+                "-- BEGIN case instances source current\ndef wake := 1\n-- END case instances\n")
+            dst = root / "DemoCases.lean"
+
+            block = self.case_block
+            old = block("A", "source older", "def wake := 2")
+            current = block("B", "from current", "stale")
+            dst.write_text(old + current + block("C", "from older", "stale"))
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(dst.read_text(), old + current.replace("stale", "def Futex.wake := 1") +
+                             block("C", "from older", "def wake := 2"))
+            for bad in (old + current, old.replace("source older", "source current") + current):
+                dst.write_text(bad)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+                self.assertEqual(dst.read_text(), bad)
+
+            # Complete families must still reject a missing target when their sources mix.
+            example = Path(tmp) / "examples/threadsync"
+            example.mkdir(parents=True)
+            (example / "threadsync.zig").touch()
+            (example / "all-cases").touch()
+            (example / "zig-versions").write_text("0.14.1 0.15.2 0.16.0")
+
+            def profile(text, version):
+                ns = gi.case_api("threadsync", version, "linux", "CaseContracts")[1]
+                gen = gi.case_api("threadsync", version, "linux")[1]
+                return f"namespace {ns}\nopen {gen}\n" + text.partition("\n")[2]
+
+            with mock.patch.object(gi, "COMPLETE_INSTANCES", {"Demo"}):
+                pair = profile(old, "0.14.1") + profile(current, "0.15.2")
+                dst.write_text(pair + profile(block("C", "from older", "stale"), "0.16.0"))
+                self.assertEqual(gi.case_instances(write=True), [])
+                dst.write_text(pair)
+                with self.assertRaisesRegex(ValueError, "missing cases"):
+                    gi.case_instances(write=True)
 
     def test_public_variants(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
@@ -777,8 +848,7 @@ class CaseInstanceTests(unittest.TestCase):
             cases = root / "DemoCases.lean"
 
             def block(ns, role, value):
-                return (f"namespace Threadsync.CaseContracts.{ns}\n-- BEGIN case instances {role}\n"
-                        f"def code := {value}\n-- END case instances\nend\n")
+                return self.case_block(ns, role, f"def code := {value}")
 
             sources = block("A", "source first", 1) + block("B", "source second", 2)
             cases.write_text(sources + block("C", "from second", 0))

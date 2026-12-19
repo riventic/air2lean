@@ -31,6 +31,8 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Threadsync
 
 namespace Threadsync.WG
 
+-- BEGIN case instances
+
 -- `main`'s event wait reaches the translated `std.time.Timer` (OSK-01): the results hold for every
 -- OS environment (`[Zig.Os.HasEnv]`).
 
@@ -78,7 +80,6 @@ abbrev tallyInit : Tally :=
     m := mutexOf 0,
     n := 0 }
 
--- BEGIN case instances
 theorem waitGroup_eq [Zig.Os.HasEnv] :
     waitGroup = ThreadWaitGroupCode.mainOf Tgt.task tallyInit Thread_WaitGroup_startMany
     Thread_WaitGroup_wait (fun t => t.n) waitGroupExit.ret finWG
@@ -135,7 +136,6 @@ def code [Zig.Os.HasEnv] : ThreadWaitGroupCode Tgt where
   fin := finWG
   main := waitGroup
   main_eq := waitGroup_eq
--- END case instances
 
 /-! ## The results -/
 
@@ -162,5 +162,5 @@ theorem waitGroup_completes :
   refine ⟨.fresh, ?_⟩
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
-
+-- END case instances
 end Threadsync.WG
