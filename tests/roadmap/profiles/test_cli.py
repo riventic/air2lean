@@ -105,6 +105,10 @@ def main():
     versioned = copy.deepcopy(CURRENT)
     versioned["profile"]["target_triple"] = "x86_64-linux.4.19...6.1-gnu.2.28"
     run(binary, [versioned])
+    for feature in ("sse", "sse2"):
+        x87 = copy.deepcopy(versioned)
+        x87["profile"]["features"].remove(feature)
+        run(binary, [x87], error=f"needs the CPU feature {feature}")
     mac = copy.deepcopy(CURRENT)
     mac["profile"]["target_triple"] = "aarch64-macos.13.0...15.0-none"
     mac["profile"]["abi"] = "none"

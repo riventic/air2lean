@@ -128,6 +128,10 @@ the model otherwise decodes its value as shown above.
 
 ## Targets
 
+The x86_64-linux profile requires SSE and SSE2. Without them the x87 can round an
+intermediate result twice, changing the last bit of an IEEE product. See the
+[worked example](architecture-audit/unprobed-cpu-feature-sets.md#x86_64-f64-arithmetic-on-the-x87-a-wrong-value).
+
 The translator accepts the x86_64-linux, aarch64-macos and aarch64-linux profiles (`Air2Lean/Air/Profile.lean`); a legacy profile is x86_64. Each target's row in `Target.qualified` (`Air2Lean/Air/Dialect.lean`) names its float rules (`FloatRules`); where the targets lower a float op differently, the emitter picks the rule of the profile's target (`FCtx.aarch64Floats`, `FCtx.mulAddExpr` in `Air2Lean/Emit.lean`), in both `--float-semantics` modes, so the generated code states that target's rule. One rule also reads the profile's CPU features and Zig version: an `f16` `@mulAdd` (`Dialect.f16MulAdd`, last row). The native differential test runs at the target's baseline CPU (`-mcpu=baseline`): aarch64-macos `apple_m1`, aarch64-linux `generic`. The targets differ only here (Zig 0.16.0 `src/codegen/llvm.zig`: `backendSupportsF80`; `src/codegen/llvm/FuncGen.zig`: `intrinsicsAllowed`):
 
 | Op | x86_64-linux | aarch64-macos and aarch64-linux |
@@ -145,7 +149,7 @@ The table is each target's own CPU and the LLVM backend. The translation of a `@
 
 - `f32`/`f64` on an x86_64 CPU with `fma` or `fma4` (`vfmadd…`, also on the self-hosted backend) and on s390x (`maebr`/`madbr`): an instruction where the model states the routine. Native witness (`tests/roadmap/mul-add-lowering`, x86_64-linux, stock Zig 0.14.1–0.16.0): `f32` `@mulAdd(0x3f800001, 0x3f7fffff, 0x28000001)` is `0x3f800000` at `-mcpu=baseline` (`fmaf`'s double rounding, the `compiler-rt` model) and `0x3f800001` at `-mcpu=haswell`; 0.17.1's `fmaf` returns `0x3f800001` at both.
 - `f16` on an x86_64 CPU with `avx512fp16` (`vfmadd…sh`: one rounding to `f16`), and from 0.17.1 on one with `fma` (the `f64` multiply-add is the instruction, the model's is the `fma` routine). Up to 0.16.0 an `f16` goes through `f32` with or without `fma`, the model's `f16` rule, and stays admitted.
-- `f16` from 0.17.1 on a backend other than LLVM and the self-hosted x86_64 one: its lowering is not recorded. A legacy profile is the reference target with the LLVM backend.
+- Every width on backends other than LLVM and the self-hosted x86_64 backend. Their lowering is unrecorded across all supported versions. A legacy profile is the reference target with the LLVM backend.
 
 The rule compares lowerings, not results, and does not depend on `--float-semantics`: in `ieee` mode the instruction and the routine of one width are the same function in the model (`Float.fma`), so rejecting them there is a conservative over-approximation. `f80` and `f128` are compiler_rt's routines on every target and CPU.
 

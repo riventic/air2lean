@@ -30,7 +30,7 @@ class ProjectIntegrationTests(unittest.TestCase):
         self.air.mkdir()
         self.profile = dict(name="abi64-le-v1", target_triple="x86_64-linux.5.10-gnu",
             pointer_bits=64, endian="little", abi="gnu", zig_version="0.15.2",
-            backend="stage2_llvm", cpu="baseline", features=[], build_mode="ReleaseSafe",
+            backend="stage2_llvm", cpu="baseline", features=["sse", "sse2"], build_mode="ReleaseSafe",
             float_mode="per-instruction", error_set_bits=16, error_layout="type-table",
             export_stage="analyzed-air", error_tracing=False)
         self.direct = {}
