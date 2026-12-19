@@ -180,10 +180,6 @@ def asmIsaSuffix (stmt : AsmStmt) : Except AsmIsaError (Option Width) :=
   | ['q'] => pure (some .w64)
   | _ => throw (.uncovered s!"mnemonic '{stmt.mnemonic}'")
 
-/-- The string instructions that `asmIsaStrStmt` decodes (`--print-asm-isa-table`). -/
-def asmIsaStrMnemonics : List String :=
-  ["stos", "movs"].flatMap fun stem => ["b", "w", "l", "q"].map fun s => s!"rep {stem}{s}"
-
 /-- The `rep` string instruction of a template with memory regions (`ZigLean/Isa/X86String.lean`):
 exactly `rep stos{b,w,l,q}` or `rep movs{b,w,l,q}` in the implicit-operand form. -/
 def asmIsaStrStmt (stmts : List AsmStmt) : Except AsmIsaError (StrOp × Width) := do

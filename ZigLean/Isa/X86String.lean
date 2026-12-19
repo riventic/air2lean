@@ -95,6 +95,22 @@ def stores (b : StrBlock) (df : Bool) (acc : BitVec 64) (src : Int → Byte) : N
   | n + 1 => b.stores df acc src n ++ (List.range b.w.bytes).map fun (j : Nat) =>
       (b.offset df n + (j : Int), b.elemByte acc src (b.offset df n) j)
 
+/-- Enumerate each iteration once. Appending to the full prefix on every
+iteration in the defining recurrence takes quadratic time. -/
+private def storesImpl (b : StrBlock) (df : Bool) (acc : BitVec 64) (src : Int → Byte)
+    (n : Nat) : List (Int × Byte) :=
+  (List.range n).flatMap fun i =>
+    let o := b.offset df i
+    (List.range b.w.bytes).map fun (j : Nat) => (o + (j : Int), b.elemByte acc src o j)
+
+@[csimp] private theorem stores_eq_impl : stores = storesImpl := by
+  funext b df acc src n
+  unfold storesImpl
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [stores, ih, List.range_succ, List.flatMap_append,
+      List.flatMap_cons, List.flatMap_nil, List.append_nil]
+
 /-- A region's bytes as the source memory around its base (`undef` outside it). -/
 def srcAt (src : Array Byte) (o : Int) : Byte := if o < 0 then .undef else src.getD o.toNat .undef
 

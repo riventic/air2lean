@@ -381,11 +381,21 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
 def asmStrShape (op : StrOp) (w : Width) : AsmIsaShape :=
   { stem := if op == .stos then "stos" else "movs", width := w, suffix := true, kinds := [] }
 
+private def stringForms : List (StrOp × Width) :=
+  [StrOp.stos, .movs].flatMap fun op => asmIsaWidths.map fun w => (op, w)
+
+private def stringTemplate (shape : AsmIsaShape) : String :=
+  "rep " ++ shape.stem ++ x86SizeSuffix shape.width
+
+/-- The public ISA table enumerates the same string forms as the backend probes. -/
+def asmIsaStrMnemonics : List String :=
+  stringForms.map fun (op, w) => stringTemplate (asmStrShape op w)
+
 /-- Every operand has a fixed register and is implicit in the template. Decode the probe
 against the corresponding region layout before counting it as evidence. -/
 def asmStrInstance (op : StrOp) (w : Width) : Except String AsmIsaInstance := do
   let shape := asmStrShape op w
-  let template := "rep " ++ shape.stem ++ x86SizeSuffix w
+  let template := stringTemplate shape
   let regs := if op == .stos then ["rdi", "rcx"] else ["rdi", "rsi", "rcx"]
   let outputs : List AsmIsaProbeOperand := regs.zipIdx.map fun (r, k) =>
     { name := s!"o{k}", constraint := "+{" ++ r ++ "}", bits := 64 }
@@ -406,8 +416,7 @@ def asmStrInstance (op : StrOp) (w : Width) : Except String AsmIsaInstance := do
 
 def asmIsaInstances (forms : List Instr) : List (String × Except String AsmIsaInstance) :=
   (forms.flatMap fun form => (asmIsaVariants form).map fun v => (reprStr form, asmIsaInstance form v)) ++
-    ([StrOp.stos, .movs].flatMap fun op => asmIsaWidths.map fun w =>
-      ((asmStrShape op w).key, asmStrInstance op w))
+    (stringForms.map fun (op, w) => ((asmStrShape op w).key, asmStrInstance op w))
 
 /-- The shapes of the instances: every spelling of every form that decodes. -/
 def asmIsaShapes (instances : List (String × Except String AsmIsaInstance)) : List AsmIsaShape :=
