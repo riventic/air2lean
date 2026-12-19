@@ -27,6 +27,8 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.MutexCounter Thread
 
 namespace Threadsync.MutexCounter
 
+-- BEGIN case instances source counter
+
 /-- The bytes of the `Counter` at the end: the word `w` and the counter `4`. -/
 theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
     (hw : (intOfBytes 32 (bs.extract 0 4)).run = some (.ok w))
@@ -39,7 +41,7 @@ theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
   have h4 : alignUp ((32 + 7) / 8) (intAlign 32) = 4 := by decide
   simp only [Enc.decode, Enc.decodeAt, Enc.size, intSize, Array.extract_extract, Nat.zero_add,
     Nat.add_zero, Nat.min_def, h4, Nat.le_refl, ↓reduceIte, show (4 : Nat) ≤ 8 by decide,
-    show (4 + 4 : Nat) ≤ 8 by decide, show (4 + 4 : Nat) = 8 by rfl, hw2, hn2, pure_bind]
+    show (4 + 4 : Nat) ≤ 8 by decide, show (4 + 4 : Nat) = 8 by rfl, hw2, hn2, pure_bind] <;> rfl
 
 /-! The code equations, stated before the instance (as `Proofs/Threadsync/Handoff.lean` does):
 `dispatch`'s with `work` abstracted, `work`'s and `main`'s with their matches as the named
@@ -69,7 +71,7 @@ theorem body_eq (p : Ptr) : work.loop4 p = ThreadMutexCounterCode.bodyOf threadM
 
 theorem work_eq (p : Ptr) : work p = ThreadMutexCounterCode.workFn
     (fun s v => { s with local1 := v }) work.loop4 work.again4 kW finW p := by
-  simp only [work, ThreadMutexCounterCode.workFn, pure_bind]
+  simp only [work, ThreadMutexCounterCode.workFn]
   rfl
 
 theorem mutexCounter_eq : mutexCounter = ThreadMutexCounterCode.mainOf Tgt.work
@@ -145,5 +147,5 @@ theorem mutexCounter_completes :
 nonvacuity_witness cnt_decode :=
   ⟨Enc.encode (0 : BitVec 32) ++ Enc.encode (4 : BitVec 32), 0, by decide +kernel,
     by with_unfolding_all rfl, by with_unfolding_all rfl, trivial⟩
-
+-- END case instances
 end Threadsync.MutexCounter
