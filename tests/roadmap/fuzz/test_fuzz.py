@@ -198,6 +198,108 @@ def _ext(body, ret=("lit", "u32", 0), funcs=(), globals_=(), types=EXT_TYPES):
     return {**_program(body, ret, funcs, globals_, "ext"), "types": json.loads(json.dumps(types))}
 
 
+LANG_TYPES = {**EXT_TYPES, "packed": {"a": "u5", "c": "i9"}, "vec": {"len": 3, "elem": "u7"}, "tuple": ["u32", "i7"],
+              "mat": {"rows": 2, "cols": 3}, "bunion": {"a": "u32", "b": "i16"}, "sarr": 3}
+
+
+def _lang(body, ret=("lit", "u32", 0), funcs=(), globals_=()):
+    return {**_program(body, ret, funcs, globals_, "lang"), "types": json.loads(json.dumps(LANG_TYPES))}
+
+
+MEM_TYPES = {**LANG_TYPES, "mu": {"a": "u32", "b": "i7"}, "pu": 5}
+
+
+def _mem(body, ret=("lit", "u32", 0)):
+    return {**_program(body, ret, (), (), "mem"), "types": json.loads(json.dumps(MEM_TYPES))}
+
+
+class MemProfile(unittest.TestCase):
+    """The mem profile: unions in memory (`MemGen`)."""
+
+    def run_mem(self, body, ret):
+        program = _mem(body, ret)
+        self.assertIsNone(zig_gen.typecheck_error(program))
+        return zig_gen.evaluate(program)[0]
+
+    def test_generation_is_deterministic_well_typed_and_covers_the_family(self):
+        found = set()
+        for seed in range(60):
+            program = zig_gen.generate(seed, "mem")
+            self.assertEqual(program, zig_gen.generate(seed, "mem"))
+            self.assertIsNone(zig_gen.typecheck_error(program), seed)
+            found |= zig_gen.features(program)
+            self.assertIn("const MU = union(enum)", zig_gen.render(program))
+        self.assertLessEqual({"union_mem", "union_ptr", "extern_union", "packed_union"}, found)
+        # The mem tags are not lang: a lang program with one is rejected.
+        self.assertEqual(zig_gen.typecheck_error(_lang([["let_xu", "xu1", LIT("u32", 1)]])), "TypeError_: statement let_xu")
+
+    def test_tagged_union_places(self):
+        var = lambda n: ["var", n]  # noqa: E731
+        # Field writes and reads check the tag; a payload pointer and a field pointer write in place.
+        body = [["let_mu", "mu1", "a", LIT("u32", 5)], ["fset_u", ["uv", "mu1"], "a", "+%=", LIT("u32", 2)],
+                ["fptr_u", "q2", ["uv", "mu1"], "a"], ["store", "q2", "+%=", LIT("u32", 10)],
+                ["swp_u", ["uv", "mu1"], ["pp3", "+%=", LIT("u32", 100)], ["pp4", "=", LIT("i7", 1)]]]
+        self.assertEqual(self.run_mem(body, ["ufield", ["uv", "mu1"], "a"]), {"ok": 117})
+        self.assertEqual(self.run_mem(body + [["fset_u", ["uv", "mu1"], "b", "=", LIT("i7", 1)]], LIT("u32", 0)),
+                         {"panic": "inactiveUnionField"})
+        bad_ptr = [["let_mu", "mu1", "n", None], ["fptr_u", "q2", ["uv", "mu1"], "a"]]
+        self.assertEqual(self.run_mem(bad_ptr, LIT("u32", 0)), {"panic": "inactiveUnionField"})
+        # Through a `*MU` to an array item and a struct field; a value capture is a copy.
+        body = [["let_mua", "ma1", [["n", None], ["b", LIT("i7", -3)]]], ["ptr_u", "uq2", ["ua", "ma1", 1]],
+                ["let_ms", "ms3", LIT("u8", 7), "a", LIT("u32", 1)], ["let", "x4", "i7", LIT("i7", 0)],
+                ["let", "x5", "u32", LIT("u32", 0)],
+                ["sw_u", ["up", "uq2"], [["c6", []], ["c7", [["set_u", ["ua", "ma1", 1], "a", LIT("u32", 9)],
+                                                             ["set", "x4", "=", var("c7")],
+                                                             ["set_msk", "ms3", "+%=", LIT("u8", 3)]]], []]],
+                ["if", ["uis", ["ua", "ma1", 0], "n"], [["set", "x5", "=", LIT("u32", 1)]], []]]
+        self.assertEqual(self.run_mem(body, ["ufield", ["up", "uq2"], "a"]), {"ok": 9})
+        self.assertEqual(self.run_mem(body, ["conv", "widen", "u8", "u32", ["msk", "ms3"]]), {"ok": 10})
+        self.assertEqual(self.run_mem(body, ["conv", "bitcast", "i32", "u32", ["conv", "widen", "i7", "i32", var("x4")]]),
+                         {"ok": 4294967293})
+        self.assertEqual(self.run_mem(body, var("x5")), {"ok": 1})
+
+    def test_extern_and_packed_unions_alias_their_bits(self):
+        body = [["let_xu", "xu1", LIT("u32", 0x11223344)], ["set_xu", "xu1", "b", 3, "=", LIT("u8", 0xAA)],
+                ["xptr", "q2", "xu1", "h", 0], ["store", "q2", "+%=", LIT("u16", 1)],
+                ["let_pu", "pn3", "y", LIT("i5", -1)]]
+        self.assertEqual(self.run_mem(body, ["xread", "xu1", "w", 0]), {"ok": 0xAA223345})
+        self.assertEqual(self.run_mem(body, ["conv", "widen", "u16", "u32", ["xread", "xu1", "h", 1]]), {"ok": 0xAA22})
+        self.assertEqual(self.run_mem(body, ["conv", "widen", "u5", "u32", ["pread", "pn3", "x"]]), {"ok": 31})
+
+    def test_mem_control_program_and_seeded_bugs(self):
+        program = zig_gen.mem_control_program()
+        outcomes = zig_gen.evaluate(program)
+        self.assertEqual([o.get("panic") for o in outcomes].count("inactiveUnionField"), 2)
+        self.assertEqual(outcomes[1], {"ok": 279})
+        # The shapes the translator emits for it on Zig 0.17.1 (`work` of the control's Gen.lean).
+        gen = ("let i12 ← pure (i11 == MUTag.a)\n"
+               "Zig.store (α := MUTag) 1 (i23.add 4) MUTag.b\n"
+               "let i64 ← Zig.callM (Zig.ptrProject i63 (·.elem 1 (1 : BitVec 64)))\n"
+               "let i27 ← Zig.callM (Zig.ptrProject i22 (·.elem 8 (1 : BitVec 64)))\n")
+        bugs = zig_gen.control_bugs("mem")
+        self.assertEqual(bugs, ["union-tag-unchecked", "union-tag-at-payload", "extern-byte-off-by-one"])
+        seeded = {name: zig_gen.seed_bug(gen, name) for name in bugs}
+        self.assertIn("let i12 ← pure true\n", seeded["union-tag-unchecked"])
+        self.assertIn("(i23.add 0) MUTag.b", seeded["union-tag-at-payload"])
+        self.assertIn("(·.elem 1 (2 : BitVec 64))", seeded["extern-byte-off-by-one"])
+        self.assertIn("(·.elem 8 (1 : BitVec 64))", seeded["extern-byte-off-by-one"])  # a union item: unchanged
+        self.assertNotIn("union-tag-unchecked", zig_gen.control_bugs("ext"))
+
+    def test_a_union_with_a_live_field_pointer_is_not_written_whole(self):
+        pinned = [["let_mu", "mu1", "a", LIT("u32", 5)], ["fptr_u", "q2", ["uv", "mu1"], "a"],
+                  ["ptr_u", "uq3", ["uv", "mu1"]], ["set_u", ["up", "uq3"], "b", LIT("i7", 1)]]
+        self.assertEqual(zig_gen.typecheck_error(_mem(pinned)),
+                         "TypeError_: a union with a live field pointer written whole")
+        # Once the pointer's block ends, the union may be written whole again.
+        scoped = [["let_mu", "mu1", "a", LIT("u32", 5)], ["if", LIT("bool", True), [["fptr_u", "q2", ["uv", "mu1"], "a"]], []],
+                  ["set_u", ["uv", "mu1"], "b", LIT("i7", 1)]]
+        self.assertIsNone(zig_gen.typecheck_error(_mem(scoped)))
+        for seed in range(60):
+            for _, node in shrink.nodes(zig_gen.generate(seed, "mem")):
+                if isinstance(node, list) and node[:1] == ["swp_u"]:
+                    self.assertEqual(len(node), 4)
+
+
 class ZigGenerator(unittest.TestCase):
     def test_generation_is_deterministic_and_well_typed(self):
         for seed in range(150):
@@ -753,8 +855,8 @@ class ZigGenerator(unittest.TestCase):
                "let i6 ← Zig.intCast false false 64 i24 (safe := false)\n"
                "let i7 ← Zig.callM (Zig.checkIndex (3 : BitVec 64) i6 >>= fun _ => Zig.load (BitVec 32) 4 (i2.elem 4 i6))\n"
                "let i8 ← pure (Zig.lt false i6 i7)\nlet i9 ← Zig.divTrunc true i1 i2\nlet i10 ← pure (Zig.Float.add i3 i4)\n")
-        seeded = {name: zig_gen.seed_bug(gen, name) for name in zig_gen.CONTROL_BUGS}
-        self.assertEqual(len(set(seeded.values()) - {gen}), len(zig_gen.CONTROL_BUGS))
+        seeded = {name: zig_gen.seed_bug(gen, name) for name in zig_gen.control_bugs("ext")}
+        self.assertEqual(len(set(seeded.values()) - {gen}), len(zig_gen.control_bugs("ext")))
         self.assertIn("Zig.sub false p0", seeded["add-is-sub"])
         self.assertNotIn("Zig.Float.sub", seeded["add-is-sub"])
         self.assertIn("Zig.intCast false true 32 i24 (safe := false)\n", seeded["intcast-unchecked"])
@@ -796,7 +898,7 @@ class ZigGenerator(unittest.TestCase):
 
     def test_ext_outcomes_are_compared_by_kind(self):
         expected = [{"ok": 5}, {"panic": "divideByZero"}, {"panic": "shiftRhsTooBig"}, {"ok": 1, "nan": True}]
-        native = "noise\nFUZZ 0 ok 5\nFUZZ 1 panic divideByZero\nFUZZ 2 panic shiftRhsTooBig\nFUZZ 3 ok 1\n"
+        native = "noise\nFUZZSTART 0\nFUZZ 0 ok 5\nFUZZ 1 panic divideByZero\nFUZZ 2 panic shiftRhsTooBig\nFUZZ 3 ok 1\n"
         self.assertEqual(zig_gen.verify(expected, native, "native"), [])
         lean = "FUZZ 0 ok 5\nFUZZ 1 fail Zig.Error.divByZero\nFUZZ 2 fail Zig.Error.overflow\nFUZZ 3 fail Zig.Error.unspecified\n"
         self.assertEqual(zig_gen.verify(expected, lean, "lean"), [])
@@ -814,6 +916,101 @@ class ZigGenerator(unittest.TestCase):
         self.assertIn('#eval IO.println s!"FUZZ 3 {outcome ((Fuzze1.entry 305419896#32 2863311530#32).run\' '
                       '(Fuzze1.mem0 .fresh))}"', text)
         self.assertNotIn("#guard", text)
+
+    def test_zig_0_14_1_safety_checks(self):
+        """The reference follows Zig 0.14.1's Sema where it checks differently (LEGACY_CHECKS)."""
+        def run(program, zig):
+            self.assertIsNone(zig_gen.typecheck_error(program))
+            return zig_gen.evaluate(program, zig)[0]
+
+        cast = lambda src, dst, v: _ext([], ret=("conv", "widen", dst, "u32", ["conv", "intcast", src, dst, LIT(src, v)]))  # noqa: E731
+        # One `integerOutOfBounds` later; 0.14.1's LLVM backend names the bound that fails: below an
+        # unsigned destination's least value `negativeToUnsigned`, every other `castTruncatedData`.
+        self.assertEqual(run(cast("i33", "u9", -1), None), {"panic": "integerOutOfBounds"})
+        self.assertEqual(run(cast("i33", "u9", -1), "0.14.1"), {"panic": "negativeToUnsigned"})
+        self.assertEqual(run(cast("i7", "u9", -1), "0.14.1"), {"panic": "negativeToUnsigned"})
+        self.assertEqual(run(cast("i33", "u9", 600), "0.14.1"), {"panic": "castTruncatedData"})
+        self.assertEqual(run(cast("u32", "u9", 600), "0.14.1"), {"panic": "castTruncatedData"})
+        self.assertEqual(run(cast("u32", "u9", 6), "0.14.1"), {"ok": 6})
+        # `<<|` checks its count in 0.14.1 when the width is not a power of two.
+        shl = lambda ty, c: _lang([], ret=("conv", "widen", ty, "u32", ["sat", "<<|", ty, LIT(ty, 1), LIT(ty, c)]))  # noqa: E731
+        self.assertEqual(run(shl("u7", 7), None), {"ok": 127})
+        self.assertEqual(run(shl("u7", 7), "0.14.1"), {"panic": "shiftRhsTooBig"})
+        self.assertEqual(run(shl("u7", 6), "0.14.1"), {"ok": 64})
+        self.assertEqual(run(shl("u8", 9), "0.14.1"), {"ok": 255})
+        # 0.14.1's `@intFromFloat` converts before its check: out of range is unchecked illegal behaviour.
+        to_int = _ext([], ret=("conv", "bitcast", "i32", "u32", ["conv", "widen", "i7", "i32",
+                                                                  ["f2i", "f32", "i7", LIT("f32", 0x42800000), False]]))
+        self.assertEqual(run(to_int, None), {"panic": "integerPartOutOfBounds"})
+        self.assertEqual(run(to_int, "0.14.1"), {"illegal": "integerPartOutOfBounds"})
+        # Such an input has any native outcome, a harness that crashed at it included (`FUZZEXIT`), and
+        # `.illegal` in the model; a harness that ended at any other input is a mismatch.
+        expected = [{"ok": 5}, {"illegal": "integerPartOutOfBounds"}, {"ok": 1}]
+        self.assertEqual(zig_gen.verify(expected, "FUZZSTART 0\nFUZZ 0 ok 5\nFUZZ 1 ok 77\nFUZZ 2 ok 1\n", "native"), [])
+        # After the crash the harness runs again from the next input, which is compared as usual.
+        crash = "FUZZSTART 0\nFUZZ 0 ok 5\nFUZZEXIT 139\nFUZZSTART 2\n"
+        self.assertEqual(zig_gen.verify(expected, crash + "FUZZ 2 ok 1\n", "native"), [])
+        errors = zig_gen.verify(expected, crash + "FUZZ 2 ok 2\n", "native")
+        self.assertEqual(errors, ["error: native input 2: expected ok 1, got ok 2"])
+        self.assertIn("input 2: expected ok 1, got no outcome line", zig_gen.verify(expected, crash, "native")[0])
+        errors = zig_gen.verify(expected, "FUZZSTART 0\nFUZZEXIT 139\n", "native")
+        self.assertIn("harness ended at input 0 with status 139", errors[0])
+        self.assertEqual(len(zig_gen.verify(expected, "FUZZSTART 0\nFUZZ 0 ok 5\nFUZZ 1 ok 7\nFUZZ 2 ok 1\nFUZZEXIT 1\n",
+                                            "native")), 1)
+        # A harness killed before its start marker ran no input, even where input 0 would be illegal.
+        first_illegal = [{"illegal": "integerPartOutOfBounds"}, {"ok": 1}]
+        self.assertEqual(zig_gen.verify(first_illegal, "FUZZSTART 0\nFUZZEXIT 139\nFUZZSTART 1\nFUZZ 1 ok 1\n", "native"), [])
+        errors = zig_gen.verify(first_illegal, "FUZZEXIT 139\n", "native")
+        self.assertIn("ended with status 139 before its start marker", errors[0])
+        self.assertIn("no start marker", errors[1])
+        self.assertIn("error: native harness printed no start marker (FUZZSTART)",
+                      zig_gen.verify([{"ok": 1}], "FUZZ 0 ok 1\n", "native"))
+        lean = "FUZZ 0 ok 5\nFUZZ 1 fail Zig.Error.illegal\nFUZZ 2 ok 1\n"
+        self.assertEqual(zig_gen.verify(expected, lean, "lean"), [])
+        self.assertEqual(len(zig_gen.verify(expected, lean.replace("illegal", "overflow"), "lean")), 1)
+
+    def test_harness_docker_options_are_separate_from_the_command(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(zig_gen, "run_harness", return_value="") as run:
+            case = Path(tmp) / "expected.json"
+            case.write_text(json.dumps({"expected": [{"ok": 0}]}))
+            command = ["docker", "run", "--rm", "--platform", "linux/amd64", "image", "/case/driver"]
+            status = zig_gen.main(["harness", str(case), str(Path(tmp) / "output"),
+                                   "--not-started", "125,126,127", "--", *command])
+            self.assertEqual(status, 0)
+            run.assert_called_once_with(command, 1, (125, 126, 127))
+
+    def test_harness_rejects_missing_or_misordered_evidence(self):
+        expected = [{"illegal": "integerPartOutOfBounds"}, {"ok": 7}]
+        for text in ["FUZZSTART 0\nFUZZ 1 ok 7\n",
+                     "FUZZSTART 0\nFUZZEXIT 139\nFUZZSTART 0\nFUZZ 1 ok 7\n",
+                     "FUZZSTART 0\nFUZZEXIT 0\nFUZZSTART 1\nFUZZ 1 ok 7\n",
+                     "FUZZSTART 0\nFUZZ 0 ok 0\nFUZZ 1 ok 6\nFUZZ 1 ok 7\n"]:
+            self.assertTrue(zig_gen.verify(expected, text, "native"), text)
+        self.assertTrue(zig_gen.verify(expected[:1], "FUZZSTART 0\n", "native"))
+        self.assertTrue(zig_gen.verify(expected[:1], "FUZZSTART 0\nFUZZEXIT 139\n", "lean"))
+
+    def test_harness_restarts_after_a_crash(self):
+        """`run_harness` starts the harness again after the input it crashed at; every other input
+        gets its own outcome line, and a harness that did not start is reported."""
+        script = ("import os, sys\nfirst = int(sys.argv[-1])\nprint(f'FUZZSTART {first}', file=sys.stderr)\n"
+                  "for k in range(first, 4):\n"
+                  "    if k in CRASH:\n        sys.stderr.write(f'FUZZ {k} o'); sys.stderr.flush(); os._exit(139)\n"
+                  "    print(f'FUZZ {k} ok {k}', file=sys.stderr)\n")
+        expected = [{"ok": 0}, {"illegal": "integerPartOutOfBounds"}, {"illegal": "integerPartOutOfBounds"}, {"ok": 3}]
+        with tempfile.TemporaryDirectory() as tmp:
+            def run(crash, not_started=(126, 127)):
+                path = Path(tmp) / "harness.py"
+                path.write_text(f"CRASH = {crash!r}\n" + script)
+                return zig_gen.run_harness([sys.executable, str(path)], 4, not_started)
+            text = run({1, 2})
+            self.assertEqual([line for line in text.splitlines() if line.startswith("FUZZSTART")],
+                             ["FUZZSTART 0", "FUZZSTART 2", "FUZZSTART 3"])
+            self.assertEqual(zig_gen.verify(expected, text, "native"), [])
+            self.assertEqual(zig_gen.verify(expected, run(set()), "native"), [])
+            # A crash at a legal input is a mismatch; the inputs after it are still compared.
+            errors = zig_gen.verify(expected, run({0}), "native")
+            self.assertEqual(errors, ["error: native harness ended at input 0 with status 139"])
+            self.assertIsNone(run({0}, not_started=(139,)))
 
     def test_ext_shrinker_is_minimal_for_synthetic_oracle(self):
         def panics_on_division(program):
@@ -837,6 +1034,197 @@ class ZigGenerator(unittest.TestCase):
         program = _ext([["let", "x1", "i7", ["div", "rem", "i7", LIT("i7", 1), LIT("i7", 0), False]]])
         self.assertIn(True, [c["funcs"][-1]["body"][0][3][5] for c in zig_gen.candidates(program)
                              if c["funcs"][-1]["body"] and c["funcs"][-1]["body"][0][3][0] == "div"])
+
+    # --- lang profile ----------------------------------------------------------------------
+
+    def test_lang_profile_is_deterministic_well_typed_and_covers_its_features(self):
+        seen, kinds = set(), set()
+        for seed in range(300):
+            program = zig_gen.generate(seed, "lang")
+            self.assertEqual(program["profile"], "lang")
+            self.assertIsNone(zig_gen.typecheck_error(program), seed)
+            self.assertEqual(program, zig_gen.generate(seed, "lang"))
+            seen |= zig_gen.features(program)
+            if seed < 40:
+                self.assertEqual(zig_gen.render(program), zig_gen.render(json.loads(json.dumps(program))))
+            kinds |= {outcome.get("panic", "ok") for outcome in zig_gen.evaluate(program)}
+        self.assertEqual(seen, set(zig_gen.LANG_FEATURES))
+        self.assertLessEqual({"invalidEnumValue", "inactiveUnionField", "memcpyAlias", "sentinelMismatch",
+                              "unwrapNull"}, kinds)
+        self.assertLessEqual(kinds - {"ok"}, set(zig_gen.panic_policy()))
+
+    def test_old_profiles_do_not_change_with_lang(self):
+        # The lang hooks draw nothing in core/wide/ext: their seeds keep their meaning.
+        for seed in range(60):
+            for profile in ("core", "wide", "ext"):
+                text = json.dumps(zig_gen.generate(seed, profile))
+                for tag in sorted(zig_gen.LANG_STMT_TAGS | zig_gen.LANG_EXPR_TAGS):
+                    self.assertNotIn(f'["{tag}"', text)
+
+    def test_lang_constructs_are_rejected_outside_the_lang_profile(self):
+        body = [["let_enum", "en1", ["elit", "a"]]]
+        self.assertTrue(zig_gen.typecheck(_lang(body)))
+        self.assertFalse(zig_gen.typecheck(_ext(body)))
+        self.assertFalse(zig_gen.typecheck({**_lang([]), "types": EXT_TYPES}))  # lang needs its own types
+
+    def test_typecheck_rejects_invalid_lang_programs(self):
+        loop = lambda body: [["while", "lp1", 2, body]]  # noqa: E731
+        good = [loop([["continue"]]), loop([["break_to", "lp1"]]), [["lblock", "lb1", [["break_blk", "lb1"]]]],
+                [["let_array", "ar1", [LIT("i7", 0)] * 3], ["memcpy", "ar1", 0, "ar1", 1, 2]]]
+        for body in good:
+            self.assertIsNone(zig_gen.typecheck_error(_lang(body)), body)
+        # Each is rejected for its own reason; an exit sits in an `if` so the final return stays reachable.
+        maybe = lambda stmt: ["if", ["cmp", "==", LIT("u32", 1), LIT("u32", 2)], [stmt], []]  # noqa: E731
+        bad = [
+            ([maybe(["continue"])], "continue outside a loop"),
+            (loop([["break_to", "lp9"]]), "label"),
+            (loop([["defer", [["break_to", "lp1"]]]]), "break_to inside defer"),
+            ([["lblock", "lb1", [["return", LIT("u32", 1)]]]], "unreachable final return"),  # noreturn block
+            ([["let_enum", "en1", ["elit", "a"]], ["switch_enum", "en1", [[["a", "b"], []]]]], "switch_enum prongs"),
+            ([["let_array", "ar1", [LIT("i7", 0)] * 3], ["memcpy", "ar1", 2, "ar1", 0, 2]], "count"),
+            ([["switch2", LIT("u8", 1), [[[["range", 0, 9]], []], [[5], []]], []]], "overlapping switch items"),
+            ([["switch2", LIT("u8", 1), [[[["range", 0, 127]], []], [[["range", 128, 255]], []]], []]],
+             "switch covers every value"),
+            ([maybe(["fail2"])], "fail outside an error function"),
+            ([["let", "x1", "u7", LIT("u7", 0)], ["atomic_store", "x1", "seq_cst", LIT("u7", 1)]], "atomic target"),
+        ]
+        for body, reason in bad:
+            self.assertEqual(zig_gen.typecheck_error(_lang(body)), f"TypeError_: {reason}", body)
+
+    def test_lang_error_captures_do_not_shadow(self):
+        # An error branch may hold another `eu_val`/`catch_sw`; Zig rejects a shadowing capture.
+        text = zig_gen.LangRenderer(_lang([])).expr(
+            ["eu_val", "e1", ["eu_val", "e2", LIT("u32", 1), LIT("u32", 2)], LIT("u32", 3)])
+        self.assertEqual(text.count("|err"), 2)
+        self.assertNotIn("|err|", text)
+        self.assertEqual(len({part.split("|")[0] for part in text.split("else |")[1:]}), 2)
+
+    def test_lang_semantics(self):
+        def run(body, ret, funcs=(), globals_=()):
+            program = _lang(body, ret, funcs, globals_)
+            self.assertIsNone(zig_gen.typecheck_error(program), body)
+            return zig_gen.evaluate(program)[0]
+
+        var = lambda name: ["var", name]  # noqa: E731
+        # Packed struct bits: a (u5) lowest, then b, then c (i9); a field pointer aliases the struct.
+        packed = [["let_packed", "pk1", LIT("u5", 3), LIT("bool", True), LIT("i9", -2)],
+                  ["ptr_pfield", "q2", "pk1", "a"], ["store", "q2", "+%=", LIT("u5", 30)]]
+        self.assertEqual(run(packed, ["pbits", "pk1"]), {"ok": 1 + (1 << 5) + (510 << 6)})
+        # Vectors wrap lane by lane; @reduce(.Add) wraps too.
+        vec = [["let_vec", "vc1", [LIT("u7", 100), LIT("u7", 100), LIT("u7", 100)]], ["set_lane", "vc1", 1, LIT("u7", 1)]]
+        self.assertEqual(run(vec, ["conv", "widen", "u7", "u32", ["vreduce", "Add", ["vvar", "vc1"]]]), {"ok": 73})
+        # continue runs the loop's continue expression; break_to leaves the outer loop.
+        loops = [["let", "x1", "u32", LIT("u32", 0)],
+                 ["while", "lp2", 4, [["if", ["cmp", "==", var("lp2"), LIT("u32", 1)], [["continue"]], []],
+                                      ["while", "lp3", 3, [["if", ["cmp", "==", var("lp2"), LIT("u32", 3)],
+                                                            [["break_to", "lp2"]], []],
+                                                           ["set", "x1", "+%=", LIT("u32", 1)]]]]]]
+        self.assertEqual(run(loops, var("x1")), {"ok": 6})
+        # A labelled block is left by its break; its defers run first.
+        block = [["let", "x1", "u32", LIT("u32", 0)],
+                 ["lblock", "lb2", [["defer", [["set", "x1", "^=", LIT("u32", 8)]]],
+                                    ["if", ["cmp", "==", var("p0"), LIT("u32", 0)], [["break_blk", "lb2"]], []],
+                                    ["set", "x1", "+%=", LIT("u32", 1)]]]]
+        self.assertEqual(run(block, var("x1")), {"ok": 8})
+        # @memcpy panics on overlapping ranges of one array, copies otherwise.
+        arr = [["let_array", "ar1", [LIT("i7", 1), LIT("i7", 2), LIT("i7", 3)]]]
+        self.assertEqual(run(arr + [["memcpy", "ar1", 0, "ar1", 1, 2]], LIT("u32", 0)), {"panic": "memcpyAlias"})
+        self.assertEqual(run(arr + [["memcpy", "ar1", 0, "ar1", 2, 1]],
+                             ["conv", "bitcast", "i32", "u32", ["conv", "widen", "i7", "i32", ["index", "ar1", LIT("u32", 0)]]]),
+                         {"ok": 3})
+        # @enumFromInt of a value that is no tag; reading the inactive field of a bare union; a sentinel slice.
+        self.assertEqual(run([["let_enum", "en1", ["efrom", LIT("u8", 5), False]]], LIT("u32", 0)),
+                         {"panic": "invalidEnumValue"})
+        self.assertEqual(run([["let_enum", "en1", ["efrom", LIT("u8", 9), False]]],
+                             ["conv", "widen", "u8", "u32", ["eint", ["evar", "en1"]]]), {"ok": 9})
+        self.assertEqual(run([["let_bunion", "bu1", "a", LIT("u32", 4)]], ["bfield", "bu1", "a"]), {"ok": 4})
+        self.assertEqual(run([["let_bunion", "bu1", "b", LIT("i16", 4)]], ["bfield", "bu1", "a"]),
+                         {"panic": "inactiveUnionField"})
+        sarr = [["let_sarr", "sa1", [LIT("u8", 1), LIT("u8", 0), LIT("u8", 2)]]]
+        self.assertEqual(run(sarr, ["sslice", "sa1", LIT("u32", 1)]), {"ok": 1})
+        self.assertEqual(run(sarr, ["sslice", "sa1", LIT("u32", 3)]), {"ok": 3})
+        self.assertEqual(run(sarr, ["sslice", "sa1", LIT("u32", 2)]), {"panic": "sentinelMismatch"})
+        # Single-threaded atomics: the old value, wrapping, Nand; a strong cmpxchg's fallback on success.
+        atomics = [["let", "x1", "u8", LIT("u8", 0xF0)], ["atomic_rmw", "ar2", "Nand", "seq_cst", "x1", LIT("u8", 0x3C)],
+                   ["cmpxchg", "cx3", "x1", LIT("u8", 0xCF), LIT("u8", 5), LIT("u8", 77)]]
+        self.assertEqual(run(atomics, ["bin", "+%", ["conv", "widen", "u8", "u32", var("ar2")],
+                                       ["conv", "widen", "u8", "u32", ["bin", "+%", var("x1"), var("cx3")]]]),
+                         {"ok": 0xF0 + 5 + 77})
+        # Errors by name: catch with a switch, an error union local, try passes the error on.
+        fallible = {"name": "f0", "params": [["p0", "u32"]], "err": True,
+                    "body": [["if", ["cmp", "==", var("p0"), LIT("u32", 0)], [["fail2"]], []]], "ret": var("p0")}
+        relay = {"name": "f1", "params": [], "err": True, "body": [], "ret": ["try", "f0", [LIT("u32", 0)]]}
+        self.assertEqual(run([], ["catch_sw", "f1", [], LIT("u32", 1), LIT("u32", 2)], [fallible, relay]), {"ok": 2})
+        self.assertEqual(run([["let_eu", "eu1", "f0", [LIT("u32", 7)]]], ["eu_val", "eu1", LIT("u32", 1), LIT("u32", 2)],
+                             [fallible]), {"ok": 7})
+        # Recursion, multi-item switches, saturation and bit counts.
+        self.assertEqual(run([], ["rdown", LIT("u32", 4), LIT("u32", 7), LIT("u32", 0)]), {"ok": 11})
+        self.assertEqual(run([], ["rdown", LIT("u32", 4), LIT("u32", 2), LIT("u32", 99)]), {"ok": 99})
+        self.assertEqual(run([], ["rcall", "u32", LIT("u32", 2), LIT("u32", 3)]), {"ok": 30})
+        switch = [["let", "x1", "u32", LIT("u32", 0)],
+                  ["switch2", LIT("u8", 5), [[[1, ["range", 4, 6]], [["set", "x1", "=", LIT("u32", 1)]]]],
+                   [["set", "x1", "=", LIT("u32", 2)]]]]
+        self.assertEqual(run(switch, var("x1")), {"ok": 1})
+        self.assertEqual(run([], ["conv", "widen", "u7", "u32", ["sat", "<<|", "u7", LIT("u7", 3), LIT("u7", 6)]]),
+                         {"ok": 127})
+        self.assertEqual(run([], ["bitop", "clz", "u7", LIT("u7", 1)]), {"ok": 6})
+        # A 2-D loop iterates a copy taken at its start.
+        mat = [["let_mat", "mt1", [[LIT("i7", 1), LIT("i7", 2), LIT("i7", 3)], [LIT("i7", 4), LIT("i7", 5), LIT("i7", 6)]]],
+               ["let", "x2", "u32", LIT("u32", 0)],
+               ["for_mat", "mt1", "e3", [["mat_set", "mt1", LIT("u32", 1), LIT("u32", 2), "=", LIT("i7", 0)],
+                                         ["set", "x2", "+%=", ["conv", "bitcast", "i32", "u32",
+                                                               ["conv", "widen", "i7", "i32", var("e3")]]]]]]
+        self.assertEqual(run(mat, var("x2")), {"ok": 21})
+
+    def test_lang_arena_filter_names_each_versions_declaration(self):
+        program = zig_gen.generate(252, "lang")
+        self.assertIn('["with_arena"', json.dumps(program["funcs"]))
+        for zig, name in ((None, "heap.ArenaAllocator"), ("0.16.0", "heap.ArenaAllocator"),
+                          ("0.15.2", "heap.arena_allocator."), ("0.14.1", "heap.arena_allocator.")):
+            with tempfile.TemporaryDirectory() as tmp:
+                zig_gen.write_case(program, tmp, zig)
+                names = json.loads((Path(tmp) / "expected.json").read_text())["translate_args"][1].split(",")
+            self.assertIn(name, names, zig)
+            self.assertEqual("SinglyLinkedList." in names, zig == "0.15.2")
+            self.assertEqual("linked_list." in names, zig == "0.14.1")
+            self.assertNotIn({"heap.ArenaAllocator": "heap.arena_allocator.",
+                              "heap.arena_allocator.": "heap.ArenaAllocator"}[name], names, zig)
+
+    def test_lang_blocks_that_never_complete(self):
+        self.assertTrue(zig_gen._exits(["lblock", "lb1", [["return", LIT("u32", 0)]]]))
+        self.assertFalse(zig_gen._exits(["lblock", "lb1", [["if", LIT("bool", True), [["break_blk", "lb1"]], []],
+                                                            ["return", LIT("u32", 0)]]]))
+        for seed in range(80):
+            program = zig_gen.generate(seed, "lang")
+            for _, node in shrink.nodes(program):
+                if zig_gen._tagged(node, ("lblock",)) and len(node) == 3:
+                    self.assertFalse(zig_gen._exits(node), seed)
+
+    def test_lang_renders_labels_only_when_used(self):
+        program = _lang([["let", "x5", "u32", LIT("u32", 0)], ["while", "lp1", 2, [["break"]]],
+                         ["while", "lp2", 2, [["while", "lp3", 1, [["continue_to", "lp2"]]]]],
+                         ["lblock", "lb4", [["set", "x5", "=", LIT("u32", 1)]]]], ["var", "x5"])
+        self.assertIsNone(zig_gen.typecheck_error(program))
+        text = zig_gen.render(program)
+        self.assertIn("wl_lp2: while", text)
+        self.assertIn("continue :wl_lp2;", text)
+        self.assertNotIn("wl_lp1", text)
+        self.assertNotIn("lb4:", text)
+
+    def test_lang_shrinker_is_minimal_for_synthetic_oracle(self):
+        def panics_on_enum(program):
+            return any(outcome.get("panic") == "invalidEnumValue" for outcome in zig_gen.evaluate(program))
+
+        seeds = [s for s in range(200) if panics_on_enum(zig_gen.generate(s, "lang"))][:2]
+        self.assertTrue(seeds)
+        for seed in seeds:
+            reduced = zig_gen.shrink(zig_gen.generate(seed, "lang"), panics_on_enum)
+            self.assertTrue(panics_on_enum(reduced))
+            for candidate in zig_gen.candidates(reduced):
+                if zig_gen.typecheck(candidate) and zig_gen.size(candidate) < zig_gen.size(reduced):
+                    self.assertFalse(panics_on_enum(candidate))
+            self.assertEqual([e[2] for f in reduced["funcs"] for e in _subexpressions([f["body"], f["ret"]])
+                              if e[0] == "efrom"], [False])
 
     def test_lean_checks_follow_the_translated_signature(self):
         pure = "def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result (BitVec 32) := do"

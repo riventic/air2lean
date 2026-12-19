@@ -152,6 +152,27 @@ theorem Exact.sub {m : Mem} {r : Res} (hx : Exact m r) : r.heap.erase.Sub m.heap
 /-- The composition of two resources (the resource of `P ⋆ Q`). -/
 abbrev rsum (a b : Res) : Res := ⟨a.heap ∪ b.heap, a.know.union b.know, a.gh.add b.gh⟩
 
+/-- A sum has no cell at a byte exactly when neither summand has. -/
+theorem rsum_heap_none {a b : Res} {l : Zig.Loc} :
+    (rsum a b).heap l = none ↔ a.heap l = none ∧ b.heap l = none := by
+  show (a.heap ∪ b.heap) l = none ↔ _
+  rw [FHeap.union_apply, Option.or_eq_none_iff]
+
+/-- A sum has a cell at a byte exactly when a summand has. -/
+theorem rsum_heap_ne {a b : Res} {l : Zig.Loc} :
+    (rsum a b).heap l ≠ none ↔ a.heap l ≠ none ∨ b.heap l ≠ none := by
+  rw [ne_eq, rsum_heap_none]; exact Classical.not_and_iff_not_or_not
+
+/-- A sum has the cells of its left summand. -/
+theorem rsum_heap_ne_l {a b : Res} {l : Zig.Loc} (h : a.heap l ≠ none) :
+    (rsum a b).heap l ≠ none :=
+  rsum_heap_ne.mpr (.inl h)
+
+/-- A sum has the cells of its right summand. -/
+theorem rsum_heap_ne_r {a b : Res} {l : Zig.Loc} (h : b.heap l ≠ none) :
+    (rsum a b).heap l ≠ none :=
+  rsum_heap_ne.mpr (.inr h)
+
 theorem rsum_comm {a b : Res} (hd : FHeap.Disjoint a.heap b.heap) : rsum a b = rsum b a := by
   simp only [rsum, FHeap.union_comm hd, Know.union_comm, Ghost.add_comm]
 

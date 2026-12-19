@@ -23,9 +23,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.MutexCounter Sync
 
 namespace Sync.MutexCounter
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 /-- The `Counter`'s layout (module doc). -/
 def lo : Layout where
   size := 24
@@ -53,13 +50,13 @@ def workInv (rp : Res) (t : ThreadId) (s : workLocals) (G : ThreadId → Gh) (m 
 /-- `work`'s loop ends after 2 increments. -/
 def workPost (rp : Res) (t : ThreadId) (r : workExit × workLocals) (G : ThreadId → Gh) (m : Mem) (_ : Nat) :
     Prop :=
-  r.1 = .br3 ∧ m.current = t ∧ ∃ k, P.inv (upd G t (gOut rp k)) m ∧ k = 2
+  r.1 = .br3 ∧ m.current = t ∧ ∃ k, k = 2 ∧ P.inv (upd G t (gOut rp k)) m
 
 /-- One run of `work`'s loop: `io`, `lock`, the increment of the counter, `io`, `unlock`. Walked
 by `fsym` in its `WP` mode, with the protocol's steps and the mutex contract as rules. -/
 theorem loop4_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : workLocals)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (h : workInv rp t s G m d) :
-    P.WP t ((work.loop4 cPtr).run s) (fun r G' m' d' =>
+    P.WP t ((work.loop4 sPtr).run s) (fun r G' m' d' =>
       if work.again4 r.1 then workInv rp t r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : workLocals) => 0) s)
       else workPost rp t r G' m' d') G m d := by
@@ -67,8 +64,8 @@ theorem loop4_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : workLocals)
   unfold work.loop4
   fsym [(fits (Lo := lo) (workOf := workOf)).wp_tick_plain,
     WP.liftMem_pure (projI (Lo := lo) (workOf := workOf) _ _) rfl,
-    (fits (Lo := lo) (workOf := workOf)).wp_readRest rfl (by decide)
-      (io_rest (a := 8) rfl (by decide)) (fun _ _ _ hu => hu.io) (io_cov rfl)
+    (fits (Lo := lo) (workOf := workOf)).wp_readIo lo.st (a := 8) rfl (by decide)
+      (fun _ _ _ hu => ⟨_, hu.rest, fun _ _ => id⟩) (fun _ _ _ hu => hu.io)
       (fun _ _ _ hu ht _ => U_rec _ hu ht),
     ioMutex.lock_wp (fits (Lo := lo) (workOf := workOf)) rfl rfl rfl _ (gOut rp k) _ _ trivial
       hp.unmetered,
@@ -81,7 +78,7 @@ theorem loop4_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : workLocals)
 /-- `work`: two runs of its loop. -/
 theorem work_spec (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t (gOut rp 0)) m) (hc : m.current = t) :
-    P.WP t (work cPtr) (fun _ G' m' _ => m'.current = t ∧ P.inv (upd G' t (gOut rp 2)) m') G m d := by
+    P.WP t (work sPtr) (fun _ G' m' _ => m'.current = t ∧ P.inv (upd G' t (gOut rp 2)) m') G m d := by
   unfold work
   fsym [WP.loop _ _ (workInv rp t) (fun _ => 0) (workPost rp t) (loop4_body rp hp t)]
 
@@ -92,16 +89,16 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : P.init tgt g) (u : ThreadId)
   cases tgt with
   | work p =>
     obtain ⟨hp, rp, hplain, rfl⟩ := hg
-    obtain rfl : p = cPtr := Option.some.inj hp
+    obtain rfl : p = sPtr := Option.some.inj hp
     have hu1 : u = 1 := by
       obtain ⟨rX, -, hU⟩ := id hi
       have := (shape_work hU.shape (t := u) (k := 0) (by show (G u).2 = _; rw [hgu])).1
       unfold ThreadId at *; omega
     subst hu1
-    show P.WP 1 ((fun _ => ()) <$> work cPtr) _ G _ d
+    show P.WP 1 ((fun _ => ()) <$> work sPtr) _ G _ d
     refine WP.map (WP.mono ?_ (work_spec rp (Res.plain_of hplain) 1 G _ d
       (by rw [show gOut rp 0 = G 1 from hgu.symm, upd_same]
-          exact inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
+          exact fits.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
     rintro _ G' m' _ ⟨-, hi'⟩
     exact qkid (FAssn.Unshared.plain rp hplain) hi'
   | producer p => exact absurd hg.1 (by simp [workOf])
@@ -121,8 +118,8 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
   -- at the spawn; `work`; the join of the kid, the load of the counter, the free
   fsym [FTriple.allocStack', inv_start (Lo := lo) (workOf := workOf),
     inv_spawn (Lo := lo) (workOf := workOf), work_spec, inv_end (Lo := lo) (workOf := workOf),
-    wp_join (Lo := lo) (workOf := workOf), WP.liftMem_pure (proj (Lo := lo) _ _) rfl,
-    Mem.Freeable.of_clocksLe, joinedAll_of_threads]
+    wp_join (Lo := lo) (workOf := workOf), WP.liftMem_pure (StructLo.proj (S := lo.st) _ _) rfl,
+    Mem.Freeable.of_clocksLe, joinedAll_of_threads, StructLo.BlkOk, Layout.st]
 
 /-! ## The results -/
 

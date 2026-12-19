@@ -68,9 +68,6 @@ namespace SemCounterCode
 
 attribute [instance] SemCounterCode.enc
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/Mutex.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (K : SemCounterCode Tgt)
 
 /-! ## `semWork` -/
@@ -84,7 +81,7 @@ def workAt (rp : Res) (t : ThreadId) (k : Nat) (G : ThreadId → Gh) (m : Mem) :
 `fsym` in its `WP` mode, with the protocol's steps and the semaphore's contract as rules. -/
 theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : ThreadId → Gh)
     (m : Mem) (d : Nat) (h : K.W.Inv t (K.workAt rp t) s G m d) :
-    (proto K.semOf).WP t ((K.W.body cPtr).run s) (fun r G' m' d' =>
+    (proto K.semOf).WP t ((K.W.body sPtr).run s) (fun r G' m' d' =>
       if K.W.again r.1 then K.W.Inv t (K.workAt rp t) r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
       else K.W.Post t (K.workAt rp t) r G' m' d') G m d := by
@@ -92,7 +89,8 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : Th
   rw [K.W.body_eq, Counted.bodyOf]
   fsym [(fits (semOf := K.semOf)).wp_tick_plain,
     WP.liftMem_pure (projI (semOf := K.semOf) _ _) rfl,
-    (fits (semOf := K.semOf)).wp_readRest rfl (by decide) io_rest (fun _ _ _ hu => hu.um.io) io_cov
+    (fits (semOf := K.semOf)).wp_readIo st (a := 8) rfl (by decide)
+      (fun _ _ _ hu => hu.um.rest.ioPart) (fun _ _ _ hu => hu.um.io)
       (fun _ _ _ hu ht _ hcs => U_rec hu hcs rfl ht (Nat.le_refl _)),
     wp_wait (semOf := K.semOf) K.S K.hS rfl _ _ hp,
     wp_ownN (semOf := K.semOf), wp_own (semOf := K.semOf), hold_le (semOf := K.semOf),
@@ -103,9 +101,9 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : Th
 /-- **`semWork`**: two runs of its loop (`Counted.Code.work_wp`). -/
 theorem work_wp (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) (m : Mem)
     (d : Nat) (hi : (proto K.semOf).inv (upd G t (gW rp 0 false 0)) m) (hc : m.current = t) :
-    (proto K.semOf).WP t (K.W.work cPtr) (fun _ G' m' _ => m'.current = t ∧
+    (proto K.semOf).WP t (K.W.work sPtr) (fun _ G' m' _ => m'.current = t ∧
       (proto K.semOf).inv (upd G' t (gW rp 2 false 0)) m') G m d :=
-  K.W.work_wp (proto K.semOf) t (K.workAt rp t) cPtr (K.loop_body rp hp t) G m d hi hc
+  K.W.work_wp (proto K.semOf) t (K.workAt rp t) sPtr (K.loop_body rp hp t) G m d hi hc
 
 /-- **The spawn targets**: a target the protocol admits is the kid's on the `SemCounter`, so
 `dispatch` runs `semWork`, then the kid's end (`qkid`). -/
@@ -123,7 +121,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto K.semOf).init tgt g) (u : 
   rw [K.dispatch_eq tgt _ hp]
   refine WP.map (WP.mono ?_ (K.work_wp rp (Res.plain_of hplain) 1 G _ d
     (by rw [show gW rp 0 false 0 = G 1 from hgu.symm, upd_same]
-        exact inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
+        exact fits.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
   rintro _ G' m' _ ⟨-, hi'⟩
   exact qkid (FAssn.Unshared.plain rp hplain) hi'
 
@@ -141,7 +139,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   rw [K.M.main_eq, Counted.mainOf]
   fsym [FTriple.allocStack', inv_start (semOf := K.semOf), inv_spawn (semOf := K.semOf),
     K.work_wp, inv_end (semOf := K.semOf), wp_join (semOf := K.semOf),
-    WP.liftMem_pure (proj _ _) rfl, Mem.Freeable.of_clocksLe, joinedAll_of_threads,
+    WP.liftMem_pure (StructLo.proj (S := st) _ _) rfl, Mem.Freeable.of_clocksLe, StructLo.BlkOk, st, joinedAll_of_threads,
     K.hsw, K.M.c_init, K.zS_bytes, K.M.fin_ret, tailOf, hb]
 
 /-! ## The results, for every instance -/

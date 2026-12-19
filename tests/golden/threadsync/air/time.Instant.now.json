@@ -3,11 +3,15 @@
  "zig_version": "0.15.2",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "aarch64-macos.27.0.1...27.0.1-none",
+  "target_triple": "aarch64-macos.13.0...15.6-none",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "none",
@@ -85,6 +89,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": true,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "time.Instant.now",
@@ -324,7 +330,7 @@
   },
   {
    "k": "enum",
-   "name": "c.clockid_t__enum_9698",
+   "name": "c.clockid_t__enum_9722",
    "module": "std",
    "tag": 14,
    "exhaustive": false,
@@ -367,7 +373,7 @@
   },
   {
    "k": "struct",
-   "name": "c.timespec__struct_2707",
+   "name": "c.timespec__struct_2726",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -394,7 +400,7 @@
   },
   {
    "k": "other",
-   "name": "fn (c.clockid_t__enum_9698) error{Unexpected,UnsupportedClock}!c.timespec__struct_2707"
+   "name": "fn (c.clockid_t__enum_9722) error{Unexpected,UnsupportedClock}!c.timespec__struct_2726"
   },
   {
    "k": "bool",

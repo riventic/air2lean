@@ -89,11 +89,22 @@ theorem payload_of_fact (s : Locals) (p : Ptr) (v w : BitVec 64) :
   unfold secondOfCur
   fsym
 
+/-- The same payload when the equation comes from the caller's context. -/
+theorem payload_of_hyp (s : Locals) (p : Ptr) (v w : BitVec 64) (hs : s.cur = some p) :
+    FTotalTriple (up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)) (secondOfCur s)
+      (fun r => ⟪r = w⟫ ⋆ up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)) := by
+  unfold secondOfCur
+  fsym
+
+example (s : Locals) (p : Ptr) (v w : BitVec 64) (hs : some p = s.cur) :
+    FTotalTriple (up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)) (secondOfCur s)
+      (fun r => ⟪r = w⟫ ⋆ up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)) := by
+  unfold secondOfCur
+  fsym
+
 set_option linter.unusedVariables false in
-/-- Expected failure, ledger #13: the same fact as a hypothesis of the context is rewritten to
-`some x = some p` and left so (no injection of a rewritten hypothesis), so the atoms at `p` do
-not provide for `x`. The positive goal is kept here until the engine injects it. -/
-example (s : Locals) (p : Ptr) (v w : BitVec 64) (hs : s.cur = some p) : True := by
+/-- A pointer in the state does not justify extracting an absent payload. -/
+example (s : Locals) (p : Ptr) (v w : BitVec 64) (hs : s.cur = none) : True := by
   fail_if_success
     have : FTotalTriple (up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)) (secondOfCur s)
         (fun r => ⟪r = w⟫ ⋆ up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)) := by

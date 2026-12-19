@@ -24,13 +24,14 @@ python3 scripts/aarch64-abi.py check --zig /path/to/zig --target aarch64-linux-g
 python3 scripts/aarch64-abi.py check --zig /path/to/zig --target aarch64-macos-none
 # Any host:
 python3 scripts/aarch64-abi.py compare --target aarch64-linux-gnu OBSERVED.txt
-lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched \
+python3 scripts/build-guard.py -- lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched \
   Air2Lean.Air.Dialect
-lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-linux-gnu \
+# Check all probed versions, both targets and their whole images in one elaboration.
+python3 scripts/build-guard.py -- lake env lean --run tests/roadmap/aarch64-abi/Model.lean \
+  --matrix tests/roadmap/aarch64-abi/expected
+python3 scripts/build-guard.py -- lake env lean --run tests/roadmap/aarch64-abi/Futex.lean aarch64-linux-gnu \
   tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
-lake env lean --run tests/roadmap/aarch64-abi/Futex.lean aarch64-linux-gnu \
-  tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
-lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean aarch64-linux-gnu \
+python3 scripts/build-guard.py -- lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean aarch64-linux-gnu \
   tests/roadmap/aarch64-abi/expected/*/aarch64-linux-gnu-ReleaseSafe.txt
 python3 -m unittest discover -s tests/roadmap/aarch64-abi -p 'test_*.py'
 python3 tests/roadmap/aarch64-abi/test_float_atomics.py .lake/build/bin/air2lean
@@ -170,8 +171,8 @@ rejects; widths without padding (`u8` to `u64`, `i8` to `i64`) agree with the mo
 
 The model has no float atomic messages, and the translator rejects every atomic op on a float
 cell on every target and version (`CheckCtx.atomicChild`: "a float atomic is outside the
-subset"; on 0.17.1 aarch64 the `f80` cell's alignment is rejected first, see below, and an `f80`
-`.Max`/`.Min` is `PADDED_ATOMIC`). The `f80atomic` rows show that nothing weaker would be sound.
+subset"; an `f80` `.Max`/`.Min` is `PADDED_ATOMIC`). On 0.17.1 the 8-aligned `f80` cell passes the
+layout check (`Target.floatAlign8`), so the float atomic rule is the one that rejects it. The `f80atomic` rows show that nothing weaker would be sound.
 On both profiles:
 
 | Op | 0.14.1, 0.15.2, 0.16.0 | 0.17.1 |
@@ -351,17 +352,29 @@ The 0.17.1 files (recorded with the stock 0.17.1: natively on Apple silicon, and
 
 | Row | 0.17.1 | Model |
 | --- | --- | --- |
-| `float f80` (and `float f128` on aarch64-macos-none, where it is not `c_longdouble`) | alignment 8 | 16 |
-| `vector f80x2` | alignment 8; the second lane's image is not `Vec.packedEnc`'s | 32, bit-packed |
+| `float f80` (and `float f128` on aarch64-macos-none, where it is not `c_longdouble`) | size 16, alignment 8 | the same (`floatAlign8`) |
+| `vector f80x2` | size 32, alignment 8, second lane at byte 16 | array layout (`Vec.stridedEnc`) |
 | `atomic u24`/`u40` `padff` | cmpxchg succeeds | succeeds (no padded-width row diverges) |
 | `rmw i24`/`i40` `Max` | the signed maximum | the signed maximum |
 
-`Model.lean` declares the layout rows as 0.17.1 divergences (`layoutDivergences017`): the file
-must record alignment 8 there and the model's table elsewhere, and the CI step compares the
-vector images without `f80x2` (`vector-layouts/Model.lean --skip f80x2`). The translator rejects
-these types in memory on 0.17.1: `checkMemTy` compares the exporter's alignment with the model's.
-The padded `cmpxchg` and `.Max`/`.Min` stay rejected on every version. Only the two soft-float
-`f80` rows remain result divergences in 0.17.0.
+The scalar float alignments are a fact of the target row and the Zig version
+(`Target.floatAlign8` in `Air2Lean/Air/Dialect.lean`: `f80` on both aarch64 rows, `f128` on
+aarch64-macos, at 0.17.1), the same mechanism as the other alignment caps
+([profiles.md](profiles.md#alignment-caps)): `normalize` records the cap of each float type,
+`modelLayout` computes the model's layout under it, and the generated code binds
+`Zig.floatEncOf .little .f80 (some 8)`. `Model.lean`'s tables are per version, and the theorems
+`linuxGnu_layouts` and `macosNone_layouts` state for every recorded version that the encoding under
+the translator's cap (`floatCap`, `Dialect.floatAlignCap`) has the recorded size and alignment.
+`tests/roadmap/aarch64-abi/test_float_align.py` checks the emitted encodings on exports of both
+profiles at every recorded version.
+
+The two kernel-checked tables also cover the vector alignment. `Model.lean --image`
+uses the recorded whole images of `f80x2` before and after a store to lane 1.
+The older vector probe masks bytes after byte 19, including six bytes of the second
+lane at the array stride, so that comparison omits `f80x2`. The L09 whole-image
+probe covers one through five lanes in Debug and ReleaseSafe. Padded
+`cmpxchg` and `.Max`/`.Min` stay rejected on every
+version. Only the two soft-float `f80` rows remain result divergences in 0.17.1.
 
 ## `@mulAdd` and other CPUs
 
@@ -464,22 +477,43 @@ a `cas`), and on the path that goes on those writes took effect. On each path:
 | it took effect | a read-modify-write, a store and a strong `cmpxchg` never end with a store-exclusive whose retry branch does not follow it; a weak `cmpxchg` may, but not with a 16-byte pair; a lone exclusive load of 16 bytes is never atomic |
 | acquire (`acquire`, `acq_rel`, `seq_cst`; a `cmpxchg` if either ordering has it) | the read is `ldar`, `ldapr`, `ldaxr`/`ldaxp` or an `a` variant, or a `dmb ish`/`dmb ishld` follows it |
 | release (`release`, `acq_rel`, `seq_cst`) | the write is `stlr`, `stlxr`/`stlxp` or an `l` variant, or a `dmb ish` comes before it |
+| RCsc (`seq_cst`; a `cmpxchg` if its success ordering is) | the read (not a store's) is `ldar`, `ldaxr`/`ldaxp` or an `a` variant (not `ldapr`/`ldapur`), or a `dmb ish` comes before it; the write (not a load's write-back) is a release, or a `dmb ish` follows it; a called helper's body passes this too |
 | size | every access has the cell's size (`u24` 4 bytes, `u40` 8, `u128` 16) |
 | helpers | a helper's body passes as its name says (`__aarch64_<op><bytes>_<relax|acq|rel|acq_rel>`); `cas` as a strong `cmpxchg` |
 
-`seq_cst` is checked as `acq_rel`, so an `ldapr` (RCpc) for a `seq_cst` load would pass. Since
-C10's SC floors the model relies on more than that: a `seq_cst` store followed by a `seq_cst` load
-must not be reordered. Every recorded `seq_cst` row meets this:
-* loads use `ldar`, `ldaxp` or `caspal`, or `ldp` then `dmb ish`;
-* stores use `stlr`, `ldaxp`/`stlxp` or `caspal`, or `stp` between two `dmb ish`.
+Why RCsc: C10's SC floors make the model forbid store buffering between `seq_cst` operations
+(`sb` in `tests/roadmap/sc-order`), so a `seq_cst` write and a later `seq_cst` read of another cell
+must stay in order. The Arm architecture orders a write before a later read only when the write is
+a Store-Release and the read a Load-Acquire (`ldar`; a Load-AcquirePC `ldapr` may be satisfied
+first), or when a `dmb ish` lies between them. Every operation is compiled alone and can follow any
+other, so the rule asks each for its own half, and every pair of rows that passes it is ordered:
+release then RCsc acquire, or a `dmb ish` after the write or before the read. A `dmb ishld` does not
+order a write before a read and does not count. A `cmpxchg`'s read is held to the rule on its
+failure path too, more than RC11 needs for a weaker failure ordering; every recorded row meets it.
 
-Making the check reject an RCpc `seq_cst` load is open (C10). The check also fails on a missing,
-repeated or unknown row, a row of a CPU the file does not observe, an unknown mnemonic, barrier or
-encoding, a call that is not a checked helper, and a helper row nobody calls.
+The check also fails on a missing, repeated or unknown row, a row of a CPU the file does not
+observe, an unknown mnemonic, barrier or encoding (`ldiapp`, `ldlar`, `dmb ishst`, …), a call that
+is not a checked helper, and a helper row nobody calls.
 
 Recorded on both profiles for 0.17.1, 0.16.0, 0.15.2 and 0.14.1 at every CPU of `CPUS`. Every
-row is at least the mapping except one declared divergence, printed as such and never counted as
-a match (`divergentHelpers`): with `outline_atomics` and without `lse` (aarch64-linux-gnu
+row is at least the mapping except two declared divergences, printed as such and never counted as
+a match; the check fails when one passes or fails with another problem.
+
+The first (`divergentRows`): with `lse2` (aarch64-macos-none's `baseline` `apple_m1`,
+`apple_m1-fullfp16` and `apple_m1+outline_atomics`; no aarch64-linux-gnu CPU of `CPUS` has it) a
+`seq_cst` 16-byte load is `ldp` then `dmb ish`. The barrier orders the read before later accesses,
+but nothing orders it after an earlier `seq_cst` store, which is a bare `stlr` for 1 to 8 bytes:
+`@atomicStore(u64, &x, 1, .seq_cst)` then `@atomicLoad(u128, &y, .seq_cst)` can show store buffering,
+which the SC floors exclude
+([architecture-audit/2026-12-14-sc-load-128-lse2.md](architecture-audit/2026-12-14-sc-load-128-lse2.md),
+[upstream draft](upstream/sc-load-128-lse2.md)). The translator rejects that operation
+(`SEQ_CST_LOWERING`, `Dialect.scLoad16ViaLdp`): an `@atomicLoad` with `.seq_cst` on a 16-byte cell
+for an aarch64 CPU with `lse2`, or for an aarch64 profile without CPU features, whether or not a
+`seq_cst` store precedes it (conservative). `.acquire` and `.monotonic` 16-byte loads are accepted
+(`ldp` then `dmb ishld`, or `ldp`). The divergence stays declared: the lowering is unchanged, only
+no translation contains it.
+
+The second (`divergentHelpers`): with `outline_atomics` and without `lse` (aarch64-linux-gnu
 `generic+outline_atomics`), a 16-byte `cmpxchg` calls `__aarch64_cas16_*`, whose fallback returns
 an unpaired `ldaxp` when the comparison fails
 ([architecture-audit/2026-12-08-outline-cas16-torn-read.md](architecture-audit/2026-12-08-outline-cas16-torn-read.md),
@@ -490,12 +524,14 @@ cell for an aarch64 CPU with `outline_atomics` and without `lse` (`lse2` does no
 aarch64 profile without CPU features. The divergence stays declared: the lowering is unchanged,
 only no translation contains it. `tests/roadmap/aarch64-abi/test_outline_atomics.py` exports
 `outline_cas16.zig` (every `cmpxchg`, load, store and RMW on the 16-byte cells and 8-byte
-controls) with each recorded version at seven CPUs and checks that exactly those `cmpxchg`s are
-rejected; its designated mutants are in `outline_mutants.py`.
+controls) with each recorded version at eight CPUs and checks that exactly those `cmpxchg`s and the
+`seq_cst` loads of the first are rejected; its designated mutants are in `outline_mutants.py`.
 
 `tests/roadmap/aarch64-abi/test_lowering.py` checks the tokens the driver reads from LLVM
-assembly, that the recorded files pass, that each weakened row fails with its rule (an acquire or
-release dropped, `ldp` without `lse2`, a store-exclusive without its retry, …) and that the
+assembly, that the recorded files pass with exactly the declared divergences, that each weakened
+row fails with its rule (an acquire or release dropped, an RCpc or only trailing-fenced `seq_cst`
+read, a `seq_cst` write fenced only before, a `seq_cst` call of a helper that is not RCsc, `ldp`
+without `lse2`, a store-exclusive without its retry, a stale divergence, …) and that the
 designated mutants `lowering-*-unchecked` of the check are killed.
 
 ## Per-profile observations (every recorded Zig version, ReleaseSafe)

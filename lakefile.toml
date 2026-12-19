@@ -37,6 +37,7 @@ globs = [
   "ZigLean.Conc.Sched",
   "ZigLean.Conc.WeakCas",
   "ZigLean.Endian",
+  "ZigLean.EndianLemmas",
   "ZigLean.Env.Host",
   "ZigLean.External",
   "ZigLean.Float.Format",
@@ -52,12 +53,16 @@ globs = [
   "ZigLean.Mem.Repr",
   "ZigLean.Mem.Reuse",
   "ZigLean.Mem.Thread",
+  "ZigLean.Mem.Width",
+  "ZigLean.Os.ClockKind",
   "ZigLean.Os.Mmap",
   "ZigLean.Os.MmapRun",
   "ZigLean.Packed",
   "ZigLean.PackedLayout",
+  "ZigLean.PackedLemmas",
   "ZigLean.PackedRepr",
   "ZigLean.Range",
+  "ZigLean.ReprCast",
   "ZigLean.Sep.AllocSpec.Norm",
   "ZigLean.Sep.AllocSpec.Ops",
   "ZigLean.Sep.AllocSpec.Region",
@@ -111,8 +116,10 @@ globs = [
   "ZigLean.Sep.Heap",
   "ZigLean.Simp",
   "ZigLean.SimpAttr",
+  "ZigLean.TagTree",
   "ZigLean.Union",
   "ZigLean.Vec",
+  "ZigLean.VecMem",
 ]
 
 [[lean_lib]]
@@ -128,7 +135,7 @@ name = "Air2Lean"
 # one names the same `needs`, so both builds of it have one trace.
 [[lean_lib]]
 name = "Air2LeanEntry"
-roots = ["Air2Lean.Main", "Air2Lean.InvGenMain"]
+roots = ["Air2Lean.Main", "Air2Lean.InvGenMain", "Air2Lean.RuntimeRevision"]
 needs = ["Air2LeanRoot", "Air2LeanSources", "ZigLeanRoot", "ZigLeanSources"]
 
 [[input_file]]

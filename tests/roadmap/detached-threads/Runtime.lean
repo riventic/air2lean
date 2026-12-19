@@ -17,7 +17,9 @@ by kernel evaluation of `Sched.run` under concrete schedules, that the model rej
    Ending with an unjoined, undetached kid throws `.illegal`; detaching it instead is accepted.
 3. **One owner.** After `main` hands `A`'s handle to `B`, `B`'s join of `A` is accepted, a join
    of `A` by `main` (the old owner) throws `.illegal`, and `B` ending without consuming the
-   handle throws `.illegal`. Without the transfer, `B`'s join of `A` throws `.illegal`.
+   handle throws `.illegal`. Without the transfer, `B`'s join of `A` throws `.illegal`. A
+   transfer to a `B` that has already ended is not detected (`transfer_to_ended_undetected`, a
+   known limit).
 
 No `native_decide` is used.
 -/
@@ -159,6 +161,20 @@ def transferToHolder : ConcM Tgt Nat := do
   pure 0
 
 theorem transfer_obligation_illegal : run (pick []) transferToHolder = .illegal := by
+  decide +kernel
+
+/-- `main` joins `B` and only then hands it `A`'s handle. -/
+def transferToEnded : ConcM Tgt Nat := do
+  let a ← spawn .idle
+  let b ← spawn .idle
+  join b
+  mem (Thread.transferHandle a b)
+  pure 0
+
+/-- Known limit (C07, premise THR-10): the memory does not record which threads have ended, so a
+transfer to an ended thread is accepted, and `A`'s handle then has an owner that never consumes
+it; `main`'s end check no longer asks for it. -/
+theorem transfer_to_ended_undetected : run (pick []) transferToEnded = .ok := by
   decide +kernel
 
 end Detach.Runtime

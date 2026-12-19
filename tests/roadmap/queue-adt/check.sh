@@ -9,7 +9,7 @@
 # (QueueAdt/Clients.lean), pushAll with its exact step count under the capacity premise
 # (`pushAll_exact`, `pushAll_steps`, tight by `pushAll_not_within`), and for every implementation
 # with the declared counts of its pushes on every outcome, a full queue included (QueueAdt/Bounds.lean:
-# `pushAll_spec`, `pushAll_room`, tight by `pushAll_spec_not_within`); QueueAdt/Instances.lean
+# `pushAll_spec`, tight by `pushAll_spec_not_within`); QueueAdt/Instances.lean
 # instantiates them. The same proof text holds over every version's translation (0.17.1 in the
 # checkout, the others in a check tree each). Every theorem of the library depends on the standard
 # axioms only. Seeded mutants must fail their proofs (mutants.sh). Every Lean file is a module of
@@ -33,6 +33,9 @@ for version in "${versions[@]}"; do
 done
 # The retained translation is the fresh 0.17.1 one, byte for byte (Lake builds the retained file).
 cmp "$work/Gen-0.17.1.lean" "$here/QueueAdt/Gen.lean"
+# The generated loop invariant of the shifting array's pop (QueueAdt/Inv.lean), reproduced byte for
+# byte from the retained translation (scripts/invgen.py, its target for this fixture).
+AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/QueueAdt/Inv.lean"
 python3 -B scripts/fixtures.py build QueueAdt ZigLean.Sep.Full.Queue
 # The same proofs over the other versions' translations, in a check tree each (the tree clones
 # the checkout's build: only Gen and the proofs rebuild there). 0.15.2 and 0.14.1 read a slice's
@@ -48,8 +51,9 @@ done
 named=()
 for name in push_spec pop_spec count_spec ringQueue rotate_spec pushAll_exact pushAll_total \
     pushAll_steps pushAll_not_within ring_rotate ring_pushAll_exact ring_pushAll_not_within \
+    pushAll_exact_free pushAll_total_free pushAll_steps_free pushAll_not_within_free \
     Shift.push_spec Shift.pop_spec Shift.count_spec shiftQueue rotateShift_spec \
-    shift_rotateSteps shift_rotate pushAll_spec pushAll_room pushAll_spec_steps \
+    shift_rotateSteps shift_rotate pushAll_spec pushAll_spec_steps \
     pushAll_spec_not_within ring_pushAll_spec; do
   named+=(--declaration "QueueAdt.$name")
 done

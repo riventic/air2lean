@@ -25,8 +25,10 @@ def Color.toBits : Color → BitVec 2
   | .green => (1 : BitVec 2)
   | .blue => (2 : BitVec 2)
 
-def Color.ofInt? (v : Int) : Option Color :=
-  if v = 0 then Option.some .red else if v = 1 then Option.some .green else if v = 2 then Option.some .blue else Option.none
+def Color.tags : Zig.TagTree Color :=
+  (.node (.node .nil 0 .red .nil) 1 .green (.node .nil 2 .blue .nil))
+
+def Color.ofInt? (v : Int) : Option Color := Zig.TagTree.find? Color.tags v
 
 def Color.isNamed (_ : Color) : Bool := true
 
@@ -35,8 +37,8 @@ instance : Zig.Packed Color 2 where
   ofBits b := (Color.ofInt? (Zig.val false b)).getD default
   valid b := (Color.ofInt? (Zig.val false b)).isSome
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: slices.counter
   (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global),
   -- 1: a constant
@@ -52,11 +54,14 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   -- 6: the name of error.TooLong
   (Zig.Enc.encode (#v[84, 111, 111, 76, 111, 110, 103, 0] : Vector (BitVec 8) 8), 1, .constGlobal)]
 
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
+
 def Color.tagName (e : Color) : Zig.Result Zig.Slice :=
   match e with
-  | .red => pure ⟨⟨some 2, 0⟩, 3⟩
-  | .green => pure ⟨⟨some 3, 0⟩, 5⟩
-  | .blue => pure ⟨⟨some 4, 0⟩, 4⟩
+  | .red => pure ⟨⟨Option.some 2, 0⟩, 3⟩
+  | .green => pure ⟨⟨Option.some 3, 0⟩, 5⟩
+  | .blue => pure ⟨⟨Option.some 4, 0⟩, 4⟩
 
 def errorNameOf (e : Zig.ErrName) : Zig.Result Zig.Slice :=
   if e = "Empty" then pure ⟨⟨some 5, 0⟩, 5⟩ else
@@ -254,7 +259,7 @@ def copyWithin (p0 : Zig.Slice) (p1 : BitVec 64) (p2 : BitVec 64) (p3 : BitVec 6
             throw .panic)) : Zig.MM copyWithinLocals copyWithinExit) with
         | .br29 => (do
           let i34 ← pure i25.ptr
-          Zig.callM (Zig.memmove 4 4 4 i14.ptr i34 i14.len)
+          Zig.callM (Zig.checkCopyLen i14.len i25.len >>= fun _ => Zig.memmove 4 4 4 i14.ptr i34 i14.len)
           pure .ret)
         | e => pure e)
       | e => pure e)

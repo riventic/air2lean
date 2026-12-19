@@ -36,9 +36,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace ThreadLocals.Counters
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Threads/Disjoint.lean`).
-attribute [local irreducible] Proto.WP
-
 /-! ## Blocks -/
 
 /-- A `u32` block `b` at `p` (address `A`, kind `K`) that holds `v`, with its full extent. -/
@@ -262,14 +259,6 @@ theorem setTls_kidRec {m : Mem} {u v : ThreadId} {ids : Array (BlockId × BlockI
 theorem joinedB_of_threads {m m' : Mem} (h : m'.threads = m.threads) : joinedB m' = joinedB m := by
   funext v; unfold joinedB; rw [h]
 
-theorem mem_setTls_spawner {m : Mem} {u : ThreadId} {ids : Array (BlockId × BlockId)} {r : ThreadRec}
-    (hr : r ∈ (m.setTls u ids).threads) : ∃ r' ∈ m.threads, r'.spawner = r.spawner := by
-  obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hr
-  have hi' : i < m.threads.size := by simpa [Mem.setTls] using hi
-  refine ⟨m.threads[i], Array.getElem_mem hi', ?_⟩
-  simp only [Mem.setTls, Array.getElem_modify]
-  split <;> rfl
-
 /-! ## The worker -/
 
 /-- The initial bytes of `counter`. -/
@@ -467,7 +456,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
     · rw [ht₆', setTls_get_ne (Ne.symm hu0), ht₁]; exact hi.t0
     · refine joinedAll_of_main (fun r hr => ?_) hu
       rw [ht₆'] at hr
-      obtain ⟨r', hr', hsr⟩ := mem_setTls_spawner hr
+      obtain ⟨r', hr', hsr⟩ := Mem.setTls_spawner hr
       rw [ht₁] at hr'
       rw [← hsr]; exact spawner0 hi r' hr'
 where

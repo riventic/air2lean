@@ -53,7 +53,11 @@ class UniverseTests(unittest.TestCase):
         shipped, units = universe.universe()
         self.assertEqual(shipped, assumptions.shipped_modules())
         config = premises.load_config(ROOT / premises.CONFIG)
-        indexed = {f.rel for f in premises.theorem_files(premises.load_repository(ROOT, config))}
+        repo = premises.load_repository(ROOT, config)
+        indexed = {f.rel for f in premises.theorem_files(repo)}
+        for unit in units:
+            expected = {d.name for d in repo.files[unit.file].decls if d.name}
+            self.assertEqual(unit.names, tuple(sorted(expected)), unit.file)
         audited = {u.file for u in units} | {m.replace('.', '/') + '.lean' for m in shipped}
         self.assertEqual(indexed - audited, set())
         self.assertTrue({'tutorials/first-proof/Main.lean', 'tests/roadmap/vcs/Memory.lean',
@@ -644,6 +648,7 @@ class LakeKernelReplayTests(unittest.TestCase):
         self.lean_path = os.pathsep.join([str(base / 'root/.lake/build/lib/lean'), str(self.package / '.lake/build/lib/lean')])
         self.resolved = [*self.lean_path.split(os.pathsep), str(self.workspace / '.lake/build/lib/lean')]
         self.builds, self.needed, self.status, self.drop, self.foreign = [], [], {}, set(), {}
+        self.transcripts = {}
 
         def lake(command, cwd, **kwargs):
             if command[-3:] == ['env', 'printenv', 'LEAN_PATH']:
@@ -662,6 +667,8 @@ class LakeKernelReplayTests(unittest.TestCase):
                     continue
                 record = {'module': self.foreign.get(module, module), 'status': self.status.get(module, 'pass'),
                           'exit_code': 0 if self.status.get(module, 'pass') == 'pass' else 1, 'output': ''}
+                checked = assumptions.checked_modules(module, [Path(r) for r in self.resolved])
+                record['output'] = self.transcripts.get(module, ''.join(f'replaying {m}\n' for m in reversed(checked)))
                 lines.append(f'info: {path}:3:0: {assumptions.REPLAY_MARKER}{json.dumps(record)}')
             return subprocess.CompletedProcess(command, 0, '\n'.join(lines) + '\n', '')
 
@@ -709,6 +716,49 @@ class LakeKernelReplayTests(unittest.TestCase):
         self.assertFalse(set(self.builds[-1]) & set(first))  # another checker: other receipts
         self.replay(runtime='b' * 64)
         self.assertFalse(set(self.builds[-1]) & set(first))  # another runtime: other receipts
+
+    def test_only_a_verified_passing_prefix_covers_a_child(self):
+        built = self.root / '.lake/build/lib/lean'
+        for module in ('A/Sub', 'A/Sub/Deep', 'AB'):
+            for path in (built / (module + '.olean'), self.root / (module + '.lean')):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'')
+        requested = ['A.Sub.Deep', 'AB', 'A', 'A.Sub']
+        receipts = self.replay(requested)
+        self.assertEqual(len(self.builds[-1]), 2)
+        self.assertEqual(set(receipts), set(requested))
+        for module in requested:
+            self.assertEqual(receipts[module], dict(module=module, status='pass', output='', exit_code=0))
+        self.replay(['A.Sub.Deep', 'A.Sub'])
+        self.assertEqual(len(self.builds[-1]), 1)
+        self.assertNotIn('@air2lean/+A:olean', self.needed[-1])
+        self.status['A'] = 'fail'
+        self.status['A.Sub'] = 'fail'
+        receipts = self.replay(requested)
+        self.assertEqual({m: r['status'] for m, r in receipts.items()},
+                         {'A': 'fail', 'A.Sub': 'fail', 'A.Sub.Deep': 'pass', 'AB': 'pass'})
+
+    def test_coverage_is_bound_and_exact(self):
+        self.replay(['A'])
+        original = self.builds[-1]
+        for folder, suffix in [(self.root, '.lean'), (self.root / '.lake/build/lib/lean', '.olean')]:
+            (folder / 'A').mkdir()
+            (folder / 'A' / ('Child' + suffix)).write_bytes(b'')
+        self.replay(['A'])
+        self.assertNotEqual(original, self.builds[-1])
+        for names in [[], ['A'], ['A.Child'], ['A', 'A.Child', 'A.Child'], ['A', 'A.Child', 'AB']]:
+            with self.subTest(names=names), self.assertRaisesRegex(ValueError, 'coverage mismatch'):
+                self.transcripts['A'] = ''.join(f'replaying {m}\n' for m in names)
+                self.replay(['A', 'A.Child'])
+
+    def test_bad_receipt_fields_are_rejected(self):
+        good = dict(module='A', status='pass', exit_code=0, output='replaying A\n')
+        for change in [dict(exit_code=1), dict(exit_code=False), dict(status='fail'), dict(output=[]),
+                       dict(status='fail', exit_code=137), dict(extra=True), dict(output='replaying A')]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                assumptions.replay_receipt(json.dumps(good | change), 'A', ['A'])
+        with self.assertRaises(ValueError):
+            assumptions.replay_receipt('{"module":"B",' + json.dumps(good)[1:], 'A', ['A'])
 
     def test_only_on_lakes_exact_lookup_path(self):
         self.resolved[0] += '-other'

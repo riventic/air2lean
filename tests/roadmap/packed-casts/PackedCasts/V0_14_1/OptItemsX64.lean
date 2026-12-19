@@ -54,8 +54,10 @@ def E.toBits : E → BitVec 8
   | .b => (1 : BitVec 8)
   | .c => (2 : BitVec 8)
 
-def E.ofInt? (v : Int) : Option E :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else if v = 2 then Option.some .c else Option.none
+def E.tags : Zig.TagTree E :=
+  (.node (.node .nil 0 .a .nil) 1 .b (.node .nil 2 .c .nil))
+
+def E.ofInt? (v : Int) : Option E := Zig.TagTree.find? E.tags v
 
 def E.isNamed (_ : E) : Bool := true
 
@@ -172,7 +174,7 @@ inductive intToAutoExit where
 
 def intToAuto (p0 : BitVec 96) : Zig.Result (BitVec 16) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (BitVec 96) := Zig.intEncExt .little false 96; (letI : Zig.Enc (Vector (Option (S)) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.optionRepr ((inferInstance : Zig.Enc (S)))); Zig.reprCast (Vector (Option (S)) 2) (p0 : BitVec 96)))
+    let i1 ← (letI : Zig.Enc (BitVec 96) := Zig.intEncExt .little false 96; (letI : Zig.Enc (Vector (Option (S)) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.optionRepr (Zig.Enc.record 4 2 (fun (v : S) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : S)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.last 2 (inferInstance : Zig.Enc (BitVec 8)))))); Zig.reprCast (Vector (Option (S)) 2) (p0 : BitVec 96)))
     match ← ((do
       let i3 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
       let i4 ← pure ((i3).isSome)

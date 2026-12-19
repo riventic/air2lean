@@ -52,6 +52,20 @@ theorem ptrOperand_run (f : Func) (env : Env) (v : Val) :
       cases f.plainPtr t <;> cases ptrAlignOf f t <;> cases w <;>
         first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
+/-- A field pointer's base operand never panics. -/
+theorem fieldBaseOperand_run (f : Func) (env : Env) (v : Val) :
+    (fieldBaseOperand f env v).run = none ∨ ∃ r, (fieldBaseOperand f env v).run = some (.ok r) := by
+  simp only [fieldBaseOperand]
+  cases operandTy env v with
+  | none => exact .inl rfl
+  | some t =>
+    simp only
+    rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
+    · left; rw [h, stuck_bind]; rfl
+    · rw [h, pure_bind]
+      cases (f.plainPtr t || (bitPtr? f t).isSome) <;> cases ptrAlignOf f t <;> cases w <;>
+        first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+
 /-- A slice operand never panics. -/
 theorem sliceOperand_run (f : Func) (env : Env) (v : Val) :
     (sliceOperand f env v).run = none ∨ ∃ r, (sliceOperand f env v).run = some (.ok r) := by
@@ -81,8 +95,8 @@ theorem checkSentinelIndex_silent {n : Nat} (len i : BitVec n) :
   · exact Silent.pure _
   · exact Silent.illegal
 
-theorem checkCount_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkCount f t k) := by
-  unfold checkCount
+theorem checkBound_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkBound f t k) := by
+  unfold checkBound
   cases countOf? f t with
   | none => exact Silent.pure _
   | some ns =>
@@ -90,6 +104,12 @@ theorem checkCount_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkC
     split
     · exact checkSentinelIndex_silent _ _
     · exact checkIndex_silent _ _
+
+theorem checkCount_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkCount f t k) := by
+  unfold checkCount
+  split
+  · exact checkBound_silent f t k
+  · exact Silent.bind (checkBound_silent f t k) fun _ => Silent.lift (.inl rfl)
 
 /-- The base of an item pointer has no behaviour but an index past the count. -/
 theorem itemBase_silent (f : Func) (env : Env) (v : Val) (k : BitVec 64) :
@@ -135,7 +155,7 @@ theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op
     · exact Silent.lift (.inl rfl)
   case fieldPtr base idx =>
     simp only [evalMem]
-    refine Silent.bind (Silent.lift (ptrOperand_run f env base)) fun qa => ?_
+    refine Silent.bind (Silent.lift (fieldBaseOperand_run f env base)) fun qa => ?_
     split
     · exact Silent.bind (ptrProject_silent _ _) fun _ => Silent.pure _
     · exact Silent.lift (.inl rfl)
@@ -173,7 +193,9 @@ theorem load_set (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.P
   have hop : ptrOperand f (env.set x tx (.ptr q)) (.inst x) = pure (q, a) := by
     simp only [ptrOperand, operandTy, Env.set, ↓reduceIte, Option.map_some, hp, hax, operand]
     rfl
-  simp only [evalMem, hop]
+  have hb : (operandTy (env.set x tx (.ptr q)) (.inst x)).bind (bitAccess? f) = none := by
+    simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.bind_some, bitAccess?_plain hp]
+  simp only [evalMem, hb, hop]
   rfl
 
 /-- Forming the item pointer from `q` and loading through it, against the load from the item's

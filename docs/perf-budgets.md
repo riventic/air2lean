@@ -54,10 +54,12 @@ The proofs of the four 0.17.1 translations that differ from `Proofs/<Ex>/Gen.lea
 `layout`, `lists`, `sync`) are built only in a check tree, which `record` does not measure.
 
 The golden AIR is legacy schema 11 (no target profile), so the translation step does
-not depend on the host. `layout` is the exception: its goldens are per-version schema-12
-exports (the translator rejects integers with padding bits in memory under a profile that
-names no backend; docs/architecture-audit/enc-exactness.md), translated with their own
-profile, and so are the 0.17.1 exports. The proof phases build the committed `Proofs/<Ex>` modules
+not depend on the host. `layout` and `asm` are the exceptions. `layout`'s goldens are
+per-version schema-12 exports (the translator rejects integers with padding bits in memory under
+a profile that names no backend; docs/architecture-audit/enc-exactness.md), translated with
+their own profile, and so are the 0.17.1 exports. `asm`'s golden AIR is schema 12 with a fixed
+`stage2_llvm` profile (the translator accepts an asm instruction only for a backend shown to
+assemble it, `Air2Lean/AsmBackends.lean`). The proof phases build the committed `Proofs/<Ex>` modules
 (the reference-host 0.16.0 translation where it differs from the golden AIR). Those
 modules are proof workloads, not outputs of the measured translation.
 
@@ -408,8 +410,8 @@ with other jobs, so differences below about 20% are noise):
   the large `refine` chains (`handoff_completes` 3.4 s; the other theorems it named, `sig_body`,
   `fwait_spec`, `wus_spec` and `inv_finish`, went when both proofs moved to the full-state
   logic). `WaitGroup`'s proof is now split over `Proofs/Threadsync/WaitGroup/` (#640), whose
-  modules are in the `threadsync` workload's `proof_modules`; its heaviest steps, `wp_wgWait`
-  (`Wait.lean`) and `task_spec` (`Task.lean`), raise `maxHeartbeats`. Other
+  modules are in the `threadsync` workload's `proof_modules`; its heaviest steps, `task_wp` and
+  `wp_wgWait` (the walks of the code structure, `WaitGroup/Code.lean`), raise `maxHeartbeats`. Other
   `have _ : x = pure a := h` steps exist in `Proofs/Lists` and `ZigLean/Sep`; they are not
   hotspots.
 

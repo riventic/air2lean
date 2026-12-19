@@ -31,9 +31,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn SpawnFailure
 
 namespace SpawnFailure.Group
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Threads/Disjoint.lean`).
-attribute [local irreducible] Proto.WP
-
 theorem writeWorker_eq (x : Ptr) (v : BitVec 32) :
     writeWorker x v = Zig.store (α := BitVec 32) 4 x v := by
   unfold writeWorker

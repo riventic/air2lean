@@ -31,8 +31,10 @@ def Io_Threaded_Thread_Status__enum_1.toBits : Io_Threaded_Thread_Status__enum_1
   | .blocked_canceling => (5 : BitVec 3)
   | .blocked_alertable_canceling => (4 : BitVec 3)
 
-def Io_Threaded_Thread_Status__enum_1.ofInt? (v : Int) : Option Io_Threaded_Thread_Status__enum_1 :=
-  if v = 0 then Option.some .none else if v = 1 then Option.some .parked else if v = 3 then Option.some .blocked else if v = 2 then Option.some .blocked_alertable else if v = 6 then Option.some .canceling else if v = 7 then Option.some .canceled else if v = 5 then Option.some .blocked_canceling else if v = 4 then Option.some .blocked_alertable_canceling else Option.none
+def Io_Threaded_Thread_Status__enum_1.tags : Zig.TagTree Io_Threaded_Thread_Status__enum_1 :=
+  (.node (.node (.node (.node .nil 0 .none .nil) 1 .parked .nil) 2 .blocked_alertable (.node .nil 3 .blocked .nil)) 4 .blocked_alertable_canceling (.node (.node .nil 5 .blocked_canceling .nil) 6 .canceling (.node .nil 7 .canceled .nil)))
+
+def Io_Threaded_Thread_Status__enum_1.ofInt? (v : Int) : Option Io_Threaded_Thread_Status__enum_1 := Zig.TagTree.find? Io_Threaded_Thread_Status__enum_1.tags v
 
 def Io_Threaded_Thread_Status__enum_1.isNamed (_ : Io_Threaded_Thread_Status__enum_1) : Bool := true
 
@@ -53,7 +55,11 @@ def Io_Threaded_AwaitableId.toBits (e : Io_Threaded_AwaitableId) : BitVec 61 := 
 def Io_Threaded_AwaitableId.ofInt? (v : Int) : Option Io_Threaded_AwaitableId :=
   if 0 ≤ v ∧ v ≤ 2305843009213693951 then Option.some ⟨BitVec.ofInt 61 v⟩ else Option.none
 
-def Io_Threaded_AwaitableId.isNamed (e : Io_Threaded_AwaitableId) : Bool := e.bits == (0 : BitVec 61) || e.bits == (2305843009213693951 : BitVec 61)
+def Io_Threaded_AwaitableId.tags : Zig.TagTree Io_Threaded_AwaitableId :=
+  (.node (.node .nil 0 .null .nil) 2305843009213693951 .all_ones .nil)
+
+def Io_Threaded_AwaitableId.isNamed (e : Io_Threaded_AwaitableId) : Bool :=
+  (Zig.TagTree.find? Io_Threaded_AwaitableId.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed Io_Threaded_AwaitableId 61 where
   toBits := Io_Threaded_AwaitableId.toBits
@@ -86,8 +92,10 @@ def Io_Threaded_Future_Status__enum_1.toBits : Io_Threaded_Future_Status__enum_1
   | .pending_canceled => (3 : BitVec 2)
   | .done => (2 : BitVec 2)
 
-def Io_Threaded_Future_Status__enum_1.ofInt? (v : Int) : Option Io_Threaded_Future_Status__enum_1 :=
-  if v = 0 then Option.some .pending else if v = 1 then Option.some .pending_awaited else if v = 3 then Option.some .pending_canceled else if v = 2 then Option.some .done else Option.none
+def Io_Threaded_Future_Status__enum_1.tags : Zig.TagTree Io_Threaded_Future_Status__enum_1 :=
+  (.node (.node (.node .nil 0 .pending .nil) 1 .pending_awaited .nil) 2 .done (.node .nil 3 .pending_canceled .nil))
+
+def Io_Threaded_Future_Status__enum_1.ofInt? (v : Int) : Option Io_Threaded_Future_Status__enum_1 := Zig.TagTree.find? Io_Threaded_Future_Status__enum_1.tags v
 
 def Io_Threaded_Future_Status__enum_1.isNamed (_ : Io_Threaded_Future_Status__enum_1) : Bool := true
 
@@ -108,7 +116,11 @@ def Io_Threaded_Thread_PackedPtr.toBits (e : Io_Threaded_Thread_PackedPtr) : Bit
 def Io_Threaded_Thread_PackedPtr.ofInt? (v : Int) : Option Io_Threaded_Thread_PackedPtr :=
   if 0 ≤ v ∧ v ≤ 4611686018427387903 then Option.some ⟨BitVec.ofInt 62 v⟩ else Option.none
 
-def Io_Threaded_Thread_PackedPtr.isNamed (e : Io_Threaded_Thread_PackedPtr) : Bool := e.bits == (0 : BitVec 62) || e.bits == (4611686018427387903 : BitVec 62)
+def Io_Threaded_Thread_PackedPtr.tags : Zig.TagTree Io_Threaded_Thread_PackedPtr :=
+  (.node (.node .nil 0 .null .nil) 4611686018427387903 .all_ones .nil)
+
+def Io_Threaded_Thread_PackedPtr.isNamed (e : Io_Threaded_Thread_PackedPtr) : Bool :=
+  (Zig.TagTree.find? Io_Threaded_Thread_PackedPtr.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed Io_Threaded_Thread_PackedPtr 62 where
   toBits := Io_Threaded_Thread_PackedPtr.toBits
@@ -133,8 +145,8 @@ structure Thread_SpawnConfig where
   allocator : Option (Zig.Allocator)
   deriving Repr, Inhabited, DecidableEq
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: concurrency.w32
   (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global),
   -- 1: concurrency.w64
@@ -143,6 +155,9 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   (Zig.Enc.encode ((0 : BitVec 16) : BitVec 16), 2, .global),
   -- 3: concurrency.wi
   (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The spawn targets of the program; fields are captured by value. -/
 inductive Tgt where

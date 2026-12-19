@@ -1333,20 +1333,20 @@ whole fraction of its cell (`ZigLean/Sep/Full/Claims.lean`), and **the authorita
 cell** (`ac`, §Authoritative counters: credits, step receipts, stack tokens, plain-mode facts;
 non-mintable, `MemAuth`), and **the read shares** of heap cells by location (`share`, §Read
 shares: a location with a share is no resource's exclusive cell; `Holds` matches the cell a share
-reads against the memory), and **the device cell** (`dev`, §Device state: the exclusive fragment
-`devOwn D` of the memory's device state, `MemAuth.dev`). -/
+reads against the memory), and **the environment cell** (`env`, §Environment fragments: one
+exclusive fragment per environment component, `devOwn`, `hostOwn`, `clockOwn`; `MemAuth.env`). -/
 @[ext] structure Ghost where
   led : Nat → GCell
   extent : BlockId → ECell
   cl : BlockId → Nat → ECell
   ac : KCell
   share : Loc → SCell
-  dev : DCell
+  env : EnvCell
 
 namespace Ghost
 
 def unit : Ghost := ⟨fun _ => GCell.unit, fun _ => ECell.unit, fun _ _ => ECell.unit, ACell.unit,
-  fun _ => SCell.zero, DCell.unit⟩
+  fun _ => SCell.zero, EnvCell.unit⟩
 
 @[simp] theorem unit_led (γ : Nat) : unit.led γ = GCell.unit := rfl
 
@@ -1356,7 +1356,7 @@ def unit : Ghost := ⟨fun _ => GCell.unit, fun _ => ECell.unit, fun _ _ => ECel
 
 def add (g₁ g₂ : Ghost) : Ghost := ⟨fun γ => (g₁.led γ).add (g₂.led γ), fun b => (g₁.extent b).add (g₂.extent b),
   fun b x => (g₁.cl b x).add (g₂.cl b x), g₁.ac.add g₂.ac, fun l => (g₁.share l).add (g₂.share l),
-  fun D => g₁.dev D + g₂.dev D⟩
+  fun f => g₁.env f + g₂.env f⟩
 
 /-- The ledger statuses of `g`: ledger `γ`'s authority is at epoch `e` with parent tag `p`. -/
 def ls (g : Ghost) : LStat := fun γ e p => ∃ M, 0 < (g.led γ).auth (e, M, p)
@@ -1557,27 +1557,27 @@ theorem Ghost.CValid.congr {g g' : Ghost} (hcl : g'.cl = g.cl) (hls : g'.ls = g.
 
 @[simp] theorem Ghost.unit_ac : Ghost.unit.ac = ACell.unit := rfl
 
-@[simp] theorem Ghost.add_dev (a b : Ghost) (D : DevState) : (a.add b).dev D = a.dev D + b.dev D :=
+@[simp] theorem Ghost.add_env (a b : Ghost) (f : EnvFrag) : (a.add b).env f = a.env f + b.env f :=
   rfl
 
-/-- The device cell of a sum, unapplied: `simp` normalizes `MemAuth m _ (g.add gF).dev` with it,
-as `Ghost.add_ac` does the counter cell. -/
-@[simp] theorem Ghost.add_dev_fun (a b : Ghost) : (a.add b).dev = fun D => a.dev D + b.dev D :=
+/-- The environment cell of a sum, unapplied: `simp` normalizes `MemAuth m _ (g.add gF).env`
+with it, as `Ghost.add_ac` does the counter cell. -/
+@[simp] theorem Ghost.add_env_fun (a b : Ghost) : (a.add b).env = fun f => a.env f + b.env f :=
   rfl
 
-@[simp] theorem Ghost.unit_dev : Ghost.unit.dev = DCell.unit := rfl
+@[simp] theorem Ghost.unit_env : Ghost.unit.env = EnvCell.unit := rfl
 
 /-- The ghost states of a resource and its frame compose, their extent claims are true, they
 claim no byte of a block `m` has not created, and `m` authorizes their counter cell and their
-device cell (`MemAuth`: the stack tokens, the step meter, the plain-mode facts, the device
-state). -/
+environment cell (`MemAuth`: the stack tokens, the step meter, the plain-mode facts, the
+environment fragments). -/
 def GOk (m : Mem) (g gF : Ghost) : Prop :=
   Ghost.Ok g gF ∧ ExtTrue m (g.add gF) ∧ ClFresh m (g.add gF) ∧
-    MemAuth m (g.add gF).ac (g.add gF).dev
+    MemAuth m (g.add gF).ac (g.add gF).env
 
-/-- `MemAuth` reads a ghost state only through its counter cell and its device cell. -/
-theorem MemAuth.congrGh {m : Mem} {g g' : Ghost} (ha : g'.ac = g.ac) (hd : g'.dev = g.dev)
-    (h : MemAuth m g.ac g.dev) : MemAuth m g'.ac g'.dev := by
+/-- `MemAuth` reads a ghost state only through its counter cell and its environment cell. -/
+theorem MemAuth.congrGh {m : Mem} {g g' : Ghost} (ha : g'.ac = g.ac) (hd : g'.env = g.env)
+    (h : MemAuth m g.ac g.env) : MemAuth m g'.ac g'.env := by
   rw [ha, hd]; exact h
 
 theorem GOk.assoc {m : Mem} {a b c : Ghost} : GOk m (a.add b) c ↔ GOk m a (b.add c) := by
@@ -1605,24 +1605,24 @@ theorem GOk.mono {m : Mem} {a b c : Ghost} (h : GOk m (a.add b) c) (hb : b.Affin
   have h3 := h.2.2.1; rw [e] at h3
   have h4 := h.2.2.2; rw [e] at h4
   exact ⟨ExtTrue.of_add this, ClFresh.of_add h3,
-    (MemAuth.drop h4 hb.1).dropDev fun D => by simp only [Ghost.add_dev]; omega⟩
+    (MemAuth.drop h4 hb.1).dropEnv fun f => by simp only [Ghost.add_env]; omega⟩
 
 theorem GOk.keep {m m' : Mem} {g gF : Ghost} (h : GOk m g gF) (hk : KeepsExt m m')
     (hs : m.blocks.size ≤ m'.blocks.size) (hm : MemAuth.Keep m m') : GOk m' g gF :=
   ⟨h.1, h.2.1.keep hk, h.2.2.1.mono hs, h.2.2.2.keep hm⟩
 
 /-- A memory with the same blocks, stack states, address space, step count, current thread and
-device state (another footprint, clock, thread record, placement proposal...). -/
+environment (another footprint, clock, thread record, placement proposal...). -/
 theorem GOk.of_blocks {m m' : Mem} {g gF : Ghost} (h : GOk m g gF) (hb : m'.blocks = m.blocks)
     (hst : m'.stacks = m.stacks) (hl : m'.place.addrLimit = m.place.addrLimit)
     (ht : m'.ticks = m.ticks) (hc : m'.current = m.current := by first | rfl | assumption | simp)
-    (hd : m'.dev = m.dev := by first | rfl | assumption | simp) : GOk m' g gF :=
+    (hd : m'.env = m.env := by first | rfl | assumption | simp) : GOk m' g gF :=
   h.keep (KeepsExt.of_blocks hb) (by rw [hb]; exact Nat.le_refl _)
     (MemAuth.Keep.of_blocks hb hst hl ht hc hd)
 
 /-- A ghost state without extent claims composes in every memory where it composes in one. -/
 theorem GOk.of_unit {m : Mem} {gF : Ghost} (h : GOk m Ghost.unit gF) (m' : Mem)
-    (hF : ExtTrue m' gF) (hC : ClFresh m' gF) (hM : MemAuth m' gF.ac gF.dev) :
+    (hF : ExtTrue m' gF) (hC : ClFresh m' gF) (hM : MemAuth m' gF.ac gF.env) :
     GOk m' Ghost.unit gF :=
   ⟨h.1, by simpa using hF, by simpa using hC, by simpa using hM⟩
 
@@ -2140,7 +2140,7 @@ def Ghost.atExt (b : BlockId) (c : ECell) : Ghost :=
 
 @[simp] theorem Ghost.atExt_ac (b : BlockId) (c : ECell) : (Ghost.atExt b c).ac = ACell.unit := rfl
 
-@[simp] theorem Ghost.atExt_dev (b : BlockId) (c : ECell) : (Ghost.atExt b c).dev = DCell.unit := rfl
+@[simp] theorem Ghost.atExt_env (b : BlockId) (c : ECell) : (Ghost.atExt b c).env = EnvCell.unit := rfl
 
 theorem Ghost.atExt_add (b : BlockId) (c c' : ECell) :
     (Ghost.atExt b c).add (Ghost.atExt b c') = Ghost.atExt b (c.add c') := by
@@ -2177,13 +2177,13 @@ def brcpt (b : BlockId) (q : Frac) (k γ e : Nat) : FAssn := fun r =>
 def Ghost.exts (E : BlockId → Option (Nat × BlockKind)) : Ghost :=
   ⟨fun _ => GCell.unit, fun b => match E b with
     | some (S, K) => ECell.auth1 S K Frac.one
-    | none => ECell.unit, fun _ _ => ECell.unit, ACell.unit, fun _ => SCell.zero, DCell.unit⟩
+    | none => ECell.unit, fun _ _ => ECell.unit, ACell.unit, fun _ => SCell.zero, EnvCell.unit⟩
 
 @[simp] theorem Ghost.exts_ac (E : BlockId → Option (Nat × BlockKind)) :
     (Ghost.exts E).ac = ACell.unit := rfl
 
-@[simp] theorem Ghost.exts_dev (E : BlockId → Option (Nat × BlockKind)) :
-    (Ghost.exts E).dev = DCell.unit := rfl
+@[simp] theorem Ghost.exts_env (E : BlockId → Option (Nat × BlockKind)) :
+    (Ghost.exts E).env = EnvCell.unit := rfl
 
 @[simp] theorem Ghost.exts_cl (E : BlockId → Option (Nat × BlockKind)) :
     (Ghost.exts E).cl = fun _ _ => ECell.unit := rfl

@@ -1,8 +1,7 @@
-import Proofs.Handoff.Ops
+import Proofs.Handoff.ThreadCode
 import Proofs.Threadsync.Cond
 import Proofs.Threadsync.Event
 import ZigLean.Conc.RunResult
-import ZigLean.Sep.Full.AutoWP
 
 /-!
 # `threadsync.handoff` over all schedules
@@ -15,233 +14,182 @@ result is 7 under every schedule (`handoff_spec`), and no schedule gives an erro
 no data race, no deadlock at a futex, no `unreachable`.
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`) and uses only
-the contracts of the sync objects (`MutexImpl`, `CondImpl`, `EventImpl`): this program's
-`Thread.Mutex`, `Thread.Condition` and `Thread.ResetEvent` are `Threadsync.threadMutex`,
-`Threadsync.threadCond` and `Threadsync.resetEvent`. The protocol and its steps are once for every
-version (`Proofs/Handoff/`, the same as `Proofs/Sync/Handoff.lean`'s); this file gives the `Box`'s
-layout (`lo`: no `io`, the mutex at 0, the condition's state and epoch at 4 and 8, the event at
-12, `v` at 16, `ready` at 20) and walks `main` and the producer of the generated code.
+the contracts of the sync objects (`MutexImpl`, `CondImpl`, `EventImpl`). It is stated once, over
+the `std.Thread` hand-off's code structure `ThreadHandoffCode` (`Proofs/Handoff/ThreadCode.lean`:
+the walks of `main` and the producer and the results, for every translation and every
+implementation of the three contracts; the protocol and its steps are `Proofs/Handoff/`, once for
+every version). This file has no walk: it gives the two programs' generated code as instances
+(`code`, `allCode`: this translation's names, its code equations, and its `Thread.Mutex`,
+`Thread.Condition` and `Thread.ResetEvent` as `Threadsync.threadMutex`, `Threadsync.threadCond` and
+`Threadsync.resetEvent`), and the theorems are the structure's results at them. The golden cases'
+instances are in `Proofs/Threadsync/HandoffCases.lean`.
 
 `handoffAll` is the same hand-off with a producer (`producerAll`) that calls
-`Thread.Condition.broadcast` in place of `signal`: its walk takes the contract's broadcast
-(`Handoff.wp_broadcast`, from `CondImpl.broadcast_wp`), and the results are `handoffAll_spec` and
-`handoffAll_safe`. The program has one waiter, `main`.
+`Thread.Condition.broadcast` in place of `signal`: its wake-up is the contract's broadcast
+(`Handoff.wp_broadcast`, from `CondImpl.broadcast_wp`). The program has one waiter, `main`.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Handoff Threadsync
 
 namespace Threadsync.HO
 
+-- BEGIN case instances
+
 -- `main`'s condition and event waits reach the translated `std.time.Timer` (OSK-01): the results
 -- hold for every OS environment.
 variable [Zig.Os.HasEnv]
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
+/-- The `Box`'s start value, which `main` stores (the mutex's word is the OS's, `mutexOf`). -/
+abbrev box0 : Box :=
+  { m := mutexOf 0,
+    c := { impl := { state := { raw := 0 }, epoch := { raw := 0 } } },
+    ready := false,
+    done := { impl := { state := { raw := 0 } } },
+    v := 0 }
 
-/-- The `Box`'s layout (module doc); the mutex's contended value is the OS's (`mutexC`). -/
-def lo : Layout where
-  size := 24
-  align := 4
-  io := 0
-  mo := 0
-  so := 4
-  vo := 12
-  xo := 16
-  ro := 20
-  c := mutexC
-  c_ok := by decide
-  ok := by decide
-  fits := by decide
-
-/-- The producer's argument (`producer` of `handoff`, `producerAll` of `handoffAll`). -/
-def prodOf : Tgt → Option Ptr
-  | .producer p => some p
-  | .producerAll p => some p
-  | _ => none
-
-/-! ## The producer -/
-
-theorem producer_spec (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
-    (hi : (proto lo prodOf).inv (upd G 1 (gO rp { ph := .lk })) m) (_hc : m.current = 1) :
-    (proto lo prodOf).WP 1 (producer bPtr) (fun _ G' m' _ => m'.current = 1 ∧
-      (proto lo prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
-  unfold producer
-  -- `lock`, `v = 7` and `ready = true` (the lock holder's step, `FLock.Fits.wp_hold`, to the
-  -- producer's next place), `unlock`, `signal`, `set`
-  fsym [WP.liftMem_pure (projI (Lo := lo) (prodOf := prodOf) _ _) rfl,
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_tick_plain,
-    wp_lockP (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩ hp,
-    wp_unlockP (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩,
-    wp_signal (Lo := lo) (prodOf := prodOf) threadCond rfl ⟨⟩ hp,
-    wp_set (Lo := lo) (prodOf := prodOf) resetEvent rfl ⟨⟩ hp,
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_hold (g' := fun r => gH rp r { ph := .v7 }),
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_hold (g' := fun r => gH rp r { ph := .rdy }),
-    U_storeHeld (Lo := lo), vOf, Ph.hasV, Ph.hasR]
-
-/-- `handoffAll`'s producer: as `producer_spec`, with the condition's `broadcast`
-(`Handoff.wp_broadcast`: the contract's `CondImpl.broadcast_wp`) in place of `signal`. -/
-theorem producerAll_spec (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
-    (hi : (proto lo prodOf).inv (upd G 1 (gO rp { ph := .lk })) m) (_hc : m.current = 1) :
-    (proto lo prodOf).WP 1 (producerAll bPtr) (fun _ G' m' _ => m'.current = 1 ∧
-      (proto lo prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
-  unfold producerAll
-  -- `lock`, `v = 7` and `ready = true`, `unlock`, `broadcast`, `set`
-  fsym [WP.liftMem_pure (projI (Lo := lo) (prodOf := prodOf) _ _) rfl,
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_tick_plain,
-    wp_lockP (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩ hp,
-    wp_unlockP (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩,
-    wp_broadcast (Lo := lo) (prodOf := prodOf) threadCond rfl ⟨⟩ hp,
-    wp_set (Lo := lo) (prodOf := prodOf) resetEvent rfl ⟨⟩ hp,
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_hold (g' := fun r => gH rp r { ph := .v7 }),
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_hold (g' := fun r => gH rp r { ph := .rdy }),
-    U_storeHeld (Lo := lo), vOf, Ph.hasV, Ph.hasR]
+/-! The code equations, stated before the instances (as fields, their `rfl`s ran past the
+heartbeat limit): `dispatch`'s with the producer abstracted, `main`'s with its two matches as the
+named `kH`/`finH` (`kA`/`finA`). -/
 
 omit [Zig.Os.HasEnv] in
-theorem discard_eq (x : ConcM Tgt Unit) : discard x = (fun _ => ()) <$> x := rfl
-
-omit [Zig.Os.HasEnv] in
-theorem dispatch_producer (p : Ptr) : dispatch (Tgt.producer p) = (fun _ => ()) <$> producer p := by
-  rw [show dispatch (Tgt.producer p) = discard (producer p) from rfl]; exact discard_eq _
+theorem dispatch_producer (p : Ptr) : dispatch (Tgt.producer p) = (fun _ => ()) <$> producer p :=
+  (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (producer p)
 
 omit [Zig.Os.HasEnv] in
 theorem dispatch_producerAll (p : Ptr) :
-    dispatch (Tgt.producerAll p) = (fun _ => ()) <$> producerAll p := by
-  rw [show dispatch (Tgt.producerAll p) = discard (producerAll p) from rfl]; exact discard_eq _
+    dispatch (Tgt.producerAll p) = (fun _ => ()) <$> producerAll p :=
+  (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (producerAll p)
 
-/-- The producer: its code, then its end. -/
-theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto lo prodOf).init tgt g) (u : ThreadId)
-    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g)
-    (hi : (proto lo prodOf).inv G m) :
-    (proto lo prodOf).WP u (dispatch tgt) ((proto lo prodOf).QKid u) G { m with current := u } d := by
-  cases tgt with
-  | producer p =>
-    obtain ⟨hp, rp, hpP, rfl⟩ := hg
-    obtain rfl : p = bPtr := Option.some.inj hp
-    have hu1 : u = 1 := by
-      obtain ⟨rX, -, hU⟩ := id hi
-      exact hU.shape.one (u := u) (by show (G u).2.ph.isProd = true; rw [hgu]; rfl)
-    subst hu1
-    rw [dispatch_producer]
-    refine WP.map (WP.mono ?_ (producer_spec G _ d (Res.plain_of hpP)
-      (by rw [show gO rp { ph := .lk } = G 1 from hgu.symm, upd_same]
-          exact inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
-    rintro _ G' m' _ ⟨-, hi'⟩
-    exact qkid hi'
-  | producerAll p =>
-    obtain ⟨hp, rp, hpP, rfl⟩ := hg
-    obtain rfl : p = bPtr := Option.some.inj hp
-    have hu1 : u = 1 := by
-      obtain ⟨rX, -, hU⟩ := id hi
-      exact hU.shape.one (u := u) (by show (G u).2.ph.isProd = true; rw [hgu]; rfl)
-    subst hu1
-    rw [dispatch_producerAll]
-    refine WP.map (WP.mono ?_ (producerAll_spec G _ d (Res.plain_of hpP)
-      (by rw [show gO rp { ph := .lk } = G 1 from hgu.symm, upd_same]
-          exact inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
-    rintro _ G' m' _ ⟨-, hi'⟩
-    exact qkid hi'
-  | work p => exact absurd hg.1 (by simp [prodOf])
-  | task p => exact absurd hg.1 (by simp [prodOf])
+/-- `handoff`'s match after its loop: at the loop's end, the tail. -/
+def kH (p : Ptr) (tid : ThreadId) : handoffExit → CM Tgt handoffLocals handoffExit
+  | .br11 => ThreadHandoffCode.tailOf threadMutex.unlock resetEvent.wait .ret p tid
+  | e => pure e
 
-/-! ## `main` -/
+/-- `handoff`'s match on its exit. -/
+def finH : handoffExit → ConcM Tgt (Except ErrName (BitVec 32))
+  | .ret v => pure v
+  | _ => throw .panic
 
-/-- The `ready` loop's invariant, for the locals `S` of either `main` (`handoff`, `handoffAll`):
-`main` holds the mutex at `run`. -/
-def inv12 (rM : Res) {S : Type} (_ : S) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  m.current = 0 ∧ ∃ rL, (proto lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m
+theorem handoff_eq : handoff = ThreadHandoffCode.mainOf Tgt.producer box0 threadMutex.lock
+    handoff.loop12 handoff.again12 handoffExit.ret kH finH
+    (fun p => { (default : handoffLocals) with b := p }) (fun s => s.b) := by
+  simp only [handoff, ThreadHandoffCode.mainOf, pure_bind]
+  rfl
 
-/-- The `ready` loop ends (at its exit `e`): `main` read `ready = true`. -/
-def post12 (rM : Res) {X S : Type} (e : X) (r : X × S) (G : ThreadId → Gh) (m : Mem) (_ : Nat) :
-    Prop :=
-  r.1 = e ∧ m.current = 0 ∧ ∃ rL, (proto lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m ∧
-    (G 1).2.ph.hasR = true
+/-- `handoffAll`'s match after its loop: at the loop's end, the tail. -/
+def kA (p : Ptr) (tid : ThreadId) : handoffAllExit → CM Tgt handoffAllLocals handoffAllExit
+  | .br11 => ThreadHandoffCode.tailOf threadMutex.unlock resetEvent.wait .ret p tid
+  | e => pure e
 
-theorem loop12_body (rM : Res) (hpl : rM.Plain) (s : handoffLocals) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (h : inv12 rM s G m d) :
-    (proto lo prodOf).WP 0 ((handoff.loop12 bPtr).run s) (fun r G' m' d' =>
-      if handoff.again12 r.1 then inv12 rM r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : handoffLocals) => 0) s)
-      else post12 rM handoffExit.br11 r G' m' d') G m d := by
-  obtain ⟨hc, rL, hi⟩ := h
-  unfold handoff.loop12
-  -- `ready`: the lock holder's step at `main`'s place (`FLock.Fits.wp_hold`); `false`: the
-  -- condition wait
-  fsym [WP.liftMem_pure (projI (Lo := lo) (prodOf := prodOf) _ _) rfl,
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_tick_plain,
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_hold (g' := fun r => gH rM r { ph := .run }),
-    U_holdStep (Lo := lo), wp_cwait (Lo := lo) (prodOf := prodOf) threadCond rfl rfl rfl ⟨⟩ hpl,
-    handoff.again12]
+/-- `handoffAll`'s match on its exit. -/
+def finA : handoffAllExit → ConcM Tgt (Except ErrName (BitVec 32))
+  | .ret v => pure v
+  | _ => throw .panic
 
-theorem main_spec (σ : Placement) (d : Nat) :
-    (proto lo prodOf).WP 0 handoff QM G0 { mem0 σ with current := 0 } d := by
-  have := FOwned.start0_facts (σ := σ) (m := mem0 σ) rfl
-  unfold handoff
-  -- the `Box` (block 0, a stack block in the plain mode, which `main` keeps) and its store; the
-  -- protocol's start with `main`'s part `rM` (`inv_of_box`) and the spawn; `lock`, the `ready`
-  -- loop, `v` (the lock holder's step, `FLock.Fits.wp_hold`: the producer stored 7, `vOf_ready`),
-  -- `unlock`, the event wait, the join of the producer, the free of the `Box`
-  fsym [inv_of_box (Lo := lo) (prodOf := prodOf), inv_spawn (Lo := lo) (prodOf := prodOf),
-    WP.liftMem_pure (projI (Lo := lo) (prodOf := prodOf) _ _) rfl,
-    wp_lockM (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩ _,
-    WP.loop _ _ (inv12 _) (fun _ => 0) (post12 _ handoffExit.br11) (loop12_body _ _),
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_hold (g' := (fun rM r => gH rM r { ph := .run }) _),
-    U_holdStep (Lo := lo), vOf_ready,
-    wp_unlockM (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩,
-    wp_ewait (Lo := lo) (prodOf := prodOf) resetEvent rfl ⟨⟩ _,
-    wp_join (Lo := lo) (prodOf := prodOf), Mem.Freeable.of_clocksLe,
-    joinedAll_of_threads]
+theorem handoffAll_eq : handoffAll = ThreadHandoffCode.mainOf Tgt.producerAll box0
+    threadMutex.lock handoffAll.loop12 handoffAll.again12 handoffAllExit.ret kA finA
+    (fun p => { (default : handoffAllLocals) with b := p }) (fun s => s.b) := by
+  simp only [handoffAll, ThreadHandoffCode.mainOf, pure_bind]
+  rfl
 
-/-! ## `handoffAll`'s `main`
+/-- The `handoff` producer wakes `main` with the condition's `signal`. -/
+def code : ThreadHandoffCode Tgt where
+  M := threadMutex
+  C := threadCond
+  Ev := resetEvent
+  c_ok := by decide
+  hC := rfl
+  μB := Box
+  zB := box0
+  zB_bytes := by decide +kernel
+  sw := Tgt.producer
+  prodOf
+    | .producer p => some p
+    | _ => none
+  σp := producerLocals
+  Ep := producerExit
+  pret := .ret
+  pfin
+    | .ret => pure ()
+  wake := threadCond.signal
+  hwake := .inl rfl
+  producer := producer
+  producer_eq _ := by simp only [producer, ThreadHandoffCode.producerOf, pure_bind]; rfl
+  dispatch := dispatch
+  dispatch_eq tgt p h := by cases tgt <;> cases h; exact dispatch_producer _
+  σ := handoffLocals
+  init p := { (default : handoffLocals) with b := p }
+  bOf s := s.b
+  E := handoffExit
+  ret := .ret
+  stop := .br11
+  rep := .rep12
+  again := handoff.again12
+  body := handoff.loop12
+  body_eq _ := by
+    simp only [handoff.loop12, ThreadHandoffCode.bodyOf, bind_assoc, pure_bind, Norm.ite_bind]
+    rfl
+  k := kH
+  fin := finH
+  main := handoff
+  main_eq := handoff_eq
 
-The same walk over `handoffAll`'s generated code, with the same loop invariant (`inv12`,
-`post12`): it spawns `producerAll`. -/
-
-theorem loopA12_body (rM : Res) (hpl : rM.Plain) (s : handoffAllLocals) (G : ThreadId → Gh)
-    (m : Mem) (d : Nat) (h : inv12 rM s G m d) :
-    (proto lo prodOf).WP 0 ((handoffAll.loop12 bPtr).run s) (fun r G' m' d' =>
-      if handoffAll.again12 r.1 then inv12 rM r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : handoffAllLocals) => 0) s)
-      else post12 rM handoffAllExit.br11 r G' m' d') G m d := by
-  obtain ⟨hc, rL, hi⟩ := h
-  unfold handoffAll.loop12
-  fsym [WP.liftMem_pure (projI (Lo := lo) (prodOf := prodOf) _ _) rfl,
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_tick_plain,
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_hold (g' := fun r => gH rM r { ph := .run }),
-    U_holdStep (Lo := lo), wp_cwait (Lo := lo) (prodOf := prodOf) threadCond rfl rfl rfl ⟨⟩ hpl,
-    handoffAll.again12]
-
-theorem mainAll_spec (σ : Placement) (d : Nat) :
-    (proto lo prodOf).WP 0 handoffAll QM G0 { mem0 σ with current := 0 } d := by
-  have := FOwned.start0_facts (σ := σ) (m := mem0 σ) rfl
-  unfold handoffAll
-  fsym [inv_of_box (Lo := lo) (prodOf := prodOf), inv_spawn (Lo := lo) (prodOf := prodOf),
-    WP.liftMem_pure (projI (Lo := lo) (prodOf := prodOf) _ _) rfl,
-    wp_lockM (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩ _,
-    WP.loop _ _ (inv12 _) (fun _ => 0) (post12 _ handoffAllExit.br11) (loopA12_body _ _),
-    (fitsL (Lo := lo) (prodOf := prodOf)).wp_hold (g' := (fun rM r => gH rM r { ph := .run }) _),
-    U_holdStep (Lo := lo), vOf_ready,
-    wp_unlockM (Lo := lo) (prodOf := prodOf) threadMutex rfl rfl ⟨⟩,
-    wp_ewait (Lo := lo) (prodOf := prodOf) resetEvent rfl ⟨⟩ _,
-    wp_join (Lo := lo) (prodOf := prodOf), Mem.Freeable.of_clocksLe,
-    joinedAll_of_threads]
+/-- The `handoffAll` producer wakes `main` with the condition's `broadcast`. -/
+def allCode : ThreadHandoffCode Tgt where
+  M := threadMutex
+  C := threadCond
+  Ev := resetEvent
+  c_ok := by decide
+  hC := rfl
+  μB := Box
+  zB := box0
+  zB_bytes := by decide +kernel
+  sw := Tgt.producerAll
+  prodOf
+    | .producerAll p => some p
+    | _ => none
+  σp := producerAllLocals
+  Ep := producerAllExit
+  pret := .ret
+  pfin
+    | .ret => pure ()
+  wake := threadCond.broadcast
+  hwake := .inr rfl
+  producer := producerAll
+  producer_eq _ := by simp only [producerAll, ThreadHandoffCode.producerOf, pure_bind]; rfl
+  dispatch := dispatch
+  dispatch_eq tgt p h := by cases tgt <;> cases h; exact dispatch_producerAll _
+  σ := handoffAllLocals
+  init p := { (default : handoffAllLocals) with b := p }
+  bOf s := s.b
+  E := handoffAllExit
+  ret := .ret
+  stop := .br11
+  rep := .rep12
+  again := handoffAll.again12
+  body := handoffAll.loop12
+  body_eq _ := by
+    simp only [handoffAll.loop12, ThreadHandoffCode.bodyOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  k := kA
+  fin := finA
+  main := handoffAll
+  main_eq := handoffAll_eq
 
 /-! ## The results -/
 
 /-- **`threadsync.handoff` gives 7 under every schedule** (every oracle `o`, every `fuel`). -/
 theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o handoff (mem0 σ)).run = some (.ok (v, m))) :
-    v = .ok 7 := by
-  obtain ⟨_, _, hv, -⟩ := (proto lo prodOf).run_sound env (Proto.of_available henv) dispatch G0
-    dispatch_spec (fun _ _ _ _ _ hq => hq.2) rfl (main_spec σ) h
-  exact hv
+    v = .ok 7 :=
+  code.run_spec env henv h
 
 /-- **No run of `threadsync.handoff` gives an error**: no data race, no deadlock at a futex, no
 panic, under every schedule. -/
 theorem handoff_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o handoff (mem0 σ)).run ≠ some (.error e) :=
-  (proto lo prodOf).run_safe env (Proto.of_available henv) dispatch G0 rfl dispatch_spec
-    (fun _ _ _ _ hq => hq.2) rfl (main_spec σ)
+  code.run_safe env henv
 
 omit [Zig.Os.HasEnv] in
 /-- One schedule completes: under the oracle that always picks option 0, the `std.Thread.Condition` handoff returns 7 within
@@ -261,17 +209,14 @@ the hand-off whose producer calls `Thread.Condition.broadcast`, through the cond
 contract's `CondImpl.broadcast_wp`. -/
 theorem handoffAll_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o handoffAll (mem0 σ)).run = some (.ok (v, m))) :
-    v = .ok 7 := by
-  obtain ⟨_, _, hv, -⟩ := (proto lo prodOf).run_sound env (Proto.of_available henv) dispatch G0
-    dispatch_spec (fun _ _ _ _ _ hq => hq.2) rfl (mainAll_spec σ) h
-  exact hv
+    v = .ok 7 :=
+  allCode.run_spec env henv h
 
 /-- **No run of `threadsync.handoffAll` gives an error**: no data race, no deadlock at a futex,
 no panic, under every schedule. -/
 theorem handoffAll_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o handoffAll (mem0 σ)).run ≠ some (.error e) :=
-  (proto lo prodOf).run_safe env (Proto.of_available henv) dispatch G0 rfl dispatch_spec
-    (fun _ _ _ _ hq => hq.2) rfl (mainAll_spec σ)
+  allCode.run_safe env henv
 
 omit [Zig.Os.HasEnv] in
 /-- One schedule of `handoffAll` completes (as `handoff_completes`): 7 within fuel 1000 under the
@@ -282,5 +227,5 @@ theorem handoffAll_completes :
   refine ⟨.fresh, ?_⟩
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
-
+-- END case instances
 end Threadsync.HO

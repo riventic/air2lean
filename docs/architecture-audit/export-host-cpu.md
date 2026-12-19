@@ -1,8 +1,7 @@
 # The x86_64-linux goldens carry the export host's CPU
 
 Audit of 2026-12-17 on main `71fadb4b8` (measurements on `coord/batch-1217ae`, which has the
-same `scripts/check.sh` CPU rule). Status: open, a maintainer decision (which CPU profile every
-x86_64-linux claim is about). Engine-ledger row `floatops-linux-export` points here.
+same `scripts/check.sh` CPU rule). PR #1120 selects baseline for x86_64-linux. Implementation remains open. Engine-ledger row `floatops-linux-export` points here.
 
 ## Facts
 
@@ -81,7 +80,7 @@ host-dependent.
   - Cost: one re-export of the 697 `znver4` golden files. Only their profile records change, and
     the profile records in the `Gen.lean` headers and `AirCert`s that quote them; no translation
     body and no proof changes (measured above). Every claim's x86_64-linux CPU becomes `x86_64`
-    (baseline), which the maintainer approves as a profile change.
+    (baseline).
   - Gains: the export is host-independent (any x86_64 host, CI runner or the Rosetta container
     gives the same AIR). The claims match `docs/floats.md` and TRU-03, which are about baseline.
     The native differential harness and the AIR describe the same CPU. `floatops` translates on
@@ -102,11 +101,13 @@ host-dependent.
     inventory and the case-family machinery, two CI exports. A CPU selector in `check.sh`'s
     golden lookup would be new mechanism. `floatops` exists only in the baseline profile.
 
-**Recommendation: (a).** It is the one rule the rest of the repository already states (aarch64-linux,
+**Decision (a).** It is the one rule the rest of the repository already states (aarch64-linux,
 fixtures, native harness, build modes, `docs/floats.md`, TRU-03). It makes every fresh-export
 check host-independent, and it is the only option under which `floatops` has an x86_64-linux
 translation. (b) keeps a CPU no other part of the trust chain uses, and keeps `floatops` out
 permanently. (c) doubles the x86_64-linux cases for no claim anyone has asked for.
 
-The rule change is the four lines in the files above. It stays out of this PR until the decision,
-because it changes every x86_64-linux golden's profile and the generated files with it.
+Update all three export paths together with a fresh export of the x86_64-linux goldens,
+their generated headers and the AirCert records. Rewriting the CPU field on old evidence
+would falsely attribute a native export to the baseline CPU. This audit leaves those
+artifacts and the profiles they establish unchanged.

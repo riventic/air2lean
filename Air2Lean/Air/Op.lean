@@ -72,7 +72,7 @@ inductive Ty where
   (`docs/architecture-audit/2026-11-26-std-model-handles.md`). Its only constant is
   `Io.Group.init`, a `Val.agg` without elements. -/
   | ioGroup
-  /-- `std.Io.Future(T)` (0.16.0): the model's `Zig.Future` (`ZigLean/Conc/Future.lean`) of the
+  /-- `std.Io.Future(T)` (0.16.0, 0.17.1): the model's `Zig.Future` (`ZigLean/Conc/Future.lean`) of the
   result type `result`. Its `any_future` field (`?*Io.AnyFuture`) is the model's runtime record,
   held in memory as a model handle. -/
   | future (result : TyId)
@@ -100,6 +100,22 @@ primitive, or one declared outside the standard library. An unknown id is not. -
 def opaqueTy (types : Array Ty) (id : TyId) : Bool :=
   match types[id]? with
   | some (.opaque _ std) => !std
+  | _ => false
+
+/-- Type `id` is an opaque type that the standard library declares (`Io.AnyFuture`): a pointer
+to it can be a handle of a hand-written std model, so it is in no use of the subset. -/
+def stdOpaqueTy (types : Array Ty) (id : TyId) : Bool :=
+  match types[id]? with
+  | some (.opaque _ std) => std
+  | _ => false
+
+/-- `@fieldParentPtr` to a parent of type `ty` is unchecked illegal behaviour unless the field
+pointer is that field of a parent (langref `@fieldParentPtr`, 0.14.1 to 0.17.1): the parents
+with no defined layout, an `auto` struct, an `auto` union (bare or tagged) and a tuple.
+`docs/illegal-behavior.md` row 40; `Zig.checkParent`. -/
+def parentUnchecked : Ty → Bool
+  | .struct _ layout _ | .union _ layout _ _ => layout == "auto"
+  | .tuple _ => true
   | _ => false
 
 /-- Float widths supported by parsing and the checked model. -/
@@ -302,14 +318,25 @@ structure Layout where
   `normalize` rewrote to the bit-pointer into the vector's integer (`lanePtrLayout`).
   Set by `normalize`, never by the exporter; other backends lay out lanes differently. -/
   packedLanes : Bool := false
-  /-- A vector type of an AIR file whose profile names the self-hosted x86_64 backend
-  (`Dialect.stridedVectorLanes`): its integer and float lanes sit at their ABI stride and it is
-  padded to its alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc`, `x86VecSize`), a `bool`
-  vector is bit-packed (`x86BoolVecSize`). A lane pointer `*align(a:0:n:i) T` of such a file
-  with an integer or float lane `T` (`Layout.laneStridePtr`): the vector's address, the lane's
+  /-- A vector type of an AIR file whose profile names the self-hosted x86_64 backend or the C
+  backend (`Dialect.stridedVectorLanes`): its integer and float lanes sit at their ABI stride and
+  it is padded to its alignment (`ZigLean/VecStride.lean`'s `Vec.stridedEnc` at
+  `Zig.VecStride.align`), a `bool` vector is bit-packed (`x86BoolVecSize`) on the x86_64 backend
+  and a byte a lane on the C backend (`arrayLanes`). A lane pointer `*align(a:0:n:i) T` of an
+  x86_64-backend file (`Dialect.laneStridePtrs`) with an integer or float lane `T`
+  (`Layout.laneStridePtr`): the vector's address, the lane's
   cell at byte `i * @sizeOf(T)` (`normalize` clears its `hostSize`, the exporter's lane count).
   Set by `normalize`, never by the exporter. -/
   stridedLanes : Bool := false
+  /-- With `stridedLanes`: the vector is the array `[n]T` of the C backend
+  (`Dialect.arrayVectorLanes`, `Zig.VecStride.array`): aligned as its lane, no padding, a `bool`
+  lane in a byte of its own. Without it the self-hosted x86_64 backend's rule
+  (`Zig.VecStride.x86`). Set by `normalize`, never by the exporter. -/
+  arrayLanes : Bool := false
+  /-- A vector type of a C-backend profile without the native evidence of `arrayLanes`
+  (`Dialect.vectorLayoutUnprobed`: another target, version or build mode): `modelLayout`
+  rejects it in memory. Set by `normalize`, never by the exporter. -/
+  unprobedLanes : Bool := false
   /-- With `stridedLanes`: the profile CPU's features that set the vector's alignment
   (`Zig.X86VecCpu`'s `avx`, `boolAvx`, `avx512f`; `Dialect.x86VecAvx`, `x86VecBoolAvx`,
   `x86VecAvx512f`). Set by `normalize`, never by the exporter. -/
@@ -320,13 +347,17 @@ structure Layout where
   slice, `usize` and allocator in `modelLayout`. Set by `normalize` from the profile, never by the
   exporter, as `packedLanes`. -/
   ptrBytes : Nat := 8
-  /-- The profile's cap on this type's natural alignment (`Dialect.intAlignCap`, `f128AlignCap`,
+  /-- The profile's cap on this type's natural alignment (`Dialect.intAlignCap`, `floatAlignCap`,
   `vecAlignCap`): an integer's,
-  a packed type's backing integer's, `f128`'s or a vector's; `none` where the target has none
+  a packed type's backing integer's, a float's or a vector's; `none` where the target has none
   below the reference model's (`Zig.capAlign`, `ZigLean/Endian.lean`). The model's layout
   (`modelLayout`) and storage encoding (`emitStorageEnc`) take it. Set by `normalize` from the
   profile, never by the exporter, as `ptrBytes`. -/
   alignCap : Option Nat := none
+  /-- An `f80`'s integer words in memory at a big-endian profile (`Dialect.f80Words`,
+  `Zig.floatEncOf`'s `ws`); `[]` (one integer) elsewhere, where the words give the same bytes.
+  Set by `normalize` from the profile, never by the exporter, as `alignCap`. -/
+  floatWords : List Nat := []
   /-- Semantic attributes of the type entry that the translator does not model, with a value
   other than the one it accepts (`Air2Lean/Air/Schema.lean` `unmodeledAttrs`): a non-generic
   pointer address space, a comptime field. `Check.checkTy` rejects a used type with any. -/
@@ -529,7 +560,9 @@ def panicErrorFor? (calleeName : String) : Option String :=
   if calleeName == "debug.defaultPanic" then some ".panic" else
   match panicMember? calleeName with
   | some "integerOverflow" | some "integerOutOfBounds" | some "integerPartOutOfBounds"
-  | some "shlOverflow" | some "shrOverflow" | some "shiftRhsTooBig" => some ".overflow"
+  | some "shlOverflow" | some "shrOverflow" | some "shiftRhsTooBig"
+  -- Zig 0.14's `@intCast` checks (one `integerOutOfBounds` from 0.15).
+  | some "castTruncatedData" | some "negativeToUnsigned" => some ".overflow"
   | some "outOfBounds" => some ".outOfBounds"
   | some "divideByZero" => some ".divByZero"
   | some "reachedUnreachable" => some ".unreachable"
@@ -679,7 +712,8 @@ inductive Op where
   | trunc (a : Val)
   /-- Same bits, other type with the same representation (for example `usize` → `u64`); also
   int ↔ float bit reinterpretation (`Emit` looks at the types on each side). `safe`: 0.17.1's
-  `bit_cast_safe`, which checks an exhaustive-enum result's tag in the op (`invalidEnumValue`);
+  `bit_cast_safe`, which checks an exhaustive-enum result's tag in the op (`invalidEnumValue`),
+  and the cast of Zig 0.14.1's expanded checked `@enumFromInt` (`checkExpandedEnumCasts`);
   without it an unnamed tag is illegal behaviour (`.illegal`). -/
   | bitcast (safe : Bool) (a : Val)
   | floatRound (op : FloatRoundOp) (a : Val)
@@ -889,6 +923,49 @@ instruction list finds every one). -/
 def safetyChecks (member : String) (insts : Array Inst) : Array SafetyCheck :=
   insts.filterMap fun i => i.safetyCheck?.filter (·.member == member)
 
+/-- The index of the first instruction of `body` at or after `k` that is not a debug
+instruction (`withoutDebug`). -/
+def nextNonDebug (body : Array Inst) (k : Nat) : Option Nat :=
+  if h : k < body.size then
+    if body[k].op matches .line _ | .dbg .. then nextNonDebug body (k + 1) else some k
+  else none
+termination_by body.size - k
+
+/-- `body[k]` is the unchecked cast of Sema's expanded safety-checked `@enumFromInt`
+(`Dialect.enumFromIntExpanded`): a `bitcast` to an exhaustive enum whose next instructions,
+debug instructions aside, are `is_named_enum_value` of it and a safety check
+(`Inst.safetyCheck?`) of that result with the `invalidEnumValue` handler. Nothing runs between
+the cast and the check, so the cast fails exactly where the check panics. -/
+def expandedEnumCast (types : Array Ty) (body : Array Inst) (k : Nat) : Bool := Option.isSome do
+  let ⟨cast, ty, .bitcast false _⟩ ← body[k]? | none
+  guard (types[ty]? matches some (.enum _ _ true _))
+  let n ← nextNonDebug body (k + 1)
+  let ⟨named, _, .isNamedEnum (.inst c)⟩ ← body[n]? | none
+  guard (c == cast)
+  let s ← (← body[← nextNonDebug body (n + 1)]?).safetyCheck?
+  guard (s.member == "invalidEnumValue" && s.ok == .inst named)
+
+/-- `body` (nested bodies included) with each unchecked cast of an expanded `@enumFromInt`
+(`expandedEnumCast`) marked checked, the `bitcast_safe` of an exhaustive enum: an unnamed tag
+is Sema's `invalidEnumValue` panic, which the check right after it raises, instead of illegal
+behaviour. Applied where `Dialect.enumFromIntExpanded` says Sema emits that expansion; a cast
+in any other shape stays unchecked (`.illegal`, an over-approximation of the native panic). -/
+partial def checkExpandedEnumCasts (types : Array Ty) (body : Array Inst) : Array Inst :=
+  let go := checkExpandedEnumCasts types -- the nested bodies: every body-bearing `Op`
+  let cases (cs : Array SwitchCase) := cs.map fun c => { c with body := go c.body }
+  let body := body.map fun i => { i with op := match i.op with
+    | .block b => .block (go b)
+    | .loop b => .loop (go b)
+    | .condBr c t e => .condBr c (go t) (go e)
+    | .switchBr v cs e => .switchBr v (cases cs) (go e)
+    | .loopSwitchBr v cs e => .loopSwitchBr v (cases cs) (go e)
+    | .try v e => .try v (go e)
+    | .tryPtr p e => .tryPtr p (go e)
+    | op => op }
+  body.mapIdx fun k i => match i.op with
+    | .bitcast false a => if expandedEnumCast types body k then { i with op := .bitcast true a } else i
+    | _ => i
+
 /-- A global that a pointer constant points into: a container-level `var` or `const` (`name`),
 or an unnamed constant such as a string literal. -/
 structure Global where
@@ -899,6 +976,10 @@ structure Global where
   isExtern : Bool
   /-- `none`: the exporter did not have the initial value (`docs/air-json.md`). -/
   init : Option Val
+  /-- The global's block in the AIR interpreter's memory at program start (`Sem.withGlobals`, the
+  one place that sets it, from the whole program); `none`: no block, and a pointer constant into
+  the global has no value there (`Sem.operand`). The decoder never sets it. -/
+  block : Option Nat := none
   deriving Repr, Inhabited, BEq
 
 /-- An extern function that a body calls: one entry of the function file's `externs` table
@@ -1003,14 +1084,17 @@ structure Func where
   exportDecl : Option ExportDecl := none
   /-- The indices of the `noalias` parameters (`Air2Lean/Noalias.lean`). -/
   noalias : Array Nat := #[]
-  /-- The export's `unchecked_ib` (`docs/air-json.md`): `"for_len"` when the compiler lowers an
-  unchecked `for` length mismatch to `unreach`. Hand-built functions have none. -/
+  /-- The export's `unchecked_ib` (`docs/air-json.md`): the unchecked illegal behaviours the
+  compiler lowers to `unreach` (`"for_len"`, `"copy_len"`, the slice facts;
+  `Check.uncheckedIbFacts`). Hand-built functions have none. -/
   uncheckedIb : Array String := #[]
   /-- `--allocator-model` of the run that parsed this function (`AllocatorModel`). -/
   allocatorModel : AllocatorModel := .std
   /-- The OS component of the profile's target triple (`linux`, `macos`); empty for a legacy
   profile. Selects the trusted OS model's ABI (`Zig.Os.Target`). -/
   targetOs : String := ""
+  /-- The profile's transcendental-function key (`BuildProfile.libmKey`, `Zig.LibmImpl`). -/
+  libmKey : Option String := none
   /-- The compilation's error numbering, code `i + 1` = `errorTable[i]`, from the exporter's
   `error-table.air2lean` beside the AIR files (`docs/air-json.md` §Error table, L10); `none`
   without one. Integer/error casts translate only with it. -/
@@ -1024,7 +1108,7 @@ structure Func where
   abiCalls : Array AbiCall := #[]
 
 /-- A single or many pointer type through which an access is an ordinary memory access: not a
-slice, not `volatile` (a device access, L13), not `allowzero` (stored as `Zig.nullablePtrEnc`, and
+slice, not `volatile` (a device access, L13), not `allowzero` (stored as `Zig.nullablePtrEnc`/`Zig.nullablePtrEncOf`, and
 a field pointer of it is `Zig.ptrProjectNonnull` before 0.16) and not a bit-pointer into a packed
 field. The AIR semantics (`Air2Lean.Sem`) and its certificate fragment share this definition. -/
 def Func.plainPtr (f : Func) (t : TyId) : Bool :=

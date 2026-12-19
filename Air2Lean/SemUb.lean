@@ -29,9 +29,9 @@ A rewrite's theorem is in one of three relations: `=`, `⊑` or `≼`. `Rel` nam
 and `Rl` are the relation at `Zig.MemM` and `Sem.SM` with the rules that all three share, so
 that a simulation over the body structure is proved once for the three (`Drop`, `Walk`).
 
-These are statements about `Sem`, not program judgments or premises. A rewrite proved only up
-to `≼` stays on the `trusted-Canon` lines: whether `≼` is enough to take it off is not decided
-here.
+These are statements about `Sem`, not program judgments or premises. A rewrite bound only up to
+`≼` is named on a certificate report's `ub-refined-Canon` line instead of its `trusted-Canon`
+line (`CanonCertificate.reportLines`): a claim of no illegal behaviour still treats it as trusted.
 -/
 
 namespace Air2Lean.Sem
@@ -91,7 +91,7 @@ theorem constVal_run (f : Func) (v : Val) :
   cases v <;> simp only [constVal] <;> first
     | exact .inl rfl
     | exact .inr ⟨_, rfl⟩
-    | (split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩)
+    | (split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩ | exact packedConst_run ..)
 
 /-- An operand never panics: it has a value or is stuck. -/
 theorem operand_run (f : Func) (env : Env) (v : Val) :

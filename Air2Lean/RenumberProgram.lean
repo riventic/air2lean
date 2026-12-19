@@ -402,6 +402,46 @@ theorem placeRoots_ren (hρ : Inj ρ) (insts : Array Inst) :
     all_goals rfl
   all_goals rfl
 
+theorem renFunc_types (f : Func) : (renFunc ρ f).types = f.types := rfl
+
+theorem instPtrChild?_ren (hρ : Inj ρ) (types : Array Ty) (insts : Array Inst) (x : InstId) :
+    instPtrChild? types (insts.map (renInst ρ)) (ρ x) = instPtrChild? types insts x := by
+  simp only [instPtrChild?, find?_id_ren hρ]
+  cases insts.find? (·.id == x) <;> simp
+
+theorem ptrToRawUnion_ren (hρ : Inj ρ) (types : Array Ty) (insts : Array Inst) (b : InstId) :
+    ptrToRawUnion types (insts.map (renInst ρ)) (ρ b) = ptrToRawUnion types insts b := by
+  simp only [ptrToRawUnion, instPtrChild?_ren hρ]
+
+theorem rawFieldPtrs_ren (hρ : Inj ρ) (types : Array Ty) (insts : Array Inst) :
+    rawFieldPtrs types (insts.map (renInst ρ)) = (rawFieldPtrs types insts).map ρ := by
+  simp only [rawFieldPtrs]
+  rw [Array.foldl_map]
+  apply foldl_hom_nil
+  intro i hmem acc
+  rcases i with ⟨id, ty, op⟩
+  simp only [renInst_op, renInst_id]
+  cases op
+  case fieldPtr b n =>
+    cases b
+    case inst x =>
+      simp only [renOp, renFlat, renVal, contains_ren hρ, ptrToRawUnion_ren hρ]
+      split <;> simp [Array.map_push]
+    all_goals rfl
+  case fieldParentPtr b n =>
+    cases b
+    case inst x =>
+      simp only [renOp, renFlat, renVal, contains_ren hρ]
+      split <;> simp [Array.map_push]
+    all_goals rfl
+  case bitcast s b =>
+    cases b
+    case inst x =>
+      simp only [renOp, renFlat, renVal, contains_ren hρ]
+      split <;> simp [Array.map_push]
+    all_goals rfl
+  all_goals rfl
+
 theorem placesOf_ren (hρ : Inj ρ) (roots : Array (InstId × InstId)) (a : InstId) :
     placesOf (roots.map (ren2 ρ)) (ρ a) = (placesOf roots a).map ρ := by
   simp only [placesOf, Array.filterMap_map, Array.map_filterMap]
@@ -418,6 +458,12 @@ theorem valueOperands_renOp (op : Op) : valueOperands (renOp ρ op) = (valueOper
 
 theorem ptrOperands_renOp (op : Op) : ptrOperands (renOp ρ op) = (ptrOperands op).map (renVal ρ) := by
   simp only [ptrOperands, effects_renOp, renEffects]
+
+theorem atomicPlaces_renOp (op : Op) : atomicPlaces (renOp ρ op) = (atomicPlaces op).map (renVal ρ) := by
+  simp only [atomicPlaces, effects_renOp, renEffects, Array.filterMap_map, Array.map_filterMap]
+  congr 1
+  funext ⟨p, a⟩
+  cases a <;> rfl
 
 /-- A fold over renamed operands that commutes with renaming its accumulator. -/
 theorem foldl_ren_of (g₁ : Array InstId → Val → Array InstId) (g₂ : Array InstId → Val → Array InstId)
@@ -447,14 +493,21 @@ theorem push_root_ren (hρ : Inj ρ) (roots : Array (InstId × InstId)) (acc : A
 theorem usesEscapingAllocs_ren (hρ : Inj ρ) (f : Func) :
     usesEscapingAllocs (renFunc ρ f) = (usesEscapingAllocs f).map ρ := by
   simp only [usesEscapingAllocs, allInsts_renFunc, placeRoots_ren hρ, Array.foldl_map]
+  rw [renFunc_types, rawFieldPtrs_ren hρ]
   apply foldl_hom_nil
   intro i hmem acc
-  simp only [renInst_op, renInst_id, renInst_ty, valueOperands_renOp]
+  simp only [renInst_op, renInst_id, renInst_ty, valueOperands_renOp, atomicPlaces_renOp]
   refine foldl_ren_of _ _ _ _ acc ?_ ?_
-  · rw [Array.map_append]
+  · rw [Array.map_append, Array.map_append]
     congr 1
     rcases i with ⟨id, ty, op⟩
     cases op
+    case fieldPtr p n =>
+      cases p
+      case inst x =>
+        simp only [renOp, renFlat, renVal, contains_ren hρ]
+        split <;> simp [renVal]
+      all_goals simp [renOp, renFlat, renVal]
     case store p v =>
       simp only [renOp, renFlat, hasNestedUndef_ren]
       cases v <;> cases p <;> simp [renVal, find?_id_ren hρ, Option.map_map, Function.comp_def, renFunc,
@@ -601,13 +654,7 @@ theorem undefAllocs_ren (hρ : Inj ρ) (f : Func) :
       congr 1
       exact push_root_ren hρ _ acc x
 
-theorem renFunc_types (f : Func) : (renFunc ρ f).types = f.types := rfl
 theorem renFunc_layouts (f : Func) : (renFunc ρ f).layouts = f.layouts := rfl
-
-theorem instPtrChild?_ren (hρ : Inj ρ) (types : Array Ty) (insts : Array Inst) (x : InstId) :
-    instPtrChild? types (insts.map (renInst ρ)) (ρ x) = instPtrChild? types insts x := by
-  simp only [instPtrChild?, find?_id_ren hρ]
-  cases insts.find? (·.id == x) <;> simp
 
 theorem byteLocalUseOk_ren (hρ : Inj ρ) (f : Func) (insts : Array Inst) (ps : Array InstId)
     (i : Inst) :

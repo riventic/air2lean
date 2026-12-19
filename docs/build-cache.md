@@ -45,12 +45,14 @@ A module's Lake trace holds its own source and the compiled outputs of its impor
 sources: an edit that leaves an import's `.olean` as it was (a comment, a changed letter in one)
 rebuilds that import alone. A module whose elaboration reads other files is therefore keyed only
 by what Lake sees. The translator's entry points `Air2Lean.Main` and `Air2Lean.InvGenMain` record
-the SHA-256 of the sources of every imported Air2Lean and ZigLean module (`translator_revision%`,
+the Air2Lean source revision. `Air2Lean.RuntimeRevision` records the ZigLean runtime revision
+from the imports of generated programs, excluding proof modules used only by the CLI.
+Each revision hashes the corresponding imported module sources (`translator_revision%`,
 `runtime_revision%`, Air2Lean/Revision.lean); `scripts/certificate-query.py` requires those sources
 to be the workspace's, and source maps, module manifests and the invariant generator's records
 carry them. Before 2026-12-08 a comment edit in `Air2Lean/Air/Canon.lean` left `Air2Lean.Main`'s
 input hash as it was: the binary kept the earlier revision, and the cache restored that `Main` to
-any worktree with the same compiled imports. `lakefile.toml` now gives both modules a library of
+any worktree with the same compiled imports. `lakefile.toml` now gives all three modules a library of
 their own (`Air2LeanEntry`) whose `needs` are the source trees (`Air2Lean.lean` and `Air2Lean/`,
 `ZigLean.lean` and `ZigLean/`, as `input_file`/`input_dir` targets, bytes without line-ending
 normalization), and the executables `air2lean` and `air2lean-invgen` name the same `needs`, so
@@ -75,6 +77,31 @@ package that requires the root package by path, so the same Lake artifact cache 
 `tests/diff` and `tests/floatmodel` (executables), and the proof fixtures (`tests/roadmap`, below).
 
 ## Proof fixtures
+
+For quick feedback after an engine edit, give Lake the affected modules together.
+Run this from the repository root. The command starts its own build guard.
+
+```sh
+scripts/fixture-checks.sh --build-only SepAuto.Arith SepAuto.Updates SepAuto.Walk SepAuto.WP
+```
+
+To find downstream proofs after editing a shared module, preview the import graph or
+build the module and its transitive importers in one guarded Lake invocation.
+
+```sh
+python3 -B scripts/lean-deps.py --importers ZigLean.Sep.Full.AutoAll
+scripts/fixture-checks.sh --build-importers ZigLean.Sep.Full.AutoAll
+```
+
+This scans literal imports in the root package and the proof fixtures. Standalone
+checks, executable linking and non-import Lake dependencies still need their own checks.
+
+Lake rebuilds changed dependencies once and schedules independent modules in parallel.
+The guard charges each Lean process separately when the memory budget allows.
+This skips fixture discovery, Zig preparation, mutants outside the selected modules and
+kernel replay. It records no fixture pass. Run each affected fixture's full check before merging.
+For a direct guarded audit, set both `--jobs` and `--lean-threads` on the guard. The former
+defaults to one and limits concurrent kernel replays even with several Lake threads.
 
 The Lean files of the proof fixtures (`tests/roadmap/<fixture>/check.sh`) are one Lake package,
 `tests/roadmap/lakefile.toml` (name `fixtures`), with one library per fixture directory: its
@@ -300,6 +327,11 @@ Headers under `include/lean`, static `.a` archives, `.lean` sources and `.ilean`
 are outside this runtime digest. Lake still checks the extractor's own dependency/build trace;
 this runtime key does not claim to authenticate every input to native compilation.
 
+Standalone claims checks use `scripts/fixtures.py with-runtime` inside the build guard.
+The four audits and the manifest tests share a toolchain digest for the lifetime of the
+command. File metadata is checked on reuse and the owning process rehashes the bytes at exit.
+A changed digest fails the run even when the child command succeeded.
+
 Heavy workloads (Lake builds, Lean checks, patched-compiler builds) run under
 `scripts/build-guard.py`, which admits them within one memory budget for the whole machine
 (`AIR2LEAN_BUILD_MEM_MIB`, default 75% of RAM, in slots of 1 GiB): a workload reserves its
@@ -401,7 +433,7 @@ Which work runs where:
 
 ## `scripts/regen.sh`
 
-Run it after every merge of `main`; do not write private regeneration scripts.
+When to run it is a rule of [CLAUDE.md, "Workflow"](../CLAUDE.md#workflow).
 
     scripts/regen.sh                  # everything; provenance last (commits PR-scoped outputs first)
     scripts/regen.sh --pr             # only PR-scoped files
@@ -409,25 +441,21 @@ Run it after every merge of `main`; do not write private regeneration scripts.
     scripts/regen.sh --list           # steps, scope, outputs
     scripts/regen.sh --only coverage,premises
 
-Steps, in order (`scripts/regen.sh --list`): translator build; generated `Gen.lean` modules
-(`gen-integrity.py write`, from committed AIR); CI matrix; trust report; op table; coverage
-inventories (pristine sources); try-pointers input pins; premise index; support matrix; claims
-fixture report (`tests/roadmap/claims/check.sh --write`); the architecture-audit exposure report
-(`tests/roadmap/architecture-audit/claims/build.sh`, which also builds the libraries the fixtures
-import: one guarded run, so one build-lock admission); theorem inventory (every recorded run
-whose recorded hashes no longer match is re-run with its recorded command and re-recorded); and
-last provenance: when `provenance-evidence.py check --strict` or `replay --strict` fails, the
-earlier (committed) outputs are committed, then `scripts/generated.py regen --group provenance-gap
---group provenance` regenerates both fixtures in place (the receipts need a clean tracked tree).
+`scripts/regen.sh --list` prints the steps in order, with each one's scope and outputs; the list
+is not repeated here. Two steps need more than their line: the theorem inventory re-runs, with its
+recorded command, every recorded run whose recorded hashes no longer match, and re-records it; and
+provenance comes last: when `provenance-evidence.py check --strict` or `replay --strict` fails,
+the earlier (committed) outputs are committed, then `scripts/generated.py regen --group
+provenance-gap --group provenance` regenerates both fixtures in place (the receipts need a clean
+tracked tree).
 
 A step whose own check passes is skipped, so a second run changes nothing. Heavy steps run under
 `scripts/build-guard.py` and are retried while the lock is busy (exit 75).
 
 Scope: the `tree` steps generate the whole-tree files of `assurance/generated.json` (coverage
-inventories, premise index, provenance fixtures). They are never committed: CI regenerates them
-on every tested tree and publishes the merge queue's files on the `generated` branch
-([ci.md](ci.md#whole-tree-generated-files)); `--pr` skips them. Every other step's output (op
-table, try-pointers pins, support matrix, claims fixture, theorem inventory, translations, CI
-matrix, trust report) is committed and checked in every CI run, so a PR regenerates it. Run records that need dedicated heavy runs (build-mode
+inventories, premise index, theorem inventory, provenance fixtures). They are never committed: CI
+regenerates them on every tested tree and publishes `main`'s on the `generated` branch
+([ci.md](ci.md#whole-tree-generated-files)); `--pr` skips them. Every `pr` step that writes a file has
+it committed and checked in every CI run, so a PR regenerates it. Run records that need dedicated heavy runs (build-mode
 records, performance budgets, mutation kills, exporter-hash fixture records) are checked by
 `--check` and keep their own commands.

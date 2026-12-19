@@ -58,6 +58,8 @@ import tempfile
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from example_args import example_args  # noqa: E402
 HERE = Path(__file__).resolve().parent
 # The compiled Conformance.lean (tests/roadmap/lakefile.toml).
 RUNNER = 'air-semantics-conformance'
@@ -106,6 +108,18 @@ def examples_of(version, host, requested):
     return selected, excluded
 
 
+def dialect_options(example):
+    """The translation options of the example (examples/<ex>/translate.args, as scripts/check.sh
+    passes them) that its functions' dialect carries, so that the interpreter states the model's
+    semantics (`Dialect.floatSemantics`, `Dialect.noLibc`; `Air2Lean/Main.lean` sets both)."""
+    words = example_args(ROOT, example, platform.system().lower())
+    semantics = 'ieee'
+    if '--float-semantics' in words:
+        # Conformance.lean rejects a mode it does not know (`FloatSemantics.ofName?`).
+        semantics = (words[words.index('--float-semantics') + 1:] or [''])[0]
+    return {'float_semantics': semantics, 'no_libc': '--assume-no-libc' in words}
+
+
 def interpret(version, examples, air_dir, execute, log):
     """Run Conformance.lean on each example's exported AIR (`air_dir/<ex>/*.json`, the
     AIR2LEAN_OUT_DIR of scripts/check.sh; None: exported here): {(example, fn): record}.
@@ -126,8 +140,10 @@ def interpret(version, examples, air_dir, execute, log):
                 sys.exit(f'conformance: {air_dir / example} is not an AIR export of {example} by Zig {version}'
                          + (f' (found {", ".join(other)})' if other else ''))
             functions = sorted(p.stem for p in (ROOT / 'tests/diff' / example / 'inputs').glob('*.jsonl'))
-            manifest.append({'name': example, 'air': [str(p) for p in files],
-                             'functions': functions, 'inputs': f'tests/diff/{example}/inputs'})
+            entry = {'name': example, 'air': [str(p) for p in files],
+                     'functions': functions, 'inputs': f'tests/diff/{example}/inputs',
+                     **dialect_options(example)}
+            manifest.append(entry)
         out = Path(tmp) / 'out.jsonl'
         (Path(tmp) / 'manifest.json').write_text(
             json.dumps({'out': str(out), 'execute': execute, 'examples': manifest}))

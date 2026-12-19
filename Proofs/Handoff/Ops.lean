@@ -9,14 +9,16 @@ import ZigLean.Sep.Full.WPSteps
 # The operations of `handoff`, once for every version
 
 Each version's walk of `main` and the producer (`Proofs/Handoff/IoCode.lean`, once for every `Io`
-translation; `Proofs/Threadsync/Handoff.lean`) is its generated code; every step of it is a lemma here, for
+translation; `Proofs/Handoff/ThreadCode.lean`, once for every `std.Thread` translation) is its
+generated code; every step of it is a lemma here, for
 every layout (`Layout`) and every implementation of the sync objects (`MutexImpl`, `CondImpl`,
 `EventImpl`):
 
 - **`io`** (0.16.0 and 0.17.1 only): a read of the `Box`'s `io` prefix, which is read-shared in the
-  protocol's rest (`io_rest`, read by the library's `FLock.Fits.wp_readRest`). Its alignment comes from the rest's bytes of `io` (`IoRest`), so the
-  layout needs an `io` prefix whose load alignment divides the `Box`'s.
-- **Field pointers** (`proj`): the `Box` is block 0 (`BlkOk`).
+  protocol's rest (the library's `FLock.Fits.wp_readIo`; a read's record keeps `U`: `U_rec`).
+  Its alignment comes from the rest's bytes of `io` (`StructLo.IoRest`), so the layout needs an
+  `io` prefix whose load alignment divides the `Box`'s.
+- **Field pointers** (`projI`): the `Box` is block 0 (`StructLo.proj`).
 - **The sync objects**: `main`'s and the producer's `lock` and `unlock`, `main`'s condition wait
   (`wp_cwait`, with the contract's client premises from `Proofs/Handoff/Steps.lean`), the
   producer's `signal` and `set`, `main`'s event wait.
@@ -62,92 +64,36 @@ theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat
     · refine .inr ⟨hlk, ?_⟩
       rcases h' with ⟨hh, hle⟩ | hb
       · exact .inl ⟨hh, VClock.le_trans hle (hclk 0)⟩
-      · exact .inr (before_atomics rfl hb)
+      · exact .inr (LockWord.before_atomics rfl hb)
   · show ((Lo.WV.hist _)[(Lo.WV.hist _).size - 1]!).Val _; rw [hhV]; exact hu.fin h1
-
-/-- **`io` is in the protocol's rest** (the obligation of `FLock.Fits.wp_readRest`, the read of
-`io`), for a layout with an `io` prefix of `Io`'s size whose load alignment `a` divides the
-`Box`'s: its bytes, which decode to `io`, at the `Box`'s aligned address. -/
-theorem io_rest {a : Nat} (hio : Lo.io = Enc.size Io) (ha : a ∣ Lo.align) (G : ThreadId → Gh)
-    (rX : Res) (m : Mem) (hu : U Lo G rX m) :
-    ∃ r A S K' bs, up (bytesAt bPtr A S K' bs) r ∧
-      (∀ l fc, r.heap l = some fc → rX.heap l = some fc) ∧ bs.size = Enc.size Io ∧
-      Enc.decode bs = pure (⟨⟩ : Io) ∧ (A + bPtr.off.toNat) % a = 0 ∧ K' ≠ .constGlobal := by
-  obtain ⟨rIO, ⟨A, bs, hA, hbs, hdec, r₁, r₂, -, rfl, h₁, -⟩, hIOoff, hrX⟩ := hu.rest
-  refine ⟨r₁, A, _, _, bs, h₁, fun l fc hl => ?_, by rw [hbs, hio], hdec hio, ?_, by decide⟩
-  · have hb : ¬ Lo.BoxW l := fun hb => by
-      have := hIOoff l hb; simp [FHeap.union_apply, hl] at this
-    rw [hrX]; simp [FHeap.union_apply, cellsAt_none hb, hl]
-  · simpa [bPtr] using Nat.mod_eq_zero_of_dvd (Nat.dvd_trans ha (Nat.dvd_of_mod_eq_zero hA))
-
-/-- `io`'s accesses cover its bytes (`FLock.Fits.wp_readRest`). -/
-theorem io_cov (hio : Lo.io = Enc.size Io) : Conc.Covers (IoR Lo) 0 bPtr.off.toNat (Enc.size Io) :=
-  fun _ hb hl _ h2 => ⟨hb, hl, by simp [bPtr] at h2; omega⟩
 
 /-! ## Field pointers -/
 
-/-- A field pointer of the `Box` (block 0) is formed (`ptrProject`, MM-3). -/
-theorem proj {m : Mem} (hb : BlkOk Lo m) {k : Nat} (hk : k ≤ Lo.size) :
-    (ptrProject bPtr (·.add k)).run m = pure (bPtr.add k, m) := by
-  obtain ⟨blk, hb, -, hsz, -⟩ := hb
-  exact ptrProject_block_run hb rfl (by decide) (by simp [bPtr, hsz]; omega)
-
-/-- The `Box` is block 0, from the protocol's invariant. -/
-theorem blk_inv {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo prodOf).inv G m) : BlkOk Lo m := by
-  obtain ⟨rX, -, hu⟩ := hi; exact hu.blk
-
-/-- A field pointer of the `Box` from the protocol's invariant. -/
+/-- A field pointer of the `Box` from the protocol's invariant (`StructLo.proj`). -/
 theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo prodOf).inv G m) {k : Nat}
-    (hk : k ≤ Lo.size) : (ptrProject bPtr (·.add k)).run m = pure (bPtr.add k, m) :=
-  proj (blk_inv hi) hk
+    (hk : k ≤ Lo.size) : (ptrProject sPtr (·.add k)).run m = pure (sPtr.add k, m) := by
+  obtain ⟨rX, -, hu⟩ := hi
+  exact StructLo.proj (S := Lo.st) hu.blk hk
 
 /-! ## The threads -/
 
-/-- The invariant at a stop of a live thread `t`. -/
-theorem inv_cur {G : ThreadId → Gh} {m : Mem} (t : ThreadId) (hi : (proto Lo prodOf).inv G m)
-    (hph : (G t).1.ph ≠ .gone) : (proto Lo prodOf).inv G { m with current := t } := by
-  obtain ⟨-, -, -, h⟩ := (fitsL (Lo := Lo) (prodOf := prodOf)).cur t hi hph
-  exact h
-
 /-- `main` spawned every thread. -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_getElem fun i hi => by
-    obtain ⟨h0, ⟨h1, -⟩ | ⟨h2, h1, -⟩⟩ := h
-    · obtain rfl : i = 0 := by omega
-      rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-      · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]
+  spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
 
 /-! ## `main`'s start -/
-
-/-- The bytes `a .. c` of `bs` at `a` are the bytes `a .. b` and `b .. c`. -/
-theorem split_at {bs : Array Byte} {A S a b c : Nat} {r : Res}
-    (h : up (bytesAt (bPtr.add a) A S .stack (bs.extract a c)) r) (hab : a ≤ b) (hbc : b ≤ c)
-    (hc : c ≤ bs.size) :
-    (up (bytesAt (bPtr.add a) A S .stack (bs.extract a b)) ⋆
-      up (bytesAt (bPtr.add b) A S .stack (bs.extract b c))) r := by
-  have hsz : (bs.extract a c).size = c - a := by simp; omega
-  have := up_sep ⟨bytesAt_split h.1 (k := b - a) (by omega), h.2⟩
-  have e1 : (bs.extract a c).extract 0 (b - a) = bs.extract a b := by
-    rw [Array.extract_extract]; congr 1 <;> omega
-  have e2 : (bs.extract a c).extract (b - a) (bs.extract a c).size = bs.extract b c := by
-    rw [Array.extract_extract, hsz]; congr 1 <;> omega
-  have e3 : (bPtr.add (a : Int)).add ((b - a : Nat) : Int) = bPtr.add (b : Int) := by
-    rw [Ptr.add_add]; congr 1; omega
-  rwa [e1, e2, e3] at this
 
 /-- **The `Box`'s bytes after `main`'s stores**, in the pieces of `inv_start` (a layout whose
 parts follow each other: `io`, the mutex, the three words, `v`, `ready`, the padding). -/
 theorem box_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = Lo.size)
     (hc : Lo.io = Lo.mo ∧ Lo.mo + 4 = Lo.so ∧ Lo.so + 12 = Lo.xo ∧ Lo.xo + 4 = Lo.ro)
-    (h : up (bytesAt bPtr A Lo.size .stack bs) r) :
-    (up (bytesAt bPtr A Lo.size .stack (bs.extract 0 Lo.io)) ⋆
-      (up (bytesAt (bPtr.add Lo.mo) A Lo.size .stack (bs.extract Lo.mo (Lo.mo + 4))) ⋆
-      (up (bytesAt (bPtr.add Lo.so) A Lo.size .stack (bs.extract Lo.so (Lo.so + 12))) ⋆
-      (up (bytesAt (bPtr.add Lo.xo) A Lo.size .stack (bs.extract Lo.xo (Lo.xo + 4))) ⋆
-      (up (bytesAt (bPtr.add Lo.ro) A Lo.size .stack (bs.extract Lo.ro (Lo.ro + 1))) ⋆
-       up (bytesAt (bPtr.add (Lo.ro + 1)) A Lo.size .stack
+    (h : up (bytesAt sPtr A Lo.size .stack bs) r) :
+    (up (bytesAt sPtr A Lo.size .stack (bs.extract 0 Lo.io)) ⋆
+      (up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack (bs.extract Lo.mo (Lo.mo + 4))) ⋆
+      (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack (bs.extract Lo.so (Lo.so + 12))) ⋆
+      (up (bytesAt (sPtr.add Lo.xo) A Lo.size .stack (bs.extract Lo.xo (Lo.xo + 4))) ⋆
+      (up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack (bs.extract Lo.ro (Lo.ro + 1))) ⋆
+       up (bytesAt (sPtr.add (Lo.ro + 1)) A Lo.size .stack
         (bs.extract (Lo.ro + 1) Lo.size))))))) r := by
   obtain ⟨h1, h2, h3, h4⟩ := hc
   have hok := Lo.ok
@@ -155,16 +101,16 @@ theorem box_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = Lo.size)
   rw [hs] at h0
   refine sep_mono_right (fun _ hr => ?_) h0
   rw [h1] at hr
-  refine sep_mono_right (fun _ hr => ?_) (split_at hr (b := Lo.mo + 4) (by omega) (by omega)
+  refine sep_mono_right (fun _ hr => ?_) (StructLo.split_at hr (b := Lo.mo + 4) (by omega) (by omega)
     (by omega))
   rw [h2] at hr
-  refine sep_mono_right (fun _ hr => ?_) (split_at hr (b := Lo.so + 12) (by omega) (by omega)
+  refine sep_mono_right (fun _ hr => ?_) (StructLo.split_at hr (b := Lo.so + 12) (by omega) (by omega)
     (by omega))
   rw [h3] at hr
-  refine sep_mono_right (fun _ hr => ?_) (split_at hr (b := Lo.xo + 4) (by omega) (by omega)
+  refine sep_mono_right (fun _ hr => ?_) (StructLo.split_at hr (b := Lo.xo + 4) (by omega) (by omega)
     (by omega))
   rw [h4] at hr
-  exact split_at hr (b := Lo.ro + 1) (by omega) (by omega) (by omega)
+  exact StructLo.split_at hr (b := Lo.ro + 1) (by omega) (by omega) (by omega)
 
 theorem sep_box {I W B V Rd P b pl : FAssn} {r : Res}
     (h : (((I ⋆ (W ⋆ (B ⋆ (V ⋆ (Rd ⋆ P))))) ⋆ b) ⋆ pl) r) :
@@ -180,7 +126,7 @@ protocol's invariant holds with `main`'s part the padding and the plain mode (`R
 sync waits may use stack blocks, `CondImpl.wait_wp`, `EventImpl.wait_wp`). -/
 theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hF : ((up (bytesAt bPtr A Lo.size .stack bs) ⋆ bext 0 Lo.size .stack) ⋆ plain) r)
+    (hF : ((up (bytesAt sPtr A Lo.size .stack bs) ⋆ bext 0 Lo.size .stack) ⋆ plain) r)
     (hs : bs.size = Lo.size)
     (hc : Lo.io = Lo.mo ∧ Lo.mo + 4 = Lo.so ∧ Lo.so + 12 = Lo.xo ∧ Lo.xo + 4 = Lo.ro)
     (hW : bs.extract Lo.mo (Lo.mo + 4) = Enc.encode (0 : BitVec 32))
@@ -204,7 +150,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       bs.extract (Lo.so + k) (Lo.so + k + 4) := fun k hk => by
     rw [Array.extract_extract]; congr 1 <;> omega
   exact inv_start (own := fun _ => rnil) ho (fun _ _ => rfl) hd hdM hdRW hdVR hdB
-    ⟨A, _, hA, by simp; omega, fun h => by rw [hIo h]; exact LawfulEnc.decode_encode _, hIO⟩ hW₁ hB₁ hV₁ hR₁ hsz (by rw [hx 0 (by omega)]; exact hS)
+    ⟨A, _, hA, by show _ = Lo.io; simp; omega, fun h => by rw [hIo h]; exact LawfulEnc.decode_encode _, hIO⟩ hW₁ hB₁ hV₁ hR₁ hsz (by rw [hx 0 (by omega)]; exact hS)
     (by rw [hx 4 (by omega)]; exact hE) (by rw [hx 8 (by omega)]; exact hV') hA hth hat hq
 
 /-! ## The sync objects -/
@@ -353,7 +299,7 @@ block 0 and every clock is below `main`'s. -/
 theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res}
     (hi : (proto Lo prodOf).inv (upd G 0 (gO rM { ph := .joins })) m)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k G₁ m', n = k + 1 → BlkOk Lo m' → m'.ClocksLe → joinedAll 0 m' → Q ((), s) G₁ m' k) :
+    (h : ∀ k G₁ m', n = k + 1 → Lo.st.BlkOk m' → m'.ClocksLe → joinedAll 0 m' → Q ((), s) G₁ m' k) :
     (proto Lo prodOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁

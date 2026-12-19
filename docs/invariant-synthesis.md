@@ -37,8 +37,9 @@ Measured on `origin/main` at `d77a7b768`. "Lemmas" counts `theorem`/`lemma` decl
 | Lists `Proofs/Lists/Linked.lean` | 269 | 15 | 7 | 0 | `revInv`, `sumInv` and their `*_step`/`*_loop` lemmas by hand (measured at S0; since S2d the loop invariants are generated, `Proofs/Lists/OpenInv.lean`, and since 2026-11-24 `sum_exact`'s too: the credit-mode invariant) |
 | Lists `Proofs/Lists/Alloc.lean` | 377 | 22 | 11 | 0 | `freeInv`, `freePost`, `freeAll_loop` by hand (measured at S0; since 2026-11-24 the loop invariant is generated from `destroy`'s contract, `Proofs/Lists/AllocInv.lean`, and `freeAll_exact`'s too: the credit-mode invariant) |
 
-Of the 95 arena lemmas, 11 are declared by the `arena_spec_statements` command. The 12 macros are
-the `legacy-to-retire` entries of `assurance/proof-framework.json` for `AllocArena.Core`.
+Of the 95 arena lemmas, 11 are declared by the `arena_spec_statements` command. At that measurement the 12 macros
+were the `legacy-to-retire` entries of `assurance/proof-framework.json` for `AllocArena.Core`;
+the file lists none of them now.
 
 The FBA on main is close to the target: a hand invariant, and `fsym` for every entry. The ledger
 version shows where the cost goes. Once ghost state enters, every entry needs hand-written
@@ -310,6 +311,10 @@ features that consume it and serve as its oracle.**
   It imports the generated module and the library, calls `fsym` through its single entry point
   for checking and pruning, and writes `<Module>/Inv.lean`. Engine row #14 (open) is to expose
   that entry point as `Zig.Full.Auto.run`.
+  The driver prepares private overlays one at a time and runs independent generators
+  concurrently within the guard's job and memory limits. It finishes ordinary targets
+  before preparing specifications, since `AllocNode` imports `OpenInv` through `Linked`.
+  A failed phase publishes no files from that phase.
   The file holds only `def`/`abbrev`/`structure` declarations and registry attributes: no
   theorems, no tactics, no commands. Its first line is a record
   `-- air2lean-invgen: {…}` with the generator revision, the hash of every input (the generated
@@ -341,7 +346,7 @@ features that consume it and serve as its oracle.**
 are `FAssn`-valued; facts are `Prop`-valued over values, not over programs; the generator never
 emits a structure with program and assertion fields. No new `tactics` or commands: the generator
 is an executable, and the generated file uses only built-in commands. No new `legacy_users`. The
-list **shrinks**: stage S4 deletes the 12 `AllocArena.Core` entries (11 tactics,
+list **shrinks**: stage S4 deleted the 12 `AllocArena.Core` entries (11 tactics,
 `arena_spec_statements`). `scripts/proof-framework.py` stays the gate. A generated file that
 declared a tactic would fail it like any other file.
 
@@ -370,7 +375,7 @@ candidate's residual goals (the remaining premises, P03's acceptance wording). P
 
 The arena's three modules (stock and patched x86_64-linux, aarch64-macos) read the same layout.
 The generator writes one invariant module for them when the fingerprints of the types it read
-agree, as `arena_spec_statements` shares statements today.
+agree, as `arena_spec_statements` shared statements before stage S4 deleted it.
 
 **Staleness and reproducibility.** `scripts/gen-integrity.py check` recomputes the input hashes in
 the record. Equal hashes mean the file is current (the generator is deterministic). Different
@@ -882,6 +887,87 @@ Clients (instances, not special cases): `Proofs/Lists/OpenInv.lean` (`sum.loop6`
 `sumInv`, `sumPost`, `sum_step`, `freeInvExact`, `freePost`, `freeAll_step_nil_exact`,
 `freeAll_step_cons_exact`, `freeAll_step_exact` and `freeAll_loop_exact` are deleted.
 
+### Implemented: the prefix family, first instance: searches (S2e)
+
+A loop that runs an index over the items of a region and tests the item at the index keeps a
+fact about the items below it. Examples are a sentinel search `while (p[i] != 0) i += 1`
+(`std.mem.findSentinel`, so `std.mem.len` and the C `strlen`), a scalar search, and a prefix
+comparison with a side exit (`memcmp`, `std.mem.eql`, `boundedOrderZ`). The family's library is
+`ZigLean/Sep/Full/Prefix.lean`. It is stated once for every item type (any `α`, so an `arr`'s
+items of any `Enc` type, width and stride) and every test `P : Nat → α → Prop`:
+
+* `prefixLen P ws` is the length of the longest prefix of `ws` whose items satisfy `P` at their
+  index. It is computable (`[∀ k x, Decidable (P k x)]`).
+* `le_prefixLen_iff` gives the meaning: `k ≤ prefixLen P ws` iff the items below `k` satisfy `P`.
+* `prefixLen_step`: below the prefix's end, the item at `k` satisfies `P` iff `k < prefixLen P ws`.
+* `prefixLen_stop`: the item at the end fails `P`.
+* `prefixLen_lt_length_iff`: the prefix ends inside `ws` iff some item fails `P`. For a sentinel
+  search, this means the sentinel occurs.
+
+The content fact is therefore **arithmetic**: `i ≤ prefixLen P ws` is linear over an atom that
+the arithmetic solver reads as an opaque number. So no closed form in an atom is needed (engine
+row `p09-closed-form-entry`), and no caller lemma is needed for a return's pure facts. Two
+library rules feed the existing registries:
+
+* `getElem_eq_iff_prefixLen` and `eq_getElem_iff_prefixLen` (`@[fsym_arith]`, conditional
+  rewrites whose side conditions the solver's discharger proves) turn the walk's test of the
+  loaded item, `ws[k] = s` or `s = ws[k]`, into `k = prefixLen (fun _ v => v ≠ s) ws` under
+  `k ≤ prefixLen …`. They also require `prefixLen … < ws.length`, which the equation does not
+  need: it keeps the rewrite to walks that hold the family's facts (at `k = 0` the first side
+  condition holds for every list).
+* `MemFacts.arr_size` (`@[fsym_facts]`, from `Holds.owned_length_le`) states that an owned array
+  takes at most `2 ^ 63` bytes. For items of non-zero size, an index below the length, plus one,
+  then does not wrap a 64-bit `usize`, with no premise. A 32-bit `usize` needs another bound.
+
+**The generator** reads a load through `p.elem sz i`, where `p` is a loop parameter that is not
+a header and `i` is a value (`Sym.pitem`, `Sym.pval`, `St.scans`). A body that loads such an
+item is a **search** (`scanCand`) when all of the following hold:
+
+* the one local it writes (the index `x`) goes up by 1;
+* its one test is `!=` of the item at `x` against a literal or a loop parameter `s`, and the loop
+  repeats while they differ;
+* it loads only that item, at one type whose width is the item size, at the item's natural
+  alignment;
+* it runs no other add, accesses no other memory, checks no index and makes no call;
+* its exits change nothing.
+
+The invariant owns the region as `up (arr p a)` at its items `a`. Its Houdini candidates are:
+
+* the other locals pinned;
+* `x` on either side of its entry value;
+* the content fact `x ≤ prefixLen (fun _ v => v ≠ s) a`;
+* the entry obligation `prefixLen … a < a.length`: `s` occurs, which the client proves.
+
+The measure is `prefixLen … a - x`. The exit post has `x = prefixLen … a`. The credit-mode
+definitions follow from these as for every family. A store through such an item pointer, a test
+that is not `!=`, or a second test is outside the family: the loop gets no invariant, and the
+record says why. So is such a load in a list walk or in a nested loop.
+
+Client: `tests/roadmap/loop-tactics/search` (`search.zig`: `std.mem.len` at `u8`, `u16` and
+`u32`, Zig 0.17.1; variant 0.16.0, whose loops are the same, so the same `Proof.lean` checks
+against its translation). `Proof.lean` proves
+`len8_total`, `len16_total`, `len32_total` and the exact step count `len8_exact` by bare `fsym`,
+with no hand invariant. `check.sh` regenerates and compares the translation and `Inv.lean`,
+checks the proof, and runs six seeded mutants. Each must fail inside its theorem:
+
+* the content fact dropped;
+* a content fact about another sentinel;
+* a measure that does not decrease;
+* an exit one past the sentinel;
+* a strict index bound, which fails at the entry;
+* a wrong step count.
+
+Zig 0.15.2 and 0.14.1 name the function `indexOfSentinel` and give it a vector path on
+x86_64/aarch64. That path is outside the family (like `findScalarPos` below); those versions are
+not variants of the fixture yet. The spec owns the items as `up (arr p ws)`, which excludes a
+const global, so a search over a string literal needs a read-only item atom first. Not yet covered
+(next increments):
+
+* the prefix comparison: a counter test plus a side exit on a pair of items, `memcmp`'s
+  `@as(c_int, a[i]) -% @as(c_int, b[i]) != 0` and `boundedOrderZ`'s compound guard;
+* the scalar search's vector blocks (`findScalarPos`);
+* fill and copy, which write the region.
+
 ### Implemented: retranslation needs a regeneration only
 
 The acceptance sentence "retranslation for another Zig version or with permuted struct fields
@@ -908,6 +994,7 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 |---|---|---|
 | `tests/roadmap/loop-tactics/counted` (`Proof.lean`, 14 mutants) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 |
 | `tests/roadmap/loop-tactics/nested` (`Proof.lean`) | Zig 0.16.0 | 0.17.1, 0.15.2, 0.14.1 |
+| `tests/roadmap/loop-tactics/search` (`Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other

@@ -17,6 +17,60 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "closure": ["std_io16.readClose"],
       "stop": ["os.linux.read", "os.linux.write", "os.linux.close", "debug.FullPanic(*", "debug.defaultPanic"]
+    },
+    {
+      "out": "air-writer/{version}",
+      "source": "std_writer.zig",
+      "filter": "std_writer.,Io.Writer.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["std_writer.writeFlush"],
+      "stop": ["debug.FullPanic(*", "debug.defaultPanic"]
+    },
+    {
+      "out": "air-discard/{version}",
+      "source": "std_writer_discard.zig",
+      "filter": "Io.Writer.Discarding.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["Io.Writer.Discarding.drain"],
+      "stop": ["debug.FullPanic(*", "debug.defaultPanic"]
+    },
+    {
+      "out": "air-a64/{version}",
+      "source": "std_io15.zig",
+      "filter": "std_io15.,fs.File.,posix.,os.linux.",
+      "versions": ["0.15.2"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu", "-mcpu=baseline"],
+      "closure": ["std_io15.writeAllClose", "std_io15.readAllClose"],
+      "stop": ["os.linux.read", "os.linux.write", "os.linux.close", "debug.FullPanic(*", "debug.defaultPanic"]
+    },
+    {
+      "out": "air-a64/{version}",
+      "source": "std_io16.zig",
+      "filter": "std_io16.,posix.,os.linux.,Io.Threaded.closeFd,Io.Threaded.recoverableOsBugDetected",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu", "-mcpu=baseline"],
+      "closure": ["std_io16.readClose"],
+      "stop": ["os.linux.read", "os.linux.write", "os.linux.close", "debug.FullPanic(*", "debug.defaultPanic"]
+    },
+    {
+      "out": "air-iov/{version}",
+      "source": "std_iov.zig",
+      "filter": "std_iov.,os.linux.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["std_iov.writevRaw", "std_iov.readvRaw"],
+      "stop": ["os.linux.readv", "os.linux.writev", "debug.FullPanic(*", "debug.defaultPanic"]
+    },
+    {
+      "out": "air-iov-a64/{version}",
+      "source": "std_iov.zig",
+      "filter": "std_iov.,os.linux.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu", "-mcpu=baseline"],
+      "closure": ["std_iov.writevRaw", "std_iov.readvRaw"],
+      "stop": ["os.linux.readv", "os.linux.writev", "debug.FullPanic(*", "debug.defaultPanic"]
     }
   ]
 }

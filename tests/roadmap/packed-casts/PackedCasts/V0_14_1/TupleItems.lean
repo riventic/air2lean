@@ -15,8 +15,10 @@ def Mode.toBits : Mode → BitVec 8
   | .low => (1 : BitVec 8)
   | .high => (2 : BitVec 8)
 
-def Mode.ofInt? (v : Int) : Option Mode :=
-  if v = 0 then Option.some .off else if v = 1 then Option.some .low else if v = 2 then Option.some .high else Option.none
+def Mode.tags : Zig.TagTree Mode :=
+  (.node (.node .nil 0 .off .nil) 1 .low (.node .nil 2 .high .nil))
+
+def Mode.ofInt? (v : Int) : Option Mode := Zig.TagTree.find? Mode.tags v
 
 def Mode.isNamed (_ : Mode) : Bool := true
 
@@ -82,7 +84,7 @@ inductive holdersToIntExit where
 
 def holdersToInt (p0 : Vector (Holder) 2) : Zig.Result (BitVec 96) := do
   let e ← ((do
-    let i1 ← Zig.reprCast (BitVec 96) (p0 : Vector (Holder) 2)
+    let i1 ← (letI : Zig.Enc (Vector (Holder) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.record 6 2 (fun (v : Holder) => (v.t, v.c)) (fun t => ({ t := t.1, c := t.2 } : Holder)) (Zig.Enc.Parts.cons 0 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16)))) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 8))))); Zig.reprCast (BitVec 96) (p0 : Vector (Holder) 2))
     pure (.ret i1)) : Zig.M holdersToIntLocals holdersToIntExit).run' (default : holdersToIntLocals)
   match e with
   | .ret v => pure v
@@ -97,7 +99,7 @@ inductive intToHolderExit where
 
 def intToHolder (p0 : BitVec 96) : Zig.Result (BitVec 16) := do
   let e ← ((do
-    let i1 ← Zig.reprCast (Vector (Holder) 2) (p0 : BitVec 96)
+    let i1 ← (letI : Zig.Enc (Vector (Holder) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.record 6 2 (fun (v : Holder) => (v.t, v.c)) (fun t => ({ t := t.1, c := t.2 } : Holder)) (Zig.Enc.Parts.cons 0 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16)))) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 8))))); Zig.reprCast (Vector (Holder) 2) (p0 : BitVec 96))
     let i2 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
     let i3 ← pure ((i2).t)
     let i4 ← pure ((i3).2)

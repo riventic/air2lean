@@ -92,7 +92,7 @@ def main (args : List String) : IO Unit := do
     pure false
   catch _ => pure true
   require oversized "bounded registry reader rejects growth"
-  let source := emit #[f] "ExternalClient" "" .ieee models
+  let source := emit #[f] "ExternalClient" "" models
   require (decide ((source.splitOn "def client (p0 : BitVec 8) : Zig.MemM").length > 1)) "client uses MemM"
   require (decide ((source.splitOn "theorem air2lean_model_0_evidence").length > 1)) "proved obligation"
   require ((source.splitOn "axiom air2lean_model_0_evidence").length == 1) "proved binding has no generated assumption"
@@ -194,7 +194,7 @@ def main (args : List String) : IO Unit := do
   let collisionModels := #[collisionModel]
   let _ ← get <| check collisionFunc
   let _ ← get <| checkProgram #[collisionFunc] collisionModels (some raw.profile)
-  let collisionSource := emit #[collisionFunc] "CollisionClient" "" .ieee collisionModels
+  let collisionSource := emit #[collisionFunc] "CollisionClient" "" collisionModels
   require (decide ((collisionSource.splitOn "(p0 : p0_air2lean1)").length > 1)) "model binder reserves aggregate name"
   let ordinaryCollision := emit #[collisionFunc] "CollisionClient" ""
   require (decide ((ordinaryCollision.splitOn "structure p0 where").length > 1)) "ordinary declaration names unchanged"
@@ -218,7 +218,7 @@ def main (args : List String) : IO Unit := do
   let tupleDocument := Json.mkObj [("schema", toJson (1 : Nat)), ("models", .arr #[tupleEntry])]
   let tupleModels ← get <| ModelRegistry.parse tupleDocument.compress
   let _ ← get <| checkProgram #[tupleFunc] tupleModels (some tupleRaw.profile)
-  let tupleSource := emit #[tupleFunc] "TupleClient" "" .ieee tupleModels
+  let tupleSource := emit #[tupleFunc] "TupleClient" "" tupleModels
   require (decide ((tupleSource.splitOn "Contract ((BitVec 8 × BitVec 8) × (BitVec 8))").length > 1)) "tuple argument grouping"
   IO.FS.writeFile (directory / "tuple-registry.json") (tupleDocument.pretty ++ "\n")
   IO.FS.writeFile (directory / "TupleGenerated.lean") (tupleSource ++ "\n" ++
@@ -284,11 +284,11 @@ def main (args : List String) : IO Unit := do
   let assumedModels ← get <| ModelRegistry.parse (fillDoc assumedEntry).compress
   require ((ModelRegistry.report assumedModels).getObjValD "assumptions" == toJson ["project.fill"])
     "assumed binding is listed as an assumption"
-  let fillSource := emit #[fillFunc] "FillClient" "" .ieee fillModels
+  let fillSource := emit #[fillFunc] "FillClient" "" fillModels
   require (decide ((fillSource.splitOn "def air2lean_model_0_footprint").length > 1)) "footprint definition"
   require (decide ((fillSource.splitOn "Respects air2lean_model_0_footprint := _root_.FillExample.evidence").length > 1))
     "footprint obligation"
-  let assumedSource := emit #[fillFunc] "FillClient" "" .ieee assumedModels
+  let assumedSource := emit #[fillFunc] "FillClient" "" assumedModels
   require (decide ((assumedSource.splitOn "axiom air2lean_model_0_evidence").length > 1)) "assumed footprint axiom"
   IO.FS.writeFile (directory / "fill-registry.json") (fillDocument.pretty ++ "\n")
   let fillClient := "\n" ++

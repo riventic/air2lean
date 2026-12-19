@@ -145,7 +145,7 @@ def vector_casts(binary):
     # each `u3` lane in a byte, so the cast would read padding and is rejected.
     docs = one("vector_casts", "vector_casts.packedLanesToInt.json")
     docs["vector_casts.packedLanesToInt.json"]["profile"]["backend"] = "stage2_x86_64"
-    reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "padding at the self-hosted x86_64")
+    reject(binary, docs, VC + ["--allow-unqualified-build-mode"], "padding at an element stride")
 
 
 ES = ["--namespace", "ExternStorage", "--prefix", "extern_storage."]
@@ -257,19 +257,58 @@ def runtime_lanes(binary):
     reject(binary, read, RL, "a pointer to a vector lane (vector_index)")
 
 
+def float_vector_storage(binary):
+    # swap accesses only lane pointers. Keep its vector parameter and load
+    # and store the whole vector instead, also outside the recorded lengths.
+    name = "float_lanes.swap.json"
+    swap = fixtures("float_lanes_aarch64", "0.17.1")[name]
+    vec = swap["types"][swap["params"][0]]["child"]
+    swap["body"] = [swap["body"][0],
+                    {"id": 1, "tag": "load", "ty": vec, "args": [{"inst": 0}]},
+                    {"id": 2, "tag": "store_safe", "ty": swap["ret"], "args": [{"inst": 0}, {"inst": 1}]},
+                    dict(swap["body"][-1], id=3)]
+    for n in (1, 2, 5, 19):
+        swap["types"][vec].update(len=n, abi_size=16 * n)
+        out = accept(binary, {name: swap}, FL)
+        enc = f"@Zig.Vec.stridedEnc (Zig.F80) (Zig.floatEncOf .little .f80 (some 8)) {n} 8"
+        assert out.count(enc) == 2, out
+    for mode in ("ReleaseFast", "ReleaseSmall"):
+        swap["profile"]["build_mode"] = mode
+        reject(binary, {name: swap}, FL + ["--allow-unqualified-build-mode"], "a vector of capped f80 lanes")
+
+
 def float_lanes(binary):
+    float_vector_storage(binary)
+    # AArch64 at 0.17.1 uses array storage. Layout agreement alone is
+    # insufficient: an unmeasured build mode has no lane-pointer evidence.
+    name = "float_lanes.middle.json"
+    arm = {name: fixtures("float_lanes_aarch64", "0.17.1")[name]}
+    for mode in ("ReleaseSafe", "Debug"):
+        arm[name]["profile"]["build_mode"] = mode
+        flags = FL if mode == "ReleaseSafe" else FL + ["--allow-unqualified-build-mode"]
+        emitted = accept(binary, arm, flags)
+        assert "Zig.floatEncOf .little .f80 (some 8)" in emitted
+        assert "Zig.storeLane" not in emitted and "Zig.loadLane" not in emitted
+    packed = copy.deepcopy(arm)
+    vector = next(t for t in packed[name]["types"] if t["k"] == "vector")
+    vector.update(abi_size=32, abi_align=32)
+    reject(binary, packed, FL + ["--allow-unqualified-build-mode"], "size 48 and alignment 8")
+    for mode in ("ReleaseFast", "ReleaseSmall"):
+        arm[name]["profile"]["build_mode"] = mode
+        reject(binary, arm, FL + ["--allow-unqualified-build-mode"], "vector")
+
     docs = one("float_lanes", "float_lanes.middle.json")
     accept(binary, docs, FL)
     # Lane pointers are bit-pointers of the LLVM layout only. (These are LLVM exports: relabelled
-    # `stage2_x86_64`, the element-stride size of `@Vector(3, f80)` already differs.)
+    # `stage2_x86_64` or `stage2_c`, the element-stride size of `@Vector(3, f80)` already differs:
+    # the C backend's array layout on x86_64-linux ReleaseSafe, `Dialect.arrayVectorLanes`.)
     other = copy.deepcopy(docs)
     other["float_lanes.middle.json"]["profile"]["backend"] = "stage2_c"
-    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "LLVM backend")
+    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     other["float_lanes.middle.json"]["profile"]["backend"] = "stage2_x86_64"
     reject(binary, other, FL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     # Zig 0.17.1 writes `&v[k]` as a `ptr_cast` of the vector pointer to the lane pointer type
     # (`Canon.laneElemPtrs`): the same lane accesses as 0.16.0's `ptr_elem_ptr`.
-    name = "float_lanes.middle.json"
     docs17 = fixtures("float_lanes", "0.17.1")
     middle = {name: docs17[name]}
     lane_casts = [inst for inst in walk(middle[name]["body"]) if inst["tag"] == "ptr_cast"
@@ -281,7 +320,7 @@ def float_lanes(binary):
     # Another backend lays lanes out differently: no bit-pointer model.
     other = copy.deepcopy(middle)
     other[name]["profile"]["backend"] = "stage2_c"
-    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "LLVM backend")
+    reject(binary, other, FL + ["--allow-unqualified-build-mode"], "the memory model gives type")
     # A lane pointer whose type's lane count is not its vector's (4 lanes for a 3-lane vector).
     wrong = copy.deepcopy(middle)
     for ty in {inst["ty"] for inst in lane_casts}:
@@ -292,6 +331,23 @@ def float_lanes(binary):
     for ty in {inst["ty"] for inst in lane_casts}:
         beyond[name]["types"][ty]["vector_index"] = 3
     reject(binary, beyond, FL, "a pointer to a vector lane (vector_index)")
+
+
+FB = ["--namespace", "FloatBits", "--prefix", "float_bits."]
+
+
+def float_bits(binary):
+    # A float `@bitCast` keeps its bits: an integer of another width on the other side (which
+    # Sema never writes) is rejected, in either direction, in the 0.16.0 and 0.17.1 exports.
+    for version in ("0.16.0", "0.17.1"):
+        docs = fixtures("float_bits", version)
+        for fn in ("intOps", "floatOps"):  # f64 → u64, u64 → f64; edited to f32 ↔ u64
+            name, doc = next((n, d) for n, d in docs.items() if d["name"] == f"float_bits.Bits(f64,u64).{fn}")
+            accept(binary, {name: doc}, FB)
+            edited = copy.deepcopy(doc)
+            edited["types"] = [dict(t, bits=32, abi_size=4, abi_align=4) if t.get("k") == "float" else t
+                               for t in edited["types"]]
+            reject(binary, {name: edited}, FB, "a `@bitCast` between an integer or float of")
 
 
 # --- Pointer values (`Func.ptrValueAt`, docs/generated-code.md §Memory) ---------------------
@@ -323,6 +379,7 @@ def main():
     error_ints(binary)
     runtime_lanes(binary)
     float_lanes(binary)
+    float_bits(binary)
     ptr_values(binary)
     print("lang-long-tail test_cli: ok")
 

@@ -28,9 +28,12 @@ is written as `{"stuck":true}`, which `conformance.py` reports as a gap of this 
 An input is the harness's (`tests/diff/Diff.lean`): a JSON array of arguments, or
 `{"bufs":[…],"args":[…]}` for a function that uses memory, where a pointer is
 `{"buf":i,"off":o}` and a slice has a `"len"` too. A slice argument of the array form (the
-generated model takes the items) becomes a buffer here. The memory starts empty (`{}`): a
-function inside the coverage reads no global, so only the block numbers differ from the model's
-`mem0`, and a result is written relative to the first buffer, as `Diff.lean` writes it.
+generated model takes the items) becomes a buffer here. The memory starts as the interpreter's
+memory at program start (`Sem.withGlobals`, under the harness's placement `.fresh`, as
+`Diff.lean` runs the model from `mem0 .fresh`): its `g` global blocks, then input buffer `i` as
+block `g + i`. A result is written relative to the first buffer, and a pointer into a global as
+its bytes, as `Diff.lean` writes them. A program whose initial memory the interpreter cannot build
+starts empty, and its pointer constants have no value (`Sem.globalReason`).
 
 The output lines have `Diff.lean`'s wire format (`{"ok":…}`, `{"fail":"Zig.Error.…"}`), with
 `Outcome.lean`'s kind next to each.
@@ -50,20 +53,24 @@ namespace Conformance
 /-- Every instruction of `f`, nested bodies included. -/
 def insts (f : Func) : Array Inst := Certificate.allInsts f.body
 
-/-- A result of the type `t` holds an array or a tuple, at any depth of optionals, error unions
-and struct fields: `valueStr` has no rendering for it (nor has `common.zig`'s `renderPayload`). -/
+/-- A result of the type `t` holds an array, a tuple or an `extern` or `packed` union, at any depth
+of optionals, error unions and struct fields: `valueStr` has no rendering for it (nor has
+`common.zig`'s `renderPayload`). -/
 def unrendered (f : Func) : Nat → TyId → Bool
   | 0, _ => false
   | n + 1, t =>
     match f.types[t]? with
     | some (.array ..) | some (.tuple _) => true
+    -- An `extern` or `packed` union: `renderPayload` renders a union by its tag.
+    | some (.union _ _ none _) => true
     | some (.optional c) | some (.errorUnion _ c) => unrendered f n c
-    | some (.struct _ _ fields) => fields.any fun ft => unrendered f n ft.2
+    | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any fun ft => unrendered f n ft.2
     | _ => false
 
 /-- The reasons of `f` alone: its parameter and result types (`Sem.kindReason` at the depth of
-`argsOk`), then its instructions (`Sem.unsupported`), each as `<constructor>: <reason>`. -/
-def funcReasons (p : Program) (f : Func) : List String :=
+`argsOk`), then its instructions (`Sem.unsupported`), each as `<constructor>: <reason>`. Only the
+corpus function's own result (`top`) is rendered; a callee's result is not. -/
+def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
   let all := insts f
   let types : Std.HashMap InstId TyId := all.foldl (fun m i => m.insert i.id i.ty) {}
   let allocs : Std.HashSet InstId :=
@@ -78,10 +85,11 @@ def funcReasons (p : Program) (f : Func) : List String :=
   let bare : Bool := isErrorSet f.ret || (match f.types[f.ret]? with
     | some (.optional c) => isErrorSet c
     | _ => false)
-  let ret := if bare then ["result: harness: a bare error has no rendering"]
+  let ret := if top && bare then ["result: harness: a bare error has no rendering"]
     else match kindReason f 3 f.ret with
       | some r => [s!"result: {r}"]
-      | none => if unrendered f 3 f.ret then ["result: harness: an array or a tuple has no rendering"]
+      | none => if top && unrendered f 3 f.ret then
+          ["result: harness: an array, a tuple or an untagged union has no rendering"]
         else []
   params ++ ret ++ all.toList.flatMap instReasons
 
@@ -103,7 +111,7 @@ def reach (p : Program) (f : Func) : Array Func := Id.run do
 reason, instruction count)`. -/
 def reasons (p : Program) (f : Func) : Array (String × String × Nat) :=
   (reach p f).flatMap fun g =>
-    let rs := funcReasons p g
+    let rs := funcReasons p g (g.name == f.name)
     rs.eraseDups.toArray.map fun r => (g.name, r, rs.count r)
 
 /-! ## Inputs -/
@@ -117,18 +125,59 @@ def intOf (j : Json) : Except String Int :=
     | none => throw s!"not an integer: {s}"
   | j => j.getInt?
 
-/-- A pointer `{"buf":i,"off":o}` into the input buffers (block `i`: the memory starts empty). -/
-def ptrOf (j : Json) : Except String Zig.Ptr := do
+/-- A pointer `{"buf":i,"off":o}` into the input buffers (block `g + i`, after `g` globals). -/
+def ptrOf (g : Nat) (j : Json) : Except String Zig.Ptr := do
   let buf ← intOf (← field j "buf")
   if buf < 0 then throw "a negative buffer index"
-  pure ⟨some buf.toNat, ← intOf (← field j "off")⟩
+  pure ⟨some (g + buf.toNat), ← intOf (← field j "off")⟩
 
-/-- The argument `j` of the AIR type `t`. -/
-def argOf (f : Func) : Nat → TyId → Json → Except String Value
+/-- The bit size of a field type of a packed struct: an integer, `bool`, an enum (its tag) or a
+packed struct of these; `none` for any other type. -/
+def packedBits (f : Func) : Nat → TyId → Option Nat
+  | 0, _ => none
+  | n + 1, t =>
+    match f.types[t]? with
+    | some (.int _ w) => some w
+    | some .bool => some 1
+    | some (.enum _ tag _ _) => packedBits f n tag
+    | some (.struct _ layout fields) =>
+      if layout == "packed" then (fields.toList.mapM fun ft => packedBits f n ft.2).map List.sum
+      else none
+    | _ => none
+
+/-- The value of the packable type `t` whose bits are `b` (`b < 2 ^ bits`): a packed struct field
+by field, field 0 in the lowest bits, as the harnesses build an argument from its backing integer
+(`harness.zig`'s and `Diff.lean`'s `flagsOf`; on purpose not through `Sem`'s `Zig.Packed.ofBits`,
+whose result the conformance run checks). -/
+def packedArg (f : Func) : Nat → TyId → Nat → Except String Value
+  | 0, _, _ => throw "a packed struct argument nested too deep"
+  | n + 1, t, b =>
+    match f.types[t]? with
+    | some (.int s w) => pure (.int s w (BitVec.ofNat w b))
+    | some .bool => pure (.bool (b % 2 == 1))
+    | some (.enum _ tag _ _) => packedArg f n tag b
+    | some (.struct _ layout fields) => do
+      unless layout == "packed" do throw "a packed field of a struct that is not packed"
+      let mut off := 0
+      let mut vs := #[]
+      for (_, ft) in fields do
+        let some w := packedBits f n ft | throw "a packed struct field without a bit size"
+        vs := vs.push (← packedArg f n ft (b / 2 ^ off % 2 ^ w))
+        off := off + w
+      pure (.ofList vs.toList)
+    | _ => throw "a packed struct field of a type outside the coverage"
+
+/-- The argument `j` of the AIR type `t`, with `g` global blocks before the input buffers. -/
+def argOf (f : Func) (g : Nat) : Nat → TyId → Json → Except String Value
   | 0, _, _ => throw "an argument type nested too deep"
   | n + 1, t, j =>
     match f.types[t]? with
     | some (.int s w) => do pure (.int s w (BitVec.ofInt w (← intOf j)))
+    -- A float is `"0x"` + the hex of its bits (`Diff.lean`'s `getFloat`), a NaN's payload kept.
+    | some (.float n) => do
+      let some fmt := floatFmt? n | throw s!"a float of {n} bits"
+      let bits ← Raw.parseHexNat "conformance" fmt.width (← j.getStr?)
+      pure (.float fmt (Zig.Float.ofBits (BitVec.ofNat fmt.width bits)))
     | some .bool =>
       match j with
       | .bool b => pure (.bool b)
@@ -136,15 +185,39 @@ def argOf (f : Func) : Nat → TyId → Json → Except String Value
     | some .void => pure .void
     | some (.ptr ..) =>
       if f.plainSlice t then do
-        pure (.slice ⟨← ptrOf j, BitVec.ofInt 64 (← intOf (← field j "len"))⟩)
+        pure (.slice ⟨← ptrOf g j, BitVec.ofInt 64 (← intOf (← field j "len"))⟩)
       else if (field j "len").isOk then throw "a slice argument for a pointer parameter"
-      else do pure (.ptr (← ptrOf j))
-    | some (.optional c) => if j.isNull then pure .optNone else do pure (.optSome (← argOf f n c j))
+      else do pure (.ptr (← ptrOf g j))
+    | some (.optional c) => if j.isNull then pure .optNone else do pure (.optSome (← argOf f g n c j))
     -- An enum is its tag value (`common.zig`'s `parseArg`), a value of its tag type.
-    | some (.enum _ tag _ _) => argOf f n tag j
-    -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
-    | some (.struct _ _ fields) => do
-      pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f n ft (← field j name)))
+    | some (.enum _ tag _ _) => argOf f g n tag j
+    -- A packed struct given as an integer is its backing integer (the harnesses' `flagsOf`).
+    | some (.struct _ layout fields) =>
+      match layout == "packed", intOf j with
+      | true, .ok b => do
+        let some w := packedBits f n t | throw "a packed struct argument without a bit size"
+        unless decide (0 ≤ b ∧ b < (2 : Int) ^ w) do throw "a packed struct argument outside its backing integer"
+        packedArg f n t b.toNat
+      -- A struct is `{"<field>":<value>,…}` (`common.zig`'s `parseArg`).
+      | _, _ => do
+        pure (.ofList (← fields.toList.mapM fun (name, ft) => do argOf f g n ft (← field j name)))
+    -- A vector is a JSON array of its lanes, lane 0 first (`common.zig`'s `vectorFromJson`).
+    | some (.vector len c) => match j with
+      | .arr xs =>
+        if xs.size != len then throw "a vector argument with another number of lanes" else do
+          pure (.ofList (← xs.toList.mapM (argOf f g n c)))
+      | _ => throw "a vector argument that is no array"
+    -- A tagged union is `{"<active field>":<payload>}` (`common.zig`'s `parseArg`, `null` for a
+    -- `void` payload): the tag of the field's name in the tag enum, then the payload. Read from the
+    -- type table, on purpose not through `Sem.unionTagVal?`, whose tags the conformance run checks.
+    | some (.union _ _ (some tag) fields) => do
+      let .obj kvs := j | throw "a union argument that is no object"
+      let [(name, pj)] := kvs.toList | throw "a union argument without exactly one field"
+      let some (_, ft) := fields.find? (·.1 == name) | throw s!"a union argument of no field: {name}"
+      let some (.enum _ tagInt _ tagFields) := f.types[tag]? | throw "a union tag that is no enum"
+      let some (_, v) := tagFields.find? (·.1 == name) | throw s!"a union field without a tag: {name}"
+      let some (.int s w) := f.types[tagInt]? | throw "a union tag that is no integer"
+      pure (.ofList [.int s w (BitVec.ofInt w v), ← argOf f g n ft pj])
     | _ => throw "an argument of a type outside the coverage"
 
 /-- One input line: the buffers to make, the arguments, and whether the outcome lists the
@@ -179,8 +252,9 @@ def parseInput (f : Func) (j : Json) : Except String Input := do
     unless args.size == f.params.size do throw "the argument count is not the parameter count"
     pure ⟨bufs, args, true⟩
 
-/-- Make the input buffers, 16-byte aligned stack blocks as `Diff.lean`'s `memOf` makes them. -/
-def makeBufs (f : Func) (bufs : Array (Sum (Array (BitVec 8)) (TyId × Array Json))) :
+/-- Make the input buffers, 16-byte aligned stack blocks after the `g` global blocks, as
+`Diff.lean`'s `memOf` makes them. -/
+def makeBufs (f : Func) (g : Nat) (bufs : Array (Sum (Array (BitVec 8)) (TyId × Array Json))) :
     Except String (Zig.MemM Unit) := do
   let acts ← bufs.mapM fun
     | .inl bytes => pure (do
@@ -195,10 +269,19 @@ def makeBufs (f : Func) (bufs : Array (Sum (Array (BitVec 8)) (TyId × Array Jso
           let p ← Zig.alloc .stack (size * items.size) 16
           for k in [:items.size] do
             Zig.store 1 (p.elem size (BitVec.ofNat 64 k)) (BitVec.ofInt w items[k]!))
+      -- Float items are the native bytes of their bits, a NaN's too (the model's `Array` holds
+      -- them as they are; `Enc (Float fmt)` would make a NaN's bytes undefined).
+      | some (.float n) => do
+        let some fmt := floatFmt? n | throw s!"a float of {n} bits"
+        let items ← xs.mapM fun x => do Raw.parseHexNat "conformance" fmt.width (← x.getStr?)
+        pure (do
+          let p ← Zig.alloc .stack (size * items.size) 16
+          for k in [:items.size] do
+            Zig.store 1 (p.elem size (BitVec.ofNat 64 k)) (BitVec.ofNat fmt.width items[k]!))
       | _ => do
         -- Items of another kind go through the memory dictionary of their type.
         let some e := encFor f c | throw "a slice argument by value of items without a memory dictionary"
-        let items ← xs.mapM (argOf f (f.types.size + 1) c)
+        let items ← xs.mapM (argOf f g (f.types.size + 1) c)
         pure (do
           let p ← Zig.alloc .stack (size * items.size) 16
           for k in [:items.size] do
@@ -223,47 +306,79 @@ def byteStr (b : Zig.Byte) : String :=
     if [0, 15].contains (nib d 4) && [0, 15].contains (nib d 0) then digit 4 ++ digit 0
     else "(" ++ hex2 d.toNat ++ ":" ++ hex2 x.toNat ++ ")"
 
-/-- `Diff.lean`'s `ptrStr` with no globals. -/
-def ptrStr (m : Zig.Mem) (p : Zig.Ptr) (size : Nat) (len : Option Nat := none) : String :=
+/-- `Diff.lean`'s `ptrStr`, after `g` global blocks. -/
+def ptrStr (g : Nat) (m : Zig.Mem) (p : Zig.Ptr) (size : Nat) (len : Option Nat := none) : String :=
   let lenStr := match len with | some n => s!",\"len\":{n}" | none => ""
   match p.block with
   | some b =>
-    if (m.blocks[b]?.map (·.kind != .heap)).getD true then
-      s!"\{\"buf\":{b},\"off\":{p.off}{lenStr}}"
+    if g ≤ b && (m.blocks[b]?.map (·.kind != .heap)).getD true then
+      s!"\{\"buf\":{b - g},\"off\":{p.off}{lenStr}}"
     else
       let bytes := (m.blocks[b]?.map (·.bytes)).getD #[]
       let o := p.off.toNat
       "{\"bytes\":\"" ++ String.join ((bytes.extract o (o + size)).toList.map byteStr) ++ "\"}"
   | none => if size = 0 then "{\"bytes\":\"\"}" else "\"outside the buffers\""
 
+/-- `Diff.lean`'s `renderedNaN`: the harness tests a float for NaN with `v != v`, which on an
+aarch64 host reads an `f80` NaN only off the maximum exponent (compiler_rt's `__nexf2`). -/
+def renderedNaN {fmt : Zig.FloatFmt} (v : Zig.Float fmt) : Bool :=
+  match fmt with
+  | .f80 =>
+    if System.Platform.target.startsWith "arm64" || System.Platform.target.startsWith "aarch64" then
+      let n := v.bits.toNat
+      (n >>> 64) % 2 ^ 15 == 2 ^ 15 - 1 && n % 2 ^ 64 != 2 ^ 63
+    else v.isNaN
+  | _ => v.isNaN
+
+/-- `Diff.lean`'s `floatStr`: `"nan"`, or `"0x"` + the zero-padded lowercase hex of the bits. -/
+def floatStr {fmt : Zig.FloatFmt} (v : Zig.Float fmt) : String :=
+  if renderedNaN v then "\"nan\""
+  else
+    let digits := fmt.width / 4
+    let hex := (Nat.toDigits 16 v.bits.toNat).asString
+    "\"0x" ++ "".pushn '0' (digits - hex.length) ++ hex ++ "\""
+
 /-- A returned value of the AIR type `t` (`none`: a value without a rendering), and whether it
-holds a returned error. -/
-partial def valueStr (f : Func) (m : Zig.Mem) : TyId → Value → Option (String × Bool)
+holds a returned error; `g` global blocks before the input buffers. -/
+partial def valueStr (f : Func) (g : Nat) (m : Zig.Mem) : TyId → Value → Option (String × Bool)
   | _, .int s w v =>
     let n := if s then toString v.toInt else toString v.toNat
     some (if w ≥ 64 then "\"" ++ n ++ "\"" else n, false)
+  | _, .float _ x => some (floatStr x, false)
   | _, .bool b => some (if b then "1" else "0", false)
   | _, .void => some ("null", false)
-  | t, .ptr p => ((pointee? f t).bind (layoutOf f)).map fun (size, _) => (ptrStr m p size, false)
+  | t, .ptr p => ((pointee? f t).bind (layoutOf f)).map fun (size, _) => (ptrStr g m p size, false)
   | t, .slice s => ((pointee? f t).bind (layoutOf f)).map fun (size, _) =>
-      (ptrStr m s.ptr (size * s.len.toNat) (some s.len.toNat), false)
+      (ptrStr g m s.ptr (size * s.len.toNat) (some s.len.toNat), false)
   | _, .optNone => some ("null", false)
   | t, .optSome v => match f.types[t]? with
-    | some (.optional c) => valueStr f m c v
+    | some (.optional c) => valueStr f g m c v
     | _ => none
   | t, .errOk v => match f.types[t]? with
-    | some (.errorUnion _ c) => valueStr f m c v
+    | some (.errorUnion _ c) => valueStr f g m c v
     | _ => none
   | _, .errErr name => some ("{\"err\":\"" ++ name ++ "\"}", true)
   | _, .errName _ | _, .cell _ => none
-  -- A struct is `{"<field>":<value>,…}` in field order (`common.zig`'s `renderPayload`); an
-  -- array or a tuple as a result has no rendering there.
+  -- A struct is `{"<field>":<value>,…}` in field order and a vector `[<lane>,…]` lane 0 first
+  -- (`common.zig`'s `renderPayload`); an array or a tuple as a result has no rendering there.
   | t, w => match f.types[t]?, w.items? with
     | some (.struct _ _ fields), some vs =>
       if fields.size != vs.length then none else do
         let parts ← (fields.toList.zip vs).mapM fun ((name, ft), v) => do
-          pure ("\"" ++ name ++ "\":" ++ (← valueStr f m ft v).1)
+          pure ("\"" ++ name ++ "\":" ++ (← valueStr f g m ft v).1)
         pure ("{" ++ ",".intercalate parts ++ "}", false)
+    | some (.vector len c), some vs =>
+      if len != vs.length then none else do
+        let parts ← vs.mapM fun v => do pure (← valueStr f g m c v).1
+        pure ("[" ++ ",".intercalate parts ++ "]", false)
+    -- A tagged union is `{"<active field>":<payload>}` (`renderPayload`; `null` for `void`).
+    | some (.union _ _ (some tag) fields), some [.int _ _ x, p] => do
+      let some (.enum _ _ _ tagFields) := f.types[tag]? | none
+      let (name, _) ← tagFields.find? fun (_, v) => BitVec.ofInt _ v == x
+      let (_, ft) ← fields.find? (·.1 == name)
+      let (s, _) ← valueStr f g m ft p
+      pure ("{\"" ++ name ++ "\":" ++ s ++ "}", false)
+
     | _, _ => none
 
 /-- `Outcome.lean`'s kind of a model error. -/
@@ -277,25 +392,28 @@ def errorKind : Zig.Error → String
   | .overflow | .outOfBounds | .divByZero | .unreachable | .panic => "model_panic"
 
 /-- One input line as the interpreter takes it: the arguments and the memory holding the
-buffers. An error is a reason of the function (the harness cannot hand the input over). -/
-def prepare (f : Func) (line : String) : Except String (Input × List Value × Zig.Mem) := do
+buffers after the memory at program start `start` (its blocks are the globals). An error is a
+reason of the function (the harness cannot hand the input over). -/
+def prepare (f : Func) (start : Zig.Mem) (line : String) :
+    Except String (Input × List Value × Zig.Mem) := do
+  let g := start.blocks.size
   let input ← parseInput f (← Json.parse line)
-  let args ← (f.params.zip input.args).toList.mapM fun (t, a) => argOf f 4 t a
-  let setup ← makeBufs f input.bufs
-  let some (.ok ((), m0)) := (setup.run {}).run | throw "the input buffers cannot be made"
+  let args ← (f.params.zip input.args).toList.mapM fun (t, a) => argOf f g 4 t a
+  let setup ← makeBufs f g input.bufs
+  let some (.ok ((), m0)) := (setup.run start).run | throw "the input buffers cannot be made"
   pure (input, args, m0)
 
-/-- Run `f` on a prepared input: the outcome line and its kind (`none`: a returned value without
-a rendering, which the result's reason should have excluded). -/
-def runLine (p : Program) (f : Func) (input : Input) (args : List Value) (m0 : Zig.Mem) :
+/-- Run `f` on a prepared input, after `g` global blocks: the outcome line and its kind (`none`:
+a returned value without a rendering, which the result's reason should have excluded). -/
+def runLine (p : Program) (f : Func) (g : Nat) (input : Input) (args : List Value) (m0 : Zig.Mem) :
     Option (String × String) :=
   match ((run p f.name args).run m0).run with
   | none => some ("{\"stuck\":true}", "stuck")
   | some (.error e) => some ("{\"fail\":\"" ++ reprStr e ++ "\"}", errorKind e)
   | some (.ok (v, m)) => do
-    let (s, isErr) ← valueStr f m f.ret v
+    let (s, isErr) ← valueStr f g m f.ret v
     let bufs := if input.showBufs then
-        let bs := (m.blocks.extract 0 input.bufs.size).toList.map fun blk =>
+        let bs := (m.blocks.extract g (g + input.bufs.size)).toList.map fun blk =>
           "\"" ++ String.join (blk.bytes.toList.map byteStr) ++ "\""
         ",\"bufs\":[" ++ ",".intercalate bs ++ "]"
       else ""
@@ -305,10 +423,13 @@ def runLine (p : Program) (f : Func) (input : Input) (args : List Value) (m0 : Z
 
 def str (s : String) : Json := .str s
 
-/-- One AIR file as the translator reads it: parsed, normalized, checked (`Air2Lean.processOne`,
-whose module declares the translator's `main`). -/
-def decode (contents : String) : Except String Func := do
+/-- One AIR file as the translator reads it: parsed, normalized, its dialect given the example's
+translation options (`Dialect.withOptions`, as `Air2Lean/Main.lean` applies them), checked
+(`Air2Lean.processOne`, whose module declares the translator's `main`). -/
+def decode (floatSemantics : FloatSemantics) (noLibc : Bool) (contents : String) :
+    Except String Func := do
   let f ← normalize (← Raw.parseFile contents)
+  let f := { f with dialect := f.dialect.withOptions noLibc floatSemantics }
   check f
   pure f
 
@@ -319,9 +440,9 @@ def skipRecord (ex fn : String) (rs : Array (String × String × Nat)) : Json :=
 
 /-- One corpus function: its record for `conformance.py`. `execute`: run it on its inputs (else
 only its coverage is recorded). An input that the harness cannot hand to the interpreter is a
-reason of its own, never a dropped line. -/
-def runFunction (p : Program) (ex fn : String) (inputs : System.FilePath) (execute : Bool) :
-    IO Json := do
+reason of its own, never a dropped line. `start`: the memory at program start. -/
+def runFunction (p : Program) (start : Zig.Mem) (ex fn : String) (inputs : System.FilePath)
+    (execute : Bool) : IO Json := do
   let some f := p.lookup s!"{ex}.{fn}"
     | return skipRecord ex fn
         #[(s!"{ex}.{fn}", "harness: the corpus function is not an AIR function of the example", 0)]
@@ -330,13 +451,13 @@ def runFunction (p : Program) (ex fn : String) (inputs : System.FilePath) (execu
   let mut prepared := #[]
   for line in ← IO.FS.lines inputs do
     if line.trimAscii.isEmpty then continue
-    match prepare f line with
+    match prepare f start line with
     | .ok x => prepared := prepared.push x
     | .error e => return skipRecord ex fn #[(f.name, s!"harness: {e}", 0)]
   let mut out := #[]
   if execute then
     for (input, args, m0) in prepared do
-      let some (l, kind) := runLine p f input args m0
+      let some (l, kind) := runLine p f start.blocks.size input args m0
         | throw (IO.userError s!"{f.name}: a returned value without a rendering")
       out := out.push (Json.mkObj [("line", str l), ("kind", str kind)])
   return Json.mkObj [("example", str ex), ("fn", str fn), ("status", str "run"),
@@ -347,12 +468,23 @@ def runExample (ex : Json) (execute : Bool) (out : IO.FS.Handle) : IO Unit := do
   let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
   let fns ← IO.ofExcept (ex.getObjValAs? (Array String) "functions")
   let inputs ← IO.ofExcept (ex.getObjValAs? String "inputs")
+  let some floatSemantics := (ex.getObjValAs? String "float_semantics").toOption.bind
+      FloatSemantics.ofName?
+    | throw (IO.userError s!"{name}: the manifest has no valid float_semantics")
+  let noLibc ← IO.ofExcept (ex.getObjValAs? Bool "no_libc")
   let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
   let (_, texts) := Anon.renumberAllWithNames texts
-  let records ← match texts.mapM decode with
+  let records ← match texts.mapM (decode floatSemantics noLibc) with
     | .ok funcs =>
-      let p : Program := ⟨funcs, #[]⟩
-      fns.mapM fun fn => runFunction p name fn (System.FilePath.mk inputs / s!"{fn}.jsonl") execute
+      -- The globals' blocks; without them (`withGlobals` fails) the memory starts empty and
+      -- every pointer constant is outside the coverage (`globalReason`).
+      let (p, blocks) : Program × List (Array Zig.Byte × Nat × Zig.BlockKind) :=
+        match withGlobals ⟨funcs, #[]⟩ with
+        | .ok r => r
+        | .error _ => (⟨funcs, #[]⟩, [])
+      let start := Zig.Mem.ofGlobals .fresh blocks
+      fns.mapM fun fn =>
+        runFunction p start name fn (System.FilePath.mk inputs / s!"{fn}.jsonl") execute
     | .error e => pure (fns.map fun fn =>
         skipRecord name fn #[(name, s!"harness: the example's AIR does not decode: {e}", 0)])
   for record in records do out.putStrLn record.compress

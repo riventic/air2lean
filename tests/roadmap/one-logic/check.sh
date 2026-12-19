@@ -8,22 +8,7 @@ set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
 # The umbrella `Full/AutoAll` reaches every library module that declares an `fsym` rule.
-python3 - <<'PY'
-import re
-from pathlib import Path
-rule = re.compile(r"^\s*(?:@\[|attribute \[)[^\]]*\bfsym(?:_\w+)?\b", re.M)
-imports = lambda p: re.findall(r"^import\s+(\S+)", p.read_text(), re.M)
-seen, todo = set(), ["ZigLean.Sep.Full.AutoAll"]
-while todo:
-    m = todo.pop()
-    p = Path(m.replace(".", "/") + ".lean")
-    if m not in seen and p.exists():
-        seen.add(m)
-        todo += imports(p)
-missing = sorted(str(p) for p in Path("ZigLean").rglob("*.lean")
-                 if rule.search(p.read_text()) and str(p)[:-5].replace("/", ".") not in seen)
-assert not missing, f"Full/AutoAll does not import the fsym rules of {missing}"
-PY
+python3 -B tests/roadmap/one-logic/test_auto_all.py
 # Every example is a module of the library OneLogic (tests/roadmap/lakefile.toml), built by Lake
 # with what it imports; the axioms of every theorem, from the built environment (scripts/fixtures.py).
 python3 -B scripts/fixtures.py build OneLogic

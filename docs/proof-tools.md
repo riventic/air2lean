@@ -30,7 +30,7 @@ are updates that read the labels from the memory (`EUpd.arr_join`, `EUpd.arr_unf
 `FTotalTriple.arr_load` and `FTotalTriple.arr_store` (an in-bounds item `p.elem (Enc.size T) i`
 at the type's alignment; the array stays whole, the bound `i.toNat < xs.length` is a side
 condition; item `0` through `p` itself, the form the walk gives `p.elem _ 0`, by
-`arr_load_zero`/`arr_store_zero`), and pointer formation `&xs[i]` with `ptrProject_elem_of` and the provider
+`arr_load_zero`/`arr_store_zero`), and pointer formation `&xs[i]` with `ptrProject_elemOf_of` (an index of any width) and the provider
 `Live.arr`. For example:
 
 ```lean
@@ -89,24 +89,30 @@ caller's buffer:
 `Ring_count` (`ringQueue`, no step; the representation `ring q C xs` is the header, the cells and
 `xs = window items head len`, the wrap-around in the pure `QueueAdt/Window.lean`), and
 `QueueAdt/Shift.lean` for the linear array of `u16` items whose `pop` moves the rest down
-(`shiftQueue`, `popSteps C xs = xs.length`; the loop by `loop_exact` over the cells after the
-moves so far, `QueueAdt/Moved.lean`). Each operation is one `fsym` walk with the
+(`shiftQueue`, `popSteps C xs = xs.length`; the loop by `loop_exact` over its generated
+invariant, `QueueAdt/Inv.lean`, the cells in the closed form `arrMove`). Each operation is one `fsym` walk with the
 implementation's update at its return. `QueueAdt/Clients.lean` proves the generated clients for
 every contract over the operations they call, with `S.Rep` opaque and the contract's
 specifications as the only rules: `rotate_spec`/`rotateShift_spec` (the front item moves to the
 back in the declared steps of the `pop` and the `push`; the `catch unreachable` of its `push` is
-not reached) and, for P06, `pushAll_exact`: under the capacity premise
-`xs.length + ys.length ≤ C`, `pushAll` pushes every item of the slice for `ys.length + 1` credits
-and as many receipts, for every implementation whose `push` runs no step (`pushAll_steps`:
-exactly that many steps of a run; `pushAll_not_within`: `ys.length` credits do not pay it). A
-loop over an operation of a nonzero count needs `fsym` to split `credits` at the call (engine
-ledger #T1). The counts are loop-body runs of the model (SEM-05), not CPU time. `check.sh`
+not reached) and, for P06, `pushAll_spec` (`QueueAdt/Bounds.lean`): `pushAll` pushes the first
+`min ys.length (C - xs.length)` items for exactly `pushAllSteps S C xs ys` credits (one body run
+and the declared count of the push per item; a full queue ends the loop at the push that fails),
+and `pushAll_exact`: under the capacity premise `xs.length + ys.length ≤ C` every item, for
+`ys.length + 1` credits plus the declared counts of the pushes (`pushAll_steps`: exactly that
+many steps of a run; `pushAll_not_within`: one credit fewer does not pay it).
+When the pushes on this input cost zero, `pushAll_exact_free`, `pushAll_total_free`,
+`pushAll_steps_free` and `pushAll_not_within_free` recover the tight `ys.length + 1` count
+from the same proof. The ring discharges that condition with `pushesSteps_free`. The loop's
+invariant holds the credits of the steps left, and `fsym` splits each call's declared count off
+them. The counts are loop-body runs of the model (SEM-05), not CPU time. `check.sh`
 retranslates the retained AIR of every version, builds the same proof text over each version's
 translation (0.16.0's equals 0.17.1's; 0.15.2 and 0.14.1 read a slice's length by loading the
 whole slice where later versions load the length field, and the same walks take both), audits the
-axioms, runs five seeded mutants (`mutants.sh`: a ring
+axioms, runs eight seeded mutants (`mutants.sh`: a ring
 push or pop that does not wrap, a shifting pop that moves nothing or is stated one credit short,
-the capacity premise weakened) and compares the native run with `expected.txt`. The sequence
+the capacity premise weakened, and `pushAll`'s count without the final test's credit or the
+failing push's count, or pushing past a full queue) and compares the native run with `expected.txt`. The sequence
 contract `SeqImpl` above is stated over the lists program's allocator type and is not yet an
 instance of one shared library contract.
 

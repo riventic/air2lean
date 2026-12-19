@@ -13,7 +13,8 @@ inductive Code where
   | constantFailure | signatureFailure | modelFailure | programFailure | profileFailure
   | duplicateFunction | calleeMissing | calleeBlocked | calleeAmbiguous | calleeExternUnbound
   | prerequisiteSkipped
-  | volatileAccess | packedLayout | paddedAtomic | outlineAtomic | asmVolatileEffect
+  | volatileAccess | packedLayout | paddedAtomic | outlineAtomic | seqCstLowering
+  | asmVolatileEffect
   | emitterPlaceholder | recursiveGroupLimit | nanSentinel
   deriving BEq, Repr
 
@@ -47,6 +48,7 @@ def Code.text : Code → String
   | .packedLayout => "PACKED_LAYOUT"
   | .paddedAtomic => "PADDED_ATOMIC"
   | .outlineAtomic => "OUTLINE_ATOMIC"
+  | .seqCstLowering => "SEQ_CST_LOWERING"
   | .asmVolatileEffect => "ASM_VOLATILE_EFFECT"
   | .emitterPlaceholder => "EMITTER_PLACEHOLDER"
   | .recursiveGroupLimit => "RECURSIVE_GROUP_LIMIT"

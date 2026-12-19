@@ -162,17 +162,17 @@ The relation of a rewrite to the function before it is a parameter (`Sem.Rel`, `
 
 /-- An instruction that is stuck in every environment that binds no ID of `D`:
 
-* a `bitcast` of an integer constant to a type that is neither an integer nor an enum (Sema's
+* a `bitcast` of an integer constant to a type that is no integer, enum or float, and no
+  packed-struct cast (`packedCast?`) (Sema's
   placeholder for a comptime-resolved local, `Raw.dropDeadAllocPlaceholders`: an integer is no
   pointer operand);
-* a pointer `bitcast`, field pointer, item pointer or pointer arithmetic of an instruction in `D`
-  (its operand has no value);
-* a pointer to a slice's field, which `Sem` does not interpret (`Sem.outside?`). -/
+* a pointer `bitcast`, field pointer, item pointer, pointer arithmetic or pointer to a slice's
+  field of an instruction in `D` (its operand has no value). -/
 def stuckIn (D : InstId → Bool) (f : Func) (ty : TyId) : Op → Bool
-  | .bitcast _ (.int ..) => (intTy? f ty).isNone && (enumTag? f ty).isNone
+  | .bitcast _ (.int t _) =>
+    (intTy? f ty).isNone && (enumTag? f ty).isNone && (floatTy? f ty).isNone && (packedCast? f t ty).isNone
   | .bitcast _ (.inst p) | .fieldPtr (.inst p) _ | .elemPtr (.inst p) _
-  | .ptrAdd _ (.inst p) _ => D p
-  | .sliceFieldPtr .. => true
+  | .ptrAdd _ (.inst p) _ | .sliceFieldPtr _ (.inst p) => D p
   | _ => false
 
 /-- The obligation of an instruction that goes alone, with the body `post` after it in the
@@ -340,11 +340,28 @@ theorem bind_lift_stuck {α β : Type} {x : Result α}
 theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     ptrOperand f env (.int t n) = stuck := by
   simp only [ptrOperand, operandTy, Val.constTy?, operand, constVal]
-  cases tyOf f t <;> first | rfl | (cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl)
+  cases tyOf f t <;> first | rfl | (cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl) | skip
+  -- A packed struct or packed union constant: a plain pointer type is neither.
+  all_goals
+    unfold packedConst
+    cases hs : packedVal? f t
+    · cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl
+    · cases hp : f.plainPtr t
+      · cases ptrAlignOf f t <;> rfl
+      · exfalso
+        unfold packedVal? packedStruct? packedUnion? packedUnionBits? at hs
+        unfold Func.plainPtr at hp
+        split at hp
+        · simp_all
+        · cases hp
 
 theorem ptrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
     ptrOperand f env (.inst p) = stuck := by
   simp only [ptrOperand, operandTy, h, Option.map_none]
+
+theorem fieldBaseOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
+    fieldBaseOperand f env (.inst p) = stuck := by
+  simp only [fieldBaseOperand, operandTy, h, Option.map_none]
 
 theorem operand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
     operand f env (.inst p) = stuck := by
@@ -363,12 +380,21 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     {ty : TyId} {op : Op} (h : stuckIn D f ty op = true) :
     evalMem f env ⟨id, ty, op⟩ = StateT.lift stuck := by
   cases op
-  case sliceFieldPtr len p => rfl
+  case sliceFieldPtr len base =>
+    cases base
+    case inst p =>
+      simp only [stuckIn] at h
+      simp only [evalMem, ptrOperand_unbound f (henv p h)]
+      rfl
+    all_goals simp [stuckIn] at h
   case bitcast safe a =>
     cases a
     case int t n =>
       simp only [stuckIn, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-      simp only [evalMem, ptrOperand_int, evalPure, h.1, h.2, usizeOf?]
+      obtain ⟨⟨⟨hi, he⟩, hf⟩, hp⟩ := h
+      have hc : packedCast? f ((operandTy env (.int t n)).getD 0) ty = none := by
+        simpa only [operandTy, Val.constTy?, Option.getD_some] using hp
+      simp only [evalMem, ptrOperand_int, evalPure, hc, hi, he, hf, usizeOf?]
       split
       · split <;> rfl
       · split
@@ -379,15 +405,15 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
       have hty : operandTy env (.inst p) = none := by simp only [operandTy, henv p h, Option.map_none]
       simp only [evalMem, ptrOperand_unbound f (henv p h), evalPure, operand_unbound f (henv p h), hty,
         Option.bind_none]
-      split
-      · split <;> rfl
-      · split <;> rfl
+      -- A packed or float cast of an unbound operand is stuck too (its operand first).
+      repeat' split
+      all_goals rfl
     all_goals simp [stuckIn] at h
   case fieldPtr base idx =>
     cases base
     case inst p =>
       simp only [stuckIn] at h
-      simp only [evalMem, ptrOperand_unbound f (henv p h)]
+      simp only [evalMem, fieldBaseOperand_unbound f (henv p h)]
       rfl
     all_goals simp [stuckIn] at h
   case elemPtr base idx =>
@@ -1047,6 +1073,7 @@ theorem execFunc_drop {r : Rel} {D : InstId → Bool} {F : InstId → Option Fol
         ((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {} >>=
           fun (p : Exit × Frame) => (do
             p.2.blocks.forM Zig.free
+            if prog.framed f.name then Zig.leaveFrame
             match p.1 with
             | .ret v => pure v
             | _ => StateT.lift stuck : MemM Value))
@@ -1054,15 +1081,18 @@ theorem execFunc_drop {r : Rel} {D : InstId → Bool} {F : InstId → Option Fol
             (dropBody D F f.body.toList) (fun _ => none)).run {} >>=
           fun (p : Exit × Frame) => (do
             p.2.blocks.forM Zig.free
+            if prog.framed f.name then Zig.leaveFrame
             match p.1 with
             | .ret v => pure v
             | _ => StateT.lift stuck : MemM Value)) :=
       RlM.bind hs fun _ => RlM.refl _
-    by_cases ht : prog.entryTicked f.name = true
-    · simp only [ht, ↓reduceIte]
-      exact RlM.bind_right fun _ => hk
-    · simp only [ht, Bool.false_eq_true, ↓reduceIte]
-      exact hk
+    -- The entry tick and the frame's charge are the same unit steps before both bodies.
+    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
+      simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
+      first
+        | exact hk
+        | exact RlM.bind_right fun _ => hk
+        | exact RlM.bind_right fun _ => RlM.bind_right fun _ => hk
   · simp only [h, Bool.false_eq_true, ↓reduceIte]
     exact RlM.refl _
 

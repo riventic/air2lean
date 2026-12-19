@@ -1,13 +1,109 @@
 {
- "schema": 11,
+ "schema": 12,
  "zig_version": "0.15.2",
+ "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "aarch64-macos.13.0...15.6-none",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "none",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "apple_m1",
+  "features": [
+   "aes",
+   "aggressive_fma",
+   "alternate_sextload_cvt_f32_pattern",
+   "altnzcv",
+   "am",
+   "arith_bcc_fusion",
+   "arith_cbz_fusion",
+   "ccdp",
+   "ccidx",
+   "ccpp",
+   "complxnum",
+   "contextidr_el2",
+   "crc",
+   "disable_latency_sched_heuristic",
+   "dit",
+   "dotprod",
+   "el2vmsa",
+   "el3",
+   "flagm",
+   "fp16fml",
+   "fp_armv8",
+   "fptoint",
+   "fullfp16",
+   "fuse_address",
+   "fuse_aes",
+   "fuse_arith_logic",
+   "fuse_crypto_eor",
+   "fuse_csel",
+   "fuse_literals",
+   "jsconv",
+   "lor",
+   "lse",
+   "lse2",
+   "mpam",
+   "neon",
+   "nv",
+   "pan",
+   "pan_rwv",
+   "pauth",
+   "perfmon",
+   "predres",
+   "ras",
+   "rcpc",
+   "rcpc_immo",
+   "rdm",
+   "sb",
+   "sel2",
+   "sha2",
+   "sha3",
+   "specrestrict",
+   "ssbs",
+   "store_pair_suppress",
+   "tlb_rmi",
+   "tracev8_4",
+   "uaops",
+   "v8_1a",
+   "v8_2a",
+   "v8_3a",
+   "v8_4a",
+   "v8a",
+   "vh",
+   "zcm",
+   "zcz",
+   "zcz_gp"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": true,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
  "name": "atomics.push",
+ "module": "root",
+ "src": {
+  "file": "atomics.zig",
+  "module": "atomics",
+  "decl_line": 113
+ },
  "params": [
   0
  ],
+ "noalias": [],
  "ret": 1,
  "body": [
   {
@@ -48,7 +144,8 @@
    "id": 4,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 2
+   "line": 2,
+   "column": 5
   },
   {
    "id": 5,
@@ -59,7 +156,8 @@
    "id": 6,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 2
+   "line": 2,
+   "column": 14
   },
   {
    "id": 7,
@@ -85,7 +183,8 @@
    "id": 9,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 2
+   "line": 2,
+   "column": 16
   },
   {
    "id": 10,
@@ -111,7 +210,8 @@
    "id": 12,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 2
+   "line": 2,
+   "column": 26
   },
   {
    "id": 13,
@@ -127,12 +227,18 @@
    "id": 14,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 2
+   "line": 2,
+   "column": 26
   },
   {
    "id": 15,
    "tag": "dbg_inline_block",
    "ty": 9,
+   "src": {
+    "file": "atomic.zig",
+    "module": "std",
+    "decl_line": 13
+   },
    "body": [
     {
      "id": 16,
@@ -189,7 +295,8 @@
      "id": 21,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 2
+     "line": 2,
+     "column": 40
     },
     {
      "id": 22,
@@ -226,7 +333,8 @@
      "id": 25,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 2
+     "line": 2,
+     "column": 13
     },
     {
      "id": 26,
@@ -279,13 +387,15 @@
        "id": 33,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 3
+       "line": 3,
+       "column": 12
       },
       {
        "id": 35,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 4
+       "line": 4,
+       "column": 10
       },
       {
        "id": 36,
@@ -311,7 +421,8 @@
        "id": 38,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 4
+       "line": 4,
+       "column": 12
       },
       {
        "id": 39,
@@ -337,7 +448,8 @@
        "id": 41,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 4
+       "line": 4,
+       "column": 19
       },
       {
        "id": 42,
@@ -363,7 +475,8 @@
        "id": 44,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 4
+       "line": 4,
+       "column": 17
       },
       {
        "id": 45,
@@ -425,6 +538,7 @@
            "callee": {
             "ty": 18,
             "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+            "module": "std",
             "noreturn": true
            },
            "args": [
@@ -486,7 +600,8 @@
        "id": 55,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 5
+       "line": 5,
+       "column": 9
       },
       {
        "id": 56,
@@ -497,7 +612,8 @@
          "id": 57,
          "tag": "dbg_stmt",
          "ty": 1,
-         "line": 5
+         "line": 5,
+         "column": 14
         },
         {
          "id": 58,
@@ -523,7 +639,8 @@
          "id": 60,
          "tag": "dbg_stmt",
          "ty": 1,
-         "line": 5
+         "line": 5,
+         "column": 16
         },
         {
          "id": 61,
@@ -549,7 +666,8 @@
          "id": 63,
          "tag": "dbg_stmt",
          "ty": 1,
-         "line": 5
+         "line": 5,
+         "column": 33
         },
         {
          "id": 64,
@@ -565,7 +683,8 @@
          "id": 65,
          "tag": "dbg_stmt",
          "ty": 1,
-         "line": 5
+         "line": 5,
+         "column": 38
         },
         {
          "id": 66,
@@ -591,12 +710,18 @@
          "id": 68,
          "tag": "dbg_stmt",
          "ty": 1,
-         "line": 5
+         "line": 5,
+         "column": 33
         },
         {
          "id": 69,
          "tag": "dbg_inline_block",
          "ty": 19,
+         "src": {
+          "file": "atomic.zig",
+          "module": "std",
+          "decl_line": 25
+         },
          "body": [
           {
            "id": 70,
@@ -687,7 +812,8 @@
            "id": 78,
            "tag": "dbg_stmt",
            "ty": 1,
-           "line": 8
+           "line": 8,
+           "column": 41
           },
           {
            "id": 79,
@@ -731,7 +857,8 @@
            "id": 82,
            "tag": "dbg_stmt",
            "ty": 1,
-           "line": 8
+           "line": 8,
+           "column": 13
           },
           {
            "id": 83,
@@ -822,7 +949,8 @@
        "id": 90,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 6
+       "line": 6,
+       "column": 5
       },
       {
        "id": 91,
@@ -860,6 +988,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -878,6 +1007,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -891,6 +1021,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -904,6 +1035,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -917,6 +1049,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -930,6 +1063,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -943,6 +1077,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -956,6 +1091,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -971,6 +1107,7 @@
   {
    "k": "enum",
    "name": "builtin.AtomicOrder",
+   "module": "std",
    "tag": 25,
    "exhaustive": true,
    "fields": [
@@ -1010,6 +1147,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1023,6 +1161,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1036,6 +1175,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1052,6 +1192,7 @@
    "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1087,6 +1228,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1100,6 +1242,7 @@
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,
@@ -1108,6 +1251,7 @@
   {
    "k": "struct",
    "name": "atomics.PushCtx",
+   "module": "root",
    "layout": "auto",
    "fields": [
     {
@@ -1127,6 +1271,7 @@
   {
    "k": "struct",
    "name": "atomics.Stack",
+   "module": "root",
    "layout": "auto",
    "fields": [
     {
@@ -1146,6 +1291,7 @@
   {
    "k": "struct",
    "name": "atomic.Value(u32)",
+   "module": "std",
    "layout": "extern",
    "fields": [
     {

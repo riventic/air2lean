@@ -7,6 +7,7 @@ deletion plan for every transitional item; for an engine gap this file is that r
 row as ledger `<slug-id>` or `ledger #<id>` (also lists after "ledger rows"); the gate below resolves
 every citation, including unknown slugs.
 
+  show ID...            print the requested rows in argument order
   generate [--root R]   render docs/engine-ledger.md from the JSON and write the row count that
                         ROADMAP.md gives after its link to the ledger
   check    [--root R] [--base REV]   validate against origin/main (or REV) and check the view, the
@@ -195,11 +196,27 @@ def md_cell(text):
     return text.replace('|', '\\|').replace('\n', ' ')
 
 
+def row_lines(r):
+    o = [f'<a id="row-{anchor(r["id"])}"></a>', f"### #{r['id']} {r['title']}", '',
+          f"Status: **{r['status']}**. Requester: {r['requester']}.", '']
+    if r.get('note'):
+        o += [f"Note: {r['note']}", '']
+    label = "Historical note" if r['status'] == 'closed' else "Progress"
+    o += [f"{label}: {r['progress']}", '', f"Request: {r['request']}", '']
+    if r['workaround_sites']:
+        o += ['Workaround sites: ' + ', '.join(f'`{s}`' for s in r['workaround_sites']), '']
+    if r['deletion_plan']:
+        o += [f"Deletion plan: {r['deletion_plan']}", '']
+    return o
+
+
 def render(data):
     rows = data['rows']
     n_open = sum(r['status'] == 'open' for r in rows)
     o = ['<!-- Generated from assurance/engine-ledger.json by scripts/engine-ledger.py generate; edit the JSON. -->',
          '# fsym engine ledger', '',
+         'Use `python3 scripts/engine-ledger.py show ID` to read one entry. The status field is current.',
+         'Historical notes can describe work that was still open when the requester wrote them.', '',
          'Engine features and fixes that proofs and libraries needed from `fsym`, and the workarounds that stand',
          'in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as',
          '`ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)',
@@ -222,10 +239,10 @@ def render(data):
             sites = ', '.join(f'`{s}`' for s in r['workaround_sites']) or '-'
             o.append(f"| [{r['id']}](#row-{anchor(r['id'])}) | {md_cell(r['title'])} | {md_cell(r['requester'])} "
                      f"| {sites} | {md_cell(r['deletion_plan']) or '-'} |")
-    o += ['', '## Closed rows', '', '| Row | Title | How it closed |', '|---|---|---|']
+    o += ['', '## Closed rows', '', '| Row | Title |', '|---|---|']
     for r in rows:
         if r['status'] == 'closed':
-            o.append(f"| [{r['id']}](#row-{anchor(r['id'])}) | {md_cell(r['title'])} | {md_cell(r['progress'])} |")
+            o.append(f"| [{r['id']}](#row-{anchor(r['id'])}) | {md_cell(r['title'])} |")
     if data.get('mechanisms'):
         o += ['', '## Shared mechanisms', '',
               'Planning units of the engine lane (one PR each, regressions from every requester); the rows list what each closes.', '']
@@ -233,15 +250,7 @@ def render(data):
             o.append(f"- **{m['id']}** {m['text']}")
     o += ['', '## Rows', '']
     for r in rows:
-        o += [f'<a id="row-{anchor(r["id"])}"></a>', f"### #{r['id']} {r['title']}", '',
-              f"Status: **{r['status']}**. Requester: {r['requester']}.", '']
-        if r.get('note'):
-            o += [f"Note: {r['note']}", '']
-        o += [f"Progress: {r['progress']}", '', f"Request: {r['request']}", '']
-        if r['workaround_sites']:
-            o += ['Workaround sites: ' + ', '.join(f'`{s}`' for s in r['workaround_sites']), '']
-        if r['deletion_plan']:
-            o += [f"Deletion plan: {r['deletion_plan']}", '']
+        o.extend(row_lines(r))
     return '\n'.join(o).rstrip('\n') + '\n'
 
 
@@ -300,12 +309,24 @@ def cmd_check(root, base='origin/main'):
     return 1 if out else 0
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('command', choices=('generate', 'check'))
+    ap.add_argument('command', choices=('generate', 'check', 'show'))
+    ap.add_argument('ids', nargs='*', metavar='ID')
     ap.add_argument('--root', default=str(ROOT))
     ap.add_argument('--base', default='origin/main', help='base ledger for id collision checks (default: origin/main)')
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
+    if a.command == 'show':
+        if not a.ids:
+            ap.error('show requires at least one row ID')
+        rows = {r['id']: r for r in load(a.root)['rows']}
+        if missing := set(a.ids) - rows.keys():
+            ap.error('unknown row IDs: ' + ', '.join(sorted(missing)))
+        for rid in a.ids:
+            print('\n'.join(row_lines(rows[rid])))
+        return 0
+    if a.ids:
+        ap.error('only show accepts row IDs')
     return cmd_generate(a.root) if a.command == 'generate' else cmd_check(a.root, a.base)
 
 

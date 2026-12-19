@@ -42,18 +42,36 @@ GENERIC_ROOTS = {
         "ptrProject_ub", "itemRead_ptr_ub", "itemRead_slice_ub", "evalMem_silent")),
     # A body runs the same in environments that differ at an ID it does not name (`SemFree`).
     "Air2Lean.SemFree": frozenset({"Air2Lean.Sem.execBody_off"}),
-    # A list rewrite in every body (`Walk`), in each of the three relations, and a pointer
-    # formation moved past instructions that leave the state alone (`Sink`), in `≼`.
+    # A list rewrite in every body (`Walk`), in each of the three relations, with or without an
+    # invariant of the environment, and a pointer formation moved past instructions that leave
+    # the state alone (`Sink`), in `≼`; the steps that read no memory (`Lifted`) and the rest of
+    # a list after an instruction (`execInst_congr`).
     "Air2Lean.SemSink": frozenset({
-        "Air2Lean.Walk.execFunc_walk", "Air2Lean.Walk.keeps_of_reg",
+        "Air2Lean.Walk.execFunc_walk_inv", "Air2Lean.Walk.execFunc_walk",
+        "Air2Lean.Walk.keeps_of_reg", "Air2Lean.Walk.everyBody_both",
+        "Air2Lean.Sem.Lifted.run_ok", "Air2Lean.Sem.execInst_congr",
         "Air2Lean.Sink.execBody_sinkHead", "Air2Lean.Sink.execFunc_sink",
         "Air2Lean.Sink.execFunc_sink_eq"}),
     # A safety check of a true condition goes (`TrueCheck`): the step for a condition bound to
     # `true`, the rewrite for a comparison that is true in every environment (`⊑`), and its
-    # instance `0 <= x`. The other two cases of `dropTrueChecks` have no theorem.
+    # instance `0 <= x`.
     "Air2Lean.SemCheck": frozenset(f"Air2Lean.TrueCheck.{name}" for name in (
         "execBody_dropCheck", "execBody_trueHead", "execFunc_trueCheck", "evalMem_zeroLe",
         "execFunc_zeroLe")),
+    # A comparison that repeats an earlier checked one with only still instructions between, or
+    # with an operand that is no pointer past any instruction (it reads no memory), goes with its
+    # check (`DupCheck`, `=`); the walk carries the environment's typing for an instruction
+    # operand (`execFunc_dupTyped`, which `dupBound` binds), and so does `x <= x + y` after its
+    # `add` at `x`'s unsigned static type (`evalMem_addLe`, `execBody_addHead`).
+    "Air2Lean.CanonDupCheck": frozenset(f"Air2Lean.DupCheck.{name}" for name in (
+        "evalMem_stillOp", "execInst_stillOp", "checkOf_ok", "evalMem_cmp_lifted_of",
+        "evalMem_cmp_lifted",
+        "ptrOperand_noPtr", "execBody_dupTail", "execBody_dupHeadW", "execBody_dupHead",
+        "evalMem_addLe", "execBody_addHead",
+        "execFunc_dup", "execFunc_dupTyped")),
+    # Zig 0.17.1's `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps`), in `=`.
+    "Air2Lean.CanonBoolOps": frozenset(f"Air2Lean.BoolOps.{name}" for name in (
+        "execInst_boolOp", "execBody_boolHead", "execFunc_boolOps")),
 }
 MODULES = tuple(GENERIC_ROOTS)
 

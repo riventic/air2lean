@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import runpy
 import shutil
 import sys
 import tempfile
@@ -14,6 +15,33 @@ import unittest
 sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[3]
+
+
+class Stage2Translation(unittest.TestCase):
+    def test_substitute_only_the_requested_backend_and_profile(self):
+        stage2 = runpy.run_path(str(ROOT / 'scripts/stage2-translations.py'))
+        norm = stage2['load_script']('normalize-generated.py')
+        air = Path(__file__).parent / 'stage2-air/0.17.1'
+        profile = norm.profile_for_air(json.loads((air / 'stage2-x86_64-divergences.modF16.json').read_text()))
+        body = b'import ZigLean\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            gen = Path(tmp) / 'Gen.lean'
+            gen.write_bytes(body)
+            with self.assertRaises(RuntimeError):
+                stage2['stage2_body'](gen, '0.17.1')
+            for change in ({}, {'backend': 'stage2_llvm'}, {'zig_version': '0.16.0'},
+                           {'abi': 'musl', 'target_triple': 'x86_64-linux-musl'},
+                           {'features': profile['features'] + ['avx2']}, {'build_mode': 'Debug'}):
+                with self.subTest(change=change):
+                    meta = dict(profile=profile | change, correspondence='model', float_semantics='ieee')
+                    gen.write_bytes(norm.PREFIX + json.dumps(meta).encode() + b'\n' + body)
+                    if change:
+                        with self.assertRaises(RuntimeError):
+                            stage2['stage2_body'](gen, '0.17.1')
+                    else:
+                        self.assertEqual(stage2['stage2_body'](gen, '0.17.1'), body)
+
+
 spec = importlib.util.spec_from_file_location('build_modes', ROOT / 'scripts/build-modes.py')
 bm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bm)
@@ -79,7 +107,7 @@ class CommittedRecord(unittest.TestCase):
 
     def test_every_pair_with_a_run_cites_each_target(self):
         for r in REGISTRY['records']:
-            cited = sorted(Path(e['path']).name.split('--')[1] for e in r['evidence'] if e['kind'] == 'run')
+            cited = sorted({Path(e['path']).name.split('--')[1] for e in r['evidence'] if e['kind'] == 'run'})
             self.assertEqual(cited, sorted(r.get('targets', [])), r['mode'])
 
     def test_llvm_builds_are_run_on_all_three_targets(self):
@@ -96,15 +124,20 @@ class CommittedRecord(unittest.TestCase):
 
     def test_stage2_records_test_their_own_translation(self):
         # T06: each run excludes exactly the examples the stage2_x86_64 rules reject (and asm,
-        # which the backend cannot compile), with no mismatch; ReleaseSmall has no run.
+        # which the backend cannot compile), with no mismatch; ReleaseSmall has no run. The Debug
+        # and ReleaseSafe runs are native and include floatops (its stage2 `@mod` lowering).
         for mode in ('Debug', 'ReleaseSafe', 'ReleaseFast'):
             stage2 = record(REGISTRY, mode, 'stage2_x86_64')
             self.assertEqual((stage2['status'], stage2['targets']), ('qualified', ['x86_64-linux']))
-            run = json.loads((ROOT / bm.RUN_DIR / f'0.16.0--x86_64-linux--{mode}--stage2_x86_64.json').read_text())
-            self.assertEqual(run['counts'].get('mismatch', 0), 0)
-            reasons = {e['example']: e['reason'] for e in run['excluded_examples']}
-            self.assertEqual(reasons, {'asm': 'compile error', 'floatops': 'rejected by the translator',
-                                       'layout': 'rejected by the translator'})
+            native = mode != 'ReleaseFast'
+            rejected = {'layout'} if native else {'floatops', 'layout'}
+            for evidence in stage2['evidence']:
+                run = json.loads((ROOT / evidence['path']).read_text())
+                self.assertEqual(run['counts'].get('mismatch', 0), 0)
+                self.assertEqual(run['emulated'], not native)
+                reasons = {e['example']: e['reason'] for e in run['excluded_examples']}
+                self.assertEqual(reasons, {'asm': 'compile error'} | dict.fromkeys(rejected, 'rejected by the translator'))
+                self.assertEqual('floatops' in run['examples'], native)
         self.assertEqual(record(REGISTRY, 'ReleaseSmall', 'stage2_x86_64')['status'], 'unqualified')
 
     def test_release_fast_claim_states_premise(self):

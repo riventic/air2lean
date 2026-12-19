@@ -16,8 +16,10 @@ def ShapeTag.toBits : ShapeTag → BitVec 2
   | .square => (2 : BitVec 2)
   | .empty => (3 : BitVec 2)
 
-def ShapeTag.ofInt? (v : Int) : Option ShapeTag :=
-  if v = 0 then Option.some .circle else if v = 1 then Option.some .rect else if v = 2 then Option.some .square else if v = 3 then Option.some .empty else Option.none
+def ShapeTag.tags : Zig.TagTree ShapeTag :=
+  (.node (.node (.node .nil 0 .circle .nil) 1 .rect .nil) 2 .square (.node .nil 3 .empty .nil))
+
+def ShapeTag.ofInt? (v : Int) : Option ShapeTag := Zig.TagTree.find? ShapeTag.tags v
 
 def ShapeTag.isNamed (_ : ShapeTag) : Bool := true
 
@@ -129,8 +131,10 @@ def Prio.toBits : Prio → BitVec 8
   | .mid => (0 : BitVec 8)
   | .high => (5 : BitVec 8)
 
-def Prio.ofInt? (v : Int) : Option Prio :=
-  if v = -1 then Option.some .low else if v = 0 then Option.some .mid else if v = 5 then Option.some .high else Option.none
+def Prio.tags : Zig.TagTree Prio :=
+  (.node (.node .nil (-1) .low .nil) 0 .mid (.node .nil 5 .high .nil))
+
+def Prio.ofInt? (v : Int) : Option Prio := Zig.TagTree.find? Prio.tags v
 
 def Prio.isNamed (_ : Prio) : Bool := true
 
@@ -150,8 +154,10 @@ def Light.toBits : Light → BitVec 8
   | .yellow => (1 : BitVec 8)
   | .green => (2 : BitVec 8)
 
-def Light.ofInt? (v : Int) : Option Light :=
-  if v = 0 then Option.some .red else if v = 1 then Option.some .yellow else if v = 2 then Option.some .green else Option.none
+def Light.tags : Zig.TagTree Light :=
+  (.node (.node .nil 0 .red .nil) 1 .yellow (.node .nil 2 .green .nil))
+
+def Light.ofInt? (v : Int) : Option Light := Zig.TagTree.find? Light.tags v
 
 def Light.isNamed (_ : Light) : Bool := true
 
@@ -172,7 +178,11 @@ def Code.toBits (e : Code) : BitVec 8 := e.bits
 def Code.ofInt? (v : Int) : Option Code :=
   if 0 ≤ v ∧ v ≤ 255 then Option.some ⟨BitVec.ofInt 8 v⟩ else Option.none
 
-def Code.isNamed (e : Code) : Bool := e.bits == (0 : BitVec 8) || e.bits == (1 : BitVec 8)
+def Code.tags : Zig.TagTree Code :=
+  (.node (.node .nil 0 .ok .nil) 1 .warn .nil)
+
+def Code.isNamed (e : Code) : Bool :=
+  (Zig.TagTree.find? Code.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed Code 8 where
   toBits := Code.toBits

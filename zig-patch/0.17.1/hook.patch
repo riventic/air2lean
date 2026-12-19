@@ -2,18 +2,18 @@
 +++ zig-0.17.1/src/Zcu/PerThread.zig
 @@ -2299,6 +2299,7 @@
      tracy_trace.addTextFmt("func_ip_index={d}", .{func_index});
- 
+
      var air = try pt.analyzeFuncBodyInner(func_index, reason);
 +    @import("../Air/json.zig").dumpToDir(&air, pt, func_index);
      var air_owned = true;
      defer if (air_owned) air.deinit(gpa);
- 
+
 --- zig-0.17.1-pristine/src/Sema.zig
 +++ zig-0.17.1/src/Sema.zig
 @@ -4170,8 +4170,9 @@
          return sema.failWithOwnedErrorMsg(block, msg);
      }
- 
+
 -    // Now for the runtime checks.
 -    if (any_runtime and block.wantSafety()) {
 +    // Now for the runtime checks. air2lean: with runtime safety off the lengths must still
@@ -22,7 +22,7 @@
          var ok: Air.Inst.Ref = .none;
          for (runtime_arg_lens, 0..) |arg_len, i| {
              if (arg_len == .none) continue;
-@@ -4183,11 +4184,26 @@
+@@ -4183,12 +4184,29 @@
                  eq;
          }
          if (ok != .none)
@@ -32,10 +32,10 @@
 +            else
 +                try sema.air2leanUncheckedIb(block, ok);
      }
- 
+
      return len;
  }
-+
+
 +/// air2lean (zig-patch): illegal behaviour that Sema does not check with runtime safety off,
 +/// made visible to the AIR exporter as `if (!ok) unreachable` (`air_json_unchecked_ib`).
 +fn air2leanUncheckedIb(sema: *Sema, block: *Block, ok: Air.Inst.Ref) CompileError!void {
@@ -46,10 +46,72 @@
 +}
 +
 +/// The unchecked illegal behaviours this compiler lowers to `unreach` (`air2leanUncheckedIb`).
-+pub const air_json_unchecked_ib = [_][]const u8{"for_len"};
- 
++pub const air_json_unchecked_ib = [_][]const u8{
++    "for_len", "copy_len", "slice_end", "slice_sentinel", "slice_nonnull",
++};
++
  /// Given any single pointer, retrieve a pointer to the payload of any optional
  /// or error union pointed to, initializing these pointers along the way.
+ /// Given a `*E!?T`, returns a (valid) `*T`.
+@@ -24718,9 +24736,14 @@
+             len_val = src_len_val;
+         }
+
+-        if (block.wantSafety()) {
++        // air2lean: with runtime safety off the lengths must still agree (illegal behaviour
++        // otherwise): the check is `unreach` instead of a panic.
++        if (!block.isComptime()) {
+             const ok = try block.addBinOp(.cmp_eq, dest_len, src_len);
+-            try sema.addSafetyCheck(block, src, ok, .copy_len_mismatch);
++            if (block.wantSafety())
++                try sema.addSafetyCheck(block, src, ok, .copy_len_mismatch)
++            else
++                try sema.air2leanUncheckedIb(block, ok);
+         }
+     } else if (dest_len != .none) {
+         if (try sema.resolveDefinedValue(block, dest_src, dest_len)) |dest_len_val| {
+@@ -26183,6 +26206,8 @@
+         break :ok try parent_block.addReduce(elementwise, .And);
+     } else try parent_block.addBinOp(.cmp_eq, expected_sentinel, actual_sentinel);
+
++    // air2lean: with runtime safety off (only `analyzeSlice`'s array pointer result) as `unreach`.
++    if (!parent_block.wantSafety()) return sema.air2leanUncheckedIb(parent_block, ok);
+     return addSafetyCheckCall(sema, parent_block, src, ok, .@"panic.sentinelMismatch", &.{
+         expected_sentinel, actual_sentinel,
+     });
+@@ -31936,11 +31961,16 @@
+         const opt_new_ptr_val = sema.resolveValue(new_ptr);
+         const new_ptr_val = opt_new_ptr_val orelse {
+             const result = try block.addTyOp(.ptr_cast, return_ty, new_ptr);
+-            if (block.wantSafety()) {
++            // air2lean: with runtime safety off these checks are `unreach` (`unchecked_ib`
++            // slice_nonnull, slice_end, slice_sentinel): the AIR holds no other trace of them.
++            if (!block.isComptime()) {
+                 // requirement: slicing C ptr is non-null
+                 if (ptr_ptr_child_ty.isCPtr(zcu)) {
+                     const is_non_null = try block.addUnOp(.is_non_null, ptr);
+-                    try sema.addSafetyCheck(block, src, is_non_null, .unwrap_null);
++                    if (block.wantSafety())
++                        try sema.addSafetyCheck(block, src, is_non_null, .unwrap_null)
++                    else
++                        try sema.air2leanUncheckedIb(block, is_non_null);
+                 }
+
+                 bounds_check: {
+@@ -31961,7 +31991,12 @@
+
+                     if (try sema.resolveDefinedValue(block, src, actual_len) == null or
+                         try sema.resolveDefinedValue(block, src, actual_end) == null)
+-                        try sema.addSafetyCheckIndexOob(block, src, actual_end, actual_len, .cmp_lte);
++                    {
++                        if (block.wantSafety())
++                            try sema.addSafetyCheckIndexOob(block, src, actual_end, actual_len, .cmp_lte)
++                        else
++                            try sema.air2leanUncheckedIb(block, try block.addBinOp(.cmp_lte, actual_end, actual_len));
++                    }
+                 }
+
+                 // requirement: result[new_len] == slice_sentinel
 --- zig-0.17.1-pristine/src/Compilation.zig
 +++ zig-0.17.1/src/Compilation.zig
 @@ -2988,6 +2988,8 @@
@@ -58,6 +120,6 @@
          const pt = active.pt;
 +        // air2lean (zig-patch): the error numbering is final once analysis ends.
 +        @import("Air/json.zig").dumpErrorTable(pt);
- 
+
          assert(zcu.cur_analysis_timer == null);
- 
+

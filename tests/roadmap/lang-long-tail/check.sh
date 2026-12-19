@@ -8,8 +8,9 @@
 # For every fixture source: the committed exports match exports.lock.json; the export of every
 # supported Zig version (0.17.1, 0.16.0, 0.15.2, 0.14.1) translates to its retained translation
 # (`retained_of` below); each elaborates and its model lines equal the committed native output
-# of its version; the proofs check; the negative tests reject and the semantic mutants
-# (mutants.py) and the classification mutants (purity_mutants.py) are killed. `--native` also runs each probe
+# of its version; its Checks<Key>.lean theorems hold for it; the proofs check; the negative tests
+# reject and the semantic mutants (mutants.py) and the classification mutants (purity_mutants.py)
+# are killed. `--native` also runs each probe
 # with the stock Zig compilers named by AIR2LEAN_ZIG_NATIVE_<major>_<minor> (for example
 # AIR2LEAN_ZIG_NATIVE_0_16) that are set, and compares their output with the model.
 set -euo pipefail
@@ -31,13 +32,16 @@ python3 -B scripts/fixture-exports.py check lang-long-tail
 fixtures=(
   "error_params ErrorParams"
   "vector_casts VectorCasts"
+  "bool_casts BoolCasts"
+  "bool_casts_aarch64 BoolCasts"
   "tls_pointers TlsPointers"
   "extern_storage ExternStorage"
   "error_ints ErrorInts"
   "error_ints_w8 ErrorInts ErrorIntsW8"
   "runtime_lanes RuntimeLanes"
   "float_lanes FloatLanes"
-  "float_lanes_aarch64 FloatLanes"
+  "float_lanes_aarch64 FloatLanes FloatLanesArray"
+  "float_bits FloatBits"
   "lane_values LaneValues"
   "lane_shapes LaneShapes"
   "ptr_values PtrValues"
@@ -52,15 +56,23 @@ retained_of() {
   if [ -f "$here/LangLongTail/$1-$2.lean" ]; then echo "$here/LangLongTail/$1-$2.lean"
   else echo "$here/LangLongTail/$1.lean"; fi
 }
-# Elaborate one version's translation (retained key $1) as LangLongTail.$2 in $work/$1/<version>;
-# print its LEAN_PATH.
+# Resolve the exact retained source once. The cache lasts only for this check:
+# one Lean command, base import path and build tree. Different retained files
+# or module names never share an olean, even if they have the same namespace.
+select_translation() {
+  retained=$(retained_of "$1" "$3")
+  module_dir="$work/compiled/${retained##*/}/$2"
+  path="$module_dir:$base_path"
+}
 elaborate() {
-  local key=$1 ns=$2 version=$3 dir="$work/$1/$3"
-  mkdir -p "$dir/LangLongTail"
-  cp "$(retained_of "$key" "$version")" "$dir/LangLongTail/$ns.lean"
-  LEAN_PATH="$dir:$base_path" "${lean_cmd[@]}" -R "$dir" -o "$dir/LangLongTail/$ns.olean" \
-    "$dir/LangLongTail/$ns.lean" >&2
-  echo "$dir:$base_path"
+  local module="$module_dir/LangLongTail/$1"
+  if [ -f "$module.olean" ]; then
+    cmp "$retained" "$module.lean"
+    return
+  fi
+  mkdir -p "$module_dir/LangLongTail"
+  cp "$retained" "$module.lean"
+  LEAN_PATH="$path" "${lean_cmd[@]}" -R "$module_dir" -o "$module.olean" "$module.lean" >&2
 }
 # <stem>.reject: `<version> <message>` lines, the versions whose export the translator must
 # reject (fail closed), with a fragment of the diagnostic.
@@ -87,6 +99,7 @@ PY
 }
 # The version compiles the loaded fixture's source (`only_versions`).
 in_versions() { [[ " $only_versions " == *" $1 "* ]]; }
+checked=()
 for entry in "${fixtures[@]}"; do
   read -r stem ns key extra <<< "$entry"
   key=${key:-$ns}
@@ -107,16 +120,27 @@ for entry in "${fixtures[@]}"; do
     # shellcheck disable=SC2086 # extra holds whitespace-separated translator flags
     "$translator" "$here/air/$stem/$version" -o "$work/$key-$version.lean" \
       --namespace "$ns" --prefix "$module" $extra
-    cmp <(tail -n +2 "$work/$key-$version.lean") <(tail -n +2 "$(retained_of "$key" "$version")")
-    path=$(elaborate "$key" "$ns" "$version")
-    LEAN_PATH="$path" "${lean_cmd[@]}" --run "$here/Model$ns.lean" "$here/native/$stem-$version.txt"
+    select_translation "$key" "$ns" "$version"
+    cmp <(tail -n +2 "$work/$key-$version.lean") <(tail -n +2 "$retained")
+    elaborate "$ns"
+    model_args=()
+    if [ "$key" = FloatLanesArray ]; then model_args=(--array); fi
+    LEAN_PATH="$path" "${lean_cmd[@]}" --run "$here/Model$ns.lean" "$here/native/$stem-$version.txt" \
+      ${model_args[@]+"${model_args[@]}"}
+    # Checks<Key>.lean: theorems about every version's translation (kernel-run witnesses), kept out
+    # of the model runner, whose mutants must reach its mismatch report. Once per retained text.
+    if [ -f "$here/Checks$key.lean" ] && [[ " ${checked[*]-} " != *" $retained "* ]]; then
+      LEAN_PATH="$path" "${lean_cmd[@]}" "$here/Checks$key.lean"
+      checked+=("$retained")
+    fi
   done
   # The proofs are about LangLongTail/<Key>.lean: the 0.16.0 translation, or the newest version
   # that compiles the source.
   if [ -f "$here/Proofs$key.lean" ]; then
     proved=0.16.0
     in_versions "$proved" || proved=${only_versions%% *}
-    LEAN_PATH="$work/$key/$proved:$base_path" "${lean_cmd[@]}" "$here/Proofs$key.lean"
+    select_translation "$key" "$ns" "$proved"
+    LEAN_PATH="$path" "${lean_cmd[@]}" "$here/Proofs$key.lean"
   fi
 done
 python3 "$here/test_cli.py" "$translator"
@@ -139,11 +163,15 @@ if [ "${1:-}" = --native ]; then
       zig=${!var:-}
       [ -n "$zig" ] || continue
       rejected "$stem" "$version" && continue
+      # Another target's export (`bool_casts_aarch64`): its native output is recorded on that
+      # target, not run here.
+      [[ " $args " == *" -target x86_64-linux "* ]] || continue
       # shellcheck disable=SC2086 # args, native_extra and the Rosetta link flags (scripts/rosetta.sh) hold whitespace-separated flags
       (cd "$here" && "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} $args \
         "${root_src:-probe_$stem.zig}" $native_extra -femit-bin="$work/probe-$stem-$version")
       "$work/probe-$stem-$version" 2> "$work/$stem-$version.txt"
-      LEAN_PATH="$work/$key/$version:$base_path" "${lean_cmd[@]}" --run "$here/Model$ns.lean" \
+      select_translation "$key" "$ns" "$version"
+      LEAN_PATH="$path" "${lean_cmd[@]}" --run "$here/Model$ns.lean" \
         "$work/$stem-$version.txt"
       ran=1
     done

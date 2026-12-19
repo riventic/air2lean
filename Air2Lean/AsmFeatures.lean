@@ -218,6 +218,17 @@ def asmTemplateStmts (arch template : String) : Except String (List AsmStmt) := 
       AArch64MCAsmInfoDarwin), so its instructions are not known"
   asmWordInstrs arch none true (asmWords template)
 
+/-- Does the template end with the x86 direction flag set? `std` sets it, `cld` clears it; no
+other instruction of the table writes DF (`popf`, `iret` are not in it, so a template with one is
+rejected by the feature check). A template that does not scan is `false` here: the feature check
+rejects it. On every other target there is no direction flag. -/
+def asmLeavesDirectionFlagSet (arch template : String) : Bool :=
+  asmTargetArch arch == "x86_64" &&
+    match asmTemplateStmts arch template with
+    | .ok stmts => stmts.foldl (init := false) fun df s =>
+        if s.stem == "std" then true else if s.stem == "cld" then false else df
+    | .error _ => false
+
 /-- The instructions of an asm template on `arch`, in order, each with the features it needs
 (`asmTemplateStmts`). -/
 def asmTemplateInstrs (arch template : String) : Except String (List (String × List String)) :=

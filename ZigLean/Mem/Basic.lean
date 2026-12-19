@@ -1252,7 +1252,13 @@ that is `.unspecified` and meets pointer bytes is retried with the pointer bytes
 addresses (`exposeBytes`, over the memory's `blocks`). So the bytes of a pointer read as an
 integer (`asBytes(&p)`, a `*usize` cast of `&p`) give its address, as in Zig. A value that mixes
 a pointer and integer bytes holding a pointer then decodes its pointer from the address, without
-a block. Integer bytes read as a pointer give a pointer without a block (`Enc Ptr`). -/
+a block. Integer bytes read as a pointer give a pointer without a block (`Enc Ptr`).
+
+The retry exposes every pointer byte of the value, so in a value that is `.unspecified` for
+another reason and also holds a genuine pointer field (`extern struct { a: *u8, b: *u8 }` read as
+`extern struct { a: *u8, b: usize }`), that field reads integer bytes as a pointer: `.illegal`,
+where native code has a value. An over-approximation (a stop, never a wrong value;
+docs/architecture-audit/2026-12-17-union-field-write-default.md). -/
 def decodeLoad {α : Type} [Enc α] (blocks : Array Block) (bs : Array Byte) : Result α :=
   ExceptT.mk <|
     match (Enc.decode bs : Result α).run with
@@ -1352,6 +1358,13 @@ Sema's safety checks (`copyLenMismatch`, `memcpyAlias`) catch, so the model chec
 def memcpy (size dstAlign srcAlign : Nat) (dst src : Ptr) (n m : BitVec 64) : MemM Unit :=
   if n ≠ m || dst.overlaps src (n.toNat * size) then throw .illegal
   else memmove size dstAlign srcAlign dst src n
+
+/-- The item counts `n` of the destination and `m` of the source of `@memmove` (AIR `memmove`),
+`usize`s of the profile's width: unequal counts are illegal behaviour that only Sema's safety
+check (`copyLenMismatch`) catches, so the model checks them itself: `.illegal`
+(`docs/illegal-behavior.md` row 25; `memcpy` checks them as part of its own check). -/
+def checkCopyLen {w : Nat} (n m : BitVec w) : MemM Unit :=
+  if n = m then pure () else throw .illegal
 
 /-- Item `i` of an operand with `len` items: a slice's length, or the count of the array or
 vector that a pointer points to (`slice_elem_val`, `slice_elem_ptr`, `ptr_elem_val`,

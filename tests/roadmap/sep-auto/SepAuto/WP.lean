@@ -19,8 +19,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace SepAuto.WP
 
-attribute [local irreducible] Proto.WP
-
 /-- **Two segments**: a store, then a load of the word the thread owns; the load reads the
 store's value (the first segment's inferred post is the second's precondition). -/
 theorem two_segments {Tgt γ : Type} (P : Proto Tgt γ) (hpart : P.Partial) (t : ThreadId)
@@ -260,6 +258,43 @@ theorem and_retry {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadI
     (n : Nat) (R : Nat → Prop) (hR : R 2) :
     P.WP t (pure ()) (fun _ _ _ _ => ∃ v, Even2 v ∧ R v) G m n := by
   fsym
+
+/-- Solving the equality first picks the numeral, but the only fact about `R` uses the
+symbolic witness. The same post must work in either order. -/
+theorem and_witness {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ) (m : Mem)
+    (n : Nat) (R : Nat → Prop) (hR : R n) (lo : 2 ≤ n) (hi : n ≤ 2) :
+    P.WP t (pure ()) (fun _ _ _ _ => ∃ v, v = 2 ∧ R v) G m n := by
+  fsym
+
+/-- The first disjunct chooses `a`, but only `b` satisfies the available fact about `R`. -/
+theorem or_witness {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
+    (m : Mem) (n : Nat) (R : Nat → Prop) (a b : Nat) (hR : R b) :
+    P.WP t (pure ()) (fun _ _ _ _ => ∃ x, (x = a ∨ x = b) ∧ R x) G m n := by
+  fsym
+
+/-- The first conjunct fixes the constructor. Only the continuation fixes its payload,
+as when a protocol chooses a child's resource at a spawn. -/
+theorem nested_witness {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n k : Nat) (p : Ptr)
+    (hp : (ptrProject p (·.add 8)).run m = pure (p.add 8, m)) :
+    P.WP t (pure ()) (fun _ G' m' d => ∃ v, (∃ i : Nat, v = some i) ∧
+      P.WP t (ConcM.liftMem (ptrProject p (·.add 8))) (fun _ _ _ _ => v = some k) G' m' d) G m n := by
+  fsym [WP.liftMem_pure hp rfl]
+
+-- A consumed payload may still be defaulted once the continuation is done.
+example {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) :
+    P.WP t (pure ()) (fun _ G' m' d => ∃ v, (∃ i : Nat, v = some i) ∧
+      P.WP t (pure ()) (fun _ _ _ _ => True) G' m' d) G m n := by
+  fsym
+
+example {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) : True := by
+  fail_if_success
+    have : P.WP t (pure ()) (fun _ G' m' d => ∃ v, (∃ i : Nat, v = some i) ∧
+        P.WP t (pure ()) (fun _ _ _ _ => v = some 1 ∧ v = some 2) G' m' d) G m n := by
+      fsym
+  trivial
 
 /-! ### A protocol's start at `main`'s spawn
 
@@ -687,8 +722,6 @@ theorem division_unsafe_rejected (G : ThreadId → Nat × Bool) (m : Mem) (n : N
 end SepAuto.WP
 
 namespace SepAuto.WP
-
-attribute [local irreducible] Proto.WP
 
 variable {Tgt γ α : Type} {P : Proto Tgt γ} {t : ThreadId}
   {G : ThreadId → γ} {m : Mem} {n : Nat}
@@ -1229,8 +1262,6 @@ end SepAuto.WP
 
 namespace SepAuto.WP
 
-attribute [local irreducible] Proto.WP
-
 /-- **Two rules on one command, told apart by a closed premise** (`wpWalk`, ledger
 wp-rule-first-match): the first unifies, but its premise `A` is not provable; the second applies
 completely and is taken. The first is not applied with `A` left. -/
@@ -1271,7 +1302,7 @@ def Ended (f : Nat → Nat) (S : Nat → Prop) (g : Nat) : Prop := f g = 0 ∧ S
 
 /-- **A conjunction's first part fixed wrongly by a fact** (`wpGoal`): `Ended f S ?g` takes `hb`
 (the newest fact `f _ = 0`, another thread's) and leaves `S b` and `I b`; the second part first
-takes `I a`, and `Ended f S a` follows (`Threadsync.WG.finish_spec`'s `proto.fin ?g ∧ proto.inv …`
+takes `I a`, and `Ended f S a` follows (`Threadsync.WG.ThreadWaitGroupCode.finish_wp`'s `K.P.fin ?g ∧ K.P.inv …`
 once its invariant is split at entry). -/
 theorem and_second_first {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
     (m : Mem) (n : Nat) (f : Nat → Nat) (S I : Nat → Prop) (a b : Nat) (hI : I a) (hS : S a)
@@ -1282,8 +1313,6 @@ theorem and_second_first {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : 
 end SepAuto.WP
 
 namespace SepAuto.WP
-
-attribute [local irreducible] Proto.WP
 
 /-- A value that a user definition computes (a decode of bytes, `U32At` of
 `Proofs/Atomics/StackInv.lean`). -/

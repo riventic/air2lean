@@ -40,9 +40,13 @@ def layouts : Array Layout := #[
   { size := some 0, align := some 1 }, {}, { size := some 1, align := some 1 }, ptrLayout,
   { size := some 8, align := some 8 }, { size := some 1, align := some 1 }, ptrLayout]
 
+/-- The raw functions' profile (`rawFn`); the decoder records its libm key in every function. -/
+def profile : BuildProfile :=
+  { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString }
+
 def fn (params : Array TyId) (body : Array Inst) : Func :=
   { dialect := .ofVersion .v0_15_2, name := "canon.f", params, ret := 3, body, types, layouts,
-    globals := #[] }
+    globals := #[], libmKey := profile.libmKey }
 
 /-- The safety check `%5` of the condition `%4`: `block { cond_br(%4) { br(%5) } else { unreach } }`. -/
 def check : Inst :=
@@ -67,7 +71,7 @@ def moved : InstId → Bool := (· == 3)
 theorem sinkAt_moves (t : TyId) : Sink.sinkFunc moved (sinkBeforeAt t) = sinkAfterAt t := by
   simp [Sink.sinkFunc, Walk.func, Walk.body, Walk.inst, Func.withBody, Sink.sinkHead,
     Sink.passable, Sink.passOp, quiet, formation, checkBody, panicHead, freeBody, freeInst, freeOp,
-    opVals, clearOf, sinkBeforeAt, sinkAfterAt, formed, check, fn, moved]
+    opVals, clearOf, freeVal, sinkBeforeAt, sinkAfterAt, formed, check, fn, moved]
 
 /-- What holds for the move is `≼`, whatever the pointer's type is: the function before is stuck,
 illegal, or has the outcome of the function after, for every program, oracle, argument list and
@@ -106,15 +110,15 @@ theorem outcome_ub {α : Type} {x y : Zig.MemM α} (h : UbM x y) (m : Zig.Mem) :
 
 theorem sink_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o sinkBefore sinkArgs) mem = some (some .illegal) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, sinkBefore, sinkBeforeAt, formed, check, sinkArgs, fn, argsOk, ht,
-      air_sem] <;> decide +kernel
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, sinkBefore, sinkBeforeAt, formed, check, sinkArgs, fn, types, layouts, argsOk, ht,
+      hf, air_sem] <;> decide +kernel
 
 theorem sink_after (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o sinkAfter sinkArgs) mem = some (some .unreachable) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, sinkAfter, sinkAfterAt, formed, check, sinkArgs, fn, argsOk, ht,
-      air_sem] <;> decide +kernel
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, sinkAfter, sinkAfterAt, formed, check, sinkArgs, fn, types, layouts, argsOk, ht,
+      hf, air_sem] <;> decide +kernel
 
 open Lean.Order in
 /-- Moving the formation past the check is no refinement: before the move the function is
@@ -161,14 +165,14 @@ def callArgs : List Value := [.ptr ⟨some 0, 0⟩, .int false 64 1, .bool true]
 
 theorem call_before (prog : Prog) :
     outcome (execFunc prog wipe callBefore callArgs) mem = some none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, callBefore, check, callArgs, fn, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, callBefore, check, callArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 theorem call_after (prog : Prog) :
     outcome (execFunc prog wipe callAfter callArgs) mem = some (some .illegal) := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, callAfter, check, callArgs, fn, argsOk, ht, air_sem] <;>
+  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
+    simp only [outcome, execFunc, callAfter, check, callArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
     decide +kernel
 
 /-- Moving a pointer formation past a call is not `≼` for every oracle: the function before
@@ -194,8 +198,7 @@ def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : Ra
 
 def rawFn (params : Array TyId) (body : Array RawInst) : RawFunc :=
   { schema := 12, version? := some .v0_15_2,
-    profile := { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString },
-    name := "canon.f", params, ret := 3, body, types, layouts, globals := #[] }
+    profile, name := "canon.f", params, ret := 3, body, types, layouts, globals := #[] }
 
 def rawCheck : RawInst :=
   { inst 5 "block" 0 with body := #[{ inst 6 "cond_br" 1 #[.inst 4] with
