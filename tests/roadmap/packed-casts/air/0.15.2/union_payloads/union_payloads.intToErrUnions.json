@@ -1,0 +1,778 @@
+{
+ "schema": 12,
+ "zig_version": "0.15.2",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.16-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "union_payloads.intToErrUnions",
+ "module": "root",
+ "src": {
+  "file": "union_payloads.zig",
+  "module": "union_payloads",
+  "decl_line": 56
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 2,
+   "tag": "bitcast",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "tag": "dbg_var_val",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 2
+    }
+   ],
+   "name": "a"
+  },
+  {
+   "id": 4,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 30
+  },
+  {
+   "id": 5,
+   "tag": "array_elem_val",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 2
+    },
+    {
+     "ty": 5,
+     "val": "0"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 29
+  },
+  {
+   "id": 7,
+   "tag": "get_union_tag",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 5
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "tag": "block",
+   "ty": 1,
+   "body": [
+    {
+     "id": 25,
+     "tag": "switch_br",
+     "ty": 7,
+     "args": [
+      {
+       "inst": 7
+      }
+     ],
+     "cases": [
+      {
+       "items": [
+        {
+         "ty": 6,
+         "enum": "0"
+        }
+       ],
+       "ranges": [],
+       "body": [
+        {
+         "id": 9,
+         "tag": "struct_field_val",
+         "ty": 8,
+         "args": [
+          {
+           "inst": 5
+          }
+         ],
+         "index": 0
+        },
+        {
+         "id": 10,
+         "tag": "dbg_var_val",
+         "ty": 2,
+         "args": [
+          {
+           "inst": 9
+          }
+         ],
+         "name": "e"
+        },
+        {
+         "id": 11,
+         "tag": "dbg_stmt",
+         "ty": 2,
+         "line": 4,
+         "column": 38
+        },
+        {
+         "id": 12,
+         "tag": "bitcast",
+         "ty": 9,
+         "args": [
+          {
+           "inst": 9
+          }
+         ]
+        },
+        {
+         "id": 13,
+         "tag": "dbg_stmt",
+         "ty": 2,
+         "line": 4,
+         "column": 38
+        },
+        {
+         "id": 14,
+         "tag": "call",
+         "ty": 10,
+         "callee": {
+          "ty": 11,
+          "func": "union_payloads.ix",
+          "module": "root",
+          "noreturn": false
+         },
+         "args": [
+          {
+           "inst": 12
+          }
+         ]
+        },
+        {
+         "id": 15,
+         "tag": "intcast",
+         "ty": 1,
+         "args": [
+          {
+           "inst": 14
+          }
+         ]
+        },
+        {
+         "id": 16,
+         "tag": "bit_or",
+         "ty": 1,
+         "args": [
+          {
+           "ty": 1,
+           "val": "256"
+          },
+          {
+           "inst": 15
+          }
+         ]
+        },
+        {
+         "id": 17,
+         "tag": "br",
+         "ty": 7,
+         "target": 8,
+         "args": [
+          {
+           "inst": 16
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "items": [
+        {
+         "ty": 6,
+         "enum": "1"
+        }
+       ],
+       "ranges": [],
+       "body": [
+        {
+         "id": 18,
+         "tag": "struct_field_val",
+         "ty": 12,
+         "args": [
+          {
+           "inst": 5
+          }
+         ],
+         "index": 1
+        },
+        {
+         "id": 19,
+         "tag": "dbg_var_val",
+         "ty": 2,
+         "args": [
+          {
+           "inst": 18
+          }
+         ],
+         "name": "v"
+        },
+        {
+         "id": 20,
+         "tag": "intcast",
+         "ty": 1,
+         "args": [
+          {
+           "inst": 18
+          }
+         ]
+        },
+        {
+         "id": 21,
+         "tag": "br",
+         "ty": 7,
+         "target": 8,
+         "args": [
+          {
+           "inst": 20
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 22,
+       "tag": "dbg_stmt",
+       "ty": 2,
+       "line": 3,
+       "column": 29
+      },
+      {
+       "id": 23,
+       "tag": "call",
+       "ty": 7,
+       "callee": {
+        "ty": 13,
+        "func": "debug.FullPanic((function 'defaultPanic')).corruptSwitch",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": []
+      },
+      {
+       "id": 24,
+       "tag": "unreach",
+       "ty": 7
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "tag": "dbg_var_val",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 8
+    }
+   ],
+   "name": "r0"
+  },
+  {
+   "id": 27,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 7,
+   "column": 30
+  },
+  {
+   "id": 28,
+   "tag": "array_elem_val",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 2
+    },
+    {
+     "ty": 5,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 7,
+   "column": 29
+  },
+  {
+   "id": 30,
+   "tag": "get_union_tag",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 28
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "tag": "block",
+   "ty": 1,
+   "body": [
+    {
+     "id": 48,
+     "tag": "switch_br",
+     "ty": 7,
+     "args": [
+      {
+       "inst": 30
+      }
+     ],
+     "cases": [
+      {
+       "items": [
+        {
+         "ty": 6,
+         "enum": "0"
+        }
+       ],
+       "ranges": [],
+       "body": [
+        {
+         "id": 32,
+         "tag": "struct_field_val",
+         "ty": 8,
+         "args": [
+          {
+           "inst": 28
+          }
+         ],
+         "index": 0
+        },
+        {
+         "id": 33,
+         "tag": "dbg_var_val",
+         "ty": 2,
+         "args": [
+          {
+           "inst": 32
+          }
+         ],
+         "name": "e"
+        },
+        {
+         "id": 34,
+         "tag": "dbg_stmt",
+         "ty": 2,
+         "line": 8,
+         "column": 38
+        },
+        {
+         "id": 35,
+         "tag": "bitcast",
+         "ty": 9,
+         "args": [
+          {
+           "inst": 32
+          }
+         ]
+        },
+        {
+         "id": 36,
+         "tag": "dbg_stmt",
+         "ty": 2,
+         "line": 8,
+         "column": 38
+        },
+        {
+         "id": 37,
+         "tag": "call",
+         "ty": 10,
+         "callee": {
+          "ty": 11,
+          "func": "union_payloads.ix",
+          "module": "root",
+          "noreturn": false
+         },
+         "args": [
+          {
+           "inst": 35
+          }
+         ]
+        },
+        {
+         "id": 38,
+         "tag": "intcast",
+         "ty": 1,
+         "args": [
+          {
+           "inst": 37
+          }
+         ]
+        },
+        {
+         "id": 39,
+         "tag": "bit_or",
+         "ty": 1,
+         "args": [
+          {
+           "ty": 1,
+           "val": "256"
+          },
+          {
+           "inst": 38
+          }
+         ]
+        },
+        {
+         "id": 40,
+         "tag": "br",
+         "ty": 7,
+         "target": 31,
+         "args": [
+          {
+           "inst": 39
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "items": [
+        {
+         "ty": 6,
+         "enum": "1"
+        }
+       ],
+       "ranges": [],
+       "body": [
+        {
+         "id": 41,
+         "tag": "struct_field_val",
+         "ty": 12,
+         "args": [
+          {
+           "inst": 28
+          }
+         ],
+         "index": 1
+        },
+        {
+         "id": 42,
+         "tag": "dbg_var_val",
+         "ty": 2,
+         "args": [
+          {
+           "inst": 41
+          }
+         ],
+         "name": "v"
+        },
+        {
+         "id": 43,
+         "tag": "intcast",
+         "ty": 1,
+         "args": [
+          {
+           "inst": 41
+          }
+         ]
+        },
+        {
+         "id": 44,
+         "tag": "br",
+         "ty": 7,
+         "target": 31,
+         "args": [
+          {
+           "inst": 43
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 45,
+       "tag": "dbg_stmt",
+       "ty": 2,
+       "line": 7,
+       "column": 29
+      },
+      {
+       "id": 46,
+       "tag": "call",
+       "ty": 7,
+       "callee": {
+        "ty": 13,
+        "func": "debug.FullPanic((function 'defaultPanic')).corruptSwitch",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": []
+      },
+      {
+       "id": 47,
+       "tag": "unreach",
+       "ty": 7
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 49,
+   "tag": "dbg_var_val",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 31
+    }
+   ],
+   "name": "r1"
+  },
+  {
+   "id": 50,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 11,
+   "column": 20
+  },
+  {
+   "id": 51,
+   "tag": "shl",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 31
+    },
+    {
+     "ty": 14,
+     "val": "16"
+    }
+   ]
+  },
+  {
+   "id": 52,
+   "tag": "bit_or",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 8
+    },
+    {
+     "inst": 51
+    }
+   ]
+  },
+  {
+   "id": 53,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 11,
+   "column": 5
+  },
+  {
+   "id": 54,
+   "tag": "ret_safe",
+   "ty": 7,
+   "args": [
+    {
+     "inst": 52
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "array",
+   "len": 2,
+   "child": 4,
+   "sentinel": false,
+   "abi_size": 8,
+   "abi_align": 2
+  },
+  {
+   "k": "union",
+   "name": "union_payloads.UE",
+   "module": "root",
+   "layout": "auto",
+   "tag": 6,
+   "fields": [
+    {
+     "name": "e",
+     "ty": 8
+    },
+    {
+     "name": "x",
+     "ty": 12
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 2
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "union_payloads.TE",
+   "module": "root",
+   "tag": 12,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "e",
+     "value": "0"
+    },
+    {
+     "name": "x",
+     "value": "1"
+    }
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "A",
+    "B"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "error_set",
+   "any": true,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn (anyerror) u8"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "other",
+   "name": "fn () noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 5,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ]
+}

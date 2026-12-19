@@ -18,6 +18,17 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock Zig.Os
 
 namespace SepAuto.WPOsFutex
 
+/-- Interrupt delivery keeps the clock cursor even when it consumes a pending signal. -/
+example (m m' : Mem) (b : Bool) (h : (takeInterrupt.run m).run = some (.ok (b, m'))) :
+    m.Aux m' := by
+  obtain ⟨o, rfl, hc⟩ := takeInterrupt_os h
+  exact Mem.Aux.osState hc
+
+/-- Replacing the OS state by one that consumes a clock read is not a lock step. -/
+example (m : Mem) : ¬ m.Aux { m with os := { m.os with clockReads := m.os.clockReads + 1 } } := by
+  intro h
+  exact Nat.succ_ne_self _ (Mem.env_eq_iff.mp h.env).2.2
+
 variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 

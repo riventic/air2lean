@@ -44,9 +44,8 @@ def extracts(command) -> bool:
 
 
 def record_of(root: Path, trace: dict) -> Path:
-    """The per-context record `prepared_tool` wrote for `trace`: the trace without the caller's
-    LEAN_PATH, which binds the run, not the tool."""
-    record = {key: value for key, value in trace.items() if key != "caller_lean_path"}
+    """The tool identity excludes the caller's LEAN_PATH and the per-run hit flag."""
+    record = {key: value for key, value in trace.items() if key not in ("caller_lean_path", "cache_reused")}
     found = [r for r in (root / ".lake/assurance/tool-traces").glob("*.json") if json.loads(r.read_text()) == record]
     assert len(found) == 1, found
     return found[0]
@@ -150,8 +149,18 @@ class ToolCacheTests(unittest.TestCase):
                     self.assertEqual(trace["lake_trace_sha256"], audit.file_sha256(artifact.with_suffix(".trace")))
                     return trace
 
-            self.assertFalse(prepare()["cache_reused"])
+            trace = prepare()
+            self.assertFalse(trace["cache_reused"])
+            manifest = record_of(root, trace)
+            cold = manifest.read_bytes()
+            with patch.object(audit, "write_report", wraps=audit.write_report) as write:
+                self.assertTrue(prepare()["cache_reused"])
+                write.assert_not_called()
+            self.assertEqual(manifest.read_bytes(), cold)
+            # A record from an earlier checkout normalizes once without rebuilding the tool.
+            manifest.write_text(json.dumps({**json.loads(cold), "cache_reused": False}))
             self.assertTrue(prepare()["cache_reused"])
+            self.assertEqual(manifest.read_bytes(), cold)
             self.assertEqual(lake.builds, 1)
             source.write_text(source.read_text() + "-- extractor changed\n")
             self.assertFalse(prepare()["cache_reused"])
@@ -164,7 +173,7 @@ class ToolCacheTests(unittest.TestCase):
             (root / "imported-dependency").write_text("changed imported dependency")
             self.assertFalse(prepare()["cache_reused"])
             self.assertEqual(lake.builds, 6)
-            self.assertEqual(lake.validations, 7)
+            self.assertEqual(lake.validations, 8)
             # Same executable, path, size and mtime do not identify the loaded runtime.
             library = root / 'lib/libleanshared.so'
             saved = library.stat()

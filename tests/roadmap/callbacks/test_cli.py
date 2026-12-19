@@ -21,7 +21,7 @@ def run(exe, air, out, *extra):
 
 
 def registry_file(tmp, registry):
-    path = Path(tempfile.mkstemp(dir=tmp, suffix=".json")[1])
+    path = Path(tmp) / "registry.json"
     path.write_text(json.dumps(registry))
     return str(path)
 
@@ -43,6 +43,20 @@ def main(exe):
             template = json.loads(out.read_text())
             assert [m["symbol"] for m in template["models"]] == ["extern:ext_visit"], template
             assert template["models"][0]["signature"] == registry["models"][0]["signature"]
+            assert template["models"][0]["profile"] == registry["models"][0]["profile"]
+            # A binding must distinguish missing linker metadata from a concrete value.
+            profile = registry["models"][0]["profile"]
+            other_mode = {"static": "dynamic", "dynamic": "static"}[profile["link_mode"]]
+            for key, wrong in (("link_libc", not profile["link_libc"]), ("link_mode", other_mode)):
+                for value in (None, wrong):
+                    bad = json.loads(json.dumps(registry))
+                    if value is None:
+                        del bad["models"][0]["profile"][key]
+                    else:
+                        bad["models"][0]["profile"][key] = value
+                    result = run(exe, air, out, "--model-registry", registry_file(tmp, bad))
+                    assert result.returncode == 1 and "exact profile/version mismatch" in result.stderr, result.stderr
+                    checks += 1
             # Bound: every call through the pointer type dispatches the model's block.
             result = run(exe, air, out, "--model-registry", registry_file(tmp, registry))
             assert result.returncode == 0, result.stderr

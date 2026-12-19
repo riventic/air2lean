@@ -85,8 +85,8 @@ MUTANTS = {
         "    let i10 ← Zig.callM (Zig.ptrProject i5 (·.add 4))\n"
         "    Zig.store (α := BitVec 16) 2 i10 p2\n    let i12 ← pure (i5)\n    match"),
     "agg-union-payload-little-order": (
-        AGG, "| .a => pure (.a (← Zig.Enc.decodeAt bs 0))",
-        "| .a => pure (.a (← (letI : Zig.Enc (BitVec 32) := Zig.intEncOf .little 32; Zig.Enc.decodeAt bs 0)))"),
+        AGG, "| .a => do pure (.a (← @Zig.Enc.decodeAt _ d₀ bs 0))",
+        "| .a => do pure (.a (← @Zig.Enc.decodeAt _ (Zig.intEncOf .little 32) bs 0))"),
     "agg-struct-offsets-swapped": (
         AGG, "encode v := Zig.Enc.fields 8 [(6, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]",
         "encode v := Zig.Enc.fields 8 [(4, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (6, Zig.Enc.encode v.c)]"),

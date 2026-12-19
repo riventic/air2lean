@@ -2,9 +2,9 @@
 
 Class: SOUNDNESS. Status: fixed across targets and versions by option 1 (`Zig.LibmImpl`,
 `BuildProfile.libmKey`; MTH-02 restated, maintainer decision 2026-12-17);
-`libm-targets/check.sh --require-fixed` holds. Open: the key does not yet separate a build that
-links libc from one that does not, nor the build mode ([Remaining](#remaining-libc-and-build-mode),
-engine-ledger row `libm-key-libc-mode`). Found by the T05 lane (native/WASM correspondence) while
+`libm-targets/check.sh --require-fixed` holds. The [linkage follow-up](#libc-and-build-mode)
+separates libc and build modes and rejects unidentifiable dynamic calls.
+Found by the T05 lane (native/WASM correspondence) while
 stating the float kernels' contract once for every target.
 
 ## Finding
@@ -145,7 +145,7 @@ option 1.
   executable behaviour only (the differential test's compiler_rt archive for every key), and
   theorems state results only in terms of the opaque."
 
-## Remaining: libc and build mode
+## Libc and build mode
 
 Found by the review of the fix (PR #1152). The key covers the Zig version, target triple, ABI, CPU
 and features. It does not cover two facts that also select the routine:
@@ -160,10 +160,19 @@ and features. It does not cover two facts that also select the routine:
   a Debug build does not ([2026-12-08-libm-fold.md](2026-12-08-libm-fold.md)); the two builds of
   one target share a key.
 
-Plan (maintainer decision 2026-12-17, option B): the export hook records `link_libc` in the
-profile (the build mode is recorded already, `BuildProfile.buildMode`), the reader rejects an
-export without it, and `libmKey` includes both (lane sound-copylen for the profile, PR #1158;
-lane t05-onestmt for the key). Engine-ledger row `libm-key-libc-mode`.
+Option B (maintainer decision 2026-12-17) separates builds by libc linkage and build mode.
+The key also includes backend and static or dynamic linkage. A transcendental call needs
+both linkage facts. The checker rejects mixed profiles even if the first function has no
+such call and omits the linkage fields. `tests/roadmap/profiles/test_cli.py` compares the
+emitted keys and checks these rejections.
+
+This separation cannot distinguish the host's constant folding from runtime execution
+within one binary. A dynamic library can also change after a binary was built. For
+example, an update can replace the routine behind the same `sin` symbol even though
+the binary and AIR are identical. The translator rejects dynamic linkage for all
+eight operations. A static object model carries no claim about what library the final
+executable loads. On Darwin, `link_mode = static` on an object does not identify
+libSystem. Native agreement would need independent evidence of the final binding.
 
 ## Check
 
