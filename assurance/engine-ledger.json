@@ -403,9 +403,9 @@
   {
    "id": "13",
    "title": "optPayload",
-   "status": "open",
+   "status": "closed",
    "requester": "one-logic-tactics (Lists.sum)",
-   "progress": "PARTLY FIXED (triage 2026-11-24). The request's own case works: with the fact in the precondition (`⟪s.cur = some p⟫ ⋆ pts p 8 v ⋆ pts (p.add 8) 8 w`), `optPayload s.cur`, `ptrProject x (·.add 8)` and the load are walked by bare `fsym` (regression tests/roadmap/sep-auto/SepAuto/Facts.lean `payload_of_fact`). LEFT: the same fact as a hypothesis of the context (`hs : s.cur = some p`, precondition without it). After the step the walk rewrites it to `hs : some x = some p` and leaves it so; `fsym` stops with `no rule for the command ptrProject x fun x => x.add 8` with the precondition `up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)` (kept as an expected failure next to the regression in Facts.lean). Needed: a hypothesis that a substitution rewrites into a constructor equation is destructed like a new fact (`destruct`: injection, then the substitution). Engine change, not a library rule; no proof in the tree carries a workaround for it (state the fact in the precondition).",
+   "progress": "Constructor injection already handles the payload and subsequent load. The remaining side condition `s.cur.isSome = true` now follows by rewriting the Boolean test with the caller's constructor equation and checking reflexivity. SepAuto.Facts covers a precondition fact, both orientations of a caller hypothesis and rejection of an absent payload.",
    "request": "optPayload: after `optPayload_step` the fact `s.p = some x` plus precondition fact `s.p = some p` give `some x = some p`, which is not injected/substituted; a later `ptrProject x (·.add 8)` then finds no provider (facts are about `p`). Workaround: state the step on locals `⟨t, some p⟩`. Request: Option.some injectivity (`some a = some b → a = b`, subst) in fact normalisation",
    "workaround_sites": [],
    "deletion_plan": ""
@@ -914,13 +914,12 @@
   {
    "id": "59",
    "title": "A rule's precondition fact that is an implication",
-   "status": "open",
+   "status": "closed",
    "requester": "arena",
-   "progress": "open for the client only (checked 2026-11-24): the engine plans the fact, regressions SepAuto/Walk.lean `rule_fact_implication` (from a hypothesis) and `rule_fact_implication_state` (a rule over every locals, the fact about a field of the locals in the state). The arena still states `loop78_ct` from the loop's start state (ArenaSpec.lean, ArenaSpecFixed.lean, ArenaSpecMacos.lean); to close, state it for the invariant and rebuild the three arena specs (heavy builds, not run in the triage). Earlier note: the plain case WORKS on fsym-wp (agent 14 /tmp/fsym-eng/f14/T59.lean: the implication from a hypothesis, from the state's fact, or instantiated `none → …`). Needs the arena's loop78 case (locals `s.it` after `modify`) to reproduce",
+   "progress": "The three loop78_ct proofs now start at any state satisfying Inv78. The six Loop66C0 and Loop66C1 callers discharge the implication at loop entry through fsym, so no start-state adapter is needed. SepAuto.Walk covers the generic implication rule.",
    "request": "**A rule's precondition fact that is an implication** (`⟪s.it = none → x0 = none⟫`) is never planned (\"no plan for its precondition\"). Workaround: state the rule from the loop's start state (`loop78_ct`, the fact discharged inside).",
    "workaround_sites": [],
-   "deletion_plan": "",
-   "note": "plain case works; needs the arena loop78 case"
+   "deletion_plan": ""
   },
   {
    "id": "60",
@@ -966,14 +965,12 @@
   {
    "id": "64",
    "title": "An update at a return against a state with an undecided if",
-   "status": "open",
+   "status": "closed",
    "requester": "fba-reset",
-   "progress": "engine part done by PR #843 (claude/fsym-split): at a return with the caller's updates, the walk splits the state's undecided assertion-level `if` first, so each case plans the updates with its own atoms; a rule's side goal left with such an `if` in the state splits the `if` first too (Auto.lean `walkCore`, `stateIf?`). Regression SepAuto/Updates.lean `Split.state_if` (the former LedgerOpen repro); the arena's `resize_ct` (ArenaSpec*.lean) dropped its `rcases Nat.lt_trichotomy`. Open only for the FBA site (`fresize_spec`'s `by_cases`, lane fba-0171).",
+   "progress": "The state split from PR #843 now handles both resize outcomes in fthread_resize directly. The fixed-buffer proof uses the same two update rules with no manual case split. SepAuto.Updates covers the generic rule.",
    "request": "**An update at a return against a state with an undecided `if`** (FBA `resize`: the spec's `relBytes … n len tl` = `if n < len then region ⋆ claim else emp`): the walk keeps the `if` to the return; `closeEntail` splits it, but `tryUpd` plans the update's P₀ in the unsplit state, so an update that applies in one branch (resize of the last grant: the released region joins the tail) applies in neither. Needed: split the state's undecided `if` before trying the caller's updates (each branch with its own update). WORKAROUND: `by_cases hc : n.toNat < s.len.toNat <;> fsym [...]` in tests/roadmap/alloc-fba/AllocFba/Full.lean `fresize_spec` (codex/fba-reset-ledger).",
-   "workaround_sites": [
-    "tests/roadmap/alloc-fba/AllocFba/Full.lean"
-   ],
-   "deletion_plan": "delete the `by_cases hc : n.toNat < s.len.toNat` split in `fresize_spec` now that the walk splits the state's undecided `if` before the caller's updates (the arena's sites went with PR #843)."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "65",
@@ -1790,16 +1787,12 @@
   {
    "id": "final-match-greedy",
    "title": "The planner's final match takes the first atom that unifies, also for an existential a later atom fixes",
-   "status": "open",
+   "status": "closed",
    "requester": "arena-retain (reset's retaining modes)",
-   "progress": "open (workaround: the lists as `FreeList` atoms at `reset`'s level)",
+   "progress": "After a missing final match, a single retry defers ambiguous witnesses for one pass. SepAuto.Plan checks linked witnesses, arithmetic alternatives and token reuse. All six retaining reset proofs across the stock Linux, fixed Linux and macOS arenas now use count_spec directly without a local FreeList atom or count_free.",
    "request": "**The final match of a plan (`closeEntail`, Auto.lean \"final match\") is greedy**: each atom of the target is matched with the first state atom that unifies, and an assignment is never undone when a later atom then finds none. The arena's `loop66_ct` asks for `Inv66 … ⟨ok, 0, it⟩`, whose two lists unfold to `aptsE pu xu ⋆ (∃ ns, Chain CI true (ns.map NodeV.full) xu ⋆ FreeCl CI ns)` and the same for `pf xf`; against a state that holds both lists opened (`Chain … ns x ⋆ aptsE pf x ⋆ Chain … ns' x' ⋆ aptsE pu x' ⋆ FreeCl CI ns ⋆ FreeCl CI ns' ⋆ …`) the plan fails with \"the state has no atom for `Chain CI true (ns.map NodeV.full) x'`\": the used list's existential is already the free list's `ns` when its `Chain` is matched (inferred: its `FreeCl CI ?ns` took the free list's `FreeCl CI ns` first). With the state's two `FreeCl` atoms swapped the same entailment closes; the same shape over two opaque predicates closes in either order. Reproduction: `fsym_entail` on that `EUpd` (scratch arena-retain9/exp/GMX.lean on codex/arena-reset-retain). Needed: match the atoms whose candidates are fewest first (most constrained), or retry a failed atom first with the assignments of the atoms before it undone.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-arena/ArenaSpec.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed.lean"
-   ],
-   "deletion_plan": "drop `attribute [local fsym_atom] FreeList` of `reset_retain_capacity_ct`/`reset_retain_with_limit_ct` and pass `count_spec` for `count_free` (delete `count_free`) in each ArenaSpec*.lean once the final match does not commit to an atom that a later atom's match contradicts."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "undecided-eq-branch-cost",
@@ -2280,14 +2273,12 @@
   {
    "id": "upd-precondition-user-def",
    "title": "an update whose precondition names a user value definition is not planned",
-   "status": "open",
+   "status": "closed",
    "requester": "queue-adt lane (tests/roadmap/queue-adt/QueueAdt/Ring.lean, observed 2026-11-24 at f75425bf1)",
-   "progress": "Open; not re-checked after the merge of 2026-11-25. `fsym [u]` with an update `u` whose precondition holds `pts q 8 (hdr buf cap head len)` (a definition that builds the header structure) is not matched against the state's struct literal (\"no plan for its precondition\"); Ring.lean's `pushed_upd` and `popped_upd` write the literal `{ items := { ptr := buf, len := cap }, head := head, len := len }`.",
+   "progress": "The ring invariant and both update rules use the same reducible ringHeader. The existing matcher accepts the generated structure against this definition in the push and pop proofs.",
    "request": "The planner unfolds a reducible value definition (or matches up to `whnfR` of the value) in an update's precondition atom.",
-   "workaround_sites": [
-    "tests/roadmap/queue-adt/QueueAdt/Ring.lean"
-   ],
-   "deletion_plan": "Write the header of `pushed_upd`, `popped_upd` and `ring` with one value definition."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "arith-word-ne-cons-length",
