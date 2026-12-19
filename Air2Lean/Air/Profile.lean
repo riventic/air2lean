@@ -59,10 +59,11 @@ def isBigEndian (p : BuildProfile) : Bool := Endian.ofString? p.endian == some .
 /-- The profile's Zig version, if supported. -/
 def version? (p : BuildProfile) : Option ZigVersion := ZigVersion.ofString? p.zigVersion
 
-/-- The key of the profile's transcendental functions (`Zig.LibmImpl`, premise MTH-02): what
-selects the routine that implements `@sin` … `@log10` in the binary. The routine is the
-target's (compiler_rt without libc, libSystem on macOS, the C library otherwise), of the Zig
-version's compiler_rt, built for the CPU. Two profiles with different keys have unrelated
+/-- The model key of a static artifact's transcendental functions (`Zig.LibmImpl`, MTH-02).
+The export describes compilation, not a loaded runtime. A dynamic link can resolve the same
+symbol to different libraries without changing any profile field. Even a static object can
+later be linked against a system library, so this key never certifies the final binding.
+Two profiles with different keys have unrelated
 transcendental functions (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md).
 Build mode and backend can affect folding. Without linkage facts (including legacy AIR),
 the checker rejects transcendental calls. Encode fields structurally to preserve boundaries. -/
@@ -70,6 +71,7 @@ def libmKey (p : BuildProfile) : Option String := do
   guard (p.targetTriple != unverified)
   let libc ← p.linkLibc
   let mode ← p.linkMode
+  guard (mode == "static")
   return (Json.arr #[.str p.zigVersion, .str p.targetTriple, .str p.abi, .str p.cpu,
     Lean.toJson p.features, .str p.buildMode, .str p.backend, .bool libc, .str mode]).compress
 

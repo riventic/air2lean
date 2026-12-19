@@ -39,7 +39,7 @@ Every schema-12 function has a mandatory `profile` object:
 | `error_layout` | `"type-table"`; each exported type's ABI size/alignment remains checked against the model |
 | `error_tracing` | Boolean from the owning module |
 | `link_libc` | Boolean: the compilation links libc (`-lc`), which decides whether a libm call or soft-float routine binds to libc or compiler_rt. Additive: an export from an exporter before it omits the field (the parsed profile holds `none`), and every rule that needs the fact rejects such an export. Not part of the generated header |
-| `link_mode` | The compilation uses `static` or `dynamic` linkage. Older exports may omit it. Like `link_libc`, it participates in program consistency checks and exact model bindings. The generated libm key requires both fields and distinguishes build modes and backends. Re-export legacy AIR before translating transcendental calls. |
+| `link_mode` | `static` or `dynamic` for the exported artifact. Like `link_libc`, this field participates in program consistency checks and exact model bindings. Both are required for transcendental calls. Dynamic linkage lacks runtime identity and is rejected for those calls. A static object's model key does not identify a subsequently linked library. |
 | `export_stage` | `"analyzed-air"`; a shipping-binary correspondence claim is rejected |
 
 Unknown profile fields are rejected. A schema-12 file with absent, null, malformed

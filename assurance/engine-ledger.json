@@ -2540,26 +2540,22 @@
   {
    "id": "libm-legacy-key",
    "title": "A legacy (schema 11) profile records no target, so its transcendental functions get the version's legacy key `\"<ver> legacy (x86_64 reference model)\"` (legacy-to-retire)",
-   "status": "open",
+   "status": "closed",
    "requester": "T05 lane t05-onestmt (2026-12-17, PR #1152; coordinator conditions 2026-12-17)",
-   "progress": "Open. `BuildProfile.libmKey` (Air2Lean/Air/Profile.lean) keys `Zig.Float.libm` by Zig version, target triple, ABI, CPU and features (MTH-02). A legacy profile (PRF-01) leaves the target unverified, so every legacy translation of one Zig version shares one transcendental function, taken as the x86_64 reference model as `Dialect` already does. Legacy exports with transcendentals in the tree: the floatops `air` overlays (tests/golden/floatops/air, tests/golden/{0.16.0,0.17.1}/floatops/air), i.e. Proofs/Floatops/Gen.lean and tests/golden/{0.14.1,0.15.2,0.17.1}/floatops/Gen.lean, all x86_64-linux exports.",
+   "progress": "The floatops overlays have been re-exported with schema 12, their translations regenerated, and the legacy fallback removed. Profile CLI tests reject legacy transcendental calls.",
    "request": "Re-export the legacy floatops overlays with a current (schema 12) profile per version (x86_64-linux), regenerate their Gen files, and delete the legacy branch of `BuildProfile.libmKey`; then a legacy profile with a transcendental fails closed in the translator.",
-   "workaround_sites": [
-    "Air2Lean/Air/Profile.lean"
-   ],
-   "deletion_plan": "Delete the `targetTriple == unverified` branch of `BuildProfile.libmKey` and make the checker reject `.libm` under a legacy profile, once no legacy export with a transcendental remains; MTH-02 then drops its legacy clause."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "libm-key-libc-mode",
    "title": "The libm key (`BuildProfile.libmKey`) does not separate libc linkage or the build mode: builds of one target that differ only there share one transcendental function",
-   "status": "open",
+   "status": "closed",
    "requester": "T05 lane t05-onestmt, review of PR #1152 (2026-12-17); maintainer decision 2026-12-17: option B",
-   "progress": "Open. Found by the review of #1152 (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md, section Remaining). Counterexample: `export fn f(x: f64) f64 { return @sin(x); }` exported for x86_64-linux-gnu with `-lc` (glibc's `sin`) and without (compiler_rt's `sin`) gets one key, since the export profile records no `link_libc`; a ReleaseSafe and a Debug build of one target share one key although ReleaseSafe folds constant calls with the host libm (2026-12-08-libm-fold.md). MTH-02 states the gap. Owners: lane sound-copylen (PR #1158, the export hook records `link_libc` and the reader rejects an export without it) and lane t05-onestmt (the key).",
+   "progress": "The exporter records both linkage fields. The model key includes libc linkage, build mode, backend and link mode. The translator rejects dynamic calls without runtime identity. Profile CLI tests compare static keys and reject dynamic calls across the operation family.",
    "request": "The export profile records `link_libc` and `link_mode` (the build mode and backend are already recorded) and the reader rejects a current export without them; `BuildProfile.libmKey` includes all four, so two builds that may call different routines have unrelated `Zig.Float.libm` functions (field list: PR #1158 comment 7815422038).",
-   "workaround_sites": [
-    "Air2Lean/Air/Profile.lean"
-   ],
-   "deletion_plan": "Add `link_libc` and `buildMode` to `BuildProfile.libmKey` on top of #1158's profile schema, re-pin the exports with it, regenerate the Gen files, and delete MTH-02's sentence on the gap; the row closes."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "tuple-field-views",

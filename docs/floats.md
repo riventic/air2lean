@@ -198,6 +198,10 @@ The translator keys the routine by Zig version, target triple, ABI, CPU, feature
 build mode, backend, libc linkage and link mode. Distinct keys have unrelated functions.
 For instance, on Linux a build with libc can call glibc's routine while one without libc
 calls compiler_rt's. Older AIR without linkage facts must be re-exported for these calls.
+The translator rejects dynamic linkage for these operations because no export field
+authenticates the loaded library. Static linkage in the profile describes the artifact
+being compiled. It does not certify the runtime of a program that later links that
+object, including the version of libSystem loaded on macOS.
 See the [libm audit](architecture-audit/2026-12-17-libm-one-function-all-targets.md).
 
 Open soundness finding ([2026-12-08-libm-fold.md](architecture-audit/2026-12-08-libm-fold.md)): in an optimized build LLVM folds a call whose operand it can propagate with the compiler host's libm, so one binary can give two results for one operand, while the opaque is one function of the profile. The same folding gives the IEEE result where `--float-semantics compiler-rt` models a compiler_rt helper (`@mulAdd` on x86_64 baseline before 0.17.1).

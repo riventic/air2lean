@@ -42,7 +42,7 @@ def run(binary, documents, extra=(), error=None, mode="ieee"):
 
 
 def check_libm(binary):
-    """Translate the same sin at each linkage/mode and compare the emitted opaque functions."""
+    """Separate static models and reject calls whose dynamic runtime cannot be identified."""
     doc = copy.deepcopy(CURRENT)
     doc["params"] = [0]
     doc["types"][0] = dict(k="float", bits=64, abi_size=8, abi_align=8)
@@ -55,17 +55,29 @@ def check_libm(binary):
     legacy["schema"] = 11
     run(binary, [legacy], LEGACY_PROFILE, error="profile.link_libc")
     keys = set()
-    for libc, linkage, mode, backend in [
-            (False, "static", "ReleaseSafe", "stage2_llvm"),
-            (True, "static", "ReleaseSafe", "stage2_llvm"),
-            (True, "dynamic", "ReleaseSafe", "stage2_llvm"),
-            (True, "dynamic", "Debug", "stage2_llvm"),
-            (True, "dynamic", "Debug", "stage2_x86_64")]:
-        doc["profile"].update(link_libc=libc, link_mode=linkage, build_mode=mode, backend=backend)
+    for libc, mode, backend in [
+            (False, "ReleaseSafe", "stage2_llvm"),
+            (True, "ReleaseSafe", "stage2_llvm"),
+            (True, "Debug", "stage2_llvm"),
+            (True, "Debug", "stage2_x86_64")]:
+        doc["profile"].update(link_libc=libc, link_mode="static", build_mode=mode, backend=backend)
         out = run(binary, [doc], ["--allow-unqualified-build-mode"])
         keys.add(next(line for line in out.splitlines() if "def libmImpl :" in line))
-    assert len(keys) == 5, keys
+    assert len(keys) == 4, keys
     doc["profile"].update(build_mode="ReleaseSafe", backend="stage2_llvm")
+    for libc in (True, False):
+        dynamic = copy.deepcopy(doc)
+        dynamic["profile"].update(link_mode="dynamic", link_libc=libc)
+        first = copy.deepcopy(CURRENT)
+        first.update(name="first", profile=dynamic["profile"])
+        # A dynamic link by itself is fine. A later function can introduce a libm call.
+        run(binary, [first])
+        for op in ("sin", "cos", "tan", "exp", "exp2", "log", "log2", "log10"):
+            dynamic["body"][1]["tag"] = op
+            run(binary, [first, dynamic], error="dynamic linkage lacks runtime library identity")
+        # A self-declared property in AIR cannot supply trusted runtime evidence.
+        dynamic["profile"]["runtime_library"] = "libm.so"
+        run(binary, [dynamic], error="unsupported profile field 'runtime_library'")
     for field in ("link_libc", "link_mode"):
         missing = copy.deepcopy(doc)
         del missing["profile"][field]

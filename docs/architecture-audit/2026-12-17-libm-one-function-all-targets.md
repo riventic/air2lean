@@ -2,9 +2,9 @@
 
 Class: SOUNDNESS. Status: fixed across targets and versions by option 1 (`Zig.LibmImpl`,
 `BuildProfile.libmKey`; MTH-02 restated, maintainer decision 2026-12-17);
-`libm-targets/check.sh --require-fixed` holds. Open: the key does not yet separate a build that
-links libc from one that does not, nor the build mode ([Remaining](#remaining-libc-and-build-mode),
-engine-ledger row `libm-key-libc-mode`). Found by the T05 lane (native/WASM correspondence) while
+`libm-targets/check.sh --require-fixed` holds. The [linkage follow-up](#libc-and-build-mode)
+separates libc and build modes and rejects unidentifiable dynamic calls.
+Found by the T05 lane (native/WASM correspondence) while
 stating the float kernels' contract once for every target.
 
 ## Finding
@@ -145,7 +145,7 @@ option 1.
   executable behaviour only (the differential test's compiler_rt archive for every key), and
   theorems state results only in terms of the opaque."
 
-## Remaining: libc and build mode
+## Libc and build mode
 
 Found by the review of the fix (PR #1152). The key covers the Zig version, target triple, ABI, CPU
 and features. It does not cover two facts that also select the routine:
@@ -167,8 +167,12 @@ such call and omits the linkage fields. `tests/roadmap/profiles/test_cli.py` com
 emitted keys and checks these rejections.
 
 This separation cannot distinguish the host's constant folding from runtime execution
-within one binary. A dynamic library can also change after a binary was built. Neither
-case gains any new premise here. See engine-ledger row `libm-key-libc-mode`.
+within one binary. A dynamic library can also change after a binary was built. For
+example, an update can replace the routine behind the same `sin` symbol even though
+the binary and AIR are identical. The translator rejects dynamic linkage for all
+eight operations. A static object model carries no claim about what library the final
+executable loads. On Darwin, `link_mode = static` on an object does not identify
+libSystem. Native agreement would need independent evidence of the final binding.
 
 ## Check
 
