@@ -606,8 +606,7 @@ def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
             if not status and needs_invgen(units):
                 # invgen.py builds this executable even in offline check mode. Do it
                 # before taking the shared output snapshot or starting any readers.
-                status = shared_build(['lake', 'build', '-q', 'air2lean-invgen', *invgen.LIBRARY],
-                                      build_threads, out)
+                status = shared_build(invgen.BUILD_COMMAND, build_threads, out)
                 if status:
                     return 'the invariant generator: build exited %d (log %s)' % (status, log)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
