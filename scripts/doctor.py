@@ -312,13 +312,14 @@ class Doctor:
             self.add('native-runners', 'warn', 'cannot read the CI workflow: %s' % exc)
             return
         # The command of each runner prefix (quoted or not, with or without arguments); "" is the host.
-        tools = sorted(set(re.findall(r'^\s*AIR2LEAN_\w+_RUN:\s*["\']?([^\s"\']+)', workflow, re.M)) | {'node'})
+        tools = sorted(set(re.findall(r'^\s*AIR2LEAN_\w+_RUN:\s*["\']?([^\s"\']+)', workflow, re.M))
+                       | {'node', 'wasm-objdump'})
         missing = [t for t in tools if not shutil.which(t, path=self.env.get('PATH'))]
         if not missing:
             self.add('native-runners', 'ok', 'native-row runners available: ' + ', '.join(tools))
         else:
             self.add('native-runners', 'warn', 'scripts/fixture-checks.sh native rows need: ' + ', '.join(missing),
-                     'install qemu-user-static and nodejs with the system package manager (Ubuntu 26.04 '
+                     'install qemu-user-static, nodejs and wabt with the system package manager (Ubuntu 26.04 '
                      'has no qemu-user-static: install qemu-user and link qemu-ARCH-static to qemu-ARCH)',
                      missing=missing)
 

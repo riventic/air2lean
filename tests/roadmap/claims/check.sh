@@ -30,9 +30,6 @@ export AIR2LEAN_FIXTURE_REPLAY_CACHE="${AIR2LEAN_FIXTURE_REPLAY_CACHE:-$work/rep
 # import (scripts/fixtures.py; run this under scripts/build-guard.py). Each audit binds the
 # Lake-built outputs it audits (the compiler-owned run binding, theorem_universe).
 python3 -B scripts/fixtures.py build Claims
-# Freeze the root library before the manifest tests snapshot its imports.
-# shellcheck disable=SC2046
-lake build $(find ZigLean/Witnesses -name '*.lean' | sort | sed 's|/|.|g; s|\.lean$||')
 python3 -B scripts/fixtures.py audit Fixture --theorem-roots --output "$out/assurance.json"
 if [ "$write" = 1 ]; then
   python3 - "$out/assurance.json" <<'PY'
@@ -117,8 +114,8 @@ print('claim-strength regressions passed')
 PY
 # The library lemmas' companions live in ZigLean/Witnesses/*.lean, which no module imports
 # (generated code must not import the witness commands, docs/claim-strength.md): the shipped-scope
-# audit imports them because scripts/assumptions.py selects every ZigLean/**.lean module. Build
-# them all here, and check that the extractor verifies a library lemma's companion from them.
+# audit imports them because scripts/assumptions.py selects every ZigLean/**.lean module.
+# The Claims build includes them all. Check the extractor verifies a library lemma's companion.
 scripts/assumptions.sh --no-build --module ZigLean.Bit --module ZigLean.Witnesses.Mem \
   --output "$out/library.json"
 python3 - "$out/library.json" <<'PY'

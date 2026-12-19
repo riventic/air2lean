@@ -128,6 +128,31 @@ and `tests/roadmap/claims/test_claims.py`
 (`test_concurrency_claim_needs_a_qualified_target`); mutants `premises-target-binding-dropped`
 and `claims-target-binding-dropped` (`tests/roadmap/mutation-map/mutants.py`).
 
+### 2026-12-17: wasm32 qualified under a checked condition
+
+Decision of 2026-12-17 (option a): `memory_model.targets` has wasm32-freestanding and
+wasm32-wasi entries whose `condition` (`absent_cpu_features: ["atomics"]`) limits them to
+exports whose CPU lacks the `atomics` feature. Such a module has no shared linear memory (LLVM
+strips atomics, Zig refuses `--shared-memory`, and a shared memory cannot be imported into an
+unshared declaration), hence no second agent and no wasi-threads: its executions are the
+program-order ones, which the scheduler's single-thread schedules contain. The condition is a
+property of the translation, not of the target name, so the binding reads it from the profile
+header (`profile.features`, `scripts/premises.py recorded_target`) for every target entry of
+every target-qualified record, not as a wasm32 special case:
+
+- a translation with an excluded feature is bound as an unqualified target. Counterexample the
+  check excludes: `pointer_width.zig` exported with `-mcpu=lime1+atomics`
+  (`tests/roadmap/pointer-width/air/<version>/pointer_width/wasm32-atomics`), linkable with
+  `--shared-memory` into a module that wasi-threads or Web Workers run on several agents;
+  `copy4` over it carries ORD-06 and is rejected (`test_memory_model.py`);
+- a translation whose header records no CPU features cannot show the condition: rejected;
+- an unknown condition key fails `load_config` (fail closed).
+
+Over-approximation: an export with `atomics` but linked without shared memory is rejected too.
+Regressions: `test_target_entry_condition_is_checked` (`test_premises.py`), the wasm32 cases of
+`test_concurrency_claim_needs_a_qualified_target` (`test_claims.py`),
+`tests/roadmap/pointer-width/test_memory_model.py`; mutant `premises-target-condition-unchecked`.
+
 ## Remaining
 
 - Finding 2 stays visible in the index: the 14 rows still list ORD-06. Removing it needs a

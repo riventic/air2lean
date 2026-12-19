@@ -92,6 +92,14 @@
           "anchor": "#guard run bool (cWordIsNull 2) == \"error Zig.Error.panic\""
         },
         {
+          "path": "tests/roadmap/premises/test_premises.py",
+          "anchor": "def test_target_entry_condition_is_checked"
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_memory_model.py",
+          "anchor": "def test_wasm32_qualified_only_without_atomics"
+        },
+        {
           "path": "tests/roadmap/pointer-width/test_cli.py",
           "anchor": "def check_f80(binary):"
         }
@@ -124,6 +132,7 @@
         {"name": "wasm32-c-pointer-zero-bytes-not-null", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "premises-target-condition-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "f80-arith-every-target", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
         {"name": "f80-arith-soft-float", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
         {"name": "f80-arith-big-endian-only", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
