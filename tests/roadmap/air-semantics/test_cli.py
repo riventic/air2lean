@@ -26,6 +26,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from example_args import example_args  # noqa: E402
 
 # The examples with a committed certificate: those whose committed Gen.lean is the translation of
 # tests/golden/<ex>/air (not layout, threadsync, floatops).
@@ -47,16 +49,11 @@ CERTIFIED = {
 
 
 def run(binary, ex, out, *flags, env=None):
-    # Only legacy goldens need a profile supplied by the caller. Mixed schemas
-    # still reach the translator without a legacy admission.
-    # The example's own admissions (examples/<ex>/translate.args, as scripts/check.sh) apply too.
-    args = ROOT / 'examples' / ex / 'translate.args'
-    admissions = args.read_text().split() if args.is_file() else []
-    air = ROOT / 'tests/golden' / ex / 'air'
-    legacy = ['--profile', 'legacy-abi64-le'] if '--profile' not in admissions and all(
-        json.loads(p.read_bytes())['schema'] < 12 for p in air.glob('*.json')) else []
-    command = [str(binary), str(air), '-o', str(out),
-               '--namespace', ex.capitalize(), '--prefix', ex + '.', *legacy, *admissions, *flags]
+    # Shared goldens carry the compiler's profile.
+    admissions = example_args(ROOT, ex)
+    command = [str(binary), str(ROOT / 'tests/golden' / ex / 'air'), '-o', str(out),
+               '--namespace', ex.capitalize(), '--prefix', ex + '.',
+               *admissions, *flags]
     return subprocess.run(command, capture_output=True, text=True, timeout=300, env=env)
 
 

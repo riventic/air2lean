@@ -3,7 +3,11 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "arena.arena_mixed",
@@ -485,7 +491,7 @@
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 8,
-   "column": 45
+   "column": 56
   },
   {
    "id": 47,
@@ -493,8 +499,8 @@
    "ty": 24,
    "callee": {
     "ty": 25,
-    "func": "heap.ArenaAllocator.init",
-    "module": "std",
+    "func": "heap_ArenaAllocator.init",
+    "module": "root",
     "noreturn": false
    },
    "args": [
@@ -540,8 +546,8 @@
    "ty": 7,
    "callee": {
     "ty": 26,
-    "func": "heap.ArenaAllocator.allocator",
-    "module": "std",
+    "func": "heap_ArenaAllocator.allocator",
+    "module": "root",
     "noreturn": false
    },
    "args": [
@@ -1292,8 +1298,8 @@
   },
   {
    "k": "struct",
-   "name": "heap.ArenaAllocator",
-   "module": "std",
+   "name": "heap_ArenaAllocator",
+   "module": "root",
    "layout": "auto",
    "fields": [
     {
@@ -1312,11 +1318,11 @@
   },
   {
    "k": "other",
-   "name": "fn (mem.Allocator) heap.ArenaAllocator"
+   "name": "fn (mem.Allocator) heap_ArenaAllocator"
   },
   {
    "k": "other",
-   "name": "fn (*heap.ArenaAllocator) mem.Allocator"
+   "name": "fn (*heap_ArenaAllocator) mem.Allocator"
   },
   {
    "k": "error_union",
@@ -1431,8 +1437,8 @@
   },
   {
    "k": "struct",
-   "name": "heap.ArenaAllocator.State",
-   "module": "std",
+   "name": "heap_ArenaAllocator.State",
+   "module": "root",
    "layout": "auto",
    "fields": [
     {
@@ -1573,8 +1579,8 @@
   },
   {
    "k": "struct",
-   "name": "heap.ArenaAllocator.Node",
-   "module": "std",
+   "name": "heap_ArenaAllocator.Node",
+   "module": "root",
    "layout": "auto",
    "fields": [
     {
@@ -1598,8 +1604,8 @@
   },
   {
    "k": "struct",
-   "name": "heap.ArenaAllocator.Node.Size",
-   "module": "std",
+   "name": "heap_ArenaAllocator.Node.Size",
+   "module": "root",
    "layout": "packed",
    "fields": [
     {

@@ -37,6 +37,8 @@
      "x87"
     ],
     "float_mode": "per-instruction",
+    "link_libc": false,
+    "link_mode": "static",
     "name": "abi64-le-v1",
     "pointer_bits": 64,
     "schema": 12,
@@ -215,6 +217,8 @@
      "x87"
     ],
     "float_mode": "per-instruction",
+    "link_libc": false,
+    "link_mode": "static",
     "name": "abi64-le-v1",
     "pointer_bits": 64,
     "schema": 12,

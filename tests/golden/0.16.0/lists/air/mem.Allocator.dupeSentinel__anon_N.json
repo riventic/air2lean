@@ -3,11 +3,15 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.7.0...7.0-gnu.2.43",
+  "target_triple": "x86_64-linux.5.10...6.19-gnu.2.31",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "gnu",
@@ -66,17 +70,20 @@
    "macrofusion",
    "mmx",
    "movbe",
+   "mwaitx",
    "nopl",
    "pclmul",
    "pku",
    "popcnt",
    "prfchw",
    "rdpid",
+   "rdpru",
    "rdrnd",
    "rdseed",
    "sahf",
    "sbb_dep_breaking",
    "sha",
+   "shstk",
    "smap",
    "smep",
    "sse",
@@ -101,9 +108,11 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "mem.Allocator.dupeSentinel__anon_11683",
+ "name": "mem.Allocator.dupeSentinel__anon_11701",
  "module": "std",
  "src": {
   "file": "mem/Allocator.zig",
@@ -264,7 +273,7 @@
    "ty": 10,
    "callee": {
     "ty": 11,
-    "func": "mem.Allocator.alloc__anon_9160",
+    "func": "mem.Allocator.alloc__anon_9178",
     "module": "std",
     "instance_key": "a8254a5f2b749e22bbc44ca8daa206651a3f086e055d9230d91eb7654d2a8876",
     "noreturn": false
@@ -1174,7 +1183,7 @@
        "ty": 14,
        "callee": {
         "ty": 25,
-        "func": "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_9631",
+        "func": "debug.FullPanic((function 'defaultPanic')).sentinelMismatch__anon_9649",
         "module": "std",
         "instance_key": "1459dd027f9da3b39ee94bd2218d5a090eaba2b99f58f03696bdd91af2d96a1e",
         "noreturn": true

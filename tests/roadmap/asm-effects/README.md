@@ -7,7 +7,7 @@ old values of the read-write outputs. The generated wrapper holds every memory e
 guard, the read-write loads, the call, then one store per lvalue output.
 
 The fixture is hand-written AIR in the exporter's schema (`air/0.16.0`, Zig 0.16.0, schema 12,
-x86_64-linux-musl at the baseline CPU, built by the self-hosted backend `stage2_x86_64`, so
+x86_64-linux-musl at the baseline CPU, static without libc, using the self-hosted backend `stage2_x86_64`, so
 translated with `--allow-unqualified-build-mode`). The backend is the one that assembles every
 block of the fixture (`Air2Lean/AsmBackends.lean`): LLVM refuses a read-write memory operand
 (`+m`, "Broken module"), and the translator accepts an asm instruction only for a backend shown

@@ -19,6 +19,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from example_args import example_args  # noqa: E402
 spec = importlib.util.spec_from_file_location('residual_sites', ROOT / 'scripts/residual-sites.py')
 RS = importlib.util.module_from_spec(spec); spec.loader.exec_module(RS)
 
@@ -109,10 +111,9 @@ def test_goldens(binary, lean_output, work):
     sidecars = {}
     for ex in ('basic', 'pointers'):
         command = [str(binary), str(ROOT / 'tests/golden' / ex / 'air'), '-o', str(work / f'{ex}.lean'),
-                   '--namespace', ex.capitalize(), '--prefix', ex + '.', '--profile', 'legacy-abi64-le',
+                   '--namespace', ex.capitalize(), '--prefix', ex + '.',
                    '--source-map-json', str(work / f'{ex}.json')]
-        args = ROOT / 'examples' / ex / 'translate.args'
-        if args.is_file(): command += args.read_text().split()
+        command += example_args(ROOT, ex)
         result = subprocess.run(command, capture_output=True, timeout=300)
         assert result.returncode == 0, (ex, result.stderr.decode())
         # the translation is the committed one (the report's IDs are its binders), up to the

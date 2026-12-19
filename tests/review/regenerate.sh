@@ -53,20 +53,22 @@ with (work / 'manifest.tsv').open('w') as manifest:
         namespace = example[:1].upper() + example[1:]
         # Schema 1-11 AIR needs the explicit legacy profile opt-in.
         legacy = all(json.loads(p.read_text())['schema'] < 12 for p in sources)
-        manifest.write(f'{air}\t{target}\t{namespace}\t{example}\t{int(legacy)}\n')
+        manifest.write(f'{air}\t{target}\t{namespace}\t{example}\t{int(legacy)}\t{host.split("-")[0]}\n')
 PY
-while IFS=$'\t' read -r air target namespace example legacy; do
+while IFS=$'\t' read -r air target namespace example legacy os_name; do
   args=(--namespace "$namespace" --prefix "$example.")
   [ "$legacy" = 0 ] || args+=(--profile legacy-abi64-le)
-  if [ -f "examples/$example/translate.args" ]; then
+  args_file="examples/$example/translate-$os_name.args"
+  [ -f "$args_file" ] || args_file="examples/$example/translate.args"
+  if [ -f "$args_file" ]; then
     while IFS= read -r line || [ -n "$line" ]; do
       # translate.args is intentionally a whitespace-separated argv file, not shell code.
       [ -n "${line//[[:space:]]/}" ] || continue
       read -r -a words <<< "$line"
       args+=("${words[@]}")
-    done < "examples/$example/translate.args"
+    done < "$args_file"
   fi
-  echo "regenerate: ${target#$repo_root/}" >&2
+  echo "regenerate: ${target#"$repo_root"/}" >&2
   "$translator" "$air" -o "$air/Gen.lean" "${args[@]}"
   cp "$air/Gen.lean" "$target"
 done < "$work/manifest.tsv"

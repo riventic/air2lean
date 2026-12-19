@@ -19,7 +19,6 @@ generated lemma names, for kernel checking with `lake env lean` (docs/generated-
 must fail.
 """
 import argparse
-import copy
 import importlib.util
 import json
 from pathlib import Path
@@ -157,7 +156,7 @@ def check_example(binary, ex, target, work, retain):
     assert statements(blocks(renumbered.read_text())[0]) == base_blocks, f'{ex}: renumbering changed lemmas'
 
     # (c) an unrelated generic instance.
-    extra = copy.deepcopy(docs[0]); extra['name'] = f'{ex}.unrelatedGeneric__anon_424242'
+    extra = stable.unrelated_instance(docs, ex)
     stable.write_air(work/f'{ex}-unrelated', docs + [extra])
     unrelated, _ = stable.translate(binary, work/f'{ex}-unrelated', work, f'{ex}-unrelated-out', ex,
                                     '--proof-api', source_map=False)
@@ -195,7 +194,7 @@ def check_recursive_loop(binary, work, retain):
     doc = json.loads((ROOT/'tests/golden/basic/air/basic.sum.json').read_text())
     doc['types'].append({'k': 'other', 'name': 'fn ([]const u32) callconv(.c) u64'})
     call = {'id': 100, 'tag': 'call', 'ty': 1, 'args': [{'inst': 0}],
-            'callee': {'ty': len(doc['types']) - 1, 'func': 'basic.sum', 'noreturn': False}}
+            'callee': {'ty': len(doc['types']) - 1, 'func': doc['name'], 'module': doc['module'], 'noreturn': False}}
     exit_branch = next(i for i in stable.instructions(doc['body']) if i['tag'] == 'cond_br')
     exit_branch['else'].insert(0, call)
     stable.write_air(work/'recursive-loop', [doc])
