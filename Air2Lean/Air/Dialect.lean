@@ -353,7 +353,8 @@ admits integer atomics up to its 32-bit `atomicBits` and rejects pointer atomics
 The two aarch64 targets are qualified separately (`docs/aarch64-abi.md`). -/
 def Target.qualified : List Target := [
   { arch := "x86_64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 80,
-    f80 := .x87, atomicBits := 64, lanePtrProbe := true,
+    -- Without SSE/SSE2 the x87 can round f32/f64 arithmetic twice.
+    f80 := .x87, requiredFeatures := ["sse", "sse2"], atomicBits := 64, lanePtrProbe := true,
     arrayVecVersions := [.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1] },
   { arch := "aarch64", os := "macos", pointerBits := 64, endian := .little, longDoubleBits := 64,
     floatRules := .aarch64, f80 := .softFloat, f16MulAdd017 := .viaF64 (libcall := false),
