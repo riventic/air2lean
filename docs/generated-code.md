@@ -689,7 +689,7 @@ def bswap32 (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
   | .ret v => pure v
 ```
 
-**Opaque blocks (premise [ASM-01](premises.md#asm-01)).** An allowlisted block the model does not cover (today the memory-region entries `rep stosb` and `rep movsb`) is an `opaque airAsm_<hash>` (`airAsmFx_<hash>` with an effect contract): a proof gets only what the caller states about it (ASM-02), no built-in axiom for what it computes.
+**Opaque blocks (premise [ASM-01](premises.md#asm-01)).** An allowlisted block the model does not cover (today none: `air2lean --print-asm-isa-table`) is an `opaque airAsm_<hash>` (`airAsmFx_<hash>` with an effect contract): a proof gets only what the caller states about it (ASM-02), no built-in axiom for what it computes.
 
 **More than one output.** Each output is a register output (`=r`, `={reg}`) of an integer. At most one is the expression's result (`-> T`); every other one is an lvalue output: the asm writes it to its operand, a pointer. The function then returns a tuple of all outputs, in output order. The translation binds the result output, and writes each lvalue output with the code of a `store` (a local's field, or `Zig.store` through a pointer). A matching input constraint (`"1"`) can name any output. `examples/asm/asm.zig`'s `divmod` (`xorl %edx, %edx; divl`: the quotient is the result, the remainder goes to the local `rem`; the block faults on a zero divisor):
 
@@ -757,27 +757,43 @@ Two more effect forms are accepted, each only through a reviewed allowlist entry
 - **Memory regions** (`regions`, premise [ASM-06](premises.md#asm-06)): `rep stosb` and
   `rep movsb` with a `"memory"` clobber. A region is a pointer operand and a byte length from an
   integer operand, read or written. Pointer operands are admitted only as region bases (a
-  read-write register output or an input of a single, non-volatile pointer) and are not opaque
-  arguments. The wrapper reads each read region (`Zig.Asm.readRegion`, one checked access, none
-  for length 0) and passes the bytes to the opaque; the alias guard covers the read regions too (an
-  overlapping copy depends on the regions' distance, so overlap is `.unspecified`); it writes
-  each write region with the opaque's bytes (`Zig.Asm.writeRegion`, exactly
-  the declared length); a pointer output is its old value moved by the opaque's signed offset
-  (`Zig.Asm.movePtr`), so it keeps its provenance:
+  read-write register output or an input of a single, non-volatile pointer) and are not
+  arguments of the block function. The wrapper reads each read region (`Zig.Asm.readRegion`, one
+  checked access, none for length 0) and passes the bytes to the block function; the alias guard
+  covers the read regions too (an overlapping copy depends on the regions' distance, so overlap
+  is `.unspecified`); it writes each write region with the block function's bytes
+  (`Zig.Asm.writeRegion`, exactly the declared length); a pointer output is its old value moved
+  by the block function's signed offset (`Zig.Asm.movePtr`), so it keeps its provenance. The
+  block function is defined (A02 phase 5, premise [ASM-07](premises.md#asm-07)): a `rep
+  stos{b,w,l,q}` or `rep movs{b,w,l,q}` block is a `Zig.Isa.X86.StrBlock`
+  (`ZigLean/Isa/X86String.lean`: the SDM loop in both directions of the direction flag, the
+  generated instance at the entry flag, clear) whose regions the decoder requires to be exactly
+  what the instruction accesses (`Air2Lean/AsmIsa.lean` `asmIsaStrBlock`); the translator
+  rejects any asm that leaves the direction flag set:
 
 ```lean
-opaque airAsmFx_2096841937 (i0 : BitVec 64) (r0 : Array Zig.Byte) : BitVec 64 × BitVec 64 × BitVec 64 × Array Zig.Byte
+def airIsaFx_2096841937_block : Zig.Isa.X86.StrBlock where
+  op := .movs
+  w := .w8
+  params := [1]
+  outputs := [7, 6, 1]
+
+theorem airIsaFx_2096841937_wf : airIsaFx_2096841937_block.check = true := by decide
+
+def airIsaFx_2096841937 (i0 : BitVec 64) (r0 : Array Zig.Byte) : BitVec 64 × BitVec 64 × BitVec 64 × Array Zig.Byte :=
+  ((airIsaFx_2096841937_block.out [i0.setWidth 64] 0).setWidth 64, …, airIsaFx_2096841937_block.written [i0.setWidth 64] r0)
 
     Zig.Asm.guard [(a9o0, (a9o2).toNat), (a9o1, (a9o2).toNat)]
     let a9r0 ← Zig.callM (Zig.Asm.readRegion a9o1 ((a9o2).toNat))
-    let a9 := airAsmFx_2096841937 a9o2 a9r0
+    let a9 := airIsaFx_2096841937 a9o2 a9r0
     Zig.callM (Zig.Asm.writeRegion a9o0 ((a9o2).toNat) a9.2.2.2)
     modify (fun s => { s with d := (Zig.Asm.movePtr a9o0 a9.1) })
 ```
 
 `tests/roadmap/asm-effects/AsmEnv` (fresh 0.17.1 export of `asm_env.zig`; 0.16.0 and 0.15.2
 translate identically, 0.14.1 exports no inline asm) proves `elapsed_counter` and
-`elapsed_not_repeatable` (two `rdtsc`), `random_reads`, `loadm_eq`, `fill_frame`, `fill_zero` and
+`elapsed_not_repeatable` (two `rdtsc`), `random_reads`, `loadm_eq`, `fill_bytes` and `copy_bytes`
+(the exact bytes written, from the string model), `fill_frame`, `fill_zero` and
 `copy_frame` (only the declared destination region changes; `copy_overlap`; `Frame.of_readRegion_run`,
 `Frame.of_writeRegion_run` in `Proofs/Asm/Effects.lean`); `test_env_cli.py` rejects the forms
 outside the entries.

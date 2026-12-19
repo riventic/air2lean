@@ -4,9 +4,31 @@ import ZigLean
 
 namespace AsmEnv
 
-opaque airAsmFx_2096841937 (i0 : BitVec 64) (r0 : Array Zig.Byte) : BitVec 64 × BitVec 64 × BitVec 64 × Array Zig.Byte
+def airIsaFx_2096841937_block : Zig.Isa.X86.StrBlock where
+  op := .movs
+  w := .w8
+  params := [1]
+  outputs := [7, 6, 1]
 
-opaque airAsmFx_2696465393 (i0 : BitVec 8) (i1 : BitVec 64) : BitVec 64 × BitVec 64 × Array Zig.Byte
+theorem airIsaFx_2096841937_wf : airIsaFx_2096841937_block.check = true := by decide
+
+def airIsaFx_2096841937 (i0 : BitVec 64) (r0 : Array Zig.Byte) : BitVec 64 × BitVec 64 × BitVec 64 × Array Zig.Byte :=
+  ((airIsaFx_2096841937_block.out [i0.setWidth 64] 0).setWidth 64, (airIsaFx_2096841937_block.out [i0.setWidth 64] 1).setWidth 64, (airIsaFx_2096841937_block.out [i0.setWidth 64] 2).setWidth 64, airIsaFx_2096841937_block.written [i0.setWidth 64] r0)
+
+attribute [zig_unfold] airIsaFx_2096841937_block airIsaFx_2096841937
+
+def airIsaFx_2696465393_block : Zig.Isa.X86.StrBlock where
+  op := .stos
+  w := .w8
+  params := [0, 1]
+  outputs := [7, 1]
+
+theorem airIsaFx_2696465393_wf : airIsaFx_2696465393_block.check = true := by decide
+
+def airIsaFx_2696465393 (i0 : BitVec 8) (i1 : BitVec 64) : BitVec 64 × BitVec 64 × Array Zig.Byte :=
+  ((airIsaFx_2696465393_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 64, (airIsaFx_2696465393_block.out [i0.setWidth 64, i1.setWidth 64] 1).setWidth 64, airIsaFx_2696465393_block.written [i0.setWidth 64, i1.setWidth 64] #[])
+
+attribute [zig_unfold] airIsaFx_2696465393_block airIsaFx_2696465393
 
 def airIsa_1506351414_block : Zig.Isa.X86.Block where
   instrs := [.bin .mov .w64 (.loc (.mem 1)) (.vreg 0)]
@@ -47,7 +69,7 @@ def copy (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MemM (Unit) := do
     let a9o2 ← pure ((← get).c)
     Zig.Asm.guard [(a9o0, (a9o2).toNat), (a9o1, (a9o2).toNat)]
     let a9r0 ← Zig.callM (Zig.Asm.readRegion a9o1 ((a9o2).toNat))
-    let a9 := airAsmFx_2096841937 a9o2 a9r0
+    let a9 := airIsaFx_2096841937 a9o2 a9r0
     Zig.callM (Zig.Asm.writeRegion a9o0 ((a9o2).toNat) a9.2.2.2)
     modify (fun s => { s with d := (Zig.Asm.movePtr a9o0 a9.1) })
     modify (fun s => { s with s := (Zig.Asm.movePtr a9o1 a9.2.1) })
@@ -104,7 +126,7 @@ def fill (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 8) : Zig.MemM (Unit) := do
     modify (fun s => { s with c := p1 })
     let a7o0 ← pure ((← get).d)
     let a7o1 ← pure ((← get).c)
-    let a7 := airAsmFx_2696465393 p2 a7o1
+    let a7 := airIsaFx_2696465393 p2 a7o1
     Zig.callM (Zig.Asm.writeRegion a7o0 ((a7o1).toNat) a7.2.2)
     modify (fun s => { s with d := (Zig.Asm.movePtr a7o0 a7.1) })
     modify (fun s => { s with c := a7.2.1 })

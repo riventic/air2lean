@@ -299,6 +299,15 @@ def match(inst: dict, got: list[tuple[str, list[str]]]) -> str | None:
     if got[:-1] != zeroing:
         return f"{got[:-1]}, expected the zeroing {zeroing}"
     mnemonic, ops = got[-1]
+    # LLVM prints the repeat prefix in the mnemonic column and spells out
+    # both implicit operands. Check address size, segment and accumulator too.
+    if inst["mnemonic"].startswith("rep "):
+        source = {"b": "%al", "w": "%ax", "l": "%eax", "q": "%rax"}[inst["mnemonic"][-1]] \
+            if inst["stem"] == "stos" else "(%rsi)"
+        expected = [inst["mnemonic"].split()[1], source, "%es:(%rdi)"]
+        if mnemonic != "rep" or len(ops) != 2 or [*ops[0].split(), ops[1]] != expected:
+            return f"{got}, expected {expected}"
+        return None
     if mnemonic != inst["mnemonic"]:
         return f"mnemonic {mnemonic}, expected {inst['mnemonic']}"
     bits = int(inst["shape"].split(".")[1])
