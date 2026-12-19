@@ -141,6 +141,30 @@ def value {α : Type} [Inhabited α] (c : MemM α) (m : Mem := {}) : α :=
 def remap (s : Slice) (n : Nat) (flags : BitVec 32 := mremapMayMove) : MemM (Except ErrName Slice) :=
   mremap lx (some s.ptr) s.len (BitVec.ofNat 64 n) flags none
 
+/-! ## Unrounded shrink counterexample
+
+Zig 0.14.1 and 0.15.2 on Linux pass the requested length to mremap, then
+skip the next syscall when the old and new page counts agree. Pin the
+current obstruction until the model retains the partial page. At that
+point the tail must be both accessible on regrowth and reserved throughout. -/
+
+example : alignUp 4095 P = alignUp 4096 P := by decide
+
+example (m : Mem) (b : BlockId) (blk : Block) (hb : b < m.blocks.size)
+    (hs : blk.bytes.size = 8192) :
+    (m.mremapShrunk b blk 0 4095).access ⟨some b, 4095⟩ 1 1 = throw .illegal := by
+  simp [Mem.access, Mem.mremapShrunk, Array.set!_eq_setIfInBounds,
+    Array.getElem?_setIfInBounds_self_of_lt hb, hs]
+
+-- Check the actual call, including the placement check on the newly exposed byte.
+#guard
+  match run (do let s ← mapOk 8192; remap s 4095) with
+  | some (.ok (.ok r, m)) =>
+    r.ptr == ⟨some 0, 0⟩ && r.len == 4095 && m.blocks.size == 1 &&
+      m.blocks[0]!.live && m.blocks[0]!.bytes.size == 4095 &&
+      m.addrFree (m.blocks[0]!.addr + 4095) 1
+  | _ => false
+
 /-- The placement puts the second mapping (block 1) right after a one-page first mapping (block 0,
 at the fallback address 4096): the first has no room to grow in place. -/
 def adj : Mem := { place := { propose := fun b => if b = 1 then some 8192 else none } }
