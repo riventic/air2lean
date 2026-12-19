@@ -483,15 +483,14 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     exact ⟨by omega, hh'⟩
   -- the memory's part
   have hum : UM G' (rsum (W.cellsR m') rY) m' := by
-    refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (S := st) (twoW.box hW2) hu.um.rest rfl hY
+    refine ⟨?_, hu.um.io.keep (by rw [hth]) (fun u _ => hclk u) (fun e he hr => ?_),
+      StructLo.Rest.step (S := st) (twoW.box hW2) hu.um.rest rfl hY
         fun l _ hw => hs.cells hw,
       hu.um.blk.of_block fun _ _ hb => hs.block hb, hwS, hwE, fun w hw => ?_⟩
     · exact hu.um.shape.congr hth (funext fun u => (hph u).1)
     · rcases (hs.fp he).imp_right fun h => h.elim (twoW.fp (fun _ => two_o) hW2) (twoW.fp (fun _ => two_o) (.inr rfl)) with
         h' | ⟨-, ho⟩
-      · rcases hu.um.io e h' hr with ⟨hk, h''⟩ | h''
-        · exact .inl ⟨hk, Conc.someLe_mono hth (fun u _ => hclk u) h''⟩
-        · exact .inr (Conc.allLe_mono hth (fun u _ => hclk u) h'')
+      · exact h'
       · have : e.off < 16 := hr.2.2; omega
     · rw [hs.key hu.um.we, hWI.blk.key_of_addrs hs.addrs]
       rcases hs.waiters hw with h' | rfl
