@@ -24,28 +24,28 @@ VASM = 'Zig.vasm air2lean_device "rdtsc\\n\\tshlq $32, %%rdx\\n\\torq %%rdx, %%r
 MUTANTS = {
     # Two volatile reads merged into one: the second read reuses the first value.
     "merge_reads": ("DeviceEffects", [(f"let i4 ← {VLOAD} i3", "let i4 ← pure i2")],
-                    {"statusTwice_trace"}, {"statusTwice_not_merged"}),
+                    {"statusTwice_trace", "statusTwice_trace_total"}, {"statusTwice_not_merged", "statusTwice_not_merged_total"}),
     # The status read moved before the data write.
     "reorder_write_read": ("DeviceEffects", [(f"    Zig.vstore air2lean_device 32 4 i2 i3\n    let i5 ← pure p0\n"
                              f"    let i6 ← {VLOAD} i5\n",
                              f"    let i5 ← pure p0\n    let i6 ← {VLOAD} i5\n"
                              "    Zig.vstore air2lean_device 32 4 i2 i3\n")],
-                           {"sendThenStatus_trace"}, set()),
+                           {"sendThenStatus_trace", "sendThenStatus_trace_total"}, set()),
     # An unused volatile read removed as dead code.
     "drop_unused_read": ("DeviceEffects", [(f"let _i2 ← {VLOAD} i1", "let _i2 ← pure (0 : BitVec 32)")],
-                         {"clearStatus_trace"}, set()),
+                         {"clearStatus_trace", "clearStatus_trace_total"}, set()),
     # The status poll as an ordinary repeatable memory load.
     "ordinary_load": ("DeviceEffects", [(f"let i6 ← {VLOAD} i5\n    let i7", "let i6 ← Zig.load (BitVec 32) 4 i5\n    let i7")],
-                      # The poll steps fail first; `putc_trace` builds on them.
-                      {"loop_busy", "loop_ready"}, {"poll_run", "putc_trace"}),
+                      # The loop's step has no device event: the walk of `putc_trace_total` stops there.
+                      {"loop_busy", "loop_ready", "putc_trace_total"}, {"poll_run", "putc_trace"}),
     # The two `rdtsc` merged into one value.
     "merge_asm": ("DeviceAsm", [(f"let i1 ← {VASM}", "let i1 ← pure i0")],
-                  {"elapsed_trace"}, {"elapsed_not_merged"}),
+                  {"elapsed_trace", "elapsed_trace_total"}, {"elapsed_not_merged", "elapsed_not_merged_total"}),
     # The M21 translation: `rdtsc` as one repeatable opaque value, no event.
     "repeatable_asm": ("DeviceAsm", [("def elapsed  :", "opaque tscValue : BitVec 64\n\ndef elapsed  :"),
                                      (f"let i0 ← {VASM}", "let i0 ← pure tscValue"),
                                      (f"let i1 ← {VASM}", "let i1 ← pure tscValue")],
-                       {"elapsed_trace"}, {"elapsed_not_merged"}),
+                       {"elapsed_trace", "elapsed_trace_total"}, {"elapsed_not_merged", "elapsed_not_merged_total"}),
 }
 
 
