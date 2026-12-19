@@ -12,6 +12,18 @@ spec.loader.exec_module(probe)
 
 
 class ProbeTests(unittest.TestCase):
+    def test_string_prefix_and_implicit_operands(self):
+        for stem in ("movs", "stos"):
+            for suffix, reg in zip("bwlq", ("%al", "%ax", "%eax", "%rax")):
+                mnemonic = stem + suffix
+                inst = {"mnemonic": "rep " + mnemonic, "stem": stem, "zeroed": []}
+                src = reg if stem == "stos" else "(%rsi)"
+                ops = [mnemonic + "\t" + src, "%es:(%rdi)"]
+                self.assertIsNone(probe.match(inst, [("rep", ops)]))
+                for bad in [("repne", ops), ("rep", [ops[0], "%es:(%edi)"]),
+                            ("rep", [mnemonic + "\t%rbx", ops[1]]), (mnemonic, [])]:
+                    self.assertIsNotNone(probe.match(inst, [bad]))
+
     def test_multiline_template_keeps_function_boundaries(self):
         inst = {"template": "xorl %%eax, %%eax\nadd %%ax, %%si",
                 "inputs": [], "outputs": [], "clobbers": ["eax", "esi"]}

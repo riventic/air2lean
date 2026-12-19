@@ -45,6 +45,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, and
 # the item-move family's closed form with its updates.
 LIBRARY = ['ZigLean.Sep.Full.AutoAll', 'ZigLean.Sep.Full.Cost', 'ZigLean.Sep.Full.ArrMove']
+BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -352,7 +353,7 @@ def main(argv=None):
         parser.error('not a target of scripts/invgen.py: ' + ', '.join(unknown))
     stale = []
     # The generator, and the library it imports for its pruning walks (Air2Lean/InvGenMain.lean).
-    subprocess.run(['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY], cwd=ROOT, check=True)
+    subprocess.run(BUILD_COMMAND, cwd=ROOT, check=True)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import par
     targets = [known[p] for p in dict.fromkeys(args.paths)] or TARGETS

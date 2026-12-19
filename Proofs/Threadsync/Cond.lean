@@ -20,6 +20,7 @@ open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
 
 namespace Threadsync
 
+-- BEGIN case instances source publicCondition
 /-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
 `ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
@@ -106,5 +107,6 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
 /-- The signaller uses the OS-specific epoch wake proof of the translated futex code. -/
 def threadCond [Zig.Os.HasEnv] : CondImpl Tgt :=
   condCode.impl fun hC hcost => Futex.wakeCode.epWake_wp hC hcost
+-- END case instances
 
 end Threadsync

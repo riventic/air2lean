@@ -122,6 +122,13 @@ are `.unspecified`, as is any call on macOS.
   history, as a new mapping's do, so an access from before an earlier unmap of those pages (by
   any thread) races with no access to the new ones.
 
+### Unrounded shrink on older Linux clients
+
+The [page-tail counterexample](architecture-audit/2026-12-19-page-tail.md) explains why
+the current model cannot establish the older Linux page allocator's same-page growth.
+After a shrink to 4095 bytes, the model also lets another block use the last byte
+of the page. A proof of renewed access must account for both effects.
+
 ## Rules (`ZigLean/Sep/Full/Mmap.lean`, proof-only)
 
 The full-state rules of the calls, with block extents (`docs/sep-full-state.md` §Block extents),

@@ -25,6 +25,9 @@ the invariant `ring` and its two updates at the returns (`fsym [pushed_upd v]`, 
 namespace QueueAdt
 open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
 
+abbrev ringHeader (buf : Ptr) (cap head len : BitVec 64) : Ring :=
+  { items := { ptr := buf, len := cap }, head, len }
+
 /-- The ring at `q` has `C` cells and holds `xs`, front first: its header, and its buffer's
 cells `items`, of which `xs` are the `len` cells from `head`, around the end. `head` is a cell's
 index (0 for a buffer without cells). -/
@@ -33,7 +36,7 @@ def ring (q : Ptr) (C : Nat) (xs : List (BitVec 32)) : FAssn :=
     FAssn.ex fun len : BitVec 64 => FAssn.ex fun items : List (BitVec 32) =>
       ⟪cap.toNat = C ∧ items.length = C ∧ head.toNat ≤ C - 1 ∧ len.toNat ≤ C ∧
         len.toNat = xs.length ∧ xs = window items head.toNat len.toNat⟫ ⋆
-      (up (pts q 8 ({ items := { ptr := buf, len := cap }, head := head, len := len } : Ring)) ⋆
+      (up (pts q 8 (ringHeader buf cap head len)) ⋆
         up (arr buf items))
 
 /-- The ring after a `push`, as an update of the walk's state at the return: the header with
@@ -44,7 +47,7 @@ theorem pushed_upd {q buf : Ptr} {cap head len len' i : BitVec 64} {items : List
     (hn : len.toNat < cap.toNat) (hn' : len'.toNat = len.toNat + 1)
     (hi1 : head.toNat + len.toNat < cap.toNat → i.toNat = head.toNat + len.toNat)
     (hi2 : cap.toNat ≤ head.toNat + len.toNat → i.toNat + cap.toNat = head.toNat + len.toNat) :
-    EUpd (up (pts q 8 ({ items := { ptr := buf, len := cap }, head := head, len := len' } : Ring)) ⋆
+    EUpd (up (pts q 8 (ringHeader buf cap head len')) ⋆
         up (arr buf (items.set i.toNat v)))
       (QueueImpl.Pushed ring q cap.toNat (window items head.toNat len.toNat) v (.ok ())) :=
   EUpd.of_imp fun _ h => by
@@ -65,7 +68,7 @@ theorem popped_upd {q buf : Ptr} {cap head head' len len' : BitVec 64}
     (hn : len.toNat = len'.toNat + 1) (hle : len.toNat ≤ cap.toNat)
     (h1 : head.toNat + 1 = cap.toNat → head'.toNat = 0)
     (h2 : head.toNat + 1 < cap.toNat → head'.toNat = head.toNat + 1) :
-    EUpd (up (pts q 8 ({ items := { ptr := buf, len := cap }, head := head', len := len' } : Ring)) ⋆
+    EUpd (up (pts q 8 (ringHeader buf cap head' len')) ⋆
         up (arr buf items))
       (QueueImpl.Popped ring q cap.toNat (window items head.toNat len.toNat)
         (some (items[head.toNat]'(by omega)))) :=

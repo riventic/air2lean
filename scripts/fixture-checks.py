@@ -93,6 +93,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
 import par  # noqa: E402
 import assumptions  # noqa: E402
+import invgen  # noqa: E402
 
 
 def _load(name, rel):
@@ -497,14 +498,31 @@ def log_tail(log: Path, lines=15):
     return ''.join('\n    ' + line for line in tail)
 
 
-def build_package(build_threads, targets=(), out=None):
+def shared_build(command, build_threads, out):
     """One Lake graph, with per-module guard admissions when elastic."""
     grant = elastic_grant()
     env = lean_processes_env(grant) if grant else None
     if env is not None and build_threads:
         env['LEAN_NUM_THREADS'] = str(build_threads)
-    return subprocess.run([*FIXTURE_BUILD, *targets], cwd=ROOT, env=env,
+    return subprocess.run(command, cwd=ROOT, env=env,
                           stdout=out, stderr=subprocess.STDOUT).returncode
+
+
+def build_package(build_threads, targets=(), out=None):
+    return shared_build([*FIXTURE_BUILD, *targets], build_threads, out)
+
+
+def needs_invgen(units):
+    """Include checks that delegate to a helper, using the generator's own fixture roots."""
+    roots = {Path(root) for _, root, _, _ in invgen.TARGETS if root != '.'}
+    for unit in units:
+        if 'invgen.py' in unit.get('run', ''):
+            return True
+        for check in unit['checks']:
+            directory = Path(check).parent
+            if any(root.is_relative_to(directory) or directory.is_relative_to(root) for root in roots):
+                return True
+    return False
 
 
 def focused_libraries(units, package=None):
@@ -572,7 +590,7 @@ def focused_libraries(units, package=None):
     return tuple(sorted(targets)) if targets else None
 
 
-def prepare_shared(log: Path, build_threads=None, targets=()):
+def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     """Build what the units share before any of them starts, so no unit builds it under the
     others: the requested libraries of the proof-fixture package (a unit's own `fixtures.py build` is then
     an up-to-date check), and the compiled assurance extractor (assumptions.py `prepared_tool`).
@@ -585,6 +603,12 @@ def prepare_shared(log: Path, build_threads=None, targets=()):
         with open(log, 'wb') as out:
             # Standalone checks still need the extractor and the shared output checks.
             status = 0 if targets is None else build_package(build_threads, targets, out=out)
+            if not status and needs_invgen(units):
+                # invgen.py builds this executable even in offline check mode. Do it
+                # before taking the shared output snapshot or starting any readers.
+                status = shared_build(invgen.BUILD_COMMAND, build_threads, out)
+                if status:
+                    return 'the invariant generator: build exited %d (log %s)' % (status, log)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return 'the proof-fixture package: %s' % error
     if status:
@@ -933,7 +957,7 @@ def main(argv=None):
                     targets = focused_libraries(units) if a.only else ()
                     selection = 'none (standalone)' if targets is None else ' '.join(targets) or 'all'
                     print('shared libraries: ' + selection, file=progress, flush=True)
-                    if error := prepare_shared(logs / 'shared-build.log', a.build_lean_threads, targets):
+                    if error := prepare_shared(logs / 'shared-build.log', a.build_lean_threads, targets, units):
                         failed.append(error)
                     else:
                         print('fixture-checks: running %d units, up to %d at once, %s'

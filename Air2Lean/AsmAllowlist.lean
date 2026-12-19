@@ -208,11 +208,11 @@ def asmAllowlist : List AsmAllowEntry := [
     reason := "load of a memory input operand into a register: the output is the input value \
       (the compiler's private copy of it)",
     reviewerNote := "A01 tests/roadmap/asm-effects/air/0.17.1/asm_env.loadm.json; non-volatile" },
-  -- A01's memory-region contracts (premise ASM-06): the block reads and writes memory through
-  -- pointer operands only within its declared regions; the `"memory"` clobber is then accounted
-  -- for by the regions.
+  -- A01's memory-region blocks: the regions are what the `rep` string instruction accesses
+  -- (`ZigLean/Isa/X86String.lean`, A02 phase 5; the decoder rejects an entry whose regions are
+  -- not exactly those), so the `"memory"` clobber is accounted for by them.
   { template := "rep stosb", constraints := ["+{rdi}", "+{rcx}", "{al}"], clobbers := ["memory"],
-    target := "x86_64", semantics := .opaque, fault := .never,
+    target := "x86_64", semantics := .isa, fault := .never,
     regions := [{ base := 0, len := { operand := 1 }, access := .write }],
     reason := "string store (DF = 0, the ABI's state at every call): writes rcx bytes at rdi \
       and nothing else; the new rdi and rcx are functions of the old ones (rdi moves by rcx, \
@@ -220,7 +220,7 @@ def asmAllowlist : List AsmAllowEntry := [
       access",
     reviewerNote := "A01 tests/roadmap/asm-effects/air/0.17.1/asm_env.fill.json; volatile" },
   { template := "rep movsb", constraints := ["+{rdi}", "+{rsi}", "+{rcx}"], clobbers := ["memory"],
-    target := "x86_64", semantics := .opaque, fault := .never,
+    target := "x86_64", semantics := .isa, fault := .never,
     regions := [{ base := 1, len := { operand := 2 }, access := .read },
                 { base := 0, len := { operand := 2 }, access := .write }],
     reason := "string copy (DF = 0): reads rcx bytes at rsi, writes rcx bytes at rdi, nothing \
