@@ -1274,7 +1274,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
     nodes = {n["name"]: n for n in report["nodes"]}
     errors, theorems, skipped = [], [], 0
     profiles: dict[str, tuple[list[str], str]] = {}
-    targets: dict[str, str | None] = {}
+    targets: dict[str, RecordedTarget | None] = {}
     bound = []  # each theorem's name and target binding (premises, targets)
     markers = GeneratedMarkers(root, source_files=source_files)
     # Kernel names of private declarations carry a `_private.<module>.0.` prefix; rules use the
