@@ -19,7 +19,7 @@ Every rounding op computes the exact result as a `Rat` and rounds it once to the
 | `@divTrunc`, `@divFloor` | `div_trunc`, `div_floor` | `trunc(a / b)`, `floor(a / b)`: the division rounds first. `f128`: §`--float-semantics` group A |
 | `@divExact` | with safety: `div_trunc`, `floor`, `cmp_eq`, panic `exactDivisionRemainder`; without: `div_exact` | the truncated quotient, or `/` for `div_exact`. A quotient that is not a whole number `q` with `q * b == a` is illegal behaviour: `.illegal` (`Zig.Float.divExactTrunc`, `Zig.Float.divExactChk`). The safety check catches only a NaN quotient, which stays its panic ([illegal-behavior.md](illegal-behavior.md) row 11). `f128`: §`--float-semantics` group A |
 | `@rem` | `rem` | `a − b·trunc(a / b)`, exact (`frem`); the sign of a zero result is the sign of `a`; when the nonzero remainder equals `a`, its original representation is retained. f80 invalid encoding: group C; compiler-rt pseudo-denormal comparison: group G |
-| `@mod` | `mod` | `a < 0 ? rem(rem(a, b) + b, b) : rem(a, b)` (the LLVM lowering). f80 invalid encoding: group C; compiler-rt remainder follows group G |
+| `@mod` | `mod` | `a < 0 ? rem(rem(a, b) + b, b) : rem(a, b)` (the LLVM lowering, `Float.mod`). The self-hosted x86_64 backend (every version): `r = rem(a, b)`, plus `b` once (rounded) when `r`'s sign bit differs from `b`'s and `r` is not a zero (`Float.modAddOnce`, `Dialect.floatModLowering?`; native rows: `tests/roadmap/build-modes/float_mod.expected`). Any other backend: rejected. f80 invalid encoding: group C; compiler-rt remainder follows group G |
 | `@sqrt` | `sqrt` | correctly rounded. Before 0.16.0, f128: §Per-version differences |
 | `@floor @ceil @trunc` | `floor ceil trunc_float` | exact. f80 invalid encoding: group C; before 0.16.0, f80 floor/ceil in compiler-rt mode: group H |
 | `@round` | `round` | nearest integer, ties away from zero. f80 invalid encoding: §`--float-semantics` group C |
@@ -86,6 +86,7 @@ A NaN's bits are never observable in the model, through any path (`docs/architec
 | a vector in memory (`@Vector(n, fW)`) | the NaN lane's bits are undefined (`Vec` float encoding, `Vec.floatEncOf`) |
 | a packed struct or union field, a bit-pointer store, a 0.17 logical `@bitCast` | `Zig.Packed.mask` (`= Float.detMask`): undefined bits, `.unspecified` |
 | a scalar `@bitCast` | `Float.toBits?`: `.unspecified` |
+| `==`, `!=` of a packed struct (or a packed union, 0.16+) with a float field, a `switch` on one (0.16+) | the backing integers are compared (`Zig.Packed.eq?`): `.unspecified` ([2026-12-08-packed-eq-nan.md](architecture-audit/2026-12-08-packed-eq-nan.md)) |
 
 `ZigLean/EndianLemmas.lean` states it in general: `floatEncOf_nan_int` (every integer read of a stored NaN's bytes is `.unspecified`, at both orders) and `floatEncOf_decode_encode_nan`; a float that is not a NaN still reads back exactly (`floatEncOf_decode_encode`, `Vec.float_decode_encode`).
 
@@ -148,7 +149,9 @@ The table is each target's own CPU and the LLVM backend. The translation of a `@
 
 The rule compares lowerings, not results, and does not depend on `--float-semantics`: in `ieee` mode the instruction and the routine of one width are the same function in the model (`Float.fma`), so rejecting them there is a conservative over-approximation. `f80` and `f128` are compiler_rt's routines on every target and CPU.
 
-Everything else is the same on the three targets: `f128` is compiler_rt on all of them (`long double` is 64-bit on aarch64-macos; on aarch64-linux it is `f128`, so LLVM lowers `f128` `@sqrt`, `@mulAdd`, `@floor`, … to the `long double` libcalls `sqrtl`, `fmal`, `floorl`, which compiler_rt defines as its `f128` routines; a program linked with libc gets glibc's instead. The AIR profile records no `link_libc` fact, so the checker rejects these `f128` ops (`@sqrt`, `@mulAdd`, `@floor`/`@ceil`/`@trunc`/`@round`, `@min`/`@max`, and the division family other than `/`) on every target whose `c_longdouble` is `f128` (aarch64-linux, s390x, wasm32; `CheckCtx.checkLongDoubleCall`) unless `--assume-no-libc` states that the program links no libc. The generated header records that opt-in (`"admission": "no-libc"`); `examples/floatops/translate.args` passes it, as its harness links no libc. Recording `link_libc` in the exporter's profile is a follow-up), `f16` `+ - * / @sqrt` round correctly on both (x86_64 through `f32`), and groups D and I apply to all of them. The diff test's harness tests a float for NaN with `v != v`; on aarch64 an `f80` `!=` is `__nexf2`, which reads an unnormal or pseudo-denormal as a number, so `tests/diff/Diff.lean` renders those by their bits there (`renderedNaN`).
+The targets without float rules of their own (s390x, mips64, wasm32: `FloatRules.reference`) take the reference rules for `f16`, `f32`, `f64` and `f128`, which their lowering follows (wasm32: native IEEE instructions and the same compiler_rt routines, checked against x86_64-linux natively for 0.14.1–0.17.1, [audit](architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md)), but not for `f80`: where C's `long double` is not `f80`, `f80` arithmetic is compiler_rt's soft float, which no rule states. `f80` arithmetic is admitted only where the target row states its lowering (`Target.f80`, read by `Dialect.f80Arith`: x86_64's x87 on a CPU with `x87` and without `soft_float`, under which LLVM calls compiler_rt too; aarch64's soft float under MTH-04) and rejected everywhere else (`checkF80Arith`); `@bitCast`, `-x`, `@abs` and the exact widening `@floatCast` from a narrower float are admitted on every target, and an `f80` in memory wherever the layout comparison admits it.
+
+Everything else is the same on the three targets: `f128` is compiler_rt on all of them (`long double` is 64-bit on aarch64-macos; on aarch64-linux it is `f128`, so LLVM lowers `f128` `@sqrt`, `@mulAdd`, `@floor`, … to the `long double` libcalls `sqrtl`, `fmal`, `floorl`, which compiler_rt defines as its `f128` routines; a program linked with libc gets glibc's instead. The checker rejects these `f128` ops (`@sqrt`, `@mulAdd`, `@floor`/`@ceil`/`@trunc`/`@round`, `@min`/`@max`, and the division family other than `/`) on every target whose `c_longdouble` is `f128` (aarch64-linux, s390x, wasm32; `CheckCtx.checkLongDoubleCall`) unless `--assume-no-libc` states that the program links no libc. The generated header records that opt-in (`"admission": "no-libc"`); Linux uses `examples/floatops/translate.args` with this admission. Darwin links libc and uses `translate-darwin.args` in its place, retaining compiler-rt semantics without the admission. An export recording `link_libc = true` contradicts the opt-in and is rejected. An absent or false field still requires explicit admission for these operations), `f16` `+ - * / @sqrt` round correctly on both (x86_64 through `f32`), and groups D and I apply to all of them. The diff test's harness tests a float for NaN with `v != v`; on aarch64 an `f80` `!=` is `__nexf2`, which reads an unnormal or pseudo-denormal as a number, so `tests/diff/Diff.lean` renders those by their bits there (`renderedNaN`).
 
 A proof about a translation states the target when the rule differs: `Proofs/Floatops/Proofs.lean` reads it off `Gen.lean` (`floatopsTarget`: `.x86_64`, `.aarch64` or `.aarch64Generic`), states `opN_spec` for each (`@mulAdd`: `FloatTarget.fmaRt`), and has one `f80` theorem per `f80` lowering (`op80_spec` with premise `floatopsTarget = .x86_64`, `op80_spec_aarch64` with `floatopsTarget ≠ .x86_64`, both aarch64 targets). Every float-semantics label lists the targets it holds for (`docs/float-semantics.md`).
 
@@ -188,7 +191,20 @@ What each row computes in the model. Each "Equal to IEEE" and "Elsewhere" cell t
 
 ## Transcendental functions
 
-Zig gives no accuracy for `@sin` etc. The model declares each one as an `opaque` function per format: a proof cannot compute it or assume a property of it.
+Zig gives no accuracy guarantee for `@sin` and the other transcendental functions.
+The model declares each one as an `opaque` function per format and per profile key
+(`Zig.Float.libm libmImpl`). A proof cannot compute it or assume a property of it.
+The translator keys the routine by Zig version, target triple, ABI, CPU, features,
+build mode, backend, libc linkage and link mode. Distinct keys have unrelated functions.
+For instance, on Linux a build with libc can call glibc's routine while one without libc
+calls compiler_rt's. Older AIR without linkage facts must be re-exported for these calls.
+The translator rejects dynamic linkage for these operations because no export field
+authenticates the loaded library. Static linkage in the profile describes the artifact
+being compiled. It does not certify the runtime of a program that later links that
+object, including the version of libSystem loaded on macOS.
+See the [libm audit](architecture-audit/2026-12-17-libm-one-function-all-targets.md).
+
+Open soundness finding ([2026-12-08-libm-fold.md](architecture-audit/2026-12-08-libm-fold.md)): in an optimized build LLVM folds a call whose operand it can propagate with the compiler host's libm, so one binary can give two results for one operand, while the opaque is one function of the profile. The same folding gives the IEEE result where `--float-semantics compiler-rt` models a compiler_rt helper (`@mulAdd` on x86_64 baseline before 0.17.1).
 
 The differential test runs the real functions: `tests/diff/libm/` builds a static library that calls the compiler_rt functions (`sin`, `sinf`, `__sinh`, `__sinx`, `sinq`, …) by their Zig names, and the Lean side calls it through `@[extern]`. A plain `@sin` in that library would be a call to the symbol `sin`, which the linker of the Lean executable can bind to the system libm. On x86_64-linux the harness links no libc, so its `@sin` is compiler_rt's too. compiler_rt computes f80 and f128 transcendental functions in f64.
 

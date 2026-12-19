@@ -2,7 +2,8 @@
 
 `page.zig` and `fba.zig` use `std.heap.page_allocator` and `std.heap.FixedBufferAllocator`
 through `std.mem.Allocator`: `alloc`/`free`, `create`/`destroy`, `resize` and (for the fixed
-buffer) `reset`. In translated mode ([allocator-model.md](../../../docs/allocator-model.md))
+buffer) `reset`; `arena.zig` grows a block of a `std.heap.ArenaAllocator` over a fixed buffer
+(M02, below). In translated mode ([allocator-model.md](../../../docs/allocator-model.md))
 everything they reach is translated from its AIR: the `mem.Allocator` wrappers, the vtable
 calls (indirect calls), `FixedBufferAllocator` and `PageAllocator`. Only `posix.mmap`,
 `munmap` and `mremap` are trusted calls of the page-mapping model `ZigLean/Os/Mmap.lean`
@@ -10,9 +11,9 @@ calls (indirect calls), `FixedBufferAllocator` and `PageAllocator`. Only `posix.
 
 | File | Content |
 |---|---|
-| `air/{0.16.0,0.17.1}/<prog>-<os>/` | Zig 0.16.0 and 0.17.1 AIR of both programs, x86_64-linux and aarch64-macos, `ReleaseSafe`: the call/function-value closure of the exported functions, cut at the panic handlers and at `posix.mmap`/`munmap`/`mremap` |
+| `air/{0.16.0,0.17.1}/<prog>-<os>/` | Zig 0.16.0 and 0.17.1 AIR of the three programs, x86_64-linux and aarch64-macos, `ReleaseSafe`: the call/function-value closure of the exported functions, cut at the panic handlers and at `posix.mmap`/`munmap`/`mremap` |
 | `exports.json`, `exports.lock.json` | how the AIR is exported, and its pin (`scripts/fixture-exports.py`; the exporter is this repository's `zig-patch`) |
-| `AllocTranslated/{Page,Fba}{Linux,Macos}.lean` | the retained translations (Zig 0.17.1's); `check.sh` requires the fresh ones to be byte-identical, and builds, audits and runs the same library over the 0.16.0 translations in a check tree (`scripts/check-tree.py`) |
+| `AllocTranslated/{Page,Fba,Arena}{Linux,Macos}.lean` | the retained translations (Zig 0.17.1's); `check.sh` requires the fresh ones to be byte-identical, and builds, audits and runs the same library over the 0.16.0 translations in a check tree (`scripts/check-tree.py`) |
 | `AllocTranslated/Eval.lean` | `#guard`s: the `FixedBufferAllocator` clients evaluate to the native results on both targets, also with other `@returnAddress` values; the page clients (`page_sum`, `page_create`, `page_resize`) evaluate through the page-mapping model to the native results of their target's page size (on the schedule of the oracle `fun _ => 0`), a zero-length allocation returns without a mapping, and a failing mapping takes the `OutOfMemory` path; the page allocator under allocation policies (M03: failure lists, index and size oracles, a cap, a list policy and its oracle form), with several failures in one run; the growths by `remap` and `realloc` (M02, below) |
 | `AllocTranslated/Large.lean` | the compiled runner of the requests above 1 MiB (M03, below) |
 | `native.zig`, `expected.txt`, `expected-linux.txt` | the native run of the same functions with a stock Zig 0.16.0 or 0.17.1 on aarch64-macos (16 KiB pages) and on x86_64-linux (4 KiB pages: `page_resize(10, 5000)` is `false`, `resize` never calls `mremap` on a stack-grows-down target); `check.sh` picks the file by the host's page size |
@@ -22,7 +23,8 @@ calls (indirect calls), `FixedBufferAllocator` and `PageAllocator`. Only `posix.
 | `PageThread.lean`, `PageThreadMacos.lean` | x86_64-linux and aarch64-macos (`PageThreadMacos`, with its creation triple `cAllocSpec.creation`; the Linux one is in `PageCreation.lean`): `alloc` (its in-thread reading, `CTriple.toSoloThread`), `free`, `resize` and `remap` as thread triples (`FTTriple`), `fallocSpec`'s statements, and `cAllocSpec`: the page allocator as an environment of an open `std.mem.Allocator` (`CAllocSpec`) |
 | `ListsPage.lean` | the memory-safety tutorial's refuted clients: the page allocator as the environment of `Proofs/Lists/Open.lean`'s allocator parameter (`page_spec`), the precondition of the tutorial client's properties (`Proofs/Lists/Client.lean`: `NoIllegal`, `NoLeak`) held in the program's start memory (`start`), and kernel-evaluated runs from it in which a double free and a read after free throw `.illegal` and a missing free leaves a node no resource of the precondition owns (`controls`), also when the freed page's address is reused (`reuse_happens`); the right client is the library's `buildThenFree` of one item |
 | `PageObstruction.lean` | kernel-checked counterexamples behind the retired heap-only `AllocSpec` obstruction: the same live heap with or without a dead block's address gives different `alloc` outcomes; mixed-size and ambiguous-hint regressions ([alloc-page.md](../../../docs/alloc-page.md)) |
-| `test_cli.py` | std mode rejects the same AIR; flag spelling; and each admission's neighbouring case fails closed: a translated `posix.mmap`, AIR of a Zig version without a reviewed `posix.zig` (0.15.2, 0.14.1), an `mmap` error set without `OutOfMemory`, a weak pointer compare-exchange, an integer pointer constant at address 0 or misaligned, a non-`usize` `@returnAddress` |
+| `air/{0.14.1,0.15.2}/page-<os>/` | Both page translations elaborate. The macOS resize, remap and free proofs run over both versions. Linux still needs an invariant for the exact length after `mremap` (ledger #page-unrounded-remap). |
+| `test_cli.py` | std mode rejects the same AIR. The CLI checks flag spelling, the `mmap` protection representation by Zig version and rejection of a translated `posix.mmap`, a missing `OutOfMemory`, a weak pointer compare-exchange, a null or misaligned integer pointer and a non-`usize` `@returnAddress`. |
 
 The Lean files are the library `AllocTranslated` of the proof-fixture package
 (`tests/roadmap/lakefile.toml`); `check.sh` builds it, and the modules it imports, with Lake
@@ -34,7 +36,7 @@ bash tests/roadmap/alloc-translated/check.sh
 AIR2LEAN_NATIVE_ZIG=/path/to/zig-0.17.1/zig bash tests/roadmap/alloc-translated/check.sh   # also the native run
 ```
 
-The AIR (`air/{0.16.0,0.17.1}/{page,fba}-{linux,macos}`) is the export of `exports.json`, pinned
+The AIR (`air/{0.16.0,0.17.1}/{page,fba,arena}-{linux,macos}`) is the export of `exports.json`, pinned
 by `exports.lock.json`: `python3 -B scripts/fixture-exports.py export alloc-translated`
 re-exports it, then translate again (the command is in `check.sh`).
 
@@ -101,6 +103,33 @@ compares it with both files; the line is the same on every target (no page size 
 Native: stock Zig 0.16.0 and 0.17.1 `ReleaseSafe` on aarch64-macos and x86_64-linux (the same
 line). The model's line is that of both versions' translations, each run from the program's start
 memory, the five calls one after another as natively.
+
+### The arena
+
+`arena.zig`'s `arena_grow(n, m, how, behind)` grows a block of a `std.heap.ArenaAllocator` over a
+4096-byte `FixedBufferAllocator` child the same two ways (the arena's `resize`, `remap` and the
+`realloc` wrapper's copying path, its `alloc` of a new node from the child included), with the
+bits above and the child's `end_index` (the bytes the arena's nodes take) from bit 8 on. The buffer
+is a `[256]u128`, so its type is 16-aligned and the padding before the first node is the same in
+every placement, natively and in the model (the AIR export does not record a declared
+`align(16)`: [fuzzing.md](../../../docs/fuzzing.md)). `Eval.lean`'s `arenaGrowLinux` and
+`arenaGrowMacos` print the model's `arena_grow` line, `check.sh` compares it with both files.
+
+| Call `arena_grow(n, m, behind)` | `remap` | `realloc` |
+|---|---|---|
+| `(10, 12, false)`: the node's last allocation | 13, end 76: grown in place | 13, end 76 |
+| `(100, 10, false)`: a shrink | 13, end 212 | 13, end 212 |
+| `(10, 12, true)`: a block behind it | 20, end 76: fails, both blocks unchanged | 31, end 76: moved within the node, copied |
+| `(10, 200, false)`: past the node | 4, end 76: fails | 15, end 434: moved to a new node from the child |
+| `(10, 5000, false)`: past the child's buffer | 4, end 76: fails | 4, end 76: `OutOfMemory`, old block unchanged |
+| `(10, 2000, true)`: behind another block, into a new node | 20, end 76 | 31, end 4042 |
+
+Native: stock Zig 0.16.0 and 0.17.1 `ReleaseSafe` on aarch64-macos and x86_64-linux (the same
+line). The model's line is that of both versions' translations (`ArenaLinux`, `ArenaMacos`; the
+arena's code is the same in both), on the schedule of the oracle `fun _ => 0`. The arena's
+`resize` and `remap` are proved against `FAllocSpec` over the Zig 0.16.0 translation in
+`tests/roadmap/alloc-arena` (`ArenaSpec.resize_spec`, `remap_spec`); over these 0.17.1
+translations they are run, not proved.
 
 ## Requests above 1 MiB against the native run (M03)
 

@@ -1,0 +1,353 @@
+{
+ "models": [
+  {
+   "contract": "Zig.Env.Linux.readvContract",
+   "dependencies": [],
+   "effects": "tracked",
+   "errors": [
+    "illegal",
+    "unspecified"
+   ],
+   "implementation": "Zig.Env.Linux.readv",
+   "import": "ZigLean.Env.Linux",
+   "profile": {
+    "abi": "gnu",
+    "backend": "stage2_llvm",
+    "build_mode": "ReleaseSafe",
+    "cpu": "generic",
+    "endian": "little",
+    "error_layout": "type-table",
+    "error_set_bits": 16,
+    "error_tracing": false,
+    "export_stage": "analyzed-air",
+    "features": [
+     "enable_select_opt",
+     "ete",
+     "fp_armv8",
+     "fuse_adrp_add",
+     "fuse_aes",
+     "neon",
+     "trbe",
+     "use_postra_scheduler"
+    ],
+    "float_mode": "per-instruction",
+    "link_libc": false,
+    "link_mode": "static",
+    "name": "abi64-le-v1",
+    "pointer_bits": 64,
+    "schema": 12,
+    "target_triple": "aarch64-linux.5.10...6.16-gnu.2.31",
+    "zig_version": "0.15.2"
+   },
+   "proof": "Zig.Env.Linux.readvEvidence",
+   "signature": {
+    "params": [
+     {
+      "children": [],
+      "layout": {
+       "align": 4,
+       "allowzero": false,
+       "bit_offset": 0,
+       "host_size": 0,
+       "offsets": [],
+       "pointer_align": null,
+       "sentinel": false,
+       "size": 4,
+       "volatile": false
+      },
+      "type": "Air2Lean.Ty.int true 32"
+     },
+     {
+      "children": [
+       {
+        "children": [
+         {
+          "children": [
+           {
+            "children": [],
+            "layout": {
+             "align": 1,
+             "allowzero": false,
+             "bit_offset": 0,
+             "host_size": 0,
+             "offsets": [],
+             "pointer_align": null,
+             "sentinel": false,
+             "size": 1,
+             "volatile": false
+            },
+            "type": "Air2Lean.Ty.int false 8"
+           }
+          ],
+          "layout": {
+           "align": 8,
+           "allowzero": false,
+           "bit_offset": 0,
+           "host_size": 0,
+           "offsets": [],
+           "pointer_align": 1,
+           "sentinel": false,
+           "size": 8,
+           "volatile": false
+          },
+          "type": "Air2Lean.Ty.ptr \"many\" false 0"
+         },
+         {
+          "children": [],
+          "layout": {
+           "align": 8,
+           "allowzero": false,
+           "bit_offset": 0,
+           "host_size": 0,
+           "offsets": [],
+           "pointer_align": null,
+           "sentinel": false,
+           "size": 8,
+           "volatile": false
+          },
+          "type": "Air2Lean.Ty.int false 64"
+         }
+        ],
+        "layout": {
+         "align": 8,
+         "allowzero": false,
+         "bit_offset": 0,
+         "host_size": 0,
+         "offsets": [
+          0,
+          8
+         ],
+         "pointer_align": null,
+         "sentinel": false,
+         "size": 16,
+         "volatile": false
+        },
+        "type": "Air2Lean.Ty.struct \"posix.iovec\" \"extern\" #[(\"base\", 0), (\"len\", 0)]"
+       }
+      ],
+      "layout": {
+       "align": 8,
+       "allowzero": false,
+       "bit_offset": 0,
+       "host_size": 0,
+       "offsets": [],
+       "pointer_align": 8,
+       "sentinel": false,
+       "size": 8,
+       "volatile": false
+      },
+      "type": "Air2Lean.Ty.ptr \"many\" true 0"
+     },
+     {
+      "children": [],
+      "layout": {
+       "align": 8,
+       "allowzero": false,
+       "bit_offset": 0,
+       "host_size": 0,
+       "offsets": [],
+       "pointer_align": null,
+       "sentinel": false,
+       "size": 8,
+       "volatile": false
+      },
+      "type": "Air2Lean.Ty.int false 64"
+     }
+    ],
+    "return": {
+     "children": [],
+     "layout": {
+      "align": 8,
+      "allowzero": false,
+      "bit_offset": 0,
+      "host_size": 0,
+      "offsets": [],
+      "pointer_align": null,
+      "sentinel": false,
+      "size": 8,
+      "volatile": false
+     },
+     "type": "Air2Lean.Ty.int false 64"
+    }
+   },
+   "symbol": "os.linux.readv",
+   "termination": "total",
+   "trust": "proved"
+  },
+  {
+   "contract": "Zig.Env.Linux.writevContract",
+   "dependencies": [],
+   "effects": "tracked",
+   "errors": [
+    "illegal",
+    "unspecified"
+   ],
+   "implementation": "Zig.Env.Linux.writev",
+   "import": "ZigLean.Env.Linux",
+   "profile": {
+    "abi": "gnu",
+    "backend": "stage2_llvm",
+    "build_mode": "ReleaseSafe",
+    "cpu": "generic",
+    "endian": "little",
+    "error_layout": "type-table",
+    "error_set_bits": 16,
+    "error_tracing": false,
+    "export_stage": "analyzed-air",
+    "features": [
+     "enable_select_opt",
+     "ete",
+     "fp_armv8",
+     "fuse_adrp_add",
+     "fuse_aes",
+     "neon",
+     "trbe",
+     "use_postra_scheduler"
+    ],
+    "float_mode": "per-instruction",
+    "link_libc": false,
+    "link_mode": "static",
+    "name": "abi64-le-v1",
+    "pointer_bits": 64,
+    "schema": 12,
+    "target_triple": "aarch64-linux.5.10...6.16-gnu.2.31",
+    "zig_version": "0.15.2"
+   },
+   "proof": "Zig.Env.Linux.writevEvidence",
+   "signature": {
+    "params": [
+     {
+      "children": [],
+      "layout": {
+       "align": 4,
+       "allowzero": false,
+       "bit_offset": 0,
+       "host_size": 0,
+       "offsets": [],
+       "pointer_align": null,
+       "sentinel": false,
+       "size": 4,
+       "volatile": false
+      },
+      "type": "Air2Lean.Ty.int true 32"
+     },
+     {
+      "children": [
+       {
+        "children": [
+         {
+          "children": [
+           {
+            "children": [],
+            "layout": {
+             "align": 1,
+             "allowzero": false,
+             "bit_offset": 0,
+             "host_size": 0,
+             "offsets": [],
+             "pointer_align": null,
+             "sentinel": false,
+             "size": 1,
+             "volatile": false
+            },
+            "type": "Air2Lean.Ty.int false 8"
+           }
+          ],
+          "layout": {
+           "align": 8,
+           "allowzero": false,
+           "bit_offset": 0,
+           "host_size": 0,
+           "offsets": [],
+           "pointer_align": 1,
+           "sentinel": false,
+           "size": 8,
+           "volatile": false
+          },
+          "type": "Air2Lean.Ty.ptr \"many\" true 0"
+         },
+         {
+          "children": [],
+          "layout": {
+           "align": 8,
+           "allowzero": false,
+           "bit_offset": 0,
+           "host_size": 0,
+           "offsets": [],
+           "pointer_align": null,
+           "sentinel": false,
+           "size": 8,
+           "volatile": false
+          },
+          "type": "Air2Lean.Ty.int false 64"
+         }
+        ],
+        "layout": {
+         "align": 8,
+         "allowzero": false,
+         "bit_offset": 0,
+         "host_size": 0,
+         "offsets": [
+          0,
+          8
+         ],
+         "pointer_align": null,
+         "sentinel": false,
+         "size": 16,
+         "volatile": false
+        },
+        "type": "Air2Lean.Ty.struct \"posix.iovec_const\" \"extern\" #[(\"base\", 0), (\"len\", 0)]"
+       }
+      ],
+      "layout": {
+       "align": 8,
+       "allowzero": false,
+       "bit_offset": 0,
+       "host_size": 0,
+       "offsets": [],
+       "pointer_align": 8,
+       "sentinel": false,
+       "size": 8,
+       "volatile": false
+      },
+      "type": "Air2Lean.Ty.ptr \"many\" true 0"
+     },
+     {
+      "children": [],
+      "layout": {
+       "align": 8,
+       "allowzero": false,
+       "bit_offset": 0,
+       "host_size": 0,
+       "offsets": [],
+       "pointer_align": null,
+       "sentinel": false,
+       "size": 8,
+       "volatile": false
+      },
+      "type": "Air2Lean.Ty.int false 64"
+     }
+    ],
+    "return": {
+     "children": [],
+     "layout": {
+      "align": 8,
+      "allowzero": false,
+      "bit_offset": 0,
+      "host_size": 0,
+      "offsets": [],
+      "pointer_align": null,
+      "sentinel": false,
+      "size": 8,
+      "volatile": false
+     },
+     "type": "Air2Lean.Ty.int false 64"
+    }
+   },
+   "symbol": "os.linux.writev",
+   "termination": "total",
+   "trust": "proved"
+  }
+ ],
+ "schema": 1
+}

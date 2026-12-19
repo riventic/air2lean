@@ -50,7 +50,8 @@ class Rows(unittest.TestCase):
                 self.assertEqual(sum(line.startswith('fma ') for line in lines), 6, (version, triple))
                 # A CPU row is one the baseline has too, and the counts add up.
                 probe = [line for line in lines if not line.startswith(('cpu ', 'vector ', 'lane ', 'load ',
-                                                                         'pad ', 'limit ', 'f80atomic '))]
+                                                                         'pad ', 'limit ', 'f80atomic ',
+                                                                         'lower '))]
                 for cpu in abi.CPUS[triple]:
                     rows = [line.split(' ', 2)[2] for line in lines if line.startswith(f'cpu {cpu} ')]
                     self.assertEqual(rows[-1], f'same {len(probe) - len(rows) + 1} of {len(probe)}',

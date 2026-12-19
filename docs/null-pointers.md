@@ -4,8 +4,11 @@
 `Zig.Slice`. Address zero is `Zig.Ptr.null = ⟨none, 0⟩`: no block and no allocation. The pointer
 representation is separate from dereference validity: being nonnull never establishes
 provenance, lifetime, bounds or alignment. The reference scope is the existing 64-bit
-little-endian, ReleaseSafe AIR model (C/allowzero pointers are rejected on 32-bit profiles,
-T02).
+little-endian, ReleaseSafe AIR model; on a 32-bit profile (wasm32, T02) a C/allowzero pointer
+is a value of the same `Zig.Ptr`, `[]allowzero T` a `Zig.Slice32`, and a stored one uses the
+width-generic dictionaries `Zig.nullablePtrEncOf .w32` / `Zig.nullableSliceEncOf .w32` (null is
+four zero bytes; `nullablePtrEncOf .w64` is `Zig.nullablePtrEnc`,
+`tests/roadmap/pointer-width/cptrs.zig`).
 
 | Operation | Rule |
 | --- | --- |
@@ -16,7 +19,7 @@ T02).
 | Nullable → nonnullable scalar pointer cast; C `p.?` | `ptrRequireNonNull` rejects zero with `.illegal` (illegal behaviour that the op checks itself; Sema's null check before it is ordinary AIR and panics first) and preserves a nonzero pointer. Being nonnull does not establish provenance, lifetime, bounds or alignment. |
 | Direct load/store through a scalar nullable pointer | The existing `Mem.access`/`accessW` rules apply. Positive-size accesses require a real live block, bounds and alignment; stores also require writable storage. Source AIR safety guards remain part of the translation. |
 | Zero pointer constant | An explicit `ptr: {"null": true, "off": 0}` becomes `Val.ptrNull`; the checker requires a C/allowzero type, also inside an aggregate constant. Other integer-base constants remain rejected. |
-| Nullable pointer stored in memory (`*[*c]T`, global, escaping local) | Load/store of the pointer value itself use the storage dictionary `Zig.nullablePtrEnc`: `Ptr.null` is eight zero integer bytes (the bytes of a null `?*T`); other pointers, including one that reaches address zero by arithmetic on its provenance, keep their provenance fragments. Zero bytes from any source read back as null; undefined or other integer bytes stay `.unspecified`. The access premises are those of the storage location, never of address zero. |
+| Nullable pointer stored in memory (`*[*c]T`, global, escaping local) | Load/store of the pointer value itself use the storage dictionary `Zig.nullablePtrEnc`: `Ptr.null` is eight zero integer bytes (the bytes of a null `?*T`); other pointers, including one that reaches address zero by arithmetic on its provenance, keep their provenance fragments. Zero bytes from any source read back as null; undefined bytes stay `.unspecified` and other integer bytes are `.illegal` (MM-11). The access premises are those of the storage location, never of address zero. |
 | C/allowzero pointers in extern/auto structs and arrays | The generated struct `Enc` and `Zig.Enc.vectorWith` select `Zig.nullablePtrEnc` per field/item; values of these aggregates are ordinary Lean structures/vectors of `Zig.Ptr`. |
 | Projection from a C/allowzero base (`struct_field_ptr`, `ptr_elem_ptr`, `ptr_add`, `ptr_sub`) | The checked pointer formation of every derived pointer, `ptrProject p project` (MM-3, `docs/architecture-audit/memory-model.md`): the same pointer is always allowed, so an offset-0 projection from address zero is defined (the compiler emits no `getelementptr`); any other result is `.illegal` unless base and result lie in bounds of the base's block, so a nonzero offset from address zero or another provenance-free address is `.illegal` (`getelementptr inbounds` poison). When the result type is nonnullable (0.14.1 and 0.15.2 type `&p.*.f` of a `[*c]T` as `*F`), `ptrProjectNonnull` also rejects address zero. The result keeps the base's provenance, so any access through it still needs the existing live-block/bounds/alignment premises. |
 | Item read through a C/allowzero pointer (`ptr_elem_val`, `p[i]`) | The existing item access; `Mem.access` rejects a null or raw base. |

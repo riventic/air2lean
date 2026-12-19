@@ -238,9 +238,12 @@ class ClaimsEvidenceTests(unittest.TestCase):
         self.diff.write_text(json.dumps(tamper(summary) if tamper else summary))
         extra = ['--diff', str(self.diff)] if diff else []
         # The checkout under test may have uncommitted changes (the evidence binding is tested here).
+        # No time limit of its own: the checker is pure and no test here is about its speed; a hang
+        # is caught by the per-file bound of scripts/unit-tests.py (a constant here only fails
+        # on a loaded host).
         result = subprocess.run([sys.executable, str(CLAIMS), 'check', str(path), '--assurance', str(self.report),
                                  '--allow-dirty', *extra],
-                                capture_output=True, text=True, timeout=30, env=self.env)
+                                capture_output=True, text=True, env=self.env)
         return result.returncode, json.loads(result.stdout) if result.stdout else None, result.stderr
 
     def test_clean_and_error_return_evidence_accepted(self):

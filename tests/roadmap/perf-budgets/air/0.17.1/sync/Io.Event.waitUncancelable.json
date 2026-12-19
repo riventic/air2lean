@@ -3,7 +3,11 @@
  "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "Io.Event.waitUncancelable",
@@ -390,7 +396,7 @@
        "ty": 2,
        "callee": {
         "ty": 11,
-        "func": "Io.futexWaitUncancelable__func_674",
+        "func": "Io.futexWaitUncancelable__func_677",
         "module": "std",
         "instance_key": "db8d73c2f746be9b7960618f66cdb98ec19c348b56d5cf441d40720fdf2b7d01",
         "noreturn": false

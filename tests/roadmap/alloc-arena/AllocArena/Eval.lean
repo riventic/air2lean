@@ -13,7 +13,7 @@ stock arena's `free` forms an out-of-bounds pointer after a failed `alloc` (O-E)
 undefined behaviour without a visible effect (`true`); the translated `free` is illegal.
 
 The patched arena (`ArenaFixedLinux`, `docs/upstream/arena-oob-gep.md`) equals its native run
-(`expected-fixed.txt`, `native.zig` built with the patched standard library), `arena_oom_free`
+(`expected-fixed.txt`, `native.zig` built with the patched arena as a local Zig module), `arena_oom_free`
 included.
 -/
 

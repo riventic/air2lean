@@ -80,7 +80,9 @@ class Driver(unittest.TestCase):
 
     def test_older_versions_differ_from_0_16_0_only_in_soft_float_sqrt(self):
         def split(lines):
-            return ([l for l in lines if not l.startswith('cpu ')], [l for l in lines if l.startswith('cpu ')])
+            # The `lower` rows (instructions, which follow the LLVM version) are test_lowering.py's.
+            return ([l for l in lines if not l.startswith(('cpu ', 'lower '))],
+                    [l for l in lines if l.startswith('cpu ')])
 
         for triple in ('aarch64-linux-gnu', 'aarch64-macos-none'):
             new, new_cpus = split((EXPECTED / f'{triple}-ReleaseSafe.txt').read_text().splitlines())

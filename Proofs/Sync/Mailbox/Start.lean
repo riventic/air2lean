@@ -1,4 +1,5 @@
 import Proofs.Sync.Mailbox.Steps
+import ZigLean.Sep.Full.WPSteps
 
 /-!
 # `main`'s side of the mailbox's protocol
@@ -8,9 +9,9 @@ wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of th
 (`Cfg`), with the ports of `handoff`'s (`Proofs/Handoff/{Start,Ops,Steps}.lean`):
 
 - **The start** (`inv_of_box`): `main` owns the mailbox after its stores. It gives the condition's
-  two words and the padding with the block's extent to the protocol's rest (`Rest`), the count and
-  the mutex's word to the lock (`FLock.Inv.make`), and keeps the plain mode `rM` and the message
-  `rc` (`Msg 0`). The condition and the semaphore start with every thread out of their code
+  two words and the block's extent to the protocol's rest (`st.Rest`), the count and the mutex's
+  word to the lock (`FLock.Inv.make`), and keeps the padding with the plain mode (`rM`) and the
+  message `rc` (`Msg 0`). The condition and the semaphore start with every thread out of their code
   (`FCond.Inv.start`, `FSem.Inv.start`).
 - **The spawn** (`inv_spawn`): `main` copies its plain mode (`EUpd.plain_split`) and hands it with
   the message to the producer (`proto.init`), to its wait (`wt`). The semaphore's invariant and the
@@ -18,8 +19,9 @@ wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of th
   before `main` happened before both threads after it.
 - **The message** (`wp_loadA`, `wp_loadB`): `main`'s loads of `a` and `b` on its own part after its
   take (`FCond.wp_liftPart`): 3 and 4.
-- **The join and the free** (`inv_joins`, `wp_join`, `wp_free`), and the threads (`inv_cur`,
-  `spawners`, `qkid`).
+- **The join** (`inv_joins`, `wp_join`; the free is the library's `WP.liftMem_free`), and the
+  threads (`spawners`, `qkid`; the invariant at a thread's stop is the library's
+  `FLock.Fits.inv_cur`).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
@@ -32,59 +34,18 @@ theorem empty_disj (h : FHeap) : FHeap.Disjoint FHeap.empty h := (FHeap.disjoint
 
 /-! ## `main`'s start -/
 
-theorem heap_ne_l {a b : Res} {l : Zig.Loc} (h : a.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro h'; exact absurd h' h
-
-theorem heap_ne_r {a b : Res} {l : Zig.Loc} (h : b.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro _; exact h
-
-/-- A shared word at the start: no atomic location, each access to it happened before every
-thread, and the value 0, written at no clock. -/
-theorem word_init {W : Word 32 4} {m : Mem} {blk : Block} (hW : W.b = 0)
-    (h4 : (blk.addr + W.o) % 4 = 0) (hsz : W.o + 4 ≤ blk.bytes.size) (hb : m.blocks[0]? = some blk)
-    (hl : blk.live = true) (hk : blk.kind = .stack) (hat : m.atomics = #[])
-    (hv : (intOfBytes 32 (blk.bytes.extract W.o (W.o + 4))).run = some (.ok 0))
-    (hfp : ∀ e ∈ m.footprint, W.Hits e → AllLe m e.clock) :
-    W.Ok m ∧ (W.hist m).size = 1 ∧ (W.hist m)[0]!.Val (0 : BitVec 32) ∧
-      ∀ c, VClock.le (W.hist m)[0]!.clock c = true := by
-  have hno : ∀ i l, ¬ W.Loc m i l := fun i l hl => by
-    have := (Word.loc_get hl).1; rw [hat] at this; simp at this
-  have hu : W.Holds m 0 := by unfold Word.Holds curBytes; rw [hW, hb]; exact hv
-  refine ⟨⟨⟨blk, by rw [hW]; exact hb, hl, hsz, h4, by rw [hk]; simp⟩,
-    fun l hl' => by rw [hat] at hl'; simp at hl', fun i l h => absurd h (hno i l),
-    fun e he hh => .inr ((hfp e he hh).on _), ⟨0, hu⟩, fun i l h => absurd h (hno i l)⟩, ?_, ?_, ?_⟩
-  · rw [Word.hist_none hno]; rfl
-  · rw [Word.hist_none hno]; exact hu
-  · intro c; rw [Word.hist_none hno]; exact VClock.le_default c
-
-/-- The bytes `a .. c` of `bs` at `a` are the bytes `a .. b` and `b .. c`. -/
-theorem split_at {bs : Array Byte} {A S a b c : Nat} {r : Res}
-    (h : up (bytesAt (cPtr.add a) A S .stack (bs.extract a c)) r) (hab : a ≤ b) (hbc : b ≤ c)
-    (hc : c ≤ bs.size) :
-    (up (bytesAt (cPtr.add a) A S .stack (bs.extract a b)) ⋆
-      up (bytesAt (cPtr.add b) A S .stack (bs.extract b c))) r := by
-  have hsz : (bs.extract a c).size = c - a := by simp; omega
-  have := up_sep ⟨bytesAt_split h.1 (k := b - a) (by omega), h.2⟩
-  have e1 : (bs.extract a c).extract 0 (b - a) = bs.extract a b := by
-    rw [Array.extract_extract]; congr 1 <;> omega
-  have e2 : (bs.extract a c).extract (b - a) (bs.extract a c).size = bs.extract b c := by
-    rw [Array.extract_extract, hsz]; congr 1 <;> omega
-  have e3 : (cPtr.add (a : Int)).add ((b - a : Nat) : Int) = cPtr.add (b : Int) := by
-    rw [Ptr.add_add]; congr 1; omega
-  rwa [e1, e2, e3] at this
+open StructLo (word_init split_at clk_fork)
 
 /-- **The mailbox's bytes after `main`'s stores**: the count, the mutex, the condition's words,
 the padding, `a` and `b`. -/
 theorem box_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = 32)
-    (h : up (bytesAt cPtr A 32 .stack bs) r) :
-    (up (bytesAt cPtr A 32 .stack (bs.extract 0 8)) ⋆
-      (up (bytesAt (cPtr.add 8) A 32 .stack (bs.extract 8 12)) ⋆
-      (up (bytesAt (cPtr.add 12) A 32 .stack (bs.extract 12 20)) ⋆
-      (up (bytesAt (cPtr.add 20) A 32 .stack (bs.extract 20 24)) ⋆
-      (up (bytesAt (cPtr.add 24) A 32 .stack (bs.extract 24 28)) ⋆
-       up (bytesAt (cPtr.add 28) A 32 .stack (bs.extract 28 32))))))) r := by
+    (h : up (bytesAt sPtr A 32 .stack bs) r) :
+    (up (bytesAt sPtr A 32 .stack (bs.extract 0 8)) ⋆
+      (up (bytesAt (sPtr.add 8) A 32 .stack (bs.extract 8 12)) ⋆
+      (up (bytesAt (sPtr.add 12) A 32 .stack (bs.extract 12 20)) ⋆
+      (up (bytesAt (sPtr.add 20) A 32 .stack (bs.extract 20 24)) ⋆
+      (up (bytesAt (sPtr.add 24) A 32 .stack (bs.extract 24 28)) ⋆
+       up (bytesAt (sPtr.add 28) A 32 .stack (bs.extract 28 32))))))) r := by
   have h0 := up_sep ⟨bytesAt_split h.1 (k := 8) (by omega), h.2⟩
   rw [hs] at h0
   refine sep_mono_right (fun _ hr => ?_) h0
@@ -95,9 +56,9 @@ theorem box_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = 32)
 
 theorem sep_box {I W B P Ma Mb b pl : FAssn} {r : Res}
     (h : (((I ⋆ (W ⋆ (B ⋆ (P ⋆ (Ma ⋆ Mb))))) ⋆ b) ⋆ pl) r) :
-    (((pl ⋆ (Ma ⋆ Mb)) ⋆ (I ⋆ W)) ⋆ (B ⋆ (P ⋆ b))) r := by
+    ((((P ⋆ pl) ⋆ (Ma ⋆ Mb)) ⋆ (I ⋆ W)) ⋆ (B ⋆ b)) r := by
   have e : (((I ⋆ (W ⋆ (B ⋆ (P ⋆ (Ma ⋆ Mb))))) ⋆ b) ⋆ pl) =
-      (((pl ⋆ (Ma ⋆ Mb)) ⋆ (I ⋆ W)) ⋆ (B ⋆ (P ⋆ b))) := by
+      ((((P ⋆ pl) ⋆ (Ma ⋆ Mb)) ⋆ (I ⋆ W)) ⋆ (B ⋆ b)) := by
     ac_rfl
   rw [e] at h; exact h
 
@@ -110,13 +71,13 @@ theorem pts_of {T : Type} [Enc T] [LawfulEnc T] {p : Ptr} {A a : Nat} {v : T} {r
 
 /-- **Before the spawn**: `main` owns the mailbox after its stores (the bytes `bs`: the
 semaphore with no permit, `a = 0`, `b = 0`), with its extent, and the plain mode. It gives the
-condition's words and the padding with the extent to the protocol's rest (`Rest`), the count
-and the mutex's word to the lock (`FLock.Inv.make`), and keeps the plain mode `rM` and the
+condition's words and the extent to the protocol's rest (`st.Rest`), the count and the mutex's
+word to the lock (`FLock.Inv.make`), and keeps the padding with the plain mode (`rM`) and the
 message `rc`. The condition and the semaphore start with every thread out of their code
 (`FCond.Inv.start`, `FSem.Inv.start`). -/
 theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hF : ((up (bytesAt cPtr A 32 .stack bs) ⋆ bext 0 32 .stack) ⋆ plain) r)
+    (hF : ((up (bytesAt sPtr A 32 .stack bs) ⋆ bext 0 32 .stack) ⋆ plain) r)
     (hs : bs.size = 32)
     (hC : bs.extract 0 8 = Enc.encode (0 : BitVec 64))
     (hW : bs.extract 8 12 = Enc.encode (0 : BitVec 32))
@@ -132,20 +93,20 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   have ht : 0 < m.threads.size := by rw [h1]; decide
   -- the block: block 0, at `A`, 32 bytes on the stack, its bytes `bs`
   obtain ⟨blk, hblk, hl, hAd, hS32, hK, hxB⟩ :=
-    ho.bytesOf ht (rfl : cPtr.block = some 0) (by rw [hs]; decide)
+    ho.bytesOf ht (rfl : sPtr.block = some 0) (by rw [hs]; decide)
       (by rw [upd_self]; exact hF)
-  rw [show cPtr.off.toNat = 0 from rfl, hs, Nat.zero_add] at hxB
+  rw [show sPtr.off.toNat = 0 from rfl, hs, Nat.zero_add] at hxB
   have hbyte : ∀ o e, o ≤ e → e ≤ 32 → blk.bytes.extract o e = bs.extract o e := fun o e h1 h2 => by
     rw [← hxB, Array.extract_extract]; congr 1 <;> omega
   -- the pieces
   obtain ⟨_, _, hd, rfl, ⟨_, _, hdK, rfl, ⟨rM, rc, hdMc, rfl, hpM, hMsg⟩, ⟨rI, rW, hdIW, rfl, hI, hW₁⟩⟩,
     ⟨rB, rP, hdB, rfl, hB, hP⟩⟩ :=
     sep_box (sep_mono_left (fun _ h => sep_mono_left (fun _ h => box_split hs h) h) hF)
-  refine ⟨rM, rc, Res.plain_of hpM, ?_, hdMc, ?_⟩
+  refine ⟨rM, rc, Res.plain_of_sep hpM, ?_, hdMc, ?_⟩
   · rw [ha, hb] at hMsg
     rw [msg0]
-    exact sep_mono (fun _ h => pts_of h (by simp [aPtr, cPtr, Ptr.add]; omega))
-      (fun _ h => pts_of h (by simp [bPtr, cPtr, Ptr.add]; omega)) hMsg
+    exact sep_mono (fun _ h => pts_of h (by simp [aPtr, sPtr, Ptr.add]; omega))
+      (fun _ h => pts_of h (by simp [bPtr, sPtr, Ptr.add]; omega)) hMsg
   rw [hC] at hI; rw [hW] at hW₁
   have hs4 : (Enc.encode (0 : BitVec 32)).size = 4 := LawfulEnc.size_encode _
   have hs8 : (Enc.encode (0 : BitVec 64)).size = 8 := LawfulEnc.size_encode _
@@ -154,7 +115,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       (rsum (rsum (rsum rM rc) (rsum rI rW)) (rsum rB rP)) 0).excl → AllLe m e.clock :=
     fun e he htc => allLe_of_one h1 ((ho.owns 0 ht).1 e he (.inl htc))
   have hBin : ∀ l, rB.heap l ≠ none ↔ BoxW l := fun l => by
-    rw [up_bytesAt_some hB rfl l, show (cPtr.add 12).off.toNat = 12 from rfl]
+    rw [up_bytesAt_some hB rfl l, show (sPtr.add 12).off.toNat = 12 from rfl]
     simp only [Array.size_extract, hs]
     show _ ↔ l.1 = 0 ∧ 12 ≤ l.2 ∧ l.2 < 20
     constructor <;> rintro ⟨h1, h2, h3⟩ <;> exact ⟨h1, by omega, by omega⟩
@@ -165,7 +126,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     fun W hW' e he hh => hown0 e he (Word.touches_of hh fun x a b => by
       have hb0 : W.b = 0 := by rcases hW' with rfl | rfl <;> rfl
       rw [hb0, upd_self]
-      exact Res.excl_of_heap (heap_ne_r (heap_ne_l ((hBin _).mpr (two_box hW' _ ⟨hb0.symm, a, b⟩)))))
+      exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_l ((hBin _).mpr (twoW.box hW' _ ⟨hb0.symm, a, b⟩)))))
   obtain ⟨hwsOk, hwsz, hwsv, -⟩ := word_init (W := WS) rfl
     (by show (blk.addr + 12) % 4 = 0; rw [hAd]; omega) (by show 12 + 4 ≤ _; rw [hS32]; omega)
     hblk hl hK hat
@@ -234,7 +195,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩
   · rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
-  · rw [up_bytesAt_some hW₁ rfl l, show (cPtr.add 8).off.toNat = 8 from rfl, hs4]
+  · rw [up_bytesAt_some hW₁ rfl l, show (sPtr.add 8).off.toNat = 8 from rfl, hs4]
     show _ ↔ l.1 = 0 ∧ 8 ≤ l.2 ∧ l.2 < 8 + 4
     rfl
   · by_cases hu : u = 0
@@ -247,9 +208,9 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     show R (fun u => (upd G0 0 (gO (rsum rM rc) { ph := .pre }) u).2) rI
     unfold R
     rw [pool_off (by simp [avail, hp1, Ph.posted]), pv_npost (by simp [hp1, Ph.posted])]
-    exact sep_emp.mpr (pts_of hI (by simp [cPtr]; omega))
+    exact sep_emp.mpr (pts_of hI (by simp [sPtr]; omega))
   · refine ⟨⟨by rw [hth]; rfl, .inl ⟨h1, by show (upd G0 0 _ 0).2.ph = .pre; rw [hX0], fun u hu => hXu u (by simp only [ThreadId] at *; omega)⟩⟩,
-      ⟨rP, ⟨A, bs.extract 20 24, hA, by simp [hs], hP⟩, hPoff, rfl⟩, ⟨blk, hblk, hl, hS32, hK⟩,
+      ⟨rP, StructLo.IoRest.of_bext (S := st) rfl hA hP, hPoff, rfl⟩, ⟨blk, hblk, hl, hS32, hK⟩,
       hwsOk, hweOk, FCond.Inv.start hwsz hwsv hwez hwev (fun u => (hc u).1) hq,
       FSem.Inv.start hwsz hwsv (fun u => (hc u).1) (fun u => (hc u).2),
       fun u h => absurd h (by rw [(hc u).2]; nofun),
@@ -261,14 +222,6 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     rw [hwez] at hk
     obtain rfl : k = 0 := by omega
     exact .inr (.inr fun _ _ _ => hwel _)
-
-/-- A fork by `t` moves no thread's clock back. -/
-theorem clk_fork {cs : Array VClock} {t : ThreadId} (ht : t < cs.size) (u : ThreadId) :
-    VClock.le (cs[u]!) (((cs.set! t (VClock.bump (cs[t]!) t)).push
-      (VClock.bump (cs[t]!) t))[u]!) = true := by
-  by_cases hu : u < cs.size
-  · exact (Conc.fork_clocks ht).1 u hu
-  · rw [getElem!_neg cs u hu]; exact VClock.le_default _
 
 theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rc : Res}
     (hp : rM.Plain) (hd : FHeap.Disjoint rM.heap rc.heap)
@@ -375,7 +328,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rc : Res
     (fun _ _ h => by rw [hm']; exact h) (by rw [hm']; simp) hclk
   have hI' : C.Inv (L K) G' m' := by
     rw [hG']
-    exact cinv_out (cinv_out hI (t := 1) (g := (⟨.out, rsum rP rc, rnil⟩, { ph := .pr 0 }))
+    exact FCond.Inv.out_upd (FCond.Inv.out_upd hI (t := 1) (g := (⟨.out, rsum rP rc, rnil⟩, { ph := .pr 0 }))
       (hcG 1).1 rfl) (t := 0) (g := gO rM { ph := .wt }) (by rw [upd1_0]; exact (hcG 0).1) rfl
   have hS' : (S K).Inv G' m' :=
     { ex := fun u hu => absurd (hc' u).2 hu
@@ -455,7 +408,7 @@ theorem wp_loadA {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM r : Res} {x : X}
     {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ m' r', m'.current = 0 → Msg 2 r' → FHeap.Disjoint rM.heap r'.heap →
       (proto K swOf).inv (upd G 0 (gO (rsum rM r') x)) m' → Q 3 G m' n) :
-    (proto K swOf).WP 0 (ConcM.liftMem (Zig.load (BitVec 32) 4 (cPtr.add 24)) : ConcM Tgt (BitVec 32))
+    (proto K swOf).WP 0 (ConcM.liftMem (Zig.load (BitVec 32) 4 (sPtr.add 24)) : ConcM Tgt (BitVec 32))
       Q G m n := by
   refine wp_loadPart ?_ hr hd hi hc h
   rw [msg2]
@@ -471,7 +424,7 @@ theorem wp_loadB {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM r : Res} {x : X}
     {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ m' r', m'.current = 0 → Msg 2 r' → FHeap.Disjoint rM.heap r'.heap →
       (proto K swOf).inv (upd G 0 (gO (rsum rM r') x)) m' → Q 4 G m' n) :
-    (proto K swOf).WP 0 (ConcM.liftMem (Zig.load (BitVec 32) 4 (cPtr.add 28)) : ConcM Tgt (BitVec 32))
+    (proto K swOf).WP 0 (ConcM.liftMem (Zig.load (BitVec 32) 4 (sPtr.add 28)) : ConcM Tgt (BitVec 32))
       Q G m n := by
   refine wp_loadPart ?_ hr hd hi hc h
   rw [msg2]
@@ -494,7 +447,7 @@ theorem inv_joins {G : ThreadId → Gh} {m : Mem} {r : Res}
 theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res}
     (hi : (proto K swOf).inv (upd G 0 (gO rM { ph := .joins })) m)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k G₁ m', n = k + 1 → BlkOk m' → m'.ClocksLe → joinedAll 0 m' → Q ((), s) G₁ m' k) :
+    (h : ∀ k G₁ m', n = k + 1 → st.BlkOk m' → m'.ClocksLe → joinedAll 0 m' → Q ((), s) G₁ m' k) :
     (proto K swOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
@@ -517,35 +470,11 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     rw [Array.getElem?_eq_getElem (by omega)] at h00
     rw [Option.some.inj h00]
 
-/-- **`main`'s free of the mailbox** after its join: its end races with no access. -/
-theorem wp_free {G : ThreadId → Gh} {m : Mem} {n : Nat} {p : Ptr} (hp : p = cPtr) (hb : BlkOk m)
-    (hcl : m.ClocksLe) {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', m'.threads = m.threads → Q () G m' n) :
-    (proto K swOf).WP 0 (ConcM.liftMem (free p) : ConcM Tgt Unit) Q G m n := by
-  subst hp
-  obtain ⟨blk, hblk, hl, -, hk⟩ := hb
-  refine WP.liftMem (fun e he => (free_noErr hblk hl (hcl.freeRaces _ _) (by rw [hk]; nofun) e
-    he).elim) fun _ m' hfr => ?_
-  obtain ⟨b', blk', -, -, rfl⟩ := free_ok hfr
-  exact ⟨rfl, h _ rfl⟩
-
 /-! ## The threads -/
-
-/-- The invariant at a stop of a live thread `t`. -/
-theorem inv_cur {G : ThreadId → Gh} {m : Mem} (t : ThreadId) (hi : (proto K swOf).inv G m)
-    (hph : (G t).1.ph ≠ .gone) : (proto K swOf).inv G { m with current := t } := by
-  obtain ⟨-, -, -, h⟩ := (fitsL (K := K) (swOf := swOf)).cur t hi hph
-  exact h
 
 /-- `main` spawned every thread. -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_getElem fun i hi => by
-    obtain ⟨h0, ⟨h1, -⟩ | ⟨h2, h1, -⟩⟩ := h
-    · obtain rfl : i = 0 := by omega
-      rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-      · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]
+  spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
 
 /-- **The producer's end** (`QKid`): it is `gone` at `fin` and spawned no thread. -/
 theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res}

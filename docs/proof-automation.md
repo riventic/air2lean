@@ -85,6 +85,14 @@ calls with 20 to 30 facts.
 * `ZigLean/Sep/Full/AutoConc.lean`: the concurrent backend's rules (`C.step` & co., the oracle
   pick, indirect calls), the `fsym_norm` lemmas of concurrent bodies, the atomic rules as
   `@[fsym]` rules, and sequential rules that concurrent code reaches (`@ptrFromInt`, `@divExact`).
+* `ZigLean/Sep/Full/IntSteps.lean`: the step rules of the other checked integer operations, each
+  for both signednesses and every width: `@mod`, `@divFloor`, `@divCeil`, signed `/`,
+  `@divExact` and `@rem`, negation, the checked shifts of a width that is not a power of two
+  (`shlChk`, `shrChk`) and `@shlExact`/`@shrExact`. Each premise is the model's own condition (a
+  nonzero divisor, not `minInt / -1`, a count below the width, an exact result); an unsigned
+  result is stated by its value, a signed one as an equation. The signed-overflow and
+  shift-count conditions are in `fsym_arith` as values, so the generated guards prove them
+  (client: `tests/roadmap/zig017/divceil/DivCeil/Proof.lean`, every generated `@divCeil`).
 * `ZigLean/Sep/Full/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).
@@ -213,6 +221,13 @@ struct's `ReadsAt` from its fields. Regression: the `…_thread` theorems of
 
 ### Parts
 
+`checkParent` checks the parent object's extent and alignment without reading its contents.
+`FTTotalTriple.checkParent_live` and its sequential form use the live lower and upper bounds
+from owned cells in the same block. The two bounds may come from different cells. The parent
+must still be aligned. `SepAuto.Providers.parent_fields` covers the interior pointer of a
+discarding writer, and `parent_bytes` uses a region and an owned byte tail. The negative
+examples reject oversized, under-aligned and unrelated allocations.
+
 A struct whose bytes several parts of the precondition own (the arena's header: its child
 allocator's bytes as a region, its list heads as atomic words; a list header as one atom per
 field) is loaded and stored whole by the parts' own rules (`ZigLean/Sep/Full/Parts.lean`), so each
@@ -298,6 +313,9 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
 
 ## How it works
 
+* **Sequential contracts** may use `L.T` with a fixed or universally quantified
+  `FLogic`. The walker specializes the rule to the goal's logic before framing or
+  binding. A partial contract cannot establish a total goal. See `SepAuto.Walk`.
 * **Preconditions** are a flat list of atoms. Definitions that build assertions from `⋆`, `⟪φ⟫`
   and `FAssn.ex` (an invariant, a token, `pshare`, a projection of an `FAllocInv`) are unfolded;
   existentials and facts move into the context (conjunctions split, equations of a variable
@@ -350,8 +368,15 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   rules) whose command unifies. The caller's terms are elaborated in the goal's context (its
   `have`s); their unknowns become leading binders (fresh at each use), and a local that the walk
   replaced (a substitution reintroduces the hypotheses after the variable it eliminates) is the
-  current local of the same name and type, else a binder of the term (`refreshUser`). Commands of one head are unified argument by argument: a
-  mismatch never unfolds `load`/`store`. A rule about a part of the precondition is framed (the
+  current local of the same name and type, else a binder of the term (`refreshUser`). A
+  caller's closed Boolean fact (`b = true`/`b = false` with no binders, `hP.wordAt hi :
+  m.wordAt p = true`) is also a hypothesis of the walk from its start (`isBoolFact`), where a
+  rule's guard (an autoParam's `assumption`, the OS rules' `hword`) finds it. Commands of one head are unified argument by argument: a
+  mismatch never unfolds `load`/`store`. Ground arguments of different heads are compared by
+  evaluation when their type is a value type (`isValueType`: a word, a number, an enumeration,
+  a structure of values; a rule at the generated literal `mem_Alignment.«1»` for a call at the
+  `{ bits := 0#6 }` that Zig 0.14.1 computes at run time; regression
+  `tests/roadmap/sep-auto/SepAuto/Unify.lean`). A rule about a part of the precondition is framed (the
   part is matched structurally, the rest is the frame). Its hypotheses are side goals: blocks
   (from the context), providers (§Providers, with backtracking) and arithmetic; a side goal that
   is not arithmetic is closed by a hypothesis equal to it **up to arithmetic** in its arguments
@@ -368,7 +393,13 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (its definition is by cases on it: `lseg X cur none zs` at a list walk's test `cur.isSome`) is
   split when each of its cases decides the condition (`ghostSplit?`, a probe: the case's atom
   unfolds and its facts go into the context; ledger #list-walk-step). A
-  `throw` must be unreachable (the facts are contradictory).
+  `throw` must be unreachable (the facts are contradictory). So may any branch where the walk
+  would stop (a return that neither the planner nor the caller's updates close, a command without
+  a rule, a loop invariant without a plan at the entry): it is closed when its context is
+  contradictory (a call's outcome `⟪xs.length < C⟫` under a hypothesis `¬ xs.length < C`:
+  `refute`, the hypotheses read reducibly, else the arithmetic solver's probe on `False`); only a
+  stop pays for the check (ledger #branch-end-hyp-contradiction; regressions `SepAuto/Walk.lean`,
+  `branch_*_refuted`).
 * **A rule's precondition that is not literally in the state** is planned: the planner closes
   `EUpd P (P₀ ⋆ ?R)` (`?R` is the frame: what is left), so a rule may ask for the full extent of a
   block (`bext`) and one region of its bytes while the state holds the authority, shares and
@@ -390,7 +421,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `Q`'s existentials become metavariables, assigned by unification; regions are matched exactly,
   or carved out of a state region (split at the start with `Q`'s alignment and at the end by a
   size fact), joining adjacent regions where needed (a region that a part of `Q` has claimed is
-  not joined again). **Planning order**: the unknown bytes of a
+  not joined again). When the final match lacks an atom for an existential goal, the planner
+  restores the original assignments and retries once. On that retry it defers ambiguous
+  matches until unique matches have had a chance to constrain their witnesses. This bounded
+  search can still miss a solution that needs backtracking. The kernel checks the entailment.
+  **Planning order**: the unknown bytes of a
   region of `Q` with a size fact are assigned by the region planner from the state's current
   bytes, so an atom of `Q` that mentions them (the token `I.tok p bs.size …` of a grant whose bytes
   were written after the allocation) is matched only after the regions, with its arguments equal
@@ -406,7 +441,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   recursive type that the state's atoms do not assign (`lseg X (some p) none ?ys`: the list a
   repetition folds a node into, or the empty prefix at a loop's entry) is tried at each
   constructor (`?ys := []`, `?ys := ?z :: ?ys'`), each with the whole plan, the first that closes
-  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). Ghost lists are equal
+  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). When a constructor
+  argument is a record with no matching local type, `etaStructArgs` lets separate atoms fix its
+  fields. In `SepAuto.Views.stored_slice_array`, the stored slice determines the descriptor's
+  slice, and a separate byte range supplies its contents. Missing payload ownership fails.
+  Ghost lists are equal
   in the normal form of lists (`List.append_nil`, `List.reverse_cons`, `List.sum_append`, … are
   `fsym_arith`), and an unknown list that an equation fixes takes the normal form of its value
   (regression `tests/roadmap/sep-auto/SepAuto/ListWalk.lean`). Shares of one block and tag are joined, split and weakened (an
@@ -446,7 +485,16 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `free_last_upd`): at a return that the planner does not close, `EUpd P (P₀ ⋆ ?R)` is planned,
   `u`'s hypotheses are side goals, and `EUpd (Q₀ ⋆ R) (Q v)` closes the return (`tryUpd`; an
   update that closes it is preferred, else the first that applies with its arithmetic goals
-  left). The plan of `P₀` views the state's atoms as the atom it did not find, as a step's plan
+  left in caller order).
+
+  With several updates, `directUpdate` prioritizes those whose postcondition has the same head
+  and arity as `Q v` and whose constructors agree where known. For an arena resize returning
+  `false`, the planner can try the failure update before planning any rule requiring `r = true`.
+  The remaining candidates stay available because a frame or view may change the head.
+  `trace.fsym.prof` reports attempts per return, the number of candidates and how many attempts
+  failed to apply. An update leaving side goals counts only as an attempt.
+
+  The plan of `P₀` views the state's atoms as the atom it did not find, as a step's plan
   does (§Views; `closePre`: the `apts` an atomic op left as the `wpts` an invariant names), not
   as what other plans of the return missed (ledger #update-plan-views). A variable of `u` of a structure type that no local has (the bundle `v : FV` of the
   arena's variables) is expanded into its fields (`etaStructArgs`), so `v.N` unifies with the
@@ -455,7 +503,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   that `P₀` leaves and `Q₀` names (the result `r` of the arena's `rresizePost … r`, constrained by
   a hypothesis `r = true`) is taken from the return's postcondition (`Q₀` unified with `Q v`, same
   head) before the side goals, which would otherwise take any fact of their shape; so one update
-  serves a return of `true` and one of a Boolean expression (`n ≤ len`) alike. A return that
+  serves a return of `true` and one of a Boolean expression (`n ≤ len`) alike. The side goals
+  are solved in order; one with an unknown that only a later one fixes (the shifting queue's
+  `len.toNat < cap.toNat` before `j = len.toNat`, `len` named by no atom) is tried again once the
+  later ones have fixed it (`solveSides`, ledger #arith-word-ne-cons-length). A return that
   neither the planner nor an update closes, of a value of a non-recursive inductive type that is
   not a constructor (the arena's `le false n len`) and that the postcondition depends on
   (`rresizePost … r` matches on it), is split by cases on the value (generalized with its
@@ -499,11 +550,19 @@ is walked like a sequential one, by the `C.*` counterparts of the structural ste
   (`C.callIndirect_nil`);
 * a `CTriple` rule's command is unfolded to the program's head and its projections of structure
   values are reduced (`(env e).alloc f (c, n, k, ra)` to the generated `Ext.call0 f c n …`), so
-  the program's literal arguments unify as written; a raw natural literal that unification
+  the program's literal arguments unify as written; a rule about an argument tuple `a` that its
+  command reads by projections (an interface contract `FnSpec P Q g`, `g a` with
+  `g = fun a => extCall (Ext.call0 f a.1 a.2.1 a.2.2)`) unifies, when the command does not as
+  stated, with `a` as a tuple of unknowns (`etaTupleArgs`: `?a.1 =?= w` assigns nothing, a pair
+  is its projections); a raw natural literal that unification
   assigns (`BitVec.ofNat 6 ?k =?= 3`) is a numeral again in the rule's pre- and postcondition
   (`normNatLits`).
 
 Partial rules (`FTriple`) also apply in `FLogic.partial` (`P.step`).
+A caller's rule stated as `L.T P c Q` applies in the same sequential logic. A quantified
+`∀ L : FLogic, L.T P c Q` specializes to the goal's logic, including a variable logic.
+The step uses that logic's frame and bind laws. A partial-only contract cannot establish
+a total goal.
 
 ## Threads (`FTTotalTriple`, `FTTriple`)
 
@@ -581,7 +640,17 @@ backend):
   part (`WP.liftMem_fowned`, partial, and `WP.liftMem_fownedT`, total), a pure step
   (`WP.liftMem_liftR`; a checked `+`/`-`/`*` without overflow, `WP.liftMem_add`/`_sub`/`_mul`,
   with its value as a fact, as `add_step`/`sub_step` of a thread's walk; a bounds check of an
-  index in range, `WP.liftMem_checkIndex`) and `spawn`/`join`. A protocol's own rules are passed with its arguments:
+  index in range, `WP.liftMem_checkIndex`) and `spawn`/`join`; and (`Full/WPSteps.lean`) an item
+  of a vector value (`WP.liftMem_vindex`, the vector's value taken from a fact of the context,
+  `nextOf st = #v[…]`) and the free of a block that may be freed (`WP.liftMem_free`; its premise
+  `Mem.Freeable` by a caller's lemma: `Mem.Freeable.of_clocksLe` at `main`'s end after its
+  joins, `Mem.Freeable.intro` with a fact of `Mem.freeRaces`); and (`Full/WPSolo.lean`) `main`
+  before its spawns, alone with its stack blocks (`Solo.Start L k fs m` over a client's block
+  layout `L`): its allocations, field pointers and stores (`WP.liftMem_startAlloc`,
+  `WP.liftMem_startProj`, `WP.liftMem_startStore`); a client gives `Solo.Start.init L` and its
+  `start_inv`. An atomic load's pick and load are opened by `WP.atomicLoadC`
+  (`ZigLean/Conc/WeakCas.lean`, beside `WP.cmpxchgWeakC`) in a protocol's rule. A protocol's own
+  rules are passed with its arguments:
   the steps of a lock's code (`Full/LockRules.lean`: `wp_casOn hP S hS`, …), a contract
   (`MutexImpl.lock_wp`), a loop with its invariant (`WP.loop _ _ inv meas post step`), a step whose
   run a protocol lemma gives (`WP.liftMem_pure h`), a call of a concurrent function by its
@@ -605,6 +674,13 @@ backend):
   only completely: all its side goals proved, its segments walked without goals left. So of the
   holder's next places given, the one whose resource the step's post gives is taken. A rule whose
   command is determined and of another head than the step is not unfolded to compare.
+* **Rule order.** The caller's rules for a command are tried in order, each first only
+  completely: its side goals proved, its segments walked with no goal left. Only if none applies
+  so is the first one that failed only there applied with those goals left to the caller; then
+  the registered rules, as before. Two caller rules for one command can so be told apart by
+  closed premises (a spawn of one target or another; regressions `SepAuto.WP`
+  `rule_complete_first`, `rule_partial_last`), and a caller's rule keeps its priority over the
+  library's.
 * **One form for memory steps.** A memory step of generated code (`(callMC x).run s`,
   `(liftM x).run s`, `callRC`, `liftR`) is `ConcM.liftMem x >>= fun a => pure (a, s)` in the
   normal form, consecutive steps one `ConcM.liftMem`. A rule for a memory step (the library's, a
@@ -667,7 +743,21 @@ backend):
   (`m'.current = t` substitutes `t`) is replaced by its value (`refreshUser`). The branches of a
   disjunction are split before either is walked, and each may substitute the same local by a
   value of its own: each branch is walked with the substitutions of its own branch
-  (`eachBranch`; regression `SepAuto.WP` `sibling_values`).
+  (`eachBranch`; regression `SepAuto.WP` `sibling_values`). At entry the hypotheses are split in
+  the context's order; one that splitting an earlier one renamed (a substitution reverts and
+  reintroduces the facts that mention its local) is split as its new local (`liveFVar?`), and a
+  field that a substitution put in place of a local, whose value a fact then fixes
+  (`m.current = 1`, after `hc : m.current = u` replaced `u`), is that value in the goal and the
+  hypotheses, as the local's would be (`fieldValues`; `entry_renamed_hyp`); other facts of a
+  field (`m.threads = #[…]`) stay equations. If `A ?x ∧ B ?x` leaves goals, the walk tries
+  the other order, even when `A ?x` succeeded by choosing a witness that blocks `B ?x`.
+  It keeps the retry only if fewer goals remain and none contains an unknown
+  (`and_second_first`, `and_witness`, `or_witness`). A program run is walked only once.
+* **An unreachable case** (an `∃` the walk would pick a witness for, a goal `False`, a panic) is
+  closed by `refute`: Lean's `contradiction` with the hypotheses read up to reducible unfolding
+  (`False` and empty types, `p` and `¬p`, `a ≠ a`, two constructors, a closed fact `decide`
+  refutes). A fact behind a user definition (`U32At m 0 0 0`, decoded bytes of a symbolic memory)
+  is not evaluated; a clash it hides is the arithmetic's or a rule's (`refute_reducible`).
 
 ```lean
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
@@ -741,6 +831,18 @@ the protocol's rule (its `Fits` lemmas), not inferred.
 
 ## The arithmetic solver
 
+The pointer equality fallback and protocol field simplifier use local equations in
+context order. They skip a rewrite when its right side contains its left side, directly
+or through earlier local equations. For example, `n = (window xs i n).length` remains
+available to arithmetic without repeatedly expanding `n` during simplification.
+
+After a sequential walk, `fsym [step, …]` also tries supplied lemmas against remaining
+equations and arithmetic goals with no unknowns. The conclusion must unify with the whole
+goal. The same bounded chaining used for protocol side conditions checks all premises,
+including ones that need arithmetic normalization. A failed application leaves the original
+goal. This final pass adds no rewrite rules to the walk. See `SepAuto.Arith` and the
+factorial and Euclidean algorithm contracts in `Proofs/Recursion/Proofs.lean`.
+
 Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, also the tactic
 `fsym_arith`; its normal forms and lemmas are `ZigLean/Sep/Full/AutoArith.lean`):
 
@@ -780,7 +882,9 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
 2. normalizes the target the same way;
 3. adds facts about symbolic powers of two (`0 < 2 ^ x`, `2 ^ x < 2 ^ c` from `x < c`), masks of
    opaque words (`a &&& b` with `b = 2 ^ x - 1` or `b = 2 ^ w - 2 ^ x`, checked by `omega`),
-   remainders by `2 ^ x` (bounds, multiples, `z % M = z` or `0` where `omega` shows so);
+   remainders by `2 ^ x` (bounds, multiples, `z % M = z` or `0` where `omega` shows so), and
+   remainders `z % y` by any other divisor that is not a literal (`z % y ≤ z`, and `z % y < y`
+   where `omega` shows `0 < y`);
 4. adds `z % 2 ^ x = z % L % 2 ^ x` for a literal power of two `L = 2 ^ c` of the problem with
    `x ≤ c` (`mod_pow_of_le`: `omega` reads `z % L`, not `z % 2 ^ x`), and runs `omega` on the facts. `omega` case-splits on every truncated subtraction, `Int.toNat`,
    `min` and `max`; a term whose case the split-free (linear) facts decide becomes an opaque
@@ -821,6 +925,14 @@ decides (two offsets in blocks of unknown addresses), and its failure only withh
 context's `maxHeartbeats`; wherever in the probe it runs out (in `omega`, or in a step around it
 such as the rewrite of a split term), the probe fails, while the context's own limit still ends
 the run. Obligations (a rule's side goals, `fsym_arith`) are not bounded.
+
+A **`Bool` result** is read as a proposition: `==` of a lawful `BEq` type and `!` of a decision
+become `decide`s, and an equation of two decisions the equivalence of their propositions
+(`Bool.beq_eq_decide_eq`, `not_decide_eq`, `decide_eq_decide`; `ZigLean/Range.lean`), which `omega`
+decides; an equivalence with a constant side is the other side (`iff_true` and its three
+siblings). A recursive step's `(a % 2 == 1) = (b % 2 == 0)` from `a + 1 = b` closes in the walk
+(the parity group of `Proofs/Recursion/Proofs.lean`). Regression: `SepAuto/Arith.lean`,
+`BoolResults`.
 
 An **implication** (a loop invariant's `⟪s.it = none → x0 = none⟫` at the next iteration) is
 proved with its premise as a fact (a premise the facts refute, `some N = none`, closes it); an
@@ -1080,6 +1192,22 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   fails, but the remaining `Zig.loop` of an unfinished loop always rewrites. `unfoldPartialApp`
   unfolds `dispatch`, which `Sched.run` takes unapplied. A hand-written client definition on the
   path (a test's `vt`, `client`) is unfolded by name first.
+* **Long loops.** A loop of many iterations (a loop over 129 vector lanes) would need as many
+  passes, each over a growing term. Add `Zig.loop_eq_unroll N` (`ZigLean/Loop.lean`) to the simp
+  call: it rewrites each loop once to `Zig.loopUnroll N`, its first `N` iterations by
+  structural recursion, which the kernel runs itself, so `iterate` needs only the nesting depth
+  of the definitions and loops. A loop that runs past `N` iterations ends at `Zig.loop` again and
+  the kernel check fails. Since a pass may then change nothing, each pass is a `try`:
+
+  ```lean
+    iterate 6 (try simp (config := { singlePass := true, unfoldPartialApp := true })
+      only [Zig.loop_eq_unroll 300, zig_run])
+    decide +kernel
+  ```
+
+  (`tests/roadmap/lang-long-tail/ChecksBoolCasts.lean`). A witness file holds only theorems: a
+  model runner (`lean --run`) with a theorem in it stops at that theorem's failure, before the
+  mismatch report a mutant run looks for.
 * **Kernel-run witnesses only.** The rewrites unfold loops and recursive groups without end. Use
   the set only under `singlePass`. Never add its members to `zig_unfold` or another set, and never
   pass it to `fsym` or to a simp call without `singlePass`.
@@ -1128,6 +1256,14 @@ followed by a JSON object. Reporting is opt-in and uses the ordinary executor; t
 fixtures check exact proof-term and residual-goal parity when both runs have sufficient resources.
 A reporting call suppresses the ordinary
 human-readable stop messages.
+
+Run `python3 -B scripts/fsym-summary.py LOG` on a captured Lean log to see the first
+five residuals across all reports. Each entry shows the program, selected rule when
+available, goal, and up to three failed plans with their missing atoms. Add `--context`
+to inspect the target before the step, including the available precondition. Use `--limit 0`
+for counts alone. With `set_option trace.fsym.prof true`, the summary also counts update
+attempts and outright rejections in the emitted trace. Partial plans can leave goals.
+Trace counts cover only messages retained by Lean. Use the build exit code for success.
 
 Reporting currently formats origins during the walk. That work consumes heartbeats, including
 inside speculative rule probes, so enabling it can change where a finite-budget probe stops.

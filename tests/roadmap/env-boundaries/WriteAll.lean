@@ -6,7 +6,7 @@ import ZigLean.Env
 `writeAllClose_spec` holds for every state type, every `Ops` and every allowed error list
 that satisfy `Contract`: it either writes the whole buffer or returns the first error, and
 in both cases closes the handle exactly once. `Scripted` is a non-vacuous contract instance
-driven by an explicit result oracle whose wall clock runs backwards.
+driven by an explicit result oracle whose `real` clock runs backwards.
 -/
 namespace Zig.Env.Client
 open Zig.Env
@@ -30,7 +30,7 @@ theorem writeAll_spec {σ : Type} {ops : Ops σ} {errs : List IoError} (hc : Con
     (h : Handle) (buf : List UInt8) (w : World σ) (hopen : ops.isOpen w.env h = true) :
     ∃ r w' evs, writeAll ops h buf w = .ok (r, w') ∧ w'.log = w.log ++ evs ∧
       (∀ h', ops.isOpen w'.env h' = ops.isOpen w.env h') ∧
-      ops.monotonicNow w.env ≤ ops.monotonicNow w'.env ∧
+      ops.ClockLe w.env w'.env ∧
       ((r = .ok () ∧ OnlyWrites h evs ∧ written evs = buf) ∨
        (∃ e pre rest, r = .error e ∧ e ∈ errs ∧ evs = pre ++ [.failed h e] ∧
           OnlyWrites h pre ∧ written pre ++ rest = buf ∧ rest ≠ [])) := by
@@ -38,13 +38,14 @@ theorem writeAll_spec {σ : Type} {ops : Ops σ} {errs : List IoError} (hc : Con
   by_cases hb : buf.isEmpty = true
   · have hnil : buf = [] := List.isEmpty_iff.mp hb
     subst hnil
-    refine ⟨.ok (), w, [], by simp, by simp, fun _ => rfl, Nat.le_refl _, Or.inl ⟨rfl, ?_, rfl⟩⟩
+    refine ⟨.ok (), w, [], by simp, by simp, fun _ => rfl, Ops.ClockLe.refl _ _,
+      Or.inl ⟨rfl, ?_, rfl⟩⟩
     intro ev hev
     cases hev
   · have hne : buf ≠ [] := fun hnil => hb (by simp [hnil])
     simp only [hb, hopen, ite_true, Bool.false_eq_true, ite_false]
     have hframe := fun h' => hc.writeFrame w.env h buf h' hopen
-    have hmono := hc.writeMonotone w.env h buf
+    have hmono : ops.ClockLe w.env (ops.write w.env h buf).2 := hc.clockMonotone w.env (.write h buf)
     rcases hw : ops.write w.env h buf with ⟨res, s⟩
     rw [hw] at hframe hmono
     cases res with
@@ -61,7 +62,7 @@ theorem writeAll_spec {σ : Type} {ops : Ops σ} {errs : List IoError} (hc : Con
       obtain ⟨r, w', evs, hrun, hlog, ho, hm, hcase⟩ :=
         writeAll_spec hc h (buf.drop n) ⟨s, w.log ++ [.wrote h (buf.take n)]⟩ hopen'
       refine ⟨r, w', .wrote h (buf.take n) :: evs, hrun, by simp [hlog],
-        fun h' => by rw [ho h', hframe h'], Nat.le_trans hmono hm, ?_⟩
+        fun h' => by rw [ho h', hframe h'], hmono.trans hm, ?_⟩
       rcases hcase with ⟨hr, hws, hwr⟩ | ⟨e, pre, rest, hr, he, hevs, hws, hwr, hrest⟩
       · exact Or.inl ⟨hr, hws.cons, by simp [written, hwr]⟩
       · refine Or.inr ⟨e, .wrote h (buf.take n) :: pre, rest, hr, he, by simp [hevs], hws.cons,
@@ -72,7 +73,7 @@ decreasing_by simp only [List.length_drop]; omega
 
 /-- The E03 client theorem: under the contract only, `writeAllClose` never faults, writes
 the whole buffer or stops at its first error, closes `h` exactly once, leaves other handles
-unchanged and does not move the monotonic clock backwards. -/
+unchanged and no monotone clock reads less afterwards. -/
 theorem writeAllClose_spec {σ : Type} {ops : Ops σ} {errs : List IoError}
     (hc : Contract ops errs) (h : Handle) (buf : List UInt8) (w : World σ)
     (hopen : ops.isOpen w.env h = true) :
@@ -81,7 +82,7 @@ theorem writeAllClose_spec {σ : Type} {ops : Ops σ} {errs : List IoError}
       (evs ++ [.closed h]).count (.closed h) = 1 ∧
       ops.isOpen w'.env h = false ∧
       (∀ h', h' ≠ h → ops.isOpen w'.env h' = ops.isOpen w.env h') ∧
-      ops.monotonicNow w.env ≤ ops.monotonicNow w'.env ∧
+      ops.ClockLe w.env w'.env ∧
       ((r = .ok () ∧ OnlyWrites h evs ∧ written evs = buf) ∨
        (∃ e pre rest, r = .error e ∧ e ∈ errs ∧ evs = pre ++ [.failed h e] ∧
           OnlyWrites h pre ∧ written pre ++ rest = buf ∧ rest ≠ [])) := by
@@ -89,7 +90,7 @@ theorem writeAllClose_spec {σ : Type} {ops : Ops σ} {errs : List IoError}
   have hopen' : ops.isOpen w'.env h = true := by rw [ho h]; exact hopen
   refine ⟨r, ⟨ops.close w'.env h, w'.log ++ [.closed h]⟩, evs, ?_, by simp [hlog], ?_,
     hc.closeReleases _ _ hopen', fun h' hne => by rw [hc.closeFrame _ _ _ hne, ho h'],
-    Nat.le_trans hm (hc.closeMonotone _ _), hcase⟩
+    hm.trans (hc.clockMonotone _ (.close h)), hcase⟩
   · simp [writeAllClose, hrun, closeOnce, hopen']
   · have hnot : Event.closed h ∉ evs := by
       rcases hcase with ⟨_, hws, _⟩ | ⟨e, pre, _, _, _, hevs, hws, _, _⟩
@@ -104,20 +105,20 @@ theorem writeAllClose_spec {σ : Type} {ops : Ops σ} {errs : List IoError}
 /-! ## A non-vacuous scripted instance
 
 Write results come from an explicit oracle script. A scripted count is clamped into the
-contract range; an exhausted script accepts everything. The wall clock decreases at every
-operation while the monotonic clock increases, so the contract does not order them. -/
+contract range; an exhausted script accepts everything. Every operation, a clock read
+included, ticks: the `real` clock decreases (down to 0) while the monotone clocks increase, so
+the contract does not order `real`. -/
 
 structure Scripted where
   script : List (Except IoError Nat)
   opened : Handle → Bool
   mono : Nat
-  wall : Int
+  wall : Nat
 
 def Scripted.tick (s : Scripted) : Scripted := { s with mono := s.mono + 1, wall := s.wall - 1 }
 
 def scriptedOps : Ops Scripted where
-  monotonicNow s := s.mono
-  wallNow s := s.wall
+  clock s k := (match k with | .real => s.wall | .awake | .boot => s.mono, s.tick)
   isOpen s h := s.opened h
   read s _ _ := (.ok [], s.tick)
   write s _ buf :=
@@ -151,20 +152,21 @@ theorem scripted_contract : Contract scriptedOps allErrors where
     split <;> rfl
   closeReleases := by intro s h _; simp [scriptedOps]
   closeFrame := by intro s h h' hne; simp [scriptedOps, hne]
-  readMonotone := by intro s h max; simp [scriptedOps, Scripted.tick]
-  writeMonotone := by
-    intro s h buf
-    simp only [scriptedOps]
-    split <;> simp [Scripted.tick]
-  closeMonotone := by intro s h; simp [scriptedOps, Scripted.tick]
+  clockMonotone := by
+    intro s r k hk
+    cases k with
+    | real => cases hk
+    | awake | boot =>
+      cases r <;> simp only [Ops.next, scriptedOps] <;> (try split) <;> simp [Scripted.tick]
 
-theorem scripted_wall_runs_backwards (s : Scripted) (h : Handle) :
-    scriptedOps.wallNow (scriptedOps.close s h) < scriptedOps.wallNow s ∧
-      scriptedOps.monotonicNow s < scriptedOps.monotonicNow (scriptedOps.close s h) := by
+/-- The `real` clock runs backwards (from a positive reading) while `awake` advances. -/
+theorem scripted_wall_runs_backwards (s : Scripted) (h : Handle) (hw : 0 < s.wall) :
+    (scriptedOps.clock (scriptedOps.close s h) .real).1 < (scriptedOps.clock s .real).1 ∧
+      (scriptedOps.clock s .awake).1 < (scriptedOps.clock (scriptedOps.close s h) .awake).1 := by
   simp [scriptedOps, Scripted.tick]; omega
 
 def demoWorld (script : List (Except IoError Nat)) : World Scripted :=
-  ⟨⟨script, fun h => h == 3, 0, 0⟩, []⟩
+  ⟨⟨script, fun h => h == 3, 0, 1000⟩, []⟩
 
 /-- Two partial writes, then the rest: five bytes across three events, then one close. -/
 theorem demo_partial :

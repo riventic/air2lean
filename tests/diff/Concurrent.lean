@@ -70,6 +70,7 @@ def runner (ex name : String) (input : Json) (fuel : Nat) : IO Runner := do
       | "mutexCounter" => pure (Sync.mutexCounter {})
       | "handoff" => pure (Sync.handoff {})
       | "handoffAll" => pure (Sync.handoffAll {})
+      | "gatePair" => pure (Sync.gatePair {})
       | "semaphoreCounter" => pure (Sync.semaphoreCounter {})
       | "rwLockRead" => pure (Sync.rwLockRead {})
       | "rwLockSnapshotPair" => pure (Sync.rwLockSnapshotPair {})

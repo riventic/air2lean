@@ -31,7 +31,13 @@ private def types : Array Ty := #[
   .int false 8, .ptr "slice" false 32,                                       -- 32..33: u8, []u8
   .allocator, .io, .thread, .future 0,                                       -- 34..37: the std model handles
   .ptr "one" false 34, .optional 33, .ptr "one" false 13,                    -- 38..40: *Allocator, ?[]u8, *Cell
-  .tuple #[0, 23], .ptr "many" false 32, .optional 42]                       -- 41..43: tuple, [*]u8, ?[*]u8
+  .tuple #[0, 23], .ptr "many" false 32, .optional 42,                       -- 41..43: tuple, [*]u8, ?[*]u8
+  .union "m.U" "extern" none #[("a", 0), ("b", 28)], .ptr "one" false 44,    -- 44..45: extern union U, *U
+  .struct "m.Holder" "auto" #[("u", 45)], .ptr "one" false 46,               -- 46..47: Holder{*U}, *Holder
+  .union "m.Fns" "extern" none #[("a", 6), ("b", 5)], .ptr "one" false 48,   -- 48..49: Fns{*u32, *anyopaque}, *Fns
+  .int false 24, .union "m.U24" "extern" none #[("a", 50), ("b", 0)], .ptr "one" false 51,   -- 50..52: u24, {u24, u32}, *
+  .float 80, .int false 128, .union "m.UF" "extern" none #[("a", 53), ("b", 54)],             -- 53..55: f80, u128, {f80, u128}
+  .ptr "one" false 55, .union "m.UB" "extern" none #[("a", 23), ("b", 32)], .ptr "one" false 57] -- 56..58: *UF, {bool, u8}, *UB
 
 private def layouts : Array Layout := #[
   {size := some 4, align := some 4}, {}, ptrLayout 1, optLayout,
@@ -49,7 +55,13 @@ private def layouts : Array Layout := #[
   {size := some 16, align := some 8, offsets := #[0, 8]}, {size := some 16, align := some 8, offsets := #[0, 8]},
   {size := some 8, align := some 8, offsets := #[0]}, {size := some 16, align := some 8, offsets := #[0, 8]},
   ptrLayout 8, {size := some 16, align := some 8}, ptrLayout 8,
-  {size := some 8, align := some 4, offsets := #[0, 4]}, ptrLayout 1, optLayout]
+  {size := some 8, align := some 4, offsets := #[0, 4]}, ptrLayout 1, optLayout,
+  {size := some 8, align := some 8}, ptrLayout 8,
+  {size := some 8, align := some 8, offsets := #[0]}, ptrLayout 8,
+  {size := some 8, align := some 8}, ptrLayout 8,
+  {size := some 4, align := some 4}, {size := some 4, align := some 4}, ptrLayout 4,
+  {size := some 16, align := some 16}, {size := some 16, align := some 16}, {size := some 16, align := some 16},
+  ptrLayout 16, {size := some 1, align := some 1}, ptrLayout 1]
 
 private def tyOk (id : TyId) : Except String Unit := checkTy "probe.f" types layouts 0 id
 
@@ -61,7 +73,8 @@ private def ptrCast (model : AllocatorModel) (src dst : TyId) : Except String Na
   checkOp (cx model src) 0 dst (.bitcast false (.inst 0))
 
 private def func (params : Array TyId) (ret : TyId) (body : Array Inst) : Func := {
-  dialect := .ofVersion .v0_17_1
+  -- The shared type table includes a pointer to a union containing u24.
+  dialect := { version := .v0_17_1, backend := "stage2_llvm" }
   name := "probe.f"
   types, layouts, params, ret, body, globals := #[] }
 
@@ -101,16 +114,20 @@ def main : IO Unit := do
     for (s, d) in [(6, 2), (6, 5), (2, 5), (5, 2), (2, 8), (8, 2), (2, 9), (9, 2), (2, 3), (26, 3),
         (3, 27), (27, 3)] do
       require (ptrCast model s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast model s d)}"
-    -- Erasing error storage: the bytes behind the handle would lose their symbolic errors.
-    for d in [2, 5] do
-      require (has (ptrCast model 20 d) "symbolic") s!"cast 20 → {d}: {describe (ptrCast model 20 d)}"
-  -- Recovering a typed pointer: only the translated allocator model, and only error-free.
-  for s in [2, 5] do
-    require (has (ptrCast .std s 6) "unresolved or cyclic symbolic storage provenance")
-      s!"std: cast {s} → 6: {describe (ptrCast .std s 6)}"
-    require (ptrCast .translated s 6).isOk s!"translated: cast {s} → 6: {describe (ptrCast .translated s 6)}"
-    for model in [AllocatorModel.std, .translated] do
-      require (has (ptrCast model s 20) "symbolic") s!"cast {s} → 20: {describe (ptrCast model s 20)}"
+    -- The opaque round trip, for every pointee in every allocator model: erasing error storage
+    -- and recovering a typed pointer, error-free or not. The pointer keeps its provenance; a
+    -- read of another type's bytes is `.unspecified` (`ZigLean/Mem/ForeignBytes.lean`).
+    for (s, d) in [(20, 2), (20, 5), (2, 6), (5, 6), (2, 20), (5, 20), (40, 5), (5, 40)] do
+      require (ptrCast model s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast model s d)}"
+    -- A typed↔typed cast that changes the decoder over error storage stays rejected.
+    for (s, d) in [(20, 6), (6, 20)] do
+      require (has (ptrCast model s d) "symbolic") s!"cast {s} → {d}: {describe (ptrCast model s d)}"
+    -- A partial union field write keeps the untouched bytes, even through a recovered
+    -- pointer. Cover direct and nested recovery, padding (u24, f80), invalid bool bits,
+    -- and the equal-size pointer fields of Fns.
+    for (s, d) in [(5, 45), (2, 45), (5, 47), (5, 52), (5, 56), (5, 58),
+        (45, 5), (47, 5), (5, 49)] do
+      require (ptrCast model s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast model s d)}"
   -- Zig rejects these at compile time; a hand-made AIR that has them is rejected all the same.
   let arg : Inst := { id := 0, ty := 2, op := .arg 0 }
   -- One instruction on the `*Handle` parameter, of result type `ty`.
@@ -138,9 +155,14 @@ def main : IO Unit := do
     require (has (one ty op) marker) s!"{what} through *Handle: {describe (one ty op)}"
   -- `@memcpy` needs items on both sides: a single-item pointer to an opaque type (declared or
   -- the primitive) or to a scalar has none, as destination and as source.
+  let copyFunc (dst src : TyId) : Func :=
+    func #[dst, src] 21 #[{ id := 0, ty := dst, op := .arg 0 }, { id := 1, ty := src, op := .arg 1 },
+      { id := 2, ty := 21, op := .memcpy false (.inst 0) (.inst 1) }, { id := 3, ty := 22, op := .ret .void }]
+  -- The exporter fact gates even a well-typed copy. Supply it to isolate the item checks.
+  let missing := check (copyFunc 33 33)
+  require (has missing "copy_len") s!"memcpy without copy_len: {describe missing}"
   let copy (dst src : TyId) : Except String Unit :=
-    check (func #[dst, src] 21 #[{ id := 0, ty := dst, op := .arg 0 }, { id := 1, ty := src, op := .arg 1 },
-      { id := 2, ty := 21, op := .memcpy false (.inst 0) (.inst 1) }, { id := 3, ty := 22, op := .ret .void }])
+    check { (copyFunc dst src) with uncheckedIb := #["copy_len"] }
   require (copy 33 33).isOk s!"memcpy []u8 ← []u8: {describe (copy 33 33)}"
   for single in [2, 5, 6] do
     require (has (copy single 33) noItems) s!"memcpy {single} ← []u8: {describe (copy single 33)}"
@@ -152,6 +174,8 @@ def main : IO Unit := do
   -- The pointer itself passes through a function.
   let passes := func #[2] 2 #[arg, { id := 1, ty := 22, op := .ret (.inst 0) }]
   require (check passes).isOk s!"*Handle → *Handle: {describe (check passes)}"
+  require (has (check { passes with dialect := .ofVersion .v0_17_1 }) "integer with padding bits")
+    "an unknown backend accepted a pointer to the padded union"
   -- A field of a value (`valueFields?`): a struct, a union and a tuple have fields; a std model
   -- handle is one whole value. The emitter's projection or record would not type in Lean.
   let noFields := "which has no fields in the model"

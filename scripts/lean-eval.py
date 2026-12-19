@@ -272,6 +272,7 @@ class Enum(Kind):
 class Struct(Kind):
     lean: str
     fields: tuple           # ((Zig field name, Lean field name, kind), ...)
+    offsets: tuple = ()     # the byte offset of each field (the AIR layout), where the AIR states them all
 
     def size(self):
         total = 1
@@ -282,7 +283,7 @@ class Struct(Kind):
 
     def make(self, row): return {name: v for (name, _, _), v in zip(self.fields, row)}
     def values(self): return (self.make(row) for row in itertools.product(*[list(t.values()) for _, _, t in self.fields]))
-    def boundary(self, rng): return [self.make(row) for row in combine([t.boundary(rng) for _, _, t in self.fields], rng)]
+    def boundary(self, rng): return [self.make(row) for row in combine([t.boundary(rng) for _, _, t in self.fields], rng, cap=256)]
     def random(self, rng): return self.make([t.random(rng) for _, _, t in self.fields])
 
     def parse(self, j, wide=False):
@@ -626,6 +627,7 @@ class Place(Kind):
     const: bool
     item_size: int
     align: int
+    abi: int = 0            # the ABI size of the pointer (or slice) itself, as the AIR states it
 
     @property
     def lean(self): return 'Zig.Slice' if self.form == 'slice' else 'Zig.Ptr'
@@ -662,7 +664,8 @@ class Place(Kind):
         return f"@ptrCast(@alignCast({r}[{off}..{off + v['len'] * self.item_size}]))"
 
     def load(self, ptr, length=None):
-        """The Lean action that reads the contents of the place `ptr` (a `T`, or an `Array T` of its items)."""
+        """The Lean action that reads the contents of the place `ptr` (a `T`, or an `Array T` of its items); `ptr`
+        and `length` are Lean terms."""
         if self.form == 'one': return f'Zig.load ({self.child.lean}) 1 {ptr}'
         start, count = (f'{ptr}.ptr', f'{ptr}.len.toNat') if self.form == 'slice' else (ptr, f'{length}.toNat')
         return f'List.toArray <$> A2LEval.items (α := {self.child.lean}) {start} {count}'
@@ -673,40 +676,102 @@ class Place(Kind):
         return v if r is None else f'({r} j {v})'
 
 
+def places_in(kind):
+    """The places in a value of `kind` (itself, or the fields of a struct holding places, at any depth)."""
+    if isinstance(kind, Place): return [kind]
+    if not isinstance(kind, Struct): return []
+    return [p for _, _, t in kind.fields for p in places_in(t)]
+
+
+def depth(kind):
+    """How many places deep a value of `kind` reaches: 0 for a value without places."""
+    return max((1 + depth(p.child) for p in places_in(kind)), default=0)
+
+
+def pointer_offsets(kind):
+    """The byte offsets of the pointer words of the places in a value of `kind` (a place, or a struct holding places,
+    laid out as the AIR states): where a native buffer holding such values has addresses to relocate. A place's
+    pointer is its first 8 bytes (a slice's length follows it); any other layout is not covered."""
+    if isinstance(kind, Place):
+        if kind.abi != (16 if kind.form == 'slice' else 8): raise Unsupported('a place stored in memory needs 64-bit pointers')
+        return [0]
+    if not isinstance(kind, Struct) or not kind.has_place(): return []
+    if len(kind.offsets) != len(kind.fields): raise Unsupported(f'{kind.lean}: the AIR states no field offsets')
+    return [at + o for (_, _, t), at in zip(kind.fields, kind.offsets) for o in pointer_offsets(t)]
+
+
 @dataclass(frozen=True)
 class Slot:
     """A place in the arguments: parameter `param`, then the struct fields `path` ((index, Zig name), …); `lean` is
     its Lean expression in the driver, `name` the postcondition's name of its contents. `length`: the parameter that
-    holds the item count of a `[*]T`."""
+    holds the item count of a `[*]T`. A place held in memory has a `parent`: the index of the slot (a `*T`) whose item
+    holds it, and `path` is then the fields within that item (`lean` the Lean field projection, `.items`)."""
     param: int
     path: tuple
     lean: str
     name: str
     place: Place
     length: object = None
+    parent: object = None
 
-    def get(self, args):
-        v = args[self.param]
-        for _, f in self.path: v = v[f]
+    def holder(self, frame, v):
+        """The value that holds the place: the parameter, or the item of the parent's place (a buffer item)."""
+        if self.parent is None: return v['args'][self.param]
+        parent = frame.slots[self.parent]
+        ref = parent.get(frame, v)
+        buf = v['bufs'][ref['buf']]
+        if not isinstance(buf, dict): raise Mismatch(f'{self.name} is held in the byte buffer {ref["buf"]}, not in typed items')
+        return buf['items'][ref['off'] // parent.place.item_size]
+
+    def get(self, frame, v):
+        """The place `{"buf","off"[,"len"]}` in the frame value `v`."""
+        x = self.holder(frame, v)
+        for _, f in self.path: x = x[f]
+        if not isinstance(x, dict): raise Mismatch(f'{self.name} is no place {x!r}')
+        return x
+
+    def zig_place(self, frame):
+        """The Zig type of the place (a pointer or slice type), from the function's own parameter types (`Args`)."""
+        t = f'common.FieldType(Args, {self.param})' if self.parent is None else f'std.meta.Child({frame.slots[self.parent].zig_place(frame)})'
+        for k, _ in self.path: t = f'common.FieldType({t}, {k})'
+        return t
+
+    def zig_type(self, frame):
+        """The Zig item type."""
+        return f'std.meta.Child({self.zig_place(frame)})'
+
+    def set(self, frame, v, ref):
+        """The frame value `v` with the place replaced by `ref` (a copy; `v` is unchanged)."""
+        v = copy.deepcopy(v)
+        self.put(frame, v, ref)
         return v
 
-    def zig_type(self):
-        """The Zig item type, from the function's own parameter types (`Args` of the harness)."""
-        t = f'common.FieldType(Args, {self.param})'
-        for k, _ in self.path: t = f'common.FieldType({t}, {k})'
-        return f'std.meta.Child({t})'
+    def put(self, frame, v, ref):
+        """Replace the place in the frame value `v` by `ref`, in place."""
+        if self.path:
+            x = self.holder(frame, v)
+            for _, f in self.path[:-1]: x = x[f]
+            x[self.path[-1][1]] = ref
+        elif self.parent is None: v['args'][self.param] = ref
+        else:                                   # the item is itself a place (`*[]T`, `**T`): replace the item
+            parent = frame.slots[self.parent]
+            pref = parent.get(frame, v)
+            v['bufs'][pref['buf']]['items'][pref['off'] // parent.place.item_size] = ref
 
-    def set(self, args, ref):
-        """`args` with the place replaced by `ref` (the values on its path are copied)."""
-        args = list(args)
-        if not self.path:
-            args[self.param] = ref
-            return args
-        top = copy.deepcopy(args[self.param]); v = top
-        for _, f in self.path[:-1]: v = v[f]
-        v[self.path[-1][1]] = ref
-        args[self.param] = top
-        return args
+    def load_action(self, frame, params):
+        """The Lean action that reads the contents of the place. A place held in memory is read through its parent's
+        current item, so after the call it is the place the item then points to."""
+        binds, ptr = self.reach(frame)
+        load = self.place.load(ptr, params[self.length][0] if self.length is not None else None)
+        return f'({binds}{load})' if binds else load
+
+    def reach(self, frame):
+        """(the Lean binds that read the items holding this place, the Lean term of the place after them)."""
+        if self.parent is None: return '', self.lean
+        parent = frame.slots[self.parent]
+        binds, ptr = parent.reach(frame)
+        k = frame.slots.index(self)
+        return binds + f'Zig.load ({parent.place.child.lean}) 1 {ptr} >>= fun h{k} => ', f'h{k}{self.lean}'
 
 
 def pair_windows(a, b):
@@ -744,15 +809,28 @@ class Frame(Kind):
     @property
     def links(self): return {s.length for s in self.slots if s.length is not None}
 
+    @property
+    def nested(self): return any(s.parent is not None for s in self.slots)
+
     def window(self, v, slot):
         """(buffer, byte offset, items) of `slot` in the frame value `v`."""
-        ref = slot.get(v['args'])
+        ref = slot.get(self, v)
         n = ref['len'] if slot.place.form == 'slice' else 1 if slot.place.form == 'one' else v['args'][slot.length]
         return ref['buf'], ref['off'], n
 
     def region_slot(self, v, r):
         """The first slot whose place points into buffer `r` (None: no place does)."""
-        return next((s for s in self.slots if s.get(v['args'])['buf'] == r), None)
+        return next((s for s in self.slots if s.get(self, v)['buf'] == r), None)
+
+    def pointers(self, v):
+        """The places stored in the buffers: (buffer, byte offset) of the pointer word of each, in buffer order."""
+        out = []
+        for r, buf in enumerate(v['bufs']):
+            kind = self.region_kind(v, r) if isinstance(buf, dict) else None
+            if kind is None or not kind.has_place(): continue
+            size, offsets = self.region_slot(v, r).place.item_size, pointer_offsets(kind)
+            out += [(r, i * size + o) for i in range(len(buf['items'])) for o in offsets]
+        return out
 
     def region_kind(self, v, r):
         """The item kind of typed buffer `r`: the item type of the places into it."""
@@ -777,6 +855,9 @@ class Frame(Kind):
     def group_layouts(self, ks):
         """Abstract layouts of the slots `ks` (one item type): (buffer sizes, per slot (buffer, at, items))."""
         slots = [self.slots[k] for k in ks]
+        # An item holding places is the one item of its own buffer: the places it holds are chosen with their own item
+        # type, and an item no slot reaches (a second place on it, an item after it) would hold no chosen place.
+        if slots[0].place.child.has_place(): return [([1] * len(slots), [(j, 0, 1) for j in range(len(slots))])]
         lengths = [[1] if s.place.form == 'one' else [0, 1, 2, 3] for s in slots]
         out = []
         for ns in combine(lengths, random.Random(0), cap=16):     # disjoint, with or without an item after each
@@ -791,6 +872,7 @@ class Frame(Kind):
         return out
 
     def random_group(self, ks, rng):
+        if self.slots[ks[0]].place.child.has_place(): return self.group_layouts(ks)[0]
         count = rng.randint(1, len(ks))
         sizes, wins = [rng.randint(0, self.MAX_ITEMS) for _ in range(count)], []
         for k in ks:
@@ -807,7 +889,7 @@ class Frame(Kind):
     def assemble(self, values, groups, layouts, fill):
         """The frame value of the arguments `values` (places left as placeholders) and one layout per group;
         `fill(kind, buffer index, size)` gives a buffer's items."""
-        bufs, args, counts = [], list(values), {}
+        bufs, args, counts, refs = [], list(values), {}, {}
         for (kidx, ks), (sizes, wins) in zip(groups.items(), layouts):
             base, kind, sizes, placed = len(bufs), self.items[kidx], list(sizes), []
             for k, (r, at, n) in zip(ks, wins):
@@ -819,11 +901,12 @@ class Frame(Kind):
             bufs += [{'items': fill(kind, base + j, size)} for j, size in enumerate(sizes)]
             for k, r, at, n in placed:
                 slot = self.slots[k]
-                ref = {'buf': base + r, 'off': at * slot.place.item_size}
-                if slot.place.form == 'slice': ref['len'] = n
-                args = slot.set(args, ref)
+                refs[k] = {'buf': base + r, 'off': at * slot.place.item_size}
+                if slot.place.form == 'slice': refs[k]['len'] = n
                 if slot.length is not None: args[slot.length] = n
-        return {'bufs': bufs, 'args': args}
+        v = copy.deepcopy({'bufs': bufs, 'args': args})     # the values and items may be shared with other candidates
+        for k, slot in enumerate(self.slots): slot.put(self, v, refs[k])  # a parent before the places its item holds
+        return v
 
     def boundary(self, rng):
         groups = self.groups()
@@ -831,12 +914,18 @@ class Frame(Kind):
         layouts = combine([self.group_layouts(ks) for ks in groups.values()], rng, cap=48)
         # Items: the item kind's boundary values in turn (from the second: the first is often 0), or random ones.
         items = {kind: kind.boundary(rng) for kind in self.items}
+        # An item holding places (a header such as a queue's) is the one item of its buffer and is chosen together with
+        # the places it holds: its boundary values are an axis of the product, so every header meets every layout of
+        # its buffers (a header's fields are related to them, `len ≤ items.len`). The cap leaves the sampling to `inputs`.
+        holders = [kind for kind in self.items if kind.has_place()]
         rotate = lambda kind, r, n: [items[kind][(r + i + 1) % len(items[kind])] for i in range(n)]
+        randoms = lambda kind, r, n: [kind.random(rng) for _ in range(n)]
         out = []
-        for row in combine(values + [layouts], rng, cap=192):
-            *vals, layout = row
-            out.append(self.assemble(vals, groups, layout, rotate))
-            out.append(self.assemble(vals, groups, layout, lambda kind, r, n: [kind.random(rng) for _ in range(n)]))
+        for row in combine(values + [layouts] + [items[kind] for kind in holders], rng, cap=4096 if holders else 192):
+            vals, layout, held = row[:len(values)], row[len(values)], dict(zip(holders, row[len(values) + 1:]))
+            for fill in (rotate, randoms):
+                out.append(self.assemble(vals, groups, layout,
+                                         lambda kind, r, n, fill=fill: [held[kind]] * n if kind in held else fill(kind, r, n)))
         return out
 
     def random(self, rng):
@@ -862,9 +951,8 @@ class Frame(Kind):
         for slot in self.slots:
             b, off, n = self.window(v, slot)
             if slot.place.form == 'one' or n == 0: continue
-            if slot.length is not None: shorter = args[:slot.length] + [n - 1] + args[slot.length + 1:]
-            else: shorter = slot.set(args, dict(slot.get(args), len=n - 1))
-            out.append({'bufs': bufs, 'args': shorter})
+            if slot.length is not None: out.append({'bufs': bufs, 'args': args[:slot.length] + [n - 1] + args[slot.length + 1:]})
+            else: out.append(slot.set(self, v, dict(slot.get(self, v), len=n - 1)))
         return out
 
     def weight(self, v):
@@ -886,7 +974,11 @@ class Frame(Kind):
             else:
                 kind = self.region_kind(v, r)
                 out += [1 + self.items.index(kind), len(buf['items'])] + [a for item in buf['items'] for a in kind.flat(item)]
-        return out + [a for (_, t), arg in zip(self.params, v['args']) for a in t.flat(arg)]
+        out += [a for (_, t), arg in zip(self.params, v['args']) for a in t.flat(arg)]
+        if self.nested:
+            ptrs = self.pointers(v)
+            out += [len(ptrs)] + [a for p in ptrs for a in p]
+        return out
 
     def parse(self, j, wide=False):
         if not isinstance(j, dict) or set(j) != {'bufs', 'args'} or not isinstance(j['bufs'], list):
@@ -898,36 +990,48 @@ class Frame(Kind):
             if isinstance(buf, list) and all(type(x) is int and 0 <= x < 256 for x in buf): v['bufs'].append(list(buf))
             elif isinstance(buf, dict) and set(buf) == {'items'} and isinstance(buf['items'], list): v['bufs'].append(buf)
             else: raise Mismatch(f'{buf!r} is not a buffer (bytes, or {{"items":[…]}})')
+        # Slots in order, a parent before the places its item holds: a typed buffer is parsed as the items of the
+        # first place into it, so the places those items hold are read from parsed values.
+        kinds = {}
         for slot in self.slots:
             if slot.length is not None and type(v['args'][slot.length]) is not int:
                 raise Mismatch('the item count of a [*]T is an integer')
             b, off, n = self.window(v, slot)
-            if b >= len(v['bufs']): raise Mismatch(f'{slot.name} points into no buffer')
+            if type(b) is not int or b >= len(v['bufs']): raise Mismatch(f'{slot.name} points into no buffer')
             size = slot.place.item_size
             if isinstance(v['bufs'][b], dict):
-                if self.region_kind(v, b) != slot.place.child: raise Mismatch(f'buffer {b} holds items of two types')
+                if kinds.setdefault(b, slot.place.child) != slot.place.child: raise Mismatch(f'buffer {b} holds items of two types')
                 if off % size or off // size + n > len(v['bufs'][b]['items']): raise Mismatch(f'{slot.name} is not a window of buffer {b}')
+                if 'parsed' not in v['bufs'][b]:
+                    v['bufs'][b] = {'items': [slot.place.child.parse(item, wide) for item in v['bufs'][b]['items']], 'parsed': True}
+            elif slot.place.child.has_place():
+                raise Mismatch(f'{slot.name} holds places: its buffer {b} must be typed items, not bytes')
             # A byte buffer starts 16-byte aligned (both sides): the place must be aligned and inside it.
             elif slot.place.align > 16 or off % slot.place.align or off + n * size > len(v['bufs'][b]):
                 raise Mismatch(f'{slot.name} is not an aligned window of buffer {b}')
         for r, buf in enumerate(v['bufs']):
             if isinstance(buf, dict):
-                kind = self.region_kind(v, r)
-                if kind is None: raise Mismatch(f'no place points into the typed buffer {r}')
-                v['bufs'][r] = {'items': [kind.parse(item, wide) for item in buf['items']]}
+                if r not in kinds: raise Mismatch(f'no place points into the typed buffer {r}')
+                del buf['parsed']
         return v
 
     def harness(self, v):
         """The Zig statements that make the buffers (`r<i>`, 16-byte aligned) and the arguments (`args`)."""
         lines = []
-        for r, buf in enumerate(v['bufs']):
+        level = lambda r: 0 if isinstance(v['bufs'][r], list) else depth(self.region_kind(v, r))
+        # A buffer whose items hold places is made after the buffers they point into.
+        for r in sorted(range(len(v['bufs'])), key=level):
+            buf = v['bufs'][r]
             if isinstance(buf, list):
                 lines += [f'var reg{r} align(16) = [_]u8{{ {", ".join(map(str, buf))} }};', f'const r{r}: common.Buf = &reg{r};']
                 continue
             slot = self.region_slot(v, r)
-            kind, t = slot.place.child, slot.zig_type()
+            kind, t = slot.place.child, slot.zig_type(self)
             lines += [f'var reg{r}: [{len(buf["items"])}]{t} align(@max(16, @alignOf({t}))) = .{{ {", ".join(kind.zig(a) for a in buf["items"])} }};',
                       f'const r{r}: common.Buf = std.mem.asBytes(&reg{r});']
+        if self.nested:
+            # The addresses of the buffers (the forked child has the same): the places stored in them are relocated.
+            lines += [f'std.debug.print("A2LBUF {r} {{d}}\\n", .{{@intFromPtr(r{r}.ptr)}});' for r in range(len(v['bufs']))]
         lines.append('const args: Args = .{ ' + ', '.join(t.zig(a) for (_, t), a in zip(self.params, v['args'])) + ' };')
         return lines
 
@@ -1030,6 +1134,7 @@ class Types:
         if k == 'vector': return f"Zig.Vec ({self.air_lean(t.get('child'))}) {t.get('len')}"
         if k == 'optional': return f"Option ({self.air_lean(t.get('child'))})"
         if k == 'error_union': return f"Except Zig.ErrName ({self.air_lean(t.get('payload'))})"
+        if k == 'ptr': return 'Zig.Slice' if t.get('size') == 'slice' else 'Zig.Ptr'
         if k in ('struct', 'enum', 'union') and isinstance(t.get('name'), str):
             if self.prefix is None: raise Unsupported('the translation prefix is unknown (the AIR function name does not end in the Lean one)')
             return mangle(self.prefix, t['name'])
@@ -1047,12 +1152,14 @@ class Types:
         size, align = item.get('abi_size'), item.get('abi_align')
         if type(size) is not int or size <= 0 or type(align) is not int or align <= 0: raise Unsupported(f'{text}: an item without an ABI size')
         child = self.resolve(local, t['child'])
-        if child.has_place(): raise Unsupported(f'{text}: a place holding a pointer is not covered')
+        # A `*T` whose item holds places (a struct holding a slice, a `*[]T`) is a place of the frame like any other;
+        # the places in the items of a slice or `[*]T` would be one family per item and are not covered.
+        if child.has_place() and form != 'one': raise Unsupported(f'{text}: a slice or [*]T of items holding places is not covered')
         # A storage dictionary of its own (`letI : Zig.Enc …`, e.g. an integer with padding bits that the dialect stores
         # extended) is not the instance the driver reads the contents with.
         if re.search(r'letI : Zig\.Enc \((?:' + re.escape(local) + '|' + re.escape(child.lean) + r')\) :=', self.gen_text):
             raise Unsupported(f'{text}: the items of type {local} have a storage encoding of their own')
-        return Place(child, form, t.get('const') is True, size, align)
+        return Place(child, form, t.get('const') is True, size, align, t.get('abi_size') if type(t.get('abi_size')) is int else 0)
 
     def air_type(self, tid, kind, text):
         t = self.air[tid] if self.air is not None and type(tid) is int and 0 <= tid < len(self.air) else None
@@ -1122,7 +1229,9 @@ class Types:
         if fields is None: raise mismatch
         if t.get('k') == 'struct':
             if form != 'structure' or [lean_name(f) for f, _ in items] != [f['name'] for f in fields]: raise mismatch
-            return Struct(lean, tuple((f['name'], field, self.resolve(text, f.get('ty'))) for f, (field, text) in zip(fields, items)))
+            offsets = tuple(f.get('offset') for f in fields)
+            return Struct(lean, tuple((f['name'], field, self.resolve(text, f.get('ty'))) for f, (field, text) in zip(fields, items)),
+                          offsets if all(type(o) is int and o >= 0 for o in offsets) else ())
         if t.get('k') == 'enum':
             tag = self.resolve_tag(t.get('tag'), name)
             try: named = tuple((f['name'], tag.parse(int(f['value']))) for f in fields)
@@ -1203,19 +1312,36 @@ def frame_of(function, params, lengths):
     names = [n for n, _ in params]
     lengths = dict(lengths or {})
     slots = []
+
+    def add(slot):
+        if not re.fullmatch(IDENT, slot.name) or ((slot.path or slot.parent is not None) and slot.name in names + [s.name for s in slots]):
+            raise Unsupported(f'{function}: the place {slot.name} has no name of its own for the postcondition')
+        if slot.place.form == 'many':
+            count = lengths.pop(slot.name, None)
+            if slot.path or slot.parent is not None or count not in names:
+                raise Unsupported(f'{function}: the [*]T parameter {slot.name} needs its item count (--len {slot.name}=<parameter>)')
+            length = names.index(count)
+            if not isinstance(params[length][1], Int): raise Unsupported(f'{function}: the item count {count} is not an integer')
+            slot = Slot(slot.param, slot.path, slot.lean, slot.name, slot.place, length, slot.parent)
+        slots.append(slot)
+        # The places its item holds (`p0_items` for the field `items` of the item of `p0`; `p0_at` for a `*[]T`).
+        parent, child = len(slots) - 1, slot.place.child
+        if child.has_place(): pointer_offsets(child)      # its stored places must be relocatable: rejected here, not mid-search
+        held =[Slot(slot.param, (), '', f'{slot.name}_at', child)] if isinstance(child, Place) else slots_of(child, slot.param, (), '', slot.name)
+        for s in held: add(Slot(s.param, s.path, s.lean, s.name, s.place, None, parent))
+
     for k, (name, t) in enumerate(params):
-        for slot in slots_of(t, k, (), name, name):
-            if not re.fullmatch(IDENT, slot.name) or (slot.path and slot.name in names):
-                raise Unsupported(f'{function}: the place {slot.lean} has no name of its own for the postcondition')
-            if slot.place.form == 'many':
-                count = lengths.pop(slot.name, None)
-                if slot.path or count not in names: raise Unsupported(f'{function}: the [*]T parameter {slot.name} needs its item count (--len {slot.name}=<parameter>)')
-                length = names.index(count)
-                if not isinstance(params[length][1], Int): raise Unsupported(f'{function}: the item count {count} is not an integer')
-                slot = Slot(slot.param, slot.path, slot.lean, slot.name, slot.place, length)
-            slots.append(slot)
+        for slot in slots_of(t, k, (), name, name): add(slot)
     if lengths: raise Unsupported(f'{function}: --len names no [*]T parameter ({", ".join(lengths)})')
     return Frame(tuple(params), tuple(slots)) if slots else None
+
+
+def translation_prefix(zig_name, function):
+    """The leading part of the AIR name `zig_name` that the Lean name `function` drops, or None: `shapes.` of
+    `shapes.mirror`, `queue.` of `queue.Ring.push` (the Lean `Ring_push`). The rest is the declaration's path in its
+    module (`Ring.push`)."""
+    if not isinstance(zig_name, str): return None
+    return next((zig_name[:k + 1] for k, c in enumerate(zig_name) if c == '.' and mangle(zig_name[:k + 1], zig_name) == lean_name(function)), None)
 
 
 def signature(gen_text, function, air=None, lengths=None):
@@ -1234,9 +1360,9 @@ def signature(gen_text, function, air=None, lengths=None):
     if memory and not re.search(r'^def mem0 ', gen_text, re.M): raise Unsupported(f'{function} uses memory and Gen.lean has no mem0')
     typed = isinstance(air, dict) and isinstance(air.get('types'), list) and isinstance(air.get('params'), list)
     if typed and len(air['params']) != len(binders): raise Unsupported(f'{function}: the AIR parameters do not line up with the generated ones')
-    # The translation's prefix: the AIR name of the function without its Lean name (`shapes.` of `shapes.mirror`).
-    zig_name = air.get('name') if typed and isinstance(air.get('name'), str) else ''
-    prefix = zig_name[:-len(function)] if zig_name.endswith('.' + function) else None
+    # The translation's prefix: the leading part of the AIR name that the Lean name drops (`shapes.` of `shapes.mirror`,
+    # `queue.` of `queue.Ring.push`, which is `Ring_push`).
+    prefix = translation_prefix(air.get('name') if typed else None, function)
     types = Types(gen_text, namespace_of(gen_text), air['types'] if typed else None, memory, prefix)
     params = []
     for k, binder in enumerate(binders):
@@ -1403,6 +1529,31 @@ def A2LEval.bufsStr (m : Zig.Mem) (g n : Nat) : String :=
     "\\"" ++ String.join (((m.blocks[g + k]?).map fun b => b.bytes.toList.map A2LEval.byteStr).getD []) ++ "\\"")
 '''
 
+# The places stored in the buffers (a `*T` whose item holds places): `(buffer, byte offset)` of each pointer word.
+# The observation names the place each points to (`[buffer, offset]`, `null` outside the buffers or undefined), and
+# a recorded native outcome stores its relocated places back as pointers.
+NESTED = '''
+def A2LEval.positions : Nat → List Nat → Option (List (Nat × Nat) × List Nat)
+  | 0, l => some ([], l)
+  | k + 1, r :: o :: l => (A2LEval.positions k l).map fun (ps, l) => ((r, o) :: ps, l)
+  | _, _ => none
+
+def A2LEval.at (r o : Nat) : Zig.Ptr := ⟨some (A2LEval.G + r), (o : Int)⟩
+
+def A2LEval.ptrsStr (m : Zig.Mem) (n : Nat) (ps : List (Nat × Nat)) : String :=
+  ",".intercalate (ps.map fun (r, o) =>
+    match A2LEval.peek m (Zig.load Zig.Ptr 1 (A2LEval.at r o)) with
+    | some ⟨some b, off⟩ =>
+      if A2LEval.G ≤ b ∧ b < A2LEval.G + n ∧ 0 ≤ off then s!"[{b - A2LEval.G},{off}]" else "null"
+    | _ => "null")
+
+def A2LEval.patch (m : Zig.Mem) : List ((Nat × Nat) × (Nat × Nat)) → Option Zig.Mem
+  | [] => some m
+  | ((r, o), (b, t)) :: rest => do
+    let m ← A2LEval.exec m (Zig.store 1 (A2LEval.at r o) (A2LEval.at b t))
+    A2LEval.patch m rest
+'''
+
 
 def tup(items):
     return items[0] if len(items) == 1 else '(' + ', '.join(items) + ')'
@@ -1423,7 +1574,10 @@ def driver(namespace, sig, rows, *, spec=None, pre=None, print_all=False, max_vi
     flat = lambda row: [a for t, v in zip(sig.types, row) for a in t.flat(v)]
     def outcome(o):
         if o[0] != 'ok': return [1 + ERRORS.index(o[1])]
-        return [0] + sig.ret.flat(o[1]) + ([] if frame is None else [len(o[2])] + [a for b in o[2] for a in (len(b), *b)])
+        out = [0] + sig.ret.flat(o[1])
+        if frame is not None: out += [len(o[2])] + [a for b in o[2] for a in (len(b), *b)]
+        if frame is not None and frame.nested: out += [len(o[3])] + [a for t in o[3] for a in t]
+        return out
     data = ';'.join(','.join(map(str, [i, *flat(row), *(outcome(given[i]) if given is not None else [])])) for i, row in enumerate(rows))
     lets = ''.join(f'      let some ({n}, l) := {dec} l | throw (IO.userError "malformed row")\n' for (n, _), dec in zip(sig.params, decoders))
     call = ' '.join([f'{namespace}.{sig.function}', *(n for n, _ in sig.params)])
@@ -1473,16 +1627,28 @@ def A2LEval.outcome : List Nat → Option (({result}) × List Nat)
     else:
         # The buffers, then the arguments; the contents of every place before and after the call.
         head = MEMORY + f'\ndef A2LEval.M0 : Zig.Mem := {namespace}.mem0 .fresh\n\ndef A2LEval.G : Nat := A2LEval.M0.blocks.size\n'
+        if frame.nested:
+            head += NESTED
+            lets += ('      let np :: l := l | throw (IO.userError "malformed row")\n'
+                     '      let some (ps, l) := A2LEval.positions np l | throw (IO.userError "malformed row")\n')
+        ptrs = ' ps' if frame.nested else ''
+        ps_binder = ' (ps : List (Nat × Nat))' if frame.nested else ''
+        ps_render = ' ++ ",\\"ptrs\\":[" ++ A2LEval.ptrsStr m n ps ++ "]"' if frame.nested else ''
         arms = ''.join(f'  | {k + 1} :: n :: l => (A2LEval.many {kind.decoder(emit)} n l).map fun (vs, l) => '
                        f'(A2LEval.itemsBuf (α := {kind.lean}) vs.toList, l)\n' for k, kind in enumerate(frame.items))
-        loads = [s.place.load(s.lean, sig.params[s.length][0] if s.length is not None else None) for s in frame.slots]
+        loads = [s.load_action(frame, sig.params) for s in frame.slots]
         contents = lambda m: tup([f'A2LEval.peek {m} ({load})' for load in loads])
         before = ''.join(f'let {s.name} := c{k}; ' for k, s in enumerate(frame.slots))
         # The model holds a NaN stored in memory with its bits undefined: the contents are varied like the result.
         after = ''.join(f'let {s.name} := {s.place.vary(emit, f"c{k}")}; ' for k, s in enumerate(frame.slots)) + \
             ''.join(f"let {s.name}' := {s.place.vary(emit, f'f{k}')}; " for k, s in enumerate(frame.slots))
         nans = any(s.place.child.floats() for s in frame.slots)
-        if given is not None:
+        if given is not None and frame.nested:
+            lets += ('      let some (given, gbufs, gptrs, _) := A2LEval.outcome l | throw (IO.userError "malformed row")\n'
+                     '      let some mg := A2LEval.patch (A2LEval.withBufs m0 A2LEval.G gbufs) (ps.zip gptrs)\n'
+                     '        | throw (IO.userError "cannot store the native places")\n')
+            run = 'some (given.map fun v => (v, mg))'
+        elif given is not None:
             lets += '      let some (given, gbufs, _) := A2LEval.outcome l | throw (IO.userError "malformed row")\n'
             run = 'some (given.map fun v => (v, A2LEval.withBufs m0 A2LEval.G gbufs))'
         else:
@@ -1499,20 +1665,24 @@ def A2LEval.bufs : Nat → List Nat → Option (Zig.MemM Unit × List Nat)
     let (b, l) ← A2LEval.bufs k l
     pure (a *> b, l)
 
-def A2LEval.obsMem (r : {result}) (m : Zig.Mem) (n : Nat) : String :=
+def A2LEval.obsMem (r : {result}) (m : Zig.Mem) (n : Nat){ps_binder} : String :=
   match r with
-  | .ok v => "{{\\"ok\\":" ++ {render} v ++ ",\\"bufs\\":[" ++ A2LEval.bufsStr m A2LEval.G n ++ "]}}"
+  | .ok v => "{{\\"ok\\":" ++ {render} v ++ ",\\"bufs\\":[" ++ A2LEval.bufsStr m A2LEval.G n ++ "]"{ps_render} ++ "}}"
   | .error e => "{{\\"fail\\":\\"" ++ reprStr e ++ "\\"}}"
 '''
         if given is not None:
+            # A recorded native outcome: its value, the bytes of its buffers and (`nested`) where the places stored in
+            # them point, `[buffer, offset]` per pointer word.
+            ptrs_t, ptrs_dec, ptrs_v, ptrs_e = ((' × List (Nat × Nat)', '    let np :: l := l | none\n    let (ts, l) ← A2LEval.positions np l\n', ', ts', ', []')
+                                                if frame.nested else ('', '', '', ''))
             recorded += f'''
-def A2LEval.outcome : List Nat → Option (({result}) × List (List Nat) × List Nat)
+def A2LEval.outcome : List Nat → Option (({result}) × List (List Nat){ptrs_t} × List Nat)
   | 0 :: l => do
     let (v, l) ← {sig.ret.decoder(emit)} l
     let nb :: l := l | none
     let (bs, l) ← A2LEval.bufsDec nb l
-    pure (.ok v, bs, l)
-  | k :: l => ({errors}[k - 1]?).map fun e => (.error e, [], l)
+{ptrs_dec}    pure (.ok v, bs{ptrs_v}, l)
+  | k :: l => ({errors}[k - 1]?).map fun e => (.error e, []{ptrs_e}, l)
   | [] => none
 '''
         body = f'''      let nb :: l := l | throw (IO.userError "malformed row")
@@ -1531,10 +1701,10 @@ def A2LEval.outcome : List Nat → Option (({result}) × List (List Nat) × List
           | some o =>
             let r : {result} := o.map (·.1)
             let m1 := match o with | .ok (_, m) => m | .error _ => m0
-            if {str(print_all).lower()} then IO.println s!"O\\t{{i}}\\t{{A2LEval.obsMem r m1 nb}}"
+            if {str(print_all).lower()} then IO.println s!"O\\t{{i}}\\t{{A2LEval.obsMem r m1 nb{ptrs}}}"
             match {contents('m1')} with
             | {tup([f'some f{k}' for k in range(len(loads))])} =>
-{decide('              ', after, 'A2LEval.obsMem r m1 nb', nans)}            | _ =>
+{decide('              ', after, 'A2LEval.obsMem r m1 nb' + ptrs, nans)}            | _ =>
               unspec := unspec + 1
               IO.println s!"U\\t{{i}}\\tcontents"
       | _ =>

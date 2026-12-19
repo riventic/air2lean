@@ -6,6 +6,8 @@ Subcommands (docs/perf-budgets.md):
   baseline  derive per-phase limits from a measurement into the budgets file
   gate      compare a measurement against the budgets; nonzero on a regression
             (--portable: any platform, translator and elaboration; --normalized: also proofs)
+  stale     static: the workloads whose AIR, reference translation or proof modules changed since
+            their baseline revision, and the rebaseline commands for them (--fail-on-stale)
   heartbeats check|record FILE… [--tree DIR]…|show
             the heartbeat budgets of proofs that raise `maxHeartbeats` (the budgets file's
             `heartbeats` section): `check` (static, preflight) that every raise of a gated file is
@@ -910,6 +912,62 @@ def heartbeats(args):
     return 0
 
 
+def workload_inputs(workload):
+    """Repository paths whose change since the baseline can change a workload's measurement."""
+    paths = list(workload.get("air", []))
+    if workload.get("reference_gen"):
+        paths.append(workload["reference_gen"])
+    paths += ["/".join(module.split(".")) + ".lean" for module in workload.get("proof_modules", [])]
+    return paths
+
+
+def stale_workloads(budgets, changed):
+    """{id: (revision, paths)} of budgeted workloads with inputs changed after their recorded revision.
+
+    `changed(revision, paths)` lists the paths among `paths` that differ between `revision` and HEAD.
+    """
+    result = {}
+    for workload in budgets["workloads"]:
+        recorded = (workload.get("budget") or {}).get("recorded") or {}
+        revision = recorded.get("revision")
+        if not revision:
+            continue
+        paths = changed(revision, workload_inputs(workload))
+        if paths:
+            result[workload["id"]] = (revision, paths)
+    return result
+
+
+def git_changed(revision, paths):
+    out = git("diff", "--name-only", revision, "HEAD", "--", *paths)
+    if out is None:
+        raise RuntimeError(f"cannot diff {revision}..HEAD (is the revision fetched?)")
+    return out.splitlines()
+
+
+def stale(args, budgets):
+    """Static (no measurement): the workloads whose inputs changed since their baseline, and the rebaseline commands."""
+    try:
+        found = stale_workloads(budgets, git_changed)
+    except RuntimeError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    for ident, (revision, paths) in found.items():
+        print(f"{ident}: {len(paths)} input file(s) changed since {revision[:9]}: {', '.join(paths[:3])}"
+              + (", ..." if len(paths) > 3 else ""))
+    print(f"{len(found)} of {len(budgets['workloads'])} workloads have changed inputs")
+    if found:
+        # The commands of docs/perf-budgets.md "Rebaseline procedure", for these workloads only.
+        flags = " ".join(f"--workload {ident}" for ident in found)
+        print("rebaseline on the reference host after the calibration check (docs/perf-budgets.md):")
+        print("  python3 scripts/build-guard.py --cwd \"$PWD\" --profile perf-budgets --phase proof --exclusive "
+              "--lock-wait 7200 --cache unspecified --timeout 14400 --rss-mib 12288 "
+              f"-- python3 scripts/perf-budgets.py record --per-module {flags} --out M.json")
+        print(f"  python3 scripts/perf-budgets.py baseline --measurement M.json {flags}")
+        print(f"  python3 scripts/perf-budgets.py gate --measurement M.json {flags}")
+    return 1 if found and args.fail_on_stale else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -953,6 +1011,9 @@ def main(argv=None):
     gat.add_argument("--json", type=Path, help="also write findings as JSON")
     val = sub.add_parser("validate", help="check the budgets file structure")
     val.add_argument("--budgets", type=Path, default=BUDGETS)
+    sta = sub.add_parser("stale", help="static: workloads whose inputs changed since their baseline revision")
+    sta.add_argument("--budgets", type=Path, default=BUDGETS)
+    sta.add_argument("--fail-on-stale", action="store_true")
     hb = sub.add_parser("heartbeats", help="heartbeat budgets of proofs that raise maxHeartbeats")
     hb.add_argument("--budgets", type=Path, default=BUDGETS)
     hb_sub = hb.add_subparsers(dest="action", required=True)
@@ -979,6 +1040,8 @@ def main(argv=None):
         pending = sum(workload.get("budget") is None for workload in budgets["workloads"])
         print(f"{len(budgets['workloads'])} workloads, {pending} pending; status {budgets['status']}")
         return 0
+    if args.command == "stale":
+        return stale(args, budgets)
     measurement = load_json(args.measurement)
     if args.command == "baseline":
         try:

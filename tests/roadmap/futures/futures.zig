@@ -50,10 +50,20 @@ pub fn awaitTwice(io: Io, x: u32) u32 {
     return a +% b;
 }
 
+// Join the older future first, while the newer one can still be pending.
+pub fn awaitPair(io: Io, x: u32, y: u32) u32 {
+    var first = io.async(square, .{x});
+    var second = io.async(square, .{y});
+    const a = first.await(io);
+    const b = second.await(io);
+    return a -% b;
+}
+
 comptime {
     _ = &awaitValue;
     _ = &awaitError;
     _ = &awaitOwned;
     _ = &cancelValue;
     _ = &awaitTwice;
+    _ = &awaitPair;
 }

@@ -9,8 +9,9 @@ matter: if no operand of a body names `x` (`freeBody`), the body runs the same i
 environments that agree off `x` (`execBody_off`), for every context, frame and memory. It is an
 equality of `Sem.execBody`.
 
-`freeBody` is decidable and conservative: a composite constant counts as naming `x`
-(`Sem.clearOf`).
+`freeBody` is decidable. Only an instruction reference names `x` (`freeVal`): `Sem.operand`
+evaluates every constant, a composite one included, without the environment. (`Sem.clearOf`,
+the register classification's test, stays conservative for composite constants.)
 -/
 
 namespace Air2Lean.Sem
@@ -19,8 +20,14 @@ open Zig
 
 /-! ## Bodies that do not name `x` -/
 
+/-- The operand `v` does not name the instruction `x`: it is no reference to `x`. Every constant
+reads no binding (`Sem.operand`). -/
+def freeVal (x : InstId) : Val → Bool
+  | .inst b => b != x
+  | _ => true
+
 /-- No operand that `op` evaluates names `x` (nested bodies and `switch_br` cases aside). -/
-def freeOp (x : InstId) (op : Op) : Bool := (opVals op).all (clearOf x)
+def freeOp (x : InstId) (op : Op) : Bool := (opVals op).all (freeVal x)
 
 mutual
 
@@ -49,7 +56,7 @@ decreasing_by
 def freeCases (x : InstId) : List SwitchCase → Bool
   | [] => true
   | sc :: more =>
-    sc.items.toList.all (clearOf x) && sc.ranges.toList.all (fun r => clearOf x r.1 && clearOf x r.2) &&
+    sc.items.toList.all (freeVal x) && sc.ranges.toList.all (fun r => freeVal x r.1 && freeVal x r.2) &&
       freeBody x sc.body.toList && freeCases x more
 termination_by l => (sizeOf l, 0)
 decreasing_by
@@ -98,39 +105,45 @@ section Off
 variable {x : InstId} {env env' : Env} (h : EnvOff x env env') (f : Func)
 include h
 
-theorem operand_off {v : Val} (hv : clearOf x v = true) : operand f env v = operand f env' v := by
+theorem operand_off {v : Val} (hv : freeVal x v = true) : operand f env v = operand f env' v := by
   cases v <;> first
     | rfl
-    | (simp only [clearOf, bne_iff_ne, ne_eq] at hv
+    | (simp only [freeVal, bne_iff_ne, ne_eq] at hv
        simp only [operand, h _ hv])
 
 omit f in
-theorem operandTy_off {v : Val} (hv : clearOf x v = true) : operandTy env v = operandTy env' v := by
+theorem operandTy_off {v : Val} (hv : freeVal x v = true) : operandTy env v = operandTy env' v := by
   cases v <;> first
     | rfl
-    | (simp only [clearOf, bne_iff_ne, ne_eq] at hv
+    | (simp only [freeVal, bne_iff_ne, ne_eq] at hv
        simp only [operandTy, h _ hv])
 
-theorem cellVal_off {v : Val} (hv : clearOf x v = true) : cellVal f env v = cellVal f env' v := by
+theorem cellVal_off {v : Val} (hv : freeVal x v = true) : cellVal f env v = cellVal f env' v := by
   cases v <;> first
     | rfl
     | simp only [cellVal, operand_off h f hv]
 
-theorem storeAs_off {v : Val} (hv : clearOf x v = true) (p : Zig.Ptr) (a : Nat) :
+theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) :
     storeAs f env p a v = storeAs f env' p a v := by
   cases v <;> first
     | rfl
     | simp only [storeAs, operand_off h f hv, operandTy_off h hv]
 
-theorem errUnionOperand_off {v : Val} (hv : clearOf x v = true) :
+theorem storeBitsAs_off {v : Val} (hv : freeVal x v = true) (d : PackedDict) (host a o : Nat)
+    (q : Zig.Ptr) : storeBitsAs f env d host a o q v = storeBitsAs f env' d host a o q v := by
+  cases v <;> first
+    | rfl
+    | simp only [storeBitsAs, operand_off h f hv]
+
+theorem errUnionOperand_off {v : Val} (hv : freeVal x v = true) :
     errUnionOperand f env v = errUnionOperand f env' v := by
   simp only [errUnionOperand, operand_off h f hv, operandTy_off h hv]
 
-theorem sliceOperand_off {v : Val} (hv : clearOf x v = true) :
+theorem sliceOperand_off {v : Val} (hv : freeVal x v = true) :
     sliceOperand f env v = sliceOperand f env' v := by
   simp only [sliceOperand, operand_off h f hv, operandTy_off h hv]
 
-theorem indexOperand_off {v : Val} (hv : clearOf x v = true) :
+theorem indexOperand_off {v : Val} (hv : freeVal x v = true) :
     indexOperand f env v = indexOperand f env' v := by
   simp only [indexOperand, operand_off h f hv]
 
@@ -141,24 +154,49 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
   cases op
   case store p v =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [evalMem, ptrOperand, fieldBaseOperand, operand_off h f hf.1, operandTy_off h hf.1,
+      storeAs_off h f hf.2, storeBitsAs_off h f hf.2]
+  case setUnionTag p tag =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, ptrOperand, operand_off h f hf.1, operandTy_off h hf.1, storeAs_off h f hf.2]
   case aggregateInit elems =>
     simp only [opVals] at hf
-    simp only [evalMem, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
+    simp only [evalMem, evalLanes, evalVec, laneOf?, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
       operand_off h f (List.all_eq_true.mp hf v hv)]
+  case memset d v =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [evalMem, itemsOperand, ptrOperand, sliceOperand, memsetAs, operand_off h f hf.1,
+      operandTy_off h hf.1, cellVal_off h f hf.2]
+  case shuffle a b mask =>
+    have hv := List.all_eq_true.mp hf
+    have ha := hv a (by simp [opVals])
+    have hm : ∀ xs ys, mask.toList.mapM (shuffleLane f env xs ys) =
+        mask.toList.mapM (shuffleLane f env' xs ys) := fun xs ys =>
+      mapM_agree _ _ _ fun l hl => by
+        cases l with
+        | value v =>
+          exact operand_off h f (hv v (laneVals_mem_opVals (List.mem_flatMap.2 ⟨_, hl, by simp [laneVals]⟩)))
+        | _ => rfl
+    cases b with
+    | none => simp only [evalMem, evalLanes, evalVec, laneOf?, vecOperand, operand_off h f ha, operandTy_off h ha, hm]
+    | some y =>
+      have hy := hv y (by simp [opVals])
+      simp only [evalMem, evalLanes, evalVec, laneOf?, vecOperand, operand_off h f ha, operandTy_off h ha,
+        operand_off h f hy, operandTy_off h hy, hm]
   all_goals
     try simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     first
       | rfl
-      | simp only [evalMem, evalPure, intBin, ptrOperand, sliceOperand, indexOperand, itemBase,
-          operand_off h f, operandTy_off h, hf]
+      | simp only [evalMem, evalPure, intBin, floatBin, floatUn, ptrOperand, fieldBaseOperand,
+          sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, laneOf?,
+          laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, operand_off h f, operandTy_off h, hf]
       | simp only [evalMem, evalPure]
 
 end Off
 
 theorem caseHit_off {x : InstId} {env env' : Env} (h : EnvOff x env env') (f : Func) (s : Bool)
-    {w : Nat} (xv : BitVec w) (sc : SwitchCase) (hi : sc.items.toList.all (clearOf x) = true)
-    (hr : sc.ranges.toList.all (fun r => clearOf x r.1 && clearOf x r.2) = true) :
+    {w : Nat} (xv : BitVec w) (sc : SwitchCase) (hi : sc.items.toList.all (freeVal x) = true)
+    (hr : sc.ranges.toList.all (fun r => freeVal x r.1 && freeVal x r.2) = true) :
     caseHit f env s xv sc = caseHit f env' s xv sc := by
   simp only [caseHit]
   congr 1
@@ -191,17 +229,17 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
       execLoop c id body env = execLoop c id body env')
   case case1 => intro env env' _ _; simp only [execBody]
   case case2 => intro i rest env ih env' h hf; simp only [execBody]; exact ih env' h hf
-  case case27 =>
+  case case28 =>
     intro s w xv el env ih env' h _ hel
     simp only [execSwitch]
     exact ih env' h hel
-  case case28 =>
+  case case29 =>
     intro s w xv sc more el env ihb ihm env' h hcs hel
     simp only [freeCases, Bool.and_eq_true] at hcs
     simp only [execSwitch, caseHit_off h c.func s xv sc hcs.1.1.1 hcs.1.1.2]
     refine bind_congr fun hit => ?_
     rw [ihb env' h hcs.1.2, ihm env' h hcs.2 hel]
-  case case29 =>
+  case case30 =>
     intro id body env ih env' h hf
     simp only [execLoop]
     rw [ih env' h hf]
@@ -243,7 +281,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
   case case7 =>
     intro i rest env t v hop env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have hv : clearOf x v = true := by
+    have hv : freeVal x v = true := by
       simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using
         freeInst_op (freeBody_cons hf).1
     simp only [execInst, operand_off h c.func hv]
@@ -254,7 +292,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
   case case9 =>
     intro i rest env v hop env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have hv : clearOf x v = true := by
+    have hv : freeVal x v = true := by
       simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using
         freeInst_op (freeBody_cons hf).1
     simp only [execInst, operand_off h c.func hv]
@@ -270,7 +308,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     intro i rest env cv th el hop iht ihe env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
-    have hv : clearOf x cv = true := by
+    have hv : freeVal x cv = true := by
       simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using freeInst_op hi
     unfold freeInst at hi
     simp only [Bool.and_eq_true] at hi
@@ -281,7 +319,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     intro i rest env v cs el hop ih env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
-    have hv : clearOf x v = true := by
+    have hv : freeVal x v = true := by
       have := freeInst_op hi
       simp only [freeOp, opVals, List.all_cons, Bool.and_eq_true] at this
       exact this.1
@@ -313,7 +351,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     intro i rest env p hop ih env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
-    have hp : clearOf x p = true := by
+    have hp : freeVal x p = true := by
       simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using freeInst_op hi
     simp only [execInst, operand_off h c.func hp, evalMem_off h c.func ⟨id, ty, .load p⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
@@ -321,7 +359,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     intro i rest env p v hop ih env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
-    have hpv : clearOf x p = true ∧ clearOf x v = true := by
+    have hpv : freeVal x p = true ∧ freeVal x v = true := by
       simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] using
         freeInst_op hi
     simp only [execInst, operand_off h c.func hpv.1, cellVal_off h c.func hpv.2,
@@ -335,7 +373,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     intro i rest env name nr sp args hop hn ih env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
-    have hargs : args.toList.all (clearOf x) = true := by
+    have hargs : args.toList.all (freeVal x) = true := by
       simpa only [freeOp, opVals] using freeInst_op hi
     have hm := mapM_agree (operand c.func env) (operand c.func env') args.toList fun a ha =>
       operand_off h c.func (List.all_eq_true.mp hargs a ha)
@@ -355,7 +393,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     intro i rest env v eb hop ihr ihe env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
-    have hv : clearOf x v = true := by
+    have hv : freeVal x v = true := by
       simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using freeInst_op hi
     unfold freeInst at hi
     simp only [Bool.and_eq_true] at hi
@@ -369,7 +407,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     intro i rest env k idx hop items hv ih env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
-    have hki : clearOf x (.inst k) = true ∧ clearOf x idx = true := by
+    have hki : freeVal x (.inst k) = true ∧ freeVal x idx = true := by
       simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] using
         freeInst_op hi
     simp only [execInst, hv, sliceOperand_off h c.func hki.1, indexOperand_off h c.func hki.2]
@@ -384,11 +422,21 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     simp only [execInst, hv, evalMem_off h c.func ⟨id, ty, .sliceElemVal (.inst k) idx⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
   case case26 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 ih env' h hf
+    intro i rest env p hop env' h hf
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hp : freeVal x p = true := by
+      simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true] using
+        freeInst_op (freeBody_cons hf).1
+    have hl (t : TyId) : evalMem c.func env ⟨id, t, .load p⟩ = evalMem c.func env' ⟨id, t, .load p⟩ :=
+      evalMem_off h c.func ⟨id, t, .load p⟩
+        (show freeOp x (.load p) = true from freeInst_op (freeBody_cons hf).1)
+    simp only [execInst, retLoadVal, operand_off h c.func hp, operandTy_off h hp, hl]
+  case case27 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 ih env' h hf
     obtain ⟨id, ty, op⟩ := i
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
-    rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18,
-      Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18,
+    rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19,
+      Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19,
       evalMem_off h c.func ⟨id, ty, op⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
 

@@ -28,9 +28,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Sync.Mailbox
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Handoff/IoCode.lean`).
-attribute [local irreducible] Proto.WP
-
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
   fun v _ m _ => v = .ok 34 ∧ joinedAll 0 m
@@ -63,11 +60,11 @@ theorem dispatch_spec (I : SemImpl Tgt) (hLc : K.c = I.c) (tgt : Tgt) (g : Gh)
     obtain ⟨rX, -, hU⟩ := id hi
     exact hU.shape.one (u := u) (by show (G u).2.ph.isProd = true; rw [hgu]; rfl)
   subst hu1
-  have hd : dispatch swOf I tgt = producer I cPtr := by unfold dispatch; rw [htgt]
+  have hd : dispatch swOf I tgt = producer I sPtr := by unfold dispatch; rw [htgt]
   rw [hd]
   refine WP.mono ?_ (producer_spec I hLc G _ d (Res.plain_of hp) hrc hdj
     (by rw [show gO (rsum rp rc) { ph := .pr 0 } = G 1 from hgu.symm, upd_same]
-        exact inv_cur 1 hi (by rw [hgu]; nofun)) rfl)
+        exact fitsL.inv_cur 1 hi (by rw [hgu]; nofun)) rfl)
   rintro _ G' m' _ ⟨-, hi'⟩
   exact qkid hi'
 
@@ -85,7 +82,7 @@ theorem main_spec (sw : Ptr → Tgt) (hsw : ∀ p, swOf (sw p) = some p) {Sm : T
   fsym [inv_of_box (K := K) (swOf := swOf), inv_spawn (K := K) (swOf := swOf), wp_waitM I hLc io,
     wp_loadA (K := K) (swOf := swOf), wp_loadB (K := K) (swOf := swOf),
     inv_joins (K := K) (swOf := swOf), wp_join (K := K) (swOf := swOf),
-    wp_free (K := K) (swOf := swOf), joinedAll_of_threads, empty_disj, hsw, hz, semBytes, hb]
+    StructLo.BlkOk.freeable, joinedAll_of_threads, empty_disj, hsw, hz, semBytes, hb]
 
 /-! ## The results, for every translation and every semaphore implementation -/
 

@@ -6,6 +6,8 @@ import ZigLean.Mem.ErrWidth
 import ZigLean.Mem.Alloc
 import ZigLean.Mem.Thread
 import ZigLean.Mem.Repr
+import ZigLean.Mem.ErrRepr
+import ZigLean.Mem.Tuple
 import ZigLean.Mem.AtomicPtr
 import ZigLean.Mem.Tls
 import ZigLean.Mem.Width

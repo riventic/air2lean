@@ -1,0 +1,96 @@
+import Air2Lean.CanonCertificate
+import Air2Lean.Air.Normalize
+
+/-!
+The report lines of a certificate (V02, docs/air-semantics.md §Canonicalization), through the
+certificate path (`normalizeTraced`, `CanonCertificate.reportLines`): each fired Canon rewrite is
+on the line of the relation that its pair is bound in (`CanonCertificate.boundRel`), whichever
+rewrite it is.
+
+* bound only up to `≼` (illegal behaviour admitted before): on `ub-refined-Canon`, not on
+  `trusted-Canon` and not off both lines. An item pointer folded with its `load` (`itemReads`)
+  and an unread item pointer of a plain pointer type (`dropDeadRuntimeLanePtrs`).
+* bound in nothing that says something about the run: on `trusted-Canon`. A placeholder that
+  `Sem` leaves stuck (`dropDeadAllocPlaceholders`, admitted by the drop obligation only as
+  stuck) and a runtime lane pointer of a bit-packed vector as Zig exports it (`host_size` the
+  vector's length: no plain pointer, so its formation is stuck inside the count).
+
+The killing check of the `cert` mutants of `mutations.py` (Q02). `lean --run` prints one
+`check ok <name>` or `check FAILED <name>` line per check and fails when any check failed.
+-/
+
+namespace CanonLines
+
+open Air2Lean Air2Lean.Raw
+
+/-- 0 `void`, 1 `noreturn`, 2 `u8`, 3 `*u8`, 4 `usize`, 5 `bool`, 6 `@Vector(4, bool)`,
+7 `*@Vector(4, bool)`, 8 its lane pointer as exported, 9 `[4]u8`, 10 `*[4]u8`, 11 the lane
+pointer without `host_size`. -/
+def types : Array Ty := #[
+  .void, .noreturn, .int false 8, .ptr "one" false 2, .int false 64, .bool, .vector 4 5,
+  .ptr "one" false 6, .ptr "one" false 5, .array 4 2 false, .ptr "one" false 9, .ptr "one" false 5]
+
+def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
+
+def layouts : Array Layout := #[
+  { size := some 0, align := some 1 }, {}, { size := some 1, align := some 1 }, ptrLayout,
+  { size := some 8, align := some 8 }, { size := some 1, align := some 1 },
+  { size := some 1, align := some 1 }, ptrLayout, { ptrLayout with runtimeLane := true, hostSize := 4 },
+  { size := some 4, align := some 1 }, ptrLayout, { ptrLayout with runtimeLane := true }]
+
+def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : RawInst :=
+  { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
+    target := none, param := none, callee := none, index := none, name := none, line := none,
+    order := none, rmwOp := none, successOrder := none, failureOrder := none, op := none,
+    mask := #[], asm := none, unsupported := false }
+
+def arg (id : InstId) (ty : TyId) (param : Nat) : RawInst := { inst id "arg" ty with param := some param }
+
+def fn (params : Array TyId) (ret : TyId) (body : Array RawInst) : RawFunc :=
+  { schema := 12, version? := some .v0_15_2,
+    profile := { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_15_2.toString },
+    name := "canon.f", params, ret, body, types, layouts, globals := #[] }
+
+/-- `p[i]` of `p: *[4]u8`: the item pointer and its `load`, folded into one item read. -/
+def item : RawFunc :=
+  fn #[10, 4] 2 #[arg 0 10 0, arg 1 4 1, inst 2 "ptr_elem_ptr" 3 #[.inst 0, .inst 1],
+    inst 3 "load" 2 #[.inst 2], inst 4 "ret" 1 #[.inst 3]]
+
+/-- Sema's placeholder of a comptime-resolved local (`bitcast` of 0 to `*u8`), unread. -/
+def placeholder : RawFunc :=
+  fn #[] 0 #[inst 0 "bitcast" 3 #[.int 4 0], inst 1 "ret" 1 #[.void]]
+
+/-- An unread runtime lane pointer of type `lane` into `*@Vector(4, bool)`. -/
+def lanePtr (lane : TyId) : RawFunc :=
+  fn #[7, 4] 0 #[arg 0 7 0, arg 1 4 1, inst 2 "ptr_elem_ptr" lane #[.inst 0, .inst 1],
+    inst 3 "ret" 1 #[.void]]
+
+/-- The rewrites that fired on `raw` (`renumber` aside) and its two report lines. -/
+def lines (raw : RawFunc) : Option (List String × List String × List String) :=
+  match normalizeTraced raw (track := true) with
+  | .ok (_, steps) =>
+    let (trusted, ub) := CanonCertificate.reportLines pure steps
+    let drop (a : Array String) := a.toList.filter (· != "renumber")
+    some (drop (steps.map (·.1)), drop trusted, drop ub)
+  | .error _ => none
+
+def checks : List (String × Bool) := [
+  ("lines.itemReads.ub", lines item == some (["itemReads"], [], ["itemReads"])),
+  ("lines.lanePtr.plain.ub",
+    lines (lanePtr 11) == some (["dropDeadRuntimeLanePtrs"], [], ["dropDeadRuntimeLanePtrs"])),
+  ("lines.placeholder.trusted",
+    lines placeholder == some (["dropDeadAllocPlaceholders"], ["dropDeadAllocPlaceholders"], [])),
+  ("lines.lanePtr.bits.trusted",
+    lines (lanePtr 8) == some (["dropDeadRuntimeLanePtrs"], ["dropDeadRuntimeLanePtrs"], []))]
+
+end CanonLines
+
+def main : IO Unit := do
+  let mut failed := 0
+  for (name, ok) in CanonLines.checks do
+    if ok then IO.println s!"check ok {name}"
+    else
+      failed := failed + 1
+      IO.println s!"check FAILED {name}"
+  IO.println s!"checks: {CanonLines.checks.length}, failed: {failed}"
+  if failed != 0 then throw (IO.userError s!"{failed} report line checks failed")

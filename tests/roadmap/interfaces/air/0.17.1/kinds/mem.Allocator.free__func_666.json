@@ -3,7 +3,11 @@
  "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "mem.Allocator.free__func_666",
@@ -44,7 +50,7 @@
   "module": "std",
   "decl_line": 468
  },
- "instance_key": "a2c4c1310d9439aaa679a57842168c921aef220a9d93f99059315909c6d56931",
+ "instance_key": "4e49f828ac1fb3331cb2f42d4d73e89e1e4b07e77e41dbd76ebe0fc71741b25e",
  "params": [
   0,
   1
@@ -114,7 +120,7 @@
     "ty": 6,
     "func": "mem.absorbSentinel__func_669",
     "module": "std",
-    "instance_key": "da87bd5769a82425574435223824ff16c2d36745bddc3711e15c10c104060242",
+    "instance_key": "c05d9e4f79b166cfae7b465795d48d91a47334e0b22301adc6697d0e21e976b5",
     "noreturn": false
    },
    "args": [
@@ -160,7 +166,7 @@
     },
     {
      "ty": 8,
-     "val": "2"
+     "val": "8"
     }
    ]
   },
@@ -410,7 +416,7 @@
    "args": [
     {
      "ty": 8,
-     "val": "16"
+     "val": "8"
     }
    ]
   },
@@ -677,7 +683,7 @@
    "size": "slice",
    "const": false,
    "child": 26,
-   "ptr_align": 16,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -724,7 +730,7 @@
    "size": "slice",
    "const": false,
    "child": 26,
-   "ptr_align": 16,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -735,14 +741,14 @@
   },
   {
    "k": "other",
-   "name": "fn ([:0]align(16) u16) []align(16) u16"
+   "name": "fn ([:-1]i48) []i48"
   },
   {
    "k": "ptr",
    "size": "many",
    "const": false,
    "child": 26,
-   "ptr_align": 16,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -978,10 +984,10 @@
   },
   {
    "k": "int",
-   "signed": false,
-   "bits": 16,
-   "abi_size": 2,
-   "abi_align": 2
+   "signed": true,
+   "bits": 48,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "int",

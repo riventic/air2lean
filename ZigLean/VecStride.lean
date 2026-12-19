@@ -7,16 +7,25 @@ The backends that do not bit-pack a vector's lanes (`ZigLean/Vec.lean`'s `Vec.pa
 LLVM backend's layout) keep each integer or float lane at its ABI stride, as the array `[n]T`
 does, and pad the vector to its alignment (Zig's `Type.abiSize`/`abiAlignment`):
 
-* `stage2_x86_64`: the alignment is 16 at the baseline CPU (`x86VecAlign`; 32 or 64 with AVX or
-  AVX-512, which `x86VecAlign` does not cover) and the size is the lanes' `n * @sizeOf(T)` bytes
-  rounded up to it (`x86VecSize`). A `bool` vector is bit-packed there too: `⌈n / 8⌉` bytes at a
-  power-of-two alignment up to 64 lanes (`x86BoolVecAlign`, `x86BoolVecSize`; the LLVM layout
-  `boolVecLayout`, `x86BoolVec_eq`), and 16-byte aligned above;
-* `stage2_c`: the array's size and alignment.
+* `stage2_x86_64`: the alignment is 16, or 32 above 16 bytes with AVX and 64 above 32 bytes with
+  AVX-512 (`x86VecAlign` at the CPU's `X86VecCpu`), and the size is the lanes' `n * @sizeOf(T)`
+  bytes rounded up to it (`x86VecSize`). A `bool` vector is bit-packed there too: `⌈n / 8⌉` bytes
+  at a power-of-two alignment up to 64 lanes (`x86BoolVecAlign`, `x86BoolVecSize`; the LLVM
+  layout `boolVecLayout` at every CPU, `x86BoolVec_eq`), 16-byte aligned above, 32 above 128
+  lanes with AVX (AVX2 in Zig 0.14.1) and 64 above 256 lanes with AVX-512;
+* `stage2_c`: the array's size and alignment (`arrayVecAlign`, `VecStride.array_size`), a `bool`
+  lane a byte of its own (`Enc Bool`; `Vec.arrayBoolEnc_lawful`).
 
 `Vec.stridedEnc n align` is that encoding for any lane encoding `Enc α` and any alignment: the
 image of the array of the lanes, then undefined padding bytes up to the alignment (`x86VecSize`
-is its size at `x86VecAlign` by definition).
+is its size at `x86VecAlign` by definition). `VecStride` names the two rules (`VecStride.align`,
+`VecStride.size`). The definitions are in `ZigLean/Vec.lean`, where
+`Emit.lean` finds them (`Vec.stridedEnc`, and `Vec.x86BoolEnc`, a `bool` vector's bit-packed
+image at `x86BoolVecSize`, `Vec.packedEncAt`); this file has the proofs.
+
+* `Vec.packedEncAt_lawful`, `Vec.x86BoolEnc_lawful`: a bit-packed vector reads back as stored at
+  every size that holds its bits, so a `bool` vector of the self-hosted backend at every lane
+  count;
 
 * `Vec.stridedEnc_size_encode`, `Vec.stridedEnc_decode_encode`, `Vec.stridedEnc_lawful`: a vector
   has an image of exactly its size, and reads back as stored whenever its lanes do
@@ -28,51 +37,89 @@ is its size at `x86VecAlign` by definition).
   `v.set i x`: it replaces lane `i` and no other byte (`Vec.set_lane_ne`).
 
 Evidence: `tests/roadmap/vector-layouts/probe_strided.zig` (the stock compilers of Zig
-0.14.1–0.17.1, `-fno-llvm`, x86_64-linux) against `ModelStrided.lean`
-(`docs/vector-proofs.md` §Element-stride layout). The translator does not use this encoding yet:
-`Check.lean`'s `modelLayout` rejects the vectors whose layout differs from the LLVM one.
+0.14.1–0.17.1, `-fno-llvm`, x86_64-linux, at the baseline CPU, `sandybridge`, `x86_64_v3` and
+`x86_64_v4`; with `-ofmt=c`, the C backend) against `ModelStrided.lean`
+(`docs/vector-proofs.md` §Element-stride layout). The translator uses these encodings for a
+profile of the self-hosted x86_64 backend and of the C backend on x86_64-linux in Debug and
+ReleaseSafe (`Dialect.stridedVectorLanes`): `tests/roadmap/vector-layouts/strided_mem.zig`,
+`c_mem.zig`.
 -/
 
 namespace Zig
 
 /-! ## Layout -/
 
-/-- The ABI alignment of `@Vector(n, T)` with the self-hosted x86_64 backend at the baseline
-CPU (no AVX), `T` an integer or float of ABI size `s`. -/
-def x86VecAlign (n s : Nat) : Nat := if n = 0 ∨ s = 0 then 1 else 16
-
-/-- The ABI size of `@Vector(n, T)` with the self-hosted x86_64 backend at the baseline CPU:
-the lanes at their ABI stride `s`, rounded up to the alignment. -/
-def x86VecSize (n s : Nat) : Nat := alignUp (n * s) (x86VecAlign n s)
-
-/-- The ABI alignment of `@Vector(n, bool)` with the self-hosted x86_64 backend at the baseline
-CPU (no AVX2). -/
-def x86BoolVecAlign (n : Nat) : Nat :=
-  if n = 0 then 1 else if n > 64 then 16 else ceilPow2 ((n + 7) / 8)
-
-/-- The ABI size of `@Vector(n, bool)` with the self-hosted x86_64 backend at the baseline CPU:
-one bit a lane. -/
-def x86BoolVecSize (n : Nat) : Nat := alignUp ((n + 7) / 8) (x86BoolVecAlign n)
-
 /-- Up to 64 lanes, a `bool` vector has the LLVM backend's size and alignment. -/
-theorem x86BoolVec_eq {n : Nat} (h0 : 0 < n) (h : n ≤ 64) :
-    x86BoolVecSize n = boolVecLayout n ∧ x86BoolVecAlign n = boolVecLayout n := by
+theorem x86BoolVec_eq (cpu : X86VecCpu) {n : Nat} (h0 : 0 < n) (h : n ≤ 64) :
+    x86BoolVecSize cpu n = boolVecLayout n ∧ x86BoolVecAlign cpu n = boolVecLayout n := by
+  have hcpu : x86BoolVecAlign cpu n = x86BoolVecAlign {} n := by
+    have h1 : ¬ 256 < n := by omega
+    have h2 : ¬ 128 < n := by omega
+    simp [x86BoolVecAlign, h1, h2]
   have key : ∀ k < 65, 0 < k →
-      x86BoolVecSize k = boolVecLayout k ∧ x86BoolVecAlign k = boolVecLayout k := by decide
+      x86BoolVecSize {} k = boolVecLayout k ∧ x86BoolVecAlign {} k = boolVecLayout k := by decide
+  simp only [x86BoolVecSize, hcpu]
   exact key n (by omega) h0
 
-/-! ## Encoding -/
+/-- The C backend's vector is the array `[n]T`: `n * @sizeOf(T)` bytes, whenever the lane's
+alignment divides its size (every Zig type's does), so no padding follows the lanes. -/
+theorem VecStride.array_size (n s a : Nat) (h : a ∣ s) : VecStride.array.size n s a = n * s := by
+  have hd : a ∣ n * s := Nat.dvd_trans h (Nat.dvd_mul_left s n)
+  simp only [VecStride.size, VecStride.align, arrayVecAlign]
+  split
+  · subst_vars
+    simp [alignUp]
+  · unfold alignUp
+    split
+    · rfl
+    · rename_i ha
+      obtain ⟨k, hk⟩ := hd
+      have ha' : 0 < a := Nat.pos_of_ne_zero ha
+      rw [hk, show a * k + a - 1 = a * k + (a - 1) by omega, Nat.mul_add_div ha',
+        Nat.div_eq_of_lt (by omega), Nat.add_zero, Nat.mul_comm]
 
-/-- A vector whose lanes sit at their ABI stride: the image of the array `[n]T` of its lanes
-(`Enc (Vector α n)`), then undefined padding bytes up to the alignment `align`: the size is
-`alignUp (n * Enc.size α) align`, so the lanes always fit. A decode reads the array. -/
-@[reducible] def Vec.stridedEnc {α : Type} [Enc α] (n align : Nat) : Enc (Vec α n) where
-  size := alignUp (n * Enc.size α) align
-  align := align
-  encode v := padTo (alignUp (n * Enc.size α) align) (Enc.encode v.lanes)
-  decode bs := do
-    let lanes ← (Enc.decode (bs.extract 0 (n * Enc.size α)) : Result (Vector α n))
-    pure ⟨lanes⟩
+/-- The LLVM layout is `Vec.packedEncAt` at `packedVecLayout`. -/
+theorem Vec.packedEnc_eq_packedEncAt {α : Type} (n w : Nat) (toBits : α → BitVec w)
+    (ofBits : BitVec w → α) :
+    Vec.packedEnc n w toBits ofBits =
+      Vec.packedEncAt n w (packedVecLayout n w) (packedVecLayout n w) toBits ofBits := rfl
+
+/-- The bit-packed encoding round-trips at every size that holds the lanes' bits, whenever a
+lane's bits do (`ofBits ∘ toBits = id`). -/
+theorem Vec.packedEncAt_lawful {α : Type} (n w size align : Nat) (toBits : α → BitVec w)
+    (ofBits : BitVec w → α) (h : ∀ x, ofBits (toBits x) = x) (hsize : (n * w + 7) / 8 ≤ size) :
+    @LawfulEnc (Vec α n) (Vec.packedEncAt n w size align toBits ofBits) := by
+  letI := Vec.packedEncAt n w size align toBits ofBits
+  refine ⟨fun v => ?_, fun v => ?_⟩
+  · simp [Enc.encode, Enc.size, padTo, intBytes]
+    omega
+  · have hb : (intBytes (v.packBits w toBits)).size = (n * w + 7) / 8 := by simp [intBytes]
+    have hx := intOfBytes_of_extract (v.packBits w toBits)
+      (bs := padTo size (intBytes (v.packBits w toBits)))
+      (by rw [← hb]; simp [padTo])
+    simp only [Enc.decode, Enc.encode, hx, bind, ExceptT.bind, pure, ExceptT.pure, ExceptT.mk,
+      ExceptT.bindCont, Option.bind_some]
+    congr
+    rcases v with ⟨lanes⟩
+    congr 1
+    apply Vector.ext
+    intro i hi
+    simp only [Vector.getElem_ofFn, Vec.packBits_toNat]
+    rw [laneOf_packLanes _ _ (by simpa using hi)]
+    simp [h]
+
+/-- A `bool` vector of the self-hosted x86_64 backend reads back as stored, at every lane count. -/
+theorem Vec.x86BoolEnc_lawful (n align : Nat) :
+    @LawfulEnc (Vec Bool n) (Vec.x86BoolEnc n align) :=
+  Vec.packedEncAt_lawful n 1 _ _ boolBit (· == 1#1) (fun b => by cases b <;> rfl) (by
+    simp only [Nat.mul_one]
+    exact le_alignUp _ _)
+
+/-- At the backend's alignment, the encoding has the backend's size. -/
+theorem Vec.x86BoolEnc_size (cpu : X86VecCpu) (n : Nat) :
+    (Vec.x86BoolEnc n (x86BoolVecAlign cpu n)).size = x86BoolVecSize cpu n := rfl
+
+/-! ## Encoding -/
 
 private theorem flatten_set {s : Nat} :
     ∀ (l : List (List Byte)) (i : Nat) (a : List Byte), (∀ b ∈ l, b.length = s) → i < l.length →
@@ -205,6 +252,12 @@ theorem Vec.stridedEnc_set (align : Nat) (v : Vec α n)
   omega
 
 end
+
+/-- A `bool` vector of the C backend (`VecStride.array`: a lane in a byte, `Enc Bool`) reads back
+as stored, at every lane count and alignment. -/
+theorem Vec.arrayBoolEnc_lawful (n align : Nat) :
+    @LawfulEnc (Vec Bool n) (@Vec.stridedEnc Bool _ n align) :=
+  Vec.stridedEnc_lawful n align
 
 /-- A float vector without a NaN lane reads back as stored, at either byte order (a NaN lane's
 bits are undefined in memory, `Float.detMask`). -/

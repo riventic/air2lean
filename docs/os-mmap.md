@@ -5,7 +5,7 @@ allocator and user-written allocators are translated from their Zig code and pro
 three OS calls. Only these calls get a trusted model, premise
 [OSM-01](premises.md#osm-01):
 
-| Zig 0.16.0 and 0.17.1 (`lib/std/posix.zig`, reviewed per version: `Air2Lean/StdModels.lean` `posixZig`, [std-models.md](std-models.md#zig-0171-audit)) | Model (`ZigLean/Os/Mmap.lean`) |
+| Zig 0.14.1, 0.15.2, 0.16.0 and 0.17.1 (`lib/std/posix.zig`, reviewed per version in `Air2Lean/StdModels.lean` `posixZig`, [std-models.md](std-models.md#zig-0171-audit)) | Model (`ZigLean/Os/Mmap.lean`) |
 |---|---|
 | `mmap(ptr: ?[*]align(page_size_min) u8, length: usize, prot: PROT, flags: MAP, fd: fd_t, offset: u64) MMapError![]align(page_size_min) u8` | `Zig.Os.mmap (target : Os.Target) (hint : Option Ptr) (len : BitVec 64) (prot flags : BitVec 32) (fd : BitVec 32) (offset : BitVec 64) : MemM (Except ErrName Slice)` |
 | `munmap(memory: []align(page_size_min) const u8) void` | `Zig.Os.munmap (target : Os.Target) (memory : Slice) : MemM Unit` |
@@ -13,9 +13,18 @@ three OS calls. Only these calls get a trusted model, premise
 
 Under `--allocator-model translated` ([allocator-model.md](allocator-model.md)) the translator
 emits these calls for `std.posix.mmap`/`munmap`/`mremap`. `PROT`, `MAP` and `MREMAP` are
-`packed struct(u32)`s; the model takes their bits (`Zig.Packed.toBits`). `fd_t` is `i32`.
+`packed struct(u32)`s whose bits the model takes via `Zig.Packed.toBits`. Before Zig 0.16.0
+the `prot` argument is already a `u32` and the translator passes it directly. `fd_t` is `i32`.
 `mremap` returns a slice (`[0..new_len]`), not a many-pointer. The only error the model
 returns is `error.OutOfMemory`; the translator checks that each call site's error set admits it.
+
+**Older Linux allocator limit.** Zig 0.14.1 and 0.15.2 pass unrounded lengths to
+`mremap`. A shrink from 8192 to 4095 bytes truncates the model's block to 4095 bytes.
+The next resize to 4096 bytes returns the same pointer without making a system call,
+because both sizes use one page. Access to offset 4095 is then `.illegal` in the
+model even though Linux still maps that byte. The translated Linux page allocator
+therefore has no full allocator proof on those two versions (ledger #page-unrounded-remap).
+The OS call signature qualification does not extend the allocator guarantee.
 
 ## Targets
 
@@ -113,6 +122,13 @@ are `.unspecified`, as is any call on macOS.
   history, as a new mapping's do, so an access from before an earlier unmap of those pages (by
   any thread) races with no access to the new ones.
 
+### Unrounded shrink on older Linux clients
+
+The [page-tail counterexample](architecture-audit/2026-12-19-page-tail.md) explains why
+the current model cannot establish the older Linux page allocator's same-page growth.
+After a shrink to 4095 bytes, the model also lets another block use the last byte
+of the page. A proof of renewed access must account for both effects.
+
 ## Rules (`ZigLean/Sep/Full/Mmap.lean`, proof-only)
 
 The full-state rules of the calls, with block extents (`docs/sep-full-state.md` §Block extents),
@@ -166,7 +182,7 @@ old bytes framed and relabelled to the new size (`EUpd.relabel`). No rule lifts 
 
 `BlockKind` has the new kind `.mapped lo`; `Mem.access` and `Mem.heap` exclude offsets below
 `BlockKind.mappedLo`, which is 0 for every other kind. Lemmas that build a permission or an
-access from a block's offset 0 (`access_of`, `Mem.heap_split`, `alloc_run`, `Triple.alloc`)
+access from a block's offset 0 (`access_of`, `Mem.heap_split`, `alloc_run`)
 take the fact `blk.kind.mappedLo = 0` (or `≤ off`), discharged
 automatically for every non-mapped kind. The lock and word invariants of `ZigLean/Conc`
 (`Lock.Inv.blk`, `Word.Ok.blk`) state it for their block.

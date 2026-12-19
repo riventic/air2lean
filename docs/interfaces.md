@@ -93,7 +93,13 @@ The proof side belongs to the full-state framework (on main since the arena land
   `tests/roadmap/interfaces/Interfaces/SentinelSpec.lean` (M04: a `[:0]u8` through
   `allocSentinel`, `realloc` and `free`), `Interfaces/WideSpec.lean` (the same for a `[:0]T`
   of a wider item type) and `Interfaces/KindsSpec.lean` (a non-zero sentinel, an optional pointer
-  item, a float item, an over-aligned slice, and a sentinel copy) and `Interfaces/GrowSpec.lean`
+  item, a float item, an over-aligned slice, and a sentinel copy), `Interfaces/KindsIntSpec.lean`
+  (signed integers of 8 to 128 bits, `u128`, `bool` and an `enum(u8)` as items),
+  `Interfaces/KindsPadExtSpec.lean` and `Interfaces/KindsPadLooseSpec.lean` (integers with
+  padding bits, `u7`, `u24`, `i48`: one statement per padding encoding, the sentinel being the
+  version's bytes of it; Zig 0.17.1 stores the padding extended, older versions leave it
+  undefined, and both are checked against native runs) and
+  `Interfaces/GrowSpec.lean`
   (`realloc`, `remap` and the in-place `resize` of the sentinel slice itself, Zig 0.17.1; all
   four entries are the environment's there) and `Interfaces/RawSpec.lean` (a client of
   `rawAlloc`, `rawResize`, `rawRemap`, `rawFree` and the in-place `resize`, whose premises are
@@ -128,6 +134,16 @@ The proof side belongs to the full-state framework (on main since the arena land
   `Interfaces/CallbacksSpec.lean` is E02's `callbacks.zig` with its callback type opened:
   `evaluate` for every callback from the `FnSpec` (`visitPre`/`visitPost`) of the function the
   call runs.
+* **An abstract data type behind an interface** (P04): a finite map that the caller passes as a
+  context pointer and two function pointers. Its contract is stated once in the library
+  (`ZigLean/Sep/Full/MapIface.lean`), for every key type, value type and implementation:
+  `mapGetPre`/`mapGetPost` and `mapPutPre`/`mapPutPost` over the implementation's
+  representation predicate `R : Ptr → (K → Option V) → FAssn`, a parameter, so a client proved
+  from it sees `R` only as an opaque assertion; `FnSpec.mapGet`/`FnSpec.mapPut` are its call
+  steps. `tests/roadmap/map-adt` has two implementations with different representations (a flag
+  per key, a word of present bits), each meeting the contract by its translated code, and two
+  clients (`swap`, `bump`) proved once and instantiated to both and to a map of the environment
+  (EXT-05), over the translations of all four Zig versions.
 * **A foreign function's arm** runs its registry model (`External.claim` of the footprint, then
   the model), whose evidence is a `MemM` contract (`External.Contract.Holds`).
   `FTriple.of_contract` reads that evidence as a sequential full-state triple, and
@@ -143,10 +159,10 @@ The list proofs are one text (`Proofs/Lists`) over the retained 0.17.1 translati
 `Proofs/Lists/Open.lean`. `tests/roadmap/interfaces/check.sh` builds the same text over the other
 versions' translations of `examples/lists` in check trees:
 
-| Zig | `Linked`, `Bounded` (no allocator) | `Alloc` (`push`, `freeAll`) | `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`) |
-|---|---|---|---|
-| 0.17.1, 0.16.0, 0.15.2 | build | build | build |
-| 0.14.1 | build | not claimed | not claimed |
+| Zig | `Linked`, `Bounded` (no allocator) | `Alloc` (`push`, `freeAll`) | `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`) | `Container` and `container-contracts/Clients.lean` (P04's `SeqImpl`, its two instances and two clients) |
+|---|---|---|---|---|
+| 0.17.1, 0.16.0, 0.15.2 | build | build | build | build |
+| 0.14.1 | build | not claimed | not claimed | not claimed (imports `Append`) |
 
 Zig 0.14.1 is not claimed for the allocator proofs, for two reasons found by building them
 (Lean 4.34.0, the tree of `check.sh`):

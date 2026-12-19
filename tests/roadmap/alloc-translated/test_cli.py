@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CLI regressions for `--allocator-model translated`, for a root-built translator.
 
-The retained compiler exports (air/0.16.0, air/0.17.1) are accepted only in
+The retained compiler exports (four versions for pages, two for the other fixtures) are accepted only in
 translated mode, and the OS boundary only for a Zig version with a reviewed posix.zig. Every
 admission is narrow: mutating one fact of an admitted program into the
 neighbouring unsupported case fails closed with a stable message. Never builds or invokes
@@ -78,6 +78,19 @@ def find(documents, prefix):
     return documents[names[0]]
 
 
+def mmap_integer(documents, signed=False):
+    """Keep the caller intact and give only mmap's protection constant an integer type."""
+    documents = json.loads(json.dumps(documents))
+    mapping = find(documents, "heap.PageAllocator.map.json")
+    call, = (i for i in walk(mapping["body"])
+             if i["tag"] == "call" and i["callee"].get("func") == "posix.mmap")
+    prot = call["args"][2]
+    assert prot["val"] == "3"
+    prot["ty"] = len(mapping["types"])
+    mapping["types"].append({"k": "int", "signed": signed, "bits": 32, "abi_size": 4, "abi_align": 4})
+    return documents
+
+
 def main(binary):
     page, fba = load("page-linux"), load("fba-linux")
     accept(binary, page, "page.")
@@ -89,13 +102,17 @@ def main(binary):
     accept(binary, load("fba-linux", "0.17.1"), "fba.")
     accept(binary, load("fba-macos", "0.17.1"), "fba.")
 
-    # The OS boundary `posix.mmap`/`munmap`/`mremap` is admitted only for a Zig version whose
-    # posix.zig is reviewed (Air2Lean/StdModels.lean `posixZig`: 0.16.0, 0.17.1). AIR claiming
-    # any other version fails closed and names the reviewed versions.
-    for version in ("0.15.2", "0.14.1"):
-        reject(binary, relabel(page, version),
-               f"posix.mmap qualified Zig 0.16.0, 0.17.1; no reviewed std source for Zig {version}",
-               "page.")
+    # Synthetic signature controls isolate the prot dialect change from PageAllocator's
+    # own implementation changes. Only the reviewed representation is accepted.
+    bad_prot = "model callee 'posix.mmap' has an incompatible hint/length/prot/flags signature"
+    for program in ("page-linux", "page-macos"):
+        for version in ("0.15.2", "0.14.1"):
+            packed = relabel(load(program), version)
+            reject(binary, packed, bad_prot, "page.")
+            reject(binary, mmap_integer(packed, signed=True), bad_prot, "page.")
+            accept(binary, load(program, version), "page.")
+        for version in ("0.16.0", "0.17.1"):
+            reject(binary, mmap_integer(load(program, version)), bad_prot, "page.")
 
     # Std mode (the default and the explicit flag) keeps the built-in allocator model: the
     # same AIR is rejected, never silently retranslated.

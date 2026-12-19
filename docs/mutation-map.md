@@ -119,10 +119,12 @@ Four more runners report kills of mutants that are not edits of a retained trans
   named theorems. `canon`: one mutant per Canon rewrite without a preservation theorem, which
   drops the condition that makes the rewrite meaning-preserving; `CanonRewrites.lean` holds a raw
   function per rewrite on which that condition decides the result.
-- `tests/roadmap/sc-order/mutations.py` (C10): mutants of `Sc.lean`'s oracle of the sequentially
-  consistent outcomes and of its observation check. A mutant is killed by a failing `#guard` that
-  includes the ORD-03 one, by a committed observation it rejects, or by a wrong observation
-  (`BAD_OBSERVATIONS`) that it accepts and the unmutated check rejects.
+- `tests/roadmap/sc-order/mutations.py` (C10): mutants of the SC floors of
+  `ZigLean/Mem/Thread.lean` (`MODEL_MUTANTS`: the mutated module's text is elaborated together
+  with `Sc.lean`), of `Sc.lean`'s two oracles (the sequentially consistent interleavings and the
+  axiomatic RC11 oracle) and of its observation check. A mutant is killed by a failing named
+  `#guard`, or by a wrong observation (`BAD_OBSERVATIONS`) that it accepts and the unmutated check
+  rejects.
 
 A research row has mutants only for code that exists. Where a row is a design without an
 implementation (C13, F02), or the mutants cover only part of it (C10, F03, V01, V02), the entry's
@@ -154,6 +156,7 @@ CHECK MUTANT_FILE NAME...` after a check that must reject the mutants, for examp
 
 ```sh
 AIR2LEAN_MUTATION_KILL_LOG=kills.log scripts/mutate.sh        # also per shard (heavy)
+AIR2LEAN_MUTATION_KILL_LOG=focused.log scripts/mutate.sh --only au  # one label and its controls, without shard settings
 python3 scripts/mutation-map.py kills record --log kills.log  # merge killed mutations into the ledger
 python3 scripts/mutation-map.py kills verify --log kills.log  # fail unless each was killed by the recorded regression
 ```

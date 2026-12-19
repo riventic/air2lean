@@ -399,3 +399,2427 @@ cpu generic+outline_atomics rmw u40 Min 7890abcdef 8987654321 7890abcdef 8987654
 cpu generic+outline_atomics rmw i40 Max 7890abcdef 8987654321 7890abcdef 8987654321
 cpu generic+outline_atomics rmw i40 Max 8987654321 7890abcdef 8987654321 7890abcdef
 cpu generic+outline_atomics same 308 of 313
+lower baseline cmpxchg u128 - acq_rel/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchg u128 - acq_rel/monotonic L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchg u128 - acquire/acquire L0: ldaxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower baseline cmpxchg u128 - acquire/monotonic L0: ldaxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower baseline cmpxchg u128 - monotonic/monotonic L0: ldxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower baseline cmpxchg u128 - release/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchg u128 - release/monotonic L0: ldxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchg u128 - seq_cst/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchg u128 - seq_cst/monotonic L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchg u128 - seq_cst/seq_cst L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchg u16 - acq_rel/acquire L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u16 - acq_rel/monotonic L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u16 - acquire/acquire L0: ldaxrh:w b.ne>L1 stxrh:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u16 - acquire/monotonic L0: ldaxrh:w b.ne>L1 stxrh:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u16 - monotonic/monotonic L0: ldxrh:w b.ne>L1 stxrh:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u16 - release/acquire L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u16 - release/monotonic L0: ldxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u16 - seq_cst/acquire L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u16 - seq_cst/monotonic L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u16 - seq_cst/seq_cst L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u24 - acq_rel/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u24 - acq_rel/monotonic L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u24 - acquire/acquire L0: ldaxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u24 - acquire/monotonic L0: ldaxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u24 - monotonic/monotonic L0: ldxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u24 - release/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u24 - release/monotonic L0: ldxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u24 - seq_cst/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u24 - seq_cst/monotonic L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u24 - seq_cst/seq_cst L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u32 - acq_rel/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u32 - acq_rel/monotonic L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u32 - acquire/acquire L0: ldaxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u32 - acquire/monotonic L0: ldaxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u32 - monotonic/monotonic L0: ldxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u32 - release/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u32 - release/monotonic L0: ldxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u32 - seq_cst/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u32 - seq_cst/monotonic L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u32 - seq_cst/seq_cst L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u40 - acq_rel/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u40 - acq_rel/monotonic L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u40 - acquire/acquire L0: ldaxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u40 - acquire/monotonic L0: ldaxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u40 - monotonic/monotonic L0: ldxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u40 - release/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u40 - release/monotonic L0: ldxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u40 - seq_cst/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u40 - seq_cst/monotonic L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u40 - seq_cst/seq_cst L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u64 - acq_rel/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u64 - acq_rel/monotonic L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u64 - acquire/acquire L0: ldaxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u64 - acquire/monotonic L0: ldaxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u64 - monotonic/monotonic L0: ldxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u64 - release/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u64 - release/monotonic L0: ldxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u64 - seq_cst/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u64 - seq_cst/monotonic L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u64 - seq_cst/seq_cst L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u8 - acq_rel/acquire L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u8 - acq_rel/monotonic L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u8 - acquire/acquire L0: ldaxrb:w b.ne>L1 stxrb:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u8 - acquire/monotonic L0: ldaxrb:w b.ne>L1 stxrb:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u8 - monotonic/monotonic L0: ldxrb:w b.ne>L1 stxrb:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u8 - release/acquire L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u8 - release/monotonic L0: ldxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u8 - seq_cst/acquire L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u8 - seq_cst/monotonic L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchg u8 - seq_cst/seq_cst L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower baseline cmpxchgweak u128 - acq_rel/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchgweak u128 - acq_rel/monotonic L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchgweak u128 - acquire/acquire L0: ldaxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower baseline cmpxchgweak u128 - acquire/monotonic L0: ldaxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower baseline cmpxchgweak u128 - monotonic/monotonic L0: ldxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower baseline cmpxchgweak u128 - release/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchgweak u128 - release/monotonic L0: ldxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchgweak u128 - seq_cst/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchgweak u128 - seq_cst/monotonic L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchgweak u128 - seq_cst/seq_cst L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower baseline cmpxchgweak u16 - acq_rel/acquire ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower baseline cmpxchgweak u16 - acq_rel/monotonic ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower baseline cmpxchgweak u16 - acquire/acquire ldaxrh:w b.ne>L0 stxrh:w ret L0: clrex ret
+lower baseline cmpxchgweak u16 - acquire/monotonic ldaxrh:w b.ne>L0 stxrh:w ret L0: clrex ret
+lower baseline cmpxchgweak u16 - monotonic/monotonic ldxrh:w b.ne>L0 stxrh:w ret L0: clrex ret
+lower baseline cmpxchgweak u16 - release/acquire ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower baseline cmpxchgweak u16 - release/monotonic ldxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower baseline cmpxchgweak u16 - seq_cst/acquire ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower baseline cmpxchgweak u16 - seq_cst/monotonic ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower baseline cmpxchgweak u16 - seq_cst/seq_cst ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower baseline cmpxchgweak u24 - acq_rel/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u24 - acq_rel/monotonic ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u24 - acquire/acquire ldaxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u24 - acquire/monotonic ldaxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u24 - monotonic/monotonic ldxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u24 - release/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u24 - release/monotonic ldxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u24 - seq_cst/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u24 - seq_cst/monotonic ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u24 - seq_cst/seq_cst ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u32 - acq_rel/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u32 - acq_rel/monotonic ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u32 - acquire/acquire ldaxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u32 - acquire/monotonic ldaxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u32 - monotonic/monotonic ldxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u32 - release/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u32 - release/monotonic ldxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u32 - seq_cst/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u32 - seq_cst/monotonic ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u32 - seq_cst/seq_cst ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower baseline cmpxchgweak u40 - acq_rel/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u40 - acq_rel/monotonic ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u40 - acquire/acquire ldaxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u40 - acquire/monotonic ldaxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u40 - monotonic/monotonic ldxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u40 - release/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u40 - release/monotonic ldxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u40 - seq_cst/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u40 - seq_cst/monotonic ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u40 - seq_cst/seq_cst ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u64 - acq_rel/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u64 - acq_rel/monotonic ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u64 - acquire/acquire ldaxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u64 - acquire/monotonic ldaxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u64 - monotonic/monotonic ldxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u64 - release/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u64 - release/monotonic ldxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u64 - seq_cst/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u64 - seq_cst/monotonic ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u64 - seq_cst/seq_cst ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower baseline cmpxchgweak u8 - acq_rel/acquire ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower baseline cmpxchgweak u8 - acq_rel/monotonic ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower baseline cmpxchgweak u8 - acquire/acquire ldaxrb:w b.ne>L0 stxrb:w ret L0: clrex ret
+lower baseline cmpxchgweak u8 - acquire/monotonic ldaxrb:w b.ne>L0 stxrb:w ret L0: clrex ret
+lower baseline cmpxchgweak u8 - monotonic/monotonic ldxrb:w b.ne>L0 stxrb:w ret L0: clrex ret
+lower baseline cmpxchgweak u8 - release/acquire ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower baseline cmpxchgweak u8 - release/monotonic ldxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower baseline cmpxchgweak u8 - seq_cst/acquire ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower baseline cmpxchgweak u8 - seq_cst/monotonic ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower baseline cmpxchgweak u8 - seq_cst/seq_cst ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower baseline load u128 - acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline load u128 - monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline load u128 - seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline load u128 - unordered L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline load u16 - acquire ldarh:w ret
+lower baseline load u16 - monotonic ldrh:w ret
+lower baseline load u16 - seq_cst ldarh:w ret
+lower baseline load u16 - unordered ldrh:w ret
+lower baseline load u24 - acquire ldar:w ret
+lower baseline load u24 - monotonic ldr:w ret
+lower baseline load u24 - seq_cst ldar:w ret
+lower baseline load u24 - unordered ldr:w ret
+lower baseline load u32 - acquire ldar:w ret
+lower baseline load u32 - monotonic ldr:w ret
+lower baseline load u32 - seq_cst ldar:w ret
+lower baseline load u32 - unordered ldr:w ret
+lower baseline load u40 - acquire ldar:x ret
+lower baseline load u40 - monotonic ldr:x ret
+lower baseline load u40 - seq_cst ldar:x ret
+lower baseline load u40 - unordered ldr:x ret
+lower baseline load u64 - acquire ldar:x ret
+lower baseline load u64 - monotonic ldr:x ret
+lower baseline load u64 - seq_cst ldar:x ret
+lower baseline load u64 - unordered ldr:x ret
+lower baseline load u8 - acquire ldarb:w ret
+lower baseline load u8 - monotonic ldrb:w ret
+lower baseline load u8 - seq_cst ldarb:w ret
+lower baseline load u8 - unordered ldrb:w ret
+lower baseline rmw i128 Max acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw i128 Max acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline rmw i128 Max monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline rmw i128 Max release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw i128 Max seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw i128 Min acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw i128 Min acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline rmw i128 Min monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline rmw i128 Min release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw i128 Min seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw i16 Max acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw i16 Max acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw i16 Max monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw i16 Max release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw i16 Max seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw i16 Min acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw i16 Min acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw i16 Min monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw i16 Min release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw i16 Min seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw i24 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i24 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw i24 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw i24 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i24 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i24 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i24 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw i24 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw i24 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i24 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i32 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i32 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw i32 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw i32 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i32 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i32 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i32 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw i32 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw i32 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i32 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw i40 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i40 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw i40 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw i40 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i40 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i40 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i40 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw i40 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw i40 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i40 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i64 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i64 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw i64 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw i64 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i64 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i64 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i64 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw i64 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw i64 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i64 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw i8 Max acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw i8 Max acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw i8 Max monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw i8 Max release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw i8 Max seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw i8 Min acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw i8 Min acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw i8 Min monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw i8 Min release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw i8 Min seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u128 Add acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Add acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Add monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Add release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Add seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 And acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 And acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 And monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 And release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 And seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Max acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Max acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Max monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Max release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Max seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Min acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Min acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Min monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Min release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Min seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Nand acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Nand acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Nand monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Nand release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Nand seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Or acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Or acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Or monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Or release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Or seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Sub acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Sub acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Sub monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Sub release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Sub seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Xchg acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Xchg acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Xchg monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Xchg release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Xchg seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Xor acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Xor acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Xor monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline rmw u128 Xor release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u128 Xor seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline rmw u16 Add acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Add acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Add monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Add release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Add seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 And acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 And acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 And monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 And release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 And seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Max acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Max acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Max monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Max release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Max seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Min acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Min acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Min monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Min release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Min seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Nand acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Nand acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Nand monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Nand release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Nand seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Or acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Or acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Or monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Or release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Or seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Sub acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Sub acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Sub monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Sub release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Sub seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Xchg acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Xchg acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Xchg monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Xchg release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Xchg seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Xor acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Xor acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Xor monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower baseline rmw u16 Xor release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u16 Xor seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower baseline rmw u24 Add acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Add acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Add monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Add release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Add seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 And acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 And acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 And monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 And release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 And seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Nand acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Nand acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Nand monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Nand release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Nand seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Or acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Or acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Or monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Or release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Or seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Sub acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Sub acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Sub monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Sub release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Sub seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Xchg acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Xchg acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Xchg monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Xchg release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Xchg seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Xor acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Xor acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Xor monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u24 Xor release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u24 Xor seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Add acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Add acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Add monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Add release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Add seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 And acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 And acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 And monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 And release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 And seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Nand acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Nand acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Nand monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Nand release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Nand seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Or acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Or acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Or monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Or release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Or seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Sub acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Sub acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Sub monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Sub release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Sub seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Xchg acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Xchg acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Xchg monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Xchg release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Xchg seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Xor acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Xor acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Xor monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower baseline rmw u32 Xor release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u32 Xor seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower baseline rmw u40 Add acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Add acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Add monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Add release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Add seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 And acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 And acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 And monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 And release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 And seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Nand acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Nand acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Nand monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Nand release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Nand seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Or acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Or acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Or monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Or release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Or seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Sub acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Sub acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Sub monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Sub release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Sub seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Xchg acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Xchg acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Xchg monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Xchg release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Xchg seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Xor acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Xor acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Xor monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u40 Xor release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u40 Xor seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Add acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Add acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Add monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Add release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Add seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 And acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 And acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 And monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 And release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 And seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Nand acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Nand acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Nand monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Nand release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Nand seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Or acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Or acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Or monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Or release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Or seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Sub acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Sub acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Sub monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Sub release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Sub seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Xchg acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Xchg acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Xchg monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Xchg release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Xchg seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Xor acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Xor acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Xor monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower baseline rmw u64 Xor release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u64 Xor seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower baseline rmw u8 Add acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Add acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Add monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Add release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Add seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 And acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 And acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 And monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 And release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 And seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Max acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Max acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Max monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Max release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Max seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Min acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Min acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Min monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Min release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Min seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Nand acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Nand acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Nand monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Nand release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Nand seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Or acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Or acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Or monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Or release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Or seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Sub acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Sub acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Sub monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Sub release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Sub seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Xchg acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Xchg acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Xchg monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Xchg release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Xchg seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Xor acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Xor acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Xor monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower baseline rmw u8 Xor release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower baseline rmw u8 Xor seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower baseline store u128 - monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline store u128 - release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower baseline store u128 - seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower baseline store u128 - unordered L0: ldxp:x stxp:x cbnz>L0 ret
+lower baseline store u16 - monotonic strh:w ret
+lower baseline store u16 - release stlrh:w ret
+lower baseline store u16 - seq_cst stlrh:w ret
+lower baseline store u16 - unordered strh:w ret
+lower baseline store u24 - monotonic str:w ret
+lower baseline store u24 - release stlr:w ret
+lower baseline store u24 - seq_cst stlr:w ret
+lower baseline store u24 - unordered str:w ret
+lower baseline store u32 - monotonic str:w ret
+lower baseline store u32 - release stlr:w ret
+lower baseline store u32 - seq_cst stlr:w ret
+lower baseline store u32 - unordered str:w ret
+lower baseline store u40 - monotonic str:x ret
+lower baseline store u40 - release stlr:x ret
+lower baseline store u40 - seq_cst stlr:x ret
+lower baseline store u40 - unordered str:x ret
+lower baseline store u64 - monotonic str:x ret
+lower baseline store u64 - release stlr:x ret
+lower baseline store u64 - seq_cst stlr:x ret
+lower baseline store u64 - unordered str:x ret
+lower baseline store u8 - monotonic strb:w ret
+lower baseline store u8 - release stlrb:w ret
+lower baseline store u8 - seq_cst stlrb:w ret
+lower baseline store u8 - unordered strb:w ret
+lower generic+fullfp16 cmpxchg u128 - acq_rel/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchg u128 - acq_rel/monotonic L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchg u128 - acquire/acquire L0: ldaxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchg u128 - acquire/monotonic L0: ldaxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchg u128 - monotonic/monotonic L0: ldxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchg u128 - release/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchg u128 - release/monotonic L0: ldxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchg u128 - seq_cst/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchg u128 - seq_cst/monotonic L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchg u128 - seq_cst/seq_cst L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchg u16 - acq_rel/acquire L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u16 - acq_rel/monotonic L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u16 - acquire/acquire L0: ldaxrh:w b.ne>L1 stxrh:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u16 - acquire/monotonic L0: ldaxrh:w b.ne>L1 stxrh:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u16 - monotonic/monotonic L0: ldxrh:w b.ne>L1 stxrh:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u16 - release/acquire L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u16 - release/monotonic L0: ldxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u16 - seq_cst/acquire L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u16 - seq_cst/monotonic L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u16 - seq_cst/seq_cst L0: ldaxrh:w b.ne>L1 stlxrh:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u24 - acq_rel/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u24 - acq_rel/monotonic L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u24 - acquire/acquire L0: ldaxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u24 - acquire/monotonic L0: ldaxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u24 - monotonic/monotonic L0: ldxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u24 - release/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u24 - release/monotonic L0: ldxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u24 - seq_cst/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u24 - seq_cst/monotonic L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u24 - seq_cst/seq_cst L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u32 - acq_rel/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u32 - acq_rel/monotonic L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u32 - acquire/acquire L0: ldaxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u32 - acquire/monotonic L0: ldaxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u32 - monotonic/monotonic L0: ldxr:w b.ne>L1 stxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u32 - release/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u32 - release/monotonic L0: ldxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u32 - seq_cst/acquire L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u32 - seq_cst/monotonic L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u32 - seq_cst/seq_cst L0: ldaxr:w b.ne>L1 stlxr:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u40 - acq_rel/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u40 - acq_rel/monotonic L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u40 - acquire/acquire L0: ldaxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u40 - acquire/monotonic L0: ldaxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u40 - monotonic/monotonic L0: ldxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u40 - release/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u40 - release/monotonic L0: ldxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u40 - seq_cst/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u40 - seq_cst/monotonic L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u40 - seq_cst/seq_cst L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u64 - acq_rel/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u64 - acq_rel/monotonic L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u64 - acquire/acquire L0: ldaxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u64 - acquire/monotonic L0: ldaxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u64 - monotonic/monotonic L0: ldxr:x b.ne>L1 stxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u64 - release/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u64 - release/monotonic L0: ldxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u64 - seq_cst/acquire L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u64 - seq_cst/monotonic L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u64 - seq_cst/seq_cst L0: ldaxr:x b.ne>L1 stlxr:x cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u8 - acq_rel/acquire L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u8 - acq_rel/monotonic L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u8 - acquire/acquire L0: ldaxrb:w b.ne>L1 stxrb:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u8 - acquire/monotonic L0: ldaxrb:w b.ne>L1 stxrb:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u8 - monotonic/monotonic L0: ldxrb:w b.ne>L1 stxrb:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u8 - release/acquire L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u8 - release/monotonic L0: ldxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u8 - seq_cst/acquire L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u8 - seq_cst/monotonic L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchg u8 - seq_cst/seq_cst L0: ldaxrb:w b.ne>L1 stlxrb:w cbnz>L0 ret L1: clrex ret
+lower generic+fullfp16 cmpxchgweak u128 - acq_rel/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchgweak u128 - acq_rel/monotonic L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchgweak u128 - acquire/acquire L0: ldaxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchgweak u128 - acquire/monotonic L0: ldaxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchgweak u128 - monotonic/monotonic L0: ldxp:x cbz>L1 stxp:x cbnz>L0 b>L2 L1: stxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchgweak u128 - release/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchgweak u128 - release/monotonic L0: ldxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchgweak u128 - seq_cst/acquire L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchgweak u128 - seq_cst/monotonic L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchgweak u128 - seq_cst/seq_cst L0: ldaxp:x cbz>L1 stlxp:x cbnz>L0 b>L2 L1: stlxp:x cbnz>L0 L2: ret
+lower generic+fullfp16 cmpxchgweak u16 - acq_rel/acquire ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u16 - acq_rel/monotonic ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u16 - acquire/acquire ldaxrh:w b.ne>L0 stxrh:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u16 - acquire/monotonic ldaxrh:w b.ne>L0 stxrh:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u16 - monotonic/monotonic ldxrh:w b.ne>L0 stxrh:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u16 - release/acquire ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u16 - release/monotonic ldxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u16 - seq_cst/acquire ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u16 - seq_cst/monotonic ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u16 - seq_cst/seq_cst ldaxrh:w b.ne>L0 stlxrh:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u24 - acq_rel/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u24 - acq_rel/monotonic ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u24 - acquire/acquire ldaxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u24 - acquire/monotonic ldaxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u24 - monotonic/monotonic ldxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u24 - release/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u24 - release/monotonic ldxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u24 - seq_cst/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u24 - seq_cst/monotonic ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u24 - seq_cst/seq_cst ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u32 - acq_rel/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u32 - acq_rel/monotonic ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u32 - acquire/acquire ldaxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u32 - acquire/monotonic ldaxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u32 - monotonic/monotonic ldxr:w b.ne>L0 stxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u32 - release/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u32 - release/monotonic ldxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u32 - seq_cst/acquire ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u32 - seq_cst/monotonic ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u32 - seq_cst/seq_cst ldaxr:w b.ne>L0 stlxr:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u40 - acq_rel/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u40 - acq_rel/monotonic ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u40 - acquire/acquire ldaxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u40 - acquire/monotonic ldaxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u40 - monotonic/monotonic ldxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u40 - release/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u40 - release/monotonic ldxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u40 - seq_cst/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u40 - seq_cst/monotonic ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u40 - seq_cst/seq_cst ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u64 - acq_rel/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u64 - acq_rel/monotonic ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u64 - acquire/acquire ldaxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u64 - acquire/monotonic ldaxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u64 - monotonic/monotonic ldxr:x b.ne>L0 stxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u64 - release/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u64 - release/monotonic ldxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u64 - seq_cst/acquire ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u64 - seq_cst/monotonic ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u64 - seq_cst/seq_cst ldaxr:x b.ne>L0 stlxr:x ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u8 - acq_rel/acquire ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u8 - acq_rel/monotonic ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u8 - acquire/acquire ldaxrb:w b.ne>L0 stxrb:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u8 - acquire/monotonic ldaxrb:w b.ne>L0 stxrb:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u8 - monotonic/monotonic ldxrb:w b.ne>L0 stxrb:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u8 - release/acquire ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u8 - release/monotonic ldxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u8 - seq_cst/acquire ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u8 - seq_cst/monotonic ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower generic+fullfp16 cmpxchgweak u8 - seq_cst/seq_cst ldaxrb:w b.ne>L0 stlxrb:w ret L0: clrex ret
+lower generic+fullfp16 load u128 - acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 load u128 - monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 load u128 - seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 load u128 - unordered L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 load u16 - acquire ldarh:w ret
+lower generic+fullfp16 load u16 - monotonic ldrh:w ret
+lower generic+fullfp16 load u16 - seq_cst ldarh:w ret
+lower generic+fullfp16 load u16 - unordered ldrh:w ret
+lower generic+fullfp16 load u24 - acquire ldar:w ret
+lower generic+fullfp16 load u24 - monotonic ldr:w ret
+lower generic+fullfp16 load u24 - seq_cst ldar:w ret
+lower generic+fullfp16 load u24 - unordered ldr:w ret
+lower generic+fullfp16 load u32 - acquire ldar:w ret
+lower generic+fullfp16 load u32 - monotonic ldr:w ret
+lower generic+fullfp16 load u32 - seq_cst ldar:w ret
+lower generic+fullfp16 load u32 - unordered ldr:w ret
+lower generic+fullfp16 load u40 - acquire ldar:x ret
+lower generic+fullfp16 load u40 - monotonic ldr:x ret
+lower generic+fullfp16 load u40 - seq_cst ldar:x ret
+lower generic+fullfp16 load u40 - unordered ldr:x ret
+lower generic+fullfp16 load u64 - acquire ldar:x ret
+lower generic+fullfp16 load u64 - monotonic ldr:x ret
+lower generic+fullfp16 load u64 - seq_cst ldar:x ret
+lower generic+fullfp16 load u64 - unordered ldr:x ret
+lower generic+fullfp16 load u8 - acquire ldarb:w ret
+lower generic+fullfp16 load u8 - monotonic ldrb:w ret
+lower generic+fullfp16 load u8 - seq_cst ldarb:w ret
+lower generic+fullfp16 load u8 - unordered ldrb:w ret
+lower generic+fullfp16 rmw i128 Max acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw i128 Max acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw i128 Max monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw i128 Max release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw i128 Max seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw i128 Min acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw i128 Min acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw i128 Min monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw i128 Min release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw i128 Min seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw i16 Max acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw i16 Max acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw i16 Max monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw i16 Max release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw i16 Max seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw i16 Min acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw i16 Min acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw i16 Min monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw i16 Min release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw i16 Min seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw i24 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i24 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i24 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i24 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i24 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i24 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i24 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i24 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i24 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i24 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i32 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i32 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i32 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i32 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i32 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i32 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i32 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i32 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i32 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i32 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw i40 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i40 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i40 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i40 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i40 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i40 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i40 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i40 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i40 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i40 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i64 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i64 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i64 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i64 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i64 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i64 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i64 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i64 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i64 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i64 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw i8 Max acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw i8 Max acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw i8 Max monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw i8 Max release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw i8 Max seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw i8 Min acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw i8 Min acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw i8 Min monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw i8 Min release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw i8 Min seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Add acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Add acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Add monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Add release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Add seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 And acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 And acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 And monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 And release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 And seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Max acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Max acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Max monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Max release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Max seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Min acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Min acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Min monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Min release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Min seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Nand acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Nand acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Nand monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Nand release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Nand seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Or acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Or acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Or monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Or release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Or seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Sub acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Sub acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Sub monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Sub release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Sub seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Xchg acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Xchg acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Xchg monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Xchg release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Xchg seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Xor acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Xor acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Xor monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Xor release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u128 Xor seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Add acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Add acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Add monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Add release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Add seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 And acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 And acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 And monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 And release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 And seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Max acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Max acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Max monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Max release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Max seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Min acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Min acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Min monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Min release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Min seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Nand acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Nand acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Nand monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Nand release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Nand seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Or acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Or acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Or monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Or release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Or seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Sub acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Sub acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Sub monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Sub release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Sub seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Xchg acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Xchg acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Xchg monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Xchg release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Xchg seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Xor acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Xor acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Xor monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Xor release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u16 Xor seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Add acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Add acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Add monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Add release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Add seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 And acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 And acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 And monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 And release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 And seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Nand acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Nand acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Nand monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Nand release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Nand seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Or acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Or acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Or monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Or release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Or seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Sub acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Sub acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Sub monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Sub release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Sub seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Xchg acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Xchg acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Xchg monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Xchg release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Xchg seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Xor acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Xor acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Xor monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Xor release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u24 Xor seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Add acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Add acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Add monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Add release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Add seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 And acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 And acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 And monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 And release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 And seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Nand acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Nand acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Nand monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Nand release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Nand seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Or acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Or acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Or monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Or release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Or seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Sub acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Sub acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Sub monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Sub release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Sub seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Xchg acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Xchg acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Xchg monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Xchg release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Xchg seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Xor acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Xor acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Xor monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Xor release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u32 Xor seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Add acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Add acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Add monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Add release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Add seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 And acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 And acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 And monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 And release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 And seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Nand acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Nand acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Nand monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Nand release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Nand seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Or acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Or acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Or monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Or release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Or seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Sub acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Sub acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Sub monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Sub release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Sub seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Xchg acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Xchg acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Xchg monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Xchg release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Xchg seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Xor acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Xor acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Xor monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Xor release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u40 Xor seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Add acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Add acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Add monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Add release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Add seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 And acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 And acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 And monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 And release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 And seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Nand acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Nand acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Nand monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Nand release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Nand seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Or acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Or acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Or monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Or release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Or seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Sub acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Sub acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Sub monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Sub release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Sub seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Xchg acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Xchg acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Xchg monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Xchg release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Xchg seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Xor acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Xor acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Xor monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Xor release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u64 Xor seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Add acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Add acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Add monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Add release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Add seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 And acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 And acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 And monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 And release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 And seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Max acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Max acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Max monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Max release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Max seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Min acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Min acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Min monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Min release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Min seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Nand acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Nand acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Nand monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Nand release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Nand seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Or acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Or acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Or monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Or release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Or seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Sub acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Sub acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Sub monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Sub release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Sub seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Xchg acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Xchg acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Xchg monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Xchg release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Xchg seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Xor acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Xor acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Xor monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Xor release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 rmw u8 Xor seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+fullfp16 store u128 - monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 store u128 - release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 store u128 - seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+fullfp16 store u128 - unordered L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+fullfp16 store u16 - monotonic strh:w ret
+lower generic+fullfp16 store u16 - release stlrh:w ret
+lower generic+fullfp16 store u16 - seq_cst stlrh:w ret
+lower generic+fullfp16 store u16 - unordered strh:w ret
+lower generic+fullfp16 store u24 - monotonic str:w ret
+lower generic+fullfp16 store u24 - release stlr:w ret
+lower generic+fullfp16 store u24 - seq_cst stlr:w ret
+lower generic+fullfp16 store u24 - unordered str:w ret
+lower generic+fullfp16 store u32 - monotonic str:w ret
+lower generic+fullfp16 store u32 - release stlr:w ret
+lower generic+fullfp16 store u32 - seq_cst stlr:w ret
+lower generic+fullfp16 store u32 - unordered str:w ret
+lower generic+fullfp16 store u40 - monotonic str:x ret
+lower generic+fullfp16 store u40 - release stlr:x ret
+lower generic+fullfp16 store u40 - seq_cst stlr:x ret
+lower generic+fullfp16 store u40 - unordered str:x ret
+lower generic+fullfp16 store u64 - monotonic str:x ret
+lower generic+fullfp16 store u64 - release stlr:x ret
+lower generic+fullfp16 store u64 - seq_cst stlr:x ret
+lower generic+fullfp16 store u64 - unordered str:x ret
+lower generic+fullfp16 store u8 - monotonic strb:w ret
+lower generic+fullfp16 store u8 - release stlrb:w ret
+lower generic+fullfp16 store u8 - seq_cst stlrb:w ret
+lower generic+fullfp16 store u8 - unordered strb:w ret
+lower generic+lse+rcpc cmpxchg u128 - acq_rel/acquire caspal:x ret
+lower generic+lse+rcpc cmpxchg u128 - acq_rel/monotonic caspal:x ret
+lower generic+lse+rcpc cmpxchg u128 - acquire/acquire caspa:x ret
+lower generic+lse+rcpc cmpxchg u128 - acquire/monotonic caspa:x ret
+lower generic+lse+rcpc cmpxchg u128 - monotonic/monotonic casp:x ret
+lower generic+lse+rcpc cmpxchg u128 - release/acquire caspal:x ret
+lower generic+lse+rcpc cmpxchg u128 - release/monotonic caspl:x ret
+lower generic+lse+rcpc cmpxchg u128 - seq_cst/acquire caspal:x ret
+lower generic+lse+rcpc cmpxchg u128 - seq_cst/monotonic caspal:x ret
+lower generic+lse+rcpc cmpxchg u128 - seq_cst/seq_cst caspal:x ret
+lower generic+lse+rcpc cmpxchg u16 - acq_rel/acquire casalh:w ret
+lower generic+lse+rcpc cmpxchg u16 - acq_rel/monotonic casalh:w ret
+lower generic+lse+rcpc cmpxchg u16 - acquire/acquire casah:w ret
+lower generic+lse+rcpc cmpxchg u16 - acquire/monotonic casah:w ret
+lower generic+lse+rcpc cmpxchg u16 - monotonic/monotonic cash:w ret
+lower generic+lse+rcpc cmpxchg u16 - release/acquire casalh:w ret
+lower generic+lse+rcpc cmpxchg u16 - release/monotonic caslh:w ret
+lower generic+lse+rcpc cmpxchg u16 - seq_cst/acquire casalh:w ret
+lower generic+lse+rcpc cmpxchg u16 - seq_cst/monotonic casalh:w ret
+lower generic+lse+rcpc cmpxchg u16 - seq_cst/seq_cst casalh:w ret
+lower generic+lse+rcpc cmpxchg u24 - acq_rel/acquire casal:w ret
+lower generic+lse+rcpc cmpxchg u24 - acq_rel/monotonic casal:w ret
+lower generic+lse+rcpc cmpxchg u24 - acquire/acquire casa:w ret
+lower generic+lse+rcpc cmpxchg u24 - acquire/monotonic casa:w ret
+lower generic+lse+rcpc cmpxchg u24 - monotonic/monotonic cas:w ret
+lower generic+lse+rcpc cmpxchg u24 - release/acquire casal:w ret
+lower generic+lse+rcpc cmpxchg u24 - release/monotonic casl:w ret
+lower generic+lse+rcpc cmpxchg u24 - seq_cst/acquire casal:w ret
+lower generic+lse+rcpc cmpxchg u24 - seq_cst/monotonic casal:w ret
+lower generic+lse+rcpc cmpxchg u24 - seq_cst/seq_cst casal:w ret
+lower generic+lse+rcpc cmpxchg u32 - acq_rel/acquire casal:w ret
+lower generic+lse+rcpc cmpxchg u32 - acq_rel/monotonic casal:w ret
+lower generic+lse+rcpc cmpxchg u32 - acquire/acquire casa:w ret
+lower generic+lse+rcpc cmpxchg u32 - acquire/monotonic casa:w ret
+lower generic+lse+rcpc cmpxchg u32 - monotonic/monotonic cas:w ret
+lower generic+lse+rcpc cmpxchg u32 - release/acquire casal:w ret
+lower generic+lse+rcpc cmpxchg u32 - release/monotonic casl:w ret
+lower generic+lse+rcpc cmpxchg u32 - seq_cst/acquire casal:w ret
+lower generic+lse+rcpc cmpxchg u32 - seq_cst/monotonic casal:w ret
+lower generic+lse+rcpc cmpxchg u32 - seq_cst/seq_cst casal:w ret
+lower generic+lse+rcpc cmpxchg u40 - acq_rel/acquire casal:x ret
+lower generic+lse+rcpc cmpxchg u40 - acq_rel/monotonic casal:x ret
+lower generic+lse+rcpc cmpxchg u40 - acquire/acquire casa:x ret
+lower generic+lse+rcpc cmpxchg u40 - acquire/monotonic casa:x ret
+lower generic+lse+rcpc cmpxchg u40 - monotonic/monotonic cas:x ret
+lower generic+lse+rcpc cmpxchg u40 - release/acquire casal:x ret
+lower generic+lse+rcpc cmpxchg u40 - release/monotonic casl:x ret
+lower generic+lse+rcpc cmpxchg u40 - seq_cst/acquire casal:x ret
+lower generic+lse+rcpc cmpxchg u40 - seq_cst/monotonic casal:x ret
+lower generic+lse+rcpc cmpxchg u40 - seq_cst/seq_cst casal:x ret
+lower generic+lse+rcpc cmpxchg u64 - acq_rel/acquire casal:x ret
+lower generic+lse+rcpc cmpxchg u64 - acq_rel/monotonic casal:x ret
+lower generic+lse+rcpc cmpxchg u64 - acquire/acquire casa:x ret
+lower generic+lse+rcpc cmpxchg u64 - acquire/monotonic casa:x ret
+lower generic+lse+rcpc cmpxchg u64 - monotonic/monotonic cas:x ret
+lower generic+lse+rcpc cmpxchg u64 - release/acquire casal:x ret
+lower generic+lse+rcpc cmpxchg u64 - release/monotonic casl:x ret
+lower generic+lse+rcpc cmpxchg u64 - seq_cst/acquire casal:x ret
+lower generic+lse+rcpc cmpxchg u64 - seq_cst/monotonic casal:x ret
+lower generic+lse+rcpc cmpxchg u64 - seq_cst/seq_cst casal:x ret
+lower generic+lse+rcpc cmpxchg u8 - acq_rel/acquire casalb:w ret
+lower generic+lse+rcpc cmpxchg u8 - acq_rel/monotonic casalb:w ret
+lower generic+lse+rcpc cmpxchg u8 - acquire/acquire casab:w ret
+lower generic+lse+rcpc cmpxchg u8 - acquire/monotonic casab:w ret
+lower generic+lse+rcpc cmpxchg u8 - monotonic/monotonic casb:w ret
+lower generic+lse+rcpc cmpxchg u8 - release/acquire casalb:w ret
+lower generic+lse+rcpc cmpxchg u8 - release/monotonic caslb:w ret
+lower generic+lse+rcpc cmpxchg u8 - seq_cst/acquire casalb:w ret
+lower generic+lse+rcpc cmpxchg u8 - seq_cst/monotonic casalb:w ret
+lower generic+lse+rcpc cmpxchg u8 - seq_cst/seq_cst casalb:w ret
+lower generic+lse+rcpc cmpxchgweak u128 - acq_rel/acquire caspal:x ret
+lower generic+lse+rcpc cmpxchgweak u128 - acq_rel/monotonic caspal:x ret
+lower generic+lse+rcpc cmpxchgweak u128 - acquire/acquire caspa:x ret
+lower generic+lse+rcpc cmpxchgweak u128 - acquire/monotonic caspa:x ret
+lower generic+lse+rcpc cmpxchgweak u128 - monotonic/monotonic casp:x ret
+lower generic+lse+rcpc cmpxchgweak u128 - release/acquire caspal:x ret
+lower generic+lse+rcpc cmpxchgweak u128 - release/monotonic caspl:x ret
+lower generic+lse+rcpc cmpxchgweak u128 - seq_cst/acquire caspal:x ret
+lower generic+lse+rcpc cmpxchgweak u128 - seq_cst/monotonic caspal:x ret
+lower generic+lse+rcpc cmpxchgweak u128 - seq_cst/seq_cst caspal:x ret
+lower generic+lse+rcpc cmpxchgweak u16 - acq_rel/acquire casalh:w ret
+lower generic+lse+rcpc cmpxchgweak u16 - acq_rel/monotonic casalh:w ret
+lower generic+lse+rcpc cmpxchgweak u16 - acquire/acquire casah:w ret
+lower generic+lse+rcpc cmpxchgweak u16 - acquire/monotonic casah:w ret
+lower generic+lse+rcpc cmpxchgweak u16 - monotonic/monotonic cash:w ret
+lower generic+lse+rcpc cmpxchgweak u16 - release/acquire casalh:w ret
+lower generic+lse+rcpc cmpxchgweak u16 - release/monotonic caslh:w ret
+lower generic+lse+rcpc cmpxchgweak u16 - seq_cst/acquire casalh:w ret
+lower generic+lse+rcpc cmpxchgweak u16 - seq_cst/monotonic casalh:w ret
+lower generic+lse+rcpc cmpxchgweak u16 - seq_cst/seq_cst casalh:w ret
+lower generic+lse+rcpc cmpxchgweak u24 - acq_rel/acquire casal:w ret
+lower generic+lse+rcpc cmpxchgweak u24 - acq_rel/monotonic casal:w ret
+lower generic+lse+rcpc cmpxchgweak u24 - acquire/acquire casa:w ret
+lower generic+lse+rcpc cmpxchgweak u24 - acquire/monotonic casa:w ret
+lower generic+lse+rcpc cmpxchgweak u24 - monotonic/monotonic cas:w ret
+lower generic+lse+rcpc cmpxchgweak u24 - release/acquire casal:w ret
+lower generic+lse+rcpc cmpxchgweak u24 - release/monotonic casl:w ret
+lower generic+lse+rcpc cmpxchgweak u24 - seq_cst/acquire casal:w ret
+lower generic+lse+rcpc cmpxchgweak u24 - seq_cst/monotonic casal:w ret
+lower generic+lse+rcpc cmpxchgweak u24 - seq_cst/seq_cst casal:w ret
+lower generic+lse+rcpc cmpxchgweak u32 - acq_rel/acquire casal:w ret
+lower generic+lse+rcpc cmpxchgweak u32 - acq_rel/monotonic casal:w ret
+lower generic+lse+rcpc cmpxchgweak u32 - acquire/acquire casa:w ret
+lower generic+lse+rcpc cmpxchgweak u32 - acquire/monotonic casa:w ret
+lower generic+lse+rcpc cmpxchgweak u32 - monotonic/monotonic cas:w ret
+lower generic+lse+rcpc cmpxchgweak u32 - release/acquire casal:w ret
+lower generic+lse+rcpc cmpxchgweak u32 - release/monotonic casl:w ret
+lower generic+lse+rcpc cmpxchgweak u32 - seq_cst/acquire casal:w ret
+lower generic+lse+rcpc cmpxchgweak u32 - seq_cst/monotonic casal:w ret
+lower generic+lse+rcpc cmpxchgweak u32 - seq_cst/seq_cst casal:w ret
+lower generic+lse+rcpc cmpxchgweak u40 - acq_rel/acquire casal:x ret
+lower generic+lse+rcpc cmpxchgweak u40 - acq_rel/monotonic casal:x ret
+lower generic+lse+rcpc cmpxchgweak u40 - acquire/acquire casa:x ret
+lower generic+lse+rcpc cmpxchgweak u40 - acquire/monotonic casa:x ret
+lower generic+lse+rcpc cmpxchgweak u40 - monotonic/monotonic cas:x ret
+lower generic+lse+rcpc cmpxchgweak u40 - release/acquire casal:x ret
+lower generic+lse+rcpc cmpxchgweak u40 - release/monotonic casl:x ret
+lower generic+lse+rcpc cmpxchgweak u40 - seq_cst/acquire casal:x ret
+lower generic+lse+rcpc cmpxchgweak u40 - seq_cst/monotonic casal:x ret
+lower generic+lse+rcpc cmpxchgweak u40 - seq_cst/seq_cst casal:x ret
+lower generic+lse+rcpc cmpxchgweak u64 - acq_rel/acquire casal:x ret
+lower generic+lse+rcpc cmpxchgweak u64 - acq_rel/monotonic casal:x ret
+lower generic+lse+rcpc cmpxchgweak u64 - acquire/acquire casa:x ret
+lower generic+lse+rcpc cmpxchgweak u64 - acquire/monotonic casa:x ret
+lower generic+lse+rcpc cmpxchgweak u64 - monotonic/monotonic cas:x ret
+lower generic+lse+rcpc cmpxchgweak u64 - release/acquire casal:x ret
+lower generic+lse+rcpc cmpxchgweak u64 - release/monotonic casl:x ret
+lower generic+lse+rcpc cmpxchgweak u64 - seq_cst/acquire casal:x ret
+lower generic+lse+rcpc cmpxchgweak u64 - seq_cst/monotonic casal:x ret
+lower generic+lse+rcpc cmpxchgweak u64 - seq_cst/seq_cst casal:x ret
+lower generic+lse+rcpc cmpxchgweak u8 - acq_rel/acquire casalb:w ret
+lower generic+lse+rcpc cmpxchgweak u8 - acq_rel/monotonic casalb:w ret
+lower generic+lse+rcpc cmpxchgweak u8 - acquire/acquire casab:w ret
+lower generic+lse+rcpc cmpxchgweak u8 - acquire/monotonic casab:w ret
+lower generic+lse+rcpc cmpxchgweak u8 - monotonic/monotonic casb:w ret
+lower generic+lse+rcpc cmpxchgweak u8 - release/acquire casalb:w ret
+lower generic+lse+rcpc cmpxchgweak u8 - release/monotonic caslb:w ret
+lower generic+lse+rcpc cmpxchgweak u8 - seq_cst/acquire casalb:w ret
+lower generic+lse+rcpc cmpxchgweak u8 - seq_cst/monotonic casalb:w ret
+lower generic+lse+rcpc cmpxchgweak u8 - seq_cst/seq_cst casalb:w ret
+lower generic+lse+rcpc load u128 - acquire caspa:x ret
+lower generic+lse+rcpc load u128 - monotonic casp:x ret
+lower generic+lse+rcpc load u128 - seq_cst caspal:x ret
+lower generic+lse+rcpc load u128 - unordered casp:x ret
+lower generic+lse+rcpc load u16 - acquire ldaprh:w ret
+lower generic+lse+rcpc load u16 - monotonic ldrh:w ret
+lower generic+lse+rcpc load u16 - seq_cst ldarh:w ret
+lower generic+lse+rcpc load u16 - unordered ldrh:w ret
+lower generic+lse+rcpc load u24 - acquire ldapr:w ret
+lower generic+lse+rcpc load u24 - monotonic ldr:w ret
+lower generic+lse+rcpc load u24 - seq_cst ldar:w ret
+lower generic+lse+rcpc load u24 - unordered ldr:w ret
+lower generic+lse+rcpc load u32 - acquire ldapr:w ret
+lower generic+lse+rcpc load u32 - monotonic ldr:w ret
+lower generic+lse+rcpc load u32 - seq_cst ldar:w ret
+lower generic+lse+rcpc load u32 - unordered ldr:w ret
+lower generic+lse+rcpc load u40 - acquire ldapr:x ret
+lower generic+lse+rcpc load u40 - monotonic ldr:x ret
+lower generic+lse+rcpc load u40 - seq_cst ldar:x ret
+lower generic+lse+rcpc load u40 - unordered ldr:x ret
+lower generic+lse+rcpc load u64 - acquire ldapr:x ret
+lower generic+lse+rcpc load u64 - monotonic ldr:x ret
+lower generic+lse+rcpc load u64 - seq_cst ldar:x ret
+lower generic+lse+rcpc load u64 - unordered ldr:x ret
+lower generic+lse+rcpc load u8 - acquire ldaprb:w ret
+lower generic+lse+rcpc load u8 - monotonic ldrb:w ret
+lower generic+lse+rcpc load u8 - seq_cst ldarb:w ret
+lower generic+lse+rcpc load u8 - unordered ldrb:w ret
+lower generic+lse+rcpc rmw i128 Max acq_rel ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw i128 Max acquire ldp:x L0: caspa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw i128 Max monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc rmw i128 Max release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw i128 Max seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw i128 Min acq_rel ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw i128 Min acquire ldp:x L0: caspa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw i128 Min monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc rmw i128 Min release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw i128 Min seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw i16 Max acq_rel ldsmaxalh:w ret
+lower generic+lse+rcpc rmw i16 Max acquire ldsmaxah:w ret
+lower generic+lse+rcpc rmw i16 Max monotonic ldsmaxh:w ret
+lower generic+lse+rcpc rmw i16 Max release ldsmaxlh:w ret
+lower generic+lse+rcpc rmw i16 Max seq_cst ldsmaxalh:w ret
+lower generic+lse+rcpc rmw i16 Min acq_rel ldsminalh:w ret
+lower generic+lse+rcpc rmw i16 Min acquire ldsminah:w ret
+lower generic+lse+rcpc rmw i16 Min monotonic ldsminh:w ret
+lower generic+lse+rcpc rmw i16 Min release ldsminlh:w ret
+lower generic+lse+rcpc rmw i16 Min seq_cst ldsminalh:w ret
+lower generic+lse+rcpc rmw i24 Max acq_rel ldsmaxal:w ret
+lower generic+lse+rcpc rmw i24 Max acquire ldsmaxa:w ret
+lower generic+lse+rcpc rmw i24 Max monotonic ldsmax:w ret
+lower generic+lse+rcpc rmw i24 Max release ldsmaxl:w ret
+lower generic+lse+rcpc rmw i24 Max seq_cst ldsmaxal:w ret
+lower generic+lse+rcpc rmw i24 Min acq_rel ldsminal:w ret
+lower generic+lse+rcpc rmw i24 Min acquire ldsmina:w ret
+lower generic+lse+rcpc rmw i24 Min monotonic ldsmin:w ret
+lower generic+lse+rcpc rmw i24 Min release ldsminl:w ret
+lower generic+lse+rcpc rmw i24 Min seq_cst ldsminal:w ret
+lower generic+lse+rcpc rmw i32 Max acq_rel ldsmaxal:w ret
+lower generic+lse+rcpc rmw i32 Max acquire ldsmaxa:w ret
+lower generic+lse+rcpc rmw i32 Max monotonic ldsmax:w ret
+lower generic+lse+rcpc rmw i32 Max release ldsmaxl:w ret
+lower generic+lse+rcpc rmw i32 Max seq_cst ldsmaxal:w ret
+lower generic+lse+rcpc rmw i32 Min acq_rel ldsminal:w ret
+lower generic+lse+rcpc rmw i32 Min acquire ldsmina:w ret
+lower generic+lse+rcpc rmw i32 Min monotonic ldsmin:w ret
+lower generic+lse+rcpc rmw i32 Min release ldsminl:w ret
+lower generic+lse+rcpc rmw i32 Min seq_cst ldsminal:w ret
+lower generic+lse+rcpc rmw i40 Max acq_rel ldsmaxal:x ret
+lower generic+lse+rcpc rmw i40 Max acquire ldsmaxa:x ret
+lower generic+lse+rcpc rmw i40 Max monotonic ldsmax:x ret
+lower generic+lse+rcpc rmw i40 Max release ldsmaxl:x ret
+lower generic+lse+rcpc rmw i40 Max seq_cst ldsmaxal:x ret
+lower generic+lse+rcpc rmw i40 Min acq_rel ldsminal:x ret
+lower generic+lse+rcpc rmw i40 Min acquire ldsmina:x ret
+lower generic+lse+rcpc rmw i40 Min monotonic ldsmin:x ret
+lower generic+lse+rcpc rmw i40 Min release ldsminl:x ret
+lower generic+lse+rcpc rmw i40 Min seq_cst ldsminal:x ret
+lower generic+lse+rcpc rmw i64 Max acq_rel ldsmaxal:x ret
+lower generic+lse+rcpc rmw i64 Max acquire ldsmaxa:x ret
+lower generic+lse+rcpc rmw i64 Max monotonic ldsmax:x ret
+lower generic+lse+rcpc rmw i64 Max release ldsmaxl:x ret
+lower generic+lse+rcpc rmw i64 Max seq_cst ldsmaxal:x ret
+lower generic+lse+rcpc rmw i64 Min acq_rel ldsminal:x ret
+lower generic+lse+rcpc rmw i64 Min acquire ldsmina:x ret
+lower generic+lse+rcpc rmw i64 Min monotonic ldsmin:x ret
+lower generic+lse+rcpc rmw i64 Min release ldsminl:x ret
+lower generic+lse+rcpc rmw i64 Min seq_cst ldsminal:x ret
+lower generic+lse+rcpc rmw i8 Max acq_rel ldsmaxalb:w ret
+lower generic+lse+rcpc rmw i8 Max acquire ldsmaxab:w ret
+lower generic+lse+rcpc rmw i8 Max monotonic ldsmaxb:w ret
+lower generic+lse+rcpc rmw i8 Max release ldsmaxlb:w ret
+lower generic+lse+rcpc rmw i8 Max seq_cst ldsmaxalb:w ret
+lower generic+lse+rcpc rmw i8 Min acq_rel ldsminalb:w ret
+lower generic+lse+rcpc rmw i8 Min acquire ldsminab:w ret
+lower generic+lse+rcpc rmw i8 Min monotonic ldsminb:w ret
+lower generic+lse+rcpc rmw i8 Min release ldsminlb:w ret
+lower generic+lse+rcpc rmw i8 Min seq_cst ldsminalb:w ret
+lower generic+lse+rcpc rmw u128 Add acq_rel ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Add acquire ldp:x L0: caspa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Add monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Add release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Add seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 And acq_rel ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 And acquire ldp:x L0: caspa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 And monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 And release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 And seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Max acq_rel ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Max acquire ldp:x L0: caspa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Max monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Max release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Max seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Min acq_rel ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Min acquire ldp:x L0: caspa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Min monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Min release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Min seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Nand acq_rel ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Nand acquire ldp:x L0: caspa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Nand monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Nand release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Nand seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Or acq_rel ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Or acquire ldp:x L0: caspa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Or monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Or release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Or seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Sub acq_rel ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Sub acquire ldp:x L0: caspa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Sub monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Sub release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Sub seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Xchg acq_rel ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Xchg acquire ldp:x L0: caspa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Xchg monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Xchg release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Xchg seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Xor acq_rel ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Xor acquire ldp:x L0: caspa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Xor monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Xor release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u128 Xor seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u16 Add acq_rel ldaddalh:w ret
+lower generic+lse+rcpc rmw u16 Add acquire ldaddah:w ret
+lower generic+lse+rcpc rmw u16 Add monotonic ldaddh:w ret
+lower generic+lse+rcpc rmw u16 Add release ldaddlh:w ret
+lower generic+lse+rcpc rmw u16 Add seq_cst ldaddalh:w ret
+lower generic+lse+rcpc rmw u16 And acq_rel ldclralh:w ret
+lower generic+lse+rcpc rmw u16 And acquire ldclrah:w ret
+lower generic+lse+rcpc rmw u16 And monotonic ldclrh:w ret
+lower generic+lse+rcpc rmw u16 And release ldclrlh:w ret
+lower generic+lse+rcpc rmw u16 And seq_cst ldclralh:w ret
+lower generic+lse+rcpc rmw u16 Max acq_rel ldumaxalh:w ret
+lower generic+lse+rcpc rmw u16 Max acquire ldumaxah:w ret
+lower generic+lse+rcpc rmw u16 Max monotonic ldumaxh:w ret
+lower generic+lse+rcpc rmw u16 Max release ldumaxlh:w ret
+lower generic+lse+rcpc rmw u16 Max seq_cst ldumaxalh:w ret
+lower generic+lse+rcpc rmw u16 Min acq_rel lduminalh:w ret
+lower generic+lse+rcpc rmw u16 Min acquire lduminah:w ret
+lower generic+lse+rcpc rmw u16 Min monotonic lduminh:w ret
+lower generic+lse+rcpc rmw u16 Min release lduminlh:w ret
+lower generic+lse+rcpc rmw u16 Min seq_cst lduminalh:w ret
+lower generic+lse+rcpc rmw u16 Nand acq_rel ldrh:w L0: casalh:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u16 Nand acquire ldrh:w L0: casah:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u16 Nand monotonic ldrh:w L0: cash:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u16 Nand release ldrh:w L0: caslh:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u16 Nand seq_cst ldrh:w L0: casalh:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u16 Or acq_rel ldsetalh:w ret
+lower generic+lse+rcpc rmw u16 Or acquire ldsetah:w ret
+lower generic+lse+rcpc rmw u16 Or monotonic ldseth:w ret
+lower generic+lse+rcpc rmw u16 Or release ldsetlh:w ret
+lower generic+lse+rcpc rmw u16 Or seq_cst ldsetalh:w ret
+lower generic+lse+rcpc rmw u16 Sub acq_rel ldaddalh:w ret
+lower generic+lse+rcpc rmw u16 Sub acquire ldaddah:w ret
+lower generic+lse+rcpc rmw u16 Sub monotonic ldaddh:w ret
+lower generic+lse+rcpc rmw u16 Sub release ldaddlh:w ret
+lower generic+lse+rcpc rmw u16 Sub seq_cst ldaddalh:w ret
+lower generic+lse+rcpc rmw u16 Xchg acq_rel swpalh:w ret
+lower generic+lse+rcpc rmw u16 Xchg acquire swpah:w ret
+lower generic+lse+rcpc rmw u16 Xchg monotonic swph:w ret
+lower generic+lse+rcpc rmw u16 Xchg release swplh:w ret
+lower generic+lse+rcpc rmw u16 Xchg seq_cst swpalh:w ret
+lower generic+lse+rcpc rmw u16 Xor acq_rel ldeoralh:w ret
+lower generic+lse+rcpc rmw u16 Xor acquire ldeorah:w ret
+lower generic+lse+rcpc rmw u16 Xor monotonic ldeorh:w ret
+lower generic+lse+rcpc rmw u16 Xor release ldeorlh:w ret
+lower generic+lse+rcpc rmw u16 Xor seq_cst ldeoralh:w ret
+lower generic+lse+rcpc rmw u24 Add acq_rel ldaddal:w ret
+lower generic+lse+rcpc rmw u24 Add acquire ldadda:w ret
+lower generic+lse+rcpc rmw u24 Add monotonic ldadd:w ret
+lower generic+lse+rcpc rmw u24 Add release ldaddl:w ret
+lower generic+lse+rcpc rmw u24 Add seq_cst ldaddal:w ret
+lower generic+lse+rcpc rmw u24 And acq_rel ldclral:w ret
+lower generic+lse+rcpc rmw u24 And acquire ldclra:w ret
+lower generic+lse+rcpc rmw u24 And monotonic ldclr:w ret
+lower generic+lse+rcpc rmw u24 And release ldclrl:w ret
+lower generic+lse+rcpc rmw u24 And seq_cst ldclral:w ret
+lower generic+lse+rcpc rmw u24 Max acq_rel ldumaxal:w ret
+lower generic+lse+rcpc rmw u24 Max acquire ldumaxa:w ret
+lower generic+lse+rcpc rmw u24 Max monotonic ldumax:w ret
+lower generic+lse+rcpc rmw u24 Max release ldumaxl:w ret
+lower generic+lse+rcpc rmw u24 Max seq_cst ldumaxal:w ret
+lower generic+lse+rcpc rmw u24 Min acq_rel lduminal:w ret
+lower generic+lse+rcpc rmw u24 Min acquire ldumina:w ret
+lower generic+lse+rcpc rmw u24 Min monotonic ldumin:w ret
+lower generic+lse+rcpc rmw u24 Min release lduminl:w ret
+lower generic+lse+rcpc rmw u24 Min seq_cst lduminal:w ret
+lower generic+lse+rcpc rmw u24 Nand acq_rel ldr:w L0: casal:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u24 Nand acquire ldr:w L0: casa:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u24 Nand monotonic ldr:w L0: cas:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u24 Nand release ldr:w L0: casl:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u24 Nand seq_cst ldr:w L0: casal:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u24 Or acq_rel ldsetal:w ret
+lower generic+lse+rcpc rmw u24 Or acquire ldseta:w ret
+lower generic+lse+rcpc rmw u24 Or monotonic ldset:w ret
+lower generic+lse+rcpc rmw u24 Or release ldsetl:w ret
+lower generic+lse+rcpc rmw u24 Or seq_cst ldsetal:w ret
+lower generic+lse+rcpc rmw u24 Sub acq_rel ldaddal:w ret
+lower generic+lse+rcpc rmw u24 Sub acquire ldadda:w ret
+lower generic+lse+rcpc rmw u24 Sub monotonic ldadd:w ret
+lower generic+lse+rcpc rmw u24 Sub release ldaddl:w ret
+lower generic+lse+rcpc rmw u24 Sub seq_cst ldaddal:w ret
+lower generic+lse+rcpc rmw u24 Xchg acq_rel swpal:w ret
+lower generic+lse+rcpc rmw u24 Xchg acquire swpa:w ret
+lower generic+lse+rcpc rmw u24 Xchg monotonic swp:w ret
+lower generic+lse+rcpc rmw u24 Xchg release swpl:w ret
+lower generic+lse+rcpc rmw u24 Xchg seq_cst swpal:w ret
+lower generic+lse+rcpc rmw u24 Xor acq_rel ldeoral:w ret
+lower generic+lse+rcpc rmw u24 Xor acquire ldeora:w ret
+lower generic+lse+rcpc rmw u24 Xor monotonic ldeor:w ret
+lower generic+lse+rcpc rmw u24 Xor release ldeorl:w ret
+lower generic+lse+rcpc rmw u24 Xor seq_cst ldeoral:w ret
+lower generic+lse+rcpc rmw u32 Add acq_rel ldaddal:w ret
+lower generic+lse+rcpc rmw u32 Add acquire ldadda:w ret
+lower generic+lse+rcpc rmw u32 Add monotonic ldadd:w ret
+lower generic+lse+rcpc rmw u32 Add release ldaddl:w ret
+lower generic+lse+rcpc rmw u32 Add seq_cst ldaddal:w ret
+lower generic+lse+rcpc rmw u32 And acq_rel ldclral:w ret
+lower generic+lse+rcpc rmw u32 And acquire ldclra:w ret
+lower generic+lse+rcpc rmw u32 And monotonic ldclr:w ret
+lower generic+lse+rcpc rmw u32 And release ldclrl:w ret
+lower generic+lse+rcpc rmw u32 And seq_cst ldclral:w ret
+lower generic+lse+rcpc rmw u32 Max acq_rel ldumaxal:w ret
+lower generic+lse+rcpc rmw u32 Max acquire ldumaxa:w ret
+lower generic+lse+rcpc rmw u32 Max monotonic ldumax:w ret
+lower generic+lse+rcpc rmw u32 Max release ldumaxl:w ret
+lower generic+lse+rcpc rmw u32 Max seq_cst ldumaxal:w ret
+lower generic+lse+rcpc rmw u32 Min acq_rel lduminal:w ret
+lower generic+lse+rcpc rmw u32 Min acquire ldumina:w ret
+lower generic+lse+rcpc rmw u32 Min monotonic ldumin:w ret
+lower generic+lse+rcpc rmw u32 Min release lduminl:w ret
+lower generic+lse+rcpc rmw u32 Min seq_cst lduminal:w ret
+lower generic+lse+rcpc rmw u32 Nand acq_rel ldr:w L0: casal:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u32 Nand acquire ldr:w L0: casa:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u32 Nand monotonic ldr:w L0: cas:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u32 Nand release ldr:w L0: casl:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u32 Nand seq_cst ldr:w L0: casal:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u32 Or acq_rel ldsetal:w ret
+lower generic+lse+rcpc rmw u32 Or acquire ldseta:w ret
+lower generic+lse+rcpc rmw u32 Or monotonic ldset:w ret
+lower generic+lse+rcpc rmw u32 Or release ldsetl:w ret
+lower generic+lse+rcpc rmw u32 Or seq_cst ldsetal:w ret
+lower generic+lse+rcpc rmw u32 Sub acq_rel ldaddal:w ret
+lower generic+lse+rcpc rmw u32 Sub acquire ldadda:w ret
+lower generic+lse+rcpc rmw u32 Sub monotonic ldadd:w ret
+lower generic+lse+rcpc rmw u32 Sub release ldaddl:w ret
+lower generic+lse+rcpc rmw u32 Sub seq_cst ldaddal:w ret
+lower generic+lse+rcpc rmw u32 Xchg acq_rel swpal:w ret
+lower generic+lse+rcpc rmw u32 Xchg acquire swpa:w ret
+lower generic+lse+rcpc rmw u32 Xchg monotonic swp:w ret
+lower generic+lse+rcpc rmw u32 Xchg release swpl:w ret
+lower generic+lse+rcpc rmw u32 Xchg seq_cst swpal:w ret
+lower generic+lse+rcpc rmw u32 Xor acq_rel ldeoral:w ret
+lower generic+lse+rcpc rmw u32 Xor acquire ldeora:w ret
+lower generic+lse+rcpc rmw u32 Xor monotonic ldeor:w ret
+lower generic+lse+rcpc rmw u32 Xor release ldeorl:w ret
+lower generic+lse+rcpc rmw u32 Xor seq_cst ldeoral:w ret
+lower generic+lse+rcpc rmw u40 Add acq_rel ldaddal:x ret
+lower generic+lse+rcpc rmw u40 Add acquire ldadda:x ret
+lower generic+lse+rcpc rmw u40 Add monotonic ldadd:x ret
+lower generic+lse+rcpc rmw u40 Add release ldaddl:x ret
+lower generic+lse+rcpc rmw u40 Add seq_cst ldaddal:x ret
+lower generic+lse+rcpc rmw u40 And acq_rel ldclral:x ret
+lower generic+lse+rcpc rmw u40 And acquire ldclra:x ret
+lower generic+lse+rcpc rmw u40 And monotonic ldclr:x ret
+lower generic+lse+rcpc rmw u40 And release ldclrl:x ret
+lower generic+lse+rcpc rmw u40 And seq_cst ldclral:x ret
+lower generic+lse+rcpc rmw u40 Max acq_rel ldumaxal:x ret
+lower generic+lse+rcpc rmw u40 Max acquire ldumaxa:x ret
+lower generic+lse+rcpc rmw u40 Max monotonic ldumax:x ret
+lower generic+lse+rcpc rmw u40 Max release ldumaxl:x ret
+lower generic+lse+rcpc rmw u40 Max seq_cst ldumaxal:x ret
+lower generic+lse+rcpc rmw u40 Min acq_rel lduminal:x ret
+lower generic+lse+rcpc rmw u40 Min acquire ldumina:x ret
+lower generic+lse+rcpc rmw u40 Min monotonic ldumin:x ret
+lower generic+lse+rcpc rmw u40 Min release lduminl:x ret
+lower generic+lse+rcpc rmw u40 Min seq_cst lduminal:x ret
+lower generic+lse+rcpc rmw u40 Nand acq_rel ldr:x L0: casal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u40 Nand acquire ldr:x L0: casa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u40 Nand monotonic ldr:x L0: cas:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u40 Nand release ldr:x L0: casl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u40 Nand seq_cst ldr:x L0: casal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u40 Or acq_rel ldsetal:x ret
+lower generic+lse+rcpc rmw u40 Or acquire ldseta:x ret
+lower generic+lse+rcpc rmw u40 Or monotonic ldset:x ret
+lower generic+lse+rcpc rmw u40 Or release ldsetl:x ret
+lower generic+lse+rcpc rmw u40 Or seq_cst ldsetal:x ret
+lower generic+lse+rcpc rmw u40 Sub acq_rel ldaddal:x ret
+lower generic+lse+rcpc rmw u40 Sub acquire ldadda:x ret
+lower generic+lse+rcpc rmw u40 Sub monotonic ldadd:x ret
+lower generic+lse+rcpc rmw u40 Sub release ldaddl:x ret
+lower generic+lse+rcpc rmw u40 Sub seq_cst ldaddal:x ret
+lower generic+lse+rcpc rmw u40 Xchg acq_rel swpal:x ret
+lower generic+lse+rcpc rmw u40 Xchg acquire swpa:x ret
+lower generic+lse+rcpc rmw u40 Xchg monotonic swp:x ret
+lower generic+lse+rcpc rmw u40 Xchg release swpl:x ret
+lower generic+lse+rcpc rmw u40 Xchg seq_cst swpal:x ret
+lower generic+lse+rcpc rmw u40 Xor acq_rel ldeoral:x ret
+lower generic+lse+rcpc rmw u40 Xor acquire ldeora:x ret
+lower generic+lse+rcpc rmw u40 Xor monotonic ldeor:x ret
+lower generic+lse+rcpc rmw u40 Xor release ldeorl:x ret
+lower generic+lse+rcpc rmw u40 Xor seq_cst ldeoral:x ret
+lower generic+lse+rcpc rmw u64 Add acq_rel ldaddal:x ret
+lower generic+lse+rcpc rmw u64 Add acquire ldadda:x ret
+lower generic+lse+rcpc rmw u64 Add monotonic ldadd:x ret
+lower generic+lse+rcpc rmw u64 Add release ldaddl:x ret
+lower generic+lse+rcpc rmw u64 Add seq_cst ldaddal:x ret
+lower generic+lse+rcpc rmw u64 And acq_rel ldclral:x ret
+lower generic+lse+rcpc rmw u64 And acquire ldclra:x ret
+lower generic+lse+rcpc rmw u64 And monotonic ldclr:x ret
+lower generic+lse+rcpc rmw u64 And release ldclrl:x ret
+lower generic+lse+rcpc rmw u64 And seq_cst ldclral:x ret
+lower generic+lse+rcpc rmw u64 Max acq_rel ldumaxal:x ret
+lower generic+lse+rcpc rmw u64 Max acquire ldumaxa:x ret
+lower generic+lse+rcpc rmw u64 Max monotonic ldumax:x ret
+lower generic+lse+rcpc rmw u64 Max release ldumaxl:x ret
+lower generic+lse+rcpc rmw u64 Max seq_cst ldumaxal:x ret
+lower generic+lse+rcpc rmw u64 Min acq_rel lduminal:x ret
+lower generic+lse+rcpc rmw u64 Min acquire ldumina:x ret
+lower generic+lse+rcpc rmw u64 Min monotonic ldumin:x ret
+lower generic+lse+rcpc rmw u64 Min release lduminl:x ret
+lower generic+lse+rcpc rmw u64 Min seq_cst lduminal:x ret
+lower generic+lse+rcpc rmw u64 Nand acq_rel ldr:x L0: casal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u64 Nand acquire ldr:x L0: casa:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u64 Nand monotonic ldr:x L0: cas:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u64 Nand release ldr:x L0: casl:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u64 Nand seq_cst ldr:x L0: casal:x b.ne>L0 ret
+lower generic+lse+rcpc rmw u64 Or acq_rel ldsetal:x ret
+lower generic+lse+rcpc rmw u64 Or acquire ldseta:x ret
+lower generic+lse+rcpc rmw u64 Or monotonic ldset:x ret
+lower generic+lse+rcpc rmw u64 Or release ldsetl:x ret
+lower generic+lse+rcpc rmw u64 Or seq_cst ldsetal:x ret
+lower generic+lse+rcpc rmw u64 Sub acq_rel ldaddal:x ret
+lower generic+lse+rcpc rmw u64 Sub acquire ldadda:x ret
+lower generic+lse+rcpc rmw u64 Sub monotonic ldadd:x ret
+lower generic+lse+rcpc rmw u64 Sub release ldaddl:x ret
+lower generic+lse+rcpc rmw u64 Sub seq_cst ldaddal:x ret
+lower generic+lse+rcpc rmw u64 Xchg acq_rel swpal:x ret
+lower generic+lse+rcpc rmw u64 Xchg acquire swpa:x ret
+lower generic+lse+rcpc rmw u64 Xchg monotonic swp:x ret
+lower generic+lse+rcpc rmw u64 Xchg release swpl:x ret
+lower generic+lse+rcpc rmw u64 Xchg seq_cst swpal:x ret
+lower generic+lse+rcpc rmw u64 Xor acq_rel ldeoral:x ret
+lower generic+lse+rcpc rmw u64 Xor acquire ldeora:x ret
+lower generic+lse+rcpc rmw u64 Xor monotonic ldeor:x ret
+lower generic+lse+rcpc rmw u64 Xor release ldeorl:x ret
+lower generic+lse+rcpc rmw u64 Xor seq_cst ldeoral:x ret
+lower generic+lse+rcpc rmw u8 Add acq_rel ldaddalb:w ret
+lower generic+lse+rcpc rmw u8 Add acquire ldaddab:w ret
+lower generic+lse+rcpc rmw u8 Add monotonic ldaddb:w ret
+lower generic+lse+rcpc rmw u8 Add release ldaddlb:w ret
+lower generic+lse+rcpc rmw u8 Add seq_cst ldaddalb:w ret
+lower generic+lse+rcpc rmw u8 And acq_rel ldclralb:w ret
+lower generic+lse+rcpc rmw u8 And acquire ldclrab:w ret
+lower generic+lse+rcpc rmw u8 And monotonic ldclrb:w ret
+lower generic+lse+rcpc rmw u8 And release ldclrlb:w ret
+lower generic+lse+rcpc rmw u8 And seq_cst ldclralb:w ret
+lower generic+lse+rcpc rmw u8 Max acq_rel ldumaxalb:w ret
+lower generic+lse+rcpc rmw u8 Max acquire ldumaxab:w ret
+lower generic+lse+rcpc rmw u8 Max monotonic ldumaxb:w ret
+lower generic+lse+rcpc rmw u8 Max release ldumaxlb:w ret
+lower generic+lse+rcpc rmw u8 Max seq_cst ldumaxalb:w ret
+lower generic+lse+rcpc rmw u8 Min acq_rel lduminalb:w ret
+lower generic+lse+rcpc rmw u8 Min acquire lduminab:w ret
+lower generic+lse+rcpc rmw u8 Min monotonic lduminb:w ret
+lower generic+lse+rcpc rmw u8 Min release lduminlb:w ret
+lower generic+lse+rcpc rmw u8 Min seq_cst lduminalb:w ret
+lower generic+lse+rcpc rmw u8 Nand acq_rel ldrb:w L0: casalb:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u8 Nand acquire ldrb:w L0: casab:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u8 Nand monotonic ldrb:w L0: casb:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u8 Nand release ldrb:w L0: caslb:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u8 Nand seq_cst ldrb:w L0: casalb:w b.ne>L0 ret
+lower generic+lse+rcpc rmw u8 Or acq_rel ldsetalb:w ret
+lower generic+lse+rcpc rmw u8 Or acquire ldsetab:w ret
+lower generic+lse+rcpc rmw u8 Or monotonic ldsetb:w ret
+lower generic+lse+rcpc rmw u8 Or release ldsetlb:w ret
+lower generic+lse+rcpc rmw u8 Or seq_cst ldsetalb:w ret
+lower generic+lse+rcpc rmw u8 Sub acq_rel ldaddalb:w ret
+lower generic+lse+rcpc rmw u8 Sub acquire ldaddab:w ret
+lower generic+lse+rcpc rmw u8 Sub monotonic ldaddb:w ret
+lower generic+lse+rcpc rmw u8 Sub release ldaddlb:w ret
+lower generic+lse+rcpc rmw u8 Sub seq_cst ldaddalb:w ret
+lower generic+lse+rcpc rmw u8 Xchg acq_rel swpalb:w ret
+lower generic+lse+rcpc rmw u8 Xchg acquire swpab:w ret
+lower generic+lse+rcpc rmw u8 Xchg monotonic swpb:w ret
+lower generic+lse+rcpc rmw u8 Xchg release swplb:w ret
+lower generic+lse+rcpc rmw u8 Xchg seq_cst swpalb:w ret
+lower generic+lse+rcpc rmw u8 Xor acq_rel ldeoralb:w ret
+lower generic+lse+rcpc rmw u8 Xor acquire ldeorab:w ret
+lower generic+lse+rcpc rmw u8 Xor monotonic ldeorb:w ret
+lower generic+lse+rcpc rmw u8 Xor release ldeorlb:w ret
+lower generic+lse+rcpc rmw u8 Xor seq_cst ldeoralb:w ret
+lower generic+lse+rcpc store u128 - monotonic ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc store u128 - release ldp:x L0: caspl:x b.ne>L0 ret
+lower generic+lse+rcpc store u128 - seq_cst ldp:x L0: caspal:x b.ne>L0 ret
+lower generic+lse+rcpc store u128 - unordered ldp:x L0: casp:x b.ne>L0 ret
+lower generic+lse+rcpc store u16 - monotonic strh:w ret
+lower generic+lse+rcpc store u16 - release stlrh:w ret
+lower generic+lse+rcpc store u16 - seq_cst stlrh:w ret
+lower generic+lse+rcpc store u16 - unordered strh:w ret
+lower generic+lse+rcpc store u24 - monotonic str:w ret
+lower generic+lse+rcpc store u24 - release stlr:w ret
+lower generic+lse+rcpc store u24 - seq_cst stlr:w ret
+lower generic+lse+rcpc store u24 - unordered str:w ret
+lower generic+lse+rcpc store u32 - monotonic str:w ret
+lower generic+lse+rcpc store u32 - release stlr:w ret
+lower generic+lse+rcpc store u32 - seq_cst stlr:w ret
+lower generic+lse+rcpc store u32 - unordered str:w ret
+lower generic+lse+rcpc store u40 - monotonic str:x ret
+lower generic+lse+rcpc store u40 - release stlr:x ret
+lower generic+lse+rcpc store u40 - seq_cst stlr:x ret
+lower generic+lse+rcpc store u40 - unordered str:x ret
+lower generic+lse+rcpc store u64 - monotonic str:x ret
+lower generic+lse+rcpc store u64 - release stlr:x ret
+lower generic+lse+rcpc store u64 - seq_cst stlr:x ret
+lower generic+lse+rcpc store u64 - unordered str:x ret
+lower generic+lse+rcpc store u8 - monotonic strb:w ret
+lower generic+lse+rcpc store u8 - release stlrb:w ret
+lower generic+lse+rcpc store u8 - seq_cst stlrb:w ret
+lower generic+lse+rcpc store u8 - unordered strb:w ret
+lower generic+outline_atomics cmpxchg u128 - acq_rel/acquire bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchg u128 - acq_rel/monotonic bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchg u128 - acquire/acquire bl>aarch64_cas16_acq ret
+lower generic+outline_atomics cmpxchg u128 - acquire/monotonic bl>aarch64_cas16_acq ret
+lower generic+outline_atomics cmpxchg u128 - monotonic/monotonic bl>aarch64_cas16_relax ret
+lower generic+outline_atomics cmpxchg u128 - release/acquire bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchg u128 - release/monotonic bl>aarch64_cas16_rel ret
+lower generic+outline_atomics cmpxchg u128 - seq_cst/acquire bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchg u128 - seq_cst/monotonic bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchg u128 - seq_cst/seq_cst bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchg u16 - acq_rel/acquire bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchg u16 - acq_rel/monotonic bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchg u16 - acquire/acquire bl>aarch64_cas2_acq ret
+lower generic+outline_atomics cmpxchg u16 - acquire/monotonic bl>aarch64_cas2_acq ret
+lower generic+outline_atomics cmpxchg u16 - monotonic/monotonic bl>aarch64_cas2_relax ret
+lower generic+outline_atomics cmpxchg u16 - release/acquire bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchg u16 - release/monotonic bl>aarch64_cas2_rel ret
+lower generic+outline_atomics cmpxchg u16 - seq_cst/acquire bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchg u16 - seq_cst/monotonic bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchg u16 - seq_cst/seq_cst bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchg u24 - acq_rel/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u24 - acq_rel/monotonic bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u24 - acquire/acquire bl>aarch64_cas4_acq ret
+lower generic+outline_atomics cmpxchg u24 - acquire/monotonic bl>aarch64_cas4_acq ret
+lower generic+outline_atomics cmpxchg u24 - monotonic/monotonic bl>aarch64_cas4_relax ret
+lower generic+outline_atomics cmpxchg u24 - release/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u24 - release/monotonic bl>aarch64_cas4_rel ret
+lower generic+outline_atomics cmpxchg u24 - seq_cst/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u24 - seq_cst/monotonic bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u24 - seq_cst/seq_cst bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u32 - acq_rel/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u32 - acq_rel/monotonic bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u32 - acquire/acquire bl>aarch64_cas4_acq ret
+lower generic+outline_atomics cmpxchg u32 - acquire/monotonic bl>aarch64_cas4_acq ret
+lower generic+outline_atomics cmpxchg u32 - monotonic/monotonic bl>aarch64_cas4_relax ret
+lower generic+outline_atomics cmpxchg u32 - release/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u32 - release/monotonic bl>aarch64_cas4_rel ret
+lower generic+outline_atomics cmpxchg u32 - seq_cst/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u32 - seq_cst/monotonic bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u32 - seq_cst/seq_cst bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchg u40 - acq_rel/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u40 - acq_rel/monotonic bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u40 - acquire/acquire bl>aarch64_cas8_acq ret
+lower generic+outline_atomics cmpxchg u40 - acquire/monotonic bl>aarch64_cas8_acq ret
+lower generic+outline_atomics cmpxchg u40 - monotonic/monotonic bl>aarch64_cas8_relax ret
+lower generic+outline_atomics cmpxchg u40 - release/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u40 - release/monotonic bl>aarch64_cas8_rel ret
+lower generic+outline_atomics cmpxchg u40 - seq_cst/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u40 - seq_cst/monotonic bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u40 - seq_cst/seq_cst bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u64 - acq_rel/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u64 - acq_rel/monotonic bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u64 - acquire/acquire bl>aarch64_cas8_acq ret
+lower generic+outline_atomics cmpxchg u64 - acquire/monotonic bl>aarch64_cas8_acq ret
+lower generic+outline_atomics cmpxchg u64 - monotonic/monotonic bl>aarch64_cas8_relax ret
+lower generic+outline_atomics cmpxchg u64 - release/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u64 - release/monotonic bl>aarch64_cas8_rel ret
+lower generic+outline_atomics cmpxchg u64 - seq_cst/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u64 - seq_cst/monotonic bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u64 - seq_cst/seq_cst bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchg u8 - acq_rel/acquire bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics cmpxchg u8 - acq_rel/monotonic bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics cmpxchg u8 - acquire/acquire bl>aarch64_cas1_acq ret
+lower generic+outline_atomics cmpxchg u8 - acquire/monotonic bl>aarch64_cas1_acq ret
+lower generic+outline_atomics cmpxchg u8 - monotonic/monotonic bl>aarch64_cas1_relax ret
+lower generic+outline_atomics cmpxchg u8 - release/acquire bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics cmpxchg u8 - release/monotonic bl>aarch64_cas1_rel ret
+lower generic+outline_atomics cmpxchg u8 - seq_cst/acquire bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics cmpxchg u8 - seq_cst/monotonic bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics cmpxchg u8 - seq_cst/seq_cst bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u128 - acq_rel/acquire bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u128 - acq_rel/monotonic bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u128 - acquire/acquire bl>aarch64_cas16_acq ret
+lower generic+outline_atomics cmpxchgweak u128 - acquire/monotonic bl>aarch64_cas16_acq ret
+lower generic+outline_atomics cmpxchgweak u128 - monotonic/monotonic bl>aarch64_cas16_relax ret
+lower generic+outline_atomics cmpxchgweak u128 - release/acquire bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u128 - release/monotonic bl>aarch64_cas16_rel ret
+lower generic+outline_atomics cmpxchgweak u128 - seq_cst/acquire bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u128 - seq_cst/monotonic bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u128 - seq_cst/seq_cst bl>aarch64_cas16_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u16 - acq_rel/acquire bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u16 - acq_rel/monotonic bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u16 - acquire/acquire bl>aarch64_cas2_acq ret
+lower generic+outline_atomics cmpxchgweak u16 - acquire/monotonic bl>aarch64_cas2_acq ret
+lower generic+outline_atomics cmpxchgweak u16 - monotonic/monotonic bl>aarch64_cas2_relax ret
+lower generic+outline_atomics cmpxchgweak u16 - release/acquire bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u16 - release/monotonic bl>aarch64_cas2_rel ret
+lower generic+outline_atomics cmpxchgweak u16 - seq_cst/acquire bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u16 - seq_cst/monotonic bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u16 - seq_cst/seq_cst bl>aarch64_cas2_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u24 - acq_rel/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u24 - acq_rel/monotonic bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u24 - acquire/acquire bl>aarch64_cas4_acq ret
+lower generic+outline_atomics cmpxchgweak u24 - acquire/monotonic bl>aarch64_cas4_acq ret
+lower generic+outline_atomics cmpxchgweak u24 - monotonic/monotonic bl>aarch64_cas4_relax ret
+lower generic+outline_atomics cmpxchgweak u24 - release/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u24 - release/monotonic bl>aarch64_cas4_rel ret
+lower generic+outline_atomics cmpxchgweak u24 - seq_cst/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u24 - seq_cst/monotonic bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u24 - seq_cst/seq_cst bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u32 - acq_rel/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u32 - acq_rel/monotonic bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u32 - acquire/acquire bl>aarch64_cas4_acq ret
+lower generic+outline_atomics cmpxchgweak u32 - acquire/monotonic bl>aarch64_cas4_acq ret
+lower generic+outline_atomics cmpxchgweak u32 - monotonic/monotonic bl>aarch64_cas4_relax ret
+lower generic+outline_atomics cmpxchgweak u32 - release/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u32 - release/monotonic bl>aarch64_cas4_rel ret
+lower generic+outline_atomics cmpxchgweak u32 - seq_cst/acquire bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u32 - seq_cst/monotonic bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u32 - seq_cst/seq_cst bl>aarch64_cas4_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u40 - acq_rel/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u40 - acq_rel/monotonic bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u40 - acquire/acquire bl>aarch64_cas8_acq ret
+lower generic+outline_atomics cmpxchgweak u40 - acquire/monotonic bl>aarch64_cas8_acq ret
+lower generic+outline_atomics cmpxchgweak u40 - monotonic/monotonic bl>aarch64_cas8_relax ret
+lower generic+outline_atomics cmpxchgweak u40 - release/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u40 - release/monotonic bl>aarch64_cas8_rel ret
+lower generic+outline_atomics cmpxchgweak u40 - seq_cst/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u40 - seq_cst/monotonic bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u40 - seq_cst/seq_cst bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u64 - acq_rel/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u64 - acq_rel/monotonic bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u64 - acquire/acquire bl>aarch64_cas8_acq ret
+lower generic+outline_atomics cmpxchgweak u64 - acquire/monotonic bl>aarch64_cas8_acq ret
+lower generic+outline_atomics cmpxchgweak u64 - monotonic/monotonic bl>aarch64_cas8_relax ret
+lower generic+outline_atomics cmpxchgweak u64 - release/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u64 - release/monotonic bl>aarch64_cas8_rel ret
+lower generic+outline_atomics cmpxchgweak u64 - seq_cst/acquire bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u64 - seq_cst/monotonic bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u64 - seq_cst/seq_cst bl>aarch64_cas8_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u8 - acq_rel/acquire bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u8 - acq_rel/monotonic bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u8 - acquire/acquire bl>aarch64_cas1_acq ret
+lower generic+outline_atomics cmpxchgweak u8 - acquire/monotonic bl>aarch64_cas1_acq ret
+lower generic+outline_atomics cmpxchgweak u8 - monotonic/monotonic bl>aarch64_cas1_relax ret
+lower generic+outline_atomics cmpxchgweak u8 - release/acquire bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u8 - release/monotonic bl>aarch64_cas1_rel ret
+lower generic+outline_atomics cmpxchgweak u8 - seq_cst/acquire bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u8 - seq_cst/monotonic bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics cmpxchgweak u8 - seq_cst/seq_cst bl>aarch64_cas1_acq_rel ret
+lower generic+outline_atomics load u128 - acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics load u128 - monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics load u128 - seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics load u128 - unordered L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics load u16 - acquire ldarh:w ret
+lower generic+outline_atomics load u16 - monotonic ldrh:w ret
+lower generic+outline_atomics load u16 - seq_cst ldarh:w ret
+lower generic+outline_atomics load u16 - unordered ldrh:w ret
+lower generic+outline_atomics load u24 - acquire ldar:w ret
+lower generic+outline_atomics load u24 - monotonic ldr:w ret
+lower generic+outline_atomics load u24 - seq_cst ldar:w ret
+lower generic+outline_atomics load u24 - unordered ldr:w ret
+lower generic+outline_atomics load u32 - acquire ldar:w ret
+lower generic+outline_atomics load u32 - monotonic ldr:w ret
+lower generic+outline_atomics load u32 - seq_cst ldar:w ret
+lower generic+outline_atomics load u32 - unordered ldr:w ret
+lower generic+outline_atomics load u40 - acquire ldar:x ret
+lower generic+outline_atomics load u40 - monotonic ldr:x ret
+lower generic+outline_atomics load u40 - seq_cst ldar:x ret
+lower generic+outline_atomics load u40 - unordered ldr:x ret
+lower generic+outline_atomics load u64 - acquire ldar:x ret
+lower generic+outline_atomics load u64 - monotonic ldr:x ret
+lower generic+outline_atomics load u64 - seq_cst ldar:x ret
+lower generic+outline_atomics load u64 - unordered ldr:x ret
+lower generic+outline_atomics load u8 - acquire ldarb:w ret
+lower generic+outline_atomics load u8 - monotonic ldrb:w ret
+lower generic+outline_atomics load u8 - seq_cst ldarb:w ret
+lower generic+outline_atomics load u8 - unordered ldrb:w ret
+lower generic+outline_atomics rmw i128 Max acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw i128 Max acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw i128 Max monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw i128 Max release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw i128 Max seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw i128 Min acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw i128 Min acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw i128 Min monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw i128 Min release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw i128 Min seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw i16 Max acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw i16 Max acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw i16 Max monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw i16 Max release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw i16 Max seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw i16 Min acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw i16 Min acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw i16 Min monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw i16 Min release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw i16 Min seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw i24 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i24 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i24 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i24 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i24 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i24 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i24 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i24 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i24 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i24 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i32 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i32 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i32 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i32 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i32 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i32 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i32 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i32 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i32 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i32 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw i40 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i40 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i40 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i40 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i40 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i40 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i40 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i40 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i40 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i40 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i64 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i64 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i64 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i64 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i64 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i64 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i64 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i64 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i64 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i64 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw i8 Max acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw i8 Max acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw i8 Max monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw i8 Max release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw i8 Max seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw i8 Min acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw i8 Min acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw i8 Min monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw i8 Min release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw i8 Min seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Add acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Add acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Add monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Add release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Add seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 And acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 And acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 And monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 And release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 And seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Max acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Max acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Max monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Max release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Max seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Min acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Min acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Min monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Min release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Min seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Nand acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Nand acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Nand monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Nand release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Nand seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Or acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Or acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Or monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Or release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Or seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Sub acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Sub acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Sub monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Sub release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Sub seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Xchg acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Xchg acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Xchg monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Xchg release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Xchg seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Xor acq_rel L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Xor acquire L0: ldaxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Xor monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Xor release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u128 Xor seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Add acq_rel bl>aarch64_ldadd2_acq_rel ret
+lower generic+outline_atomics rmw u16 Add acquire bl>aarch64_ldadd2_acq ret
+lower generic+outline_atomics rmw u16 Add monotonic bl>aarch64_ldadd2_relax ret
+lower generic+outline_atomics rmw u16 Add release bl>aarch64_ldadd2_rel ret
+lower generic+outline_atomics rmw u16 Add seq_cst bl>aarch64_ldadd2_acq_rel ret
+lower generic+outline_atomics rmw u16 And acq_rel bl>aarch64_ldclr2_acq_rel ret
+lower generic+outline_atomics rmw u16 And acquire bl>aarch64_ldclr2_acq ret
+lower generic+outline_atomics rmw u16 And monotonic bl>aarch64_ldclr2_relax ret
+lower generic+outline_atomics rmw u16 And release bl>aarch64_ldclr2_rel ret
+lower generic+outline_atomics rmw u16 And seq_cst bl>aarch64_ldclr2_acq_rel ret
+lower generic+outline_atomics rmw u16 Max acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Max acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Max monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Max release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Max seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Min acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Min acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Min monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Min release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Min seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Nand acq_rel L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Nand acquire L0: ldaxrh:w stxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Nand monotonic L0: ldxrh:w stxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Nand release L0: ldxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Nand seq_cst L0: ldaxrh:w stlxrh:w cbnz>L0 ret
+lower generic+outline_atomics rmw u16 Or acq_rel bl>aarch64_ldset2_acq_rel ret
+lower generic+outline_atomics rmw u16 Or acquire bl>aarch64_ldset2_acq ret
+lower generic+outline_atomics rmw u16 Or monotonic bl>aarch64_ldset2_relax ret
+lower generic+outline_atomics rmw u16 Or release bl>aarch64_ldset2_rel ret
+lower generic+outline_atomics rmw u16 Or seq_cst bl>aarch64_ldset2_acq_rel ret
+lower generic+outline_atomics rmw u16 Sub acq_rel bl>aarch64_ldadd2_acq_rel ret
+lower generic+outline_atomics rmw u16 Sub acquire bl>aarch64_ldadd2_acq ret
+lower generic+outline_atomics rmw u16 Sub monotonic bl>aarch64_ldadd2_relax ret
+lower generic+outline_atomics rmw u16 Sub release bl>aarch64_ldadd2_rel ret
+lower generic+outline_atomics rmw u16 Sub seq_cst bl>aarch64_ldadd2_acq_rel ret
+lower generic+outline_atomics rmw u16 Xchg acq_rel bl>aarch64_swp2_acq_rel ret
+lower generic+outline_atomics rmw u16 Xchg acquire bl>aarch64_swp2_acq ret
+lower generic+outline_atomics rmw u16 Xchg monotonic bl>aarch64_swp2_relax ret
+lower generic+outline_atomics rmw u16 Xchg release bl>aarch64_swp2_rel ret
+lower generic+outline_atomics rmw u16 Xchg seq_cst bl>aarch64_swp2_acq_rel ret
+lower generic+outline_atomics rmw u16 Xor acq_rel bl>aarch64_ldeor2_acq_rel ret
+lower generic+outline_atomics rmw u16 Xor acquire bl>aarch64_ldeor2_acq ret
+lower generic+outline_atomics rmw u16 Xor monotonic bl>aarch64_ldeor2_relax ret
+lower generic+outline_atomics rmw u16 Xor release bl>aarch64_ldeor2_rel ret
+lower generic+outline_atomics rmw u16 Xor seq_cst bl>aarch64_ldeor2_acq_rel ret
+lower generic+outline_atomics rmw u24 Add acq_rel bl>aarch64_ldadd4_acq_rel ret
+lower generic+outline_atomics rmw u24 Add acquire bl>aarch64_ldadd4_acq ret
+lower generic+outline_atomics rmw u24 Add monotonic bl>aarch64_ldadd4_relax ret
+lower generic+outline_atomics rmw u24 Add release bl>aarch64_ldadd4_rel ret
+lower generic+outline_atomics rmw u24 Add seq_cst bl>aarch64_ldadd4_acq_rel ret
+lower generic+outline_atomics rmw u24 And acq_rel bl>aarch64_ldclr4_acq_rel ret
+lower generic+outline_atomics rmw u24 And acquire bl>aarch64_ldclr4_acq ret
+lower generic+outline_atomics rmw u24 And monotonic bl>aarch64_ldclr4_relax ret
+lower generic+outline_atomics rmw u24 And release bl>aarch64_ldclr4_rel ret
+lower generic+outline_atomics rmw u24 And seq_cst bl>aarch64_ldclr4_acq_rel ret
+lower generic+outline_atomics rmw u24 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Nand acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Nand acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Nand monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Nand release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Nand seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u24 Or acq_rel bl>aarch64_ldset4_acq_rel ret
+lower generic+outline_atomics rmw u24 Or acquire bl>aarch64_ldset4_acq ret
+lower generic+outline_atomics rmw u24 Or monotonic bl>aarch64_ldset4_relax ret
+lower generic+outline_atomics rmw u24 Or release bl>aarch64_ldset4_rel ret
+lower generic+outline_atomics rmw u24 Or seq_cst bl>aarch64_ldset4_acq_rel ret
+lower generic+outline_atomics rmw u24 Sub acq_rel bl>aarch64_ldadd4_acq_rel ret
+lower generic+outline_atomics rmw u24 Sub acquire bl>aarch64_ldadd4_acq ret
+lower generic+outline_atomics rmw u24 Sub monotonic bl>aarch64_ldadd4_relax ret
+lower generic+outline_atomics rmw u24 Sub release bl>aarch64_ldadd4_rel ret
+lower generic+outline_atomics rmw u24 Sub seq_cst bl>aarch64_ldadd4_acq_rel ret
+lower generic+outline_atomics rmw u24 Xchg acq_rel bl>aarch64_swp4_acq_rel ret
+lower generic+outline_atomics rmw u24 Xchg acquire bl>aarch64_swp4_acq ret
+lower generic+outline_atomics rmw u24 Xchg monotonic bl>aarch64_swp4_relax ret
+lower generic+outline_atomics rmw u24 Xchg release bl>aarch64_swp4_rel ret
+lower generic+outline_atomics rmw u24 Xchg seq_cst bl>aarch64_swp4_acq_rel ret
+lower generic+outline_atomics rmw u24 Xor acq_rel bl>aarch64_ldeor4_acq_rel ret
+lower generic+outline_atomics rmw u24 Xor acquire bl>aarch64_ldeor4_acq ret
+lower generic+outline_atomics rmw u24 Xor monotonic bl>aarch64_ldeor4_relax ret
+lower generic+outline_atomics rmw u24 Xor release bl>aarch64_ldeor4_rel ret
+lower generic+outline_atomics rmw u24 Xor seq_cst bl>aarch64_ldeor4_acq_rel ret
+lower generic+outline_atomics rmw u32 Add acq_rel bl>aarch64_ldadd4_acq_rel ret
+lower generic+outline_atomics rmw u32 Add acquire bl>aarch64_ldadd4_acq ret
+lower generic+outline_atomics rmw u32 Add monotonic bl>aarch64_ldadd4_relax ret
+lower generic+outline_atomics rmw u32 Add release bl>aarch64_ldadd4_rel ret
+lower generic+outline_atomics rmw u32 Add seq_cst bl>aarch64_ldadd4_acq_rel ret
+lower generic+outline_atomics rmw u32 And acq_rel bl>aarch64_ldclr4_acq_rel ret
+lower generic+outline_atomics rmw u32 And acquire bl>aarch64_ldclr4_acq ret
+lower generic+outline_atomics rmw u32 And monotonic bl>aarch64_ldclr4_relax ret
+lower generic+outline_atomics rmw u32 And release bl>aarch64_ldclr4_rel ret
+lower generic+outline_atomics rmw u32 And seq_cst bl>aarch64_ldclr4_acq_rel ret
+lower generic+outline_atomics rmw u32 Max acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Max acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Max monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Max release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Max seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Min acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Min acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Min monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Min release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Min seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Nand acq_rel L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Nand acquire L0: ldaxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Nand monotonic L0: ldxr:w stxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Nand release L0: ldxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Nand seq_cst L0: ldaxr:w stlxr:w cbnz>L0 ret
+lower generic+outline_atomics rmw u32 Or acq_rel bl>aarch64_ldset4_acq_rel ret
+lower generic+outline_atomics rmw u32 Or acquire bl>aarch64_ldset4_acq ret
+lower generic+outline_atomics rmw u32 Or monotonic bl>aarch64_ldset4_relax ret
+lower generic+outline_atomics rmw u32 Or release bl>aarch64_ldset4_rel ret
+lower generic+outline_atomics rmw u32 Or seq_cst bl>aarch64_ldset4_acq_rel ret
+lower generic+outline_atomics rmw u32 Sub acq_rel bl>aarch64_ldadd4_acq_rel ret
+lower generic+outline_atomics rmw u32 Sub acquire bl>aarch64_ldadd4_acq ret
+lower generic+outline_atomics rmw u32 Sub monotonic bl>aarch64_ldadd4_relax ret
+lower generic+outline_atomics rmw u32 Sub release bl>aarch64_ldadd4_rel ret
+lower generic+outline_atomics rmw u32 Sub seq_cst bl>aarch64_ldadd4_acq_rel ret
+lower generic+outline_atomics rmw u32 Xchg acq_rel bl>aarch64_swp4_acq_rel ret
+lower generic+outline_atomics rmw u32 Xchg acquire bl>aarch64_swp4_acq ret
+lower generic+outline_atomics rmw u32 Xchg monotonic bl>aarch64_swp4_relax ret
+lower generic+outline_atomics rmw u32 Xchg release bl>aarch64_swp4_rel ret
+lower generic+outline_atomics rmw u32 Xchg seq_cst bl>aarch64_swp4_acq_rel ret
+lower generic+outline_atomics rmw u32 Xor acq_rel bl>aarch64_ldeor4_acq_rel ret
+lower generic+outline_atomics rmw u32 Xor acquire bl>aarch64_ldeor4_acq ret
+lower generic+outline_atomics rmw u32 Xor monotonic bl>aarch64_ldeor4_relax ret
+lower generic+outline_atomics rmw u32 Xor release bl>aarch64_ldeor4_rel ret
+lower generic+outline_atomics rmw u32 Xor seq_cst bl>aarch64_ldeor4_acq_rel ret
+lower generic+outline_atomics rmw u40 Add acq_rel bl>aarch64_ldadd8_acq_rel ret
+lower generic+outline_atomics rmw u40 Add acquire bl>aarch64_ldadd8_acq ret
+lower generic+outline_atomics rmw u40 Add monotonic bl>aarch64_ldadd8_relax ret
+lower generic+outline_atomics rmw u40 Add release bl>aarch64_ldadd8_rel ret
+lower generic+outline_atomics rmw u40 Add seq_cst bl>aarch64_ldadd8_acq_rel ret
+lower generic+outline_atomics rmw u40 And acq_rel bl>aarch64_ldclr8_acq_rel ret
+lower generic+outline_atomics rmw u40 And acquire bl>aarch64_ldclr8_acq ret
+lower generic+outline_atomics rmw u40 And monotonic bl>aarch64_ldclr8_relax ret
+lower generic+outline_atomics rmw u40 And release bl>aarch64_ldclr8_rel ret
+lower generic+outline_atomics rmw u40 And seq_cst bl>aarch64_ldclr8_acq_rel ret
+lower generic+outline_atomics rmw u40 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Nand acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Nand acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Nand monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Nand release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Nand seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u40 Or acq_rel bl>aarch64_ldset8_acq_rel ret
+lower generic+outline_atomics rmw u40 Or acquire bl>aarch64_ldset8_acq ret
+lower generic+outline_atomics rmw u40 Or monotonic bl>aarch64_ldset8_relax ret
+lower generic+outline_atomics rmw u40 Or release bl>aarch64_ldset8_rel ret
+lower generic+outline_atomics rmw u40 Or seq_cst bl>aarch64_ldset8_acq_rel ret
+lower generic+outline_atomics rmw u40 Sub acq_rel bl>aarch64_ldadd8_acq_rel ret
+lower generic+outline_atomics rmw u40 Sub acquire bl>aarch64_ldadd8_acq ret
+lower generic+outline_atomics rmw u40 Sub monotonic bl>aarch64_ldadd8_relax ret
+lower generic+outline_atomics rmw u40 Sub release bl>aarch64_ldadd8_rel ret
+lower generic+outline_atomics rmw u40 Sub seq_cst bl>aarch64_ldadd8_acq_rel ret
+lower generic+outline_atomics rmw u40 Xchg acq_rel bl>aarch64_swp8_acq_rel ret
+lower generic+outline_atomics rmw u40 Xchg acquire bl>aarch64_swp8_acq ret
+lower generic+outline_atomics rmw u40 Xchg monotonic bl>aarch64_swp8_relax ret
+lower generic+outline_atomics rmw u40 Xchg release bl>aarch64_swp8_rel ret
+lower generic+outline_atomics rmw u40 Xchg seq_cst bl>aarch64_swp8_acq_rel ret
+lower generic+outline_atomics rmw u40 Xor acq_rel bl>aarch64_ldeor8_acq_rel ret
+lower generic+outline_atomics rmw u40 Xor acquire bl>aarch64_ldeor8_acq ret
+lower generic+outline_atomics rmw u40 Xor monotonic bl>aarch64_ldeor8_relax ret
+lower generic+outline_atomics rmw u40 Xor release bl>aarch64_ldeor8_rel ret
+lower generic+outline_atomics rmw u40 Xor seq_cst bl>aarch64_ldeor8_acq_rel ret
+lower generic+outline_atomics rmw u64 Add acq_rel bl>aarch64_ldadd8_acq_rel ret
+lower generic+outline_atomics rmw u64 Add acquire bl>aarch64_ldadd8_acq ret
+lower generic+outline_atomics rmw u64 Add monotonic bl>aarch64_ldadd8_relax ret
+lower generic+outline_atomics rmw u64 Add release bl>aarch64_ldadd8_rel ret
+lower generic+outline_atomics rmw u64 Add seq_cst bl>aarch64_ldadd8_acq_rel ret
+lower generic+outline_atomics rmw u64 And acq_rel bl>aarch64_ldclr8_acq_rel ret
+lower generic+outline_atomics rmw u64 And acquire bl>aarch64_ldclr8_acq ret
+lower generic+outline_atomics rmw u64 And monotonic bl>aarch64_ldclr8_relax ret
+lower generic+outline_atomics rmw u64 And release bl>aarch64_ldclr8_rel ret
+lower generic+outline_atomics rmw u64 And seq_cst bl>aarch64_ldclr8_acq_rel ret
+lower generic+outline_atomics rmw u64 Max acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Max acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Max monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Max release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Max seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Min acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Min acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Min monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Min release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Min seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Nand acq_rel L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Nand acquire L0: ldaxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Nand monotonic L0: ldxr:x stxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Nand release L0: ldxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Nand seq_cst L0: ldaxr:x stlxr:x cbnz>L0 ret
+lower generic+outline_atomics rmw u64 Or acq_rel bl>aarch64_ldset8_acq_rel ret
+lower generic+outline_atomics rmw u64 Or acquire bl>aarch64_ldset8_acq ret
+lower generic+outline_atomics rmw u64 Or monotonic bl>aarch64_ldset8_relax ret
+lower generic+outline_atomics rmw u64 Or release bl>aarch64_ldset8_rel ret
+lower generic+outline_atomics rmw u64 Or seq_cst bl>aarch64_ldset8_acq_rel ret
+lower generic+outline_atomics rmw u64 Sub acq_rel bl>aarch64_ldadd8_acq_rel ret
+lower generic+outline_atomics rmw u64 Sub acquire bl>aarch64_ldadd8_acq ret
+lower generic+outline_atomics rmw u64 Sub monotonic bl>aarch64_ldadd8_relax ret
+lower generic+outline_atomics rmw u64 Sub release bl>aarch64_ldadd8_rel ret
+lower generic+outline_atomics rmw u64 Sub seq_cst bl>aarch64_ldadd8_acq_rel ret
+lower generic+outline_atomics rmw u64 Xchg acq_rel bl>aarch64_swp8_acq_rel ret
+lower generic+outline_atomics rmw u64 Xchg acquire bl>aarch64_swp8_acq ret
+lower generic+outline_atomics rmw u64 Xchg monotonic bl>aarch64_swp8_relax ret
+lower generic+outline_atomics rmw u64 Xchg release bl>aarch64_swp8_rel ret
+lower generic+outline_atomics rmw u64 Xchg seq_cst bl>aarch64_swp8_acq_rel ret
+lower generic+outline_atomics rmw u64 Xor acq_rel bl>aarch64_ldeor8_acq_rel ret
+lower generic+outline_atomics rmw u64 Xor acquire bl>aarch64_ldeor8_acq ret
+lower generic+outline_atomics rmw u64 Xor monotonic bl>aarch64_ldeor8_relax ret
+lower generic+outline_atomics rmw u64 Xor release bl>aarch64_ldeor8_rel ret
+lower generic+outline_atomics rmw u64 Xor seq_cst bl>aarch64_ldeor8_acq_rel ret
+lower generic+outline_atomics rmw u8 Add acq_rel bl>aarch64_ldadd1_acq_rel ret
+lower generic+outline_atomics rmw u8 Add acquire bl>aarch64_ldadd1_acq ret
+lower generic+outline_atomics rmw u8 Add monotonic bl>aarch64_ldadd1_relax ret
+lower generic+outline_atomics rmw u8 Add release bl>aarch64_ldadd1_rel ret
+lower generic+outline_atomics rmw u8 Add seq_cst bl>aarch64_ldadd1_acq_rel ret
+lower generic+outline_atomics rmw u8 And acq_rel bl>aarch64_ldclr1_acq_rel ret
+lower generic+outline_atomics rmw u8 And acquire bl>aarch64_ldclr1_acq ret
+lower generic+outline_atomics rmw u8 And monotonic bl>aarch64_ldclr1_relax ret
+lower generic+outline_atomics rmw u8 And release bl>aarch64_ldclr1_rel ret
+lower generic+outline_atomics rmw u8 And seq_cst bl>aarch64_ldclr1_acq_rel ret
+lower generic+outline_atomics rmw u8 Max acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Max acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Max monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Max release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Max seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Min acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Min acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Min monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Min release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Min seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Nand acq_rel L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Nand acquire L0: ldaxrb:w stxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Nand monotonic L0: ldxrb:w stxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Nand release L0: ldxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Nand seq_cst L0: ldaxrb:w stlxrb:w cbnz>L0 ret
+lower generic+outline_atomics rmw u8 Or acq_rel bl>aarch64_ldset1_acq_rel ret
+lower generic+outline_atomics rmw u8 Or acquire bl>aarch64_ldset1_acq ret
+lower generic+outline_atomics rmw u8 Or monotonic bl>aarch64_ldset1_relax ret
+lower generic+outline_atomics rmw u8 Or release bl>aarch64_ldset1_rel ret
+lower generic+outline_atomics rmw u8 Or seq_cst bl>aarch64_ldset1_acq_rel ret
+lower generic+outline_atomics rmw u8 Sub acq_rel bl>aarch64_ldadd1_acq_rel ret
+lower generic+outline_atomics rmw u8 Sub acquire bl>aarch64_ldadd1_acq ret
+lower generic+outline_atomics rmw u8 Sub monotonic bl>aarch64_ldadd1_relax ret
+lower generic+outline_atomics rmw u8 Sub release bl>aarch64_ldadd1_rel ret
+lower generic+outline_atomics rmw u8 Sub seq_cst bl>aarch64_ldadd1_acq_rel ret
+lower generic+outline_atomics rmw u8 Xchg acq_rel bl>aarch64_swp1_acq_rel ret
+lower generic+outline_atomics rmw u8 Xchg acquire bl>aarch64_swp1_acq ret
+lower generic+outline_atomics rmw u8 Xchg monotonic bl>aarch64_swp1_relax ret
+lower generic+outline_atomics rmw u8 Xchg release bl>aarch64_swp1_rel ret
+lower generic+outline_atomics rmw u8 Xchg seq_cst bl>aarch64_swp1_acq_rel ret
+lower generic+outline_atomics rmw u8 Xor acq_rel bl>aarch64_ldeor1_acq_rel ret
+lower generic+outline_atomics rmw u8 Xor acquire bl>aarch64_ldeor1_acq ret
+lower generic+outline_atomics rmw u8 Xor monotonic bl>aarch64_ldeor1_relax ret
+lower generic+outline_atomics rmw u8 Xor release bl>aarch64_ldeor1_rel ret
+lower generic+outline_atomics rmw u8 Xor seq_cst bl>aarch64_ldeor1_acq_rel ret
+lower generic+outline_atomics store u128 - monotonic L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics store u128 - release L0: ldxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics store u128 - seq_cst L0: ldaxp:x stlxp:x cbnz>L0 ret
+lower generic+outline_atomics store u128 - unordered L0: ldxp:x stxp:x cbnz>L0 ret
+lower generic+outline_atomics store u16 - monotonic strh:w ret
+lower generic+outline_atomics store u16 - release stlrh:w ret
+lower generic+outline_atomics store u16 - seq_cst stlrh:w ret
+lower generic+outline_atomics store u16 - unordered strh:w ret
+lower generic+outline_atomics store u24 - monotonic str:w ret
+lower generic+outline_atomics store u24 - release stlr:w ret
+lower generic+outline_atomics store u24 - seq_cst stlr:w ret
+lower generic+outline_atomics store u24 - unordered str:w ret
+lower generic+outline_atomics store u32 - monotonic str:w ret
+lower generic+outline_atomics store u32 - release stlr:w ret
+lower generic+outline_atomics store u32 - seq_cst stlr:w ret
+lower generic+outline_atomics store u32 - unordered str:w ret
+lower generic+outline_atomics store u40 - monotonic str:x ret
+lower generic+outline_atomics store u40 - release stlr:x ret
+lower generic+outline_atomics store u40 - seq_cst stlr:x ret
+lower generic+outline_atomics store u40 - unordered str:x ret
+lower generic+outline_atomics store u64 - monotonic str:x ret
+lower generic+outline_atomics store u64 - release stlr:x ret
+lower generic+outline_atomics store u64 - seq_cst stlr:x ret
+lower generic+outline_atomics store u64 - unordered str:x ret
+lower generic+outline_atomics store u8 - monotonic strb:w ret
+lower generic+outline_atomics store u8 - release stlrb:w ret
+lower generic+outline_atomics store u8 - seq_cst stlrb:w ret
+lower generic+outline_atomics store u8 - unordered strb:w ret
+lower generic+outline_atomics helper aarch64_cas16_acq cbz>L0 inst:48607c82 ret L0: L1: ldaxp:x b.ne>L2 stxp:x cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas16_acq_rel cbz>L0 inst:4860fc82 ret L0: L1: ldaxp:x b.ne>L2 stlxp:x cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas16_rel cbz>L0 inst:4820fc82 ret L0: L1: ldxp:x b.ne>L2 stlxp:x cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas16_relax cbz>L0 inst:48207c82 ret L0: L1: ldxp:x b.ne>L2 stxp:x cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas1_acq cbz>L0 inst:08e07c41 ret L0: L1: ldaxrb:w b.ne>L2 stxrb:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas1_acq_rel cbz>L0 inst:08e0fc41 ret L0: L1: ldaxrb:w b.ne>L2 stlxrb:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas1_rel cbz>L0 inst:08a0fc41 ret L0: L1: ldxrb:w b.ne>L2 stlxrb:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas1_relax cbz>L0 inst:08a07c41 ret L0: L1: ldxrb:w b.ne>L2 stxrb:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas2_acq cbz>L0 inst:48e07c41 ret L0: L1: ldaxrh:w b.ne>L2 stxrh:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas2_acq_rel cbz>L0 inst:48e0fc41 ret L0: L1: ldaxrh:w b.ne>L2 stlxrh:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas2_rel cbz>L0 inst:48a0fc41 ret L0: L1: ldxrh:w b.ne>L2 stlxrh:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas2_relax cbz>L0 inst:48a07c41 ret L0: L1: ldxrh:w b.ne>L2 stxrh:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas4_acq cbz>L0 inst:88e07c41 ret L0: L1: ldaxr:w b.ne>L2 stxr:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas4_acq_rel cbz>L0 inst:88e0fc41 ret L0: L1: ldaxr:w b.ne>L2 stlxr:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas4_rel cbz>L0 inst:88a0fc41 ret L0: L1: ldxr:w b.ne>L2 stlxr:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas4_relax cbz>L0 inst:88a07c41 ret L0: L1: ldxr:w b.ne>L2 stxr:w cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas8_acq cbz>L0 inst:c8e07c41 ret L0: L1: ldaxr:x b.ne>L2 stxr:x cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas8_acq_rel cbz>L0 inst:c8e0fc41 ret L0: L1: ldaxr:x b.ne>L2 stlxr:x cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas8_rel cbz>L0 inst:c8a0fc41 ret L0: L1: ldxr:x b.ne>L2 stlxr:x cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_cas8_relax cbz>L0 inst:c8a07c41 ret L0: L1: ldxr:x b.ne>L2 stxr:x cbnz>L1 L2: ret
+lower generic+outline_atomics helper aarch64_ldadd1_acq cbz>L0 inst:38a00020 ret L0: L1: ldaxrb:w stxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd1_acq_rel cbz>L0 inst:38e00020 ret L0: L1: ldaxrb:w stlxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd1_rel cbz>L0 inst:38600020 ret L0: L1: ldxrb:w stlxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd1_relax cbz>L0 inst:38200020 ret L0: L1: ldxrb:w stxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd2_acq cbz>L0 inst:78a00020 ret L0: L1: ldaxrh:w stxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd2_acq_rel cbz>L0 inst:78e00020 ret L0: L1: ldaxrh:w stlxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd2_rel cbz>L0 inst:78600020 ret L0: L1: ldxrh:w stlxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd2_relax cbz>L0 inst:78200020 ret L0: L1: ldxrh:w stxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd4_acq cbz>L0 inst:b8a00020 ret L0: L1: ldaxr:w stxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd4_acq_rel cbz>L0 inst:b8e00020 ret L0: L1: ldaxr:w stlxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd4_rel cbz>L0 inst:b8600020 ret L0: L1: ldxr:w stlxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd4_relax cbz>L0 inst:b8200020 ret L0: L1: ldxr:w stxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd8_acq cbz>L0 inst:f8a00020 ret L0: L1: ldaxr:x stxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd8_acq_rel cbz>L0 inst:f8e00020 ret L0: L1: ldaxr:x stlxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd8_rel cbz>L0 inst:f8600020 ret L0: L1: ldxr:x stlxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldadd8_relax cbz>L0 inst:f8200020 ret L0: L1: ldxr:x stxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr1_acq cbz>L0 inst:38a01020 ret L0: L1: ldaxrb:w stxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr1_acq_rel cbz>L0 inst:38e01020 ret L0: L1: ldaxrb:w stlxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr1_rel cbz>L0 inst:38601020 ret L0: L1: ldxrb:w stlxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr1_relax cbz>L0 inst:38201020 ret L0: L1: ldxrb:w stxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr2_acq cbz>L0 inst:78a01020 ret L0: L1: ldaxrh:w stxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr2_acq_rel cbz>L0 inst:78e01020 ret L0: L1: ldaxrh:w stlxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr2_rel cbz>L0 inst:78601020 ret L0: L1: ldxrh:w stlxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr2_relax cbz>L0 inst:78201020 ret L0: L1: ldxrh:w stxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr4_acq cbz>L0 inst:b8a01020 ret L0: L1: ldaxr:w stxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr4_acq_rel cbz>L0 inst:b8e01020 ret L0: L1: ldaxr:w stlxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr4_rel cbz>L0 inst:b8601020 ret L0: L1: ldxr:w stlxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr4_relax cbz>L0 inst:b8201020 ret L0: L1: ldxr:w stxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr8_acq cbz>L0 inst:f8a01020 ret L0: L1: ldaxr:x stxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr8_acq_rel cbz>L0 inst:f8e01020 ret L0: L1: ldaxr:x stlxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr8_rel cbz>L0 inst:f8601020 ret L0: L1: ldxr:x stlxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldclr8_relax cbz>L0 inst:f8201020 ret L0: L1: ldxr:x stxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor1_acq cbz>L0 inst:38a02020 ret L0: L1: ldaxrb:w stxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor1_acq_rel cbz>L0 inst:38e02020 ret L0: L1: ldaxrb:w stlxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor1_rel cbz>L0 inst:38602020 ret L0: L1: ldxrb:w stlxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor1_relax cbz>L0 inst:38202020 ret L0: L1: ldxrb:w stxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor2_acq cbz>L0 inst:78a02020 ret L0: L1: ldaxrh:w stxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor2_acq_rel cbz>L0 inst:78e02020 ret L0: L1: ldaxrh:w stlxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor2_rel cbz>L0 inst:78602020 ret L0: L1: ldxrh:w stlxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor2_relax cbz>L0 inst:78202020 ret L0: L1: ldxrh:w stxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor4_acq cbz>L0 inst:b8a02020 ret L0: L1: ldaxr:w stxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor4_acq_rel cbz>L0 inst:b8e02020 ret L0: L1: ldaxr:w stlxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor4_rel cbz>L0 inst:b8602020 ret L0: L1: ldxr:w stlxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor4_relax cbz>L0 inst:b8202020 ret L0: L1: ldxr:w stxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor8_acq cbz>L0 inst:f8a02020 ret L0: L1: ldaxr:x stxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor8_acq_rel cbz>L0 inst:f8e02020 ret L0: L1: ldaxr:x stlxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor8_rel cbz>L0 inst:f8602020 ret L0: L1: ldxr:x stlxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldeor8_relax cbz>L0 inst:f8202020 ret L0: L1: ldxr:x stxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset1_acq cbz>L0 inst:38a03020 ret L0: L1: ldaxrb:w stxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset1_acq_rel cbz>L0 inst:38e03020 ret L0: L1: ldaxrb:w stlxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset1_rel cbz>L0 inst:38603020 ret L0: L1: ldxrb:w stlxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset1_relax cbz>L0 inst:38203020 ret L0: L1: ldxrb:w stxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset2_acq cbz>L0 inst:78a03020 ret L0: L1: ldaxrh:w stxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset2_acq_rel cbz>L0 inst:78e03020 ret L0: L1: ldaxrh:w stlxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset2_rel cbz>L0 inst:78603020 ret L0: L1: ldxrh:w stlxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset2_relax cbz>L0 inst:78203020 ret L0: L1: ldxrh:w stxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset4_acq cbz>L0 inst:b8a03020 ret L0: L1: ldaxr:w stxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset4_acq_rel cbz>L0 inst:b8e03020 ret L0: L1: ldaxr:w stlxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset4_rel cbz>L0 inst:b8603020 ret L0: L1: ldxr:w stlxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset4_relax cbz>L0 inst:b8203020 ret L0: L1: ldxr:w stxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset8_acq cbz>L0 inst:f8a03020 ret L0: L1: ldaxr:x stxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset8_acq_rel cbz>L0 inst:f8e03020 ret L0: L1: ldaxr:x stlxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset8_rel cbz>L0 inst:f8603020 ret L0: L1: ldxr:x stlxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_ldset8_relax cbz>L0 inst:f8203020 ret L0: L1: ldxr:x stxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp1_acq cbz>L0 inst:38a08020 ret L0: L1: ldaxrb:w stxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp1_acq_rel cbz>L0 inst:38e08020 ret L0: L1: ldaxrb:w stlxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp1_rel cbz>L0 inst:38608020 ret L0: L1: ldxrb:w stlxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp1_relax cbz>L0 inst:38208020 ret L0: L1: ldxrb:w stxrb:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp2_acq cbz>L0 inst:78a08020 ret L0: L1: ldaxrh:w stxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp2_acq_rel cbz>L0 inst:78e08020 ret L0: L1: ldaxrh:w stlxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp2_rel cbz>L0 inst:78608020 ret L0: L1: ldxrh:w stlxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp2_relax cbz>L0 inst:78208020 ret L0: L1: ldxrh:w stxrh:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp4_acq cbz>L0 inst:b8a08020 ret L0: L1: ldaxr:w stxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp4_acq_rel cbz>L0 inst:b8e08020 ret L0: L1: ldaxr:w stlxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp4_rel cbz>L0 inst:b8608020 ret L0: L1: ldxr:w stlxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp4_relax cbz>L0 inst:b8208020 ret L0: L1: ldxr:w stxr:w cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp8_acq cbz>L0 inst:f8a08020 ret L0: L1: ldaxr:x stxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp8_acq_rel cbz>L0 inst:f8e08020 ret L0: L1: ldaxr:x stlxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp8_rel cbz>L0 inst:f8608020 ret L0: L1: ldxr:x stlxr:x cbnz>L1 ret
+lower generic+outline_atomics helper aarch64_swp8_relax cbz>L0 inst:f8208020 ret L0: L1: ldxr:x stxr:x cbnz>L1 ret

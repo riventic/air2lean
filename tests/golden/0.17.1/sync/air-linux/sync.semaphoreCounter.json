@@ -3,7 +3,11 @@
  "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "sync.semaphoreCounter",
@@ -42,7 +48,7 @@
  "src": {
   "file": "sync.zig",
   "module": "sync",
-  "decl_line": 77
+  "decl_line": 139
  },
  "params": [
   0
@@ -222,7 +228,7 @@
    "ty": 18,
    "callee": {
     "ty": 19,
-    "func": "Thread.spawn__func_666",
+    "func": "Thread.spawn__func_670",
     "module": "std",
     "instance_key": "3649a8600f52142742ce15ac86a37e9133d15081d850e6d2db6e6a40e56bc649",
     "noreturn": false,

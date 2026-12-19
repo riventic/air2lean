@@ -875,7 +875,8 @@ theorem cnt_prep {G : ThreadId → Gh} {m m₁ : Mem} {li : Nat} {opts : Array N
   simp only [counterPtr, Option.some.injEq] at hb ho
   subst hb; subst ho
   obtain ⟨tot, hc⟩ := cnt_loc n hi hnd hcur rfl hl
-  exact ⟨tot, hc, Proto.readOpts_chain (by rw [hc.size]; exact Nat.succ_pos _) hc.chain⟩
+  have h0 : 0 < (m₁.atomics[li]!).msgs.size := by rw [hc.size]; exact Nat.succ_pos _
+  exact ⟨tot, hc, by rw [Proto.readOpts_chain h0 hc.chain]; exact Proto.scReads_newest h0⟩
 
 /-- A kid's RMW at the counter gives no error: the access, the race check and the location are
 fine, and the oracle's choice is the only option. -/
@@ -1414,7 +1415,7 @@ theorem final_prep {G : ThreadId → Gh} {m m₁ : Mem} {J : List Nat} {li : Nat
     have h1 := Proto.le_floorPos (by omega) hle
     have h2 := Proto.floorPos_lt (m := m₁) (li := li) (by omega)
     omega
-  exact ⟨hcat, Proto.readOpts_floor (by omega) hf⟩
+  exact ⟨hcat, by rw [Proto.readOpts_floor (by omega) hf]; exact Proto.scReads_newest (by omega)⟩
 
 /-- `main`'s load after the 4 joins gives no error. -/
 theorem final_noErr {G : ThreadId → Gh} {m : Mem} {J : List Nat} {c : Nat}

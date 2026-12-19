@@ -46,18 +46,18 @@ structure U where
 
 def U.get_i (u : U) : Zig.Result (BitVec 16) := Zig.PackedU.get (BitVec 16) u.bytes
 
-def U.modify_i (g : BitVec 16 → BitVec 16) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 16) u.bytes)))⟩
+def U.set_i (v : BitVec 16) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def U.get_h (u : U) : Zig.Result (Zig.F16) := Zig.PackedU.get (Zig.F16) u.bytes
 
-def U.modify_h (g : Zig.F16 → Zig.F16) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Zig.F16) u.bytes)))⟩
+def U.set_h (v : Zig.F16) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def U.get_p (u : U) : Zig.Result (Half) := Zig.PackedU.get (Half) u.bytes
 
-def U.modify_p (g : Half → Half) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Half) u.bytes)))⟩
+def U.set_p (v : Half) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed U 16 where
   toBits u := Zig.PackedU.bitsOf 16 u.bytes.toArray
@@ -81,8 +81,10 @@ def Mode.toBits : Mode → BitVec 2
   | .low => (1 : BitVec 2)
   | .high => (2 : BitVec 2)
 
-def Mode.ofInt? (v : Int) : Option Mode :=
-  if v = 0 then Option.some .off else if v = 1 then Option.some .low else if v = 2 then Option.some .high else Option.none
+def Mode.tags : Zig.TagTree Mode :=
+  (.node (.node .nil 0 .off .nil) 1 .low (.node .nil 2 .high .nil))
+
+def Mode.ofInt? (v : Int) : Option Mode := Zig.TagTree.find? Mode.tags v
 
 def Mode.isNamed (_ : Mode) : Bool := true
 
@@ -124,12 +126,15 @@ instance : Zig.Enc R where
     let b : BitVec 40 ← Zig.Enc.decode bs
     Zig.Packed.ofBits? b
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: packed_casts.r
   (Array.replicate (Zig.Enc.size (R)) .undef, 8, .global),
   -- 1: packed_casts.w
   (Array.replicate (Zig.Enc.size (W)) .undef, 8, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure bytesToULocals where
   deriving Inhabited
@@ -171,7 +176,7 @@ inductive floatFieldExit where
 def floatField (p0 : Zig.F16) : Zig.Result (BitVec 40) := do
   let e ← ((do
     modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 4) } })
-    modify (fun s => { s with local1 := { s.local1 with u := (U.modify_i (fun _ => (2 : BitVec 16)) (s.local1).u) } })
+    modify (fun s => { s with local1 := { s.local1 with u := (U.set_i ((2 : BitVec 16)) (s.local1).u) } })
     modify (fun s => { s with local1 := { s.local1 with f := p0 } })
     modify (fun s => { s with local1 := { s.local1 with on := false } })
     modify (fun s => { s with local1 := { s.local1 with mode := Mode.off } })
@@ -319,7 +324,7 @@ inductive makeRExit where
 def makeR (p0 : BitVec 4) (p1 : Zig.F16) : Zig.Result (BitVec 40) := do
   let e ← ((do
     modify (fun s => { s with local2 := { s.local2 with a := p0 } })
-    modify (fun s => { s with local2 := { s.local2 with u := (U.modify_h (fun _ => p1) (s.local2).u) } })
+    modify (fun s => { s with local2 := { s.local2 with u := (U.set_h (p1) (s.local2).u) } })
     modify (fun s => { s with local2 := { s.local2 with f := p1 } })
     modify (fun s => { s with local2 := { s.local2 with on := false } })
     modify (fun s => { s with local2 := { s.local2 with mode := Mode.low } })

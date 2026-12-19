@@ -35,11 +35,11 @@ legacy `Sep/AddrReuse.lean` is deleted):
 | `alloc_new_id` | The new block's id differs from every existing id. |
 | `access_stale` | Use after free: after a free and any sequence of allocations at any addresses, an access through the stale pointer throws `.illegal`. |
 | `free_stale` | Double free: a free of a dead block throws `.illegal`, also when a live block now has its address. |
-| `FTriple.withPlacement`, `FTotalTriple.withPlacement` (legacy: `Triple.withPlacement`, `TotalTriple.withPlacement`) | Every separation-logic triple holds from a memory with any placement and provenance mode that keeps the threads' stack reserves (no stack budget, or an address space at least as large: `m.NoStack ∨ m.place.addrLimit ≤ σ.addrLimit`). |
+| `FTriple.withPlacement`, `FTotalTriple.withPlacement` (their legacy forms left with the legacy layer, [legacy-retirement.md](legacy-retirement.md)) | Every separation-logic triple holds from a memory with any placement and provenance mode that keeps the threads' stack reserves (no stack budget, or an address space at least as large: `m.NoStack ∨ m.place.addrLimit ≤ σ.addrLimit`). |
 | `reuse_witness`, `reuse_stale_load` | Reuse does happen: block 1 gets block 0's address, and a load through block 0's pointer still throws `.illegal`. |
 
-`Triple`, `TotalTriple`, `alloc_run`, `rawAlloc_run` and the other rules of `ZigLean/Sep/`
-hold for every `Mem` with the single-thread invariant (`Mem.Seq`), which says nothing about
+`alloc_run` and the other `*_run` rules of `ZigLean/Sep/Base/` (the legacy `Triple`,
+`TotalTriple` and `rawAlloc_run` left with the legacy layer) hold for every `Mem` with the single-thread invariant (`Mem.Seq`), which says nothing about
 addresses. `alloc_run_core` holds for every address the block gets, and its heap is per block
 id. So every client proof built from these rules over an arbitrary `Mem` also holds under every
 placement, without change: for example `Proofs/Lists`. `Proofs/Lists/Client.lean` (the client of `tutorials/memory-safety`) proves its headline client

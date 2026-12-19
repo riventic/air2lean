@@ -24,6 +24,9 @@ python3 -B scripts/fixture-exports.py check error-tracing
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   "$translator" "$here/air/$version" -o "$work/$version.lean" --namespace ErrorTracing
+  # The retained translation of the newest export (scripts/gen-integrity.py retranslates it: its
+  # functions are the ones `errTraces` rewrites).
+  if [ "$version" = 0.17.1 ]; then cmp "$work/$version.lean" "$here/ErrorTracing/Gen.lean"; fi
   cat "$here/Runner.lean" >> "$work/$version.lean"
   lake env lean --run "$work/$version.lean" > "$work/$version.txt"
   diff -u "$here/expected.txt" "$work/$version.txt"

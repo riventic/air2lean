@@ -14,16 +14,23 @@ on the mutated module, must complete and fail every check the mutant names (`kil
 - `sem`: an arm of `Air2Lean/Sem.lean` (an operation of `evalPure`, `evalMem` or `execInst`, or a
   table or helper an arm reads: `arithFn`, `divFn`, `bitFn`, `cmpFn`, `panicOf?`, the operand,
   cell and frame helpers). `SemArms.lean` states the meaning of each instruction kind on concrete
-  inputs. Where the mutant has a `cert`, `Air2Lean.SemView` must still build and the committed
+  inputs. Where the mutant has a `cert`, `Air2Lean.SemView` must still build. A `view_proof`
+  edit supplies the proof of the unchanged view theorem for the mutant's operation. The committed
   certificate `Proofs/<Ex>/AirCert.lean` must fail in the named theorems and nowhere outside the
   certificate (scripts/lean_mutant.py `reject`): the generated code of that function no longer
   agrees with the interpreter.
 - `canon`: the condition of one rewrite of `Air2Lean/Air/Canon.lean` that has no preservation
   theorem (every rewrite but `renumber`). `CanonRewrites.lean` holds, per rewrite, a raw function
   on which that condition decides the result.
+- `cert`: the report line of `Air2Lean/CanonCertificate.lean` that a fired rewrite goes on
+  (`boundRel`, `ubDropBound`). `CanonLines.lean` holds a raw function per line.
+- `view`: a hypothesis of the view theorem of `Air2Lean/SemView.lean` (`execFunc_view`) weakened.
+  The mutated module must not build: its own proof needs the hypothesis, and fails in the
+  declarations the mutant names (`proof`; scripts/lean_mutant.py `reject`). `ViewGlobals.lean`
+  is the counterexample that makes it necessary.
 
 A mutant that passes a check, or fails it for another reason, aborts the run: a survivor is a
-finding. Both fixtures pass on the unmutated sources (the control, run first).
+finding. Every fixture passes on the unmutated sources (the control, run first).
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -48,14 +55,16 @@ VIEW = 'Air2Lean/SemView.lean'
 GROUPS = {
     'sem': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
     'canon': ('Air2Lean/Air/Canon.lean', 'tests/roadmap/air-semantics/CanonRewrites.lean'),
+    'cert': ('Air2Lean/CanonCertificate.lean', 'tests/roadmap/air-semantics/CanonLines.lean'),
+    'view': (VIEW, 'tests/roadmap/air-semantics/ViewGlobals.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
-COMPILED = [source for source, _ in GROUPS.values()] + [VIEW]
+COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW]))
 TREES = ROOT / '.lake/check-tree'
 
 
-def one(old, new, kills, cert=None):
-    return dict(edits=[(old, new)], kills=kills.split(), cert=cert)
+def one(old, new, kills, cert=None, proof=(), view_proof=()):
+    return dict(edits=[(old, new)], kills=kills.split(), cert=cert, proof=list(proof), view_proof=view_proof)
 
 
 def arith(op, mode, new, kills, cert=None):
@@ -78,6 +87,11 @@ def panic(member, old, new, kills, cert=None):
 def guarded(arm, guard, kills):
     """The type guard of a one-line arm of `evalPure` dropped."""
     return one(f'  | .{arm} a => if {guard} then do', f'  | .{arm} a => if true then do', kills)
+
+
+# The `@memmove`/`@memcpy` choice of the bulk-copy arm.
+MOVE_OR_COPY = ('if move then do Zig.checkCopyLen n (sn.getD n); Zig.memmove size da sa dp sp n\n'
+                '      else Zig.memcpy size da sa dp sp n (sn.getD n)')
 
 
 # name -> edits of Sem.lean (each anchor occurs once), the SemArms checks that must fail, and for
@@ -170,12 +184,145 @@ SEM = {
     'trunc-result-signedness': one('      | .int _ _ x => pure (.int s₂ m (Zig.trunc m x))',
                                    '      | .int _ _ x => pure (.int (!s₂) m (Zig.trunc m x))',
                                    'cast.trunc cast.trunc.signed'),
-    'bitcast-result-signedness': one('    | some (s, w) => do pure (.int s w (← (← operand f env a).asInt w))',
-                                     '    | some (s, w) => do pure (.int (!s) w (← (← operand f env a).asInt w))',
-                                     'cast.bitcast cast.bitcast.unsigned'),
-    'ptr-bitcast-untyped': one('    if f.plainPtr i.ty then do\n      let (q, _) ← StateT.lift (ptrOperand f env a)',
-                               '    if true then do\n      let (q, _) ← StateT.lift (ptrOperand f env a)',
+    'bitcast-result-signedness': one('    | some (s, w), _ => do pure (.int s w (← (← operand f env a).bitsOf w))',
+                                     '    | some (s, w), _ => do pure (.int (!s) w (← (← operand f env a).bitsOf w))',
+                                     'cast.bitcast cast.bitcast.unsigned enum.bitcast.to.int'),
+    # Enums: a value is its tag (`enumTag?`, `enumCast`, `Value.named`, `enumEnc`).
+    'enum-cast-unchecked': one('(if (if exhaustive then fields.any (·.2 == v) else Zig.val s (litBV w v) == v) then',
+                               '(if true then',
+                               'enum.from.int.unnamed enum.from.int.unsafe enum.from.int.open.range '
+                               'enum.bitcast.unnamed'),
+    'enum-cast-exhaustive-as-open': one('(if (if exhaustive then fields.any (·.2 == v) else',
+                                        '(if (if false then fields.any (·.2 == v) else',
+                                        'enum.from.int.unnamed enum.from.int.unsafe'),
+    'enum-cast-always-safe': one('      some (.int s w (litBV w v)) else none) safe', '      some (.int s w (litBV w v)) else none) true',
+                                 'enum.from.int.unsafe enum.bitcast.unnamed.unsafe'),
+    'enum-intcast-by-bits': one('      | .int s₁ _ x => enumCast f i.ty safe (Zig.val s₁ x)',
+                                '      | .int s₁ _ x => enumCast f i.ty safe (Zig.val true x)',
+                                'enum.from.int.value'),
+    'enum-bitcast-source-signedness': one(
+        '    | none, some (s, w) => do enumCast f i.ty safe (Zig.val s (← (← operand f env a).asInt w))',
+        '    | none, some (s, w) => do enumCast f i.ty safe (Zig.val false (← (← operand f env a).asInt w))',
+        'enum.bitcast.from.int'),
+    'enum-arg-unnamed': one('  | .enum _ _ exhaustive fields, w@(.int ..) => !exhaustive || w.named fields',
+                            '  | .enum _ _ exhaustive fields, w@(.int ..) => true',
+                            'enum.arg.unnamed'),
+    'enum-arg-tag-unchecked': one('    | some ty@(.enum _ tag _ _), w => f.types[tag]?.any (valOk · w) && valOk ty w',
+                                  '    | some ty@(.enum _ tag _ _), w => valOk ty w',
+                                  'enum.arg.tag.type'),
+    'enum-named-negated': one('      pure (.bool (v.named fields))', '      pure (.bool (!v.named fields))',
+                              'enum.named enum.named.not enum.named.exhaustive'),
+    'enum-mem-unnamed-loads': one('    if !exhaustive || (Value.int s w x).named fields then pure (.int s w x)',
+                                  '    if true then pure (.int s w x)',
+                                  'enum.mem.unnamed'),
+    'enum-const-unsigned': one('    | some (s, w) => pure (.int s w (litBV w n))\n    | none => stuck',
+                               '    | some (_, w) => pure (.int false w (litBV w n))\n    | none => stuck',
+                               'enum.const'),
+    'enum-const-agg-stuck': one('  | v@(.enumTag ..) => constVal f v\n', '  | .enumTag .. => stuck\n', 'enum.const.agg'),
+    'ptr-bitcast-untyped': one('    if f.plainPtr i.ty then\n      match ptrAlignOf f i.ty with',
+                               '    if true then\n      match ptrAlignOf f i.ty with',
                                'cast.bitcast cast.bitcast.unsigned'),
+    # Pointers and addresses (`addrOf`, `ptrOfAddr`, `alignTo`, `usizeOf?`).
+    'addr-of-offset-only': one('  | .w64 => do pure (.int false 64 (BitVec.ofInt 64 (← Zig.ptrAddr p)))',
+                               '  | .w64 => do pure (.int false 64 (BitVec.ofInt 64 p.off))',
+                               'addr.of.ptr addr.of.ptr.dangling'),
+    'addr-of-w32-unchecked': one('  | .w32 => do pure (.int false 32 (← Zig.ptrAddrOf .w32 p))',
+                                 '  | .w32 => do pure (.int false 32 (BitVec.ofInt 32 (← Zig.ptrAddr p)))',
+                                 'addr.of.ptr.w32.wide'),
+    'usize-any-width': one('    if w = 64 ∧ f.dialect.ptrBytes = 8 then some .w64',
+                           '    if f.dialect.ptrBytes = 8 then some .w64', 'addr.of.ptr.width'),
+    'ptr-from-int-unchecked': one('  Zig.checkAddr align true n\n', '  pure ()\n',
+                                  'addr.to.ptr.null addr.to.ptr.misaligned'),
+    'ptr-from-int-nullable': one('  Zig.checkAddr align true n\n', '  Zig.checkAddr align false n\n',
+                                 'addr.to.ptr.null'),
+    'ptr-from-int-no-provenance': one('  pure (.ptr (← Zig.ptrFromAddr n))', '  pure (.ptr ⟨none, n⟩)',
+                                      'addr.to.ptr addr.round.trip'),
+    'ptr-from-int-of-constant': one('        | none, some w => do', '        | _, some w => do',
+                                    'addr.to.ptr.const'),
+    'align-cast-unchecked': one('  if a < b then Zig.checkAlign b q', '  if b < a then Zig.checkAlign b q',
+                                'addr.align.cast.misaligned'),
+    'align-cast-always': one('  if a < b then Zig.checkAlign b q', '  if true then Zig.checkAlign b q',
+                             'addr.align.cast.looser'),
+    # Floats (`Value.float`, the float arms and their `Zig.Float` selections).
+    'float-add-as-sub': one('  | .add => Zig.Float.add a b', '  | .add => Zig.Float.sub a b', 'float.add'),
+    'float-mul-as-add': one('else Zig.Float.mul a b\n', 'else Zig.Float.add a b\n', 'float.mul'),
+    'float-arith-as-int': one('    | some fmt => floatBin f env fmt a b fun x y => pure (floatArith f op x y)',
+                              '    | some _ => stuck', 'float.add float.sub float.mul'),
+    'float-max-unguarded': one('      if isMax then Zig.Float.maxChk x y else Zig.Float.minChk x y',
+                               '      pure (if isMax then Zig.Float.max x y else Zig.Float.min x y)',
+                               'float.max.zeros'),
+    'float-div-as-mul': one('    | some fmt => floatBin f env fmt a b fun x y => pure (floatQuot f x y)',
+                            '    | some fmt => floatBin f env fmt a b fun x y => pure (Zig.Float.mul x y)',
+                            'float.div float.div.zero'),
+    'float-muladd-unfused': one('    else fmaChkOf (floatRt f) a b c\n',
+                                '    else pure (Zig.Float.add (Zig.Float.mul a b) c)\n', 'float.muladd'),
+    'float-muladd-f16-via-f32': one('    match f.dialect.f16MulAdd with', '    match F16MulAdd.viaF32 with',
+                                    'float.muladd.f16.f64'),
+    'float-neg-identity': one('    | some fmt => do pure (.float fmt (Zig.Float.neg (← (← operand f env a).asFloat fmt)))',
+                              '    | some fmt => do pure (.float fmt (← (← operand f env a).asFloat fmt))',
+                              'float.neg float.neg.nan'),
+    'float-abs-identity': one('    | some fmt => do pure (.float fmt (Zig.Float.abs (← (← operand f env a).asFloat fmt)))',
+                              '    | some fmt => do pure (.float fmt (← (← operand f env a).asFloat fmt))',
+                              'float.abs'),
+    'float-sqrt-legacy-ignored': one('    if f.dialect.version.compilerRt == .legacy then Zig.Float.sqrtF128ViaF64 x else',
+                                     '    if false then Zig.Float.sqrtF128ViaF64 x else',
+                                     'float.sqrt.f128.legacy'),
+    'float-floor-as-ceil': one('else Zig.Float.floorChk x\n', 'else Zig.Float.ceilChk x\n',
+                               'float.floor'),
+    'float-conv-unguarded': one('else Zig.Float.convChk fmt₂ x)))', 'else pure (Zig.Float.conv fmt₂ x))))',
+                                'float.conv.f80.pseudo'),
+    'float-from-int-unsigned': one('      | .int s _ x => pure (.float fmt (Zig.Float.ofInt fmt s x))',
+                                   '      | .int _ _ x => pure (.float fmt (Zig.Float.ofInt fmt false x))',
+                                   'float.from.int.signed'),
+    'int-from-float-unsafe': one('(Zig.Float.toInt s n safe x)', '(Zig.Float.toInt s n false x)',
+                                 'float.to.int.overflow'),
+    'float-cmp-lt-as-le': one('  | .lt => Zig.Float.lt a b', '  | .lt => Zig.Float.le a b',
+                              'float.cmp.lt.equal'),
+    'float-cmp-ne-ordered': one('  | .ne => Zig.Float.ne a b', '  | .ne => Zig.Float.lt a b || Zig.Float.gt a b',
+                                'float.cmp.nan.ne'),
+    'float-bitcast-nan-bits': one('do pure ((← Zig.Float.toBits? x).cast h)', 'do pure (x.bits.cast h)',
+                                  'float.bitcast.nan'),
+    'float-soft-f80-dropped': one('  if f.dialect.floatRules == .aarch64 then\n    Zig.Float.softF80Chk',
+                                  '  if false then\n    Zig.Float.softF80Chk', 'float.f80.unnormal.aarch64'),
+    'float-enc-capped': one('  if layoutOf f t == some (Zig.intSize fmt.width, Zig.intAlign fmt.width) then',
+                            '  if true then', 'float.mem.capped'),
+    'float-const-zero': one('    | some fmt => pure (.float fmt (Zig.Float.ofBits (BitVec.ofNat fmt.width bits)))',
+                            '    | some fmt => pure (.float fmt (Zig.Float.ofBits 0))', 'float.const float.const.opt'),
+    'float-arg-any-format': one('  | .float n, .float fmt _ => floatFmt? n == some fmt',
+                                '  | .float _, .float _ _ => true', 'float.arg.format'),
+    # The division family on floats.
+    'float-div-trunc-as-floor': one('  | .divTrunc => pure (Zig.Float.trunc (floatQuot f a b))',
+                                    '  | .divTrunc => pure (Zig.Float.floor (floatQuot f a b))',
+                                    'float.div.trunc.negative float.div.trunc.zero.sign'),
+    'float-div-ceil-as-trunc': one('  | .divCeil => pure (Zig.Float.ceil (floatQuot f a b))',
+                                   '  | .divCeil => pure (Zig.Float.trunc (floatQuot f a b))', 'float.div.ceil'),
+    'float-div-exact-unchecked': one('  | .divExact => Zig.Float.divExactChk a b (floatQuot f a b)',
+                                     '  | .divExact => pure (floatQuot f a b)',
+                                     'float.div.exact.inexact float.div.exact.by.zero'),
+    'float-div-exact-check-ignored': one('if isFloat i.ty && exactDivChecked f i.id then',
+                                         'if false then', 'float.div.exact.checked.outside'),
+    'float-div-exact-check-any-cmp': one("      | some (.floatRound .floor (.inst r'')) => r'' == r\n      | _ => false",
+                                         '      | _ => true', 'float.div.trunc.ceil.check'),
+    'float-div-trunc-as-exact': one('  | .divTrunc => pure (Zig.Float.trunc (floatQuot f a b))',
+                                    '  | .divTrunc => Zig.Float.divExactTrunc a b (floatQuot f a b)',
+                                    'float.div.trunc float.div.exact.checked.inexact'),
+    'float-rem-unguarded': one('else Zig.Float.remChk a b\n', 'else pure (Zig.Float.rem a b)\n',
+                               'float.rem.f80.unnormal'),
+    'float-mod-as-rem': one('else Zig.Float.modChk a b\n', 'else Zig.Float.remChk a b\n',
+                            'float.mod float.mod.f32'),
+    # `--float-semantics compiler-rt` (`Dialect.floatSemantics`).
+    'float-rt-ignored': one('def floatRt (f : Func) : Bool := f.dialect.floatSemantics == .compilerRt',
+                            'def floatRt (f : Func) : Bool := false',
+                            'float.rt.div.f128.flush float.rt.div.floor.f128.flush float.rt.trunc.f80.pseudo '
+                            'float.rt.floor.f80.pseudo.legacy float.rt.mul.f128 float.rt.muladd.f128'),
+    'float-rt-div-legacy-flush-dropped': one('    else if f.dialect.version.compilerRt == .legacy then Zig.Float.divRt a b',
+                                             '    else if false then Zig.Float.divRt a b',
+                                             'float.rt.div.f128.flush float.rt.div.floor.f128.flush'),
+    'float-rt-round-any-version': one('  let rt (v : ZigVersion.CompilerRt) := floatRt f && fmt == .f80 && f.dialect.version.compilerRt == v',
+                                      '  let rt (_ : ZigVersion.CompilerRt) := floatRt f && fmt == .f80',
+                                      'float.rt.trunc.f80.pseudo.016'),
+    'float-rt-muladd-ieee': one('    if !rt then Zig.Float.fmaChk a b c', '    if true then Zig.Float.fmaChk a b c',
+                                'float.rt.muladd.f128'),
     # Optionals and error unions.
     'opt-nonnull-negated': one('pure (.bool (← (← operand f env a).optIsSome)) else stuck',
                                'pure (.bool (!(← (← operand f env a).optIsSome))) else stuck',
@@ -185,7 +332,7 @@ SEM = {
                                 'opt.null.some opt.null.none'),
     'opt-payload-identity': one('      (← operand f env a).optGet else stuck',
                                 '      pure (← operand f env a) else stuck', 'opt.payload'),
-    'opt-wrap-untyped': guarded('wrapOptional', 'plainOpt f i.ty', 'opt.wrap.type'),
+    'opt-wrap-untyped': guarded('wrapOptional', 'optTy f i.ty', 'opt.wrap.type'),
     'err-iserr-negated': one('pure (.bool (← (← operand f env a).errIsErr)) else stuck',
                              'pure (.bool (!(← (← operand f env a).errIsErr))) else stuck',
                              'err.iserr.ok err.iserr.err'),
@@ -203,14 +350,21 @@ SEM = {
                                  '  | .errUnionErr _ n => if true then pure (.errErr n) else stuck',
                                  'const.errunion.unknown'),
     # Memory: loads and stores of blocks and register locals, fields, items.
-    'store-dropped': one('    storeAs f env q a v\n    pure .void', '    pure .void',
-                         'mem.block mem.block.last.store mem.field.b', ('Pointers', ['swap_step'])),
+    # Omitting the store preserves the read-only view by purity. An offset load still
+    # reads in the same global block (InGlobals.add). Keep the view theorem checked so
+    # the certificates have to reject the changed results themselves.
+    'store-dropped': one('      storeAs f env q a v\n      pure .void', '      pure .void',
+                         'mem.block mem.block.last.store mem.field.b', ('Pointers', ['swap_step']),
+                         view_proof=[('memFree_bind (memFree_storeAs hg hq _ _ _) fun _ _ => memFree_pure trivial',
+                                      'memFree_pure trivial')]),
     'store-undef-keeps-bytes': one('    | .int s w => storeUndefInt f s w p align', '    | .int _ _ => pure ()',
                                    'mem.block.store.undef'),
-    'load-address-off-by-one': one('    loadAs f i.ty q a\n  | .store p v', '    loadAs f i.ty (q.add 1) a\n  | .store p v',
-                                   'mem.block mem.field.a', ('Pointers', ['addTo_step'])),
-    'field-offset-zero': one('    | some off, true => do pure (.ptr (← Zig.ptrProject q (·.add off)))',
-                             '    | some _, true => do pure (.ptr (← Zig.ptrProject q (·.add 0)))',
+    'load-address-off-by-one': one('      loadAs f i.ty q a\n  -- Through a bit-pointer',
+                                   '      loadAs f i.ty (q.add 1) a\n  -- Through a bit-pointer',
+                                   'mem.block mem.field.a', ('Pointers', ['addTo_step']),
+                                   view_proof=[('memFree_loadAs hg hq _ _', 'memFree_loadAs hg (hq.add 1) _ _')]),
+    'field-offset-zero': one('    | some off => do pure (.ptr (← Zig.ptrProject q (·.add off)))',
+                             '    | some _ => do pure (.ptr (← Zig.ptrProject q (·.add 0)))',
                              'mem.field.a mem.field.b', ('Pointers', ['dueOf_step'])),
     'ptr-add-sub-swapped': one('(if sub then (·.elemSub size k) else (·.elem size k))',
                                '(if sub then (·.elem size k) else (·.elemSub size k))', 'mem.ptr.add mem.ptr.sub'),
@@ -276,6 +430,12 @@ SEM = {
                             'flow.loop.ticks.pure'),
     'entry-tick-dropped': one('    if prog.entryTicked f.name then Zig.tick\n', '    if false then Zig.tick\n',
                               'flow.entry.tick'),
+    # The frame of a recursive memory function (`Program.framed`, P03/STK-01): the generated
+    # `pointers.addDown` charges and releases it, so its certificate fails without either step.
+    'entry-frame-dropped': one('    if prog.framed f.name then Zig.enterFrame\n', '    if false then Zig.enterFrame\n',
+                               'flow.entry.frame.overflow', ('Pointers', ['addDown_step'])),
+    'entry-frame-kept': one('    if prog.framed f.name then Zig.leaveFrame\n', '    if false then Zig.leaveFrame\n',
+                            'flow.entry.frame.released', ('Pointers', ['addDown_step'])),
     'unreach-as-panic': one('  | .unreach => liftR (throw .unreachable)', '  | .unreach => liftR (throw .panic)',
                             'flow.unreachable'),
     'trap-as-unreachable': one('  | .trap => liftR (throw .panic)', '  | .trap => liftR (throw .unreachable)', 'flow.trap'),
@@ -307,11 +467,11 @@ SEM = {
     'agg-init-count-unchecked': one(
         '  | .aggregateInit elems => if initCount? f i.ty == some elems.size then do',
         '  | .aggregateInit elems => if (initCount? f i.ty).isSome then do', 'agg.init.count'),
-    'agg-init-sentinel-as-item': one('  | some (.array _ _ true) => none\n',
-                                     '  | some (.array _ _ true) => aggCount? f t\n',
+    'agg-init-sentinel-as-item': one('  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n\n  | _ => aggCount? f t\n',
+                                     '  | some (.array _ _ true) => aggCount? f t\n  | _ => aggCount? f t\n',
                                      'agg.init.sentinel.items'),
-    'agg-init-reversed': one('      pure (.ofList (← elems.toList.mapM (operand f env))) else stuck',
-                             '      pure (.ofList (← elems.toList.reverse.mapM (operand f env))) else stuck',
+    'agg-init-reversed': one('      pure (.ofList ((← elems.toList.mapM (operand f env)) ++',
+                             '      pure (.ofList ((← elems.toList.reverse.mapM (operand f env)) ++',
                              'agg.init.struct agg.init.array'),
     'agg-item-struct-guard-dropped': one(
         '  | .arrayElemVal a k => if arrayTy f ((operandTy env a).getD 0) then do',
@@ -329,13 +489,13 @@ SEM = {
     'agg-arg-field-types-unchecked': one(
         '        (fields.toList.zip (w.items?.getD [])).all fun (ft, x) => valOkIn f n ft.2 x\n',
         '        (fields.toList.zip (w.items?.getD [])).all fun (_, _) => true\n', 'agg.arg.type'),
-    'agg-arg-count-unchecked': one('      layout != "packed" && w.hasCount fields.size &&\n',
-                                   '      layout != "packed" && w.items?.isSome &&\n', 'agg.arg.count'),
-    'agg-arg-item-types-unchecked': one('(w.items?.getD []).all fun x => valOkIn f n c x\n',
-                                        '(w.items?.getD []).all fun _ => true\n', 'agg.arg.item.type'),
+    'agg-arg-count-unchecked': one('      else w.hasCount fields.size &&\n', '      else w.items?.isSome &&\n',
+                                   'agg.arg.count'),
+    'agg-arg-item-types-unchecked': one('1 else 0) && (w.items?.getD []).all fun x => valOkIn f n c x\n',
+                                        '1 else 0) && (w.items?.getD []).all fun _ => true\n', 'agg.arg.item.type'),
     'agg-cell-count-unchecked': one(
-        '  | .struct _ layout fields, w => layout != "packed" && w.hasCount fields.size && w.noCell\n',
-        '  | .struct _ layout _, w => layout != "packed" && w.noCell\n', 'mem.agg.cell.type'),
+        '  | .struct _ _ fields, w => w.hasCount fields.size && w.noCell\n',
+        '  | .struct _ _ _, w => w.noCell\n', 'mem.agg.cell.type'),
     # Aggregates in memory: the dictionaries of `encOf` and the accesses through them.
     'agg-enc-offsets-ignored': one('(parts.zip vs).map fun (part, w) => (part.1, part.2.encode w))',
                                    '(parts.zip vs).map fun (part, w) => (0, part.2.encode w))',
@@ -348,11 +508,30 @@ SEM = {
     'agg-store-type-unchecked': one(
         '      if valOkIn f.noBody (f.types.size + 1) t w then @Zig.store Value e align p w\n',
         '      if true then @Zig.store Value e align p w\n', 'mem.agg.store.type'),
-    'agg-endian-guard-dropped': one('  if f.dialect.bigEndian || f.dialect.ptrBytes != 8 then none\n',
-                                    '  if f.dialect.ptrBytes != 8 then none\n', 'mem.agg.bigendian'),
+    'agg-endian-guard-dropped': one(
+        'if !hasDicts f then none\n  else if (aggCount? f t)',
+        'if f.dialect.ptrBytes != 8 then none\n  else if (aggCount? f t)', 'mem.agg.bigendian'),
     'opt-dec-some-as-none': one(
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some v => .optSome v) fun\n',
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some _ => .optNone) fun\n', 'mem.opt.some'),
+    # `ret_load`: the result through the return pointer (`retLoadTy?`, `retLoadVal`, `regUse`).
+    'retload-bitless-loaded': one('    | some (size, _) => size != 0\n', '    | some _ => true\n',
+                                  'ret.load.bitless.cell ret.load.bitless.block'),
+    'retload-no-layout-loaded': one('    | some (size, _) => size != 0\n    | none => false\n',
+                                    '    | some (size, _) => size != 0\n    | none => true\n',
+                                    'ret.load.layout'),
+    'retload-returns-void': one(
+        '  | .retLoad p => do pure (.ret (← retLoadVal c.func env i.id p))',
+        '  | .retLoad p => do let _ ← retLoadVal c.func env i.id p; pure (.ret .void)',
+        'ret.load.cell ret.load.block ret.load.exit'),
+    'retload-cell-at-pointer-type': one(
+        '    | .cell k => liftR (cellRead (tyOf f t) ((← get).cells k))',
+        '    | .cell k => liftR (cellRead (tyOf f ((operandTy env p).getD t)) ((← get).cells k))',
+        'ret.load.cell ret.load.cell.agg'),
+    'retload-memory-stuck': one('    | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)', '    | _ => liftR stuck',
+                                'ret.load.block ret.load.fields ret.load.pointee'),
+    'retload-takes-address': one('  | .load _ | .retLoad _ => true\n', '  | .load _ => true\n',
+                                 'ret.load.cell.type'),
     # Integers with padding bits in memory: the dialect's rule (`intEnc`) and its three accesses.
     'int-padding-extended-as-loose': one('    | .extended => some (Zig.intEncExt .little s w)\n',
                                          '    | .extended => some Zig.instEncBitVec\n',
@@ -378,20 +557,257 @@ SEM = {
     'int-padding-store-undef-unchecked': one('  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => StateT.lift stuck\n',
                                              '  | some e => @Zig.storeUndef (BitVec w) e align p\n  | none => @Zig.storeUndef (BitVec w) Zig.instEncBitVec align p\n',
                                              'mem.int.padded.store.undef.unknown'),
+    # Packed structs: their bits (`structPacked`, `enumPacked`), `@bitCast`, `==`, constants, and
+    # bit-pointer accesses (`bitPtr?`, `packedFieldOffset?`, `Zig.loadBits`, `Zig.storeBits`).
+    'packed-fields-at-bit-zero': one('  | d :: ds, o => (d, o) :: packedOffsets ds (o + d.bits)',
+                                     '  | d :: ds, o => (d, o) :: packedOffsets ds o',
+                                     'packed.bitcast.from.int packed.bitcast.to.int packed.const packed.mem.byte'),
+    'packed-enum-unnamed-valid': one('    valid := fun b => !exhaustive || (Value.int s w b).named fields }',
+                                     '    valid := fun _ => true }', 'packed.bitcast.enum.unnamed'),
+    'packed-bitcast-unchecked': one('      @Zig.Packed.ofBits? Value d₂.bits d₂.inst (b.cast h)',
+                                    '      pure (@Zig.Packed.ofBits Value d₂.bits d₂.inst (b.cast h))',
+                                    'packed.bitcast.enum.unnamed'),
+    'packed-eq-always': one('  if d.ok x && d.ok y then @Zig.Packed.eq? Value d.bits d.inst x y else stuck',
+                            '  if d.ok x && d.ok y then pure true else stuck', 'packed.cmp.ne packed.cmp.eq.differ'),
+    'packed-ne-as-eq': one('      | some d, .ne => do pure (.bool (!(← packedEq d x (← operand f env b))))',
+                           '      | some d, .ne => do pure (.bool (← packedEq d x (← operand f env b)))',
+                           'packed.cmp.ne'),
+    'packed-const-zero': one('  | some d => pure (@Zig.Packed.ofBits Value d.bits d.inst (litBV d.bits n))',
+                             '  | some d => pure (@Zig.Packed.ofBits Value d.bits d.inst (litBV d.bits 0))',
+                             'packed.const'),
+    'packed-arg-no-value': one('      if layout == "packed" then (packedStruct? f t).any (·.ok w) && w.noCell\n',
+                               '      if layout == "packed" then false\n', 'packed.field packed.cmp.eq packed.arg.nested'),
+    'packed-arg-fields-unchecked': one('      if layout == "packed" then (packedStruct? f t).any (·.ok w) && w.noCell\n',
+                                       '      if layout == "packed" then (packedStruct? f t).isSome && w.noCell\n',
+                                       'packed.arg.type'),
+    'bitptr-load-at-bit-zero': one('      @Zig.loadBits Value d.bits d.inst host a off q',
+                                   '      @Zig.loadBits Value d.bits d.inst host a 0 q',
+                                   'packed.bitptr.load packed.bitptr.load.bool'),
+    'bitptr-store-at-bit-zero': one(
+        '    if d.ok x then @Zig.storeBits Value d.bits d.inst host align off q x else StateT.lift stuck',
+        '    if d.ok x then @Zig.storeBits Value d.bits d.inst host align 0 q x else StateT.lift stuck',
+        'packed.bitptr.store'),
+    'bitptr-store-undef-whole-host': one('  | .undef _ => Zig.storeUndefBits d.bits host align off q',
+                                         '  | .undef _ => Zig.storeUndefBits (8 * host) host align 0 q',
+                                         'packed.bitptr.store.undef'),
+    'bitptr-field-offset-unchecked': one(
+        '    if hostOk && off == bit && bit + fd.bits ≤ 8 * host then some 0 else none',
+        '    if hostOk && bit + fd.bits ≤ 8 * host then some 0 else none', 'packed.bitptr.offset.mismatch'),
+    'packed-byte-field-offset-zero': one('    then some (bit / 8) else none', '    then some 0 else none',
+                                         'packed.byteptr'),
+    'packed-byte-field-endian-ignored': one('    if f.plainPtr rt && !f.dialect.bigEndian && bit % 8 == 0 &&',
+                                            '    if f.plainPtr rt && bit % 8 == 0 &&', 'packed.byteptr.bigendian'),
+    'bitptr-lane-unknown-accepted': one(
+        '        l.vectorIndexExported && !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)',
+        '        !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)', 'packed.bitptr.lane.unknown'),
+    'bitptr-base-offset-dropped': one('  let bit := (base.map (·.2)).getD 0 + o\n', '  let bit := o\n',
+                                      'packed.bitptr.nested'),
+    'bitptr-bigendian-accepted': one(
+        '        l.vectorIndexExported && !f.dialect.bigEndian then some (l.hostSize, l.bitOffset)',
+        '        l.vectorIndexExported then some (l.hostSize, l.bitOffset)', 'packed.bitptr.bigendian'),
+    'packed-int-field-unsigned': one('    ofBits := fun b => .int s w b }\n  ok := fun\n    | .int s\' w\' _ => s\' == s && w\' == w\n',
+                                     '    ofBits := fun b => .int false w b }\n  ok := fun\n    | .int s\' w\' _ => s\' == s && w\' == w\n',
+                                     'packed.bitcast.signed'),
+    'bitptr-past-host-accepted': one('    | some d => if off + d.bits ≤ 8 * host then some (host, off, d) else none',
+                                     '    | some d => some (host, off, d)', 'packed.bitptr.past.host'),
+    'packed-enc-padding-unchecked': one('    if padKnown || d.bits == 8 * Zig.intSize d.bits then',
+                                        '    if true then', 'packed.mem.padded.unknown'),
+    'bitptr-in-memory-no-value': one(
+        '  | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then do pure (.ptr (← Zig.load Zig.Ptr align p))',
+        '  | .ptr .. => if f.plainPtr t then do pure (.ptr (← Zig.load Zig.Ptr align p))',
+        'packed.bitptr.in.mem'),
+    # Bulk memory, slicing and parent pointers; the sentinel of an `aggregate_init`.
+    'memcpy-as-memmove': one(MOVE_OR_COPY, 'Zig.memmove size da sa dp sp n',
+                             'bulk.memcpy.overlap bulk.memcpy.len bulk.memmove.len'),
+    'memmove-as-memcpy': one(MOVE_OR_COPY, 'Zig.memcpy size da sa dp sp n (sn.getD n)',
+                             'bulk.memmove.overlap bulk.memmove.overlap.item'),
+    'memcpy-src-count-ignored': one('Zig.memcpy size da sa dp sp n (sn.getD n)', 'Zig.memcpy size da sa dp sp n n',
+                                    'bulk.memcpy.len'),
+    'memmove-src-count-ignored': one('Zig.checkCopyLen n (sn.getD n)', 'Zig.checkCopyLen n n',
+                                     'bulk.memmove.len'),
+    'memset-value-unchecked': one('if x.all (valOkIn f.noBody (f.types.size + 1) t) then @Zig.memset',
+                                  'if true then @Zig.memset', 'bulk.memset.type'),
+    'parent-auto-unchecked': one('  | some (some (size, align)) => Zig.checkParent size align r\n',
+                                 '  | some (some _) => pure ()\n', 'parent.auto.outside'),
+    'parent-offset-ignored': one('let r ← Zig.ptrProject q (·.add (-(off : Int)))',
+                                 'let r ← Zig.ptrProject q (·.add (0 * off : Int))', 'parent.auto parent.extern'),
+    'slice-field-len-at-ptr': one('(if len then (f.dialect.ptrBytes : Int) else 0)', '(0 : Int)', 'slice.field.len'),
+    'array-to-slice-with-sentinel': one('pure (.slice ⟨q, BitVec.ofNat 64 n⟩)', 'pure (.slice ⟨q, BitVec.ofNat 64 (n + 1)⟩)',
+                                        'slice.array slice.array.sentinel'),
+    'slice-len-past-end': one('pure (.slice ⟨q, n⟩)', 'pure (.slice ⟨q, n + 1⟩)', 'slice.make.bounds'),
+    'agg-init-sentinel-dropped': one('++ (sentinelValue? f i.ty).toList))', '++ []))', 'agg.init.sentinel.value'),
+    'agg-init-sentinel-counted': one('  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n\n',
+                                     '  | some (.array n _ true) => (sentinelValue? f t).map fun _ => n + 1\n',
+                                     'agg.init.sentinel.value agg.init.sentinel.value.items'),
+    # Tagged unions (`unionTagOf?`, `unionField`, `unionOffsets?`, `unionEnc`, `set_union_tag`)
+    # and field pointers of `extern` and `packed` unions (`unionFieldOffset?`).
+    'union-tag-by-index': one('      (tagFields.find? (·.1 == name)).map fun (_, v) => (s, w, v)',
+                              '      (tagFields.find? (·.1 == name)).map fun (_, _) => (s, w, (idx : Int))',
+                              'union.const.tag union.set.tag.first'),
+    'union-field-inactive-payload': one('  | some k => if k == tag then v.field 1 else throw .illegal',
+                                        '  | some _ => v.field 1', 'union.field.inactive'),
+    'union-init-tag-zero': one('    | some tag => if unionTy f i.ty then do pure (.ofList [tag, ← operand f env a]) else stuck',
+                               '    | some _ => if unionTy f i.ty then do pure (.ofList [.int false 8 0, ← operand f env a]) else stuck',
+                               'union.init.void'),
+    'union-tag-first-always': one('        if ta ≥ pa then (0, Zig.alignUp ts pa, Zig.alignUp (Zig.alignUp ts pa + ps) ta, ta)',
+                                  '        if true then (0, Zig.alignUp ts pa, Zig.alignUp (Zig.alignUp ts pa + ps) ta, ta)',
+                                  'union.mem.round.trip union.fieldptr union.mem.payload'),
+    'union-layout-unchecked': one('      if layoutOf f t == some (size, align) then some (to, po) else none',
+                                  '      some (to, po)', 'union.mem.layout union.fieldptr.layout'),
+    'union-set-tag-at-payload': one('        | true, some (_, ta) => do storeAs f env (q.add to) (Nat.min a ta) tag; pure .void',
+                                    '        | true, some (_, ta) => do storeAs f env q (Nat.min a ta) tag; pure .void',
+                                    'union.set.tag'),
+    'union-packed-fieldptr-bigendian': one('if layout == "extern" || (layout == "packed" && !f.dialect.bigEndian) then some 0 else none',
+                                           'if layout == "extern" || layout == "packed" then some 0 else none',
+                                           'union.packed.fieldptr.bigendian'),
+    # `extern` and `packed` union values: their bytes (`rawField?`, `rawFieldVal`, `rawInit`,
+    # `rawEnc`, `packedUnion?`).
+    'raw-extern-get-offset-one': one('  | some (size, .ext e _), .bytes bs => @Zig.Raw.get Value e size (Zig.Raw.ofArray size bs)',
+                                     '  | some (size, .ext e _), .bytes bs => @Zig.Raw.get Value e size (Zig.Raw.ofArray size (bs.extract 1 bs.size))',
+                                     'union.extern.field union.extern.field.byte'),
+    'raw-packed-get-little-order': one('    @Zig.PackedU.getOf o w Value d.bits d.inst size (Zig.Raw.ofArray size bs)',
+                                       '    @Zig.PackedU.getOf .little w Value d.bits d.inst size (Zig.Raw.ofArray size bs)',
+                                       'union.packed.field.big'),
+    'raw-extern-init-tail-zeroed': one('ft v then pure (.bytes (@Zig.Raw.init Value e size v).toArray)',
+                                       'ft v then pure (.bytes (Zig.Raw.ofArray size (e.encode v ++ Array.replicate size (.int 0))).toArray)',
+                                       'union.extern.init.short union.extern.field.undef'),
+    'raw-extern-init-unchecked': one('    if valOkIn f.noBody (f.types.size + 1) ft v then pure (.bytes',
+                                     '    if true then pure (.bytes', 'union.extern.init.mistyped'),
+    'raw-packed-init-little-order': one('if d.ok v then pure (.bytes (@Zig.PackedU.initOf o w Value',
+                                        'if d.ok v then pure (.bytes (@Zig.PackedU.initOf .little w Value',
+                                        'union.packed.init.big'),
+    # A load that defaults a pointer's bytes to 0 (`Emit.lean`'s field write once did so).
+    'raw-load-ptr-bytes-zeroed': one('  decode bs := pure (.bytes (Zig.Raw.ofArray size bs).toArray)',
+                                     '  decode bs := pure (.bytes (Zig.Raw.ofArray size (bs.map fun b => if b.isPtrFrag then .int 0 else b)).toArray)',
+                                     'union.extern.ptr.write.keeps union.extern.ptr.write.hi'),
+    'raw-extern-slice-admitted': one('        if sliceFree f.noBody (f.types.size + 1) ft then (itemEnc? f ft)',
+                                     '        if true then (itemEnc? f ft)', 'union.extern.slice'),
+    'raw-arg-size-unchecked': one('untaggedUnion f t && (layoutOf f t).any (·.1 == bs.size)', 'untaggedUnion f t',
+                                  'union.extern.arg.size'),
+    'raw-mem-target-bound': one('  if untaggedUnion f t then encOf f.noBody (f.types.size + 1) t\n',
+                                '  if false then encOf f.noBody (f.types.size + 1) t\n', 'union.extern.mem.bigendian'),
+    'raw-const-stuck': one('    | none => do rawInit f t idx (← constAgg f v)', '    | none => stuck',
+                           'union.extern.const union.packed.const'),
+    'raw-init-stuck': one('    | none => do rawInit f i.ty idx (← operand f env a)', '    | none => stuck',
+                          'union.extern.init union.packed.init'),
+    'raw-field-stuck': one('    else do rawFieldVal f ((operandTy env a).getD 0) idx (← operand f env a)', '    else stuck',
+                           'union.extern.field union.packed.field'),
+    'packed-union-const-stuck': one('  match packedVal? f t with\n  | some d => pure (@Zig.Packed.ofBits',
+                                    '  match packedStruct? f t with\n  | some d => pure (@Zig.Packed.ofBits',
+                                    'union.packed.const.bits'),
+    'packed-union-eq-stuck': one('    | x => match (operandTy env a).bind (packedVal? f), op with',
+                                 '    | x => match (operandTy env a).bind (packedStruct? f), op with',
+                                 'union.packed.eq union.packed.eq.undef'),
+    'packed-union-bitcast-stuck': one('  if (packedVal? f src).isSome || (packedVal? f dst).isSome then',
+                                      '  if (packedStruct? f src).isSome || (packedStruct? f dst).isSome then',
+                                      'union.packed.bitcast.to.int union.packed.bitcast.from.int'),
+    # Pointer optionals and optionals in memory.
+    'opt-cast-align-unchecked': one('  | some (al, sl), some (b, tl) => b ≤ al && sl == tl\n',
+                                    '  | some (_, sl), some (_, tl) => sl == tl\n',
+                                    'opt.ptr.cast.align'),
+    'opt-ptr-null-inverted': one('    | .optNone => pure false\n    | .optSome _ => pure true\n',
+                                 '    | .optNone => pure true\n    | .optSome _ => pure false\n',
+                                 'mem.optptr.isnull mem.optptr.isnull.some mem.optslice.isnull.some'),
+    'opt-set-some-unflagged': one('    | some e => @Zig.optSetSome Value e q\n', '    | some _ => pure q\n',
+                                  'mem.opt.payload.set'),
+    'opt-payload-ptr-offset': one('      else if optTy f o then pure (.ptr q) else StateT.lift stuck\n',
+                                  '      else if optTy f o then pure (.ptr (q.add 1)) else StateT.lift stuck\n',
+                                  'mem.opt.payload.ptr'),
+    # Vectors: the lanes, the vector arms, vectors in memory and item pointers into them.
+    'vec-lanes-reversed': one(
+        '      pure (.ofList (← (List.range n).mapM fun k => evalPure f (laneEnv ops k) ⟨i.id, c, op⟩))',
+        '      pure (.ofList (← (List.range n).reverse.mapM fun k => evalPure f (laneEnv ops k) ⟨i.id, c, op⟩))',
+        'vec.add.wrap vec.cmp.lt'),
+    'vec-lanes-length-unchecked': one('  | some (m, c) => if m = n then do pure (c, ← (← operand f env v).lanes n) else stuck',
+                                      '  | some (m, c) => if true then do pure (c, ← (← operand f env v).lanes m) else stuck',
+                                      'vec.lanes.length'),
+    'vec-reduce-add-saturates': one('        | .add => Zig.addWrap x y\n', '        | .add => Zig.addSat s x y\n',
+                                    'vec.reduce.add'),
+    'vec-reduce-min-unsigned': one('        | .min => Zig.min s x y\n', '        | .min => Zig.min false x y\n',
+                                   'vec.reduce.min.signed'),
+    'vec-reduce-bool-xor-as-or': one('    | .xor => pure (.bool (x ^^ y))\n', '    | .xor => pure (.bool (x || y))\n',
+                                     'vec.reduce.bool.xor'),
+    'vec-select-swapped': one('pure (if ← q.asBool then x else y)', 'pure (if ← q.asBool then y else x)',
+                              'vec.select'),
+    'vec-shuffle-b-as-a': one('  | .b k => match ys[k]? with', '  | .b k => match xs[k]? with', 'vec.shuffle'),
+    'vec-shuffle-undef-as-zero': one('  | .undef => stuck\n  | .value v => operand f env v',
+                                     '  | .undef => pure (.int false 8 0)\n  | .value v => operand f env v',
+                                     'vec.shuffle.undef'),
+    'vec-shuffle-mask-size-unchecked': one('      if mask.size = n then do', '      if true then do',
+                                           'vec.shuffle.mask'),
+    'vec-splat-sentinel-dropped': one('    | some (some s) => do pure (.ofList (List.replicate n v ++ [← constAgg f.noBody s]))\n    | _ => stuck',
+                                      '    | some (some s) => do pure (.ofList (List.replicate n v ++ [← constAgg f.noBody s]))\n    | _ => pure (.ofList (List.replicate n v))',
+                                      'vec.splat.sentinel'),
+    'vec-lane-cast-length-unchecked': one('    if m = n ∧ c = c\' ∧ vecLane f c then do pure (.ofList ((← v.lanes (m + if sentinel then 1 else 0)).take n))',
+                                          '    if c = c\' ∧ vecLane f c then do pure (.ofList ((← v.lanes (m + if sentinel then 1 else 0)).take n))',
+                                          'vec.bitcast.length'),
+    'vec-lane-cast-sentinel-kept': one('.take n))\n    else stuck', '))\n    else stuck', 'vec.fromArray.sentinel'),
+    'vec-mem-any-lanes-packed': one('    else if l.packedLanes || w == 8 * Zig.intSize w then',
+                                    '    else if true then', 'vec.mem.nolayout'),
+    'vec-byte-lanes-all': one('  if byteLanes f t then checkBound f t k else do checkBound f t k; StateT.lift stuck',
+                              '  checkBound f t k', 'vec.item.ptr.bits vec.item.ptr.bool'),
+    'vec-lane-any-kind': one('  f.types[c]? matches some (.int ..) || f.types[c]? matches some .bool\n',
+                             '  true\n', 'vec.lane.enum vec.lane.float.add vec.lane.float.sqrt vec.lane.float.splat'),
+    'vec-byte-lanes-before-bound': one('  if byteLanes f t then checkBound f t k else do checkBound f t k; StateT.lift stuck',
+                                       '  if byteLanes f t then checkBound f t k else StateT.lift stuck',
+                                       'vec.item.ptr.bits.bounds'),
+    # Globals: pointer constants and the memory at program start (`withGlobals`).
+    'global-ptr-offset-dropped': one('    | true, some b => pure (.ptr ⟨some b, Int.ofNat off⟩)\n',
+                                     '    | true, some b => pure (.ptr ⟨some b, 0⟩)\n', 'global.offset'),
+    'global-ptr-type-unchecked': one(
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with\n',
+        '  | .ptrConst t g off => match true, (f.globals[g]?).bind Global.block with\n', 'global.ptr.type'),
+    'global-unassigned-block-zero': one(
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with\n',
+        '  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).map fun gl => gl.block.getD 0 with\n',
+        'global.unassigned'),
+    'global-const-writable': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
+                                 'if g.name.isSome then .global else .constGlobal', 'global.const.store'),
+    'global-var-read-only': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
+                                'if false then .global else .constGlobal', 'global.var.store'),
+    # The key of an unnamed constant's block: its bytes and its type's alignment.
+    'global-lit-key-bytes-ignored': one(
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)\n',
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, some (#[] : Array Zig.Byte))\n',
+        'global.lit.distinct'),
+    'global-lit-key-align-ignored': one(
+        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)\n',
+        '    (1, initBytes f (blockOf ids) g)\n', 'global.lit.align'),
+    'global-cycle-accepted': one('  if let some (k, j) := gb.cyclic[0]? then\n',
+                                 '  if let some (k, j) := (none : Option (Nat × Nat)) then\n', 'global.lit.cycle'),
+    'global-noinit-accepted': one('    | none => none\n    | some init => do\n',
+                                  '    | none => some #[.undef]\n    | some init => do\n', 'global.noinit'),
+    'global-init-type-unchecked': one(
+        '        if valOkIn f.noBody (f.types.size + 1) g.ty w then pure (e.encode w) else none\n',
+        '        pure (e.encode w)\n', 'global.init.type'),
+    'global-init-nan-accepted': one('      if x.isNaN then none else some (.float fmt x)\n',
+                                    '      some (.float fmt x)\n', 'global.nan'),
+    'global-extern-accepted': one('    if g.isExtern then\n', '    if false then\n', 'global.extern'),
+    'global-threadlocal-accepted': one('    if g.threadlocal then throw', '    if false then throw',
+                                       'global.threadlocal'),
+    'global-undefined-zero': one('      | .undef _ => pure (Array.replicate e.size .undef)\n',
+                                 '      | .undef _ => pure (Array.replicate e.size (.int 0))\n',
+                                 'global.undefined'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
 # that must fail. The designated mutants of assurance/mutation-map.json (V02), one per rewrite
 # that a certificate still lists as trusted.
 CANON = {
-    # versionTags: an integer `bit_and` of Zig 0.17.1 renamed to `bool_and`.
-    'version-tags-int-and-as-bool': one(
-        '    | none, "bit_and" => if boolTyped i.ty then { i with tag := "bool_and" } else i',
-        '    | none, "bit_and" => if true then { i with tag := "bool_and" } else i', 'versionTags.int.bit_and'),
+    # boolOps: an integer `bit_and` of Zig 0.17.1 renamed to `bool_and`.
+    'bool-ops-int-and-as-bool': one(
+        '    | "bit_and" => if boolTyped i.ty then { i with tag := "bool_and" } else i',
+        '    | "bit_and" => if true then { i with tag := "bool_and" } else i', 'boolOps.int.bit_and'),
     # argRanks: an `arg` takes its rank among the args, not the runtime slot of that rank.
     'arg-ranks-rank-as-slot': one(
         '  let rank (p : Nat) : Nat := slots[(ranks.idxOf? p).getD slots.size]!\n  let body := rewriteBody',
         '  let rank (p : Nat) : Nat := (ranks.idxOf? p).getD slots.size\n  let body := rewriteBody', 'argRanks.slot'),
+    # Decoding (`decodeRaw`) does not rank: a fired `argRanks` would no longer decode alike, and
+    # every unranked snapshot would read source indices as slots.
+    'decode-without-ranks': one('RawFunc := return versionTags (← argRanks f)',
+                                'RawFunc := return versionTags f', 'decode.ranks'),
+    # The canonical function's check accepts what decoding would rank again.
+    'decodes-as-itself-any': one('  | .ok g => g.body == f.body\n', '  | .ok _ => true\n', 'decode.self.unranked'),
     # errTraces: a call whose callee takes the error return trace does not pass it.
     'err-traces-call-without-trace': one('          i := { i with args := i.args.push v, errTrace := none }',
                                          '          i := { i with args := i.args, errTrace := none }', 'errTraces.call'),
@@ -410,6 +826,13 @@ CANON = {
     # dropTrueChecks: `0 <= x` counts as always true for a signed `x`.
     'true-check-signed-dropped': one('        | ("cmp_lte", #[.int t 0, _]) => unsigned (some t)',
                                      '        | ("cmp_lte", #[.int _ 0, _]) => true', 'dropTrueChecks.signed'),
+    # dropTrueChecks: a pointer comparison repeats an earlier one whatever lies between them.
+    'true-check-ptr-past-call': one('        k\' == k && (k.2.all intVal || (ep.isSome && ep\' == ep))',
+                                    '        k\' == k', 'dropTrueChecks.ptr.past.call'),
+    # dropTrueChecks: the memory epoch is taken at the check, not at its comparison (the first
+    # fail-closed attempt for dup_not_ub, docs/architecture-audit/canon-true-checks.md).
+    'true-check-ptr-epoch-at-check': one('      let ep := epochs[c]?', '      let ep := epochs[i.id]?',
+                                         'dropTrueChecks.ptr.compared.before.call'),
     # sinkPastChecks: any instruction on a nullable pointer moves past the checks, not only a
     # pointer formation.
     'sink-any-nullable-operand': one('  formation && ((i.args[0]?).bind tyOf).any (nullablePtrTy f.types f.layouts)',
@@ -420,9 +843,41 @@ CANON = {
                           '    let between := b.extract (p + 1) (p + 1 + q)', 'sinkPastChecks.call'),
 }
 
-MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON))
+# name -> the edit of CanonCertificate.lean that puts a rewrite bound only up to `≼` on the wrong
+# report line, and the CanonLines check that must fail.
+CERT = {
+    # A `≼` binding reported as an equality: the rewrite leaves both lines.
+    'ub-bound-as-equal': one('  else if ubDropBound pre post || sinkBound pre post then some .ub',
+                             '  else if ubDropBound pre post || sinkBound pre post then some .eq',
+                             'lines.itemReads.ub'),
+    # A drop that the obligation admits only as stuck counts as a `≼` binding.
+    'ub-stuck-drop-bound': one('    (!dead.contains i.id || Drop.isDebug i.op) &&', '    true &&',
+                               'lines.placeholder.trusted'),
+    # A lane pointer whose formation is stuck inside the count counts as a `≼` binding.
+    'ub-stuck-formation-bound': one('|| pre.plainPtr i.ty)', '|| true)', 'lines.lanePtr.bits.trusted'),
+}
+
+# name -> the edit of SemView.lean that weakens a hypothesis of `execFunc_view`, and the
+# declarations of SemView.lean whose proofs it breaks. The designated mutants of
+# assurance/mutation-map.json (V01).
+VIEWS = {
+    # A read-only block (`RoBlock`, of `GlobalsRo`) without the kind condition: a writable global
+    # block (`.global`) records the view's loads, so the view's memory is no longer `m₀`
+    # (ViewGlobals.lean, `view.global.var.records`); the proof that a load keeps the memory breaks.
+    'globals-ro-kind-dropped': one(
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧ BytesIn R blk.bytes\n',
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ BytesIn R blk.bytes\n', '', proof=['memFree_loadBytes']),
+    # ... without the pointer-byte condition: a pointer loaded from a `const` block may point into
+    # a writable block (ViewGlobals.lean, `view.global.ptr.records`); the proof that loaded bytes
+    # point into the blocks breaks.
+    'globals-ro-bytes-dropped': one(
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧ BytesIn R blk.bytes\n',
+        '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal\n', '', proof=['memFree_loadBytes']),
+}
+
+MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON), ('cert', CERT), ('view', VIEWS))
            for name, mutant in mutants.items()}
-assert len(MUTANTS) == len(SEM) + len(CANON), 'a mutant name occurs in both groups'
+assert len(MUTANTS) == len(SEM) + len(CANON) + len(CERT) + len(VIEWS), 'a mutant name occurs in two groups'
 
 
 def lean(cwd, *args):
@@ -456,7 +911,7 @@ def build(tree, name, source):
 
 
 def control():
-    """Both fixtures pass on the checkout, and every check a mutant names exists."""
+    """Every fixture passes on the checkout, and every check a mutant names exists."""
     for group, (_, path) in GROUPS.items():
         rc, passed, failed = fixture(ROOT, path)
         if rc != 0 or failed:
@@ -495,15 +950,24 @@ def kill(tree, work, name):
     try:
         text = lean_mutant.edit((ROOT / source).read_text(encoding='utf-8'), mutant['edits'], name)
         (tree / source).write_text(text, encoding='utf-8')
-        build(tree, name, source)
-        rc, _, failed = fixture(tree, path)
-        missing = sorted(set(mutant['kills']) - failed)
-        if rc == 0 or missing:
-            raise SystemExit(f'{name}: SURVIVED {path}: no failure of {missing} (failed: {sorted(failed)})')
-        killers = f'{len(failed)} checks of {Path(path).name} ({", ".join(mutant["kills"])})'
+        if mutant['proof']:
+            # The mutated module's own proof needs what the mutant dropped.
+            rc, out = lean(tree, source)
+            lean_mutant.reject(name, rc, out, tree / source, mutant['proof'])
+            killers = f'{source} ({", ".join(mutant["proof"])})'
+        else:
+            build(tree, name, source)
+            rc, _, failed = fixture(tree, path)
+            missing = sorted(set(mutant['kills']) - failed)
+            if rc == 0 or missing:
+                raise SystemExit(f'{name}: SURVIVED {path}: no failure of {missing} (failed: {sorted(failed)})')
+            killers = f'{len(failed)} checks of {Path(path).name} ({", ".join(mutant["kills"])})'
         if mutant['cert']:
             example, theorems = mutant['cert']
             cert = f'Proofs/{example}/AirCert.lean'
+            if mutant.get('view_proof'):
+                view = lean_mutant.edit((ROOT / VIEW).read_text(encoding='utf-8'), mutant['view_proof'], name)
+                (tree / VIEW).write_text(view, encoding='utf-8')
             build(tree, name, VIEW)
             rc, out = lean(tree, cert)
             lean_mutant.reject(name, rc, out, tree / cert, theorems)

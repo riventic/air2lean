@@ -29,9 +29,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock
 
 namespace Threadsync
 
--- Unification must not unfold `WP` into the generated program.
-attribute [local irreducible] Proto.WP
-
 namespace ThreadMutex
 
 variable {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
@@ -50,7 +47,7 @@ def mutexCode : ThreadMutexCode Tgt where
     rw [fields_whole h, fields_whole h, fields_whole h]
   dassert := debug_assert
   dassert_true := rfl
-  W := Futex.linuxWake
+  W := Futex.wakeCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -153,12 +150,10 @@ end_when
 when_defined Thread_Mutex_DarwinImpl
 
 /-- The loop invariant of `os_unfair_lock_lock`: thread `t` is at `out` (`g`, the first try) or at
-`spin` (after a futex wait). The protocol's invariant comes before the disjunction over `g₀`:
-`fsym` picks the witness by the disjunction when it comes first (workaround for ledger
-#fsym-or-witness-order). -/
+`spin` (after a futex wait). -/
 def lockInvD (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
     (_ : Thread_Mutex_lockLocals) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
-  d ≤ D ∧ ∃ g₀, P.inv (upd G t g₀) m ∧ (g₀ = g ∨ g₀ = L.set g .spin rnil)
+  d ≤ D ∧ ∃ g₀, (g₀ = g ∨ g₀ = L.set g .spin rnil) ∧ P.inv (upd G t g₀) m
 
 /-- The loop ends when thread `t` holds the mutex. -/
 def lockPostD (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)

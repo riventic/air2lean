@@ -62,6 +62,9 @@ theorem evalMem_withBody (env : Env) (i : Inst) : evalMem (f.withBody b) env i =
   obtain ⟨id, ty, op⟩ := i
   cases op <;> rfl
 
+theorem retLoadVal_withBody (env : Env) (id : InstId) (p : Val) :
+    retLoadVal (f.withBody b) env id p = retLoadVal f env id p := rfl
+
 theorem valOkIn_withBody (n : Nat) (t : TyId) (v : Value) :
     valOkIn (f.withBody b) n t v = valOkIn f n t v := by
   induction n generalizing t v with
@@ -101,13 +104,13 @@ theorem execBody_prog (c : Ctx) (q : Prog) (h : q.ticked c.func.name = c.prog.ti
     intro i rest env ih
     simp only [execBody]
     exact ih
-  case case27 =>
+  case case28 =>
     intro s w x el env ih
     simpa only [execSwitch] using ih
-  case case28 =>
+  case case29 =>
     intro s w x sc more el env ihb ihm
     simp only [execSwitch, ihb, ihm]
-  case case29 =>
+  case case30 =>
     intro id body env ih
     simp only [execLoop, iteration_prog c q h, ih]
   all_goals
@@ -125,8 +128,9 @@ theorem execFunc_prog (p q : Prog) (o : Oracle) (f : Func) (args : List Value)
     (h : q.tickPolicy f.name = p.tickPolicy f.name) : execFunc q o f args = execFunc p o f args := by
   have hl : q.ticked f.name = p.ticked f.name := congrArg TickPolicy.loop h
   have he : q.entryTicked f.name = p.entryTicked f.name := congrArg TickPolicy.entry h
+  have hf : q.framed f.name = p.framed f.name := congrArg TickPolicy.frame h
   have hb := execBody_prog ⟨p, f, args, o, fun _ => none⟩ q hl f.body.toList (fun _ => none)
-  simp only [execFunc, he]
+  simp only [execFunc, he, hf]
   simp only at hb
   rw [hb]
 
@@ -181,7 +185,7 @@ theorem tickPolicy_map (p q : Prog) (g : Func → Func) (hq : q.funcs = p.funcs.
     (hcalleesOf : ∀ names refs f, calleesOf names refs (g f) = calleesOf names refs f)
     (name : String) : q.tickPolicy name = p.tickPolicy name := by
   have hrefs := fnRefs_map g p.funcs hglobals htypes
-  simp only [Program.tickPolicy, Program.ticked, Program.entryTicked, Program.recursive,
+  simp only [Program.tickPolicy, Program.ticked, Program.entryTicked, Program.framed, Program.recursive,
     Program.usesMemory, Program.concurrent, Program.memFuncs, Program.concFuncs, Program.groups,
     hq, hm, memoryFunctions_map g p.funcs hname hrefs hcallees hmem,
     concFunctions_map g p.funcs hname hrefs hcallees hsync,

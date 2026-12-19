@@ -31,6 +31,12 @@ fn checkPolicy(name: []const u8, policy: common.TestAllocator, hold: bool, sizes
     if (ta.count != sizes.len) return error.AttemptCountMismatch;
     std.debug.print("],\"attempts\":{d}", .{ta.count});
     if (hold) {
+        // The budget's input: the live bytes are exactly the held successes' sizes.
+        var want_held: usize = 0;
+        for (sizes, expected) |size, want| {
+            if (want) want_held += size;
+        }
+        if (ta.liveBytes() != want_held) return error.PolicyOrCleanupMismatch;
         std.debug.print(",\"held\":{d}", .{ta.liveBytes()});
         for (held) |block| if (block) |b| a.free(b);
         if (ta.live.items.len != 0) return error.PolicyOrCleanupMismatch;
@@ -90,8 +96,8 @@ pub fn main() !void {
     if (!attempt(zero.allocator(), 0) or zero.count != 0 or zero.live.items.len != 0)
         return error.ZeroSizeConsumedPolicy;
     std.debug.print("{{\"case\":\"zero\",\"outcomes\":[1],\"attempts\":0,\"live\":0}}\n", .{});
-    // The failure oracle over (attempt, bytes) and the live-byte budget. Check.lean states each
-    // oracle as a Lean function, not as rules.
+    // The failure oracle over (attempt, bytes) and the live-byte budget, in the harness's rule
+    // language (AllocPolicy/Os.lean states each oracle as a Lean function).
     try checkPolicy("oracle-even-attempts", .{ .oracle = &.{.{ .attempt_mod = 2 }} }, false,
         &.{8, 8, 8, 8, 8, 8}, &.{false, true, false, true, false, true});
     try checkPolicy("oracle-by-size", .{ .oracle = &.{.{ .bytes_min = 17 }} }, false,

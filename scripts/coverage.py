@@ -322,7 +322,10 @@ def canon_aliases(text):
 
 def source_hits(paths, symbol, cache):
     pattern = re.compile(r'(?<![A-Za-z0-9_])' + re.escape(symbol) + r'(?![A-Za-z0-9_])')
-    return [str(p.relative_to(ROOT)) for p in paths if pattern.search(cache.text(p))]
+    # Most source files don't contain the literal. Check the identifier boundaries
+    # only in candidates, retaining the exact same matching rule.
+    return [str(p.relative_to(ROOT)) for p in paths
+            if symbol in (text := cache.text(p)) and pattern.search(text)]
 
 
 def golden_paths(version, os_name):
@@ -357,7 +360,8 @@ COMPILER_FIXTURE_ROOTS = {
     'tests/roadmap/bitops/qualified/{version}/air': 'tests/roadmap/bitops/qualified/0.16.0/manifest.json',
     'tests/roadmap/spawn-failure/air/{version}': 'tests/roadmap/spawn-failure/air/provenance.json',
     'tests/roadmap/thread-locals/air/{version}': 'tests/roadmap/thread-locals/README.md',
-    'tests/roadmap/futures/air/{version}': 'tests/roadmap/futures/check.sh',
+    'tests/roadmap/detached-threads/air/{version}': 'tests/roadmap/detached-threads/README.md',
+    'tests/roadmap/detached-threads/air-handles/{version}': 'tests/roadmap/detached-threads/README.md',
     'tests/roadmap/pointer-width/air/{version}/x86_64-linux': 'tests/roadmap/pointer-width/README.md',
     'tests/roadmap/vector-layouts/air/{version}': 'tests/roadmap/vector-layouts/README.md',
     'tests/roadmap/vector-layouts/air-reads/{version}': 'tests/roadmap/vector-layouts/README.md',
@@ -368,9 +372,10 @@ COMPILER_FIXTURE_ROOTS = {
     'tests/roadmap/volatile-effects/air-asm/{version}': 'tests/roadmap/volatile-effects/air-asm/provenance.json',
     'tests/roadmap/extern-calls/air/{version}': 'tests/roadmap/extern-calls/provenance.json',
     'tests/roadmap/noreturn-variants/air/{version}': 'tests/roadmap/noreturn-variants/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-linux': 'tests/roadmap/alloc-arena/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-macos': 'tests/roadmap/alloc-arena/provenance.json',
-    'tests/roadmap/alloc-arena/air/{version}/arena-fixed-linux': 'tests/roadmap/alloc-arena/provenance.json',
+    # Zig 0.16.0's hand export (provenance.json); 0.17.1's is the fixture's exports.json.
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-linux': 'tests/roadmap/alloc-arena/provenance.json',
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-macos': 'tests/roadmap/alloc-arena/provenance.json',
+    'tests/roadmap/alloc-arena/air/0.16.0/arena-fixed-linux': 'tests/roadmap/alloc-arena/provenance.json',
     # B10 L08: patched-compiler exports with their qualification records.
     'tests/roadmap/packed-fields/air-fresh/{version}/llvm': 'tests/roadmap/packed-fields/compiler-provenance.json',
     'tests/roadmap/packed-fields/air-fresh/{version}/x86_64': 'tests/roadmap/packed-fields/compiler-provenance.json',
@@ -415,6 +420,30 @@ NON_COMPILER_AIR = {
     'tests/roadmap/pointer-width/air/{version}/pointer_width/wasm32-freestanding':
         'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
     'tests/roadmap/pointer-width/air/{version}/pointer_width/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/atomics/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/atomics/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/alloc-fba/air/{version}/client-wasm32':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/c_char/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/c_char/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/cptrs/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/cptrs/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors_runtime/wasm32-freestanding':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors_runtime/wasm32-wasi':
+        'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
+    'tests/roadmap/pointer-width/air/{version}/vectors_f80/wasm32-wasi':
         'wasm32 compiler export: evidence for the T02 32-bit profile only (README), not this inventory',
     'tests/roadmap/pointer-width/air/{version}/wasm32-reject':
         'wasm32 compiler export of rejected forms (reject.zig, README), not this inventory',
@@ -467,6 +496,9 @@ def _template_match(template, directory, below=False):
     return re.fullmatch(pattern + ('(/.*)?' if below else ''), directory) is not None
 
 
+# The reviewed tables are fixed when the module loads. Many tag witnesses
+# share a directory. Cache the classification, never the files or their tags.
+@lru_cache(maxsize=4096)
 def compiler_fixture_root(directory):
     """Whether a repository-relative directory is a reviewed COMPILER_FIXTURE_ROOTS entry."""
     return any(_template_match(t, directory) for t in COMPILER_FIXTURE_ROOTS)
@@ -474,11 +506,15 @@ def compiler_fixture_root(directory):
 
 def unreviewed_air_roots():
     """AIR JSON directories under tests/roadmap in neither reviewed table."""
+    @lru_cache(maxsize=None)
+    def reviewed(directory):
+        return compiler_fixture_root(directory) or any(
+            _template_match(r, directory, below=True) for r in NON_COMPILER_AIR)
+
     found = set()
     for path in (ROOT/'tests/roadmap').rglob('*.json'):
         relative = str(path.parent.relative_to(ROOT))
-        if compiler_fixture_root(relative) or \
-                any(_template_match(r, relative, below=True) for r in NON_COMPILER_AIR):
+        if relative in found or reviewed(relative):
             continue
         try:
             data = json.loads(path.read_text())

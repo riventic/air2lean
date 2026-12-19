@@ -46,62 +46,11 @@ theorem reprCast_roundtrip {α β : Type} [Enc α] [LawfulEnc α] [Enc β] [Lawf
 
 /-! ## Undefined bytes -/
 
-private abbrev intStep (n : Nat) (trunc : Bool) :
-    Byte × Nat → Result (BitVec n) → Result (BitVec n) :=
-  fun (b, i) acc => do
-    let hi ← acc
-    match byteBits n i trunc b with
-    | some x => pure (BitVec.ofNat n (x.toNat + 256 * hi.toNat))
-    | none => throw .unspecified
-
-/-- `intOfBytes`' fold only returns a value or `.unspecified`. -/
-private theorem intFold_cases (n : Nat) (trunc : Bool) (l : List (Byte × Nat)) :
-    (∃ v, l.foldr (intStep n trunc) (pure 0) = pure v) ∨
-      l.foldr (intStep n trunc) (pure 0) = throw .unspecified := by
-  induction l with
-  | nil => exact .inl ⟨0, rfl⟩
-  | cons p t ih =>
-    obtain ⟨b, i⟩ := p
-    simp only [List.foldr_cons]
-    rcases ih with ⟨v, hv⟩ | hv <;> rw [hv]
-    · have e : intStep n trunc (b, i) (pure v) = (match byteBits n i trunc b with
-          | some x => pure (BitVec.ofNat n (x.toNat + 256 * v.toNat))
-          | none => throw .unspecified : Result (BitVec n)) := rfl
-      rw [e]; split
-      · exact .inl ⟨_, rfl⟩
-      · exact .inr rfl
-    · exact .inr rfl
-
-private theorem intFold_bad (n : Nat) (trunc : Bool) (l : List (Byte × Nat)) (b : Byte) (i : Nat)
-    (hm : (b, i) ∈ l) (hb : byteBits n i trunc b = none) :
-    l.foldr (intStep n trunc) (pure 0) = throw .unspecified := by
-  induction l with
-  | nil => cases hm
-  | cons p t ih =>
-    simp only [List.foldr_cons]
-    rcases List.mem_cons.mp hm with rfl | ht
-    · rcases intFold_cases n trunc t with ⟨v, hv⟩ | hv <;> rw [hv]
-      · show (match byteBits n i trunc b with
-          | some x => pure (BitVec.ofNat n (x.toNat + 256 * v.toNat))
-          | none => throw .unspecified : Result (BitVec n)) = _
-        rw [hb]
-      · rfl
-    · rw [ih ht]; rfl
-
-/-- An integer that needs an undefined byte throws `.unspecified`. -/
+/-- An integer that needs an undefined byte throws `.unspecified` (`intOfBytes_noBits`). -/
 theorem intOfBytes_undef {n : Nat} {bs : Array Byte} {i : Nat} (trunc : Bool)
     (hi : i < (n + 7) / 8) (hb : bs[i]? = some .undef) :
-    intOfBytes n bs trunc = throw .unspecified := by
-  unfold intOfBytes
-  rw [← Array.foldr_toList]
-  apply intFold_bad n trunc _ .undef i _ rfl
-  have hs : i < bs.size := by
-    rcases Nat.lt_or_ge i bs.size with h | h
-    · exact h
-    · simp [Array.getElem?_eq_none h] at hb
-  rw [Array.mem_toList_iff, Array.mem_zipIdx_iff_getElem?]
-  have hb' : bs[i] = .undef := by simpa [Array.getElem?_eq_getElem hs] using hb
-  simp [Nat.lt_min, hi, hs, hb']
+    intOfBytes n bs trunc = throw .unspecified :=
+  intOfBytes_noBits trunc hi hb rfl
 
 /-- A cast to an integer that reads a padding (undefined) byte of the source throws
 `.unspecified`. -/
@@ -127,6 +76,10 @@ theorem lawfulEnc_bitVec (n : Nat) : LawfulEnc (BitVec n) where
     show intOfBytes n (padTo (intSize n) (intBytes v)) = pure v
     apply intOfBytes_of_extract
     simp [padTo, Array.extract_append, intBytes_size]
+
+-- An instance for every width, so that a proof (and `fsym`'s side conditions, which use
+-- `LawfulEnc.size_encode` and `LawfulEnc.decode_encode`) treats a `u128` as a `u32`.
+attribute [instance] lawfulEnc_bitVec
 
 /-! ## Floats
 
@@ -281,7 +234,7 @@ theorem lawfulEnc_vector {α : Type} [Enc α] [LawfulEnc α] (n : Nat) : LawfulE
 /-! ## Padding: concrete cases -/
 
 section
-attribute [local instance] lawfulEnc_bitVec lawfulEnc_vector
+attribute [local instance] lawfulEnc_vector
 
 /-- No padding: `[4]u8 → u32` is the little-endian integer, and the round trip holds. -/
 theorem reprCast_bytes_u32 :

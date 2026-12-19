@@ -44,6 +44,15 @@ MUTANTS = {
         "region_guard_dropped": ("AsmEnv/Gen.lean", "AsmEnv/Proofs.lean",
             [("def copy ", "    Zig.Asm.guard [(a9o0, (a9o2).toNat), (a9o1, (a9o2).toNat)]\n", "")],
             {"copy_eq"}, {"copy_frame", "copy_overlap"}),
+        # A02 phase 5: the string block's operand size changed (`rep stosw` for `rep stosb`): the
+        # footprint check still holds, the stored bytes do not.
+        "stos_width_changed": ("AsmEnv/Gen.lean", "AsmEnv/Proofs.lean",
+            [("def airIsaFx_2696465393_block ", "  w := .w8\n", "  w := .w16\n")],
+            {"fill_block"}, set()),
+        # `rep movsq` for `rep movsb`: eight bytes per element, so not the bytes read.
+        "movs_width_changed": ("AsmEnv/Gen.lean", "AsmEnv/Proofs.lean",
+            [("def airIsaFx_2096841937_block ", "  w := .w8\n", "  w := .w64\n")],
+            {"copy_block"}, set()),
     },
     # M04: the translated `std.mem.Allocator.allocSentinel` path (real std code, 0.17.1) under
     # `SentinelSpec`'s every-allocator contract proofs.
@@ -144,14 +153,42 @@ MUTANTS = {
              ("def mem_Allocator_allocBytesAligned__anon_332dbb1df1a8", "Zig.checkAlign 16 v9", "Zig.checkAlign 2 v9")],
             {"makeOver_spec"}, set()),
         # `dupeSentinel`: the copy omits the sentinel item: its store is dropped, and so is the
-        # safety check's load of it (as in an unchecked build), so the walk reaches the result.
+        # safety check's load of it (as in an unchecked build), so the walk reaches the result;
+        # the copy of an empty slice then holds no sentinel either.
         "kinds-copy-omits-sentinel": ("Interfaces/Kinds.lean", "Interfaces/KindsSpec.lean",
             [("def mem_Allocator_dupeSentinel__anon_294b7c9823bd",
               "              Zig.store (α := BitVec 8) 1 i50 (0 : BitVec 8)\n", ""),
              ("def mem_Allocator_dupeSentinel__anon_294b7c9823bd",
               "Zig.callMC (Zig.checkSentinelIndex i64.len i55 >>= fun _ => Zig.load (BitVec 8) 1 (i64.ptr.elem 1 i55))",
               "pure (0 : BitVec 8)")],
-            {"copy_spec"}, set()),
+            {"copy_spec", "copy_empty_spec"}, set()),
+        # The integer-like items of the same program (`Interfaces/Kinds.lean`) under
+        # `KindsIntSpec`, one mutant per obligation that distinguishes them from the unsigned items
+        # with sentinel `0`. `[:-1]i8`: `allocSentinel` stores and checks `0` instead of `-1`.
+        "kindsint-s8-sentinel-is-zero": ("Interfaces/Kinds.lean", "Interfaces/KindsIntSpec.lean",
+            [("def mem_Allocator_allocWithOptionsRetAddr__anon_70ae4c65c7ec",
+              "1 i27 (-(1 : BitVec 8))", "1 i27 (0 : BitVec 8)"),
+             ("def mem_Allocator_allocWithOptionsRetAddr__anon_70ae4c65c7ec",
+              "pure ((-(1 : BitVec 8)) == i41)", "pure ((0 : BitVec 8) == i41)")],
+            {"makeS8_spec"}, set()),
+        # The 16-byte items (`[:0]u128`, `[:-1]i128`): `allocBytesAligned` asks for, and checks,
+        # alignment 8 instead of 16 (what `@alignOf(u128)` was on x86_64 before LLVM 18). The
+        # function is shared by both 16-byte items and their `realloc`s, so their walks fail too.
+        "kindsint-u128-alignment-is-eight": ("Interfaces/Kinds.lean", "Interfaces/KindsIntSpec.lean",
+            [("def mem_Allocator_allocBytesAligned__anon_332dbb1df1a8", "mem_Alignment.«16» p2", "mem_Alignment.«8» p2"),
+             ("def mem_Allocator_allocBytesAligned__anon_332dbb1df1a8", "(15 : BitVec 64)", "(7 : BitVec 64)"),
+             ("def mem_Allocator_allocBytesAligned__anon_332dbb1df1a8", "Zig.checkAlign 16 v9", "Zig.checkAlign 8 v9")],
+            {"makeU128_spec", "makeS128_spec"},
+            {"reallocU128_spec", "reallocS128_spec", "appendU128_grant", "appendS128_grant",
+             "resizeU128_grant", "resizeS128_grant"}),
+        # `[:.end]E` (an exhaustive `enum(u8)`): `allocSentinel` stores and checks the tag `.a`
+        # (byte 0) instead of `.end` (byte 2).
+        "kindsint-enum-sentinel-is-a": ("Interfaces/Kinds.lean", "Interfaces/KindsIntSpec.lean",
+            [("def mem_Allocator_allocWithOptionsRetAddr__anon_19af97abb17b",
+              "1 i27 E.«end»", "1 i27 E.a"),
+             ("def mem_Allocator_allocWithOptionsRetAddr__anon_19af97abb17b",
+              "pure (E.«end» == i41)", "pure (E.a == i41)")],
+            {"makeEnum_spec"}, set()),
     },
 }
 ROOTS = {"callbacks": ROADMAP / "callbacks", "asm-env": ROADMAP / "asm-effects", "sentinel": ROADMAP / "interfaces"}
@@ -194,6 +231,11 @@ def classify(name, status, log, proofs):
         raise SystemExit(f"{name}: Lean exit {status}, want 1 (the proofs must reject the mutant)")
     lines = Path(proofs).read_text(encoding="utf-8").splitlines()
     text = Path(log).read_text(encoding="utf-8", errors="replace")
+    # A timeout can point at the preceding doc comment and leave downstream
+    # callers without a declaration. Neither error witnesses a semantic change.
+    for line in text.splitlines():
+        if re.search(r": error: .*?(?:timeout|unknown constant|maximum recursion depth|stack overflow)", line, re.I):
+            raise SystemExit(f"{name}: inconclusive proof failure: {line}")
     stem = Path(proofs).name
     failed = {theorem_at(lines, int(m.group(1)))
               for m in re.finditer(rf"{re.escape(stem)}:(\d+):\d+: error", text)}

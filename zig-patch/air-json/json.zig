@@ -431,14 +431,60 @@ const Compat = struct {
         }
     }
 
-    /// 0.16.0: resolve the layout of a struct, union or enum type before it is written, as
-    /// Sema does for a type whose layout is wanted. Otherwise a container that this function
-    /// has only behind a pointer (`heap.ArenaAllocator.Node` in `ArenaAllocator.init`) is
-    /// written without fields, while another function's export of the same type has them.
-    /// Before 0.16.0 the fields are always known; the layout stays as Sema left it.
+    /// Resolve the layout of `ty` before its entry and any pointer to it (`ptr_align`) are
+    /// written, as Sema does for a type whose layout is wanted, so that a type's entry has the
+    /// same layout data whether this function has it by value or only behind a pointer.
+    /// Otherwise a container that this function has only behind a pointer is written without
+    /// fields (0.16.0: `heap.ArenaAllocator.Node` in `ArenaAllocator.init`) or without offsets,
+    /// size and alignment (0.15.2 and 0.14.1: `mem.Allocator.VTable` behind the `vtable` field
+    /// of `mem.Allocator`), while another function's export of the same type has them, and the
+    /// translator rejects the pair as inconsistent.
+    ///
+    /// 0.16.0 resolves a struct, union or enum type (`ensureTypeLayoutUpToDate`). Before 0.16.0
+    /// an enum always has its layout and a struct's or union's fields are known; its layout is
+    /// resolved by `Type.resolveLayout`, and that of a tuple, array, vector, optional or error
+    /// union through the types it holds by value (a tuple's entry decides its field offsets
+    /// before its field types are written). A struct or union whose resolution is under way (a
+    /// `*_wip` status: this function is analysed inside that resolution), or a packed struct
+    /// whose field types are not known yet (it has no such status), is left as it is, since
+    /// Sema would report it as a dependency loop; its entry then has no layout, and the
+    /// translator rejects an export elsewhere that differs from it.
     fn ensureLayout(pt: Zcu.PerThread, ty: Type) void {
-        if (!v16) return;
         const zcu = pt.zcu;
+        if (!v16) {
+            const ip = &zcu.intern_pool;
+            switch (ip.indexToKey(ty.toIntern())) {
+                .struct_type => {
+                    const s = ip.loadStructType(ty.toIntern());
+                    if (s.haveLayout(ip)) return;
+                    if (s.layout == .@"packed") {
+                        // No `*_wip` flags: once its field types are known, its layout is the
+                        // backing integer, computed from their bit sizes alone.
+                        if (!s.haveFieldTypes(ip)) return;
+                    } else {
+                        const flags = s.flagsUnordered(ip);
+                        if (flags.field_types_wip or flags.alignment_wip or flags.layout_wip) return;
+                    }
+                },
+                .union_type => switch (ip.loadUnionType(ty.toIntern()).flagsUnordered(ip).status) {
+                    .none, .have_field_types => {},
+                    else => return, // resolved, or under way
+                },
+                // By index: resolving a field type can grow the intern pool.
+                .tuple_type => |t| {
+                    for (0..t.types.len) |i| ensureLayout(pt, Type.fromInterned(t.types.get(ip)[i]));
+                    return;
+                },
+                .array_type => |a| return ensureLayout(pt, Type.fromInterned(a.child)),
+                .vector_type => |v| return ensureLayout(pt, Type.fromInterned(v.child)),
+                .opt_type => |c| return ensureLayout(pt, Type.fromInterned(c)),
+                .error_union_type => |eu| return ensureLayout(pt, Type.fromInterned(eu.payload_type)),
+                else => return,
+            }
+            if (zcu.analysis_in_progress.contains(.wrap(.{ .type = ty.toIntern() }))) return;
+            ty.resolveLayout(pt) catch {};
+            return;
+        }
         switch (zcu.intern_pool.indexToKey(ty.toIntern())) {
             .struct_type, .union_type, .enum_type => {},
             else => return,
@@ -971,6 +1017,12 @@ const W = struct {
         try w.j.write("type-table");
         try w.field("error_tracing");
         try w.j.write(mod.error_tracing);
+        // Whether the compilation links libc (`-lc`): which library a libm call or a soft-float
+        // routine binds to (glibc's or compiler_rt's) depends on it.
+        try w.field("link_libc");
+        try w.j.write(zcu.comp.config.link_libc);
+        try w.field("link_mode");
+        try w.j.write(@tagName(zcu.comp.config.link_mode));
         try w.field("export_stage");
         try w.j.write("analyzed-air");
         try w.j.endObject();
@@ -1135,15 +1187,51 @@ const W = struct {
     /// `@errorFromInt` bound check `cmp_lt_errors_len` (`cmp_lte_errors_len` from 0.16.0). Also
     /// 0.14.1's `error_name`, which indexes the name table with the sign-extended code: only the
     /// error count bounds the codes it reads. Tags are compared by name: not every version has
-    /// each.
+    /// each. Also a `bitcast` whose operand or result holds error storage in an array item
+    /// (`itemHoldsErrors`): Zig 0.14.1 and 0.15.2 accept `[2]E` ↔ `u32`, a memory
+    /// reinterpretation whose bytes are the compilation's codes (L07).
     fn convertsErrorInt(w: *W, tag: Air.Inst.Tag, inst: Air.Inst.Index) bool {
         if (Compat.isErrorIntTag(tag)) return true;
         if (!Compat.isBitcast(tag)) return false;
         const zcu = w.pt.zcu;
         const ip = &zcu.intern_pool;
-        const result = w.air.typeOfIndex(inst, ip).zigTypeTag(zcu) == .error_set;
-        const operand = w.air.typeOf(w.data(inst).ty_op.operand, ip).zigTypeTag(zcu) == .error_set;
-        return result != operand;
+        const result_ty = w.air.typeOfIndex(inst, ip);
+        const operand_ty = w.air.typeOf(w.data(inst).ty_op.operand, ip);
+        const result = result_ty.zigTypeTag(zcu) == .error_set;
+        const operand = operand_ty.zigTypeTag(zcu) == .error_set;
+        return result != operand or itemHoldsErrors(zcu, result_ty) or itemHoldsErrors(zcu, operand_ty);
+    }
+
+    /// `ty` is an array whose items hold error storage (`holdsErrors`).
+    fn itemHoldsErrors(zcu: *Zcu, ty: Type) bool {
+        return ty.zigTypeTag(zcu) == .array and holdsErrors(zcu, ty.childType(zcu));
+    }
+
+    /// `ty` is error storage (an error set or an error union) or holds it at any depth through
+    /// arrays, optional payloads, the fields of tuples and structs and the payloads of tagged
+    /// unions, which the cast's own encodings decode (`Zig.Enc.record`, `Zig.Enc.tagged`). These
+    /// are exactly the edges along which the translator's `Check.reprBitSize` admits error storage
+    /// (its `field` context: such a field or payload may be whatever an item may be); keep the two
+    /// in step. An `extern` or `packed` union is not followed: the translator decodes it with its
+    /// registered encoding and rejects error storage in it (`inField`). Recursion follows types
+    /// held by value, which cannot form a cycle.
+    fn holdsErrors(zcu: *Zcu, ty: Type) bool {
+        return switch (ty.zigTypeTag(zcu)) {
+            .error_set, .error_union => true,
+            .array => holdsErrors(zcu, ty.childType(zcu)),
+            .optional => holdsErrors(zcu, ty.optionalChild(zcu)),
+            .@"struct" => for (0..ty.structFieldCount(zcu)) |i| {
+                if (holdsErrors(zcu, ty.fieldType(i, zcu))) break true;
+            } else false,
+            // A bare union with a safety tag (`ReleaseSafe`) is a tagged union to the translator.
+            .@"union" => {
+                const tag_ty = ty.unionTagType(zcu) orelse Compat.unionSafetyTag(zcu, ty) orelse return false;
+                return for (0..tag_ty.enumFieldCount(zcu)) |i| {
+                    if (holdsErrors(zcu, ty.unionFieldTypeByIndex(i, zcu))) break true;
+                } else false;
+            },
+            else => false,
+        };
     }
 
     fn data(w: *W, inst: Air.Inst.Index) Air.Inst.Data {
@@ -2154,6 +2242,17 @@ const W = struct {
         try w.j.write(module);
     }
 
+    /// An array sentinel that `writeRef` writes without a new entry in the `globals` or `externs`
+    /// table, which `writeFunc` has written before `types`: the sentinel of an integer, float,
+    /// `bool`, enum or error-set item, or a `null` one. A pointer sentinel has no `sentinel_value`.
+    fn tableFreeSentinel(zcu: *Zcu, s: Value) bool {
+        return switch (s.typeOf(zcu).zigTypeTag(zcu)) {
+            .int, .float, .bool, .@"enum", .error_set => true,
+            .optional => s.isNull(zcu),
+            else => false,
+        };
+    }
+
     /// Write one full type entry (this type's array element in `types`). Child types are
     /// written via `writeTypeRef`, i.e. as IDs, never nested inline.
     fn writeTypeEntry(w: *W, ty: Type) Error!void {
@@ -2250,6 +2349,14 @@ const W = struct {
                 try w.writeTypeRef(ty.childType(zcu));
                 try w.field("sentinel");
                 try w.j.write(ty.sentinel(zcu) != null);
+                // The sentinel's value, the item that follows the `len` items in memory and that
+                // an `aggregate_init` or `splat` of the array does not pass (`Air.zig`).
+                if (ty.sentinel(zcu)) |s| {
+                    if (tableFreeSentinel(zcu, s)) {
+                        try w.field("sentinel_value");
+                        try w.writeRef(Air.internedToRef(s.toIntern()));
+                    }
+                }
             },
             .vector => {
                 try w.j.write("vector");

@@ -1,7 +1,8 @@
 # Threads in the full-state separation logic
 
-Status: design (Plan A, phase A4: one proof logic; `~/.cache/air2lean/handoffs/plans/architecture-ABC.md`)
-and the first library modules (`ZigLean/Sep/Full/Thread.lean`, `ZigLean/Sep/Full/ThreadOwned.lean`).
+This page is the design of the thread judgments of the full-state logic and a guide to their library
+(`ZigLean/Sep/Full/Thread*.lean`, `Conc.lean`, `AutoThread.lean`, `AutoConc.lean`). "Before the
+migration" below is the 2026-10 starting point, kept as a record.
 The sequential full-state logic is [sep-full-state.md](sep-full-state.md); `fsym` is
 [proof-automation.md](proof-automation.md).
 
@@ -247,7 +248,7 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   Done: `Full/Block` (`alloc`, `allocStack`, `free` have no thread copy: a term-level bridge takes
   the step as `(by fsym : FTTriple P _ _)`, whose post is the rule's, `Auto.stepPost`), `Full/Ops`
   (`ptrAddr_of`, `checkAlign_of`, `ptrEqAddr_of`,
-  `ptrProject_of`, `ptrProject_elem_of`; `load_bytesAt` and `storeBytes_bytesAt` stay for the
+  `ptrProject_of`, `ptrProject_elemOf_of`; `load_bytesAt` and `storeBytes_bytesAt` stay for the
   rules framed with `bext` in `Full/Local`: `FTTriple.storeAt`, `loadAt`, `ptrProjectAt`).
   `Full/Region` (`ptrLe_of`, `ptrLt_of`, `checkIndex_of`, `checkSentinelIndex_of`): the pointer
   order and bounds checks read no byte, so their thread rules are the proofs and the sequential

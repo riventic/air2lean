@@ -73,6 +73,9 @@ lake env lean tutorials/mutable-arrays/Negative.lean   # must fail
 
 - [PRF-01](../../docs/premises.md#prf-01): the legacy 64-bit little-endian reference model
   (the committed `Proofs/Slices/Gen.lean` has no profile header).
+- [PRF-04](../../docs/premises.md#prf-04): `fsym`'s rules about lengths, indices, item pointers
+  and byte counts are stated for a `usize` of any width (`Zig.PtrWidth`); this proof uses their
+  64-bit instances, and every `.w64` definition is proved equal to the 64-bit model.
 - [SEM-01](../../docs/premises.md#sem-01), [SEM-02](../../docs/premises.md#sem-02): Zig
   value/safety semantics and the byte-level block memory model.
 - [SEM-07](../../docs/premises.md#sem-07): block addresses are the environment's placement
@@ -95,7 +98,7 @@ lake env lean tutorials/mutable-arrays/Negative.lean   # must fail
 
 The source runtime fallback additionally reports these conservative attributions from
 reachable runtime declarations and their imports: ALC-01, ALC-02, ALC-03, ALC-04, ALC-05,
-ALC-08, ALC-10, DEV-01, ENV-02, EXT-01, EXT-04, EXT-05, EXT-06, MTH-01, ORD-03,
+ALC-08, ALC-10, DEV-01, EXT-01, EXT-04, EXT-05, EXT-06, MTH-01, ORD-03,
 ORD-04, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-02, OST-01, OST-02, OST-03, OSY-01,
 SEM-05, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STK-02, THR-02, THR-03, THR-04,
 THR-05, THR-06, THR-07 and THR-10. Their definitions are
