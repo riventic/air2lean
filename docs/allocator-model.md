@@ -119,7 +119,7 @@ translated `PageAllocator`
 `alloc` on both targets for alignments up to a page, partial correctness) against the generic
 specification ([alloc-spec.md](alloc-spec.md), [alloc-page.md](alloc-page.md)), from their Zig
 code down to `posix.mmap`/`munmap`/`mremap` (OSM-01). The `std` mode still carries the
-hand-written models below except L1 and L2, which steps 1 and 2 deleted. Each step removes one only after
+hand-written models below except L1, L2 and L3, which steps 1, 2 and 4 deleted. Each step removes one only after
 the translated mode covers every claim that rests on it, so no theorem disappears without a
 translated replacement or a register entry (`ROADMAP.md`, `remaining-acceptance.md`).
 
@@ -170,7 +170,12 @@ Steps, one PR each, in this order:
    behaviour comes from the translated allocator (`PageAllocator`'s `mremap`, the fixed buffer's
    last-allocation growth), so delete `AllocPolicy.byteRemap`, `ByteRemapMode`, the byte remap
    and sentinel realloc models and ALC-03/ALC-05; port `tests/roadmap/resize-remap` and
-   `tests/roadmap/sentinel-realloc` to translated mode.
+   `tests/roadmap/sentinel-realloc` to translated mode. The policy variants and
+   `tests/roadmap/resize-remap` are gone. The translated allocators cover in-place growth,
+   moves and failure ([retired claims](alloc-spec.md#retired-claims), the `Sep/Remap` row).
+   M02's designated mutants exercise the translated `PageAllocator.realloc`.
+   The std-mode sentinel regression and the remaining `Allocator.remap` and
+   `Allocator.realloc` calls retire with L4 in step 5.
 5. **The std allocator** (L4). Delete `Zig.Allocator`, `rawAlloc`/`rawFree`, the
    `mem.Allocator.*` std-model rows, `--allocator-model std` for allocators and ALC-01, ALC-02,
    ALC-04, ALC-09. Done ahead of the rest, as no translated program and no theorem reached

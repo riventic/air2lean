@@ -17,7 +17,7 @@ The model is one allocator, with its state in `Mem`:
   The default has no failures and no fixed cap; the differential harness selects its 1 MiB
   cap explicitly (`AllocPolicy.harness`). Policies are explicit environment parameters; they
   do not guarantee native allocation success.
-* `remap` fails for nonzero-size items (premise ALC-03): this model has no successful remap.
+* `remap` to a positive length fails for nonzero-size items (premise ALC-03).
   One that grows in place, moves or shrinks comes from an allocator's translated code
   (`--allocator-model translated`, `docs/alloc-spec.md`).
 * `realloc` (Zig 0.16.0, alignment-1 byte slices) allocates, copies and frees. Zig's raw
@@ -159,7 +159,7 @@ def Allocator.dupe (a : Allocator) (size align srcAlign : Nat) (m : Slice) :
     pure (.ok s)
   | .error e => pure (.error e)
 
-/-- `remap(s, n)`: fails for nonzero-size items and changes nothing (premise ALC-03).
+/-- `remap(s, n)`: for positive `n`, fails for nonzero-size items and changes nothing (ALC-03).
 A new length of 0 frees `s`; nonempty zero-size items change length without bytes. -/
 def Allocator.remap (a : Allocator) (size : Nat) (s : Slice) (n : BitVec 64) :
     MemM (Option Slice) := do

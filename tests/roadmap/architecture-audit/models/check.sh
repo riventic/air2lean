@@ -5,12 +5,12 @@
 # the same functions natively with real std allocators and std.Io.Threaded. Exits 0 when the divergence is present
 # (the fixture documents it); exits 1 if model and native agree (divergence fixed: update docs).
 #
-# Env: AIR2LEAN_ZIG_AIR (patched 0.16.0, default /opt/dev/air2lean-build/zig-air-0.16.0/bin/zig)
+# Env: AIR2LEAN_ZIG_AIR (patched 0.16.0, default scripts/zig-air.sh 0.16.0)
 #      AIR2LEAN_ZIG_NATIVE (stock 0.16.0, default ~/.cache/air2lean/host-0.16.0/zig)
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../../.." && pwd)
-patched=${AIR2LEAN_ZIG_AIR:-/opt/dev/air2lean-build/zig-air-0.16.0/bin/zig}
+patched=${AIR2LEAN_ZIG_AIR:-$("$repo/scripts/zig-air.sh" 0.16.0)}
 stock=${AIR2LEAN_ZIG_NATIVE:-$HOME/.cache/air2lean/host-0.16.0/zig}
 work=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-audit-models.XXXXXX")
 echo "work dir: $work"
@@ -55,13 +55,16 @@ model = (w / 'model.txt').read_text().split()
 native = (w / 'native.txt').read_text().split()
 assert native == ['aliasProbe(FixedBufferAllocator)=42', 'remapProbe(page_allocator)=1',
                   'cancelProbe(Threaded)=1', 'handoffProbe(single_threaded)=exit:124'], native
-# The model never yields 42 / 1 under any policy the runner enumerates.
-assert all(not x.endswith('=42') for x in model if x.startswith('aliasProbe')), model
-assert all(not x.endswith('=1') for x in model if x.startswith('remapProbe')), model
-assert [x for x in model if x.startswith('cancelProbe')] == ['cancelProbe=error:Zig.Error.deadlock'], model
+for probe in ('aliasProbe', 'remapProbe'):
+    assert [x for x in model if x.startswith(probe)] == [
+        f'{probe}[default]=0', f'{probe}[fail0]=error.OutOfMemory'], model
+# Group.cancel requests cancellation. A spurious wake can win and inline execution
+# can block the caller before it ever requests cancellation.
+assert {x for x in model if x.startswith('cancelProbe')} == {
+    'cancelProbe=1', 'cancelProbe=2', 'cancelProbe=error:Zig.Error.deadlock'}, model
 # D-IO-INLINE fixed: `Group.async` may run the task in the caller, which then deadlocks as the
 # native single-threaded run hangs.
 handoff = {x for x in model if x.startswith('handoffProbe')}
 assert 'handoffProbe=5' in handoff and 'handoffProbe=error:Zig.Error.deadlock' in handoff, model
-print('divergences present: model results differ from native std allocators and std.Io (see docs/architecture-audit/models.md); D-IO-INLINE agrees')
+print('allocator divergences present; D-IO-CANCEL and D-IO-INLINE covered')
 PY

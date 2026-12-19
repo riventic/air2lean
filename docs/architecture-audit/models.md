@@ -152,6 +152,11 @@ X06 and the unmerged-branch items are excluded; X08 is evidence, not a pipeline 
 
 ## Divergences (native vs model)
 
+The current check still reproduces both allocator divergences. The historical IO
+divergences below are fixed in the probe: `groupCancelC` requests cancellation before
+joining, so `cancelProbe` can return 1, return 2 after a spurious wake or deadlock when
+the waiter runs inline. The hand-off can now also deadlock inline.
+
 Run `bash tests/roadmap/architecture-audit/models/check.sh`. It needs the patched 0.16.0
 exporter and stock 0.16.0, and exits 0 while the divergences are present. It runs on macOS
 for native execution and exports AIR for `x86_64-linux`. Observed on 2026-10-08 (the model then
