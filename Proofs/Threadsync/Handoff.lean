@@ -33,6 +33,8 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Handoff Threadsync
 
 namespace Threadsync.HO
 
+-- BEGIN case instances
+
 -- `main`'s condition and event waits reach the translated `std.time.Timer` (OSK-01): the results
 -- hold for every OS environment.
 variable [Zig.Os.HasEnv]
@@ -49,7 +51,6 @@ abbrev box0 : Box :=
 heartbeat limit): `dispatch`'s with the producer abstracted, `main`'s with its two matches as the
 named `kH`/`finH` (`kA`/`finA`). -/
 
--- BEGIN case instances
 omit [Zig.Os.HasEnv] in
 theorem dispatch_producer (p : Ptr) : dispatch (Tgt.producer p) = (fun _ => ()) <$> producer p :=
   (fun x => (rfl : discard x = (fun _ => ()) <$> x)) (producer p)
@@ -72,7 +73,7 @@ def finH : handoffExit → ConcM Tgt (Except ErrName (BitVec 32))
 theorem handoff_eq : handoff = ThreadHandoffCode.mainOf Tgt.producer box0 threadMutex.lock
     handoff.loop12 handoff.again12 handoffExit.ret kH finH
     (fun p => { (default : handoffLocals) with b := p }) (fun s => s.b) := by
-  simp only [handoff, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]
+  simp only [handoff, ThreadHandoffCode.mainOf, pure_bind]
   rfl
 
 /-- `handoffAll`'s match after its loop: at the loop's end, the tail. -/
@@ -88,7 +89,7 @@ def finA : handoffAllExit → ConcM Tgt (Except ErrName (BitVec 32))
 theorem handoffAll_eq : handoffAll = ThreadHandoffCode.mainOf Tgt.producerAll box0
     threadMutex.lock handoffAll.loop12 handoffAll.again12 handoffAllExit.ret kA finA
     (fun p => { (default : handoffAllLocals) with b := p }) (fun s => s.b) := by
-  simp only [handoffAll, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]
+  simp only [handoffAll, ThreadHandoffCode.mainOf, pure_bind]
   rfl
 
 /-- The `handoff` producer wakes `main` with the condition's `signal`. -/
@@ -175,7 +176,6 @@ def allCode : ThreadHandoffCode Tgt where
   fin := finA
   main := handoffAll
   main_eq := handoffAll_eq
--- END case instances
 
 /-! ## The results -/
 
@@ -227,5 +227,5 @@ theorem handoffAll_completes :
   refine ⟨.fresh, ?_⟩
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
-
+-- END case instances
 end Threadsync.HO

@@ -1275,21 +1275,28 @@ def run_attest(translator, cases, paths):
 
 
 # A nonempty map renames declarations from the public module's checked blocks.
-# Otherwise a named case supplies the block verbatim. Lean checks each copy against its Gen.
+# A different code shape can come from a named case verbatim. Lean checks each copy against its Gen.
 INSTANCE_NAMES = {
-    "Mutex": {}, "Cond": {},
+    "Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
+    "Cond": dict(threadMutex="mutex", threadCond="cond"),
     "Futex": dict(wakeCode="Futex.wakeCode"),
     "DeadlineInit": dict(dl0="Threadsync.dl0", dinit_timeout="Threadsync.dinit_timeout"),
     "Event": dict(resetEvent="event"),
-    "Handoff": dict(threadMutex="mutex", threadCond="cond", resetEvent="event",
+    "Handoff": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", threadCond="cond", resetEvent="event",
                     code="handoffCode", allCode="handoffAllCode"),
-    "WaitGroup": dict(threadMutex="mutex", resetEvent="event",
+    "WaitGroup": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", resetEvent="event",
                       ThreadWaitGroupCode="Threadsync.WG.ThreadWaitGroupCode"),
 }
 
 # These contracts cover every enrolled profile. Their required identities must
 # survive deletion of a section (or of a whole case module).
 COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
+# Only shapes absent from the public declarations have a case-owned source.
+CASE_SOURCES = {"Mutex": {"orLock", "casLock"}, "Cond": {"condition"}}
+# Mutex clients currently cover every Linux translation. The suffixes are the
+# namespaces where theorem-inventory expects to find their public statements.
+MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
+                   "Handoff": (".HO",), "WaitGroup": (".WG",)}
 
 
 def instance_block(text, path):
@@ -1308,10 +1315,13 @@ def case_instances(write=False):
     changes = {}
     root = ROOT / "Proofs/Threadsync"
     expected_cases = {}
-    if COMPLETE_INSTANCES & INSTANCE_NAMES.keys():
+    linux_cases = {}
+    if (COMPLETE_INSTANCES | MUTEX_INSTANCES.keys()) & INSTANCE_NAMES.keys():
         for family, version, host, _ in golden_profiles(families=enrolled_families() & {"threadsync"}):
             namespace = case_api(family, version, host, "CaseContracts")[1]
             expected_cases[namespace] = case_api(family, version, host)[1]
+            if host.partition("-")[0] == "linux":
+                linux_cases[namespace] = expected_cases[namespace]
         if not expected_cases:
             raise ValueError("no enrolled Threadsync golden cases")
     for module, names in INSTANCE_NAMES.items():
@@ -1334,8 +1344,12 @@ def case_instances(write=False):
         parts = re.split(r"(?=^namespace Threadsync\.CaseContracts\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
+        local_sources = set(CASE_SOURCES.get(module, ()))
         used = set()
         missing = expected_cases.copy() if module in COMPLETE_INSTANCES else None
+        if module in MUTEX_INSTANCES:
+            missing = {ns + suffix: gen for ns, gen in linux_cases.items()
+                       for suffix in MUTEX_INSTANCES[module]}
         for i, case in enumerate(parts[1:], 1):
             lo, hi, role, key = instance_block(case, dst)
             if missing is not None:
@@ -1346,8 +1360,9 @@ def case_instances(write=False):
                 if re.findall(r"^open (Threadsync\.Gen\..*)$", case[:lo], re.M) != [translation]:
                     raise ValueError(f"{dst}: {namespace} must open {translation}")
             if role == "source":
-                if names or key in sources:
+                if key not in local_sources or key in sources:
                     raise ValueError(f"{dst}: unexpected or repeated source {key}")
+                local_sources.remove(key)
                 sources[key] = case[lo:hi]
             elif key not in sources:
                 raise ValueError(f"{dst}: missing source for case instance {key}")
@@ -1356,8 +1371,10 @@ def case_instances(write=False):
                 parts[i] = case[:lo] + sources[key] + case[hi:]
         if missing:
             raise ValueError(f"{dst}: missing cases {sorted(missing)}")
+        if local_sources:
+            raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
         if names and sources.keys() - used:
-            raise ValueError(f"{dst}: public source without a corresponding case")
+            raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(parts)
         if current != expected:
             changes[dst] = expected
