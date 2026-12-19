@@ -312,18 +312,18 @@ def heap_ArenaAllocator_PushResult.setTag_failure : heap_ArenaAllocator_PushResu
 
 def heap_ArenaAllocator_PushResult.set_failure (v : Option (Zig.Ptr)) (_ : heap_ArenaAllocator_PushResult) : heap_ArenaAllocator_PushResult := .failure v
 
-instance : Zig.Enc heap_ArenaAllocator_PushResult where
-  size := 16
-  align := 8
-  encode v := match v with
-    | .success => Zig.Enc.fields 16 [(8, Zig.Enc.encode v.tag)]
-    | .failure x => Zig.Enc.fields 16 [(8, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_failure _ _ => Zig.Enc.fields 16 [(8, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : heap_ArenaAllocator_PushResultTag ← Zig.Enc.decodeAt bs 8
-    match t with
+/-- The arms of `heap_ArenaAllocator_PushResult`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def heap_ArenaAllocator_PushResult.encArms (d₀ : Zig.Enc (Option (Zig.Ptr))) : Zig.Enc.Arms heap_ArenaAllocator_PushResult heap_ArenaAllocator_PushResultTag where
+  parts v := match v with
+    | .success => []
+    | .failure x₀ => [(0, d₀.encode x₀)]
+    | .undef_failure _ _ => []
+  decode t bs := match t with
     | .success => pure .success
-    | .failure => pure (.failure (← Zig.Enc.decodeAt bs 0))
+    | .failure => do pure (.failure (← @Zig.Enc.decodeAt _ d₀ bs 0))
+
+instance : Zig.Enc heap_ArenaAllocator_PushResult :=
+  Zig.Enc.tagged 16 8 8 (inferInstance : Zig.Enc heap_ArenaAllocator_PushResultTag) heap_ArenaAllocator_PushResult.tag (heap_ArenaAllocator_PushResult.encArms (inferInstance : Zig.Enc (Option (Zig.Ptr))))
 
 structure heap_ArenaAllocator_Node_Size where
   resizing : Bool

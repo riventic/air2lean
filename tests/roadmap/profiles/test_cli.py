@@ -38,10 +38,66 @@ def run(binary, documents, extra=(), error=None, mode="ieee"):
             assert metadata["float_semantics"] == mode
             assert metadata["correspondence"] == "model"
             assert "pure (.ret" in out.read_text()
+            return out.read_text()
+
+
+def check_libm(binary):
+    """Separate static models and reject calls whose dynamic runtime cannot be identified."""
+    doc = copy.deepcopy(CURRENT)
+    doc["params"] = [0]
+    doc["types"][0] = dict(k="float", bits=64, abi_size=8, abi_align=8)
+    doc["body"] = [
+        dict(id=0, tag="arg", ty=0, param=0),
+        dict(id=1, tag="sin", ty=0, args=[dict(inst=0)]),
+        dict(id=2, tag="ret", ty=1, args=[dict(inst=1)]),
+    ]
+    legacy = {key: doc[key] for key in LEGACY}
+    legacy["schema"] = 11
+    run(binary, [legacy], LEGACY_PROFILE, error="profile.link_libc")
+    keys = set()
+    for libc, mode, backend in [
+            (False, "ReleaseSafe", "stage2_llvm"),
+            (True, "ReleaseSafe", "stage2_llvm"),
+            (True, "Debug", "stage2_llvm"),
+            (True, "Debug", "stage2_x86_64")]:
+        doc["profile"].update(link_libc=libc, link_mode="static", build_mode=mode, backend=backend)
+        out = run(binary, [doc], ["--allow-unqualified-build-mode"])
+        keys.add(next(line for line in out.splitlines() if "def libmImpl :" in line))
+    assert len(keys) == 4, keys
+    doc["profile"].update(build_mode="ReleaseSafe", backend="stage2_llvm")
+    for libc in (True, False):
+        dynamic = copy.deepcopy(doc)
+        dynamic["profile"].update(link_mode="dynamic", link_libc=libc)
+        first = copy.deepcopy(CURRENT)
+        first.update(name="first", profile=dynamic["profile"])
+        # A dynamic link by itself is fine. A later function can introduce a libm call.
+        run(binary, [first])
+        for op in ("sin", "cos", "tan", "exp", "exp2", "log", "log2", "log10"):
+            dynamic["body"][1]["tag"] = op
+            run(binary, [first, dynamic], error="dynamic linkage lacks runtime library identity")
+        # A self-declared property in AIR cannot supply trusted runtime evidence.
+        dynamic["profile"]["runtime_library"] = "libm.so"
+        run(binary, [dynamic], error="unsupported profile field 'runtime_library'")
+    for field in ("link_libc", "link_mode"):
+        missing = copy.deepcopy(doc)
+        del missing["profile"][field]
+        run(binary, [missing], error=f"profile.{field}")
+        # A non-libm function may be first and must never supply an unrelated key.
+        first = copy.deepcopy(CURRENT)
+        first.update(name="first", profile=missing["profile"])
+        run(binary, [first, doc], error=f"field '{field}' differs")
 
 
 def main():
     binary = Path(sys.argv[1]).resolve(strict=True)
+    check_libm(binary)
+    linked = copy.deepcopy(CURRENT)
+    linked["profile"].update(link_libc=True, link_mode="static")
+    run(binary, [linked], ["--assume-no-libc"], error="contradicts profile.link_libc")
+    linked["profile"]["link_libc"] = False
+    run(binary, [linked], ["--assume-no-libc"])
+    del linked["profile"]["link_libc"]
+    run(binary, [linked], ["--assume-no-libc"])
     run(binary, [CURRENT])
     # A schema-11 export records no profile: its ABI is an assumption the caller admits by name.
     run(binary, [LEGACY], error="has no target profile")
@@ -89,6 +145,7 @@ def main():
         ("zig_version", "0.15.2", "differs from top-level"),
         ("error_set_bits", 0, "1..32-bit"), ("error_set_bits", 33, "1..32-bit"),
         ("error_tracing", "false", "error_tracing"),
+        ("link_libc", 1, "link_libc"), ("link_mode", "auto", "link_mode"),
         ("export_stage", "shipping-binary", "binary correspondence is unqualified"),
         ("float_mode", "fast", "optimized AIR remains unsupported"),
         ("features", ["sse", "sse"], "duplicate feature"),

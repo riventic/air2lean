@@ -107,19 +107,19 @@ def Tagged.setTag_pair : Tagged → Tagged
 
 def Tagged.set_pair (v : Vector (BitVec 8) 2) (_ : Tagged) : Tagged := .pair v
 
-instance : Zig.Enc Tagged where
-  size := 8
-  align := 4
-  encode v := match v with
-    | .byte x => Zig.Enc.fields 8 [(0, Zig.Enc.encode v.tag), (4, Zig.Enc.encode x)]
-    | .pair x => Zig.Enc.fields 8 [(0, Zig.Enc.encode v.tag), (4, Zig.Enc.encode x)]
-    | .undef_byte _ _ => Zig.Enc.fields 8 [(0, Zig.Enc.encode v.tag)]
-    | .undef_pair _ _ => Zig.Enc.fields 8 [(0, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : TaggedTag ← Zig.Enc.decodeAt bs 0
-    match t with
-    | .byte => pure (.byte (← Zig.Enc.decodeAt bs 4))
-    | .pair => pure (.pair (← Zig.Enc.decodeAt bs 4))
+/-- The arms of `Tagged`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Tagged.encArms (d₀ : Zig.Enc (BitVec 8)) (d₁ : Zig.Enc (Vector (BitVec 8) 2)) : Zig.Enc.Arms Tagged TaggedTag where
+  parts v := match v with
+    | .byte x₀ => [(4, d₀.encode x₀)]
+    | .pair x₀ => [(4, d₁.encode x₀)]
+    | .undef_byte _ _ => []
+    | .undef_pair _ _ => []
+  decode t bs := match t with
+    | .byte => do pure (.byte (← @Zig.Enc.decodeAt _ d₀ bs 4))
+    | .pair => do pure (.pair (← @Zig.Enc.decodeAt _ d₁ bs 4))
+
+instance : Zig.Enc Tagged :=
+  Zig.Enc.tagged 8 4 0 (inferInstance : Zig.Enc TaggedTag) Tagged.tag (Tagged.encArms (inferInstance : Zig.Enc (BitVec 8)) (inferInstance : Zig.Enc (Vector (BitVec 8) 2)))
 
 inductive ShapeTag where
   | circle
@@ -231,21 +231,21 @@ def Shape.setTag_none : Shape → Shape
   | .none => .none
   | _ => .none
 
-instance : Zig.Enc Shape where
-  size := 8
-  align := 4
-  encode v := match v with
-    | .circle x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .rect x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .none => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-    | .undef_circle _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-    | .undef_rect _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : ShapeTag ← Zig.Enc.decodeAt bs 4
-    match t with
-    | .circle => pure (.circle (← Zig.Enc.decodeAt bs 0))
-    | .rect => pure (.rect (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `Shape`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Shape.encArms (d₀ : Zig.Enc (BitVec 32)) (d₁ : Zig.Enc (Rect)) : Zig.Enc.Arms Shape ShapeTag where
+  parts v := match v with
+    | .circle x₀ => [(0, d₀.encode x₀)]
+    | .rect x₀ => [(0, d₁.encode x₀)]
+    | .none => []
+    | .undef_circle _ _ => []
+    | .undef_rect _ _ => []
+  decode t bs := match t with
+    | .circle => do pure (.circle (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .rect => do pure (.rect (← @Zig.Enc.decodeAt _ d₁ bs 0))
     | .none => pure .none
+
+instance : Zig.Enc Shape :=
+  Zig.Enc.tagged 8 4 4 (inferInstance : Zig.Enc ShapeTag) Shape.tag (Shape.encArms (inferInstance : Zig.Enc (BitVec 32)) (inferInstance : Zig.Enc (Rect)))
 
 structure Flags where
   ready : Bool
@@ -441,19 +441,19 @@ def Num.setTag_small : Num → Num
 
 def Num.set_small (v : BitVec 8) (_ : Num) : Num := .small v
 
-instance : Zig.Enc Num where
-  size := 8
-  align := 4
-  encode v := match v with
-    | .int x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .small x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_int _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-    | .undef_small _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : NumTag ← Zig.Enc.decodeAt bs 4
-    match t with
-    | .int => pure (.int (← Zig.Enc.decodeAt bs 0))
-    | .small => pure (.small (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `Num`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def Num.encArms (d₀ : Zig.Enc (BitVec 32)) (d₁ : Zig.Enc (BitVec 8)) : Zig.Enc.Arms Num NumTag where
+  parts v := match v with
+    | .int x₀ => [(0, d₀.encode x₀)]
+    | .small x₀ => [(0, d₁.encode x₀)]
+    | .undef_int _ _ => []
+    | .undef_small _ _ => []
+  decode t bs := match t with
+    | .int => do pure (.int (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .small => do pure (.small (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc Num :=
+  Zig.Enc.tagged 8 4 4 (inferInstance : Zig.Enc NumTag) Num.tag (Num.encArms (inferInstance : Zig.Enc (BitVec 32)) (inferInstance : Zig.Enc (BitVec 8)))
 
 structure Nib where
   bytes : Vector Zig.Byte 1

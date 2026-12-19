@@ -3,11 +3,15 @@
  "zig_version": "0.15.2",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "aarch64-macos.27.0.1...27.0.1-none",
+  "target_triple": "aarch64-macos.13.0...15.6-none",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "none",
@@ -85,6 +89,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": true,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "time.Instant.order",
@@ -210,7 +216,7 @@
    "ty": 1,
    "callee": {
     "ty": 6,
-    "func": "math.order__anon_11691",
+    "func": "math.order__anon_11716",
     "module": "std",
     "instance_key": "2e4ff451439d4d685abd630681c95a2177d4f13ca457b63c09c2206744d144e0",
     "noreturn": false
@@ -379,7 +385,7 @@
        "ty": 1,
        "callee": {
         "ty": 6,
-        "func": "math.order__anon_11691",
+        "func": "math.order__anon_11716",
         "module": "std",
         "instance_key": "2e4ff451439d4d685abd630681c95a2177d4f13ca457b63c09c2206744d144e0",
         "noreturn": false
@@ -531,7 +537,7 @@
   },
   {
    "k": "struct",
-   "name": "c.timespec__struct_2707",
+   "name": "c.timespec__struct_2726",
    "module": "std",
    "layout": "extern",
    "fields": [

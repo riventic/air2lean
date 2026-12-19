@@ -10,11 +10,11 @@ proved: [alloc-arena.md](../../../docs/alloc-arena.md).
 | File | Content |
 |---|---|
 | `air/0.16.0/arena-<os>/` | Zig 0.16.0 AIR, x86_64-linux and aarch64-macos, `ReleaseSafe`: the closure of the exported `arena.*` functions, cut at the panic handlers and at the OS rows |
-| `air/0.16.0/arena-fixed-linux/` | the same clients over the patched arena (`upstream/arena-fix.patch` applied to the compiler's `lib/zig`), x86_64-linux |
-| `provenance.json`, `provenance.py` | source, compiler and per-file hashes (the P0 exporter, as for `alloc-translated`) |
+| `air/0.16.0/arena-fixed-linux/` | the same clients over the patched arena as a local Zig module, x86_64-linux |
+| `provenance.json`, `provenance.py` | source, compiler and per-file hashes, plus the shared source preparation for the patched client |
 | `AllocArena/Arena{Linux,Macos,FixedLinux}.lean` | the retained translations; `check.sh` requires the fresh ones to be byte-identical |
 | `AllocArena/Eval.lean` | `#guard`s: on the one-thread schedule the clients equal the native results (`expected.txt`, `expected-fixed.txt`), except `arena_oom_free` on the stock arena: O-E from real runs, illegal where native code has undefined behaviour; `arena_fit` is the regression of a request that fits a node although its reservation does not |
-| `native.zig`, `expected.txt`, `expected-fixed.txt` | the native run with a stock Zig 0.16.0 (independent of the page size), and with the patched standard library |
+| `native.zig`, `expected.txt`, `expected-fixed.txt` | the native runs with stock Zig 0.16.0 over the stock and patched arenas (independent of the page size) |
 | `ArenaObstruction.lean` | kernel-checked: O-A, a foreign `free` on an empty arena panics (`arena_foreign_free`); O-E, `free` in the state a failed `alloc` leaves is `.illegal` (`arena_oob_free`), and no `FAllocSpec` invariant of the stock arena holds after `init` (`not_fallocSpec_arena`: the client `alloc(8)`, `alloc(4096)`, `free` composed from the spec's triples, its run computed by the kernel after `unfold` of the arena's `partial_fixpoint` group and loops) |
 | `HeaderTagCX.lean` | kernel-checked: a fresh node (plain bytes, as the child grants them) over a stale 16-byte atomic location, after the header's plain stores, has no `apts` size word (`no_header_apts_triple`; `TagSat` fails), only a `wpts` one (`header_wpts`) |
 | `HeaderMixCX.lean` | kernel-checked: a `wpts` header word has a thread rule after reuse (MM-21): in a `FixedBufferAllocator` buffer with a stale 16-byte location over the end of another thread's grant and the node's `size` word, the word's atomic load retires the location and reads the word (`size_load_reads`), and the typed load's `wpts` thread rule holds there (`size_load_rule`); with `HeaderTagCX`, the basis of `reset`'s retaining modes ([alloc-arena.md](../../../docs/alloc-arena.md)) |
@@ -35,8 +35,15 @@ bash tests/roadmap/alloc-arena/check.sh
 AIR2LEAN_NATIVE_ZIG=/path/to/zig-0.16.0/zig bash tests/roadmap/alloc-arena/check.sh   # also the native run
 ```
 
-To re-export: `ZIG_AIR_JSON_DIR=<dir> zig build-obj -fno-emit-bin -OReleaseSafe
--fno-error-tracing -target <x86_64-linux|aarch64-macos> -mcpu=baseline arena.zig` with the P0
-exporter, keep the closure of the `arena.*` functions, then run `provenance.py` and retranslate.
-The patched arena: the same command with `--zig-lib-dir <lib/zig with upstream/arena-fix.patch applied>`
-(`patch -p1` in the lib directory), x86_64-linux only.
+For Zig 0.16.0, use the repository exporter and the command in `provenance.json` in this
+directory for the two stock targets. Use empty output directories. For the patch, run
+`python3 -B provenance.py --prepare-fixed <Zig lib directory> <new directory>` and run the
+export command there for x86_64-linux, appending `,heap_ArenaAllocator.` to the filter.
+The helper checks the release hash, applies `upstream/arena-fix.patch` to a copy of
+`std/heap/ArenaAllocator.zig` and redirects the client's constructors to that local module.
+The native check uses the same helper. Editing the installed standard library would mark
+all its modules `std@modified` and invalidate the trusted models.
+
+From the repository root, run `python3 -B scripts/fixture-exports.py closure <dir> 'arena.*'`
+on each export. Replace the three corresponding AIR directories, run this fixture's
+`provenance.py <patched zig-unlocked> <stock zig>` and regenerate the translations.
