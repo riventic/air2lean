@@ -26,6 +26,8 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from example_args import example_args  # noqa: E402
 SEMANTICS = """
 open Zig017 in
 section
@@ -308,8 +310,7 @@ def upgrades(binary):
     for example in sorted(p.name for p in (ROOT / "examples").iterdir() if p.is_dir()):
         files = golden_set(example)
         assert files, f"{example}: no committed golden AIR"
-        args_file = ROOT / "examples" / example / "translate.args"
-        extra = args_file.read_text().split() if args_file.exists() else []
+        extra = example_args(ROOT, example)
         namespace = example[0].upper() + example[1:]
         with tempfile.TemporaryDirectory(prefix="air2lean-zig017-upgrade-") as directory:
             directory = Path(directory)

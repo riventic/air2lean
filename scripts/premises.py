@@ -22,6 +22,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from assumptions import STANDARD_AXIOMS, write_report  # noqa: E402
+from example_args import example_args  # noqa: E402
 from premise_markers import (GeneratedMarkers, generated_module, markers as premise_markers,  # noqa: E402
                              module_path as generated_path)
 
@@ -756,13 +757,11 @@ ADMISSION_FLAGS = {"--allow-unqualified-build-mode": "unqualified-build-mode", "
 
 def example_admissions(lean: LeanFile) -> list[str]:
     """A committed example translation (`Proofs/<Ex>/Gen.lean`) is a canonical body without a
-    header; its admission opt-ins are those of `examples/<ex>/translate.args`, which every
-    translation of the example uses (scripts/check.sh)."""
+    header. Its admissions follow the Linux translation options, including OS overrides."""
     parts = lean.rel.split("/")
     if len(parts) != 3 or parts[0] != "Proofs" or parts[2] != "Gen.lean":
         return []
-    args = lean.path.parents[2] / "examples" / parts[1].lower() / "translate.args"
-    tokens = args.read_text().split() if args.is_file() else []
+    tokens = example_args(lean.path.parents[2], parts[1].lower())
     return [ADMISSION_FLAGS[t] for t in tokens if t in ADMISSION_FLAGS]
 
 

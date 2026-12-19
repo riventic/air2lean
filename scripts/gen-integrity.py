@@ -85,6 +85,7 @@ IDENTITY = runpy.run_path(str(Path(__file__).with_name("normalize-air.py")))["ID
 # The retranslations of the clients of the generated loop invariants (scripts/invgen.py).
 INVGEN_VARIANTS = runpy.run_path(str(Path(__file__).with_name("invgen.py")))["VARIANTS"]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from example_args import translation_args  # noqa: E402
 import premise_markers  # noqa: E402
 import canon_certification  # noqa: E402
 
@@ -674,9 +675,7 @@ def golden_profiles(files=None, read_text=None, families=None):
         versions = recorded.get(ex, {})
         for version in listed + sorted(versions.keys() - set(listed)):
             for os_name in sorted(versions.get(version, {"linux"})):
-                override = f"examples/{ex}/translate-{os_name.split('-')[0]}.args"
-                path = override if override in files else f"examples/{ex}/translate.args"
-                yield ex, version, os_name, args + (read_text(path).split() if path in files else [])
+                yield ex, version, os_name, args + translation_args(ex, os_name, files.__contains__, read_text)
 
 
 def golden_cases():

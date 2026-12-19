@@ -26,6 +26,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from example_args import example_args  # noqa: E402
 
 # The examples with a committed certificate: those whose committed Gen.lean is the translation of
 # tests/golden/<ex>/air (not layout, threadsync, floatops).
@@ -48,9 +50,7 @@ CERTIFIED = {
 
 def run(binary, ex, out, *flags, env=None):
     # Shared goldens carry the compiler's profile.
-    # The example's own admissions (examples/<ex>/translate.args, as scripts/check.sh) apply too.
-    args = ROOT / 'examples' / ex / 'translate.args'
-    admissions = args.read_text().split() if args.is_file() else []
+    admissions = example_args(ROOT, ex)
     command = [str(binary), str(ROOT / 'tests/golden' / ex / 'air'), '-o', str(out),
                '--namespace', ex.capitalize(), '--prefix', ex + '.',
                *admissions, *flags]

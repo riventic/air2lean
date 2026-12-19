@@ -18,6 +18,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from example_args import example_args  # noqa: E402
 SCRIPT = ROOT / 'scripts/semantic-fingerprints.py'
 spec = importlib.util.spec_from_file_location('fingerprints', SCRIPT)
 fp = importlib.util.module_from_spec(spec); spec.loader.exec_module(fp)
@@ -73,9 +75,7 @@ def mutate(doc):
 
 def translate(binary, air, work, label, ex, *flags, source_map=True):
     out = work / f'{label}.lean'
-    # The example's own admissions (examples/<ex>/translate.args, as scripts/check.sh) apply too.
-    args = ROOT / 'examples' / ex / 'translate.args'
-    admissions = args.read_text().split() if args.is_file() else []
+    admissions = example_args(ROOT, ex)
     command = [str(binary), str(air), '-o', str(out), '--namespace', ex.capitalize(),
                '--prefix', ex + '.', '--profile', 'abi64-le-v1', *admissions, *flags]
     sidecar = work / f'{label}.source-map.json'
