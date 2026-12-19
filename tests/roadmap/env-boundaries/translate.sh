@@ -35,8 +35,8 @@ for row in "${namespaces[@]}"; do
   read -r ns air src reg <<<"$row"
   mkdir -p "$out/$ns"
   "$translator" "$here/$air" -o "$out/$ns/template.json" --namespace "$ns" --model-registry-template
-  # exports.json builds these raw Linux syscall clients without linking libc.
-  python3 -B "$here/fill_registry.py" "$out/$ns/template.json" "$out/$ns/registry.json" --assume-no-libc
+  # Require each exported profile to establish ENV-03's no-libc condition.
+  python3 -B "$here/fill_registry.py" "$out/$ns/template.json" "$out/$ns/registry.json"
   "$translator" "$here/$air" -o "$out/$ns/Gen.lean" --namespace "$ns" --prefix "$src." \
     --model-registry "$out/$ns/registry.json"
   if [ "$update" = --update ]; then

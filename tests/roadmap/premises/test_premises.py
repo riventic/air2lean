@@ -519,6 +519,11 @@ class FixtureTests(unittest.TestCase):
         self.assertIn("MTH-05", entries["plain_spec"]["premises"])
         self.assertIn("PRF-01", entries["plain_spec"]["premises"])
 
+    def test_linux_override_clears_default_admission(self):
+        self.fixture.files["examples/asm/translate.args"] = "--assume-no-libc\n"
+        self.fixture.files["examples/asm/translate-linux.args"] = ""
+        self.assertNotIn("MTH-05", self.written()["plain_spec"]["premises"])
+
     def test_unmapped_admission_fails(self):
         self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(
             '"float_semantics":"ieee"', '"admission":"no-libc,new-opt-in","float_semantics":"ieee"') + \

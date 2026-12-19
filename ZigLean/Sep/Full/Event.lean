@@ -2017,12 +2017,13 @@ theorem waitCompare (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L
 /-- An interrupt's delivery (`Os.takeInterrupt`) by the current thread `t`, out of the lock's code,
 keeps the protocol's invariant (`Fits.wOs`). -/
 theorem waitOs (hE : L.Fits (E.prim L) P U ok) (hgo : L.ph g = .out) (G₁ : ThreadId → γ)
-    (m₁ : Mem) (o : OsState) (hg₁ : G₁ t = g) (hc : m₁.current = t) (hi : P.inv G₁ m₁) :
+    (m₁ : Mem) (o : OsState) (hg₁ : G₁ t = g) (hc : m₁.current = t) (hi : P.inv G₁ m₁)
+    (hclock : o.clockReads = m₁.os.clockReads) :
     P.inv G₁ { m₁ with os := o } :=
   hE.wOs rfl (fun G' m' o' hI => hI.frame (t := t) (m' := { m' with os := o' })
      (fun _ _ => rfl) rfl rfl rfl rfl (fun _ => VClock.le_refl _) (Nat.le_refl _) id id hI.fresh
      rfl rfl)
-    (show L.ph (G₁ t) = .out by rw [hg₁]; exact hgo) hc hi o
+    (show L.ph (G₁ t) = .out by rw [hg₁]; exact hgo) hc hi o hclock
 
 /-- The waiter is back at `w1`, out of the lock's code: after the kernel's read, a wake that was
 pending, or a spurious return. -/

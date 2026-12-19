@@ -1,14 +1,60 @@
 {
- "schema": 11,
+ "schema": 12,
  "zig_version": "0.15.2",
+ "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.16-gnu.2.31",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "gnu",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
  "name": "floatops.cmp64",
+ "module": "root",
+ "src": {
+  "file": "floatops.zig",
+  "module": "floatops",
+  "decl_line": 58
+ },
  "params": [
   0,
   0
  ],
+ "noalias": [],
  "ret": 1,
  "body": [
   {
@@ -27,7 +73,8 @@
    "id": 2,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 2
+   "line": 2,
+   "column": 5
   },
   {
    "id": 3,
@@ -63,7 +110,8 @@
    "id": 6,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 3
+   "line": 3,
+   "column": 9
   },
   {
    "id": 7,
@@ -97,7 +145,8 @@
        "id": 9,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 3
+       "line": 3,
+       "column": 16
       },
       {
        "id": 10,
@@ -113,7 +162,8 @@
        "id": 11,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 3
+       "line": 3,
+       "column": 23
       },
       {
        "id": 12,
@@ -176,7 +226,8 @@
    "id": 17,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 4
+   "line": 4,
+   "column": 9
   },
   {
    "id": 18,
@@ -210,7 +261,8 @@
        "id": 20,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 4
+       "line": 4,
+       "column": 17
       },
       {
        "id": 21,
@@ -226,7 +278,8 @@
        "id": 22,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 4
+       "line": 4,
+       "column": 24
       },
       {
        "id": 23,
@@ -289,7 +342,8 @@
    "id": 28,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 5
+   "line": 5,
+   "column": 9
   },
   {
    "id": 29,
@@ -323,7 +377,8 @@
        "id": 31,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 5
+       "line": 5,
+       "column": 17
       },
       {
        "id": 32,
@@ -339,7 +394,8 @@
        "id": 33,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 5
+       "line": 5,
+       "column": 24
       },
       {
        "id": 34,
@@ -402,7 +458,8 @@
    "id": 39,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 6
+   "line": 6,
+   "column": 9
   },
   {
    "id": 40,
@@ -436,7 +493,8 @@
        "id": 42,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 6
+       "line": 6,
+       "column": 17
       },
       {
        "id": 43,
@@ -452,7 +510,8 @@
        "id": 44,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 6
+       "line": 6,
+       "column": 24
       },
       {
        "id": 45,
@@ -515,7 +574,8 @@
    "id": 50,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 7
+   "line": 7,
+   "column": 9
   },
   {
    "id": 51,
@@ -549,7 +609,8 @@
        "id": 53,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 7
+       "line": 7,
+       "column": 17
       },
       {
        "id": 54,
@@ -565,7 +626,8 @@
        "id": 55,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 7
+       "line": 7,
+       "column": 24
       },
       {
        "id": 56,
@@ -628,7 +690,8 @@
    "id": 61,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 8
+   "line": 8,
+   "column": 9
   },
   {
    "id": 62,
@@ -662,7 +725,8 @@
        "id": 64,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 8
+       "line": 8,
+       "column": 16
       },
       {
        "id": 65,
@@ -678,7 +742,8 @@
        "id": 66,
        "tag": "dbg_stmt",
        "ty": 2,
-       "line": 8
+       "line": 8,
+       "column": 23
       },
       {
        "id": 67,
@@ -741,7 +806,8 @@
    "id": 72,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 9
+   "line": 9,
+   "column": 5
   },
   {
    "id": 73,
@@ -757,7 +823,8 @@
    "id": 74,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 9
+   "line": 9,
+   "column": 5
   },
   {
    "id": 75,
@@ -797,6 +864,7 @@
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
+   "address_space": "generic",
    "sentinel": false,
    "host_size": 0,
    "abi_size": 8,

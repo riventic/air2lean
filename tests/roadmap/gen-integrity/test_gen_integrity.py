@@ -108,6 +108,22 @@ class Fixture:
 
 
 class SyntheticTests(unittest.TestCase):
+    def test_os_flags_replace_default_admissions_without_leaking_to_other_hosts(self):
+        files = {
+            "examples/demo/demo.zig": "",
+            "examples/demo/zig-versions": "0.17.1",
+            "examples/demo/translate.args": "--float-semantics compiler-rt --assume-no-libc",
+            "examples/demo/translate-darwin.args": "--float-semantics compiler-rt",
+            "tests/golden/0.17.1/demo/air-darwin/one.json": "",
+            "tests/golden/0.17.1/demo/air-darwin-arm64/one.json": "",
+            "tests/golden/0.17.1/demo/air-linux-aarch64/one.json": "",
+        }
+        cases = {host: args[4:] for _, _, host, args in gi.golden_profiles(files, files.__getitem__)}
+        common = ["--float-semantics", "compiler-rt"]
+        linux = common + ["--assume-no-libc"]
+        self.assertEqual(cases, {"darwin": common, "darwin-arm64": common,
+                                 "linux": linux, "linux-aarch64": linux})
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.fx = Fixture(Path(self.temp.name))

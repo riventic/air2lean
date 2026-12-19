@@ -101,7 +101,7 @@ cp "$repo_root/scripts/check.sh" "$repo_root/scripts/normalize-air.py"   "$repo_
   "$repo_root/scripts/workflow-common.sh" "$repo_root/scripts/safe-output.py" "$repo_root/scripts/par.py" \
   "$repo_root/scripts/zig-default.sh" "$repo_root/scripts/compat.py" \
   "$repo_root/scripts/gen-integrity.py" "$repo_root/scripts/invgen.py" "$repo_root/scripts/premise_markers.py" \
-  "$repo_root/scripts/canon_certification.py" "$check/scripts/"
+  "$repo_root/scripts/canon_certification.py" "$repo_root/scripts/example_args.py" "$check/scripts/"
 cp "$repo_root/compatibility.json" "$check/"
 cat >"$check/tests/golden/basic/air/basic.foo.json" <<'EOF'
 {

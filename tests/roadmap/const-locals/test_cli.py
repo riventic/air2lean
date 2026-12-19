@@ -88,7 +88,7 @@ def main():
     assert "def dead (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result (BitVec 32)" in text
     assert "read (⟨some 0, 0⟩ : Zig.Ptr) p0" in text
     assert "-- 1: a constant" not in text
-    assert "instance : Zig.Enc F where" in text
+    assert "instance : Zig.Enc F :=\n  Zig.Enc.tagged " in text
     # A placeholder that a live instruction reads is rejected, directly or through a
     # projection of it.
     direct = copy.deepcopy(base)
