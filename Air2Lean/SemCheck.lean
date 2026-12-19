@@ -22,8 +22,8 @@ that all three share, the rewrite for a comparison that is true in every environ
   the comparison is stuck for an `x` that is no integer of the constant's width, and the rewrite
   reads only the constant's type (`tests/roadmap/air-semantics/CanonCheck.lean`).
 
-The other two cases are true only after what ran before them, not in every environment; they
-have no theorem yet (docs/architecture-audit/canon-true-checks.md).
+The other two cases are true only after what ran before them, not in every environment: their
+theorem is `DupCheck.execFunc_dupTyped` (`CanonDupCheck`; docs/architecture-audit/canon-true-checks.md).
 
 The rewrite is a list rewrite for `Walk` (`SemSink`). Unlike a move, a drop removes uses, and a
 use can be what keeps an `alloc` in the memory (`Sem.regAlloc`): the function theorem has that
@@ -263,7 +263,12 @@ theorem evalMem_zeroLe (f : Func) (env : Env) (x : InstId) (tx : TyId) {op : Op}
           simp only [List.mapM_cons, hl, stuck_bind]
           rfl
         | none =>
-          simp only [evalPure, hop, pure_bind]
+          -- The comparison is at the constant's static type: unsigned, of width `w`.
+          have hc : (operandTy env (.int t 0)).bind (cmpTy? f) = some (false, w) := by
+            simp only [operandTy, Val.constTy?, Option.bind_some, cmpTy?, hty]
+          have hx : Value.asInt w (.int false w (litBV w 0)) = pure (litBV w 0) := by
+            simp [Value.asInt]
+          simp only [evalPure, hc, hop, hx, pure_bind]
           rcases result_cases (operand_run f env b) with hb | ⟨v, hb⟩
           · rw [hb]
             exact .inl rfl

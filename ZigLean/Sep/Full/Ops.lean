@@ -134,7 +134,7 @@ theorem Holds.reAC {m m' : Mem} {r rF : Res} {g gF : Ghost} (hh : Holds m r rF)
     (hb : m'.blocks = m.blocks) (ha : m'.atomics = m.atomics)
     (hl : (g.add gF).led = (r.gh.add rF.gh).led) (hx : (g.add gF).extent = (r.gh.add rF.gh).extent)
     (hc : (g.add gF).cl = (r.gh.add rF.gh).cl) (hv : (g.add gF).ac.Valid)
-    (hM : MemAuth m' (g.add gF).ac (g.add gF).dev)
+    (hM : MemAuth m' (g.add gF).ac (g.add gF).env)
     (hs : (g.add gF).share = (r.gh.add rF.gh).share := by
       funext _; simp +zetaDelta [Ghost.add_share, Ghost.ofAC, Ghost.cur]) :
     Holds m' ⟨r.heap, r.know, g⟩ ⟨rF.heap, rF.know, gF⟩ := by
@@ -579,6 +579,80 @@ theorem store_bytesAt {T : Type} [Enc T] (w : T) (hn : 0 < (Enc.encode w).size)
 theorem _root_.Zig.writeBytes_empty {a : Array Byte} {o : Nat} (h : o ≤ a.size) :
     writeBytes a o #[] = a := by
   simp [writeBytes_eq, Array.extract_append_extract, Nat.max_eq_right h]
+
+/-! #### Zero-size loads and stores
+
+A load or store of a zero-size value (`Enc.size T = 0`; `(Enc.encode w).size = 0`) owns no byte,
+but the model checks it as any access (`Mem.access q 0 al`, `Mem.accessW` for a store): the block
+is live, `0 ≤ off ≤ size`, the address `A + off` is `al`-aligned, `mappedLo ≤ off`, and a store is
+not to a `const` global. The rules below take the block's liveness, size and kind from its extent
+authority (`bauth`, any fraction) and its address from `known`, and each other conjunct of the
+check from a hypothesis. Natively a zero-size access touches no memory, so here the model is
+stricter than native code: a fail-closed over-approximation (`docs/sep-full-state.md` §Zero-size
+accesses; engine ledger `zero-size-access`). `fsym` applies them (`@[fsym]` in `AutoRules.lean`). -/
+
+theorem writeBytes_empty_set {m : Mem} {b : BlockId} {blk : Block} {o : Nat}
+    (hb : m.blocks[b]? = some blk) (ho : o ≤ blk.bytes.size) :
+    m.blocks.set! b { blk with bytes := writeBytes blk.bytes o #[] } = m.blocks := by
+  rw [writeBytes_empty ho]
+  apply Array.ext_getElem?
+  intro j
+  rw [Array.set!_eq_setIfInBounds]
+  by_cases hj : b = j
+  · subst hj
+    rw [Array.getElem?_setIfInBounds_self_of_lt (Array.getElem?_eq_some_iff.mp hb).1, hb]
+  · rw [Array.getElem?_setIfInBounds_ne hj]
+
+/-- **The check of a zero-size access** at `q` into block `b`, from the block's extent authority
+and its address: it passes, at `q`'s offset. -/
+theorem access_zeroSize {m : Mem} {r rF : Res} {b : BlockId} {f : Frac} (hh : Holds m r rF)
+    (hp : (bauth b S K f ⋆ known b A) r) (hqb : q.block = some b) (h0 : 0 ≤ q.off)
+    (hS : q.off.toNat ≤ S) (ha : (A + q.off.toNat) % al = 0) (hlo : K.mappedLo ≤ q.off.toNat) :
+    ∃ blk, m.access q 0 al = pure (b, blk, q.off.toNat) ∧ m.blocks[b]? = some blk ∧
+      blk.kind = K ∧ q.off.toNat ≤ blk.bytes.size := by
+  obtain ⟨blk, hb, hl, hsz, hk, -⟩ := hh.bauth hp
+  obtain ⟨blk', hb', hA⟩ := AddrOf.known.sepR m r rF hh hp
+  rw [hb] at hb'; cases hb'
+  exact ⟨blk, access_of hqb hb hl h0 (by omega) (by rw [hA]; exact ha) (by rw [hk]; exact hlo),
+    hb, hk, by omega⟩
+
+/-- **Load of a zero-size `T`** at `q` (module section above): the value `v` that the empty
+bytes decode to; the authority and the address stay. -/
+theorem load_zeroSize {T : Type} [Enc T] {v : T} {b : BlockId} {f : Frac} (hn : Enc.size T = 0)
+    (hv : Enc.decode (#[] : Array Byte) = pure v) (hqb : q.block = some b) (h0 : 0 ≤ q.off)
+    (hS : q.off.toNat ≤ S) (ha : (A + q.off.toNat) % al = 0) (hlo : K.mappedLo ≤ q.off.toNat) :
+    FTotalTriple (bauth b S K f ⋆ known b A) (Zig.load T al q)
+      (fun x => ⟪x = v⟫ ⋆ (bauth b S K f ⋆ known b A)) :=
+  of_run fun m r rF hh hp hs => by
+    obtain ⟨blk, hacc, -, -, -⟩ := access_zeroSize hh hp hqb h0 hS ha hlo
+    have hacc' : m.access q (Enc.size T) al = pure (b, blk, q.off.toNat) := by rw [hn]; exact hacc
+    have he : blk.bytes.extract q.off.toNat (q.off.toNat + Enc.size T) = #[] :=
+      Array.eq_empty_of_size_eq_zero (by simp only [Array.size_extract]; omega)
+    exact ⟨v, _, r, load_read hacc' (by rw [he]; exact hv)
+      (noRace_of_singleThread hs.1.single _ _ _ _), hh.readAt _ _ _ _ _, sep_lift.mpr ⟨rfl, hp⟩,
+      hs.readAt _ _ _ _ _⟩
+
+/-- **Store of a zero-size `T`** at `q`, not into a `const` global (module section above): the
+memory's bytes stay; the authority and the address stay. -/
+theorem store_zeroSize {T : Type} [Enc T] (w : T) {b : BlockId} {f : Frac}
+    (hw : (Enc.encode w).size = 0) (hqb : q.block = some b) (h0 : 0 ≤ q.off)
+    (hS : q.off.toNat ≤ S) (ha : (A + q.off.toNat) % al = 0) (hlo : K.mappedLo ≤ q.off.toNat)
+    (hK : K ≠ .constGlobal) :
+    FTotalTriple (bauth b S K f ⋆ known b A) (Zig.store al q w)
+      (fun _ => bauth b S K f ⋆ known b A) :=
+  of_run fun m r rF hh hp hs => by
+    obtain ⟨blk, hacc, hb, hk, hle⟩ := access_zeroSize hh hp hqb h0 hS ha hlo
+    have he : Enc.encode w = #[] := Array.eq_empty_of_size_eq_zero hw
+    have hacc' : m.access q (Enc.encode w).size al = pure (b, blk, q.off.toNat) := by
+      rw [hw]; exact hacc
+    have hrun := storeBytes_run (kind := .write) hacc' (by rw [hk]; exact hK)
+      (noRace_of_singleThread hs.1.single _ _ _ _)
+    have hbl : ((m.recordAt b q.off.toNat (Enc.encode w).size .write).write b blk q.off.toNat
+        (Enc.encode w)).blocks = (m.recordAt b q.off.toNat (Enc.encode w).size .write).blocks := by
+      simp only [Mem.write, Mem.recordAt, he]; exact writeBytes_empty_set hb hle
+    exact ⟨(), _, r, hrun, Holds.congrMem hbl rfl (hh.recordAt _ _ _ _), hp,
+      (hs.recordAt' _ _ _ _).congrMem hbl rfl
+        (singleThread_write (singleThread_recordAt hs.1.single _ _ _ _) _ _ _ _)⟩
 
 /-- A byte value is encoded as that exact defined byte. -/
 theorem _root_.Zig.Enc.encode_byte (v : BitVec 8) : Enc.encode v = #[Byte.int v] := by

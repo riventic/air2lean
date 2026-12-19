@@ -78,6 +78,8 @@ def sections(data: bytes):
     while pos < len(data):
         r = Reader(data, pos)
         sid, size = r.byte(), r.uleb()
+        if size > len(data) - r.pos:
+            raise ValueError("truncated wasm section")
         yield sid, Reader(data, r.pos, r.pos + size)
         pos = r.pos + size
 

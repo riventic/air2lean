@@ -3,11 +3,15 @@
  "zig_version": "0.15.2",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.7.0...7.0-gnu.2.43",
+  "target_triple": "x86_64-linux.5.10...6.16-gnu.2.31",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "gnu",
@@ -66,17 +70,20 @@
    "macrofusion",
    "mmx",
    "movbe",
+   "mwaitx",
    "nopl",
    "pclmul",
    "pku",
    "popcnt",
    "prfchw",
    "rdpid",
+   "rdpru",
    "rdrnd",
    "rdseed",
    "sahf",
    "sbb_dep_breaking",
    "sha",
+   "shstk",
    "slow_shld",
    "smap",
    "smep",
@@ -102,6 +109,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "threads.race",
@@ -335,7 +344,7 @@
    "ty": 7,
    "callee": {
     "ty": 8,
-    "func": "Thread.spawn__anon_1974",
+    "func": "Thread.spawn__anon_1990",
     "module": "std",
     "instance_key": "38b097f797581ae5bb91291b900276e243528d002da5ffd399a1d807cdd9651f",
     "noreturn": false,
@@ -489,7 +498,7 @@
    "ty": 7,
    "callee": {
     "ty": 8,
-    "func": "Thread.spawn__anon_1974",
+    "func": "Thread.spawn__anon_1990",
     "module": "std",
     "instance_key": "38b097f797581ae5bb91291b900276e243528d002da5ffd399a1d807cdd9651f",
     "noreturn": false,
@@ -1043,6 +1052,7 @@
    "size": "one",
    "const": true,
    "child": 26,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1056,6 +1066,7 @@
    "size": "one",
    "const": false,
    "child": 27,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1076,21 +1087,27 @@
    "fields": [
     {
      "name": "alloc",
-     "ty": 28
+     "ty": 28,
+     "offset": 0
     },
     {
      "name": "resize",
-     "ty": 29
+     "ty": 29,
+     "offset": 8
     },
     {
      "name": "remap",
-     "ty": 30
+     "ty": 30,
+     "offset": 16
     },
     {
      "name": "free",
-     "ty": 31
+     "ty": 31,
+     "offset": 24
     }
-   ]
+   ],
+   "abi_size": 32,
+   "abi_align": 8
   },
   {
    "k": "struct",
@@ -1100,21 +1117,27 @@
    "fields": [
     {
      "name": "completion",
-     "ty": 32
+     "ty": 32,
+     "offset": 24
     },
     {
      "name": "child_tid",
-     "ty": 33
+     "ty": 33,
+     "offset": 16
     },
     {
      "name": "parent_tid",
-     "ty": 34
+     "ty": 34,
+     "offset": 20
     },
     {
      "name": "mapped",
-     "ty": 35
+     "ty": 35,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 32,
+   "abi_align": 8
   },
   {
    "k": "ptr",
@@ -1170,15 +1193,18 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_452)",
+   "name": "atomic.Value(Thread.Completion__enum_455)",
    "module": "std",
    "layout": "extern",
    "fields": [
     {
      "name": "raw",
-     "ty": 40
+     "ty": 40,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 1,
+   "abi_align": 1
   },
   {
    "k": "struct",
@@ -1188,9 +1214,12 @@
    "fields": [
     {
      "name": "raw",
-     "ty": 34
+     "ty": 34,
+     "offset": 0
     }
-   ]
+   ],
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "int",
@@ -1231,7 +1260,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_452",
+   "name": "Thread.Completion__enum_455",
    "module": "std",
    "tag": 41,
    "exhaustive": true,

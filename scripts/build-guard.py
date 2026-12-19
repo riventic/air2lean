@@ -17,8 +17,8 @@ Admission (the lock `--lock`, default AIR2LEAN_BUILD_LOCK or ~/.cache/air2lean/b
   exclusively, so it still runs alone.
 - Fairness: acquirers queue on `<lock>.d/queue`; the one holding it (the head) collects its slots
   while later ones wait behind it, so a large workload is not starved by small ones.
-- Backfill: short of its slots, the head keeps only a reservation, ceil(weight x waited since
-  it first was the head / --backfill-ramp) slots (default 900 s; all of them from then on; a
+- Backfill: short of its slots, the head keeps only a reservation, ceil(weight x time in
+  the queue / --backfill-ramp) slots (default 900 s; all of them from then on; a
   head that gave the queue to a ticket goes on from there), and publishes in
   `<lock>.d/heads/` (flock-held) the part of it that it does not hold yet and the slots it still
   lacks. A normal guard waiting behind it, with no drain ticket queued, may run ahead in what is
@@ -98,7 +98,8 @@ Admission (the lock `--lock`, default AIR2LEAN_BUILD_LOCK or ~/.cache/air2lean/b
   queue head, except for the normal guards that began to wait before it and fit beside the
   slots that stay held while every elastic workload waits (`Admission.my_turn`, `pinned`: all
   that other guards hold but the running parts', so the bases and the other running workloads):
-  those are admitted once the running parts end, so each comes first once. A normal guard that
+  for a sub-admission this exception requires that it already reached the queue head.
+  Those guards are admitted once the running parts end, so each comes first once. A normal guard that
   the running workloads keep out gives the queue and every slot it collected to the lifelines
   and keeps its place among the normal guards (`leads`) and its reservation published
   (`lend`), so only lifelines pass it or run in what it gave back. The
@@ -519,6 +520,11 @@ def parse_args(argv):
         a.priority = os.environ.get("AIR2LEAN_GUARD_PRIORITY") or "normal"
         if a.priority not in PRIORITIES:
             p.error(f"AIR2LEAN_GUARD_PRIORITY must be one of {', '.join(PRIORITIES)}")
+        # A merge ticket admits the enclosing graph. Giving every ready Lake
+        # module its own drain ticket can starve unrelated incremental work for
+        # the entire build. Parts already have the elastic lifeline for progress.
+        if a.sub_admission and a.priority == "merge":
+            a.priority = "normal"
     if a.idle_minutes is None:
         try:
             a.idle_minutes = non_negative(os.environ.get("AIR2LEAN_GUARD_IDLE_MINUTES") or 0)
@@ -651,6 +657,21 @@ def free_mib(lock=None, budget_mib=None):
         except FileNotFoundError:
             free += 1  # no guard has used this lock yet
     return max(0, free) * SLOT_MIB
+
+
+def capacity_snapshot(lock=None, budget_mib=None):
+    """Approximate spare capacity, including queue reservations. Never grants admission."""
+    lock = (lock or default_lock()).expanduser().resolve()
+    budget = budget_mib or default_budget_mib()
+    directory = Path(str(lock) + ".d")
+    tickets = [name for name in held_entries(directory / "merge") if not is_lifeline(name)]
+    exclusive = sum(name.endswith("-exclusive") for name in tickets)
+    return {"budget_mib": budget, "unreserved_mib": free_mib(lock, budget),
+            "waiting": len(held_entries(directory / "waiting")),
+            "normal_queue": len(held_entries(directory / "queued")),
+            "merge_tickets": len(tickets) - exclusive, "exclusive_tickets": exclusive,
+            "lifelines": len(held_entries(directory / "lifeline-tickets")),
+            "heads": len(held_entries(directory / "heads"))}
 
 
 def elastic_plan(base_mib, lock=None, budget_mib=None):
@@ -812,16 +833,15 @@ def backstop_mib():
     return max(2048, physical_mib() // 10)
 
 
-def held_entries(directory):
-    """{name: JSON content} of the entries of a registry directory (tickets, queue heads, waiting,
+def iter_held_entries(directory):
+    """Yield (name, JSON content) for entries of a registry directory (tickets, queue heads, waiting,
     overcommitted, elastic and leaf workloads), oldest first by name. Their guards hold their
     flocks (also against their own later opens), so an entry nobody holds belongs to a dead guard:
     it is removed."""
     try:
         names = sorted(name for name in os.listdir(directory) if not name.startswith("."))
     except FileNotFoundError:
-        return {}
-    entries = {}
+        return
     for name in names:
         try:
             with (directory / name).open("rb") as handle:
@@ -829,12 +849,16 @@ def held_entries(directory):
                     fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     entry = json.loads(handle.read() or "{}")
-                    entries[name] = entry if isinstance(entry, dict) else {}
+                else:
+                    (directory / name).unlink(missing_ok=True)
                     continue
-                (directory / name).unlink(missing_ok=True)
         except (FileNotFoundError, ValueError):
-            pass
-    return entries
+            continue
+        yield name, entry if isinstance(entry, dict) else {}
+
+
+def held_entries(directory):
+    return dict(iter_held_entries(directory))
 
 
 def publish_entry(directory, name, content, handle_of):
@@ -924,7 +948,7 @@ class Admission:
         self.ticket = None
         self.mirror = None  # (entry name, handle) of a lifeline's ticket mirrored in `merge/`
         self.holds_queue = False  # while it collects as the queue head
-        self.head_since = None  # when it first was the queue head: its reservation grows from then
+        self.ramp_start = None  # set only after reaching the head, to the time it joined the queue
         self.slot_handles = None  # its handles on the slot files (`slot_files`)
         self.held = []  # those it holds as the queue head (while it collects, and once admitted)
         self.next_probe = 0.0
@@ -1188,15 +1212,19 @@ class Admission:
         Backfilling guards leave it free, so only the lifelines, which collect as queue heads, run
         in the slots it gave back: giving way opens no backfill a head would not allow. Not marked
         `lifeline_aware`: it holds no queue (`mirror_lifeline`)."""
-        if self.head_since is not None and not self.ticket and queued and self.leads(queued):
-            self.publish_head(self.reservation(time.monotonic() - self.head_since), self.weight, head=False)
+        if self.ramp_start is not None and not self.ticket and queued and self.leads(queued):
+            self.publish_head(self.reservation(time.monotonic() - self.ramp_start), self.weight, head=False)
         else:
             self.clear_head()
 
     def leads(self, queued=None):
         """Whether this normal guard's place is ahead of the queued lifelines (no drain ticket
         queued): it began to wait before each of them, and its weight fits beside the elastic
-        bases. Such a guard stays in line (`line_up`) also while the lifelines lead (`my_turn`)."""
+        bases. A sub-admission must already have been the head. Otherwise an entire batch
+        can precede a workload with no running part. Siblings can still backfill and take
+        their own lifeline once idle. They keep their FIFO names across the interruption."""
+        if self.a.sub_admission and self.ramp_start is None:
+            return False
         queued = self.queued_tickets() if queued is None else queued
         return bool(self.waiting) and all(is_lifeline(name) and self.waiting[0] < name for name in queued) \
             and (bases := self.elastic_bases()) is not None and self.weight + bases <= self.capacity
@@ -1211,7 +1239,7 @@ class Admission:
         lifeline leads the normal lane, in the slots this guard gives back. So a lifeline waits
         for finitely many heads, each admitted once parts end (no head waits for another running
         workload while a lifeline is queued), and a large normal guard is not sent back for good
-        by later lifelines: it keeps its place in line and its ramp (`head_since`), and leads again
+        by later lifelines: it keeps its place in line and its ramp (`ramp_start`), and leads again
         as soon as the running workloads leave it room."""
         queued = self.queued_tickets() if queued is None else queued
         if not queued:
@@ -1267,6 +1295,15 @@ class Admission:
         (PROCESS_MIB): an entry of another shape leaves none (fail closed)."""
         bases = self.elastic_bases()
         return 0 if bases is None else self.capacity - self.slots(PROCESS_MIB) - bases
+
+    def needs_elastic_release(self):
+        """A ticket cannot drain slots held by a base that still needs a lifeline."""
+        if self.a.elastic:
+            return self.weight > self.elastic_room()
+        if self.priority == "merge":
+            bases = self.elastic_bases()
+            return bases is None or self.weight + bases > self.capacity
+        return False
 
     def register_elastic(self):
         """Under `<lock>.d/register`: whether this elastic guard's base fits beside the others
@@ -1446,7 +1483,7 @@ class Admission:
             now = (self.lined_up / mine).stat().st_mtime
         except FileNotFoundError:
             return True  # its entry is published again at its next attempt
-        for name in held_entries(self.lined_up):
+        for name, _ in iter_held_entries(self.lined_up):
             if name >= mine:
                 return True
             with contextlib.suppress(FileNotFoundError):
@@ -1557,15 +1594,18 @@ class Admission:
         if workspace and (refused := take(workspace, fcntl.LOCK_SH if self.a.shared_workspace else fcntl.LOCK_EX)):
             return refused
         while True:
-            # An elastic guard without room beside the admitted elastic bases waits before it
-            # queues, with no ticket and unannounced: it holds up no other guard.
-            while self.a.elastic and self.weight > self.elastic_room():
+            # A request that needs an elastic workload to finish must leave its
+            # parts free to take the queue, even at merge priority.
+            while self.needs_elastic_release():
                 self.leave_queue()
                 self.clear_waiting()
                 self.leave_line()
                 self.clear_head()
                 if refused := wait(publish=False):
                     return refused
+            # Start after workspace and elastic eligibility waits. Only the head
+            # may reserve slots, but its wait behind earlier jobs counts too.
+            queued_at = time.monotonic()
             if self.priority != "normal" and not self.ticket:
                 self.join_queue()
             # The queue holder (the head) collects; a guard waiting behind it may backfill.
@@ -1577,8 +1617,8 @@ class Admission:
                     return None
                 if refused := wait():
                     return refused
-            if self.head_since is None:  # its reservation grows from its first time as the head
-                self.head_since = time.monotonic()
+            if self.ramp_start is None:
+                self.ramp_start = queued_at
             self.hold_queue(True)  # older guards may backfill beside it again
             if not self.a.exclusive and (refused := take(main, fcntl.LOCK_SH)):
                 return refused
@@ -1587,7 +1627,9 @@ class Admission:
             # An exclusive head keeps the queue and its ticket until the running workloads end
             # (the drain): no other guard is admitted meanwhile.
             free, held = list(slots), self.held
-            while self.my_turn():
+            # A competing base may have started while this guard waited. A
+            # failed discounted admission can also raise the requested weight.
+            while self.my_turn() and not self.needs_elastic_release():
                 if self.a.exclusive:
                     admitted = try_flock(main, fcntl.LOCK_EX)
                 else:
@@ -1608,7 +1650,7 @@ class Admission:
                         if not admitted:
                             continue  # collect the declared slots
                     else:
-                        keep = self.reservation(time.monotonic() - self.head_since)
+                        keep = self.reservation(time.monotonic() - self.ramp_start)
                         while len(held) > keep:
                             handle = held.pop()
                             fcntl.flock(handle, fcntl.LOCK_UN)
@@ -1908,8 +1950,11 @@ def run(a, retry_of=None, cover=None):
             # scripts/par.py sizes its worker pool by AIR2LEAN_JOBS and AIR2LEAN_MEM_MIB.
             # AIR2LEAN_GUARD_MODE tells a timing workload whether it runs alone (--exclusive).
             # A sub-admission's environment already has the Lake cache settings of its workload.
+            # Size child pools to the enforced limit of this attempt. Only the retry
+            # at the declared bound has the full allowance.
+            limit_mib = a.charge_mib if a.sub_admission else a.rss_mib
             overrides = {"LEAN_NUM_THREADS": str(a.lean_threads), "ELAN_NO_OVERRIDE_NOTICE": "1",
-                         "AIR2LEAN_JOBS": str(a.jobs), "AIR2LEAN_MEM_MIB": str(int(a.rss_mib)),
+                         "AIR2LEAN_JOBS": str(a.jobs), "AIR2LEAN_MEM_MIB": str(max(1, int(limit_mib))),
                          "AIR2LEAN_GUARD_MODE": "exclusive" if a.exclusive else "shared",
                          INHERIT: json.dumps(lock.grant(), sort_keys=True),
                          **({} if a.sub_admission else lake_cache_env()),
@@ -1927,7 +1972,6 @@ def run(a, retry_of=None, cover=None):
             report["drain_incomplete"] = True
             tree = Tree(child.pid)
             sampler = Sampler(a.ps_timeout, a.sample_stale)
-            limit_mib = a.charge_mib if a.sub_admission else a.rss_mib
             report["budget"]["limit_mib"] = limit_mib
             elastic_tree = bool(json.loads(overrides[INHERIT]).get("elastic"))
             os.set_blocking(child.stdout.fileno(), False)
@@ -1967,7 +2011,10 @@ def run(a, retry_of=None, cover=None):
                             reason, code = "parallel_zig", 126
                         if not reason and progress and progress.hung(rows, owned, report["output_bytes"],
                                                                      time.monotonic()):
-                            reason, code = "hung", 123
+                            # A slow sample can outlast the workload. Its final CPU time
+                            # disappears from ps, so handle its exit and check for orphans.
+                            if peek_status(child) is None:
+                                reason, code = "hung", 123
                     if not reason and lock.preempt():  # also when ps stalls under memory pressure
                         reason, code = "preempted", 75
                     report["failed_samples"] = sampler.failures
@@ -2175,6 +2222,11 @@ def guarded(a):
     its charge (a sub-admission). Within what is left of --lock-wait and --timeout, so the
     caller's bounds still hold. A sub-admission's cover is held from its first run's start to the
     end of the last, so the enclosing guards also leave out its guard between the two."""
+    # Once the workload starts we must be able to observe its exit without
+    # releasing its process group ID. Check this before admission or spawn.
+    if not callable(getattr(os, "waitid", None)) or not hasattr(os, "WNOWAIT"):
+        raise SystemExit("build-guard requires os.waitid with WNOWAIT "
+                         "(Python 3.13+ on macOS). No workload started.")
     cover = []
     try:
         report = run(a, cover=cover)
@@ -2200,6 +2252,9 @@ def guarded(a):
 
 
 def main():
+    if sys.argv[1:] == ["--capacity"]:
+        print(json.dumps(capacity_snapshot()))
+        return 0
     if sys.argv[1:2] == ["--lean-process"]:  # the Lean of --lean-processes (`lean_processes_env`)
         return lean_process(sys.argv[2], sys.argv[3:])
     if sys.argv[1:2] == ["--elastic-plan"] and len(sys.argv) == 3:  # scripts/full-build.sh, fixture-checks.sh

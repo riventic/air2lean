@@ -163,7 +163,7 @@ theorem go_countdown (env : Env) (n : Nat) :
     cases fuel with
     | zero => omega
     | succ fuel =>
-      simp only [Sched.go, pending_ready]
+      simp only [Sched.go, Sched.nextWith, pending_ready]
       simp [pending, Sched.State.choose, Sched.turnTrace, Sched.settle,
         countdown_zero_eval, singleton_choice, Conc.Proto.checkJoined_of joined_empty]
   | succ n ih =>
@@ -174,7 +174,7 @@ theorem go_countdown (env : Env) (n : Nat) :
       cases fuel with
       | zero => omega
       | succ fuel =>
-        simp only [Sched.go, pending_ready]
+        simp only [Sched.go, Sched.nextWith, pending_ready]
         simpa [pending, Sched.State.choose, Sched.turnTrace, Sched.settle,
           countdown_succ_eval, singleton_choice]
           using ih depth fuel (step + 1) (trace.push 1) o (by omega) (by omega)
@@ -186,13 +186,13 @@ theorem countdown_run (env : Env) (n fuel : Nat) (o : Nat → Nat) (hf : n ≤ f
       some (.ok ((), ({} : Mem))) := by
   cases n with
   | zero =>
-    simp [Sched.run, Sched.runTrace, Sched.settle, countdown_zero_eval,
+    simp [Sched.run, Sched.runTrace, Sched.startWith, Sched.settle, countdown_zero_eval,
       Conc.Proto.checkJoined_of joined_empty]
   | succ n =>
     cases fuel with
     | zero => omega
     | succ fuel =>
-      simpa [Sched.run, Sched.runTrace, Sched.settle, countdown_succ_eval, pending]
+      simpa [Sched.run, Sched.runTrace, Sched.startWith, Sched.settle, countdown_succ_eval, pending]
         using go_countdown env n fuel (fuel + 1) 0 #[] o (by omega) (by omega)
 
 theorem countdown_total (env : Env) (n : Nat) :

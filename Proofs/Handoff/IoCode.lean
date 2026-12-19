@@ -214,9 +214,6 @@ namespace IoHandoffCode
 
 attribute [instance] IoBoxObjs.encM IoBoxObjs.encC IoBoxObjs.encE IoHandoffCode.inhp
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (K : IoHandoffCode Tgt)
 
 /-! ## The producer -/

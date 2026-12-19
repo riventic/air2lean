@@ -44,6 +44,54 @@ theorem decodeLoad_ok {α : Type} [Enc α] {blocks : Array Block} {bs : Array By
     · cases h
   · exact .inl h
 
+/-- Decoding `α` from any bytes ends, and fails only with `.illegal` or `.unspecified`. -/
+def DecodeErrors (α : Type) [Enc α] : Prop :=
+  ∀ bs, (Enc.decode bs : Result α).run ≠ none ∧
+    ∀ e, (Enc.decode bs : Result α).run = some (.error e) → e = .illegal ∨ e = .unspecified
+
+theorem decodeErrors_ptr : DecodeErrors Ptr := by
+  intro bs
+  simp only [Enc.decode]
+  split
+  · split <;> simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run, throw, throwThe,
+      MonadExceptOf.throw]
+  all_goals simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run]
+
+theorem decodeErrors_int (n : Nat) : DecodeErrors (BitVec n) := by
+  refine fun bs => ⟨intOfBytes_run_ne_none n bs false, fun e => ?_⟩
+  show (intOfBytes n bs false).run = some (.error e) → _
+  unfold intOfBytes
+  rw [← Array.foldr_toList]
+  generalize (bs.extract 0 ((n + 7) / 8)).zipIdx.toList = l
+  induction l with
+  | nil => intro h; cases h
+  | cons x xs ih =>
+    obtain ⟨b, i⟩ := x
+    simp only [List.foldr_cons]
+    intro h
+    rcases Result.bind_run_error h with h | ⟨hi, -, h⟩
+    · exact ih h
+    · revert h
+      split
+      · intro h; cases h
+      · intro h; cases h; exact .inr rfl
+
+/-- A load's decode ends, and fails only as its type's decode can (`DecodeErrors`). -/
+theorem decodeLoad_errors {α : Type} [Enc α] (hd : DecodeErrors α) (blocks : Array Block)
+    (bs : Array Byte) :
+    (decodeLoad blocks bs : Result α).run ≠ none ∧
+      ∀ e, (decodeLoad blocks bs : Result α).run = some (.error e) →
+        e = .illegal ∨ e = .unspecified := by
+  simp only [decodeLoad, ExceptT.run, ExceptT.mk]
+  have h1 := hd bs
+  have h2 := hd (exposeBytes blocks bs)
+  simp only [ExceptT.run] at h1 h2
+  split
+  · split
+    · exact h2
+    · exact ⟨by simp, fun e h => by cases h; exact .inr rfl⟩
+  · exact h1
+
 /-! ## Stack budget (MM-5, MM-18) -/
 
 /-- Without a stack budget (every generated `mem0`), a frame charges nothing and never
@@ -523,14 +571,102 @@ theorem Mem.readAt_cases {m : Mem} {blk : Block} {block : BlockId} {off len : Na
     {kind : AccessKind} : (m.readAt blk block off len kind).host = m.host :=
   Mem.readAt_cases (P := fun x => x.host = m.host) rfl rfl
 
-/-- `m'` has `m`'s stack states, placement, step count and device state: a step that only
-records accesses, reads, writes bytes, or changes clocks, threads' views or atomic locations.
-(The stack tokens, the step meter and the device state of the full-state logic read only these
-and the blocks: `ZigLean/Sep/Full/MemAuth.lean`.) -/
+/-! ## The environment components
+
+The parts of a memory that only the environment's own primitives change: the device state
+(`Mem.dev`, L13: `vload`, `vstore`, `vasm`, `vasmEffect`), the installed host (`Mem.host`, ENV-01/03:
+`Env.Linux.read`/`write`/`close`) and the clock-read count (`Mem.os.clockReads`, OSK-01:
+`Os.readClock`). The full-state logic owns each as one exclusive fragment of one cell
+(`ZigLean/Sep/Full/MemAuth.lean`, `docs/sep-full-state.md` §Environment fragments); every other
+primitive keeps all of them at once (`Mem.env`). -/
+
+/-- An environment component (module section above). -/
+inductive EnvKey where
+  | dev
+  | host
+  | clock
+  deriving DecidableEq, Repr
+
+/-- The value of an environment component. -/
+abbrev EnvKey.Val : EnvKey → Type
+  | .dev => DevState
+  | .host => Env.Host
+  | .clock => Nat
+
+/-- The memory's environment: the value of each component. -/
+def Mem.env (m : Mem) : (k : EnvKey) → k.Val
+  | .dev => m.dev
+  | .host => m.host
+  | .clock => m.os.clockReads
+
+/-- The memory with the component `k` replaced by `v`: the step of `k`'s own primitive. -/
+def Mem.putEnv (m : Mem) : (k : EnvKey) → k.Val → Mem
+  | .dev, D => { m with dev := D }
+  | .host, H => { m with host := H }
+  | .clock, n => { m with os := { m.os with clockReads := n } }
+
+/-- Two memories have the same environment iff each component agrees: `simp` reduces a step's
+`m'.env = m.env` to its components, which a record update leaves by projection. -/
+@[simp] theorem Mem.env_eq_iff {m m' : Mem} :
+    m'.env = m.env ↔ m'.dev = m.dev ∧ m'.host = m.host ∧ m'.os.clockReads = m.os.clockReads := by
+  constructor
+  · intro h
+    exact ⟨congrFun h .dev, congrFun h .host, congrFun h .clock⟩
+  · rintro ⟨h1, h2, h3⟩
+    funext k; cases k
+    · exact h1
+    · exact h2
+    · exact h3
+
+@[simp] theorem Mem.env_putEnv_self (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).env k = v := by
+  cases k <;> rfl
+
+/-- Setting a component to its own value changes nothing. -/
+@[simp] theorem Mem.putEnv_env (m : Mem) (k : EnvKey) : m.putEnv k (m.env k) = m := by
+  cases k <;> rfl
+
+theorem Mem.env_putEnv_ne (m : Mem) {k k' : EnvKey} (v : k.Val) (h : k' ≠ k) :
+    (m.putEnv k v).env k' = m.env k' := by
+  cases k <;> cases k' <;> first | rfl | exact absurd rfl h
+
+@[simp] theorem Mem.putEnv_blocks (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).blocks = m.blocks := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.putEnv_stacks (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).stacks = m.stacks := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.putEnv_place (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).place = m.place := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.putEnv_ticks (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).ticks = m.ticks := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.putEnv_current (m : Mem) (k : EnvKey) (v : k.Val) :
+    (m.putEnv k v).current = m.current := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.putEnv_footprint (m : Mem) (k : EnvKey) (v : k.Val) :
+    (m.putEnv k v).footprint = m.footprint := by
+  cases k <;> rfl
+
+@[simp] theorem Mem.putEnv_threads (m : Mem) (k : EnvKey) (v : k.Val) :
+    (m.putEnv k v).threads = m.threads := by
+  cases k <;> rfl
+
+/-- `m'` has `m`'s stack states, placement, step count and environment (`Mem.env`): a step that
+only records accesses, reads, writes bytes, or changes the threads' vector clocks (`Mem.clocks`,
+not the clock-read count `Mem.os.clockReads`), threads' views or atomic locations.
+(The stack tokens, the step meter and the environment fragments of the full-state logic read only
+these and the blocks: `ZigLean/Sep/Full/MemAuth.lean`.) -/
 def Mem.Aux (m m' : Mem) : Prop :=
-  m'.stacks = m.stacks ∧ m'.place = m.place ∧ m'.ticks = m.ticks ∧ m'.dev = m.dev
+  m'.stacks = m.stacks ∧ m'.place = m.place ∧ m'.ticks = m.ticks ∧ m'.env = m.env
 
 theorem Mem.Aux.refl (m : Mem) : m.Aux m := ⟨rfl, rfl, rfl, rfl⟩
+
+/-- Changing only the OS state preserves the environment when the clock cursor stays put. -/
+theorem Mem.Aux.osState {m : Mem} {o : OsState} (hc : o.clockReads = m.os.clockReads) :
+    m.Aux { m with os := o } :=
+  ⟨rfl, rfl, rfl, Mem.env_eq_iff.mpr ⟨rfl, rfl, hc⟩⟩
 
 theorem Mem.Aux.trans {m₁ m₂ m₃ : Mem} (h₁ : m₁.Aux m₂) (h₂ : m₂.Aux m₃) : m₁.Aux m₃ :=
   ⟨h₂.1.trans h₁.1, h₂.2.1.trans h₁.2.1, h₂.2.2.1.trans h₁.2.2.1, h₂.2.2.2.trans h₁.2.2.2⟩
@@ -538,8 +674,8 @@ theorem Mem.Aux.trans {m₁ m₂ m₃ : Mem} (h₁ : m₁.Aux m₂) (h₂ : m₂
 /-- The step count of an `Aux` step. -/
 theorem Mem.Aux.ticks {m m' : Mem} (h : m.Aux m') : m'.ticks = m.ticks := h.2.2.1
 
-/-- The device state of an `Aux` step. -/
-theorem Mem.Aux.dev {m m' : Mem} (h : m.Aux m') : m'.dev = m.dev := h.2.2.2
+/-- The environment of an `Aux` step. -/
+theorem Mem.Aux.env {m m' : Mem} (h : m.Aux m') : m'.env = m.env := h.2.2.2
 
 @[simp] theorem Mem.readAt_stacks {m : Mem} {blk : Block} {block : BlockId} {off len : Nat}
     {kind : AccessKind} : (m.readAt blk block off len kind).stacks = m.stacks :=
@@ -556,6 +692,10 @@ theorem Mem.Aux.dev {m m' : Mem} (h : m.Aux m') : m'.dev = m.dev := h.2.2.2
 @[simp] theorem Mem.readAt_dev {m : Mem} {blk : Block} {block : BlockId} {off len : Nat}
     {kind : AccessKind} : (m.readAt blk block off len kind).dev = m.dev :=
   Mem.readAt_cases (P := fun x => x.dev = m.dev) rfl rfl
+
+@[simp] theorem Mem.readAt_os {m : Mem} {blk : Block} {block : BlockId} {off len : Nat}
+    {kind : AccessKind} : (m.readAt blk block off len kind).os = m.os :=
+  Mem.readAt_cases (P := fun x => x.os = m.os) rfl rfl
 
 /-- `recordAccessIn` of a block that is not a `const` global is `recordAccess`. -/
 theorem recordAccessIn_of_ne {b : BlockId} {blk : Block} {o n : Nat} {kind : AccessKind}

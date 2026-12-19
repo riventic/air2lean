@@ -18,7 +18,8 @@ translation that scripts/check.sh compares on this host for Zig VERSION, when th
 file: `tests/golden/VERSION/<ex>/Gen-<os>-<arch>.lean`, else `Gen-<os>.lean`, else
 `tests/golden/VERSION/<ex>/Gen.lean` (os: `uname -s` in lower case, arch: `uname -m`). A run that
 tests committed translations without exporting AIR (the build-mode runs) thereby tests this
-host's translations, as check.sh does.
+host's translations, as check.sh does. An explicit `--replace` of the same module wins (a
+stage2_x86_64 run's own translations, scripts/stage2-translations.py).
 
 Each run recreates DEST from scratch. DEST must be new or an earlier check tree (it holds a
 `.air2lean-check-tree.json` marker, written first), outside every tracked directory and cache.
@@ -33,6 +34,7 @@ else the checkout's `Proofs/<Ex>/Gen.lean`). A model of another Zig version is n
 with this Zig's native code (docs/architecture-audit/soft-float-darwin.md).
 """
 import argparse
+import fcntl
 import functools
 import hashlib
 import importlib.util
@@ -82,6 +84,24 @@ def clone_tree(source, destination):
     if subprocess.run(['cp', '-R', flag, str(source), str(destination)], capture_output=True).returncode:
         shutil.rmtree(destination, ignore_errors=True)
         shutil.copytree(source, destination, symlinks=True)
+
+
+def clone_replay(package, target):
+    """Snapshot only completed Lake outputs. A busy or cold workspace starts cold."""
+    replay = Path('.lake/replay')
+    build = replay / '.lake/build'
+    if not (package / build).is_dir():
+        return
+    try:
+        lock = (package / replay / 'build.lock').open('rb')
+    except FileNotFoundError:
+        return
+    with lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        clone_tree(package / build, target / build)
 
 
 def module_of(ex):
@@ -201,6 +221,7 @@ def create(dest, replacements, root=ROOT):
     for cache in CACHES:
         if (root / cache).is_dir():
             clone_tree(root / cache, dest / cache)
+    clone_replay(root / 'tests/roadmap', dest / 'tests/roadmap')
     return dest
 
 
@@ -220,7 +241,8 @@ def main(argv=None):
         if args.command == 'check-models':
             check_models(args.version, args.examples)
         else:
-            create(args.dest, args.replace + (host_goldens(args.host_goldens) if args.host_goldens else []))
+            # An explicit --replace of a module wins over its host golden (the later spec wins).
+            create(args.dest, (host_goldens(args.host_goldens) if args.host_goldens else []) + args.replace)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         print(f'error: {error}', file=sys.stderr)
         return 1

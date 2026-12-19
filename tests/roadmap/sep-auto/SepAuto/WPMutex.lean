@@ -18,8 +18,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock Iogroup
 
 namespace SepAuto.WPMutex
 
-attribute [local irreducible] Proto.WP
-
 /-- The states of `Io.Mutex`. -/
 def mutexS : LockWord.States Io_Mutex_State where
   unl := .unlocked

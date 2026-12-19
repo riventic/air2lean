@@ -125,6 +125,11 @@ theorem entry_unticked (records : Array Identity.Record) :
   have hrecursive := recursive_false_of_rows records (program_rows records)
   simp only [Program.entryTicked, hrecursive, Bool.false_and]
 
+theorem frame_unframed (records : Array Identity.Record) :
+    (program records).framed "canon.caller" = false := by
+  have hrecursive := recursive_false_of_rows records (program_rows records)
+  simp only [Program.framed, hrecursive, Bool.false_and]
+
 def oracle : Oracle := fun _ _ => pure (.cell 11)
 
 theorem identity_not_panic : panicOf? "canon.identity" = none := by rfl
@@ -132,12 +137,12 @@ theorem identity_not_panic : panicOf? "canon.identity" = none := by rfl
 theorem before_run (records : Array Identity.Record) (m : Zig.Mem) (p : Zig.Ptr) :
     ((execFunc (program records) oracle (caller 10 records) [.ptr p]).run m).run =
       some (.ok (.bool true, m)) := by
-  simp only [caller, oracle, air_sem, entry_unticked, Nat.reduceAdd, identity_not_panic] <;> rfl
+  simp only [caller, oracle, air_sem, entry_unticked, frame_unframed, Nat.reduceAdd, identity_not_panic] <;> rfl
 
 theorem after_run (records : Array Identity.Record) (m : Zig.Mem) (p : Zig.Ptr) :
     ((execFunc (program records) oracle (caller 0 records) [.ptr p]).run m).run =
       some (.error .unspecified) := by
-  simp only [caller, oracle, air_sem, entry_unticked, Nat.reduceAdd, identity_not_panic] <;> rfl
+  simp only [caller, oracle, air_sem, entry_unticked, frame_unframed, Nat.reduceAdd, identity_not_panic] <;> rfl
 
 theorem same_oracle_not_preserved (records : Array Identity.Record) (m : Zig.Mem) (p : Zig.Ptr) :
     (execFunc (program records) oracle (caller 10 records) [.ptr p]).run m ≠
@@ -165,17 +170,21 @@ def source : String := r#"{
 }"#
 
 -- Native acceptance/binding checks are separate from the kernel-checked non-equality.
--- Two stores keep the preceding copy-forwarding pass from deleting the local.
+-- Two stores keep the preceding copy-forwarding pass from deleting the local. The decoder
+-- records the source profile's metadata (its identities and its libm key) in every function,
+-- so the expected functions carry the same metadata.
 #eval IO.ofExcept do
   let raw ← Raw.parseFile source
   Raw.validateRefs raw
   let before ← normalizeCanonical raw
   let after ← normalizeCanonical (Raw.renumber raw)
-  unless CanonCertificate.sameFunction before (caller 10 raw.identities) do
+  let expected (base : Nat) : Func :=
+    { caller base raw.identities with libmKey := raw.profile.libmKey }
+  unless CanonCertificate.sameFunction before (expected 10) do
     throw "decoding did not produce the counterexample source"
-  unless CanonCertificate.sameFunction after (caller 0 raw.identities) do
+  unless CanonCertificate.sameFunction after (expected 0) do
     throw "renumbering did not produce the counterexample target"
-  unless CanonCertificate.sameFunction (← normalize raw) (caller 0 raw.identities) do
+  unless CanonCertificate.sameFunction (← normalize raw) (expected 0) do
     throw "another canonicalization pass changed the counterexample"
   checkProgram #[before, identity]
   checkProgram #[after, identity]

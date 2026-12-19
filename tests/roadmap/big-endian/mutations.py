@@ -8,8 +8,8 @@ cap, a padding encoding):
 
 * `BigEndian/V0_17_1/S390x/Gen.lean` (`big_endian.zig`): a bit-pointer access with the
   little-endian order, or the big-endian instances not opened (every memory encoding
-  little-endian under the s390x profile). `BigEndian.Proofs` (`fieldFromBytes_orders_0_17`,
-  `setFieldBytes_orders_0_17`, `externToBytes_orders_0_17`) fails on it;
+  little-endian under the s390x profile). `BigEndian.V0_17_1.Proofs` (`fieldFromBytes_orders`,
+  `setFieldBytes_orders`, `externToBytes_orders`) fails on it;
 * `BigEndian/PackedBits/V0_17_1/S390x/Gen.lean` (`packed_bits.zig`): a packed union read, or its
   bits, at the little-endian order, or a packed struct with a float field encoded at it.
   `BigEndian.PackedBits.V0_17_1.Proofs` (`union_s390x`, `struct_s390x`, `nested_s390x`) fails;
@@ -48,7 +48,7 @@ LANES = "BigEndian/VectorLanes/V0_17_1/S390x/Gen.lean"
 WIDE = "BigEndian/WideAlign/V0_17_1/S390x/Gen.lean"
 AGG = "BigEndian/AggBytes/V0_17_1/S390x/Gen.lean"
 F80 = "BigEndian/F80/V0_17_1/S390x/Gen.lean"
-PROOFS = {GEN: "BigEndian.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
+PROOFS = {GEN: "BigEndian.V0_17_1.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
           LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs",
           AGG: "BigEndian.AggBytes.V0_17_1.Proofs", F80: "BigEndian.F80.V0_17_1.Proofs"}
 
@@ -85,8 +85,8 @@ MUTANTS = {
         "    let i10 ← Zig.callM (Zig.ptrProject i5 (·.add 4))\n"
         "    Zig.store (α := BitVec 16) 2 i10 p2\n    let i12 ← pure (i5)\n    match"),
     "agg-union-payload-little-order": (
-        AGG, "| .a => pure (.a (← Zig.Enc.decodeAt bs 0))",
-        "| .a => pure (.a (← (letI : Zig.Enc (BitVec 32) := Zig.intEncOf .little 32; Zig.Enc.decodeAt bs 0)))"),
+        AGG, "| .a => do pure (.a (← @Zig.Enc.decodeAt _ d₀ bs 0))",
+        "| .a => do pure (.a (← @Zig.Enc.decodeAt _ (Zig.intEncOf .little 32) bs 0))"),
     "agg-struct-offsets-swapped": (
         AGG, "encode v := Zig.Enc.fields 8 [(6, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]",
         "encode v := Zig.Enc.fields 8 [(4, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (6, Zig.Enc.encode v.c)]"),

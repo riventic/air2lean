@@ -33,6 +33,8 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Handoff Threadsync
 
 namespace Threadsync.HO
 
+-- BEGIN case instances
+
 -- `main`'s condition and event waits reach the translated `std.time.Timer` (OSK-01): the results
 -- hold for every OS environment.
 variable [Zig.Os.HasEnv]
@@ -71,7 +73,7 @@ def finH : handoffExit → ConcM Tgt (Except ErrName (BitVec 32))
 theorem handoff_eq : handoff = ThreadHandoffCode.mainOf Tgt.producer box0 threadMutex.lock
     handoff.loop12 handoff.again12 handoffExit.ret kH finH
     (fun p => { (default : handoffLocals) with b := p }) (fun s => s.b) := by
-  simp only [handoff, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]
+  simp only [handoff, ThreadHandoffCode.mainOf, pure_bind]
   rfl
 
 /-- `handoffAll`'s match after its loop: at the loop's end, the tail. -/
@@ -87,11 +89,10 @@ def finA : handoffAllExit → ConcM Tgt (Except ErrName (BitVec 32))
 theorem handoffAll_eq : handoffAll = ThreadHandoffCode.mainOf Tgt.producerAll box0
     threadMutex.lock handoffAll.loop12 handoffAll.again12 handoffAllExit.ret kA finA
     (fun p => { (default : handoffAllLocals) with b := p }) (fun s => s.b) := by
-  simp only [handoffAll, ThreadHandoffCode.mainOf, ThreadHandoffCode.tailOf, pure_bind]
+  simp only [handoffAll, ThreadHandoffCode.mainOf, pure_bind]
   rfl
 
-/-- `handoff`'s generated code is the `std.Thread` hand-off's (`ThreadHandoffCode`): its producer
-wakes `main` with the condition's `signal`. -/
+/-- The `handoff` producer wakes `main` with the condition's `signal`. -/
 def code : ThreadHandoffCode Tgt where
   M := threadMutex
   C := threadCond
@@ -133,8 +134,7 @@ def code : ThreadHandoffCode Tgt where
   main := handoff
   main_eq := handoff_eq
 
-/-- `handoffAll`'s generated code is the `std.Thread` hand-off's (`ThreadHandoffCode`): its
-producer wakes `main` with the condition's `broadcast`. -/
+/-- The `handoffAll` producer wakes `main` with the condition's `broadcast`. -/
 def allCode : ThreadHandoffCode Tgt where
   M := threadMutex
   C := threadCond
@@ -227,5 +227,5 @@ theorem handoffAll_completes :
   refine ⟨.fresh, ?_⟩
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
-
+-- END case instances
 end Threadsync.HO

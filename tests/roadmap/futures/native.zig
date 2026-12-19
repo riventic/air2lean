@@ -7,6 +7,7 @@ fn check(io: std.Io) !void {
     for ([_]u32{ 0, 1, 7, 65536, 0xffffffff }) |x| {
         try std.testing.expectEqual(x *% x, source.awaitValue(io, x));
         try std.testing.expectEqual(x *% x +% x *% x, source.awaitTwice(io, x));
+        try std.testing.expectEqual(x *% x -% 9, source.awaitPair(io, x, 3));
         try std.testing.expectEqual(x, source.awaitOwned(io, x));
         if (source.cancelValue(io, x)) |v| {
             try std.testing.expectEqual(x +% 1, v);

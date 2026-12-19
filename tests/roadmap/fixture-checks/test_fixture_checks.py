@@ -54,6 +54,102 @@ def offline_prepared_tool(prepare=lambda: None):
     yield {}
 
 
+class ShellInputs(unittest.TestCase):
+    def test_only_the_shell_identity_disappears(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ('one', 'two'):
+                (root / name / 'bin').mkdir(parents=True)
+
+            def shell(session, version):
+                alias = root / session
+                alias.symlink_to(version)
+                env = {'FNM_MULTISHELL_PATH': str(alias), 'CODEX_TOOL_CALL_ID': session,
+                       'PATH': os.pathsep.join(['first', str(alias / 'bin'), '', 'last'])}
+                fc.normalize_shell(env)
+                return env
+
+            a = shell('a', 'one')
+            self.assertEqual(a, shell('b', 'one'))
+            self.assertNotEqual(a, shell('c', 'two'))
+            self.assertEqual(a, {'PATH': os.pathsep.join(
+                ['first', str(root.resolve() / 'one/bin'), '', 'last'])})
+            self.assertIn('FNM_MULTISHELL_PATH', shell('d', 'missing'))
+
+
+class FocusedLibraries(unittest.TestCase):
+    def test_prepare_invgen_before_readers_only_for_its_clients(self):
+        def unit(name):
+            return {"checks": [f"tests/roadmap/{name}/check.sh"]}
+
+        for path in ("queue-adt", "loop-tactics", "loop-tactics/nested"):
+            self.assertTrue(fc.needs_invgen([unit("alloc-fba"), unit(path)]))
+        self.assertFalse(fc.needs_invgen([unit("alloc-fba"), unit("env-boundaries")]))
+        self.assertTrue(fc.needs_invgen([dict(unit("other"), run="scripts/invgen.py check")]))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fc, "shared_build") as build, \
+                mock.patch.object(fc.assumptions, "prepared_tool", offline_prepared_tool):
+            build.side_effect = [0, 1]
+            error = fc.prepare_shared(Path(tmp) / "build.log", 4, ("QueueAdt",), [unit("queue-adt")])
+            self.assertIn("invariant generator", error)
+            self.assertEqual(build.call_args_list[0].args[0], [*fc.FIXTURE_BUILD, "QueueAdt"])
+            self.assertEqual(build.call_args_list[1].args[0],
+                             ["lake", "build", "-q", "air2lean-invgen", *fc.invgen.LIBRARY])
+
+    def test_standalone_checks_do_not_require_fixture_libraries(self):
+        env = {"checks": ["tests/roadmap/env-boundaries/check.sh"],
+               "run": "lake build ZigLean ZigLean.Env ZigLean.Env.Linux air2lean"}
+        device = {"checks": ["tests/roadmap/volatile-effects/check-device.sh"]}
+        for units in ([env], [device], [env, device]):
+            self.assertIsNone(fc.focused_libraries(units))
+        self.assertEqual(fc.focused_libraries([]), ())
+        for command in ("fixtures.py audit Extra", 'fixtures.py build "$target"',
+                        "fixtures.py instance A && fixtures.py mutant X",
+                        "lake -d tests/roadmap build", "ls tests/roadmap/.lake"):
+            self.assertEqual(fc.focused_libraries([dict(env, run=command)]), (), command)
+            allocator = {"checks": ["tests/roadmap/alloc-fba/check.sh"]}
+            self.assertEqual(fc.focused_libraries([allocator, dict(env, run=command)]), (), command)
+
+    def test_allocator_version_checks_stay_in_the_allocator_library(self):
+        unit = {"checks": ["tests/roadmap/alloc-fba/check.sh"]}
+        self.assertEqual(fc.focused_libraries([unit]), ("AllocFba",))
+
+    def test_check_can_build_an_importer_in_a_different_directory(self):
+        unit = {"checks": ["tests/roadmap/outcome-taxonomy/check.sh"]}
+        self.assertEqual(fc.focused_libraries([unit]), ("Outcomes", "StrengthLog"))
+        self.assertEqual(fc.focused_libraries([dict(unit, run='scripts/fixtures.py build "$target"')]), ())
+        chained = 'scripts/fixtures.py build Outcomes && scripts/fixtures.py build "$target"'
+        self.assertEqual(fc.focused_libraries([dict(unit, run=chained)]), ())
+
+    def test_nested_and_shared_directories_build_once_without_siblings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp)
+            (package / "lakefile.toml").write_text(
+                '[[lean_lib]]\nname="Alpha"\nsrcDir="a"\n'
+                '[[lean_lib]]\nname="Beta"\nsrcDir="a/nested"\n'
+                '[[lean_lib]]\nname="Gamma"\nsrcDir="a"\n'
+                '[[lean_lib]]\nname="Extra"\nsrcDir="ab"\n')
+            def unit(path, content=""):
+                script = package / path / "check.sh"
+                script.parent.mkdir(parents=True, exist_ok=True)
+                script.write_text(content)
+                return {"checks": [f"tests/roadmap/{path}/check.sh"]}
+            parent, nested = unit("a"), unit("a/nested")
+            (package / "alias").symlink_to(package / "a", target_is_directory=True)
+            self.assertEqual(fc.focused_libraries([{"checks": ["tests/roadmap/alias/check.sh"]}], package), ())
+            source = unit("source", "python3 scripts/fixtures.py instance source.lean")
+            self.assertIsNone(fc.focused_libraries([source], package))
+            self.assertEqual(fc.focused_libraries([source, parent], package), ("Alpha", "Beta", "Gamma"))
+            chained = unit("chained", "scripts/fixtures.py instance X && scripts/fixtures.py audit Y")
+            self.assertEqual(fc.focused_libraries([chained], package), ())
+            for selection in ([parent], [nested], [parent, nested, unit("standalone")]):
+                self.assertEqual(fc.focused_libraries(selection, package), ("Alpha", "Beta", "Gamma"))
+            for unknown in (unit("other", "python3 scripts/fixtures.py build Extra"),
+                            {"checks": ["tests/roadmap/missing/check.sh"]},
+                            {"checks": ["tests/external/check.sh"]},
+                            {"checks": []}, dict(parent, error="unknown")):
+                self.assertEqual(fc.focused_libraries([parent, unknown], package), ())
+
+
 class Passes(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="air2lean fixture-checks ")
@@ -76,7 +172,11 @@ class Passes(unittest.TestCase):
             out = self.hidden / "out"
             return {"worktree": ["/w", [["src/input", (self.hidden / "input").read_text()],
                                         [".lake/out", out.read_text() if out.exists() else None]], "g"]}
-        for patch in (mock.patch.object(fc, "discover", lambda tree: [dict(self.unit)]),
+        # A concurrent local build must not change this synthetic checkout. The race
+        # tests below install their own real compiled files under the temporary root.
+        for patch in (mock.patch.object(fc, "Tree", return_value=object()),
+                      mock.patch.object(fc, "SHARED", (self.temp / "build",)),
+                      mock.patch.object(fc, "discover", lambda tree: [dict(self.unit)]),
                       mock.patch.object(fc, "resolve", no_toolchain),
                       mock.patch.object(fc, "run_inputs", inputs),
                       mock.patch.object(fc, "PASSES", self.temp / "passes"),
@@ -107,12 +207,30 @@ class Passes(unittest.TestCase):
         self.assertEqual(status, 1, out + err)  # rerun, not the first run's pass
         self.assertIn("1 failed", out)
         self.assertIn("FAILED synthetic: hidden input", err)
+        progress = (self.temp / "logs" / "progress.txt").read_text()
+        self.assertIn("1/1 done, 1 failed | FAILED exit=1", progress)
+        self.assertNotIn("| ok ", progress)
         self.assertEqual(self.run_checks()[0], 1)  # a failure records no pass
         self.assertEqual(self.runs_of_unit(), 3)
         (self.hidden / "input").write_text("ok\n")
         self.assertEqual(self.run_checks()[0], 0)  # the first run's inputs: its pass, no run
         self.assertEqual(self.runs_of_unit(), 3)
         self.assertEqual(list(self.cas.iterdir()), [])  # no pass is published to the shared store
+
+    def test_pending_only_hashes_possible_hits(self):
+        (self.hidden / "input").write_text("ok\n")
+        with mock.patch.object(fc, "git_state", return_value=["a"]):
+            with mock.patch.object(fc, "run_inputs", side_effect=AssertionError):
+                self.assertEqual(self.run_checks("--pending")[0], 1)
+            self.assertEqual(self.run_checks()[0], 0)
+            self.assertEqual(self.run_checks("--pending")[0], 0)
+            with mock.patch.object(fc, "run_inputs", side_effect=AssertionError):
+                self.assertEqual(self.run_checks("--pending", "--rerun")[0], 1)
+            (self.hidden / "input").write_text("edited\n")
+            self.assertEqual(self.run_checks("--pending")[0], 1)
+        with mock.patch.object(fc, "git_state", return_value=["b"]), \
+                mock.patch.object(fc, "run_inputs", side_effect=AssertionError):
+            self.assertEqual(self.run_checks("--pending")[0], 1)
 
     def test_a_pass_of_the_same_inputs_is_reused_unless_rerun(self):
         (self.hidden / "input").write_text("ok\n")
@@ -254,6 +372,16 @@ class Passes(unittest.TestCase):
             (self.temp / "schedule.json").write_text("{}")
             self.assertEqual(fc.schedule(units, 5000, elastic=True)[1], [fc.GUARD.PROCESS_MIB] * 21)  # none measured
 
+    def test_dispatch_packs_whole_slots_and_leaves_the_base_held(self):
+        jobs = [fc.par.Job(str(i), ["true"]) for i in range(3)]
+        requests = [1024, 1025, 17000]
+        grant = {"budget_mib": 16383, "rss_mib": 1025}
+        self.assertEqual(fc.dispatch_budget(jobs, requests, grant), 13 * 1024)
+        self.assertEqual([j.mem_mib for j in jobs], [1024, 2048, 11 * 1024])
+        with mock.patch.object(fc.par, "memory_budget_mib", return_value=10000):
+            self.assertEqual(fc.dispatch_budget(jobs, requests, None), 8500)
+        self.assertEqual([j.mem_mib for j in jobs], requests)
+
     def test_a_unit_in_an_elastic_guard_is_a_sub_admission_charged_its_request(self):
         grant = {"lock": "/l/build.lock", "elastic": {"id": "e"}}
         with mock.patch.dict(os.environ, {fc.GUARD.INHERIT: json.dumps(grant)}):
@@ -347,6 +475,21 @@ class Passes(unittest.TestCase):
         self.assertIn("FAILED the assurance extractor: command failed", err)
         self.assertFalse(marker.exists(), "a unit ran without a prepared extractor")
 
+    def test_standalone_selection_still_prepares_extractor_and_runs_the_unit(self):
+        (self.hidden / "input").write_text("ok\n")
+        self.unit["checks"] = ["tests/roadmap/volatile-effects/check-device.sh"]
+        with mock.patch.object(fc, "build_package", side_effect=AssertionError), \
+                mock.patch.object(fc.assumptions, "prepared_tool", wraps=offline_prepared_tool) as tool:
+            status, out, err = self.run_checks("--only", "volatile-effects")
+        self.assertEqual(status, 0, out + err)
+        tool.assert_called_once()
+        self.assertEqual(self.runs_of_unit(), 1)
+        self.assertIn("shared libraries: none (standalone)", (self.temp / "logs/progress.txt").read_text())
+        with mock.patch.object(fc, "build_package", return_value=0) as build:
+            status, out, err = self.run_checks("--rerun")
+        self.assertEqual(status, 0, out + err)
+        self.assertEqual(build.call_args.args[1], ())
+
     def test_the_fixture_package_is_built_before_the_units(self):
         # The race of 2026-11-04 (L8j): a unit rebuilt AuditClaims in the shared fixture package
         # while five other units' audits walked it (a missing AsmTotal.olean, "imported inputs
@@ -365,6 +508,21 @@ class Passes(unittest.TestCase):
         self.assertIn("FAILED the proof-fixture package:", err)
         self.assertIn("lake failed", (self.temp / "logs" / "shared-build.log").read_text())
         self.assertFalse(marker.exists(), "a unit ran without the fixture package")
+
+    def test_build_only_samples_after_admission_and_preserves_explicit_count(self):
+        with mock.patch.object(fc, "build_package", return_value=0) as build, \
+                mock.patch.object(fc.par, "build_workers", return_value=13) as sample:
+            for value, expected in [("auto", 13), ("5", 5)]:
+                self.assertEqual(fc.main(["--build-lean-threads", value, "--build-only", "SepAuto.WP"]), 0)
+                build.assert_called_with(expected, ["SepAuto.WP"])
+            sample.assert_called_once_with()
+
+    def test_build_only_uses_one_graph_and_propagates_failure_without_running_units(self):
+        with mock.patch.object(fc, "build_package", return_value=7) as build, \
+                mock.patch.object(fc, "discover", side_effect=AssertionError):
+            self.assertEqual(fc.main(["--build-lean-threads", "12", "--build-only",
+                                      "SepAuto.Walk", "SepAuto.WP"]), 7)
+            build.assert_called_once_with(12, ["SepAuto.Walk", "SepAuto.WP"])
 
     def test_the_fixture_package_is_built_by_several_lean_processes_only_when_each_is_admitted(self):
         # With the units' LEAN_NUM_THREADS (1 in the full build) Lake built the package one module

@@ -5,6 +5,7 @@ names CPython, browser host imports and the operating system."""
 import json
 from pathlib import Path
 import re
+import runpy
 import sys
 import unittest
 
@@ -102,6 +103,50 @@ def check(lean: str, doc: str, catalog: str, config: dict) -> list[str]:
     return errors
 
 
+class RegistryTests(unittest.TestCase):
+    def setUp(self):
+        self.fill = runpy.run_path(str(REGISTRY_FILL))["fill"]
+        self.profile = {"target_triple": "aarch64-linux.5.10...6.19-gnu.2.31",
+                        "pointer_bits": 64, "endian": "little", "link_libc": False}
+
+    def template(self, **changes):
+        profile = {**self.profile, **changes}
+        return {"schema": 1, "models": [{"symbol": symbol, "profile": profile}
+                                       for symbol in bound_symbols()]}
+
+    def test_iov_bindings_have_no_concurrent_footprint(self):
+        for target in ("x86_64-linux-musl", self.profile["target_triple"]):
+            template = self.template(target_triple=target)
+            for entry in template["models"]:
+                entry["footprint"] = {"reads": [], "writes": []}
+            entries = self.fill(template)["models"]
+            models = {entry["symbol"]: entry for entry in entries}
+            for name in ("readv", "writev"):
+                entry = models["os.linux." + name]
+                self.assertEqual(entry["implementation"], "Zig.Env.Linux." + name)
+                self.assertNotIn("footprint", entry)
+
+    def test_no_libc_premise_cannot_override_contradictory_metadata(self):
+        for linked in (True, None, 0, "false"):
+            with self.assertRaisesRegex(SystemExit, "without libc"):
+                self.fill(self.template(link_libc=linked), assume_no_libc=True)
+        del self.profile["link_libc"]
+        with self.assertRaisesRegex(SystemExit, "without libc"):
+            self.fill(self.template())
+        self.assertTrue(self.fill(self.template(), assume_no_libc=True)["models"])
+
+    def test_unsupported_target_and_positional_io_fail_closed(self):
+        for change in ({"target_triple": "aarch64-macos-none"}, {"target_triple": "s390x-linux-gnu"},
+                       {"target_triple": "x86_64-linuxish-musl"}, {"endian": "big"}, {"pointer_bits": 32}):
+            with self.assertRaisesRegex(SystemExit, "unsupported ENV-03"):
+                self.fill(self.template(**change))
+        for name in ("preadv", "pwritev"):
+            template = self.template()
+            template["models"][-1]["symbol"] = "os.linux." + name
+            with self.assertRaisesRegex(SystemExit, "no ENV-03 binding"):
+                self.fill(template)
+
+
 class EnvBoundaryTests(unittest.TestCase):
     def setUp(self):
         self.lean = ENV_HOST.read_text() + "\n" + ENV.read_text()
@@ -117,7 +162,7 @@ class EnvBoundaryTests(unittest.TestCase):
     def test_repository_passes(self):
         self.assertEqual(self.run_check(), [])
         self.assertEqual(structure_fields(self.lean, "Ops"),
-                         ["monotonicNow", "wallNow", "isOpen", "read", "write", "close"])
+                         ["clock", "isOpen", "read", "write", "close"])
 
     def test_missing_not_claimed_section_fails(self):
         doc = self.doc.replace("## Not claimed", "## Claimed")
@@ -136,23 +181,24 @@ class EnvBoundaryTests(unittest.TestCase):
                       self.run_check(lean=lean))
 
     def test_row_without_premise_fails(self):
-        doc = self.doc.replace("| `close` | `closeReleases`, `closeFrame`, `closeMonotone` | ENV-01 |",
-                               "| `close` | `closeReleases`, `closeFrame`, `closeMonotone` | none |")
+        doc = self.doc.replace("| `close` | `closeReleases`, `closeFrame` | ENV-01 |",
+                               "| `close` | `closeReleases`, `closeFrame` | none |")
         self.assertIn("operation close: no premise ID", self.run_check(doc=doc))
 
     def test_undefined_premise_fails(self):
         catalog = self.catalog.replace("### ENV-02 — ", "### ENV-09 — ")
         errors = self.run_check(catalog=catalog)
-        self.assertIn("operation monotonicNow: premise ENV-02 is not defined in docs/premises.md",
+        self.assertIn("operation clock: premise ENV-02 is not defined in docs/premises.md",
                       errors)
 
     def test_undocumented_contract_field_fails(self):
-        lean = self.lean.replace("  closeMonotone :", "  closeMonotone' : True\n  closeMonotone :")
-        self.assertIn("Contract field closeMonotone': not documented in any operation row",
+        lean = self.lean.replace("  closeFrame :", "  closeFrame' : True\n  closeFrame :")
+        self.assertIn("Contract field closeFrame': not documented in any operation row",
                       self.run_check(lean=lean))
 
     def test_bound_primitive_rows_are_required(self):
-        self.assertEqual(bound_symbols(), ["os.linux.close", "os.linux.write", "os.linux.read"])
+        self.assertEqual(bound_symbols(), ["os.linux.close", "os.linux.write", "os.linux.read",
+                                           "os.linux.writev", "os.linux.readv"])
         doc = self.doc.replace("| `os.linux.read` |", "| `os.linux.pread` |")
         self.assertIn("bound primitive os.linux.read: no row in docs/env-boundaries.md#bound-primitives",
                       self.run_check(doc=doc))

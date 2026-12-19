@@ -15,8 +15,11 @@ instance : Zig.Enc S where
   encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.a), (4, Zig.Enc.encode v.b)]
   decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, b := ← Zig.Enc.decodeAt bs 4 }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure arrayItemLocals where
   deriving Inhabited
@@ -53,16 +56,26 @@ structure copyLenUnsafeLocals where
 
 inductive copyLenUnsafeExit where
   | ret
+  | br5
 
 def copyLenUnsafe (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Unit) := do
   let e ← ((do
-    let _i2 ← pure p0.len
-    let _i3 ← pure p1.len
-    let i4 ← pure p1.ptr
-    Zig.callM (Zig.memcpy 1 1 1 p0.ptr i4 p0.len p1.len)
-    pure .ret) : Zig.MM copyLenUnsafeLocals copyLenUnsafeExit).run' (default : copyLenUnsafeLocals)
+    let i2 ← pure p0.len
+    let i3 ← pure p1.len
+    let i4 ← pure (i2 == i3)
+    match ← ((do
+      if i4 then (do
+        pure .br5)
+      else (do
+        throw .illegal)) : Zig.MM copyLenUnsafeLocals copyLenUnsafeExit) with
+    | .br5 => (do
+      let i9 ← pure p1.ptr
+      Zig.callM (Zig.memcpy 1 1 1 p0.ptr i9 p0.len p1.len)
+      pure .ret)
+    | e => pure e) : Zig.MM copyLenUnsafeLocals copyLenUnsafeExit).run' (default : copyLenUnsafeLocals)
   match e with
   | .ret => pure ()
+  | _ => throw .panic
 
 attribute [zig_run] copyLenUnsafe
 
@@ -71,6 +84,7 @@ structure copyOverlapUnsafeLocals where
 
 inductive copyOverlapUnsafeExit where
   | ret
+  | br12
 
 def copyOverlapUnsafe (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Unit) := do
   let e ← ((do
@@ -81,13 +95,22 @@ def copyOverlapUnsafe (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Unit) := do
     let i6 ← pure p0
     let i7 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
     let i8 ← pure (⟨i6, i7⟩ : Zig.Slice)
-    let _i9 ← pure i5.len
-    let _i10 ← pure i8.len
-    let i11 ← pure i8.ptr
-    Zig.callM (Zig.memcpy 1 1 1 i5.ptr i11 i5.len i8.len)
-    pure .ret) : Zig.MM copyOverlapUnsafeLocals copyOverlapUnsafeExit).run' (default : copyOverlapUnsafeLocals)
+    let i9 ← pure i5.len
+    let i10 ← pure i8.len
+    let i11 ← pure (i9 == i10)
+    match ← ((do
+      if i11 then (do
+        pure .br12)
+      else (do
+        throw .illegal)) : Zig.MM copyOverlapUnsafeLocals copyOverlapUnsafeExit) with
+    | .br12 => (do
+      let i16 ← pure i8.ptr
+      Zig.callM (Zig.memcpy 1 1 1 i5.ptr i16 i5.len i8.len)
+      pure .ret)
+    | e => pure e) : Zig.MM copyOverlapUnsafeLocals copyOverlapUnsafeExit).run' (default : copyOverlapUnsafeLocals)
   match e with
   | .ret => pure ()
+  | _ => throw .panic
 
 attribute [zig_run] copyOverlapUnsafe
 

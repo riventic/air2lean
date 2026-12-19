@@ -325,4 +325,7 @@ python3 -B "$case_dir/mutations.py" run "$work"
 python3 "$case_dir/test_cli.py" "$translator"
 # ORD-06 on wasm32: qualified for the default-CPU exports, rejected for the `+atomics` export.
 python3 -B "$case_dir/test_memory_model.py" "$translator"
+# The f80-arithmetic rejection's translator mutants (f80_mutants.py `run`, a translator build per
+# mutant, killed by test_cli.py's `check_f80`): here only their anchors.
+python3 -B "$case_dir/f80_mutants.py" --self-test
 echo 'pointer-width translation, layout, proof and rejection gates passed'

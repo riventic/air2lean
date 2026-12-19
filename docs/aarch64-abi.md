@@ -24,13 +24,14 @@ python3 scripts/aarch64-abi.py check --zig /path/to/zig --target aarch64-linux-g
 python3 scripts/aarch64-abi.py check --zig /path/to/zig --target aarch64-macos-none
 # Any host:
 python3 scripts/aarch64-abi.py compare --target aarch64-linux-gnu OBSERVED.txt
-lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched \
+python3 scripts/build-guard.py -- lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched \
   Air2Lean.Air.Dialect
-lake env lean --run tests/roadmap/aarch64-abi/Model.lean aarch64-linux-gnu \
+# Check all probed versions, both targets and their whole images in one elaboration.
+python3 scripts/build-guard.py -- lake env lean --run tests/roadmap/aarch64-abi/Model.lean \
+  --matrix tests/roadmap/aarch64-abi/expected
+python3 scripts/build-guard.py -- lake env lean --run tests/roadmap/aarch64-abi/Futex.lean aarch64-linux-gnu \
   tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
-lake env lean --run tests/roadmap/aarch64-abi/Futex.lean aarch64-linux-gnu \
-  tests/roadmap/aarch64-abi/expected/0.16.0/aarch64-linux-gnu-ReleaseSafe.txt
-lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean aarch64-linux-gnu \
+python3 scripts/build-guard.py -- lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean aarch64-linux-gnu \
   tests/roadmap/aarch64-abi/expected/*/aarch64-linux-gnu-ReleaseSafe.txt
 python3 -m unittest discover -s tests/roadmap/aarch64-abi -p 'test_*.py'
 python3 tests/roadmap/aarch64-abi/test_float_atomics.py .lake/build/bin/air2lean
@@ -170,8 +171,8 @@ rejects; widths without padding (`u8` to `u64`, `i8` to `i64`) agree with the mo
 
 The model has no float atomic messages, and the translator rejects every atomic op on a float
 cell on every target and version (`CheckCtx.atomicChild`: "a float atomic is outside the
-subset"; on 0.17.1 aarch64 the `f80` cell's alignment is rejected first, see below, and an `f80`
-`.Max`/`.Min` is `PADDED_ATOMIC`). The `f80atomic` rows show that nothing weaker would be sound.
+subset"; an `f80` `.Max`/`.Min` is `PADDED_ATOMIC`). On 0.17.1 the 8-aligned `f80` cell passes the
+layout check (`Target.floatAlign8`), so the float atomic rule is the one that rejects it. The `f80atomic` rows show that nothing weaker would be sound.
 On both profiles:
 
 | Op | 0.14.1, 0.15.2, 0.16.0 | 0.17.1 |
@@ -351,17 +352,29 @@ The 0.17.1 files (recorded with the stock 0.17.1: natively on Apple silicon, and
 
 | Row | 0.17.1 | Model |
 | --- | --- | --- |
-| `float f80` (and `float f128` on aarch64-macos-none, where it is not `c_longdouble`) | alignment 8 | 16 |
-| `vector f80x2` | alignment 8; the second lane's image is not `Vec.packedEnc`'s | 32, bit-packed |
+| `float f80` (and `float f128` on aarch64-macos-none, where it is not `c_longdouble`) | size 16, alignment 8 | the same (`floatAlign8`) |
+| `vector f80x2` | size 32, alignment 8, second lane at byte 16 | array layout (`Vec.stridedEnc`) |
 | `atomic u24`/`u40` `padff` | cmpxchg succeeds | succeeds (no padded-width row diverges) |
 | `rmw i24`/`i40` `Max` | the signed maximum | the signed maximum |
 
-`Model.lean` declares the layout rows as 0.17.1 divergences (`layoutDivergences017`): the file
-must record alignment 8 there and the model's table elsewhere, and the CI step compares the
-vector images without `f80x2` (`vector-layouts/Model.lean --skip f80x2`). The translator rejects
-these types in memory on 0.17.1: `checkMemTy` compares the exporter's alignment with the model's.
-The padded `cmpxchg` and `.Max`/`.Min` stay rejected on every version. Only the two soft-float
-`f80` rows remain result divergences in 0.17.0.
+The scalar float alignments are a fact of the target row and the Zig version
+(`Target.floatAlign8` in `Air2Lean/Air/Dialect.lean`: `f80` on both aarch64 rows, `f128` on
+aarch64-macos, at 0.17.1), the same mechanism as the other alignment caps
+([profiles.md](profiles.md#alignment-caps)): `normalize` records the cap of each float type,
+`modelLayout` computes the model's layout under it, and the generated code binds
+`Zig.floatEncOf .little .f80 (some 8)`. `Model.lean`'s tables are per version, and the theorems
+`linuxGnu_layouts` and `macosNone_layouts` state for every recorded version that the encoding under
+the translator's cap (`floatCap`, `Dialect.floatAlignCap`) has the recorded size and alignment.
+`tests/roadmap/aarch64-abi/test_float_align.py` checks the emitted encodings on exports of both
+profiles at every recorded version.
+
+The two kernel-checked tables also cover the vector alignment. `Model.lean --image`
+uses the recorded whole images of `f80x2` before and after a store to lane 1.
+The older vector probe masks bytes after byte 19, including six bytes of the second
+lane at the array stride, so that comparison omits `f80x2`. The L09 whole-image
+probe covers one through five lanes in Debug and ReleaseSafe. Padded
+`cmpxchg` and `.Max`/`.Min` stay rejected on every
+version. Only the two soft-float `f80` rows remain result divergences in 0.17.1.
 
 ## `@mulAdd` and other CPUs
 

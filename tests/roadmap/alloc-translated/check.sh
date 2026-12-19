@@ -12,7 +12,8 @@
 # a built translator; runs no compiler. The AIR of both programs is exports.json's export, pinned
 # by exports.lock.json (scripts/fixture-exports.py), of Zig 0.17.1 and 0.16.0: the retained
 # translations are 0.17.1's, and the same proofs, audit, `#guard`s and growth lines are checked
-# over the 0.16.0 ones in a check tree (scripts/check-tree.py).
+# over the 0.16.0 ones in a check tree (scripts/check-tree.py). The two older
+# versions check the page translations and the macOS PageSpec rules.
 # M02: the model's lines of the growths by `remap` and `realloc` (in place, moved, failed, the
 # read of a moved block's old address; Eval.lean `growLinux`, `growMacos`), and those of the fixed
 # buffer (`fbaGrowLinux`, `fbaGrowMacos`) and of an `ArenaAllocator` over a fixed buffer
@@ -106,6 +107,22 @@ prove "$work/lines"
 tree=$repo_root/.lake/check-tree/alloc-translated-0.16.0
 python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
 (cd "$tree" && prove "$work/lines-0.16.0")
+# Before 0.16.0 the protection mask was a plain u32. Elaborate the real
+# translations on both targets and check the same macOS rules. Linux's
+# unrounded remap lengths require a different mapping invariant (ledger
+# #page-unrounded-remap). Do not claim PageSpec or its clients on these trees.
+for version in 0.15.2 0.14.1; do
+  replace=()
+  for os in linux macos; do
+    m=$(module page "$os")
+    translate "$version" page "$os" "$work/$m-$version.lean"
+    replace+=(--replace "$here/AllocTranslated/$m.lean=$work/$m-$version.lean")
+  done
+  page_tree=$repo_root/.lake/check-tree/alloc-translated-$version
+  python3 -B scripts/check-tree.py create "$page_tree" "${replace[@]}"
+  (cd "$page_tree" && python3 -B scripts/fixtures.py build AllocTranslated.PageLinux PageSpecMacos &&
+    python3 -B scripts/fixtures.py audit PageSpecMacos)
+done
 bash "$here/mutant.sh"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then

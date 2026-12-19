@@ -188,7 +188,8 @@ AIR2LEAN_ZIG_AIR=<patched zig 0.16.0> bash tests/roadmap/pointer-width/check.sh 
 python3 -B scripts/fixture-exports.py verify pointer-width   # exports.json, every version
 ```
 
-`--native` runs each source's layout, `usize`-boundary and name tests on the host, evaluates the
+`--native` needs `wasm-objdump` from WABT to check atomic instructions.
+It runs each source's layout, `usize`-boundary and name tests on the host, evaluates the
 comptime layout asserts for wasm32-freestanding, and runs the wasm32-wasi test binary under
 Node's WASI (`run-wasi.mjs`) and the x86_64-linux one (directly on such a host, else in Docker
 `linux/amd64`); on macOS the host tests of Zig 0.15.2 and 0.14.1 do not link with the current

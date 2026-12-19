@@ -4,8 +4,11 @@ import ZigLean
 
 namespace Futures
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The spawn targets of the program; fields are captured by value. -/
 inductive Tgt where
@@ -135,6 +138,38 @@ def square (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
   | .ret v => pure v
 
 attribute [zig_run] square
+
+structure awaitPairLocals where
+  first : Zig.Ptr
+  second : Zig.Ptr
+  deriving Inhabited
+
+inductive awaitPairExit where
+  | ret (v : BitVec 32)
+
+-- air2lean-premises: {"IOM-01":[0]}
+def awaitPair (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
+  let s3 ← Zig.allocStack 16 8
+  let s7 ← Zig.allocStack 16 8
+  let e ← ((do
+    let i3 ← pure (← get).first
+    let i4 ← pure (p1)
+    let i5 ← Zig.asyncWithPolicyC (α := BitVec 32) .available (fun futureSlot => Tgt.square_future futureSlot i4) ((fun a => (do Zig.ConcM.liftMem (StateT.lift (square a)))) i4)
+    Zig.store (α := Zig.Future (BitVec 32)) 8 i3 i5
+    let i7 ← pure (← get).second
+    let i8 ← pure (p2)
+    let i9 ← Zig.asyncWithPolicyC (α := BitVec 32) .available (fun futureSlot => Tgt.square_future futureSlot i8) ((fun a => (do Zig.ConcM.liftMem (StateT.lift (square a)))) i8)
+    Zig.store (α := Zig.Future (BitVec 32)) 8 i7 i9
+    let i11 ← Zig.awaitC (α := BitVec 32) p0 i3
+    let i12 ← Zig.awaitC (α := BitVec 32) p0 i7
+    let i13 ← pure (Zig.subWrap i11 i12)
+    pure (.ret i13)) : Zig.CM Tgt awaitPairLocals awaitPairExit).run' { (default : awaitPairLocals) with first := s3, second := s7 }
+  Zig.free s7
+  Zig.free s3
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] awaitPair
 
 structure awaitTwiceLocals where
   f : Zig.Ptr

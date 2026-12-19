@@ -4,8 +4,8 @@
 Accepts the real s390x-linux export as the big-endian model profile `abi64-be-v1` (and only
 with the `Zig.BigEndian` instances and `.big` bit-pointer accesses), keeps x86_64 on
 `abi64-le-v1` without them, rejects contradictory endian metadata, and rejects every real
-s390x export of `reject.zig` with its reason (`paddedPacked` from Zig 0.17.1 on: its 0.16.0
-export stores the value bytes first and translates), and translates `wide_align.zig` with each
+s390x export of `reject.zig` with its reason (`paddedPacked` from Zig 0.17.1 on: up to 0.16
+its export stores the value bytes first and translates), and translates `wide_align.zig` with each
 target's alignment caps. A rejection leaves the previous output intact.
 Never builds or runs a compiler.
 """
@@ -178,12 +178,17 @@ def check_version(binary, version):
     # high bits; the little-endian translation unchanged.
     lanes_big = load(version, "vector_lanes/s390x-linux")
     text = run(binary, lanes_big, prefix="vector_lanes.")
-    for op in ("Zig.loadLaneOf .big (BitVec 9) 5 2 9 ", "Zig.storeLaneOf .big (α := BitVec 9) 5 2 18 ",
+    # `hostSize align bitOffset`: the lane pointer's alignment differs between versions (a `u9`
+    # lane's is 2 from Zig 0.16 and the vector's 8 before); the host and the bit offset do not.
+    minor = int(version.split(".")[1])
+    align = 8 if minor < 16 else 2
+    for op in (f"Zig.loadLaneOf .big (BitVec 9) 5 {align} 9 ",
+               f"Zig.storeLaneOf .big (α := BitVec 9) 5 {align} 18 ",
                "Zig.loadLaneOf .big (Bool) 1 1 1 "):
         assert op in text, op
     assert "Zig.loadLane (" not in text and "Zig.storeLane (" not in text
     text = run(binary, load(version, "vector_lanes/x86_64-linux"), prefix="vector_lanes.")
-    assert "Of .big" not in text and "Zig.loadLane (BitVec 9) 5 2 18 " in text
+    assert "Of .big" not in text and f"Zig.loadLane (BitVec 9) 5 {align} 18 " in text
     checks += 2
     # A vector of `f80` lanes stays rejected at big endian (`f80` has a version-dependent
     # big-endian layout): `vector_lanes.u9Lane` with its lane type made `f80`.
@@ -212,8 +217,9 @@ def check_version(binary, version):
         ("reject.vecByte.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.vecFromBytes.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.errorUnionByte.json", "a pointer cast exposing symbolic error storage as numeric or opaque bytes"),
-        # Translated on 0.16.0, which stores the value bytes first (`reject.zig`).
-        ("reject.paddedPacked.json", None if version == "0.16.0" else
+        # Translated up to 0.16, which leaves integer padding undefined (`Dialect.intPadding`):
+        # the value bytes first, as the model stores them (`reject.zig`).
+        ("reject.paddedPacked.json", None if minor < 17 else
          "a packed struct or union whose backing integer has padding bytes"),
     ]:
         run(binary, one(rejects, name), error=error, prefix="reject.")
@@ -255,11 +261,19 @@ F80_OP = "an `f80` operation other than `@bitCast`, `-x` and `@abs`"
 
 
 def check_f80_ops(binary, version):
-    """Every `f80` op but `@bitCast`, `-x` and `@abs` stays rejected at big endian (compiler_rt
-    soft float there): `f80.negBits` (`@bitCast`, `-x`, `@bitCast`) with its `neg` made each
-    other float op family, with the `f80` as operand or result."""
-    name = "f80.negBits.json"
-    docs = load(version, "f80/s390x-linux")
+    """Every `f80` op but `@bitCast`, `-x` and `@abs` (and a widening `@floatCast`) stays rejected
+    at big endian (compiler_rt soft float there, `Dialect.f80Arith`)."""
+    variants = f80_op_variants(load(version, "f80/s390x-linux"), "f80.negBits.json")
+    for bad in variants:
+        run(binary, bad, error=F80_OP, prefix="f80.")
+    return len(variants)
+
+
+def f80_op_variants(docs, name):
+    """The document `name` of `docs` (an `f80` function with a `neg`: `f80.negBits`) with its
+    `neg` made each other float op family, with the `f80` as operand or result: one document
+    each, for a target whose `f80` arithmetic is not modelled to reject (also
+    `tests/roadmap/pointer-width/test_cli.py`, wasm32)."""
     neg = next(i for i in docs[name]["body"] if i["tag"] == "neg")
     f80, x = neg["ty"], neg["args"][0]
     param = docs[name]["body"][0]
@@ -271,6 +285,7 @@ def check_f80_ops(binary, version):
     variants += [("mul_add", [x, x, x], f80), ("int_from_float", [x], param["ty"]),
                  ("float_from_int", [{"inst": param["id"]}], f80), ("cmp_lt", [x, x], "bool"),
                  ("cmp_eq", [x, x], "bool"), ("fptrunc", [x], "f64")]
+    documents = []
     for tag, args, ty in variants:
         bad = one(docs, name)
         types = bad[name]["types"]
@@ -280,8 +295,8 @@ def check_f80_ops(binary, version):
             ty = len(types) - 1
         inst = next(i for i in bad[name]["body"] if i["tag"] == "neg")
         inst.update(tag=tag, args=args, ty=ty)
-        run(binary, bad, error=F80_OP, prefix="f80.")
-    return len(variants)
+        documents.append(bad)
+    return documents
 
 
 if __name__ == "__main__":
