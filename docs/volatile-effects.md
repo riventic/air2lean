@@ -165,7 +165,8 @@ translation. `writeAll` is translated and pinned, but has no theorem.
 
 In the full-state logic the device state is an exclusive ghost component (maintainer decision
 2026-11-25): `devOwn D` says the memory's device state (oracles and trace) is `D`, and only a
-device step changes it (`docs/sep-full-state.md` §Device state). The theorems above are run
+device step changes it (`docs/sep-full-state.md` §Environment fragments, where it is one member of
+the environment-fragment family). The theorems above are run
 equations over the whole memory; their restatement as `FTotalTriple`s over `devOwn`, walked by
 `fsym`, is engine-ledger row `device-read-rules`.
 

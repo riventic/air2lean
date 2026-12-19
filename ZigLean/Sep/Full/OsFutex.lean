@@ -243,13 +243,14 @@ theorem takeInterrupt_run (m : Mem) :
   by_cases h : m.current ∈ m.os.interrupts <;>
     simp [h, zig_unfold, ExceptT.run, set, StateT.set, MonadStateOf.set]
 
-/-- `takeInterrupt` changes at most the OS state. -/
+/-- `takeInterrupt` changes at most the OS state and never consumes a clock read. -/
 theorem takeInterrupt_os {m m' : Mem} {b : Bool}
-    (h : (takeInterrupt.run m).run = some (.ok (b, m'))) : ∃ o, m' = { m with os := o } := by
+    (h : (takeInterrupt.run m).run = some (.ok (b, m'))) :
+    ∃ o, m' = { m with os := o } ∧ o.clockReads = m.os.clockReads := by
   rw [takeInterrupt_run] at h; cases h
   split
-  · exact ⟨_, rfl⟩
-  · exact ⟨m.os, rfl⟩
+  · exact ⟨_, rfl, rfl⟩
+  · exact ⟨m.os, rfl, rfl⟩
 
 /-! ## The return codes of the rows -/
 
