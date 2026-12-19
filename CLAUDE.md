@@ -105,15 +105,14 @@ Use `python3 scripts/register.py remaining` for the shortlist and
 - **Never cancel or re-run CI runs** without asking the maintainer. Every actor posts from the same
   account, and the maintainer re-runs cancelled runs on purpose.
 
-### Working with Codex
+### Claude and Codex
 
-- **The PR is the channel, both ways.** A second agent, Codex, works on `[codex]` PRs. Codex asks
-  and reports through PR comments, reviews and the PR description. The coordinator watches all
-  three and answers on the same PR. Both post from the maintainer's account, so every coordinator
-  comment carries `<!-- coordinator -->`.
-- **Codex's PRs merge like any PR.** Codex marks a PR ready with a
-  `READY <sha> (gated on main <sha>)` comment. The coordinator then takes it over: `/review`,
-  `/simple`, fixes, the local gate, then the merge.
+- **Either agent can merge any PR**, including its own, without a handoff or approval from
+  the other agent. Follow the same Workflow below for review, simplification, local checks,
+  merge and cleanup. Merge one PR at a time and verify the head still matches the checked commit.
+- **Coordinate on the PR.** Keep questions, findings and decisions in the description, reviews
+  and comments. Both agents use the maintainer's account, so identify coordinator comments
+  with `<!-- coordinator -->`.
 - **Difficult topics are worked out together, not ruled on in one line.** This covers a design
   choice, a framework or statement boundary, and a soundness finding. On the PR:
   - each side states its options with concrete counterexamples or failure scenarios;
