@@ -136,13 +136,8 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
     (_ : (L Lo).ph (G t) = .holds → p ≠ .holds → (L Lo).Before m' (m.clocks[t]!))
     (_ : (L Lo).Transfer G rX m m' t p h) : U Lo (upd G t ((L Lo).set (G t) p h)) rX m' := by
   obtain ⟨hsh, hio, hrest⟩ := hu
-  refine ⟨?_, fun e he hr => ?_, hrest⟩
+  refine ⟨?_, hio.lockStep hs io_notL, hrest⟩
   · rw [FLock.snd_set]; unfold Shape at hsh ⊢; rw [hs.threads]; exact hsh
-  · rcases hs.fp e he with h' | ⟨-, ho', -⟩
-    · rcases hio e h' hr with ⟨hk, h''⟩ | h''
-      · exact .inl ⟨hk, hs.someLe h''⟩
-      · exact .inr (hs.allLe h'')
-    · exact absurd hr (io_notL ho')
 
 /-- Caller-part updates leave the physical observations unchanged; ownership stays in `Inv`. -/
 theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Res}
@@ -272,19 +267,10 @@ with `t`'s new ghost value `g` and the shape `hsh`. -/
 theorem U_step {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
     (hu : U Lo G rX m) (hs : FStepIn rX.heap.erase m m')
     (hsh : Shape (upd (fun u => (G u).2) t g.2) m) : U Lo (upd G t g) rX m' := by
-  refine ⟨?_, fun e he hr => ?_, hu.rest⟩
+  refine ⟨?_,
+    Conc.ReadShared.prefixStep (b := 0) (n := Lo.io) hu.io hs
+      (fun x hx => by simpa [FHeap.erase] using hu.rest.rest_io hx), hu.rest⟩
   · rw [upd_snd]; unfold Shape at hsh ⊢; rw [hs.threads]; exact hsh
-  · rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, -⟩
-    · obtain ⟨-, hb, hk, ho, hl, hcl⟩ := hn
-      rcases hu.io e₀ he₀ ⟨hb.symm.trans hr.1, by have := hr.2.1; omega,
-        by have := hr.2.2; omega⟩ with ⟨hk', h''⟩ | h''
-      · exact .inl ⟨hk.trans hk', Conc.someLe_mono hs.threads (fun u _ => hs.clock u)
-          (LockWord.someLe_le hcl h'')⟩
-      · exact .inr (Conc.allLe_mono hs.threads (fun u _ => hs.clock u)
-          fun u hu => VClock.le_trans hcl (h'' u hu))
-    · refine absurd ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩ hnt.empty
-      rw [hr.1]
-      simpa [FHeap.erase] using hu.rest.rest_io hr.2.2
 
 /-! The protocol's facts for the holder's increment (`FLock.Fits.wp_hold` in the walk of `work`):
 the counter's bound and next value (forward facts of the shape), the shape and `U` at the next
