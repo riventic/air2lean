@@ -4750,9 +4750,9 @@ def osPageSize? (targetOs : String) : Option Nat :=
   | "macos" => some 16384
   | _ => none
 
-/-- `posix.mmap`/`munmap`/`mremap` (`--allocator-model translated`, OS-01): the exact 0.16.0
+/-- `posix.mmap`/`munmap`/`mremap` (`--allocator-model translated`, OSM-01): the per-version
 signatures the emitter passes to `Zig.Os.*`. Pointers are page-aligned `u8` pointers,
-`prot`/`flags` are 32-bit packed structs (passed as their bits), the result of a mapping is an
+`prot`/`flags` are 32-bit packed structs (except `prot : u32` before 0.16.0), the result is an
 error union over a mutable page-aligned byte slice whose error set admits `OutOfMemory` (the
 only error the model returns). `mremap` exists only on Linux. -/
 def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret : TyId)
@@ -4832,7 +4832,8 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
   match fn with
   | .mmap =>
     require (args.size == 6) "argument count"
-    require (optPage 0 && isSize 1 && packed32 2 && packed32 3) "hint/length/prot/flags"
+    let prot := if f.dialect.version.mmapProtIsU32 then argTy 2 == some (.int false 32) else packed32 2
+    require (optPage 0 && isSize 1 && prot && packed32 3) "hint/length/prot/flags"
     require (argTy 4 == some (.int true 32)) "fd"
     require (match argTy 5 with | some (.int _ 64) => true | _ => false) "offset"
     require mapping "error-union page slice result"

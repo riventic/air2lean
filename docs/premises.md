@@ -1396,8 +1396,10 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 
 - Kind: trusted.
 - Statement: Under `--allocator-model translated`, a call of `std.posix.mmap`, `munmap` or
-  `mremap` (Zig 0.16.0, x86_64-linux or aarch64-macos) is a call of `Zig.Os.mmap`, `munmap` or
-  `mremap`. Everything above that boundary, `std.heap.PageAllocator` and the `mem.Allocator`
+  `mremap` (Zig 0.14.1, 0.15.2, 0.16.0 or 0.17.1, x86_64-linux or aarch64-macos) is a call
+  of `Zig.Os.mmap`, `munmap` or `mremap`. The `mmap` protection mask uses the same 32 bits
+  in all four versions, as a `u32` before 0.16.0 and a packed `PROT` thereafter.
+  Everything above that boundary, `std.heap.PageAllocator` and the `mem.Allocator`
   wrappers included, is translated from its AIR; the syscall and libc layer below it is not.
   The kernel's anonymous page mappings behave as `ZigLean/Os/Mmap.lean` says
   ([os-mmap.md](os-mmap.md)). `mmap` with any hint, `PROT.READ|WRITE`,
@@ -1430,8 +1432,9 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 - Derived from: `ZigLean.Os.Mmap`, `ZigLean.Os.MmapRun`, `ZigLean.Sep.Full.Mmap`; tokens `Zig.Os`;
   implies SEM-02.
 - Sources: [os-mmap.md](os-mmap.md), [allocator-model.md](allocator-model.md),
-  `ZigLean/Os/Mmap.lean`, `tests/roadmap/os-mmap/Check.lean`, Zig 0.16.0 `lib/std/posix.zig`,
-  `lib/std/heap/PageAllocator.zig`.
+  `ZigLean/Os/Mmap.lean`, `tests/roadmap/os-mmap/Check.lean`, the four reviewed
+  `lib/std/posix.zig` sources (SHA-256 pins in `Air2Lean/StdModels.lean`, `posixZig`),
+  [source comparison](std-models.md#zig-0171-audit), `lib/std/heap/PageAllocator.zig`.
 
 ## OS thread primitives
 
