@@ -7,7 +7,13 @@ Lean identifiers (for example `My.Program`); empty components, keywords, and nam
 quoting are rejected before writing output. Filesystem errors identify the input directory,
 input file, or output path. A spawned worker needs its own AIR file, just like a direct callee.
 
-`--float-semantics` (default `ieee`) picks the model behind `@divExact`/`/`/`@divTrunc`/`@divFloor`/`@mulAdd` on a float operand: `ieee` (what a proof assumes) or `compiler-rt` (bit-exact port of the compiler_rt routines the reference target, `x86_64-linux -mcpu=baseline`, actually calls; `docs/floats.md` §Semantics). `scripts/check.sh` reads one example's opt-in from `examples/<ex>/translate.args` (one line of extra CLI args) if present, so most examples stay on the default with no translator invocation to update.
+`--float-semantics` (default `ieee`) picks the model behind `@divExact`/`/`/`@divTrunc`/`@divFloor`/`@mulAdd` on a float operand: `ieee` (what a proof assumes) or `compiler-rt` (bit-exact port of the compiler_rt routines the reference target, `x86_64-linux -mcpu=baseline`, actually calls; `docs/floats.md` §Semantics).
+
+Example options are whitespace-separated arguments in `examples/<ex>/translate.args`.
+When `translate-<os>.args` exists it replaces the entire list, even when empty. For example,
+`translate-darwin.args` applies to Darwin on every architecture. An omitted admission is
+therefore absent on that OS. Golden regeneration, stage2 checks and the premise and float
+audits use the same rule. The public headerless body uses Linux options.
 
 ## Names
 
@@ -808,7 +814,7 @@ One example directory `examples/<ex>/` = one namespace `<Ex>` = one prefix `<ex>
 
 A generated module holds translator output only, so a theorem about it is a theorem about generated code. Never edit one by hand: put a hand-written definition or lemma in a separate module that imports it. `scripts/gen-integrity.py check` (CI, after the translator is built) retranslates every tracked generated module (a `Gen.lean`/`Gen-<os>.lean`, or any `.lean` file whose first line is an `-- air2lean-profile:` record) from its committed AIR with the arguments of its own check, and fails on any difference:
 
-- an example's file, for each Zig version of `examples/<ex>/zig-versions` (else every version of `compatibility.json`) and Linux, plus each other OS with its own `air-<os>/` or `Gen-<os>.lean`: the overlays `tests/golden/<ex>/air`, `tests/golden/<v>/<ex>/air`, `tests/golden/<v>/<ex>/air-<os>`, composed as `scripts/check.sh` composes them, translated with `--namespace <Ex> --prefix <ex>.` and `examples/<ex>/translate.args`, must equal the file that `check.sh` compares (above) after its first line. Goldens recorded by several versions/schemas carry no single profile record; `check.sh` validates that line against fresh AIR, and the gate requires it to be a valid record;
+- an example's file, for each Zig version of `examples/<ex>/zig-versions` (else every version of `compatibility.json`) and Linux, plus each other OS with its own `air-<os>/` or `Gen-<os>.lean`: the overlays `tests/golden/<ex>/air`, `tests/golden/<v>/<ex>/air`, `tests/golden/<v>/<ex>/air-<os>`, composed as `scripts/check.sh` composes them, translated with `--namespace <Ex> --prefix <ex>.` and the example options for that OS, must equal the file that `check.sh` compares (above) after its first line. Goldens recorded by several versions/schemas carry no single profile record; `check.sh` validates that line against fresh AIR, and the gate requires it to be a valid record;
 - a roadmap fixture or case study (`FIXTURES` in the script): byte-identical, or after the profile line where its committed AIR predates schema 12 or its own check compares only the body.
 
 The comparison sees a change to a Canon rewrite (`Raw.rewrites`, `renumber`) only if some case's AIR has a function that the rewrite changes. So each translation also writes its Canon trace (`--canon-trace-json`: the translator's rewrite list and, per function, the rewrites that changed it, `Raw.canonicalizeTraced`), and an unselected `check` fails on a rewrite that changes no function of any case: a new rewrite needs a committed translation whose AIR it rewrites. This is necessary, not sufficient: a rewrite whose change the emitted Lean does not reflect still passes unseen. `sinkPastChecks` and `errTraces` change functions of no other committed translation, so `tests/roadmap/null-pointers/NullableNative/Gen.lean` and `tests/roadmap/error-tracing/ErrorTracing/Gen.lean` (their fixtures' 0.17.1 exports, which their checks compare) are retained for them.

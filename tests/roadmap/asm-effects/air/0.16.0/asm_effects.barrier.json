@@ -13,6 +13,8 @@
   "cpu": "x86_64",
   "features": ["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"],
   "build_mode": "ReleaseSafe",
+  "link_libc": false,
+  "link_mode": "static",
   "float_mode": "per-instruction",
   "error_set_bits": 16,
   "error_layout": "type-table",

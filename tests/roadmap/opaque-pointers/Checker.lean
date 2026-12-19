@@ -155,9 +155,14 @@ def main : IO Unit := do
     require (has (one ty op) marker) s!"{what} through *Handle: {describe (one ty op)}"
   -- `@memcpy` needs items on both sides: a single-item pointer to an opaque type (declared or
   -- the primitive) or to a scalar has none, as destination and as source.
+  let copyFunc (dst src : TyId) : Func :=
+    func #[dst, src] 21 #[{ id := 0, ty := dst, op := .arg 0 }, { id := 1, ty := src, op := .arg 1 },
+      { id := 2, ty := 21, op := .memcpy false (.inst 0) (.inst 1) }, { id := 3, ty := 22, op := .ret .void }]
+  -- The exporter fact gates even a well-typed copy. Supply it to isolate the item checks.
+  let missing := check (copyFunc 33 33)
+  require (has missing "copy_len") s!"memcpy without copy_len: {describe missing}"
   let copy (dst src : TyId) : Except String Unit :=
-    check (func #[dst, src] 21 #[{ id := 0, ty := dst, op := .arg 0 }, { id := 1, ty := src, op := .arg 1 },
-      { id := 2, ty := 21, op := .memcpy false (.inst 0) (.inst 1) }, { id := 3, ty := 22, op := .ret .void }])
+    check { (copyFunc dst src) with uncheckedIb := #["copy_len"] }
   require (copy 33 33).isOk s!"memcpy []u8 ← []u8: {describe (copy 33 33)}"
   for single in [2, 5, 6] do
     require (has (copy single 33) noItems) s!"memcpy {single} ← []u8: {describe (copy single 33)}"

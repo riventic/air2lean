@@ -85,6 +85,7 @@ IDENTITY = runpy.run_path(str(Path(__file__).with_name("normalize-air.py")))["ID
 # The retranslations of the clients of the generated loop invariants (scripts/invgen.py).
 INVGEN_VARIANTS = runpy.run_path(str(Path(__file__).with_name("invgen.py")))["VARIANTS"]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from example_args import translation_args  # noqa: E402
 import premise_markers  # noqa: E402
 import canon_certification  # noqa: E402
 
@@ -351,6 +352,7 @@ FIXTURES = [
         ("error_items", "ErrorItems", ("0.14.1", "0.15.2")),
         ("tuple_fields", "TupleFields", ("0.14.1", "0.15.2")),
         ("struct_fields", "StructFields", ("0.14.1", "0.15.2")),
+        ("union_payloads", "UnionPayloads", ("0.14.1", "0.15.2")),
         ("sentinel_arrays", "SentinelArrays", ("0.14.1", "0.15.2", "0.16.0")),
         ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("void017", "Void017", ("0.17.1",)),
@@ -667,15 +669,13 @@ def golden_profiles(files=None, read_text=None, families=None):
                 hosts.add(parts[4][4:-5])
     for ex in sorted(examples if families is None else examples & families):
         args = ["--namespace", ex[0].upper() + ex[1:], "--prefix", ex + "."]
-        if f"examples/{ex}/translate.args" in files:
-            args += read_text(f"examples/{ex}/translate.args").split()
         versions_path = f"examples/{ex}/zig-versions"
         listed = (read_text(versions_path).split() if versions_path in files else
                   [v["version"] for v in json.loads(read_text("compatibility.json"))["zig"]["versions"]])
         versions = recorded.get(ex, {})
         for version in listed + sorted(versions.keys() - set(listed)):
             for os_name in sorted(versions.get(version, {"linux"})):
-                yield ex, version, os_name, args
+                yield ex, version, os_name, args + translation_args(ex, os_name, files.__contains__, read_text)
 
 
 def golden_cases():

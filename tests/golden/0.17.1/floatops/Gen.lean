@@ -4,7 +4,7 @@ import ZigLean
 namespace Floatops
 
 /-- The routine of this profile's transcendental functions (premise MTH-02). -/
-def libmImpl : Zig.LibmImpl := ⟨"0.17.1 legacy (x86_64 reference model)"⟩
+def libmImpl : Zig.LibmImpl := ⟨"[\"0.17.1\",\"x86_64-linux.5.10...7.2-gnu.2.31\",\"gnu\",\"x86_64\",[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]"⟩
 
 structure cmp64Locals where
   m : BitVec 8

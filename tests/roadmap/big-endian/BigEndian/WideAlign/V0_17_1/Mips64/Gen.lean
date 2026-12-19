@@ -84,19 +84,19 @@ def TU.setTag_b : TU → TU
 
 def TU.set_b (v : BitVec 8) (_ : TU) : TU := .b v
 
-instance : Zig.Enc TU where
-  size := 48
-  align := 16
-  encode v := match v with
-    | .a x => Zig.Enc.fields 48 [(32, Zig.Enc.encode v.tag), (0, (letI : Zig.Enc (BitVec 136) := Zig.intEncExt .big false 136; Zig.Enc.encode x))]
-    | .b x => Zig.Enc.fields 48 [(32, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_a _ _ => Zig.Enc.fields 48 [(32, Zig.Enc.encode v.tag)]
-    | .undef_b _ _ => Zig.Enc.fields 48 [(32, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : TUTag ← Zig.Enc.decodeAt bs 32
-    match t with
-    | .a => pure (.a (← (letI : Zig.Enc (BitVec 136) := Zig.intEncExt .big false 136; Zig.Enc.decodeAt bs 0)))
-    | .b => pure (.b (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `TU`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def TU.encArms (d₀ : Zig.Enc (BitVec 136)) (d₁ : Zig.Enc (BitVec 8)) : Zig.Enc.Arms TU TUTag where
+  parts v := match v with
+    | .a x₀ => [(0, d₀.encode x₀)]
+    | .b x₀ => [(0, d₁.encode x₀)]
+    | .undef_a _ _ => []
+    | .undef_b _ _ => []
+  decode t bs := match t with
+    | .a => do pure (.a (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .b => do pure (.b (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc TU :=
+  Zig.Enc.tagged 48 16 32 (inferInstance : Zig.Enc TUTag) TU.tag (TU.encArms (Zig.intEncExt .big false 136) (inferInstance : Zig.Enc (BitVec 8)))
 
 structure SV where
   a : BitVec 8

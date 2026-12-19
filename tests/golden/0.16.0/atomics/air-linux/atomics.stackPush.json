@@ -3,11 +3,15 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.7.0...7.0-gnu.2.43",
+  "target_triple": "x86_64-linux.5.10...6.19-gnu.2.31",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "gnu",
@@ -66,17 +70,20 @@
    "macrofusion",
    "mmx",
    "movbe",
+   "mwaitx",
    "nopl",
    "pclmul",
    "pku",
    "popcnt",
    "prfchw",
    "rdpid",
+   "rdpru",
    "rdrnd",
    "rdseed",
    "sahf",
    "sbb_dep_breaking",
    "sha",
+   "shstk",
    "smap",
    "smep",
    "sse",
@@ -101,6 +108,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "atomics.stackPush",
@@ -448,7 +457,7 @@
    "ty": 13,
    "callee": {
     "ty": 14,
-    "func": "Thread.spawn__anon_1592",
+    "func": "Thread.spawn__anon_1611",
     "module": "std",
     "instance_key": "26267c27c8758ddd3fc55b8bb171c88e03d4452dbffca615a96b86ec4ba28423",
     "noreturn": false,
@@ -602,7 +611,7 @@
    "ty": 13,
    "callee": {
     "ty": 14,
-    "func": "Thread.spawn__anon_1592",
+    "func": "Thread.spawn__anon_1611",
     "module": "std",
     "instance_key": "26267c27c8758ddd3fc55b8bb171c88e03d4452dbffca615a96b86ec4ba28423",
     "noreturn": false,
@@ -2116,7 +2125,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_721)",
+   "name": "atomic.Value(Thread.Completion__enum_728)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -2183,7 +2192,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_721",
+   "name": "Thread.Completion__enum_728",
    "module": "std",
    "tag": 56,
    "exhaustive": true,

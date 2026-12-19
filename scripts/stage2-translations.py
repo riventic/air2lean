@@ -29,10 +29,12 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from example_args import example_args  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 REPRODUCER = 'tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig'
@@ -91,8 +93,7 @@ def translate(ex, version, zig_air, tmp, out):
                     f'examples/{ex}/{ex}.zig'], env=env)
     if exported.returncode or not any(air.glob('*.json')):
         raise RuntimeError(f'{ex}: the stage2_x86_64 AIR export failed:\n{exported.stderr[-2000:]}')
-    args_file = ROOT / 'examples' / ex / 'translate.args'
-    extra = shlex.split(args_file.read_text(encoding='utf-8')) if args_file.is_file() else []
+    extra = example_args(ROOT, ex)
     gen = out / 'gen' / ex / 'Gen.lean'
     gen.parent.mkdir(parents=True, exist_ok=True)
     done = run(['.lake/build/bin/air2lean', str(air), '-o', str(gen), '--namespace', namespace(ex),

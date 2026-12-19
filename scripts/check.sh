@@ -145,12 +145,19 @@ if [ "${1:-}" = --example ]; then
   # Profile checks run on the actual, complete program before any metadata-insensitive
   # comparison. Keep generation temporary until every golden/CI check passes.
   echo "== $ex: validating profiles and translating to Lean ==" >&2
-  translate_args=""
-  if [ -f "examples/$ex/translate.args" ]; then
-    translate_args=$(cat "examples/$ex/translate.args")
+  translate_args=()
+  # OS options replace the defaults, including any admission they omit.
+  args_file="examples/$ex/translate-$host_os.args"
+  [ -f "$args_file" ] || args_file="examples/$ex/translate.args"
+  if [ -f "$args_file" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      [ -n "${line//[[:space:]]/}" ] || continue
+      read -r -a words <<< "$line"
+      translate_args+=("${words[@]}")
+    done < "$args_file"
   fi
   generated="$cmp_dir/Gen.lean"
-  workflow_run_stage lake exe air2lean "$air_dir" -o "$generated" --namespace "$Ex" --prefix "$ex." $translate_args
+  workflow_run_stage lake exe air2lean "$air_dir" -o "$generated" --namespace "$Ex" --prefix "$ex." ${translate_args[@]+"${translate_args[@]}"}
   mkdir -p "$report_dir"
   report="$report_dir/$ex.json"
   python3 scripts/normalize-generated.py report "$generated" "$air_dir" "$cmp_dir/report.json"
