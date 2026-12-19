@@ -75,18 +75,18 @@ def U.setTag_pair : U → U
 
 def U.set_pair (v : Option (BitVec 16) × BitVec 64) (_ : U) : U := .pair v
 
-instance : Zig.Enc U where
-  size := 24
-  align := 8
-  encode v := match v with
-    | .none => Zig.Enc.fields 24 [(16, Zig.Enc.encode v.tag)]
-    | .pair x => Zig.Enc.fields 24 [(16, Zig.Enc.encode v.tag), (0, (letI : Zig.Enc (Option (BitVec 16) × BitVec 64) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Option (BitVec 16))) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))); Zig.Enc.encode x))]
-    | .undef_pair _ _ => Zig.Enc.fields 24 [(16, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : UTag ← Zig.Enc.decodeAt bs 16
-    match t with
+/-- The arms of `U`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def U.encArms (d₀ : Zig.Enc (Option (BitVec 16) × BitVec 64)) : Zig.Enc.Arms U UTag where
+  parts v := match v with
+    | .none => []
+    | .pair x₀ => [(0, d₀.encode x₀)]
+    | .undef_pair _ _ => []
+  decode t bs := match t with
     | .none => pure .none
-    | .pair => pure (.pair (← (letI : Zig.Enc (Option (BitVec 16) × BitVec 64) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Option (BitVec 16))) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))); Zig.Enc.decodeAt bs 0)))
+    | .pair => do pure (.pair (← @Zig.Enc.decodeAt _ d₀ bs 0))
+
+instance : Zig.Enc U :=
+  Zig.Enc.tagged 24 8 16 (inferInstance : Zig.Enc UTag) U.tag (U.encArms (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Option (BitVec 16))) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64)))))
 
 structure Holder where
   tag : BitVec 8

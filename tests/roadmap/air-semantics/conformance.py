@@ -58,6 +58,8 @@ import tempfile
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from example_args import example_args  # noqa: E402
 HERE = Path(__file__).resolve().parent
 # The compiled Conformance.lean (tests/roadmap/lakefile.toml).
 RUNNER = 'air-semantics-conformance'
@@ -110,8 +112,7 @@ def dialect_options(example):
     """The translation options of the example (examples/<ex>/translate.args, as scripts/check.sh
     passes them) that its functions' dialect carries, so that the interpreter states the model's
     semantics (`Dialect.floatSemantics`, `Dialect.noLibc`; `Air2Lean/Main.lean` sets both)."""
-    args = ROOT / 'examples' / example / 'translate.args'
-    words = args.read_text().split() if args.is_file() else []
+    words = example_args(ROOT, example, platform.system().lower())
     semantics = 'ieee'
     if '--float-semantics' in words:
         # Conformance.lean rejects a mode it does not know (`FloatSemantics.ofName?`).

@@ -1,13 +1,59 @@
 {
- "schema": 11,
+ "schema": 12,
  "zig_version": "0.14.1",
+ "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.4.19...6.13.4-gnu.2.28",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "gnu",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
  "name": "variants.radius",
+ "module": "root",
+ "src": {
+  "file": "variants.zig",
+  "module": "variants",
+  "decl_line": 85
+ },
  "params": [
   0
  ],
+ "noalias": [],
  "ret": 1,
  "body": [
   {
@@ -20,7 +66,8 @@
    "id": 1,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 2
+   "line": 2,
+   "column": 13
   },
   {
    "id": 2,
@@ -82,6 +129,8 @@
        "callee": {
         "ty": 6,
         "func": "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_375",
+        "module": "std",
+        "instance_key": "7d91c977aa378ed37c7e44b372e4aec488b8de9569becab49b01a4ec4248aab9",
         "noreturn": true
        },
        "args": [
@@ -118,7 +167,8 @@
    "id": 12,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 2
+   "line": 2,
+   "column": 5
   },
   {
    "id": 13,
@@ -135,6 +185,7 @@
   {
    "k": "union",
    "name": "variants.Shape",
+   "module": "root",
    "layout": "auto",
    "tag": 3,
    "fields": [
@@ -173,6 +224,7 @@
   {
    "k": "enum",
    "name": "@typeInfo(variants.Shape).@\"union\".tag_type.?",
+   "module": "root",
    "tag": 8,
    "exhaustive": true,
    "fields": [
@@ -211,6 +263,7 @@
   {
    "k": "struct",
    "name": "variants.Rect",
+   "module": "root",
    "layout": "auto",
    "fields": [
     {

@@ -714,20 +714,17 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 ### MTH-02 — Opaque libm transcendentals
 
 - Kind: trusted.
-- Statement: `Zig.Float.libm impl` is, for each profile key `impl` (`Zig.LibmImpl`: Zig
-  version, target triple, ABI, CPU and features; written by the translator from the profile
-  header, `BuildProfile.libmKey`), an opaque, uninterpreted function. A legacy profile
-  ([PRF-01](#prf-01): the target triple is unverified) has its Zig version's legacy key
-  `"<version> legacy (x86_64 reference model)"`: every legacy translation of one version shares
-  one function, taken as the x86_64 reference build's (engine-ledger row `libm-legacy-key`
-  retires it). Functions of different keys are unrelated: no theorem relates the transcendental
-  results of two profiles ([2026-12-17-libm-one-function-all-targets.md](architecture-audit/2026-12-17-libm-one-function-all-targets.md)).
-  The key does not yet separate a build that links libc from one that does not, nor the build
-  mode: builds of one target that differ only there share one function, so this premise asserts
-  that glibc's and compiler_rt's routine agree, and that a folding and a non-folding build agree
-  (engine-ledger row `libm-key-libc-mode` adds both to the key). No accuracy theorem exists. `implemented_by`/extern linkage supplies executable behavior only
-  (the differential test's compiler_rt archive, for every key), and theorems can state results
-  only in terms of the opaque.
+- Statement: `Zig.Float.libm impl` is one opaque function per model key. The translator
+  derives `impl` from the Zig version, target triple, ABI, CPU, features, build mode,
+  backend, libc linkage and link mode (`BuildProfile.libmKey`). Distinct keys have
+  unrelated functions. Transcendentals require a verified target profile and both
+  linkage fields. Dynamic linkage is rejected because the profile cannot identify
+  the loaded library. A static object can subsequently be linked to a dynamic library,
+  for example libSystem on macOS. The model key gives no evidence about the final
+  binding and no correspondence across installations. Any use of the model for native
+  execution requires that each call, including folded calls, agrees with the function
+  for that key. No accuracy theorem exists. The differential test's compiler_rt archive
+  supplies executable behavior only. See the [libm audit](architecture-audit/2026-12-17-libm-one-function-all-targets.md).
 - Derived from: `ZigLean.Float.Libm`; tokens `libm`.
 - Sources: [floats.md](floats.md#transcendental-functions), [assumptions-audit.md](assumptions-audit.md), `assurance/policy.json`.
 

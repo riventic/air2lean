@@ -4,7 +4,7 @@ import ZigLean
 namespace Floatops
 
 /-- The routine of this profile's transcendental functions (premise MTH-02). -/
-def libmImpl : Zig.LibmImpl := ⟨"0.14.1 aarch64-linux.7.0.14...7.0.14-gnu.2.39 gnu generic enable_select_opt,ete,fp_armv8,fuse_adrp_add,fuse_aes,neon,trbe,use_postra_scheduler"⟩
+def libmImpl : Zig.LibmImpl := ⟨"[\"0.14.1\",\"aarch64-linux.4.19...6.13.4-gnu.2.28\",\"gnu\",\"generic\",[\"enable_select_opt\",\"ete\",\"fp_armv8\",\"fuse_adrp_add\",\"fuse_aes\",\"neon\",\"trbe\",\"use_postra_scheduler\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]"⟩
 
 structure cmp64Locals where
   m : BitVec 8

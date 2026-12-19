@@ -3,11 +3,15 @@
  "zig_version": "0.15.2",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "aarch64-macos.27.0.1...27.0.1-none",
+  "target_triple": "aarch64-macos.13.0...15.6-none",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "none",
@@ -85,6 +89,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": true,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "threadsync.waitGroup",
@@ -92,7 +98,7 @@
  "src": {
   "file": "threadsync.zig",
   "module": "threadsync",
-  "decl_line": 80
+  "decl_line": 104
  },
  "params": [],
  "noalias": [],
@@ -266,7 +272,7 @@
    "ty": 17,
    "callee": {
     "ty": 18,
-    "func": "Thread.spawn__anon_916",
+    "func": "Thread.spawn__anon_928",
     "module": "std",
     "instance_key": "16f53fe5f1a3de4b12b2489242732bd2c62acb1c8ca5c70cf3be0c59a056d4b0",
     "noreturn": false,
@@ -420,7 +426,7 @@
    "ty": 17,
    "callee": {
     "ty": 18,
-    "func": "Thread.spawn__anon_916",
+    "func": "Thread.spawn__anon_928",
     "module": "std",
     "instance_key": "16f53fe5f1a3de4b12b2489242732bd2c62acb1c8ca5c70cf3be0c59a056d4b0",
     "noreturn": false,
@@ -1167,6 +1173,7 @@
    "size": "one",
    "const": true,
    "child": 35,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1180,6 +1187,7 @@
    "size": "one",
    "const": false,
    "child": 36,
+   "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1200,25 +1208,32 @@
    "fields": [
     {
      "name": "alloc",
-     "ty": 37
+     "ty": 37,
+     "offset": 0
     },
     {
      "name": "resize",
-     "ty": 38
+     "ty": 38,
+     "offset": 8
     },
     {
      "name": "remap",
-     "ty": 39
+     "ty": 39,
+     "offset": 16
     },
     {
      "name": "free",
-     "ty": 40
+     "ty": 40,
+     "offset": 24
     }
-   ]
+   ],
+   "abi_size": 32,
+   "abi_align": 8
   },
   {
-   "k": "other",
-   "name": "c.pthread_t__opaque_728"
+   "k": "opaque",
+   "name": "c.pthread_t__opaque_737",
+   "module": "std"
   },
   {
    "k": "ptr",

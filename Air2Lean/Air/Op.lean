@@ -1084,8 +1084,9 @@ structure Func where
   exportDecl : Option ExportDecl := none
   /-- The indices of the `noalias` parameters (`Air2Lean/Noalias.lean`). -/
   noalias : Array Nat := #[]
-  /-- The export's `unchecked_ib` (`docs/air-json.md`): `"for_len"` when the compiler lowers an
-  unchecked `for` length mismatch to `unreach`. Hand-built functions have none. -/
+  /-- The export's `unchecked_ib` (`docs/air-json.md`): the unchecked illegal behaviours the
+  compiler lowers to `unreach` (`"for_len"`, `"copy_len"`, the slice facts;
+  `Check.uncheckedIbFacts`). Hand-built functions have none. -/
   uncheckedIb : Array String := #[]
   /-- `--allocator-model` of the run that parsed this function (`AllocatorModel`). -/
   allocatorModel : AllocatorModel := .std
@@ -1093,7 +1094,7 @@ structure Func where
   profile. Selects the trusted OS model's ABI (`Zig.Os.Target`). -/
   targetOs : String := ""
   /-- The profile's transcendental-function key (`BuildProfile.libmKey`, `Zig.LibmImpl`). -/
-  libmKey : String := ""
+  libmKey : Option String := none
   /-- The compilation's error numbering, code `i + 1` = `errorTable[i]`, from the exporter's
   `error-table.air2lean` beside the AIR files (`docs/air-json.md` §Error table, L10); `none`
   without one. Integer/error casts translate only with it. -/

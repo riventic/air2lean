@@ -4,10 +4,12 @@ The patched compiler writes one file per function. Safe short names use `$ZIG_AI
 
 The patched compiler is not purely an exporter. It is also a trusted, minimal Sema hook
 (`zig-patch/<version>/hook.patch`): with runtime safety off, `zirForLen` inserts the `for`
-operand length check that Sema otherwise emits only with safety on, as `if (!ok) unreachable`
-(`unchecked_ib`, [illegal-behavior.md](illegal-behavior.md) row 27). Its failure is illegal
-behaviour already, so the hook only refines the stock program, and the AIR is identical to the
-stock compiler's except for that inserted check. Evidence: the committed goldens of all four
+operand length check, `zirMemcpy` the `@memcpy`/`@memmove` length check and `analyzeSlice` the
+checks of a slicing with a comptime-known length that Sema otherwise emits only with safety on,
+as `if (!ok) unreachable` (`unchecked_ib`, [illegal-behavior.md](illegal-behavior.md) rows 27,
+25, 5, 24 and 15). Their failure is illegal behaviour
+already, so the hook only refines the stock program, and the AIR is identical to the stock
+compiler's except for those inserted checks. Evidence: the committed goldens of all four
 versions compare equal to fresh patched exports (`scripts/check.sh`), and the nine committed loop
 fixtures outside the goldens (`tests/roadmap/env-boundaries/air/0.15.2/{fs.File.readAll,fs.File.writeAll,posix.read,posix.write}`,
 `env-boundaries/air/0.16.0/posix.read`, `idle-loops/air/progress.idle`,
@@ -37,6 +39,8 @@ additive `unchecked_ib`, `src` and `dbg_stmt` `column` fields.
     "error_set_bits": 16,
     "error_layout": "type-table",
     "error_tracing": false,
+    "link_libc": false,
+    "link_mode": "static",
     "export_stage": "analyzed-air"
   },
   "name": "basic.scale",
@@ -61,7 +65,7 @@ additive `unchecked_ib`, `src` and `dbg_stmt` `column` fields.
 | `module` | the function's module (§Identity): `root` for the main module, `std` for the standard library, else the module's name. Additive (no schema change); older exports omit it. |
 | `src` | Additive source provenance (no schema change): `file` (the declaring file, relative to its module's root directory), `module` (the module name as the compiler spells it, e.g. `root` or `std`; not the §Identity key) and `decl_line` (1-based line of the function's declaration). Older exports omit it. Read only by check-only diagnostics to locate findings; translation never reads it, and `scripts/normalize-air.py` drops it from golden comparisons. |
 | `instance_key` | a generic instance only (`name` is `<generic>__anon_<n>`): its content-addressed key, 64 hex digits (§Instances). Additive; older exports omit it, and so does an instance whose comptime arguments have no stable identity. |
-| `unchecked_ib` | Additive compiler fact (no schema change): the illegal behaviours that the patched Sema (`zig-patch/<version>/hook.patch`) lowers to `if (!ok) unreachable` where safety is off, so that the AIR carries them. Only `"for_len"`: the operands of a multi-operand `for` must have equal lengths ([illegal-behavior.md](illegal-behavior.md) row 27); the exporter writes it when its Sema declares `air_json_unchecked_ib`. The translator rejects a function with a `loop` in an export without `for_len` (any loop may hide an unchecked length). Golden comparisons keep it: the committed goldens carry it, as the patched compilers export it. |
+| `unchecked_ib` | Additive compiler fact (no schema change): the illegal behaviours that the patched Sema (`zig-patch/<version>/hook.patch`) lowers to `if (!ok) unreachable` where safety is off, so that the AIR carries them. `"for_len"`: the operands of a multi-operand `for` must have equal lengths ([illegal-behavior.md](illegal-behavior.md) row 27). `"copy_len"`: the two lengths of a `@memcpy`/`@memmove` must be equal (row 25; with one comptime-known length the AIR holds no other). `"slice_end"`, `"slice_sentinel"`, `"slice_nonnull"`: a slicing with a comptime-known length, a pointer cast to `*[N]T` with no `slice` instruction, must end within the operand, find its sentinel and not slice a null C pointer (rows 5, 24, 15). The exporter writes the list its Sema declares (`air_json_unchecked_ib`). The translator rejects a function with a `loop` in an export without `for_len`, one with a `memcpy` or `memmove` in an export without `copy_len`, and one with a pointer cast to an array pointer in an export without each slice fact (any of them may hide the unchecked case; `Check.checkUncheckedIbFacts`). Golden comparisons keep it: the committed goldens carry it, as the patched compilers export it. |
 | `params` | type ID of each runtime parameter, in order |
 | `noalias` | the indices into `params` of the `noalias` parameters (Sema's `noalias_bits`: only the first 32 parameters can be `noalias`), in increasing order; `[]` for none. Required in schema 12; legacy schemas have none. The translator checks every call of such a function ([illegal-behavior.md](illegal-behavior.md#noalias-parameters)). `scripts/normalize-air.py` treats `[]` like an absent field, so older goldens compare equal |
 | `ret` | type ID of the return type |
@@ -93,7 +97,7 @@ contract in prose.
 | Object | Required keys | Optional keys |
 |---|---|---|
 | file | `schema`, `zig_version`, `target_endian`, `profile`, `name`, `params`, `noalias`, `ret`, `body`, `types` | `globals`, `module`¹, `src`, `instance_key`, `export`, `externs`, `unchecked_ib`, `err_trace` or `err_trace_unresolved: true` (§Error return trace) |
-| `profile` | all fields of the example above ([profiles](profiles.md)) | — |
+| `profile` | All [profile fields](profiles.md) shown above except the two linkage fields | Older exports may omit `link_libc` or `link_mode`. The checker requires both for opaque math calls. |
 | every type | `k` | `abi_size`, `abi_align` |
 | `int` / `float` | `signed`, `bits` / `bits` | — |
 | `ptr` | `size` (`one`, `many`, `slice`, `c`), `const`, `child`, `volatile`, `allowzero`, `address_space`, `sentinel`, `host_size` | `ptr_align`, `sentinel_byte`, `bit_offset`, `vector_index` |
@@ -379,8 +383,8 @@ an `int_from_error`/`error_from_int` (0.17.1), a `bitcast` between an error set 
 (earlier versions), the `@errorFromInt` bound check `cmp_lt_errors_len`/`cmp_lte_errors_len`
 (whose operand the exporter writes as `args`), or a 0.14.1 `error_name`. A `bitcast` whose operand
 or result is an array holding error storage in its items (an error set or error union item, at any
-depth through arrays, optional payloads and the fields of tuples and structs, not tagged union
-payloads; 0.14.1 and 0.15.2 accept `[2]E` ↔ `u32`) is such a
+depth through arrays, optional payloads, the fields of tuples and structs and the payloads of
+tagged unions, not `extern` or `packed` unions; 0.14.1 and 0.15.2 accept `[2]E` ↔ `u32`) is such a
 conversion too: its bytes are the codes (L07, `docs/aggregate-casts.md`). The trigger is additive:
 no field changes, so the schema stays 12.
 

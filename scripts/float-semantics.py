@@ -25,8 +25,10 @@ import importlib.util
 import json
 from pathlib import Path
 import re
-import shlex
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from example_args import example_args  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path('assurance/float-semantics.json')
@@ -430,8 +432,7 @@ def generated_mode(root, module):
             demand(metadata.get('correspondence') == CORRESPONDENCE,
                    'generated code claims unsupported correspondence: ' + str(gen))
             return metadata.get('float_semantics')
-    args = Path(root) / 'examples' / parts[1].lower() / 'translate.args'
-    tokens = shlex.split(args.read_text()) if args.is_file() else []
+    tokens = example_args(root, parts[1].lower())
     for i, token in enumerate(tokens):
         if token == '--float-semantics' and i + 1 < len(tokens):
             return tokens[i + 1]
