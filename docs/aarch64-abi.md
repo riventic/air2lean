@@ -588,7 +588,8 @@ Not covered:
 - the futex cases listed as not probed in §Futex;
 - the `-mcpu` features other than those of the profile's `CPUS` (§`@mulAdd` and other CPUs).
   A profile with another feature set is translated by the same rules, without a native
-  observation of that set;
+  observation of that set. The [single-feature sweeps](architecture-audit/unprobed-cpu-feature-sets.md)
+  record changes to atomic lowering and do not qualify complete CPU profiles;
 - other Zig versions. A new version needs its own `expected/<version>/` files; without them
   `compare` reports `excluded`, and the translator rejects its aarch64 AIR;
 - programs linked with libc on aarch64-linux: `f128` `long double` libcalls then resolve to

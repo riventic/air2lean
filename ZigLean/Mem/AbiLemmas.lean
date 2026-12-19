@@ -77,6 +77,22 @@ theorem sentinelFrom_of_at {m : Mem} {p : Ptr} {b : BlockId} {blk : Block} {s : 
   rw [Array.getElem?_eq_getElem hlt] at hk
   simpa using hk
 
+/-- A sentinel among the `n` bytes from the pointer, in its live block, satisfies the sentinel
+test (`sentinelFrom_of_at` is the byte at the pointer itself). -/
+theorem sentinelFrom_of_mem {m : Mem} {p : Ptr} {b : BlockId} {blk : Block} {s : BitVec 8}
+    {n : Nat} (hp : p.block = some b) (hb : m.blocks[b]? = some blk) (hl : blk.live = true)
+    (h0 : 0 ≤ p.off) (hlo : blk.kind.mappedLo ≤ p.off.toNat)
+    (hk : Byte.int s ∈ blk.bytes.extract p.off.toNat (p.off.toNat + n)) :
+    m.sentinelFrom p s = true := by
+  obtain ⟨pb, po⟩ := p
+  simp only at hp h0 hlo hk; subst hp
+  obtain ⟨i, hi, he⟩ := Array.mem_iff_getElem.mp hk
+  simp only [Array.size_extract] at hi
+  simp only [Mem.sentinelFrom, hb, hl, h0, hlo, decide_true, Bool.true_and, Array.any_eq_true]
+  refine ⟨i, by simp only [Array.size_extract]; omega, ?_⟩
+  simp only [Array.getElem_extract] at he ⊢
+  simp [he]
+
 /-! ## Agreement with the cast rules -/
 
 private theorem ptrIsNull_run (m : Mem) (p : Ptr) :

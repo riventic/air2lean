@@ -66,6 +66,7 @@ LAKE = 'starts lake'
 BUILT = 'uses build outputs or a compiler when it finds them'
 OUTSIDE = {
     'tests/roadmap/aarch64-abi/test_cpu.py': LAKE,
+    'tests/roadmap/aarch64-abi/test_cpu_features.py': SELF_TEST,
     'tests/roadmap/aarch64-abi/test_float_align.py': SELF_TEST,
     'tests/roadmap/aarch64-abi/test_float_atomics.py': SELF_TEST,
     'tests/roadmap/aarch64-abi/test_futex.py': LAKE,
