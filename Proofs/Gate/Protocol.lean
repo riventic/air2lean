@@ -393,18 +393,13 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
     fun u => congrFun (FLock.snd_set G t p h) u
   obtain ⟨hwS, hhS⟩ := hu.ws.lockStep hs (apS Lo)
   obtain ⟨hwE, hhE⟩ := hu.we.lockStep hs (apE Lo)
-  refine hu.congrHist hX hhS hhE ?_ (fun e he hr => ?_)
+  refine hu.congrHist hX hhS hhE ?_ (hu.io.lockStep hs (io_notL Lo))
     (hu.rest.congr fun l hl => hs.heap (cw_notL Lo hl)) (StructLo.BlkOk.lstep rfl hu.blk hs)
     hwS hwE (hu.cinv.lstep hu.ws hu.we (apS Lo) (apE Lo) (weKey_ne Lo m) hok.1 hna (fun _ _ _ => rfl) hs)
     (fun hh => ?_) (fun h0 j hj hr => ?_) (fun w hw => ?_) hs.threads
     (hu.jc_step (hi.ht (LPh.ne_gone_of_next hn)).2 hs.others (hs.clocks 0))
   · have : (fun u => (upd G t ((L Lo).set (G t) p h) u).2) = fun u => (G u).2 := funext hX
     rw [this]; unfold Shape Kid at *; rw [hs.threads]; exact hu.shape
-  · rcases hs.fp e he with h' | ⟨-, ho', -⟩
-    · rcases hu.io e h' hr with ⟨hk, h''⟩ | h''
-      · exact .inl ⟨hk, hs.someLe h''⟩
-      · exact .inr (hs.allLe h'')
-    · exact absurd hr (io_notL Lo ho')
   · -- `main` at `hl` runs no lock code (`ok`)
     by_cases et : t = 0
     · subst et; exact absurd hh hok.2
@@ -470,7 +465,8 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
   have hkE : Lo.WE.key m' = Lo.WE.key m := hu.we.key_of_addrs hs.addrs
   obtain ⟨_, hb₀, -⟩ := hu.blk
   have hkL : (L Lo).key m' = (L Lo).key m := (L Lo).key_of_addrs hs.addrs hb₀
-  refine hu.congrHist hX' hhS hhE ?_ (fun e he hr => ?_) hrest hbk hwS hwE
+  refine hu.congrHist hX' hhS hhE ?_
+    (Conc.ReadShared.prefixStep (b := 0) (n := Lo.io) hu.io hs hio) hrest hbk hwS hwE
     (hu.cinv.other (t := t) (g' := g) (congrArg (·.c) hX) (fun _ => hph)
       (fun _ h => by show g.1.ph = _; rw [hph]; exact h)
       (fun h => by show g.2.ph = .bc; rw [hX]; exact h) hhS hhE hkE hkL (by rw [hs.waiters])
@@ -480,16 +476,6 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
     (fun w hw => by rw [hs.waiters] at hw; rw [hkL, hkE]; exact hu.q w hw) hs.threads hjc
   · have : (fun u => (upd G t g u).2) = fun u => (G u).2 := funext hX'
     rw [this]; unfold Shape Kid at *; rw [hs.threads]; exact hu.shape
-  · rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, -⟩
-    · obtain ⟨-, hb, hk, ho, hl, hc⟩ := hn
-      rcases hu.io e₀ he₀ ⟨hb.symm.trans hr.1, by have := hr.2.1; omega,
-        by have := hr.2.2; omega⟩ with ⟨hk', h''⟩ | h''
-      · exact .inl ⟨hk.trans hk', Conc.someLe_mono hs.threads (fun u _ => hs.clock u)
-          (LockWord.someLe_le hc h'')⟩
-      · exact .inr (Conc.allLe_mono hs.threads (fun u _ => hs.clock u)
-          fun u hu => VClock.le_trans hc (h'' u hu))
-    · refine absurd ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩ hnt.empty
-      rw [hr.1]; exact hio _ hr.2.2
   · rcases hu.reg h0 j hj hr with h' | ⟨hlk, h'⟩
     · exact .inl (VClock.le_trans h' (hs.clock 0))
     · refine .inr ⟨hlk, ?_⟩
@@ -820,7 +806,8 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
       · exact absurd (e.trans e'.symm) ne_SE
   -- a new waiter in the futex queue is `t` at the epoch
   have hwt : ∀ w ∈ m'.waiters, w ∈ m.waiters ∨ w = (t, Lo.WE.key m) := fun _ hw => hs.waiters hw
-  refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (twoW.box hW2) hu.rest rfl hY
+  refine ⟨?_, hu.io.keep (by rw [hth]) (fun u _ => hclk u) (fun e he hr => ?_),
+      StructLo.Rest.step (twoW.box hW2) hu.rest rfl hY
       fun l _ hw => hs.cells hw,
     hu.blk.of_block fun _ _ hb => hs.block hb, (hwd _ (.inl rfl) hu.ws).1,
     (hwd _ (.inr rfl) hu.we).1, hI, ?_, fun h0 => ?_, fun h1 => ?_, ?_, fun u h0 => ?_,
@@ -843,9 +830,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
       rw [hG u e]
   · -- io
     rcases hfp e he with h' | ⟨hb, ho⟩
-    · rcases hu.io e h' hr with ⟨hk, h''⟩ | h''
-      · exact .inl ⟨hk, Conc.someLe_mono hth (fun u _ => hclk u) h''⟩
-      · exact .inr (Conc.allLe_mono hth (fun u _ => hclk u) h'')
+    · exact h'
     · have h3 : e.off < Lo.io := hr.2.2
       have := Lo.ok; omega
   · -- places

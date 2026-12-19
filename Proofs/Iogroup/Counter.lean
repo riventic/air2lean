@@ -169,13 +169,9 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
   have hg := LPh.ne_gone_of_next hn
   obtain ⟨hsh, hio, hrest, hjle⟩ := hu
   have hjb : joinedB m' = joinedB m := LockWord.joinedB_congr hs.threads
-  refine ⟨?_, fun e he hr => ?_, hrest, fun v hv => ?_⟩
+  refine ⟨?_, hio.lockStep hs (fun {_} ho hr => absurd hr.2.2 (by rw [ho]; decide)), hrest,
+    fun v hv => ?_⟩
   · rw [FLock.snd_set]; unfold Shape at hsh ⊢; rw [hs.threads, hs.groups, hjb]; exact hsh
-  · rcases hs.fp e he with h' | ⟨-, ho', -⟩
-    · rcases hio e h' hr with ⟨hk, h''⟩ | h''
-      · exact .inl ⟨hk, hs.someLe h''⟩
-      · exact .inr (hs.allLe h'')
-    · exact absurd hr.2.2 (by rw [ho']; decide)
   · rw [hjb] at hv
     obtain ⟨hgv, hle⟩ := hjle v hv
     have hvt : v ≠ t := fun e => by rw [e] at hgv; exact hg hgv
@@ -433,24 +429,14 @@ theorem U_step {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g :
     (hsh : Shape (upd (fun u => (G u).2) t g.2) m) : U (upd G t g) rX m' := by
   have hjb : joinedB m' = joinedB m := LockWord.joinedB_congr hs.threads
   obtain ⟨A, bs, -, hbs, -, rIO, rM, -, hRX, hX, -⟩ := hu.rest
-  refine ⟨?_, fun e he hr => ?_, hu.rest, fun v hv => ?_⟩
+  refine ⟨?_, Conc.ReadShared.prefixStep (b := 0) (n := 16) hu.io hs ?_, hu.rest, fun v hv => ?_⟩
   · rw [upd_snd]; unfold Shape at hsh ⊢; rw [hs.threads, hs.groups, hjb]; exact hsh
-  · rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, -⟩
-    · obtain ⟨-, hb, hk, ho, hl, hcl⟩ := hn
-      rcases hu.io e₀ he₀ ⟨hb.symm.trans hr.1, by have := hr.2.1; omega,
-        by have := hr.2.2; omega⟩ with ⟨hk', h''⟩ | h''
-      · exact .inl ⟨hk.trans hk', Conc.someLe_mono hs.threads (fun u _ => hs.clock u)
-          (LockWord.someLe_le hcl h'')⟩
-      · exact .inr (Conc.allLe_mono hs.threads (fun u _ => hs.clock u)
-          fun u hu => VClock.le_trans hcl (h'' u hu))
-    · refine absurd ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩ hnt.empty
-      have hr2 := hr.2.2
-      have := (up_bytesAt_some hX rfl (e.block, e.off)).mpr ⟨hr.1, by simp [cPtr],
-        by simp [cPtr, hbs]; omega⟩
-      rw [hRX]
-      simpa [FHeap.erase, FHeap.union_apply] using
-        (show (rIO.heap (e.block, e.off)).or (rM.heap (e.block, e.off)) ≠ none from by
-          intro h; exact this (Option.or_eq_none_iff.mp h).1)
+  · intro x hx
+    have := (up_bytesAt_some hX rfl (0, x)).mpr ⟨rfl, by simp [cPtr], by simp [cPtr, hbs]; omega⟩
+    rw [hRX]
+    simpa [FHeap.erase, FHeap.union_apply] using
+      (show (rIO.heap (0, x)).or (rM.heap (0, x)) ≠ none from by
+        intro h; exact this (Option.or_eq_none_iff.mp h).1)
   · rw [hjb] at hv
     have hvt : v ≠ t := fun e => by rw [e, hjt] at hv; cases hv
     obtain ⟨h1, h2⟩ := hu.jle v hv

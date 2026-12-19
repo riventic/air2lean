@@ -334,18 +334,14 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
   obtain ⟨hwE, hhE⟩ := hu.we.lockStep hs apE
   obtain ⟨hwV, hhV⟩ := hu.wv.lockStep hs apV
   refine hu.congrHist (fun u => by rw [hX u]; exact ⟨rfl, rfl, rfl⟩) hhS hhE ?_
-    (fun e he hr => ?_) (hu.rest.congr fun l hl => hs.heap (box_notL hl)) (hu.blk.lstep rfl hs)
+    (hu.io.lockStep hs io_notL) (hu.rest.congr fun l hl => hs.heap (box_notL hl))
+    (hu.blk.lstep rfl hs)
     hwS hwE hwV (hu.cinv.lstep hu.ws hu.we apS apE (weKey_ne Lo m) hok.1 hna (fun _ _ _ => rfl) hs)
     (hu.einv.lstep hu.wv apV (wvKey_ne Lo m) hok.2.1 (fun _ _ _ => rfl) (fun _ _ _ => Iff.rfl)
       (fun _ _ _ => Iff.rfl) hs)
     (fun h1 => ?_) (fun j hj => ?_) (fun h1 => ?_) (fun w hw => ?_)
   · have : (fun u => (upd G t ((L Lo).set (G t) p h) u).2) = fun u => (G u).2 := funext hX
     rw [this]; unfold Shape at *; rw [hs.threads]; exact hu.shape
-  · rcases hs.fp e he with h' | ⟨-, ho', -⟩
-    · rcases hu.io e h' hr with ⟨hk, h''⟩ | h''
-      · exact .inl ⟨hk, hs.someLe h''⟩
-      · exact .inr (hs.allLe h'')
-    · exact absurd hr (io_notL ho')
   · by_cases ht : t = 1
     · subst ht; rcases h1 with h1 | h1
       · exact absurd h1 hok.2.2.1
@@ -418,7 +414,7 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
   obtain ⟨_, hb₀, -⟩ := hu.blk
   have hkL : (L Lo).key m' = (L Lo).key m := (L Lo).key_of_addrs hs.addrs hb₀
   refine hu.congrHist (fun u => by rw [hX' u]; exact ⟨rfl, rfl, rfl⟩) hhS hhE ?_
-    (fun e he hr => ?_) hrest hbk hwS hwE hwV
+    (Conc.ReadShared.prefixStep (b := 0) (n := Lo.io) hu.io hs hio) hrest hbk hwS hwE hwV
     (hu.cinv.other (t := t) (g' := g) (congrArg (·.c) hX) (fun _ => hph)
       (fun _ h => by show g.1.ph = _; rw [hph]; exact h)
       (fun h => by show g.2.ph = .sg; rw [hX]; exact h) hhS hhE hkE hkL (by rw [hs.waiters])
@@ -434,16 +430,6 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
     (fun w hw => by rw [hs.waiters] at hw; rw [hkL, hkE, hkV]; exact hu.q w hw)
   · have : (fun u => (upd G t g u).2) = fun u => (G u).2 := funext hX'
     rw [this]; unfold Shape at *; rw [hs.threads]; exact hu.shape
-  · rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, -⟩
-    · obtain ⟨-, hb, hk, ho, hl, hc⟩ := hn
-      rcases hu.io e₀ he₀ ⟨hb.symm.trans hr.1, by have := hr.2.1; omega,
-        by have := hr.2.2; omega⟩ with ⟨hk', h''⟩ | h''
-      · exact .inl ⟨hk.trans hk', Conc.someLe_mono hs.threads (fun u _ => hs.clock u)
-          (LockWord.someLe_le hc h'')⟩
-      · exact .inr (Conc.allLe_mono hs.threads (fun u _ => hs.clock u)
-          fun u hu => VClock.le_trans hc (h'' u hu))
-    · refine absurd ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩ hnt.empty
-      rw [hr.1]; exact hio _ hr.2.2
   · rw [hP']
     rcases hu.reg j hj with h' | ⟨hlk, h'⟩
     · exact .inl (VClock.le_trans h' (hs.clock 1))
@@ -789,7 +775,8 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
         refine .inr ⟨rfl, hcw t ?_⟩
         have : (G' t).2.c = _ := h1
         rw [this]; rfl
-  refine ⟨?_, fun e he hr => ?_, StructLo.Rest.step (S := Lo.st) ((threeW (Lo := Lo)).box hW3) hu.rest rfl hY fun l _ hw => hcells l hw,
+  refine ⟨?_, hu.io.keep (by rw [hth]) (fun u _ => hclk u) (fun e he hr => ?_),
+      StructLo.Rest.step (S := Lo.st) ((threeW (Lo := Lo)).box hW3) hu.rest rfl hY fun l _ hw => hcells l hw,
     hblk hu.blk, hok3 _ (.inl rfl) hu.ws, hok3 _ (.inr (.inl rfl)) hu.we,
     hok3 _ (.inr (.inr rfl)) hu.wv, hI, ?_, ?_, fun h1 => ?_, ?_, fun h2 => ?_,
     fun q' n h' hq' => ?_, fun h0 => ?_, fun h1 => ?_, fun j hj => ?_, fun h0 => ?_,
@@ -808,9 +795,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · rw [hG u e]
   · -- io
     rcases hfp e he with h' | ⟨hb, ho⟩
-    · rcases hu.io e h' hr with ⟨hk, h''⟩ | h''
-      · exact .inl ⟨hk, Conc.someLe_mono hth (fun u _ => hclk u) h''⟩
-      · exact .inr (Conc.allLe_mono hth (fun u _ => hclk u) h'')
+    · exact h'
     · have := Lo.ok; have : e.off < Lo.io := hr.2.2; omega
   · -- the event's invariant
     refine hu.einv.other (fun u hu => hG u hu) (hph t).2.1 (fun hne => ?_) hV (fun w hw => ?_)
@@ -1099,7 +1084,8 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · exact .inl h'
     · have h1 := (hI.q _ hw hkV.symm).1
       rw [hEt] at h1; exact .inr ⟨rfl, h1⟩
-  refine hu.congrHist (fun u => ⟨(hph u).1, (hph u).2, hsz u⟩) hS hE ?_ (fun e he hr => ?_)
+  refine hu.congrHist (fun u => ⟨(hph u).1, (hph u).2, hsz u⟩) hS hE ?_
+    (hu.io.keep (by rw [hth]) (fun u _ => hclk u) (fun e he hr => ?_))
     (StructLo.Rest.step (S := Lo.st) (fun _ => Lo.wv_box) hu.rest rfl hY fun l _ hw => hcells l hw)
     (hblk hu.blk) (hok3 _ (.inl rfl) hu.ws) (hok3 _ (.inr (.inl rfl)) hu.we)
     (hok3 _ (.inr (.inr rfl)) hu.wv) ?_ hI (fun h1 => ?_) (fun j hj => ?_) (fun h1 => ?_)
@@ -1125,9 +1111,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · rw [hG u e]
   · -- io
     rcases hfp e he with h' | ⟨hb, ho⟩
-    · rcases hu.io e h' hr with ⟨hk, h''⟩ | h''
-      · exact .inl ⟨hk, Conc.someLe_mono hth (fun u _ => hclk u) h''⟩
-      · exact .inr (Conc.allLe_mono hth (fun u _ => hclk u) h'')
+    · exact h'
     · have := Lo.ok; have : e.off < Lo.io := hr.2.2; omega
   · -- the condition's invariant
     refine hu.cinv.other (t := t) rfl (fun hb => ?_)

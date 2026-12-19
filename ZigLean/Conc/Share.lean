@@ -17,7 +17,9 @@ offset `n`). The contract is a predicate on the memory of the existing model
 - **Split.** The region is shared once each access happened before every thread
   (`ReadShared.ofAllLe`). A spawn gives the child a share: its clock is above its spawner's
   (`ReadShared.fork`). A step that does not access the region keeps every share
-  (`ReadShared.keep`).
+  (`ReadShared.keep`), even when recorded accesses narrow (`ReadShared.keepNarrow`).
+  Lock steps outside the region and framed steps over a block prefix use `lockStep` and
+  `prefixStep` respectively.
 - **Join.** A share ends when its thread is joined: the join merges the reader's clock into the
   joiner's. Once every thread's clock is below the clock of `t`, all shares are back, and `t`
   owns the region alone (`ReadShared.reclaim`, `RegionOwned`).
@@ -94,6 +96,44 @@ theorem keep (hs : ReadShared R m) (ht : m'.threads.size = m.threads.size)
   rcases hs e (hfp e he hr) hr with ⟨hk, u, hu, hle⟩ | h
   · exact .inl ⟨hk, u, by omega, VClock.le_trans hle (hcl u hu)⟩
   · exact .inr fun u hu => VClock.le_trans (h u (by omega)) (hcl u (by omega))
+
+/-- A step may shorten or split recorded accesses. It preserves read sharing if each
+remaining access in the region narrows one that was already in the region. -/
+theorem keepNarrow (hs : ReadShared R m) (ht : m'.threads = m.threads)
+    (hcl : ∀ u : Nat, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
+    (hfp : ∀ e ∈ m'.footprint, R e → ∃ e₀ ∈ m.footprint, e.Narrows e₀ ∧ R e₀) :
+    ReadShared R m' := by
+  intro e he hr
+  obtain ⟨e₀, he₀, hn, hr₀⟩ := hfp e he hr
+  have hc := hn.clock
+  rcases hs e₀ he₀ hr₀ with ⟨hk, h'⟩ | h'
+  · exact .inl ⟨hn.2.2.1.trans hk, someLe_mono ht (fun u _ => hcl u)
+      (Full.LockWord.someLe_le hc h')⟩
+  · exact .inr (allLe_mono ht (fun u _ => hcl u) fun u hu => VClock.le_trans hc (h' u hu))
+
+/-- A step framing the bytes of a block prefix preserves its read shares. -/
+theorem prefixStep {b : BlockId} {n : Nat} {hF : Heap}
+    (hs : ReadShared (fun e => e.block = b ∧ 0 < e.len ∧ e.off < n) m)
+    (step : FStepIn hF m m') (bytes : ∀ x, x < n → hF (b, x) ≠ none) :
+    ReadShared (fun e => e.block = b ∧ 0 < e.len ∧ e.off < n) m' := by
+  refine hs.keepNarrow step.threads step.clock ?_
+  intro e he hr
+  rcases step.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, -⟩
+  · refine ⟨e₀, he₀, hn, ?_⟩
+    obtain ⟨-, hb, -, ho, hl, -⟩ := hn
+    exact ⟨hb.symm.trans hr.1, by have := hr.2.1; omega, by have := hr.2.2; omega⟩
+  · refine absurd ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩ hnt.empty
+    rw [hr.1]; exact bytes _ hr.2.2
+
+/-- A lock step only adds accesses at its word. -/
+theorem lockStep {L : Full.LockWord} {t : ThreadId} (hs : ReadShared R m)
+    (step : L.Step t m m') (hoff : ∀ {e : FootprintEntry}, e.off = L.o → ¬ R e) :
+    ReadShared R m' := by
+  refine hs.keep (by rw [step.threads]) (fun u _ => step.clocks u) ?_
+  intro e he hr
+  rcases step.fp e he with h | ⟨-, ho, -⟩
+  · exact h
+  · exact absurd hr (hoff ho)
 
 /-- A spawn: the new thread `m.threads.size`, whose clock is above its spawner `t`'s, holds a
 share too. -/
