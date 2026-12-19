@@ -5847,10 +5847,10 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
       let gn ← sn.mvarId.withContext (closeEntail sn.mvarId sizes)
       return gp ++ gn
   let h0 ← IO.getNumHeartbeats
-  let r ← closeEntail' g sizes
+  let r ← closeEntail' g sizes false
   trace[fsym.prof] "entail {((← IO.getNumHeartbeats) - h0) / 1000}"
   return r
-where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List MVarId) := g.withContext do
+where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : TacticM (List MVarId) := g.withContext do
   let s ← saveState
   let restoreArith ← (← caches).saveArith
   try
@@ -5880,60 +5880,54 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
         return (a.collectMVars {}).result.any (deferred.contains ·)
       -- each state atom pre-assigns one atom of the postcondition (two atoms of one head with
       -- unknown arguments, `fee ?u ⋆ fee ?v`, take two atoms of the state)
-      let mut taken : Array Nat := #[]
+      let mut taken := Array.replicate st.ats.size false
       -- (the most determined atoms first: `apts ?q 0` before `apts ?p ?v`, which would take any
       -- word of the state, whatever the order of its atoms)
       let ranked ← qats.mapM fun a => return (a, ((← instantiateMVars a).collectMVars {}).result.size)
       -- A short pattern can be the least constrained one: R ?xs may match either
       -- list, while P ?xs ?p has just one match once another atom fixes ?p.
-      -- Postpone ambiguous assignments until the forced ones reach a fixed point.
-      -- If none is forced, keep the old stable preference for the first candidate.
+      -- Only on retry, give unique matches one pass before the ambiguous ones.
+      -- Keep the original order first: arithmetic can justify a non-definitional
+      -- alternative to a unique direct match, and pure facts can depend on it.
       let mut pending := (ranked.insertionSort (·.2 < ·.2)).map Prod.fst
-      for _ in [0:pending.size] do
-        let before := taken.size
+      for unique in (if retry then [true, false] else [false]) do
         let mut later := #[]
         for pat in pending do
           if ← skip pat then continue
+          let before ← if unique then some <$> saveState else pure none
           let (a, _) ← abstractMeasures pat
           for i in [0:st.ats.size] do
-            if taken.contains i then continue
+            if taken[i]! then continue
             let s' ← saveState
             unless ← unifyAtom a st.ats[i]! do s'.restore; continue
-            if a.hasExprMVar && i + 1 < st.ats.size then
+            if let some start := before.filter (fun _ => a.hasExprMVar && i + 1 < st.ats.size) then
               let matched ← saveState
               s'.restore
               let mut ambiguous := false
-              for j in [i+1:st.ats.size] do
-                if taken.contains j then continue
+              for j in [i + 1:st.ats.size] do
+                if taken[j]! then continue
                 ambiguous ← unifyAtom a st.ats[j]!
                 s'.restore
                 if ambiguous then break
               if ambiguous then
+                start.restore
                 later := later.push pat
                 break
               matched.restore
-            taken := taken.push i
+            taken := taken.set! i true
             break
         if later.isEmpty then break
         pending := later
-        if taken.size == before then
-          let (a, _) ← abstractMeasures pending[0]!
-          for i in [0:st.ats.size] do
-            if taken.contains i then continue
-            let s' ← saveState
-            if ← unifyAtom a st.ats[i]! then taken := taken.push i; break
-            s'.restore
-          pending := pending.eraseIdx! 0
       for a in qats do
         if ← skip a then continue
         if (← instantiateMVars a).hasExprMVar then
           let (a, _) ← abstractMeasures a
           for i in [0:st.ats.size] do
             let x := st.ats[i]!
-            if taken.contains i || headKey a != headKey x then continue
+            if taken[i]! || headKey a != headKey x then continue
             let s' ← saveState
             if ← matchArgs a x then
-              if (← proveEq x (← instantiateMVars a)).isSome then taken := taken.push i; break
+              if (← proveEq x (← instantiateMVars a)).isSome then taken := taken.set! i true; break
             s'.restore
       -- an atom that waits for the bytes, of a head the state has once: its other arguments
       -- from that atom (a token's labels, which the carved region then takes, `EUpd.relabel`)
@@ -6164,6 +6158,10 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
               found := true; break
           s'.restore
       unless found do
+        if !retry && Qi0.hasExprMVar then
+          s.restore
+          restoreArith
+          return ← closeEntail' g sizes true
         noteWanted a qats
         throwError "fsym: the state has no atom for{indentExpr a}"
     -- atoms left over that a drop lemma forgets (`@[fsym_drop]`: knowledge, claims)

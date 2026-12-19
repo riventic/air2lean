@@ -421,10 +421,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `Q`'s existentials become metavariables, assigned by unification; regions are matched exactly,
   or carved out of a state region (split at the start with `Q`'s alignment and at the end by a
   size fact), joining adjacent regions where needed (a region that a part of `Q` has claimed is
-  not joined again). When several state atoms can supply an existential witness, the planner
-  first takes unique matches and retries the ambiguous ones with the new assignments. If no
-  match is forced, it takes the first candidate in stable order. This bounded search can still
-  miss a solution that needs backtracking. The kernel checks the resulting entailment.
+  not joined again). When the final match lacks an atom for an existential goal, the planner
+  restores the original assignments and retries once. On that retry it defers ambiguous
+  matches until unique matches have had a chance to constrain their witnesses. This bounded
+  search can still miss a solution that needs backtracking. The kernel checks the entailment.
   **Planning order**: the unknown bytes of a
   region of `Q` with a size fact are assigned by the region planner from the state's current
   bytes, so an atom of `Q` that mentions them (the token `I.tok p bs.size …` of a grant whose bytes

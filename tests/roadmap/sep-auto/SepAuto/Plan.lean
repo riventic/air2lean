@@ -16,6 +16,14 @@ open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
 
 set_option linter.unusedVariables false
 
+/-- Keep a successful choice even when a different edge matches definitionally.
+The first token fixes the witness used by the pure fact. -/
+example (tok : Nat → FAssn) (edge : Nat → Nat → FAssn) (x y a : Nat) :
+    EUpd (tok x ⋆ tok y ⋆ edge y a ⋆ edge x (0 + a))
+      (FAssn.ex fun n : Nat => FAssn.ex fun m : Nat =>
+        tok n ⋆ tok m ⋆ edge n a ⋆ edge m (0 + a) ⋆ ⟪n = x⟫) := by
+  fsym_entail
+
 /-- The first token alone would bind the wrong witness. The key fixes the
 address, the edge fixes the witness, and each token can be spent only once. -/
 example (key tok : Nat → FAssn) (edge : Nat → Nat → FAssn) (x y a b : Nat) :
