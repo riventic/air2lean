@@ -4,10 +4,12 @@ The patched compiler writes one file per function. Safe short names use `$ZIG_AI
 
 The patched compiler is not purely an exporter. It is also a trusted, minimal Sema hook
 (`zig-patch/<version>/hook.patch`): with runtime safety off, `zirForLen` inserts the `for`
-operand length check that Sema otherwise emits only with safety on, as `if (!ok) unreachable`
-(`unchecked_ib`, [illegal-behavior.md](illegal-behavior.md) row 27). Its failure is illegal
-behaviour already, so the hook only refines the stock program, and the AIR is identical to the
-stock compiler's except for that inserted check. Evidence: the committed goldens of all four
+operand length check, `zirMemcpy` the `@memcpy`/`@memmove` length check and `analyzeSlice` the
+checks of a slicing with a comptime-known length that Sema otherwise emits only with safety on,
+as `if (!ok) unreachable` (`unchecked_ib`, [illegal-behavior.md](illegal-behavior.md) rows 27,
+25, 5, 24 and 15). Their failure is illegal behaviour
+already, so the hook only refines the stock program, and the AIR is identical to the stock
+compiler's except for those inserted checks. Evidence: the committed goldens of all four
 versions compare equal to fresh patched exports (`scripts/check.sh`), and the nine committed loop
 fixtures outside the goldens (`tests/roadmap/env-boundaries/air/0.15.2/{fs.File.readAll,fs.File.writeAll,posix.read,posix.write}`,
 `env-boundaries/air/0.16.0/posix.read`, `idle-loops/air/progress.idle`,
@@ -37,6 +39,8 @@ additive `unchecked_ib`, `src` and `dbg_stmt` `column` fields.
     "error_set_bits": 16,
     "error_layout": "type-table",
     "error_tracing": false,
+    "link_libc": false,
+    "link_mode": "static",
     "export_stage": "analyzed-air"
   },
   "name": "basic.scale",
@@ -61,7 +65,7 @@ additive `unchecked_ib`, `src` and `dbg_stmt` `column` fields.
 | `module` | the function's module (§Identity): `root` for the main module, `std` for the standard library, else the module's name. Additive (no schema change); older exports omit it. |
 | `src` | Additive source provenance (no schema change): `file` (the declaring file, relative to its module's root directory), `module` (the module name as the compiler spells it, e.g. `root` or `std`; not the §Identity key) and `decl_line` (1-based line of the function's declaration). Older exports omit it. Read only by check-only diagnostics to locate findings; translation never reads it, and `scripts/normalize-air.py` drops it from golden comparisons. |
 | `instance_key` | a generic instance only (`name` is `<generic>__anon_<n>`): its content-addressed key, 64 hex digits (§Instances). Additive; older exports omit it, and so does an instance whose comptime arguments have no stable identity. |
-| `unchecked_ib` | Additive compiler fact (no schema change): the illegal behaviours that the patched Sema (`zig-patch/<version>/hook.patch`) lowers to `if (!ok) unreachable` where safety is off, so that the AIR carries them. Only `"for_len"`: the operands of a multi-operand `for` must have equal lengths ([illegal-behavior.md](illegal-behavior.md) row 27); the exporter writes it when its Sema declares `air_json_unchecked_ib`. The translator rejects a function with a `loop` in an export without `for_len` (any loop may hide an unchecked length). Golden comparisons keep it: the committed goldens carry it, as the patched compilers export it. |
+| `unchecked_ib` | Additive compiler fact (no schema change): the illegal behaviours that the patched Sema (`zig-patch/<version>/hook.patch`) lowers to `if (!ok) unreachable` where safety is off, so that the AIR carries them. `"for_len"`: the operands of a multi-operand `for` must have equal lengths ([illegal-behavior.md](illegal-behavior.md) row 27). `"copy_len"`: the two lengths of a `@memcpy`/`@memmove` must be equal (row 25; with one comptime-known length the AIR holds no other). `"slice_end"`, `"slice_sentinel"`, `"slice_nonnull"`: a slicing with a comptime-known length, a pointer cast to `*[N]T` with no `slice` instruction, must end within the operand, find its sentinel and not slice a null C pointer (rows 5, 24, 15). The exporter writes the list its Sema declares (`air_json_unchecked_ib`). The translator rejects a function with a `loop` in an export without `for_len`, one with a `memcpy` or `memmove` in an export without `copy_len`, and one with a pointer cast to an array pointer in an export without each slice fact (any of them may hide the unchecked case; `Check.checkUncheckedIbFacts`). Golden comparisons keep it: the committed goldens carry it, as the patched compilers export it. |
 | `params` | type ID of each runtime parameter, in order |
 | `noalias` | the indices into `params` of the `noalias` parameters (Sema's `noalias_bits`: only the first 32 parameters can be `noalias`), in increasing order; `[]` for none. Required in schema 12; legacy schemas have none. The translator checks every call of such a function ([illegal-behavior.md](illegal-behavior.md#noalias-parameters)). `scripts/normalize-air.py` treats `[]` like an absent field, so older goldens compare equal |
 | `ret` | type ID of the return type |
@@ -93,15 +97,16 @@ contract in prose.
 | Object | Required keys | Optional keys |
 |---|---|---|
 | file | `schema`, `zig_version`, `target_endian`, `profile`, `name`, `params`, `noalias`, `ret`, `body`, `types` | `globals`, `module`¹, `src`, `instance_key`, `export`, `externs`, `unchecked_ib`, `err_trace` or `err_trace_unresolved: true` (§Error return trace) |
-| `profile` | all fields of the example above ([profiles](profiles.md)) | — |
+| `profile` | All [profile fields](profiles.md) shown above except the two linkage fields | Older exports may omit `link_libc` or `link_mode`. The checker requires both for opaque math calls. |
 | every type | `k` | `abi_size`, `abi_align` |
 | `int` / `float` | `signed`, `bits` / `bits` | — |
 | `ptr` | `size` (`one`, `many`, `slice`, `c`), `const`, `child`, `volatile`, `allowzero`, `address_space`, `sentinel`, `host_size` | `ptr_align`, `sentinel_byte`, `bit_offset`, `vector_index` |
-| `array` / `vector` | `len`, `child` (+ `sentinel` for `array`) | — |
+| `array` / `vector` | `len`, `child` (+ `sentinel` for `array`) | `sentinel_value` (`array`) |
 | `optional` / `error_union` | `child` / `error`, `payload` | — |
 | `error_set` | — | `errors`, `any: true`, `inferred: true` |
 | `struct` / `union` | `name`, `layout` (`auto`, `extern`, `packed`) | `module`¹, `no_fields: true`, `fields`; `union`: `tag`, `safety_tag` |
 | `tuple` / `enum` | `fields` / `name`, `tag`, `exhaustive`, `fields` | `enum`: `module`¹ |
+| `opaque` | `name` | `module`¹ |
 | `other` | `name` | — |
 | struct or tuple field | `ty` | `name`, `offset`, `comptime: true` |
 | union / enum field | `name`, `ty` / `name`, `value` | — |
@@ -143,12 +148,16 @@ Schemas 1–11 predate the table and keep the historical reader (absent flags de
 exports: `scripts/normalize-air.py` treats `"address_space": "generic"` like an absent field.
 
 **Build-mode admission.** Only the build mode and backend pairs that
-[build-modes.md](build-modes.md) qualifies (`ReleaseSafe` with `stage2_llvm`) are translated
+[build-modes.md](build-modes.md) qualifies (`ReleaseSafe` with `stage2_llvm`; `ReleaseSafe`
+with `stage2_x86_64` at the versions and target of its native records,
+`BuildProfile.qualifiedBuilds`) are translated
 by default. Any other profile needs `--allow-unqualified-build-mode`; the generated header's
 `-- air2lean-profile:` record then carries `"admission": "unqualified-build-mode"`, which the
 check reports and proof receipts copy with the rest of the header. `--assume-no-libc`
 ([floats.md](floats.md#targets)) is recorded the same way (`"no-libc"`; both opt-ins:
-`"unqualified-build-mode,no-libc"`).
+`"unqualified-build-mode,no-libc"`), and so is `--assume-asm-cpu-features <f,...>`
+([volatile-effects.md](volatile-effects.md#cpu-features)): `"asm-cpu-features"`, with the
+admitted features in a second field, `"asm_cpu_features": ["lzcnt", "popcnt"]`.
 
 ## Type
 
@@ -159,8 +168,8 @@ Every type is an object with `"k"`. Child types are type IDs (integers), never n
 | `int` | `signed: bool`, `bits: int` |
 | `float` | `bits: int` (16, 32, 64, 80, 128; `c_longdouble` resolves to the target's width) |
 | `bool`, `void`, `noreturn` | — |
-| `ptr` | `size: "one"\|"many"\|"slice"\|"c"`, `const: bool`, `child: id`, `ptr_align: int` (the `align(N)` of the pointer type: explicit, or the child's ABI alignment; missing if the child has no layout yet), `volatile: bool`, `allowzero: bool`, `address_space: string` (the `std.builtin.AddressSpace` tag; the translator accepts only `generic`), `sentinel: bool`, optional `sentinel_byte: decimal string` (0.16.0 and later exports only: exact comptime sentinel for a u8 pointer; required by the byte allocSentinel model), `host_size: int` (a bit-pointer `&packed.field`: the host integer's size in bytes; else 0) (schema 5), `bit_offset: int` (a bit-pointer only: its field's first bit in the host integer) (schema 11), `vector_index: null\|int\|"runtime"` (present when `host_size` is nonzero or the pointer is a vector lane pointer: `null` for a packed field pointer, else the lane index of `&v[i]` into a vector, whose `host_size` is the lane count, not bytes (0.17.1 for every lane, earlier versions only for a lane that is not a power-of-two number of whole bytes; `Canon.lean` turns 0.17.1's whole-byte lanes back into 0.16.0's element pointers); `"runtime"` on 0.14.1/0.15.2 only. The translator models a comptime lane pointer into an integer or `bool` vector of an LLVM-backend x86_64/aarch64 profile as a bit-pointer into the vector's integer (`host_size` becomes `⌈n * w / 8⌉` bytes, `bit_offset` `i * w`, `docs/vector-proofs.md` §Lane pointers) and rejects every other lane pointer. An export without the field cannot tell the two apart, so the translator accepts a bit-pointer without it only as the result of a `struct_field_ptr` of a packed struct or union, never as a parameter, constant, load result or other value) |
-| `array` | `len: int`, `child: id`, `sentinel: bool` (`[N:s]T`; schema 6) |
+| `ptr` | `size: "one"\|"many"\|"slice"\|"c"`, `const: bool`, `child: id`, `ptr_align: int` (the `align(N)` of the pointer type: explicit, or the child's ABI alignment; missing if the child has no layout yet), `volatile: bool`, `allowzero: bool`, `address_space: string` (the `std.builtin.AddressSpace` tag; the translator accepts only `generic`), `sentinel: bool`, optional `sentinel_byte: decimal string` (0.16.0 and later exports only: exact comptime sentinel for a pointer to an 8-bit integer, as its two's-complement byte; required by the byte allocSentinel model and the C-ABI conversion of a sentinel), `host_size: int` (a bit-pointer `&packed.field`: the host integer's size in bytes; else 0) (schema 5), `bit_offset: int` (a bit-pointer only: its field's first bit in the host integer) (schema 11), `vector_index: null\|int\|"runtime"` (present when `host_size` is nonzero or the pointer is a vector lane pointer: `null` for a packed field pointer, else the lane index of `&v[i]` into a vector, whose `host_size` is the lane count, not bytes (0.17.1 for every lane, earlier versions only for a lane that is not a power-of-two number of whole bytes; `Canon.lean` turns 0.17.1's whole-byte lanes back into 0.16.0's element pointers); `"runtime"` on 0.14.1/0.15.2 only. The translator models a comptime lane pointer into an integer or `bool` vector of an LLVM-backend x86_64/aarch64 profile as a bit-pointer into the vector's integer (`host_size` becomes `⌈n * w / 8⌉` bytes, `bit_offset` `i * w`, `docs/vector-proofs.md` §Lane pointers) and rejects every other lane pointer. An export without the field cannot tell the two apart, so the translator accepts a bit-pointer without it only as the result of a `struct_field_ptr` of a packed struct or union, never as a parameter, constant, load result or other value) |
+| `array` | `len: int`, `child: id`, `sentinel: bool` (`[N:s]T`; schema 6), optional `sentinel_value: Ref` (the constant `s`, of type `child`: the item after the `len` items in memory, which `aggregate_init` and an array `splat` do not pass; written for an integer, float, `bool`, enum, error-set or `null` sentinel, never for a pointer one, whose constant could need a `globals` entry; older exports lack it, and the translator then rejects an `aggregate_init` or `splat` of the array) |
 | `vector` | `len: int`, `child: id` (`@Vector(len, child)`; schema 9). The checked subset permits integer, float and bool lanes. Pointer vectors and nonidentity vector bitcasts are rejected. |
 | `optional` | `child: id` |
 | `error_union` | `error: id` (the error set type), `payload: id` |
@@ -170,7 +179,8 @@ Every type is an object with `"k"`. Child types are type IDs (integers), never n
 | `enum` | `name: string`, `module: string`, `tag: id` (the integer tag type), `exhaustive: bool` (`false` for `enum(T) { …, _ }`), `fields: [{name, value: string}]` (the tag value in decimal) |
 | `union` | `name: string`, `module: string`, `layout: "auto"\|"extern"\|"packed"`, `tag: id` (the tag enum; missing for a union without a tag), `safety_tag: id` (the hidden tag enum of a bare union in a safe build; schema 11), `fields: [{name, ty: id}]` in the order of the tag enum's fields |
 | `struct`, `union` without known fields | `name`, `layout`, `no_fields: true` in place of the fields (schema 7). 0.16.0 knows the fields of a container only when its layout is wanted. The 0.16.0 exporter resolves the layout of each struct, union and enum type it writes (`Compat.ensureLayout`), so a container that a function has only behind a pointer (`heap.ArenaAllocator.Node`, `mem.Allocator.VTable`) has its fields too; `no_fields` remains only if that resolution is impossible at that point (the layout is already under analysis). Older 0.16.0 exports have it for such containers. The reader makes it `other`. |
-| `other` | `name: string` (printed type; not in the subset). A function type (`fn (u32) u32`) is `other`; a pointer to it is a function pointer (M20). `anyopaque` is `other`; a pointer to it is a value only (Zig cannot load through it), so it is in the subset. |
+| `opaque` | `name: string`, `module: string`: a declared `opaque {}` type, an identity like a struct's. It has no size, alignment or values, so the entry has no layout facts. A single-item pointer to it (`*T`, `?*T`) is a value only (Zig cannot load or store through it) and is in the subset, under the rules of `*anyopaque` ([opaque pointers](../tests/roadmap/opaque-pointers/README.md)); the type by value and a many-item, slice or C pointer to it are rejected. An opaque type whose `module` is `std` is rejected in every use, also behind a single-item pointer ([std models](std-models.md#opaque-std-handles)). Its pointers have `ptr_align` 1. Written by the exporters of all four Zig versions since this kind exists; an older export writes such a type as `other`, which stays rejected. In a golden comparison, `scripts/normalize-air.py` treats the entry like the `other` entry of a golden that predates the kind and drops the `ptr_align` 1 of a pointer to it (a std opaque type that is only in the type table, e.g. macOS's `c.pthread_t__opaque_N`). |
+| `other` | `name: string` (printed type; not in the subset). A function type (`fn (u32) u32`) is `other`; a pointer to it is a function pointer (M20). `anyopaque` (the primitive opaque type, no declaration and no module) is `other` with exactly this name; the reader makes it the same opaque type as an `opaque` entry (which may not have this name), and a pointer to it is a value only (Zig cannot load through it), so it is in the subset. |
 
 Schema 5: a type that can be in memory (`int`, `bool`, `void`, `float`, `ptr`, `array`, `vector`, `optional`, `error_union`, `error_set`, `struct`, `enum`, `union`) also has `abi_size: int` and `abi_align: int`, in bytes, if its layout is known when the file is written. A vector's ABI size and alignment round up to a power of 2 (`n * @sizeOf(child)`, then `ceilPow2`); no special-casing in the exporter, which reads `ty.abiSize`/`ty.abiAlignment` for every in-memory type the same way. 0.16.0 resolves a container layout only when some code needs it (`want_layout`); 0.14.1 and 0.15.2 keep a status per container type (`Compat.hasLayout`). A type that a function body loads, stores or takes a field pointer of always has its layout.
 
@@ -262,9 +272,9 @@ One of:
 | Shape | Meaning |
 |---|---|
 | `{"inst": 7}` | result of instruction 7 |
-| `{"ty": 3, "val": "42"}` | constant, printed by Zig (`fmtValue`): integers in decimal, `true`/`false`, `void`. |
+| `{"ty": 3, "val": "42"}` | constant, printed by Zig (`fmtValue`): integers in decimal, `true`/`false`, `void`. A packed struct constant is its backing integer in decimal (or, before 0.16, `.{ .f = v, … }`). A packed union constant from Zig 0.16 on is printed from its backing integer: `@bitCast(@as(T, k))` with `T` the backing `uW` or `iW`, or (0.17, an explicit backing integer `packed union(T)`) `@fromBackingInt(k)`; the translator takes the `W` bits of `k` (`parsePackedUnionLit`). |
 | `{"ty": 3, "fbits": "0x40490fdb"}` | float constant. `fbits`: the value `@bitCast` to an unsigned int of the same width, lowercase hex, zero-padded to `width/4` digits (`f80`: 20 digits). Read from the `InternPool` storage, not `fmtValue`. |
-| `{"ty": 3, "undef": true}` | `undefined` |
+| `{"ty": 3, "undef": true}` | `undefined`. Zig 0.15.2–0.17.1 write a zero-bit field or item of a constant (`u0`, `void`, `enum(u0)`, `[n]u0`) this way. Such a type has one value and no bits, so inside `elems` the translator reads it as that value (`zeroBitVal?`), not as an undefined part. |
 | `{"ty": 9, "func": "basic.tardiness", "module": "root", "noreturn": false}` | function and its module (§Identity). `noreturn: true` when the return type is `noreturn` (panic handlers). A generic instance also has its `instance_key` (§Instances). A generic instance with a function as a comptime argument (`Thread.spawn`'s) also has `comptime_fn` and `comptime_fn_module`: that function and its module, and `comptime_fn_instance_key` if it is a keyed instance. |
 | `{"ty": 9, "extern": "memset", "noreturn": false}` | extern function (`extern fn`, `@extern`, a function translate-c declares or demotes): its linker symbol; the file's `externs` table holds its declaration (§Extern calls). Before this form the exporter wrote `{"ty", "val": "(extern 'memset')"}`, which the translator rejected (`AIR_DECODE`). An extern that is not a function keeps the `val` form. |
 | `{"ty": 1, "err": "NotDigit"}` | error value, or an error union constant in the error state. `ty`'s `k` (`error_set` vs `error_union`) disambiguates. |
@@ -310,12 +320,25 @@ function name has. Before the whole-program checks it binds each extern call
    (`docs/external-models.md` §Extern functions), when the AIR set does not define the symbol
    (that combination is rejected). The call stays a model call. A registry entry
    for the Zig declaration's name does not bind the extern call.
-2. **Translated definition.** Else the one function of the AIR set whose `export.name` is the
-   symbol, with the declared `cc`. The call becomes a direct call of that definition, and its
-   argument and result types are checked against the definition's parameters and return type
-   like any direct call's. This is the static linker's rule for a program linked as one image
-   with that strong definition (for example musl translated through the same route). A call
-   to a symbol that several functions of the AIR set export is rejected.
+2. **Translated definition.** Else the one function of the program that defines the symbol,
+   with the declared `cc`. The definitions of a symbol are the `export` of each function's own
+   file (an `export fn`) and the records of the compilation's [export table](#export-table)
+   (the symbols that `@export` defines, and those of functions without AIR in the set). The
+   call becomes a direct call of that definition. A declared parameter or result type that is
+   the definition's (exact modeled type and layout) passes the value unchanged. A pointer type
+   that agrees with the definition's only at the C ABI (`[*c]const u8` for a
+   `[*:0]const c_char` parameter, `?*anyopaque` for a `?[*]align(16) u8`) is converted at the
+   call (`Func.abiCalls`; [c-frontend.md](c-frontend.md#the-c-abi-conversion)): a value the
+   target type does not admit (null, misaligned, without its sentinel) is `.illegal`. Any
+   other difference is not bound: `CALLEE_EXTERN_UNBOUND`, naming the symbol, the definition,
+   the first differing position and why the conversion does not cover it. Binding a strong definition
+   is the static linker's rule for a program linked as one image (EXT-03). A **weak**
+   definition (`.linkage = .weak`: every symbol of Zig's `lib/c.zig` and `compiler_rt`) binds
+   only with `--assume-weak-exports`, which states that the image links no other definition
+   of the symbol ([EXT-07](premises.md#ext-07)); the generated header records the admission
+   `weak-exports`. Rejected, with or without the flag: a symbol with several definitions in
+   the program, weak or strong (`CALLEE_AMBIGUOUS`); a symbol the compilation defines as
+   something other than a function; a definition whose function has no AIR in the set.
 3. Otherwise the program is rejected with `CALLEE_EXTERN_UNBOUND`, naming the symbol (and its
    library). A variadic extern (`varargs: true`) and a call to a `noreturn` extern are
    outside the subset. Each call's argument count and result type must be the entry's.
@@ -358,7 +381,12 @@ function). The patched compiler writes it once, after analysis (`Compilation.upd
 `zig-patch/<version>/hook.patch`), if an exported function converts between errors and integers:
 an `int_from_error`/`error_from_int` (0.17.1), a `bitcast` between an error set and an integer
 (earlier versions), the `@errorFromInt` bound check `cmp_lt_errors_len`/`cmp_lte_errors_len`
-(whose operand the exporter writes as `args`), or a 0.14.1 `error_name`.
+(whose operand the exporter writes as `args`), or a 0.14.1 `error_name`. A `bitcast` whose operand
+or result is an array holding error storage in its items (an error set or error union item, at any
+depth through arrays, optional payloads, the fields of tuples and structs and the payloads of
+tagged unions, not `extern` or `packed` unions; 0.14.1 and 0.15.2 accept `[2]E` ↔ `u32`) is such a
+conversion too: its bytes are the codes (L07, `docs/aggregate-casts.md`). The trigger is additive:
+no field changes, so the schema stays 12.
 
 | Field | Meaning |
 |---|---|
@@ -373,10 +401,46 @@ this is the numbering of the compiled program and its error count is the bound t
 AIR files, requires its version and width to be the files', and translates the casts over it
 (L10, `docs/profiles.md` §Error-code width); without it every integer/error cast is rejected. The
 numbering is per compilation: a fixture exports the compilation of its native probe
-(`tests/roadmap/lang-long-tail/error_ints.export`).
+(`tests/roadmap/lang-long-tail/exports.json`, entry `air/error_ints/{version}`).
 
 `vector_store_elem` (0.14.1, 0.15.2): `args` are the vector pointer, the runtime lane index and
 the lane value (`v[i] = x`; 0.16.0 rejects a runtime vector index in Sema).
+
+## Export table
+
+`export-table.air2lean`, beside the function files (not a `.json` name: it describes no
+function). Zig 0.17.1 only. A function's own file carries the symbol of an `export fn`
+(`export`); a symbol that the `@export` builtin defines (another name for a function, a weak
+definition) is known only when analysis has ended. The patched compiler then writes this table
+(`dumpExportTable`, from the hook of the error table) if the compilation has such a symbol,
+and removes a table that an earlier compilation left otherwise. A table lists every export of
+the compilation that the linker sees (those of the analysis units still referenced, as
+`Zcu.PerThread.processExports` selects them), the `export fn` ones too, whatever
+`ZIG_AIR_JSON_FILTER` selects: a reader that finds it knows every definition of a symbol in the
+compilation.
+
+```json
+{"schema": 12, "zig_version": "0.17.1", "exports": [
+  {"name": "strcmp", "linkage": "weak", "visibility": "hidden",
+   "function": {"module": "zigc", "name": "c.string.strcmp", "cc": "x86_64_sysv"}}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | the linker symbol |
+| `linkage` | `strong` or `weak` (`std.lang.GlobalLinkage`) |
+| `visibility` | `default`, `hidden` or `protected`; not used by the translator |
+| `function` | the exported function's identity (`module`, `name`: those of its own file) and calling convention; `null` for an exported variable or constant and for an `@export` of an extern declaration |
+
+The translator reads the table beside the AIR files, renumbers the function of each record
+with the functions themselves (a function of a type without a name is
+`<...>__struct_<n>.<fn>` with the compiler's number in both; `Anon.renumberAllWithTable`; the
+linker symbol is never renamed, and a record of a function outside the AIR set gets a number
+that no function of the set has), requires its Zig version to be the
+files', and binds extern calls by it ([Extern calls](#extern-calls), rule 2). An older compiler
+writes no table: an extern call to a symbol that only `@export` defines stays unbound there
+(`CALLEE_EXTERN_UNBOUND`). The table is per compilation, like the error table: the AIR files
+of two compilations in one directory have the table of the last one only.
 
 ## Identity
 
@@ -387,7 +451,7 @@ type or a global (tests/roadmap/module-identity). The identity is the pair (modu
 
 **Module.** The exporter writes the module next to every identity: the function's top-level
 `module`, a function reference's `module` and `comptime_fn_module`, and the `module` of a
-struct, enum or union type and of a named global. It is `root` for the compilation's main
+struct, enum, union or opaque type and of a named global. It is `root` for the compilation's main
 module and `std` for the standard library, whatever the compiler calls them (0.16.0 names the
 main module of `zig build-obj x.zig` `x`), and the module's `fully_qualified_name` otherwise
 (the `-M<name>` of `zig build-obj`, the import name of `zig build`). The fields are additive:
@@ -396,7 +460,7 @@ older exports omit them, and `scripts/normalize-air.py` drops them from golden c
 
 **Fail closed in the exporter.** One compilation never writes two different declarations under
 one identity (`zig-patch/air-json/identity.zig`). The first declaration that writes an identity
-claims it: a module name, an output file, a (module, name) of a struct, enum or union, or of a
+claims it: a module name, an output file, a (module, name) of a struct, enum, union or opaque type, or of a
 named global. If a different declaration writes it later, the exporter reports
 `two different declarations export the <kind> identity '<name>'` and the compiler exits with
 status 1. Re-analysis of the same declaration may write its identity again. A function of the

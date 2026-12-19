@@ -132,7 +132,8 @@ def main():
                             ("resCodePtr", "(⟨some 0, 20⟩ : Zig.Ptr)")]:
         assert f"def {function}  : Zig.MemM" in text and f"pure (.ret {value})" in text, function
     assert "Zig.load (BitVec 8) 1 (⟨some 0, 24⟩ : Zig.Ptr)" in text
-    assert text.count("Zig.Mem.ofGlobals σ [") == 1 and "-- 1:" not in text, "a block was invented"
+    assert text.count("abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [") == 1 \
+        and "-- 1:" not in text, "a block was invented"
     checks += 1
 
     # Unbacked: `@ptrFromInt(0x1000)` as a direct pointer, nested in a constant slice, and as
@@ -233,11 +234,11 @@ def main():
         checks += 1
     assert '"backend":"unverified"' in text_ok
 
-    # Fresh exports (patched 0.16.0, 0.15.2 and 0.14.1 compilers, stage2_x86_64 x86_64-linux-musl
+    # Fresh exports (all supported compilers, stage2_x86_64 x86_64-linux-musl
     # baseline ReleaseSafe; README §Fresh export). Each returned constant has the hand-written
     # global, offset and payload marker, and its generated definition is identical. Sema's
     # ReleaseSafe safety checks in the runtime projections and its folded read are the recorded
-    # differences. The three versions translate to the same program but for the profile header.
+    # differences. All versions translate to the same program but for the profile header.
     hand = fixtures()
     # exports.json/exports.lock.json pin both export kinds (scripts/fixture-exports.py).
     subprocess.run([sys.executable, "-B", str(HERE.parents[2] / "scripts/fixture-exports.py"), "check",
@@ -249,15 +250,20 @@ def main():
         for name, document in fresh.items():
             assert document["zig_version"] == version and document["profile"]["zig_version"] == version
             assert document["profile"]["backend"] == "stage2_x86_64", (version, name)
+            assert document["profile"]["link_libc"] is False, (version, name)
+            assert document["profile"]["link_mode"] == "static", (version, name)
         for name in CONSTANTS:
             key = f"const_bases.{name}.json"
             mine = list(pointers(hand[key]["body"]))
             theirs = list(pointers(fresh[key]["body"]))
             assert theirs and theirs[-1] == mine[-1], (version, name, theirs, mine)
             assert fresh[key]["globals"][0]["name"] == "const_bases.table", (version, name)
-            ignored = ("zig_version", "target_triple")
-            assert {k: v for k, v in fresh[key]["profile"].items() if k not in ignored} == \
-                {k: v for k, v in hand[key]["profile"].items() if k not in ignored}, (version, name)
+            # The hand-written profile predates linkage fields. Compare every
+            # other field and require the fresh export's exact linkage above.
+            profile = fresh[key]["profile"]
+            expected = dict(hand[key]["profile"], zig_version=version, target_triple=profile["target_triple"],
+                            link_libc=False, link_mode="static")
+            assert profile == expected, (version, name)
         texts[version] = accept(binary, fresh)
         for name in CONSTANTS:
             assert definition(texts[version], name) == definition(text, name), (version, name)

@@ -185,19 +185,25 @@ inductive FmaRt where
 /-- `@mulAdd` in `compiler-rt` mode on a target, with the translation's `fma.zig`: x86_64 calls
 compiler_rt for every format (group B, `Zig.Float.fmaRtChk`/`fmaRt017Chk`); aarch64 has a fused
 instruction for `f16`/`f32`/`f64` and calls compiler_rt for `f80`/`f128`
-(`Zig.Float.fmaRtFused`/`fmaRt017Fused`). Without `fullfp16` an `f16` `@mulAdd` is an `f32`
-`fmadd` rounded back, x86_64's `f16` rule. -/
+(`Zig.Float.fmaRtFused`/`fmaRt017Fused`). Without `fullfp16` (and on x86_64) an `f16` `@mulAdd`
+is done in a wider format and rounded back: up to 0.16.0 in `f32` (`Float.fmaRt`'s `f16` rule),
+from 0.17.1 in `f64` on the extended operands (the translator's `F16MulAdd.viaF64`). The version
+of the `fma.zig` stands for that of the compiler. -/
 def FloatTarget.fmaRt {fmt : Zig.FloatFmt} : FloatTarget → FmaRt →
     Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.Result (Zig.Float fmt)
   | .x86_64, .legacy, a, b, c => Zig.Float.fmaRtChk a b c
-  | .x86_64, .v017, a, b, c => Zig.Float.fmaRt017Chk a b c
+  | .x86_64, .v017, a, b, c => match fmt with
+    | .f16 => Zig.Float.conv .f16 <$> Zig.Float.fmaRt017Chk (Zig.Float.conv .f64 a)
+        (Zig.Float.conv .f64 b) (Zig.Float.conv .f64 c)
+    | _ => Zig.Float.fmaRt017Chk a b c
   | .aarch64, .legacy, a, b, c => pure (Zig.Float.fmaRtFused a b c)
   | .aarch64, .v017, a, b, c => pure (Zig.Float.fmaRt017Fused a b c)
   | .aarch64Generic, .legacy, a, b, c => match fmt with
     | .f16 => Zig.Float.fmaRtChk a b c
     | _ => pure (Zig.Float.fmaRtFused a b c)
   | .aarch64Generic, .v017, a, b, c => match fmt with
-    | .f16 => Zig.Float.fmaRt017Chk a b c
+    | .f16 => pure (Zig.Float.conv .f16 (Zig.Float.fmaRt017Fused (Zig.Float.conv .f64 a)
+        (Zig.Float.conv .f64 b) (Zig.Float.conv .f64 c)))
     | _ => pure (Zig.Float.fmaRt017Fused a b c)
 
 /-- The target of the translation in `Gen.lean`: an alternative elaborates only when `op80`'s
@@ -282,7 +288,7 @@ def fmaProfile : FmaRt := by
 model of every Zig version and target, on `f80` of x86_64 (aarch64: `opSpec80A64`). The
 targets differ only in `@mulAdd` (`FloatTarget.fmaRt`), which also depends on the `fma.zig` of
 the Zig version (`FmaRt`). -/
-def opSpec {fmt : Zig.FloatFmt} (t : FloatTarget) (fr : FmaRt) (sel : BitVec 8)
+def opSpec {fmt : Zig.FloatFmt} (t : FloatTarget) (L : Zig.LibmImpl) (fr : FmaRt) (sel : BitVec 8)
     (a b c : Zig.Float fmt) : Zig.Result (Zig.Float fmt) :=
   match sel.toNat with
   | 0 => pure (Zig.Float.add a b)
@@ -303,18 +309,20 @@ def opSpec {fmt : Zig.FloatFmt} (t : FloatTarget) (fr : FmaRt) (sel : BitVec 8)
   | 15 => pure (Zig.Float.neg a)
   | 16 => Zig.Float.minChk a b
   | 17 => Zig.Float.maxChk a b
-  | 18 => pure (Zig.Float.libm .sin a)
-  | 19 => pure (Zig.Float.libm .cos a)
-  | 20 => pure (Zig.Float.libm .tan a)
-  | 21 => pure (Zig.Float.libm .exp a)
-  | 22 => pure (Zig.Float.libm .exp2 a)
-  | 23 => pure (Zig.Float.libm .log a)
-  | 24 => pure (Zig.Float.libm .log2 a)
-  | 25 => pure (Zig.Float.libm .log10 a)
+  -- The profile's own transcendental functions (`L`, the translation's `libmImpl`; MTH-02).
+  | 18 => pure (Zig.Float.libm L .sin a)
+  | 19 => pure (Zig.Float.libm L .cos a)
+  | 20 => pure (Zig.Float.libm L .tan a)
+  | 21 => pure (Zig.Float.libm L .exp a)
+  | 22 => pure (Zig.Float.libm L .exp2 a)
+  | 23 => pure (Zig.Float.libm L .log a)
+  | 24 => pure (Zig.Float.libm L .log2 a)
+  | 25 => pure (Zig.Float.libm L .log10 a)
   | _ => pure a
 
-theorem opSpec_other {fmt : Zig.FloatFmt} (t : FloatTarget) (fr : FmaRt) {sel : BitVec 8}
-    (h : 26 ≤ sel.toNat) (a b c : Zig.Float fmt) : opSpec t fr sel a b c = pure a := by
+theorem opSpec_other {fmt : Zig.FloatFmt} (t : FloatTarget) (L : Zig.LibmImpl) (fr : FmaRt)
+    {sel : BitVec 8} (h : 26 ≤ sel.toNat) (a b c : Zig.Float fmt) :
+    opSpec t L fr sel a b c = pure a := by
   unfold opSpec
   split <;> first | omega | rfl
 
@@ -324,23 +332,23 @@ theorem sel_lt {sel : BitVec 8} (h : ¬26 ≤ sel.toNat) :
   ⟨sel.toNat, by omega, by simp⟩
 
 theorem op16_spec (sel : BitVec 8) (a b c : Zig.Float .f16) :
-    op16 sel a b c = opSpec floatopsTarget fmaProfile sel a b c := by
+    op16 sel a b c = opSpec floatopsTarget libmImpl fmaProfile sel a b c := by
   by_cases h : 26 ≤ sel.toNat
-  · rw [op16_other sel h, opSpec_other _ _ h]
+  · rw [op16_other sel h, opSpec_other _ _ _ h]
   · obtain ⟨n, hn, rfl⟩ := sel_lt h
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
       simp only [op16, opSpec, floatopsTarget, fmaProfile, FloatTarget.fmaRt,
-        BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte,
+        BitVec.reduceBEq, BitVec.reduceToNat, Bool.false_eq_true, ↓reduceIte, map_eq_pure_bind,
         StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_lift, StateT.run_monadLift,
         monadLift_self, bind_assoc, pure_bind, map_bind, map_pure, bind_pure]
     | n + 26, h => omega
 
 theorem op32_spec (sel : BitVec 8) (a b c : Zig.Float .f32) :
-    op32 sel a b c = opSpec floatopsTarget fmaProfile sel a b c := by
+    op32 sel a b c = opSpec floatopsTarget libmImpl fmaProfile sel a b c := by
   by_cases h : 26 ≤ sel.toNat
-  · rw [op32_other sel h, opSpec_other _ _ h]
+  · rw [op32_other sel h, opSpec_other _ _ _ h]
   · obtain ⟨n, hn, rfl⟩ := sel_lt h
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
@@ -352,9 +360,9 @@ theorem op32_spec (sel : BitVec 8) (a b c : Zig.Float .f32) :
     | n + 26, h => omega
 
 theorem op64_spec (sel : BitVec 8) (a b c : Zig.Float .f64) :
-    op64 sel a b c = opSpec floatopsTarget fmaProfile sel a b c := by
+    op64 sel a b c = opSpec floatopsTarget libmImpl fmaProfile sel a b c := by
   by_cases h : 26 ≤ sel.toNat
-  · rw [op64_other sel h, opSpec_other _ _ h]
+  · rw [op64_other sel h, opSpec_other _ _ _ h]
   · obtain ⟨n, hn, rfl⟩ := sel_lt h
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
@@ -370,11 +378,11 @@ which misreads a pseudo-denormal's value; with that noncanonical encoding exclud
 selector has the same spec across versions. -/
 theorem op80_spec (ht : floatopsTarget = .x86_64) (sel : BitVec 8) (a b c : Zig.Float .f80)
     (ha : a.isPseudoDenormalF80 = false) :
-    op80 sel a b c = opSpec .x86_64 fmaProfile sel a b c := by
+    op80 sel a b c = opSpec .x86_64 libmImpl fmaProfile sel a b c := by
   first
   | exact absurd ht (by decide)
   | by_cases h : 26 ≤ sel.toNat
-    · rw [op80_other sel h, opSpec_other _ _ h]
+    · rw [op80_other sel h, opSpec_other _ _ _ h]
     · obtain ⟨n, hn, rfl⟩ := sel_lt h
       match n, hn with
       | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
@@ -415,7 +423,7 @@ def f80Reads (sel : BitVec 8) (a b c : Zig.F80) : List Zig.F80 :=
 `Zig.Float.softF80Chk` of the operands the selector reads, except that `/`, `@divTrunc` and
 `@divFloor` use `__divxf3` (`Zig.Float.divXf3`) and, before 0.16.0, `@sqrt` rounds through
 `f64` (`F128Rt.sqrt80`). -/
-def opSpec80A64 (rt : F128Rt) (fr : FmaRt) (sel : BitVec 8) (a b c : Zig.F80) :
+def opSpec80A64 (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt) (sel : BitVec 8) (a b c : Zig.F80) :
     Zig.Result Zig.F80 :=
   Zig.Float.softF80Chk (f80Reads sel a b c) <|
     match sel.toNat with
@@ -423,7 +431,7 @@ def opSpec80A64 (rt : F128Rt) (fr : FmaRt) (sel : BitVec 8) (a b c : Zig.F80) :
     | 5 => pure (Zig.Float.divTruncXf3 a b)
     | 6 => pure (Zig.Float.divFloorXf3 a b)
     | 9 => pure (rt.sqrt80 a)
-    | _ => opSpec .aarch64 fr sel a b c
+    | _ => opSpec .aarch64 L fr sel a b c
 
 /-- `softF80Chk` excludes a pseudo-denormal, so the legacy floor/ceil wrappers agree with the
 current ones under it. -/
@@ -455,7 +463,7 @@ theorem softF80Chk_truncRt017 (a : Zig.F80) :
 /-- aarch64 `f80` (macOS and Linux: `f80` takes no `fullfp16` instruction): every selector is
 `opSpec80A64` of the translation's version profile. -/
 theorem op80_spec_aarch64 (ht : floatopsTarget ≠ .x86_64) (sel : BitVec 8)
-    (a b c : Zig.Float .f80) : op80 sel a b c = opSpec80A64 op128Profile fmaProfile sel a b c := by
+    (a b c : Zig.Float .f80) : op80 sel a b c = opSpec80A64 libmImpl op128Profile fmaProfile sel a b c := by
   first
   | exact absurd ht (by decide)
   | by_cases h : 26 ≤ sel.toNat
@@ -466,7 +474,7 @@ theorem op80_spec_aarch64 (ht : floatopsTarget ≠ .x86_64) (sel : BitVec 8)
         all_goals first | omega | rfl | exact if_neg (by omega)
       unfold opSpec80A64
       simp only [hr, Zig.Float.softF80Chk, List.any_nil, Bool.false_eq_true, ite_false]
-      split <;> first | omega | exact (opSpec_other _ _ h a b c).symm
+      split <;> first | omega | exact (opSpec_other _ _ _ h a b c).symm
     · obtain ⟨n, hn, rfl⟩ := sel_lt h
       match n, hn with
       | 14, _ | 15, _ => rfl
@@ -502,9 +510,9 @@ theorem op80_spec_aarch64 (ht : floatopsTarget ≠ .x86_64) (sel : BitVec 8)
 function per Zig version (`docs/floats.md` §Per-version differences); every other `sel` is
 `opSpec` of the translation's target. -/
 theorem op128_spec (sel : BitVec 8) (hs : sel ≠ 3 ∧ sel ≠ 5 ∧ sel ≠ 6 ∧ sel ≠ 9)
-    (a b c : Zig.Float .f128) : op128 sel a b c = opSpec floatopsTarget fmaProfile sel a b c := by
+    (a b c : Zig.Float .f128) : op128 sel a b c = opSpec floatopsTarget libmImpl fmaProfile sel a b c := by
   by_cases h : 26 ≤ sel.toNat
-  · rw [op128_other sel h, opSpec_other _ _ h]
+  · rw [op128_other sel h, opSpec_other _ _ _ h]
   · obtain ⟨n, hn, rfl⟩ := sel_lt h
     match n, hn with
     | 3, _ => exact absurd rfl hs.1
@@ -523,18 +531,18 @@ theorem op128_spec (sel : BitVec 8) (hs : sel ≠ 3 ∧ sel ≠ 5 ∧ sel ≠ 6 
 
 /-- The `f128` op that `sel` picks for a target and profile: `opSpec`, except the division
 family and `@sqrt` (`sel` 3, 5, 6, 9), which use the profile's helpers. -/
-def opSpec128 (t : FloatTarget) (rt : F128Rt) (fr : FmaRt) (sel : BitVec 8) (a b c : Zig.F128) :
-    Zig.Result Zig.F128 :=
+def opSpec128 (t : FloatTarget) (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt) (sel : BitVec 8)
+    (a b c : Zig.F128) : Zig.Result Zig.F128 :=
   match sel.toNat with
   | 3 => pure (rt.div a b)
   | 5 => pure (Zig.Float.trunc (rt.div a b))
   | 6 => pure (Zig.Float.floor (rt.div a b))
   | 9 => pure (rt.sqrt a)
-  | _ => opSpec t fr sel a b c
+  | _ => opSpec t L fr sel a b c
 
-theorem opSpec128_of_ne (t : FloatTarget) (rt : F128Rt) (fr : FmaRt) {sel : BitVec 8}
-    (hs : sel ≠ 3 ∧ sel ≠ 5 ∧ sel ≠ 6 ∧ sel ≠ 9) (a b c : Zig.F128) :
-    opSpec128 t rt fr sel a b c = opSpec t fr sel a b c := by
+theorem opSpec128_of_ne (t : FloatTarget) (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt)
+    {sel : BitVec 8} (hs : sel ≠ 3 ∧ sel ≠ 5 ∧ sel ≠ 6 ∧ sel ≠ 9) (a b c : Zig.F128) :
+    opSpec128 t L rt fr sel a b c = opSpec t L fr sel a b c := by
   have hne : ∀ k : BitVec 8, sel ≠ k → sel.toNat ≠ k.toNat := fun k hk h =>
     hk (BitVec.eq_of_toNat_eq h)
   have h3 := hne 3 hs.1
@@ -562,9 +570,9 @@ With `op128Profile = .v016` (0.16.0) division is `Zig.Float.divRt016` and `@sqrt
 `.legacy` (0.14.1, 0.15.2) division is `Zig.Float.divRt` and `@sqrt` is
 `Zig.Float.sqrtF128ViaF64`. -/
 theorem op128_spec_full (sel : BitVec 8) (a b c : Zig.Float .f128) :
-    op128 sel a b c = opSpec128 floatopsTarget op128Profile fmaProfile sel a b c := by
+    op128 sel a b c = opSpec128 floatopsTarget libmImpl op128Profile fmaProfile sel a b c := by
   rcases sel_cases128 sel with hs | rfl | rfl | rfl | rfl
-  · rw [op128_spec sel hs, opSpec128_of_ne _ _ _ hs]
+  · rw [op128_spec sel hs, opSpec128_of_ne _ _ _ _ hs]
   all_goals rfl
 
 /-- `f128` on every Zig version and target: with a NaN, infinite or zero `a` (no finite class
@@ -574,7 +582,7 @@ from IEEE only on finite nonzero operands. -/
 theorem op128_eq_opSpec_of_special (sel : BitVec 8) (a b c : Zig.Float .f128)
     (h : (∀ s m e, a.classify = .finite s m e → m = 0) ∨
       ((∀ s m e, b.classify = .finite s m e → m = 0) ∧ sel ≠ 9)) :
-    op128 sel a b c = opSpec floatopsTarget fmaProfile sel a b c := by
+    op128 sel a b c = opSpec floatopsTarget libmImpl fmaProfile sel a b c := by
   have hdiv : ∀ rt : F128Rt, rt.div a b = Zig.Float.div a b := by
     have h' := h.imp_right And.left
     intro rt; cases rt
@@ -582,7 +590,7 @@ theorem op128_eq_opSpec_of_special (sel : BitVec 8) (a b c : Zig.Float .f128)
     · exact Zig.Float.divRt016_eq_div_of_special h'
   rw [op128_spec_full]
   rcases sel_cases128 sel with hs | rfl | rfl | rfl | rfl
-  · exact opSpec128_of_ne _ _ _ hs a b c
+  · exact opSpec128_of_ne _ _ _ _ hs a b c
   · show pure _ = pure _; rw [hdiv]
   · show pure _ = pure _; rw [hdiv]
   · show pure _ = pure _; rw [hdiv]
@@ -629,4 +637,4 @@ nonvacuity_witness op80_other := ⟨26, by decide, Zig.Float.ofBits 0, Zig.Float
 nonvacuity_witness op128_other :=
   ⟨26, by decide, Zig.Float.ofBits 0, Zig.Float.ofBits 0, Zig.Float.ofBits 0, trivial⟩
 nonvacuity_witness opSpec_other :=
-  ⟨.f32, .x86_64, .v017, 26, by decide, Zig.Float.ofBits 0, Zig.Float.ofBits 0, Zig.Float.ofBits 0, trivial⟩
+  ⟨.f32, .x86_64, default, .v017, 26, by decide, Zig.Float.ofBits 0, Zig.Float.ofBits 0, Zig.Float.ofBits 0, trivial⟩

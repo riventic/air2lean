@@ -28,6 +28,12 @@ spec.loader.exec_module(guard)
 # 13 slots: one elastic base of up to 2 slots leaves the 11 of one PROCESS_MIB sub-admission.
 ELASTIC_BUDGET = ("--mem-budget-mib", "13312")
 
+# The memory limit of an elastic guard in these tests: well above what its own interpreter and a
+# starting sub-admission's guard (about 60 MiB together) occupy before the sub-admission publishes
+# its pid (`outside_leaves`), which a loaded host stretches, and below the 320 MiB blocks the
+# sub-admissions hold.
+ELASTIC_BASE_MIB = "160"
+
 # Longer than the coordinator's 12-second timeout and bounded PID waits. Tests
 # assert removal before this deadline; expiry only protects a broken harness.
 FIXTURE_LIFETIME = 30
@@ -72,7 +78,7 @@ def fixture_pause():
         for _ in range(3):
             rows = subprocess.run(["ps", "-axo", "pid=,pgid=,stat=,command="],
                                   capture_output=True, text=True, check=True,
-                                  timeout=2, env={**os.environ, "LC_ALL": "C"})
+                                  timeout=guard.PS_TIMEOUT, env={**os.environ, "LC_ALL": "C"})
             groups = set()
             for line in rows.stdout.splitlines():
                 fields = line.split(None, 3)
@@ -108,20 +114,29 @@ def fixture_pause():
                 "--", sys.executable, "-c", source]
         return args, report, log
 
-    def run_guard(self, source, *options):
+    def run_guard(self, source, *options, deadline=12):
         args, report, log = self.command(source, *options)
-        result = subprocess.run(args, capture_output=True, text=True, timeout=12)
+        result = subprocess.run(args, capture_output=True, text=True, timeout=deadline)
         self.assertTrue(report.is_file(), result.stderr)
         return result, json.loads(report.read_text()), log
 
-    def wait_file(self, path):
-        deadline = time.monotonic() + 5
-        while not path.exists() and time.monotonic() < deadline:
+    def wait_for(self, condition, message=None):
+        deadline = time.monotonic() + 8
+        while not condition() and time.monotonic() < deadline:
             time.sleep(0.01)
-        self.assertTrue(path.exists(), str(path))
+        self.assertTrue(condition(), message)
+
+    def wait_file(self, path):
+        self.wait_for(path.exists, str(path))
 
     def live(self, pid):
         return pid in guard.processes()  # zombie descendants have already stopped
+
+    def test_missing_waitid_rejects_before_admission(self):
+        with mock.patch.object(os, "waitid", None, create=True), mock.patch.object(guard, "run") as run:
+            with self.assertRaisesRegex(SystemExit, "waitid.*No workload started"):
+                guard.guarded(None)
+            run.assert_not_called()
 
     def test_success_evidence_and_bounded_output(self):
         source = 'import os; print(os.environ["LEAN_NUM_THREADS"]); print("x" * 100000)'
@@ -236,12 +251,35 @@ fixture_pause()
         self.assertEqual(report["budget"]["idle_minutes"], 0.02)
         self.assertLess(time.monotonic() - started, FIXTURE_LIFETIME)
 
+    def test_exit_during_idle_sample_keeps_child_status(self):
+        # A slow first sample can return after the idle deadline with only a
+        # zombie leader. Wait without reaping, exactly as the guard does.
+        sample = guard.Sampler.sample
+
+        def after_exit(sampler):
+            pid = tree.call_args.args[0]
+            os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
+            return sample(sampler)
+
+        for code, outcome in ((0, "success"), (7, "child_failed")):
+            with self.subTest(code=code), mock.patch.object(guard, "Tree", wraps=guard.Tree) as tree, \
+                    mock.patch.object(guard.Sampler, "sample", after_exit):
+                args, _, _ = self.command(f"raise SystemExit({code})", "--idle-minutes", "0.000001")
+                report = guard.guarded(guard.parse_args(args[2:]))
+                self.assertEqual((report["exit_code"], report["outcome"]), (code, outcome))
+
     def test_idle_limit_spares_a_workload_that_computes(self):
-        # 6 s of silent computing against a 3 s limit and a 1 s step: each window needs a third
-        # of a core, and Linux ps counts whole seconds.
-        source = "import time\nend = time.monotonic() + 6\nwhile time.monotonic() < end: pass"
-        result, report, _ = self.run_guard(source, "--idle-minutes", "0.05", "--timeout", "10")
-        self.assertEqual((result.returncode, report["outcome"]), (0, "success"), result.stderr)
+        # A 3 s limit has a 1 s step (Linux ps counts whole seconds): a real spinner needs a third
+        # of a core in every window, which a loaded host does not give (2026-12-08, load 17-30).
+        # So the workload only sleeps, and `ps` reports it one CPU second per wall second, as a
+        # spinner on a free core would: the test depends on the guard's rule, not on the host.
+        origin = time.monotonic()
+        args, report_path, _ = self.command("import time; time.sleep(5)", "--idle-minutes", "0.05",
+                                            "--timeout", "10")
+        with mock.patch.object(guard, "cpu_seconds", lambda _text: time.monotonic() - origin):
+            report = guard.guarded(guard.parse_args(args[2:]))
+        self.assertEqual((report["exit_code"], report["outcome"]), (0, "success"), report.get("error"))
+        self.assertEqual(json.loads(report_path.read_text())["outcome"], "success")
 
     def test_the_lock_wait_comes_from_the_option_the_environment_or_is_none(self):
         args = ["--cwd", str(self.root), "--report", "r", "--log", "l", "--", "true"]
@@ -285,10 +323,31 @@ fixture_pause()
         self.assertEqual([guard.cpu_seconds(text) for text in ("0:01.50", "01:02:03", "2-00:00:01")],
                          [1.5, 3723.0, 172801.0])
 
+    def test_a_group_of_zombies_is_not_a_guard_error(self):
+        # macOS answers EPERM to killpg for a group that only zombies are left in: the workload
+        # ended between the sample and the signal (guard_error in 4 of 25 loaded runs, 2026-12-08).
+        for error in (ProcessLookupError, PermissionError):
+            with mock.patch.object(guard.os, "killpg", side_effect=error):
+                guard.signal_groups({os.getpgrp() + 1}, signal.SIGTERM)
+
+    def test_the_ancestors_are_read_through_a_failed_ps(self):
+        # One failed ps must not refuse a sub-admission ("the enclosing guard could not be
+        # confirmed", seen under load): it is retried like the monitoring loop's samples.
+        rows = {os.getpid(): {"parent": 4242}, 4242: {"parent": 1}}
+        for failure in (subprocess.CalledProcessError(1, "ps"), RuntimeError("unrecognized ps process row")):
+            with mock.patch.object(guard, "processes", side_effect=[failure, rows]) as ps:
+                self.assertEqual(guard.ancestors(), {os.getpid(), 4242, 1})
+            self.assertEqual(ps.call_count, 2)
+
     def test_sampled_memory_limit_without_large_allocations(self):
         result, report, _ = self.run_guard("import time; time.sleep(2)", "--rss-mib", "1")
         self.assertEqual((result.returncode, report["outcome"]), (125, "rss_limit"))
         self.assertGreater(report["peak_sampled_rss_kib"], 1024)
+
+    def wait_holder(self, holder):
+        # Cancellation may need a fresh process table before and after the
+        # signal. Don't expire the test before the guard's observation deadline.
+        holder.communicate(timeout=2 * guard.PS_TIMEOUT)
 
     def start_holder(self, *options, cwd=None):
         """A guarded workload that holds its admission until cancelled."""
@@ -365,7 +424,7 @@ fixture_pause()
         code, _ = self.attempt(*budget, "--exclusive", cwd=self.worktree("x"))
         self.assertEqual(code, 75)
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.start_holder(*budget, "--exclusive", cwd=self.worktree("y"))
         code, _ = self.attempt(*budget, cwd=self.worktree("z"))
         self.assertEqual(code, 75)
@@ -429,8 +488,11 @@ fixture_pause()
         self.assertEqual(guard.free_mib(lock, 4096), 4096)  # a lock no guard has used yet
         holder, _ = self.start_holder("--mem-budget-mib", "4096", "--rss-mib", "2048")
         self.assertEqual(guard.free_mib(lock, 4096), 2048)
+        snapshot = guard.capacity_snapshot(lock, 4096)
+        self.assertEqual(snapshot["unreserved_mib"], 2048)
+        self.assertEqual(snapshot["budget_mib"], 4096)
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.assertEqual(guard.free_mib(lock, 4096), 4096)
 
     def test_a_stale_grant_is_not_an_admission(self):
@@ -460,10 +522,7 @@ fixture_pause()
         self.assertEqual(code, 0)
 
     def wait_text(self, path, text):
-        deadline = time.monotonic() + 5
-        while text not in path.read_text() and time.monotonic() < deadline:
-            time.sleep(0.01)
-        self.assertIn(text, path.read_text())
+        self.wait_for(lambda: text in path.read_text(), f"no {text!r} in {path}")
 
     def start_waiter(self, name, order, *options, cwd=None):
         """A guard (in its own worktree unless cwd is given) that records `name` in `order` once
@@ -497,7 +556,7 @@ fixture_pause()
         self.assertIn("normal priority", (self.root / "normal-1.err").read_text())
         self.assertIsNone(holder.poll())  # the running workload is not preempted
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(merge, first, second)
         self.assertEqual(order.read_text().split()[0], "merge")
         self.assertEqual(sorted(order.read_text().split()), ["merge", "normal-1", "normal-2"])
@@ -510,7 +569,7 @@ fixture_pause()
         normal, _ = self.start_waiter("normal", order, *budget)
         merges = [self.start_waiter(f"merge-{i}", order, *budget, "--priority", "merge")[0] for i in (1, 2, 3)]
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(*merges, normal)
         self.assertEqual(order.read_text().split(), ["merge-1", "merge-2", "merge-3", "normal"])
 
@@ -526,7 +585,7 @@ fixture_pause()
         self.assertIsNone(holder.poll())
         self.assertIsNone(big.poll())
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(big)  # nothing was lost: it is admitted once the holder ends
         self.assertEqual(order.read_text().split(), ["big"])
 
@@ -535,7 +594,7 @@ fixture_pause()
         holder, _ = self.start_holder(*budget)
         waiters = [self.start_waiter(f"normal-{i}", order, *budget)[0] for i in (1, 2, 3)]
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(*waiters)
         self.assertEqual(sorted(order.read_text().split()), ["normal-1", "normal-2", "normal-3"])
         self.assertFalse(self.tickets.exists())  # no merge guard, no queue state
@@ -553,7 +612,7 @@ fixture_pause()
         self.assertTrue(evidence["admission"]["backfilled"])
         self.assertIsNone(big.poll())
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(big)
         self.assertEqual(order.read_text().split(), ["big"])
         self.assertEqual(os.listdir(Path(str(self.root / "shared.lock") + ".d") / "heads"), [])
@@ -567,7 +626,7 @@ fixture_pause()
         self.assertEqual((code, evidence["outcome"]), (75, "lock_busy"))
         self.assertFalse(evidence["admission"]["backfilled"])
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(big)
 
     def stand_in_head(self, content, enter=None):
@@ -597,6 +656,25 @@ fixture_pause()
         code, _ = self.attempt("--mem-budget-mib", "3072", "--lock-wait", "2", cwd=self.worktree("b"))
         self.assertEqual(code, 75)  # three free still admit the head (2) first
 
+    def test_a_larger_budget_backfills_beyond_the_heads_capacity(self):
+        # The head (2 slots, past its ramp) lacks 2 and would take every free slot below its
+        # capacity; a guard started with a larger budget runs in the slots beyond it, never below.
+        self.stand_in_head({"pid": os.getpid(), "unmet": 2, "need": 2, "capacity": 2})
+        code, evidence = self.attempt("--mem-budget-mib", "3072", "--lock-wait", "2", cwd=self.worktree("a"))
+        self.assertEqual((code, evidence["admission"]["backfilled"]), (0, True))
+        code, _ = self.attempt("--mem-budget-mib", "3072", "--rss-mib", "2048", "--lock-wait", "1.5",
+                               cwd=self.worktree("b"))
+        self.assertEqual(code, 75)  # one slot beyond the head's capacity: too few for two
+        code, _ = self.attempt("--mem-budget-mib", "2048", "--lock-wait", "1.5", cwd=self.worktree("c"))
+        self.assertEqual(code, 75)  # the head's own budget: nothing beyond it
+        with contextlib.ExitStack() as stack:  # a second head without a capacity: fail closed
+            enter = stack.enter_context
+            directory = Path(str(self.root / "shared.lock") + ".d")
+            enter(guard.publish_entry(directory / "heads", "1-2", {"pid": os.getpid(), "unmet": 0, "need": 2},
+                                      lambda path: path.open("a")))
+            code, _ = self.attempt("--mem-budget-mib", "3072", "--lock-wait", "1.5", cwd=self.worktree("d"))
+            self.assertEqual(code, 75)
+
     def test_a_head_entry_of_another_shape_gets_no_backfill(self):
         for content in ({"unmet": "x", "need": 3}, {"unmet": 1}, {"unmet": 2, "need": 1}, {"unmet": None, "need": 3}):
             with self.subTest(content=content), contextlib.ExitStack() as stack:
@@ -604,6 +682,25 @@ fixture_pause()
                 code, evidence = self.attempt("--mem-budget-mib", "4096", "--lock-wait", "1.5",
                                               cwd=self.worktree("a"))
                 self.assertEqual((code, evidence["outcome"]), (75, "lock_busy"))
+
+    def test_backfill_counts_the_wait_behind_the_previous_head(self):
+        queued = self.admission("--backfill-ramp", "100", "--lock-wait", "200", rss="8192")
+        take = queued.takes_queue
+        now = 1000.0
+
+        def delayed(queue):
+            nonlocal now
+            if now == 1000.0:
+                now += 80
+                return False
+            self.assertTrue(take(queue))
+            return True
+
+        with mock.patch.object(guard.time, "monotonic", lambda: now), \
+                mock.patch.object(queued, "announce"), \
+                mock.patch.object(queued, "takes_queue", delayed):
+            self.assertIsNone(queued.acquire([False]))
+            self.assertEqual(queued.reservation(now - queued.ramp_start), 7)
 
     def test_the_backfill_ramp(self):
         for value in ("-1", "inf", "nan"):
@@ -625,7 +722,7 @@ fixture_pause()
         code, evidence = self.attempt(*budget, "--lock-wait", "2", cwd=self.worktree("small"))
         self.assertEqual((code, evidence["outcome"]), (75, "lock_busy"))
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(merge)
 
     def test_normal_guards_wait_for_a_live_merge_ticket_and_ignore_a_dead_one(self):
@@ -667,7 +764,7 @@ fixture_pause()
         self.assertIsNone(holder.poll())  # the running workload is not preempted
         self.assertIsNone(exclusive.poll())
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(exclusive, normal)
         self.assertEqual(order.read_text().split(), ["exclusive", "normal"])
         self.assertEqual(os.listdir(self.tickets), [])
@@ -682,7 +779,7 @@ fixture_pause()
                   self.start_waiter("normal", order, *budget)[0],
                   self.start_waiter("exclusive-2", order, *budget, "--exclusive")[0]]
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(*guards)
         self.assertEqual(order.read_text().split(), ["merge-1", "exclusive-1", "merge-2", "exclusive-2", "normal"])
 
@@ -707,7 +804,7 @@ fixture_pause()
         self.assertIn("background priority", err.read_text())
         normal, _ = self.start_waiter("normal", order, *budget)
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(normal, background)
         self.assertEqual(order.read_text().split(), ["normal", "background"])
         self.assertFalse(self.tickets.exists() and os.listdir(self.tickets))
@@ -724,7 +821,7 @@ fixture_pause()
         self.assertEqual((code, evidence["admission"]["backfilled"]), (0, False))
         self.assertIsNone(background.poll())
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(background)
         self.assertEqual(order.read_text().split(), ["background"])
 
@@ -752,7 +849,7 @@ fixture_pause()
         # Had the background guard taken the workspace, the normal one would wait for it.
         normal, _ = self.start_waiter("normal", self.root / "order", *budget, cwd=self.worktree("shared"))
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         self.finish(normal, background)
         self.assertEqual((self.root / "order").read_text().split(), ["normal", "background"])
 
@@ -762,6 +859,12 @@ fixture_pause()
         with mock.patch.dict(os.environ, {"AIR2LEAN_GUARD_PRIORITY": "merge"}):
             self.assertEqual(priority(), "merge")
             self.assertEqual(priority("--priority", "normal"), "normal")
+            part = ("--sub-admission", "--charge-mib", "1024")
+            self.assertEqual(priority(*part), "normal")
+            self.assertEqual(priority(*part, "--priority", "merge"), "merge")
+        with mock.patch.dict(os.environ, {"AIR2LEAN_GUARD_PRIORITY": "background"}):
+            self.assertEqual(priority(*part), "background")
+        with mock.patch.dict(os.environ, {"AIR2LEAN_GUARD_PRIORITY": "merge"}):
             result, report, _ = self.run_guard("pass")  # the guard process inherits the variable
             self.assertEqual((result.returncode, report["admission"]["priority"]), (0, "merge"))
         with mock.patch.dict(os.environ, {"AIR2LEAN_GUARD_PRIORITY": ""}):
@@ -957,45 +1060,46 @@ else:
         self.assertTrue(report["drain_incomplete"])
         self.assertTrue(report["log_truncated"])
 
-    def fake_ps(self, hang_calls):
-        """A bin directory whose `ps` hangs on its first `hang_calls` calls (None: always), then runs the real one."""
+    def run_with_hung_ps(self, source, *options):
         bin_dir = self.root / "fakebin"
         bin_dir.mkdir(exist_ok=True)
-        counter = self.root / "ps-calls"
-        counter.write_text("")
-        real = subprocess.run(["/usr/bin/which", "ps"], capture_output=True, text=True).stdout.strip()
-        limit = "10**9" if hang_calls is None else str(hang_calls)
         script = bin_dir / "ps"
-        script.write_text(f'''#!{sys.executable}
-import os, sys, time
-c = {str(counter)!r}
-open(c, "a").write("x")
-if len(open(c).read()) <= {limit}:
-    time.sleep(30)
-os.execv({real!r}, ["ps"] + sys.argv[1:])
-''')
+        script.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(30)\n")
         script.chmod(0o755)
-        return bin_dir, counter
-
-    def run_with_ps(self, bin_dir, source, *options):
         args, report, log = self.command(source, *options)
         env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
         subprocess.run(args, capture_output=True, text=True, timeout=25, env=env)
         return json.loads(report.read_text())
 
     def test_one_slow_ps_sample_does_not_abort_the_build(self):
-        bin_dir, counter = self.fake_ps(1)
-        report = self.run_with_ps(bin_dir, "import time; time.sleep(0.5)",
-                                  "--ps-timeout", "0.3", "--sample-stale", "10")
+        # Inject exactly one timeout. Subsequent samples run real ps with
+        # the guard's normal deadline, even when other builds saturate the host.
+        released = self.root / "sampled"
+        args, _, _ = self.command(
+            f"import os, time\nwhile not os.path.exists({str(released)!r}): time.sleep(0.02)",
+            "--timeout", "30")
+        real = guard.processes
+        first = True
+
+        def sample(timeout):
+            nonlocal first
+            if first:
+                first = False
+                raise subprocess.TimeoutExpired("ps", timeout)
+            rows = real(timeout)
+            released.touch()
+            return rows
+
+        with mock.patch.object(guard, "processes", side_effect=sample):
+            report = guard.run(guard.parse_args(args[2:]))
         self.assertEqual((report["exit_code"], report["outcome"]), (0, "success"))
         self.assertEqual(report["failed_samples"], 1)
         self.assertGreater(report["samples"], 0)
 
     def test_ps_that_keeps_timing_out_aborts_after_the_stale_window(self):
-        bin_dir, counter = self.fake_ps(None)
         started = time.monotonic()
-        report = self.run_with_ps(bin_dir, "fixture_pause()",
-                                  "--ps-timeout", "0.2", "--sample-stale", "1", "--timeout", "20")
+        report = self.run_with_hung_ps("fixture_pause()",
+                                      "--ps-timeout", "0.2", "--sample-stale", "1", "--timeout", "20")
         self.assertEqual(report["samples"], 0)
         self.assertGreater(report["failed_samples"], 1)
         self.assertEqual(report["exit_code"], 70)
@@ -1326,30 +1430,163 @@ os._exit(0)
 
     # Elastic workloads and their sub-admissions (build-guard.py module docstring).
 
-    def sub_args(self, source, *options, report=None):
+    def sub_args(self, source, *options, report=None, cwd=None):
         """A sub-admission guard of `source` (its stdout passes through); its report if given."""
-        args = [sys.executable, str(GUARD), "--cwd", str(self.root), "--lock", str(self.root / "shared.lock"),
+        args = [sys.executable, str(GUARD), "--cwd", str(cwd or self.root), "--lock", str(self.root / "shared.lock"),
                 "--sub-admission", "--timeout", "5", "--interval", "0.02", "--grace", "0.1", *options]
         return args + (["--report", str(report)] if report else []) + ["--", sys.executable, "-c", source]
 
-    def in_elastic(self, inner, *outer):
+    def in_elastic(self, inner, *outer, deadline=12):
         """Run `inner` (a guard's argv) in an elastic guard's workload: (outer result, report, log)."""
         source = "import subprocess, sys; sys.exit(subprocess.run(%r).returncode)" % inner
-        return self.run_guard(source, "--elastic", *ELASTIC_BUDGET, *outer)
+        return self.run_guard(source, "--elastic", *ELASTIC_BUDGET, *outer, deadline=deadline)
+
+    def test_a_sub_admission_that_ends_between_the_process_table_and_the_leaf_roots_is_not_charged_to_the_enclosing_guard(self):
+        # The enclosing guard reads the process table, then the leaf roots (`run`, `outside_leaves`).
+        # A part that stops its Lean at its charge and unregisters (`release`) in between leaves the
+        # table showing its 320 MiB process and `leaves/` without its guard: before covers the
+        # enclosing guard (limit ELASTIC_BASE_MIB) counted them as its own and stopped with
+        # rss_limit (125), killing the build. Its cover still holds it (`leaf_roots`). Injected: the
+        # entry goes right after the first table that shows the block.
+        leaves = self.root / "shared.lock.d" / "leaves"
+        unregistered = []
+        real = guard.processes
+        def processes_then_unregister(*args, **kwargs):
+            rows = real(*args, **kwargs)
+            # Only once the part is registered (other processes of the host may be large too).
+            if not unregistered and leaves.is_dir() and any(row["rss_kib"] > 300 * 1024 for row in rows.values()):
+                unregistered.extend(entry.unlink() or entry.name for entry in leaves.iterdir())
+            return rows
+        source = ("import os, time; block = os.urandom(1 << 20) * 320; time.sleep(3)")
+        inner = self.sub_args(source, "--charge-mib", "2048", "--rss-mib", "11000")
+        args, _, _ = self.command("import subprocess, sys; sys.exit(subprocess.run(%r).returncode)" % inner,
+                                  "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB, "--timeout", "20")
+        with mock.patch.object(guard, "processes", processes_then_unregister):
+            outer = guard.run(guard.parse_args(args[2:]))
+        self.assertTrue(unregistered, "the injection never ran: no table showed the block")
+        self.assertEqual((outer["outcome"], outer["exit_code"]), ("success", 0), json.dumps(outer["budget"]))
+
+    @staticmethod
+    def covers(lock_directory):
+        return sorted(path for path in (lock_directory / "leaf-covers").iterdir() if not path.name.startswith("."))
+
+    @staticmethod
+    def let_go(path):
+        """Whether no guard holds this cover any more."""
+        with path.open("rb") as handle:
+            return guard.try_flock(handle, fcntl.LOCK_EX)
+
+    def test_a_sub_admission_that_is_done_between_the_process_table_and_the_leaf_roots_is_not_charged_to_the_enclosing_guard(self):
+        # The window a leaf entry alone leaves even when read consistently: the part's guard is
+        # done altogether (its cover no longer held) between the enclosing guard's table and its
+        # read of the roots, while that table still shows the part's 320 MiB process. The read
+        # that finds the cover free stamps it, and it stays LEAF_GRACE more (`leaf_roots`), so the
+        # process is still left out. Injected: after the first table that shows the block, wait
+        # until the part's guard has let its cover go.
+        directory = self.root / "shared.lock.d"
+        released = []
+        real = guard.processes
+        def under(rows, pid, root):
+            while pid in rows and pid not in (root, 1):
+                pid = rows[pid]["parent"]
+            return pid == root
+        def processes_then_wait(*args, **kwargs):
+            rows = real(*args, **kwargs)
+            covers = self.covers(directory) if (directory / "leaf-covers").is_dir() else []
+            parts = {json.loads(path.read_text())["pid"] for path in covers}
+            # The block in the part's tree (other processes of the host may be large too).
+            if not released and any(row["rss_kib"] > 300 * 1024 and under(rows, pid, part)
+                                    for pid, row in rows.items() for part in parts):
+                self.wait_for(lambda: all(self.let_go(path) for path in covers), "the part kept its cover")
+                released.extend(covers)
+            return rows
+        source = "import os, time; block = os.urandom(1 << 20) * 320; time.sleep(1)"
+        inner = self.sub_args(source, "--charge-mib", "2048", "--rss-mib", "11000")
+        args, _, _ = self.command("import subprocess, sys; sys.exit(subprocess.run(%r).returncode)" % inner,
+                                  "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB, "--timeout", "20")
+        with mock.patch.object(guard, "processes", processes_then_wait):
+            outer = guard.run(guard.parse_args(args[2:]))
+        self.assertTrue(released, "the injection never ran: no table showed the block")
+        self.assertEqual((outer["outcome"], outer["exit_code"]), ("success", 0), json.dumps(outer["budget"]))
+        self.assertIsInstance(json.loads(released[0].read_text())["ended"], float)  # stamped, still there
+
+    def test_a_cover_stays_a_leaf_root_for_the_grace_after_it_is_let_go(self):
+        directory = self.root / "shared.lock.d"
+        directory.mkdir()
+        cover = [guard.publish_cover(directory)]
+        [path] = self.covers(directory)
+        self.assertEqual(guard.leaf_roots(directory), {os.getpid()})
+        self.assertIsNone(json.loads(path.read_text())["ended"])  # held: never stamped
+        guard.close_cover(cover)
+        self.assertEqual(guard.leaf_roots(directory), {os.getpid()})  # the first read that finds it free stamps it
+        ended = json.loads(path.read_text())["ended"]
+        with mock.patch.object(guard.time, "monotonic", return_value=ended + guard.LEAF_GRACE):
+            self.assertEqual(guard.leaf_roots(directory), {os.getpid()})
+        self.assertEqual(json.loads(path.read_text())["ended"], ended)  # stamped once
+        with mock.patch.object(guard.time, "monotonic", return_value=ended + guard.LEAF_GRACE + 1):
+            self.assertEqual(guard.leaf_roots(directory), set())
+        self.assertFalse(path.exists())
+        # A stamp more than LEAF_GRACE ahead of the clock is from before a reboot; a malformed
+        # cover nobody holds covers nothing.
+        (directory / "leaf-covers" / "old").write_text(json.dumps({"pid": 1, "ended": ended + 2 * guard.LEAF_GRACE}))
+        (directory / "leaf-covers" / "bad").write_text("[]")
+        (directory / "leaf-covers" / "bad-end").write_text(json.dumps({"pid": 1, "ended": "never"}))
+        self.assertEqual(guard.leaf_roots(directory), set())
+        self.assertEqual(self.covers(directory), [])
+
+    def test_an_enclosing_guard_decides_on_no_table_whose_sample_outlasted_the_grace(self):
+        # A cover let go before the sample may be removed LEAF_GRACE after: a sample that took
+        # longer could miss it, so its table is not decided on. With no grace every sample takes
+        # longer: the elastic guard's own 320 MiB, over its limit, is never charged.
+        source = "import os, time; block = os.urandom(1 << 20) * 320; time.sleep(0.5)"
+        args, _, _ = self.command(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB)
+        with mock.patch.object(guard, "LEAF_GRACE", -1):
+            outer = guard.run(guard.parse_args(args[2:]))
+        self.assertEqual((outer["outcome"], outer["samples"]), ("success", 0))
+        self.assertGreater(outer["slow_samples"], 0)
+        outer = guard.run(guard.parse_args(args[2:]))
+        self.assertEqual(outer["outcome"], "rss_limit")
+
+    def test_a_sub_admission_run_again_keeps_its_guard_covered_between_the_runs(self):
+        # A part stopped at its charge releases its admission (its `leaves/` entry goes) and waits
+        # for one at its declared bound. Its guard process stays covered meanwhile: an enclosing
+        # guard reading the roots then leaves it out. Injected: the roots read as the run again starts.
+        lock = self.root / "shared.lock"
+        directory = self.root / "shared.lock.d"
+        os.environ[guard.INHERIT] = json.dumps({"pid": os.getpid(), "lock": str(lock), "workspace": str(self.root),
+                                                "budget_mib": 13312, "elastic": {"id": "elastic-1"}})
+        seen = []
+        real = guard.run
+        def run(a, retry_of=None, cover=None):
+            if retry_of:
+                seen.append((guard.leaf_roots(directory), guard.held_entries(directory / "leaves"),
+                             [handle.closed for handle in cover]))
+            result = real(a, retry_of, cover)
+            self.assertEqual(result["environment_overrides"]["AIR2LEAN_MEM_MIB"], "800" if retry_of else "40")
+            return result
+        args = self.over_charge_args()
+        with mock.patch.object(guard, "run", run):
+            report = guard.guarded(guard.parse_args(args[2:]))
+        self.assertEqual((report["outcome"], "stopped_run" in report), ("success", True), json.dumps(report))
+        self.assertEqual(seen, [({os.getpid()}, {}, [False])])
+        # Done, it lets the cover go: it stays a root LEAF_GRACE more.
+        [path] = self.covers(directory)
+        self.assertTrue(self.let_go(path))
+        self.assertEqual(guard.leaf_roots(directory), {os.getpid()})
 
     def test_a_sub_admission_holds_its_own_slots_outside_the_enclosing_sum(self):
-        # It allocates 96 MiB inside an elastic guard limited to 64: the enclosing guard leaves it
-        # out of its sum, and the free slots show the base (1) and the charge (2) held.
+        # It allocates 320 MiB inside an elastic guard limited to ELASTIC_BASE_MIB: the enclosing
+        # guard leaves it out of its sum, and the free slots show the base (1) and the charge (2) held.
         source = ("import importlib.util, sys; spec = importlib.util.spec_from_file_location('g', %r); "
                   "g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g); "
-                  "block = bytearray(96 << 20); import time; time.sleep(0.5); "
+                  "block = bytearray(320 << 20); import time; time.sleep(0.5); "
                   "print('free', g.free_mib(g.Path(%r), 13312)); print('hello')") % (str(GUARD), str(self.root / "shared.lock"))
         # Its declared bound is far above its charge: it is no overcommitted workload (no excess).
         inner = self.sub_args(source, "--charge-mib", "2048", "--rss-mib", "11000")
-        result, report, log = self.in_elastic(inner, "--rss-mib", "64")
+        result, report, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB)
         self.assertEqual((result.returncode, report["outcome"]), (0, "success"), log.read_text())
         self.assertIn("free 10240\nhello\n", log.read_text())  # base 1 + charge 2 of 13 slots
-        self.assertLess(report["peak_sampled_rss_kib"], 64 * 1024)
+        self.assertLess(report["peak_sampled_rss_kib"], int(ELASTIC_BASE_MIB) * 1024)
         self.assertTrue(json.loads(report["environment_overrides"][guard.INHERIT])["elastic"]["id"])
 
     def test_a_sub_admissions_compilers_count_against_its_own_jobs(self):
@@ -1359,23 +1596,31 @@ os._exit(0)
                   "[p.wait() for p in ps]")
         inner = self.sub_args(source, "--charge-mib", "64", "--rss-mib", "64", "--jobs", "2",
                               "--zig-name", "sleep")
-        result, report, log = self.in_elastic(inner, "--rss-mib", "64", "--zig-name", "sleep")
+        result, report, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB, "--zig-name", "sleep")
         self.assertEqual((result.returncode, report["outcome"]), (0, "success"), log.read_text())
 
-    def test_a_sub_admission_over_its_charge_runs_again_at_its_declared_bound(self):
-        count, report = self.root / "count", self.root / "inner.json"
+    def over_charge_args(self, report=None):
+        count = self.root / "count"
+        # The guard must stop the first run. Keep its allocation live until
+        # that happens. The second run's kernel high-water mark needs no sleep.
         source = (f"import pathlib, time; p = pathlib.Path({str(count)!r}); n = len(p.read_text()) + 1 "
                   f"if p.exists() else 1; p.write_text('x' * n); print('run', n); "
-                  "block = bytearray(80 << 20); time.sleep(0.5)")
-        inner = self.sub_args(source, "--charge-mib", "40", "--rss-mib", "400", report=report)
-        result, outer, log = self.in_elastic(inner, "--rss-mib", "64")
-        self.assertEqual(result.returncode, 0, log.read_text())
+                  "block = bytearray(320 << 20); time.sleep(30 if n == 1 else 0)")
+        return self.sub_args(source, "--charge-mib", "40", "--rss-mib", "800", report=report)
+
+    def test_a_sub_admission_over_its_charge_runs_again_at_its_declared_bound(self):
+        report = self.root / "inner.json"
+        inner = self.over_charge_args(report)
+        # The enclosing workload includes two five-second attempts plus the
+        # first attempt's teardown. Keep the inner limits and retry assertions.
+        result, outer, log = self.in_elastic(inner, "--rss-mib", ELASTIC_BASE_MIB, "--timeout", "15", deadline=22)
+        self.assertEqual(result.returncode, 0, log.read_text() + json.dumps(outer))
         evidence = json.loads(report.read_text())
-        self.assertEqual(evidence["outcome"], "success")
-        self.assertEqual(evidence["budget"]["limit_mib"], 400)
+        self.assertEqual((evidence["outcome"], evidence.get("error")), ("success", None))
+        self.assertEqual(evidence["budget"]["limit_mib"], 800)
         self.assertEqual(evidence["stopped_run"]["admission"]["weight"], 1)
         self.assertEqual(evidence["admission"]["weight"], 1)
-        self.assertGreater(evidence["peak_process_rss_kib"], 80 * 1024)  # the kernel's mark
+        self.assertGreater(evidence["peak_process_rss_kib"], 320 * 1024)  # the kernel's mark
         self.assertIn("over its charge of 40 MiB", log.read_text())
         # The stopped run's stdout is dropped: the workload's output is that of its last run.
         self.assertNotIn("run 1", log.read_text())
@@ -1403,11 +1648,24 @@ os._exit(0)
         code, _ = self.attempt(*ELASTIC_BUDGET, "--rss-mib", "1024", cwd=self.worktree("normal"))
         self.assertEqual(code, 0)
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         code, evidence = self.attempt("--elastic", *ELASTIC_BUDGET, "--rss-mib", "1024", cwd=self.worktree("second"))
         self.assertEqual(code, 0)
         code, evidence = self.attempt("--elastic", *ELASTIC_BUDGET, "--rss-mib", "3072", cwd=self.worktree("big"))
         self.assertEqual((code, evidence["outcome"]), (75, "elastic_too_large"))
+
+    def test_merge_that_needs_an_elastic_base_to_finish_cannot_block_its_lifeline(self):
+        holder, _ = self.start_holder("--elastic", *ELASTIC_BUDGET, "--rss-mib", "2048")
+        # 12 requested slots cannot fit beside a two-slot base in a budget of 13.
+        merge, _ = self.start_waiter("big-merge", self.root / "order", *ELASTIC_BUDGET,
+                                     "--rss-mib", "12288", "--priority", "merge")
+        leaf = self.part()
+        self.assertTrue(self.take(leaf))
+        self.assertTrue(leaf.my_turn())
+        leaf.release()
+        holder.send_signal(signal.SIGTERM)
+        self.wait_holder(holder)
+        self.finish(merge)
 
     def lock_admission(self, *options, rss="1024"):
         """An Admission (not acquired) on the test's lock, in the elastic budget (13 slots)."""
@@ -1488,6 +1746,38 @@ os._exit(0)
         self.assertFalse(early.my_turn())
         self.assertEqual(early.drain_tickets(), [merge.ticket])
 
+    def test_waiting_batch_yields_to_an_idle_workload_except_its_head(self):
+        batch = [self.part("batch") for _ in range(18)]
+        for part in batch:
+            part.publish_waiting()
+            part.line_up(True)
+        head = batch[0]
+        head.ramp_start = time.monotonic()
+        names = [part.in_line[0] for part in batch]
+        idle = self.part("idle")
+        self.assertTrue(self.take(idle))
+        self.assertEqual([p for p in batch if p.my_turn()], [head])
+        for part in batch:
+            part.line_up(part.my_turn())
+        self.assertTrue(idle.my_turn())
+        idle.release()
+        self.assertTrue(all(p.my_turn() for p in batch))
+        self.assertEqual([p.in_line[0] for p in batch], names)
+
+    def test_queue_scan_stops_at_first_fresh_predecessor(self):
+        first, second, last = (self.lock_admission() for _ in range(3))
+        for admission in (first, second, last):
+            admission.line_up(True)
+        with mock.patch.object(guard.json, "loads", wraps=guard.json.loads) as decode:
+            self.assertFalse(last.first_in_line())
+            self.assertEqual(decode.call_count, 1)
+            os.utime(first.lined_up / first.in_line[0], (1, 1))
+            decode.reset_mock()
+            self.assertFalse(last.first_in_line())
+            self.assertEqual(decode.call_count, 2)
+        second.leave_line()
+        self.assertTrue(last.first_in_line())
+
     def test_normal_guards_take_the_queue_in_arrival_order(self):
         # A lane job waits in the queue loop; the part of an elastic workload comes after it.
         # However often the part polls, the queue is the lane job's first. A guard waiting for
@@ -1540,11 +1830,87 @@ os._exit(0)
         # A later normal guard (17 slots) waits; once the holder ends, the lifeline goes first.
         late, _ = self.start_waiter("late", order, *budget, "--rss-mib", "17408")
         holder.send_signal(signal.SIGTERM)
-        holder.communicate(timeout=12)
+        self.wait_holder(holder)
         elastic.communicate(timeout=12)
         self.assertEqual(elastic.returncode, 0, log.read_text())
         self.finish(late)
         self.assertEqual(order.read_text().split(), ["lifeline", "late"])
+
+    def test_a_head_that_running_workloads_keep_out_gives_its_slots_to_the_lifelines(self):
+        # The dev Mac, 2026-12-04, 35 slots: a running workload (9) and two elastic bases (9 each)
+        # left 8; a normal head (9) past its ramp held those 8 and waited for the ninth, which only
+        # the running workload's end could free, while both elastic workloads' parts waited for
+        # slots with their lifelines queued behind it: nothing ran for 15 minutes beside 74% of
+        # the memory free.
+        budget, order, go = ("--mem-budget-mib", "35840"), self.root / "order", self.root / "go"
+        running, _ = self.start_holder(*budget, "--rss-mib", "9216", "--timeout", "25", cwd=self.worktree("running"))
+        builds = []
+        for name in ("build-1", "build-2"):
+            part = self.sub_args(f'open({str(order)!r}, "a").write({name!r} + "\\n")',
+                                 "--charge-mib", "2048", "--rss-mib", "2048", "--lock-wait", "20",
+                                 cwd=self.worktree(name))
+            source = ("import pathlib, subprocess, sys, time\n"
+                      f"while not pathlib.Path({str(go)!r}).exists(): time.sleep(0.01)\n"
+                      f"sys.exit(subprocess.run({part!r}).returncode)")
+            args, _, log = self.command(source, "--elastic", *budget, "--rss-mib", "9216", "--timeout", "25",
+                                        "--lock-wait", "5", cwd=self.worktree(name))
+            build = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.addCleanup(self.cleanup_process, build)
+            builds.append((build, log))
+        directory = self.tickets.parent
+        self.wait_for(lambda: len(guard.held_entries(directory / "elastic")) == 2)
+        # The head reserves all its slots at once (past its ramp): it holds the 8 free ones.
+        head, _ = self.start_waiter("head", order, *budget, "--rss-mib", "9216", "--backfill-ramp", "0")
+        self.wait_for(lambda: [entry.get("need") for entry in guard.held_entries(directory / "heads").values()] == [1])
+        go.touch()
+        # Both workloads' parts run in the slots the head cannot use, while it still waits.
+        self.wait_for(lambda: order.exists() and sorted(order.read_text().split()) == ["build-1", "build-2"])
+        self.assertIsNone(running.poll())
+        self.assertIsNone(head.poll())
+        for build, log in builds:
+            build.communicate(timeout=12)
+            self.assertEqual(build.returncode, 0, log.read_text())
+        running.send_signal(signal.SIGTERM)
+        running.communicate(timeout=12)
+        self.finish(head)
+        self.assertEqual(order.read_text().split()[-1], "head")
+
+    def test_a_normal_guard_leads_ahead_of_lifelines_only_beside_what_stays_held(self):
+        # 13 slots, a running workload holds 8: a guard of 6 that waited before the lifeline is
+        # not admitted before that workload ends, so the lifeline leads ...
+        self.start_holder(*ELASTIC_BUDGET, "--rss-mib", "8192", cwd=self.worktree("running"))
+        large, small = self.lock_admission(rss="6144"), self.lock_admission(rss="1024")
+        for guard_ in (large, small):
+            guard_.publish_waiting()
+        lifeline = self.part()
+        self.assertTrue(self.take(lifeline))
+        self.assertEqual((large.pinned(), large.my_turn(), small.my_turn()), (8, False, True))
+        # ... and the guard keeps its place in line: only lifelines pass it, no later normal guard.
+        large.line_up(large.my_turn())
+        self.assertFalse(small.takes_queue(small.open("queue")))
+        # Having been the head (past its ramp), it keeps its reservation published without the
+        # queue: no normal guard backfills in the slots it gave back to the lifeline.
+        large.ramp_start = time.monotonic() - guard.BACKFILL_RAMP
+        self.assertFalse(large.takes_queue(large.open("queue")))
+        self.assertEqual(guard.head_reservations(large.heads), [(6, 6)])
+        self.assertEqual(guard.head_reservations(large.heads, but=large.head[0]), [])
+        self.assertFalse(any(entry["lifeline_aware"] for entry in guard.held_entries(large.heads).values()))
+        # Slots that running parts of elastic workloads hold come free while every elastic
+        # workload waits: 2 of the 8 are a part's, so the guard is admitted when it ends and leads.
+        leaf = lambda content: guard.publish_entry(large.leaves, guard.entry_name(), content, lambda path: path.open("a"))
+        with leaf({"pid": os.getpid(), "elastic": "elastic-2", "slots": 2}):
+            large.next_probe = 0
+            self.assertEqual((large.pinned(), large.my_turn()), (6, True))
+        # While a part of an older checkout runs (it names no slots), the guard leads as it did
+        # before this rule (beside the bases): it is not sent back for slots that may come free.
+        with leaf({"pid": os.getpid(), "elastic": "elastic-2"}):
+            large.next_probe = 0
+            self.assertEqual((large.pinned(), large.my_turn()), (0, True))
+        large.next_probe = 0
+        self.assertFalse(large.my_turn())
+        # Without a queued lifeline the order is the normal guards' alone.
+        lifeline.release()
+        self.assertTrue(large.my_turn())
 
     def test_the_elastic_plan_nests_and_falls_back_to_one_plain_admission(self):
         lock = self.root / "shared.lock"
@@ -1588,7 +1954,7 @@ os._exit(0)
         # In one, each elaboration is a sub-admission, and its peak is measured.
         (self.root / "Foo.lean").write_text("def x := 1\n")
         source = "import os, subprocess, sys; sys.exit(subprocess.run([os.environ['LEAN'], 'Foo.lean']).returncode)"
-        result, report, log = self.run_guard(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", "64",
+        result, report, log = self.run_guard(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB,
                                              "--lean-processes", str(toolchain))
         self.assertEqual(result.returncode, 0, log.read_text())
         self.assertEqual(log.read_text(), "real Foo.lean\n")
@@ -1601,7 +1967,7 @@ os._exit(0)
         reports = self.root / "lean-reports"
         reports.mkdir()
         os.environ["AIR2LEAN_LEAN_REPORTS"] = str(reports)
-        result, _, log = self.run_guard(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", "64",
+        result, _, log = self.run_guard(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB,
                                         "--lean-processes", str(toolchain))
         self.assertEqual(result.returncode, 0, log.read_text())
         [part] = [json.loads(path.read_text()) for path in reports.iterdir()]
@@ -1613,11 +1979,16 @@ os._exit(0)
     def test_a_module_never_measured_is_charged_the_tables_typical_peak(self):
         # The committed table's 95th-percentile peak (nearest rank) is 800 MiB: below its largest
         # row, above its median. Two modules without a row: one fits 1.3 x 800 MiB, one (1500 MiB
-        # of incompressible pages, held over three samples) outgrows it and runs again at PROCESS_MIB.
+        # of incompressible pages) outgrows it and runs again at PROCESS_MIB. Its first run holds
+        # its pages until the guard has seen them over the charge and stopped it (a marker file
+        # tells the run again): no wall-clock hold that a slow `ps` sample on a loaded host could
+        # miss, which would let it finish at its charge.
         toolchain = self.fake_toolchain()
         (toolchain / "bin" / "lean").write_text(
             f"#!{sys.executable}\nimport os, sys, time\n"
-            "block = os.urandom(1 << 20) * int(open(sys.argv[1]).read()); time.sleep(3)\n")
+            "marker = sys.argv[1] + '.ran'; again = os.path.exists(marker); open(marker, 'w').close()\n"
+            "block = os.urandom(1 << 20) * int(open(sys.argv[1]).read())\n"
+            "time.sleep(0.5 if again else 30 if len(block) > 1 << 30 else 3)\n")
         rows = [100] * 18 + [800, 9000]
         (self.root / peaks.TABLE).parent.mkdir()
         (self.root / peaks.TABLE).write_text(json.dumps(
@@ -1629,11 +2000,15 @@ os._exit(0)
         os.environ["AIR2LEAN_LEAN_REPORTS"] = str(reports)
         source = ("import os, subprocess, sys; sys.exit(max(subprocess.run([os.environ['LEAN'], m]).returncode "
                   "for m in ('Small.lean', 'Big.lean')))")
-        args, report_path, log = self.command(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", "64",
+        args, report_path, log = self.command(source, "--elastic", *ELASTIC_BUDGET, "--rss-mib", ELASTIC_BASE_MIB,
                                               "--timeout", "30", "--lean-processes", str(toolchain))
         result = subprocess.run(args, capture_output=True, text=True, timeout=40)
-        self.assertEqual(result.returncode, 0, log.read_text() + result.stderr)
         parts = {path.name.split(".")[0]: json.loads(path.read_text()) for path in reports.iterdir()}
+        outer = json.loads(report_path.read_text()) if report_path.is_file() else None
+        # A failure shows what every guard saw (the outer's own outcome, each part's outcome and stopped run).
+        self.assertEqual(result.returncode, 0, json.dumps(
+            {"outer": outer and {key: outer.get(key) for key in ("outcome", "exit_code", "peak_sampled_rss_kib", "budget")},
+             "parts": parts}, indent=1) + log.read_text() + result.stderr)
         charge = math.ceil(guard.CHARGE_MARGIN * 800)
         small, big = parts["Small"], parts["Big"]
         self.assertEqual((small["outcome"], small["admission"]["charge_mib"]), ("success", charge))

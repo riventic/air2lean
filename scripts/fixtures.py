@@ -2,10 +2,12 @@
 """The proof-fixture Lake package (tests/roadmap/lakefile.toml, docs/build-cache.md#proof-fixtures).
 
     python3 -B scripts/fixtures.py build [TARGET...]
+    python3 -B scripts/fixtures.py with-runtime COMMAND [ARG...]
     python3 -B scripts/fixtures.py audit MODULE... [--declaration NAME]... [--output FILE]
     python3 -B scripts/fixtures.py audit --library LIB [MODULE...] [--declaration NAME]...
     python3 -B scripts/fixtures.py mutant NAME --src DIR --fails MODULE [--expect TEXT]...
-    python3 -B scripts/fixtures.py instance PRIMARY --subst OLD=NEW... [--write]
+    python3 -B scripts/fixtures.py instance PRIMARY --subst OLD=NEW... [--rename OLD=NEW...] [--write]
+    python3 -B scripts/fixtures.py version-names RETAINED_GEN FRESH_GEN OUTDIR SOURCE...
     python3 -B scripts/fixtures.py run OUTDIR MODULE:DECL...
     python3 -B scripts/fixtures.py files
 
@@ -17,6 +19,8 @@ Every Lean file of a converted fixture is elaborated by Lake, in one mode:
   Lake builds only one of two modules with the same name, silently (both libraries "pass"), so
   the build first checks that every module-name root (the first component, and each library's
   `roots`) belongs to one library and is no root of the root package's libraries.
+- `with-runtime`: share the installed toolchain digest across one guarded fixture command
+  and its subprocesses. Rehash at exit. An enclosing fixture run owns its final rehash.
 - `audit`: the normal canonical Lake producer snapshots sources before its cached build, then
   audits those exact built outputs; an explicit custom `lib` stays graph-only. Axioms are read by
   `scripts/assumptions.py --all-declarations` (kernel replay included; in a fixture-checks run
@@ -42,8 +46,16 @@ Every Lean file of a converted fixture is elaborated by Lake, in one mode:
 - `instance`: a module stated once for several Zig versions or targets (one module per
   translation, as Lake needs distinct module names). PRIMARY is the hand-written instance;
   another instance is PRIMARY with each OLD identifier token (`V0_17_1`, a whole name component)
-  replaced by NEW, in its text and its path. Fails unless the instance file equals that text
-  byte for byte (`--write`: writes it). Every OLD must occur in both text and path.
+  replaced by NEW, in its text and its path. A dotted NEW (`PointerWidth.V0_17_1`) nests the
+  instance one namespace and one directory deeper (a primary that predates the versioned
+  layout). Fails unless the instance file equals that text
+  byte for byte (`--write`: writes it). Every OLD must occur in both text and path. A `--rename`
+  OLD (a generated name that differs between the versions' translations) need occur only in the
+  text. A value that differs between the instances (a version's own byte layout, a value the
+  model leaves `.unspecified` at one version) is no part of the shared statement: it lives in
+  the primary's sibling module `Expected.lean`, which the primary imports by its versioned name
+  and which is written for each instance; an instance fails unless its sibling exists and is
+  not the primary's sibling renamed.
 - `run`: runs each DECL (an `IO Unit`, of the built fixture MODULE) in one `lean --run` of the
   fixture package, its standard output to OUTDIR/DECL.txt. The modules must be up to date in
   Lake's trace (`lake build --no-build`), so a run never loads a stale module.
@@ -138,8 +150,9 @@ def source_modules(root: Path | None = None) -> dict[str, tuple[str, str]]:
 def source_roots(root: Path | None = None) -> dict[str, str]:
     """`source_modules` without Lake (the source scan runs where no Lean is installed): each
     configured module's repository source -> its library's source root, read from the lakefile's
-    `srcDir` and `globs` (else `roots`): `M` is M, `M.+` M and its submodules, `M.*` its
-    submodules. A file in two libraries (nested source roots) fails."""
+    `srcDir` and `globs` (else `roots`), read as Lake does (Lake/Config/Glob.lean): `M` is M,
+    `M.+` its submodules, `M.*` M and its submodules. A file in two libraries (nested source
+    roots) fails."""
     root = root or ROOT
     package = root / PACKAGE.relative_to(ROOT)
     if not (package / "lakefile.toml").is_file():
@@ -150,7 +163,7 @@ def source_roots(root: Path | None = None) -> dict[str, str]:
         for pattern in lib.get("globs") or lib.get("roots") or [lib["name"]]:
             base = pattern.removesuffix(".+").removesuffix(".*")
             directory = src / base.replace(".", "/")
-            paths = [] if pattern.endswith(".*") else [directory.with_suffix(".lean")]
+            paths = [] if pattern.endswith(".+") else [directory.with_suffix(".lean")]
             if pattern != base:
                 paths += sorted(directory.rglob("*.lean"))
             for path in filter(Path.is_file, paths):
@@ -350,33 +363,54 @@ def mutant(name: str, src: Path, fails: list[str], expect: list[str]) -> int:
     return 0
 
 
+IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
+# The sibling module of an instanced primary that holds the values written for each instance.
+EXPECTED = "Expected.lean"
+
+
 def token(name: str) -> re.Pattern:
     """`name` as a whole identifier component (not part of a longer identifier)."""
     return re.compile(r"(?<![A-Za-z0-9_'])" + re.escape(name) + r"(?![A-Za-z0-9_'])")
 
 
-def instance(primary: Path, substs: list[str], write: bool) -> int:
+def instance(primary: Path, substs: list[str], write: bool, renames: tuple[str, ...] | list[str] = ()) -> int:
     """`primary` with each OLD replaced by its NEW (all at once, so substitutions never chain).
     A primary that already names a NEW (the 0.17.1 model importing the 0.16.0 translation) would
-    make the instance agree while checking the wrong version, so it is refused."""
+    make the instance agree while checking the wrong version, so it is refused. A `renames`
+    pair (a generated name that differs between the versions' translations, such as an
+    anonymous std instance) need occur only in the text."""
     text, path = primary.read_text(encoding="utf-8"), primary.as_posix()
     mapping = {}
-    for subst in substs:
+    for subst, in_path in [(s, True) for s in substs] + [(s, False) for s in renames]:
         old, sep, new = subst.partition("=")
-        if not (sep and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", old) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", new)):
-            raise SystemExit(f"fixtures instance: --subst needs OLD=NEW identifiers, not {subst!r}")
+        if not (sep and re.fullmatch(IDENT, old) and re.fullmatch(rf"{IDENT}(\.{IDENT})*", new)):
+            raise SystemExit(f"fixtures instance: --subst/--rename needs OLD=NEW identifiers, not {subst!r}")
         if mapping.setdefault(old, new) != new:
             raise SystemExit(f"fixtures instance: {old} is substituted twice")
-        if not token(old).search(text) or not token(old).search(path):
-            raise SystemExit(f"fixtures instance: {old} does not occur in {primary} and its path")
+        if not token(old).search(text) or (in_path and not token(old).search(path)):
+            where = " and its path" if in_path else ""
+            raise SystemExit(f"fixtures instance: {old} does not occur in {primary}{where}")
     for old, new in mapping.items():
         if new != old and (token(new).search(text) or token(new).search(path)):
             raise SystemExit(f"fixtures instance: {primary} already names {new}")
     if all(old == new for old, new in mapping.items()):
         raise SystemExit(f"fixtures instance: {' '.join(substs)} leaves {primary} unchanged")
     combined = re.compile("|".join(token(old).pattern for old in sorted(mapping, key=len, reverse=True)))
-    text, path = (combined.sub(lambda m: mapping[m.group(0)], s) for s in (text, path))
+    text = combined.sub(lambda m: mapping[m.group(0)], text)
+    path = combined.sub(lambda m: mapping[m.group(0)].replace(".", "/"), path)
     target = Path(path)
+    # The values that differ between the instances: the primary's sibling EXPECTED, written for
+    # each instance (never an instance). Each instance states its own, not the primary's renamed.
+    expected = primary.with_name(EXPECTED)
+    if expected.is_file():
+        own = target.with_name(EXPECTED)
+        renamed = combined.sub(lambda m: mapping[m.group(0)], expected.read_text(encoding="utf-8"))
+        if not own.is_file():
+            raise SystemExit(f"fixtures instance: {own} is missing: write the values of this "
+                             f"instance that differ from {expected}'s")
+        if own.read_text(encoding="utf-8") == renamed:
+            raise SystemExit(f"fixtures instance: {own} is {expected} renamed: values the "
+                             f"instances share belong in {primary}")
     if write:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
@@ -386,6 +420,46 @@ def instance(primary: Path, substs: list[str], write: bool) -> int:
               f"(fixtures.py instance {primary} {' '.join('--subst ' + s for s in substs)} --write)",
               file=sys.stderr)
         return 1
+    return 0
+
+
+def version_names(retained: Path, fresh: Path, outdir: Path, sources: list[Path]) -> int:
+    """Each SOURCE written for the RETAINED translation, with that translation's generic
+    instances named as in FRESH (another Zig version's translation of the same program): to
+    OUTDIR/<name>, only for a source that changes. An instance is named by its key
+    (`<fn>__anon_<key>`, Air2Lean/Air/Anon.lean), which covers its comptime arguments, so one
+    instance can have another name in another version (0.14.1's `alignedAlloc(u8, 4, n)` takes a
+    `u29` where later versions take a `mem.Alignment`). A name that FRESH lacks becomes FRESH's
+    instance of the same function only when each translation has exactly one instance of it;
+    otherwise the instances cannot be matched and the command fails."""
+    def instances(gen: Path) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for name in re.findall(rf"^def ({IDENT})", gen.read_text(encoding="utf-8"), re.M):
+            fn, sep, _ = name.partition("__anon_")
+            if sep:
+                out.setdefault(fn, []).append(name)
+        return out
+    old, new = instances(retained), instances(fresh)
+    defined = {n for names in new.values() for n in names}
+    for source in sources:
+        text = source.read_text(encoding="utf-8")
+        renames = {}
+        for fn, names in old.items():
+            for name in names:
+                if name in defined or not token(name).search(text):
+                    continue
+                if len(names) != 1 or len(new.get(fn, [])) != 1:
+                    print(f"fixtures version-names: {source} uses {name}; {retained} has "
+                          f"{len(names)} and {fresh} {len(new.get(fn, []))} instance(s) of {fn}",
+                          file=sys.stderr)
+                    return 1
+                renames[name] = new[fn][0]
+        if renames:
+            combined = re.compile("|".join(token(n).pattern for n in renames))
+            outdir.mkdir(parents=True, exist_ok=True)
+            (outdir / source.name).write_text(combined.sub(lambda m: renames[m.group(0)], text), encoding="utf-8")
+            print(f"fixtures version-names: {source.name}: "
+                  + " ".join(f"{a}={b}" for a, b in sorted(renames.items())), file=sys.stderr)
     return 0
 
 
@@ -431,6 +505,9 @@ def main(argv: list[str]) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("build")
     p.add_argument("targets", nargs="*")
+    p = sub.add_parser("with-runtime")
+    p.add_argument("program")
+    p.add_argument("args", nargs=argparse.REMAINDER)
     p = sub.add_parser("audit")
     p.add_argument("modules", nargs="*")
     p.add_argument("--library")
@@ -445,7 +522,13 @@ def main(argv: list[str]) -> int:
     p = sub.add_parser("instance")
     p.add_argument("primary", type=Path)
     p.add_argument("--subst", action="append", required=True)
+    p.add_argument("--rename", action="append", default=[])
     p.add_argument("--write", action="store_true")
+    p = sub.add_parser("version-names")
+    p.add_argument("retained", type=Path)
+    p.add_argument("fresh", type=Path)
+    p.add_argument("outdir", type=Path)
+    p.add_argument("sources", type=Path, nargs="+")
     p = sub.add_parser("run")
     p.add_argument("outdir", type=Path)
     p.add_argument("mains", nargs="+")
@@ -467,20 +550,24 @@ def main(argv: list[str]) -> int:
         modules = sorted(set(a.modules) | set(library_modules(a.library) if a.library else []))
         if not modules:
             parser.error("audit: name MODULEs or --library LIB")
+    if a.command in ("audit", "with-runtime"):
         scripts_on_path()
         from assumptions import runtime_run
         try:
-            # One toolchain-runtime digest for the audit's steps, hashed again at its end.
+            # One toolchain-runtime digest for the command, hashed again at its end.
             with runtime_run():
-                code = audit(modules, a.declaration, a.output, all_declarations=not a.theorem_roots)
+                if a.command == "with-runtime":
+                    return subprocess.run([a.program, *a.args]).returncode
+                return audit(modules, a.declaration, a.output, all_declarations=not a.theorem_roots)
         except (OSError, ValueError, RuntimeError) as error:
-            print(f"fixtures audit: FAILED\n  {error}", file=sys.stderr)
+            print(f"fixtures {a.command}: FAILED\n  {error}", file=sys.stderr)
             return 1
-        return code
     if a.command == "mutant":
         return mutant(a.name, a.src, a.fails, a.expect)
     if a.command == "instance":
-        return instance(a.primary, a.subst, a.write)
+        return instance(a.primary, a.subst, a.write, a.rename)
+    if a.command == "version-names":
+        return version_names(a.retained, a.fresh, a.outdir, a.sources)
     if a.command == "run":
         return run(a.outdir, a.mains)
     print("\n".join(files()))

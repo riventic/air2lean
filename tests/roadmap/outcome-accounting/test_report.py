@@ -88,6 +88,39 @@ class Outcomes(unittest.TestCase):
         self.assertTrue(REPORT.buffer_match('a1b2','??b?'))
         self.assertFalse(REPORT.buffer_match('a1b2','?1'))
         self.assertFalse(REPORT.buffer_match('a','?'))
+        for mask in ('(01:02)','(1:1)','(01:01','(01;01)','(0g:01)','(01:01)?'):
+            self.assertFalse(REPORT.buffer_match('01',mask),mask)
+
+    def test_partly_defined_byte_compares_every_defined_bit(self):
+        # BM-3: Diff.lean's byteStr of a `bool`/`u1` byte (`.part 1 1`) is `(01:01)` (it was `??`).
+        # Native bytes that agree on bit 0 match; a wrong bit 0 is a mismatch.
+        for native in ('01','ff','03','a1'):
+            self.assertTrue(REPORT.buffer_match(native,'(01:01)'),native)
+        for native in ('00','fe','02'):
+            self.assertFalse(REPORT.buffer_match(native,'(01:01)'),native)
+        # A `u3` 5 (`.part 3 5`), a `u7` (`.part 7 0x5a`), a packed field `.mask 0x24 0x04`.
+        self.assertTrue(REPORT.buffer_match('a1fd','?1(07:05)'))
+        self.assertFalse(REPORT.buffer_match('a1fc','?1(07:05)'))
+        self.assertTrue(REPORT.buffer_match('da','(7f:5a)'))
+        self.assertFalse(REPORT.buffer_match('db','(7f:5a)'))
+        self.assertFalse(REPORT.buffer_match('1a','(7f:5a)'))
+        self.assertTrue(REPORT.buffer_match('c5','(24:04)'))
+        self.assertFalse(REPORT.buffer_match('e5','(24:04)'))
+        # The nibble forms are the same rule.
+        self.assertTrue(REPORT.buffer_match('3c','3?'))
+        self.assertFalse(REPORT.buffer_match('2c','3?'))
+
+    def test_seeded_wrong_defined_bit_is_a_mismatch(self):
+        # End to end through the one classifier: a native byte whose defined bit 0 disagrees with
+        # the model's partly defined byte is counted as a mismatch, the agreeing one as a match.
+        self.seed({'ok':None,'bufs':['a000']},{'ok':None,'bufs':['?0(01:01)']})
+        code,data=self.compare()
+        self.assertEqual(code,1)
+        self.assertEqual(data['counts'],{'mismatch':1})
+        self.seed({'ok':None,'bufs':['a0ff']},{'ok':None,'bufs':['?0(01:01)']})
+        code,data=self.compare()
+        self.assertEqual(code,0)
+        self.assertEqual(data['counts'],{'value_match':1})
 
     def test_pointer_fragment_remains_mismatch_not_setup_failure(self):
         self.seed({'ok':0,'bufs':['0011']},{'ok':0,'bufs':['pppp']})
@@ -320,6 +353,44 @@ class Outcomes(unittest.TestCase):
         self.assertEqual(code,1)
         self.assertEqual(data['counts'],{'bounded_no_result':1})
         self.assertEqual(data['mutation_eligible'],0)
+
+    def test_spent_model_budget_is_a_mismatch_and_mutation_evidence(self):
+        self.seed({'ok':1},{'budget_exceeded':True},K.VALUE,K.BUDGET_EXCEEDED)
+        code,data=self.compare()
+        self.assertEqual((code,data['counts'],data['mutation_eligible']),(1,{'mismatch':1},1))
+        self.assertEqual(data['not_run'],[])
+        # Against a native call that did not finish either, it is the native harness failure.
+        self.seed({'fail':'unknown'},{'budget_exceeded':True},K.NATIVE_HARNESS_FAILURE,K.BUDGET_EXCEEDED)
+        self.assertEqual(self.compare()[1]['counts'],{'native_harness_failure':1})
+        # The marker binds the kind both ways.
+        self.seed({'ok':1},{'diverge':True},K.VALUE,K.BUDGET_EXCEEDED)
+        with self.assertRaises(REPORT.Invalid):self.compare()
+        self.seed({'ok':1},{'budget_exceeded':True},K.VALUE,K.BOUNDED_NO_RESULT)
+        with self.assertRaises(REPORT.Invalid):self.compare()
+
+    def test_inputs_after_a_budget_overrun_are_not_run_not_compared(self):
+        # The runner stops a function at its overrun: model rows end there, native rows do not.
+        self.seed({'ok':1},{'budget_exceeded':True},K.VALUE,K.BUDGET_EXCEEDED)
+        base=self.root/'tests/diff'
+        (base/'basic/inputs/foo.jsonl').write_text('[1]\n[2]\n[3]\n')
+        native=base/'out/zig/basic/foo.jsonl'
+        native.write_text('{"ok":1}\n'*3)
+        Path(str(native)+'.outcomes').write_text((json.dumps({'schema':1,'kind':'value','legacy':{'ok':1}})+'\n')*3)
+        # A pin on a later input is not checked: the model never ran it.
+        (base/'basic/unspecified.txt').write_text('foo '+REPORT.hashlib.sha256(b'[3]\n').hexdigest()+' 1 pinned\n')
+        code,data=self.compare()
+        self.assertEqual((code,data['counts'],data['mutation_eligible']),(1,{'mismatch':1},1))
+        self.assertEqual(data['not_run'],[{'example':'basic','function':'foo','overrun_input':1,'not_run':2}])
+        self.assertEqual(data['pin_violations'],[])
+        # A model row after an overrun is corrupt output, and a short model file without one is too.
+        model=base/'out/lean/basic/foo.jsonl'
+        model.write_text('{"budget_exceeded":true}\n{"ok":1}\n')
+        Path(str(model)+'.outcomes').write_text(json.dumps({'schema':1,'kind':'budget_exceeded','legacy':{'budget_exceeded':True}})+'\n'
+                                                +json.dumps({'schema':1,'kind':'value','legacy':{'ok':1}})+'\n')
+        with self.assertRaises(REPORT.Invalid):self.compare()
+        model.write_text('{"ok":1}\n')
+        Path(str(model)+'.outcomes').write_text(json.dumps({'schema':1,'kind':'value','legacy':{'ok':1}})+'\n')
+        with self.assertRaises(REPORT.Invalid):self.compare()
 
     def test_any_unmatched_no_result_branch_blocks_semantic_detection(self):
         self.seed({'ok':2},{'ok':1},K.VALUE,K.VALUE,self.search('bounded',True))
@@ -721,7 +792,7 @@ class Outcomes(unittest.TestCase):
         (scripts/'diff.sh').write_text(diff)
         source=(ROOT/'scripts/mutate.sh').read_text();start=source.index('kill_log() {');end=source.index('\nall_detected=',start)
         runner=self.root/'mutant.sh'
-        runner.write_text(('AIR2LEAN_MUTATION_REPORT_DIR='+str(self.root/'retained')+'\n' if retain else '')+'set -euo pipefail\ncd "$(dirname "$0")"\nmutations_run=0\nconc_lean=\"$PWD/ZigLean/Conc.lean\"\nconc_backup=\"$PWD/Conc.before.lean\"\nrequire_mutated() { :; }\n'+source[start:end]+'\nrun_and_report "mutation (x)" basic\necho "RESULT=$detected"\n')
+        runner.write_text(('AIR2LEAN_MUTATION_REPORT_DIR='+str(self.root/'retained')+'\n' if retain else '')+'set -euo pipefail\ncd "$(dirname "$0")"\nrepo_root=$PWD\nmutations_run=0\nconc_lean=\"$PWD/ZigLean/Conc.lean\"\nconc_backup=\"$PWD/Conc.before.lean\"\nrequire_mutated() { :; }\n'+source[start:end]+'\nrun_and_report "mutation (x)" basic\necho "RESULT=$detected"\n')
         result=subprocess.run(['bash',str(runner)],capture_output=True,text=True,timeout=3)
         self.assertEqual(conc.read_bytes(),original,'WeakCas proof import was not restored')
         return result

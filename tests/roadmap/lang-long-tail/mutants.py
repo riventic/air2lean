@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Semantic mutants of the retained translations (`mutants.py <work dir>`).
 
-Each mutant changes one rule of the emitted code, elaborates it as the module
-LangLongTail.<Ns> and runs Model<Ns>.lean against the committed native output of 0.16.0 (or of
-the version the mutant names, for a source that 0.16.0 rejects). A
+Each mutant changes one rule of the emitted code of a version (0.16.0, or the version the
+mutant names), elaborates it as the module LangLongTail.<Ns> and runs Model<Ns>.lean against
+that version's committed native output. A
 mutant is killed only by the model's mismatch report ("differs from the model"); an
 elaboration or tool failure is an error, never a kill. Run from the repository root with the
 translator's Lean libraries built (check.sh does).
@@ -16,6 +16,8 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 LIB = HERE.parents[2] / ".lake/build/lib/lean"
+sys.path.insert(0, str(HERE.parents[2] / "scripts"))
+from mutation_kill_log import killed as log_kill  # noqa: E402
 
 MUTANTS = {
     # L10: the one-name error passed on is replaced by another name.
@@ -31,6 +33,16 @@ MUTANTS = {
                            r"Zig\.reprCast \(Vector \(BitVec 8\) 4\) \(p0 : Zig\.Vec \(BitVec 16\) 2\)",
                            "pure (Vector.ofFn fun i : Fin 4 => if h : i.val < 2 then "
                            "(p0.lanes[i.val]'h).truncate 8 else 0)"),
+    # L09: a `bool` vector above 64 lanes cast to `u129` with its lanes reversed (lane `i` not
+    # bit `i`): the ≤0.16 representation cast.
+    "bool_cast_lanes_reversed": ("BoolCasts", "bool_casts",
+                                 r"Zig\.reprCast \(BitVec 129\) \((\w+) : Zig\.Vec \(Bool\) 129\)",
+                                 r"Zig.reprCast (BitVec 129) (⟨\1.lanes.reverse⟩ : Zig.Vec (Bool) 129)"),
+    # L09: `u129` cast to a `bool` vector with bit `i` at lane `128 - i`: 0.17.1's logical cast.
+    "bool_cast_bits_reversed": ("BoolCasts", "bool_casts",
+                                r"pure ⟨Zig\.BitCast\.toBools \((\w+)\)⟩ : Zig\.Result \(Zig\.Vec \(Bool\) 129\)",
+                                r"pure ⟨(Zig.BitCast.toBools (\1)).reverse⟩ : Zig.Result (Zig.Vec (Bool) 129)",
+                                "0.17.1"),
     # L12: `mem0` without the external storage (the provider's blocks as defaults): the extern
     # pointers dangle.
     "extern_storage_dropped": ("ExternStorage", "extern_storage",
@@ -48,6 +60,26 @@ MUTANTS = {
     "f80_lane_stride": ("FloatLanes", "float_lanes",
                         r"Zig\.loadLane \(Zig\.F80\) 20 16 80 i2",
                         "Zig.loadLane (Zig.F80) 20 16 64 i2"),
+    # Read the second lane at the packed offset instead of the next cell.
+    "f80_array_stride": ("FloatLanes", "float_lanes_aarch64",
+                         r"Zig\.load \(Zig\.F80\) 8 \(i2\.add 16\)",
+                         "Zig.load (Zig.F80) 8 (i2.add 10)", "0.17.1"),
+    # L09: a constant lane pointer (`&g[2]`) that writes the neighbouring lane (bit 9, not 18),
+    # against the stock 0.17.1 probe (0.17.1's translation is the retained 0.16.0 text).
+    "lane_constant_offset": ("LaneShapes", "lane_shapes",
+                             r"Zig\.storeLane \(α := BitVec 9\) 5 2 18 \(⟨some 0, 0⟩ : Zig\.Ptr\) i3",
+                             "Zig.storeLane (α := BitVec 9) 5 2 9 (⟨some 0, 0⟩ : Zig.Ptr) i3", "0.17.1"),
+    # F04: `@bitCast` of an `f64` to `u64` reads a NaN's stored bits instead of `.unspecified`
+    # (Zig leaves them open), against the stock 0.17.1 probe.
+    "float_bits_nan_exposed": ("FloatBits", "float_bits",
+                               r"(def Bits_f64_u64_intOps [^\n]*\n[^\n]*\n\s*let i2 ← )"
+                               r"Zig\.Float\.toBits\? p1",
+                               r"\g<1>pure p1.bits", "0.17.1"),
+    # L07: the second operand of an `f128` comparison reinterprets the first one's bits.
+    "float_bits_operands_swapped": ("FloatBits", "float_bits",
+                                    r"(def Bits_f128_u128_floatLess [^\n]*\n[^\n]*\n[^\n]*\n"
+                                    r"\s*let i3 ← pure \(\(Zig\.Float\.ofBits )p1",
+                                    r"\g<1>p0"),
 }
 
 
@@ -59,7 +91,11 @@ def main():
     work = Path(sys.argv[1])
     for name, (ns, stem, pattern, replacement, *version) in MUTANTS.items():
         version = version[0] if version else "0.16.0"
-        source = (HERE / "LangLongTail" / f"{ns}.lean").read_text()
+        # The version's retained translation (check.sh's `retained_of`).
+        array = stem == "float_lanes_aarch64"
+        key = "FloatLanesArray" if array else ns
+        retained = HERE / "LangLongTail" / f"{key}-{version}.lean"
+        source = (retained if retained.exists() else HERE / "LangLongTail" / f"{key}.lean").read_text()
         mutated, count = re.subn(pattern, replacement, source)
         assert count == 1, f"{name}: the pattern matched {count} times"
         root = work / name
@@ -71,10 +107,11 @@ def main():
                      str(module)], env)
         assert built.returncode == 0, f"{name}: the mutant does not elaborate\n{built.stdout}{built.stderr}"
         result = run(["lake", "env", "lean", "--run", str(HERE / f"Model{ns}.lean"),
-                      str(HERE / "native" / f"{stem}-{version}.txt")], env)
+                      str(HERE / "native" / f"{stem}-{version}.txt"), *(["--array"] if array else [])], env)
         killed = result.returncode == 1 and "differs from the model" in result.stderr
         assert killed, f"{name}: the mutant survived or failed otherwise\n{result.stdout}{result.stderr}"
         print(f"lang-long-tail mutant killed: {name}")
+        log_kill("tests/roadmap/lang-long-tail/mutants.py", name, "tests/roadmap/lang-long-tail/check.sh")
 
 
 if __name__ == "__main__":

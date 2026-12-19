@@ -13,6 +13,8 @@ this mode. It accepts `--profile`, `--diagnostic-limit` (1–4096, default 256),
 `--unit-diagnostic-limit` (1–4096, default 64), `--spawn-policy available|fallible`,
 `--assume-no-lb` (the load-buffering shape is reported as a model failure without it, as
 translation rejects it),
+`--assume-asm-cpu-features <f,...>` (inline asm whose CPU feature the profile lacks is reported
+as a model failure unless the feature is named, as translation rejects it; premise ASM-09),
 `--device-contract <json>` (L13, checks volatile integer accesses as device events), and
 `--allocator-model std|translated` ([allocator-model.md](allocator-model.md)); `-o`,
 `--namespace`, `--prefix`, and `--float-semantics` are incompatible. The ordinary
@@ -37,9 +39,12 @@ schema 1. Messages remain human-readable display
 text and are never scraped for codes, classifications or locations. The bounded log
 copies at most 2048 message characters before retaining a diagnostic and preserves
 an explicit original-message truncation flag. Standalone compatibility rendering
-outside that log retains the original message. Input is bounded to
-256 sorted JSON files and an aggregate 64 MiB of actual reader bytes, plus at most
-one byte for growth detection across the entire selected input. Every returned chunk
+outside that log retains the original message. Every selected JSON file is inspected,
+in sorted order; the one input bound is an aggregate 64 MiB of actual reader bytes, plus at most
+one byte for growth detection across the entire selected input. Exceeding the budget produces a
+fatal `INPUT_LIMIT` diagnostic naming the budget and the size reached, whether the file was
+too large before opening or grew while being read. The status is `rejected` and the exit is
+non-zero. Every returned chunk
 is charged before UTF-8 decoding; invalid UTF-8 and later partial I/O failures retain
 their byte charges. Once the detection byte is consumed, later files are skipped
 without another read allowance. A fresh metadata check rejects oversized inputs
@@ -48,8 +53,9 @@ Function names and the directory argument are limited to 1024 characters. The di
 bounded to 1 MiB, the requested total count, and the requested count per unit (input
 file), so one unit with many findings cannot exhaust the report for its siblings.
 Every bound is stated in the report's `caps` object (`diagnostics`,
-`diagnostics_per_unit`, `payload_bytes`, `message_chars`, `files`, `input_bytes`,
-`function_name_chars`, `dependency_chain_names`). `capped_units` lists, sorted by file,
+`diagnostics_per_unit`, `payload_bytes`, `message_chars`, `input_bytes`,
+`function_name_chars`). A dependency chain is searched over every name of the call graph, so
+it is never cut. `capped_units` lists, sorted by file,
 each unit that lost diagnostics to a cap with its `dropped` count (`""` for diagnostics
 without a file); `diagnostics_observed` equals the retained diagnostics plus all
 dropped counts. `truncated: true` and `complete: false` disclose dropped diagnostics.
@@ -68,7 +74,7 @@ The schema vocabulary is fixed independently of message text:
 
 | Field | Values |
 | --- | --- |
-| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER` |
+| `code` | `CLI_ARGUMENTS`, `INPUT_READ`, `INPUT_LIMIT`, `JSON_SYNTAX`, `AIR_DECODE`, `EXPORTER_UNSUPPORTED`, `OPTIMIZED_UNSUPPORTED`, `CANONICAL_FAILURE`, `NORMALIZATION_FAILURE`, `STRUCTURE_FAILURE`, `TYPE_FAILURE`, `GLOBAL_FAILURE`, `MEMORY_FAILURE`, `INSTRUCTION_FAILURE`, `CONSTANT_FAILURE`, `SIGNATURE_FAILURE`, `MODEL_FAILURE`, `PROGRAM_FAILURE`, `PROFILE_FAILURE`, `DUPLICATE_FUNCTION`, `CALLEE_MISSING`, `CALLEE_BLOCKED`, `CALLEE_AMBIGUOUS`, `CALLEE_EXTERN_UNBOUND`, `PREREQUISITE_SKIPPED`, `VOLATILE_ACCESS`, `PACKED_LAYOUT`, `PADDED_ATOMIC`, `OUTLINE_ATOMIC`, `SEQ_CST_LOWERING`, `ASM_VOLATILE_EFFECT`, `EMITTER_PLACEHOLDER`, `RECURSIVE_GROUP_LIMIT`, `NAN_SENTINEL` |
 | `phase` | `cli`, `input`, `decode`, `canonicalize`, `normalize`, `check`, `program`, `profile` |
 | `category` | `malformed_input`, `unsupported_semantics`, `validation_failure`, `resource_limit`, `io_failure`, `skipped_prerequisite` |
 | `anchor.id_space` | `unavailable`, `exported`, `canonical` |
@@ -95,11 +101,44 @@ as a large unsigned value; [upstream/padded-rmw-minmax.md](upstream/padded-rmw-m
 integer whose width is a power-of-two number of bytes. It replaces
 the generic `INSTRUCTION_FAILURE` check of that instruction.
 
+`OUTLINE_ATOMIC` (phase `check`, category `unsupported_semantics`, canonical instruction anchor)
+marks a `@cmpxchgStrong`/`@cmpxchgWeak` on a 16-byte cell (`u128`, `i128`, an `enum(u128)`, a
+packed struct backed by `u128`) for an aarch64 CPU with `outline_atomics` and without `lse`, or
+for an aarch64 profile without CPU features. LLVM calls compiler_rt's `__aarch64_cas16_*` there,
+whose fallback returns an exclusive pair read without a store-exclusive when the comparison fails:
+Arm does not make that read single-copy atomic, so the result can be torn
+([architecture-audit/2026-12-08-outline-cas16-torn-read.md](architecture-audit/2026-12-08-outline-cas16-torn-read.md),
+[aarch64-abi.md](aarch64-abi.md#lowering-of-atomics)). `lse2` does not lift it. Build with `lse`
+(`-mcpu=…+lse`) or without `outline_atomics`. It replaces the generic `INSTRUCTION_FAILURE` check
+of that instruction.
+
+`SEQ_CST_LOWERING` (phase `check`, category `unsupported_semantics`, canonical instruction anchor)
+marks an `@atomicLoad` with `.seq_cst` on a 16-byte cell (`u128`, `i128`, an `enum(u128)`, a
+packed struct backed by `u128`, a padded width up to 128 bits) for an aarch64 CPU with `lse2`, or
+for an aarch64 profile without CPU features (`Dialect.scLoad16ViaLdp`). LLVM lowers it to `ldp`
+followed by `dmb ish`, which is not an RCsc Load-Acquire: a `seq_cst` store (`stlr`) before it in
+the same thread can be reordered after it, so store buffering between `seq_cst` operations, which
+the model's SC floors exclude, is architecturally allowed
+([architecture-audit/2026-12-14-sc-load-128-lse2.md](architecture-audit/2026-12-14-sc-load-128-lse2.md),
+[aarch64-abi.md](aarch64-abi.md#lowering-of-atomics)). The rejection is conservative: it does not
+look for the earlier store. An `.acquire` or `.monotonic` 16-byte load, and a CPU without `lse2`
+(`caspal` or an `ldaxp`/`stlxp` loop), are accepted. It replaces the generic `INSTRUCTION_FAILURE` check of that
+instruction.
+
 `ASM_VOLATILE_EFFECT` (phase `check`, category `unsupported_semantics`, canonical instruction
 anchor) marks inline asm that is neither on the reviewed allowlist (`Air2Lean/AsmAllowlist.lean`)
 nor a declared device event of `--device-contract`: `rdtsc`, `rdrand`, port I/O, barriers,
 output-less asm and every `memory` clobber ([volatile-effects.md](volatile-effects.md#inline-asm)).
 It also replaces the generic `INSTRUCTION_FAILURE` check of that instruction.
+
+`NAN_SENTINEL` (phase `check`, category `unsupported_semantics`, no instruction anchor) marks a
+function with a float NaN sentinel (any width, any payload): an array type `[N:nan]T` whose
+exported `sentinel_value` is a NaN, or a sentinel slicing `ptr[0..n :nan]` whose Sema
+`sentinelMismatch` check compares with a NaN constant, as in
+`Allocator.allocSentinel(f32, n, std.math.nan(f32))`. A NaN never equals itself: natively that
+check always panics ("sentinel mismatch", Zig 0.14.1 to 0.17.1, ReleaseSafe), and a search for the
+sentinel never ends at it, so no buffer with such a sentinel has a provable contract
+(`Air2Lean/Check.lean`'s `checkNanSentinel`; `tests/roadmap/interfaces`, `nansent.zig`).
 
 `EMITTER_PLACEHOLDER` (phase `program`, category `validation_failure`) marks a program that
 passed every check but reached an emitter arm that the checker should exclude
@@ -108,6 +147,18 @@ is a successful no-op in the logic (`docs/architecture-audit/memory-model.md`, M
 rejects the output before writing it and check-only mode runs the same gate (with the default emission options, since it takes no emission flags), so both modes
 agree. It is a translator bug: every known arm has a checker rule
 (`tests/roadmap/emitter-placeholders`).
+
+`RECURSIVE_GROUP_LIMIT` (phase `program`, category `resource_limit`) marks a program with a
+recursive declaration group, one `mutual` block, above the measured bounds for one Lean command:
+total weight 256 (520 with a member in `Zig.CM`) or 64 definitions
+([generated-code.md](generated-code.md#split-bodies)), even after the heads of its statement
+lists are split off into `prefix` parts outside the block; the report gives the group as split
+(for example a ring of more than 64 members). Lean shares one heartbeat budget among
+the block's definitions and may fail to compile it (`(deterministic) timeout at «LCNF simp»`),
+so the CLI rejects the program before writing anything, naming every such group, and check-only
+mode runs the same gate with the default bounds. The rejection is conservative: the bounds lie
+under the smallest measured failing group. `--split-group-weight` and `--split-group-members`
+raise them for a build that raises `maxHeartbeats`.
 
 `diagnostics_observed` counts attempted diagnostic additions; it is not the total
 number of blockers in the inputs. Dependency reporting stops once truncated.

@@ -100,8 +100,8 @@ mkdir -p "$check/scripts" "$check/examples/basic" "$check/tests/golden/basic/air
 cp "$repo_root/scripts/check.sh" "$repo_root/scripts/normalize-air.py"   "$repo_root/scripts/normalize-generated.py" \
   "$repo_root/scripts/workflow-common.sh" "$repo_root/scripts/safe-output.py" "$repo_root/scripts/par.py" \
   "$repo_root/scripts/zig-default.sh" "$repo_root/scripts/compat.py" \
-  "$repo_root/scripts/gen-integrity.py" "$repo_root/scripts/premise_markers.py" \
-  "$repo_root/scripts/canon_certification.py" "$check/scripts/"
+  "$repo_root/scripts/gen-integrity.py" "$repo_root/scripts/invgen.py" "$repo_root/scripts/premise_markers.py" \
+  "$repo_root/scripts/canon_certification.py" "$repo_root/scripts/example_args.py" "$check/scripts/"
 cp "$repo_root/compatibility.json" "$check/"
 cat >"$check/tests/golden/basic/air/basic.foo.json" <<'EOF'
 {
@@ -222,15 +222,24 @@ cp "$repo_root/compatibility.json" "$mutate/"
 awk '{ for (i = 1; i <= NF; i++) if ($i != "w") printf "%s ", $i } END { print ""; print "w" }' \
   "$repo_root/scripts/mutation-shards.txt" >"$mutate/scripts/mutation-shards.txt"
 touch "$mutate/examples/atomics/atomics.zig" "$mutate/examples/recursion/recursion.zig"
-for path in Proofs/Basic/Gen.lean Proofs/Options/Gen.lean Proofs/Variants/Gen.lean \
-  Proofs/Layout/Gen.lean Proofs/Slices/Gen.lean ZigLean/Basic.lean ZigLean/Lemmas.lean \
-  ZigLean/Float/Round.lean ZigLean/Mem/Basic.lean ZigLean/Mem/Enc.lean ZigLean/Mem/Alloc.lean \
-  tests/diff/asm/asm.zig ZigLean/Vec.lean ZigLean/Mem/Thread.lean ZigLean/Conc/Sched.lean \
-  ZigLean/Conc.lean; do
+# The sources mutate.sh backs up (its `cp "$var" "$name_backup"` lines, resolved through its
+# `var="path"` assignments): one list, so a new mutated source cannot be missing here.
+mutated_sources=$(awk '
+  /^[a-z_]+="[^"$]*"$/ { i = index($0, "="); v = substr($0, i + 2); val[substr($0, 1, i - 1)] = substr(v, 1, length(v) - 1) }
+  /^cp "\$[a-z_]+" "\$[a-z_]+_backup"$/ {
+    v = $2; gsub(/["$]/, "", v)
+    if (!(v in val)) { print "unresolved mutate.sh source variable " v > "/dev/stderr"; exit 1 }
+    print val[v]
+  }' "$repo_root/scripts/mutate.sh")
+[ -n "$mutated_sources" ] || { echo "FAILED: no backed-up sources found in scripts/mutate.sh" >&2; exit 1; }
+for path in $mutated_sources; do
   mkdir -p "$mutate/$(dirname "$path")"
   cp "$repo_root/$path" "$mutate/$path"
 done
 cp "$mutate/ZigLean/Mem/Thread.lean" "$mutate/original-thread.lean"
+# The runtime root: mutate.sh builds on it as committed and must never edit it, so it backs up
+# no copy and the list above does not name it.
+cp "$repo_root/ZigLean/Conc.lean" "$mutate/ZigLean/Conc.lean"
 cp "$mutate/ZigLean/Conc.lean" "$mutate/original-conc.lean"
 cat >"$mutate/bin/lake" <<'EOF'
 #!/usr/bin/env bash
@@ -291,7 +300,7 @@ set -euo pipefail
 if [ "${3:-}" = --run ]; then
   output=$5
   mkdir -p "$output"
-  for name in pointerCasts tuples names indirectCapture blockLoopExits unionTagCapture spawnedSlice floatIeee floatCompilerRt legacyUnionTag escapingSafetyCheck derivedInstanceNames binderTypeNames classNames underscoreName ctorIndexNames generatedBinderTypeNames indexedBinderTypeNames generatedBinderFunctionNames reservedKeywordNames; do
+  for name in pointerCasts tuples names indirectCapture blockLoopExits unionTagCapture spawnedSlice tickControls floatIeee floatCompilerRt legacyUnionTag escapingSafetyCheck derivedInstanceNames binderTypeNames classNames underscoreName ctorIndexNames generatedBinderTypeNames indexedBinderTypeNames generatedBinderFunctionNames reservedKeywordNames; do
     [ "${EMITTER_MODE:-}" != missing ] || [ "$name" != tuples ] || continue
     : > "$output/$name.lean"
   done
@@ -318,8 +327,8 @@ run_emitter() {
     bash "$emitter/tests/review/emitter.sh" -fixtures
 }
 for name in parser1 parser2 parser3 parser4 parser5 parser6; do : > "$emitter/-fixtures/$name.lean"; done
-expect_pass "emitter checks 26 fixtures in leading-hyphen directory" run_emitter healthy
-expect_pass "all 26 emitter and caller fixtures elaborated" test "$(wc -l < "$emitter/checked" | tr -d ' ')" -eq 26
+expect_pass "emitter checks 27 fixtures in leading-hyphen directory" run_emitter healthy
+expect_pass "all 27 emitter and caller fixtures elaborated" test "$(wc -l < "$emitter/checked" | tr -d ' ')" -eq 27
 expect_failure "failed emitter find" "find failed" run_emitter find-failure
 expect_failure "failed emitter sort" "sort failed" run_emitter sort-failure
 expect_failure "truncated emitter find" "listing incomplete" run_emitter truncated
@@ -352,10 +361,7 @@ after = Path('ZigLean/Mem/Alloc.lean').read_text()
 old = 'poisonFree s.ptr (size * (s.len.toNat + 1))'
 new = 'poisonFree s.ptr (size * s.len.toNat)'
 assert before.count(old) == 1 and after == before.replace(old, new), 'mutation changed more than sentinel byte count'
-proof_import = 'import ZigLean.Conc.WeakCas\n'
-before_conc = Path('original-conc.lean').read_text()
-assert before_conc.count(proof_import) == 1
-assert Path('ZigLean/Conc.lean').read_text() == before_conc.replace(proof_import, ''), 'wrong proof import window'
+assert Path('ZigLean/Conc.lean').read_text() == Path('original-conc.lean').read_text(), 'the runtime root was edited'
 PYTEST
 if [ "$DIFF_MODE" = undetected ]; then echo 'TOTAL: mismatch=0'; exit 0; fi
 echo 'TOTAL: mismatch=1'

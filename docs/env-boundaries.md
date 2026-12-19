@@ -8,8 +8,8 @@ that never reach an I/O primitive are unaffected. Those data types are in
 `ZigLean/Env/Host.lean`, which the runtime imports and which carries no environment premise;
 the contract (`ZigLean/Env.lean`, ENV-01) and the bound primitives stay opt-in imports, so a
 theorem depends on ENV-01 only when it uses them. The translator emits no built-in call to it.
-Translated std I/O reaches it only through three bound Linux primitives
-([Bound primitives](#bound-primitives)); everything above them is translated from AIR.
+Translated std I/O reaches it through five [bound Linux primitives](#bound-primitives).
+Everything above them is translated from AIR.
 
 Environment-dependent behavior is parameterized. `Zig.Env.Ops σ` gives every result as a
 function of an arbitrary state `σ`. The state may contain an oracle stream, so the model
@@ -34,12 +34,11 @@ The checker `tests/roadmap/env-boundaries/test_env_boundaries.py` requires one r
 
 | Operation | Contract fields | Premise |
 |---|---|---|
-| `monotonicNow` | `readMonotone`, `writeMonotone`, `closeMonotone` | ENV-02 |
-| `wallNow` | none: no ordering, may decrease | ENV-02 |
+| `clock` | `clockMonotone` | ENV-02 |
 | `isOpen` | `readFrame`, `writeFrame`, `closeReleases`, `closeFrame` | ENV-01 |
-| `read` | `readBound`, `readError`, `readFrame`, `readMonotone` | ENV-01 |
-| `write` | `writeProgress`, `writeError`, `writeFrame`, `writeMonotone` | ENV-01 |
-| `close` | `closeReleases`, `closeFrame`, `closeMonotone` | ENV-01 |
+| `read` | `readBound`, `readError`, `readFrame` | ENV-01 |
+| `write` | `writeProgress`, `writeError`, `writeFrame` | ENV-01 |
+| `close` | `closeReleases`, `closeFrame` | ENV-01 |
 
 Every contract clause covers an open handle only:
 
@@ -54,11 +53,17 @@ Every contract clause covers an open handle only:
   translated std code maps those to its Zig error names.
 - **Handles.** Reads and writes leave the set of open handles unchanged. `close` releases
   its handle and leaves other handles unchanged.
-- **Clocks.** The monotonic and wall clocks are distinct observations in nanoseconds. No
-  operation moves the monotonic clock backwards. The wall clock has no contract.
-  `scripted_wall_runs_backwards` shows a contract instance whose wall clock decreases.
-  This clock is separate from the scheduler-facing `Zig.Time.AwakeEnvironment` (TMR-02).
-  No bridge between them is proved.
+- **Clocks.** `clock s k` reads OSK-01's clock `k` (`real`, `awake`, `boot`; nanoseconds)
+  and is an operation like the others: it returns the next state, so two adjacent reads may
+  differ. For a monotone clock (`awake`, `boot`) no request, a clock read included, makes a
+  later read return less (`clockMonotone`); `real` has no ordering.
+  `scripted_wall_runs_backwards` shows a contract instance whose `real` clock decreases.
+  OSK-01's model of `clock_gettime` (`Zig.Os.readClock`) is an instance
+  (`ZigLean/Env/OsClock.lean`, `Ops.withOsClock`: the state is the run's read count, and
+  OSK-01's `clock_mono` gives the field; `tests/roadmap/env-boundaries/OsClock.lean`: a
+  non-vacuous instance), so the two clock models of E03 are one. This clock is separate
+  from the scheduler-facing `Zig.Time.AwakeEnvironment` (TMR-02). No bridge between them is
+  proved.
 
 Behavior on a closed handle is unconstrained. The client wrappers `writeAll` and
 `closeOnce` instead return `Fault.closedHandle` before calling the environment. A write
@@ -76,18 +81,19 @@ it never faults, and:
   form a proper prefix, and the `failed` event is the only non-write event before cleanup.
 - on both paths, the log ends with exactly one `closed h`, `h` is no longer open, and
   other handles are unchanged.
-- the monotonic clock does not decrease.
+- no monotone clock reads less afterwards.
 
 `scripted_contract` shows the contract is satisfiable. It uses an explicit result script
-whose wall clock runs backwards. `demo_partial`, `demo_error` and `demo_closed` evaluate
+whose `real` clock runs backwards. `demo_partial`, `demo_error` and `demo_closed` evaluate
 the client on that oracle. They cover retried partial writes, a stop at the first error
 with cleanup, and a fault on a closed handle.
 
 ## Bound primitives
 
 The trusted base of translated std I/O is the raw Linux syscall wrappers that Zig's std calls on
-`x86_64-linux` without libc (`std.posix.system` is `std.os.linux`). Each is one `syscall`
-instruction, which the translator rejects (asm `memory` clobber, M21). A project binds them
+`x86_64-linux` and `aarch64-linux` without libc (`std.posix.system` is `std.os.linux`).
+The translator rejects the `syscall` or `svc #0` instruction (asm `memory` clobber, M21).
+A project binds these wrappers
 through the external model registry ([external-models.md](external-models.md), E01) to the models
 in `ZigLean/Env/Linux.lean`. `tests/roadmap/env-boundaries/fill_registry.py` fills a
 `--model-registry-template` with these entries and nothing else; every binding is
@@ -98,6 +104,8 @@ in `ZigLean/Env/Linux.lean`. `tests/roadmap/env-boundaries/fill_registry.py` fil
 | `os.linux.write` | `Zig.Env.Linux.write` | `writeContract` / `writeEvidence` | reads `[1]` | `illegal`, `unspecified` | ENV-03 |
 | `os.linux.read` | `Zig.Env.Linux.read` | `readContract` / `readEvidence` | writes `[1]` | `illegal` | ENV-03 |
 | `os.linux.close` | `Zig.Env.Linux.close` | `closeContract` / `closeEvidence` | none | `illegal` | ENV-03 |
+| `os.linux.writev` | `Zig.Env.Linux.writev` | `writevContract` / `writevEvidence` | none | `illegal`, `unspecified` | ENV-03 |
+| `os.linux.readv` | `Zig.Env.Linux.readv` | `readvContract` / `readvEvidence` | none | `illegal`, `unspecified` | ENV-03 |
 
 Each model returns the Linux raw convention: a `usize` byte count, or `-errno` for a modelled
 error (`wouldBlock` EAGAIN 11, `brokenPipe` EPIPE 32, `noSpaceLeft` ENOSPC 28, `accessDenied`
@@ -109,37 +117,65 @@ for at most `count` bytes and stores them through the checked memory model. `clo
 log. A descriptor that is negative or not open is `.illegal`. This is stricter than the
 kernel, which returns `EBADF` or acts on a reused descriptor.
 
+`writev` and `readv` first load their `count` iovecs (`{ base, len }`, 16 bytes each) through
+the checked memory model; more than 1024 (`IOV_MAX`, the kernel's `EINVAL`) or a length that is
+negative as an `isize` is `.illegal`. The loader charges each length against a remaining
+budget of `2^63 - 1` bytes before accessing any payload. A larger sum is conservatively
+rejected even when the kernel could complete a shorter transfer. Individual lengths alone
+cannot protect the raw signed result because several vectors can refer to the same memory.
+`writev` reads the bytes of the iovecs in order and offers
+their concatenation to `Ops.write` as one request. `readv` asks `Ops.read` once for at most the
+sum of the lengths and stores the received bytes across the iovecs in order. As above, no bytes
+at all return 0 without a request. For nonempty requests the models reject more bytes
+than requested and reject a zero-length successful write before converting the count
+to a machine word. ENV-01 already excludes those host responses.
+Their evidence is assembled from step contracts of the parts
+(`External.Contract.ofStep`: the loads only read, the stores change only bytes). They declare no
+footprint: the bytes they access are named by the iovecs in memory, not by an argument, so a
+concurrent program cannot call them (EXT-04). The positional `preadv`/`pwritev` are not bound.
+
 These are the only std names bound here, and they are OS primitives. No std function above
 them has a model. The registry matches them by their AIR name. A project registry may bind
 std code (module identity `std`, B1) only from the OS-primitive allowlist
 (`osPrimitiveBindings`, [external-models](external-models.md)), and that allowlist contains
-these three. On libc targets (macOS), `posix.system` is `std.c`, whose `write`/`read`/`close`
+these five. The syscall numbers lie below these functions, so the bindings and the models are
+the same on `x86_64-linux` and `aarch64-linux`. On libc targets (macOS), `posix.system` is `std.c`, whose `write`/`read`/`close`
 are `extern "c"` functions. The registry binds those as `extern:` symbols
 ([external-models](external-models.md#extern-functions)), but this fixture has no such
 binding, so no libc target is covered here.
 
 ## Translated std I/O
 
-`tests/roadmap/env-boundaries/` holds two sources and their committed AIR closures
-(`air/0.15.2`, `air/0.16.0`), declared in `exports.json` and pinned by `exports.lock.json`
+`tests/roadmap/env-boundaries/` holds the std sources and their committed AIR closures,
+declared in `exports.json` and pinned by `exports.lock.json`
 ([coverage.md](coverage.md#fixture-exports)). Each export keeps the call closure of its roots,
-cut (`stop`) at the three bound primitives, so the `syscallN` wrappers below them are not
+cut (`stop`) at the bound primitives, so the `syscallN` wrappers below them are not
 kept, and at the panic handlers, which the translator normalizes.
 `scripts/fixture-exports.py verify env-boundaries` re-exports the AIR with the patched
 compilers and compares it with the committed AIR (`export` rewrites it). `translate.sh` translates the closures with the filled registry and
 compares the output with `expected/` and `registry/`. `check.sh` then elaborates the output
-and checks `StdIo.lean`.
+and checks `StdIo.lean`, `ReadClose/` and `Writer/`. The `Iovec.lean` execution checks cover
+short transfers, zero requests, oversized counts and lengths, and an oversized host response.
 
 - **Zig 0.15.2** (`std_io15.zig`): `writeAllClose` (`defer file.close(); try
   file.writeAll(bytes)`) and `readAllClose`. The translated std code is `fs.File.writeAll`,
   `write`, `close`, `readAll` and `read`, plus `posix.write`, `read`, `close`, `errno` and
   `unexpectedErrno`.
-- **Zig 0.16.0** (`std_io16.zig`): `readClose` (`defer std.Io.Threaded.closeFd(fd); return
-  posix.read(fd, buf)`). The translated std code is `posix.read`, `os.linux.errno`,
-  `Io.Threaded.closeFd` and `recoverableOsBugDetected`.
+- **Zig 0.16.0 and 0.17.1** (`std_io16.zig`): `readClose` (`defer std.Io.Threaded.closeFd(fd);
+  return posix.read(fd, buf)`). The translated std code is `posix.read`, `os.linux.errno`,
+  `Io.Threaded.closeFd` and `recoverableOsBugDetected` (`EnvStd16`, `EnvStd17`). Both versions'
+  `posix.read` and `closeFd` sources are the same; 0.17.1's `errno` is an anonymous instance
+  with an extra cast of the code.
+- **`writev`/`readv`, Zig 0.15.2, 0.16.0 and 0.17.1** (`std_iov.zig`, `air-iov/`): `writevRaw` and `readvRaw`
+  pass a slice of iovecs to `os.linux.writev`/`readv` (`EnvIov15`, `EnvIov16`, `EnvIov17`).
+- **aarch64-linux**: the same three sources exported for `aarch64-linux` (`air-a64/`,
+  `air-iov-a64/`; `EnvStdA64v15`…`EnvIovA64v17`) translate with the same five bindings under the
+  target's own profile. `check.sh` elaborates every translation with its bindings' evidence; the
+  proofs below are about the x86_64-linux translations.
 
-`StdIo.lean` proves these theorems on the generated code, from ENV-01 and the ENV-03 models
-only. No std function has a hand-written model.
+`StdIo.lean` (0.15.2) and `ReadClose/EnvStd17.lean` (0.17.1; `ReadClose/EnvStd16.lean` is the
+same file for 0.16.0, `scripts/fixtures.py instance`) prove these theorems on the generated
+code, from ENV-01 and the ENV-03 models only. No std function has a hand-written model.
 
 - `EnvStd15.Proofs.writeAllClose_spec`: on an open descriptor whose buffer bytes are in
   memory, in a single-threaded memory, the generated code never faults, and leaves memory
@@ -149,9 +185,10 @@ only. No std function has a hand-written model.
   unchanged. Partial writes are retried by the translated `fs.File.writeAll` loop. Each
   `write` offers at most `0x7ffff000` bytes (`posix.write`'s cap).
   `writeAllClose_spec_replay` restates it for any `Ops σ` through `Ops.replay`.
-- `EnvStd16.Proofs.readClose_spec`: on an open descriptor and a nonempty writable buffer, the
-  result is the received byte count, with those bytes now in the buffer, or the error's name
-  in 0.16.0 `posix.read`'s switch. The handle is closed exactly once and last.
+- `EnvStd17.Proofs.readClose_spec` and `EnvStd16.Proofs.readClose_spec`: on an open descriptor
+  and a nonempty writable buffer, the result is the received byte count, with those bytes now
+  in the buffer, or the error's name in `posix.read`'s switch. The handle is closed exactly
+  once and last.
 - Two `#guard` runs execute the generated `writeAllClose` against a scripted host. In the
   first, five bytes are accepted two at a time. In the second, a `brokenPipe` after the first
   write stops the loop, and the handle is still closed once.
@@ -182,24 +219,24 @@ writer, a buffered reader, stdout through `Io.Threaded.global_single_threaded`, 
   `File.Writer.initInterface` and `File.Reader.initInterface` have an unresolved global alias.
   `Io.Writer` / `Io.Reader` are also inconsistent shared types.
 - `Threaded.io()` places every vtable function in a global initializer, so stdout through
-  `global_single_threaded` pulls in about 640 functions. Diagnostics inspect at most 256
-  input files.
+  `global_single_threaded` pulls in about 640 functions. Diagnostics inspect every input file
+  (the 256-file cap was removed; the 64 MiB byte budget is the one bound).
 - `os.linux.x86_64.syscall1` / `syscall3`: the asm `memory` clobber (M21). This is the
   intended boundary.
 
-`writev` / `readv` are not bound yet. No translated path reaches them until `Syscall.*` and
-the `Io` vtable dispatch translate. `posix.read` and `closeFd` call the bound
+The raw `writev` and `readv` calls are bound. The higher-level path through `Io.Threaded`
+still needs `Syscall.*` and the `Io` vtable dispatch. `posix.read` and `closeFd` call the bound
 `read` / `close` directly.
 
 ## Premises
 
 - [ENV-01](premises.md#env-01): the selected handle/read/write/close contract.
-- [ENV-02](premises.md#env-02): distinct monotonic and wall clock observations.
-- [ENV-03](premises.md#env-03): the Linux raw `read`/`write`/`close` behave as the bound
-  models.
+- [ENV-02](premises.md#env-02): a clock read is an environment operation; monotone clocks
+  never go back.
+- [ENV-03](premises.md#env-03) covers Linux raw `read`, `write`, `close`, `readv` and `writev`.
 
 `scripts/premises.py` derives ENV-01 from the `ZigLean.Env` module mapping, ENV-01 and ENV-03
-from `ZigLean.Env.Linux`, and ENV-02 from the `monotonicNow`/`wallNow` tokens. The generated
+from `ZigLean.Env.Linux`, and ENV-02 from the `Ops.clock`/`clockMonotone` tokens. The generated
 modules add TRU-02 and their profile premise. Translated clocks and timed waits are the OS
 rows OSK-01 and OSF-01 ([os-threads.md](os-threads.md)); the opt-in timed scheduler is TMR-02
 ([deadline-runtime.md](deadline-runtime.md)).
@@ -214,8 +251,8 @@ stated contract:
   shipped yet.
 - **Browser host imports.** No WASM host import, JavaScript glue, browser clock, or
   WASI/browser I/O behavior is modelled. No WASM correspondence is claimed (T05).
-- **The operating system.** Beyond ENV-03's three Linux primitives, no correspondence is
-  claimed. That excludes `writev`/`readv`, `openat`, libc (macOS `std.c`), Windows, errno values
+- **The operating system.** Beyond ENV-03's five Linux primitives, no correspondence is
+  claimed. That excludes `pwritev`/`preadv`, `openat`, libc (macOS `std.c`), Windows, errno values
   outside the six modelled ones, signals/`EINTR`, blocking or non-blocking modes, descriptor
   reuse after close, durability, and OS clocks (`CLOCK_MONOTONIC`, `CLOCK_REALTIME`, suspend
   behavior). ENV-03 itself is assumed, not verified against a kernel.

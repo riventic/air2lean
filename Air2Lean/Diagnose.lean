@@ -6,11 +6,13 @@ import Air2Lean.Device
 
 /-! Check-only diagnostic collection. No compiler or proof checker runs here. The emitter runs
 only on a fully accepted program, so that an arm the checker failed to exclude is rejected here
-as in the CLI (`EMITTER_PLACEHOLDER`); its output is discarded. -/
+as in the CLI (`EMITTER_PLACEHOLDER`), and so is a recursive group that no split fits
+(`RECURSIVE_GROUP_LIMIT`); its output is discarded. -/
 namespace Air2Lean.Diagnostics
 open Lean
 
-def maxFiles : Nat := 256
+/-- The one bound on the selected input: an aggregate of actual reader bytes. Every selected file
+is inspected within it. Exceeding it rejects the run. -/
 def maxInputBytes : Nat := 64 * 1024 * 1024
 
 structure CheckArgs where
@@ -26,6 +28,11 @@ structure CheckArgs where
   allocatorModelSeen : Bool := false
   /-- `--assume-no-lb`: do not report the load-buffering shape (premise ORD-02). -/
   assumeNoLb : Bool := false
+  /-- `--assume-weak-exports`: bind extern calls to weak definitions (premise EXT-07). -/
+  assumeWeakExports : Bool := false
+  /-- `--assume-asm-cpu-features <f,...>`: the CPU features admitted for inline asm (premise
+  ASM-09), as in translation. -/
+  asmCpuFeatures : Option (List String) := none
 
 private partial def parseOptions (args : List String) (out : CheckArgs)
     (spawnPolicySeen : Bool := false) : Except String CheckArgs := do
@@ -62,7 +69,15 @@ private partial def parseOptions (args : List String) (out : CheckArgs)
   | "--assume-no-lb" :: rest =>
     if out.assumeNoLb then throw "duplicate --assume-no-lb"
     parseOptions rest { out with assumeNoLb := true } spawnPolicySeen
-  | _ => throw "check-only mode accepts only <air-dir>, --profile, --allow-unqualified-build-mode, --diagnostic-limit, --unit-diagnostic-limit, --spawn-policy, --assume-no-lb, --device-contract and --allocator-model; emission flags are incompatible"
+  | "--assume-weak-exports" :: rest =>
+    if out.assumeWeakExports then throw "duplicate --assume-weak-exports"
+    parseOptions rest { out with assumeWeakExports := true } spawnPolicySeen
+  | "--assume-asm-cpu-features" :: value :: rest =>
+    if out.asmCpuFeatures.isSome then throw "duplicate --assume-asm-cpu-features"
+    let features ← parseAsmCpuFeatures value
+    parseOptions rest { out with asmCpuFeatures := some features } spawnPolicySeen
+  | ["--assume-asm-cpu-features"] => throw "missing value for --assume-asm-cpu-features"
+  | _ => throw "check-only mode accepts only <air-dir>, --profile, --allow-unqualified-build-mode, --diagnostic-limit, --unit-diagnostic-limit, --spawn-policy, --assume-no-lb, --assume-weak-exports, --assume-asm-cpu-features, --device-contract and --allocator-model; emission flags are incompatible"
 
 def parseCheckArgs (args : List String) : Except String CheckArgs := do
   match args with
@@ -70,7 +85,7 @@ def parseCheckArgs (args : List String) : Except String CheckArgs := do
     if directory.startsWith "-" then throw "missing <air-dir>"
     if directory.length > 1024 then throw "AIR directory path exceeds 1024 characters"
     parseOptions (splitAllocatorModelFlag options) { directory := directory }
-  | _ => throw "usage: air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--device-contract <json>] [--allocator-model std|translated]"
+  | _ => throw "usage: air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--allocator-model std|translated]"
 
 structure FileResult where
   file : String
@@ -130,10 +145,12 @@ private def adjacency (graph : Array Edge) : Std.HashMap String (Array String) :
   return reversed.fold (init := ({} : Std.HashMap String (Array String))) fun index caller callees =>
     index.insert caller callees.reverse.toArray
 
-private def pathsFrom (index : Std.HashMap String (Array String)) (start : String)
-    (maxNodes : Nat) (goal : Option String := none) : Std.HashMap String (Array String) := Id.run do
+/-- Reversed paths share tails. Each discovered name costs one list cell even when
+the graph is a long chain. Only reported paths need a forward array. -/
+private def reversedPathsFrom (index : Std.HashMap String (Array String)) (start : String)
+    (maxNodes : Nat) (goal : Option String := none) : Std.HashMap String (List String) := Id.run do
   let mut queue : Array String := #[start]
-  let mut paths : Std.HashMap String (Array String) := ({} : Std.HashMap String (Array String)).insert start #[start]
+  let mut paths := ({} : Std.HashMap String (List String)).insert start [start]
   let mut cursor := 0
   while h : cursor < queue.size do
     let current := queue[cursor]
@@ -144,14 +161,20 @@ private def pathsFrom (index : Std.HashMap String (Array String)) (start : Strin
       -- terminal goal, but do not let missing leaf symbols exhaust coverage BFS.
       if (index.contains callee || goal == some callee) && !paths.contains callee then
         if queue.size ≥ maxNodes then return paths
-        paths := paths.insert callee (path.push callee)
+        paths := paths.insert callee (callee :: path)
         queue := queue.push callee
   return paths
 
-/-- Deterministic shortest named-call path; cycles and terminal symbols are bounded.
-Absence is unavailable evidence, not a claim that no dependency exists. -/
-def shortestChain (graph : Array Edge) (start goal : String) (maxNodes : Nat := maxFiles + 1) : Option (Array String) :=
-  (pathsFrom (adjacency graph) start maxNodes (some goal))[goal]?
+/-- A bound on the names a search of `graph` queues: only callers (at most one per edge), the
+start and the goal enter the queue, so a search within it is never cut. -/
+def chainNames (graph : Array Edge) : Nat := graph.size + 2
+
+/-- Deterministic shortest named-call path; cycles and terminal symbols are bounded. The
+default bound (`chainNames`) never cuts a chain. Absence is unavailable evidence, not a claim
+that no dependency exists. -/
+def shortestChain (graph : Array Edge) (start goal : String) (maxNodes : Nat := chainNames graph) :
+    Option (Array String) :=
+  ((reversedPathsFrom (adjacency graph) start maxNodes (some goal))[goal]?).map (·.reverse.toArray)
 
 private def boundary (file : String) (function : Option String) (code : Code)
     (phase : Phase) (category : Category) (message : String := "") : Diagnostic :=
@@ -176,31 +199,69 @@ def spanAt (src : Raw.RawSrc) (stmt : Option (Nat × Option Nat)) : SourceSpan :
   | none =>
     { file := src.file, module := src.module, line := src.declLine, granularity := "declaration" }
 
+/-- An instruction's statement scope: the `src` of its inline scope (none: the export has no
+`src` for it), its nearest preceding `dbg_stmt` there (line relative to that scope's
+declaration) and how many `dbg_inline_block`s enclose it (0: the function's own body). -/
+structure StmtScope where
+  src : Option Raw.RawSrc
+  stmt : Option (Nat × Option Nat)
+  inlineDepth : Nat
+
+/-- The scope's span: only an export with `src` has one. -/
+def StmtScope.span? (scope : StmtScope) : Option SourceSpan :=
+  scope.src.map (spanAt · scope.stmt)
+
 /-- Every instruction's nearest preceding `dbg_stmt` in its own inline scope. Branch bodies
 start from their parent's statement and do not leak into siblings; `block`/`loop` bodies
-continue lexically; an inlined body starts from its callee's declaration, and is unresolved
-when the export has no `src` for it. -/
-partial def spanMap (src : Option Raw.RawSrc) (body : Array Raw.RawInst)
-    (stmt : Option (Nat × Option Nat)) (acc : Std.HashMap Nat SourceSpan) :
-    Option (Nat × Option Nat) × Std.HashMap Nat SourceSpan := Id.run do
+continue lexically; an inlined body starts from its callee's declaration (its `src`, none
+when the export has none for it). -/
+partial def stmtMap (src : Option Raw.RawSrc) (body : Array Raw.RawInst)
+    (stmt : Option (Nat × Option Nat)) (depth : Nat) (acc : Std.HashMap Nat StmtScope) :
+    Option (Nat × Option Nat) × Std.HashMap Nat StmtScope := Id.run do
   let mut stmt := stmt
   let mut acc := acc
   for i in body do
     if i.tag == "dbg_stmt" then
       if let some line := i.line then
         if line ≥ 1 then stmt := some (line, i.column)
-    if let some src := src then
-      acc := acc.insert i.id (spanAt src stmt)
+    acc := acc.insert i.id { src, stmt, inlineDepth := depth }
     if i.tag == "dbg_inline_block" then
-      acc := (spanMap i.src i.body none acc).2
+      acc := (stmtMap i.src i.body none (depth + 1) acc).2
     else if i.tag == "block" || i.tag == "loop" then
-      let (inner, nested) := spanMap src i.body stmt acc
+      let (inner, nested) := stmtMap src i.body stmt depth acc
       stmt := inner
       acc := nested
     else
       for nested in #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body) do
-        acc := (spanMap src nested stmt acc).2
+        acc := (stmtMap src nested stmt depth acc).2
   return (stmt, acc)
+
+/-- The source span of every instruction whose inline scope has `src` (`stmtMap`). -/
+def spanMap (src : Option Raw.RawSrc) (body : Array Raw.RawInst) : Std.HashMap Nat SourceSpan :=
+  (stmtMap src body none 0 {}).2.fold (init := {}) fun acc id scope =>
+    match scope.span? with
+    | some span => acc.insert id span
+    | none => acc
+
+/-- Every live instruction of `raw`'s canonical function (the IDs the generated Lean names `i<id>`)
+with its location (P08, docs/counterexamples.md §Residual goals): `tag`, the I05 `source_span`
+and `source_span_status` (`statement`, `declaration`, or `unavailable_in_AIR` when the export
+has no `src` for its inline scope), and the AIR's own hint `nearest_dbg_line` (line relative to
+the declaration of its inline scope, `inline_depth` 0 being the function's own). Without `src`
+no absolute line is derived: nothing in the AIR gives the declaration line. -/
+def siteTable (raw : Raw.RawFunc) : Except String Json := do
+  let canonical ← Raw.canonicalize raw
+  let scopes := (stmtMap raw.src canonical.body none 0 {}).2
+  let sites := (Raw.flatten canonical.body).filter (!Raw.isDbgTag ·.tag) |>.map fun i =>
+    let scope := scopes[i.id]?
+    let stmt := scope.bind (·.stmt)
+    let span := scope.bind (·.span?)
+    Json.mkObj [("id", toJson i.id), ("tag", toJson i.tag),
+      ("source_span", (span.map SourceSpan.toJson).getD Json.null),
+      ("source_span_status", toJson ((span.map (·.granularity)).getD "unavailable_in_AIR")),
+      ("nearest_dbg_line", toJson (stmt.map (·.1))),
+      ("inline_depth", toJson ((scope.map (·.inlineDepth)).getD 0))]
+  return Json.arr sites
 
 private def register (log : Log) (file : String) (index : SpanIndex) : Log :=
   { log with spans := log.spans.insert file index }
@@ -279,7 +340,7 @@ def inspect (file contents : String) (initial : Log) (device : Option DeviceCont
   let unit := { unit with function := some raw.name,
                           decodedProfile := if profileValid then some raw.profile else none }
   log := register log file { declaration := src.map (spanAt · none),
-                             exported := (spanMap src raw.body none {}).2 }
+                             exported := spanMap src raw.body }
   let mut hasMarkers := false
   for i in Raw.flatten raw.body do
     if marked i then
@@ -306,7 +367,7 @@ def inspect (file contents : String) (initial : Log) (device : Option DeviceCont
   let .ok canonical := rewritten
     | log := log.record { boundary file name .canonicalFailure .canonicalize .validationFailure with fatal := true } rewritten
       return (unit, log.add (skipped file name .check "canonicalized_AIR"))
-  log := register log file { (log.spans.getD file {}) with canonical := (spanMap src canonical.body none {}).2 }
+  log := register log file { (log.spans.getD file {}) with canonical := spanMap src canonical.body }
   -- With the compilation's error numbering, as the translator applies it (`withErrorTable`).
   let normalized := normalizeCanonical canonical >>= (withErrorTable · errorTable)
   let .ok f := normalized
@@ -327,13 +388,16 @@ def inspect (file contents : String) (initial : Log) (device : Option DeviceCont
 
 def collectProgram (units : Array FileResult) (initial : Log)
     (spawnPolicy : SpawnSemantics := .available) (assumeNoLb : Bool := false)
-    (mode : AllocatorModel := .std) : Log := Id.run do
+    (mode : AllocatorModel := .std) (profile : Option BuildProfile := none)
+    (asmCpuFeatures : List String := []) (exportTable : Option Raw.ExportTableFile := none)
+    (assumeWeakExports : Bool := false) (device : Option DeviceContract := none) : Log := Id.run do
   let mut log := initial
   -- Bind extern calls first (`docs/air-json.md` §Extern calls): a bound call is a direct call
   -- of its definition below; each unbound one is its own diagnostic.
   let mut units := units
   let normalized := (units.filter (·.structureValid)).filterMap (·.normalized)
-  match resolveExternsCollect normalized with
+  match exportRecordsFor normalized exportTable >>=
+      (resolveExternsCollect normalized #[] · assumeWeakExports) with
   | .error message =>
     log := log.add { code := .programFailure, phase := .program, category := .validationFailure,
                      message, prerequisites := #["structurally_valid_selected_functions"] }
@@ -384,7 +448,7 @@ def collectProgram (units : Array FileResult) (initial : Log)
       for root in units do
         if log.exhausted then break
         if let some name := root.function then
-          let paths := pathsFrom index name (maxFiles + 1)
+          let paths := reversedPathsFrom index name (chainNames graph)
           for (edge, code, unsupported) in blockers do
             if log.exhausted then break
             if let some chain := paths[edge.caller]? then
@@ -392,7 +456,7 @@ def collectProgram (units : Array FileResult) (initial : Log)
                 (if unsupported.isSome then .unsupportedSemantics else .validationFailure)
                 (unsupported.getD "named dependency is absent, ambiguous or blocked; see diagnostic code")) with
                 anchor := { idSpace := .canonical, instruction := some edge.instruction }
-                dependencyChain := chain.push edge.callee }
+                dependencyChain := (edge.callee :: chain).reverse.toArray }
   -- The authoritative whole-program validator, collected: every independent shared
   -- definition, call site and memory item finding. A finding of a kind the per-call
   -- collection above already reports is skipped when that call site already has a
@@ -449,18 +513,37 @@ def collectProgram (units : Array FileResult) (initial : Log)
         category := .unsupportedSemantics
         message := ""
         prerequisites := #["validated_selected_program"] } (checkLoadBuffering funcs)
-    -- The CLI's emission gate (`emitWithNamesChecked`), so that both modes agree. Like the
-    -- CLI, it runs only once every check has passed. Diagnostics mode takes no emission flags,
-    -- so this is the default emission (IEEE floats, no std models, no proof API); the namespace
-    -- and prefix only name declarations.
+    -- The CPU features of inline asm against the program's profile, as in translation
+    -- (`checkAsmCpuFeatures`, premise ASM-09). Like the CLI, only for a program whose every
+    -- function passed its own check: an asm that no rule accepts is already reported.
+    if let some profile := profile then
+      if !log.failed && units.all (·.localPassed) then
+        log := log.record {
+          code := .modelFailure
+          phase := .program
+          category := .unsupportedSemantics
+          message := ""
+          prerequisites := #["validated_selected_program"] }
+          (checkAsmCpuFeatures funcs profile asmCpuFeatures)
+    -- The CLI's emission gates (`EmitParts.checkGroupLimits`, `checkPlaceholders`), so that
+    -- both modes agree. Like the CLI, it runs only once every check has passed. Diagnostics
+    -- mode takes no emission flags, so this is the default emission (IEEE floats, no std
+    -- models, no proof API, the default `SplitBound`) under the declared device, which the
+    -- lowering reads; the namespace and prefix only name declarations.
     if !log.failed && units.all (·.localPassed) then
+      let parts := emitParts funcs "" #[] spawnPolicy (device := device)
+      log := log.record {
+        code := .recursiveGroupLimit
+        phase := .program
+        category := .resourceLimit
+        message := ""
+        prerequisites := #["validated_selected_program"] } parts.checkGroupLimits
       log := log.record {
         code := .emitterPlaceholder
         phase := .program
         category := .validationFailure
         message := ""
-        prerequisites := #["validated_selected_program"] }
-        ((emitWithNamesChecked funcs "Diagnostics" "" .ieee #[] spawnPolicy).map fun _ => ())
+        prerequisites := #["validated_selected_program"] } (checkPlaceholders (parts.render "Diagnostics"))
   if units.any (!·.localPassed) then
     log := { log with complete := false }
   return log
@@ -469,9 +552,8 @@ def collectProgram (units : Array FileResult) (initial : Log)
 def caps (log : Log) : Json := Json.mkObj [
   ("diagnostics", Lean.toJson log.limit), ("diagnostics_per_unit", Lean.toJson log.unitLimit),
   ("payload_bytes", Lean.toJson maxPayloadBytes), ("message_chars", Lean.toJson maxMessageChars),
-  ("files", Lean.toJson maxFiles), ("input_bytes", Lean.toJson maxInputBytes),
-  ("function_name_chars", Lean.toJson (1024 : Nat)),
-  ("dependency_chain_names", Lean.toJson (maxFiles + 1))]
+  ("input_bytes", Lean.toJson maxInputBytes),
+  ("function_name_chars", Lean.toJson (1024 : Nat))]
 
 def report (units : Array FileResult) (log : Log) : Json := Json.mkObj [
   ("schema", Lean.toJson (2 : Nat)), ("kind", Lean.toJson "air2lean-check-diagnostics"),
@@ -489,6 +571,11 @@ def report (units : Array FileResult) (log : Log) : Json := Json.mkObj [
   ("dependency_completeness", Lean.toJson "not_attested; direct normalized calls and explicit spawn workers only"),
   ("source_correspondence", Lean.toJson "not_attested")]
 
+/-- Report the exceeded input budget and the size reached, in bytes. -/
+def budgetExceeded (budget reached : Nat) : String :=
+  s!"AIR input reaches {reached} bytes, over the aggregate input budget of {budget} bytes; \
+    the run is not checked"
+
 /-- Charge every returned chunk before decoding or a later I/O failure. The shared counter
 survives rejected files. Readers follow `Handle.read`'s requested-size contract; across
 serial calls only one byte beyond the aggregate budget is read to detect growth. -/
@@ -496,28 +583,36 @@ def readCharged (read : USize → IO ByteArray) (charged : IO.Ref Nat)
     (budget : Nat := maxInputBytes) : IO String := do
   let total ← charged.get
   if total > budget then
-    throw (IO.userError "AIR input exceeds remaining aggregate budget")
-  let bytes ← StrictJson.readBounded (fun request => do
-    let chunk ← read request
-    charged.modify (· + chunk.size)
-    return chunk) (budget - total)
+    throw (IO.userError (budgetExceeded budget total))
+  let bytes ← tryCatch
+    (StrictJson.readBounded (fun request => do
+      let chunk ← read request
+      charged.modify (· + chunk.size)
+      return chunk) (budget - total))
+    fun error => do
+      let reached ← charged.get
+      throw (if reached > budget then IO.userError (budgetExceeded budget reached) else error)
   let some contents := String.fromUTF8? bytes | throw (IO.userError "non UTF-8 AIR input")
   return contents
 
 private inductive InputFailure where
-  | limit
+  | limit (reached : Nat)
   | read (message : String)
 
 private def readInput (path : System.FilePath) (charged : IO.Ref Nat) : IO (Except InputFailure String) := do
   try
     -- One fresh pre-open metadata snapshot; preserve size-before-kind classification.
     let metadata ← path.metadata
-    let total ← charged.get
-    if total > maxInputBytes || metadata.byteSize.toNat > maxInputBytes - total then
-      return .error .limit
+    let reached := (← charged.get) + metadata.byteSize.toNat
+    if reached > maxInputBytes then
+      return .error (.limit reached)
     unless metadata.type == .file do throw (IO.userError "AIR input must be a regular file")
-    let contents ← IO.FS.withFile path .read fun handle => readCharged handle.read charged
-    return .ok contents
+    match ← (IO.FS.withFile path .read fun handle => readCharged handle.read charged).toBaseIO with
+    | .ok contents => return .ok contents
+    | .error error =>
+      -- A file that grew past the budget while it was read is a limit, as one that was too large.
+      let reached ← charged.get
+      return .error (if reached > maxInputBytes then .limit reached else .read error.toString)
   catch error => return .error (.read error.toString)
 
 private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
@@ -534,19 +629,16 @@ private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
   if paths.isEmpty then
     return (#[], log.add { (boundary a.directory.toString none .inputRead .input .ioFailure "no *.json files found") with
       fatal := true })
-  if paths.size > maxFiles then
-    log := log.add { (boundary a.directory.toString none .inputLimit .input .resourceLimit
-      s!"selected input exceeds {maxFiles} files; only the first sorted files are inspected") with
-      firstErrorInUnit := true }
+  -- Every selected file is inspected. Exceeding the byte budget is fatal.
   let charged ← IO.mkRef (0 : Nat)
   let mut files : Array String := #[]
   let mut texts : Array String := #[]
   let mut units : Array FileResult := #[]
-  for path in paths.extract 0 maxFiles do
+  for path in paths do
     match ← readInput path charged with
-    | .error .limit =>
+    | .error (.limit reached) =>
       log := log.add { (boundary path.toString none .inputLimit .input .resourceLimit
-        "AIR input exceeds remaining aggregate 64 MiB budget") with
+        (budgetExceeded maxInputBytes reached)) with
         firstErrorInUnit := true, fatal := true }
       units := units.push { file := path.toString }
       log := log.add (skipped path.toString none .decode "readable_input_within_aggregate_budget")
@@ -558,7 +650,8 @@ private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
     | .ok contents =>
       files := files.push path.toString
       texts := texts.push contents
-  let renamed := Anon.renumberAll texts
+  let (_, renamed, exportTableText) :=
+    Anon.renumberAllWithTable texts (← readExportTableText a.directory)
   let errorTable ← readErrorTable a.directory
   let mut firstProfile : Option BuildProfile := none
   for (file, contents) in files.zip renamed do
@@ -571,7 +664,9 @@ private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
         log := log.add (boundary file result.1.function .profileFailure .profile .validationFailure message)
     units := units.push { result.1 with decodedProfile := none }
   units := units.qsort (fun x y => decide (x.file < y.file))
-  return (units, collectProgram units log a.spawnPolicy a.assumeNoLb a.allocatorModel)
+  let exportTable ← parseExportTableOf a.directory exportTableText
+  return (units, collectProgram units log a.spawnPolicy a.assumeNoLb a.allocatorModel firstProfile
+    (a.asmCpuFeatures.getD []) exportTable a.assumeWeakExports device)
 
 def runCheck (args : List String) : IO UInt32 := do
   let result ← match parseCheckArgs args with

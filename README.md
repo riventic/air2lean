@@ -4,6 +4,10 @@
 
 Translate a subset of Zig into Lean 4, then prove properties of the code in Lean.
 
+**Documentation:** [docs/README.md](docs/README.md) lists every page by task (use the tool, what is
+proved and under which premises, language semantics, memory, threads, targets, the proof framework,
+CI and process, audit records).
+
 **Status:** supports a bounded subset of Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1; Zig 0.17.1 is qualified and the default (`compatibility.json` `zig.default`; [CI scope](docs/zig-0.17-ci.md)). The original Outcome closeout’s Zig 0.16.0 differential report records 87,064 cases: 85,987 exact matches, 497 illegal cases and 580 unspecified cases, with zero setup failures or mismatches; one example and three functions are skipped. The report is complete with `qualified=false`; these totals belong to that original scope, not a later focused subset, and do not establish compiler/native correspondence or proof applicability. Machine-checked proofs have their stated domains and exclusions. The generated [support matrix](docs/support-matrix.md) is the current summary of versions, examples, inventory and open requirements; the [roadmap handoff](ROADMAP.md) and [remaining acceptance](remaining-acceptance.md) hold the requirement detail, and [PLAN.md](PLAN.md) the design and historical milestones.
 
 | Examples | What they cover |
@@ -14,7 +18,7 @@ Translate a subset of Zig into Lean 4, then prove properties of the code in Lean
 | `floatops`, `floatconv`, `floats` | f16 to f128, bit-exact on x86_64-linux, IEEE-754 rounding ([docs/floats.md](docs/floats.md)) |
 | `threads`, `atomics` | atomics and fork-join threads that take turns at sync ops, with a data-race check; `Thread.detach` (0.16.0) with one join owner per handle; the RC11 memory model (message passing, store buffering, 2+2W, a lock-free stack) ([docs/std-models.md](docs/std-models.md)) |
 | `sync`, `iogroup` (0.16.0) | `Io.Mutex`, `Io.Condition`, `Io.Event`, `Io.Semaphore`, `Io.RwLock`, translated from their std code, on a futex model; `Io.Group` (a model: a task is a thread) |
-| `threadsync` (0.15.2) | `Thread.Mutex`, `Thread.Condition`, `Thread.ResetEvent`, `Thread.WaitGroup`, translated from their std code |
+| `threadsync` (0.14.1, 0.15.2) | `Thread.Mutex`, `Thread.Condition`, `Thread.ResetEvent`, `Thread.WaitGroup`, translated from their std code |
 
 Threaded examples have partial-correctness and safety proofs over all schedules in the model: completed runs return the stated result, and no schedule gives a data race, deadlock or another error. These proofs allow no result (including out-of-fuel runs); they do not prove termination or fairness. See the [proved examples and concurrency logic](docs/proofs.md#proved-examples).
 
@@ -92,55 +96,18 @@ The [single-file workflow](docs/getting-started.md#translate-your-own-file) incl
 
 ### Before a PR
 
-For Linux checks on a Docker host, use the local Ubuntu 24.04 runner (Python 3.12,
-pinned x86_64 Lean/Zig, matching CI's float/export target):
+Which checks a PR runs before it is merged is the light merge gate of
+[CLAUDE.md, "Workflow"](CLAUDE.md#workflow); [docs/ci.md](docs/ci.md) describes CI. To run CI
+rows locally (Linux in Docker, also on a Mac), use the local runner
+([docs/ci.md, "Local runner"](docs/ci.md#local-runner-scriptslocal-cish)):
 
 ```sh
 scripts/local-ci.sh targeted 0.16.0 "threads atomics" # focused pipeline + proofs
 scripts/local-ci.sh full 0.16.0                      # one complete non-mutation CI row
-scripts/local-ci.sh matrix                          # all three versions + five mutation shards
-scripts/local-ci.sh mutations                       # only the five mutation CI rows
+scripts/local-ci.sh part test/0.16.0/inputs          # one exact job row of the workflow
+scripts/local-ci.sh matrix                          # every version row + the mutation shards
+scripts/local-ci.sh mutations                       # only the mutation rows
 ```
-
-Run the focused checks while editing, then the matrix locally before using GitHub CI
-as final verification. The 0.14.1 row uses CI's restricted examples; 0.15.2 also builds
-the macOS threadsync translation's proofs.
-If all three full-version rows already passed locally, run `mutations` to finish
-the matrix without repeating them. Full, matrix and mutations modes execute the actual shell steps and environments from
-`.github/workflows/ci.yml`, including coverage, budgets, project/flow gates and proof
-receipts. Before builds and between matrix rows, the local runner prunes recognized
-Lake v4.34.0 module artifacts whose declared repository module has no tracked current
-`.lean` source. It preserves current modules and never clears package/toolchain caches;
-unsafe symlink paths fail explicitly. Unsupported workflow syntax fails explicitly. Only checkout/cache/upload
-actions and the three equivalent pinned tool setup recipes are replaced locally.
-Matrix rows and mutation shards run sequentially in one container limited to 8 GiB
-memory (including swap), two CPUs and 512 processes. The container always uses
-`linux/amd64`, preserving CI's x86 shell, coreutils, example selection and GNU
-compiler target. On an arm64 Docker engine, only Ubuntu's Python 3.12 and its YAML
-package use native arm64 binaries; Python memory gates then exclude x86 emulator
-overhead. Lean, Zig and other tools remain x86 binaries. The first compiler build
-can be slow. Docker Desktop provides the required binary emulation on Apple
-Silicon; an arm64 Linux engine needs x86 binfmt support.
-
-The runner snapshots current contents of Git-tracked files, including staged additions
-and unstaged edits/deletions. Stage new source files first (`git add`); untracked files,
-Git metadata and host `.lake`/compiler caches are excluded. Tests work on a private
-writable checkout, so generated translations and mutation tests never change host files.
-Zig and elan downloads use the checksums in `zig-patch/versions.toml`; Lean uses
-`lean-toolchain`. Linux toolchains persist in `air2lean-local-linux-toolchains`
-(override with `AIR2LEAN_LOCAL_TOOL_VOLUME`); Lake outputs persist in separate
-`air2lean-linux-amd64-*` volumes, namespaced by the toolchain volume name so
-different toolchain volumes also have separate Lake caches. Concurrent runs sharing these
-caches are rejected. GNU `timeout` (or macOS `gtimeout` from coreutils) bounds each attached
-run to six hours; override with `AIR2LEAN_LOCAL_TIMEOUT`. Without it, stop the runner
-with Ctrl-C. Cleanup removes only its own container and temporary source snapshot.
-Published reports, receipts and the container log are exported to a unique run directory under
-`.lake/local-ci-results`, whose absolute path is printed on success or failure.
-Set `AIR2LEAN_LOCAL_RESULTS` to use another parent directory. Each matrix row has
-its own output directory in the container; export gives files the host caller's
-ownership. Workflow scratch cleanup still runs as written. If export fails, the
-runner reports failure and retains its stopped container for recovery. Results are
-excluded from source snapshots.
 
 The equivalent native commands are:
 
@@ -175,6 +142,7 @@ Unsupported features include `threadlocal` globals outside pointer-free, error-f
 | calls, recursion, mutual recursion, optionals (`?T`), error unions (`E!T`); unions and error unions in memory | |
 | `@Vector(N, T)` over integers, floats and `bool`: `splat`, `select`, `shuffle`, `reduce`, and every lane-wise op (arithmetic, division, `@min`/`@max`, `@addWithOverflow`, bitwise, shifts, comparisons, casts, float ops) | a pointer to an individual lane of a `bool` vector or of a vector whose lanes have a non-byte width or scalar ABI padding (`u9`, `u24`, `u40`, `f80`); such vectors in memory outside a schema-12 LLVM-backend profile ([layouts](docs/vector-proofs.md#memory-layout)) |
 | single pointers `*T`, `?*T`, pointer aliasing (byte-level memory) | |
+| pointers to opaque types (`*anyopaque`, `*T` and `?*T` of a declared `opaque {}`) as values: copies, comparisons, null tests, optionals, calls, storage of the pointer, casts to and between them ([fragment](tests/roadmap/opaque-pointers/README.md)) | an opaque type by value; a many-item, slice or C pointer to one; an opaque type that the standard library declares (a handle of a std model); a global that holds an opaque pointer; recovering a typed pointer from an opaque one outside `--allocator-model translated` |
 | nonoptional C/allowzero pointer null tests, casts, direct access, storage, struct/array fields and projections ([fragment](docs/null-pointers.md)) | optionals of nullable pointers, nullable pointers in unions/tuples/error unions, volatile/null-bit/slice representations and nullable slicing/bulk memory |
 | `@memset`, `@memcpy`, `@memmove`; globals, string literals, `@tagName`, `@errorName` | |
 | `std.mem.Allocator` (a model with allocation failure), heap memory, std code such as `ArrayListUnmanaged` | |
@@ -196,7 +164,7 @@ Supported: Zig **0.17.1** (default), **0.16.0**, **0.15.2** and **0.14.1**. Defa
 | 0.17.1 (default) | full job (pipeline, diff test, proofs) | `asm`, `atomics`, `basic`, `errors`, `floatconv`, `floatops`, `floats`, `iogroup`, `layout`, `lists`, `options`, `pointers`, `recursion`, `slices`, `sync`, `threads`, `variants`, `vectors` | `threadsync` |
 | 0.16.0 | full job (pipeline, diff test, proofs); 5 mutation shards | `asm`, `atomics`, `basic`, `errors`, `floatconv`, `floatops`, `floats`, `iogroup`, `layout`, `lists`, `options`, `pointers`, `recursion`, `slices`, `sync`, `threads`, `variants`, `vectors` | `threadsync` |
 | 0.15.2 | full job (pipeline, diff test, proofs) | `asm`, `atomics`, `basic`, `errors`, `floatconv`, `floatops`, `floats`, `layout`, `lists`, `options`, `pointers`, `recursion`, `slices`, `threads`, `threadsync`, `variants`, `vectors` | `iogroup`, `sync` |
-| 0.14.1 | restricted job (pipeline, diff test, proofs on the listed examples) | `basic`, `errors`, `floatops`, `floats`, `layout`, `options`, `pointers`, `recursion`, `variants` | `asm`, `atomics`, `floatconv`, `iogroup`, `lists`, `slices`, `sync`, `threads`, `threadsync`, `vectors` |
+| 0.14.1 | restricted job (pipeline, diff test, proofs on the listed examples) | `basic`, `errors`, `floatops`, `floats`, `layout`, `options`, `pointers`, `recursion`, `threadsync`, `variants` | `asm`, `atomics`, `floatconv`, `iogroup`, `lists`, `slices`, `sync`, `threads`, `vectors` |
 
 Full matrix: [docs/support-matrix.md](docs/support-matrix.md).
 <!-- support-matrix:end zig-versions -->

@@ -72,6 +72,64 @@ theorem intOfBytes_run_ne_none (n : Nat) (bs : Array Byte) (trunc : Bool) :
     · exact Result.pure_run_ne_none _
     · exact Result.throw_run_ne_none _
 
+private abbrev intStep (n : Nat) (trunc : Bool) :
+    Byte × Nat → Result (BitVec n) → Result (BitVec n) :=
+  fun (b, i) acc => do
+    let hi ← acc
+    match byteBits n i trunc b with
+    | some x => pure (BitVec.ofNat n (x.toNat + 256 * hi.toNat))
+    | none => throw .unspecified
+
+/-- `intOfBytes`' fold only returns a value or `.unspecified`. -/
+private theorem intFold_cases (n : Nat) (trunc : Bool) (l : List (Byte × Nat)) :
+    (∃ v, l.foldr (intStep n trunc) (pure 0) = pure v) ∨
+      l.foldr (intStep n trunc) (pure 0) = throw .unspecified := by
+  induction l with
+  | nil => exact .inl ⟨0, rfl⟩
+  | cons p t ih =>
+    obtain ⟨b, i⟩ := p
+    simp only [List.foldr_cons]
+    rcases ih with ⟨v, hv⟩ | hv <;> rw [hv]
+    · have e : intStep n trunc (b, i) (pure v) = (match byteBits n i trunc b with
+          | some x => pure (BitVec.ofNat n (x.toNat + 256 * v.toNat))
+          | none => throw .unspecified : Result (BitVec n)) := rfl
+      rw [e]; split
+      · exact .inl ⟨_, rfl⟩
+      · exact .inr rfl
+    · exact .inr rfl
+
+private theorem intFold_bad (n : Nat) (trunc : Bool) (l : List (Byte × Nat)) (b : Byte) (i : Nat)
+    (hm : (b, i) ∈ l) (hb : byteBits n i trunc b = none) :
+    l.foldr (intStep n trunc) (pure 0) = throw .unspecified := by
+  induction l with
+  | nil => cases hm
+  | cons p t ih =>
+    simp only [List.foldr_cons]
+    rcases List.mem_cons.mp hm with rfl | ht
+    · rcases intFold_cases n trunc t with ⟨v, hv⟩ | hv <;> rw [hv]
+      · show (match byteBits n i trunc b with
+          | some x => pure (BitVec.ofNat n (x.toNat + 256 * v.toNat))
+          | none => throw .unspecified : Result (BitVec n)) = _
+        rw [hb]
+      · rfl
+    · rw [ih ht]; rfl
+
+/-- An integer that needs a byte without integer bits at its position (an undefined byte, an
+error, pointer or handle byte, an out-of-range high bit) throws `.unspecified`. -/
+theorem intOfBytes_noBits {n : Nat} {bs : Array Byte} {i : Nat} {b : Byte} (trunc : Bool)
+    (hi : i < (n + 7) / 8) (hb : bs[i]? = some b) (hn : byteBits n i trunc b = none) :
+    intOfBytes n bs trunc = throw .unspecified := by
+  unfold intOfBytes
+  rw [← Array.foldr_toList]
+  apply intFold_bad n trunc _ b i _ hn
+  have hs : i < bs.size := by
+    rcases Nat.lt_or_ge i bs.size with h | h
+    · exact h
+    · simp [Array.getElem?_eq_none h] at hb
+  rw [Array.mem_toList_iff, Array.mem_zipIdx_iff_getElem?]
+  have hb' : bs[i] = b := by simpa [Array.getElem?_eq_getElem hs] using hb
+  simp [Nat.lt_min, hi, hs, hb']
+
 /-- The bytes after the value bytes up to `size` are padding: undefined. -/
 def padTo (size : Nat) (bs : Array Byte) : Array Byte :=
   bs ++ Array.replicate (size - bs.size) .undef
@@ -147,11 +205,13 @@ instance : Enc Unit where
   encode _ := #[]
   decode _ := pure ()
 
-/-- A pointer: 8 bytes that each remember the pointer. Eight integer bytes (a reinterpretation of
-integer memory as a pointer, MM-11) are the pointer to that address without a block: an access
-through it is `.illegal`, as one through `@ptrFromInt` of an address no block covers.
-TODO(MM-11): resolve the address to a live block like `ptrFromAddr` once the placement model
-(`codex/fix-address-placement`) settles provenance for exposed addresses. -/
+/-- A pointer: 8 bytes that each remember the pointer; a pointer's own bytes read back as it.
+Integer bytes (a reinterpretation of integer memory as a pointer, MM-11) are no pointer value:
+`.illegal`. This over-approximates (docs/architecture-audit/2026-12-08-pointer-from-int-bytes.md):
+natively the bytes are the pointer to that address, illegal behaviour only at address 0 for a
+non-`allowzero` type or at an address that is not a multiple of the type's alignment, which
+`Zig.Ptr` does not know. A nullable pointer's storage (`Zig.nullablePtrEnc`, `Enc (Option Ptr)`)
+reads zero bytes as its null before this decode. -/
 instance : Enc Ptr where
   size := 8
   align := 8
@@ -159,9 +219,7 @@ instance : Enc Ptr where
   decode bs := match (bs[0]? : Option Byte) with
     | some (.ptrFrag p _) =>
       if bs.extract 0 8 == (Array.finRange 8).map (.ptrFrag p) then pure p else throw .unspecified
-    | some (.int _) => do
-      let n ← intOfBytes 64 bs
-      pure ⟨none, n.toNat⟩
+    | some (.int _) => throw .illegal
     | _ => throw .unspecified
 
 /-- The `n` bytes (`n ≤ 16`) of the model handle `h` (`Byte.handle`). -/

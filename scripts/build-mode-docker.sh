@@ -5,7 +5,7 @@
 # float model's reference host (Linux x86_64) applies. Writes the differential summary and cases
 # next to the requested output directory (docs/build-modes.md).
 #
-# The native side (harnesses, libm and asm archives) is cross-compiled on the host for
+# The native side (harnesses, the libm archive) is cross-compiled on the host for
 # x86_64-linux by the host's stock Zig of the same version (`scripts/cas.py host-zig`; with
 # AIR2LEAN_CAS_DIR set, through the shared cache) and only run in the container, so no compiler
 # runs emulated (`diff.sh --build-only`, AIR2LEAN_DIFF_PREBUILT). AIR2LEAN_BUILD_MODE_CROSS=0 builds
@@ -23,6 +23,8 @@ if [ "${1:-}" = --inside ]; then
   mkdir -p /artifacts /work
   cd /work
   tar -xf /snapshot/source.tar -C /work
+  # A stage2_x86_64 run builds the backend's own translations (scripts/stage2-translations.py).
+  if [ -d /snapshot/replace ]; then cp -R /snapshot/replace/. /work/; fi
   # Serialize the existing shared tool volume, including its first pinned install.
   exec 7>/cache/local-ci.lock
   flock -n 7 || { echo 'error: another build-mode run owns the tool cache' >&2; exit 1; }
@@ -87,10 +89,15 @@ cleanup() {
 trap cleanup EXIT
 if [ "$backend" = stage2_x86_64 ]; then
   # The self-hosted backend's own translations (scripts/stage2-translations.py): its AIR export
-  # under the stage2_x86_64 profile, translated, must be the translation the run's Lean side
-  # builds; an example the stage2_x86_64 rules reject, or that the backend cannot compile
-  # (examples/asm), is left out and listed in <output-dir>/excluded-examples.json.
+  # under the stage2_x86_64 profile, translated, is the translation the run's Lean side builds
+  # (copied over the committed module in the container); an example the stage2_x86_64 rules
+  # reject, or that the backend cannot compile (examples/asm), is left out and listed in
+  # <output-dir>/excluded-examples.json.
   python3 -B scripts/stage2-translations.py --version "$version" --examples "$examples" --out "$snapshot/stage2"
+  while IFS='=' read -r module source; do
+    mkdir -p "$snapshot/replace/$(dirname "$module")"
+    cp "$source" "$snapshot/replace/$module"
+  done <"$snapshot/stage2/replacements"
   examples=$(cat "$snapshot/stage2/examples")
   # An empty AIR2LEAN_EXAMPLES means every example to scripts/diff.sh, the excluded ones too.
   [ -n "${examples//[[:space:]]/}" ] || { echo "error: every selected example is excluded on stage2_x86_64" >&2; exit 1; }

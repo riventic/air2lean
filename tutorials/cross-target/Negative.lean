@@ -9,9 +9,6 @@ namespace CrossTarget
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Threadsync
 
-/- `WP` is only a name here: unfolding it would run the program. -/
-attribute [local irreducible] Proto.WP
-
 variable {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 

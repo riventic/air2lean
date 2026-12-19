@@ -30,7 +30,7 @@ are updates that read the labels from the memory (`EUpd.arr_join`, `EUpd.arr_unf
 `FTotalTriple.arr_load` and `FTotalTriple.arr_store` (an in-bounds item `p.elem (Enc.size T) i`
 at the type's alignment; the array stays whole, the bound `i.toNat < xs.length` is a side
 condition; item `0` through `p` itself, the form the walk gives `p.elem _ 0`, by
-`arr_load_zero`/`arr_store_zero`), and pointer formation `&xs[i]` with `ptrProject_elem_of` and the provider
+`arr_load_zero`/`arr_store_zero`), and pointer formation `&xs[i]` with `ptrProject_elemOf_of` (an index of any width) and the provider
 `Live.arr`. For example:
 
 ```lean
@@ -68,9 +68,53 @@ property is a lemma about abstract lists. `addEvens`, a Lean client modelled on 
 (not the generated `evens` body), always keeps `xs` as a prefix. The same client theorems are
 instantiated unchanged to both containers. A rejected attempt shows that an `OutOfMemory` outcome cannot claim every item was added. Run the fixture
 with `lake build Proofs.Lists.Container` and
-`lake env lean tests/roadmap/container-contracts/Clients.lean`. Queues with removal, maps,
+`lake env lean tests/roadmap/container-contracts/Clients.lean`. Maps,
 container deallocation through the interface, and a general ADT library remain outside this
 bounded P04 contribution.
+
+`ZigLean/Sep/Full/Queue.lean` defines `Zig.Full.QueueImpl H α push pop len`, the contract of a
+bounded FIFO queue for every item type, handle type and implementation: a representation
+predicate `Rep h C xs` (capacity `C`, abstract sequence `xs`, front first) and total
+specifications (`FTotalTriple`) of `push` (the item at the back, or an error and the same queue
+exactly when it is full: `QueueImpl.Pushed`), `pop` (the front item and the rest, or `none`:
+`QueueImpl.Popped`) and `len`, each with its **declared step count** (`pushSteps`, `popSteps`,
+`lenSteps`: functions of the capacity and the abstract queue), paid with as many credits and
+returning as many receipts. The operations are parameters, so a generated client, whose body
+names the generated operations, is stated for every contract over them; a step-free
+implementation enters through `QueueImpl.ofStepFree`. The specifications hold no stack resource:
+an operation pushes no stack block (engine ledger `contract-stack-room`).
+`tests/roadmap/queue-adt` (Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1) has two implementations over a
+caller's buffer:
+`QueueAdt/Ring.lean` proves the contract for the ring buffer's `Ring_push`, `Ring_pop` and
+`Ring_count` (`ringQueue`, no step; the representation `ring q C xs` is the header, the cells and
+`xs = window items head len`, the wrap-around in the pure `QueueAdt/Window.lean`), and
+`QueueAdt/Shift.lean` for the linear array of `u16` items whose `pop` moves the rest down
+(`shiftQueue`, `popSteps C xs = xs.length`; the loop by `loop_exact` over its generated
+invariant, `QueueAdt/Inv.lean`, the cells in the closed form `arrMove`). Each operation is one `fsym` walk with the
+implementation's update at its return. `QueueAdt/Clients.lean` proves the generated clients for
+every contract over the operations they call, with `S.Rep` opaque and the contract's
+specifications as the only rules: `rotate_spec`/`rotateShift_spec` (the front item moves to the
+back in the declared steps of the `pop` and the `push`; the `catch unreachable` of its `push` is
+not reached) and, for P06, `pushAll_spec` (`QueueAdt/Bounds.lean`): `pushAll` pushes the first
+`min ys.length (C - xs.length)` items for exactly `pushAllSteps S C xs ys` credits (one body run
+and the declared count of the push per item; a full queue ends the loop at the push that fails),
+and `pushAll_exact`: under the capacity premise `xs.length + ys.length ≤ C` every item, for
+`ys.length + 1` credits plus the declared counts of the pushes (`pushAll_steps`: exactly that
+many steps of a run; `pushAll_not_within`: one credit fewer does not pay it).
+When the pushes on this input cost zero, `pushAll_exact_free`, `pushAll_total_free`,
+`pushAll_steps_free` and `pushAll_not_within_free` recover the tight `ys.length + 1` count
+from the same proof. The ring discharges that condition with `pushesSteps_free`. The loop's
+invariant holds the credits of the steps left, and `fsym` splits each call's declared count off
+them. The counts are loop-body runs of the model (SEM-05), not CPU time. `check.sh`
+retranslates the retained AIR of every version, builds the same proof text over each version's
+translation (0.16.0's equals 0.17.1's; 0.15.2 and 0.14.1 read a slice's length by loading the
+whole slice where later versions load the length field, and the same walks take both), audits the
+axioms, runs eight seeded mutants (`mutants.sh`: a ring
+push or pop that does not wrap, a shifting pop that moves nothing or is stated one credit short,
+the capacity premise weakened, and `pushAll`'s count without the final test's credit or the
+failing push's count, or pushing past a full queue) and compares the native run with `expected.txt`. The sequence
+contract `SeqImpl` above is stated over the lists program's allocator type and is not yet an
+instance of one shared library contract.
 
 `FTotalTriple P c Q` (`ZigLean/Sep/Full/Logic.lean`) is `FTriple P c Q ∧ FReturns P c`:
 `FReturns` requires an explicit `c.run m = pure (v, m')` witness for every `Mem.FSeq`
@@ -112,7 +156,7 @@ non-comment proof lines. Statements were unchanged.
 | Proof | Before | After |
 |---|---|---|
 | `bump_spec` (`Proofs/Slices/Sep.lean`, pointer load/add/store/load) | 11 | 4 |
-| `reverse_step` (`Proofs/Slices/Sep.lean`, two indexed loads and stores in a `u32` slice) | 64 | 52 |
+| `reverse_step` (then in `Proofs/Slices/Sep.lean`, now `Slices.Reverse.step` in `Proofs/Slices/Reverse.lean`; two indexed loads and stores in a `u32` slice) | 64 | 52 |
 | `Lists.reverse_step` (`Proofs/Lists/Sep.lean`, in-place list reversal step; the file is deleted, its full-state replacement is `Proofs/Lists/Linked.lean`) | 28 | 19 |
 | `Lists.freeAll_step` (`Proofs/Lists/Sep.lean`, read `next`, then free the node; replaced by `Proofs/Lists/Alloc.lean`) | 19 | 16 |
 | node triples `node_next_total`, `node_set_next_total`, `node_free_total`, `list_cons_eq` (new, shared) | — | 10 |
@@ -214,8 +258,8 @@ data rank B post step`; a machine supplies:
 * the invariant indexed by the selector's state, `inv k s` (one case per state);
 * the consumed data `data s` and the state's rank `rank k`, with a bound `B` above every rank: the
   measure `B * data + rank` is the lexicographic order of (data, rank), so a transition that
-  consumes nothing must lower the rank. Tag the ranks `attribute [local fsym_arith] rank` so that
-  `fsym` reads their values;
+  consumes nothing must lower the rank. `fsym_arith` evaluates a rank on a constructor without a
+  tag (engine ledger #21);
 * the step premise, by a case split on the selector (`cases`) followed by `fsym`, which walks each
   prong. An integer selector needs no split: `fsym` splits on the selector's tests and the
   invariant excludes the other values.

@@ -6,7 +6,12 @@ premise ASM-03). The opaque `airAsmFx_<hash>` is a pure function of the register
 old values of the read-write outputs. The generated wrapper holds every memory effect: the alias
 guard, the read-write loads, the call, then one store per lvalue output.
 
-The fixture is hand-written AIR in the exporter's schema (`air/0.16.0`, Zig 0.16.0, x86_64):
+The fixture is hand-written AIR in the exporter's schema (`air/0.16.0`, Zig 0.16.0, schema 12,
+x86_64-linux-musl at the baseline CPU, static without libc, using the self-hosted backend `stage2_x86_64`, so
+translated with `--allow-unqualified-build-mode`). The backend is the one that assembles every
+block of the fixture (`Air2Lean/AsmBackends.lean`): LLVM refuses a read-write memory operand
+(`+m`, "Broken module"), and the translator accepts an asm instruction only for a backend shown
+to assemble it.
 
 ```zig
 // The output operand of Zig source names a variable; the AIR `ref` of incm/setm/swapm is the
@@ -70,7 +75,10 @@ bash tests/roadmap/asm-effects/check.sh
 `air-env/<version>` are the patched-compiler exports of `asm_env.zig` (environment reads, memory
 inputs, memory regions; docs/generated-code.md), declared in `exports.json` and pinned by
 `exports.lock.json` (`scripts/fixture-exports.py`). The CPU is `x86_64+rdrnd` because the
-allowlisted `rdrand` needs it (ASM-09; `--assume-asm-cpu-features` is not passed). 0.14.1 is not
+allowlisted `rdrand` needs it (ASM-09; `--assume-asm-cpu-features rdrnd` is not passed).
+`test_env_cli.py` also holds the CPU-feature tests (docs/volatile-effects.md §CPU features):
+rejection without the feature, acceptance with the profile's feature or the admission, and the
+table's coverage of the allowlist. 0.14.1 is not
 exported: its exporter has no inline asm (docs/air-json.md), and the 0.15+ clobber syntax does not
 parse there.
 

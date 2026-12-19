@@ -19,6 +19,10 @@ and requires the committed file to equal the fresh output:
 A tracked generated module that no rule covers fails. EXCEPTIONS lists each reviewed file
 that is not current translator output, with its reason; no Lean module may import one.
 
+The comparison sees a Canon rewrite only through a function it changes, so every translation
+also writes its Canon trace (`--canon-trace-json`) and `check` without `--only` fails on a
+rewrite of the translator that changes no function of any case (`canon_coverage_errors`).
+
 `attest [PATH ...]` (default: every tracked generated module) is the check for evidence
 consumers (proof receipts, theorem inventory records): each file must equal (as above) a fresh
 translation of one of its own cases. Verification never replaces a committed module
@@ -35,8 +39,10 @@ other ones than the translation is replaced by the fresh one). A module whose ca
 without a translator or Lean: each target's first line is an `-- air2lean-invgen:` record of its
 module and namespace that names the generator revision of the checkout (its Lean version and the
 SHA-256 of each of its modules, `translator_revision%`), the current SHA-256 of the input it read
-(the translated module's source) and the SHA-256 of the rest of the file (no hand edit); no other
-tracked file has such a record. The generator is deterministic, so equal hashes mean the file is
+(the translated module's source) and the SHA-256 of the rest of the file (no hand edit), and each
+loop it lists names the function that runs it with that function's semantic fingerprint
+(`scripts/invgen.py check` names the functions whose fingerprints changed); no other tracked file
+has such a record. The generator is deterministic, so equal hashes mean the file is
 current; otherwise `scripts/invgen.py write` regenerates it. The runtime is not an input here
 (docs/invariant-synthesis.md): `scripts/invgen.py check` reruns the generator.
 
@@ -46,6 +52,8 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
+       gen-integrity.py instances (check marked Threadsync case declarations)
+       gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
 normalized functions and every per-function proof root, and freshly replays the batch
@@ -74,7 +82,10 @@ PROFILE_PREFIX = b"-- air2lean-profile: "
 GOLDEN_HOST = re.compile(r"[a-z0-9_]+(?:-[a-z0-9_]+)*")
 # The compiler-identity marker that check.sh's overlay normalization rewrites to `__<kind>_N`.
 IDENTITY = runpy.run_path(str(Path(__file__).with_name("normalize-air.py")))["IDENTITY_MARKER"]
+# The retranslations of the clients of the generated loop invariants (scripts/invgen.py).
+INVGEN_VARIANTS = runpy.run_path(str(Path(__file__).with_name("invgen.py")))["VARIANTS"]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from example_args import translation_args  # noqa: E402
 import premise_markers  # noqa: E402
 import canon_certification  # noqa: E402
 
@@ -83,6 +94,9 @@ import canon_certification  # noqa: E402
 FIXTURES = [
     ("tests/roadmap/aggregate-casts/AggregateCasts/Gen.lean", "tests/roadmap/aggregate-casts/air/0.16.0",
      ["--namespace", "AggregateCasts", "--prefix", "aggregate_casts."], "exact"),
+    ("tests/roadmap/aggregate-casts/AggregateCasts/OptPointers.lean",
+     "tests/roadmap/aggregate-casts/air-opt/0.17.1",
+     ["--namespace", "AggregateCasts.OptPointers", "--prefix", "opt_pointers."], "exact"),
     # Retained qualification artifact (its manifest.json pins the hash).
     ("tests/roadmap/bitops/qualified/0.16.0/Gen.lean", "tests/roadmap/bitops/qualified/0.16.0/air",
      ["--namespace", "Bitops", "--prefix", "bitops."], "exact"),
@@ -98,13 +112,22 @@ FIXTURES = [
      ["--namespace", "PackedFieldsX86", "--prefix", "packed_fields.", "--allow-unqualified-build-mode"], "exact"),
     ("tests/roadmap/spawn-failure/SpawnFailure/Gen.lean", "tests/roadmap/spawn-failure/air/0.16.0",
      ["--namespace", "SpawnFailure", "--prefix", "spawn_failure.", "--spawn-policy", "fallible"], "exact"),
-    # Its check.sh compares with normalize-generated.py compare (body only); schema-11 AIR.
+    # Its check.sh compares with normalize-generated.py compare (body only): the 0.17.1 and
+    # 0.16.0 exports translate to the same body.
+    ("tests/roadmap/thread-tuples/ThreadTuples/Gen.lean", "tests/roadmap/thread-tuples/air/0.17.1",
+     ["--namespace", "ThreadTuples", "--prefix", "thread_tuples."], "body"),
     ("tests/roadmap/thread-tuples/ThreadTuples/Gen.lean", "tests/roadmap/thread-tuples/air/0.16.0",
      ["--namespace", "ThreadTuples", "--prefix", "thread_tuples."], "body"),
     ("tests/roadmap/try-pointers/TryPointers/Gen.lean", "tests/roadmap/try-pointers/air/0.16.0",
      ["--namespace", "TryPointers", "--prefix", "try_pointers."], "exact"),
     ("tests/roadmap/try-pointers/aliases/TryAliases/Gen.lean", "tests/roadmap/try-pointers/aliases/air/0.16.0",
      ["--namespace", "TryAliases", "--prefix", "try_aliases."], "exact"),
+    # The only committed AIR whose functions `sinkPastChecks` and `errTraces` rewrite
+    # (`canon_coverage_errors`).
+    ("tests/roadmap/null-pointers/NullableNative/Gen.lean", "tests/roadmap/null-pointers/air/0.17.1",
+     ["--namespace", "NullableNative", "--prefix", "nullpointers."], "exact"),
+    ("tests/roadmap/error-tracing/ErrorTracing/Gen.lean", "tests/roadmap/error-tracing/air/0.17.1",
+     ["--namespace", "ErrorTracing"], "exact"),
     ("tests/roadmap/undef-locals/UndefLocals/Gen.lean", "tests/roadmap/undef-locals/air/0.16.0",
      ["--namespace", "UndefLocals", "--prefix", "undef_locals."], "exact"),
     ("tests/roadmap/undef-operands/UndefOperands/Gen.lean", "tests/roadmap/undef-operands/air/0.16.0",
@@ -117,6 +140,8 @@ FIXTURES = [
      ["--namespace", "BitCastReal", "--prefix", "bitcast017."], "exact"),
     ("tests/roadmap/zig017/divceil/DivCeil/Gen.lean", "tests/roadmap/zig017/divceil/air/0.17.1",
      ["--namespace", "DivCeil", "--prefix", "divceil."], "body"),  # committed without the host header
+    ("tests/roadmap/zig017/tovec/ToVec/Gen.lean", "tests/roadmap/zig017/tovec/air/0.17.1",
+     ["--namespace", "ToVec", "--prefix", "tovec."], "body"),  # committed without the host header
     ("tests/roadmap/noreturn-variants/NoreturnVariants/Gen.lean", "tests/roadmap/noreturn-variants/air/0.16.0",
      ["--namespace", "NoreturnVariants", "--prefix", "noreturn_variants."], "exact"),
     ("Proofs/Provenance/Gen.lean", "assurance/provenance/air",
@@ -124,7 +149,8 @@ FIXTURES = [
     ("Proofs/ProvenanceGap/Gen.lean", "assurance/provenance-gap/air",
      ["--namespace", "ProvenanceGap", "--prefix", "gap."], "exact"),
     ("tests/roadmap/asm-effects/AsmEffects/Gen.lean", "tests/roadmap/asm-effects/air/0.16.0",
-     ["--namespace", "AsmEffects", "--prefix", "asm_effects."], "exact"),
+     ["--namespace", "AsmEffects", "--prefix", "asm_effects.", "--profile", "abi64-le-v1",
+      "--allow-unqualified-build-mode"], "exact"),
     ("tests/roadmap/const-bases/ConstBases/Gen.lean", "tests/roadmap/const-bases/air/0.16.0",
      ["--namespace", "ConstBases", "--prefix", "const_bases.", "--allow-unqualified-build-mode"], "exact"),
     ("tests/roadmap/union-bases/UnionBases/Gen.lean", "tests/roadmap/union-bases/air/0.16.0",
@@ -143,6 +169,10 @@ FIXTURES = [
     ("tests/roadmap/extern-calls/ExternCalls/Trusted.lean", "tests/roadmap/extern-calls/air/0.16.0-trusted",
      ["--namespace", "ExternCalls.Trusted", "--prefix", "trusted.", "--model-registry",
       "tests/roadmap/extern-calls/registry.json"], "exact"),
+    # X01 the C-ABI conversion at a bound extern call (translate-c declarations, Zig's libc).
+    ("tests/roadmap/extern-abi/ExternAbi/Gen.lean", "tests/roadmap/extern-abi/air/0.17.1",
+     ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "ExternAbi",
+      "--prefix", "abi."], "exact"),
     # Open interfaces (docs/interfaces.md): fresh 0.17.1 translations. The lists one is the
     # program of the full-state list proofs (Proofs/Lists), for every allocator.
     ("Proofs/Lists/Open.lean", "tests/roadmap/interfaces/air/0.17.1/lists",
@@ -155,6 +185,22 @@ FIXTURES = [
       "--allocator-model", "translated"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Sentinel.lean", "tests/roadmap/interfaces/air/0.17.1/sentinel",
      ["--namespace", "Interfaces.Sentinel", "--prefix", "source.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
+      "--allocator-model", "translated"], "exact"),
+    ("tests/roadmap/interfaces/Interfaces/Wide.lean", "tests/roadmap/interfaces/air/0.17.1/wide",
+     ["--namespace", "Interfaces.Wide", "--prefix", "wide.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
+      "--allocator-model", "translated"], "exact"),
+    ("tests/roadmap/interfaces/Interfaces/Kinds.lean", "tests/roadmap/interfaces/air/0.17.1/kinds",
+     ["--namespace", "Interfaces.Kinds", "--prefix", "kinds.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
+      "--allocator-model", "translated"], "exact"),
+    ("tests/roadmap/interfaces/Interfaces/Grow.lean", "tests/roadmap/interfaces/air/0.17.1/grow",
+     ["--namespace", "Interfaces.Grow", "--prefix", "grow.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
+      "--allocator-model", "translated"], "exact"),
+    ("tests/roadmap/interfaces/Interfaces/Raw.lean", "tests/roadmap/interfaces/air/0.17.1/raw",
+     ["--namespace", "Interfaces.Raw", "--prefix", "raw.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
       "--allocator-model", "translated"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Rnd.lean", "tests/roadmap/interfaces/air/0.17.1/rnd",
@@ -172,12 +218,40 @@ FIXTURES = [
       "--model-registry", "tests/roadmap/callbacks/registry-async-0.17.1.json"], "exact"),
     ("tests/roadmap/asm-effects/AsmEnv/Gen.lean", "tests/roadmap/asm-effects/air-env/0.17.1",
      ["--namespace", "AsmEnv", "--prefix", "asm_env.", "--profile", "abi64-le-v1"], "exact"),
-    ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.16.0",
+    ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.17.1",
      ["--namespace", "Futures", "--prefix", "futures."], "exact"),
     ("tests/roadmap/loop-tactics/nested/Nested/Gen.lean", "tests/roadmap/loop-tactics/nested/air",
      ["--namespace", "Nested", "--prefix", "nested."], "exact"),
     ("tests/roadmap/loop-tactics/counted/Counted/Gen.lean", "tests/roadmap/loop-tactics/counted/air",
      ["--namespace", "Counted", "--prefix", "counted."], "exact"),
+    ("tests/roadmap/loop-tactics/search/Search/Gen.lean", "tests/roadmap/loop-tactics/search/air",
+     ["--namespace", "Search", "--prefix", "search."], "exact"),
+    # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
+    # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
+    # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
+    # tests/roadmap/loop-tactics/check-variants.sh).
+    *[(f"{directory}/{version}/{namespace}/Gen.lean", f"{directory}/{version}/air",
+       ["--namespace", namespace, "--prefix", prefix], "exact")
+      for root, namespace, prefix in [("tests/roadmap/loop-tactics/counted", "Counted", "counted."),
+                                      ("tests/roadmap/loop-tactics/nested", "Nested", "nested."),
+                                      ("tests/roadmap/loop-tactics/search", "Search", "search.")]
+      for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
+    # (the list's other Zig versions: the AIR of tests/roadmap/interfaces; a variant with a source
+    # of its own has its export in its root)
+    *[(f"{directory}/{variant}/Proofs/Lists/Open.lean",
+       f"tests/roadmap/interfaces/air/{variant}/lists" if variant[0].isdigit() else f"{directory}/{variant}/air",
+       ["--namespace", "Lists.Open", "--prefix", "lists.", "--profile", "abi64-le-v1",
+        "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
+        "--allocator-model", "translated"], "exact")
+      for directory, variants in [INVGEN_VARIANTS["."]] for variant in variants],
+    # P04/P06: the ring-buffer queue (0.17.1; queue-adt/check.sh).
+    ("tests/roadmap/queue-adt/QueueAdt/Gen.lean", "tests/roadmap/queue-adt/air/0.17.1",
+     ["--namespace", "QueueAdt", "--prefix", "queue."], "exact"),
+    # P04: the finite maps behind an interface (0.17.1; map-adt/check.sh).
+    ("tests/roadmap/map-adt/MapAdt/Gen.lean", "tests/roadmap/map-adt/air/0.17.1",
+     ["--namespace", "MapAdt", "--prefix", "map.", "--profile", "abi64-le-v1",
+      "--allocator-model", "translated", "--model-registry",
+      "tests/roadmap/map-adt/registry-map.json"], "exact"),
     ("tests/roadmap/thread-locals/ThreadLocals/Gen.lean", "tests/roadmap/thread-locals/air/0.16.0",
      ["--namespace", "ThreadLocals", "--prefix", "thread_locals."], "exact"),
     ("tests/roadmap/vector-layouts/Lanes/Gen.lean", "tests/roadmap/vector-layouts/air/0.16.0",
@@ -190,14 +264,39 @@ FIXTURES = [
      "tests/roadmap/volatile-effects/air-asm/0.16.0/device_asm.elapsed.json",
      ["--namespace", "DeviceAsm", "--prefix", "device_asm.",
       "--device-contract", str(ROOT / "tests/roadmap/volatile-effects/tsc.json")], "exact"),
-    ("tests/roadmap/alloc-fba/AllocFba/Gen.lean", "tests/roadmap/alloc-fba/air/0.16.0/client-linux",
+    # tests/roadmap/alloc-fba/check.sh: the Zig 0.17.1 translation (0.16.0's is checked in a check tree).
+    ("tests/roadmap/alloc-fba/AllocFba/Gen.lean", "tests/roadmap/alloc-fba/air/0.17.1/client-linux",
      ["--namespace", "AllocFba.Gen", "--prefix", "client.", "--allocator-model", "translated"], "exact"),
 ] + [
+    # tests/roadmap/alloc-fba/check.sh: the wasm32-wasi translations (32-bit pointer width).
+    (f"tests/roadmap/alloc-fba/AllocFba/Wasm32/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/alloc-fba/air/{v}/client-wasm32",
+     ["--namespace", f"AllocFba.Wasm32.V{v.replace('.', '_')}.Gen", "--prefix", "client.",
+      "--allocator-model", "translated"], "exact")
+    for v in ("0.16.0", "0.17.1")
+] + [
+    # tests/roadmap/alloc-translated/check.sh: the Zig 0.17.1 translations (0.16.0's are checked in
+    # a check tree).
     (f"tests/roadmap/alloc-translated/AllocTranslated/{prog.title()}{target.title()}.lean",
-     f"tests/roadmap/alloc-translated/air/0.16.0/{prog}-{target}",
+     f"tests/roadmap/alloc-translated/air/0.17.1/{prog}-{target}",
      ["--namespace", f"AllocTranslated.{prog.title()}{target.title()}", "--prefix", f"{prog}.",
       "--allocator-model", "translated"], "exact")
-    for prog in ("page", "fba") for target in ("linux", "macos")
+    for prog in ("page", "fba", "arena") for target in ("linux", "macos")
+] + [
+    # tests/roadmap/allocation-policy/check.sh: the Zig 0.17.1 translations (0.16.0's are checked
+    # in a check tree).
+    (f"tests/roadmap/allocation-policy/AllocPolicy/{module}.lean",
+     f"tests/roadmap/allocation-policy/air/0.17.1/{prog}-linux",
+     ["--namespace", f"AllocPolicy.{module}", "--prefix", f"{prog}.",
+      "--allocator-model", "translated"], "exact")
+    for prog, module in (("policy", "PolicyLinux"), ("lp", "LpLinux"))
+] + [
+    # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
+    ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
+     ["--namespace", "Detached", "--prefix", "detached."], "exact"),
+    # The same check: moved join handles (handles.zig), Zig 0.17.1.
+    ("tests/roadmap/detached-threads/Handles/Gen.lean", "tests/roadmap/detached-threads/air-handles/0.17.1",
+     ["--namespace", "Handles", "--prefix", "handles."], "exact"),
 ] + [
     # tests/roadmap/alloc-arena/check.sh: the stock arena (both targets) and the patched one.
     (f"tests/roadmap/alloc-arena/AllocArena/{module}.lean", f"tests/roadmap/alloc-arena/air/0.16.0/{d}",
@@ -205,15 +304,38 @@ FIXTURES = [
     for d, module in (("arena-linux", "ArenaLinux"), ("arena-macos", "ArenaMacos"),
                       ("arena-fixed-linux", "ArenaFixedLinux"))
 ] + [
-    (f"tests/roadmap/big-endian/BigEndian/{ns}/Gen.lean", f"tests/roadmap/big-endian/air/0.16.0/{target}",
-     ["--namespace", f"BigEndian.{ns}", "--prefix", "big_endian."], "exact")
+    # T03 check.sh: big_endian.zig per Zig version and target.
+    (f"tests/roadmap/big-endian/BigEndian/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/big-endian/air/{v}/{target}",
+     ["--namespace", f"BigEndian.V{v.replace('.', '_')}.{ns}", "--prefix", "big_endian."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for ns, target in (("S390x", "s390x-linux"), ("Mips64", "mips64-linux"), ("X64", "x86_64-linux"))
+] + [
+    # T05 wasm-correspondence/check.sh: kernels.zig per Zig version and target.
+    (f"tests/roadmap/wasm-correspondence/WasmCorrespondence/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/wasm-correspondence/air/{v}/{target}",
+     ["--namespace", f"WasmCorrespondence.V{v.replace('.', '_')}.{ns}", "--prefix", "kernels."], "exact")
+    for v in ("0.16.0", "0.17.1")
+    for ns, target in (("X64", "x86_64-linux"), ("A64", "aarch64-macos"), ("Wasm32", "wasm32-freestanding"),
+                       ("Wasi", "wasm32-wasi"))
 ] + [
     # T03 concurrency.sh: concurrency.zig per Zig version and target.
     (f"tests/roadmap/big-endian/BigEndian/Conc/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/concurrency/{target}",
      ["--namespace", f"BigEndian.Conc.V{v.replace('.', '_')}.{ns}", "--prefix", "concurrency."], "exact")
     for v in ("0.15.2", "0.17.1")
+    for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
+] + [
+    # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
+    # structs with a float field), vector_lanes.zig (vectors in memory), wide_align.zig (the
+    # targets' alignment caps), agg_bytes.zig (the bytes of aggregates) and f80.zig (`f80` in
+    # memory) per Zig version and target.
+    (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
+     ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
+    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"), ("VectorLanes", "vector_lanes"),
+                     ("WideAlign", "wide_align"), ("AggBytes", "agg_bytes"), ("F80", "f80"))
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # L07/L08 packed-casts/check.sh: one translation per source and version.
@@ -224,12 +346,54 @@ FIXTURES = [
         ("packed_casts", "PackedCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("logical017", "Logical017", ("0.17.1",)),
         ("vector_fields", "VectorFields", ("0.14.1", "0.15.2")),
-        ("auto_items", "AutoItems", ("0.14.1", "0.15.2")))
+        ("auto_items", "AutoItems", ("0.14.1", "0.15.2")),
+        ("opt_items", "OptItems", ("0.14.1", "0.15.2")),
+        ("tuple_items", "TupleItems", ("0.14.1", "0.15.2")),
+        ("error_items", "ErrorItems", ("0.14.1", "0.15.2")),
+        ("tuple_fields", "TupleFields", ("0.14.1", "0.15.2")),
+        ("struct_fields", "StructFields", ("0.14.1", "0.15.2")),
+        ("union_payloads", "UnionPayloads", ("0.14.1", "0.15.2")),
+        ("sentinel_arrays", "SentinelArrays", ("0.14.1", "0.15.2", "0.16.0")),
+        ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+        ("void017", "Void017", ("0.17.1",)),
+        ("packed_eq", "PackedEq", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+        ("packed_eq016", "PackedEq016", ("0.16.0", "0.17.1")),
+        ("packed_const016", "PackedConst016", ("0.16.0", "0.17.1")),
+        ("zero_bits", "ZeroBits", ("0.15.2", "0.16.0", "0.17.1")))
     for v in versions
+] + [
+    # packed-casts/check.sh: the hand-written `bitcast` of zero-bit types (no compiler emits it).
+    (f"tests/roadmap/packed-casts/PackedCasts/V{v.replace('.', '_')}/VoidCast.lean",
+     f"tests/roadmap/packed-casts/air-handwritten/{v}/void_cast",
+     ["--namespace", f"PackedCasts.V{v.replace('.', '_')}.VoidCast", "--prefix", "void_cast."], "exact")
+    for v in ("0.16.0", "0.17.1")
+] + [
+    # packed-casts/check.sh: opt_items.zig and tuple_items.zig for the self-hosted x86_64
+    # backend (opt-in mode).
+    (f"tests/roadmap/packed-casts/PackedCasts/V{v.replace('.', '_')}/{ns}.lean",
+     f"tests/roadmap/packed-casts/air/{v}/{src}_x64",
+     ["--namespace", f"PackedCasts.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}.",
+      "--allow-unqualified-build-mode"], "exact")
+    for src, ns in (("opt_items", "OptItemsX64"), ("tuple_items", "TupleItemsX64"))
+    for v in ("0.14.1", "0.15.2")
 ] + [
     # nan-bits/check.sh (docs/architecture-audit/nan-bits.md): one translation per version.
     (f"tests/roadmap/nan-bits/NanBits/V{v.replace('.', '_')}/Gen.lean", f"tests/roadmap/nan-bits/air/{v}/nan_bits",
      ["--namespace", f"NanBits.V{v.replace('.', '_')}", "--prefix", "nan_bits."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    # tuple-memory/check.sh (L07, docs/aggregate-casts.md §Tuples in memory): one translation per
+    # version.
+    (f"tests/roadmap/tuple-memory/TupleMemory/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/tuple-memory/air/{v}/tuple_memory",
+     ["--namespace", f"TupleMemory.V{v.replace('.', '_')}", "--prefix", "tuple_memory."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    # union-field-write/check.sh (docs/architecture-audit/2026-12-17-union-field-write-default.md):
+    # one translation per version.
+    (f"tests/roadmap/union-field-write/UnionFieldWrite/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/union-field-write/air/{v}/union_field_write",
+     ["--namespace", f"UnionFieldWrite.V{v.replace('.', '_')}", "--prefix", "union_field_write."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): two sources per version.
@@ -239,21 +403,85 @@ FIXTURES = [
     for src, out, ns in (("enc_exactness", "Gen", ""), ("opaque_bytes", "Opaque", ".Opaque"))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
-    # L04 try-pointers/lifetimes/check.sh.
-    (f"tests/roadmap/try-pointers/lifetimes/TryLifetimes/V{v.replace('.', '_')}/Gen.lean",
-     f"tests/roadmap/try-pointers/lifetimes/air/{v}",
-     ["--namespace", f"TryLifetimes.V{v.replace('.', '_')}", "--prefix", "try_lifetimes."], "exact")
+    # L04 try-pointers/lifetimes/check.sh: two sources per version.
+    (f"tests/roadmap/try-pointers/lifetimes/TryLifetimes/V{v.replace('.', '_')}/{out}.lean",
+     f"tests/roadmap/try-pointers/lifetimes/{air}/{v}",
+     ["--namespace", f"TryLifetimes.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}."], "exact")
+    for src, out, air, ns in (("try_lifetimes", "Gen", "air", ""),
+                              ("try_payloads", "PayloadsGen", "air-payloads", ".Payloads"))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     (f"tests/roadmap/pointer-width/PointerWidth/{ns}/Gen.lean", f"tests/roadmap/pointer-width/air/0.16.0/{target}",
      ["--namespace", f"PointerWidth.{ns}", "--prefix", "pointer_width."], "exact")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
-    # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives.
-    (f"tests/roadmap/env-boundaries/expected/EnvStd{v}.lean", f"tests/roadmap/env-boundaries/air/{zv}",
-     ["--namespace", f"EnvStd{v}", "--prefix", f"std_io{v}.",
-      "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/std{v}.json")], "exact")
-    for v, zv in (("15", "0.15.2"), ("16", "0.16.0"))
+    # T02 check.sh: pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1.
+    (f"tests/roadmap/pointer-width/PointerWidth/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/pointer_width/{target}",
+     ["--namespace", f"PointerWidth.V{v.replace('.', '_')}.{ns}", "--prefix", "pointer_width."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.17.1")
+    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
+] + [
+    # T02 check.sh: names.zig (`@tagName`, `@errorName`) and c_ints.zig (the C integer types,
+    # `isize`, extern structs) per Zig version and target.
+    (f"tests/roadmap/pointer-width/PointerWidth/{d}/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/{stem}/{target}",
+     ["--namespace", f"PointerWidth.{d}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{stem}."], "exact")
+    for stem, d in (("names", "Names"), ("c_ints", "CInts"))
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
+] + [
+    # T02 check.sh: atomics.zig (atomic operations), vectors.zig (vectors in memory),
+    # vectors_runtime.zig (runtime-index lane stores) and cptrs.zig (C and allowzero pointers as
+    # values) at both pointer widths, per Zig version and target.
+    (f"tests/roadmap/pointer-width/PointerWidth/{d}/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/{stem}/{target}",
+     ["--namespace", f"PointerWidth.{d}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{stem}."], "exact")
+    for stem, d, versions in (("atomics", "Atomics", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+                              ("vectors", "Vectors", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
+                              ("vectors_runtime", "VectorsRuntime", ("0.14.1", "0.15.2")),
+                              ("cptrs", "CPtrs", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")))
+    for v in versions
+    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
+] + [
+    # T02 check.sh: c_char.zig (`c_char` under each C ABI, unsigned on aarch64-linux).
+    (f"tests/roadmap/pointer-width/PointerWidth/CChar/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/c_char/{target}",
+     ["--namespace", f"PointerWidth.CChar.V{v.replace('.', '_')}.{ns}", "--prefix", "c_char."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+    for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"),
+                       ("A64", "aarch64-linux"))
+] + [
+    # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives
+    # (std I/O and writev/readv, x86_64-linux and aarch64-linux; its `namespaces` table).
+    (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",
+     ["--namespace", ns, "--prefix", f"{src}.",
+      "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/{reg}.json")], "exact")
+    for ns, air, src, reg in (
+        ("EnvStd15", "air/0.15.2", "std_io15", "std15"),
+        ("EnvStd16", "air/0.16.0", "std_io16", "std16"),
+        ("EnvStd17", "air/0.17.1", "std_io16", "std17"),
+        ("EnvStdA64v15", "air-a64/0.15.2", "std_io15", "a64-std15"),
+        ("EnvStdA64v16", "air-a64/0.16.0", "std_io16", "a64-std16"),
+        ("EnvStdA64v17", "air-a64/0.17.1", "std_io16", "a64-std17"),
+        ("EnvIov15", "air-iov/0.15.2", "std_iov", "iov15"),
+        ("EnvIov16", "air-iov/0.16.0", "std_iov", "iov16"),
+        ("EnvIov17", "air-iov/0.17.1", "std_iov", "iov17"),
+        ("EnvIovA64v15", "air-iov-a64/0.15.2", "std_iov", "a64-iov15"),
+        ("EnvIovA64v16", "air-iov-a64/0.16.0", "std_iov", "a64-iov16"),
+        ("EnvIovA64v17", "air-iov-a64/0.17.1", "std_iov", "a64-iov17"))
+] + [
+    # The `Io.Writer` client of translate.sh, `Io.Writer.VTable` opened (EXT-05).
+    (f"tests/roadmap/env-boundaries/expected/EnvWriter{v}.lean", f"tests/roadmap/env-boundaries/air-writer/{zv}",
+     ["--namespace", f"EnvWriter{v}", "--prefix", "std_writer.",
+      "--model-registry", str(ROOT / "tests/roadmap/env-boundaries/registry-writer.json")], "exact")
+    for v, zv in (("16", "0.16.0"), ("17", "0.17.1"))
+] + [
+    # Its implementation `Io.Writer.Discarding.drain` (translate.sh).
+    (f"tests/roadmap/env-boundaries/expected/EnvDiscard{v}.lean",
+     f"tests/roadmap/env-boundaries/air-discard/{zv}",
+     ["--namespace", f"EnvDiscard{v}", "--prefix", "Io.Writer.Discarding."], "exact")
+    for v, zv in (("16", "0.16.0"), ("17", "0.17.1"))
 ] + [
     (f"tests/roadmap/error-width/expected/ErrorWidth{bits}.lean", f"tests/roadmap/error-width/air/bits{bits}",
      ["--namespace", f"ErrorWidth{bits}", "--prefix", "error_width."], "exact")
@@ -273,7 +501,16 @@ FIXTURES = [
         ("error_ints", "ErrorInts", "ErrorInts", "error_ints.", "0.16.0", ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
         ("error_ints_w8", "ErrorInts", "ErrorIntsW8", "error_ints.", "0.16.0", ("0.16.0", "0.17.1", "0.15.2")),
         ("runtime_lanes", "RuntimeLanes", "RuntimeLanes", "runtime_lanes.", "0.15.2", ("0.15.2",)),
-        ("float_lanes", "FloatLanes", "FloatLanes", "float_lanes.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")))
+        ("float_lanes", "FloatLanes", "FloatLanes", "float_lanes.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")),
+        ("float_lanes_aarch64", "FloatLanes", "FloatLanesArray", "float_lanes.", "0.17.1", ("0.17.1",)),
+        ("float_bits", "FloatBits", "FloatBits", "float_bits.", "0.16.0", ("0.16.0",)),
+        ("lane_shapes", "LaneShapes", "LaneShapes", "lane_shapes.", "0.16.0",
+         ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
+        ("bool_casts", "BoolCasts", "BoolCasts", "bool_casts.", "0.16.0",
+         ("0.16.0", "0.17.1")),
+        ("lane_values", "LaneValues", "LaneValues", "lane_values.", "0.16.0",
+         ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
+        ("ptr_values", "PtrValues", "PtrValues", "ptr_values.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")))
     for v in versions
 ]
 
@@ -303,6 +540,7 @@ class Case:
     family: str | None = None
     host: str | None = None
     namespaced: bool = False
+    stream: str = "Gen"
 
 
 def git_files(*patterns):
@@ -334,12 +572,14 @@ def invgen_record(path, *, header_only=False):
     return json.loads(first[len(INVGEN_PREFIX):]), hashlib.sha256(body).hexdigest()
 
 
-def invgen_errors(targets=None):
-    """The `invgen` command: each target of scripts/invgen.py (`targets`: its TARGETS) has a
-    record that matches it and the checkout, and no other tracked file has one."""
+def invgen_errors(targets=None, contracts=None):
+    """The `invgen` command: each target of scripts/invgen.py (`targets`: its TARGETS, `contracts`:
+    its CONTRACTS) has a record that matches it and the checkout, and no other tracked file has
+    one."""
     invgen = sibling("invgen.py")
     valid_revision = sibling("semantic-fingerprints.py")["valid_translator"]
     targets = invgen["TARGETS"] if targets is None else targets
+    contracts_of = invgen["CONTRACTS"] if contracts is None else contracts
     toolchain = (ROOT / "lean-toolchain").read_text().strip()
 
     @functools.cache
@@ -354,16 +594,24 @@ def invgen_errors(targets=None):
                 invgen_record(path, header_only=True)
                 errors.append(f"{path}: an air2lean-invgen record that is not a target of scripts/invgen.py")
     for path, root, module, namespace in targets:
-        source = invgen["source"](root, module)
+        # (a target generated with contracts also reads the module that states them)
+        spec, contracts = contracts_of.get(path, (None, []))
+        sources = [invgen["source"](root, module)] + ([invgen["spec_source"](spec)] if spec else [])
         try:
             record, body = invgen_record(path)
-            generator, [[name, digest]] = record["generator"], record["inputs"]
-            if record["version"] != 2 or not valid_revision(generator):
-                raise ValueError("not a version 2 record with a consistent generator revision")
+            generator, inputs = record["generator"], [(name, digest) for name, digest in record["inputs"]]
+            if record["version"] != 3 or not valid_revision(generator):
+                raise ValueError("not a version 3 record with a consistent generator revision")
+            # each loop names the function that runs it and that function's semantic fingerprint
+            if not all(isinstance(e.get("function"), str) and e["function"] and
+                       re.fullmatch(r"[0-9a-f]{64}", str(e.get("fingerprint"))) for e in record["loops"]):
+                raise ValueError("a loop without its function's semantic fingerprint")
             if not {"Air2Lean.InvGen", "Air2Lean.InvGenMain"} <= {m for m, _ in generator["modules"]}:
                 raise ValueError("a revision that is not the generator's (no Air2Lean.InvGen, Air2Lean.InvGenMain)")
-            if (record["module"], record["namespace"], name) != (module, namespace, source):
-                raise ValueError(f"not the record of {module} (namespace {namespace}) read from {source}")
+            if (record["module"], record["namespace"], [name for name, _ in inputs]) != (module, namespace, sources):
+                raise ValueError(f"not the record of {module} (namespace {namespace}) read from {', '.join(sources)}")
+            if (record.get("specs", []), record.get("contracts", [])) != ([spec] if spec else [], contracts):
+                raise ValueError(f"not the record of the contracts {contracts} of {spec}")
         except (OSError, ValueError, KeyError, TypeError) as error:
             errors.append(f"{path}: no valid air2lean-invgen record ({error}); "
                           "regenerate it with scripts/invgen.py write")
@@ -376,8 +624,7 @@ def invgen_errors(targets=None):
             [f"Lean {generator['lean']} (lean-toolchain {toolchain})"]
         stale += [f"generator module {m}" for m, d in generator["modules"]
                   if sha256_file(premise_markers.module_path(ROOT, m)) != d]
-        if sha256_file(ROOT / source) != digest:
-            stale.append(f"input {source}")
+        stale += [f"input {name}" for name, digest in inputs if sha256_file(ROOT / name) != digest]
         if stale:
             errors.append(f"{path} is stale ({'; '.join(stale)} changed); regenerate it with scripts/invgen.py write")
     return errors
@@ -422,15 +669,13 @@ def golden_profiles(files=None, read_text=None, families=None):
                 hosts.add(parts[4][4:-5])
     for ex in sorted(examples if families is None else examples & families):
         args = ["--namespace", ex[0].upper() + ex[1:], "--prefix", ex + "."]
-        if f"examples/{ex}/translate.args" in files:
-            args += read_text(f"examples/{ex}/translate.args").split()
         versions_path = f"examples/{ex}/zig-versions"
         listed = (read_text(versions_path).split() if versions_path in files else
                   [v["version"] for v in json.loads(read_text("compatibility.json"))["zig"]["versions"]])
         versions = recorded.get(ex, {})
         for version in listed + sorted(versions.keys() - set(listed)):
             for os_name in sorted(versions.get(version, {"linux"})):
-                yield ex, version, os_name, args
+                yield ex, version, os_name, args + translation_args(ex, os_name, files.__contains__, read_text)
 
 
 def golden_cases():
@@ -464,7 +709,7 @@ def enrolled_families():
     return families
 
 
-def case_api(family, version, host):
+def case_api(family, version, host, stream="Gen"):
     label = f"{family} {version} {host}"
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version or ""):
         raise ValueError(f"{label}: unsupported version spelling")
@@ -474,16 +719,43 @@ def case_api(family, version, host):
     host = "H_" + host.encode("ascii").hex()
     version = "V" + version.replace(".", "_")
     family = family[0].upper() + family[1:]
-    return f"Proofs/{family}/Gen/{version}/{host}/Gen.lean", f"{family}.Gen.{version}.{host}"
+    return f"Proofs/{family}/{stream}/{version}/{host}/Gen.lean", f"{family}.{stream}.{version}.{host}"
+
+
+def open_module(family):
+    return f"Proofs/{family[0].upper() + family[1:]}/Open.lean"
+
+
+def open_profiles(enrolled):
+    """A public Open module enrolls the interface export for every supported compiler.
+    Derive the inputs independently of the outputs and the available AIR directories."""
+    for family in sorted(enrolled):
+        public = open_module(family)
+        if (ROOT / public).is_file():
+            for v in json.loads((ROOT / "compatibility.json").read_text())["zig"]["versions"]:
+                yield family, v["version"], "linux", public
+
+
+def open_cases(enrolled):
+    for family, version, host, public in open_profiles(enrolled):
+        rules = [(air, args) for path, air, args, mode in FIXTURES if path == public and mode == "exact"]
+        if len(rules) != 1:
+            raise ValueError(f"{public}: expected one exact public interface rule")
+        air, args = rules[0]
+        base = ROOT / "tests/roadmap/interfaces/air"
+        if (ROOT / air).parent.parent != base or Path(air).name != family:
+            raise ValueError(f"{public}: expected versioned interface AIR for {family}")
+        yield Case(public, [base / version / family], args, "exact",
+                   f"{family} {version} {host} Open", version, family, host, stream="Open")
 
 
 def namespaced_cases(goldens):
-    """Every golden case of each enrolled whole family, through the original translator rule."""
+    """Every enrolled golden and open interface case, through its original translator rule."""
     outputs, enrolled = set(), enrolled_families()
-    for case in goldens:
+    for case in [*goldens, *open_cases(enrolled)]:
         if case.family not in enrolled:
             continue
-        path, namespace = case_api(case.family, case.version, case.host)
+        path, namespace = case_api(case.family, case.version, case.host, case.stream)
         if path in outputs:
             raise ValueError(f"{case.label}: duplicate namespaced case output {path}")
         outputs.add(path)
@@ -515,6 +787,10 @@ def case_coverage_errors(cases):
             if path in expected:
                 raise ValueError(f"{family} {version} {host}: duplicate namespaced case output {path}")
             expected[path] = (family, version, host)
+    golden_families = {identity[0] for identity in expected.values()}
+    for family, version, host, _ in open_profiles(enrolled):
+        path, _ = case_api(family, version, host, "Open")
+        expected[path] = (family, version, host, "Open")
     mapped = {}
     for case in cases:
         if case.namespaced:
@@ -525,20 +801,20 @@ def case_coverage_errors(cases):
         errors.append(f"{path}: namespaced retranslation rule has no supported golden case")
     aggregates = case_aggregates(expected)
     present = {p.relative_to(ROOT).as_posix()
-               for p in (ROOT / "Proofs").glob("*/Gen/**/*.lean") if p.is_file()}
+               for stream in ("Gen", "Open")
+               for p in (ROOT / "Proofs").glob(f"*/{stream}/**/*.lean") if p.is_file()}
     present.update(p.relative_to(ROOT).as_posix()
                    for p in (ROOT / "Proofs").glob("*/Cases.lean") if p.is_file())
     for path in sorted(present - expected.keys() - aggregates.keys()):
         errors.append(f"{path}: orphan or extra case-family output (O must be contained in M)")
-    represented = {identity[0] for identity in expected.values()}
-    for family in sorted(enrolled - represented):
+    for family in sorted(enrolled - golden_families):
         errors.append(f"{family}: enrolled family has no supported golden cases")
     for path, identity in expected.items():
         label = " ".join(identity) + " namespaced"
         case = mapped.get(path)
         if case is None:
             errors.append(f"{path} [{label}]: supported golden case has no namespaced retranslation rule")
-        elif (case.family, case.version, case.host) != identity:
+        elif (case.family, case.version, case.host) != identity[:3] or case.stream != Path(path).parts[2]:
             errors.append(f"{path} [{label}]: retranslation rule has a different golden identity")
         if not (ROOT / path).is_file() or (case is not None and
                 (not case.dirs or any(not d.is_dir() for d in case.dirs))):
@@ -578,15 +854,20 @@ def enrollment_errors(base):
     if actual != base:
         raise ValueError("case enrollment baseline must be the verified comparison commit")
     paths = set(filter(None, subprocess.check_output([*command, "ls-tree", "-r", "-z", "--name-only", base, "--",
-                                                     "examples", "tests/golden", "compatibility.json"],
+                                                     "examples", "tests/golden", "compatibility.json",
+                                                     "Proofs"],
                                                     text=True).split("\0")))
     before = {Path(p).parts[1] for p in paths
-              if len(Path(p).parts) == 3 and Path(p).name == "all-cases"}
+              if p.startswith("examples/") and len(Path(p).parts) == 3 and Path(p).name == "all-cases"}
     current = enrolled_families()
     errors = [f"{family}: supported case family withdrawn since {base} (B must be contained in M)"
               for family in sorted(before - current)]
     def read_base(path):
         return subprocess.check_output([*command, "show", f"{base}:{path}"], text=True)
+    for family in sorted(before & current):
+        public = open_module(family)
+        if public in paths and not (ROOT / public).is_file():
+            errors.append(f"{family}: supported interface case family withdrawn since {base}")
     previous_cases = {(family, version, host) for family, version, host, _ in golden_profiles(paths, read_base, before)}
     if before - {family for family, _, _ in previous_cases}:
         raise ValueError(f"case enrollment baseline {base} has an enrolled family without golden identities")
@@ -621,6 +902,28 @@ def strip_identities(value, root=True):
             if k != "comptime_fn_module" and not (k == "module" and named)}
 
 
+# The architecture of a golden host named by its OS alone: `linux` is the x86_64-linux
+# reference host (aarch64-linux is `linux-aarch64`, check.sh's `air-<os>-<arch>`), `darwin` the
+# aarch64 Mac.
+HOST_ARCH = {"linux": "x86_64", "darwin": "aarch64"}
+
+
+def host_target(host):
+    """(arch, os) of the target a golden host exports, or None for an unknown host."""
+    if not isinstance(host, str) or not GOLDEN_HOST.fullmatch(host):
+        return None
+    host_os, _, host_arch = host.partition("-")
+    host_arch = {"arm64": "aarch64", "amd64": "x86_64"}.get(host_arch, host_arch) or HOST_ARCH.get(host_os)
+    return (host_arch, {"darwin": "macos"}.get(host_os, host_os)) if host_arch else None
+
+
+def triple_target(triple):
+    """(arch, os) of a target triple (`aarch64-macos.27.0.1...27.0.1-none`), or None for a
+    profile that records no target (the legacy `unverified`)."""
+    parts = triple.split("-") if isinstance(triple, str) else []
+    return (parts[0], parts[1].split(".")[0]) if len(parts) == 3 else None
+
+
 def compose(dirs, destination, version, *, require_profile=False, host=None):
     """Apply golden overlays as scripts/check.sh does: a later directory replaces every file
     whose normalized function name it provides. Profile metadata is dropped (schema 12 is the
@@ -646,21 +949,21 @@ def compose(dirs, destination, version, *, require_profile=False, host=None):
                             docs[0]["profile"].get("zig_version") != version or
                             any(doc.get("zig_version") != version for doc in docs)):
         raise ValueError("namespaced golden case requires one complete schema-12 profile of its actual Zig version; legacy downgrade refused")
-    if require_profile:
-        if not isinstance(host, str) or not GOLDEN_HOST.fullmatch(host):
-            raise ValueError("namespaced golden case requires its explicit valid golden host identity")
-        profile = generated_helpers()["profile_for_air"](docs[0])
-        arch, target_os, _ = profile["target_triple"].split("-")
-        host_os, _, host_arch = host.partition("-")
-        host_os = {"darwin": "macos"}.get(host_os, host_os)
-        host_arch = {"arm64": "aarch64", "amd64": "x86_64"}.get(host_arch, host_arch)
-        if host_os != target_os.split(".")[0] or (host_arch and host_arch != arch):
-            raise ValueError(f"namespaced golden case {version} {host}: actual profile "
-                             f"{profile['target_triple']} does not match golden host")
+    if require_profile and (not isinstance(host, str) or not GOLDEN_HOST.fullmatch(host)):
+        raise ValueError("namespaced golden case requires its explicit valid golden host identity")
     own_os = (last.startswith("air-") and last != "air-linux"
               and set(chosen) == {IDENTITY.sub(r"__\1_N", json.loads(p.read_text(encoding="utf-8"))["name"])
                                   for p in dirs[-1].glob("*.json")})
-    if uniform and (own_os or docs[0]["profile"].get("zig_version") == version):
+    keep = require_profile or (uniform and (own_os or docs[0]["profile"].get("zig_version") == version))
+    if keep:
+        # A kept profile is the target the translation claims: it must be the golden host's
+        # (docs/architecture-audit/golden-host.md).
+        target = triple_target(generated_helpers()["profile_for_air"](docs[0])["target_triple"])
+        expected = host_target(host)
+        if target is None or expected != target:
+            raise ValueError(f"golden case {version} {host}: actual profile "
+                             f"{docs[0]['profile'].get('target_triple')} does not match golden host "
+                             f"{host} ({'-'.join(expected or ('?', '?'))}); export it on that host")
         for entries in chosen.values():
             for name, doc in entries:
                 (destination / name).write_text(json.dumps(doc), encoding="utf-8")
@@ -692,15 +995,32 @@ def comparable(data, mode):
     return rest if first.startswith(PROFILE_PREFIX) else data
 
 
-def header_error(committed, fresh):
+def owns_record(case, path):
+    """Whether `case` is the one whose target the profile record of `path` names: a golden
+    `Gen-<host>.lean` is its host's, any other golden module the `linux` reference host's (a host
+    whose translation has the same body shares it, check.sh's fallback); a fixture's is its own."""
+    if case.mode != "golden":
+        return True
+    name = Path(path).name
+    return case.host == (name[4:-5] if name.startswith("Gen-") else "linux")
+
+
+def header_error(committed, fresh, own=True):
     """A committed profile record must be valid (not ignorable metadata) and name the float
-    semantics the translation used: consumers attach it to the generated module."""
+    semantics the translation used, and for its owning case (`owns_record`) the target:
+    consumers attach it to the generated module."""
     if not committed.startswith(PROFILE_PREFIX):
         return None
     mine = split_generated()(committed, required=True)[0]
     theirs = split_generated()(fresh)[0] if fresh.startswith(PROFILE_PREFIX) else None
     if theirs and mine["float_semantics"] != theirs["float_semantics"]:
         return f"profile record says float_semantics {mine['float_semantics']!r}, translation used {theirs['float_semantics']!r}"
+    # `scripts/premises.py profile_target` binds target-qualified premises to the record's target.
+    # A legacy translation records no target and keeps the committed record (its body is checked).
+    targets = [triple_target(record["profile"].get("target_triple")) for record in (mine, theirs) if record]
+    if own and len(targets) == 2 and None not in targets and targets[0] != targets[1]:
+        return (f"profile record says target {mine['profile'].get('target_triple')}, "
+                f"translation used {theirs['profile'].get('target_triple')}")
     return None
 
 
@@ -714,9 +1034,33 @@ def first_difference(committed, fresh):
 
 class Translator:
     """Fresh translations, each made once per case."""
-    def __init__(self, binary, work):
+    def __init__(self, binary, work, *, certify=False):
         self.binary, self.work, self.done = binary, Path(work), {}
-        self.arguments = {}
+        self.certify = certify
+        self.bindings = {}
+        # Per case: the translator's Canon rewrite list and the rewrites that changed a function
+        # (`--canon-trace-json`), for `canon_coverage_errors`.
+        self.canon = {}
+
+    def prefetch(self, indexed):
+        """One worker per case index. The caller still compares, reports and publishes in order."""
+        jobs = max(1, int(os.environ.get("AIR2LEAN_JOBS") or 1))
+        if jobs == 1:
+            return
+        pending = {i: case for i, case in indexed if i not in self.done}
+        if len(pending) < 2:
+            return
+        from concurrent.futures import ThreadPoolExecutor
+
+        def translate(index):
+            try:
+                self.output(index, pending[index])
+            except ValueError as error:
+                # Surface the failure at its ordinary position, including malformed trace data.
+                self.done[index] = error
+
+        with ThreadPoolExecutor(min(jobs, len(pending))) as pool:
+            list(pool.map(translate, pending))
 
     def output(self, index, case):
         """The fresh output bytes, or raise ValueError with the translator's message."""
@@ -726,14 +1070,18 @@ class Translator:
             if case.namespaced or case.mode == "golden":
                 try:
                     compose(case.dirs, air, case.version, require_profile=case.namespaced, host=case.host)
+                    if case.stream == "Open":
+                        for src in case.dirs[0].glob("*-table.air2lean"):
+                            shutil.copyfile(src, air / src.name)
                 except ValueError as error:
                     self.done[index] = error
                     raise
             else:
                 # A fixture's AIR is a directory, or the one file its check translates.
                 source = case.dirs[0]
-                # With the compilation's error numbering (`error-table.air2lean`, L10).
-                for src in (sorted([*source.glob("*.json"), *source.glob("error-table.air2lean")])
+                # With the compilation's tables: its error numbering (`error-table.air2lean`,
+                # L10) and its export records (`export-table.air2lean`).
+                for src in (sorted([*source.glob("*.json"), *source.glob("*-table.air2lean")])
                             if source.is_dir() else [source]):
                     shutil.copyfile(src, air / src.name)
             out = self.work / f"Gen{index}.lean"
@@ -742,35 +1090,45 @@ class Translator:
             legacy = ["--profile", "legacy-abi64-le"] if "--profile" not in case.args and all(
                 json.loads(f.read_bytes()).get("schema", 0) < 12 for f in air.glob("*.json")) else []
             arguments = [str(air), "-o", str(out), *legacy, *case.args]
-            result = subprocess.run([self.binary, *arguments], capture_output=True, text=True)
+            if self.certify:
+                # The evidence and program must describe the very same translation.
+                # Split only the first newline. Preserve all remaining bytes verbatim.
+                result = subprocess.run([self.binary, *arguments, "--canon-certificate-with-source"],
+                                        capture_output=True)
+                if result.returncode:
+                    message = result.stderr.decode(errors="replace").strip()
+                    raise ValueError(f"AIR native binding does not translate: {message[:300]}")
+                binding, _, program = result.stdout.partition(b"\n")
+                if not binding or not program:
+                    raise ValueError("translator did not emit native canonicalization binding evidence and source")
+                self.bindings[index] = binding
+                out.write_bytes(program)
+                self.done[index] = program
+                return program
+            trace = self.work / f"canon{index}.json"
+            result = subprocess.run([self.binary, *arguments, "--canon-trace-json", str(trace)],
+                                    capture_output=True, text=True)
             if result.returncode != 0 or not out.is_file():
                 message = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
                 self.done[index] = ValueError(f"AIR does not translate: {message.splitlines()[0][:300]}")
             else:
+                record = json.loads(trace.read_bytes())
+                self.canon[index] = (tuple(record["rewrites"]),
+                                     {name for function in record["functions"] for name in function["fired"]})
                 self.done[index] = out.read_bytes()
-                self.arguments[index] = arguments
         if isinstance(self.done[index], ValueError):
             raise self.done[index]
         return self.done[index]
 
     def certificate(self, index, case):
         self.output(index, case)
-        # Main alone parses the exact original configuration. Native binding mode writes
-        # only stdout, so output paths and aliases cannot overwrite another result.
-        result = subprocess.run([self.binary, *self.arguments[index], "--canon-certificate"],
-                                capture_output=True)
-        if result.returncode != 0:
-            message = (result.stderr or result.stdout).decode(errors="replace").strip()
-            raise ValueError(f"AIR native binding does not translate: {message[:300]}")
-        if not result.stdout:
-            raise ValueError("translator did not emit native canonicalization binding evidence")
-        return result.stdout
+        return self.bindings[index]
 
     def matches(self, index, case, path):
         """None if `path` equals the fresh output of `case`, else the difference."""
         fresh = self.output(index, case)
         committed = (ROOT / path).read_bytes()
-        if case.mode != "exact" and (error := header_error(committed, fresh)):
+        if case.mode != "exact" and (error := header_error(committed, fresh, owns_record(case, path))):
             return error
         mine, theirs = comparable(committed, case.mode), comparable(fresh, case.mode)
         return None if mine == theirs else first_difference(mine, theirs)
@@ -805,6 +1163,7 @@ def coverage_errors(cases):
 
 def run_check(translator, cases, only, case_only=False):
     errors = case_coverage_errors(cases) if case_only else coverage_errors(cases)
+    selected = []
     for index, case in enumerate(cases):
         if case_only and not case.namespaced:
             continue
@@ -812,6 +1171,9 @@ def run_check(translator, cases, only, case_only=False):
             continue
         if not (ROOT / case.path).is_file() or any(not d.exists() for d in case.dirs):
             continue  # Reported by coverage_errors.
+        selected.append((index, case))
+    translator.prefetch(selected)
+    for index, case in selected:
         try:
             difference = translator.matches(index, case, case.path)
         except ValueError as error:
@@ -820,7 +1182,25 @@ def run_check(translator, cases, only, case_only=False):
             errors.append(f"{case.path} [{case.label}]: not the fresh translation ({difference})")
         else:
             print(f"ok {case.label}: {case.path}", file=sys.stderr)
+    if not only and not case_only:
+        errors += canon_coverage_errors(translator.canon.values())
     return errors
+
+
+def canon_coverage_errors(traces):
+    """A Canon rewrite of the translator that changes no function of any case is reported: the
+    comparison cannot see a change to it. (Changing a function is necessary, not sufficient: the
+    emitted Lean may not depend on what the rewrite changed.)"""
+    traces = list(traces)
+    if not traces:
+        return ["no case translated: Canon rewrite coverage unknown"]
+    rewrites = {names for names, _ in traces}
+    if len(rewrites) != 1:
+        return [f"the cases' translations list different Canon rewrites: {sorted(rewrites)}"]
+    fired = set().union(*(names for _, names in traces))
+    return [f"Canon rewrite {name} changes no function of a retranslated case, so this check cannot "
+            "see a change to it: enroll a translation whose AIR it rewrites"
+            for name in next(iter(rewrites)) if name not in fired]
 
 
 def run_write(translator, cases, only):
@@ -831,23 +1211,23 @@ def run_write(translator, cases, only):
         if (not only or only in case.path or only in case.label) and ((ROOT / case.path).is_file() or case.namespaced) \
                 and all(d.exists() for d in case.dirs):
             by_path.setdefault(case.path, []).append((index, case))
+    translator.prefetch(item for members in by_path.values() for item in members)
     for path, members in sorted(by_path.items()):
         try:
             if (ROOT / path).is_file() and all(translator.matches(index, case, path) is None for index, case in members):
                 continue
             committed = (ROOT / path).read_bytes() if (ROOT / path).is_file() else b""
             fresh = {}
-            for index, case in members:
-                out = translator.output(index, case)
-                if case.mode == "exact":
-                    fresh[case.label] = out
-                else:
-                    # The committed profile record, unless its float semantics are stale.
-                    first, sep, _ = committed.partition(b"\n")
-                    if header_error(committed, out):
-                        first, sep, _ = out.partition(b"\n")
-                    header = first + sep if first.startswith(PROFILE_PREFIX) else b""
-                    fresh[case.label] = header + comparable(out, case.mode)
+            outs = [(case, translator.output(index, case)) for index, case in members]
+            # The committed profile record, unless it is stale for a case (`header_error`): then
+            # that case's fresh one (the owning case's first), for every case of the module.
+            record = next((out for case, out in sorted(outs, key=lambda item: not owns_record(item[0], path))
+                           if case.mode != "exact" and header_error(committed, out, owns_record(case, path))),
+                          committed)
+            first, sep, _ = record.partition(b"\n")
+            header = first + sep if first.startswith(PROFILE_PREFIX) else b""
+            for case, out in outs:
+                fresh[case.label] = out if case.mode == "exact" else header + comparable(out, case.mode)
         except ValueError as error:
             errors.append(f"{path}: {error}")
             continue
@@ -894,10 +1274,123 @@ def run_attest(translator, cases, paths):
     return errors
 
 
+# A nonempty map renames declarations from the public module's checked blocks.
+# A different code shape can come from a named case verbatim. Lean checks each copy against its Gen.
+INSTANCE_NAMES = {
+    "Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
+    "Cond": dict(threadMutex="mutex", threadCond="cond"),
+    "Futex": dict(wakeCode="Futex.wakeCode"),
+    "DeadlineInit": dict(dl0="Threadsync.dl0", dinit_timeout="Threadsync.dinit_timeout"),
+    "Event": dict(resetEvent="event"),
+    "Handoff": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", threadCond="cond", resetEvent="event",
+                    code="handoffCode", allCode="handoffAllCode"),
+    "WaitGroup": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", resetEvent="event",
+                      ThreadWaitGroupCode="Threadsync.WG.ThreadWaitGroupCode"),
+}
+
+# These contracts cover every enrolled profile. Their required identities must
+# survive deletion of a section (or of a whole case module).
+COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
+# Only shapes absent from the public declarations have a case-owned source.
+CASE_SOURCES = {"Mutex": {"orLock", "casLock"}, "Cond": {"condition"}}
+# Mutex clients currently cover every Linux translation. The suffixes are the
+# namespaces where theorem-inventory expects to find their public statements.
+MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
+                   "Handoff": (".HO",), "WaitGroup": (".WG",)}
+
+
+def instance_block(text, path):
+    start, end = "-- BEGIN case instances", "-- END case instances"
+    if text.count(start) != 1 or text.count(end) != 1:
+        raise ValueError(f"{path}: expected one delimited case instance block")
+    header = re.search(r"^-- BEGIN case instances(?: (source|from) (\w+))?\n", text, re.M)
+    footer = re.search(r"^-- END case instances\n", text, re.M)
+    if not header or not footer or header.end() >= footer.start():
+        raise ValueError(f"{path}: invalid case instance block")
+    return header.end(), footer.start(), *header.groups()
+
+
+def case_instances(write=False):
+    """Derive each namespaced instance from a checked public or case declaration."""
+    changes = {}
+    root = ROOT / "Proofs/Threadsync"
+    expected_cases = {}
+    linux_cases = {}
+    if (COMPLETE_INSTANCES | MUTEX_INSTANCES.keys()) & INSTANCE_NAMES.keys():
+        for family, version, host, _ in golden_profiles(families=enrolled_families() & {"threadsync"}):
+            namespace = case_api(family, version, host, "CaseContracts")[1]
+            expected_cases[namespace] = case_api(family, version, host)[1]
+            if host.partition("-")[0] == "linux":
+                linux_cases[namespace] = expected_cases[namespace]
+        if not expected_cases:
+            raise ValueError("no enrolled Threadsync golden cases")
+    for module, names in INSTANCE_NAMES.items():
+        src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
+        current = dst.read_text()
+        sources = {}
+        if names:
+            public = src.read_text()
+            # A public module can have distinct checked implementations per backend.
+            blocks = re.split(r"(?=^-- BEGIN case instances)", public, flags=re.M)
+            if len(blocks) == 1 or any(marker in blocks[0] for marker in
+                                       ("-- BEGIN case instances", "-- END case instances")):
+                raise ValueError(f"{src}: missing or malformed public instance")
+            for block in blocks[1:]:
+                lo, hi, role, key = instance_block(block, src)
+                if role == "from" or key in sources or (len(blocks) > 2 and not key):
+                    raise ValueError(f"{src}: expected distinct public instance sources")
+                # Match complete identifiers, including primes and Lean predicate suffixes.
+                sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
+        parts = re.split(r"(?=^namespace Threadsync\.CaseContracts\.)", current, flags=re.M)
+        if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
+            raise ValueError(f"{dst}: expected a case namespace before each instance block")
+        local_sources = set(CASE_SOURCES.get(module, ()))
+        used = set()
+        missing = expected_cases.copy() if module in COMPLETE_INSTANCES else None
+        if module in MUTEX_INSTANCES:
+            missing = {ns + suffix: gen for ns, gen in linux_cases.items()
+                       for suffix in MUTEX_INSTANCES[module]}
+        for i, case in enumerate(parts[1:], 1):
+            lo, hi, role, key = instance_block(case, dst)
+            if missing is not None:
+                namespace = case.splitlines()[0].removeprefix("namespace ")
+                translation = missing.pop(namespace, None)
+                if translation is None:
+                    raise ValueError(f"{dst}: duplicate or unsupported case {namespace}")
+                if re.findall(r"^open (Threadsync\.Gen\..*)$", case[:lo], re.M) != [translation]:
+                    raise ValueError(f"{dst}: {namespace} must open {translation}")
+            if role == "source":
+                if key not in local_sources or key in sources:
+                    raise ValueError(f"{dst}: unexpected or repeated source {key}")
+                local_sources.remove(key)
+                sources[key] = case[lo:hi]
+            elif key not in sources:
+                raise ValueError(f"{dst}: missing source for case instance {key}")
+            else:
+                used.add(key)
+                parts[i] = case[:lo] + sources[key] + case[hi:]
+        if missing:
+            raise ValueError(f"{dst}: missing cases {sorted(missing)}")
+        if local_sources:
+            raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
+        if names and sources.keys() - used:
+            raise ValueError(f"{dst}: source without a corresponding case")
+        expected = "".join(parts)
+        if current != expected:
+            changes[dst] = expected
+    if not write:
+        return [f"{dst}: stale case instances; run scripts/gen-integrity.py write-instances" for dst in changes]
+    # Validate every namespace and source before changing any file.
+    for dst, expected in changes.items():
+        dst.write_text(expected)
+    return []
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("check", "write", "attest", "certify", "list", "invgen",
-                                            "case-coverage", "case-check", "case-targets", "enrollment"))
+                                            "case-coverage", "case-check", "case-targets", "enrollment",
+                                            "instances", "write-instances"))
     parser.add_argument("paths", nargs="*", help="attest: generated files (default: every tracked one)")
     parser.add_argument("--translator", default=os.environ.get("AIR2LEAN_TRANSLATOR",
                                                              str(ROOT / ".lake/build/bin/air2lean")))
@@ -914,10 +1407,13 @@ def main(argv=None):
         parser.error("--base is only accepted by enrollment")
     if args.only and args.command == "invgen":
         parser.error("invgen checks every target of scripts/invgen.py")
-    if args.only and (args.command.startswith("case-") or args.command == "enrollment"):
+    if args.only and (args.command.startswith("case-") or
+                      args.command in ("enrollment", "instances", "write-instances")):
         parser.error("case-family coverage cannot select individual cases")
     try:
-        if args.command == "invgen":
+        if args.command in ("instances", "write-instances"):
+            errors = case_instances(write=args.command == "write-instances")
+        elif args.command == "invgen":
             errors = invgen_errors()
         elif args.command == "enrollment":
             errors = enrollment_errors(args.base if args.base is not None else os.environ.get("AIR2LEAN_CASE_BASE"))
@@ -960,7 +1456,7 @@ def run(args, cases):
     workspace = (contextlib.nullcontext(args.work_dir.resolve()) if args.work_dir is not None else
                  tempfile.TemporaryDirectory(prefix="air2lean-gen-integrity."))
     with workspace as work:
-        translator = Translator(args.translator, work)
+        translator = Translator(args.translator, work, certify=args.command == "certify")
         if args.command == "certify":
             errors = coverage_errors(cases)
             if errors:

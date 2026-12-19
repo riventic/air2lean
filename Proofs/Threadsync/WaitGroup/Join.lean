@@ -7,26 +7,28 @@ After its read of the `Tally` (`rdd`), `main` joins task 1 and then task 2. Both
 `fin` and lock-`gone` then (`proto.fin`, which `WP.joinC` gives).
 
 - **The first join** (`wp_join1`): `main` takes task 1's part (`FLock.Inv.join`). The threads'
-  shape records task 1 as joined exactly at `j1`, the shape's third case. The rest of `U` stays by
+  shape records task 1 as joined exactly at `j1`, after its end, the shape's third case. The rest of `U` stays by
   `U_main` (a join keeps the blocks, atomics, footprint and heap, keeps as many threads, and its
   clocks grow), and then `main`'s new part by `U_part`.
 - **The second join** (`wp_join2`): every thread record is `main`'s and joined. So every other
   thread is joined (`joinedAll`), and the end of a block races with no access
-  (`freeRaces_of_joined`). These are the premises of `wp_free` and of `main`'s post `QM`.
+  (`freeRaces_of_joined`). These are the premises of the free (`WP.liftMem_free`) and of `main`'s post `QM`.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Threadsync.WG
 
+variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
+
 /-- **`main`'s join of task 1** at `rdd`: it takes the task's part, and task 1 is joined at
 `j1`. -/
 theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res} {w : Bool}
-    (hi : proto.inv (upd G 0 (gO rM { ph := .rdd, wk := w })) m)
+    (hi : (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .rdd, wk := w })) m)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' rM', n = k + 1 → m'.current = 0 →
-      proto.inv (upd G₁ 0 (gO rM' { ph := .j1, wk := w })) m' → Q ((), s) G₁ m' k) :
-    proto.WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
+      (proto Lo taskOf).inv (upd G₁ 0 (gO rM' { ph := .j1, wk := w })) m' → Q ((), s) G₁ m' k) :
+    (proto Lo taskOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
   have hX0 : (G₁ 0).2 = { ph := .rdd, wk := w } := by rw [hg]; rfl
@@ -38,10 +40,10 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     by simp [Thread.joinValid, Mem.isGated, hr1']⟩, fun hfin => ⟨fun _ =>
     join_run (m := { m₁ with current := 0 }) hr1' rfl rfl, fun m' hj => ?_⟩⟩
   have h10 : (1 : ThreadId) ≠ 0 := by decide
-  have hl := hL.join (t := 0) (u := 1) (g := gO (rsum rM (L.own G₁ m₁ 1)) { ph := .j1, wk := w })
+  have hl := hL.join (t := 0) (u := 1) (g := gO (rsum rM ((L Lo).own G₁ m₁ 1)) { ph := .j1, wk := w })
     h10 h10 (by rw [hg]; rfl) hfin.1 hj (by show _ = rsum (G₁ 0).1.part _; rw [hg]; rfl) rfl rfl
     (fun r hR => R_upd0 hR)
-    fun l => .inr (hL.own_unshared (by rw [show L.ph (G₁ 1) = .gone from hfin.1]; rfl)
+    fun l => .inr (hL.own_unshared (by rw [show (L Lo).ph (G₁ 1) = .gone from hfin.1]; rfl)
       hfin.2.2.2 l)
   obtain ⟨rec, hrec, -, hm'⟩ := join_eq hj
   obtain rfl : rec = _ := Option.some.inj (hrec.symm.trans hr1')
@@ -58,7 +60,8 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     obtain ⟨-, -, hn, -⟩ := hu.shape
     have hX : ∀ u, u ≠ 0 → upd G₁ 0 ((G₁ 0).1, { ph := .j1, wk := w }) u = G₁ u :=
       fun u h => upd_ne _ _ h
-    refine ⟨?_, by dsimp only; rw [upd_self]; rfl, fun u hu3 => ?_, .inr (.inr ⟨?_, ?_, ?_, ?_, ?_, ?_⟩)⟩
+    refine ⟨?_, by dsimp only; rw [upd_self]; rfl, fun u hu3 => ?_,
+      .inr (.inr ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩)⟩
     · rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, if_neg (by decide)]
       exact h00
     · dsimp only; rw [hX u (by unfold ThreadId at *; omega)]; exact hn u hu3
@@ -71,6 +74,8 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
       rfl
     · rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, if_neg (by decide)]
       exact hr2
+    · -- task 1 is joined after its end (`proto.fin`)
+      intro _; dsimp only; rw [hX 1 h10]; exact hfin.2.1
   have hU := U_main (x₁ := { ph := .j1, wk := w }) hu (by rw [hm']) (by rw [hm']) (by rw [hm'])
     (fun l => by rw [hm']; rfl) (by rw [hth, Array.size_set!]) (by rw [hm'])
     (Nat.le_of_eq (by rw [hm'])) hclk (congrArg X.e hX0).symm rfl rfl
@@ -79,18 +84,18 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
       obtain ⟨a, b, c, d, f, k⟩ := hu.done (by rw [hX0]; exact (by decide : 6 ≤ Ph.rdd.rank))
       exact ⟨a, b, VClock.le_trans c (hclk 0), VClock.le_trans d (hclk 0),
         fun j hj hs => VClock.le_trans (f j hj hs) (hclk 0), k⟩)
-  have hp := U_part (t := 0) (r := rsum rM (L.own G₁ m₁ 1)) hU hcur
+  have hp := U_part (t := 0) (r := rsum rM ((L Lo).own G₁ m₁ 1)) hU hcur
     (by rw [upd_self, hg]; exact (by decide : LPh.out ≠ .gone)) (by rw [upd_self, upd_upd, hg]; exact hl)
   rw [upd_self, upd_upd, hg] at hp
-  exact h k G₁ m' (rsum rM (L.own G₁ m₁ 1)) hk hcur ⟨rX, hl, hp⟩
+  exact h k G₁ m' (rsum rM ((L Lo).own G₁ m₁ 1)) hk hcur ⟨rX, hl, hp⟩
 
 /-- **`main`'s join of task 2** at `j1`: then every thread record is `main`'s and joined. -/
 theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res} {w : Bool}
-    (hi : proto.inv (upd G 0 (gO rM { ph := .j1, wk := w })) m)
+    (hi : (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .j1, wk := w })) m)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m', n = k + 1 → BlkOk m' → (∀ b k, m'.freeRaces b k = false) → joinedAll 0 m' →
       Q ((), s) G₁ m' k) :
-    proto.WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
+    (proto Lo taskOf).WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
   have hX0 : (G₁ 0).2 = { ph := .j1, wk := w } := by rw [hg]; rfl

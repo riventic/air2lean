@@ -10,17 +10,19 @@
 | `mem.Allocator.alloc`/`free`/`create`/… | built-in `StdModels` rows ([std-models.md](std-models.md)) | translated from their AIR, like user code |
 | vtable calls (`a.vtable.alloc(…)`) | not reached | ordinary indirect calls through a function pointer ([generated-code.md](generated-code.md#casts-layout-and-function-pointers)) |
 | allocator implementations (`std.heap.*`) | not translated | translated from their AIR |
-| trusted boundary | the allocator model (ALC-01…07) | `posix.mmap`/`munmap`/`mremap` only (OSM-01) |
+| trusted boundary | the allocator model (ALC-01…05, ALC-09) | `posix.mmap`/`munmap`/`mremap` only (OSM-01) |
 
 The `translated` mode is the base of the allocator proofs that derive every allocator,
 user-written ones included, from the operating system's page mapping instead of from a
-hand-written model per allocator. It requires Zig 0.16.0 for the OS boundary.
+hand-written model per allocator. The [OS boundary](os-mmap.md) is qualified for Zig 0.14.1,
+0.15.2, 0.16.0 and 0.17.1. Each version requires a reviewed `posix.zig` source and its
+corresponding call signature.
 
 ## The trusted OS boundary
 
 `posix.mmap`, `posix.munmap` and `posix.mremap` are built-in rows of `Air2Lean/StdModels.lean`
-that are active only in translated mode. A call is checked against the exact 0.16.0 signature
-(`Check.lean`'s `checkOsCall`) and emitted as a call of `ZigLean/Os/Mmap.lean`:
+that are active only in translated mode. A call is checked against the exact signature, the same in 0.16.0
+and 0.17.1 (`Check.lean`'s `checkOsCall`; [std-models.md](std-models.md#zig-0171-audit)) and emitted as a call of `ZigLean/Os/Mmap.lean`:
 
 ```lean
 Zig.Os.mmap   : Target → Option Ptr → BitVec 64 → BitVec 32 → BitVec 32 → BitVec 32 → BitVec 64 → MemM (Except ErrName Slice)
@@ -61,9 +63,6 @@ original rejection.
 - **An `undefined` single/many-item pointer operand** (`std.heap.page_allocator` is
   `.{ .ptr = undefined, .vtable = … }`) is `Zig.undefPtr`: a pointer without a block at an
   arbitrary address from the same oracle. Other `undefined` operands stay rejected.
-- **`*anyopaque` casts.** Erasing a pointer to `*anyopaque` is admitted; recovering `*T` from
-  `*anyopaque` (an allocator's `ctx`) requires `T` to be provably free of error storage, as
-  for a pointer recovered from an integer.
 - **`unordered` atomic loads** of integers, packed structs and pointers (`ZigLean/Conc/AtomicWord.lean`): the
   load reads any message not older than the newest one that happened before it. It neither
   uses nor updates the thread's own read view, so it admits every outcome of a `monotonic`
@@ -79,6 +78,15 @@ translation: a function type counts as error-free storage (a vtable of function 
 plain global alias), and a field pointer into a tuple-typed local uses the `Prod` projections
 (`snd`, `fst`).
 
+Opaque pointer casts (`*anyopaque`, and `*H` of a declared `opaque {}`:
+[opaque pointers](../tests/roadmap/opaque-pointers/README.md)) are admitted in both modes and for
+every pointee: erasing `*T` to an opaque pointer, a cast between two opaque pointees, and
+recovering `*T` from one (an allocator's `ctx`, `Io.userdata`). The pointer keeps its block and
+offset, and a read through the recovered pointer of bytes another type wrote is `.unspecified`
+(`ZigLean/Mem/ForeignBytes.lean`,
+[audit](architecture-audit/2026-12-17-error-storage-cast-rules.md)). A pointer recovered from an
+integer still requires an error-free pointee.
+
 ## Exporter requirement
 
 Earlier 0.16.0 exporters wrote `heap.*.vtable` without its initializer and
@@ -86,7 +94,8 @@ Earlier 0.16.0 exporters wrote `heap.*.vtable` without its initializer and
 (`global has no initial value`, `inconsistent shared type 'mem.Allocator'`). The current
 exporter resolves both (`Compat.ensureNavVal`, `Compat.ensureLayout` in
 `zig-patch/air-json/json.zig`, [air-json.md](air-json.md)); the regression fixtures were
-exported with it (`provenance.json`).
+exported with it (`exports.lock.json` of `alloc-fba` and `alloc-translated`, `provenance.json` of
+`alloc-arena`).
 
 ## Regression and scope
 
@@ -107,43 +116,56 @@ Allocator milestone 1 proves the translated `FixedBufferAllocator` (`tests/roadm
 `FBA.fallocSpec`, and a client through the generated wrappers, `Client.client_spec`) and the
 translated `PageAllocator`
 (`tests/roadmap/alloc-translated`: `free`/`resize`/`remap` on x86_64-linux and aarch64-macos,
-`alloc` on x86_64-linux for every alignment, partial correctness) against the generic
+`alloc` on both targets for alignments up to a page, partial correctness) against the generic
 specification ([alloc-spec.md](alloc-spec.md), [alloc-page.md](alloc-page.md)), from their Zig
 code down to `posix.mmap`/`munmap`/`mremap` (OSM-01). The `std` mode still carries the
-hand-written models below. They are not removed in milestone 1; each step removes one only after
+hand-written models below except L1 and L2, which steps 1 and 2 deleted. Each step removes one only after
 the translated mode covers every claim that rests on it, so no theorem disappears without a
 translated replacement or a register entry (`ROADMAP.md`, `remaining-acceptance.md`).
 
 | Legacy model | Where | Premise | Users |
 |---|---|---|---|
-| L1 fixed buffer: `OwnedPolicy.fixedBuffer`, `OwnedAlloc.used`/`starts` | `ZigLean/Mem/Owned.lean` | ALC-07 | `tests/roadmap/allocator-identity` |
-| L2 arena and identities: `OwnedPolicy.arena`, `AllocRef.owned`, `BlockKind.owned`, `Mem.allocators` | `ZigLean/Mem/Owned.lean` | ALC-07 | `tests/roadmap/allocator-identity`, `tests/roadmap/address-reuse/Check.lean` |
+| L1 fixed buffer: `OwnedPolicy.fixedBuffer`, `OwnedAlloc.used`/`starts` | deleted (step 1) | ALC-07 narrowed to the arena | none |
+| L2 arena and identities: `OwnedPolicy.arena`, `AllocRef.owned`, `BlockKind.owned`, `Mem.allocators` | deleted (step 2) | ALC-07 deleted | none |
 | L3 remap/realloc policy variants: `AllocPolicy.byteRemap` (`ByteRemapMode.fail`/`inPlace`/`move`), sentinel realloc | `ZigLean/Mem/Alloc.lean` (its proof layer `Sep/RawAlloc.lean`, `Sep/Remap.lean`, `Sep/SentinelRealloc.lean` is retired) | ALC-03, ALC-05 | `tests/roadmap/resize-remap`, `tests/roadmap/sentinel-realloc`, `tests/roadmap/architecture-audit/models` |
-| L4 the std allocator: `Zig.Allocator`, `rawAlloc`/`rawFree`, the `mem.Allocator.*` rows of `Air2Lean/StdModels.lean`, `BlockKind.heap` | `ZigLean/Mem/Alloc.lean` (`Sep/Alloc.lean` and `Sep/Sentinel.lean` are retired) | ALC-01, ALC-02, ALC-04, ALC-06, ALC-09 | every std-mode proof that allocates (`Proofs/Lists`, `Proofs/Slices`, …), `tests/roadmap/allocation-policy` |
+| L4 the std allocator: `Zig.Allocator`, `rawAlloc`/`rawFree`, the `mem.Allocator.*` rows of `Air2Lean/StdModels.lean`, `BlockKind.heap` | `ZigLean/Mem/Alloc.lean` (`Sep/Alloc.lean` and `Sep/Sentinel.lean` are retired; the raw vtable interface and ALC-06 are deleted) | ALC-01, ALC-02, ALC-04, ALC-09 | every std-mode proof that allocates (`Proofs/Lists`, `Proofs/Slices`, …), `tests/roadmap/allocation-policy/Oracle.lean` |
 
 Steps, one PR each, in this order:
 
-1. **FBA client port** (prerequisite of L1). Done: the generated wrappers' contracts are stated
+1. **FBA client port and L1** (done). The generated wrappers' contracts are stated
    over `FAllocSpec` directly (`tests/roadmap/alloc-fba/AllocFba/Wrappers.lean`, walked by
    `fsym`), and the client is proved through them on `FBA.fallocSpec` (`Client.client_spec`; the
-   legacy bridge and client are deleted, L6). Remaining: delete `OwnedPolicy.fixedBuffer`, `OwnedAlloc.used`,
-   `OwnedAlloc.starts`, their `Owned.lean` cases and the fixed-buffer cases of
-   `tests/roadmap/allocator-identity`; narrow ALC-07 to the arena.
-2. **Translated `ArenaAllocator`** (prerequisite of L2), the arena milestone: translated
-   ([alloc-arena.md](alloc-arena.md)); its specification needs the obstructions there resolved
-   (O-A needs ghost state, O-E an upstream fix). Then delete `OwnedPolicy`, `OwnedAlloc`, `AllocRef.owned`,
-   `BlockKind.owned`, `Mem.allocators` and ALC-07; rewrite the
-   owned-allocator cases of `tests/roadmap/address-reuse/Check.lean` over the translated arena.
-   The model's proof layer (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) is already
-   retired ([alloc-spec.md](alloc-spec.md), "Retired claims"); M01's theorems are stated over the
-   translated arena, except the session client, which waits for a proved arena `alloc`.
+   legacy bridge and client are deleted, L6). `OwnedPolicy.fixedBuffer`, `FixedBuffer.init`,
+   `fixedBufferNext`, `OwnedAlloc.used`, `OwnedAlloc.starts`, their `Owned.lean` cases
+   (`giveBack`) and the fixed-buffer case of `tests/roadmap/allocator-identity` (`fixed-buffer-lifo`,
+   an executable regression with no theorem) are deleted, and ALC-07 is narrowed to the arena (no
+   theorem listed ALC-07, so no claim changes). The hand-written fixed buffer had no other user;
+   the translated `FixedBufferAllocator` (`tests/roadmap/alloc-fba`, `tests/roadmap/alloc-translated`)
+   replaces it, and audit finding MM-10 (fixed-buffer blocks did not alias their buffer) goes with
+   it.
+2. **Translated `ArenaAllocator` and L2** (done). The arena is translated with its child
+   allocator ([alloc-arena.md](alloc-arena.md)); `free`, `resize`, `remap`, `deinit` and `reset`
+   are proved against `FAllocSpec` and the reset contract, and M01's theorems are stated over it
+   (`Core.granted_in_node`, `reset_free_all_frame`; natively `foreign_free_panics`). The model's
+   proof layer (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) was retired before
+   ([alloc-spec.md](alloc-spec.md), "Retired claims"), so no theorem rested on L2: `ZigLean/Mem/Owned.lean`
+   (`AllocRef`, the arena operations), `OwnedPolicy`, `OwnedAlloc`, `AllocId`, `BlockKind.owned`,
+   `Mem.allocators`, premise ALC-07 and the executable regressions of the model
+   (`tests/roadmap/allocator-identity`, the arena case of `tests/roadmap/address-reuse/Check.lean`)
+   are deleted. The translated arena's own regressions run against the native results
+   (`AllocArena/Eval.lean`: a reset arena allocates again, `arena_reset`; a free after a failed
+   `alloc` is `.illegal`, O-E); its address reuse after a reset is its child's (the
+   `FixedBufferAllocator`'s end index, `mmap`'s placement). Open for M01, not for this step: the
+   session client, which waits for a proved arena `alloc` (the stock arena meets `FAllocSpec`'s
+   `alloc` for no child; the patched arena's `alloc` is not proved yet).
 3. **Client contract over `FAllocSpec`** (prerequisite of L3 and L4). A function that takes a
    `std.mem.Allocator` is proved for every allocator that satisfies `FAllocSpec` (in place of
-   ALC-09, "the caller's allocator behaves as the std model"); `FAllocSpec.toLegacy` already
-   gives the legacy-logic wrappers. Re-prove the std-mode allocation corpora (`Proofs/Lists`,
+   ALC-09, "the caller's allocator behaves as the std model"); `FAllocSpec.toLegacy`, which gave
+   the legacy-logic wrappers, left with the legacy layer (`ZigLean/Sep/Full/AllocSpec.lean`,
+   "No embedding of the legacy logic"). Re-prove the std-mode allocation corpora (`Proofs/Lists`,
    `Proofs/Slices`, sentinel and realloc fixtures) in translated mode against it, and make
    `--allocator-model translated` the default for every Zig version whose `posix.zig` is
-   reviewed (0.16.0 now; 0.17.1 after its review of the three `posix` rows).
+   reviewed (0.16.0 and 0.17.1).
 4. **Remap and realloc behaviour from code** (L3). With step 3, `resize`/`remap`/`realloc`
    behaviour comes from the translated allocator (`PageAllocator`'s `mremap`, the fixed buffer's
    last-allocation growth), so delete `AllocPolicy.byteRemap`, `ByteRemapMode`, the byte remap
@@ -151,9 +173,18 @@ Steps, one PR each, in this order:
    `tests/roadmap/sentinel-realloc` to translated mode.
 5. **The std allocator** (L4). Delete `Zig.Allocator`, `rawAlloc`/`rawFree`, the
    `mem.Allocator.*` std-model rows, `--allocator-model std` for allocators and ALC-01, ALC-02,
-   ALC-04, ALC-06, ALC-09. The failure decision (`failAt`, `failures`, `maxBytes`, the oracle
+   ALC-04, ALC-09. Done ahead of the rest, as no translated program and no theorem reached
+   them: the model's raw vtable interface (`vtableAlloc`, `vtableResize`, `vtableRemap`,
+   `vtableFree`, `rawBlock`, `rawInPlace`, `rawAlignOk`), `Allocator.reallocSentinel`, their
+   executable checks in `tests/roadmap/sentinel-realloc` and premise ALC-06 are deleted; the
+   raw calls are proved through `FAllocSpec` for every allocator (`Interfaces.RawSpec`, negative
+   cases `Interfaces/RawNeg.lean`) and the sentinel reallocation in `Interfaces.SentinelSpec`.
+   The failure decision (`failAt`, `failures`, `maxBytes`, the oracle
    `fails`, `budget`, `Mem.allocs`) stays only as the OS-level decision of `mmap`/`mremap`
-   (`Mem.mapDenied`, OSM-01); `tests/roadmap/allocation-policy` moves to it.
+   (`Mem.mapDenied`, OSM-01); `tests/roadmap/allocation-policy` has moved to it (its twenty
+   cases and the lists clients under 200 generated policies run over the translated page
+   allocator, natively denied by the kernel; the `rawAlloc` comparison `Check.lean` is retired),
+   except `Oracle.lean`, which goes with the `std`-mode lists translation it runs.
 
 Each step regenerates the premise index, coverage and the theorem inventory, and records the
 removed CI steps and the translated replacements in the register.

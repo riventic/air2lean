@@ -106,8 +106,7 @@ private def variant (heap early : Bool) (p0 : Io) : ConcM Tgt (Except ErrName (B
       ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
     Zig.store (α := BitVec 32) 4 (i1.add 20) (0 : BitVec 32)
     let i8 ← pure (← get).g
-    Zig.store (α := Io_Group) 8 i8
-      ({ token := ({ raw := none } : atomic_Value___anyopaque), state := (0 : BitVec 64) } : Io_Group)
+    Zig.store (α := Zig.IoGroup) 8 i8 Zig.IoGroup.init
     modify (fun s => { s with local10 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (groupCounter.loop13 p0 i1 i8) groupCounter.again13) :

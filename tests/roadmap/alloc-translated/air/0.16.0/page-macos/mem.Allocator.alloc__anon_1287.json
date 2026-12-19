@@ -3,7 +3,11 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -86,6 +90,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": true,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "mem.Allocator.alloc__anon_1287",
@@ -304,7 +310,7 @@
      "ty": 9,
      "callee": {
       "ty": 10,
-      "func": "mem.Allocator.allocWithSizeAndAlignment__anon_1362",
+      "func": "mem.Allocator.allocWithSizeAndAlignment__anon_1481",
       "module": "std",
       "instance_key": "0aadb2616c4397b4959dfd917c053409d8fde795af19b98f0482fa6122137459",
       "noreturn": false

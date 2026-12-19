@@ -138,6 +138,24 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(report["theorems"][0]["violations"], ["hidden"])
         self.assertFalse(report["theorems"][0]["allowed"])
 
+    def test_shared_cycle_and_inventory_only_axioms(self):
+        raw = self.raw(["left"], [
+            self.node("other", "theorem", ["right"]),
+            self.node("left", "definition", ["right", "hidden"], module="ZigLean.A"),
+            self.node("right", "definition", ["left", "hidden"], module="ZigLean.B"),
+            self.node("hidden", "opaque", module="Other.Hidden"),
+            self.node("inventory", "axiom", ["unrelated"], module="ZigLean.C"),
+            self.node("unrelated", "definition", module="ZigLean.Unrelated"),
+        ], ["inventory", "missing"])
+        raw["theorems"].append({"name": "other", "module": "Proofs.Fixture", "axioms": []})
+        first, second = apply_policy(raw, self.policy)["theorems"]
+        self.assertEqual(first["runtime_modules"], ["ZigLean.A", "ZigLean.B", "ZigLean.C"])
+        self.assertEqual(second["runtime_modules"], ["ZigLean.A", "ZigLean.B"])
+        for theorem in (first, second):
+            self.assertEqual(theorem["opaque_dependencies"], ["hidden"])
+        self.assertEqual(first["violations"], ["hidden", "inventory", "missing"])
+        self.assertEqual(second["violations"], ["hidden"])
+
     def test_new_axiom_and_unused_axiom_fail(self):
         raw = self.raw([], [self.node("newAxiom", "axiom")])
         self.assertEqual(apply_policy(raw, self.policy)["status"], "fail")
@@ -154,12 +172,38 @@ class PolicyTests(unittest.TestCase):
         self.assertTrue(audit.is_compiler_axiom("fixture._native.bv_decide.ax_3_2"))
 
     def test_opaque_body_does_not_make_an_axiom(self):
-        opaque = self.node("Asm.airAsm_3500345798", "opaque", module="Proofs.Asm.Gen")
-        report = apply_policy(self.raw([opaque["name"]], [opaque]), self.policy)
-        self.assertEqual(report["status"], "pass")
-        self.assertEqual(report["theorems"][0]["axioms"], [])
-        opaque["module"] = "Untrusted.Import"
-        self.assertEqual(apply_policy(self.raw([opaque["name"]], [opaque]), self.policy)["status"], "fail")
+        # An allowlist block outside the instruction model would be a generated opaque. A02: no
+        # entry is one today, so the retranslated module's metadata gets a synthetic declaration;
+        # the rest (retranslation rule, namespace, name pattern) is the real module's.
+        rel = "tests/roadmap/asm-effects/AsmEnv/Gen.lean"
+        sources = {"AsmEnv.Gen": rel}
+        markers = audit.premise_markers
+        real = markers.generated_module
+
+        def with_opaque(root, path):
+            module = real(root, path)
+            if module is None or path != rel:
+                return module
+            return markers.GeneratedModule(module.namespace, module.bindings,
+                                           module.declared | {("opaque", "airAsmFx_2696465393")})
+
+        opaque = self.node("AsmEnv.airAsmFx_2696465393", "opaque", module="AsmEnv.Gen")
+        with mock.patch.object(markers, "generated_module", side_effect=with_opaque):
+            report = apply_policy(self.raw([opaque["name"]], [opaque]), self.policy, None, True, sources)
+            self.assertEqual(report["status"], "pass")
+            self.assertEqual(report["theorems"][0]["axioms"], [])
+            self.assertEqual(report["theorems"][0]["declaration_premises"], ["ASM-01", "ASM-03"])
+            opaque["module"] = "Untrusted.Import"
+            self.assertEqual(apply_policy(self.raw([opaque["name"]], [opaque]), self.policy, None, True,
+                                          sources)["status"], "fail")
+        # Without the synthetic declaration, the real module declares no opaque: a violation.
+        opaque["module"] = "AsmEnv.Gen"
+        self.assertEqual(apply_policy(self.raw([opaque["name"]], [opaque]), self.policy, None, True, sources)["status"],
+                         "fail")
+        # A block the model covers is a definition: an opaque under its old name in the generated
+        # module of examples/asm is declared by no source, so it is a violation.
+        stale = self.node("Asm.airAsm_3500345798", "opaque", module="Proofs.Asm.Gen")
+        self.assertEqual(apply_policy(self.raw([stale["name"]], [stale]), self.policy)["status"], "fail")
 
     def test_simp_extension_policy_is_exact(self):
         name = "ext._@.ZigLean.SimpAttr.2786263690._hygCtx._hyg.3"
@@ -376,7 +420,7 @@ class GeneratedDeclarationTests(unittest.TestCase):
                               self.node("Fix.airAsm_7", "opaque"), self.node("Fix.airAsmFx_8", "opaque"),
                               self.node("Model.visit", "opaque", "Model"))
         self.assertEqual(found, {"Fix.air2lean_model_0_evidence": ["EXT-02", "EXT-03"],
-                                 "Fix.airAsm_7": ["ASM-01"], "Fix.airAsmFx_8": ["ASM-03"],
+                                 "Fix.airAsm_7": ["ASM-01"], "Fix.airAsmFx_8": ["ASM-01", "ASM-03"],
                                  "Model.visit": ["EXT-01", "EXT-03"]})
 
     def test_unknown_axioms_and_opaques_stay_unclassified(self):

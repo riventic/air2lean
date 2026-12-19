@@ -15,6 +15,25 @@ keys, damage strings and nest deeply. Textual mutations truncate, cut, insert JS
 punctuation or invalid UTF-8, add a BOM, duplicate keys, inflate exponents and append
 garbage. Some cases add a second corpus file.
 
+The retag and key vocabulary comes from every committed file the corpus draws from, the ones above
+16 KiB included, so a tag that only large exports use (`ceil`, `round`, `trunc_float`, `div_floor`,
+the libm calls) is drawn too. One more structural mutation perturbs a number under `types`, `layouts`
+or `src` (±1, doubled, halved, 0, 1, +8, +2^16): a well-formed file whose sizes, offsets, alignments,
+lanes or source lines disagree with each other or with the model's encoding.
+
+`--zig-version V` selects one version's seed set instead of the mixed corpus: the three in-file
+seeds as V's schema-12 export (with the profile of one of V's committed exports, `module`
+fields, a typed callee and the full pointer type), plus V's committed compiler AIR only: the
+goldens and the outputs of every fixture export manifest (`tests/roadmap/*/exports.json`,
+`scripts/fixture-exports.py`) of version V. For 0.17.1 that adds the fixture exports of the
+0.17 tags the goldens lack (`div_ceil`, `error_from_int`, `int_from_error`, `union_from_enum`,
+`array_to_vector`). Retagging then draws from V's tags, and also from the tags that only the other
+supported versions' committed AIR uses (for 0.17.1: 0.16's `bitcast`, `intcast`,
+`struct_field_val`, `bool_and` and others, which a 0.17 file must not contain), and one more
+mutation relabels a `zig_version` (top-level or the profile's) as another supported version.
+Without the flag the corpus is the mixed one as before, except that the in-file seeds' `arg`
+instructions no longer carry an `args` key, which no export writes and schema 12 rejects.
+
 Each case must end predictably:
 
 | Mode | Accepted outcomes |
@@ -32,8 +51,13 @@ failure kind and be strictly smaller, so the result is 1-minimal for these steps
 `--save DIR` writes each shrunk case as `seed-<N>/NN.json` plus `case.json`.
 
 Committed reproducers live in `tests/roadmap/fuzz/regressions/`. Each `case.json` records
-the seed, the original failure kind, the fix and `expected_exit` (written as null by `--save`; set it when committing the fix); `air_fuzz.py replay
-BINARY` requires every case to pass the oracle with that exit status. Seeds 0–9999 found
+the seed, the original failure kind, the fix and `expected_exit` (written as null by `--save`; set it when committing the fix),
+and the seed set's `zig_version` when it has one (the directory is then `seed-<version>-<N>`); `air_fuzz.py replay
+BINARY` requires every case to pass the oracle with that exit status, and every in-file seed
+(legacy and each supported version's) to be accepted, so that mutations start from accepted
+input. A case whose files are all legacy schema-11 documents without a target profile runs with
+the explicit `--profile legacy-abi64-le` admission (docs/profiles.md), as a user would translate
+it, so that it reaches the checker instead of ending at the profile check. Seeds 0–9999 found
 three failure classes, each now rejected by the checker before emission:
 
 | Shrunk reproducers | Original failure | Fix |
@@ -75,6 +99,165 @@ Indexes are side-effect free (literals and locals, never globals or calls), so Z
 operand order between an lvalue and its right-hand side cannot affect the reference result;
 every index is reduced modulo the static length, so no bounds trap is reachable.
 
+`--profile ext` adds, with its own seed space, the constructs whose outcome may be illegal
+behaviour. Each program draws its own types (`types` in the AST): three integer types of any width
+from 1 to 128 bits and either signedness (half the draws at a byte, word or power-of-two edge),
+one or two of `f16`/`f32`/`f64`, and the element, field and payload types of its array, struct and
+optional. Every construct below is generated at every type of the program.
+
+| Feature | Constructs |
+|---|---|
+| `int_width` | locals, wrapping arithmetic, comparisons and casts (`widen`, `@truncate`, `@bitCast`, `@intCast`) at `u1`..`i128` |
+| `divmod` | `/` (unsigned), `@divTrunc`, `@divFloor`, `@divExact`, `@rem`, `@mod` by a run-time divisor |
+| `shift` | `<<`, `>>`, `@shlExact`, `@shrExact` by a run-time count (`@intCast` of a `u32` to the `Log2Int` type) |
+| `checked` | `+`, `-`, `*` and negation with their overflow checks |
+| `conv` | `@intCast` to a type that may not hold the value |
+| `bounds` | unreduced array and slice indexes |
+| `unwrap` | `o.?` and `f() catch unreachable`; `unreachable` under a run-time condition |
+| `try` | `try f()` in an error function (its `errdefer` runs, its caller catches) |
+| `float` | `+ - * /`, negation, `@sqrt`, `@floor`, `@ceil`, `@trunc`, `@round`, `@abs`, comparisons, `@floatCast`, `@floatFromInt`, `@intFromFloat`, `@bitCast` to the bits |
+| `alloc` | `alloc`/`free` of a slice and `create`/`destroy` of one value through `std.heap.FixedBufferAllocator` over a 64-byte buffer, freed by `defer`, at the end of the block or never, so that out-of-memory and reuse of the last allocation are reached |
+| `generic` | `fn (comptime T: type, …)`, `anytype`, a `comptime` count unrolled by `inline for`, a `comptime_int` parameter and a generic struct `GPair(T)` with methods, each instantiated at the program's types |
+
+An operation with a safety check comes guarded or unguarded. A guarded one tests its operands
+first and never traps; an unguarded one traps for some operands, and then the program's outcome
+for that input is the panic. The reference evaluator names the check (`std.builtin.panic`'s
+member), the native harness (`driver.zig`, written beside the program) installs a panic namespace
+that prints the member and goes on with the next input, and the translated `entry` must return the
+`Zig.Error` that `scripts/panic-policy.tsv` assigns to that member. So an input agrees when all
+three give the same value or the same check: the model is illegal exactly when the native program
+panics, and with the error of that check (the table is coarser than the members: `integerOverflow`
+and `integerOutOfBounds` are both `.overflow`). Operands of these operations and of every float
+operation are bound to run-time locals (`var t: T = e; _ = &t;`), because Sema rejects a
+comptime-known illegal operation and folds a comptime-known legal one; a folded float operation
+would compare Zig's comptime arithmetic with the reference and never reach the model's.
+
+`check.sh --control OUT_DIR` is the profile's negative control. It runs a fixed program
+(`zig_gen.py control`) in which each of six operations decides the outcome of some input, requires
+the unchanged translation to agree with native code, and then seeds one model bug at a time into
+the translated file (`CONTROL_BUGS`: every use of an operation is rewritten into a wrong one of the
+same type). Each seeded bug must elaborate and must change an outcome line:
+
+| Seeded bug | Rewrite | Caught by |
+|---|---|---|
+| `add-is-sub` | `Zig.add` → `Zig.sub` | a value becomes `.overflow` |
+| `divtrunc-is-divfloor` | `Zig.divTrunc` → `Zig.divFloor` | a value |
+| `lt-is-le` | `Zig.lt` → `Zig.le` | a value |
+| `intcast-unchecked` | `Zig.intCast … (safe := false)` | `.overflow` becomes `.illegal` |
+| `elem-off-by-one` | `p.elem n i` → `p.elem n (i + 1)` | a value read from memory |
+| `float-add-is-sub` | `Zig.Float.add` → `Zig.Float.sub` | a value |
+
+A second control program (`zig_gen.py control --profile mem`, `mem_control_program`) covers unions
+in memory; `--control` runs both:
+
+| Seeded bug | Rewrite | Caught by |
+|---|---|---|
+| `union-tag-unchecked` | Sema's tag test `pure (t == MUTag.f)` → `pure true` | `inactiveUnionField` becomes a value |
+| `union-tag-at-payload` | the tag store `Zig.store (α := MUTag) 1 (p.add k)` → `(p.add 0)` | a value read from memory |
+| `extern-byte-off-by-one` | a constant member byte `(·.elem 1 (i : BitVec 64))` → `i + 1` | a value read from memory |
+
+A bug that is not caught fails the control. That happened once while the control was written:
+replacing the index of `Zig.checkIndex` by 0 changes nothing, because Sema's own bounds check
+(a comparison and `throw .outOfBounds`) precedes it in the AIR; that rewrite is an equivalent
+mutant and is not in the table. The reference side has its own control in `test_fuzz.py`: an
+expected panic replaced by a value, or by another check's panic, is a mismatch on both sides.
+
+What `ext` leaves out, and why:
+
+- Illegal behaviour without a native safety check has no native outcome to compare:
+  `@rem`/`@mod` of the least value by -1 (rendered with the divisor tested, result 0), an inexact
+  `@shrExact` (always guarded), `@intFromFloat` of a NaN (always guarded), reads of freed or
+  uninitialized memory (a freed slice is out of scope, an allocation is initialized).
+- Floats stay inside the model's exact subset (docs/floats.md, `assurance/float-semantics.json`):
+  no `f80`/`f128`, `@mulAdd`, `@min`/`@max`, float `@rem`/`@mod`/`@divExact` or libm functions. A NaN's
+  payload and sign are not observed: `@bitCast` of a float to its bits is rendered with a NaN
+  replaced by the canonical quiet NaN, and a NaN stored to memory reads back as
+  `Zig.Error.unspecified` in the model (docs/floats.md, "NaN in memory"), so for an input on which
+  the evaluator produced a NaN the Lean stage accepts `.unspecified` in place of the value. The
+  reference arithmetic is `softfloat.py`, exact rational arithmetic with one rounding per operation.
+- Allocation goes through the translated allocator (`--allocator-model translated`,
+  docs/allocator-model.md), never a hand-written model: the case's `expected.json` carries the
+  `scripts/translate.sh` arguments (`--filter` with the allocator's code, `--closure` of the
+  module's functions). The buffer is a `[4]u128`, whose type gives it alignment 16, and `entry`
+  casts its address at run time: the AIR export does not record a declared `align(N)` of a global,
+  so the model places a `[64]u8 align(16)` at any address (`collectGlobals` in
+  `Air2Lean/Emit.lean`), and allocation offsets would then depend on the placement.
+- Threads are not generated. The harness compares one value per input, and a concurrent function
+  has none: it is a `Zig.ConcM` whose result depends on the schedule oracle, natively one run
+  shows one schedule, and agreement is a search over schedules with caps (`scripts/diff.sh`,
+  `tests/diff/ScheduleSearch.lean`), which a capped search excludes rather than decides. The
+  `std.Thread` rows are also qualified for Zig 0.14.1-0.16.0 only, so a 0.17 program is rejected.
+  Generated concurrent programs belong to that harness, not to this one.
+
+`--profile lang` extends `ext` (same harness, inputs and illegal-behaviour rules; its own seed space)
+with the remaining language families the translator accepts. Its program also draws a packed
+struct's two narrow integer fields, a vector's length (2-6) and lane type, a tuple's item types, a
+matrix's shape (up to 3x3 of the element type), a bare union's field types and a sentinel array's
+length; globals may be `u8`, `u16`, `u64` or `i64` too.
+
+| Feature | Constructs |
+|---|---|
+| `packed` | `packed struct { a, b: bool, c }` locals, field reads and writes, field pointers (bit pointers) stored through, `@bitCast` to and from the backing integer |
+| `vector` | `@Vector(N, T)` locals, wrapping lane arithmetic, `@splat`, lane reads and writes, `@reduce` (`Add`, `Mul`, `Min`, `Max`, `And`, `Or`, `Xor`), comparisons reduced with `And`/`Or` |
+| `tuple` | `struct { T0, T1 }` locals, item reads, writes and item pointers |
+| `enum` | `enum(u8) { a, b, c, d = 9 }` locals, `@enumFromInt` guarded or not (`invalidEnumValue`), `@intFromEnum`, exhaustive switches with multi-tag prongs |
+| `errset` | `error{ Fuzz, Other }`: `return error.Other`, `catch \|err\| switch (err)`, error-union locals read with `if (eu) \|v\| … else \|err\| switch`, `try` relays the error by name |
+| `recursion` | a generic recursive `rec(T, n, x)`, mutually recursive `even`/`odd`, an error-returning recursive `rdown` with `try` |
+| `multidim` | `[R][C]T` locals, element reads and writes, row pointers, a nested `for` over a copy |
+| `labels` | `continue`, `break :label`/`continue :label` of an enclosing `while`, labelled blocks left by `break :label` (their defers run), labelled block expressions |
+| `bitops` | `@popCount`, `@clz`, `@ctz`, `@bitReverse`, `@byteSwap`, `+\|`, `-\|`, `*\|`, `<<\|`, `@min`, `@max`, `@abs` |
+| `overflow` | `@addWithOverflow`, `@subWithOverflow`, `@mulWithOverflow`: the wrapped result or the bit |
+| `optptr` | `?*T` locals from `if (c) &x else null`, `if (p) \|q\|` with stores through `q`, `p.?.*` (`unwrapNull`) |
+| `bare_union` | `union { a: A, b: B }` locals re-assigned whole; reading a field panics unless it is active (`inactiveUnionField`) |
+| `memcpy` | `@memcpy` between ranges of arrays, of one array too (`memcpyAlias` when they overlap), `@memset` |
+| `fnptr` | `(if (c) &f else &g)(args)` over generated functions of one signature |
+| `sentinel` | `[N:0]u8` locals, reads of the sentinel position, `a[0..hi :0]` (`sentinelMismatch`) |
+| `arena` | `std.heap.ArenaAllocator` over its own fixed buffer, freed by `deinit` (the allocation does not fail) |
+| `atomic` | `@atomicRmw` (all nine ops), `@atomicLoad`, `@atomicStore`, `@cmpxchgStrong` with every ordering Zig accepts, on locals and globals of 8 to 64 bits |
+| `switch_items` | switches on `u8` with item lists and ranges, and on enums |
+
+An atomic op makes the translated function concurrent (`Zig.ConcM`). Its `entry` runs under the
+scheduler (`Zig.Sched.run`) with two schedule oracles; the program has one thread, so both must give
+the same outcome (`FUZZ`/`FUZZALT` lines), and that outcome is compared as for any other entry.
+`for` over the matrix is rendered over an explicit copy, so that the loop's view of a matrix the
+body writes does not depend on how a version lowers `for` over an array value.
+
+`--profile mem` is `lang` plus unions in memory, in a seed space of its own so that `lang` programs
+(and the `lang` campaign records) stay unchanged. Its program also draws the two payload types of
+`const MU = union(enum) { a: A, b: B, n }` and the width N (2-32) of `const PU = packed union { x:
+uN, y: iN }`; `const XU = extern union { w: u32, h: [2]u16, b: [4]u8 }` and `const MS = struct { k:
+u8, u: MU }` are fixed.
+
+| Feature | Constructs |
+|---|---|
+| `union_mem` | `MU` locals, `MS.u` struct fields and `[2]MU` items: whole writes (the payload computed first, through a temporary), field writes `u.a op= e` and reads `u.a` (tag checked first, `inactiveUnionField`), `u == .a`, switches with value captures |
+| `union_ptr` | `*MU` to any of these places, used as the place; payload pointer captures `.a => \|*p\| p.* op= e`; field pointers `&u.a` (tag checked) used as any `*A` |
+| `extern_union` | `XU` written and read through `w`, `h[i]` and `b[i]` and through pointers to them (little-endian on both targets) |
+| `packed_union` | `PU` written and read through `x` and `y` |
+
+A union with a live field pointer is not written whole (the checker pins it for the pointer's
+block): afterwards the pointer would reach another member's bytes, which the reference does not
+model.
+
+The reference outcomes of `ext` and `lang` follow the safety checks of the Zig version under test
+(`zig_gen.py emit --zig-version`, default `AIR2LEAN_ZIG_VERSION`, which `--campaign` sets). Zig
+0.14.1 checks three operations differently (`LEGACY_CHECKS`): `@intCast` out of range panics
+`negativeToUnsigned` below an unsigned destination's least value and `castTruncatedData` otherwise
+(the LLVM backend's `intcast_safe`), where later versions panic `integerOutOfBounds`; `<<|` panics `shiftRhsTooBig` for a count of the width or more when the width
+is not a power of two, where later versions saturate; and `@intFromFloat` converts before it
+checks, so an integer part out of range is a poison value that the optimizer may pass on unchecked
+(natively another check fires later, or the harness crashes). Such an input is unchecked illegal
+behaviour: any native outcome is accepted, the model must say `.illegal` (docs/floats.md,
+`int_from_float`). A harness that crashes is accepted only at such an input (`FUZZEXIT`).
+`zig_gen.py harness` then starts it again after that input (the harness takes its first input as
+an argument), so every other input still gets its own native outcome. Each run prints `FUZZSTART
+<input>` before it runs an input: a run that ends before its marker (killed at start-up) ran no
+input and is a mismatch, even where its first input is illegal. Every input needs exactly one
+outcome or a recorded crash, in order. Only native runs may restart. A missing model outcome
+always fails verification.
+
+The profiles share these parts:
+
 - `typecheck` states the generator's invariants: lexical scope, types, no shadowing,
   immutable parameters, Zig's unused-local, never-mutated and unreachable-code rules,
   bounded loops, `break` only in loops, no exits from `defer`, `errdefer`/errors only in
@@ -95,12 +278,22 @@ every index is reduced modulo the static length, so no bounds trap is reachable.
 
 ```sh
 tests/roadmap/fuzz/check.sh --light [SEEDS]          # unit tests + generator invariants; no tools
-tests/roadmap/fuzz/check.sh --air .lake/build/bin/air2lean [SEEDS] [SAVE_DIR]
+tests/roadmap/fuzz/check.sh --air .lake/build/bin/air2lean [SEEDS] [SAVE_DIR] [ZIG_VERSION]
 python3 scripts/build-guard.py --cwd "$PWD" --report /tmp/q01.json --log /tmp/q01.log \
   --timeout 3600 --rss-mib 12000 -- \
   env AIR2LEAN_ZIG_NATIVE=zig AIR2LEAN_ZIG_AIR=zig-air-0.16.0/bin/zig \
   tests/roadmap/fuzz/check.sh --heavy /tmp/q01-heavy 0 5
+tests/roadmap/fuzz/check.sh --heavy OUT_DIR START COUNT ext   # same environment; also for the two below
+tests/roadmap/fuzz/check.sh --control OUT_DIR                  # ext: every seeded model bug is caught
+tests/roadmap/fuzz/check.sh --regressions OUT_DIR              # committed generated-program reproducers
+tests/roadmap/fuzz/check.sh --native OUT_DIR START COUNT lang  # native stage only (AIR2LEAN_ZIG_NATIVE)
+python3 scripts/build-guard.py --cwd "$PWD" --report R.json --log R.log --rss-mib 12000 --timeout 86400 -- \
+  bash tests/roadmap/fuzz/check.sh --campaign OUT_DIR 0.16.0 lang 0 250   # a version's compilers, chunked
 ```
+
+`--campaign` looks up the version's stock and patched compilers (`scripts/cas.py host-zig`,
+`scripts/zig-air.sh`), runs `--heavy` in chunks of the cap without shrinking, and writes
+`OUT_DIR/summary-<version>-<profile>.txt`; failing seeds are shrunk afterwards one by one.
 
 `--light` runs `test_fuzz.py`, which uses synthetic oracles to check generator
 determinism, oracle classification, shrinker 1-minimality and the reference semantics, and
@@ -111,11 +304,22 @@ translation and Lean elaboration), then `#guard` checks of the translated `entry
 the same reference values (`zig_gen.py lean-checks`). The first failing stage is shrunk
 over the AST with that stage as the oracle (`check.sh --reproduces`), and the minimal case
 is written to `OUT_DIR/shrunk-<seed>/`. The heavy mode runs compilers and Lean sequentially; wrap it in one
-build guard.
+build guard. An `ext` seed's native stage runs on the host; with `AIR2LEAN_FUZZ_X86_IMAGE` set to
+any `linux/amd64` Docker image without an `ENTRYPOINT` it also runs the harness built for x86_64-linux, the translation's
+target, in a container (docs/rosetta.md).
 
-CI runs `--light` (both profiles) on every job, `--air` with 1000 seeds against the built translator and `--heavy`
-over seeds 0-2 of each profile in the full 0.16.0 job. Larger ranges are a manual job (the same command with the
-patched and stock 0.16.0 compilers). Caps: `--heavy` refuses `COUNT` above
+A shrunk generated program that is kept is committed as `regressions/zig-<profile>-<seed>[-note]/`:
+`program.json` (the AST; `zig_gen.py case PROGRAM.json OUT_DIR` writes its case files) and
+`case.json` with the classification (`translator`, `model`, `upstream-zig` or `generator`) and
+`expected_failure`, the failing stage and normalized error, or `null` once it is fixed.
+`check.sh --regressions OUT_DIR` runs each one and fails when the result differs from the record,
+so a fix has to update the record and a fixed bug cannot come back unnoticed.
+
+CI runs `--light` (all three profiles) on every job, `--air` with 1000 seeds of the mixed corpus and 1000 of
+the default version's seed set (`scripts/compat.py default`) against the built translator, and `--heavy`
+over seeds 0-2 of each profile in the full 0.16.0 job; for `ext` that job also runs `--control` and
+`--regressions`. Larger ranges are a manual job (the same command with the
+patched and stock compilers of a version). Caps: `--heavy` refuses `COUNT` above
 `AIR2LEAN_FUZZ_HEAVY_MAX` (default 50); shrinking spends at most `AIR2LEAN_FUZZ_SHRINK_BUDGET`
 pipeline probes (default 150). A shrink step only counts if the failure keeps the same normalized
 first error (`check.sh --reproduces CASE STAGE SIG`), so shrinking cannot drift to another bug.
@@ -154,12 +358,120 @@ The wide profile found no new translator bug in this range; its value is regress
 wide integers, array/slice/optional/struct lowering and element/field pointer aliasing. Larger ranges
 remain a manual command (`AIR2LEAN_FUZZ_HEAVY_MAX` caps one invocation at 50 by default).
 
+## Heavy differential run, `ext` profile
+
+Branch `claude/q01-fuzz` at b974b8c78 (the generator of this change), Lean v4.34.0, stock and
+patched compilers of each version, `check.sh --heavy OUT START COUNT ext` under `build-guard.py` on
+the Mac with `AIR2LEAN_FUZZ_X86_IMAGE=debian:12`. Every seed's native stage ran twice, on
+aarch64-macos and, built for x86_64-linux, in the `linux/amd64` container; the translation is
+always of the x86_64-linux export. Each seed is compared on eight inputs.
+
+| Zig | Native hosts | Seeds | Result |
+|---|---|---|---|
+| 0.17.1 | aarch64-macos, x86_64-linux | 0-99 (100) | all pass the native, translation and Lean stages |
+| 0.16.0 | aarch64-macos, x86_64-linux | 0-99 (100) | all pass |
+| 0.17.1 | aarch64-macos, x86_64-linux | 100-199 (100) | 98 pass; seeds 108 and 140 are not translated (below) |
+| 0.16.0 | aarch64-macos, x86_64-linux | 100-199 (100) | 98 pass; seeds 108 and 140 are not translated (below); shrink budget 12 |
+
+Runs of earlier generator revisions (up to e9f643f6a) do not count for these seeds: the seed space
+changed when float operations became run-time operations.
+
+Of the 800 outcomes of 0.17.1 seeds 0-99, 371 are values and 429 are panics; every safety check of
+the table above occurs in seeds 0-299 (`check.sh --light` prints the counts). `check.sh --control`
+passed on both versions, again after merging `main` on 2026-12-08: all six seeded model bugs are caught.
+`check.sh --regressions` passes on both 0.17.1 and 0.16.0. A recorded heartbeat rejection names
+the pass as `PASS`, because the pass that runs out differs by version (seed 127's program failed in
+`whnf` on 0.16.0 and in `«LCNF»` on 0.17.1).
+
+After merging `main` (3b8ec4e4e) the control, the regressions and `ext` seeds 0-11 were run again
+on both versions with both native hosts: the control catches all six bugs on both, seeds 0-11 pass
+on both, and the three reproducers pass (below). Seeds 0-199 were not repeated on the merged tree.
+
+No input gave a value or a check in the model that differs from the native one, on either host.
+Three programs are not translated, and two harness bugs were fixed before the runs above:
+
+| Seed | Symptom | Triage |
+|---|---|---|
+| 108, 140 (0.17.1), 127 (generator e9f643f6a, 0.17.1 and 0.16.0) | `scripts/translate.sh` step 4: `(deterministic) timeout at «LCNF simp»` (or `«LCNF compiler»`, `«LCNF check»`), `maximum number of heartbeats (200000) has been reached` in `def work`, then `entry` depends on a noncomputable `work` | TRANSLATOR, fail closed, not a mismatch: one generated function of about 190 lines of Zig becomes one definition of 1000-1750 lines, and Lean's code generator exceeds the default budget. Nothing is mis-modelled: the translation is rejected. Seed 127's file elaborated with `-DmaxHeartbeats=400000` (not with 220000) and then agreed with native code on all eight inputs. Kept as `regressions/zig-ext-108`, `zig-ext-140` and `zig-ext-127-old`; a size threshold does not shrink far (150 probes took seed 108 from 6945 to 6301 bytes of AST). The runs above were made before `main` of 2026-12-08 was merged. After that merge (3b8ec4e4e) `check.sh --regressions` reported the three programs as translating and passing on 0.17.1 and 0.16.0, so the records are now `"expected_failure": null` and the three are ordinary differential tests of all eight inputs against native code. |
+| 3 (first generator) | native: two `alloc(i121, 2)` fit the 64-byte buffer; model under `mem0 .fresh`: the second is out of memory (`ok 75` for `ok 2654435760`) | GENERATOR: the buffer was `var fuzz_buf: [64]u8 align(16)`. The AIR export does not record a declared alignment, so the model's block has the type's alignment 1 and the fresh placement puts it at an address that is not a multiple of 16; the allocator then pads. The model is not wrong: a theorem holds for every placement, the native one among them, but one `#eval` shows one placement. The buffer is now a `[4]u128`. A program whose behaviour depends on a declared `align(N)` of a global can therefore not be compared by evaluation; recording the declared alignment in the export would close that gap. |
+| every seed without an allocation | `scripts/translate.sh`: `unexpected argument:` | HARNESS: `check.sh` passed an empty argument for an empty `translate_args` list. |
+
+Larger ranges are a manual command; CI runs `ext` seeds 0-2, the control and the committed
+reproducers.
+
+## Zig 0.17.1 campaign follow-up
+
+The earlier `core` run on p0 covered seeds 0–96. The remaining seeds 97–99 passed on
+the Mac at `19a400579`. All 100 `wide` seeds 0–99 passed on the Mac with the campaign
+started at `9680b8377`. The linked-list export change during that run affects only
+the `lang` arena cases. Neither run on the Mac had a missing result.
+
+## Heavy differential run, `lang` profile
+
+`check.sh --campaign` on the x86_64-linux build hosts (arc, p0), each version's stock and patched
+compilers, eight inputs per seed. "fail closed" = the translator rejects the program with the
+diagnostic of its class (below); no seed gave a native/model mismatch.
+
+| Zig | Profile, seeds | Commit | ok | fail closed | Other |
+|---|---|---|---|---|---|
+| 0.17.1 | lang 0-287 | d7364f46b, 12ca5271b | 285 | LB 56 102 268 | F2/F3 seeds fixed, rerun ok (193 at fa97cec15); tuple 65 86 256 260 271 rerun ok (12ca5271b, L07) |
+| 0.17.1 | lang 288-399 | fa97cec15, 12ca5271b | 110 | LB 293 300 | tuple 299 340 rerun ok (12ca5271b) |
+| 0.17.1 | lang 400-499 | bc9673785, 12ca5271b | 97 | LB 405 453 499 | tuple 411 rerun ok (12ca5271b) |
+| 0.16.0 | lang 0-399 | d7364f46b, 12ca5271b | 395 | LB 56 102 268 293 300 | tuple 65 86 256 260 271 299 340 rerun ok (12ca5271b) |
+| 0.15.2 | lang 0-49 | fa97cec15 | 26 | FBA 24 | |
+| 0.15.2 | lang 50-99 | 4822af0cd | 38 | arena 50 61 62 91 92 94 95 97 98; tuple 65 86; LB 56 | follow-up below |
+| 0.15.2 | ext 0-24 | fa97cec15 | 11 | FBA 14 | |
+| 0.15.2 | ext 25-49 | 4822af0cd | 25 | | |
+| 0.14.1 | lang 0-99 | fa97cec15, c89dc0000 | 54 | FBA 42; tuple 65 86; LB 56 | 16 (below) |
+| 0.14.1 | ext 0-49 | fa97cec15, c89dc0000 | 24 | FBA 26 | |
+
+Classes: tuple = `a tuple in memory (type N): the model encodes a tuple's storage only in a Zig
+≤0.16 representation @bitCast of an array item` (L07); LB = `a relaxed atomic read followed by a
+relaxed atomic write to another location (load buffering) is outside the model` (premise ORD-02,
+opt-in `--assume-no-lb`); FBA = `heap.FixedBufferAllocator.allocator: inconsistent shared type
+'mem.Allocator'` (the pre-0.16 exporter writes `mem.Allocator.VTable` without a layout in some
+files; M02); arena = `the callee 'heap.arena_allocator.ArenaAllocator.init' has no AIR file`, a
+harness bug. Before 0.16 the arena lives in `heap/arena_allocator.zig` and delegates to a
+linked list. The filter in `write_case` now includes both the arena and the list declaration
+for each older version (`ARENA_FILTERS`). The
+tuple seeds of 0.17.1 and 0.16.0 translate and agree with native code since tuples in memory are
+modelled on every version (#1146). The 0.14.1 rows were first run with the newest version's reference; their native-stage
+failures, except lang seed 16 (below), were reference deltas (`LEGACY_CHECKS`) and were rerun with
+the fixed reference. Seed 16 still fails the native stage on 0.14.1: the binary disagrees with the
+reference, not with the model.
+
+The follow-up selected seeds 50, 61, 62, 65, 86, 91, 92, 94, 95, 97 and 98.
+On 0.15.2, all 88 native and Lean outcomes agreed on the Mac. The generator at
+`7aeca27ef` includes the linked-list helpers in the arena export. The Zig sources and
+native drivers matched the first run byte for byte. The translator from #1171
+(`ca4f68a36`) accepts the recursive node type while still checking error storage.
+
+On 0.14.1 in a Linux ARM container on the Mac, all 88 native and Lean outcomes agreed.
+The nine arena cases used the generator at `7aeca27ef` and translator at `ca4f68a36`
+(#1171). The two tuple cases additionally used the normalization change from `95b866872`
+(#1204). The older compiler leaves unread field addresses based on a byte-valued
+placeholder for an allocation it resolved at compile time. The normalizer retains the
+byte and checks that no live instruction needs the removed addresses.
+
+0.14.1 lang seed 16, shrunk: `const sa: [1:0]u8 = .{x}` with a comptime-known `x`, then
+`sa[0..n :0]` with a run-time `n = 1`. The 0.14.1 binary panics `sentinelMismatch` (it reads a
+sentinel byte that is not 0); 0.15.2, 0.16.0 and 0.17.1 do not. The 0.14.1 model gives
+`Zig.Error.unspecified` on exactly those inputs (the sentinel read is undefined in its AIR
+constant), so it claims no value there: not a mismatch. The 0.17.1 model and binaries agree.
+
+The malformed-AIR fuzzer ran 2500 seeds on each of 0.17.1, 0.16.0, 0.15.2 and 0.14.1 and 2500 on
+the mixed corpus (p0, bc856d3b0): 0 failures.
+
 ## Limits
 
 The JSON oracle detects crashes, placeholders and inconsistent diagnostics. It does not
 decide whether an accepted mutated input is semantically correct. The corpus is a
 committed snapshot, so changing goldens changes what a seed generates. Reproduce a run with
 the same commit. The Zig generator covers a
-deliberately small, UB-free subset (no division by variables, no overflow traps, no
-recursion, no floats, threads, allocation or multi-dimensional or generic types); a native-test failure can be a generator or
-evaluator bug rather than a translator bug.
+deliberately small subset: the `core` and `wide` profiles are free of illegal behaviour, and `ext`
+generates only illegal behaviour that a native safety check reports (see its exclusions above);
+`lang` adds the families of its table. No profile has threads or IO: a concurrent program's outcome
+is a schedule search, not one evaluation (the atomics of `lang` run in one thread). Two `lang`
+constructs are rejected by the translator on some seeds, fail closed (run tables below): a tuple
+whose storage is in memory, and relaxed atomics in load-buffering shape (premise ORD-02). A
+native-stage failure can be a generator or evaluator bug rather than a translator bug.

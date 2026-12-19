@@ -46,7 +46,11 @@ def mem_Alignment.toBits (e : mem_Alignment) : BitVec 6 := e.bits
 def mem_Alignment.ofInt? (v : Int) : Option mem_Alignment :=
   if 0 ≤ v ∧ v ≤ 63 then Option.some ⟨BitVec.ofInt 6 v⟩ else Option.none
 
-def mem_Alignment.isNamed (e : mem_Alignment) : Bool := e.bits == (0 : BitVec 6) || e.bits == (1 : BitVec 6) || e.bits == (2 : BitVec 6) || e.bits == (3 : BitVec 6) || e.bits == (4 : BitVec 6) || e.bits == (5 : BitVec 6) || e.bits == (6 : BitVec 6)
+def mem_Alignment.tags : Zig.TagTree mem_Alignment :=
+  (.node (.node (.node .nil 0 .«1» .nil) 1 .«2» (.node .nil 2 .«4» .nil)) 3 .«8» (.node (.node .nil 4 .«16» .nil) 5 .«32» (.node .nil 6 .«64» .nil)))
+
+def mem_Alignment.isNamed (e : mem_Alignment) : Bool :=
+  (Zig.TagTree.find? mem_Alignment.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed mem_Alignment 6 where
   toBits := mem_Alignment.toBits
@@ -75,7 +79,11 @@ def debug_SafetyLock_State__enum_1.toBits (e : debug_SafetyLock_State__enum_1) :
 def debug_SafetyLock_State__enum_1.ofInt? (v : Int) : Option debug_SafetyLock_State__enum_1 :=
   if 0 ≤ v ∧ v ≤ 18446744073709551615 then Option.some ⟨BitVec.ofInt 64 v⟩ else Option.none
 
-def debug_SafetyLock_State__enum_1.isNamed (e : debug_SafetyLock_State__enum_1) : Bool := e.bits == (0 : BitVec 64) || e.bits == (18446744073709551615 : BitVec 64)
+def debug_SafetyLock_State__enum_1.tags : Zig.TagTree debug_SafetyLock_State__enum_1 :=
+  (.node (.node .nil 0 .unlocked .nil) 18446744073709551615 .exclusive .nil)
+
+def debug_SafetyLock_State__enum_1.isNamed (e : debug_SafetyLock_State__enum_1) : Bool :=
+  (Zig.TagTree.find? debug_SafetyLock_State__enum_1.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed debug_SafetyLock_State__enum_1 64 where
   toBits := debug_SafetyLock_State__enum_1.toBits
@@ -111,10 +119,13 @@ instance : Zig.Enc array_list_Aligned_u32_null where
   encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.items), (16, Zig.Enc.encode v.capacity), (24, Zig.Enc.encode v.pointer_stability)]
   decode bs := do pure { items := ← Zig.Enc.decodeAt bs 0, capacity := ← Zig.Enc.decodeAt bs 16, pointer_stability := ← Zig.Enc.decodeAt bs 24 }
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
-def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: a constant
-  (Zig.Enc.encode ((#v[] : Vector (BitVec 32) 0) : Vector (BitVec 32) 0), 4, .constGlobal)] with arbitrary }
+  (Zig.Enc.encode ((#v[] : Vector (BitVec 32) 0) : Vector (BitVec 32) 0), 4, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
 
 /-- The spawn targets of the program. -/
 inductive Tgt where
@@ -442,7 +453,7 @@ def mem_Allocator_remap__anon_fdce5ddbfdcf [Ext] (p0 : mem_Allocator) (p1 : Zig.
                   throw .panic)) : Zig.CM Tgt mem_Allocator_remap__anon_fdce5ddbfdcfLocals mem_Allocator_remap__anon_fdce5ddbfdcfExit) with
               | .br69 => (do
                 let i74 ← Zig.divExact false i56 (4 : BitVec 64)
-                let i75 ← pure (i55)
+                let i75 ← Zig.callMC (Zig.checkAlign 4 i55 >>= fun _ => pure i55)
                 let i76 ← pure (⟨i75, i74⟩ : Zig.Slice)
                 pure (.ret i76))
               | e => pure e)

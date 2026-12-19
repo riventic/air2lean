@@ -1,0 +1,116 @@
+import ZigLean.Sep.Full.AutoAll
+
+/-!
+# Sum laws of `fsym` (`@[fsym_plan]`, `docs/proof-automation.md` §Sum laws; engine ledger #T1)
+
+For an atom `X n` of the postcondition whose head has a sum law (`credits_add`, `spent_add`, a
+user's own), the planner joins the state's atoms of `X` and splits `X n` off: a step or a call
+takes its credits from the credits held, and the receipts of the steps and calls are one sum.
+Rejected: more credits than the state holds, the count of other arguments, and a second law of a
+head (when the attribute is added; a statement that is neither kind of law: `Plan.lean`).
+-/
+
+namespace SepAuto.Sums
+
+open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+
+set_option linter.unusedVariables false
+
+def two : MemM Unit := do
+  Zig.tick
+  Zig.tick
+
+/-- Each step takes its credit from the two held; the two receipts are one sum (the ledger's
+goal). -/
+theorem two_credits (R : FAssn) :
+    FTotalTriple (R ⋆ credits 2) two (fun _ => R ⋆ spent 2) := by
+  unfold two
+  fsym
+
+/-- The receipts may be dropped. -/
+theorem two_credits_drop (R : FAssn) : FTotalTriple (R ⋆ credits 2) two (fun _ => R) := by
+  unfold two
+  fsym
+
+theorem two_thread (R : FAssn) :
+    FTTotalTriple (R ⋆ credits 2) two (fun _ => R ⋆ spent 2) := by
+  unfold two
+  fsym
+
+/-- A symbolic count: the credits left over stay. -/
+theorem two_of (R : FAssn) (n : Nat) :
+    FTotalTriple (R ⋆ credits (n + 2)) two (fun _ => R ⋆ credits n ⋆ spent 2) := by
+  unfold two
+  fsym
+
+/-- Credits held as several atoms pay as one sum. -/
+theorem two_split (R : FAssn) :
+    FTotalTriple (credits 1 ⋆ R ⋆ credits 1) two (fun _ => R ⋆ spent 2) := by
+  unfold two
+  fsym
+
+/-- Calls by a contract with a declared count `k`: each call's credits come out of the sum, in
+any order of the addends, and the receipts of the calls and the step are one sum. -/
+theorem calls (c : MemM Unit) (k : Nat) (R : FAssn)
+    (h : FTotalTriple (R ⋆ credits k) c (fun _ => R ⋆ spent k)) :
+    FTotalTriple (R ⋆ credits (k + 1 + k)) (do c; Zig.tick; c) (fun _ => R ⋆ spent (2 * k + 1)) := by
+  fsym [h]
+
+/-- Two contracts with their own counts, paid from a sum stated the other way round. -/
+theorem calls_two (c d : MemM Unit) (f : Nat → Nat) (x : Nat) (R : FAssn)
+    (hc : FTotalTriple (R ⋆ credits (f x)) c (fun _ => R ⋆ spent (f x)))
+    (hd : FTotalTriple (R ⋆ credits (f (x + 1))) d (fun _ => R ⋆ spent (f (x + 1)))) :
+    FTotalTriple (R ⋆ credits (f (x + 1) + f x)) (do c; d)
+      (fun _ => R ⋆ spent (f x + f (x + 1))) := by
+  fsym [hc, hd]
+
+/-- A count that is no addend of the count held: by the facts (`k ≤ n`), the rest is `n - k`. -/
+theorem by_fact {n k : Nat} (h : k ≤ n) : EUpd (credits n) (credits k ⋆ credits (n - k)) := by
+  fsym_entail
+
+/-- Several counts of one sum, and a join. -/
+theorem several {a b : Nat} :
+    EUpd (spent a ⋆ spent 3 ⋆ spent b) (spent (b + 1) ⋆ spent (a + 2)) := by
+  fsym_entail
+
+/-- A user's counted assertion with another argument: only the atoms of the same other arguments
+are counted together. -/
+def fee (credit : Bool) (n : Nat) : FAssn := if credit then credits n else spent n
+
+theorem fee_add {credit : Bool} (a b : Nat) : (fee credit a ⋆ fee credit b) = fee credit (a + b) := by
+  unfold fee
+  split
+  · exact (credits_add a b).symm
+  · exact (spent_add a b).symm
+
+attribute [fsym_plan] fee_add
+
+theorem user_head {a : Nat} :
+    EUpd (fee true 3 ⋆ fee false 2 ⋆ fee true a) (fee true (a + 1) ⋆ fee false 2 ⋆ fee true 2) := by
+  fsym_entail
+
+/-- Rejected: one credit does not pay two steps. -/
+example (R : FAssn) : True := by
+  fail_if_success
+    have : FTotalTriple (R ⋆ credits 1) two (fun _ => R) := by
+      unfold two
+      fsym
+  trivial
+
+/-- Rejected: no update makes a credit. -/
+example : True := by
+  fail_if_success
+    have : EUpd (credits 1) (credits 2) := by fsym_entail
+  trivial
+
+/-- Rejected: the receipts of another count (of another argument). -/
+example : True := by
+  fail_if_success
+    have : EUpd (fee true 3 ⋆ fee false 2) (fee false 3 ⋆ fee true 2) := by fsym_entail
+  trivial
+
+/-- error: @[fsym_plan] SepAuto.Sums.fee_add: `SepAuto.Sums.fee` already has the sum law SepAuto.Sums.fee_add -/
+#guard_msgs in
+attribute [fsym_plan] fee_add
+
+end SepAuto.Sums

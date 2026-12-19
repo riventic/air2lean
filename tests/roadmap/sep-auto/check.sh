@@ -2,10 +2,13 @@
 # The general symbolic executor `fsym` (ZigLean/Sep/Full/Auto.lean, docs/proof-automation.md) on
 # small library-only examples: the arithmetic solver, walks/returns, the concurrent backend,
 # variable pointers (Facts), a large generated body (Large), and the scenarios of the retired
-# step/frame tactics and total-correctness checks (Steps, Frame, Total), range laws (Plan), the
+# step/frame tactics and total-correctness checks (Steps, Frame, Total), range laws (Plan),
+# the checked integer divisions, remainders, negations and shifts (IntSteps),
+# sum laws (Sums: credits and receipts counted at steps and calls), the
 # region library (Region) and providers over the whole precondition (Providers: tagged shares,
 # pointer `==` across live blocks, `Within`) and the planning order with terms equal up to
-# arithmetic (Unify: a grant whose bytes changed, hypotheses up to arithmetic) and the caller's
+# arithmetic (Unify: a grant whose bytes changed, hypotheses up to arithmetic, a rule's binder
+# unified only by well-typed assignments) and the caller's
 # updates at returns (Updates: `fsym [u]` with `u : EUpd P Q`) and the fields of a stored struct
 # (Fields: `EncField`, whole and field access) and plain accesses of atomic words that keep
 # their tag (AtomicPlain) and accesses of a struct whose fields several parts own (Parts) and
@@ -26,9 +29,12 @@
 # pushes of a thread with a stack budget
 # (Stack: the token rules, a thread, the start, rejected pushes without room) and step ticks
 # (Ticks: memory/concurrent loops, straight-line ticks, thread locality, WP segments, one credit)
-# and loops by their registered invariants (LoopInv: `@[fsym_inv]`, a wrong invariant rejected)
+# and loops by their registered invariants (LoopInv: `@[fsym_inv]`, a wrong invariant rejected;
+# LoopCredits: the second invariant of a body for a walk that pays its steps with credits, a
+# wrong count rejected, never the plain-mode invariant)
 # and list walks from theirs (ListWalk: a ghost measure, the ghost list split at the cursor's
 # test, the constructor fold at a repetition, a wrong invariant rejected).
+# LedgerOpen holds the smallest goal of each open engine-ledger row as an expected failure.
 # Its large user is
 # the FixedBufferAllocator
 # (tests/roadmap/alloc-fba/AllocFba/Full.lean). Every example is a module of the fixture's library
@@ -38,6 +44,9 @@ set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
 python3 -B scripts/fixtures.py build SepAuto
+# The build elaborated each `fail_if_success` mutant: every one was rejected (Q02 kill evidence).
+python3 -B scripts/mutation_kill_log.py --check tests/roadmap/sep-auto/check.sh tests/roadmap/sep-auto/SepAuto/Steps.lean \
+  array-update-wrong-neighbor store-keeps-old-value frame-atom-dropped
 # Axioms of every theorem of every module, from the built environment: only the standard ones.
 python3 -B scripts/fixtures.py audit --library SepAuto
 echo "sep-auto: ok"

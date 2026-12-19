@@ -3,7 +3,11 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "page.page_create",
@@ -116,7 +122,7 @@
      "ty": 6,
      "callee": {
       "ty": 7,
-      "func": "mem.Allocator.create__anon_26101",
+      "func": "mem.Allocator.create__anon_27879",
       "module": "std",
       "instance_key": "8f6a81b88324595b9175c2eda47a7af7a96c10036863e6040c862f2bf0e33e87",
       "noreturn": false
@@ -287,7 +293,7 @@
    "ty": 1,
    "callee": {
     "ty": 11,
-    "func": "mem.Allocator.destroy__anon_26105",
+    "func": "mem.Allocator.destroy__anon_27883",
     "module": "std",
     "instance_key": "7fa4accb9a56b0e9fb9823debdb50906f7a9f0d675ce8ebd949fec04febce1df",
     "noreturn": false

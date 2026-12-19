@@ -177,7 +177,9 @@ wake is no access). A thread out of it does not access the word, so a plain acce
 read of the struct the event is in) need not be below that thread. A client step that puts a
 thread in the set (gives it a role, or moves a setter from `sd` back to `out`: `Inv.toOut`) has
 its rest show the word for the larger set (the plain accesses are below that thread). A thread
-without a role does not access the word (`wp_peek` takes one). -/
+without a role does not access the word (`wp_peek` takes one). A thread out of the event's code
+leaves the set by giving its roles up (`Inv.leave`, `Inv.leaveTo`; the word is fine for the
+smaller set, `Live.ok_upd`), so a plain access after its last access need not be below it. -/
 def Live (g : γ) : Prop := (E.wx g ∨ E.sx g) ∧ ¬ (E.ph g).Setting
 
 /-- A step preserving the event's history preserves its set state. -/
@@ -770,10 +772,11 @@ theorem Inv.enter {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ}
     · have eu : u ≠ t := fun e => by rw [e, upd_self, hg] at hu; cases hu
       exact .inr ⟨u, by rw [upd_ne _ _ eu] at hu ⊢; exact hu⟩
 
-/-- A step of `t` that keeps the writes and the futex queue (a read, a return from a futex wait,
-a change of `t`'s lock place): the other threads keep their ghost values, and `t` changes its
-place as the premises say. -/
-theorem Inv.move {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId} (hI : E.Inv L G m)
+/-- **`Inv.move` with the waiter role of `t` free**: `t` may wait where it is a waiter after the
+step (`hwx'`), and each `waiting` write has its witness after the step (`hwby`, `Inv.wby`: a
+thread that may wait and is above the write). `Inv.move` gives both from a role that `t` keeps;
+`Inv.leave` takes the witness from the client, so `t` can give the role up. -/
+theorem Inv.moveW {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId} (hI : E.Inv L G m)
     (hG : ∀ u, u ≠ t → G' u = G u) (hh : E.W.hist m' = E.W.hist m)
     (hwt : m'.waiters = m.waiters) (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
     (hth : m.threads.size ≤ m'.threads.size)
@@ -787,7 +790,10 @@ theorem Inv.move {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId} (hI : E.In
         (E.ph (G' t) = .w1 ∧ L.ph (G' t) = .away))
     (htq : ∀ w ∈ m.waiters, w.1 = t →
       (E.ph (G' t) = .w1 → w.2 = E.W.key m ∨ w.2 = L.key m) ∧ (w.2 = E.W.key m → E.ph (G' t) = .w1))
-    (hwxt : E.wx (G t) → E.wx (G' t)) (hsxt : (E.ph (G' t)).Setting → E.sx (G' t))
+    (hwx' : (E.ph (G' t)).Waiting → E.wx (G' t))
+    (hwby : ∀ j < (E.W.hist m).size, (E.W.hist m)[j]!.Val (1 : BitVec 32) →
+      ∃ u, E.wx (G' u) ∧ VClock.le (E.W.hist m)[j]!.clock (m'.clocks[u]!) = true)
+    (hsxt : (E.ph (G' t)).Setting → E.sx (G' t))
     (hF : E.W.Fresh m') (hk : E.W.key m' = E.W.key m) (hkL : L.key m' = L.key m) :
     E.Inv L G' m' := by
   have key : ∀ x, (E.ph (G' x)).Waiting → (E.ph (G x)).Waiting := fun x hx => by
@@ -797,8 +803,9 @@ theorem Inv.move {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId} (hI : E.In
   refine ⟨by rw [hh]; exact hI.vals, by rw [hh]; exact hI.mono,
     fun u v hu hv => hI.one u v (key u hu) (key v hv), fun u hu j hj hv => ?_, fun u hu => ?_,
     fun u hu => ?_, fun w hw hp => ?_, fun w hw hp => ?_, fun u hu => ?_,
-    fun u hu => wx_of hG hwxt (hI.wx u (key u hu)),
-    fun j hj hv => by rw [hh] at hj hv ⊢; exact hI.wby_of hG hwxt hclk hj hv,
+    fun u hu => if e : u = t then by subst e; exact hwx' hu
+      else by rw [hG u e] at hu ⊢; exact hI.wx u hu,
+    fun j hj hv => by rw [hh] at hj hv ⊢; exact hwby j hj hv,
     fun u hu => if e : u = t then by subst e; exact hsxt hu
       else by rw [hG u e] at hu ⊢; exact hI.sx u hu, hF,
     fun u hu => Nat.lt_of_lt_of_le (if e : u = t then by subst e; exact hI.swex u (hsw.mpr hu)
@@ -841,6 +848,29 @@ theorem Inv.move {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId} (hI : E.In
         by_cases e : u = t
         · subst e; exact hsw.mp hu
         · rw [hG u e]; exact hu
+
+/-- A step of `t` that keeps the writes and the futex queue (a read, a return from a futex wait,
+a change of `t`'s lock place): the other threads keep their ghost values, and `t` changes its
+place as the premises say and keeps its waiter role (`hwxt`). -/
+theorem Inv.move {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId} (hI : E.Inv L G m)
+    (hG : ∀ u, u ≠ t → G' u = G u) (hh : E.W.hist m' = E.W.hist m)
+    (hwt : m'.waiters = m.waiters) (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
+    (hth : m.threads.size ≤ m'.threads.size)
+    (hone : (E.ph (G' t)).Waiting → (E.ph (G t)).Waiting)
+    (hw0 : E.ph (G' t) = .w0 → E.ph (G t) = .w0)
+    (hw1 : E.ph (G' t) = .w1 → ∃ i < (E.W.hist m).size, (E.W.hist m)[i]!.Val (1 : BitVec 32) ∧
+      VClock.le (E.W.hist m)[i]!.clock (m'.clocks[t]!) = true)
+    (hsw : E.ph (G t) = .sw ↔ E.ph (G' t) = .sw)
+    (hlpt : E.ph (G' t) ≠ .out →
+      L.ph (G' t) = .out ∨ ((E.ph (G' t)).Setting ∧ L.ph (G' t) = .gone) ∨
+        (E.ph (G' t) = .w1 ∧ L.ph (G' t) = .away))
+    (htq : ∀ w ∈ m.waiters, w.1 = t →
+      (E.ph (G' t) = .w1 → w.2 = E.W.key m ∨ w.2 = L.key m) ∧ (w.2 = E.W.key m → E.ph (G' t) = .w1))
+    (hwxt : E.wx (G t) → E.wx (G' t)) (hsxt : (E.ph (G' t)).Setting → E.sx (G' t))
+    (hF : E.W.Fresh m') (hk : E.W.key m' = E.W.key m) (hkL : L.key m' = L.key m) :
+    E.Inv L G' m' :=
+  hI.moveW hG hh hwt hclk hth hone hw0 hw1 hsw hlpt htq (fun h => hwxt (hI.wx t (hone h)))
+    (fun _ hj hv => hI.wby_of hG hwxt hclk hj hv) hsxt hF hk hkL
 
 /-- The waiter's successful `cmpxchg(unset → waiting)` (`w0` → `w1`). -/
 theorem Inv.casOk {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId} {ord : AtomicOrder}
@@ -1134,6 +1164,58 @@ theorem Inv.frame {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId} (hI : E.I
       fun h => by rw [hph, ← e]; exact (hI.q w hw h).1⟩) hwxt
     (fun h => hsxt (hI.sx t (by rw [← hph]; exact h))) hF hk hkL
 
+/-- **A thread out of the event's code or done (`out`, `sd`) gets any ghost value there, also one
+without its waiter role** (`g`, at `out` or `sd`; a client's own ghost step: a waiter that will
+not wait again, e.g. before it ends). The writes and the queue stay. `Inv.wby` is kept through
+the client's witness `hwby`: each `waiting` write happened before a thread that may wait after
+the step (the thread itself when it keeps the role, `Inv.toOut`; a thread that joined it and may
+wait when it gives the role up). With neither role `t` is out of the word's live set
+(`FEvent.Live`, `Live.ok_upd`), so a later plain access to the word need not be below it. At
+`sd` the thread is out of the lock's code or gone from it (`hgo`) and may set (`hsx`). -/
+theorem Inv.leave {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ} (hI : E.Inv L G m)
+    (ht : E.ph (G t) = .out ∨ E.ph (G t) = .sd) (hg : E.ph g = .out ∨ E.ph g = .sd)
+    (hgo : E.ph g = .sd → L.ph g = .out ∨ L.ph g = .gone) (hsx : E.ph g = .sd → E.sx g)
+    (hwby : ∀ j < (E.W.hist m).size, (E.W.hist m)[j]!.Val (1 : BitVec 32) →
+      ∃ u, E.wx (upd G t g u) ∧ VClock.le (E.W.hist m)[j]!.clock (m.clocks[u]!) = true) :
+    E.Inv L (upd G t g) m := by
+  have hgt : E.ph (upd G t g t) = .out ∨ E.ph (upd G t g t) = .sd := by rw [upd_self]; exact hg
+  have hnw : ¬ (E.ph (upd G t g t)).Waiting := fun h => by
+    rcases hgt with e | e <;> rw [e] at h <;> rcases h with h | h <;> cases h
+  refine hI.moveW (fun u hu => upd_ne _ _ hu) rfl rfl (fun _ => VClock.le_refl _) (Nat.le_refl _)
+    (fun h => absurd h hnw) (fun h => ?_) (fun h => ?_)
+    ⟨fun h => (by rcases ht with e | e <;> rw [e] at h <;> cases h), fun h => ?_⟩
+    (fun h => ?_)
+    (fun w hw e => ⟨fun h => ?_, fun h => by
+      have := (hI.q w hw h).1; rw [e] at this; rcases ht with e' | e' <;> rw [e'] at this <;>
+        cases this⟩)
+    (fun h => absurd h hnw) hwby
+    (fun h => by
+      rw [upd_self] at h ⊢
+      rcases h with e | e
+      · rcases hg with e' | e' <;> rw [e'] at e <;> cases e
+      · exact hsx e) hI.fresh rfl rfl
+  all_goals first
+    | (rcases hgt with e | e <;> rw [e] at h <;> cases h)
+    | (rw [upd_self] at h ⊢
+       have hsd : E.ph g = .sd := hg.resolve_left h
+       rcases hgo hsd with e | e
+       · exact .inl e
+       · exact .inr (.inl ⟨.inr hsd, e⟩))
+
+/-- **`Inv.leave` when each thread that may wait is below one that may wait after the step**
+(`hle`; a thread that joined `t` and may wait covers `t`, which gives its role up): the witness
+of each `waiting` write (`Inv.wby`) moves along `hle`. -/
+theorem Inv.leaveTo {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ} (hI : E.Inv L G m)
+    (ht : E.ph (G t) = .out ∨ E.ph (G t) = .sd) (hg : E.ph g = .out ∨ E.ph g = .sd)
+    (hgo : E.ph g = .sd → L.ph g = .out ∨ L.ph g = .gone) (hsx : E.ph g = .sd → E.sx g)
+    (hle : ∀ v, E.wx (G v) →
+      ∃ u, E.wx (upd G t g u) ∧ VClock.le (m.clocks[v]!) (m.clocks[u]!) = true) :
+    E.Inv L (upd G t g) m :=
+  hI.leave ht hg hgo hsx fun j hj hv =>
+    let ⟨v, hv', hc⟩ := hI.wby j hj hv
+    let ⟨u, hu, hl⟩ := hle v hv'
+    ⟨u, hu, VClock.le_trans hc hl⟩
+
 /-- **A thread out of the event's code or done (`out`, `sd`) gets a ghost value there** (`g`, at
 `out` or `sd`; a client's own ghost step, e.g. a setter's end after its `set`, before it sets or
 waits again, or a setter that finds the event set, `Fits.doneSet`): the writes and the queue stay,
@@ -1143,29 +1225,29 @@ theorem Inv.toOut {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ} (hI : 
     (ht : E.ph (G t) = .out ∨ E.ph (G t) = .sd) (hg : E.ph g = .out ∨ E.ph g = .sd)
     (hgo : E.ph g = .sd → L.ph g = .out ∨ L.ph g = .gone) (hwx : E.wx (G t) → E.wx g)
     (hsx : E.ph g = .sd → E.sx g) :
-    E.Inv L (upd G t g) m := by
-  have hgt : E.ph (upd G t g t) = .out ∨ E.ph (upd G t g t) = .sd := by rw [upd_self]; exact hg
-  refine hI.move (fun u hu => upd_ne _ _ hu) rfl rfl (fun _ => VClock.le_refl _) (Nat.le_refl _)
-    (fun h => ?_) (fun h => ?_) (fun h => ?_)
-    ⟨fun h => (by rcases ht with e | e <;> rw [e] at h <;> cases h), fun h => ?_⟩
-    (fun h => ?_)
-    (fun w hw e => ⟨fun h => ?_, fun h => by
-      have := (hI.q w hw h).1; rw [e] at this; rcases ht with e' | e' <;> rw [e'] at this <;>
-        cases this⟩)
-    (fun h => by rw [upd_self]; exact hwx h)
-    (fun h => by
-      rw [upd_self] at h ⊢
-      rcases h with e | e
-      · rcases hg with e' | e' <;> rw [e'] at e <;> cases e
-      · exact hsx e) hI.fresh rfl rfl
-  · rcases hgt with e | e <;> rw [e] at h <;> rcases h with h | h <;> cases h
-  all_goals first
-    | (rcases hgt with e | e <;> rw [e] at h <;> cases h)
-    | (rw [upd_self] at h ⊢
-       have hsd : E.ph g = .sd := hg.resolve_left h
-       rcases hgo hsd with e | e
-       · exact .inl e
-       · exact .inr (.inl ⟨.inr hsd, e⟩))
+    E.Inv L (upd G t g) m :=
+  hI.leave ht hg hgo hsx fun _ hj hv =>
+    hI.wby_of (fun u hu => upd_ne _ _ hu) (by rw [upd_self]; exact hwx)
+      (fun _ => VClock.le_refl _) hj hv
+
+/-- **A thread out of the event's code gets another ghost value out of it** (`Inv.toOut` at
+`out`; a client's change of its program place or part), keeping its waiter role. -/
+theorem Inv.out_upd {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ} (hI : E.Inv L G m)
+    (h₀ : E.ph (G t) = .out) (h₁ : E.ph g = .out) (hwx : E.wx (G t) → E.wx g) :
+    E.Inv L (upd G t g) m :=
+  hI.toOut (.inl h₀) (.inl h₁) (fun h => by rw [h₁] at h; cases h) hwx
+    (fun h => by rw [h₁] at h; cases h)
+
+/-- **The word's live set after a ghost step of `t` that adds no thread to it** (`Inv.leave`: `t`
+gives up its roles, or keeps them): the word is fine for the smaller set (`Word.Ok.anti`), so a
+plain access to it need not be below `t` any more. -/
+theorem Live.ok_upd {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ}
+    (hw : E.W.Ok m (fun u => E.Live (G u))) (hl : E.Live g → E.Live (G t)) :
+    E.W.Ok m (fun u => E.Live (upd G t g u)) :=
+  hw.anti fun u hu => by
+    by_cases e : u = t
+    · subst e; rw [upd_self] at hu; exact hl hu
+    · rwa [upd_ne _ _ e] at hu
 
 /-- **A step of another component of the protocol** (a condition's code) by `t`, which keeps
 `t`'s place in the event and the word's writes: `t` keeps its lock place or goes `out` of the
@@ -1935,12 +2017,13 @@ theorem waitCompare (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L
 /-- An interrupt's delivery (`Os.takeInterrupt`) by the current thread `t`, out of the lock's code,
 keeps the protocol's invariant (`Fits.wOs`). -/
 theorem waitOs (hE : L.Fits (E.prim L) P U ok) (hgo : L.ph g = .out) (G₁ : ThreadId → γ)
-    (m₁ : Mem) (o : OsState) (hg₁ : G₁ t = g) (hc : m₁.current = t) (hi : P.inv G₁ m₁) :
+    (m₁ : Mem) (o : OsState) (hg₁ : G₁ t = g) (hc : m₁.current = t) (hi : P.inv G₁ m₁)
+    (hclock : o.clockReads = m₁.os.clockReads) :
     P.inv G₁ { m₁ with os := o } :=
   hE.wOs rfl (fun G' m' o' hI => hI.frame (t := t) (m' := { m' with os := o' })
      (fun _ _ => rfl) rfl rfl rfl rfl (fun _ => VClock.le_refl _) (Nat.le_refl _) id id hI.fresh
      rfl rfl)
-    (show L.ph (G₁ t) = .out by rw [hg₁]; exact hgo) hc hi o
+    (show L.ph (G₁ t) = .out by rw [hg₁]; exact hgo) hc hi o hclock
 
 /-- The waiter is back at `w1`, out of the lock's code: after the kernel's read, a wake that was
 pending, or a spurious return. -/
@@ -2044,15 +2127,16 @@ theorem wp_osWait (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32} (he : e = 1)
     (waitBack hE hg hgo (hE.heldOut hgo hi)) h
 
 /-- **The setter's OS futex wake** (`Os.futexWake`, OSF-02; std's translated `Thread.Futex.wake`)
-of up to `w ≥ 1` waiters (or all) at the word, at `sw`: after a wake it is done (`sd`; the event
-is set);
+of up to `w ≥ 1` waiters (or all) at the word, at `sw`: after a wake of `j` waiters, within the
+request (`j ≤ c` for `w = some c`), it is done (`sd`; the event is set);
 after a spurious `EINTR` (macOS; nobody woken) it is still at `sw` (std wakes again). -/
 theorem wp_osWake (hE : L.Fits (E.prim L) P U ok) {w : Option Nat}
     (hw : ∀ k, w = some k → 1 ≤ k) {spurious : Bool} (hg : E.ph g = .sw)
     (hgo : L.ph g = .out ∨ L.ph g = .gone)
     (hi : P.inv (upd G t g) m) {Q : Option Nat → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ r G₁ m', m'.current = t →
-      ((∃ j, r = some j) ∧ E.IsSet m' ∧ P.inv (upd G₁ t (E.set g .sd)) m' ∨
+      ((∃ j, r = some j ∧ ∀ c, w = some c → j ≤ c) ∧ E.IsSet m' ∧
+        P.inv (upd G₁ t (E.set g .sd)) m' ∨
        spurious = true ∧ r = none ∧ P.inv (upd G₁ t g) m') → Q r G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (Os.futexWake E.W.ptr false w spurious : ConcM Tgt (Option Nat)) Q G m n :=
@@ -2060,7 +2144,7 @@ theorem wp_osWake (hE : L.Fits (E.prim L) P U ok) {w : Option Nat}
     ⟨fun cs m' hr hL => by
       obtain ⟨c, hc, hr'⟩ := Os.futexWake_pos (m := { m₁ with current := t }) hw hr
       obtain ⟨h1, h2, h3⟩ := hE.afterWake hg₁ hg hgo hc hU hwL hr' hL
-      exact h k hk _ G₁ m' h1 (.inl ⟨⟨_, rfl⟩, h2, h3⟩),
+      exact h k hk _ G₁ m' h1 (.inl ⟨⟨_, rfl, fun _ hc => Os.wakeSize_le_some hc _⟩, h2, h3⟩),
      fun hs hic => h k hk none G₁ _ rfl (.inr ⟨hs, rfl, hic⟩)⟩
 
 /-- The native event reconstruction shared by ordinary and cur-aware caller-part steps.
@@ -2184,6 +2268,21 @@ theorem wp_liftPartCurM (hE : L.Fits (E.prim L) P U ok) {α : Type} {x : MemM α
   exact WP.bind (wp_liftPartCur hE hgo hi hc htt hp (fun a m' r' hr hq hc' hh hi' =>
     WP.pure' (h a m' r' hr hq hc' hh hi')) hret)
 
+/-- A thread's own part at another place of the event's code is its part (the place is no part:
+`Fits.lpart`), for an operation's post that returns the caller's exact part
+(`EventImpl.set_wp_resource`). -/
+theorem setPart_set_self (hE : L.Fits (E.prim L) P U ok) (g : γ) (p : EPh) :
+    L.setPart (E.set g p) (L.part g) = E.set g p := by
+  have hpart : L.part g = L.part (E.set g p) := (hE.lpart g p).symm
+  rw [hpart, L.setPart_self]
+
+/-- **A gone setter's hypothesis** (premise THR-12, `EventImpl.set_wp_resource`): if the setter
+`t` (`g`) is `gone` for the lock, it is not joined in any state of the protocol where it is at a
+place of the event's code. -/
+abbrev GoneUnjoined {Tgt : Type} (L : FLock γ) (E : FEvent γ) (P : Proto Tgt γ) (t : ThreadId)
+    (g : γ) : Prop :=
+  L.ph g = .gone → ∀ G₁ m₁ q, G₁ t = E.set g q → P.inv G₁ m₁ → joinedB m₁ t = false
+
 end FEvent
 
 /-- **An event implementation** in generated code: its `wait` and `set`, with the rules that a
@@ -2201,21 +2300,29 @@ and counts no turns.
    (`FEvent.Synced`: it read an `is_set` write with acquire), so what happened before the set
    happened before the waiter's next step: a set that writes orders memory, not only control.
 - `set_wp`: a thread out of the event's code, with a ghost value that may set (`FEvent.sx`), that
-   sets it returns with the event set, done (`sd`), and its exact caller part, whatever that part
-   holds. Its steps are the event's (`FEvent.prim`, `FEvent.Next`): at most one write, a release
+   sets it returns with the event set, done (`sd`), and its exact caller part
+   (`set_pre`/`set_post`). Its steps are the event's (`FEvent.prim`, `FEvent.Next`): at most one write, a release
    `is_set` from `out`, so a client that tracks a clock below the setter's sees it in that write
    (the write's `clock`, below its release clock: `Inv.rel`) and, with `Inv.synced_first`, below
    the waiter's after its `wait`. A set that finds the event set already (0.15.2's peek,
    `Fits.doneSet`) writes nothing: a client with several setters shows which write is the first.
    To set or wait again, the client moves the thread from `sd` back to `out` by its own ghost
    step (`Inv.toOut`), which puts it in the word's live set again (`FEvent.Live`). The setter is out of the lock's code, or it left the lock for
-   good (`gone`: a task after its last access to the lock's resource, a detached thread). `set`
-   ticks in no implementation (`Io.Event` and `Thread.ResetEvent`: a store and a futex wake), so
-   the contract demands no caller resource, as `MutexImpl.unlock_wp`.
+   good (`gone`: a task after its last access to the lock's resource, a detached thread). Its
+   caller part needs a positive unmetered fragment: an implementation's wake may tick (std's
+   translated macOS `Thread.Futex.DarwinImpl.wake` under `Thread.ResetEvent.set` is a loop that
+   repeats `__ulock_wake` on `EINTR`; maintainer decision 2026-11-24, audit S6 finding 4, option
+   (a)). Every implementation admits such a part and returns it exactly (`set_unmetered_pre`,
+   `set_unmetered_post`), as `CondImpl.signal`. A setter that is `gone` for the lock still owns
+   its part until it is joined, and pays there (`FLock.Fits.wp_tick_exactUnjoined`): for such a
+   setter the client shows that it is not joined in any state where it is at a place of the
+   event's code (premise THR-12, docs/premises.md; maintainer decision 2026-11-25, option (ii')).
+   The scheduler cannot supply it: `Thread.detach` marks a running thread joined.
 
-`wait_wp_resource` states caller parts the same way as the mutex and condition (`LockRules`,
-"Caller parts of composite operations"). Its post is about the actual caller part, not an
-assertion implicitly closed under adding or removing resources. -/
+`wait_wp_resource` and `set_wp_resource` state caller parts the same way as the mutex and
+condition (`LockRules`, "Caller parts of composite operations"); `EventImpl.wait_wp` (a Plain
+caller) and `EventImpl.set_wp` (a positive unmetered fragment) are derived. The posts are about
+the actual caller part, not an assertion implicitly closed under adding or removing resources. -/
 structure EventImpl (Tgt : Type) where
   wait : Ptr → Io → ConcM Tgt Unit
   set : Ptr → Io → ConcM Tgt Unit
@@ -2223,6 +2330,14 @@ structure EventImpl (Tgt : Type) where
   wait_post : ThreadId → Res → FAssn
   wait_plain_pre : ∀ (t : ThreadId) (r : Res), r.Plain → wait_pre t r
   wait_plain_post : ∀ (t : ThreadId) (r r' : Res), r.Plain → wait_post t r r' → r' = r
+  set_pre : ThreadId → FAssn
+  set_post : ThreadId → Res → FAssn
+  /-- A caller part with a positive unmetered fragment admits `set` (the minimal resource of an
+  emitted wake loop that ticks). -/
+  set_unmetered_pre : ∀ (t : ThreadId) (r : Res), 0 < r.gh.ac.frag .unmetered → set_pre t r
+  /-- `set` returns such a caller part exactly. -/
+  set_unmetered_post : ∀ (t : ThreadId) (r r' : Res), 0 < r.gh.ac.frag .unmetered →
+    set_post t r r' → r' = r
   wait_wp_resource : ∀ {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, L.Fits (E.prim L) P U ok →
     P.cost = none → ∀ {p : Ptr}, p = E.W.ptr → ∀ (t : ThreadId) (g : γ), E.ph g = .out →
@@ -2236,15 +2351,34 @@ structure EventImpl (Tgt : Type) where
     P.WP t (wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
       E.Synced t m' ∧ ∃ r', wait_post t (L.part g) r' ∧ P.inv (upd G' t (L.setPart g r')) m')
       G m d
-  set_wp : ∀ {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
+  set_wp_resource : ∀ {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, L.Fits (E.prim L) P U ok →
     P.cost = none → ∀ {p : Ptr}, p = E.W.ptr → ∀ (t : ThreadId) (g : γ), E.ph g = .out →
-    (L.ph g = .out ∨ L.ph g = .gone) → E.sx g → ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat),
-    P.inv (upd G t g) m →
+    (L.ph g = .out ∨ L.ph g = .gone) → E.sx g → E.GoneUnjoined L P t g →
+    ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat),
+    set_pre t (L.part g) → P.inv (upd G t g) m →
     P.WP t (set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
-      P.inv (upd G' t (E.set g .sd)) m') G m d
+      ∃ r', set_post t (L.part g) r' ∧ P.inv (upd G' t (L.setPart (E.set g .sd) r')) m') G m d
 
 namespace EventImpl
+
+/-- The exact-part set rule for a caller part with a positive unmetered fragment: the
+implementation returns that part exactly (`set_unmetered_post`). -/
+theorem set_wp (I : EventImpl Tgt) {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+    (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = E.W.ptr)
+    (t : ThreadId) (g : γ) (hg : E.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .gone)
+    (hsx : E.sx g) (hjoin : E.GoneUnjoined L P t g) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hi : P.inv (upd G t g) m) :
+    P.WP t (I.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
+      P.inv (upd G' t (E.set g .sd)) m') G m d := by
+  refine WP.mono ?_ (I.set_wp_resource hE hcost hp t g hg hgo hsx hjoin io G m d
+    (I.set_unmetered_pre t (L.part g) hu) hi)
+  rintro _ G' m' d' ⟨hd, hc, hset, r', hr, hi'⟩
+  have he := I.set_unmetered_post t (L.part g) r' hu hr
+  subst r'
+  rw [FEvent.setPart_set_self hE] at hi'
+  exact ⟨hd, hc, hset, hi'⟩
 
 /-- The exact-part wait rule for a concrete Plain caller, derived from the implementation's
 actual endpoint entailments. Its intermediate deadline/stack resources remain genuine. -/

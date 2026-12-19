@@ -6,6 +6,8 @@ import ZigLean.Sep.Full.Parts
 import ZigLean.Sep.Full.AutoReport
 import ZigLean.Sep.Full.Struct
 import ZigLean.PackedLayout
+import ZigLean.EndianLemmas
+import ZigLean.TagTree
 import Lean.Elab.PreDefinition.PartialFixpoint.Eqns
 
 /-!
@@ -38,7 +40,8 @@ walking the generated program `c` (`docs/proof-automation.md`); a thread's run i
   left to the caller.
 * **Branches**: an `if` whose condition (or its negation) is proved takes one side; otherwise
   both are walked with the condition as a fact. A `match`/`Option.elim` on a variable is split by
-  cases. A `throw` must be unreachable: the context is refuted, else the goal is left.
+  cases. A `throw` must be unreachable: the context is refuted, else the goal is left. A branch
+  where the walk would stop is closed too when the context is refuted.
 * **Returns** `pure v`: the goal becomes the frame-preserving update `EUpd P (Q v)`, which
   `fsym` closes when `Q v` is the precondition up to its existentials (found by unification),
   its facts (by the arithmetic solver), `Junk` (which absorbs `up` atoms) and AC of `⋆`;
@@ -466,11 +469,19 @@ def mkT (B : Bk) (α P c Q : Expr) : Expr :=
   mkAppN (mkConst (if B.conc then ``CTriple else if B.thr then ``TLogic.T else ``FLogic.T))
     #[B.L, α, P, c, Q]
 
-/-- The kind of a rule's conclusion: a total (`FTotalTriple`) or partial (`FTriple`) triple of a
-`MemM` command, a thread's (`FTTotalTriple`, `FTTriple`), or a `CTriple` of a concurrent one;
+/-- `whnfR` can expose the kernel projection `L.1` in place of `FLogic.T L`. -/
+private def ruleLogic? (concl : Expr) : Option Expr := do
+  if concl.isAppOfArity ``FLogic.T 5 then return concl.getArg! 0
+  let .proj ``FLogic 0 logic := concl.getAppFn | none
+  guard (concl.getAppNumArgs == 4)
+  return logic
+
+/-- The kind of a rule's conclusion: a total (`FTotalTriple`) or partial (`FTriple`) triple,
+a rule in a given `FLogic`, a thread's (`FTTotalTriple`, `FTTriple`), or a concurrent `CTriple`;
 `(kind, command)`. -/
 def ruleConcl? (concl : Expr) : Option (Name × Expr) :=
   if concl.isAppOfArity ``CTriple 5 then some (``CTriple, concl.getArg! 3)
+  else if (ruleLogic? concl).isSome then some (``FLogic.T, concl.appFn!.appArg!)
   else
     [``FTotalTriple, ``FTriple, ``FTTotalTriple, ``FTTriple].findSome? fun k =>
       if concl.isAppOfArity k 4 then some (k, concl.getArg! 2) else none
@@ -523,11 +534,48 @@ def unfoldReducible? (e : Expr) : MetaM (Option Expr) := do
   unless ← isReducible c do return none
   return (← withReducible (unfoldDefinition? e)).map (·.headBeta)
 
+/-- A value type, whose ground values `unifyKeyed` compares by evaluation: `BitVec`, `Nat`,
+`Int`, an enumeration (`Bool`, a generated exhaustive enum), or a structure whose fields are
+values or proofs (a generated non-exhaustive enum `⟨bits⟩`, a packed or plain struct of values),
+not through itself (`seen`). Never a command, a function, an assertion or a container. -/
+partial def isValueType (ty : Expr) (seen : List Name := []) : MetaM Bool := do
+  let ty ← whnfR ty
+  if ty.isAppOfArity ``BitVec 1 || ty.isConstOf ``Nat || ty.isConstOf ``Int then return true
+  let .const n us := ty.getAppFn | return false
+  if ← isEnumType n then return true
+  let env ← getEnv
+  unless isStructure env n && !seen.contains n do return false
+  let ctor := getStructureCtor env n
+  let fieldsTy ← instantiateForall (ctor.toConstantVal.instantiateTypeLevelParams us) ty.getAppArgs
+  forallTelescopeReducing fieldsTy fun fields _ => fields.allM fun f => do
+    let t ← inferType f
+    return (← isProp t) || (← isValueType t (n :: seen))
+
+/-- `isDefEq a b` for a rule's term `a` that is not a bare unknown: `isDefEq` unfolds both sides,
+and its structure eta can assign an unknown a value of another type, which only the kernel
+rejects at the end of the walk (`fun x => x.elem 1 ?i` with `?i : BitVec 64` against
+`fun x => x.elemOf 1 (4 : BitVec 32)` sets `?i := { toFin := ⟨4 % 2 ^ 32, _⟩ }`, a `Fin (2 ^ 32)`
+in a `BitVec 64`; ledger unify-binder-ill-typed). So the rule's term with its assignments is
+type-checked (`Meta.isTypeCorrect`, at every transparency, as the kernel), and so is the goal's
+term when it had unknowns of its own; an ill-typed one fails the unification (its assignments
+undone): the next rule is tried. -/
+def isDefEqChecked (a b : Expr) : MetaM Bool :=
+  commitWhen do
+    let goalUnknowns := (← instantiateMVars b).hasExprMVar
+    unless ← isDefEq a b do return false
+    withTransparency .all do
+      unless ← isTypeCorrect (← instantiateMVars a) do return false
+      if goalUnknowns then isTypeCorrect (← instantiateMVars b) else pure true
+
 /-- Unify when the heads agree. Applications of one constant are unified argument by argument
 (without unfolding the constant when the arguments differ: `load (BitVec 64) …` against
 `load Ptr …` fails without unfolding `load`). Ground terms whose heads differ are unfolded when
 the heads are reducible (a rule stated at `StateT σ MemM` matches the generated `MM σ`, ledger
-#4). -/
+#4), and ground values of a value type (`isValueType`) are compared by evaluation (a generated
+enum literal `mem_Alignment.«1»` against the `{ bits := 0#6 }` that Zig 0.14.1's run-time
+`Alignment.fromByteUnits(1)` gives, ledger `enum-literal-unify`). Otherwise `isDefEq`, its
+assignments type-checked unless `a` is a bare unknown (whose assignment `isDefEq` type-checks
+itself; `isDefEqChecked`). -/
 partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
   let ka := headKey a
   let kb := headKey b
@@ -541,10 +589,7 @@ partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
     if let some a' ← unfoldReducible? a then return ← unifyKeyed a' b anyGround
     if let some b' ← unfoldReducible? b then return ← unifyKeyed a b' anyGround
     -- (a `WP` rule's command is a sync op of values of any type: a lock's states `S.unl`)
-    unless anyGround do
-      let ty ← whnfR (← inferType a)
-      unless ty.isAppOfArity ``BitVec 1 || ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isConstOf ``Bool do
-        return false
+    unless anyGround || (← isValueType (← inferType a)) do return false
     return ← isDefEq a b
   let a := a.consumeMData
   let b := b.consumeMData
@@ -555,7 +600,7 @@ partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
         for (x, y) in a.getAppArgs.zip b.getAppArgs do
           unless ← unifyKeyed x y anyGround do return false
         return true
-  isDefEq a b
+  if a.isMVar then isDefEq a b else isDefEqChecked a b
 
 /-- Unify atoms when the heads agree, without unfolding values. -/
 def unifyAtom (a b : Expr) : MetaM Bool := do
@@ -566,13 +611,36 @@ def unifyAtom (a b : Expr) : MetaM Bool := do
 
 /-! ## Solvers -/
 
-/-- Run a tactic on a goal; `true` if it closed the goal (else the state is restored). -/
+/-- Run a tactic on a goal; `true` if it closed the goal (else the state is restored). Without
+error recovery: a failing step is a failure, never a goal closed by `sorry` with a logged error. -/
 def closeWith (g : MVarId) (tac : Syntax) : TacticM Bool := do
   let s ← saveState
   try
-    let gs ← evalTacticAt tac g
+    let gs ← withoutRecover <| evalTacticAt tac g
     if gs.isEmpty then return true
     s.restore; return false
+  catch _ => s.restore; return false
+
+/-- The unreachable-case check of the `WP` walk: `contradiction` with every hypothesis read up to
+reducible unfolding (a hypothesis `False` or of another empty type, `p` and `¬p`, `a ≠ a`, an
+equation of two constructors, a closed fact that `decide` refutes). Lean's `contradiction`
+reduces each hypothesis and each side of an equation with default transparency, which evaluates
+a fact of decoded bytes of a symbolic memory (ledger wp-contradiction-whnf). -/
+def refute (g : MVarId) : MetaM Bool := g.withContext do
+  let s ← saveState
+  try
+    if ← withReducible (g.contradictionCore { emptyType := false }) then return true
+    -- (an empty type: `False`, `Empty`, as `whnfR` shows it; Lean's check reduces every
+    -- hypothesis with `whnfD` and splits an indexed family, `Eq` of a decode among them)
+    for d in ← getLCtx do
+      if d.isImplementationDetail then continue
+      let .const c _ := (← whnfR (← instantiateMVars d.type)).getAppFn | continue
+      let some (.inductInfo info) := (← getEnv).find? c | continue
+      unless info.ctors.isEmpty && info.numIndices == 0 do continue
+      -- (no constructor: no case)
+      discard <| g.cases d.fvarId
+      return true
+    return false
   catch _ => s.restore; return false
 
 /-- `e` is `2 ^ x` (natural numbers, `x` not a literal). -/
@@ -596,6 +664,21 @@ where
     | .letE _ t v b _ => go b (go v (go t acc))
     | .mdata _ b | .proj _ _ b => go b acc
     | _ => acc
+
+/-- The remainders `z % m` of natural numbers in `e` by a divisor `m` that is neither a literal
+(which `omega` reads) nor a symbolic power of two (`powTerms`); not under a binder whose variable
+they name (`∀ i, … (h + i) % c …`: no fact about them is a term of the context). Added to `acc`,
+each once. -/
+partial def symMods (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
+  let acc := if e.isAppOfArity ``HMod.hMod 6 && (e.getArg! 0).isConstOf ``Nat &&
+      (e.getArg! 1).isConstOf ``Nat && e.appArg!.nat?.isNone && !isSymPow e.appArg! &&
+      !e.hasLooseBVars && !acc.contains e then acc.push e else acc
+  match e with
+  | .app f a => symMods a (symMods f acc)
+  | .lam _ t b _ | .forallE _ t b _ => symMods b (symMods t acc)
+  | .letE _ t v b _ => symMods b (symMods v (symMods t acc))
+  | .mdata _ b | .proj _ _ b => symMods b acc
+  | _ => acc
 
 /-- The hypotheses (propositions) of the context. -/
 def propHyps : MetaM (Array LocalDecl) := do
@@ -682,6 +765,12 @@ structure RunCaches where
   /-- The failed demands of the current step (unknowns abstracted): an original failed atom,
   or requested known atoms separated from that intact target on the right (`viewDemand`). -/
   wanted : IO.Ref (Array AbstractMVarsResult)
+  /-- The conditions of the current step that a plan of a rule's precondition met undecided in
+  an assertion-level `if` (the rule's `relBytes … n len …`, or the state's) while it had a frame
+  to infer (`noteSplit`): one frame cannot serve both cases, so the planner's own split fails;
+  when no rule applies, the walk splits the goal on such a condition (`walkCore`), as on a rule's
+  undecided side condition. -/
+  splits : IO.Ref (Array Expr)
   /-- The atoms the innermost plan of a rule's precondition missed, each occurrence (`wanted`
   keeps each once per step; `none` outside a plan, `withPlanNotes`), and the rules of the
   current step whose precondition had no plan, for a report (P09-E3; collected only while a
@@ -694,6 +783,8 @@ structure RunCaches where
   reverted a variable it takes, the unknown it is assigned through, `?Q' true v`). No other
   unknown is noted at a return (`exitPosts`). -/
   inferPosts : IO.Ref (Array MVarId)
+  /-- Nested existential witnesses shared with an enclosing WP obligation. -/
+  wpWitnesses : IO.Ref (Std.HashSet MVarId)
   /-- Returns into an unknown exit post (`noteExit`): joined into the unknown when its walk ends
   (`finishExits`). -/
   exits : IO.Ref (Array ExitNote)
@@ -759,8 +850,9 @@ def RunCaches.new : IO RunCaches :=
            rules := ← IO.mkRef none, fold := ← IO.mkRef none, factLemmas := ← IO.mkRef none,
            detFail := ← IO.mkRef {}, boolCtx := ← IO.mkRef none, fields := ← IO.mkRef {},
            layouts := ← IO.mkRef {}, lawful := ← IO.mkRef {},
-           wanted := ← IO.mkRef #[], planNotes := ← IO.mkRef none, plans := ← IO.mkRef #[],
-           inferPosts := ← IO.mkRef #[], exits := ← IO.mkRef #[], viewProg := ← IO.mkRef none,
+           wanted := ← IO.mkRef #[], splits := ← IO.mkRef #[], planNotes := ← IO.mkRef none, plans := ← IO.mkRef #[],
+           inferPosts := ← IO.mkRef #[], wpWitnesses := ← IO.mkRef {},
+           exits := ← IO.mkRef #[], viewProg := ← IO.mkRef none,
            recBoundary := ← IO.mkRef none, userCtx := ← IO.mkRef {},
            wpProg := ← IO.mkRef none, wpHyp := ← IO.mkRef none, substs := ← IO.mkRef {},
            branchSubsts := ← IO.mkRef {},
@@ -788,6 +880,28 @@ def RunCaches.saveArith (c : RunCaches) (on := true) : IO (IO Unit) := do
     c.facts.set facts
     c.probe.set probe
     c.detFail.set detFail
+
+/-- Restore, with the arithmetic's (`saveArith`), the walk's records that a failed attempt at a
+step may have added: the substitutions (`substs`, `branchSubsts`), the unknown posts and exits
+noted (`inferPosts`, `exits`, whose unknowns the restored state no longer has) and the forward
+pairs tried (`fwdTried`). A rule that failed is then tried again, or another one, as if the
+attempt had not run (`wpRule`). -/
+def RunCaches.saveWalk (c : RunCaches) : IO (IO Unit) := do
+  let arith ← c.saveArith
+  let substs ← c.substs.get
+  let branchSubsts ← c.branchSubsts.get
+  let inferPosts ← c.inferPosts.get
+  let wpWitnesses ← c.wpWitnesses.get
+  let exits ← c.exits.get
+  let fwdTried ← c.fwdTried.get
+  return do
+    arith
+    c.substs.set substs
+    c.branchSubsts.set branchSubsts
+    c.inferPosts.set inferPosts
+    c.wpWitnesses.set wpWitnesses
+    c.exits.set exits
+    c.fwdTried.set fwdTried
 
 /-- The caches of the runs in progress, by run id (the option `fsym.run` of a run). -/
 initialize fsymRuns : IO.Ref (Std.HashMap Nat RunCaches) ← IO.mkRef {}
@@ -940,7 +1054,7 @@ where
   let s ← saveState
   -- `omega` may exhaust the recursion depth on a false goal with many case splits: a failure
   tryCatchRuntimeEx (do
-    let prove : MetaM Expr := do
+    let prove (facts : Array Expr) : MetaM Expr := do
       let m ← mkFreshExprMVar ty
       let before := (← getLCtx).lastDecl.map (·.fvarId)
       if let some g ← m.mvarId!.falseOrByContra then
@@ -953,11 +1067,24 @@ where
             (fun c => { c with maxRecDepth := Nat.max c.maxRecDepth 20000 }) do
             Lean.Elab.Tactic.Omega.omega (neg ++ facts).toList g
       instantiateMVars m
+    -- The facts that are not locals enter `omega` as locals and their proofs are substituted
+    -- back (the term `omega` gives on the facts themselves): `omega`'s own term operations,
+    -- `mkLambdaFVars` at each case split and `instantiateMVars`, then walk the certificate only,
+    -- not the facts' proofs, which contain locals and earlier certificates
+    let proveAbs : MetaM Expr := do
+      let idx := (List.range facts.size).toArray.filter fun i => !facts[i]!.isFVar
+      if idx.isEmpty then return ← prove facts
+      let decls ← idx.mapM fun i => do
+        return (Name.mkSimple s!"fact{i}", ← instantiateMVars (← inferType facts[i]!))
+      withLocalDeclsDND decls fun hs => do
+        let mut fs := facts
+        for i in idx, h in hs do fs := fs.set! i h
+        return (← prove fs).replaceFVars hs (idx.map (facts[·]!))
     -- Without unknowns, one depth deeper: `omega`'s goals (the unshared certificate) and
     -- postponed constraints are dropped with the depth; a proof needing one is no proof
     let proveClosed : MetaM (Option Expr) := do
       let some pf ← withNewMCtxDepth do
-          let pf ← prove
+          let pf ← proveAbs
           return if (← getPostponed).isEmpty then some pf else none
         | return none
       let mctx ← getMCtx
@@ -967,7 +1094,7 @@ where
     let isClosed (t : Expr) : MetaM Bool := return !(← instantiateMVars t).hasMVar
     let closed ← isClosed ty <&&> facts.allM fun f => do isClosed (← inferType f)
     -- with unknowns, at the context's depth, where `omega` may assign them
-    let some pf ← if closed then proveClosed else some <$> prove | s.restore; return none
+    let some pf ← if closed then proveClosed else some <$> prove facts | s.restore; return none
     return some (← internTerms (← caches).omegaTerms pf))
     fun _ => do s.restore; return none
 
@@ -1217,7 +1344,9 @@ which `omega` treats as atoms: `0 < 2 ^ x`; `2 ^ x < 2 ^ c` from `x < c` (`c` a 
 `a &&& b` with `b = 2 ^ x - 1` (`a % 2 ^ x`) or, for a word `a` of width `w`,
 `b = 2 ^ w - 2 ^ x` (`a - a % 2 ^ x`), by `omega`; and for a remainder `z % 2 ^ x`: it is below
 `2 ^ x` and at most `z`, `z - z % 2 ^ x` is a multiple, and it is `z` (`z < 2 ^ x`) or `0`
-(`z = 2 ^ x`) where `omega` shows so. Returns the new facts. -/
+(`z = 2 ^ x`) where `omega` shows so; for a remainder `z % y` by another divisor that is not a
+literal (`symMods`): it is at most `z`, and below `y` where `omega` shows `0 < y`. Returns the new
+facts. -/
 def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array Expr) := do
   let mut srcs := #[tgt]
   for f in facts do srcs := srcs.push (← instantiateMVars (← inferType f))
@@ -1322,6 +1451,16 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
         return some (← mkAppM ``mod_eq_zero_of_eq #[h])
       return none
     if let some pf := r then out := out.push pf
+  -- remainders by other divisors (`x % y`, ledger #arith-rem-divisor-bound): at most `x`, and
+  -- below `y` where `omega` shows `0 < y` (within the probe's budget for the case facts: a
+  -- divisor that no fact bounds is the common case)
+  for m in srcs.foldl (fun acc e => symMods e acc) #[] do
+    let (z, M) := (m.appFn!.appArg!, m.appArg!)
+    out := out.push (← mkAppM ``Nat.mod_le #[z, M])
+    let base := facts ++ out
+    if let some h ← probe (mkApp2 (mkConst `fsym.modpos) M (toExpr cases)) base.size
+        (omegaFacts base (← mkAppM ``LT.lt #[mkNatLit 0, M]) cases (budget := true)) then
+      out := out.push (← mkAppM ``Nat.mod_lt #[z, h])
   return out
 
 /-- `t % M = c` from a fact `u % M = c` with `t = u` (by `omega`): `omega` treats a remainder by
@@ -1526,11 +1665,56 @@ def numAliases (e : Expr) : MetaM Expr :=
     let v ← whnfR x
     return if v.isConstOf ``Nat || v.isConstOf ``Int then .done v else .continue)
 
+/-- `c` a full application of a constructor of a type with several: that constructor. -/
+def caseCtorName? (env : Environment) (c : Expr) : Option Name := do
+  let .const n _ := c.getAppFn | none
+  let .ctorInfo ci ← env.find? n | none
+  let .inductInfo ii ← env.find? ci.induct | none
+  guard (ii.ctors.length ≥ 2 && c.getAppNumArgs == ci.numParams + ci.numFields)
+  return n
+
+/-- `ctorClash?` on one fact `pf : ty` (conjunctions looked into): its equations `t = c …` of a
+constructor, each against the first of its term in `seen`. -/
+partial def ctorClashFact (seen : IO.Ref (Std.HashMap Expr (Name × Expr))) (pf ty : Expr) :
+    MetaM (Option Expr) := do
+  let ty := ty.consumeMData
+  if ty.isAppOfArity ``And 2 then
+    if let some r ← ctorClashFact seen (mkProj ``And 0 pf) ty.appFn!.appArg! then return some r
+    return ← ctorClashFact seen (mkProj ``And 1 pf) ty.appArg!
+  let some (_, l, r) := ty.eq? | return none
+  let env ← getEnv
+  for flip in [false, true] do
+    let (t, c) := if flip then (r, l) else (l, r)
+    if let .const tn _ := t.getAppFn then
+      if env.isConstructor tn then continue
+    let some n := caseCtorName? env c | continue
+    let p ← if flip then mkEqSymm pf else pure pf
+    match (← seen.get).get? t with
+    | some (n', p') =>
+      if n' != n then
+        try return some (← mkNoConfusion (mkConst ``False) (← mkEqTrans (← mkEqSymm p') p))
+        catch _ => pure ()
+    | none => seen.modify (·.insert t (n, p))
+    return none
+  return none
+
+/-- Two facts that equate one term to different constructors of its type (`m b = some w` and,
+from a later outcome in normal form, `m b = none`): the context is contradictory, by
+`noConfusion` of the two constructors (ledger #ctor-term-two-ctors). The facts come with their
+types; the term is compared syntactically. -/
+def ctorClash? (facts : Array (Expr × Expr)) : MetaM (Option Expr) := do
+  let seen ← IO.mkRef ({} : Std.HashMap Expr (Name × Expr))
+  for (pf, ty) in facts do
+    if let some r ← ctorClashFact seen pf ty then return some r
+  return none
+
 /-- The facts of the current context: its hypotheses in normal form, each normalized with the
 facts before it (`none`: a hypothesis normalized to `False`, with its proof). -/
 def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
   let (ctx, procs) ← arithSimpCtx
   let mut facts : Array Expr := #[]
+  -- (the facts with their types, for `ctorClash?`)
+  let mut typed : Array (Expr × Expr) := #[]
   let lctx ← getLCtx
   -- a cached proof is reused only where its free variables are in scope (`cases` and `subst`
   -- reintroduce the hypotheses it may use)
@@ -1545,11 +1729,15 @@ def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
         | none => normHyp ctx procs facts d cases
       else normHyp ctx procs facts d cases
     match r with
-    | none => facts := facts.push d.toExpr
+    | none =>
+      facts := facts.push d.toExpr
+      typed := typed.push (d.toExpr, ← instantiateMVars d.type)
     | some (t, pf) =>
       if t.isFalse then return (facts, some pf)
-      unless t.isTrue do facts := facts.push pf
-  return (facts, none)
+      unless t.isTrue do
+        facts := facts.push pf
+        typed := typed.push (pf, t)
+  return (facts, ← ctorClash? typed)
 where normHyp (ctx : Simp.Context) (procs : Simp.SimprocsArray) (facts : Array Expr) (d : LocalDecl)
     (cases : Bool) :
     MetaM (Option (Expr × Expr)) := do
@@ -1595,7 +1783,8 @@ and masks (`extraFacts`), then `omega`; unless `quick`, also the congruence of r
 (`modCongr`); unless a probe (`quick` or `budget`), `omega` again with the relevant facts each
 normalized against all the facts (`renormFacts`) and the congruence of atoms (`atomCongr`). Without `cases`, no search through the
 case facts (`omegaFacts`); a probe (`quick` or `budget`) searches them within `probeCaseBudget`. -/
-def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false) : TacticM Bool :=
+def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
+    (speculative := false) : TacticM Bool :=
     g.withContext do
   if ← assumptionR g then return true
   let s ← saveState
@@ -1634,7 +1823,7 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false) : 
     -- (a target that normalizes to `False`, `8 ∣ 1`, is refuted: the case facts only for a
     -- refutation of the context that the target asks for, `False` itself)
     let cs := cases && (!r.expr.isFalse || tgt0.consumeMData.isFalse)
-    let ok ← omegaFacts all r.expr (cases := cs) (budget := quick || budget)
+    let ok ← omegaFacts all r.expr (cases := cs) (budget := quick || budget || speculative)
     trace[fsym.prof] "omegaT {((← IO.getNumHeartbeats) - h1) / 1000} {ok.isSome}"
     if let some pf := ok then close pf; return true
     unless quick do
@@ -1653,7 +1842,7 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false) : 
         trace[fsym.arith] "omega again {r.expr} from {← all'.mapM fun f => inferType f}"
         -- (the case facts as for the first `omega`; a refutation of the context, a target
         -- `False`, searches them within the probe's budget: this pass runs on every failed one)
-        if let some pf ← omegaFacts all' r.expr (cases := cs) (budget := r.expr.isFalse) then
+        if let some pf ← omegaFacts all' r.expr (cases := cs) (budget := r.expr.isFalse || speculative) then
           close pf; return true
     s.restore; return false
   catch ex =>
@@ -1754,7 +1943,8 @@ def matchCase? (g : MVarId) : MetaM (Option MVarId) := g.withContext do
 /-- The arithmetic solver; a conjunction (also behind a user definition) is split. Returns the
 goals it did not prove. `quick`: a probe (no congruence of remainders, no library facts, no
 hypotheses up to arithmetic); `cases` off: no search through the case facts (`omegaFacts`). -/
-partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (List MVarId) :=
+partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculative := false) :
+    TacticM (List MVarId) :=
     g.withContext do
   if ← g.isAssigned then return []
   -- a hypothesis as stated first (an update's `hv : FV.Facts ctx s` that the context has whole:
@@ -1774,7 +1964,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (
   if t'.isAppOfArity ``And 2 then
     let g ← applySimpResultToTarget g t u
     let [g1, g2] ← g.apply (mkConst ``And.intro) | return [g]
-    return (← arithGoals g1 quick cases) ++ (← arithGoals g2 quick cases)
+    return (← arithGoals g1 quick cases speculative) ++ (← arithGoals g2 quick cases speculative)
   -- an implication (`s.it = none → x0 = none`, a loop invariant's fact): its premise a fact for
   -- its conclusion (a premise the facts refute, `some p = none`, closes it); else the solver on
   -- the implication as stated
@@ -1782,7 +1972,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (
     if !body.hasLooseBVars && (← isProp dom) then
       let s ← saveState
       let (_, g') ← g.intro1
-      if (← arithGoals g' quick cases).isEmpty then return []
+      if (← arithGoals g' quick cases speculative).isEmpty then return []
       s.restore
   -- a user definition (`w.FirstFacts`): its unfolding, a `match` by the case a hypothesis selects,
   -- or a hypothesis of the unfolded form (`w.Cov` destructured earlier)
@@ -1791,7 +1981,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (
     let r ← u.mkEqTrans (← reduceProjsEq t')
     let t'' := r.expr
     let g' ← applySimpResultToTarget g t r
-    if let some g'' ← matchCase? g' then return ← arithGoals g'' quick cases
+    if let some g'' ← matchCase? g' then return ← arithGoals g'' quick cases speculative
     if ← assumptionR g' then return []
     -- an unfolding of library form (a result predicate `r = 1 ∨ r = 2 ∨ …`, a negation, an
     -- implication): the solver on it, as the arithmetic normalization does not unfold the user
@@ -1800,13 +1990,27 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (
       | .const c _ => isLibrary c
       | _ => pure t''.isArrow
     if libHead then
-      if (← arithGoals g' quick cases).isEmpty then return []
+      if (← arithGoals g' quick cases speculative).isEmpty then return []
     s.restore
   if !t.hasFVar && !t.hasMVar then
     if ← closeWith g (← `(tactic| decide)) then return []
     -- (a closed fact whose instance the elaborator's reduction does not evaluate, the size of a
-    -- structure's encoding `(Enc.encode v).size`: the kernel evaluates it)
-    if ← closeWith g (← `(tactic| decide +kernel)) then return []
+    -- structure's encoding `(Enc.encode v).size`: the kernel evaluates it, `decide +kernel`).
+    -- Over imported constants, the kernel makes `decide +kernel`'s check of `decide`'s proof
+    -- `of_decide_eq_true inst rfl` in the imports' environment (`importEnvFor?`,
+    -- `kernelDecides?`), and the goal takes the proof itself, which the kernel checks again with
+    -- the theorem: `decide +kernel`'s auxiliary lemma would wait for every earlier theorem of the
+    -- file, so that the file's theorems ran one after the other. A fact the kernel finds false
+    -- there is false for `decide +kernel` too.
+    let mut kernel := true
+    if let some pf ← observing? (mkDecideProof t) then
+      if let some env ← importEnvFor? pf then
+        match kernelDecides? env (mkApp2 (mkConst ``Decidable.decide) t pf.appFn!.appArg!) with
+        | some true => g.assign pf; return []
+        | some false => kernel := false
+        | none => pure ()
+    if kernel then
+      if ← closeWith g (← `(tactic| decide +kernel)) then return []
   if let some (ty, x, y) := t.eq? then
     -- an unknown ghost list that the equation fixes (a loop's parameter at its entry,
     -- `?xs = [].reverse ++ xs`): its value in the normal form of lists (`xs`)
@@ -1822,6 +2026,26 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (
         g.assign (← if flip then mkEqSymm pf else pure pf)
         return []
     if ← withReducible (isDefEq x y) then g.assign (← mkEqRefl x); return []
+    -- A Boolean test on a value known by a constructor equation in the caller's
+    -- context (e.g. `o.isSome = true` from `o = some p`). Rewrite only this
+    -- obligation, and only keep the rewrite when the test then computes.
+    if ty.isConstOf ``Bool && !t.hasExprMVar then
+      let test := if x.isConst then y else x
+      if test.isApp then
+        let env ← getEnv
+        for h in ← getLCtx do
+          if h.isImplementationDetail then continue
+          let some (_, l, r) := h.type.eq? | continue
+          let symm := r == test.appArg!
+          unless (symm || l == test.appArg!) &&
+              (caseCtorName? env (if symm then l else r)).isSome do continue
+          let s ← saveState
+          try
+            let res ← g.rewrite t h.toExpr symm
+            unless res.mvarIds.isEmpty do s.restore; continue
+            (← g.replaceTargetEq res.eNew res.eqProof).refl
+            return []
+          catch _ => s.restore
     -- an equation of values that are not numbers (pointers `p.elem 4 i`, structures): one
     -- function, its arguments equal up to arithmetic
     let ty ← whnfR ty
@@ -1829,27 +2053,28 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) : TacticM (
       let s ← saveState
       if let some e ← congrEq x y (cases := cases) then g.assign e; return []
       s.restore
-  -- `x ≤ x` (a carved region that starts where the state's does)
+  -- `x ≤ x` (a carved region that starts where the state's does; a share's fraction `q.val ≤ q.val`
+  -- of a rule stated for a part `q' ≤ q` of it): in any type with a reflexive order
   if t.isAppOfArity ``LE.le 4 then
-    let ty := t.getArg! 0
-    if ty.isConstOf ``Nat || ty.isConstOf ``Int then
-      if ← withReducible (isDefEq (t.getArg! 2) (t.getArg! 3)) then
-        g.assign (← mkAppM (if ty.isConstOf ``Nat then ``Nat.le_refl else ``Int.le_refl) #[t.getArg! 2])
+    if ← withReducible (isDefEq (t.getArg! 2) (t.getArg! 3)) then
+      if let some pf ← observing? (mkAppM ``Std.le_refl #[t.getArg! 2]) then
+        g.assign pf
         return []
-  if ← arithCore g quick cases then return []
+  if ← arithCore g quick cases (speculative := speculative) then return []
   unless quick do
     if ← closeWith g (← `(tactic| fsym_fact)) then return []
     if ← assumptionEq g cases then return []
   return [g]
 
-def arith (g : MVarId) (quick := false) (cases := true) : TacticM Bool := g.withContext do
+def arith (g : MVarId) (quick := false) (cases := true) (speculative := false) : TacticM Bool := g.withContext do
   -- cached per run: a proof where its free variables are in scope; a failure in the same
   -- context (the same last hypothesis)
   let t ← instantiateMVars (← g.getType)
   let lctx ← getLCtx
   let last := (lctx.lastDecl.map (·.fvarId.name)).getD .anonymous
   let posKey := mkApp (mkConst `fsym.arith) t
-  let negKey := mkApp4 (mkConst `fsym.arithNo) t (toExpr quick) (toExpr cases) (toExpr last)
+  let negKey := mkApp4 (mkConst (if speculative then `fsym.arithProbeNo else `fsym.arithNo))
+    t (toExpr quick) (toExpr cases) (toExpr last)
   let cacheable := !t.hasMVar
   if cacheable then
     match (← (← caches).probe.get).get? posKey with
@@ -1858,7 +2083,7 @@ def arith (g : MVarId) (quick := false) (cases := true) : TacticM Bool := g.with
     if ((← (← caches).probe.get).get? negKey).isSome then return false
   let s ← saveState
   let h0 ← IO.getNumHeartbeats
-  let ok := (← arithGoals g quick cases).isEmpty
+  let ok := (← arithGoals g quick cases speculative).isEmpty
   trace[fsym.prof] "arith {((← IO.getNumHeartbeats) - h0) / 1000} {ok} {quick}: {t}"
   if ok then
     if cacheable then
@@ -2127,14 +2352,14 @@ where
     return some out
 
 /-- Run tactics one after the other from the goal `g`, each on every goal the ones before left;
-`true` if they close it (else the state is restored). -/
+`true` if they close it (else the state is restored). Without error recovery, as `closeWith`. -/
 def closeSeq (g : MVarId) (tacs : Array Syntax) : TacticM Bool := do
   let s ← saveState
   try
     let mut gs := [g]
     for t in tacs do
       let mut gs' := []
-      for g' in gs do gs' := gs' ++ (← evalTacticAt t g')
+      for g' in gs do gs' := gs' ++ (← withoutRecover <| evalTacticAt t g')
       gs := gs'
     if gs.isEmpty then return true
     s.restore; return false
@@ -2423,8 +2648,48 @@ where go : TacticM (Option (Expr × Array (Nat × Nat × Nat × Option Nat))) :=
   if L.hasExprMVar || L.hasFVar then return none
   return some (L, pcs)
 
-/-- An instance of `ty = LawfulEnc U inst`: synthesized, or for a struct (`inst` its `Enc`) from
-its layout (`lawfulEncOf?` above); cached per run. -/
+/-- The `LawfulEnc` of an exhaustive enum `U` (an inductive of constructors without fields, as
+the translator emits one) at its encoding `inst`, by `LawfulEnc.ofTag`: the tag's encoding and
+the tag function are read off `inst`'s `encode v := tagEnc.encode (toBits v)`, the decoding's
+continuation by `rfl`, each value's tag by cases, and the tag's law is an instance (every width
+with padding bits zero, `lawfulEnc_bitVec`; extended without a cap, `intEncExt_lawfulEnc`) or, at
+a byte order or alignment cap, `intEncOf_lawful` or `intEncExt_lawful`. A non-exhaustive enum (a
+structure of its bits) gets none, and so does an enum whose decoding does not read the tag as its
+encoding writes it or does not name each value's own tag. -/
+def enumLawfulEnc? (U inst : Expr) : TacticM (Option Expr) := do
+  let .const tn _ := (← whnfR U).getAppFn | return none
+  unless ← isEnumType tn do return none
+  let some (tagEnc, toBits) ← withLocalDeclD `v U fun v => do
+      let some e ← unfoldProjInst? (mkApp3 (mkConst ``Zig.Enc.encode) U inst v) | return none
+      let e := e.headBeta.consumeMData
+      unless e.isAppOfArity ``Zig.Enc.encode 3 && !(e.getArg! 1).containsFVar v.fvarId! do
+        return none
+      return some (e.getArg! 1, ← mkLambdaFVars #[v] (e.getArg! 2))
+    | return none
+  let s ← saveState
+  let fn ← mkAppOptM ``Zig.LawfulEnc.ofTag #[U, none, tagEnc]
+  let (ms, _, _) ← forallMetaTelescope (← inferType fn)
+  let #[htag, i, tb, _, hsize, henc, hdec, hk] := ms | return none
+  let ok ← isDefEq i inst <&&> isDefEq tb toBits <&&>
+    closeWith hdec.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
+    closeWith henc.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
+    closeWith hsize.mvarId! (← `(tactic| exact rfl)) <&&>
+    closeWith htag.mvarId! (← `(tactic| first
+      | exact inferInstance
+      | exact Zig.intEncOf_lawful _ _ _
+      | exact Zig.intEncExt_lawful _ _ _ _)) <&&>
+    -- (last: each value's `rfl` is a lookup in the tag tree of `ofInt?`, logarithmic in the
+    -- number of values)
+    closeWith hk.mvarId! (← `(tactic| (intro v; cases v <;> rfl)))
+  let pf ← instantiateMVars (mkAppN fn ms)
+  unless ok && !pf.hasExprMVar do
+    trace[fsym] "LawfulEnc of the enum {U}: its encoding is not a lawful tag's naming each value"
+    s.restore; return none
+  return some pf
+
+/-- An instance of `ty = LawfulEnc U inst`: synthesized, for an exhaustive enum from its tag
+(`enumLawfulEnc?`), or for a struct (`inst` its `Enc`) from its layout (`lawfulEncOf?` above);
+cached per run. -/
 partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) := do
   let ty ← instantiateMVars ty
   if let some i ← trySynth? ty then return some i
@@ -2433,7 +2698,10 @@ partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) :
   if fuel == 0 then outOfFuel; return none
   cachedSearch (·.lawful) ty do
     let s ← saveState
-    try go (ty.getArg! 0) catch ex => do
+    try
+      if let some i ← enumLawfulEnc? (ty.getArg! 0) (ty.getArg! 1) then return some i
+      go (ty.getArg! 0)
+    catch ex => do
       trace[fsym] "LawfulEnc of {ty.getArg! 0}: {ex.toMessageData}"; s.restore; pure none
 where go (U : Expr) : TacticM (Option Expr) := do
   let some (L, pcs) ← structLayoutOf? U | return none
@@ -2498,21 +2766,39 @@ derives it for the types the translator generates, from their `Packed` instances
 enum by its tags (`EnumTags`: the instance reads the bits through the enum's `ofInt?`), a packed
 struct by its layout (`PackedLayout`: each field `Packed.get` of the bits at its offset in the
 instance's `ofBits`) with lawful fields, again derived, and a type whose bits are its value (a
-non-exhaustive enum) by definition. Any other type (a packed union, an array) gets none.
-`packedRoundTrip` rewrites `Packed.toBits (Packed.ofBits b)` to `b` in the arithmetic normal
-form, before the instance is unfolded into the fields' shifted bits that `omega` cannot read. -/
+non-exhaustive enum) by definition. Each direction of the law is derived on its own
+(`LawfulPackedBits`, `LawfulPackedVal`; `LawfulPacked` is both): a packed union has the bits
+direction only (`PackedU.bitsOf_intBytes`), a struct has each direction all its fields have
+(`PackedLayout.lawfulBits`/`lawfulVal`), and an array or vector has each direction its lanes have
+(the generic instances, over the lane's law derived first). Any other type gets none.
+`packedRoundTrip` (bits direction) rewrites `Packed.toBits (Packed.ofBits b)` to `b` in the
+arithmetic normal form, before the instance is unfolded into the fields' shifted bits that
+`omega` cannot read; `packedValRoundTrip`/`packedValidToBits` use the value direction. -/
 
 /-- Run `x` in `MetaM` (a simproc of the arithmetic normal form), without error recovery. -/
 def runTacticM {α : Type} (x : TacticM α) : MetaM α :=
   (x { elaborator := .anonymous, recover := false } |>.run' { goals := [] }).run'
 
+/-- `ty` is the law of a packed type or one of its two directions, `C T n inst`
+(`lawfulPackedOf?`). -/
+def isPackedLaw (ty : Expr) : Bool :=
+  ty.getAppNumArgs == 3 &&
+    #[``LawfulPacked, ``LawfulPackedBits, ``LawfulPackedVal].contains ty.getAppFn.constName
+
+/-- The operands of `x₀ ||| x₁ ||| …` (`|||` associates to the left). -/
+partial def orOperands (e : Expr) : Array Expr :=
+  match_expr e with
+  | HOr.hOr _ _ _ _ a b => (orOperands a).push b
+  | _ => #[e]
+
 -- the steps name their hypotheses across tactics
 set_option hygiene false in
-/-- An instance of `ty = LawfulPacked T n inst`: synthesized, or derived from `T`'s `Packed`
-instance (above); cached per run. -/
+/-- An instance of `ty = C T n inst`, `C` the law (`LawfulPacked`) or one of its directions
+(`LawfulPackedBits`, `LawfulPackedVal`): synthesized, or derived from `T`'s `Packed` instance
+(above); cached per run. -/
 partial def lawfulPackedOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) := do
   let ty ← instantiateMVars ty
-  unless ty.isAppOfArity ``LawfulPacked 3 do return none
+  unless isPackedLaw ty do return none
   -- (an instance in the context first: a generic client's `[LawfulPacked T n]` of a local `T`)
   if let some i ← trySynth? ty then return some i
   if ty.hasExprMVar || ty.hasFVar then return none
@@ -2522,11 +2808,19 @@ partial def lawfulPackedOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr
     -- (no error recovery: a step that does not elaborate fails, logging nothing)
     let r ← withReader ({ · with recover := false }) do
       try
-        match ← enum? with
-        | some e => pure (some e)
-        | none => match ← struct? with
-          | some e => pure (some e)
-          | none => byDefn?
+        if cls == ``LawfulPacked then
+          if let some e ← enum? then pure (some e)
+          else if let some e ← lanes? then pure (some e)
+          else if let some e ← struct? then pure (some e)
+          else byDefn?
+        -- a direction: of the law where the type has both (one derivation, cached, for both
+        -- directions), else on its own (a packed union's bits, a struct of such fields)
+        else if let some e ← lawfulPackedOf? (mkApp3 (mkConst ``LawfulPacked) T n inst) fuel then
+          pure <| some (mkAppN (mkConst (if cls == ``LawfulPackedBits then ``LawfulPacked.bits
+            else ``LawfulPacked.val)) #[T, n, inst, e])
+        else if let some e ← lanes? then pure (some e)
+        else if let some e ← struct? then pure (some e)
+        else union?
       catch ex => do
         trace[fsym] "LawfulPacked of {ty.getArg! 0}: {ex.toMessageData}"; pure none
     -- (closed: it is cached for the whole run)
@@ -2538,10 +2832,43 @@ partial def lawfulPackedOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr
     if r.isNone then s.restore
     return r
 where
+  cls := ty.getAppFn.constName
   T := ty.getArg! 0
   n := ty.getArg! 1
   inst := ty.getArg! 2
   bits := mkApp (mkConst ``BitVec) n
+  /-- A packed union (its bytes): the bits direction, `ofBits` writing the bits as the integer's
+  bytes and `toBits` reading them back (`PackedU.bitsOf_intBytes`). -/
+  union? : TacticM (Option Expr) := do
+    unless cls == ``LawfulPackedBits do return none
+    let g ← mkFreshExprSyntheticOpaqueMVar ty
+    unless ← closeWith g.mvarId!
+        (← `(tactic| exact ⟨fun b _ => Zig.PackedU.bitsOf_intBytes b (by decide)⟩)) do
+      return none
+    return some g
+  /-- An array or vector of lanes (`Vector α k`, `Vec α k`): the generic instance of the
+  direction, over the lane's law of it, derived first (an enum's or a struct's is no instance). -/
+  lanes? : TacticM (Option Expr) := do
+    let T' ← whnfR T
+    unless T'.isAppOfArity ``Vector 2 || T'.isAppOfArity ``Zig.Vec 2 do return none
+    let α := T'.getArg! 0
+    let w ← mkFreshExprMVar (mkConst ``Nat)
+    let some iα ← trySynth? (mkApp2 (mkConst ``Packed) α w) | return none
+    let some hα ← lawfulPackedOf? (mkApp3 (mkConst cls) α (← instantiateMVars w) iα) (fuel - 1)
+      | return none
+    -- (the lane's law a local instance)
+    withLocalDeclD `h (← inferType hα) fun h => do
+      let some i ← trySynth? ty | return none
+      return some ((← mkLambdaFVars #[h] i).beta #[hα])
+  /-- A fact of every value of a field's type `U` (its bits' validity, its determined bits): by
+  definition, or an array's (`lanes`) or a vector's (`vec`) from its lanes', in any depth. -/
+  laneFact (lanes vec : Name) (U : Expr) : TacticM Term := do
+    let U ← whnfR U
+    let of (l : Name) : TacticM Term := do
+      `($(mkIdent l) (fun _ => $(← laneFact lanes vec (U.getArg! 0))) _)
+    if U.isAppOfArity ``Vector 2 then of lanes
+    else if U.isAppOfArity ``Zig.Vec 2 then of vec
+    else `(rfl)
   goal (m : Expr) : MetaM MVarId := do
     m.mvarId!.replaceTargetDefEq (← Core.betaReduce (← instantiateMVars (← m.mvarId!.getType)))
   /-- The instance's `ofBits b`, unfolded. -/
@@ -2550,7 +2877,7 @@ where
     return some (← whnfR ob.headBeta)
   /-- A type whose bits are its value (a non-exhaustive enum). -/
   byDefn? : TacticM (Option Expr) := do
-    let g ← mkFreshExprSyntheticOpaqueMVar ty
+    let g ← mkFreshExprSyntheticOpaqueMVar (mkApp3 (mkConst ``LawfulPacked) T n inst)
     unless ← closeWith g.mvarId! (← `(tactic| exact ⟨fun _ _ => rfl, fun _ _ => ⟨rfl, rfl⟩⟩)) do
       return none
     return some g
@@ -2565,18 +2892,24 @@ where
         unless b' == b && !o.appFn!.containsFVar b.fvarId! do return none
         return some (sgn, o.appFn!)
       | return none
-    let .const ofIntName _ := ofInt.getAppFn | return none
+    let .const _ _ := ofInt.getAppFn | return none
     let inh ← synthInstance (mkApp (mkConst ``Inhabited [1]) T)
     let mk := mkAppN (mkConst ``EnumTags.mk) #[T, n, inst, inh, sgn, ofInt]
     let (ms, _, _) ← forallMetaTelescope (← inferType mk)
     unless ms.size == 4 do return none
     unless ← closeWith (← goal ms[0]!) (← `(tactic| exact fun _ => rfl)) do return none
     unless ← closeWith (← goal ms[1]!) (← `(tactic| exact fun _ => rfl)) do return none
+    -- each value's tag: a lookup in the tag tree, logarithmic in the number of values
     unless ← closeWith (← goal ms[2]!) (← `(tactic| intro v; cases v <;> rfl)) do return none
-    -- a tag read as a value: the `ofInt?` tests split, each value's tag computed
-    unless ← closeSeq (← goal ms[3]!) #[← `(tactic| intro x v h),
-        ← `(tactic| unfold $(mkIdent ofIntName) at h), ← `(tactic| repeat' (split at h)),
-        ← `(tactic| first | (cases h; subst_vars; rfl) | cases h)] do return none
+    -- a tag read as a value: `ofInt?` is a lookup in a tag tree (`Zig.TagTree.find?`), and
+    -- whatever a tree finds has that tag once every node is checked (one evaluation); the tag
+    -- function given, `fun w => val signed (toBits w)`
+    let tagFn ← withLocalDeclD `w T fun w => do
+      mkLambdaFVars #[w] (← mkAppM ``Zig.val #[sgn, ← mkAppOptM ``Packed.toBits
+        #[T, n, inst, w]])
+    let lem ← Term.exprToSyntax (← mkAppOptM ``Zig.TagTree.find?_tag #[T, tagFn])
+    unless ← closeSeq (← goal ms[3]!) #[← `(tactic| intro _ _ h),
+        ← `(tactic| refine $lem ?_ h), ← `(tactic| decide)] do return none
     return some (← mkAppM ``EnumTags.lawful #[mkAppN mk ms])
   /-- A packed struct: each field `Packed.get` of the bits at its offset. -/
   struct? : TacticM (Option Expr) := do
@@ -2607,38 +2940,65 @@ where
     let mk := mkAppN (mkConst ``PackedLayout.mk) #[T, n, inst, fields, slots]
     let (ms, _, _) ← forallMetaTelescope (← inferType mk)
     unless ms.size == 7 do return none
-    -- `PAll` of a fact by definition for each field
-    let each : Term ← if sh.isEmpty then `(trivial) else
-      let xs : Array Term := (Array.replicate sh.size (← `(rfl))).push (← `(trivial))
-      `(⟨$xs,*⟩)
+    -- `PAll` of a fact for each field
+    let all (xs : Array Term) : TacticM Term := do
+      if xs.isEmpty then return ← `(trivial)
+      `(⟨$(xs.push (← `(trivial))),*⟩)
+    let each ← all (Array.replicate sh.size (← `(rfl)))
+    -- each field's validity and determined bits, where every value of its type has them
+    let valids ← sh.mapM fun (U, _) =>
+      laneFact ``Zig.Packed.valid_lanes_of ``Zig.Packed.valid_vec_of U
+    let fulls ← sh.mapM fun (U, _) =>
+      laneFact ``Zig.Packed.mask_lanes_of ``Zig.Packed.mask_vec_of U
+    -- the fields whose bits the instance's `mask` writes as all ones (in a struct with a float
+    -- or packed-union field, the fields without one), in the fields' order
+    let noOnes := Array.replicate sh.size false
+    let ones ← withLocalDeclD `v T fun v => do
+      let some mv ← unfoldProjInst? (mkApp4 (mkConst ``Packed.mask) T n inst v) | return noOnes
+      let xs := orOperands mv.headBeta
+      unless xs.size == sh.size do return noOnes
+      return xs.map fun x => Id.run do
+        let_expr HShiftLeft.hShiftLeft _ _ _ _ m _ := x | false
+        let_expr BitVec.setWidth _ _ a := m | false
+        a.isAppOf ``BitVec.allOnes
+    let onesLit : Array Term := ones.map fun b => quote b
+    let fullOrMask ← all (← (ones.zip fulls).mapM fun (b, h) =>
+      if b then `(Or.inr $h) else `(Or.inl rfl))
     let steps : Array (String × Syntax) := #[
       ("slots", ← `(tactic| exact fun _ => rfl)),
       ("tiles", ← `(tactic| exact rfl)),
       ("toBits", ← `(tactic| exact fun _ => rfl)),
       ("ofBits", ← `(tactic| exact fun _ => $each)),
-      -- valid: every field's (no enum field), or the instance's conjunction of the enum fields'
+      -- valid: every field's (no enum field), or the instance's conjunction of the enum
+      -- fields', the others' (an array's by its lanes') holding for all bits
       ("valid", ← `(tactic| first
-        | exact fun _ => ⟨fun _ => $each, fun _ => rfl⟩
+        | exact fun _ => ⟨fun _ => $(← all valids), fun _ => rfl⟩
         | (intro b; simp only [Zig.PAll, Zig.PField.Valid, Zig.Packed.valid, Zig.Packed.validAt,
-            Bool.and_eq_true, and_true, true_and, and_assoc]))),
-      -- mask: every bit determined, or the instance's fields' masks at their offsets
+            Vector.all_eq_true, implies_true, Bool.and_eq_true, and_true, true_and, and_assoc]))),
+      -- mask: every bit determined, or the instance's fields' masks at their offsets, all ones
+      -- for the fields `ones`
       ("mask", ← `(tactic| first
-        | exact fun _ _ => $each
-        | exact Zig.PackedLayout.mask_full_of (fun _ => rfl) (fun _ => rfl))),
+        | exact fun _ _ => $(← all fulls)
+        | exact Zig.PackedLayout.mask_full_of [$onesLit,*] (fun _ => rfl) (fun _ => rfl)
+            (fun _ => rfl) (fun _ => $fullOrMask))),
       ("ext", ← `(tactic| (intro v v' h; cases v; cases v'; first | rfl | (simp only
         [List.cons.injEq, Zig.PField.mk.injEq, heq_eq_eq, true_and, and_true] at h; simp only [h]))))]
     for (m, (what, tac)) in ms.zip steps do
       unless ← closeWith (← goal m) tac do
         trace[fsym] "LawfulPacked of {T}: {what} not proved"; return none
-    -- the fields' types lawful
+    -- the fields' types lawful in the direction asked for
+    let (fieldLaw, layoutLaw) :=
+      if cls == ``LawfulPackedBits then (``PField.LawfulBits, ``PackedLayout.lawfulBits)
+      else if cls == ``LawfulPackedVal then (``PField.LawfulVal, ``PackedLayout.lawfulVal)
+      else (``PField.Lawful, ``PackedLayout.lawful)
     let mut ls : Array Expr := #[]
     for (U, w, iU, _) in sh do
-      let some l ← lawfulPackedOf? (mkApp3 (mkConst ``LawfulPacked) U w iU) (fuel - 1)
-        | trace[fsym] "LawfulPacked of {T}: {U} not lawful"; return none
+      let some l ← lawfulPackedOf? (mkApp3 (mkConst cls) U w iU) (fuel - 1)
+        | trace[fsym] "{cls} of {T}: {U} not lawful"; return none
       ls := ls.push l
-    let hl ← withLocalDeclD `v T fun v => do
-      let some (_, xs) := (← whnfR (mkApp fields v)).listLit? | throwError "fsym: fields"
-      let P := mkConst ``PField.Lawful
+    let hl? ← withLocalDeclD `v T fun v => do
+      let some (_, xs) := (← whnfR (mkApp fields v)).listLit? | return none
+      let P := mkConst fieldLaw
       let allT (ys : List Expr) : MetaM Expr := do
         return mkApp3 (mkConst ``PAll) pfield P (← mkListLit pfield ys)
       let mut acc ← mkExpectedTypeHint (mkConst ``True.intro) (← allT [])
@@ -2647,8 +3007,9 @@ where
         let tl := xs.drop (i + 1)
         acc ← mkExpectedTypeHint (mkApp4 (mkConst ``And.intro) (mkApp P xs[i]!) (← allT tl) ls[i]! acc)
           (← allT (xs[i]! :: tl))
-      mkLambdaFVars #[v] acc
-    return some (← mkAppM ``PackedLayout.lawful #[mkAppN mk ms, hl])
+      return some (← mkLambdaFVars #[v] acc)
+    let some hl := hl? | return none
+    return some (← mkAppM layoutLaw #[mkAppN mk ms, hl])
 
 open Simp in
 /-- A fact `x = y` of the round trip's conditions (the bits' validity, a value's determined bits):
@@ -2664,9 +3025,10 @@ def packedFact? (x y : Expr) : SimpM (Option Expr) := do
     return some d
   (← getMethods).discharge? t
 
-/-- A type's `LawfulPacked` (`lawfulPackedOf?`), in the arithmetic normal form. -/
-def lawfulPackedIn? (T n inst : Expr) : MetaM (Option Expr) :=
-  withDefault <| runTacticM (lawfulPackedOf? (mkApp3 (mkConst ``LawfulPacked) T n inst))
+/-- A type's law of class `cls` (a direction, `LawfulPackedBits`/`LawfulPackedVal`;
+`lawfulPackedOf?`), in the arithmetic normal form. -/
+def lawfulPackedIn? (cls : Name) (T n inst : Expr) : MetaM (Option Expr) :=
+  withDefault <| runTacticM (lawfulPackedOf? (mkApp3 (mkConst cls) T n inst))
 
 open Simp in
 /-- Valid bits of a lawful type read back: `Packed.toBits (Packed.ofBits b : T)` is `b`
@@ -2675,7 +3037,7 @@ simproc ↓ [fsym_arith] packedRoundTrip (Packed.toBits (Packed.ofBits _)) := fu
   let_expr Packed.toBits T n inst x := e | return .continue
   let_expr Packed.ofBits T' n' inst' b := x | return .continue
   unless T == T' && n == n' && inst == inst' do return .continue
-  let some hl ← lawfulPackedIn? T n inst | return .continue
+  let some hl ← lawfulPackedIn? ``LawfulPackedBits T n inst | return .continue
   let some hv ← packedFact? (mkApp4 (mkConst ``Packed.valid) T n inst b) (mkConst ``Bool.true)
     | return .continue
   return .done { expr := b, proof? := some (mkAppN (mkConst ``Packed.toBits_ofBits_of)
@@ -2683,14 +3045,14 @@ simproc ↓ [fsym_arith] packedRoundTrip (Packed.toBits (Packed.ofBits _)) := fu
 
 open Simp in
 /-- For `f (Packed.toBits v)` (`f` = `Packed.ofBits`, `Packed.valid` of the same instance) of a
-lawful type with every bit of `v` determined: the arguments `T, n, inst, LawfulPacked, v,
+lawful type with every bit of `v` determined: the arguments `T, n, inst, LawfulPackedVal, v,
 mask v = allOnes` of `Packed.ofBits_toBits_of`/`Packed.valid_toBits_of` (the determined bits by
 `packedFact?`). -/
 def lawfulFullArgs? (e : Expr) : SimpM (Option (Array Expr)) := do
   let #[T, n, inst, x] := e.getAppArgs | return none
   let_expr Packed.toBits T' n' inst' v := x | return none
   unless T == T' && n == n' && inst == inst' do return none
-  let some hl ← lawfulPackedIn? T n inst | return none
+  let some hl ← lawfulPackedIn? ``LawfulPackedVal T n inst | return none
   let some hm ← packedFact? (mkApp4 (mkConst ``Packed.mask) T n inst v)
       (mkApp (mkConst ``BitVec.allOnes) n) | return none
   return some #[T, n, inst, hl, v, hm]
@@ -2721,7 +3083,7 @@ def synthInstArgs (args : Array Expr) : TacticM Unit := do
     if (← isClass? ty).isSome then
       if ty.isAppOfArity ``LawfulEnc 2 then
         if let some inst ← lawfulEncOf? ty then discard <| isDefEq a inst
-      else if ty.isAppOfArity ``LawfulPacked 3 then
+      else if isPackedLaw ty then
         if let some inst ← lawfulPackedOf? ty then discard <| isDefEq a inst
       else if let some inst ← trySynth? ty then
         discard <| isDefEq a inst
@@ -2733,7 +3095,7 @@ def instArgsMissing (args : Array Expr) : TacticM Bool := do
   for a in args do
     if ← a.mvarId!.isAssigned then continue
     let ty ← instantiateMVars (← inferType a)
-    if ty.hasExprMVar || ty.isAppOf ``LawfulEnc || ty.isAppOf ``LawfulPacked then continue
+    if ty.hasExprMVar || ty.isAppOf ``LawfulEnc || isPackedLaw ty then continue
     if (← isClass? ty).isSome then
       match ← trySynth? ty with
       | some inst => unless ← isDefEq a inst do return true
@@ -2757,21 +3119,46 @@ def assnIdx (t : Expr) : MetaM Nat := do
     if ← withReducible (isDefEq (← inferType args[i]!) (mkConst ``Zig.Full.FAssn)) then return i
   return args.size - 1
 
-/-- The commands among a provider goal's arguments (of type `MemM _`, also unfolded: a
-`StateT.lift` of a `Result`): their positions and heads. A provider lemma about another command
-does not apply (`providerLemmas`). -/
-def cmdHeads (t : Expr) : MetaM (Array (Nat × Name)) := do
-  let args := t.getAppArgs
+/-- The commands among a provider goal's arguments: the positions of the kind's parameters of
+type `MemM _`. By the kind's signature, not the argument's own type: a command unfolded through
+its monad (`bind`'s instance, a `fun s => …`) has the type of a function. -/
+def cmdArgs (t : Expr) : MetaM (Array Nat) := do
+  let mut ty ← inferType t.getAppFn
   let mut out := #[]
-  for i in [0:args.size] do
-    unless (← whnfR (← inferType args[i]!)).isAppOf ``StateT do continue
-    if let .const c _ := args[i]!.getAppFn then out := out.push (i, c)
+  for a in t.getAppArgs, i in [0:t.getAppNumArgs] do
+    let .forallE _ d b _ ← whnf ty | break
+    if (← whnfR d).isAppOf ``StateT then out := out.push i
+    ty := b.instantiate1 a
+  return out
+
+/-- A provider goal with each command that is not an application of a constant as written (a
+`let`, an applied `fun`: a definition unfolded by the provider search) in weak head normal form,
+no definition unfolded: the same goal by definition, with the command's head to read
+(`cmdHeads`), to unify and to unfold. -/
+def normCmds (t : Expr) : MetaM Expr := do
+  let t ← instantiateMVars t
+  let mut args := t.getAppArgs
+  for i in ← cmdArgs t do
+    unless args[i]!.getAppFn.isConst do args := args.set! i (← whnfCore args[i]!)
+  return mkAppN t.getAppFn args
+
+/-- The heads of a provider goal's commands (`cmdArgs`; the goal from `normCmds`), by position:
+the head constant, `.anonymous` for a command without one (a variable applied, a `fun`); an
+unknown command has no entry. A provider lemma about another command does not apply
+(`providerLemmas`). -/
+def cmdHeads (t : Expr) : MetaM (Array (Nat × Name)) := do
+  let mut out := #[]
+  for i in ← cmdArgs t do
+    let hd := (t.getArg! i).getAppFn
+    unless hd.isMVar do out := out.push (i, hd.constName?.getD .anonymous)
   return out
 
 /-- The provider lemmas (`@[fsym_provider]`) of the kind `k`, for a goal whose assertion is
 argument `ip` and whose commands have the heads `cmds`: those about an atom (the conclusion's
 assertion is an application; with its `headKey`), and those about the whole precondition (a
-variable). -/
+variable). A lemma about a command with a head constant is one for the goals whose command has
+that head: it is not unified with another command, nor with one without a head constant (at
+default transparency that unfolds the lemma's command). -/
 def providerLemmas (k : Name) (ip : Nat) (cmds : Array (Nat × Name)) :
     MetaM (Array (Name × Name) × Array Name) := do
   let mut atomL := #[]
@@ -2798,6 +3185,8 @@ def providerCands (t : Expr) (depth : Nat) : TacticM (Array (TacticM (Expr × Li
   if t.isAppOfArity ``Within 2 then
     return (← withinCands t.appFn!.appArg! t.appArg!).map fun (c : MetaM Expr) => return (← c, [])
   let some k ← providerKind? t | return #[]
+  -- (the candidates prove the goal with its commands in normal form: the same goal by definition)
+  let t ← normCmds t
   let ip ← assnIdx t
   let targs := t.getAppArgs
   let P := targs[ip]!
@@ -2922,12 +3311,16 @@ where
             return (rt.collectMVars {}).result.any ms.contains then
           return ← go' (rest.take (i + 1) ++ (g, depth) :: rest.drop (i + 1))
       -- (an instance is synthesized, never searched by the arithmetic solver)
-      let ok ← if (← g.withContext (isClass? t)).isSome then
+      let isInst := (← g.withContext (isClass? t)).isSome
+      let ok ← if isInst then
           (do
             let some i ← g.withContext (if t.isAppOfArity ``LawfulEnc 2 then
                 lawfulEncOf? t else observing? (synthInstance t)) | pure false
             g.assign i; pure true)
-        else arith g
+        -- A determined rule premise may stay undecided while another rule applies.
+        -- Bound only omega's exponential case split here. Keep normalization,
+        -- congruence and the full search for committed goals.
+        else arith g (speculative := depth == 0 && !t.hasExprMVar)
       if ok then return ← go' rest
       if depth > 0 then
         -- (both without unknowns: the match fixes none of the rule's)
@@ -2938,6 +3331,12 @@ where
         g.assign (.mvar u)
         return ← go' rest
       let some left ← go rest (g :: undecided) | return none
+      -- a hypothesis whose unknowns a later one fixed (`?x < n` before `?x = e`, ledger
+      -- #arith-word-ne-cons-length): once more by the arithmetic, now without them, as a probe
+      -- (a goal the facts do not decide, which the walk then splits on, costs no second full run)
+      if !isInst && t.hasExprMVar && !(← g.isAssigned) &&
+          !(← instantiateMVars (← g.getType)).hasExprMVar then
+        if ← arith g (quick := true) then return some left
       return some (g :: left)
   /-- The bytes of a struct, `ReadsAt q n (fun bs => Enc.decode bs = pure ?v) P` for a struct
   that decodes its fields one after the other (`structFields?`): each field's bytes (a provider
@@ -3335,6 +3734,16 @@ partial def destruct (g : MVarId) (h : FVarId) : TacticM MVarId := g.withContext
         let (h', g') ← (← g.assert `hopt pty pf).intro1
         return ← destruct g' h'
   if let some (_, l, r) := ty.eq? then
+    -- one constructor of a type with several on both sides (a callee's `some v` against a
+    -- hypothesis's `some w` after the callee's `m k` was substituted): the fields' equations
+    -- (`injection`), each split again, so that `v = w` is substituted (ledger
+    -- #ctor-eq-injection)
+    if l.getAppFn == r.getAppFn && (← isCaseCtorApp l) then
+      let s ← saveState
+      try
+        if let .subgoal g' hs _ ← injection g h then return ← destructAll g' hs
+      catch ex => trace[fsym] "injection: {ex.toMessageData}"
+      s.restore
     if l.isFVar || r.isFVar then
       if let some g' ← substRecorded g h l r then return g'
     if let some g' ← substCtor g h l r then return g'
@@ -4019,6 +4428,61 @@ def stuckUnknown? (Q : Expr) : MetaM (Option (MVarId × List Name × Array Expr)
 
 /-! ## Updates into a postcondition: the planner -/
 
+/-- Screen local equations for syntactic cycles. Recheck every right side because a
+new rule can create a redex inside an old term (`x = f y`, `f z = x`, then `y = z`).
+`Expr.replace` shares repeated subterms. Conservatively decline competing rewrites
+of the same term and chains that do not stabilize within the traversal budget. -/
+def cyclicRewrite (rules : Array (Expr × Expr)) : Bool := Id.run do
+  let mut rewrites : Std.HashMap Expr Expr := {}
+  for (l, r) in rules do
+    if let some prev := rewrites.get? l then
+      if prev != r then return true
+    rewrites := rewrites.insert l r
+  for (l, r) in rules do
+    let mut e := r
+    for i in [:rules.size + 1] do
+      if (e.find? (· == l)).isSome then return true
+      -- Simplify inner redexes first, as simp does. A rule for `f y` must not
+      -- mask the redex `f z` created when `y` simplifies to `z`.
+      let next := e.replace fun x => do
+        let value ← rewrites.get? x
+        guard (x.find? (fun y => y != x && rewrites.contains y)).isNone
+        return value
+      if next == e then break
+      if i == rules.size then return true
+      e := next
+  return false
+
+/-- Local equations are facts even when unsafe as forward rewrites. Keep the first
+direction in context order and skip an equation that would close a syntactic cycle. -/
+private def localRewrites (hs : Array FVarId) : MetaM SimpTheorems := do
+  let mut thms : SimpTheorems := {}
+  let eqs ← hs.mapM fun h => do
+    let ty ← instantiateMVars (← h.getType)
+    return ty.eq?.map fun (_, lhs, rhs) => (lhs, rhs)
+  -- The common acyclic context needs only one pass over the equations.
+  let screen := cyclicRewrite (eqs.filterMap id)
+  let mut rules := #[]
+  for h in hs, eq in eqs do
+    if screen then
+      if let some rule := eq then
+        let next := rules.push rule
+        if cyclicRewrite next then continue
+        rules := next
+    thms ← thms.add (.fvar h) #[] (mkFVar h)
+  return thms
+
+/-- The pointer equality fallback after arithmetic normalization. -/
+private def closePtrField (g : MVarId) : TacticM Bool := do
+  let gs ← withoutRecover <| evalTacticAt (← `(tactic| simp only [fsym_arith] at *)) g
+  for sg in gs do
+    let closed ← sg.withContext do
+      let thms ← simpOnlyBuiltins.foldlM (·.addConst ·) (← localRewrites (← getPropHyps))
+      let ctx ← Simp.mkContext (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
+      return (← simpTarget sg ctx).1.isNone
+    unless closed do return false
+  return true
+
 /-- Prove `x = y`: pointers by block and offset, numbers by arithmetic, applications of one
 function by congruence (one level at a time). -/
 partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : TacticM Bool := g.withContext do
@@ -4078,7 +4542,7 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : Tac
       for sg in ← g.apply (mkConst ``Zig.Full.Auto.ptr_ext') do
         if ← closeWith sg (← `(tactic| rfl)) then continue
         if ← arithCore sg (budget := true) then continue
-        unless ← closeWith sg (← `(tactic| (simp only [fsym_arith] at *; simp only [*]))) do
+        unless ← closePtrField sg do
           s.restore; return false
       return true
     catch _ => s.restore; return false
@@ -4086,8 +4550,9 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : Tac
   if ty.isAppOfArity ``BitVec 1 then
     if ← closeWith g (← `(tactic| (apply BitVec.eq_of_toNat_eq; fsym_arith))) then return true
   -- a ghost list (a list family's items, `(ys.reverse ++ []).reverse` against `ys`): equal in the
-  -- normal form of lists (`List.append_nil`, `List.reverse_cons`, … are `fsym_arith`)
-  if ty.isAppOfArity ``List 1 then
+  -- normal form of lists (`List.append_nil`, `List.reverse_cons`, … are `fsym_arith`); and bytes
+  -- (an undefined memset's `memsetBytes n none` against `Array.replicate … .undef`)
+  if ty.isAppOfArity ``List 1 || ty.isAppOfArity ``Array 1 then
     if ← closeWith g (← `(tactic| simp only [fsym_arith])) then return true
   let (fx, fy) := (x.getAppFn, y.getAppFn)
   -- (a constant's applications, or a local function's: a caller's `tok : Ptr → … → FAssn`)
@@ -4149,9 +4614,40 @@ def ctorHnf? (q p : Expr) : MetaM (Option Expr) := do
   let some p' ← withBudget probeCaseBudget (some <$> whnfD p) | return none
   return if p'.getAppFn.isConstOf c && p'.getAppNumArgs == q.getAppNumArgs then some p' else none
 
+/-- A closed form with unknowns that is not a constructor application nor a number (an
+invariant's array `arrMove ?w x₀ d x₀` at its loop's entry, ledger #p09-closed-form-entry): its
+normal form in the solver's simp set (`fsym_arith`, there the closed form's entry equation
+`arrMove_self`), if that differs. The unknowns stay as they are (a new metavariable depth: simp
+never assigns them, and a normal form with an unknown of its own is not taken); the caller proves
+the match it gives (`proveEq` normalizes the same way). Only a head that an equation of the set
+rewrites (its key's root, `DiscrTree.getMatch`) is normalized: the planner's match runs on every
+pair of atoms of a head, and a simp run on a head no equation names is wasted. -/
+def closedFormNorm? (q : Expr) : MetaM (Option Expr) := do
+  let .const c _ := q.getAppFn | return none
+  unless q.hasExprMVar && !(← getEnv).isConstructor c do return none
+  let (ctx, procs) ← arithSimpCtx
+  let keyed (thms : SimpTheorems) : MetaM Bool := do
+    let ts := (← thms.pre.getMatch q) ++ (← thms.post.getMatch q)
+    return ts.any fun (t : SimpTheorem) => match t.keys[0]? with
+      | some (DiscrTree.Key.const c' _) => c' == c
+      | _ => false
+  unless ← ctx.simpTheorems.anyM keyed do return none
+  let ty ← whnfR (← inferType q)
+  if ty.isSort || ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1 then
+    return none
+  let s ← saveState
+  try
+    let q' ← withNewMCtxDepth do instantiateMVars (← fsimp q ctx procs).1.expr
+    if q' == q then return none
+    let ms ← getMVars q
+    if !(← getMVars q').all ms.contains then s.restore; return none
+    return some q'
+  catch _ => s.restore; return none
+
 /-- Unify a pattern atom `q` (with metavariables) with `p` argument by argument; a
-`BitVec.ofNat w ?m` against a value `v` takes `?m := v.toNat`. Arguments that still differ
-must be provably equal (checked by the caller). -/
+`BitVec.ofNat w ?m` against a value `v` takes `?m := v.toNat`; a closed form with unknowns is
+read in its normal form (`closedFormNorm?`). Arguments that still differ must be provably equal
+(checked by the caller). -/
 partial def matchArgs (q p : Expr) : MetaM Bool := do
   let q ← instantiateMVars q
   if q.isAppOfArity ``BitVec.ofNat 2 && q.appArg!.isMVar && !p.isAppOfArity ``BitVec.ofNat 2 then
@@ -4167,6 +4663,7 @@ partial def matchArgs (q p : Expr) : MetaM Bool := do
   -- a constructor of the pattern against the value's head normal form (`ctorHnf?`); the caller
   -- proves the match (`proveEq`)
   if let some p' ← ctorHnf? q p then return ← matchArgs q p'
+  if let some q' ← closedFormNorm? q then return ← matchArgs q' p
   return !q.hasExprMVar && !(← inferType q).isSort
 
 /-- The planner's state: the atoms of the resource and `EUpd P₀ (sepOf ats)`. -/
@@ -4214,14 +4711,13 @@ def RangeLaw.args? (law : RangeLaw) (x : Expr) : Option (Array Expr) :=
   if x.isAppOf law.head && law.lo < x.getAppNumArgs && law.hi < x.getAppNumArgs then
     some x.getAppArgs else none
 
-/-- The law's instance `X lo m ⋆ X m hi = X lo hi` with `X lo hi` unified with `whole` and the
-split point `m`; the hypotheses are proved by the arithmetic solver. -/
-def RangeLaw.inst (law : RangeLaw) (whole m : Expr) : TacticM (Option Expr) := do
-  let lem ← mkConstWithFreshMVarLevels law.decl
+/-- A planner's law `decl` instantiated: its statement's sides are unified by `unify` (the left
+side, the right side), and the hypotheses left are proved by the arithmetic solver. -/
+def instLaw (decl : Name) (unify : Expr → Expr → TacticM Bool) : TacticM (Option Expr) := do
+  let lem ← mkConstWithFreshMVarLevels decl
   let (args, _, ty) ← forallMetaTelescopeReducing (← inferType lem)
-  let some (_, lhs, c) := ty.eq? | return none
-  unless ← withReducible (isDefEq c whole) do return none
-  unless ← withReducible (isDefEq lhs.appFn!.appArg!.getAppArgs[law.hi]! m) do return none
+  let some (_, l, r) := ty.eq? | return none
+  unless ← unify l r do return none
   for x in args do
     if (← x.mvarId!.isAssigned) then continue
     let xty ← instantiateMVars (← inferType x)
@@ -4231,6 +4727,13 @@ def RangeLaw.inst (law : RangeLaw) (whole m : Expr) : TacticM (Option Expr) := d
   let h ← instantiateMVars (mkAppN lem args)
   if h.hasExprMVar then return none
   return some h
+
+/-- The law's instance `X lo m ⋆ X m hi = X lo hi` with `X lo hi` unified with `whole` and the
+split point `m`; the hypotheses are proved by the arithmetic solver. -/
+def RangeLaw.inst (law : RangeLaw) (whole m : Expr) : TacticM (Option Expr) :=
+  instLaw law.decl fun lhs c =>
+    withReducible (isDefEq c whole) <&&>
+      withReducible (isDefEq lhs.appFn!.appArg!.getAppArgs[law.hi]! m)
 
 /-- The atom `q` (bounds `qlo`, `qhi`) carved out of an unreserved state atom that covers it:
 `X lo hi` becomes `X lo qlo ⋆ X qlo qhi ⋆ X qhi hi`. -/
@@ -4289,7 +4792,7 @@ def joinRanges (law : RangeLaw) (st : St) (reserved : Array Expr) : TacticM (Opt
 /-- **The range planner**: each determined atom of the postcondition whose head has a range law
 is carved out of a state atom that covers it, joining adjacent state atoms when none covers it. -/
 def planRanges (st : St) (qats : Array Expr) : TacticM St := do
-  let laws := fsymPlanExt.getState (← getEnv)
+  let laws := rangeLaws (← getEnv)
   if laws.isEmpty then return st
   let mut st := st
   let mut reserved : Array Expr := #[]
@@ -4305,6 +4808,146 @@ def planRanges (st : St) (qats : Array Expr) : TacticM St := do
       let some st' ← joinRanges law st reserved | break
       st := st'
     unless done do trace[fsym] "ranges: no atom of the state covers {a}"
+  return st
+
+/-! ### Sum laws (`@[fsym_plan]`)
+
+A sum law `X … (a + b) … = X … a … ⋆ X … b …` (`SumLaw`: `credits_add`, `spent_add`) lets the
+planner count the atoms of `X`: for an atom `X n` of the postcondition that the state does not hold
+as stated, the state's atoms of `X` (with the same other arguments) are joined into one `X c` (the
+law backwards), and `X n` is split off it (the law forwards), `X c ⟶ X n ⋆ X r`. The rest `r` is
+`c` without the addends of `n` when they are among `c`'s (numerals as one sum), else `c - n` when
+the arithmetic solver proves `n ≤ c`. So a call's credits come out of the credits held, and the
+receipts of several calls are one sum. -/
+
+/-- `x` with its count replaced by `n`. -/
+def SumLaw.withCount (law : SumLaw) (x n : Expr) : Expr :=
+  mkAppN x.getAppFn (x.getAppArgs.set! law.arg n)
+
+/-- The count of `x`, an atom of the law's head. -/
+def SumLaw.count? (law : SumLaw) (x : Expr) : Option Expr :=
+  if x.isAppOf law.head && law.arg < x.getAppNumArgs then some (x.getArg! law.arg) else none
+
+/-- The law's instance `X (a + b) = X a ⋆ X b` for the atom `x`'s other arguments, with its left
+side; the hypotheses are proved by the arithmetic solver. -/
+def SumLaw.inst (law : SumLaw) (x a b : Expr) : TacticM (Option (Expr × Expr)) := do
+  let parts := mkSep (law.withCount x a) (law.withCount x b)
+  let some h ← instLaw law.decl fun l r => withReducible (isDefEq (if law.symm then l else r) parts)
+    | return none
+  let h ← if law.symm then mkEqSymm h else pure h
+  let some (_, whole, _) := (← instantiateMVars (← inferType h)).eq? | return none
+  return some (whole, h)
+
+/-- The addends of a sum of natural numbers: its terms that are no numerals, and the sum of its
+numerals. -/
+partial def natAddends (e : Expr) : Array Expr × Nat :=
+  match e.nat? with
+  | some k => (#[], k)
+  | none =>
+    if e.isAppOfArity ``HAdd.hAdd 6 then
+      let (xs, k) := natAddends (e.getArg! 4)
+      let (ys, l) := natAddends (e.getArg! 5)
+      (xs ++ ys, k + l)
+    else (#[e], 0)
+
+/-- `c - n` by the addends, when those of `n` are among those of `c`: `(a + f x + 3) - (f x + 1)`
+is `a + 2`. -/
+def natRest? (c n : Expr) : Option Expr := Id.run do
+  let (cs, k) := natAddends c
+  let (ns, l) := natAddends n
+  if l > k then return none
+  let mut rest := cs
+  for a in ns do
+    let some i := rest.idxOf? a | return none
+    rest := rest.eraseIdx! i
+  if k > l || rest.isEmpty then rest := rest.push (mkNatLit (k - l))
+  return some (rest[1:].foldl mkNatAdd rest[0]!)
+
+/-- The state atom at `i`, an atom `X c` of the law's head, restated at the equal count `n`
+(`e : c = n`): the new atom is the state's first. -/
+def St.recount (st : St) (law : SumLaw) (i : Nat) (n e : Expr) : TacticM St := do
+  let x := st.ats[i]!
+  let motive ← withLocalDeclD `z (mkConst ``Nat) fun z => mkLambdaFVars #[z] (law.withCount x z)
+  st.step #[i] #[law.withCount x n] (← mkAppM ``atom_eq #[← mkCongrArg motive e])
+
+/-- `X n` split off the state atom `X c` at `i`: `X n` is then the state's first atom, before the
+rest `X r` (none when `c = n`). -/
+def splitCount (law : SumLaw) (st : St) (i : Nat) (n : Expr) : TacticM (Option St) := do
+  let x := st.ats[i]!
+  let some c := law.count? x | return none
+  let c ← instantiateMVars c
+  let equal : TacticM (Option St) := do
+    let some e ← proveArith (← mkEq c n) (quick := true) | return none
+    return some (← st.recount law i n e)
+  let split (r : Expr) : TacticM (Option St) := do
+    let some (whole, h) ← law.inst x n r | return none
+    let some sum := law.count? whole | return none
+    let some e ← proveArith (← mkEq c sum) (quick := true) | return none
+    let st ← st.recount law i sum e
+    return some (← st.step #[0] #[law.withCount x n, law.withCount x r] (← mkAppM ``atom_eq #[h]))
+  -- the rest by the addends, else by the facts
+  match natRest? c n with
+  | some r => if r.nat? == some 0 then equal else split r
+  | none =>
+    if let some st ← equal then return some st
+    let some _ ← proveArith (mkNatLE n c) (quick := true) | return none
+    split (mkNatSub c n)
+
+/-- The state's atoms of the law's head with the other arguments of `a` that no atom of `taken`
+takes (one each). -/
+def freeCounts (law : SumLaw) (st : St) (taken : Array Expr) (a : Expr) : Array Nat := Id.run do
+  let mut left := taken
+  let mut out := #[]
+  for i in [0:st.ats.size] do
+    let x := st.ats[i]!
+    if let some j := left.idxOf? x then left := left.eraseIdx! j
+    else if (law.count? x).isSome && law.withCount x (a.getArg! law.arg) == a then out := out.push i
+  return out
+
+/-- The free atoms (`freeCounts`) joined into one (the law backwards). -/
+def joinCounts (law : SumLaw) (st : St) (taken : Array Expr) (a : Expr) : TacticM St := do
+  let mut st := st
+  let mut fr := freeCounts law st taken a
+  while fr.size > 1 do
+    let (x, y) := (st.ats[fr[0]!]!, st.ats[fr[1]!]!)
+    let (some cx, some cy) := (law.count? x, law.count? y) | throwError "join"
+    let some (whole, h) ← law.inst x cx cy | throwError "join of {x} and {y}"
+    st ← st.step #[fr[0]!, fr[1]!] #[whole] (← mkAppM ``atom_eq #[← mkEqSymm h])
+    fr := freeCounts law st taken a
+  return st
+
+/-- **The sum planner**: each determined atom of the postcondition whose head has a sum law, and
+that the state does not hold as stated, is split off the join of the state's atoms of that head
+(with its other arguments) that no such atom takes. -/
+def planSums (st : St) (qats : Array Expr) : TacticM St := do
+  let laws := sumLaws (← getEnv)
+  -- the determined atoms of the postcondition whose head has a sum law (mostly none)
+  let qats ← qats.filterMapM fun a => do
+    let a ← instantiateMVars a
+    return if !a.hasExprMVar && laws.any (a.isAppOf ·.head) then some a else none
+  if qats.isEmpty then return st
+  let mut st := st
+  for law in laws do
+    -- the state's atoms that the postcondition's atoms take, one each; `wants`: those it lacks
+    let mut taken : Array Expr := #[]
+    let mut wants : Array Expr := #[]
+    for a in qats do
+      if (law.count? a).isNone then continue
+      if taken.count a < st.ats.count a then taken := taken.push a else wants := wants.push a
+    for a in wants do
+      let some n := law.count? a | continue
+      let st0 := st
+      let s0 ← saveState
+      try
+        st ← joinCounts law st taken a
+        let some i := (freeCounts law st taken a)[0]? | throwError "the state holds none"
+        let some st' ← splitCount law st i n | throwError "{st.ats[i]!} does not hold it"
+        st := st'
+        taken := taken.push a
+      catch ex =>
+        trace[fsym] "sums ({law.decl}): {a}: {ex.toMessageData}"
+        st := st0
+        s0.restore
   return st
 
 def regionArgs? (e : Expr) : Option (Array Expr) :=
@@ -5048,6 +5691,35 @@ def noteExit (g E : MVarId) (P w : Expr) : TacticM Bool := g.withContext do
     trace[fsym] "exit post inference: {ex.toMessageData}"
     return false
 
+/-- Note the undecided condition `c` of an assertion-level `if` that the planner splits for
+`EUpd P Q` when `Q` has a frame to infer (an assertion unknown: a rule's precondition `P₀ ⋆ ?R`):
+the frame is one term for both cases, so the split fails unless they leave the same atoms. The
+walk splits the goal on a noted condition when no rule applies (`caches.splits`, `walkCore`). -/
+def noteSplit (Q c : Expr) : TacticM Unit := do
+  let c ← instantiateMVars c
+  if c.hasExprMVar || c.hasLooseBVars then return
+  unless (atoms (← instantiateMVars Q)).any isAssnHole do return
+  (← caches).splits.modify fun cs => if cs.contains c then cs else cs.push c
+
+/-- An unknown of a structure type that no local has (a bundle of the lemma's variables, such
+as `v : FV` of a precondition `v.L`) becomes its constructor applied to fresh unknowns, so that
+its projections (`v.N`) unify field by field. An unknown of a type that a local has unifies with
+it through its projections (`?s.ptr` with `s.ptr`) and stays. -/
+def etaStructArgs (args : Array Expr) : MetaM Unit := do
+  let env ← getEnv
+  for a in args do
+    if ← a.mvarId!.isAssigned then continue
+    let ty ← whnfD (← inferType a)
+    let .const n us := ty.getAppFn | continue
+    unless isStructure env n do continue
+    if (← isClass? ty).isSome || (← isProp ty) then continue
+    if ← (← getLCtx).anyM fun d => do
+        return !d.isImplementationDetail && (← withNewMCtxDepth (isDefEq (← whnfD d.type) ty)) then
+      continue
+    let ctor := mkAppN (mkConst (getStructureCtor env n).name us) ty.getAppArgs
+    let (fs, _, _) ← forallMetaTelescope (← inferType ctor)
+    discard <| isDefEq a (mkAppN ctor fs)
+
 /-- Close `EUpd P Q`: open `Q`'s existentials, plan regions and shares, match the remaining
 atoms (up to provable equations of their arguments), drop `up` atoms into `Junk`, prove `Q`'s
 facts by arithmetic. Unproved facts are left as goals; on failure the update goal is left. -/
@@ -5070,6 +5742,7 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
       closeEntail g2.mvarId! sizes
     if let some (pf, br) ← decideIte a false then return ← swap pf br
     trace[fsym] "state if: split on {a.getArg! 1}"
+    noteSplit Q (a.getArg! 1)
     let (sp, sn) ← g.byCases (a.getArg! 1) `hc
     let gp ← sp.mvarId.withContext (closeEntail sp.mvarId sizes)
     let gn ← sn.mvarId.withContext (closeEntail sn.mvarId sizes)
@@ -5168,15 +5841,16 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
       if let some (s2, left) := part? then s2.restore; return left
     if !c.hasExprMVar && !known then
       trace[fsym] "postcondition if: split on {c}"
+      noteSplit Q c
       let (sp, sn) ← g.byCases c `hc
       let gp ← sp.mvarId.withContext (closeEntail sp.mvarId sizes)
       let gn ← sn.mvarId.withContext (closeEntail sn.mvarId sizes)
       return gp ++ gn
   let h0 ← IO.getNumHeartbeats
-  let r ← closeEntail' g sizes
+  let r ← closeEntail' g sizes false
   trace[fsym.prof] "entail {((← IO.getNumHeartbeats) - h0) / 1000}"
   return r
-where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List MVarId) := g.withContext do
+where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : TacticM (List MVarId) := g.withContext do
   let s ← saveState
   let restoreArith ← (← caches).saveArith
   try
@@ -5190,7 +5864,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
     let mut Qi := rQi.expr
     let mut pQ ← impFromResult Qi0 rQi (← impToOrig pQ0 Q rQ)
     let mut st ← St.init P
-    let laws := fsymPlanExt.getState (← getEnv)
+    let laws := rangeLaws (← getEnv)
     let planned (a : Expr) : Bool := laws.any (a.isAppOf ·.head)
     -- pre-assign by the atoms that unify outright; an atom that unfolds once its witnesses are
     -- assigned (a `match` on an existential) is opened again. The unknown bytes of a region with
@@ -5206,28 +5880,54 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
         return (a.collectMVars {}).result.any (deferred.contains ·)
       -- each state atom pre-assigns one atom of the postcondition (two atoms of one head with
       -- unknown arguments, `fee ?u ⋆ fee ?v`, take two atoms of the state)
-      let mut taken : Array Nat := #[]
+      let mut taken := Array.replicate st.ats.size false
       -- (the most determined atoms first: `apts ?q 0` before `apts ?p ?v`, which would take any
       -- word of the state, whatever the order of its atoms)
       let ranked ← qats.mapM fun a => return (a, ((← instantiateMVars a).collectMVars {}).result.size)
-      for (a, _) in ranked.insertionSort (·.2 < ·.2) do
-        if ← skip a then continue
-        let (a, _) ← abstractMeasures a
-        for i in [0:st.ats.size] do
-          if taken.contains i then continue
-          let s' ← saveState
-          if ← unifyAtom a st.ats[i]! then taken := taken.push i; break
-          s'.restore
+      -- A short pattern can be the least constrained one: R ?xs may match either
+      -- list, while P ?xs ?p has just one match once another atom fixes ?p.
+      -- Only on retry, give unique matches one pass before the ambiguous ones.
+      -- Keep the original order first: arithmetic can justify a non-definitional
+      -- alternative to a unique direct match, and pure facts can depend on it.
+      let mut pending := (ranked.insertionSort (·.2 < ·.2)).map Prod.fst
+      for unique in (if retry then [true, false] else [false]) do
+        let mut later := #[]
+        for pat in pending do
+          if ← skip pat then continue
+          let before ← if unique then some <$> saveState else pure none
+          let (a, _) ← abstractMeasures pat
+          for i in [0:st.ats.size] do
+            if taken[i]! then continue
+            let s' ← saveState
+            unless ← unifyAtom a st.ats[i]! do s'.restore; continue
+            if let some start := before.filter (fun _ => a.hasExprMVar && i + 1 < st.ats.size) then
+              let matched ← saveState
+              s'.restore
+              let mut ambiguous := false
+              for j in [i + 1:st.ats.size] do
+                if taken[j]! then continue
+                ambiguous ← unifyAtom a st.ats[j]!
+                s'.restore
+                if ambiguous then break
+              if ambiguous then
+                start.restore
+                later := later.push pat
+                break
+              matched.restore
+            taken := taken.set! i true
+            break
+        if later.isEmpty then break
+        pending := later
       for a in qats do
         if ← skip a then continue
         if (← instantiateMVars a).hasExprMVar then
           let (a, _) ← abstractMeasures a
           for i in [0:st.ats.size] do
             let x := st.ats[i]!
-            if taken.contains i || headKey a != headKey x then continue
+            if taken[i]! || headKey a != headKey x then continue
             let s' ← saveState
             if ← matchArgs a x then
-              if (← proveEq x (← instantiateMVars a)).isSome then taken := taken.push i; break
+              if (← proveEq x (← instantiateMVars a)).isSome then taken := taken.set! i true; break
             s'.restore
       -- an atom that waits for the bytes, of a head the state has once: its other arguments
       -- from that atom (a token's labels, which the carved region then takes, `EUpd.relabel`)
@@ -5281,6 +5981,9 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
           let closed ← try
               let c ← mkAppOptM ctor (params.map some)
               let (fs, _, _) ← forallMetaTelescope (← inferType c)
+              -- Folding a list of records exposes projections of the head. Let separate
+              -- atoms determine those fields just as for a caller's update lemma.
+              etaStructArgs fs
               unless ← isDefEq (.mvar m) (mkAppN c fs) do throwError "fold"
               let g2 ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[P, ← instantiateMVars Qi])
               g.assign (← mkAppM ``EUpd.trans #[g2, ← mkAppM ``EUpd.of_imp #[pQ]])
@@ -5392,6 +6095,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
     trace[fsym] "plan: shares done"
     -- range laws (`@[fsym_plan]`)
     st ← planRanges st qats
+    st ← planSums st qats
     -- authorities with a determined fraction: the block's untagged shares go back
     for a in qats do
       let a ← instantiateMVars a
@@ -5454,6 +6158,10 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
               found := true; break
           s'.restore
       unless found do
+        if !retry && Qi0.hasExprMVar then
+          s.restore
+          restoreArith
+          return ← closeEntail' g sizes true
         noteWanted a qats
         throwError "fsym: the state has no atom for{indentExpr a}"
     -- atoms left over that a drop lemma forgets (`@[fsym_drop]`: knowledge, claims)
@@ -5555,9 +6263,20 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) : TacticM (List M
     let pf ← mkAppM ``imp_trans #[← mkAppM ``imp_trans #[body, ← mkAppM ``imp_eq #[eT]], pQ]
     let pf ← instantiateMVars pf
     if pf.hasExprMVar then
+      -- (the unknowns of the planned state and the target)
+      let mentioned := (T'.collectMVars (Qf.collectMVars {})).result
       for m in ← getMVars pf do
         unless left.contains m do
-          unless ← isProp (← m.getType) do throwError "fsym: undetermined witness ?{m.name}"
+          if ← isProp (← m.getType) then continue
+          -- a witness that neither the planned state nor the target mentions, only the proof of
+          -- an `if` the facts decided (a rule's released bytes `relBytes … tl` of a growth, where
+          -- `tl` is in the refuted branch): any value serves, as the rule holds for every one
+          unless mentioned.contains m do
+            if let some d ← observing? (mkDefault (← m.getType)) then
+              trace[fsym] "plan: witness ?{m.name} not used: {d}"
+              m.assign d
+              continue
+          throwError "fsym: undetermined witness ?{m.name}"
     g.assign (← mkAppM ``EUpd.trans #[st.pf, ← mkAppM ``EUpd.of_imp #[pf]])
     return left
   catch ex =>
@@ -5726,6 +6445,33 @@ partial def unfoldToHead (cmd x : Expr) (fuel : Nat := 6) : MetaM Expr := do
   | some c' => unfoldToHead c' x (fuel - 1)
   | none => return cmd
 
+/-- The unknown `a` of a tuple type `α × β` as the pair of two fresh unknowns, each again a pair
+where its type is a tuple (the right-nested argument tuple of a call, `Ptr × Slice × BitVec 64`).
+A tuple is the pair of its projections (structure eta), so every value of `a` is one of the pair:
+the expansion loses no instance. `false` if `a` is not an unassigned unknown of a tuple type. -/
+partial def etaTuple (a : Expr) : MetaM Bool := do
+  let .mvar m := a | return false
+  if ← m.isAssigned then return false
+  let ty ← whnfD (← instantiateMVars (← inferType a))
+  unless ty.isAppOfArity ``Prod 2 do return false
+  let x ← mkFreshExprMVar ty.appFn!.appArg!
+  let y ← mkFreshExprMVar ty.appArg!
+  unless ← isDefEq a (← mkAppM ``Prod.mk #[x, y]) do return false
+  discard <| etaTuple x
+  discard <| etaTuple y
+  return true
+
+/-- A rule's unknowns among `args` of a tuple type that its command `cmd` mentions, as tuples of
+unknowns (`etaTuple`): an interface contract `∀ a, CTriple (P a) (g a) (Q a)` (`FnSpec`) whose
+function reads its argument tuple by projections (`fun a => extCall (Ext.call0 f a.1 a.2.1 a.2.2)`)
+then unifies with a call's arguments component by component; `?a.1 =?= w` does not assign `?a`.
+`true` if one was expanded. -/
+def etaTupleArgs (args : Array Expr) (cmd : Expr) : MetaM Bool := do
+  let ms := ((← instantiateMVars cmd).collectMVars {}).result
+  args.foldlM (init := false) fun done a => do
+    unless a.isMVar && ms.contains a.mvarId! do return done
+    return (← etaTuple a) || done
+
 /-- Run `x`; a heartbeat or recursion limit hit inside it (a runtime exception, which no `catch`
 of the walk sees) is reported with `what` (the rule and the command it was trying) and rethrown:
 the limit ends the run, at the step that hit it. -/
@@ -5757,7 +6503,12 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let cmdView ← if recCmd then recCommandView cmd else pure ({ expr := cmd } : Simp.Result)
     let cmd ← if recCmd then reduceCtorProjs cmdView.expr else pure cmd
     let ca := concl.getAppArgs
-    let (β, P₀, Q₀) := if kind == ``CTriple then (ca[1]!, ca[2]!, ca[4]!) else (ca[0]!, ca[1]!, ca[3]!)
+    -- The three trailing arguments are always the precondition, command and postcondition.
+    let (β, P₀, Q₀) := (ca[ca.size - 4]!, ca[ca.size - 3]!, ca.back!)
+    if let some logic := ruleLogic? concl then
+      -- Specialize the rule's logic, never infer an unknown goal logic from a rule.
+      if L.conc || L.thr || L.L.hasExprMVar then rollback; return none
+      unless ← isDefEq logic L.L do rollback; return none
     -- the command the rule is about, and whether the rule applies in this backend: a thread's
     -- rule only in a thread logic or a call (`CTriple`, whose `MemM` steps are a thread's;
     -- sequential logics read theirs from the sequential rules), a sequential rule there with
@@ -5775,9 +6526,10 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let local? := if (L.thr || L.conc) && kind != ``CTriple && !isThreadKind kind then
       some (mkAppN (mkConst ``ThreadLocal) #[β, P₀, tx]) else none
     if let some t := local? then
+      let t ← normCmds t
       let (atomL, wholeL) ← providerLemmas ``ThreadLocal (← assnIdx t) (← cmdHeads t)
       -- (or its definition, unfolded by the provider search: `providerCands`)
-      if atomL.isEmpty && wholeL.isEmpty && (← unfold1 tx).isNone then rollback; return none
+      if atomL.isEmpty && wholeL.isEmpty && (← unfold1 t.appArg!).isNone then rollback; return none
     let local? ← local?.mapM (mkFreshExprMVar ·)
     if kind == ``CTriple then
       -- the projections of an interface's tables and argument tuples (`(env e).alloc f (c, n, …)`)
@@ -5786,7 +6538,10 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
       let cmd ← reduceProjs (← unfoldToHead (← instantiateMVars cmd) tx)
       let cmd ← reduceProjs (← expandMapLits cmd)
       unless headKey cmd == headKey tx do rollback; return none
-      unless ← isDefEq cmd tx do
+      -- (an interface contract's argument tuple `a` of `g a`, which the command reads by its
+      -- projections, `Ext.call0 f a.1 a.2.1 a.2.2`: the tuple of unknowns, `etaTupleArgs`)
+      unless (← isDefEq cmd tx) ||
+          ((← etaTupleArgs args cmd) && (← isDefEq (← instantiateMVars cmd) tx)) do
         trace[fsym] "rule {rule}: command{indentExpr cmd}\ndoes not unify with{indentExpr tx}"
         rollback; return none
     else
@@ -5871,7 +6626,7 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
       -- Transport the instantiated contract's command, retaining its original result/P/Q.
       let rawCmd ← instantiateMVars rawCmd
       let concl ← instantiateMVars concl
-      let index := if kind == ``CTriple then 3 else 2
+      let index := ca.size - 2
       let motive ← withLocalDeclD `command (← inferType rawCmd) fun z =>
         mkLambdaFVars #[z] (mkAppN concl.getAppFn (concl.getAppArgs.set! index z))
       let eq ← instantiateMVars (← cmdView.getProof' rawCmd)
@@ -5902,7 +6657,18 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
       let pre := if whole then mkApp Q₀ v |>.headBeta else mkSep (mkApp Q₀ v |>.headBeta) R
       mkForallFVars #[v] (mkT L α pre (mkApp f v).headBeta Q)
     let k ← mkFreshExprSyntheticOpaqueMVar kTy
-    if let some hE := planned then
+    if kind == ``FLogic.T then
+      -- The contract is already in this logic. It need not prove total correctness.
+      let mut post := Q₀
+      if !whole then
+        post ← withLocalDeclD `v β fun v => mkLambdaFVars #[v] (mkSep (mkApp Q₀ v).headBeta R)
+        r ← mkAppOptM ``FLogic.frame #[L.L, β, P₀, R, tx, Q₀, r]
+        if let some hE := planned then
+          r ← mkAppOptM ``pre_eupd #[L.L, β, P, mkSep P₀ R, post, tx, hE, r]
+        else
+          r ← mkAppOptM ``pre_eq #[L.L, β, P, mkSep P₀ R, post, tx, ← acEq P (mkSep P₀ R), r]
+      g.assign (← mkAppOptM ``FLogic.bind #[L.L, β, α, P, tx, post, Q, f, r, k])
+    else if let some hE := planned then
       let Q₀R ← withLocalDeclD `v β fun v => do mkLambdaFVars #[v] (mkSep (mkApp Q₀ v).headBeta R)
       let fr ← if kind == ``CTriple then mkAppOptM ``CTriple.frame #[none, none, P₀, R, Q₀, tx, r]
         else mkAppOptM (kind ++ `frame) #[none, P₀, R, Q₀, tx, r]
@@ -6017,28 +6783,14 @@ def tryBindRule (g : MVarId) (rule : Expr) : TacticM (Option (List MVarId × Lis
 
 /-- An update lemma `∀ …, EUpd P Q` (an argument of `fsym [u]`, a planner step at returns). A
 local hypothesis that a substitution replaced is none (its rule no longer applies either). -/
-def isUpd (e : Expr) : MetaM Bool := do
-  try return (← instantiateMVars (← inferType e)).getForallBody.isAppOfArity ``EUpd 2
-  catch _ => return false
+private def updType? (e : Expr) : MetaM (Option Expr) := do
+  try
+    let ty ← instantiateMVars (← inferType e)
+    return if ty.getForallBody.isAppOfArity ``EUpd 2 then some ty else none
+  catch _ => return none
 
-/-- An unknown of a structure type that no local has (a bundle of the lemma's variables, such
-as `v : FV` of a precondition `v.L`) becomes its constructor applied to fresh unknowns, so that
-its projections (`v.N`) unify field by field. An unknown of a type that a local has unifies with
-it through its projections (`?s.ptr` with `s.ptr`) and stays. -/
-def etaStructArgs (args : Array Expr) : MetaM Unit := do
-  let env ← getEnv
-  for a in args do
-    if ← a.mvarId!.isAssigned then continue
-    let ty ← whnfD (← inferType a)
-    let .const n us := ty.getAppFn | continue
-    unless isStructure env n do continue
-    if (← isClass? ty).isSome || (← isProp ty) then continue
-    if ← (← getLCtx).anyM fun d => do
-        return !d.isImplementationDetail && (← withNewMCtxDepth (isDefEq (← whnfD d.type) ty)) then
-      continue
-    let ctor := mkAppN (mkConst (getStructureCtor env n).name us) ty.getAppArgs
-    let (fs, _, _) ← forallMetaTelescope (← inferType ctor)
-    discard <| isDefEq a (mkAppN ctor fs)
+def isUpd (e : Expr) : MetaM Bool := do
+  return (← updType? e).isSome
 
 /-! ## Views of atoms (`@[fsym_view]`)
 
@@ -6343,6 +7095,27 @@ def viewRetryState (P : Expr) (wanted : Array AbstractMVarsResult) : MetaM ViewR
 
 /-! ## The caller's updates at a return (`fsym [u]`) -/
 
+/-- Prefer updates producing the return's assertion with compatible constructor arguments.
+An argument can be constrained by a premise (`r = true`), as in a conditional operation's
+success and failure rules. This is only an ordering hint: the planner may use views, frames
+or facts to reach the postcondition even when the heads differ. -/
+private def directUpdate (ty Qv : Expr) : MetaM Bool := do
+  let post := ty.getForallBody.appArg!
+  unless post.getAppFn == Qv.getAppFn && post.getAppNumArgs == Qv.getAppNumArgs do return false
+  let env ← getEnv
+  let targets := Qv.getAppArgs.map (caseCtorName? env)
+  unless targets.any Option.isSome do return true
+  forallTelescope ty fun args concl => do
+    for arg in concl.appArg!.getAppArgs, target in targets do
+      let some ctor := target | continue
+      let clashes (x : Expr) := (caseCtorName? env x).any (· != ctor)
+      if clashes arg then return false
+      unless arg.isFVar do continue
+      for h in args do
+        let some (_, l, r) := (← inferType h).eq? | continue
+        if (l == arg && clashes r) || (r == arg && clashes l) then return false
+    return true
+
 /-- Close an update goal `EUpd P P₀` that plans an update's precondition out of the state: the
 planner, and where it leaves the update goal, the state's atoms viewed as the atoms it did not
 find (`noteWanted`, with the unknowns the plan determined; `viewAtoms`: an atomic op's `apts` as
@@ -6619,7 +7392,8 @@ def recLocalRules (members : Array Name) : MetaM (Array (Expr × Bool)) := do
   return complete ++ families
 
 /-- The registered rules and the caller's. -/
-def rules (user : Array Expr) (x : Expr) (wp := false) (recCmd := false) : MetaM (Array Expr) := do
+def rules (user : Array Expr) (x : Expr) (wp := false) (recCmd := false)
+    (callers : Option (IO.Ref Nat) := none) : MetaM (Array Expr) := do
   -- the registered rules by the head of their command, once per run
   let keyed ← match ← (← caches).rules.get with
     | some k => pure k
@@ -6651,6 +7425,8 @@ def rules (user : Array Expr) (x : Expr) (wp := false) (recCmd := false) : MetaM
     out := #[]
     for u in all do
       if ← wpGenericRule u then generic := generic.push u else out := out.push u
+  -- (the caller's rules first: how many, for the walk's complete try of them, `wpWalk`)
+  if let some n := callers then n.set out.size
   for (key, n) in keyed do
     -- a `WP` rule only in a `WP` walk, by the head of its command
     if (`wp).isPrefixOf key != wp then continue
@@ -7122,9 +7898,15 @@ where
 /-- The backend's loop rule (`Full/Loop`, `Full/ThreadLoop`, `Conc`): with a measure in a total
 logic (`!L.part`), else partial correctness. `none` in a logic that is not one of the backends'
 constants (a proof over a variable `FLogic`). `ghost`: an invariant with a ghost measure
-(`B.inv … s n`), by `loop_ghost_ex` in a total logic. -/
-def loopRuleOf (L : Bk) (ghost := false) : Option Name :=
-  if L.conc then some ``CTriple.loop
+(`B.inv … s n`), by `loop_ghost_ex` in a total logic. In the credit mode: the backend's counted
+loop rule (`ZigLean/Sep/Full/Cost.lean`, named here without importing it: a proof that counts
+steps imports it), which only the sequential total logic and `CTriple` have. -/
+def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) : Option Name :=
+  if mode == .credits then
+    if L.conc then some `Zig.Full.CTriple.loop_exact
+    else if L.L.isConstOf ``FLogic.total then some `Zig.Full.FTotalTriple.loop_exact
+    else none
+  else if L.conc then some ``CTriple.loop
   else if L.L.isConstOf ``FLogic.total then
     some (if ghost then ``FTotalTriple.loop_ghost_ex else ``FTotalTriple.loop_measure)
   else if L.L.isConstOf ``FLogic.partial then some ``FTriple.loop
@@ -7143,19 +7925,45 @@ structure RegLoop where
   post? : Option Name
   /-- `B.inv … s n`: the locals followed by a ghost measure `n : Nat` (no `B.meas`). -/
   ghost : Bool
+  /-- The walk's mode at the loop, whose registrations these are (`loopModeOf`). -/
+  mode : LoopMode := .plain
 
-/-- The command `(Zig.loop (B xs) again).run s₀` with a registered invariant (`@[fsym_inv]`). -/
-def registeredLoop? (x : Expr) : MetaM (Option RegLoop) := do
+/-- **The mode of a walk at a loop**, read off the state `P` there: the credit mode if `P` holds
+credits (`credits n`) and no plain mode (`plain`, `unmetered`), else the plain mode. This is what
+decides a step (`Zig.tick`): with the plain mode it needs no credit (`tick_plain`), and without it
+only a credit pays it (`tick_credit`). -/
+def loopModeOf (P : Expr) : LoopMode :=
+  let as := atoms P
+  let has (c : Name) (n : Nat) := as.any (·.isAppOfArity c n)
+  if has ``Zig.Full.credits 1 && !has ``Zig.Full.plain 0 && !has ``Zig.Full.unmetered 0 then .credits
+  else .plain
+
+/-- The command `(Zig.loop (B xs) again).run s₀` with a registered invariant (`@[fsym_inv]`) of
+the mode of the state `P` (`loopModeOf`). A walk in the credit mode at a loop that registers only
+its plain-mode invariant is an error (fail closed: the plain-mode invariant holds the plain mode,
+which a counted walk does not have, and no other reading of it is taken). -/
+def registeredLoop? (x P : Expr) : MetaM (Option RegLoop) := do
   let x := x.consumeMData
   unless x.isAppOfArity ``StateT.run 5 do return none
   let l := (x.getArg! 3).consumeMData
   unless l.isAppOfArity ``Zig.loop 7 do return none
   let some B := (l.getArg! 5).consumeMData.getAppFn.constName? | return none
-  let (some inv, meas?, post?) := loopInvOf (← getEnv) B | return none
+  let (plainRegs, creditRegs) := (loopInvOf (← getEnv) B, loopInvOf (← getEnv) B .credits)
+  if plainRegs.1.isNone && creditRegs.1.isNone then return none
+  let mode := loopModeOf P
+  let (some inv, meas?, post?) := if mode == .credits then creditRegs else plainRegs | do
+    if mode == .credits then
+      if let some plainInv := plainRegs.1 then
+        throwError "fsym: the state at the loop of `{B}` holds credits and no plain mode (a walk \
+          that counts its steps), and `{B}` registers only its plain-mode invariant `{plainInv}` \
+          (`@[fsym_inv]`). Register its credit-mode invariant `{LoopMode.credits.name B "inv"}` \
+          (with its exact count as last parameter) and exit post \
+          `{LoopMode.credits.name B "post"}`, or pass the loop's rule to `fsym`.{indentExpr x}"
+    return none
   -- (the registration's test, `checkLoopInv`)
   let σ ← inferType (x.getArg! 4)
   let ghost ← forallTelescope (← inferType (mkConst inv)) fun ys _ => isGhostInv ys (some σ)
-  return some { loop := l, body := B, inv, meas?, post?, ghost }
+  return some { loop := l, body := B, inv, meas?, post?, ghost, mode }
 
 /-- **A loop with a registered invariant** (`@[fsym_inv]`, P09-E4): the command
 `(Zig.loop (B xs) again).run s₀` of `x >>= f` by the backend's loop rule (`loopRuleOf`) with the
@@ -7175,10 +7983,18 @@ A registration that does not fit the loop (no measure in a total logic, a parame
 that `B.inv` does not have) is an error. -/
 def loopInvRule? (g : MVarId) (L : Bk) (lem : Name) (R : RegLoop) (x f : Expr) :
     TacticM (Except MessageData (MVarId × MVarId × List MVarId × Option MVarId)) := g.withContext do
-  let { loop := l, body := B, inv := invN, meas? := measN?, post? := postN?, ghost } := R
+  let { loop := l, body := B, inv := invN, meas? := measN?, post? := postN?, ghost, mode } := R
   let (body, s₀) := ((l.getArg! 5).consumeMData, x.consumeMData.getArg! 4)
   let fail {α} (why : MessageData) : TacticM α :=
     throwError "fsym: the loop invariant of `{B}` (`@[fsym_inv]`): {why}"
+  -- The credit mode: the counted loop rule `loop_exact` takes the invariant over the locals and
+  -- its exact count (`B.credits.inv … s n`: both the rule's, so no `∃ n` and no measure) and
+  -- the exit post, and adds the credits `credits (n + 1)` and the receipts itself.
+  let counted := mode == .credits
+  if counted then
+    unless ghost do fail m!"`{invN}` does not end in its exact count (`… s n`)"
+    unless (← getEnv).contains lem do
+      fail m!"the counted loop rule `{lem}` is not imported (`ZigLean.Sep.Full.Cost`)"
   let total := !L.part
   -- (a ghost measure is the invariant's last parameter: the rule has no `μ`)
   let measured := total && !ghost
@@ -7215,7 +8031,7 @@ def loopInvRule? (g : MVarId) (L : Bk) (lem : Name) (R : RegLoop) (x f : Expr) :
       catch _ => fail m!"`{c}`'s parameters do not have the types of `{invN}`'s of the same names"
     let I := mkAppN (mkConst invN) pre
     -- (a ghost measure in a partial logic: the invariant at some measure, `∃ n, B.inv … s n`)
-    let I ← if ghost && !total then
+    let I ← if ghost && !total && !counted then
         withLocalDeclD `s σ fun sv => do
           mkLambdaFVars #[sv] (mkApp2 (mkConst exN) (mkConst ``Nat) (mkApp I sv))
       else pure I
@@ -7224,15 +8040,29 @@ def loopInvRule? (g : MVarId) (L : Bk) (lem : Name) (R : RegLoop) (x f : Expr) :
     let post ← match postN? with
       | some p => atParams p
       | none => do
+        -- (the counted rule's step states the exit under its count, `floopExact`: its post is
+        -- registered, not inferred)
+        if counted then
+          fail m!"no exit post `{mode.name B "post"}` is registered for the credit mode"
         let E ← mkFreshExprMVar (← mkArrow (← mkAppM ``Prod #[l.getArg! 4, σ]) (mkConst ``Zig.Full.FAssn))
         (← caches).inferPosts.modify (·.push E.mvarId!)
         pure E
     -- the rule `lem I μ post ?step s₀`: the loop rules' last parameters are `I`, `μ` (total only,
-    -- not with a ghost measure: `loop_ghost_ex`), `post`, `step` and `s`
+    -- not with a ghost measure: `loop_ghost_ex`), `post`, `step` and `s`; the counted rules'
+    -- (`loop_exact`) are found by their names `inv`, `post`, `step` and `s`
     let lemC ← mkConstWithFreshMVarLevels lem
-    let (lms, _, concl) ← forallMetaTelescope (← inferType lemC)
+    let lemTy ← inferType lemC
+    let (lms, _, concl) ← forallMetaTelescope lemTy
     let n := lms.size
-    let mut data : Array (Expr × Nat) := #[(I, n - 4 - measured.toNat), (post, n - 3), (s₀, n - 1)]
+    let (iInv, iPost, iStep, iS) ← if counted then do
+        let bn := lemTy.getForallBinderNames.toArray
+        let at_ (y : Name) : TacticM Nat := do
+          -- (`bn` and `lms` are both `lemTy`'s binders: an index of one is one of the other)
+          let some i := bn.idxOf? y | fail m!"`{lem}` has no parameter {y}"
+          return i
+        pure (← at_ `inv, ← at_ `post, ← at_ `step, ← at_ `s)
+      else pure (n - 4 - measured.toNat, n - 3, n - 2, n - 1)
+    let mut data : Array (Expr × Nat) := #[(I, iInv), (post, iPost), (s₀, iS)]
     if measured then
       let some measN := measN? | fail m!"no measure `{B}.meas` for total correctness"
       data := data.push (← atParams measN, n - 4)
@@ -7240,8 +8070,8 @@ def loopInvRule? (g : MVarId) (L : Bk) (lem : Name) (R : RegLoop) (x f : Expr) :
       unless ← isDefEq lms[i]! e do fail m!"`{lem}` does not take{indentExpr e}"
     let some (_, cmd) := ruleConcl? (← whnfR concl) | fail m!"`{lem}` is not a loop rule"
     unless ← isDefEq cmd x do fail m!"`{lem}`'s command does not unify with{indentExpr x}"
-    let step ← mkFreshExprSyntheticOpaqueMVar (← instantiateMVars (← inferType lms[n - 2]!))
-    lms[n - 2]!.mvarId!.assign step
+    let step ← mkFreshExprSyntheticOpaqueMVar (← instantiateMVars (← inferType lms[iStep]!))
+    lms[iStep]!.mvarId!.assign step
     let some (k, left) ← tryRule g (← instantiateMVars (mkAppN lemC lms)) x f (keepPre := true) | do
       rollback; return .error m!"`{invN}` has no plan in the state at the loop's entry"
     for h : i in [0:pre.size] do
@@ -7366,18 +8196,38 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   g.withContext do
   let (g, L, α, P, c, Q) ← view g
   let c := c.consumeMData
+  -- the branch is unreachable: the goal by `of_false`, whose `False` `close` proves
+  let ofFalse (close : MVarId → TacticM Bool) : TacticM Bool := do
+    let s ← saveState
+    let some [g'] ← observing? (evalTacticAt
+        (← `(tactic| refine $(mkIdent (L.nm ``of_false)) _ ?_)) g) | do s.restore; return false
+    if ← close g' then return true
+    s.restore; return false
+  -- a branch whose context is contradictory (a call's outcome `⟪xs.length < C⟫` under a
+  -- hypothesis `¬ xs.length < C`) is unreachable, wherever the walk stops on it: the context
+  -- refuted reducibly, else by the arithmetic solver's probe; only a stop pays for it (ledger
+  -- #branch-end-hyp-contradiction)
+  let unreachable : TacticM Bool := ofFalse fun g' => do
+    if ← refute g' then return true
+    arith g' (quick := true)
+  -- the walk stops at `g` (`Report.leave`, with its message), unless the branch is unreachable
+  let stop (reason condition : String) (program : Option Expr) (plans : Array Report.Plan)
+      (msg : Option MessageData) : TacticM (List MVarId) := do
+    if ← unreachable then return []
+    if let some m := msg then Report.stopMessage m
+    Report.leave g [g] reason condition program (plans := plans)
   if let some boundary ← (← caches).recBoundary.get then
     unless boundary.entered do
       if let some (member, _) ← recMember? (← recCommandHead c) then
         if boundary.members.contains member then
           let some (body, eq) ← recEntryEquation? c boundary.members
-            | return ← Report.leave g [g] "no_rule" "program" (some c)
+            | return ← stop "no_rule" "program" (some c) #[] none
           (← caches).recBoundary.set (some { boundary with entered := true })
           return ← walk (← rewriteCmd g L α P Q c c { expr := body, proof? := some eq }) user
             extra (fuel - 1)
       if recUnknownConditional (← recCommandHead c) then
         -- Constructor-specialized contracts do not license an unreviewed initial ite walk.
-        return ← Report.leave g [g] "no_rule" "program" (some c)
+        return ← stop "no_rule" "program" (some c) #[] none
       let invocation ← refreshSubsts boundary.invocation
       let lctx ← getLCtx
       unless invocation.hasAnyFVar (fun f => !lctx.contains f) do
@@ -7427,7 +8277,54 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       return some gs
     catch ex => rollback; throw ex
   (← caches).wanted.set #[]
+  (← caches).splits.set #[]
   (← caches).plans.set #[]
+  -- split the goal on `cond` and walk both cases (with the condition, or its negation, as a fact)
+  let splitWalk (g : MVarId) (cond : Expr) : TacticM (List MVarId) := do
+    let (sp, sn) ← g.byCases cond `hc
+    let [gp, gn] ← joinPosts Q [sp.mvarId, sn.mvarId] | throwError "fsym: join"
+    let lp ← walk (← destruct gp sp.fvarId) user extra (fuel - 1)
+    return lp ++ (← walk (← destruct gn sn.fvarId) user extra (fuel - 1))
+  -- a condition that can be split on: closed and in the goal's context
+  let splittable (cond : Expr) : TacticM Bool := g.withContext do
+    let cond ← instantiateMVars cond
+    if cond.hasExprMVar || cond.hasLooseBVars then return false
+    let lctx ← getLCtx
+    return !cond.hasAnyFVar (!lctx.contains ·)
+  -- … that neither it nor its negation is proved by the facts (a quick probe)
+  let undecided (cond : Expr) : TacticM Bool := g.withContext do
+    unless ← splittable cond do return false
+    let hp ← mkFreshExprMVar cond
+    if ← arith hp.mvarId! (quick := true) then return false
+    let hn ← mkFreshExprMVar (mkNot cond)
+    return !(← arith hn.mvarId! (quick := true))
+  -- the condition of an assertion-level `if` of the state that the facts do not decide
+  -- (`decideIte`'s cached probe): each case has its own atoms and facts
+  let stateIf? : TacticM (Option Expr) := g.withContext do
+    for a in atoms P do
+      if a.isAppOfArity ``ite 5 then
+        if (← splittable (a.getArg! 1)) && (← decideIte a).isNone then return some (a.getArg! 1)
+    return none
+  -- a returned value `v` of a non-recursive inductive type with several constructors that is not
+  -- a constructor and that the postcondition depends on: split by cases (a local), or
+  -- generalized with its equation `hr : v = r` first (a term), as a program's `match` on a term
+  let splitValue (v : Expr) : TacticM (Option (List MVarId)) := g.withContext do
+    let v ← instantiateMVars v
+    if v.hasExprMVar || v.hasLooseBVars then return none
+    if let some n := v.getAppFn.constName? then
+      if (← getEnv).find? n matches some (.ctorInfo _) then return none
+    let ty ← inferType v
+    let .const tn _ := (← whnfD ty).getAppFn | return none
+    let some ii ← caseInduct? tn | return none
+    if ii.isRec || ii.numIndices != 0 then return none
+    unless ← withLocalDeclD `r ty fun r => return (mkApp Q r).headBeta.containsFVar r.fvarId! do
+      return none
+    if ← hasExitPost (mkApp Q v).headBeta then return none
+    trace[fsym] "return: split the value {v}"
+    if v.isFVar then return some (← casesWalk g v user extra fuel)
+    let some (xs, g') ← observing? (g.generalize #[{ expr := v, xName? := `r, hName? := `hr }])
+      | return none
+    return some (← casesWalk g' (.fvar xs[0]!) user extra fuel)
   -- return
   if c.isAppOfArity ``Pure.pure 4 then
     let v := c.appArg!
@@ -7438,6 +8335,14 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         return []
     -- (a return into a loop's unknown exit post: noted by the entailment, `noteExit`)
     let Qv := (mkApp Q v).headBeta
+    -- the caller's updates are planned against the state's atoms as they are: an assertion-level
+    -- `if` of the state that the facts do not decide is split on first, so that each case tries
+    -- the updates with its own atoms (the entailment alone splits it inside, ledger #64)
+    if (atoms P).any (·.isAppOfArity ``ite 5) then
+      if ← user.anyM fun u => do isUpd (← refreshUser u) then
+        if let some cond ← stateIf? then
+          trace[fsym] "return: split on the state's condition {cond}"
+          return ← splitWalk g cond
     let s ← saveState
     let entail : TacticM (List MVarId) := do
       let h ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[P, Qv])
@@ -7465,20 +8370,64 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let left ← entail
     if left.isEmpty then return []
     let s1 ← saveState
-    -- an update of the caller's (`fsym [u]`): one that closes it, else the first that applies
-    let mut part? : Option (Tactic.SavedState × List MVarId) := none
+    -- Rank against the original return, before any assignments by the failed entailment.
+    -- Keep caller order within each bucket and across buckets for partial results.
+    s.restore
+    let mut updates := #[]
     for u in user do
       let u ← refreshUser u
-      unless ← isUpd u do continue
+      let some ty ← updType? u | continue
+      updates := updates.push (u, ty)
+    let mut direct := #[]
+    let mut deferred := #[]
+    for (u, ty) in updates, i in [:updates.size] do
+      if updates.size == 1 || (← directUpdate ty Qv) then
+        direct := direct.push (i, u)
+      else deferred := deferred.push (i, u)
+    let mut part? : Option (Tactic.SavedState × List MVarId) := none
+    let mut first := user.size
+    let mut attempted : Nat := 0
+    let mut rejected : Nat := 0
+    -- If no update closes, viewAtoms tries one-way views in demand order. Buffer
+    -- each plan's misses so ranking cannot change which view gets the atom first.
+    let demands := (← caches).wanted
+    let initial ← demands.get
+    let mut misses := Array.replicate updates.size (#[] : Array AbstractMVarsResult)
+    for (i, u) in direct ++ deferred do
       s.restore
-      let some (pf, left) ← reportLimit m!"the update {u} at a return" (tryUpd g c u P Qv) | continue
+      attempted := attempted + 1
+      demands.set #[]
+      let result ← reportLimit m!"the update {u} at a return" (tryUpd g c u P Qv)
+      misses := misses.set! i (← demands.get)
+      demands.set initial
+      let some (pf, left) := result | do
+        rejected := rejected + 1
+        continue
       g.assign (← mkAppOptM (L.nm ``ret) #[L.L, none, P, Q, v, pf])
-      if left.isEmpty then return []
+      if left.isEmpty then
+        trace[fsym.prof] "updates {attempted}/{updates.size} attempted, {rejected} rejected, closed"
+        return []
       trace[fsym] "update {u}: goals left {← left.mapM fun g => do instantiateMVars (← g.getType)}"
-      if part?.isNone then part? := some (← saveState, left)
-    let wanted ← (← caches).wanted.get
-    -- more facts (of the atoms) may close it, or views of its atoms
+      if i < first then
+        part? := some (← saveState, left)
+        first := i
+    if attempted > 0 then
+      trace[fsym.prof] "updates {attempted}/{updates.size} attempted, {rejected} rejected, open"
+    let wanted := misses.foldl (fun ws more => more.foldl pushWanted ws) initial
+    demands.set wanted
     s.restore
+    -- (before the value's split, the extra facts and the views: a refuted branch costs no walk)
+    if ← unreachable then return []
+    -- a returned value of an enumeration (a `Bool` expression `n ≤ len`, not a constructor) that
+    -- the postcondition matches on: split it, each case a return of a constructor (ledger
+    -- #return-bool-split), as a `match` of the program on a term. Kept only if it closes the
+    -- return: a post that merely mentions the value (`⟪v = f a⟫`) leaves its cases weaker than
+    -- the unsplit goal (`true = …` with `hr : f a = true`), so that goal is left as it is
+    if let some r ← splitValue v then
+      if r.isEmpty then return r
+      trace[fsym] "return: the value's split leaves goals; not split"
+      s.restore
+    -- more facts (of the atoms) may close it, or views of its atoms
     if let some r ← moreFacts then return r
     if part?.isNone then
       if let some r ← viewed wanted then return r
@@ -7494,13 +8443,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     return left
   -- panic: the branch must be unreachable
   if isThrow c then
-    let s ← saveState
-    try
-      let [g'] ← evalTacticAt (← `(tactic| refine $(mkIdent (L.nm ``of_false)) _ ?_)) g | throwError "x"
-      if ← closeWith g' (← `(tactic| contradiction)) then return []
-      if ← arithCore g' then return []
-      s.restore
-    catch _ => s.restore
+    if ← ofFalse fun g' => do
+        if ← closeWith g' (← `(tactic| contradiction)) then return true
+        arithCore g' then
+      return []
     if let some r ← moreFacts then return r
     trace[fsym] "reachable panic"
     return ← Report.leave g [g] "panic_not_refuted" "reachability" (some c)
@@ -7660,7 +8606,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       restoreArith
       return left ++ (← walk k user extra (fuel - 1))
     if let some r ← viewed (← (← caches).wanted.get) then return r
-    return ← Report.leave g [g] "no_rule" "program" (some x) (plans := ← (← caches).plans.get)
+    return ← stop "no_rule" "program" (some x) (← (← caches).plans.get) none
   -- a body's `match` on a variable as the command (`StateT.run (match x with …) s`: a callee's
   -- result, `.error`/`.ok`, ledger #20/#35): split the variable (after a rule about the `match`)
   if x.isAppOfArity ``StateT.run 5 then
@@ -7679,6 +8625,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         return left ++ (← walk k user extra (fuel - 1))
   s.restore
   restoreSplitArith
+  -- (the conditions the rules' plans met undecided with a frame to infer, `noteSplit`)
+  let splits ← (← caches).splits.get
   let partialRule := partial?.isSome
   -- (a refuted rule only for a command that cannot be inlined either)
   let unfold? ← if partial?.isNone then unfoldCmd x else pure none
@@ -7696,15 +8644,26 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- precondition wanted; the body's step and the rest walked as branches. An invariant with no
   -- plan at the entry: after the views and the rebase of what its plan wanted, reported.
   -- (a proof over a variable logic has no loop rule: the loop stays a residual)
-  let loop? ← if partialRule then pure none else registeredLoop? x
-  if let (some R, some lem) := (loop?, loopRuleOf L (loop?.any (·.ghost))) then
+  -- The registrations are those of the walk's mode at the loop (`loopModeOf`: the credit mode
+  -- when the state holds credits and no plain mode). A credit-mode walk never takes a plain-mode
+  -- invariant, and a logic without a counted loop rule is an error there, not a residual.
+  let loop? ← if partialRule then pure none else registeredLoop? x P
+  let lem? := loop?.bind fun R => loopRuleOf L R.ghost R.mode
+  if let some R := loop? then
+    if R.mode == .credits && lem?.isNone then
+      throwError "fsym: the loop of `{R.body}` is walked in the credit mode (the state holds \
+        credits and no plain mode), and this logic has no counted loop rule (`loop_exact`: \
+        `FTotalTriple`, `CTriple`){indentExpr x}"
+  if let (some R, some lem) := (loop?, lem?) then
     if !wanted.isEmpty then
       if let some r ← viewed wanted then return r
     match ← reportLimit m!"the registered invariant of the loop{indentExpr x}"
         (loopInvRule? g L lem R x f) with
     | .ok (k, step, left, exit?) =>
-      -- (the step: `∀ s`, `∀ s n` with a ghost measure in a total logic)
-      let (_, step) ← step.introN (if R.ghost && !L.part then 2 else 1) [`s, `n]
+      -- (the step: `∀ s`, `∀ s n` with a ghost measure in a total logic or with the exact count
+      -- of the credit mode)
+      let (_, step) ← step.introN
+        (if R.mode == .credits || (R.ghost && !L.part) then 2 else 1) [`s, `n]
       -- An unknown exit post: the join of the step's exits, before the continuation's walk,
       -- only if the step's walk closed every path (each exit it reaches is noted). A step that
       -- stopped, or a join that does not fit, leaves it unknown and stops the continuation. A
@@ -7736,9 +8695,26 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if let some (x', e) ← rebaseLitPtr? P x then
         return ← walk (← rewriteCmd g L α P Q c x { expr := x', proof? := some e }) user extra
           (fuel - 1)
-      Report.stopMessage m!"fsym: {why}{indentExpr x}\nwith the precondition{indentExpr P}"
-      return ← Report.leave g [g] "invariant_not_established" "loop_entry" (some x)
-        (plans := ← (← caches).plans.get)
+      return ← stop "invariant_not_established" "loop_entry" (some x) (← (← caches).plans.get)
+        (some m!"fsym: {why}{indentExpr x}\nwith the precondition{indentExpr P}")
+  -- a precondition with an assertion-level `if` that the facts do not decide (the refined
+  -- `resize`'s `relBytes … n len …`, or the state's): its plan cannot take both cases with one
+  -- frame, so the goal is split on the condition and each case plans the decided precondition
+  -- (ledger #61): when no rule applies, or only one whose side goal is refuted, before the
+  -- command is inlined
+  unless partialRule do
+    for cond in splits do
+      if ← undecided cond then
+        trace[fsym] "split on a condition of a rule's precondition {cond}"
+        return ← splitWalk g cond
+  -- a rule's side goal that the facts do not decide, with an assertion-level `if` of the state
+  -- that they do not decide either: the `if` first, as each case has its own atoms and their
+  -- facts may decide the side goal (`resize`'s `end_index -= len - n`: its bound follows from the
+  -- released bytes' claim, in the case `n < len` of their `if`)
+  if partial?.isSome then
+    if let some cond ← stateIf? then
+      trace[fsym] "side goal left: split on the state's condition {cond}"
+      return ← splitWalk g cond
   -- a side condition that the facts do not decide: split on it (the rules' cases)
   if let some (s, restoreChoiceArith, _, left) := partial? then
     let s1 ← saveState
@@ -7774,8 +8750,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     return ← indirectWalk g L α P c Q x user extra fuel
   if let some r := unfolded? then
     return ← walk (← rewriteCmd g L α P Q c x r) user extra (fuel - 1)
-  Report.stopMessage m!"fsym: no rule for the command{indentExpr x}\nwith the precondition{indentExpr P}"
-  return ← Report.leave g [g] "no_rule" "program" (some x) (plans := ← (← caches).plans.get)
+  return ← stop "no_rule" "program" (some x) (← (← caches).plans.get)
+    (some m!"fsym: no rule for the command{indentExpr x}\nwith the precondition{indentExpr P}")
 
 end
 
@@ -7902,8 +8878,7 @@ def fieldEqs (skip? : Option FVarId := none) : MetaM (Array Expr) := do
 normalized excludes its equation type, including duplicate proofs, so it cannot erase itself. -/
 def wpFactCtx (extra : Array Syntax) (skip? : Option FVarId := none) : TacticM Simp.Context := do
   let ctx ← wpHypCtx extra
-  let mut eqs : SimpTheorems := {}
-  for e in ← fieldEqs skip? do eqs ← eqs.add (.fvar e.fvarId!) #[] e
+  let eqs ← localRewrites ((← fieldEqs skip?).map (·.fvarId!))
   Simp.mkContext (simpTheorems := ctx.simpTheorems.push eqs)
     (congrTheorems := ← getSimpCongrTheorems)
 
@@ -8204,6 +9179,15 @@ def isChainConcl (concl : Expr) : MetaM Bool := do
   let c := concl.consumeMData
   return !(c.isAppOf ``Eq || c.isAppOf ``Iff || c.isAppOf ``HEq || c.isAppOf ``Ne ||
     c.isAppOf ``Not || c.isConstOf ``True || c.isConstOf ``False || c.getAppFn.isMVar)
+
+/-- A caller's closed Boolean fact `b = true` or `b = false` (no binders, no unknowns), such as a
+lock's word `hP.wordAt hi : m.wordAt p = true`: a hypothesis of the walk (`evalFsym`), where a
+rule's guard (an autoParam's `assumption`) finds it, besides a simp term. -/
+def isBoolFact (ty : Expr) : MetaM Bool := do
+  let ty ← instantiateMVars ty
+  if ty.hasExprMVar then return false
+  let some (α, _, r) := ty.consumeMData.eq? | return false
+  return α.isConstOf ``Bool && (r.isConstOf ``Bool.true || r.isConstOf ``Bool.false)
 
 /-- Filter a current local function by its final conclusion's stable head before allocating
 its argument unknowns. A bound predicate is not a wildcard; a current free predicate stays
@@ -8510,7 +9494,7 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     return ← wpGoal g user extra fuel noCases
   if t.isAppOfArity ``Exists 2 then
     -- (an unreachable case needs no witness)
-    if ← closeWith g (← `(tactic| contradiction)) then return []
+    if ← refute g then return []
     let (β, p) := (t.getArg! 0, t.getArg! 1)
     let w ← mkFreshExprMVar β
     let g' ← mkFreshExprSyntheticOpaqueMVar (mkApp p w).headBeta
@@ -8519,7 +9503,12 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     -- a witness that the proof does not need (a case closed by a contradiction): any
     if !(← w.mvarId!.isAssigned) &&
         !(← left.anyM fun m => return ((← m.getType).find? (· == w)).isSome) then
-      if let some d ← (try some <$> mkDefault β catch _ => pure none) then
+      -- In `∃ g, (∃ i, g = some i) ∧ next g`, the inner proof is closed but
+      -- its witness now occurs in the outer metavariable. Let the continuation
+      -- determine it before choosing any default.
+      if t.hasExprMVar && (← getMVars t).contains w.mvarId! then
+        (← caches).wpWitnesses.modify (·.insert w.mvarId!)
+      else if let some d ← (try some <$> mkDefault β catch _ => pure none) then
         w.mvarId!.assign d
     return left
   if t.isAppOfArity ``And 2 then
@@ -8527,14 +9516,47 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     let b ← mkFreshExprSyntheticOpaqueMVar (t.getArg! 1)
     g.assign (← mkAppM ``And.intro #[a, b])
     let (x, y) := if hasWP (t.getArg! 0) then (b, a) else (a, b)
-    let unknowns := (← instantiateMVars (← x.mvarId!.getType)).hasExprMVar
+    let tx ← instantiateMVars (← x.mvarId!.getType)
+    let unknowns := tx.hasExprMVar
+    let s0 ← saveState
+    let walk0 ← (← caches).saveWalk
     let lx ← wpGoal x.mvarId! user extra fuel noCases
     let ly ← wpGoal y.mvarId! user extra fuel noCases
     -- (a first part left with unknowns that the second part fixed: again, `L.ph (g' ?r) = .holds`
     -- before `L.part (g' ?r) = L.part (G t)`)
     let lx ← if unknowns && !lx.isEmpty then eachBranch lx id (wpGoal · user extra fuel noCases)
       else pure lx
-    return lx ++ ly
+    let left := lx ++ ly
+    -- (a first part with unknowns that a fact fixed wrongly, left with goals: the second part
+    -- first, if that leaves fewer goals and none with an unknown; `proto.fin ?g` took a fact of
+    -- another thread's ghost value, `proto.inv (upd G' t ?g) m'` gives the thread's own. Not
+    -- for a part with a walk, which is walked once.)
+    if !unknowns || left.isEmpty then return left
+    let ty ← y.mvarId!.getType
+    if hasWP (← instantiateMVars ty) then return left
+    -- Even a solved first part can have fixed a shared witness too eagerly. In
+    -- `∃ k, k = 2 ∧ I k`, a fact `I n` can supply `n` with `n = 2` by arithmetic.
+    -- Retry only if the two parts shared an unknown before the first attempt.
+    if lx.isEmpty then
+      let ms := (tx.collectMVars {}).result
+      unless (ty.collectMVars {}).result.any ms.contains do return left
+    let sA ← saveState
+    let walkA ← (← caches).saveWalk
+    s0.restore
+    walk0
+    let other? ← try
+        let ly ← wpGoal y.mvarId! user extra fuel noCases
+        let lx ← wpGoal x.mvarId! user extra fuel noCases
+        let l := ly ++ lx
+        if l.length < left.length &&
+            !(← l.anyM fun m => return (← instantiateMVars (← m.getType)).hasExprMVar) then
+          pure (some l)
+        else pure none
+      catch _ => pure none
+    if let some l := other? then return l
+    sA.restore
+    walkA
+    return left
   if t.isConstOf ``True then g.assign (mkConst ``True.intro); return []
   -- a disjunction (a post over branches that end in different states): a side that is proved
   -- whole, else the solver on the disjunction
@@ -8573,7 +9595,7 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
       catch _ => pure ()
       s.restore
   if t.isFalse then
-    if ← closeWith g (← `(tactic| contradiction)) then return []
+    if ← refute g then return []
   -- Local function premises stay on the pure no-case path: no provider/program search,
   -- hypothesis splitting or forward saturation. Ordinary callers keep their existing path.
   if noCases then
@@ -8620,7 +9642,7 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
 /-- An atom by a caller's lemma, then a current local function whose conclusion unifies with
 it in full (reducibly). Local premises use the same bounded chain with no case search. -/
 partial def wpChain (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat)
-    (noCases := false) :
+    (noCases := false) (callerOnly := false) :
     TacticM Bool := g.withContext do
   let c ← caches
   let lemmas ← c.chain.get
@@ -8628,6 +9650,7 @@ partial def wpChain (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fue
   if depth ≥ 3 then return false
   let t ← instantiateMVars (← g.getType)
   for local_ in [false, true] do
+    if local_ && callerOnly then break
     let head ← if local_ then do
         pure (← whnfR t).consumeMData.getAppFn
       else pure t
@@ -8730,12 +9753,21 @@ partial def wpSides (todo : List MVarId) (strict : Bool) (budget : Nat) (user : 
     return r
 
 /-- A rule `r` on the command `x` of the goal `g` (arguments `a`): `none` if it does not apply,
-else the goals left. -/
+else the goals left. `complete` (a ref): only with all its side goals proved; the ref is then set
+when the rule failed only at its side goals, so it may still apply with goals left after every
+other rule was tried (`wpWalk`). -/
 partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr)
-    (extra : Array Syntax) (fuel : Nat) : TacticM (Option (List MVarId)) := g.withContext do
+    (extra : Array Syntax) (fuel : Nat) (complete : Option (IO.Ref Bool) := none) :
+    TacticM (Option (List MVarId)) := g.withContext do
   let s ← saveState
+  let restoreWalk ← (← caches).saveWalk
   let h0 ← IO.getNumHeartbeats
   let generic ← wpGenericRule r
+  -- (the complete try: a failure of the side goals or segments only, marked)
+  let incomplete (msg : String) : TacticM Unit := do
+    if let some failed := complete then
+      failed.set true
+      throwError m!"{msg}"
   let prep ← try
       let (args, _, concl) ← forallMetaTelescope (← inferType r)
       let some ca := wpArgs? (← instantiateMVars concl) | throwError "not a WP rule"
@@ -8803,6 +9835,8 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
           s1.restore
           -- (a rule for every step applies only completely: the next rule may fit the step)
           if generic then throwError "side goals not proved"
+          -- (a first try of every rule: only completely, ledger wp-rule-first-match)
+          incomplete "side goals not proved completely"
           let some l ← wpSides gs.toList false budget user extra fuel
             | throwError "side goals not proved {← gs.mapM fun m => do instantiateMVars (← m.getType)}"
           pure l
@@ -8816,18 +9850,28 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
         trace[fsym] "WP rule {r}: segment{indentExpr ty}"
         let l ← walk sg user extra fuel
         if generic && !l.isEmpty then throwError "segment not walked"
+        unless l.isEmpty do incomplete "segment not walked completely"
         left := left ++ l
       left := left ++ (← solveAll after)
+      -- A goal's existing witness can be fixed by the continuation, e.g.
+      -- a child resource in the ghost map. Never propagate a rule's own holes.
       for arg in args do
         let ai ← instantiateMVars arg
-        if ai.hasExprMVar && !(← isProp (← inferType arg)) then throwError "undetermined {ai}"
+        if ai.hasExprMVar && !(← isProp (← inferType arg)) then
+          let pending ← (← caches).wpWitnesses.get
+          -- The WP arguments were instantiated before this rule ran. A nested
+          -- side proof may have added its own pending witnesses in the interim.
+          unless (ai.collectMVars {}).result.all fun id =>
+              pending.contains id && a.any fun x =>
+                x.hasExprMVar && (x.find? (· == mkMVar id)).isSome do
+            throwError "undetermined {ai}"
       Report.record g left "side_condition_not_proved" "rule_premise" (some x) (some r)
       pure (some (← instantiateMVars (mkAppN r args), qid?.isSome, Qr, conts, left))
     catch ex =>
       trace[fsym] "WP rule {r}: {ex.toMessageData}"
       pure none
   trace[fsym.prof] "WP rule {prep.isSome} {((← IO.getNumHeartbeats) - h0) / 1000}: {r}"
-  let some (pf, direct, Qr, conts, left) := prep | s.restore; return none
+  let some (pf, direct, Qr, conts, left) := prep | s.restore; restoreWalk; return none
   trace[fsym] "WP rule {r} applies"
   if direct then
     g.assign pf
@@ -8872,7 +9916,7 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   if isThrow x then
     let s ← saveState
     let g' ← g.exfalso
-    if ← closeWith g' (← `(tactic| contradiction)) <||> arithCore g' then return []
+    if ← refute g' <||> arithCore g' then return []
     -- (the goal stays the panic's, not the `False` that `exfalso` assigned it to)
     s.restore
     trace[fsym] "reachable panic"
@@ -8917,11 +9961,22 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   if !x.isAppOf ``ConcM.liftMem then
     if let some gs ← wpForwardEx g extra then
       return ← eachBranch gs id (wpWalk · user extra (fuel - 1))
-  -- the caller's rules, then the registered ones
-  for r in ← rules user x (wp := true) do
-    if let some left ← reportLimit m!"the WP rule {r} on the command{indentExpr x}"
-        (wpRule g a r x user extra fuel) then
-      return left
+  -- the caller's rules: each only completely (its side goals proved, its segments walked), then
+  -- the ones that failed only there, in order, with goals left (a rule told from another one for
+  -- the command by its closed premises, ledger wp-rule-first-match); then the registered ones
+  let apply (r : Expr) (complete : Option (IO.Ref Bool)) :=
+    reportLimit m!"the WP rule {r} on the command{indentExpr x}"
+      (wpRule g a r x user extra fuel complete)
+  let callers ← IO.mkRef 0
+  let rs ← rules user x (wp := true) (callers := some callers)
+  let nCaller ← callers.get
+  let mut partials : Array Expr := #[]
+  for r in rs[:nCaller] do
+    let failed ← IO.mkRef false
+    if let some left ← apply r (some failed) then return left
+    if ← failed.get then partials := partials.push r
+  for r in partials ++ rs[nCaller:] do
+    if let some left ← apply r none then return left
   -- a generated function: inlined
   if let .const c _ := inner.getAppFn then
     unless ← isLibrary c do
@@ -8946,9 +10001,41 @@ def wpEntry (g : MVarId) (user : Array Expr) (extra : Array Syntax) : TacticM (L
   for d in ← g.withContext getLCtx do
     if d.isImplementationDetail then continue
     unless ← g.withContext (isProp d.type) do continue
-    gs ← eachBranch gs id fun g => g.withContext do
-      if (← getLCtx).contains d.fvarId then wpSplit g d.fvarId (keep := true) else pure [g]
-  eachBranch gs id (wpWalk · user extra 400)
+    -- (a substitution of an earlier fact renames a later one: `liveFVar?`, as `destructAll`)
+    gs ← eachBranch gs id fun g => do
+      let some h ← liveFVar? g d.fvarId | pure [g]
+      wpSplit g h (keep := true)
+  eachBranch gs id fun g => do wpWalk (← fieldValues g) user extra 400
+
+where
+  /-- A field of a local that a substitution put in place of an eliminated local
+  (`hc : m.current = u` replaced `u`), whose value a later fact fixes (`m.current = 1`, a case of
+  `hu : u = 1 ∨ u = 2`), is that value in the goal and the other hypotheses, as the local's
+  equation would have substituted it with the facts in the other order (ledger
+  wp-entry-renamed-hyp). Other fields keep their facts as equations (`m.threads = #[…]`). -/
+  fieldValues (g : MVarId) : TacticM MVarId := g.withContext do
+    let renamed := (← (← caches).substs.get).fold (init := #[]) fun acc _ v => acc.push v
+    let mut g := g
+    for e in ← fieldEqs do
+      let some (_, l, r) := (← instantiateMVars (← inferType e)).eq? | continue
+      let .const c _ := l.getAppFn | continue
+      unless (← getProjectionFnInfo? c).isSome && l.appArg!.isFVar do continue
+      if r.hasFVar || r.hasMVar then continue
+      unless ← renamed.anyM fun v => return (← instantiateMVars v).consumeMData == l do continue
+      -- (`rw`, every occurrence: `Simp.main` leaves the arguments of a `WP` goal as they are)
+      let hs ← g.withContext do (← getLCtx).foldlM (init := #[]) fun acc d => do
+        if d.isImplementationDetail || d.fvarId == e.fvarId! then return acc
+        unless ← isProp d.type do return acc
+        return if ((← instantiateMVars d.type).find? (· == l)).isSome then acc.push d.fvarId else acc
+      for h0 in hs do
+        let some h ← liveFVar? g h0 | continue
+        let some res ← observing? (g.withContext do g.rewrite (← instantiateMVars (← h.getType)) e)
+          | continue
+        g := (← replaceHyp g h { expr := res.eNew, proof? := some res.eqProof }).2
+      let t ← instantiateMVars (← g.getType)
+      let some res ← observing? (g.withContext (g.rewrite t e)) | continue
+      g ← g.replaceTargetEq res.eNew res.eqProof
+    return g
 
 /-- `fsym_entail`: close a goal `EUpd P Q` (a frame-preserving update into an assertion) with
 the planner of `fsym`; facts of `Q` it cannot prove are left as goals. A goal `Within X P` (`X`
@@ -9049,10 +10136,28 @@ def run (g : MVarId) (user : Array Expr := #[]) (extra : Array Syntax := #[])
           (← caches).inferPosts.modify (·.push m)
           Report.notePost m "return"
     let h0 ← IO.getNumHeartbeats
-    let gs ← if (wpArgs? (← instantiateMVars (← g.getType))).isSome then wpEntry g user extra
+    let protocol := (wpArgs? (← instantiateMVars (← g.getType))).isSome
+    let gs ← if protocol then wpEntry g user extra
       else walk g user extra 400
     -- the returns into unknown exit posts that no loop's continuation joined
     let gs := gs ++ (← finishExits (mkMVar g))
+    -- Only the successful proof's still-open witnesses, in their original
+    -- contexts. A discarded branch or a residual goal never supplies a value.
+    if protocol && gs.isEmpty then
+      let pending ← (← caches).wpWitnesses.get
+      unless pending.isEmpty do
+        for w in ← getMVarsNoDelayed (mkMVar g) do
+          if pending.contains w then
+            w.withContext do
+              if let some d ← observing? (mkDefault (← w.getType)) then w.assign d
+    -- Closing a remaining pure obligation is all or nothing. Do not assign a walk's
+    -- outstanding witnesses, start a new program walk or search for a local rule.
+    let gs ← if protocol || chain.isEmpty then pure gs else
+      gs.filterM fun m => m.withContext do
+        if ← m.isAssigned then return false
+        let t ← instantiateMVars (← m.getType)
+        if t.hasExprMVar || !(t.isAppOfArity ``Eq 3 || (← isArithProp t)) then return true
+        return !(← wpChain m user extra 400 (noCases := true) (callerOnly := true))
     trace[fsym.total] "heartbeats {((← IO.getNumHeartbeats) - h0) / 1000}"
     -- (an unknown of the proof that no goal left names: an engine fault, shown before the
     -- kernel rejects the proof)
@@ -9082,12 +10187,14 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
   -- the caller's terms in the goal's context (its local `have`s), which `refreshUser` relates
   -- to the context of each later step
   let userCtx ← getLCtx
+  let sequential := (wpArgs? (← instantiateMVars (← getMainTarget)).getForallBody).isNone
   let mut user := #[]
   let mut extra := #[]
   let mut chain := #[]
   let mut forward := #[]
   let mut runFwd := #[]
   let mut forwardEx := #[]
+  let mut facts := #[]
   for a in args do
     -- an update lemma by name keeps its implicit arguments (fresh at each return)
     let c? ← if a.isIdent && ((← getLCtx).findFromUserName? a.getId).isNone then
@@ -9122,9 +10229,18 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
       extra := extra.push a
       if (← instantiateMVars concl).consumeMData.isAppOfArity ``Exists 2 then
         forwardEx := forwardEx.push e
-      else if ← isChainConcl concl then chain := chain.push e
+      else if (sequential && concl.consumeMData.isAppOfArity ``Eq 3) || (← isChainConcl concl) then
+        chain := chain.push e
       if ← isForwardRule ty then forward := forward.push e
-  let g ← getMainGoal
+      if ← isBoolFact ty then facts := facts.push e
+  -- a closed Boolean fact of the caller (`hP.wordAt hi : m.wordAt p = true`) is a hypothesis of
+  -- the walk, where a guard's `assumption` finds it (an OS rule's autoParam `hword`)
+  let mut g ← getMainGoal
+  for pf in facts do
+    let ty ← instantiateMVars (← inferType pf)
+    unless ← g.withContext ((← getLCtx).anyM fun d => return !d.isImplementationDetail && d.type == ty) do
+      g := (← (← g.assert `hf ty pf).intro1P).2
+  replaceMainGoal [g]
   let gs ← if fsym.report.get (← getOptions) then do
       let (gs, report) ← runReport g user extra (some userCtx) chain forward runFwd forwardEx
       logInfo (Report.line report)

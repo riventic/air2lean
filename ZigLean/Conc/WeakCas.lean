@@ -95,6 +95,24 @@ theorem WP.cmpxchgWeakC {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId}
       CM Tgt σ (Option (BitVec bits))).run r.2) Q G m n
   exact WP.bind (WP.pickC h hcost)
 
+/-- An atomic load (`atomicLoadC`): the oracle's pick of the message, a stop, then the load of
+the picked message (`atomicLoadAt`). The post must hold for every pick; the thread goes on as a
+thread that exists (`WP.pickC_exists`). -/
+theorem WP.atomicLoadC {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId}
+    {G : ThreadId → γ} {m : Mem} {n bits align : Nat} {p : Ptr} {ord : AtomicOrder} {s : σ}
+    {Q : BitVec bits × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → t < m₁.threads.size → ∀ c,
+        (c < loadCount bits ord align p { m₁ with current := t } ∨
+         loadCount bits ord align p { m₁ with current := t } = 0 ∧ c = 0) →
+        P.WP t ((Zig.callMC (atomicLoadAt c ord align p) : CM Tgt σ (BitVec bits)).run s) Q G₁
+          { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.atomicLoadC (n := bits) ord align p : CM Tgt σ (BitVec bits)).run s) Q G m n := by
+  show P.WP t (((Zig.pickC (loadCount bits ord align p) : CM Tgt σ Nat).run s) >>=
+    fun r => (Zig.callMC (atomicLoadAt r.1 ord align p) : CM Tgt σ (BitVec bits)).run r.2) Q G m n
+  exact WP.bind (WP.pickC_exists h hcost)
+
 /-- A retry client is safe when all permitted failures preserve its invariant and successful
 writes establish its postcondition. Every repetition passes the CAS scheduler choice, so depth
 is the safety induction measure; repeated spurious failures need not ever return. -/

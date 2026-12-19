@@ -53,7 +53,11 @@ class UniverseTests(unittest.TestCase):
         shipped, units = universe.universe()
         self.assertEqual(shipped, assumptions.shipped_modules())
         config = premises.load_config(ROOT / premises.CONFIG)
-        indexed = {f.rel for f in premises.theorem_files(premises.load_repository(ROOT, config))}
+        repo = premises.load_repository(ROOT, config)
+        indexed = {f.rel for f in premises.theorem_files(repo)}
+        for unit in units:
+            expected = {d.name for d in repo.files[unit.file].decls if d.name}
+            self.assertEqual(unit.names, tuple(sorted(expected)), unit.file)
         audited = {u.file for u in units} | {m.replace('.', '/') + '.lean' for m in shipped}
         self.assertEqual(indexed - audited, set())
         self.assertTrue({'tutorials/first-proof/Main.lean', 'tests/roadmap/vcs/Memory.lean',
@@ -390,14 +394,23 @@ class ReplayTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)
-            gated = sorted(universe.GATES)[0]  # a real gate-audited file: gate() checks the copy's bytes
+            _, units = universe.universe()
+            by_file = {u.file: u for u in units}
+            # A real gate-audited file with Lake imports: gate() checks the copy's bytes.
+            gated = next(f for f in sorted(universe.GATES) if by_file[f].lake)
+            lake_imports = universe.closure_lake(by_file[gated], by_file)
             source = work / Path(gated).name
             source.write_bytes((ROOT / gated).read_bytes())
-            universe.compile_unit = lambda *a, **k: None
+            natives = []
+            universe.compile_unit = lambda *a, native=(), **k: natives.append(native)
             universe.audit_modules = audit
+            patched = mock.patch.object(universe, 'native_code', lambda lake: [f'--load-dynlib={",".join(lake)}'])
+            patched.start()
             try:
                 run = lambda name: universe.gate(source, work, work, work / name, cache)
                 self.assertEqual(run('a')['status'], 'pass')
+                # The gate's copy loads the native code of the gated file's Lake imports.
+                self.assertEqual(natives, [[f'--load-dynlib={",".join(lake_imports)}']])
                 module = universe.module_of(str(source), str(work))
                 self.assertEqual(self.checked(), sorted([module, 'Lib', 'Other']))
                 self.calls.unlink()
@@ -408,6 +421,7 @@ class ReplayTests(unittest.TestCase):
                 self.assertEqual(run('c')['status'], 'pass')
                 self.assertEqual(self.checked(), sorted([module, 'Lib', 'Other']))
             finally:
+                patched.stop()
                 universe.compile_unit, universe.audit_modules = original
 
     def worker_counts(self, env, work):
@@ -447,7 +461,8 @@ class ReplayTests(unittest.TestCase):
 
         def compile_all():
             compiled.clear()
-            universe.compile_all(units, by_file, self.toolchain / 'out')
+            with mock.patch.object(universe, 'native_code', return_value=[]):
+                universe.compile_all(units, by_file, self.toolchain / 'out')
             self.assertEqual(sorted(compiled), sorted(by_file))
 
         try:
@@ -633,6 +648,7 @@ class LakeKernelReplayTests(unittest.TestCase):
         self.lean_path = os.pathsep.join([str(base / 'root/.lake/build/lib/lean'), str(self.package / '.lake/build/lib/lean')])
         self.resolved = [*self.lean_path.split(os.pathsep), str(self.workspace / '.lake/build/lib/lean')]
         self.builds, self.needed, self.status, self.drop, self.foreign = [], [], {}, set(), {}
+        self.transcripts = {}
 
         def lake(command, cwd, **kwargs):
             if command[-3:] == ['env', 'printenv', 'LEAN_PATH']:
@@ -651,6 +667,8 @@ class LakeKernelReplayTests(unittest.TestCase):
                     continue
                 record = {'module': self.foreign.get(module, module), 'status': self.status.get(module, 'pass'),
                           'exit_code': 0 if self.status.get(module, 'pass') == 'pass' else 1, 'output': ''}
+                checked = assumptions.checked_modules(module, [Path(r) for r in self.resolved])
+                record['output'] = self.transcripts.get(module, ''.join(f'replaying {m}\n' for m in reversed(checked)))
                 lines.append(f'info: {path}:3:0: {assumptions.REPLAY_MARKER}{json.dumps(record)}')
             return subprocess.CompletedProcess(command, 0, '\n'.join(lines) + '\n', '')
 
@@ -698,6 +716,49 @@ class LakeKernelReplayTests(unittest.TestCase):
         self.assertFalse(set(self.builds[-1]) & set(first))  # another checker: other receipts
         self.replay(runtime='b' * 64)
         self.assertFalse(set(self.builds[-1]) & set(first))  # another runtime: other receipts
+
+    def test_only_a_verified_passing_prefix_covers_a_child(self):
+        built = self.root / '.lake/build/lib/lean'
+        for module in ('A/Sub', 'A/Sub/Deep', 'AB'):
+            for path in (built / (module + '.olean'), self.root / (module + '.lean')):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'')
+        requested = ['A.Sub.Deep', 'AB', 'A', 'A.Sub']
+        receipts = self.replay(requested)
+        self.assertEqual(len(self.builds[-1]), 2)
+        self.assertEqual(set(receipts), set(requested))
+        for module in requested:
+            self.assertEqual(receipts[module], dict(module=module, status='pass', output='', exit_code=0))
+        self.replay(['A.Sub.Deep', 'A.Sub'])
+        self.assertEqual(len(self.builds[-1]), 1)
+        self.assertNotIn('@air2lean/+A:olean', self.needed[-1])
+        self.status['A'] = 'fail'
+        self.status['A.Sub'] = 'fail'
+        receipts = self.replay(requested)
+        self.assertEqual({m: r['status'] for m, r in receipts.items()},
+                         {'A': 'fail', 'A.Sub': 'fail', 'A.Sub.Deep': 'pass', 'AB': 'pass'})
+
+    def test_coverage_is_bound_and_exact(self):
+        self.replay(['A'])
+        original = self.builds[-1]
+        for folder, suffix in [(self.root, '.lean'), (self.root / '.lake/build/lib/lean', '.olean')]:
+            (folder / 'A').mkdir()
+            (folder / 'A' / ('Child' + suffix)).write_bytes(b'')
+        self.replay(['A'])
+        self.assertNotEqual(original, self.builds[-1])
+        for names in [[], ['A'], ['A.Child'], ['A', 'A.Child', 'A.Child'], ['A', 'A.Child', 'AB']]:
+            with self.subTest(names=names), self.assertRaisesRegex(ValueError, 'coverage mismatch'):
+                self.transcripts['A'] = ''.join(f'replaying {m}\n' for m in names)
+                self.replay(['A', 'A.Child'])
+
+    def test_bad_receipt_fields_are_rejected(self):
+        good = dict(module='A', status='pass', exit_code=0, output='replaying A\n')
+        for change in [dict(exit_code=1), dict(exit_code=False), dict(status='fail'), dict(output=[]),
+                       dict(status='fail', exit_code=137), dict(extra=True), dict(output='replaying A')]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                assumptions.replay_receipt(json.dumps(good | change), 'A', ['A'])
+        with self.assertRaises(ValueError):
+            assumptions.replay_receipt('{"module":"B",' + json.dumps(good)[1:], 'A', ['A'])
 
     def test_only_on_lakes_exact_lookup_path(self):
         self.resolved[0] += '-other'
@@ -830,6 +891,7 @@ class FreshnessTests(unittest.TestCase):
 
 class CompiledUnitTests(unittest.TestCase):
     """Same compiler/audit/freshness flow; all compiler and installation inputs are synthetic."""
+    unpatched_native_code = staticmethod(universe.native_code)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -877,6 +939,11 @@ class CompiledUnitTests(unittest.TestCase):
             return self.active_context
 
         self.patch(universe, 'prepare_compilation', preparing)
+        # Lake's precompiled libraries for a closure importing ZigLean.Basic (`lake setup-file`).
+        self.dynlib = self.root / '.lake/build/lib/libsynthetic_Native.so'
+        self.dynlib.write_bytes(b'native code')
+        self.patch(universe, 'native_code', lambda lake: [f'--load-dynlib={self.dynlib}']
+                   if 'ZigLean.Basic' in lake else [])
         self.patch(universe, 'run', self.compiler)
         self.patch(assumptions, 'run', lambda command: '')
         self.patch(assumptions, 'lake_env', {'LEAN_SYSROOT': str(self.toolchain),
@@ -914,6 +981,8 @@ class CompiledUnitTests(unittest.TestCase):
         unit = next(record for record in self.active_context['units'].values()
                     if record['compiler_source']['path'] == command[-1])
         self.assertEqual(command[command.index('-R') + 1], unit['compiler_root'])
+        # The native code Lake loads into a build with this unit's Lake imports, recorded at preparation.
+        self.assertEqual(command[5:command.index('-R')], [option for option, _ in unit['native']])
         output, source = Path(command[command.index('-o') + 1]), self.root / command[-1]
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(b'compiled: ' + source.read_bytes())
@@ -1008,6 +1077,56 @@ class CompiledUnitTests(unittest.TestCase):
                 finally:
                     path.write_bytes(original)
                 assumptions.verify_fresh(report, allow_dirty=True)
+
+    def test_units_load_the_native_code_of_their_closures_lake_imports(self):
+        # Owned.Main imports no Lake module itself, but Owned.Basic does: Lake would load its
+        # precompiled libraries, so the universe compile does too (the compiler stub checks the
+        # command line); a changed library after compilation makes the report stale.
+        context = self.compiled()
+        option = f'--load-dynlib={self.dynlib}'
+        self.assertEqual({module: [o for o, _ in unit['native']] for module, unit in context['units'].items()},
+                         {'Owned.Main': [option], 'Owned.Basic': [option]})
+        report = self.audited(context)
+        original = self.dynlib.read_bytes()
+        try:
+            self.dynlib.write_bytes(b'other native code')
+            with self.assertRaisesRegex(ValueError, 'native code changed: Owned.(Main|Basic)'):
+                assumptions.verify_fresh(report, allow_dirty=True)
+        finally:
+            self.dynlib.write_bytes(original)
+        assumptions.verify_fresh(report, allow_dirty=True)
+        staged = self.compiled([self.staged])  # no Lake import: no native code
+        self.assertEqual(staged['units']['Universe.Staged']['native'], [])
+
+    def test_native_code_is_lakes_module_setup_in_its_order(self):
+        calls = []
+
+        def setup(command, **kwargs):
+            calls.append(command)
+            header = json.loads(command[-1])
+            self.assertEqual([i['module'] for i in header['imports']], ['A.B', 'Z.Y'])
+            return subprocess.CompletedProcess(command, 0, json.dumps(
+                {'name': '_unknown', 'dynlibs': ['.lake/build/lib/libDeps.so', '/abs/libTop.so'],
+                 'plugins': [{'path': 'p/libPlug.so', 'initFn?': None}]}), '')
+
+        native = self.unpatched_native_code
+        lean_deps = assumptions.lean_deps()  # the implementation (scripts/lean-deps.py)
+        with mock.patch.object(lean_deps, '_NATIVE', {}), \
+                mock.patch.object(lean_deps, 'ROOT', self.root), \
+                mock.patch.object(lean_deps.subprocess, 'run', side_effect=setup):
+            self.assertEqual(native(['Z.Y', 'A.B', 'A.B']),
+                             [f'--load-dynlib={self.root}/.lake/build/lib/libDeps.so', '--load-dynlib=/abs/libTop.so',
+                              f'--plugin={self.root}/p/libPlug.so'])
+            self.assertEqual(native(['A.B', 'Z.Y']), native(['Z.Y', 'A.B']))
+            self.assertEqual(len(calls), 1)  # one Lake query per import set
+            self.assertEqual(calls[0][:3], ['lake', 'setup-file', 'universe-unit.lean'])
+        for answer in ((1, ''), (0, 'not json'), (0, json.dumps({'dynlibs': []})),
+                       (0, json.dumps({'dynlibs': [], 'plugins': [{'path': 'x', 'initFn?': 'init'}]}))):
+            with self.subTest(answer=answer), mock.patch.object(lean_deps, '_NATIVE', {}), \
+                    mock.patch.object(lean_deps.subprocess, 'run',
+                                      return_value=subprocess.CompletedProcess([], answer[0], answer[1], 'e')):
+                with self.assertRaisesRegex(RuntimeError, 'no supported module setup'):
+                    native(['A.B'])
 
     def test_missing_transplanted_or_stripped_context_is_refused_by_generic_admission(self):
         report = self.audited()

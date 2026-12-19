@@ -164,7 +164,7 @@ class Workflow(unittest.TestCase):
         self.previous=Path.cwd();os.chdir(self.root);self.addCleanup(os.chdir,self.previous)
         isolate_git_environment(self)
         subprocess.run(['git','init','-q','--object-format=sha1'],check=True,capture_output=True)
-        self.runner_name='macos-14' if sys.platform=='darwin' else {'x86_64':'ubuntu-24.04','aarch64':'ubuntu-24.04-arm'}[os.uname().machine]
+        self.runner_name='macos-15' if sys.platform=='darwin' else {'x86_64':'ubuntu-24.04','aarch64':'ubuntu-24.04-arm'}[os.uname().machine]
 
     def commit(self):
         subprocess.run(['git','add','-f','--','.'],check=True,capture_output=True)
@@ -177,7 +177,7 @@ class Workflow(unittest.TestCase):
         job={'runs-on':self.runner_name,'steps':steps}|fields
         (self.root/'.github/ci-inputs.json').write_text(json.dumps({'schema':'air2lean-ci-inputs/2','parts':{name:{'reuse':False}}}))
         self.commit()
-        return {'jobs':{name:job}}
+        return runner.TM.merge_workflows({'.github/workflows/ci.yml':{'jobs':{name:job}}})
 
     def run_row(self,workflow,name='sample'):
         run=runner.WorkflowRun(workflow,self.artifacts,self.snapshot)
@@ -292,6 +292,7 @@ class Workflow(unittest.TestCase):
     def test_dependency_cycle_and_missing_github_evidence_fail_closed(self):
         workflow=self.workflow([],name='first',needs=['second'])
         workflow['jobs']['second']={'runs-on':self.runner_name,'needs':['first'],'steps':[]}
+        workflow['files']['second']=workflow['files']['first']
         run=runner.WorkflowRun(workflow,self.artifacts,self.snapshot)
         with self.assertRaisesRegex(ValueError,'cyclic local CI artifact dependency'):run.run('first')
         workflow=self.workflow([],name='all-checks')
@@ -369,7 +370,7 @@ class Workflow(unittest.TestCase):
         self.assertTrue(all(step['undeclared_reads'] for step in report['steps']))
 
     def test_host_restricted_request_is_rejected_before_commands(self):
-        workflow=self.workflow([{'name':'must not run','run':'touch unsafe'}],**{'runs-on':'macos-14'})
+        workflow=self.workflow([{'name':'must not run','run':'touch unsafe'}],**{'runs-on':'macos-15'})
         run=runner.WorkflowRun(workflow,self.artifacts,self.snapshot,restricted=True)
         actual=os.uname()
         host=os.uname_result(('Darwin',actual.nodename,actual.release,actual.version,'arm64'))
@@ -424,7 +425,7 @@ class Workflow(unittest.TestCase):
     def test_host_discovery_withholds_nothing_and_records_the_source_gap(self):
         (self.root/'README.md').write_text('unrestricted source\n')
         workflow=self.workflow([{'name':'native diagnostic','run':'test "$(cat README.md)" = "unrestricted source"'}],
-                               **{'runs-on':'macos-14'})
+                               **{'runs-on':'macos-15'})
         (self.root/'.github/ci-inputs.json').write_text(json.dumps(
             {'schema':'air2lean-ci-inputs/2','parts':{'sample':{'inputs':['scripts/**']}}}))
         self.commit()
@@ -1014,7 +1015,7 @@ jobs:
         from contextlib import nullcontext
 
         actual_popen=subprocess.Popen;executed=[];decoded=[]
-        def decode(text):
+        def decode(text,_path=None):
             # Expression controls inject decoded DATA at the canonical reader boundary;
             # separate controls below use the actual reader on real captured YAML.
             decoded.append(text)
@@ -1347,7 +1348,7 @@ jobs:
         self.write('README.md',b'caller source remains reachable\n')
         self.write('.github/workflows/ci.yml',b'''jobs:
   macos:
-    runs-on: macos-14
+    runs-on: macos-15
     strategy:
       matrix:
         include:
@@ -1703,7 +1704,7 @@ else:raise SystemExit('unexpected pinned field: '+field)
         declarations['parts']['exporter/0.17.1/isolation']=declarations['parts'].pop('test/0.17.1/isolation')
         declarations_path.write_text(json.dumps(declarations))
         self.commit();self.pinned=self.revision();self.capture()
-        workflow=runner.TM.parse_workflow_yaml(workflow_path.read_text())
+        workflow=runner.TM.merge_workflows({'.github/workflows/ci.yml':runner.TM.parse_workflow_yaml(workflow_path.read_text())})
         part='exporter/0.17.1/isolation';safe=part.replace('/','-');container_id='f'*64
         image='sha256:'+'a'*64
         with patch.object(runner,'in_container',return_value=False),\

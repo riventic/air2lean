@@ -34,6 +34,10 @@ open FAssn
 /-- The memory after one step. -/
 abbrev _root_.Zig.Mem.ticked (m : Mem) : Mem := { m with ticks := m.ticks + 1 }
 
+/-- A step keeps the environment. -/
+@[simp] theorem _root_.Zig.Mem.ticked_env (m : Mem) (k : EnvKey) : m.ticked.env k = m.env k := by
+  cases k <;> rfl
+
 theorem tick_run' (m : Mem) : Zig.tick.run m = pure ((), m.ticked) := tick_run m
 
 theorem _root_.Zig.Mem.FSeq.ticked {m : Mem} (hs : m.FSeq) : m.ticked.FSeq :=
@@ -43,7 +47,7 @@ theorem _root_.Zig.Mem.FSeq.ticked {m : Mem} (hs : m.FSeq) : m.ticked.FSeq :=
 the new cell is valid and authorized in the memory after the step. -/
 theorem GOk.ticked {m : Mem} {g gF g' : Ghost} (h : GOk m g gF) (hl : g'.led = g.led)
     (hx : g'.extent = g.extent) (hc : g'.cl = g.cl) (hv : (g'.add gF).ac.Valid)
-    (hM : MemAuth m.ticked (g'.add gF).ac) : GOk m.ticked g' gF := by
+    (hM : MemAuth m.ticked (g'.add gF).ac (g'.add gF).env) : GOk m.ticked g' gF := by
   obtain ⟨⟨hV, hF⟩, ht, hcf, -⟩ := h
   replace ht := ht.keep (m' := m.ticked) (KeepsExt.of_blocks rfl)
   replace hcf := hcf.mono (m' := m.ticked) (Nat.le_refl _)
@@ -90,10 +94,10 @@ theorem Holds.tick_unmetered {m : Mem} {r rF : Res} (hh : Holds m r rF)
         by simpa using h4, by simpa using h5⟩
     · exact (hV k).congr (by simp [hk]) (by simp) (by simp)
   · rw [e]
-    obtain ⟨hs, ⟨-, t2, t3⟩, hn, -, hcur⟩ := hM
+    obtain ⟨hs, ⟨-, t2, t3⟩, hn, -, hcur, hdev⟩ := hM
     refine ⟨(hs.congr (fun k v => by simp)).ticked, ⟨fun L hL => ?_, ?_, fun hp L => ?_⟩,
       fun hp => hn (by simpa using hp), fun k L hk => by simpa using ho k L hk,
-      fun v hv => hcur v (by simpa using hv)⟩
+      fun v hv => hcur v (by simpa using hv), by simpa [Ghost.ofAC] using hdev⟩
     · simp [hna L] at hL
     · simp; omega
     · simpa using hna L
@@ -134,9 +138,10 @@ theorem Holds.tick_credit {m : Mem} {r₀ rF : Res} (hh : Holds m ⟨r₀.heap, 
           by simpa using h4, by simpa using h5⟩
       · exact (hV k).congr (by simp [hks, hkc]) (by simp) (by simp)
   · rw [e]
-    obtain ⟨hs, ⟨t1, t2, t3⟩, hn, -, hcur⟩ := hM
+    obtain ⟨hs, ⟨t1, t2, t3⟩, hn, -, hcur, hdev⟩ := hM
     refine ⟨(hs.congr (fun k v => by simp)).ticked, ⟨fun L hL => ?_, ?_, fun hp L => ?_⟩,
-      fun hp => hn (by simpa using hp), fun k L hk => ?_, fun v hv => hcur v (by simpa using hv)⟩
+      fun hp => hn (by simpa using hp), fun k L hk => ?_, fun v hv => hcur v (by simpa using hv),
+      by simpa [Ghost.cred, Ghost.ofAC] using hdev⟩
     · have := t1 L (by simpa using hL); simp at this ⊢; omega
     · have := t2; simp at this ⊢; omega
     · simpa using t3 (by simpa using hp) L
@@ -161,6 +166,10 @@ theorem spent_add (a b : Nat) : spent (a + b) = (spent a ⋆ spent b) := by
       by simp [g1, g2, Ghost.ofAC_add, ACell.fragAt_add]⟩
 
 theorem spent_zero : spent 0 = emp := by funext r; simp [spent, emp]
+
+/-! **Credits and receipts are counted** (sum laws, `docs/proof-automation.md` §Sum laws): `fsym`
+splits the credits of a step or a call off the credits held, and joins the receipts. -/
+attribute [fsym_plan] credits_add spent_add
 
 /-- **Receipts and credits that are not used are dropped.** -/
 @[fsym_drop] theorem EUpd.spent_drop {n : Nat} {R : FAssn} : EUpd (spent n ⋆ R) R :=
@@ -227,9 +236,7 @@ theorem FTotalTriple.tick_part_unmetered (r₀ : Res) (hu : 0 < r₀.gh.ac.frag 
 /-- A tick preserves every framed byte and every thread's native state. Only the counter
 changes; this summary does not assert the primitive-only `Mem.Aux`. -/
 theorem _root_.Zig.FStepIn.ticked (m : Mem) (hF : Heap) : FStepIn hF m m.ticked :=
-  .of_stepIn ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, VClock.le_refl _,
-    Nat.le_refl _, fun _ he => .inl he, fun _ he => .inl he⟩ (.of_blocks rfl)
-    (fun _ _ h => h) (fun _ he hn => absurd he hn) (fun _ h => h)
+  .of_same fun _ h => h
 
 /-- **A step is local**: it reads no record and touches no byte. -/
 @[fsym_provider] theorem ThreadLocal.tick {P : FAssn} : ThreadLocal P Zig.tick :=

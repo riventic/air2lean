@@ -26,6 +26,9 @@ import Lean
   carves each range atom of `Q` out of a state atom of the same head that covers it, joining
   adjacent state atoms first when none does. The laws are data (a declared table checked when
   the attribute is added), not code `fsym` evaluates. A head with a law is an atom (never unfolded).
+  It also marks a **sum law** `X … (a + b) … = X … a … ⋆ X … b …` (counted atoms: `credits_add`,
+  `spent_add`): at the same point `fsym` joins the state's atoms of `X` and splits off each count
+  that `Q` names (the credits of a call from the credits held; the receipts of the calls as one sum).
 * `@[fsym_drop]` marks a **drop lemma** `EUpd (X ⋆ R) R`: an atom `X` of the state that the
   postcondition does not use is forgotten (knowledge, claims).
 * `@[fsym_view]` marks a **view lemma** `EUpd X Y`: the atom `X` seen as `Y` (an atomic word
@@ -34,7 +37,10 @@ import Lean
   postcondition), `fsym` applies the view to the state atoms of that block and walks on.
 * `@[fsym_inv]` marks a **loop's invariant** `B.inv`, its measure `B.meas` and its exit post
   `B.post`, definitions next to the loop body `B` (P09-E4): at `(Zig.loop (B …) again).run s`
-  with no rule, `fsym` applies its backend's loop rule with them and walks the body's step.
+  with no rule, `fsym` applies its backend's loop rule with them and walks the body's step. A
+  body registers a second invariant for the credit mode (`B.credits.inv … s n` with its exact
+  count `n`, and `B.credits.post`; `LoopMode`): `fsym` takes it when the state at the loop holds
+  credits and no plain mode, with the backend's counted loop rule (`loop_exact`).
 * `fsym_norm` is the simp set that normalizes generated programs (pushes `StateT.run` through the
   generated `MM` layer, flattens binds, folds trivial results).
 * `fsym_arith` is the simp set that prepares arithmetic side goals for `omega` (`Ptr` offsets,
@@ -124,42 +130,114 @@ structure RangeLaw where
   hi : Nat
   deriving Inhabited
 
+/-- A **sum law** (`@[fsym_plan]`): the theorem `decl` states
+`X … (a + b) … = X … a … ⋆ X … b …` (`symm`: the equation the other way round) for the assertion
+constant `head`, whose count, a natural number, is its argument at the position `arg`; its
+hypotheses are side goals (bounds). -/
+structure SumLaw where
+  decl : Name
+  head : Name
+  arg : Nat
+  symm : Bool
+  deriving Inhabited
+
 open Meta in
-/-- The range law of `decl`, or an error that says why its statement is not one. -/
-def RangeLaw.ofDecl (decl : Name) : MetaM RangeLaw := do
+/-- The range law of `decl`, or why its statement is not one. -/
+def RangeLaw.ofDecl (decl : Name) : MetaM (Except MessageData RangeLaw) := do
   let info ← getConstInfo decl
   forallTelescopeReducing info.type fun _ concl => do
-    let fail {α} (why : MessageData) : MetaM α :=
-      throwError "@[fsym_plan] {decl}: {why}; expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …`"
-    let some (_, lhs, c) := concl.eq? | fail "the conclusion is not an equation"
-    unless lhs.isAppOfArity `Zig.Full.FAssn.sep 2 do fail "the left side is not a separating conjunction"
+    let some (_, lhs, c) := concl.eq? | return .error "the conclusion is not an equation"
+    unless lhs.isAppOfArity `Zig.Full.FAssn.sep 2 do
+      return .error "the left side is not a separating conjunction"
     let a := lhs.appFn!.appArg!
     let b := lhs.appArg!
-    let some head := c.getAppFn.constName? | fail "the right side is not a constant application"
+    let some head := c.getAppFn.constName? | return .error "the right side is not a constant application"
     let n := c.getAppNumArgs
     unless a.isAppOfArity head n && b.isAppOfArity head n do
-      fail "the left side's atoms are not applications of the right side's constant"
+      return .error "the left side's atoms are not applications of the right side's constant"
     let (as, bs, cs) := (a.getAppArgs, b.getAppArgs, c.getAppArgs)
     let diff (xs : Array Expr) := (List.range n).filter fun i => xs[i]! != cs[i]!
-    let ([hi], [lo]) := (diff as, diff bs) | fail "the atoms differ from the right side in more than one bound"
+    let ([hi], [lo]) := (diff as, diff bs)
+      | return .error "the atoms differ from the right side in more than one bound"
     unless lo != hi && as[hi]! == bs[lo]! && as[hi]!.isFVar && cs[lo]!.isFVar && cs[hi]!.isFVar do
-      fail "the bounds are not variables `lo m hi` split at `m`"
-    return { decl, head, lo, hi }
+      return .error "the bounds are not variables `lo m hi` split at `m`"
+    return .ok { decl, head, lo, hi }
 
-/-- The range laws (`@[fsym_plan]`), in declaration order: the planner's declared table. -/
-initialize fsymPlanExt : SimpleScopedEnvExtension RangeLaw (Array RangeLaw) ←
+open Meta in
+/-- The sum law of `decl`, or why its statement is not one. -/
+def SumLaw.ofDecl (decl : Name) : MetaM (Except MessageData SumLaw) := do
+  let info ← getConstInfo decl
+  forallTelescopeReducing info.type fun _ concl => do
+    let some (_, l, r) := concl.eq? | return .error "the conclusion is not an equation"
+    let isSep (e : Expr) := e.isAppOfArity `Zig.Full.FAssn.sep 2
+    unless isSep l != isSep r do
+      return .error "not exactly one side is a separating conjunction"
+    let symm := isSep l
+    let (c, parts) := if symm then (r, l) else (l, r)
+    let (a, b) := (parts.appFn!.appArg!, parts.appArg!)
+    let some head := c.getAppFn.constName? | return .error "the sum's side is not a constant application"
+    let n := c.getAppNumArgs
+    unless a.isAppOfArity head n && b.isAppOfArity head n do
+      return .error "the conjunction's atoms are not applications of the other side's constant"
+    let (as, bs, cs) := (a.getAppArgs, b.getAppArgs, c.getAppArgs)
+    let diff (xs : Array Expr) := (List.range n).filter fun i => xs[i]! != cs[i]!
+    let ([i], [j]) := (diff as, diff bs)
+      | return .error "the atoms differ from the other side in more than one argument"
+    let s := cs[i]!
+    unless i == j && as[i]!.isFVar && bs[i]!.isFVar && as[i]! != bs[i]! &&
+        s.isAppOfArity ``HAdd.hAdd 6 && s.getArg! 4 == as[i]! && s.getArg! 5 == bs[i]! do
+      return .error "the count is not the sum `a + b` of the atoms' counts, two variables"
+    -- (a natural number: the planner decides `n ≤ c` and takes `c - n` for the rest)
+    unless (← whnfR (← inferType s)).isConstOf ``Nat do
+      return .error "the count is not a natural number"
+    return .ok { decl, head, arg := i, symm }
+
+/-- A law that the planner plans a head's atoms by (`@[fsym_plan]`). -/
+inductive PlanLaw where
+  | range (law : RangeLaw)
+  | sum (law : SumLaw)
+  deriving Inhabited
+
+def PlanLaw.head : PlanLaw → Name
+  | .range l => l.head
+  | .sum l => l.head
+
+/-- The law's theorem and its kind, for a message. -/
+def PlanLaw.describe : PlanLaw → MessageData
+  | .range l => m!"the range law {l.decl}"
+  | .sum l => m!"the sum law {l.decl}"
+
+/-- The laws (`@[fsym_plan]`), in declaration order: the planner's declared table. A head has
+one law (its atoms are planned in one way). -/
+initialize fsymPlanExt : SimpleScopedEnvExtension PlanLaw (Array PlanLaw) ←
   registerSimpleScopedEnvExtension {
     addEntry := fun s n => s.push n
     initial := #[]
   }
 
+/-- The range laws, in declaration order. -/
+def rangeLaws (env : Environment) : Array RangeLaw :=
+  (fsymPlanExt.getState env).filterMap fun | .range l => some l | _ => none
+
+/-- The sum laws, in declaration order. -/
+def sumLaws (env : Environment) : Array SumLaw :=
+  (fsymPlanExt.getState env).filterMap fun | .sum l => some l | _ => none
+
 initialize registerBuiltinAttribute {
   name := `fsym_plan
-  descr := "a range law `X lo m ⋆ X m hi = X lo hi` that the full-state symbolic executor `fsym` plans by"
+  descr := "a range law `X lo m ⋆ X m hi = X lo hi` or a sum law `X (a + b) = X a ⋆ X b` that the \
+    full-state symbolic executor `fsym` plans by"
   add := fun decl _ kind => do
-    let law ← (RangeLaw.ofDecl decl).run' {} {}
+    let law ← match ← (RangeLaw.ofDecl decl).run' {} {} with
+      | .ok law => pure (PlanLaw.range law)
+      | .error noRange =>
+        match ← (SumLaw.ofDecl decl).run' {} {} with
+        | .ok law => pure (PlanLaw.sum law)
+        | .error noSum =>
+          throwError "@[fsym_plan] {decl}: expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …` \
+            ({noRange}) or a sum law `X … (a + b) … = X … a … ⋆ X … b …` ({noSum})"
     if let some l := (fsymPlanExt.getState (← getEnv)).find? (·.head == law.head) then
-      throwError "@[fsym_plan] {decl}: `{law.head}` already has the range law {l.decl}"
+      throwError "@[fsym_plan] {decl}: `{law.head}` already has {l.describe}"
     fsymPlanExt.add law kind
 }
 
@@ -200,6 +278,35 @@ initialize registerBuiltinAttribute {
 /-- The parts of a loop body `B` that `@[fsym_inv]` registers: `B.inv`, `B.meas` and `B.post`. -/
 def loopInvParts : List String := ["inv", "meas", "post"]
 
+/-- **The mode of a registered loop invariant** (P09, maintainer 2026-11-24): a loop body registers
+one invariant per mode, and `fsym` takes the one of the walk's mode.
+* `plain`: `B.inv`, `B.meas`, `B.post`, for a walk that bounds no steps (the backend's loop rule
+  with a measure, or the partial one).
+* `credits`: `B.credits.inv` and `B.credits.post`, for a walk that pays its steps with credits
+  (the state at the loop holds `credits` and no plain mode). The invariant's last parameter is
+  the exact count: the body runs left before the last one (`B.credits.inv … s n`). The rule is
+  the backend's counted loop rule (`loop_exact`), which adds the credits and the receipts, so the
+  invariant names neither. -/
+inductive LoopMode where
+  | plain
+  | credits
+  deriving BEq, Hashable, Inhabited, Repr
+
+/-- The name of the part `part` (`inv`, `meas`, `post`) of the loop body `body` in a mode. -/
+def LoopMode.name (mode : LoopMode) (body : Name) (part : String) : Name :=
+  match mode with
+  | .plain => body.str part
+  | .credits => (body.str "credits").str part
+
+/-- A registered name read as `(B, mode, part)`: `B.credits.part` is the credit mode's part of `B`
+unless `B.credits` is itself a declaration (a loop body of that name: its plain-mode part). -/
+def loopInvKey? (env : Environment) : Name → Option (Name × LoopMode × String)
+  | .str (.str b "credits") part =>
+    if env.contains (b.str "credits") then some (b.str "credits", .plain, part)
+    else some (b, .credits, part)
+  | .str b part => some (b, .plain, part)
+  | _ => none
+
 /-- The parameter of `B.inv` (and `B.meas`, `B.post`) that is the locals at the loop's entry. -/
 def loopEntryParam : Name := `s0
 
@@ -223,13 +330,18 @@ universe parameters whose parameters are explicit and named apart (`fsym` matche
 `B.inv`'s), whose last parameter is the loop's locals (`s : σ`; `r : ε × σ` for the post; for
 the invariant, the locals may be followed by a ghost measure `n : Nat`), whose
 parameter of the locals at the loop's entry is named `s0` and whose value is an `FAssn` (a `Nat`
-for the measure). -/
+for the measure). In the credit mode (`B.credits.inv`, `B.credits.post`) the invariant ends in
+the exact count `n : Nat` and there is no measure. -/
 def checkLoopInv (decl : Name) : MetaM Unit := do
   let fail {α} (why : MessageData) : MetaM α :=
     throwError "@[fsym_inv] {decl}: {why}; expected the definition `B.inv`, `B.meas` or `B.post` of \
       a loop body `B`"
-  let .str body last := decl | fail "not a name `B.inv`, `B.meas` or `B.post`"
+  let some (body, mode, last) := loopInvKey? (← getEnv) decl
+    | fail "not a name `B.inv`, `B.meas` or `B.post`"
   unless last ∈ loopInvParts do fail "its name does not end in `inv`, `meas` or `post`"
+  let credits := mode == .credits
+  if credits && last == "meas" then
+    fail m!"the credit mode has no measure (`{body}.credits.inv … s n` ends in its exact count `n`)"
   let some (.defnInfo b) := (← getEnv).find? body
     | fail m!"`{body}` is not a definition (declared before its invariant)"
   let some (.defnInfo d) := (← getEnv).find? decl | fail "not a definition"
@@ -247,6 +359,9 @@ def checkLoopInv (decl : Name) : MetaM Unit := do
     -- a ghost measure (`B.inv … s n`: a last parameter `n : Nat` after the locals; the loop rule
     -- is `loop_ghost_ex`, so there is no `B.meas`)
     let ghost ← if last == "inv" then isGhostInv xs (types?.map (·.1)) else pure false
+    if credits && last == "inv" && !ghost then
+      fail m!"a credit-mode invariant ends in its exact count (`{body}.credits.inv … s n`, with \
+        `n : Nat` the body runs left before the last one, after the locals)"
     let xs := if ghost then xs.pop else xs
     let some s := xs.back? | fail "no parameter for the loop's locals"
     if let some (σ, ε) := types? then
@@ -276,9 +391,11 @@ def checkLoopInv (decl : Name) : MetaM Unit := do
 
 /-- The loops' invariants (`@[fsym_inv]`): at a loop with no rule, `fsym` applies its backend's
 loop rule with them (`walkCore`). -/
-initialize fsymInvExt : SimpleScopedEnvExtension Name NameSet ←
+initialize fsymInvExt :
+    SimpleScopedEnvExtension ((Name × LoopMode × String) × Name)
+      (PersistentHashMap (Name × LoopMode × String) Name) ←
   registerSimpleScopedEnvExtension {
-    addEntry := fun s n => s.insert n
+    addEntry := fun s (key, decl) => s.insert key decl
     initial := {}
   }
 
@@ -288,16 +405,23 @@ initialize registerBuiltinAttribute {
     the full-state symbolic executor `fsym`"
   add := fun decl _ kind => do
     (checkLoopInv decl).run' {} {}
-    fsymInvExt.add decl kind
+    -- (keyed as `checkLoopInv` read the name, once: a later declaration does not re-read it)
+    let some key := loopInvKey? (← getEnv) decl
+      | throwError "@[fsym_inv] {decl}: not a name `B.inv`, `B.meas` or `B.post`"
+    fsymInvExt.add (key, decl) kind
 }
 
-/-- The registered invariant, measure and exit post of the loop body `body` (`@[fsym_inv]`). -/
-def loopInvOf (env : Environment) (body : Name) : Option Name × Option Name × Option Name :=
+/-- The registered invariant, measure and exit post of the loop body `body` in the mode `mode`
+(`@[fsym_inv]`: the registry is keyed by the body, the mode and the part, as `loopInvKey?` read
+the name at its registration). -/
+def loopInvOf (env : Environment) (body : Name) (mode : LoopMode := .plain) :
+    Option Name × Option Name × Option Name :=
   let s := fsymInvExt.getState env
-  let get (part : String) := let n := body.str part; if s.contains n then some n else none
+  let get (part : String) := s.find? (body, mode, part)
   (get "inv", get "meas", get "post")
 
-/-- `c` is an `@[fsym_atom]` or the head of a range law (planned by its law, never unfolded). -/
+/-- `c` is an `@[fsym_atom]` or the head of a range law or a sum law (planned by its law, never
+unfolded). -/
 def isFsymAtom (env : Environment) (c : Name) : Bool :=
   (fsymAtomExt.getState env).contains c || (fsymPlanExt.getState env).any (·.head == c)
 
@@ -323,6 +447,28 @@ def whnfDCached (e : Expr) : MetaM Expr := do
   let v ← withTransparency .default (whnf e)
   fsymEvalCache.modify (·.insert (id, e) v)
   return v
+
+open Meta in
+/-- The imports' environment, for the kernel's work on a term `e` without locals that uses only
+imported constants (a reduction `Kernel.whnf`, a check): there the kernel does what it does in the
+current environment. The kernel reads an environment only once it is checked
+(`Environment.toKernelEnv` waits for `checked`), and the current one is checked only when every
+earlier theorem of the file is (`Elab.async`): the kernel's work in a proof would wait for all of
+them, and the file's theorems would run one after the other (the pattern of
+`Lean.Meta.evalExprCore`). `none`: the current environment. -/
+def importEnvFor? (e : Expr) : MetaM (Option Environment) := do
+  let env ← getEnv
+  if e.hasFVar || (e.find? fun c => c.isConst && !env.isImportedConst c.constName!).isSome then
+    return none
+  return env.importEnv?
+
+/-- Whether the kernel finds `decide p` (`decP`) to be `true` in `env`: the check `decide +kernel`
+makes of its proof `of_decide_eq_true inst rfl` (`Kernel.isDefEq`); `none` where the kernel fails
+(it runs without the heartbeat limit, as `Kernel.whnf` in `reduceClosedSize`). -/
+def kernelDecides? (env : Environment) (decP : Expr) : Option Bool :=
+  match Kernel.isDefEq env {} decP (mkConst ``Bool.true) with
+  | .ok b => some b
+  | .error _ => none
 
 end Zig.Full.Auto
 

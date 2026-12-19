@@ -19,17 +19,23 @@ namespace Graph
 def dedupKeys {κ : Type} [BEq κ] (a : Array κ) : Array κ :=
   a.foldl (fun acc x => if acc.contains x then acc else acc.push x) #[]
 
-/-- Prepare one finite adjacency table from the producer's nodes and references. References to
-external declarations are excluded from this graph; they cannot form a component with its nodes. -/
-private def successorsBy {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
-    (successors : α → Array κ) : κ → Array κ :=
+/-- One finite adjacency table from the producer's nodes and references. References to external
+declarations are excluded from this graph; they cannot form a component with its nodes. -/
+private def successorTable {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
+    (successors : α → Array κ) : Array (κ × Array κ) :=
   let keys := nodes.map key
-  let edges := nodes.map fun node =>
-    (key node, dedupKeys ((successors node).filter keys.contains))
-  fun k => ((edges.find? (·.1 == k)).map (·.2)).getD #[]
+  nodes.map fun node => (key node, dedupKeys ((successors node).filter keys.contains))
+
+/-- The successors of `k` in a table (`successorTable`). Each walk binds the table as a value
+first and passes `successorsIn table` to the walks, which are not specialized
+(`@[nospecialize]`): a specialized walk over a successor function that builds the table itself
+rebuilt it, calling `successors` on every node, at each lookup (threadsync: `emit` 0.02 s ->
+0.45 s, docs/perf-budgets.md). -/
+private def successorsIn {κ : Type} [BEq κ] (edges : Array (κ × Array κ)) (k : κ) : Array κ :=
+  ((edges.find? (·.1 == k)).map (·.2)).getD #[]
 
 /-- The single bounded DFS used by both source-function and emitted-declaration graphs. -/
-private def topoVisitCore {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
+@[nospecialize] private def topoVisitCore {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
     (next : κ → Array κ) (vo : Array κ × Array α) (name : κ) : Array κ × Array α :=
   let rec visit : Nat → (Array κ × Array α) → κ → Array κ × Array α
     | 0, state, _ => state
@@ -46,11 +52,11 @@ private def topoVisitCore {α κ : Type} [BEq κ] (nodes : Array α) (key : α �
   -- or absent key after at most `nodes.size` expansions.
   visit (nodes.size + 1) vo name
 
-private def topoOrderCore {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
+@[nospecialize] private def topoOrderCore {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
     (next : κ → Array κ) : Array α :=
   ((nodes.map key).foldl (topoVisitCore nodes key next) (#[], #[])).2
 
-private def reachableCore {κ : Type} [BEq κ] (keys : Array κ) (nextOf : κ → Array κ)
+@[nospecialize] private def reachableCore {κ : Type} [BEq κ] (keys : Array κ) (nextOf : κ → Array κ)
     (name : κ) : Array κ := Id.run do
   let mut seen := #[]
   let mut todo := [name]
@@ -65,164 +71,103 @@ private def reachableCore {κ : Type} [BEq κ] (keys : Array κ) (nextOf : κ �
 
 def topoOrderBy {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
     (successors : α → Array κ) : Array α :=
-  topoOrderCore nodes key (successorsBy nodes key successors)
+  let table := successorTable nodes key successors
+  topoOrderCore nodes key (successorsIn table)
 
 /-- The internal node keys reachable by one or more edges, in discovery order. -/
 def reachableBy {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
     (successors : α → Array κ) (name : κ) : Array κ :=
-  reachableCore (nodes.map key) (successorsBy nodes key successors) name
+  let table := successorTable nodes key successors
+  reachableCore (nodes.map key) (successorsIn table) name
+
+/-- Tarjan's walk over node positions (`sccVisit`). `index` holds the preorder number plus one
+(0: unvisited); `comp` the component of every finished member, `flags` the recursive flag of
+every component in completion order. -/
+private structure SccState where
+  index : Array Nat
+  low : Array Nat
+  onStack : Array Bool
+  stack : Array Nat
+  comp : Array Nat
+  post : Array Nat
+  flags : Array Bool
+  counter : Nat
+
+/-- Pop the component of `root` off the Tarjan stack as component `id`. -/
+private def sccPop (root id : Nat) : Nat → SccState → SccState
+  | 0, s => s
+  | fuel + 1, s =>
+    match s.stack.back? with
+    | none => s
+    | some w =>
+      let s := { s with stack := s.stack.pop, onStack := s.onStack.set! w false,
+                        comp := s.comp.set! w id }
+      if w == root then s else sccPop root id fuel s
+
+/-- Tarjan's depth-first walk from position `v`, in successor order. A descent enters an
+unvisited position, so `positions + 1` fuel never runs out. A component completes at its root,
+the member where the walk entered it, which is its last member in DFS post-order. -/
+@[nospecialize] private def sccVisit (succ : Array (Array Nat)) :
+    Nat → Nat → SccState → SccState
+  | 0, _, s => s
+  | fuel + 1, v, s =>
+    let s := { s with index := s.index.set! v (s.counter + 1), low := s.low.set! v (s.counter + 1),
+                      counter := s.counter + 1, onStack := s.onStack.set! v true,
+                      stack := s.stack.push v }
+    let s := succ[v]!.foldl (init := s) fun s w =>
+      if s.index[w]! == 0 then
+        let s := sccVisit succ fuel w s
+        let low := min s.low[v]! s.low[w]!
+        { s with low := s.low.set! v low }
+      else if s.onStack[w]! then
+        let low := min s.low[v]! s.index[w]!
+        { s with low := s.low.set! v low }
+      else s
+    let s := { s with post := s.post.push v }
+    if s.low[v]! == s.index[v]! then
+      let depth := s.stack.size
+      let s := sccPop v s.flags.size depth s
+      { s with flags := s.flags.push (depth - s.stack.size > 1 || succ[v]!.contains v) }
+    else s
+
+/-- The components over node positions. A key stands for its first node (`successorsIn`), and a
+successor outside the keys is dropped (`successorTable`); each key is resolved to its position
+once, and the walk then indexes arrays by position. A repeated successor is not removed: the
+walk finds it visited, and its lowpoint update is idempotent. -/
+private def sccCore {κ : Type} [BEq κ] (keys : Array κ) (succs : Array (Array κ)) :
+    Array (Array Nat × Bool) :=
+  let positions := keys.size
+  let first (k : κ) : Option Nat := keys.findIdx? (· == k)
+  let succ := succs.map (·.filterMap first)
+  let init : SccState :=
+    { index := .replicate positions 0, low := .replicate positions 0,
+      onStack := .replicate positions false, stack := #[], comp := .replicate positions 0,
+      post := #[], flags := #[], counter := 0 }
+  -- The roots are the keys in node order; a repeated key is already visited at its first node.
+  let s := keys.zipIdx.foldl (init := init) fun s (k, i) =>
+    if s.index[i]! == 0 && first k == some i then sccVisit succ (positions + 1) i s else s
+  s.post.foldl (init := s.flags.map fun flag => (#[], flag)) fun groups v =>
+    groups.modify s.comp[v]! fun (members, flag) => (members.push v, flag)
 
 /-- Ordered strongly connected components, with the original DFS ordering. A component is
 emitted at its last member in DFS post-order; members retain that post-order. The Boolean is
-true exactly for a multi-node component or a positive self-path. One derived adjacency table
-is shared by reachability and ordering. -/
+true exactly for a multi-node component or a positive self-path. Tarjan's algorithm over node
+positions: linear in nodes and edges after one resolution of every key, a scan of the keys
+(they have only `BEq`, which the kernel evaluates). -/
 def callGroupsBy {α κ : Type} [BEq κ] (nodes : Array α) (key : α → κ)
     (successors : α → Array κ) : Array (Array α × Bool) :=
-  let keys := nodes.map key
-  let next := successorsBy nodes key successors
-  let reach := keys.map fun n => (n, reachableCore keys next n)
-  let reaches (a b : κ) : Bool :=
-    ((reach.find? (·.1 == a)).map (·.2.contains b)).getD false
-  let order := topoOrderCore nodes key next
-  -- A group is complete at its last member in DFS post-order (the member where the DFS entered
-  -- the group), and everything that the group calls is finished before that point.
-  let (_, groups) := order.foldl (init := ((#[] : Array κ), (#[] : Array (Array α × Bool))))
-    fun (done, groups) node =>
-      let name := key node
-      let done := done.push name
-      let members := order.filter fun other =>
-        key other == name || (reaches name (key other) && reaches (key other) name)
-      if members.all (fun member => done.contains (key member)) &&
-          !groups.any (fun group => group.1.any (fun member => key member == name)) then
-        (done, groups.push (members, members.size > 1 || reaches name name))
-      else (done, groups)
-  groups
+  (sccCore (nodes.map key) (nodes.map successors)).map fun (members, recursive) =>
+    (members.filterMap (nodes[·]?), recursive)
 
-/-- The adjacency table depends only on the projected node fields. -/
-private theorem successorsBy_map {A B K : Type} [BEq K]
-    (nodes : Array A) (project : A → B) (key : B → K) (next : B → Array K) :
-    successorsBy (nodes.map project) key next =
-      successorsBy nodes (fun x => key (project x)) (fun x => next (project x)) := by
-  simp only [successorsBy, Array.map_map, Function.comp_def]
-
-/-- Naturality of the existing bounded walk, with its fuel left unchanged. -/
-private theorem topoVisitCore_visit_map {A B K : Type} [BEq K]
-    (nodes : Array A) (project : A → B) (key : B → K) (next : K → Array K)
-    (fuel : Nat) (visited : Array K) (order : Array A) (name : K) :
-    topoVisitCore.visit (nodes.map project) key next fuel
-        (visited, order.map project) name =
-      let r := topoVisitCore.visit nodes (fun x => key (project x)) next fuel
-        (visited, order) name
-      (r.1, r.2.map project) := by
-  induction fuel generalizing visited order name with
-  | zero => rfl
-  | succ fuel ih =>
-    by_cases hseen : visited.contains name
-    · simp only [topoVisitCore.visit, hseen, if_pos]
-    · simp only [topoVisitCore.visit, hseen, Bool.false_eq_true, ite_false,
-        Array.find?_map, Function.comp_def]
-      cases hfind : nodes.find? (fun x => key (project x) == name) with
-      | none => simp only [hfind, Option.map_none]
-      | some node =>
-        simp only [hfind, Option.map_some]
-        let liftState : Array K × Array A → Array K × Array B :=
-          fun state => (state.1, state.2.map project)
-        have hfold :
-            (next name).foldl (topoVisitCore.visit (nodes.map project) key next fuel)
-                (visited.push name, order.map project) =
-              liftState ((next name).foldl
-                (topoVisitCore.visit nodes (fun x => key (project x)) next fuel)
-                (visited.push name, order)) := by
-          exact Array.foldl_hom liftState
-            (xs := next name) (init := (visited.push name, order))
-            (g₁ := topoVisitCore.visit nodes (fun x => key (project x)) next fuel)
-            (g₂ := topoVisitCore.visit (nodes.map project) key next fuel)
-            (fun state target => by
-              rcases state with ⟨seen, ordered⟩
-              exact ih seen ordered target)
-        rw [hfold]
-        simp only [liftState, Array.map_push]
-
-private theorem topoVisitCore_map {A B K : Type} [BEq K]
-    (nodes : Array A) (project : A → B) (key : B → K) (next : K → Array K)
-    (visited : Array K) (order : Array A) (name : K) :
-    topoVisitCore (nodes.map project) key next (visited, order.map project) name =
-      let r := topoVisitCore nodes (fun x => key (project x)) next (visited, order) name
-      (r.1, r.2.map project) := by
-  simpa only [topoVisitCore, Array.size_map] using
-    topoVisitCore_visit_map nodes project key next (nodes.size + 1) visited order name
-
-private theorem topoOrderCore_map {A B K : Type} [BEq K]
-    (nodes : Array A) (project : A → B) (key : B → K) (next : K → Array K) :
-    topoOrderCore (nodes.map project) key next =
-      (topoOrderCore nodes (fun x => key (project x)) next).map project := by
-  let liftState : Array K × Array A → Array K × Array B :=
-    fun state => (state.1, state.2.map project)
-  have hfold := Array.foldl_hom liftState
-    (xs := nodes.map (fun x => key (project x)))
-    (init := (#[], #[]))
-    (g₁ := topoVisitCore nodes (fun x => key (project x)) next)
-    (g₂ := topoVisitCore (nodes.map project) key next)
-    (fun state target => by
-      rcases state with ⟨seen, ordered⟩
-      exact topoVisitCore_map nodes project key next seen ordered target)
-  simpa only [topoOrderCore, Array.map_map, Function.comp_def, liftState, Array.map_empty]
-    using congrArg Prod.snd hfold
-
-/-- Mapping node payloads preserves the existing ordered components. Keys, successors,
-fuel, ordering and the recursive flag all come from the same graph computation. -/
+/-- Mapping node payloads preserves the existing ordered components: the walk sees only the keys
+and successors, and the members are the nodes at its positions. -/
 theorem callGroupsBy_map {A B K : Type} [BEq K]
     (nodes : Array A) (project : A → B) (key : B → K) (next : B → Array K) :
     callGroupsBy (nodes.map project) key next =
       (callGroupsBy nodes (fun x => key (project x)) (fun x => next (project x))).map
         (fun (members, recursive) => (members.map project, recursive)) := by
-  simp only [callGroupsBy, successorsBy_map, Array.map_map, Function.comp_def,
-    topoOrderCore_map]
-  rw [Array.foldl_map]
-  let liftGroups :
-      Array K × Array (Array A × Bool) → Array K × Array (Array B × Bool) :=
-    fun state =>
-      (state.1, state.2.map (fun (members, recursive) => (members.map project, recursive)))
-  let keys := nodes.map (fun node => key (project node))
-  let nextOf := successorsBy nodes (fun node => key (project node)) (fun node => next (project node))
-  let reach := nodes.map fun node =>
-    (key (project node), reachableCore keys nextOf (key (project node)))
-  let reaches (a b : K) : Bool :=
-    ((reach.find? (·.1 == a)).map (·.2.contains b)).getD false
-  let order := topoOrderCore nodes (fun node => key (project node)) nextOf
-  let stepA : Array K × Array (Array A × Bool) → A →
-      Array K × Array (Array A × Bool) := fun (done, groups) node =>
-    let name := key (project node)
-    let done := done.push name
-    let members := order.filter fun other =>
-      key (project other) == name ||
-        (reaches name (key (project other)) && reaches (key (project other)) name)
-    if members.all (fun member => done.contains (key (project member))) &&
-        !groups.any (fun group => group.1.any (fun member => key (project member) == name)) then
-      (done, groups.push (members, members.size > 1 || reaches name name))
-    else (done, groups)
-  let stepB : Array K × Array (Array B × Bool) → A →
-      Array K × Array (Array B × Bool) := fun (done, groups) node =>
-    let name := key (project node)
-    let done := done.push name
-    let members := (order.map project).filter fun other =>
-      key other == name || (reaches name (key other) && reaches (key other) name)
-    if members.all (fun member => done.contains (key member)) &&
-        !groups.any (fun group => group.1.any (fun member => key member == name)) then
-      (done, groups.push (members, members.size > 1 || reaches name name))
-    else (done, groups)
-  change (order.foldl stepB (#[], #[])).2 =
-    ((order.foldl stepA (#[], #[])).2.map
-      (fun (members, recursive) => (members.map project, recursive)))
-  have hfold := Array.foldl_hom liftGroups
-    (xs := order) (init := (#[], #[])) (g₁ := stepA) (g₂ := stepB)
-    (fun state node => by
-      rcases state with ⟨done, groups⟩
-      simp only [stepA, stepB, liftGroups, Array.filter_map, Array.any_map, Array.all_map,
-        Array.map_map, Function.comp_def, Array.map_push]
-      simp only [Array.size_map]
-      split <;> simp_all only [Array.map_push, Bool.false_eq_true, ite_false, ite_true])
-  simpa only [liftGroups, Array.map_empty] using congrArg Prod.snd hfold
+  simp only [callGroupsBy, Array.map_map, Function.comp_def, Array.getElem?_map,
+    Array.map_filterMap]
 
 end Graph
 
@@ -302,20 +247,36 @@ helpers use the original function's classification and do not introduce another 
 def Program.entryTicked (p : Program) (name : String) : Bool :=
   p.recursive name && p.ticked name
 
-/-- A function's step-tick policy: one tick per loop-body run (`loop`) and one per entry
-(`entry`). The emitter reads it from the same `Program` as the semantics (`tickPolicy`). -/
+/-- A recursive original function in `Zig.MemM` (memory, not concurrent) charges its frame to
+the running thread's stack budget on entry (`Zig.enterFrame`) and releases it on return
+(`Zig.leaveFrame`): MM-5, STK-01. A call graph without recursion bounds the depth, so no other
+function is charged. A concurrent function's frames are outside the budget model. -/
+def Program.framed (p : Program) (name : String) : Bool :=
+  p.recursive name && p.usesMemory name && !p.concurrent name
+
+/-- A function without step ticks has no charged frame. -/
+theorem Program.framed_of_ticked {p : Program} {name : String} (h : p.ticked name = false) :
+    p.framed name = false := by
+  simp only [Program.ticked, Bool.or_eq_false_iff] at h
+  simp only [Program.framed, h.1, Bool.and_false, Bool.false_and]
+
+/-- A function's entry/step policy: one tick per loop-body run (`loop`), one per entry (`entry`)
+and a charged stack frame per entry (`frame`). The emitter reads it from the same `Program` as
+the semantics (`tickPolicy`). -/
 structure TickPolicy where
   loop : Bool := false
   entry : Bool := false
+  frame : Bool := false
   deriving Inhabited, DecidableEq, Repr
 
-/-- The policy of a function from its classification: the formula of `Program.ticked` and
-`Program.entryTicked` (`Program.tickPolicy_eq`), also used by standalone emission. -/
+/-- The policy of a function from its classification: the formula of `Program.ticked`,
+`Program.entryTicked` and `Program.framed` (`Program.tickPolicy_eq`), also used by standalone
+emission. -/
 def TickPolicy.of (recursive mem conc : Bool) : TickPolicy :=
-  { loop := mem || conc, entry := recursive && (mem || conc) }
+  { loop := mem || conc, entry := recursive && (mem || conc), frame := recursive && mem && !conc }
 
 def Program.tickPolicy (p : Program) (name : String) : TickPolicy :=
-  { loop := p.ticked name, entry := p.entryTicked name }
+  { loop := p.ticked name, entry := p.entryTicked name, frame := p.framed name }
 
 theorem Program.tickPolicy_eq (p : Program) (name : String) :
     p.tickPolicy name = TickPolicy.of (p.recursive name) (p.usesMemory name) (p.concurrent name) :=
@@ -338,5 +299,123 @@ theorem Program.tickPolicy_of_tickPolicies {p : Program} {xs : Array (String × 
   subst h
   simp only [tickPolicies, Array.getElem_map]
   rfl
+
+/-! ## Global blocks
+
+Which globals of a program get a block of the memory at program start, the order of the blocks
+and their alignment: the one table that the emitter's `mem0` (`Emit.collectGlobals`) and the AIR
+interpreter's (`Sem.withGlobals`) are built on. It is AIR bookkeeping only. The bytes of a block,
+and the equality under which two unnamed constants share one, are each side's own (`key`): the
+emitter's is the Lean term it writes, the interpreter's the bytes it encodes itself, so the
+comparison of the two still checks every byte. -/
+
+/-- The block index of a global without a block (`assignGlobalBlocks`): an unnamed constant that
+only debug information names. The emitter writes a pointer constant to it as a placeholder
+(`FCtx.resolveVal`), so a use that `Op.effects` missed fails to compile instead of naming another
+block. -/
+def noGlobalBlock : Nat := 2 ^ 64
+
+/-- Every pointer constant in `v`, at any depth, whose pointer type's alignment `a` (`ptr_align`)
+is known and divides its offset: its global and `a`. Zig guarantees `(addr + off) % a = 0`, so
+then `addr % a = 0`: `a` is a true lower bound on the global's address alignment. -/
+partial def Val.ptrConstAligns (layouts : Array Layout) (v : Val) : Array (Nat × Nat) :=
+  match v with
+  | .ptrConst ty g off => match layouts[ty]?.bind (·.ptrAlign) with
+    | some a => if 0 < a && off % a == 0 then #[(g, a)] else #[]
+    | none => #[]
+  | .agg _ vs => vs.flatMap (Val.ptrConstAligns layouts)
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => Val.ptrConstAligns layouts v
+  | .sliceConst _ p n => Val.ptrConstAligns layouts p ++ Val.ptrConstAligns layouts n
+  | _ => #[]
+
+/-- The indices of `f.globals` that the program uses: the globals that a value, place or access
+operand (`Op.effects`, not `Effects.debug`) or a named global's initial value points into, and
+the globals that their initial values point into, up to a fixpoint. An unnamed constant that
+only a `dbg_var_ptr` names (a comptime constant's address, e.g. a `const` packed struct passed
+by value) is not used. -/
+partial def Func.usedGlobals (f : Func) : Array Nat :=
+  let operands := f.allInsts.flatMap fun i =>
+    let e := i.op.effects
+    e.values ++ e.places ++ e.access.map (·.1) ++ e.derives.toArray
+  let named := (f.globals.zipIdx.filter (·.1.name.isSome)).map (·.2)
+  let rec go (used : Array Nat) (todo : List Nat) : Array Nat :=
+    match todo with
+    | [] => used
+    | g :: rest =>
+      if used.contains g then go used rest else
+        let next := ((f.globals[g]?.bind (·.init)).map Val.ptrGlobals).getD #[]
+        go (used.push g) (next.toList ++ rest)
+  go #[] (named.toList ++ (operands.flatMap Val.ptrGlobals).toList)
+
+/-- The global blocks of a program (`assignGlobalBlocks`), with the key `κ` of each unnamed
+constant's block. -/
+structure GlobalBlocks (κ : Type) where
+  /-- Block `k` is defined by global `defs[k].2` of function `defs[k].1` (indices into the
+  program's functions and that function's `globals`): a named global's first occurrence, an
+  unnamed constant's first. -/
+  defs : Array (Nat × Nat)
+  /-- The key of each unnamed constant's block, block `named + u` for `keys[u]`. -/
+  keys : Array κ
+  /-- The number of named globals: they are blocks `0 … named - 1`. -/
+  named : Nat
+  /-- The block of each global of each function, by function name (`noGlobalBlock`: none). -/
+  ids : Array (String × Array Nat)
+  /-- The alignment of each block: what Zig guarantees for the global's address (MM-1). -/
+  aligns : Array Nat
+  /-- The unnamed constants (function and global index) placed before a constant they point into
+  (a cycle, `Func.constOrder`): their keys saw a block that is not final. -/
+  cyclic : Array (Nat × Nat)
+
+/-- The blocks of the globals of `funcs`. A named global is one block, shared by name; the named
+globals come first, in the order they first occur. An unnamed constant (a string literal) shares
+the block of an earlier one with the same key (`key f ids g`: the constant `g` of `f`, whose
+globals have the blocks `ids` so far); one that the program does not use (`Func.usedGlobals`)
+has no block (`noGlobalBlock`). A constant's key sees the blocks of the constants it points into:
+they are placed before it (`Func.constOrder`), except on a cycle (`cyclic`).
+
+A block's alignment is what Zig guarantees for the global's address (MM-1): its declared
+alignment, which the export does not record. Each pointer constant into it at an offset its
+alignment divides is a true lower bound (`Val.ptrConstAligns`); the largest one caps the type's
+ABI alignment (`&g` of an `align(1)` global is `*align(1) T`). The smallest one is not a bound:
+`&g.a : *u8` or a coercion to `*align(1) T` of an aligned global claims less. -/
+def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func → Array Nat → Global → κ) :
+    GlobalBlocks κ := Id.run do
+  let mut named : Array String := #[]
+  for f in funcs do
+    for g in f.globals do
+      if let some n := g.name then
+        if !named.contains n then named := named.push n
+  let mut ids : Array (String × Array Nat) := funcs.map fun f =>
+    (f.name, f.globals.map fun g => (g.name.bind named.idxOf?).getD 0)
+  let mut defs : Array (Nat × Nat) := named.filterMap fun n =>
+    funcs.zipIdx.findSome? fun (f, k) => (f.globals.findIdx? (·.name == some n)).map (k, ·)
+  let mut keys : Array κ := #[]
+  let mut cyclic : Array (Nat × Nat) := #[]
+  for (f, k) in funcs.zipIdx do
+    let used := f.usedGlobals
+    let mut cur := ids[k]!.2
+    for j in List.range f.globals.size do
+      if f.globals[j]!.name.isNone && !used.contains j then cur := cur.set! j noGlobalBlock
+    for (j, early) in f.constOrder used do
+      if early then cyclic := cyclic.push (k, j)
+      let kk := key f cur f.globals[j]!
+      match keys.findIdx? (· == kk) with
+      | some u => cur := cur.set! j (named.size + u)
+      | none =>
+        cur := cur.set! j (named.size + keys.size)
+        keys := keys.push kk
+        defs := defs.push (k, j)
+    ids := ids.set! k (f.name, cur)
+  let mut aligns : Array Nat := defs.map fun (k, j) =>
+    ((funcs[k]?.bind fun f => f.globals[j]?.bind fun g => f.layouts[g.ty]?.bind (·.align))).getD 1
+  let mut bound : Array Nat := aligns.map fun _ => 0
+  for (f, k) in funcs.zipIdx do
+    let vals := f.allInsts.flatMap (placeOperands ·.op) ++ f.globals.filterMap (·.init)
+    for (g, a) in vals.flatMap (Val.ptrConstAligns f.layouts) do
+      if let some id := ids[k]!.2[g]? then
+        if id < bound.size then bound := bound.set! id (Nat.max bound[id]! a)
+  for (b, id) in bound.zipIdx do
+    if 0 < b && b < aligns[id]! then aligns := aligns.set! id b
+  return { defs, keys, named := named.size, ids, aligns, cyclic }
 
 end Air2Lean

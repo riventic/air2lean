@@ -1,0 +1,13 @@
+report 0 residual 0: no AIR site for %5 of an unknown function (unknown_function)
+report 1 residual 0: no AIR site for its command (no_continuation)
+report 1 residual 1: no AIR site for %3 of an unknown function (unknown_function)
+report 2 residual 0: no AIR site for %3 of an unknown function (unknown_function)
+report 3 residual 0: no AIR site for its command (unnamed_binder)
+report 4 residual 0: no AIR site for its command (unnamed_binder)
+report 5 residual 0: no AIR site for its command (unnamed_binder)
+report 6 residual 0: no AIR site for its command (no_continuation)
+report 7 residual 0: basic.weightedTardiness %8 (mul_safe) at basic.zig:26:36 [statement]
+report 7 residual 1: basic.weightedTardiness %3 (add_safe) at basic.zig:25:23 [statement]
+report 8 residual 0: pointers.addTo %2 (load) at pointers.zig:34:5 [statement]
+report 9 residual 0: pointers.addTo %4 (add_safe) at pointers.zig:34:11 [statement]
+report 10 residual 0: pointers.same %2 (cmp_eq) at pointers.zig:62:5 [statement]

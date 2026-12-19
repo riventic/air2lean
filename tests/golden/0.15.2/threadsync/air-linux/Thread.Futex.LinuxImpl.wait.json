@@ -3,7 +3,11 @@
  "zig_version": "0.15.2",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "Thread.Futex.LinuxImpl.wait",
@@ -893,7 +899,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_2627",
+   "name": "os.linux.timespec__struct_2653",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -990,7 +996,7 @@
   },
   {
    "k": "other",
-   "name": "fn (*const anyopaque, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_2627) usize"
+   "name": "fn (*const anyopaque, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_2653) usize"
   },
   {
    "k": "struct",
@@ -1090,7 +1096,7 @@
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_1920",
+   "name": "os.linux.E__enum_1929",
    "module": "std",
    "tag": 31,
    "exhaustive": false,
@@ -1701,7 +1707,7 @@
   },
   {
    "k": "other",
-   "name": "fn (usize) os.linux.E__enum_1920"
+   "name": "fn (usize) os.linux.E__enum_1929"
   },
   {
    "k": "other",

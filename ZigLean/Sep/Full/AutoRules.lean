@@ -6,6 +6,8 @@ import ZigLean.Sep.Full.Reclaim
 import ZigLean.Sep.AllocSpec.Ops
 import ZigLean.Sep.AllocSpec.Norm
 import ZigLean.Range
+import ZigLean.Bit
+import ZigLean.Sep.Full.AutoReport
 
 /-!
 # The rule library of the full-state symbolic executor (`fsym`, `docs/proof-automation.md`)
@@ -232,9 +234,15 @@ theorem AddrOf.region {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Arra
     (hpb : p.block = some b) (hpos : 0 < bs.size) : AddrOf b A (up (regionIn p A S K a bs)) :=
   AddrOf.bytes hpb fun _ hr => ⟨S, K, bs, hpos, hr.2.2⟩
 
+/-- Nonempty owned bytes of any kind (a stack local, a `[]const u8` argument that may be a
+constant global): their block's address. -/
+theorem AddrOf.bytesAt {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    (hpb : p.block = some b) (hpos : 0 < bs.size) : AddrOf b A (up (bytesAt p A S K bs)) :=
+  AddrOf.bytes hpb fun _ hr => ⟨S, K, bs, hpos, hr⟩
+
 end Providers
 
-attribute [fsym_provider] AddrOf.known AddrOf.region Reaches.share Reaches.bauth
+attribute [fsym_provider] AddrOf.known AddrOf.region AddrOf.bytesAt Reaches.share Reaches.bauth
 
 /-! ## Providers over the whole precondition
 
@@ -540,12 +548,23 @@ theorem decode_write_full {U : Type} [Enc U] {bs cs : Array Byte} {N : Nat} {v :
 
 /-! ## Memory and pointer rules -/
 
--- Rules registered later are tried first: `ptrProject_elem_of` before `ptrProject_of`, which
+-- Rules registered later are tried first: `ptrProject_elemOf_of` before `ptrProject_of`, which
 -- also matches `(·.elem size i)` by unfolding and would leave the item pointer as `p.add k`
--- (no longer the `p.elem size i` of the array rules, `Full/Arr`).
+-- (no longer the item pointer of the array rules, `Full/Arr`). Only the any-width item rule is
+-- registered; it matches a 64-bit `p.elem size i` by unfolding (why: `Full/Arr`, the item rules).
 attribute [fsym] FTotalTriple.load FTotalTriple.store FTotalTriple.ptrAddr_of
-  FTotalTriple.checkAlign_of FTotalTriple.ptrEqAddr_of FTotalTriple.ptrProject_of
-  FTotalTriple.ptrProject_elem_of
+  FTotalTriple.ptrAddrOf_of FTotalTriple.checkAlign_of FTotalTriple.ptrEqAddr_of
+  FTotalTriple.ptrProject_of FTotalTriple.ptrProject_elemOf_of
+
+-- Zero-size loads and stores (`Ops.lean`, `docs/sep-full-state.md` §Zero-size accesses): from the
+-- block's extent authority and its address; their size hypothesis keeps them off every other access.
+attribute [fsym] FTotalTriple.load_zeroSize FTotalTriple.store_zeroSize
+
+-- A block kind's first live offset (`BlockKind.mappedLo`) for the arithmetic solver: a rule's
+-- side goal `K.mappedLo ≤ o` (the zero-size rules, the word rules) at a known kind is closed by
+-- its value (`.mapped lo` gives `lo`, every other kind 0).
+attribute [fsym_arith] BlockKind.mappedLo_mapped BlockKind.mappedLo_stack BlockKind.mappedLo_heap
+  BlockKind.mappedLo_global BlockKind.mappedLo_constGlobal
 
 /-- The size of written bytes, for the arithmetic solver (a region written after its
 allocation, or twice). -/
@@ -689,8 +708,9 @@ theorem opt_not_isNone {α : Type _} {o : Option α} (h : ¬o.isNone = true) : �
 theorem opt_isNone_false {α : Type _} {o : Option α} (h : o.isNone = false) : ∃ a, o = some a :=
   Option.isSome_iff_exists.mp (by cases o <;> simp_all)
 
-/-- A slice's end check (`s[start..][0..len]`) within the source's length. -/
-@[fsym] theorem checkSliceEnd_of {srcLen start len : BitVec 64} {extra : Nat}
+/-- A slice's end check (`s[start..][0..len]`) within the source's length, for a `usize` of any
+width. -/
+@[fsym] theorem checkSliceEnd_of {n : Nat} {srcLen start len : BitVec n} {extra : Nat}
     (h : start.toNat + len.toNat + extra ≤ srcLen.toNat) :
     FTotalTriple P (checkSliceEnd srcLen start len extra) (fun _ => P) := by
   unfold checkSliceEnd; rw [if_pos h]; exact FTotalTriple.ret (Q := fun _ => P) ()
@@ -699,6 +719,11 @@ theorem opt_isNone_false {α : Type _} {o : Option α} (h : o.isNone = false) : 
 @[fsym] theorem checkIndex_of {n : Nat} {len i : BitVec n} (h : i.toNat < len.toNat) :
     FTotalTriple P (checkIndex len i) (fun _ => P) := by
   unfold checkIndex; rw [if_pos h]; exact FTotalTriple.ret (Q := fun _ => P) ()
+
+/-- The equal item counts of `@memmove`'s operands. -/
+@[fsym] theorem checkCopyLen_of {n : Nat} {a b : BitVec n} (h : a = b) :
+    FTotalTriple P (checkCopyLen a b) (fun _ => P) := by
+  unfold checkCopyLen; rw [if_pos h]; exact FTotalTriple.ret (Q := fun _ => P) ()
 
 /-- A checked unsigned `%` by a nonzero divisor. -/
 @[fsym] theorem rem_step {a b : BitVec w} (h : b ≠ 0) :
@@ -942,7 +967,7 @@ theorem run_throw' {σ α : Type} (e : Error) (s : σ) : (throw e : StateT σ Re
 theorem result_throw_bind {α β : Type} (e : Error) (f : α → Result β) : (throw e : Result α) >>= f = throw e :=
   rfl
 
-attribute [fsym_norm] run_ite' run_throw' result_throw_bind lift_bind lift_ite lift_optPayload_some Option.elim_none Option.elim_some
+attribute [fsym_norm] run_ite' run_throw' result_throw_bind lift_ite lift_optPayload_some Option.elim_none Option.elim_some
   Zig.call StateT.run_monadLift StateT.run_lift liftM monadLift MonadLift.monadLift StateT.run_get StateT.run_modify
 
 /-- A store of `undefined` is the store of its undefined bytes (the byte rules execute it). -/
@@ -962,12 +987,107 @@ attribute [fsym_norm] alloc_stack_eq
 theorem unwrapPayload_ok {α : Type} (v : α) : Zig.unwrapPayload (.ok v : Except ErrName α) = pure v := rfl
 theorem unwrapErr_error {α : Type} (e : ErrName) : Zig.unwrapErr (.error e : Except ErrName α) = pure e := rfl
 
-attribute [fsym_norm] StateT.run'_eq StateT.run_bind StateT.run_pure Norm.run_callM Norm.run_callR
+/-- Item `0` of a pointer, the index a `usize` of any width: the pointer (`Norm.elem_zero` at
+64 bits). -/
+theorem elemOf_zero (p : Ptr) (size : Nat) {w : Nat} : p.elemOf size (0 : BitVec w) = p := by
+  simp [Ptr.elemOf, Ptr.add]
+
+attribute [fsym_norm] StateT.run'_eq StateT.run_pure Norm.run_callM Norm.run_callR
   Norm.run_liftM Norm.run_liftR Norm.run_ite Norm.ite_bind Norm.run_throw Norm.throw_bind
-  Norm.lift_pure Norm.lift_throw Norm.sub_zero Norm.elem_zero Norm.run_get Norm.run_modify
-  Norm.add_zero_ptr bind_assoc pure_bind map_pure bind_map_left map_bind Norm.beq_true_iff
+  Norm.lift_pure Norm.lift_throw Norm.sub_zero Norm.elem_zero elemOf_zero Ptr.elemOf_64
+  Norm.run_get Norm.run_modify
+  Norm.add_zero_ptr pure_bind map_pure Norm.beq_true_iff
   bind_pure_unit Zig.isNonErr Zig.isErr Bool.not_false Bool.not_true Bool.false_eq_true
   Norm.isSome_ite Norm.elim_bind unwrapPayload_ok unwrapErr_error
+
+/-! ### Rewrites that keep the instruction names of generated code (P08, residual-air-site)
+
+The translator binds each command's result to `i<id>` (`_i<id>` when unused), the canonical ID
+of its AIR instruction. The rewrites of the program normal form that rebind a continuation
+(`StateT.run_bind`, `lift_bind`, `bind_assoc`, `bind_map_left`, `map_bind`) are simprocs that give the new
+binder the generated name of the continuation that receives its value, so a residual goal's
+command keeps its instruction (`Report.record`, `docs/counterexamples.md` §Residual goals) and
+the walk's results are named `i<id>`. Each proof is the lemma's; only a binder name differs,
+so the rewrite is the lemma's up to α-equivalence. A binder that no generated binder names
+keeps the lemma's name: the report then has no instruction, never another one. -/
+
+open Report (instBinder? packsBound)
+
+open Lean Meta Simp in
+/-- `e` rewritten by the equation `lem` (from left to right, the match at simp's `instances`
+transparency, instance arguments synthesized), the continuation binder of the result
+(`x >>= fun _ => …`) named `n` when `n` is a generated instruction binder. -/
+def rewriteNaming (lem : Name) (e : Expr) (n : Name) : SimpM Step := do
+  let thm ← mkConstWithFreshMVarLevels lem
+  let (xs, bis, ty) ← forallMetaTelescopeReducing (← inferType thm)
+  let some (_, lhs, rhs) := ty.eq? | return .continue
+  unless ← withTransparency .instances (isDefEq lhs e) do return .continue
+  for x in xs, bi in bis do
+    if bi.isInstImplicit && !(← x.mvarId!.isAssigned) then
+      let some inst ← synthInstance? (← inferType x) | return .continue
+      unless ← isDefEq x inst do return .continue
+  let pf ← instantiateMVars (mkAppN thm xs)
+  if pf.hasExprMVar || pf.hasLevelMVar then return .continue
+  let rhs ← instantiateMVars rhs
+  let rhs := match instBinder? n, rhs with
+    | some _, .app f (.lam _ t b bi) =>
+      if rhs.isAppOfArity ``Bind.bind 6 then .app f (.lam n t b bi) else rhs
+    | _, _ => rhs
+  return .visit { expr := rhs, proof? := some pf }
+
+open Lean in
+/-- The binder of a continuation `fun n => …` (anonymous otherwise). -/
+def contBinder (f : Expr) : Name :=
+  match f.consumeMData with
+  | .lam n _ _ _ => n
+  | _ => .anonymous
+
+open Lean Meta Simp in
+/-- `StateT.run (x >>= f) s`: the pair's binder takes `f`'s. -/
+simproc [fsym_norm] runBindNaming (StateT.run (_ >>= _) _) := fun e => do
+  unless e.isAppOfArity ``StateT.run 5 do return .continue
+  let x := (e.getArg! 3).consumeMData
+  unless x.isAppOfArity ``Bind.bind 6 do return .continue
+  rewriteNaming ``StateT.run_bind e (contBinder (x.getArg! 5))
+
+open Lean Meta Simp in
+/-- `StateT.lift (x >>= g)`: the lifted result's binder takes `g`'s. -/
+simproc [fsym_norm] liftBindNaming (StateT.lift (_ >>= _)) := fun e => do
+  unless e.isAppOfArity ``StateT.lift 5 do return .continue
+  let x := (e.getArg! 4).consumeMData
+  unless x.isAppOfArity ``Bind.bind 6 do return .continue
+  rewriteNaming ``lift_bind e (contBinder (x.getArg! 5))
+
+open Lean Meta Simp in
+/-- `(x >>= f) >>= g`: the result of `x` keeps `f`'s generated name, else, when `f` only packs it
+with a state (`fun a => pure (a, s)`: a `StateT.run` step), takes `g`'s. A continuation that
+drops or recomputes the value (`fun _ => pure (c, s)`) gives no name. -/
+simproc [fsym_norm] bindAssocNaming ((_ >>= _) >>= _) := fun e => do
+  unless e.isAppOfArity ``Bind.bind 6 do return .continue
+  let x := (e.getArg! 4).consumeMData
+  unless x.isAppOfArity ``Bind.bind 6 do return .continue
+  let f := (x.getArg! 5).consumeMData
+  let nf := contBinder f
+  let n := match instBinder? nf, f with
+    | some _, _ => nf
+    | none, .lam _ _ b _ => if packsBound b then contBinder (e.getArg! 5) else .anonymous
+    | none, _ => .anonymous
+  rewriteNaming ``bind_assoc e n
+
+open Lean Meta Simp in
+/-- `(h <$> x) >>= g`: the result of `x` takes `g`'s binder. -/
+simproc [fsym_norm] bindMapNaming ((_ <$> _) >>= _) := fun e => do
+  unless e.isAppOfArity ``Bind.bind 6 do return .continue
+  unless (e.getArg! 4).consumeMData.isAppOfArity ``Functor.map 6 do return .continue
+  rewriteNaming ``bind_map_left e (contBinder (e.getArg! 5))
+
+open Lean Meta Simp in
+/-- `h <$> (x >>= g)`: the result of `x` keeps `g`'s binder. -/
+simproc [fsym_norm] mapBindNaming (_ <$> (_ >>= _)) := fun e => do
+  unless e.isAppOfArity ``Functor.map 6 do return .continue
+  let x := (e.getArg! 5).consumeMData
+  unless x.isAppOfArity ``Bind.bind 6 do return .continue
+  rewriteNaming ``map_bind e (contBinder (x.getArg! 5))
 
 theorem add_lit {n : Nat} {a b : BitVec n} {safe : Bool} (h : decide (a.toNat + b.toNat < 2 ^ n) = true) :
     Zig.add false a b safe = pure (a + b) :=
@@ -1003,6 +1123,75 @@ def reduceLitArithCore (op lem : Name) : Simproc := fun e => do
 simproc [fsym_norm] reduceLitAdd (Zig.add false _ _ _) := reduceLitArithCore ``Zig.add ``add_lit
 simproc [fsym_norm] reduceLitSub (Zig.sub false _ _ _) := reduceLitArithCore ``Zig.sub ``sub_lit
 simproc [fsym_norm] reduceLitMul (Zig.mul false _ _ _) := reduceLitArithCore ``Zig.mul ``mul_lit
+
+theorem intCast_lit {n m : Nat} {s₁ s₂ safe : Bool} {a : BitVec n} (r : BitVec m)
+    (h : Zig.intLo s₂ m ≤ Zig.val s₁ a ∧ Zig.val s₁ a ≤ Zig.intHi s₂ m)
+    (hr : BitVec.ofInt m (Zig.val s₁ a) = r) :
+    Zig.intCast s₁ s₂ m a safe = pure r := by
+  simp only [Zig.intCast, if_pos h, hr]
+theorem intCast_lit_out {n m : Nat} {s₁ s₂ safe : Bool} {a : BitVec n}
+    (h : ¬(Zig.intLo s₂ m ≤ Zig.val s₁ a ∧ Zig.val s₁ a ≤ Zig.intHi s₂ m)) :
+    Zig.intCast s₁ s₂ m a safe = throw (.ifSafe safe .overflow) := by
+  simp only [Zig.intCast, if_neg h]
+
+open Lean Meta Simp in
+/-- The step `e = r` of a closed-word simproc: `r` computed, the equation decided by evaluation
+(`of_decide_eq_true rfl`). -/
+def litStep (e r : Expr) : MetaM Simp.Step := do
+  return .done { expr := r, proof? := some (← mkDecideProof (← mkEq e r)) }
+
+/-- A Boolean literal (`true`, `false`): the signedness arguments of casts and values. -/
+def boolLit? (x : Lean.Expr) : Option Bool :=
+  if x.isConstOf ``Bool.true then some true else if x.isConstOf ``Bool.false then some false
+  else none
+
+open Lean Meta Simp in
+/-- A bit count (`Zig.ctz`, `Zig.clz`, `Zig.popcount`) or a truncation (`Zig.trunc`) `f m a` of a
+word literal `a` to a literal result width `m`: its value, computed here and decided on the
+literal (`litStep`). Generated pure helpers compute constants this way
+(`mem_Alignment.fromByteUnits 8`: `ctz`, then `intCast`, then `val`; ledger #21a). -/
+def reduceLitWordCore (op : Name) (f : {n : Nat} → (m : Nat) → BitVec n → BitVec m) : Simproc :=
+  fun e => do
+    unless e.isAppOfArity op 3 do return .continue
+    let some ⟨_, a⟩ ← getBitVecValue? e.appArg! | return .continue
+    let some m ← getNatValue? (e.getArg! 1) | return .continue
+    litStep e (toExpr (f m a))
+
+simproc [fsym_norm, fsym_arith] reduceLitCtz (Zig.ctz _ _) := reduceLitWordCore ``Zig.ctz Zig.ctz
+simproc [fsym_norm, fsym_arith] reduceLitClz (Zig.clz _ _) := reduceLitWordCore ``Zig.clz Zig.clz
+simproc [fsym_norm, fsym_arith] reduceLitPopcount (Zig.popcount _ _) :=
+  reduceLitWordCore ``Zig.popcount Zig.popcount
+simproc [fsym_norm, fsym_arith] reduceLitTrunc (Zig.trunc _ _) := reduceLitWordCore ``Zig.trunc Zig.trunc
+
+open Lean Meta Simp in
+/-- The value (`Zig.val`) of a word literal with a literal signedness (`litStep`). -/
+simproc [fsym_norm, fsym_arith] reduceLitVal (Zig.val _ _) := fun e => do
+  unless e.isAppOfArity ``Zig.val 3 do return .continue
+  let some ⟨_, a⟩ ← getBitVecValue? e.appArg! | return .continue
+  let some s := boolLit? (e.getArg! 1) | return .continue
+  litStep e (toExpr (Zig.val s a))
+
+open Lean Meta Simp in
+/-- `@intCast` of a word literal to a literal width: `pure` of its value when it fits, else its
+`throw` (`intCast_lit`, `intCast_lit_out`; the range decided on the literal). -/
+simproc [fsym_norm] reduceLitIntCast (Zig.intCast _ _ _ _ _) := fun e => do
+  unless e.isAppOfArity ``Zig.intCast 6 do return .continue
+  let args := e.getAppArgs
+  let (some s₁, some s₂) := (boolLit? args[1]!, boolLit? args[2]!) | return .continue
+  let some m ← getNatValue? args[3]! | return .continue
+  let some ⟨_, a⟩ ← getBitVecValue? args[4]! | return .continue
+  let v := Zig.val s₁ a
+  -- the lemma's side conditions are its own hypotheses' types, each decided on the literal
+  let lits := #[none, some args[3]!, some args[1]!, some args[2]!, some args[5]!, some args[4]!]
+  let pf ← if Zig.intLo s₂ m ≤ v ∧ v ≤ Zig.intHi s₂ m then do
+      let f ← mkAppOptM ``intCast_lit (lits.push (some (toExpr (BitVec.ofInt m v))))
+      let .forallE _ hTy (.forallE _ hrTy _ _) _ ← inferType f
+        | throwError "reduceLitIntCast: {f} takes no side conditions"
+      pure (mkApp2 f (← mkDecideProof hTy) (← mkDecideProof hrTy))
+    else do
+      let f ← mkAppOptM ``intCast_lit_out lits
+      pure (mkApp f (← mkDecideProof (← inferType f).bindingDomain!))
+  return .visit { expr := (← inferType pf).appArg!, proof? := some pf }
 
 open Lean Meta Simp in
 /-- A field accessor of generated code applied to a structure value (`mem_Alignment.toBits ⟨x⟩`

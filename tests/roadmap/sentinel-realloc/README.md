@@ -1,4 +1,4 @@
-# M04 sentinel reallocation and raw allocator contracts
+# M04 sentinel reallocation
 
 ## Scope
 
@@ -12,12 +12,12 @@ stores the sentinel at the new length (`source.zig`). This change admits:
   `n = 0` frees, otherwise the selected byte-remap policy is tried, then `n` bytes are
   allocated, the `min` prefix representation is copied and the old block is poisoned and freed.
   Other item types, alignments, sentinel-typed calls and other Zig versions are rejected.
-* `Zig.Allocator.reallocSentinel`, that client composition, in the `std` model
-  (`ZigLean/Mem/Alloc.lean`); `appendSentinel` is a test-local def (`Scenarios.lean`).
-* The model's raw vtable interface `vtableAlloc`, `vtableResize`, `vtableRemap`, `vtableFree`
-  with its preconditions (power-of-two alignment `2 ^ k`, `k < 64`, nonzero length, the whole
-  live heap block of that alignment; a violation is `.illegal`). The raw calls are `inline`
-  vtable dispatch and stay unrecognized by the translator.
+
+The `std` model has no sentinel reallocation of its own and no raw vtable interface: the
+hand-written `Zig.Allocator.reallocSentinel`, `vtableAlloc`, `vtableResize`, `vtableRemap` and
+`vtableFree` (premise ALC-06) are deleted (`docs/allocator-model.md`, removal plan). No translated
+program reached them: the client composition is `source.zig`'s own code, and the raw calls are
+`inline` vtable dispatch that only `--allocator-model translated` translates.
 
 ## Proofs
 
@@ -29,7 +29,9 @@ with `fsym`, from `CAllocSpec` of the environment's allocator alone, on Zig 0.17
 0.15.2 and 0.14.1: success is a buffer of the new length (`len + 1` bytes granted, the sentinel
 byte counted) with the retained bytes and the sentinel at its end, `error.OutOfMemory` leaves the
 old grant unchanged, and `release` returns the whole grant. The raw vtable contracts are the four
-fields of `FAllocSpec`, proved for each translated allocator. The hand-written model's proof
+fields of `FAllocSpec`, proved for each translated allocator; a raw call through them is proved
+for every allocator in `Interfaces.RawSpec`, and a call without a precondition has no proof
+(`Interfaces/RawNeg.lean`). The hand-written model's proof
 layer (`ZigLean/Sep/{SentinelRealloc,RawAlloc}.lean`) is retired
 ([alloc-spec.md](../../../docs/alloc-spec.md#retired-claims)); `Check.lean` and the native
 comparison below keep testing the `std` model that `--allocator-model std` still emits.
@@ -40,14 +42,14 @@ Local results on aarch64-macos (this branch):
 
 | Check | Result |
 |---|---|
-| `lake env lean --run tests/roadmap/sentinel-realloc/Check.lean` | 5 policy/failure grows, overflow, payload-only realloc, 12 raw-contract checks |
+| `lake env lean --run tests/roadmap/sentinel-realloc/Check.lean` | 5 policy/failure grows, payload-only realloc |
 | `lake env lean --run tests/roadmap/sentinel-realloc/Pipeline.lean` | 1 emission, 6 rejections |
-| model (`Scenarios.lean` + `Model.lean`) vs shipping Zig 0.16.0 `native.zig` ReleaseSafe | 9/9 identical rows |
+| generated translation (`Scenarios.lean` + `Runner.lean`) vs shipping Zig 0.16.0 `native.zig` ReleaseSafe | 9/9 identical rows |
 | direct `realloc` of `[:0]u8` under shipping Zig 0.16.0 | compile error, as expected |
 | origin/main vs branch translator on 95 retained AIR inputs | byte-identical |
 
 `check.sh` is the ROOT/CI gate. It needs the patched Zig 0.16.0 exporter for the fresh source
-export, and additionally compares the generated translation of `source.zig` with native:
+export, whose translation it compares with native:
 
 ```sh
 AIR2LEAN_SENTINEL_ZIG_AIR=/abs/patched-0.16.0/zig \
@@ -55,7 +57,7 @@ AIR2LEAN_SENTINEL_ZIG_NATIVE=/abs/shipping-0.16.0/zig \
 bash tests/roadmap/sentinel-realloc/check.sh
 ```
 
-The fresh-export/generated-runtime part has not run yet. `TestAllocator` remap always fails,
+`TestAllocator` remap always fails,
 so the native comparison covers the allocate/copy/free path; in-place and moved remap are
 covered by `Check.lean` and the proofs. Sampled native agreement is correspondence evidence,
 not a preservation theorem. No other target, Zig version or element type is qualified; general

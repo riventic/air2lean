@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """CLI regressions for `--allocator-model translated`, for a root-built translator.
 
-The retained compiler exports (air/0.16.0, provenance.json) are accepted only in translated
-mode. Every admission is narrow: mutating one fact of an admitted program into the
+The retained compiler exports (four versions for pages, two for the other fixtures) are accepted only in
+translated mode, and the OS boundary only for a Zig version with a reviewed posix.zig. Every
+admission is narrow: mutating one fact of an admitted program into the
 neighbouring unsupported case fails closed with a stable message. Never builds or invokes
 compilers.
 """
@@ -13,12 +14,23 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-AIR = HERE / "air" / "0.16.0"
+# The retained exports, one directory per Zig version (alloc-arena points it at its own).
+AIR = HERE / "air"
 TRANSLATED = ["--allocator-model", "translated"]
 
 
-def load(program):
-    return {p.name: json.loads(p.read_text()) for p in sorted((AIR / program).glob("*.json"))}
+def load(program, version="0.16.0"):
+    air = AIR / version / program
+    return {p.name: json.loads(p.read_text()) for p in sorted(air.glob("*.json"))}
+
+
+def relabel(documents, version):
+    """The same AIR claiming another Zig version (the document's and its profile's)."""
+    documents = json.loads(json.dumps(documents))
+    for document in documents.values():
+        document["zig_version"] = version
+        document["profile"]["zig_version"] = version
+    return documents
 
 
 def run(binary, documents, flags, prefix):
@@ -66,12 +78,41 @@ def find(documents, prefix):
     return documents[names[0]]
 
 
+def mmap_integer(documents, signed=False):
+    """Keep the caller intact and give only mmap's protection constant an integer type."""
+    documents = json.loads(json.dumps(documents))
+    mapping = find(documents, "heap.PageAllocator.map.json")
+    call, = (i for i in walk(mapping["body"])
+             if i["tag"] == "call" and i["callee"].get("func") == "posix.mmap")
+    prot = call["args"][2]
+    assert prot["val"] == "3"
+    prot["ty"] = len(mapping["types"])
+    mapping["types"].append({"k": "int", "signed": signed, "bits": 32, "abi_size": 4, "abi_align": 4})
+    return documents
+
+
 def main(binary):
     page, fba = load("page-linux"), load("fba-linux")
     accept(binary, page, "page.")
     accept(binary, fba, "fba.")
     accept(binary, load("page-macos"), "page.")
     accept(binary, load("fba-macos"), "fba.")
+    accept(binary, load("page-linux", "0.17.1"), "page.")
+    accept(binary, load("page-macos", "0.17.1"), "page.")
+    accept(binary, load("fba-linux", "0.17.1"), "fba.")
+    accept(binary, load("fba-macos", "0.17.1"), "fba.")
+
+    # Synthetic signature controls isolate the prot dialect change from PageAllocator's
+    # own implementation changes. Only the reviewed representation is accepted.
+    bad_prot = "model callee 'posix.mmap' has an incompatible hint/length/prot/flags signature"
+    for program in ("page-linux", "page-macos"):
+        for version in ("0.15.2", "0.14.1"):
+            packed = relabel(load(program), version)
+            reject(binary, packed, bad_prot, "page.")
+            reject(binary, mmap_integer(packed, signed=True), bad_prot, "page.")
+            accept(binary, load(program, version), "page.")
+        for version in ("0.16.0", "0.17.1"):
+            reject(binary, mmap_integer(load(program, version)), bad_prot, "page.")
 
     # Std mode (the default and the explicit flag) keeps the built-in allocator model: the
     # same AIR is rejected, never silently retranslated.

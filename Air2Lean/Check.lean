@@ -10,8 +10,11 @@ import Air2Lean.AsmContract
 import ZigLean.Mem.Enc
 import ZigLean.Mem.ErrWidth
 import ZigLean.Vec
+import ZigLean.Endian
 import Air2Lean.Device
 import Air2Lean.AsmAllowlist
+import Air2Lean.AsmIsa
+import Air2Lean.AsmBackends
 
 /-!
 # Subset checker
@@ -73,87 +76,48 @@ partial def hasErrorStorage (types : Array Ty) (id : TyId) (seen : Array TyId :=
     | some ty => (childTys ty).any fun child => hasErrorStorage types child (seen.push id)
     | none => false
 
-/-- Unlike byte-storage classification, capability classification follows pointer
-edges. Unknown, exhausted and (unless `cycles`) cyclic type traversals cannot prove a safe view.
-With `cycles`, a type met again on the path (a list node's `?*Node`) adds nothing: whatever
-storage it reaches, its first visit counts. -/
-private partial def errorCapabilityScan (types : Array Ty) (id fuel : Nat)
-    (seen : Array TyId := #[]) (cycles : Bool := false) : Option (Nat × Bool) := do
-  if fuel == 0 then none
-  if seen.contains id then if cycles then return (fuel, false) else none
-  let ty ← types[id]?
-  -- A function pointer stored as data is a code address: its pointee is no data storage
-  -- (`Emit.lean`'s 1-byte function block, L11). A view of code itself stays unresolved.
-  let fnPointer := match ty with
-    | .ptr _ _ c => (types[c]?.map isFnTy).getD false
-    | _ => false
-  let count ← match ty with
-    | .other _ | .errorSet none => none
-    | .ptr .. => some (if fnPointer then 0 else 1)
-    | .array .. | .vector .. | .optional .. | .enum .. => some 1
-    | .errorUnion .. => some 2
-    | .struct _ _ fields => some fields.size
-    | .union _ _ tag fields => some (tag.toArray.size + fields.size)
-    | .tuple children => some children.size
-    | _ => some 0
-  let mut remaining := fuel - 1
-  if count > remaining then none
-  let mut symbolic := match ty with | .errorSet _ | .errorUnion .. => true | _ => false
-  for child in if fnPointer then #[] else childTys ty do
-    let (next, childCap) ← errorCapabilityScan types child remaining (seen.push id) cycles
-    remaining := next
-    symbolic := symbolic || childCap
-  return (remaining, symbolic)
+/-- A pointer of type `ty` whose pointee is no typed data storage, so a capability walk does not
+follow it. A function pointer stored as data is a code address (`Emit.lean`'s 1-byte function
+block, L11). A pointer to an opaque type (`*anyopaque`, a declared `opaque {}`; not one std
+declares: `opaqueTy`) cannot be loaded through: a typed view of its pointee exists only after a
+pointer cast recovers one, and that cast is checked on its own (`CheckCtx.bitcast`). -/
+private def untypedPointee (types : Array Ty) (ty : Ty) : Bool :=
+  match ty with
+  | .ptr _ _ c => (types[c]?.map isFnTy).getD false || opaqueTy types c
+  | _ => false
 
-private def hasErrorCapability (types : Array Ty) (id : TyId) (cycles : Bool := false) : Option Bool :=
-  (errorCapabilityScan types id 1024 (cycles := cycles)).map (·.2)
+/-- Does a type for which `hit` holds reach from type `id` through values and typed pointers
+(`untypedPointee` edges are not followed)? Reachability: sharing and cycles add nothing. `none`:
+a reachable id is unknown, a reachable type is one `stop` cannot decide, or the graph has more
+than 1024 types. -/
+private def castReach (types : Array Ty) (id : TyId) (stop hit : Ty → Bool) : Option Bool := Id.run do
+  -- A type is queued at most once (`queued`), so the walk expands at most 1024 types.
+  let mut pending : Array TyId := #[id]
+  let mut queued : Std.HashSet TyId := ({} : Std.HashSet TyId).insert id
+  let mut found := false
+  for _ in [:1024] do
+    let some t := pending.back? | return some found
+    pending := pending.pop
+    let some ty := types[t]? | return none
+    if stop ty then return none
+    found := found || hit ty
+    unless untypedPointee types ty do
+      for c in childTys ty do
+        unless queued.contains c do
+          queued := queued.insert c
+          pending := pending.push c
+  return if pending.isEmpty then some found else none
 
-/-- A closed error-free graph may contain sharing or cycles. This bounded absence proof
-is used for global aliases whose strict capability traversal could not finish, and for pointer
-casts under `--allocator-model translated` (`castErrorCapability`); parent recovery
-retains the strict cycle-rejecting traversal. -/
-private def closedErrorFreeAliasGraph (types : Array Ty) (root child : TyId)
-    (opaquePtrs : Bool := false) : Bool := Id.run do
-  let mut pending : List TyId := [root, child]
-  let mut visited : Std.HashSet TyId := {}
-  for step in [:1024] do
-    match pending with
-    | [] => return true
-    | id :: rest =>
-      pending := rest
-      if visited.contains id then continue
-      let some ty := types[id]? | return false
-      match ty with
-      | .other _ => unless isFnTy ty do return false
-      | .errorSet _ | .errorUnion .. => return false
-      | _ => pure ()
-      let count := match ty with
-        | .ptr .. | .array .. | .vector .. | .optional .. | .enum .. => 1
-        | .struct _ _ fields => fields.size
-        | .union _ _ tag fields => tag.toArray.size + fields.size
-        | .tuple children => children.size
-        | _ => 0
-      let remaining := 1023 - step
-      if count > remaining || rest.length + count > remaining then return false
-      visited := visited.insert id
-      -- `opaquePtrs`: a `*anyopaque` edge is not followed (`castErrorCapability`).
-      let opaqueEdge := opaquePtrs && match ty with
-        | .ptr _ _ c => types[c]? == some (.other "anyopaque")
-        | _ => false
-      pending := (if opaqueEdge then [] else (childTys ty).toList) ++ rest
-  return pending.isEmpty
-
-/-- The error capability of a pointer cast's pointee: reachability of error storage, so a
-cycle (a list node's `?*Node`) adds nothing (`errorCapabilityScan`'s `cycles`). Under
-`--allocator-model translated`, where that traversal does not finish (a `*anyopaque` field such
-as `Allocator.ptr`), `some false` for a closed error-free type graph whose `*anyopaque` edges
-are not followed: an opaque pointee is no typed storage, and every recovery of a typed pointer
-from it is itself a checked cast (`fromOpaque`). -/
-private def castErrorCapability (model : AllocatorModel) (types : Array Ty) (id : TyId) :
-    Option Bool :=
-  hasErrorCapability types id (cycles := true) <|>
-    if model == .translated && closedErrorFreeAliasGraph types id id (opaquePtrs := true) then
-      some false else none
+/-- The error capability of a pointee (a pointer cast's, a global alias's): can error storage be
+reached from type `id` through values and typed pointers (`untypedPointee` edges are not
+followed). It is reachability, so sharing and cycles (a list node's `?*Node`) add nothing
+(`docs/architecture-audit/error-storage-cycles.md`). `none`: a reachable type is unknown,
+unresolved (`.other`, an open `anyerror`, an opaque type by value or one std declares), or the
+graph has more than 1024 types. -/
+private def castErrorCapability (types : Array Ty) (id : TyId) : Option Bool :=
+  castReach types id
+    (fun | .opaque .. | .other _ | .errorSet none => true | _ => false)
+    (fun | .errorSet _ | .errorUnion .. => true | _ => false)
 
 /-- The fields of a non-packed struct or tuple occupy disjoint byte ranges inside the type.
 Field storage the compiler does not lay out (a comptime field exported by an older exporter,
@@ -197,6 +161,22 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
   | .other name =>
     throw s!"{fnName}: near line {line}: type '{name}' is outside the subset (otherwise \
       unsupported)"
+  -- An opaque type of the standard library, in any use (also behind a single-item pointer:
+  -- `opaqueTy` is false for it). The hand-written std models keep their own records behind such
+  -- handles (`Io.Future`'s `any_future: ?*Io.AnyFuture`), so a pointer to one has no native
+  -- meaning in the model; no list of names decides this, the declaring module does.
+  | .opaque name true =>
+    throw s!"{fnName}: near line {line}: opaque type '{name}' is declared in the standard \
+      library: a pointer to it can be a handle of a hand-written std model, whose bytes are not \
+      the native ones, so it is outside the subset (only `anyopaque` and an opaque type declared \
+      outside std are admitted behind a single-item pointer; docs/std-models.md §Opaque std \
+      handles)"
+  -- Reached only where the opaque type is used other than as the pointee of a single-item
+  -- pointer (the `.ptr` arm does not recur into it): Zig gives it no size, alignment or values.
+  | .opaque name false =>
+    throw s!"{fnName}: near line {line}: opaque type '{name}' has no size, alignment or values: \
+      only a single-item pointer to it is a value (a by-value use, and a many-item, slice or C \
+      pointer to it, are outside the subset)"
   | .float bits =>
     if supportedFloatWidth bits then pure ()
     else
@@ -204,12 +184,12 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
         (only 16, 32, 64, 80, 128)"
   | .ptr size isConst child =>
     let l := layouts[id]?.getD {}
-    -- `Canon.lean` rewrites the whole-byte lanes that 0.16.0 also addressed as elements.
-    if l.isLanePtr && !l.laneBitPtr then
+    if l.isLanePtr && !l.laneBitPtr && !l.laneStridePtr then
       throw s!"{fnName}: near line {line}: a pointer to a vector lane (vector_index) is outside \
-        the subset, except a comptime lane of an integer or `bool` vector with a schema-12 \
+        the subset, except a comptime lane of an integer, float or `bool` vector with a schema-12 \
         profile of Zig {", ".intercalate (ZigVersion.lanePtrVersions.map toString)} for the LLVM backend \
-        ({Target.llvmBackend}) on {", ".intercalate Dialect.lanePtrTargets}"
+        ({Target.llvmBackend}), or for the self-hosted x86_64 backend, on \
+        {", ".intercalate Dialect.lanePtrTargets}"
     if nullablePtrTy types layouts id && l.isVolatile then
       throw s!"{fnName}: near line {line}: volatile nullable pointers are outside the qualified pointer fragment"
     if nullablePtrTy types layouts id && l.hostSize != 0 then
@@ -229,16 +209,18 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
         throw s!"{fnName}: near line {line}: a bit-pointer field extends beyond its host integer"
     let _ := isConst
     match size with
-    -- A function pointer: an indirect call dispatches on it (`Emit.lean`, M20). A `*anyopaque`
-    -- (`Io.Group`'s `token`) is a value only: Zig cannot load through it (it has no size).
+    -- A function pointer: an indirect call dispatches on it (`Emit.lean`, M20). A pointer to an
+    -- opaque type (`*anyopaque`, `Io.Group`'s `token`; `*T` of a declared `opaque {}`) is a
+    -- value only: Zig cannot load through it (it has no size).
     | "one" =>
-      if (types[child]?.map isFnTy).getD false || types[child]? == some (.other "anyopaque") then
+      if (types[child]?.map isFnTy).getD false || opaqueTy types child then
         pure ()
       else recur child
     | "many" | "slice" | "c" => recur child
     | _ => throw s!"{fnName}: near line {line}: pointer size '{size}' is outside the subset"
   -- Aggregates of C/allowzero pointers (arrays, structs, tuples, unions, error-union payloads,
-  -- optionals) store them with the null-byte dictionary (`Zig.nullablePtrEnc`).
+  -- optionals) store them with the null-byte dictionary of the profile's width
+  -- (`Zig.nullablePtrEnc`, `Zig.nullablePtrEncOf .w32`).
   | .array _ child _ => recur child
   | .vector _ child =>
     unless (match types[child]? with
@@ -291,7 +273,7 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
       recur t
     fields.forM fun (_, fty) => recur fty
   | .tuple fields => fields.forM recur
-  | .int .. | .bool | .void | .noreturn | .allocator | .thread | .io => pure ()
+  | .int .. | .bool | .void | .noreturn | .allocator | .thread | .io | .ioGroup => pure ()
   | .future result => recur result
 
 /-- The layout of a tagged union from the tag's and the payload's size and alignment (the
@@ -301,41 +283,123 @@ def unionLayout (ts ta ps pa : Nat) : Nat × Nat × Nat × Nat :=
   if ta ≥ pa then (0, Zig.alignUp ts pa, Zig.alignUp (Zig.alignUp ts pa + ps) ta, ta)
   else (Zig.alignUp ps ta, 0, Zig.alignUp (Zig.alignUp ps ta + ts) pa, pa)
 
-/-- An integer or float lane type whose bits fill its ABI size (`u8`, `u32`, `f64`): a vector of
-it is its lanes at a byte stride on every backend. Other lanes (`u9`, `u24`, `f80`) are
-bit-packed (`Zig.Vec.packedEnc`). -/
-def byteStridedLane (types : Array Ty) (lane : TyId) : Bool :=
-  match types[lane]? with
-  | some (.int _ bits) | some (.float bits) => bits != 0 && bits == 8 * Zig.intSize bits
-  | _ => false
-
 /-- The exporter's layout of type `id` is the profile's `errBits`-bit error integer. -/
 def errCodeLayout (layouts : Array Layout) (id : TyId) (errBits : Nat) : Bool :=
   (layouts[id]?.map fun l => l.size == some (Zig.errCodeSize errBits) &&
     l.align == some (Zig.errCodeAlign errBits)).getD false
 
+/-- What keeps the exporter's layout of a tuple from being the tuple rule, if anything (L07,
+`docs/aggregate-casts.md` §Tuples in memory). `offsets`: each field's exported offset;
+`fields`: its type's size and alignment, in declaration order; `size`, `align`: the tuple's. Every Zig version from
+0.14.1 to 0.17.1 lays a tuple out by one rule (`Type.structFieldOffset`): unlike an `auto` struct
+its fields stay in declaration order, each at its predecessor's end rounded up to its type's ABI
+alignment, the size is the last end rounded up to the tuple's alignment, and the alignment is the
+largest field alignment. A zero-bit field takes no storage; its exported offset names no byte (0
+from Zig 0.16), so it is not compared. (A comptime field, which a zero-bit tuple field is before
+Zig 0.16, is outside the subset: `Schema.unmodeledAttrs`, rejected by `checkTy`.) A tuple whose
+size is not a multiple of its alignment (a zero-bit field's alignment counts for the alignment but
+not for the size: `struct { u8, [0]u64 }` has size 1 and alignment 8,
+`docs/upstream/tuple-size-alignment.md`) is rejected: its array items would not be aligned. -/
+def tupleLayoutError? (offsets : Array Nat) (fields : Array (Nat × Nat)) (size align : Nat) :
+    Option String := Id.run do
+  unless offsets.size == fields.size do
+    return some s!"it has {offsets.size} field offsets for {fields.size} fields"
+  let largest := fields.foldl (fun m (_, a) => Nat.max m a) 1
+  unless align == largest do
+    return some s!"its alignment {align} is not its largest field alignment {largest}"
+  unless size % align == 0 do
+    return some s!"its size {size} is not a multiple of its alignment {align}"
+  let mut stop := 0
+  for ((s, a), i) in fields.zipIdx do
+    if s == 0 then continue
+    let off := offsets[i]?.getD 0
+    unless off == Zig.alignUp stop a do
+      return some s!"field {i} is at offset {off}, not at the end {stop} of the fields before \
+        it rounded up to its alignment {a}"
+    stop := off + s
+  unless size == Zig.alignUp stop align do
+    return some s!"its size {size} is not the end {stop} of its last field rounded up to its \
+      alignment {align}"
+  return none
+
+/-- What keeps the exporter's layout of an `extern` struct from being a C layout, if anything.
+`fields`: the offset and the size of each field in declaration order; `size`, `align`: the
+struct's. In a C layout the fields are in declaration order, each at its predecessor's end
+rounded up to the field's alignment, and the size is the last end rounded up to the struct's
+alignment, which is the largest field alignment. A field's alignment is its type's or an
+explicit `align(N)`, which the AIR file does not state, so the offset must be the round-up to
+*some* power of two not above the struct's alignment. -/
+def externLayoutError? (fields : Array (Nat × Nat)) (size align : Nat) : Option String := Id.run do
+  unless align != 0 && align &&& (align - 1) == 0 do
+    return some s!"its alignment {align} is not a power of two"
+  -- The powers of two up to `align`.
+  let aligns := (List.range (align.log2 + 1)).map (2 ^ ·)
+  let mut stop := 0
+  for (off, fieldSize) in fields do
+    unless aligns.any (Zig.alignUp stop · == off) do
+      return some s!"a field at offset {off} follows the end {stop} of the field before it; in a \
+        C layout it is at that end rounded up to a power-of-two field alignment of at most the \
+        struct's {align}"
+    stop := off + fieldSize
+  unless size == Zig.alignUp stop align do
+    return some s!"its size {size} is not the end {stop} of its last field rounded up to its \
+      alignment {align}"
+  return none
+
+/-- The CPU features that set an element-stride vector's alignment (`Layout.x86Avx` …). -/
+def Layout.x86VecCpu (l : Layout) : Zig.X86VecCpu :=
+  { avx := l.x86Avx, boolAvx := l.x86BoolAvx, avx512f := l.x86Avx512f }
+
+/-- The element-stride rule of a vector layout (`Layout.stridedLanes`): the C backend's array
+(`arrayLanes`) or the self-hosted x86_64 backend's at the profile CPU; `none` for another layout. -/
+def Layout.vecStride? (l : Layout) : Option Zig.VecStride :=
+  if !l.stridedLanes then none
+  else if l.arrayLanes then some .array
+  else some (.x86 l.x86VecCpu)
+
 /-- The size and alignment that the memory model (`ZigLean/Mem/Enc.lean`) gives the type `id`,
 or an error naming what the model cannot encode yet. A struct and an enum take the exporter's
-values: their encodings are generated from the exporter's offsets. -/
+values: their encodings are generated from the exporter's offsets. A field of a struct or of an
+untagged union must then have the layout the model gives its type, and an `extern` struct or
+union the C layout (`externLayoutError?`).
+
+A tuple has the exporter's offsets, which must be the tuple rule of every version
+(`tupleLayoutError?`), and is stored by its fields' dictionaries (`Zig.Enc.tupleCons`).
+
+`reprCast`: the operand of a Zig ≤0.16 representation `@bitCast` (`reprBitSize`), where an
+`anyerror` is in memory too, as the error integer holding its code (`Zig.errorCodeEnc`). -/
 partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
-    (errBits : Nat := 16) : Except String (Nat × Nat) := do
+    (errBits : Nat := 16) (reprCast : Bool := false) : Except String (Nat × Nat) := do
   let exported : Except String (Nat × Nat) :=
     match layouts[id]? with
     | some { size := some s, align := some a, .. } => pure (s, a)
     | _ => throw s!"type {id} has no layout in the AIR file"
   -- The pointer size of the profile (`Layout.ptrBytes`, `Zig.PtrWidth.bytes`).
   let pb := (layouts[id]?.map (·.ptrBytes)).getD 8
+  -- The layout of a field of the container `owner`: the model's, which must be the exporter's
+  -- layout of the field's type. The container's encoding is generated from the exporter's
+  -- offsets and holds each field's *model* encoding there, and no access compares a field type
+  -- that the program never loads on its own (`checkMemTy` compares the accessed type only).
+  let field (owner : String) (t : TyId) : Except String (Nat × Nat) := do
+    let (s, a) ← modelLayout types layouts t errBits reprCast
+    match layouts[t]? with
+    | some { size := some s', align := some a', .. } =>
+      unless s == s' && a == a' do
+        throw s!"the memory model gives type {t}, a field of {owner}, size {s} and alignment \
+          {a}, the compiler {s'} and {a'}"
+      pure (s, a)
+    | _ => throw s!"type {t}, a field of {owner}, has no layout in the AIR file"
+  -- The profile's alignment cap of the type (`Layout.alignCap`, `Zig.capAlign`).
+  let cap := (layouts[id]?.bind (·.alignCap))
   match types[id]? with
-  | some (.int _ bits) => pure (Zig.intSize bits, Zig.intAlign bits)
+  | some (.int _ bits) => pure (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
   | some .bool => pure (1, 1)
-  | some (.float bits) => pure (Zig.intSize bits, Zig.intAlign bits)
+  | some (.float bits) => pure (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
   | some .void => pure (0, 1)
   | some .noreturn => throw "noreturn has no values and no storage"
-  -- A C/allowzero pointer is stored with `Zig.nullablePtrEnc` (null = eight zero bytes).
-  | some (.ptr size ..) =>
-    if pb != 8 && nullablePtrTy types layouts id then
-      throw "a C/allowzero pointer is outside the 32-bit pointer model"
-    pure (if size == "slice" then 2 * pb else pb, pb)
+  -- A C/allowzero pointer is stored with `Zig.nullablePtrEncOf` (null = `pb` zero bytes), the
+  -- size and alignment of any other pointer.
+  | some (.ptr size ..) => pure (if size == "slice" then 2 * pb else pb, pb)
   | some .allocator => pure (2 * pb, pb)
   | some .thread =>
     if pb != 8 then throw "a std.Thread handle is outside the 32-bit pointer model"
@@ -343,10 +407,13 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   | some .io =>
     if pb != 8 then throw "a std.Io value is outside the 32-bit pointer model"
     pure (16, 8)
+  | some .ioGroup =>
+    if pb != 8 then throw "a std.Io.Group is outside the 32-bit pointer model"
+    pure (16, 8)
   | some (.future r) =>
     if pb != 8 then throw "an Io.Future is outside the 32-bit pointer model"
     -- `Zig.Future`: `any_future` at 0, the result at `Zig.Future.resultOff`.
-    let (s, a) ← modelLayout types layouts r errBits
+    let (s, a) ← modelLayout types layouts r errBits reprCast
     let off := Zig.alignUp 8 a
     unless (layouts[id]?.map (·.offsets)).getD #[] == #[0, off] do
       throw s!"Io.Future field offsets differ from any_future at 0 and result at {off}"
@@ -355,37 +422,59 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     -- The payload, then a flag byte. An ordinary pointer's address zero is the flag instead;
     -- a C/allowzero pointer's zero is a value, so its optional has the flag.
     let flagged : Except String (Nat × Nat) := do
-      let (s, a) ← modelLayout types layouts c errBits
+      let (s, a) ← modelLayout types layouts c errBits reprCast
       pure (Zig.alignUp (s + 1) a, a)
     match types[c]? with
     | some (.ptr size ..) =>
       if nullablePtrTy types layouts c then flagged
       else pure (if size == "slice" then 2 * pb else pb, pb)
-    | some (.errorSet _) => modelLayout types layouts c errBits
+    | some (.errorSet _) => modelLayout types layouts c errBits reprCast
     | _ => flagged
   | some (.array len c sentinel) =>
-    let (s, a) ← modelLayout types layouts c errBits
+    let (s, a) ← modelLayout types layouts c errBits reprCast
     pure ((len + if sentinel then 1 else 0) * s, a)
   | some (.vector len c) =>
-    -- The vector memory images are qualified on the 64-bit LLVM targets only (L09).
-    if pb != 8 then throw "a vector in memory is outside the 32-bit pointer model"
+    -- The lane layout is the backend's, the same at both pointer widths: L09's probe prints the
+    -- 64-bit model's images under Node's WASI too (`tests/roadmap/vector-layouts/README.md`; on
+    -- 0.17.1 an `f80` vector's alignment 8, rejected by the alignment comparison on wasm32). The
+    -- self-hosted wasm backend keeps lanes at their ABI stride and a `bool` lane in a byte: only
+    -- LLVM's layout is observed on a 32-bit profile.
+    if pb != 8 && !(layouts[id]?.any (·.packedLanes)) then
+      throw "a vector in memory on a 32-bit profile needs the LLVM backend (stage2_llvm), whose \
+        lane layout the model encodes"
+    if layouts[id]?.any (·.unprobedLanes) then
+      if (types[c]? matches some (.float 80)) && layouts[c]?.any (·.alignCap == some 8) then
+        throw "a vector of capped f80 lanes needs a measured target, version and build mode (tests/roadmap/vector-layouts/f80)"
+      throw "a vector in memory with the C backend (stage2_c) is outside the subset except on \
+        x86_64-linux in a Debug or ReleaseSafe build (the target, version and modes of its \
+        layout probe, tests/roadmap/vector-layouts/stage2-c-x86_64-linux.txt)"
+    let stride? := layouts[id]?.bind (·.vecStride?)
     match types[c]? with
     | some (.int _ bits) | some (.float bits) =>
-      let (s, _) ← modelLayout types layouts c errBits
+      let (s, a) ← modelLayout types layouts c errBits reprCast
       if bits == 0 then throw "a vector of zero-bit lanes in memory is outside the subset"
-      -- The size check compares the rest with the exporter's.
-      if byteStridedLane types c then return (Zig.vecLayout len s, Zig.vecLayout len s)
+      -- The self-hosted x86_64 backend or array storage: every lane at its ABI stride
+      -- (`Zig.Vec.stridedEnc` at `Zig.VecStride.align`).
+      if let some r := stride? then return (r.size len s a, r.align len s a)
+      -- Lanes that fill their capped ABI size `s` (`fillsAbiSize`, `byteStridedLane`) at a byte
+      -- stride; the size check compares the rest with the exporter's.
+      if bits == 8 * s then return (Zig.vecLayout len s, Zig.capAlign cap (Zig.vecLayout len s))
       -- Non-byte (`u9`) or ABI-padded (`u24`, `u40`, `f80`) lanes: bit-packed (`Zig.Vec.packedEnc`),
       -- as observed for the LLVM backend only.
       unless (layouts[id]?.map (·.packedLanes)).getD false do
         throw "a vector in memory with non-byte-width or ABI-padded lanes needs a schema-12 \
           profile with the LLVM backend (stage2_llvm), whose bit-packed lane layout the model \
           encodes"
-      pure (Zig.packedVecLayout len bits, Zig.packedVecLayout len bits)
-    | some .bool => pure (Zig.boolVecLayout len, Zig.boolVecLayout len)
+      pure (Zig.packedVecLayout len bits, Zig.capAlign cap (Zig.packedVecLayout len bits))
+    | some .bool =>
+      match stride? with
+      | some (.x86 cpu) => pure (Zig.x86BoolVecSize cpu len, Zig.x86BoolVecAlign cpu len)
+      -- A byte a lane (`Enc Bool`).
+      | some .array => pure (Zig.VecStride.array.size len 1 1, Zig.VecStride.array.align len 1 1)
+      | none => pure (Zig.boolVecLayout len, Zig.capAlign cap (Zig.boolVecLayout len))
     | _ => throw "a vector of a type other than an integer, a float or `bool`"
   | some (.enum _ tag _ _) =>
-    let _ ← modelLayout types layouts tag errBits
+    let _ ← modelLayout types layouts tag errBits reprCast
     exported
   | some (.struct name layout fields) =>
     if layout == "packed" then
@@ -393,12 +482,28 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
       let some bits := packedBits types id | throw s!"packed struct '{name}' with a field other \
         than an integer, a `bool`, a float, an enum, a packed struct, a packed union or a vector \
         of these"
-      return (Zig.intSize bits, Zig.intAlign bits)
-    for (_, fty) in fields do
-      let _ ← modelLayout types layouts fty errBits
-    if (layouts[id]?.map (·.offsets.size)).getD 0 != fields.size then
+      return (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
+    let fieldLayouts ← fields.mapM fun (_, fty) => field s!"struct '{name}'" fty
+    let offsets := (layouts[id]?.map (·.offsets)).getD #[]
+    if offsets.size != fields.size then
       throw s!"struct '{name}' has no field offsets in the AIR file"
-    exported
+    let (size, align) ← exported
+    -- An `extern` struct has the C layout; an `auto` one is the compiler's choice.
+    if layout == "extern" then
+      if let some e := externLayoutError? (offsets.zip (fieldLayouts.map (·.1))) size align then
+        throw s!"the compiler's layout of `extern` struct '{name}' is not a C layout: {e}"
+    pure (size, align)
+  | some (.tuple fields) =>
+    -- The fields at the exporter's offsets, each with its type's model layout, which must be the
+    -- declaration-order rule (`tupleLayoutError?`); `checkFieldRanges` keeps them disjoint.
+    let l := layouts[id]?.getD {}
+    if l.offsets.size != fields.size then
+      throw s!"tuple type {id} has no field offsets in the AIR file"
+    let fieldLayouts ← fields.mapM fun fty => field s!"tuple type {id}" fty
+    let (size, align) ← exported
+    if let some e := tupleLayoutError? l.offsets fieldLayouts size align then
+      throw s!"the compiler's layout of tuple type {id} is not the tuple rule: {e}"
+    pure (size, align)
   | some (.errorUnion set payload) =>
     -- `Zig.errUnionOffsetsW`: the error code is the profile's `error_set_bits` integer.
     unless errCodeLayout layouts set errBits do
@@ -407,11 +512,16 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     if let some (.errorSet (some names)) := types[set]? then
       -- An empty discriminator has no standalone value, but its union's success arm does.
       unless names.isEmpty do
-        let _ ← modelLayout types layouts set errBits
-    let (s, a) ← modelLayout types layouts payload errBits
+        let _ ← modelLayout types layouts set errBits reprCast
+    let (s, a) ← modelLayout types layouts payload errBits reprCast
     pure (Zig.errUnionSizeW errBits s a, Nat.max a (Zig.errCodeAlign errBits))
   | some (.errorSet none) =>
-    throw "standalone anyerror or unresolved error storage has no finite declared encoding domain"
+    -- An operand of a representation cast stores the code (`Zig.errorCodeEnc`), whose domain
+    -- is the compilation's numbering (`reprBitSize`).
+    if reprCast && errCodeLayout layouts id errBits then
+      pure (Zig.errCodeSize errBits, Zig.errCodeAlign errBits)
+    else
+      throw "standalone anyerror or unresolved error storage has no finite declared encoding domain"
   | some (.errorSet (some names)) =>
     if names.isEmpty then throw "an empty standalone error domain has no runtime value"
     if names.size > 65535 then throw "an error encoding domain exceeds the 16-bit nonzero code capacity"
@@ -426,8 +536,8 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
     pure (Zig.errCodeSize errBits, Zig.errCodeAlign errBits)
   | some (.union name _ (some tag) fields) =>
     -- A `noreturn` field is never active: no payload bytes (`uninhabitedTy`).
-    let (ts, ta) ← modelLayout types layouts tag errBits
-    let fs ← (inhabitedFields types fields).mapM fun (_, t) => modelLayout types layouts t errBits
+    let (ts, ta) ← modelLayout types layouts tag errBits reprCast
+    let fs ← (inhabitedFields types fields).mapM fun (_, t) => modelLayout types layouts t errBits reprCast
     let (_, _, s, a) := unionLayout ts ta (fs.foldl (Nat.max · ·.1) 0) (fs.foldl (Nat.max · ·.2) 1)
     -- Also inside a struct, whose check compares only its own size: the generated `Zig.Enc`
     -- has the exporter's size and the model's offsets. 0.16.0 stores no tag for a union with
@@ -440,19 +550,50 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   | some (.union name layout none fields) =>
     unless layout == "extern" || layout == "packed" do
       throw s!"union '{name}' ({layout}) without a tag"
-    for (_, fty) in fields do
-      let _ ← modelLayout types layouts fty errBits
-    exported
+    let fieldLayouts ← fields.mapM fun (_, fty) => field s!"union '{name}'" fty
+    let (size, align) ← exported
+    -- An `extern` union is its largest field rounded up to its alignment (a struct of one
+    -- field at offset 0, for each field).
+    if layout == "extern" then
+      let largest := fieldLayouts.foldl (Nat.max · ·.1) 0
+      if let some e := externLayoutError? #[(0, largest)] size align then
+        throw s!"the compiler's layout of `extern` union '{name}' is not a C layout: {e}"
+    pure (size, align)
   | some t => throw s!"{repr t}"
   | none => throw s!"unknown type id {id}"
 
+/-- The ABI size that the memory model gives the type `id` (`modelLayout`: an integer's, a
+float's and a packed struct's is `Zig.intSizeAt` under the profile's alignment cap,
+`Layout.alignCap`), `none` where the model has no layout for it. -/
+def modelSize? (types : Array Ty) (layouts : Array Layout) (id : TyId) : Option Nat :=
+  (modelLayout types layouts id).toOption.map (·.1)
+
+/-- The integer representation of the type `id` (an integer, a float, an enum's tag, a packed
+type's backing integer: `packedBits`) fills its ABI size (`modelSize?`), so it has no padding
+bits: `u8`, `u32`, `f64`, and where the target aligns integers to 8 (s390x) `u192` too. `false`
+where the model has no layout for the type (padded: fail closed). `modelLayout`'s vector rule is
+the same test on the lane's size. -/
+def fillsAbiSize (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool :=
+  match packedBits types id, modelSize? types layouts id with
+  | some bits, some size => bits == 8 * size
+  | _, _ => false
+
+/-- An integer or float lane type whose bits fill its ABI size (`fillsAbiSize`): a vector of it is
+its lanes at a byte stride on every backend. Other lanes (`u9`, `u24`, `f80`, `u192` where
+integers align to 16) are bit-packed (`Zig.Vec.packedEnc`). -/
+def byteStridedLane (types : Array Ty) (layouts : Array Layout) (lane : TyId) : Bool :=
+  match types[lane]? with
+  | some (.int _ bits) | some (.float bits) => bits != 0 && fillsAbiSize types layouts lane
+  | _ => false
+
 /-- The tag and payload offsets of a tagged union with the tag type `tag` and the field types
-`fields` in memory (`unionLayout`); a `noreturn` field adds no payload bytes. -/
+`fields` in memory (`unionLayout`); a `noreturn` field adds no payload bytes. `tuples`: also as a
+representation cast's operand (`modelLayout`). -/
 def unionOffsets (types : Array Ty) (layouts : Array Layout) (tag : TyId) (fields : Array TyId)
-    (errBits : Nat := 16) : Option (Nat × Nat) := do
-  let (ts, ta) ← (modelLayout types layouts tag errBits).toOption
+    (errBits : Nat := 16) (tuples : Bool := false) : Option (Nat × Nat) := do
+  let (ts, ta) ← (modelLayout types layouts tag errBits tuples).toOption
   let fs ← (fields.filter (!uninhabitedTy types ·)).mapM fun t =>
-    (modelLayout types layouts t errBits).toOption
+    (modelLayout types layouts t errBits tuples).toOption
   let (to, po, _, _) := unionLayout ts ta (fs.foldl (Nat.max · ·.1) 0) (fs.foldl (Nat.max · ·.2) 1)
   pure (to, po)
 
@@ -469,13 +610,38 @@ def packedScalarCast (types : Array Ty) (src dst : TyId) : Bool :=
   src != dst && (packedAgg src || packedAgg dst) && scalar src && scalar dst &&
     (packedBits types src).isSome && packedBits types src == packedBits types dst
 
+/-- The storage type `id` holds an integer with padding bits (`fillsAbiSize` fails) that its
+`Zig.Enc` encoding stores as an integer: itself, an enum's tag, or such an item, payload or
+field (not behind a pointer; packed types are bit-packed, not stored per item), or a vector
+lane (an element-stride vector stores each lane as the integer).
+`fuel` bounds the walk (`validateTypeGraph` rejects cycles that are not behind a pointer). -/
+partial def storesPaddedInt (types : Array Ty) (layouts : Array Layout) (id : TyId)
+    (fuel : Nat := types.size) : Bool :=
+  if fuel == 0 then false else
+  let go (c : TyId) := storesPaddedInt types layouts c (fuel - 1)
+  match types[id]? with
+  | some (.int ..) => !fillsAbiSize types layouts id
+  | some (.enum _ tag _ _) => go tag
+  | some (.array _ c _) | some (.optional c) | some (.future c) => go c
+  -- A vector's lanes are stored as the integer is only at an element stride
+  -- (`Layout.stridedLanes`: the C or the self-hosted x86_64 backend). Bit-packed (LLVM) lanes have
+  -- no padding bits; any other vector layout is `modelLayout`'s to decide (it rejects non-byte and
+  -- ABI-padded lanes without `packedLanes`).
+  | some (.vector _ c) => (layouts[id]?.any (·.stridedLanes)) && go c
+  | some (.errorUnion _ p) => go p
+  | some (.struct _ layout fields) => layout != "packed" && fields.any (go ·.2)
+  | some (.union _ layout _ fields) => layout != "packed" && fields.any (go ·.2)
+  | some (.tuple fields) => fields.any go
+  | _ => false
+
 /-! ## Zig ≤0.16 representation casts (`docs/aggregate-casts.md`) -/
 
-/-- An aggregate whose ≤0.16 `@bitCast` is a representation cast: an array without a sentinel,
-an `extern` struct, an `extern` union. -/
+/-- An aggregate whose ≤0.16 `@bitCast` is a representation cast: an array (with its sentinel,
+which is the last item of the value and of the memory image), an `extern` struct, an `extern`
+union. -/
 def reprAggregate (types : Array Ty) (id : TyId) : Bool :=
   match types[id]? with
-  | some (.array _ _ false) | some (.struct _ "extern" _) | some (.union _ "extern" none _) => true
+  | some (.array ..) | some (.struct _ "extern" _) | some (.union _ "extern" none _) => true
   | _ => false
 
 /-- A single (non-slice) pointer type that cannot hold address zero, and its optional. -/
@@ -491,47 +657,149 @@ def optSinglePtrTy (types : Array Ty) (layouts : Array Layout) (id : TyId) : Boo
 
 /-- Zig 0.16.0's `Type.bitSize` of a type with a guaranteed in-memory layout (`src/Type.zig`):
 an `extern` struct or union is its ABI size in bits; an array has `(len-1)·8·@sizeOf(E) +
-@bitSizeOf(E)` bits (its trailing padding is dropped, padding between items counts). `none`
-for a type without a guaranteed layout (`auto` struct, tuple, tagged union, slice, error
-storage, sentinel array), which `@bitCast` rejects or the model leaves out, and for a pointer or
-optional pointer at any depth: the model's pointer bytes carry provenance and are not integer
-bits, so a pointer-bearing representation cast is rejected (fail closed). A vector of integer,
-float or `bool` lanes has `len·@bitSizeOf(lane)` bits: the LLVM backend's memory image packs the
-lanes without padding (`Zig.Vec.packedEnc`, L09). A packed struct or union is its backing
-integer.
+@bitSizeOf(E)` bits (its trailing padding is dropped, padding between items counts), `len`
+counting a sentinel (`lenIncludingSentinel`: the sentinel is an item of the memory image, and
+of the model's value). `void` has no bits. A vector of integer, float or `bool` lanes has
+`len·@bitSizeOf(lane)` bits: the LLVM backend's memory image packs the lanes without padding
+(`Zig.Vec.packedEnc`, L09). A packed struct or union is its backing integer.
+
+Otherwise the error names the part that keeps the cast outside the subset: a type without a
+guaranteed layout (`auto` struct, tagged union, slice, tuple), which `@bitCast` rejects; error
+storage; an optional; a pointer or optional pointer at any depth (the model's pointer bytes
+carry provenance and are not integer bits, so a pointer-bearing representation cast fails
+closed).
 
 `autoItems` (Zig 0.14.1 and 0.15.2, `ZigVersion.bitCastAutoItems`): Sema checks only the outer
 types, so an *array item* may be an `auto` struct or a tagged union; its bits are its ABI size
 (`Type.bitSize` of a non-packed container) and its memory image is the exporter's layout, the
-tag included (`compile-errors/README.md` in `tests/roadmap/packed-casts`). A tuple item stays
-outside: the memory model has no tuple layout. -/
+tag included (`compile-errors/README.md` in `tests/roadmap/packed-casts`). So may a
+non-pointer optional, whose bits are its ABI size: the payload (any item type above), a flag
+byte, padding (`Zig.Enc.optionRepr`). So may a tuple: its bits are its ABI size, its memory image
+the exporter's layout, the tuple rule (`Zig.Enc.tupleCons`, `tupleLayoutError?`).
+
+The cast's own dictionaries (`emitStorageEnc`'s `reprOpt`) decode an item, an optional's or an
+error union's payload, the fields of a tuple (`Zig.Enc.tupleCons`) and of an `auto` struct
+(`Zig.Enc.record`, the struct's instance at the cast's field dictionaries) and the payloads of a
+tagged union (`Zig.Enc.tagged`, the union's instance at the cast's payload dictionaries), at any
+depth: such a payload or field may be whatever an item may be. An `extern` container's field is
+decoded by the container's registered instance: `inField`, at any depth below it. An optional
+there stays outside, since that encoding decodes it, not the cast's flag rule.
+
+So may error storage (`autoItems`): an error set (`anyerror` too), an error union or an optional
+of either, wherever the cast's dictionaries decode it. Its bytes are the error integer holding the
+error's code in the compilation's numbering (`ZigLean/Mem/ErrRepr.lean`), so the cast needs that
+numbering (`errTable`: the exporter's `error-table.air2lean`) and an error integer without padding
+bits (`errBits` = 8 · its ABI size: 8, 16 or 32; which bits a load reads of a padded one, a `u10`
+or a `u24`, is the backend's). Below an `extern` field (`inField`) it stays outside: the
+container's own encoding stores errors symbolically. The exporter's error-table trigger
+(`holdsErrors` in `zig-patch/air-json/json.zig`) follows the same edges. -/
 partial def reprBitSize (types : Array Ty) (layouts : Array Layout) (id : TyId)
-    (autoItems : Bool := false) : Option Nat := do
-  let abiBits : Option Nat := (layouts[id]?.bind (·.size)).map (8 * ·)
-  let recur (t : TyId) := reprBitSize types layouts t autoItems
-  match ← types[id]? with
+    (autoItems : Bool := false) (inField : Bool := false) (errBits : Nat := 16)
+    (errTable : Bool := false) : Except String Nat := do
+  let sizeOf (t : TyId) : Except String Nat :=
+    match layouts[t]?.bind (·.size) with
+    | some s => pure s
+    | none => throw s!"a type without a layout in the AIR file (type {t})"
+  let recur (t : TyId) := reprBitSize types layouts t autoItems inField errBits errTable
+  let field (t : TyId) := reprBitSize types layouts t autoItems (inField := true) errBits errTable
+  let some ty := types[id]? | throw s!"an unknown type (type {id})"
+  match ty with
+  | .struct _ "auto" fields | .union _ _ (some _) fields =>
+    if !autoItems then
+      throw s!"an `auto` struct or tagged union (type {id}; without a guaranteed in-memory \
+        layout; Zig 0.14.1 and 0.15.2 accept an array of them, Sema rejects it from Zig 0.16.0)"
+    else do
+      -- Its bits are its ABI size, its memory image the exporter's layout. A struct's fields and a
+      -- tagged union's payloads are decoded by the cast's dictionaries (`Zig.Enc.record`,
+      -- `Zig.Enc.tagged`), so they take its own context.
+      for (_, t) in fields do let _ ← recur t
+      (8 * ·) <$> sizeOf id
   | .int _ bits | .float bits => pure bits
   | .bool => pure 1
+  | .void => pure 0
   | .enum _ tag _ _ => recur tag
-  | .struct _ "packed" _ | .union _ "packed" none _ => packedBits types id
+  | .struct _ "packed" _ | .union _ "packed" none _ =>
+    match packedBits types id with
+    | some bits => pure bits
+    | none => throw s!"a packed struct or union without a modelled backing integer (type {id})"
   | .struct _ "extern" fields | .union _ "extern" none fields =>
-    for (_, t) in fields do let _ ← recur t
-    abiBits
-  | .array len child false =>
-    let eb ← match types[child]? with
-      | some (.struct _ "auto" fields) | some (.union _ _ (some _) fields) =>
-        if !autoItems then none else do
-          for (_, t) in fields do let _ ← recur t
-          (layouts[child]?.bind (·.size)).map (8 * ·)
-      | _ => recur child
-    let es ← layouts[child]?.bind (·.size)
-    pure (if len == 0 then 0 else (len - 1) * 8 * es + eb)
+    for (_, t) in fields do let _ ← field t
+    (8 * ·) <$> sizeOf id
+  | .array len child sentinel =>
+    let eb ← recur child
+    let es ← sizeOf child
+    let count := len + if sentinel then 1 else 0
+    pure (if count == 0 then 0 else (count - 1) * 8 * es + eb)
   | .vector len child =>
-    match ← types[child]? with
-    | .int _ bits | .float bits => pure (len * bits)
-    | .bool => pure len
-    | _ => none
-  | _ => none
+    match types[child]? with
+    | some (.int _ bits) | some (.float bits) =>
+      -- At an element stride (`Layout.stridedLanes`) the image is the lanes' bits only if each
+      -- lane fills its ABI size; a `u9` or `f80` lane is followed by padding there.
+      if (layouts[id]?.any (·.stridedLanes)) && !fillsAbiSize types layouts child then
+        throw s!"a vector of lanes with padding at an element stride (the self-hosted x86_64 or \
+          the C backend; type {id}; its image is not its lanes' bits)"
+      pure (len * bits)
+    -- The C backend's `bool` lane is a whole byte (`Zig.VecStride.array`); elsewhere a bit.
+    | some .bool => pure (if layouts[id]?.any (·.arrayLanes) then 8 * len else len)
+    | _ => throw s!"a vector of a lane type other than an integer, a float or `bool` (type {id})"
+  | .tuple fields =>
+    if !autoItems then
+      throw s!"a tuple (type {id}; no guaranteed in-memory layout; Zig 0.14.1 and 0.15.2 \
+        accept an array of tuples, Sema rejects it from Zig 0.16.0)"
+    else do
+      -- An item, an item's payload or a field of one (0.14.1/0.15.2): its bits are its ABI
+      -- size, its memory image the exporter's layout (`Zig.Enc.tupleCons`), padding undefined.
+      -- Its fields take its own context, as a struct's do (see above).
+      for t in fields do let _ ← recur t
+      let _ ← modelLayout types layouts id errBits (reprCast := true)
+      (8 * ·) <$> sizeOf id
+  | .errorSet _ | .errorUnion .. =>
+    if !autoItems then
+      throw s!"error storage (type {id}; Zig 0.14.1 and 0.15.2 accept an array of errors, Sema \
+        rejects it from Zig 0.16.0)"
+    else if inField then
+      throw s!"error storage in an `extern` field (type {id}; the \
+        container's own encoding stores errors symbolically, not as the compilation's error \
+        codes)"
+    else if !errTable then
+      throw s!"error storage (type {id}) without the compilation's error numbering (its bytes \
+        are the error codes; `error-table.air2lean`, written by the patched exporter for such a \
+        cast, docs/air-json.md §Error table)"
+    else if errBits != 8 * Zig.intSize errBits then
+      throw s!"error storage (type {id}) with a {errBits}-bit error integer (`--error-limit`): \
+        which of its padding bits a load reads is the backend's"
+    else do
+      -- An error union's payload is decoded by the cast's dictionary, as an optional's is.
+      if let .errorUnion _ payload := ty then let _ ← recur payload
+      (8 * ·) <$> sizeOf id
+  | .ptr .. => throw s!"a pointer or slice (type {id}; the model's pointer bytes carry \
+      provenance, not integer bits)"
+  | .optional child =>
+    if types[child]? matches some (.ptr ..) then
+      throw s!"a pointer in an optional (type {id}; the model's pointer bytes carry \
+        provenance, not integer bits)"
+    else if !autoItems then
+      throw s!"an optional (type {id}; no guaranteed in-memory layout; Zig 0.14.1 and 0.15.2 \
+        accept an array of optionals, Sema rejects it from Zig 0.16.0)"
+    else if inField then
+      throw s!"an optional in an `extern` field (type {id}; the \
+        cast's flag rule covers an optional that the cast's own dictionaries decode, not one \
+        that the container's own encoding decodes)"
+    else do
+      -- An item on 0.14.1/0.15.2: the payload at offset 0, the flag byte at the payload's
+      -- size, padding to its alignment (`Zig.Enc.optionRepr`); `Type.bitSize` is the ABI size.
+      -- The flag's offset is pinned by the exporter's payload and optional layouts. An optional
+      -- error set (`?E`) has no flag: null is code 0, and its layout is the error integer's.
+      let _ ← recur child
+      let agrees (t : TyId) : Except String Bool := do
+        let (s, a) ← modelLayout types layouts t errBits (reprCast := true)
+        pure (layouts[t]?.map (fun l => (l.size, l.align)) == some (some s, some a))
+      unless (← agrees child) && (← agrees id) do
+        throw s!"an optional (type {id}) whose layout in the AIR file is not its payload's, \
+          a flag byte and padding"
+      (8 * ·) <$> sizeOf id
+  | _ => throw s!"a type without a guaranteed in-memory layout (type {id}: a type Sema rejects \
+      in a `@bitCast`)"
 
 def isVectorTy (types : Array Ty) (id : TyId) : Bool :=
   match types[id]? with | some (.vector ..) => true | _ => false
@@ -558,10 +826,11 @@ def reprCastApplies (bitCast : ZigVersion.BitCast) (types : Array Ty) (src dst :
     (reprAggregate types src || reprAggregate types dst ||
       ((isVectorTy types src || isVectorTy types dst) && (vectorLaneCast? types src dst).isNone))
 
-/-- The type `id` can be in memory: the model encodes it, with the exporter's size and alignment. -/
+/-- The type `id` can be in memory: the model encodes it, with the exporter's size and alignment.
+`reprCast`: the operand or result of a representation cast (`modelLayout`). -/
 def checkMemTy (fnName : String) (types : Array Ty) (layouts : Array Layout) (line : Nat)
-    (id : TyId) (errBits : Nat := 16) : Except String Unit := do
-  match modelLayout types layouts id errBits with
+    (id : TyId) (errBits : Nat := 16) (reprCast : Bool := false) : Except String Unit := do
+  match modelLayout types layouts id errBits reprCast with
   | .error e =>
     throw s!"{fnName}: near line {line}: a value in memory is outside the subset: {e}"
   | .ok (s, a) =>
@@ -585,26 +854,64 @@ def ptrOrOptChild (types : Array Ty) (id : TyId) : Option TyId :=
   | _ => ptrChild types id
 
 /-- The `slice` results whose sentinel a Sema check compares (`slice_elem_val` or
-`ptr_elem_val` of the slice, in a `cmp_eq` whose `cond_br` calls `sentinelMismatch`). Only
-these sentinel slicings may lack an exported sentinel value: the check panics before the model
-needs one. -/
-def sentinelCheckedSlices (insts : Array Inst) : Array InstId := Id.run do
+`ptr_elem_val` of the slice, in the `cmp_eq` of a `sentinelMismatch` safety check,
+`Inst.safetyCheck?`). Only these sentinel slicings may lack an exported sentinel value: the
+check panics before the model needs one. -/
+def sentinelCheckedSlices (insts : Array Inst) : Array InstId :=
   let opOf (v : Val) : Option Op := match v with
     | .inst id => (insts.find? (·.id == id)).map (·.op)
     | _ => none
   let itemOf (v : Val) : Option InstId := match opOf v with
     | some (.sliceElemVal (.inst s) _) | some (.ptrElemVal (.inst s) _) => some s
     | _ => none
-  let mut out := #[]
-  for i in insts do
-    if let .condBr c _ elseBody := i.op then
-      let mismatch := elseBody.any fun j => match j.op with
-        | .call (.func name ..) _ => panicMember? name == some "sentinelMismatch"
-        | _ => false
-      if mismatch then
-        if let some (.cmp .eq a b) := opOf c then
-          for s in [itemOf a, itemOf b].filterMap id do out := out.push s
-  return out
+  (safetyChecks "sentinelMismatch" insts).flatMap fun check => match opOf check.ok with
+    | some (.cmp .eq a b) => #[itemOf a, itemOf b].filterMap id
+    | _ => #[]
+
+/-- What the condition of an `exactDivisionRemainder` safety check compares
+(`Sema.zirDivExact`). -/
+inductive ExactDivisionCheck where
+  /-- `r == floor(r)` of the `div_trunc` `r`: a float `@divExact`. Only a `floor` of a float
+  reaches this shape, so `r` is a float division. -/
+  | float (quotient : InstId)
+  /-- Any other `cmp_eq`, of `a` with something. An integer `@divExact` compares its `rem` with
+  zero, and its check is all there is to it. -/
+  | compare (a : Val)
+  /-- Not a comparison for equality. -/
+  | unknown
+
+/-- The `exactDivisionRemainder` safety checks of a function (`Inst.safetyCheck?`), each as
+its handler call and what its condition compares: `ok = cmp_eq(…)`, for a vector the
+`reduce(And)` of a `cmp_vector` `eq`. -/
+def exactDivisionChecks (insts : Array Inst) : Array (InstId × ExactDivisionCheck) :=
+  let byId : Std.HashMap InstId Inst := insts.foldl (fun m i => m.insert i.id i) {}
+  let opOf (v : Val) : Option Op := match v with
+    | .inst id => byId[id]?.map (·.op)
+    | _ => none
+  let isFloorOf (f : Val) (r : InstId) : Bool := match opOf f with
+    | some (.floatRound .floor (.inst r')) => r' == r
+    | _ => false
+  let kind (cmp : Val) : ExactDivisionCheck := match opOf cmp with
+    | some (.cmp .eq a f) => match a, opOf a with
+      -- The truncated quotient compared with its own floor.
+      | .inst r, some (.div .divTrunc ..) => if isFloorOf f r then .float r else .compare a
+      | _, _ => .compare a
+    | _ => .unknown
+  (safetyChecks "exactDivisionRemainder" insts).map fun check =>
+    (check.call, kind <| match opOf check.ok with
+      | some (.reduce .and v) => v
+      | _ => check.ok)
+
+/-- The `div_trunc`s that lower a float `@divExact` with safety on (`exactDivisionChecks`).
+Their check only catches a NaN quotient, so the emitter lowers each with
+`Zig.Float.divExactTrunc`, which makes every other inexact quotient `.illegal`
+(`docs/illegal-behavior.md`). The checker rejects a call of the handler that is not a check
+of a known kind (`CheckCtx.checkExactDivisionCall`), so no float `@divExact` is translated
+without it. -/
+def exactFloatDivs (insts : Array Inst) : Array InstId :=
+  (exactDivisionChecks insts).filterMap fun
+    | (_, .float r) => some r
+    | _ => none
 
 structure CheckCtx where
   fnName : String
@@ -629,6 +936,8 @@ structure CheckCtx where
   device : Option DeviceContract := none
   /-- The sentinel slices that a Sema `sentinelMismatch` check reads (`sentinelCheckedSlices`). -/
   sentinelChecked : Array InstId := #[]
+  /-- The function's `exactDivisionRemainder` safety checks (`exactDivisionChecks`). -/
+  exactDivisionChecks : Array (InstId × ExactDivisionCheck) := #[]
   /-- `Func.allocatorModel` (`--allocator-model`). -/
   allocatorModel : AllocatorModel := .std
   /-- `Func.errorTable`: the compilation's error numbering, if the exporter wrote one. -/
@@ -658,13 +967,34 @@ def CheckCtx.bitCast (cx : CheckCtx) : Option ZigVersion.BitCast := cx.dialect.m
 context. -/
 def CheckCtx.targetArch (cx : CheckCtx) : String := (cx.dialect.map (·.arch)).getD ""
 
+/-- The type of the `void` constant, which carries no type id (`Val.constTy?`): the `void`
+type of the table. -/
+def voidConstTy? (types : Array Ty) (v : Val) : Option TyId :=
+  if v matches .void then types.findIdx? (· == .void) else none
+
 def CheckCtx.valTy? (cx : CheckCtx) (v : Val) : Option TyId :=
   match v with
   | .inst p => (cx.instTys.find? (·.1 == p)).map (·.2)
   | v => v.constTy?
 
+/-- The type of `v`'s lanes: a vector's element type, else `v`'s own type. -/
+def CheckCtx.laneTy? (cx : CheckCtx) (v : Val) : Option Ty :=
+  (cx.valTy? v).bind fun t => match cx.types[t]? with
+    | some (.vector _ c) => cx.types[c]?
+    | other => other
+
 def CheckCtx.fail {α : Type} (cx : CheckCtx) (line : Nat) (msg : String) : Except String α :=
   throw s!"{cx.fnName}: near line {line}: {msg}"
+
+/-- `what` makes a value of type `ty` from its items alone (`aggregate_init`, an array `splat`):
+an array with a sentinel then needs the sentinel's value (`arraySentinel?`), the value's last item
+(`Emit.lean` appends it). An export without it, or a pointer sentinel, is rejected. -/
+def CheckCtx.needSentinelValue (cx : CheckCtx) (line : Nat) (what : String) (ty : TyId) :
+    Except String Unit := do
+  if arraySentinel? cx.types cx.layouts ty matches some none then
+    cx.fail line s!"{what} of a sentinel-terminated array needs the sentinel's value, which this \
+      AIR export does not carry ('sentinel_value': only integer, float, bool, enum, error and null \
+      sentinels, docs/air-json.md)"
 
 /-- The pointee type of the pointer `ptr`. -/
 def CheckCtx.pointee? (cx : CheckCtx) (ptr : Val) : Option Ty :=
@@ -688,6 +1018,42 @@ def CheckCtx.fieldKnown (cx : CheckCtx) (c : TyId) (idx : Nat) : Bool :=
   | some (.struct _ _ fs) => idx < fs.size && offset
   | some (.tuple fs) => idx < fs.size && offset
   | _ => offset
+
+/-- The number of fields that the model's *value* of the type `c` has: a struct, a union and a
+tuple are their fields (`Emit.lean`'s `structFieldName`, `unionField?` and record literals).
+Every other type has none. In particular a handle of a hand-written std model (`Ty.allocator`,
+`Ty.thread`, `Ty.io`, `Ty.ioGroup`, `Ty.future`) is one whole value there (`Zig.Allocator`, `Zig.Io`, …,
+without the native fields), so `a.ptr`, `io.vtable`, `f.result` and a literal
+`Allocator{ .ptr = …, .vtable = … }` have no translation: the projection or record that the
+emitter would write does not type in Lean. A field *pointer* into memory is an address and is
+not concerned (`fieldKnown`); what a load through it reads is the decoder's business
+(`docs/architecture-audit/model-handle-bytes.md`). -/
+def valueFields? (types : Array Ty) (c : TyId) : Option Nat :=
+  match types[c]? with
+  | some (.struct _ _ fs) | some (.union _ _ _ fs) => some fs.size
+  | some (.tuple fs) => some fs.size
+  | _ => none
+
+/-- `op` (a `struct_field_val`, a `struct_field_ptr` into a local held as a Lean value, an
+`aggregate_init`) uses field `idx` of a value of type `c?`: the value must have that field
+(`valueFields?`). -/
+def CheckCtx.valueField (cx : CheckCtx) (line : Nat) (op : String) (c? : Option TyId)
+    (idx : Nat) : Except String Unit := do
+  let some c := c? | cx.fail line s!"`{op}` of a value without a known type"
+  match valueFields? cx.types c with
+  | some n => unless idx < n do cx.fail line s!"`{op}` field index {idx} is out of range"
+  | none =>
+    let handle := match cx.types[c]? with
+      | some .allocator => " (`std.mem.Allocator`)"
+      | some .thread => " (`std.Thread`)"
+      | some .io => " (`std.Io`)"
+      | some .ioGroup => " (`std.Io.Group`)"
+      | some (.future _) => " (`std.Io.Future`)"
+      | _ => ""
+    cx.fail line s!"`{op}` of a value of type {c}{handle}, which has no fields in the model: \
+      only a struct, a union or a tuple has; a handle of a hand-written std model is one whole \
+      value without the native fields (docs/std-models.md §Opaque std handles), so reading, \
+      addressing or building it by field is outside the subset"
 
 /-- The lane count and lane type of a vector-typed value. -/
 def CheckCtx.vectorOf? (cx : CheckCtx) (v : Val) : Option (Nat × TyId) :=
@@ -770,9 +1136,14 @@ def CheckCtx.atomicChild (cx : CheckCtx) (line : Nat) (ptr : Val) (rmw : Option 
     | cx.fail line "an atomic op through a value that is not a pointer"
   let some c := ptrChild cx.types pty
     | cx.fail line "an atomic op through a value that is not a pointer"
-  if laneBitPtrTy cx.layouts pty then
+  if lanePtrTy cx.layouts pty then
     cx.fail line "an atomic op through a vector lane pointer is outside the subset"
   if atomicPtrPointee cx.types cx.layouts c then
+    -- A pointer message is the 64-bit pointer's eight bytes (`ZigLean/Mem/AtomicPtr.lean`).
+    let pb := ptrBytesOf cx.layouts
+    if pb != 8 then
+      cx.fail line s!"an atomic op on a pointer is outside the {8 * pb}-bit pointer model: \
+        pointer atomic messages are eight bytes (`ZigLean/Mem/AtomicPtr.lean`)"
     match rmw with
     | some op => if op != .xchg then
         cx.fail line "an atomic RMW on a pointer other than `.Xchg` is outside the subset"
@@ -820,7 +1191,7 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
   -- byte, 0 or 1, in both the model and the native code.
   if cx.types[c]? == some .bool then return
   let some bits := packedBits cx.types c | return
-  if bits != 8 * Zig.intSize bits then
+  unless fillsAbiSize cx.types cx.layouts c do
     -- A signed `.Max`/`.Min` is wrong even with zero padding (natively on 0.14.1-0.17.1,
     -- x86_64 and aarch64; `docs/upstream/padded-rmw-minmax.md`): LLVM gets the sign-extended
     -- operand but the cell's raw bytes, so a negative cell orders as a large unsigned value.
@@ -833,34 +1204,81 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
       else
         "the native op compares the whole ABI cell, padding included, which the model leaves \
         undefined"
+    let size := match modelSize? cx.types cx.layouts c with
+      | some s => s!"ABI size {s} bytes"
+      | none => "no modelled ABI size"
     cx.fail line s!"{what} on type {c}, a {bits}-bit integer representation with padding bits \
-      (ABI size {Zig.intSize bits} bytes), is outside the subset: {why}; use an integer whose \
+      ({size}), is outside the subset: {why}; use an integer whose \
       width is a power-of-two number of bytes (u8, u16, u32, u64, u128) or a type backed by one"
 
-/-- The constructs whose native code under the self-hosted x86_64 backend (`stage2_x86_64`,
-Zig 0.16.0 and 0.17.1) differs from the model on legal inputs (`docs/build-modes.md`
-§stage2_x86_64, `tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig`); on a
-`stage2_x86_64` profile they are outside the subset. Every other backend is unaffected.
+/-- The pointee of an atomic op's pointer when its integer representation is 16 bytes (`u128`,
+`i128`, an `enum(u128)`, a packed struct backed by `u128`, a padded width up to 128 bits). -/
+def CheckCtx.atomicCell16? (cx : CheckCtx) (ptr : Val) : Option TyId := do
+  let c ← (cx.valTy? ptr).bind (ptrChild cx.types)
+  let _ ← packedBits cx.types c
+  -- The cell is the ABI size the model gives `c` (`modelSize?`); a 16-byte cell, or one without a
+  -- modelled size (fail closed), counts.
+  if (modelSize? cx.types cx.layouts c).all (· == 16) then some c else none
 
-* A read of a signed integer field (or a signed enum tag) of a `packed union` whose width is not a
-  register width (8, 16, 32, 64 bits), by `struct_field_val` or through a field pointer: the
-  backend does not sign-extend it (`i4` `-8` reads as `8`, also through `@as(i64, ...)` and
-  `< 0`). Packed struct fields and `@bitCast` are sign-extended correctly.
-* A float `@mod`: the backend computes `r = fmod(a, b)` and adds `b` once when `r` and `b` differ
-  in sign, where the model is the LLVM lowering `rem(rem(a, b) + b, b)`; they differ when
-  `r + b` rounds to `b` (`@mod(-2^-24, 1.0)` in `f16`: `1.0` against `0`). -/
+/-- A `cmpxchg` (strong or weak) on a 16-byte cell (`u128`, `i128`, an `enum(u128)`, a packed
+struct backed by `u128`, a padded width up to 128 bits) on an aarch64 CPU with `outline_atomics`
+and without `lse`, or without CPU features: `Dialect.cas16ViaHelper`). LLVM calls compiler_rt's
+`__aarch64_cas16_*` there, whose fallback (always taken: `__aarch64_have_lse_atomics` is folded
+to 0) returns the pair that `ldxp`/`ldaxp` read when the comparison fails, with no
+store-exclusive after it; Arm makes that pair single-copy atomic only together with a successful
+store-exclusive, so the result can be torn
+(`docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md`). `lse2` does not help: its
+16-byte single-copy atomicity covers `ldp`/`stp`, not exclusive pairs. Every other atomic op is
+unaffected (the `lower` rows of `tests/roadmap/aarch64-abi`): 16-byte loads, stores and RMWs are
+inline exclusive pairs that store back (or `ldp`/`stp` with `lse2`), and the other helpers are at
+most 8 bytes. The ordering of a 16-byte `seq_cst` load is `checkSeqCstLowering`'s. -/
+def CheckCtx.checkOutlineAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let .cmpxchg weak ptr .. := op | return
+  let some d := cx.dialect | return
+  unless d.cas16ViaHelper do return
+  if let some c := cx.atomicCell16? ptr then
+    let what := if weak then "@cmpxchgWeak" else "@cmpxchgStrong"
+    cx.fail line s!"{what} on type {c}, a 16-byte atomic cell, on {d.aarch64CpuText} is outside \
+      the subset: without `lse`, `outline_atomics` calls `__aarch64_cas16_*`, whose failure path \
+      returns an exclusive pair read without a store-exclusive, which Arm does not make \
+      single-copy atomic (docs/architecture-audit/2026-12-08-outline-cas16-torn-read.md); build \
+      with `lse` or without `outline_atomics`"
+
+/-- A `seq_cst` `@atomicLoad` of a 16-byte cell (as in `checkOutlineAtomic`) on an aarch64 CPU with
+`lse2`, or without CPU features (`Dialect.scLoad16ViaLdp`). LLVM lowers it to `ldp` followed by
+`dmb ish` at every recorded Zig version: not an RCsc Load-Acquire, so a `seq_cst` store before it
+in the same thread (`stlr`) can be ordered after it, and store buffering between `seq_cst`
+operations, which the model's SC floors (`ZigLean/Mem/Thread.lean`, premise ORD-06) exclude, is
+architecturally allowed (`docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`). Conservative:
+the load is rejected without looking for such a store. `.acquire` and `.monotonic` 16-byte loads
+are within the model (`ldp; dmb ishld`, `ldp`), and so is every other `seq_cst` op of the
+`lower` rows of `tests/roadmap/aarch64-abi` (the RCsc rule of `Lowering.lean`). -/
+def CheckCtx.checkSeqCstLowering (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let .atomicLoad ptr .seqCst := op | return
+  let some d := cx.dialect | return
+  unless d.scLoad16ViaLdp do return
+  if let some c := cx.atomicCell16? ptr then
+    cx.fail line s!"@atomicLoad(.seq_cst) on type {c}, a 16-byte atomic cell, on \
+      {d.aarch64CpuText} is outside the subset: with `lse2` it is `ldp` then `dmb ish`, not an \
+      RCsc load-acquire, so an earlier `seq_cst` store can be reordered after \
+      it (store buffering, which `seq_cst` excludes; \
+      docs/architecture-audit/2026-12-14-sc-load-128-lse2.md); use `.acquire` if that suffices, \
+      or build for a CPU without `lse2`"
+
+/-- A read of a signed integer field (or a signed enum tag) of a `packed union` whose width is not a
+register width (8, 16, 32, 64 bits), by `struct_field_val` or through a field pointer, on a backend
+that does not sign-extend it as the model does (`Dialect.signExtendsNarrowUnionFields`) is outside
+the subset. The self-hosted x86_64 backend (`stage2_x86_64`) reads `i4` `-8` as `8`, also through
+`@as(i64, ...)` and `< 0` (`docs/build-modes.md` §stage2_x86_64,
+`tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig`); packed struct fields and
+`@bitCast` are sign-extended correctly. A backend whose lowering is not recorded is rejected too.
+
+A float `@mod` is modelled with the backend's own lowering instead (`Dialect.floatModLowering?`,
+`CheckCtx.checkFloatMod`). -/
 def CheckCtx.checkStage2Backend (cx : CheckCtx) (line : Nat) (op : Op) :
     Except String Unit := do
-  unless (cx.dialect.map (·.backend)) == some "stage2_x86_64" do return
-  if let .div .mod a _ := op then
-    let isFloat := match (cx.valTy? a).bind (cx.types[·]?) with
-      | some (.float _) => true
-      | some (.vector _ lane) => match cx.types[lane]? with | some (.float _) => true | _ => false
-      | _ => false
-    if isFloat then
-      cx.fail line "a float `@mod` is outside the stage2_x86_64 profile: the self-hosted x86_64 \
-        backend adds the divisor once to a remainder of the other sign, where the model is the \
-        LLVM lowering `@rem(@rem(a, b) + b, b)`; they differ when that sum rounds to the divisor"
+  let some d := cx.dialect | return
+  if d.signExtendsNarrowUnionFields then return
   let (union?, idx) := match op with
     | .structFieldVal s idx => (cx.valTy? s, idx)
     | .fieldPtr b idx => ((cx.valTy? b).bind (ptrChild cx.types), idx)
@@ -876,22 +1294,53 @@ def CheckCtx.checkStage2Backend (cx : CheckCtx) (line : Nat) (op : Op) :
     | _ => none
   if let some bits := signedBits? then
     unless [8, 16, 32, 64].contains bits do
+      let why := if d.backendKind == .x86_64 then
+          "the self-hosted x86_64 backend does not sign-extend it (it reads a negative value as a \
+          large positive one)"
+        else "the model states the sign extension of the LLVM and the self-hosted x86_64 backends only"
       cx.fail line s!"a read of the signed {bits}-bit field '{field}' of packed union '{name}' is \
-        outside the stage2_x86_64 profile: the self-hosted x86_64 backend does not sign-extend it \
-        (it reads a negative value as a large positive one); use the LLVM backend or a field of \
-        8, 16, 32 or 64 bits"
+        outside the {d.backend} profile: {why}; use the LLVM backend or a field of 8, 16, 32 or \
+        64 bits"
+
+/-- An integer multiplication (`*`, `*%`, `*|`, `@mulWithOverflow`, `@reduce(.Mul, …)`; scalar or
+vector lanes) whose width the backend does not multiply as the model does
+(`Dialect.intMulLowered`) is outside the subset. -/
+def CheckCtx.checkIntMul (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let some d := cx.dialect | return
+  let a ← match op with
+    | .arith .mul _ a _ | .withOverflow .mul a _ | .reduce .mul a => pure a
+    | _ => return
+  let some (.int _ bits) := cx.laneTy? a | return
+  unless d.intMulLowered bits do
+    cx.fail line s!"a {bits}-bit integer multiplication is outside the subset with backend \
+      {d.backend} at Zig {d.version}: the self-hosted x86_64 backend of Zig 0.14.1 gets the \
+      overflow bit and the wrapped product of integers wider than 64 bits wrong \
+      (docs/architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md); use the LLVM \
+      backend, Zig 0.15.2 or later, or at most 64 bits"
+
+/-- A float `@mod` (scalar or vector) on a backend whose lowering the model does not state
+(`Dialect.floatModLowering?`: only the LLVM and the self-hosted x86_64 backends) is outside the
+subset. -/
+def CheckCtx.checkFloatMod (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let (some d, .div .mod a _) := (cx.dialect, op) | return
+  if d.floatModLowering?.isSome then return
+  if cx.laneTy? a matches some (.float _) then
+    cx.fail line s!"a float `@mod` with backend {d.backend} is outside the subset: the model states \
+      the lowering of the LLVM backend and of the self-hosted x86_64 backend only \
+      (docs/build-modes.md §stage2_x86_64)"
 
 /-- An `f128` op that LLVM lowers to a `long double` libm call where `c_longdouble` is `f128`
 (`Target.longDoubleBits`: aarch64-linux, s390x, wasm32): `@sqrt` (`sqrtl`), `@mulAdd` (`fmal`),
 `@floor`/`@ceil`/`@trunc`/`@round` (`floorl`, …), `@min`/`@max` (`fminl`/`fmaxl`) and the
 division family other than `/` (`truncl`, `floorl`, `fmodl`, …). Linked with libc, these are
 libc's routines, not the compiler_rt ones that the model ports (before 0.16.0 their `@sqrt`
-differs). The profile records no `link_libc` fact, so only `--assume-no-libc` admits them. The
+differs). These operations still require the explicit `--assume-no-libc` admission. The
 opaque transcendentals (`sinl`, …) state nothing about either routine and stay admitted. -/
 def CheckCtx.checkLongDoubleCall (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let some d := cx.dialect | return
   let some t := d.target? | return
-  if t.longDoubleBits != 128 || d.noLibc then return
+  -- Without libc the op is compiler_rt's; that holds for LLVM's lowering only (`llvmLowered`).
+  if t.longDoubleBits != 128 || (d.noLibc && d.llvmLowered) then return
   let (what, a) ← match op with
     | .sqrt a => pure ("@sqrt", a)
     | .mulAdd a _ _ => pure ("@mulAdd", a)
@@ -899,15 +1348,107 @@ def CheckCtx.checkLongDoubleCall (cx : CheckCtx) (line : Nat) (op : Op) : Except
     | .minMax _ a _ => pure ("@min/@max", a)
     | .div _ a _ => pure ("@divTrunc/@divFloor/@divExact/@rem/@mod", a)
     | _ => return
-  let some aty := cx.valTy? a | return
-  let elem := match cx.types[aty]? with
-    | some (.vector _ c) => cx.types[c]?
-    | other => other
-  if elem == some (.float 128) then
+  if cx.laneTy? a == some (.float 128) then
+    let why := if d.llvmLowered then
+        "so the op calls a long double libm routine (sqrtl, fmal, floorl, …), which is \
+        compiler_rt's only in a program without libc; pass --assume-no-libc for a program \
+        linked without libc"
+      else s!"and only LLVM's lowering of the op is recorded, not backend '{d.backend}''s"
     cx.fail line s!"{what} on f128 is outside the {t.arch}-{t.os} model: f128 is this target's \
-      c_longdouble, so the op calls a long double libm routine (sqrtl, fmal, floorl, …), which is \
-      compiler_rt's only in a program without libc, and the AIR profile records no link_libc \
-      fact; pass --assume-no-libc for a program linked without libc (docs/floats.md §Targets)"
+      c_longdouble, {why} (docs/floats.md §Targets)"
+
+/-- How a `@mulAdd` on `f16`, `f32` or `f64` is computed (`docs/floats.md` §Targets). -/
+inductive MulAddLowering where
+  /-- The CPU's multiply-add instruction on `bits`-bit floats: one rounding. -/
+  | instruction (bits : Nat)
+  /-- compiler_rt's routine on `bits`-bit floats (`fmaf`, `fma`). -/
+  | routine (bits : Nat)
+  /-- `f16` only: an `f32` multiply-add of the extended operands, rounded to `f16`
+  (`F16MulAdd.viaF32`: LLVM's widening up to Zig 0.16.0, and `__fmah`). -/
+  | f16ThroughF32
+  /-- `f16` only: an `f64` multiplication and an `f64` addition (`F16MulAdd.viaF64MulAdd`). -/
+  | f16MulThenAdd
+  deriving BEq
+
+def MulAddLowering.describe : MulAddLowering → String
+  | .instruction bits => s!"the CPU's f{bits} multiply-add instruction"
+  | .routine bits => s!"compiler_rt's f{bits} routine"
+  | .f16ThroughF32 => "an f32 multiply-add rounded to f16"
+  | .f16MulThenAdd => "an f64 multiplication and addition rounded to f16"
+
+/-- An `F16MulAdd` as a lowering; `instruction64`: its `f64` multiply-add is an instruction. -/
+def MulAddLowering.ofF16 (instruction64 : Bool) : F16MulAdd → MulAddLowering
+  | .fused => .instruction 16
+  | .viaF32 => .f16ThroughF32
+  | .viaF64 _ => if instruction64 then .instruction 64 else .routine 64
+  | .viaF64MulAdd => .f16MulThenAdd
+
+/-- The profile's CPU has a multiply-add instruction on `bits`-bit floats, and its backend
+computes a `@mulAdd` with it: aarch64 `fmadd` (`f16`: with `fullfp16`), x86_64 `vfmadd…` with
+`fma` or `fma4` (`f16`: `avx512fp16`), s390x `maebr`/`madbr`. -/
+def Dialect.mulAddInstruction (d : Dialect) (bits : Nat) : Bool :=
+  let has := d.features.contains
+  match d.arch, bits with
+  | "aarch64", 16 => has "fullfp16"
+  | "x86_64", 16 => has "avx512fp16"
+  | "aarch64", 32 | "aarch64", 64 | "s390x", 32 | "s390x", 64 => true
+  | "x86_64", 32 | "x86_64", 64 => has "fma" || has "fma4"
+  | _, _ => false
+
+/-- The lowering that the translation of a `bits`-bit `@mulAdd` states (`FCtx.mulAddExpr`):
+the instruction on aarch64 and the routine elsewhere; an `f16` as `Dialect.f16MulAdd` says. -/
+def Dialect.mulAddModel (d : Dialect) (bits : Nat) : MulAddLowering :=
+  let aarch64 := d.floatRules == .aarch64
+  if bits != 16 then (if aarch64 then .instruction bits else .routine bits)
+  else .ofF16 (aarch64 || d.f16MulAdd == .viaF64 (libcall := false)) d.f16MulAdd
+
+/-- The lowering of a `bits`-bit `@mulAdd` by the profile's backend for its CPU, read from the
+profile's features, backend and target; `none` when it is not known. An `f16` without an `f16`
+instruction: `__fmah` on the self-hosted x86_64 backend; through `f32` up to Zig 0.16.0; from
+0.17.1 the LLVM backend's lowering for the target (`Target.f16MulAdd017`), whose `f64`
+multiply-add is the CPU's instruction if it has one. No other backend's lowering is recorded, at
+any width: `none`. A legacy
+profile names no backend and no target: it is the reference target with the LLVM backend
+(`docs/profiles.md`), as `Dialect.f16MulAdd` reads it. -/
+def Dialect.mulAddLowering? (d : Dialect) (bits : Nat) : Option MulAddLowering :=
+  let recorded (f16 : Option MulAddLowering) : Option MulAddLowering :=
+    if d.mulAddInstruction bits then some (.instruction bits)
+    else if bits != 16 then some (.routine bits)
+    else f16
+  match d.backendKind with
+  | .x86_64 => recorded (some .f16ThroughF32)
+  | .llvm => recorded <|
+    if !d.version.f16MulAddThroughF64 then some .f16ThroughF32
+    else d.target?.map fun t => .ofF16 (d.mulAddInstruction 64) t.f16MulAdd017
+  | .legacy => recorded (some (if d.version.f16MulAddThroughF64 then .routine 64 else .f16ThroughF32))
+  | .c | .wasm | .unrecorded => none
+
+/-- A `@mulAdd` on `f16`, `f32` or `f64` (or a vector of them) is translated as one lowering
+(`Dialect.mulAddModel`), which must be the one of the profile's backend and CPU
+(`Dialect.mulAddLowering?`). Otherwise it is outside the subset: an x86_64 CPU with `fma`
+(or `avx512fp16` for `f16`) and s390x compute it with an instruction where the model states
+compiler_rt's routine, and a backend whose `f16` lowering is not recorded may differ from the
+LLVM one. The check does not depend on `--float-semantics`: in `ieee` mode an instruction and
+the routine of the same width are the same function in the model, so rejecting them there is a
+conservative over-approximation. `f80` and `f128` are compiler_rt's routines on every target. -/
+def CheckCtx.checkMulAdd (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let .mulAdd a _ _ := op | return
+  let some d := cx.dialect | return
+  let some (.float bits) := cx.laneTy? a | return
+  unless [16, 32, 64].contains bits do
+    -- f80/f128: compiler_rt's routine wherever the lowering is recorded (`mulAddLowering?`).
+    if (d.mulAddLowering? bits).isSome then return
+    cx.fail line s!"`@mulAdd` on f{bits} is outside the subset for this profile: the lowering of \
+      backend '{d.backend}' is not recorded (docs/floats.md §Targets)"
+  let model := d.mulAddModel bits
+  let lowering := d.mulAddLowering? bits
+  unless lowering == some model do
+    let native := match lowering with
+      | some l => s!"this profile (backend '{d.backend}', CPU features of {d.arch}) computes it \
+        with {l.describe}"
+      | none => s!"the lowering of backend '{d.backend}' is not recorded"
+    cx.fail line s!"`@mulAdd` on f{bits} is outside the subset for this profile: the model \
+      states {model.describe}, and {native} (docs/floats.md §Targets)"
 
 /-- An access to the items of `ptr` (a slice, many-pointer or array pointer): the item type must be
 one the model encodes. -/
@@ -919,7 +1460,7 @@ def CheckCtx.itemAccess (cx : CheckCtx) (line : Nat) (ptr : Val) : Except String
         cx.fail line "a pointer to a lane of a `bool` vector is outside the subset (the lane is a \
           bit, and the AIR file has no lane index)"
       -- A bit-packed lane (`u9`, `u24`, `f80`) is not an item at a byte stride.
-      unless byteStridedLane cx.types e do
+      unless byteStridedLane cx.types cx.layouts e do
         cx.fail line "a pointer to a lane of a vector whose lanes are not byte-strided (non-byte \
           width or ABI padding) is outside the subset (the lane is a bit field, and the AIR file \
           has no lane index)"
@@ -928,9 +1469,10 @@ def CheckCtx.itemAccess (cx : CheckCtx) (line : Nat) (ptr : Val) : Except String
     | cx.fail line s!"item access through pointer type {pty}, which has no items"
   checkMemTy cx.fnName cx.types cx.layouts line e cx.errBits
 
-/-- `&v[idx]` of type `ty`, a lane pointer (`Layout.laneBitPtr`) into the bit-packed vector that
-`ptr` points to: the lane type, lane count and comptime lane of `ty` must be the vector's and
-`idx`. The result is `ptr` itself (`Emit.lean`); the type carries the lane's bits. -/
+/-- `&v[idx]` of type `ty`, a lane pointer (`lanePtrTy`) into the vector that `ptr` points to:
+the lane type, lane count and comptime lane of `ty` must be the vector's and `idx` (a
+`Layout.laneStridePtr` has no lane count: `normalize` cleared it, and its access does not read
+it). The result is `ptr` itself (`Emit.lean`); the type carries the lane's bits or its cell. -/
 def CheckCtx.lanePtr (cx : CheckCtx) (line : Nat) (ty : TyId) (ptr idx : Val) :
     Except String Unit := do
   let pty ← cx.memPtrTy line ptr
@@ -946,8 +1488,9 @@ def CheckCtx.lanePtr (cx : CheckCtx) (line : Nat) (ty : TyId) (ptr idx : Val) :
   let l := cx.layouts[ty]?.getD {}
   let lane := match idx with | .int _ k => if k ≥ 0 then some k.toNat else none | _ => none
   let w := ((cx.types[e]?).bind laneBits?).getD 0
-  unless ptrChild cx.types ty == some e && l.vectorIndex == lane &&
-      lane.any (· < n) && l.hostSize == (n * w + 7) / 8 do
+  unless ptrChild cx.types ty == some e && l.vectorIndex == lane && lane.any (· < n) &&
+      (if l.laneStridePtr then (cx.layouts[vec]?.any (·.stridedLanes))
+       else l.hostSize == (n * w + 7) / 8) do
     cx.fail line "a lane pointer whose type does not match its vector and comptime lane"
   checkMemTy cx.fnName cx.types cx.layouts line vec cx.errBits
 
@@ -1047,7 +1590,10 @@ def CheckCtx.checkDeviceAccess (cx : CheckCtx) (line : Nat) (p : Val) (pty : TyI
   if let .inst i := p then
     if cx.places.contains i || cx.localRoots.any (·.1 == i) then
       reject "it points into a local, not a device register"
-  if ((cx.layouts[pty]?.map (·.hostSize)).getD 0) != 0 then reject "a bit-pointer"
+  -- A lane pointer is the vector's address, not the lane's (an element-stride lane pointer has
+  -- no host: `Layout.laneStridePtr`).
+  if (cx.layouts[pty]?.any fun l => l.hostSize != 0 || l.isLanePtr) then
+    reject "a bit-pointer or a vector lane pointer"
   match (ptrChild cx.types pty).bind (cx.types[·]?) with
   | some (.int _ bits) =>
     unless [8, 16, 32, 64].contains bits do reject s!"a {bits}-bit integer register"
@@ -1174,17 +1720,22 @@ def packedFieldPtr? (types : Array Ty) (layouts : Array Layout) (base : TyId) (i
 
 /-- Cross-boundary packed layout (L08): the exporter's pointer to a packed struct field (its
 `host_size` and `bit_offset`, or a byte pointer) is the one the model computes from the struct's
-field bit sizes (`packedFieldPtr?`); a mismatch is rejected, with `PACKED_LAYOUT`. Also for
-`@fieldParentPtr`, from the field pointer back to the struct pointer. -/
+field bit sizes (`packedFieldPtr?`); a mismatch is rejected, with `PACKED_LAYOUT`.
+
+`@fieldParentPtr` to a packed struct is rejected, from a bit-pointer and from a byte pointer
+alike: the LLVM backend computes another address than the struct's on every supported Zig
+version (ReleaseSafe; `docs/upstream/field-parent-ptr-packed.md`). -/
 def CheckCtx.checkPackedLayout (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
     Except String Unit := do
   let (base, field, idx) ← match op with
     | .fieldPtr b idx => match cx.valTy? b with
       | some bt => pure (bt, ty, idx)
       | none => return
-    | .fieldParentPtr f idx => match cx.valTy? f with
-      | some ft => pure (ty, ft, idx)
-      | none => return
+    | .fieldParentPtr .. =>
+      if let some (.struct name "packed" _) := (ptrChild cx.types ty).bind (cx.types[·]?) then
+        cx.fail line s!"`@fieldParentPtr` to the packed struct '{name}': the LLVM backend computes \
+          another parent address (`docs/upstream/field-parent-ptr-packed.md`)"
+      return
     | _ => return
   let some (.ptr _ _ s) := cx.types[base]? | return
   let some (.struct name "packed" fields) := cx.types[s]? | return
@@ -1216,20 +1767,280 @@ def CheckCtx.intShape? (cx : CheckCtx) (t : TyId) : Option (Option Nat × Bool �
   | _ => none
 
 /-- Sentinel slicing (a `slice` of a type with a sentinel) needs the sentinel value for its own
-check (`Zig.checkSentinelByte`), which the export records only for a `u8` pointer on 0.16.0.
-Without it, only a Sema `sentinelMismatch` check can stand in (`sentinelCheckedSlices`);
-otherwise the sentinel is never checked, so the function is rejected (`docs/illegal-behavior.md`
-row 24). -/
+check (`Zig.checkSentinelByte`), which the export records only for an 8-bit integer item on
+Zig 0.16.0 and later. Without it, only a Sema `sentinelMismatch` check can stand in
+(`sentinelCheckedSlices`); otherwise the sentinel is never checked, so the function is rejected
+(`docs/illegal-behavior.md` row 24). -/
 def CheckCtx.checkSentinelSlice (cx : CheckCtx) (line : Nat) (inst : Inst) : Except String Unit := do
   if let .slice .. := inst.op then
     if let some l := cx.layouts[inst.ty]? then
       if l.sentinel && l.sentinelByte.isNone && !cx.sentinelChecked.contains inst.id then
         throw s!"{cx.fnName}: near line {line}: sentinel slicing without a safety check needs the \
-          exported sentinel value (only `u8` sentinels on Zig 0.16.0 have one); slice without the \
-          sentinel or keep runtime safety on"
+          exported sentinel value (only 8-bit integer sentinels on Zig 0.16.0 and later have \
+          one); slice without the sentinel or keep runtime safety on"
+
+/-- A NaN sentinel is rejected (fail closed, `docs/illegal-behavior.md` row 24): the sentinel of
+an array type `[N:s]T` (`Layout.sentinelValue`), or the sentinel that a Sema `sentinelMismatch`
+check compares (`ptr[0..n :s]`, as in `Allocator.allocSentinel`), when it is a float NaN of any
+width and payload. A NaN never equals itself, so natively that check always panics
+("sentinel mismatch": `allocSentinel(f32, n, std.math.nan(f32))` on 0.14.1-0.17.1, ReleaseSafe),
+and a search for the sentinel (`std.mem.len`, `indexOfSentinel`) never finds it; no buffer with
+such a sentinel has a provable contract. A pointer type's sentinel has no exported value; it only
+matters through such a check or a sentinel slicing without one, which `checkSentinelSlice`
+rejects. -/
+def checkNanSentinel (f : Func) (insts : Array Inst) : Except String Unit := do
+  for (t, id) in f.types.zipIdx do
+    if let .array _ item true := t then
+      if let (some (.float bits), some (.float w)) :=
+          ((f.layouts[id]?).bind (·.sentinelValue), f.types[item]?) then
+        if floatBitsNaN w bits then
+          throw s!"{f.name}: the array type {id} has a NaN sentinel (`[N:nan]f{w}`), which is \
+            outside the subset: a NaN never equals itself, so the sentinel can never be found or \
+            checked; use a sentinel that is not a NaN"
+  let nanConst (v : Val) : Bool := match v with
+    | .float ty bits => match f.types[ty]? with
+      | some (.float w) => floatBitsNaN w bits
+      | _ => false
+    | _ => false
+  for check in safetyChecks "sentinelMismatch" insts do
+    if let .inst id := check.ok then
+      if let some { op := .cmp .eq a b, .. } := insts.find? (·.id == id) then
+        if nanConst a || nanConst b then
+          throw s!"{f.name}: a sentinel slicing with a NaN sentinel (`ptr[0..n :nan]`, as in \
+            `allocSentinel(f, n, nan)`) is outside the subset: a NaN never equals itself, so its \
+            `sentinelMismatch` safety check always panics natively; use a sentinel that is not a \
+            NaN"
+
+/-- A call of the `exactDivisionRemainder` panic handler must be the false branch of a safety
+check (`Inst.safetyCheck?`) of a known kind (`exactDivisionChecks`): the float one, or a
+comparison of integers. The emitter finds a float `@divExact` by its check and makes its
+inexact quotients `.illegal` (`exactFloatDivs`); with the call in any other shape, or under
+another comparison of floats, it would translate the division as an ordinary `div_trunc`, so
+the function is rejected. -/
+def CheckCtx.checkExactDivisionCall (cx : CheckCtx) (line : Nat) (inst : Inst) :
+    Except String Unit := do
+  let .call (.func name ..) _ := inst.op | pure ()
+  unless panicMember? name == some "exactDivisionRemainder" do return
+  let kind : Option ExactDivisionCheck :=
+    (cx.exactDivisionChecks.find? (·.1 == inst.id)).map (·.2)
+  match kind with
+  | some (.float _) => pure ()
+  | some (.compare a) =>
+    unless ((cx.valTy? a).bind cx.intShape?).isSome do
+      cx.fail line "the `exactDivisionRemainder` safety check compares neither a float quotient \
+        with its floor nor integers, which is outside the subset"
+  | some .unknown =>
+    cx.fail line "the `exactDivisionRemainder` safety check does not compare for equality, \
+      which is outside the subset"
+  | none =>
+    cx.fail line "a call of the `exactDivisionRemainder` panic handler outside a safety check \
+      (a block that only branches on the checked condition) is outside the subset"
 
 /-- Zig's bit counts return the smallest unsigned type able to represent the source width. -/
 def bitCountWidth (n : Nat) : Nat := if n == 0 then 0 else Nat.log2 n + 1
+
+/-- The operands of a shift (`what` names it in the message): `a` is an integer or a vector of
+integers, and the count `b` is an integer with `a`'s vector length whose bits, read as a
+natural number (`BitVec.toNat`, as the emitter reads them), are the count.
+
+* Every shift but `<<|`: the count is unsigned and of exactly the `Log2Int` width of `a`'s
+  lanes, as Sema types it. The emitter relies on the `Log2Int` count of a power-of-two width
+  being in range (`Zig.shiftCountOk`), so a signed or wider count would be a value in the model
+  where the native shift is poison.
+* `<<|` (`saturating`), which is defined for every count: an unsigned count of any width (Zig
+  0.15 and later pass a wider one on), or a constant that is not negative (Zig 0.14.1 gives a
+  comptime-known count the operand's type, signed or not). Zig 0.14.1 also compiles a signed
+  count that is not a constant; a negative one is not the natural number the model would read,
+  so it is rejected (later versions reject the source).
+
+Gives `a`'s type and its vector length. -/
+def CheckCtx.checkShiftCount (cx : CheckCtx) (line : Nat) (what : String) (a b : Val)
+    (saturating : Bool := false) : Except String (TyId × Option Nat) := do
+  let some aty := cx.valTy? a | cx.fail line s!"{what} operand has no known type"
+  let some bty := cx.valTy? b | cx.fail line s!"{what} count has no known type"
+  let some (alen, _, abits) := cx.intShape? aty
+    | cx.fail line s!"{what} requires an integer or integer vector operand"
+  let some (blen, bsign, bbits) := cx.intShape? bty
+    | cx.fail line s!"{what} count must be an unsigned integer or integer vector"
+  if saturating then
+    let constant := match b with | .int _ k => decide (k ≥ 0) | _ => false
+    unless !bsign || constant do
+      cx.fail line s!"{what}: a signed `<<|` count that is not a constant (Zig 0.14.1) is \
+        outside the subset; use an unsigned count"
+    unless alen == blen do cx.fail line s!"{what} count must preserve vector length"
+  else
+    if bsign then cx.fail line s!"{what} count must be an unsigned integer or integer vector"
+    unless alen == blen && bbits == bitCountWidth (abits - 1) do
+      cx.fail line s!"{what} count must have the unsigned Log2Int width and preserve vector length"
+  pure (aty, alen)
+
+/-! ### Operand agreement
+
+Sema gives the operands of a value op one type (`Air.zig`: "Both operands are guaranteed to be
+the same type"; a comparison coerces them first, `cmpNumeric` or peer types), and the emitter
+reads the signedness, float format and vector length of that one type from one operand or from
+the result (`fc.valSigned a`, `fc.isFloat a`). Lean's elaboration catches operands of two widths
+or kinds, but not of two signednesses: hand-made AIR with `cmp_lt(u8, i8)` would be translated
+as an unsigned comparison of a signed operand. So operands of two types are rejected; the only
+ones Sema emits are the comparisons of two error sets and of two pointers (`checkOperandTypes`,
+which also relates `trunc`'s result to its operand). The items of an `aggregate_init` of an array
+or vector agree with the item type (`checkOp`); the shifts have their own rule
+(`checkShiftCount`). -/
+
+/-- The type of an operand, also of a `bool` or `void` literal (which carries no type id). -/
+def CheckCtx.operandTy? (cx : CheckCtx) (v : Val) : Option TyId :=
+  match v with
+  | .bool _ => cx.types.findIdx? (· == .bool)
+  | .void => voidConstTy? cx.types v
+  | v => cx.valTy? v
+
+/-- `x` and `y` are one type, possibly under two ids (`sameTyUpToIds`). -/
+def CheckCtx.sameTy (cx : CheckCtx) (x y : TyId) : Bool :=
+  x == y || sameTyUpToIds cx.types cx.layouts x y
+
+/-- The type of the operand `v` of the op `what`, or a diagnostic. -/
+def CheckCtx.knownOperandTy (cx : CheckCtx) (line : Nat) (what : String) (v : Val) :
+    Except String TyId :=
+  match cx.operandTy? v with
+  | some t => pure t
+  | none => cx.fail line s!"{what} operand has no known type"
+
+/-- The operand types `tys` (not empty) of the op `what` are one type, which it gives. -/
+def CheckCtx.checkTysAgree (cx : CheckCtx) (line : Nat) (what : String) (tys : Array TyId) :
+    Except String TyId := do
+  let some t := tys[0]? | cx.fail line s!"{what} has no operands"
+  unless tys.all (cx.sameTy t) do
+    cx.fail line s!"{what} operands of two types are outside the subset: Sema gives them one \
+      type, whose signedness and format the translation reads"
+  pure t
+
+/-- The operands `vs` of the op `what` have one type, which it gives. -/
+def CheckCtx.checkOperandsAgree (cx : CheckCtx) (line : Nat) (what : String) (vs : Array Val) :
+    Except String TyId := do
+  cx.checkTysAgree line what (← vs.mapM (cx.knownOperandTy line what))
+
+/-- The lane count of a vector type, `none` for any other type. -/
+def vectorLen? (types : Array Ty) (t : TyId) : Option Nat :=
+  match types[t]? with
+  | some (.vector n _) => some n
+  | _ => none
+
+/-- The bits of `t`'s float, or of its float lanes. -/
+def floatLaneBits (types : Array Ty) (t : TyId) : Option Nat :=
+  match types[t]? with
+  | some (.float b) => some b
+  | some (.vector _ c) => match types[c]? with
+    | some (.float b) => some b
+    | _ => none
+  | _ => none
+
+/-- `t` is a float or a vector of float lanes. -/
+def floatLanes (types : Array Ty) (t : TyId) : Bool := (floatLaneBits types t).isSome
+
+/-- `t` is `bool` for no lane count, a vector of `len` `bool`s otherwise. -/
+def boolLanes (types : Array Ty) (t : TyId) (len : Option Nat) : Bool :=
+  match types[t]?, len with
+  | some .bool, none => true
+  | some (.vector n c), some m => n == m && types[c]? == some .bool
+  | _, _ => false
+
+/-- The result of an overflow op on operands of type `aty`: the pair of `aty` and its overflow
+bit, a `u1` lane by lane. -/
+def CheckCtx.checkOverflowPair (cx : CheckCtx) (line : Nat) (what : String) (ty aty : TyId) :
+    Except String Unit := do
+  let some (alen, _, _) := cx.intShape? aty
+    | cx.fail line s!"{what} requires an integer or integer vector operand"
+  let some (.tuple fields) := cx.types[ty]?
+    | cx.fail line s!"{what} result must be a pair tuple"
+  unless fields.size == 2 && fields[0]? == some aty do
+    cx.fail line s!"{what} result must pair the operand type with its overflow bit"
+  let some flagTy := fields[1]? | cx.fail line s!"{what} result is missing its overflow bit"
+  unless cx.intShape? flagTy == some (alen, false, 1) do
+    cx.fail line s!"{what} flag must be u1 with the operand vector length"
+
+/-- Zig compares values of type `t` (`Type.isSelfComparable`): numbers and vectors of them in
+every comparison; with `==`/`!=` (`equality`) also `bool`, `void`, error sets, enums, packed
+structs and unions and optionals of such a type. A pointer that is not a slice is compared by
+its address in every comparison (Sema's own checks order single and many pointers). Exhausted
+fuel answers `false`. -/
+def selfComparable (types : Array Ty) (t : TyId) (equality : Bool) : (fuel : Nat := 64) → Bool
+  | 0 => false
+  | fuel + 1 => match types[t]? with
+    | some (.int ..) | some (.float _) => true
+    | some (.vector _ c) => selfComparable types c equality fuel
+    | some .bool | some .void | some (.errorSet _) | some (.enum ..) => equality
+    | some (.struct _ "packed" _) | some (.union _ "packed" _ _) => equality
+    | some (.ptr size ..) => size != "slice"
+    | some (.optional c) => equality && selfComparable types c equality fuel
+    | _ => false
+
+/-- The value ops whose operands and result Sema gives one type (`Air.zig`: "the result type is
+the same as both operands"): a name for the diagnostic and the operands. -/
+def Op.uniformOperands? : Op → Option (String × Array Val)
+  | .arith _ _ a b => some ("arithmetic", #[a, b])
+  | .div _ a b | .divFloat a b => some ("division", #[a, b])
+  | .minMax _ a b => some ("@min/@max", #[a, b])
+  | .bit _ a b | .boolAnd a b | .boolOr a b => some ("bitwise op", #[a, b])
+  | .mulAdd a b c => some ("@mulAdd", #[a, b, c])
+  | .not a => some ("not", #[a])
+  | .neg a => some ("negation", #[a])
+  | .select _ a b => some ("@select", #[a, b])
+  | _ => none
+
+/-- Operand agreement (see above) for every value op without a rule of its own: the operands
+have one type, and the result is that type (`Op.uniformOperands?`), its overflow pair
+(`@addWithOverflow`, …), its unsigned counterpart (`@abs` of an integer) or `bool` lane by lane
+(a comparison). Also the shapes the emitter assumes: `neg` of a float (Sema negates an integer
+as `0 - x`), a `bool` vector predicate of `@select`, and a comparison of a type Zig compares. -/
+def CheckCtx.checkOperandTypes (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
+    Except String Unit := do
+  if let some (what, vs) := op.uniformOperands? then
+    let t ← cx.checkOperandsAgree line what vs
+    unless cx.sameTy t ty do cx.fail line s!"{what} result must have its operands' type"
+  match op with
+  | .neg _ =>
+    unless floatLanes cx.types ty do
+      cx.fail line "negation of an integer is outside the subset (Sema negates an integer as `0 - x`)"
+  | .select pred _ _ =>
+    let pty ← cx.knownOperandTy line "@select predicate" pred
+    let len := vectorLen? cx.types ty
+    unless len.isSome && boolLanes cx.types pty len do
+      cx.fail line "@select predicate must be a bool vector of the operands' length"
+  | .withOverflow _ a b =>
+    let t ← cx.checkOperandsAgree line "overflow op" #[a, b]
+    cx.checkOverflowPair line "overflow op" ty t
+  | .abs a =>
+    let t ← cx.knownOperandTy line "@abs" a
+    match cx.intShape? t with
+    | some (len, _, bits) =>
+      unless cx.intShape? ty == some (len, false, bits) do
+        cx.fail line "@abs of an integer must give the unsigned integer of its width"
+    | none => unless cx.sameTy t ty do cx.fail line "@abs result must have its operand's type"
+  | .trunc a =>
+    -- `Air.zig` `trunc`: the same signedness and at most the operand's width. `Zig.trunc` of a
+    -- wider result would zero-extend, a meaning `@truncate` does not have.
+    let t ← cx.knownOperandTy line "@truncate" a
+    let ok := match cx.intShape? t, cx.intShape? ty with
+      | some (alen, asign, abits), some (rlen, rsign, rbits) =>
+        alen == rlen && asign == rsign && rbits ≤ abits
+      | _, _ => false
+    unless ok do
+      cx.fail line "@truncate must give an integer of the operand's signedness and vector length \
+        and at most its width"
+  | .cmp cop a b =>
+    let aty ← cx.knownOperandTy line "comparison" a
+    let bty ← cx.knownOperandTy line "comparison" b
+    -- Sema compares two error sets (`zirCmpEq`) and, in its own checks, two pointers of other
+    -- types without coercing them: by error name and by address.
+    let both (p : Ty → Bool) : Bool := (cx.types[aty]?.any p) && (cx.types[bty]?.any p)
+    unless both (· matches .errorSet _) || both (· matches .ptr "one" .. | .ptr "many" .. | .ptr "c" ..) do
+      discard <| cx.checkTysAgree line "comparison" #[aty, bty]
+    unless selfComparable cx.types aty (cop == .eq || cop == .ne) do
+      cx.fail line "a comparison of a type that Zig does not compare with this operator is \
+        outside the subset"
+    unless boolLanes cx.types ty (vectorLen? cx.types aty) do
+      cx.fail line "comparison result must be `bool`, lane by lane for vector operands"
+  | _ => pure ()
 
 /-- The union and field names of field `idx` of the union `uty` if that field is `noreturn`
 (`uninhabitedTy`): a variant that is never active. -/
@@ -1269,6 +2080,7 @@ partial def checkInst (cx : CheckCtx) (line : Nat) (inst : Inst) : Except String
   checkTy cx.fnName cx.types cx.layouts line inst.ty
   cx.checkBitPtrSource line inst.ty inst.op
   cx.checkSentinelSlice line inst
+  cx.checkExactDivisionCall line inst
   let line ← checkOp cx line inst.ty inst.op cx.tryErrorExits[inst.id]?
   -- Inline asm: A01's operand/effect-contract checks (in `checkOp`, with specific messages) come
   -- first, then the L13 allowlist.
@@ -1281,9 +2093,15 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkVolatile line ty op
   cx.checkPackedLayout line ty op
   cx.checkPaddedAtomic line op
+  cx.checkOutlineAtomic line op
+  cx.checkSeqCstLowering line op
   cx.checkStage2Backend line op
+  cx.checkFloatMod line op
+  cx.checkIntMul line op
   cx.checkLongDoubleCall line op
+  cx.checkMulAdd line op
   cx.checkNoreturnVariant line ty op
+  cx.checkOperandTypes line ty op
   match op with
   | .arith _ mode _ _ =>
     -- Emit maps a float `add`/`sub`/`mul` to the IEEE op and ignores `mode`: reject a float
@@ -1296,10 +2114,17 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       if let some (.float _) := elemTy then
         throw s!"{fnName}: near line {line}: wrapping/saturating float arithmetic is outside the subset"
     pure line
-  | .splat _ =>
-    -- From Zig 0.17.0 a runtime `@splat` to an array is also `splat`; the model splats vectors only.
-    unless (cx.types[ty]? matches some (.vector ..)) do
-      cx.fail line "splat to a non-vector (Zig 0.17.1 array splat) is outside the subset"
+  | .splat a =>
+    -- From Zig 0.17.0 a runtime `@splat` to an array is also `splat`: every item is the operand,
+    -- whose type is the array's item type, and a sentinel follows them (the type's exported
+    -- sentinel, as for `aggregate_init`).
+    match cx.types[ty]? with
+    | some (.vector ..) => pure ()
+    | some (.array _ child _) =>
+      cx.needSentinelValue line "splat" ty
+      unless cx.valTy? a == some child do
+        cx.fail line "an array splat whose operand is not of the array's item type is outside the subset"
+    | _ => cx.fail line "splat to a type other than a vector or an array is outside the subset"
     pure line
   | .permuteBits op a =>
     let some aty := cx.valTy? a | cx.fail line "bit permutation operand has no known type"
@@ -1320,21 +2145,13 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       cx.fail line "bit count result must preserve vector length and have the unsigned count width"
     pure line
   | .shlWithOverflow a b =>
-    let some aty := cx.valTy? a | cx.fail line "shift-overflow operand has no known type"
-    let some bty := cx.valTy? b | cx.fail line "shift-overflow count has no known type"
-    let some (alen, _, abits) := cx.intShape? aty
-      | cx.fail line "shift-overflow requires an integer or integer vector operand"
-    let some (blen, bsign, bbits) := cx.intShape? bty
-      | cx.fail line "shift-overflow count must be an unsigned integer or integer vector"
-    unless alen == blen && !bsign && bbits == bitCountWidth (abits - 1) do
-      cx.fail line "shift-overflow count must have the unsigned Log2Int width and preserve vector length"
-    let some (.tuple fields) := cx.types[ty]?
-      | cx.fail line "shift-overflow result must be a pair tuple"
-    unless fields.size == 2 && fields[0]? == some aty do
-      cx.fail line "shift-overflow result must pair the operand type with its overflow bit"
-    let some flagTy := fields[1]? | cx.fail line "shift-overflow result is missing its overflow bit"
-    unless cx.intShape? flagTy == some (alen, false, 1) do
-      cx.fail line "shift-overflow flag must be u1 with the operand vector length"
+    let (aty, _) ← cx.checkShiftCount line "shift-overflow" a b
+    cx.checkOverflowPair line "shift-overflow" ty aty
+    pure line
+  | .shift op a b =>
+    let (aty, _) ← cx.checkShiftCount line "shift" a b (saturating := op == .shlSat)
+    unless aty == ty do
+      cx.fail line "shift result must preserve the operand type"
     pure line
   | .intCast _ a =>
     if ((cx.valTy? a).map (fun id => hasErrorStorage cx.types id)).getD false || hasErrorStorage cx.types ty then
@@ -1345,7 +2162,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     -- pointer; `Canon.lean`'s `dropDeadAllocPlaceholders` drops it unless something reads it.
     if (a matches .int _ 0) && singlePtrTy cx.types cx.layouts ty then
       cx.fail line "a read of the address-0 placeholder that the compiler leaves for a comptime-resolved local is outside the subset"
-    let sourceTy := cx.valTy? a
+    let sourceTy := cx.valTy? a <|> voidConstTy? cx.types a
     let isError (t : Option Ty) := match t with | some (.errorSet _) => true | _ => false
     if isError (sourceTy.bind (cx.types[·]?)) != isError (cx.types[ty]?) then
       -- `@intFromError`/`@errorFromInt` (L10): the code of the error integer `u<bits>` in the
@@ -1357,6 +2174,19 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       checkErrorTable cx.fnName cx.errorTable cx.errBits "an integer/error cast"
       return line
     if let some aty := sourceTy then
+      -- A slice is a pointer and a length (`Zig.Slice`), every other value is not: a cast with a
+      -- slice (or an optional slice) on one side only would be emitted as the operand itself at
+      -- another Lean type. Zig has no such cast (`@ptrCast` of a slice casts its `.ptr`:
+      -- `slice_ptr`, then the cast), so only hand-made AIR has it.
+      let sliceLike (t : TyId) : Bool :=
+        let isSlice (t : TyId) : Bool := cx.types[t]? matches some (.ptr "slice" ..)
+        isSlice t || match cx.types[t]? with
+          | some (.optional c) => isSlice c
+          | _ => false
+      if sliceLike aty != sliceLike ty then
+        cx.fail line "a cast between a slice (a pointer and a length) and a type that is not a \
+          slice is outside the subset: Zig has no such cast (`@ptrCast` of a slice casts its \
+          `.ptr`), and the two sides are different values in the model"
       let bothErrors := isError (cx.types[aty]?) && isError (cx.types[ty]?)
       -- Duplicate finite error-union IDs preserve the same symbolic decoder only
       -- when ordered declared names, payload identity and all representation metadata agree.
@@ -1377,7 +2207,11 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         return samePayload && anames == bnames && validErrorDomainNames anames &&
           a.size.isSome && a.align.isSome && ae.size.isSome && ae.align.isSome &&
           payload.size.isSome && payload.align.isSome && a == b && ae == be : Option Bool)).getD false
-      if aty != ty && !bothErrors && !sameFiniteErrorUnion && (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) then
+      -- A Zig ≤0.16 representation cast decides its error storage itself (`reprBitSize`: the
+      -- compilation's codes in the items on 0.14.1/0.15.2, rejected otherwise).
+      if aty != ty && !bothErrors && !sameFiniteErrorUnion &&
+          (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) &&
+          !cx.bitCast.any (reprCastApplies · cx.types aty ty) then
         cx.fail line "an opaque bitcast involving optional, aggregate or error-union error storage is outside the finite symbolic error-storage fragment"
       -- Changing only const qualification preserves the decoder and pointer
       -- representation even when the unchanged pointee graph is recursive.
@@ -1411,25 +2245,28 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       -- A code address carries no data storage: a function pointer may be reinterpreted,
       -- and a call through it dispatches over the table of its type (`.illegal` for any
       -- other block, L11).
-      let capability := castErrorCapability cx.allocatorModel cx.types
       let castCapability (t : TyId) : Option Bool :=
-        if (cx.types[t]?.map isFnTy).getD false then some false else capability t
-      -- `--allocator-model translated`: `*anyopaque` → `*T` (an allocator's `ctx`) carries no
-      -- typed storage, like an integer: the target must be provably error-free.
-      let fromOpaque := cx.allocatorModel == .translated &&
-        ((ptrOrOptChild cx.types aty).bind (cx.types[·]?)) == some (.other "anyopaque")
-      -- Erasing an error-free pointer to `*anyopaque` (an allocator's `ctx`, a futex address
-      -- for the OS) in every allocator model: the bytes carry no symbolic error. A recovery
-      -- passes `fromOpaque`, which only the translated allocator model has; elsewhere it fails
-      -- closed below.
-      let toOpaque :=
-        ((ptrOrOptChild cx.types ty).bind (cx.types[·]?)) == some (.other "anyopaque") &&
-        ((ptrOrOptChild cx.types aty).bind capability) == some false
-      -- A qualifier-only or optional-wrap cast of `*anyopaque` keeps its pointee: no recovery.
-      if fromOpaque && !qualifierOnly && !optionalWrapOnly then
-        if let some target := ptrOrOptChild cx.types ty then
-          unless capability target == some false do
-            cx.fail line "recovering a symbolic error pointer from an integer or opaque value needs unsupported storage provenance"
+        if (cx.types[t]?.map isFnTy).getD false then some false else castErrorCapability cx.types t
+      -- The opaque round trip, for every pointee type and in every allocator model: erasing
+      -- `*T` to a pointer to an opaque type (an allocator's `ctx`, `Io.userdata`, a futex
+      -- address, a handle `*H` of a declared `opaque {}`) and recovering `*T` from one
+      -- (`@ptrCast(@alignCast(ud))`). The pointer keeps its block and offset (`Zig.Ptr`); the
+      -- cast changes no byte, and the opaque pointer itself cannot be loaded through. Every
+      -- access through the recovered pointer is checked as any typed access (`memAccess`) and
+      -- decodes the bytes there: exactly what a store of `T` wrote, and `.unspecified` for bytes
+      -- another type wrote, never a value (`ZigLean/Mem/ForeignBytes.lean`: an error fragment
+      -- read as integer bits or a pointer, a nonzero integer code or a mixed code read as an
+      -- error, handle bytes read by any other decoder; the zero code reads as "no error", as
+      -- natively). `.unspecified` is no native stop (`Error.nativeStops`), so no proof drops it:
+      -- a recovery as another type is a conservative over-approximation where native code reads
+      -- the error's number (`docs/architecture-audit/2026-12-17-error-storage-cast-rules.md`).
+      -- Between two opaque pointees nothing is erased or recovered. An opaque type that std
+      -- declares (`Io.AnyFuture`) is a model handle, not program storage: neither side of a
+      -- round trip (`opaqueTy` excludes it; as a source it is rejected here too).
+      let pointeeIs (p : Array Ty → TyId → Bool) (t : TyId) : Bool :=
+        ((ptrOrOptChild cx.types t).map (p cx.types)).getD false
+      let fromOpaque := pointeeIs opaqueTy aty && !pointeeIs opaqueTy ty && !pointeeIs stdOpaqueTy ty
+      let toOpaque := pointeeIs opaqueTy ty && !pointeeIs stdOpaqueTy aty
       match ptrOrOptChild cx.types aty, ptrOrOptChild cx.types ty with
       | some source, some target =>
         unless qualifierOnly || optionalWrapOnly || fromOpaque || toOpaque do
@@ -1443,7 +2280,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
             cx.fail line "a pointer cast exposing symbolic error storage as numeric or opaque bytes requires finalized error ordinals and is outside the finite error-storage fragment"
       | none, some target =>
         unless castCapability target == some false do
-          cx.fail line "recovering a symbolic error pointer from an integer or opaque value needs unsupported storage provenance"
+          cx.fail line "recovering a symbolic error pointer from an integer value needs unsupported storage provenance"
       | _, _ => pure ()
     -- Zig 0.17: an array, vector or enum on either side is a logical-bit-order cast
     -- (`Air2Lean/BitCast.lean`); a shape the model lacks is rejected, never translated with the
@@ -1475,11 +2312,16 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     -- and result types and uses `Zig.ptrAddr`/`Zig.ptrFromAddr` (M20). An optional pointer
     -- (`?*T`) is `Option Zig.Ptr` in the model, null = `none` = address 0: a bitcast to another
     -- optional pointer (a `@constCast`) is a no-op, and one from a pointer is Lean's coercion
-    -- `Zig.Ptr → Option Zig.Ptr` (wrapping). Up to 0.16.0 (`BitCast.memory`) three more
-    -- casts have explicit rules (`ZigLean/Mem/Repr.lean`): `?*T` → `*U` unwraps and requires
-    -- non-null (`Zig.optPtrUnwrap`), `?*T` → `usize` gives 0 for null (`Zig.optPtrAddr`), and
-    -- `usize` → `?*T` gives null for 0 (`Zig.optPtrFromAddr`). Any other bitcast to or from an
-    -- optional pointer is rejected.
+    -- `Zig.Ptr → Option Zig.Ptr` (wrapping). Three more casts have explicit rules
+    -- (`ZigLean/Mem/Repr.lean`) in every Zig version: `?*T` → `*U` (`@ptrCast`) unwraps and
+    -- requires non-null (`Zig.optPtrUnwrap`), `?*T` → `usize` (`@intFromPtr`) gives 0 for null
+    -- (`Zig.optPtrAddr`), and `usize` → `?*T` (`@ptrFromInt`) gives null for 0
+    -- (`Zig.optPtrFromAddr`). They are pointer casts, not `@bitCast`s: Sema rejects a `@bitCast`
+    -- to or from an optional pointer in 0.16.0 and 0.17.1 alike, so 0.17.0's redefinition of
+    -- `@bitCast` (`BitCast.logical`) does not reach them, and 0.17.1 writes the same three casts
+    -- as `ptr_cast`, `int_from_ptr` and `ptr_from_int` where 0.16.0 writes `bitcast`
+    -- (`Canon.lean` `versionTags`). A context without a version rejects them. Any other bitcast
+    -- to or from an optional pointer is rejected.
     let isOptPtr (t : TyId) : Bool := match cx.types[t]? with
       | some (.optional c) => match cx.types[c]? with | some (.ptr ..) => true | _ => false
       | _ => false
@@ -1489,8 +2331,8 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     match sourceTy with
     | some aty =>
       let isPtr (t : TyId) : Bool := match cx.types[t]? with | some (.ptr ..) => true | _ => false
-      let isUsize (t : TyId) : Bool := cx.types[t]? == some (.int false 64)
-      let memCast := cx.bitCast == some .memory
+      let isUsize (t : TyId) : Bool := cx.types[t]? == some (.int false (8 * ptrBytesOf cx.layouts))
+      let versioned := cx.bitCast.isSome
       let nullable (t : TyId) := nullablePtrTy cx.types cx.layouts t
       -- `?*allowzero T`/`?[*c]T` (payload and flag) is a value only: Zig 0.16.0 and 0.17.1
       -- miscompile its `@ptrCast` and `@ptrFromInt` (`docs/upstream/optional-nullable-casts.md`),
@@ -1513,9 +2355,9 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         unless isOptScalarPtr (if isOptPtr ty then ty else aty) do
           cx.fail line "converting between a C/allowzero pointer and an optional slice is outside the qualified pointer fragment"
         return line
-      let unwrapRule := memCast && optSinglePtrTy cx.types cx.layouts aty &&
+      let unwrapRule := versioned && optSinglePtrTy cx.types cx.layouts aty &&
         (singlePtrTy cx.types cx.layouts ty || isUsize ty)
-      let fromAddrRule := memCast && isUsize aty && optSinglePtrTy cx.types cx.layouts ty
+      let fromAddrRule := versioned && isUsize aty && optSinglePtrTy cx.types cx.layouts ty
       if (isOptPtr aty && !isOptPtr ty && !unwrapRule) ||
           (isOptPtr ty && !isOptPtr aty && !isPtr aty && !fromAddrRule) then
         throw s!"{fnName}: near line {line}: a bitcast between an optional pointer (`?*T`) and \
@@ -1542,21 +2384,43 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
           | some (.array _ c _), some (.vector ..) | some (.vector _ c), some (.array ..) => some c
           | _, _ => none
         if let some c := sourceItem then
-          unless byteStridedLane cx.types c do
+          unless byteStridedLane cx.types cx.layouts c do
             cx.fail line "a Zig ≤0.16 `@bitCast` between an array and a vector of another item \
               type whose source items do not fill whole bytes is outside the subset"
+        -- A sentinel array and a vector: up to 0.15.2 the LLVM `bitCast` copies `arrayLen`
+        -- items (without the sentinel), which is neither the lane-wise nor the memory cast.
+        let sentinelArray (t : TyId) : Bool := cx.types[t]? matches some (.array _ _ true)
+        if (sentinelArray aty && isVectorTy cx.types ty) ||
+            (sentinelArray ty && isVectorTy cx.types aty) then
+          cx.fail line "a Zig ≤0.16 `@bitCast` between a sentinel-terminated array and a vector \
+            is outside the subset (the compilers disagree on whether the sentinel is an item); \
+            cast through an array without a sentinel"
+        -- The bytes are decoded with the profile's storage encodings (`Dialect.intPadding`;
+        -- the self-hosted x86_64 backend reads a `u24`'s padding byte as part of its value).
+        if cx.dialect.any (·.intPadding == .unknown) &&
+            (storesPaddedInt cx.types cx.layouts aty || storesPaddedInt cx.types cx.layouts ty) then
+          cx.fail line s!"a Zig ≤0.16 representation `@bitCast` of an integer with padding bits \
+            (a `uN`/`iN` whose width is not 8 * its ABI size, or a type holding one) is outside \
+            the subset for backend '{(cx.dialect.map (·.backend)).getD ""}': how a load reads \
+            the padding bits depends on the backend; export with a schema-12 profile of the \
+            LLVM or self-hosted x86_64 backend"
         let autoItems := cx.dialect.any (·.version.bitCastAutoItems)
-        let (some abits, some bbits) := (reprBitSize cx.types cx.layouts aty autoItems,
-            reprBitSize cx.types cx.layouts ty autoItems)
-          | cx.fail line "a Zig ≤0.16 representation `@bitCast` involving a pointer, an optional \
-              pointer or a type without a guaranteed in-memory layout (an `auto` struct, tuple, \
-              tagged union, slice, sentinel array or error storage, at any depth) is outside \
-              the subset"
+        -- Error storage in the items is the error integer over the compilation's numbering.
+        if autoItems && cx.errorTable.isSome &&
+            (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) then
+          checkErrorTable cx.fnName cx.errorTable cx.errBits "a representation cast of error storage"
+        let bitSize (t : TyId) : Except String Nat :=
+          (reprBitSize cx.types cx.layouts t autoItems (errBits := cx.errBits)
+            (errTable := cx.errorTable.isSome)).mapError fun part =>
+            s!"{fnName}: near line {line}: a Zig ≤0.16 representation `@bitCast` involving \
+              {part} is outside the subset"
+        let abits ← bitSize aty
+        let bbits ← bitSize ty
         unless abits == bbits do
           cx.fail line s!"a Zig ≤0.16 representation `@bitCast` between types of {abits} and \
             {bbits} bits (`@bitSizeOf`) is outside the subset"
-        checkMemTy fnName cx.types cx.layouts line aty cx.errBits
-        checkMemTy fnName cx.types cx.layouts line ty cx.errBits
+        checkMemTy fnName cx.types cx.layouts line aty cx.errBits (reprCast := true)
+        checkMemTy fnName cx.types cx.layouts line ty cx.errBits (reprCast := true)
         return line
       let kind (t : TyId) : String := match cx.types[t]? with
         | some (.struct _ "packed" _) | some (.union _ "packed" none _) => "packed"
@@ -1564,6 +2428,20 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         | some (.int ..) => "int"
         | _ => "other"
       if aty == ty then return line
+      -- Integers and floats (`Zig.Float.toBits?`/`ofBits`, or the operand itself between
+      -- integers) keep their bits: Sema requires equal `@bitSizeOf`, and the emitted cast has
+      -- no other width to give.
+      let scalarBits (t : TyId) : Option Nat := match cx.types[t]? with
+        | some (.int _ b) | some (.float b) => some b
+        | _ => none
+      if let (some abits, some bbits) := (scalarBits aty, scalarBits ty) then
+        unless abits == bbits do
+          cx.fail line s!"a `@bitCast` between an integer or float of {abits} bits and one of \
+            {bbits} bits is outside the subset (Sema requires equal `@bitSizeOf`)"
+      -- `void` has a bit representation from Zig 0.17 only (the logical path above).
+      if cx.types[aty]? == some .void || cx.types[ty]? == some .void then
+        cx.fail line "a `@bitCast` to or from `void` is outside the subset (Sema rejects it \
+          before Zig 0.17, where `void` has no bit representation)"
       -- A packed struct or union and another packable scalar of the same bit size (a packed
       -- struct or union, a float, `bool`): the bits, through `Zig.Packed` (`packedScalarCast`).
       if packedScalarCast cx.types aty ty then return line
@@ -1639,7 +2517,10 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   | .cmpxchg _ ptr _ _ _ _ => cx.memAccess line ptr; cx.atomicChild line ptr; pure line
   | .fieldPtr base idx =>
     if let .inst b := base then
-      if cx.places.contains b then return line
+      if cx.places.contains b then
+        -- A local held as a Lean value: the field is a projection of that value.
+        cx.valueField line "struct_field_ptr" ((cx.valTy? base).bind (ptrChild cx.types)) idx
+        return line
     -- A field pointer into memory needs the field offsets.
     let pty ← cx.memPtrTy line base
     let c := (ptrChild cx.types pty).get!
@@ -1678,7 +2559,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     pure line
   | .ptrAdd _ p _ | .elemPtr p _ =>
     if let .elemPtr _ idx := op then
-      if laneBitPtrTy cx.layouts ty then
+      if lanePtrTy cx.layouts ty then
         cx.lanePtr line ty p idx
         return line
     -- The result is a pointer to an item: its child is the item type.
@@ -1691,9 +2572,14 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     cx.knownSize line child
     pure line
   | .memcpy _ dst src =>
-    let _ ← cx.memPtrTy line src
+    -- Both operands have items of an encodable type (a single-item pointer to a scalar or to
+    -- an opaque type has none).
+    cx.itemAccess line src
+    cx.itemAccess line dst
     let dty ← cx.memPtrTy line dst
-    cx.knownSize line (itemTy cx.types dty).get!
+    let some item := itemTy cx.types dty
+      | cx.fail line s!"item access through pointer type {dty}, which has no items"
+    cx.knownSize line item
     -- The count comes from the destination if it is a slice or array pointer, else the source.
     unless cx.hasLength dst (withVector := false) || cx.hasLength src do
       cx.fail line "`memcpy` has no operand with an item count (a slice or a pointer to an array)"
@@ -1781,12 +2667,23 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     -- Only `Raw.admitRetAddr` (translated mode) produces it; std mode keeps the marker.
     unless cx.allocatorModel == .translated do
       cx.fail line "@returnAddress is admitted only under --allocator-model translated"
-    unless cx.types[ty]? == some (.int false 64) do
+    unless cx.types[ty]? == some (.int false (8 * ptrBytesOf cx.layouts)) do
       cx.fail line "@returnAddress must have type usize"
     pure line
   | .asm source isVolatile clobbers outputs inputs =>
     if op.isSpinHint && cx.types[ty]? != some .void then
       throw s!"{fnName}: near line {line}: a spin hint must return void"
+    -- Every `%[name]` names one operand, as the compiler resolves it (`checkAsmOperandNames`),
+    -- whether the block is allowlisted or a device event.
+    if let .error e := checkAsmOperandNames source ((outputs ++ inputs).map (·.name)) then
+      throw s!"{fnName}: near line {line}: asm {source.quote}: {e} (M21, A01)"
+    -- A02 (premise ASM-07): every asm block starts with the direction flag clear, so none may
+    -- leave it set. Whatever accepts the block (allowlist, device contract), a set DF at its
+    -- end would reverse every later string instruction and break the ABI's DF = 0 at calls.
+    if asmLeavesDirectionFlagSet cx.targetArch source then
+      throw s!"{fnName}: near line {line}: asm {source.quote} leaves the direction flag set \
+        (an 'std' that no later 'cld' clears): later string instructions and called functions \
+        assume DF = 0 (System V / Windows x64 ABI; A02, premise ASM-07)"
     -- Register operands (M21) and the explicit effect contract (A01, `Air2Lean/AsmContract.lean`):
     -- every operand value is an integer, so `Emit.lean` can map it to a `BitVec`.
     let isIntTy (tid : TyId) : Bool := match cx.types[tid]? with | some (.int ..) => true | _ => false
@@ -1920,6 +2817,34 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       if rg.access == .write && (operandTy rg.base).any constPtr then
         throw s!"{fnName}: near line {line}: an asm memory region writes through a const \
           pointer (A01)"
+    -- A02 (premise ASM-07): the block of an `isa` allowlist entry is a defined function over the
+    -- instruction model. At this op's operand widths the template must decode, and what the
+    -- instructions read and write must match the declared operands and clobbers
+    -- (`Air2Lean/AsmIsa.lean`); the entry's reviewed fault must agree with the instructions.
+    if let some entry := op.asmAllowEntry? cx.targetArch then
+      if entry.semantics == .isa then
+        let bitsOf (t : Option TyId) : Nat := match t.bind (cx.types[·]?) with
+          | some (.int _ b) => b
+          | _ => 0
+        let outBits := outputs.map fun o => bitsOf <| match o.ref with
+          | none => some ty
+          | some r => (cx.valTy? r).bind (ptrChild cx.types)
+        let inBits := inputs.map fun i => bitsOf (i.ref.bind cx.valTy?)
+        match asmIsaBlock cx.targetArch source outputs inputs outBits inBits clobbers
+            entry.regions with
+        | .error e =>
+          throw s!"{fnName}: near line {line}: asm {source.quote} (operand widths \
+            {(outBits ++ inBits).toList}) is rejected: {e.message} (A02, premise ASM-07)"
+        | .ok block =>
+          if block.mayFault != (entry.fault != .never) then
+            throw s!"{fnName}: near line {line}: asm {source.quote}: the allowlist entry's fault \
+              condition disagrees with the instruction model on whether the block can fault \
+              (Air2Lean/AsmAllowlist.lean, A02)"
+          -- The program's backend assembled the block: each instruction must be one that this
+          -- backend is shown to encode as the decoded instruction (`Air2Lean/AsmBackends.lean`).
+          if let .error e :=
+              checkAsmIsaBackend cx.dialect cx.targetArch source outputs inputs block then
+            throw s!"{fnName}: near line {line}: asm {source.quote} is rejected: {e} (A02)"
     pure line
   -- The operator must exist for the lane type (Sema: bitwise ops on `bool` and integer lanes,
   -- arithmetic on integer and float lanes); the result is one lane.
@@ -1950,23 +2875,41 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
           cx.fail line "`@shuffle` mask lane reads a missing second operand or is out of range"
       | _ => pure ()
     pure line
+  -- Zig 0.17.1's coercion `[n]T` → `@Vector(n, T)` (`Air.zig` `array_to_vector`; Sema emits it
+  -- only for the same item type and length): lane `i` is item `i` and a sentinel of the array is
+  -- not a lane. The lane type is any the vector model has (the type check above).
+  | .arrayToVector a =>
+    let some (.vector n lane) := cx.types[ty]?
+      | cx.fail line "`array_to_vector` result is not a vector"
+    let some (.array len item _) := (cx.valTy? a).bind (cx.types[·]?)
+      | cx.fail line "`array_to_vector` operand is not an array"
+    unless len == n && item == lane do
+      cx.fail line "`array_to_vector` between an array and a vector of another length or item type"
+    pure line
   | .vectorStoreElem vptr idx v =>
     -- Zig 0.14.1/0.15.2 `v[i] = x` with a runtime index (L09): the lane store at bit `i * w` of
-    -- the bit-packed vector (`Zig.storeLaneAt`), with the comptime lane pointers' evidence.
-    unless cx.dialect.any (·.lanePtrBitPtrs) do
+    -- the bit-packed vector (`Zig.storeLaneAt`), or of lane `i`'s cell of an element-stride
+    -- vector (`Zig.storeCellAt`; a `bool` lane at its bit), with the comptime lane pointers'
+    -- evidence (`ZigVersion.stridedStoreElem`: only a version whose backend compiles it).
+    unless cx.dialect.any fun d =>
+        d.lanePtrBitPtrs || (d.laneStridePtrs && d.version.stridedStoreElem) do
       cx.fail line s!"a runtime-index vector lane store is outside the subset, except into the \
-        bit-packed vector of a schema-12 profile of Zig \
+        vector of a schema-12 profile of Zig \
         {", ".intercalate (ZigVersion.lanePtrVersions.map toString)} for the LLVM backend \
-        ({Target.llvmBackend}) on {", ".intercalate Dialect.lanePtrTargets}"
+        ({Target.llvmBackend}), or of Zig \
+        {", ".intercalate ((ZigVersion.all.filter (·.stridedStoreElem)).map toString)} for the \
+        self-hosted x86_64 backend, on {", ".intercalate Dialect.lanePtrTargets}"
     cx.memAccess line vptr
     let pty ← cx.memPtrTy line vptr
     let some (.vector _ e) := (ptrChild cx.types pty).bind (cx.types[·]?)
       | cx.fail line "`vector_store_elem` through a pointer that does not point to a vector"
-    unless (ptrChild cx.types pty).any fun vec => (cx.layouts[vec]?.map (·.packedLanes)).getD false do
-      cx.fail line "`vector_store_elem` into a vector without the bit-packed layout"
+    unless (ptrChild cx.types pty).any fun vec =>
+        (cx.layouts[vec]?.map fun l => l.packedLanes || l.stridedLanes).getD false do
+      cx.fail line "`vector_store_elem` into a vector without the bit-packed or the element-stride \
+        layout"
     if ((cx.types[e]?).bind laneBits?).isNone then
       cx.fail line "`vector_store_elem` into a vector of lanes other than integers, floats or `bool`"
-    unless (cx.valTy? idx).bind (cx.types[·]?) == some (.int false 64) do
+    unless (cx.valTy? idx).bind (cx.types[·]?) == some (.int false (8 * ptrBytesOf cx.layouts)) do
       cx.fail line "`vector_store_elem` with an index other than `usize`"
     if v matches .undef _ then
       cx.fail line "a store of `undefined` to a vector lane is outside the subset"
@@ -1979,6 +2922,28 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   | .unionInit idx _ =>
     let some (.union _ _ _ fields) := cx.types[ty]? | cx.fail line "`union_init` result is not a union"
     unless idx < fields.size do cx.fail line "`union_init` field index is out of range"
+    pure line
+  | .structFieldVal s idx => cx.valueField line "struct_field_val" (cx.valTy? s) idx; pure line
+  | .aggregateInit elems =>
+    -- An array or vector is its items, one operand of the item type each (operand agreement);
+    -- every other result is a record of its fields.
+    let items : Option (Nat × TyId) := match cx.types[ty]? with
+      | some (.array n c _) | some (.vector n c) => some (n, c)
+      | _ => none
+    if let some (n, item) := items then
+      -- Sema passes the items of a sentinel-terminated array without the sentinel (`Air.zig`
+      -- `aggregate_init`): the value's last item is the type's exported sentinel.
+      cx.needSentinelValue line "`aggregate_init`" ty
+      unless elems.size == n do
+        cx.fail line s!"`aggregate_init` has {elems.size} operands for the {n} items of its type"
+      unless elems.all fun e => (cx.operandTy? e).any (cx.sameTy item) do
+        cx.fail line "`aggregate_init` operands must have the item type"
+    else
+      match valueFields? cx.types ty with
+      | some n =>
+        unless n == elems.size do
+          cx.fail line s!"`aggregate_init` has {elems.size} operands for the {n} fields of its type"
+      | none => cx.valueField line "aggregate_init" (some ty) 0
     pure line
   -- Pure values, locals, jumps, returns and debug info: `checkTy` of the result and the
   -- whole-function operand checks (`check`) are their rules. Fail closed on any other op: one
@@ -2163,6 +3128,17 @@ private def unionMemberBases (f : Func) (ty : Ty) : Option (Array (TyId × Nat))
     pure ((inhabitedFields f.types fields).map fun (_, child) => (child, po))
   | _ => none
 
+/-- The fields of the struct or tuple `id` with their exported byte offsets; `none` for another
+type or when the exporter gave no offset per field. -/
+private def fieldBases (f : Func) (id : TyId) : Option (Array (TyId × Nat)) := do
+  let children ← match f.types[id]? with
+    | some (.struct _ _ fields) => some (fields.map (·.2))
+    | some (.tuple fields) => some fields
+    | _ => none
+  let offsets := (f.layouts[id]?.getD {}).offsets
+  if offsets.size != children.size then none
+  else some (children.zipIdx.map fun (child, k) => (child, offsets[k]!))
+
 /-- Clipped overlap queries use a shared work budget. `none` means that the
 layout or budget cannot establish absence of symbolic bytes, so callers fail closed. -/
 private partial def errorFreeGlobalRange (f : Func) (root off width fuel : Nat) :
@@ -2206,10 +3182,7 @@ private partial def errorFreeGlobalRange (f : Func) (root off width fuel : Nat) 
       remaining := next
       if !safe then return (remaining, false)
     return (remaining, true)
-  | .struct _ _ fields =>
-    let offsets := (f.layouts[root]?.getD {}).offsets
-    if offsets.size != fields.size then none
-    within (fields.zipIdx.map fun ((_, child), k) => (child, offsets[k]!))
+  | .struct .. | .tuple _ => within (← fieldBases f root)
   -- Any member of a union can be active: every member that the range overlaps must be
   -- error-free (`unionMemberBases`). The tag is an enum integer.
   | ty@(.union ..) => within (← unionMemberBases f ty)
@@ -2224,6 +3197,17 @@ private partial def matchingGlobalSubobject (f : Func) (root off target fuel : N
   if fuel == 0 then none
   let mut remaining := fuel - 1
   if off == 0 && compatibleType f f root target then return (remaining, true)
+  -- A field of `members` (type, offset) that holds byte `off` matches `target`.
+  let within (members : Array (TyId × Nat)) : Option (Nat × Bool) := do
+    let mut remaining := remaining
+    if members.size > remaining then none
+    for (child, base) in members do
+      let (childSize, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
+      if base ≤ off && off < base + childSize then
+        let (next, matched) ← matchingGlobalSubobject f child (off - base) target remaining
+        remaining := next
+        if matched then return (remaining, true)
+    return (remaining, false)
   match ← f.types[root]? with
   | .optional child => matchingGlobalSubobject f child off target remaining
   | .errorUnion set payload =>
@@ -2236,17 +3220,7 @@ private partial def matchingGlobalSubobject (f : Func) (root off target fuel : N
     let (stride, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
     if stride == 0 || off / stride ≥ len + (if sentinel then 1 else 0) then return (remaining, false)
     matchingGlobalSubobject f child (off % stride) target remaining
-  | .struct _ _ fields =>
-    let offsets := (f.layouts[root]?.getD {}).offsets
-    if offsets.size != fields.size || fields.size > remaining then none
-    for ((_, child), k) in fields.zipIdx do
-      let base := offsets[k]!
-      let (childSize, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
-      if base ≤ off && off < base + childSize then
-        let (next, matched) ← matchingGlobalSubobject f child (off - base) target remaining
-        remaining := next
-        if matched then return (remaining, true)
-    return (remaining, false)
+  | .struct .. | .tuple _ => within (← fieldBases f root)
   | _ => return (remaining, false)
 
 private def globalAliasPointer? (f : Func) (id : TyId) : Option (String × TyId) :=
@@ -2261,7 +3235,7 @@ private def globalAliasPointer? (f : Func) (id : TyId) : Option (String × TyId)
 matching typed subobjects and cannot escape through this exception. -/
 private def immutableOrdinaryNumericAlias (f : Func) (g : Global) (pty : TyId) : Bool :=
   match globalAliasPointer? f pty with
-  | some (_, child) => hasErrorCapability f.types child == some false &&
+  | some (_, child) => castErrorCapability f.types child == some false &&
       (pointerFreeInitializerType f child 1024).isSome && immutableOrdinaryGlobal f g
   | none => false
 
@@ -2344,25 +3318,18 @@ private partial def llvmPayloadOffsetScan (f : Func) (id off fuel : Nat) : Optio
     let items := (if k < count then #[(child, k * stride)] else #[]) ++
       (if off % stride == 0 && 0 < k && k ≤ count then #[(child, (k - 1) * stride)] else #[])
     within items
-  | .struct _ layout fields =>
-    if layout == "packed" then return (remaining, false)
-    let offsets := (f.layouts[id]?.getD {}).offsets
-    if offsets.size != fields.size then none
-    within (fields.zipIdx.map fun ((_, child), k) => (child, offsets[k]!))
-  | .tuple fields =>
-    let offsets := (f.layouts[id]?.getD {}).offsets
-    if offsets.size != fields.size then none
-    within (fields.zipIdx.map fun (child, k) => (child, offsets[k]!))
+  | .struct _ "packed" _ => return (remaining, false)
+  | .struct .. | .tuple _ => within (← fieldBases f id)
   -- A `packed` union has no member bases; its type scan (no error union) decides.
   | .union _ "packed" none _ => llvmPayloadTypeScan f id remaining
   | ty@(.union ..) => within (← unionMemberBases f ty)
   | _ => return (remaining, false)
 
 /-- Fail closed for the misplaced `eu_payload` constants of the LLVM and wasm backends
-(`Dialect.euPayloadMisplacedBackends`): a pointer constant on such a profile cannot address (or end) an
-affected payload of its global. A legacy profile with no backend (`Dialect.misplacesEuPayload`) is
-treated alike. Other backends lower these constants with the payload offset that the model
-uses. -/
+(`Dialect.misplacesEuPayload`): a pointer constant on such a profile cannot address (or end) an
+affected payload of its global. A legacy profile with no backend, and a backend whose lowering is
+not recorded, are treated alike. The self-hosted x86_64 and C backends lower these constants with
+the payload offset that the model uses. -/
 private def checkLlvmPayloadConstant (f : Func) (g off : Nat) (global : Global) :
     Except String Unit := do
   unless f.dialect.misplacesEuPayload do return
@@ -2405,12 +3372,18 @@ private def checkGlobalAliasAt (f : Func) (pty g off : Nat) : Except String Unit
     -- Any other address in a code block (an offset, another pointee type) has no storage: a
     -- function type counts as error-free (`castCapability`), so it must not reach the scan.
     throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
-  let scanned := hasErrorCapability f.types child
-  if scanned.isNone && !hasErrorStorage f.types global.ty &&
-      closedErrorFreeAliasGraph f.types global.ty child then return
-  let some capability := scanned
+  -- Erasing a pointer to a global exposes no typed bytes. A recovered pointer is
+  -- checked at its cast. Error-bearing globals retain their separate alias restriction.
+  let backingErrors := hasErrorStorage f.types global.ty
+  if opaqueTy f.types child then
+    if backingErrors then
+      throw s!"{f.name}: an opaque pointer to global {g} would erase symbolic error storage; finalized error ordinals are outside the finite error-storage fragment"
+    return
+  -- The pointee's capability, as for a pointer cast (`castErrorCapability`: sharing, cycles
+  -- and opaque or function pointer fields add nothing).
+  let some capability := castErrorCapability f.types child
     | throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
-  if !hasErrorStorage f.types global.ty && !capability then return
+  if !backingErrors && !capability then return
   checkMemTy f.name f.types f.layouts 0 global.ty f.errorSetBits
   checkMemTy f.name f.types f.layouts 0 child f.errorSetBits
   let (size, _) ← (modelLayout f.types f.layouts child f.errorSetBits).mapError fun e => s!"{f.name}: {e}"
@@ -2557,7 +3530,7 @@ private partial def fixedGlobalOrigin? (f : Func) (insts : Array Inst) (v : Val)
     | .elemPtr p n =>
       let (g, off) ← fixedGlobalOrigin? f insts p (fuel - 1)
       -- A lane pointer is the vector's address (`CheckCtx.lanePtr`).
-      if laneBitPtrTy f.layouts i.ty then return (g, off)
+      if lanePtrTy f.layouts i.ty then return (g, off)
       let .int _ k := n | none
       if k < 0 then none else
       let (_, child) ← globalAliasPointer? f i.ty
@@ -2624,14 +3597,25 @@ private def checkErrorGlobalInstruction (enabled : Bool) (f : Func) (insts : Arr
   let reject : Except String Unit := throw s!"{f.name}: inst {i.id}: an escaping, arithmetic or unresolved pointer alias into an error-bearing global is outside the finite error-storage fragment"
   -- A numeric getter does not carry an interprocedural proof for recovering a
   -- symbolic parent. Enforce this also in callees with no local global table.
-  if let .fieldParentPtr p _ := i.op then
+  if let .fieldParentPtr p idx := i.op then
     if let some (_, parent) := globalAliasPointer? f i.ty then
-      let some parentCap := hasErrorCapability f.types parent
-        | throw s!"{f.name}: inst {i.id}: parent recovery has unresolved or cyclic symbolic storage provenance"
-      if parentCap then
-        let source := ((aliasValueTy? insts p).bind (globalAliasPointer? f)).map (·.2)
-        unless (source.bind (hasErrorCapability f.types)) == some true do
-          throw s!"{f.name}: inst {i.id}: recovering an error-bearing parent from a numeric pointer needs unsupported interprocedural provenance"
+      let some parentCap := castErrorCapability f.types parent
+        | throw s!"{f.name}: inst {i.id}: parent recovery has unresolved symbolic storage provenance"
+      let unknown := s!"{f.name}: inst {i.id}: parent recovery needs a matching symbolic field type"
+      let some (_, source) := (aliasValueTy? insts p).bind (globalAliasPointer? f)
+        | throw unknown
+      let some sourceCap := castErrorCapability f.types source | throw unknown
+      if parentCap && !sourceCap then
+        throw s!"{f.name}: inst {i.id}: recovering an error-bearing parent from a numeric pointer needs unsupported interprocedural provenance"
+      -- A symbolic pointer to a different field or error domain is not evidence
+      -- for this field. Check the decoder in both directions.
+      if sourceCap then
+        let field := match f.types[parent]? with
+          | some (.struct _ _ fs) | some (.union _ _ _ fs) => fs[idx]?.map (·.2)
+          | some (.tuple fs) => fs[idx]?
+          | _ => none
+        let some t := field | throw unknown
+        unless sameTyUpToIds f.types f.layouts source t do throw unknown
   if !enabled then return
   if (globalAliasPointer? f i.ty).isSome && dependsOnErrorGlobal f insts (.inst i.id) then
     let some (g, off) := fixedGlobalOrigin? f insts (.inst i.id) | reject
@@ -2732,15 +3716,6 @@ private def checkThreadlocalGlobal (f : Func) (g : Global) (what : String) : Exc
       outside the subset"
   checkTy f.name f.types f.layouts 0 g.ty
   checkMemTy f.name f.types f.layouts 0 g.ty f.errorSetBits
-
-/-- The globals that the pointer constants of `v` point into, at any depth. -/
-partial def Val.ptrGlobals (v : Val) : Array Nat :=
-  match v with
-  | .ptrConst _ g _ => #[g]
-  | .agg _ elems => elems.flatMap Val.ptrGlobals
-  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => v.ptrGlobals
-  | .sliceConst _ p l => p.ptrGlobals ++ l.ptrGlobals
-  | _ => #[]
 
 /-- A constant pointer has one address in every thread, so it cannot point into a `threadlocal`
 global (0.14.1 writes the address of a thread-local as a constant). -/
@@ -2868,7 +3843,7 @@ private def checkLaneConstant (f : Func) (v : Val) : Except String Unit :=
     | _ => false
   match v with
   | .ptrConst pty g _ =>
-    if vectorField && laneBitPtrTy f.layouts pty then
+    if vectorField && lanePtrTy f.layouts pty then
       match (f.globals[g]?).bind (f.types[·.ty]?) with
       | some (.vector ..) => pure ()
       | _ => throw s!"{f.name}: a vector lane pointer into a global that is not a vector (a \
@@ -2878,28 +3853,53 @@ private def checkLaneConstant (f : Func) (v : Val) : Except String Unit :=
   | _ => pure ()
 
 /-- A big-endian profile (T03, `ZigLean/Endian.lean`) parameterizes the byte order of
-integers, floats, slices, enums, packed structs (their backing integer and bit-pointer hosts),
-whole-byte vector lanes, every aggregate built from them, atomic ops and futex words
-(`ZigLean/Conc/Endian.lean`). The std allocator, thread and OS models read no integer from
+integers, floats (an `f80` in memory as a `u80` up to Zig 0.16, as two words from 0.17:
+`Dialect.f80Words`; its soft-float arithmetic is rejected by `checkF80Arith`), slices, enums, packed structs and unions (their backing integer and bit-pointer
+hosts, with a float's undetermined bits), vectors (bit-packed lanes, lane pointers), every
+aggregate built from them, atomic ops and futex words (`ZigLean/Conc/Endian.lean`). The std allocator, thread and OS models read no integer from
 memory except the futex word, so they are the same at both orders. The rest is unqualified on a
 big-endian target and fails closed (`docs/profiles.md` §Byte order). -/
 def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
   let fail {α : Type} (what : String) : Except String α :=
     throw s!"{f.name}: {what} is outside the qualified big-endian model (`docs/profiles.md` §Byte order)"
   unless f.errorSetBits == 16 do fail s!"error_set_bits {f.errorSetBits}"
-  for t in f.types do
+  -- A vector field of a packed struct or union (Zig 0.14.1/0.15.2; 0.16 forbids one): its
+  -- `Zig.Packed` bits put lane 0 lowest, natively it is the field's highest lane on s390x and
+  -- mips64, and 0.15.2 loses the lanes (docs/architecture-audit/big-endian-packed-vector-field.md).
+  let vectorField (fs : Array (String × TyId)) : Except String Unit :=
+    if fs.any (fun (_, t) => f.types[t]? matches some (.vector ..)) then
+      fail "a vector field of a packed struct or union"
+    else pure ()
+  -- A packed struct or union whose backing integer has whole padding bytes (`u24`: 3 value bytes
+  -- in 4) where the dialect stores integers extended (Zig 0.17.1, `Dialect.intPadding`): natively
+  -- the zero-extended ABI integer, so at big endian the padding comes first; the model's packed
+  -- encodings put the value bytes first (docs/architecture-audit/big-endian-packed-padding.md).
+  let extended := f.dialect.intPadding == .extended
+  let paddedPacked (id : TyId) : Bool := extended &&
+    (packedBits f.types id).any fun w => ((f.layouts[id]?).bind (·.size)).any ((w + 7) / 8 < ·)
+  for (t, id) in f.types.zipIdx do
     match t with
-    | .float 80 => fail "`f80`"
-    | .union _ "packed" none _ => fail "a `packed union`"
-    -- Its memory image with undetermined bits (`Zig.Packed.encodeOf`) is little endian only.
-    | .struct _ "packed" fs =>
-      if fs.any (packedHasMask f.types ·.2) then fail "a packed struct with a float field"
-    | .vector _ c =>
-      match f.types[c]? with
-      | some (.int _ bits) => unless bits % 8 == 0 do fail "a vector of non-byte-multiple lanes"
-      | some (.float 80) => fail "a vector of `f80` lanes"
-      | some (.float _) => pure ()
-      | _ => fail "a vector of `bool` or pointer lanes"
+    | .struct _ "packed" _ | .union _ "packed" none _ =>
+      if paddedPacked id then
+        fail "a packed struct or union whose backing integer has padding bytes, stored extended \
+          (Zig 0.17)"
+    | _ => pure ()
+    match t with
+    -- A packed union is its backing integer at the profile's order (`Zig.PackedU.getOf`, …,
+    -- `ZigLean/PackedRepr.lean`), every field at its low bits. Zig 0.16 on gives every field the
+    -- union's width; a narrower field (up to 0.15.2) has no big-endian evidence.
+    | .union _ "packed" none fs =>
+      vectorField fs
+      let widths := fs.map fun (_, t) => packedBits f.types t
+      unless widths.all Option.isSome do fail "a `packed union` with a field of no bit width"
+      unless widths.all (· == widths[0]?.join) do
+        fail "a `packed union` with a field narrower than the union"
+    -- A vector in memory is its lanes' integer at the profile's order, lane 0 the most
+    -- significant (`Zig.Vec.packedEncOf`, `ZigLean/Endian.lean`), at every lane width and for
+    -- `bool` lanes; a lane pointer is a bit-pointer at bit `(n - 1 - i) * w` (`lanePtrLayout`).
+    -- Pointer lanes have no memory image at either order (`modelLayout`).
+    | .vector _ c => if f.types[c]? == some (.float 80) then fail "a vector of `f80` lanes"
+    | .struct _ "packed" fs => vectorField fs
     | _ => pure ()
   let tyOf (v : Val) : Option TyId := match v with
     | .inst id => (insts.find? (·.id == id)).map (·.ty)
@@ -2923,15 +3923,56 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
     match i.op with
     | .atomicLoad p _ | .atomicStore p _ _ | .atomicRmw _ _ p _ | .cmpxchg _ p .. => atomicWidth p
     | .asm .. => fail "inline assembly"
-    | .tagName _ => fail "`@tagName`"
-    | .errorName _ => fail "`@errorName`"
     -- The little-endian byte offset of a byte-aligned packed field (`FCtx.fieldOffsetIn`).
     | .fieldPtr b _ =>
       if (tyOf b).any packedPtr && hostOf i.ty == 0 then fail "a byte pointer to a packed struct field"
-    | .fieldParentPtr p _ =>
-      if packedPtr i.ty && (tyOf p).all (hostOf · == 0) then
-        fail "`@fieldParentPtr` from a byte pointer to a packed struct field"
+    -- `@fieldParentPtr` to a packed struct is rejected at every byte order (`checkPackedLayout`).
     | _ => pure ()
+
+/-- `f80` arithmetic where the target's lowering of it is not modelled (`Dialect.f80Arith`: every
+target but x86_64 with the x87 and aarch64). An `f80` value is admitted there in memory (its layout:
+`Dialect.floatAlignCap`, `Dialect.f80Words`, `Zig.floatEncOf`), as an argument, a result and a
+field, through `@bitCast`, `-x` and `@abs` (sign-bit ops), and as the exact widening of a
+narrower float (`@floatCast` from `f16`/`f32`/`f64`). Every other `f80` op is a
+compiler_rt soft-float routine there (`__addxf3`, `__ltxf2`, `__divxf3`, `__extendxftf2`, …),
+which reads a noncanonical encoding as a number where the reference rules model the x87, and
+divides without correct rounding (`docs/floats.md` §Targets;
+docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md). -/
+def checkF80Arith (f : Func) (insts : Array Inst) : Except String Unit := do
+  -- No `f80` type, no `f80` operation.
+  unless f.types.any (· matches .float 80) do return
+  let index := ModelRegistry.valueTypeIndex f.types insts
+  let tyOf (v : Val) : Option TyId := match v with
+    | .inst id => index.instructions[id]?
+    | v => v.constTy?
+  let floatBits := floatLaneBits f.types
+  let isF80 (t? : Option TyId) : Bool := (t?.bind floatBits) == some 80
+  -- A float (or vector of floats) narrower than `f80`: its widening to `f80` is exact on every
+  -- lowering (`__extenddfxf2`, …; the x87 load). Its finite and infinite results are the model's
+  -- canonical encoding; a NaN's bits are unspecified in the model (`Float.toBits?`).
+  let narrower (t? : Option TyId) : Bool := (t?.bind floatBits).any (· < 80)
+  for i in insts do
+    let floatOperands : Array Val := match i.op with
+      | .arith _ _ a b | .div _ a b | .divFloat a b | .minMax _ a b | .cmp _ a b => #[a, b]
+      | .floatRound _ a | .sqrt a | .libm _ a | .floatConv a | .floatFromInt a
+      | .intFromFloat _ a | .reduce _ a => #[a]
+      | .mulAdd a b c => #[a, b, c]
+      | _ => #[]
+    -- Fail closed on the result side: an instruction whose value is an `f80` only moves one or
+    -- flips its sign bit (an op not named here, a future one too, is rejected).
+    let movesValue : Bool := match i.op with
+      | .arg _ | .bitcast .. | .neg _ | .abs _ | .load _ | .retLoad _ | .ptrElemVal .. | .arrayElemVal ..
+      | .sliceElemVal .. | .structFieldVal .. | .optPayload _ | .errPayload _ | .call .. | .block _
+      | .select .. | .«try» .. => true
+      | .floatConv a => narrower (tyOf a)
+      | _ => false
+    if (!floatOperands.isEmpty && floatOperands.any (isF80 ∘ tyOf)) ||
+        (isF80 (some i.ty) && !movesValue) then
+      throw s!"{f.name}: an `f80` operation other than `@bitCast`, `-x` and `@abs` (or a widening \
+        `@floatCast`) is outside the \
+        model on {f.dialect.arch}-{f.dialect.os} (compiler_rt soft float, which no float rule \
+        states there: `F80Lowering`, the x87 needs the CPU feature `x87` without `soft_float`; \
+        `docs/floats.md` §Targets)"
 
 /-- Is `op` a terminator: the one instruction that ends its containing body (`docs/air-json.md`
 / `PLAN.md`)? A noreturn call counts (the `unreach` Sema emits right after it is dead code). -/
@@ -2959,39 +4000,48 @@ def checkBodiesEnd (f : Func) : Except String Unit := do
       throw s!"{f.name}: a body ends without a terminator (`br`, `ret`, `unreach`, a noreturn \
         call, …)"
 
-/-- With runtime safety off, Sema does not check that the operands of a multi-operand `for` have
-equal lengths, and the AIR need not hold any length but the loop's own bound (a range `0..n`
-operand has no instruction): the mismatch is unchecked illegal behaviour. The patched compiler
-lowers it to `if (!ok) unreachable` and lists `for_len` in `unchecked_ib`
-(`docs/illegal-behavior.md` row 27). An export without that fact may hide the mismatch in any
-loop, so a function with a loop is rejected. -/
-def checkForLenFact (f : Func) (insts : Array Inst) : Except String Unit := do
-  unless f.uncheckedIb.contains "for_len" do
-    if let some i := insts.find? (fun i => i.op matches .loop _) then
-      throw s!"{f.name}: inst {i.id}: a loop in an export without the `for` length fact \
-        (`unchecked_ib` lacks \"for_len\"): with runtime safety off it may hide an unequal \
-        `for` operand length; re-export with a compiler built from zig-patch"
+/-- The unchecked illegal behaviours the patched compiler makes visible (`docs/air-json.md`
+`unchecked_ib`): with runtime safety off Sema does not check them, and the AIR need not hold what
+the model would need to. The patched Sema emits the safe build's comparison as
+`if (!ok) unreachable` (a bare `unreach`, `.illegal`) and lists the fact. Each entry: the fact,
+the instructions it guards, and why an export without it is rejected.
+- `for_len` (`docs/illegal-behavior.md` row 27): the operands of a multi-operand `for` must have
+  equal lengths; the AIR need not hold any length but the loop's own bound (a range `0..n` operand
+  has no instruction), so any loop may hide the mismatch.
+- `copy_len` (row 25): the two lengths of a `@memcpy`/`@memmove` must agree; when exactly one is
+  comptime-known Sema casts the other operand, a slice, to `*[N]T` (`upgradeToArrayPtr`) and the
+  AIR holds no other length, so any copy may hide the mismatch (the cast is also the AIR of the
+  legal `s[0..N]`: the operand alone cannot tell).
+- `slice_end`, `slice_sentinel`, `slice_nonnull` (rows 5, 24 and 15): a slicing whose length is
+  comptime-known (`s[a..][0..N]`, `p[0..N :0]`) is a pointer cast to `*[N]T` with no `slice`
+  instruction (`Sema.analyzeSlice`), so the AIR holds neither the end bound, nor the sentinel
+  comparison, nor a C pointer's null check; any cast to an array pointer may hide them. -/
+def uncheckedIbFacts : List (String × (Func → Inst → Bool) × String × String) :=
+  let toArrayPtr (f : Func) (i : Inst) : Bool := i.op matches .bitcast .. &&
+    match f.types[i.ty]? with
+    | some (.ptr "one" _ c) => (f.types[c]? matches some (.array ..))
+    | _ => false
+  let arrayCast := "a pointer cast to an array pointer"
+  [("for_len", fun _ i => i.op matches .loop _, "a loop", "an unequal `for` operand length"),
+   ("copy_len", fun _ i => i.op matches .memcpy .., "a `@memcpy`/`@memmove`",
+     "a copy length unequal to the comptime-known one (`upgradeToArrayPtr`) or to the other slice's"),
+   ("slice_end", toArrayPtr, arrayCast, "a slicing `s[a..][0..N]` past the operand's length"),
+   ("slice_sentinel", toArrayPtr, arrayCast, "a slicing `p[0..N :s]` whose item `N` is not `s`"),
+   ("slice_nonnull", toArrayPtr, arrayCast, "a slicing of a null C pointer")]
+
+/-- A function with an instruction that an unchecked-IB fact guards (`uncheckedIbFacts`) is
+rejected in an export without that fact. -/
+def checkUncheckedIbFacts (f : Func) (insts : Array Inst) : Except String Unit := do
+  for (fact, guards, what, hides) in uncheckedIbFacts do
+    unless f.uncheckedIb.contains fact do
+      if let some i := insts.find? (guards f) then
+        throw s!"{f.name}: inst {i.id}: {what} in an export without the `{fact}` fact \
+          (`unchecked_ib` lacks \"{fact}\"): with runtime safety off it may hide {hides}; \
+          re-export with a compiler built from zig-patch"
 
 /-- `@errorName` (`error_name`). -/
 def Op.isErrorName : Op → Bool
   | .errorName _ => true
-  | _ => false
-
-/-- The storage type `id` holds an integer with padding bits (`bits ≠ 8 * intSize bits`) that its
-`Zig.Enc` encoding stores as an integer: itself, an enum's tag, or such an item, payload or
-field (not behind a pointer; packed types and vector lanes are bit-packed, not stored per item).
-`fuel` bounds the walk (`validateTypeGraph` rejects cycles that are not behind a pointer). -/
-partial def storesPaddedInt (types : Array Ty) (id : TyId) (fuel : Nat := types.size) : Bool :=
-  if fuel == 0 then false else
-  let go (c : TyId) := storesPaddedInt types c (fuel - 1)
-  match types[id]? with
-  | some (.int _ bits) => bits != 8 * Zig.intSize bits
-  | some (.enum _ tag _ _) => go tag
-  | some (.array _ c _) | some (.optional c) | some (.future c) => go c
-  | some (.errorUnion _ p) => go p
-  | some (.struct _ layout fields) => layout != "packed" && fields.any (go ·.2)
-  | some (.union _ layout _ fields) => layout != "packed" && fields.any (go ·.2)
-  | some (.tuple fields) => fields.any go
   | _ => false
 
 /-- An integer with padding bits in memory needs the backend's encoding of it
@@ -3004,10 +4054,10 @@ def checkPaddedStorage (f : Func) : Except String Unit := do
   unless f.dialect.intPadding == .unknown do return
   for (t, id) in f.types.zipIdx do
     if let .ptr _ _ c := t then
-      if (f.layouts[id]?.getD {}).hostSize == 0 && storesPaddedInt f.types c then
+      if (f.layouts[id]?.getD {}).hostSize == 0 && storesPaddedInt f.types f.layouts c then
         throw s!"{f.name}: an integer with padding bits in memory (type {c}: a `uN`/`iN` whose \
-          width is not 8 * its ABI size, or an enum, array, optional, error union, struct or \
-          union holding one) is outside the subset for backend '{f.dialect.backend}': how a store \
+          width is not 8 * its ABI size, or an enum, array, vector, optional, error union, struct \
+          or union holding one) is outside the subset for backend '{f.dialect.backend}': how a store \
           writes and a load reads its padding bits depends on the backend (LLVM, the self-hosted \
           x86_64 backend), and this profile does not name one of those; export with a schema-12 \
           profile of the LLVM or self-hosted x86_64 backend, or use a power-of-two-byte integer"
@@ -3017,6 +4067,7 @@ def checkPaddedStorage (f : Func) : Except String Unit := do
 def check (f : Func) (device : Option DeviceContract := none) : Except String Unit := do
   validateTypeGraph f.name f.types
   if f.dialect.bigEndian then checkBigEndian f f.allInsts
+  unless f.dialect.f80Arith do checkF80Arith f f.allInsts
   for p in f.params do
     checkTy f.name f.types f.layouts 0 p
     checkBitPtrParam f p
@@ -3026,20 +4077,18 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
     if let .union _ _ none _ := t then
       checkMemTy f.name f.types f.layouts 0 id f.errorSetBits
   let insts := f.allInsts
-  checkForLenFact f insts
+  if f.libmKey.isNone && insts.any (·.op matches .libm ..) then
+    throw s!"{f.name}: transcendental functions require a target profile with profile.link_libc \
+      and profile.link_mode = static; dynamic linkage lacks runtime library identity"
+  checkNanSentinel f insts
+  checkUncheckedIbFacts f insts
   -- The 32-bit pointer model (`ZigLean/Mem/Width.lean`) parameterizes pointers, slices,
-  -- `usize` and allocation; the ops below remain 64-bit only.
+  -- `usize`, allocation and the `@tagName`/`@errorName` slices. An integer atomic op is the same
+  -- op at every pointer width (`ZigLean/Conc/Call.lean`); a pointer atomic is rejected in
+  -- `CheckCtx.atomicChild`. Inline assembly remains 64-bit only.
   let ptrBytes := ptrBytesOf f.layouts
-  if ptrBytes != 8 then
-    for i in insts do
-      let what? : Option String := match i.op with
-        | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => some "an atomic op"
-        | .tagName _ => some "`@tagName`"
-        | .errorName _ => some "`@errorName`"
-        | .asm .. => some "inline assembly"
-        | _ => none
-      if let some what := what? then
-        throw s!"{f.name}: {what} is outside the {8 * ptrBytes}-bit pointer model"
+  if ptrBytes != 8 && insts.any (·.op matches .asm ..) then
+    throw s!"{f.name}: inline assembly is outside the {8 * ptrBytes}-bit pointer model"
   -- Zig 0.14.1's `@errorName` indexes the name table with the sign-extended error code, so a
   -- code with the error integer's top bit set reads out of bounds ("", garbage or a crash;
   -- `tests/roadmap/error-width`, docs/upstream/zig-0.14.1-error-name-sign-extension.md). The
@@ -3100,6 +4149,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
                          instTys := insts.map fun i => (i.id, i.ty), places, tryErrorExits,
                          localRoots, localPaths := localPlacePaths f.types f.layouts insts,
                          device, sentinelChecked := sentinelCheckedSlices insts,
+                         exactDivisionChecks := exactDivisionChecks insts,
                          allocatorModel := f.allocatorModel, errorTable := f.errorTable }
   checkDispatchScopes cx f.body
   let _ ← checkInsts cx 0 f.body
@@ -3161,26 +4211,124 @@ private def localValueCompatible (f : Func) (index : OperandTypes) (v : Val) (ex
   | .void => f.types[expected]? == some .void
   | v => ((index.valTy? v).map fun t => localTypeCompatible f t expected).getD false
 
+/-! ### The C-ABI conversion at a bound extern call (X01)
+
+An extern declaration binds to the program's definition of its symbol (`resolveExternsCollect`).
+Where the two type a value differently but the C ABI passes it alike, the value is converted at
+the call, by the conversions of the cast rules (`ZigLean/Mem/Abi.lean`): both types are data
+pointers (single, many or C pointer, or an optional single or many pointer), the target type's
+assertions that the source type lacks are checked (non-null, alignment, sentinel byte), and a
+null or misaligned value or one without the sentinel is `.illegal`. Every other pair of types is
+not converted, and the declaration does not bind (fail closed): a non-pointer (an integer of
+another width or signedness), a slice, an optional C/allowzero pointer, a `volatile` or
+bit-pointer, a sentinel without an exported value (`sentinel_byte`), a function pointer (its
+signature would need a conversion at each indirect call: `qsort`'s comparator), and pointees that
+differ where one may hold error storage or has no known storage (a reinterpretation of symbolic
+error bytes, as for `@ptrCast`). -/
+
+/-- One side of a C-ABI pointer conversion. -/
+private structure AbiPtrSide where
+  form : AbiPtrForm
+  pointee : TyId
+  align : Nat
+  sentinel : Option Nat
+
+/-- The pointee `t` of `f` holds no symbolic error storage: an opaque type, or what a pointer
+cast's test admits (`castErrorCapability`). -/
+private def abiErrorFree (f : Func) (t : TyId) : Bool :=
+  opaqueTy f.types t ||
+    castErrorCapability f.types t == some false
+
+/-- The type `t` of `f` as one side of a C-ABI pointer conversion, or why it is none. -/
+private def abiPtrSide (f : Func) (t : TyId) : Except String AbiPtrSide := do
+  let (optional, pid) := match f.types[t]? with
+    | some (.optional c) => (true, c)
+    | _ => (false, t)
+  let some (.ptr kind _ child) := f.types[pid]? | throw "is not a pointer"
+  let some l := f.layouts[pid]? | throw "has no layout"
+  unless kind == "one" || kind == "many" || kind == "c" do throw "is a slice"
+  if l.isVolatile then throw "is a `volatile` pointer"
+  if l.hostSize != 0 || l.isLanePtr then throw "is a bit-pointer"
+  unless l.unmodeled.isEmpty do throw s!"has the unmodelled attributes {l.unmodeled}"
+  let some c := f.types[child]? | throw "has an unknown pointee"
+  if isFnTy c then
+    throw "is a function pointer (its signature is not converted at an indirect call)"
+  if isVectorTy f.types child then throw "points to a vector (no defined byte layout)"
+  let some align := l.ptrAlign | throw "has no exported alignment"
+  let nullable := nullablePtrTy f.types f.layouts pid
+  if optional && nullable then throw "is an optional C/allowzero pointer"
+  let sentinel ← if !l.sentinel then pure none else
+    match l.sentinelByte, c with
+    | some byte, .int _ 8 => pure (some byte)
+    | _, _ => throw "has a sentinel without an exported byte value (`sentinel_byte`)"
+  let form : AbiPtrForm := if optional then .optional else if nullable then .nullable else .plain
+  pure { form, pointee := child, align, sentinel }
+
+/-- The C-ABI conversion of a value of type `x` of `f` into the type `y` of `g`, or why the
+rule does not cover the pair. -/
+def abiPtrConv (f g : Func) (x y : TyId) : Except String AbiPtrConv := do
+  let a ← (abiPtrSide f x).mapError (s!"the source type {·}")
+  let b ← (abiPtrSide g y).mapError (s!"the target type {·}")
+  unless compatibleType f g a.pointee b.pointee ||
+      (abiErrorFree f a.pointee && abiErrorFree g b.pointee) do
+    throw "the pointees differ and one may hold symbolic error storage or has no known storage"
+  pure { src := a.form, dst := b.form,
+         align := if b.align > a.align then b.align else 1,
+         sentinel := if b.sentinel != a.sentinel then b.sentinel else none }
+
+/-- The conversion of a value of type `x` of `f` into the type `y` of `g` at a bound extern call:
+`none` for the same type, else `abiPtrConv` (the error names `position`). -/
+private def abiValueConv (position : String) (f g : Func) (x y : TyId) :
+    Except String (Option AbiPtrConv) :=
+  if compatibleType f g x y then pure none
+  else (abiPtrConv f g x y).map some |>.mapError
+    (s!"{position}, which the C-ABI conversion does not cover: {·}")
+
+/-- The C-ABI conversions of a call through the extern declaration `e` of `f` to `definition`:
+each argument from its declared type to the definition's, the result from the definition's type
+to the declared one (`AbiCall`). The error names the first position the rule does not cover. -/
+def externAbiCall (f : Func) (e : ExternDecl) (definition : Func) : Except String AbiCall := do
+  unless e.params.size == definition.params.size do
+    throw "parameter count, which the C-ABI conversion does not change"
+  let ret ← abiValueConv "result type" definition f definition.ret e.ret
+  let params ← (e.params.zip definition.params).zipIdx.mapM fun ((x, y), k) =>
+    abiValueConv s!"parameter {k} type" f definition x y
+  pure { callee := definition.name, params, ret }
+
 private def checkCallSignatureWith (f target : Func) (i : Inst) (args : Array Val)
-    (index : OperandTypes) (sameType : TyId → TyId → Bool) : Except String Unit := do
+    (index : OperandTypes) (sameType : TyId → TyId → Bool) (abi : Option AbiCall := none) :
+    Except String Unit := do
   unless args.size == target.params.size do
     throw s!"{f.name}: inst {i.id}: callee '{target.name}' has {args.size} arguments, expected {target.params.size}"
-  unless sameType i.ty target.ret do
+  -- The types agree, or a position with a C-ABI conversion (`Func.abiCalls`) gets it from the rule.
+  let agreesBy (conv : Option AbiPtrConv) (f g : Func) (x y : TyId) (same : Bool) : Bool :=
+    match conv with
+    | some c => (abiPtrConv f g x y).toOption == some c
+    | none => same
+  unless agreesBy (abi.bind (·.ret)) target f target.ret i.ty (sameType i.ty target.ret) do
     throw s!"{f.name}: inst {i.id}: callee '{target.name}' has an incompatible result type ({i.ty} versus {target.ret})"
   for (arg, k) in args.zipIdx do
     if let .func .. := arg then
       throw s!"{f.name}: inst {i.id}: callee '{target.name}' argument {k}: function values lack a structured signature in this AIR schema"
+    let conv := abi.bind (·.param? k)
     let agrees : Bool := match arg with
-      | .bool _ => target.types[target.params[k]!]? == some .bool
-      | .void => target.types[target.params[k]!]? == some .void
-      | v => ((index.valTy? v).map fun t => sameType t target.params[k]!).getD false
+      | .bool _ => conv.isNone && target.types[target.params[k]!]? == some .bool
+      | .void => conv.isNone && target.types[target.params[k]!]? == some .void
+      | v => ((index.valTy? v).map fun t =>
+          agreesBy conv f target t target.params[k]! (sameType t target.params[k]!)).getD false
     unless agrees do
       throw s!"{f.name}: inst {i.id}: callee '{target.name}' has an incompatible argument {k} type (expected local type {target.params[k]!})"
 
-/-- Validate a direct call (or one possible indirect target) against its exported signature. -/
+/-- The C-ABI conversions of `f`'s direct calls of `callee` (`Func.abiCalls`), if any. -/
+def Func.abiCallOf? (f : Func) (callee : String) (direct : Bool := true) : Option AbiCall :=
+  if direct then AbiCall.of? f.abiCalls callee else none
+
+/-- Validate a direct call (or one possible indirect target) against its exported signature.
+`direct`: the call names `target`, so its C-ABI conversions (`Func.abiCalls`) apply. -/
 def checkCallSignature (f target : Func) (i : Inst) (args : Array Val)
-    (index : OperandTypes := f.operandTypes) : Except String Unit :=
+    (index : OperandTypes := f.operandTypes) (direct : Bool := false) : Except String Unit :=
   checkCallSignatureWith f target i args index (compatibleType f target)
+    (f.abiCallOf? target.name direct)
 
 private abbrev SignaturePairs := Std.HashSet ((Nat × Nat) × (TyId × TyId))
 
@@ -3189,18 +4337,22 @@ Every call still checks its arity, operand types/forms and diagnostic context; o
 entirely successful signature check publishes new pairs. Untyped bool/void literals do
 not establish a local type/layout pair and therefore never add one. -/
 private def checkCallSignatureCached (f target : Func) (sourceIndex targetIndex : Nat)
-    (i : Inst) (args : Array Val) (index : OperandTypes) (completed : SignaturePairs) :
-    Except String SignaturePairs := do
+    (i : Inst) (args : Array Val) (index : OperandTypes) (completed : SignaturePairs)
+    (direct : Bool := false) : Except String SignaturePairs := do
   let key (x y : TyId) := ((sourceIndex, targetIndex), (x, y))
   let sameType (x y : TyId) := completed.contains (key x y) || compatibleType f target x y
-  checkCallSignatureWith f target i args index sameType
-  let mut completed := completed.insert (key i.ty target.ret)
+  let abi := f.abiCallOf? target.name direct
+  checkCallSignatureWith f target i args index sameType abi
+  -- A converted position's types are not equal: it publishes no pair.
+  let mut completed := if (abi.bind (·.ret)).isSome then completed
+    else completed.insert (key i.ty target.ret)
   for (arg, k) in args.zipIdx do
     match arg with
     | .bool _ | .void => pure ()
     | _ =>
       if let some ty := index.valTy? arg then
-        completed := completed.insert (key ty target.params[k]!)
+        if (abi.bind (·.param? k)).isNone then
+          completed := completed.insert (key ty target.params[k]!)
   return completed
 
 /-- Constant forms and nested payloads remain typed for direct normalized API clients too. -/
@@ -3260,6 +4412,8 @@ private partial def checkConstant (f : Func) (index : OperandTypes) (expected : 
   | .agg _ elems, .tuple fields =>
     unless elems.size == fields.size do fail
     for (v, k) in elems.zipIdx do recur fields[k]! v
+  -- `Io.Group.init`, the only constant of the handle type (`Json.lean`'s `parseVal`).
+  | .agg _ elems, .ioGroup => unless elems.isEmpty do fail
   | .sliceConst _ p n, .ptr "slice" _ child =>
     let some pty := p.constTy? | fail
     let some (.ptr "many" _ item) := f.types[pty]? | fail
@@ -3323,6 +4477,10 @@ private def checkFunctionStructure (f : Func) (index : OperandTypes) : Except St
         unless g.name == some name && g.isConst && (f.types[g.ty]?.map isFnTy).getD false do
           throw s!"{f.name}: global function initializer must be its named constant function block"
       else checkConstant f index g.ty v
+  -- The block table places an unnamed constant after the ones it points into (`constOrder`).
+  if let some (j, _) := (f.constOrder (Array.range f.globals.size)).find? (·.2) then
+    throw s!"{f.name}: unnamed constant {j} is on a cycle of pointers between unnamed constants \
+      (their blocks cannot be ordered)"
   for i in insts do
     let e := i.op.effects
     for v in e.values ++ e.places ++ e.debug do value v
@@ -3343,6 +4501,9 @@ private def checkFunctionStructure (f : Func) (index : OperandTypes) : Except St
         throw s!"{f.name}: inst {i.id}: loaded return operand is not a loadable pointer"
       unless localTypeCompatible f child f.ret do
         throw s!"{f.name}: inst {i.id}: loaded return has an incompatible result type"
+    -- The sentinel that the emitter appends to the items is checked as an operand constant.
+    | .aggregateInit _ | .splat _ =>
+      if let some (some s) := arraySentinel? f.types f.layouts i.ty then value s
     | _ => pure ()
 
 /-- The type graph reachable from emitted signatures, instructions, constants and globals.
@@ -3589,9 +4750,9 @@ def osPageSize? (targetOs : String) : Option Nat :=
   | "macos" => some 16384
   | _ => none
 
-/-- `posix.mmap`/`munmap`/`mremap` (`--allocator-model translated`, OS-01): the exact 0.16.0
+/-- `posix.mmap`/`munmap`/`mremap` (`--allocator-model translated`, OSM-01): the per-version
 signatures the emitter passes to `Zig.Os.*`. Pointers are page-aligned `u8` pointers,
-`prot`/`flags` are 32-bit packed structs (passed as their bits), the result of a mapping is an
+`prot`/`flags` are 32-bit packed structs (except `prot : u32` before 0.16.0), the result is an
 error union over a mutable page-aligned byte slice whose error set admits `OutOfMemory` (the
 only error the model returns). `mremap` exists only on Linux. -/
 def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret : TyId)
@@ -3650,7 +4811,7 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
     | some (.struct name "extern" fs) =>
       stdNamed name && fs.size == 2 && fs.all (f.types[·.2]? == some (.int true 64))
     | _ => false
-  let anyopaque (t : TyId) : Bool := f.types[t]? == some (.other "anyopaque")
+  let anyopaque (t : TyId) : Bool := f.types[t]? == some Ty.anyopaque
   -- A plain single-item pointer (no volatile, `allowzero` or packed-field metadata) to `child`.
   let plainPtr (id : Option TyId) (isConst : Bool) (child : TyId → Bool) : Bool := match id with
     | some t => match f.types[t]?, f.layouts[t]? with
@@ -3658,10 +4819,21 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
         c == isConst && child ch && !l.isVolatile && !l.allowzero && l.hostSize == 0
       | _, _ => false
     | none => false
+  -- The Linux futex rows' address/op/value: 0.15.2 on `*const anyopaque`, `FUTEX_OP`, `u32`;
+  -- 0.14.1 `*const i32`, `u32`, `i32`.
+  let futexArgs (packedOp : Bool) : Bool :=
+    if packedOp then plainPtr (argId 0) true anyopaque && packed32 1 && int32 false 2
+    else plainPtr (argId 0) true (fun t => f.types[t]? == some (.int true 32)) && int32 false 1 &&
+      int32 true 2
+  -- libc's ulock rows' `UL`, `?*const anyopaque`, `u64`.
+  let ulockArgs : Bool := packed32 0 && (match argTy 1 with
+    | some (.optional p) => plainPtr (some p) true anyopaque
+    | _ => false) && argTy 2 == some (.int false 64)
   match fn with
   | .mmap =>
     require (args.size == 6) "argument count"
-    require (optPage 0 && isSize 1 && packed32 2 && packed32 3) "hint/length/prot/flags"
+    let prot := if f.dialect.version.mmapProtIsU32 then argTy 2 == some (.int false 32) else packed32 2
+    require (optPage 0 && isSize 1 && prot && packed32 3) "hint/length/prot/flags"
     require (argTy 4 == some (.int true 32)) "fd"
     require (match argTy 5 with | some (.int _ 64) => true | _ => false) "offset"
     require mapping "error-union page slice result"
@@ -3695,10 +4867,7 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
   | .futex4 | .futexWaitRaw =>
     require (f.targetOs == "linux") "Linux-only os.linux"
     require (args.size == 4) "argument count"
-    -- 0.15.2 on: `*const anyopaque`, `FUTEX_OP`, `u32`; 0.14.1: `*const i32`, `u32`, `i32`.
-    require (if fn == .futex4 then plainPtr (argId 0) true anyopaque && packed32 1 && int32 false 2
-      else plainPtr (argId 0) true (fun t => f.types[t]? == some (.int true 32)) && int32 false 1 &&
-        int32 true 2) "address/op/value"
+    require (futexArgs (fn == .futex4)) "address/op/value"
     require (match argTy 3 with
       | some (.optional p) => plainPtr (some p) true timespec
       | _ => false) "?*const timespec timeout"
@@ -3706,11 +4875,20 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
   | .ulockWait2 | .ulockWait =>
     require (f.targetOs == "macos") "macOS libc"
     require (args.size == (if fn == .ulockWait2 then 5 else 4)) "argument count"
-    require (packed32 0 && (match argTy 1 with
-      | some (.optional p) => plainPtr (some p) true anyopaque
-      | _ => false) && argTy 2 == some (.int false 64)) "UL/?*const anyopaque/u64"
+    require ulockArgs "UL/?*const anyopaque/u64"
     require (if fn == .ulockWait2 then argTy 3 == some (.int false 64) && argTy 4 == some (.int false 64)
       else int32 false 3) "timeout"
+    require cIntRet "c_int result"
+  -- OSF-02: the futex wake.
+  | .futex3 | .futexWakeRaw =>
+    require (f.targetOs == "linux") "Linux-only os.linux"
+    require (args.size == 3) "argument count"
+    require (futexArgs (fn == .futex3)) "address/op/value"
+    require usizeRet "usize result"
+  | .ulockWake =>
+    require (f.targetOs == "macos") "macOS libc"
+    require (args.size == 3) "argument count"
+    require ulockArgs "UL/?*const anyopaque/u64"
     require cIntRet "c_int result"
 
 /-- Recognized model names still require the runtime signature the emitter applies.
@@ -3737,6 +4915,7 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
   let receiver (k : Nat) (name : String) := match argTy k with
     | some (.ptr "one" false c) => match f.types[c]? with
       | some (.struct n ..) => n == name
+      | some .ioGroup => name == "Io.Group"
       | _ => false
     | _ => false
   let unit := result == some .void
@@ -3755,15 +4934,20 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
   if let some model := stdModel? callee f.allocatorModel then
     -- A rejected row reports its own reason (`checkProgram`); a modelled one needs a review.
     if modelledStdFn callee f.allocatorModel && !model.qualifies f.dialect.version then
-      fail s!"{model.symbol} qualified Zig {", ".intercalate (model.zigVersions.toList.map toString)}; no reviewed std source for Zig {f.dialect.version}"
+      throw s!"{f.name}: model callee '{callee}' is not qualified for this Zig version: \
+        {model.symbol} qualified Zig {", ".intercalate (model.zigVersions.toList.map toString)}; \
+        no reviewed std source for Zig {f.dialect.version}"
   if let some fn := osFn? callee f.allocatorModel then
     checkOsCall f callee fn args ret index
   else if let some fn := allocFn? callee f.allocatorModel then
-    -- `ZigLean/Mem/Width.lean` parameterizes create/alloc/alignedAlloc/destroy/free.
+    -- `ZigLean/Mem/Width.lean` parameterizes create/alloc/alignedAlloc/destroy/free of the
+    -- hand-written std model, which is not extended (CLAUDE.md); the translated allocators run
+    -- at any width.
     if usizeBits != 64 && !(fn == .create || fn == .alloc || fn == .alignedAlloc ||
         fn == .destroy || fn == .free) then
       throw s!"{f.name}: model callee '{callee}' is outside the {usizeBits}-bit pointer model \
-        (only create, alloc, alignedAlloc, destroy and free are width-parameterized)"
+        (only create, alloc, alignedAlloc, destroy and free are width-parameterized in the std \
+        model; --allocator-model translated translates the allocator's own code)"
     count (if fn == .create then 1 else if fn == .remap || fn == .realloc then 3 else 2)
     require (argTy 0 == some .allocator) "allocator argument"
     if fn == .create || fn == .alloc || fn == .alignedAlloc || fn == .allocSentinel || fn == .dupe ||
@@ -3841,9 +5025,9 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
       checkFutex 1 2 (fn != .futexWake)
       if fn == .futexWake then require (isCode (argTy 2)) "wake-count argument"
       require (if fn == .futexWait then errorUnit else unit) "result"
-    | .threadFutexWait | .threadFutexWake =>
+    | .threadFutexWait =>
       count 2
-      checkFutex 0 1 (fn != .threadFutexWake)
+      checkFutex 0 1
       require (isCode (argTy 1) && unit) "u32/void"
     | .osLock | .osUnlock | .osTryLock =>
       count 1
@@ -3959,26 +5143,49 @@ def checkLoadBuffering (funcs : Array Func) : Except String Unit := do
         another location (load buffering) is outside the model, which has no promises; pass \
         --assume-no-lb to assume the compiled code shows no load buffering (premise ORD-02)"
 
-/-- Reject an allowlisted asm block whose CPU feature (`AsmAllowEntry.features`) the profile does
-not list: the encoding then runs as another instruction (`lzcnt` as `bsr`) or faults (#UD), so
-the entry's semantics does not hold on a CPU that matches the profile. A block that the device
-contract declares is that contract's. `--assume-asm-cpu-features` skips this check (premise
-ASM-09). -/
+/-- Reject an asm block with an instruction whose CPU feature (`Air2Lean/AsmFeatures.lean`) the
+profile does not list: the encoding then runs as another instruction (`lzcnt` as `bsr`) or
+faults (#UD), so no model of the instruction holds on a CPU that matches the profile. Every asm
+op is checked, whether the allowlist or a device contract accepts it: a contract states what an
+instruction does, not that the CPU has it. An instruction that is not in the table is rejected
+(fail closed). `admitted` are the features of `--assume-asm-cpu-features` (premise ASM-09): the
+running CPU has them although the profile does not list them. -/
 def checkAsmCpuFeatures (funcs : Array Func) (profile : BuildProfile)
-    (device : Option DeviceContract := none) : Except String Unit := do
+    (admitted : List String := []) : Except String Unit := do
   for f in funcs do
     for i in f.allInsts do
-      let .asm source _ clobbers outputs inputs := i.op | continue
-      let some entry := i.op.asmAllowEntry? f.dialect.arch | continue
-      if (device.bind (·.asm? source (asmConstraints outputs inputs) clobbers.toList)).isSome then continue
-      let missing := entry.features.filter (!profile.features.contains ·)
-      unless missing.isEmpty do
-        throw s!"{f.name}: inst {i.id}: asm {source.quote} needs the CPU feature(s) \
-          {missing} (Air2Lean/AsmAllowlist.lean), which the profile's CPU '{profile.cpu}' does \
-          not list (features {profile.features.toList}): on a CPU without them the encoding \
-          runs as another instruction or faults (#UD). Export for a CPU with the feature \
-          (-mcpu), or pass --assume-asm-cpu-features to assume that the running CPU has it \
-          (premise ASM-09)"
+      let .asm source .. := i.op | continue
+      let arch := asmTargetArch f.dialect.arch
+      let instrs ← (asmTemplateInstrs arch source).mapError fun e =>
+        s!"{f.name}: inst {i.id}: asm {source.quote}: {e}, so the CPU features it needs are \
+          unknown; only instructions of that table are translated (premise ASM-09)"
+      for (mnemonic, features) in instrs do
+        let missing := features.filter fun feature =>
+          !profile.features.contains feature && !admitted.contains feature
+        unless missing.isEmpty do
+          let names := ",".intercalate missing
+          throw s!"{f.name}: inst {i.id}: asm {source.quote}: instruction '{mnemonic}' needs \
+            the CPU feature(s) [{names}] (Air2Lean/AsmFeatures.lean), which the profile's CPU \
+            '{profile.cpu}' on target '{arch}' does not list (features \
+            {profile.features.toList}): on a CPU without them the encoding runs as another \
+            instruction or faults (#UD). Export for a CPU with the feature (-mcpu), or pass \
+            --assume-asm-cpu-features {names} to assume that the running CPU has it (premise \
+            ASM-09)"
+
+/-- The value of `--assume-asm-cpu-features`: a comma-separated, non-empty list of feature names
+of the table (`asmKnownFeatures`), sorted and without duplicates as the header records it. A
+name outside the table is rejected: it would admit nothing, and a misspelt one would hide that. -/
+def parseAsmCpuFeatures (value : String) : Except String (List String) := do
+  let names := value.splitOn ","
+  if value.isEmpty || value.startsWith "-" || names.any (·.isEmpty) then
+    throw s!"--assume-asm-cpu-features needs a comma-separated list of CPU features (one of \
+      {asmKnownFeatures}), got '{value}'"
+  for name in names do
+    unless asmKnownFeatures.contains name do
+      throw s!"--assume-asm-cpu-features: '{name}' is not a CPU feature of the asm feature \
+        table (Air2Lean/AsmFeatures.lean: {asmKnownFeatures})"
+  let sorted := names.toArray.qsort fun a b => decide (a < b)
+  pure sorted.toList.eraseDups
 
 /-- Explicit environment policy for translated thread assignment. The default retains
 existing proofs under an availability assumption; fallible includes API failure. -/
@@ -4149,26 +5356,54 @@ def externUnbound (caller : String) (e : ExternDecl) (why : String) : String :=
   s!"{caller}: CALLEE_EXTERN_UNBOUND: extern function '{e.name}'\
     {(e.library.map (s!" (library '{·}')")).getD ""} {why} (docs/air-json.md §Extern calls)"
 
+/-- The first position at which the extern declaration `e` of `f` and the signature of its
+definition differ (`compatibleType`: exact modeled type and layout, no casts), if any. -/
+def externSignatureMismatch (f : Func) (e : ExternDecl) (definition : Func) : Option String :=
+  if e.params.size != definition.params.size then some "parameter count"
+  else if !compatibleType f definition e.ret definition.ret then some "result type"
+  else (e.params.zip definition.params).zipIdx.findSome? fun ((x, y), k) =>
+    if compatibleType f definition x y then none else some s!"parameter {k} type"
+
 /-- Bind each extern call (`externCallee`, `docs/air-json.md` §Extern calls) at its linker
 symbol, never at a Zig declaration name:
 (a) to a registry model whose `symbol` is the extern callee and whose `extern.library` is the
     declared library, if the program does not define the symbol; the call stays an extern
     callee, which the model implements;
-(b) else to the one `export fn` of the program that defines the symbol, with the declared
-    calling convention; the call becomes a direct call of that function, whose signature
-    `checkProgram` then checks like any direct call's.
+(b) else to the one function of the program that defines the symbol, with the declared
+    calling convention; the call becomes a direct call of that function, which `checkProgram`
+    then checks like any direct call. A signature that differs from the declared one
+    (`externSignatureMismatch`) binds only through the C-ABI conversion of each differing
+    value (`externAbiCall`, recorded in `Func.abiCalls`), and only for a direct call: a
+    function pointer to the symbol would pass the values unconverted, and so would a direct
+    call of the definition by its own name or through another declaration in the same function.
+The definitions of a symbol are the `export` of each function's own file (an `export fn`) and
+the records of the compilation's export table (`table`, `docs/air-json.md` §Export table: the
+`@export` symbols too, and those of functions without AIR in the set). (b) needs exactly one,
+a function with AIR in the set; a weak one binds only with `assumeWeak`
+(`--assume-weak-exports`, premise EXT-07: the image links no other definition of the symbol).
 A variadic extern is outside the subset. The result is the rewritten functions and one
 rejection per (caller, symbol) that neither binds; callers that need all-or-nothing use
 `resolveExterns`. -/
-def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #[]) :
+def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #[])
+    (table : Array ExportRecord := #[]) (assumeWeak : Bool := false) :
     Except String (Array Func × Array (String × String)) := do
   -- Every definition of each symbol; more than one is ambiguous only for a call that needs it.
-  let mut exports : Std.HashMap String (Array Func) := {}
+  -- A table record that repeats a function's own `export` is that definition, not a second one.
+  let mut exports : Std.HashMap String (Array ExportRecord) := {}
+  let mut defined : Std.HashMap String Func := {}
   for f in funcs do
     if (externSymbol? f.name).isSome then
       throw s!"{f.name}: a function name cannot have the extern callee form 'extern:<symbol>'"
+    defined := defined.insert f.name f
     if let some e := f.exportDecl then
-      exports := exports.insert e.name ((exports.getD e.name #[]).push f)
+      exports := exports.insert e.name ((exports.getD e.name #[]).push
+        { name := e.name, weak := false, function := some (f.name, e.cc) })
+  for r in table do
+    let known := exports.getD r.name #[]
+    unless r.function.isSome && known.contains r do exports := exports.insert r.name (known.push r)
+  let definedBy (r : ExportRecord) : String := match r.function with
+    | some (name, _) => s!"'{name}'"
+    | none => "a symbol that is not a function of the compilation"
   let mut unbound : Array (String × String) := #[]
   let mut out : Array Func := #[]
   for f in funcs do
@@ -4185,8 +5420,11 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
     -- Each extern callee once: its direct calls (each checked against the declaration), then
     -- the addresses taken (`codeRefs`), which have a declaration only if a call has one.
     let mut callees : Array (String × String × Option String) := #[]
+    -- Every direct callee name (`.func`), for the C-ABI conversion's check below.
+    let mut directNames : Std.HashSet String := {}
     for i in f.allInsts do
       let .call (.func callee ..) args := i.op | continue
+      directNames := directNames.insert callee
       let some symbol := externSymbol? callee | continue
       let some e := f.externs.find? (·.name == symbol)
         | throw s!"{f.name}: inst {i.id}: extern callee '{symbol}' has no 'externs' entry"
@@ -4198,6 +5436,8 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
       unless callees.any (·.1 == callee) do
         callees := callees.push (callee, symbol, some "(its address is taken) ")
     let mut renames : Std.HashMap String String := {}
+    -- The bindings through a C-ABI conversion: (extern callee, declaration, conversions).
+    let mut converted : Array (String × ExternDecl × AbiCall) := #[]
     for (callee, symbol, note) in callees do
       -- The AIR global of an address records no library or convention: only a declared
       -- `externs` entry fixes them.
@@ -4206,17 +5446,17 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
         { name := symbol, library := none, cc := "", params := #[], ret := 0, varargs := false }
       let reject (why : String) := unbound.push (f.name, externUnbound f.name e (note.getD "" ++ why))
       let definitions := exports.getD symbol #[]
-      let names := ", ".intercalate (definitions.map (·.name)).toList
+      let names := ", ".intercalate (definitions.map definedBy).toList
       if e.varargs then
         unbound := reject "is variadic, which is outside the subset"
       else if definitions.size > 1 then
-        unbound := reject s!"is defined by several functions ({names}) (CALLEE_AMBIGUOUS)"
+        unbound := reject s!"has several definitions ({names}) (CALLEE_AMBIGUOUS)"
       else if (anyStdModel? callee).any (match ·.kind with | .os _ => true | _ => false) then
         -- (c) a libc OS primitive with a built-in model (`OsFn`, e.g. `extern:sched_yield`):
         -- the call stays an extern callee, which the model implements. It must be libc's
         -- symbol, called directly, and not defined by the program.
         if let some target := definitions[0]? then
-          unbound := reject s!"is both defined by '{target.name}' and a built-in OS primitive (CALLEE_AMBIGUOUS)"
+          unbound := reject s!"is both defined by {definedBy target} and a built-in OS primitive (CALLEE_AMBIGUOUS)"
         else if note.isSome then
           unbound := reject "is a built-in OS primitive, whose address is outside the model"
         else unless e.library == some "c" do
@@ -4226,20 +5466,66 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
           | throw s!"{f.name}: model '{m.symbol}' has no extern binding"
         -- The linker would resolve the symbol to the program's own definition, not the model's.
         if let some target := definitions[0]? then
-          unbound := reject s!"is both defined by '{target.name}' and bound to registry model '{callee}' (CALLEE_AMBIGUOUS)"
+          unbound := reject s!"is both defined by {definedBy target} and bound to registry model '{callee}' (CALLEE_AMBIGUOUS)"
         else unless declared.isNone || binding.library == e.library do
           unbound := reject s!"is declared with another library than its registry model's ({binding.library.getD "none"})"
       else if let some target := definitions[0]? then
-        let cc := (target.exportDecl.map (·.cc)).getD ""
-        if declared.isNone || cc == e.cc then renames := renames.insert callee target.name
-        else unbound := reject (s!"is declared with calling convention '{e.cc}', but its \
-          definition '{target.name}' has '{cc}'")
+        match target.function with
+        | none =>
+          unbound := reject "is defined by the compilation, but not as a function (an exported \
+            variable, or an `@export` of an extern declaration)"
+        | some (name, cc) =>
+          let some definition := defined[name]?
+            | unbound := reject s!"is defined by '{name}', which has no AIR in the set (export it \
+                with the program)"
+              continue
+          if target.weak && !assumeWeak then
+            unbound := reject s!"has only the weak definition '{name}' (`@export` with `.linkage = \
+              .weak`), which another definition in the linked image would replace; \
+              --assume-weak-exports states that the image links none (premise EXT-07)"
+          else if declared.isSome && cc != e.cc then
+            unbound := reject (s!"is declared with calling convention '{e.cc}', but its \
+              definition '{name}' has '{cc}'")
+          else if let some position := declared.bind (externSignatureMismatch f · definition) then
+            -- A declaration that agrees with the definition only at the C ABI (translate-c's
+            -- `[*c]const u8` for Zig libc's `[*:0]const c_char`) binds through the C-ABI
+            -- conversion of each differing value, at a direct call only.
+            if note.isSome || codeRefs.any (·.1 == callee) then
+              unbound := reject s!"differs from its definition '{name}' in its {position}, and \
+                its address is taken: a call through the pointer converts no value \
+                (docs/c-frontend.md §libc boundary)"
+            else if modelledStdFn name f.allocatorModel then
+              -- A modelled callee is lowered to its model (`FCtx.lowerCall`), which takes the
+              -- values as they are: the conversion would not be applied.
+              unbound := reject s!"differs from its definition '{name}' in its {position}, \
+                which is a modelled std function: its model takes no converted value"
+            else match externAbiCall f e definition with
+              | .error why =>
+                unbound := reject s!"differs from its definition '{name}' in its {why} \
+                  (docs/c-frontend.md §libc boundary)"
+              | .ok call =>
+                renames := renames.insert callee name
+                converted := converted.push (callee, e, call)
+          else renames := renames.insert callee name
       else
-        unbound := reject s!"has no definition in the program (an `export fn {symbol}` in the AIR set) and no \
-          registry model '{callee}' (--model-registry, docs/external-models.md)"
+        unbound := reject s!"has no definition in the program (an `export fn {symbol}` in the AIR set, or an \
+          `@export` record of the export table) and no registry model '{callee}' \
+          (--model-registry, docs/external-models.md)"
+    -- After renaming, a call of a converted definition must be one of the converted
+    -- declaration's: not a direct call of the definition by its own name, and not a call
+    -- through another declaration bound to it.
+    let mut abiCalls : Array AbiCall := #[]
+    for (callee, e, call) in converted do
+      let shared := renames.fold (init := false) fun acc c n => acc || (c != callee && n == call.callee)
+      if directNames.contains call.callee || shared then
+        renames := renames.erase callee
+        unbound := unbound.push (f.name, externUnbound f.name e s!"is bound through a C-ABI \
+          conversion to '{call.callee}', which this function also calls without it \
+          (CALLEE_AMBIGUOUS)")
+      else abiCalls := abiCalls.push call
     let rename (n : String) := renames.getD n n
     out := out.push (if renames.isEmpty then f
-      else { f with body := f.body.map (renameCallees rename),
+      else { f with abiCalls := f.abiCalls ++ abiCalls, body := f.body.map (renameCallees rename),
                     globals := f.globals.map fun g => match g.init with
                       | some (.func callee noreturn spawnFn) =>
                         { g with name := g.name.map rename,
@@ -4248,9 +5534,10 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
   return (out, unbound)
 
 /-- `resolveExternsCollect`, rejecting the program at the first unbound extern call. -/
-def resolveExterns (funcs : Array Func) (models : Array ModelBinding := #[]) :
+def resolveExterns (funcs : Array Func) (models : Array ModelBinding := #[])
+    (table : Array ExportRecord := #[]) (assumeWeak : Bool := false) :
     Except String (Array Func) := do
-  let (resolved, unbound) ← resolveExternsCollect funcs models
+  let (resolved, unbound) ← resolveExternsCollect funcs models table assumeWeak
   if let some (_, message) := unbound[0]? then throw message
   return resolved
 
@@ -4363,7 +5650,8 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
           issues := issues.push (issue .modelSignature message)
         if !modelledStdFn callee f.allocatorModel then
           if let some (targetIndex, target) := lookupFunction callee then
-            match checkCallSignatureCached f target fileIndex targetIndex i args index signatures with
+            match checkCallSignatureCached f target fileIndex targetIndex i args index signatures
+                (direct := true) with
             | .ok cache => signatures := cache
             | .error message => issues := issues.push (issue .callSignature message)
         if let some kind := threadFn? callee then
@@ -4500,6 +5788,14 @@ private partial def collectInstChecks (file : String) (f : Func) (cx : CheckCtx)
     let paddedCheck := cx.checkPaddedAtomic line i.op
     log := log.record { (checkDiagnostic file f .paddedAtomic anchor) with
       category := .unsupportedSemantics } paddedCheck
+    -- So has a 16-byte `cmpxchg` through aarch64's outline-atomics helper.
+    let outlineCheck := cx.checkOutlineAtomic line i.op
+    log := log.record { (checkDiagnostic file f .outlineAtomic anchor) with
+      category := .unsupportedSemantics } outlineCheck
+    -- And a 16-byte `seq_cst` load whose aarch64 lowering is not RCsc.
+    let scCheck := cx.checkSeqCstLowering line i.op
+    log := log.record { (checkDiagnostic file f .seqCstLowering anchor) with
+      category := .unsupportedSemantics } scCheck
     match i.op with
     | .block b | .loop b =>
       let result := collectInstChecks file f cx b line log
@@ -4514,8 +5810,10 @@ private partial def collectInstChecks (file : String) (f : Func) (cx : CheckCtx)
     | .line n => line := n
     | _ =>
       if typeCheck.toOption.isSome && volatileCheck.toOption.isSome &&
-          packedCheck.toOption.isSome && paddedCheck.toOption.isSome then
-        let opCheck := do cx.checkSentinelSlice line i; checkOp cx line i.ty i.op
+          packedCheck.toOption.isSome && paddedCheck.toOption.isSome &&
+          outlineCheck.toOption.isSome && scCheck.toOption.isSome then
+        let opCheck := do
+          cx.checkSentinelSlice line i; cx.checkExactDivisionCall line i; checkOp cx line i.ty i.op
         log := log.record (checkDiagnostic file f .instructionFailure anchor) opCheck
         -- L13: inline asm that passes A01's operand checks but is off the reviewed allowlist and
         -- not a declared device event has its own stable code.
@@ -4556,8 +5854,10 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
       log := log.record (checkDiagnostic file f .memoryFailure { idSpace := .canonical, typeId := some id })
         (checkMemTy f.name f.types f.layouts 0 id f.errorSetBits)
   let insts := index.insts
+  log := log.record { (checkDiagnostic file f .nanSentinel) with
+    category := .unsupportedSemantics } (checkNanSentinel f insts)
   log := log.record { (checkDiagnostic file f .instructionFailure) with
-    category := .unsupportedSemantics } (checkForLenFact f insts)
+    category := .unsupportedSemantics } (checkUncheckedIbFacts f insts)
   let errorGlobals := f.globals.any (fun g => hasErrorStorage f.types g.ty)
   let escaping := escapingAllocs f
   let localRoots := placeRoots insts
@@ -4611,6 +5911,7 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
     localPaths := localPlacePaths f.types f.layouts insts
     device
     sentinelChecked := sentinelCheckedSlices insts
+    exactDivisionChecks := exactDivisionChecks insts
     allocatorModel := f.allocatorModel
     errorTable := f.errorTable }
   return { index, structureValid := true, log := (collectInstChecks file f cx f.body 0 log).2 }
@@ -4655,7 +5956,7 @@ def collectCallChecksIndexed (file : String) (f : Func) (index : OperandTypes) (
         (checkModelSignature f callee args i.ty index)
       if !modelledStdFn callee f.allocatorModel then
         if let some target := snapshot.unique callee then
-          log := log.record diagnostic (checkCallSignature f target i args index)
+          log := log.record diagnostic (checkCallSignature f target i args index (direct := true))
       if let some kind := threadFn? callee then
         if let some k := kind.spawnArgs? then
           if let some target := worker.bind snapshot.unique then

@@ -45,11 +45,26 @@ ESCAPES = Path("assurance/kernel-escapes.json")
 GATES = {
     "tests/roadmap/bitops/GeneratedBitset.lean": "tests/roadmap/bitops/check.sh",
     "tests/roadmap/dispatch/CountdownProof.lean": "tests/roadmap/dispatch/check.sh",
+    "tests/roadmap/emit-large/Agree.lean": "tests/roadmap/emit-large/check.sh",
+    "tests/roadmap/emit-large/BigEnum.lean": "tests/roadmap/emit-large/check.sh",
+    "tests/roadmap/emit-large/TallySpec.lean": "tests/roadmap/emit-large/check.sh",
     "tests/roadmap/global-payload-pointers/GeneratedProofs.lean":
         "tests/roadmap/global-payload-pointers/check-generated.sh",
     "tests/roadmap/indirect-calls/Bridge.lean": "tests/roadmap/indirect-calls/check.sh",
     "tests/roadmap/dispatch-templates/TokenizerProof.lean": "tests/roadmap/dispatch-templates/check.sh",
     "tests/roadmap/env-boundaries/StdIo.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/env-boundaries/ReadClose/EnvStd16.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/env-boundaries/Writer/EnvWriter16.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/env-boundaries/Writer/EnvWriter17.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/vector-layouts/StridedChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
+    "tests/roadmap/vector-layouts/StridedLanesChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
+    "tests/roadmap/vector-layouts/StridedRuntimeChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
+    "tests/roadmap/vector-layouts/StridedAvxSandybridgeChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
+    "tests/roadmap/vector-layouts/StridedAvxSandybridge0141Checks.lean": "tests/roadmap/vector-layouts/strided.sh",
+    "tests/roadmap/vector-layouts/StridedAvxV3Checks.lean": "tests/roadmap/vector-layouts/strided.sh",
+    "tests/roadmap/vector-layouts/StridedAvxV4Checks.lean": "tests/roadmap/vector-layouts/strided.sh",
+    "tests/roadmap/vector-layouts/CChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
 }
 PLACEHOLDER = re.compile(r"\b(sorry|admit|native_decide)\b")
 # Never acceptable: the elaborator would write declarations the kernel did not check.
@@ -92,7 +107,7 @@ def universe(root: Path = ROOT) -> tuple[list[str], list[Unit]]:
     """Shipped Lake modules and every indexed file outside them, with its module root."""
     premises = premises_module()
     config = premises.load_config(root / premises.CONFIG)
-    repo = premises.load_repository(root, config)
+    repo = premises.source_inventory(root, config)
     if repo.errors:
         raise ValueError("; ".join(repo.errors))
     shipped = shipped_modules(root)
@@ -240,10 +255,18 @@ def with_lean_path(paths) -> dict:
     return {**os.environ, "LEAN_PATH": os.pathsep.join(str(p) for p in paths)}
 
 
+def native_code(lake_imports) -> list[str]:
+    """Lake's native code for a universe module whose import closure has the Lake modules
+    `lake_imports` (scripts/lean-deps.py `native_code`): with it the module runs the same native
+    `fsym` as its Lake build, so a heartbeat budget that build meets is met here too. The
+    elaborated terms, so the oleans the audit checks, are the same."""
+    return assumptions.lean_deps().native_code(lake_imports)
+
+
 def compile_unit(file: str, root: str, olean: Path, lean_path, log: Path, *,
-                 resolved_path: str | None = None) -> str | None:
+                 resolved_path: str | None = None, native: list[str] = ()) -> str | None:
     olean.parent.mkdir(parents=True, exist_ok=True)
-    arguments = ['-R', root, '-o', str(olean), file]
+    arguments = [*native, '-R', root, '-o', str(olean), file]
     result = (run(assumptions.lean_command(arguments, resolved_path)) if resolved_path is not None else
               run(["lake", "env", "lean", *arguments], with_lean_path(lean_path)))
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -333,6 +356,16 @@ def closure(units, by_file: dict[str, Unit]) -> list[Unit]:
             seen[current.file] = current
             pending.extend(by_file[d] for d in current.deps)
     return list(seen.values())
+
+
+def closure_lake(u: Unit, by_file: dict[str, Unit]) -> list[str]:
+    """The Lake modules that `u` and the local modules it imports import."""
+    return sorted({m for c in closure([u], by_file) for m in c.lake})
+
+
+def native_record(options: list[str]) -> list:
+    """Each native-code option with the identity of the library it loads."""
+    return [[option, input_identity(Path(option.split('=', 1)[1]))] for option in options]
 
 
 def input_identity(path: Path) -> dict:
@@ -482,6 +515,8 @@ def prepare_compilation(selected: list[Unit], by_file: dict[str, Unit], output: 
             olean.parent.mkdir(parents=True, exist_ok=True)
         records[unit.module].update(source=original, compiler_source=compiler_source,
                                     compiler_root=source_root, output_path=str(olean.absolute()))
+        if fixture_modules is None:  # A fixture package's Lake build loads its own native code.
+            records[unit.module]['native'] = native_record(native_code(closure_lake(unit, by_file)))
     private_roots = {path.resolve() for path in libraries}
     base = (paths if fixture_modules is not None else
             [path for path in paths if path.resolve() not in private_roots])
@@ -569,6 +604,10 @@ def verify_compiler_inputs(context: dict) -> None:
                 raise ValueError(f'assurance report is stale: {module} {kind} changed')
         if unit['source']['sha256'] != unit['compiler_source']['sha256']:
             raise ValueError(f'compiler-owned Unit staged source differs: {module}')
+        if 'fixture_package' not in context and (
+                not isinstance(unit.get('native'), list)
+                or native_record([option for option, _ in unit['native']]) != unit['native']):
+            raise ValueError(f'compiler-owned Unit native code changed: {module}')
     toolchain = Path(assumptions.lake_env('LEAN_SYSROOT')).resolve()
     if (str(toolchain) != context['lean_sysroot'] or
             assumptions.toolchain_runtime_sha256(toolchain) != context['toolchain_runtime_sha256']):
@@ -748,12 +787,14 @@ def compile_all(local: list[Unit], by_file, output: Path, *, compiled_units: dic
             libs = []  # The SAME explicit ordered path is already frozen in this context.
             record = compiled_units['units'][u.module]
             source, root = record['compiler_source']['path'], record['compiler_root']
+            native = [option for option, _ in record['native']]
         else:
             libs = sorted({lib_of(output, c.root) for c in closure([u], by_file)})
             source, root = staged(output, u)
+            native = native_code(closure_lake(u, by_file))
         error = compile_unit(source, root, olean, libs, output / "logs" / (u.file.replace("/", "__") + ".log"),
-                             **({'resolved_path': compiled_units['lean_path']}
-                                if compiled_units is not None else {}))
+                             native=native, **({'resolved_path': compiled_units['lean_path']}
+                                               if compiled_units is not None else {}))
         if error is None and compiled_units is not None:
             record['outputs'] = compiled_output(olean)
         return error
@@ -867,12 +908,15 @@ def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: 
     The gates of one script run re-audit the same Lake-built library: `replay_cache` (a file in the
     run's own temporary directory, so nothing outlives the run) shares their replays, keyed as
     `assumptions.kernel_replay` keys it (byte-identical Lake-built oleans, same leanchecker)."""
-    if not any((ROOT / f).read_bytes() == source.read_bytes() for f in GATES if Path(f).name == source.name):
+    copied = [f for f in GATES if Path(f).name == source.name and (ROOT / f).read_bytes() == source.read_bytes()]
+    if not copied:
         raise ValueError(f"{source} is not a copy of a gate-audited file {sorted(GATES)}")
+    _, units = universe()
+    by_file = {u.file: u for u in units}
     lib = output / "lib"
     module = module_of(str(source), str(root))
     error = compile_unit(str(source), str(root), lib / (module.replace(".", "/") + ".olean"), [lib, lean_path],
-                         output / "compile.log")
+                         output / "compile.log", native=native_code(closure_lake(by_file[copied[0]], by_file)))
     if error:
         return {"schema_version": 1, "status": "fail", "errors": [error]}
     result = audit_modules([module], [lib, lean_path], output / "assurance.json", replay_cache)

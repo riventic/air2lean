@@ -924,7 +924,7 @@ theorem record_rest_of {m : Mem} {k : AccessKind} (hc : m.current < m.clocks.siz
     (hlive : ∀ l, W.In l → m.heap l ≠ none) :
     RestStep W.In m (m.recordAt W.b W.o nb k) := by
   refine RestStep.of_blocks (FStepIn.recordAt_of (hF := fun _ => none)
-    hc (fun _ _ _ => rfl) hb hk) rfl ⟨rfl, rfl, rfl⟩ hlive (fun _ _ _ => rfl) id ?_
+    hc (fun _ _ _ => rfl) hb hk) rfl ⟨rfl, rfl, rfl, rfl⟩ hlive (fun _ _ _ => rfl) id ?_
   intro e he
   simp only [Mem.recordAt, Array.mem_push] at he
   rcases he with he | rfl
@@ -966,7 +966,7 @@ theorem prepare_rest {m m₁ : Mem} {li : Nat} {k : AccessKind} (hw : W.Ok m A)
     have hs := FStepIn.locIdx (m := mr) (hF := fun _ => none) (hR := Heap.empty) W.sz_pos
       (fun _ _ _ => rfl) (by obtain ⟨blk, hb, _, hsz, _⟩ := hw.blk; exact ⟨blk, hb, hsz⟩) h
     obtain ⟨rfl, rfl⟩ := locIdx_new hf (noOverlap_of_only hf hw.only) h
-    refine hr.trans (RestStep.of_blocks hs rfl ⟨rfl, rfl, rfl⟩
+    refine hr.trans (RestStep.of_blocks hs rfl ⟨rfl, rfl, rfl, rfl⟩
       (fun l hl => hw.cellIn hl) (fun b x hx => ?_) (fun hwf => ?_)
       (fun _ he => .inl he))
     · simp only [shapes, Array.toList_push, List.map_append, List.map_cons, List.map_nil,
@@ -1086,33 +1086,42 @@ theorem Ok.record_sole_native {m : Mem} {t : ThreadId} {b o len : Nat} {k : Acce
     · exact .inl he
     · right; cases k <;> simp_all [plainHit, AccessKind.isWrite]
 
-/-- A fork preserves every word's validity and history. The new thread's clock inherits its
-parent's bound, so the premise `hA` asks: if the new thread is in the live set, so is its parent
-(trivial for the default live set); no thread-preservation summary is required. -/
-theorem Ok.fork_native {m m' : Mem} {t c : ThreadId} {gt : Bool}
+/-- **A spawn keeps a word's validity at a live set that takes the new thread in**
+(`Ok.fork_native` with a new live set `A'`): each old thread of `A'` was in `A`, and with the new
+thread in `A'` its parent was in `A` (the new thread's clock is above its parent's). -/
+theorem Ok.forkLive {A' : ThreadId → Prop} {m m' : Mem} {t c : ThreadId} {gt : Bool}
     (hw : W.Ok m A) (ht : t < m.threads.size) (hcs : m.clocks.size = m.threads.size)
     (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m')))
-    (hA : A m.threads.size → A t := by exact fun _ => trivial) :
-    W.Ok m' A ∧ W.hist m' = W.hist m := by
+    (hA : ∀ u, u < m.threads.size → A' u → A u) (hAt : A' m.threads.size → A t) :
+    W.Ok m' A' ∧ W.hist m' = W.hist m := by
+  obtain ⟨hclk, hnew⟩ := fork_mem_clocks ht hcs hf
   rw [Proto.forkWith_run] at hf
   simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hf
-  obtain ⟨rfl, rfl⟩ := hf
-  obtain ⟨hcl, hcn, _⟩ := Conc.fork_clocks (cs := m.clocks) (t := t)
-    (by rw [hcs]; exact ht)
+  obtain ⟨-, rfl⟩ := hf
   refine ⟨⟨hw.blk, hw.only, hw.loc, ?_, hw.val, hw.plain⟩, hist_congr rfl rfl⟩
   intro e he hh
   rcases hw.wfp e he hh with ⟨ha, u, hu, hle⟩ | hall
   · exact .inl ⟨ha, u, by simpa only [Array.size_push] using Nat.lt_succ_of_lt hu,
-      VClock.le_trans hle (hcl u (by rw [hcs]; exact hu))⟩
+      VClock.le_trans hle (hclk u)⟩
   · refine .inr ?_
     intro u hu hu₁
     simp only [Array.size_push] at hu
     by_cases hu' : u < m.threads.size
-    · exact VClock.le_trans (hall u hu' hu₁) (hcl u (by rw [hcs]; exact hu'))
+    · exact VClock.le_trans (hall u hu' (hA u hu' hu₁)) (hclk u)
     · have heq : u = m.threads.size := by omega
       subst u
-      rw [← hcs]
-      exact VClock.le_trans (hall t ht (hA hu₁)) hcn
+      exact VClock.le_trans (hall t ht (hAt hu₁)) hnew
+
+/-- A fork preserves every word's validity and history. The new thread's clock inherits its
+parent's bound, so the premise `hA` asks: if the new thread is in the live set, so is its parent
+(trivial for the default live set); no thread-preservation summary is required
+(`Ok.forkLive` at the same live set). -/
+theorem Ok.fork_native {m m' : Mem} {t c : ThreadId} {gt : Bool}
+    (hw : W.Ok m A) (ht : t < m.threads.size) (hcs : m.clocks.size = m.threads.size)
+    (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m')))
+    (hA : A m.threads.size → A t := by exact fun _ => trivial) :
+    W.Ok m' A ∧ W.hist m' = W.hist m :=
+  hw.forkLive ht hcs hf (fun _ _ h => h) hA
 
 /-- A lock step preserves the validity and exact history of any apart word. The
 proof uses its native array effect and frame facts, without a preservation packet. -/
@@ -1338,12 +1347,14 @@ theorem Ok.load_noErr_native {m : Mem} {c : Nat} {ord : AtomicOrder} (hw : W.Ok 
   simp only [Bool.false_eq_true, ↓reduceIte] at ha' hl
   rw [ha] at ha'; cases ha'
   obtain ⟨h0, _, hval⟩ := hw.opts_native ht hcs rfl hl
-  have hne := readOpts_ne (li := li) h0
-  have hcnt : loadCount n ord nb W.ptr m = (readOpts m₁ li false).size := by
+  have hne := scReads_readOpts_ne (sc := ord.isSc) (rmw := false) (li := li) h0
+  have hcnt : loadCount n ord nb W.ptr m =
+      (scReads ord.isSc (m₁.atomics[li]!) (readOpts m₁ li false)).size := by
     unfold loadCount; rw [optCount_eq hp]
-  have hc : c < (readOpts m₁ li false).size := by rw [hcnt] at hcr; omega
+  have hc : c < (scReads ord.isSc (m₁.atomics[li]!) (readOpts m₁ li false)).size := by
+    rw [hcnt] at hcr; omega
   exact ⟨_, Array.getElem?_eq_getElem hc,
-    hval _ (readOpts_lt (Array.getElem?_eq_getElem hc))⟩
+    hval _ (readOpts_lt (scReads_getElem? (Array.getElem?_eq_getElem hc)))⟩
 
 /-- All admitted RMW selectors and signed operations are error-free natively. -/
 theorem Ok.rmw_noErr_native {m : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
@@ -1360,10 +1371,10 @@ theorem Ok.rmw_noErr_native {m : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
   obtain ⟨h0, hchain, hval⟩ := hw.opts_native ht hcs rfl hl
   have hro := readOpts_chain h0 hchain
   have hcnt : rmwCount n ord nb W.ptr m = 1 := by
-    unfold rmwCount; rw [optCount_eq hp, hro]; rfl
+    unfold rmwCount; rw [optCount_eq hp, hro, scReads_newest h0]; rfl
   have hc0 : c = 0 := by rw [hcnt] at hcr; omega
   subst hc0
-  exact ⟨(m₁.atomics[li]!).msgs.size - 1, by rw [hro]; rfl, hval _ (by omega)⟩
+  exact ⟨(m₁.atomics[li]!).msgs.size - 1, by rw [hro, scReads_newest h0]; rfl, hval _ (by omega)⟩
 
 /-- All admitted strong-CAS selectors are error-free, including the write marking step. -/
 theorem Ok.cas_noErr_native {m : Mem} {c : Nat} {succ fail : AtomicOrder}
@@ -1506,7 +1517,7 @@ theorem rmwM_rest {m : Mem} {li pos : Nat} {l : ALoc} {blk : Block}
   let M := rmwM m li pos ord rd new
   have h2 : m₂.atomics = m.atomics ∧ m₂.blocks = m.blocks ∧
       m₂.footprint = m.footprint ∧ m.Aux m₂ := by
-    simp only [m₂]; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    simp only [m₂]; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨ha₂, hb₂, hf₂, hx₂⟩ := h2
   have hMe : M = observeM {m₂ with
       atomics := m₂.atomics.set! li {l with msgs := l.msgs.push msg}, nextMsg := m₂.nextMsg + 1,
@@ -1518,7 +1529,7 @@ theorem rmwM_rest {m : Mem} {li pos : Nat} {l : ALoc} {blk : Block}
   have hMb : M.blocks = (m.write W.b blk W.o msg.bytes).blocks := by
     rw [hMe]; simp only [observeM, Mem.write, hb₂, hlb, hlo']
   have hMf : M.footprint = m.footprint := by rw [hMe]; exact hf₂
-  have hMx : m.Aux M := by rw [hMe]; exact hx₂.trans ⟨rfl, rfl, rfl⟩
+  have hMx : m.Aux M := by rw [hMe]; exact hx₂.trans ⟨rfl, rfl, rfl, rfl⟩
   have hsh : shapes M = shapes m := by
     rw [← keys_toList, keys_set (l' := {l with msgs := l.msgs.push msg}) hl.2 rfl hMa, keys_toList]
   exact write_rest (rmwM_fstep hl hlen hpos hc hrec ⟨blk, hb⟩

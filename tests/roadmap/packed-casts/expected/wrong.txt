@@ -1,0 +1,100 @@
+# Results of wrong models (check.sh, wrong_models_rejected): each line, put in place of the
+# model's line of that name, must fail the comparison with the native output and with the
+# retained observation. They are what other readings of the casts would give.
+#
+# A sentinel array up to Zig 0.16 with the sentinel left out of the bits (what Zig 0.17.1's
+# LLVM lowering does, docs/upstream/bitcast-sentinel-array.md):
+sentToInt: 0x30211
+wideToInt: 0x300020077
+nestedToInt: 0x6050400030211
+sentItem3: 0x0
+roundTrip: 0xbbccdd
+# ... or with the result's sentinel forced to the type's (Zig 0.17.1's comptime evaluation):
+intToSentAt3: 0x0
+# An array of `void` with bits:
+voidsToInt: 0x1
+intToVoids: 0x0
+# The ≤0.16 memory reading of a float array and of a packed union, bytes swapped:
+floatsToInt: 0x3f800000c0000000
+bytesToU: 0x3412
+# Optional items (0.14.1, 0.15.2) with the flag byte before the payload:
+opt_u8sToInt: 0x34011201
+opt_arraysToInt: 0x605040103020101
+# ... with the flag in the item's last byte (after the padding), not at the payload's size:
+opt_intToU16s: 0x10000
+opt_intToU24s: 0x1000000
+opt_intToPacked: 0xffff
+# ... `?u0` with no flag byte (the payload's zero bits only), `??u8` with one shared flag:
+opt_zerosToInt: 0x0
+opt_nestedToInt: 0x1220111
+# `==` of packed values as Lean structural equality (L08, before docs/architecture-audit/
+# 2026-12-08-packed-eq-nan.md): an operation's NaN equals the model's canonical NaN, a packed
+# union's padding bits are compared; or as field-wise float equality (+0 == -0):
+eqNan: 0x1
+neNan: 0x0
+u_switchNan: 0x1
+u_eqPadding: 0x0
+eqZeros: 0x1
+# Tuple items (0.14.1, 0.15.2) without the exporter's offsets: fields packed without padding,
+# reordered by alignment as an `auto` struct may be, an inner tuple's fields reversed, an
+# optional tuple's flag before its payload:
+tup_intToPair11: 0x44
+tup_intToWide1: 0x0
+tup_intToNested: 0x5
+tup_intToOptPair: 0xffff
+# ... a padded integer field taken as its bits' bytes only (the `u8` after a `u24` in the
+# `u24`'s padding byte), the `u8` first and the `i12` at offset 2:
+tup_intToTri11: 0x0
+tup_intToOdd10: 0x5d
+# A packed-union constant (0.16+, L08) read without its sign: a negative backing literal
+# (`@as(i12, -5)`, `@fromBackingInt(-5)`) or field value taken as its magnitude:
+c_eqSigned: 0x0
+c_passConst: 0x1234
+# A zero-bit field (L08) with a bit of its own:
+z_zeroField: 0x23
+z_zeroFirst: 0x4e
+# Error items (0.14.1, 0.15.2) read with other layouts: the items in reverse order, an error
+# union's code before its payload, `?E`'s code 0 an error rather than null, an error union's
+# payload read whatever its code, `?(E!u8)`'s flag in the item's last byte:
+err_intToErrors: 0x12
+err_errorUnionsToInt: 0x5678000012340000
+err_intToOptErrors: 0x20
+err_intToErrorUnionsErr: 0xbeef
+err_intToOptErrorUnions: 0x300
+# Tuple fields of items (0.14.1, 0.15.2) read with other layouts: the items in reverse order, an
+# optional field's flag before its payload, an error union field's payload at its code's offset,
+# an optional tuple's flag ignored (always null), an error union's code read from its payload
+# tuple, a tagged union field's neighbour read from the union's padding byte:
+tf_intToErrFields: 0x2212
+tf_intToOptFields: 0x3301
+tf_intToUnionFields: 0x0
+tf_intToOptTuples: 0x300
+tf_intToUnionTuples: 0x10004
+tf_intToTaggedFields: 0x1234
+# `auto` struct fields of items (0.14.1, 0.15.2) read with other layouts: the items in reverse
+# order, a field read from an error union field's padding, an optional field's flag before its
+# payload, nested struct items in reverse order, a tuple's second field at its declaration-order
+# offset, an error union's code read before its payload struct, an error field read from the
+# other item, an optional struct item's flag ignored (always null):
+sf_intToErrStructs: 0x2212
+sf_intToUnionStructs: 0x5a
+sf_intToOptStructs: 0x3301
+sf_intToNestedStructs: 0x34
+sf_intToStructTuples: 0x22222204
+sf_intToUnionStructItems: 0x10004
+sf_intToWithUnionStructs: 0x11234
+sf_intToOptStructItems: 0x300
+# Tagged union payloads of items (0.14.1, 0.15.2) read with other layouts: the items in reverse
+# order, `?E`'s code 0 not null, an `E!u8` payload's byte read at its code's offset, an optional
+# payload's flag ignored, an optional payload's flag before its byte (written and read), a payload
+# read at the tag's offset, a struct's field read from the other item, tuple items in reverse
+# order:
+up_intToErrUnions: 0x1025678
+up_intToOptErrUnionsNull: 0x0
+up_intToErrPayloadUnions: 0x0
+up_intToOptErrPayloadUnionsNull: 0x5a
+up_unionOptToInt: 0x2233000111010000
+up_intToOptUnions: 0x1
+up_intToStructErrUnionsZ: 0x1000001
+up_intToStructUnionFields: 0x102
+up_intToTupleUnionFields: 0x0

@@ -329,7 +329,7 @@ def parse (contents : String) : Except String (Array ModelBinding) := do
     let raw := Json.mkObj <| [("zig_version", .str version)] ++
       (if schema < 12 then [] else [("profile", Json.mkObj facts.toList)])
     let profile ← BuildProfile.parse raw schema version
-    unless profile.toJson == p do throw "model registry: profile must be the complete normalized profile record"
+    unless profile.exactJson == p do throw "model registry: profile must be the complete normalized profile record"
     let sig ← field m "signature"
     keys sig ["params", "return"]
     let params ← (← field sig "params").getArr?
@@ -571,7 +571,7 @@ def template (profile : BuildProfile) (funcs : Array Func) : Except String Json 
             ("extern", Json.mkObj [("library", Lean.toJson
               ((f.externs.find? (·.name == symbol)).bind (·.library)))])
           entries := entries.push <| Json.mkObj ([("symbol", .str name),
-            ("profile", profile.toJson),
+            ("profile", profile.exactJson),
             ("signature", Json.mkObj [("params", .arr params), ("return", ret)])] ++ library.toList)
   -- E02: an address-taken symbol without AIR (`&ext_visit`), typed by its first call through a
   -- pointer of its type.
@@ -584,7 +584,7 @@ def template (profile : BuildProfile) (funcs : Array Func) : Except String Json 
       let library := (externSymbol? name).map fun _ =>
         ("extern", Json.mkObj [("library", .null)])
       entries := entries.push <| Json.mkObj ([("symbol", .str name),
-        ("profile", profile.toJson),
+        ("profile", profile.exactJson),
         ("signature", Json.mkObj [("params", .arr params), ("return", ret)])] ++ library.toList)
   pure <| Json.mkObj [("schema", Lean.toJson (1 : Nat)), ("models", .arr entries)]
 
@@ -594,7 +594,7 @@ def report (models : Array ModelBinding) : Json :=
   Json.mkObj [("schema", Lean.toJson (1 : Nat)),
     ("qualification", .str "selected-sequential-direct-MemM-models"),
     ("bindings", .arr <| models.map fun m => Json.mkObj <| [
-      ("symbol", .str m.symbol), ("profile", m.profile.toJson),
+      ("symbol", .str m.symbol), ("profile", m.profile.exactJson),
       ("signature", Json.mkObj [("params", .arr m.params), ("return", m.ret)]),
       ("implementation", .str m.implementation), ("contract", .str m.contract),
       ("trust", .str (if m.proof.isSome then "proved-obligation" else "assumed")),

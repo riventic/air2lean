@@ -1,0 +1,10 @@
+opt_null_addr 0
+opt_from_zero_null true
+opt_from_addr 4096
+opt_unwrap_same true
+opt_wrap_addr_same true
+opt_align_unwrap_same true
+opt_panic_misaligned_from panic
+opt_panic_null_unwrap panic
+opt_panic_null_align_unwrap panic
+opt_panic_misaligned_align_unwrap panic

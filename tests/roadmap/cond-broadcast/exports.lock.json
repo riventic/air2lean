@@ -1,0 +1,31 @@
+{
+  "air_sha256": {
+    "air/0.14.1/Thread.Condition.FutexImpl.wake__anon_1717.json": "5557b15cee40ed207ad454a4dbe53492ac68e54e022829fb8f3c7a41fa381645",
+    "air/0.14.1/Thread.Condition.broadcast.json": "7dd86830c88bfb1cb65ec4749eebbc79f01f65421dcb8c58d7bc37cc4ce99ce6",
+    "air/0.14.1/Thread.Futex.LinuxImpl.wake.json": "341f013a8e67005ca1413fc5b0f21cf9f9129050c383b00032a2dc6db8ac663a",
+    "air/0.14.1/Thread.Futex.wake.json": "c6197d718c5c270dbf19f34367ca30bd35736b49c643643ff257dc66520791eb",
+    "air/0.14.1/os.linux.errnoFromSyscall.json": "95e4893c409b8c47a018c702075cf15e45e1e495c8f78eca170666a04d0a8682",
+    "air/0.14.1/posix.unexpectedErrno.json": "b18bff599a477ad520faeb1d87d7c6ef8be93f234585d11b9881877a8dac472d",
+    "air/0.15.2/Thread.Condition.FutexImpl.wake__anon_1768.json": "f056602289412efee9c5da0630947b8a368808db3e220420ce233e3ba38a31db",
+    "air/0.15.2/Thread.Condition.broadcast.json": "2d0c7fcffc66776649b18fa2a381301602c84cefb6c30bd5cc70d44f1229cbb5",
+    "air/0.15.2/Thread.Futex.LinuxImpl.wake.json": "77835f52eac3a41d6b5f24eaf9e34c978d03420c698bbc7896b33e2d787feb4f",
+    "air/0.15.2/Thread.Futex.wake.json": "922e3e79899fa838174f460ebe1359fcd54b5c26f5c83dbbd3d7ef921a0c066e",
+    "air/0.15.2/os.linux.errnoFromSyscall.json": "7bcb6911aef308e2c7393ee3bbcf8f7281f23ee65f0b0cefe751b74333c0b2b1",
+    "air/0.15.2/posix.unexpectedErrno.json": "0cb79ade10783210b786ffb6ed1a7a712f149e1d193283f15b9ed0bb9b9875b1",
+    "air/0.16.0/Io.Condition.broadcast.json": "4518dada7047f0e84c3feb305e986b44f93621c20b812d31a5c8c0e68a0d1a7f",
+    "air/0.16.0/posix.unexpectedErrno.json": "e2356cd5716f8bcdb4629452fb1b8a169329c2fc9a76849731aa8f327cc85b05",
+    "air/0.17.1/Io.Condition.broadcast.json": "d539b22cfbd4662333d504bd32b2d7856bde8a7c0827d0c058c22e5cbd72a6a6",
+    "air/0.17.1/posix.unexpectedErrno.json": "991fd19019aa5a7d56a183b9cc63920be71c6c3b7f56dc75106cc3387eb7f475"
+  },
+  "compilers": {
+    "0.14.1": "98a906ade71d1737716b5cd0d4bfbe342d0cd41200d56179458b623ed3f05f52",
+    "0.15.2": "b61e4c8996ef8c811adf4e56a66c2e561f9f9a60192d4494518c7bfdf0d26697",
+    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
+    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+  },
+  "manifest_sha256": "377d19b834fcb7ce4872ffb88a6cd9be105aaf023fb4e1a00c2172a68d40120f",
+  "schema": 1,
+  "sources_sha256": {
+    "cond_broadcast.zig": "eda87de5415701494ac3b5949e78f9e0932dddc6ffe42a1283c7d9e04357094f"
+  }
+}

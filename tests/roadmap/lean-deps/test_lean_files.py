@@ -26,7 +26,9 @@ ld = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ld)
 
 
-class Classify(unittest.TestCase):
+class TinyRepo(unittest.TestCase):
+    """A one-library repository (`Lib/A.lean`, `Lib/B.lean`) that `lean-deps` is pointed at."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -44,6 +46,22 @@ class Classify(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
+
+class Importers(TinyRepo):
+    def test_multiple_roots_and_transitive_fixture_users(self):
+        self.write("tests/roadmap/lakefile.toml",
+                   '[[lean_lib]]\nname="Client"\nsrcDir="check"\nglobs=["Client.+"]\n')
+        self.write("tests/roadmap/check/Client/Use.lean", "public import Lib.B\n")
+        self.write("tests/roadmap/check/Client/Check.lean", "import Client.Use\n")
+        self.write("Lib/Unrelated.lean", "import Lean\n")
+        self.assertEqual(ld.importers(["Lib.A", "Lib.B"]),
+                         ["Client.Check", "Client.Use", "Lib.A", "Lib.B"])
+        self.assertEqual(ld.importers(["Client.Use"]), ["Client.Check", "Client.Use"])
+        with self.assertRaisesRegex(ValueError, "Lib.Missing"):
+            ld.importers(["Lib.A", "Lib.Missing"])
+
+
+class Classify(TinyRepo):
     def classify(self):
         subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
         subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
@@ -73,6 +91,18 @@ class Classify(unittest.TestCase):
         self.write("Lib/A.lean", "def a := 2\n")  # imported by Lib.B, not by the file
         self.assertNotEqual(before, ld.input_key("t/Log.lean", toolchain, {}))
         self.assertNotEqual(before, ld.input_key("t/Log.lean", b"other", {}))
+
+    def test_batch_reads_shared_library_once_and_rechecks_entry_imports(self):
+        self.write("t/One.lean", "import Lib.B\n")
+        self.write("t/Two.lean", "import Lib.A Lib.B\n")
+        memo = {}
+        with mock.patch.object(Path, "read_bytes", autospec=True, side_effect=Path.read_bytes) as read:
+            for name in ("One", "Two"):
+                self.assertEqual(ld.library_closure(f"t/{name}.lean", memo), {"Lib.A", "Lib.B"})
+            for name in ("A", "B"):
+                self.assertEqual(read.call_args_list.count(mock.call(self.repo / f"Lib/{name}.lean")), 1)
+        self.write("t/One.lean", "import Lib.A\n")
+        self.assertEqual(ld.library_closure("t/One.lean", memo), {"Lib.A"})
 
     def test_source_roots_include_explicit_roots_and_glob_prefixes(self):
         self.assertEqual(ld.lib_roots(), {'Lib'})
@@ -152,6 +182,56 @@ class Classify(unittest.TestCase):
             self.assertEqual(ld.elaborate(None, 4000), 0)
         self.assertNotIn("largest peaks", output.getvalue())
 
+    def test_elaborate_loads_the_native_code_lake_loads(self):
+        # Lib.B is precompiled (as fsym's engine is): a file whose import closure reaches it runs
+        # with the libraries `lake setup-file` names for the closure's precompiled modules
+        # (`native_code`); a file below it runs with none and asks nothing.
+        self.write("lakefile.toml", '[[lean_lib]]\nname = "Lib"\n\n[[lean_lib]]\nname = "Fast"\n'
+                                    'roots = ["Lib.B"]\nglobs = ["Lib.B"]\nprecompileModules = true\n')
+        self.write("Lib/C.lean", "import Lib.B\n")
+        self.write("t/Below.lean", "import Lib.A\n")
+        self.write("t/Direct.lean", "import Lib.B\n")
+        self.write("t/Through.lean", "import Lib.C\nimport Lean\n")
+        self.write("assurance/lean-files.json", json.dumps({"reject": []}))
+        option = "--load-dynlib=/x/libFast.so"
+        asked, commands = [], {}
+
+        def fake_run(jobs, workers, out=None, err=None, log_dir=None, stats=None):
+            commands.update({job.argv[-1]: job.argv for job in jobs})
+            stats[:] = [None] * len(jobs)
+            return [0] * len(jobs)
+        self.enterContext(mock.patch.object(ld, "native_code", lambda mods: asked.append(mods) or [option]))
+        self.enterContext(mock.patch.object(ld, "REGISTRY", self.repo / "assurance/lean-files.json"))
+        self.enterContext(mock.patch.object(par, "run", fake_run))
+        self.enterContext(mock.patch.dict(os.environ, {"AIR2LEAN_CAS_DIR": str(self.repo / "cas"), "LEAN": "lean"}))
+        self.classify()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ld.elaborate(None, 4000), 0)
+        self.assertEqual(commands, {"t/Below.lean": ["lake", "env", "lean", "t/Below.lean"],
+                                    "t/Direct.lean": ["lake", "env", "lean", option, "t/Direct.lean"],
+                                    "t/Through.lean": ["lake", "env", "lean", option, "t/Through.lean"]})
+        self.assertEqual(asked, [["Lib.B"], ["Lib.B"]])
+
+    def test_lean_command_loads_the_native_code_of_the_file(self):
+        # A check's `lean_cmd`: a work-directory import is not followed, a library import is.
+        self.write("lakefile.toml", '[[lean_lib]]\nname = "Lib"\n\n[[lean_lib]]\nname = "Fast"\n'
+                                    'roots = ["Lib.B"]\nglobs = ["Lib.B"]\nprecompileModules = true\n')
+        self.write("t/Proof.lean", "import Work.Gen\nimport Lib.B\n")
+        self.write("t/Gen.lean", "import Lib.A\n")
+        option = "--load-dynlib=/x/libFast.so"
+        self.enterContext(mock.patch.object(ld, "native_code", lambda mods: [option]))
+        self.enterContext(mock.patch.dict(os.environ, {"LEAN": "/g/lean"}))
+        self.enterContext(contextlib.chdir(self.repo / "t"))  # paths are the caller's: from t/
+        runs = []
+        self.enterContext(mock.patch.object(ld.os, "execvp", lambda prog, argv: runs.append(argv)))
+        for args in (["-R", "w", "-o", "w/P.olean", "Proof.lean"], ["Gen.lean"],
+                     ["--run", "Proof.lean", "x.lean"]):
+            ld.main(["--lean", *args])
+        self.assertEqual(runs, [["lake", "env", "/g/lean", option, "-R", "w", "-o", "w/P.olean", "Proof.lean"],
+                                ["lake", "env", "/g/lean", "Gen.lean"],
+                                ["lake", "env", "/g/lean", "--run", "Proof.lean", "x.lean"]])
+        self.assertEqual(ld.main(["--lean", "-v"]), 2)
+
     def fake_lake_query(self, targets):
         # Lake's answers in the tiny repo: transitive imports by the file headers, a library's
         # modules by its globs (as Lake assigns them when the lakefile is well-formed).
@@ -201,6 +281,37 @@ class Classify(unittest.TestCase):
         self.write("lakefile.toml", '[[lean_lib]]\nname = "P"\nglobs = ["Lib.Gone"]\nprecompileModules = true\n')
         with self.assertRaisesRegex(SystemExit, "must name existing modules"):
             ld.precompiled_libs()
+
+
+class RuntimeRoot(TinyRepo):
+    """--runtime-root check: the runtime root's closure holds no module above the theory floor."""
+
+    def violations(self, **declaration):
+        return ld.runtime_root_violations({"root": "Lib.Root", "theory_floor": ["Lib.Lemmas"], **declaration})
+
+    def setUp(self):
+        super().setUp()
+        self.write("Lib/Lemmas.lean", "import Lib.A\ntheorem t : True := trivial\n")
+        self.write("Lib/Proofs.lean", "import Lib.Lemmas\n")
+        self.write("Lib/Root.lean", "import Lib.B\nimport Lean\n")
+
+    def test_runtime_closure_without_proof_modules_is_clean(self):
+        self.assertEqual(self.violations(), [])
+
+    def test_a_proof_only_module_in_the_closure_is_reported_with_its_chain(self):
+        self.write("Lib/B.lean", "import Lib.A\nimport Lib.Proofs\n")
+        self.assertEqual(self.violations(),
+                         ["proof-only module Lib.Lemmas is reachable from the runtime root: "
+                          "Lib.Lemmas <- Lib.Proofs <- Lib.B <- Lib.Root"])
+
+    def test_a_proof_only_module_outside_the_closure_is_fine(self):
+        self.write("Lib/Other.lean", "import Lib.Proofs\nimport Lib.Root\n")  # proofs may import the root
+        self.assertEqual(self.violations(), [])
+
+    def test_malformed_declarations_are_errors(self):
+        self.assertEqual(len(self.violations(theory_floor=[])), 1)
+        self.assertEqual(len(self.violations(theory_floor=["Lib.Gone"])), 1)
+        self.assertEqual(len(self.violations(root="Lib.Gone")), 1)
 
 
 if __name__ == "__main__":

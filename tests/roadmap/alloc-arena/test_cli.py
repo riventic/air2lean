@@ -8,6 +8,7 @@ struct or a pointer. Never builds or invokes compilers.
 """
 import copy
 import importlib.util
+import runpy
 from pathlib import Path
 import sys
 
@@ -17,8 +18,9 @@ _spec = importlib.util.spec_from_file_location(
     "alloc_translated_cli", HERE.parent / "alloc-translated" / "test_cli.py")
 base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(base)
-base.AIR = HERE / "air" / "0.16.0"
+base.AIR = HERE / "air"
 CYCLIC = "a pointer cast has unresolved or cyclic symbolic storage provenance"
+STD_ALLOCATOR = "constant of unexpected type Air2Lean.Ty.allocator"
 
 
 def edit(documents, name):
@@ -28,15 +30,31 @@ def edit(documents, name):
 
 
 def main(binary):
+    fixed = runpy.run_path(str(HERE / 'provenance.py'))['fixed_client']
+    call = 'std.heap.ArenaAllocator.init(child)'
+    assert fixed(call) == '@import("heap_ArenaAllocator.zig").init(child)'
+    for changed in ('', 'const A = std.heap.ArenaAllocator;', call + '; std.heap.ArenaAllocator.foo()'):
+        try:
+            fixed(changed)
+        except ValueError:
+            continue
+        raise AssertionError('unsupported arena client accepted')
     linux = base.load("arena-linux")
     base.accept(binary, linux, "arena.")
     base.accept(binary, base.load("arena-macos"), "arena.")
+    patched = base.load("arena-fixed-linux")
+    assert patched["heap_ArenaAllocator.init.json"]["module"] == "root"
+    assert patched["heap.FixedBufferAllocator.init.json"]["module"] == "std"
+    base.accept(binary, patched, "arena.")
 
-    # Std mode keeps the built-in allocator model and its strict cast rule.
+    # Std mode keeps the built-in allocator model: an `Allocator` is its handle, so the arena's
+    # allocator constants do not decode. (The opaque round trip itself is admitted in both modes;
+    # opaque-pointers/check.sh runs it in std mode.)
     for flags in ([], ["--allocator-model", "std"]):
         result, report, _ = base.run(binary, linux, flags, "arena.")
         assert result.returncode == 1 and report["status"] == "rejected", flags
-        assert any(CYCLIC in d["message"] for d in report["diagnostics"]), flags
+        assert any(STD_ALLOCATOR in d["message"] for d in report["diagnostics"]), flags
+        assert not any(CYCLIC in d["message"] for d in report["diagnostics"]), flags
 
     # The `Node` graph is cyclic (`next: ?*Node`). With an error set in it, the cast between
     # `*Node` and its bytes would expose symbolic error storage: rejected (the cycle adds

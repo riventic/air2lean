@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -205,6 +206,21 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(report['truncated'])
         self.assertFalse(report['complete'])
         self.assertEqual(report['status'], 'rejected')
+
+    def test_full_inventory_and_dependency_chain_beyond_256_files(self):
+        air_dir = self.base / 'selected'
+        mapping = {str(air_dir / f'{i:06}.json'): f'f{i:03}.json' for i in range(300)}
+        chain = [f'f{i:03}' for i in range(300)] + ['missing']
+        blocker = diagnostic(next(reversed(mapping)), 'CALLEE_MISSING', 'program', 'validation_failure', chain)
+        for code, items in [(0, []), (1, [blocker])]:
+            report = receipt(mapping, items)
+            parsed = adapter.validate_receipt(json.dumps(report).encode(), code, mapping, air_dir, 256)
+            self.assertEqual([f['file'] for f in parsed['files']], list(mapping.values()))
+            if items:
+                self.assertEqual(parsed['diagnostics'][0]['dependency_chain'], chain)
+            report['files'] = report['files'][:256]
+            with self.assertRaisesRegex(ValueError, 'incomplete or reordered'):
+                adapter.validate_receipt(json.dumps(report).encode(), code, mapping, air_dir, 256)
 
     def test_invalid_protocol_controls(self):
         air_dir = self.base / 'selected'
@@ -426,6 +442,20 @@ class AdapterTests(unittest.TestCase):
         result = adapter.invoke([sys.executable, '-c', 'print("x"*4096)'], self.base, limits)
         self.assertIsNotNone(result['failure'])
         self.assertLessEqual(len(result['stdout']) + len(result['stderr']), 1024)
+
+    def test_a_group_that_answers_eperm_is_stopped_not_a_crash(self):
+        # macOS answers EPERM to killpg for a group that only zombies are left in (gate of #936).
+        real = os.killpg
+        def eperm(pid, sig):
+            real(pid, sig)
+            raise PermissionError(1, 'Operation not permitted')
+        limits = dict(project.LIMITS, timeout_seconds=1, max_output_bytes=1024)
+        with mock.patch.object(os, 'killpg', side_effect=eperm):
+            result = adapter.invoke([sys.executable, '-c', 'import time;time.sleep(30)'], self.base, limits)
+            self.assertEqual(result['failure'], 'CHECK_TIMEOUT')
+            parent = 'import subprocess,sys;subprocess.Popen([sys.executable,"-c","import time;time.sleep(30)"])'
+            result = adapter.invoke([sys.executable, '-c', parent], self.base, limits)
+            self.assertEqual(result['failure'], 'CHECK_DESCENDANTS')  # a member answering EPERM is still a member
 
     def test_shared_air_decoded_once_and_schema_independent_of_name(self):
         self.manifest['roots'].append(dict(self.root, id='sibling'))

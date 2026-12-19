@@ -11,9 +11,14 @@ a `Raw.RawFunc` or a tag string.
 
 One tag table serves every supported version: no subset tag differs between 0.14.1, 0.15.2 and
 0.16.0 (`zig-patch/<version>/TAGS.md`). Zig 0.17.1's renamed and split tags are mapped back to
-the 0.16.0 spelling by `Canon.lean`'s `versionTags`, which also rejects a tag that the file's
-version does not have; the table below reads the result, plus `div_ceil`, which only 0.17.1
-has (`array_to_vector`, `union_from_enum` and `spirv_runtime_array_len` stay rejected). To add a
+the 0.16.0 spelling by `Canon.lean`'s `versionTags` (which `normalizeCanonical` also
+applies, so either spelling decodes alike; no alias target is an alias key, so a second
+application changes nothing: `CanonTags.lean` checks it) after `Raw.checkTags` has
+rejected a tag that the file's version does not have. Likewise `normalizeCanonical` ranks the
+`arg` indices (`Raw.argRanks`; both through `Raw.decodeRaw`, and a canonical function decodes as
+itself, `Raw.decodesAsItself`). The table below reads the result, plus
+`div_ceil` and `array_to_vector`,
+which only 0.17.1 has (`union_from_enum` and `spirv_runtime_array_len` stay rejected). To add a
 Zig version: add it to `ZigVersion` (`Air2Lean/Air/Dialect.lean`); if a subset tag differs, add a
 version case to `normalizeOp` (`PLAN.md` §Zig version support).
 -/
@@ -76,8 +81,6 @@ def runtimeTagReasons : Array (Array String × String) := #[
     "runtime TLS/extern navigation pointers require identity and lifetime semantics outside the model; constant global pointers are not a substitute"),
   (#["spirv_runtime_array_len"],
     "SPIR-V runtime arrays exist only on SPIR-V targets, outside the x86_64-linux/aarch64-macos model"),
-  (#["array_to_vector"],
-    "Zig 0.17.1's array-to-vector coercion is outside the subset; the vector model has no array conversion"),
   (#["union_from_enum"],
     "Zig 0.17.1's enum-to-tagged-union coercion is outside the subset; the union model has no tag-only conversion")]
 
@@ -269,6 +272,8 @@ partial def normalizeOp (fnName : String) (raw : Raw.RawInst) : Except String Op
     let some a := raw.args[0]?
       | throw s!"{fnName}: inst {raw.id}: '{raw.tag}' needs at least 1 arg"
     return .shuffle a raw.args[1]? raw.mask
+  -- Zig 0.17.1 only (`Canon.tagsOnly017` rejects it in another version's file).
+  | "array_to_vector" => let a ← arg1 fnName raw true; return .arrayToVector a
   | "bool_and" => let (a, b) ← arg2 fnName raw; return .boolAnd a b
   | "bool_or" => let (a, b) ← arg2 fnName raw; return .boolOr a b
   | "intcast" => let a ← arg1 fnName raw; return .intCast false a
@@ -482,8 +487,8 @@ def decodedTags : Array String := #[
   "tan", "exp", "exp2", "log", "log2", "log10", "mul_add", "fptrunc", "fpext", "float_from_int",
   "int_from_float", "int_from_float_safe", "shl", "shl_exact", "shl_sat", "shr", "shr_exact",
   "cmp_lt", "cmp_lte", "cmp_eq", "cmp_neq", "cmp_gte", "cmp_gt", "cmp_vector", "splat", "select",
-  "reduce", "shuffle_one", "shuffle_two", "shuffle", "bool_and", "bool_or", "intcast",
-  "intcast_safe", "trunc", "bitcast", "bitcast_safe", "is_null", "is_non_null", "optional_payload",
+  "reduce", "shuffle_one", "shuffle_two", "shuffle", "array_to_vector", "bool_and", "bool_or",
+  "intcast", "intcast_safe", "trunc", "bitcast", "bitcast_safe", "is_null", "is_non_null", "optional_payload",
   "wrap_optional", "is_null_ptr", "is_non_null_ptr", "optional_payload_ptr",
   "optional_payload_ptr_set", "is_err_ptr", "is_non_err_ptr", "unwrap_errunion_payload_ptr",
   "errunion_payload_ptr_set", "unwrap_errunion_err_ptr", "is_err", "is_non_err",
@@ -508,17 +513,41 @@ def decodedTags : Array String := #[
 /-- The supported `zig_version` spellings, newest first (`ZigVersion.all`). -/
 def supportedVersions : List String := ZigVersion.all.map toString
 
-/-- The layout of a lane pointer `*align(a:0:n:i) T` (`&v[i]` of `@Vector(n, T)`, `T` an integer
-or `bool` of `w` bits) as the bit-pointer that `Zig.loadLane`/`Zig.storeLane` take: the
-vector's integer of `n * w` bits is its host (`⌈n * w / 8⌉` bytes, LLVM's store size), the lane
-is at bit `i * w`. `packedLanes` marks it. Any other lane pointer keeps its layout, which the
-checker rejects. -/
-def lanePtrLayout (types : Array Ty) (child : TyId) (l : Layout) : Layout :=
+/-- The layout of a lane pointer `*align(a:0:n:i) T` (`&v[i]` of `@Vector(n, T)`, `T` an integer,
+a float or `bool` of `w` bits) as the bit-pointer that `Zig.loadLane`/`Zig.storeLane` take: the
+vector's address, with the vector's integer of `n * w` bits as its host (`⌈n * w / 8⌉` bytes,
+LLVM's store size) and the lane at bit `i * w`. `packedLanes` marks it. This is every lane
+pointer type, of every lane width: up to 0.16.0 only lanes that are not a power-of-two number of
+whole bytes have one (`&v[i]` of a `u32` lane is a plain `*u32` there), Zig 0.17.1 types every
+`&v[i]` so. Any other lane pointer keeps its layout, which the checker rejects.
+
+On a big-endian target (`endian`) lane 0 is the integer's most significant lane, so lane `i` is at
+bit `(n - 1 - i) * w` (`Zig.laneBitOf`, `ZigLean/Endian.lean`; `tests/roadmap/big-endian`'s
+`vector_lanes.zig` on s390x and mips64). -/
+def lanePtrLayout (endian : Endian) (types : Array Ty) (child : TyId) (l : Layout) : Layout :=
   match l.vectorIndex, types[child]? with
   | some lane, some t =>
     let w := (laneBits? t).getD 0
     if w == 0 || l.bitOffset != 0 || lane ≥ l.hostSize then l
-    else { l with hostSize := (l.hostSize * w + 7) / 8, bitOffset := lane * w, packedLanes := true }
+    else
+      let bitOffset := match endian with
+        | .little => lane * w
+        | .big => (l.hostSize - 1 - lane) * w
+      { l with hostSize := (l.hostSize * w + 7) / 8, bitOffset, packedLanes := true }
+  | _, _ => l
+
+/-- The layout of a lane pointer `*align(a:0:n:i) T` into an element-stride vector
+(`Dialect.laneStridePtrs`). An integer or float lane: the vector's address with the lane's cell at
+byte `i * @sizeOf(T)` (`Layout.laneStridePtr`; `hostSize`, the exporter's lane count `n`, cleared:
+the access is not a bit-pointer's). A `bool` lane: the bit-pointer of `lanePtrLayout` (the
+backend bit-packs a `bool` vector, `Zig.Vec.x86BoolEnc`). Any other lane pointer (a lane past `n`,
+a vector field of a packed struct) keeps its layout, which the checker rejects. -/
+def laneStrideLayout (endian : Endian) (types : Array Ty) (child : TyId) (l : Layout) : Layout :=
+  match l.vectorIndex, types[child]? with
+  | some _, some .bool => lanePtrLayout endian types child l
+  | some lane, some t =>
+    if (laneBits? t).isNone || l.bitOffset != 0 || lane ≥ l.hostSize then l
+    else { l with hostSize := 0, stridedLanes := true }
   | _, _ => l
 
 /-- E02: the address of an `extern fn` (`&ext_visit`, a named `extern` global of function type)
@@ -544,33 +573,76 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let some version := raw.version?
     | throw s!"{raw.name}: {ZigVersion.unsupported raw.profile.zigVersion}"
   let dialect := Dialect.ofProfile version raw.profile
-  let body ← raw.body.mapM (normalizeInst raw.name)
+  -- A Zig 0.17.1 tag reads as its 0.16.0 spelling, and an `arg` reads the runtime slot of its
+  -- source index's rank (`Raw.decodeRaw`), so a snapshot of `Raw.canonicalizeTraced` from
+  -- before `versionTags` or `argRanks` decodes as after it. A canonical function decodes as
+  -- itself (`Raw.decodesAsItself`, checked there).
+  let body ← (← Raw.decodeRaw raw).body.mapM (normalizeInst raw.name)
+  -- Sema's expanded `@enumFromInt` (Zig 0.14.1, self-hosted x86_64): its unchecked cast is
+  -- checked by the instructions right after it (`Dialect.enumFromIntExpanded`).
+  let body := if dialect.enumFromIntExpanded then checkExpandedEnumCasts raw.types body else body
   -- A lane pointer into a bit-packed vector (`tests/roadmap/vector-layouts/lanes.zig`) becomes
   -- a bit-pointer into the vector's integer, as LLVM lays it out (`Dialect.lanePtrBitPtrs`).
   let packedLanes := dialect.packedVectorLanes
+  let stridedLanes := dialect.stridedVectorLanes
+  let arrayLanes := dialect.arrayVectorLanes
+  let unprobedLanes := dialect.vectorLayoutUnprobed
   let laneBitPtrs := dialect.lanePtrBitPtrs
+  let laneStridePtrs := dialect.laneStridePtrs
+  let f80Array := if packedLanes then dialect.llvmF80ArrayLanes else some false
+  let laneArray := fun c : TyId =>
+    if raw.types[c]? matches some (.float 80) then f80Array else some false
+  -- The target's alignment caps (`Layout.alignCap`): an integer's (a packed struct's backing
+  -- integer's), a float's, a vector's; and an `f80`'s words in memory (`Layout.floatWords`).
+  let intCap := dialect.intAlignCap
+  let f80Words := dialect.f80Words
+  let vecCap := dialect.vecAlignCap
   let layouts := raw.layouts.mapIdx fun i l =>
     let l := { l with ptrBytes := dialect.ptrBytes }
     match raw.types[i]? with
-    | some (.vector ..) => { l with packedLanes }
-    | some (.ptr "one" _ c) => if laneBitPtrs then lanePtrLayout raw.types c l else l
+    | some (.int ..) | some (.struct _ "packed" _) => { l with alignCap := intCap }
+    | some (.float bits) =>
+      let l := { l with alignCap := dialect.floatAlignCap bits }
+      if bits == 80 then { l with floatWords := f80Words } else l
+    | some (.vector _ c) =>
+      let rule := laneArray c
+      let packedLanes := packedLanes && rule == some false
+      let stridedLanes := stridedLanes || rule == some true
+      let arrayLanes := arrayLanes || rule == some true
+      let unprobedLanes := unprobedLanes || rule.isNone
+      { l with packedLanes, stridedLanes, arrayLanes, unprobedLanes, alignCap := vecCap,
+               x86Avx := stridedLanes && dialect.x86VecAvx,
+               x86BoolAvx := stridedLanes && dialect.x86VecBoolAvx,
+               x86Avx512f := stridedLanes && dialect.x86VecAvx512f }
+    | some (.ptr "one" _ c) =>
+      let rule := laneArray c
+      if laneBitPtrs && rule == some false then lanePtrLayout dialect.endian raw.types c l
+      else if laneStridePtrs || (laneBitPtrs && rule == some true) then laneStrideLayout dialect.endian raw.types c l
+      else l
     | _ => l
   return { dialect, name := raw.name, params := raw.params, ret := raw.ret,
            body, types := raw.types, layouts,
            globals := raw.globals.map (externCodeGlobal raw.types),
            identities := raw.identities, externs := raw.externs, exportDecl := raw.exportDecl,
            noalias := raw.noalias, uncheckedIb := raw.uncheckedIb,
-           allocatorModel := raw.allocatorModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple }
+           allocatorModel := raw.allocatorModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple,
+           libmKey := raw.profile.libmKey }
 
-/-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.fired`) and,
-when `renumber` fired, its input decoded (`none` if that input does not decode: `renumber` then
-stays trusted). -/
+/-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.steps`), in
+pipeline order, each with its actual input and output decoded (`none` if either does not decode:
+the rewrite then stays trusted). -/
 def normalizeTraced (raw : Raw.RawFunc) (track : Bool) :
-    Except String (Func × Option Func × Array String) := do
+    Except String (Func × Array (String × Option (Func × Func))) := do
   let trace ← Raw.canonicalizeTraced raw track
-  let pre := if trace.fired.contains "renumber" then
-    (normalizeCanonical trace.input).toOption else none
-  return (← normalizeCanonical trace.afterDebug, pre, trace.fired)
+  let f ← normalizeCanonical trace.afterDebug
+  let some (_, first, _) := trace.steps[0]? | return (f, #[])
+  -- A rewrite that does not fire returns its input, so each fired rewrite's input is the output
+  -- of the one before it: each snapshot decodes once.
+  let decode (g : Raw.RawFunc) : Option Func := (normalizeCanonical g).toOption
+  let steps := (trace.steps.foldl (init := (#[], decode first)) fun (acc, pre) (name, _, post) =>
+    let post := decode post
+    (acc.push (name, do pure (← pre, ← post)), post)).1
+  return (f, steps)
 
 /-- `RawFunc → Func`. Rejects a `zig_version` outside `ZigVersion.all`. -/
 def normalize (raw : Raw.RawFunc) : Except String Func :=
@@ -599,5 +671,29 @@ def withErrorTable (f : Func) : Option Raw.ErrorTableFile → Except String Func
       throw s!"{f.name}: {Raw.errorTableFileName} is of Zig {t.zigVersion} with {t.errorSetBits}-bit \
         errors, the AIR file of Zig {f.dialect.version} with {f.dialect.errorSetBits}-bit errors"
     pure { f with errorTable := some t.names }
+
+/-- The text of the exporter's export records beside the AIR files (`export-table.air2lean`),
+if any. Read by the translator and by `--diagnostics-json` alike, and renumbered with the AIR
+files (`Anon.renumberAllWithTable`) before `parseExportTableOf`. -/
+def readExportTableText (dir : System.FilePath) : IO (Option String) := do
+  let path := dir / Raw.exportTableFileName
+  unless ← path.pathExists do return none
+  some <$> StrictJson.readFile path
+
+/-- The export records of `dir`'s table, from its renumbered text. -/
+def parseExportTableOf (dir : System.FilePath) : Option String → IO (Option Raw.ExportTableFile)
+  | none => pure none
+  | some text => match Raw.parseExportTable text with
+    | .ok t => pure (some t)
+    | .error e => throw (IO.userError s!"{dir / Raw.exportTableFileName}: {e}")
+
+/-- The table's records for the program `funcs`, which must be of its Zig version. -/
+def exportRecordsFor (funcs : Array Func) : Option Raw.ExportTableFile → Except String (Array ExportRecord)
+  | none => pure #[]
+  | some t => do
+    if let some f := funcs.find? (toString ·.dialect.version != t.zigVersion) then
+      throw s!"{f.name}: {Raw.exportTableFileName} is of Zig {t.zigVersion}, the AIR file of Zig \
+        {f.dialect.version}"
+    pure t.records
 
 end Air2Lean

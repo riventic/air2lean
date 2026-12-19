@@ -31,6 +31,7 @@ premise, checker or test, or a check whose test CI does not run.
 | Theorems over generated modules and the ZigLean library | `kernel-checked` | TRU-01, TRU-04 | `scripts/assumptions.sh` / `tests/roadmap/assurance/test_policy.py`<br>`scripts/theorem_universe.py` / `tests/roadmap/theorem-universe/test_universe.py`<br>`scripts/premises.py` / `tests/roadmap/premises/test_premises.py` |
 | Lean kernel and toolchain | `unverified-assumption` | TRU-01 | — |
 | Native backend, linker, OS and hardware | `unverified-assumption` | TRU-03, PRF-02 | — |
+| Artifact publication (staged file, fsync, atomic rename or no-clobber link) | `unverified-assumption` | TRU-06 | — |
 
 ## kernel-checked
 
@@ -49,7 +50,7 @@ One generic theorem (Renumber.execFunc_rename) proves that renaming every instru
 
 - Components: `Air2Lean/Renumber.lean`, `Air2Lean/RenumberProgram.lean`, `Air2Lean/SemRewrite.lean`
 - Premises: [TRU-01](premises.md#tru-01), [SEM-06](premises.md#sem-06), [SEM-01](premises.md#sem-01), [SEM-02](premises.md#sem-02), [SEM-03](premises.md#sem-03), [TRU-04](premises.md#tru-04)
-- Check: generic renaming theorem kernel-checked in the translator build; the certificate report omits renumber exactly where the native binding holds: `Air2Lean/CanonCertificate.lean`, tested by `tests/roadmap/air-semantics/test_cli.py` (CI: `python3 -I -B tests/roadmap/air-semantics/test_cli.py`, `lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') Air2Lean.Main`)
+- Check: generic renaming theorem kernel-checked in the translator build; the certificate report omits renumber exactly where the native binding holds: `Air2Lean/CanonCertificate.lean`, tested by `tests/roadmap/air-semantics/test_cli.py` (CI: `python3 -I -B tests/roadmap/air-semantics/test_cli.py`, `lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean`)
 - Check: exact generic-module artifact binding and fresh independent kernel replay of Renumber with its theorem roots (together with CanonSem): `scripts/assumptions.sh`, tested by `tests/roadmap/gen-integrity/test_certification.py` (CI: `python3 -I -B scripts/gen-integrity.py certify`, `python3 -I -B tests/roadmap/gen-integrity/test_certification.py`)
 - Check: causal controls: an injective renaming binds; a collapsed ID, a changed operand or changed metadata keeps renumber trusted: `Air2Lean/CanonCertificate.lean`, tested by `tests/roadmap/air-semantics/CanonBinding.lean` (CI: `python3 -I -B tests/roadmap/air-semantics/test_lean.py`)
 - Further evidence (not a check of this stage): `tests/roadmap/air-semantics/RenumberOracle.lean`, `docs/air-semantics.md`
@@ -158,3 +159,11 @@ Proofs concern AIR before code generation. Native behavior is related to the mod
 - Components: `zig-patch/versions.toml`
 - Premises: [TRU-03](premises.md#tru-03), [PRF-02](premises.md#prf-02)
 - Further evidence (not a check of this stage): `scripts/diff.sh`, `scripts/abi-probe.py`
+
+### Artifact publication (staged file, fsync, atomic rename or no-clobber link)
+
+A translation, check report, proof receipt or project report reaches its published path only by one atomic rename or no-clobber link of an fsynced temporary file, so a failed, interrupted or timed-out run leaves the prior artifact and no prefix there. The tests drive the real writers with stub tools; the atomicity and durability of rename, link and fsync are the host filesystem's.
+
+- Components: `scripts/safe-output.py`, `scripts/workflow-common.sh`
+- Premises: [TRU-06](premises.md#tru-06)
+- Further evidence (not a check of this stage): `docs/safe-output.md`, `tests/roadmap/safe-output/test_safe_output.py`

@@ -1,8 +1,5 @@
 import ZigLean.Sep.Full.Sem
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Conc.Share
-import ZigLean.Sep.Full.RwLockThreads
-import ZigLean.Sep.Full.RwLockEnds
+import ZigLean.Sep.Full.StructRest
 
 /-!
 # The protocol of `semaphoreCounter`
@@ -22,8 +19,7 @@ only the contract, with the semaphore component `FSem` (`ZigLean/Sep/Full/Sem.le
   1 while no thread has the permit, else 0 (`pv`), and the free permit owns `n`, with the
   increments of both threads (`Pool`). The thread that took the permit gets `n` with it
   (`SemImpl.wait_wp`'s `T`) and keeps it in its part until its post (`semWork`'s walk).
-- **The rest `U`**: the program's own facts (`Cl`, an `FClient`: the threads, `Shape`, and the read
-  shares of `io`; kept over every kind of step by `FClient.Holds`' lemmas), the cells of the condition's
+- **The rest `U`**: the threads (`Shape`), the read shares of `io`, the cells of the condition's
   words, the invariants of the condition and the semaphore, at most one holder of the permit
   (`one`), whose recorded value is the increments of both threads (`tot`); only a thread without
   the permit and with increments left waits (`wtx`, the waiting role `wx`); and the window
@@ -70,10 +66,8 @@ structure X where
 
 abbrev Gh := FLG × X
 
-/-- The `SemCounter` (block 0). -/
-def cPtr : Ptr := ⟨some 0, 0⟩
-/-- `n`. -/
-def nPtr : Ptr := cPtr.add 40
+/-- `n` (the `SemCounter` is block 0, `sPtr`). -/
+def nPtr : Ptr := sPtr.add 40
 
 /-- The increments of both threads. -/
 def sum (Y : ThreadId → Ph) : Nat := (Y 0).count + (Y 1).count
@@ -90,7 +84,7 @@ def Pool (Y : ThreadId → Ph) : FAssn :=
 
 /-- The mutex's resource: the count and the pool. -/
 def R (Y : ThreadId → X) : FAssn :=
-  up (pts (cPtr.add 16) 8 (pv fun u => (Y u).ph)) ⋆ Pool fun u => (Y u).ph
+  up (pts (sPtr.add 16) 8 (pv fun u => (Y u).ph)) ⋆ Pool fun u => (Y u).ph
 
 /-- The semaphore's mutex (`ioMutex.c = 2`). -/
 abbrev L : FLock Gh := FLock.prod 0 24 R 2 (by decide)
@@ -140,7 +134,7 @@ def S : FSem Gh Ph L C where
   ph_set _ _ := rfl
   set_set _ _ _ := rfl
   set_self _ := rfl
-  p := cPtr.add 16
+  p := sPtr.add 16
   ptr_l := rfl
   ptr_c := rfl
   off := by decide
@@ -165,103 +159,41 @@ def S : FSem Gh Ph L C where
 /-- The threads that run the lock's code: out of the condition's busy code and out of `pst`. -/
 def ok (g : Gh) : Prop := (g.2.c).busy = false ∧ (g.2.sp = .out ∨ g.2.sp = .wt)
 
-/-- The accesses to the bytes of `io` (`0 .. 16`; a zero-length access touches none). -/
-def IoR (e : FootprintEntry) : Prop := e.block = 0 ∧ 0 < e.len ∧ e.off < 16
+/-- The `SemCounter`'s layout (`StructLo`): 48 bytes, align 8, `io` at 0 (16 bytes), the
+condition's two words in the protocol's rest. Its rest (`st.Rest`: the words' cells and `io`'s
+part, `st.IoRest`), the accesses to `io` (`st.IoR`) and the block (`st.BlkOk`) are the
+library's. -/
+def st : StructLo where
+  size := 48
+  align := 8
+  io := 16
+  W := BoxW
+  w_in _ h := ⟨h.1, by have := h.2.2; omega⟩
 
-/-- The bytes of `io` and the `SemCounter`'s full extent, in the protocol's rest. The extent pins
-the block for every thread's step, so the cells of the condition's words in the rest are the
-memory's at every stop. -/
-def IoRest (r : Res) : Prop :=
-  ∃ A bs, A % 8 = 0 ∧ bs.size = 16 ∧ Enc.decode bs = pure (⟨⟩ : Io) ∧
-    (up (bytesAt cPtr A 48 .stack bs) ⋆ bext 0 48 .stack) r
-
-/-- The protocol's rest `rX`: the cells of the condition's words, and `io`. -/
-def Rest (rX : Res) (m : Mem) : Prop :=
-  ∃ rIO, IoRest rIO ∧ (∀ l, BoxW l → rIO.heap l = none) ∧ rX = rsum (cellsAt BoxW m) rIO
-
-/-- Block 0 is the live `SemCounter`, 48 bytes on the stack. -/
-def BlkOk (m : Mem) : Prop :=
-  ∃ blk, m.blocks[0]? = some blk ∧ blk.live = true ∧ blk.bytes.size = 48 ∧ blk.kind = .stack
-
-/-- The threads, over the thread table: `main` alone before its spawn; then `main` and the kid,
-which `main` spawned and did not join yet. -/
-def Threads (Y : ThreadId → Ph) (ts : Array ThreadRec) : Prop :=
-  ts[0]? = some { spawner := 0, joined := true } ∧
-  ((ts.size = 1 ∧ Y 0 = .pre ∧ ∀ u, 1 ≤ u → Y u = .none) ∨
-   (ts.size = 2 ∧ ts[1]? = some { spawner := 0, joined := false } ∧
+/-- The threads: `main` alone before its spawn; then `main` and the kid, which `main` spawned and
+did not join yet. -/
+def Shape (Y : ThreadId → Ph) (m : Mem) : Prop :=
+  m.threads[0]? = some { spawner := 0, joined := true } ∧
+  ((m.threads.size = 1 ∧ Y 0 = .pre ∧ ∀ u, 1 ≤ u → Y u = .none) ∨
+   (m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
     (Y 0 = .joins ∨ ∃ k ≤ 2, ∃ b s, Y 0 = .work k b s) ∧
     (Y 1 = .fin ∨ ∃ k ≤ 2, ∃ b s, Y 1 = .work k b s) ∧
     ∀ u, 2 ≤ u → Y u = .none))
 
-/-- The threads of a memory (`Threads`). -/
-def Shape (Y : ThreadId → Ph) (m : Mem) : Prop := Threads Y m.threads
-
-/-- `io`'s part of the rest has `io`'s bytes … -/
-theorem IoRest.has {r : Res} (h : IoRest r) {x : Nat} (hx : x < 16) : r.heap (0, x) ≠ none := by
-  obtain ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, -⟩ := h
-  have := (up_bytesAt_some h1 rfl (0, x)).mpr ⟨rfl, by simp [cPtr], by simp [cPtr, hbs]; omega⟩
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro h; exact absurd h this
-
-/-- … and no other byte. -/
-theorem IoRest.only {r : Res} (h : IoRest r) {l : Zig.Loc} (hl : r.heap l ≠ none) :
-    l.1 = 0 ∧ l.2 < 16 := by
-  obtain ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, h2⟩ := h
-  have e := bauth_eq h2
-  subst e
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and] at hl
-  obtain ⟨hb, -, hlt⟩ := (up_bytesAt_some h1 rfl l).mp fun e => hl e rfl
-  refine ⟨hb, ?_⟩
-  simp only [cPtr, hbs] at hlt
-  simpa using hlt
-
-/-- **The program's own facts** (`FClient`): its threads (`Threads`), and the `io` prefix of the
-`SemCounter` (`IoR`), read-shared, whose bytes the protocol's rest holds. -/
-def Cl : FClient Ph := .pre Threads 0 16 IoRest fun _ hr _ hx => hr.has hx
-
-/-- The rest holds `io`'s part. -/
-theorem Rest.io {rX : Res} {m : Mem} (h : Rest rX m) :
-    ∃ r, IoRest r ∧ ∀ l fc, r.heap l = some fc → rX.heap l = some fc := by
-  obtain ⟨rIO, hIO, hoff, rfl⟩ := h
-  refine ⟨rIO, hIO, fun l fc hl => ?_⟩
-  have hb : ¬ BoxW l := fun hb => by rw [hoff l hb] at hl; cases hl
-  simp [FHeap.union_apply, cellsAt_none hb, hl]
-
-/-- The program's facts, from the threads, the read shares of `io` and the rest. -/
-theorem holds_of {Y : ThreadId → Ph} {rX : Res} {m : Mem} (shape : Shape Y m)
-    (io : ReadShared IoR m) (rest : Rest rX m) : Cl.Holds Y rX m :=
-  ⟨shape, io, rest.io⟩
-
-/-- The threads, from the program's facts. -/
-theorem shape_of {Y : ThreadId → Ph} {rX : Res} {m : Mem} (h : Cl.Holds Y rX m) : Shape Y m :=
-  h.thr
-
 /-- The client parts of the ghost values. -/
 abbrev xs (G : ThreadId → Gh) : ThreadId → Ph := fun u => (G u).2.ph
 
-/-- The memory's part of the rest of the invariant: the program's own facts (`Cl`: the threads and
-the read shares of `io`), the rest's cells, the block, the condition's words and the futex
-queue. -/
+/-- The memory's part of the rest of the invariant: the threads, `io`, the rest's cells, the
+block, the condition's words and the futex queue. -/
 structure UM (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
-  cl : Cl.Holds (xs G) rX m
-  rest : Rest rX m
-  blk : BlkOk m
+  shape : Shape (xs G) m
+  io : ReadShared st.IoR m
+  rest : st.Rest rX m
+  blk : st.BlkOk m
   ws : WS.Ok m
   we : WE.Ok m
   /-- A thread waits only at the mutex or at the epoch. -/
   q : ∀ w ∈ m.waiters, w.2 = L.key m ∨ w.2 = WE.key m
-
-theorem UM.shape {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : UM G rX m) : Shape (xs G) m :=
-  hu.cl.thr
-
-theorem UM.io {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : UM G rX m) : ReadShared IoR m :=
-  hu.cl.sh
-
-/-- `UM` from the threads, the read shares of `io` and the memory's facts. -/
-theorem UM.of {G : ThreadId → Gh} {rX : Res} {m : Mem} (shape : Shape (xs G) m)
-    (io : ReadShared IoR m) (rest : Rest rX m) (blk : BlkOk m) (ws : WS.Ok m) (we : WE.Ok m)
-    (q : ∀ w ∈ m.waiters, w.2 = L.key m ∨ w.2 = WE.key m) : UM G rX m :=
-  ⟨holds_of shape io rest, rest, blk, ws, we, q⟩
 
 /-- The client's part of the rest of the invariant: the permit and the window (module doc). -/
 structure Lg (G : ThreadId → Gh) (m : Mem) : Prop where
@@ -299,7 +231,7 @@ variable {Tgt : Type}
 /-- The protocol, in strict mode; `semOf` reads the kid's argument from a spawn target. -/
 def proto (semOf : Tgt → Option Ptr) : Proto Tgt Gh where
   inv G m := ∃ rX, L.Inv G rX m ∧ U G rX m
-  init tgt g := semOf tgt = some cPtr ∧ ∃ rp, plain rp ∧
+  init tgt g := semOf tgt = some sPtr ∧ ∃ rp, plain rp ∧
     g = (⟨.out, rp, rnil⟩, { ph := .work 0 false 0 })
   fin g := g.1.ph = .gone ∧ g.2 = { ph := .fin } ∧ ∀ l, g.1.part.shared l = none
   strict := true

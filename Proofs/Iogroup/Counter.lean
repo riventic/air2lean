@@ -48,9 +48,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Iogroup
 
 namespace Iogroup.GroupCounter
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 /-- Where a thread is, outside the lock's code. -/
 inductive Ph where
   | none
@@ -117,10 +114,10 @@ def Shape (X : ThreadId → Ph) (m : Mem) : Prop :=
    (∃ i k, i ≤ k ∧ k ≤ 3 ∧ X 0 = .joins i k ∧ m.threads.size = k + 1 ∧ m.groups = #[] ∧
       ∀ u, joinedB m u = true ↔ 1 ≤ u ∧ u ≤ i))
 
-/-- The initial `Io.Group`. -/
-def group0 : Io_Group := { token := { raw := none }, state := 0 }
+/-- The initial `Io.Group` (the model handle `Zig.IoGroup`). -/
+def group0 : IoGroup := .init
 
-theorem enc_group : (Enc.encode group0).size = 16 := by decide +kernel
+theorem enc_group : (Enc.encode group0).size = 16 := LawfulEnc.size_encode group0
 
 /-- The immutable resource framed by the protocol: both extents and the group's bytes. -/
 def MainPart : FAssn :=
@@ -172,13 +169,9 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
   have hg := LPh.ne_gone_of_next hn
   obtain ⟨hsh, hio, hrest, hjle⟩ := hu
   have hjb : joinedB m' = joinedB m := LockWord.joinedB_congr hs.threads
-  refine ⟨?_, fun e he hr => ?_, hrest, fun v hv => ?_⟩
+  refine ⟨?_, hio.lockStep hs (fun {_} ho hr => absurd hr.2.2 (by rw [ho]; decide)), hrest,
+    fun v hv => ?_⟩
   · rw [FLock.snd_set]; unfold Shape at hsh ⊢; rw [hs.threads, hs.groups, hjb]; exact hsh
-  · rcases hs.fp e he with h' | ⟨-, ho', -⟩
-    · rcases hio e h' hr with ⟨hk, h''⟩ | h''
-      · exact .inl ⟨hk, hs.someLe h''⟩
-      · exact .inr (hs.allLe h'')
-    · exact absurd hr.2.2 (by rw [ho']; decide)
   · rw [hjb] at hv
     obtain ⟨hgv, hle⟩ := hjle v hv
     have hvt : v ≠ t := fun e => by rw [e] at hgv; exact hg hgv
@@ -209,12 +202,6 @@ theorem fits : L.Fits (FPrim.empty Gh) proto U fun _ => True :=
   .ofLockAll (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) stable
     (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest, hu.jle⟩) tickStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
-
-/-- The protocol's invariant at a stop of `t`. -/
-theorem inv_cur {G : ThreadId → Gh} {m : Mem} (t : ThreadId) (hi : proto.inv G m)
-    (hph : (G t).1.ph ≠ .gone) : proto.inv G { m with current := t } := by
-  obtain ⟨-, -, -, h⟩ := fits.cur t hi hph
-  exact h
 
 /-! ## The blocks -/
 
@@ -442,24 +429,14 @@ theorem U_step {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g :
     (hsh : Shape (upd (fun u => (G u).2) t g.2) m) : U (upd G t g) rX m' := by
   have hjb : joinedB m' = joinedB m := LockWord.joinedB_congr hs.threads
   obtain ⟨A, bs, -, hbs, -, rIO, rM, -, hRX, hX, -⟩ := hu.rest
-  refine ⟨?_, fun e he hr => ?_, hu.rest, fun v hv => ?_⟩
+  refine ⟨?_, Conc.ReadShared.prefixStep (b := 0) (n := 16) hu.io hs ?_, hu.rest, fun v hv => ?_⟩
   · rw [upd_snd]; unfold Shape at hsh ⊢; rw [hs.threads, hs.groups, hjb]; exact hsh
-  · rcases hs.fp e he with ⟨e₀, he₀, hn⟩ | ⟨-, hnt, -⟩
-    · obtain ⟨-, hb, hk, ho, hl, hcl⟩ := hn
-      rcases hu.io e₀ he₀ ⟨hb.symm.trans hr.1, by have := hr.2.1; omega,
-        by have := hr.2.2; omega⟩ with ⟨hk', h''⟩ | h''
-      · exact .inl ⟨hk.trans hk', Conc.someLe_mono hs.threads (fun u _ => hs.clock u)
-          (LockWord.someLe_le hcl h'')⟩
-      · exact .inr (Conc.allLe_mono hs.threads (fun u _ => hs.clock u)
-          fun u hu => VClock.le_trans hcl (h'' u hu))
-    · refine absurd ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩ hnt.empty
-      have hr2 := hr.2.2
-      have := (up_bytesAt_some hX rfl (e.block, e.off)).mpr ⟨hr.1, by simp [cPtr],
-        by simp [cPtr, hbs]; omega⟩
-      rw [hRX]
-      simpa [FHeap.erase, FHeap.union_apply] using
-        (show (rIO.heap (e.block, e.off)).or (rM.heap (e.block, e.off)) ≠ none from by
-          intro h; exact this (Option.or_eq_none_iff.mp h).1)
+  · intro x hx
+    have := (up_bytesAt_some hX rfl (0, x)).mpr ⟨rfl, by simp [cPtr], by simp [cPtr, hbs]; omega⟩
+    rw [hRX]
+    simpa [FHeap.erase, FHeap.union_apply] using
+      (show (rIO.heap (0, x)).or (rM.heap (0, x)) ≠ none from by
+        intro h; exact this (Option.or_eq_none_iff.mp h).1)
   · rw [hjb] at hv
     have hvt : v ≠ t := fun e => by rw [e, hjt] at hv; cases hv
     obtain ⟨h1, h2⟩ := hu.jle v hv
@@ -618,7 +595,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
     show proto.WP u ((fun _ => ()) <$> add cPtr) _ G _ d
     refine WP.map (WP.mono ?_ (add_spec u rp (Res.plain_of hp) _ _ (incStep_task u) G _ d
       (by rw [show gOut rp (.task false) = G u from hgu.symm, upd_same]
-          exact inv_cur u hi (by rw [hgu]; exact (by decide : LPh.out ≠ LPh.gone))) rfl))
+          exact fits.inv_cur u hi (by rw [hgu]; exact (by decide : LPh.out ≠ LPh.gone))) rfl))
     rintro _ G' m' _ ⟨-, -, hi'⟩
     have hi'' := inv_end hi'
     refine ⟨_, hi'', ⟨rfl, rfl, FAssn.Unshared.plain rp hp⟩, fun _ => ?_⟩
@@ -937,7 +914,7 @@ theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
         ∃ k' ≤ j + 1, proto.inv (upd G' 0 (gSpawn rM (j + 1) k')) m') G m d := by
   refine WP.groupAsyncWithPolicyC fun k₁ hk₁ => ⟨gSpawn rM j k, hi, fun G₁ m₁ hg₁ hi₁ c hc3 => ?_⟩
   have hi₁' : proto.inv (upd G₁ 0 (gSpawn rM j k)) { m₁ with current := 0 } := by
-    rw [← hg₁, upd_same]; exact inv_cur 0 hi₁ (by rw [hg₁]; exact (by decide : LPh.out ≠ LPh.gone))
+    rw [← hg₁, upd_same]; exact fits.inv_cur 0 hi₁ (by rw [hg₁]; exact (by decide : LPh.out ≠ LPh.gone))
   have heager := eager_spec (s := s) (d := k₁) hp hj hk hi₁'
   unfold groupAsyncOutcomes at hc3
   rcases (by omega : c = 0 ∨ c = 1 ∨ c = 2) with rfl | rfl | rfl
@@ -948,7 +925,7 @@ theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
     refine ⟨fun _ => ?_, gOut rP (.task false), ⟨rfl, rP, hpP, rfl⟩, fun child m' hf => ?_⟩
     · have hi₂' : proto.inv (upd G₂ 0 (gSpawn rM j k)) { m₂ with current := 0 } := by
         rw [← hg₂, upd_same]
-        exact inv_cur 0 hi₂ (by rw [hg₂]; exact (by decide : LPh.out ≠ LPh.gone))
+        exact fits.inv_cur 0 hi₂ (by rw [hg₂]; exact (by decide : LPh.out ≠ LPh.gone))
       exact WP.mono (fun r G' m' d' ⟨h1, h2, h3, h4⟩ => ⟨h1, by omega, h3, h4⟩)
         (eager_spec (s := s) (d := k₂) hp hj hk hi₂')
     · obtain ⟨rfl, hc', hi'⟩ := inv_spawnParts hpP hj hiP (by rw [upd_self]) hf
@@ -1239,14 +1216,15 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {io : Io} {A A' : Nat} {rIO
     (by rw [upd_self, upd_self]; rfl) (by rw [upd_self]; exact hdM) hdCW (fun l => ?_) hW.2.1 hW.2.2
     (fun u => ?_) (fun u => ?_) ?_ ⟨blk, hblk, hl, by rw [hS']; decide,
       by show (blk.addr + 16) % 4 = 0; rw [hA']; omega, by rw [hK']; decide,
-      by rw [hK']; decide⟩ h0 (by rw [hat]; simp) hq (allLe_of_one h1 (VClock.le_refl _)), ?_⟩
+      by rw [hK']; decide⟩ h0 (by rw [hat]; simp) (LockWord.waiters_empty hq)
+    ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩
   · rw [upd_ne _ _ hu, hown u hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW rfl l, enc_mutex_size]
     show _ ↔ l.1 = 0 ∧ 16 ≤ l.2 ∧ l.2 < 16 + 4
     simp [cPtr, Ptr.add]
   · by_cases hu : u = 0
-    · subst hu; rw [upd_self]; exact .inl ⟨rfl, ht, rfl⟩
+    · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, rfl⟩
     · rw [hGu u hu]; exact .inr rfl
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; rfl
@@ -1274,10 +1252,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {io : Io} {A A' : Nat} {rIO
         (up_bytesAt_some hIO rfl _).mpr ⟨hr.1, by simp [cPtr], by rw [enc_io]; simp [cPtr]; exact hr.2.2⟩
       refine (ho.owns 0 ht).1 e he (.inl ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩)
       rw [upd_self]
-      have hRest : (rsum rIO rStable).heap (e.block, e.off) ≠ none := by
-        simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-        exact fun h => False.elim (hio h)
-      exact Res.excl_sep rfl rfl (.inr (Res.excl_of_heap hRest))
+      exact Res.excl_sep rfl rfl (.inr (Res.excl_of_heap (rsum_heap_ne_l (b := rStable) hio)))
     · rw [rsum_rnil]
       exact ⟨A, _, hA, enc_io io, by cases io; exact LawfulEnc.decode_encode _,
         rIO, rStable, hdStable, rfl, hIO,

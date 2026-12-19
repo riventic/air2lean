@@ -152,6 +152,27 @@ theorem Exact.sub {m : Mem} {r : Res} (hx : Exact m r) : r.heap.erase.Sub m.heap
 /-- The composition of two resources (the resource of `P ⋆ Q`). -/
 abbrev rsum (a b : Res) : Res := ⟨a.heap ∪ b.heap, a.know.union b.know, a.gh.add b.gh⟩
 
+/-- A sum has no cell at a byte exactly when neither summand has. -/
+theorem rsum_heap_none {a b : Res} {l : Zig.Loc} :
+    (rsum a b).heap l = none ↔ a.heap l = none ∧ b.heap l = none := by
+  show (a.heap ∪ b.heap) l = none ↔ _
+  rw [FHeap.union_apply, Option.or_eq_none_iff]
+
+/-- A sum has a cell at a byte exactly when a summand has. -/
+theorem rsum_heap_ne {a b : Res} {l : Zig.Loc} :
+    (rsum a b).heap l ≠ none ↔ a.heap l ≠ none ∨ b.heap l ≠ none := by
+  rw [ne_eq, rsum_heap_none]; exact Classical.not_and_iff_not_or_not
+
+/-- A sum has the cells of its left summand. -/
+theorem rsum_heap_ne_l {a b : Res} {l : Zig.Loc} (h : a.heap l ≠ none) :
+    (rsum a b).heap l ≠ none :=
+  rsum_heap_ne.mpr (.inl h)
+
+/-- A sum has the cells of its right summand. -/
+theorem rsum_heap_ne_r {a b : Res} {l : Zig.Loc} (h : b.heap l ≠ none) :
+    (rsum a b).heap l ≠ none :=
+  rsum_heap_ne.mpr (.inr h)
+
 theorem rsum_comm {a b : Res} (hd : FHeap.Disjoint a.heap b.heap) : rsum a b = rsum b a := by
   simp only [rsum, FHeap.union_comm hd, Know.union_comm, Ghost.add_comm]
 
@@ -170,6 +191,12 @@ theorem rnil_rsum (r : Res) : rsum rnil r = r := by
 
 theorem rsum_rnil (r : Res) : rsum r rnil = r := by
   simp [rsum, Know.union_none]
+
+/-- A resource with the plain mode keeps it next to anything (`Res.plain_of_sep`, on the left). -/
+theorem Res.Plain.rsum_left {a : Res} (h : a.Plain) (b : Res) : (rsum a b).Plain := by
+  obtain ⟨h1, h2⟩ := h
+  exact ⟨by simp only [Ghost.add_ac, ACell.add_frag]; omega,
+    by simp only [Ghost.add_ac, ACell.add_frag]; omega⟩
 
 theorem partOf_rnil : (fun r => r = rnil) = (emp : FAssn) := by
   funext r; apply propext
@@ -724,7 +751,7 @@ theorem join {u : ThreadId} (ho : FOwned own rO m) (ht : t < m.threads.size) (hu
 a futex queue, a cancelation request, a group's table) keeps the parts. -/
 theorem keep (ho : FOwned own rO m) (hb : m'.blocks = m.blocks) (ha : m'.atomics = m.atomics)
     (ht : m'.threads = m.threads) (hc : m'.clocks = m.clocks) (hf : m'.footprint = m.footprint)
-    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl⟩) :
+    (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl, rfl⟩) :
     FOwned own rO m' := by
   have hsh : shapes m' = shapes m := by simp only [shapes, ha]
   refine ⟨?_, fun u hu => ?_, fun u hu => ho.outside u (ht ▸ hu), by rw [hc, ht]; exact ho.csize,

@@ -1,5 +1,6 @@
 import ZigLean.Sep.Full.AutoAttr
 import ZigLean.Mem.Lemmas
+import ZigLean.Mem.Width
 import ZigLean.Range
 
 /-!
@@ -240,6 +241,15 @@ end Values
 @[fsym_arith] theorem off_elem (p : Ptr) (s : Nat) (i : BitVec 64) :
     (p.elem s i).off = p.off + ((s * i.toNat : Nat) : Int) := rfl
 @[fsym_arith] theorem block_elem (p : Ptr) (s : Nat) (i : BitVec 64) : (p.elem s i).block = p.block := rfl
+/-- An item pointer whose index is a `usize` of any width (`Ptr.elemOf`). -/
+@[fsym_arith] theorem off_elemOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemOf s i).off = p.off + ((s * i.toNat : Nat) : Int) := rfl
+@[fsym_arith] theorem block_elemOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemOf s i).block = p.block := rfl
+
+/-- `Ptr.elemOf` as `Ptr.add` (`Ptr.elem_eq` for an index of any width). -/
+theorem _root_.Zig.Ptr.elemOf_eq (p : Ptr) (size : Nat) {w : Nat} (i : BitVec w) :
+    p.elemOf size i = p.add ((size * i.toNat : Nat) : Int) := rfl
 
 /-! ## The simp set -/
 
@@ -255,6 +265,10 @@ attribute [fsym_arith] List.append_nil List.nil_append List.cons_append List.app
   List.singleton_append List.reverse_nil List.reverse_cons List.reverse_append List.reverse_reverse
   List.length_append List.length_reverse List.map_nil List.map_cons List.map_append List.sum_nil
   List.sum_cons List.sum_append
+
+-- An alignment divides itself (a rule's `al ∣ a` at an abstract type's own alignment, which
+-- `omega` reads as a product of two variables).
+attribute [fsym_arith] Nat.dvd_refl
 
 -- The fixed recursive frame charge is a numeral in stack-room arithmetic.
 attribute [fsym_arith] Zig.frameBase
@@ -305,7 +319,8 @@ as a literal: evaluated by the kernel, whose reduction unfolds what the elaborat
 irreducible definitions when the simplifier transports hypotheses. -/
 simproc [fsym_arith] reduceClosedSize (Array.size _) := fun e => do
   unless e.isAppOfArity ``Array.size 2 && !e.hasFVar && !e.hasMVar do return .continue
-  let .ok v := Kernel.whnf (← getEnv) (← getLCtx) e | return .continue
+  let env := (← importEnvFor? e).getD (← getEnv)
+  let .ok v := Kernel.whnf env (← getLCtx) e | return .continue
   let some n := v.rawNatLit? <|> v.nat? | return .continue
   let rhs := mkNatLit n
   let pf ← mkExpectedTypeHint (← mkEqRefl e) (← mkEq e rhs)

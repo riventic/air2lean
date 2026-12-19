@@ -165,6 +165,16 @@ const Compat = struct {
         try w.j.write(text);
     }
 
+    /// A value of an 8-bit integer type (`u8`, `i8`, `c_char`) as its byte, two's complement,
+    /// in decimal text (`sentinel_byte`).
+    fn writeByte(w: *W, val: Value) Error!void {
+        var space: Value.BigIntSpace = undefined;
+        const integer = if (v16) val.toBigInt(&space, w.pt.zcu) else try val.toBigIntSema(&space, w.pt);
+        const byte: u8 = integer.toInt(u8) catch @bitCast(integer.toInt(i8) catch unreachable);
+        const text = try std.fmt.allocPrint(w.gpa, "{d}", .{byte});
+        try w.j.write(text);
+    }
+
     fn isBitpack(key: InternPool.Key) bool {
         return if (v16) key == .bitpack else false;
     }
@@ -421,14 +431,60 @@ const Compat = struct {
         }
     }
 
-    /// 0.16.0: resolve the layout of a struct, union or enum type before it is written, as
-    /// Sema does for a type whose layout is wanted. Otherwise a container that this function
-    /// has only behind a pointer (`heap.ArenaAllocator.Node` in `ArenaAllocator.init`) is
-    /// written without fields, while another function's export of the same type has them.
-    /// Before 0.16.0 the fields are always known; the layout stays as Sema left it.
+    /// Resolve the layout of `ty` before its entry and any pointer to it (`ptr_align`) are
+    /// written, as Sema does for a type whose layout is wanted, so that a type's entry has the
+    /// same layout data whether this function has it by value or only behind a pointer.
+    /// Otherwise a container that this function has only behind a pointer is written without
+    /// fields (0.16.0: `heap.ArenaAllocator.Node` in `ArenaAllocator.init`) or without offsets,
+    /// size and alignment (0.15.2 and 0.14.1: `mem.Allocator.VTable` behind the `vtable` field
+    /// of `mem.Allocator`), while another function's export of the same type has them, and the
+    /// translator rejects the pair as inconsistent.
+    ///
+    /// 0.16.0 resolves a struct, union or enum type (`ensureTypeLayoutUpToDate`). Before 0.16.0
+    /// an enum always has its layout and a struct's or union's fields are known; its layout is
+    /// resolved by `Type.resolveLayout`, and that of a tuple, array, vector, optional or error
+    /// union through the types it holds by value (a tuple's entry decides its field offsets
+    /// before its field types are written). A struct or union whose resolution is under way (a
+    /// `*_wip` status: this function is analysed inside that resolution), or a packed struct
+    /// whose field types are not known yet (it has no such status), is left as it is, since
+    /// Sema would report it as a dependency loop; its entry then has no layout, and the
+    /// translator rejects an export elsewhere that differs from it.
     fn ensureLayout(pt: Zcu.PerThread, ty: Type) void {
-        if (!v16) return;
         const zcu = pt.zcu;
+        if (!v16) {
+            const ip = &zcu.intern_pool;
+            switch (ip.indexToKey(ty.toIntern())) {
+                .struct_type => {
+                    const s = ip.loadStructType(ty.toIntern());
+                    if (s.haveLayout(ip)) return;
+                    if (s.layout == .@"packed") {
+                        // No `*_wip` flags: once its field types are known, its layout is the
+                        // backing integer, computed from their bit sizes alone.
+                        if (!s.haveFieldTypes(ip)) return;
+                    } else {
+                        const flags = s.flagsUnordered(ip);
+                        if (flags.field_types_wip or flags.alignment_wip or flags.layout_wip) return;
+                    }
+                },
+                .union_type => switch (ip.loadUnionType(ty.toIntern()).flagsUnordered(ip).status) {
+                    .none, .have_field_types => {},
+                    else => return, // resolved, or under way
+                },
+                // By index: resolving a field type can grow the intern pool.
+                .tuple_type => |t| {
+                    for (0..t.types.len) |i| ensureLayout(pt, Type.fromInterned(t.types.get(ip)[i]));
+                    return;
+                },
+                .array_type => |a| return ensureLayout(pt, Type.fromInterned(a.child)),
+                .vector_type => |v| return ensureLayout(pt, Type.fromInterned(v.child)),
+                .opt_type => |c| return ensureLayout(pt, Type.fromInterned(c)),
+                .error_union_type => |eu| return ensureLayout(pt, Type.fromInterned(eu.payload_type)),
+                else => return,
+            }
+            if (zcu.analysis_in_progress.contains(.wrap(.{ .type = ty.toIntern() }))) return;
+            ty.resolveLayout(pt) catch {};
+            return;
+        }
         switch (zcu.intern_pool.indexToKey(ty.toIntern())) {
             .struct_type, .union_type, .enum_type => {},
             else => return,
@@ -600,6 +656,7 @@ pub fn dumpErrorTable(pt: Zcu.PerThread) void {
         return;
     };
     defer Compat.closeDir(pt, &dir);
+    dumpExportTable(pt, dir);
     // Without a conversion, a table an earlier compilation left in the directory must not
     // describe these files.
     if (!error_ints_used.load(.monotonic)) {
@@ -607,7 +664,7 @@ pub fn dumpErrorTable(pt: Zcu.PerThread) void {
             std.log.warn("air2lean: cannot remove a stale error table: {s}", .{@errorName(err)});
         return;
     }
-    const file = openErrorTable(pt, dir) catch |err| {
+    const file = openTable(pt, dir, error_table_name) catch |err| {
         std.log.warn("air2lean: no error table: {s}", .{@errorName(err)});
         return;
     };
@@ -621,15 +678,170 @@ pub fn dumpErrorTable(pt: Zcu.PerThread) void {
     sink.flush() catch |err| std.log.warn("air2lean: incomplete error table: {s}", .{@errorName(err)});
 }
 
-/// The error table file, created or (a re-export into the same directory) truncated.
-fn openErrorTable(pt: Zcu.PerThread, dir: Compat.Dir) !Compat.File {
-    return Compat.createFile(pt, dir, error_table_name) catch |err| {
+/// A table file (`error-table.air2lean`, `export-table.air2lean`), created or (a re-export into
+/// the same directory) truncated.
+fn openTable(pt: Zcu.PerThread, dir: Compat.Dir, name: []const u8) !Compat.File {
+    return Compat.createFile(pt, dir, name) catch |err| {
         if (err != error.PathAlreadyExists) return err;
-        const file = try Compat.openExistingFile(pt, dir, error_table_name);
+        const file = try Compat.openExistingFile(pt, dir, name);
         errdefer Compat.closeFile(pt, file);
         try Compat.truncateFile(pt, file);
         return file;
     };
+}
+
+/// The file of the compilation's export records (`docs/air-json.md` §Export table). Not a
+/// `.json` name: it describes no function.
+const export_table_name = "export-table.air2lean";
+
+/// After analysis (called by `dumpErrorTable`): the linker symbols this compilation defines.
+/// A function's own file carries the symbol of an `export fn` (`exportedName`); a symbol that
+/// `@export` defines (an alias, a weak definition: all of `lib/c.zig` and `compiler_rt`) is
+/// known only when analysis has ended, so it is written here. The table is written when the
+/// compilation has such a symbol, and then lists every live export (the `export fn` ones too),
+/// so a reader that finds it knows every definition of a symbol in this compilation. Zig
+/// 0.17.1 only: an older compiler writes no table, and an extern call to an `@export` symbol
+/// stays unbound there.
+fn dumpExportTable(pt: Zcu.PerThread, dir: Compat.Dir) void {
+    if (Compat.v17) {
+        var arena = std.heap.ArenaAllocator.init(pt.zcu.gpa);
+        defer arena.deinit();
+        const records = collectExports(pt, arena.allocator()) catch |err| {
+            // An incomplete table would hide a definition: none is written, and a stale one
+            // must not stay.
+            std.log.warn("air2lean: no export table: {s}", .{@errorName(err)});
+            removeExportTable(pt, dir);
+            return;
+        };
+        var by_builtin = false;
+        for (records) |r| by_builtin = by_builtin or !r.keyword;
+        if (!by_builtin) return removeExportTable(pt, dir);
+        const file = openTable(pt, dir, export_table_name) catch |err| {
+            std.log.warn("air2lean: no export table: {s}", .{@errorName(err)});
+            return;
+        };
+        defer Compat.closeFile(pt, file);
+        var sink: Compat.Sink = undefined;
+        sink.init(pt, file);
+        writeExportTable(&sink.j, records) catch |err| {
+            std.log.warn("air2lean: incomplete export table: {s}", .{@errorName(err)});
+            return;
+        };
+        sink.flush() catch |err| std.log.warn("air2lean: incomplete export table: {s}", .{@errorName(err)});
+    }
+}
+
+fn removeExportTable(pt: Zcu.PerThread, dir: Compat.Dir) void {
+    Compat.deleteFile(pt, dir, export_table_name) catch |err| if (err != error.FileNotFound)
+        std.log.warn("air2lean: cannot remove a stale export table: {s}", .{@errorName(err)});
+}
+
+const ExportRecord = struct {
+    name: []const u8,
+    linkage: []const u8,
+    visibility: []const u8,
+    /// The exported function's identity (module, name) and calling convention; null for an
+    /// exported variable or constant, or an `@export` of an extern declaration.
+    function: ?struct { module: []const u8, name: []const u8, cc: []const u8 },
+    /// The record repeats the `export` of the function's own file (an `export fn` under its
+    /// own name).
+    keyword: bool,
+};
+
+/// Every export of the compilation that the linker sees: those of the analysis units that are
+/// still referenced, as `Zcu.PerThread.processExports` selects them.
+fn collectExports(pt: Zcu.PerThread, arena: Allocator) ![]const ExportRecord {
+    const zcu = pt.zcu;
+    const ip = &zcu.intern_pool;
+    // `resolveReferences` caches its result; the compiler computes it again after this hook
+    // (a test compilation still adds its test functions), so the cache is dropped again.
+    const cached = zcu.resolved_references != null;
+    const references = try zcu.resolveReferences();
+    defer if (!cached) {
+        zcu.resolved_references.?.deinit(zcu.gpa);
+        zcu.resolved_references = null;
+    };
+    var indices: std.ArrayListUnmanaged(Zcu.Export.Index) = .empty;
+    for (zcu.single_exports.keys(), zcu.single_exports.values()) |unit, index| {
+        if (references.contains(unit)) try indices.append(arena, index);
+    }
+    for (zcu.multi_exports.keys(), zcu.multi_exports.values()) |unit, info| {
+        if (!references.contains(unit)) continue;
+        for (0..info.len) |off| try indices.append(arena, @enumFromInt(info.index + off));
+    }
+    const records = try arena.alloc(ExportRecord, indices.items.len);
+    for (records, indices.items) |*record, index| {
+        const exp = index.ptr(zcu);
+        const symbol = exp.opts.name.toSlice(ip);
+        record.* = .{
+            .name = symbol,
+            .linkage = @tagName(exp.opts.linkage),
+            .visibility = @tagName(exp.opts.visibility),
+            .function = null,
+            .keyword = false,
+        };
+        const value = exp.exported.getValue(zcu).toIntern();
+        switch (ip.indexToKey(value)) {
+            .func => |func| {
+                const fqn = ip.getNav(func.owner_nav).fqn.toSlice(ip);
+                record.function = .{
+                    .module = Identity.navModule(zcu, func.owner_nav),
+                    .name = fqn,
+                    .cc = @tagName(ip.indexToKey(func.ty).func_type.cc),
+                };
+                record.keyword = exp.opts.linkage == .strong and
+                    exp.exported == .nav and exp.exported.nav == func.owner_nav and
+                    if (exportKeywordName(zcu, func.owner_nav)) |own| std.mem.eql(u8, own, symbol) else false;
+            },
+            else => {},
+        }
+    }
+    return records;
+}
+
+fn writeExportTable(j: *Compat.Json, records: []const ExportRecord) Error!void {
+    try j.beginObject();
+    try j.objectField("schema");
+    try j.write(12);
+    try j.objectField("zig_version");
+    try j.write(build_options.version);
+    try j.objectField("exports");
+    try j.beginArray();
+    for (records) |r| {
+        try j.beginObject();
+        try j.objectField("name");
+        try j.write(r.name);
+        try j.objectField("linkage");
+        try j.write(r.linkage);
+        try j.objectField("visibility");
+        try j.write(r.visibility);
+        try j.objectField("function");
+        if (r.function) |f| {
+            try j.beginObject();
+            try j.objectField("module");
+            try j.write(f.module);
+            try j.objectField("name");
+            try j.write(f.name);
+            try j.objectField("cc");
+            try j.write(f.cc);
+            try j.endObject();
+        } else try j.write(null);
+        try j.endObject();
+    }
+    try j.endArray();
+    try j.endObject();
+}
+
+/// The symbol of a function declared with the `export` keyword (`export fn f` defines the
+/// symbol `f`), else null.
+fn exportKeywordName(zcu: *Zcu, nav_index: InternPool.Nav.Index) ?[]const u8 {
+    const ip = &zcu.intern_pool;
+    const nav = ip.getNav(nav_index);
+    const analysis = nav.analysis orelse return null;
+    const inst = analysis.zir_index.resolve(ip) orelse return null;
+    const zir = zcu.navFileScope(nav_index).zir orelse return null;
+    if (zir.getDeclaration(inst).linkage != .@"export") return null;
+    return nav.name.toSlice(ip);
 }
 
 fn writeErrorTable(j: *Compat.Json, zcu: *Zcu) Error!void {
@@ -805,6 +1017,12 @@ const W = struct {
         try w.j.write("type-table");
         try w.field("error_tracing");
         try w.j.write(mod.error_tracing);
+        // Whether the compilation links libc (`-lc`): which library a libm call or a soft-float
+        // routine binds to (glibc's or compiler_rt's) depends on it.
+        try w.field("link_libc");
+        try w.j.write(zcu.comp.config.link_libc);
+        try w.field("link_mode");
+        try w.j.write(@tagName(zcu.comp.config.link_mode));
         try w.field("export_stage");
         try w.j.write("analyzed-air");
         try w.j.endObject();
@@ -936,17 +1154,10 @@ const W = struct {
     }
 
     /// The symbol of a function declared with the `export` keyword (`export fn f` defines the
-    /// symbol `f`), else null. `@export` aliases are not reported: an extern call to one stays
-    /// unbound, which the translator rejects.
+    /// symbol `f`), else null. A symbol that `@export` defines is in the export table
+    /// (`dumpExportTable`), not here.
     fn exportedName(w: *W, nav_index: InternPool.Nav.Index) ?[]const u8 {
-        const zcu = w.pt.zcu;
-        const ip = &zcu.intern_pool;
-        const nav = ip.getNav(nav_index);
-        const analysis = nav.analysis orelse return null;
-        const inst = analysis.zir_index.resolve(ip) orelse return null;
-        const zir = zcu.navFileScope(nav_index).zir orelse return null;
-        if (zir.getDeclaration(inst).linkage != .@"export") return null;
-        return nav.name.toSlice(ip);
+        return exportKeywordName(w.pt.zcu, nav_index);
     }
 
     /// One `externs` entry: an extern function's linker identity and full function type.
@@ -976,15 +1187,51 @@ const W = struct {
     /// `@errorFromInt` bound check `cmp_lt_errors_len` (`cmp_lte_errors_len` from 0.16.0). Also
     /// 0.14.1's `error_name`, which indexes the name table with the sign-extended code: only the
     /// error count bounds the codes it reads. Tags are compared by name: not every version has
-    /// each.
+    /// each. Also a `bitcast` whose operand or result holds error storage in an array item
+    /// (`itemHoldsErrors`): Zig 0.14.1 and 0.15.2 accept `[2]E` ↔ `u32`, a memory
+    /// reinterpretation whose bytes are the compilation's codes (L07).
     fn convertsErrorInt(w: *W, tag: Air.Inst.Tag, inst: Air.Inst.Index) bool {
         if (Compat.isErrorIntTag(tag)) return true;
         if (!Compat.isBitcast(tag)) return false;
         const zcu = w.pt.zcu;
         const ip = &zcu.intern_pool;
-        const result = w.air.typeOfIndex(inst, ip).zigTypeTag(zcu) == .error_set;
-        const operand = w.air.typeOf(w.data(inst).ty_op.operand, ip).zigTypeTag(zcu) == .error_set;
-        return result != operand;
+        const result_ty = w.air.typeOfIndex(inst, ip);
+        const operand_ty = w.air.typeOf(w.data(inst).ty_op.operand, ip);
+        const result = result_ty.zigTypeTag(zcu) == .error_set;
+        const operand = operand_ty.zigTypeTag(zcu) == .error_set;
+        return result != operand or itemHoldsErrors(zcu, result_ty) or itemHoldsErrors(zcu, operand_ty);
+    }
+
+    /// `ty` is an array whose items hold error storage (`holdsErrors`).
+    fn itemHoldsErrors(zcu: *Zcu, ty: Type) bool {
+        return ty.zigTypeTag(zcu) == .array and holdsErrors(zcu, ty.childType(zcu));
+    }
+
+    /// `ty` is error storage (an error set or an error union) or holds it at any depth through
+    /// arrays, optional payloads, the fields of tuples and structs and the payloads of tagged
+    /// unions, which the cast's own encodings decode (`Zig.Enc.record`, `Zig.Enc.tagged`). These
+    /// are exactly the edges along which the translator's `Check.reprBitSize` admits error storage
+    /// (its `field` context: such a field or payload may be whatever an item may be); keep the two
+    /// in step. An `extern` or `packed` union is not followed: the translator decodes it with its
+    /// registered encoding and rejects error storage in it (`inField`). Recursion follows types
+    /// held by value, which cannot form a cycle.
+    fn holdsErrors(zcu: *Zcu, ty: Type) bool {
+        return switch (ty.zigTypeTag(zcu)) {
+            .error_set, .error_union => true,
+            .array => holdsErrors(zcu, ty.childType(zcu)),
+            .optional => holdsErrors(zcu, ty.optionalChild(zcu)),
+            .@"struct" => for (0..ty.structFieldCount(zcu)) |i| {
+                if (holdsErrors(zcu, ty.fieldType(i, zcu))) break true;
+            } else false,
+            // A bare union with a safety tag (`ReleaseSafe`) is a tagged union to the translator.
+            .@"union" => {
+                const tag_ty = ty.unionTagType(zcu) orelse Compat.unionSafetyTag(zcu, ty) orelse return false;
+                return for (0..tag_ty.enumFieldCount(zcu)) |i| {
+                    if (holdsErrors(zcu, ty.unionFieldTypeByIndex(i, zcu))) break true;
+                } else false;
+            },
+            else => false,
+        };
     }
 
     fn data(w: *W, inst: Air.Inst.Index) Air.Inst.Data {
@@ -1982,7 +2229,7 @@ const W = struct {
         return gop.value_ptr.*;
     }
 
-    /// The `name` and `module` of a struct, enum or union type entry: an identity of this
+    /// The `name` and `module` of a struct, enum, union or opaque type entry: an identity of this
     /// type only.
     fn writeTypeName(w: *W, ty: Type) Error!void {
         const zcu = w.pt.zcu;
@@ -1993,6 +2240,17 @@ const W = struct {
         try w.j.write(name);
         try w.field("module");
         try w.j.write(module);
+    }
+
+    /// An array sentinel that `writeRef` writes without a new entry in the `globals` or `externs`
+    /// table, which `writeFunc` has written before `types`: the sentinel of an integer, float,
+    /// `bool`, enum or error-set item, or a `null` one. A pointer sentinel has no `sentinel_value`.
+    fn tableFreeSentinel(zcu: *Zcu, s: Value) bool {
+        return switch (s.typeOf(zcu).zigTypeTag(zcu)) {
+            .int, .float, .bool, .@"enum", .error_set => true,
+            .optional => s.isNull(zcu),
+            else => false,
+        };
     }
 
     /// Write one full type entry (this type's array element in `types`). Child types are
@@ -2029,8 +2287,11 @@ const W = struct {
                 try w.writeTypeRef(ty.childType(zcu));
                 const info = ty.ptrInfo(zcu);
                 // The `align(N)` of the pointer type. The natural alignment needs the child's
-                // layout (`ptrAlignment` asserts it).
-                if (info.flags.alignment != .none or Compat.hasLayout(zcu, ty.childType(zcu))) {
+                // layout (`ptrAlignment` asserts it); an opaque child has none to resolve and
+                // its pointers have alignment 1 (`Type.abiAlignment`), like `*anyopaque`.
+                if (info.flags.alignment != .none or Compat.hasLayout(zcu, ty.childType(zcu)) or
+                    ty.childType(zcu).zigTypeTag(zcu) == .@"opaque")
+                {
                     try w.field("ptr_align");
                     try w.j.write(ty.ptrAlignment(zcu).toByteUnits() orelse 0);
                 }
@@ -2046,9 +2307,14 @@ const W = struct {
                 try w.j.write(info.sentinel != .none);
                 // allocSentinel(u8, n, s): the result pointer type contains the exact
                 // comptime argument s. Export it explicitly; presence alone cannot model it.
-                if (Compat.v16 and info.sentinel != .none and ty.childType(zcu).toIntern() == .u8_type) {
+                // Every 8-bit integer child has it (`[*:0]const c_char`, Zig libc's strings),
+                // as the byte in memory.
+                const child_ty = ty.childType(zcu);
+                if (Compat.v16 and info.sentinel != .none and child_ty.zigTypeTag(zcu) == .int and
+                    child_ty.intInfo(zcu).bits == 8)
+                {
                     try w.field("sentinel_byte");
-                    try Compat.writeInt(w, Value.fromInterned(info.sentinel));
+                    try Compat.writeByte(w, Value.fromInterned(info.sentinel));
                 }
                 // A bit-pointer (`&packed_struct.field`): the size of its host integer in bytes.
                 try w.field("host_size");
@@ -2083,6 +2349,14 @@ const W = struct {
                 try w.writeTypeRef(ty.childType(zcu));
                 try w.field("sentinel");
                 try w.j.write(ty.sentinel(zcu) != null);
+                // The sentinel's value, the item that follows the `len` items in memory and that
+                // an `aggregate_init` or `splat` of the array does not pass (`Air.zig`).
+                if (ty.sentinel(zcu)) |s| {
+                    if (tableFreeSentinel(zcu, s)) {
+                        try w.field("sentinel_value");
+                        try w.writeRef(Air.internedToRef(s.toIntern()));
+                    }
+                }
             },
             .vector => {
                 try w.j.write("vector");
@@ -2227,6 +2501,17 @@ const W = struct {
                     try w.j.endObject();
                 }
                 try w.j.endArray();
+            },
+            // A declared `opaque {}` type: a named container like a struct, without a layout. A
+            // value of it exists only behind a pointer. `anyopaque` is the primitive of this
+            // kind and has no declaration; it keeps its name-only entry below.
+            .@"opaque" => if (ty.toIntern() == .anyopaque_type) {
+                try w.j.write("other");
+                try w.field("name");
+                try w.writeFmt(Compat.fmtType(w.pt, ty));
+            } else {
+                try w.j.write("opaque");
+                try w.writeTypeName(ty);
             },
             else => {
                 try w.j.write("other");

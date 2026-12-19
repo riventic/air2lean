@@ -7,8 +7,11 @@ deletion plan for every transitional item; for an engine gap this file is that r
 row as ledger `<slug-id>` or `ledger #<id>` (also lists after "ledger rows"); the gate below resolves
 every citation, including unknown slugs.
 
-  generate [--root R]   render docs/engine-ledger.md from the JSON
-  check    [--root R] [--base REV]   validate against origin/main (or REV) and check the view/citations
+  show ID...            print the requested rows in argument order
+  generate [--root R]   render docs/engine-ledger.md from the JSON and write the row count that
+                        ROADMAP.md gives after its link to the ledger
+  check    [--root R] [--base REV]   validate against origin/main (or REV) and check the view, the
+                        ROADMAP.md row count and the citations
 
 Row (assurance/engine-ledger.json, "rows"):
     id                 existing ids stay valid; new ids are lower-case hyphenated slugs; unique
@@ -27,7 +30,7 @@ Gate (`check`):
     a closed row has no sites;
   * new ids are descriptive slugs (e.g. "pick-bind"), never the next number; merged id/title pairs
     are stable, so an independently added row cannot reuse an id under another title;
-  * the view docs/engine-ledger.md is what `generate` writes;
+  * the view docs/engine-ledger.md and the row count in ROADMAP.md are what `generate` writes;
   * every citation in a tracked .lean/.md/.py file names an existing row;
   * a closed row is not cited near the word "workaround" (the line and two lines either side): the
     workaround is still there, so the row is not closed.
@@ -46,6 +49,9 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 DATA = 'assurance/engine-ledger.json'
 VIEW = 'docs/engine-ledger.md'
+# ROADMAP.md cites the ledger with its row count; `generate` writes the count, `check` compares it.
+ROADMAP = 'ROADMAP.md'
+ROADMAP_COUNT = re.compile(r'(\[engine ledger\]\(' + re.escape(VIEW) + r'\)\s*)\(\d+ rows: \d+ open, \d+ closed\)')
 STATUSES = ('open', 'closed')
 FIELDS = ('id', 'title', 'status', 'requester', 'progress', 'request', 'workaround_sites', 'deletion_plan')
 NUMERIC_ID = r'[0-9]+[a-z]?|[A-Z][0-9]+(?:-[A-Z][0-9]+)?|P[0-9]+-E[0-9]+'
@@ -190,11 +196,27 @@ def md_cell(text):
     return text.replace('|', '\\|').replace('\n', ' ')
 
 
+def row_lines(r):
+    o = [f'<a id="row-{anchor(r["id"])}"></a>', f"### #{r['id']} {r['title']}", '',
+          f"Status: **{r['status']}**. Requester: {r['requester']}.", '']
+    if r.get('note'):
+        o += [f"Note: {r['note']}", '']
+    label = "Historical note" if r['status'] == 'closed' else "Progress"
+    o += [f"{label}: {r['progress']}", '', f"Request: {r['request']}", '']
+    if r['workaround_sites']:
+        o += ['Workaround sites: ' + ', '.join(f'`{s}`' for s in r['workaround_sites']), '']
+    if r['deletion_plan']:
+        o += [f"Deletion plan: {r['deletion_plan']}", '']
+    return o
+
+
 def render(data):
     rows = data['rows']
     n_open = sum(r['status'] == 'open' for r in rows)
     o = ['<!-- Generated from assurance/engine-ledger.json by scripts/engine-ledger.py generate; edit the JSON. -->',
          '# fsym engine ledger', '',
+         'Use `python3 scripts/engine-ledger.py show ID` to read one entry. The status field is current.',
+         'Historical notes can describe work that was still open when the requester wrote them.', '',
          'Engine features and fixes that proofs and libraries needed from `fsym`, and the workarounds that stand',
          'in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as',
          '`ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)',
@@ -217,10 +239,10 @@ def render(data):
             sites = ', '.join(f'`{s}`' for s in r['workaround_sites']) or '-'
             o.append(f"| [{r['id']}](#row-{anchor(r['id'])}) | {md_cell(r['title'])} | {md_cell(r['requester'])} "
                      f"| {sites} | {md_cell(r['deletion_plan']) or '-'} |")
-    o += ['', '## Closed rows', '', '| Row | Title | How it closed |', '|---|---|---|']
+    o += ['', '## Closed rows', '', '| Row | Title |', '|---|---|']
     for r in rows:
         if r['status'] == 'closed':
-            o.append(f"| [{r['id']}](#row-{anchor(r['id'])}) | {md_cell(r['title'])} | {md_cell(r['progress'])} |")
+            o.append(f"| [{r['id']}](#row-{anchor(r['id'])}) | {md_cell(r['title'])} |")
     if data.get('mechanisms'):
         o += ['', '## Shared mechanisms', '',
               'Planning units of the engine lane (one PR each, regressions from every requester); the rows list what each closes.', '']
@@ -228,15 +250,7 @@ def render(data):
             o.append(f"- **{m['id']}** {m['text']}")
     o += ['', '## Rows', '']
     for r in rows:
-        o += [f'<a id="row-{anchor(r["id"])}"></a>', f"### #{r['id']} {r['title']}", '',
-              f"Status: **{r['status']}**. Requester: {r['requester']}.", '']
-        if r.get('note'):
-            o += [f"Note: {r['note']}", '']
-        o += [f"Progress: {r['progress']}", '', f"Request: {r['request']}", '']
-        if r['workaround_sites']:
-            o += ['Workaround sites: ' + ', '.join(f'`{s}`' for s in r['workaround_sites']), '']
-        if r['deletion_plan']:
-            o += [f"Deletion plan: {r['deletion_plan']}", '']
+        o.extend(row_lines(r))
     return '\n'.join(o).rstrip('\n') + '\n'
 
 
@@ -244,9 +258,34 @@ def anchor(rid):
     return rid.lower()
 
 
+def roadmap_count(data):
+    rows = data['rows']
+    n_open = sum(r['status'] == 'open' for r in rows)
+    return f'({len(rows)} rows: {n_open} open, {len(rows) - n_open} closed)'
+
+
+def roadmap_with_count(root, data):
+    """(ROADMAP.md, ROADMAP.md as `generate` writes it, None) or (None, None, problem): the row
+    count after its link to the ledger."""
+    try:
+        text = (Path(root) / ROADMAP).read_text(encoding='utf-8')
+    except OSError as e:
+        return None, None, f'{ROADMAP}: cannot read: {e}'
+    new, n = ROADMAP_COUNT.subn(lambda m: m[1] + roadmap_count(data), text)
+    if n != 1:
+        return None, None, (f'{ROADMAP}: expected one engine-ledger row count "[engine ledger]({VIEW}) '
+                            f'(N rows: O open, C closed)", found {n}')
+    return text, new, None
+
+
 def cmd_generate(root):
     data = load(root)
     (Path(root) / VIEW).write_text(render(data), encoding='utf-8')
+    _, roadmap, problem = roadmap_with_count(root, data)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 1
+    (Path(root) / ROADMAP).write_text(roadmap, encoding='utf-8')
     return 0
 
 
@@ -258,18 +297,36 @@ def cmd_check(root, base='origin/main'):
     view = Path(root) / VIEW
     if not out and (not view.is_file() or view.read_text(encoding='utf-8') != render(data)):
         out.append(f'{VIEW} is stale; run scripts/engine-ledger.py generate')
+    if not out:
+        text, roadmap, problem = roadmap_with_count(root, data)
+        if problem:
+            out.append(problem)
+        elif roadmap != text:
+            out.append(f'{ROADMAP}: the engine-ledger row count is stale; run scripts/engine-ledger.py generate')
     out += problems_in_citations(data, root)
     for p in out:
         print(p, file=sys.stderr)
     return 1 if out else 0
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('command', choices=('generate', 'check'))
+    ap.add_argument('command', choices=('generate', 'check', 'show'))
+    ap.add_argument('ids', nargs='*', metavar='ID')
     ap.add_argument('--root', default=str(ROOT))
     ap.add_argument('--base', default='origin/main', help='base ledger for id collision checks (default: origin/main)')
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
+    if a.command == 'show':
+        if not a.ids:
+            ap.error('show requires at least one row ID')
+        rows = {r['id']: r for r in load(a.root)['rows']}
+        if missing := set(a.ids) - rows.keys():
+            ap.error('unknown row IDs: ' + ', '.join(sorted(missing)))
+        for rid in a.ids:
+            print('\n'.join(row_lines(rows[rid])))
+        return 0
+    if a.ids:
+        ap.error('only show accepts row IDs')
     return cmd_generate(a.root) if a.command == 'generate' else cmd_check(a.root, a.base)
 
 

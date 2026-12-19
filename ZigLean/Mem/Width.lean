@@ -1,4 +1,5 @@
 import ZigLean.Mem.Alloc
+import ZigLean.Mem.Null
 
 /-!
 # Pointer width (T02)
@@ -67,8 +68,7 @@ def ptrFrags (w : PtrWidth) (p : Ptr) : Array Byte :=
   ((Array.finRange 8).extract 0 w.bytes).map (.ptrFrag p)
 
 /-- A pointer of width `w`: `w.bytes` bytes that each remember the pointer. As for `Enc Ptr`
-(MM-11), `w.bytes` integer bytes read as a pointer give the pointer to that address without a
-block. -/
+(MM-11), integer bytes read as a pointer are no pointer value: `.illegal`. -/
 @[instance_reducible] def ptrEnc (w : PtrWidth) : Enc Ptr where
   size := w.bytes
   align := w.bytes
@@ -76,9 +76,7 @@ block. -/
   decode bs := match (bs[0]? : Option Byte) with
     | some (.ptrFrag p _) =>
       if bs.extract 0 w.bytes == ptrFrags w p then pure p else throw .unspecified
-    | some (.int _) => do
-      let n ← intOfBytes w.bits bs
-      pure ⟨none, n.toNat⟩
+    | some (.int _) => throw .illegal
     | _ => throw .unspecified
 
 /-- `?*T` of width `w`: `null` is address 0, `w.bytes` zero bytes. -/
@@ -134,6 +132,27 @@ def SliceOf.toSlice (s : SliceOf 64) : Slice := ⟨s.ptr, s.len⟩
   decode bs := do
     if (← handleOfBytes (2 * w.bytes) bs) = .allocator then pure ⟨⟩ else throw .unspecified
 
+/-- A C/allowzero pointer of width `w` in memory (`nullablePtrEnc` at any width): `Ptr.null` is
+`w.bytes` zero bytes, the bytes of a null `?*T` (`optPtrEnc w`), and zero bytes from any source
+read back as `Ptr.null`; every other pointer is stored as by `ptrEnc w`. -/
+@[instance_reducible] def nullablePtrEncOf (w : PtrWidth) : Enc Ptr where
+  size := w.bytes
+  align := w.bytes
+  encode p := if p = Ptr.null then Array.replicate w.bytes (.int 0) else (ptrEnc w).encode p
+  decode bs :=
+    if bs.extract 0 w.bytes == Array.replicate w.bytes (.int 0) then pure Ptr.null
+    else (ptrEnc w).decode bs
+
+/-- A nullable slice of width `w` (`[]allowzero T`, `nullableSliceEnc` at any width): its pointer
+half a stored nullable pointer (`nullablePtrEncOf w`), its length half a `usize` of `w`. -/
+@[instance_reducible] def nullableSliceEncOf (w : PtrWidth) : Enc (SliceOf w.bits) where
+  size := 2 * w.bytes
+  align := w.bytes
+  encode s := (nullablePtrEncOf w).encode s.ptr ++ Enc.encode s.len
+  decode bs := do
+    pure ⟨← (nullablePtrEncOf w).decode (bs.extract 0 w.bytes),
+      ← Enc.decode (bs.extract w.bytes (2 * w.bytes))⟩
+
 instance instEncSlice32 : Enc Slice32 := sliceEnc .w32
 instance (priority := high) instEncOptionSlice32 : Enc (Option Slice32) := optSliceEnc .w32
 
@@ -154,6 +173,8 @@ The same terms as the 64-bit operations, for an index or count of any width. Eac
 
 /-- `Ptr.elem` for a `usize` of `n` bits. -/
 @[inline] def Ptr.elemOf (p : Ptr) (size : Nat) {n : Nat} (i : BitVec n) : Ptr := p.add (size * i.toNat)
+
+theorem Ptr.elemOf_64 (p : Ptr) (size : Nat) (i : BitVec 64) : p.elemOf size i = p.elem size i := rfl
 
 /-- `Ptr.elemSub` for a `usize` of `n` bits. -/
 @[inline] def Ptr.elemSubOf (p : Ptr) (size : Nat) {n : Nat} (i : BitVec n) : Ptr :=
@@ -210,6 +231,20 @@ converted address fits. -/
 def ptrAddrOf (w : PtrWidth) (p : Ptr) : MemM (BitVec w.bits) := do
   let a ← ptrAddr p
   if 0 ≤ a ∧ a < w.bound then pure (BitVec.ofInt w.bits a) else throw .unspecified
+
+/-- `@returnAddress()` on a target of width `w`: the low `w.bits` bits of `returnAddress`'s
+arbitrary word (still any value). -/
+def returnAddressOf (w : PtrWidth) : MemM (BitVec w.bits) :=
+  (·.setWidth w.bits) <$> returnAddress
+
+/-- `@intFromPtr` of `?*T` on a target of width `w`: null is 0, a pointer `ptrAddrOf`. -/
+def optPtrAddrOf (w : PtrWidth) : Option Ptr → MemM (BitVec w.bits)
+  | none => pure 0
+  | some p => ptrAddrOf w p
+
+theorem optPtrAddrOf_none (w : PtrWidth) : optPtrAddrOf w none = pure 0 := rfl
+
+theorem optPtrAddrOf_some (w : PtrWidth) (p : Ptr) : optPtrAddrOf w (some p) = ptrAddrOf w p := rfl
 
 /-! ## Allocation arithmetic -/
 

@@ -3,7 +3,11 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -86,6 +90,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": true,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "mem.isValidAlign",
@@ -120,7 +126,7 @@
    "ty": 1,
    "callee": {
     "ty": 3,
-    "func": "mem.isValidAlignGeneric__anon_1999",
+    "func": "mem.isValidAlignGeneric__anon_2008",
     "module": "std",
     "instance_key": "32d5b5f10ec2950594e16a9551ab7eb5f61d172473d46f76cac4d5da2302a023",
     "noreturn": false

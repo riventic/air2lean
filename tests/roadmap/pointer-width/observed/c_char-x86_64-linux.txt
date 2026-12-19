@@ -1,0 +1,9 @@
+fromByteLow: 65
+fromByteHigh: -1
+range: 126872
+shr: 192
+lessHigh: 0
+lessLow: 1
+wrapSucc: 0
+succ: 127
+cmpFirst: -1

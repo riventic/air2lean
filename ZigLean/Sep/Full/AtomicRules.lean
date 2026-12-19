@@ -48,7 +48,7 @@ theorem atomicLoadPtrAt_ok {α : Type} [Enc α] {c : Nat} {ord : AtomicOrder} {a
   dsimp only at h₁
   split at h₁
   · rename_i pos hpos
-    refine ⟨pos, ha, hl, hpos, ?_⟩
+    refine ⟨pos, ha, hl, scReads_getElem? hpos, ?_⟩
     obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
     obtain ⟨_, m₃, ho, h₃⟩ := MemM.bind_ok h₂
@@ -139,7 +139,7 @@ theorem FTTriple.atomicLoadPtr {α : Type} [Enc α] (p : Ptr) (v : α) (ord : At
       simp only [Bool.false_eq_true, ↓reduceIte] at ha'
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (hacc8.symm.trans ha')
       obtain ⟨hz, hbytes, -⟩ := hnewest li m₁ hl
-      exact ⟨_, hz, v, by rw [hbytes, hdec]⟩
+      exact ⟨_, scReads_zero_of hz, v, by rw [hbytes, hdec]⟩
   ·
       obtain ⟨b', blk', o', li, m₁, pos, ha', hl, hpos, hw, hm'⟩ := atomicLoadPtrAt_ok hrun
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (hacc8.symm.trans ha')
@@ -255,7 +255,7 @@ theorem cmpxchgHit_run (p : Ptr) (v new : BitVec 64) (succ fail : AtomicOrder) {
       obtain ⟨-, hres, -, hm'⟩ := hbr.resolve_right fun ⟨hne, _⟩ => hne rfl
       subst hm' hres
       have hblk₀ : m₀.blocks = m.blocks := by rw [hm₀]; try rfl
-      have hax₀ : m.Aux m₀ := by rw [hm₀]; exact ⟨rfl, rfl, rfl⟩
+      have hax₀ : m.Aux m₀ := by rw [hm₀]; exact ⟨rfl, rfl, rfl, rfl⟩
       -- the step: the read's record, the location, the write's record
       have hs₀ := (fstep_record hh.erase_disj_owned hc hab hsz hpb hblk hKb hK .atomicRead).trans
         (FStepIn.locIdx (by decide) (frame_off hh hab hsz hpb)
@@ -272,7 +272,7 @@ theorem cmpxchgHit_run (p : Ptr) (v new : BitVec 64) (succ fail : AtomicOrder) {
       · simp only [Bool.false_eq_true, ↓reduceIte]
         refine (fun ⟨r', hh', hap, h3⟩ => ⟨r', hh', sep_lift.mpr ⟨by first | rfl | trivial, hap⟩, h3⟩)
           (key _ (by simp [Mem.recordAt]) (by simp [Mem.recordAt, hblk₀])
-            (by exact hax₀.trans ⟨rfl, rfl, rfl⟩) hs₃ _ ?_ ?_)
+            (by exact hax₀.trans ⟨rfl, rfl, rfl, rfl⟩) hs₃ _ ?_ ?_)
         · rfl
         · exact msgCovAt_recordAt (m := m₀) (hs₀.cur hc) (by decide) (fun _ he => he) hb ho
             (Mem.MsgCovAt.relClock_of_mem (last_mem hpos0)) (.inl rfl)
@@ -280,7 +280,7 @@ theorem cmpxchgHit_run (p : Ptr) (v new : BitVec 64) (succ fail : AtomicOrder) {
       · simp only [↓reduceIte]
         refine (fun ⟨r', hh', hap, h3⟩ => ⟨r', hh', sep_lift.mpr ⟨by first | rfl | trivial, hap⟩, h3⟩)
           (key _ (by simp [acqM, Mem.recordAt]) (by simp [acqM, Mem.recordAt, hblk₀])
-            (by exact hax₀.trans ⟨rfl, rfl, rfl⟩)
+            (by exact hax₀.trans ⟨rfl, rfl, rfl, rfl⟩)
             (hs₃.trans (FStepIn.acq (hs₃.cur hc) _)) _ ?_ ?_)
         · rfl
         · exact msgCovAt_recordAt (m := m₀) (hs₀.cur hc) (by decide) (fun _ he => he) hb ho
@@ -310,13 +310,8 @@ theorem FTriple.cmpxchgHit (p : Ptr) (v new : BitVec 64) (succ fail : AtomicOrde
   (FTTriple.cmpxchgHit p v new succ fail).toFTriple
 
 theorem readOpts_zero_rmw {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size) :
-    (readOpts m li true)[0]? = some ((m.atomics[li]!).msgs.size - 1) := by
-  have hf := floorPos_lt h
-  obtain ⟨k, hk⟩ : ∃ k, (m.atomics[li]!).msgs.size - floorPos m li = k + 1 :=
-    ⟨_, (Nat.succ_pred_eq_of_pos (by omega)).symm⟩
-  unfold readOpts
-  rw [← Array.getElem?_toList]
-  simp [hk, List.range_succ_eq_map, List.filter_cons, ALoc.hasRmwAfter_last]
+    (readOpts m li true)[0]? = some ((m.atomics[li]!).msgs.size - 1) :=
+  readOpts_newest h
 
 /-- **The run of an atomic RMW** of an owned word (choice 0, the newest message): it returns the
 old value `v`, and the word holds `op.apply signed v x`. -/
@@ -378,7 +373,7 @@ theorem atomicRmw_run (p : Ptr) (v x : BitVec 64) (op : RmwOp) (signed : Bool)
       simp only [↓reduceIte] at ha'
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW8.symm.trans ha')
       obtain ⟨hz, hbytes, -⟩ := hpost li m₁ hl
-      exact ⟨_, hz, v, by rw [hbytes, hdec]⟩
+      exact ⟨_, scReads_zero_of hz, v, by rw [hbytes, hdec]⟩
   ·
       obtain ⟨b', blk', o', li, m₀, pos, ha', -, hl, hpos, hold, hm'⟩ := atomicRmwAt_ok hrun
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW8.symm.trans ha')
@@ -387,7 +382,7 @@ theorem atomicRmw_run (p : Ptr) (v x : BitVec 64) (op : RmwOp) (signed : Bool)
       rw [hbytes, hdec] at hold; cases hold
       subst hm'
       have hblk₀ : m₀.blocks = m.blocks := by rw [hm₀]; try rfl
-      have hax₀ : m.Aux m₀ := by rw [hm₀]; exact ⟨rfl, rfl, rfl⟩
+      have hax₀ : m.Aux m₀ := by rw [hm₀]; exact ⟨rfl, rfl, rfl, rfl⟩
       have hs₀ := (fstep_record hh.erase_disj_owned hc hab hsz hpb hblk hKb hK .atomicWrite).trans
         (FStepIn.locIdx (by decide) (frame_off hh hab hsz hpb)
           (word_inBlock hh hab hsz hpb (m.recordAt b p.off.toNat 8 .atomicWrite) rfl)
@@ -409,7 +404,7 @@ theorem atomicRmw_run (p : Ptr) (v x : BitVec 64) (op : RmwOp) (signed : Bool)
           (rmw_relClock _ _ _)
       · simp only [↓reduceIte]
         refine (fun ⟨r', hh', hap, h3⟩ => ⟨r', hh', sep_lift.mpr ⟨by first | rfl | trivial, hap⟩, h3⟩)
-          (key _ (by simp [acqM]) (by simp [acqM, hblk₀]) (by exact hax₀.trans ⟨rfl, rfl, rfl⟩)
+          (key _ (by simp [acqM]) (by simp [acqM, hblk₀]) (by exact hax₀.trans ⟨rfl, rfl, rfl, rfl⟩)
             (hs₀.trans (FStepIn.acq (hs₀.cur hc) _))
             _ rfl ?_)
         exact msgCovAt_recordAt hc (by decide) hfp hb ho
@@ -570,7 +565,7 @@ theorem atomicXchgPtr_run {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size α
       simp only [↓reduceIte] at ha'
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW8.symm.trans ha')
       obtain ⟨hz, hbytes, -⟩ := hpost li m₁ hl
-      (try simp only at h1); rw [hz] at h1; simp only at h1
+      (try simp only at h1); rw [scReads_zero_of hz] at h1; simp only at h1
       rcases MemM.bind_err h1 with he | ⟨a₂, m₂, hg, h2⟩
       · exact MemM.get_err he
       obtain ⟨e1, e2⟩ := MemM.get_ok hg
@@ -587,7 +582,7 @@ theorem atomicXchgPtr_run {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size α
       simp only [↓reduceIte] at ha'
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW8.symm.trans ha')
       obtain ⟨hz, hbytes, hli, hb, ho, ⟨a', sn, next, hm₀⟩, hwf, htag, hpos0⟩ := hpost li m₀ hl
-      (try simp only at h1); rw [hz] at h1; simp only at h1
+      (try simp only at h1); rw [scReads_zero_of hz] at h1; simp only at h1
       obtain ⟨a₂, m₂, hg, h2⟩ := MemM.bind_ok h1
       obtain ⟨e1, e2⟩ := MemM.get_ok hg
       rw [e1, e2] at h2
@@ -603,7 +598,7 @@ theorem atomicXchgPtr_run {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size α
       subst m₇
       subst hres
       have hblk₀ : m₀.blocks = m.blocks := by rw [hm₀]; try rfl
-      have hax₀ : m.Aux m₀ := by rw [hm₀]; exact ⟨rfl, rfl, rfl⟩
+      have hax₀ : m.Aux m₀ := by rw [hm₀]; exact ⟨rfl, rfl, rfl, rfl⟩
       have hs₀ := (fstep_record hh.erase_disj_owned hc hab hsz hpb hblk hKb hK .atomicWrite).trans
         (FStepIn.locIdx (by decide) (frame_off hh hab hsz hpb)
           (word_inBlock hh hab hsz hpb (m.recordAt b p.off.toNat 8 .atomicWrite) rfl)
@@ -624,7 +619,7 @@ theorem atomicXchgPtr_run {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size α
           (Mem.MsgCovAt.relClock_of_mem (last_mem hpos0)) (.inl hcl) (rmw_relClock _ _ _)
       · simp only [↓reduceIte]
         refine (fun ⟨r', hh', hap, h3⟩ => ⟨r', hh', sep_lift.mpr ⟨by first | rfl | trivial, hap⟩, h3⟩)
-          (key _ (by simp [acqM]) (by simp [acqM, hblk₀]) (by exact hax₀.trans ⟨rfl, rfl, rfl⟩)
+          (key _ (by simp [acqM]) (by simp [acqM, hblk₀]) (by exact hax₀.trans ⟨rfl, rfl, rfl, rfl⟩)
             (hs₀.trans (FStepIn.acq (hs₀.cur hc) _))
             _ rfl ?_)
         exact msgCovAt_recordAt hc (by decide) hfp hb ho
@@ -805,7 +800,7 @@ theorem cmpxchgWeakPtr_run {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] 
       unfold casPtrFinish at h5
       simp only [↓reduceIte] at h5
       have hblk₀ : m₀.blocks = m.blocks := by rw [hm₀]; try rfl
-      have hax₀ : m.Aux m₀ := by rw [hm₀]; exact ⟨rfl, rfl, rfl⟩
+      have hax₀ : m.Aux m₀ := by rw [hm₀]; exact ⟨rfl, rfl, rfl, rfl⟩
       obtain ⟨_, m₆, hc', h6⟩ := MemM.bind_ok h5
       rw [casMarkWrite_run (by rw [accessW_of_blocks hblk₀]; exact haccW8) (hnr₀ li m₀ hl)] at hc'
       simp only [pure, ExceptT.pure, ExceptT.mk, ExceptT.run, StateT.pure, Option.some.injEq,
@@ -833,14 +828,14 @@ theorem cmpxchgWeakPtr_run {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] 
       · simp only [Bool.false_eq_true, ↓reduceIte]
         refine (fun ⟨r', hh', hap, h3⟩ => ⟨r', hh', sep_lift.mpr ⟨by first | rfl | trivial, hap⟩, h3⟩)
           (key _ (by simp [Mem.recordAt]) (by simp [Mem.recordAt, hblk₀])
-            (by exact hax₀.trans ⟨rfl, rfl, rfl⟩) hs₃ _ ?_ ?_)
+            (by exact hax₀.trans ⟨rfl, rfl, rfl, rfl⟩) hs₃ _ ?_ ?_)
         · rfl
         · exact msgCovAt_recordAt (m := m₀) (hs₀.cur hc) (by decide) (fun _ he => he) hb ho
             (Mem.MsgCovAt.relClock_of_mem (last_mem hpos)) (.inl rfl) (rmw_relClock _ _ _)
       · simp only [↓reduceIte]
         refine (fun ⟨r', hh', hap, h3⟩ => ⟨r', hh', sep_lift.mpr ⟨by first | rfl | trivial, hap⟩, h3⟩)
           (key _ (by simp [acqM, Mem.recordAt]) (by simp [acqM, Mem.recordAt, hblk₀])
-            (by exact hax₀.trans ⟨rfl, rfl, rfl⟩)
+            (by exact hax₀.trans ⟨rfl, rfl, rfl, rfl⟩)
             (hs₃.trans (FStepIn.acq (hs₃.cur hc) _)) _ ?_ ?_)
         · rfl
         · exact msgCovAt_recordAt (m := m₀) (hs₀.cur hc) (by decide) (fun _ he => he) hb ho
@@ -1150,7 +1145,7 @@ theorem atomicLoadUnordered_run (p : Ptr) (v : BitVec 64) {m : Mem}
             exact hxr _ _ (abytesAt_cell hab hpb hin)
           · rfl)
         (fun b' x => by rw [hsz]; exact htag b' x)
-        (kmono_of_blocks hblocks (by rw [hm₁]; exact ⟨rfl, rfl, rfl⟩) (by rw [hm₁]; rfl))
+        (kmono_of_blocks hblocks (by rw [hm₁]; exact ⟨rfl, rfl, rfl, rfl⟩) (by rw [hm₁]; rfl))
       refine ⟨r', hh', sep_lift.mpr ⟨hwv, apts_of hal hK hsz hv hab'⟩, hwf,
         LDMono.of_blocks hblocks hld,
         (fstep_record hh.erase_disj_owned hc hab hsz hpb hblk hKb hK .atomicRead).trans
@@ -1326,8 +1321,9 @@ theorem loadPrep_count_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.c
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := loadPrep_ok hrun
   cases rmw <;> simp only [Bool.false_eq_true, ↓reduceIte] at hacc hl
-  · exact readOpts_size_le (floor_at hh hc ho hmc hw hacc hl)
-  · exact readOpts_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl)
+  · exact Nat.le_trans scReads_size_le (readOpts_size_le (floor_at hh hc ho hmc hw hacc hl))
+  · exact Nat.le_trans scReads_size_le
+      (readOpts_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl))
 
 theorem loadCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
     (hmc : m.MsgCov) (hw : OwnedWord p r) (ord : AtomicOrder) : loadCount 64 ord 8 p m ≤ 1 :=
@@ -1342,7 +1338,8 @@ theorem storeCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.curre
     (hmc : m.MsgCov) (hw : OwnedWord p r) (ord : AtomicOrder) : storeCount 64 ord 8 p m ≤ 1 := by
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := storePrep_ok hrun
-  exact writeSlots_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl)
+  exact Nat.le_trans scSlots_size_le
+    (writeSlots_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl))
 
 /-- The readable messages of a `cmpxchg` at an owned word: one. -/
 theorem casReadPrep_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)

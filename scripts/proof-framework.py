@@ -20,8 +20,9 @@ lists what exists today, so that nothing parallel is added:
   name, kind (`attribute`, `simp-set`, `rule-set`) and module. Applying one (`@[fsym]`,
   `attribute [fsym] …`, `simp [fsym_norm]`, `simproc [fsym_norm] …`) is not a declaration. A
   registry is a second way to add automation, so a new one is reviewed like a new tactic;
-* `legacy_users`: every Lean file that uses the legacy separation logic (imports a module of
-  `LEGACY_MODULES` or names a legacy triple, `LEGACY_NAMES`), by path;
+* `legacy_users`: every Lean file that uses the deleted legacy logic (imports a module of its
+  concurrent chain, `LEGACY_MODULES`, or names a legacy triple, `LEGACY_NAMES`), by path; the
+  list is empty and stays so;
 * `tactic_uses`: per file and per tactic, how often a tactic of `tactics` with kind `syntax` and
   status `legacy-to-retire` (`unroll_sched`, `tomega`, …) occurs in the code (`scan_uses`: a word
   match outside comments and strings; a local variable of the same name counts, a conservative
@@ -37,9 +38,10 @@ unless it records the coordinator's approval (`"approved": "<who, date, where>"`
 shrinks except by an explicit, reviewed decision.
 
 A judgment is recognised by name (`SUFFIXES`) and by structure (`structural_judgment`: a Prop-valued
-declaration over a program and an assertion, a contract structure with program and assertion
-fields, a step relation over two memories), so a new judgment with any name is reported. A registry
-is recognised by the syntax form that declares it, never by the name it declares.
+declaration over a program and an assertion, a contract structure with program fields and an
+assertion field or a field stating a judgment, a step relation over two memories), so a new
+judgment with any name is reported. A registry is recognised by the syntax form that declares it,
+never by the name it declares.
 
 Usage: scripts/proof-framework.py [--root DIR] [--base REV] [--write [--approve WHO]]
   --write   rewrite the file from the tree (keeps statuses and approvals; a new entry gets a
@@ -69,7 +71,8 @@ SUFFIXES = ("Triple", "TripleIn", "Returns", "ReturnsUnder", "Within", "Stk", "S
 #             computation or a `Proto`) together with an assertion or a postcondition
 #             (`Assn`, `FAssn`, `Res`, a `… → Prop` argument);
 #  (contract) it is a structure or class with such a program field and such an assertion field
-#             (`MutexImpl`: `lock : … → ConcM …` with `lock_wp : … P.WP …`), or with a field of
+#             or a field stating a judgment (JUDGMENT_USE; `MutexImpl`: `lock : … → ConcM …` with
+#             `lock_wp : … P.WP …`, also when the postcondition is a named one), or with a field of
 #             separation-logic assertions (`ResetLedger`: `B : W → FAssn`);
 #  (step)     it is a Prop-valued structure relating two memories (`FStepIn hF m m'`), the step
 #             relation of a program logic.
@@ -79,6 +82,11 @@ PROGRAM_TYPES = ("ExceptT", "StateT", "Zig.CoN", "Zig.Conc.Proto", "Zig.ConcM", 
 PROGRAM_TYPE = re.compile(r"\b(?:" + "|".join(re.escape(name.rsplit(".", 1)[-1])
                                             for name in PROGRAM_TYPES) + r")\b")
 ASSERTION_TYPE = re.compile(r"\b(?:F?Assn|Res)\b|→\s*Prop\b")
+# A use of a judgment, a name the name gate recognises (`FTriple`, `CTriple`, `P.WP`, `FAllocSpec`):
+# a field stating one makes a contract however its postcondition is spelled (a named `tailPost`
+# has no assertion type in the text). A name the declaration binds itself (`∃ (Stk : Type)`, a
+# field `Spec : Type`) is a variable, not a judgment.
+JUDGMENT_USE = re.compile(r"(?<![\w'])(?=[A-Z])[\w']*(?:" + "|".join(SUFFIXES) + r")(?![\w'])")
 SEP_ASSERTION = re.compile(r"\bF?Assn\b")
 MEM_BINDER = re.compile(r"((?:[\w']+\s+)+):\s*Mem\b")
 DECL_START = re.compile(
@@ -122,15 +130,13 @@ REGISTRY_COMMAND = re.compile(
 REGISTRY_CALL = re.compile(r"(?<![\w'])(?:[\w']+\.)*(register\w*Attr\w*|KeyedDeclsAttribute\.init)(?![\w'])")
 DEFINITION_BEFORE = re.compile(r"\b(?:def|abbrev|opaque|theorem|instance)\s+$")
 
-# The legacy separation logic, deleted in Plan A's last phase. The base vocabulary that stays
-# (`Sep/Heap`, `Sep/Assert`, `Sep/AllocSpec/{Region,Norm,Ops}`) is not listed. `Sep/Triple` also
-# holds the vocabulary (`pts`, `arr`): until that is split out, its importers count as users.
-LEGACY_MODULES = re.compile(
-    r"^ZigLean\.Sep(\.(Triple|Total|Bounded|Loop|LoopTemplate|DispatchTemplate|Step|Automation"
-    r"|Array|Array\.\w+|Block|Try|TryAlias|Discard|Sentinel|SentinelRealloc|Remap|RawAlloc|Alloc"
-    r"|Owned|OsMalloc|ArenaClient|AddrReuse|Cost|Witness|Mmap|AllocSpec"
-    r"|AllocSpec\.(Wrap|Wrappers|Dispatch|Toy)|Full\.Pinned))?$"
-    r"|^ZigLean\.Conc\.(Own|Csl|TlsLemmas|Witness|Lock|LockBase|LockRules)$")
+# The legacy logic is deleted (docs/legacy-retirement.md); the patterns stay so that none of it
+# comes back. The modules of the legacy concurrent chain are listed by name. The modules of the
+# legacy sequential logic (`ZigLean/Sep` outside `Full/`) are not: `ZigLean/Sep` is the directory
+# of the one logic, and a module there may carry a name the legacy logic had (`Triple`, `Loop`,
+# `Block`, …). A legacy triple that came back would be named (`LEGACY_NAMES`) and would be a new
+# judgment.
+LEGACY_MODULES = re.compile(r"^ZigLean\.Conc\.(Own|Csl|TlsLemmas|Witness|Lock|LockBase|LockRules)$")
 LEGACY_NAMES = re.compile(r"\b(Triple|TotalTriple|TotalTripleIn|TTriple|TTripleIn|TotalTripleWithin)\b")
 IMPORT = re.compile(r"^import\s+(\S+)", re.M)
 IMPORT_LINE = re.compile(r"^[ \t]*(?:public\s+|meta\s+)*import\b[^\n]*", re.M)
@@ -220,6 +226,18 @@ def prop_valued(head):
     return colon >= 0 and re.search(r"\bProp\s*$", head[colon + 1:]) is not None
 
 
+def states_judgment(chunk):
+    """Whether `chunk` uses a judgment (JUDGMENT_USE) that it does not bind as a variable."""
+    for name in {m[0] for m in JUDGMENT_USE.finditer(chunk)}:
+        names = r"\s*(?:[\w']+\s+)*" + re.escape(name) + r"(?:\s+[\w']+)*\s*"
+        # a field or bracketed binder `(x Stk : T)`; a quantifier or `fun` binder `∃ Stk,`
+        binder = re.compile(r"(?:^[ \t]*|[(\{⦃\[])" + names + r":(?!=)|(?:[∃∀λ]|\bfun\b)" + names
+                            + r"(?::(?!=)|,|=>|↦)", re.M)
+        if not binder.search(chunk):
+            return True
+    return False
+
+
 def structural_judgment(kind, chunk):
     """Whether the declaration `chunk` of the given kind is a judgment candidate (see PROGRAM_TYPE)."""
     head = signature(chunk)
@@ -228,7 +246,8 @@ def structural_judgment(kind, chunk):
         return True
     if kind not in ("structure", "class"):
         return False
-    if SEP_ASSERTION.search(chunk) or PROGRAM_TYPE.search(chunk) and ASSERTION_TYPE.search(chunk):
+    if SEP_ASSERTION.search(chunk) or PROGRAM_TYPE.search(chunk) and (
+            ASSERTION_TYPE.search(chunk) or states_judgment(chunk)):
         return True
     return prop and sum(len(m.split()) for m in MEM_BINDER.findall(head)) >= 2
 
@@ -399,9 +418,8 @@ def default_status(entry):
     if "name" in entry:
         if entry["name"].split(".")[-1] in TARGET_JUDGMENTS:
             return "target"
-        # Structural candidates: the legacy layer's, and parallel judgments by name, are to retire.
-        legacy = LEGACY_MODULES.match(entry["module"]) or entry["name"].endswith(SUFFIXES)
-        return "legacy-to-retire" if legacy else "target"
+        # Structural candidates: parallel judgments by name are to retire.
+        return "legacy-to-retire" if entry["name"].endswith(SUFFIXES) else "target"
     # A tactic or registry that is not `fsym`'s is a candidate for a parallel automation; the
     # review of its approval sets `target` when it belongs to the framework.
     return "target" if TARGET_AUTOMATION.match(entry.get("tactic") or entry["registry"]) else "legacy-to-retire"

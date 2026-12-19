@@ -3,16 +3,18 @@ import ZigLean.Mem.Basic
 /-!
 # Inline asm effect contract (A01, ASM-03)
 
-The translator turns every accepted `assembly` instruction into an `opaque` pure function and an
-explicit wrapper (`docs/generated-code.md` §Inline asm). The opaque's type is the contract: it
-takes the register inputs and the old value of each read-write (`+r`, `+m`) output, and returns
-one value per output. It cannot touch `Mem` or the locals. Every memory effect of the block is
-in the wrapper:
+The translator turns every accepted `assembly` instruction into a pure function and an explicit
+wrapper (`docs/generated-code.md` §Inline asm). The function is defined over the instruction
+model when the model covers the block (`airIsa_<hash>`, `ZigLean/Isa/X86.lean`, premise ASM-07),
+else it is an `opaque` (`airAsm_<hash>`, premise ASM-01). Its type is the contract: it takes
+the register inputs and the old value of each read-write (`+r`, `+m`) output, and returns one
+value per output. It cannot touch `Mem` or the locals. Every memory effect of the block is in
+the wrapper:
 
 1. `Zig.Asm.guard` over the memory locations that the block writes, when there are two or
    more (two lvalue outputs through memory pointers);
 2. a load of each read-write output's location, in output order;
-3. the opaque call;
+3. the call of the pure function;
 4. a store of each lvalue output to its own location, in output order.
 
 So the block writes exactly its declared locations (`Proofs/Asm/Effects.lean` proves the frame
@@ -92,6 +94,27 @@ theorem fitBytes_size (n : Nat) (bs : Array Byte) : (fitBytes n bs).size = n := 
 access for `n = 0`. -/
 def writeRegion (p : Ptr) (n : Nat) (bs : Array Byte) : MemM Unit :=
   if n = 0 then pure () else storeBytes p 1 (fitBytes n bs)
+
+/-- Fitting `n` bytes read one by one (`undef` past the end) is fitting the bytes themselves. -/
+theorem fitBytes_range_getD (n : Nat) (bs : Array Byte) :
+    fitBytes n ((List.range n).map (bs.getD · .undef)).toArray = fitBytes n bs := by
+  apply Array.ext
+  · simp [fitBytes_size]
+  · intro i h1 _
+    have hi : i < n := by simpa [fitBytes_size] using h1
+    by_cases hb : i < bs.size
+    · simp [fitBytes, Array.getElem_append, hb, Array.getD]
+      intro h
+      have := Nat.lt_min.mpr ⟨hi, hb⟩
+      omega
+    · simp [fitBytes, Array.getElem_append, hb, Array.getD]
+      omega
+
+/-- A region written with the bytes `bs` read one by one is the region written with `bs`: the
+write fits both to `n` bytes. -/
+theorem writeRegion_range_getD (p : Ptr) (n : Nat) (bs : Array Byte) :
+    writeRegion p n ((List.range n).map (bs.getD · .undef)).toArray = writeRegion p n bs := by
+  simp only [writeRegion, fitBytes_range_getD]
 
 /-- A pointer output: the old pointer moved by the opaque's signed offset. -/
 def movePtr (p : Ptr) (delta : BitVec 64) : Ptr := p.add delta.toInt

@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.dont_write_bytecode = True
@@ -43,6 +44,61 @@ class Relation(unittest.TestCase):
         self.assertTrue(all(counts['exact'] and counts['tolerated'] and counts['target-specific']
                             for counts in summary.values()))
         self.assertIn('0.17.1 x86_64-linux/wasm32-freestanding', summary)
+        # Every native record is related to each wasm32 record of its version.
+        self.assertEqual(len(summary), sum(len([t for t in targets if not wc.is_wasm(t)]) *
+                                           len([t for t in targets if wc.is_wasm(t)])
+                                           for targets in self.relation['matrix'].values()))
+        self.assertIn('0.14.1 x86_64-linux/wasm32-wasi', summary)
+
+    def test_wasi_observation_is_checked(self):
+        self.edit('0.16.0', 'wasm32-wasi', lambda d: d['results']['des_time_add32'].__setitem__(0, 'trap'))
+        errors = self.check()
+        self.assertTrue(errors)
+        self.assertTrue(all(e.startswith('0.16.0 ') and '/wasm32-wasi des_time_add32' in e for e in errors), errors)
+
+    def test_wasi_needs_its_pinned_runtime(self):
+        relation = copy.deepcopy(self.relation)
+        del relation['targets']['wasm32-wasi']['runtime']
+        self.assertTrue(any('needs a pinned runtime' in e for e in self.check(relation)))
+        relation['targets']['wasm32-wasi']['runtime'] = {'node': 'latest'}
+        self.assertTrue(any('runtime pins one Node release' in e for e in self.check(relation)))
+        # `record` observes the target under the pinned release only (no compiler runs here).
+        with mock.patch.object(wc, 'zig_version', lambda zig: '0.17.1'), \
+                mock.patch.object(wc, 'node_version', lambda: '0.0.1'), \
+                self.assertRaisesRegex(ValueError, 'the pinned runtime'):
+            wc.record('zig', 'wasm32-wasi', self.relation)
+
+    def test_native_target_is_recorded_on_its_own_host_only(self):
+        # A host library observed on aarch64-macos is not a record of x86_64-linux.
+        with mock.patch.object(wc, 'zig_version', lambda zig: '0.17.1'), \
+                mock.patch.object(wc, 'native_target', lambda: 'aarch64-macos'), \
+                self.assertRaisesRegex(ValueError, 'on its own host only'):
+            wc.record('zig', 'x86_64-linux', self.relation)
+
+    def test_exported_and_observed_module_graphs_agree(self):
+        """The AIR exports (exports.json) and the observed builds (relation.json) compile the
+        same source with the same named modules."""
+        exports = json.loads((wc.CASE_DIR / 'exports.json').read_text())['exports']
+        observed = (ROOT / self.relation['source'],
+                    {name: (ROOT / path).resolve() for name, path in self.relation['modules'].items()})
+        for entry in exports:
+            self.assertEqual(((wc.CASE_DIR / entry['source']), {name: (wc.CASE_DIR / path).resolve()
+                                                               for name, path in entry['modules'].items()}),
+                             observed)
+
+    def test_wasm32_theorem_is_not_a_wasi_claim(self):
+        relation = copy.deepcopy(self.relation)
+        claim = next(c for c in relation['claims'] if c['theorem'].endswith('des_time_add64_wasi'))
+        claim['theorem'] = claim['theorem'].replace('_wasi', '_wasm32')
+        errors = self.check(relation)
+        self.assertTrue(any('never relabeled' in e and 'wasm32-freestanding' in e for e in errors), errors)
+
+    def test_every_contract_kernel_is_claimed_on_every_target(self):
+        claimed = {(c['kernel'], c['target']) for c in self.relation['claims']}
+        for kernel in ('des_time_add32', 'des_time_add64', 'des_event_before', 'usize_bits',
+                       'pw_byte_count', 'pw_succ'):
+            for target in self.relation['targets']:
+                self.assertIn((kernel, target), claimed)
 
     def test_unclassified_export_fails(self):
         relation = copy.deepcopy(self.relation)
@@ -77,22 +133,29 @@ class Relation(unittest.TestCase):
         native = json.loads((self.records / '0.17.1/x86_64-linux.json').read_text())
         self.edit('0.17.1', 'wasm32-freestanding',
                   lambda d: d['results'].__setitem__('usize_bits', native['results']['usize_bits']))
-        self.assertTrue(any('usize_bits' in e and 'bits 32' in e for e in self.check()))
+        errors = self.check()
+        self.assertTrue(errors)
+        self.assertTrue(all(e.startswith('0.17.1 ') and 'usize_bits' in e and 'bits 32' in e for e in errors), errors)
+
+    def unrelated(self, reason, text):
+        """The pair is refused (a failure, not an error, when it is related), for `text`."""
+        self.assertIn(text, reason or '')
 
     def test_float_tolerance(self):
         f64 = {'class': 'tolerated', 'format': 'f64', 'ulp': 1}
         one = 0x3FF0000000000000
         self.assertIsNone(wc.relate(f64, [], 0x7FF8000000000000, 0xFFF8000000000001, {}))  # NaN class
         self.assertIsNone(wc.relate(f64, [], one, one + 1, {}))
-        self.assertIn('2 ulp', wc.relate(f64, [], one, one + 2, {}))
-        self.assertIn('only one side is NaN', wc.relate(f64, [], 0x7FF8000000000000, one, {}))
+        self.unrelated(wc.relate(f64, [], one, one + 2, {}), '2 ulp')
+        self.unrelated(wc.relate(f64, [], 0x7FF8000000000000, one, {}), 'only one side is NaN')
+        self.unrelated(wc.relate(f64, [], 'trap', one, {}), 'a trap pairs with')
         self.assertIsNone(wc.relate(f64, [], 0, 1 << 63, {}))  # +0 and -0 are one ulp apart
         self.assertIsNotNone(wc.relate({**f64, 'ulp': 0}, [], 0, 1 << 63, {}))
 
     def test_f32_high_bits_are_observed(self):
         f32 = {'class': 'tolerated', 'format': 'f32', 'ulp': 0}
         self.assertIsNone(wc.relate(f32, [], 0x3F800000, 0x3F800000, {}))
-        self.assertIn('above bit 31', wc.relate(f32, [], 0x3F800000, 0xDEADBEEF3F800000, {}))
+        self.unrelated(wc.relate(f32, [], 0x3F800000, 0xDEADBEEF3F800000, {}), 'above bit 31')
 
     def test_expect_sees_the_record_version(self):
         entry = {'class': 'target-specific', 'expect': 'TRAP if zig < 15 else a'}
@@ -136,9 +199,35 @@ class Relation(unittest.TestCase):
 
     def test_relabeled_native_theorem_fails(self):
         relation = copy.deepcopy(self.relation)
-        relation['claims'][0] = {**relation['claims'][0], 'theorem': 'PointerWidth.Proofs.byteCount_x64'}
+        claim = next(c for c in relation['claims'] if c['theorem'].endswith('pw_byte_count_wasm32'))
+        claim['theorem'] = claim['theorem'].replace('_wasm32', '_x64')
         errors = self.check(relation)
         self.assertTrue(any('never relabeled' in e and 'x86_64-linux' in e for e in errors), errors)
+
+    def test_relabeled_t02_theorem_fails(self):
+        """A theorem about another fixture's native translation of the same function is refused."""
+        relation = copy.deepcopy(self.relation)
+        claim = next(c for c in relation['claims'] if c['theorem'].endswith('pw_byte_count_wasm32'))
+        claim.update(theorem='PointerWidth.Proofs.byteCount_x64',
+                     file='tests/roadmap/pointer-width/PointerWidth/Proofs.lean')
+        errors = self.check(relation)
+        self.assertTrue(any('never relabeled' in e and 'x86_64-linux' in e for e in errors), errors)
+
+    def test_theorem_about_another_kernel_fails(self):
+        """A theorem about the same target's module but another kernel is refused."""
+        relation = copy.deepcopy(self.relation)
+        claim = next(c for c in relation['claims'] if c['theorem'].endswith('pw_succ_wasm32'))
+        claim['theorem'] = claim['theorem'].replace('pw_succ_wasm32', 'usize_bits_wasm32')
+        errors = self.check(relation)
+        self.assertTrue(any('does not state the generated pw_succ' in e for e in errors), errors)
+
+    def test_theorem_of_another_namespace_fails(self):
+        """The cited name's namespace is the one its file declares (no lookup by short name)."""
+        relation = copy.deepcopy(self.relation)
+        claim = next(c for c in relation['claims'] if c['theorem'].endswith('pw_succ_wasm32'))
+        claim['theorem'] = claim['theorem'].replace('V0_17_1', 'V0_16_0')
+        errors = self.check(relation)
+        self.assertTrue(any('is not declared in' in e for e in errors), errors)
 
     def test_claim_about_x86_case_study_is_not_a_wasm_claim(self):
         relation = copy.deepcopy(self.relation)
@@ -149,7 +238,9 @@ class Relation(unittest.TestCase):
 
     def test_mixed_target_theorem_fails(self):
         relation = copy.deepcopy(self.relation)
-        relation['claims'][0] = {**relation['claims'][0], 'theorem': 'PointerWidth.Proofs.byteCount_boundary'}
+        claim = next(c for c in relation['claims'] if c['theorem'].endswith('pw_byte_count_wasm32'))
+        claim.update(theorem='PointerWidth.Proofs.byteCount_boundary',
+                     file='tests/roadmap/pointer-width/PointerWidth/Proofs.lean')
         self.assertTrue(any('never relabeled' in e for e in self.check(relation)))
 
 

@@ -65,6 +65,7 @@ def renFlat (ρ : InstId → InstId) : Op → Op
   | .select p a b => .select (renVal ρ p) (renVal ρ a) (renVal ρ b)
   | .reduce op a => .reduce op (renVal ρ a)
   | .shuffle a b mask => .shuffle (renVal ρ a) (b.map (renVal ρ)) (mask.map (renLane ρ))
+  | .arrayToVector a => .arrayToVector (renVal ρ a)
   | .bit op a b => .bit op (renVal ρ a) (renVal ρ b)
   | .not a => .not (renVal ρ a)
   | .neg a => .neg (renVal ρ a)
@@ -195,24 +196,100 @@ def renV (ρ : InstId → InstId) : Value → Value
   | .cell k => .cell (ρ k)
   | .optSome v => .optSome (renV ρ v)
   | .errOk v => .errOk (renV ρ v)
+  | .aggCons a b => .aggCons (renV ρ a) (renV ρ b)
   | v => v
 
 /-- A value that names no register cell. -/
 def cellFree : Value → Bool
   | .cell _ => false
   | .optSome v | .errOk v => cellFree v
+  | .aggCons a b => cellFree a && cellFree b
   | _ => true
+
+/-- `cellFree` is the interpreter's own `Value.noCell` (the contents of a register local). -/
+theorem cellFree_eq_noCell : ∀ v : Value, cellFree v = v.noCell
+  | .optSome v | .errOk v => by simp only [cellFree, Value.noCell, cellFree_eq_noCell v]
+  | .aggCons a b => by simp only [cellFree, Value.noCell, cellFree_eq_noCell a, cellFree_eq_noCell b]
+  | .cell _ | .int .. | .bool _ | .void | .ptr _ | .slice _ | .optNone | .errErr _ | .errName _
+  | .aggNil | .float .. | .bytes _ => rfl
+
+/-- `cellFree` of an aggregate is `cellFree` of its parts (`Sem.PartWise`). -/
+theorem cellFree_partWise : PartWise (cellFree · = true) where
+  int _ _ _ := rfl
+  float _ _ := rfl
+  bool _ := rfl
+  void := rfl
+  optNone := rfl
+  optSome _ h := h
+  nil := rfl
+  cons a b := by simp only [cellFree, Bool.and_eq_true]
+  bytes _ _ := rfl
+  init _ _ _ _ _ _ hr := by obtain ⟨_, rfl⟩ := rawInit_bytes hr; rfl
+
+theorem all_zip_right {α β : Type} {p : α → β → Bool} :
+    ∀ (l : List α) (vs : List β), l.length = vs.length →
+      (l.zip vs).all (fun q => p q.1 q.2) = true → ∀ x ∈ vs, ∃ a, p a x = true
+  | [], [], _, _ => by simp
+  | a :: l, x :: vs, hl, h => by
+    simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at h
+    intro y hy
+    rcases List.mem_cons.1 hy with rfl | hy
+    · exact ⟨a, h.1⟩
+    · exact all_zip_right l vs (by simpa using hl) h.2 y hy
+  | [], _ :: _, hl, _ => by simp at hl
+  | _ :: _, [], hl, _ => by simp at hl
+
+/-- An aggregate of `n` parts, each with a `cellFree` witness `p a x`, is `cellFree`. -/
+theorem cellFree_of_items {α : Type} {w : Value} {n : Nat} (hc : w.hasCount n = true) (l : List α)
+    (hl : l.length = n) (p : α → Value → Bool)
+    (hall : (l.zip (w.items?.getD [])).all (fun q => p q.1 q.2) = true)
+    (hp : ∀ a x, p a x = true → cellFree x = true) : cellFree w = true := by
+  unfold Value.hasCount at hc
+  cases hi : w.items? with
+  | none => simp [hi] at hc
+  | some vs =>
+    simp only [hi, Option.getD_some] at hall
+    have hlen : vs.length = n := by simpa [hi] using hc
+    refine (cellFree_partWise.items hi).2 fun x hx => ?_
+    obtain ⟨a, ha⟩ := all_zip_right l vs (by omega) hall x hx
+    exact hp a x ha
+
+/-- An aggregate of `n` parts, each with a `cellFree` witness `p x`, is `cellFree`. -/
+theorem cellFree_of_all {w : Value} {n : Nat} (hc : w.hasCount n = true) (p : Value → Bool)
+    (hall : (w.items?.getD []).all p = true) (hp : ∀ x, p x = true → cellFree x = true) :
+    cellFree w = true := by
+  unfold Value.hasCount at hc
+  cases hi : w.items? with
+  | none => simp [hi] at hc
+  | some vs =>
+    simp only [hi, Option.getD_some, List.all_eq_true] at hall
+    exact (cellFree_partWise.items hi).2 fun x hx => hp x (hall x hx)
 
 theorem renV_of_cellFree (ρ : InstId → InstId) : ∀ {v : Value}, cellFree v = true → renV ρ v = v
   | .cell _, h => by simp [cellFree] at h
   | .optSome v, h => by simp only [cellFree] at h; simp only [renV, renV_of_cellFree ρ h]
   | .errOk v, h => by simp only [cellFree] at h; simp only [renV, renV_of_cellFree ρ h]
+  | .aggCons a b, h => by
+    simp only [cellFree, Bool.and_eq_true] at h
+    simp only [renV, renV_of_cellFree ρ h.1, renV_of_cellFree ρ h.2]
+  | .aggNil, _ => rfl
   | .int .., _ | .bool _, _ | .void, _ | .ptr _, _ | .slice _, _ | .optNone, _ | .errErr _, _
-  | .errName _, _ => rfl
+  | .errName _, _ | .float .., _ | .bytes _, _ => rfl
 
 theorem cellFree_of_valOk : ∀ (t : Ty) (v : Value), valOk t v = true → cellFree v = true := by
   intro t v h
-  cases v <;> first | rfl | (cases t <;> simp [valOk] at h)
+  cases t
+  case struct | tuple | array | vector =>
+    unfold valOk at h
+    simp only [Bool.and_eq_true] at h
+    rw [cellFree_eq_noCell]; exact h.2
+  case union _ _ tag _ =>
+    cases tag
+    · cases v <;> first | rfl | simp [valOk] at h
+    · unfold valOk at h
+      simp only [Bool.and_eq_true] at h
+      rw [cellFree_eq_noCell]; exact h.2
+  all_goals cases v <;> first | rfl | simp [valOk] at h
 
 theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → cellFree v = true := by
   intro n
@@ -227,6 +304,26 @@ theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → c
     · simp only [cellFree]; exact ih _ _ h
     · rfl
     · rfl
+    · split at h
+      · simp only [Bool.and_eq_true] at h
+        rw [cellFree_eq_noCell]; exact h.2
+      · simp only [Bool.and_eq_true] at h
+        exact cellFree_of_items h.1 _ (by simp) (fun (ft : String × TyId) x => valOkIn f n ft.2 x) h.2
+          fun _ _ hx => ih _ _ hx
+    · simp only [Bool.and_eq_true] at h
+      exact cellFree_of_items h.1 _ (by simp) (fun (ft : TyId) x => valOkIn f n ft x) h.2
+        fun _ _ hx => ih _ _ hx
+    · simp only [Bool.and_eq_true] at h
+      exact cellFree_of_all h.1 _ h.2 fun _ hx => ih _ _ hx
+    · simp only [Bool.and_eq_true] at h
+      exact cellFree_of_all h.1.2 _ h.2 fun _ hx => ih _ _ hx
+    -- A tagged union: its tag and its payload.
+    · simp only [Bool.and_eq_true] at h
+      exact cellFree_of_items h.2.1 _ (by simp) (fun (pt : TyId) x => valOkIn f n pt x) h.2.2
+        fun _ _ hx => ih _ _ hx
+    -- An `extern` or `packed` union: its bytes.
+    · rfl
+    · simp only [Bool.and_eq_true] at h; exact cellFree_of_valOk _ _ h.2
     · exact cellFree_of_valOk _ _ h
     · simp at h
 
@@ -364,6 +461,10 @@ theorem regInst_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : In
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp [renInst, renFlat, regInst, regUse, clearOf_ren hρ, List.all_map,
     Function.comp_def]
+  case shuffle x y mask =>
+    have hl : ∀ l, (laneVals (renLane ρ l)).all (clearOf (ρ a)) = (laneVals l).all (clearOf a) := by
+      intro l; cases l <;> simp [renLane, laneVals, clearOf_ren hρ]
+    cases y <;> simp [hl, clearOf_ren hρ]
   case block b => exact regBody_ren hρ a b.toList
   case loop b => exact regBody_ren hρ a b.toList
   case condBr v t e => rw [regBody_ren hρ a t.toList, regBody_ren hρ a e.toList]
@@ -416,12 +517,26 @@ theorem operandTy_ren {ρ : InstId → InstId} (hρ : Inj ρ) (env : Env) (v : V
 def topVals : Op → List Val
   | .arith _ _ a b | .div _ a b | .minMax _ a b | .bit _ a b | .cmp _ a b | .boolAnd a b
   | .boolOr a b | .ptrAdd _ a b | .elemPtr a b | .ptrElemVal a b | .sliceElemVal a b
-  | .store a b => [a, b]
+  | .store a b | .arrayElemVal a b => [a, b]
   | .not a | .intCast _ a | .trunc a | .bitcast _ a | .isNull a | .isNonNull a | .optPayload a
   | .wrapOptional a | .isErr a | .isNonErr a | .errPayload a | .errCode a | .wrapErrPayload a
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .condBr a _ _
-  | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a => [a]
+  | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ | .isNamedEnum a => [a]
+  | .unionTag a | .unionInit _ a => [a]
+  | .setUnionTag p tag => [p, tag]
+  | .divFloat a b => [a, b]
+  | .mulAdd a b c => [a, b, c]
+  | .neg a | .abs a | .sqrt a | .floatRound _ a | .floatConv a | .floatFromInt a
+  | .intFromFloat _ a => [a]
   | .call c args => c :: args.toList
+  | .aggregateInit elems => elems.toList
+  | .memset a b | .memcpy _ a b | .slice a b => [a, b]
+  | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a | .isNullPtr _ a | .optPayloadPtr _ a => [a]
+  -- The vector arms, and the lane-wise operations that `evalLanes` reads (`laneOf?`).
+  | .shift _ a b => [a, b]
+  | .splat a | .reduce _ a | .arrayToVector a | .countBits _ a | .permuteBits _ a | .libm _ a => [a]
+  | .select a b c => [a, b, c]
+  | .shuffle a b mask => a :: b.toList ++ mask.toList.flatMap laneVals
   | _ => []
 
 /-- `E₁` holds at the renamed operand what `E₂` holds at the operand. -/
@@ -430,21 +545,94 @@ def Agree (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (v : Val) : Prop
 
 theorem storeAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {p : Zig.Ptr} {a : Nat} {v : Val}
     (h : Agree ρ f E₁ E₂ v) : storeAs f E₁ p a (renVal ρ v) = storeAs f E₂ p a v := by
-  cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeAs, h.1]
+  cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeAs, h.1, h.2]
+
+theorem storeBitsAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {d : PackedDict}
+    {host a o : Nat} {q : Zig.Ptr} {v : Val} (h : Agree ρ f E₁ E₂ v) :
+    storeBitsAs f E₁ d host a o q (renVal ρ v) = storeBitsAs f E₂ d host a o q v := by
+  cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, storeBitsAs, h.1]
+
+theorem memsetAs_congr {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} {t : TyId} {p : Zig.Ptr}
+    {n : BitVec 64} {a : Nat} {v : Val} (h : Agree ρ f E₁ E₂ v) :
+    memsetAs f E₁ t p n a (renVal ρ v) = memsetAs f E₂ t p n a v := by
+  cases v <;> simp only [renVal, Agree] at h <;> simp only [renVal, memsetAs, cellVal, h.1]
+
+theorem mapM_agree {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} :
+    ∀ l : List Val, (∀ v ∈ l, Agree ρ f E₁ E₂ v) →
+      (l.map (renVal ρ)).mapM (operand f E₁) = l.mapM (operand f E₂)
+  | [], _ => by simp
+  | v :: l, h => by
+    simp only [List.map_cons, List.mapM_cons, (h v (by simp)).1,
+      mapM_agree l fun w hw => h w (by simp [hw])]
+
+theorem shuffleLane_agree {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} (xs ys : List Value)
+    (l : ShuffleLane) (h : ∀ v ∈ laneVals l, Agree ρ f E₁ E₂ v) :
+    shuffleLane f E₁ xs ys (renLane ρ l) = shuffleLane f E₂ xs ys l := by
+  cases l with
+  | value v => exact (h v (by simp [laneVals])).1
+  | _ => rfl
+
+theorem shuffle_agree {ρ : InstId → InstId} {f : Func} {E₁ E₂ : Env} :
+    ∀ l : List ShuffleLane, (∀ v ∈ l.flatMap laneVals, Agree ρ f E₁ E₂ v) → ∀ xs ys : List Value,
+      (l.map (renLane ρ)).mapM (shuffleLane f E₁ xs ys) = l.mapM (shuffleLane f E₂ xs ys)
+  | [], _, _, _ => rfl
+  | x :: l, h, xs, ys => by
+    simp only [List.map_cons, List.mapM_cons,
+      shuffleLane_agree xs ys x fun v hv => h v (by rw [List.flatMap_cons]; exact List.mem_append_left _ hv),
+      shuffle_agree l (fun v hv => h v (by rw [List.flatMap_cons]; exact List.mem_append_right _ hv)) xs ys]
 
 /-- `evalMem` reads the environment only through its operands. -/
 theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id₁ id₂ : InstId) (ty : TyId)
     (op : Op) (h : ∀ v ∈ topVals op, Agree ρ f E₁ E₂ v) :
     evalMem f E₁ ⟨id₁, ty, renFlat ρ op⟩ = evalMem f E₂ ⟨id₂, ty, op⟩ := by
   cases op
+  case shuffle a b mask =>
+    have ha : Agree ρ f E₁ E₂ a := h a (by simp [topVals])
+    have hm : ∀ v ∈ mask.toList.flatMap laneVals, Agree ρ f E₁ E₂ v := fun v hv => h v (by
+      simp only [topVals]
+      exact List.mem_append_right _ hv)
+    simp only [Agree] at ha
+    cases b with
+    | none =>
+      simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, vecOperand, Option.map_none, ha.1, ha.2,
+        Array.toList_map, Array.size_map, shuffle_agree mask.toList hm]
+    | some y =>
+      have hy : Agree ρ f E₁ E₂ y := h y (by simp [topVals])
+      simp only [Agree] at hy
+      simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, vecOperand, Option.map_some, ha.1, ha.2,
+        hy.1, hy.2, Array.toList_map, Array.size_map, shuffle_agree mask.toList hm]
   case store p v =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
+    simp only [renFlat, evalMem, ptrOperand, fieldBaseOperand, h.1.1, h.1.2, storeAs_congr h.2,
+      storeBitsAs_congr h.2]
+  case setUnionTag p tag =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true] at h
     simp only [renFlat, evalMem, ptrOperand, h.1.1, h.1.2, storeAs_congr h.2]
+  case aggregateInit es =>
+    simp only [topVals] at h
+    simp only [renFlat, evalMem, evalLanes, evalVec, laneOf?, evalPure, Array.toList_map, Array.size_map,
+      mapM_agree _ h]
+  case bitcast s a =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true, Agree] at h
+    -- `@ptrFromInt` tells an instruction from a constant by `constTy?`, which renaming keeps.
+    have hc : (renVal ρ a).constTy? = a.constTy? := by cases a <;> rfl
+    simp only [renFlat, evalMem, evalPure, ptrOperand, hc, h]
+  case memset d v =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true] at h
+    have hd := h.1
+    simp only [Agree] at hd
+    simp only [renFlat, evalMem, itemsOperand, ptrOperand, sliceOperand, hd.1, hd.2,
+      memsetAs_congr h.2]
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
-    simp only [renFlat, evalMem, evalPure, intBin, ptrOperand, sliceOperand, indexOperand, itemBase, h]
+    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, ptrOperand, fieldBaseOperand,
+      sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, laneOf?, laneOperand,
+      vecOperand, List.mapM_cons, List.mapM_nil, h]
 
 /-! ## Values without cell names -/
 
@@ -477,7 +665,36 @@ theorem rok_errWrap (w : Value) : OkR (cellFree · = true) w.errWrap := by
   cases w <;> first | exact rok_stuck | exact rok_pure rfl
 
 theorem rok_constVal (f : Func) (v : Val) : OkR (cellFree · = true) (constVal f v) := by
-  cases v <;> simp only [constVal] <;> (try split) <;> first | exact rok_stuck | exact rok_pure rfl
+  cases v <;> simp only [constVal] <;> (try split) <;>
+    first | exact rok_stuck | exact rok_pure rfl | exact cellFree_partWise.packedConst_ok _ _ _
+
+theorem rok_enumCast (f : Func) (t : TyId) (safe : Bool) (v : Int) :
+    OkR (cellFree · = true) (enumCast f t safe v) := by
+  unfold enumCast; repeat' split
+  all_goals try simp only [Zig.enumOf]
+  all_goals first | exact rok_stuck | exact rok_throw | exact rok_pure rfl
+
+/-- A cast to an optional pointer or slice keeps its operand, perhaps wrapped: no cell name. -/
+theorem rok_optCast (f : Func) (t s : TyId) {v : Value} (hv : cellFree v = true) :
+    OkR (cellFree · = true) (optCast f t s v) := by
+  intro w hw
+  unfold optCast at hw
+  repeat' split at hw
+  all_goals (cases hw <;> simp_all [cellFree])
+
+/-- A field read of an `extern` or `packed` union names no cell. -/
+theorem rok_rawFieldVal (f : Func) (t : TyId) (idx : Nat) (w : Value) :
+    OkR (cellFree · = true) (rawFieldVal f t idx w) := by
+  cases w
+  case bytes bs =>
+    exact cellFree_partWise.rawFieldVal_ok (R := fun _ => True) (fun _ _ => rfl)
+      (fun _ _ => rfl) (fun _ _ _ => rfl) f t idx bs (BytesIn.true _)
+  all_goals (unfold rawFieldVal; split <;> first | exact rok_stuck | contradiction)
+
+/-- `union_init` of an `extern` or `packed` union gives bytes: no cell name. -/
+theorem rok_rawInit (f : Func) (t : TyId) (idx : Nat) (v : Value) :
+    OkR (cellFree · = true) (rawInit f t idx v) := fun _ hr => by
+  obtain ⟨_, rfl⟩ := rawInit_bytes hr; rfl
 
 /-- In an environment whose operands hold values without cell names, `evalPure`'s value has
 none. -/
@@ -486,15 +703,26 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     OkR (cellFree · = true) (evalPure f E i) := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies,
-    implies_true, and_true] at h <;> simp only [evalPure, intBin] <;>
+    implies_true, and_true] at h <;> simp only [evalPure, intBin, floatBin, floatUn] <;>
   repeat' (first
     | with_reducible exact rok_stuck | with_reducible exact rok_throw
+    | exact rok_enumCast _ _ _ _
+    | exact cellFree_partWise.packedBitCast_ok (by assumption) _
+    | exact rok_optCast _ _ _ (h _ ‹_›)
+    | with_reducible exact rok_rawFieldVal _ _ _ _ | with_reducible exact rok_rawInit _ _ _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
     | exact rok_optGet (h _ ‹_›) | exact rok_errGet (h _ ‹_›)
     | exact rok_errGetErr _ | exact rok_errWrap _
+    | (exact fun r hr => cellFree_partWise.field _ _ (h _ ‹_›) r hr)
+    | (exact fun r hr => cellFree_partWise.unionField _ _ _ _ (h _ ‹_›) r hr)
+    | exact rok_pure (cellFree_partWise.pair (cellFree_partWise.unionTagVal ‹_›) (h _ ‹_›))
+    | (exact fun r hr => cellFree_partWise.item _ _ (h.1 _ ‹_›) r hr)
+    | exact rok_pure (cellFree_partWise.ofList_sentinel _ _ _
+        (Result.mapM_ok _ _ _ ‹_› fun a ha r hr => h a ha r hr))
     | exact rok_pure rfl
-    | exact rok_pure (by simp only [cellFree]; exact h _ ‹_›))
+    | exact rok_pure (by simp only [cellFree]; exact h _ ‹_›)
+    | exact cellFree_partWise.laneCast_ok (h _ ‹_›))
 
 theorem mok_bind {α β : Type} {P : β → Prop} {x : MemM α} {k : α → MemM β}
     (h : ∀ a m, OkR (P ∘ Prod.fst) ((k a).run m)) : ∀ m, OkR (P ∘ Prod.fst) ((x >>= k).run m) := by
@@ -518,14 +746,18 @@ theorem mok_lift {α : Type} {P : α → Prop} {x : Result α} (h : OkR P x) :
   have e : (pure (a, m) : Result (α × Zig.Mem)).run = some (.ok (a, m)) := rfl
   rw [e] at hk; cases hk; exact h a ha
 
-/-- When `evalPure`'s value has no cell names, neither has `evalMem`'s: its own arms load and
-build integers, `bool`s and pointers. -/
-theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true) (evalPure f E i)) :
+/-- When `evalPure`'s and `evalLanes`' values have no cell names, neither has `evalMem`'s: its own
+arms load and build integers, `bool`s and pointers. -/
+theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true) (evalPure f E i))
+    (hl : OkR (cellFree · = true) (evalLanes f E i)) :
     ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((evalMem f E i).run m) := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [evalMem, loadAs] <;>
+  cases op <;> simp only [evalMem, loadAs, loadInt, alignTo, ptrOfAddr, addrOf] <;>
   repeat' (first
-    | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
+    | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
+    | exact fun m => cellFree_partWise.loadEnc_ok (R := fun _ => True) (fun _ _ => rfl)
+        (fun _ _ => rfl) (fun _ _ _ => rfl) _ _ _ _ m (BlockBytesIn.true _ _)
+    | exact cellFree_partWise.loadBits_ok (cellFree_partWise.bitAccess_ofBits (by assumption)) _ _ _ _
     | (apply mok_bind; intro _)
     | split)
 
@@ -566,6 +798,19 @@ theorem InvEnv.setReg {f : Func} {env : Env} (h : InvEnv f env) {j : InstId} (hr
 theorem topVals_clear {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀ p, op ≠ .load p)
     (hs : ∀ p v, op ≠ .store p v) : ∀ v ∈ topVals op, clearOf a v = true := by
   cases op
+  case shuffle x y mask =>
+    simp only [regUse, Bool.and_eq_true, List.all_eq_true] at h
+    intro v hv
+    simp only [topVals, List.mem_cons, List.mem_append] at hv
+    rcases hv with (hv | hv) | hv
+    · rw [hv]; exact h.1.1
+    · cases y with
+      | none => simp at hv
+      | some y =>
+        have hy : clearOf a y = true := by simpa using h.1.2
+        have hyv : v = y := by simpa using hv
+        rw [hyv]; exact hy
+    · exact h.2 v hv
   case call cv args =>
     simp only [regUse, Bool.and_eq_true, List.all_eq_true] at h
     simp only [topVals, List.mem_cons]
@@ -582,10 +827,38 @@ theorem rok_operand_const (f : Func) (env : Env) (v : Val) (hv : ∀ j, v ≠ .i
   all_goals simp only [operand]
   all_goals repeat' (first
     | with_reducible exact rok_stuck | exact rok_constVal _ _
+    | exact cellFree_partWise.constAgg_ok _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
     | exact rok_pure rfl
     | exact rok_pure (by simp only [cellFree]; exact rok_constVal _ _ _ ‹_›))
+
+/-- An operand in an environment whose values have no cell names has none. -/
+theorem rok_operand_env {f : Func} {E : Env} (hE : ∀ j t w, E j = some (t, w) → cellFree w = true)
+    (v : Val) : OkR (cellFree · = true) (operand f E v) := by
+  by_cases hv : ∃ j, v = .inst j
+  · obtain ⟨j, rfl⟩ := hv
+    intro w hw
+    simp only [operand] at hw
+    split at hw
+    · cases hw; exact hE _ _ _ ‹_›
+    · cases hw
+  · exact rok_operand_const f E v fun j hj => hv ⟨j, hj⟩
+
+/-- `evalLanes`' value has no cell names when its operands' have none (`PartWise.evalLanes_ok`):
+a lane's environment holds only lanes of the operands. -/
+theorem evalLanes_cf (f : Func) (E : Env) (i : Inst)
+    (h : ∀ v ∈ topVals i.op, OkR (cellFree · = true) (operand f E v)) :
+    OkR (cellFree · = true) (evalLanes f E i) := by
+  have hpure : ∀ E' : Env, (∀ j t w, E' j = some (t, w) → cellFree w = true) → ∀ i' : Inst,
+      OkR (cellFree · = true) (evalPure f E' i') :=
+    fun E' hE' i' => evalPure_cf f E' i' fun v _ => rok_operand_env hE' v
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;>
+    first
+    | exact evalPure_cf f E _ h
+    | exact cellFree_partWise.evalLanes_ok (evalPure_cf f E _ h)
+        (fun v hv => h v (by simpa [opVals, topVals] using hv)) hpure
 
 /-- An operand that no register local reaches holds the same value in both environments, without
 cell names. -/
@@ -650,7 +923,7 @@ theorem execInst_default {c : Ctx} {id : InstId} {ty : TyId} {op : Op} {rest : L
     (h10 : ∀ v cs e, op ≠ .switchBr v cs e) (h11 : op ≠ .alloc) (h12 : ∀ p, op ≠ .load p)
     (h13 : ∀ p v, op ≠ .store p v) (h14 : ∀ n r s args, op ≠ .call (.func n r s) args)
     (h15 : ∀ n, op ≠ .line n) (h16 : ∀ n v, op ≠ .dbg n v) (h17 : ∀ v b, op ≠ .«try» v b)
-    (h18 : ∀ k idx, op ≠ .sliceElemVal (.inst k) idx) :
+    (h18 : ∀ k idx, op ≠ .sliceElemVal (.inst k) idx) (h19 : ∀ p, op ≠ .retLoad p) :
     execInst c ⟨id, ty, op⟩ rest env =
       liftMem (evalMem c.func env ⟨id, ty, op⟩) >>= fun v => execBody c rest (env.set id ty v) := by
   cases op
@@ -664,6 +937,7 @@ theorem execInst_default {c : Ctx} {id : InstId} {ty : TyId} {op : Op} {rest : L
     | exact (h8 rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
     | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
     | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
+    | exact (h19 _ rfl).elim
     | (rw [execInst] <;> rfl)
 
 section Flow
@@ -685,11 +959,11 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → RegOk c.func l → Ok e
       Ok (fun e => Exit.again id e = false ∧ exitFree e) (execLoop c id body env))
   case case1 => intro env _ _; simp only [execBody]; exact ok_stuck
   case case2 => intro i rest env ih hinv hreg; simp only [execBody]; exact ih hinv hreg
-  case case27 =>
+  case case28 =>
     intro s w x el env ih hinv hreg
     simp only [execSwitch]
     exact ih hinv fun a ha => by simpa [regBody] using (hreg a ha).2
-  case case28 =>
+  case case29 =>
     intro s w x sc more el env ihb ihm hinv hreg
     simp only [execSwitch]
     apply ok_bind; intro b
@@ -697,7 +971,7 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → RegOk c.func l → Ok e
     · exact ihb hinv fun a ha => by have := (hreg a ha).1; simp only [regCases, Bool.and_eq_true] at this; exact this.1
     · exact ihm hinv fun a ha => by
         have := hreg a ha; simp only [regCases, Bool.and_eq_true] at this; exact ⟨this.1.2, this.2⟩
-  case case29 =>
+  case case30 =>
     intro id body env ih hinv hreg
     simp only [execLoop]
     refine ok_loop (ok_iteration c (ok_mono (ih hinv hreg) ?_))
@@ -804,7 +1078,7 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → RegOk c.func l → Ok e
     refine ok_bind fun w => ?_
     split
     · exact ok_bind fun _ => ok_lift (rok_cellRead _ _)
-    · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck)
+    · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck)
   case case18 =>
     intro i rest env p v hop ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -857,10 +1131,23 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → RegOk c.func l → Ok e
     have ho := operands_clear (fun x => x) hinv (op := .sliceElemVal (.inst k) idx)
       (fun a ha => regUse_of_regInst ((RegOk.cons hreg).1 a ha)) (by simp) (by simp)
     simp only [execInst, hv]
-    exact ok_bind' (ok_liftMem (evalMem_cf _ _ _ (evalPure_cf _ _ _ fun v hv => (ho v hv).2)))
+    exact ok_bind' (ok_liftMem (evalMem_cf _ _ _ (evalPure_cf _ _ _ fun v hv => (ho v hv).2)
+      (evalLanes_cf _ _ _ fun v hv => (ho v hv).2)))
       fun v hv => ih v (hinv.set _ _ hv) (RegOk.cons hreg).2
   case case26 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 ih hinv hreg
+    intro i rest env p hop _ _
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst, retLoadVal]
+    refine ok_bind' (Q := (cellFree · = true)) ?_ fun v hv => ok_pure hv
+    cases (operandTy env p).bind (retLoadTy? c.func) with
+    | none => exact ok_stuck
+    | some t =>
+      refine ok_bind fun w => ?_
+      split
+      · exact ok_bind fun _ => ok_lift (rok_cellRead _ _)
+      · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck)
+  case case27 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 ih hinv hreg
     obtain ⟨id, ty, op⟩ := i
     have ho := operands_clear (fun x => x) hinv (op := op)
       (fun a ha => regUse_of_regInst ((RegOk.cons hreg).1 a ha)) (fun p e => h12 p e)
@@ -870,8 +1157,9 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → RegOk c.func l → Ok e
       (fun v t el e => h9 v t el e) (fun v cs el e => h10 v cs el e) (fun e => h11 e)
       (fun p e => h12 p e) (fun p v e => h13 p v e) (fun n r s a e => h14 n r s a e)
       (fun n e => h15 n e) (fun n v e => h16 n v e) (fun v b e => h17 v b e)
-      (fun k idx e => h18 k idx e)]
-    exact ok_bind' (ok_liftMem (evalMem_cf _ _ _ (evalPure_cf _ _ _ fun v hv => (ho v hv).2)))
+      (fun k idx e => h18 k idx e) (fun p e => h19 p e)]
+    exact ok_bind' (ok_liftMem (evalMem_cf _ _ _ (evalPure_cf _ _ _ fun v hv => (ho v hv).2)
+      (evalLanes_cf _ _ _ fun v hv => (ho v hv).2)))
       fun v hv => ih v (hinv.set _ _ hv) (RegOk.cons hreg).2
 
 end Flow
@@ -1110,11 +1398,11 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → RegOk c.func l →
         (execLoop c id body env))
   case case1 => intro env _ _; simp only [renBody, execBody]; exact sim_stuck
   case case2 => intro i rest env ih hinv hreg; simp only [renBody, execBody]; exact ih hinv hreg
-  case case27 =>
+  case case28 =>
     intro s w x el env ih hinv hreg
     simp only [renCases, execSwitch]
     exact ih hinv fun a ha => (hreg a ha).2.1
-  case case28 =>
+  case case29 =>
     intro s w x sc more el env ihb ihm hinv hreg
     have hc : ∀ a, regAlloc c.func a = true → (sc.items.toList.all (clearOf a ·) &&
         sc.ranges.toList.all fun (l, h) => clearOf a l && clearOf a h) = true := fun a ha => by
@@ -1128,7 +1416,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → RegOk c.func l →
         have h := hreg a ha
         simp only [regCases, casesClear, List.all_cons, Bool.and_eq_true] at h
         exact ⟨h.1.2, h.2.1, h.2.2.2⟩
-  case case29 =>
+  case case30 =>
     intro id body env ih hinv hreg
     intro s
     simp only [execLoop, iteration_withBody]
@@ -1273,7 +1561,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → RegOk c.func l →
     · exact ok_bind fun w => by
         split
         · exact ok_bind fun _ => ok_lift (rok_cellRead _ _)
-        · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck)
+        · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck)
   case case18 =>
     intro i rest env p v hop ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -1363,16 +1651,52 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → RegOk c.func l →
       (evalMem_congr ρ c.func _ _ (ρ id) id ty (.sliceElemVal (.inst k) idx) fun u hu =>
         agree_of_clear hρ hinv u fun a ha =>
           topVals_clear (regUse_of_regInst ((RegOk.cons hreg).1 a ha)) (by simp) (by simp) u hu)
-      (evalMem_cf _ _ _ (evalPure_cf _ _ _ fun v hv => (ho v hv).2))
+      (evalMem_cf _ _ _ (evalPure_cf _ _ _ fun v hv => (ho v hv).2)
+      (evalLanes_cf _ _ _ fun v hv => (ho v hv).2))
       fun v hv => ih v (hinv.set _ _ hv) (RegOk.cons hreg).2
   case case26 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 ih hinv hreg
+    intro i rest env p hop hinv hreg
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hty : (operandTy (renEnv ρ env) (renVal ρ p)).bind (retLoadTy? (renFunc ρ c.func)) =
+        (operandTy env p).bind (retLoadTy? c.func) := by rw [operandTy_ren hρ]; rfl
+    simp only [renInst, renFlat, execInst, renCtx, retLoadVal, hty, operand_withBody, evalMem_withBody,
+      tyOf_withBody]
+    refine sim_bind (g := _root_.id) (Q := (cellFree · = true)) ?_ ?_
+      fun v hv => sim_pure (by simp only [renExit, id_eq, renV_of_cellFree ρ hv])
+    · cases (operandTy env p).bind (retLoadTy? c.func) with
+      | none => exact sim_stuck
+      | some t =>
+        dsimp only
+        rw [operand_ren hρ, operand_renVals]
+        refine sim_bind (sim_liftR (renV ρ) _)
+          (Q := fun w => (operand c.func env p).run = some (.ok w) ∧ (cellFree w = true ∨ ∃ k, w = .cell k))
+          (ok_lift fun w hw => ⟨hw, operand_inv hinv p hw⟩) fun w ⟨hX, hw⟩ => ?_
+        rcases hw with hw | ⟨k, rfl⟩
+        · have hag : Agree ρ c.func (renEnv ρ env) env p :=
+            ⟨by rw [operand_ren hρ, operand_renVals, map_renV_of_rok (rok_of_run hX hw)],
+              operandTy_ren hρ env p⟩
+          rw [renV_of_cellFree ρ hw]
+          split
+          · simp [cellFree] at hw
+          · exact sim_liftMem_eq (evalMem_congr ρ c.func _ _ (ρ id) id t (.load p)
+              fun u hu => by simp only [topVals, List.mem_singleton] at hu; subst hu; exact hag)
+        · exact sim_cellRead hρ _ k
+    · cases (operandTy env p).bind (retLoadTy? c.func) with
+      | none => exact ok_stuck
+      | some t =>
+        refine ok_bind fun w => ?_
+        split
+        · exact ok_bind fun _ => ok_lift (rok_cellRead _ _)
+        · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck)
+  case case27 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 ih hinv hreg
     obtain ⟨id, ty, op⟩ := i
     have hc : ∀ u ∈ topVals op, ∀ a, regAlloc c.func a = true → clearOf a u = true :=
       fun u hu a ha => topVals_clear (regUse_of_regInst ((RegOk.cons hreg).1 a ha))
         (fun p e => h12 p e) (fun p v e => h13 p v e) u hu
     have hok : ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((evalMem c.func env ⟨id, ty, op⟩).run m) :=
       evalMem_cf _ _ _ (evalPure_cf _ _ _ fun u hu => (operand_clear ρ hinv u (hc u hu)).2)
+        (evalLanes_cf _ _ _ fun u hu => (operand_clear ρ hinv u (hc u hu)).2)
     have ih' : ∀ v, cellFree v = true → Sim ρ (renExit ρ)
         (execBody (renCtx ρ c) (renBody ρ rest) (renEnv ρ (env.set id ty v)))
         (execBody c rest (env.set id ty v)) :=
@@ -1401,6 +1725,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → RegOk c.func l →
       | exact (h8 rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
       | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
       | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
+      | exact (h19 _ rfl).elim
       | (simp only [renInst, renFlat, execInst, renCtx, evalMem_withBody]
          exact sim_default hρ hev hok ih')
 
@@ -1425,23 +1750,21 @@ theorem execFunc_cellFree (prog : Prog) {o : Oracle} (ho : Oracle.CellFree o) (f
   · have hflow := execBody_flow (c := ⟨prog, f, args, o, fun _ => none⟩) ho
       (cellFree_of_argsOk f _ _ h) (fun _ => rfl) f.body.toList (fun _ => none)
       (fun _ _ _ h => by cases h) (fun _ ha => ha) {}
-    have hk : ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) (StateT.run (do
-        let (e, frame) ← (execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {}
-        frame.blocks.forM Zig.free
-        match e with
-        | .ret v => pure v
-        | _ => StateT.lift stuck : MemM Value) m) :=
-      mok_bind' (Q := fun p => exitFree p.1) (fun m r hr => hflow m r hr) fun ⟨e, _⟩ he =>
-        mok_bind fun _ => by
-          cases e
-          · exact mok_lift rok_stuck
-          · exact mok_lift rok_stuck
-          · exact mok_pure he
-    by_cases ht : prog.entryTicked f.name = true
-    · simp only [execFunc, h, ht, ↓reduceIte]
-      exact mok_bind fun _ => hk
-    · simp only [execFunc, h, ht, Bool.false_eq_true, ↓reduceIte]
-      exact hk
+    -- The body's run, then any continuation that keeps an exit-free exit's value cell-free.
+    have hcore : ∀ K : Exit × Frame → MemM Value,
+        (∀ e fr, exitFree e → ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((K (e, fr)).run m)) →
+        ∀ m, OkR ((cellFree · = true) ∘ Prod.fst)
+          (((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {}
+            >>= K).run m) :=
+      fun _ hK => mok_bind' (Q := fun p => exitFree p.1) (fun m r hr => hflow m r hr)
+        fun p hp => hK p.1 p.2 hp
+    -- The entry tick and frame, the frees and the frame's release are unit steps around it.
+    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
+      simp only [execFunc, h, ht, hf, Bool.false_eq_true, ↓reduceIte] <;>
+      (repeat' (first
+        | refine hcore _ fun e _ he => ?_
+        | refine mok_bind fun _ => ?_)) <;>
+      cases e <;> first | exact mok_pure he | exact mok_lift rok_stuck
   · simp only [execFunc, h, Bool.false_eq_true, ↓reduceIte]
     exact mok_lift rok_stuck
 
@@ -1472,9 +1795,11 @@ theorem execFunc_rename {ρ : InstId → InstId} (hρ : Inj ρ) (prog : Prog) {o
         fun p hp => hK p.1 p.2 hp
     change (do
       if prog.entryTicked f.name then Zig.tick
+      if prog.framed f.name then Zig.enterFrame
       let (e, frame) ← (execBody (renCtx ρ ⟨prog, f, args, o, fun _ => none⟩)
         (renBody ρ f.body.toList) (fun _ => none)).run {}
       frame.blocks.forM Zig.free
+      if prog.framed f.name then Zig.leaveFrame
       match e with | .ret v => pure v | _ => StateT.lift stuck) = _
     rw [hs, key]
     · rfl

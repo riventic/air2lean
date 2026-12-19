@@ -3,6 +3,7 @@ import copy
 import importlib.util
 import json
 from pathlib import Path
+import unittest
 import subprocess
 import sys
 import tempfile
@@ -31,7 +32,9 @@ def runtime(basic='b' * 64):
 
 def sidecar():
     functions = [dict(source=name, air_name=name, air_file=name + '.json', definition=name,
-                      proof_api=None, callees=callees, lines=[[0, 1]],
+                      proof_api=None, callees=callees, lines=[[0, 1]], locals=name + 'Locals',
+                      sites=[dict(id=0, tag='ret', source_span=None, source_span_status='unavailable_in_AIR',
+                                  nearest_dbg_line=1, inline_depth=0)],
                       canonical=dict(body=[dict(id=0, tag='ret', args=[dict(val=name)])]))
                  for name, callees in GRAPH.items()]
     return dict(format=fp.SIDECAR, namespace='Demo', metadata=dict(profile='p'),
@@ -56,7 +59,7 @@ def main():
     # Source maps are provenance: line and storage changes alone keep every interface.
     moved = copy.deepcopy(base)
     for record in moved['functions']:
-        record['lines'] = [[0, 99]]; record['air_file'] = '~air2lean-sha256-x.json'
+        record['lines'] = [[0, 99]]; record['sites'][0]['nearest_dbg_line'] = 99; record['air_file'] = '~air2lean-sha256-x.json'
     assert fp.compare(base, moved)['unaffected'] == sorted(GRAPH)
 
     expectations = dict(c=['a', 'b', 'c'], d=['d'], f=['e', 'f', 'g'], a=['a'], h=['h'])
@@ -123,6 +126,13 @@ def main():
         malformed = run('index', str(work / 'missing.json'))
         assert malformed.returncode == 2 and 'error:' in malformed.stderr
     print('stable-generation fingerprint checks passed')
+
+
+class FingerprintTests(unittest.TestCase):
+    """The checks above as one test: Q02's Python mutants (mutants.py) name it as their killer."""
+
+    def test_fold_invalidation_and_sidecar_checks(self):
+        main()
 
 
 if __name__ == '__main__':

@@ -3,7 +3,11 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "heap.FixedBufferAllocator.alloc",
@@ -436,7 +442,7 @@
      "ty": 18,
      "callee": {
       "ty": 19,
-      "func": "mem.alignPointerOffset__anon_17454",
+      "func": "mem.alignPointerOffset__anon_17698",
       "module": "std",
       "instance_key": "1fdb4fd23aee9308e7cb1ad2763d14019b6c1b3924b8523e8dfca891858cacaa",
       "noreturn": false

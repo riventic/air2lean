@@ -1,12 +1,12 @@
 import ZigLean.Sep.Full.Mutex
+import ZigLean.Sep.Full.StructRest
 import ZigLean.Sep.Full.ThreadFacts
 import ZigLean.Sep.Full.Local
 import ZigLean.Sep.Full.Word
 import ZigLean.Conc.Share
 import ZigLean.Sep.Full.Auto
 import ZigLean.Sep.Full.LockSteps
-import ZigLean.Sep.Full.RwLockThreads
-import ZigLean.Sep.Full.RwLockEnds
+import ZigLean.Sep.Full.WPSteps
 
 /-!
 # The protocol of `mutexCounter`, once for every version
@@ -24,11 +24,10 @@ walks `main` and `work` of its generated code with the steps here.
   or `work` (`Ph`), with its number of increments.
 - **The lock** (`L`, `FLock.prod`): the mutex owns the counter, whose value is the number of
   increments of both threads (`R`).
-- **The protocol's rest** (`IoRest`): the bytes of `io` (0.16.0 and 0.17.1: read-shared, `IoR`)
-  and the `Counter`'s full extent, which pins the block for every thread's step (`blk_of`).
-- **The rest of the invariant** (`U`): the program's own facts (`Cl`, an `FClient`: the threads,
-  `Shape`, and the read shares of `io`), which every kind of step keeps by the library's lemmas
-  (`FClient.Holds`), and the protocol's rest.
+- **The protocol's rest** (`Lo.st.IoRest`, the library's `StructLo` with no words in the rest):
+  the bytes of `io` (0.16.0 and 0.17.1: read-shared, `Lo.st.IoR`) and the `Counter`'s full
+  extent, which pins the block for every thread's step (`StructLo.blk_ofG`).
+- **The rest of the invariant** (`U`): the threads (`Shape`) and the read shares of `io`.
   Actual caller parts, including each thread's plain fragments, remain owned by `FLock.Inv`.
 -/
 
@@ -50,8 +49,15 @@ structure Layout where
   /-- `io`, then the mutex and the counter at the end, 4-aligned. -/
   ok : io ≤ mo ∧ mo + 8 = size ∧ mo % 4 = 0 ∧ 0 < align ∧ 4 ∣ align
 
-/-- The `Counter` (block 0). -/
-def cPtr : Ptr := ⟨some 0, 0⟩
+/-- The `Counter` as a struct on the stack (block 0, `sPtr`) whose protocol's rest is `io` and the
+extent alone (`StructLo`, no words in the rest). -/
+def Layout.st (Lo : Layout) : StructLo where
+  size := Lo.size
+  align := Lo.align
+  io := Lo.io
+  W _ := False
+  dec _ := instDecidableFalse
+  w_in _ h := h.elim
 
 /-- Where a thread is, outside the lock's code. -/
 inductive Ph where
@@ -79,62 +85,34 @@ def sum (X : ThreadId → Ph) : Nat := (X 0).count + (X 1).count
 variable (Lo : Layout)
 
 /-- The counter holds the increments of both threads. -/
-def R (X : ThreadId → Ph) : FAssn := up (pts (cPtr.add (Lo.mo + 4)) 4 (BitVec.ofNat 32 (sum X)))
+def R (X : ThreadId → Ph) : FAssn := up (pts (sPtr.add (Lo.mo + 4)) 4 (BitVec.ofNat 32 (sum X)))
 
 /-- The mutex. It owns the counter. -/
 abbrev L : FLock Gh := FLock.prod 0 Lo.mo (R Lo) Lo.c Lo.c_ok
 
-/-- The accesses to the bytes of `io` (`0 .. io` of the `Counter`; a zero-length access touches
-none). -/
-def IoR (e : FootprintEntry) : Prop := e.block = 0 ∧ 0 < e.len ∧ e.off < Lo.io
-
-/-- The bytes of `io` and the `Counter`'s full extent: the protocol's rest. The extent pins the
-block (its size and kind) in every memory of the protocol (`blk_of`). -/
-def IoRest (r : Res) : Prop :=
-  ∃ A bs, A % Lo.align = 0 ∧ bs.size = Lo.io ∧ (Lo.io = Enc.size Io → Enc.decode bs = pure (⟨⟩ : Io)) ∧
-    (up (bytesAt cPtr A Lo.size .stack bs) ⋆ bext 0 Lo.size .stack) r
-
-/-- Block 0 is the live `Counter`, `size` bytes on the stack. -/
-def BlkOk (m : Mem) : Prop :=
-  ∃ blk, m.blocks[0]? = some blk ∧ blk.live = true ∧ blk.bytes.size = Lo.size ∧ blk.kind = .stack
-
-/-- The threads, over the thread table: `main` alone before its spawn; then `main` and the kid,
-which `main` spawned and did not join yet. -/
-def Threads (X : ThreadId → Ph) (ts : Array ThreadRec) : Prop :=
-  ts[0]? = some { spawner := 0, joined := true } ∧
-  ((ts.size = 1 ∧ X 0 = .pre ∧ ∀ u, 1 ≤ u → X u = .none) ∨
-   (ts.size = 2 ∧ ts[1]? = some { spawner := 0, joined := false } ∧
+/-- The threads: `main` alone before its spawn; then `main` and the kid, which `main` spawned
+and did not join yet. -/
+def Shape (X : ThreadId → Ph) (m : Mem) : Prop :=
+  m.threads[0]? = some { spawner := 0, joined := true } ∧
+  ((m.threads.size = 1 ∧ X 0 = .pre ∧ ∀ u, 1 ≤ u → X u = .none) ∨
+   (m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
     (X 0 = .joins ∨ ∃ k ≤ 2, X 0 = .work k) ∧ (X 1 = .fin ∨ ∃ k ≤ 2, X 1 = .work k) ∧
     ∀ u, 2 ≤ u → X u = .none))
 
-/-- The threads of a memory (`Threads`). -/
-def Shape (X : ThreadId → Ph) (m : Mem) : Prop := Threads X m.threads
-
-variable {Lo} in
-/-- The rest has the bytes of `io`. -/
-theorem rest_io {rX : Res} (hr : IoRest Lo rX) {x : Nat} (hx : x < Lo.io) :
-    rX.heap (0, x) ≠ none := by
-  obtain ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, -⟩ := hr
-  have := (up_bytesAt_some h1 rfl (0, x)).mpr ⟨rfl, by simp [cPtr], by simp [cPtr, hbs]; omega⟩
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro h; exact absurd h this
-
-/-- **The program's own facts** (`FClient`): its threads (`Threads`), and the `io` prefix of the
-`Counter` (`IoR`), read-shared, whose bytes the protocol's rest holds. -/
-def Cl : FClient Ph := .pre Threads 0 Lo.io (IoRest Lo) fun _ hr _ hx => rest_io hr hx
-
 /-- The rest of the invariant (module doc). -/
 structure U (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
-  /-- The program's own facts: the threads and the read shares of `io`. -/
-  cl : (Cl Lo).Holds (fun u => (G u).2) rX m
-  rest : IoRest Lo rX
+  shape : Shape (fun u => (G u).2) m
+  io : ReadShared Lo.st.IoR m
+  /-- The bytes of `io` and the `Counter`'s full extent: the protocol's rest. The extent pins
+  the block (its size and kind) in every memory of the protocol (`StructLo.blk_ofG`). -/
+  rest : Lo.st.IoRest rX
 
 variable {Tgt : Type}
 
 /-- The protocol, in strict mode; `workOf` reads the kid's argument from a spawn target. -/
 def proto (workOf : Tgt → Option Ptr) : Proto Tgt Gh where
   inv G m := ∃ rX, (L Lo).Inv G rX m ∧ U Lo G rX m
-  init tgt g := workOf tgt = some cPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, .work 0)
+  init tgt g := workOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, .work 0)
   fin g := g.1.ph = .gone ∧ g.2 = .fin ∧ ∀ l, g.1.part.shared l = none
   strict := true
   joins g := g.1.ph = .out ∧ g.2 = .joins
@@ -145,48 +123,11 @@ def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Pr
 
 variable {Lo} {workOf : Tgt → Option Ptr}
 
-/-! ## The program's facts in `U` -/
-
-/-- The threads, from the program's facts. -/
-theorem shape_of {X : ThreadId → Ph} {rX : Res} {m : Mem} (h : (Cl Lo).Holds X rX m) :
-    Shape X m := h.thr
-
-theorem U.shape {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) :
-    Shape (fun u => (G u).2) m := hu.cl.thr
-
-theorem U.io {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) :
-    ReadShared (IoR Lo) m := hu.cl.sh
-
-/-- `U` from the threads, the read shares of `io` and the rest (which has `io`'s bytes). -/
-theorem U.of {G : ThreadId → Gh} {rX : Res} {m : Mem} (shape : Shape (fun u => (G u).2) m)
-    (io : ReadShared (IoR Lo) m) (rest : IoRest Lo rX) : U Lo G rX m :=
-  ⟨⟨shape, io, rX, rest, fun _ _ h => h⟩, rest⟩
-
-/-- `U` at a memory with the same thread table, clocks and record of accesses (a stop, a
-tick). -/
-theorem U.same {G : ThreadId → Gh} {rX : Res} {m m' : Mem} (hu : U Lo G rX m)
-    (hth : m'.threads = m.threads) (hcl : m'.clocks = m.clocks)
-    (hfp : m'.footprint = m.footprint) : U Lo G rX m' :=
-  ⟨hu.cl.same hth (fun u => by rw [hcl]; exact VClock.le_refl _) hfp, hu.rest⟩
-
 /-! ## The protocol has the lock -/
 
-/-- The rest's bytes are `io`'s. -/
-theorem rest_heap {rX : Res} (hr : IoRest Lo rX) {l : Zig.Loc} (h : rX.heap l ≠ none) :
-    l.1 = 0 ∧ l.2 < Lo.io := by
-  obtain ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, h2⟩ := hr
-  have e := bauth_eq h2
-  subst e
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and] at h
-  obtain ⟨hb, -, hlt⟩ := (up_bytesAt_some h1 rfl l).mp fun e => h e rfl
-  refine ⟨hb, ?_⟩
-  simp only [cPtr, hbs] at hlt
-  simpa using hlt
-
-/-- The rest has no byte of the mutex's word. -/
-theorem rest_notL {rX : Res} (hr : IoRest Lo rX) {l : Zig.Loc} (h : rX.heap l ≠ none) :
-    ¬ (L Lo).In l := fun ⟨_, h2, _⟩ => by
-  have := (rest_heap hr h).2; have := Lo.ok; simp [L, FLock.prod] at h2; omega
+/-- The access `e` of the mutex's word is not to `io`. -/
+theorem io_notL {e : FootprintEntry} (h : e.off = (L Lo).o) : ¬ Lo.st.IoR e := fun ⟨_, _, h2⟩ => by
+  have := Lo.ok; simp [L, FLock.prod, Layout.st] at h h2; omega
 
 theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p : LPh) (h : Res)
     (_ : ((L Lo).ph (G t)).next p = true) (_ : (L Lo).Inv G rX m)
@@ -194,65 +135,36 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
     (hs : (L Lo).Step t m m')
     (_ : (L Lo).ph (G t) = .holds → p ≠ .holds → (L Lo).Before m' (m.clocks[t]!))
     (_ : (L Lo).Transfer G rX m m' t p h) : U Lo (upd G t ((L Lo).set (G t) p h)) rX m' := by
-  refine ⟨?_, hu.rest⟩
-  rw [FLock.snd_set]
-  exact hu.cl.lstep hs fun _ hl => rest_notL hu.rest hl
+  obtain ⟨hsh, hio, hrest⟩ := hu
+  refine ⟨?_, hio.lockStep hs io_notL, hrest⟩
+  · rw [FLock.snd_set]; unfold Shape at hsh ⊢; rw [hs.threads]; exact hsh
 
 /-- Caller-part updates leave the physical observations unchanged; ownership stays in `Inv`. -/
 theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Res}
     (hu : U Lo G rX m) : U Lo (upd G t ((L Lo).setPart (G t) r)) rX m := by
   have hx : (fun u => (upd G t ((L Lo).setPart (G t) r) u).2) = fun u => (G u).2 := by
     rw [upd_snd]; exact upd_same _ _
-  exact ⟨by rw [hx]; exact hu.cl, hu.rest⟩
+  exact ⟨by rw [hx]; exact hu.shape, hu.io, hu.rest⟩
 
 theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
     (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
     (hs : (L Lo).PartTick t G rX m G' rX' m') (hu : U Lo G rX m) : U Lo G' rX' m' := by
   obtain ⟨_, _, _, r, _, rfl, rfl, rfl, _⟩ := hs
-  exact U_part (hu.same rfl rfl rfl)
+  exact U_part ⟨hu.shape, hu.io, hu.rest⟩
 
 theorem fits : (L Lo).Fits (FPrim.empty Gh) (proto Lo workOf) (U Lo) fun _ => True :=
   .ofLockAll (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) stable
-    (fun _ _ _ _ _ hu => hu.same rfl rfl rfl) tickStable
+    (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest⟩) tickStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
-
-/-- The protocol's invariant at a stop of `t`. -/
-theorem inv_cur {G : ThreadId → Gh} {m : Mem} (t : ThreadId) (hi : (proto Lo workOf).inv G m)
-    (hph : (G t).1.ph ≠ .gone) : (proto Lo workOf).inv G { m with current := t } := by
-  obtain ⟨-, -, -, h⟩ := (fits (Lo := Lo) (workOf := workOf)).cur t hi hph
-  exact h
 
 /-! ## The `Counter` -/
 
-/-- **The `Counter` is block 0**: live, `size` bytes on the stack (the extent in the rest). -/
-theorem blk_of {G : ThreadId → Gh} {rX : Res} {m : Mem} (hi : (L Lo).Inv G rX m)
-    (hr : IoRest Lo rX) : BlkOk Lo m := by
-  obtain ⟨rL, ho, -⟩ := hi.rest
-  obtain ⟨rT, -, hh⟩ := ho.holds
-  have he := hh.swap.extTrue
-  obtain ⟨A, bs, -, -, -, r₁, r₂, -, rfl, -, h2⟩ := hr
-  simp only at he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [bauth_eq h2] at he
-  obtain ⟨blk, h1, h2, h3, h4, -⟩ := (he 0).1 Lo.size .stack (by simp [Ghost.atExt, ECell.auth1])
-  exact ⟨blk, h1, h2, h3, h4⟩
-
-/-- The `Counter` is block 0, from the protocol's invariant. -/
-theorem blk_inv {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo workOf).inv G m) : BlkOk Lo m := by
-  obtain ⟨rX, hiL, hu⟩ := hi; exact blk_of hiL hu.rest
-
-/-- A field pointer of the `Counter` (block 0) is formed (`ptrProject`, MM-3). -/
-theorem proj {m : Mem} (hb : BlkOk Lo m) {k : Nat} (hk : k ≤ Lo.size) :
-    (ptrProject cPtr (·.add k)).run m = pure (cPtr.add k, m) := by
-  obtain ⟨blk, hb, -, hsz, -⟩ := hb
-  exact ptrProject_block_run hb rfl (by decide) (by simp [cPtr, hsz]; omega)
-
-/-- A field pointer of the `Counter` from the protocol's invariant. -/
+/-- A field pointer of the `Counter` from the protocol's invariant (`StructLo.proj`; the extent in
+the rest pins the block, `StructLo.blk_ofG`). -/
 theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo workOf).inv G m) {k : Nat}
-    (hk : k ≤ Lo.size) : (ptrProject cPtr (·.add k)).run m = pure (cPtr.add k, m) :=
-  proj (blk_inv hi) hk
+    (hk : k ≤ Lo.size) : (ptrProject sPtr (·.add k)).run m = pure (sPtr.add k, m) := by
+  obtain ⟨rX, hiL, hu⟩ := hi
+  exact StructLo.proj (S := Lo.st) (StructLo.blk_ofG hiL hu.rest rfl) hk
 
 /-! ## `io` -/
 
@@ -260,24 +172,7 @@ theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo workOf).inv G m) {
 theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} (n : Nat) (hu : U Lo G rX m)
     (ht : m.current < m.threads.size) (hcs : m.clocks.size = m.threads.size) :
     U Lo G rX (m.recordAt 0 0 n .read) :=
-  ⟨hu.cl.read ht hcs 0 0 n, hu.rest⟩
-
-/-- **`io` is in the rest** (the obligation of `FLock.Fits.wp_readRest`, the read of `io`), for
-a layout with an `io` prefix of `Io`'s size whose load alignment `a` divides the `Counter`'s: its
-bytes, which decode to `io`, at the `Counter`'s aligned address. -/
-theorem io_rest {a : Nat} (hio : Lo.io = Enc.size Io) (ha : a ∣ Lo.align) (G : ThreadId → Gh)
-    (rX : Res) (m : Mem) (hu : U Lo G rX m) :
-    ∃ r A S K' bs, up (bytesAt cPtr A S K' bs) r ∧
-      (∀ l fc, r.heap l = some fc → rX.heap l = some fc) ∧ bs.size = Enc.size Io ∧
-      Enc.decode bs = pure (⟨⟩ : Io) ∧ (A + cPtr.off.toNat) % a = 0 ∧ K' ≠ .constGlobal := by
-  obtain ⟨A, bs, hA, hbs, hdec, r₁, r₂, -, hrX, h₁, -⟩ := hu.rest
-  refine ⟨r₁, A, _, _, bs, h₁, fun l fc hl => by rw [hrX]; simp [FHeap.union_apply, hl],
-    by rw [hbs, hio], hdec hio, ?_, by decide⟩
-  simpa [cPtr] using Nat.mod_eq_zero_of_dvd (Nat.dvd_trans ha (Nat.dvd_of_mod_eq_zero hA))
-
-/-- `io`'s accesses cover its bytes (`FLock.Fits.wp_readRest`). -/
-theorem io_cov (hio : Lo.io = Enc.size Io) : Conc.Covers (IoR Lo) 0 cPtr.off.toNat (Enc.size Io) :=
-  fun _ hb hl _ h2 => ⟨hb, hl, by simp [cPtr] at h2; omega⟩
+  ⟨hu.shape, hu.io.read ht hcs 0 0 n, hu.rest⟩
 
 /-! ## The threads -/
 
@@ -351,13 +246,7 @@ theorem sum_succ {X : ThreadId → Ph} {t k : Nat} (ht : t < 2) (hx : X t = .wor
 
 /-- `main` spawned every thread. -/
 theorem spawners {X : ThreadId → Ph} {m : Mem} (h : Shape X m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_getElem fun i hi => by
-    obtain ⟨h0, ⟨h1, -⟩ | ⟨h2, h1, -⟩⟩ := h
-    · obtain rfl : i = 0 := by omega
-      rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-      · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]
+  spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
 
 /-! ## The holder's increment -/
 
@@ -378,19 +267,18 @@ with `t`'s new ghost value `g` and the shape `hsh`. -/
 theorem U_step {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
     (hu : U Lo G rX m) (hs : FStepIn rX.heap.erase m m')
     (hsh : Shape (upd (fun u => (G u).2) t g.2) m) : U Lo (upd G t g) rX m' := by
-  refine ⟨?_, hu.rest⟩
-  rw [upd_snd]
-  exact (hu.cl.relabel hsh).fstep (Lk := fun _ => False) (fun _ _ _ hk => hk.elim) hs
-    (fun l hl _ => ⟨by simpa [FHeap.erase] using hl, rfl⟩) fun _ _ _ hh => hh
+  refine ⟨?_,
+    Conc.ReadShared.prefixStep (b := 0) (n := Lo.io) hu.io hs
+      (fun x hx => by simpa [FHeap.erase] using hu.rest.rest_io hx), hu.rest⟩
+  · rw [upd_snd]; unfold Shape at hsh ⊢; rw [hs.threads]; exact hsh
 
 /-! The protocol's facts for the holder's increment (`FLock.Fits.wp_hold` in the walk of `work`):
-the counter's bound and next value (forward facts of the program's facts, which the walk has as
-`U`'s field `cl`), the program's facts and `U` at the next place. -/
+the counter's bound and next value (forward facts of the shape), the shape and `U` at the next
+place. -/
 
 /-- The counter is at most 4 (each thread adds at most 2). -/
-theorem sum_le4 {X : ThreadId → Ph} {rX : Res} {m : Mem} (h : (Cl Lo).Holds X rX m) :
-    sum X ≤ 4 := by
-  obtain ⟨-, ⟨-, h0, h1⟩ | ⟨-, -, h0, h1, -⟩⟩ := shape_of h
+theorem sum_le4 {X : ThreadId → Ph} {m : Mem} (h : Shape X m) : sum X ≤ 4 := by
+  obtain ⟨-, ⟨-, h0, h1⟩ | ⟨-, -, h0, h1, -⟩⟩ := h
   · unfold sum; rw [h0, h1 1 (Nat.le_refl _)]; decide
   have c0 : (X 0).count ≤ 2 := by
     rcases h0 with h0 | ⟨k, hk, h0⟩
@@ -403,29 +291,25 @@ theorem sum_le4 {X : ThreadId → Ph} {rX : Res} {m : Mem} (h : (Cl Lo).Holds X 
   unfold sum; omega
 
 /-- One more increment of thread `t` at `work k`: the sum is one more. -/
-theorem sum_next {X : ThreadId → Ph} {rX : Res} {m : Mem} {t k : Nat}
-    (h : (Cl Lo).Holds (upd X t (.work k)) rX m) :
+theorem sum_next {X : ThreadId → Ph} {m : Mem} {t k : Nat} (h : Shape (upd X t (.work k)) m) :
     sum (upd X t (.work (k + 1))) = sum (upd X t (.work k)) + 1 := by
-  have := sum_succ (shape_work (shape_of h) (upd_self _ _ _)).1 (upd_self X t (.work k))
+  have := sum_succ (shape_work h (upd_self _ _ _)).1 (upd_self X t (.work k))
   rwa [upd_upd] at this
 
-/-- The program's facts after an increment of thread `t` at `work k`, `k < 2`. -/
-theorem holds_next {X : ThreadId → Ph} {rX : Res} {m : Mem} {t k : Nat}
-    (h : (Cl Lo).Holds (upd X t (.work k)) rX m) (hk : k < 2) :
-    (Cl Lo).Holds (upd X t (.work (k + 1))) rX m := by
-  have := shape_upd (shape_of h) (upd_self _ _ _) (k' := k + 1) (by omega) _ (.inl rfl)
-  rw [upd_upd] at this
-  exact h.relabel this
+/-- The shape after an increment of thread `t` at `work k`, `k < 2`. -/
+theorem shape_next {X : ThreadId → Ph} {m : Mem} {t k : Nat} (h : Shape (upd X t (.work k)) m)
+    (hk : k < 2) : Shape (upd X t (.work (k + 1))) m := by
+  have := shape_upd h (upd_self _ _ _) (k' := k + 1) (by omega) _ (.inl rfl)
+  rwa [upd_upd] at this
 
-/-- The holder's step keeps `U` (the obligation of `FLock.Fits.wp_hold`): the program's facts at
+/-- The holder's step keeps `U` (the obligation of `FLock.Fits.wp_hold`): the shape at
 its new place `work k₁`. -/
 theorem U_hold {G : ThreadId → Gh} {t : ThreadId} {k₀ k₁ : Nat} {rp rL r rX : Res} {hO : Heap}
     {m m' : Mem}
-    (hcl : (Cl Lo).Holds (upd (fun u => (G u).2) t (.work k₁)) rX m)
-    (hu : U Lo (upd G t (gHold rp k₀ rL)) rX m)
+    (hsh : Shape (upd (fun u => (G u).2) t (.work k₁)) m) (hu : U Lo (upd G t (gHold rp k₀ rL)) rX m)
     (hs : FStepIn (rsum ((L Lo).wordR m) rX).owned m m' ((rsum ((L Lo).wordR m) rX).shared.inter hO)) :
     U Lo (upd (upd G t (gHold rp k₀ rL)) t (gHold rp k₁ r)) rX m' :=
-  U_step hu hs.restX (by rw [upd_snd, upd_upd]; exact shape_of hcl)
+  U_step hu hs.restX (by rw [upd_snd, upd_upd]; exact hsh)
 
 /-! ## `main`'s start -/
 
@@ -440,10 +324,10 @@ def gJoin (rp : Res) : Gh := (⟨.out, rp, rnil⟩, .joins)
 
 /-- The `Counter`'s bytes `bs` in three parts: `io`, the mutex, the counter. -/
 theorem split3 {A : Nat} {bs : Array Byte} {r : Res} (hs : bs.size = Lo.size)
-    (h : up (bytesAt cPtr A Lo.size .stack bs) r) :
-    (up (bytesAt cPtr A Lo.size .stack (bs.extract 0 Lo.io)) ⋆
-      (up (bytesAt (cPtr.add Lo.io) A Lo.size .stack ((bs.extract Lo.io bs.size).extract 0 4)) ⋆
-       up (bytesAt ((cPtr.add Lo.io).add 4) A Lo.size .stack
+    (h : up (bytesAt sPtr A Lo.size .stack bs) r) :
+    (up (bytesAt sPtr A Lo.size .stack (bs.extract 0 Lo.io)) ⋆
+      (up (bytesAt (sPtr.add Lo.io) A Lo.size .stack ((bs.extract Lo.io bs.size).extract 0 4)) ⋆
+       up (bytesAt ((sPtr.add Lo.io).add 4) A Lo.size .stack
         ((bs.extract Lo.io bs.size).extract 4 (bs.extract Lo.io bs.size).size)))) r := by
   have hok := Lo.ok
   exact sep_mono_right (fun _ h => up_sep ⟨bytesAt_split h.1 (k := 4) (by simp; omega), h.2⟩)
@@ -465,7 +349,7 @@ rest (`FOwned.give`), and the mutex and the counter to the lock (`FLock.Inv.make
 plain resource remains in its caller part for the instrumented loops. -/
 theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hF : ((up (bytesAt cPtr A Lo.size .stack bs) ⋆ bext 0 Lo.size .stack) ⋆ plain) r)
+    (hF : ((up (bytesAt sPtr A Lo.size .stack bs) ⋆ bext 0 Lo.size .stack) ⋆ plain) r)
     (hs : bs.size = Lo.size) (hio : Lo.io = Lo.mo)
     (hW : (bs.extract Lo.io bs.size).extract 0 4 = Enc.encode (0 : BitVec 32))
     (hC : (bs.extract Lo.io bs.size).extract 4 (bs.extract Lo.io bs.size).size =
@@ -475,26 +359,26 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
     ∃ rp, rp.Plain ∧ (proto Lo workOf).inv (upd G0 0 (gPre rp)) m := by
   have hok := Lo.ok
-  have hA4 : A % 4 = 0 := Nat.mod_eq_zero_of_dvd (Nat.dvd_trans hok.2.2.2.2 (Nat.dvd_of_mod_eq_zero hA))
+  have hA4 : A % 4 = 0 := StructLo.mod_of_dvd (S := Lo.st) hok.2.2.2.2 hA
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
   have hs4 : (Enc.encode (0 : BitVec 32)).size = 4 := LawfulEnc.size_encode _
-  have hpW : cPtr.add Lo.io = cPtr.add Lo.mo := by rw [hio]
-  have hpC : (cPtr.add Lo.io).add 4 = cPtr.add (Lo.mo + 4) := by
-    simp only [cPtr, Ptr.add, hio]; congr 1
+  have hpW : sPtr.add Lo.io = sPtr.add Lo.mo := by rw [hio]
+  have hpC : (sPtr.add Lo.io).add 4 = sPtr.add (Lo.mo + 4) := by
+    simp only [sPtr, Ptr.add, hio]; congr 1
   have hF' := sep_start (sep_mono_left (fun _ h => sep_mono_left (fun _ h => split3 hs h) h) hF)
   rw [hW, hC, hpC, hpW] at hF'
   obtain ⟨_, rIO, hd, rfl, ⟨rp, _, hdP, rfl, hp, ⟨rC, rW, hdCW, rfl, hC₁, hW₁⟩⟩, hIO⟩ := hF'
   refine ⟨rp, Res.plain_of hp, ?_⟩
   -- the word's block and bytes
-  have hown0 := sep_word (show ((plain ⋆ (up (bytesAt (cPtr.add (Lo.mo + 4)) A Lo.size .stack
-      (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (cPtr.add Lo.mo) A Lo.size .stack
-      (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt cPtr A Lo.size .stack (bs.extract 0 Lo.io)) ⋆
+  have hown0 := sep_word (show ((plain ⋆ (up (bytesAt (sPtr.add (Lo.mo + 4)) A Lo.size .stack
+      (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+      (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt sPtr A Lo.size .stack (bs.extract 0 Lo.io)) ⋆
       bext 0 Lo.size .stack)) (upd (fun _ => rnil) 0 (rsum (rsum rp (rsum rC rW)) rIO) 0) by
     rw [upd_self]; exact ⟨_, _, hd, rfl, ⟨_, _, hdP, rfl, hp, ⟨_, _, hdCW, rfl, hC₁, hW₁⟩⟩, hIO⟩)
   obtain ⟨blk, hblk, hl, hA', hS', hK', hx⟩ :=
-    ho.bytesOf ht (rfl : (cPtr.add Lo.mo).block = some 0) (by rw [hs4]; decide) hown0
-  have hoff : (cPtr.add Lo.mo).off.toNat = Lo.mo := by simp [cPtr, Ptr.add]
+    ho.bytesOf ht (rfl : (sPtr.add Lo.mo).block = some 0) (by rw [hs4]; decide) hown0
+  have hoff : (sPtr.add Lo.mo).off.toNat = Lo.mo := by simp [sPtr, Ptr.add]
   rw [hoff, hs4] at hx
   have h0 : (L Lo).U32 m 0 := by
     show (intOfBytes 32 (curBytes m 0 Lo.mo 4)).run = _
@@ -517,15 +401,15 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     hdCW (fun l => ?_) hW₁.2.1 hW₁.2.2
     (fun u => ?_) (fun u => ?_) ?_ ⟨blk, hblk, hl, by rw [hS']; show Lo.mo + 4 ≤ Lo.size; omega,
       by show (blk.addr + Lo.mo) % 4 = 0; rw [hA']; omega, by rw [hK']; decide,
-      by rw [hK']; simp [BlockKind.mappedLo]⟩ h0 (by rw [hat]; simp) hq
-      (allLe_of_one h1 (VClock.le_refl _)), ?_⟩
+      by rw [hK']; simp [BlockKind.mappedLo]⟩ h0 (by rw [hat]; simp)
+      (LockWord.waiters_empty hq) ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩
   · rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW₁ rfl l, hoff, hs4]
     show _ ↔ l.1 = 0 ∧ Lo.mo ≤ l.2 ∧ l.2 < Lo.mo + 4
     rfl
   · by_cases hu : u = 0
-    · subst hu; rw [upd_self]; exact .inl ⟨rfl, ht, hjb 0⟩
+    · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, hjb 0⟩
     · rw [hGu u hu]; exact .inr rfl
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; rfl
@@ -536,24 +420,22 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       show (upd G0 0 (gPre rp) 0).2.count + (upd G0 0 (gPre rp) 1).2.count = 0
       rw [upd_self, hGu 1 (by decide)]; rfl
     unfold R; rw [hsum]
-    exact ⟨⟨A, Lo.size, .stack, Enc.encode (0 : BitVec 32), by simp [cPtr, Ptr.add]; omega,
+    exact ⟨⟨A, Lo.size, .stack, Enc.encode (0 : BitVec 32), by simp [sPtr, Ptr.add]; omega,
       LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hC₁.1, by decide⟩, hC₁.2.1, hC₁.2.2⟩
-  · refine U.of ⟨by rw [hth]; rfl, .inl ⟨h1, by show (upd G0 0 (gPre rp) 0).2 = _; rw [upd_self]; rfl,
-      fun u hu => ?_⟩⟩ (fun e he hr => .inr fun u hu => ?_)
-      ⟨A, _, hA, by simp; omega, fun h => by rw [hIo h]; exact LawfulEnc.decode_encode _, hIO⟩
+  · refine ⟨⟨by rw [hth]; rfl, .inl ⟨h1, by show (upd G0 0 (gPre rp) 0).2 = _; rw [upd_self]; rfl,
+      fun u hu => ?_⟩⟩, fun e he hr => .inr fun u hu => ?_,
+      ⟨A, _, hA, by show _ = Lo.io; simp; omega, fun h => by rw [hIo h]; exact LawfulEnc.decode_encode _,
+        hIO⟩⟩
     · show (upd G0 0 (gPre rp) u).2 = _; rw [hGu u (by unfold ThreadId at *; omega)]; rfl
     · -- every access to `io` happened before `main`, which owned it
       obtain rfl : u = 0 := by rw [h1] at hu; omega
       have hx : rIO.heap (e.block, e.off) ≠ none := by
         obtain ⟨r₁, r₂, hd₁, rfl, h₁, -⟩ := hIO
-        have := (up_bytesAt_some h₁ rfl (e.block, e.off)).mpr
-          ⟨hr.1, by simp [cPtr], by have := hr.2.2; simp [cPtr, hs]; omega⟩
-        simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-        intro h; exact absurd h this
+        exact rsum_heap_ne_l ((up_bytesAt_some h₁ rfl (e.block, e.off)).mpr
+          ⟨hr.1, by simp [sPtr], by have : e.off < Lo.io := hr.2.2; simp [sPtr, hs]; omega⟩)
       refine (ho.owns 0 ht).1 e he (.inl ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩)
       rw [upd_self]
-      exact Res.excl_of_heap fun h => hx (by
-        simp only [rsum, FHeap.union_apply, Option.or_eq_none_iff] at h; exact h.2)
+      exact Res.excl_of_heap (rsum_heap_ne_r hx)
 
 /-! ## The spawn, the ends -/
 
@@ -594,16 +476,18 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
         rw [hX, hX, hg, hG1]; rfl
       unfold R at hR' ⊢; rw [e]; exact hR'
   rw [hs1] at hL'
-  refine ⟨hs1, rfl, rX, hL', ⟨hu.cl.fork (t := 0) (gt := false) (by rw [hs1]; decide) hcs hf
-    ⟨?_, .inr ⟨by simp [hs1], ?_,
+  refine ⟨hs1, rfl, rX, hL', ⟨⟨?_, .inr ⟨by simp [hs1], ?_,
       .inr ⟨0, by decide, by dsimp only; rw [hX]; rfl⟩,
-      .inr ⟨0, by decide, by dsimp only; rw [hX]; rfl⟩, fun u hu => ?_⟩⟩, hu.rest⟩⟩
+      .inr ⟨0, by decide, by dsimp only; rw [hX]; rfl⟩, fun u hu => ?_⟩⟩, ?_, hu.rest⟩⟩
   · simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact h00
   · simp only [Array.getElem?_push, hs1, ↓reduceIte]
   · dsimp only
     rw [hX, ite_eq_right (by unfold ThreadId at *; omega),
       ite_eq_right (by unfold ThreadId at *; omega)]
     exact hnone u (by unfold ThreadId at *; omega)
+  · obtain ⟨hcl, hcn, -⟩ := Conc.fork_clocks (cs := m.clocks) (t := 0) (by rw [hcs, hs1]; decide)
+    exact hu.io.fork (t := 0) (by rw [hs1]; decide) (by simp)
+      (fun u hu => hcl u (by rw [hcs]; exact hu)) (by rw [← hcs]; exact hcn) fun _ he _ => he
 
 /-- `main` duplicates its real plain mode before the native fork. No held resource or protocol
 rest is borrowed, and `main` retains its entire original caller part. -/
@@ -620,7 +504,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res}
       fun r hr => by rw [hr, hg]; exact hp)
   have hrM : rM = r₁ := by rw [hr₁, hg]; rfl
   subst hrM
-  have hu₀ : U Lo G rX { m with current := 0 } := hu.same rfl rfl rfl
+  have hu₀ : U Lo G rX { m with current := 0 } := ⟨hu.shape, hu.io, hu.rest⟩
   have hG' : upd G 0 ((L Lo).setPart (G 0) (rsum rM rP)) 0 = gPre (rsum rM rP) := by
     rw [upd_self, hg]; rfl
   obtain ⟨hc, hcur, hi'⟩ := inv_spawnParts hpP
@@ -656,9 +540,8 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Re
       have hR' : R Lo (fun u => (upd G t (gOut rp 2) u).2) r := hR
       show R Lo _ r; unfold R at hR' ⊢; rw [hsum]; exact hR')
   rw [upd_upd] at hl
-  refine ⟨rX, hl, hU.cl.relabel ?_, hU.rest⟩
-  · show Shape (fun u => (upd G t g u).2) m
-    rw [upd_snd]
+  refine ⟨rX, hl, ?_, hU.io, hU.rest⟩
+  · rw [upd_snd]
     have := shape_upd hU.shape hx (Nat.le_refl 2) g.2 (by
       rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact .inr (.inl ⟨rfl, rfl⟩)
@@ -684,9 +567,9 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' (own : ThreadId → Res) (rX r : Res), n = k + 1 → m'.current = 0 →
       FOwned (upd own 0 r) rX m' →
-      ((fun r => r = own 0) ⋆ (up (pts (cPtr.add (Lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
+      ((fun r => r = own 0) ⋆ (up (pts (sPtr.add (Lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
         fun r => r = (L Lo).wordR m')) r →
-      BlkOk Lo m' → m'.ClocksLe → joinedAll 0 m' → m'.threads.size = 2 →
+      Lo.st.BlkOk m' → m'.ClocksLe → joinedAll 0 m' → m'.threads.size = 2 →
       (∃ w, (L Lo).U32 m' (BitVec.ofNat 32 w)) → Q ((), s) G₁ m' k) :
     (proto Lo workOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
@@ -728,7 +611,7 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
   obtain ⟨rL, hR, hsep, ho⟩ := hL'.take (t := 0) hF
     (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall
     (FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _)
-  have hR4 : up (pts (cPtr.add (Lo.mo + 4)) 4 (BitVec.ofNat 32 4)) rL := by
+  have hR4 : up (pts (sPtr.add (Lo.mo + 4)) 4 (BitVec.ofNat 32 4)) rL := by
     have hR' : R Lo (fun u => (upd G₁ 0 g u).2) rL := hR
     rw [hX] at hR'
     have h4 : sum (fun u => (G₁ u).2) = 4 := by
@@ -736,7 +619,7 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
       rw [hg, hfin.2.1]; rfl
     unfold R at hR'; rw [h4] at hR'; exact hR'
   refine h k G₁ m' _ rX _ hk hc' ho (sep_mono_right (fun _ h => sep_mono_left
-    (fun r (h : r = rL) => by subst h; exact hR4) h) hsep) (blk_of hL' hu.rest) hcl
+    (fun r (h : r = rL) => by subst h; exact hR4) h) hsep) (StructLo.blk_ofG hL' hu.rest rfl) hcl
     (fun r hr hsp => ?_) hs2' (by obtain ⟨w, -, hw, -⟩ := hL'.w.word; exact ⟨w, hw⟩)
   simp only [hth] at hr
   obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
@@ -754,8 +637,8 @@ does not race (`main` owns their bytes). For a version whose `main` reads the wh
 (0.15.2). -/
 theorem main_counter {own : ThreadId → Res} {rX r : Res} {m : Mem} {w : Nat}
     (ho : FOwned (upd own 0 r) rX m) (hc : m.current = 0) (ht : 0 < m.threads.size)
-    (hp : ((fun r => r = own 0) ⋆ (up (pts (cPtr.add (Lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
-      fun r => r = (L Lo).wordR m)) r) (hb : BlkOk Lo m) (hw : (L Lo).U32 m (BitVec.ofNat 32 w)) :
+    (hp : ((fun r => r = own 0) ⋆ (up (pts (sPtr.add (Lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
+      fun r => r = (L Lo).wordR m)) r) (hb : Lo.st.BlkOk m) (hw : (L Lo).U32 m (BitVec.ofNat 32 w)) :
     ∃ blk, m.blocks[0]? = some blk ∧ blk.live = true ∧ blk.bytes.size = Lo.size ∧
       blk.kind = .stack ∧ blk.addr % 4 = 0 ∧
       (intOfBytes 32 (blk.bytes.extract Lo.mo (Lo.mo + 4))).run = some (.ok (BitVec.ofNat 32 w)) ∧
@@ -763,6 +646,7 @@ theorem main_counter {own : ThreadId → Res} {rX r : Res} {m : Mem} {w : Nat}
       ∀ k, NoRace m 0 Lo.mo 8 k := by
   have hok := Lo.ok
   obtain ⟨blk, hblk, hl, hsz, hk⟩ := hb
+  replace hsz : blk.bytes.size = Lo.size := hsz
   obtain ⟨rR, -, -, hh⟩ := ho.part ht
   rw [upd_self] at hh
   have hp' := Full.sep_comm hp
@@ -773,10 +657,10 @@ theorem main_counter {own : ThreadId → Res} {rX r : Res} {m : Mem} {w : Nat}
   rw [e'] at hh₀
   have hh₁ := Holds.split (r₁ := r₁) (r₂ := r₂) hd' hh₀
   obtain ⟨b, blk', hpb, hblk', -, -, -, -, hA, -, hx⟩ :=
-    hh₁.bytesAt_block (p := cPtr.add (Lo.mo + 4)) ⟨hbA, hkn, hgh⟩ (by rw [hbs]; decide)
+    hh₁.bytesAt_block (p := sPtr.add (Lo.mo + 4)) ⟨hbA, hkn, hgh⟩ (by rw [hbs]; decide)
   obtain rfl : b = 0 := by cases hpb; rfl
   rw [hblk] at hblk'; cases hblk'
-  have hoff : (cPtr.add (Lo.mo + 4)).off.toNat = Lo.mo + 4 := by simp [cPtr, Ptr.add]; omega
+  have hoff : (sPtr.add (Lo.mo + 4)).off.toNat = Lo.mo + 4 := by simp [sPtr, Ptr.add]; omega
   have h4 : Enc.size (BitVec 32) = 4 := rfl
   rw [hoff, hbs, h4] at hx
   refine ⟨blk, hblk, hl, hsz, hk, by rw [hA]; rw [hoff] at hal; omega,
@@ -794,28 +678,14 @@ theorem main_counter {own : ThreadId → Res} {rX r : Res} {m : Mem} {w : Nat}
   rw [upd_self, e, e']
   show (rsum (rsum r₁ r₂) r₀).excl (0, x) ≠ none
   refine Res.excl_of_erase (hne (.inl ?_))
-  have hsome : ∀ {a b : Res} {l : Zig.Loc}, a.heap l ≠ none ∨ b.heap l ≠ none →
-      (rsum a b).heap l ≠ none := fun h => by
-    simpa [FHeap.erase] using hne h
   by_cases hx4 : x < Lo.mo + 4
   · have hcell : m.heap (0, x) ≠ none := by
       simp [Mem.heap, hblk, hl, hk, BlockKind.mappedLo]; omega
-    refine hsome (.inr ?_)
+    refine rsum_heap_ne.mpr (.inr ?_)
     rw [hr₂]; exact cellsAt_some ⟨rfl, h1, hx4⟩ hcell
-  · refine hsome (.inl ?_)
-    exact (up_bytesAt_some ⟨hbA, hkn, hgh⟩ (rfl : (cPtr.add (Lo.mo + 4)).block = some 0) (0, x)).mpr
+  · refine rsum_heap_ne.mpr (.inl ?_)
+    exact (up_bytesAt_some ⟨hbA, hkn, hgh⟩ (rfl : (sPtr.add (Lo.mo + 4)).block = some 0) (0, x)).mpr
       ⟨rfl, by rw [hoff]; omega, by rw [hoff, hbs, h4]; omega⟩
-
-/-- **`main`'s free of the `Counter`** after its join: its end races with no access. -/
-theorem wp_free {G : ThreadId → Gh} {m : Mem} {n : Nat} (hb : BlkOk Lo m) (hcl : m.ClocksLe)
-    {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m', m'.threads = m.threads → Q () G m' n) :
-    (proto Lo workOf).WP 0 (ConcM.liftMem (free cPtr) : ConcM Tgt Unit) Q G m n := by
-  obtain ⟨blk, hblk, hl, -, hk⟩ := hb
-  refine WP.liftMem (fun e he => (free_noErr hblk hl (hcl.freeRaces _ _) (by rw [hk]; nofun) e
-    he).elim) fun _ m' hfr => ?_
-  obtain ⟨b', blk', -, -, rfl⟩ := free_ok hfr
-  exact ⟨rfl, h _ rfl⟩
 
 end MutexCounter
 end Zig

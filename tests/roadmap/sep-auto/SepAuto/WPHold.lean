@@ -31,8 +31,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Full.FLock
 
 namespace SepAuto.WPHold
 
-attribute [local irreducible] Proto.WP
-
 /-- The words. -/
 def p : Ptr := ⟨some 0, 0⟩
 

@@ -229,9 +229,13 @@ def parseTy (j : Json) (allocatorModel : AllocatorModel := .std) : Except String
     if name == "mem.Allocator" && allocatorModel == .std then return .allocator
     if name == "Thread" then return .thread
     if name == "Io" then return .io
+    -- The model owns the whole group (`Ty.ioGroup`): the type is taken by its name, and its
+    -- size by `Check.lean`'s `modelLayout`. Its one constant, `Io.Group.init`, is recognised by
+    -- the shape of the 0.16.0/0.17.1 fields (`ioGroupInit`); any other constant is rejected.
+    if name == "Io.Group" then return .ioGroup
     -- A struct that is only behind a pointer can have no known fields (`no_fields`).
     if (← trueMarker j "no_fields") then return .other name
-    -- `Io.Future(T)`: exactly `any_future: ?*Io.AnyFuture` then `result: T` (Zig 0.16.0).
+    -- `Io.Future(T)`: exactly `any_future: ?*Io.AnyFuture` then `result: T` (Zig 0.16.0, 0.17.1).
     if name.startsWith "Io.Future(" && name.endsWith ")" then
       let fieldsJ ← (← j.getObjVal? "fields").getArr?
       let names ← fieldsJ.mapM fun fj => do (← fj.getObjVal? "name").getStr?
@@ -276,9 +280,18 @@ def parseTy (j : Json) (allocatorModel : AllocatorModel := .std) : Except String
       let fty ← (← fj.getObjVal? "ty").getNat?
       return (fname, fty)
     return .union name layout tag fields
+  -- A declared `opaque {}` (exporters that mark it; an older export writes it as `other`,
+  -- which stays outside the subset). The primitive has only its `other` entry. The entry's
+  -- `module` (kept by `Identity.rewrite`) says whether the standard library declares it.
+  | "opaque" =>
+    let name ← (← j.getObjVal? "name").getStr?
+    if name == Ty.anyopaqueName then
+      throw s!"a declared opaque type cannot have the primitive's name '{name}'"
+    let module ← (optField j "module").mapM Json.getStr?
+    opaqueEntry name (Identity.stdDeclared module name)
   | "other" =>
     let name ← (← j.getObjVal? "name").getStr?
-    return .other name
+    if name == Ty.anyopaqueName then opaqueEntry name false else return .other name
   | "error_union" =>
     let set ← (← j.getObjVal? "error").getNat?
     let payload ← (← j.getObjVal? "payload").getNat?
@@ -293,6 +306,12 @@ def parseTy (j : Json) (allocatorModel : AllocatorModel := .std) : Except String
       let errs ← errsJ.mapM Json.getStr?
       return .errorSet (some errs)
   | other => throw s!"unknown type kind: {other}"
+where
+  /-- An opaque type has no layout: an entry that states one is not an export of it. -/
+  opaqueEntry (name : String) (std : Bool) : Except String Ty := do
+    if (optField j "abi_size").isSome || (optField j "abi_align").isSome then
+      throw s!"opaque type '{name}' has no size, alignment or values: its entry cannot state a layout"
+    return .opaque name std
 
 /-- The memory facts of a type entry (schema 6): `abi_size`, `abi_align`, the fields' `offset`,
 `sentinel`, and a pointer's `ptr_align`, `volatile`, `allowzero`, `host_size`, `bit_offset`,
@@ -484,6 +503,72 @@ def parsePackedLit (fnName : String) (types : Array Ty) (fields : Array (String 
     throw s!"{fnName}: packed constant {s} has {parts.length} fields, expected {fields.size}"
   pure acc
 
+/-- A packed union constant of `w` bits as Zig 0.16+ prints it from its backing integer
+(`print_value.zig`, `bitpack`): `@bitCast(@as(T, k))` with `T` the backing `uW` or `iW`, or (0.17,
+an explicit backing integer `packed union(T)`) `@fromBackingInt(k)`. The result is the `w` bits of
+`k`. The printed backing type must have the union's width, and `k` must fit it (a
+`@fromBackingInt` names no type: `k` must fit `uW` or `iW`). -/
+def parsePackedUnionLit (fnName : String) (w : Nat) (s : String) : Except String Nat := do
+  let (signed?, lit) ← if s.startsWith "@bitCast(@as(" && s.endsWith "))" then
+      match (((s.drop 13).dropEnd 2).toString.splitOn ", ") with
+      | [t, k] =>
+        if t == s!"u{w}" then pure (some false, k)
+        else if t == s!"i{w}" then pure (some true, k)
+        else throw s!"{fnName}: packed union constant {s}: backing type {t}, expected u{w} or i{w}"
+      | _ => throw s!"{fnName}: malformed packed union constant: {s}"
+    else if s.startsWith "@fromBackingInt(" && s.endsWith ")" then
+      pure (none, ((s.drop 16).dropEnd 1).toString)
+    else throw s!"{fnName}: malformed packed union constant: {s}"
+  let k ← parseIntLit fnName lit
+  let fits := match signed? with
+    | some signed => integerFits signed w k
+    | none => integerFits false w k || integerFits true w k
+  unless fits do throw s!"{fnName}: packed union constant {s} does not fit {w} bits"
+  pure (k % (2 ^ w : Nat)).toNat
+
+/-- The one value of a zero-bit type: `u0`, `void`, an `enum(u0)`'s tag, an array or vector with
+no items or of zero-bit items, a struct or tuple of zero-bit fields; `none` for any other type.
+Such a type has no bits, so an `undefined` of it is not undefined: it is that value. (Zig 0.15.2
+exports a `u0` field of a packed struct constant as `undef`; 0.15.2–0.17.1 a `u0`, `void` or
+`[n]u0` field of an ordinary struct constant.) The value counterpart of `Canon.lean`'s
+`onePossibleValue` (Zig's), for the types that have a constant form here: a union or optional
+with one value gives `none`, and the constant stays `undef` (fail closed). -/
+def zeroBitVal? (types : Array Ty) (id : TyId) : Option Val :=
+  go types.size id
+where
+  /-- `fuel` bounds the depth: a malformed type graph with a cycle gives `none`. -/
+  go : Nat → TyId → Option Val
+    | 0, _ => none
+    | fuel + 1, id =>
+      -- `n` items of type `c`: none at all, or each the one value of `c`.
+      let items (n c : Nat) : Option Val :=
+        if n == 0 then some (.agg id #[]) else (go fuel c).map fun v => .agg id (Array.replicate n v)
+      match types[id]? with
+      | some (.int _ 0) => some (.int id 0)
+      | some .void => some .void
+      -- The tag `0` is a value unless the enum is exhaustive without a field of tag `0`.
+      | some (.enum _ tag exhaustive fields) =>
+        if types[tag]? matches some (.int _ 0) && (!exhaustive || fields.any (·.2 == 0)) then
+          some (.enumTag id 0)
+        else none
+      | some (.array n c s) => items (n + if s then 1 else 0) c
+      | some (.vector n c) => items n c
+      | some (.struct _ _ fs) => (fs.mapM fun (f : String × TyId) => go fuel f.2).map (.agg id)
+      | some (.tuple fs) => (fs.mapM (go fuel)).map (.agg id)
+      | _ => none
+
+/-- The `elems` of the constant `Io.Group.init`: `token` is an `atomic.Value(?*anyopaque)` whose
+`raw` is `null`, and `state` is `0`. -/
+def ioGroupInit (elems : Array Json) : Bool :=
+  let isNull (j : Json) := optField j "null" == some (.bool true)
+  let isZero (j : Json) := optField j "val" == some (.str "0")
+  let tokenNull (j : Json) := match optField j "elems" with
+    | some (.arr #[raw]) => isNull raw
+    | _ => false
+  match elems with
+  | #[token, state] => tokenNull token && isZero state
+  | _ => false
+
 /-- A `Ref`: `{"inst": id}`, `{"ty", "val"}`, `{"ty", "undef": true}`, `{"ty", "func",
 "noreturn"}`, `{"ty", "err"}` (an error value, or an error-union constant in the error state —
 `ty`'s `k` disambiguates) / `{"ty", "payload"}` (an error-union constant in the ok state; nested
@@ -587,6 +672,13 @@ partial def parseVal (fnName : String) (types : Array Ty) (j : Json) : Except St
       | other => throw s!"{fnName}: 'uval' constant of unexpected type {repr other}"
     else if let some elemsJ := optField j "elems" then
       let elemsJ ← elemsJ.getArr?
+      -- `Io.Group` is a model handle (`Ty.ioGroup`): its only constant is `Io.Group.init`
+      -- (`.{ .token = .init(null), .state = 0 }`), which the model's value stands for.
+      if ty == .ioGroup then
+        unless ioGroupInit elemsJ do
+          throw s!"{fnName}: a constant of `std.Io.Group` other than `Io.Group.init` is outside \
+            the subset (the group's fields are the model's, docs/std-models.md §Opaque std handles)"
+        return .agg tyId #[]
       let (count, fields) ← match ty with
         | .array n _ sentinel => pure (n + (if sentinel then 1 else 0), #[])
         | .vector n _ => pure (n, #[])
@@ -595,7 +687,12 @@ partial def parseVal (fnName : String) (types : Array Ty) (j : Json) : Except St
         | _ => throw s!"{fnName}: 'elems' constant of unexpected type {repr ty}"
       unless elemsJ.size == count do
         throw s!"{fnName}: aggregate has {elemsJ.size} elements, expected {count}"
-      let elems ← elemsJ.mapM (parseVal fnName types)
+      -- An `undefined` item of a zero-bit type is that type's one value (`zeroBitVal?`), not
+      -- an undefined part of the constant.
+      let elems ← elemsJ.mapM fun ej => do
+        match ← parseVal fnName types ej with
+        | .undef t => pure ((zeroBitVal? types t).getD (.undef t))
+        | v => pure v
       for (v, k) in elems.zipIdx do
         let t := match ty with | .array _ c _ | .vector _ c => c | _ => fields[k]!
         checkConstType fnName types t v
@@ -650,7 +747,28 @@ partial def parseVal (fnName : String) (types : Array Ty) (j : Json) : Except St
         unless integerFits false w n do
           throw s!"{fnName}: packed integer constant does not fit type {tyId}"
         return .int tyId n
+      | .union _ "packed" none _ =>
+        -- Its backing integer (`Emit.lean` writes `Zig.Packed.ofBits`), as Zig 0.16+ prints it.
+        let some w := packedWidth types tyId
+          | throw s!"{fnName}: packed union constant of type {tyId} has no bit width"
+        return .int tyId (← parsePackedUnionLit fnName w s)
       | _ => parseLeafVal fnName tyId ty s
+
+/-- The `sentinel_value` of type entry `id` (`docs/air-json.md`) into its layout
+(`Layout.sentinelValue`): on an array with a sentinel only, a constant of the item type of a
+form the exporter writes there (an integer, float, `bool`, enum, error or `null`), kept without
+its type id (`SentinelItem`). -/
+def parseSentinelValue (fnName : String) (types : Array Ty) (id : TyId) (j : Json) (l : Layout) :
+    Except String Layout := do
+  let some sj := optField j "sentinel_value" | return l
+  let some (.array _ item true) := types[id]?
+    | throw s!"{fnName}: type {id}: 'sentinel_value' on a type other than an array with a sentinel"
+  let v ← parseVal fnName types sj
+  let some s := SentinelItem.ofVal? v
+    | throw s!"{fnName}: type {id}: 'sentinel_value' must be an integer, float, bool, enum, error \
+        or null constant"
+  checkConstType fnName types item v
+  return { l with sentinelValue := some s }
 
 /-- One lane of a shuffle mask: `{"a": i}`, `{"b": i}`, `{"u": true}`, or `{"v": Ref}`
 (`docs/air-json.md`). -/
@@ -846,6 +964,8 @@ def parseFuncWith (j : Json) (profile : BuildProfile) (allocatorModel : Allocato
       throw s!"{name}: type i0 does not exist in Zig {v}"
   validateTypeGraph name types
   let layouts ← typesJ.mapM parseLayout
+  let layouts ← (typesJ.zip layouts).zipIdx.mapM fun ((tj, l), id) =>
+    parseSentinelValue name types id tj l
   let paramsJ ← (← j.getObjVal? "params").getArr?
   let params ← paramsJ.mapM Json.getNat?
   let noalias ← match optField j "noalias" with
@@ -950,5 +1070,38 @@ def parseErrorTable (contents : String) : Except String ErrorTableFile := do
   unless unique.size == names.size do throw "error table: an error name occurs twice"
   return { zigVersion := ← j.getObjValAs? String "zig_version",
            errorSetBits := ← j.getObjValAs? Nat "error_set_bits", names }
+
+/-- The file of the compilation's export records beside the AIR files (`docs/air-json.md`
+§Export table). -/
+def exportTableFileName : String := "export-table.air2lean"
+
+/-- The linker symbols the compilation defines. -/
+structure ExportTableFile where
+  zigVersion : String
+  records : Array ExportRecord
+
+/-- Parse `export-table.air2lean`: schema 12, the Zig version and one record per export. A
+linkage other than `strong` or `weak` is rejected, never read as one of them. -/
+def parseExportTable (contents : String) : Except String ExportTableFile := do
+  let j ← StrictJson.parse contents
+  let schema ← j.getObjValAs? Nat "schema"
+  unless schema == 12 do throw s!"export table: schema {schema}, expected 12"
+  let records ← (← j.getObjValAs? (Array Json) "exports").mapM fun r => do
+    let name ← r.getObjValAs? String "name"
+    if name.isEmpty then throw "export table: an export without a symbol name"
+    let weak ← match ← r.getObjValAs? String "linkage" with
+      | "strong" => pure false
+      | "weak" => pure true
+      | other => throw s!"export table: symbol '{name}' has the unknown linkage '{other}'"
+    let _ ← r.getObjValAs? String "visibility"
+    let function ← match ← r.getObjVal? "function" with
+      | .null => pure none
+      | f => do
+        let module ← f.getObjValAs? String "module"
+        if module.isEmpty then throw s!"export table: symbol '{name}': 'module' must not be empty"
+        pure (some (Identity.key (some module) (← f.getObjValAs? String "name"),
+                    ← f.getObjValAs? String "cc"))
+    pure ({ name, weak, function } : ExportRecord)
+  return { zigVersion := ← j.getObjValAs? String "zig_version", records }
 
 end Air2Lean.Raw

@@ -1,6 +1,8 @@
 import ZigLean.Endian
 import ZigLean.ReprCast
 import ZigLean.PackedLemmas
+import ZigLean.PackedRepr
+import ZigLean.VecMem
 
 /-!
 # Byte order: round trips (T03)
@@ -10,12 +12,16 @@ Proof-only (it imports `ZigLean/Mem/Lemmas.lean` through `ZigLean.ReprCast`), so
 
 * `intEncOf_lawful`, `sliceEncOf_lawful`, `optSliceEncOf_lawful`: integers of every width,
   slices and optional slices read back as stored; `floatEncOf_decode_encode`: so does a float
-  that is not a NaN;
+  that is not a NaN; `intEncExt_lawful`: so does an integer stored with its padding extended;
+  each at every alignment cap (`capValid`; `intSizeAt_eight_mul`: a capped size is whole bytes);
 * `floatEncOf_nan_int`, `floatEncOf_decode_encode_nan`: a stored NaN's bytes are undefined, so
   an integer or float read of them is `.unspecified` (`docs/architecture-audit/nan-bits.md`);
 * `Vec.packedEncOf_lawful`: a vector reads back as stored, whenever its lanes' bits do;
 * `readBits_arrange_writeField_same`/`_disjoint`: a bit-pointer store at either order reads back
   through a bit-pointer load, and leaves a disjoint field unchanged;
+* `PackedU.leBytes_leBytes`, `PackedU.leBytes_intBytesOf`, `PackedU.bitsAt_intBytesOf`: a
+  packed union's ops at `.big` are the little-endian ones conjugated by an involution, and a
+  union made from bits has those bits at both orders;
 * `intBytesOf_big`: the big-endian value bytes are the little-endian ones reversed, and
   `intEncOf_big_u32`/`intEncOf_little_u32` give the concrete bytes of `0x01020304`.
 
@@ -38,22 +44,28 @@ theorem intOfBytesOf_padTo (o : ByteOrder) {n : Nat} (v : BitVec n) (size : Nat)
     rw [this, Array.reverse_reverse]
     exact intOfBytes_intBytes v
 
-/-- Integers of every width read back as stored, at both orders. -/
-theorem intEncOf_lawful (o : ByteOrder) (n : Nat) : @LawfulEnc (BitVec n) (intEncOf o n) := by
-  letI := intEncOf o n
+/-- The value bytes fit the ABI size under every alignment cap. -/
+theorem intBytes_le_intSizeAt (c : Option Nat) (n : Nat) : (n + 7) / 8 ≤ intSizeAt c n :=
+  le_alignUp _ _
+
+/-- Integers of every width read back as stored, at both orders and every alignment cap. -/
+theorem intEncOf_lawful (o : ByteOrder) (n : Nat) (c : Option Nat := none) :
+    @LawfulEnc (BitVec n) (intEncOf o n c) := by
+  letI := intEncOf o n c
   refine ⟨fun v => ?_, fun v => intOfBytesOf_padTo o v _⟩
-  show (padTo (intSize n) (intBytesOf o v)).size = intSize n
+  show (padTo (intSizeAt c n) (intBytesOf o v)).size = intSizeAt c n
   simp [padTo, intBytesOf, intBytes_size]
-  have := intBytes_le_intSize n
+  have := intBytes_le_intSizeAt c n
   omega
 
 /-- An integer with padding bits stored and loaded as Zig 0.17.1 does (`intEncExt`) reads back as
-stored, at both orders and both signednesses. -/
-theorem intEncExt_decode_encode (o : ByteOrder) (signed : Bool) {n : Nat} (v : BitVec n) :
-    (intEncExt o signed n).decode ((intEncExt o signed n).encode v) = pure v := by
-  have hle : n ≤ 8 * intSize n := by
-    have := intBytes_le_intSize n; omega
-  have hv : (intExtend signed (8 * intSize n) v).setWidth n = v := by
+stored, at both orders, both signednesses and every alignment cap. -/
+theorem intEncExt_decode_encode (o : ByteOrder) (signed : Bool) {n : Nat} (v : BitVec n)
+    (c : Option Nat := none) :
+    (intEncExt o signed n c).decode ((intEncExt o signed n c).encode v) = pure v := by
+  have hle : n ≤ 8 * intSizeAt c n := by
+    have := intBytes_le_intSizeAt c n; omega
+  have hv : (intExtend signed (8 * intSizeAt c n) v).setWidth n = v := by
     cases signed
     · simp [intExtend, BitVec.setWidth_setWidth_of_le _ hle]
     · apply BitVec.eq_of_getElem_eq
@@ -61,14 +73,72 @@ theorem intEncExt_decode_encode (o : ByteOrder) (signed : Bool) {n : Nat} (v : B
       simp only [intExtend, if_true, BitVec.getElem_setWidth]
       rw [← BitVec.getLsbD_eq_getElem, BitVec.getLsbD_signExtend]
       simp [hi, Nat.lt_of_lt_of_le hi hle]
-  have hd := (intEncOf_lawful o (8 * intSize n)).decode_encode (intExtend signed (8 * intSize n) v)
+  have hd := (intEncOf_lawful o (8 * intSizeAt c n) c).decode_encode
+    (intExtend signed (8 * intSizeAt c n) v)
   show (do
-      let x ← (intEncOf o (8 * intSize n)).decode
-        ((intEncOf o (8 * intSize n)).encode (intExtend signed (8 * intSize n) v))
-      if intExtend signed (8 * intSize n) (x.setWidth n) = x then pure (x.setWidth n)
+      let x ← (intEncOf o (8 * intSizeAt c n) c).decode
+        ((intEncOf o (8 * intSizeAt c n) c).encode (intExtend signed (8 * intSizeAt c n) v))
+      if intExtend signed (8 * intSizeAt c n) (x.setWidth n) = x then pure (x.setWidth n)
       else throw .unspecified : Result (BitVec n)) = pure v
   rw [hd]
   simp [hv]
+
+/-- An integer's ABI size is that of the integer that fills it. -/
+theorem intSize_eight_mul_intSize (n : Nat) : intSize (8 * intSize n) = intSize n := by
+  have h : ∀ k, intSize (8 * k) = alignUp k (intAlign (8 * k)) := fun k => by
+    unfold intSize; congr 1; omega
+  rw [h]
+  generalize hk : intSize n = k
+  have hk' : k = 1 ∨ k = 2 ∨ k = 4 ∨ k = 8 ∨ k = 0 ∨ 16 ∣ k := by
+    subst hk
+    unfold intSize intAlign alignUp
+    simp only []
+    repeat' split
+    all_goals omega
+  unfold intAlign alignUp
+  simp only []
+  repeat' split
+  all_goals omega
+
+/-- The same under a target's alignment cap (`capValid`: a power of two up to 16). -/
+theorem intSizeAt_eight_mul (c : Option Nat) (hc : capValid c = true) (n : Nat) :
+    intSizeAt c (8 * intSizeAt c n) = intSizeAt c n := by
+  rcases c with _ | c
+  · exact intSize_eight_mul_intSize n
+  have h : ∀ k, intSizeAt (some c) (8 * k) = alignUp k (Nat.min (intAlign (8 * k)) c) := fun k => by
+    unfold intSizeAt intAlignAt capAlign; congr 1; omega
+  rw [h]
+  generalize hk : intSizeAt (some c) n = k
+  simp only [capValid, Bool.or_eq_true, beq_iff_eq] at hc
+  have hk' : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 4 ∨ k = 8 ∨ k = 16 ∨ c ∣ k ∨ 16 ∣ k := by
+    subst hk
+    unfold intSizeAt intAlignAt capAlign intAlign alignUp
+    simp only [Nat.min_def]
+    rcases hc with ((((rfl | rfl) | rfl) | rfl) | rfl) <;> repeat' split
+    all_goals omega
+  unfold intAlign alignUp
+  simp only [Nat.min_def]
+  rcases hc with ((((rfl | rfl) | rfl) | rfl) | rfl) <;> repeat' split
+  all_goals omega
+
+/-- `intEncExt` is lawful: its image is the whole ABI integer, and reads back as stored. -/
+theorem intEncExt_lawful (o : ByteOrder) (signed : Bool) (n : Nat) (c : Option Nat := none)
+    (hc : capValid c = true := by decide) :
+    @LawfulEnc (BitVec n) (intEncExt o signed n c) := by
+  letI := intEncExt o signed n c
+  refine ⟨fun v => ?_, fun v => intEncExt_decode_encode o signed v c⟩
+  show ((intEncOf o (8 * intSizeAt c n) c).encode _).size = intSizeAt c n
+  rw [(intEncOf_lawful o (8 * intSizeAt c n) c).size_encode]
+  exact intSizeAt_eight_mul c hc n
+
+-- An instance, as `lawfulEnc_bitVec` is (`ZigLean/ReprCast.lean`): an integer with padding bits
+-- that the translation stores extended (`letI := Zig.intEncExt …` at its loads and stores, Zig
+-- 0.17.1) meets `fsym`'s side conditions (`LawfulEnc.size_encode`/`decode_encode`) as one
+-- without padding does, with no per-width instance. The instance is the one at no alignment cap,
+-- the encoding the translation emits where the target has none: instance resolution cannot
+-- discharge `capValid c = true`, so a capped encoding names `intEncExt_lawful … (some k)`.
+instance intEncExt_lawfulEnc (o : ByteOrder) (signed : Bool) (n : Nat) :
+    @LawfulEnc (BitVec n) (intEncExt o signed n) := intEncExt_lawful o signed n
 
 /-- A padding bit that is not the extension of the value is `.unspecified` (`trunc nuw`/`trunc nsw`
 poison): the bytes of the `u16` `0x0200` are no `i10` (native 0.17.1 ReleaseSafe reads 512, no
@@ -89,29 +159,32 @@ theorem intEncOf_i10_zero_padding :
     (Enc.decode (Enc.encode (0x0200 : BitVec 16)) : Result (BitVec 10)).run = some (.ok 0x200) := by
   decide +kernel
 
-/-- A float's encoding has the size of the format's integer, at both orders. -/
-theorem floatEncOf_size_encode (o : ByteOrder) (fmt : FloatFmt) (v : Float fmt) :
-    ((floatEncOf o fmt).encode v).size = intSize fmt.width := by
-  have := intBytes_le_intSize fmt.width
+/-- A float's encoding has the size of the format's integer, at both orders and every alignment
+cap. -/
+theorem floatEncOf_size_encode (o : ByteOrder) (fmt : FloatFmt) (v : Float fmt)
+    (c : Option Nat := none) : ((floatEncOf o fmt c).encode v).size = intSizeAt c fmt.width := by
+  have := intBytes_le_intSizeAt c fmt.width
   show (padTo _ _).size = _
   simp [padTo, maskedBytes]
   omega
 
-/-- A float that is not a NaN reads back as stored (its bits), at both orders. -/
+/-- A float that is not a NaN reads back as stored (its bits), at both orders and every alignment
+cap. -/
 theorem floatEncOf_decode_encode (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt}
-    (h : v.isNaN = false) : (floatEncOf o fmt).decode ((floatEncOf o fmt).encode v) = pure v := by
+    (h : v.isNaN = false) (c : Option Nat := none) :
+    (floatEncOf o fmt c).decode ((floatEncOf o fmt c).encode v) = pure v := by
   show (do pure (⟨← intOfBytesOf o fmt.width
-    (padTo (intSize fmt.width) (o.arrange (maskedBytes v.bits v.detMask))) false⟩ : Float fmt)) =
-      pure v
+    (padTo (intSizeAt c fmt.width) (o.arrange (maskedBytes v.bits v.detMask))) false⟩ :
+      Float fmt)) = pure v
   rw [Float.maskedBytes_of_not_isNaN h, ← intBytesOf, intOfBytesOf_padTo]
   rfl
 
 /-- A NaN's bytes are undefined, value and padding (`Float.detMask`): the model's canonical NaN
 stands for every NaN, and native code stores a target-specific one. -/
 theorem floatEncOf_encode_nan (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt}
-    (h : v.isNaN = true) :
-    (floatEncOf o fmt).encode v = Array.replicate (intSize fmt.width) .undef := by
-  have := intBytes_le_intSize fmt.width
+    (h : v.isNaN = true) (c : Option Nat := none) :
+    (floatEncOf o fmt c).encode v = Array.replicate (intSizeAt c fmt.width) .undef := by
+  have := intBytes_le_intSizeAt c fmt.width
   show padTo _ (o.arrange (maskedBytes v.bits v.detMask)) = _
   rw [Float.maskedBytes_of_isNaN h]
   cases o <;> simp [padTo, Nat.add_sub_cancel' this]
@@ -135,19 +208,135 @@ theorem intOfBytesOf_replicate_undef (o : ByteOrder) {n s : Nat} (trunc : Bool) 
 that fits them, is `.unspecified`: the model's canonical NaN bits are not derivable (the
 counterexample of `docs/architecture-audit/nan-bits.md`). -/
 theorem floatEncOf_nan_int (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt} (h : v.isNaN = true)
-    {n : Nat} (trunc : Bool) (hn : 0 < n) (hs : (n + 7) / 8 ≤ intSize fmt.width) :
-    intOfBytesOf o n ((floatEncOf o fmt).encode v) trunc = throw .unspecified := by
-  rw [floatEncOf_encode_nan o fmt h]
+    {n : Nat} (trunc : Bool) (hn : 0 < n) {c : Option Nat} (hs : (n + 7) / 8 ≤ intSizeAt c fmt.width) :
+    intOfBytesOf o n ((floatEncOf o fmt c).encode v) trunc = throw .unspecified := by
+  rw [floatEncOf_encode_nan o fmt h c]
   exact intOfBytesOf_replicate_undef o trunc hn hs
 
 /-- A stored NaN read back as a float is `.unspecified` too: the model cannot say which NaN the
 bytes hold (an over-approximation; `docs/floats.md` §NaN in memory). -/
 theorem floatEncOf_decode_encode_nan (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt}
-    (h : v.isNaN = true) :
-    (floatEncOf o fmt).decode ((floatEncOf o fmt).encode v) = throw .unspecified := by
-  show (do pure (⟨← intOfBytesOf o fmt.width ((floatEncOf o fmt).encode v) false⟩ : Float fmt)) = _
-  rw [floatEncOf_nan_int o fmt h false (by cases fmt <;> decide) (intBytes_le_intSize _)]
+    (h : v.isNaN = true) (c : Option Nat := none) :
+    (floatEncOf o fmt c).decode ((floatEncOf o fmt c).encode v) = throw .unspecified := by
+  show (do pure (⟨← intOfBytesOf o fmt.width ((floatEncOf o fmt c).encode v) false⟩ :
+    Float fmt)) = _
+  rw [floatEncOf_nan_int o fmt h false (by cases fmt <;> decide) (intBytes_le_intSizeAt c _)]
   rfl
+
+/-! ### A float stored as integer words (`ByteOrder.arrangeWords`: Zig 0.17's big-endian `f80`) -/
+
+/-- Arranging into words keeps the byte count. -/
+@[simp] theorem ByteOrder.size_arrangeWords (o : ByteOrder) : ∀ (ws : List Nat) (bs : Array Byte),
+    (o.arrangeWords ws bs).size = bs.size
+  | [], bs => o.size_arrange bs
+  | k :: ks, bs => by
+    simp only [ByteOrder.arrangeWords, Array.size_append, ByteOrder.size_arrange,
+      ByteOrder.size_arrangeWords o ks, Array.size_extract]
+    omega
+
+/-- Arranging into the same words twice gives the bytes back: a store's arrangement is undone by
+the load's. -/
+theorem ByteOrder.arrangeWords_arrangeWords (o : ByteOrder) : ∀ (ws : List Nat) (bs : Array Byte),
+    o.arrangeWords ws (o.arrangeWords ws bs) = bs
+  | [], bs => o.arrange_arrange bs
+  | k :: ks, bs => by
+    have hA : (o.arrange (bs.extract 0 k)).size = Min.min k bs.size := by simp
+    have hR : (o.arrangeWords ks (bs.extract k bs.size)).size = bs.size - k := by simp
+    have h1 : (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)).extract 0 k =
+        o.arrange (bs.extract 0 k) := by
+      rw [Array.extract_append, hA]
+      have : (o.arrangeWords ks (bs.extract k bs.size)).extract (0 - Min.min k bs.size)
+          (k - Min.min k bs.size) = #[] := by
+        apply Array.eq_empty_of_size_eq_zero
+        simp only [Array.size_extract, hR]
+        omega
+      rw [this, Array.append_empty]
+      apply Array.ext <;> simp <;> omega
+    have h2 : (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)).extract k
+        (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)).size =
+        o.arrangeWords ks (bs.extract k bs.size) := by
+      rw [Array.extract_append, hA]
+      have : (o.arrange (bs.extract 0 k)).extract k
+          (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)).size = #[] := by
+        apply Array.eq_empty_of_size_eq_zero
+        simp only [Array.size_extract, hA]
+        omega
+      rw [this, Array.empty_append, Array.size_append, hA, hR]
+      by_cases hk : k ≤ bs.size
+      · rw [Nat.min_eq_left hk, Nat.sub_self,
+          show k + (bs.size - k) - k = (o.arrangeWords ks (bs.extract k bs.size)).size by
+            rw [hR]; omega]
+        simp
+      · have h0 : (o.arrangeWords ks (bs.extract k bs.size)).size = 0 := by rw [hR]; omega
+        rw [Array.eq_empty_of_size_eq_zero h0]
+        simp
+    show o.arrangeWords (k :: ks)
+      (o.arrange (bs.extract 0 k) ++ o.arrangeWords ks (bs.extract k bs.size)) = bs
+    rw [ByteOrder.arrangeWords, h1, h2, o.arrange_arrange, ByteOrder.arrangeWords_arrangeWords o ks]
+    by_cases hk : k ≤ bs.size
+    · rw [Array.extract_append_extract, Nat.min_eq_left (Nat.zero_le k), Nat.max_eq_right hk]
+      simp
+    · rw [Array.eq_empty_of_size_eq_zero (show (bs.extract k bs.size).size = 0 by simp; omega),
+        Array.append_empty]
+      apply Array.ext <;> simp <;> omega
+
+/-- Undefined bytes stay undefined in any words. -/
+theorem ByteOrder.arrangeWords_replicate (o : ByteOrder) : ∀ (ws : List Nat) (n : Nat),
+    o.arrangeWords ws (Array.replicate n Byte.undef) = Array.replicate n .undef
+  | [], n => by cases o <;> simp [ByteOrder.arrange]
+  | k :: ks, n => by
+    simp only [ByteOrder.arrangeWords, Array.extract_replicate, Array.size_replicate,
+      ByteOrder.arrangeWords_replicate o ks]
+    cases o <;> simp [ByteOrder.arrange, Array.replicate_append_replicate] <;> congr 1 <;> omega
+
+/-- `floatEncOf_size_encode` at every words layout. -/
+theorem floatEncOf_size_encode_words (o : ByteOrder) (fmt : FloatFmt) (v : Float fmt)
+    (c : Option Nat) (ws : List Nat) :
+    ((floatEncOf o fmt c ws).encode v).size = intSizeAt c fmt.width := by
+  have := intBytes_le_intSizeAt c fmt.width
+  show (padTo _ (o.arrangeWords ws _)).size = _
+  simp [padTo, maskedBytes]
+  omega
+
+/-- `floatEncOf_decode_encode` at every words layout: a float that is not a NaN reads back as
+stored. -/
+theorem floatEncOf_decode_encode_words (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt}
+    (h : v.isNaN = false) (c : Option Nat) (ws : List Nat) :
+    (floatEncOf o fmt c ws).decode ((floatEncOf o fmt c ws).encode v) = pure v := by
+  cases ws with
+  | nil => exact floatEncOf_decode_encode o fmt h c
+  | cons k ks =>
+    have hb := intBytes_size v.bits
+    show (do pure (⟨← intOfBytes fmt.width (o.arrangeWords (k :: ks)
+      ((padTo (intSizeAt c fmt.width) (o.arrangeWords (k :: ks) (maskedBytes v.bits v.detMask))).extract
+        0 ((fmt.width + 7) / 8))) false⟩ : Float fmt)) = pure v
+    rw [Float.maskedBytes_of_not_isNaN h]
+    have hx : (padTo (intSizeAt c fmt.width) (o.arrangeWords (k :: ks) (intBytes v.bits))).extract
+        0 ((fmt.width + 7) / 8) = o.arrangeWords (k :: ks) (intBytes v.bits) := by
+      simp [padTo, Array.extract_append, hb]
+    rw [hx, ByteOrder.arrangeWords_arrangeWords, intOfBytes_intBytes]
+    rfl
+
+/-- `floatEncOf_decode_encode_nan` at every words layout: a stored NaN's bytes are undefined, so
+reading it back is `.unspecified`. -/
+theorem floatEncOf_decode_encode_nan_words (o : ByteOrder) (fmt : FloatFmt) {v : Float fmt}
+    (h : v.isNaN = true) (c : Option Nat) (ws : List Nat) :
+    (floatEncOf o fmt c ws).decode ((floatEncOf o fmt c ws).encode v) = throw .unspecified := by
+  cases ws with
+  | nil => exact floatEncOf_decode_encode_nan o fmt h c
+  | cons k ks =>
+    have := intBytes_le_intSizeAt c fmt.width
+    have hn : 0 < (fmt.width + 7) / 8 := by cases fmt <;> decide
+    show (do pure (⟨← intOfBytes fmt.width (o.arrangeWords (k :: ks)
+      ((padTo (intSizeAt c fmt.width) (o.arrangeWords (k :: ks) (maskedBytes v.bits v.detMask))).extract
+        0 ((fmt.width + 7) / 8))) false⟩ : Float fmt)) = _
+    rw [Float.maskedBytes_of_isNaN h, ByteOrder.arrangeWords_replicate]
+    have hx : (padTo (intSizeAt c fmt.width) (Array.replicate ((fmt.width + 7) / 8) Byte.undef)).extract
+        0 ((fmt.width + 7) / 8) = Array.replicate ((fmt.width + 7) / 8) .undef := by
+      simp [padTo, Array.extract_append]
+    rw [hx, ByteOrder.arrangeWords_replicate,
+      intOfBytes_undef false hn (by simp [hn])]
+    rfl
 
 /-- A slice reads back as stored: its pointer, then its length at order `o`. -/
 theorem sliceEncOf_lawful (o : ByteOrder) : @LawfulEnc Slice (sliceEncOf o) := by
@@ -199,10 +388,13 @@ theorem optSliceEncOf_lawful (o : ByteOrder) : @LawfulEnc (Option Slice) (optSli
 
 /-! ## Vectors -/
 
-/-- A vector reads back as stored at both orders, whenever its lanes' bits do. -/
+/-- A vector reads back as stored at both orders and every alignment cap (which changes only its
+alignment), whenever its lanes' bits do. -/
 theorem Vec.packedEncOf_lawful (o : ByteOrder) {α : Type} (n w : Nat) (toBits : α → BitVec w)
-    (ofBits : BitVec w → α) (h : ∀ x, ofBits (toBits x) = x) :
-    @LawfulEnc (Vec α n) (Vec.packedEncOf o n w toBits ofBits) := by
+    (ofBits : BitVec w → α) (h : ∀ x, ofBits (toBits x) = x) (c : Option Nat := none) :
+    @LawfulEnc (Vec α n) (Vec.packedEncOf o n w toBits ofBits c) := by
+  suffices h0 : @LawfulEnc (Vec α n) (Vec.packedEncOf o n w toBits ofBits) from
+    @LawfulEnc.mk _ (Vec.packedEncOf o n w toBits ofBits c) h0.1 h0.2
   cases o with
   | little =>
     rw [Vec.packedEncOf_little]
@@ -251,6 +443,59 @@ theorem readBits_arrange_writeField_disjoint (o : ByteOrder) {n n' : Nat} (bs : 
   rw [ByteOrder.arrange_arrange]
   exact readBits_writeField_disjoint _ off off' v h
 
+/-! ## Packed unions
+
+A packed union at order `o` is the little-endian one with its value bytes put in little-endian
+order (`PackedU.leBytes`). That rearrangement is its own inverse, so each op at `.big` is the
+little-endian op conjugated by it, and the bits of a union built from bits are those bits at both
+orders. -/
+
+/-- `PackedU.leBytes .big` as lists: the first `(w + 7) / 8` bytes reversed, then the rest. -/
+theorem PackedU.leBytes_big_toList (w : Nat) (bs : Array Byte) :
+    (PackedU.leBytes .big w bs).toList =
+      (bs.toList.take ((w + 7) / 8)).reverse ++ bs.toList.drop ((w + 7) / 8) := by
+  simp only [PackedU.leBytes, Array.toList_append, Array.toList_reverse, Array.toList_extract,
+    List.extract_eq_drop_take, List.drop_zero, Nat.sub_zero]
+  congr 1
+  apply List.take_of_length_le
+  simp
+
+/-- `PackedU.leBytes` is its own inverse. -/
+theorem PackedU.leBytes_leBytes (o : ByteOrder) (w : Nat) (bs : Array Byte) :
+    PackedU.leBytes o w (PackedU.leBytes o w bs) = bs := by
+  cases o with
+  | little => rfl
+  | big =>
+    apply Array.toList_inj.mp
+    rw [PackedU.leBytes_big_toList, PackedU.leBytes_big_toList]
+    generalize bs.toList = l
+    generalize (w + 7) / 8 = k
+    by_cases h : k ≤ l.length
+    · have hA : ((l.take k).reverse).length = k := by simp; omega
+      rw [List.take_left' hA, List.drop_left' hA, List.reverse_reverse, List.take_append_drop]
+    · have hd : l.drop k = [] := List.drop_of_length_le (by omega)
+      have ht : l.take k = l := List.take_of_length_le (by omega)
+      have hr : l.reverse.length ≤ k := by simp; omega
+      simp [hd, ht, List.take_of_length_le hr, List.drop_of_length_le hr]
+
+/-- The value bytes of `b` at order `o`, put in little-endian order, are its little-endian bytes. -/
+theorem PackedU.leBytes_intBytesOf (o : ByteOrder) {w : Nat} (b : BitVec w) :
+    PackedU.leBytes o w (intBytesOf o b) = intBytes b := by
+  cases o with
+  | little => rfl
+  | big =>
+    apply Array.toList_inj.mp
+    rw [PackedU.leBytes_big_toList]
+    have hb : (intBytes b).toList.reverse.length ≤ (w + 7) / 8 := by simp [intBytes_size]
+    simp only [intBytesOf, ByteOrder.arrange_big, Array.toList_reverse]
+    rw [List.take_of_length_le hb, List.drop_of_length_le hb, List.reverse_reverse, List.append_nil]
+
+/-- The bits of a packed union made from bits (`Zig.Packed.ofBits` of a generated packed union)
+are those bits, at both orders: the order changes the bytes, not the value. -/
+theorem PackedU.bitsAt_intBytesOf (o : ByteOrder) {w : Nat} (b : BitVec w) :
+    PackedU.bitsAt o w (intBytesOf o b) = PackedU.bitsOf w (intBytes b) := by
+  simp [PackedU.bitsAt, PackedU.leBytes_intBytesOf]
+
 /-! ## Concrete bytes -/
 
 theorem intBytesOf_big {n : Nat} (v : BitVec n) : intBytesOf .big v = (intBytes v).reverse := rfl
@@ -265,5 +510,125 @@ theorem intEncOf_little_u32 :
 /-- A `u12` at big endian: its partly used byte (the high 4 bits) comes first. -/
 theorem intEncOf_big_u12 :
     (intEncOf .big 12).encode 0xABC#12 = #[.part 4 0xA#8, .int 0xBC#8] := by decide +kernel
+
+/-- `union_init` of a 16-bit packed union with `0x1234` is `12 34` at big endian, and its field
+reads back; a write of `0xABCD` through another 16-bit field replaces both bytes. -/
+theorem PackedU.initOf_big_u16 :
+    (PackedU.initOf .big 16 2 0x1234#16).toArray = #[.int 0x12, .int 0x34] ∧
+    (PackedU.getOf .big 16 (BitVec 16) (PackedU.initOf .big 16 2 0x1234#16)).run =
+      some (.ok 0x1234#16) ∧
+    (PackedU.setOf .big 16 (PackedU.initOf .big 16 2 0x1234#16) 0xABCD#16).toArray =
+      #[.int 0xAB, .int 0xCD] := by
+  decide +kernel
+
+/-! ## Vectors of `bool` and lane pointers
+
+A vector's host at order `o` holds the packed integer of its lanes, lane 0 the most significant
+at `.big` (`Vec.packBitsOf`); a lane pointer's access (`loadLaneOf`, `storeLaneOf`) reads and writes
+the lane at `laneBitOf o n w i`. At `.little` these are `Vec.loadLane_vec`/`Vec.storeLane_vec`;
+at `.big` the host put in little-endian order is the little-endian host of the reversed lanes,
+whose lane `n - 1 - i` is lane `i`. -/
+
+/-- A `bool` vector reads back as stored at both orders. -/
+theorem Vec.boolEncOf_lawful (o : ByteOrder) (n : Nat) :
+    @LawfulEnc (Vec Bool n) (Vec.boolEncOf o n) :=
+  Vec.packedEncOf_lawful o n 1 boolBit (· == 1#1) fun b => by cases b <;> decide
+
+instance {n : Nat} : @LawfulEnc (Vec Bool n) (Vec.boolEncOf .big n) := Vec.boolEncOf_lawful .big n
+
+private theorem lane_end_rev {n w : Nat} (i : Fin n) : (n - 1 - i) * w + w ≤ n * w :=
+  lane_end (⟨n - 1 - i, by omega⟩ : Fin n)
+
+/-- The packed integer of a vector at `.big` is that of its lanes reversed. -/
+private theorem packBitsOf_big {α : Type} {n : Nat} (w : Nat) (toBits : α → BitVec w)
+    (v : Vec α n) : Vec.packBitsOf .big w toBits v = (⟨v.lanes.reverse⟩ : Vec α n).packBits w toBits :=
+  rfl
+
+/-- Lane `i` of a vector is lane `n - 1 - i` of its lanes reversed. -/
+private theorem laneOf_packBitsOf_big {α : Type} {n w : Nat} (toBits : α → BitVec w) (v : Vec α n)
+    (i : Fin n) :
+    BitVec.ofNat w ((Vec.packBitsOf .big w toBits v).toNat >>> ((n - 1 - i) * w)) =
+      toBits v.lanes[i] := by
+  rw [packBitsOf_big, Vec.packBits_toNat]
+  show laneOf w _ (n - 1 - i) = _
+  rw [laneOf_packLanes _ _ (by simp; omega)]
+  simp only [List.getElem_map, Vector.getElem_toList, Vector.getElem_reverse,
+    show n - 1 - (n - 1 - i) = i by omega, Fin.getElem_fin]
+
+/-- A load through the lane pointer `&v[i]` at order `o` reads lane `i` of the vector whose bytes
+at that order are at its host. -/
+theorem Vec.loadLaneOf_vec (o : ByteOrder) {α : Type} {n w : Nat} [Packed α w] (v : Vec α n)
+    (i : Fin n) (hvalid : Packed.valid (α := α) (Packed.toBits v.lanes[i]) = true)
+    {m : Mem} {p : Ptr} {a : Nat} {b : BlockId} {blk : Block} {off : Nat}
+    (h : m.access p (laneHost n w) a = pure (b, blk, off))
+    (hv : blk.bytes.extract off (off + laneHost n w) =
+      intBytesOf o (Vec.packBitsOf o w Packed.toBits v))
+    (hr : NoRace m b off (laneHost n w) .read) :
+    (loadLaneOf o α (laneHost n w) a (laneBitOf o n w i) p).run m =
+      pure (Packed.ofBits (Packed.toBits v.lanes[i]), m.readAt blk b off (laneHost n w) .read) := by
+  cases o with
+  | little => exact Vec.loadLane_vec v i hvalid h hv hr
+  | big =>
+    have hvalid' : Packed.valid (α := α) (Packed.toBits v.lanes[(i : Nat)]) = true := hvalid
+    have hlane := laneOf_packBitsOf_big Packed.toBits v i
+    simp only [Fin.getElem_fin] at hlane
+    simp only [loadLaneOf, laneBitOf, StateT.run_bind, loadBytes_read h (fun _ => rfl) hr]
+    simp [hv, intBytesOf, ByteOrder.arrange, hvalid', laneDefined_intBytes _ (lane_end_rev i),
+      hostVal_intBytes, hlane, Packed.ofBits?, pure, ExceptT.pure, ExceptT.mk, bind, ExceptT.bind,
+      ExceptT.bindCont, StateT.run, liftM, monadLift, MonadLift.monadLift, StateT.lift]
+
+/-- Writing lane `i` of a vector writes lane `n - 1 - i` of its lanes reversed. -/
+private theorem reverse_set {α : Type} {n : Nat} (v : Vec α n) (i : Fin n) (x : α) :
+    (⟨(v.set i x).lanes.reverse⟩ : Vec α n) =
+      (⟨v.lanes.reverse⟩ : Vec α n).set ⟨n - 1 - i, by omega⟩ x := by
+  simp only [Vec.set, Vec.mk.injEq]
+  apply Vector.ext
+  intro j hj
+  simp only [Vector.getElem_reverse, Vector.getElem_set]
+  split <;> split <;> first | rfl | omega
+
+/-- A store through the lane pointer `&v[i]` at order `o` writes the host bytes, at that order, of
+the vector with lane `i` replaced, and no other byte. -/
+theorem Vec.storeLaneOf_vec (o : ByteOrder) {α : Type} {n w : Nat} [Packed α w] (v : Vec α n)
+    (i : Fin n) (x : α) {m : Mem} {p : Ptr} {a : Nat} {b : BlockId} {blk : Block} {off : Nat}
+    (h : m.access p (laneHost n w) a = pure (b, blk, off))
+    (hv : blk.bytes.extract off (off + laneHost n w) =
+      intBytesOf o (Vec.packBitsOf o w Packed.toBits v))
+    (hK : blk.kind ≠ .constGlobal)
+    (hr : NoRace m b off (laneHost n w) .read)
+    (hw : NoRace (m.recordAt b off (laneHost n w) .read) b off (laneHost n w) .write) :
+    (storeLaneOf o (laneHost n w) a (laneBitOf o n w i) p x).run m =
+      pure ((), ((m.recordAt b off (laneHost n w) .read).recordAt b off (laneHost n w) .write).write
+        b blk off (intBytesOf o (Vec.packBitsOf o w Packed.toBits (v.set i x)))) := by
+  cases o with
+  | little => exact Vec.storeLane_vec v i x h hv hK hr hw
+  | big =>
+    let r : Vec α n := ⟨v.lanes.reverse⟩
+    let j : Fin n := ⟨n - 1 - i, by omega⟩
+    have hbs : ByteOrder.big.arrange ((ByteOrder.big.arrange
+        (blk.bytes.extract off (off + laneHost n w))).mapIdx
+          (fun k c => c.setLane k ((n - 1 - i) * w) w (Packed.toBits x).toNat)) =
+        intBytesOf .big (Vec.packBitsOf .big w Packed.toBits (v.set i x)) := by
+      rw [hv]
+      simp only [intBytesOf, ByteOrder.arrange, Array.reverse_reverse]
+      congr 1
+      rw [intBytes_setLane _ _ (lane_end_rev i)]
+      congr 1
+      apply BitVec.eq_of_toNat_eq
+      rw [packBitsOf_big, packBitsOf_big, reverse_set, BitVec.toNat_ofNat,
+        Vec.packBits_set _ r j x]
+      exact Nat.mod_eq_of_lt (setBits_lt (BitVec.isLt _) (lane_end_rev i))
+    have hsize : (intBytesOf .big (Vec.packBitsOf .big w Packed.toBits (v.set i x))).size =
+        laneHost n w := by
+      simp [intBytesOf, intBytes]
+    have hst := storeBytes_run (m := m.recordAt b off (laneHost n w) .read) (p := p) (a := a)
+      (bs := intBytesOf .big (Vec.packBitsOf .big w Packed.toBits (v.set i x))) (kind := .write)
+      (by rw [hsize]; exact access_recordAt.trans h) hK (by rwa [hsize])
+    rw [hsize] at hst
+    rw [storeLaneOf, StateT.run_bind, loadBytes_run h hK hr, pure_bind]
+    dsimp only
+    simp only [laneBitOf]
+    rw [hbs]
+    exact hst
 
 end Zig

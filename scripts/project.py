@@ -267,12 +267,17 @@ def validate_profile(profile):
     required = ('name', 'target_triple', 'pointer_bits', 'endian', 'abi', 'zig_version',
                 'backend', 'cpu', 'features', 'build_mode', 'float_mode', 'error_set_bits',
                 'error_layout', 'export_stage', 'error_tracing')
-    obj(profile, required)
+    # Older exporters omit linkage (docs/air-json.md).
+    obj(profile, required, ('link_libc', 'link_mode'))
     for key in ('target_triple', 'abi', 'zig_version', 'backend', 'cpu'):
         string(profile[key])
     strings(profile['features'])
     if type(profile['error_tracing']) is not bool:
         raise Invalid('error_tracing must be boolean')
+    if type(profile.get('link_libc', False)) is not bool:
+        raise Invalid('link_libc must be boolean')
+    if 'link_mode' in profile and profile['link_mode'] not in ('static', 'dynamic'):
+        raise Invalid('link_mode must be static or dynamic')
     triple = profile['target_triple'].split('-')
     if (len(triple) != 3 or (triple[0], triple[1].split('.')[0]) not in (('x86_64', 'linux'), ('aarch64', 'macos'))
             or triple[2].split('.')[0] != profile['abi']):
@@ -494,8 +499,8 @@ def _run_bounded(argv, cwd, limits, *, merged, env=None):
         def kill_group():
             try:
                 os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            except (ProcessLookupError, PermissionError):
+                pass  # gone, or only zombies (macOS answers EPERM); wait() reaps the leader
             child.wait()
         def size():
             return sum(os.fstat(log.fileno()).st_size for log in logs)
@@ -514,11 +519,14 @@ def _run_bounded(argv, cwd, limits, *, merged, env=None):
                 kill_group()
             else:
                 # A wrapper exiting before its helpers finish has not completed the stage.
+                members = True  # EPERM too: members that cannot be signalled are still there (fail closed)
                 try:
                     os.killpg(child.pid, 0)
                 except ProcessLookupError:
+                    members = False
+                except PermissionError:
                     pass
-                else:
+                if members:
                     kill_group()
                     failure = 'descendants'
         except BaseException:

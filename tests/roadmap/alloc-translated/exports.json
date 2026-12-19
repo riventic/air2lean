@@ -1,0 +1,52 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}/page-linux",
+      "source": "page.zig",
+      "filter": "page.,heap.PageAllocator,mem.,math.,debug.assert",
+      "versions": ["0.14.1", "0.15.2", "0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["page.*"]
+    },
+    {
+      "out": "air/{version}/page-macos",
+      "source": "page.zig",
+      "filter": "page.,heap.PageAllocator,mem.,math.,debug.assert",
+      "versions": ["0.14.1", "0.15.2", "0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=baseline"],
+      "closure": ["page.*"]
+    },
+    {
+      "out": "air/{version}/fba-linux",
+      "source": "fba.zig",
+      "filter": "fba.,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["fba.*"]
+    },
+    {
+      "out": "air/{version}/fba-macos",
+      "source": "fba.zig",
+      "filter": "fba.,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=baseline"],
+      "closure": ["fba.*"]
+    },
+    {
+      "out": "air/{version}/arena-linux",
+      "source": "arena.zig",
+      "filter": "arena.,heap.ArenaAllocator,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["arena.*"]
+    },
+    {
+      "out": "air/{version}/arena-macos",
+      "source": "arena.zig",
+      "filter": "arena.,heap.ArenaAllocator,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=baseline"],
+      "closure": ["arena.*"]
+    }
+  ]
+}

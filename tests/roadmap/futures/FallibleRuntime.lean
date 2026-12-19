@@ -24,7 +24,8 @@ partial def allOutcomes {Tgt α : Type} (dispatch : Tgt → ConcM Tgt Unit) (fue
     for i in [pre.size:opts.size] do
       for c in [1:opts[i]!] do
         todo := (pre ++ Array.replicate (i - pre.size) 0 |>.push c) :: todo
-  return out
+  -- A truncated search must fail the universal outcome checks.
+  return if todo.isEmpty then out else out.push none
 
 private def bv (n : Nat) : BitVec 32 := BitVec.ofNat 32 n
 
@@ -42,6 +43,8 @@ def main : IO Unit := do
       s!"fallible await did not return the task result for {x}"
     require (onlyOk (outcomes (FuturesFallible.awaitTwice ⟨⟩ (bv x))) (bv x * bv x + bv x * bv x))
       s!"fallible second await failed for {x}"
+    require (onlyOk (outcomes (FuturesFallible.awaitPair ⟨⟩ (bv x) (bv 3))) (bv x * bv x - bv 9))
+      s!"fallible futures did not preserve their handles for {x}"
     require (onlyOk (outcomes (FuturesFallible.awaitOwned ⟨⟩ (bv x))) (bv x))
       s!"fallible captured pointer write lost for {x}"
     let canceled := outcomes (FuturesFallible.cancelValue ⟨⟩ (bv x))

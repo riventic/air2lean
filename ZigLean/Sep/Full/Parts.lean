@@ -243,7 +243,7 @@ theorem storeParts_aux : ∀ (ps : List (Ptr × Nat × Array Byte)) {al : Nat} {
     obtain ⟨_, m₁, h1, h2⟩ := Conc.Proto.MemM.bind_ok h
     obtain ⟨b, blk, o, -, -, -, rfl⟩ := Conc.Proto.storeBytes_ok h1
     obtain ⟨ha, hc⟩ := storeParts_aux ps h2
-    exact ⟨Mem.Aux.trans (m₂ := (Mem.recordAt _ b o _ .write).write b blk o _) ⟨rfl, rfl, rfl⟩ ha, hc⟩
+    exact ⟨Mem.Aux.trans (m₂ := (Mem.recordAt _ b o _ .write).write b blk o _) ⟨rfl, rfl, rfl, rfl⟩ ha, hc⟩
 
 /-- **A write of `bs` at `q` by pieces** (`Parts`): the writes of the pieces, each by the rule of
 the part that owns its bytes, give the write's triple. -/
@@ -265,7 +265,7 @@ theorem FTotalTriple.storeBytes_parts {P : FAssn} {Q : Unit → FAssn} {q p : Pt
     have hax : m'.Aux m₃ ∧ m₃.current = m'.current := by
       obtain ⟨h1, hc1⟩ := storeParts_aux _ hrun'
       obtain ⟨b, blk, o, -, -, -, rfl⟩ := Conc.Proto.storeBytes_ok h3
-      exact ⟨⟨h1.1.symm, h1.2.1.symm, h1.2.2.symm⟩, hc1.symm⟩
+      exact ⟨⟨h1.1.symm, h1.2.1.symm, h1.ticks.symm, h1.env.symm⟩, hc1.symm⟩
     refine ⟨(), m₃, r', ?_, Holds.congrMem hb3 ha3 hh' (MemAuth.Keep.of_aux hb3 hax.1 hax.2), hq,
       ⟨⟨hs3⟩, ?_, ?_⟩⟩
     · exact h3
@@ -497,6 +497,36 @@ end AlignedAt
 
 attribute [fsym_provider] AlignedAt.pts AlignedAt.aptsE AlignedAt.apts AlignedAt.regionIn
   AlignedAt.addr
+
+/-- A nonempty raw byte range witnesses the same live extent as a typed cell or region. -/
+@[fsym_provider] theorem Live.bytesAt {p : Ptr} {b : BlockId} {A S : Nat} {K : BlockKind}
+    {bs : Array Byte} (hpb : p.block = some b) (hpos : 0 < bs.size) :
+    Live b p.off.toNat (p.off.toNat + bs.size) (up (Zig.bytesAt p A S K bs)) :=
+  Live.bytes hpb fun _ hr => ⟨A, S, K, bs, hpos, Nat.le_refl _, hr⟩
+
+/-- `@fieldParentPtr` checks the parent's live extent and alignment without reading any
+bytes. The first and last fields can supply the two bounds separately in the same block. -/
+@[fsym] theorem FTTotalTriple.checkParent_live {q : Ptr} {b : BlockId} {n al l k₀ k : Nat}
+    {P : FAssn} (hqb : q.block = some b) (hp : Live b l k₀ P) (hk : Reaches b k P)
+    (ha : AlignedAt q al P) (hfit : (l : Int) ≤ q.off ∧ q.off + n ≤ (k : Int)) :
+    FTTotalTriple P (Zig.checkParent n al q) (fun x => ⟪x = ()⟫ ⋆ P) :=
+  FTTotalTriple.of_read fun m r rF hh hr _ => by
+    obtain ⟨blk, hblk, hl, hlo, hsz⟩ := Live.reach hp hk m r rF hh hr
+    obtain ⟨b', blk', hqb', hblk', hal⟩ := ha m r rF hh hr
+    rw [hqb, Option.some.injEq] at hqb'
+    subst hqb'
+    rw [hblk, Option.some.injEq] at hblk'
+    subst hblk'
+    have hacc := access_of (m := m) (n := n) (a := al) hqb hblk hl
+      (by omega) (by omega) hal (by omega)
+    simp [Zig.checkParent, StateT.run_bind, StateT.run_get, StateT.run_monadLift, hacc]
+
+/-- Sequential reading of `FTTotalTriple.checkParent_live`. -/
+@[fsym] theorem FTotalTriple.checkParent_live {q : Ptr} {b : BlockId} {n al l k₀ k : Nat}
+    {P : FAssn} (hqb : q.block = some b) (hp : Live b l k₀ P) (hk : Reaches b k P)
+    (ha : AlignedAt q al P) (hfit : (l : Int) ≤ q.off ∧ q.off + n ≤ (k : Int)) :
+    FTotalTriple P (Zig.checkParent n al q) (fun x => ⟪x = ()⟫ ⋆ P) :=
+  (FTTotalTriple.checkParent_live hqb hp hk ha hfit).toFTotalTriple
 
 /-- **Load of a value whose bytes the precondition reads** (`ReadsAt`, from several parts: a
 struct whose fields are owned apart), at an aligned address: the value they decode to. -/

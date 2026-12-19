@@ -45,6 +45,27 @@ class Scan(unittest.TestCase):
             "structure Config where\n  n : Nat\n  run : Nat → MemM Nat\n"))
         self.assertEqual(js, {"Holds", "Post", "LockImpl", "Ledger2", "Moves"})
 
+    def test_contract_with_a_named_postcondition(self):
+        # PR #971 (53dbda393..dfb8c06ef, Proofs/Atomics/StackCode.lean): a code structure whose
+        # field states a judgment with a fixed named postcondition has no `Assn`, `Res` or `→ Prop`.
+        js, _, _ = pf.scan_file("A.lean", (
+            "structure StackCode (Tgt : Type) where\n  tail : Ptr → BitVec 32 → CM Tgt σ E\n"
+            "  tail_wp : ∀ {s : σ} {m : Mem} {d : Nat} {v : BitVec 32},\n"
+            "    (proto pushOf).WP 0 ((tail sPtr v).run s) (StackCode.tailPost pushOf ret) G m d\n"
+            "  main : ConcM Tgt (Except ErrName (BitVec 32))\n"
+            "structure Wrapped where\n  run : MemM Unit\n  ok : FTriple emp run tailPost\n"
+            "structure Total where\n  run : MemM Unit\n  ok : FTotalTriple emp run tailPost\n"
+            "structure Conc where\n  run : ConcM Tgt Unit\n  ok : CTriple I run tailPost\n"
+            # a judgment in a list is not a binder of its name
+            "structure Listed where\n  run : MemM Unit\n  ok : ∀ t ∈ [FTriple emp run tailPost, True], t\n"
+            # a variable or a type field whose name ends like a judgment is not one
+            "structure Code (Tgt : Type) where\n  main : ConcM Tgt Unit\n"
+            "  tail_eq : ∃ (Stk : Type) (_ : Enc Stk), StackDec Stk nextOf\n"
+            "  Spec : Type\n  spec_of : Spec → Nat\n"
+            # a judgment without a program field is not a contract
+            "structure NoProgram where\n  ok : FTriple emp c tailPost\n"))
+        self.assertEqual(js, {"StackCode", "Wrapped", "Total", "Conc", "Listed"})
+
     def test_tactics(self):
         _, ts, _ = pf.scan_file("A.lean", 'syntax (name := s) "my_step"\n  term : tactic\n'
                                           'macro "my_norm" : tactic => `(tactic| simp)\n'
@@ -122,10 +143,12 @@ class Scan(unittest.TestCase):
                          "legacy-to-retire")
 
     def test_legacy(self):
-        self.assertEqual(pf.scan_file("A.lean", "import ZigLean.Sep.Total\n")[2], "imports ZigLean.Sep.Total")
         self.assertEqual(pf.scan_file("A.lean", "theorem t : TTriple P c Q := h\n")[2], "names TTriple")
         # An import line is not a use of the name `Triple`; a Conc-cluster import is a legacy use.
         self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Sep.Full.Triple\ndef x := 1\n")[2])
+        # `ZigLean/Sep` is the one logic's directory: a module there is not legacy by its name.
+        for module in ("Triple", "Loop", "Block", "Try", "Cost", "Witness", "Mmap", "AllocSpec"):
+            self.assertIsNone(pf.scan_file("A.lean", f"import ZigLean.Sep.{module}\ndef x := 1\n")[2])
         self.assertEqual(pf.scan_file("A.lean", "import ZigLean.Conc.Csl\n")[2], "imports ZigLean.Conc.Csl")
         self.assertEqual(pf.scan_file("A.lean", "import ZigLean.Conc.TlsLemmas\n")[2],
                          "imports ZigLean.Conc.TlsLemmas")
@@ -259,6 +282,13 @@ class Ratchet(unittest.TestCase):
         (self.repo / "New.lean").write_text("def Holds (x : ConcM Tgt α) (Q : α → Prop) : Prop := True\n")
         self.assertEqual(self.check(), 1)
 
+    def test_new_contract_with_a_named_postcondition_fails(self):
+        (self.repo / "New.lean").write_text(
+            "structure Code where\n  tail : ConcM Tgt Unit\n  tail_wp : (proto f).WP 0 tail tailPost G m d\n")
+        code, err = self.diagnostics()
+        self.assertEqual(code, 1)
+        self.assertIn("New: new program judgment `Code`", err)
+
     def test_new_lemma_passes(self):
         (self.repo / "New.lean").write_text("theorem l (x : MemM α) (Q : α → Prop) : True := trivial\n"
                                             "def helper (x : MemM α) : Nat := 0\n")
@@ -339,7 +369,7 @@ class Ratchet(unittest.TestCase):
         self.assertEqual(self.check(), 0)
 
     def test_new_legacy_user_fails(self):
-        (self.repo / "New.lean").write_text("import ZigLean.Sep.Loop\n")
+        (self.repo / "New.lean").write_text("import ZigLean.Conc.Csl\n")
         self.assertEqual(self.check(), 1)
 
     def declare_retiring_tactic(self):

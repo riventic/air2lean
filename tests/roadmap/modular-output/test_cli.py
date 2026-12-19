@@ -140,7 +140,7 @@ def check_rejections_and_stale(binary, work):
     golden = ROOT / 'tests/golden/recursion/air'
     out = work / 'reject/Proofs/Ex/Gen.lean'; out.parent.mkdir(parents=True)
     base = [str(binary), str(golden), '-o', str(out), '--namespace', 'Recursion', '--prefix', 'recursion.',
-            '--profile', 'legacy-abi64-le']
+            *legacy_profile(golden)]
     for flags, message in [(['--split-modules', 'Proofs.Other.Gen'], 'needs -o ending in Proofs/Other/Gen.lean'),
                            (['--split-modules', 'Proofs..Gen'], 'invalid --split-modules'),
                            (['--split-modules', 'en'], 'needs -o ending in en.lean'),

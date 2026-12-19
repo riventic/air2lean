@@ -14,46 +14,12 @@ code (`FCond.Inv.start`, `FEvent.Inv.start`). Once for every layout; each versio
 namespace Zig
 namespace Handoff
 
-open Conc Conc.Proto Full Full.FAssn
+open Conc Conc.Proto Full Full.FAssn Full.StructLo
 
 variable {Lo : Layout} {Tgt : Type} {prodOf : Tgt → Option Ptr}
 
 /-- No thread at the start. -/
 def G0 : ThreadId → Gh := fun _ => (⟨.gone, rnil, rnil⟩, {})
-
-/-- A shared word at the start: no atomic location, each access to it happened before every
-thread, and the value 0, written at no clock. -/
-theorem word_init {W : Word 32 4} {m : Mem} {blk : Block} (hW : W.b = 0)
-    (h4 : (blk.addr + W.o) % 4 = 0) (hsz : W.o + 4 ≤ blk.bytes.size) (hb : m.blocks[0]? = some blk)
-    (hl : blk.live = true) (hk : blk.kind = .stack) (hat : m.atomics = #[])
-    (hv : (intOfBytes 32 (blk.bytes.extract W.o (W.o + 4))).run = some (.ok 0))
-    (hfp : ∀ e ∈ m.footprint, W.Hits e → AllLe m e.clock) :
-    W.Ok m ∧ (W.hist m).size = 1 ∧ (W.hist m)[0]!.Val (0 : BitVec 32) ∧
-      ∀ c, VClock.le (W.hist m)[0]!.clock c = true := by
-  have hno : ∀ i l, ¬ W.Loc m i l := fun i l hl => by
-    have := (Word.loc_get hl).1; rw [hat] at this; simp at this
-  have hu : W.Holds m 0 := by unfold Word.Holds curBytes; rw [hW, hb]; exact hv
-  refine ⟨⟨⟨blk, by rw [hW]; exact hb, hl, hsz, h4, by rw [hk]; simp⟩,
-    fun l hl' => by rw [hat] at hl'; simp at hl', fun i l h => absurd h (hno i l),
-    fun e he hh => .inr ((hfp e he hh).on _), ⟨0, hu⟩, fun i l h => absurd h (hno i l)⟩, ?_, ?_, ?_⟩
-  · rw [Word.hist_none hno]; rfl
-  · rw [Word.hist_none hno]; exact hu
-  · intro c; rw [Word.hist_none hno]; exact le_nil c
-
-/-- `A`, aligned for the `Box`, is 4-aligned. -/
-theorem mod4 {A : Nat} (hA : A % Lo.align = 0) : A % 4 = 0 := by
-  have h := Nat.mod_mod_of_dvd A Lo.ok.2.2.2.2.2.2.2.2.2.2
-  rw [hA] at h; omega
-
-theorem off_add (k : Nat) : (bPtr.add k).off.toNat = k := by simp [bPtr, Ptr.add]
-
-theorem heap_ne_l {a b : Res} {l : Zig.Loc} (h : a.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro h'; exact absurd h' h
-
-theorem heap_ne_r {a b : Res} {l : Zig.Loc} (h : b.heap l ≠ none) : (rsum a b).heap l ≠ none := by
-  simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
-  intro _; exact h
 
 /-- **Before the spawn**: `main` owns the `Box` after its stores: its part `rM`, `v = 0` (`rV`),
 `ready = false` (`rRd`), the mutex `0` (`rW`), the three shared words `0` (`rB`) and `io` with
@@ -66,11 +32,11 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
     (hd : FHeap.Disjoint (rsum rM (rsum (rsum rV rRd) rW)).heap (rsum rB rIO).heap)
     (hdM : FHeap.Disjoint rM.heap (rsum (rsum rV rRd) rW).heap)
     (hdRW : FHeap.Disjoint (rsum rV rRd).heap rW.heap) (hdVR : FHeap.Disjoint rV.heap rRd.heap)
-    (hdB : FHeap.Disjoint rB.heap rIO.heap) (hIO : IoRest Lo rIO)
-    (hW : up (bytesAt (bPtr.add Lo.mo) A Lo.size .stack (Enc.encode (0 : BitVec 32))) rW)
-    (hB : up (bytesAt (bPtr.add Lo.so) A Lo.size .stack wb) rB)
-    (hV : up (bytesAt (bPtr.add Lo.xo) A Lo.size .stack (Enc.encode (0 : BitVec 32))) rV)
-    (hRd : up (bytesAt (bPtr.add Lo.ro) A Lo.size .stack (Enc.encode false)) rRd)
+    (hdB : FHeap.Disjoint rB.heap rIO.heap) (hIO : Lo.st.IoRest rIO)
+    (hW : up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack (Enc.encode (0 : BitVec 32))) rW)
+    (hB : up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) rB)
+    (hV : up (bytesAt (sPtr.add Lo.xo) A Lo.size .stack (Enc.encode (0 : BitVec 32))) rV)
+    (hRd : up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack (Enc.encode false)) rRd)
     (hwb : wb.size = 12) (hw0 : wb.extract 0 4 = Enc.encode (0 : BitVec 32))
     (hw1 : wb.extract 4 8 = Enc.encode (0 : BitVec 32))
     (hw2 : wb.extract 8 12 = Enc.encode (0 : BitVec 32))
@@ -84,47 +50,47 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
     simp [hat] at hloc
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
-  have hA4 := mod4 hA
+  have hA4 : A % 4 = 0 := mod_of_dvd (S := Lo.st) hok.2.2.2.2.2.2.2.2.2.2 hA
   obtain ⟨A', bs, hA', hbs, hdec, hio⟩ := hIO
   -- the `Box`'s block and bytes
-  have hP : (((fun r => r = rM) ⋆ ((up (bytesAt (bPtr.add Lo.xo) A Lo.size .stack
-      (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (bPtr.add Lo.ro) A Lo.size .stack
-      (Enc.encode false))) ⋆ up (bytesAt (bPtr.add Lo.mo) A Lo.size .stack
-      (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (bPtr.add Lo.so) A Lo.size .stack wb) ⋆
-      (up (bytesAt bPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack)))
+  have hP : (((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add Lo.xo) A Lo.size .stack
+      (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack
+      (Enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+      (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
+      (up (bytesAt sPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack)))
       (upd own 0 (rsum (rsum rM (rsum (rsum rV rRd) rW)) (rsum rB rIO)) 0) := by
     rw [upd_self]
     exact ⟨_, _, hd, rfl, ⟨_, _, hdM, rfl, rfl, ⟨_, _, hdRW, rfl, ⟨_, _, hdVR, rfl, hV, hRd⟩, hW⟩⟩,
       ⟨_, _, hdB, rfl, hB, hio⟩⟩
   have hPW := hP
   have hPB := hP
-  have eW : (((fun r => r = rM) ⋆ ((up (bytesAt (bPtr.add Lo.xo) A Lo.size .stack
-      (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (bPtr.add Lo.ro) A Lo.size .stack
-      (Enc.encode false))) ⋆ up (bytesAt (bPtr.add Lo.mo) A Lo.size .stack
-      (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (bPtr.add Lo.so) A Lo.size .stack wb) ⋆
-      (up (bytesAt bPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack))) =
-      ((up (bytesAt (bPtr.add Lo.mo) A Lo.size .stack (Enc.encode (0 : BitVec 32))) ⋆
-        bext 0 Lo.size .stack) ⋆ (((fun r => r = rM) ⋆ (up (bytesAt (bPtr.add Lo.xo) A Lo.size
-        .stack (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (bPtr.add Lo.ro) A Lo.size .stack
-        (Enc.encode false)))) ⋆ (up (bytesAt (bPtr.add Lo.so) A Lo.size .stack wb) ⋆
-        up (bytesAt bPtr A' Lo.size .stack bs)))) := by ac_rfl
-  have eB : (((fun r => r = rM) ⋆ ((up (bytesAt (bPtr.add Lo.xo) A Lo.size .stack
-      (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (bPtr.add Lo.ro) A Lo.size .stack
-      (Enc.encode false))) ⋆ up (bytesAt (bPtr.add Lo.mo) A Lo.size .stack
-      (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (bPtr.add Lo.so) A Lo.size .stack wb) ⋆
-      (up (bytesAt bPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack))) =
-      ((up (bytesAt (bPtr.add Lo.so) A Lo.size .stack wb) ⋆ bext 0 Lo.size .stack) ⋆
-        (((fun r => r = rM) ⋆ (up (bytesAt (bPtr.add Lo.xo) A Lo.size
-        .stack (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (bPtr.add Lo.ro) A Lo.size .stack
-        (Enc.encode false)))) ⋆ (up (bytesAt (bPtr.add Lo.mo) A Lo.size .stack
-        (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt bPtr A' Lo.size .stack bs)))) := by ac_rfl
+  have eW : (((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add Lo.xo) A Lo.size .stack
+      (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack
+      (Enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+      (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
+      (up (bytesAt sPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack))) =
+      ((up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack (Enc.encode (0 : BitVec 32))) ⋆
+        bext 0 Lo.size .stack) ⋆ (((fun r => r = rM) ⋆ (up (bytesAt (sPtr.add Lo.xo) A Lo.size
+        .stack (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack
+        (Enc.encode false)))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
+        up (bytesAt sPtr A' Lo.size .stack bs)))) := by ac_rfl
+  have eB : (((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add Lo.xo) A Lo.size .stack
+      (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack
+      (Enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+      (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
+      (up (bytesAt sPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack))) =
+      ((up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆ bext 0 Lo.size .stack) ⋆
+        (((fun r => r = rM) ⋆ (up (bytesAt (sPtr.add Lo.xo) A Lo.size
+        .stack (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack
+        (Enc.encode false)))) ⋆ (up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+        (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt sPtr A' Lo.size .stack bs)))) := by ac_rfl
   rw [eW] at hPW
   rw [eB] at hPB
   have hs4 : (Enc.encode (0 : BitVec 32)).size = 4 := LawfulEnc.size_encode _
   obtain ⟨blk, hblk, hl, hAd, hS, hK, hxW⟩ :=
-    ho.bytesOf ht (rfl : (bPtr.add Lo.mo).block = some 0) (by rw [hs4]; decide) hPW
+    ho.bytesOf ht (rfl : (sPtr.add Lo.mo).block = some 0) (by rw [hs4]; decide) hPW
   obtain ⟨blk', hblk', -, -, -, -, hxB⟩ :=
-    ho.bytesOf ht (rfl : (bPtr.add Lo.so).block = some 0) (by rw [hwb]; decide) hPB
+    ho.bytesOf ht (rfl : (sPtr.add Lo.so).block = some 0) (by rw [hwb]; decide) hPB
   rw [hblk] at hblk'; cases hblk'
   rw [off_add, hs4] at hxW
   rw [off_add, hwb] at hxB
@@ -151,7 +117,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
         rw [this, he]; exact intOfBytes_rmw 0)
       (fun e he' hh => hown0 e he' (Word.touches_of hh fun x a b => by
         rw [hb, upd_self]
-        exact Res.excl_of_heap (heap_ne_r (heap_ne_l ((hBin _).mpr ⟨rfl, by omega, by omega⟩)))))
+        exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_l ((hBin _).mpr ⟨rfl, by omega, by omega⟩)))))
   obtain ⟨hwsOk, hwsz, hwsv, -⟩ := hwi Lo.WS rfl (Nat.le_refl _) (by simp [Layout.WS])
     hok.2.2.2.2.2.2.2.1 (by simp [Layout.WS]; exact hw0)
   obtain ⟨hweOk, hwez, hwev, -⟩ := hwi Lo.WE rfl (by simp [Layout.WE]) (by simp [Layout.WE])
@@ -210,14 +176,15 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
     rfl ht (fun u hu => ?_) (by rw [upd_self, upd_self]; rfl) (by rw [upd_self]; exact hdM) hdRW
     (fun l => ?_) hW.2.1 hW.2.2 (fun u => ?_) (fun u => ?_) ?_
     ⟨blk, hblk, hl, hBk, by show (blk.addr + Lo.mo) % 4 = 0; rw [hAd]; omega, by rw [hK]; decide, by rw [hK]; simp [BlockKind.mappedLo]⟩
-    h0 (by rw [hat]; simp) hq (allLe_of_one h1 (VClock.le_refl _)), ?_⟩
+    h0 (by rw [hat]; simp) (LockWord.waiters_empty hq)
+    ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩
   · rw [upd_ne _ _ hu, hown u hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW rfl l, off_add, hs4]
     show _ ↔ l.1 = 0 ∧ Lo.mo ≤ l.2 ∧ l.2 < Lo.mo + 4
     rfl
   · by_cases hu : u = 0
-    · subst hu; rw [upd_self]; exact .inl ⟨rfl, ht, rfl⟩
+    · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, rfl⟩
     · rw [hGu u hu]; exact .inr rfl
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; rfl
@@ -231,10 +198,8 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
         LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hV.1, by decide⟩, hV.2.1, hV.2.2⟩,
       ⟨⟨A, Lo.size, .stack, Enc.encode false, Nat.mod_one _, LawfulEnc.size_encode _,
         LawfulEnc.decode_encode _, hRd.1, by decide⟩, hRd.2.1, hRd.2.2⟩⟩
-  · have hrest : Rest Lo _ m := ⟨rIO, ⟨A', bs, hA', hbs, hdec, hio⟩, hIOoff, rfl⟩
-    refine ⟨holds_of
-        ⟨by rw [hth]; rfl, .inl ⟨h1, hX0, fun u hu => hXu u (by unfold ThreadId at *; omega)⟩⟩
-        (fun e he hr => .inr fun u hu => ?_) hrest, hrest,
+  · refine ⟨⟨by rw [hth]; rfl, .inl ⟨h1, hX0, fun u hu => hXu u (by unfold ThreadId at *; omega)⟩⟩,
+      fun e he hr => .inr fun u hu => ?_, ⟨rIO, ⟨A', bs, hA', hbs, hdec, hio⟩, hIOoff, rfl⟩,
       ⟨blk, hblk, hl, hS, hK⟩, hwsOk, hweOk, hwvOk,
       FCond.Inv.start hwsz hwsv hwez hwev hc hq, FEvent.Inv.start _ hwvz hwvv he hq hFresh,
       by show ((upd G0 0 _ 1).2.c).waits = false; rw [hc]; rfl, fun _ => hwez,
@@ -246,11 +211,11 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
       obtain rfl : u = 0 := by rw [h1] at hu; omega
       have hx : rIO.heap (e.block, e.off) ≠ none := by
         obtain ⟨r₁, r₂, hd₁, rfl, h₁, -⟩ := hio
-        exact heap_ne_l (b := r₂) ((up_bytesAt_some h₁ rfl (e.block, e.off)).mpr
-          ⟨hr.1, by simp [bPtr], by simp [bPtr, hbs]; exact hr.2.2⟩)
+        exact rsum_heap_ne_l (b := r₂) ((up_bytesAt_some h₁ rfl (e.block, e.off)).mpr
+          ⟨hr.1, by simp [sPtr], by simp [sPtr, hbs]; exact hr.2.2⟩)
       refine (ho.owns 0 ht).1 e he (.inl ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩)
       rw [upd_self]
-      exact Res.excl_of_heap (heap_ne_r (heap_ne_r hx))
+      exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_r hx))
     · rw [hc] at h; exact absurd h (by decide)
     · rw [hp1] at h; rcases h with h | h <;> cases h
     · -- the state has one write: no registration

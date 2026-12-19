@@ -24,9 +24,10 @@
 #   support and target matrices           support-matrix.py, target-matrix.py --strict
 #   premise index and theorem list        premises.py, tutorials.py lint, theorem-inventory.py check --list, no-sorry.sh
 #   one proof framework (only shrinks)    proof-framework.py (base: --base or CI's base branch)
-#   fsym engine ledger                    engine-ledger.py (rows and view; every "ledger #N"
+#   fsym engine ledger                    engine-ledger.py (rows, view, ROADMAP.md row count; every "ledger #N"
 #                                         citation names a row; a closed row is no workaround)
-#   AIR and trust                         validate-air.py, trust-report.py,
+#   AIR and trust                         validate-air.py, fixture-exports.py check, regen.py
+#                                         --check --only pins, trust-report.py,
 #                                         float-semantics.py, mutation-map.py, model inclusion
 #   review ledger (structure only)        release-record.py ledger --allow-unfetched
 #   coverage inventories                  coverage.py l14 over the regenerated inventories
@@ -35,7 +36,13 @@
 #                                         (scripts/full-build.sh, which first checks the
 #                                         precompiled fsym libraries; skipped by --no-translator)
 #   generated loop invariants             gen-integrity.py invgen (the records' hashes), and
-#                                         invgen.py check after the full build (likewise)
+#                                         invgen.py check --offline after the full build
+#                                         (likewise; with the network disabled)
+#   unit tests                            unit-tests.py: every Python unit test that needs no Lean
+#                                         build and no compiler (the gates' own tests among them);
+#                                         review-checks.sh (the shell scripts' regressions)
+#   documentation links                   doc-links.py (every Markdown link and anchor, and every
+#                                         docs/ page or anchor that a script or data file names)
 #
 # Exit 0: every check passed; 1: a check failed (all are run; failures are listed at the end).
 set -uo pipefail
@@ -86,8 +93,13 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
   check 'case family enrollment history' python3 -B scripts/gen-integrity.py enrollment
 fi
 check 'generated loop invariant records' python3 -B scripts/gen-integrity.py invgen
+check 'generated case instances' python3 -B scripts/gen-integrity.py instances
 check 'release compatibility metadata' python3 scripts/compat.py check
 check 'build-mode qualification records' python3 -B scripts/build-modes.py check
+# Q07: the committed upgrade record of the default Zig version (docs/coverage.md#upgrade-qualification);
+# its obligations, logs and plan digest. The --before/--after staleness check needs the whole-tree
+# coverage inventories of the time the record was made, so the committed record is checked on its own.
+check 'upgrade qualification record' python3 -B scripts/qualify-upgrade.py check qualification/0.17.1.json
 check 'performance budgets' python3 scripts/perf-budgets.py validate
 check 'proof heartbeat budgets' python3 -B scripts/perf-budgets.py heartbeats check
 check 'requirement register documents' python3 scripts/register.py check
@@ -101,10 +113,12 @@ check 'tutorial layout and premise lists' python3 -B scripts/tutorials.py lint
 check 'theorem list (scopes, claims, tables)' python3 -B scripts/theorem-inventory.py check --list
 check 'sorry/admit/native_decide and kernel escape hatches' scripts/no-sorry.sh
 check 'one proof framework: no new judgment, tactic or legacy-logic user' python3 -B scripts/proof-framework.py
-check 'one proof framework: ratchet regressions' python3 -B -m unittest discover -s tests/roadmap/proof-framework -p 'test_*.py'
-check 'fsym engine ledger: rows, view, citations' python3 -B scripts/engine-ledger.py check
-check 'fsym engine ledger: gate regressions' python3 -B -m unittest discover -s tests/roadmap/engine-ledger -p 'test_*.py'
+check 'fsym engine ledger: rows, view, row count, citations' python3 -B scripts/engine-ledger.py check
 check 'golden AIR export validation' python3 -B scripts/validate-air.py
+# No compiler: a change to zig-patch/, a fixture's source or its manifest makes its committed
+# export stale (regenerate: scripts/regen.sh --only exports,pins).
+check 'fixture AIR export locks' python3 -B scripts/fixture-exports.py check
+check 'try-pointers exporter and translation pins' python3 -B scripts/regen.py --check --only pins
 check 'stage trust report' python3 -B scripts/trust-report.py check
 check 'float-semantics labels' python3 scripts/float-semantics.py check
 check 'mutation map' python3 -B scripts/mutation-map.py check
@@ -112,7 +126,12 @@ check 'model inclusion evidence' python3 -B tests/roadmap/model-inclusion/inclus
 check 'review ledger (structure)' python3 scripts/release-record.py ledger --allow-unfetched
 check 'runtime tag fixtures (L14)' python3 scripts/coverage.py l14 coverage/0.14.1.json coverage/0.15.2.json coverage/0.16.0.json
 check 'C front-end coverage record' tests/roadmap/c-frontend/check.sh --light
-check 'lean-deps: which Lean files the full build elaborates' python3 -B -m unittest discover -s tests/roadmap/lean-deps -p 'test_*.py'
+check 'runtime root reaches no proof-only module (mutate.sh builds it uncut)' python3 -B scripts/lean-deps.py --runtime-root check
+# Every Python unit test that needs no Lean build and no compiler: found, not listed, so a new test
+# file is gated here without an edit (scripts/unit-tests.py; `--list` names the ones outside).
+check 'unit tests without a Lean build or a compiler' python3 -B scripts/unit-tests.py
+check 'shell check regressions' scripts/review-checks.sh
+check 'documentation links and anchors' python3 -B scripts/doc-links.py
 
 if [ "$translator" = 1 ]; then
   # The full build (docs/ci.md#full-build): the translator and every Lean module, so that nothing
@@ -126,10 +145,25 @@ if [ "$translator" = 1 ]; then
     trap 'rm -rf "$logs"' EXIT
   fi
   check 'full build (scripts/full-build.sh)' scripts/full-build.sh --logs "$logs/full-build"
+  # These checks can start Lake or many native translators. Sample capacity
+  # after the full build and keep the same guard boundary as regeneration.
+  guarded_check() {
+    local name=$1 jobs rss=${AIR2LEAN_REGEN_RSS_MIB:-6144}
+    shift
+    jobs=${AIR2LEAN_JOBS:-$(python3 -B scripts/par.py --build-workers)} || return 1
+    jobs=$(AIR2LEAN_MEM_MIB="$rss" python3 -B scripts/par.py --print-jobs --jobs "$jobs" --mem-mib 1024) || return 1
+    python3 -B scripts/build-guard.py --lock-wait "${AIR2LEAN_LOCK_WAIT:-21600}" --timeout 7200 \
+      --jobs "$jobs" --rss-mib "$rss" \
+      --report "$logs/$name.json" --log "$logs/$name.log" -- "$@" || {
+        tail -n 40 "$logs/$name.log" >&2
+        return 1
+      }
+  }
   check 'proof-fixture package: module names and mutant verdicts' \
-    python3 -B -m unittest discover -s tests/roadmap/fixtures-lake -p 'test_*.py'
-  check 'generated modules are fresh translations' python3 -B scripts/gen-integrity.py check
-  check 'generated loop invariants are fresh' python3 -B scripts/invgen.py check
+    guarded_check fixtures-lake python3 -B -m unittest discover -s tests/roadmap/fixtures-lake -p 'test_*.py'
+  check 'generated modules are fresh translations' guarded_check gen python3 -B scripts/gen-integrity.py check
+  check 'generated loop invariants are fresh, with the network disabled' \
+    scripts/regen.sh --check --only invgen
 fi
 
 if [ "${#failed[@]}" -gt 0 ]; then

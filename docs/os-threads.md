@@ -123,7 +123,10 @@ module doc.
 **Wake** (`Os.futexWake`). One `pick` among the subsets of `min n k` of the `k` threads queued at
 the address (`wakeSets`), with no FIFO order (audit finding #6). The woken threads go on at their
 next turn. A wake accesses no memory and gives no edge: std re-reads the word with an acquire.
-macOS `__ulock_wake` has the extra option `-EINTR` with nobody woken, and std retries.
+macOS `__ulock_wake` has the extra option `-EINTR` with nobody woken, and std retries. Its code
+after a wake of nobody is `-ENOENT` or `0`, picked by the oracle at a stop before the wake
+(`Darwin.wakeCode`): xnu returns `0` while the key's `ull` lives (a wake after its waiters were
+woken but before they ran), which the model does not track.
 
 Address validation comes before any interrupt, scheduling choice, word read or queue effect
 (module doc of `ZigLean/Os/Futex.lean`, audit S6). The Linux wrappers follow `get_futex_key`
@@ -143,8 +146,9 @@ The raw rules `WP.futex_4arg`/`WP.futex_3arg` expose the EINVAL post, the key's 
 result cases (`WP.futexKey`), and the generic operation. The specializations
 `WP.futex_4arg_of_aligned`, `WP.futex_3arg_of_aligned`, `WP.ulock_wait2` and `WP.ulock_wake`
 take the guard `m.wordAt p = true`. A lock or shared-word invariant supplies it
-(`FLock.Fits.wordAt`, `Fits.wordWordAt`); a client states it with `have` before `fsym`
-(workaround, ledger #fsym-forward-bool-fact).
+(`FLock.Fits.wordAt`, `Fits.wordWordAt`); a client passes it to `fsym [hP.wordAt hi, …]`, which
+makes a closed Boolean fact a hypothesis of the walk (`isBoolFact`, ledger
+#fsym-forward-bool-fact).
 
 | Declaration | Previous obligation | Corrected obligation |
 | --- | --- | --- |

@@ -28,9 +28,9 @@ theorem nextSpec_three (l : Light) : nextSpec (nextSpec (nextSpec l)) = l := by
 theorem lightOf_toBits (l : Light) : lightOf l.toBits = pure l := by
   cases l <;> rfl
 
-theorem Light.ofInt?_ge (v : Int) (h : 3 ≤ v) : Light.ofInt? v = none := by
-  simp only [Light.ofInt?]
-  split <;> (try split) <;> (try split) <;> first | rfl | omega
+theorem Light.ofInt?_ge (v : Int) (h : 3 ≤ v) : Light.ofInt? v = none :=
+  Zig.TagTree.find?_eq_none (tag := fun l => Zig.val false l.toBits) (by decide)
+    fun l => by cases l <;> simp [Zig.val, Light.toBits] <;> omega
 
 /-- Any other byte is the safety panic `invalidEnumValue`. -/
 theorem lightOf_invalid (x : BitVec 8) (h : 3 ≤ x.toNat) : lightOf x = throw .panic := by

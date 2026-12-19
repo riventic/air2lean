@@ -17,9 +17,13 @@ python3 scripts/release-record.py ledger
 ## Source and profile
 
 `record` requires a clean checkout (no tracked changes, no untracked files) and binds to `HEAD`.
-The profile is read from Git objects at that revision: the `.github/workflows/ci.yml` matrix
-(one job per row, named as GitHub names matrix jobs), the blob ids of the workflow,
-`scripts/local-ci-steps.py` and `compatibility.json`, and the translation target. A gate is a
+The profile is read from Git objects at that revision: the matrix of the CI workflows
+`.github/workflows/ci.yml` and `.github/workflows/ci-macos.yml` (one job per row, named as
+GitHub names matrix jobs), the blob ids of the workflows (`workflow_blobs`; a record from
+before `ci-macos.yml` names only `ci.yml`'s), `scripts/local-ci-steps.py` and
+`compatibility.json`, and the translation target. A GitHub run is evidence only for the jobs of
+its own workflow, so a complete record cites a `CI` run and a `CI macOS` run of the revision
+([ci.md](ci.md#3-macos-rows)). A gate is a
 `run:` step whose `if:` holds for the row, evaluated by the current shared `target-matrix.py` policy; recorded runner source supplies only literal setup and CI-only step names and is never executed.
 Actions and the tool-setup recipes that `scripts/local-ci.sh` substitutes are not gates.
 Unsupported workflow syntax or conditions fail instead of guessing. Each job records its
@@ -93,7 +97,8 @@ from the record's revision in Git, so it runs from any later checkout that conta
 
 ## Limits
 
-The record covers the CI workflow's `test` and `macos` jobs only; any other job fails the
-plan. It does not re-check the evidence files' content during `verify`; their SHA-256 values
+The record covers the CI workflows' `test` rows and the native-runner jobs of
+`scripts/release-record.py` `NATIVE_JOBS`; the gate-free support jobs (`SUPPORT_JOBS`) carry no
+evidence; any other job fails the plan. It does not re-check the evidence files' content during `verify`; their SHA-256 values
 are stored for comparison.
 Local CI evidence relies on the step headers that `scripts/local-ci-steps.py` prints.

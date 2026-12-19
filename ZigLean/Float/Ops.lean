@@ -331,6 +331,20 @@ def Float.mod {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
   else
     Float.rem a b
 
+/-- The self-hosted x86_64 backend's `@mod` step (`docs/floats.md` §Semantics,
+`docs/build-modes.md` §stage2_x86_64): the remainder `r`, plus `b` once (one rounding) when `r`'s
+sign bit differs from `b`'s and its other bits are not all zero. The backend tests the bits
+(`and`/`xor`/`cmp` on the sign word), so a zero `r` of the other sign stays as it is. -/
+def Float.addOnceIfSignDiffers {fmt : FloatFmt} (r b : Float fmt) : Float fmt :=
+  if r.signBit != b.signBit && (Float.abs r).bits != 0 then Float.add r b else r
+
+/-- `@mod` as the self-hosted x86_64 backend computes it at every version (`-fno-llvm`):
+`r = fmod(a, b)`, then `Float.addOnceIfSignDiffers r b`. It differs from the LLVM lowering
+`Float.mod` where `r + b` rounds to `b` (`@mod(-2^-24, 1.0)` in `f16`: `1.0`, not `0`), where `b`
+is negative or infinite, and on a negative zero. -/
+def Float.modAddOnce {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
+  Float.addOnceIfSignDiffers (Float.rem a b) b
+
 /-- `@divTrunc`: division, rounded once, then truncated toward zero — not an exact-quotient
 truncation. -/
 def Float.divTrunc {fmt : FloatFmt} (a b : Float fmt) : Float fmt := Float.trunc (Float.div a b)
@@ -482,6 +496,11 @@ def Float.remChk {fmt : FloatFmt} (a b : Float fmt) : Result (Float fmt) :=
 /-- `@mod`, guarded against group C on either operand. -/
 def Float.modChk {fmt : FloatFmt} (a b : Float fmt) : Result (Float fmt) :=
   if a.isInvalidF80 || b.isInvalidF80 then throw .unspecified else pure (Float.mod a b)
+
+/-- The self-hosted x86_64 backend's `@mod` (`Float.modAddOnce`), guarded against group C on
+either operand. -/
+def Float.modAddOnceChk {fmt : FloatFmt} (a b : Float fmt) : Result (Float fmt) :=
+  if a.isInvalidF80 || b.isInvalidF80 then throw .unspecified else pure (Float.modAddOnce a b)
 
 /-- `@mulAdd` in `ieee` mode, guarded against group C on any operand: an invalid encoding or a
 pseudo-denormal (`Float.isPseudoDenormalF80`). `compiler-rt` mode's `Float.fmaRtChk`

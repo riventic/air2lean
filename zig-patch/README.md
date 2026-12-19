@@ -9,12 +9,22 @@ schema in `docs/air-json.md`, for the Lean 4 translator to read.
   the version differences (comptime branches on `builtin.zig_version`).
 - `<version>/hook.patch`: the one-line call in `src/Zcu/PerThread.zig`, after the
   function body is analysed, and one `src/Sema.zig` change: with runtime safety off, `zirForLen`
-  still compares the `for` operand lengths and lowers a mismatch to `if (!ok) unreachable`
-  (`air2leanUncheckedIb`), since that illegal behaviour otherwise leaves no trace in the AIR. The
-  exporter then writes `"unchecked_ib": ["for_len"]` (`docs/air-json.md`). This is the only
-  change to what the compiler analyses: a backend may take the `unreachable` as an assumption,
+  still compares the `for` operand lengths, `zirMemcpy` the two lengths of a
+  `@memcpy`/`@memmove`, and `analyzeSlice` a comptime-length slicing's end, sentinel and C
+  pointer, and each lowers a failure to `if (!ok) unreachable` (`air2leanUncheckedIb`), since
+  that illegal behaviour otherwise leaves no trace in the AIR. The exporter then writes
+  `"unchecked_ib": ["for_len", "copy_len", "slice_end", "slice_sentinel", "slice_nonnull"]`
+  (`docs/air-json.md`). This is the
+  only change to what the compiler analyses: a backend may take the `unreachable` as an assumption,
   which the illegal behaviour already permits. The only per-version file of the exporter.
 - `<version>/TAGS.md`: that version's AIR differences from the other versions.
+
+After analysis the exporter writes two tables beside the function files, each only when the
+compilation needs it: `error-table.air2lean` (the error numbering, for a compilation that
+converts between errors and integers) and, on Zig 0.17.1, `export-table.air2lean` (every
+linker symbol the compilation defines, for a compilation that defines one with `@export`: its
+name, linkage and exporting function). The translator binds an extern call to a symbol that
+`@export` defines through the second (`docs/air-json.md` §Export table).
 
 New dumps include `target_endian` (`little` or `big`) in schema 11. The translator rejects
 explicitly non-little-endian dumps; older dumps without this optional field assume little
@@ -24,11 +34,16 @@ A pointer to one vector lane (`&v[i]`) exports `vector_index`; its `host_size` i
 vector length. Zig 0.17.0 makes every such pointer a lane pointer (earlier versions only for
 lanes that are not whole power-of-two bytes), so a reader must not take it as a bit-pointer.
 
-Zig 0.16.0 and 0.17.1 byte sentinel pointer types additionally export `sentinel_byte` as decimal text, read
+Zig 0.16.0 and 0.17.1 byte sentinel pointer types (an 8-bit integer item, `u8` or `i8`/`c_char`)
+additionally export `sentinel_byte` as decimal text (the two's-complement byte), read
 from the exact comptime sentinel in the result pointer type. `allocSentinel(u8, n, s)`
 requires this field; sentinel presence alone cannot supply the stored byte. Initial
 source/native qualification is restricted to Zig 0.16.0 (0.17.1 exports the field but is not
 qualified yet). Existing 0.14.1/0.15.2 exports retain their prior sentinel-presence metadata.
+
+Every version's array types with an integer, float, `bool`, enum, error-set or `null` sentinel
+(`[N:s]T`) export `sentinel_value`, the constant `s` as a `Ref`: the item after the `N` items,
+which `aggregate_init` and an array `splat` do not pass. A pointer sentinel has none.
 
 ## Env vars
 - `ZIG_AIR_JSON_DIR` — output directory. Unset disables the exporter.

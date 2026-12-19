@@ -6,7 +6,9 @@ committed index is stale, a premise ID is undefined or unused, a runtime module 
 has no premise mapping, or the catalogue is malformed. `write` regenerates the index.
 `explain` prints the derivation of one theorem. `compiled` applies the same tables to the
 kernel dependency graph written by scripts/assumptions.py. Both fail when a concurrency theorem
-or report omits the memory-model adequacy premise (`memory_model`, C12). See docs/premises.md.
+or report omits the memory-model adequacy premise (`memory_model`, C12), or a theorem carries a
+target-qualified premise (`target_qualified`) over a translation whose target has no
+qualification entry. See docs/premises.md.
 """
 from __future__ import annotations
 
@@ -20,6 +22,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from assumptions import STANDARD_AXIOMS, write_report  # noqa: E402
+from example_args import example_args  # noqa: E402
 from premise_markers import (GeneratedMarkers, generated_module, markers as premise_markers,  # noqa: E402
                              module_path as generated_path)
 
@@ -132,7 +135,7 @@ def load_config(path: Path) -> dict:
         raise ValueError("unsupported premise configuration schema")
     for key in ("catalog", "index", "universal", "theorem_roots", "import_roots", "excluded", "generated_imports",
                 "generated_premises", "generated_markers", "profiles", "float_semantics", "source_axiom",
-                "runtime_modules", "rules", "implies", "memory_model"):
+                "runtime_modules", "rules", "implies", "memory_model", "fairness"):
         if key not in config:
             raise ValueError(f"premise configuration lacks {key}")
     model = config["memory_model"]
@@ -140,6 +143,15 @@ def load_config(path: Path) -> dict:
             or not isinstance(model.get("concurrency"), list) or not model["concurrency"]
             or not isinstance(model.get("targets"), dict) or not isinstance(model.get("unqualified"), dict)):
         raise ValueError("memory_model needs a premise, concurrency premises, targets and unqualified targets")
+    qualified = config.get("target_qualified")
+    if not isinstance(qualified, list) or "memory_model" not in qualified:
+        raise ValueError("target_qualified must list the target-qualified records, memory_model among them")
+    for key in qualified:
+        record = config.get(key)
+        if (not isinstance(record, dict) or not isinstance(record.get("premise"), str)
+                or not isinstance(record.get("targets"), dict) or not isinstance(record.get("unqualified"), dict)
+                or not isinstance(record.get("unrecorded", ""), str)):
+            raise ValueError(f"target-qualified record {key} needs a premise, targets and unqualified targets")
     for rule in config["rules"]:
         if set(rule) != {"premise", "scope", "pattern"} or rule["scope"] not in {"closure", "statement"}:
             raise ValueError(f"invalid premise rule: {rule}")
@@ -160,8 +172,9 @@ def config_ids(config: dict) -> list[tuple[str, str]]:
     found += [(f"rules[{i}]", r["premise"]) for i, r in enumerate(config["rules"])]
     found += [(f"implies.{k}", p) for k, ps in config["implies"].items() for p in [k, *ps]]
     model = config["memory_model"]
-    found += [("memory_model.premise", model["premise"])]
+    found += [(f"{key}.premise", config[key]["premise"]) for key in config["target_qualified"]]
     found += [("memory_model.concurrency", p) for p in model["concurrency"]]
+    found += [("fairness.premises", p) for p in config["fairness"]["premises"]]
     return found
 
 
@@ -174,18 +187,76 @@ def memory_model_errors(config: dict, entries, where) -> list[str]:
             if set(model["concurrency"]) & set(e["premises"]) and model["premise"] not in e["premises"]]
 
 
+def profile_target(header: str) -> str | None:
+    """`<arch>-<os>` of the target triple a generated module's profile header records
+    (`s390x-linux.5.10...7.2-musl` is `s390x-linux`). None when it records no target: no
+    header, the legacy profile (`unverified`), a gate-time module."""
+    if not header:
+        return None
+    triple = json.loads(header[len(PROFILE_MARKER):]).get("profile", {}).get("target_triple")
+    parts = triple.split("-") if isinstance(triple, str) else []
+    if len(parts) < 2 or not parts[0] or not parts[1].split(".")[0]:
+        return None
+    return f"{parts[0]}-{parts[1].split('.')[0]}"
+
+
+def target_binding_problems(config: dict, premises, targets) -> list[str]:
+    """The target binding of every target-qualified premise (`target_qualified`): a theorem or
+    claim that carries such a premise and is about translations of `targets` (`<arch>-<os>`, or
+    None for a module that records no target) has each of them in the premise's qualification
+    record. A target outside `targets` is not covered by the record's argument and evidence, so
+    the premise cannot be claimed for it. A module without a recorded target is admitted only
+    when the record says what the premise then means (`unrecorded`)."""
+    problems = []
+    for key in config["target_qualified"]:
+        record = config[key]
+        if record["premise"] not in premises:
+            continue
+        for target in sorted(set(targets), key=lambda t: t or ""):
+            if target is None:
+                if not record.get("unrecorded"):
+                    problems.append(f"carries {record['premise']} over a translation that records no target, "
+                                    f"and {key} admits none")
+            elif target not in record["targets"]:
+                reason = record["unqualified"].get(target)
+                problems.append(f"carries {record['premise']} for target {target}, which has no qualification "
+                                f"entry in {key}.targets" + (f" (unqualified: {reason})" if reason else ""))
+    return problems
+
+
+def target_binding_errors(config: dict, entries, where) -> list[str]:
+    """`target_binding_problems` of every entry's `binding` (`premises`, `targets`), named by
+    `where`."""
+    return [f"{where(e)} {problem}" for e in entries
+            for problem in target_binding_problems(config, e["binding"]["premises"], e["binding"]["targets"])]
+
+
+def target_record_errors(config: dict, root: Path) -> list[str]:
+    """Every target-qualified record names existing evidence for each qualified target, and no
+    target is both qualified and unqualified."""
+    errors = []
+    for key in config["target_qualified"]:
+        record = config[key]
+        for target, entry in sorted(record["targets"].items()):
+            if not isinstance(entry, dict) or not entry.get("evidence"):
+                errors.append(f"{key}.targets.{target} needs evidence")
+                continue
+            for path in entry["evidence"]:
+                if not (root / path).exists():
+                    errors.append(f"{key}.targets.{target}: evidence {path} does not exist")
+        for target in sorted(set(record["targets"]) & set(record["unqualified"])):
+            errors.append(f"{key}: {target} is both qualified and unqualified")
+    return errors
+
+
 def memory_model_record_errors(config: dict, reports: dict, root: Path) -> list[str]:
-    """The adequacy qualification record names its evidence, and every concurrency report of
-    docs/premises.md lists the premise itself (not only through `implies`)."""
+    """The adequacy qualification record names its hardware model and argument, and every
+    concurrency report of docs/premises.md lists the premise itself (not only through
+    `implies`)."""
     model, errors = config["memory_model"], []
     for target, entry in sorted(model["targets"].items()):
         if not entry.get("hardware") or not entry.get("argument") or not entry.get("evidence"):
             errors.append(f"memory_model.targets.{target} needs hardware, argument and evidence")
-        for path in entry.get("evidence", ()):
-            if not (root / path).exists():
-                errors.append(f"memory_model.targets.{target}: evidence {path} does not exist")
-    for target in sorted(set(model["targets"]) & set(model["unqualified"])):
-        errors.append(f"memory_model: {target} is both qualified and unqualified")
     for name, ids in sorted(reports.items()):
         reached = close(config, {p: [] for p in ids})
         if set(model["concurrency"]) & set(reached) and model["premise"] not in ids:
@@ -356,6 +427,10 @@ def instance_type(decl: Decl) -> frozenset:
 
 
 def parse_file(path: Path, root: Path) -> LeanFile:
+    return _parse_file(path, root, references=True)
+
+
+def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
     raw = path.read_text()
     text = strip_comments(raw)
     rel = path.relative_to(root)
@@ -385,7 +460,7 @@ def parse_file(path: Path, root: Path) -> LeanFile:
     file_vars: list[tuple[str, str]] = []
     ambient_vars: list[tuple[int, set[str], set[str]]] = []
     for keyword, number, lines in items:
-        body = "\n".join(lines)
+        body = "\n".join(lines) if references else ""
         head = lines[0]
         rest = COMMAND_RE.sub("", head, count=1)
         namespaces = tuple(p for s in scopes if s[0] == "namespace" for p in s[1])
@@ -395,9 +470,10 @@ def parse_file(path: Path, root: Path) -> LeanFile:
             scopes.append([keyword, [], [], []])
         elif keyword == "when_defined":
             scopes.append([keyword, [], [], [], rest.split()[0]])
-        elif keyword == "variable":
-            (scopes[-1][3] if scopes else file_vars).extend(binders(body))
-            names = {n for n, _ in binders(body)}
+        elif keyword == "variable" and references:
+            bindings = binders(body)
+            (scopes[-1][3] if scopes else file_vars).extend(bindings)
+            names = {n for n, _ in bindings}
             ambient_vars.append((len(scopes), names, name_tokens(body) - names - {"variable"}))
         elif keyword in {"end", "end_when"}:
             if scopes:
@@ -427,6 +503,11 @@ def parse_file(path: Path, root: Path) -> LeanFile:
                 full = ".".join([*namespaces, name]) if name else ""
             conditions = tuple(s[4] for s in scopes if s[0] == "when_defined")
             decl = Decl(full, keyword, lean, number, body, namespaces, opens, conditions)
+            if keyword == "def" and number in markers:
+                decl.markers = markers.pop(number)
+            lean.decls.append(decl)
+            if not references:
+                continue
             decl.tokens = name_tokens(body)
             # A used section variable carries its whole declared type, including concrete
             # generated target parameters absent from this theorem's explicit telescope.
@@ -442,9 +523,6 @@ def parse_file(path: Path, root: Path) -> LeanFile:
                 decl.binders.setdefault(name, set()).add(head)
             if keyword in {"theorem", "lemma", "example"}:
                 decl.statement = statement_of(body)
-            if keyword == "def" and number in markers:
-                decl.markers = markers.pop(number)
-            lean.decls.append(decl)
     # A marker that does not sit directly above a `def` would silently drop its premise.
     lean.errors += [f"{lean.rel}:{number - 1}: air2lean-premises marker does not precede a def"
                     for number in markers]
@@ -519,7 +597,19 @@ def resolve_import(module: str, lean: LeanFile, root: Path, extra: list[str] = (
     return None
 
 
-def load_repository(root: Path, config: dict) -> Repository:
+@dataclass
+class SourceInventory:
+    """Names and imports for compilation planning. Only Repository supports premise resolution."""
+    config: dict
+    files: dict[str, LeanFile]
+    errors: list[str]
+
+
+def source_inventory(root: Path, config: dict) -> SourceInventory:
+    return _load_sources(root, config, references=False)
+
+
+def _load_sources(root: Path, config: dict, *, references: bool) -> SourceInventory:
     errors: list[str] = []
     files: dict[str, LeanFile] = {}
     pending = []
@@ -535,7 +625,7 @@ def load_repository(root: Path, config: dict) -> Repository:
         rel = path.relative_to(root).as_posix()
         if rel in files:
             continue
-        lean = files[rel] = parse_file(path, root)
+        lean = files[rel] = _parse_file(path, root, references=references)
         errors += lean.errors
         errors += [f"{rel}: air2lean-premises marker names {p}, not a generated_markers premise"
                    for d in lean.decls for p in d.markers if p not in config["generated_markers"]]
@@ -559,6 +649,12 @@ def load_repository(root: Path, config: dict) -> Repository:
         lean.decls = [d for d in lean.decls
                       if all(any((f"{b}.{c}" if b else c) in names for b in scope_bases(d))
                              for c in d.conditions)]
+    return SourceInventory(config, files, errors)
+
+
+def load_repository(root: Path, config: dict) -> Repository:
+    sources = _load_sources(root, config, references=True)
+    files, errors = sources.files, sources.errors
     table: dict[str, list[Decl]] = {}
     ctors: dict[str, list[Decl]] = {}
     for lean in files.values():
@@ -655,18 +751,17 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
 
 # Translator flags that are admission opt-ins, by the name the header records (`admission`).
 ADMISSION_FLAGS = {"--allow-unqualified-build-mode": "unqualified-build-mode", "--assume-no-libc": "no-libc",
-                   "--assume-asm-cpu-features": "asm-cpu-features"}
+                   "--assume-asm-cpu-features": "asm-cpu-features",
+                   "--assume-weak-exports": "weak-exports"}
 
 
 def example_admissions(lean: LeanFile) -> list[str]:
     """A committed example translation (`Proofs/<Ex>/Gen.lean`) is a canonical body without a
-    header; its admission opt-ins are those of `examples/<ex>/translate.args`, which every
-    translation of the example uses (scripts/check.sh)."""
+    header. Its admissions follow the Linux translation options, including OS overrides."""
     parts = lean.rel.split("/")
     if len(parts) != 3 or parts[0] != "Proofs" or parts[2] != "Gen.lean":
         return []
-    args = lean.path.parents[2] / "examples" / parts[1].lower() / "translate.args"
-    tokens = args.read_text().split() if args.is_file() else []
+    tokens = example_args(lean.path.parents[2], parts[1].lower())
     return [ADMISSION_FLAGS[t] for t in tokens if t in ADMISSION_FLAGS]
 
 
@@ -696,6 +791,9 @@ def profile_premises(config: dict, lean: LeanFile) -> tuple[list[str], str]:
     premises = [config["profiles"][name], *config["float_semantics"][semantics],
                 *admission_premises(config, lean, admissions)]
     why = f"profile {name}, float {semantics}" + (f", admission {','.join(admissions)}" if admissions else "")
+    # ASM-09 is about named CPU features (`--assume-asm-cpu-features <f,...>`).
+    if "asm_cpu_features" in record:
+        why += f" (CPU features {','.join(record['asm_cpu_features'])})"
     return premises, why
 
 
@@ -745,7 +843,14 @@ def binding_premises(repo: Repository, rel: str, tokens) -> list[tuple[str, str]
     return found
 
 
-def derive(repo: Repository, theorem: Decl) -> dict[str, list[str]]:
+def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict[str, list[str]]:
+    """The premises of `theorem`, each with its reasons. `binding`, when given, receives what the
+    target binding needs (`target_binding_problems`): `targets`, the target of every generated
+    module the closure reaches (`profile_target`; None for a module that records none), and
+    `premises`, the premises the closure itself gives (closed under `implies`). The source
+    fallbacks are left out of `premises`: they add what a whole runtime module and its imports
+    could bring in through constants the source does not show, an upper bound that says nothing
+    about what this theorem's translation does. `compiled` binds every kernel-derived premise."""
     config = repo.config
     via: dict[str, list[str]] = {p: ["universal"] for p in config["universal"]}
     seen, pending, tokens = set(), [], set()
@@ -791,6 +896,7 @@ def derive(repo: Repository, theorem: Decl) -> dict[str, list[str]]:
     for token in sorted(tokens):
         runtime.update(config.get("tactic_modules", {}).get(token.rsplit(".", 1)[-1], ()))
     fallback_via: dict[str, list[str]] = {}
+    import_via: dict[str, list[str]] = {}
     for module in sorted(runtime):
         lean = repo.files.get(module.replace(".", "/") + ".lean")
         imported = {repo.files[r].module for r in repo.visible(lean) if repo.files[r].runtime} if lean else {module}
@@ -804,24 +910,30 @@ def derive(repo: Repository, theorem: Decl) -> dict[str, list[str]]:
                         fallback_via[premise] = [f"{reason} (source runtime fallback {dependency})"
                                                  for reason in reasons]
             for premise in config["runtime_modules"].get(dependency, ()):
-                reason = f"runtime module {dependency}"
-                if dependency != module:
-                    reason += f" (source import fallback for {module})"
-                via.setdefault(premise, []).append(reason)
+                if dependency == module:
+                    via.setdefault(premise, []).append(f"runtime module {dependency}")
+                else:
+                    import_via.setdefault(premise, []).append(
+                        f"runtime module {dependency} (source import fallback for {module})")
     apply_rules(config, via, tokens, "closure")
-    for premise, reasons in fallback_via.items():
-        via.setdefault(premise, []).extend(reasons)
     apply_rules(config, via, name_tokens(theorem.statement), "statement")
     gate = any(repo.files[rel].gate_generated for rel in repo.visible(theorem.file))
     for rel in sorted(generated):
         profile, reason = profile_premises(config, repo.files[rel])
         for premise in [*config["generated_premises"], *profile]:
             via.setdefault(premise, []).append(f"generated {rel} ({reason})")
-        for premise, binding in binding_premises(repo, rel, tokens):
-            via.setdefault(premise, []).append(f"generated {rel} (extern model binding {binding})")
+        for premise, model in binding_premises(repo, rel, tokens):
+            via.setdefault(premise, []).append(f"generated {rel} (extern model binding {model})")
     if gate:
         for premise in [*config["generated_premises"], config["profiles"]["gate-time"]]:
             via.setdefault(premise, []).append("gate-time generated import")
+    if binding is not None:
+        binding["targets"] = ({profile_target(repo.files[rel].header) for rel in generated}
+                              | ({None} if gate else set()))
+        binding["premises"] = set(close(config, {p: [] for p in via}))
+    for extra in (import_via, fallback_via):
+        for premise, reasons in extra.items():
+            via.setdefault(premise, []).extend(reasons)
     return close(config, via)
 
 
@@ -838,7 +950,7 @@ def is_excluded(config: dict, rel: str) -> bool:
 THEOREM_KINDS = {"theorem", "lemma", "example"}
 
 
-def theorem_files(repo: Repository) -> list[LeanFile]:
+def theorem_files(repo: Repository | SourceInventory) -> list[LeanFile]:
     """The indexed theorem files. scripts/theorem_universe.py compiles and audits exactly these."""
     roots = tuple(f"{r}/" for r in repo.config["theorem_roots"])
     return [repo.files[rel] for rel in sorted(repo.files)
@@ -862,15 +974,16 @@ def build_index(repo: Repository) -> tuple[list[dict], list[str]]:
             if theorem.name in names:
                 errors.append(f"{rel}:{theorem.line}: duplicate theorem {theorem.name}")
             names.add(theorem.name)
+            binding: dict = {}
             try:
-                via = derive(repo, theorem)
+                via = derive(repo, theorem, binding)
             except ValueError as error:
                 errors.append(str(error))
                 continue
             if not via:
                 errors.append(f"{rel}:{theorem.line}: theorem {theorem.name} lacks a premise mapping")
             entries.append({"file": rel, "theorem": theorem.name, "line": theorem.line,
-                            "premises": sorted(via, key=premise_key), "via": via})
+                            "premises": sorted(via, key=premise_key), "via": via, "binding": binding})
     return entries, errors
 
 
@@ -896,6 +1009,68 @@ def render_index(entries: list[dict], premises: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+# A schedule premise that assumes nothing about the schedule: always true (the unconditional result)
+# or always false (vacuous, `Total.under_false`; the claim layer rejects such a return).
+CONSTANT_FAIR = {"True", "False", "fun _ => True", "fun _ => False"}
+# The names a bracketed binder group binds, whatever its type (`(Fair : (Nat → Nat) → Prop)`).
+BOUND_RE = re.compile(r"[(\[{⦃]\s*((?:" + IDENT + r"\s+)*" + IDENT + r")\s*:(?!=)")
+
+
+def fair_argument(text: str) -> str | None:
+    """The first explicit argument at the start of `text`: an identifier or a parenthesized term
+    (without its parentheses, spaces normalized); None when there is none or it is named
+    (`(Fair := …)`) or explicit-mode (`@…`)."""
+    text = text.lstrip()
+    if text.startswith("("):
+        depth = 0
+        for i, c in enumerate(text):
+            depth += c in "([{⟨⦃"
+            depth -= c in ")]}⟩⦄"
+            if depth == 0:
+                inner = " ".join(text[1:i].split())
+                return None if top_level(inner, ":=") >= 0 else inner
+        return None
+    match = TOKEN_RE.match(text)
+    return match.group(0) if match else None
+
+
+def fairness_errors(config: dict, repo: Repository) -> list[str]:
+    """C13, fail closed: a theorem whose statement states a return under a schedule premise
+    (`fairness.head`, `EventuallyReturnsUnder Fair …`) names a fairness premise in that `Fair`
+    argument itself (a token whose rule gives one of `fairness.premises`: SCH-01's `WeakFair`, or
+    THR-09's `Cooperative` until it is retired), unless `Fair` is a variable the statement binds
+    and constrains nowhere else (it holds for every premise) or a constant predicate
+    (CONSTANT_FAIR). A premise elsewhere in the closure does not count, nor does a definition
+    that wraps one (fail closed)."""
+    record = config["fairness"]
+    head = re.compile(r"(?<![\w'.])(?:[\w']+\.)*" + re.escape(record["head"]) + r"(?![\w'.])")
+    rules = [r["regex"] for r in config["rules"] if r["premise"] in record["premises"]]
+    errors = []
+    for lean in theorem_files(repo):
+        for decl in lean.decls:
+            statement = decl.statement
+            if decl.kind not in THEOREM_KINDS or record["head"] not in statement:
+                continue
+            bound = {name for group in BOUND_RE.findall(statement) for name in group.split()}
+            uses = [fair_argument(statement[m.end():]) for m in head.finditer(statement)]
+
+            def fair_ok(fair: str | None) -> bool:
+                if fair is None:
+                    return False
+                if fair in CONSTANT_FAIR or any(r.search(t) for r in rules for t in name_tokens(fair)):
+                    return True
+                # A bound `Fair` counts only at its binder and as the head's arguments.
+                occurrences = re.findall(r"(?<![\w'.])" + re.escape(fair) + r"(?![\w'])", statement)
+                return fair in bound and len(occurrences) == 1 + uses.count(fair)
+
+            bad = next((fair for fair in uses if not fair_ok(fair)), "")
+            if bad != "":
+                errors.append(f"{lean.rel}:{decl.line}: {decl.name} states {record['head']} "
+                              f"under {bad or 'an unparsed premise'} without a fairness premise "
+                              f"({' or '.join(record['premises'])})")
+    return errors
+
+
 def runtime_errors(repo: Repository) -> list[str]:
     errors = []
     mapping = repo.config["runtime_modules"]
@@ -912,9 +1087,33 @@ def runtime_errors(repo: Repository) -> list[str]:
     return errors
 
 
+# A clause of a register file may name a premise ID the catalogue does not define only when it
+# says so: an ID still to be allocated, or one that was removed.
+REGISTER_DIR = "assurance/register"
+UNDEFINED_MARK_RE = re.compile(r"proposed|to be assigned|deleted|not in the (?:premise )?catalogue",
+                               re.IGNORECASE)
+
+
+def register_errors(root: Path, premises: dict) -> list[str]:
+    """Register clauses that cite a premise ID (a catalogue prefix) the catalogue does not define."""
+    prefixes = {pid[:3] for pid in premises}
+    errors = []
+    for path in sorted((root / REGISTER_DIR).glob("*.md")):
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            for clause in re.split(r";|\.\s", line):
+                undefined = {pid for pid in ID_RE.findall(clause)
+                             if pid[:3] in prefixes and pid not in premises}
+                if undefined and not UNDEFINED_MARK_RE.search(clause):
+                    errors += [f"{REGISTER_DIR}/{path.name}:{number}: cites undefined premise {pid} "
+                               "(say proposed, to be assigned, deleted or not in the catalogue)"
+                               for pid in sorted(undefined)]
+    return errors
+
+
 def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = None) -> tuple[list[str], list[dict]]:
     config = load_config(root / CONFIG)
     premises, reports, errors = load_catalog(root / config["catalog"])
+    errors += register_errors(root, premises)
     referenced = set()
     for where, pid in config_ids(config):
         referenced.add(pid)
@@ -933,6 +1132,9 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
     entries, index_errors = build_index(repo)
     errors += index_errors
     errors += memory_model_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
+    errors += fairness_errors(config, repo)
+    errors += target_binding_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
+    errors += target_record_errors(config, root)
     errors += memory_model_record_errors(config, reports, root)
     for entry in entries:
         for pid in entry["premises"]:
@@ -1010,6 +1212,8 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
     nodes = {n["name"]: n for n in report["nodes"]}
     errors, theorems, skipped = [], [], 0
     profiles: dict[str, tuple[list[str], str]] = {}
+    targets: dict[str, str | None] = {}
+    bound = []  # each theorem's name and target binding (premises, targets)
     markers = GeneratedMarkers(root, source_files=source_files)
     # Kernel names of private declarations carry a `_private.<module>.0.` prefix; rules use the
     # user-facing name so module paths cannot trigger token rules.
@@ -1079,8 +1283,10 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
                     header = profile_header(path.read_text())
                     profiles[module] = profile_premises(
                         config, LeanFile(path, path.relative_to(root).as_posix(), module, [], header))
+                    targets[module] = profile_target(header)
                 else:
                     profiles[module] = ([config["profiles"]["gate-time"]], "generated module not in repository")
+                    targets[module] = None
             profile, reason = profiles[module]
             for premise in [*config["generated_premises"], *profile]:
                 via.setdefault(premise, []).append(f"generated {module} ({reason})")
@@ -1089,8 +1295,11 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
                  "premises": sorted(via, key=premise_key)}
         reasons[theorem["name"]] = via
         theorems.append(entry)
+        bound.append({"name": entry["name"], "binding": {
+            "premises": entry["premises"], "targets": {targets[module] for module in generated}}})
     errors += markers.errors
     errors += memory_model_errors(config, theorems, lambda t: t["name"])
+    errors += target_binding_errors(config, bound, lambda t: t["name"])
     return {"schema_version": 1, "status": "fail" if errors else "pass",
             "theorem_count": len(theorems), "runtime_theorems_skipped": skipped,
             "source_gap_count": 0, "errors": errors, "theorems": theorems}, reasons, edges

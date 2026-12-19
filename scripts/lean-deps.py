@@ -3,10 +3,13 @@
 
     python3 -B scripts/lean-deps.py [--build] FILE_OR_DIR...
     python3 -B scripts/lean-deps.py --all
+    python3 -B scripts/lean-deps.py --importers MODULE...
     python3 -B scripts/lean-deps.py --files
     python3 -B scripts/lean-deps.py --elaborate [--jobs N] [--mem-mib M]
     python3 -B scripts/lean-deps.py --precompiled check|write
+    python3 -B scripts/lean-deps.py --runtime-root check
     python3 -B scripts/lean-deps.py --prune-orphans
+    python3 -B scripts/lean-deps.py --lean [LEAN-OPTION...] FILE.lean [ARG...]
 
 Prints the imports of the given `.lean` files (a directory: every `.lean` file below it) that are
 modules of this package's libraries (`lakefile.toml`; `import ZigLean.Sep.Full.Auto` with
@@ -19,7 +22,8 @@ full build (`all_targets`; scripts/full-build.sh builds them).
 the libraries' directories whose imports are Lean's own or modules of this package. `lake env lean
 FILE` elaborates each of them with no extra setup (the strength logs, the proof-client fixtures,
 the tutorials), so the build alone does not cover them. `--elaborate` does (scripts/full-build.sh
-runs it): it elaborates every one, in parallel, and fails when a file that should check does not,
+runs it): it elaborates every one, in parallel, with the native code a Lake build of it would load
+(`native_options`: precompiled `fsym`), and fails when a file that should check does not,
 when a file listed under `reject` in `assurance/lean-files.json` (a negative control: a false
 theorem Lean must refuse) checks after all, or when a tracked file imports a library module that
 does not exist (a renamed or split module). A result is remembered under the key of the file, its
@@ -31,9 +35,20 @@ A file with imports of a fixture's own modules is elaborated by the check of tha
 `lakefile.toml`: the modules that the precompiled library P's modules import, transitively
 (`precompiled_deps`; docs/build-cache.md#precompiled-fsym).
 
+`--runtime-root check` reads `assurance/runtime-root.json`: the runtime root (the module generated
+code imports) and the theory floor. A module is proof-only when its import closure contains a floor
+module; the check fails, with the import chain, when the root's closure reaches one. The mutation
+script builds its differential runs from the root as it is (docs/ci.md#runtime-root).
+
 `--prune-orphans` deletes, in every tracked Lake package (`lakefile.toml`), the compiled outputs of
 modules that have no source there any more (`orphan_outputs`), and prints them;
 scripts/full-build.sh runs it first.
+
+`--lean ARGS` is `lake env $LEAN ARGS` (LEAN: a build guard's Lean, else `lean`) with the native
+code a Lake build of the first `.lean` argument would load (`native_options`), for a check script's
+`lean_cmd`: the library modules among the file's imports decide it, so a file that reaches `fsym`
+only through a module of the check's own work directory still runs it interpreted (the same terms,
+slower). With `--run` it adds nothing: the file's code is evaluated by the interpreter as before.
 
 A check that runs `lake env lean` on test files builds their imports first with `--build`: the
 modules are derived from the files, so the list cannot drift, and a stale `.olean` (a merge that
@@ -50,7 +65,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import tomllib
+from typing import NamedTuple
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REGISTRY = ROOT / "assurance" / "lean-files.json"
@@ -68,8 +85,12 @@ def lean_files(args: list[str]) -> list[pathlib.Path]:
 
 
 def imports(path: pathlib.Path) -> set[str]:
+    return source_imports(path.read_bytes())
+
+
+def source_imports(source: bytes) -> set[str]:
     mods = set()
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in source.decode("utf-8", errors="replace").splitlines():
         if m := IMPORT.match(line):
             mods.update(m.group(1).split())
     return mods
@@ -169,13 +190,52 @@ def library_files() -> list[str]:
     return [t.replace(".", "/") + ".lean" for t in all_targets() if "." in t]
 
 
-def fixture_files() -> list[str]:
-    """The modules of the proof-fixture package (tests/roadmap/lakefile.toml): their checks build
-    them with Lake (scripts/fixtures.py), so they are not standalone files."""
+def fixture_tools():
     spec = importlib.util.spec_from_file_location("air2lean_fixtures", pathlib.Path(__file__).with_name("fixtures.py"))
     fixtures = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fixtures)
-    return fixtures.files(ROOT)
+    return fixtures
+
+
+def fixture_files() -> list[str]:
+    """The modules of the proof-fixture package, built with Lake by their checks."""
+    return fixture_tools().files(ROOT)
+
+
+def importers(modules: list[str]) -> list[str]:
+    """Plan a focused build from literal imports in root and proof-fixture sources.
+
+    Lake still resolves the forward dependencies. Standalone checks, executable
+    linking and dependencies declared through Lake's needs are outside this plan.
+    """
+    lake = tomllib.loads((ROOT / "lakefile.toml").read_text(encoding="utf-8"))
+    lib_roots(strict_sources=True)  # Reject non-default source directories before scanning.
+    names = {r for lib in lake.get("lean_lib", []) for r in lib.get("roots", [lib["name"]])}
+    names.update(exe["root"] for exe in lake.get("lean_exe", []) if "root" in exe)
+    for lib in lake.get("lean_lib", []):
+        if "roots" not in lib:
+            names.update(".".join(p.relative_to(ROOT).with_suffix("").parts)
+                         for p in (ROOT / lib["name"]).rglob("*.lean"))
+    sources = {m: module_file(m) for m in names if module_file(m).is_file()}
+    for file, src in fixture_tools().source_roots(ROOT).items():
+        name = ".".join(pathlib.Path(file).relative_to(src).with_suffix("").parts)
+        if sources.setdefault(name, ROOT / file) != ROOT / file:
+            raise ValueError(f"ambiguous module: {name}")
+    if not modules:
+        raise ValueError("--importers needs at least one module")
+    if missing := set(modules) - sources.keys():
+        raise ValueError("unknown root or proof-fixture modules: " + ", ".join(sorted(missing)))
+    reverse: dict[str, set[str]] = {}
+    for name, path in sources.items():
+        for dep in imports(path):
+            reverse.setdefault(dep, set()).add(name)
+    seen, todo = set(modules), list(modules)
+    while todo:
+        for name in reverse.get(todo.pop(), ()):
+            if name not in seen:
+                seen.add(name)
+                todo.append(name)
+    return sorted(seen)
 
 
 def classify() -> tuple[list[str], list[str]]:
@@ -282,12 +342,15 @@ def precompiled(write: bool) -> int:
     return 1 if wrong else 0
 
 
-def input_key(f: str, toolchain: bytes, memo: dict[str, bytes]) -> str:
-    """Hash of everything that decides whether `lake env lean f` checks: the file, the sources of
-    the library modules it imports (transitively), the lakefile and the toolchain."""
+class ModuleInputs(NamedTuple):
+    digest: bytes
+    imports: set[str]
+
+
+def library_closure(f: str, memo: dict[str, ModuleInputs]) -> set[str]:
+    """Scan each library source once per batch. Standalone and overlay files can change
+    between calls, so always read their direct imports afresh."""
     roots = lib_roots()
-    h = hashlib.sha256(toolchain)
-    h.update((ROOT / f).read_bytes())
     seen, todo = set(), sorted(imports(ROOT / f))
     while todo:
         m = todo.pop()
@@ -295,11 +358,113 @@ def input_key(f: str, toolchain: bytes, memo: dict[str, bytes]) -> str:
             continue
         seen.add(m)
         if m not in memo:
-            memo[m] = module_file(m).read_bytes() if module_file(m).is_file() else b""
-        todo += sorted(imports(module_file(m))) if module_file(m).is_file() else []
-    for m in sorted(seen):
-        h.update(m.encode() + b"\0" + hashlib.sha256(memo[m]).digest())
+            path = module_file(m)
+            source = path.read_bytes() if path.is_file() else b""
+            memo[m] = ModuleInputs(hashlib.sha256(source).digest(), source_imports(source))
+        todo.extend(memo[m].imports)
+    return seen
+
+
+def runtime_root_violations(declaration: dict) -> list[str]:
+    """One message per module of the runtime root's import closure that is proof-only (its own
+    closure holds a theory-floor module), with the import chain from the root; a malformed
+    declaration is a message too. Library modules only (`lib_roots`)."""
+    root, floor = declaration.get("root"), declaration.get("theory_floor")
+    if not isinstance(root, str) or not isinstance(floor, list) or not floor \
+            or not all(isinstance(m, str) for m in floor):
+        return ["assurance/runtime-root.json: needs a `root` module and a non-empty `theory_floor` list"]
+    roots = lib_roots()
+    errors = [f"assurance/runtime-root.json: module {m} has no source file"
+              for m in [root, *floor] if not module_file(m).is_file()]
+    if errors:
+        return errors
+    # Breadth-first from the root: `parent` is the shortest import chain to each module. A module
+    # is proof-only when its closure holds a floor module, and its closure lies inside the
+    # root's, so the root reaches a proof-only module exactly when it reaches a floor module.
+    parent: dict[str, str | None] = {root: None}
+    queue = [root]
+    for m in queue:
+        for i in sorted(imports(module_file(m))):
+            if i.split(".")[0] in roots and module_file(i).is_file() and i not in parent:
+                parent[i] = m
+                queue.append(i)
+    errors = []
+    for m in sorted(floor):
+        if m in parent:
+            chain, n = [], m
+            while n is not None:
+                chain.append(n)
+                n = parent[n]
+            errors.append(f"proof-only module {m} is reachable from the runtime root: "
+                          + " <- ".join(chain))
+    return errors
+
+
+def runtime_root_check() -> int:
+    path = ROOT / "assurance" / "runtime-root.json"
+    errors = runtime_root_violations(json.loads(path.read_text(encoding="utf-8")))
+    for e in errors:
+        print(f"lean-deps: {e}", file=sys.stderr)
+    return 1 if errors else 0
+
+
+def input_key(f: str, toolchain: bytes, memo: dict[str, ModuleInputs]) -> str:
+    """Hash of everything that decides whether `lake env lean f` checks: the file, the sources of
+    the library modules it imports (transitively), the lakefile and the toolchain."""
+    h = hashlib.sha256(toolchain)
+    h.update((ROOT / f).read_bytes())
+    for m in sorted(library_closure(f, memo)):
+        h.update(m.encode() + b"\0" + memo[m].digest)
     return h.hexdigest()
+
+
+_NATIVE: dict[tuple, list[str]] = {}
+_NATIVE_LOCK = threading.Lock()
+
+
+def native_code(lake_imports) -> list[str]:
+    """The `lean` options that load the native code Lake loads into a build of a module whose
+    import closure has the Lake modules `lake_imports`: `lake setup-file` computes the shared
+    libraries of their precompiled imports (fsym's engine, docs/build-cache.md#precompiled-fsym)
+    in Lake's load order. With them a file runs the same native tactic code as its Lake build and
+    spends the heartbeats that build spends; interpreted, `fsym` spends more, and a budget the Lake
+    build meets can time out. The elaborated terms are the same."""
+    key = tuple(sorted(set(lake_imports)))
+    with _NATIVE_LOCK:  # parallel callers: one Lake run (which may build the libraries) at a time
+        if key in _NATIVE:
+            return _NATIVE[key]
+        header = {'imports': [{'module': m, 'importAll': False, 'isExported': True, 'isMeta': False}
+                              for m in key], 'isModule': False}
+        # With a header, Lake reads no source: the file names no module of the workspace.
+        result = subprocess.run(['lake', 'setup-file', 'universe-unit.lean', json.dumps(header)],
+                                cwd=ROOT, text=True, capture_output=True)
+        try:
+            setup = json.loads(result.stdout) if not result.returncode else None
+        except ValueError:
+            setup = None
+        if (not isinstance(setup, dict) or not isinstance(setup.get('dynlibs'), list)
+                or not isinstance(setup.get('plugins'), list)
+                or any(not isinstance(p, dict) or p.get('initFn?') or p.get('initFn')
+                       for p in setup['plugins'])):
+            raise RuntimeError(f'lake setup-file gave no supported module setup for {list(key)}:\n'
+                               f'{result.stdout[-2000:]}{result.stderr[-2000:]}')
+        _NATIVE[key] = ([f'--load-dynlib={(ROOT / path).absolute()}' for path in setup['dynlibs']]
+                        + [f'--plugin={(ROOT / p["path"]).absolute()}' for p in setup['plugins']])
+        return _NATIVE[key]
+
+
+def precompiled_modules() -> set[str]:
+    """The modules of the precompiled libraries (`precompiled_libs`)."""
+    return set().union(*precompiled_libs().values())
+
+
+def native_options(f: str, memo: dict[str, ModuleInputs], precompiled_mods: set[str]) -> list[str]:
+    """`native_code` for the file f: Lake loads a precompiled library into every elaboration whose
+    import closure has one of its modules (`precompiled_mods`), so the precompiled modules of the
+    file's library closure decide it (one Lake query per set). Without them `fsym` runs in Lean's
+    interpreter: the same proof terms, several times slower and with more heartbeats."""
+    mods = sorted(library_closure(f, memo) & precompiled_mods)
+    return native_code(mods) if mods else []
 
 
 def elaborate(jobs: int | None, mem_mib: int) -> int:
@@ -312,7 +477,7 @@ def elaborate(jobs: int | None, mem_mib: int) -> int:
     store = pathlib.Path(os.environ["AIR2LEAN_CAS_DIR"]).expanduser() / "lean-files" \
         if os.environ.get("AIR2LEAN_CAS_DIR") else ROOT / ".lake" / "lean-files"
     toolchain = (ROOT / "lean-toolchain").read_bytes() + (ROOT / "lakefile.toml").read_bytes()
-    memo: dict[str, bytes] = {}
+    memo: dict[str, ModuleInputs] = {}
     todo, keys, stats = [], {}, []
     for f in files:
         keys[f] = input_key(f, toolchain, memo) + ("-reject" if f in reject else "")
@@ -324,8 +489,12 @@ def elaborate(jobs: int | None, mem_mib: int) -> int:
         # $LEAN: the Lean of a --lean-processes guard (build-guard.py `lean_processes_env`), which
         # `lake env` would put behind the toolchain's own bin on PATH.
         lean = os.environ.get("LEAN") or "lean"
+        # Lake's native code for each file, asked before the parallel runs (one Lake at a time).
+        precompiled_mods = precompiled_modules()
+        native = {f: native_options(f, memo, precompiled_mods) for f in todo}
         with open(os.devnull, "wb") as null:
-            statuses = par.run([par.Job(names[f], ["lake", "env", lean, f], cwd=str(ROOT)) for f in todo],
+            statuses = par.run([par.Job(names[f], ["lake", "env", lean, *native[f], f], cwd=str(ROOT))
+                                for f in todo],
                                par.workers(jobs, mem_mib, len(todo)), out=null, err=null, log_dir=logs,
                                stats=stats)
         store.mkdir(parents=True, exist_ok=True)
@@ -342,7 +511,7 @@ def elaborate(jobs: int | None, mem_mib: int) -> int:
         shutil.rmtree(logs, ignore_errors=True)
     print(f"lean-deps: {len(files)} standalone Lean files, {len(todo)} elaborated, "
           f"{len(files) - len(todo)} unchanged since their last pass")
-    # The files that size this phase's guard (sampled peak RSS of each file's process group).
+    # The files that size this phase's guard (sampled peak RSS of each file's process group and its descendants).
     peaks = sorted(((s["peak_rss_kib"], s["elapsed_s"], f) for f, s in zip(todo, stats) if s), reverse=True)
     if peaks:
         print("lean-deps: largest peaks (MiB, wall s): "
@@ -353,6 +522,13 @@ def elaborate(jobs: int | None, mem_mib: int) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--importers"]:
+        try:
+            print("\n".join(importers(argv[1:])))
+        except ValueError as error:
+            print(f"lean-deps: {error}", file=sys.stderr)
+            return 2
+        return 0
     if argv == ["--all"]:
         print("\n".join(all_targets()))
         return 0
@@ -364,6 +540,11 @@ def main(argv: list[str]) -> int:
             print("usage: lean-deps.py --precompiled check|write", file=sys.stderr)
             return 2
         return precompiled(argv[1] == "write")
+    if argv[:1] == ["--runtime-root"]:
+        if argv[1:] != ["check"]:
+            print("usage: lean-deps.py --runtime-root check", file=sys.stderr)
+            return 2
+        return runtime_root_check()
     if argv == ["--prune-orphans"]:
         tracked = subprocess.run(["git", "ls-files", "-z", "--", "lakefile.toml", "*/lakefile.toml"],
                                  cwd=ROOT, check=True, capture_output=True, text=True).stdout
@@ -372,6 +553,18 @@ def main(argv: list[str]) -> int:
                 print(f"lean-deps: removing {path} (its module has no source)")
                 path.unlink(missing_ok=True)  # another prune of this tree may have removed it
         return 0
+    if argv[:1] == ["--lean"]:
+        files = [a for a in argv[1:] if a.endswith(".lean")]
+        if not files:
+            print("usage: lean-deps.py --lean [LEAN-OPTION...] FILE.lean [ARG...]", file=sys.stderr)
+            return 2
+        # `--run` evaluates the file's code: it stays in the interpreter, as in a plain `lake env lean`.
+        # The file is named relative to the caller's directory, not necessarily the repository's.
+        native = [] if "--run" in argv else \
+            native_options(str(pathlib.Path(files[0]).resolve()), {}, precompiled_modules())
+        lean = os.environ.get("LEAN") or "lean"
+        os.execvp("lake", ["lake", "env", lean, *native, *argv[1:]])
+        return 127  # not reached: execvp replaces this process or raises
     if argv[:1] == ["--elaborate"]:
         opts = dict(zip(argv[1::2], argv[2::2]))
         if set(opts) - {"--jobs", "--mem-mib"} or len(argv) % 2 == 0:

@@ -1,5 +1,6 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","f691006dcf2025e17ee29e11a99b37dcb2efc7ba919b4c9831341643cb7d5718"],["Air2Lean.InvGenMain","e0c27992f95da5dc9678176bdd17f095088ce82669b50d83aee9ca8665757297"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"7711b0ee8fcc49708d129acb4ed728358bf3724fc1ee197da8688eeaad634436"},"inputs":[["tests/roadmap/loop-tactics/nested/Nested/Gen.lean","897e4f877a7ea682858b8f501e6efdd5595f922c1c5a43aa9e10cb3e09baff66"]],"loops":[{"family":"counted","loop":"pairs.loop14","pruned":[{"fact":"s.j.toNat ≤ s0.j.toNat","residual":"cand2 p0 s0 v0 { i := s.i, j := x }","walk":1},{"fact":"v.toNat = v0.toNat + (s0.j.toNat - s.j.toNat)","residual":"cand6 p0 s0 v0 { i := s.i, j := x } x✝³","walk":1}]},{"loop":"pairs.loop5","none":"a nested loop"}],"module":"Nested.Gen","namespace":"Nested","output":"015603bf7669467f05566aab0528e9648e5de1bb6194f36960bf7b64ea37c78c","version":2}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","8fee0c4666be3dc24640582ba7a64eff8bc2b6986b8495ad5ec3111074c3bdff"],["Air2Lean.InvGenMain","b246a6aa46f79e95e6be0f5ed90a51cda9a8ab7077523e6fc9e2dfe71d8efbed"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"c177048ca26ba49820288a7e1546f3adc1b5a7e768ba63c47a6a537341b874cb"},"inputs":[["tests/roadmap/loop-tactics/nested/Nested/Gen.lean","2f524708c8b4d2b6112e5f6067929cc3a6ab6378bc797b71285a159ab474a7ad"]],"loops":[{"credits":{"count":"s.i.toNat - s.j.toNat"},"family":"counted","fingerprint":"4f3ed0036d4d10a5364c3eef016269edae2e7a18562dfa1d22e2b40460a4582f","function":"pairs","loop":"pairs.loop14","pruned":[{"fact":"s.j.toNat ≤ s0.j.toNat","residual":"cand2 p0 s0 v0 { i := s.i, j := i24 }","walk":1},{"fact":"v.toNat = v0.toNat + (s0.j.toNat - s.j.toNat)","residual":"cand6 p0 s0 v0 { i := s.i, j := i24 } i21","walk":1}]},{"credits":{"none":"the body runs an inner loop that takes steps: a body run takes more than the one step that the counted loop rule pays with one credit"},"family":"counted","fingerprint":"4f3ed0036d4d10a5364c3eef016269edae2e7a18562dfa1d22e2b40460a4582f","function":"pairs","loop":"pairs.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 v0 { i := i31, j := snd✝.j }","walk":1}]}],"module":"Nested.Gen","namespace":"Nested","output":"9e761a92e382fd69f900df79c8754dde55c913273a2fec8970250d03a51c7d27","version":3}
 import Nested.Gen
+import ZigLean.Sep.Full.TSum
 import ZigLean.Sep.Full.Ghost
 import ZigLean.Sep.Full.AutoAttr
 import ZigLean.Sep.Full.ListSeg
@@ -35,6 +36,45 @@ open Zig Zig.Full Zig.Full.FAssn
       r.2.i = s0.i ∧
       r.2.j.toNat = r.2.i.toNat⟫ ⋆
     (FAssn.ex fun v : BitVec 64 => ⟪v.toNat = v0.toNat + (r.2.i.toNat - s0.j.toNat)⟫ ⋆ up (pts p0 8 v)) ⋆
+    plain
+
+/-- The credit-mode invariant of `pairs.loop14` (a walk that counts its steps, `loop_exact`): `pairs.loop14.inv` without the plain mode, at the exact count `n` of the body runs left before the last one.
+`s0` holds the locals at loop entry. -/
+@[fsym_inv] def pairs.loop14.credits.inv (p0 : Zig.Ptr) (s0 : pairsLocals) (v0 : BitVec 64) (s : pairsLocals) (n : Nat) : FAssn :=
+  ⟪s.i = s0.i ∧
+      s0.j.toNat ≤ s.j.toNat ∧
+      s.j.toNat ≤ s.i.toNat ∧
+      v0.toNat + (s.i.toNat - s0.j.toNat) < 2 ^ 64 ∧
+      n = s.i.toNat - s.j.toNat⟫ ⋆
+    (FAssn.ex fun v : BitVec 64 => ⟪v.toNat = v0.toNat + (s.j.toNat - s0.j.toNat)⟫ ⋆ up (pts p0 8 v))
+
+/-- The exit post of `pairs.loop14.credits`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def pairs.loop14.credits.post (p0 : Zig.Ptr) (s0 : pairsLocals) (v0 : BitVec 64) (r : pairsExit × pairsLocals) : FAssn :=
+  ⟪r.1 = pairsExit.br13 ∧
+      r.2.i = s0.i ∧
+      r.2.j.toNat = r.2.i.toNat⟫ ⋆
+    (FAssn.ex fun v : BitVec 64 => ⟪v.toNat = v0.toNat + (r.2.i.toNat - s0.j.toNat)⟫ ⋆ up (pts p0 8 v))
+
+/-- The invariant of `pairs.loop5`, a counted loop: `i` goes up by 1 while `i < p1`.
+`s0` holds the locals at loop entry.
+`v0` is `*p0` there, which goes up by `(fun u => u) i` per iteration.
+`j` is not stated: the body sets it before it reads it. -/
+@[fsym_inv] def pairs.loop5.inv (p0 : Zig.Ptr) (p1 : BitVec 32) (s0 : pairsLocals) (v0 : BitVec 64) (s : pairsLocals) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      s.i.toNat ≤ p1.toNat ∧
+      v0.toNat + (tsum p1.toNat (fun u => u) - tsum s0.i.toNat (fun u => u)) < 2 ^ 64⟫ ⋆
+    (FAssn.ex fun v : BitVec 64 => ⟪v.toNat + (tsum p1.toNat (fun u => u) - tsum s.i.toNat (fun u => u)) = v0.toNat + (tsum p1.toNat (fun u => u) - tsum s0.i.toNat (fun u => u))⟫ ⋆ up (pts p0 8 v)) ⋆
+    plain
+
+/-- The measure of `pairs.loop5`: the iterations left. -/
+@[fsym_inv] def pairs.loop5.meas (p0 : Zig.Ptr) (p1 : BitVec 32) (s : pairsLocals) : Nat :=
+  p1.toNat - s.i.toNat
+
+/-- The exit post of `pairs.loop5`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def pairs.loop5.post (p0 : Zig.Ptr) (p1 : BitVec 32) (s0 : pairsLocals) (v0 : BitVec 64) (r : pairsExit × pairsLocals) : FAssn :=
+  ⟪r.1 = pairsExit.br4 ∧
+      r.2.i.toNat = p1.toNat⟫ ⋆
+    (FAssn.ex fun v : BitVec 64 => ⟪v.toNat = v0.toNat + (tsum p1.toNat (fun u => u) - tsum s0.i.toNat (fun u => u))⟫ ⋆ up (pts p0 8 v)) ⋆
     plain
 
 end Nested
