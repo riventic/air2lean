@@ -24,8 +24,10 @@ def UStructTag.toBits : UStructTag → BitVec 1
   | .s => (0 : BitVec 1)
   | .x => (1 : BitVec 1)
 
-def UStructTag.ofInt? (v : Int) : Option UStructTag :=
-  if v = 0 then Option.some .s else if v = 1 then Option.some .x else Option.none
+def UStructTag.tags : Zig.TagTree UStructTag :=
+  (.node (.node .nil 0 .s .nil) 1 .x .nil)
+
+def UStructTag.ofInt? (v : Int) : Option UStructTag := Zig.TagTree.find? UStructTag.tags v
 
 def UStructTag.isNamed (_ : UStructTag) : Bool := true
 
@@ -96,19 +98,19 @@ def UStruct.setTag_x : UStruct → UStruct
 
 def UStruct.set_x (v : BitVec 8) (_ : UStruct) : UStruct := .x v
 
-instance : Zig.Enc UStruct where
-  size := 6
-  align := 2
-  encode v := match v with
-    | .s x => Zig.Enc.fields 6 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .x x => Zig.Enc.fields 6 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_s _ _ => Zig.Enc.fields 6 [(4, Zig.Enc.encode v.tag)]
-    | .undef_x _ _ => Zig.Enc.fields 6 [(4, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : UStructTag ← Zig.Enc.decodeAt bs 4
-    match t with
-    | .s => pure (.s (← Zig.Enc.decodeAt bs 0))
-    | .x => pure (.x (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `UStruct`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def UStruct.encArms (d₀ : Zig.Enc (UStruct__struct_1)) (d₁ : Zig.Enc (BitVec 8)) : Zig.Enc.Arms UStruct UStructTag where
+  parts v := match v with
+    | .s x₀ => [(0, d₀.encode x₀)]
+    | .x x₀ => [(0, d₁.encode x₀)]
+    | .undef_s _ _ => []
+    | .undef_x _ _ => []
+  decode t bs := match t with
+    | .s => do pure (.s (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .x => do pure (.x (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc UStruct :=
+  Zig.Enc.tagged 6 2 4 (inferInstance : Zig.Enc UStructTag) UStruct.tag (UStruct.encArms (inferInstance : Zig.Enc (UStruct__struct_1)) (inferInstance : Zig.Enc (BitVec 8)))
 
 inductive UTag where
   | a
@@ -119,8 +121,10 @@ def UTag.toBits : UTag → BitVec 1
   | .a => (0 : BitVec 1)
   | .b => (1 : BitVec 1)
 
-def UTag.ofInt? (v : Int) : Option UTag :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+def UTag.tags : Zig.TagTree UTag :=
+  (.node (.node .nil 0 .a .nil) 1 .b .nil)
+
+def UTag.ofInt? (v : Int) : Option UTag := Zig.TagTree.find? UTag.tags v
 
 def UTag.isNamed (_ : UTag) : Bool := true
 
@@ -186,19 +190,19 @@ def U.setTag_b : U → U
 
 def U.set_b (v : BitVec 16) (_ : U) : U := .b v
 
-instance : Zig.Enc U where
-  size := 4
-  align := 2
-  encode v := match v with
-    | .a x => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .b x => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_a _ _ => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag)]
-    | .undef_b _ _ => Zig.Enc.fields 4 [(2, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : UTag ← Zig.Enc.decodeAt bs 2
-    match t with
-    | .a => pure (.a (← Zig.Enc.decodeAt bs 0))
-    | .b => pure (.b (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `U`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def U.encArms (d₀ : Zig.Enc (BitVec 8)) (d₁ : Zig.Enc (BitVec 16)) : Zig.Enc.Arms U UTag where
+  parts v := match v with
+    | .a x₀ => [(0, d₀.encode x₀)]
+    | .b x₀ => [(0, d₁.encode x₀)]
+    | .undef_a _ _ => []
+    | .undef_b _ _ => []
+  decode t bs := match t with
+    | .a => do pure (.a (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .b => do pure (.b (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc U :=
+  Zig.Enc.tagged 4 2 2 (inferInstance : Zig.Enc UTag) U.tag (U.encArms (inferInstance : Zig.Enc (BitVec 8)) (inferInstance : Zig.Enc (BitVec 16)))
 
 structure SWithUnion where
   u : U
@@ -672,7 +676,7 @@ inductive intToStructUnionsExit where
 
 def intToStructUnions (p0 : BitVec 96) : Zig.Result (BitVec 16) := do
   let e ← ((do
-    let i1 ← Zig.reprCast (Vector (UStruct) 2) (p0 : BitVec 96)
+    let i1 ← (letI : Zig.Enc (Vector (UStruct) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.tagged 6 2 4 (inferInstance : Zig.Enc UStructTag) UStruct.tag (UStruct.encArms (Zig.Enc.record 4 2 (fun (v : UStruct__struct_1) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : UStruct__struct_1)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.last 2 (inferInstance : Zig.Enc (BitVec 8))))) (inferInstance : Zig.Enc (BitVec 8)))); Zig.reprCast (Vector (UStruct) 2) (p0 : BitVec 96))
     let i2 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
     let i3 ← pure (UStruct.tag i2)
     match ← ((do
@@ -858,7 +862,7 @@ inductive intToWithUnionStructsExit where
 
 def intToWithUnionStructs (p0 : BitVec 96) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (Vector (SWithUnion) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.record 6 2 (fun (v : SWithUnion) => (v.u, v.e)) (fun t => ({ u := t.1, e := t.2 } : SWithUnion)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (U)) (Zig.Enc.Parts.last 4 (Zig.errorCodeEnc 16 errorTable (some (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain)))))); Zig.reprCast (Vector (SWithUnion) 2) (p0 : BitVec 96))
+    let i1 ← (letI : Zig.Enc (Vector (SWithUnion) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.record 6 2 (fun (v : SWithUnion) => (v.u, v.e)) (fun t => ({ u := t.1, e := t.2 } : SWithUnion)) (Zig.Enc.Parts.cons 0 (Zig.Enc.tagged 4 2 2 (inferInstance : Zig.Enc UTag) U.tag (U.encArms (inferInstance : Zig.Enc (BitVec 8)) (inferInstance : Zig.Enc (BitVec 16)))) (Zig.Enc.Parts.last 4 (Zig.errorCodeEnc 16 errorTable (some (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain)))))); Zig.reprCast (Vector (SWithUnion) 2) (p0 : BitVec 96))
     let i2 ← Zig.call (Zig.vindex i1 (1 : BitVec 64))
     let i3 ← pure ((i2).u)
     let i4 ← pure (U.tag i3)

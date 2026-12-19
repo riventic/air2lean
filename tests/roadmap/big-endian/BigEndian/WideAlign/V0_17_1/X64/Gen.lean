@@ -13,8 +13,10 @@ def TUTag.toBits : TUTag → BitVec 1
   | .a => (0 : BitVec 1)
   | .b => (1 : BitVec 1)
 
-def TUTag.ofInt? (v : Int) : Option TUTag :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+def TUTag.tags : Zig.TagTree TUTag :=
+  (.node (.node .nil 0 .a .nil) 1 .b .nil)
+
+def TUTag.ofInt? (v : Int) : Option TUTag := Zig.TagTree.find? TUTag.tags v
 
 def TUTag.isNamed (_ : TUTag) : Bool := true
 
@@ -80,19 +82,19 @@ def TU.setTag_b : TU → TU
 
 def TU.set_b (v : BitVec 8) (_ : TU) : TU := .b v
 
-instance : Zig.Enc TU where
-  size := 48
-  align := 16
-  encode v := match v with
-    | .a x => Zig.Enc.fields 48 [(32, Zig.Enc.encode v.tag), (0, (letI : Zig.Enc (BitVec 136) := Zig.intEncExt .little false 136; Zig.Enc.encode x))]
-    | .b x => Zig.Enc.fields 48 [(32, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_a _ _ => Zig.Enc.fields 48 [(32, Zig.Enc.encode v.tag)]
-    | .undef_b _ _ => Zig.Enc.fields 48 [(32, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : TUTag ← Zig.Enc.decodeAt bs 32
-    match t with
-    | .a => pure (.a (← (letI : Zig.Enc (BitVec 136) := Zig.intEncExt .little false 136; Zig.Enc.decodeAt bs 0)))
-    | .b => pure (.b (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `TU`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def TU.encArms (d₀ : Zig.Enc (BitVec 136)) (d₁ : Zig.Enc (BitVec 8)) : Zig.Enc.Arms TU TUTag where
+  parts v := match v with
+    | .a x₀ => [(0, d₀.encode x₀)]
+    | .b x₀ => [(0, d₁.encode x₀)]
+    | .undef_a _ _ => []
+    | .undef_b _ _ => []
+  decode t bs := match t with
+    | .a => do pure (.a (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .b => do pure (.b (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc TU :=
+  Zig.Enc.tagged 48 16 32 (inferInstance : Zig.Enc TUTag) TU.tag (TU.encArms (Zig.intEncExt .little false 136) (inferInstance : Zig.Enc (BitVec 8)))
 
 structure SV where
   a : BitVec 8
@@ -156,7 +158,11 @@ def En.toBits (e : En) : BitVec 128 := e.bits
 def En.ofInt? (v : Int) : Option En :=
   if 0 ≤ v ∧ v ≤ 340282366920938463463374607431768211455 then Option.some ⟨BitVec.ofInt 128 v⟩ else Option.none
 
-def En.isNamed (e : En) : Bool := e.bits == (1 : BitVec 128) || e.bits == (1267650600228229401496703205376 : BitVec 128)
+def En.tags : Zig.TagTree En :=
+  (.node (.node .nil 1 .a .nil) 1267650600228229401496703205376 .b .nil)
+
+def En.isNamed (e : En) : Bool :=
+  (Zig.TagTree.find? En.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed En 128 where
   toBits := En.toBits
@@ -170,8 +176,11 @@ instance : Zig.Enc En where
     let b : BitVec 128 ← Zig.Enc.decode bs
     pure ⟨b⟩
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure arrayAtLocals where
   deriving Inhabited

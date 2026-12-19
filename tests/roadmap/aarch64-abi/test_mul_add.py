@@ -32,7 +32,7 @@ MODES = ("ieee", "compiler-rt")
 LLVM, SELF_HOSTED = "stage2_llvm", "stage2_x86_64"
 # name -> (profile fields, the row's `f16` rule from Zig 0.17.1 without an `f16` instruction)
 TARGETS = {
-    "x86_64-linux": (dict(target_triple="x86_64-linux-gnu", abi="gnu", cpu="x86_64", features=["sse", "sse2"]),
+    "x86_64-linux": (dict(target_triple="x86_64-linux-gnu", abi="gnu", cpu="x86_64", features=[]),
                      "f64-routine"),
     "aarch64-linux": (float_atomics.PROFILES["aarch64-linux-gnu"], "f64-instruction"),
     "aarch64-macos": (float_atomics.PROFILES["aarch64-macos-none"], "f64-instruction"),
@@ -150,17 +150,16 @@ def cpu_cases():
     multiply-add instruction (`fma`, `fma4`; `avx512fp16` for `f16`) and a backend whose `f16`
     lowering is not recorded."""
     result = []
-    sse = TARGETS["x86_64-linux"][0]["features"]  # required (`Target.requiredFeatures`)
     for version in VERSIONS:
         for mode in MODES:
             for features in (["fma"], ["fma4"], ["avx512fp16", "fma"], ["avx512fp16"], ["avx2"]):
                 for bits in (16, 32, 64):
-                    result.append((bits, "x86_64-linux", version, mode, LLVM, sse + features))
+                    result.append((bits, "x86_64-linux", version, mode, LLVM, features))
             for bits in (16, 32, 64):
                 result.append((bits, "x86_64-linux", version, mode, "stage2_c", None))
             if version != "0.14.1":
                 for bits in (16, 32):
-                    result.append((bits, "x86_64-linux", version, mode, SELF_HOSTED, sse + ["fma"]))
+                    result.append((bits, "x86_64-linux", version, mode, SELF_HOSTED, ["fma"]))
     return result
 
 

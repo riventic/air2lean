@@ -38,6 +38,8 @@ Every schema-12 function has a mandatory `profile` object:
 | `error_set_bits` | `1`–`32` (the error integer that `--error-limit` selects); `0` and wider values are rejected. Every error-set layout must match it. Widths 1–32 are compared with native observations: [§Error-code width](#error-code-width---error-limit) |
 | `error_layout` | `"type-table"`; each exported type's ABI size/alignment remains checked against the model |
 | `error_tracing` | Boolean from the owning module |
+| `link_libc` | Boolean: the compilation links libc (`-lc`), which decides whether a libm call or soft-float routine binds to libc or compiler_rt. Additive: an export from an exporter before it omits the field (the parsed profile holds `none`), and every rule that needs the fact rejects such an export. Not part of the generated header |
+| `link_mode` | `static` or `dynamic` for the exported artifact. Like `link_libc`, this field participates in program consistency checks and exact model bindings. Both are required for transcendental calls. Dynamic linkage lacks runtime identity and is rejected for those calls. A static object's model key does not identify a subsequently linked library. |
 | `export_stage` | `"analyzed-air"`; a shipping-binary correspondence claim is rejected |
 
 Unknown profile fields are rejected. A schema-12 file with absent, null, malformed
@@ -57,7 +59,9 @@ explicit `--profile legacy-abi64-le`. Scripts that translate committed schema-11
 pass the flag; `scripts/project.py` passes it for a legacy manifest profile.
 
 Schema-12 profiles are admitted only for a qualified build mode and backend
-([build-modes.md](build-modes.md): `ReleaseSafe` with `stage2_llvm`). Other profiles need
+([build-modes.md](build-modes.md): `ReleaseSafe` with `stage2_llvm`; `ReleaseSafe` with
+`stage2_x86_64` at Zig 0.15.2, 0.16.0 and 0.17.1 on x86_64-linux-gnu at `-mcpu=baseline`,
+`BuildProfile.qualifiedBuilds`). Other profiles need
 `--allow-unqualified-build-mode`, which the generated header records as
 `"admission": "unqualified-build-mode"`. The opt-in admits only a backend that Zig names
 (`Target.zigBackends`); every backend-specific lowering is a selector of `Dialect` that matches
@@ -313,12 +317,7 @@ its own row: pointer width, byte order, `c_longdouble` (aarch64-linux `f128`, aa
 types carry with no profile field: `tests/roadmap/pointer-width/c_char.zig`), float rules (premise MTH-04, [floats.md](floats.md#targets)) and the widest atomic (128
 bits). Both fail closed outside the probes: a Zig version without an expected file is a profile
 error (`Target.aarch64Probed`), and so are, on aarch64-linux, an ABI other than `gnu`, and on
-both a CPU without `fp_armv8` (soft float; `Target.requiredFeatures`) or with a feature the
-feature sweep of its target and Zig version gives no evidence for (`Target.sweptFeatures`: every row `same`
-or `checked`; an unknown feature has none:
-[audit](architecture-audit/unprobed-cpu-feature-sets.md)), both `CPU_FEATURE_UNMODELLED`.
-An x86_64-linux CPU without `sse` and `sse2` is rejected the same way (x87 double rounding).
-An `f16` `@mulAdd`
+both a CPU without `fp_armv8` (soft float; `Target.requiredFeatures`). An `f16` `@mulAdd`
 follows the profile's `fullfp16` feature and Zig version (`Dialect.f16MulAdd`,
 [aarch64-abi.md](aarch64-abi.md#muladd-and-other-cpus)). The declared divergences are outside the
 translation: a noncanonical `f80` operand is `.unspecified` (`softF80Chk`), the pre-0.16.0 `@sqrt`
@@ -394,10 +393,11 @@ rejects a goal that carries ORD-06 over a big-endian translation
 The evidence below is about the byte order of the atomic model, not the hardware's memory
 ordering.
 
-Evidence: `tests/roadmap/big-endian` exports one source with the patched Zig 0.17.1 and 0.16.0
-for s390x-linux, mips64-linux and x86_64-linux (the AIR of one version differs only in the
-profile), keeps the translations, proves byte-level facts of the s390x and x86_64 ones of both
-versions, and compares the model of each with the native program of that version run on
+Evidence: `tests/roadmap/big-endian` exports one source with the patched Zig 0.17.1, 0.16.0,
+0.15.2 and 0.14.1 for s390x-linux, mips64-linux and x86_64-linux (the AIR of one version differs
+only in the profile), keeps the translations, proves byte-level facts of the s390x and x86_64 ones
+of every version (written for 0.17.1 and for 0.16.0, whose memory-reinterpreting `@bitCast` the
+older versions share), and compares the model of each with the native program of that version run on
 s390x-linux-musl (under qemu emulation), mips64-linux-muslabi64 (qemu) and x86_64-linux-musl. On
 0.17.1 the `@bitCast`s to and from bytes give the same bytes on both byte orders (logical bit
 order, [bitcast-semantics.md](bitcast-semantics.md)); memory views keep the target's order.
@@ -405,8 +405,7 @@ order, [bitcast-semantics.md](bitcast-semantics.md)); memory views keep the targ
 the same versions for the same targets, has kernel-evaluated facts on each translation
 (`BigEndian.PackedBits.<version>.Proofs`) and an endian-aware native test on each target;
 so has `vector_lanes.zig` (vectors of `u9`, `i9`, `u12`, `u4`, `u1`, `u24`, `bool` and `u16` lanes
-stored whole and accessed through lane pointers, `BigEndian.VectorLanes.<version>.Proofs`, whose
-test also passes with the stock 0.15.2 and 0.14.1 compilers); so has `agg_bytes.zig` (the
+stored whole and accessed through lane pointers, `BigEndian.VectorLanes.<version>.Proofs`); so has `agg_bytes.zig` (the
 bytes of a `?u32`, a `?u64`, a `union(enum)`, an auto-layout struct and an optional of it, read
 through a pointer cast, stored field by field and as whole values copied by value, and an
 optional, a union and the struct loaded whole from stored bytes: `BigEndian.AggBytes.<version>.Proofs`;
@@ -414,9 +413,7 @@ a payload's bytes take the profile's order at the exported offsets (each field o
 `{ a: u8, b: u32, c: u16 }` at its raw offset: `b` at 0, `c` at 4, `a` at 6), a flag byte is its
 own integer; a `u1` tag's byte is the tag from Zig 0.17, which stores it extended, and
 `.unspecified` in the model up to 0.16, whose padding bits are undefined (natively it reads the
-tag: an over-approximation), each stated in that version's `BigEndian.AggBytes.<version>.Expected`;
-its test also passes with the stock 0.15.2 and 0.14.1 compilers, `check.sh --native` runs it
-there); so has `wide_align.zig` (§Alignment caps), exported by all four versions.
+tag: an over-approximation), each stated in that version's `BigEndian.AggBytes.<version>.Expected`); so has `wide_align.zig` (§Alignment caps), exported by all four versions.
 An error union's bytes are rejected on every profile (its error code is symbolic storage:
 `reject.zig` `errorUnionByte`).
 

@@ -4,6 +4,8 @@
 # exits 0 only if every mutation was detected. Guards against a diff test that always passes.
 # Each mutation runs diff.sh over its own example only, so a mismatch elsewhere cannot count as
 # a detection.
+# For a focused local run, scripts/mutate.sh --only LABEL keeps the same controls
+# and detection criteria. CI shards always run their complete selection.
 #
 # (a) Zig-source mutation: `scale`'s checked `a * b` becomes wrapping `a *% b` in a temp copy of
 #     examples/basic/basic.zig, re-translated to Lean. The Zig side keeps checked semantics (it
@@ -232,6 +234,14 @@ if [ -n "${AIR2LEAN_MUTATION_SHARDS:-}" ] && [ "$(sed '/^$/d' "$shards_file" | w
   exit 1
 fi
 selected=""
+if [ "$#" -ne 0 ]; then
+  if [ "$#" -ne 2 ] || [ "$1" != --only ] || ! grep -Fxq -- "$2" <<< "$all_labels" ||
+      [[ "$2" == *$'\n'* ]] || [ -n "${AIR2LEAN_MUTATION_SHARD:-}${AIR2LEAN_MUTATION_SHARDS:-}" ]; then
+    echo "usage: scripts/mutate.sh [--only LABEL] (without shard settings)" >&2
+    exit 2
+  fi
+  selected=$2
+fi
 if [ -n "${AIR2LEAN_MUTATION_SHARD:-}" ]; then
   selected=$(sed '/^$/d' "$shards_file" | sed -n "${AIR2LEAN_MUTATION_SHARD}p")
   [ -n "$selected" ] || { echo "error: $shards_file has no line $AIR2LEAN_MUTATION_SHARD" >&2; exit 1; }
@@ -274,37 +284,48 @@ select_example() {
 }
 diff_baselines=
 diff_baseline_for() { select_example diff_baselines "$@"; }
-diff_baseline_for basic a b aj
+diff_baseline_for basic a b aj ar
 diff_baseline_for options c ap
 diff_baseline_for floatops d
 diff_baseline_for variants e
 diff_baseline_for pointers f am
 diff_baseline_for slices g r ak al
-diff_baseline_for lists h s
+diff_baseline_for lists h s at
 diff_baseline_for asm i
 diff_baseline_for vectors j q ai
 diff_baseline_for threads k l v
-diff_baseline_for layout m n o p t u an ao
+diff_baseline_for layout m n o p t u an ao au av aw
 diff_baseline_for iogroup ae
-if [ -n "$diff_baselines" ]; then
-  # Batch the examples so their shared libm archive and Lean executable build once.
-  echo "== unmutated differential baseline:$diff_baselines ==" >&2
-  AIR2LEAN_EXAMPLES="$diff_baselines" bash scripts/diff.sh || {
-    echo "error: unmutated differential baseline failed:$diff_baselines" >&2
-    exit 1
-  }
-fi
 
 # A translator mutation is compared with the committed translation: the unmutated translator
 # must reproduce it (check.sh --example writes a replacement only for a differing translation).
 translator_baselines=
 translator_baseline_for() { select_example translator_baselines "$@"; }
 translator_baseline_for vectors ai
-translator_baseline_for basic aj
+translator_baseline_for basic aj ar
+translator_baseline_for lists at
 translator_baseline_for slices ak al
 translator_baseline_for pointers am
-translator_baseline_for layout an ao
+translator_baseline_for layout an ao au av aw
 translator_baseline_for options ap
+# A focused translator run on a different Zig version must use that host's
+# committed models on both sides. Never overwrite the checkout's default Gen.lean.
+baseline_root=$repo_root
+goldens=()
+if [ "${1:-}" = --only ] && [ -n "$translator_baselines" ] &&
+    [ "$zig_version" != "$(air2lean_default_zig_version "$repo_root")" ]; then
+  baseline_root="$repo_root/.lake/check-tree/baseline-$zig_version"
+  goldens=(--host-goldens "$zig_version")
+  python3 scripts/check-tree.py create "$baseline_root" "${goldens[@]}"
+fi
+if [ -n "$diff_baselines" ]; then
+  # Batch the examples so their shared libm archive and Lean executable build once.
+  echo "== unmutated differential baseline:$diff_baselines ==" >&2
+  (cd "$baseline_root" && AIR2LEAN_EXAMPLES="$diff_baselines" bash scripts/diff.sh) || {
+    echo "error: unmutated differential baseline failed:$diff_baselines" >&2
+    exit 1
+  }
+fi
 zig_air_abs=$(cd -- "$(dirname -- "$zig_air")" && pwd)/$(basename -- "$zig_air")
 # check_example <dir> <ex> <reports> <result>: check.sh's steps 1-2 for <ex> in <dir> (the
 # checkout or the mutation tree), its translation in <reports>/<ex>.Gen.lean.
@@ -315,7 +336,7 @@ check_example() {
 for ex in $translator_baselines; do
   echo "== unmutated translation baseline: $ex ==" >&2
   baseline_reports=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-reports.XXXXXX")
-  check_example "$repo_root" "$ex" "$baseline_reports" "$baseline_reports/result" || {
+  check_example "$baseline_root" "$ex" "$baseline_reports" "$baseline_reports/result" || {
     echo "error: unmutated translation of $ex failed" >&2
     rm -rf "$baseline_reports"
     exit 1
@@ -490,7 +511,7 @@ tree_mutated() {
   mutate_tmp=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-mutate-src.XXXXXX")
   copy="$mutate_tmp/$(basename -- "$file")"
   mutated_copy "$label" "$file" "$3" "$4" "$copy"
-  python3 scripts/check-tree.py create "$mutation_tree" --replace "$file=$copy" >&2
+  python3 scripts/check-tree.py create "$mutation_tree" --replace "$file=$copy" ${goldens[@]+"${goldens[@]}"} >&2
   rm -rf "$mutate_tmp"
   mutate_tmp=""
 }
@@ -772,9 +793,9 @@ if ! want_mutation e; then
 elif ! has_example variants; then
   echo "mutation (e): skipped (AIR2LEAN_EXAMPLES excludes variants)"
 else
-  sed -i.bak 's/else if v = 2 then Option.some .green else Option.none/else if v = 2 then Option.some .green else if v = 3 then Option.some .red else Option.none/' "$variants_gen"
+  sed -i.bak 's/(\.node \.nil 2 \.green \.nil)/(.node .nil 2 .green (.node .nil 3 .red .nil))/' "$variants_gen"
   rm -f "$variants_gen.bak"
-  grep -q 'if v = 3 then Option.some .red' "$variants_gen" || {
+  grep -q '(.node .nil 3 .red .nil)' "$variants_gen" || {
     echo "error: mutation (e): sed did not change Light.ofInt?" >&2
     exit 1
   }
@@ -1335,7 +1356,7 @@ tree_mutation am pointers Air2Lean/Emit.lean \
 
 echo "== mutation (an): a tagged union's payload decoded at its tag's offset (translator) ==" >&2
 tree_mutation an layout Air2Lean/Emit.lean \
-  's#s!"Zig.Enc.decodeAt bs {po}"#s!"Zig.Enc.decodeAt bs {to}"#' 's!"Zig.Enc.decodeAt bs {to}"'
+  's#decodeAt _ {dictOf f} bs {po}#decodeAt _ {dictOf f} bs {to}#' 'decodeAt _ {dictOf f} bs {to}'
 
 echo "== mutation (ao): a packed struct decodes its fields at reversed offsets (translator) ==" >&2
 tree_mutation ao layout Air2Lean/Emit.lean \
@@ -1375,7 +1396,7 @@ tree_mutation as layout Air2Lean/Air/Dialect.lean \
 echo "== mutation (au): a tagged union's payload encoded at its tag's offset (translator) ==" >&2
 # layout's copyShape stores a whole Shape and reads it back.
 tree_mutation au layout Air2Lean/Emit.lean \
-  's#({po}, {withStorageEnc#({to}, {withStorageEnc#' '({to}, {withStorageEnc'
+  's#({po}, {dictOf f}[.]encode#({to}, {dictOf f}.encode#' '({to}, {dictOf f}.encode'
 
 echo "== mutation (av): a pointer to a tagged union's field points at the union (translator) ==" >&2
 # layout's bumpTagged writes through a pointer to Tagged's payload.

@@ -496,6 +496,21 @@ theorem cell_ge {p : Ptr} {v : BitVec 64} {n len : Nat} (_h : ¬ n < len) :
     EUpd (apts p v) (Cell p) :=
   EUpd.of_imp fun _ hr => ⟨v, hr⟩
 
+/-- The two-cell rule matches the post's outer `⋆`, but only the one-cell rule under
+a frame can reach the post. A head mismatch must leave the update available. -/
+example (p : Ptr) (v : BitVec 64) (R : FAssn) (hv : v.toNat < 10) :
+    FTotalTriple (apts p v ⋆ R) (pure ()) (fun _ => Cell p ⋆ R) := by
+  fsym [cell, cell_lt (n := 0) (len := 1)]
+
+set_option linter.unusedVariables false in
+/-- The deferred update still has to prove its side condition. -/
+example (p : Ptr) (v : BitVec 64) (R : FAssn) (hv : v.toNat = 12) : True := by
+  fail_if_success
+    have : FTotalTriple (apts p v ⋆ R) (pure ()) (fun _ => Cell p ⋆ R) := by
+      fsym [cell, cell_lt (n := 0) (len := 1)]
+      done
+  trivial
+
 /-- The state and the post have an undecided `if`; each case of the state's takes its update. -/
 theorem state_if (p q : Ptr) (v w : BitVec 64) (n len : Nat) :
     FTotalTriple (apts p v ⋆ (if n < len then apts q w else emp)) (pure ())

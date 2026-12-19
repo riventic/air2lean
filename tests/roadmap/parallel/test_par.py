@@ -31,6 +31,52 @@ def run_par(*args, env=None):
 
 
 class Output(unittest.TestCase):
+    def test_long_paths_are_distinct_without_log_files(self):
+        prefix = "/tmp/" + "x" * 130
+        items = [prefix + "/EnvA/", prefix + "/EnvB/"]
+        command = ("--", "printf", "%s\\n", "{}", ":::")
+        self.assertEqual(run_par(*command, *items), (0, "".join(s + "\n" for s in items), ""))
+        self.assertEqual(run_par(*command, items[0], items[0])[0], 2)
+        with tempfile.TemporaryDirectory() as logs:
+            # With log files, a name collision must still fail before either job runs.
+            self.assertEqual(run_par("--log-dir", logs, *command, *items)[0], 2)
+            self.assertEqual(list(Path(logs).iterdir()), [])
+
+    def test_unit_schedule_changes_only_start_order(self):
+        spec = importlib.util.spec_from_file_location('units', ROOT / 'scripts/unit-tests.py')
+        units = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(units)
+        paths = ['short', 'long', 'new', 'tie']
+        with tempfile.TemporaryDirectory() as tmp:
+            schedule = Path(tmp) / 'times'
+            self.assertEqual(units.start_order(paths, schedule), [0, 1, 2, 3])
+            schedule.write_text('broken')
+            self.assertEqual(units.start_order(paths, schedule), [0, 1, 2, 3])
+            schedule.write_text('{"extra":99,"long":4,"short":1,"tie":1,"new":true}')
+            order = units.start_order(paths, schedule)
+            self.assertEqual(order, [2, 1, 0, 3])
+            stats = []
+            jobs = [par.Job(p, ['sh', '-c', f'exit {i}']) for i, p in enumerate(paths)]
+            with mock.patch.object(par, '_Sampler', side_effect=AssertionError), io.BytesIO() as sink:
+                status = par.run(jobs, 2, sink, sink, order=order, stats=stats, wall_only=True)
+            self.assertEqual(status, [0, 1, 2, 3])
+            self.assertEqual([s['status'] for s in stats], status)
+            units.save_times(paths, stats, schedule)
+            self.assertEqual(units.start_order(paths, schedule), [1, 2, 3, 0])
+
+    def test_adaptive_dispatch_recovers_after_a_busy_start(self):
+        progress = io.StringIO()
+        samples = iter([0])
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(par, 'SAMPLE_SECONDS', 0.01), \
+                mock.patch.object(par, 'idle_cores', side_effect=lambda: next(samples, 10)), \
+                mock.patch.object(par, 'build_ceiling', return_value=18):
+            jobs = self.recording_jobs(tmp, [1, 1, 1], together=[0, 1])
+            statuses = par.run(jobs, 2, progress=progress, adaptive=True)
+        self.assertEqual(statuses, [0, 0, 0])
+        self.assertIn('0/3 done, 0 failed | start 1', progress.getvalue())
+        self.assertNotIn('0/3 done, 0 failed | start 2', progress.getvalue())
+
     def test_progress_follows_dispatch_while_output_stays_ordered(self):
         jobs = [par.Job('last', ['echo', 'last']), par.Job('missing', ['/nonexistent/tool']),
                 par.Job('first', ['bash', '-c', 'echo first; exit 7'])]
@@ -175,11 +221,26 @@ class Output(unittest.TestCase):
 
     def test_stats_count_a_child_in_a_session_of_its_own(self):
         # A build-guard sub-admission runs its workload in a new session: its memory is the job's.
-        hold = (f'import os, subprocess, sys; subprocess.run([sys.executable, "-c", "import os; x = os.urandom(1 << 20) * 64; '
-                f'import time; time.sleep(3 * {par.SAMPLE_SECONDS})"], start_new_session=True, check=True)')
-        stats = []
-        with open(os.devnull, 'wb') as null:
-            self.assertEqual(par.run([par.Job('a', [sys.executable, '-c', hold])], 1, null, null, stats=stats), [0])
+        # Release the child after a real sample, regardless of how long ps
+        # takes. A missing sample still fails, with a bounded child lifetime.
+        with tempfile.TemporaryDirectory() as tmp:
+            sampled = Path(tmp) / 'sampled'
+            child = ('import os, time\nx = os.urandom(1 << 20) * 64\n'
+                     'end = time.monotonic() + 30\n'
+                     f'while not os.path.exists({str(sampled)!r}) and time.monotonic() < end: time.sleep(0.05)')
+            hold = (f'import subprocess, sys; subprocess.run([sys.executable, "-c", {child!r}], '
+                    'start_new_session=True, check=True)')
+            measure = par.group_usage
+
+            def observe(text, groups):
+                rss, kinds = measure(text, groups)
+                if any(size > 64 << 10 for size in rss.values()):
+                    sampled.touch()
+                return rss, kinds
+
+            stats = []
+            with open(os.devnull, 'wb') as null, mock.patch.object(par, 'group_usage', observe):
+                self.assertEqual(par.run([par.Job('a', [sys.executable, '-c', hold])], 1, null, null, stats=stats), [0])
         self.assertGreater(stats[0]['peak_rss_kib'], 64 << 10)
 
     def test_group_usage(self):
@@ -197,6 +258,49 @@ class Output(unittest.TestCase):
 
 
 class Workers(unittest.TestCase):
+    def test_full_build_resamples_between_graphs_unless_pinned(self):
+        # Exercise the inner driver without running Lean or touching build outputs.
+        driver = r'''
+        python3() {
+          if [[ $2 = scripts/par.py ]]; then
+            read -r count
+            echo "$count"
+          elif [[ $2 = scripts/cas.py ]]; then
+            while [[ $1 != --lean-threads ]]; do shift || return 1; done
+            echo "guard $2 $4"
+          fi
+        }
+        lean() { echo /unused; }
+        export -f python3 lean
+        export AIR2LEAN_FULL_BUILD_INNER=elastic
+        bash scripts/full-build.sh --no-fixtures --logs "$@"
+        '''
+        for args, expected, canon in [([], ['1', '12', '4', '9'], '4'),
+                                      (['--lean-threads', '3'], ['3'] * 4, '3'),
+                                      (['--rss-mib', '768'], ['1', '12', '4', '9'], '1')]:
+            with tempfile.TemporaryDirectory() as logs:
+                output = subprocess.check_output(
+                    ['bash', '-c', driver, 'test', logs, *args], cwd=ROOT,
+                    input='1\n12\n4\n9\n', text=True)
+            guards = [line.split()[1:] for line in output.splitlines() if line.startswith('guard ')]
+            self.assertEqual([threads for threads, _ in guards], expected)
+            self.assertEqual([jobs for _, jobs in guards], ['1', '1', expected[2], canon])
+
+    @mock.patch.object(par.sys, 'platform', 'darwin')
+    @mock.patch.object(par, 'cpu_count', return_value=18)
+    @mock.patch.object(par.subprocess, 'check_output')
+    def test_build_workers(self, sample, cores):
+        for output, expected in [('0.0', 18), ('200.0\n99.9', 15), ('1900', 1),
+                                 ('invalid', 8), ('', 8)]:
+            sample.return_value = output
+            self.assertEqual(par.build_workers(), expected)
+        sample.return_value = '1800'
+        self.assertEqual(par.build_workers(4), 4)
+        sample.return_value = '1500'
+        self.assertEqual(par.build_workers(4), 7)
+        sample.side_effect = subprocess.TimeoutExpired('ps', 3)
+        self.assertEqual(par.build_workers(), 8)
+
     def test_bounds(self):
         with mock.patch.dict(os.environ, {'AIR2LEAN_JOBS': '6', 'AIR2LEAN_MEM_MIB': '4000'}):
             self.assertEqual(par.workers(), 6)

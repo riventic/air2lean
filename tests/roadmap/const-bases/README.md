@@ -79,8 +79,10 @@ ReleaseSafe; `-fno-llvm -fno-lld`). `exports.json` declares it and the LLVM expo
 * Every returned constant pointer has the same global (`const_bases.table`), offset
   (24, 15, 15, slice 15, 20) and `payload_base` marker in all four versions. The generated
   definitions of `resElemPtr`, `maybeElemPtr`, `maybeBytePtr`, `maybeSlice` and `resCodePtr`
-  are identical to the retained `Gen.lean`, and the profile is identical but for the version
-  and target triple. The four fresh translations are equal after the profile header line.
+  are identical to the retained `Gen.lean`. Each fresh export explicitly records static
+  linkage without libc. The older hand-written profile omits these fields. All other fields
+  agree except for the version and target triple. The four fresh translations are equal
+  after the profile header line.
 * Recorded differences: Sema's ReleaseSafe `projectRes`/`projectMaybe` include the
   `catch unreachable` error check and the `.?` null check that the hand-written fixtures
   omit. Sema also folds `readResElem` to `22`, so the hand-written fixture keeps the load

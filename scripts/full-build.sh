@@ -39,7 +39,7 @@
 # module's measured peak (scripts/lean-peaks.py: a guess for a changed or new module) and stopped
 # and run again at 11000 MiB if it outgrows that. So does each fixture-check
 # unit (its measured peak, scripts/fixture-checks.py). Lake runs up to --lean-threads Lean
-# processes at once (default min(8, cores)), each on one Lean thread; the slots they hold, not the
+# processes at once (default par.py --build-workers), each on one Lean thread; the slots they hold, not the
 # thread count, bound the memory, and other workloads are admitted beside them. A budget without
 # room for the base beside one 11000 MiB process gets one plain admission of 11000 MiB and one
 # Lean thread instead. The guards wait up to AIR2LEAN_LOCK_WAIT seconds (default 3600) for the
@@ -51,7 +51,7 @@ targets() {  # one derivation from lakefile.toml, shared with the per-check buil
   python3 -B scripts/lean-deps.py --all
 }
 
-threads= rss=4096 logs= fixtures=1
+threads='' rss=4096 logs='' fixtures=1
 while [ $# -gt 0 ]; do
   case $1 in
     --targets) targets; exit 0 ;;
@@ -80,14 +80,18 @@ if [ -z "${AIR2LEAN_FULL_BUILD_INNER:-}" ]; then
   # cannot be provided fails its units in the run, naming it, as before.
   [ "$fixtures" = 0 ] || python3 -B scripts/fixture-checks.py --prepare
   read -r mode rss < <(python3 -B scripts/build-guard.py --elastic-plan "$rss")
-  cores=$(python3 -c 'import os; print(os.cpu_count() or 1)')
-  [ -n "$threads" ] || { [ "$mode" = elastic ] && threads=$((cores < 8 ? cores : 8)) || threads=1; }
-  inner=(--lean-threads "$threads" --rss-mib "$rss" --logs "$logs")
+  inner=(--rss-mib "$rss" --logs "$logs")
+  if [ -n "$threads" ] || [ "$mode" = plain ]; then
+    threads=${threads:-1}
+    inner+=(--lean-threads "$threads")
+  else
+    threads=$(python3 -B scripts/par.py --build-ceiling)
+  fi
   [ "$fixtures" = 1 ] || inner+=(--no-fixtures)
   elastic=()
   if [ "$mode" = elastic ]; then
     elastic=(--elastic)
-    echo "full-build: up to $threads Lean processes, each charged its measured need; elastic base $rss MiB (logs: $logs)"
+    echo "full-build: elastic base $rss MiB, each Lean process charged its measured need (logs: $logs)"
   else
     echo "full-build: no room for an elastic build; one admission of $rss MiB, $threads Lean thread(s) (logs: $logs)"
   fi
@@ -100,6 +104,16 @@ if [ -z "${AIR2LEAN_FULL_BUILD_INNER:-}" ]; then
   exit "$status"
 fi
 lean=()
+fixture_threads=()
+requested_threads=$threads
+if [ -n "$threads" ]; then
+  fixture_threads=(--build-lean-threads "$threads")
+fi
+# A busy host at admission may have spare cores by the next Lake invocation.
+size_phase() {
+  threads=${requested_threads:-$(python3 -B scripts/par.py --build-workers)}
+  if [ "$1" != canon ]; then echo "full-build: $1 up to $threads Lean processes"; fi
+}
 if [ "$AIR2LEAN_FULL_BUILD_INNER" = elastic ]; then
   lean=(--lean-processes "$(lean --print-prefix)")  # the toolchain's lean, run through the guard
   # Each Lean process's guard report (module, charge, wait, time, exact peak), beside the phase logs.
@@ -139,19 +153,28 @@ python3 -B scripts/lean-deps.py --prune-orphans
 root=()
 # The mandatory canon phase below includes structural case coverage (ledger #case-family-enrollment).
 while IFS= read -r target; do root+=("$target"); done < <(targets)
+size_phase root
 guarded root "$PWD" ${lean[@]+"${lean[@]}"} -- lake build "${root[@]}"
+size_phase diff
 guarded diff "$PWD/tests/diff" ${lean[@]+"${lean[@]}"} -- lake build Outcome ScheduleSearch Concurrent
 # Lean files that only a `lake env lean` elaborates (strength logs, fixtures, tutorials): the
 # libraries' modules cannot import them. Up to $threads at once; in an elastic build each `lean`
 # is its own sub-admission (the guard's --rss-mib holds only the `lake env` processes). Results
 # are remembered per input (lean-deps.py), so an unchanged file costs nothing.
+size_phase files
 jobs=$threads guarded files "$PWD" ${lean[@]+"${lean[@]}"} -- \
   python3 -B scripts/lean-deps.py --elaborate --mem-mib 256
 # Retain per-case native binding evidence and the one generic kernel audit beside the logs.
 canon_artifacts=$(mktemp -d "$logs/canon.XXXXXX")
-# Its per-case bindings run on AIR2LEAN_JOBS threads (scripts/canon_certification.py), light on
-# memory (about 2 GB): within the build's base, and its kernel audit sees the toolchain's sysroot.
-jobs=2 guarded canon "$PWD" --lean-threads 1 -- \
+# The native translations share the base admission. Allow a GiB per worker
+# (two workers measured below 2 GiB). The subsequent kernel replay applies
+# its own larger per-worker charge in assumptions.py.
+size_phase canon
+canon_jobs=$((rss / 1024))
+if ((canon_jobs < 1)); then canon_jobs=1; fi
+if ((canon_jobs > threads)); then canon_jobs=$threads; fi
+echo "full-build: canon up to $canon_jobs concurrent translations"
+jobs=$canon_jobs guarded canon "$PWD" --lean-threads 1 -- \
   python3 -I -B scripts/gen-integrity.py certify --work-dir "$canon_artifacts/work"
 # The proof-fixture checks CI runs, in their own guard (scripts/fixture-checks.sh). It builds the
 # proof-fixture package (tests/roadmap/lakefile.toml), every library, first, once: the checks run
@@ -161,7 +184,7 @@ if [ "$fixtures" = 1 ]; then
   # sub-admissions, each unit charged its measured peak (scripts/fixture-checks.py `schedule`).
   # The package is built by up to $threads Lean processes at once, like the phases above; a
   # unit's own Lake keeps one.
-  scripts/fixture-checks.sh --logs "$logs/fixtures" --rss-mib "$rss" --jobs 8 --lean-threads 1 \
-    --build-lean-threads "$threads" \
+  scripts/fixture-checks.sh --logs "$logs/fixtures" --rss-mib "$rss" --lean-threads 1 \
+    ${fixture_threads[@]+"${fixture_threads[@]}"} \
     || { echo 'full-build: fixtures failed' >&2; exit 1; }
 fi

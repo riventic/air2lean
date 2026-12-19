@@ -34,7 +34,11 @@ assert sys.argv[1] == "create"
 dest = Path(sys.argv[2])
 shutil.rmtree(dest, ignore_errors=True)
 shutil.copytree(".", dest, ignore=shutil.ignore_patterns(".lake"))
-for spec in sys.argv[4::2]:
+for flag, spec in zip(sys.argv[3::2], sys.argv[4::2]):
+    if flag == "--host-goldens":
+        (dest / "selected-host").write_text(spec)
+        continue
+    assert flag == "--replace"
     path, source = spec.split("=", 1)
     shutil.copy2(source, dest / path)
 '''
@@ -60,7 +64,7 @@ FIXTURE_CHECKS = re.findall(r"' check (tests/\S+)\s+'([^']*)'", SCRIPT.replace("
 
 
 class MutationHarnessTests(unittest.TestCase):
-    def run_fixture(self, shard, mode="detected"):
+    def run_fixture(self, shard, mode="detected", args=()):
         with tempfile.TemporaryDirectory(prefix="weak-cas-mutation-mock-") as temporary:
             work = Path(temporary) / "repo"
             work.mkdir()
@@ -112,6 +116,9 @@ exit 0
 ''')
             (work / "scripts/diff.sh").write_text('''#!/usr/bin/env bash
 set -euo pipefail
+if [ "$MOCK_MODE" = host ]; then
+  [ "$(cat selected-host)" = "$AIR2LEAN_ZIG_VERSION" ] || exit 2
+fi
 if ! grep -qx baseline "$MOCK_EVENTS" 2>/dev/null; then  # the first run is the unmutated baseline
   echo baseline >> "$MOCK_EVENTS"
   echo 'TOTAL: mismatch=0'
@@ -133,11 +140,32 @@ esac
                        AIR2LEAN_MUTATION_SHARDS="5", MOCK_MODE=mode, MOCK_EVENTS=str(events),
                        MOCK_BASELINE=str(baseline), TMPDIR=temporary)
             env.pop("AIR2LEAN_EXAMPLES", None)
-            result = subprocess.run(["bash", "scripts/mutate.sh"], cwd=work, env=env,
+            if mode == "host":
+                env["AIR2LEAN_ZIG_VERSION"] = "0.15.2"
+                env["AIR2LEAN_EXAMPLES"] = "layout"
+            if shard is None:
+                del env["AIR2LEAN_MUTATION_SHARD"], env["AIR2LEAN_MUTATION_SHARDS"]
+            result = subprocess.run(["bash", "scripts/mutate.sh", *args], cwd=work, env=env,
                                     capture_output=True, text=True, timeout=10)
             for relative, source in originals.items():
                 self.assertEqual((work / relative).read_bytes(), source, relative)
-            return result, events.read_text().splitlines()
+            return result, events.read_text().splitlines() if events.exists() else []
+
+    def test_only_retains_baseline_and_cannot_narrow_a_shard(self):
+        result, events = self.run_fixture(None, args=("--only", "au"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([e for e in events if not e.startswith("full-import:")], ["baseline", "differential"])
+        self.assertEqual(re.findall(r"^mutation \(([a-z]+)\): detected", result.stdout, re.M), ["au"])
+        for shard, label in [(None, "zzz"), (None, "a\nb"), (1, "au")]:
+            result, events = self.run_fixture(shard, args=("--only", label))
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(events)
+
+    def test_other_version_uses_host_goldens_for_control_and_mutation(self):
+        result, events = self.run_fixture(None, "host", ("--only", "aw"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([e for e in events if not e.startswith("full-import:")], ["baseline", "differential"])
+        self.assertIn("mutation (aw): detected", result.stdout)
 
     def test_all_five_shards_keep_baselines_and_proof_builds_full(self):
         for shard in range(1, 6):

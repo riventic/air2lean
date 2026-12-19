@@ -132,6 +132,7 @@ theorem WP.call_fowned {x : ConcM Tgt α} {Pa : FAssn} (hx : CTriple Pa x Qa)
   rw [hc] at hh'
   have hx' := hx n m _ _ hh' hp ⟨by rw [hc, ho.csize]; exact htl, ho.conc.1, ho.conc.2.1⟩
     (hc ▸ ho.owns t htl)
+  unfold WP
   exact Run.safe hcost hres hinv hloc hpost (x n m) hi htl ho hR hRO (by rw [em]; exact hx')
 
 end Call

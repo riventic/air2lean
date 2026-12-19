@@ -242,9 +242,6 @@ namespace StackCode
 
 attribute [instance] StackCode.inhp StackCode.encAV
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Handoff/IoCode.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (K : StackCode Tgt)
 
 /-! ## A pusher -/

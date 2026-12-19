@@ -24,9 +24,7 @@ open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
 
 namespace Threadsync
 
--- Unification must not unfold `WP` into the generated program.
-attribute [local irreducible] Proto.WP
-
+-- BEGIN case instances
 /-- `Thread.ResetEvent`'s code in this program's translation (`ThreadEventCode`,
 `ZigLean/Sep/Full/ThreadEvent.lean`): its names and the equations of its functions. -/
 def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
@@ -84,22 +82,9 @@ def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
     simp only [Thread_ResetEvent_wait, ThreadEventCode.waitOf, bind_assoc, pure_bind,
       Norm.ite_bind] <;> rfl, by rfl, by rfl⟩
 
-when_defined Thread_Futex_LinuxImpl_wake
-
-/-- **`Thread.ResetEvent` is an event** (`EventImpl`) in this program; Linux: the setter's wake
-is the library's (`LinuxWakeCode.swWake_wp` at the program's `Futex.linuxWake`). -/
+/-- The setter uses the OS-specific wake proof of the translated futex code. -/
 def resetEvent [Zig.Os.HasEnv] : EventImpl Tgt :=
-  eventCode.impl fun hE hcost => Futex.linuxWake.swWake_wp hE hcost
+  eventCode.impl fun hE hcost => Futex.wakeCode.swWake_wp hE hcost
 
-end_when
-
-when_defined Thread_Futex_DarwinImpl_wake
-
-/-- **`Thread.ResetEvent` is an event** (`EventImpl`) in this program; macOS: the setter's wake
-is the library's (`DarwinWakeCode.swWake_wp` at the program's `Futex.darwinWake`). -/
-def resetEvent [Zig.Os.HasEnv] : EventImpl Tgt :=
-  eventCode.impl fun hE hcost => Futex.darwinWake.swWake_wp hE hcost
-
-end_when
-
+-- END case instances
 end Threadsync

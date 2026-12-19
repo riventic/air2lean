@@ -201,9 +201,6 @@ namespace ThreadWaitGroupCode
 
 attribute [instance] ThreadWaitGroupCode.encT
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (K : ThreadWaitGroupCode Tgt)
 
 /-- The `Tally`'s layout of the instance: its mutex's contended value. -/

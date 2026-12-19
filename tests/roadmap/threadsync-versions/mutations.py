@@ -12,7 +12,7 @@ declarations `broken`. A mutant that still builds, or fails elsewhere, aborts th
 is a finding. Only a rejected mutant reports its kill. `--self-test` checks every anchor.
 
 - `wake-wrong-op`: `Thread.Futex.LinuxImpl.wake` passes `FUTEX_WAIT | FUTEX_PRIVATE` (128), not
-  `FUTEX_WAKE | FUTEX_PRIVATE` (129): the instance `Futex.linuxWake` (`LinuxWakeCode.impl_eq`,
+  `FUTEX_WAKE | FUTEX_PRIVATE` (129): the instance `Futex.wakeCode` (`LinuxWakeCode.impl_eq`,
   whose normal form fixes the op) has no proof.
 - `wake-wrong-clamp`: its `math.cast(i32, c) orelse maxInt(i32)` falls back to `maxInt(i32) - 1`:
   for `c > maxInt(i32)` the count is not `LinuxWakeCode.count c`.
@@ -52,11 +52,11 @@ MUTANTS = {
     "wake-wrong-op": ("Thread_Futex_LinuxImpl_wake",
                       r"^ *let i\d+ ← Zig\.callC \(Zig\.Os\.Linux\.futex_3arg i\d+ \(129 : BitVec 32\) v\d+\)\n",
                       lambda line: line.replace("(129 : BitVec 32)", "(128 : BitVec 32)"),
-                      "Proofs.Threadsync.Futex", [], ["linuxWake"]),
+                      "Proofs.Threadsync.Futex", [], ["wakeCode"]),
     "wake-wrong-clamp": ("Thread_Futex_LinuxImpl_wake",
                          r"^ *pure \(\.br\d+ \(2147483647 : BitVec 32\)\)\)\) .*\n",
                          lambda line: line.replace("(2147483647 : BitVec 32)", "(2147483646 : BitVec 32)"),
-                         "Proofs.Threadsync.Futex", [], ["linuxWake"]),
+                         "Proofs.Threadsync.Futex", [], ["wakeCode"]),
     "unlock-drops-wake": ("Thread_Mutex_FutexImpl_unlock",
                           r"^ *let _i\d+ ← Zig\.callC \(Thread_Futex_wake i\d+ \(1 : BitVec 32\)\)\n",
                           lambda line: "",

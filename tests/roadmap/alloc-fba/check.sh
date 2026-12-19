@@ -85,9 +85,9 @@ python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}
 # Instances are named by their key, which covers their comptime arguments: 0.14.1's
 # `alignedAlloc` instance has another name, which its check tree's proof modules take
 # (scripts/fixtures.py version-names: matched only where each translation has one instance).
-# The start-memory example (AllocFba/Start.lean) names 0.16.0's and 0.17.1's six globals; 0.15.2
-# and 0.14.1 have a seventh (the empty constant their `mem.sliceAsBytes` returns), so their trees
-# build and audit every other module. 0.14.1's wrappers compute the vtable call's alignment at run
+# The start-memory example (AllocFba/Start.lean) names the six globals the client uses and frames
+# the program's others (`Gen.globals0`: 0.15.2's and 0.14.1's seventh, the empty constant their
+# `mem.sliceAsBytes` returns). 0.14.1's wrappers compute the vtable call's alignment at run
 # time (`{ bits := 0#6 }`), which `fsym` compares with the rules' `mem_Alignment.«1»` by value.
 proofs=()
 for f in "$here"/AllocFba/*.lean; do
@@ -103,15 +103,11 @@ for v in 0.16.0 0.15.2 0.14.1; do
     if [ -e "$f" ]; then replace+=(--replace "$here/AllocFba/$(basename "$f")=$f"); fi
   done
   python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
-  case $v in
-    0.16.0)
-      (cd "$tree" && python3 -B scripts/fixtures.py build "${modules[@]}" AllocFba.Eval AllocFba.Start &&
-        python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
-          --declaration AllocFba.Client.client_start) ;;
-    0.15.2|0.14.1)
-      (cd "$tree" && python3 -B scripts/fixtures.py build "${modules[@]}" AllocFba.Eval &&
-        python3 -B scripts/fixtures.py audit "${modules[@]}" "${named[@]}") ;;
-  esac
+  # These roots import all the audited modules. Literal targets let the shared
+  # build select AllocFba without building unrelated fixture libraries.
+  (cd "$tree" && python3 -B scripts/fixtures.py build AllocFba.CreationDomain AllocFba.Eval AllocFba.Start &&
+    python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
+      --declaration AllocFba.Client.client_start)
 done
 bash "$here/mutant.sh"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then

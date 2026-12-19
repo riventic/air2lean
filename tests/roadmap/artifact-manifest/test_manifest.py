@@ -60,8 +60,6 @@ class ManifestTests(unittest.TestCase):
             'scripts/normalize-air.py': '# normalizer\n', 'scripts/check.sh': '# check\n',
             'scripts/translate.sh': '# translate\n',
             'Air2Lean.lean': 'import Air2Lean.Emit\n', 'Air2Lean/Emit.lean': '-- emitter\n',
-            # normalize-generated.py reads the admitted CPU features from the translator's module.
-            'Air2Lean/Air/CpuFeatures.lean': (ROOT / 'Air2Lean/Air/CpuFeatures.lean').read_text(),
             'examples/demo/demo.zig': 'export fn add(a: u32, b: u32) u32 { return a +% b; }\n',
             'tests/golden/0.16.0/demo/air/demo.add.json': air('demo.add'),
             'tests/golden/0.16.0/demo/air/demo.sub.json': air('demo.sub'),

@@ -15,33 +15,24 @@ ROOT = Path(__file__).resolve().parents[3]
 NORM = runpy.run_path(str(ROOT / 'scripts/normalize-generated.py'))
 
 
-def target_rows():
+def lean_rows():
+    """{arch: set of feature tuples} from the `Target.qualified` rows of Dialect.lean."""
     text = (ROOT / 'Air2Lean/Air/Dialect.lean').read_text()
     start = text.index('def Target.qualified')
     body = text[start:text.index('\n\n', start)]
+    rows = {}
     # Each row is `{ arch := "...", ... }`; no row contains a nested brace.
     for row in re.findall(r'\{[^{}]*\}', body):
         arch = re.search(r'arch := "([^"]+)"', row)
         if arch is None:
             continue
-        yield arch.group(1), row
-
-
-def lean_rows():
-    """{arch: set of feature tuples} from the `Target.qualified` rows of Dialect.lean."""
-    rows = {}
-    for arch, row in target_rows():
         feats = re.search(r'requiredFeatures := \[([^\]]*)\]', row)
         features = tuple(re.findall(r'"([^"]+)"', feats.group(1))) if feats else ()
-        rows.setdefault(arch, set()).add(features)
+        rows.setdefault(arch.group(1), set()).add(features)
     return rows
 
 
 class RequiredFeatures(unittest.TestCase):
-    def test_feature_sweep_matches_each_target(self):
-        for arch, row in target_rows():
-            self.assertEqual(arch in NORM['SWEPT_ARCHES'], 'featureSweep := true' in row, row)
-
     def test_rows_found(self):
         rows = lean_rows()
         self.assertIn('x86_64', rows)

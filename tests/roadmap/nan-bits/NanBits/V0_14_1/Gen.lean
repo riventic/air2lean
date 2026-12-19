@@ -44,8 +44,10 @@ def FUTag.toBits : FUTag → BitVec 1
   | .f => (0 : BitVec 1)
   | .i => (1 : BitVec 1)
 
-def FUTag.ofInt? (v : Int) : Option FUTag :=
-  if v = 0 then Option.some .f else if v = 1 then Option.some .i else Option.none
+def FUTag.tags : Zig.TagTree FUTag :=
+  (.node (.node .nil 0 .f .nil) 1 .i .nil)
+
+def FUTag.ofInt? (v : Int) : Option FUTag := Zig.TagTree.find? FUTag.tags v
 
 def FUTag.isNamed (_ : FUTag) : Bool := true
 
@@ -54,14 +56,17 @@ instance : Zig.Packed FUTag 1 where
   ofBits b := (FUTag.ofInt? (Zig.val false b)).getD default
   valid b := (FUTag.ofInt? (Zig.val false b)).isSome
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: nan_bits.gnan
   ((Zig.Enc.encode (2141192193 : BitVec 32)), 4, .global),
   -- 1: nan_bits.g32
   (Zig.Enc.encode ((Zig.Float.ofBits (0 : BitVec 32) : Zig.F32) : Zig.F32), 4, .global),
   -- 2: nan_bits.g64
   (Zig.Enc.encode ((Zig.Float.ofBits (0 : BitVec 64) : Zig.F64) : Zig.F64), 8, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure arrayCastLocals where
   deriving Inhabited

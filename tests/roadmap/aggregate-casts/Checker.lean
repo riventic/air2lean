@@ -118,8 +118,8 @@ def main : IO Unit := do
     "[2]u24 → u64 is accepted"
   -- Zig 0.14.1 and 0.15.2: an optional array item is decoded with the cast's flag rule
   -- (`Zig.Enc.optionRepr`), and so is one in a field of an `auto` struct item (also as an item
-  -- of an array field: `Zig.Enc.record`); one in a tagged union item's payload is decoded by the
-  -- union's own encoding, and is rejected.
+  -- of an array field: `Zig.Enc.record`) and one in a tagged union item's payload
+  -- (`Zig.Enc.tagged`, the union's arms at the cast's payload dictionaries).
   for v in ["0.14.1", "0.15.2"] do
     require (accepts v 26 29 && accepts v 29 26) s!"{v}: [1]?u8 ↔ u16: {result v 26 29}"
     for a in [28, 31] do
@@ -127,7 +127,7 @@ def main : IO Unit := do
         require (accepts v s d)
           s!"{v}: an optional in a field of an auto struct item, cast {s} → {d}: {result v s d}"
     for (s, d) in [(33, 0), (0, 33)] do
-      require (rejects v s d "an optional in a tagged union's payload")
+      require (accepts v s d)
         s!"{v}: an optional in a tagged union item's payload, cast {s} → {d}: {result v s d}"
   require (rejects "0.16.0" 26 29 "involving an optional") "0.16.0: [1]?u8 → u16 is accepted"
   -- A sentinel-terminated array is one more item (`lenIncludingSentinel`): `[4:0]u8` has 40 bits

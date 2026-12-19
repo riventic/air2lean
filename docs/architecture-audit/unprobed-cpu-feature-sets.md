@@ -1,11 +1,10 @@
 # Unprobed CPU feature sets are translated without a record
 
 Audit of 2026-12-17 on `coord/batch-1217ae` `6a6757288`. Class: SOUNDNESS (fail closed). The
-translator admits a profile whose CPU feature set no native probe has observed. Status: the
-features with a known effect are closed by rejection (§Closed); the class stays open. The full
-fix (a feature-set table as data; any other set is rejected) is pending the maintainer's
-decision on which CPU the committed goldens are about
-([export-host-cpu.md](export-host-cpu.md), draft PR #1120).
+translator admits a profile whose CPU feature set no native probe has observed. Status: open. The
+single-feature sweeps below are diagnostic evidence only. They neither qualify complete
+profiles nor change translator admission. PR #1141 records the decision to qualify the
+resolved feature set for each target and Zig version.
 
 ## Finding
 
@@ -45,7 +44,7 @@ seven CPUs only. A translation for any other CPU uses them all the same.
    adds `v8_5a`…`v8_7a`, `mte`, `sme`/`sme2`, `cssc`, `hbc`, `bti` and others, and drops `zcz`,
    `aggressive_fma` and others. These exports are translated and differentially tested, but no
    `lower` row and no `cpu` row is about `apple_m5`. The x86_64-linux goldens are the same case
-   at `znver4` ([export-host-cpu.md](export-host-cpu.md)).
+   at `znver4` (PR #1120).
 3. **Tests that expect it.** `tests/roadmap/aarch64-abi/test_outline_atomics.py` translates at
    `neoverse_v1` (unprobed) and requires every operation but the 16-byte `seq_cst` load to be
    accepted there.
@@ -76,7 +75,7 @@ the rows, in files that carry each CPU's `lse2`.
 
 - **Pass.** `cortex_a76`, `neoverse_n2`, `neoverse_v2`, `apple_m4` and `apple_m5` meet the ARMv8
   mapping at every operation. The only exception is the 16-byte `seq_cst` load with `lse2`, which
-  is already declared and rejected. So the atomics lowering of today's `apple_m5` goldens holds.
+  is already declared and rejected. That run concerns only the tested CPU configuration.
 - **Fail.** Every CPU with `lse128` or `rcpc3` fails the check with unknown instructions:
   - `lse128` (`generic+lse+lse128`, `generic+outline_atomics+lse2+lse128`,
     `generic+lse+lse2+rcpc3+lse128`, `apple_m1+rcpc3+lse128`): `swpp`/`swppa`/`swppl`/`swppal`
@@ -129,23 +128,13 @@ Other x86_64 features checked against the rules:
 - `f16c` converts `f16` with `vcvtph2ps`/`vcvtps2ph`: exact or correctly rounded, as the routines
   (by the manuals, not a record; NaN payloads not compared).
 
-## Closed: the features with a known effect
+## Single-feature sweeps
 
-- **aarch64.** A feature is admitted only on evidence. `tests/roadmap/aarch64-abi/feature_sweep.py`
-  switches each of Zig's aarch64 features on or off at the probed CPUs (`generic`, `apple_m1`,
-  and the target's outline-atomics CPU), compiles `lowering.zig` and records whether the `lower` rows are
-  the same, differ and pass `Lowering.lean`, or differ and fail it
-  (`tests/roadmap/aarch64-abi/features/<target>/<version>.txt`, every recorded version). At a Zig
-  version the translator admits exactly the features whose every row in that version's record
-  is `same` or `checked` (`Target.sweptFeatures`, `Air2Lean/Air/CpuFeatures.lean`, generated
-  from the records by `feature_sweep.py emit`; `scripts/normalize-generated.py` reads the same
-  module). Every other feature is rejected with `CPU_FEATURE_UNMODELLED`, naming it: one with an
-  `unchecked` or `no-compile` row, and one the record does not name, as a feature a later Zig
-  adds (it needs that version's record first). A hand-written reject list would admit such a
-  feature silently; the first one missed six of the eight `unchecked` features below.
-  `test_cpu_features.py --self-test` fails when the module is not the records'.
-- **x86_64.** The row requires `sse` and `sse2` (`Target.requiredFeatures`). A profile without
-  them is rejected with `CPU_FEATURE_UNMODELLED`, as an aarch64 profile without `fp_armv8` now is.
+`tests/roadmap/aarch64-abi/feature_sweep.py` toggles each AArch64 feature at three CPUs
+per target. It compares the assembly for `lowering.zig` with that of the base CPU.
+`same` records identical instructions, `checked` a change accepted by `Lowering.lean`,
+`unchecked` a refused change and `no-compile` an incomplete assembly probe. Identical
+instructions alone cannot establish that two CPUs give the same guarantees.
 
 The Zig 0.17.1 Linux sweep (`feature_sweep.py record`, every feature switched at `generic`,
 `apple_m1` and `generic+outline_atomics`) finds `unchecked` rows for eight features:
@@ -163,20 +152,10 @@ Every other feature lowers as at its base (`same`), is checked (`checked`; the a
 versions up to `v9_5a`, `lse`, `lse2`, `rcpc`, `rcpc_immo`, `outline_atomics`,
 `harden_sls_retbr`), or does not compile (`no-compile`).
 
-`test_cpu_features.py --self-test` requires a sweep record for each supported Zig version
-and checks every golden CPU and baseline against its version's model. Without a record,
-the translator and normalizer reject that target and version. The table keys each
-record by architecture, OS and ABI after stripping version suffixes from the triple.
-Linux and macOS never share records. The third CPU is `generic+outline_atomics`
-on Linux and `apple_m1+outline_atomics` on macOS, matching each target's ABI probes.
-
-Run `feature_sweep.py record --target TRIPLE --zig STOCK_ZIG --jobs N` under the build
-guard for each missing target and compiler pair. Each pair publishes its file atomically
-after all checks, so interrupted runs can restart at the missing pair. Run
-`feature_sweep.py emit` after the writers finish, then `test_cpu_features.py --self-test`.
-
-Mutant `cpu-feature-admission-dropped` (`tests/roadmap/aarch64-abi/outline_mutants.py`)
-drops the rejection. The CLI test requires a diagnostic for every unadmitted feature.
+`test_cpu_features.py --self-test` validates the records for both targets and all four
+versions and reproduces the failure below on distinct golden profiles. To repeat a
+sweep, run `feature_sweep.py record --target TRIPLE --zig STOCK_ZIG --jobs N` under
+the build guard. Each target and compiler pair publishes its file atomically.
 
 ### Darwin outline helpers block the macOS baseline
 
@@ -207,8 +186,8 @@ The link reports undefined symbols including `___aarch64_cas4_acq` on 0.17.1 and
 0.16.0 and `___aarch64_cas8_relax` on 0.15.2 and 0.14.1.
 The table's `no-compile` includes the inability to obtain
 the complete helper assembly. No existing contract covers those unavailable bodies.
-The all-rows admission rule therefore excludes both `lse` and `outline_atomics` on this
-target, even though `lse` alone passes on the two ordinary CPUs. This blocks the
+The rejected proposal to require every row to pass would exclude both `lse` and `outline_atomics` on this
+target, even though `lse` alone passes on the two ordinary CPUs. This would block the
 `apple_m1` baseline on all four versions and the macOS golden profiles on 0.17.1
 (`apple_m5`), 0.16.0 and 0.15.2 (`apple_m1`). The missing evidence must remain visible
 when deciding whether to qualify feature combinations separately.
@@ -219,10 +198,11 @@ The four baseline and six distinct golden profile checks each reject `lse`. The 
 M5 feature sets differ from the probed M1 baseline. A shared CPU name or a subset of
 recorded flags cannot establish an exact profile match.
 
-What stays open is the class: a feature whose effect lies outside `lowering.zig` (floats,
-layouts) at a CPU no probe ran. The full fix below closes it.
+## Required follow-up
 
-## Fix (pending the export-CPU decision)
+Reject x86_64 profiles lacking SSE or SSE2 to exclude the x87 result above. For complete
+qualification, include effects outside `lowering.zig`, including floats and layouts.
+The two M5 configurations require separate evidence.
 
 One mechanism for every target:
 
@@ -232,5 +212,5 @@ One mechanism for every target:
   row's set. Every rule that depends on the CPU is checked against each row of the table.
 - **Rejection.** Any other set is rejected with a diagnostic that names the nearest probed row.
 
-The goldens must then be exported at a probed CPU (`-mcpu=baseline`, as #1120 recommends), or
+The goldens must then be exported at a probed CPU (`-mcpu=baseline`, as #1120 selects for Linux), or
 the export CPU must be probed and added as a row.

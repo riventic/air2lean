@@ -14,9 +14,9 @@
 
 The `translated` mode is the base of the allocator proofs that derive every allocator,
 user-written ones included, from the operating system's page mapping instead of from a
-hand-written model per allocator. It requires Zig 0.16.0 or 0.17.1 for the OS boundary (the
-versions whose `posix.zig` is reviewed; any other version is rejected with "posix.mmap qualified
-Zig 0.16.0, 0.17.1; no reviewed std source for Zig …").
+hand-written model per allocator. The [OS boundary](os-mmap.md) is qualified for Zig 0.14.1,
+0.15.2, 0.16.0 and 0.17.1. Each version requires a reviewed `posix.zig` source and its
+corresponding call signature.
 
 ## The trusted OS boundary
 
@@ -63,11 +63,6 @@ original rejection.
 - **An `undefined` single/many-item pointer operand** (`std.heap.page_allocator` is
   `.{ .ptr = undefined, .vtable = … }`) is `Zig.undefPtr`: a pointer without a block at an
   arbitrary address from the same oracle. Other `undefined` operands stay rejected.
-- **Opaque pointer casts** (`*anyopaque`, and `*H` of a declared `opaque {}`:
-  [opaque pointers](../tests/roadmap/opaque-pointers/README.md)). Erasing a pointer to an
-  opaque one is admitted, and so is a cast between two opaque pointees; recovering `*T` from an
-  opaque pointer (an allocator's `ctx`) requires `T` to be provably free of error storage, as
-  for a pointer recovered from an integer.
 - **`unordered` atomic loads** of integers, packed structs and pointers (`ZigLean/Conc/AtomicWord.lean`): the
   load reads any message not older than the newest one that happened before it. It neither
   uses nor updates the thread's own read view, so it admits every outcome of a `monotonic`
@@ -82,6 +77,15 @@ Two general fixes reached by the allocator code apply in both modes and change n
 translation: a function type counts as error-free storage (a vtable of function pointers is a
 plain global alias), and a field pointer into a tuple-typed local uses the `Prod` projections
 (`snd`, `fst`).
+
+Opaque pointer casts (`*anyopaque`, and `*H` of a declared `opaque {}`:
+[opaque pointers](../tests/roadmap/opaque-pointers/README.md)) are admitted in both modes and for
+every pointee: erasing `*T` to an opaque pointer, a cast between two opaque pointees, and
+recovering `*T` from one (an allocator's `ctx`, `Io.userdata`). The pointer keeps its block and
+offset, and a read through the recovered pointer of bytes another type wrote is `.unspecified`
+(`ZigLean/Mem/ForeignBytes.lean`,
+[audit](architecture-audit/2026-12-17-error-storage-cast-rules.md)). A pointer recovered from an
+integer still requires an error-free pointee.
 
 ## Exporter requirement
 

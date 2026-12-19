@@ -3,6 +3,7 @@
 
     python3 -B scripts/lean-deps.py [--build] FILE_OR_DIR...
     python3 -B scripts/lean-deps.py --all
+    python3 -B scripts/lean-deps.py --importers MODULE...
     python3 -B scripts/lean-deps.py --files
     python3 -B scripts/lean-deps.py --elaborate [--jobs N] [--mem-mib M]
     python3 -B scripts/lean-deps.py --precompiled check|write
@@ -66,6 +67,7 @@ import sys
 import tempfile
 import threading
 import tomllib
+from typing import NamedTuple
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REGISTRY = ROOT / "assurance" / "lean-files.json"
@@ -83,8 +85,12 @@ def lean_files(args: list[str]) -> list[pathlib.Path]:
 
 
 def imports(path: pathlib.Path) -> set[str]:
+    return source_imports(path.read_bytes())
+
+
+def source_imports(source: bytes) -> set[str]:
     mods = set()
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in source.decode("utf-8", errors="replace").splitlines():
         if m := IMPORT.match(line):
             mods.update(m.group(1).split())
     return mods
@@ -184,13 +190,52 @@ def library_files() -> list[str]:
     return [t.replace(".", "/") + ".lean" for t in all_targets() if "." in t]
 
 
-def fixture_files() -> list[str]:
-    """The modules of the proof-fixture package (tests/roadmap/lakefile.toml): their checks build
-    them with Lake (scripts/fixtures.py), so they are not standalone files."""
+def fixture_tools():
     spec = importlib.util.spec_from_file_location("air2lean_fixtures", pathlib.Path(__file__).with_name("fixtures.py"))
     fixtures = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fixtures)
-    return fixtures.files(ROOT)
+    return fixtures
+
+
+def fixture_files() -> list[str]:
+    """The modules of the proof-fixture package, built with Lake by their checks."""
+    return fixture_tools().files(ROOT)
+
+
+def importers(modules: list[str]) -> list[str]:
+    """Plan a focused build from literal imports in root and proof-fixture sources.
+
+    Lake still resolves the forward dependencies. Standalone checks, executable
+    linking and dependencies declared through Lake's needs are outside this plan.
+    """
+    lake = tomllib.loads((ROOT / "lakefile.toml").read_text(encoding="utf-8"))
+    lib_roots(strict_sources=True)  # Reject non-default source directories before scanning.
+    names = {r for lib in lake.get("lean_lib", []) for r in lib.get("roots", [lib["name"]])}
+    names.update(exe["root"] for exe in lake.get("lean_exe", []) if "root" in exe)
+    for lib in lake.get("lean_lib", []):
+        if "roots" not in lib:
+            names.update(".".join(p.relative_to(ROOT).with_suffix("").parts)
+                         for p in (ROOT / lib["name"]).rglob("*.lean"))
+    sources = {m: module_file(m) for m in names if module_file(m).is_file()}
+    for file, src in fixture_tools().source_roots(ROOT).items():
+        name = ".".join(pathlib.Path(file).relative_to(src).with_suffix("").parts)
+        if sources.setdefault(name, ROOT / file) != ROOT / file:
+            raise ValueError(f"ambiguous module: {name}")
+    if not modules:
+        raise ValueError("--importers needs at least one module")
+    if missing := set(modules) - sources.keys():
+        raise ValueError("unknown root or proof-fixture modules: " + ", ".join(sorted(missing)))
+    reverse: dict[str, set[str]] = {}
+    for name, path in sources.items():
+        for dep in imports(path):
+            reverse.setdefault(dep, set()).add(name)
+    seen, todo = set(modules), list(modules)
+    while todo:
+        for name in reverse.get(todo.pop(), ()):
+            if name not in seen:
+                seen.add(name)
+                todo.append(name)
+    return sorted(seen)
 
 
 def classify() -> tuple[list[str], list[str]]:
@@ -297,8 +342,14 @@ def precompiled(write: bool) -> int:
     return 1 if wrong else 0
 
 
-def library_closure(f: str, memo: dict[str, bytes]) -> set[str]:
-    """The library modules the file f imports, transitively (their sources read into memo)."""
+class ModuleInputs(NamedTuple):
+    digest: bytes
+    imports: set[str]
+
+
+def library_closure(f: str, memo: dict[str, ModuleInputs]) -> set[str]:
+    """Scan each library source once per batch. Standalone and overlay files can change
+    between calls, so always read their direct imports afresh."""
     roots = lib_roots()
     seen, todo = set(), sorted(imports(ROOT / f))
     while todo:
@@ -307,8 +358,10 @@ def library_closure(f: str, memo: dict[str, bytes]) -> set[str]:
             continue
         seen.add(m)
         if m not in memo:
-            memo[m] = module_file(m).read_bytes() if module_file(m).is_file() else b""
-        todo += sorted(imports(module_file(m))) if module_file(m).is_file() else []
+            path = module_file(m)
+            source = path.read_bytes() if path.is_file() else b""
+            memo[m] = ModuleInputs(hashlib.sha256(source).digest(), source_imports(source))
+        todo.extend(memo[m].imports)
     return seen
 
 
@@ -355,13 +408,13 @@ def runtime_root_check() -> int:
     return 1 if errors else 0
 
 
-def input_key(f: str, toolchain: bytes, memo: dict[str, bytes]) -> str:
+def input_key(f: str, toolchain: bytes, memo: dict[str, ModuleInputs]) -> str:
     """Hash of everything that decides whether `lake env lean f` checks: the file, the sources of
     the library modules it imports (transitively), the lakefile and the toolchain."""
     h = hashlib.sha256(toolchain)
     h.update((ROOT / f).read_bytes())
     for m in sorted(library_closure(f, memo)):
-        h.update(m.encode() + b"\0" + hashlib.sha256(memo[m]).digest())
+        h.update(m.encode() + b"\0" + memo[m].digest)
     return h.hexdigest()
 
 
@@ -405,7 +458,7 @@ def precompiled_modules() -> set[str]:
     return set().union(*precompiled_libs().values())
 
 
-def native_options(f: str, memo: dict[str, bytes], precompiled_mods: set[str]) -> list[str]:
+def native_options(f: str, memo: dict[str, ModuleInputs], precompiled_mods: set[str]) -> list[str]:
     """`native_code` for the file f: Lake loads a precompiled library into every elaboration whose
     import closure has one of its modules (`precompiled_mods`), so the precompiled modules of the
     file's library closure decide it (one Lake query per set). Without them `fsym` runs in Lean's
@@ -424,7 +477,7 @@ def elaborate(jobs: int | None, mem_mib: int) -> int:
     store = pathlib.Path(os.environ["AIR2LEAN_CAS_DIR"]).expanduser() / "lean-files" \
         if os.environ.get("AIR2LEAN_CAS_DIR") else ROOT / ".lake" / "lean-files"
     toolchain = (ROOT / "lean-toolchain").read_bytes() + (ROOT / "lakefile.toml").read_bytes()
-    memo: dict[str, bytes] = {}
+    memo: dict[str, ModuleInputs] = {}
     todo, keys, stats = [], {}, []
     for f in files:
         keys[f] = input_key(f, toolchain, memo) + ("-reject" if f in reject else "")
@@ -469,6 +522,13 @@ def elaborate(jobs: int | None, mem_mib: int) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--importers"]:
+        try:
+            print("\n".join(importers(argv[1:])))
+        except ValueError as error:
+            print(f"lean-deps: {error}", file=sys.stderr)
+            return 2
+        return 0
     if argv == ["--all"]:
         print("\n".join(all_targets()))
         return 0

@@ -8,8 +8,8 @@ that never reach an I/O primitive are unaffected. Those data types are in
 `ZigLean/Env/Host.lean`, which the runtime imports and which carries no environment premise;
 the contract (`ZigLean/Env.lean`, ENV-01) and the bound primitives stay opt-in imports, so a
 theorem depends on ENV-01 only when it uses them. The translator emits no built-in call to it.
-Translated std I/O reaches it only through three bound Linux primitives
-([Bound primitives](#bound-primitives)); everything above them is translated from AIR.
+Translated std I/O reaches it through five [bound Linux primitives](#bound-primitives).
+Everything above them is translated from AIR.
 
 Environment-dependent behavior is parameterized. `Zig.Env.Ops σ` gives every result as a
 function of an arbitrary state `σ`. The state may contain an oracle stream, so the model
@@ -91,8 +91,9 @@ with cleanup, and a fault on a closed handle.
 ## Bound primitives
 
 The trusted base of translated std I/O is the raw Linux syscall wrappers that Zig's std calls on
-`x86_64-linux` without libc (`std.posix.system` is `std.os.linux`). Each is one `syscall`
-instruction, which the translator rejects (asm `memory` clobber, M21). A project binds them
+`x86_64-linux` and `aarch64-linux` without libc (`std.posix.system` is `std.os.linux`).
+The translator rejects the `syscall` or `svc #0` instruction (asm `memory` clobber, M21).
+A project binds these wrappers
 through the external model registry ([external-models.md](external-models.md), E01) to the models
 in `ZigLean/Env/Linux.lean`. `tests/roadmap/env-boundaries/fill_registry.py` fills a
 `--model-registry-template` with these entries and nothing else; every binding is
@@ -103,6 +104,8 @@ in `ZigLean/Env/Linux.lean`. `tests/roadmap/env-boundaries/fill_registry.py` fil
 | `os.linux.write` | `Zig.Env.Linux.write` | `writeContract` / `writeEvidence` | reads `[1]` | `illegal`, `unspecified` | ENV-03 |
 | `os.linux.read` | `Zig.Env.Linux.read` | `readContract` / `readEvidence` | writes `[1]` | `illegal` | ENV-03 |
 | `os.linux.close` | `Zig.Env.Linux.close` | `closeContract` / `closeEvidence` | none | `illegal` | ENV-03 |
+| `os.linux.writev` | `Zig.Env.Linux.writev` | `writevContract` / `writevEvidence` | none | `illegal`, `unspecified` | ENV-03 |
+| `os.linux.readv` | `Zig.Env.Linux.readv` | `readvContract` / `readvEvidence` | none | `illegal`, `unspecified` | ENV-03 |
 
 Each model returns the Linux raw convention: a `usize` byte count, or `-errno` for a modelled
 error (`wouldBlock` EAGAIN 11, `brokenPipe` EPIPE 32, `noSpaceLeft` ENOSPC 28, `accessDenied`
@@ -114,26 +117,45 @@ for at most `count` bytes and stores them through the checked memory model. `clo
 log. A descriptor that is negative or not open is `.illegal`. This is stricter than the
 kernel, which returns `EBADF` or acts on a reused descriptor.
 
+`writev` and `readv` first load their `count` iovecs (`{ base, len }`, 16 bytes each) through
+the checked memory model; more than 1024 (`IOV_MAX`, the kernel's `EINVAL`) or a length that is
+negative as an `isize` is `.illegal`. The loader charges each length against a remaining
+budget of `2^63 - 1` bytes before accessing any payload. A larger sum is conservatively
+rejected even when the kernel could complete a shorter transfer. Individual lengths alone
+cannot protect the raw signed result because several vectors can refer to the same memory.
+`writev` reads the bytes of the iovecs in order and offers
+their concatenation to `Ops.write` as one request. `readv` asks `Ops.read` once for at most the
+sum of the lengths and stores the received bytes across the iovecs in order. As above, no bytes
+at all return 0 without a request. For nonempty requests the models reject more bytes
+than requested and reject a zero-length successful write before converting the count
+to a machine word. ENV-01 already excludes those host responses.
+Their evidence is assembled from step contracts of the parts
+(`External.Contract.ofStep`: the loads only read, the stores change only bytes). They declare no
+footprint: the bytes they access are named by the iovecs in memory, not by an argument, so a
+concurrent program cannot call them (EXT-04). The positional `preadv`/`pwritev` are not bound.
+
 These are the only std names bound here, and they are OS primitives. No std function above
 them has a model. The registry matches them by their AIR name. A project registry may bind
 std code (module identity `std`, B1) only from the OS-primitive allowlist
 (`osPrimitiveBindings`, [external-models](external-models.md)), and that allowlist contains
-these three. On libc targets (macOS), `posix.system` is `std.c`, whose `write`/`read`/`close`
+these five. The syscall numbers lie below these functions, so the bindings and the models are
+the same on `x86_64-linux` and `aarch64-linux`. On libc targets (macOS), `posix.system` is `std.c`, whose `write`/`read`/`close`
 are `extern "c"` functions. The registry binds those as `extern:` symbols
 ([external-models](external-models.md#extern-functions)), but this fixture has no such
 binding, so no libc target is covered here.
 
 ## Translated std I/O
 
-`tests/roadmap/env-boundaries/` holds two sources and their committed AIR closures
-(`air/0.15.2`, `air/0.16.0`, `air/0.17.1`), declared in `exports.json` and pinned by `exports.lock.json`
+`tests/roadmap/env-boundaries/` holds the std sources and their committed AIR closures,
+declared in `exports.json` and pinned by `exports.lock.json`
 ([coverage.md](coverage.md#fixture-exports)). Each export keeps the call closure of its roots,
-cut (`stop`) at the three bound primitives, so the `syscallN` wrappers below them are not
+cut (`stop`) at the bound primitives, so the `syscallN` wrappers below them are not
 kept, and at the panic handlers, which the translator normalizes.
 `scripts/fixture-exports.py verify env-boundaries` re-exports the AIR with the patched
 compilers and compares it with the committed AIR (`export` rewrites it). `translate.sh` translates the closures with the filled registry and
 compares the output with `expected/` and `registry/`. `check.sh` then elaborates the output
-and checks `StdIo.lean` and `ReadClose/`.
+and checks `StdIo.lean`, `ReadClose/` and `Writer/`. The `Iovec.lean` execution checks cover
+short transfers, zero requests, oversized counts and lengths, and an oversized host response.
 
 - **Zig 0.15.2** (`std_io15.zig`): `writeAllClose` (`defer file.close(); try
   file.writeAll(bytes)`) and `readAllClose`. The translated std code is `fs.File.writeAll`,
@@ -144,6 +166,12 @@ and checks `StdIo.lean` and `ReadClose/`.
   `Io.Threaded.closeFd` and `recoverableOsBugDetected` (`EnvStd16`, `EnvStd17`). Both versions'
   `posix.read` and `closeFd` sources are the same; 0.17.1's `errno` is an anonymous instance
   with an extra cast of the code.
+- **`writev`/`readv`, Zig 0.15.2, 0.16.0 and 0.17.1** (`std_iov.zig`, `air-iov/`): `writevRaw` and `readvRaw`
+  pass a slice of iovecs to `os.linux.writev`/`readv` (`EnvIov15`, `EnvIov16`, `EnvIov17`).
+- **aarch64-linux**: the same three sources exported for `aarch64-linux` (`air-a64/`,
+  `air-iov-a64/`; `EnvStdA64v15`…`EnvIovA64v17`) translate with the same five bindings under the
+  target's own profile. `check.sh` elaborates every translation with its bindings' evidence; the
+  proofs below are about the x86_64-linux translations.
 
 `StdIo.lean` (0.15.2) and `ReadClose/EnvStd17.lean` (0.17.1; `ReadClose/EnvStd16.lean` is the
 same file for 0.16.0, `scripts/fixtures.py instance`) prove these theorems on the generated
@@ -191,13 +219,13 @@ writer, a buffered reader, stdout through `Io.Threaded.global_single_threaded`, 
   `File.Writer.initInterface` and `File.Reader.initInterface` have an unresolved global alias.
   `Io.Writer` / `Io.Reader` are also inconsistent shared types.
 - `Threaded.io()` places every vtable function in a global initializer, so stdout through
-  `global_single_threaded` pulls in about 640 functions. Diagnostics inspect at most 256
-  input files.
+  `global_single_threaded` pulls in about 640 functions. Diagnostics inspect every input file
+  (the 256-file cap was removed; the 64 MiB byte budget is the one bound).
 - `os.linux.x86_64.syscall1` / `syscall3`: the asm `memory` clobber (M21). This is the
   intended boundary.
 
-`writev` / `readv` are not bound yet. No translated path reaches them until `Syscall.*` and
-the `Io` vtable dispatch translate. `posix.read` and `closeFd` call the bound
+The raw `writev` and `readv` calls are bound. The higher-level path through `Io.Threaded`
+still needs `Syscall.*` and the `Io` vtable dispatch. `posix.read` and `closeFd` call the bound
 `read` / `close` directly.
 
 ## Premises
@@ -205,8 +233,7 @@ the `Io` vtable dispatch translate. `posix.read` and `closeFd` call the bound
 - [ENV-01](premises.md#env-01): the selected handle/read/write/close contract.
 - [ENV-02](premises.md#env-02): a clock read is an environment operation; monotone clocks
   never go back.
-- [ENV-03](premises.md#env-03): the Linux raw `read`/`write`/`close` behave as the bound
-  models.
+- [ENV-03](premises.md#env-03) covers Linux raw `read`, `write`, `close`, `readv` and `writev`.
 
 `scripts/premises.py` derives ENV-01 from the `ZigLean.Env` module mapping, ENV-01 and ENV-03
 from `ZigLean.Env.Linux`, and ENV-02 from the `Ops.clock`/`clockMonotone` tokens. The generated
@@ -224,8 +251,8 @@ stated contract:
   shipped yet.
 - **Browser host imports.** No WASM host import, JavaScript glue, browser clock, or
   WASI/browser I/O behavior is modelled. No WASM correspondence is claimed (T05).
-- **The operating system.** Beyond ENV-03's three Linux primitives, no correspondence is
-  claimed. That excludes `writev`/`readv`, `openat`, libc (macOS `std.c`), Windows, errno values
+- **The operating system.** Beyond ENV-03's five Linux primitives, no correspondence is
+  claimed. That excludes `pwritev`/`preadv`, `openat`, libc (macOS `std.c`), Windows, errno values
   outside the six modelled ones, signals/`EINTR`, blocking or non-blocking modes, descriptor
   reuse after close, durability, and OS clocks (`CLOCK_MONOTONIC`, `CLOCK_REALTIME`, suspend
   behavior). ENV-03 itself is assumed, not verified against a kernel.

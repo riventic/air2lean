@@ -1,4 +1,5 @@
 import Proofs.Lists.Alloc
+import Proofs.Lists.Growth
 import ZigLean.Sep.Full.Slice
 
 /-!
@@ -141,21 +142,13 @@ theorem free_spec (s : Slice) (bs : Array Byte) (hlen : 4 * s.len.toNat = bs.siz
 
 /-! ## The list -/
 
--- Zig 0.17.1's header has a third field, `pointer_stability` (a `debug.SafetyLock`, which only
--- that translation has); before 0.17.0 (`allocBytesWithAlignment`, renamed in 0.17.0) it has
--- `items` and `capacity` only.
-when_defined debug_SafetyLock_assertUnlocked
-/-- The list header's value: `items = ⟨ptr, len⟩`, `capacity = cap`, `pointer_stability`
-unlocked. -/
-abbrev hdrVal (ptr : Ptr) (len cap : BitVec 64) : array_list_Aligned_u32_null :=
-  { items := ⟨ptr, len⟩, capacity := cap,
-    pointer_stability := { state := debug_SafetyLock_State__enum_1.unlocked } }
-end_when
-when_defined mem_Allocator_allocBytesWithAlignment__anon_4247f1fc6279
-/-- The list header's value: `items = ⟨ptr, len⟩`, `capacity = cap`. -/
-abbrev hdrVal (ptr : Ptr) (len cap : BitVec 64) : array_list_Aligned_u32_null :=
-  { items := ⟨ptr, len⟩, capacity := cap }
-end_when
+/-- Set the two common fields. The interface checks prove the exact constructor equation
+for every supported `Append` translation, including the unlocked `pointer_stability` on 0.17.1. -/
+abbrev hdrVal (ptr : Ptr) (len cap : BitVec 64) : array_list_Aligned_u32_null := by
+  constructor
+  · exact ⟨ptr, len⟩
+  · exact cap
+  all_goals exact ⟨.unlocked⟩
 
 omit [Ext] in
 /-- The address of `ptr`'s block is known (the items pointer of a list without a buffer). -/
@@ -245,15 +238,11 @@ theorem growFrom_one {c n : Nat} (h : n ≤ c + (c / 2 + 32)) :
 -- A list grows only when it is full: from `n - 1` items (and capacity) to `n`. `growTo n`: the
 -- capacity `ensureTotalCapacity` then asks for, in the translation at hand. Zig 0.15.2 grows from
 -- the capacity (`growFrom (n - 1) n`, one round), Zig 0.16.0 and later from the new length alone.
-when_defined array_list_Aligned_u32_null_growCapacity.loop4
-/-- The capacity a full list asks for when it grows to `n` items (Zig 0.15.2: `growFrom (n - 1) n`,
-one round). -/
-def growTo (n : Nat) : Nat := Min.min ((n - 1) + ((n - 1) / 2 + 32)) (2 ^ 64 - 1)
-end_when
-when_defined mem_absorbSentinel__anon_6f5b4b6f7cb0
-/-- The capacity a full list asks for when it grows to `n` items (Zig 0.16.0 and later). -/
-def growTo (n : Nat) : Nat := Min.min (n + (n / 2 + 32)) (2 ^ 64 - 1)
-end_when
+open scoped Growth in
+/-- The capacity formula checked against each translated call in `GrowthCases`. -/
+def growth := Growth.ofCall array_list_Aligned_u32_null_growCapacity
+
+def growTo (n : Nat) : Nat := growth.growTo n
 
 when_defined array_list_Aligned_u32_null_growCapacity.loop4
 omit [Ext] in
@@ -262,9 +251,7 @@ theorem growStep_run (n new : BitVec 64) :
       pure (if n.toNat ≤ (Zig.addSat false new (new / 2#64 + 32#64)).toNat then
         .ret (Zig.addSat false new (new / 2#64 + 32#64)) else .rep4,
         ⟨Zig.addSat false new (new / 2#64 + 32#64)⟩) := by
-  have hd : (new / 2#64).toNat = new.toNat / 2 := by simp [BitVec.toNat_udiv]
-  have hno : ¬ (new / 2#64).uaddOverflow 32#64 = true := by
-    simp only [BitVec.uaddOverflow, hd]; have := new.isLt; simp; omega
+  have hno := Growth.bump_safe new
   simp [array_list_Aligned_u32_null_growCapacity.loop4, Zig.divTrunc, Zig.add, hno, Zig.ge, Zig.le]
   by_cases hle : n.toNat ≤ (Zig.addSat false new (new / 2#64 + 32#64)).toNat
   · have : n.ule (Zig.addSat false new (new / 2#64 + 32#64)) = true := by simpa [BitVec.ule] using hle
@@ -285,9 +272,7 @@ theorem growCapacity_run (c n : BitVec 64) :
     (fun r => r.1 = .ret (BitVec.ofNat 64 (growFrom c.toNat n.toNat)))
     (fun ⟨new⟩ hg => by
       have hs := new.isLt
-      have hv : (Zig.addSat false new (new / 2#64 + 32#64)).toNat =
-          Min.min (new.toNat + (new.toNat / 2 + 32)) (2 ^ 64 - 1) := by
-        rw [addSat_false, BitVec.toNat_add, BitVec.toNat_udiv]; simp; omega
+      have hv := Growth.step_value new
       refine ⟨_, _, growStep_run n new, ?_⟩
       simp only at hg
       rw [growFrom] at hg
@@ -379,7 +364,7 @@ theorem appended_of_cap {p : Ptr} {xs : List (BitVec 32)} {v : BitVec 32} {c : N
     simp only [appendedCap] at h
     exact sep_mono_right (fun _ h => alist_of_with I φ h) h
 
-attribute [local fsym_arith] growTo
+attribute [local fsym_arith] growTo growth Growth.fromCapacity Growth.fromLength Growth.fromBase
 
 /-- `append` to a list with a granted buffer, with the capacity it retains. -/
 theorem append_pos_cap (p ptr : Ptr) (len cap : BitVec 64) (xs : List (BitVec 32))
@@ -479,9 +464,10 @@ omit [Ext] in
 capacity `c` is within `capBound n` is within `capBound (n + 1)`. -/
 theorem grown_le {c n c' : Nat} (hc : c ≤ capBound n)
     (hg : (n < c ∧ c' = c) ∨ (c ≤ n ∧ c' = growTo (n + 1))) : c' ≤ capBound (n + 1) := by
-  unfold capBound at *
-  unfold growTo at hg
-  omega
+  rcases hg with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · unfold capBound at *
+    omega
+  · exact Nat.le_trans (growth.bound (n + 1)) (by unfold capBound; omega)
 
 omit [Ext] in
 /-- The list at `p` holds `xs` in a buffer of at most `capBound xs.length` items: it retains one

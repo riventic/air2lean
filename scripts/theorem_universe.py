@@ -46,6 +46,7 @@ GATES = {
     "tests/roadmap/bitops/GeneratedBitset.lean": "tests/roadmap/bitops/check.sh",
     "tests/roadmap/dispatch/CountdownProof.lean": "tests/roadmap/dispatch/check.sh",
     "tests/roadmap/emit-large/Agree.lean": "tests/roadmap/emit-large/check.sh",
+    "tests/roadmap/emit-large/BigEnum.lean": "tests/roadmap/emit-large/check.sh",
     "tests/roadmap/emit-large/TallySpec.lean": "tests/roadmap/emit-large/check.sh",
     "tests/roadmap/global-payload-pointers/GeneratedProofs.lean":
         "tests/roadmap/global-payload-pointers/check-generated.sh",
@@ -54,6 +55,8 @@ GATES = {
     "tests/roadmap/env-boundaries/StdIo.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd16.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/env-boundaries/Writer/EnvWriter16.lean": "tests/roadmap/env-boundaries/check.sh",
+    "tests/roadmap/env-boundaries/Writer/EnvWriter17.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/vector-layouts/StridedChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedLanesChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedRuntimeChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
@@ -104,7 +107,7 @@ def universe(root: Path = ROOT) -> tuple[list[str], list[Unit]]:
     """Shipped Lake modules and every indexed file outside them, with its module root."""
     premises = premises_module()
     config = premises.load_config(root / premises.CONFIG)
-    repo = premises.load_repository(root, config)
+    repo = premises.source_inventory(root, config)
     if repo.errors:
         raise ValueError("; ".join(repo.errors))
     shipped = shipped_modules(root)

@@ -8,13 +8,14 @@ import ZigLean.Sep.Full.WitnessStart
 
 `client_start`: from the program's actual start memory (`Gen.mem0`) with a stack budget, the
 client runs to a result that satisfies `Res`. The precondition of `client_spec` (`Client.lean`)
-is derived from the start resources (`FTotalTriple.run_init_stack_claims`), so the contract is
-not vacuous.
+is derived from the start resources (`FTotalTriple.run_init_stack_claims_prefix`), so the
+contract is not vacuous.
 
-The proof names the program's globals (`gs`, `mem0_eq`): the buffer, the four entry functions and
-the vtable constant, as Zig 0.16.0 and 0.17.1 translate them. Zig 0.15.2 and 0.14.1 have a
-seventh, the empty constant that their std's `mem.sliceAsBytes` returns for an empty slice, so
-this module is not built over their translations (`check.sh`, README "Every Zig version").
+The proof names the globals the client uses (`gs`): the buffer, the four entry functions and the
+vtable constant, blocks 0–5 in every Zig version. The others (`Gen.globals0` after them: Zig
+0.15.2's and 0.14.1's empty constant that their std's `mem.sliceAsBytes` returns for an empty
+slice, none in 0.16.0 and 0.17.1) stay a frame (`run_init_stack_claims_prefix`), so one proof
+text holds for every version.
 -/
 
 open Zig Zig.Full Zig.Witness Zig.Full.FAssn AllocFba AllocFba.Gen AllocFba.FBA
@@ -40,18 +41,17 @@ theorem vtBytes_decode : ∀ i (hi : i < fns.toList.length),
   | 3, _ => simp only [VTableFns.toList, List.getElem_cons_succ, List.getElem_cons_zero]
             exact result_eq _ (by decide +kernel)
 
-/-- The program's globals: the buffer, the four entry functions, the vtable. -/
+/-- The globals the client uses: the buffer, the four entry functions, the vtable. -/
 def gs : List (Array Byte × Nat × BlockKind) :=
   [(Array.replicate 16 .undef, 1, .global), (#[.undef], 1, .constGlobal), (#[.undef], 1, .constGlobal),
     (#[.undef], 1, .constGlobal), (#[.undef], 1, .constGlobal), (vtBytes, 8, .constGlobal)]
 
-/-- The generated start memory is the start memory of these globals. -/
-theorem mem0_eq (σ : Placement) : mem0 σ = Mem.ofGlobals σ gs := rfl
+/-- The generated start memory: these globals, then the program's others. -/
+theorem mem0_eq (σ : Placement) : mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length) := rfl
 
-theorem gs_fit : Mem.GlobalsFit gs := by
-  unfold Mem.GlobalsFit; simp [gs, vtBytes_size]
+theorem gs_fit : Mem.GlobalsFit (gs ++ globals0.drop gs.length) := by decide +kernel
 
-theorem gs_lo : ∀ g ∈ gs, g.2.2.mappedLo = 0 := by simp [gs, BlockKind.mappedLo]
+theorem gs_lo : ∀ g ∈ gs ++ globals0.drop gs.length, g.2.2.mappedLo = 0 := by decide +kernel
 
 attribute [local fsym_facts] MemFacts.bytesAt_bound MemFacts.regionIn_bound in
 /-- Global 0 is the buffer: its region, half of its extent lent off its authority at the
@@ -70,18 +70,10 @@ def fnBlocks (a1 a2 a3 a4 : Nat) : FAssn :=
         ((up (bytesAt ⟨some 1, 0⟩ a1 1 .constGlobal #[.undef]) ⋆ (known 1 a1 ⋆ bext 1 1 .constGlobal)) ⋆
           (bclaim 4 0 1 ⋆ (bclaim 3 0 1 ⋆ (bclaim 2 0 1 ⋆ bclaim 1 0 1))))))
 
-/-- **The client from the program's start.** With a stack budget that covers its frame and the
-slot of a wrapper it calls, and a placement that has room for the stack, the client run from
-`Gen.mem0` returns a result that satisfies `Res`. -/
-theorem client_start (σ : Placement) (S : Nat) (hS : stackCharge 24 8 + stackCharge 24 8 ≤ S)
-    (hr : ((mem0 σ).reserveAt? 0 S).isSome) (v : BitVec 8) :
-    ∃ x m', (fba_client v).run ((mem0 σ).withStack S) = pure (x, m') ∧ Res v x := by
-  rw [mem0_eq] at hr ⊢
-  suffices ht : FTotalTriple ((globals gs ⋆ stackStart S) ⋆ gclaims gs) (fba_client v)
-      (fun x => FAssn.ex fun R : FAssn => ⟪Res v x⟫ ⋆ R) by
-    obtain ⟨x, m', r', hrun, -, ⟨R, hq⟩, -⟩ :=
-      FTotalTriple.run_init_stack_claims σ gs gs_fit gs_lo S hr ht
-    exact ⟨x, m', hrun, (sep_lift.mp hq).1⟩
+/-- The client from the start resources of the globals it uses. -/
+theorem client_start_own (S : Nat) (hS : stackCharge 24 8 + stackCharge 24 8 ≤ S) (v : BitVec 8) :
+    FTotalTriple ((globals gs ⋆ stackStart S) ⋆ gclaims gs) (fba_client v)
+      (fun x => FAssn.ex fun R : FAssn => ⟪Res v x⟫ ⋆ R) := by
   simp only [globals, gclaims, stackStart, gs, List.length_cons, List.length_nil, sepN, gblock, gext,
     List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, vtBytes_size,
     Array.size_replicate, List.size_toArray, sep_ex_eq, sep_ex_eq_right]
@@ -115,5 +107,18 @@ theorem client_start (σ : Placement) (S : Nat) (hS : stackCharge 24 8 + stackCh
       rw [← bclaim_split (lo := 0) (m := 12) (hi := 16) (by omega) (by omega)] at h
       have h := sep_lift.mpr ⟨(by omega : 0 + stackCharge 24 8 + stackCharge 24 8 ≤ S), h⟩
       exact ac_cast h (by ac_rfl)
+
+/-- **The client from the program's start.** With a stack budget that covers its frame and the
+slot of a wrapper it calls, and a placement that has room for the stack, the client run from
+`Gen.mem0` returns a result that satisfies `Res`. -/
+theorem client_start (σ : Placement) (S : Nat) (hS : stackCharge 24 8 + stackCharge 24 8 ≤ S)
+    (hr : ((mem0 σ).reserveAt? 0 S).isSome) (v : BitVec 8) :
+    ∃ x m', (fba_client v).run ((mem0 σ).withStack S) = pure (x, m') ∧ Res v x := by
+  rw [mem0_eq] at hr ⊢
+  obtain ⟨x, m', r', hrun, -, hq, -⟩ :=
+    FTotalTriple.run_init_stack_claims_prefix σ gs _ gs_fit gs_lo S hr (client_start_own S hS v)
+  simp only [sep_ex_eq] at hq
+  obtain ⟨R, hq⟩ := hq
+  exact ⟨x, m', hrun, (sep_lift.mp (sep_assoc hq)).1⟩
 
 end AllocFba.Client

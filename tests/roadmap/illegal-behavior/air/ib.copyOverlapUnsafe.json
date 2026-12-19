@@ -3,7 +3,11 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "ib.copyOverlapUnsafe",
@@ -250,6 +256,57 @@
   },
   {
    "id": 19,
+   "tag": "cmp_eq",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 17
+    },
+    {
+     "inst": 18
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "tag": "block",
+   "ty": 2,
+   "body": [
+    {
+     "id": 22,
+     "tag": "cond_br",
+     "ty": 7,
+     "args": [
+      {
+       "inst": 19
+      }
+     ],
+     "then": [
+      {
+       "id": 23,
+       "tag": "br",
+       "ty": 7,
+       "target": 21,
+       "args": [
+        {
+         "ty": 2,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 20,
+       "tag": "unreach",
+       "ty": 7
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 24,
    "tag": "slice_ptr",
    "ty": 0,
    "args": [
@@ -259,7 +316,7 @@
    ]
   },
   {
-   "id": 20,
+   "id": 25,
    "tag": "memcpy",
    "ty": 2,
    "args": [
@@ -267,14 +324,14 @@
      "inst": 11
     },
     {
-     "inst": 19
+     "inst": 24
     }
    ]
   },
   {
-   "id": 21,
+   "id": 26,
    "tag": "ret",
-   "ty": 6,
+   "ty": 7,
    "args": [
     {
      "ty": 2,
@@ -288,7 +345,7 @@
    "k": "ptr",
    "size": "many",
    "const": false,
-   "child": 7,
+   "child": 8,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -342,7 +399,7 @@
    "k": "ptr",
    "size": "slice",
    "const": false,
-   "child": 7,
+   "child": 8,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -351,6 +408,11 @@
    "host_size": 0,
    "abi_size": 16,
    "abi_align": 8
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
   },
   {
    "k": "noreturn"

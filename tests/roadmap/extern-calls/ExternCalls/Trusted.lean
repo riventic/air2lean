@@ -16,8 +16,11 @@ attribute [zig_run] air2lean_model_0
 -- Explicit imported-model assumption; reported in air2lean-models.
 axiom air2lean_model_0_evidence : air2lean_model_0_contract.Holds .total [Zig.Error.illegal] .preserves _root_.ExternModel.abs
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure absSumLocals where
   deriving Inhabited

@@ -217,14 +217,33 @@ def run(binary, baseline=None):
         # A sparse logical oversize tests pre-open classification without allocating 64 MiB.
         with (air / "a-oversize.json").open("wb") as oversized:
             oversized.truncate(64 * 1024 * 1024 + 1)
-        report = decode(invoke(binary, air), "rejected")
+        result = invoke(binary, air)
+        report = decode(result, "rejected")
+        # The byte budget is the one input bound, and reaching it fails closed: not checked,
+        # a non-zero exit, and a fatal diagnostic naming the budget and the size reached.
+        assert result.returncode != 0 and report["status"] != "checked" and report["complete"] is False
         limits = [d for d in report["diagnostics"] if d["code"] == "INPUT_LIMIT"]
         assert len(limits) == 1 and Path(limits[0]["file"]).name == "a-oversize.json"
         assert limits[0]["category"] == "resource_limit" and limits[0]["first_error_in_unit"]
+        assert limits[0]["fatal"] and "input budget of 67108864 bytes" in limits[0]["message"]
+        assert "reaches 67108865 bytes" in limits[0]["message"], limits[0]["message"]
+        assert report["caps"]["input_bytes"] == 64 * 1024 * 1024 and "files" not in report["caps"]
         assert any(d["code"] == "PREREQUISITE_SKIPPED" and
                    d["prerequisites"] == ["readable_input_within_aggregate_budget"] for d in report["diagnostics"])
         assert any(f["function"] == "ok" and f["local_check"] == "passed" for f in report["files"])
         assert output.read_text() == "sentinel\n"
+        checks += 1
+
+        # No file count bound: every selected file is inspected (a std closure has 500+), and a
+        # dependency chain through all of them is reported whole.
+        write(air, {f"f{i:03}.json": function(f"f{i:03}") for i in range(300)})
+        report = decode(invoke(binary, air), "checked")
+        assert len(report["files"]) == 300 and not report["diagnostics"]
+        write(air, {f"f{i:03}.json": calls(f"f{i:03}", f"f{i + 1:03}" if i < 299 else "missing")
+                    for i in range(300)})
+        report = decode(invoke(binary, air), "rejected")
+        chains = [d["dependency_chain"] for d in report["diagnostics"] if d["code"] == "CALLEE_MISSING"]
+        assert [f"f{i:03}" for i in range(300)] + ["missing"] in chains, [len(c) for c in chains][:5]
         checks += 1
 
         write(air, {"repeated.json": calls("repeated", "missing", "missing")})

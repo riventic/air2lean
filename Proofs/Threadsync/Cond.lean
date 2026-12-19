@@ -20,9 +20,7 @@ open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
 
 namespace Threadsync
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
+-- BEGIN case instances source publicCondition
 /-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
 `ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
@@ -106,24 +104,9 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
     simp only [Thread_Condition_wait, ThreadCondCode.waitOf, bind_assoc, pure_bind,
       Norm.ite_bind] <;> rfl, by rfl⟩
 
-when_defined Thread_Futex_LinuxImpl_wake
-
-/-- **`Thread.Condition` is a condition** (`CondImpl`) in this program, with its `Thread.Mutex`
-(`threadMutex`); Linux: the wake at the epoch is the library's (`LinuxWakeCode.epWake_wp` at the
-program's `Futex.linuxWake`). -/
+/-- The signaller uses the OS-specific epoch wake proof of the translated futex code. -/
 def threadCond [Zig.Os.HasEnv] : CondImpl Tgt :=
-  condCode.impl fun hC hcost => Futex.linuxWake.epWake_wp hC hcost
-
-end_when
-
-when_defined Thread_Futex_DarwinImpl_wake
-
-/-- **`Thread.Condition` is a condition** (`CondImpl`) in this program, with its `Thread.Mutex`
-(`threadMutex`); macOS: the wake at the epoch is the library's (`DarwinWakeCode.epWake_wp` at the
-program's `Futex.darwinWake`). -/
-def threadCond [Zig.Os.HasEnv] : CondImpl Tgt :=
-  condCode.impl fun hC hcost => Futex.darwinWake.epWake_wp hC hcost
-
-end_when
+  condCode.impl fun hC hcost => Futex.wakeCode.epWake_wp hC hcost
+-- END case instances
 
 end Threadsync

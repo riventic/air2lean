@@ -609,12 +609,30 @@ Locally, preflight defaults to fetched `origin/main`; `AIR2LEAN_CASE_BASE` can p
 comparison commit. Equal HEAD is a no-transition comparison, not an error. The ratchet retains
 both whole families and each family's actual version/host identities, so deleting a golden
 overlay, its module and aggregate import together cannot erase the expected case.
+For an enrolled family with a public `Proofs/<Family>/Open.lean`, the same check
+retains the open interface as well. Each compiler in `compatibility.json` must
+have its own Linux export in `tests/roadmap/interfaces/air/<version>/<family>`.
+`gen-integrity.py write` uses the public module's translator options, including
+its model registry, and gives each translation a distinct namespace below
+`<Family>.Open`. The family’s `Cases.lean` imports both sets. This checks
+translation coverage independently of whether per-case proofs exist.
 The one exception is a retired Zig version: the baseline's `compatibility.json` lists it and
 HEAD's does not (for example, 0.17.1 replacing 0.17.0). Its cases go with it. A version that the
 baseline never listed keeps its recorded cases.
 The two-commit withdrawal control compares the actual push baseline, never an assumed first
 parent. Schedule and dispatch are not transitions: main already arrived through a ratcheted
 push, so they skip this history comparison while keeping all producer and check steps.
+
+For Threadsync, `python3 scripts/gen-integrity.py write-instances` derives the marked
+proof blocks in the case modules. Edit the public block or its named source, then
+regenerate. A public module with multiple implementations marks each with
+`-- BEGIN case instances source NAME`. A case selects one with
+`-- BEGIN case instances from NAME`. Preflight checks for drift, duplicate names,
+unknown selections and unused public sources. For wake, deadline initialization
+and ResetEvent, each enrolled Threadsync golden profile must occur exactly once
+and open its matching translation. Lean checks the selected equations
+against that case's own translation. The Linux and Darwin wake implementations in
+`Futex.lean` both supply `Futex.wakeCode` to the same ResetEvent proof.
 
 `.github/workflows/generated.yml` structurally wakes its publication step only after an
 original CI `push` to `main` completes in this repository. The macOS rows are not part of that
@@ -842,6 +860,24 @@ and the native wide bit-operation differential. What changes:
   key prefix and deletes every other entry (older `main` entries, every PR- or queue-scoped
   entry). `main` stays far under 10 GB, so no `main` entry is ever evicted by size.
 
+### Refresh an example golden
+
+Stage one target in an empty scratch location with the repository's patched compiler.
+For example, the Linux AArch64 float case uses the baseline CPU.
+
+```sh
+scratch=$(mktemp -d)
+scripts/regen.sh --export-example floatops 0.17.1 aarch64-linux-gnu baseline "$scratch/air"
+diff -qr tests/golden/0.17.1/floatops/air-linux-aarch64 "$scratch/air"
+```
+
+The command uses the example's filters and the ReleaseSafe flags from `scripts/check.sh`.
+It preserves distinct generic instantiations and refuses an existing destination,
+an empty export or duplicate storage identities.
+Review the target, profile and AIR differences before replacing the matching overlay.
+Then run the guarded `gen-integrity.py write --only floatops` and check the affected proofs.
+Cross-compiling AIR supplies no native execution evidence.
+
 ### Full build
 
 "Full build" means `scripts/full-build.sh`, nothing less. A bare `lake build` builds only the
@@ -853,6 +889,13 @@ library and executable of `lakefile.toml` with every tracked module of `ZigLean/
 each Lean process holds its module's measured need while it runs,
 [build-budgets.md](build-budgets.md#elastic-workloads)) and through the shared artifact cache
 ([build-cache.md](build-cache.md)).
+Each phase samples spare cores unless `--lean-threads` pins the count. The Canon
+translations also budget one GiB per worker within the base admission. The kernel
+audit then applies its separate replay memory budget. Full preflight keeps the
+fixture regressions, translation comparisons and offline invariant checks under
+the build guard. The first two write reports beside the full build in `--logs`,
+and the invariant check uses the regeneration logs in `.lake/regen`.
+
 A third phase elaborates the **standalone Lean files** (`scripts/lean-deps.py --elaborate`): every
 tracked `.lean` file outside the libraries' directories that imports only Lean and modules of this
 package (the strength logs, the proof-client fixtures, the tutorials; `lean-deps.py --files` lists
@@ -876,9 +919,22 @@ thread (2026-11-03), and the guard's whole-tree sample could not name the file.
 A fourth phase builds the **proof-fixture package** and runs the **proof-fixture checks**. The
 package (`tests/roadmap/lakefile.toml`, one library per converted fixture directory,
 [build-cache.md](build-cache.md#proof-fixtures)) is built first by `scripts/fixture-checks.py`
-itself, before any unit and in its guard, every library in one `scripts/fixtures.py build`. In an
+itself, before any unit and in its guard. A full run builds every library in one
+`scripts/fixtures.py build`. With `--only`, the runner selects libraries whose `srcDir`
+contains a selected check or falls under its directory. It includes other libraries
+named by literal `fixtures.py build` commands, and Lake builds their imports.
+Checks under an invariant generator target also prepare `air2lean-invgen` and its proof
+libraries before the runner snapshots the shared outputs. Otherwise the first offline
+invariant check in a fresh checkout can write modules while another check reads them.
+Finish materializing generated files before starting checks in the same checkout.
+When all selected checks are standalone, the runner skips the fixture package. For example,
+`env-boundaries` uses `fixtures.py instance` to compare source substitutions and builds its own
+translations in a temporary directory. The root Lean build and translator are still prerequisites.
+Dynamic build arguments, unresolved checks and unmapped fixture-package commands fall back to
+the full package. The runner lists its selection in `progress.txt`, prepares the assurance
+extractor and fails if a check changes shared build outputs, including on standalone runs. In an
 elastic admission Lake runs up to `--build-lean-threads` Lean processes of that build at once (the
-full build's `--lean-threads`; default min(8, cores)), each a sub-admission charged its module's
+full build's `--lean-threads`, defaulting to [available workers](build-budgets.md#elastic-workloads)), each a sub-admission charged its module's
 measured peak; the units' own Lake keeps `--lean-threads` (1). Until 2026-11-24 the package was
 built with the units' one thread, one module at a time. The units' compilers are resolved
 (`fixture-checks.py --prepare`) before the full build takes its admission: a patched-compiler miss
@@ -910,9 +966,12 @@ VERSION; on macOS a stock 0.14.1 or 0.15.2 links with a failing `xcrun` first on
 than the job's runner (the dev Mac for the x86_64-linux rows), the native-execution invocations
 (a `tests/` script called with `--native…`, the convention of `scripts/target-matrix.py`) become
 no-ops, and the run says how many: they execute binaries of the runner's target, so they run in
-the Rosetta container (`scripts/local-ci.sh part PART`, [rosetta.md](rosetta.md)). Units run up
-to eight at once inside their own elastic guard (`--jobs`; base `--rss-mib` 4096, at most an
-enclosing guard's), each with one Lean process (`--lean-threads`), the longest first by the last
+the Rosetta container (`scripts/local-ci.sh part PART`, [rosetta.md](rosetta.md)). Units run
+in parallel inside their own elastic guard (`--jobs` defaults to available workers, base `--rss-mib` 4096, at most an
+enclosing guard's). On the Mac the dispatcher samples spare CPU capacity every two seconds while
+units are waiting, so it can fill cores released by another build. An explicit `--jobs` fixes
+the worker limit. The guard still checks memory for every unit. Units run with one Lean process
+each (`--lean-threads`), the longest first by the last
 runs' wall times, each a sub-admission charged 1.5x the unit's largest recent sampled peak
 (11000 MiB unmeasured; [build-budgets.md](build-budgets.md#elastic-workloads)); the measurements
 (`~/.cache/air2lean/fixture-checks/schedule.json`) decide order and admission only. **A unit
@@ -923,10 +982,18 @@ runtime digest, the content of each Zig compiler the unit names, python3, bash a
 the host, the inherited environment (every variable but the run's own scratch, admission and
 session ones), and the unit's rendered CI step (`run_inputs`, `unit_key` in
 `scripts/fixture-checks.py`). So any edit anywhere runs every unit again, and only an unchanged
-tree reuses passes: a second full build, or `preflight.sh` after one, runs none and takes no
-admission (`fixture-checks.py --pending`). A pass is recorded in
-`~/.cache/air2lean/fixture-checks/passes` (one file per key, never in the artifact cache) only
-when those inputs are the same at the end of the run as at its start; `--rerun` runs every unit.
+tree reuses passes. The runner records a pass only when the inputs match at the start and
+end of the run. Use `--rerun` to run every selected unit.
+
+Local passes live under `~/.cache/air2lean/fixture-checks/passes`, grouped by checkout path
+and Git state. When that directory is missing, `fixture-checks.py --pending` requests a
+guarded run immediately. A possible hit still requires the complete input digest. When all
+selected units match, the runner takes no build admission.
+
+Local checks drop the per-call Codex ID and replace fnm's temporary shell link on
+`PATH` with its resolved Node installation before hashing or running jobs. A different
+installation still changes the key. An unresolved link stays in the environment.
+
 Outside the key stay the host system below Python and the toolchains (the OS, the SDK, system
 tools), the shared artifact cache (content-addressed) and a file a unit reads outside the
 checkout by a path of its own. The phase once remembered a pass under a key of only the files a
@@ -992,7 +1059,11 @@ script's `OUTSIDE` table with what it needs and stays where it runs: its CI step
 with an offline `--self-test` mode run in that mode. An `OUTSIDE` test that nothing runs is an error:
 a workflow or a script must name its path, a shell script in its directory its file name, or a
 `unittest discover -s` its directory. `scripts/unit-tests.py --list` prints where
-each test stands. A test file that runs longer than `--timeout` (default: the script's `TIMEOUT_SECONDS`) is stopped
+each test stands. The runner reports the three slowest files. A full run saves elapsed times
+for successful files in `~/.cache/air2lean/unit-tests/schedule.json` across local worktrees.
+Unmeasured tests start first, then the longest measured tests. Filtering with `--only`
+leaves the history intact. Timings affect only start order. Every selected test runs.
+A test file that runs longer than `--timeout` (default: the script's `TIMEOUT_SECONDS`) is stopped
 and has failed (`scripts/par.py`, `Job.timeout_s`), so a hung test fails the gate. Preflight also runs `scripts/review-checks.sh`, the regressions of the shell
 scripts, which likewise start no Lean and no compiler.
 

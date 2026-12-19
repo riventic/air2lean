@@ -1158,7 +1158,7 @@ jobs:
           # The drop, sink, true-check and tag theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.
-          for file in CanonDrop CanonSink CanonCheck CanonTags; do
+          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines; do
             python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
@@ -1166,7 +1166,9 @@ jobs:
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
       # by SemArms.lean or CanonRewrites.lean and, for an arm a committed certificate exercises, by
-      # that certificate's theorems. The sources are the same for every Zig version: one row.
+      # that certificate's theorems; a weakened hypothesis of the view theorem (Air2Lean/SemView.lean)
+      # is killed by SemView.lean's own proof, ViewGlobals.lean its counterexample. The sources are
+      # the same for every Zig version: one row.
       - name: AIR semantics mutants
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
         run: |
@@ -1274,6 +1276,10 @@ jobs:
           lake build ZigLean.Sep.AllocSpec.Region ZigLean.Sep.AllocSpec.Ops ZigLean.Sep.AllocSpec.Norm 2>&1 | tee "$RUNNER_TEMP/alloc-spec/build.log"
 
       - name: Full-state separation logic
+        # These proofs use no selected examples. Keep their environment identical across
+        # rows so the local fixture runner shares one audit across all four versions.
+        env:
+          AIR2LEAN_EXAMPLES: ""
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
         run: |
           set -euo pipefail
@@ -1495,6 +1501,8 @@ jobs:
           bash tests/roadmap/loop-tactics/nested/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Nested.log"
           # Retained AIR of one loop per counted shape, with generated invariants (P09).
           bash tests/roadmap/loop-tactics/counted/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Counted.log"
+          # Searches over a region's items (std.mem.findSentinel), the prefix family (P09).
+          bash tests/roadmap/loop-tactics/search/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Search.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.
@@ -1716,16 +1724,6 @@ jobs:
       - name: Reject float atomics on the aarch64 profiles
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_float_atomics.py "$PWD/.lake/build/bin/air2lean"
-
-      # T04: a profile with an aarch64 CPU feature the feature sweep of its Zig version gives no
-      # evidence for (`Target.sweptFeatures`, generated from tests/roadmap/aarch64-abi/features)
-      # or without one the rules need is rejected with CPU_FEATURE_UNMODELLED; the golden CPUs pass.
-      - name: Reject CPU features outside the target models
-        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
-        run: |
-          set -euo pipefail
-          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_cpu_features.py --self-test
-          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/aarch64-abi/test_cpu_features.py "$PWD/.lake/build/bin/air2lean"
 
       # A 16-byte cmpxchg on an aarch64 CPU with outline_atomics and without lse calls
       # __aarch64_cas16_*, whose failure path can return a torn pair: rejected with OUTLINE_ATOMIC;
@@ -2510,8 +2508,8 @@ jobs:
           done
 
       # Zig 0.17.1 aligns f80 (and f128 on macOS) to 8, as the model's per-version caps do
-      # (Target.floatAlign8); the f80x2 vector's alignment 8 is a declared divergence
-      # (Model.lean) and its image is not compared.
+      # (Target.floatAlign8). The older vector probe masks part of the second f80
+      # lane. Model.lean --image checks both lanes against whole images below.
       - name: aarch64 ABI profile proofs (T04, 0.17.1)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         env:

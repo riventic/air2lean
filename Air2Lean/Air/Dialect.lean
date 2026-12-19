@@ -137,6 +137,11 @@ def buildModeRenames : ZigVersion → List (String × String)
   | v0_14_1 | v0_15_2 | v0_16_0 => []
   | v0_17_1 => [("debug", "Debug"), ("safe", "ReleaseSafe"), ("fast", "ReleaseFast"), ("small", "ReleaseSmall")]
 
+/-- Before the packed PROT type, std.posix.mmap took the raw protection bits. -/
+def mmapProtIsU32 : ZigVersion → Bool
+  | v0_14_1 | v0_15_2 => true
+  | v0_16_0 | v0_17_1 => false
+
 /-- Sema checks a `@bitCast` operand's outer type only, so an array of `auto` structs, tagged
 unions or non-pointer optionals is a memory reinterpretation (`reprBitSize`); 0.16.0 checks the
 items too. -/
@@ -305,17 +310,9 @@ structure Target where
   (`fmadd`) and s390x (`wfmadb`); wasm32 multiplies and adds in `f64`, and mips64 calls `__fmah`. -/
   f16MulAdd017 : F16MulAdd := .viaF64 (libcall := true)
   /-- The CPU features that the row's rules need: a profile without one is rejected
-  (`BuildProfile.collect`, `CPU_FEATURE_UNMODELLED`). aarch64: `fp_armv8`, the float instructions
-  of `FloatRules.aarch64` (without them every float op is a compiler_rt call, which those rules do
-  not state). x86_64: `sse` and `sse2`; without them LLVM computes `f32`/`f64` arithmetic on the
-  x87 at 64-bit precision and rounds twice (a native `f64` product off by one ulp:
-  docs/architecture-audit/unprobed-cpu-feature-sets.md). -/
+  (`BuildProfile.collect`). aarch64: `fp_armv8`, the float instructions of `FloatRules.aarch64`
+  (without them every float op is a compiler_rt call, which those rules do not state). -/
   requiredFeatures : List String := []
-  /-- A profile lists only the CPU features that the feature-sweep record of its Zig version gives
-  evidence for (`Target.sweptFeatures`, `Air2Lean/Air/CpuFeatures.lean`, generated from
-  `tests/roadmap/aarch64-abi/features/<target>/<version>.txt`); without a record for the target or
-  the version, none (`BuildProfile.collect`). aarch64. -/
-  featureSweep : Bool := false
   /-- The widest atomic integer in bits (Zig's `max_atomic_bits` at the baseline CPU: x86_64
   has no `cx16`). The checker rejects a wider one. -/
   atomicBits : Nat
@@ -338,10 +335,17 @@ structure Target where
   `-ofmt=c` and run in Debug and ReleaseSafe (`tests/roadmap/vector-layouts`,
   `stage2-c-x86_64-linux.txt`). Listed, so that a new version or target needs its own record. -/
   arrayVecVersions : List ZigVersion := []
+  /-- LLVM profiles measured with array-stride f80 vectors and lane stores
+  (`tests/roadmap/vector-layouts/f80_image.zig`). -/
+  f80ArrayVersions : List ZigVersion := []
   deriving Repr, BEq
 
 /-- The Zig versions with T04 probe records for both aarch64 profiles. -/
 def Target.aarch64Probed : List ZigVersion := [.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1]
+
+/-- Versions with native stage2_x86_64 Linux baseline records. A new
+version requires its own records before its AIR can qualify. -/
+def Target.x86Stage2Recorded : List ZigVersion := [.v0_15_2, .v0_16_0, .v0_17_1]
 
 /-- The qualified targets: 64-bit little endian (`ZigLean/Mem`), 64-bit big endian (s390x,
 mips64; `ZigLean/Endian.lean`) and 32-bit little endian (`ZigLean/Mem/Width.lean`). wasm32
@@ -349,16 +353,18 @@ admits integer atomics up to its 32-bit `atomicBits` and rejects pointer atomics
 The two aarch64 targets are qualified separately (`docs/aarch64-abi.md`). -/
 def Target.qualified : List Target := [
   { arch := "x86_64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 80,
-    requiredFeatures := ["sse", "sse2"], f80 := .x87, atomicBits := 64, lanePtrProbe := true,
+    f80 := .x87, atomicBits := 64, lanePtrProbe := true,
     arrayVecVersions := [.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1] },
   { arch := "aarch64", os := "macos", pointerBits := 64, endian := .little, longDoubleBits := 64,
     floatRules := .aarch64, f80 := .softFloat, f16MulAdd017 := .viaF64 (libcall := false),
-    requiredFeatures := ["fp_armv8"], featureSweep := true, atomicBits := 128, versions := Target.aarch64Probed,
-    floatAlign8 := [(80, [.v0_17_1]), (128, [.v0_17_1])], lanePtrProbe := true },
+    requiredFeatures := ["fp_armv8"], atomicBits := 128, versions := Target.aarch64Probed,
+    floatAlign8 := [(80, [.v0_17_1]), (128, [.v0_17_1])], lanePtrProbe := true,
+    f80ArrayVersions := [.v0_17_1] },
   { arch := "aarch64", os := "linux", pointerBits := 64, endian := .little, longDoubleBits := 128,
     floatRules := .aarch64, f80 := .softFloat, f16MulAdd017 := .viaF64 (libcall := false),
-    requiredFeatures := ["fp_armv8"], featureSweep := true, atomicBits := 128, floatAlign8 := [(80, [.v0_17_1])],
-    versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true },
+    requiredFeatures := ["fp_armv8"], atomicBits := 128, floatAlign8 := [(80, [.v0_17_1])],
+    versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true,
+    f80ArrayVersions := [.v0_17_1] },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
     intAlign8 := ZigVersion.all, longDoubleAlign := 8, floatAlign8 := [(80, ZigVersion.all)],
     vecAlign8 := [.v0_17_1],
@@ -472,7 +478,7 @@ structure Dialect where
   buildMode : String := "unverified"
   /-- `--assume-no-libc`: the program is linked without libc, so the `long double` libm routines
   of a target whose `c_longdouble` is `f128` (`sqrtl`, `fmal`, `floorl`, …) are compiler_rt's.
-  The AIR profile records no `link_libc` fact; without this opt-in the checker rejects the `f128`
+  The opt-in must agree with any recorded linkage. Without it the checker rejects the `f128`
   ops that call them (`docs/floats.md` §Targets). -/
   noLibc : Bool := false
   /-- The profile's CPU features (`profile.features`); none for a legacy profile. A rule that
@@ -632,6 +638,22 @@ def intMulLowered (d : Dialect) (bits : Nat) : Bool :=
   | .x86_64 => d.version != .v0_14_1 || bits ≤ 64
   | .llvm | .legacy | .c | .wasm | .unrecorded => true
 
+/-- Whether Sema expands a safety-checked `@enumFromInt` to an exhaustive enum into an unchecked
+`bitcast` to the enum, `is_named_enum_value` of it and a safety check with the `invalidEnumValue`
+handler (`checkExpandedEnumCasts` then reads that cast as checked). Zig 0.14.1's
+`Sema.zirEnumFromInt` (`src/Sema.zig` 8867–8883) emits `intcast_safe` only for a backend with the
+feature `safety_checked_instructions` (`src/target.zig` `backendSupportsFeature`: LLVM only);
+otherwise it emits the `bitcast`, and the check only for a backend with `is_named_enum_value`
+(LLVM and the self-hosted x86_64 backend). So the expansion with its check is the self-hosted
+x86_64 backend's at 0.14.1. The C and wasm backends get the `bitcast` without a check, which
+stays `.illegal`. From 0.15.2 Sema always emits `intcast_safe`: the AIR export precedes the
+backend's Legalize pass (`expand_intcast_safe`, `src/Air/Legalize.zig`). An unrecorded backend
+or a legacy profile is not assumed to expand. -/
+def enumFromIntExpanded (d : Dialect) : Bool :=
+  match d.backendKind with
+  | .x86_64 => d.version == .v0_14_1
+  | .llvm | .legacy | .c | .wasm | .unrecorded => false
+
 /-- An aarch64 profile whose CPU features show an LLVM lowering (`affected`), that has no CPU
 features, or whose backend is not LLVM: such a profile cannot be classified and counts as affected
 (fail closed). -/
@@ -673,6 +695,15 @@ other C-backend profile keeps the byte-stride layout comparison, which rejects s
 def arrayVectorLanes (d : Dialect) : Bool :=
   d.backendKind == .c && ["Debug", "ReleaseSafe"].contains d.buildMode &&
     d.target?.any (·.arrayVecVersions.contains d.version)
+
+/-- LLVM normally bit-packs f80. A capped scalar alignment requires independent
+vector evidence: the measured array layout puts each 80-bit value in a 16-byte
+cell, including stores through a lane pointer. Unknown profiles get no layout. -/
+def llvmF80ArrayLanes (d : Dialect) : Option Bool :=
+  if d.floatAlignCap 80 == none then some false
+  else if d.floatAlignCap 80 == some 8 && ["Debug", "ReleaseSafe"].contains d.buildMode &&
+      d.target?.any (·.f80ArrayVersions.contains d.version) then some true
+  else none
 
 /-- A C-backend profile outside `arrayVectorLanes`: no probe shows its vector layout, so every
 vector in memory is rejected (`Layout.unprobedLanes`). The byte-stride comparison alone would

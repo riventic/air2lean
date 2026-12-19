@@ -11,7 +11,7 @@
   "zig_version": "0.16.0",
   "backend": "stage2_llvm",
   "cpu": "x",
-  "features": ["sse", "sse2"],
+  "features": [],
   "build_mode": "ReleaseSafe",
   "float_mode": "per-instruction",
   "error_set_bits": 16,

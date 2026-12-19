@@ -25,8 +25,10 @@ import importlib.util
 import json
 from pathlib import Path
 import re
-import shlex
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from example_args import example_args  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path('assurance/float-semantics.json')
@@ -212,11 +214,11 @@ def own_flags(module):
     return bits
 
 
-def closure_flags(nodes):
-    """Reachable float/ops/compiler-rt flags per declaration.
+def closure_union(nodes, own, empty):
+    """Union facts over the dependency closure, including the declaration itself.
 
     Iterative Tarjan: components are emitted after every component they reach, so each
-    component's flags are its members' own flags plus those of already-emitted successors.
+    component shares one immutable result (integer flags or a frozenset of audit facts).
     """
     index, low, on_stack, stack, component, flags = {}, {}, set(), [], {}, {}
     for start in nodes:
@@ -250,17 +252,21 @@ def closure_flags(nodes):
                         members.append(member)
                         if member == name:
                             break
-                    bits = 0
+                    bits = empty
                     for member in members:
                         component[member] = name
                     for member in members:
-                        bits |= own_flags(nodes[member]['module'])
+                        bits |= own(member)
                         for child in nodes[member]['dependencies']:
                             if component.get(child) != name:
                                 bits |= flags[child]
                     for member in members:
                         flags[member] = bits
     return flags
+
+
+def closure_flags(nodes):
+    return closure_union(nodes, lambda name: own_flags(nodes[name]['module']), 0)
 
 
 def dependency_flags(node, flags):
@@ -426,8 +432,7 @@ def generated_mode(root, module):
             demand(metadata.get('correspondence') == CORRESPONDENCE,
                    'generated code claims unsupported correspondence: ' + str(gen))
             return metadata.get('float_semantics')
-    args = Path(root) / 'examples' / parts[1].lower() / 'translate.args'
-    tokens = shlex.split(args.read_text()) if args.is_file() else []
+    tokens = example_args(root, parts[1].lower())
     for i, token in enumerate(tokens):
         if token == '--float-semantics' and i + 1 < len(tokens):
             return tokens[i + 1]
@@ -478,7 +483,7 @@ def check_sources(root=ROOT, registry=None):
             if entry and A64_WORDS.search(body) and not set(AARCH64) & set(entry['targets']):
                 problems.append(f'{key}: uses an aarch64-only float rule but its label lists no aarch64 target')
     for key in sorted(labeled - declared):
-        # A test module's theorem is named by its `lean -R` module (`BigEndian.Proofs::…`), which
+        # A test module's theorem is named by its `lean -R` module (`BigEndian.V0_17_1.Proofs::…`), which
         # this scan does not resolve; the compiled theorem-universe audit (F2) labels it and
         # reports a stale label.
         if not key.startswith(('ZigLean.', 'Proofs.')):

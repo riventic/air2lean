@@ -5,8 +5,7 @@ import Air2Lean.Air.Anon
 import Air2Lean.Diagnose
 import Air2Lean.SourceMap
 import Air2Lean.ModuleSplit
-import Air2Lean.Revision
-import ZigLean
+import Air2Lean.RuntimeRevision
 import Air2Lean.Device
 import Air2Lean.Certificate
 import Air2Lean.CanonCertificate
@@ -40,16 +39,14 @@ namespace Air2Lean
 /-- The sources this CLI was built from (`Air2Lean/Revision.lean`). -/
 def translator : Revision.Translator := translator_revision%
 
-/-- The runtime (`ZigLean`) this CLI was built against (`Air2Lean/Revision.lean`). -/
-def runtime : Revision.Translator := runtime_revision%
-
 def usage : String :=
   "usage: air2lean <air-dir> -o <out.lean> --namespace <Ns> [--prefix <p>] " ++
     "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--allocator-model std|translated]\n" ++
     "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--allocator-model std|translated]\n" ++
     "       air2lean --print-op-table\n" ++
     "       air2lean --print-asm-feature-table\n" ++
-    "       air2lean --print-asm-isa-table"
+    "       air2lean --print-asm-isa-table\n" ++
+    "       air2lean --print-asm-backend-probes"
 
 def help : String :=
   "Translate exported Zig AIR JSON into Lean definitions.\n\n" ++ usage ++
@@ -96,11 +93,14 @@ def help : String :=
   "                               If it cannot be built, the translation fails before any write.\n" ++
   "  --air-certificate-import <M> The module the certificates import (the generated -o file).\n" ++
   "  --canon-certificate          Check native debug-ID binding; print JSON evidence, no files.\n" ++
+  "  --canon-certificate-with-source  Print that JSON line followed by the generated Lean source.\n" ++
   "  --canon-trace-json <json>    Also write each function's Canon rewrites that changed it (JSON).\n" ++
   "  --print-op-table             Print every known AIR tag's op, effect class and emitter route (JSON).\n" ++
   "  --print-asm-feature-table    Print the CPU features of every inline-asm instruction (JSON).\n" ++
   "  --print-asm-isa-table        Print which inline-asm allowlist entries the instruction model covers (JSON).\n" ++
-  "  -h, --help                   Show this help.\n\n" ++
+  "  --print-asm-backend-probes   Print the probe instances of every modelled instruction form and the\n" ++
+  "                               backend table's qualified shapes (JSON).\n" ++
+  "  -h, --help                  Show this help.\n\n" ++
   "Supported AIR: Zig " ++ ZigVersion.helpList ++ ", a checked subset only;\n" ++
   "see docs/support-matrix.md for versions, examples and open requirements.\n\n" ++
   "Example:\n" ++
@@ -159,6 +159,7 @@ structure Args where
   airCertificateImport : Option String := none
   /-- Print only the final canonicalization step's certificate, relative to `Sem`. -/
   canonCertificate : Bool := false
+  canonSource : Bool := false
   /-- `--canon-trace-json`: each function's fired Canon rewrites (`Raw.canonicalizeTraced`) and
   the whole rewrite list, for `scripts/gen-integrity.py`'s coverage of the rewrites. -/
   canonTraceJson : Option String := none
@@ -269,10 +270,10 @@ private partial def parseArgsGo (args : List String)
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.airCertificateImport.isSome then .error s!"duplicate --air-certificate-import\n{usage}"
     else .ok { a with airCertificateImport := some v }
-  | "--canon-certificate" :: rest => do
+  | "--canon-certificate" :: rest | "--canon-certificate-with-source" :: rest => do
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.canonCertificate then .error s!"duplicate --canon-certificate\n{usage}"
-    else .ok { a with canonCertificate := true }
+    else .ok { a with canonCertificate := true, canonSource := args.head? == some "--canon-certificate-with-source" }
   | "--canon-trace-json" :: v :: rest => do
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.canonTraceJson.isSome then .error s!"duplicate --canon-trace-json\n{usage}"
@@ -485,9 +486,9 @@ private def run (args : List String) : IO UInt32 := do
       let mut profiles : Array BuildProfile := #[]
       let mut funcs : Array Func := #[]
       let mut canonSnapshots : Array (Nat × Func × Func) := #[]
-      -- Each function's fired Canon rewrites, for the AIR certificate's report (without the
-      -- natively bound ones, `CanonCertificate.bound`) and for `--canon-trace-json` (all of them).
-      let mut canonFired : Array (String × Array String) := #[]
+      -- Each function's fired Canon rewrites, for the AIR certificate's report (on its two lines,
+      -- `CanonCertificate.reportLines`) and for `--canon-trace-json` (all of them).
+      let mut canonFired : Array (String × Array String × Array String) := #[]
       let mut canonTrace : Array (String × Array String) := #[]
       let mut err : Option String := none
       for (path, contents) in jsonPaths.zip rewrittenTexts do
@@ -506,22 +507,23 @@ private def run (args : List String) : IO UInt32 := do
                 let (offset, before, after) ← normalizeDebugTrace raw
                 let before ← withErrorTable before errorTable
                 let after ← withErrorTable after errorTable
-                pure (after, some (offset, before, after), #[], #[])
+                pure (after, some (offset, before, after), #[], #[], #[])
               else
                 let (f, steps) ← normalizeTraced raw
                   (track := a.airCertificate.isSome || a.canonTraceJson.isSome)
                 let f ← withErrorTable f errorTable
-                let trusted := if a.airCertificate.isSome then
-                  CanonCertificate.trusted (withErrorTable · errorTable) steps else #[]
-                pure (f, none, steps.map (·.1), trusted)
-              : Except String (Func × Option (Nat × Func × Func) × Array String × Array String))
+                let (trusted, ubRefined) := if a.airCertificate.isSome then
+                  CanonCertificate.reportLines (withErrorTable · errorTable) steps else (#[], #[])
+                pure (f, none, steps.map (·.1), trusted, ubRefined)
+              : Except String
+                  (Func × Option (Nat × Func × Func) × Array String × Array String × Array String))
             times := { times with normalize := times.normalize + normalizeNs }
             match normalized with
             | .error e => err := some s!"{path}: {e}"
-            | .ok (f, snapshot, fired, trusted) =>
+            | .ok (f, snapshot, fired, trusted, ubRefined) =>
               if let some pair := snapshot then canonSnapshots := canonSnapshots.push pair
               else
-                canonFired := canonFired.push (f.name, trusted)
+                canonFired := canonFired.push (f.name, trusted, ubRefined)
                 canonTrace := canonTrace.push (f.name, fired)
               -- The options that select the model travel with the function (`Dialect`): the
               -- emitter and the AIR interpreter (`Sem`) read them there.
@@ -556,6 +558,8 @@ private def run (args : List String) : IO UInt32 := do
         match BuildProfile.checkProgram profiles a.profile a.allowUnqualified with
         | .error e => die e
         | .ok profile =>
+          if a.assumeNoLibc && profile.linkLibc == some true then
+            return ← die "--assume-no-libc contradicts profile.link_libc = true"
           if !a.registryTemplate || a.canonCertificate then
             if let .error e := checkAsmCpuFeatures funcs profile (a.asmCpuFeatures.getD []) then
               return ← die e
@@ -626,7 +630,9 @@ private def run (args : List String) : IO UInt32 := do
                   uses the 64-bit runtime name '{name}'")
             if a.canonCertificate then
               match CanonCertificate.emit canonSnapshots with
-              | .ok source => IO.print source
+              | .ok binding =>
+                IO.print binding
+                if a.canonSource then IO.print src
               | .error error => throw (IO.userError error)
               return 0
             -- The exact output plan is reused for private compilation and publication.
@@ -756,6 +762,8 @@ def asmIsaTableJson : Lean.Json :=
     ("format", Lean.toJson (1 : Nat)),
     ("model", .str "ZigLean/Isa/X86.lean"),
     ("instructions", Lean.toJson asmIsaStems),
+    ("string_model", .str "ZigLean/Isa/X86String.lean"),
+    ("string_instructions", Lean.toJson asmIsaStrMnemonics),
     ("allowlist", .arr (asmAllowlist.toArray.map fun e => Lean.Json.mkObj ([
       ("template", .str e.template), ("target", .str e.target),
       ("constraints", Lean.toJson e.constraints), ("clobbers", Lean.toJson e.clobbers),
@@ -766,9 +774,53 @@ def asmIsaTableJson : Lean.Json :=
           ("modelled", Lean.toJson (stmts.map (·.mnemonic)))]
       | .error err => [("covered", Lean.toJson false), ("reason", .str err.message)])))]
 
+/-- `--print-asm-backend-probes`: the input of `tests/roadmap/asm-semantics/check-assembler.py`
+(`Air2Lean/AsmBackends.lean`). Every instance of every instruction form (template, operands,
+the disassembly it must give) or the error of one that does not decode back to its form, and
+the shapes that `asmBackendTable` qualifies, one `"<version> <backend> <mode> <shape>"` each. -/
+def asmBackendProbesJson (forms : List Zig.Isa.X86.Instr) : Lean.Json :=
+  let instances := asmIsaInstances forms
+  let shapes := asmIsaShapes instances
+  let operand (o : AsmIsaProbeOperand) : Lean.Json := Lean.Json.mkObj [("name", .str o.name),
+    ("constraint", .str o.constraint), ("bits", Lean.toJson o.bits)]
+  let arg : AsmIsaExpectArg → Lean.Json
+    | .reg name => Lean.Json.mkObj [("reg", .str name)]
+    | .vreg k bits => Lean.Json.mkObj [("vreg", Lean.toJson k), ("bits", Lean.toJson bits)]
+    | .mem k => Lean.Json.mkObj [("mem", Lean.toJson k)]
+    | .imm v => Lean.Json.mkObj [("imm", Lean.toJson v)]
+  let inst : String × Except String AsmIsaInstance → Lean.Json
+    | (form, .error e) => Lean.Json.mkObj [("form", .str form), ("error", .str e)]
+    | (form, .ok i) => Lean.Json.mkObj [("form", .str form),
+        ("shape", .str i.shape.key), ("stem", .str i.shape.stem),
+        ("features", Lean.toJson ((asmIsaStemFeatures i.shape.stem).getD [])),
+        ("template", .str i.template), ("outputs", .arr (i.outputs.toArray.map operand)),
+        ("inputs", .arr (i.inputs.toArray.map operand)), ("clobbers", Lean.toJson i.clobbers),
+        ("zeroed", Lean.toJson i.zeroed), ("mnemonic", .str i.mnemonic),
+        ("expect", .arr (i.expect.toArray.map arg)), ("commutative", Lean.toJson i.commutative)]
+  let backends := (asmBackendTable.map (·.backend)).eraseDups
+  let qualified := ZigVersion.all.flatMap fun v => backends.flatMap fun b =>
+    [AsmCpuMode.has, .lacks].flatMap fun m => shapes.filterMap fun s =>
+      if asmIsaQualified v b m s then some s!"{v} {b} {m.name} {s.key}" else none
+  Lean.Json.mkObj [
+    ("format", Lean.toJson (1 : Nat)),
+    ("model", .str "ZigLean/Isa/X86.lean"),
+    ("versions", Lean.toJson (ZigVersion.all.map toString)),
+    ("shapes", Lean.toJson (shapes.map (·.key))),
+    ("instances", .arr (instances.toArray.map inst)),
+    ("qualified", Lean.toJson qualified)]
+
+-- Keep the compiler from hoisting the entire probe enumeration and JSON rendering
+-- into module initialization. Only the probe command needs this work.
+set_option compiler.extract_closed false in
+@[noinline] private def printAsmBackendProbes : IO Unit :=
+  IO.println (asmBackendProbesJson asmIsaForms).compress
+
 def main (args : List String) : IO UInt32 := do
   if args == ["--print-asm-isa-table"] then
     IO.println asmIsaTableJson.pretty
+    pure 0
+  else if args == ["--print-asm-backend-probes"] then
+    printAsmBackendProbes
     pure 0
   else if args.head? == some "--diagnostics-json" then
     Diagnostics.runCheck args

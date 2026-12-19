@@ -73,7 +73,7 @@ end LinuxWakeCode
 version's translation of it must be, up to the program's `os.linux.E` and `errnoFromSyscall`.
 The equations are between programs, so a translation's locals, exits, block numbering, the way it
 clamps the count and the way it spells the futex op are its own: `impl_eq` and `wake_eq` are
-proved over its code (`Threadsync.Futex.linuxWake`, `Proofs/Threadsync/Futex.lean`). -/
+proved over its code (`Threadsync.Futex.wakeCode`, `Proofs/Threadsync/Futex.lean`). -/
 structure LinuxWakeCode (Tgt : Type) where
   /-- `os.linux.E` with the values std's `switch` names, and `errnoFromSyscall`: a result that is
   not negative as an `isize` is `SUCCESS`. -/
@@ -96,9 +96,6 @@ namespace LinuxWakeCode
 
 attribute [instance] LinuxWakeCode.beq
 
--- Unification must not unfold `WP` into the program (as in `ZigLean/Sep/Full/IoMutex.lean`).
-attribute [local irreducible] Proto.WP
-
 /-- A count of woken threads within the kernel's `int` is not negative as an `isize`. -/
 theorem lt_count {j : Nat} (hj : j ≤ 2 ^ 31 - 1) :
     Zig.lt true (BitVec.ofNat 64 j) (0 : BitVec 64) = false := by
@@ -115,7 +112,7 @@ theorem count_toNat (c : BitVec 32) : (count c).toNat = Min.min c.toNat (2 ^ 31 
   rw [count, BitVec.toNat_ofNat]; omega
 
 /-! The clamps of std's versions, as `count`: the rewrites an instance's `impl_eq` takes over every
-translation (`Threadsync.Futex.linuxWake`, `Proofs/Threadsync/Futex.lean`). -/
+translation (`Threadsync.Futex.wakeCode`, `Proofs/Threadsync/Futex.lean`). -/
 
 /-- `@min(c, maxInt(i32))` (0.15.2) is `count c`. -/
 theorem min_count (c : BitVec 32) : Zig.min false (2147483647 : BitVec 32) c = count c := by
@@ -280,9 +277,6 @@ structure DarwinWakeCode (Tgt : Type) where
 namespace DarwinWakeCode
 
 attribute [instance] DarwinWakeCode.inh DarwinWakeCode.beq
-
--- Unification must not unfold `WP` into the program (as in `ZigLean/Sep/Full/IoMutex.lean`).
-attribute [local irreducible] Proto.WP
 
 /-- The request of a macOS wake of `c ≠ 0` waiters: one waiter, or all (`WAKE_ALL`). -/
 theorem wakeMax_ulOp (all : Bool) :

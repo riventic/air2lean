@@ -255,6 +255,13 @@ class SourceTests(unittest.TestCase):
         registry['theorems']['Proofs.Ex.A64::div_a64'] = dict(IEEE, targets=['aarch64-macos'])
         self.assertEqual(self.problems(registry), [])
 
+    def test_linux_mode_replaces_default_for_headerless_body(self):
+        write(self.root / 'examples/ex/translate.args', '--float-semantics ieee\n')
+        write(self.root / 'examples/ex/translate-linux.args', '--float-semantics compiler-rt\n')
+        registry = copy.deepcopy(self.registry)
+        registry['theorems']['Proofs.Ex.Proofs::op_spec'] = RT
+        self.assertEqual(self.problems(registry), [])
+
     def test_compiler_rt_label_needs_compiler_rt_translation(self):
         registry = copy.deepcopy(self.registry)
         registry['theorems']['Proofs.Ex.Proofs::op_spec'] = RT

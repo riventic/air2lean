@@ -104,10 +104,6 @@ private theorem natFact_lt {k : Nat} (h : k ≤ 12) : natFact k < 2 ^ 32 := by
   have := natFact_12
   omega
 
-private theorem fact_zero (n : BitVec 32) (h : n = 0#32) : 1#32 = factValue n := by
-  subst h
-  rfl
-
 private theorem fact_product (n p : BitVec 32) (hb : n.toNat ≤ 12)
     (hp : p.toNat + 1 = n.toNat) : n.toNat * (factValue p).toNat = natFact n.toNat := by
   have hpl : p.toNat ≤ 12 := by omega
@@ -133,11 +129,7 @@ private theorem fact_group_total (n : BitVec 32) :
   refine FTotalTriple.rec_group factCode (fun n => ⟪n.toNat ≤ 12⟫)
     (fun n v => ⟪v = factValue n⟫) BitVec.toNat ?_ n
   intro n smaller
-  fsym
-  all_goals first
-    | apply fact_mul_bound <;> first | assumption | omega
-    | apply fact_value_step <;> first | assumption | omega
-    | apply fact_zero; assumption
+  fsym [fact_mul_bound, fact_value_step]
 
 theorem fact_total (n : BitVec 32) (h : n.toNat ≤ 12) :
     FTotalTriple emp (StateT.lift (fact n) : MemM (BitVec 32))
@@ -187,10 +179,7 @@ private theorem gcd_pair_total (a : BitVec 32 × BitVec 32) :
   refine FTotalTriple.rec_group gcdCode (fun _ => emp)
     (fun a v => ⟪v = gcdValue a⟫) (fun a => a.2.toNat) ?_ a
   intro a smaller
-  fsym
-  all_goals first
-    | apply gcd_zero; assumption
-    | apply gcd_value_step; assumption
+  fsym [gcd_zero, gcd_value_step]
 
 theorem gcd_total (a b : BitVec 32) :
     FTotalTriple emp (StateT.lift (gcd a b) : MemM (BitVec 32))

@@ -649,20 +649,29 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [env-boundaries.md](env-boundaries.md#operations).
 
 <a id="env-03"></a>
-### ENV-03 — Linux raw read/write/close are the bound models
+### ENV-03 — Linux raw read/write/close/readv/writev are the bound models
 
 - Kind: environment.
-- Statement: On `x86_64-linux` without libc, each call of `std.os.linux.read`, `write` or
-  `close` (one `syscall` instruction each) behaves as `Zig.Env.Linux.read`/`write`/`close` over
-  the `Zig.Env.Host` installed in `Zig.Mem`: the raw `usize` result is the byte count or
-  `-errno` for the six modelled errors (EAGAIN, EPIPE, ENOSPC, EACCES, EIO, ECONNRESET), `write`
-  offers exactly the `count` bytes at `buf` and `read` stores the received bytes there. The
-  models are stricter than the kernel: a descriptor that is negative or not open is `.illegal`
-  (no `EBADF`, no reuse), and `EINTR`, other errnos, signals and blocking are not modelled.
-  Everything above these three functions in std is translated from AIR, not assumed.
+- Statement: On `x86_64-linux` and `aarch64-linux` without libc, each call of
+  `std.os.linux.read`, `write`, `close`, `readv` or `writev` (one `syscall` or `svc #0`
+  instruction each; the syscall numbers lie below these functions, so the bindings and the
+  models are the same on both targets) behaves as `Zig.Env.Linux.read`/`write`/`close`/`readv`/
+  `writev` over the `Zig.Env.Host` installed in `Zig.Mem`: the raw `usize` result is the byte
+  count or `-errno` for the six modelled errors (EAGAIN, EPIPE, ENOSPC, EACCES, EIO, ECONNRESET;
+  the same numbers on both targets), `write` offers exactly the `count` bytes at `buf` and `read`
+  stores the received bytes there; `writev` offers the bytes of its `count` iovecs, concatenated
+  in order, as one `Ops.write` request, and `readv` asks one `Ops.read` for at most the sum of
+  the iovec lengths and stores the received bytes across the iovecs in order. The models are
+  stricter than the kernel: a descriptor that is negative or not open is `.illegal` (no `EBADF`,
+  no reuse), an iovec count above 1024 (`IOV_MAX`) or an iovec length that is negative as an
+  `isize` (both the kernel's `EINVAL`) is `.illegal`. The model also conservatively rejects
+  aggregate lengths above `2^63 - 1` to keep successful byte counts in signed range.
+  `EINTR`, other errnos, signals,
+  blocking and the positional `preadv`/`pwritev` are not modelled. Everything above these five
+  functions in std is translated from AIR, not assumed.
 - Derived from: `ZigLean.Env.Linux` (with ENV-01 for the operations' contract).
 - Sources: [env-boundaries.md](env-boundaries.md#bound-primitives),
-  `tests/roadmap/env-boundaries/StdIo.lean`.
+  `tests/roadmap/env-boundaries/StdIo.lean`, `tests/roadmap/env-boundaries/std_iov.zig`.
 
 ## Device effects
 
@@ -705,20 +714,17 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 ### MTH-02 — Opaque libm transcendentals
 
 - Kind: trusted.
-- Statement: `Zig.Float.libm impl` is, for each profile key `impl` (`Zig.LibmImpl`: Zig
-  version, target triple, ABI, CPU and features; written by the translator from the profile
-  header, `BuildProfile.libmKey`), an opaque, uninterpreted function. A legacy profile
-  ([PRF-01](#prf-01): the target triple is unverified) has its Zig version's legacy key
-  `"<version> legacy (x86_64 reference model)"`: every legacy translation of one version shares
-  one function, taken as the x86_64 reference build's (engine-ledger row `libm-legacy-key`
-  retires it). Functions of different keys are unrelated: no theorem relates the transcendental
-  results of two profiles ([2026-12-17-libm-one-function-all-targets.md](architecture-audit/2026-12-17-libm-one-function-all-targets.md)).
-  The key does not yet separate a build that links libc from one that does not, nor the build
-  mode: builds of one target that differ only there share one function, so this premise asserts
-  that glibc's and compiler_rt's routine agree, and that a folding and a non-folding build agree
-  (engine-ledger row `libm-key-libc-mode` adds both to the key). No accuracy theorem exists. `implemented_by`/extern linkage supplies executable behavior only
-  (the differential test's compiler_rt archive, for every key), and theorems can state results
-  only in terms of the opaque.
+- Statement: `Zig.Float.libm impl` is one opaque function per model key. The translator
+  derives `impl` from the Zig version, target triple, ABI, CPU, features, build mode,
+  backend, libc linkage and link mode (`BuildProfile.libmKey`). Distinct keys have
+  unrelated functions. Transcendentals require a verified target profile and both
+  linkage fields. Dynamic linkage is rejected because the profile cannot identify
+  the loaded library. A static object can subsequently be linked to a dynamic library,
+  for example libSystem on macOS. The model key gives no evidence about the final
+  binding and no correspondence across installations. Any use of the model for native
+  execution requires that each call, including folded calls, agrees with the function
+  for that key. No accuracy theorem exists. The differential test's compiler_rt archive
+  supplies executable behavior only. See the [libm audit](architecture-audit/2026-12-17-libm-one-function-all-targets.md).
 - Derived from: `ZigLean.Float.Libm`; tokens `libm`.
 - Sources: [floats.md](floats.md#transcendental-functions), [assumptions-audit.md](assumptions-audit.md), `assurance/policy.json`.
 
@@ -771,7 +777,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 
 - Kind: trusted.
 - Statement: An allowlisted inline asm block that the instruction model does not cover
-  (ASM-07; today the memory-region blocks `rep stosb` and `rep movsb`) becomes an opaque
+  (ASM-07; today no allowlist entry) becomes an opaque
   `airAsm_<hash>` or `airAsmFx_<hash>` per distinct `(source, constraints, widths)`. The model
   knows nothing about the instruction. The assurance audit accepts the opaque as a generated
   declaration standing for this premise (`assurance/policy.json` `generated_declarations`). A
@@ -787,9 +793,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   example that `rep stosb` stores `al` `rcx` times) as a hypothesis about the opaque. The
   result transfers to hardware only if that hypothesis holds for the target CPU. No theorem
   over a block that the instruction model covers carries such a hypothesis: the fact is proved
-  from the block's definition (ASM-07). No theorem in the repository states one today: the
-  theorems over the two remaining opaques (`fill_frame`, `copy_frame`, …) hold for every value
-  the opaque returns.
+  from the block's definition (ASM-07). No theorem in the repository states one today, and no
+  allowlist entry is an opaque.
 - Derived from: `statement` rule on `airAsm_<n>` or `airAsmFx_<n>` in the theorem's own type.
 - Sources: [generated-code.md](generated-code.md#inline-asm).
 
@@ -875,7 +880,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   (`Air2Lean/AsmAllowlist.lean` `semantics := .isa`; `air2lean --print-asm-isa-table`) is the
   defined function `airIsa_<hash>` (`airIsaFx_<hash>` with an effect contract, ASM-03): the
   declared outputs after running the decoded instructions of the block
-  (`airIsa_<hash>_block`) in `ZigLean/Isa/X86.lean` from the declared inputs. A theorem about it
+  (`airIsa_<hash>_block`) in `ZigLean/Isa/X86.lean` (a `rep` string block:
+  `ZigLean/Isa/X86String.lean`) from the declared inputs. A theorem about it
   is proved from that definition and holds for the compiled block on the target CPU if:
   1. *Instruction semantics.* Each modelled instruction (`mov`, `add`, `sub`, `and`, `or`,
      `xor`, `inc`, `dec`, `neg`, `not`, `bswap`, `lzcnt`, `tzcnt`, `popcnt`, `bsr`, `bsf`,
@@ -892,7 +898,9 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
      mnemonic's size suffix, source-then-destination operand order, `%[name]`, `%%reg`, `$imm`)
      is the assembler's. The statements come from the one template scanner
      (`asmTemplateStmts`), which also feeds the CPU-feature table (ASM-09). A template with
-     anything else (a prefix, an address, a symbol, a modifier) is not covered.
+     anything else (a prefix, an address, a symbol, a modifier) is not covered; the one
+     exception is an entry with memory regions, whose template is exactly `rep` and one
+     implicit-operand string instruction with its size suffix (`asmIsaStrStmt`, item 6).
   4. *Operand placement.* The compiler places operands as their constraints say
      (`Placement.Admissible`, `ZigLean/Isa/X86Placement.lean`): a pinned operand is in its
      register; no operand and no register of a memory operand's address is a clobbered
@@ -908,14 +916,32 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
      rules of the check are needed for that: `tests/roadmap/asm-effects/Placement.lean` has,
      for each of the six rules on reads, writes and outputs, a block that only this rule
      rejects and that computes another value on the machine. Two memory operands are two
-     locations here; that they do not overlap is ASM-03.
+     locations here; that they do not overlap is ASM-03. A string block (item 6) has every
+     operand pinned (`rcx`, `rdi`, `rsi` read-write, the accumulator an input), so its
+     placement is the pins themselves; `StrBlock.check` (`airIsaFx_<hash>_wf`) admits no other
+     register operand and no register twice.
   5. *Flags.* The model has no flag state. No modelled instruction reads a flag, and Zig's LLVM
      backend declares the flags clobbered for every x86 asm block, so a block needs no `cc`
-     clobber for the flags it writes.
+     clobber for the flags it writes. The one exception is the direction flag, which the
+     string instructions read (item 6).
+  6. *String instructions.* `rep stos{b,w,l,q}` and `rep movs{b,w,l,q}` (`ZigLean/Isa/X86String.lean`,
+     `airIsaFx_<hash>_block : StrBlock`) compute on the CPU what `StrBlock.stores` computes:
+     `rcx` iterations, each storing the accumulator's low bytes (`stos`, little-endian) or the
+     source's bytes (`movs`) at the next element, the pointers moving up with DF = 0 and down
+     with DF = 1, `rcx` 0 at the end; for disjoint source and destination (the wrapper refuses
+     an overlap) each iteration reads the source as it was on entry. DF is clear at every
+     function entry and at every inline-asm block's entry: the System V and Windows x64 ABIs
+     keep it clear at calls and returns, the compiler emits no `std`, and the translator rejects
+     an asm block that leaves it set (`asmLeavesDirectionFlagSet`); `popf` and `iret` are not in
+     the feature table, so an asm with one is rejected. The generated block is therefore the
+     instance at DF = 0 (`entryDF`), whose stores are exactly the entry's declared regions
+     (`stores_forward_offsets`).
   The CPU features of the instructions are ASM-09. An entry the model does not cover stays an
   opaque (ASM-01).
 - Evidence (not proof): `ZigLean/Isa/X86Vectors.lean` kernel-checks the model against the
-  native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE);
+  native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE;
+  `rep stos` at every width and `rep movs` at 8 and 64 bits with DF = 0, both at 8 bits with
+  DF = 1);
   the differential test runs the generated wrappers of `examples/asm` against the real inline
   asm on x86_64-linux (`scripts/diff.sh`, mutation (i) of `scripts/mutate.sh`); the asm
   harnesses compare every defined block with a second, independent interpretation of its
@@ -1370,8 +1396,10 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 
 - Kind: trusted.
 - Statement: Under `--allocator-model translated`, a call of `std.posix.mmap`, `munmap` or
-  `mremap` (Zig 0.16.0, x86_64-linux or aarch64-macos) is a call of `Zig.Os.mmap`, `munmap` or
-  `mremap`. Everything above that boundary, `std.heap.PageAllocator` and the `mem.Allocator`
+  `mremap` (Zig 0.14.1, 0.15.2, 0.16.0 or 0.17.1, x86_64-linux or aarch64-macos) is a call
+  of `Zig.Os.mmap`, `munmap` or `mremap`. The `mmap` protection mask uses the same 32 bits
+  in all four versions, as a `u32` before 0.16.0 and a packed `PROT` thereafter.
+  Everything above that boundary, `std.heap.PageAllocator` and the `mem.Allocator`
   wrappers included, is translated from its AIR; the syscall and libc layer below it is not.
   The kernel's anonymous page mappings behave as `ZigLean/Os/Mmap.lean` says
   ([os-mmap.md](os-mmap.md)). `mmap` with any hint, `PROT.READ|WRITE`,
@@ -1404,8 +1432,9 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 - Derived from: `ZigLean.Os.Mmap`, `ZigLean.Os.MmapRun`, `ZigLean.Sep.Full.Mmap`; tokens `Zig.Os`;
   implies SEM-02.
 - Sources: [os-mmap.md](os-mmap.md), [allocator-model.md](allocator-model.md),
-  `ZigLean/Os/Mmap.lean`, `tests/roadmap/os-mmap/Check.lean`, Zig 0.16.0 `lib/std/posix.zig`,
-  `lib/std/heap/PageAllocator.zig`.
+  `ZigLean/Os/Mmap.lean`, `tests/roadmap/os-mmap/Check.lean`, the four reviewed
+  `lib/std/posix.zig` sources (SHA-256 pins in `Air2Lean/StdModels.lean`, `posixZig`),
+  [source comparison](std-models.md#zig-0171-audit), `lib/std/heap/PageAllocator.zig`.
 
 ## OS thread primitives
 

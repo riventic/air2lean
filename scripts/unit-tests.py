@@ -32,6 +32,8 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import io
+import json
+import math
 import os
 import re
 from pathlib import Path
@@ -54,7 +56,8 @@ EXTRA = (
     'tests/usability/workflow.py',
 )
 MAX_JOBS = 8
-TIMEOUT_SECONDS = 600  # per test file; the slowest takes well under a minute alone
+TIMEOUT_SECONDS = 600  # per test file
+SCHEDULE = Path.home() / '.cache' / 'air2lean' / 'unit-tests' / 'schedule.json'
 TAIL_LINES = 40
 
 ARGUMENT = 'takes a built translator, a compiler or a report as argument'
@@ -174,6 +177,33 @@ def never_runs(path: str) -> bool:
     return 'TestCase' in text and '__main__' not in text
 
 
+def start_order(paths, schedule):
+    """Run long suites early. A stale or malformed hint can never add or skip a test."""
+    try:
+        times = json.loads(schedule.read_text())
+    except (OSError, ValueError, RecursionError):
+        times = {}
+    def priority(i):
+        value = times.get(paths[i]) if isinstance(times, dict) else None
+        if type(value) in (float, int) and 0 <= value <= TIMEOUT_SECONDS:
+            return -value
+        return -math.inf
+    return sorted(range(len(paths)), key=priority)
+
+
+def save_times(paths, stats, schedule):
+    """Concurrent worktrees publish whole snapshots. No test result is reused."""
+    times = {path: stat['elapsed_s'] for path, stat in zip(paths, stats) if stat and not stat['status']}
+    try:
+        schedule.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=schedule.parent) as folder:
+            tmp = Path(folder) / 'schedule.json'
+            tmp.write_text(json.dumps(times))
+            tmp.replace(schedule)
+    except OSError as error:
+        print(f'unit-tests: cannot save timings: {error}', file=sys.stderr)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--jobs', type=int)
@@ -200,8 +230,15 @@ def main() -> int:
             for path, argv in plan.items()]
     with tempfile.TemporaryDirectory(prefix='air2lean-unit-tests.') as logs:
         sink = io.BytesIO()
+        paths = list(plan)
+        stats = []
         statuses = par.run(jobs, min(par.workers(args.jobs, count=len(jobs)), MAX_JOBS), out=sink, err=sink,
-                           log_dir=Path(logs))
+                           log_dir=Path(logs), order=start_order(paths, SCHEDULE), stats=stats, wall_only=True)
+        if not args.only:
+            save_times(paths, stats, SCHEDULE)
+        for path, stat in sorted(zip(paths, stats), key=lambda pair: -(pair[1] or {}).get('elapsed_s', 0))[:3]:
+            if stat:
+                print(f"unit-tests: {stat['elapsed_s']:6.1f}s  {path}")
         failed = []
         for path, job, status in zip(plan, jobs, statuses):
             log = Path(logs, job.name + '.log')
