@@ -82,22 +82,15 @@ theorem loop78_step (p : Ptr) (x0 : Option Ptr) (s : heap_ArenaAllocator_resetLo
     fsym [CAllocSpec.free' h, Child.cown_refund]
 
 include h in
-/-- **`loop78`** gives every node of a list back to the child but the last (`ArenaSpec.loop78_ct`;
-ledger #59). -/
-theorem loop78_ct (p : Ptr) (x : Option Ptr) (ok : Bool) (l : BitVec 64) :
-    CTriple (Tgt := Tgt) (aptsE p x ⋆ FreeList CI x ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
-      ((Zig.loop (heap_ArenaAllocator_reset.loop78 ctx) heap_ArenaAllocator_reset.again78).run ⟨ok, l, x⟩)
+/-- From any state satisfying the invariant, `loop78` returns every remaining node
+except the last to the child. At entry, `fsym` establishes the implication in `Inv78`. -/
+theorem loop78_ct (p : Ptr) (x : Option Ptr) (s : heap_ArenaAllocator_resetLocals) :
+    CTriple (Tgt := Tgt) (Inv78 CI ctx Ac Sc Kc p x s)
+      ((Zig.loop (heap_ArenaAllocator_reset.loop78 ctx) heap_ArenaAllocator_reset.again78).run s)
       (fun r => FAssn.ex fun e => FAssn.ex fun s' => ⟪r = (e, s')⟫ ⋆ Exit78 CI ctx Ac Sc Kc p x (e, s')) := by
-  refine CTriple.pre ((CTriple.loop (Inv78 CI ctx Ac Sc Kc p x) (Exit78 CI ctx Ac Sc Kc p x)
-    (loop78_step CI h ctx Ac Sc Kc p x) ⟨ok, l, x⟩).post fun r r' h =>
-      ⟨r.1, r.2, sep_lift.mpr ⟨rfl, h⟩⟩) fun r hr => ?_
-  obtain ⟨r₁, r₂, hd', he, h1, h2⟩ := hr
-  obtain ⟨ns, h2⟩ := sep_ex.mp h2
-  refine ⟨ns, sep_lift.mpr ⟨id, ?_⟩⟩
-  show (aptsE p x ⋆ Chain CI true (ns.map NodeV.full) x ⋆ FreeCl CI ns ⋆ Cm CI ctx Ac Sc Kc ⋆ plain) r
-  have h3 : (aptsE p x ⋆ ((Chain CI true (ns.map NodeV.full) x ⋆ FreeCl CI ns) ⋆
-    Cm CI ctx Ac Sc Kc ⋆ plain)) r := ⟨r₁, r₂, hd', he, h1, h2⟩
-  exact of_eq (by ac_rfl) h3
+  exact (CTriple.loop (Inv78 CI ctx Ac Sc Kc p x) (Exit78 CI ctx Ac Sc Kc p x)
+    (loop78_step CI h ctx Ac Sc Kc p x) s).post fun r _ h =>
+      ⟨r.1, r.2, sep_lift.mpr ⟨rfl, h⟩⟩
 
 /-- `loop66`'s invariant (`ArenaSpec.Inv66`). -/
 def Inv66 (pu pf : Ptr) (xu xf : Option Ptr) (s : heap_ArenaAllocator_resetLocals) : FAssn :=

@@ -41,7 +41,7 @@ theorem child_decode (CI : Child) : Enc.decode CI.bytes = pure (⟨CI.cctx, CI.v
 
 /-! ## `reset`'s retaining modes
 
-`retain_capacity` and `retain_with_limit` sum each list's buffer sizes (`count_free`), then
+`retain_capacity` and `retain_with_limit` sum each list's buffer sizes (`count_spec`), then
 `loop66` handles the two lists in turn: `loop78` gives every node of a list back to the child but
 the last one, which the arena keeps (`Last`, `AllocArena/Reset.lean`), resized to the list's share
 of the limit (`std.mem.alignBackward(24 + limit, 2)` bytes): given back if that is just the header,
@@ -52,7 +52,7 @@ granted bytes: `region_storePacked_wpts`, `region_store_wpts`, `region_storeAll`
 it is (the result `ok` false). Each kept node is a whole node with `end_index` `0` and no next node
 (`Kept`); the walk folds it from the node's parts, whatever path made it. The child takes every
 request up to `2 ^ 63` bytes (`FAllocInv.FitsUpTo`, the hypothesis `hfit`): a kept node holds at
-most a list's buffer sizes and a header (`count_free`). The kept nodes are the arena at the next
+most a list's buffer sizes and a header (`count_spec`). The kept nodes are the arena at the next
 epoch (`own_kept`). -/
 
 section Retain
@@ -102,23 +102,15 @@ theorem loop78_step (p : Ptr) (x0 : Option Ptr) (s : heap_ArenaAllocator_resetLo
     fsym [CAllocSpec.free' h, Child.cown_refund]
 
 include h in
-/-- **`loop78`** gives every node of a list back to the child but the last (`CTriple.loop`,
-`Inv78`), from the list's head word `p` holding `x` and the list of whole nodes from `x`. A rule
-from the loop's start state, where the invariant's implication holds (ledger #59). -/
-theorem loop78_ct (p : Ptr) (x : Option Ptr) (ok : Bool) (l : BitVec 64) :
-    CTriple (Tgt := Tgt) (aptsE p x ⋆ FreeList CI x ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
-      ((Zig.loop (heap_ArenaAllocator_reset.loop78 ctx) heap_ArenaAllocator_reset.again78).run ⟨ok, l, x⟩)
+/-- From any state satisfying the invariant, `loop78` returns every remaining node
+except the last to the child. At entry, `fsym` establishes the implication in `Inv78`. -/
+theorem loop78_ct (p : Ptr) (x : Option Ptr) (s : heap_ArenaAllocator_resetLocals) :
+    CTriple (Tgt := Tgt) (Inv78 CI ctx Ac Sc Kc p x s)
+      ((Zig.loop (heap_ArenaAllocator_reset.loop78 ctx) heap_ArenaAllocator_reset.again78).run s)
       (fun r => FAssn.ex fun e => FAssn.ex fun s' => ⟪r = (e, s')⟫ ⋆ Exit78 CI ctx Ac Sc Kc p x (e, s')) := by
-  refine CTriple.pre ((CTriple.loop (Inv78 CI ctx Ac Sc Kc p x) (Exit78 CI ctx Ac Sc Kc p x)
-    (loop78_step CI h ctx Ac Sc Kc p x) ⟨ok, l, x⟩).post fun r r' h =>
-      ⟨r.1, r.2, sep_lift.mpr ⟨rfl, h⟩⟩) fun r hr => ?_
-  obtain ⟨r₁, r₂, hd', he, h1, h2⟩ := hr
-  obtain ⟨ns, h2⟩ := sep_ex.mp h2
-  refine ⟨ns, sep_lift.mpr ⟨id, ?_⟩⟩
-  show (aptsE p x ⋆ Chain CI true (ns.map NodeV.full) x ⋆ FreeCl CI ns ⋆ Cm CI ctx Ac Sc Kc ⋆ plain) r
-  have h3 : (aptsE p x ⋆ ((Chain CI true (ns.map NodeV.full) x ⋆ FreeCl CI ns) ⋆
-    Cm CI ctx Ac Sc Kc ⋆ plain)) r := ⟨r₁, r₂, hd', he, h1, h2⟩
-  exact of_eq (by ac_rfl) h3
+  exact (CTriple.loop (Inv78 CI ctx Ac Sc Kc p x) (Exit78 CI ctx Ac Sc Kc p x)
+    (loop78_step CI h ctx Ac Sc Kc p x) s).post fun r _ h =>
+      ⟨r.1, r.2, sep_lift.mpr ⟨rfl, h⟩⟩
 
 /-- `loop66`'s invariant: the lists before index `local55` are handled (`Lst`). -/
 def Inv66 (pu pf : Ptr) (xu xf : Option Ptr) (s : heap_ArenaAllocator_resetLocals) : FAssn :=

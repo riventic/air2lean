@@ -3,11 +3,15 @@
  "zig_version": "0.15.2",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "aarch64-macos.27.0.1...27.0.1-none",
+  "target_triple": "aarch64-macos.13.0...15.6-none",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "none",
@@ -85,6 +89,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": true,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "threadsync.mutexCounter",
@@ -189,7 +195,7 @@
    "ty": 9,
    "callee": {
     "ty": 10,
-    "func": "Thread.spawn__anon_800",
+    "func": "Thread.spawn__anon_809",
     "module": "std",
     "instance_key": "42028ac1f054b40a55a99ed7068d181206ebebdb474e8f2b5e8ad3029fd57541",
     "noreturn": false,
@@ -725,6 +731,7 @@
    "size": "one",
    "const": true,
    "child": 28,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -738,6 +745,7 @@
    "size": "one",
    "const": false,
    "child": 29,
+   "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -758,25 +766,32 @@
    "fields": [
     {
      "name": "alloc",
-     "ty": 30
+     "ty": 30,
+     "offset": 0
     },
     {
      "name": "resize",
-     "ty": 31
+     "ty": 31,
+     "offset": 8
     },
     {
      "name": "remap",
-     "ty": 32
+     "ty": 32,
+     "offset": 16
     },
     {
      "name": "free",
-     "ty": 33
+     "ty": 33,
+     "offset": 24
     }
-   ]
+   ],
+   "abi_size": 32,
+   "abi_align": 8
   },
   {
-   "k": "other",
-   "name": "c.pthread_t__opaque_728"
+   "k": "opaque",
+   "name": "c.pthread_t__opaque_737",
+   "module": "std"
   },
   {
    "k": "ptr",

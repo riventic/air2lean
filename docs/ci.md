@@ -860,6 +860,24 @@ and the native wide bit-operation differential. What changes:
   key prefix and deletes every other entry (older `main` entries, every PR- or queue-scoped
   entry). `main` stays far under 10 GB, so no `main` entry is ever evicted by size.
 
+### Refresh an example golden
+
+Stage one target in an empty scratch location with the repository's patched compiler.
+For example, the Linux AArch64 float case uses the baseline CPU.
+
+```sh
+scratch=$(mktemp -d)
+scripts/regen.sh --export-example floatops 0.17.1 aarch64-linux-gnu baseline "$scratch/air"
+diff -qr tests/golden/0.17.1/floatops/air-linux-aarch64 "$scratch/air"
+```
+
+The command uses the example's filters and the ReleaseSafe flags from `scripts/check.sh`.
+It preserves distinct generic instantiations and refuses an existing destination,
+an empty export or duplicate storage identities.
+Review the target, profile and AIR differences before replacing the matching overlay.
+Then run the guarded `gen-integrity.py write --only floatops` and check the affected proofs.
+Cross-compiling AIR supplies no native execution evidence.
+
 ### Full build
 
 "Full build" means `scripts/full-build.sh`, nothing less. A bare `lake build` builds only the
@@ -905,6 +923,10 @@ itself, before any unit and in its guard. A full run builds every library in one
 `scripts/fixtures.py build`. With `--only`, the runner selects libraries whose `srcDir`
 contains a selected check or falls under its directory. It includes other libraries
 named by literal `fixtures.py build` commands, and Lake builds their imports.
+Checks under an invariant generator target also prepare `air2lean-invgen` and its proof
+libraries before the runner snapshots the shared outputs. Otherwise the first offline
+invariant check in a fresh checkout can write modules while another check reads them.
+Finish materializing generated files before starting checks in the same checkout.
 When all selected checks are standalone, the runner skips the fixture package. For example,
 `env-boundaries` uses `fixtures.py instance` to compare source substitutions and builds its own
 translations in a temporary directory. The root Lean build and translator are still prerequisites.

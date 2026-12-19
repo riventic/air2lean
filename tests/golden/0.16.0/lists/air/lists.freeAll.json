@@ -3,11 +3,15 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.7.0...7.0-gnu.2.43",
+  "target_triple": "x86_64-linux.5.10...6.19-gnu.2.31",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "gnu",
@@ -66,17 +70,20 @@
    "macrofusion",
    "mmx",
    "movbe",
+   "mwaitx",
    "nopl",
    "pclmul",
    "pku",
    "popcnt",
    "prfchw",
    "rdpid",
+   "rdpru",
    "rdrnd",
    "rdseed",
    "sahf",
    "sbb_dep_breaking",
    "sha",
+   "shstk",
    "smap",
    "smep",
    "sse",
@@ -101,6 +108,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "lists.freeAll",
@@ -374,7 +383,7 @@
            "ty": 2,
            "callee": {
             "ty": 11,
-            "func": "mem.Allocator.destroy__anon_26581",
+            "func": "mem.Allocator.destroy__anon_26598",
             "module": "std",
             "instance_key": "a9add1f02861e6e04dd843cfdd85691447b92afd2b4b7bd84c040a4cf93a070a",
             "noreturn": false

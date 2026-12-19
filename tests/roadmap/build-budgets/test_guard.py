@@ -132,6 +132,12 @@ def fixture_pause():
     def live(self, pid):
         return pid in guard.processes()  # zombie descendants have already stopped
 
+    def test_missing_waitid_rejects_before_admission(self):
+        with mock.patch.object(os, "waitid", None, create=True), mock.patch.object(guard, "run") as run:
+            with self.assertRaisesRegex(SystemExit, "waitid.*No workload started"):
+                guard.guarded(None)
+            run.assert_not_called()
+
     def test_success_evidence_and_bounded_output(self):
         source = 'import os; print(os.environ["LEAN_NUM_THREADS"]); print("x" * 100000)'
         result, report, log = self.run_guard(source, "--log-bytes", "256", "--profile", "mock")

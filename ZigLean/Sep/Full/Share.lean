@@ -246,7 +246,7 @@ theorem Ghost.sharesOf_add (H : FHeap) (q₁ q₂ : Frac) :
     rcases H l with _ | c
     · exact SCell.add_zero _
     · exact SCell.of_add _ _ _
-  · exact (congrArg Ghost.dev (Ghost.add_unit Ghost.unit) :)
+  · exact (congrArg Ghost.env (Ghost.add_unit Ghost.unit) :)
 
 /-- The unit ghost state cancels. -/
 theorem Ghost.unit_cancel (g₁ g₂ : Ghost) (h : Ghost.unit.add g₁ = Ghost.unit.add g₂) : g₁ = g₂ := by
@@ -259,9 +259,9 @@ theorem Ghost.sharesOf_cancel {H : FHeap} {q : Frac} {g₁ g₂ : Ghost}
       (Ghost.unit.add g₁).extent = (Ghost.unit.add g₂).extent ∧
       (Ghost.unit.add g₁).cl = (Ghost.unit.add g₂).cl ∧
       (Ghost.unit.add g₁).ac = (Ghost.unit.add g₂).ac ∧
-      (Ghost.unit.add g₁).dev = (Ghost.unit.add g₂).dev :=
+      (Ghost.unit.add g₁).env = (Ghost.unit.add g₂).env :=
     ⟨(congrArg Ghost.led h :), (congrArg Ghost.extent h :), (congrArg Ghost.cl h :),
-      (congrArg Ghost.ac h :), (congrArg Ghost.dev h :)⟩
+      (congrArg Ghost.ac h :), (congrArg Ghost.env h :)⟩
   rw [Ghost.unit_add, Ghost.unit_add] at hu
   obtain ⟨h1, h2, h3, h4, h5⟩ := hu
   ext1

@@ -19,6 +19,7 @@ const ti = if (vector_fields) @import("tuple_items.zig") else struct {};
 const ei = if (vector_fields) @import("error_items.zig") else struct {};
 const tf = if (vector_fields) @import("tuple_fields.zig") else struct {};
 const sf = if (vector_fields) @import("struct_fields.zig") else struct {};
+const up = if (vector_fields) @import("union_payloads.zig") else struct {};
 /// Sentinel arrays cast as memory up to 0.16; 0.17 is rejected (`reject_sentinel.zig`).
 const memory = builtin.zig_version.minor <= 16;
 const sa = if (memory) @import("sentinel_arrays.zig") else struct {};
@@ -352,6 +353,71 @@ pub fn main() void {
         hex("sf_intToUnionStructItems", sf.intToUnionStructItems(@intCast(ei0 | (cD << ie | 0x2222 << iy) << errInnerBits)));
         hex("sf_intToUnionStructItemsErr", sf.intToUnionStructItems(@intCast(ei0 | (cB << 32) << errInnerBits)));
         hex("sf_intToUnionStructItemsOther", sf.intToUnionStructItems(@intCast(ei0 | (cA << ie | 0x2222 << iy) << errInnerBits)));
+        // `union_payloads.zig`: error storage and optionals in tagged unions' payloads. A union
+        // with a `u16` tag (`UE`, `UO`, `US`) has the tag at 0 and the payload at 2; the others
+        // the payload at 0 and the tag after it. Item `i` at `i * @sizeOf` (`item`).
+        const item = struct {
+            fn f(comptime T: type, i: u32, v: u128) u128 {
+                return v << @intCast(i * @sizeOf(T) * 8);
+            }
+        }.f;
+        const UE = up.UE;
+        const ue = up.unionErrToInt(.{ .{ .e = error.A }, .{ .x = 0x1234 } });
+        hex("up_unionErrToInt", ixs(ue & 0xffff_0000));
+        hex("up_unionErrToIntBytes", ue & ~@as(u64, 0xffff_0000));
+        hex("up_intToErrUnions", up.intToErrUnions(@intCast(item(UE, 0, cB << 16) | item(UE, 1, 1 | 0x5678 << 16))));
+        hex("up_intToErrUnionsZero", up.intToErrUnions(@intCast(item(UE, 1, 1 | 0x5678 << 16))));
+        hex("up_intToErrUnionsOther", up.intToErrUnions(@intCast(item(UE, 0, cC << 16) | item(UE, 1, 1 | 0x5678 << 16))));
+        const UAny = up.UAny;
+        hex("up_intToAnyUnions", up.intToAnyUnions(@intCast(item(UAny, 0, 0x1111 | 1 << 16) | item(UAny, 1, cD))));
+        hex("up_intToAnyUnionsZero", up.intToAnyUnions(@intCast(item(UAny, 0, 0x1111 | 1 << 16))));
+        const UOptE = up.UOptE;
+        hex("up_intToOptErrUnions", up.intToOptErrUnions(@intCast(item(UOptE, 1, cB))));
+        hex("up_intToOptErrUnionsNull", up.intToOptErrUnions(0));
+        hex("up_intToOptErrUnionsX", up.intToOptErrUnions(@intCast(item(UOptE, 1, 1 << 16))));
+        const UErr = up.UErr;
+        hex("up_intToErrPayloadUnions", up.intToErrPayloadUnions(@intCast(item(UErr, 1, 0x5A << 16))));
+        hex("up_intToErrPayloadUnionsErr", up.intToErrPayloadUnions(@intCast(item(UErr, 1, cA))));
+        hex("up_intToErrPayloadUnionsX", up.intToErrPayloadUnions(@intCast(item(UErr, 1, 0x33 | 1 << 32))));
+        const UOptErr = up.UOptErr;
+        hex("up_intToOptErrPayloadUnions", up.intToOptErrPayloadUnions(item(UOptErr, 1, 1 << 32 | 0x5A << 16)));
+        hex("up_intToOptErrPayloadUnionsErr", up.intToOptErrPayloadUnions(item(UOptErr, 1, 1 << 32 | cB)));
+        hex("up_intToOptErrPayloadUnionsNull", up.intToOptErrPayloadUnions(item(UOptErr, 1, 0x5A << 16)));
+        hex("up_intToOptErrPayloadUnionsBadFlag", up.intToOptErrPayloadUnions(item(UOptErr, 1, 2 << 32)));
+        hex("up_intToOptErrPayloadUnionsX", up.intToOptErrPayloadUnions(item(UOptErr, 1, 0x44 | 1 << 48)));
+        const UO = up.UO;
+        hex("up_unionOptToInt", up.unionOptToInt(.{ .{ .o = 0x11 }, .{ .x = 0x2233 } }));
+        // A null payload's byte and a `void` field's payload are undefined: `unspecified`.
+        hex("up_unionOptToIntNull", up.unionOptToInt(.{ .{ .o = null }, .{ .n = {} } }));
+        hex("up_intToOptUnions", up.intToOptUnions(@intCast(item(UO, 1, 0x44 << 16 | 1 << 24))));
+        hex("up_intToOptUnionsNull", up.intToOptUnions(@intCast(item(UO, 1, 0x44 << 16))));
+        hex("up_intToOptUnionsBadFlag", up.intToOptUnions(@intCast(item(UO, 1, 0x44 << 16 | 2 << 24))));
+        hex("up_intToOptUnionsX", up.intToOptUnions(@intCast(item(UO, 1, 1 | 0x2233 << 16))));
+        hex("up_intToOptUnionsN", up.intToOptUnions(@intCast(item(UO, 1, 2))));
+        const US = up.US;
+        const ue_ = @offsetOf(up.Inner, "e") * 8 + 16;
+        const uy = @offsetOf(up.Inner, "y") * 8 + 16;
+        const usCodes: u96 = @intCast(item(US, 0, 0xffff << ue_) | item(US, 1, 0xffff << ue_));
+        const us = up.unionStructErrToInt(.{ .{ .s = .{ .e = error.C, .y = 0x1111 } }, .{ .s = .{ .e = error.D, .y = 0x2222 } } });
+        hex("up_unionStructErrToInt", ixs(us & usCodes));
+        hex("up_unionStructErrToIntBytes", us & ~usCodes);
+        // Item 0 holds `z` (a `.s` of zero bytes would hold code 0).
+        hex("up_intToStructErrUnions", up.intToStructErrUnions(@intCast(1 | item(US, 1, cD << ue_ | 0x2222 << uy))));
+        hex("up_intToStructErrUnionsOther", up.intToStructErrUnions(@intCast(1 | item(US, 1, cA << ue_ | 0x2222 << uy))));
+        hex("up_intToStructErrUnionsZ", up.intToStructErrUnions(@intCast(1 | item(US, 1, 1 | 0x77 << 16))));
+        const SU = up.SU;
+        const suCodes: u96 = @intCast(at(SU, "v", 0, 0xffff << 16) | at(SU, "v", 1, 0xffff << 16));
+        const su = up.structUnionErrToInt(.{ .{ .v = .{ .e = error.A }, .x = 0x1111 }, .{ .v = .{ .x = 0x2222 }, .x = 0x3333 } });
+        hex("up_structUnionErrToInt", ixs(su & suCodes));
+        hex("up_structUnionErrToIntBytes", su & ~suCodes);
+        // Item 0's union holds `x`.
+        hex("up_intToStructUnionFields", up.intToStructUnionFields(@intCast(at(SU, "v", 0, 1) | at(SU, "v", 1, cB << 16) | at(SU, "x", 1, 0x4444))));
+        const TU = up.TU;
+        const tuCodes: u96 = @intCast(at(TU, "0", 0, 0xffff << 16) | at(TU, "0", 1, 0xffff << 16));
+        const tu = up.tupleUnionErrToInt(.{ .{ .{ .e = error.B }, 0x1111 }, .{ .{ .x = 0x2222 }, 0x3333 } });
+        hex("up_tupleUnionErrToInt", ixs(tu & tuCodes));
+        hex("up_tupleUnionErrToIntBytes", tu & ~tuCodes);
+        hex("up_intToTupleUnionFields", up.intToTupleUnionFields(@intCast(at(TU, "0", 0, 1) | at(TU, "0", 1, cA << 16) | at(TU, "1", 1, 0x4444))));
     }
     if (logical) {
         hex("nestedToInt", l17.nestedToInt(.{ .{ 1, 2, 3 }, .{ 4, 5, 6 } }));
