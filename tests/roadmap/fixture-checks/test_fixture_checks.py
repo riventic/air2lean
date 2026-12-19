@@ -78,6 +78,23 @@ class ShellInputs(unittest.TestCase):
 
 
 class FocusedLibraries(unittest.TestCase):
+    def test_prepare_invgen_before_readers_only_for_its_clients(self):
+        def unit(name):
+            return {"checks": [f"tests/roadmap/{name}/check.sh"]}
+
+        for path in ("queue-adt", "loop-tactics", "loop-tactics/nested"):
+            self.assertTrue(fc.needs_invgen([unit("alloc-fba"), unit(path)]))
+        self.assertFalse(fc.needs_invgen([unit("alloc-fba"), unit("env-boundaries")]))
+        self.assertTrue(fc.needs_invgen([dict(unit("other"), run="scripts/invgen.py check")]))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fc, "shared_build") as build, \
+                mock.patch.object(fc.assumptions, "prepared_tool", offline_prepared_tool):
+            build.side_effect = [0, 1]
+            error = fc.prepare_shared(Path(tmp) / "build.log", 4, ("QueueAdt",), [unit("queue-adt")])
+            self.assertIn("invariant generator", error)
+            self.assertEqual(build.call_args_list[0].args[0], [*fc.FIXTURE_BUILD, "QueueAdt"])
+            self.assertEqual(build.call_args_list[1].args[0],
+                             ["lake", "build", "-q", "air2lean-invgen", *fc.invgen.LIBRARY])
+
     def test_standalone_checks_do_not_require_fixture_libraries(self):
         env = {"checks": ["tests/roadmap/env-boundaries/check.sh"],
                "run": "lake build ZigLean ZigLean.Env ZigLean.Env.Linux air2lean"}

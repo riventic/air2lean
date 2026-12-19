@@ -2222,6 +2222,11 @@ def guarded(a):
     its charge (a sub-admission). Within what is left of --lock-wait and --timeout, so the
     caller's bounds still hold. A sub-admission's cover is held from its first run's start to the
     end of the last, so the enclosing guards also leave out its guard between the two."""
+    # Once the workload starts we must be able to observe its exit without
+    # releasing its process group ID. Check this before admission or spawn.
+    if not callable(getattr(os, "waitid", None)) or not hasattr(os, "WNOWAIT"):
+        raise SystemExit("build-guard requires os.waitid with WNOWAIT "
+                         "(Python 3.13+ on macOS). No workload started.")
     cover = []
     try:
         report = run(a, cover=cover)
