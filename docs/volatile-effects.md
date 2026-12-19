@@ -161,7 +161,7 @@ state `D` (its oracles and its trace so far), walked by `fsym` with the device r
 * `sendThenStatus_trace_total`: the write precedes the read, and the oracle answers the read after
   seeing the write.
 
-Nothing else changes: a triple frames every other resource.
+Each triple preserves framed resources. The exact run equations also fix every other memory field.
 
 `check-device.sh` requires the committed translation, the default rejection of the same AIR, the
 proofs (no `sorry`/`axiom`/`native_decide`) and four semantic mutants of the generated code, each

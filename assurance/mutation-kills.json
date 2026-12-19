@@ -5549,42 +5549,42 @@
         "kind": "check",
         "target": "tests/roadmap/volatile-effects/check-device.sh"
       },
-      "block_sha256": "ea9bebdc51ec2584bec2c04f6e3bd8acc4827037890298ee4bb416806cd5cea9"
+      "block_sha256": "f1afb2a7e745d48769a470bf0973a0870e86aaf04a2bedc5b30d7cd2e2261547"
     },
     "tests/roadmap/volatile-effects/device-mutants.py#merge_asm": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/volatile-effects/check-device.sh"
       },
-      "block_sha256": "ea9bebdc51ec2584bec2c04f6e3bd8acc4827037890298ee4bb416806cd5cea9"
+      "block_sha256": "f1afb2a7e745d48769a470bf0973a0870e86aaf04a2bedc5b30d7cd2e2261547"
     },
     "tests/roadmap/volatile-effects/device-mutants.py#merge_reads": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/volatile-effects/check-device.sh"
       },
-      "block_sha256": "ea9bebdc51ec2584bec2c04f6e3bd8acc4827037890298ee4bb416806cd5cea9"
+      "block_sha256": "f1afb2a7e745d48769a470bf0973a0870e86aaf04a2bedc5b30d7cd2e2261547"
     },
     "tests/roadmap/volatile-effects/device-mutants.py#ordinary_load": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/volatile-effects/check-device.sh"
       },
-      "block_sha256": "ea9bebdc51ec2584bec2c04f6e3bd8acc4827037890298ee4bb416806cd5cea9"
+      "block_sha256": "f1afb2a7e745d48769a470bf0973a0870e86aaf04a2bedc5b30d7cd2e2261547"
     },
     "tests/roadmap/volatile-effects/device-mutants.py#reorder_write_read": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/volatile-effects/check-device.sh"
       },
-      "block_sha256": "ea9bebdc51ec2584bec2c04f6e3bd8acc4827037890298ee4bb416806cd5cea9"
+      "block_sha256": "f1afb2a7e745d48769a470bf0973a0870e86aaf04a2bedc5b30d7cd2e2261547"
     },
     "tests/roadmap/volatile-effects/device-mutants.py#repeatable_asm": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/volatile-effects/check-device.sh"
       },
-      "block_sha256": "ea9bebdc51ec2584bec2c04f6e3bd8acc4827037890298ee4bb416806cd5cea9"
+      "block_sha256": "f1afb2a7e745d48769a470bf0973a0870e86aaf04a2bedc5b30d7cd2e2261547"
     },
     "tests/roadmap/wasm-correspondence/mutations.py#add-checked-wraps": {
       "killed_by": {
