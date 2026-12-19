@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -12,8 +13,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = (ROOT / "scripts/mutate.sh").read_text()
 SOURCE_PATHS = re.findall(r'^[a-z_]+="((?:ZigLean|Proofs|tests)/[^"$]+)"$', SCRIPT, re.M)
-# The translator sources the tree mutations edit (`tree_mutation <letter> <example> <file>`).
-TRANSLATOR_PATHS = sorted(set(re.findall(r'^tree_mutation [a-z]+ [a-z]+ (Air2Lean/\S+)', SCRIPT, re.M)))
+# The translator and proof sources edited in isolated trees.
+TREE_PATHS = sorted(set(re.findall(r'^tree_mutation [a-z]+ \S+ (\S+)', SCRIPT, re.M)))
 # Mock check scripts: `check.sh --example` translates (a changed translator source changes the
 # translation), `check-tree.py create` copies the work tree with its replacements, and a named
 # fixture check fails with the comparison message when a translator source changed.
@@ -33,12 +34,18 @@ assert sys.argv[1] == "create"
 dest = Path(sys.argv[2])
 shutil.rmtree(dest, ignore_errors=True)
 shutil.copytree(".", dest, ignore=shutil.ignore_patterns(".lake"))
-for spec in sys.argv[4::2]:
+for flag, spec in zip(sys.argv[3::2], sys.argv[4::2]):
+    if flag == "--host-goldens":
+        (dest / "selected-host").write_text(spec)
+        continue
+    assert flag == "--replace"
     path, source = spec.split("=", 1)
     shutil.copy2(source, dest / path)
 '''
 MOCK_FIXTURE_CHECK = '''#!/usr/bin/env bash
-diff -qr "$MOCK_BASELINE/Air2Lean" Air2Lean >/dev/null || { echo 'a b differ: byte 1, line 1'; exit 1; }
+for root in Air2Lean ZigLean; do
+  diff -qr "$MOCK_BASELINE/$root" "$root" >/dev/null || { echo %s; exit 1; }
+done
 '''
 # A Python fixture check (mutate.sh runs it with python3): fails with the kill pattern of every
 # mutation that names it when a translator source changed.
@@ -53,15 +60,15 @@ if not same(os.path.join(os.environ["MOCK_BASELINE"], "Air2Lean"), "Air2Lean"):
 '''
 VERSION_GATED = re.findall(r'([a-z]+):[0-9.,]+', re.search(r'^version_mutations="([^"]*)"$', SCRIPT, re.M).group(1))
 # The mutations' fixture checks: (script, the kill pattern mutate.sh greps for).
-FIXTURE_CHECKS = re.findall(r"' check (tests/\S+) '([^']*)'", SCRIPT)
+FIXTURE_CHECKS = re.findall(r"' check (tests/\S+)\s+'([^']*)'", SCRIPT.replace("\\\n", " "))
 
 
 class MutationHarnessTests(unittest.TestCase):
-    def run_fixture(self, shard, mode="detected"):
+    def run_fixture(self, shard, mode="detected", args=()):
         with tempfile.TemporaryDirectory(prefix="weak-cas-mutation-mock-") as temporary:
             work = Path(temporary) / "repo"
             work.mkdir()
-            for relative in [*SOURCE_PATHS, *TRANSLATOR_PATHS, "scripts/mutate.sh", "scripts/zig-default.sh",
+            for relative in [*SOURCE_PATHS, *TREE_PATHS, "scripts/mutate.sh", "scripts/zig-default.sh",
                              "scripts/compat.py", "compatibility.json", "scripts/mutation-shards.txt",
                              "scripts/example-selection.sh"]:
                 dest = work / relative
@@ -69,7 +76,7 @@ class MutationHarnessTests(unittest.TestCase):
                 shutil.copy2(ROOT / relative, dest)
             for relative, text in [("scripts/check.sh", MOCK_CHECK), ("scripts/check-tree.py", MOCK_CHECK_TREE),
                                    *[(script, MOCK_FIXTURE_CHECK_PY % pattern if script.endswith(".py")
-                                      else MOCK_FIXTURE_CHECK) for script, pattern in FIXTURE_CHECKS]]:
+                                      else MOCK_FIXTURE_CHECK % shlex.quote(pattern)) for script, pattern in FIXTURE_CHECKS]]:
                 (work / relative).parent.mkdir(parents=True, exist_ok=True)
                 (work / relative).write_text(text)
             for path in [*(ROOT / "examples").glob("*/*.zig"), *(ROOT / "examples").glob("*/zig-versions")]:
@@ -98,6 +105,8 @@ if [ "$1" = exe ]; then
   { echo '/- mock translation'; cat "$air/source.zig"; echo '-/'; } > "$out"
   exit 0
 fi
+# A fixture checks a well-typed mutant after the translator has built successfully.
+[ "$*" != "build -q air2lean" ] || exit 0
 printf 'full-import:%s\n' "$*" >> "$MOCK_EVENTS"
 if [ "$1" = build ] && ! diff -qr "$MOCK_BASELINE/ZigLean" ZigLean >/dev/null; then
   echo 'error: Fixture.lean:1:1: expected mock proof rejection'
@@ -107,6 +116,9 @@ exit 0
 ''')
             (work / "scripts/diff.sh").write_text('''#!/usr/bin/env bash
 set -euo pipefail
+if [ "$MOCK_MODE" = host ]; then
+  [ "$(cat selected-host)" = "$AIR2LEAN_ZIG_VERSION" ] || exit 2
+fi
 if ! grep -qx baseline "$MOCK_EVENTS" 2>/dev/null; then  # the first run is the unmutated baseline
   echo baseline >> "$MOCK_EVENTS"
   echo 'TOTAL: mismatch=0'
@@ -128,11 +140,32 @@ esac
                        AIR2LEAN_MUTATION_SHARDS="5", MOCK_MODE=mode, MOCK_EVENTS=str(events),
                        MOCK_BASELINE=str(baseline), TMPDIR=temporary)
             env.pop("AIR2LEAN_EXAMPLES", None)
-            result = subprocess.run(["bash", "scripts/mutate.sh"], cwd=work, env=env,
+            if mode == "host":
+                env["AIR2LEAN_ZIG_VERSION"] = "0.15.2"
+                env["AIR2LEAN_EXAMPLES"] = "layout"
+            if shard is None:
+                del env["AIR2LEAN_MUTATION_SHARD"], env["AIR2LEAN_MUTATION_SHARDS"]
+            result = subprocess.run(["bash", "scripts/mutate.sh", *args], cwd=work, env=env,
                                     capture_output=True, text=True, timeout=10)
             for relative, source in originals.items():
                 self.assertEqual((work / relative).read_bytes(), source, relative)
-            return result, events.read_text().splitlines()
+            return result, events.read_text().splitlines() if events.exists() else []
+
+    def test_only_retains_baseline_and_cannot_narrow_a_shard(self):
+        result, events = self.run_fixture(None, args=("--only", "au"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([e for e in events if not e.startswith("full-import:")], ["baseline", "differential"])
+        self.assertEqual(re.findall(r"^mutation \(([a-z]+)\): detected", result.stdout, re.M), ["au"])
+        for shard, label in [(None, "zzz"), (None, "a\nb"), (1, "au")]:
+            result, events = self.run_fixture(shard, args=("--only", label))
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(events)
+
+    def test_other_version_uses_host_goldens_for_control_and_mutation(self):
+        result, events = self.run_fixture(None, "host", ("--only", "aw"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([e for e in events if not e.startswith("full-import:")], ["baseline", "differential"])
+        self.assertIn("mutation (aw): detected", result.stdout)
 
     def test_all_five_shards_keep_baselines_and_proof_builds_full(self):
         for shard in range(1, 6):
@@ -148,7 +181,7 @@ esac
                 self.assertEqual(set(detected) | set(equivalent), set(selected))
                 self.assertIn("baseline", events)
                 self.assertIn("differential", events)
-                # Shard 2 contains only differential mutations; every other shard
+                # Shard 2 contains differential and fixture checks. Every other shard
                 # includes a proof-target mutation and its unmutated proof baseline.
                 self.assertEqual(any(e.startswith("full-import:build") for e in events), shard != 2)
 

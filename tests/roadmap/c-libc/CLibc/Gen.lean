@@ -15,8 +15,10 @@ def math_Order.toBits : math_Order → BitVec 2
   | .lt => (1 : BitVec 2)
   | .eq => (2 : BitVec 2)
 
-def math_Order.ofInt? (v : Int) : Option math_Order :=
-  if v = 0 then Option.some .gt else if v = 1 then Option.some .lt else if v = 2 then Option.some .eq else Option.none
+def math_Order.tags : Zig.TagTree math_Order :=
+  (.node (.node .nil 0 .gt .nil) 1 .lt (.node .nil 2 .eq .nil))
+
+def math_Order.ofInt? (v : Int) : Option math_Order := Zig.TagTree.find? math_Order.tags v
 
 def math_Order.isNamed (_ : math_Order) : Bool := true
 
@@ -25,10 +27,13 @@ instance : Zig.Packed math_Order 2 where
   ofBits b := (math_Order.ofInt? (Zig.val false b)).getD default
   valid b := (math_Order.ofInt? (Zig.val false b)).isSome
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
-def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: a constant
-  (Zig.Enc.encode ((#v[(104 : BitVec 8), (101 : BitVec 8), (108 : BitVec 8), (108 : BitVec 8), (111 : BitVec 8), (32 : BitVec 8), (119 : BitVec 8), (111 : BitVec 8), (114 : BitVec 8), (108 : BitVec 8), (100 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 12) : Vector (BitVec 8) 12), 1, .constGlobal)] with arbitrary }
+  (Zig.Enc.encode ((#v[(104 : BitVec 8), (101 : BitVec 8), (108 : BitVec 8), (108 : BitVec 8), (111 : BitVec 8), (32 : BitVec 8), (119 : BitVec 8), (111 : BitVec 8), (114 : BitVec 8), (108 : BitVec 8), (100 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 12) : Vector (BitVec 8) 12), 1, .constGlobal)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The words of `@returnAddress()` and of `undefined` pointers are `arbitrary` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64) := #[]) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
 
 structure compiler_rt_compiler_rt_memsetSmallPowerOf2__anon_5c5a2f757d27Locals where
   deriving Inhabited

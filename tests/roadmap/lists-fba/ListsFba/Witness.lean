@@ -255,8 +255,8 @@ theorem make_admissible : ∃ A1 A0 γ, CAdmit ((I0 A1 A0 γ).own ⋆
   ⟨A1, A0, γ, (FAdmit.Start.frame (R := Lists.Append.alist (I0 A1 A0 γ) Frac.one.half hdr [])
     (h.mono fun _ h => ac_cast h (by simp only [startPre]; ac_rfl))).cadmit⟩
 
-/-- The requests of at most the buffer's 16 bytes at an alignment up to the buffer's own
-(`2 ^ k ≤ 8`) are in the allocator's request domain. -/
+/-- Requests up to `2 ^ 63` bytes at alignment up to 8 lie in the request domain.
+The allocator may return out of memory when the request exceeds the 16-byte buffer. -/
 theorem fits16 (A1 A0 γ : Nat) {n k : Nat} (hk : k ≤ 3) (hn : n ≤ 2 ^ 63) :
     (I0 A1 A0 γ).fits n k := by
   have : 2 ^ k ≤ 2 ^ 3 := Nat.pow_le_pow_right (by decide) hk
@@ -333,7 +333,10 @@ theorem fba_spec (A1 A0 γ : Nat) :
 nonvacuity_witness Lists.Append.append_spec := by
   obtain ⟨A1, A0, γ, h⟩ := start_admissible
   exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half, hdr, [], 0,
-    by simp [finv, ffits, B, Lists.Append.growTo], fba_spec A1 A0 γ,
+    fits16 A1 A0 γ (by decide) (by
+      change 4 * Lists.Append.growth.growTo 1 ≤ 2 ^ 63
+      have := Lists.Append.growth.bound 1
+      omega), fba_spec A1 A0 γ,
     (FAdmit.Start.frame (R := plain) h).cadmit⟩
 
 nonvacuity_witness Lists.Alloc.push_spec := by

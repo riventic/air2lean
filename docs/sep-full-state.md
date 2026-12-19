@@ -637,6 +637,22 @@ arena's child, the `std.mem.Allocator` clients M01–M04) could not both hold it
   `tests/roadmap/sep-full/ConstKnow.lean` (two handles whose invariants each hold the vtable, a
   store to and a free of a `const` global are `.illegal`).
 
+### Zero-size accesses (C08, 2026-12-17)
+
+A load or store of a zero-size value (`void`, an empty struct, the result of a `void` future)
+owns no byte, but the model checks it like every access: `Mem.access q 0 al` (`Mem.accessW` for a
+store) throws `.illegal` unless the block is live, `0 ≤ off ≤ size`, `A + off` is `al`-aligned,
+`mappedLo ≤ off`, and, for a store, the block is not a `const` global. Natively such an access
+touches no memory and cannot fault, so the model is stricter than native code here: a fail-closed
+over-approximation (a program whose zero-size access the model rejects is rejected, never
+mis-modelled). The rules `FTotalTriple.load_zeroSize` and `store_zeroSize` (`ZigLean/Sep/Full/Ops.lean`,
+`@[fsym]`) take liveness, size and kind from the block's extent authority `bauth b S K q` (any
+fraction `q`) and the address from `known b A`, and each other conjunct of the check from a
+hypothesis. A share (`bshare`) is not enough: it fixes neither the kind nor the first live offset.
+Engine ledger row `zero-size-access`; regression `tests/roadmap/sep-auto/SepAuto/ZeroSize.lean`
+(`fsym` walks a `Unit` store and load, and the model throws `.illegal` past the block's end and
+in a dead block).
+
 ### Byte-range claims (decision O1, 2026-10-12)
 
 **The problem.** An extent share says that a block is live and long enough, not who may use which
@@ -1204,11 +1220,13 @@ conjunct for the memory authority of all keys, `MemAuth m (g.add gF).ac`
 | `noStack` | a `noStack` fragment implies `m.NoStack` (no thread has a stack budget) |
 | `onlyCred` | only the key `cred` has authorities |
 | `cur` | the `cur` token's value is the running thread (`m.current`) |
+| `env` | each environment fragment `⟨k, v⟩` of `Ghost.env` is held at most once and names the memory's value, `m.env k = v` (§Environment fragments) |
 
 A step re-establishes `MemAuth` through `MemAuth.Keep m m'` (stack states kept, `ticks`
-unchanged, `NoStack` kept, `current` unchanged). It is the fourth component of `Tame`, so each
-primitive proves it once; `MemAuth.Keep.of_blocks` (a change of `blocks` only) and
-`Keep.of_aux` (`Mem.Aux`: stacks, placement and ticks unchanged) cover most of them, with the
+unchanged, `NoStack` kept, `current` unchanged, the environment `Mem.env` unchanged). It is the
+fourth component of `Tame`, so each primitive proves it once; `MemAuth.Keep.of_blocks` (a change
+of `blocks` only) and `Keep.of_aux` (`Mem.Aux`: stacks, placement, ticks and environment
+unchanged) cover most of them, with the
 current thread by default (`rfl`). A scheduler stop is not a `Keep`: it keeps `MemAuth` of a cell
 without `cur` (`MemAuth.stop`). A stack push or pop changes the stack states and the cell together
 (`MemAuth.restack`, `Holds.reAC`).
@@ -1362,28 +1380,59 @@ judgment of their own:
 
 Kernel-checked in `TicksCX.lean`: `two_steps_exact`, `two_steps_tight` and `two_steps_plain`.
 
-### Device state
+### Environment fragments
 
-The device state `Mem.dev` (the oracles and the trace of L13's volatile accesses,
-`ZigLean/Mem/Device.lean`, `docs/volatile-effects.md`) is an exclusive ghost component of the
-full-state logic (maintainer decision 2026-11-25), as the stack depth and the step ticks are:
+(Until 2026-12-17 this section was "Device state"; the device state is the first member of the
+family.)
 
-* `Ghost.dev : DCell` counts the exclusive fragments by device state (`ZigLean/Sep/Full/MemAuth.lean`);
-  composition adds the counts.
-* `MemAuth.dev`: every fragment of a resource and its frame names the memory's device state, and
-  there is at most one. So two fragments never compose (`Holds.devOwn_excl`).
-* `MemAuth.Keep.dev`: every step but a device step leaves `Mem.dev` (`Mem.Aux` carries it, and the
-  `Keep` constructors take it, by `rfl` for a step that does not touch the device).
-* `devOwn D` (`ZigLean/Sep/Full/Ghost.lean`) holds the fragment of `D`: the memory's device state
-  is `D` (`Holds.dev`). A device step changes both together (`Holds.setDev`). A frame-preserving
-  ghost update keeps the device cell (`Upd`); only an adequacy theorem adds `devOwn m.dev`
-  (`Holds.addDev`), as with the running thread's token.
+A memory carries state that only the environment's own primitives change. Each such
+**environment component** (`EnvKey`, `ZigLean/Mem/Lemmas.lean`; its value `Mem.env k`) is an
+exclusive ghost component of the full-state logic, as the stack depth and the step ticks are:
+
+| Component | Field | Its own primitives | Instance | Decision |
+|---|---|---|---|---|
+| `.dev` | `Mem.dev` (oracles and trace of L13's volatile accesses, `docs/volatile-effects.md`) | `vload`, `vstore`, `vasm`, `vasmEffect` | `devOwn D` | 2026-11-25 |
+| `.host` | `Mem.host` (the installed `Env.Host`: operations, their state, the event log; ENV-01/03) | `Env.Linux.read`, `write`, `close` | `hostOwn H` | 2026-12-17 |
+| `.clock` | `Mem.os.clockReads` (the index of the next read into the clock oracle, OSK-01) | `Os.readClock` (`clock_gettime`) | `clockOwn n` | 2026-12-17 |
+
+The 2026-12-17 decision (option (B) of PR #1135) made the device cell one family instead of adding
+an atom per component. Every property below is proved once, for every component:
+
+* `Ghost.env : EnvCell` counts the exclusive fragments `⟨k, v⟩ : EnvFrag`
+  (`ZigLean/Sep/Full/MemAuth.lean`); composition adds the counts.
+* `MemAuth.env`: every fragment of a resource and its frame names the memory's value of its
+  component, at most once. So two fragments of one component never compose
+  (`Holds.envOwn_excl`); fragments of different components do.
+* `MemAuth.Keep.env`: every step but a component's own primitive leaves the whole environment,
+  `m'.env = m.env`: one equation, not one per component (`Mem.Aux` carries it; the `Keep`
+  constructors take it, by `rfl` for a step that touches no component, `Mem.env_eq_iff` for
+  `simp`). An interrupt may remove a pending signal while leaving the clock cursor unchanged.
+  `Os.takeInterrupt_os` proves that equality before a futex wait. After waking, removal of
+  the signal preserves the cursor by construction. Both paths use `Mem.Aux.osState`.
+  Allowing an arbitrary OS replacement would also allow advancing `clockReads` from zero
+  to one, invalidating a protocol invariant that requires zero reads.
+* `envOwn k v` (`ZigLean/Sep/Full/Ghost.lean`) holds the fragment `⟨k, v⟩`: the memory's value of
+  `k` is `v` (`Holds.env`). The component's own primitive changes both together
+  (`Holds.putEnv`, over `MemAuth.putEnv`; the memory side is `Mem.putEnv`). A component nobody
+  owns may change under any resource (`MemAuth.putEnv_free`). A frame-preserving ghost update
+  keeps the environment cell (`Upd`); only an adequacy theorem adds `envOwn k (m.env k)`
+  (`Holds.addEnv`), as with the running thread's token. A fragment is affine
+  (`MemAuth.dropEnv`, `GOk.mono`).
+* A client that does no I/O and reads no clock never mentions a fragment: the frame rule carries
+  it, as it carries `devOwn`.
 
 Without `devOwn` a memory with silent oracles holds the same resources, so a device read has no
 triple (`tests/roadmap/sep-full/DeviceCX.lean`: `vload_no_triple`, `vasm_no_triple`); with it the
 read's answer and the step are fixed (`vload_run_of_devOwn`, `vload_step_holds`). The `@[fsym]`
-rules of the device operations build on this (engine-ledger row `device-read-rules`). The run
-equations of `ZigLean/Mem/Device.lean` stay as run-level lemmas beside them.
+rules of the device operations build on this (engine-ledger row `device-read-rules`), and so do
+those of the host requests and the clock read (row `env-host-resource`). The run equations of
+`ZigLean/Mem/Device.lean` stay as run-level lemmas beside them.
+
+**Concurrency limit (recorded, not built).** An exclusive `hostOwn` or `clockOwn` is held by one
+thread at a time. Two threads that write to two different handles without a lock, or read a clock
+each, cannot both hold it; such a program is proved today only with the fragment inside a lock's
+resource or a protocol invariant. The two ways out and the recommendation are in the engine-ledger
+row `env-host-resource`.
 
 ## Ghost state: epoch ledgers (revocable allocator tokens)
 

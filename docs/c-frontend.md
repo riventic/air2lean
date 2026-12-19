@@ -411,8 +411,9 @@ Closed since the 0.16.0 baseline:
   conversion at the binding (§libc boundary, maintainer decision 2026-11-25): `strcmp`,
   `strchr`, `malloc`, `calloc`, `free` and `realloc` bind (`tests/roadmap/extern-abi`). What
   still keeps `libc_string`, `malloc_vec` and `libc_stdlib` out is G1b above.
-* **G2 (Zig 0.17.1 casts of an optional pointer).** `--allocator-model translated` admits
-  `?*anyopaque` ↔ `[*c]T` for error-free pointees (`memcpy_loops`); the self-referential struct
+* **G2 (Zig 0.17.1 casts of an optional pointer).** Both allocator models admit
+  `?*anyopaque` ↔ `[*c]T` for every pointee (`memcpy_loops`; the opaque round trip,
+  [audit](architecture-audit/2026-12-17-error-storage-cast-rules.md)); the self-referential struct
   cast (`linked_list`) translates in both modes; Zig 0.17.1's `int_from_ptr`/`ptr_cast` of
   `?*T` get the cast rules of the ≤0.16 `bitcast` (`casts`).
 * **G3 (Zig 0.16.0 `p.*.f[i]`).** Not in 0.17.1.
@@ -494,7 +495,7 @@ that differ before their end does not fail natively, but the model says `.illega
 into an object that does not exist is `.illegal`, as its address is (`ptrAddr`).
 
 Only pointers are converted, and only when the pointees are compatible (or both free of error
-storage, as the translated allocator model admits for `?*anyopaque` ↔ `[*c]T`). Everything else
+storage, `abiErrorFree` in `Air2Lean/Check.lean`). Everything else
 stays rejected with `CALLEE_EXTERN_UNBOUND`, naming the symbol, the definition, the position
 and the reason:
 
@@ -556,7 +557,7 @@ not harness work:
 | `isdigit`, `isalpha`, `isspace`, `toupper`, `tolower` | `libc_ctype` (`isdigit`, `isalpha` also `libc_stdio`) | **bound** (EXT-07) | `lib/c/ctype.zig`, over `std.ascii` | `libc_stdio` is rejected with the file (`EXT-VARIADIC`) |
 | `abs`, `labs` | `libc_ctype`, `libc_stdlib` | **bound** (EXT-07) | `lib/c/stdlib.zig` | `@intCast(@abs(a))`: `abs(INT_MIN)` is a ReleaseSafe panic of the model and of the native program |
 | `strcmp` | `libc_string` | **bound** (EXT-07, C-ABI conversion) | `lib/c/string.zig` | the file is rejected for the other symbols; `strings_loops` passes with equivalent hand-written C loops |
-| `strchr` | `libc_string` | bound (EXT-07, C-ABI conversion); its definition is rejected (1) | `lib/c/string.zig` | |
+| `strchr` | `libc_string` | **bound** (EXT-07, C-ABI conversion) | `lib/c/string.zig` | The separate `tests/roadmap/c-libc` fixture exercises all five translated string functions without `memcpy`. |
 | `memset`, `memcmp`, `strlen` | `libc_string` | **bound** (EXT-07, C-ABI conversion; `compiler_rt` in the program's compilation) | `lib/compiler_rt.zig` | |
 | `memcpy` | `libc_string` | bound; its definition is illegal behaviour: gate `RT-VECTOR-PTRCAST` (2) | `lib/compiler_rt/memcpy.zig` (`memcpyFast`) | |
 | `qsort` | `libc_stdlib` | rejected: `CALLEE_EXTERN_UNBOUND` (1) | `lib/c/stdlib.zig` | the comparator is a function pointer, which the C-ABI conversion does not convert; G8 in the caller |

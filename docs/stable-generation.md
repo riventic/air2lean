@@ -14,7 +14,7 @@ python3 scripts/semantic-fingerprints.py compare old.source-map.json new.source-
   --old-generated old/Gen.lean --new-generated new/Gen.lean --fail-on-change
 ```
 
-## Sidecar (`air2lean-source-map-v3`)
+## Sidecar (`air2lean-source-map-v4`)
 
 The top level records the namespace, the same profile/float metadata as the
 generated `-- air2lean-profile:` header, the semantic options (spawn policy and
@@ -30,6 +30,12 @@ emission order, has:
 | `callees` | Every function the body references: calls, function values, spawn targets |
 | `canonical` | Params, return, type table, globals and body, debug instructions removed, instruction IDs renumbered `0, 1, …` in pre-order |
 | `lines` | `[canonical instruction, dbg_stmt line]` pairs: a source map, not hashed |
+| `locals` | The emitted locals structure (in `namespace`), which an `fsym` report names a residual's function by |
+| `sites` | Every live instruction of the translator's canonical function, the IDs the generated Lean binds as `i<id>`: `id`, `tag`, `source_span`/`source_span_status` (I05, [diagnostics.md](diagnostics.md)), `nearest_dbg_line` (relative to the declaration of its inline scope) and `inline_depth`; not hashed ([counterexamples.md](counterexamples.md#residual-goals)) |
+
+v4 added `locals` and `sites`. `lines` numbers the export's instructions without its debug
+instructions, before the translator's rewrites; `sites` numbers them after the rewrites, as the
+generated Lean does.
 
 ## Translator revision
 
@@ -45,19 +51,17 @@ count: the key is conservative.
 
 ## Runtime revision
 
-`runtime` has the same shape as `translator` and is computed the same way
-(`runtime_revision%`, `Air2Lean/Revision.lean`), over the `ZigLean` modules in the import
-closure of `import ZigLean`: the runtime that every generated module imports, and so the
-semantics of every emitted definition (`Zig.M`, `Zig.MM`, `Zig.loop`, the memory and
-concurrency models). The CLI imports `ZigLean`, so Lake rebuilds it, and re-embeds the
-digests, whenever any of those modules changes. The revision is part of every function's
-fingerprint and of every I04 module key: a runtime change invalidates every proof interface
+`runtime` has the same shape as `translator`. `Air2Lean/RuntimeRevision.lean`
+evaluates `runtime_revision%` over the modules reachable from `import ZigLean`.
+This keeps proof dependencies introduced by the CLI's certificate emitters out of
+the runtime fingerprint. Lake re-embeds the digests whenever a runtime module changes.
+The revision is part of every function's fingerprint and of every I04 module key.
+A runtime change invalidates every proof interface
 (`runtime_changed` in the comparison report), even though no translator input changed.
 `tests/roadmap/stable-generation/test_cli.py` checks the recorded module list against the
-import closure read from the checkout and each digest against the file. Scope: proof
-libraries outside that closure (`ZigLean.Sep.Full`, ...) do not alter the
-meaning of generated definitions; they are covered by the I07 manifest's `runtime` link
-(all of `ZigLean/`) and by rebuilding the proofs.
+import closure read from the checkout and each digest against the file.
+The I07 manifest's `runtime` link covers all of `ZigLean/`, including proof libraries
+outside that closure. Rebuilding the proofs checks those dependencies.
 
 ## Fingerprints (`air2lean-semantic-fingerprint-v3`)
 

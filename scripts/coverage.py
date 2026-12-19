@@ -322,7 +322,10 @@ def canon_aliases(text):
 
 def source_hits(paths, symbol, cache):
     pattern = re.compile(r'(?<![A-Za-z0-9_])' + re.escape(symbol) + r'(?![A-Za-z0-9_])')
-    return [str(p.relative_to(ROOT)) for p in paths if pattern.search(cache.text(p))]
+    # Most source files don't contain the literal. Check the identifier boundaries
+    # only in candidates, retaining the exact same matching rule.
+    return [str(p.relative_to(ROOT)) for p in paths
+            if symbol in (text := cache.text(p)) and pattern.search(text)]
 
 
 def golden_paths(version, os_name):
@@ -493,6 +496,9 @@ def _template_match(template, directory, below=False):
     return re.fullmatch(pattern + ('(/.*)?' if below else ''), directory) is not None
 
 
+# The reviewed tables are fixed when the module loads. Many tag witnesses
+# share a directory. Cache the classification, never the files or their tags.
+@lru_cache(maxsize=4096)
 def compiler_fixture_root(directory):
     """Whether a repository-relative directory is a reviewed COMPILER_FIXTURE_ROOTS entry."""
     return any(_template_match(t, directory) for t in COMPILER_FIXTURE_ROOTS)
@@ -500,11 +506,15 @@ def compiler_fixture_root(directory):
 
 def unreviewed_air_roots():
     """AIR JSON directories under tests/roadmap in neither reviewed table."""
+    @lru_cache(maxsize=None)
+    def reviewed(directory):
+        return compiler_fixture_root(directory) or any(
+            _template_match(r, directory, below=True) for r in NON_COMPILER_AIR)
+
     found = set()
     for path in (ROOT/'tests/roadmap').rglob('*.json'):
         relative = str(path.parent.relative_to(ROOT))
-        if compiler_fixture_root(relative) or \
-                any(_template_match(r, relative, below=True) for r in NON_COMPILER_AIR):
+        if relative in found or reviewed(relative):
             continue
         try:
             data = json.loads(path.read_text())

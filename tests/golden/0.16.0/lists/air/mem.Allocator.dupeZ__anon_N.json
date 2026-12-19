@@ -3,11 +3,15 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.7.0...7.0-gnu.2.43",
+  "target_triple": "x86_64-linux.5.10...6.19-gnu.2.31",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "gnu",
@@ -66,17 +70,20 @@
    "macrofusion",
    "mmx",
    "movbe",
+   "mwaitx",
    "nopl",
    "pclmul",
    "pku",
    "popcnt",
    "prfchw",
    "rdpid",
+   "rdpru",
    "rdrnd",
    "rdseed",
    "sahf",
    "sbb_dep_breaking",
    "sha",
+   "shstk",
    "smap",
    "smep",
    "sse",
@@ -101,9 +108,11 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "mem.Allocator.dupeZ__anon_11669",
+ "name": "mem.Allocator.dupeZ__anon_11687",
  "module": "std",
  "src": {
   "file": "mem/Allocator.zig",
@@ -188,7 +197,7 @@
    "ty": 2,
    "callee": {
     "ty": 6,
-    "func": "mem.Allocator.dupeSentinel__anon_11683",
+    "func": "mem.Allocator.dupeSentinel__anon_11701",
     "module": "std",
     "instance_key": "294b7c9823bd7a920bd4318aabd9bece440acf1ac48a33be7063bcd50f025fa4",
     "noreturn": false

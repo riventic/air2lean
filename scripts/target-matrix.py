@@ -809,9 +809,12 @@ def check_abi_profiles(root, matrix, jobs):
             errors.append(f'{pid}: expected file {expected} is not the versioned file of this profile')
         elif not (root/expected).is_file():
             errors.append(f'{pid}: expected file {expected} is missing')
-        line = r'(?:[^\n]|\\\n)*'  # one shell command, with `\` line continuations
+        # One shell command, with `\` line continuations, that selects no other probe than the
+        # main one (`--probe image` checks another expected file).
+        line = r'(?:(?!--probe\b)[^\n]|\\\n)*'
         for kind, pattern, on in (
-                ('probe', rf'(?<![\w/.-]){re.escape(ABI_PROBE)} check\b{line}--target {re.escape(triple)}(?![\w-])', host),
+                ('probe', rf'(?<![\w/.-]){re.escape(ABI_PROBE)} check\b{line}--target {re.escape(triple)}(?![\w-])'
+                          rf'{line}(?:(?<!\\)\n|$)', host),
                 ('proof', rf'(?<![\w/.-]){re.escape(ABI_MODEL)} {re.escape(triple)}\s+(?:\\\n\s*)?'
                           rf'{re.escape(expected)}(?!\S)', None)):
             ref = item.get(kind) or {}

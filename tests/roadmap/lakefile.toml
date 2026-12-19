@@ -103,6 +103,18 @@ name = "NanBits"
 srcDir = "nan-bits"
 globs = ["NanBits.+"]
 
+# tuple-memory/check.sh (L07): as NanBits, one retained translation and one model per Zig version.
+[[lean_lib]]
+name = "TupleMemory"
+srcDir = "tuple-memory"
+globs = ["TupleMemory.+"]
+
+# union-field-write/check.sh: as NanBits, one retained translation and one model per Zig version.
+[[lean_lib]]
+name = "UnionFieldWrite"
+srcDir = "union-field-write"
+globs = ["UnionFieldWrite.+"]
+
 # As NanBits: two retained translations and one model per Zig version, and the
 # version-independent regression rows (EncExactness.Rows).
 [[lean_lib]]
@@ -119,7 +131,7 @@ globs = ["PackedCasts.+"]
 
 # big-endian/check.sh and concurrency.sh: as NanBits, per Zig version and target
 # (BigEndian.V0_17_1.X64.Gen, BigEndian.Conc.V0_17_1.X64.Gen), the shared lines (BigEndian.Lines)
-# and the byte-order facts (BigEndian.Proofs).
+# and the byte-order facts (BigEndian.<V>.Proofs).
 [[lean_lib]]
 name = "BigEndian"
 srcDir = "big-endian"

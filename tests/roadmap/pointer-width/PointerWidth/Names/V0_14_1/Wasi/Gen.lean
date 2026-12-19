@@ -18,7 +18,11 @@ def Level.toBits (e : Level) : BitVec 8 := e.bits
 def Level.ofInt? (v : Int) : Option Level :=
   if 0 ≤ v ∧ v ≤ 255 then Option.some ⟨BitVec.ofInt 8 v⟩ else Option.none
 
-def Level.isNamed (e : Level) : Bool := e.bits == (1 : BitVec 8) || e.bits == (200 : BitVec 8)
+def Level.tags : Zig.TagTree Level :=
+  (.node (.node .nil 1 .low .nil) 200 .high .nil)
+
+def Level.isNamed (e : Level) : Bool :=
+  (Zig.TagTree.find? Level.tags (Zig.val false e.bits)).isSome
 
 instance : Zig.Packed Level 8 where
   toBits := Level.toBits
@@ -35,8 +39,10 @@ def Color.toBits : Color → BitVec 2
   | .green => (1 : BitVec 2)
   | .blue => (2 : BitVec 2)
 
-def Color.ofInt? (v : Int) : Option Color :=
-  if v = 0 then Option.some .red else if v = 1 then Option.some .green else if v = 2 then Option.some .blue else Option.none
+def Color.tags : Zig.TagTree Color :=
+  (.node (.node .nil 0 .red .nil) 1 .green (.node .nil 2 .blue .nil))
+
+def Color.ofInt? (v : Int) : Option Color := Zig.TagTree.find? Color.tags v
 
 def Color.isNamed (_ : Color) : Bool := true
 
@@ -48,8 +54,8 @@ instance : Zig.Packed Color 2 where
 /-- The compilation's error numbering (the exporter's `error-table.air2lean`): code `i + 1` is `errorTable[i]`. -/
 def errorTable : Array Zig.ErrName := #["Empty", "TooLong", "DiskQuota", "FileTooBig", "InputOutput", "NoSpaceLeft", "DeviceBusy", "InvalidArgument", "AccessDenied", "BrokenPipe", "SystemResources", "OperationAborted", "NotOpenForWriting", "LockViolation", "WouldBlock", "ConnectionResetByPeer", "ProcessNotFound", "NoDevice", "Unexpected", "Overflow", "InvalidUtf8", "Utf8ExpectedContinuation", "Utf8OverlongEncoding", "Utf8EncodesSurrogateHalf", "Utf8CodepointTooLarge", "Utf8InvalidStartByte", "TruncatedInput", "Utf8CannotEncodeSurrogateHalf", "CodepointTooLarge"]
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: the name of Color.red
   (Zig.Enc.encode (#v[114, 101, 100, 0] : Vector (BitVec 8) 4), 1, .constGlobal),
   -- 1: the name of Color.green
@@ -119,16 +125,19 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
   -- 33: the name of error.CodepointTooLarge
   (Zig.Enc.encode (#v[67, 111, 100, 101, 112, 111, 105, 110, 116, 84, 111, 111, 76, 97, 114, 103, 101, 0] : Vector (BitVec 8) 18), 1, .constGlobal)]
 
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
+
 def Color.tagName (e : Color) : Zig.Result Zig.Slice32 :=
   match e with
-  | .red => pure ⟨⟨some 0, 0⟩, 3⟩
-  | .green => pure ⟨⟨some 1, 0⟩, 5⟩
-  | .blue => pure ⟨⟨some 2, 0⟩, 4⟩
+  | .red => pure ⟨⟨Option.some 0, 0⟩, 3⟩
+  | .green => pure ⟨⟨Option.some 1, 0⟩, 5⟩
+  | .blue => pure ⟨⟨Option.some 2, 0⟩, 4⟩
 
 def Level.tagName (e : Level) : Zig.Result Zig.Slice32 :=
-  if e.toBits == (1 : BitVec 8) then pure ⟨⟨some 3, 0⟩, 3⟩ else
-  if e.toBits == (200 : BitVec 8) then pure ⟨⟨some 4, 0⟩, 4⟩ else
-  throw .illegal
+  match Zig.TagTree.find? (α := Zig.Slice32) (.node (.node .nil 1 ⟨⟨Option.some 3, 0⟩, 3⟩ .nil) 200 ⟨⟨Option.some 4, 0⟩, 4⟩ .nil) (Zig.val false e.toBits) with
+  | Option.some s => pure s
+  | Option.none => throw .illegal
 
 def errorNameOf (e : Zig.ErrName) : Zig.Result Zig.Slice32 :=
   match errorTable.idxOf? e with

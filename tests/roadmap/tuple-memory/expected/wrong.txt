@@ -1,0 +1,15 @@
+# Results of wrong models (check.sh, wrong_models_rejected): each line, put in place of the
+# model's line of that name, must fail the comparison with the native output. They are what other
+# readings of a tuple in memory would give.
+#
+# `struct { u8, u32, u8 }` laid out as the `auto` struct of the same fields (the u32 at 0, the
+# u8s at 4 and 5) instead of in declaration order:
+byteAt0: 0x55
+byteAt4: 0x11
+byteAt5: 0x66
+# A tuple field of a struct with its two fields swapped (`.{ b, a }`):
+inStruct: 0xffffffa6
+# The optional field of a union payload's tuple read as null:
+unionPayload: 0x46
+# The optional error of `struct { ?error{A,B}, usize }` dropped:
+errPairFail: 0x9

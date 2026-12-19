@@ -7,7 +7,13 @@ Lean identifiers (for example `My.Program`); empty components, keywords, and nam
 quoting are rejected before writing output. Filesystem errors identify the input directory,
 input file, or output path. A spawned worker needs its own AIR file, just like a direct callee.
 
-`--float-semantics` (default `ieee`) picks the model behind `@divExact`/`/`/`@divTrunc`/`@divFloor`/`@mulAdd` on a float operand: `ieee` (what a proof assumes) or `compiler-rt` (bit-exact port of the compiler_rt routines the reference target, `x86_64-linux -mcpu=baseline`, actually calls; `docs/floats.md` §Semantics). `scripts/check.sh` reads one example's opt-in from `examples/<ex>/translate.args` (one line of extra CLI args) if present, so most examples stay on the default with no translator invocation to update.
+`--float-semantics` (default `ieee`) picks the model behind `@divExact`/`/`/`@divTrunc`/`@divFloor`/`@mulAdd` on a float operand: `ieee` (what a proof assumes) or `compiler-rt` (bit-exact port of the compiler_rt routines the reference target, `x86_64-linux -mcpu=baseline`, actually calls; `docs/floats.md` §Semantics).
+
+Example options are whitespace-separated arguments in `examples/<ex>/translate.args`.
+When `translate-<os>.args` exists it replaces the entire list, even when empty. For example,
+`translate-darwin.args` applies to Darwin on every architecture. An omitted admission is
+therefore absent on that OS. Golden regeneration, stage2 checks and the premise and float
+audits use the same rule. The public headerless body uses Linux options.
 
 ## Names
 
@@ -60,9 +66,21 @@ Each enum `E` also gets:
 | Def | What |
 |---|---|
 | `E.toBits : E → BitVec N` | the tag value (`@intFromEnum`) |
-| `E.ofInt? : Int → Option E` | the value with that tag, or `none` (`@enumFromInt` → `Zig.enumOf (E.ofInt? …)`, which throws `.panic` on `none` for `intcast_safe`, Sema's `invalidEnumValue` check in the op, and `.illegal` for the unchecked `intcast`: `Zig.enumOf … (safe := false)`) |
-| `E.isNamed : E → Bool` | `is_named_enum_value` |
+| `E.tags : Zig.TagTree E` | the named values by their tags (`Zig.val` of the tag type), a balanced search tree |
+| `E.ofInt? : Int → Option E` | the value with that tag, or `none` (`@enumFromInt` → `Zig.enumOf (E.ofInt? …)`, which throws `.panic` on `none` for `intcast_safe`, Sema's `invalidEnumValue` check in the op, and `.illegal` for the unchecked `intcast`: `Zig.enumOf … (safe := false)`); exhaustive: `Zig.TagTree.find? E.tags`, non-exhaustive: every tag of the tag type |
+| `E.isNamed : E → Bool` | `is_named_enum_value`: exhaustive `true`, non-exhaustive a lookup in `E.tags` |
 | `E.<name> : E` | a named value (non-exhaustive enum only; an exhaustive one has the constructor) |
+
+The tags are one search tree (`Zig.TagTree`, `ZigLean/TagTree.lean`) for every enum, whatever its
+size, tag width or signedness, and whether its tags are dense, sparse or declared out of order:
+the translator sorts them and puts the middle one at each root, so the term's depth, its
+elaboration and a lookup are logarithmic in the number of names (an enum of 256 items is 9 levels
+deep). A non-exhaustive enum's `tagName` (`@tagName`) is a tree of its own: the name slices, keyed
+by the tag's bits read unsigned. The proofs read the tree through library lemmas only:
+`Zig.TagTree.find?_tag` (what a tree finds at `x` has the tag `x`, once one evaluation checks every
+node, `tagged`) and `find?_eq_none`. `fsym` derives an exhaustive enum's `LawfulEnc` by one lookup
+per value and its `LawfulPacked` with `find?_tag` (`tests/roadmap/emit-large`, `big_enum.py`:
+enums of 3 to 256 items).
 
 Each tagged union `U` with tag enum `UTag` also gets, per field `f`:
 
@@ -234,23 +252,31 @@ Two pointers into different blocks have the order of the model's addresses, whic
 
 A big-endian profile (`profile.endian = "big"`, s390x-linux, [profiles.md](profiles.md#byte-order-big-endian)) generates the same terms as a little-endian one, with three differences. The file opens `Zig.BigEndian` after its `namespace`: its scoped `Zig.Enc` instances for `BitVec n`, `Zig.Float fmt`, `Zig.Slice`, `Option Zig.Slice` and the vectors of integer, float or `bool` lanes (`ZigLean/Endian.lean`) take priority over the global little-endian ones, so every struct, enum, optional, array, error-union and `extern` union encoding that the file builds from them stores integers most significant byte first. Bit-pointer accesses are `Zig.loadBitsOf .big`, `Zig.storeBitsOf .big` and `Zig.storeUndefBitsOf .big`: the host bytes in little-endian order, then the field's bits as in `ZigLean/Packed.lean`. Lane pointers are `Zig.loadLaneOf .big`, `Zig.storeLaneOf .big` and `Zig.storeLaneAtOf .big` the same way, lane `i` at bit `(n - 1 - i) * w`. A packed union of `w` bits uses `Zig.PackedU.getOf .big w`, `setOf`, `initOf`, `bitsAt` and `maskAt`, and its `ofBits` is `Zig.intBytesOf .big`: the little-endian ops on its value bytes reversed (`ZigLean/PackedRepr.lean`). A packed struct with a float or packed-union field encodes as `Zig.Packed.encodeOf .big`. A little-endian profile emits none of these, so its output is unchanged. Each `…Of .little` definition is the little-endian one by `rfl` (`intEncOf_little`, `loadBitsOf_little`, …).
 
-A target that aligns a type below its natural alignment ([profiles.md](profiles.md#alignment-caps): integers above 64 bits, `f128` and from Zig 0.17 vectors of 16 bytes or more on s390x; integers on mips64 at Zig 0.14.1) gets an explicit storage dictionary with the cap as its last argument, for example `letI : Zig.Enc (BitVec 128) := Zig.intEncOf .big 128 (some 8)`, `Zig.floatEncOf .big .f128 (some 8)` or `Zig.Vec.packedEncOf .big 4 32 id id (some 8)`, and a packed struct's backing integer `Zig.Packed.encodeOf .big v (some 8)`. The cap is normalize's `Layout.alignCap` from the dialect (`Dialect.intAlignCap`, `f128AlignCap`, `vecAlignCap`); the layout checker compares the capped size and alignment (`Zig.intSizeAt`, `Zig.intAlignAt`) with the exported ones. A cap is emitted only where it is below the natural alignment, so x86_64 and aarch64 output is unchanged; without a cap each dictionary is the uncapped one by `rfl` (`intSizeAt_none`).
+A target that aligns a type below its natural alignment ([profiles.md](profiles.md#alignment-caps): integers above 64 bits, `f128` and from Zig 0.17 vectors of 16 bytes or more on s390x; integers on mips64 at Zig 0.14.1; from Zig 0.17 `f80` on aarch64 and `f128` on aarch64-macos) gets an explicit storage dictionary with the cap as its last argument, for example `letI : Zig.Enc (BitVec 128) := Zig.intEncOf .big 128 (some 8)`, `Zig.floatEncOf .big .f128 (some 8)`, `Zig.floatEncOf .little .f80 (some 8)` or `Zig.Vec.packedEncOf .big 4 32 id id (some 8)`, and a packed struct's backing integer `Zig.Packed.encodeOf .big v (some 8)`. The cap is normalize's `Layout.alignCap` from the dialect (`Dialect.intAlignCap`, `floatAlignCap`, `vecAlignCap`); the layout checker compares the capped size and alignment (`Zig.intSizeAt`, `Zig.intAlignAt`) with the exported ones. A cap is emitted only where it is below the natural alignment, so x86_64 output and aarch64 output up to Zig 0.16 are unchanged; without a cap each dictionary is the uncapped one by `rfl` (`intSizeAt_none`).
 
 ### Globals
 
 A function file lists the globals that its pointer constants point into (`docs/air-json.md` §Global). The translator makes one program-wide table: a named global is one block, shared by name; an unnamed constant (a string literal) with the same type and value as another one shares its block. Then one block per name of each enum that a function reads with `@tagName`, and one per name of each error of the program's error sets if a function reads `@errorName`. `mem0 σ` is the memory at program start: block `k` is global `k`, with its initial bytes, at the address that the placement `σ` gives it ([address-placement.md](address-placement.md)); a theorem about the program start quantifies over `σ`. A pointer constant is `⟨some k, off⟩`. An array with a sentinel (`[12:0]u8`) is stored with its sentinel.
 
 ```lean
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: slices.counter
-  (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4),
+  (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global),
   ...]
+
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 def Color.tagName (e : Color) : Zig.Result Zig.Slice :=
   match e with
   | .red => pure ⟨⟨some 2, 0⟩, 3⟩
   ...
 ```
+
+The globals are named: `globals0` (reducible and `simp`; `globals0 ext` with an `ExternInit`) is the list
+`mem0` places, so a proof from `mem0` states the globals it uses as a prefix
+(`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)` by `rfl`) and frames the others with
+`FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Full/WitnessStart.lean), however many
+there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/AllocFba/Start.lean`).
 
 `mem0` holds the globals of every function, also of a pure one, so each global's type has a `Zig.Enc` instance when the program has `mem0`. A comptime-resolved local (`const u: U = .{ .b = 0 }; _ = &u;`) is such a constant global: Sema points its live uses at the global (`⟨some k, 0⟩`) and leaves its dead `alloc` and stores as `bitcast`s of address 0, which the translator drops; a read one is rejected (`tests/roadmap/const-locals`).
 
@@ -273,10 +299,12 @@ structure ExternInit where
   /-- Block 0: `global_init.counter` (`var`, writable). -/
   counter : BitVec 32
 
-def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals σ [
+@[simp] abbrev globals0 (ext : ExternInit) : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: global_init.counter (extern: initial value `ext.counter`)
   (Zig.Enc.encode (ext.counter : BitVec 32), 4, .global),
   ...]
+
+def mem0 (σ : Zig.Placement) (ext : ExternInit) : Zig.Mem := Zig.Mem.ofGlobals σ (globals0 ext)
 ```
 
 The blocks of `mem0` are added in order (`Mem.ofGlobals`), which fixes the initialization
@@ -316,9 +344,11 @@ instance**, and its index is the global's **key**. The exporter writes each use 
 `Zig.tlsPtr key`, the current thread's instance at offset 0 (`ZigLean/Mem/Tls.lean`):
 
 ```lean
-def mem0 : Zig.Mem := (Zig.Mem.ofGlobals [
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: thread_locals.counter (threadlocal: the main thread's instance)
-  (Zig.Enc.encode ((7 : BitVec 32) : BitVec 32), 4, .global)]).mainTls #[0]
+  (Zig.Enc.encode ((7 : BitVec 32) : BitVec 32), 4, .global)]
+
+def mem0 (σ : Zig.Placement) : Zig.Mem := (Zig.Mem.ofGlobals σ globals0).mainTls #[0]
 
 def tlsInit : List (Zig.BlockId × Array Zig.Byte × Nat) := [
   -- thread_locals.counter
@@ -374,7 +404,7 @@ A detached thread is outside the subset. `tests/roadmap/thread-locals` has the p
 | `@intFromPtr(p)` | `bitcast` pointer → integer | `Zig.ptrAddr p` (the block's address plus the offset) |
 | `@ptrFromInt(a)` | `bitcast` integer → pointer, after the `castToNull` and `incorrectAlignment` checks | `Zig.checkAddr align nonNull a` (address zero for a type without `allowzero`, or a misaligned address: `.illegal`), then `Zig.ptrFromAddr a`: the block whose bytes contain `a`, else `⟨none, a⟩` |
 | `@ptrCast`, `@constCast`, `@volatileCast`, `@alignCast` | `bitcast` pointer → pointer (`@alignCast` after its `incorrectAlignment` check) | the same `Zig.Ptr`. A load through the new type reads the same bytes as the new type. A cast to a stricter alignment first runs `Zig.checkAlign align p` (misaligned: `.illegal`), in every shape of the cast: an optional operand checks its payload (`(o).forM (fun p => Zig.checkAlign align p)`, null passes), a slice its item pointer, and a cast that also unwraps, wraps or converts null (`Zig.optPtrUnwrap`, `Zig.ptrRequireNonNull`, `Zig.ptrOfOptional`, `Zig.ptrToOptional`) checks before that. A cast between a vector and another pointee is rejected |
-| `@fieldParentPtr("f", p)` | `field_parent_ptr` | memory: `Zig.callM (Zig.ptrProject p (·.add (-offset)))`, then `Zig.checkParent` for a parent without a defined layout, an `auto` struct or union (a tuple in memory is rejected by the checker; no live, aligned parent object there: `.illegal`); local place: remove the proven terminal struct field |
+| `@fieldParentPtr("f", p)` | `field_parent_ptr` | memory: `Zig.callM (Zig.ptrProject p (·.add (-offset)))`, then `Zig.checkParent` for a parent without a defined layout, an `auto` struct or union or a tuple (no live, aligned parent object there: `.illegal`); local place: remove the proven terminal struct field |
 | `@bitCast` of a packed struct | `bitcast` packed struct ↔ backing integer | `Zig.Packed.toBits`, `Zig.Packed.ofBits?` |
 | `@bitCast` with an array, vector or enum side (Zig 0.17.1 only: logical bit order, [bitcast-semantics.md](bitcast-semantics.md)) | `bit_cast`/`bit_cast_safe` (canonical `bitcast`) | `Zig.BitCast.ofLanes`/`toLanes`/`ofBools`/`toBools`, enum tag bits with `Zig.enumOf`; ≤0.16 translates array and `extern` casts and vector casts by the rows below and rejects enum casts |
 | `[n]T` ↔ `@Vector(n, T)` (Zig ≤0.16) | `bitcast` | lane-wise: `⟨a⟩ : Zig.Vec T n`, `v.lanes` (lane `i` is item `i`, also for padded items) |
@@ -416,9 +446,9 @@ A **tagged union** in memory has its tag and the active field's payload at the c
 
 An **error union** `E!T` in memory is `Zig.Enc (Except Zig.ErrName T)` (`ZigLean/Mem/Enc.lean`): a 2-byte error code and the payload, the payload first if its alignment is more than 2. The compiler numbers the errors per compilation, so the model does not know the code of an error. The code of error `e` is the 2 bytes `errFrag e 0`, `errFrag e 1`; 0 is no error; any other integer code throws `.unspecified`. The differential test compares an `errFrag` byte as a wildcard. `is_err_ptr`, `unwrap_errunion_payload_ptr`, `unwrap_errunion_err_ptr` and `errunion_payload_ptr_set` are `Zig.errIsErrAt`, `Zig.callM (Zig.ptrProject p (Zig.errPayloadPtr T))` (checked formation, MM-3), `Zig.errCodeAt` and `Zig.errSetOk`; `try_ptr` is `Zig.tryPayloadPtr`. `Zig.errSetOk` and `Zig.tryPayloadPtr` form the payload pointer with `Zig.ptrProject` too.
 
-An **`extern` or `packed` union** is a Lean `structure` with the one field `bytes : Vector Zig.Byte n` (`n`: its size; `ZigLean/Union.lean`). Every field starts at byte 0. `U.get_f` reads field `f` from the first bytes; `U.modify_f` writes it and keeps the bytes after it. An `extern` field is its `Zig.Enc` encoding (`Zig.Raw`): a read that meets an `undef` byte throws `.unspecified`. This is the rule of every value load: a read of an array field decodes all items, so one `undef` item throws, also if the code then uses only another item (0.15.2 and 0.14.1 read `w.bytes[0]` of a union value this way; 0.16.0 reads it through memory). A `packed` field is its `Zig.Packed` bits at bit 0 (`Zig.PackedU`); in 0.16.0 all fields have the same bit width. A `packed` write, as a store of a `uN`, makes the bits above the field in its last byte undefined (`Byte.part`). `union_init` (a union built as a value, e.g. as a call argument) is `U.init`; 0.16.0 builds a `packed` union from its field with a `bitcast`, which is `Zig.PackedU.init` of the backing integer. A `packed` union constant without an active field is `Zig.Packed.ofBits` of its backing integer: one made from bits (0.14.1, 0.15.2: `uval` without `utag`) and every one from 0.16 on, which the export prints as `@bitCast(@as(T, k))` or, with an explicit backing integer on 0.17, `@fromBackingInt(k)` (`Json.lean`'s `parsePackedUnionLit`, `tests/roadmap/packed-casts/packed_const016.zig`). An `extern` union constant without an active field is outside the subset.
+An **`extern` or `packed` union** is a Lean `structure` with the one field `bytes : Vector Zig.Byte n` (`n`: its size; `ZigLean/Union.lean`). Every field starts at byte 0. `U.get_f` reads field `f` from the first bytes; `U.set_f` writes it whole, without reading it, and keeps the bytes after it. A place inside a field (`u.w.lo`, at any depth) makes the local memory (`Air2Lean/Memory.lean`'s `rawFieldPtrs`): its store writes only the bytes or bits it covers, also where the other bytes are no value of the field's type (`docs/architecture-audit/2026-12-17-union-field-write-default.md`). An `extern` field is its `Zig.Enc` encoding (`Zig.Raw`): a read that meets an `undef` byte throws `.unspecified`. This is the rule of every value load: a read of an array field decodes all items, so one `undef` item throws, also if the code then uses only another item (0.15.2 and 0.14.1 read `w.bytes[0]` of a union value this way; 0.16.0 reads it through memory). A `packed` field is its `Zig.Packed` bits at bit 0 (`Zig.PackedU`); in 0.16.0 all fields have the same bit width. A `packed` write, as a store of a `uN`, makes the bits above the field in its last byte undefined (`Byte.part`). `union_init` (a union built as a value, e.g. as a call argument) is `U.init`; 0.16.0 builds a `packed` union from its field with a `bitcast`, which is `Zig.PackedU.init` of the backing integer. A `packed` union constant without an active field is `Zig.Packed.ofBits` of its backing integer: one made from bits (0.14.1, 0.15.2: `uval` without `utag`) and every one from 0.16 on, which the export prints as `@bitCast(@as(T, k))` or, with an explicit backing integer on 0.17, `@fromBackingInt(k)` (`Json.lean`'s `parsePackedUnionLit`, `tests/roadmap/packed-casts/packed_const016.zig`). An `extern` union constant without an active field is outside the subset.
 
-A **function pointer** points to a 1-byte global block of its function in `mem0`. Only the functions whose address the program takes (a global whose initial value is a function) have a block. These blocks and their function types form one callable-address table (`fnRefs`). Every function-pointer value resolves through it, whatever its origin: a constant (also a constant callee), a global initializer, a struct field, a parameter or memory. A call through a pointer of type `T` dispatches over exactly the table's functions of type `T`, and the program check validates each of their signatures against the call. A fixed callee address (`fixedGlobalOrigin?`) that is not the zero-offset block of a function of type `T` is rejected statically, as an unknown executable address or an incompatible signature. At runtime, a pointer to a function of another type, to data or to no block throws `.illegal`. A stored or cast function pointer carries no data storage; a data view of a function block stays outside the subset. The call graph and the memory analysis count each table function as a callee of every indirect call through a pointer of its type. `ZigLean.External.Callback` states the table rules (`resolve_complete`, `resolve_incompatible`, `resolve_unknown`); [`tests/roadmap/indirect-calls/README.md`](../tests/roadmap/indirect-calls/README.md) proves that an emitted call is that dispatch.
+A **function pointer** points to a 1-byte global block of its function in `mem0`. Only the functions whose address the program takes (a global whose initial value is a function) have a block. These blocks and their function types form one callable-address table (`fnRefs`). Every function-pointer value resolves through it, whatever its origin: a constant (also a constant callee), a global initializer, a struct field, a parameter or memory. A call through a pointer of type `T` dispatches over exactly the table's functions of type `T`, and the program check validates each of their signatures against the call. A fixed callee address (`fixedGlobalOrigin?`) that is not the zero-offset block of a function of type `T` is rejected statically, as an unknown executable address or an incompatible signature. At runtime, a pointer to a function of another type, to data or to no block throws `.illegal`. A stored or cast function pointer carries no data storage; a data view of a function block stays outside the subset. Where a data read through an erased function pointer is admitted (translated std code, the opaque round trip), it reads the 1-byte undefined block or past it: `.unspecified` or `.illegal`, where native code reads machine code. An over-approximation, never a wrong value (`docs/architecture-audit/2026-12-17-union-field-write-default.md`). The call graph and the memory analysis count each table function as a callee of every indirect call through a pointer of its type. `ZigLean.External.Callback` states the table rules (`resolve_complete`, `resolve_incompatible`, `resolve_unknown`); [`tests/roadmap/indirect-calls/README.md`](../tests/roadmap/indirect-calls/README.md) proves that an emitted call is that dispatch.
 
 ### Atomics and threads
 
@@ -659,7 +689,7 @@ def bswap32 (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
   | .ret v => pure v
 ```
 
-**Opaque blocks (premise [ASM-01](premises.md#asm-01)).** An allowlisted block the model does not cover (today the memory-region entries `rep stosb` and `rep movsb`) is an `opaque airAsm_<hash>` (`airAsmFx_<hash>` with an effect contract): a proof gets only what the caller states about it (ASM-02), no built-in axiom for what it computes.
+**Opaque blocks (premise [ASM-01](premises.md#asm-01)).** An allowlisted block the model does not cover (today none: `air2lean --print-asm-isa-table`) is an `opaque airAsm_<hash>` (`airAsmFx_<hash>` with an effect contract): a proof gets only what the caller states about it (ASM-02), no built-in axiom for what it computes.
 
 **More than one output.** Each output is a register output (`=r`, `={reg}`) of an integer. At most one is the expression's result (`-> T`); every other one is an lvalue output: the asm writes it to its operand, a pointer. The function then returns a tuple of all outputs, in output order. The translation binds the result output, and writes each lvalue output with the code of a `store` (a local's field, or `Zig.store` through a pointer). A matching input constraint (`"1"`) can name any output. `examples/asm/asm.zig`'s `divmod` (`xorl %edx, %edx; divl`: the quotient is the result, the remainder goes to the local `rem`; the block faults on a zero divisor):
 
@@ -727,27 +757,43 @@ Two more effect forms are accepted, each only through a reviewed allowlist entry
 - **Memory regions** (`regions`, premise [ASM-06](premises.md#asm-06)): `rep stosb` and
   `rep movsb` with a `"memory"` clobber. A region is a pointer operand and a byte length from an
   integer operand, read or written. Pointer operands are admitted only as region bases (a
-  read-write register output or an input of a single, non-volatile pointer) and are not opaque
-  arguments. The wrapper reads each read region (`Zig.Asm.readRegion`, one checked access, none
-  for length 0) and passes the bytes to the opaque; the alias guard covers the read regions too (an
-  overlapping copy depends on the regions' distance, so overlap is `.unspecified`); it writes
-  each write region with the opaque's bytes (`Zig.Asm.writeRegion`, exactly
-  the declared length); a pointer output is its old value moved by the opaque's signed offset
-  (`Zig.Asm.movePtr`), so it keeps its provenance:
+  read-write register output or an input of a single, non-volatile pointer) and are not
+  arguments of the block function. The wrapper reads each read region (`Zig.Asm.readRegion`, one
+  checked access, none for length 0) and passes the bytes to the block function; the alias guard
+  covers the read regions too (an overlapping copy depends on the regions' distance, so overlap
+  is `.unspecified`); it writes each write region with the block function's bytes
+  (`Zig.Asm.writeRegion`, exactly the declared length); a pointer output is its old value moved
+  by the block function's signed offset (`Zig.Asm.movePtr`), so it keeps its provenance. The
+  block function is defined (A02 phase 5, premise [ASM-07](premises.md#asm-07)): a `rep
+  stos{b,w,l,q}` or `rep movs{b,w,l,q}` block is a `Zig.Isa.X86.StrBlock`
+  (`ZigLean/Isa/X86String.lean`: the SDM loop in both directions of the direction flag, the
+  generated instance at the entry flag, clear) whose regions the decoder requires to be exactly
+  what the instruction accesses (`Air2Lean/AsmIsa.lean` `asmIsaStrBlock`); the translator
+  rejects any asm that leaves the direction flag set:
 
 ```lean
-opaque airAsmFx_2096841937 (i0 : BitVec 64) (r0 : Array Zig.Byte) : BitVec 64 × BitVec 64 × BitVec 64 × Array Zig.Byte
+def airIsaFx_2096841937_block : Zig.Isa.X86.StrBlock where
+  op := .movs
+  w := .w8
+  params := [1]
+  outputs := [7, 6, 1]
+
+theorem airIsaFx_2096841937_wf : airIsaFx_2096841937_block.check = true := by decide
+
+def airIsaFx_2096841937 (i0 : BitVec 64) (r0 : Array Zig.Byte) : BitVec 64 × BitVec 64 × BitVec 64 × Array Zig.Byte :=
+  ((airIsaFx_2096841937_block.out [i0.setWidth 64] 0).setWidth 64, …, airIsaFx_2096841937_block.written [i0.setWidth 64] r0)
 
     Zig.Asm.guard [(a9o0, (a9o2).toNat), (a9o1, (a9o2).toNat)]
     let a9r0 ← Zig.callM (Zig.Asm.readRegion a9o1 ((a9o2).toNat))
-    let a9 := airAsmFx_2096841937 a9o2 a9r0
+    let a9 := airIsaFx_2096841937 a9o2 a9r0
     Zig.callM (Zig.Asm.writeRegion a9o0 ((a9o2).toNat) a9.2.2.2)
     modify (fun s => { s with d := (Zig.Asm.movePtr a9o0 a9.1) })
 ```
 
 `tests/roadmap/asm-effects/AsmEnv` (fresh 0.17.1 export of `asm_env.zig`; 0.16.0 and 0.15.2
 translate identically, 0.14.1 exports no inline asm) proves `elapsed_counter` and
-`elapsed_not_repeatable` (two `rdtsc`), `random_reads`, `loadm_eq`, `fill_frame`, `fill_zero` and
+`elapsed_not_repeatable` (two `rdtsc`), `random_reads`, `loadm_eq`, `fill_bytes` and `copy_bytes`
+(the exact bytes written, from the string model), `fill_frame`, `fill_zero` and
 `copy_frame` (only the declared destination region changes; `copy_overlap`; `Frame.of_readRegion_run`,
 `Frame.of_writeRegion_run` in `Proofs/Asm/Effects.lean`); `test_env_cli.py` rejects the forms
 outside the entries.
@@ -784,14 +830,36 @@ One example directory `examples/<ex>/` = one namespace `<Ex>` = one prefix `<ex>
 
 A generated module holds translator output only, so a theorem about it is a theorem about generated code. Never edit one by hand: put a hand-written definition or lemma in a separate module that imports it. `scripts/gen-integrity.py check` (CI, after the translator is built) retranslates every tracked generated module (a `Gen.lean`/`Gen-<os>.lean`, or any `.lean` file whose first line is an `-- air2lean-profile:` record) from its committed AIR with the arguments of its own check, and fails on any difference:
 
-- an example's file, for each Zig version of `examples/<ex>/zig-versions` (else every version of `compatibility.json`) and Linux, plus each other OS with its own `air-<os>/` or `Gen-<os>.lean`: the overlays `tests/golden/<ex>/air`, `tests/golden/<v>/<ex>/air`, `tests/golden/<v>/<ex>/air-<os>`, composed as `scripts/check.sh` composes them, translated with `--namespace <Ex> --prefix <ex>.` and `examples/<ex>/translate.args`, must equal the file that `check.sh` compares (above) after its first line. Goldens recorded by several versions/schemas carry no single profile record; `check.sh` validates that line against fresh AIR, and the gate requires it to be a valid record;
+- an example's file, for each Zig version of `examples/<ex>/zig-versions` (else every version of `compatibility.json`) and Linux, plus each other OS with its own `air-<os>/` or `Gen-<os>.lean`: the overlays `tests/golden/<ex>/air`, `tests/golden/<v>/<ex>/air`, `tests/golden/<v>/<ex>/air-<os>`, composed as `scripts/check.sh` composes them, translated with `--namespace <Ex> --prefix <ex>.` and the example options for that OS, must equal the file that `check.sh` compares (above) after its first line. Goldens recorded by several versions/schemas carry no single profile record; `check.sh` validates that line against fresh AIR, and the gate requires it to be a valid record;
 - a roadmap fixture or case study (`FIXTURES` in the script): byte-identical, or after the profile line where its committed AIR predates schema 12 or its own check compares only the body.
 
 The comparison sees a change to a Canon rewrite (`Raw.rewrites`, `renumber`) only if some case's AIR has a function that the rewrite changes. So each translation also writes its Canon trace (`--canon-trace-json`: the translator's rewrite list and, per function, the rewrites that changed it, `Raw.canonicalizeTraced`), and an unselected `check` fails on a rewrite that changes no function of any case: a new rewrite needs a committed translation whose AIR it rewrites. This is necessary, not sufficient: a rewrite whose change the emitted Lean does not reflect still passes unseen. `sinkPastChecks` and `errTraces` change functions of no other committed translation, so `tests/roadmap/null-pointers/NullableNative/Gen.lean` and `tests/roadmap/error-tracing/ErrorTracing/Gen.lean` (their fixtures' 0.17.1 exports, which their checks compare) are retained for them.
 
 A tracked generated module that no rule covers fails. `EXCEPTIONS` lists each reviewed exception with its reason: the historical `tests/roadmap/try-pointers/origin/TryPointers/Gen.lean`, which no Lean module may import, and the hand-written stand-in `tests/roadmap/architecture-audit/claims/AuditClaims/Gen.lean`, which only its untrusted counterexample fixtures import. `scripts/gen-integrity.py attest [PATH ...]` requires each file to be a fresh translation of one of its own cases (verification never swaps another version's translation into a committed file); proof receipts (`tests/roadmap/proof-receipts/check.sh`) and `scripts/theorem-inventory.py record` refuse to run unless it passes.
 
+### Threadsync case instances
+
+Edit a shared instance once and run `python3 scripts/gen-integrity.py write-instances`.
+Preflight runs `python3 scripts/gen-integrity.py instances` to check freshness. The
+`instances` step of `scripts/regen.sh` updates the same blocks.
+
+Edit the marked declarations in the public module. This includes the result, safety
+and completion theorems for the counter, wait group and handoffs. The generator
+renames complete identifiers using `INSTANCE_NAMES` and checks each profile's imports.
+
+The two Linux `tryLock` shapes in `MutexCases` and the older condition loop in
+`CondCases` have their own equations. Edit the block marked
+`-- BEGIN case instances source NAME` for those shapes. `CASE_SOURCES` records which
+shapes the cases own. Blocks marked `-- BEGIN case instances from NAME` receive
+the corresponding declarations. Build the affected modules to check the proofs
+against each translation.
+
 ### Check trees
+
+When the proof fixture package has finished a kernel replay, a check tree can copy its
+Lake build logs under a shared lock. A busy workspace starts cold. The tree generates its
+own replay sources, checks the lookup path and asks Lake to validate each receipt against
+the local module and dependency traces. A changed dependency forces another kernel check.
 
 Verification never writes a tracked file, so a receipt or release record binds exactly the committed tree, and CI fails if any step leaves `git status --porcelain` non-empty. The committed `Proofs/<Ex>/Gen.lean` and `tests/golden/<v>/<ex>/Gen*.lean` files are canonical *bodies*: the comparisons skip the first-line `-- air2lean-profile:` record, which is host-specific (the target triple names the kernel and libc versions) and is kept, with its receipt, in `.lake/check-reports/<v>/<ex>.Gen.lean` and `<ex>.json`.
 

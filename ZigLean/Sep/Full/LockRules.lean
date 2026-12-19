@@ -716,15 +716,15 @@ theorem Fits.held (hP : L.Fits K P U ok) {G : ThreadId → γ} {m : Mem} {t : Th
   obtain ⟨rX, hiL, -⟩ := (hP.inv _ _).mp hi
   have := hiL.idle t (by rw [upd_self]; exact hg); rwa [upd_self] at this
 
-/-- A change of the OS state only (an interrupt's delivery, `Os.takeInterrupt`) by a thread in
-the lock's code keeps the protocol's invariant. -/
+/-- A change of the OS state that preserves the clock cursor (such as interrupt delivery)
+by a thread in the lock's code keeps the protocol's invariant. -/
 theorem Fits.osState (hP : L.Fits K P U ok) {G : ThreadId → γ} {m : Mem} {t : ThreadId}
     (hi : P.inv G m) (hok : ok (G t)) (hng : L.ph (G t) ≠ .gone) (hna : L.ph (G t) ≠ .away)
     (hz : L.ph (G t) ≠ .holdsAway) (hen : L.ph (G t) = .out → K.enter (K.pl.ph (G t)))
-    (o : OsState) : P.inv G { m with os := o } := by
+    (o : OsState) (hclock : o.clockReads = m.os.clockReads) : P.inv G { m with os := o } := by
   obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi
   have hst : L.Step t m { m with os := o } :=
-    Step.same rfl rfl rfl rfl rfl rfl rfl
+    Step.same rfl rfl rfl rfl rfl rfl rfl (hx := Mem.Aux.osState hclock)
   exact hP.stay hiL hU hok hng hna hz hen hst (hiL.lstay hst (hiL.w.osState o))
 
 /-- `takeInterrupt` keeps the protocol's invariant. -/
@@ -733,8 +733,8 @@ theorem Fits.takeInterrupt (hP : L.Fits K P U ok) {G : ThreadId → γ} {m m' : 
     (hna : L.ph (G t) ≠ .away) (hz : L.ph (G t) ≠ .holdsAway)
     (hen : L.ph (G t) = .out → K.enter (K.pl.ph (G t)))
     (h : (Os.takeInterrupt.run m).run = some (.ok (b, m'))) : P.inv G m' := by
-  obtain ⟨o, rfl⟩ := Os.takeInterrupt_os h
-  exact hP.osState hi hok hng hna hz hen o
+  obtain ⟨o, rfl, hclock⟩ := Os.takeInterrupt_os h
+  exact hP.osState hi hok hng hna hz hen o hclock
 
 /-- **The untimed OS futex wait for `c` at the lock's word** (`Os.futexWait`, OSF-01), by thread
 `t` at `spin` (`g`): it goes on at `spin` with a result other than `timedOut`. The thread stays at
@@ -796,7 +796,7 @@ theorem wp_osWait (hP : L.Fits K P U ok) {e : BitVec 32} (he : e = BitVec.ofNat 
     have hng' : L.ph (upd G₂ t g t) ≠ .gone := by rw [upd_self]; exact hng
     split
     · exact h k' (by omega) _ G₂ _ hc₄ (by decide)
-        (hP.osState hi₄ hok' hng' (by rw [upd_self]; exact hna) (by rw [upd_self]; exact hz) hen _)
+        (hP.osState hi₄ hok' hng' (by rw [upd_self]; exact hna) (by rw [upd_self]; exact hz) hen _ rfl)
     · exact h k' (by omega) _ G₂ _ hc₄ (by decide) hi₄
   refine ⟨fun _ => hP.live hiL₃ hU₃ (by rw [hg₂]; exact hgw), fun hq => ⟨fun _ => hwo,
     fun _ he => Zig.Conc.Proto.noErr_of_ok hwo he, fun b m' hw => ?_⟩⟩

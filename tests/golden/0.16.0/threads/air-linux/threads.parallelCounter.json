@@ -3,11 +3,15 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.7.0...7.0-gnu.2.43",
+  "target_triple": "x86_64-linux.5.10...6.19-gnu.2.31",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "gnu",
@@ -66,17 +70,20 @@
    "macrofusion",
    "mmx",
    "movbe",
+   "mwaitx",
    "nopl",
    "pclmul",
    "pku",
    "popcnt",
    "prfchw",
    "rdpid",
+   "rdpru",
    "rdrnd",
    "rdseed",
    "sahf",
    "sbb_dep_breaking",
    "sha",
+   "shstk",
    "smap",
    "smep",
    "sse",
@@ -101,6 +108,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "threads.parallelCounter",
@@ -697,7 +706,7 @@
            "ty": 20,
            "callee": {
             "ty": 21,
-            "func": "Thread.spawn__anon_392",
+            "func": "Thread.spawn__anon_399",
             "module": "std",
             "instance_key": "0e83ec0d980dfa6a2e9df05dd61704f0cf37ffc49968864c2c4f1c386bf25798",
             "noreturn": false,
@@ -2451,7 +2460,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_844)",
+   "name": "atomic.Value(Thread.Completion__enum_848)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -2518,7 +2527,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_844",
+   "name": "Thread.Completion__enum_848",
    "module": "std",
    "tag": 62,
    "exhaustive": true,

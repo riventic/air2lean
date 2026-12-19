@@ -84,3 +84,17 @@ sf_intToStructTuples: 0x22222204
 sf_intToUnionStructItems: 0x10004
 sf_intToWithUnionStructs: 0x11234
 sf_intToOptStructItems: 0x300
+# Tagged union payloads of items (0.14.1, 0.15.2) read with other layouts: the items in reverse
+# order, `?E`'s code 0 not null, an `E!u8` payload's byte read at its code's offset, an optional
+# payload's flag ignored, an optional payload's flag before its byte (written and read), a payload
+# read at the tag's offset, a struct's field read from the other item, tuple items in reverse
+# order:
+up_intToErrUnions: 0x1025678
+up_intToOptErrUnionsNull: 0x0
+up_intToErrPayloadUnions: 0x0
+up_intToOptErrPayloadUnionsNull: 0x5a
+up_unionOptToInt: 0x2233000111010000
+up_intToOptUnions: 0x1
+up_intToStructErrUnionsZ: 0x1000001
+up_intToStructUnionFields: 0x102
+up_intToTupleUnionFields: 0x0

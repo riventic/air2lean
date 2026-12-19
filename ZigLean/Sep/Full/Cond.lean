@@ -1752,7 +1752,7 @@ theorem wp_osWaitEp (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
   let hF := hC.toFits
   let ⟨ha, hl, hs, hb⟩ := waitEpFacts hC hg hgo (hF.heldOut hgo hi) hlive
   FLock.wp_wordOsWaitTo hF (hF.wRest (.inr rfl)) (hF.wAp (.inr rfl)) (afterWait i jr e) hgo hc hi
-    (fun G₁ m₁ o hg₁ hc₁ hi₁ => by
+    (fun G₁ m₁ o hg₁ hc₁ hi₁ hclock => by
       have hl : L.ph (G₁ t) = .out := by
         rcases hg₁ with h' | h'
         · rw [h', hgo]
@@ -1760,7 +1760,7 @@ theorem wp_osWaitEp (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
       exact hF.wOs (.inr rfl)
         (fun G' m' o' hI => hI.stay rfl rfl rfl rfl rfl (fun _ h' _ => h') (fun _ _ h' => h')
           (Nat.le_refl _) (fun _ => VClock.le_refl _))
-        (.inl hl) hc₁ hi₁ o)
+        (.inl hl) hc₁ hi₁ o hclock)
     (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁)
     (fun G₁ rY m₁ m' hg₁ hc₁ hU hwL hY hh hw' hw₀ hct hrun hA _hS hL => by
       have := hF.afterReadC (.inr rfl) hg₁ (fun h => by rw [hg] at h; cases h)

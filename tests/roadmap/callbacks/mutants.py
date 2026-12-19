@@ -44,6 +44,15 @@ MUTANTS = {
         "region_guard_dropped": ("AsmEnv/Gen.lean", "AsmEnv/Proofs.lean",
             [("def copy ", "    Zig.Asm.guard [(a9o0, (a9o2).toNat), (a9o1, (a9o2).toNat)]\n", "")],
             {"copy_eq"}, {"copy_frame", "copy_overlap"}),
+        # A02 phase 5: the string block's operand size changed (`rep stosw` for `rep stosb`): the
+        # footprint check still holds, the stored bytes do not.
+        "stos_width_changed": ("AsmEnv/Gen.lean", "AsmEnv/Proofs.lean",
+            [("def airIsaFx_2696465393_block ", "  w := .w8\n", "  w := .w16\n")],
+            {"fill_block"}, set()),
+        # `rep movsq` for `rep movsb`: eight bytes per element, so not the bytes read.
+        "movs_width_changed": ("AsmEnv/Gen.lean", "AsmEnv/Proofs.lean",
+            [("def airIsaFx_2096841937_block ", "  w := .w8\n", "  w := .w64\n")],
+            {"copy_block"}, set()),
     },
     # M04: the translated `std.mem.Allocator.allocSentinel` path (real std code, 0.17.1) under
     # `SentinelSpec`'s every-allocator contract proofs.
@@ -222,6 +231,11 @@ def classify(name, status, log, proofs):
         raise SystemExit(f"{name}: Lean exit {status}, want 1 (the proofs must reject the mutant)")
     lines = Path(proofs).read_text(encoding="utf-8").splitlines()
     text = Path(log).read_text(encoding="utf-8", errors="replace")
+    # A timeout can point at the preceding doc comment and leave downstream
+    # callers without a declaration. Neither error witnesses a semantic change.
+    for line in text.splitlines():
+        if re.search(r": error: .*?(?:timeout|unknown constant|maximum recursion depth|stack overflow)", line, re.I):
+            raise SystemExit(f"{name}: inconclusive proof failure: {line}")
     stem = Path(proofs).name
     failed = {theorem_at(lines, int(m.group(1)))
               for m in re.finditer(rf"{re.escape(stem)}:(\d+):\d+: error", text)}

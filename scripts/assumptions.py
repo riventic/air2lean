@@ -369,6 +369,26 @@ def float_semantics():
     return module
 
 
+REPORT_FIELDS = ("opaque_dependencies", "declaration_premises", "runtime_modules",
+                 "compiler_redirections", "extern_dependencies", "violations")
+
+
+def declaration_facts(name, node, issues):
+    """Only the facts the theorem report emits, independent of how a node was reached."""
+    facts = {("declaration_premises", p) for p in node.get("premises", ())}
+    if node["kind"] == "opaque":
+        facts.add(("opaque_dependencies", name))
+    if node["module"].split(".", 1)[0] == "ZigLean":
+        facts.add(("runtime_modules", node["module"]))
+    if node.get("implemented_by"):
+        facts.add(("compiler_redirections", name))
+    if node.get("extern"):
+        facts.add(("extern_dependencies", name))
+    if name in issues:
+        facts.add(("violations", name))
+    return frozenset(facts)
+
+
 def apply_policy(raw: dict, policy: dict, labels: dict | None = None, require_theorems: bool = True,
                  sources: dict[str, str] | None = None) -> dict:
     """`sources`: module -> repository-relative source of non-Lake modules (`module_source`)."""
@@ -454,18 +474,19 @@ def apply_policy(raw: dict, policy: dict, labels: dict | None = None, require_th
     for name, issue in float_issues.items():
         issues.setdefault(name, issue)
 
+    # Compute once per component. A theorem often shares thousands of dependencies
+    # with its siblings, but only a handful of distinct report facts survive.
+    def own(name):
+        return declaration_facts(name, nodes[name], issues)
+
+    closures = labeler.closure_union(nodes, own, frozenset())
     theorems = []
     for original in raw["theorems"]:
         theorem = dict(original)
         theorem.pop("float_semantics", None)
         if theorem["name"] in float_records:
             theorem["float_semantics"] = float_records[theorem["name"]]
-        visited, pending = set(), [theorem["name"]]
-        while pending:
-            name = pending.pop()
-            if name not in visited:
-                visited.add(name)
-                pending.extend(nodes[name]["dependencies"])
+        facts = set(closures[theorem["name"]])
         # collectAxioms includes Lean's precomputed dependencies from imported modules.
         # Check its output even if future olean formats hide a proof body from the graph.
         for axiom in theorem["axioms"]:
@@ -474,7 +495,11 @@ def apply_policy(raw: dict, policy: dict, labels: dict | None = None, require_th
                                           "reason": "axiom inventory absent from dependency graph"})
             elif nodes[axiom]["kind"] != "axiom":
                 raise ValueError(f"invalid axiom inventory entry: {axiom}")
-            visited.add(axiom)
+            # Inventory-only axioms contribute their own facts, never their dependencies.
+            if axiom in nodes:
+                facts.update(own(axiom))
+            else:
+                facts.add(("violations", axiom))
         theorem["dependencies"] = nodes[theorem["name"]]["dependencies"]
         # Statement-only edges (kernel type; conclusion without binders/hypotheses) bind goals
         # in `project.py coverage`. They are a subset of the declaration's own edges.
@@ -485,15 +510,8 @@ def apply_policy(raw: dict, policy: dict, labels: dict | None = None, require_th
             if not (lists and all(isinstance(n, str) for n in statement + conclusion)
                     and set(conclusion) <= set(statement) <= set(theorem["dependencies"])):
                 raise ValueError(f"invalid statement dependencies: {theorem['name']}")
-        theorem["opaque_dependencies"] = sorted(n for n in visited if n in nodes and nodes[n]["kind"] == "opaque")
-        # The premises the generated axioms and opaques it reaches stand for (`generated_premises`).
-        theorem["declaration_premises"] = sorted({p for n in visited if n in nodes for p in nodes[n].get("premises", ())})
-        # The ZigLean runtime modules the closure reaches: claims map them to premises (ORD-06).
-        theorem["runtime_modules"] = sorted({nodes[n]["module"] for n in visited if n in nodes and
-                                             nodes[n]["module"].split(".")[0] == "ZigLean"})
-        theorem["compiler_redirections"] = sorted(n for n in visited if n in nodes and nodes[n].get("implemented_by"))
-        theorem["extern_dependencies"] = sorted(n for n in visited if n in nodes and nodes[n].get("extern"))
-        theorem["violations"] = sorted(visited.intersection(issues))
+        for field in REPORT_FIELDS:
+            theorem[field] = sorted(value for key, value in facts if key == field)
         theorem["allowed"] = not theorem["violations"]
         theorems.append(theorem)
     if not theorems and require_theorems:
@@ -902,10 +920,13 @@ def prepare_tool(root: Path, runner) -> dict:
                             root, 'preparation')
     record = {**context, "library_source_inputs": sources, "olean_sha256": file_sha256(artifact),
               "lake_trace_sha256": file_sha256(lake_trace), "executable_sha256": file_sha256(executable)}
-    record["cache_reused"] = bool(valid and all(cached.get(key) == record[key] for key in
-                                                ("olean_sha256", "lake_trace_sha256", "executable_sha256")))
-    write_report(manifest, record)
-    return {**record, "caller_lean_path": caller_path}
+    # A hit describes this invocation. Persisting it changes the fixture input
+    # snapshot on the first warm run even when every verified byte is identical.
+    reused = valid and all(cached.get(key) == record[key] for key in
+                           ("olean_sha256", "lake_trace_sha256", "executable_sha256"))
+    if cached != record:
+        write_report(manifest, record)
+    return {**record, "cache_reused": reused, "caller_lean_path": caller_path}
 
 
 def framework_runtime_types() -> tuple[str, ...]:
@@ -1150,6 +1171,27 @@ needs = [{needs}]
 """
 
 
+def replay_receipt(raw: str, module: str, coverage: list[str]) -> dict:
+    """Validate the checker exit and exact, unordered, duplicate-free verbose transcript."""
+    def unique(pairs):
+        if len(pairs) != len(dict(pairs)):
+            raise ValueError(f"duplicate kernel-replay field for {module}")
+        return dict(pairs)
+
+    record = json.loads(raw, object_pairs_hook=unique)
+    if (not isinstance(record, dict) or set(record) != {"module", "output", "status", "exit_code"}
+            or record["module"] != module or not isinstance(record["output"], str)
+            or type(record["exit_code"]) is not int or not 0 <= record["exit_code"] < 128
+            or record["status"] != ("pass" if record["exit_code"] == 0 else "fail")):
+        raise ValueError(f"invalid kernel-replay receipt for {module}")
+    if record["status"] == "pass":
+        expected = [f"replaying {m}\n" for m in coverage]
+        if sorted(record["output"].splitlines(keepends=True)) != expected:
+            raise ValueError(f"kernel-replay coverage mismatch for {module}")
+        record["output"] = ""
+    return record
+
+
 def lake_kernel_replay(modules: list[str], package: Path, checker_sha: str, runtime_sha: str,
                        lean_path: str, root: Path = ROOT) -> dict[str, dict] | None:
     """Each module's `leanchecker` result as a Lake-built receipt (tools/KernelReplay.lean), in
@@ -1175,12 +1217,26 @@ def lake_kernel_replay(modules: list[str], package: Path, checker_sha: str, runt
     workspace = package / ".lake/replay"
     roots = [(root / entry).resolve() for entry in lean_path.split(os.pathsep)]
     sources, manifest, all_needs = {}, REPLAY_MANIFEST.format(package=json.dumps(name)), []
+    coverage, owner = {}, {}
+    requested = set(modules)
+    if len(requested) != len(modules):
+        raise ValueError("duplicate requested kernel-replay module")
     for module in sorted(modules):
-        needs = module_needs(checked_modules(module, roots), roots, [root, package])
+        # A component prefix sorts before its children. Only cover actual oleans selected
+        # by that prefix on this exact lookup path, including every unrequested sibling.
+        if module in owner:
+            continue
+        checked = checked_modules(module, roots)
+        coverage[module] = checked
+        owner.update((m, module) for m in checked if m in requested)
+        needs = module_needs(checked, roots, [root, package])
         if needs is None:
             return None  # no Lake package of this workspace builds it: replay afresh
         all_needs += needs
-        text = (f"-- The kernel-replay receipt of {module} in {workspace} (scripts/assumptions.py).\n"
+        # A check tree clones the build log, then resolves its own path and rebuilds
+        # against its own dependency traces. An absolute path defeats that reuse.
+        text = (f"-- The kernel-replay receipt of {module} in {name} (scripts/assumptions.py).\n"
+                f"-- coverage {modules_digest(checked)}\n"
                 f"-- leanchecker {checker_sha}\n-- toolchain runtime {runtime_sha}\n{NO_ARTIFACT_CACHE}"
                 f"import tools.KernelReplay\n#eval Air2Lean.KernelReplay.run {json.dumps(module)}\n")
         digest = hashlib.sha256(text.encode()).hexdigest()[:32]
@@ -1222,13 +1278,28 @@ def lake_kernel_replay(modules: list[str], package: Path, checker_sha: str, runt
              for receipt, (module, _) in sources.items()}
     receipts = {}
     for line in result.stdout.splitlines():
-        if (match := own.match(line)) and (module := paths.get((workspace / match.group(1)).resolve())):
-            record = json.loads(line[match.end():])
-            if record.get("module") != module or module in receipts:
+        if match := own.match(line):
+            module = paths.get((workspace / match.group(1)).resolve())
+            if module is None or module in receipts:
                 raise ValueError(f"foreign or repeated kernel-replay receipt for {module}")
-            receipts[module] = record
-    if sorted(receipts) != sorted(modules):
-        raise ValueError("kernel-replay receipts missing for " + ", ".join(sorted(set(modules) - set(receipts))))
+            receipts[module] = replay_receipt(line[match.end():], module, coverage[module])
+    if receipts.keys() != coverage.keys():
+        raise ValueError("kernel-replay receipts missing for " + ", ".join(sorted(coverage.keys() - receipts.keys())))
+    # A rejected prefix says nothing about which descendants passed. Keep the rejection
+    # and check its requested children separately, outside the workspace lock.
+    retry = []
+    for module, prefix in owner.items():
+        if module == prefix:
+            continue
+        if receipts[prefix]["status"] == "pass":
+            receipts[module] = dict(receipts[prefix], module=module)
+        else:
+            retry.append(module)
+    if retry:
+        children = lake_kernel_replay(retry, package, checker_sha, runtime_sha, lean_path, root)
+        if children is None:
+            raise ValueError("kernel-replay lookup changed after prefix rejection")
+        receipts.update(children)
     return receipts
 
 

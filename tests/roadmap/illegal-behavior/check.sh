@@ -5,7 +5,7 @@
 #   - runs Runtime.lean (runtime ops) and Cases.lean (generated functions) and the
 #     emitter-output mutants of mutations.py, each of which Cases.lean must reject.
 # The AIR (air/, probe-air/, for-air/, align-air/, shift-air/, operand-air/<version>/, sentinel-air/<version>/,
-# parent-air/<version>/, tuple-air/, copylen-air/<version>/, move-air/<version>/ and arraylen-air/) is declared in exports.json and pinned by
+# parent-air/<version>/, tuple-air/, copylen-air/<version>/, move-air/<version>/ and slicelen-air/<version>/) is declared in exports.json and pinned by
 # exports.lock.json (checked here; scripts/fixture-exports.py verify illegal-behavior re-exports it).
 # Optional: AIR2LEAN_ZIG=stock 0.16.0 zig reruns native.zig in ReleaseSafe and ReleaseFast and compares
 # its rows with native/<mode>.txt, and sentinels_native.zig with native/sentinels.txt.
@@ -62,47 +62,64 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   lake env lean --run "$work/Sentinel-$version.lean" "$here/native/sentinels.txt"
 done
 
-# `@fieldParentPtr` to every kind of parent (parents.zig, row 40) and copies of slices with
-# runtime safety off (copylen.zig, and movelen.zig from 0.15.2 on, row 25), every supported
-# version: a parent with no defined layout around a lone field and unequal copy lengths are
-# `.illegal` (ParentCases.lean, CopyLenCases.lean, MoveLenCases.lean). The mutant that drops the
-# parent check, and the one that drops `@memmove`'s length check, must fail those cases.
+# `@fieldParentPtr` to every kind of parent (parents.zig, row 40) and copies with runtime safety
+# off (copylen.zig, and movelen.zig from 0.15.2 on, row 25), every supported version: a parent
+# with no defined layout around a lone field and unequal copy lengths are `.illegal`
+# (ParentCases.lean, CopyLenCases.lean, MoveLenCases.lean), also with one comptime-known length
+# (the export's `copy_len` fact); equal lengths copy, also the legal `s[0..2]`. A slicing with a
+# comptime-known length (slicelen.zig, rows 5, 24, 15) past the end, with a wrong sentinel or of a
+# null C pointer is `.illegal` (SliceLenCases.lean). The mutants that drop the parent check, the
+# copy length fact's check, every `@memmove` length check and each slice fact's check must fail
+# those cases.
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
-  for run in parent-air:parents:Parents:ParentCases:parent-unchecked copylen-air:copylen:CopyLen:CopyLenCases: \
-      move-air:movelen:MoveLen:MoveLenCases:memmove-length-unchecked; do
-    IFS=: read -r dir prefix ns cases mutant <<< "$run"
+  for run in parent-air:parents:Parents:ParentCases:parent-unchecked \
+      copylen-air:copylen:CopyLen:CopyLenCases:copy-length-unchecked \
+      'move-air:movelen:MoveLen:MoveLenCases:copy-length-unchecked memmove-length-unchecked' \
+      'slicelen-air:slicelen:SliceLen:SliceLenCases:slice-end-fact-unchecked slice-sentinel-fact-unchecked slice-nonnull-fact-unchecked'; do
+    IFS=: read -r dir prefix ns cases mutants <<< "$run"
     [ -d "$here/$dir/$version" ] || continue
     gen=$work/$ns-$version.lean
     lake exe air2lean "$here/$dir/$version" -o "$gen" --namespace "$ns" --prefix "$prefix."
     cat "$gen" "$here/$cases.lean" > "$work/$cases-$version.lean"
     lake env lean --run "$work/$cases-$version.lean"
-    [ -n "$mutant" ] || continue
-    python3 -B "$here/mutations.py" "$gen" "$work/m-$ns-$version" "$mutant"
-    cat "$work/m-$ns-$version/$mutant/Gen.lean" "$here/$cases.lean" > "$work/m-$cases-$version.lean"
-    if lake env lean --run "$work/m-$cases-$version.lean" > "$work/m.log" 2>&1 ||
-        ! grep -q "^uncaught exception: illegal-behavior case" "$work/m.log"; then
-      echo "mutant $mutant survived ($version)" >&2; cat "$work/m.log" >&2; exit 1
-    fi
-    echo "mutant $mutant killed ($version)"
-    [ "$version" != 0.17.1 ] ||
-      python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutations.py" "$mutant"
+    for mutant in $mutants; do
+      python3 -B "$here/mutations.py" "$gen" "$work/m-$ns-$version" "$mutant"
+      if [ "$mutant" = slice-nonnull-fact-unchecked ]; then
+        cat "$work/m-$ns-$version/$mutant/Control.lean" "$here/$cases.lean" > "$work/control.lean"
+        lake env lean --run "$work/control.lean"
+      fi
+      cat "$work/m-$ns-$version/$mutant/Gen.lean" "$here/$cases.lean" > "$work/m-$cases-$version.lean"
+      if lake env lean --run "$work/m-$cases-$version.lean" > "$work/m.log" 2>&1 ||
+          ! grep -q "^uncaught exception: illegal-behavior case" "$work/m.log"; then
+        echo "mutant $mutant survived ($ns, $version)" >&2; cat "$work/m.log" >&2; exit 1
+      fi
+      echo "mutant $mutant killed ($ns, $version)"
+      [ "$version" != 0.17.1 ] ||
+        python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutations.py" "$mutant"
+    done
   done
 done
 
-# `@fieldParentPtr` to a tuple (tupleparent.zig): a tuple in memory is rejected.
-if lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --namespace TupleParent --prefix tupleparent. > "$work/tuple.log" 2>&1 ||
-    ! grep -q 'a tuple in memory' "$work/tuple.log"; then
-  echo 'tupleparent.zig: a tuple parent pointer is not rejected' >&2; cat "$work/tuple.log" >&2; exit 1
-fi
-# One comptime-known copy length with runtime safety off (arraylen.zig): each copy is rejected
-# (`Check.checkCopyLenFact`). Each function alone: the translator stops at the first rejection.
-for fn in copyToArray copyFromArray moveToArray moveFromArray; do
-  mkdir -p "$work/arraylen-$fn"
-  cp "$here/arraylen-air/arraylen.$fn.json" "$work/arraylen-$fn/"
-  if lake exe air2lean "$work/arraylen-$fn" -o "$work/ArrayLen.lean" --namespace ArrayLen \
-      --prefix arraylen. > "$work/arraylen.log" 2>&1 ||
-      ! grep -q "arraylen\.$fn: inst [0-9]*: a \`@memcpy\`/\`@memmove\` operand is a slice cast" "$work/arraylen.log"; then
-    echo "arraylen.zig: $fn is not rejected for its copy length" >&2; cat "$work/arraylen.log" >&2; exit 1
+# A tuple parent pointer follows the same checks as an auto struct (TupleCases.lean).
+lake exe air2lean "$here/tuple-air" -o "$work/Tuple.lean" --namespace TupleParent --prefix tupleparent.
+cat "$work/Tuple.lean" "$here/TupleCases.lean" > "$work/TupleCases.lean"
+lake env lean --run "$work/TupleCases.lean"
+# An export without one of its unchecked-IB facts (`Check.checkUncheckedIbFacts`): each 0.17.1
+# function below with that fact removed from `unchecked_ib` is rejected, each alone (the
+# translator stops at the first rejection).
+for run in copylen-air:copylen.copyToArray:copy_len copylen-air:copylen.copySlices:copy_len \
+    slicelen-air:slicelen.readPrefix:slice_end slicelen-air:slicelen.readSentinel:slice_sentinel \
+    slicelen-air:slicelen.readCPrefix:slice_nonnull slicelen-air:slicelen.cPrefixPtr:slice_nonnull; do
+  IFS=: read -r dir fn fact <<< "$run"
+  rm -rf "$work/nofact" && mkdir -p "$work/nofact"
+  python3 -B -c 'import json, sys
+j = json.load(open(sys.argv[1]))
+j["unchecked_ib"] = [f for f in j["unchecked_ib"] if f != sys.argv[3]]
+json.dump(j, open(sys.argv[2], "w"))' "$here/$dir/0.17.1/$fn.json" "$work/nofact/$fn.json" "$fact"
+  if lake exe air2lean "$work/nofact" -o "$work/NoFact.lean" --namespace NoFact \
+      --prefix "${fn%%.*}." > "$work/nofact.log" 2>&1 ||
+      ! grep -q "${fn//./\\.}: inst [0-9]*: .* in an export without the \`$fact\` fact" "$work/nofact.log"; then
+    echo "$fn without the $fact fact is not rejected" >&2; cat "$work/nofact.log" >&2; exit 1
   fi
 done
 

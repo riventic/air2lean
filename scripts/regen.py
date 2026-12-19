@@ -34,6 +34,8 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+import par  # noqa: E402
 PY = sys.executable
 LOCK_BUSY = 75
 WORK = ROOT / '.lake/regen'
@@ -95,7 +97,7 @@ def retry_while_busy(name, attempt, busy):
         time.sleep(120)
 
 
-def guarded(name, argv, env=None, timeout=18000, tools=(), rss_mib=6144):
+def guarded(name, argv, env=None, timeout=18000, tools=(), rss_mib=6144, jobs=1, lean_threads=1):
     """argv under scripts/build-guard.py (lock AIR2LEAN_BUILD_LOCK), retried while the lock is busy;
     its RSS limit is AIR2LEAN_REGEN_RSS_MIB, else `rss_mib` (the guard reserves that much of the
     machine's build memory budget while the step runs). The default 6144 MiB is the largest
@@ -107,7 +109,7 @@ def guarded(name, argv, env=None, timeout=18000, tools=(), rss_mib=6144):
     code = retry_while_busy(name, lambda n: run(
         [PY, 'scripts/build-guard.py', '--cwd', ROOT, '--lock-wait', wait, '--timeout', timeout,
          '--rss-mib', os.environ.get('AIR2LEAN_REGEN_RSS_MIB', rss_mib), '--log-bytes', 16 << 20,
-         '--report', report, '--log', logfile,
+         '--report', report, '--log', logfile, '--jobs', jobs, '--lean-threads', lean_threads,
          *[arg for tool in tools for arg in ('--tool', str(tool))], '--', *argv],
         env=env, check=False).returncode, lambda code: code == LOCK_BUSY)
     if code != 0:
@@ -132,18 +134,33 @@ def versions():
 
 # ------------------------------------------------------------------ steps
 
+def generation_workers():
+    """Use the requested concurrency, or sample spare cores for this phase."""
+    return min(256, par.workers() if os.environ.get('AIR2LEAN_JOBS') else par.build_workers())
+
+
 def step_translator(check):
     """`lake build air2lean`: the translator that later steps run."""
-    guarded('translator', ['lake', 'build', 'air2lean'], env=lake_env(), timeout=3600)
+    # Bound simultaneous compiler processes by the same RSS allowance as the guard.
+    slots = max(1, int(os.environ.get('AIR2LEAN_REGEN_RSS_MIB', '6144')) // 2048)
+    guarded('translator', ['lake', 'build', 'air2lean'], env=lake_env(), timeout=3600,
+            lean_threads=min(slots, generation_workers()))
 
 
 def step_gen(check):
     """Generated modules from committed AIR; `write` ends with the full check itself."""
-    if ok([PY, '-B', 'scripts/gen-integrity.py', 'check']):
-        return
-    if check:
+    env = dict(os.environ, AIR2LEAN_JOBS=str(generation_workers()))
+    command = [PY, '-B', 'scripts/gen-integrity.py']
+    if not check:
+        # Write skips current modules and checks every output using its existing translations.
+        result = run(command + ['write'], env=env, check=False, stderr=subprocess.PIPE, text=True)
+        for line in result.stderr.splitlines():
+            if not line.startswith('ok '):
+                print(line, file=sys.stderr)
+        if result.returncode:
+            raise Failed('generated module update failed')
+    elif not ok(command + ['check'], env=env):
         raise Failed('generated modules are stale; regenerate with: scripts/gen-integrity.py write')
-    run([PY, '-B', 'scripts/gen-integrity.py', 'write'])
 
 
 def step_invgen(check):
@@ -151,7 +168,7 @@ def step_invgen(check):
     generator run, which also sees what the records do not hash (docs/invariant-synthesis.md); a
     check runs with the network disabled (`--offline`)."""
     guarded('invgen', [PY, '-B', 'scripts/invgen.py', *(['check', '--offline'] if check else ['write'])],
-            env=lake_env(), timeout=3600)
+            env=lake_env(), timeout=3600, jobs=generation_workers())
 
 
 def simple(check_argv, write_argv):
@@ -163,6 +180,17 @@ def simple(check_argv, write_argv):
         run(write_argv)
         run(check_argv)
     return step
+
+
+def step_aircert(check):
+    """Run the independent example checks together. --write also checks its outputs."""
+    jobs = par.workers(jobs=generation_workers(), mem_mib=1024)
+    command = [PY, '-B', 'tests/roadmap/air-semantics/test_cli.py',
+               ROOT / '.lake/build/bin/air2lean', '--jobs', str(jobs)]
+    if check:
+        run(command)
+    elif not ok(command):
+        run(command + ['--write'])
 
 
 def step_op_table(check):
@@ -407,6 +435,9 @@ STEPS = [
      simple([PY, '-B', 'scripts/lean-deps.py', '--precompiled', 'check'],
             [PY, '-B', 'scripts/lean-deps.py', '--precompiled', 'write'])),
     ('gen', 'pr', ['Gen.lean modules (scripts/gen-integrity.py list)'], step_gen),
+    ('instances', 'pr', ['Threadsync case code instances'],
+     simple([PY, '-B', 'scripts/gen-integrity.py', 'instances'],
+            [PY, '-B', 'scripts/gen-integrity.py', 'write-instances'])),
     ('invgen', 'pr', ['Inv.lean generated invariants (scripts/invgen.py TARGETS)'], step_invgen),
     ('ci-matrix', 'pr', ['.github/workflows/ci.yml, ci-macos.yml (generated matrix regions)'],
      simple([PY, 'scripts/ci-matrix.py', 'check'], [PY, 'scripts/ci-matrix.py', 'write'])),
@@ -414,9 +445,7 @@ STEPS = [
      simple([PY, 'scripts/trust-report.py', 'check'], [PY, 'scripts/trust-report.py', 'write'])),
     ('op-table', 'pr', ['coverage/op-table/op-table.json'], step_op_table),
     ('aircert', 'pr', ['Proofs/<Ex>/AirCert.lean (AIR semantics certificates)'],
-     simple([PY, '-B', 'tests/roadmap/air-semantics/test_cli.py', ROOT / '.lake/build/bin/air2lean'],
-            [PY, '-B', 'tests/roadmap/air-semantics/test_cli.py', ROOT / '.lake/build/bin/air2lean',
-             '--write'])),
+     step_aircert),
     ('coverage', 'tree', ['coverage/<version>.json'], step_coverage),
     ('pins', 'pr', ['tests/roadmap/try-pointers/emitter-integration.json',
                       'tests/roadmap/try-pointers/integration-qualification.json'], step_pins),
@@ -462,6 +491,51 @@ def dirty_state():
     return {path: cas.sha256_file(ROOT / path) if (ROOT / path).is_file() else None for path in changed_paths()}
 
 
+def export_example(example, version, target, cpu, output):
+    """Stage a complete example overlay without overwriting tracked or local files."""
+    source = ROOT / 'examples' / example / (example + '.zig')
+    if (not example.isidentifier() or not source.is_file() or version not in versions()
+            or not target or not cpu):
+        raise Failed('expected a known example, supported Zig version, target and CPU')
+    output = Path(output).resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        raise Failed(f'{output} already exists')
+    exports = load('fixture_exports', 'fixture-exports.py')
+    names = load('normalize_air', 'normalize-air.py')
+    zig = run(['scripts/zig-air.sh', version], stdout=subprocess.PIPE, text=True).stdout.strip()
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        raw = Path(tmp) / 'raw'
+        raw.mkdir()
+        env = dict(os.environ, ZIG_AIR_JSON_DIR=str(raw),
+                   ZIG_AIR_JSON_FILTER=exports.example_filter(example, version))
+        run([zig, 'build-obj', '-fno-emit-bin', '-OReleaseSafe', '-fno-error-tracing',
+             '-target', target, '-mcpu=' + cpu, source.relative_to(ROOT)], env=env)
+        staged = Path(tmp) / 'staged'
+        staged.mkdir()
+        groups = {}
+        for path in sorted(raw.glob('*.json')):
+            doc = json.loads(path.read_bytes())
+            if (doc.get('zig_version') != version or not isinstance(doc.get('name'), str)
+                    or not doc['name']):
+                raise Failed(f'invalid function or Zig version in {path.name}')
+            identity = names.storage_name(doc['name'], doc)
+            name = names.canonical_filename(names.IDENTITY_MARKER.sub(r'__\1_N', identity))
+            groups.setdefault(name, []).append((identity, path))
+        for normalized, entries in groups.items():
+            # Keep each concrete instantiation when two functions normalize alike.
+            # Reserved hashes also bind the original (unnormalized) storage identity.
+            concrete = len(entries) > 1 or names.HASHED_NAME.fullmatch(normalized)
+            for identity, path in entries:
+                name = names.canonical_filename(identity) if concrete else normalized
+                if (staged / name).exists():
+                    raise Failed(f'conflicting golden identity {name}')
+                shutil.copyfile(path, staged / name)
+        if not any(staged.iterdir()):
+            raise Failed('example export produced no AIR')
+        staged.rename(output)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--check', action='store_true', help='check only (runs scripts/preflight.sh)')
@@ -471,7 +545,18 @@ def main(argv=None):
     parser.add_argument('--keep-going', action='store_true', help='run the remaining steps after a failure')
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--export-example', nargs=5, metavar=('EXAMPLE', 'ZIG', 'TARGET', 'CPU', 'OUT'),
+                        help='stage fresh example AIR in a new directory for golden review')
     a = parser.parse_args(argv)
+    if a.export_example:
+        if any(value for key, value in vars(a).items() if key != 'export_example'):
+            parser.error('--export-example runs alone')
+        try:
+            export_example(*a.export_example)
+        except (Failed, OSError, ValueError) as error:
+            log('FAILED example export: %s' % error)
+            return 1
+        return 0
     names = [s[0] for s in STEPS]
     only = [n for n in a.only.split(',') if n]
     if any(n not in names for n in only):

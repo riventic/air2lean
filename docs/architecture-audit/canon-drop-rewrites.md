@@ -2,8 +2,9 @@
 
 Class: SOUNDNESS of the certificate chain (V02), found while proving the preservation theorems
 of the Canon rewrites that drop instructions (`Air2Lean/SemDrop.lean`). Status: finding 3 fixed
-(the rewrite's condition); findings 2 and 4 are proved up to `≼` and open for the decision whether
-that is enough (each has a "State" paragraph); finding 1 is a limit of the statement, documented. Severity: latent (see "Reachability").
+(the rewrite's condition); findings 2 and 4 are proved up to `≼`, and a rewrite bound up to `≼`
+is reported on the `ub-refined-Canon` line (decision of 2026-12-17, option C; each finding has a
+"State" paragraph); finding 1 is a limit of the statement, documented. Severity: latent (see "Reachability").
 
 All four are kernel-checked in `tests/roadmap/air-semantics/CanonDrop.lean`, for every program
 and call oracle (1 to 3 for every start memory, 4 on one memory). They are statements about the
@@ -85,9 +86,15 @@ with the memory unchanged), so the theorem covers both cases above. The native b
 `CanonCertificate.dropBound .ub` checks the obligation and fails closed (a later reader, a
 reader in a nested body, an unread instruction that is no formation); on the function above the
 obligation holds and the theorem is instantiated in the kernel (`CanonDrop.lanePtr_ub`, and
-`CanonDrop.lanePtrPlain_ub` for the `host_size` 0 form). The rewrite stays trusted until it is
-decided whether `≼` is enough
+`CanonDrop.lanePtrPlain_ub` for the `host_size` 0 form). Decision (2026-12-17, option C): a
+rewrite bound only up to `≼` leaves `trusted-Canon` for the `ub-refined-Canon` line, which every
+claim of no illegal behaviour treats as trusted
 ([docs/air-semantics.md](../air-semantics.md#the-refinement-that-admits-illegal-behaviour-before)).
+For this rewrite that takes the `host_size` 0 form only: as Zig exports the lane pointer (a
+bit-pointer, no `Func.plainPtr`), `Sem` leaves its formation stuck inside the count, so the
+function before is outside the fragment on every run that reaches it, `≼` is vacuous there, and
+the binding does not count (`CanonCertificate.ubDropBound`; `CanonLines.lean`). The rewrite stays
+trusted for it.
 
 ## 3. `itemReads`: a fold away from the pointer moves the index check (fixed)
 
@@ -131,7 +138,8 @@ base's block (`getelementptr inbounds`, MM-3). After it, `Sem` loads from the it
 and forms no pointer from the base. With `%0` one byte before a live block and `%1 = 1`, the
 function before the fold is `.illegal` and the function after it returns byte 0 of the block
 (`CanonDrop.itemReads_adjacent_not_preserved`). So `itemReads` has no equality theorem over
-today's `Sem`, and it stays on the `trusted-Canon` lines.
+today's `Sem`. A claim of no illegal behaviour still trusts the rewrite even where the
+certificate reports it on `ub-refined-Canon`.
 
 Two more differences are expected by reading the two arms of `Sem.evalMem`, and are not
 kernel-checked: the load before the fold uses the alignment of the item pointer's type, the
@@ -165,9 +173,10 @@ instantiated in the kernel (`CanonDrop.adj_ub`, `CanonDrop.slice_ub`). Not cover
 by the binding: a pair with debug instructions between the pointer and its `load`, and the
 `load`/`array_elem_val` pattern.
 
-The details and what is still open (those two shapes, the decision whether `≼` is enough) are in
-[docs/air-semantics.md](../air-semantics.md#generic-drop-theorems-and-native-binding). Until
-that decision `itemReads` stays trusted.
+The details and what is still open (those two shapes) are in
+[docs/air-semantics.md](../air-semantics.md#generic-drop-theorems-and-native-binding). Where the
+binding holds, `itemReads` leaves `trusted-Canon` for the `ub-refined-Canon` line (decision of
+2026-12-17, option C), which every claim of no illegal behaviour treats as trusted.
 
 ## Reachability
 

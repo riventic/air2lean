@@ -17,9 +17,15 @@ if [ "${1:-}" = --native ]; then
   : "${AIR2LEAN_ZIG_NATIVE:?set a stock Zig 0.17.1 on x86_64-linux}"
   work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-c-libc.XXXXXX")
   trap 'rm -rf "$work"' EXIT
-  "$AIR2LEAN_ZIG_NATIVE" build-exe -OReleaseSafe -target x86_64-linux-musl -mcpu=baseline -lc -fcompiler-rt \
-    "$here/native.zig" --cache-dir "$work/cache" --global-cache-dir "$work/cache" \
-    -femit-bin="$work/native"
+  source scripts/rosetta.sh
+  # Keep compiler_rt in the ReleaseSafe object as in the export. An executable
+  # built directly from Zig source would build it separately in ReleaseFast.
+  flags=(-OReleaseSafe -target x86_64-linux-musl -mcpu=baseline -lc
+         --cache-dir "$work/cache" --global-cache-dir "$work/cache")
+  "$AIR2LEAN_ZIG_NATIVE" build-obj "${flags[@]}" -fcompiler-rt -fno-error-tracing \
+    "$here/native.zig" -femit-bin="$work/native.o"
+  "$AIR2LEAN_ZIG_NATIVE" build-exe "${flags[@]}" -fno-compiler-rt "$work/native.o" \
+    -femit-bin="$work/native" ${AIR2LEAN_ROSETTA_LINK_FLAGS:-}
   "$work/native" 2> "$work/native.txt"
   diff "$here/expected.txt" "$work/native.txt"
   echo "c-libc native: ok"

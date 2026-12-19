@@ -23,9 +23,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.MutexCounter Sync
 
 namespace Sync.MutexCounter
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 /-- The `Counter`'s layout (module doc). -/
 def lo : Layout where
   size := 24
@@ -53,7 +50,7 @@ def workInv (rp : Res) (t : ThreadId) (s : workLocals) (G : ThreadId → Gh) (m 
 /-- `work`'s loop ends after 2 increments. -/
 def workPost (rp : Res) (t : ThreadId) (r : workExit × workLocals) (G : ThreadId → Gh) (m : Mem) (_ : Nat) :
     Prop :=
-  r.1 = .br3 ∧ m.current = t ∧ ∃ k, P.inv (upd G t (gOut rp k)) m ∧ k = 2
+  r.1 = .br3 ∧ m.current = t ∧ ∃ k, k = 2 ∧ P.inv (upd G t (gOut rp k)) m
 
 /-- One run of `work`'s loop: `io`, `lock`, the increment of the counter, `io`, `unlock`. Walked
 by `fsym` in its `WP` mode, with the protocol's steps and the mutex contract as rules. -/
