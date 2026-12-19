@@ -195,8 +195,8 @@ two counter reads are equal. The checker now accepts inline asm only in these tw
    | `rdrand %[ret]` | `=r` | `cc` | x86_64 | A01 environment read (ASM-05) | never | `asm_env.random`, `device_asm.random` |
    | `rdrand %[v]` / `setc %[ok]` | `=r`, `=r` | `cc` | x86_64 | A01 environment read (ASM-05) | never | `asm_env.rand64` |
    | `movq %[x], %[ret]` | `=r`, `m` | none | x86_64 | opaque (A01 memory input) | never | `asm_env.loadm` |
-   | `rep stosb` | `+{rdi}`, `+{rcx}`, `{al}` | `memory` | x86_64 | opaque + write region (ASM-06) | never | `asm_env.fill` |
-   | `rep movsb` | `+{rdi}`, `+{rsi}`, `+{rcx}` | `memory` | x86_64 | opaque + read and write regions (ASM-06) | never | `asm_env.copy` |
+   | `rep stosb` | `+{rdi}`, `+{rcx}`, `{al}` | `memory` | x86_64 | defined string block (A02, ASM-07) + write region (ASM-06) | never | `asm_env.fill` |
+   | `rep movsb` | `+{rdi}`, `+{rsi}`, `+{rcx}` | `memory` | x86_64 | defined string block (A02, ASM-07) + read and write regions (ASM-06) | never | `asm_env.copy` |
    | `pause` | none | none | x86_64 | C03 spin hint | never | `progress.idle` |
    | `isb` | none | none | aarch64 | C03 spin hint | never | `docs/progress-hints.md` |
    | `incl %[x]`, `incl %[y]` | `+m` | `cc` | x86_64 | opaque (A01 effect contract) | never | `asm_effects.incm`, `asm_effects.incLocal` |

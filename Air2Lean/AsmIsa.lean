@@ -1,19 +1,21 @@
 import Air2Lean.AsmAllowlist
 import Air2Lean.AsmContract
-import ZigLean.Isa.X86
+import ZigLean.Isa.X86String
 
 /-!
 # Inline asm as a defined function (A02 decision 1, premise ASM-07)
 
 An allowlist entry with `AsmSemantics.isa` is not an `opaque`: its template is decoded into the
-instructions of the ISA model (`ZigLean/Isa/X86.lean`) and the translator emits a *defined*
+instructions of the ISA model (`ZigLean/Isa/X86.lean`; an entry with memory regions: one `rep`
+string instruction of `ZigLean/Isa/X86String.lean`) and the translator emits a *defined*
 function over that model (`Emit.lean`'s `emitAsmDef`). A fact about the block is then a theorem
 about the instruction semantics, not a hypothesis (ASM-02).
 
 **One emission rule** (`asmIsaBlock`), for every template:
 
 1. The statements come from the one statement scanner (`asmTemplateStmts`,
-   `Air2Lean/AsmFeatures.lean`). A prefix (`rep`, `lock`) is not modelled.
+   `Air2Lean/AsmFeatures.lean`). A prefix (`rep`, `lock`) is not modelled, except `rep` before
+   the one string instruction of an entry with memory regions (`asmIsaStrBlock`).
 2. Each operand of the block gets a location from its constraint (`asmIsaLocs`): a `{reg}` pin is
    that register, a register class `r` is the operand's own register (`vreg k`), `m` is the
    operand's memory (`mem k`), a digit is the location of the output it ties to.
@@ -48,7 +50,8 @@ inductive AsmIsaError where
   deriving Repr
 
 def AsmIsaError.message : AsmIsaError → String
-  | .uncovered why => s!"not covered by the instruction model (ZigLean/Isa/X86.lean): {why}"
+  | .uncovered why => s!"not covered by the instruction model (ZigLean/Isa/X86.lean, \
+      ZigLean/Isa/X86String.lean): {why}"
   | .violation why => s!"the declared operands do not match the instructions: {why}"
 
 def isaWidth? : Nat → Option Width
@@ -166,18 +169,54 @@ def asmIsaStems : List String :=
   ["mov", "add", "sub", "and", "or", "xor", "inc", "dec", "neg", "not", "bswap", "lzcnt", "tzcnt",
    "popcnt", "bsr", "bsf", "xchg", "div"]
 
-/-- The statements of a template that the model covers as a whole: an x86_64 template without
-memory regions whose statements are all modelled instructions, none a prefix. This is the
-coverage of an allowlist entry, whatever its operands are (`air2lean --print-asm-isa-table`). -/
+/-- The operand size that a mnemonic's AT&T suffix (`b`, `w`, `l`, `q`) after its stem names;
+`none` for no suffix. -/
+def asmIsaSuffix (stmt : AsmStmt) : Except AsmIsaError (Option Width) :=
+  match stmt.mnemonic.toList.drop stmt.stem.length with
+  | [] => pure none
+  | ['b'] => pure (some .w8)
+  | ['w'] => pure (some .w16)
+  | ['l'] => pure (some .w32)
+  | ['q'] => pure (some .w64)
+  | _ => throw (.uncovered s!"mnemonic '{stmt.mnemonic}'")
+
+/-- The string instructions that `asmIsaStrStmt` decodes (`--print-asm-isa-table`). -/
+def asmIsaStrMnemonics : List String :=
+  ["stos", "movs"].flatMap fun stem => ["b", "w", "l", "q"].map fun s => s!"rep {stem}{s}"
+
+/-- The `rep` string instruction of a template with memory regions (`ZigLean/Isa/X86String.lean`):
+exactly `rep stos{b,w,l,q}` or `rep movs{b,w,l,q}` in the implicit-operand form. -/
+def asmIsaStrStmt (stmts : List AsmStmt) : Except AsmIsaError (StrOp × Width) := do
+  let [pre, s] := stmts
+    | throw (.uncovered "a block with memory regions must be one 'rep stos' or 'rep movs' \
+        instruction (ZigLean/Isa/X86String.lean)")
+  unless pre.mnemonic == "rep" do
+    throw (.uncovered s!"the prefix '{pre.mnemonic}' is not modelled (only 'rep' before \
+      'stos' or 'movs'; 'repe'/'repne' exit on a flag)")
+  let op ← match s.stem with
+    | "stos" => pure StrOp.stos
+    | "movs" => pure .movs
+    | _ => throw (.uncovered s!"'rep {s.mnemonic}' is not modelled (only 'stos' and 'movs')")
+  let some w ← asmIsaSuffix s
+    | throw (.uncovered s!"'{s.mnemonic}' needs its size suffix (b, w, l, q)")
+  unless s.operands.isEmpty do
+    throw (.uncovered s!"'{s.mnemonic}' with explicit operands (only the implicit form)")
+  return (op, w)
+
+/-- The statements of a template that the model covers as a whole: an x86_64 template whose
+statements are all modelled instructions, none a prefix, or, for an entry with memory regions,
+one `rep` string instruction (`asmIsaStrStmt`). This is the coverage of an allowlist entry,
+whatever its operands are (`air2lean --print-asm-isa-table`). -/
 def asmIsaStmts (arch source : String) (regions : List AsmRegion) :
     Except AsmIsaError (List AsmStmt) := do
   unless asmTargetArch arch == "x86_64" do
     throw (.uncovered s!"there is no instruction model for target '{asmTargetArch arch}'")
-  unless regions.isEmpty do
-    throw (.uncovered "memory regions through pointer operands (ASM-06) are not modelled")
   let stmts ← match asmTemplateStmts arch source with
     | .ok stmts => pure stmts
     | .error e => throw (.uncovered e)
+  if !regions.isEmpty then
+    let _ ← asmIsaStrStmt stmts
+    return stmts
   for stmt in stmts do
     if stmt.isPrefix then
       throw (.uncovered s!"the prefix '{stmt.mnemonic}' is not modelled")
@@ -189,13 +228,7 @@ def asmIsaStmts (arch source : String) (regions : List AsmRegion) :
 def asmIsaInstr (names : Array String) (locs : Array Loc) (widths : Array Width)
     (stmt : AsmStmt) : Except AsmIsaError Instr := do
   let args ← stmt.operands.mapM (asmIsaArg names locs widths)
-  let suffix? : Option Width ← match (stmt.mnemonic.toList.drop stmt.stem.length) with
-    | [] => pure none
-    | ['b'] => pure (some .w8)
-    | ['w'] => pure (some .w16)
-    | ['l'] => pure (some .w32)
-    | ['q'] => pure (some .w64)
-    | _ => throw (.uncovered s!"mnemonic '{stmt.mnemonic}'")
+  let suffix? ← asmIsaSuffix stmt
   -- The operand size: the suffix, else the register operands'. Every register operand has it
   -- (the assembler rejects a mismatch); a memory operand is checked by `Block.check`.
   let regWidths := args.filterMap fun
@@ -279,13 +312,82 @@ def asmIsaViolation (stmts : List AsmStmt) (v : Violation) : String :=
       a clobber of the block"
   | .outputUndefined k => s!"output {k} is not written by the block at the width of its type"
 
+/-- A decoded block: register instructions (`Zig.Isa.X86.Block`) or one `rep` string
+instruction over the entry's memory regions (`Zig.Isa.X86.StrBlock`). -/
+inductive IsaBlock where
+  | regs (b : Block)
+  | str (b : StrBlock)
+
+def IsaBlock.mayFault : IsaBlock → Bool
+  | .regs b => b.mayFault
+  | .str b => b.mayFault
+
+/-- The `rep` string block of an entry with memory regions. Every operand is pinned; the
+pointer operands are exactly the regions' bases; the regions are exactly what the instruction
+accesses with DF = 0 (`StrBlock.stores_forward_offsets`): `stos` writes `rcx·s` bytes at `rdi`,
+`movs` reads `rcx·s` bytes at `rsi` and writes as many at `rdi`; the accumulator input has the
+operand size; the block clobbers `"memory"`; and the registers pass `StrBlock.check`. -/
+def asmIsaStrBlock (stmts : List AsmStmt) (outputs inputs : Array AsmOperand) (inBits : Array Nat)
+    (clobbers : Array String) (regions : List AsmRegion) : Except AsmIsaError StrBlock := do
+  let (op, w) ← asmIsaStrStmt stmts
+  let locs ← asmIsaLocs outputs inputs
+  let mut regs : Array (Fin 16) := #[]
+  for (l, k) in locs.zipIdx do
+    let .reg r := l
+      | throw (.uncovered s!"operand {k} of a string instruction is not pinned to a register")
+    regs := regs.push r
+  let idx (r : Fin 16) : Option Nat := regs.findIdx? (· == r)
+  let some d := idx StrBlock.rdi
+    | throw (.violation "no operand is pinned to rdi, the destination")
+  let some c := idx StrBlock.rcx | throw (.violation "no operand is pinned to rcx, the count")
+  -- The instruction reads and writes rcx, rdi and rsi: each is one read-write output (`+{reg}`),
+  -- whose old value the wrapper passes (the region's base and length) and whose new value it
+  -- stores. A write-only output with the value as a separate input is not this form.
+  let readWrite (k : Nat) (what : String) : Except AsmIsaError Unit := do
+    unless outputs[k]?.any (·.isReadWrite) do
+      throw (.violation s!"the operand pinned to {what} must be a read-write output ('+')")
+  readWrite d "rdi"
+  readWrite c "rcx"
+  let len : AsmLen := { operand := c, scale := w.bytes }
+  let expected ← match op with
+    | .stos => pure [{ base := d, len, access := .write : AsmRegion }]
+    | .movs =>
+      let some s := idx StrBlock.rsi | throw (.violation "no operand is pinned to rsi, the source")
+      readWrite s "rsi"
+      pure [{ base := s, len, access := .read : AsmRegion }, { base := d, len, access := .write }]
+  unless regions == expected do
+    throw (.violation s!"the declared memory regions are not the ones that the instruction \
+      accesses with DF = 0 ({repr expected})")
+  unless clobbers.contains "memory" do
+    throw (.violation "a string instruction writes memory: the block must clobber \"memory\"")
+  let isBase (k : Nat) : Bool := regions.any (·.base == k)
+  let params := ((List.range inputs.size).filterMap fun j =>
+      if isBase (outputs.size + j) then none else regs[outputs.size + j]?) ++
+    (outputs.toList.zipIdx.filterMap fun (o, k) =>
+      if o.isReadWrite && !isBase k then regs[k]? else none)
+  if op == .stos then
+    match (List.range inputs.size).find? (fun j => regs[outputs.size + j]? == some 0) with
+    | some j =>
+      unless inBits[j]? == some w.bits do
+        throw (.violation s!"the accumulator input has {inBits[j]?.getD 0} bits, the \
+          instruction stores {w.bits}")
+    | none => throw (.violation "no input is pinned to the accumulator (al, ax, eax, rax)")
+  let block : StrBlock := { op, w, params, outputs := (List.range outputs.size).filterMap (regs[·]?) }
+  unless block.check do
+    throw (.violation "the operands do not match the instruction: rcx and rdi (and, for movs, \
+      rsi) must be read-write operands, the accumulator an input of stos only, and no other \
+      register an operand")
+  return block
+
 /-- The decoded and checked block of an asm op (the module comment's rule). `outBits`/`inBits`
 are the bit widths of the operand types; `regions` are the allowlist entry's memory regions
-(a block with one is not covered: the model has no memory beyond its `m` operands). -/
+(a block with one is a `rep` string instruction, `asmIsaStrBlock`). -/
 def asmIsaBlock (arch source : String) (outputs inputs : Array AsmOperand)
     (outBits inBits : Array Nat) (clobbers : Array String) (regions : List AsmRegion) :
-    Except AsmIsaError Block := do
+    Except AsmIsaError IsaBlock := do
   let stmts ← asmIsaStmts arch source regions
+  if !regions.isEmpty then
+    return .str (← asmIsaStrBlock stmts outputs inputs inBits clobbers regions)
   let operands := outputs ++ inputs
   let mut widths : Array Width := #[]
   for (o, bits) in operands.zip (outBits ++ inBits) do
@@ -310,7 +412,7 @@ def asmIsaBlock (arch source : String) (outputs inputs : Array AsmOperand)
     clobbers := (clobbers.toList.filterMap fun c => (x86Gpr? c).map (·.1)).eraseDups }
   match block.check with
   | some v => throw (.violation (asmIsaViolation stmts v))
-  | none => pure block
+  | none => pure (.regs block)
 
 /-! ## Rendering (the generated `airIsa_<hash>_block`) -/
 
@@ -356,5 +458,13 @@ def asmIsaRenderBlock (b : Block) : List String :=
    s!"  outputs := {list (b.outputs.map operand)}",
    s!"  early := {list (b.early.map bare)}",
    s!"  clobbers := {list (b.clobbers.map fun r => toString r.val)}"]
+
+/-- A string block as a Lean structure instance body (`airIsaFx_<hash>_block`). -/
+def asmIsaRenderStrBlock (b : StrBlock) : List String :=
+  let list (xs : List (Fin 16)) : String := "[" ++ ", ".intercalate (xs.map (toString ·.val)) ++ "]"
+  [s!"  op := {match b.op with | .stos => ".stos" | .movs => ".movs"}",
+   s!"  w := {asmIsaRenderWidth b.w}",
+   s!"  params := {list b.params}",
+   s!"  outputs := {list b.outputs}"]
 
 end Air2Lean

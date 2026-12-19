@@ -2703,7 +2703,7 @@ structure AsmDef where
   writeRegions : Nat := 0
   /-- The decoded block of an `isa` allowlist entry (A02): the op is a defined function over
   `Zig.Isa.X86` (`airIsa_<hash>`), not an `opaque`. -/
-  isa : Option Zig.Isa.X86.Block := none
+  isa : Option IsaBlock := none
 
 /-- The identity of an asm op: the source template, the ordered constraint list and the operand
 widths. One output or none keeps the text of an `Option` width, so the names of those ops do not
@@ -2743,7 +2743,7 @@ def asmOpName (clobbers : Array String) (outputs : Array AsmOperand) (key : Stri
 (the checker rejects that program, `checkOp`). -/
 def asmIsaOf (arch : String) (entry? : Option AsmAllowEntry) (source : String)
     (clobbers : Array String) (outputs inputs : Array AsmOperand) (outputWidths inputWidths : Array Nat) :
-    Option Zig.Isa.X86.Block :=
+    Option IsaBlock :=
   entry?.bind fun e =>
     if e.semantics == .isa then
       (asmIsaBlock arch source outputs inputs outputWidths inputWidths clobbers e.regions).toOption
@@ -2842,20 +2842,34 @@ def emitAsmDef (d : AsmDef) : String :=
     List.replicate d.writeRegions "Array Zig.Byte"
   let ret := if results.isEmpty then "Unit" else " × ".intercalate results
   let binders := params.foldl (init := "") fun acc p => s!"{acc} {p}"
+  let vals := "[" ++ ", ".intercalate ((List.range (d.inputWidths.size + d.rwWidths.size)).map
+    (s!"i{·}.setWidth 64")) ++ "]"
+  let tuple (cs : List String) : String := match cs with
+    | [] => "()"
+    | [c] => c
+    | cs => "(" ++ ", ".intercalate cs ++ ")"
   match d.isa with
   | none => s!"opaque {d.name}{binders} : {ret}"
-  | some block =>
+  | some (.str block) =>
+    -- A02 phase 5 (premise ASM-07): a `rep` string block over the entry's regions
+    -- (`ZigLean/Isa/X86String.lean`): its register outputs, then the written region's bytes,
+    -- from the read region's bytes (`movs`) or none (`stos`).
+    let src := if d.readRegions == 0 then "#[]" else "r0"
+    let outs := d.outputWidths.toList.zipIdx.map fun (w, k) =>
+      s!"({d.name}_block.out {vals} {k}).setWidth {w}"
+    let written := (List.range d.writeRegions).map fun _ => s!"{d.name}_block.written {vals} {src}"
+    "\n\n".intercalate [
+      s!"def {d.name}_block : Zig.Isa.X86.StrBlock where\n{"\n".intercalate (asmIsaRenderStrBlock block)}",
+      s!"theorem {d.name}_wf : {d.name}_block.check = true := by decide",
+      s!"def {d.name}{binders} : {ret} :=\n  {tuple (outs ++ written)}",
+      s!"attribute [zig_unfold] {d.name}_block {d.name}"]
+  | some (.regs block) =>
     -- A02 (premise ASM-07): the decoded block, the footprint check as a kernel-checked fact,
     -- the block's outputs as a function of the inputs and, if an instruction can fault, the
     -- block's fault. All are in `zig_unfold`: `simp [zig_unfold]` runs the block.
-    let vals := "[" ++ ", ".intercalate ((List.range (d.inputWidths.size + d.rwWidths.size)).map
-      (s!"i{·}.setWidth 64")) ++ "]"
     let outs := d.outputWidths.toList.zipIdx.map fun (w, k) =>
       s!"({d.name}_block.out {vals} {k}).setWidth {w}"
-    let body := match outs with
-      | [] => "()"
-      | [o] => o
-      | os => "(" ++ ", ".intercalate os ++ ")"
+    let body := tuple outs
     let faults := block.mayFault
     let faultDef := if faults then
         [s!"def {d.name}_fault{binders} : Option Zig.Isa.X86.Fault :=\n  {d.name}_block.fault {vals}"]
@@ -2870,7 +2884,8 @@ def emitAsmDef (d : AsmDef) : String :=
 def AsmDef.declNames (d : AsmDef) : Array String :=
   match d.isa with
   | none => #[d.name]
-  | some block => #[d.name, s!"{d.name}_block", s!"{d.name}_wf"] ++
+  | some (.str _) => #[d.name, s!"{d.name}_block", s!"{d.name}_wf"]
+  | some (.regs block) => #[d.name, s!"{d.name}_block", s!"{d.name}_wf"] ++
       (if block.mayFault then #[s!"{d.name}_fault"] else #[])
 
 /-- One line of straight-line code and its effects (`SplitBound`): `let <name> ← <rhs>` (`bind?`,

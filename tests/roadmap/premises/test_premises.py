@@ -1418,10 +1418,11 @@ class RepositoryTests(unittest.TestCase):
         involutive = self.premises_of("Proofs/Asm/Proofs.lean", "bswap32_involutive")
         self.assertIn("ASM-07", involutive)
         self.assertFalse({"ASM-01", "ASM-02", "TRU-04"} & set(involutive), involutive)
-        # A memory-region block is outside the model: still an opaque.
+        # A02 phase 5: a memory-region block is a defined string block (ZigLean/Isa/X86String.lean):
+        # its region contract (ASM-03, ASM-06) and the instruction model (ASM-07), no opaque.
         fill = self.premises_of("tests/roadmap/asm-effects/AsmEnv/Proofs.lean", "fill_frame")
-        self.assertLessEqual({"ASM-01", "ASM-03", "ASM-06"}, set(fill))
-        self.assertNotIn("ASM-07", fill)
+        self.assertLessEqual({"ASM-03", "ASM-06", "ASM-07"}, set(fill))
+        self.assertFalse({"ASM-01", "ASM-02"} & set(fill), fill)
         self.assertIn("MTH-02", self.premises_of("Proofs/Floatops/Proofs.lean", "op64_spec"))
         self.assertEqual(self.premises_of("Proofs/Floatops/Proofs.lean", "sel_ne"), ["TRU-01"])
         counter = self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.parallelCounter_spec")

@@ -2676,6 +2676,13 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     -- whether the block is allowlisted or a device event.
     if let .error e := checkAsmOperandNames source ((outputs ++ inputs).map (·.name)) then
       throw s!"{fnName}: near line {line}: asm {source.quote}: {e} (M21, A01)"
+    -- A02 (premise ASM-07): every asm block starts with the direction flag clear, so none may
+    -- leave it set. Whatever accepts the block (allowlist, device contract), a set DF at its
+    -- end would reverse every later string instruction and break the ABI's DF = 0 at calls.
+    if asmLeavesDirectionFlagSet cx.targetArch source then
+      throw s!"{fnName}: near line {line}: asm {source.quote} leaves the direction flag set \
+        (an 'std' that no later 'cld' clears): later string instructions and called functions \
+        assume DF = 0 (System V / Windows x64 ABI; A02, premise ASM-07)"
     -- Register operands (M21) and the explicit effect contract (A01, `Air2Lean/AsmContract.lean`):
     -- every operand value is an integer, so `Emit.lean` can map it to a `BitVec`.
     let isIntTy (tid : TyId) : Bool := match cx.types[tid]? with | some (.int ..) => true | _ => false
