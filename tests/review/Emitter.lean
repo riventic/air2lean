@@ -92,7 +92,7 @@ private def emptyPacked : Json :=
 
 private def enumHelpers : Json :=
   file "enumHelpers" #[intTy 8,
-    enumTy "E" 0 #["toBits", "ofInt?", "isNamed", "tagName", "mk", "rec"], nrTy] #[1] 0
+    enumTy "E" 0 #["toBits", "ofInt?", "isNamed", "tagName", "mk", "rec", "tags"], nrTy] #[1] 0
     #[inst 0 "arg" 1 #[] [("param", num 0)], inst 1 "intcast" 0 #[ref 0], inst 2 "ret" 2 #[ref 1]]
 
 private def structMembers : Json :=
@@ -457,7 +457,7 @@ example : graphGenericSelf.recursive "apply" = true ∧ graphGenericSelf.entryTi
   decide +kernel
 
 /-- The emitter's tick policy is the semantics' (`Program.tickPolicy_eq`). -/
-example : graphSelf.tickPolicy "self" = { loop := true, entry := true } ∧
+example : graphSelf.tickPolicy "self" = { loop := true, entry := true, frame := true } ∧
     graphPureSelf.tickPolicy "pureSelf" = {} ∧
     graphChain.tickPolicy "chain0" = { loop := true } := by decide +kernel
 

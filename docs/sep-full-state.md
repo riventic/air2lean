@@ -637,6 +637,22 @@ arena's child, the `std.mem.Allocator` clients M01–M04) could not both hold it
   `tests/roadmap/sep-full/ConstKnow.lean` (two handles whose invariants each hold the vtable, a
   store to and a free of a `const` global are `.illegal`).
 
+### Zero-size accesses (C08, 2026-12-17)
+
+A load or store of a zero-size value (`void`, an empty struct, the result of a `void` future)
+owns no byte, but the model checks it like every access: `Mem.access q 0 al` (`Mem.accessW` for a
+store) throws `.illegal` unless the block is live, `0 ≤ off ≤ size`, `A + off` is `al`-aligned,
+`mappedLo ≤ off`, and, for a store, the block is not a `const` global. Natively such an access
+touches no memory and cannot fault, so the model is stricter than native code here: a fail-closed
+over-approximation (a program whose zero-size access the model rejects is rejected, never
+mis-modelled). The rules `FTotalTriple.load_zeroSize` and `store_zeroSize` (`ZigLean/Sep/Full/Ops.lean`,
+`@[fsym]`) take liveness, size and kind from the block's extent authority `bauth b S K q` (any
+fraction `q`) and the address from `known b A`, and each other conjunct of the check from a
+hypothesis. A share (`bshare`) is not enough: it fixes neither the kind nor the first live offset.
+Engine ledger row `zero-size-access`; regression `tests/roadmap/sep-auto/SepAuto/ZeroSize.lean`
+(`fsym` walks a `Unit` store and load, and the model throws `.illegal` past the block's end and
+in a dead block).
+
 ### Byte-range claims (decision O1, 2026-10-12)
 
 **The problem.** An extent share says that a block is live and long enough, not who may use which
@@ -1390,7 +1406,11 @@ an atom per component. Every property below is proved once, for every component:
 * `MemAuth.Keep.env`: every step but a component's own primitive leaves the whole environment,
   `m'.env = m.env`: one equation, not one per component (`Mem.Aux` carries it; the `Keep`
   constructors take it, by `rfl` for a step that touches no component, `Mem.env_eq_iff` for
-  `simp`).
+  `simp`). An interrupt may remove a pending signal while leaving the clock cursor unchanged.
+  `Os.takeInterrupt_os` proves that equality before a futex wait. After waking, removal of
+  the signal preserves the cursor by construction. Both paths use `Mem.Aux.osState`.
+  Allowing an arbitrary OS replacement would also allow advancing `clockReads` from zero
+  to one, invalidating a protocol invariant that requires zero reads.
 * `envOwn k v` (`ZigLean/Sep/Full/Ghost.lean`) holds the fragment `⟨k, v⟩`: the memory's value of
   `k` is `v` (`Holds.env`). The component's own primitive changes both together
   (`Holds.putEnv`, over `MemAuth.putEnv`; the memory side is `Mem.putEnv`). A component nobody

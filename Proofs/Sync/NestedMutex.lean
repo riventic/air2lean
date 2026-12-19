@@ -33,9 +33,6 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
 
 namespace Sync.NestedMutex
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/Mutex.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt γ : Type}
 
 /-- The client's code (module doc), over the lock operations `lk` and `ul`. -/

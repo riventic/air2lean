@@ -13,8 +13,10 @@ def UTag.toBits : UTag → BitVec 1
   | .a => (0 : BitVec 1)
   | .b => (1 : BitVec 1)
 
-def UTag.ofInt? (v : Int) : Option UTag :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else Option.none
+def UTag.tags : Zig.TagTree UTag :=
+  (.node (.node .nil 0 .a .nil) 1 .b .nil)
+
+def UTag.ofInt? (v : Int) : Option UTag := Zig.TagTree.find? UTag.tags v
 
 def UTag.isNamed (_ : UTag) : Bool := true
 
@@ -80,19 +82,19 @@ def U.setTag_b : U → U
 
 def U.set_b (v : BitVec 16) (_ : U) : U := .b v
 
-instance : Zig.Enc U where
-  size := 8
-  align := 4
-  encode v := match v with
-    | .a x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .b x => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag), (0, Zig.Enc.encode x)]
-    | .undef_a _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-    | .undef_b _ _ => Zig.Enc.fields 8 [(4, Zig.Enc.encode v.tag)]
-  decode bs := do
-    let t : UTag ← Zig.Enc.decodeAt bs 4
-    match t with
-    | .a => pure (.a (← Zig.Enc.decodeAt bs 0))
-    | .b => pure (.b (← Zig.Enc.decodeAt bs 0))
+/-- The arms of `U`'s storage dictionary (`Zig.Enc.tagged`) at its payloads' dictionaries. -/
+@[instance_reducible] def U.encArms (d₀ : Zig.Enc (BitVec 32)) (d₁ : Zig.Enc (BitVec 16)) : Zig.Enc.Arms U UTag where
+  parts v := match v with
+    | .a x₀ => [(0, d₀.encode x₀)]
+    | .b x₀ => [(0, d₁.encode x₀)]
+    | .undef_a _ _ => []
+    | .undef_b _ _ => []
+  decode t bs := match t with
+    | .a => do pure (.a (← @Zig.Enc.decodeAt _ d₀ bs 0))
+    | .b => do pure (.b (← @Zig.Enc.decodeAt _ d₁ bs 0))
+
+instance : Zig.Enc U :=
+  Zig.Enc.tagged 8 4 4 (inferInstance : Zig.Enc UTag) U.tag (U.encArms (inferInstance : Zig.Enc (BitVec 32)) (inferInstance : Zig.Enc (BitVec 16)))
 
 structure A where
   a : BitVec 8
@@ -106,8 +108,11 @@ instance : Zig.Enc A where
   encode v := Zig.Enc.fields 8 [(6, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]
   decode bs := do pure { a := ← Zig.Enc.decodeAt bs 6, b := ← Zig.Enc.decodeAt bs 0, c := ← Zig.Enc.decodeAt bs 4 }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure optional64ByteLocals where
   v : Zig.Ptr

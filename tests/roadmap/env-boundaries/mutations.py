@@ -6,7 +6,7 @@
 `WORK/mutants/NAME`:
 
 - `client` mutants change the scripted `Ops` instance of `WriteAll.lean`, the non-vacuous witness of
-  the contract: the instance no longer satisfies the ENV-01 contract (a handle that stays open after
+  the contract: the instance no longer satisfies the ENV-01/ENV-02 contract (a handle that stays open after
   `close`, a write that makes no progress or reports more than it was given, a monotonic clock that
   runs backwards, an error outside the allowed list). `WriteAll.lean` must then fail in the
   declarations that state the violated field, not elsewhere.
@@ -28,9 +28,12 @@ from lean_mutant import build_gen, edit, reject, run as run_lean  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
 CLIENT = HERE / "WriteAll.lean"
-GEN = {ns: HERE / f"expected/{ns}.lean" for ns in ("EnvStd15", "EnvStd16", "EnvStd17")}
-# The proofs about each mutated translation (EnvStd16's proofs are EnvStd17's renamed).
-PROOFS = {"EnvStd15": HERE / "StdIo.lean", "EnvStd17": HERE / "ReadClose/EnvStd17.lean"}
+GEN = {ns: HERE / f"expected/{ns}.lean"
+       for ns in ("EnvStd15", "EnvStd16", "EnvStd17", "EnvWriter16", "EnvWriter17")}
+# The proofs about each mutated translation (EnvStd16's and EnvWriter16's proofs are the 0.17.1
+# ones renamed).
+PROOFS = {"EnvStd15": HERE / "StdIo.lean", "EnvStd17": HERE / "ReadClose/EnvStd17.lean",
+          "EnvWriter17": HERE / "Writer/EnvWriter17.lean"}
 
 # client: name -> (edits of WriteAll.lean, declarations that must fail). Each `old` occurs once.
 CLIENT_MUTANTS = {
@@ -84,6 +87,16 @@ STD_MUTANTS = {
         ("pure (.ret (.error \"WouldBlock\" : Except Zig.ErrName (BitVec 64)))",
          "pure (.ret (.error \"Unexpected\" : Except Zig.ErrName (BitVec 64)))"),
     ], []),
+    # `Io.Writer.flush` calls the vtable's `drain` entry (offset 0) instead of `flush` (16).
+    "writer-flush-wrong-entry": ("EnvWriter17", [
+        ("let i3 ← Zig.callMC (Zig.ptrProject i2 (·.add 16))",
+         "let i3 ← Zig.callMC (Zig.ptrProject i2 (·.add 0))"),
+    ], ["flush_spec"]),
+    # `Io.Writer.flush` reports success after the implementation's flush failed.
+    "writer-flush-error-swallowed": ("EnvWriter17", [
+        ("    pure (.ret i5)) : Zig.CM Tgt Io_Writer_flushLocals",
+         "    pure (.ret (.ok ()))) : Zig.CM Tgt Io_Writer_flushLocals"),
+    ], ["flush_spec"]),
 }
 
 

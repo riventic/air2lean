@@ -15,8 +15,10 @@ def Mode.toBits : Mode → BitVec 8
   | .low => (1 : BitVec 8)
   | .high => (2 : BitVec 8)
 
-def Mode.ofInt? (v : Int) : Option Mode :=
-  if v = 0 then Option.some .off else if v = 1 then Option.some .low else if v = 2 then Option.some .high else Option.none
+def Mode.tags : Zig.TagTree Mode :=
+  (.node (.node .nil 0 .off .nil) 1 .low (.node .nil 2 .high .nil))
+
+def Mode.ofInt? (v : Int) : Option Mode := Zig.TagTree.find? Mode.tags v
 
 def Mode.isNamed (_ : Mode) : Bool := true
 
@@ -39,6 +41,12 @@ structure Holder where
   t : BitVec 8 × BitVec 16
   c : BitVec 8
   deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Holder where
+  size := 6
+  align := 2
+  encode v := Zig.Enc.fields 6 [(0, (letI : Zig.Enc (BitVec 8 × BitVec 16) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16))); Zig.Enc.encode v.t)), (4, Zig.Enc.encode v.c)]
+  decode bs := do pure { t := ← (letI : Zig.Enc (BitVec 8 × BitVec 16) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16))); Zig.Enc.decodeAt bs 0), c := ← Zig.Enc.decodeAt bs 4 }
 
 structure Ext where
   a : BitVec 8

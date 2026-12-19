@@ -803,9 +803,6 @@ theorem fthread_resize (ctx : Ptr) (B : FBuf) (γ e : Nat) (s : Slice) (k : Nat)
       (finv ctx B γ e).relBytes s.ptr A S K n.toNat s.len.toNat tl))
       (impl.resize ctx s k n ra)
       ((finv ctx B γ e).rresizePost s.ptr k s.len.toNat n.toNat A S K q q' φ tl) := by
-  -- (WORKAROUND fsym-engine ledger #64: the released bytes' `if` is decided before the walk; an
-  -- update at a return is planned against a state with an undecided `if` in both branches at once)
-  by_cases hc : n.toNat < s.len.toNat <;>
   fsym [resize_other_upd ctx B γ e n.toNat s.len.toNat q' tl,
     resize_last_upd ctx B γ e (n := n.toNat) (q := q) (q' := q')]
 

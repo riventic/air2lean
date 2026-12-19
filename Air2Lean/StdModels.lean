@@ -174,9 +174,11 @@ private def mutexZig : Array StdReview := review "Thread/Mutex.zig" [
   (.v0_14_1, "6916d64495922ac3b61386b659248c7fc0002edabc489f4a4fb64f973c754bcc"),
   (.v0_15_2, "6916d64495922ac3b61386b659248c7fc0002edabc489f4a4fb64f973c754bcc")]
 /-- `posix.mmap`, `posix.munmap`, `posix.mremap` (`--allocator-model translated`, OS-01): reviewed
-for 0.16.0 and 0.17.1 (same signatures, error sets and errno mapping; `docs/std-models.md`
-§Zig 0.17.1 audit). -/
+per release in `docs/std-models.md`. The protection argument changes representation
+at 0.16.0 (`ZigVersion.mmapProtIsU32`). -/
 private def posixZig : Array StdReview := review "posix.zig" [
+  (.v0_14_1, "8927fde812b3f34f5edafc5681d169ac17e30405e316c814eae710ef6fb2ee54"),
+  (.v0_15_2, "668d5a0d8332d10777a1a59bb9a45a4b01dcb2a5fd9e4a25fed9ab9caef9d6c3"),
   (.v0_16_0, "5b1462b18db6757d984e118e09c532ac8b98cf1cc1ed48f18fcdbb362b75b5e0"),
   (.v0_17_1, "b7fc61c37fb148f4d729d962644c36dfdef00d139d99790e340e66b342a8ba08")]
 /-- `os.linux.sched_yield` (`syscall0(.sched_yield)`), `os.linux.clock_gettime` (the vDSO
@@ -413,7 +415,8 @@ only, the trusted base of the allocators-from-OS-primitives design (class A of
 `docs/architecture-audit/models.md`). Every other std function is translated from its source or
 modelled by a reviewed `stdModels` row; a project cannot hand-model it. -/
 def osPrimitiveBindings : Array String := #[
-  "os.linux.read", "os.linux.write", "os.linux.close", "os.linux.mmap", "os.linux.munmap",
+  "os.linux.read", "os.linux.write", "os.linux.close", "os.linux.readv", "os.linux.writev",
+  "os.linux.mmap", "os.linux.munmap",
   "os.linux.mremap", "os.linux.clock_gettime", "os.linux.futex_3arg", "os.linux.futex_4arg",
   "os.linux.futex_wait", "os.linux.futex_wake", "os.linux.sched_yield",
   "posix.mmap", "posix.munmap", "posix.mremap"]

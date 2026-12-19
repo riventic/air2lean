@@ -52,6 +52,8 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
+       gen-integrity.py instances (check marked Threadsync case declarations)
+       gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
 normalized functions and every per-function proof root, and freshly replays the batch
@@ -83,6 +85,7 @@ IDENTITY = runpy.run_path(str(Path(__file__).with_name("normalize-air.py")))["ID
 # The retranslations of the clients of the generated loop invariants (scripts/invgen.py).
 INVGEN_VARIANTS = runpy.run_path(str(Path(__file__).with_name("invgen.py")))["VARIANTS"]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from example_args import translation_args  # noqa: E402
 import premise_markers  # noqa: E402
 import canon_certification  # noqa: E402
 
@@ -146,7 +149,8 @@ FIXTURES = [
     ("Proofs/ProvenanceGap/Gen.lean", "assurance/provenance-gap/air",
      ["--namespace", "ProvenanceGap", "--prefix", "gap."], "exact"),
     ("tests/roadmap/asm-effects/AsmEffects/Gen.lean", "tests/roadmap/asm-effects/air/0.16.0",
-     ["--namespace", "AsmEffects", "--prefix", "asm_effects."], "exact"),
+     ["--namespace", "AsmEffects", "--prefix", "asm_effects.", "--profile", "abi64-le-v1",
+      "--allow-unqualified-build-mode"], "exact"),
     ("tests/roadmap/const-bases/ConstBases/Gen.lean", "tests/roadmap/const-bases/air/0.16.0",
      ["--namespace", "ConstBases", "--prefix", "const_bases.", "--allow-unqualified-build-mode"], "exact"),
     ("tests/roadmap/union-bases/UnionBases/Gen.lean", "tests/roadmap/union-bases/air/0.16.0",
@@ -220,6 +224,8 @@ FIXTURES = [
      ["--namespace", "Nested", "--prefix", "nested."], "exact"),
     ("tests/roadmap/loop-tactics/counted/Counted/Gen.lean", "tests/roadmap/loop-tactics/counted/air",
      ["--namespace", "Counted", "--prefix", "counted."], "exact"),
+    ("tests/roadmap/loop-tactics/search/Search/Gen.lean", "tests/roadmap/loop-tactics/search/air",
+     ["--namespace", "Search", "--prefix", "search."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -227,7 +233,8 @@ FIXTURES = [
     *[(f"{directory}/{version}/{namespace}/Gen.lean", f"{directory}/{version}/air",
        ["--namespace", namespace, "--prefix", prefix], "exact")
       for root, namespace, prefix in [("tests/roadmap/loop-tactics/counted", "Counted", "counted."),
-                                      ("tests/roadmap/loop-tactics/nested", "Nested", "nested.")]
+                                      ("tests/roadmap/loop-tactics/nested", "Nested", "nested."),
+                                      ("tests/roadmap/loop-tactics/search", "Search", "search.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],
     # (the list's other Zig versions: the AIR of tests/roadmap/interfaces; a variant with a source
     # of its own has its export in its root)
@@ -282,7 +289,7 @@ FIXTURES = [
      f"tests/roadmap/allocation-policy/air/0.17.1/{prog}-linux",
      ["--namespace", f"AllocPolicy.{module}", "--prefix", f"{prog}.",
       "--allocator-model", "translated"], "exact")
-    for prog, module in (("policy", "PolicyLinux"),)
+    for prog, module in (("policy", "PolicyLinux"), ("lp", "LpLinux"))
 ] + [
     # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
     ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
@@ -301,7 +308,7 @@ FIXTURES = [
     (f"tests/roadmap/big-endian/BigEndian/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{target}",
      ["--namespace", f"BigEndian.V{v.replace('.', '_')}.{ns}", "--prefix", "big_endian."], "exact")
-    for v in ("0.16.0", "0.17.1")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for ns, target in (("S390x", "s390x-linux"), ("Mips64", "mips64-linux"), ("X64", "x86_64-linux"))
 ] + [
     # T05 wasm-correspondence/check.sh: kernels.zig per Zig version and target.
@@ -326,13 +333,9 @@ FIXTURES = [
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
      ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
-    for lib, src, versions in (("Names", "names", ("0.16.0", "0.17.1")),
-                               ("PackedBits", "packed_bits", ("0.16.0", "0.17.1")),
-                               ("VectorLanes", "vector_lanes", ("0.16.0", "0.17.1")),
-                               ("WideAlign", "wide_align", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
-                               ("AggBytes", "agg_bytes", ("0.16.0", "0.17.1")),
-                               ("F80", "f80", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")))
-    for v in versions
+    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"), ("VectorLanes", "vector_lanes"),
+                     ("WideAlign", "wide_align"), ("AggBytes", "agg_bytes"), ("F80", "f80"))
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # L07/L08 packed-casts/check.sh: one translation per source and version.
@@ -349,6 +352,7 @@ FIXTURES = [
         ("error_items", "ErrorItems", ("0.14.1", "0.15.2")),
         ("tuple_fields", "TupleFields", ("0.14.1", "0.15.2")),
         ("struct_fields", "StructFields", ("0.14.1", "0.15.2")),
+        ("union_payloads", "UnionPayloads", ("0.14.1", "0.15.2")),
         ("sentinel_arrays", "SentinelArrays", ("0.14.1", "0.15.2", "0.16.0")),
         ("void_casts", "VoidCasts", ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("void017", "Void017", ("0.17.1",)),
@@ -376,6 +380,20 @@ FIXTURES = [
     # nan-bits/check.sh (docs/architecture-audit/nan-bits.md): one translation per version.
     (f"tests/roadmap/nan-bits/NanBits/V{v.replace('.', '_')}/Gen.lean", f"tests/roadmap/nan-bits/air/{v}/nan_bits",
      ["--namespace", f"NanBits.V{v.replace('.', '_')}", "--prefix", "nan_bits."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    # tuple-memory/check.sh (L07, docs/aggregate-casts.md §Tuples in memory): one translation per
+    # version.
+    (f"tests/roadmap/tuple-memory/TupleMemory/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/tuple-memory/air/{v}/tuple_memory",
+     ["--namespace", f"TupleMemory.V{v.replace('.', '_')}", "--prefix", "tuple_memory."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    # union-field-write/check.sh (docs/architecture-audit/2026-12-17-union-field-write-default.md):
+    # one translation per version.
+    (f"tests/roadmap/union-field-write/UnionFieldWrite/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/union-field-write/air/{v}/union_field_write",
+     ["--namespace", f"UnionFieldWrite.V{v.replace('.', '_')}", "--prefix", "union_field_write."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): two sources per version.
@@ -434,11 +452,36 @@ FIXTURES = [
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"),
                        ("A64", "aarch64-linux"))
 ] + [
-    # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives.
-    (f"tests/roadmap/env-boundaries/expected/EnvStd{v}.lean", f"tests/roadmap/env-boundaries/air/{zv}",
-     ["--namespace", f"EnvStd{v}", "--prefix", f"{src}.",
-      "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/std{v}.json")], "exact")
-    for v, zv, src in (("15", "0.15.2", "std_io15"), ("16", "0.16.0", "std_io16"), ("17", "0.17.1", "std_io16"))
+    # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives
+    # (std I/O and writev/readv, x86_64-linux and aarch64-linux; its `namespaces` table).
+    (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",
+     ["--namespace", ns, "--prefix", f"{src}.",
+      "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/{reg}.json")], "exact")
+    for ns, air, src, reg in (
+        ("EnvStd15", "air/0.15.2", "std_io15", "std15"),
+        ("EnvStd16", "air/0.16.0", "std_io16", "std16"),
+        ("EnvStd17", "air/0.17.1", "std_io16", "std17"),
+        ("EnvStdA64v15", "air-a64/0.15.2", "std_io15", "a64-std15"),
+        ("EnvStdA64v16", "air-a64/0.16.0", "std_io16", "a64-std16"),
+        ("EnvStdA64v17", "air-a64/0.17.1", "std_io16", "a64-std17"),
+        ("EnvIov15", "air-iov/0.15.2", "std_iov", "iov15"),
+        ("EnvIov16", "air-iov/0.16.0", "std_iov", "iov16"),
+        ("EnvIov17", "air-iov/0.17.1", "std_iov", "iov17"),
+        ("EnvIovA64v15", "air-iov-a64/0.15.2", "std_iov", "a64-iov15"),
+        ("EnvIovA64v16", "air-iov-a64/0.16.0", "std_iov", "a64-iov16"),
+        ("EnvIovA64v17", "air-iov-a64/0.17.1", "std_iov", "a64-iov17"))
+] + [
+    # The `Io.Writer` client of translate.sh, `Io.Writer.VTable` opened (EXT-05).
+    (f"tests/roadmap/env-boundaries/expected/EnvWriter{v}.lean", f"tests/roadmap/env-boundaries/air-writer/{zv}",
+     ["--namespace", f"EnvWriter{v}", "--prefix", "std_writer.",
+      "--model-registry", str(ROOT / "tests/roadmap/env-boundaries/registry-writer.json")], "exact")
+    for v, zv in (("16", "0.16.0"), ("17", "0.17.1"))
+] + [
+    # Its implementation `Io.Writer.Discarding.drain` (translate.sh).
+    (f"tests/roadmap/env-boundaries/expected/EnvDiscard{v}.lean",
+     f"tests/roadmap/env-boundaries/air-discard/{zv}",
+     ["--namespace", f"EnvDiscard{v}", "--prefix", "Io.Writer.Discarding."], "exact")
+    for v, zv in (("16", "0.16.0"), ("17", "0.17.1"))
 ] + [
     (f"tests/roadmap/error-width/expected/ErrorWidth{bits}.lean", f"tests/roadmap/error-width/air/bits{bits}",
      ["--namespace", f"ErrorWidth{bits}", "--prefix", "error_width."], "exact")
@@ -459,9 +502,12 @@ FIXTURES = [
         ("error_ints_w8", "ErrorInts", "ErrorIntsW8", "error_ints.", "0.16.0", ("0.16.0", "0.17.1", "0.15.2")),
         ("runtime_lanes", "RuntimeLanes", "RuntimeLanes", "runtime_lanes.", "0.15.2", ("0.15.2",)),
         ("float_lanes", "FloatLanes", "FloatLanes", "float_lanes.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")),
+        ("float_lanes_aarch64", "FloatLanes", "FloatLanesArray", "float_lanes.", "0.17.1", ("0.17.1",)),
         ("float_bits", "FloatBits", "FloatBits", "float_bits.", "0.16.0", ("0.16.0",)),
         ("lane_shapes", "LaneShapes", "LaneShapes", "lane_shapes.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
+        ("bool_casts", "BoolCasts", "BoolCasts", "bool_casts.", "0.16.0",
+         ("0.16.0", "0.17.1")),
         ("lane_values", "LaneValues", "LaneValues", "lane_values.", "0.16.0",
          ("0.16.0", "0.17.1", "0.15.2", "0.14.1")),
         ("ptr_values", "PtrValues", "PtrValues", "ptr_values.", "0.16.0", ("0.16.0", "0.15.2", "0.14.1")))
@@ -494,6 +540,7 @@ class Case:
     family: str | None = None
     host: str | None = None
     namespaced: bool = False
+    stream: str = "Gen"
 
 
 def git_files(*patterns):
@@ -622,15 +669,13 @@ def golden_profiles(files=None, read_text=None, families=None):
                 hosts.add(parts[4][4:-5])
     for ex in sorted(examples if families is None else examples & families):
         args = ["--namespace", ex[0].upper() + ex[1:], "--prefix", ex + "."]
-        if f"examples/{ex}/translate.args" in files:
-            args += read_text(f"examples/{ex}/translate.args").split()
         versions_path = f"examples/{ex}/zig-versions"
         listed = (read_text(versions_path).split() if versions_path in files else
                   [v["version"] for v in json.loads(read_text("compatibility.json"))["zig"]["versions"]])
         versions = recorded.get(ex, {})
         for version in listed + sorted(versions.keys() - set(listed)):
             for os_name in sorted(versions.get(version, {"linux"})):
-                yield ex, version, os_name, args
+                yield ex, version, os_name, args + translation_args(ex, os_name, files.__contains__, read_text)
 
 
 def golden_cases():
@@ -664,7 +709,7 @@ def enrolled_families():
     return families
 
 
-def case_api(family, version, host):
+def case_api(family, version, host, stream="Gen"):
     label = f"{family} {version} {host}"
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version or ""):
         raise ValueError(f"{label}: unsupported version spelling")
@@ -674,16 +719,43 @@ def case_api(family, version, host):
     host = "H_" + host.encode("ascii").hex()
     version = "V" + version.replace(".", "_")
     family = family[0].upper() + family[1:]
-    return f"Proofs/{family}/Gen/{version}/{host}/Gen.lean", f"{family}.Gen.{version}.{host}"
+    return f"Proofs/{family}/{stream}/{version}/{host}/Gen.lean", f"{family}.{stream}.{version}.{host}"
+
+
+def open_module(family):
+    return f"Proofs/{family[0].upper() + family[1:]}/Open.lean"
+
+
+def open_profiles(enrolled):
+    """A public Open module enrolls the interface export for every supported compiler.
+    Derive the inputs independently of the outputs and the available AIR directories."""
+    for family in sorted(enrolled):
+        public = open_module(family)
+        if (ROOT / public).is_file():
+            for v in json.loads((ROOT / "compatibility.json").read_text())["zig"]["versions"]:
+                yield family, v["version"], "linux", public
+
+
+def open_cases(enrolled):
+    for family, version, host, public in open_profiles(enrolled):
+        rules = [(air, args) for path, air, args, mode in FIXTURES if path == public and mode == "exact"]
+        if len(rules) != 1:
+            raise ValueError(f"{public}: expected one exact public interface rule")
+        air, args = rules[0]
+        base = ROOT / "tests/roadmap/interfaces/air"
+        if (ROOT / air).parent.parent != base or Path(air).name != family:
+            raise ValueError(f"{public}: expected versioned interface AIR for {family}")
+        yield Case(public, [base / version / family], args, "exact",
+                   f"{family} {version} {host} Open", version, family, host, stream="Open")
 
 
 def namespaced_cases(goldens):
-    """Every golden case of each enrolled whole family, through the original translator rule."""
+    """Every enrolled golden and open interface case, through its original translator rule."""
     outputs, enrolled = set(), enrolled_families()
-    for case in goldens:
+    for case in [*goldens, *open_cases(enrolled)]:
         if case.family not in enrolled:
             continue
-        path, namespace = case_api(case.family, case.version, case.host)
+        path, namespace = case_api(case.family, case.version, case.host, case.stream)
         if path in outputs:
             raise ValueError(f"{case.label}: duplicate namespaced case output {path}")
         outputs.add(path)
@@ -715,6 +787,10 @@ def case_coverage_errors(cases):
             if path in expected:
                 raise ValueError(f"{family} {version} {host}: duplicate namespaced case output {path}")
             expected[path] = (family, version, host)
+    golden_families = {identity[0] for identity in expected.values()}
+    for family, version, host, _ in open_profiles(enrolled):
+        path, _ = case_api(family, version, host, "Open")
+        expected[path] = (family, version, host, "Open")
     mapped = {}
     for case in cases:
         if case.namespaced:
@@ -725,20 +801,20 @@ def case_coverage_errors(cases):
         errors.append(f"{path}: namespaced retranslation rule has no supported golden case")
     aggregates = case_aggregates(expected)
     present = {p.relative_to(ROOT).as_posix()
-               for p in (ROOT / "Proofs").glob("*/Gen/**/*.lean") if p.is_file()}
+               for stream in ("Gen", "Open")
+               for p in (ROOT / "Proofs").glob(f"*/{stream}/**/*.lean") if p.is_file()}
     present.update(p.relative_to(ROOT).as_posix()
                    for p in (ROOT / "Proofs").glob("*/Cases.lean") if p.is_file())
     for path in sorted(present - expected.keys() - aggregates.keys()):
         errors.append(f"{path}: orphan or extra case-family output (O must be contained in M)")
-    represented = {identity[0] for identity in expected.values()}
-    for family in sorted(enrolled - represented):
+    for family in sorted(enrolled - golden_families):
         errors.append(f"{family}: enrolled family has no supported golden cases")
     for path, identity in expected.items():
         label = " ".join(identity) + " namespaced"
         case = mapped.get(path)
         if case is None:
             errors.append(f"{path} [{label}]: supported golden case has no namespaced retranslation rule")
-        elif (case.family, case.version, case.host) != identity:
+        elif (case.family, case.version, case.host) != identity[:3] or case.stream != Path(path).parts[2]:
             errors.append(f"{path} [{label}]: retranslation rule has a different golden identity")
         if not (ROOT / path).is_file() or (case is not None and
                 (not case.dirs or any(not d.is_dir() for d in case.dirs))):
@@ -778,15 +854,20 @@ def enrollment_errors(base):
     if actual != base:
         raise ValueError("case enrollment baseline must be the verified comparison commit")
     paths = set(filter(None, subprocess.check_output([*command, "ls-tree", "-r", "-z", "--name-only", base, "--",
-                                                     "examples", "tests/golden", "compatibility.json"],
+                                                     "examples", "tests/golden", "compatibility.json",
+                                                     "Proofs"],
                                                     text=True).split("\0")))
     before = {Path(p).parts[1] for p in paths
-              if len(Path(p).parts) == 3 and Path(p).name == "all-cases"}
+              if p.startswith("examples/") and len(Path(p).parts) == 3 and Path(p).name == "all-cases"}
     current = enrolled_families()
     errors = [f"{family}: supported case family withdrawn since {base} (B must be contained in M)"
               for family in sorted(before - current)]
     def read_base(path):
         return subprocess.check_output([*command, "show", f"{base}:{path}"], text=True)
+    for family in sorted(before & current):
+        public = open_module(family)
+        if public in paths and not (ROOT / public).is_file():
+            errors.append(f"{family}: supported interface case family withdrawn since {base}")
     previous_cases = {(family, version, host) for family, version, host, _ in golden_profiles(paths, read_base, before)}
     if before - {family for family, _, _ in previous_cases}:
         raise ValueError(f"case enrollment baseline {base} has an enrolled family without golden identities")
@@ -953,12 +1034,33 @@ def first_difference(committed, fresh):
 
 class Translator:
     """Fresh translations, each made once per case."""
-    def __init__(self, binary, work):
+    def __init__(self, binary, work, *, certify=False):
         self.binary, self.work, self.done = binary, Path(work), {}
-        self.arguments = {}
+        self.certify = certify
+        self.bindings = {}
         # Per case: the translator's Canon rewrite list and the rewrites that changed a function
         # (`--canon-trace-json`), for `canon_coverage_errors`.
         self.canon = {}
+
+    def prefetch(self, indexed):
+        """One worker per case index. The caller still compares, reports and publishes in order."""
+        jobs = max(1, int(os.environ.get("AIR2LEAN_JOBS") or 1))
+        if jobs == 1:
+            return
+        pending = {i: case for i, case in indexed if i not in self.done}
+        if len(pending) < 2:
+            return
+        from concurrent.futures import ThreadPoolExecutor
+
+        def translate(index):
+            try:
+                self.output(index, pending[index])
+            except ValueError as error:
+                # Surface the failure at its ordinary position, including malformed trace data.
+                self.done[index] = error
+
+        with ThreadPoolExecutor(min(jobs, len(pending))) as pool:
+            list(pool.map(translate, pending))
 
     def output(self, index, case):
         """The fresh output bytes, or raise ValueError with the translator's message."""
@@ -968,6 +1070,9 @@ class Translator:
             if case.namespaced or case.mode == "golden":
                 try:
                     compose(case.dirs, air, case.version, require_profile=case.namespaced, host=case.host)
+                    if case.stream == "Open":
+                        for src in case.dirs[0].glob("*-table.air2lean"):
+                            shutil.copyfile(src, air / src.name)
                 except ValueError as error:
                     self.done[index] = error
                     raise
@@ -985,6 +1090,21 @@ class Translator:
             legacy = ["--profile", "legacy-abi64-le"] if "--profile" not in case.args and all(
                 json.loads(f.read_bytes()).get("schema", 0) < 12 for f in air.glob("*.json")) else []
             arguments = [str(air), "-o", str(out), *legacy, *case.args]
+            if self.certify:
+                # The evidence and program must describe the very same translation.
+                # Split only the first newline. Preserve all remaining bytes verbatim.
+                result = subprocess.run([self.binary, *arguments, "--canon-certificate-with-source"],
+                                        capture_output=True)
+                if result.returncode:
+                    message = result.stderr.decode(errors="replace").strip()
+                    raise ValueError(f"AIR native binding does not translate: {message[:300]}")
+                binding, _, program = result.stdout.partition(b"\n")
+                if not binding or not program:
+                    raise ValueError("translator did not emit native canonicalization binding evidence and source")
+                self.bindings[index] = binding
+                out.write_bytes(program)
+                self.done[index] = program
+                return program
             trace = self.work / f"canon{index}.json"
             result = subprocess.run([self.binary, *arguments, "--canon-trace-json", str(trace)],
                                     capture_output=True, text=True)
@@ -992,27 +1112,17 @@ class Translator:
                 message = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
                 self.done[index] = ValueError(f"AIR does not translate: {message.splitlines()[0][:300]}")
             else:
-                self.done[index] = out.read_bytes()
-                self.arguments[index] = arguments
                 record = json.loads(trace.read_bytes())
                 self.canon[index] = (tuple(record["rewrites"]),
                                      {name for function in record["functions"] for name in function["fired"]})
+                self.done[index] = out.read_bytes()
         if isinstance(self.done[index], ValueError):
             raise self.done[index]
         return self.done[index]
 
     def certificate(self, index, case):
         self.output(index, case)
-        # Main alone parses the exact original configuration. Native binding mode writes
-        # only stdout, so output paths and aliases cannot overwrite another result.
-        result = subprocess.run([self.binary, *self.arguments[index], "--canon-certificate"],
-                                capture_output=True)
-        if result.returncode != 0:
-            message = (result.stderr or result.stdout).decode(errors="replace").strip()
-            raise ValueError(f"AIR native binding does not translate: {message[:300]}")
-        if not result.stdout:
-            raise ValueError("translator did not emit native canonicalization binding evidence")
-        return result.stdout
+        return self.bindings[index]
 
     def matches(self, index, case, path):
         """None if `path` equals the fresh output of `case`, else the difference."""
@@ -1053,6 +1163,7 @@ def coverage_errors(cases):
 
 def run_check(translator, cases, only, case_only=False):
     errors = case_coverage_errors(cases) if case_only else coverage_errors(cases)
+    selected = []
     for index, case in enumerate(cases):
         if case_only and not case.namespaced:
             continue
@@ -1060,6 +1171,9 @@ def run_check(translator, cases, only, case_only=False):
             continue
         if not (ROOT / case.path).is_file() or any(not d.exists() for d in case.dirs):
             continue  # Reported by coverage_errors.
+        selected.append((index, case))
+    translator.prefetch(selected)
+    for index, case in selected:
         try:
             difference = translator.matches(index, case, case.path)
         except ValueError as error:
@@ -1097,6 +1211,7 @@ def run_write(translator, cases, only):
         if (not only or only in case.path or only in case.label) and ((ROOT / case.path).is_file() or case.namespaced) \
                 and all(d.exists() for d in case.dirs):
             by_path.setdefault(case.path, []).append((index, case))
+    translator.prefetch(item for members in by_path.values() for item in members)
     for path, members in sorted(by_path.items()):
         try:
             if (ROOT / path).is_file() and all(translator.matches(index, case, path) is None for index, case in members):
@@ -1159,10 +1274,123 @@ def run_attest(translator, cases, paths):
     return errors
 
 
+# A nonempty map renames declarations from the public module's checked blocks.
+# A different code shape can come from a named case verbatim. Lean checks each copy against its Gen.
+INSTANCE_NAMES = {
+    "Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
+    "Cond": dict(threadMutex="mutex", threadCond="cond"),
+    "Futex": dict(wakeCode="Futex.wakeCode"),
+    "DeadlineInit": dict(dl0="Threadsync.dl0", dinit_timeout="Threadsync.dinit_timeout"),
+    "Event": dict(resetEvent="event"),
+    "Handoff": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", threadCond="cond", resetEvent="event",
+                    code="handoffCode", allCode="handoffAllCode"),
+    "WaitGroup": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", resetEvent="event",
+                      ThreadWaitGroupCode="Threadsync.WG.ThreadWaitGroupCode"),
+}
+
+# These contracts cover every enrolled profile. Their required identities must
+# survive deletion of a section (or of a whole case module).
+COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
+# Only shapes absent from the public declarations have a case-owned source.
+CASE_SOURCES = {"Mutex": {"orLock", "casLock"}, "Cond": {"condition"}}
+# Mutex clients currently cover every Linux translation. The suffixes are the
+# namespaces where theorem-inventory expects to find their public statements.
+MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
+                   "Handoff": (".HO",), "WaitGroup": (".WG",)}
+
+
+def instance_block(text, path):
+    start, end = "-- BEGIN case instances", "-- END case instances"
+    if text.count(start) != 1 or text.count(end) != 1:
+        raise ValueError(f"{path}: expected one delimited case instance block")
+    header = re.search(r"^-- BEGIN case instances(?: (source|from) (\w+))?\n", text, re.M)
+    footer = re.search(r"^-- END case instances\n", text, re.M)
+    if not header or not footer or header.end() >= footer.start():
+        raise ValueError(f"{path}: invalid case instance block")
+    return header.end(), footer.start(), *header.groups()
+
+
+def case_instances(write=False):
+    """Derive each namespaced instance from a checked public or case declaration."""
+    changes = {}
+    root = ROOT / "Proofs/Threadsync"
+    expected_cases = {}
+    linux_cases = {}
+    if (COMPLETE_INSTANCES | MUTEX_INSTANCES.keys()) & INSTANCE_NAMES.keys():
+        for family, version, host, _ in golden_profiles(families=enrolled_families() & {"threadsync"}):
+            namespace = case_api(family, version, host, "CaseContracts")[1]
+            expected_cases[namespace] = case_api(family, version, host)[1]
+            if host.partition("-")[0] == "linux":
+                linux_cases[namespace] = expected_cases[namespace]
+        if not expected_cases:
+            raise ValueError("no enrolled Threadsync golden cases")
+    for module, names in INSTANCE_NAMES.items():
+        src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
+        current = dst.read_text()
+        sources = {}
+        if names:
+            public = src.read_text()
+            # A public module can have distinct checked implementations per backend.
+            blocks = re.split(r"(?=^-- BEGIN case instances)", public, flags=re.M)
+            if len(blocks) == 1 or any(marker in blocks[0] for marker in
+                                       ("-- BEGIN case instances", "-- END case instances")):
+                raise ValueError(f"{src}: missing or malformed public instance")
+            for block in blocks[1:]:
+                lo, hi, role, key = instance_block(block, src)
+                if role == "from" or key in sources or (len(blocks) > 2 and not key):
+                    raise ValueError(f"{src}: expected distinct public instance sources")
+                # Match complete identifiers, including primes and Lean predicate suffixes.
+                sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
+        parts = re.split(r"(?=^namespace Threadsync\.CaseContracts\.)", current, flags=re.M)
+        if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
+            raise ValueError(f"{dst}: expected a case namespace before each instance block")
+        local_sources = set(CASE_SOURCES.get(module, ()))
+        used = set()
+        missing = expected_cases.copy() if module in COMPLETE_INSTANCES else None
+        if module in MUTEX_INSTANCES:
+            missing = {ns + suffix: gen for ns, gen in linux_cases.items()
+                       for suffix in MUTEX_INSTANCES[module]}
+        for i, case in enumerate(parts[1:], 1):
+            lo, hi, role, key = instance_block(case, dst)
+            if missing is not None:
+                namespace = case.splitlines()[0].removeprefix("namespace ")
+                translation = missing.pop(namespace, None)
+                if translation is None:
+                    raise ValueError(f"{dst}: duplicate or unsupported case {namespace}")
+                if re.findall(r"^open (Threadsync\.Gen\..*)$", case[:lo], re.M) != [translation]:
+                    raise ValueError(f"{dst}: {namespace} must open {translation}")
+            if role == "source":
+                if key not in local_sources or key in sources:
+                    raise ValueError(f"{dst}: unexpected or repeated source {key}")
+                local_sources.remove(key)
+                sources[key] = case[lo:hi]
+            elif key not in sources:
+                raise ValueError(f"{dst}: missing source for case instance {key}")
+            else:
+                used.add(key)
+                parts[i] = case[:lo] + sources[key] + case[hi:]
+        if missing:
+            raise ValueError(f"{dst}: missing cases {sorted(missing)}")
+        if local_sources:
+            raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
+        if names and sources.keys() - used:
+            raise ValueError(f"{dst}: source without a corresponding case")
+        expected = "".join(parts)
+        if current != expected:
+            changes[dst] = expected
+    if not write:
+        return [f"{dst}: stale case instances; run scripts/gen-integrity.py write-instances" for dst in changes]
+    # Validate every namespace and source before changing any file.
+    for dst, expected in changes.items():
+        dst.write_text(expected)
+    return []
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("check", "write", "attest", "certify", "list", "invgen",
-                                            "case-coverage", "case-check", "case-targets", "enrollment"))
+                                            "case-coverage", "case-check", "case-targets", "enrollment",
+                                            "instances", "write-instances"))
     parser.add_argument("paths", nargs="*", help="attest: generated files (default: every tracked one)")
     parser.add_argument("--translator", default=os.environ.get("AIR2LEAN_TRANSLATOR",
                                                              str(ROOT / ".lake/build/bin/air2lean")))
@@ -1179,10 +1407,13 @@ def main(argv=None):
         parser.error("--base is only accepted by enrollment")
     if args.only and args.command == "invgen":
         parser.error("invgen checks every target of scripts/invgen.py")
-    if args.only and (args.command.startswith("case-") or args.command == "enrollment"):
+    if args.only and (args.command.startswith("case-") or
+                      args.command in ("enrollment", "instances", "write-instances")):
         parser.error("case-family coverage cannot select individual cases")
     try:
-        if args.command == "invgen":
+        if args.command in ("instances", "write-instances"):
+            errors = case_instances(write=args.command == "write-instances")
+        elif args.command == "invgen":
             errors = invgen_errors()
         elif args.command == "enrollment":
             errors = enrollment_errors(args.base if args.base is not None else os.environ.get("AIR2LEAN_CASE_BASE"))
@@ -1225,7 +1456,7 @@ def run(args, cases):
     workspace = (contextlib.nullcontext(args.work_dir.resolve()) if args.work_dir is not None else
                  tempfile.TemporaryDirectory(prefix="air2lean-gen-integrity."))
     with workspace as work:
-        translator = Translator(args.translator, work)
+        translator = Translator(args.translator, work, certify=args.command == "certify")
         if args.command == "certify":
             errors = coverage_errors(cases)
             if errors:

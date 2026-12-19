@@ -29,7 +29,8 @@ theorem ring_pushAll_exact (q : Ptr) (C : Nat) (xs ys : List (BitVec 32)) (vs : 
     FTotalTriple ((ring q C xs ⋆ up (arr vs.ptr ys)) ⋆ credits (ys.length + 1)) (pushAll q vs)
       (fun r => (⟪r = vs.len⟫ ⋆ (ring q C (xs ++ ys) ⋆ up (arr vs.ptr ys))) ⋆
         spent (ys.length + 1)) :=
-  pushAll_exact ringQueue q C xs ys vs (fun _ _ _ => rfl) hlen hroom
+  pushAll_exact_free ringQueue q C xs ys vs
+    (pushesSteps_free ringQueue (fun _ _ _ => rfl) C xs ys) hlen hroom
 
 /-- `pushAll` on the ring buffer cannot be paid with `ys.length` credits. -/
 theorem ring_pushAll_not_within (q : Ptr) (C : Nat) (xs ys : List (BitVec 32)) (vs : Slice)
@@ -37,7 +38,8 @@ theorem ring_pushAll_not_within (q : Ptr) (C : Nat) (xs ys : List (BitVec 32)) (
     (hh : Holds m r rF) (hl : (ring q C xs ⋆ up (arr vs.ptr ys)) r) (hseq : m.FSeq)
     (hc : CreditFree r rF) (Q : BitVec 64 → FAssn) :
     ¬ FTotalTriple ((ring q C xs ⋆ up (arr vs.ptr ys)) ⋆ credits ys.length) (pushAll q vs) Q :=
-  pushAll_not_within ringQueue q C xs ys vs (fun _ _ _ => rfl) hlen hroom hh hl hseq hc Q
+  pushAll_not_within_free ringQueue q C xs ys vs
+    (pushesSteps_free ringQueue (fun _ _ _ => rfl) C xs ys) hlen hroom hh hl hseq hc Q
 
 /-- **`pushAll` on the ring buffer, on every outcome** (`pushAll_spec`, `QueueAdt/Bounds.lean`):
 it pushes the first `min ys.length (C - xs.length)` items in exactly one step more than it

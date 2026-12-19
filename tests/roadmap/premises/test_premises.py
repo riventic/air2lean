@@ -469,6 +469,9 @@ class FixtureTests(unittest.TestCase):
                 self.marked(marker, before)
                 errors, _ = self.fixture.check(write=True)
                 self.assertTrue(any(message in e for e in errors), errors)
+                config = premises.load_config(self.fixture.root / premises.CONFIG)
+                inventory = premises.source_inventory(self.fixture.root, config)
+                self.assertTrue(any(message in e for e in inventory.errors), inventory.errors)
 
     def test_register_cites_only_defined_or_marked_premises(self):
         """A register clause naming an undefined premise ID fails unless it marks the ID."""
@@ -515,6 +518,11 @@ class FixtureTests(unittest.TestCase):
         entries = self.written()
         self.assertIn("MTH-05", entries["plain_spec"]["premises"])
         self.assertIn("PRF-01", entries["plain_spec"]["premises"])
+
+    def test_linux_override_clears_default_admission(self):
+        self.fixture.files["examples/asm/translate.args"] = "--assume-no-libc\n"
+        self.fixture.files["examples/asm/translate-linux.args"] = ""
+        self.assertNotIn("MTH-05", self.written()["plain_spec"]["premises"])
 
     def test_unmapped_admission_fails(self):
         self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(
@@ -1402,7 +1410,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_every_shipped_proof_module_is_indexed(self):
         # Every module with a theorem the selected translation elaborates (one outside an inactive
-        # `when_defined` block, as `Proofs/Threadsync/Cond.lean`'s macOS `epWake_wp` on Linux).
+        # `when_defined` block, as `Proofs/Threadsync/ThreadMutex.lean`'s macOS `lock_wp` on Linux).
         files = {f for f, _ in self.entries}
         repo = premises.load_repository(ROOT, premises.load_config(ROOT / premises.CONFIG))
         for rel, lean in sorted(repo.files.items()):
@@ -1415,10 +1423,11 @@ class RepositoryTests(unittest.TestCase):
         involutive = self.premises_of("Proofs/Asm/Proofs.lean", "bswap32_involutive")
         self.assertIn("ASM-07", involutive)
         self.assertFalse({"ASM-01", "ASM-02", "TRU-04"} & set(involutive), involutive)
-        # A memory-region block is outside the model: still an opaque.
+        # A02 phase 5: a memory-region block is a defined string block (ZigLean/Isa/X86String.lean):
+        # its region contract (ASM-03, ASM-06) and the instruction model (ASM-07), no opaque.
         fill = self.premises_of("tests/roadmap/asm-effects/AsmEnv/Proofs.lean", "fill_frame")
-        self.assertLessEqual({"ASM-01", "ASM-03", "ASM-06"}, set(fill))
-        self.assertNotIn("ASM-07", fill)
+        self.assertLessEqual({"ASM-03", "ASM-06", "ASM-07"}, set(fill))
+        self.assertFalse({"ASM-01", "ASM-02"} & set(fill), fill)
         self.assertIn("MTH-02", self.premises_of("Proofs/Floatops/Proofs.lean", "op64_spec"))
         self.assertEqual(self.premises_of("Proofs/Floatops/Proofs.lean", "sel_ne"), ["TRU-01"])
         counter = self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.parallelCounter_spec")
@@ -1446,13 +1455,13 @@ class RepositoryTests(unittest.TestCase):
     def test_kernel_reviewed_gaps_are_indexed(self):
         """Premises that the compiled graph showed and the source index once missed."""
         # Field notation on `hC : L.Fits (C.prim L) P U ok` (`hC.lph`, `L.ph_set`) reaches the lock
-        # contract and the translation. (`Sync.gR_lph`, where the gap was found, is now the library's
-        # `IoCondCode.gR_lph`, which the index does not cover; this is its `Thread.Condition` twin,
-        # which names no translation since `ThreadCondCode`, so it reaches neither a TRU premise nor
-        # a generated module's profile premise PRF-01.)
+        # contract and the translation. (`Sync.gR_lph`, where the gap was found, and its
+        # `Thread.Condition` twin `gRD_lph` are now library lemmas, which the index does not cover;
+        # `w1_body` uses `hC.lph` in its walk and names no translation since `ThreadCondCode`, so it
+        # reaches neither a TRU premise nor a generated module's profile premise PRF-01.)
         self.assertLessEqual({"SEM-03", "ORD-01"},
                              set(self.premises_of("Proofs/Threadsync/CondCode.lean",
-                                                  "Zig.Full.ThreadCondCode.gRD_lph")))
+                                                  "Zig.Full.ThreadCondCode.w1_body")))
         # A theorem at an instance of a code structure reaches its translation (TRU-02) and that
         # translation's profile: the public module's PRF-01, a golden case's PRF-02.
         self.assertLessEqual({"PRF-01", "TRU-02"},

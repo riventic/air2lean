@@ -341,17 +341,19 @@ theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     ptrOperand f env (.int t n) = stuck := by
   simp only [ptrOperand, operandTy, Val.constTy?, operand, constVal]
   cases tyOf f t <;> first | rfl | (cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl) | skip
-  -- A packed struct constant: a plain pointer type is no packed struct.
+  -- A packed struct or packed union constant: a plain pointer type is neither.
   all_goals
     unfold packedConst
-    cases hs : packedStruct? f t
+    cases hs : packedVal? f t
     · cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl
     · cases hp : f.plainPtr t
       · cases ptrAlignOf f t <;> rfl
       · exfalso
-        unfold packedStruct? at hs
+        unfold packedVal? packedStruct? packedUnion? packedUnionBits? at hs
         unfold Func.plainPtr at hp
-        split at hs <;> split at hp <;> simp_all
+        split at hp
+        · simp_all
+        · cases hp
 
 theorem ptrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
     ptrOperand f env (.inst p) = stuck := by
@@ -1071,6 +1073,7 @@ theorem execFunc_drop {r : Rel} {D : InstId → Bool} {F : InstId → Option Fol
         ((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {} >>=
           fun (p : Exit × Frame) => (do
             p.2.blocks.forM Zig.free
+            if prog.framed f.name then Zig.leaveFrame
             match p.1 with
             | .ret v => pure v
             | _ => StateT.lift stuck : MemM Value))
@@ -1078,15 +1081,18 @@ theorem execFunc_drop {r : Rel} {D : InstId → Bool} {F : InstId → Option Fol
             (dropBody D F f.body.toList) (fun _ => none)).run {} >>=
           fun (p : Exit × Frame) => (do
             p.2.blocks.forM Zig.free
+            if prog.framed f.name then Zig.leaveFrame
             match p.1 with
             | .ret v => pure v
             | _ => StateT.lift stuck : MemM Value)) :=
       RlM.bind hs fun _ => RlM.refl _
-    by_cases ht : prog.entryTicked f.name = true
-    · simp only [ht, ↓reduceIte]
-      exact RlM.bind_right fun _ => hk
-    · simp only [ht, Bool.false_eq_true, ↓reduceIte]
-      exact hk
+    -- The entry tick and the frame's charge are the same unit steps before both bodies.
+    by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
+      simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
+      first
+        | exact hk
+        | exact RlM.bind_right fun _ => hk
+        | exact RlM.bind_right fun _ => RlM.bind_right fun _ => hk
   · simp only [h, Bool.false_eq_true, ↓reduceIte]
     exact RlM.refl _
 

@@ -1230,6 +1230,14 @@ theorem Inv.toOut {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ} (hI : 
     hI.wby_of (fun u hu => upd_ne _ _ hu) (by rw [upd_self]; exact hwx)
       (fun _ => VClock.le_refl _) hj hv
 
+/-- **A thread out of the event's code gets another ghost value out of it** (`Inv.toOut` at
+`out`; a client's change of its program place or part), keeping its waiter role. -/
+theorem Inv.out_upd {G : ThreadId → γ} {m : Mem} {t : ThreadId} {g : γ} (hI : E.Inv L G m)
+    (h₀ : E.ph (G t) = .out) (h₁ : E.ph g = .out) (hwx : E.wx (G t) → E.wx g) :
+    E.Inv L (upd G t g) m :=
+  hI.toOut (.inl h₀) (.inl h₁) (fun h => by rw [h₁] at h; cases h) hwx
+    (fun h => by rw [h₁] at h; cases h)
+
 /-- **The word's live set after a ghost step of `t` that adds no thread to it** (`Inv.leave`: `t`
 gives up its roles, or keeps them): the word is fine for the smaller set (`Word.Ok.anti`), so a
 plain access to it need not be below `t` any more. -/
@@ -2009,12 +2017,13 @@ theorem waitCompare (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L
 /-- An interrupt's delivery (`Os.takeInterrupt`) by the current thread `t`, out of the lock's code,
 keeps the protocol's invariant (`Fits.wOs`). -/
 theorem waitOs (hE : L.Fits (E.prim L) P U ok) (hgo : L.ph g = .out) (G₁ : ThreadId → γ)
-    (m₁ : Mem) (o : OsState) (hg₁ : G₁ t = g) (hc : m₁.current = t) (hi : P.inv G₁ m₁) :
+    (m₁ : Mem) (o : OsState) (hg₁ : G₁ t = g) (hc : m₁.current = t) (hi : P.inv G₁ m₁)
+    (hclock : o.clockReads = m₁.os.clockReads) :
     P.inv G₁ { m₁ with os := o } :=
   hE.wOs rfl (fun G' m' o' hI => hI.frame (t := t) (m' := { m' with os := o' })
      (fun _ _ => rfl) rfl rfl rfl rfl (fun _ => VClock.le_refl _) (Nat.le_refl _) id id hI.fresh
      rfl rfl)
-    (show L.ph (G₁ t) = .out by rw [hg₁]; exact hgo) hc hi o
+    (show L.ph (G₁ t) = .out by rw [hg₁]; exact hgo) hc hi o hclock
 
 /-- The waiter is back at `w1`, out of the lock's code: after the kernel's read, a wake that was
 pending, or a spurious return. -/

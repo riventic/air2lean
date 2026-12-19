@@ -10,13 +10,13 @@ structure U where
 
 def U.get_i (u : U) : Zig.Result (BitVec 32) := Zig.PackedU.get (BitVec 32) u.bytes
 
-def U.modify_i (g : BitVec 32 → BitVec 32) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 32) u.bytes)))⟩
+def U.set_i (v : BitVec 32) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def U.get_h (u : U) : Zig.Result (Zig.F32) := Zig.PackedU.get (Zig.F32) u.bytes
 
-def U.modify_h (g : Zig.F32 → Zig.F32) (u : U) : U :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Zig.F32) u.bytes)))⟩
+def U.set_h (v : Zig.F32) (u : U) : U :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed U 32 where
   toBits u := Zig.PackedU.bitsOf 32 u.bytes.toArray
@@ -50,8 +50,10 @@ def Mode.toBits : Mode → BitVec 2
   | .low => (1 : BitVec 2)
   | .high => (2 : BitVec 2)
 
-def Mode.ofInt? (v : Int) : Option Mode :=
-  if v = 0 then Option.some .off else if v = 1 then Option.some .low else if v = 2 then Option.some .high else Option.none
+def Mode.tags : Zig.TagTree Mode :=
+  (.node (.node .nil 0 .off .nil) 1 .low (.node .nil 2 .high .nil))
+
+def Mode.ofInt? (v : Int) : Option Mode := Zig.TagTree.find? Mode.tags v
 
 def Mode.isNamed (_ : Mode) : Bool := true
 
@@ -155,10 +157,10 @@ inductive eqUnionNegNanExit where
 def eqUnionNegNan (p0 : Zig.F32) : Zig.Result (Bool) := do
   let e ← ((do
     let i1 ← pure (Zig.Float.div p0 p0)
-    modify (fun s => { s with local2 := { s.local2 with u := (U.modify_h (fun _ => i1) (s.local2).u) } })
+    modify (fun s => { s with local2 := { s.local2 with u := (U.set_h (i1) (s.local2).u) } })
     modify (fun s => { s with local2 := { s.local2 with a := (1 : BitVec 8) } })
     let i12 ← pure (Zig.Float.neg i1)
-    modify (fun s => { s with local9 := { s.local9 with u := (U.modify_h (fun _ => i12) (s.local9).u) } })
+    modify (fun s => { s with local9 := { s.local9 with u := (U.set_h (i12) (s.local9).u) } })
     modify (fun s => { s with local9 := { s.local9 with a := (1 : BitVec 8) } })
     let i17 ← pure ((← get).local2)
     let i18 ← pure ((← get).local9)
@@ -178,7 +180,7 @@ inductive eqUnionViewsExit where
 
 def eqUnionViews (p0 : BitVec 32) : Zig.Result (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with u := (U.modify_i (fun _ => p0) (s.local1).u) } })
+    modify (fun s => { s with local1 := { s.local1 with u := (U.set_i (p0) (s.local1).u) } })
     modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
     let i8 ← pure ((← get).local1)
     let i9 ← Zig.Packed.eq? i8 (Zig.Packed.ofBits (5360320512 : BitVec 40) : W)

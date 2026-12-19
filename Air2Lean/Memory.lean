@@ -64,6 +64,30 @@ def placeRoots (insts : Array Inst) : Array (InstId × InstId) :=
       | none => acc
     | _ => acc
 
+/-- The pointee type of the pointer-typed instruction `id` of `insts`. -/
+def instPtrChild? (types : Array Ty) (insts : Array Inst) (id : InstId) : Option TyId :=
+  ((insts.find? (·.id == id)).map (·.ty)).bind fun (t : TyId) => match types[t]? with
+    | some (.ptr _ _ c) => some c
+    | _ => none
+
+/-- The instruction `b` of `insts` is a pointer to an `extern` or `packed` union (a union
+without a tag). -/
+def ptrToRawUnion (types : Array Ty) (insts : Array Inst) (b : InstId) : Bool :=
+  (instPtrChild? types insts b).any (types[·]? matches some (.union _ _ none _))
+
+/-- The pointers of `insts` into a field of an `extern` or `packed` union: a field pointer of a
+pointer to such a union, and every field pointer, `bitcast` and `field_parent_ptr` of one. A
+`Locals` field holds such a union as its bytes (`ZigLean/Union.lean`), so only a whole field
+is a place; a place inside a field makes its `alloc` escape (`usesEscapingAllocs`). -/
+def rawFieldPtrs (types : Array Ty) (insts : Array Inst) : Array InstId :=
+  insts.foldl (init := #[]) fun acc i =>
+    match i.op with
+    | .fieldPtr (.inst b) _ =>
+      if acc.contains b || ptrToRawUnion types insts b then acc.push i.id else acc
+    | .fieldParentPtr (.inst b) _ | .bitcast _ (.inst b) =>
+      if acc.contains b then acc.push i.id else acc
+    | _ => acc
+
 /-- Typed provenance for a local projection. Slice fields cannot be undone by
 `field_parent_ptr`; a struct step remembers its actual container and pointer type. -/
 inductive LocalPathStep where
@@ -238,16 +262,21 @@ place makes its `alloc` escape: memory holds the undefined parts as undefined by
 (`undefByteRanges`). So does a store of `undefined` through a bit-pointer: memory holds the
 field's undefined bits (`Zig.storeUndefBits`), a `Locals` field has none. So does the place of
 an atomic access (`atomicPlaces`; Q01: `@atomicRmw(u32, &x, …)` on a local `x` reached the
-emitter's `unbound inst` placeholder). -/
+emitter's `unbound inst` placeholder). So does a place inside a field of an `extern` or `packed`
+union (`rawFieldPtrs`): a write there changes only the bytes (or bits) it covers, which memory
+holds and a `Locals` union field, decoded and written whole, does not
+(docs/architecture-audit/2026-12-17-union-field-write-default.md). -/
 def usesEscapingAllocs (f : Func) : Array InstId :=
   let insts := f.allInsts
   let roots := placeRoots insts
+  let raw := rawFieldPtrs f.types insts
   let bitPtr (p : Val) : Bool := match p with
     | .inst id => ((insts.find? (·.id == id)).bind (f.layouts[·.ty]?) |>.map (·.hostSize)).getD 0 != 0
     | _ => false
   insts.foldl (init := #[]) fun acc i =>
     let operands := valueOperands i.op ++ atomicPlaces i.op ++ match i.op with
       | .store p v => if v.hasNestedUndef || (v matches .undef _) && bitPtr p then #[p] else #[]
+      | .fieldPtr p@(.inst b) _ => if raw.contains b then #[p] else #[]
       | .bitcast _ v@(.inst id) =>
         match insts.find? (·.id == id) with
         | some source => if samePointee f.types source.ty i.ty then #[] else #[v]
@@ -346,6 +375,36 @@ def placeOperands (op : Op) : Array Val :=
   let e := op.effects
   e.values ++ e.places
 
+/-- The globals that the pointer constants of `v` point into, at any depth. -/
+partial def Val.ptrGlobals (v : Val) : Array Nat :=
+  match v with
+  | .ptrConst _ g _ => #[g]
+  | .agg _ elems => elems.flatMap Val.ptrGlobals
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => v.ptrGlobals
+  | .sliceConst _ p l => p.ptrGlobals ++ l.ptrGlobals
+  | _ => #[]
+
+/-- Visit the unnamed constant `j` of `f` (`isConst`): first the unnamed constants its initial
+value points into, then `j` itself, with `true` if one of them was not placed before it (a
+cycle). `st`: the constants visited, and the constants placed in order. -/
+partial def Func.constVisit (f : Func) (isConst : Nat → Bool) (j : Nat)
+    (st : Array Nat × Array (Nat × Bool)) : Array Nat × Array (Nat × Bool) :=
+  if st.1.contains j then st else
+    let targets := (((f.globals[j]?.bind (·.init)).map Val.ptrGlobals).getD #[]).filter isConst
+    let (seen, out) := targets.foldl (fun st t => f.constVisit isConst t st) (st.1.push j, st.2)
+    (seen, out.push (j, targets.any fun t => !out.any (·.1 == t)))
+
+/-- The unnamed constants of `f` among `used`, in the order the program's block table places them
+(`assignGlobalBlocks`): from the last to the first, each after the unnamed constants its initial
+value points into (a post-order), so that its key sees their blocks. The exporter adds a constant
+after the ones it points into, and then the order is the last to the first. `true`: the constant
+is on a cycle of such pointers, so a constant it points into has no block yet (`Check` rejects
+it). -/
+def Func.constOrder (f : Func) (used : Array Nat) : Array (Nat × Bool) :=
+  let isConst (j : Nat) : Bool := used.contains j && (f.globals[j]?.any (·.name.isNone))
+  ((List.range f.globals.size).reverse.foldl
+    (fun st j => if isConst j then f.constVisit isConst j st else st) (#[], #[])).2
+
 /-- The places of the `alloc` `a`. -/
 def placesOf (roots : Array (InstId × InstId)) (a : InstId) : Array InstId :=
   roots.filterMap fun (p, r) => if r == a then some p else none
@@ -442,12 +501,6 @@ def structFieldOffset? (types : Array Ty) (layouts : Array Layout) (tid : TyId) 
   let offsets := (layouts[tid]?.map (·.offsets)).getD #[]
   if offsets.size != fields.size then none
   offsets[idx]?
-
-/-- The pointee type of the pointer-typed instruction `id` of `insts`. -/
-def instPtrChild? (types : Array Ty) (insts : Array Inst) (id : InstId) : Option TyId :=
-  ((insts.find? (·.id == id)).map (·.ty)).bind fun (t : TyId) => match types[t]? with
-    | some (.ptr _ _ c) => some c
-    | _ => none
 
 /-- The instruction `i` of `insts` uses the places `ps` only as a byte local's (`byteLocalOk`):
 as the pointer of a `load` or `store`, of a field pointer of a non-`packed` struct, or in

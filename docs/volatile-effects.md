@@ -172,8 +172,9 @@ equations over the whole memory; their restatement as `FTotalTriple`s over `devO
 
 ## Inline asm
 
-An M21 asm op is an `opaque` function of its register inputs, so two executions with equal inputs
-are equal in Lean. That is sound only for an instruction whose outputs depend only on its inputs.
+An input-determined asm operation uses the instruction model when covered, or an M21
+`opaque` function otherwise. Two executions with equal inputs are equal in Lean.
+That is sound only for an instruction whose outputs depend only on its inputs.
 It was unsound for `rdtsc`, `rdrand`, port I/O or an output-less effect: a proof could show that
 two counter reads are equal. The checker now accepts inline asm only in these two forms
 (`CheckCtx.checkAsmEffect`):
@@ -187,16 +188,16 @@ two counter reads are equal. The checker now accepts inline asm only in these tw
 
    | Template | Constraints | Clobbers | Target | Semantics | Faults | Fixture |
    | --- | --- | --- | --- | --- | --- | --- |
-   | `bswap %[ret]` | `=r`, `0` | none | x86_64 | opaque | never | `asm.bswap32` |
-   | `xorl %%edx, %%edx` / `divl %[b]` | `={eax}`, `=&{edx}`, `{eax}`, `r` | none | x86_64 | opaque | `b = 0` (#DE) | `asm.divmod` |
-   | `lzcnt %[x], %[ret]` | `=r`, `r` | `cc` | x86_64 | opaque | never | `asm.lzcnt64` (volatile) |
-   | `popcnt %[x], %[ret]` | `=r`, `r` | none | x86_64 | opaque | never | `asm.popcnt64` |
+   | `bswap %[ret]` | `=r`, `0` | none | x86_64 | ASM-07 | never | `asm.bswap32` |
+   | `xorl %%edx, %%edx` / `divl %[b]` | `={eax}`, `=&{edx}`, `{eax}`, `r` | none | x86_64 | ASM-07 | `b = 0` (#DE) | `asm.divmod` |
+   | `lzcnt %[x], %[ret]` | `=r`, `r` | `cc` | x86_64 | ASM-07 | never | `asm.lzcnt64` (volatile) |
+   | `popcnt %[x], %[ret]` | `=r`, `r` | none | x86_64 | ASM-07 | never | `asm.popcnt64` |
    | `rdtsc` / `shlq $32, %%rdx` / `orq %%rdx, %%rax` | `={rax}` | `cc`, `rdx` | x86_64 | A01 environment read (ASM-05) | never | `asm_env.ticks`, `device_asm.elapsed`, `device_asm.ticksPlain` |
    | `rdrand %[ret]` | `=r` | `cc` | x86_64 | A01 environment read (ASM-05) | never | `asm_env.random`, `device_asm.random` |
    | `rdrand %[v]` / `setc %[ok]` | `=r`, `=r` | `cc` | x86_64 | A01 environment read (ASM-05) | never | `asm_env.rand64` |
    | `movq %[x], %[ret]` | `=r`, `m` | none | x86_64 | opaque (A01 memory input) | never | `asm_env.loadm` |
-   | `rep stosb` | `+{rdi}`, `+{rcx}`, `{al}` | `memory` | x86_64 | opaque + write region (ASM-06) | never | `asm_env.fill` |
-   | `rep movsb` | `+{rdi}`, `+{rsi}`, `+{rcx}` | `memory` | x86_64 | opaque + read and write regions (ASM-06) | never | `asm_env.copy` |
+   | `rep stosb` | `+{rdi}`, `+{rcx}`, `{al}` | `memory` | x86_64 | defined string block (A02, ASM-07) + write region (ASM-06) | never | `asm_env.fill` |
+   | `rep movsb` | `+{rdi}`, `+{rsi}`, `+{rcx}` | `memory` | x86_64 | defined string block (A02, ASM-07) + read and write regions (ASM-06) | never | `asm_env.copy` |
    | `pause` | none | none | x86_64 | C03 spin hint | never | `progress.idle` |
    | `isb` | none | none | aarch64 | C03 spin hint | never | `docs/progress-hints.md` |
    | `incl %[x]`, `incl %[y]` | `+m` | `cc` | x86_64 | opaque (A01 effect contract) | never | `asm_effects.incm`, `asm_effects.incLocal` |
@@ -302,9 +303,13 @@ against the profile it is translated for (`checkAsmCpuFeatures`, maintainer deci
   theorem over the module. A name outside the table is a usage error. Check-only mode
   (`--diagnostics-json`) takes the same flag and reports the same rejection (`MODEL_FAILURE`).
 
-Committed fixtures: `examples/asm` (schema-11 goldens on the legacy profile) passes
-`--assume-asm-cpu-features lzcnt,popcnt` in its `translate.args`; `asm_env` is exported with
-`-mcpu=x86_64+rdrnd`, so `rdrand` needs no admission there; `device_asm.random` (`rdrand` at the
+The assembler backend must also be qualified for each modelled instruction
+(`Air2Lean/AsmBackends.lean`). Even with an explicit CPU feature assumption, the
+legacy profile's unverified backend cannot establish how it encodes `lzcnt`.
+
+The `examples/asm/translate.args` file passes `--assume-asm-cpu-features lzcnt,popcnt`
+for its profiled goldens. The `asm_env` export uses `-mcpu=x86_64+rdrnd`, so `rdrand`
+needs no admission there. The function `device_asm.random` (`rdrand` at the
 baseline CPU) passes its function check and is rejected by this check when translated. Every
 other committed asm fixture uses base instructions only.
 

@@ -63,6 +63,13 @@ def profile_for_air(doc):
                     float_mode="unverified", error_set_bits=16, error_layout="reference-model",
                     error_tracing=None, export_stage="unverified")
     p = doc.get("profile")
+    # Older exporters omit linkage. It is not part of the generated header.
+    if isinstance(p, dict):
+        if type(p.get("link_libc", False)) is not bool:
+            raise ValueError("profile.link_libc must be boolean")
+        if "link_mode" in p and p["link_mode"] not in ("static", "dynamic"):
+            raise ValueError("profile.link_mode must be static or dynamic")
+        p = {k: v for k, v in p.items() if k not in ("link_libc", "link_mode")}
     if not isinstance(p, dict) or set(p) != RAW_FIELDS:
         raise ValueError("schema 12 requires exactly the supported profile fields")
     string_fields = RAW_FIELDS - {"pointer_bits", "error_set_bits", "error_tracing", "features"}
@@ -118,12 +125,19 @@ BASELINE_FEATURES = {"64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusi
 def fresh_linux_profile(doc, expected_version):
     """Validate one fresh Linux/baseline ReleaseSafe export, with a caller-pinned version."""
     profile = profile_for_air(doc)
-    if doc.get("schema") != 12 or doc.get("zig_version") != expected_version:
+    if doc.get("target_endian") != "little":
+        raise ValueError("fresh AIR profile differs from Linux/baseline ReleaseSafe flags")
+    return linux_baseline_profile(profile, expected_version, "stage2_llvm", {"gnu", "musl"})
+
+
+def linux_baseline_profile(profile, expected_version, backend, abis):
+    """Check a validated AIR or generated-module profile against the export flags."""
+    if profile["schema"] != 12 or profile["zig_version"] != expected_version:
         raise ValueError("fresh AIR requires current schema 12 and matching version")
     arch, os_version, _ = profile["target_triple"].split("-")
-    if (doc.get("target_endian") != "little" or arch != "x86_64" or
-            os_version.split(".")[0] != "linux" or profile["abi"] not in {"gnu", "musl"} or
-            profile["backend"] != "stage2_llvm" or profile["cpu"] != "x86_64" or
+    if (profile["endian"] != "little" or arch != "x86_64" or
+            os_version.split(".")[0] != "linux" or profile["abi"] not in abis or
+            profile["backend"] != backend or profile["cpu"] != "x86_64" or
             set(profile["features"]) != BASELINE_FEATURES or
             profile["build_mode"] != "ReleaseSafe" or profile["error_tracing"] is not False):
         raise ValueError("fresh AIR profile differs from Linux/baseline ReleaseSafe flags")

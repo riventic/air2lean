@@ -27,6 +27,7 @@ records, per loop, the function that runs it and its fingerprint; `check` names 
 whose fingerprints changed in each stale file.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import functools
 import json
 import os
@@ -35,6 +36,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,6 +45,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, and
 # the item-move family's closed form with its updates.
 LIBRARY = ['ZigLean.Sep.Full.AutoAll', 'ZigLean.Sep.Full.Cost', 'ZigLean.Sep.Full.ArrMove']
+BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -50,6 +53,8 @@ FIRST = [
      'Nested.Gen', 'Nested'),
     ('tests/roadmap/loop-tactics/counted/Counted/Inv.lean', 'tests/roadmap/loop-tactics/counted',
      'Counted.Gen', 'Counted'),
+    ('tests/roadmap/loop-tactics/search/Search/Inv.lean', 'tests/roadmap/loop-tactics/search',
+     'Search.Gen', 'Search'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -76,6 +81,7 @@ VARIANTS = {
                                           ['0.17.1', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/counted': ('tests/roadmap/loop-tactics/counted/variants',
                                            ['0.16.0', '0.15.2', '0.14.1']),
+    'tests/roadmap/loop-tactics/search': ('tests/roadmap/loop-tactics/search/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants', ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout']),
 }
 
@@ -203,9 +209,11 @@ def changed_functions(committed, fresh):
                      for f in changed) or 'none'
 
 
-def generate(root, module, namespace, work, spec=None, contracts=()):
-    """`air2lean-invgen`'s output for `module` (a module of the fixture at `root`), as bytes; with
-    the contracts `contracts` of the specification module `spec`, if given."""
+_PREPARE = threading.Lock()
+
+
+def prepare(root, module, namespace, work, spec, contracts):
+    """Prepare a private overlay and command. Only one worker may build in Lake at a time."""
     # (here, not at the top: scripts/gen-integrity.py reads TARGETS and `source` without Lean)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import lean_overlay
@@ -233,13 +241,37 @@ def generate(root, module, namespace, work, spec=None, contracts=()):
         for contract in contracts:
             options += ['--contract', contract]
     overlay.link()
-    result = lean_overlay.in_front(overlay.lean_path(), [
+    return lean_overlay, overlay.lean_path(), [
         str(ROOT / '.lake/build/bin/air2lean-invgen'), module, namespace, '--source', src, *options,
         '--fingerprints', str(work / 'fingerprints.json'), '--headers', str(work / 'headers.json'),
-        '-o', str(out)])
+        '-o', str(out)]
+
+
+def generate(root, module, namespace, work, spec=None, contracts=()):
+    with _PREPARE:
+        overlay, path, command = prepare(root, module, namespace, work, spec, contracts)
+    result = overlay.in_front(path, command)
     if result.returncode:
-        sys.exit(result.stdout[-4000:] + f'air2lean-invgen failed for {src}')
-    return out.read_bytes()
+        sys.exit(result.stdout[-4000:] + f'air2lean-invgen failed for {source(root, module)}')
+    return (work / 'Inv.lean').read_bytes()
+
+
+def generate_target(target):
+    path, root, module, namespace = target
+    with tempfile.TemporaryDirectory(prefix='air2lean-invgen.') as work:
+        return path, generate(root, module, namespace, Path(work), *CONTRACTS.get(path, ()))
+
+
+def generated(targets, workers):
+    # Specifications can import generated invariants (AllocNode → Linked → OpenInv).
+    # Publish every ordinary result before compiling any specification. The caller
+    # alone writes files, in input order within each phase.
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for contracts in (False, True):
+            phase = [t for t in targets if (t[0] in CONTRACTS) == contracts]
+            # Finish reads before the caller replaces any source in this phase.
+            results = list(pool.map(generate_target, phase))
+            yield from results
 
 
 # Set in the environment of the run that `--offline` starts inside the sandbox.
@@ -321,10 +353,15 @@ def main(argv=None):
         parser.error('not a target of scripts/invgen.py: ' + ', '.join(unknown))
     stale = []
     # The generator, and the library it imports for its pruning walks (Air2Lean/InvGenMain.lean).
-    subprocess.run(['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY], cwd=ROOT, check=True)
-    for path, root, module, namespace in [known[p] for p in args.paths] or TARGETS:
-        with tempfile.TemporaryDirectory(prefix='air2lean-invgen.') as work:
-            fresh = generate(root, module, namespace, Path(work), *CONTRACTS.get(path, ()))
+    subprocess.run(BUILD_COMMAND, cwd=ROOT, check=True)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import par
+    targets = [known[p] for p in dict.fromkeys(args.paths)] or TARGETS
+    # Generator processes peak near 1.6 GiB on the dev Mac. Leave headroom for
+    # the overlay and Lake. The outer build guard still enforces the total RSS.
+    workers = par.workers(mem_mib=2048, count=len(targets)) if os.environ.get('AIR2LEAN_MEM_MIB') else 1
+    print(f'invgen: {len(targets)} targets, up to {workers} generators', flush=True)
+    for path, fresh in generated(targets, workers):
         committed = ROOT / path
         if committed.is_file() and committed.read_bytes() == fresh:
             continue

@@ -1,32 +1,34 @@
 {
   "air_sha256": {
-    "air/0.16.0/futures.awaitError.json": "b7b2795f5360953e8ab303dd33ea4d3dadb1805f700fbdc3953026c6653138d3",
-    "air/0.16.0/futures.awaitOwned.json": "0dd812ae3dccb3a3e9165a511d3ee362aeaf39881440392d9bcac304daecd8ab",
-    "air/0.16.0/futures.awaitTwice.json": "993b93d8147724873736683ce15ee732238a9809899e7c9a78ca5fcd597412a8",
-    "air/0.16.0/futures.awaitValue.json": "f08eba7d646e3660b2511f0d8bb0a0c5c2a937a1d7ab8daad62fe245643de0cf",
-    "air/0.16.0/futures.cancelValue.json": "20046753b7de1352efb622ed1594a8799a8e22e9ed0cb5e75f53332355591e4c",
-    "air/0.16.0/futures.cancellable.json": "ec9c2e6b01824d655245fce97f5ace9d6ad3f0f705bf08608bf52acbaa0b10a1",
-    "air/0.16.0/futures.checked.json": "8becb4a2d0182da9a63d8d6a9b9f2b5807d7e2485d0f462d65ef3f61648b49ff",
-    "air/0.16.0/futures.fill.json": "df6848d30b2bab851a70693aa9e4141acee5cabbc5c971d6774b80e35ce4154d",
-    "air/0.16.0/futures.square.json": "110bdb37f7b340ebf79de22468c3369e4e6412b3ebd16c2cf3474834da6ed46e",
-    "air/0.17.1/futures.awaitError.json": "c6ab47e80997288c3f4c49bff827a7ad92247055563b463df6c46526dc46cc0f",
-    "air/0.17.1/futures.awaitOwned.json": "18834bbf63609bcdc78b69ecf98c8b7c8369fd89f64a14bcb0944eec18b3981b",
-    "air/0.17.1/futures.awaitTwice.json": "8e07a3ae771db2e2cd8eb11b0bad170eb232a5b372677ca0ce52d637190cf57b",
-    "air/0.17.1/futures.awaitValue.json": "1b8af7da864b046d306c2a06eb9896bc6413b9cf962c9e3568f465f7db5a856c",
-    "air/0.17.1/futures.cancelValue.json": "aa406a8257fc4b8151281495ee5c19e3ba592a98130db62196664036a9369e4b",
-    "air/0.17.1/futures.cancellable.json": "7f3290d5ce366f178f8fb192b601af3d51c17b91a098ed51e6d6df5aeef467a2",
-    "air/0.17.1/futures.checked.json": "912c49a2c75a35f4413b2d8e771e73593562af13ab67c309e315da9b9937c486",
-    "air/0.17.1/futures.fill.json": "b0221df6cc4af9c329a4707d19bb60ead5c1feff6d559a95b52d58ebc37c3be9",
-    "air/0.17.1/futures.square.json": "e80072f8e7edd326ae42ab532b416859aa8e3b9c6bd262fda4132d547beee625"
+    "air/0.16.0/futures.awaitError.json": "c2fa10bbbd25c33af2d9f44dcb181d805e6c0af076bc83c1d3a098bdba63f147",
+    "air/0.16.0/futures.awaitOwned.json": "dbe528210c0bba0452de2aadf34866e2a8a588b04ce02264dbe4e90d0ef23342",
+    "air/0.16.0/futures.awaitPair.json": "db8e6b32cea82d0930bbaf0748da2ac4bab9f12a0faa08ef1adac6becf96f25d",
+    "air/0.16.0/futures.awaitTwice.json": "ca4443b03be55ff533c79c9aea16a47368e525fc007584126588225bcf3a7838",
+    "air/0.16.0/futures.awaitValue.json": "4005389fb294d6c18272362c02f93c5080af1b11ea09f34d83e522b87c2a91d1",
+    "air/0.16.0/futures.cancelValue.json": "0c51759c2eb6023034a7a1123886e96b07617a9ad47ba92a561f07e1eb48510b",
+    "air/0.16.0/futures.cancellable.json": "ae187b31e5b5360fe9643431891c45a6b9632840163101f8d59c72486564faf0",
+    "air/0.16.0/futures.checked.json": "5889139a50fd227826ac099ba81e90fae66f3cc24c6f06daeb0c6ce3e8a454fc",
+    "air/0.16.0/futures.fill.json": "58f568633bddb9ec150a62b4bca46f54872e4335340416dabc72e9c1a10e7175",
+    "air/0.16.0/futures.square.json": "9f349739d44005e9102bedcb52222e6afaef382a4019baefe406956e87acaa9a",
+    "air/0.17.1/futures.awaitError.json": "28fb78000582bb57ca32cb751221568ceca435c02021ca1840d11ad6d0e2c10b",
+    "air/0.17.1/futures.awaitOwned.json": "928a4ee17bfe60cb60f1ed17505f6ce00787582bb4381bfe0b018ffcdc4fc302",
+    "air/0.17.1/futures.awaitPair.json": "223a40986a4773fa145563914d57e7e28595cb6ad33524133edb52fd13c97db0",
+    "air/0.17.1/futures.awaitTwice.json": "2e7d3e41d77b3f8cdee4012519825b884f08c8b70c7c4f07615f4fb80e5d99ef",
+    "air/0.17.1/futures.awaitValue.json": "09d96d1025d1afe7a398d94b510dcd68d8575586e030ac159cd7ef1b8c57eaeb",
+    "air/0.17.1/futures.cancelValue.json": "adbb871d3268ae1ef7420498d65dbe442a5c56c246fc0671d82ee9cdd35f43ab",
+    "air/0.17.1/futures.cancellable.json": "9b53f019655ea9b3ac1ef61d9903b27dd73ebb1f291e64c4a53e3aa4a9b9d194",
+    "air/0.17.1/futures.checked.json": "8698806f1a775b7052d57fa4d869d46462a8fa3b66f4078a3413c5b80c884af9",
+    "air/0.17.1/futures.fill.json": "44798812c04a8140da5d79ae6b32ac9c9d1072931a5792495b1c127ceac7ae6f",
+    "air/0.17.1/futures.square.json": "5db4fea9d6c524681f10c3ce1bb9e093211a71952e53c02ea5540a762c0d146f"
   },
   "compilers": {
-    "0.16.0": "034adc948e9261e50e71affe848bd53ecaaa3c7d0b4f38556e5ea5eddbe17c31",
-    "0.17.1": "590faf47ce50d9659db504b405dd6616bc545e96c6956765949f30b5ebf0c2b1"
+    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
+    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
   },
   "manifest_sha256": "055be124f185e19fe793826bbb87cb3685bf1f4861fc737bd59012c0b3bfc6a6",
   "schema": 1,
   "sources_sha256": {
-    "futures.zig": "6d5eb8deae11df96c6776566f00f9a9d10aed11d60af6032f49353e0fcdacc8e",
-    "native.zig": "53e4c04fc760ccacae79d843972707f1bb1fbd581cab76544b25f444dd019d54"
+    "futures.zig": "326fc296bb2f9b5e08a8a6c491a8fc855e3540ed09b29da6ddcfc82fd0d049f8",
+    "native.zig": "86e2ae0c69864893a7e9c1c22a1d759534645da45bb61add44a055ee6b80b94e"
   }
 }

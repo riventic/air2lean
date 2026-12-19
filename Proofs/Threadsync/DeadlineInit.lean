@@ -13,6 +13,7 @@ open Zig Zig.Conc
 
 namespace Threadsync
 
+-- BEGIN case instances
 /-- `Deadline.init(null)`'s bytes after its store of `timeout`. -/
 theorem dinit_bytes : Bytes.set (Bytes.setUndef Thread_Futex_Deadline (Bytes.undef Thread_Futex_Deadline) 0) 0
     (none : Option (BitVec 64)) = dl0 := by
@@ -53,4 +54,5 @@ def futexCode [Zig.Os.HasEnv] : Zig.Full.ThreadFutexCode Tgt where
     simp only [Thread_Futex_Deadline_wait, Zig.Full.ThreadFutexCode.dwaitOf, bind_assoc,
       pure_bind, Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
 
+-- END case instances
 end Threadsync

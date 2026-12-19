@@ -1,0 +1,72 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "exports": [
+  {
+   "name": "fromInt257",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "bool_casts.fromInt257",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "fromInt129",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "bool_casts.fromInt129",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "_mh_execute_header",
+   "linkage": "weak",
+   "visibility": "default",
+   "function": null
+  },
+  {
+   "name": "fromInt65",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "bool_casts.fromInt65",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "toInt257",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "bool_casts.toInt257",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "toInt129",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "bool_casts.toInt129",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "toInt65",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "bool_casts.toInt65",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  }
+ ]
+}

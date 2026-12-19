@@ -19,6 +19,8 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from example_args import example_args  # noqa: E402
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("perf_budgets", ROOT / "scripts/perf-budgets.py")
 perf = importlib.util.module_from_spec(spec)
@@ -124,8 +126,7 @@ class CommittedBudgets(unittest.TestCase):
             if any(directory.startswith("tests/roadmap/perf-budgets/") for directory in workload["air"]):
                 self.assertTrue(set(workload["air"]) <= outs, workload["id"])
                 example = workload["prefix"].rstrip(".")
-                args = ROOT / "examples" / example / "translate.args"
-                self.assertEqual(workload["translate_args"], args.read_text().split() if args.is_file() else [],
+                self.assertEqual(workload["translate_args"], example_args(ROOT, example),
                                  workload["id"])
         if data["status"] == "pending":
             self.assertTrue(any(workload["budget"] is None for workload in data["workloads"]))

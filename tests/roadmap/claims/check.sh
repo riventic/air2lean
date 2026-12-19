@@ -12,6 +12,11 @@ case "${1:-}" in
   --write) write=1 ;;
   *) echo "usage: tests/roadmap/claims/check.sh [--write]" >&2; exit 2 ;;
 esac
+# Standalone regeneration and direct checks need the same toolchain binding as
+# fixture-checks. The wrapper publishes it before re-entering this script.
+if [ -z "${AIR2LEAN_TOOLCHAIN_RUNTIME_RUN:-}" ]; then
+  exec python3 -B scripts/fixtures.py with-runtime bash tests/roadmap/claims/check.sh "$@"
+fi
 out=.lake/assurance/claims
 mkdir -p "$out"
 # The unit tests (Python only) run meanwhile; their result is required below.
@@ -21,20 +26,14 @@ trap '[ -z "$tests_pid" ] || kill "$tests_pid" 2>/dev/null || true; rm -rf "$wor
 # The four audits below replay the same Lake-built imports: one replay cache for this run (a
 # fixture-checks run passes its own, shared by all its audits; nothing outlives the run).
 export AIR2LEAN_FIXTURE_REPLAY_CACHE="${AIR2LEAN_FIXTURE_REPLAY_CACHE:-$work/replay-cache.json}"
-if [ "$write" = 0 ]; then
-  python3 tests/roadmap/claims/test_claims.py > "$out/test_claims.log" 2>&1 &
-  tests_pid=$!
-fi
 # The fixtures are the library Claims (tests/roadmap/lakefile.toml), built by Lake with what they
 # import (scripts/fixtures.py; run this under scripts/build-guard.py). Each audit binds the
 # Lake-built outputs it audits (the compiler-owned run binding, theorem_universe).
 python3 -B scripts/fixtures.py build Claims
+# Freeze the root library before the manifest tests snapshot its imports.
+# shellcheck disable=SC2046
+lake build $(find ZigLean/Witnesses -name '*.lean' | sort | sed 's|/|.|g; s|\.lean$||')
 python3 -B scripts/fixtures.py audit Fixture --theorem-roots --output "$out/assurance.json"
-python3 -B scripts/fixtures.py audit AllocatorApplications --theorem-roots --output "$out/allocator-applications.json"
-python3 -B scripts/fixtures.py audit AllocatorImported --theorem-roots --output "$out/allocator-imported.json"
-python3 -B scripts/fixtures.py audit AllocatorImported --output "$out/allocator-imported-all.json"
-python3 -B tests/roadmap/claims/test_allocator_applications.py "$out/allocator-applications.json"
-python3 -B tests/roadmap/claims/test_allocator_imported.py "$out/allocator-imported.json" "$out/allocator-imported-all.json"
 if [ "$write" = 1 ]; then
   python3 - "$out/assurance.json" <<'PY'
 import json, sys
@@ -53,9 +52,15 @@ if text != path.read_text():
     path.write_text(text)
     print('wrote', path)
 PY
-  # Then every check below, as without --write: a failing extraction is not a fixture.
-  python3 tests/roadmap/claims/test_claims.py
 fi
+# Run against the final fixture report while the independent audits read the built imports.
+python3 tests/roadmap/claims/test_claims.py > "$out/test_claims.log" 2>&1 &
+tests_pid=$!
+python3 -B scripts/fixtures.py audit AllocatorApplications --theorem-roots --output "$out/allocator-applications.json"
+python3 -B scripts/fixtures.py audit AllocatorImported --theorem-roots --output "$out/allocator-imported.json"
+python3 -B scripts/fixtures.py audit AllocatorImported --output "$out/allocator-imported-all.json"
+python3 -B tests/roadmap/claims/test_allocator_applications.py "$out/allocator-applications.json"
+python3 -B tests/roadmap/claims/test_allocator_imported.py "$out/allocator-imported.json" "$out/allocator-imported-all.json"
 python3 - "$out" <<'PY'
 import json, subprocess, sys
 from pathlib import Path
@@ -114,8 +119,6 @@ PY
 # (generated code must not import the witness commands, docs/claim-strength.md): the shipped-scope
 # audit imports them because scripts/assumptions.py selects every ZigLean/**.lean module. Build
 # them all here, and check that the extractor verifies a library lemma's companion from them.
-# shellcheck disable=SC2046
-lake build $(find ZigLean/Witnesses -name '*.lean' | sort | sed 's|/|.|g; s|\.lean$||')
 scripts/assumptions.sh --no-build --module ZigLean.Bit --module ZigLean.Witnesses.Mem \
   --output "$out/library.json"
 python3 - "$out/library.json" <<'PY'

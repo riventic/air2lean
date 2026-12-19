@@ -659,8 +659,10 @@ def Tri.toBits : Tri → BitVec 8
   | .b => (1 : BitVec 8)
   | .c => (2 : BitVec 8)
 
-def Tri.ofInt? (v : Int) : Option Tri :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else if v = 2 then Option.some .c else Option.none
+def Tri.tags : Zig.TagTree Tri :=
+  (.node (.node .nil 0 .a .nil) 1 .b (.node .nil 2 .c .nil))
+
+def Tri.ofInt? (v : Int) : Option Tri := Zig.TagTree.find? Tri.tags v
 
 instance : Zig.Enc Tri where
   size := 1
@@ -688,8 +690,10 @@ def Sign.toBits : Sign → BitVec 8
   | .z => (0 : BitVec 8)
   | .p => (1 : BitVec 8)
 
-def Sign.ofInt? (v : Int) : Option Sign :=
-  if v = -1 then Option.some .m else if v = 0 then Option.some .z else if v = 1 then Option.some .p else Option.none
+def Sign.tags : Zig.TagTree Sign :=
+  (.node (.node .nil (-1) .m .nil) 0 .z (.node .nil 1 .p .nil))
+
+def Sign.ofInt? (v : Int) : Option Sign := Zig.TagTree.find? Sign.tags v
 
 instance : Zig.Enc Sign where
   size := 1
@@ -721,8 +725,10 @@ def Pent.toBits : Pent → BitVec 3
   | .d => (3 : BitVec 3)
   | .e => (4 : BitVec 3)
 
-def Pent.ofInt? (v : Int) : Option Pent :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else if v = 2 then Option.some .c else if v = 3 then Option.some .d else if v = 4 then Option.some .e else Option.none
+def Pent.tags : Zig.TagTree Pent :=
+  (.node (.node (.node .nil 0 .a .nil) 1 .b .nil) 2 .c (.node (.node .nil 3 .d .nil) 4 .e .nil))
+
+def Pent.ofInt? (v : Int) : Option Pent := Zig.TagTree.find? Pent.tags v
 
 instance : Zig.Enc Pent where
   size := 1
@@ -750,8 +756,10 @@ def Ext6.toBits : Ext6 → BitVec 6
   | .z => (0 : BitVec 6)
   | .p => (1 : BitVec 6)
 
-def Ext6.ofInt? (v : Int) : Option Ext6 :=
-  if v = -1 then Option.some .m else if v = 0 then Option.some .z else if v = 1 then Option.some .p else Option.none
+def Ext6.tags : Zig.TagTree Ext6 :=
+  (.node (.node .nil (-1) .m .nil) 0 .z (.node .nil 1 .p .nil))
+
+def Ext6.ofInt? (v : Int) : Option Ext6 := Zig.TagTree.find? Ext6.tags v
 
 instance : Zig.Enc Ext6 where
   size := 1
@@ -780,8 +788,10 @@ def Wide.toBits : Wide → BitVec 16
   | .a => (1 : BitVec 16)
   | .b => (256 : BitVec 16)
 
-def Wide.ofInt? (v : Int) : Option Wide :=
-  if v = 1 then Option.some .a else if v = 256 then Option.some .b else Option.none
+def Wide.tags : Zig.TagTree Wide :=
+  (.node (.node .nil 1 .a .nil) 256 .b .nil)
+
+def Wide.ofInt? (v : Int) : Option Wide := Zig.TagTree.find? Wide.tags v
 
 instance : Zig.Enc Wide where
   size := 2
@@ -808,8 +818,10 @@ def Skew.toBits : Skew → BitVec 8
   | .a => (0 : BitVec 8)
   | .b => (1 : BitVec 8)
 
-def Skew.ofInt? (v : Int) : Option Skew :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .a else Option.none
+def Skew.tags : Zig.TagTree Skew :=
+  (.node (.node .nil 0 .a .nil) 1 .a .nil)
+
+def Skew.ofInt? (v : Int) : Option Skew := Zig.TagTree.find? Skew.tags v
 
 instance : Zig.Enc Skew where
   size := 1
@@ -842,8 +854,10 @@ def Mixed.toBits : Mixed → BitVec 3
   | .d => (3 : BitVec 3)
   | .e => (4 : BitVec 3)
 
-def Mixed.ofInt? (v : Int) : Option Mixed :=
-  if v = 0 then Option.some .a else if v = 1 then Option.some .b else if v = 2 then Option.some .c else if v = 3 then Option.some .d else if v = 4 then Option.some .e else Option.none
+def Mixed.tags : Zig.TagTree Mixed :=
+  (.node (.node (.node .nil 0 .a .nil) 1 .b .nil) 2 .c (.node (.node .nil 3 .d .nil) 4 .e .nil))
+
+def Mixed.ofInt? (v : Int) : Option Mixed := Zig.TagTree.find? Mixed.tags v
 
 instance : Zig.Enc Mixed where
   size := 1
@@ -889,8 +903,10 @@ def Cap.toBits : Cap → BitVec 16
   | .a => (1 : BitVec 16)
   | .b => (256 : BitVec 16)
 
-def Cap.ofInt? (v : Int) : Option Cap :=
-  if v = 1 then Option.some .a else if v = 256 then Option.some .b else Option.none
+def Cap.tags : Zig.TagTree Cap :=
+  (.node (.node .nil 1 .a .nil) 256 .b .nil)
+
+def Cap.ofInt? (v : Int) : Option Cap := Zig.TagTree.find? Cap.tags v
 
 instance : Zig.Enc Cap where
   size := 2

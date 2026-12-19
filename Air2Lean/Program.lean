@@ -247,20 +247,36 @@ helpers use the original function's classification and do not introduce another 
 def Program.entryTicked (p : Program) (name : String) : Bool :=
   p.recursive name && p.ticked name
 
-/-- A function's step-tick policy: one tick per loop-body run (`loop`) and one per entry
-(`entry`). The emitter reads it from the same `Program` as the semantics (`tickPolicy`). -/
+/-- A recursive original function in `Zig.MemM` (memory, not concurrent) charges its frame to
+the running thread's stack budget on entry (`Zig.enterFrame`) and releases it on return
+(`Zig.leaveFrame`): MM-5, STK-01. A call graph without recursion bounds the depth, so no other
+function is charged. A concurrent function's frames are outside the budget model. -/
+def Program.framed (p : Program) (name : String) : Bool :=
+  p.recursive name && p.usesMemory name && !p.concurrent name
+
+/-- A function without step ticks has no charged frame. -/
+theorem Program.framed_of_ticked {p : Program} {name : String} (h : p.ticked name = false) :
+    p.framed name = false := by
+  simp only [Program.ticked, Bool.or_eq_false_iff] at h
+  simp only [Program.framed, h.1, Bool.and_false, Bool.false_and]
+
+/-- A function's entry/step policy: one tick per loop-body run (`loop`), one per entry (`entry`)
+and a charged stack frame per entry (`frame`). The emitter reads it from the same `Program` as
+the semantics (`tickPolicy`). -/
 structure TickPolicy where
   loop : Bool := false
   entry : Bool := false
+  frame : Bool := false
   deriving Inhabited, DecidableEq, Repr
 
-/-- The policy of a function from its classification: the formula of `Program.ticked` and
-`Program.entryTicked` (`Program.tickPolicy_eq`), also used by standalone emission. -/
+/-- The policy of a function from its classification: the formula of `Program.ticked`,
+`Program.entryTicked` and `Program.framed` (`Program.tickPolicy_eq`), also used by standalone
+emission. -/
 def TickPolicy.of (recursive mem conc : Bool) : TickPolicy :=
-  { loop := mem || conc, entry := recursive && (mem || conc) }
+  { loop := mem || conc, entry := recursive && (mem || conc), frame := recursive && mem && !conc }
 
 def Program.tickPolicy (p : Program) (name : String) : TickPolicy :=
-  { loop := p.ticked name, entry := p.entryTicked name }
+  { loop := p.ticked name, entry := p.entryTicked name, frame := p.framed name }
 
 theorem Program.tickPolicy_eq (p : Program) (name : String) :
     p.tickPolicy name = TickPolicy.of (p.recursive name) (p.usesMemory name) (p.concurrent name) :=
@@ -283,5 +299,123 @@ theorem Program.tickPolicy_of_tickPolicies {p : Program} {xs : Array (String × 
   subst h
   simp only [tickPolicies, Array.getElem_map]
   rfl
+
+/-! ## Global blocks
+
+Which globals of a program get a block of the memory at program start, the order of the blocks
+and their alignment: the one table that the emitter's `mem0` (`Emit.collectGlobals`) and the AIR
+interpreter's (`Sem.withGlobals`) are built on. It is AIR bookkeeping only. The bytes of a block,
+and the equality under which two unnamed constants share one, are each side's own (`key`): the
+emitter's is the Lean term it writes, the interpreter's the bytes it encodes itself, so the
+comparison of the two still checks every byte. -/
+
+/-- The block index of a global without a block (`assignGlobalBlocks`): an unnamed constant that
+only debug information names. The emitter writes a pointer constant to it as a placeholder
+(`FCtx.resolveVal`), so a use that `Op.effects` missed fails to compile instead of naming another
+block. -/
+def noGlobalBlock : Nat := 2 ^ 64
+
+/-- Every pointer constant in `v`, at any depth, whose pointer type's alignment `a` (`ptr_align`)
+is known and divides its offset: its global and `a`. Zig guarantees `(addr + off) % a = 0`, so
+then `addr % a = 0`: `a` is a true lower bound on the global's address alignment. -/
+partial def Val.ptrConstAligns (layouts : Array Layout) (v : Val) : Array (Nat × Nat) :=
+  match v with
+  | .ptrConst ty g off => match layouts[ty]?.bind (·.ptrAlign) with
+    | some a => if 0 < a && off % a == 0 then #[(g, a)] else #[]
+    | none => #[]
+  | .agg _ vs => vs.flatMap (Val.ptrConstAligns layouts)
+  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => Val.ptrConstAligns layouts v
+  | .sliceConst _ p n => Val.ptrConstAligns layouts p ++ Val.ptrConstAligns layouts n
+  | _ => #[]
+
+/-- The indices of `f.globals` that the program uses: the globals that a value, place or access
+operand (`Op.effects`, not `Effects.debug`) or a named global's initial value points into, and
+the globals that their initial values point into, up to a fixpoint. An unnamed constant that
+only a `dbg_var_ptr` names (a comptime constant's address, e.g. a `const` packed struct passed
+by value) is not used. -/
+partial def Func.usedGlobals (f : Func) : Array Nat :=
+  let operands := f.allInsts.flatMap fun i =>
+    let e := i.op.effects
+    e.values ++ e.places ++ e.access.map (·.1) ++ e.derives.toArray
+  let named := (f.globals.zipIdx.filter (·.1.name.isSome)).map (·.2)
+  let rec go (used : Array Nat) (todo : List Nat) : Array Nat :=
+    match todo with
+    | [] => used
+    | g :: rest =>
+      if used.contains g then go used rest else
+        let next := ((f.globals[g]?.bind (·.init)).map Val.ptrGlobals).getD #[]
+        go (used.push g) (next.toList ++ rest)
+  go #[] (named.toList ++ (operands.flatMap Val.ptrGlobals).toList)
+
+/-- The global blocks of a program (`assignGlobalBlocks`), with the key `κ` of each unnamed
+constant's block. -/
+structure GlobalBlocks (κ : Type) where
+  /-- Block `k` is defined by global `defs[k].2` of function `defs[k].1` (indices into the
+  program's functions and that function's `globals`): a named global's first occurrence, an
+  unnamed constant's first. -/
+  defs : Array (Nat × Nat)
+  /-- The key of each unnamed constant's block, block `named + u` for `keys[u]`. -/
+  keys : Array κ
+  /-- The number of named globals: they are blocks `0 … named - 1`. -/
+  named : Nat
+  /-- The block of each global of each function, by function name (`noGlobalBlock`: none). -/
+  ids : Array (String × Array Nat)
+  /-- The alignment of each block: what Zig guarantees for the global's address (MM-1). -/
+  aligns : Array Nat
+  /-- The unnamed constants (function and global index) placed before a constant they point into
+  (a cycle, `Func.constOrder`): their keys saw a block that is not final. -/
+  cyclic : Array (Nat × Nat)
+
+/-- The blocks of the globals of `funcs`. A named global is one block, shared by name; the named
+globals come first, in the order they first occur. An unnamed constant (a string literal) shares
+the block of an earlier one with the same key (`key f ids g`: the constant `g` of `f`, whose
+globals have the blocks `ids` so far); one that the program does not use (`Func.usedGlobals`)
+has no block (`noGlobalBlock`). A constant's key sees the blocks of the constants it points into:
+they are placed before it (`Func.constOrder`), except on a cycle (`cyclic`).
+
+A block's alignment is what Zig guarantees for the global's address (MM-1): its declared
+alignment, which the export does not record. Each pointer constant into it at an offset its
+alignment divides is a true lower bound (`Val.ptrConstAligns`); the largest one caps the type's
+ABI alignment (`&g` of an `align(1)` global is `*align(1) T`). The smallest one is not a bound:
+`&g.a : *u8` or a coercion to `*align(1) T` of an aligned global claims less. -/
+def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func → Array Nat → Global → κ) :
+    GlobalBlocks κ := Id.run do
+  let mut named : Array String := #[]
+  for f in funcs do
+    for g in f.globals do
+      if let some n := g.name then
+        if !named.contains n then named := named.push n
+  let mut ids : Array (String × Array Nat) := funcs.map fun f =>
+    (f.name, f.globals.map fun g => (g.name.bind named.idxOf?).getD 0)
+  let mut defs : Array (Nat × Nat) := named.filterMap fun n =>
+    funcs.zipIdx.findSome? fun (f, k) => (f.globals.findIdx? (·.name == some n)).map (k, ·)
+  let mut keys : Array κ := #[]
+  let mut cyclic : Array (Nat × Nat) := #[]
+  for (f, k) in funcs.zipIdx do
+    let used := f.usedGlobals
+    let mut cur := ids[k]!.2
+    for j in List.range f.globals.size do
+      if f.globals[j]!.name.isNone && !used.contains j then cur := cur.set! j noGlobalBlock
+    for (j, early) in f.constOrder used do
+      if early then cyclic := cyclic.push (k, j)
+      let kk := key f cur f.globals[j]!
+      match keys.findIdx? (· == kk) with
+      | some u => cur := cur.set! j (named.size + u)
+      | none =>
+        cur := cur.set! j (named.size + keys.size)
+        keys := keys.push kk
+        defs := defs.push (k, j)
+    ids := ids.set! k (f.name, cur)
+  let mut aligns : Array Nat := defs.map fun (k, j) =>
+    ((funcs[k]?.bind fun f => f.globals[j]?.bind fun g => f.layouts[g.ty]?.bind (·.align))).getD 1
+  let mut bound : Array Nat := aligns.map fun _ => 0
+  for (f, k) in funcs.zipIdx do
+    let vals := f.allInsts.flatMap (placeOperands ·.op) ++ f.globals.filterMap (·.init)
+    for (g, a) in vals.flatMap (Val.ptrConstAligns f.layouts) do
+      if let some id := ids[k]!.2[g]? then
+        if id < bound.size then bound := bound.set! id (Nat.max bound[id]! a)
+  for (b, id) in bound.zipIdx do
+    if 0 < b && b < aligns[id]! then aligns := aligns.set! id b
+  return { defs, keys, named := named.size, ids, aligns, cyclic }
 
 end Air2Lean

@@ -31,6 +31,8 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Threadsync
 
 namespace Threadsync.WG
 
+-- BEGIN case instances
+
 -- `main`'s event wait reaches the translated `std.time.Timer` (OSK-01): the results hold for every
 -- OS environment (`[Zig.Os.HasEnv]`).
 
@@ -160,5 +162,5 @@ theorem waitGroup_completes :
   refine ⟨.fresh, ?_⟩
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
-
+-- END case instances
 end Threadsync.WG

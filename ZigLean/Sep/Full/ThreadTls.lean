@@ -3,6 +3,9 @@ import ZigLean.Sep.Full.Local
 import ZigLean.Sep.Full.Init
 import ZigLean.Conc.Base.Tls
 import ZigLean.Sep.Full.AutoThread
+import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Full.AutoWP
+import ZigLean.Conc.Tls
 
 /-!
 # Thread-local storage in the full-state thread logic
@@ -33,6 +36,14 @@ namespace Full
 
 open FAssn Conc Proto
 
+/-- Expose the general TLS lifetime wrapper to the protocol WP normal form. -/
+@[fsym_norm] theorem tlsThread_eq {Tgt : Type}
+    (inits : List (BlockId × Array Byte × Nat)) (body : ConcM Tgt Unit) :
+    ConcM.tlsThread inits body = (do
+      ConcM.liftMem (tlsEnter inits)
+      body
+      ConcM.liftMem tlsExit) := rfl
+
 /-! ## Instances -/
 
 /-- A `.global` block `b` at address `A` with the bytes `bs` and its full extent. -/
@@ -56,6 +67,9 @@ def tlsDying : List BlockId → FAssn
   | b :: bids =>
     (FAssn.ex fun A => FAssn.ex fun bs : Array Byte => ⟪0 < bs.size⟫ ⋆ gblk b A bs) ⋆ tlsDying bids
 
+/-- Persistent knowledge of every instance ended by a thread exit. -/
+def tlsDead (bids : List BlockId) : FAssn := bids.foldr (fun b R => dead b ⋆ R) emp
+
 /-- The instances of one `threadlocal` global. -/
 theorem tlsOwn_one {k : BlockId} {bs : Array Byte} {a : Nat} {l : List (BlockId × BlockId)}
     {r : Res} (h : tlsOwn [(k, bs, a)] l r) : ∃ b, l = [(k, b)] ∧ tlsInst b bs a r := by
@@ -70,6 +84,21 @@ theorem tlsOwn_one {k : BlockId} {bs : Array Byte} {a : Nat} {l : List (BlockId 
     obtain ⟨-, h⟩ := sep_lift.mp h
     obtain ⟨_, _, -, -, -, h⟩ := h
     exact h.elim
+
+/-- The singleton instance list in assertion form, so its identity survives arbitrary frames. -/
+theorem tlsOwn_one_eq {k : BlockId} {bs : Array Byte} {a : Nat} {l : List (BlockId × BlockId)} :
+    tlsOwn [(k, bs, a)] l =
+      FAssn.ex (fun b => ⟪l = [(k, b)]⟫ ⋆ tlsInst b bs a) := by
+  funext r
+  apply propext
+  constructor
+  · intro h
+    obtain ⟨b, hl, hi⟩ := tlsOwn_one h
+    exact ⟨b, sep_lift.mpr ⟨hl, hi⟩⟩
+  · intro h
+    obtain ⟨b, h⟩ := h
+    obtain ⟨rfl, hi⟩ := sep_lift.mp h
+    exact sep_lift.mpr ⟨rfl, sep_emp.mpr hi⟩
 
 /-! ## Thread triples -/
 
@@ -139,6 +168,16 @@ theorem freeBlocks : ∀ (bids : List BlockId) {R : FAssn},
       obtain ⟨bs, h⟩ := sep_ex.mp h
       exact ⟨A, bs, sep_assoc h⟩
 
+/-- Ending any list of owned instances retains their deadness as full-state knowledge. -/
+theorem freeBlocks_dead : ∀ (bids : List BlockId) {R : FAssn},
+    FTTriple (tlsDying bids ⋆ R) (Zig.freeBlocks bids) (fun _ => tlsDead bids ⋆ R)
+  | [], R => by
+    simp only [Zig.freeBlocks, tlsDying, tlsDead, List.foldr_nil]
+    fsym
+  | b :: bids, R => by
+    simp only [Zig.freeBlocks, tlsDying, tlsDead, List.foldr_cons]
+    fsym [FTotalTriple.free_dead, freeBlocks_dead bids (R := dead b ⋆ R)]
+
 end FTTriple
 
 /-! ## The threads' parts -/
@@ -188,6 +227,14 @@ end Full
 
 namespace Conc
 namespace Proto
+
+/-- A normalized TLS-record lookup has no memory effect and returns its registered pointer. -/
+@[fsym] theorem WP.liftMem_tlsPtr {Tgt γ : Type} {P : Proto Tgt γ}
+    {m : Mem} {t : ThreadId} {G : ThreadId → γ} {n : Nat} {key b : BlockId}
+    {Q : Ptr → (ThreadId → γ) → Mem → Nat → Prop}
+    (hk : m.tlsInstance m.current key = some b) (h : Q ⟨some b, 0⟩ G m n) :
+    P.WP t (ConcM.liftMem (tlsPtr key) : ConcM Tgt Ptr) Q G m n :=
+  WP.liftMem_pure (tlsPtr_run hk) rfl h
 
 open Full
 
@@ -293,6 +340,27 @@ theorem WP.liftMem_tlsExit_fowned {R : FAssn} {Q : Unit → (ThreadId → γ) �
   exact WP.liftMem_fowned (FTTriple.freeBlocks _) ho hc htl hp (fun _ m' r' _ _ ho' hq hc' ht' _ _ _ _ _ =>
     h m' r' ho' hq hc' ht') (.inl hpart)
 
+/-- A thread exit consumes its instances and retains knowledge that every instance is dead. -/
+@[fsym] theorem WP.liftMem_tlsExit_dead_fowned {R : FAssn}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (ho : FOwned own rO m) (hc : m.current = t) (htl : t < m.threads.size)
+    (hp : (tlsDying ((m.tlsOf t).toList.map (·.2)) ⋆ R) (own t))
+    (h : ∀ m' r', FOwned (upd own t r') rO m' →
+      (tlsDead ((m.tlsOf t).toList.map (·.2)) ⋆ R) r' → m'.current = t →
+      m'.threads = m.threads → Q () G m' n)
+    (hpart : P.Partial := by
+      first
+        | exact .inl rfl
+        | exact .inr rfl
+        | assumption
+        | exact .inl (by assumption)
+        | exact .inr (by assumption)) :
+    P.WP t (ConcM.liftMem tlsExit : ConcM Tgt Unit) Q G m n := by
+  refine WP.liftMem_congr (y := Zig.freeBlocks ((m.tlsOf t).toList.map (·.2)))
+    (by simp only [tlsExit, StateT.run_bind, StateT.run_get, pure_bind, hc]) ?_
+  exact WP.liftMem_fowned (FTTriple.freeBlocks_dead _) ho hc htl hp
+    (fun _ m' r' _ _ ho' hq hc' ht' _ _ _ _ _ => h m' r' ho' hq hc' ht') (.inl hpart)
+
 /-! ### Errors of the thread-local steps (audit soundness-2026-10-14 S4)
 
 Thread entry and exit and the instance pointer throw only `.illegal` or `.stackOverflow`, errors
@@ -344,6 +412,20 @@ theorem load_dead_native {T : Type} [Enc T] {p : Ptr} {b : BlockId} {a : Nat}
     subst hblk
     rw [hl'] at hl
     cases hl
+
+/-- Reading a block known dead in a thread's part cannot return a value. The protocol must
+permit native stopping errors; a strict safety proof cannot use this rule. -/
+@[fsym] theorem WP.liftMem_load_dead_fowned {T : Type} [Enc T] {p : Ptr} {b a : Nat}
+    {R : FAssn} {Q : T → (ThreadId → γ) → Mem → Nat → Prop}
+    (ho : FOwned own rO m) (htl : t < m.threads.size)
+    (hp : (dead b ⋆ R) (own t))
+    (hpb : p.block = some b := by first | assumption | rfl)
+    (hs : P.strict = false := by first | assumption | rfl) :
+    P.WP t (ConcM.liftMem (load T a p) : ConcM Tgt T) Q G m n := by
+  obtain ⟨_, _, _, hh⟩ := ho.part htl
+  have hd : m.Dead b := hh.dead hp
+  exact WP.liftMem (ErrOk.of_run hs (load_dead_native hd hpb))
+    (fun _ _ hr => (load_dead hd hpb hr).elim) (fun _ => .inl hs)
 
 end Proto
 end Conc

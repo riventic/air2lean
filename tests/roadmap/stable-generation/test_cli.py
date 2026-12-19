@@ -18,6 +18,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts"))
+from example_args import example_args  # noqa: E402
 SCRIPT = ROOT / 'scripts/semantic-fingerprints.py'
 spec = importlib.util.spec_from_file_location('fingerprints', SCRIPT)
 fp = importlib.util.module_from_spec(spec); spec.loader.exec_module(fp)
@@ -71,19 +73,22 @@ def mutate(doc):
     return doc
 
 
-def translate(binary, air, work, label, ex, *flags, source_map=True, profile='legacy-abi64-le'):
+def translate(binary, air, work, label, ex, *flags, source_map=True):
     out = work / f'{label}.lean'
-    # The shared golden AIR is schema 11: its translation needs the explicit legacy profile.
-    # The example's own admissions (examples/<ex>/translate.args, as scripts/check.sh) apply too.
-    args = ROOT / 'examples' / ex / 'translate.args'
-    admissions = args.read_text().split() if args.is_file() else []
+    admissions = example_args(ROOT, ex)
     command = [str(binary), str(air), '-o', str(out), '--namespace', ex.capitalize(),
-               '--prefix', ex + '.', '--profile', profile, *admissions, *flags]
+               '--prefix', ex + '.', '--profile', 'abi64-le-v1', *admissions, *flags]
     sidecar = work / f'{label}.source-map.json'
     if source_map: command += ['--source-map-json', str(sidecar)]
     result = subprocess.run(command, capture_output=True, timeout=300)
     assert result.returncode == 0, (label, result.stderr.decode())
     return out, sidecar
+
+
+def unrelated_instance(docs, ex, marker='__anon_'):
+    # A std helper can sort first. Its module identity cannot name a root declaration.
+    root = next(doc for doc in docs if doc['module'] == 'root')
+    return dict(root, name=f'{ex}.unrelatedGeneric{marker}424242')
 
 
 def write_air(directory, documents, hashed=False):
@@ -122,23 +127,23 @@ def check_example(binary, ex, work, version=None):
     translator renames to the same stable `__anon_<k>` (Air2Lean/Air/Anon.lean). Returns whether
     the example was checked."""
     if version is None:
-        golden, profile, label, marker = ROOT / 'tests/golden' / ex / 'air', 'legacy-abi64-le', ex, '__anon_'
+        golden, label, marker = ROOT / 'tests/golden' / ex / 'air', ex, '__anon_'
         docs = [json.loads(p.read_text()) for p in sorted(golden.glob('*.json'))]
     else:
         found = version_golden(ex, version, work)
         if found is None:
             return False
-        (golden, docs), profile, label, marker = found, 'abi64-le-v1', f'{ex}-{version}', '__func_'
+        (golden, docs), label, marker = found, f'{ex}-{version}', '__func_'
     names = sorted(doc['name'] for doc in docs)
 
-    plain, _ = translate(binary, golden, work, f'{label}-plain', ex, source_map=False, profile=profile)
-    mapped, _ = translate(binary, golden, work, f'{label}-mapped', ex, profile=profile)
+    plain, _ = translate(binary, golden, work, f'{label}-plain', ex, source_map=False)
+    mapped, _ = translate(binary, golden, work, f'{label}-mapped', ex)
     assert plain.read_bytes() == mapped.read_bytes(), f'{label}: --source-map-json changed generated Lean'
     if version is None:
         committed = ROOT / 'Proofs' / ex.capitalize() / 'Gen.lean'
         assert mapped.read_bytes().split(b'\n', 1)[1] == committed.read_bytes(), f'{ex}: golden body changed'
 
-    base_gen, base_map = translate(binary, golden, work, f'{label}-base', ex, '--proof-api', profile=profile)
+    base_gen, base_map = translate(binary, golden, work, f'{label}-base', ex, '--proof-api')
     base = fp.load_sidecar(base_map, base_gen)
     assert sorted(r['source'] for r in base['functions']) == names
     for record in base['functions']:
@@ -146,10 +151,10 @@ def check_example(binary, ex, work, version=None):
 
     # (a) harmless: renumbered IDs, shifted lines, hashed storage keys, unrelated instance.
     rng = random.Random(ex)
-    extra = copy.deepcopy(docs[0]); extra['name'] = f'{ex}.unrelatedGeneric{marker}424242'
+    extra = unrelated_instance(docs, ex, marker)
     write_air(work / f'{label}-harmless', [renumber(doc, rng) for doc in docs] + [extra], hashed=True)
     harmless_gen, harmless_map = translate(binary, work / f'{label}-harmless', work, f'{label}-harmless-out', ex,
-                                           '--proof-api', profile=profile)
+                                           '--proof-api')
     status, report, stderr = cli_compare(base_map, harmless_map, base_gen, harmless_gen)
     assert status == 0, (ex, stderr, report)
     assert report['unaffected'] == names and report['added'] == [f'{ex}.unrelatedGeneric__anon_1'], report
@@ -161,7 +166,7 @@ def check_example(binary, ex, work, version=None):
         return True
     write_air(work / f'{label}-changed', [mutate(doc) if doc['name'] == target else doc for doc in docs])
     changed_gen, changed_map = translate(binary, work / f'{label}-changed', work, f'{label}-changed-out', ex,
-                                         '--proof-api', profile=profile)
+                                         '--proof-api')
     status, report, stderr = cli_compare(base_map, changed_map, base_gen, changed_gen)
     assert status == 1, (label, stderr)
     assert report['invalidated'] == expected, (label, report)
@@ -227,7 +232,7 @@ def main():
         # The list is exact: an example whose goldens become (or stop being) complete must be
         # added (or removed) here, never pass or drop out silently.
         checked = [ex for ex in SEMANTIC if check_example(binary, ex, work, '0.17.1')]
-        assert checked == ['basic'], checked
+        assert checked == ['recursion', 'pointers', 'errors', 'basic'], checked
         check_generic_instance(binary, work)
         # The translator revision describes this checkout's translator sources.
         translator = fp.load_sidecar(work / 'recursion-base.source-map.json')['translator']

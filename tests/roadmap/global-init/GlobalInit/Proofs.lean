@@ -73,11 +73,6 @@ theorem bump_spec (x : BitVec 32) (hx : x.toNat + 1 < 2 ^ 32) :
       (fun r => ⟪r = x + 1⟫ ⋆ up (pts counter 4 (x + 1))) := by
   unfold bump; fsym
 
-/-- The globals of `mem0`, in block order: `mem0 σ ext = Mem.ofGlobals σ (globals0 ext)`. -/
-abbrev globals0 (ext : ExternInit) : List (Array Byte × Nat × BlockKind) :=
-  [(Enc.encode ext.counter, 4, .global), (Enc.encode ext.limit, 4, .constGlobal),
-    (Array.replicate (Enc.size (BitVec 32)) .undef, 4, .global)]
-
 open Full FAssn in
 /-- From program start, `bump` returns the external initial counter plus one: it returns, and
 neither panics nor overflows the stack. The assumption about external storage is the explicit

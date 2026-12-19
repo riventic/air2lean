@@ -14,7 +14,7 @@ protocol that has the event next to a lock.
 
 The one step the walk takes as a premise is the setter's wake (`hwake`): the code's
 `Thread.Futex.wake` is the OS's, and the OS's code differs (Linux: one `futex_wake`,
-`LinuxWakeCode.swWake_wp`; macOS: a loop over `__ulock_wake`, `Proofs/Threadsync/Event.lean`).
+`LinuxWakeCode.swWake_wp`; macOS: a loop over `__ulock_wake`, `DarwinWakeCode.swWake_wp`).
 Each program discharges it for its target and instantiates `ThreadEventCode.impl`
 (`Threadsync.resetEvent`, `Proofs/Threadsync/Event.lean`; the golden cases' `event`,
 `Proofs/Threadsync/EventCases.lean`).
@@ -25,14 +25,11 @@ open Threadsync (DPart bsD bsD_size dload dstore deadlinePre)
 
 namespace Zig.Full.ThreadEventCode
 
--- Unification must not unfold `WP` into the program (as in `Proofs/Sync/RwLock.lean`).
-attribute [local irreducible] Proto.WP
-
 variable {Tgt : Type} (X : ThreadEventCode Tgt)
 
 /-! `hwake`: the setter's `wake(maxInt(u32))` at `sw` by the code's `Thread.Futex.wake`: it is
 done (`sd`). The target's rule (Linux: `LinuxWakeCode.swWake_wp`; macOS:
-`Proofs/Threadsync/Event.lean`). -/
+`DarwinWakeCode.swWake_wp`). -/
 
 variable (hwake : ∀ {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop},
@@ -129,32 +126,10 @@ theorem set_wp_resource (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
 
 end set
 
-/-! ## `wait` -/
+/-! ## `wait`
 
-/-- A waiter's ghost value: `g` at the event's place `p`, with the part `r` (its deadline
-block). -/
-abbrev gD (L : FLock γ) (E : FEvent γ) (g : γ) (p : EPh) (r : Res) : γ := L.setPart (E.set g p) r
-
-theorem gD_ph (hE : L.Fits (E.prim L) P U ok) {g : γ} {p : EPh} {r : Res} :
-    E.ph (gD L E g p r) = p := by
-  rw [hE.ph_part, E.ph_set]
-
-theorem gD_lph (hE : L.Fits (E.prim L) P U ok) {g : γ} {p : EPh} {r : Res} :
-    L.ph (gD L E g p r) = L.ph g := by
-  rw [L.ph_setPart, hE.lph]
-
-theorem gD_set (hE : L.Fits (E.prim L) P U ok) {g : γ} {p q : EPh} {r : Res} :
-    E.set (gD L E g p r) q = gD L E g q r := by
-  rw [hE.set_part, E.set_set]
-
-theorem gD_setPart {g : γ} {p : EPh} {r r' : Res} :
-    L.setPart (gD L E g p r) r' = gD L E g p r' := L.setPart_setPart _ _ _
-
-theorem gD_part {g : γ} {p : EPh} {r : Res} : L.part (gD L E g p r) = r := L.part_setPart _ _
-
-theorem gD_self (hE : L.Fits (E.prim L) P U ok) {g : γ} {p : EPh} :
-    gD L E g p (L.part g) = E.set g p := by
-  have := L.setPart_self (E.set g p); rwa [hE.lpart] at this
+The waiter's ghost value (`gD`) and its rules are the library's
+(`ZigLean/Sep/Full/ThreadEvent.lean`). -/
 
 /-- `Deadline.wait` with no timeout (`dwaitOf`), by a waiter at `w1` with its deadline block `q`:
 one futex wait at the event's word with the value `waiting`. -/

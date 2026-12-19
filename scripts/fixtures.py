@@ -2,6 +2,7 @@
 """The proof-fixture Lake package (tests/roadmap/lakefile.toml, docs/build-cache.md#proof-fixtures).
 
     python3 -B scripts/fixtures.py build [TARGET...]
+    python3 -B scripts/fixtures.py with-runtime COMMAND [ARG...]
     python3 -B scripts/fixtures.py audit MODULE... [--declaration NAME]... [--output FILE]
     python3 -B scripts/fixtures.py audit --library LIB [MODULE...] [--declaration NAME]...
     python3 -B scripts/fixtures.py mutant NAME --src DIR --fails MODULE [--expect TEXT]...
@@ -18,6 +19,8 @@ Every Lean file of a converted fixture is elaborated by Lake, in one mode:
   Lake builds only one of two modules with the same name, silently (both libraries "pass"), so
   the build first checks that every module-name root (the first component, and each library's
   `roots`) belongs to one library and is no root of the root package's libraries.
+- `with-runtime`: share the installed toolchain digest across one guarded fixture command
+  and its subprocesses. Rehash at exit. An enclosing fixture run owns its final rehash.
 - `audit`: the normal canonical Lake producer snapshots sources before its cached build, then
   audits those exact built outputs; an explicit custom `lib` stays graph-only. Axioms are read by
   `scripts/assumptions.py --all-declarations` (kernel replay included; in a fixture-checks run
@@ -502,6 +505,9 @@ def main(argv: list[str]) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("build")
     p.add_argument("targets", nargs="*")
+    p = sub.add_parser("with-runtime")
+    p.add_argument("program")
+    p.add_argument("args", nargs=argparse.REMAINDER)
     p = sub.add_parser("audit")
     p.add_argument("modules", nargs="*")
     p.add_argument("--library")
@@ -544,16 +550,18 @@ def main(argv: list[str]) -> int:
         modules = sorted(set(a.modules) | set(library_modules(a.library) if a.library else []))
         if not modules:
             parser.error("audit: name MODULEs or --library LIB")
+    if a.command in ("audit", "with-runtime"):
         scripts_on_path()
         from assumptions import runtime_run
         try:
-            # One toolchain-runtime digest for the audit's steps, hashed again at its end.
+            # One toolchain-runtime digest for the command, hashed again at its end.
             with runtime_run():
-                code = audit(modules, a.declaration, a.output, all_declarations=not a.theorem_roots)
+                if a.command == "with-runtime":
+                    return subprocess.run([a.program, *a.args]).returncode
+                return audit(modules, a.declaration, a.output, all_declarations=not a.theorem_roots)
         except (OSError, ValueError, RuntimeError) as error:
-            print(f"fixtures audit: FAILED\n  {error}", file=sys.stderr)
+            print(f"fixtures {a.command}: FAILED\n  {error}", file=sys.stderr)
             return 1
-        return code
     if a.command == "mutant":
         return mutant(a.name, a.src, a.fails, a.expect)
     if a.command == "instance":

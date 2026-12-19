@@ -210,6 +210,29 @@ class Run(Repo):
         self.assertEqual(fx.run(out, ["A.Main:A.main"]), 1)
 
 
+class RuntimeCommand(unittest.TestCase):
+    def test_child_status_and_arguments(self):
+        fx.scripts_on_path()
+        with without_cache(), mock.patch("assumptions.runtime_run", contextlib.nullcontext), \
+                mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 7)) as run:
+            self.assertEqual(fx.main(["with-runtime", "bash", "check.sh", "--write"]), 7)
+            run.assert_called_once_with(["bash", "check.sh", "--write"])
+
+    def test_changed_runtime_overrides_success(self):
+        @contextlib.contextmanager
+        def changed():
+            yield
+            raise ValueError("toolchain runtime changed")
+
+        fx.scripts_on_path()
+        errors = io.StringIO()
+        with without_cache(), mock.patch("assumptions.runtime_run", changed), \
+                mock.patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), \
+                contextlib.redirect_stderr(errors):
+            self.assertEqual(fx.main(["with-runtime", "bash", "check.sh"]), 1)
+        self.assertIn("toolchain runtime changed", errors.getvalue())
+
+
 class Audit(unittest.TestCase):
     """Controls of `fixtures.py audit` against this repository's extractor (tools.Assurance,
     built by scripts/assumptions.py): a Lake-built module with a `sorry` or a non-standard axiom
@@ -346,6 +369,28 @@ class LakeKernelReplay(unittest.TestCase):
         self.assertIsNotNone(found)  # the package's own lookup path: receipts are used
         return found["AuditControl"]
 
+    def test_one_prefix_receipt_replays_unimported_child_and_tracks_its_changes(self):
+        parent = self.package / 'AuditControl.lean'
+        parent.write_text('theorem parent_ok : True := trivial\n')
+        child = self.package / 'AuditControl' / 'Child.lean'
+        child.parent.mkdir()
+        names = ['AuditControl', 'AuditControl.Child']
+        for value in (1, 2):
+            child.write_text(f'def childValue : Nat := {value}\n')
+            with without_cache():
+                done = fx.lake(self.package, ['build', *names], capture=True)
+                self.assertEqual(done.returncode, 0, done.stdout)
+                path = fx.lake(self.package, ['env', 'printenv', 'LEAN_PATH'], capture=True).stdout.strip()
+                found = self.assumptions.lake_kernel_replay(names, self.package, self.checker, self.runtime, path)
+            self.assertEqual({m: r['status'] for m, r in found.items()}, dict.fromkeys(names, 'pass'))
+            receipts = list((self.workspace / '.lake/build/lib/lean/KernelReplay').glob('*.olean'))
+            self.assertEqual(len(receipts), 1)
+            stamp = receipts[0].stat().st_mtime_ns
+            if value == 1:
+                first = stamp
+            else:
+                self.assertNotEqual(first, stamp)
+
     def test_receipts_are_lakes_trace(self):
         workspace = self.workspace
         receipts = workspace / ".lake/build/lib/lean/KernelReplay"
@@ -366,6 +411,24 @@ class LakeKernelReplay(unittest.TestCase):
         first = built()
         self.assertEqual(audit(honest), 0)
         self.assertEqual(built(), first)  # unchanged: the receipt is replayed, not rechecked
+        # A derived tree has new sources, manifests and lookup roots, but the
+        # same receipt for unchanged inputs. A replacement must invalidate it.
+        spec = importlib.util.spec_from_file_location("check_tree", ROOT / "scripts/check-tree.py")
+        tree = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tree)
+        original = self.package
+        self.package = original / "derived"
+        self.package.mkdir()
+        for name in ("lean-toolchain", "lakefile.toml"):
+            shutil.copy(original / name, self.package / name)
+        tree.clone_replay(original, self.package)
+        workspace = self.package / ".lake/replay"
+        receipts = workspace / ".lake/build/lib/lean/KernelReplay"
+        snapshot = next(receipts.glob("*.olean"))
+        stamp = snapshot.stat().st_mtime_ns
+        self.assertEqual(audit(honest), 0)
+        self.assertEqual(built(), (first[0], stamp))
+        first = built()
         self.assertEqual(audit(honest + "theorem other : 2 + 2 = 4 := rfl\n"), 0)
         self.assertNotEqual(built()[1], first[1])  # the module changed: checked again
         # Kernel-unchecked (debug.skipKernelTC): leanchecker rejects it, built and replayed alike.
@@ -417,7 +480,7 @@ class LakeKernelReplay(unittest.TestCase):
                 errors.append(error)
 
         def find_and_kill():
-            command = f"{self.sysroot / 'bin/leanchecker'} AuditControl"
+            command = f"{self.sysroot / 'bin/leanchecker'} AuditControl -v"
             while not stop.is_set() and not killed:
                 rows = {}
                 for row in subprocess.run(["ps", "-axo", "pid=,ppid=,command="], capture_output=True,

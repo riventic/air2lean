@@ -44,6 +44,54 @@ theorem decodeLoad_ok {α : Type} [Enc α] {blocks : Array Block} {bs : Array By
     · cases h
   · exact .inl h
 
+/-- Decoding `α` from any bytes ends, and fails only with `.illegal` or `.unspecified`. -/
+def DecodeErrors (α : Type) [Enc α] : Prop :=
+  ∀ bs, (Enc.decode bs : Result α).run ≠ none ∧
+    ∀ e, (Enc.decode bs : Result α).run = some (.error e) → e = .illegal ∨ e = .unspecified
+
+theorem decodeErrors_ptr : DecodeErrors Ptr := by
+  intro bs
+  simp only [Enc.decode]
+  split
+  · split <;> simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run, throw, throwThe,
+      MonadExceptOf.throw]
+  all_goals simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run]
+
+theorem decodeErrors_int (n : Nat) : DecodeErrors (BitVec n) := by
+  refine fun bs => ⟨intOfBytes_run_ne_none n bs false, fun e => ?_⟩
+  show (intOfBytes n bs false).run = some (.error e) → _
+  unfold intOfBytes
+  rw [← Array.foldr_toList]
+  generalize (bs.extract 0 ((n + 7) / 8)).zipIdx.toList = l
+  induction l with
+  | nil => intro h; cases h
+  | cons x xs ih =>
+    obtain ⟨b, i⟩ := x
+    simp only [List.foldr_cons]
+    intro h
+    rcases Result.bind_run_error h with h | ⟨hi, -, h⟩
+    · exact ih h
+    · revert h
+      split
+      · intro h; cases h
+      · intro h; cases h; exact .inr rfl
+
+/-- A load's decode ends, and fails only as its type's decode can (`DecodeErrors`). -/
+theorem decodeLoad_errors {α : Type} [Enc α] (hd : DecodeErrors α) (blocks : Array Block)
+    (bs : Array Byte) :
+    (decodeLoad blocks bs : Result α).run ≠ none ∧
+      ∀ e, (decodeLoad blocks bs : Result α).run = some (.error e) →
+        e = .illegal ∨ e = .unspecified := by
+  simp only [decodeLoad, ExceptT.run, ExceptT.mk]
+  have h1 := hd bs
+  have h2 := hd (exposeBytes blocks bs)
+  simp only [ExceptT.run] at h1 h2
+  split
+  · split
+    · exact h2
+    · exact ⟨by simp, fun e h => by cases h; exact .inr rfl⟩
+  · exact h1
+
 /-! ## Stack budget (MM-5, MM-18) -/
 
 /-- Without a stack budget (every generated `mem0`), a frame charges nothing and never
@@ -614,6 +662,11 @@ def Mem.Aux (m m' : Mem) : Prop :=
   m'.stacks = m.stacks ∧ m'.place = m.place ∧ m'.ticks = m.ticks ∧ m'.env = m.env
 
 theorem Mem.Aux.refl (m : Mem) : m.Aux m := ⟨rfl, rfl, rfl, rfl⟩
+
+/-- Changing only the OS state preserves the environment when the clock cursor stays put. -/
+theorem Mem.Aux.osState {m : Mem} {o : OsState} (hc : o.clockReads = m.os.clockReads) :
+    m.Aux { m with os := o } :=
+  ⟨rfl, rfl, rfl, Mem.env_eq_iff.mpr ⟨rfl, rfl, hc⟩⟩
 
 theorem Mem.Aux.trans {m₁ m₂ m₃ : Mem} (h₁ : m₁.Aux m₂) (h₂ : m₂.Aux m₃) : m₁.Aux m₃ :=
   ⟨h₂.1.trans h₁.1, h₂.2.1.trans h₁.2.1, h₂.2.2.1.trans h₁.2.2.1, h₂.2.2.2.trans h₁.2.2.2⟩

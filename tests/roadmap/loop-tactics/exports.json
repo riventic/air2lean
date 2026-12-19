@@ -29,6 +29,22 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "search/air",
+      "source": "search/search.zig",
+      "filter": "search.,mem.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["search.*"]
+    },
+    {
+      "out": "search/variants/{version}/air",
+      "source": "search/search.zig",
+      "filter": "search.,mem.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["search.*"]
+    },
+    {
       "out": "lists/variants/permuted/air",
       "source": "lists/permuted/lists.zig",
       "filter": "lists.,mem.,math.,array_list.,debug.assert,debug.SafetyLock",
