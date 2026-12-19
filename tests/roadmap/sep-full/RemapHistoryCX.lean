@@ -12,7 +12,7 @@ old record kept, thread 0's write of its own new byte races with thread 1's unma
 so no thread rule could give thread 0 the grown bytes.
 
 The model now forgets the recorded accesses to the grown offsets (`Mem.forgetFrom` in
-`Mem.mremapGrown` and `Mem.afterByteRemap`): they start with no access history, as the bytes of a
+`Mem.mremapGrown`): they start with no access history, as the bytes of a
 new block do. So the same write does not race (`grown_noRace`), and in general every clock owns
 the grown bytes (`grown_owned`, from `Mem.OwnsC.forgotten`).
 

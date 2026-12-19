@@ -1,7 +1,5 @@
 //! Architecture audit (models, area 5): `std.Io` model divergences (Zig 0.16.0).
-//! `std.Io` is collapsed to the model's `Zig.Io` (`Ty.io`); `Io.Group.cancel` is modelled as
-//! `Io.Group.await` and the cancelable `Io.futexWait` never returns `error.Canceled`
-//! (`Air2Lean/StdModels.lean`, `docs/std-models.md` §Io.Group).
+//! Regression probes for cancelation and inline execution in the model's `Zig.Io`.
 const std = @import("std");
 const Io = std.Io;
 
@@ -20,9 +18,8 @@ fn waiter(io: Io, b: *Box) void {
 }
 
 /// D-IO-CANCEL: native `std.Io.Threaded` delivers the cancelation request to the waiting
-/// task, whose futexWait returns error.Canceled: result 1. The model's `cancel` is `await`
-/// and its futexWait never cancels, so the task waits forever: every schedule ends in
-/// `Zig.Error.deadlock` (no result 1 exists in the model).
+/// task, whose futexWait returns error.Canceled: result 1. The model must admit this
+/// result alongside spurious wakeup and inline deadlock.
 pub fn cancelProbe(io: Io) u32 {
     var b: Box = .{};
     var g: Io.Group = .init;
@@ -36,9 +33,7 @@ fn handoffWaiter(io: Io, b: *Box) void {
     b.out = 5;
 }
 
-/// D-IO-INLINE: under the default `available` spawn policy (THR-02) every `Group.async` task
-/// is a new model thread, so this hand-off returns 5 on every schedule. `std.Io` is one model
-/// type whatever implementation the caller passes; with `std.Io.Threaded.global_single_threaded`
+/// D-IO-INLINE: this hand-off returns 5 on a separate thread. With `std.Io.Threaded.global_single_threaded`
 /// (or any Io that runs `async` inline, as the API permits) the task runs inside `async`,
 /// waits for a store that comes after `async` returns, and the program hangs.
 pub fn handoffProbe(io: Io) u32 {

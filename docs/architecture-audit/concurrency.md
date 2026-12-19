@@ -264,7 +264,8 @@ unmap: a value the new page never held, or a stale release clock.
 * **Fix** (coordinator ruling (b), one mechanism): every step that ends live bytes retires the
   atomic locations over them, with their messages and the threads' views (`Mem.retire`, the
   retirement that the mixed-size `retireAt` already did): `Os.munmap` (every case),
-  `Mem.mremapShrunk`, and a shrinking `Mem.afterByteRemap`. The load then has one option and
+  `Mem.mremapShrunk`, and a shrinking `Mem.afterByteRemap` (the model's byte remap, since
+  deleted). The load then has one option and
   reads `0` (`fresh_one_option`, `fresh_reads_zero`). A freed or moved block never comes alive
   again, so its locations stay inert. `ALoc.hits` now ignores zero-length ranges and locations,
   like the race check.
