@@ -253,6 +253,63 @@ pub fn growCircle(p: *Shape) void {
     }
 }
 
+/// Store the whole union `s` at `p` (one store of a tagged union value: payload and tag), then
+/// read it back.
+pub fn copyShape(p: *Shape, s: Shape) u32 {
+    p.* = s;
+    return shapeArea(p);
+}
+
+/// A tagged union whose tag is more aligned than its payloads: 8 bytes, the tag at 0 and the
+/// payload at 4.
+pub const Tagged = union(enum(u32)) {
+    byte: u8,
+    pair: [2]u8,
+};
+
+/// Add `d` to the first byte of the payload through a pointer to the active payload (at byte 4),
+/// and return the byte (`.byte`) or the second byte (`.pair`).
+pub fn bumpTagged(p: *Tagged, d: u8) u8 {
+    switch (p.*) {
+        .byte => |*b| {
+            b.* +%= d;
+            return b.*;
+        },
+        .pair => |*q| {
+            q[0] +%= d;
+            return q[1];
+        },
+    }
+}
+
+/// 12 bits: `b` is at bit 4.
+pub const Inner = packed struct(u12) {
+    a: u4,
+    b: u8,
+};
+
+/// 16 bits: `mid` is at bit 4, so `mid.b` is at bit 8, a whole byte.
+pub const Outer = packed struct(u16) {
+    lo: u4,
+    mid: Inner,
+};
+
+/// Add `d` to the `b` field of the `Inner` that `q` points to.
+fn bumpB(q: anytype, d: u8) void {
+    const r = &q.b;
+    r.* +%= d;
+}
+
+/// Store `bits` at `o`, add `d` to `o.mid.b` through a pointer to `o.mid` (a bit-pointer at
+/// bit 4), then read `o` back. A pointer to `b` behind it is at bit 8 of the host: a bit-pointer
+/// from 0.16.0, a byte pointer to byte 1 before (the compiler's
+/// `Type.packedStructFieldPtrInfo`).
+pub fn bumpInner(o: *Outer, bits: u16, d: u8) u16 {
+    o.* = @bitCast(bits);
+    bumpB(&o.mid, d);
+    return @bitCast(o.*);
+}
+
 pub const ParseError = error{ Empty, TooBig };
 
 fn digit(c: u8) ParseError!u8 {
@@ -311,6 +368,20 @@ pub const Word = extern union {
 
 fn wordOf(v: u32) Word {
     return .{ .int = v };
+}
+
+/// A small struct returned by value: the result goes through the return pointer (AIR `ret_ptr`,
+/// two field stores, `ret_load`) at every supported Zig version.
+pub const Rec = struct { a: u32, b: u8 };
+
+pub fn mkRec(a: u32, b: u8) Rec {
+    return .{ .a = a, .b = b };
+}
+
+/// `mkRec`'s fields combined (wrapping): the one corpus function whose callee ends in `ret_load`.
+pub fn useRec(a: u32, b: u8) u32 {
+    const r = mkRec(a, b);
+    return r.a +% r.b;
 }
 
 /// The low half of `v` (a `Word` returned by value, read through `half`).
@@ -417,12 +488,17 @@ comptime {
     _ = &setCircle;
     _ = &shapeArea;
     _ = &growCircle;
+    _ = &copyShape;
+    _ = &bumpTagged;
+    _ = &bumpInner;
     _ = &bumpDigit;
     _ = &setNum;
     _ = &numInt;
     _ = &numRoundTrip;
     _ = &wordByte;
     _ = &wordHalf;
+    _ = &mkRec;
+    _ = &useRec;
     _ = &setHalf;
     _ = &regSigned;
     _ = &setRegFlags;

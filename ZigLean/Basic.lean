@@ -96,6 +96,19 @@ theorem Result.bind_run_ne_none {α β : Type} {r : Result α} {f : α → Resul
   | some (.error _) => simp [pure]
   | some (.ok a) => simpa using hf a
 
+/-- The error of a bind is the first result's, or the second one's after a success. -/
+theorem Result.bind_run_error {α β : Type} {r : Result α} {g : α → Result β} {e : Error}
+    (h : (r >>= g).run = some (.error e)) :
+    r.run = some (.error e) ∨ ∃ x, r.run = some (.ok x) ∧ (g x).run = some (.error e) := by
+  revert h
+  simp only [bind, ExceptT.bind, ExceptT.run, ExceptT.mk]
+  cases (r : Option (Except Error α)) with
+  | none => intro h; cases h
+  | some x =>
+    cases x with
+    | error e' => intro h; cases h; exact .inl rfl
+    | ok x => intro h; exact .inr ⟨x, rfl, h⟩
+
 theorem Result.exists_ok_of_run_ne_none {α : Type} {r : Result α} (hr : r.run ≠ none)
     (he : ∀ e, r.run ≠ some (.error e)) : ∃ a, r.run = some (.ok a) := by
   match h : r.run with
@@ -298,9 +311,12 @@ of two (`shiftRhsTooBig`, which the translator rejects); the `Log2Int` count of 
 width is always in range. -/
 @[inline] def shiftCountOk {m : Nat} (n : Nat) (b : BitVec m) : Bool := b.toNat < n || b.toNat == 0
 
-/-- `<<|` saturates when set bits would be shifted out. -/
+/-- `<<|` saturates when set bits would be shifted out: the clamp of `a * 2 ^ b`
+(`Zig.shlSat_eq_clamp`). A count past the width saturates like the width itself, so the exponent is
+capped at `n`: a count such as `2 ^ 96` would otherwise make the evaluator compute `2 ^ (2 ^ 96)`
+(`Nat.pow exponent is too big`; Q01, `<<|` with a `u97` count). -/
 @[inline] def shlSat {m : Nat} (s : Bool) (a : BitVec n) (b : BitVec m) : BitVec n :=
-  clamp s n (val s a * 2 ^ b.toNat)
+  clamp s n (val s a * 2 ^ Min.min b.toNat n)
 
 @[inline] def shr {m : Nat} (s : Bool) (a : BitVec n) (b : BitVec m) : BitVec n :=
   if s then a.sshiftRight b.toNat else a >>> b.toNat

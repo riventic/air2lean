@@ -16,6 +16,28 @@ open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
 
 set_option linter.unusedVariables false
 
+/-- Keep a successful choice even when a different edge matches definitionally.
+The first token fixes the witness used by the pure fact. -/
+example (tok : Nat → FAssn) (edge : Nat → Nat → FAssn) (x y a : Nat) :
+    EUpd (tok x ⋆ tok y ⋆ edge y a ⋆ edge x (0 + a))
+      (FAssn.ex fun n : Nat => FAssn.ex fun m : Nat =>
+        tok n ⋆ tok m ⋆ edge n a ⋆ edge m (0 + a) ⋆ ⟪n = x⟫) := by
+  fsym_entail
+
+/-- The first token alone would bind the wrong witness. The key fixes the
+address, the edge fixes the witness, and each token can be spent only once. -/
+example (key tok : Nat → FAssn) (edge : Nat → Nat → FAssn) (x y a b : Nat) :
+    EUpd (tok y ⋆ tok x ⋆ edge y b ⋆ edge x a ⋆ key a)
+      (FAssn.ex fun n : Nat => FAssn.ex fun p : Nat => FAssn.ex fun m : Nat =>
+        tok n ⋆ tok m ⋆ edge n p ⋆ key p ⋆ edge m b) := by
+  fsym_entail
+
+example (tok : Nat → FAssn) (edge : Nat → Nat → FAssn) (x y a b : Nat) : True := by
+  fail_if_success
+    have : EUpd (tok y ⋆ tok x ⋆ edge y b ⋆ edge x a)
+        (FAssn.ex fun n : Nat => tok n ⋆ tok n ⋆ edge n a ⋆ edge y b) := by fsym_entail
+  trivial
+
 /-- A claim with symbolic bounds is carved out of a covering claim; the rest is dropped. -/
 theorem carve {b : BlockId} {lo a c hi : Nat} (h1 : lo ≤ a) (h2 : a ≤ c) (h3 : c ≤ hi) :
     EUpd (bclaim b lo hi) (bclaim b a c) := by
@@ -57,7 +79,7 @@ theorem not_law {lo hi : Nat} : span lo hi = span lo hi := rfl
 theorem span_split' {lo m hi : Nat} (h1 : lo ≤ m) (h2 : m ≤ hi) : (span lo m ⋆ span m hi) = span lo hi :=
   span_split h1 h2
 
-/-- error: @[fsym_plan] SepAuto.Plan.not_law: the left side is not a separating conjunction; expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …` -/
+/-- error: @[fsym_plan] SepAuto.Plan.not_law: expected a range law `X … lo m … ⋆ X … m hi … = X … lo hi …` (the left side is not a separating conjunction) or a sum law `X … (a + b) … = X … a … ⋆ X … b …` (not exactly one side is a separating conjunction) -/
 #guard_msgs in
 attribute [fsym_plan] not_law
 

@@ -11,9 +11,12 @@ a hand-built raw function on which the rewrite's own condition decides the outco
 * a rewrite that drops, forwards or moves an instruction must leave unchanged a function that
   differs from its pattern in exactly the condition that makes the rewrite meaning-preserving
   (a read before the copy's store, a write between a load and its item read, a signed `0 <= x`,
-  a read placeholder or lane pointer, a load that is no pointer formation);
+  a pointer comparison repeated after a call, a read placeholder or lane pointer, a load that is
+  no pointer formation);
 * a rewrite that only renames or renumbers must give the one right result (an integer `bit_and`
-  stays, an `arg` takes its runtime slot, a call receives the error return trace).
+  stays, an `arg` takes its runtime slot, a call receives the error return trace), and decoding
+  must rank (`decodeRaw`) and accept a canonical function only where it decodes as itself
+  (`decodesAsItself`), which binds `argRanks` (`CanonTags.lean`).
 
 These are negative tests of the rewrites, not preservation proofs: the rewrites stay trusted.
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
@@ -114,19 +117,48 @@ def signedCheck : RawFunc :=
   fn .v0_15_2 #[tI32] #[arg 0 tI32 0, inst 1 "cmp_lte" tBool #[.int tI32 0, .inst 0], check 2 1,
     ret 6 (.int tU8 0)]
 
-/-- A load through a C pointer, a store through it, a safety check, then the loaded value: the
-load is no pointer formation and reads the old byte. -/
+/-- Two pointers compared with `cmp_lt`, `early`, that comparison's check, `between`, then the same
+comparison and its check. -/
+def ptrDup (between : Array RawInst) (early : Array RawInst := #[]) : RawFunc :=
+  fn .v0_15_2 #[tPU8, tPU8] (#[arg 0 tPU8 0, arg 1 tPU8 1, inst 2 "cmp_lt" tBool #[.inst 0, .inst 1]] ++
+    early ++ #[check 3 2] ++ between ++
+    #[inst 10 "cmp_lt" tBool #[.inst 0, .inst 1], check 11 10, ret 15 (.int tU8 0)])
+
+def callG (id : InstId) : RawInst := { inst id "call" tVoid with callee := some (.func "canon.g" false) }
+
+/-- A call between the two pointer comparisons' checks: the call may move a block, so the second
+comparison may differ from the first. -/
+def ptrDupPastCall : RawFunc := ptrDup #[callG 7]
+
+/-- The call between the first comparison and its check: the first comparison ran before the
+call, the second after it. -/
+def ptrDupCompareBeforeCall : RawFunc := ptrDup #[] #[callG 7]
+
+/-- A load through a C pointer, a safety check, then the loaded value: the load is no pointer
+formation (it reads the memory), so it stays before the check. -/
 def loadBeforeCheck : RawFunc :=
   fn .v0_16_0 #[tCPtr, tBool] #[arg 0 tCPtr 0, arg 1 tBool 1, inst 2 "load" tU8 #[.inst 0],
-    inst 3 "store" tVoid #[.inst 0, .int tU8 9], check 4 1, ret 8 (.inst 2)]
+    check 4 1, ret 8 (.inst 2)]
+
+/-- A pointer formed from a C pointer, a call, a safety check, then a load through the pointer:
+the model forms a pointer on the memory, which the call may change. -/
+def formationBeforeCall : RawFunc :=
+  fn .v0_16_0 #[tCPtr, tBool] #[arg 0 tCPtr 0, arg 1 tBool 1,
+    inst 2 "ptr_add" tCPtr #[.inst 0, .int tU64 1],
+    { inst 3 "call" tVoid with callee := some (.func "canon.g" false) }, check 4 1,
+    inst 8 "load" tU8 #[.inst 2], ret 9 (.inst 8)]
 
 def unchanged (name : String) (rewrite : RawFunc → RawFunc) (f : RawFunc) : String × Bool :=
   (name, rewrite f == f)
 
 def checks : List (String × Bool) := [
-  ("versionTags.int.bit_and", (versionTags (bitAnd tU8)).toOption.bind (tagOf · 2) == some "bit_and"),
-  ("versionTags.bool.bit_and", (versionTags (bitAnd tBool)).toOption.bind (tagOf · 2) == some "bool_and"),
+  ("boolOps.int.bit_and", tagOf (boolOps (bitAnd tU8)) 2 == some "bit_and"),
+  ("boolOps.bool.bit_and", tagOf (boolOps (bitAnd tBool)) 2 == some "bool_and"),
   ("argRanks.slot", ((argRanks ranked).toOption.map fun f => f.body.map (·.param)) == some #[some 1, none]),
+  -- Decoding ranks (`decodeRaw`), and only a ranked function decodes as itself.
+  ("decode.ranks", ((decodeRaw ranked).toOption.map fun f => f.body.map (·.param)) == some #[some 1, none]),
+  ("decode.self.unranked", !decodesAsItself ranked),
+  ("decode.self.ranked", (argRanks ranked).toOption.any decodesAsItself),
   -- The trace parameter is the new last one (instruction 2), and the call passes it.
   ("errTraces.call", ((errTraces traced).toOption.map fun f =>
       (f.params, f.body.map fun i => (i.id, i.tag, i.param, i.args))) ==
@@ -136,7 +168,10 @@ def checks : List (String × Bool) := [
   unchanged "forwardReadOnlyCopies.read.before.store" forwardReadOnlyCopies readBeforeStore,
   unchanged "itemReads.write.between" itemReads writeBetween,
   unchanged "dropTrueChecks.signed" dropTrueChecks signedCheck,
-  unchanged "sinkPastChecks.load" sinkPastChecks loadBeforeCheck]
+  unchanged "dropTrueChecks.ptr.past.call" dropTrueChecks ptrDupPastCall,
+  unchanged "dropTrueChecks.ptr.compared.before.call" dropTrueChecks ptrDupCompareBeforeCall,
+  unchanged "sinkPastChecks.load" sinkPastChecks loadBeforeCheck,
+  unchanged "sinkPastChecks.call" sinkPastChecks formationBeforeCall]
 
 end CanonRewrites
 

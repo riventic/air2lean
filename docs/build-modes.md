@@ -41,8 +41,9 @@ no illegal behaviour on that input. This holds only if export, translation and L
 lowering are faithful (TRU-02, TRU-03). This is the premise behind the README sentence on
 ReleaseFast. No output, layout or performance correspondence is claimed beyond the tested
 inputs, and ReleaseFast AIR is never translated by default: the translator admits only the
-qualified `ReleaseSafe`/`stage2_llvm` profile unless `--allow-unqualified-build-mode` is
-given, and that opt-in is recorded in the generated header (`docs/air-json.md` §Schema
+qualified profiles (`BuildProfile.qualifiedBuilds`: `ReleaseSafe`/`stage2_llvm`, and
+`ReleaseSafe`/`stage2_x86_64` at the versions with native records, on x86_64-linux-gnu at
+`-mcpu=baseline`) unless `--allow-unqualified-build-mode` is given, and that opt-in is recorded in the generated header (`docs/air-json.md` §Schema
 table). The premise does not cover code under
 `@setRuntimeSafety(false)` or `@setFloatMode(.optimized)`. It also does not cover other
 CPU features, other error-tracing settings, or comptime branches on
@@ -138,8 +139,8 @@ timing); `record --verify` does not compare that count.
 | aarch64-linux | ReleaseFast, ReleaseSmall | llvm | 0 | 4922 |
 | x86_64-linux | ReleaseSafe, Debug | llvm | 0 | 0 |
 | x86_64-linux | ReleaseFast, ReleaseSmall | llvm | 0 | 4922 |
-| x86_64-linux | ReleaseSafe, Debug | stage2_x86_64 | 0 (34343 cases; `floatops`, `layout` rejected, `asm` not compiled) | 0 |
-| x86_64-linux | ReleaseFast | stage2_x86_64 | 0 (34343 cases) | 4035 |
+| x86_64-linux | ReleaseSafe, Debug | stage2_x86_64 | 0 at 0.15.2, 0.16.0 and 0.17.1 (native, 74121–74221 cases each; `layout` rejected, `asm` not compiled) | 0 |
+| x86_64-linux | ReleaseFast | stage2_x86_64 | 0 (0.16.0, emulated, 34343 cases; `floatops` rejected then) | 4035 |
 | x86_64-linux | ReleaseSmall | stage2_x86_64 | no run | |
 
 No run counts a `host_difference`: each host tests its own translation, whose float rules are
@@ -203,36 +204,82 @@ LLVM modes run on the hosted runner in about 16 minutes, Lean build excluded.
 **stage2_x86_64.** The self-hosted backend disagreed with the LLVM backend and the model on
 legal inputs in three places
 ([`stage2-x86_64-divergences.zig`](../tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig)).
-Each is now outside the subset on a `stage2_x86_64` profile, or no longer a divergence:
+Each is now modelled with the backend's own lowering, outside the subset on a `stage2_x86_64`
+profile, or no longer a divergence:
 
 - **float `@mod`** with a remainder of the other sign (346 cases): the backend computes
-  `r = fmod(a, b)` and adds `b` once when `r` and `b` differ in sign; the model is the LLVM
-  lowering `rem(rem(a, b) + b, b)`. They differ when `r + b` rounds to `b`. The translator
-  rejects a float `@mod` on a `stage2_x86_64` profile (`CheckCtx.checkStage2Backend`).
+  `r = fmod(a, b)` (compiler_rt's `__fmodh`, `fmodf`, `fmod`, `__fmodx`, `fmodq`/`fmodf128`) and
+  adds `b` once (`__addhf3`, `addss`/`addsd`, x87 `fadd`, `__addtf3`) when `r`'s sign bit differs
+  from `b`'s and its other bits are not all zero; the LLVM lowering is
+  `a < 0 ? rem(rem(a, b) + b, b) : rem(a, b)`. They differ when `r + b` rounds to `b`, when `b`
+  is negative or infinite, and on a zero remainder of a negative `a`. The code generator
+  (`src/codegen/x86_64/CodeGen.zig`, `.mod`; `src/arch/x86_64` before 0.16.0) has this sequence,
+  for scalars and vector lanes of every float width, at 0.14.1, 0.15.2, 0.16.0 and 0.17.1. The
+  translator emits it on a `stage2_x86_64` profile (`Dialect.floatModLowering?` `.addOnce`,
+  `Zig.Float.modAddOnceChk`/`modAddOnceRtChk`) and rejects a float `@mod` on a backend whose
+  lowering it does not state (`CheckCtx.checkFloatMod`; the C backend's `zig_mod_f*` is
+  `a - @divFloor(a, b) * b`, rounded twice:
+  [2026-12-17-backend-optin-llvm-semantics.md](architecture-audit/2026-12-17-backend-optin-llvm-semantics.md)).
+  `tests/roadmap/build-modes/float_mod.zig` runs both lowerings natively on x86_64-linux, every
+  width, scalar and vector, in Debug and ReleaseSafe, at all four versions (`float_mod.expected`,
+  160 rows, the same at each), and `FloatMod.lean` checks `Zig.Float.modRt` and
+  `Zig.Float.modAddOnceRt` against every row in the kernel.
 - **a signed packed-union field** narrower than a register (173 cases): a native probe
   (Zig 0.16.0 and 0.17.1; widths 1, 2, 3, 4, 7, 12, 20, 24, 33, 48 and 63 diverge, 8, 16, 32
   and 64 do not) shows that the backend does not sign-extend a signed field of a
   `packed union` whose width is not 8, 16, 32 or 64 bits (`i4` `-8` reads as `8`,
   also through `@as(i64, ...)` and `< 0`), while packed struct fields and `@bitCast` are
   correct. The translator rejects such a read (or a pointer to the field, or a signed enum
-  tag field) on a `stage2_x86_64` profile.
+  tag field) on a `stage2_x86_64` profile, and on every backend other than LLVM whose sign
+  extension is not recorded (`Dialect.signExtendsNarrowUnionFields`). On x86_64-linux hardware
+  the `i4` case reproduces at 0.14.1, 0.15.2, 0.16.0 and 0.17.1, in Debug and ReleaseSafe
+  ([upstream draft](upstream/x86_64-stage2-packed-union-signed-field.md)).
 - **f80 `@min`/`@max` of signed zeros** (2 cases): the model leaves the sign of the zero
   unspecified on every target since [PR143](https://github.com/riventic/air2lean/pull/143).
+- **integer multiplication above 64 bits at Zig 0.14.1** (`@mulWithOverflow`, `*%`): the 0.14.1
+  backend takes the overflow of the partial products from `imul`'s signed `OF` and never
+  truncates below 128 bits. The translator rejects every integer multiplication wider than 64
+  bits (`*`, `*%`, `*|`, `@mulWithOverflow`, `@reduce(.Mul, …)`, scalar or vector lane) on a
+  0.14.1 `stage2_x86_64` profile (`Dialect.intMulLowered`;
+  [2026-12-17-stage2-0141-u128-mul-overflow.md](architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md)).
+  0.15.2 rewrote the lowering and is right.
+- **`@enumFromInt` at Zig 0.14.1** (253 cases of `variants.lightOf` in the 0.14.1 run): Sema
+  gives a backend without the feature `safety_checked_instructions` (every backend but LLVM)
+  an unchecked `bitcast` to the enum, then `is_named_enum_value` and an `invalidEnumValue`
+  safety check, instead of `intcast_safe`. The model read the unchecked cast as illegal
+  behaviour (`.illegal`) where the binary panics. Under `Dialect.enumFromIntExpanded` (the
+  self-hosted x86_64 backend at 0.14.1, the only one with that check) the translator reads such
+  a cast, directly followed by its check, as checked (`checkExpandedEnumCasts`), for every
+  exhaustive enum and tag type; any other shape stays `.illegal`.
+  `tests/roadmap/build-modes/stage2-air-enum/` holds the exports of
+  `reproducers/stage2-0141-enum-from-int.zig` at 0.14.1 and 0.15.2 (`stage2_rules.py`
+  `test_enum_from_int_expansion_checked`).
 
 `tests/roadmap/build-modes/stage2-air/<version>/` holds the patched compilers' self-hosted
 exports of the reproducer's `modF16` and `setNib` (0.16.0, 0.17.1; declared in
 `tests/roadmap/build-modes/exports.json`, pinned by its `exports.lock.json`); `stage2_rules.py` checks
-that both are rejected under their profile and accepted when the profile names stage2_llvm.
+that `setNib` is rejected under its profile and accepted when the profile names stage2_llvm, and
+that `modF16` is translated with each backend's `@mod` lowering and rejected under stage2_c.
 
-A stage2_x86_64 run tests the backend's own translation. `scripts/build-mode-docker.sh` first
-runs `scripts/stage2-translations.py`: each example is exported by the patched compiler with
+A stage2_x86_64 run tests the backend's own translation. `scripts/build-mode-native.sh` (on a
+native x86_64-linux host) and `scripts/build-mode-docker.sh` first run
+`scripts/stage2-translations.py`: each example is exported by the patched compiler with
 `-fno-llvm -target x86_64-linux-gnu -mcpu=baseline` and translated under that stage2_x86_64
-profile. An accepted translation must equal the committed one that the run's Lean side builds
-(compared after the profile header); a different one fails the run. A rejected example (0.16.0:
-`floatops`, `layout`) is left out with its diagnostics in the run record's `excluded_examples`,
-as is `examples/asm`, which the backend cannot compile at `-mcpu=baseline` (it cannot encode
-the `lzcnt` and `popcnt` inline asm). For every other example the stage2_x86_64 translation is
-the committed translation, so the runs compare the stage2 binary with its own model.
+profile, and the run's Lean side builds that translation in place of the committed one (a
+check tree, `check-tree.py create --replace`); `own-lowering` lists the examples where it
+differs from the committed one (a float `@mod`, the self-hosted backend's vector layouts). A
+rejected example is left out with its diagnostics in the run record's `excluded_examples`, as is
+`examples/asm`, which the backend cannot compile at `-mcpu=baseline` (it cannot encode the
+`lzcnt` and `popcnt` inline asm). So the runs compare the stage2 binary with its own model.
+
+The Debug and ReleaseSafe records
+(`assurance/build-mode-runs/<version>--x86_64-linux--<mode>--stage2_x86_64.json`) come from
+`scripts/build-mode-native.sh` on x86_64 Linux hardware (`emulated: false`), one per Zig version.
+ReleaseSafe stage2_x86_64 AIR of a version with both records is translated without
+`--allow-unqualified-build-mode` (`BuildProfile.qualifiedBuilds`; `stage2_rules.py` derives the
+versions from the records and checks the translator's list against them). No ReleaseFast or
+ReleaseSmall stage2 record is added: the maintainer's decision on BM-4 admits no new
+ReleaseFast/ReleaseSmall records or claims.
 
 ### Fresh inputs
 

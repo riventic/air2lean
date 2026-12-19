@@ -3,7 +3,11 @@
  "zig_version": "0.15.2",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "kinds.Buf(f32,4,0).make",
@@ -42,7 +48,7 @@
  "src": {
   "file": "kinds.zig",
   "module": "kinds",
-  "decl_line": 15
+  "decl_line": 18
  },
  "params": [
   0,
@@ -128,7 +134,7 @@
    "ty": 6,
    "callee": {
     "ty": 7,
-    "func": "mem.Allocator.allocSentinel__anon_839",
+    "func": "mem.Allocator.allocSentinel__anon_1227",
     "module": "std",
     "instance_key": "39ca3fb2a5a419963b79a27ec7675135a53af1aedb852e6b036252e8d6483824",
     "noreturn": false

@@ -4,19 +4,21 @@
 # P4b: resize/remap/free proved against the full-state FAllocSpec (PageSpec.lean,
 # PageSpecMacos.lean), the whole vtable with alloc for alignments up to a page (PageAlloc.lean for
 # x86_64-linux, PageAllocMacos.lean for aarch64-macos, over the hint state of PageTok.lean), the
-# obstructions (PageObstruction.lean), the O5 regressions (PageAlloc.alloc_high, alloc_top, alloc_edge), a
-# mutant (mutant.sh); the four entries as thread triples and CAllocSpec (PageThread.lean for
+# obstructions (PageObstruction.lean), the O5 regressions (PageAlloc.alloc_high, alloc_top, alloc_edge), the
+# mutants of realloc (mutant.sh); the four entries as thread triples and CAllocSpec (PageThread.lean for
 # x86_64-linux, PageThreadMacos.lean for aarch64-macos); the memory-safety tutorial's refuted
 # clients over the page allocator (ListsPage.lean). Every Lean file is a module of the fixture's library AllocTranslated (tests/roadmap/lakefile.toml), built
 # by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py). Needs
 # a built translator; runs no compiler. The AIR of both programs is exports.json's export, pinned
 # by exports.lock.json (scripts/fixture-exports.py), of Zig 0.17.1 and 0.16.0: the retained
 # translations are 0.17.1's, and the same proofs, audit, `#guard`s and growth lines are checked
-# over the 0.16.0 ones in a check tree (scripts/check-tree.py).
+# over the 0.16.0 ones in a check tree (scripts/check-tree.py). The two older
+# versions check the page translations and the macOS PageSpec rules.
 # M02: the model's lines of the growths by `remap` and `realloc` (in place, moved, failed, the
 # read of a moved block's old address; Eval.lean `growLinux`, `growMacos`), and those of the fixed
-# buffer (`fbaGrowLinux`, `fbaGrowMacos`), are compared with the `page_grow` and `fba_grow` lines
-# of expected-linux.txt and expected.txt on every host. With
+# buffer (`fbaGrowLinux`, `fbaGrowMacos`) and of an `ArenaAllocator` over a fixed buffer
+# (`arenaGrowLinux`, `arenaGrowMacos`), are compared with the `page_grow`, `fba_grow` and
+# `arena_grow` lines of expected-linux.txt and expected.txt on every host. With
 # AIR2LEAN_NATIVE_ZIG (a stock Zig 0.16.0 or 0.17.1), also builds and runs native.zig and compares it with
 # expected.txt (16 KiB pages, recorded on aarch64-macos) or expected-linux.txt (4 KiB pages,
 # recorded on x86_64-linux): the output depends on the page size only, not on the OS. So the
@@ -46,7 +48,7 @@ translate() {  # translate VERSION PROG OS OUT: OUT is AllocTranslated.<module> 
 # The retained translations are the fresh ones of Zig 0.17.1, byte for byte (Lake builds the
 # retained files). The 0.16.0 ones replace them in the check tree (below).
 replace=()
-for prog in page fba; do
+for prog in page fba arena; do
   for os in linux macos; do
     m=$(module "$prog" "$os")
     translate 0.17.1 "$prog" "$os" "$work/$m.lean"
@@ -79,7 +81,8 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
   # PageSpecMacos.lean for aarch64-macos: the invariant PageTok.lean and `fsym`), PageAlloc,
   # PageAllocMacos, PageThread, PageThreadMacos, PageCreation, ListsPage and KernelBytes.
   python3 -B scripts/fixtures.py build AllocTranslated
-  # Axioms from the built environment. A mutant whose shrink leaks the cut pages fails PageSpec
+  # Axioms from the built environment. The mutants of `realloc` (a shrink that leaks the cut
+  # pages, a failed remap that unmaps the old mapping, a remap to the old length) fail PageSpec
   # (mutant.sh).
   python3 -B scripts/fixtures.py audit PageObstruction PageTok PageSpec PageSpecMacos PageAlloc \
     PageAllocMacos PageThread PageThreadMacos PageCreation ListsPage KernelBytes "${theorems[@]}"
@@ -87,11 +90,15 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
   python3 -B scripts/fixtures.py run "$1" AllocTranslated.Eval:AllocTranslated.Eval.growLinux \
     AllocTranslated.Eval:AllocTranslated.Eval.growMacos \
     AllocTranslated.Eval:AllocTranslated.Eval.fbaGrowLinux \
-    AllocTranslated.Eval:AllocTranslated.Eval.fbaGrowMacos
+    AllocTranslated.Eval:AllocTranslated.Eval.fbaGrowMacos \
+    AllocTranslated.Eval:AllocTranslated.Eval.arenaGrowLinux \
+    AllocTranslated.Eval:AllocTranslated.Eval.arenaGrowMacos
   diff <(grep '^page_grow' "$here/expected-linux.txt") "$1/AllocTranslated.Eval.growLinux.txt"
   diff <(grep '^page_grow' "$here/expected.txt") "$1/AllocTranslated.Eval.growMacos.txt"
   diff <(grep '^fba_grow' "$here/expected-linux.txt") "$1/AllocTranslated.Eval.fbaGrowLinux.txt"
   diff <(grep '^fba_grow' "$here/expected.txt") "$1/AllocTranslated.Eval.fbaGrowMacos.txt"
+  diff <(grep '^arena_grow' "$here/expected-linux.txt") "$1/AllocTranslated.Eval.arenaGrowLinux.txt"
+  diff <(grep '^arena_grow' "$here/expected.txt") "$1/AllocTranslated.Eval.arenaGrowMacos.txt"
 }
 prove "$work/lines"
 # The same proof text over the Zig 0.16.0 translations, in a check tree with them in place of the
@@ -100,6 +107,22 @@ prove "$work/lines"
 tree=$repo_root/.lake/check-tree/alloc-translated-0.16.0
 python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
 (cd "$tree" && prove "$work/lines-0.16.0")
+# Before 0.16.0 the protection mask was a plain u32. Elaborate the real
+# translations on both targets and check the same macOS rules. Linux's
+# unrounded remap lengths require a different mapping invariant (ledger
+# #page-unrounded-remap). Do not claim PageSpec or its clients on these trees.
+for version in 0.15.2 0.14.1; do
+  replace=()
+  for os in linux macos; do
+    m=$(module page "$os")
+    translate "$version" page "$os" "$work/$m-$version.lean"
+    replace+=(--replace "$here/AllocTranslated/$m.lean=$work/$m-$version.lean")
+  done
+  page_tree=$repo_root/.lake/check-tree/alloc-translated-$version
+  python3 -B scripts/check-tree.py create "$page_tree" "${replace[@]}"
+  (cd "$page_tree" && python3 -B scripts/fixtures.py build AllocTranslated.PageLinux PageSpecMacos &&
+    python3 -B scripts/fixtures.py audit PageSpecMacos)
+done
 bash "$here/mutant.sh"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then

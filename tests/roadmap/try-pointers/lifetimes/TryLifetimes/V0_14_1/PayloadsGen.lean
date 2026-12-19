@@ -15,8 +15,11 @@ instance : Zig.Enc Pair where
   encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.a), (4, Zig.Enc.encode v.b)]
   decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, b := ← Zig.Enc.decodeAt bs 4 }
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure cleanup16Locals where
   deriving Inhabited
@@ -177,6 +180,58 @@ def cleanupPair (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) : Zig.MemM (Except 
   | .ret v => pure v
 
 attribute [zig_run] cleanupPair
+
+structure payloadBytes32Locals where
+  deriving Inhabited
+
+inductive payloadBytes32Exit where
+  | ret (v : Except Zig.ErrName (BitVec 8))
+
+def payloadBytes32 (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Except Zig.ErrName (BitVec 8)) := do
+  let e ← ((do
+    Zig.loadDiscardBytes 8 4 p0
+    match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0 with
+    | .error _ => (do
+      let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0
+      let i5 ← pure ((.error i4) : Except Zig.ErrName (BitVec 8))
+      pure (.ret i5))
+    | .ok v3 => (do
+      let i7 ← pure (v3)
+      let i8 ← Zig.callM (Zig.ptrProject i7 (·.elem 1 (1 : BitVec 64)))
+      Zig.store (α := BitVec 8) 1 i8 p1
+      let i10 ← Zig.callM (Zig.load (BitVec 8) 1 (i7.elem 1 (3 : BitVec 64)))
+      let i11 ← pure ((.ok i10) : Except Zig.ErrName (BitVec 8))
+      pure (.ret i11))) : Zig.MM payloadBytes32Locals payloadBytes32Exit).run' (default : payloadBytes32Locals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] payloadBytes32
+
+structure payloadHalves64Locals where
+  deriving Inhabited
+
+inductive payloadHalves64Exit where
+  | ret (v : Except Zig.ErrName (BitVec 32))
+
+def payloadHalves64 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (BitVec 32)) := do
+  let e ← ((do
+    Zig.loadDiscardBytes 16 8 p0
+    match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0 with
+    | .error _ => (do
+      let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0
+      let i5 ← pure ((.error i4) : Except Zig.ErrName (BitVec 32))
+      pure (.ret i5))
+    | .ok v3 => (do
+      let i7 ← pure (v3)
+      let i8 ← pure i7
+      Zig.store (α := BitVec 32) 4 i8 p1
+      let i10 ← Zig.callM (Zig.load (BitVec 32) 4 (i7.elem 4 (1 : BitVec 64)))
+      let i11 ← pure ((.ok i10) : Except Zig.ErrName (BitVec 32))
+      pure (.ret i11))) : Zig.MM payloadHalves64Locals payloadHalves64Exit).run' (default : payloadHalves64Locals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] payloadHalves64
 
 structure resetOnError16Locals where
   deriving Inhabited

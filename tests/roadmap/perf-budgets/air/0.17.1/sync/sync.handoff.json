@@ -3,7 +3,11 @@
  "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "sync.handoff",
@@ -283,7 +289,7 @@
    "ty": 21,
    "callee": {
     "ty": 22,
-    "func": "Thread.spawn__func_676",
+    "func": "Thread.spawn__func_679",
     "module": "std",
     "instance_key": "5b38a221113926d4639251295aa67b8df731801b689ac026ff39325b51582e64",
     "noreturn": false,

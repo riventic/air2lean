@@ -18,10 +18,19 @@ and their scope.
 | `AggregateCasts/Proofs.lean` | Round trips without padding, `.unspecified` padding results, failed round trips, optional-pointer rules |
 | `Model.lean` | The translated casts against a probe output (padding bytes match any native byte) |
 | `Checker.lean` | Accepted for 0.14.1/0.15.2/0.16.0 only; layout, bit-size and optional-pointer rejections |
+| `opt_pointers.zig` | Source of the optional-pointer exports of every version: `@intFromPtr`, `@ptrFromInt`, `@ptrCast` unwrap and wrap, `@ptrCast(@alignCast(p))` |
+| `air-opt/<version>` | Its compiler exports (0.17.1, 0.16.0, 0.15.2, 0.14.1; x86_64-linux ReleaseSafe) |
+| `AggregateCasts/OptPointers.lean` | Retained translation of `air-opt/0.17.1` (the other versions' exports translate to the same text apart from the profile header) |
+| `AggregateCasts/OptProofs.lean` | Null rules, alignment and null panics, wrap/unwrap, on that translation |
+| `OptModel.lean` | Its model lines, compared with `opt-native/<version>.txt` |
+| `opt_probe.zig`, `opt_panic.zig` | Native probes running the exported functions (`check.sh --native-opt VERSION`: x86_64-linux in Docker, ReleaseSafe and Debug) |
+| `opt-native/<version>.txt`, `opt-native/wrong.txt` | Retained native output of each version; results of wrong models (designated mutants) |
 
 ```sh
 lake build ZigLean ZigLean.ReprCast Air2Lean air2lean
 bash tests/roadmap/aggregate-casts/check.sh            # add --native with AIR2LEAN_ZIG_NATIVE=<stock zig>
+source scripts/rosetta.sh; AIR2LEAN_ZIG_NATIVE=<stock zig VERSION> \
+  bash tests/roadmap/aggregate-casts/check.sh --native-opt VERSION
 ```
 
 ## Compiler export versus the hand-written AIR

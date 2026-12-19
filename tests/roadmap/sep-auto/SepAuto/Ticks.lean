@@ -83,8 +83,6 @@ theorem cloop_spec {Tgt : Type} (R : FAssn) (s : Nat) :
       (fun _ => R ⋆ plain) :=
   CTriple.loop (fun _ => R ⋆ plain) (fun _ => R ⋆ plain) (cbody_spec R) s
 
-attribute [local irreducible] Proto.WP
-
 /-- Straight-line ticks are memory segments of every partial protocol. -/
 theorem two_wp {Tgt γ : Type} (P : Proto Tgt γ) (hpart : P.Partial) (t : ThreadId)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (own : ThreadId → Res) (rO : Res)

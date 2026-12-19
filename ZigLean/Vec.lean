@@ -110,6 +110,104 @@ def boolBit (b : Bool) : BitVec 1 := if b then 1#1 else 0#1
 instance (priority := high) {n : Nat} : Enc (Vec Bool n) :=
   Vec.packedEnc n 1 boolBit (· == 1#1)
 
+/-! ## Element-stride lanes (`docs/vector-proofs.md` §Element-stride layout)
+
+The self-hosted x86_64 backend (`stage2_x86_64`) does not bit-pack integer and float lanes: a
+lane sits at its ABI stride, as in the array `[n]T`, and the vector is padded to its alignment,
+which the CPU's vector features set (`X86VecCpu`). A `bool` vector is bit-packed there too, at
+another size and alignment above 64 lanes. The C backend (`stage2_c`) lays every vector out as
+the array `[n]T`, a `bool` lane in a byte (`VecStride.array`). `Emit.lean` passes these encodings
+explicitly for such a profile (`Layout.stridedLanes`); the proofs are in
+`ZigLean/VecStride.lean`. -/
+
+/-- The features of an x86_64 CPU that set the self-hosted backend's vector alignment (Zig's
+`Type.abiAlignment`): `avx` (a vector of more than 16 bytes is 32-byte aligned), `avx512f` (more
+than 32 bytes: 64), and `boolAvx`, the feature of the `bool` rule (more than 128 lanes: 32), which
+is AVX2 in Zig 0.14.1 and AVX from 0.15.2. The default is the baseline CPU, none of them. -/
+structure X86VecCpu where
+  avx : Bool := false
+  boolAvx : Bool := false
+  avx512f : Bool := false
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The ABI alignment of `@Vector(n, T)` with the self-hosted x86_64 backend at the CPU `cpu`,
+`T` an integer or float of ABI size `s`. -/
+def x86VecAlign (cpu : X86VecCpu) (n s : Nat) : Nat :=
+  if n = 0 ∨ s = 0 then 1
+  else if cpu.avx512f ∧ 32 < n * s then 64
+  else if cpu.avx ∧ 16 < n * s then 32
+  else 16
+
+/-- The ABI size of `@Vector(n, T)` with the self-hosted x86_64 backend at the CPU `cpu`: the
+lanes at their ABI stride `s`, rounded up to the alignment. -/
+def x86VecSize (cpu : X86VecCpu) (n s : Nat) : Nat := alignUp (n * s) (x86VecAlign cpu n s)
+
+/-- The ABI alignment of `@Vector(n, bool)` with the self-hosted x86_64 backend at the CPU
+`cpu`. -/
+def x86BoolVecAlign (cpu : X86VecCpu) (n : Nat) : Nat :=
+  if n = 0 then 1
+  else if cpu.avx512f ∧ 256 < n then 64
+  else if cpu.boolAvx ∧ 128 < n then 32
+  else if n > 64 then 16 else ceilPow2 ((n + 7) / 8)
+
+/-- The ABI size of `@Vector(n, bool)` with the self-hosted x86_64 backend at the CPU `cpu`: one
+bit a lane, rounded up to the alignment. -/
+def x86BoolVecSize (cpu : X86VecCpu) (n : Nat) : Nat :=
+  alignUp ((n + 7) / 8) (x86BoolVecAlign cpu n)
+
+/-- The ABI alignment of `@Vector(n, T)` with the C backend (`stage2_c`): the array `[n]T`'s, the
+lane's alignment `a` (a `bool` lane: 1), 1 for no lanes. -/
+def arrayVecAlign (n a : Nat) : Nat := if n = 0 then 1 else a
+
+/-- How a backend that keeps a vector's lanes at their ABI stride (`Vec.stridedEnc`) aligns the
+vector, and how it stores a `bool` lane:
+
+* `x86 cpu`: the self-hosted x86_64 backend at the CPU's features (`x86VecAlign`); a `bool`
+  vector is bit-packed (`Vec.x86BoolEnc` at `x86BoolVecAlign`);
+* `array`: the C backend, the array `[n]T` (`arrayVecAlign`); a `bool` lane is a byte of its own
+  (`Enc Bool`, 0 or 1), like any other lane. -/
+inductive VecStride where
+  | x86 (cpu : X86VecCpu)
+  | array
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The ABI alignment of a vector of `n` lanes of ABI size `s` and alignment `a`. -/
+def VecStride.align : VecStride → (n s a : Nat) → Nat
+  | .x86 cpu, n, s, _ => x86VecAlign cpu n s
+  | .array, n, _, a => arrayVecAlign n a
+
+/-- The ABI size: the lanes at their stride `s`, rounded up to `VecStride.align` (the size of
+`Vec.stridedEnc` at that alignment). -/
+def VecStride.size (r : VecStride) (n s a : Nat) : Nat := alignUp (n * s) (r.align n s a)
+
+/-- A vector whose lanes sit at their ABI stride: the image of the array `[n]T` of its lanes
+(`Enc (Vector α n)`), then undefined padding bytes up to the alignment `align`: the size is
+`alignUp (n * Enc.size α) align`, so the lanes always fit. A decode reads the array. -/
+@[reducible] def Vec.stridedEnc {α : Type} [Enc α] (n align : Nat) : Enc (Vec α n) where
+  size := alignUp (n * Enc.size α) align
+  align := align
+  encode v := padTo (alignUp (n * Enc.size α) align) (Enc.encode v.lanes)
+  decode bs := do
+    let lanes ← (Enc.decode (bs.extract 0 (n * Enc.size α)) : Result (Vector α n))
+    pure ⟨lanes⟩
+
+/-- `Vec.packedEnc` at the size `size` and alignment `align` of another backend: the bytes of
+the `n * w`-bit integer of the lanes, then undefined padding bytes up to `size`. -/
+@[reducible] def Vec.packedEncAt {α : Type} (n w size align : Nat) (toBits : α → BitVec w)
+    (ofBits : BitVec w → α) : Enc (Vec α n) where
+  size := size
+  align := align
+  encode v := padTo size (intBytes (v.packBits w toBits))
+  decode bs := do
+    let x ← intOfBytes (n * w) bs
+    pure ⟨Vector.ofFn fun i => ofBits (laneOf w x.toNat i)⟩
+
+/-- `@Vector(n, bool)` with the self-hosted x86_64 backend at the alignment `align`
+(`x86BoolVecAlign`): bit-packed lanes (`Vec.packedEnc`'s image), then undefined padding bytes up
+to the alignment (`x86BoolVecSize` bytes). -/
+@[reducible] def Vec.x86BoolEnc (n align : Nat) : Enc (Vec Bool n) :=
+  Vec.packedEncAt n 1 (alignUp ((n + 7) / 8) align) align boolBit (· == 1#1)
+
 /-- A vector with every lane `a` (`splat`). -/
 def Vec.splat {α : Type} {n : Nat} (a : α) : Vec α n := ⟨Vector.replicate n a⟩
 

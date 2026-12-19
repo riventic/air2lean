@@ -7,7 +7,8 @@ derives the premises from them per theorem; proof receipts and scripts/claims.py
 audited theorem (`caller_obligations`). It also reads the translator's metadata of a generated
 module (`generated_module`: namespace and model bindings), from which scripts/assumptions.py
 classifies generated axioms and opaques by premise. Kept small and dependency-free: the
-proof-receipt suite runs under a 32 MiB budget.
+proof-receipt suite runs under a memory budget (tests/roadmap/proof-receipts/rss_budget.py
+`GROWTH_BUDGET`, 40 MiB).
 """
 from __future__ import annotations
 
@@ -161,11 +162,24 @@ def generated_module(root: Path, rel: str) -> GeneratedModule | None:
     return GeneratedModule(namespace, bindings, declared)
 
 
+def compiled_source_files(report: dict, root: Path) -> dict[str, str]:
+    """Join only owner-validated compiled modules to their indexed source identities."""
+    freshness = report.get('freshness')
+    context = freshness.get('compiled_units') if isinstance(freshness, dict) else None
+    if context is None:
+        return {}
+    from theorem_universe import ROOT as owner_root, compilation_plan, verify_compiled_report
+    if root.resolve() != owner_root.resolve():
+        raise ValueError('source comparison root differs from compiler owner root')
+    verify_compiled_report(report)
+    return {unit.module: unit.file for unit in compilation_plan(context)}
+
+
 def caller_obligations(report: dict, root: Path) -> dict[str, list[str]]:
     """Per audited theorem, the caller-obligation premises of the marked generated definitions
     its kernel dependency graph reaches. Theorems with none are omitted."""
     nodes = {n["name"]: n for n in report["nodes"]}
-    generated = GeneratedMarkers(root)
+    generated = GeneratedMarkers(root, source_files=compiled_source_files(report, root))
     reverse: dict[str, set[str]] = {}
     pending: list[tuple[str, str]] = []
     for name, node in nodes.items():

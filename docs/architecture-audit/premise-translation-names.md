@@ -90,18 +90,17 @@ No premise, mapping or rule changed. Tests: `tests/roadmap/premises/test_premise
 `test_marker_outside_a_translation_fails`, `test_runtime_module_imports_only_runtime_modules`,
 and the assertion on the moved lemma in `test_kernel_reviewed_gaps_are_indexed`).
 
-## Consequences that are not in this change
+## Impact
 
 - The `Assumptions` lists of `tutorials/allocation-failure`, `generic-containers` and
   `memory-safety` are hand-kept and must equal the derived file premises
-  (`scripts/tutorials.py lint`). They lack PRF-02, TRU-02 and TRU-03, so the lint fails until
-  they are extended.
+  (`scripts/tutorials.py lint`). All three now list PRF-02, TRU-02 and TRU-03.
 - Receipts and claims whose theorems are over such translations gain the same premises when
   they are regenerated. This note has no kernel audit of the corrected compiled derivation;
   the row counts above are the source index's.
-- `caller_obligations` resolves a module to `<root>/<module path>.lean` only. A fixture module
-  whose source is elsewhere (`ThreadTuples.Gen` in `tests/roadmap/thread-tuples/`) has no file
-  there, so its markers are not read by receipts; `compiled_graph` gets the path from the report.
+- For reports with compiled units, `caller_obligations` and `compiled_graph` share the
+  compiler-verified source map. This lets receipts find markers even when the import root
+  differs from the repository root, as for `ThreadTuples.Gen` in `tests/roadmap/thread-tuples/`.
 
 ## Open
 

@@ -34,6 +34,10 @@ open FAssn
 /-- The memory after one step. -/
 abbrev _root_.Zig.Mem.ticked (m : Mem) : Mem := { m with ticks := m.ticks + 1 }
 
+/-- A step keeps the environment. -/
+@[simp] theorem _root_.Zig.Mem.ticked_env (m : Mem) (k : EnvKey) : m.ticked.env k = m.env k := by
+  cases k <;> rfl
+
 theorem tick_run' (m : Mem) : Zig.tick.run m = pure ((), m.ticked) := tick_run m
 
 theorem _root_.Zig.Mem.FSeq.ticked {m : Mem} (hs : m.FSeq) : m.ticked.FSeq :=
@@ -43,7 +47,7 @@ theorem _root_.Zig.Mem.FSeq.ticked {m : Mem} (hs : m.FSeq) : m.ticked.FSeq :=
 the new cell is valid and authorized in the memory after the step. -/
 theorem GOk.ticked {m : Mem} {g gF g' : Ghost} (h : GOk m g gF) (hl : g'.led = g.led)
     (hx : g'.extent = g.extent) (hc : g'.cl = g.cl) (hv : (g'.add gF).ac.Valid)
-    (hM : MemAuth m.ticked (g'.add gF).ac (g'.add gF).dev) : GOk m.ticked g' gF := by
+    (hM : MemAuth m.ticked (g'.add gF).ac (g'.add gF).env) : GOk m.ticked g' gF := by
   obtain ⟨⟨hV, hF⟩, ht, hcf, -⟩ := h
   replace ht := ht.keep (m' := m.ticked) (KeepsExt.of_blocks rfl)
   replace hcf := hcf.mono (m' := m.ticked) (Nat.le_refl _)
@@ -162,6 +166,10 @@ theorem spent_add (a b : Nat) : spent (a + b) = (spent a ⋆ spent b) := by
       by simp [g1, g2, Ghost.ofAC_add, ACell.fragAt_add]⟩
 
 theorem spent_zero : spent 0 = emp := by funext r; simp [spent, emp]
+
+/-! **Credits and receipts are counted** (sum laws, `docs/proof-automation.md` §Sum laws): `fsym`
+splits the credits of a step or a call off the credits held, and joins the receipts. -/
+attribute [fsym_plan] credits_add spent_add
 
 /-- **Receipts and credits that are not used are dropped.** -/
 @[fsym_drop] theorem EUpd.spent_drop {n : Nat} {R : FAssn} : EUpd (spent n ⋆ R) R :=

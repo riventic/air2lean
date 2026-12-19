@@ -25,8 +25,10 @@ Outside the certificate fragment:
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
-`renumber` is not listed where its native binding (TRU-02) to `Renumber.execFunc_rename` holds;
-that binding is per function, and the program-level renaming stays trusted:
+A rewrite is not listed where its actual input and output are natively bound (TRU-02) to a
+generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
+§Canonicalization lists); that binding is per function, and the program-level renaming
+stays trusted:
 
 * `atomic.Value(threads.Phase).init` trusted-Canon: none
 * `atomic.Value(u32).init` trusted-Canon: none
@@ -45,8 +47,8 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
-""
-""
+"aarch64"
+"macos"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -58,13 +60,209 @@ def source_0 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
+"stage2_llvm"
+"ReleaseSafe"
 @_root_.Bool.false
 (@_root_.List.toArray
 @_root_.String
+(@_root_.List.cons
+@_root_.String
+"aes"
+(@_root_.List.cons
+@_root_.String
+"aggressive_fma"
+(@_root_.List.cons
+@_root_.String
+"alternate_sextload_cvt_f32_pattern"
+(@_root_.List.cons
+@_root_.String
+"altnzcv"
+(@_root_.List.cons
+@_root_.String
+"am"
+(@_root_.List.cons
+@_root_.String
+"arith_bcc_fusion"
+(@_root_.List.cons
+@_root_.String
+"arith_cbz_fusion"
+(@_root_.List.cons
+@_root_.String
+"ccdp"
+(@_root_.List.cons
+@_root_.String
+"ccidx"
+(@_root_.List.cons
+@_root_.String
+"ccpp"
+(@_root_.List.cons
+@_root_.String
+"complxnum"
+(@_root_.List.cons
+@_root_.String
+"contextidr_el2"
+(@_root_.List.cons
+@_root_.String
+"crc"
+(@_root_.List.cons
+@_root_.String
+"disable_latency_sched_heuristic"
+(@_root_.List.cons
+@_root_.String
+"dit"
+(@_root_.List.cons
+@_root_.String
+"dotprod"
+(@_root_.List.cons
+@_root_.String
+"el2vmsa"
+(@_root_.List.cons
+@_root_.String
+"el3"
+(@_root_.List.cons
+@_root_.String
+"flagm"
+(@_root_.List.cons
+@_root_.String
+"fp16fml"
+(@_root_.List.cons
+@_root_.String
+"fp_armv8"
+(@_root_.List.cons
+@_root_.String
+"fptoint"
+(@_root_.List.cons
+@_root_.String
+"fullfp16"
+(@_root_.List.cons
+@_root_.String
+"fuse_address"
+(@_root_.List.cons
+@_root_.String
+"fuse_aes"
+(@_root_.List.cons
+@_root_.String
+"fuse_arith_logic"
+(@_root_.List.cons
+@_root_.String
+"fuse_crypto_eor"
+(@_root_.List.cons
+@_root_.String
+"fuse_csel"
+(@_root_.List.cons
+@_root_.String
+"fuse_literals"
+(@_root_.List.cons
+@_root_.String
+"jsconv"
+(@_root_.List.cons
+@_root_.String
+"lor"
+(@_root_.List.cons
+@_root_.String
+"lse"
+(@_root_.List.cons
+@_root_.String
+"lse2"
+(@_root_.List.cons
+@_root_.String
+"mpam"
+(@_root_.List.cons
+@_root_.String
+"neon"
+(@_root_.List.cons
+@_root_.String
+"nv"
+(@_root_.List.cons
+@_root_.String
+"pan"
+(@_root_.List.cons
+@_root_.String
+"pan_rwv"
+(@_root_.List.cons
+@_root_.String
+"pauth"
+(@_root_.List.cons
+@_root_.String
+"perfmon"
+(@_root_.List.cons
+@_root_.String
+"predres"
+(@_root_.List.cons
+@_root_.String
+"ras"
+(@_root_.List.cons
+@_root_.String
+"rcpc"
+(@_root_.List.cons
+@_root_.String
+"rcpc_immo"
+(@_root_.List.cons
+@_root_.String
+"rdm"
+(@_root_.List.cons
+@_root_.String
+"sb"
+(@_root_.List.cons
+@_root_.String
+"sel2"
+(@_root_.List.cons
+@_root_.String
+"sha2"
+(@_root_.List.cons
+@_root_.String
+"sha3"
+(@_root_.List.cons
+@_root_.String
+"specrestrict"
+(@_root_.List.cons
+@_root_.String
+"ssbs"
+(@_root_.List.cons
+@_root_.String
+"store_pair_suppress"
+(@_root_.List.cons
+@_root_.String
+"tlb_rmi"
+(@_root_.List.cons
+@_root_.String
+"tracev8_4"
+(@_root_.List.cons
+@_root_.String
+"uaops"
+(@_root_.List.cons
+@_root_.String
+"v8_1a"
+(@_root_.List.cons
+@_root_.String
+"v8_2a"
+(@_root_.List.cons
+@_root_.String
+"v8_3a"
+(@_root_.List.cons
+@_root_.String
+"v8_4a"
+(@_root_.List.cons
+@_root_.String
+"v8a"
+(@_root_.List.cons
+@_root_.String
+"vh"
+(@_root_.List.cons
+@_root_.String
+"zcm_fpr64"
+(@_root_.List.cons
+@_root_.String
+"zcm_gpr64"
+(@_root_.List.cons
+@_root_.String
+"zcz"
+(@_root_.List.cons
+@_root_.String
+"zcz_gp"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "atomic.Value(threads.Phase).init"
 (@_root_.List.toArray
 @_root_.Nat
@@ -378,6 +576,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -395,11 +595,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -437,6 +647,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -454,11 +666,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -489,6 +711,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -506,11 +730,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -546,6 +780,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -563,11 +799,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -603,6 +849,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -620,11 +868,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -645,6 +903,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -662,11 +922,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -697,6 +967,8 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -714,11 +986,21 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -735,8 +1017,9 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(threads.Phase).init"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(threads.Phase).init"
 (@_root_.Option.none
 @_root_.String))
@@ -744,8 +1027,9 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.Phase"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.Phase"
 (@_root_.Option.none
 @_root_.String))
@@ -753,8 +1037,9 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(threads.Phase)"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(threads.Phase)"
 (@_root_.Option.none
 @_root_.String))
@@ -775,10 +1060,25 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"macos"
+(@_root_.Option.some
+@_root_.String
+"[\"0.16.0\",\"aarch64-macos.13.0...15.6-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -795,8 +1095,8 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
-""
-""
+"aarch64"
+"macos"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -808,13 +1108,209 @@ def source_1 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
+"stage2_llvm"
+"ReleaseSafe"
 @_root_.Bool.false
 (@_root_.List.toArray
 @_root_.String
+(@_root_.List.cons
+@_root_.String
+"aes"
+(@_root_.List.cons
+@_root_.String
+"aggressive_fma"
+(@_root_.List.cons
+@_root_.String
+"alternate_sextload_cvt_f32_pattern"
+(@_root_.List.cons
+@_root_.String
+"altnzcv"
+(@_root_.List.cons
+@_root_.String
+"am"
+(@_root_.List.cons
+@_root_.String
+"arith_bcc_fusion"
+(@_root_.List.cons
+@_root_.String
+"arith_cbz_fusion"
+(@_root_.List.cons
+@_root_.String
+"ccdp"
+(@_root_.List.cons
+@_root_.String
+"ccidx"
+(@_root_.List.cons
+@_root_.String
+"ccpp"
+(@_root_.List.cons
+@_root_.String
+"complxnum"
+(@_root_.List.cons
+@_root_.String
+"contextidr_el2"
+(@_root_.List.cons
+@_root_.String
+"crc"
+(@_root_.List.cons
+@_root_.String
+"disable_latency_sched_heuristic"
+(@_root_.List.cons
+@_root_.String
+"dit"
+(@_root_.List.cons
+@_root_.String
+"dotprod"
+(@_root_.List.cons
+@_root_.String
+"el2vmsa"
+(@_root_.List.cons
+@_root_.String
+"el3"
+(@_root_.List.cons
+@_root_.String
+"flagm"
+(@_root_.List.cons
+@_root_.String
+"fp16fml"
+(@_root_.List.cons
+@_root_.String
+"fp_armv8"
+(@_root_.List.cons
+@_root_.String
+"fptoint"
+(@_root_.List.cons
+@_root_.String
+"fullfp16"
+(@_root_.List.cons
+@_root_.String
+"fuse_address"
+(@_root_.List.cons
+@_root_.String
+"fuse_aes"
+(@_root_.List.cons
+@_root_.String
+"fuse_arith_logic"
+(@_root_.List.cons
+@_root_.String
+"fuse_crypto_eor"
+(@_root_.List.cons
+@_root_.String
+"fuse_csel"
+(@_root_.List.cons
+@_root_.String
+"fuse_literals"
+(@_root_.List.cons
+@_root_.String
+"jsconv"
+(@_root_.List.cons
+@_root_.String
+"lor"
+(@_root_.List.cons
+@_root_.String
+"lse"
+(@_root_.List.cons
+@_root_.String
+"lse2"
+(@_root_.List.cons
+@_root_.String
+"mpam"
+(@_root_.List.cons
+@_root_.String
+"neon"
+(@_root_.List.cons
+@_root_.String
+"nv"
+(@_root_.List.cons
+@_root_.String
+"pan"
+(@_root_.List.cons
+@_root_.String
+"pan_rwv"
+(@_root_.List.cons
+@_root_.String
+"pauth"
+(@_root_.List.cons
+@_root_.String
+"perfmon"
+(@_root_.List.cons
+@_root_.String
+"predres"
+(@_root_.List.cons
+@_root_.String
+"ras"
+(@_root_.List.cons
+@_root_.String
+"rcpc"
+(@_root_.List.cons
+@_root_.String
+"rcpc_immo"
+(@_root_.List.cons
+@_root_.String
+"rdm"
+(@_root_.List.cons
+@_root_.String
+"sb"
+(@_root_.List.cons
+@_root_.String
+"sel2"
+(@_root_.List.cons
+@_root_.String
+"sha2"
+(@_root_.List.cons
+@_root_.String
+"sha3"
+(@_root_.List.cons
+@_root_.String
+"specrestrict"
+(@_root_.List.cons
+@_root_.String
+"ssbs"
+(@_root_.List.cons
+@_root_.String
+"store_pair_suppress"
+(@_root_.List.cons
+@_root_.String
+"tlb_rmi"
+(@_root_.List.cons
+@_root_.String
+"tracev8_4"
+(@_root_.List.cons
+@_root_.String
+"uaops"
+(@_root_.List.cons
+@_root_.String
+"v8_1a"
+(@_root_.List.cons
+@_root_.String
+"v8_2a"
+(@_root_.List.cons
+@_root_.String
+"v8_3a"
+(@_root_.List.cons
+@_root_.String
+"v8_4a"
+(@_root_.List.cons
+@_root_.String
+"v8a"
+(@_root_.List.cons
+@_root_.String
+"vh"
+(@_root_.List.cons
+@_root_.String
+"zcm_fpr64"
+(@_root_.List.cons
+@_root_.String
+"zcm_gpr64"
+(@_root_.List.cons
+@_root_.String
+"zcz"
+(@_root_.List.cons
+@_root_.String
+"zcz_gp"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "atomic.Value(u32).init"
 (@_root_.List.toArray
 @_root_.Nat
@@ -1071,6 +1567,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1088,11 +1586,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1130,6 +1638,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1147,11 +1657,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1182,6 +1702,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1199,11 +1721,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1239,6 +1771,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1256,11 +1790,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1296,6 +1840,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1313,11 +1859,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1338,6 +1894,8 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -1355,11 +1913,21 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -1376,8 +1944,9 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(u32).init"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(u32).init"
 (@_root_.Option.none
 @_root_.String))
@@ -1385,8 +1954,9 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(u32)"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(u32)"
 (@_root_.Option.none
 @_root_.String))
@@ -1407,10 +1977,25 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"macos"
+(@_root_.Option.some
+@_root_.String
+"[\"0.16.0\",\"aarch64-macos.13.0...15.6-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -1427,8 +2012,8 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
-""
-""
+"aarch64"
+"macos"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -1440,13 +2025,209 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
+"stage2_llvm"
+"ReleaseSafe"
 @_root_.Bool.false
 (@_root_.List.toArray
 @_root_.String
+(@_root_.List.cons
+@_root_.String
+"aes"
+(@_root_.List.cons
+@_root_.String
+"aggressive_fma"
+(@_root_.List.cons
+@_root_.String
+"alternate_sextload_cvt_f32_pattern"
+(@_root_.List.cons
+@_root_.String
+"altnzcv"
+(@_root_.List.cons
+@_root_.String
+"am"
+(@_root_.List.cons
+@_root_.String
+"arith_bcc_fusion"
+(@_root_.List.cons
+@_root_.String
+"arith_cbz_fusion"
+(@_root_.List.cons
+@_root_.String
+"ccdp"
+(@_root_.List.cons
+@_root_.String
+"ccidx"
+(@_root_.List.cons
+@_root_.String
+"ccpp"
+(@_root_.List.cons
+@_root_.String
+"complxnum"
+(@_root_.List.cons
+@_root_.String
+"contextidr_el2"
+(@_root_.List.cons
+@_root_.String
+"crc"
+(@_root_.List.cons
+@_root_.String
+"disable_latency_sched_heuristic"
+(@_root_.List.cons
+@_root_.String
+"dit"
+(@_root_.List.cons
+@_root_.String
+"dotprod"
+(@_root_.List.cons
+@_root_.String
+"el2vmsa"
+(@_root_.List.cons
+@_root_.String
+"el3"
+(@_root_.List.cons
+@_root_.String
+"flagm"
+(@_root_.List.cons
+@_root_.String
+"fp16fml"
+(@_root_.List.cons
+@_root_.String
+"fp_armv8"
+(@_root_.List.cons
+@_root_.String
+"fptoint"
+(@_root_.List.cons
+@_root_.String
+"fullfp16"
+(@_root_.List.cons
+@_root_.String
+"fuse_address"
+(@_root_.List.cons
+@_root_.String
+"fuse_aes"
+(@_root_.List.cons
+@_root_.String
+"fuse_arith_logic"
+(@_root_.List.cons
+@_root_.String
+"fuse_crypto_eor"
+(@_root_.List.cons
+@_root_.String
+"fuse_csel"
+(@_root_.List.cons
+@_root_.String
+"fuse_literals"
+(@_root_.List.cons
+@_root_.String
+"jsconv"
+(@_root_.List.cons
+@_root_.String
+"lor"
+(@_root_.List.cons
+@_root_.String
+"lse"
+(@_root_.List.cons
+@_root_.String
+"lse2"
+(@_root_.List.cons
+@_root_.String
+"mpam"
+(@_root_.List.cons
+@_root_.String
+"neon"
+(@_root_.List.cons
+@_root_.String
+"nv"
+(@_root_.List.cons
+@_root_.String
+"pan"
+(@_root_.List.cons
+@_root_.String
+"pan_rwv"
+(@_root_.List.cons
+@_root_.String
+"pauth"
+(@_root_.List.cons
+@_root_.String
+"perfmon"
+(@_root_.List.cons
+@_root_.String
+"predres"
+(@_root_.List.cons
+@_root_.String
+"ras"
+(@_root_.List.cons
+@_root_.String
+"rcpc"
+(@_root_.List.cons
+@_root_.String
+"rcpc_immo"
+(@_root_.List.cons
+@_root_.String
+"rdm"
+(@_root_.List.cons
+@_root_.String
+"sb"
+(@_root_.List.cons
+@_root_.String
+"sel2"
+(@_root_.List.cons
+@_root_.String
+"sha2"
+(@_root_.List.cons
+@_root_.String
+"sha3"
+(@_root_.List.cons
+@_root_.String
+"specrestrict"
+(@_root_.List.cons
+@_root_.String
+"ssbs"
+(@_root_.List.cons
+@_root_.String
+"store_pair_suppress"
+(@_root_.List.cons
+@_root_.String
+"tlb_rmi"
+(@_root_.List.cons
+@_root_.String
+"tracev8_4"
+(@_root_.List.cons
+@_root_.String
+"uaops"
+(@_root_.List.cons
+@_root_.String
+"v8_1a"
+(@_root_.List.cons
+@_root_.String
+"v8_2a"
+(@_root_.List.cons
+@_root_.String
+"v8_3a"
+(@_root_.List.cons
+@_root_.String
+"v8_4a"
+(@_root_.List.cons
+@_root_.String
+"v8a"
+(@_root_.List.cons
+@_root_.String
+"vh"
+(@_root_.List.cons
+@_root_.String
+"zcm_fpr64"
+(@_root_.List.cons
+@_root_.String
+"zcm_gpr64"
+(@_root_.List.cons
+@_root_.String
+"zcz"
+(@_root_.List.cons
+@_root_.String
+"zcz_gp"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "threads.bump"
 (@_root_.List.toArray
 @_root_.Nat
@@ -2637,6 +3418,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2654,11 +3437,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2689,6 +3482,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2706,11 +3501,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2746,6 +3551,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2763,11 +3570,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -2803,6 +3620,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -2817,6 +3636,12 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -2825,266 +3650,10 @@ def source_2 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
+(@_root_.Option.none
+@_root_.Nat)
 (@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-@_root_.Bool.false
-(@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.Option.none
-@_root_.Nat)
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 1)
-(@_root_.instOfNatNat
-(nat_lit 1))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3120,6 +3689,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -3137,11 +3708,139 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3172,6 +3871,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -3189,11 +3890,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3229,6 +3940,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -3246,11 +3959,223 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3295,6 +4220,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -3312,11 +4239,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3354,6 +4291,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -3371,11 +4310,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3406,6 +4355,8 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -3423,11 +4374,21 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -3444,8 +4405,9 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.bump"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.bump"
 (@_root_.Option.none
 @_root_.String))
@@ -3453,8 +4415,9 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "builtin.AtomicOrder"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "builtin.AtomicOrder"
 (@_root_.Option.none
 @_root_.String))
@@ -3462,8 +4425,9 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.CounterCtx"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.CounterCtx"
 (@_root_.Option.none
 @_root_.String))
@@ -3471,8 +4435,9 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(u32)"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(u32)"
 (@_root_.Option.none
 @_root_.String))
@@ -3493,10 +4458,25 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"macos"
+(@_root_.Option.some
+@_root_.String
+"[\"0.16.0\",\"aarch64-macos.13.0...15.6-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -3513,8 +4493,8 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
-""
-""
+"aarch64"
+"macos"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -3526,13 +4506,209 @@ def source_3 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
+"stage2_llvm"
+"ReleaseSafe"
 @_root_.Bool.false
 (@_root_.List.toArray
 @_root_.String
+(@_root_.List.cons
+@_root_.String
+"aes"
+(@_root_.List.cons
+@_root_.String
+"aggressive_fma"
+(@_root_.List.cons
+@_root_.String
+"alternate_sextload_cvt_f32_pattern"
+(@_root_.List.cons
+@_root_.String
+"altnzcv"
+(@_root_.List.cons
+@_root_.String
+"am"
+(@_root_.List.cons
+@_root_.String
+"arith_bcc_fusion"
+(@_root_.List.cons
+@_root_.String
+"arith_cbz_fusion"
+(@_root_.List.cons
+@_root_.String
+"ccdp"
+(@_root_.List.cons
+@_root_.String
+"ccidx"
+(@_root_.List.cons
+@_root_.String
+"ccpp"
+(@_root_.List.cons
+@_root_.String
+"complxnum"
+(@_root_.List.cons
+@_root_.String
+"contextidr_el2"
+(@_root_.List.cons
+@_root_.String
+"crc"
+(@_root_.List.cons
+@_root_.String
+"disable_latency_sched_heuristic"
+(@_root_.List.cons
+@_root_.String
+"dit"
+(@_root_.List.cons
+@_root_.String
+"dotprod"
+(@_root_.List.cons
+@_root_.String
+"el2vmsa"
+(@_root_.List.cons
+@_root_.String
+"el3"
+(@_root_.List.cons
+@_root_.String
+"flagm"
+(@_root_.List.cons
+@_root_.String
+"fp16fml"
+(@_root_.List.cons
+@_root_.String
+"fp_armv8"
+(@_root_.List.cons
+@_root_.String
+"fptoint"
+(@_root_.List.cons
+@_root_.String
+"fullfp16"
+(@_root_.List.cons
+@_root_.String
+"fuse_address"
+(@_root_.List.cons
+@_root_.String
+"fuse_aes"
+(@_root_.List.cons
+@_root_.String
+"fuse_arith_logic"
+(@_root_.List.cons
+@_root_.String
+"fuse_crypto_eor"
+(@_root_.List.cons
+@_root_.String
+"fuse_csel"
+(@_root_.List.cons
+@_root_.String
+"fuse_literals"
+(@_root_.List.cons
+@_root_.String
+"jsconv"
+(@_root_.List.cons
+@_root_.String
+"lor"
+(@_root_.List.cons
+@_root_.String
+"lse"
+(@_root_.List.cons
+@_root_.String
+"lse2"
+(@_root_.List.cons
+@_root_.String
+"mpam"
+(@_root_.List.cons
+@_root_.String
+"neon"
+(@_root_.List.cons
+@_root_.String
+"nv"
+(@_root_.List.cons
+@_root_.String
+"pan"
+(@_root_.List.cons
+@_root_.String
+"pan_rwv"
+(@_root_.List.cons
+@_root_.String
+"pauth"
+(@_root_.List.cons
+@_root_.String
+"perfmon"
+(@_root_.List.cons
+@_root_.String
+"predres"
+(@_root_.List.cons
+@_root_.String
+"ras"
+(@_root_.List.cons
+@_root_.String
+"rcpc"
+(@_root_.List.cons
+@_root_.String
+"rcpc_immo"
+(@_root_.List.cons
+@_root_.String
+"rdm"
+(@_root_.List.cons
+@_root_.String
+"sb"
+(@_root_.List.cons
+@_root_.String
+"sel2"
+(@_root_.List.cons
+@_root_.String
+"sha2"
+(@_root_.List.cons
+@_root_.String
+"sha3"
+(@_root_.List.cons
+@_root_.String
+"specrestrict"
+(@_root_.List.cons
+@_root_.String
+"ssbs"
+(@_root_.List.cons
+@_root_.String
+"store_pair_suppress"
+(@_root_.List.cons
+@_root_.String
+"tlb_rmi"
+(@_root_.List.cons
+@_root_.String
+"tracev8_4"
+(@_root_.List.cons
+@_root_.String
+"uaops"
+(@_root_.List.cons
+@_root_.String
+"v8_1a"
+(@_root_.List.cons
+@_root_.String
+"v8_2a"
+(@_root_.List.cons
+@_root_.String
+"v8_3a"
+(@_root_.List.cons
+@_root_.String
+"v8_4a"
+(@_root_.List.cons
+@_root_.String
+"v8a"
+(@_root_.List.cons
+@_root_.String
+"vh"
+(@_root_.List.cons
+@_root_.String
+"zcm_fpr64"
+(@_root_.List.cons
+@_root_.String
+"zcm_gpr64"
+(@_root_.List.cons
+@_root_.String
+"zcz"
+(@_root_.List.cons
+@_root_.String
+"zcz_gp"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "threads.claim"
 (@_root_.List.toArray
 @_root_.Nat
@@ -4863,6 +6039,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -4880,11 +6058,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -4915,6 +6103,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -4932,11 +6122,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -4972,6 +6172,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -4989,11 +6191,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5029,6 +6241,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5046,11 +6260,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5086,6 +6310,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5103,11 +6329,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5143,6 +6379,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5160,11 +6398,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5195,6 +6443,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5212,11 +6462,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5247,6 +6507,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5264,11 +6526,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5299,6 +6571,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5316,11 +6590,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5356,6 +6640,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5373,11 +6659,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5413,6 +6709,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5430,11 +6728,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5455,6 +6763,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5472,11 +6782,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5507,6 +6827,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5524,11 +6846,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5564,6 +6896,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5578,6 +6912,12 @@ def source_3 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -5586,172 +6926,10 @@ def source_3 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
+(@_root_.Option.none
+@_root_.Nat)
 (@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-@_root_.Bool.false
-(@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5787,6 +6965,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5804,11 +6984,223 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5853,6 +7245,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5870,11 +7264,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5912,6 +7316,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5929,11 +7335,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -5964,6 +7380,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -5981,11 +7399,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6023,6 +7451,8 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -6040,11 +7470,21 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -6061,8 +7501,9 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.claim"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.claim"
 (@_root_.Option.none
 @_root_.String))
@@ -6070,8 +7511,9 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.Phase"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.Phase"
 (@_root_.Option.none
 @_root_.String))
@@ -6079,8 +7521,9 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "builtin.AtomicOrder"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "builtin.AtomicOrder"
 (@_root_.Option.none
 @_root_.String))
@@ -6088,8 +7531,9 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.ClaimCtx"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.ClaimCtx"
 (@_root_.Option.none
 @_root_.String))
@@ -6097,8 +7541,9 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(threads.Phase)"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(threads.Phase)"
 (@_root_.Option.none
 @_root_.String))
@@ -6106,8 +7551,9 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(u32)"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(u32)"
 (@_root_.Option.none
 @_root_.String))
@@ -6128,10 +7574,25 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"macos"
+(@_root_.Option.some
+@_root_.String
+"[\"0.16.0\",\"aarch64-macos.13.0...15.6-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -6148,8 +7609,8 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
-""
-""
+"aarch64"
+"macos"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -6161,13 +7622,209 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
+"stage2_llvm"
+"ReleaseSafe"
 @_root_.Bool.false
 (@_root_.List.toArray
 @_root_.String
+(@_root_.List.cons
+@_root_.String
+"aes"
+(@_root_.List.cons
+@_root_.String
+"aggressive_fma"
+(@_root_.List.cons
+@_root_.String
+"alternate_sextload_cvt_f32_pattern"
+(@_root_.List.cons
+@_root_.String
+"altnzcv"
+(@_root_.List.cons
+@_root_.String
+"am"
+(@_root_.List.cons
+@_root_.String
+"arith_bcc_fusion"
+(@_root_.List.cons
+@_root_.String
+"arith_cbz_fusion"
+(@_root_.List.cons
+@_root_.String
+"ccdp"
+(@_root_.List.cons
+@_root_.String
+"ccidx"
+(@_root_.List.cons
+@_root_.String
+"ccpp"
+(@_root_.List.cons
+@_root_.String
+"complxnum"
+(@_root_.List.cons
+@_root_.String
+"contextidr_el2"
+(@_root_.List.cons
+@_root_.String
+"crc"
+(@_root_.List.cons
+@_root_.String
+"disable_latency_sched_heuristic"
+(@_root_.List.cons
+@_root_.String
+"dit"
+(@_root_.List.cons
+@_root_.String
+"dotprod"
+(@_root_.List.cons
+@_root_.String
+"el2vmsa"
+(@_root_.List.cons
+@_root_.String
+"el3"
+(@_root_.List.cons
+@_root_.String
+"flagm"
+(@_root_.List.cons
+@_root_.String
+"fp16fml"
+(@_root_.List.cons
+@_root_.String
+"fp_armv8"
+(@_root_.List.cons
+@_root_.String
+"fptoint"
+(@_root_.List.cons
+@_root_.String
+"fullfp16"
+(@_root_.List.cons
+@_root_.String
+"fuse_address"
+(@_root_.List.cons
+@_root_.String
+"fuse_aes"
+(@_root_.List.cons
+@_root_.String
+"fuse_arith_logic"
+(@_root_.List.cons
+@_root_.String
+"fuse_crypto_eor"
+(@_root_.List.cons
+@_root_.String
+"fuse_csel"
+(@_root_.List.cons
+@_root_.String
+"fuse_literals"
+(@_root_.List.cons
+@_root_.String
+"jsconv"
+(@_root_.List.cons
+@_root_.String
+"lor"
+(@_root_.List.cons
+@_root_.String
+"lse"
+(@_root_.List.cons
+@_root_.String
+"lse2"
+(@_root_.List.cons
+@_root_.String
+"mpam"
+(@_root_.List.cons
+@_root_.String
+"neon"
+(@_root_.List.cons
+@_root_.String
+"nv"
+(@_root_.List.cons
+@_root_.String
+"pan"
+(@_root_.List.cons
+@_root_.String
+"pan_rwv"
+(@_root_.List.cons
+@_root_.String
+"pauth"
+(@_root_.List.cons
+@_root_.String
+"perfmon"
+(@_root_.List.cons
+@_root_.String
+"predres"
+(@_root_.List.cons
+@_root_.String
+"ras"
+(@_root_.List.cons
+@_root_.String
+"rcpc"
+(@_root_.List.cons
+@_root_.String
+"rcpc_immo"
+(@_root_.List.cons
+@_root_.String
+"rdm"
+(@_root_.List.cons
+@_root_.String
+"sb"
+(@_root_.List.cons
+@_root_.String
+"sel2"
+(@_root_.List.cons
+@_root_.String
+"sha2"
+(@_root_.List.cons
+@_root_.String
+"sha3"
+(@_root_.List.cons
+@_root_.String
+"specrestrict"
+(@_root_.List.cons
+@_root_.String
+"ssbs"
+(@_root_.List.cons
+@_root_.String
+"store_pair_suppress"
+(@_root_.List.cons
+@_root_.String
+"tlb_rmi"
+(@_root_.List.cons
+@_root_.String
+"tracev8_4"
+(@_root_.List.cons
+@_root_.String
+"uaops"
+(@_root_.List.cons
+@_root_.String
+"v8_1a"
+(@_root_.List.cons
+@_root_.String
+"v8_2a"
+(@_root_.List.cons
+@_root_.String
+"v8_3a"
+(@_root_.List.cons
+@_root_.String
+"v8_4a"
+(@_root_.List.cons
+@_root_.String
+"v8a"
+(@_root_.List.cons
+@_root_.String
+"vh"
+(@_root_.List.cons
+@_root_.String
+"zcm_fpr64"
+(@_root_.List.cons
+@_root_.String
+"zcm_gpr64"
+(@_root_.List.cons
+@_root_.String
+"zcz"
+(@_root_.List.cons
+@_root_.String
+"zcz_gp"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "threads.claimOnce"
 (@_root_.List.toArray
 @_root_.Nat
@@ -6697,7 +8354,7 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 14)))
 (@_root_.Air2Lean.Op.call
 (@_root_.Air2Lean.Val.func
-"Thread.spawn__anon_1"
+"Thread.spawn__anon_2fe511292441"
 @_root_.Bool.false
 (@_root_.Option.some
 @_root_.String
@@ -6975,7 +8632,7 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 14)))
 (@_root_.Air2Lean.Op.call
 (@_root_.Air2Lean.Val.func
-"Thread.spawn__anon_1"
+"Thread.spawn__anon_2fe511292441"
 @_root_.Bool.false
 (@_root_.Option.some
 @_root_.String
@@ -8708,8 +10365,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.other
-"c.pthread_t__opaque_1")
+(@_root_.Air2Lean.Ty.opaque
+"c.pthread_t__opaque_1"
+@_root_.Bool.true)
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -8796,6 +10454,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -8813,11 +10473,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -8848,6 +10518,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -8865,11 +10537,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -8905,6 +10587,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -8922,11 +10606,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -8964,6 +10658,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -8981,11 +10677,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9006,6 +10712,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9023,11 +10731,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9058,6 +10776,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9075,11 +10795,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9115,6 +10845,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9132,11 +10864,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9174,6 +10916,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9191,11 +10935,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9216,6 +10970,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9233,11 +10989,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9268,6 +11034,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9285,11 +11053,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9325,6 +11103,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9342,11 +11122,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9382,6 +11172,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9399,11 +11191,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9439,6 +11241,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9456,11 +11260,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9498,6 +11312,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9515,11 +11331,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9550,6 +11376,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9567,11 +11395,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9592,6 +11430,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9609,11 +11449,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9658,6 +11508,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9675,11 +11527,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9710,6 +11572,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9727,11 +11591,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9762,6 +11636,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9779,11 +11655,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9821,6 +11707,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9838,11 +11726,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9873,6 +11771,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9890,11 +11790,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9925,6 +11835,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9942,11 +11854,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -9967,6 +11889,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -9981,6 +11905,12 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -9989,63 +11919,10 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-@_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
+(@_root_.List.nil
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10081,6 +11958,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10098,11 +11977,90 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10123,6 +12081,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10140,11 +12100,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10180,6 +12150,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10197,11 +12169,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10232,6 +12214,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10249,11 +12233,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10289,6 +12283,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10306,11 +12302,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10346,6 +12352,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10360,6 +12368,12 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -10368,234 +12382,10 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-@_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
 (@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 4)
-(@_root_.instOfNatNat
-(nat_lit 4))))
-@_root_.Bool.false
-(@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10631,6 +12421,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10648,11 +12440,297 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 4)
+(@_root_.instOfNatNat
+(nat_lit 4))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10697,6 +12775,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10714,11 +12794,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10763,6 +12853,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10780,11 +12872,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10822,6 +12924,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10839,11 +12943,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10874,6 +12988,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10891,11 +13007,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10931,6 +13057,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -10948,11 +13076,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -10988,6 +13126,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11005,11 +13145,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11035,11 +13185,18 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Nat
 (@_root_.List.nil
 @_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11054,6 +13211,12 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -11062,6 +13225,10 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11082,6 +13249,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11099,11 +13268,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11162,6 +13341,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11179,11 +13360,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11204,6 +13395,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11218,6 +13411,12 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -11226,58 +13425,10 @@ def source_4 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
+(@_root_.Option.none
+@_root_.Nat)
 (@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11308,6 +13459,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11325,11 +13478,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11360,6 +13523,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11377,11 +13542,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11412,6 +13587,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11429,11 +13606,85 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11454,6 +13705,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11471,11 +13724,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11496,6 +13759,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11513,11 +13778,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11538,6 +13813,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11555,11 +13832,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11580,6 +13867,8 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -11597,11 +13886,21 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -11618,8 +13917,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.claimOnce"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.claimOnce"
 (@_root_.Option.none
 @_root_.String))
@@ -11627,8 +13927,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(threads.Phase)"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(threads.Phase)"
 (@_root_.Option.none
 @_root_.String))
@@ -11636,8 +13937,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.Phase"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.Phase"
 (@_root_.Option.none
 @_root_.String))
@@ -11645,8 +13947,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(u32)"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(u32)"
 (@_root_.Option.none
 @_root_.String))
@@ -11654,8 +13957,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.SpawnConfig"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.SpawnConfig"
 (@_root_.Option.none
 @_root_.String))
@@ -11663,8 +13967,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread"
 (@_root_.Option.none
 @_root_.String))
@@ -11672,8 +13977,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "builtin.AtomicOrder"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "builtin.AtomicOrder"
 (@_root_.Option.none
 @_root_.String))
@@ -11681,8 +13987,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.ClaimCtx"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.ClaimCtx"
 (@_root_.Option.none
 @_root_.String))
@@ -11690,8 +13997,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "mem.Allocator"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "mem.Allocator"
 (@_root_.Option.none
 @_root_.String))
@@ -11699,8 +14007,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.PosixThreadImpl"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.PosixThreadImpl"
 (@_root_.Option.none
 @_root_.String))
@@ -11708,17 +14017,29 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "mem.Allocator.VTable"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "mem.Allocator.VTable"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"atomic.Value(threads.Phase).init"
+"c.pthread_t__opaque_1"
+(@_root_.Option.some
+@_root_.String
+"std")
+"c.pthread_t__opaque_1"
 (@_root_.Option.none
-@_root_.String)
+@_root_.String))
+(@_root_.List.cons
+@_root_.Air2Lean.Identity.Record
+(@_root_.Air2Lean.Identity.Record.mk
+"atomic.Value(threads.Phase).init"
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(threads.Phase).init"
 (@_root_.Option.none
 @_root_.String))
@@ -11726,53 +14047,61 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(u32).init"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(u32).init"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"Thread.spawn__anon_1"
-(@_root_.Option.none
-@_root_.String)
-"Thread.spawn__anon_1"
-(@_root_.Option.none
-@_root_.String))
+"Thread.spawn__anon_2fe511292441"
+(@_root_.Option.some
+@_root_.String
+"std")
+"Thread.spawn__anon_2fe511292441"
+(@_root_.Option.some
+@_root_.String
+"2fe511292441497b0b567852805d21ce73cb37b9bc38ad9128983d97ea64831a"))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.claim"
-(@_root_.Option.none
-@_root_.String)
-"threads.claim"
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.cons
-@_root_.Air2Lean.Identity.Record
-(@_root_.Air2Lean.Identity.Record.mk
-"Thread.spawn__anon_1"
-(@_root_.Option.none
-@_root_.String)
-"Thread.spawn__anon_1"
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.cons
-@_root_.Air2Lean.Identity.Record
-(@_root_.Air2Lean.Identity.Record.mk
-"threads.claim"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.claim"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"Thread.join"
+"Thread.spawn__anon_2fe511292441"
+(@_root_.Option.some
+@_root_.String
+"std")
+"Thread.spawn__anon_2fe511292441"
+(@_root_.Option.some
+@_root_.String
+"2fe511292441497b0b567852805d21ce73cb37b9bc38ad9128983d97ea64831a"))
+(@_root_.List.cons
+@_root_.Air2Lean.Identity.Record
+(@_root_.Air2Lean.Identity.Record.mk
+"threads.claim"
+(@_root_.Option.some
+@_root_.String
+"root")
+"threads.claim"
 (@_root_.Option.none
-@_root_.String)
+@_root_.String))
+(@_root_.List.cons
+@_root_.Air2Lean.Identity.Record
+(@_root_.Air2Lean.Identity.Record.mk
+"Thread.join"
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
@@ -11780,8 +14109,9 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.join"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
@@ -11789,13 +14119,14 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.join"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.nil
-@_root_.Air2Lean.Identity.Record))))))))))))))))))))))
+@_root_.Air2Lean.Identity.Record)))))))))))))))))))))))
 (@_root_.List.toArray
 @_root_.Air2Lean.ExternDecl
 (@_root_.List.nil
@@ -11811,10 +14142,25 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"macos"
+(@_root_.Option.some
+@_root_.String
+"[\"0.16.0\",\"aarch64-macos.13.0...15.6-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -11831,8 +14177,8 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
-""
-""
+"aarch64"
+"macos"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -11844,13 +14190,209 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
+"stage2_llvm"
+"ReleaseSafe"
 @_root_.Bool.false
 (@_root_.List.toArray
 @_root_.String
+(@_root_.List.cons
+@_root_.String
+"aes"
+(@_root_.List.cons
+@_root_.String
+"aggressive_fma"
+(@_root_.List.cons
+@_root_.String
+"alternate_sextload_cvt_f32_pattern"
+(@_root_.List.cons
+@_root_.String
+"altnzcv"
+(@_root_.List.cons
+@_root_.String
+"am"
+(@_root_.List.cons
+@_root_.String
+"arith_bcc_fusion"
+(@_root_.List.cons
+@_root_.String
+"arith_cbz_fusion"
+(@_root_.List.cons
+@_root_.String
+"ccdp"
+(@_root_.List.cons
+@_root_.String
+"ccidx"
+(@_root_.List.cons
+@_root_.String
+"ccpp"
+(@_root_.List.cons
+@_root_.String
+"complxnum"
+(@_root_.List.cons
+@_root_.String
+"contextidr_el2"
+(@_root_.List.cons
+@_root_.String
+"crc"
+(@_root_.List.cons
+@_root_.String
+"disable_latency_sched_heuristic"
+(@_root_.List.cons
+@_root_.String
+"dit"
+(@_root_.List.cons
+@_root_.String
+"dotprod"
+(@_root_.List.cons
+@_root_.String
+"el2vmsa"
+(@_root_.List.cons
+@_root_.String
+"el3"
+(@_root_.List.cons
+@_root_.String
+"flagm"
+(@_root_.List.cons
+@_root_.String
+"fp16fml"
+(@_root_.List.cons
+@_root_.String
+"fp_armv8"
+(@_root_.List.cons
+@_root_.String
+"fptoint"
+(@_root_.List.cons
+@_root_.String
+"fullfp16"
+(@_root_.List.cons
+@_root_.String
+"fuse_address"
+(@_root_.List.cons
+@_root_.String
+"fuse_aes"
+(@_root_.List.cons
+@_root_.String
+"fuse_arith_logic"
+(@_root_.List.cons
+@_root_.String
+"fuse_crypto_eor"
+(@_root_.List.cons
+@_root_.String
+"fuse_csel"
+(@_root_.List.cons
+@_root_.String
+"fuse_literals"
+(@_root_.List.cons
+@_root_.String
+"jsconv"
+(@_root_.List.cons
+@_root_.String
+"lor"
+(@_root_.List.cons
+@_root_.String
+"lse"
+(@_root_.List.cons
+@_root_.String
+"lse2"
+(@_root_.List.cons
+@_root_.String
+"mpam"
+(@_root_.List.cons
+@_root_.String
+"neon"
+(@_root_.List.cons
+@_root_.String
+"nv"
+(@_root_.List.cons
+@_root_.String
+"pan"
+(@_root_.List.cons
+@_root_.String
+"pan_rwv"
+(@_root_.List.cons
+@_root_.String
+"pauth"
+(@_root_.List.cons
+@_root_.String
+"perfmon"
+(@_root_.List.cons
+@_root_.String
+"predres"
+(@_root_.List.cons
+@_root_.String
+"ras"
+(@_root_.List.cons
+@_root_.String
+"rcpc"
+(@_root_.List.cons
+@_root_.String
+"rcpc_immo"
+(@_root_.List.cons
+@_root_.String
+"rdm"
+(@_root_.List.cons
+@_root_.String
+"sb"
+(@_root_.List.cons
+@_root_.String
+"sel2"
+(@_root_.List.cons
+@_root_.String
+"sha2"
+(@_root_.List.cons
+@_root_.String
+"sha3"
+(@_root_.List.cons
+@_root_.String
+"specrestrict"
+(@_root_.List.cons
+@_root_.String
+"ssbs"
+(@_root_.List.cons
+@_root_.String
+"store_pair_suppress"
+(@_root_.List.cons
+@_root_.String
+"tlb_rmi"
+(@_root_.List.cons
+@_root_.String
+"tracev8_4"
+(@_root_.List.cons
+@_root_.String
+"uaops"
+(@_root_.List.cons
+@_root_.String
+"v8_1a"
+(@_root_.List.cons
+@_root_.String
+"v8_2a"
+(@_root_.List.cons
+@_root_.String
+"v8_3a"
+(@_root_.List.cons
+@_root_.String
+"v8_4a"
+(@_root_.List.cons
+@_root_.String
+"v8a"
+(@_root_.List.cons
+@_root_.String
+"vh"
+(@_root_.List.cons
+@_root_.String
+"zcm_fpr64"
+(@_root_.List.cons
+@_root_.String
+"zcm_gpr64"
+(@_root_.List.cons
+@_root_.String
+"zcz"
+(@_root_.List.cons
+@_root_.String
+"zcz_gp"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "threads.disjoint"
 (@_root_.List.toArray
 @_root_.Nat
@@ -12492,7 +15034,7 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 7)))
 (@_root_.Air2Lean.Op.call
 (@_root_.Air2Lean.Val.func
-"Thread.spawn__anon_2"
+"Thread.spawn__anon_38b097f79758"
 @_root_.Bool.false
 (@_root_.Option.some
 @_root_.String
@@ -12770,7 +15312,7 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 7)))
 (@_root_.Air2Lean.Op.call
 (@_root_.Air2Lean.Val.func
-"Thread.spawn__anon_2"
+"Thread.spawn__anon_38b097f79758"
 @_root_.Bool.false
 (@_root_.Option.some
 @_root_.String
@@ -13718,8 +16260,9 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.other
-"c.pthread_t__opaque_2")
+(@_root_.Air2Lean.Ty.opaque
+"c.pthread_t__opaque_1"
+@_root_.Bool.true)
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -13806,6 +16349,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -13823,11 +16368,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -13858,6 +16413,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -13875,11 +16432,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -13910,6 +16477,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -13927,11 +16496,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -13967,6 +16546,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -13984,11 +16565,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14024,6 +16615,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14041,11 +16634,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14081,6 +16684,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14098,11 +16703,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14140,6 +16755,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14157,11 +16774,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14192,6 +16819,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14209,11 +16838,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14234,6 +16873,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14251,11 +16892,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14300,6 +16951,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14317,11 +16970,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14352,6 +17015,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14369,11 +17034,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14404,6 +17079,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14421,11 +17098,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14463,6 +17150,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14480,11 +17169,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14515,6 +17214,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14532,11 +17233,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14567,6 +17278,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14584,11 +17297,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14609,6 +17332,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14623,6 +17348,12 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -14631,63 +17362,10 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-@_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
+(@_root_.List.nil
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14723,6 +17401,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14740,11 +17420,90 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14765,6 +17524,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14782,11 +17543,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14831,6 +17602,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14848,11 +17621,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14897,6 +17680,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14914,11 +17699,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -14956,6 +17751,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -14973,11 +17770,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15013,6 +17820,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15030,11 +17839,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15070,6 +17889,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15087,11 +17908,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15117,11 +17948,18 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Nat
 (@_root_.List.nil
 @_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15136,6 +17974,12 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -15144,6 +17988,10 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15164,6 +18012,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15181,11 +18031,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15244,6 +18104,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15261,11 +18123,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15286,6 +18158,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15300,6 +18174,12 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -15308,58 +18188,10 @@ def source_5 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
+(@_root_.Option.none
+@_root_.Nat)
 (@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15390,6 +18222,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15407,11 +18241,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15442,6 +18286,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15459,11 +18305,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15494,6 +18350,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15511,11 +18369,85 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15536,6 +18468,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15553,11 +18487,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15578,6 +18522,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15595,11 +18541,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15620,6 +18576,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15637,11 +18595,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15662,6 +18630,8 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -15679,11 +18649,21 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -15700,8 +18680,9 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.disjoint"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.disjoint"
 (@_root_.Option.none
 @_root_.String))
@@ -15709,8 +18690,9 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.SpawnConfig"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.SpawnConfig"
 (@_root_.Option.none
 @_root_.String))
@@ -15718,8 +18700,9 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread"
 (@_root_.Option.none
 @_root_.String))
@@ -15727,8 +18710,9 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.RaceCtx"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.RaceCtx"
 (@_root_.Option.none
 @_root_.String))
@@ -15736,8 +18720,9 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "mem.Allocator"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "mem.Allocator"
 (@_root_.Option.none
 @_root_.String))
@@ -15745,8 +18730,9 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.PosixThreadImpl"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.PosixThreadImpl"
 (@_root_.Option.none
 @_root_.String))
@@ -15754,53 +18740,71 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "mem.Allocator.VTable"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "mem.Allocator.VTable"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"Thread.spawn__anon_2"
-(@_root_.Option.none
-@_root_.String)
-"Thread.spawn__anon_2"
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.cons
-@_root_.Air2Lean.Identity.Record
-(@_root_.Air2Lean.Identity.Record.mk
-"threads.writeFlag"
-(@_root_.Option.none
-@_root_.String)
-"threads.writeFlag"
+"c.pthread_t__opaque_1"
+(@_root_.Option.some
+@_root_.String
+"std")
+"c.pthread_t__opaque_1"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"Thread.spawn__anon_2"
-(@_root_.Option.none
-@_root_.String)
-"Thread.spawn__anon_2"
-(@_root_.Option.none
-@_root_.String))
+"Thread.spawn__anon_38b097f79758"
+(@_root_.Option.some
+@_root_.String
+"std")
+"Thread.spawn__anon_38b097f79758"
+(@_root_.Option.some
+@_root_.String
+"38b097f797581ae5bb91291b900276e243528d002da5ffd399a1d807cdd9651f"))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.writeFlag"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.writeFlag"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"Thread.join"
+"Thread.spawn__anon_38b097f79758"
+(@_root_.Option.some
+@_root_.String
+"std")
+"Thread.spawn__anon_38b097f79758"
+(@_root_.Option.some
+@_root_.String
+"38b097f797581ae5bb91291b900276e243528d002da5ffd399a1d807cdd9651f"))
+(@_root_.List.cons
+@_root_.Air2Lean.Identity.Record
+(@_root_.Air2Lean.Identity.Record.mk
+"threads.writeFlag"
+(@_root_.Option.some
+@_root_.String
+"root")
+"threads.writeFlag"
 (@_root_.Option.none
-@_root_.String)
+@_root_.String))
+(@_root_.List.cons
+@_root_.Air2Lean.Identity.Record
+(@_root_.Air2Lean.Identity.Record.mk
+"Thread.join"
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
@@ -15808,8 +18812,9 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.join"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
@@ -15817,13 +18822,14 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.join"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.nil
-@_root_.Air2Lean.Identity.Record))))))))))))))))
+@_root_.Air2Lean.Identity.Record)))))))))))))))))
 (@_root_.List.toArray
 @_root_.Air2Lean.ExternDecl
 (@_root_.List.nil
@@ -15839,10 +18845,25 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"macos"
+(@_root_.Option.some
+@_root_.String
+"[\"0.16.0\",\"aarch64-macos.13.0...15.6-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -15859,8 +18880,8 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
-""
-""
+"aarch64"
+"macos"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -15872,13 +18893,209 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
+"stage2_llvm"
+"ReleaseSafe"
 @_root_.Bool.false
 (@_root_.List.toArray
 @_root_.String
+(@_root_.List.cons
+@_root_.String
+"aes"
+(@_root_.List.cons
+@_root_.String
+"aggressive_fma"
+(@_root_.List.cons
+@_root_.String
+"alternate_sextload_cvt_f32_pattern"
+(@_root_.List.cons
+@_root_.String
+"altnzcv"
+(@_root_.List.cons
+@_root_.String
+"am"
+(@_root_.List.cons
+@_root_.String
+"arith_bcc_fusion"
+(@_root_.List.cons
+@_root_.String
+"arith_cbz_fusion"
+(@_root_.List.cons
+@_root_.String
+"ccdp"
+(@_root_.List.cons
+@_root_.String
+"ccidx"
+(@_root_.List.cons
+@_root_.String
+"ccpp"
+(@_root_.List.cons
+@_root_.String
+"complxnum"
+(@_root_.List.cons
+@_root_.String
+"contextidr_el2"
+(@_root_.List.cons
+@_root_.String
+"crc"
+(@_root_.List.cons
+@_root_.String
+"disable_latency_sched_heuristic"
+(@_root_.List.cons
+@_root_.String
+"dit"
+(@_root_.List.cons
+@_root_.String
+"dotprod"
+(@_root_.List.cons
+@_root_.String
+"el2vmsa"
+(@_root_.List.cons
+@_root_.String
+"el3"
+(@_root_.List.cons
+@_root_.String
+"flagm"
+(@_root_.List.cons
+@_root_.String
+"fp16fml"
+(@_root_.List.cons
+@_root_.String
+"fp_armv8"
+(@_root_.List.cons
+@_root_.String
+"fptoint"
+(@_root_.List.cons
+@_root_.String
+"fullfp16"
+(@_root_.List.cons
+@_root_.String
+"fuse_address"
+(@_root_.List.cons
+@_root_.String
+"fuse_aes"
+(@_root_.List.cons
+@_root_.String
+"fuse_arith_logic"
+(@_root_.List.cons
+@_root_.String
+"fuse_crypto_eor"
+(@_root_.List.cons
+@_root_.String
+"fuse_csel"
+(@_root_.List.cons
+@_root_.String
+"fuse_literals"
+(@_root_.List.cons
+@_root_.String
+"jsconv"
+(@_root_.List.cons
+@_root_.String
+"lor"
+(@_root_.List.cons
+@_root_.String
+"lse"
+(@_root_.List.cons
+@_root_.String
+"lse2"
+(@_root_.List.cons
+@_root_.String
+"mpam"
+(@_root_.List.cons
+@_root_.String
+"neon"
+(@_root_.List.cons
+@_root_.String
+"nv"
+(@_root_.List.cons
+@_root_.String
+"pan"
+(@_root_.List.cons
+@_root_.String
+"pan_rwv"
+(@_root_.List.cons
+@_root_.String
+"pauth"
+(@_root_.List.cons
+@_root_.String
+"perfmon"
+(@_root_.List.cons
+@_root_.String
+"predres"
+(@_root_.List.cons
+@_root_.String
+"ras"
+(@_root_.List.cons
+@_root_.String
+"rcpc"
+(@_root_.List.cons
+@_root_.String
+"rcpc_immo"
+(@_root_.List.cons
+@_root_.String
+"rdm"
+(@_root_.List.cons
+@_root_.String
+"sb"
+(@_root_.List.cons
+@_root_.String
+"sel2"
+(@_root_.List.cons
+@_root_.String
+"sha2"
+(@_root_.List.cons
+@_root_.String
+"sha3"
+(@_root_.List.cons
+@_root_.String
+"specrestrict"
+(@_root_.List.cons
+@_root_.String
+"ssbs"
+(@_root_.List.cons
+@_root_.String
+"store_pair_suppress"
+(@_root_.List.cons
+@_root_.String
+"tlb_rmi"
+(@_root_.List.cons
+@_root_.String
+"tracev8_4"
+(@_root_.List.cons
+@_root_.String
+"uaops"
+(@_root_.List.cons
+@_root_.String
+"v8_1a"
+(@_root_.List.cons
+@_root_.String
+"v8_2a"
+(@_root_.List.cons
+@_root_.String
+"v8_3a"
+(@_root_.List.cons
+@_root_.String
+"v8_4a"
+(@_root_.List.cons
+@_root_.String
+"v8a"
+(@_root_.List.cons
+@_root_.String
+"vh"
+(@_root_.List.cons
+@_root_.String
+"zcm_fpr64"
+(@_root_.List.cons
+@_root_.String
+"zcm_gpr64"
+(@_root_.List.cons
+@_root_.String
+"zcz"
+(@_root_.List.cons
+@_root_.String
+"zcz_gp"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "threads.parallelCounter"
 (@_root_.List.toArray
 @_root_.Nat
@@ -17247,7 +20464,7 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 20)))
 (@_root_.Air2Lean.Op.call
 (@_root_.Air2Lean.Val.func
-"Thread.spawn__anon_3"
+"Thread.spawn__anon_0e83ec0d980d"
 @_root_.Bool.false
 (@_root_.Option.some
 @_root_.String
@@ -20051,8 +23268,9 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.other
-"c.pthread_t__opaque_1")
+(@_root_.Air2Lean.Ty.opaque
+"c.pthread_t__opaque_1"
+@_root_.Bool.true)
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -20139,6 +23357,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20156,11 +23376,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20191,6 +23421,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20208,11 +23440,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20243,6 +23485,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20260,11 +23504,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20300,6 +23554,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20317,11 +23573,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20359,6 +23625,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20376,11 +23644,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20401,6 +23679,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20418,11 +23698,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20458,6 +23748,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20475,11 +23767,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20510,6 +23812,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20527,11 +23831,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20567,6 +23881,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20584,11 +23900,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20619,6 +23945,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20636,11 +23964,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20661,6 +23999,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20678,11 +24018,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20713,6 +24063,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20730,11 +24082,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20765,6 +24127,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20782,11 +24146,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20822,6 +24196,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20839,11 +24215,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20879,6 +24265,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20896,11 +24284,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20936,6 +24334,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -20953,11 +24353,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -20993,6 +24403,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21010,11 +24422,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21045,6 +24467,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21062,11 +24486,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21102,6 +24536,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21119,11 +24555,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21161,6 +24607,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21178,11 +24626,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21213,6 +24671,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21230,11 +24690,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21255,6 +24725,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21272,11 +24744,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21321,6 +24803,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21338,11 +24822,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21373,6 +24867,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21390,11 +24886,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21432,6 +24938,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21449,11 +24957,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21484,6 +25002,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21501,11 +25021,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21541,6 +25071,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21558,11 +25090,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21583,6 +25125,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21600,11 +25144,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21640,6 +25194,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21657,11 +25213,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21697,6 +25263,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21714,11 +25282,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21739,6 +25317,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21756,11 +25336,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21791,6 +25381,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21808,11 +25400,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21848,6 +25450,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21865,11 +25469,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21905,6 +25519,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21922,11 +25538,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -21962,6 +25588,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -21979,11 +25607,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22014,6 +25652,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22031,11 +25671,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22071,6 +25721,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22088,11 +25740,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22128,6 +25790,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22145,11 +25809,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22185,6 +25859,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22202,11 +25878,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22251,6 +25937,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22268,11 +25956,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22317,6 +26015,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22334,11 +26034,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22376,6 +26086,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22393,11 +26105,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22428,6 +26150,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22445,11 +26169,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22485,6 +26219,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22502,11 +26238,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22542,6 +26288,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22559,11 +26307,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22589,11 +26347,18 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Nat
 (@_root_.List.nil
 @_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22608,6 +26373,12 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -22616,6 +26387,10 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22636,6 +26411,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22653,11 +26430,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22716,6 +26503,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22733,11 +26522,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22758,6 +26557,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22772,6 +26573,12 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -22780,58 +26587,10 @@ def source_6 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
+(@_root_.Option.none
+@_root_.Nat)
 (@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22862,6 +26621,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22879,11 +26640,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22914,6 +26685,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22931,11 +26704,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -22966,6 +26749,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -22983,11 +26768,85 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -23008,6 +26867,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -23025,11 +26886,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -23050,6 +26921,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -23067,11 +26940,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -23092,6 +26975,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -23109,11 +26994,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -23134,6 +27029,8 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -23151,11 +27048,21 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -23172,8 +27079,9 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.parallelCounter"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.parallelCounter"
 (@_root_.Option.none
 @_root_.String))
@@ -23181,8 +27089,9 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(u32)"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(u32)"
 (@_root_.Option.none
 @_root_.String))
@@ -23190,8 +27099,9 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.SpawnConfig"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.SpawnConfig"
 (@_root_.Option.none
 @_root_.String))
@@ -23199,8 +27109,9 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread"
 (@_root_.Option.none
 @_root_.String))
@@ -23208,8 +27119,9 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "builtin.AtomicOrder"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "builtin.AtomicOrder"
 (@_root_.Option.none
 @_root_.String))
@@ -23217,8 +27129,9 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.CounterCtx"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.CounterCtx"
 (@_root_.Option.none
 @_root_.String))
@@ -23226,8 +27139,9 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "mem.Allocator"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "mem.Allocator"
 (@_root_.Option.none
 @_root_.String))
@@ -23235,8 +27149,9 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.PosixThreadImpl"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.PosixThreadImpl"
 (@_root_.Option.none
 @_root_.String))
@@ -23244,35 +27159,50 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "mem.Allocator.VTable"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "mem.Allocator.VTable"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"atomic.Value(u32).init"
+"c.pthread_t__opaque_1"
+(@_root_.Option.some
+@_root_.String
+"std")
+"c.pthread_t__opaque_1"
 (@_root_.Option.none
-@_root_.String)
+@_root_.String))
+(@_root_.List.cons
+@_root_.Air2Lean.Identity.Record
+(@_root_.Air2Lean.Identity.Record.mk
+"atomic.Value(u32).init"
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(u32).init"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"Thread.spawn__anon_3"
-(@_root_.Option.none
-@_root_.String)
-"Thread.spawn__anon_3"
-(@_root_.Option.none
-@_root_.String))
+"Thread.spawn__anon_0e83ec0d980d"
+(@_root_.Option.some
+@_root_.String
+"std")
+"Thread.spawn__anon_0e83ec0d980d"
+(@_root_.Option.some
+@_root_.String
+"0e83ec0d980dfa6a2e9df05dd61704f0cf37ffc49968864c2c4f1c386bf25798"))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.bump"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.bump"
 (@_root_.Option.none
 @_root_.String))
@@ -23280,8 +27210,9 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "debug.FullPanic((function 'defaultPanic')).outOfBounds"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "debug.FullPanic((function 'defaultPanic')).outOfBounds"
 (@_root_.Option.none
 @_root_.String))
@@ -23289,8 +27220,9 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.join"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
@@ -23298,13 +27230,14 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.join"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.nil
-@_root_.Air2Lean.Identity.Record)))))))))))))))))
+@_root_.Air2Lean.Identity.Record))))))))))))))))))
 (@_root_.List.toArray
 @_root_.Air2Lean.ExternDecl
 (@_root_.List.nil
@@ -23320,10 +27253,25 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"macos"
+(@_root_.Option.some
+@_root_.String
+"[\"0.16.0\",\"aarch64-macos.13.0...15.6-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -23340,8 +27288,8 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
-""
-""
+"aarch64"
+"macos"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -23353,13 +27301,209 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
+"stage2_llvm"
+"ReleaseSafe"
 @_root_.Bool.false
 (@_root_.List.toArray
 @_root_.String
+(@_root_.List.cons
+@_root_.String
+"aes"
+(@_root_.List.cons
+@_root_.String
+"aggressive_fma"
+(@_root_.List.cons
+@_root_.String
+"alternate_sextload_cvt_f32_pattern"
+(@_root_.List.cons
+@_root_.String
+"altnzcv"
+(@_root_.List.cons
+@_root_.String
+"am"
+(@_root_.List.cons
+@_root_.String
+"arith_bcc_fusion"
+(@_root_.List.cons
+@_root_.String
+"arith_cbz_fusion"
+(@_root_.List.cons
+@_root_.String
+"ccdp"
+(@_root_.List.cons
+@_root_.String
+"ccidx"
+(@_root_.List.cons
+@_root_.String
+"ccpp"
+(@_root_.List.cons
+@_root_.String
+"complxnum"
+(@_root_.List.cons
+@_root_.String
+"contextidr_el2"
+(@_root_.List.cons
+@_root_.String
+"crc"
+(@_root_.List.cons
+@_root_.String
+"disable_latency_sched_heuristic"
+(@_root_.List.cons
+@_root_.String
+"dit"
+(@_root_.List.cons
+@_root_.String
+"dotprod"
+(@_root_.List.cons
+@_root_.String
+"el2vmsa"
+(@_root_.List.cons
+@_root_.String
+"el3"
+(@_root_.List.cons
+@_root_.String
+"flagm"
+(@_root_.List.cons
+@_root_.String
+"fp16fml"
+(@_root_.List.cons
+@_root_.String
+"fp_armv8"
+(@_root_.List.cons
+@_root_.String
+"fptoint"
+(@_root_.List.cons
+@_root_.String
+"fullfp16"
+(@_root_.List.cons
+@_root_.String
+"fuse_address"
+(@_root_.List.cons
+@_root_.String
+"fuse_aes"
+(@_root_.List.cons
+@_root_.String
+"fuse_arith_logic"
+(@_root_.List.cons
+@_root_.String
+"fuse_crypto_eor"
+(@_root_.List.cons
+@_root_.String
+"fuse_csel"
+(@_root_.List.cons
+@_root_.String
+"fuse_literals"
+(@_root_.List.cons
+@_root_.String
+"jsconv"
+(@_root_.List.cons
+@_root_.String
+"lor"
+(@_root_.List.cons
+@_root_.String
+"lse"
+(@_root_.List.cons
+@_root_.String
+"lse2"
+(@_root_.List.cons
+@_root_.String
+"mpam"
+(@_root_.List.cons
+@_root_.String
+"neon"
+(@_root_.List.cons
+@_root_.String
+"nv"
+(@_root_.List.cons
+@_root_.String
+"pan"
+(@_root_.List.cons
+@_root_.String
+"pan_rwv"
+(@_root_.List.cons
+@_root_.String
+"pauth"
+(@_root_.List.cons
+@_root_.String
+"perfmon"
+(@_root_.List.cons
+@_root_.String
+"predres"
+(@_root_.List.cons
+@_root_.String
+"ras"
+(@_root_.List.cons
+@_root_.String
+"rcpc"
+(@_root_.List.cons
+@_root_.String
+"rcpc_immo"
+(@_root_.List.cons
+@_root_.String
+"rdm"
+(@_root_.List.cons
+@_root_.String
+"sb"
+(@_root_.List.cons
+@_root_.String
+"sel2"
+(@_root_.List.cons
+@_root_.String
+"sha2"
+(@_root_.List.cons
+@_root_.String
+"sha3"
+(@_root_.List.cons
+@_root_.String
+"specrestrict"
+(@_root_.List.cons
+@_root_.String
+"ssbs"
+(@_root_.List.cons
+@_root_.String
+"store_pair_suppress"
+(@_root_.List.cons
+@_root_.String
+"tlb_rmi"
+(@_root_.List.cons
+@_root_.String
+"tracev8_4"
+(@_root_.List.cons
+@_root_.String
+"uaops"
+(@_root_.List.cons
+@_root_.String
+"v8_1a"
+(@_root_.List.cons
+@_root_.String
+"v8_2a"
+(@_root_.List.cons
+@_root_.String
+"v8_3a"
+(@_root_.List.cons
+@_root_.String
+"v8_4a"
+(@_root_.List.cons
+@_root_.String
+"v8a"
+(@_root_.List.cons
+@_root_.String
+"vh"
+(@_root_.List.cons
+@_root_.String
+"zcm_fpr64"
+(@_root_.List.cons
+@_root_.String
+"zcm_gpr64"
+(@_root_.List.cons
+@_root_.String
+"zcz"
+(@_root_.List.cons
+@_root_.String
+"zcz_gp"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "threads.race"
 (@_root_.List.toArray
 @_root_.Nat
@@ -23912,7 +28056,7 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 7)))
 (@_root_.Air2Lean.Op.call
 (@_root_.Air2Lean.Val.func
-"Thread.spawn__anon_2"
+"Thread.spawn__anon_38b097f79758"
 @_root_.Bool.false
 (@_root_.Option.some
 @_root_.String
@@ -24190,7 +28334,7 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 7)))
 (@_root_.Air2Lean.Op.call
 (@_root_.Air2Lean.Val.func
-"Thread.spawn__anon_2"
+"Thread.spawn__anon_38b097f79758"
 @_root_.Bool.false
 (@_root_.Option.some
 @_root_.String
@@ -25090,8 +29234,9 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.other
-"c.pthread_t__opaque_2")
+(@_root_.Air2Lean.Ty.opaque
+"c.pthread_t__opaque_1"
+@_root_.Bool.true)
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -25178,6 +29323,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25195,11 +29342,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25230,6 +29387,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25247,11 +29406,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25282,6 +29451,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25299,11 +29470,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25339,6 +29520,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25356,11 +29539,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25396,6 +29589,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25413,11 +29608,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25453,6 +29658,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25470,11 +29677,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25512,6 +29729,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25529,11 +29748,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25564,6 +29793,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25581,11 +29812,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25606,6 +29847,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25623,11 +29866,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25672,6 +29925,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25689,11 +29944,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25724,6 +29989,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25741,11 +30008,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25776,6 +30053,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25793,11 +30072,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25835,6 +30124,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25852,11 +30143,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25887,6 +30188,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25904,11 +30207,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25939,6 +30252,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25956,11 +30271,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -25981,6 +30306,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -25995,6 +30322,12 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -26003,63 +30336,10 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-@_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
+(@_root_.List.nil
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26095,6 +30375,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26112,11 +30394,90 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26137,6 +30498,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26154,11 +30517,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26203,6 +30576,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26220,11 +30595,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26269,6 +30654,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26286,11 +30673,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26328,6 +30725,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26345,11 +30744,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26385,6 +30794,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26402,11 +30813,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26442,6 +30863,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26459,11 +30882,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26489,11 +30922,18 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Nat
 (@_root_.List.nil
 @_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26508,6 +30948,12 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -26516,6 +30962,10 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26536,6 +30986,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26553,11 +31005,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26616,6 +31078,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26633,11 +31097,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26658,6 +31132,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26672,6 +31148,12 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -26680,58 +31162,10 @@ def source_7 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
+(@_root_.Option.none
+@_root_.Nat)
 (@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26762,6 +31196,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26779,11 +31215,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26814,6 +31260,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26831,11 +31279,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26866,6 +31324,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26883,11 +31343,85 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26908,6 +31442,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26925,11 +31461,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26950,6 +31496,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -26967,11 +31515,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -26992,6 +31550,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -27009,11 +31569,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -27034,6 +31604,8 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -27051,11 +31623,21 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -27072,8 +31654,9 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.race"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.race"
 (@_root_.Option.none
 @_root_.String))
@@ -27081,8 +31664,9 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.SpawnConfig"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.SpawnConfig"
 (@_root_.Option.none
 @_root_.String))
@@ -27090,8 +31674,9 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread"
 (@_root_.Option.none
 @_root_.String))
@@ -27099,8 +31684,9 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.RaceCtx"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.RaceCtx"
 (@_root_.Option.none
 @_root_.String))
@@ -27108,8 +31694,9 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "mem.Allocator"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "mem.Allocator"
 (@_root_.Option.none
 @_root_.String))
@@ -27117,8 +31704,9 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.PosixThreadImpl"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.PosixThreadImpl"
 (@_root_.Option.none
 @_root_.String))
@@ -27126,53 +31714,71 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "mem.Allocator.VTable"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "mem.Allocator.VTable"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"Thread.spawn__anon_2"
-(@_root_.Option.none
-@_root_.String)
-"Thread.spawn__anon_2"
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.cons
-@_root_.Air2Lean.Identity.Record
-(@_root_.Air2Lean.Identity.Record.mk
-"threads.writeFlag"
-(@_root_.Option.none
-@_root_.String)
-"threads.writeFlag"
+"c.pthread_t__opaque_1"
+(@_root_.Option.some
+@_root_.String
+"std")
+"c.pthread_t__opaque_1"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"Thread.spawn__anon_2"
-(@_root_.Option.none
-@_root_.String)
-"Thread.spawn__anon_2"
-(@_root_.Option.none
-@_root_.String))
+"Thread.spawn__anon_38b097f79758"
+(@_root_.Option.some
+@_root_.String
+"std")
+"Thread.spawn__anon_38b097f79758"
+(@_root_.Option.some
+@_root_.String
+"38b097f797581ae5bb91291b900276e243528d002da5ffd399a1d807cdd9651f"))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.writeFlag"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.writeFlag"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"Thread.join"
+"Thread.spawn__anon_38b097f79758"
+(@_root_.Option.some
+@_root_.String
+"std")
+"Thread.spawn__anon_38b097f79758"
+(@_root_.Option.some
+@_root_.String
+"38b097f797581ae5bb91291b900276e243528d002da5ffd399a1d807cdd9651f"))
+(@_root_.List.cons
+@_root_.Air2Lean.Identity.Record
+(@_root_.Air2Lean.Identity.Record.mk
+"threads.writeFlag"
+(@_root_.Option.some
+@_root_.String
+"root")
+"threads.writeFlag"
 (@_root_.Option.none
-@_root_.String)
+@_root_.String))
+(@_root_.List.cons
+@_root_.Air2Lean.Identity.Record
+(@_root_.Air2Lean.Identity.Record.mk
+"Thread.join"
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
@@ -27180,8 +31786,9 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.join"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
@@ -27189,13 +31796,14 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.join"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.nil
-@_root_.Air2Lean.Identity.Record))))))))))))))))
+@_root_.Air2Lean.Identity.Record)))))))))))))))))
 (@_root_.List.toArray
 @_root_.Air2Lean.ExternDecl
 (@_root_.List.nil
@@ -27211,10 +31819,25 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"macos"
+(@_root_.Option.some
+@_root_.String
+"[\"0.16.0\",\"aarch64-macos.13.0...15.6-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -27231,8 +31854,8 @@ def source_8 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
-""
-""
+"aarch64"
+"macos"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -27244,13 +31867,209 @@ def source_8 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
+"stage2_llvm"
+"ReleaseSafe"
 @_root_.Bool.false
 (@_root_.List.toArray
 @_root_.String
+(@_root_.List.cons
+@_root_.String
+"aes"
+(@_root_.List.cons
+@_root_.String
+"aggressive_fma"
+(@_root_.List.cons
+@_root_.String
+"alternate_sextload_cvt_f32_pattern"
+(@_root_.List.cons
+@_root_.String
+"altnzcv"
+(@_root_.List.cons
+@_root_.String
+"am"
+(@_root_.List.cons
+@_root_.String
+"arith_bcc_fusion"
+(@_root_.List.cons
+@_root_.String
+"arith_cbz_fusion"
+(@_root_.List.cons
+@_root_.String
+"ccdp"
+(@_root_.List.cons
+@_root_.String
+"ccidx"
+(@_root_.List.cons
+@_root_.String
+"ccpp"
+(@_root_.List.cons
+@_root_.String
+"complxnum"
+(@_root_.List.cons
+@_root_.String
+"contextidr_el2"
+(@_root_.List.cons
+@_root_.String
+"crc"
+(@_root_.List.cons
+@_root_.String
+"disable_latency_sched_heuristic"
+(@_root_.List.cons
+@_root_.String
+"dit"
+(@_root_.List.cons
+@_root_.String
+"dotprod"
+(@_root_.List.cons
+@_root_.String
+"el2vmsa"
+(@_root_.List.cons
+@_root_.String
+"el3"
+(@_root_.List.cons
+@_root_.String
+"flagm"
+(@_root_.List.cons
+@_root_.String
+"fp16fml"
+(@_root_.List.cons
+@_root_.String
+"fp_armv8"
+(@_root_.List.cons
+@_root_.String
+"fptoint"
+(@_root_.List.cons
+@_root_.String
+"fullfp16"
+(@_root_.List.cons
+@_root_.String
+"fuse_address"
+(@_root_.List.cons
+@_root_.String
+"fuse_aes"
+(@_root_.List.cons
+@_root_.String
+"fuse_arith_logic"
+(@_root_.List.cons
+@_root_.String
+"fuse_crypto_eor"
+(@_root_.List.cons
+@_root_.String
+"fuse_csel"
+(@_root_.List.cons
+@_root_.String
+"fuse_literals"
+(@_root_.List.cons
+@_root_.String
+"jsconv"
+(@_root_.List.cons
+@_root_.String
+"lor"
+(@_root_.List.cons
+@_root_.String
+"lse"
+(@_root_.List.cons
+@_root_.String
+"lse2"
+(@_root_.List.cons
+@_root_.String
+"mpam"
+(@_root_.List.cons
+@_root_.String
+"neon"
+(@_root_.List.cons
+@_root_.String
+"nv"
+(@_root_.List.cons
+@_root_.String
+"pan"
+(@_root_.List.cons
+@_root_.String
+"pan_rwv"
+(@_root_.List.cons
+@_root_.String
+"pauth"
+(@_root_.List.cons
+@_root_.String
+"perfmon"
+(@_root_.List.cons
+@_root_.String
+"predres"
+(@_root_.List.cons
+@_root_.String
+"ras"
+(@_root_.List.cons
+@_root_.String
+"rcpc"
+(@_root_.List.cons
+@_root_.String
+"rcpc_immo"
+(@_root_.List.cons
+@_root_.String
+"rdm"
+(@_root_.List.cons
+@_root_.String
+"sb"
+(@_root_.List.cons
+@_root_.String
+"sel2"
+(@_root_.List.cons
+@_root_.String
+"sha2"
+(@_root_.List.cons
+@_root_.String
+"sha3"
+(@_root_.List.cons
+@_root_.String
+"specrestrict"
+(@_root_.List.cons
+@_root_.String
+"ssbs"
+(@_root_.List.cons
+@_root_.String
+"store_pair_suppress"
+(@_root_.List.cons
+@_root_.String
+"tlb_rmi"
+(@_root_.List.cons
+@_root_.String
+"tracev8_4"
+(@_root_.List.cons
+@_root_.String
+"uaops"
+(@_root_.List.cons
+@_root_.String
+"v8_1a"
+(@_root_.List.cons
+@_root_.String
+"v8_2a"
+(@_root_.List.cons
+@_root_.String
+"v8_3a"
+(@_root_.List.cons
+@_root_.String
+"v8_4a"
+(@_root_.List.cons
+@_root_.String
+"v8a"
+(@_root_.List.cons
+@_root_.String
+"vh"
+(@_root_.List.cons
+@_root_.String
+"zcm_fpr64"
+(@_root_.List.cons
+@_root_.String
+"zcm_gpr64"
+(@_root_.List.cons
+@_root_.String
+"zcz"
+(@_root_.List.cons
+@_root_.String
+"zcz_gp"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "threads.swapFlag"
 (@_root_.List.toArray
 @_root_.Nat
@@ -27978,6 +32797,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -27995,11 +32816,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28030,6 +32861,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28047,11 +32880,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28087,6 +32930,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28104,11 +32949,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28144,6 +32999,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28161,11 +33018,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28201,6 +33068,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28218,11 +33087,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28258,6 +33137,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28275,11 +33156,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28315,6 +33206,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28332,11 +33225,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28367,6 +33270,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28384,11 +33289,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28419,6 +33334,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28436,11 +33353,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28476,6 +33403,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28493,11 +33422,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28518,6 +33457,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28535,11 +33476,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28584,6 +33535,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28601,11 +33554,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28643,6 +33606,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28660,11 +33625,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28695,6 +33670,8 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -28712,11 +33689,21 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -28733,8 +33720,9 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.swapFlag"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.swapFlag"
 (@_root_.Option.none
 @_root_.String))
@@ -28742,8 +33730,9 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "builtin.AtomicOrder"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "builtin.AtomicOrder"
 (@_root_.Option.none
 @_root_.String))
@@ -28751,8 +33740,9 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.SwapCtx"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.SwapCtx"
 (@_root_.Option.none
 @_root_.String))
@@ -28760,8 +33750,9 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(u32)"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(u32)"
 (@_root_.Option.none
 @_root_.String))
@@ -28782,10 +33773,25 @@ def source_8 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"macos"
+(@_root_.Option.some
+@_root_.String
+"[\"0.16.0\",\"aarch64-macos.13.0...15.6-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -28802,8 +33808,8 @@ def source_9 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
-""
-""
+"aarch64"
+"macos"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -28815,13 +33821,209 @@ def source_9 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
+"stage2_llvm"
+"ReleaseSafe"
 @_root_.Bool.false
 (@_root_.List.toArray
 @_root_.String
+(@_root_.List.cons
+@_root_.String
+"aes"
+(@_root_.List.cons
+@_root_.String
+"aggressive_fma"
+(@_root_.List.cons
+@_root_.String
+"alternate_sextload_cvt_f32_pattern"
+(@_root_.List.cons
+@_root_.String
+"altnzcv"
+(@_root_.List.cons
+@_root_.String
+"am"
+(@_root_.List.cons
+@_root_.String
+"arith_bcc_fusion"
+(@_root_.List.cons
+@_root_.String
+"arith_cbz_fusion"
+(@_root_.List.cons
+@_root_.String
+"ccdp"
+(@_root_.List.cons
+@_root_.String
+"ccidx"
+(@_root_.List.cons
+@_root_.String
+"ccpp"
+(@_root_.List.cons
+@_root_.String
+"complxnum"
+(@_root_.List.cons
+@_root_.String
+"contextidr_el2"
+(@_root_.List.cons
+@_root_.String
+"crc"
+(@_root_.List.cons
+@_root_.String
+"disable_latency_sched_heuristic"
+(@_root_.List.cons
+@_root_.String
+"dit"
+(@_root_.List.cons
+@_root_.String
+"dotprod"
+(@_root_.List.cons
+@_root_.String
+"el2vmsa"
+(@_root_.List.cons
+@_root_.String
+"el3"
+(@_root_.List.cons
+@_root_.String
+"flagm"
+(@_root_.List.cons
+@_root_.String
+"fp16fml"
+(@_root_.List.cons
+@_root_.String
+"fp_armv8"
+(@_root_.List.cons
+@_root_.String
+"fptoint"
+(@_root_.List.cons
+@_root_.String
+"fullfp16"
+(@_root_.List.cons
+@_root_.String
+"fuse_address"
+(@_root_.List.cons
+@_root_.String
+"fuse_aes"
+(@_root_.List.cons
+@_root_.String
+"fuse_arith_logic"
+(@_root_.List.cons
+@_root_.String
+"fuse_crypto_eor"
+(@_root_.List.cons
+@_root_.String
+"fuse_csel"
+(@_root_.List.cons
+@_root_.String
+"fuse_literals"
+(@_root_.List.cons
+@_root_.String
+"jsconv"
+(@_root_.List.cons
+@_root_.String
+"lor"
+(@_root_.List.cons
+@_root_.String
+"lse"
+(@_root_.List.cons
+@_root_.String
+"lse2"
+(@_root_.List.cons
+@_root_.String
+"mpam"
+(@_root_.List.cons
+@_root_.String
+"neon"
+(@_root_.List.cons
+@_root_.String
+"nv"
+(@_root_.List.cons
+@_root_.String
+"pan"
+(@_root_.List.cons
+@_root_.String
+"pan_rwv"
+(@_root_.List.cons
+@_root_.String
+"pauth"
+(@_root_.List.cons
+@_root_.String
+"perfmon"
+(@_root_.List.cons
+@_root_.String
+"predres"
+(@_root_.List.cons
+@_root_.String
+"ras"
+(@_root_.List.cons
+@_root_.String
+"rcpc"
+(@_root_.List.cons
+@_root_.String
+"rcpc_immo"
+(@_root_.List.cons
+@_root_.String
+"rdm"
+(@_root_.List.cons
+@_root_.String
+"sb"
+(@_root_.List.cons
+@_root_.String
+"sel2"
+(@_root_.List.cons
+@_root_.String
+"sha2"
+(@_root_.List.cons
+@_root_.String
+"sha3"
+(@_root_.List.cons
+@_root_.String
+"specrestrict"
+(@_root_.List.cons
+@_root_.String
+"ssbs"
+(@_root_.List.cons
+@_root_.String
+"store_pair_suppress"
+(@_root_.List.cons
+@_root_.String
+"tlb_rmi"
+(@_root_.List.cons
+@_root_.String
+"tracev8_4"
+(@_root_.List.cons
+@_root_.String
+"uaops"
+(@_root_.List.cons
+@_root_.String
+"v8_1a"
+(@_root_.List.cons
+@_root_.String
+"v8_2a"
+(@_root_.List.cons
+@_root_.String
+"v8_3a"
+(@_root_.List.cons
+@_root_.String
+"v8_4a"
+(@_root_.List.cons
+@_root_.String
+"v8a"
+(@_root_.List.cons
+@_root_.String
+"vh"
+(@_root_.List.cons
+@_root_.String
+"zcm_fpr64"
+(@_root_.List.cons
+@_root_.String
+"zcm_gpr64"
+(@_root_.List.cons
+@_root_.String
+"zcz"
+(@_root_.List.cons
+@_root_.String
+"zcz_gp"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "threads.writeFlag"
 (@_root_.List.toArray
 @_root_.Nat
@@ -29172,6 +34374,8 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -29189,11 +34393,21 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -29224,6 +34438,8 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -29241,11 +34457,21 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -29281,6 +34507,8 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -29298,11 +34526,21 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -29338,6 +34576,8 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -29355,11 +34595,21 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -29395,6 +34645,8 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -29412,11 +34664,21 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -29452,6 +34714,8 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -29469,11 +34733,21 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -29504,6 +34778,8 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -29521,11 +34797,21 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -29546,6 +34832,8 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -29563,11 +34851,21 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -29612,6 +34910,8 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -29629,11 +34929,21 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -29650,8 +34960,9 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.writeFlag"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.writeFlag"
 (@_root_.Option.none
 @_root_.String))
@@ -29659,8 +34970,9 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.RaceCtx"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.RaceCtx"
 (@_root_.Option.none
 @_root_.String))
@@ -29681,10 +34993,25 @@ def source_9 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"macos"
+(@_root_.Option.some
+@_root_.String
+"[\"0.16.0\",\"aarch64-macos.13.0...15.6-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -29701,8 +35028,8 @@ def source_10 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
 (@_root_.Air2Lean.Dialect.mk
 @_root_.Air2Lean.ZigVersion.v0_16_0
-""
-""
+"aarch64"
+"macos"
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
@@ -29714,13 +35041,209 @@ def source_10 : _root_.Air2Lean.Func :=
 (nat_lit 16)
 (@_root_.instOfNatNat
 (nat_lit 16)))
-"unverified"
-"unverified"
+"stage2_llvm"
+"ReleaseSafe"
 @_root_.Bool.false
 (@_root_.List.toArray
 @_root_.String
+(@_root_.List.cons
+@_root_.String
+"aes"
+(@_root_.List.cons
+@_root_.String
+"aggressive_fma"
+(@_root_.List.cons
+@_root_.String
+"alternate_sextload_cvt_f32_pattern"
+(@_root_.List.cons
+@_root_.String
+"altnzcv"
+(@_root_.List.cons
+@_root_.String
+"am"
+(@_root_.List.cons
+@_root_.String
+"arith_bcc_fusion"
+(@_root_.List.cons
+@_root_.String
+"arith_cbz_fusion"
+(@_root_.List.cons
+@_root_.String
+"ccdp"
+(@_root_.List.cons
+@_root_.String
+"ccidx"
+(@_root_.List.cons
+@_root_.String
+"ccpp"
+(@_root_.List.cons
+@_root_.String
+"complxnum"
+(@_root_.List.cons
+@_root_.String
+"contextidr_el2"
+(@_root_.List.cons
+@_root_.String
+"crc"
+(@_root_.List.cons
+@_root_.String
+"disable_latency_sched_heuristic"
+(@_root_.List.cons
+@_root_.String
+"dit"
+(@_root_.List.cons
+@_root_.String
+"dotprod"
+(@_root_.List.cons
+@_root_.String
+"el2vmsa"
+(@_root_.List.cons
+@_root_.String
+"el3"
+(@_root_.List.cons
+@_root_.String
+"flagm"
+(@_root_.List.cons
+@_root_.String
+"fp16fml"
+(@_root_.List.cons
+@_root_.String
+"fp_armv8"
+(@_root_.List.cons
+@_root_.String
+"fptoint"
+(@_root_.List.cons
+@_root_.String
+"fullfp16"
+(@_root_.List.cons
+@_root_.String
+"fuse_address"
+(@_root_.List.cons
+@_root_.String
+"fuse_aes"
+(@_root_.List.cons
+@_root_.String
+"fuse_arith_logic"
+(@_root_.List.cons
+@_root_.String
+"fuse_crypto_eor"
+(@_root_.List.cons
+@_root_.String
+"fuse_csel"
+(@_root_.List.cons
+@_root_.String
+"fuse_literals"
+(@_root_.List.cons
+@_root_.String
+"jsconv"
+(@_root_.List.cons
+@_root_.String
+"lor"
+(@_root_.List.cons
+@_root_.String
+"lse"
+(@_root_.List.cons
+@_root_.String
+"lse2"
+(@_root_.List.cons
+@_root_.String
+"mpam"
+(@_root_.List.cons
+@_root_.String
+"neon"
+(@_root_.List.cons
+@_root_.String
+"nv"
+(@_root_.List.cons
+@_root_.String
+"pan"
+(@_root_.List.cons
+@_root_.String
+"pan_rwv"
+(@_root_.List.cons
+@_root_.String
+"pauth"
+(@_root_.List.cons
+@_root_.String
+"perfmon"
+(@_root_.List.cons
+@_root_.String
+"predres"
+(@_root_.List.cons
+@_root_.String
+"ras"
+(@_root_.List.cons
+@_root_.String
+"rcpc"
+(@_root_.List.cons
+@_root_.String
+"rcpc_immo"
+(@_root_.List.cons
+@_root_.String
+"rdm"
+(@_root_.List.cons
+@_root_.String
+"sb"
+(@_root_.List.cons
+@_root_.String
+"sel2"
+(@_root_.List.cons
+@_root_.String
+"sha2"
+(@_root_.List.cons
+@_root_.String
+"sha3"
+(@_root_.List.cons
+@_root_.String
+"specrestrict"
+(@_root_.List.cons
+@_root_.String
+"ssbs"
+(@_root_.List.cons
+@_root_.String
+"store_pair_suppress"
+(@_root_.List.cons
+@_root_.String
+"tlb_rmi"
+(@_root_.List.cons
+@_root_.String
+"tracev8_4"
+(@_root_.List.cons
+@_root_.String
+"uaops"
+(@_root_.List.cons
+@_root_.String
+"v8_1a"
+(@_root_.List.cons
+@_root_.String
+"v8_2a"
+(@_root_.List.cons
+@_root_.String
+"v8_3a"
+(@_root_.List.cons
+@_root_.String
+"v8_4a"
+(@_root_.List.cons
+@_root_.String
+"v8a"
+(@_root_.List.cons
+@_root_.String
+"vh"
+(@_root_.List.cons
+@_root_.String
+"zcm_fpr64"
+(@_root_.List.cons
+@_root_.String
+"zcm_gpr64"
+(@_root_.List.cons
+@_root_.String
+"zcz"
+(@_root_.List.cons
+@_root_.String
+"zcz_gp"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.FloatSemantics.ieee)
 "threads.xchgRace"
 (@_root_.List.toArray
 @_root_.Nat
@@ -30323,7 +35846,7 @@ def source_10 : _root_.Air2Lean.Func :=
 (nat_lit 10)))
 (@_root_.Air2Lean.Op.call
 (@_root_.Air2Lean.Val.func
-"Thread.spawn__anon_4"
+"Thread.spawn__anon_5f7c1be7b058"
 @_root_.Bool.false
 (@_root_.Option.some
 @_root_.String
@@ -30601,7 +36124,7 @@ def source_10 : _root_.Air2Lean.Func :=
 (nat_lit 10)))
 (@_root_.Air2Lean.Op.call
 (@_root_.Air2Lean.Val.func
-"Thread.spawn__anon_4"
+"Thread.spawn__anon_5f7c1be7b058"
 @_root_.Bool.false
 (@_root_.Option.some
 @_root_.String
@@ -31888,8 +37411,9 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-(@_root_.Air2Lean.Ty.other
-"c.pthread_t__opaque_2")
+(@_root_.Air2Lean.Ty.opaque
+"c.pthread_t__opaque_1"
+@_root_.Bool.true)
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -31976,6 +37500,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -31993,11 +37519,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32028,6 +37564,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32045,11 +37583,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32080,6 +37628,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32097,11 +37647,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32137,6 +37697,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32154,11 +37716,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32196,6 +37768,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32213,11 +37787,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32238,6 +37822,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32252,6 +37838,12 @@ def source_10 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -32260,63 +37852,10 @@ def source_10 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-@_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
+(@_root_.List.nil
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32352,6 +37891,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32369,11 +37910,90 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32409,6 +38029,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32426,11 +38048,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32468,6 +38100,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32485,11 +38119,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32520,6 +38164,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32537,11 +38183,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32562,6 +38218,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32579,11 +38237,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32628,6 +38296,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32645,11 +38315,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32680,6 +38360,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32697,11 +38379,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32732,6 +38424,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32749,11 +38443,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32791,6 +38495,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32808,11 +38514,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32843,6 +38559,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32860,11 +38578,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32895,6 +38623,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32912,11 +38642,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -32937,6 +38677,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -32951,6 +38693,12 @@ def source_10 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -32959,63 +38707,10 @@ def source_10 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
-(@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-@_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
+(@_root_.List.nil
 @_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33051,6 +38746,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33068,11 +38765,90 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33093,6 +38869,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33110,11 +38888,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33150,6 +38938,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33167,11 +38957,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33202,6 +39002,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33219,11 +39021,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33259,6 +39071,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33276,11 +39090,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33316,6 +39140,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33333,11 +39159,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33373,6 +39209,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33390,11 +39228,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33439,6 +39287,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33456,11 +39306,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33505,6 +39365,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33522,11 +39384,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33564,6 +39436,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33581,11 +39455,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33616,6 +39500,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33633,11 +39519,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33673,6 +39569,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33690,11 +39588,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33730,6 +39638,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33747,11 +39657,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33777,11 +39697,18 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Nat
 (@_root_.List.nil
 @_root_.Nat))
-(@_root_.Option.none
-@_root_.Nat)
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1))))
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33796,6 +39723,12 @@ def source_10 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -33804,6 +39737,10 @@ def source_10 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33824,6 +39761,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33841,11 +39780,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33904,6 +39853,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33921,11 +39872,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -33946,6 +39907,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -33960,6 +39923,12 @@ def source_10 : _root_.Air2Lean.Func :=
 (nat_lit 0)))
 (@_root_.Option.none
 @_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
@@ -33968,58 +39937,10 @@ def source_10 : _root_.Air2Lean.Func :=
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
-(@_root_.List.toArray
-@_root_.String
+(@_root_.Option.none
+@_root_.Nat)
 (@_root_.List.nil
-@_root_.String)))
-(@_root_.List.cons
-@_root_.Air2Lean.Layout
-(@_root_.Air2Lean.Layout.mk
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.Option.some
-@_root_.Nat
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8))))
-(@_root_.List.toArray
-@_root_.Nat
-(@_root_.List.nil
-@_root_.Nat))
-(@_root_.Option.none
 @_root_.Nat)
-@_root_.Bool.false
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 0)
-(@_root_.instOfNatNat
-(nat_lit 0)))
-(@_root_.Option.none
-@_root_.Nat)
-@_root_.Bool.false
-@_root_.Bool.false
-@_root_.Bool.false
-(@_root_.OfNat.ofNat
-@_root_.Nat
-(nat_lit 8)
-(@_root_.instOfNatNat
-(nat_lit 8)))
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -34050,6 +39971,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -34067,11 +39990,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -34102,6 +40035,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -34119,11 +40054,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -34154,6 +40099,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -34171,11 +40118,85 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String)))
+(@_root_.List.cons
+@_root_.Air2Lean.Layout
+(@_root_.Air2Lean.Layout.mk
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.Option.some
+@_root_.Nat
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8))))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 0)
+(@_root_.instOfNatNat
+(nat_lit 0)))
+(@_root_.Option.none
+@_root_.Nat)
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 8)
+(@_root_.instOfNatNat
+(nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -34196,6 +40217,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -34213,11 +40236,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -34238,6 +40271,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -34255,11 +40290,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -34280,6 +40325,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -34297,11 +40344,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -34322,6 +40379,8 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 (@_root_.Option.none
 @_root_.Nat)
+(@_root_.Option.none
+@_root_.Air2Lean.SentinelItem)
 @_root_.Bool.false
 @_root_.Bool.false
 (@_root_.OfNat.ofNat
@@ -34339,11 +40398,21 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Bool.false
 @_root_.Bool.false
 @_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
+@_root_.Bool.false
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 8)
 (@_root_.instOfNatNat
 (nat_lit 8)))
+(@_root_.Option.none
+@_root_.Nat)
+(@_root_.List.nil
+@_root_.Nat)
 (@_root_.List.toArray
 @_root_.String
 (@_root_.List.nil
@@ -34360,8 +40429,9 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.xchgRace"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.xchgRace"
 (@_root_.Option.none
 @_root_.String))
@@ -34369,8 +40439,9 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "atomic.Value(u32)"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(u32)"
 (@_root_.Option.none
 @_root_.String))
@@ -34378,8 +40449,9 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.SpawnConfig"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.SpawnConfig"
 (@_root_.Option.none
 @_root_.String))
@@ -34387,8 +40459,9 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread"
 (@_root_.Option.none
 @_root_.String))
@@ -34396,8 +40469,9 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "builtin.AtomicOrder"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "builtin.AtomicOrder"
 (@_root_.Option.none
 @_root_.String))
@@ -34405,8 +40479,9 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.SwapCtx"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.SwapCtx"
 (@_root_.Option.none
 @_root_.String))
@@ -34414,8 +40489,9 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "mem.Allocator"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "mem.Allocator"
 (@_root_.Option.none
 @_root_.String))
@@ -34423,8 +40499,9 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.PosixThreadImpl"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.PosixThreadImpl"
 (@_root_.Option.none
 @_root_.String))
@@ -34432,62 +40509,81 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "mem.Allocator.VTable"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "mem.Allocator.VTable"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
+"c.pthread_t__opaque_1"
+(@_root_.Option.some
+@_root_.String
+"std")
+"c.pthread_t__opaque_1"
+(@_root_.Option.none
+@_root_.String))
+(@_root_.List.cons
+@_root_.Air2Lean.Identity.Record
+(@_root_.Air2Lean.Identity.Record.mk
+"atomic.Value(u32).init"
+(@_root_.Option.some
+@_root_.String
+"std")
 "atomic.Value(u32).init"
 (@_root_.Option.none
-@_root_.String)
-"atomic.Value(u32).init"
-(@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"Thread.spawn__anon_4"
-(@_root_.Option.none
-@_root_.String)
-"Thread.spawn__anon_4"
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.cons
-@_root_.Air2Lean.Identity.Record
-(@_root_.Air2Lean.Identity.Record.mk
-"threads.swapFlag"
-(@_root_.Option.none
-@_root_.String)
-"threads.swapFlag"
-(@_root_.Option.none
-@_root_.String))
-(@_root_.List.cons
-@_root_.Air2Lean.Identity.Record
-(@_root_.Air2Lean.Identity.Record.mk
-"Thread.spawn__anon_4"
-(@_root_.Option.none
-@_root_.String)
-"Thread.spawn__anon_4"
-(@_root_.Option.none
-@_root_.String))
+"Thread.spawn__anon_5f7c1be7b058"
+(@_root_.Option.some
+@_root_.String
+"std")
+"Thread.spawn__anon_5f7c1be7b058"
+(@_root_.Option.some
+@_root_.String
+"5f7c1be7b058645bb8febbb1cc51e1183d93d1569eb6dc6eff1104d247b88cbf"))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "threads.swapFlag"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"root")
 "threads.swapFlag"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.cons
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
-"Thread.join"
+"Thread.spawn__anon_5f7c1be7b058"
+(@_root_.Option.some
+@_root_.String
+"std")
+"Thread.spawn__anon_5f7c1be7b058"
+(@_root_.Option.some
+@_root_.String
+"5f7c1be7b058645bb8febbb1cc51e1183d93d1569eb6dc6eff1104d247b88cbf"))
+(@_root_.List.cons
+@_root_.Air2Lean.Identity.Record
+(@_root_.Air2Lean.Identity.Record.mk
+"threads.swapFlag"
+(@_root_.Option.some
+@_root_.String
+"root")
+"threads.swapFlag"
 (@_root_.Option.none
-@_root_.String)
+@_root_.String))
+(@_root_.List.cons
+@_root_.Air2Lean.Identity.Record
+(@_root_.Air2Lean.Identity.Record.mk
+"Thread.join"
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
@@ -34495,8 +40591,9 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.join"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
@@ -34504,13 +40601,14 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.Identity.Record
 (@_root_.Air2Lean.Identity.Record.mk
 "Thread.join"
-(@_root_.Option.none
-@_root_.String)
+(@_root_.Option.some
+@_root_.String
+"std")
 "Thread.join"
 (@_root_.Option.none
 @_root_.String))
 (@_root_.List.nil
-@_root_.Air2Lean.Identity.Record)))))))))))))))))))
+@_root_.Air2Lean.Identity.Record))))))))))))))))))))
 (@_root_.List.toArray
 @_root_.Air2Lean.ExternDecl
 (@_root_.List.nil
@@ -34526,10 +40624,25 @@ def source_10 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.String
 "for_len"
+(@_root_.List.cons
+@_root_.String
+"copy_len"
+(@_root_.List.cons
+@_root_.String
+"slice_end"
+(@_root_.List.cons
+@_root_.String
+"slice_sentinel"
+(@_root_.List.cons
+@_root_.String
+"slice_nonnull"
 (@_root_.List.nil
-@_root_.String)))
+@_root_.String)))))))
 @_root_.Air2Lean.AllocatorModel.std
-""
+"macos"
+(@_root_.Option.some
+@_root_.String
+"[\"0.16.0\",\"aarch64-macos.13.0...15.6-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]")
 (@_root_.Option.none
 (@_root_.Array
 @_root_.String))
@@ -34549,17 +40662,17 @@ def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, sour
 @_root_.Air2Lean.ModelBinding))⟩
 
 theorem policies : program.tickPolicies =
-    #[("atomic.Value(threads.Phase).init", { loop := false, entry := false }),
-      ("atomic.Value(u32).init", { loop := false, entry := false }),
-      ("threads.bump", { loop := true, entry := false }),
-      ("threads.claim", { loop := true, entry := false }),
-      ("threads.claimOnce", { loop := true, entry := false }),
-      ("threads.disjoint", { loop := true, entry := false }),
-      ("threads.parallelCounter", { loop := true, entry := false }),
-      ("threads.race", { loop := true, entry := false }),
-      ("threads.swapFlag", { loop := true, entry := false }),
-      ("threads.writeFlag", { loop := true, entry := false }),
-      ("threads.xchgRace", { loop := true, entry := false })] := by
+    #[("atomic.Value(threads.Phase).init", { loop := false, entry := false, frame := false }),
+      ("atomic.Value(u32).init", { loop := false, entry := false, frame := false }),
+      ("threads.bump", { loop := true, entry := false, frame := false }),
+      ("threads.claim", { loop := true, entry := false, frame := false }),
+      ("threads.claimOnce", { loop := true, entry := false, frame := false }),
+      ("threads.disjoint", { loop := true, entry := false, frame := false }),
+      ("threads.parallelCounter", { loop := true, entry := false, frame := false }),
+      ("threads.race", { loop := true, entry := false, frame := false }),
+      ("threads.swapFlag", { loop := true, entry := false, frame := false }),
+      ("threads.writeFlag", { loop := true, entry := false, frame := false }),
+      ("threads.xchgRace", { loop := true, entry := false, frame := false })] := by
   decide +kernel
 
 /-- The decoded canonical AIR of `threads.writeFlag` in the original program. -/
@@ -34570,6 +40683,8 @@ theorem policy_writeFlag : program.ticked "threads.writeFlag" = true :=
   congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
 theorem entry_writeFlag : program.entryTicked "threads.writeFlag" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+theorem frame_writeFlag : program.framed "threads.writeFlag" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
 
 
 /-- The certified functions, by fully qualified name. -/
@@ -34587,7 +40702,7 @@ theorem writeFlag_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
     (execFunc program call air_writeFlag [(Value.ptr p0)]).run m =
       (fun r => (Value.void, r.2)) <$> (Threads.writeFlag p0).run m := by
   conv => rhs; rw [Threads.writeFlag]
-  simp only [air_writeFlag, air_sem, policy_writeFlag, entry_writeFlag, source_9]
+  simp only [air_writeFlag, air_sem, policy_writeFlag, entry_writeFlag, frame_writeFlag, source_9]
 
 theorem writeFlag_fix (args : List Value)
     (h : argsOk air_writeFlag air_writeFlag.params.toList args = true) :

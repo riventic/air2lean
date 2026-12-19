@@ -1,0 +1,56 @@
+[
+ {
+  "name": "search-prefix-dropped",
+  "def": "mem_findSentinel__anon_583bd97c811c.loop4.inv",
+  "old": "s.i.toNat ≤ prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 ∧",
+  "new": "True ∧",
+  "in": [
+   "len8_total"
+  ]
+ },
+ {
+  "name": "search-wrong-sentinel",
+  "def": "mem_findSentinel__anon_bffb17295bb9.loop4.inv",
+  "old": "s.i.toNat ≤ prefixLen (fun _ v => v ≠ (0 : BitVec 32)) a0 ∧",
+  "new": "s.i.toNat ≤ prefixLen (fun _ v => v ≠ (1 : BitVec 32)) a0 ∧",
+  "in": [
+   "len32_total"
+  ]
+ },
+ {
+  "name": "search-measure-constant",
+  "def": "mem_findSentinel__anon_bffb17295bb9.loop4.meas",
+  "old": "prefixLen (fun _ v => v ≠ (0 : BitVec 32)) a0 - s.i.toNat",
+  "new": "prefixLen (fun _ v => v ≠ (0 : BitVec 32)) a0",
+  "in": [
+   "len32_total"
+  ]
+ },
+ {
+  "name": "search-exit-past-sentinel",
+  "def": "mem_findSentinel__anon_583bd97c811c.loop4.post",
+  "old": "r.2.i.toNat = prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0⟫",
+  "new": "r.2.i.toNat = prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 + 1⟫",
+  "in": [
+   "len8_total"
+  ]
+ },
+ {
+  "name": "search-index-strict",
+  "def": "mem_findSentinel__anon_7119662e8cbd.loop4.inv",
+  "old": "s.i.toNat ≤ prefixLen (fun _ v => v ≠ (0 : BitVec 16)) a0 ∧",
+  "new": "s.i.toNat < prefixLen (fun _ v => v ≠ (0 : BitVec 16)) a0 ∧",
+  "in": [
+   "len16_total"
+  ]
+ },
+ {
+  "name": "search-credit-count",
+  "def": "mem_findSentinel__anon_583bd97c811c.loop4.credits.inv",
+  "old": "n = prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 - s.i.toNat⟫",
+  "new": "n = prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 + 1 - s.i.toNat⟫",
+  "in": [
+   "len8_exact"
+  ]
+ }
+]

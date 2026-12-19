@@ -1,5 +1,8 @@
+import Air2Lean.CanonBoolOps
+import Air2Lean.CanonDupCheck
 import Air2Lean.CanonSem
 import Air2Lean.RenumberProgram
+import Air2Lean.SemCheck
 import Air2Lean.SemDrop
 import Air2Lean.SemSink
 import Air2Lean.Memory
@@ -82,6 +85,29 @@ def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Drop.F
         else (folds, dead.insert i.id))
     (({}, {}) : Std.HashMap InstId Drop.Fold × Std.HashSet InstId)).1
 
+/-- The first static type of each instruction ID of `f` (`Func.allInsts` order): a guess that
+the checks of a theorem that reads it (`DupCheck.typedAt` at every instruction) confirm. A
+table, not a search: the checks read it at every instruction. -/
+def typeTable (f : Func) : Std.HashMap InstId TyId :=
+  f.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
+
+/-- The guessed sets of a drop from `pre` to `post` in the relation `r`: the instructions of
+`pre` that go without a value, and those that go with one (`foldedIds`; only for `≼`). -/
+def dropSets (r : Sem.Rel) (pre post : Func) :
+    Std.HashSet InstId × Std.HashMap InstId Drop.Fold :=
+  let gone := droppedIds pre post
+  let folds : Std.HashMap InstId Drop.Fold := if r == .ub then foldedIds pre post gone else {}
+  (.ofList (gone.filter (!folds.contains ·)), folds)
+
+private def dropBoundWith (r : Sem.Rel) (pre post : Func)
+    (dead : Std.HashSet InstId) (folds : Std.HashMap InstId Drop.Fold) : Bool :=
+  -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
+  let D : InstId → Bool := dead.contains
+  let F : InstId → Option Drop.Fold := (folds[·]?)
+  let types := typeTable pre
+  let T : InstId → Option TyId := (types[·]?)
+  Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
+
 /-- Native binding evidence for the rewrite theorems of `SemDrop` under TRU-02: `post` is the
 complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite meets its
 obligation (`Drop.dropOk`) for the relation `r`:
@@ -95,16 +121,9 @@ obligation (`Drop.dropOk`) for the relation `r`:
 
 The dropped set, the folded set and the type table (each instruction's own type in `pre`) are
 only guesses: a wrong one fails the obligation or the final comparison. -/
-def dropBound (r : Drop.Rel) (pre post : Func) : Bool :=
-  let gone := droppedIds pre post
-  -- Tables, not searches: the obligation reads `D`, `F` and `T` at every instruction.
-  let folds : Std.HashMap InstId Drop.Fold := if r == .ub then foldedIds pre post gone else {}
-  let dead : Std.HashSet InstId := .ofList (gone.filter (!folds.contains ·))
-  let types : Std.HashMap InstId TyId := pre.allInsts.foldl (fun m i => m.insertIfNew i.id i.ty) {}
-  let D : InstId → Bool := dead.contains
-  let F : InstId → Option Drop.Fold := (folds[·]?)
-  let T : InstId → Option TyId := (types[·]?)
-  Drop.dropOk r D F T pre && sameFunction (Drop.dropFunc D F pre) post
+def dropBound (r : Sem.Rel) (pre post : Func) : Bool :=
+  let (dead, folds) := dropSets r pre post
+  dropBoundWith r pre post dead folds
 
 /-- The IDs of the instructions of `pre` that come later in `post`: after an instruction that
 they came before (`Func.allInsts` is the order of both). -/
@@ -124,6 +143,106 @@ may pass, so a move that the theorem does not cover fails the comparison. The mo
 a guess. -/
 def sinkBound (pre post : Func) : Bool :=
   sameFunction (Sink.sinkFunc (sunkIds pre post).contains pre) post
+
+/-- `post` is `Walk.func (g S) pre` for `S` the instructions that `post` lacks (only a guess), and
+each `alloc` of `pre` keeps its register classification under it (`Walk.keeps`): the native
+check of a `Walk.execFunc_walk` instance whose head rewrite `g` drops instructions of `S`. -/
+def dropWalkBound (g : (InstId → Bool) → List Inst → List Inst) (pre post : Func) : Bool :=
+  let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
+  Walk.keeps (g gone.contains) pre && sameFunction (Walk.func (g gone.contains) pre) post
+
+/-- Native binding evidence for `TrueCheck.execFunc_trueCheck` under TRU-02, for a test `T` of
+operations that are always true (`TrueCheck.AlwaysTrue`, the theorem's premise): `post` is the
+complete `pre` without the instructions whose operation is in `T`, and their checks, among the
+instructions that `post` lacks (`TrueCheck.trueFunc` drops nothing else), and each `alloc` of
+`pre` keeps its register classification (`Walk.keeps`, the theorem's obligation). The dropped
+set is only a guess. -/
+def trueCheckBound (T : Op → Bool) (pre post : Func) : Bool :=
+  dropWalkBound (TrueCheck.trueHead T) pre post
+
+/-- `trueCheckBound` for `0 <= x` with an unsigned constant (`TrueCheck.execFunc_zeroLe`). -/
+def zeroLeBound (pre post : Func) : Bool := trueCheckBound (TrueCheck.zeroLe pre) pre post
+
+/-- Native binding evidence for `DupCheck.execFunc_dupTyped` under TRU-02: every instruction of
+`pre` has its type in the table `T` (the theorem's first obligation), `post` is the complete
+`pre` without the comparisons that repeat an earlier checked one at its type with only still
+instructions between (with an operand that is no pointer at its static type, `DupCheck.noPtr`: any
+instruction that binds neither) and the comparisons `x <= x + y` after their `add` at an unsigned
+type that `x`'s type in `T` compares at (`DupCheck.addLe`), and their checks, among the
+instructions that `post` lacks (`DupCheck.dupTypedFunc` drops nothing else), and each `alloc` of
+`pre` keeps its register
+classification (`Walk.keeps`, the second obligation). The dropped set and `T` are only
+guesses. Where the type table's check fails (an ID bound at two types), the evidence for
+`DupCheck.execFunc_dup` (an integer constant operand, no typing obligation) still binds. -/
+def dupBound (pre post : Func) : Bool :=
+  let types := typeTable pre
+  let T : InstId → Option TyId := (types[·]?)
+  (Walk.everyBody (DupCheck.typedAt T) pre.body.toList &&
+    dropWalkBound (DupCheck.typedHead pre T) pre post) ||
+  dropWalkBound DupCheck.dupHead pre post
+
+/-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete
+`pre` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps.boolFunc`).
+The theorem is an equality without obligation; a `bool` vector's rename is not its, so it fails
+the comparison. -/
+def boolOpsBound (pre post : Func) : Bool := sameFunction (BoolOps.boolFunc pre) post
+
+/-- `dropBound .ub` where the drop rests on no step that `Sem` leaves stuck on every run that
+reaches it, so that `≼` says something about those runs: every instruction that goes without a
+value is debug information (not one that the obligation admits only as stuck, `Drop.stuckIn`:
+Sema's placeholders), and every pointer formation that goes alone has a plain pointer type (not
+a lane pointer of a bit-packed vector, whose formation is stuck inside the count). On a stuck
+step the function before is outside the fragment (SEM-06), and the relation is vacuous there. -/
+def ubDropBound (pre post : Func) : Bool :=
+  let (dead, folds) := dropSets .ub pre post
+  dropBoundWith .ub pre post dead folds && pre.allInsts.all fun i =>
+    (!dead.contains i.id || Drop.isDebug i.op) &&
+      (!(folds[i.id]? matches some .alone) || pre.plainPtr i.ty)
+
+/-- The strongest relation in which a fired Canon rewrite's actual decoded input `pre` and
+output `post` are natively bound (TRU-02) to a generic theorem, whichever rewrite made `post`
+(docs/air-semantics.md §Canonicalization); `none` where no binding holds:
+
+* `.eq`, an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
+  rewrite whose input decodes as its output, as `versionTags`' renames and `argRanks`' ranks
+  do), `boolOpsBound`
+  (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`, `DupCheck.execFunc_dup`);
+* `.le`, the refinement `⊑`, where the function before is stuck only on values that Sema's
+  typing excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no
+  integer of the constant's width);
+* `.ub`, the refinement `≼` that admits illegal behaviour before: `ubDropBound`
+  (`Drop.execFunc_drop_ub`) and `sinkBound` (`Sink.execFunc_sink`).
+
+Not here: `dropBound .le` and a `≼` drop of a stuck step, whose function before is stuck at
+every such step that it runs (the relation says nothing about such a run). -/
+def boundRel (pre post : Func) : Option Sem.Rel :=
+  if renumberBound pre post || boolOpsBound pre post || dupBound pre post then some .eq
+  else if zeroLeBound pre post then some .le
+  else if ubDropBound pre post || sinkBound pre post then some .ub
+  else none
+
+/-- The pair is bound in `=` or `⊑` (`boundRel`): the rewrite is on neither report line. -/
+def bound (pre post : Func) : Bool := (boundRel pre post).any (· != .ub)
+
+/-- The report lines of a certificate (docs/air-semantics.md §Canonicalization) for the fired
+rewrites (`normalizeTraced`'s decoded steps), each pair after `fix` (the compilation's error
+numbering), from the relation it is bound in (`boundRel`): a rewrite bound in `=` or `⊑` is on
+neither line; one bound only in `≼` is on the second, `ub-refined-Canon`, since a claim of no
+illegal behaviour about the function after it does not carry over to the function before it; and
+one without a binding, or whose pair does not decode (fail closed), is on the first,
+`trusted-Canon`. -/
+def reportLines (fix : Func → Except String Func) (steps : Array (String × Option (Func × Func))) :
+    Array String × Array String :=
+  steps.foldl (init := (#[], #[])) fun (trusted, ubRefined) (name, pair) =>
+    let rel := match pair with
+      | some (pre, post) => match fix pre, fix post with
+        | .ok pre, .ok post => boundRel pre post
+        | _, _ => none
+      | none => none
+    match rel with
+    | some .eq | some .le => (trusted, ubRefined)
+    | some .ub => (trusted, ubRefined.push name)
+    | none => (trusted.push name, ubRefined)
 
 /-- Compact native evidence only: no generated data modules or per-function re-proofs.
 Main owns the exact original arguments and returns before any output-file writes. -/

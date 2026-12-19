@@ -13,7 +13,7 @@ import project
 
 PROTOCOL_HEAD = '6b6a20c329ee2639c39b09e1e7b312c6722bfd31'
 KIND = 'air2lean-check-diagnostics'
-CODES = frozenset('CLI_ARGUMENTS INPUT_READ INPUT_LIMIT JSON_SYNTAX AIR_DECODE EXPORTER_UNSUPPORTED OPTIMIZED_UNSUPPORTED CANONICAL_FAILURE NORMALIZATION_FAILURE STRUCTURE_FAILURE TYPE_FAILURE GLOBAL_FAILURE MEMORY_FAILURE INSTRUCTION_FAILURE CONSTANT_FAILURE SIGNATURE_FAILURE MODEL_FAILURE PROGRAM_FAILURE PROFILE_FAILURE DUPLICATE_FUNCTION CALLEE_MISSING CALLEE_BLOCKED CALLEE_AMBIGUOUS CALLEE_EXTERN_UNBOUND PREREQUISITE_SKIPPED VOLATILE_ACCESS PACKED_LAYOUT PADDED_ATOMIC ASM_VOLATILE_EFFECT EMITTER_PLACEHOLDER'.split())
+CODES = frozenset('CLI_ARGUMENTS INPUT_READ INPUT_LIMIT JSON_SYNTAX AIR_DECODE EXPORTER_UNSUPPORTED OPTIMIZED_UNSUPPORTED CANONICAL_FAILURE NORMALIZATION_FAILURE STRUCTURE_FAILURE TYPE_FAILURE GLOBAL_FAILURE MEMORY_FAILURE INSTRUCTION_FAILURE CONSTANT_FAILURE SIGNATURE_FAILURE MODEL_FAILURE PROGRAM_FAILURE PROFILE_FAILURE DUPLICATE_FUNCTION CALLEE_MISSING CALLEE_BLOCKED CALLEE_AMBIGUOUS CALLEE_EXTERN_UNBOUND PREREQUISITE_SKIPPED VOLATILE_ACCESS PACKED_LAYOUT PADDED_ATOMIC OUTLINE_ATOMIC SEQ_CST_LOWERING ASM_VOLATILE_EFFECT EMITTER_PLACEHOLDER RECURSIVE_GROUP_LIMIT NAN_SENTINEL'.split())
 PHASES = frozenset('cli input decode canonicalize normalize check program profile'.split())
 CATEGORIES = frozenset('malformed_input unsupported_semantics validation_failure resource_limit io_failure skipped_prerequisite'.split())
 DEPENDENCIES = 'selected_normalized_direct_calls_and_spawn_workers'
@@ -26,8 +26,8 @@ DIAGNOSTIC_KEYS = ('code', 'phase', 'category', 'message', 'message_truncated', 
                    'dependency_scope', 'prerequisites', 'first_error_in_unit', 'fatal')
 SPAN_KEYS = ('file', 'module', 'line', 'column')
 # Fixed producer bounds; the two counts are requested per invocation.
-CAPS = {'payload_bytes': 1024 * 1024, 'message_chars': 2048, 'files': 256,
-        'input_bytes': 64 * 1024 * 1024, 'function_name_chars': 1024, 'dependency_chain_names': 257}
+CAPS = {'payload_bytes': 1024 * 1024, 'message_chars': 2048,
+        'input_bytes': 64 * 1024 * 1024, 'function_name_chars': 1024}
 
 
 def demand(ok, message):
@@ -153,7 +153,6 @@ def validate_receipt(raw, returncode, mapping, air_dir, limit, unit_limit=64):
         demand(d['dependency_scope'] == DEPENDENCIES, 'unknown dependency scope')
         for key in ('dependency_chain', 'prerequisites'):
             demand(isinstance(d[key], list) and all(text(v) for v in d[key]), 'invalid diagnostic context')
-        demand(len(d['dependency_chain']) <= 257, 'dependency chain exceeds producer bound')
     retained = {}
     for d in diagnostics:
         retained[d['file'] or ''] = retained.get(d['file'] or '', 0) + 1
@@ -179,7 +178,7 @@ def validate_receipt(raw, returncode, mapping, air_dir, limit, unit_limit=64):
     else:
         demand(receipt['diagnostics_observed'] == len(diagnostics), 'unreported diagnostic additions')
     files = receipt['files']
-    demand(isinstance(files, list) and len(files) <= 256, 'invalid file inventory')
+    demand(isinstance(files, list) and len(files) <= len(mapping), 'invalid file inventory')
     names = []
     for item in files:
         project.obj(item, ('file', 'function', 'normalized', 'structure_valid', 'local_check'))
@@ -193,11 +192,11 @@ def validate_receipt(raw, returncode, mapping, air_dir, limit, unit_limit=64):
     directory_failure = (not names and receipt['status'] == 'rejected' and not receipt['complete'] and
         any(d['code'] in ('INPUT_READ', 'CLI_ARGUMENTS') and d['file'] in (None, str(air_dir))
             for d in diagnostics))
-    demand(names == sorted(mapping)[:256] or directory_failure,
+    demand(names == sorted(mapping) or directory_failure,
            'incomplete or reordered diagnostic file inventory')
     if receipt['status'] == 'checked':
         demand(receipt['complete'] and not receipt['truncated'] and not diagnostics and
-               bool(files) and len(mapping) <= 256 and all(f['local_check'] == 'passed' for f in files),
+               bool(files) and all(f['local_check'] == 'passed' for f in files),
                'inconsistent successful check')
     else:
         demand(receipt['truncated'] or any(d['category'] != 'skipped_prerequisite' for d in diagnostics),

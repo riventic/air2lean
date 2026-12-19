@@ -236,7 +236,7 @@
     },
     {
       "name": "GrowsAt",
-      "module": "Proofs.Atomics.Stack",
+      "module": "Proofs.Atomics.StackInv",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },

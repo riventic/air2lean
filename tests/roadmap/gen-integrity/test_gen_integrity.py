@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -37,10 +38,18 @@ namespace = sys.argv[sys.argv.index('--namespace') + 1] if '--namespace' in sys.
 output = header + 'import ZigLean\\n' + (f'namespace {namespace}\\n' if namespace else '')
 output += ''.join(f"def {d['name'].replace('.', '_')} := 0\\n" for d in sorted(docs, key=lambda d: d['name']))
 output += f'end {namespace}\\n' if namespace else ''
-if '--canon-certificate' in sys.argv:
+if '--canon-certificate-with-source' in sys.argv:
     print(json.dumps(dict(kind='canon-debug-native-binding', version=1, functions=len(docs), changed=True)))
+    sys.stdout.write(output)
 else:
     out.write_text(output)
+if '--canon-trace-json' in sys.argv:
+    # Every function is changed by every rewrite except $STUB_UNFIRED.
+    import os
+    rewrites = ['sinkPastChecks', 'renumber']
+    fired = [r for r in rewrites if r != os.environ.get('STUB_UNFIRED')]
+    trace = dict(rewrites=rewrites, functions=[dict(name=d['name'], fired=fired) for d in docs])
+    Path(sys.argv[sys.argv.index('--canon-trace-json') + 1]).write_text(json.dumps(trace))
 """
 
 
@@ -99,6 +108,22 @@ class Fixture:
 
 
 class SyntheticTests(unittest.TestCase):
+    def test_os_flags_replace_default_admissions_without_leaking_to_other_hosts(self):
+        files = {
+            "examples/demo/demo.zig": "",
+            "examples/demo/zig-versions": "0.17.1",
+            "examples/demo/translate.args": "--float-semantics compiler-rt --assume-no-libc",
+            "examples/demo/translate-darwin.args": "--float-semantics compiler-rt",
+            "tests/golden/0.17.1/demo/air-darwin/one.json": "",
+            "tests/golden/0.17.1/demo/air-darwin-arm64/one.json": "",
+            "tests/golden/0.17.1/demo/air-linux-aarch64/one.json": "",
+        }
+        cases = {host: args[4:] for _, _, host, args in gi.golden_profiles(files, files.__getitem__)}
+        common = ["--float-semantics", "compiler-rt"]
+        linux = common + ["--assume-no-libc"]
+        self.assertEqual(cases, {"darwin": common, "darwin-arm64": common,
+                                 "linux": linux, "linux-aarch64": linux})
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.fx = Fixture(Path(self.temp.name))
@@ -123,6 +148,42 @@ class SyntheticTests(unittest.TestCase):
         self.assertIn("ok demo 0.16.0 linux: Proofs/Demo/Gen.lean", err)
         self.assertIn("ok demo 0.15.2 linux: tests/golden/0.15.2/demo/Gen.lean", err)
 
+    def test_parallel_write_translates_once_per_index_and_rechecks_in_order(self):
+        cases = gi.all_cases()
+        barrier = threading.Barrier(2, timeout=15)
+        seen = []
+        output = gi.Translator.output
+
+        def measure(translator, index, case):
+            if index not in translator.done:
+                seen.append(index)
+                if index < 2:
+                    barrier.wait()
+            return output(translator, index, case)
+
+        (self.fx.root / cases[0].path).write_text("stale")
+        with mock.patch.dict(os.environ, AIR2LEAN_JOBS="2"), mock.patch.object(gi.Translator, "output", measure):
+            status, _, log = self.fx.run("write")
+        self.assertEqual(status, 0, log)
+        self.assertEqual(sorted(seen), list(range(len(cases))))
+        self.assertEqual([line for line in log.splitlines() if line.startswith("ok ")],
+                         [f"ok {case.label}: {case.path}" for case in cases])
+
+    def test_parallel_failure_cannot_publish_a_partial_translation(self):
+        case = gi.all_cases()[0]
+        path = self.fx.root / case.path
+        before = path.read_bytes()
+        output = gi.Translator.output
+
+        def fail(translator, index, selected):
+            if index == 0 and index not in translator.done:
+                raise ValueError("invalid translation trace")
+            return output(translator, index, selected)
+
+        with mock.patch.dict(os.environ, AIR2LEAN_JOBS="3"), mock.patch.object(gi.Translator, "output", fail):
+            self.assertFails("invalid translation trace", "write")
+        self.assertEqual(path.read_bytes(), before)
+
     def enroll(self):
         self.fx.write("examples/demo/zig-versions", "0.15.2\n")
         shutil.rmtree(self.fx.root / "tests/golden/0.16.0/demo")
@@ -143,6 +204,37 @@ class SyntheticTests(unittest.TestCase):
         self.assertEqual((self.fx.root / "Proofs/Demo/Gen.lean").read_bytes(), public)
         self.fx.git("add", "-A")
         return [case for case in gi.all_cases() if case.namespaced]
+
+    def test_open_fixture_cases_cover_supported_versions_using_the_public_options(self):
+        goldens = self.enroll()
+        public = "Proofs/Demo/Open.lean"
+        self.fx.write(public, "")
+        args = ["--namespace", "Demo.Open", "--prefix", "demo.", "--allocator-model", "translated"]
+        gi.FIXTURES.append((public, "tests/roadmap/interfaces/air/0.16.0/demo", args, "exact"))
+        for version in ("0.15.2", "0.16.0"):
+            directory = f"tests/roadmap/interfaces/air/{version}/demo"
+            doc = dict(schema=12, zig_version=version, name="demo.f", profile=profile(version))
+            self.fx.write(f"{directory}/f.json", json.dumps(doc))
+        status, _, err = self.fx.run("write")
+        self.assertEqual(status, 0, err)
+        cases = [c for c in gi.all_cases() if c.namespaced and c.stream == "Open"]
+        self.assertEqual({c.version for c in cases}, {"0.15.2", "0.16.0"})
+        aggregate = (self.fx.root / "Proofs/Demo/Cases.lean").read_text()
+        for case in cases + goldens:
+            self.assertIn("import " + case.path[:-5].replace("/", "."), aggregate)
+        for case in cases:
+            self.assertEqual(case.args[2:], args[2:])
+            self.assertTrue(case.args[1].startswith("Demo.Open.V"))
+        self.fx.git("add", "-A")
+        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "open")
+        base = subprocess.check_output(["git", "-C", str(self.fx.root), "rev-parse", "HEAD"], text=True).strip()
+        self.assertEqual(self.fx.run("case-check")[0], 0)
+        (cases[0].dirs[0] / "f.json").write_text(air("demo.f"))
+        self.assertFails("legacy downgrade refused", "case-check")
+        shutil.rmtree(cases[0].dirs[0])
+        self.assertFails("AIR input missing", "case-coverage")
+        (self.fx.root / public).unlink()
+        self.assertFails("interface case family withdrawn", "enrollment", "--base", base)
 
     def test_complete_family_outputs_have_disjoint_namespaces_and_duplicate_short_names(self):
         cases = self.enroll()
@@ -502,9 +594,22 @@ class SyntheticTests(unittest.TestCase):
         path.write_text(path.read_text() + "def handWritten := 1\n")
         self.assertFails("Proofs/Demo/Gen.lean [demo 0.16.0 linux]: not the fresh translation")
 
+    def test_a_canon_rewrite_no_case_exercises_fails(self):
+        with mock.patch.dict(os.environ, STUB_UNFIRED="sinkPastChecks"):
+            self.assertFails("Canon rewrite sinkPastChecks changes no function of a retranslated case")
+            # A selection is not the whole set of cases: no coverage claim.
+            status, _, err = self.fx.run("check", "--only", "Proofs/Demo")
+            self.assertEqual(status, 0, err)
+
+    def test_canon_coverage_needs_one_rewrite_list_and_a_translation(self):
+        self.assertIn("different Canon rewrites", gi.canon_coverage_errors(
+            [(("a", "renumber"), {"a", "renumber"}), (("renumber",), {"renumber"})])[0])
+        self.assertIn("coverage unknown", gi.canon_coverage_errors([])[0])
+        self.assertEqual(gi.canon_coverage_errors([(("a", "b"), {"a"}), (("a", "b"), {"b"})]), [])
+
     def test_absent_translator_certificate_fails_closed(self):
         self.fx.translator.write_text(self.fx.translator.read_text().replace(
-            "if '--canon-certificate' in sys.argv:", "if False:"))
+            "if '--canon-certificate-with-source' in sys.argv:", "if False:"))
         self.assertFails("translator did not emit native canonicalization binding evidence", "certify")
 
     def test_certificate_stdout_keeps_original_arguments_and_program(self):
@@ -513,16 +618,20 @@ class SyntheticTests(unittest.TestCase):
         case.args += ["--future-semantic-option", "--timing-json"]
         work = Path(self.temp.name) / "translation"
         work.mkdir()
-        translator = gi.Translator(str(self.fx.translator), work)
-        program = translator.output(0, case)
-        arguments = translator.arguments[0].copy()
+        translator = gi.Translator(str(self.fx.translator), work, certify=True)
         with mock.patch.object(gi.subprocess, "run", wraps=subprocess.run) as run:
+            program = translator.output(0, case)
             certificate = translator.certificate(0, case)
-        self.assertEqual(run.call_args.args[0], [str(self.fx.translator), *arguments, "--canon-certificate"])
-        self.assertEqual(translator.arguments[0], arguments)
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][-len(case.args)-1:], [*case.args, "--canon-certificate-with-source"])
+        self.assertTrue(program.startswith(b"-- air2lean-profile:"))
         self.assertEqual((work / "Gen0.lean").read_bytes(), program)
         self.assertEqual(json.loads(certificate), dict(kind='canon-debug-native-binding', version=1,
                                                     functions=2, changed=True))
+
+    def test_certificate_rejects_missing_program(self):
+        self.fx.translator.write_text(self.fx.translator.read_text().replace("sys.stdout.write(output)", "pass"))
+        self.assertFails("translator did not emit native canonicalization binding evidence and source", "certify")
 
     def test_shared_module_certification_requires_every_case(self):
         path = "Proofs/Demo/Gen.lean"
@@ -593,6 +702,207 @@ class SyntheticTests(unittest.TestCase):
         self.assertFails("Proofs/Demo/Gen.lean: not a fresh translation", "attest")
         (self.fx.root / "Proofs/Demo/Gen.lean").write_text("import ZigLean\ndef handWritten := 1\n")
         self.assertFails("Proofs/Demo/Gen.lean: not a fresh translation", "attest")
+
+
+class CaseInstanceTests(unittest.TestCase):
+    @staticmethod
+    def case_block(ns, role, body):
+        return (f"namespace Threadsync.CaseContracts.{ns}\n-- BEGIN case instances {role}\n"
+                f"{body}\n-- END case instances\nend\n")
+
+    def test_complete_instance_profiles_follow_golden_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Event": {"resetEvent": "event"}}):
+            example = Path(tmp) / "examples/threadsync"
+            example.mkdir(parents=True)
+            (example / "threadsync.zig").touch()
+            (example / "all-cases").touch()
+            (example / "zig-versions").write_text("0.14.1 0.15.2")
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            block = "-- BEGIN case instances\ndef resetEvent := 1\n-- END case instances\n"
+            (root / "Event.lean").write_text(block)
+            dst = root / "EventCases.lean"
+            def case(version):
+                ns = gi.case_api("threadsync", version, "linux", "CaseContracts")[1]
+                gen = gi.case_api("threadsync", version, "linux")[1]
+                return f"namespace {ns}\nopen {gen}\n{block}end {ns}\n"
+            first, second = case("0.14.1"), case("0.15.2")
+            dst.write_text(first + second)
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(gi.case_instances(), [])
+            for bad, reason in ((second, "missing cases"), (second + second, "duplicate"),
+                                (first + second.replace("Gen.V0_15_2", "Gen.V0_14_1"), "must open")):
+                dst.write_text(bad)
+                with self.assertRaisesRegex(ValueError, reason):
+                    gi.case_instances(write=True)
+                self.assertEqual(dst.read_text(), bad)
+
+    def test_mutex_clients_require_every_linux_namespace(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Mutex": {}}), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Mutex": {"lock", "counter"}}), \
+                mock.patch.object(gi, "enrolled_families", return_value={"threadsync"}), \
+                mock.patch.object(gi, "golden_profiles", return_value=[
+                    ("threadsync", "0.15.2", host, []) for host in ("linux", "linux-aarch64", "darwin")]):
+            dst = Path(tmp) / "Proofs/Threadsync/MutexCases.lean"
+            dst.parent.mkdir(parents=True)
+
+            def cases(host, role):
+                ns = gi.case_api("threadsync", "0.15.2", host, "CaseContracts")[1]
+                gen = gi.case_api("threadsync", "0.15.2", host)[1]
+                return [f"namespace {ns}{suffix}\nopen {gen}\n-- BEGIN case instances {role} {name}\n"
+                        f"def code := 1\n-- END case instances\nend {ns}{suffix}\n"
+                        for suffix, name in (("", "lock"), (".MutexCounter", "counter"))]
+
+            blocks = cases("linux", "source") + cases("linux-aarch64", "from")
+            dst.write_text("".join(blocks))
+            self.assertEqual(gi.case_instances(), [])
+            for missing in (2, 3):
+                dst.write_text("".join(blocks[:missing] + blocks[missing+1:]))
+                with self.assertRaisesRegex(ValueError, "missing cases"):
+                    gi.case_instances(write=True)
+
+    def test_public_and_older_case_sources(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Demo": {"older"}}), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"wake": "Futex.wake"}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            (root / "Demo.lean").write_text(
+                "-- BEGIN case instances source current\ndef wake := 1\n-- END case instances\n")
+            dst = root / "DemoCases.lean"
+
+            block = self.case_block
+            old = block("A", "source older", "def wake := 2")
+            current = block("B", "from current", "stale")
+            dst.write_text(old + current + block("C", "from older", "stale"))
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(dst.read_text(), old + current.replace("stale", "def Futex.wake := 1") +
+                             block("C", "from older", "def wake := 2"))
+            for bad in (old + current, old.replace("source older", "source current") + current):
+                dst.write_text(bad)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+                self.assertEqual(dst.read_text(), bad)
+
+            # Complete families must still reject a missing target when their sources mix.
+            example = Path(tmp) / "examples/threadsync"
+            example.mkdir(parents=True)
+            (example / "threadsync.zig").touch()
+            (example / "all-cases").touch()
+            (example / "zig-versions").write_text("0.14.1 0.15.2 0.16.0")
+
+            def profile(text, version):
+                ns = gi.case_api("threadsync", version, "linux", "CaseContracts")[1]
+                gen = gi.case_api("threadsync", version, "linux")[1]
+                return f"namespace {ns}\nopen {gen}\n" + text.partition("\n")[2]
+
+            with mock.patch.object(gi, "COMPLETE_INSTANCES", {"Demo"}):
+                pair = profile(old, "0.14.1") + profile(current, "0.15.2")
+                dst.write_text(pair + profile(block("C", "from older", "stale"), "0.16.0"))
+                self.assertEqual(gi.case_instances(write=True), [])
+                dst.write_text(pair)
+                with self.assertRaisesRegex(ValueError, "missing cases"):
+                    gi.case_instances(write=True)
+
+    def test_public_variants(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"wake": "Futex.wake"}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            src, dst = root / "Demo.lean", root / "DemoCases.lean"
+            def public(name, value):
+                return f"-- BEGIN case instances source {name}\ndef wake := {value}\n-- END case instances\n"
+            def case(name):
+                return (f"namespace Threadsync.CaseContracts.{name}\n"
+                        f"-- BEGIN case instances from {name}\nstale\n-- END case instances\nend\n")
+            source = public("a", 1) + public("b", 2)
+            cases = case("b") + case("a")
+            src.write_text(source)
+            dst.write_text(cases)
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(dst.read_text(), case("b").replace("stale", "def Futex.wake := 2") +
+                             case("a").replace("stale", "def Futex.wake := 1"))
+            detached = self.case_block("C", "source detached", "def wake := 3")
+            for bad, targets in ((source, cases + detached + case("detached")),
+                                 (source, case("a")), (source, case("unknown")),
+                                 ("x -- BEGIN case instances\n" + source, cases),
+                                 (source + public("a", 3), cases),
+                                 (source.replace(" source b", ""), cases),
+                                 (source.replace("source a", "from a"), cases)):
+                src.write_text(bad)
+                dst.write_text(targets)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+                self.assertEqual(dst.read_text(), targets)
+
+    def test_validate_all_markers_before_writing(self):
+        names = {"Early": {"lock": "mutex"}, "Late": {"lock": "mutex"}}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", names):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            block = "-- BEGIN case instances\ndef code := lock\n-- END case instances\n"
+            for name in names:
+                (root / f"{name}.lean").write_text(block)
+            stale = f"namespace Threadsync.CaseContracts.A\n{block}end\n"
+            early, late = root / "EarlyCases.lean", root / "LateCases.lean"
+            early.write_text(stale)
+            end = "-- END case instances"
+            client = "theorem client : True := trivial"
+            for marker in ("", f"{client} {end}", f"{end} \n{client}\n{end}"):
+                with self.subTest(marker=marker):
+                    broken = stale.replace(end, marker)
+                    late.write_text(broken)
+                    with self.assertRaisesRegex(ValueError, "LateCases"):
+                        gi.case_instances(write=True)
+                    self.assertEqual(early.read_text(), stale)
+                    self.assertEqual(late.read_text(), broken)
+
+    def test_named_case_sources(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Demo": {"first", "second"}}), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            cases = root / "DemoCases.lean"
+
+            def block(ns, role, value):
+                return self.case_block(ns, role, f"def code := {value}")
+
+            sources = block("A", "source first", 1) + block("B", "source second", 2)
+            cases.write_text(sources + block("C", "from second", 0))
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(cases.read_text(), sources + block("C", "from second", 2))
+            for role in ("source first", "from missing", "invalid"):
+                cases.write_text(sources + block("C", role, 0))
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+
+    def test_derivation_and_drift(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"lock": "mutex"}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            source = root / "Demo.lean"
+            cases = root / "DemoCases.lean"
+            block = "-- BEGIN case instances\ndef lockOf := lock lock' lock?\n-- END case instances\n"
+            source.write_text(block)
+            original = "".join(f"namespace Threadsync.CaseContracts.{ns}\n{block}end\n" for ns in "AB")
+            cases.write_text(original)
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(cases.read_text(), original.replace(":= lock ", ":= mutex "))
+            self.assertEqual(gi.case_instances(), [])
+            source.write_text(block.replace("lockOf", "unlock"))
+            self.assertTrue(gi.case_instances())
+            for broken in (original.replace(block, "", 1), original + block, block + original, ""):
+                cases.write_text(broken)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+                self.assertEqual(cases.read_text(), broken)
 
 
 class InvgenRecordTests(unittest.TestCase):

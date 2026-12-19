@@ -32,8 +32,10 @@ def Mode.toBits : Mode → BitVec 2
   | .low => (1 : BitVec 2)
   | .high => (2 : BitVec 2)
 
-def Mode.ofInt? (v : Int) : Option Mode :=
-  if v = 0 then Option.some .off else if v = 1 then Option.some .low else if v = 2 then Option.some .high else Option.none
+def Mode.tags : Zig.TagTree Mode :=
+  (.node (.node .nil 0 .off .nil) 1 .low (.node .nil 2 .high .nil))
+
+def Mode.ofInt? (v : Int) : Option Mode := Zig.TagTree.find? Mode.tags v
 
 def Mode.isNamed (_ : Mode) : Bool := true
 
@@ -79,13 +81,13 @@ structure Word where
 
 def Word.get_reg (u : Word) : Zig.Result (Reg) := Zig.PackedU.get (Reg) u.bytes
 
-def Word.modify_reg (g : Reg → Reg) (u : Word) : Word :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (Reg) u.bytes)))⟩
+def Word.set_reg (v : Reg) (u : Word) : Word :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 def Word.get_raw (u : Word) : Zig.Result (BitVec 24) := Zig.PackedU.get (BitVec 24) u.bytes
 
-def Word.modify_raw (g : BitVec 24 → BitVec 24) (u : Word) : Word :=
-  ⟨Zig.PackedU.set u.bytes (g (Zig.Raw.getD (Zig.PackedU.get (BitVec 24) u.bytes)))⟩
+def Word.set_raw (v : BitVec 24) (u : Word) : Word :=
+  ⟨Zig.PackedU.set u.bytes v⟩
 
 instance : Zig.Packed Word 24 where
   toBits u := Zig.PackedU.bitsOf 24 u.bytes.toArray
@@ -98,12 +100,15 @@ instance : Zig.Enc Word where
   encode v := v.bytes.toArray
   decode bs := pure ⟨Zig.Raw.ofArray 4 bs⟩
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: packed_fields.reg
   (Array.replicate (Zig.Enc.size (Reg)) .undef, 4, .global),
   -- 1: packed_fields.word
   (Array.replicate (Zig.Enc.size (Word)) .undef, 4, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure boolOnLocals where
   deriving Inhabited

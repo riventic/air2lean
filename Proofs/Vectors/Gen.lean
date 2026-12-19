@@ -3,8 +3,11 @@ import ZigLean
 
 namespace Vectors
 
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
+
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure addToLocals where
   deriving Inhabited
@@ -262,7 +265,7 @@ inductive splatAddExit where
 
 def splatAdd (p0 : Zig.Vec (BitVec 32) 4) (p1 : BitVec 32) : Zig.Result (Zig.Vec (BitVec 32) 4) := do
   let e ← ((do
-    let i2 ← pure (Zig.Vec.splat p1)
+    let i2 ← pure ((Zig.Vec.splat p1 : Zig.Vec (BitVec 32) 4))
     let i3 ← pure (Zig.Vec.map2 Zig.addWrap p0 i2)
     pure (.ret i3)) : Zig.M splatAddLocals splatAddExit).run' (default : splatAddLocals)
   match e with

@@ -1,4 +1,5 @@
 import ZigLean.Sep.Full.Thread
+import ZigLean.Mem.Width
 
 /-!
 # Thread rules of the memory primitives (`docs/sep-threads.md`, S2)
@@ -1019,20 +1020,32 @@ theorem loadBytes_bind {p : Ptr} {n a : Nat} {f : Array Byte → MemM α} (h : R
     (hf : ∀ bs, ThreadLocal P (f bs)) : ThreadLocal P (Zig.loadBytes p n a >>= f) :=
   bind (loadBytesOwned h) loadBytes_post fun bs => lift fun _ => hf bs
 
-/-- **`@memmove`** of `n` items of `size` bytes between owned bytes. -/
-theorem memmove {size da sa : Nat} {d s : Ptr} {n : BitVec 64}
+/-- **`@memmove`** of `n` items of `size` bytes between owned bytes; the count a `usize` of any
+width (`memmoveOf`). -/
+theorem memmoveOf {size da sa w : Nat} {d s : Ptr} {n : BitVec w}
     (hd : OwnsPtr P d (n.toNat * size)) (hs : OwnsPtr P s (n.toNat * size)) :
-    ThreadLocal P (Zig.memmove size da sa d s n) := by
-  unfold Zig.memmove
+    ThreadLocal P (Zig.memmoveOf size da sa d s n) := by
+  unfold Zig.memmoveOf
   refine ite (fun _ => pure _) fun _ => readBind (fun _ _ => rfl) fun _ =>
     bind (loadBytes hs) loadBytes_post fun bs => lift fun hbs => storeBytes (by rw [hbs]; exact hd)
 
-/-- **`@memcpy`** of `n` items of `size` bytes between owned bytes. -/
+/-- **`@memcpy`** of `n` items of `size` bytes between owned bytes; the counts `usize`s of any
+width (`memcpyOf`). -/
+theorem memcpyOf {size da sa w : Nat} {d s : Ptr} {n n' : BitVec w}
+    (hd : OwnsPtr P d (n.toNat * size)) (hs : OwnsPtr P s (n.toNat * size)) :
+    ThreadLocal P (Zig.memcpyOf size da sa d s n n') := by
+  unfold Zig.memcpyOf
+  exact ite (fun _ => throw _) fun _ => memmoveOf hd hs
+
+/-- `memmoveOf` at 64 bits (`Zig.memmove`). -/
+theorem memmove {size da sa : Nat} {d s : Ptr} {n : BitVec 64}
+    (hd : OwnsPtr P d (n.toNat * size)) (hs : OwnsPtr P s (n.toNat * size)) :
+    ThreadLocal P (Zig.memmove size da sa d s n) := memmoveOf hd hs
+
+/-- `memcpyOf` at 64 bits (`Zig.memcpy`). -/
 theorem memcpy {size da sa : Nat} {d s : Ptr} {n n' : BitVec 64}
     (hd : OwnsPtr P d (n.toNat * size)) (hs : OwnsPtr P s (n.toNat * size)) :
-    ThreadLocal P (Zig.memcpy size da sa d s n n') := by
-  unfold Zig.memcpy
-  exact ite (fun _ => throw _) fun _ => memmove hd hs
+    ThreadLocal P (Zig.memcpy size da sa d s n n') := memcpyOf hd hs
 
 /-- **`@memset`** of `n` items over owned bytes. -/
 theorem memset {δ : Type} [Enc δ] {al : Nat} {p : Ptr} {n : BitVec 64} {v : Option δ}

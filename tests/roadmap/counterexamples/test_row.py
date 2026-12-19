@@ -289,6 +289,15 @@ class RealPostcondition(unittest.TestCase):
         ('variants', 'isUrgent', [-1], 'r = .ok false', 'r = .ok (p0 == Prio.low)'),                                             # signed tags
         ('options', 'find', [[5, 6], 6], 'r = .ok (some 1#64)', 'r = .ok none'),                                                 # slice, optional
         ('errors', 'parseDigit', [47], 'r = .ok (.error "NotDigit")', '(match r with | .ok (.ok _) => true | _ => false) = true'),   # error union
+        ('floats', 'clamp', ['0x40400000', '0x00000000', '0x40000000'], 'r = .ok ⟨0x40000000#32⟩', 'r = .ok p0'),          # float
+        ('vectors', 'reverse', [[1, 2, 3, 4]], 'r = .ok ⟨#v[4#32, 3#32, 2#32, 1#32]⟩', 'r = .ok p0'),                     # vector
+        # Places: a memory row; `p` is the contents before the call, `p'` after it.
+        ('slices', 'reverse', {'bufs': [[1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 9]], 'args': [{'buf': 0, 'off': 0, 'len': 3}]},
+         "r = .ok () ∧ p0' = p0.reverse", "p0' = p0"),                                                                    # a written slice
+        ('pointers', 'swap', {'bufs': [[60, 136, 237, 245, 166, 148, 55, 248]], 'args': [{'buf': 0, 'off': 4}, {'buf': 0, 'off': 4}]},
+         "r = .ok () ∧ p0' = p1 ∧ p1' = p0", "p0' ≠ p0"),                                                                 # aliased pointers
+        ('pointers', 'delay', {'bufs': [[1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]], 'args': [{'buf': 0, 'off': 0}, 5]},
+         "r = .ok () ∧ p0' = { p0 with duration := p0.duration + p1 }", "p0'.duration = p0.duration"),                     # a struct behind *T
     ]
 
     def test_the_postcondition_is_decided_on_the_model_and_on_the_native_outcome(self):

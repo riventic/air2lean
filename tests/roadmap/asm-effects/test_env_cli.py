@@ -107,6 +107,12 @@ def main(binary):
         d["types"].append(ptr)
         alloc["ty"] = len(d["types"]) - 1
     checks += reject(binary, docs, "asm_env.fill.json", narrow_count, "64-bit integer operand")
+    # A02 phase 5: `stosb` stores `al`; a 64-bit value pinned to `{al}` is not what it stores.
+    def wide_acc(i, d):
+        arg = next(x for x in d["body"] if x["id"] == i["inputs"][0]["ref"]["inst"])
+        arg["ty"] = 1
+        d["params"][arg["param"]] = 1
+    checks += reject(binary, docs, "asm_env.fill.json", wide_acc, "the accumulator input has 64 bits")
     # The noalias analysis does not see region accesses: no regions next to noalias parameters.
     def noalias(i, d):
         d["noalias"] = [0]
@@ -148,7 +154,13 @@ def check_operand_names(binary, docs):
             ("asm_env.random.json", "rdrand %[ret", ["ret"], "'%[ret' is not closed by ']'"),
             ("asm_env.rand64.json", "rdrand %[v]\n\tsetc %[v]", ["v", "v"],
              "two operands of the block are named 'v'"),
-            ("asm_env.random.json", "rdrand %[ret]", ["ret"], None)):
+            ("asm_env.random.json", "rdrand %[ret]", ["ret"], None),
+            # A02 (ASM-07): every block starts with DF = 0, so none may leave it set; one that
+            # sets and clears it is accepted (`asmLeavesDirectionFlagSet`).
+            ("asm_env.random.json", "std\n\trdrand %[ret]", ["ret"], "leaves the direction flag set"),
+            ("asm_env.random.json", "std\n\tcld\n\tstd\n\trdrand %[ret]", ["ret"],
+             "leaves the direction flag set"),
+            ("asm_env.random.json", "std\n\trdrand %[ret]\n\tcld", ["ret"], None)):
         document = json.loads(json.dumps(docs[name]))
         block = asm_inst(document)
         block["source"] = source
@@ -182,19 +194,26 @@ def check_isa_coverage(binary, retained):
     table = json.loads(subprocess.run([str(binary), "--print-asm-isa-table"], text=True, capture_output=True,
                                       check=True, timeout=60).stdout)
     assert table["model"] == "ZigLean/Isa/X86.lean" and table["allowlist"], table
+    assert table["string_model"] == "ZigLean/Isa/X86String.lean", table
+    assert {f"rep {op}{s}" for op in ("stos", "movs") for s in "bwlq"} == set(table["string_instructions"]), table
     for entry in table["allowlist"]:
         assert entry["covered"] == (entry["semantics"] == "isa"), entry
         assert ("reason" in entry) != entry["covered"], entry
     by_semantics = {}
     for entry in table["allowlist"]:
         by_semantics.setdefault(entry["semantics"], []).append(entry["template"])
-    assert by_semantics["opaque"] == ["rep stosb", "rep movsb"], by_semantics
-    assert len(by_semantics["isa"]) == 12, by_semantics
-    # The retained translation: the two region blocks are the only uninterpreted functions; the
-    # memory-value input (`movq %[x], %[ret]`) is a definition with its footprint theorem.
+    # A02 phase 5: the `rep` string blocks are covered too, so no entry stays an opaque.
+    assert "opaque" not in by_semantics, by_semantics
+    assert len(by_semantics["isa"]) == 14, by_semantics
+    assert "rep stosb" in by_semantics["isa"] and "rep movsb" in by_semantics["isa"], by_semantics
+    # The retained translation has no uninterpreted function: the memory-value input
+    # (`movq %[x], %[ret]`) is a register block with its footprint theorem, the two region blocks
+    # are string blocks with theirs (`ZigLean/Isa/X86String.lean`).
     opaques = [line for line in retained.splitlines() if line.startswith("opaque ")]
-    assert len(opaques) == 2 and all(line.startswith("opaque airAsmFx_") for line in opaques), opaques
+    assert opaques == [], opaques
     assert retained.count(".check = none := by decide") == 1 and "def airIsa_" in retained, retained
+    assert retained.count("Zig.Isa.X86.StrBlock where") == 2, retained
+    assert retained.count(".check = true := by decide") == 2, retained
     return 3
 
 
@@ -229,8 +248,9 @@ def check_cpu_features(binary, docs):
         checks += 3
     # The documented counterexample: `lzcnt` at a CPU without LZCNT runs as `bsr` (lzcnt(1) = 63,
     # bsr(1) = 0; tests/roadmap/asm-semantics/expected_x86_64.txt), so the model's value would
-    # be wrong there. Rejected on the legacy profile (it lists no feature) and on the baseline
-    # x86_64 CPU; accepted when the profile's CPU has `lzcnt`, or under the admission.
+    # be wrong there. Rejected on the golden's profile (the baseline x86_64 CPU) and on the
+    # baseline CPU of the `loadm` export; accepted when the profile's CPU has `lzcnt`, or under
+    # the admission.
     golden = HERE.parent.parent / "golden/asm/air"
     with tempfile.TemporaryDirectory(prefix="air2lean-asm-lzcnt-") as d:
         air = Path(d) / "air"
@@ -240,11 +260,11 @@ def check_cpu_features(binary, docs):
         base = [str(binary), str(air), "-o", str(out), "--namespace", "L", "--prefix", "asm."]
         def translate(*extra):
             return subprocess.run([*base, *extra], text=True, capture_output=True, check=False, timeout=60)
-        legacy = ("--profile", "legacy-abi64-le")
-        result = translate(*legacy)
+        profile = ("--profile", "abi64-le-v1")
+        result = translate(*profile)
         assert result.returncode == 1 and not out.exists(), result.stderr
         assert "instruction 'lzcnt' needs the CPU feature(s) [lzcnt]" in result.stderr, result.stderr
-        result = translate(*legacy, assume, "popcnt,lzcnt,popcnt")
+        result = translate(*profile, assume, "popcnt,lzcnt,popcnt")
         assert result.returncode == 0, result.stderr
         record = header(out.read_text())
         # Sorted, without duplicates.
@@ -276,12 +296,12 @@ def check_cpu_features(binary, docs):
                               (("lzcnt,",), "needs a comma-separated list"),
                               (("lzcnt,avx1024",), "'avx1024' is not a CPU feature of the asm feature table"),
                               (("lzcnt", assume, "popcnt"), "duplicate --assume-asm-cpu-features")):
-            result = translate(*legacy, assume, *value)
+            result = translate(*profile, assume, *value)
             assert result.returncode == 1 and marker in result.stderr, (value, result.stderr)
             checks += 1
         # Check-only mode agrees with translation.
         (air / "asm.lzcnt64.json").write_bytes((golden / "asm.lzcnt64.json").read_bytes())
-        check = [str(binary), "--diagnostics-json", str(air), *legacy]
+        check = [str(binary), "--diagnostics-json", str(air), *profile]
         report = json.loads(subprocess.run(check, text=True, capture_output=True, check=False, timeout=60).stdout)
         found = [x for x in report["diagnostics"] if "needs the CPU feature(s) [lzcnt]" in x["message"]]
         assert report["status"] == "rejected" and len(found) == 1 and found[0]["code"] == "MODEL_FAILURE", report
@@ -315,7 +335,9 @@ def check_cpu_features(binary, docs):
     # with a device asm in tests/roadmap/volatile-effects/test_cli.py.
     # aarch64: the `random` export retargeted, its block a device asm. `crc32b` needs `crc`; a
     # template with `%%` is rejected whatever the CPU has, as `%%` separates statements on Apple
-    # targets (`nop %%%% crc32b …` would hide `crc32b` behind `nop`).
+    # targets (`nop %%%% crc32b …` would hide `crc32b` behind `nop`). Every profile has `fp_armv8`,
+    # which the aarch64 model requires of any profile (`Target.requiredFeatures`): without it the
+    # profile is rejected before the asm block is looked at.
     document = json.loads(json.dumps(docs["asm_env.random.json"]))
     document["profile"].update(target_triple="aarch64-linux.5.10...6.16-gnu.2.31", abi="gnu", cpu="generic")
     block = asm_inst(document)
@@ -325,7 +347,7 @@ def check_cpu_features(binary, docs):
             ("nop %%%% crc32b w0, w0, w0", ["crc"], "an aarch64 template with '%%'"),
             ("crc32b w0, w0, w0", ["crc"], None)):
         block["source"] = source
-        document["profile"]["features"] = features
+        document["profile"]["features"] = ["fp_armv8", *features]
         checks += device_case(binary, "asm_env.random.json", document, marker)
     return checks
 

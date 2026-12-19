@@ -146,8 +146,9 @@ The raw rules `WP.futex_4arg`/`WP.futex_3arg` expose the EINVAL post, the key's 
 result cases (`WP.futexKey`), and the generic operation. The specializations
 `WP.futex_4arg_of_aligned`, `WP.futex_3arg_of_aligned`, `WP.ulock_wait2` and `WP.ulock_wake`
 take the guard `m.wordAt p = true`. A lock or shared-word invariant supplies it
-(`FLock.Fits.wordAt`, `Fits.wordWordAt`); a client states it with `have` before `fsym`
-(workaround, ledger #fsym-forward-bool-fact).
+(`FLock.Fits.wordAt`, `Fits.wordWordAt`); a client passes it to `fsym [hP.wordAt hi, …]`, which
+makes a closed Boolean fact a hypothesis of the walk (`isBoolFact`, ledger
+#fsym-forward-bool-fact).
 
 | Declaration | Previous obligation | Corrected obligation |
 | --- | --- | --- |

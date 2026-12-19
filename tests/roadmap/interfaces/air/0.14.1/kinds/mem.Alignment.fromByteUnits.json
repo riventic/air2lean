@@ -3,7 +3,11 @@
  "zig_version": "0.14.1",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "mem.Alignment.fromByteUnits",
@@ -69,7 +75,7 @@
    "ty": 3,
    "callee": {
     "ty": 4,
-    "func": "math.isPowerOfTwo__anon_1967",
+    "func": "math.isPowerOfTwo__anon_2784",
     "module": "std",
     "instance_key": "38853e1fe316d8affb63cf7a02e444f9d4bd5c6e6e394d850575cb8d963e47c5",
     "noreturn": false

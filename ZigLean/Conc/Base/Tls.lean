@@ -33,6 +33,15 @@ open Conc Conc.Proto
     (ids : Array (BlockId × BlockId)) : (m.setTls t ids).threads.size = m.threads.size := by
   simp [Mem.setTls]
 
+/-- TLS registration preserves each record's spawner. -/
+theorem Mem.setTls_spawner {m : Mem} {u : ThreadId} {ids : Array (BlockId × BlockId)} {r : ThreadRec}
+    (hr : r ∈ (m.setTls u ids).threads) : ∃ r' ∈ m.threads, r'.spawner = r.spawner := by
+  obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hr
+  have hi' : i < m.threads.size := by simpa [Mem.setTls] using hi
+  refine ⟨m.threads[i], Array.getElem_mem hi', ?_⟩
+  simp only [Mem.setTls, Array.getElem_modify]
+  split <;> rfl
+
 theorem Mem.tlsOf_setTls (m : Mem) (t u : ThreadId) (ids : Array (BlockId × BlockId))
     (ht : t < m.threads.size) :
     (m.setTls t ids).tlsOf u = if u = t then ids else m.tlsOf u := by
@@ -79,6 +88,11 @@ theorem Mem.tlsInstance_head {m : Mem} {t : ThreadId} {key b : BlockId}
     simp only [List.getElem?_toArray, List.getElem?_cons_zero, Option.some.injEq] at h
     subst h
     simp [List.find?_cons]
+
+/-- Instance lookup in the list view carried by ownership, preserving the first matching key. -/
+theorem Mem.tlsInstance_toList (m : Mem) (t : ThreadId) (key : BlockId) :
+    m.tlsInstance t key = ((m.tlsOf t).toList.find? (·.1 == key)).map (·.2) := by
+  simp only [Mem.tlsInstance, Array.find?_toList]
 
 /-! ## `tlsPtr` -/
 

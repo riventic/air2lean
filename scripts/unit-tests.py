@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every Python unit test that needs no Lean build and no compiler, run locally (scripts/preflight.sh).
 
-    python3 -B scripts/unit-tests.py [--jobs N] [--only TEXT]...
+    python3 -B scripts/unit-tests.py [--jobs N] [--timeout SECONDS] [--only TEXT]...
     python3 -B scripts/unit-tests.py --list [--only TEXT]...
 
 The tests are found, not listed: every tracked or new `tests/**/test_*.py` and `tests/**/*-tests.py`
@@ -16,10 +16,14 @@ report as an argument, start `lake`, or use build outputs when they find them. T
 they run today (their CI step, their fixture's check.sh under scripts/fixture-checks.sh, or the
 full `scripts/preflight.sh`). Those entered as `SELF_TEST` have an offline mode, `--self-test`,
 which is what runs here. An entry that names no test file is an error, so the table cannot go stale.
+So is an entry that nothing else runs (`unrun`): a workflow or a script must name the test's path,
+a shell script in its directory its file name, or a `unittest discover -s` its directory.
 
 `--list` prints each test with where it stands (`gate`, `gate --self-test` or `outside: NEED`).
 `--only TEXT` keeps the tests whose path contains TEXT. Tests run in parallel (--jobs, else
 scripts/par.py's worker count, at most MAX_JOBS: the suites are short and the machines are shared).
+A test file that runs longer than --timeout (default TIMEOUT_SECONDS) is stopped by scripts/par.py
+and has failed (exit 124): a hung test fails the gate, it does not hang it.
 Exit status: 0 when every test passed, else 1 after each failure's last lines.
 """
 
@@ -28,7 +32,10 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import io
+import json
+import math
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -49,6 +56,8 @@ EXTRA = (
     'tests/usability/workflow.py',
 )
 MAX_JOBS = 8
+TIMEOUT_SECONDS = 600  # per test file
+SCHEDULE = Path.home() / '.cache' / 'air2lean' / 'unit-tests' / 'schedule.json'
 TAIL_LINES = 40
 
 ARGUMENT = 'takes a built translator, a compiler or a report as argument'
@@ -57,9 +66,11 @@ LAKE = 'starts lake'
 BUILT = 'uses build outputs or a compiler when it finds them'
 OUTSIDE = {
     'tests/roadmap/aarch64-abi/test_cpu.py': LAKE,
+    'tests/roadmap/aarch64-abi/test_float_align.py': SELF_TEST,
     'tests/roadmap/aarch64-abi/test_float_atomics.py': SELF_TEST,
     'tests/roadmap/aarch64-abi/test_futex.py': LAKE,
     'tests/roadmap/aarch64-abi/test_mul_add.py': SELF_TEST,
+    'tests/roadmap/aarch64-abi/test_outline_atomics.py': SELF_TEST,
     'tests/roadmap/air-semantics/test_cli.py': ARGUMENT,
     'tests/roadmap/air-semantics/test_lean.py': ARGUMENT,
     'tests/roadmap/alloc-arena/test_cli.py': ARGUMENT,
@@ -107,10 +118,12 @@ OUTSIDE = {
     'tests/roadmap/profiles/test_cli.py': ARGUMENT,
     'tests/roadmap/proof-api/test_cli.py': ARGUMENT,
     'tests/roadmap/proof-api/test_lemmas.py': ARGUMENT,
+    'tests/roadmap/residual-sites/test_residual_sites.py': SELF_TEST,
     'tests/roadmap/stable-generation/test_cli.py': ARGUMENT,
     'tests/roadmap/theorem-universe/test_universe.py': LAKE,
     'tests/roadmap/thread-locals/test_cli.py': ARGUMENT,
     'tests/roadmap/try-pointers/test_compiler_qualification.py': BUILT,
+    'tests/roadmap/tuple-memory/test_cli.py': ARGUMENT,
     'tests/roadmap/undef-operands/test_cli.py': ARGUMENT,
     'tests/roadmap/union-bases/test_cli.py': ARGUMENT,
     'tests/roadmap/vector-layouts/test_lane_reads.py': ARGUMENT,
@@ -120,16 +133,41 @@ OUTSIDE = {
 }
 
 
-def discover() -> list[str]:
-    """The test files of the checkout: tracked, or new and not ignored."""
-    listed = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'tests'],
+def files(*pathspecs: str) -> set[str]:
+    """The files of the checkout under PATHSPECS: tracked, or new and not ignored."""
+    listed = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *pathspecs],
                             cwd=ROOT, check=True, capture_output=True, text=True).stdout.split('\0')
-    present = {path for path in listed if path and (ROOT / path).is_file()}
+    return {path for path in listed if path and (ROOT / path).is_file()}
+
+
+def discover() -> list[str]:
+    """The test files of the checkout."""
+    present = files('tests')
     stale = sorted((set(EXTRA) | set(OUTSIDE)) - present)
     if stale:
         raise SystemExit('unit-tests: EXTRA or OUTSIDE names no test file: ' + ', '.join(stale))
+    nowhere = unrun()
+    if nowhere:
+        raise SystemExit('unit-tests: OUTSIDE names a test that no workflow, script or check script runs: '
+                         + ', '.join(nowhere))
     return sorted(path for path in present
                   if path in EXTRA or any(fnmatch.fnmatch(Path(path).name, pattern) for pattern in PATTERNS))
+
+
+def unrun() -> list[str]:
+    """The `OUTSIDE` tests that no workflow, script or shell script of their directory names."""
+    this = str(Path(__file__).resolve().relative_to(ROOT))
+    texts = {path: (ROOT / path).read_text(encoding='utf-8', errors='replace')
+             for path in files('.github/workflows', 'scripts', 'tests/**/*.sh') if path != this}
+
+    def runs(test: str) -> bool:
+        directory, name = test.rsplit('/', 1)
+        discover_dir = re.compile(r'discover -s %s(?![\w/.-])' % re.escape(directory))
+        return any(test in text or discover_dir.search(text)
+                   or (path.startswith(directory + '/') and path.endswith('.sh') and name in text)
+                   for path, text in texts.items())
+
+    return sorted(test for test in OUTSIDE if not runs(test))
 
 
 def never_runs(path: str) -> bool:
@@ -138,9 +176,38 @@ def never_runs(path: str) -> bool:
     return 'TestCase' in text and '__main__' not in text
 
 
+def start_order(paths, schedule):
+    """Run long suites early. A stale or malformed hint can never add or skip a test."""
+    try:
+        times = json.loads(schedule.read_text())
+    except (OSError, ValueError, RecursionError):
+        times = {}
+    def priority(i):
+        value = times.get(paths[i]) if isinstance(times, dict) else None
+        if type(value) in (float, int) and 0 <= value <= TIMEOUT_SECONDS:
+            return -value
+        return -math.inf
+    return sorted(range(len(paths)), key=priority)
+
+
+def save_times(paths, stats, schedule):
+    """Concurrent worktrees publish whole snapshots. No test result is reused."""
+    times = {path: stat['elapsed_s'] for path, stat in zip(paths, stats) if stat and not stat['status']}
+    try:
+        schedule.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=schedule.parent) as folder:
+            tmp = Path(folder) / 'schedule.json'
+            tmp.write_text(json.dumps(times))
+            tmp.replace(schedule)
+    except OSError as error:
+        print(f'unit-tests: cannot save timings: {error}', file=sys.stderr)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--jobs', type=int)
+    parser.add_argument('--timeout', type=lambda v: par.positive_int(v, '--timeout'), default=TIMEOUT_SECONDS,
+                        metavar='SECONDS')
     parser.add_argument('--only', action='append', default=[], metavar='TEXT')
     parser.add_argument('--list', action='store_true')
     args = parser.parse_args()
@@ -157,12 +224,20 @@ def main() -> int:
     start = time.monotonic()
     # scripts/par.py: each test in a process group of its own, all of them stopped on an interrupt.
     jobs = [par.Job(path.replace('/', '__'), [sys.executable, '-B', path, *argv], cwd=str(ROOT),
-                    env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))  # the tests' own Python children
+                    env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'),  # the tests' own Python children
+                    timeout_s=args.timeout)
             for path, argv in plan.items()]
     with tempfile.TemporaryDirectory(prefix='air2lean-unit-tests.') as logs:
         sink = io.BytesIO()
+        paths = list(plan)
+        stats = []
         statuses = par.run(jobs, min(par.workers(args.jobs, count=len(jobs)), MAX_JOBS), out=sink, err=sink,
-                           log_dir=Path(logs))
+                           log_dir=Path(logs), order=start_order(paths, SCHEDULE), stats=stats, wall_only=True)
+        if not args.only:
+            save_times(paths, stats, SCHEDULE)
+        for path, stat in sorted(zip(paths, stats), key=lambda pair: -(pair[1] or {}).get('elapsed_s', 0))[:3]:
+            if stat:
+                print(f"unit-tests: {stat['elapsed_s']:6.1f}s  {path}")
         failed = []
         for path, job, status in zip(plan, jobs, statuses):
             log = Path(logs, job.name + '.log')

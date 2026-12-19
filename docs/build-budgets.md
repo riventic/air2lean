@@ -28,6 +28,21 @@ coordinates participating callers; unguarded builds are outside its control. Exi
 
 ## Admission
 
+Use `python3 -B scripts/build-guard.py --capacity` before choosing the size of a local batch.
+`unreserved_mib` estimates room under the guard after current reservations. It can be
+smaller than free system memory. The queue counts overlap and change while sampled.
+They help distinguish work waiting for memory from a slow compiler. The snapshot
+does not reserve space or replace the guard.
+
+A merge ticket admits the enclosing elastic workload. Its individual Lean processes
+and fixture checks use the normal queue and the existing lifeline, so a large graph
+cannot turn every ready module into another merge ticket. An explicit `--priority`
+still overrides the environment.
+
+If a merge needs slots held by an elastic base, it releases its ticket until it can
+fit alongside that base. Otherwise it could block the very Lean process the build
+needs to finish and release those slots.
+
 The machine's guarded workloads share one memory budget, `--mem-budget-mib` (default
 `AIR2LEAN_BUILD_MEM_MIB`, else 75% of physical memory), cut into slots of 1 GiB
 (`<lock>.d/slot-NNN`). A workload holds ceil(`--rss-mib` / 1 GiB) slots, at most all of them,
@@ -62,8 +77,9 @@ and fixture unit holds slots of its own, charged its measured need, only while i
 - Backfill: a head that holds all the free slots and waits for running workloads to free the
   rest leaves the machine partly idle. On the remote build host (2026-11-03), 11-slot heads
   waited up to 20 minutes while 18 GB were unused. So a head short of its slots holds only a
-  reservation: ceil(weight x waited / `--backfill-ramp`) slots, where `waited` counts from when
-  it first became the head (a head that gave the queue to a ticket goes on from there). The
+  reservation of ceil(weight × waited / `--backfill-ramp`) slots. The wait includes time in
+  line behind earlier jobs, after clearing the workspace and elastic capacity checks. Only the
+  head reserves slots. It keeps its original start time if it yields to a ticket. The
   ramp is 900 s by default, and after it the head holds every slot it needs. The head publishes in `<lock>.d/heads/`, flock-held, the part of its reservation that
   it does not hold yet (`unmet`) and the slots it still lacks (`need`). A normal guard waiting
   behind the head, with no drain ticket queued, may run ahead in what is left.
@@ -174,7 +190,19 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   declared bound, at most 11000 (`PROCESS_MIB`, under the 12 GiB
   per-process watchdog). A part over its charge is stopped and run again once at that bound
   (`stopped_run` in its report; for a part without `--log` the stopped run's output is
-  dropped). The enclosing guards leave a running part's processes out of their sums.
+  dropped). The enclosing guards leave a part's processes out of their sums. A part's guard
+  publishes a cover (its pid in `<lock>.d/leaf-covers/`, flock-held) before its workload starts
+  and holds it until it is done, across a run again; a cover stays 300 s (`LEAF_GRACE`) after the
+  first read that finds it no longer held. An enclosing guard notes the time, reads the process
+  table, then the covers, and decides on that table only when this took at most 300 s (a
+  report counts the others in `slow_samples`). So a
+  process is charged to the enclosing guard only if no cover covered it at any time between the
+  two reads that bracket its table. Before (2026-12-08), the guard read only the parts' entries
+  in `<lock>.d/leaves/`, which a part removes when it ends: a part that stopped its Lean at its
+  charge and removed its entry between the enclosing guard's table and that read left a process
+  of several GB in the table and none of its roots, and the enclosing elastic guard stopped the
+  whole build with `rss_limit` (exit 125). A part of a checkout before covers still publishes only
+  that entry, so it keeps that window.
 - **Lean processes.** `--lean-processes SYSROOT` (SYSROOT: `lean --print-prefix`) makes every
   Lean elaboration of the workload a part: Lake takes its Lean from a sysroot of links to the
   toolchain whose `bin/lean` runs each elaboration of a `.lean` file as
@@ -186,9 +214,14 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   traces and replays it). Server, worker, `--run`, `--stdin` and `--deps` runs go straight to the
   real `lean`. Each process runs on one Lean thread, charged
   1.3 x its module's measured peak (a guess for a changed or new module: Measured peaks, below).
-  Lake runs up to
-  `--lean-threads` of them at once (full-build.sh: min(8, cores)), and the slots they hold, not
-  the thread count, bound their memory. The assurance tools refuse a `LEAN_SYSROOT` overlay, so
+  Lake runs up to `--lean-threads` of them at once. The slots they hold bound their memory.
+  Elastic builds on macOS use `scripts/par.py --build-workers` to estimate idle cores at
+  the start of each root, diff and standalone phase from total process CPU use.
+  Fixture checks sample again before dispatching units and adjust as jobs run.
+  Each Lake invocation keeps its worker count while the guard
+  admits work as memory slots become available. Other hosts and failed samples use
+  `min(8, cores)`. Explicit counts take precedence.
+  The assurance tools refuse a `LEAN_SYSROOT` overlay, so
   only builds use it: the root, tests/diff and standalone-file phases and the proof-fixture
   package's build in fixture-checks.
 - **Measured peaks** (`scripts/lean-peaks.py`). Each successful elaboration records the
@@ -220,7 +253,10 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   (lean-peaks.py `typical`): the 95th-percentile request of every unit the machine measured,
   selected or not (a request already holds the unit's margin, MEM_MARGIN, since its peak is
   sampled; 4136 MiB over the remote host's 76 units of 2026-11-05; 11000 MiB only when no unit
-  is measured). A unit that outgrows it costs one retry at 11000 MiB. Before, every unmeasured
+  is measured). The scheduler fits the initial requests into whole slots after subtracting
+  the enclosing guard's base. A smaller unit can use a gap while a larger one waits. Other
+  worktrees compete for these same slots at admission. A unit that outgrows its charge
+  costs one retry at 11000 MiB. Before, every unmeasured
   unit was charged 11000 MiB and made an 11-slot queue head, as unmeasured modules did. Outside
   an elastic admission no limit backs a request, and an unmeasured unit requests `--mem-mib`.
 - **Waiting.** A part waits for slots like any guard, up to 8 h (`PART_TIMEOUT`, the full
@@ -234,8 +270,12 @@ Lane jobs queued meanwhile on an idle host. An elastic workload instead holds sl
   guard waits for no running workload, so it is admitted and ends) and ahead of every exclusive
   ticket (which waits for every running workload, the elastic one too). The lifeline reserves,
   it does not drain. Behind no drain ticket, the first lifeline leads the normal lane as its
-  queue head. The exceptions are normal guards that began to wait before it and whose weight
-  fits beside the slots that stay held while every elastic workload waits (`Admission.pinned`):
+  queue head. A waiting part of another elastic workload can lead a later lifeline only
+  if it already reached the queue head. Otherwise a single fixture batch could put every
+  one of its jobs ahead of a workload with no running jobs. The other parts keep their
+  queue names and may still backfill or take their own lifeline.
+  Any normal guard leading a lifeline must have begun waiting before it and must
+  fit beside the slots that stay held while every elastic workload waits (`Admission.pinned`):
   all that other guards hold, less the slots of the running parts (each names them in
   `<lock>.d/leaves/`), so the elastic bases and the other running workloads. Such a guard is
   admitted once the running parts end, so it keeps or takes the head first. Every other normal
@@ -285,7 +325,9 @@ machine overcommits memory and thrashes, and every build gets slower. Do not use
 
 The guard sets `LEAN_NUM_THREADS=1` (`--lean-threads N` sets N; proof receipts and the
 performance gate require 1), `AIR2LEAN_JOBS=1` (`--jobs N` sets N) and `AIR2LEAN_MEM_MIB` to the
-`--rss-mib` budget; `scripts/par.py` sizes its worker pool from the last two (see
+current memory limit. A sub-admission starts with `--charge-mib` and gets the larger
+`--rss-mib` only if retried at that bound. Other jobs use `--rss-mib` throughout.
+`scripts/par.py` sizes its worker pool from the last two variables (see
 [Parallel jobs](#parallel-jobs)). For a direct `zig build` command, it inserts
 `-j1` at a guaranteed build-option position, rejects conflicting build job counts
 and response files that could hide job options, and records both requested and
@@ -427,7 +469,7 @@ CI runs these tests before toolchain installation and saves their output under
 This supplies measurement/coordination infrastructure for Q06. The real-module
 workload suite, per-phase translator timing, baseline derivation and regression
 gate are in `docs/perf-budgets.md`; run that recorder once under this guard. Its
-budgets remain pending until a serial measurement is recorded and committed.
+budgets are recorded (36 workloads) and rebaselined by the procedure in that file.
 
 ## Parallel jobs
 

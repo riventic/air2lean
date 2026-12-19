@@ -26,7 +26,7 @@ invgen_fixture() {
   lake env lean -R "$dir" -o "$work/olean/$ns/Gen.olean" "$dir/$ns/Gen.lean"
   # The generated invariants, reproduced byte for byte from the committed translation, with the
   # functions' semantic fingerprints (scripts/invgen.py, its target for this fixture).
-  AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check "$dir/$ns/Inv.lean"
+  AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$dir/$ns/Inv.lean"
   lake env lean -R "$dir" -o "$work/olean/$ns/Inv.olean" "$dir/$ns/Inv.lean"
   # With Lake's native fsym (scripts/lean-deps.py --lean).
   python3 -B scripts/lean-deps.py --lean -R "$dir" -o "$work/olean/Proof.olean" "$dir/Proof.lean"

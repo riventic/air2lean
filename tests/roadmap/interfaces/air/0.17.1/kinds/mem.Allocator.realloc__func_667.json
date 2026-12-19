@@ -3,7 +3,11 @@
  "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "mem.Allocator.realloc__func_667",
@@ -44,7 +50,7 @@
   "module": "std",
   "decl_line": 422
  },
- "instance_key": "c129341ebc179fe6d4be24dc38520508f7b48fb7a1f3efbb064d83d5b4736c52",
+ "instance_key": "6b9ac43c64554699599ec823209f4330437524bd36f72787561a171e540215f6",
  "params": [
   0,
   1,
@@ -136,7 +142,7 @@
     "ty": 7,
     "func": "mem.Allocator.reallocAdvanced__func_672",
     "module": "std",
-    "instance_key": "bbf7731c5936d852fc53feb7bcd0380b3d366962b2e983953ab6f8d277df9eb1",
+    "instance_key": "de801945ea387b6e23a5e197883d333f5f302f3f11a58027f5f6a4889858e4f1",
     "noreturn": false
    },
    "args": [
@@ -198,7 +204,7 @@
    "size": "slice",
    "const": false,
    "child": 11,
-   "ptr_align": 16,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -256,7 +262,7 @@
   },
   {
    "k": "other",
-   "name": "fn (mem.Allocator, []align(16) u16, usize, usize) error{OutOfMemory}![]align(16) u16"
+   "name": "fn (mem.Allocator, []i48, usize, usize) error{OutOfMemory}![]i48"
   },
   {
    "k": "noreturn"
@@ -291,10 +297,10 @@
   },
   {
    "k": "int",
-   "signed": false,
-   "bits": 16,
-   "abi_size": 2,
-   "abi_align": 2
+   "signed": true,
+   "bits": 48,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "error_set",

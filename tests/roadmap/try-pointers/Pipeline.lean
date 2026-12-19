@@ -125,14 +125,14 @@ private def writeLoadCases (output : String) : IO Unit := do
   let bitUnused ← accept (loadFile "bitUnused" 0 true)
   let place ← accept placeFile
   for f in #[unused, nested, stored, blockUsed, bitUnused] do
-    let fc := mkFCtx f #[] #[] .ieee #[f.name] #[]
+    let fc := mkFCtx f #[] #[] #[f.name] #[]
     let some load := f.allInsts.find? (fun i => match i.op with | .load _ => true | _ => false)
       | throw (IO.userError "load fixture lost its load")
     let expected := f.name == "nested" || f.name == "stored" || f.name == "blockUsed"
     require (fc.isReferenced load.id == expected) s!"wrong cached load use for {f.name}"
-  let placeGen := emit #[place] "PurePlace" "" .ieee
+  let placeGen := emit #[place] "PurePlace" ""
   require ((placeGen.splitOn "loadDiscardBytes").length == 1) "changed pure-place unused-load behavior"
-  let generated := emit #[unused, nested, stored, blockUsed, bitUnused, place] "LoadCases" "" .ieee
+  let generated := emit #[unused, nested, stored, blockUsed, bitUnused, place] "LoadCases" ""
   require ((generated.splitOn "Zig.loadDiscardBytes").length == 3) "wrong unused-load emitter count"
   require ((generated.splitOn "Zig.loadDiscardBytes 2 2").length == 2) "bit-pointer did not retain full host read"
   IO.FS.writeFile (output ++ ".loads.lean") (generated ++ "\n" ++
@@ -208,13 +208,13 @@ def main (args : List String) : IO Unit := do
       | .ok _ => throw (IO.userError "bare checkOp skipped uncached fallthrough validation")
       | .error e => require ((e.splitOn "must exit").length > 1) s!"bare checker diagnostic changed: {e}"
   reject unsafeScalarTryFile "integer recovery into symbolic error storage"
-    "recovering a symbolic error pointer from an integer or opaque value needs unsupported storage provenance"
+    "recovering a symbolic error pointer from an integer value needs unsupported storage provenance"
   let scalar ← accept scalarTryFile
   require scalar.usesMemoryLocally "pointer try did not classify a scalar-signature function as memory"
   require (!scalar.syncLocally) "pointer try alone must not classify as a synchronization op"
   require (memoryOp (.tryPtr (.inst 1) #[])) "pointer try must be an explicit memory op"
   require (!(memoryOp (.bitcast false (.inst 0)))) "unrelated legacy bitcast classification widened"
-  let scalarGen := emit #[scalar] "MemoryTry" "" .ieee
+  let scalarGen := emit #[scalar] "MemoryTry" ""
   require ((scalarGen.splitOn "Zig.MemM (Unit)").length == 2) "scalar pointer try has the wrong monad"
   IO.FS.writeFile (output ++ ".memory.lean") (scalarGen ++ "\n" ++
     "open Zig\nderiving instance DecidableEq for Except\ndef main : IO Unit := do\n  unless ((MemoryTry.scalar 0).run {}).run.map (·.map Prod.fst) = some (.error .illegal) do\n    throw (IO.userError \"scalar pointer try lost pointer access validation\")\n  IO.println \"scalar pointer-try memory classification passed\"\n")
@@ -240,11 +240,11 @@ def main (args : List String) : IO Unit := do
     node 3 "wrap_errunion_err" 5 #[ref 2], node 4 "ret" 6 #[ref 3]])
     "payload value captured in error branch" "not available in this scope"
   for f in [nestedResumes, nestedValue] do
-    let cached := mkFCtx f #[] #[] .ieee #[f.name] #[]
+    let cached := mkFCtx f #[] #[] #[f.name] #[]
     let bare := { cached with branchTargetSet := none }
     require (emitStmts bare #[] f.body.toList == emitStmts cached #[] f.body.toList)
       "bare block context did not prepare target membership safely"
-  let generated := emit #[hot, cold, constPointer, resumes, nestedResumes, nestedValue, nestedErrors] "SyntheticTry" "" .ieee
+  let generated := emit #[hot, cold, constPointer, resumes, nestedResumes, nestedValue, nestedErrors] "SyntheticTry" ""
   require ((generated.splitOn "Zig.finiteTryPayloadPtr").length == 11) "pointer try did not use the finite tag-only runtime helper"
   IO.FS.writeFile output (generated ++ "\n" ++
 "open Zig\nderiving instance DecidableEq for Except\nprivate def observe (f : Ptr → MemM (Except ErrName Ptr)) (err : Option ErrName) : MemM (Bool × Except ErrName (BitVec 8)) := do\n  let p ← alloc .heap 4 2\n  match err with\n  | some e => store 2 p (Except.error e : Except ErrName (BitVec 8))\n  | none => let _ ← errSetOk (BitVec 8) 2 p; pure ()\n  match ← f p with\n  | .error e => pure (err == some e, ← load (Except ErrName (BitVec 8)) 2 p)\n  | .ok q =>\n    store 1 q (99#8)\n    pure (q == errPayloadPtr (BitVec 8) p, ← load (Except ErrName (BitVec 8)) 2 p)\nprivate def value (c : MemM α) := (c.run {}).run.map (·.map Prod.fst)\ndef main : IO Unit := do\n  for f in [SyntheticTry.hot, SyntheticTry.cold, SyntheticTry.resumes, SyntheticTry.nestedResumes, SyntheticTry.nestedValue, SyntheticTry.nestedErrors] do\n    unless value (observe f none) = some (.ok (true, .ok 99)) do throw (IO.userError \"alias/undefined-payload regression\")\n    for e in [\"Bad\", \"Other\"] do\n      unless value (observe f (some e)) = some (.ok (true, .error e)) do throw (IO.userError \"error preservation regression\")\n  IO.println \"synthetic pointer-try semantic regressions passed\"\n")

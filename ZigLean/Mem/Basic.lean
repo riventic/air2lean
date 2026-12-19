@@ -237,6 +237,12 @@ def AtomicOrder.isRel : AtomicOrder → Bool
   | .release | .acqRel | .seqCst => true
   | _ => false
 
+/-- `seq_cst`: the op is in the SC order (C10: the scheduler order of SC ops, kept by the floors of
+`ZigLean/Mem/Thread.lean`). -/
+def AtomicOrder.isSc : AtomicOrder → Bool
+  | .seqCst => true
+  | _ => false
+
 /-- One write to an atomic location (RC11, `ZigLean/Mem/Thread.lean`). -/
 structure Msg where
   id : Nat
@@ -252,6 +258,10 @@ structure Msg where
   /-- The thread of an atomic store or RMW (`none` for a plain write). Ghost: it only decides
   the owner check of a mutex unlock (`Thread.mutexOwnerCheck`, `ALoc.holder`). -/
   writer : Option ThreadId := none
+  /-- Written by a `seq_cst` store or RMW (C10, `docs/research/C10.md`): a `seq_cst` load or RMW
+  reads at or after the newest such message of its location, and a `seq_cst` store goes after
+  it (`ALoc.lastSc`, `scReads`, `scSlots`). -/
+  sc : Bool := false
   deriving Repr, Inhabited
 
 /-- An atomic location: its writes in modification order. -/
@@ -728,8 +738,11 @@ def raceAt (fp : Array FootprintEntry) (clock : VClock) (block : BlockId) (off l
 /-- Only the main thread can run: it is the current thread and every spawned thread has been
 joined. Then no recorded access is concurrent with the current one: the main thread's own
 accesses happened before, and a join merged each joined thread's clock (which covers that
-thread's accesses and, through its own joins, its children's) into the joiner's. -/
-def Mem.solo (m : Mem) : Bool := m.current == 0 && m.threads.all (·.joined)
+thread's accesses and, through its own joins, its children's) into the joiner's. A `released`
+record (a detach, or a Linux `clone` thread's exit) is consumed without that merge, so it does
+not count as joined: after `Thread.detach` the detached thread's accesses are still concurrent
+with `main`'s (`docs/architecture-audit/2026-12-08-detached-solo-race.md`). -/
+def Mem.solo (m : Mem) : Bool := m.current == 0 && m.threads.all fun r => r.joined && !r.released
 
 /-- The race check of `recordAccess`: `raceAt` over the footprint, skipped when `m.solo`. In
 every memory that a run from `Mem.ofGlobals` reaches, `raceAt` is `none` when `m.solo`
@@ -1239,7 +1252,13 @@ that is `.unspecified` and meets pointer bytes is retried with the pointer bytes
 addresses (`exposeBytes`, over the memory's `blocks`). So the bytes of a pointer read as an
 integer (`asBytes(&p)`, a `*usize` cast of `&p`) give its address, as in Zig. A value that mixes
 a pointer and integer bytes holding a pointer then decodes its pointer from the address, without
-a block. Integer bytes read as a pointer give a pointer without a block (`Enc Ptr`). -/
+a block. Integer bytes read as a pointer give a pointer without a block (`Enc Ptr`).
+
+The retry exposes every pointer byte of the value, so in a value that is `.unspecified` for
+another reason and also holds a genuine pointer field (`extern struct { a: *u8, b: *u8 }` read as
+`extern struct { a: *u8, b: usize }`), that field reads integer bytes as a pointer: `.illegal`,
+where native code has a value. An over-approximation (a stop, never a wrong value;
+docs/architecture-audit/2026-12-17-union-field-write-default.md). -/
 def decodeLoad {α : Type} [Enc α] (blocks : Array Block) (bs : Array Byte) : Result α :=
   ExceptT.mk <|
     match (Enc.decode bs : Result α).run with
@@ -1340,6 +1359,13 @@ def memcpy (size dstAlign srcAlign : Nat) (dst src : Ptr) (n m : BitVec 64) : Me
   if n ≠ m || dst.overlaps src (n.toNat * size) then throw .illegal
   else memmove size dstAlign srcAlign dst src n
 
+/-- The item counts `n` of the destination and `m` of the source of `@memmove` (AIR `memmove`),
+`usize`s of the profile's width: unequal counts are illegal behaviour that only Sema's safety
+check (`copyLenMismatch`) catches, so the model checks them itself: `.illegal`
+(`docs/illegal-behavior.md` row 25; `memcpy` checks them as part of its own check). -/
+def checkCopyLen {w : Nat} (n m : BitVec w) : MemM Unit :=
+  if n = m then pure () else throw .illegal
+
 /-- Item `i` of an operand with `len` items: a slice's length, or the count of the array or
 vector that a pointer points to (`slice_elem_val`, `slice_elem_ptr`, `ptr_elem_val`,
 `ptr_elem_ptr`). An index at or past the length is illegal behaviour that only Sema's bounds
@@ -1351,8 +1377,9 @@ def checkIndex {n : Nat} (len i : BitVec n) : MemM Unit :=
 
 /-- Slicing `[start..start + len]` of an operand with `srcLen` items: an end past the length is
 illegal behaviour that only Sema's bounds check (`outOfBounds`) catches: `.illegal`. `extra` is
-`1` for a sentinel slicing whose sentinel item must also be an item of the operand. -/
-def checkSliceEnd (srcLen start len : BitVec 64) (extra : Nat) : MemM Unit :=
+`1` for a sentinel slicing whose sentinel item must also be an item of the operand. The counts
+are `usize`s of the profile's width (`n`: 64, or 32 on wasm32). -/
+def checkSliceEnd {n : Nat} (srcLen start len : BitVec n) (extra : Nat) : MemM Unit :=
   if start.toNat + len.toNat + extra ≤ srcLen.toNat then pure () else throw .illegal
 
 /-- `@fieldParentPtr` to a struct with no defined layout: the parent pointer `q` must address a

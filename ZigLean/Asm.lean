@@ -95,6 +95,27 @@ access for `n = 0`. -/
 def writeRegion (p : Ptr) (n : Nat) (bs : Array Byte) : MemM Unit :=
   if n = 0 then pure () else storeBytes p 1 (fitBytes n bs)
 
+/-- Fitting `n` bytes read one by one (`undef` past the end) is fitting the bytes themselves. -/
+theorem fitBytes_range_getD (n : Nat) (bs : Array Byte) :
+    fitBytes n ((List.range n).map (bs.getD · .undef)).toArray = fitBytes n bs := by
+  apply Array.ext
+  · simp [fitBytes_size]
+  · intro i h1 _
+    have hi : i < n := by simpa [fitBytes_size] using h1
+    by_cases hb : i < bs.size
+    · simp [fitBytes, Array.getElem_append, hb, Array.getD]
+      intro h
+      have := Nat.lt_min.mpr ⟨hi, hb⟩
+      omega
+    · simp [fitBytes, Array.getElem_append, hb, Array.getD]
+      omega
+
+/-- A region written with the bytes `bs` read one by one is the region written with `bs`: the
+write fits both to `n` bytes. -/
+theorem writeRegion_range_getD (p : Ptr) (n : Nat) (bs : Array Byte) :
+    writeRegion p n ((List.range n).map (bs.getD · .undef)).toArray = writeRegion p n bs := by
+  simp only [writeRegion, fitBytes_range_getD]
+
 /-- A pointer output: the old pointer moved by the opaque's signed offset. -/
 def movePtr (p : Ptr) (delta : BitVec 64) : Ptr := p.add delta.toInt
 

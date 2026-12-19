@@ -257,8 +257,17 @@ mapping that a placement proposal puts three pages below `2^47`, `PageAlloc.allo
 places a later mapping into the unmapped prefix while the rest is live, which the kernel may do
 ([os-mmap.md](os-mmap.md)).
 
-### Negative check
+### Negative checks
 
-`tests/roadmap/alloc-translated/mutant.sh` deletes the tail `munmap` from the translated
-`realloc` (a shrink that leaks the cut pages but runs without an error) and rechecks
-`PageSpec.lean`, which then fails. The size-pinning token is what rejects it.
+`tests/roadmap/alloc-translated/mutant.sh` mutates the translated `realloc` three ways, each of
+which runs without an error of its own, and rechecks `PageSpec.lean`, which then fails:
+
+- the tail `munmap` is deleted (a shrink that leaks the cut pages): the size-pinning token
+  rejects it (`resize_spec`);
+- a failed `mremap` unmaps the old mapping before `realloc` returns `null`: the failure case of
+  `remapPost` keeps the grant (`remap_spec`);
+- `mremap` is asked for the old page count: the returned block does not have the new length
+  (`remap_spec`).
+
+The last two are M02's designated mutants (failure cleanup, layout) over the translated
+allocator.

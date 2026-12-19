@@ -14,6 +14,12 @@ patched compiler and translates them:
 | `a_reordered.zig` | The same functions, declared and referenced in the opposite order. |
 | `b.zig` | Other instantiations first, then some of `a.zig`'s, under the same function names. |
 
+`check.sh` also exports and translates `exported.zig`: a symbol that `@export` defines for the
+function of a type without a name, called through the symbol. With an export table (Zig 0.17.1)
+the record names the function with the compiler's number; the translator renumbers the record
+with the function (`Anon.renumberAllWithTable`), so the call binds to it. An older compiler
+writes no table, and the call must stay unbound (`CALLEE_EXTERN_UNBOUND`).
+
 `check_instances.py` then checks:
 
 * every instance, and every reference to it, has a valid key, one per compiler name;

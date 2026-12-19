@@ -45,9 +45,6 @@ theorem R_avail {Y Y' : ThreadId → X}
     (h : avail (fun u => (Y' u).ph) = avail (fun u => (Y u).ph)) : R Y' = R Y := by
   unfold R pv Pool; rw [h]
 
-theorem upd0_1 (G : ThreadId → Gh) (g : Gh) : upd G 0 g 1 = G 1 := upd_ne _ _ (by decide)
-theorem upd1_0 (G : ThreadId → Gh) (g : Gh) : upd G 1 g 0 = G 0 := upd_ne _ _ (by decide)
-
 /-! ## The threads' shape -/
 
 /-- `main` took the permit only after the producer posted. -/
@@ -88,23 +85,6 @@ theorem Shape.prod {Y Y' : ThreadId → X} {m : Mem} (h : Shape Y m) (hp : (Y 1)
 
 /-! ## Moves out of the sync code -/
 
-/-- A thread out of the condition's code gets another ghost value out of it, at the same memory
-(`FCond.Inv.frame`). -/
-theorem cinv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh}
-    (hI : C.Inv (L K) G m) (h₀ : (G t).2.c = .out) (h₁ : g.2.c = .out) :
-    C.Inv (L K) (upd G t g) m := by
-  have hcg : C.ph g = .out := h₁
-  have hct : C.ph (G t) = .out := h₀
-  refine hI.frame rfl rfl rfl rfl rfl (fun w hw _ _ => hw) (Nat.le_refl _)
-    (fun _ => VClock.le_refl _)
-    (fun h => by rw [hcg, hct] at h; rcases h with h | h <;> cases h)
-    (fun _ _ h => by rw [hcg] at h; cases h) (fun _ _ _ _ h => by rw [hcg] at h; cases h)
-    (fun h => by obtain ⟨_, _, _, h'⟩ := hI.qd_reg h; rw [hct] at h'; cases h')
-    (fun h => by rw [hcg] at h; cases h) (fun h => by rw [hcg] at h; cases h)
-    (fun h => absurd hcg h)
-    (hI.cnt_frame rfl rfl (fun _ => rfl) (fun _ _ _ h => h) (by rw [hcg, hct]) (by rw [hcg, hct])
-      (by simp [FCond.cl, hcg, hct, FCond.regCl, CPh.incN]))
-
 /-- **A move of thread `t`'s program place** out of the condition's and the semaphore's code, at
 the same memory: its lock place stays or it ends (`out` to `gone`), and the permit's
 availability stays. -/
@@ -142,7 +122,7 @@ theorem U_move {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g₀ g
         · show g₀.1.ph ≠ .gone; rw [← hl]; exact h
         · exact absurd hl h
       · rw [upd_ne _ _ e] at h ⊢; exact h
-  have hI := cinv_out (t := t) (g := g₁) hu.cinv (by rw [upd_self]; exact hc₀) hc₁
+  have hI := FCond.Inv.out_upd (t := t) (g := g₁) hu.cinv (by rw [upd_self]; exact hc₀) hc₁
   rw [upd_upd] at hI
   have hS : (S K).Inv (upd G t g₁) m :=
     hu.sinv.mono hsu hcu
@@ -341,7 +321,7 @@ theorem wait_room : ∀ (G₁ : ThreadId → Gh) rL m₁,
 theorem wp_waitM (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io) {G : ThreadId → Gh} {m : Mem}
     {d : Nat} (hpl : rM.Plain) (hi : (proto K swOf).inv (upd G 0 (gO rM { ph := .wt })) m)
     (hc : m.current = 0) :
-    (proto K swOf).WP 0 (I.wait cPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧ ∃ r, Msg 2 r ∧
+    (proto K swOf).WP 0 (I.wait sPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧ ∃ r, Msg 2 r ∧
       FHeap.Disjoint rM.heap r.heap ∧
       (proto K swOf).inv (upd G' 0 (gO (rsum rM r) { ph := .got })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', _, r, hT, hdj, hi'⟩ => ⟨hd, hc', r, hT, hdj, hi'⟩)
@@ -421,7 +401,7 @@ theorem post_U : ∀ (G : ThreadId → Gh) rX m h₁ h₂ sh sc,
 theorem wp_postP (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io) {G : ThreadId → Gh} {m : Mem}
     {d : Nat} (hpl : rp.Plain) (hm : Msg 2 rc) (hdj : FHeap.Disjoint rp.heap rc.heap)
     (hi : (proto K swOf).inv (upd G 1 (gO (rsum rp rc) { ph := .pr 2 })) m) (hc : m.current = 1) :
-    (proto K swOf).WP 1 (I.post cPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
+    (proto K swOf).WP 1 (I.post sPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
       (proto K swOf).inv (upd G' 1 (gO rp { ph := .pd })) m') G m d :=
   I.post_wp (fitsS (K := K) (swOf := swOf)) rfl hLc rfl 1 (gP rp rc) (gD rp) rc rfl rfl rfl ⟨rfl, .inl rfl⟩
     rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ rfl hdj post_cnt (post_pool hm) post_U io G m d
@@ -446,13 +426,13 @@ theorem msg2 : Msg 2 = (up (pts aPtr 4 (3 : BitVec 32)) ⋆ up (pts bPtr 4 (4 : 
 
 /-- The producer's store of `a`, on its part. -/
 theorem st_a (rp : Res) :
-    FTTriple ((fun r => r = rp) ⋆ Msg 0) (Zig.store 4 (cPtr.add 24) (3 : BitVec 32))
+    FTTriple ((fun r => r = rp) ⋆ Msg 0) (Zig.store 4 (sPtr.add 24) (3 : BitVec 32))
       (fun _ => (fun r => r = rp) ⋆ Msg 1) := by
   rw [msg0, msg1]; exact FTTriple.frameL (FTTriple.frame (st32 aPtr 0 3))
 
 /-- The producer's store of `b`, on its part. -/
 theorem st_b (rp : Res) :
-    FTTriple ((fun r => r = rp) ⋆ Msg 1) (Zig.store 4 (cPtr.add 28) (4 : BitVec 32))
+    FTTriple ((fun r => r = rp) ⋆ Msg 1) (Zig.store 4 (sPtr.add 28) (4 : BitVec 32))
       (fun _ => (fun r => r = rp) ⋆ Msg 2) := by
   rw [msg1, msg2]; exact FTTriple.frameL (FTTriple.frameL (st32 bPtr 0 4))
 
@@ -460,7 +440,7 @@ theorem st_b (rp : Res) :
 theorem producer_spec (I : SemImpl Tgt) (hLc : K.c = I.c) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     {rp rc : Res} (hp : rp.Plain) (hrc : Msg 0 rc) (hdj : FHeap.Disjoint rp.heap rc.heap)
     (hi : (proto K swOf).inv (upd G 1 (gO (rsum rp rc) { ph := .pr 0 })) m) (hc : m.current = 1) :
-    (proto K swOf).WP 1 (producer I cPtr) (fun _ G' m' _ => m'.current = 1 ∧
+    (proto K swOf).WP 1 (producer I sPtr) (fun _ G' m' _ => m'.current = 1 ∧
       (proto K swOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
   have hF := (fitsS (K := K) (swOf := swOf)).toC.toFits
   unfold producer

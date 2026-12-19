@@ -10,13 +10,13 @@ structure FU where
 
 def FU.get_f (u : FU) : Zig.Result (Zig.F32) := Zig.Raw.get (Zig.F32) u.bytes
 
-def FU.modify_f (g : Zig.F32 → Zig.F32) (u : FU) : FU :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (Zig.F32) u.bytes)))⟩
+def FU.set_f (v : Zig.F32) (u : FU) : FU :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 def FU.get_i (u : FU) : Zig.Result (BitVec 32) := Zig.Raw.get (BitVec 32) u.bytes
 
-def FU.modify_i (g : BitVec 32 → BitVec 32) (u : FU) : FU :=
-  ⟨Zig.Raw.set u.bytes (g (Zig.Raw.getD (Zig.Raw.get (BitVec 32) u.bytes)))⟩
+def FU.set_i (v : BitVec 32) (u : FU) : FU :=
+  ⟨Zig.Raw.set u.bytes v⟩
 
 instance : Zig.Enc FU where
   size := 4
@@ -44,8 +44,10 @@ def FUTag.toBits : FUTag → BitVec 1
   | .f => (0 : BitVec 1)
   | .i => (1 : BitVec 1)
 
-def FUTag.ofInt? (v : Int) : Option FUTag :=
-  if v = 0 then Option.some .f else if v = 1 then Option.some .i else Option.none
+def FUTag.tags : Zig.TagTree FUTag :=
+  (.node (.node .nil 0 .f .nil) 1 .i .nil)
+
+def FUTag.ofInt? (v : Int) : Option FUTag := Zig.TagTree.find? FUTag.tags v
 
 def FUTag.isNamed (_ : FUTag) : Bool := true
 
@@ -54,14 +56,17 @@ instance : Zig.Packed FUTag 1 where
   ofBits b := (FUTag.ofInt? (Zig.val false b)).getD default
   valid b := (FUTag.ofInt? (Zig.val false b)).isSome
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ [
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: nan_bits.gnan
   ((Zig.Enc.encode (2141192193 : BitVec 32)), 4, .global),
   -- 1: nan_bits.g32
   (Zig.Enc.encode ((Zig.Float.ofBits (0 : BitVec 32) : Zig.F32) : Zig.F32), 4, .global),
   -- 2: nan_bits.g64
   (Zig.Enc.encode ((Zig.Float.ofBits (0 : BitVec 64) : Zig.F64) : Zig.F64), 8, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure arrayCastLocals where
   deriving Inhabited
@@ -280,7 +285,7 @@ inductive unionViewExit where
 def unionView (p0 : Zig.F32) (p1 : Zig.F32) : Zig.Result (BitVec 32) := do
   let e ← ((do
     let i4 ← pure (Zig.Float.div p0 p1)
-    modify (fun s => { s with local2 := (FU.modify_f (fun _ => i4) s.local2) })
+    modify (fun s => { s with local2 := (FU.set_f (i4) s.local2) })
     let i8 ← pure ((← get).local2)
     let i9 ← Zig.call (FU.get_i i8)
     pure (.ret i9)) : Zig.M unionViewLocals unionViewExit).run' (default : unionViewLocals)

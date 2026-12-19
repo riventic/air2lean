@@ -393,6 +393,25 @@ theorem sepN_pick {n i : Nat} {f : Nat → FAssn} (hi : i < n) :
       rw [sepN_congr (g := f) (fun j hj => if_neg (by omega)), if_pos rfl, emp_sep_eq]
     · rw [ih (by omega), if_neg (Ne.symm hin)]; ac_rfl
 
+/-- **Split `sepN` at `n`**: the conjuncts from `n` on, then the first `n`. -/
+theorem sepN_add (n : Nat) {k : Nat} {f : Nat → FAssn} :
+    sepN (n + k) f = (sepN k (fun j => f (n + j)) ⋆ sepN n f) := by
+  induction k with
+  | zero => simp only [Nat.add_zero, sepN, emp_sep_eq]
+  | succ k ih => rw [← Nat.add_assoc]; simp only [sepN]; rw [ih, sep_assoc_eq]
+
+/-- **Split a list's `sepN` at an append**: one conjunct `F j gs[j]?` per position `j` of
+`gs ++ rest` is those of `rest` at the positions after `gs`'s, and those of `gs`. -/
+theorem sepN_list_append {β : Type _} (F : Nat → Option β → FAssn) (gs rest : List β) :
+    sepN (gs ++ rest).length (fun j => F j (gs ++ rest)[j]?) =
+    (sepN rest.length (fun j => F (gs.length + j) rest[j]?) ⋆
+      sepN gs.length (fun j => F j gs[j]?)) := by
+  rw [List.length_append, sepN_add]
+  congr 1
+  · exact sepN_congr fun j _ => by
+      rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+  · exact sepN_congr fun j hj => by rw [List.getElem?_append_left hj]
+
 /-- **Relabel the cells of a region**: a full-state cell's size is a label and its kind counts
 up to `BlockKind.norm` (`FMatch` compares `Cell.norm`), so a region's bytes are also a region
 with any size label and any kind of the same normal form. -/

@@ -26,8 +26,8 @@ def impl : BigEndian.Lines.Impl where
   u16FromStoredBytes := BigEndian.V0_16_0.X64.u16FromStoredBytes
   byteOfF64 := BigEndian.V0_16_0.X64.byteOfF64
   externToBytes a b c := (BigEndian.V0_16_0.X64.externToBytes a b c : MemM _)
-  unionHalf := BigEndian.V0_16_0.X64.unionHalf
-  unionByte := BigEndian.V0_16_0.X64.unionByte
+  unionHalf x := (BigEndian.V0_16_0.X64.unionHalf x : MemM _)
+  unionByte x i := (BigEndian.V0_16_0.X64.unionByte x i : MemM _)
 
 def main : IO Unit := do
   for l in BigEndian.Lines.lines impl do IO.println l

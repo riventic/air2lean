@@ -1,5 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
+const arena = @import("arena.zig");
 const fba = @import("fba.zig");
 const page = @import("page.zig");
 
@@ -21,6 +22,16 @@ pub fn main() void {
         fba.fba_grow(10, 300, 0, false), fba.fba_grow(10, 250, 0, true),
         fba.fba_grow(10, 20, 1, false), fba.fba_grow(100, 10, 1, false), fba.fba_grow(10, 20, 1, true),
         fba.fba_grow(10, 300, 1, false), fba.fba_grow(10, 250, 1, true),
+    });
+    // M02: an arena block's growth by `remap` (0) and by `realloc` (1): in place as the node's last
+    // allocation, a shrink, behind another block (`realloc` moves within the node), past the node
+    // (`realloc` moves to a new node), past the child buffer, and behind another block into a new
+    // node.
+    std.debug.print("arena_grow remap ok {d} {d} {d} {d} {d} {d} realloc ok {d} {d} {d} {d} {d} {d}\n", .{
+        arena.arena_grow(10, 12, 0, false), arena.arena_grow(100, 10, 0, false), arena.arena_grow(10, 12, 0, true),
+        arena.arena_grow(10, 200, 0, false), arena.arena_grow(10, 5000, 0, false), arena.arena_grow(10, 2000, 0, true),
+        arena.arena_grow(10, 12, 1, false), arena.arena_grow(100, 10, 1, false), arena.arena_grow(10, 12, 1, true),
+        arena.arena_grow(10, 200, 1, false), arena.arena_grow(10, 5000, 1, false), arena.arena_grow(10, 2000, 1, true),
     });
     std.debug.print("page_sum ok {d} {d} {d} page_create ok {d} page_resize ok {d} {d} {d}\n", .{ page.page_sum(0), page.page_sum(10), page.page_sum(10000), page.page_create(7), b(page.page_resize(10, 20)), b(page.page_resize(10, 5000)), b(page.page_resize(8192, 10)) });
     // M03: requests above the model's old fixed cap of 1 MiB (one byte above it, and 4 MiB), every

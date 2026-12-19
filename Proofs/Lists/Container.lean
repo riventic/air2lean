@@ -34,6 +34,12 @@ namespace Lists.Container
 
 open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Alloc Lists.Append
 
+-- The instances use the generated operations through their contracts only (`push_spec`,
+-- `append_spec`), never their bodies. Sealed, elaboration cannot unfold a body either: over the
+-- 0.16.0 translation, elaborating `push_spec` evaluated `push`'s body in `whnf` (into the
+-- allocator call) past the heartbeat limit.
+attribute [local irreducible] push array_list_Aligned_u32_null_append
+
 /-- The abstract outcome of an `add` of `v` for the fee `fee` to the sequence `xs` held at `h`. -/
 def Added {H : Type} (fee : FAssn) (Rep : H → List (BitVec 32) → FAssn) (h : H)
     (xs : List (BitVec 32)) (v : BitVec 32) : Except ErrName H → FAssn
