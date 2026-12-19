@@ -104,13 +104,11 @@ theorem keep (h : E.Holds xs rX m) (hoff : ∀ r l, E.Io r → Lk l → r.heap l
   obtain ⟨r, hr, hsub⟩ := h.io
   have hnl : ∀ l fc, r.heap l = some fc → ¬ Lk l := fun l fc hl hk => by
     rw [hoff r l hr hk] at hl; cases hl
-  refine ⟨hth ▸ h.thr, fun e he hR => ?_, r, hr, fun l fc hl => hrest l fc (hnl l fc hl)
+  refine ⟨hth ▸ h.thr, h.sh.keepNarrow hth hcl ?_, r, hr, fun l fc hl => hrest l fc (hnl l fc hl)
     (hsub l fc hl)⟩
+  intro e he hR
   rcases hfp e he with ⟨e₀, he₀, hn⟩ | hnew
-  · have hc := hn.clock
-    rcases h.sh e₀ he₀ (E.up e e₀ hn hR) with ⟨hk, h'⟩ | h'
-    · exact .inl ⟨hn.2.2.1.trans hk, someLe_mono hth (fun u _ => hcl u) (LockWord.someLe_le hc h')⟩
-    · exact .inr (allLe_mono hth (fun u _ => hcl u) fun u hu => VClock.le_trans hc (h' u hu))
+  · exact ⟨e₀, he₀, hn, E.up e e₀ hn hR⟩
   · obtain ⟨x, h1, h2, h3⟩ := E.touch r e hr hR
     obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp h3
     exact absurd (hnew x h1 h2 (by rw [hsub _ _ hfc]; nofun)) (hnl _ _ hfc)

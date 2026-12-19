@@ -137,6 +137,11 @@ class FocusedLibraries(unittest.TestCase):
             (package / "alias").symlink_to(package / "a", target_is_directory=True)
             self.assertEqual(fc.focused_libraries([{"checks": ["tests/roadmap/alias/check.sh"]}], package), ())
             source = unit("source", "python3 scripts/fixtures.py instance source.lean")
+            comment = "  # The source is instantiated (scripts/fixtures.py instance).\n"
+            annotated = unit("annotated", comment + "python3 scripts/fixtures.py instance source.lean")
+            self.assertIsNone(fc.focused_libraries([annotated], package))
+            audit = unit("audit", comment + "python3 scripts/fixtures.py audit Extra")
+            self.assertEqual(fc.focused_libraries([audit], package), ())
             self.assertIsNone(fc.focused_libraries([source], package))
             self.assertEqual(fc.focused_libraries([source, parent], package), ("Alpha", "Beta", "Gamma"))
             chained = unit("chained", "scripts/fixtures.py instance X && scripts/fixtures.py audit Y")

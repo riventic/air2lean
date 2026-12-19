@@ -414,21 +414,39 @@ class ClassifyTests(unittest.TestCase):
             found = claims.check_goal(goal, theorems_of(source), definition='ClaimFixture.ret', targets=targets)
             return found['status'], found['reason']
 
-        for qualified in ('x86_64-linux', 'aarch64-macos', 'aarch64-linux', None):
+        def target(name, *features):
+            return claims.PREMISES.RecordedTarget(name, frozenset(features))
+
+        for qualified in (target('x86_64-linux'), target('aarch64-macos'), target('aarch64-linux'), None):
             self.assertEqual(status(report, {qualified}), ('accepted', None))
-        for target in ('s390x-linux', 'mips64-linux', 'wasm32-wasi', 'riscv64-linux'):
-            found, reason = status(report, {target})
+        for name in ('s390x-linux', 'mips64-linux', 'riscv64-linux'):
+            found, reason = status(report, {target(name)})
             self.assertEqual(found, 'rejected')
-            self.assertIn(f'the claim carries ORD-06 for target {target}, which has no qualification entry in '
+            self.assertIn(f'the claim carries ORD-06 for target {name}, which has no qualification entry in '
                           'memory_model.targets', reason)
-            self.assertEqual(status(FIXTURE, {target}), ('accepted', None))
+            self.assertEqual(status(FIXTURE, {target(name)}), ('accepted', None))
+        # wasm32 is qualified only for a CPU without `atomics` (no shared memory, no threads).
+        for name in ('wasm32-freestanding', 'wasm32-wasi'):
+            self.assertEqual(status(report, {target(name, 'bulk_memory', 'sign_ext')}), ('accepted', None))
+            for recorded in (target(name, 'atomics', 'bulk_memory'),
+                             claims.PREMISES.RecordedTarget(name, None)):
+                found, reason = status(report, {target(name), recorded})
+                self.assertEqual(found, 'rejected')
+                self.assertIn(f'the claim carries ORD-06 for target {name} in memory_model.targets, whose '
+                              'qualification holds only without the CPU features atomics', reason)
+                self.assertEqual(status(FIXTURE, {recorded}), ('accepted', None))
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / 'Conc').mkdir()
             (root / 'Conc/Gen.lean').write_text(
                 '-- air2lean-profile: {"profile":{"name":"abi64-be-v1","target_triple":"s390x-linux.5.10...7.2-musl"}}\n')
+            (root / 'Conc/Wasm.lean').write_text(
+                '-- air2lean-profile: {"profile":{"features":["atomics","sign_ext"],'
+                '"target_triple":"wasm32-freestanding-none"}}\n')
             (root / 'Conc/Plain.lean').write_text('namespace Conc\n')
-            self.assertEqual(claims.root_targets('Conc.Gen', root), {'s390x-linux'})
+            self.assertEqual(claims.root_targets('Conc.Gen', root), {claims.PREMISES.RecordedTarget('s390x-linux', None)})
+            self.assertEqual(claims.root_targets('Conc.Wasm', root),
+                             {target('wasm32-freestanding', 'atomics', 'sign_ext')})
             self.assertEqual(claims.root_targets('Conc.Plain', root), {None})
             self.assertEqual(claims.root_targets('Conc.Gone', root), {None})
             self.assertEqual(claims.root_targets(None, root), set())

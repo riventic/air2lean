@@ -128,8 +128,15 @@ def lake(package: Path, args: list[str], capture: bool = False) -> subprocess.Co
 
 
 def build(targets: list[str]) -> int:
-    check_names(PACKAGE)
-    return lake(PACKAGE, ["build", *(targets or [lib["name"] for lib in libraries(PACKAGE)])]).returncode
+    modules = check_names(PACKAGE)
+    selected = list(targets or modules)
+    # Claims audits witness companions that no library imports. Include them in
+    # the same Lake graph for both standalone and shared fixture builds, before
+    # any reader snapshots the compiled modules.
+    if "Claims" in selected:
+        selected.extend(".".join(path.relative_to(ROOT).with_suffix("").parts)
+                        for path in sorted((ROOT / "ZigLean/Witnesses").rglob("*.lean")))
+    return lake(PACKAGE, ["build", *selected]).returncode
 
 
 def source_modules(root: Path | None = None) -> dict[str, tuple[str, str]]:

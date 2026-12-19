@@ -3,7 +3,7 @@ import ZigLean.Sep.Full.AutoAttr
 import ZigLean.Mem.Device
 
 /-!
-# Device accesses (`docs/sep-full-state.md` §Device state, `docs/volatile-effects.md`)
+# Device accesses (`docs/sep-full-state.md` §Environment fragments, `docs/volatile-effects.md`)
 
 The full-state rules of the device operations of `ZigLean/Mem/Device.lean` (L13,
 `air2lean --device-contract`), stated once for every declared device `d : Device` (its register
@@ -51,15 +51,10 @@ theorem FTotalTriple.devStep {α : Type} {c : MemM α} {D D' : DevState} {v : α
     (h : ∀ m : Mem, m.dev = D → c.run m = pure (v, { m with dev := D' })) :
     FTotalTriple (devOwn D) c (fun x => ⟪x = v⟫ ⋆ devOwn D') :=
   FTotalTriple.of_run fun m r rF hh hp hs => by
-    obtain ⟨h0, k0, g0⟩ := hp
-    have hr : r = ⟨(⟨FHeap.empty, Know.none, Ghost.unit⟩ : Res).heap,
-        (⟨FHeap.empty, Know.none, Ghost.unit⟩ : Res).know,
-        (Ghost.envAt .dev D).add (⟨FHeap.empty, Know.none, Ghost.unit⟩ : Res).gh⟩ := by
-      rw [res_eta r, h0, k0, g0, Ghost.add_unit]
-    rw [hr] at hh
-    have hd : m.dev = D := hh.env (envOwn_sep_intro (k := .dev) (R := emp) ⟨rfl, rfl, rfl⟩)
-    exact ⟨v, { m with dev := D' }, _, h m hd, hh.putEnv (k := .dev) D',
-      sep_lift.mpr ⟨rfl, rfl, rfl, Ghost.add_unit _⟩, hs.putEnv .dev D'⟩
+    have hd : m.dev = D := hh.env (sep_emp.mpr hp)
+    obtain ⟨r₂, he, rfl⟩ := envOwn_sep_elim (sep_emp.mpr hp)
+    exact ⟨v, _, _, h m hd, hh.putEnv (k := .dev) D',
+      sep_lift.mpr ⟨rfl, sep_emp.mp (envOwn_sep_intro he)⟩, hs.putEnv .dev D'⟩
 
 /-- **A volatile load of a declared register**: one `read` event with the oracle's answer `v`
 (`ho`: the environment's answer to this read after the trace so far, premise DEV-01). -/

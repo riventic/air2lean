@@ -14,17 +14,19 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
+from functools import cached_property
 import json
 import os
 from pathlib import Path
 import re
 import sys
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from assumptions import STANDARD_AXIOMS, write_report  # noqa: E402
 from example_args import example_args  # noqa: E402
-from premise_markers import (GeneratedMarkers, generated_module, markers as premise_markers,  # noqa: E402
-                             module_path as generated_path)
+from premise_markers import (GeneratedMarkers, compiled_source_files, generated_module, is_translation,  # noqa: E402
+                             markers as premise_markers, module_path as generated_path)
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path("assurance/premises.json")
@@ -69,6 +71,8 @@ DOT_FIELD_RE = re.compile(r"·\.(" + IDENT + r")")
 BINDER_RE = re.compile(r"[(\[{⦃]\s*((?:" + IDENT + r"\s+)*" + IDENT + r")\s*:(?!=)\s*@?("
                        + IDENT + r"(?:\." + IDENT + r")*)")
 PROFILE_MARKER = "-- air2lean-profile:"
+# The keys of a target entry's `condition` in a target-qualified record (`condition_problem`).
+CONDITION_KEYS = {"absent_cpu_features", "reason"}
 
 
 # ----------------------------------------------------------------------------- catalogue
@@ -152,6 +156,16 @@ def load_config(path: Path) -> dict:
                 or not isinstance(record.get("targets"), dict) or not isinstance(record.get("unqualified"), dict)
                 or not isinstance(record.get("unrecorded", ""), str)):
             raise ValueError(f"target-qualified record {key} needs a premise, targets and unqualified targets")
+        for target, entry in record["targets"].items():
+            if not isinstance(entry, dict) or "condition" not in entry:
+                continue
+            condition = entry["condition"]
+            if (not isinstance(condition, dict) or set(condition) != CONDITION_KEYS
+                    or not isinstance(condition["absent_cpu_features"], list) or not condition["absent_cpu_features"]
+                    or not all(isinstance(f, str) and f for f in condition["absent_cpu_features"])
+                    or not isinstance(condition["reason"], str) or not condition["reason"]):
+                raise ValueError(f"{key}.targets.{target}.condition needs exactly a non-empty "
+                                 "absent_cpu_features list and a reason")
     for rule in config["rules"]:
         if set(rule) != {"premise", "scope", "pattern"} or rule["scope"] not in {"closure", "statement"}:
             raise ValueError(f"invalid premise rule: {rule}")
@@ -200,27 +214,73 @@ def profile_target(header: str) -> str | None:
     return f"{parts[0]}-{parts[1].split('.')[0]}"
 
 
+class RecordedTarget(NamedTuple):
+    """What a generated module's profile header records about its target: `<arch>-<os>`
+    (`profile_target`) and the CPU features of the export (`profile.features`; None when the
+    header lists none). A target entry's `condition` is checked against these features."""
+    name: str
+    features: frozenset[str] | None
+
+
+def recorded_target(header: str) -> RecordedTarget | None:
+    """The `RecordedTarget` of a profile header; None when it records no target."""
+    name = profile_target(header)
+    if name is None:
+        return None
+    features = json.loads(header[len(PROFILE_MARKER):]).get("profile", {}).get("features")
+    ok = isinstance(features, list) and all(isinstance(f, str) for f in features)
+    return RecordedTarget(name, frozenset(features) if ok else None)
+
+
+def condition_features(config: dict) -> frozenset[str]:
+    """Every CPU feature a target entry's condition names: the part of a recorded feature set
+    the target binding reads (scripts/gen-integrity.py compares it with the translation's)."""
+    return frozenset(f for key in config["target_qualified"] for entry in config[key]["targets"].values()
+                     if isinstance(entry, dict)
+                     for f in (entry.get("condition") or {}).get("absent_cpu_features", ()))
+
+
+def condition_problem(condition: dict | None, target: RecordedTarget) -> str | None:
+    """Why a translation for `target` falls outside its qualification entry's `condition`
+    (`absent_cpu_features`: the export's CPU has none of them), or None. A translation that
+    records no CPU features cannot show the condition: fail closed."""
+    if not condition:
+        return None
+    head = (f"whose qualification holds only without the CPU features "
+            f"{', '.join(condition['absent_cpu_features'])}, and the translation")
+    if target.features is None:
+        return f"{head} records no CPU features"
+    present = sorted(set(condition["absent_cpu_features"]) & target.features)
+    return f"{head}'s CPU has {', '.join(present)} ({condition['reason']})" if present else None
+
+
 def target_binding_problems(config: dict, premises, targets) -> list[str]:
     """The target binding of every target-qualified premise (`target_qualified`): a theorem or
-    claim that carries such a premise and is about translations of `targets` (`<arch>-<os>`, or
-    None for a module that records no target) has each of them in the premise's qualification
-    record. A target outside `targets` is not covered by the record's argument and evidence, so
-    the premise cannot be claimed for it. A module without a recorded target is admitted only
-    when the record says what the premise then means (`unrecorded`)."""
+    claim that carries such a premise and is about translations of `targets` (`RecordedTarget`s,
+    or None for a module that records no target) has each of them in the premise's qualification
+    record, within the entry's `condition`. A target outside `targets`, or a translation outside
+    the entry's condition, is not covered by the record's argument and evidence, so the premise
+    cannot be claimed for it. A module without a recorded target is admitted only when the record
+    says what the premise then means (`unrecorded`)."""
     problems = []
     for key in config["target_qualified"]:
         record = config[key]
         if record["premise"] not in premises:
             continue
-        for target in sorted(set(targets), key=lambda t: t or ""):
+        for target in sorted(set(targets), key=lambda t: (t.name, sorted(t.features or ())) if t else ("", [])):
             if target is None:
                 if not record.get("unrecorded"):
                     problems.append(f"carries {record['premise']} over a translation that records no target, "
                                     f"and {key} admits none")
-            elif target not in record["targets"]:
-                reason = record["unqualified"].get(target)
-                problems.append(f"carries {record['premise']} for target {target}, which has no qualification "
+            elif target.name not in record["targets"]:
+                reason = record["unqualified"].get(target.name)
+                problems.append(f"carries {record['premise']} for target {target.name}, which has no qualification "
                                 f"entry in {key}.targets" + (f" (unqualified: {reason})" if reason else ""))
+            else:
+                problem = condition_problem(record["targets"].get(target.name, {}).get("condition"), target)
+                if problem:
+                    problems.append(f"carries {record['premise']} for target {target.name} in {key}.targets, "
+                                    + problem)
     return problems
 
 
@@ -389,9 +449,10 @@ class LeanFile:
     def runtime(self) -> bool:
         return is_runtime(self.module)
 
-    @property
+    @cached_property
     def generated(self) -> bool:
-        return self.path.name == "Gen.lean"
+        """A translation by its own record, not by where it is or what it is called."""
+        return is_translation(self.path.name, self.header)
 
 
 def module_name(rel: Path) -> str:
@@ -629,6 +690,11 @@ def _load_sources(root: Path, config: dict, *, references: bool) -> SourceInvent
         errors += lean.errors
         errors += [f"{rel}: air2lean-premises marker names {p}, not a generated_markers premise"
                    for d in lean.decls for p in d.markers if p not in config["generated_markers"]]
+        # Only a translation's premises reach the theorems over it (`derive`); a marker elsewhere
+        # would be read as a caller obligation of code that carries no translation premise.
+        if not lean.generated and any(d.markers for d in lean.decls):
+            errors.append(f"{rel}: air2lean-premises marker outside a generated module "
+                          "(Gen.lean or an air2lean-profile record on the first line)")
         for module in lean.imports:
             target = resolve_import(module, lean, root, config["import_roots"])
             if target is not None:
@@ -846,7 +912,7 @@ def binding_premises(repo: Repository, rel: str, tokens) -> list[tuple[str, str]
 def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict[str, list[str]]:
     """The premises of `theorem`, each with its reasons. `binding`, when given, receives what the
     target binding needs (`target_binding_problems`): `targets`, the target of every generated
-    module the closure reaches (`profile_target`; None for a module that records none), and
+    module the closure reaches (`recorded_target`; None for a module that records none), and
     `premises`, the premises the closure itself gives (closed under `implies`). The source
     fallbacks are left out of `premises`: they add what a whole runtime module and its imports
     could bring in through constants the source does not show, an upper bound that says nothing
@@ -928,7 +994,7 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
         for premise in [*config["generated_premises"], config["profiles"]["gate-time"]]:
             via.setdefault(premise, []).append("gate-time generated import")
     if binding is not None:
-        binding["targets"] = ({profile_target(repo.files[rel].header) for rel in generated}
+        binding["targets"] = ({recorded_target(repo.files[rel].header) for rel in generated}
                               | ({None} if gate else set()))
         binding["premises"] = set(close(config, {p: [] for p in via}))
     for extra in (import_via, fallback_via):
@@ -1078,6 +1144,15 @@ def runtime_errors(repo: Repository) -> list[str]:
     for module, lean in sorted(runtime.items()):
         if any(d.name for d in lean.decls) and module not in mapping:
             errors.append(f"runtime module {module} has declarations but no premise mapping")
+        # A runtime module stands for its premise mapping alone (`derive` does not look inside
+        # it), so what it imports must be runtime too: a translation or a proof module below it
+        # would bring premises that no theorem over it lists.
+        errors += [f"runtime module {module} imports {d.module}, which is not a runtime module"
+                   for d in lean.resolved_imports if not d.runtime]
+        if lean.gate_generated:
+            errors.append(f"runtime module {module} imports a gate-time generated module")
+        if lean.generated:
+            errors.append(f"runtime module {module} is a generated module")
     for module in sorted(mapping):
         if module not in runtime:
             errors.append(f"runtime_modules names missing module {module}")
@@ -1168,19 +1243,6 @@ def defining_module(node: dict, nodes: dict) -> str:
     return (equation_parent(node, nodes) or node)["module"]
 
 
-def compiled_source_files(report: dict, root: Path) -> dict[str, str]:
-    """Join only owner-validated compiled modules to their indexed source identities."""
-    freshness = report.get('freshness')
-    context = freshness.get('compiled_units') if isinstance(freshness, dict) else None
-    if context is None:
-        return {}
-    from theorem_universe import ROOT as owner_root, compilation_plan, verify_compiled_report
-    if root.resolve() != owner_root.resolve():
-        raise ValueError('source comparison root differs from compiler owner root')
-    verify_compiled_report(report)
-    return {unit.module: unit.file for unit in compilation_plan(context)}
-
-
 def equation_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
                            source_files: dict[str, str] | None = None) -> dict[tuple[str, str], set[str]]:
     """Conservative source bounds for existing equation parents, not exact origin evidence."""
@@ -1212,7 +1274,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
     nodes = {n["name"]: n for n in report["nodes"]}
     errors, theorems, skipped = [], [], 0
     profiles: dict[str, tuple[list[str], str]] = {}
-    targets: dict[str, str | None] = {}
+    targets: dict[str, RecordedTarget | None] = {}
     bound = []  # each theorem's name and target binding (premises, targets)
     markers = GeneratedMarkers(root, source_files=source_files)
     # Kernel names of private declarations carry a `_private.<module>.0.` prefix; rules use the
@@ -1253,7 +1315,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
             if node["kind"] == "axiom" and name not in STANDARD_AXIOMS:
                 for premise in config["source_axiom"]:
                     via.setdefault(premise, []).append(f"axiom {name}")
-            if module.split(".")[-1] == "Gen":
+            if markers.generated(module):
                 generated.add(module)
                 apply_markers(via, user(name), markers.of(module, user(name)))
             pending.extend(node["dependencies"])
@@ -1283,7 +1345,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
                     header = profile_header(path.read_text())
                     profiles[module] = profile_premises(
                         config, LeanFile(path, path.relative_to(root).as_posix(), module, [], header))
-                    targets[module] = profile_target(header)
+                    targets[module] = recorded_target(header)
                 else:
                     profiles[module] = ([config["profiles"]["gate-time"]], "generated module not in repository")
                     targets[module] = None

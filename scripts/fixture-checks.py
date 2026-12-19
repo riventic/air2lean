@@ -538,7 +538,9 @@ def focused_libraries(units, package=None):
 
     def standalone(text):
         # "fixtures.py instance" compares source substitutions without invoking Lake.
-        # Inspect every occurrence: a second command can still require the package.
+        # Ignore whole-line shell comments as in include_builds. Keep every command
+        # on other lines: a second invocation can still require the package.
+        text = '\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('#'))
         return not re.search(r'fixtures\.py(?![ \t]+instance(?:[ \t]|$))|roadmap/\.lake'
                              r'|\blake\s+(?:-d|--dir)\b|\bcd\s+tests/roadmap\b', text, re.M)
 

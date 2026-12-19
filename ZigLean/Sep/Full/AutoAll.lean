@@ -27,9 +27,10 @@ import ZigLean.Sep.Full.Witness
 import ZigLean.Sep.Full.Tick
 import ZigLean.Sep.Full.ResetLedger
 import ZigLean.Sep.Full.OsFutex
+import ZigLean.Sep.Full.Device
+import ZigLean.Sep.Full.EnvHost
 import ZigLean.Sep.Full.TSum
 import ZigLean.Sep.Full.ListSeg
-import ZigLean.Sep.Full.Device
 import ZigLean.Sep.Full.MapIface
 import ZigLean.Sep.Full.WriterIface
 import ZigLean.VecMem
@@ -49,8 +50,10 @@ primitives), the loop and recursion rules (`Loop`, a thread's `ThreadLoop`), the
 thread-local lifetime and lookup rules (`ThreadTls`), start memory (`Init`),
 the full-state witnesses of claims (`Witness`), the step ticks
 (`Tick`), the reset ledger's opaque atoms (`ResetLedger`), the OS futex rows (`OsFutex`:
-`futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake`) and the library sum's arithmetic
-(`TSum`), the library list family (`ListSeg`), Writer calls through a vtable (`WriterIface`), declared device accesses (`Device`) and the size of a float's encoding (`ReprCast`).
+`futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake`), the host requests over `hostOwn`
+(`EnvHost`: `Env.Linux.write`/`read`/`close`), declared device accesses (`Device`), the library sum's arithmetic
+(`TSum`), the library list family (`ListSeg`), Writer calls through a vtable (`WriterIface`)
+and the size of a float's encoding (`ReprCast`).
 
 A module of the library that declares a rule is imported here (directly or through another);
 `tests/roadmap/one-logic/check.sh` fails otherwise, so a proof never misses a rule because of

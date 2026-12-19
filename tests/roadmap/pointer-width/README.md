@@ -21,13 +21,20 @@ and the pointer at their target offsets. `ZigLean/Mem/WidthLemmas.lean` proves t
 of both widths round-trip and that every `.w64` definition is the 64-bit model.
 
 `PointerWidth/Rules.lean` proves `copy4` (the length check, the `@memcpy` aliasing check through
-`&d[4]`, `&s[4]` and `ptrLe`, then `@memcpy`) for the x86_64-linux translation with `fsym`: the
-library's rules about lengths, indices, item pointers and byte counts are stated for a `usize`
-of any width (`ZigLean/Mem/Width.lean`'s `elemOf`, `memcpyOf`, …), their 64-bit forms are
-instances. `check.sh` elaborates the same statement and proof text over the wasm32-freestanding
-and wasm32-wasi translations, and shows that with a 3-byte source the 32-bit proof fails. The
-32-bit runs are gate-time checks, not committed theorems: a full-state theorem carries ORD-06,
-which has no qualification for wasm32 (`assurance/premises.json` `memory_model`).
+`&d[4]`, `&s[4]` and `ptrLe`, then `@memcpy`) for the wasm32-freestanding, wasm32-wasi and
+x86_64-linux translations with `fsym`: the library's rules about lengths, indices, item pointers
+and byte counts are stated for a `usize` of any width (`ZigLean/Mem/Width.lean`'s `elemOf`,
+`memcpyOf`, …), their 64-bit forms are instances. `check.sh` shows that with a 3-byte source
+none of the three proofs goes through. A full-state theorem carries ORD-06; wasm32 is qualified
+for it (`assurance/premises.json` `memory_model.targets`) only for an export whose CPU lacks the
+`atomics` feature, which the target binding checks on the profile header's `features`.
+`test_memory_model.py` translates the default-CPU wasm32 exports (admitted) and
+`air/<version>/pointer_width/wasm32-atomics/` (`-mcpu=lime1+atomics`, rejected) of every
+version. `check.sh --native` backs the condition: `wasm_threads.py` finds no shared memory, no
+wasi-threads interface and no atomic instruction in the linked default-CPU modules with
+`atomics.zig`'s ops (`atomics_native.zig` for wasm32-wasi, `atomics_export.zig` for
+wasm32-freestanding), finds both in the `+atomics --shared-memory` controls, and Zig refuses
+`--shared-memory` without `atomics`.
 
 Zig 0.17.1, 0.15.2 and 0.14.1 exports of `pointer_width.zig` (`air/<version>/pointer_width/<target>/`)
 and the 0.17.1 export of `reject.zig` (`air/0.17.1/reject/wasm32-freestanding/`) are declared in
@@ -89,9 +96,10 @@ is written for 0.17.1 wasm32-freestanding and instantiated for the others (`scri
 instance`). `check.sh` compares the lines with `observed/atomics-wasm32.txt` (both wasm32
 translations; Node's WASI runs wasm32-wasi, wasm32-freestanding has no runner) and
 `observed/atomics-x86_64-linux.txt`; five lines differ between the widths. This fixture states no
-theorem: wasm32 has no memory-model qualification (premise ORD-06, `memory_model.unqualified` in
-`assurance/premises.json`), so `scripts/premises.py` fails a concurrency theorem about these
-translations. Two mutants of `mutations.py` change the lines of their cases: an eight-byte store
+theorem about these lines. A theorem about them could carry ORD-06: wasm32 is qualified
+(`memory_model.targets` in `assurance/premises.json`) for an export whose CPU lacks `atomics`,
+as the default CPU of these exports does; without that feature LLVM lowers the atomic ops to
+plain accesses of an unshared memory (`wasm_threads.py`). Two mutants of `mutations.py` change the lines of their cases: an eight-byte store
 of the four-byte wasm32 `usize` word, and a 32-bit RMW on the x86_64 word.
 
 `c_char.zig` (`c_char` under each C ABI) is exported by Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1 for
@@ -180,7 +188,8 @@ AIR2LEAN_ZIG_AIR=<patched zig 0.16.0> bash tests/roadmap/pointer-width/check.sh 
 python3 -B scripts/fixture-exports.py verify pointer-width   # exports.json, every version
 ```
 
-`--native` runs each source's layout, `usize`-boundary and name tests on the host, evaluates the
+`--native` needs `wasm-objdump` from WABT to check atomic instructions.
+It runs each source's layout, `usize`-boundary and name tests on the host, evaluates the
 comptime layout asserts for wasm32-freestanding, and runs the wasm32-wasi test binary under
 Node's WASI (`run-wasi.mjs`) and the x86_64-linux one (directly on such a host, else in Docker
 `linux/amd64`); on macOS the host tests of Zig 0.15.2 and 0.14.1 do not link with the current
