@@ -790,9 +790,9 @@ def asmBackendProbesJson (forms : List Zig.Isa.X86.Instr) : Lean.Json :=
     | .vreg k bits => Lean.Json.mkObj [("vreg", Lean.toJson k), ("bits", Lean.toJson bits)]
     | .mem k => Lean.Json.mkObj [("mem", Lean.toJson k)]
     | .imm v => Lean.Json.mkObj [("imm", Lean.toJson v)]
-  let inst : Zig.Isa.X86.Instr × Except String AsmIsaInstance → Lean.Json
-    | (form, .error e) => Lean.Json.mkObj [("form", .str (reprStr form)), ("error", .str e)]
-    | (form, .ok i) => Lean.Json.mkObj [("form", .str (reprStr form)),
+  let inst : String × Except String AsmIsaInstance → Lean.Json
+    | (form, .error e) => Lean.Json.mkObj [("form", .str form), ("error", .str e)]
+    | (form, .ok i) => Lean.Json.mkObj [("form", .str form),
         ("shape", .str i.shape.key), ("stem", .str i.shape.stem),
         ("features", Lean.toJson ((asmIsaStemFeatures i.shape.stem).getD [])),
         ("template", .str i.template), ("outputs", .arr (i.outputs.toArray.map operand)),
