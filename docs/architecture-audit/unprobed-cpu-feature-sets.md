@@ -116,7 +116,9 @@ needs SSE returns). For a = `0x1.9dc6db51c7e3ep+0`, b = `0x1.38a962921b56bp+0`:
 | `baseline` | `movsd`, `mulsd`, `movsd` | `0x3fff95c22e4bc293` (IEEE) |
 | `x86_64-sse-sse2` | `fldl`, `fmull`, `fstpl` | `0x3fff95c22e4bc292` (one ulp below) |
 
-So the admitted translation states a result the program does not compute.
+The translation stated a result the program did not compute. For profiles with an explicit
+feature list, the x86_64-linux row now requires both SSE and SSE2. The normalizer enforces
+the same requirement. Legacy schema 11 still requires an explicit profile assumption.
 
 Other x86_64 features checked against the rules:
 
@@ -200,8 +202,7 @@ recorded flags cannot establish an exact profile match.
 
 ## Required follow-up
 
-Reject x86_64 profiles lacking SSE or SSE2 to exclude the x87 result above. For complete
-qualification, include effects outside `lowering.zig`, including floats and layouts.
+For complete qualification, include effects outside `lowering.zig`, including floats and layouts.
 The two M5 configurations require separate evidence.
 
 One mechanism for every target:

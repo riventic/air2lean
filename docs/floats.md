@@ -128,6 +128,10 @@ the model otherwise decodes its value as shown above.
 
 ## Targets
 
+The x86_64-linux profile requires SSE and SSE2. Without them the x87 can round an
+intermediate result twice, changing the last bit of an IEEE product. See the
+[worked example](architecture-audit/unprobed-cpu-feature-sets.md#x86_64-f64-arithmetic-on-the-x87-a-wrong-value).
+
 The translator accepts the x86_64-linux, aarch64-macos and aarch64-linux profiles (`Air2Lean/Air/Profile.lean`); a legacy profile is x86_64. Each target's row in `Target.qualified` (`Air2Lean/Air/Dialect.lean`) names its float rules (`FloatRules`); where the targets lower a float op differently, the emitter picks the rule of the profile's target (`FCtx.aarch64Floats`, `FCtx.mulAddExpr` in `Air2Lean/Emit.lean`), in both `--float-semantics` modes, so the generated code states that target's rule. One rule also reads the profile's CPU features and Zig version: an `f16` `@mulAdd` (`Dialect.f16MulAdd`, last row). The native differential test runs at the target's baseline CPU (`-mcpu=baseline`): aarch64-macos `apple_m1`, aarch64-linux `generic`. The targets differ only here (Zig 0.16.0 `src/codegen/llvm.zig`: `backendSupportsF80`; `src/codegen/llvm/FuncGen.zig`: `intrinsicsAllowed`):
 
 | Op | x86_64-linux | aarch64-macos and aarch64-linux |

@@ -22,6 +22,7 @@ Zig compilers in parallel and `Lowering.lean` through `--lean` (default `lake en
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -208,6 +209,8 @@ def main():
     rec.add_argument('--jobs', type=int, default=4)
     rec.add_argument('--lean', default='lake env lean', help='the Lean command (split on spaces)')
     args = parser.parse_args()
+    if not os.environ.get('AIR2LEAN_GUARD_ADMISSION'):
+        parser.error('run record under scripts/build-guard.py')
     rows = record(args.zig, args.target, args.output, args.jobs, args.lean.split())
     kinds = [k for _, k in rows.values()]
     print({k: kinds.count(k) for k in sorted(set(kinds))})

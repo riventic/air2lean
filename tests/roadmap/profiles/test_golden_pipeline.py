@@ -27,6 +27,13 @@ def generated(doc, body=BODY, semantics="ieee"):
 
 
 class ReceiptTests(unittest.TestCase):
+    def test_x86_requires_sse_and_sse2(self):
+        for feature in ("sse", "sse2"):
+            doc = copy.deepcopy(CURRENT)
+            doc["profile"]["features"].remove(feature)
+            with self.assertRaisesRegex(ValueError, f"needs the CPU feature {feature}$"):
+                HELPER["profile_for_air"](doc)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="air2lean-golden-receipt-")
         self.directory = Path(self.temp.name)
