@@ -7,9 +7,11 @@ The pure-function view and the global blocks (V01, `SemView.execFunc_view`'s hyp
 `f() = g` loads the `u8` global `g` through its pointer constant. The view runs it from the
 memory `m₀` and must end there (`q.2 = m₀`):
 
-* `g` a `const` (`.constGlobal`): the load records nothing (`check view.global.const.keeps`), and
-  `execFunc_view` relates the two runs (`const_global_view`). A store through the pointer is
-  illegal behaviour (`check view.global.const.store`): the view never writes the block.
+* `g` a `const` (`.constGlobal`): the load records nothing (`check view.global.const.keeps`
+  counts the footprint), and `execFunc_view` relates the two runs and ends at `m₀`
+  (`const_global_view`). A store through the pointer is illegal behaviour
+  (`check view.global.const.store`; its control `check view.global.var.store`, the same store to
+  a `var` block, succeeds): the view never writes the block.
 * `g` a `var` (`.global`): the load records a read (`Zig.recordAccessIn`), so the view's memory is
   no longer `m₀` (`check view.global.var.records`, the counterexample that makes the kind
   condition of `GlobalsRo` necessary), and the function is outside the theorem
@@ -105,6 +107,9 @@ def checks : List Check := [
   ⟨"view.global.const.keeps", viewRun (f true) (m₀ .constGlobal) == some (.ok (u8 7, 0))⟩,
   -- A store through the pointer to the `const` global is illegal behaviour.
   ⟨"view.global.const.store", viewRun (fStore true) (m₀ .constGlobal) == some (.error .illegal)⟩,
+  -- Its control: the same store to the `var` global succeeds and records the write, so the
+  -- block's kind is what makes the store illegal.
+  ⟨"view.global.var.store", viewRun (fStore false) (m₀ .global) == some (.ok (u8 0, 1))⟩,
   -- The `var` global: the load records a read, so the view's memory is not `m₀`.
   ⟨"view.global.var.records", viewRun (f false) (m₀ .global) == some (.ok (u8 7, 1))⟩,
   -- A pointer in a `const` global's bytes to a `var` block: its load records a read.
