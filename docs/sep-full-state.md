@@ -1428,6 +1428,12 @@ rules of the device operations build on this (engine-ledger row `device-read-rul
 those of the host requests and the clock read (row `env-host-resource`). The run equations of
 `ZigLean/Mem/Device.lean` stay as run-level lemmas beside them.
 
+`ZigLean/Sep/Full/EnvHost.lean` gives the scalar Linux rules for any installed host.
+An open descriptor and `hostOwn H` suffice for `close` and zero-count `read` or `write`.
+A positive count requires ownership of the buffer. A write offers defined bytes to the
+host. A read uses ENV-01's `readBound` to store only the returned prefix, preserving
+the remaining bytes on a short read and the entire buffer on an error or EOF.
+
 **Concurrency limit (recorded, not built).** An exclusive `hostOwn` or `clockOwn` is held by one
 thread at a time. Two threads that write to two different handles without a lock, or read a clock
 each, cannot both hold it; such a program is proved today only with the fragment inside a lock's
