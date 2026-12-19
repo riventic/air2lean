@@ -905,6 +905,10 @@ itself, before any unit and in its guard. A full run builds every library in one
 `scripts/fixtures.py build`. With `--only`, the runner selects libraries whose `srcDir`
 contains a selected check or falls under its directory. It includes other libraries
 named by literal `fixtures.py build` commands, and Lake builds their imports.
+Checks under an invariant generator target also prepare `air2lean-invgen` and its proof
+libraries before the runner snapshots the shared outputs. Otherwise the first offline
+invariant check in a fresh checkout can write modules while another check reads them.
+Finish materializing generated files before starting checks in the same checkout.
 When all selected checks are standalone, the runner skips the fixture package. For example,
 `env-boundaries` uses `fixtures.py instance` to compare source substitutions and builds its own
 translations in a temporary directory. The root Lean build and translator are still prerequisites.
