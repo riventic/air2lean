@@ -2,6 +2,16 @@
  "description": "fsym engine ledger (docs/engine-ledger.md; scripts/engine-ledger.py)",
  "rows": [
   {
+   "id": "page-unrounded-remap",
+   "title": "Page allocator proofs for mappings whose logical extent ends inside a page",
+   "status": "open",
+   "requester": "OSM-01 qualification, #1193",
+   "progress": "Both 0.14.1 and 0.15.2 Linux and macOS page translations elaborate, and PageSpecMacos builds. In the Linux check trees, PageSpec.resize_spec leaves an EUpd with bauth ending at p.off + n while PageTok requires p.off + alignUp n P. PageSpec.remap_spec reaches the heartbeat limit. ListsPage depends on PageSpec. The older Linux PageAllocator passes unrounded lengths to mremap. A successful shrink from 8192 to 4095 bytes ends the logical mapping at 4095, one byte short of the page end at 4096. The current token cannot supply that byte. The OS model intentionally distinguishes logical extent from physical pages.",
+   "request": "Model the accessible tail of the last mapped page separately from the requested length. After shrinking 8192 to 4095 bytes, a resize to 4096 returns the pointer without an OS call and the last byte is inaccessible in the model. An invariant for the exact prefix alone cannot grant that byte. Preserve FAllocSpec and the trusted OS boundary. Build PageSpec and ListsPage in the older check trees before claiming those clients.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
    "id": "canonical-tick-certification",
    "title": "Match emitted ticks with canonical full-memory AIR certificates",
    "status": "closed",

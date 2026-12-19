@@ -594,9 +594,11 @@ The type of `growCapacity` selects the proposed capacity formula. Zig 0.15.2 tak
 
 `threadsync` stays 0.15.2-only (`examples/threadsync/zig-versions`): it exercises 0.15.2's `std.Thread.Mutex`, `Thread.Condition` and `Thread.WaitGroup`, which 0.16.0 already removed (0.17.1 has none of them either); the `Io` primitives that replace them are covered by `sync`. New 0.17.1 std pieces are not modelled: `Io.Semaphore.waitTimeout` (a clock, like `Io.futexWaitTimeout`), `std.heap.SafeAllocator` and `std.heap.BufferFirstAllocator` (allocator implementations behind the `Allocator` vtable). The fallible spawn and `Io.Group` policies (`checkFallibleSpawnCalls`, `Air2Lean/Check.lean`) also accept 0.17.1: `Thread.spawn` and `SpawnConfig` are unchanged, and `Io.Threaded`'s `groupAsync`/`groupConcurrent`/`groupAwait`/`groupCancel` differ only by the `mutexLock` → `mutexLockUncancelable` rename (0.16.0's `mutexLock` was already uncancelable) and `@intFromEnum` → `@backingInt`.
 
-### `posix.zig` of Zig 0.15.2 and 0.14.1 (reviewed, not qualified)
+### `posix.zig` of Zig 0.15.2 and 0.14.1
 
-The page-mapping rows (`posix.mmap`, `.munmap`, `.mremap`, OSM-01) stay unqualified for 0.15.2 and 0.14.1: the translator rejects them with "no reviewed std source for Zig {version}". The review below compares those versions' `lib/std/posix.zig` (stock tarballs; sha256 `668d5a0d8332d10777a1a59bb9a45a4b01dcb2a5fd9e4a25fed9ab9caef9d6c3` for 0.15.2 and `8927fde812b3f34f5edafc5681d169ac17e30405e316c814eae710ef6fb2ee54` for 0.14.1) with 0.16.0's. Qualifying them needs a premise change, which is the maintainer's decision (OSM-01 names Zig 0.16.0).
+The page-mapping rows (`posix.mmap`, `.munmap`, `.mremap`, OSM-01) are qualified for both
+versions. The review below compares the stock tarballs' `lib/std/posix.zig` sources with
+0.16.0's. The four SHA-256 hashes are recorded in `Air2Lean/StdModels.lean` (`posixZig`).
 
 - `mremap`: the body, the signature and `MRemapError` are byte-identical in 0.14.1, 0.15.2 and 0.16.0.
 - `mmap`: 0.14.1 = 0.15.2. Against 0.16.0, only the parameter types differ:
@@ -606,11 +608,11 @@ The page-mapping rows (`posix.mmap`, `.munmap`, `.mremap`, OSM-01) stay unqualif
 - `munmap`: 0.14.1 = 0.15.2. Against 0.16.0, only the `else` arm differs: 0.14.1 and 0.15.2 have `else => unreachable`, while 0.16.0 panics when `std.options.unexpected_error_tracing` is set, which by default is Debug only. Under `ReleaseSafe` both are `unreachable`. OSM-01 already makes such a `munmap` `.illegal`.
 - The callers differ. `heap.PageAllocator` is translated from its AIR, not trusted, so these differences are proof inputs, not premise text:
   - 0.14.1's and 0.15.2's `realloc` call `posix.mremap(memory.ptr, memory.len, new_len, …)`, with the unrounded old and new lengths. 0.16.0 passes the page-aligned lengths. `Zig.Os.mremap` already takes an unrounded old length (it compares the lengths rounded up to pages) and an unrounded new length.
-  - 0.15.2's `map` has no `addr_hint` (0.16.0 hints the next mapping). The model allows any hint, `null` included.
+  - 0.14.1 and 0.15.2 read and update `std.heap.next_mmap_addr_hint`. From 0.16.0,
+    `PageAllocator` has its own `addr_hint`. The model allows any hint, including `null`.
 
-What qualification would take, beyond this review:
-
-1. The premise: OSM-01's statement says "(Zig 0.16.0, x86_64-linux or aarch64-macos)". It would have to name 0.14.1 and 0.15.2, with 0.15.2's integer `prot` read as the same 32 bits.
-2. `checkOsCall` (`Air2Lean/Check.lean`) accepts `prot` only as a 32-bit std packed struct. It would also have to accept a `u32` `prot` for exactly the dialects before 0.16.0. That is a version delta, and it fails closed for every other shape.
-3. The two hashes would be added to `posixZig` (`Air2Lean/StdModels.lean`).
-4. A golden rejection test would become an acceptance test, and the page proofs would run over the 0.15.2 and 0.14.1 translations.
+OSM-01 covers these signatures. `checkOsCall` requires exactly `u32` before 0.16.0 and a
+32-bit packed std flag type thereafter. The emitter selects the same representation using
+`ZigVersion.mmapProtIsU32`. The allocator CLI tests exercise both sides of the change.
+Qualification of these three calls is separate from checking the full translated page
+allocator proofs over each version.

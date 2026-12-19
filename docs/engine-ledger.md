@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 239 rows, 75 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 240 rows, 76 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -24,6 +24,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 
 | Row | Title | Requester | Workaround sites | Deletion plan |
 |---|---|---|---|---|
+| [page-unrounded-remap](#row-page-unrounded-remap) | Page allocator proofs for mappings whose logical extent ends inside a page | OSM-01 qualification, #1193 | - | - |
 | [protocol-tick-transport](#row-protocol-tick-transport) | Transport protocol observations and caller resources across composite ticks | Task09 L8b-2; Task07 challenges; PR393 comments 6271005146 and 6278792907 | - | - |
 | [kernel-proj-ctor](#row-kernel-proj-ctor) | Projections of values that reduce to constructors are left to the kernel as definitional steps | L8e (Proofs.Sync.Cond loop56_body: kernel deep recursion, coordinator decision 2026-11-04: fix at the root, candidate (b)) | `ZigLean/Sep/Full/Auto.lean` | Transitional definitional projection steps in ZigLean/Sep/Full/Auto.lean: `retypeResult` (`projsEq`'s rest from simp's result to `reduceProjs`'s, arithGoals' `whnfR` after an unfolding), the `rflResult` step of a dependent field, and the reductions of request (1) that unification carries. Delete them when one proof-producing traversal replaces simp in `projsEq` (a congruence step at every argument, implicit and instance ones and binder domains included, a dependent field by `Eq.rec`), the matching sites of (1) rewrite the matched term by `reduceProjsEq` before unifying, and `projCtorStep?` is a simproc of the `fsym_arith`/`fsym_norm` sets for (4); then the `reduceProjsEq: simp's … is not …` trace goes, and `retypeResult` stays only for the `etaAll` step of `reduceProjsEq (eta := true)` (wpNorm, wpGoal), which is an eta reduction, not a projection step, and stays definitional; the row closes with sep-auto ProjCtorKernel as its regression. |
 | [lake-needs-race](#row-lake-needs-race) | Lake 4.34 creates the jobs of concurrent `needs` facet keys twice and can deadlock | lake-hang lane (arc hangs of the assurance extraction and kernel-replay builds, 2026-11-04) | `scripts/assumptions.py`, `tests/roadmap/fixtures-lake/test_needs_race.py` | When a toolchain update fixes the race, the control assertion of tests/roadmap/fixtures-lake/test_needs_race.py fails. Then delete assumptions.needs_first (its callers build only the generated modules again), delete the test, and close this row. |
@@ -286,6 +287,15 @@ Planning units of the engine lane (one PR each, regressions from every requester
 - **M10** (coordinator 2026-10-12, CLAUDE.md #216 "build generic, prove individual items") ONE fsym dispatch rule set for calls through any vtable/interface value under a registered contract (Allocator, Io, Random, Writer, user vtables, callbacks). Coordinate with the interface-contract lane (docs/interfaces.md, handoff codex__alloc-param.md — neither existed yet at 2026-10-12 evening). Today: CAllocSpec.dispatch + indirectWalk (Auto.lean) are allocator-shaped; M10 generalizes them to a contract registry. Providers (Active/Live) are stated generically over tags/blocks (no allocator-specific provider kinds).
 
 ## Rows
+
+<a id="row-page-unrounded-remap"></a>
+### #page-unrounded-remap Page allocator proofs for mappings whose logical extent ends inside a page
+
+Status: **open**. Requester: OSM-01 qualification, #1193.
+
+Progress: Both 0.14.1 and 0.15.2 Linux and macOS page translations elaborate, and PageSpecMacos builds. In the Linux check trees, PageSpec.resize_spec leaves an EUpd with bauth ending at p.off + n while PageTok requires p.off + alignUp n P. PageSpec.remap_spec reaches the heartbeat limit. ListsPage depends on PageSpec. The older Linux PageAllocator passes unrounded lengths to mremap. A successful shrink from 8192 to 4095 bytes ends the logical mapping at 4095, one byte short of the page end at 4096. The current token cannot supply that byte. The OS model intentionally distinguishes logical extent from physical pages.
+
+Request: Model the accessible tail of the last mapped page separately from the requested length. After shrinking 8192 to 4095 bytes, a resize to 4096 returns the pointer without an OS call and the last byte is inaccessible in the model. An invariant for the exact prefix alone cannot grant that byte. Preserve FAllocSpec and the trusted OS boundary. Build PageSpec and ListsPage in the older check trees before claiming those clients.
 
 <a id="row-canonical-tick-certification"></a>
 ### #canonical-tick-certification Match emitted ticks with canonical full-memory AIR certificates

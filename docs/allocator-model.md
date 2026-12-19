@@ -14,9 +14,9 @@
 
 The `translated` mode is the base of the allocator proofs that derive every allocator,
 user-written ones included, from the operating system's page mapping instead of from a
-hand-written model per allocator. It requires Zig 0.16.0 or 0.17.1 for the OS boundary (the
-versions whose `posix.zig` is reviewed; any other version is rejected with "posix.mmap qualified
-Zig 0.16.0, 0.17.1; no reviewed std source for Zig …").
+hand-written model per allocator. The [OS boundary](os-mmap.md) is qualified for Zig 0.14.1,
+0.15.2, 0.16.0 and 0.17.1. Each version requires a reviewed `posix.zig` source and its
+corresponding call signature.
 
 ## The trusted OS boundary
 
