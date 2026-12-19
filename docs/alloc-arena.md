@@ -431,7 +431,7 @@ Not proved yet, in order:
   nodes, so the sizes sum to at most `2 ^ 63` (`chain_sizes_le`, from the library's
   `Holds.owned_length_le`: owned bytes have different addresses below `2 ^ 63`, from
   `Mem.LiveDisjoint` and `Mem.LiveBounded`; no premise), and with a header to at most `2 ^ 63`
-  per list (`chain_capOf_le`, `count_free`). `loop66` handles each list (`CTriple.loop`, `Inv66`:
+  per list (`chain_capOf_le`, `count_spec`). `loop66` handles each list (`CTriple.loop`, `Inv66`:
   a list before its turn is `FreeList`, after it `KeptAt`): `loop78` gives every node but the
   last back to the child (`loop78_ct`), and the last is kept: given back if the list's share of
   the limit is just a header, kept as it is if it has that size, shrunk or grown in place by the
