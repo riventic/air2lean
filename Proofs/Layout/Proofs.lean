@@ -1,6 +1,6 @@
 import Proofs.Layout.Gen
 import ZigLean.Mem.Lemmas
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Full.AutoAll
 import ZigLean.Simp
 import ZigLean.Witness
 
@@ -51,12 +51,9 @@ theorem boolVec4_bytes (a b c d : Bool) :
 
 /-- `setMode` replaces bits 2 and 3 of `b` with `m` and keeps the other bits. -/
 theorem setMode_spec (b : BitVec 8) (m : BitVec 2) :
-    setMode b m = pure ((b &&& 0xF3#8) ||| (m.setWidth 8 <<< 2)) := by
-  have h : ∀ (b : BitVec 8) (m : BitVec 2),
-      Packed.toBits ({ (Packed.ofBits b : Flags) with mode := m } : Flags) =
-        (b &&& 0xF3#8) ||| (m.setWidth 8 <<< 2) := by decide
-  rw [← h]
-  rfl
+    setMode b m = pure ((b &&& 0xF3#8) ||| (m.setWidth 8 <<< 2)) :=
+  (by decide : ∀ (b : BitVec 8) (m : BitVec 2), Packed.toBits ({ (Packed.ofBits b : Flags) with
+    mode := m } : Flags) = (b &&& 0xF3#8) ||| (m.setWidth 8 <<< 2)) b m ▸ rfl
 
 /-- An indirect call through `ops`: `double`, `square`, `succ`. -/
 theorem applyOp_spec (m : Mem) (x : BitVec 32) :
@@ -78,6 +75,34 @@ theorem applyTwice_illegal (m : Mem) (x : BitVec 32) :
 theorem twice_spec (m : Mem) (x : BitVec 32) :
     (twice true x).run m = pure (x * x * (x * x), m) ∧
       (twice false x).run m = pure (x * 2 * 2, m) := ⟨rfl, rfl⟩
+
+section Triples
+
+open Zig.Full FAssn
+
+/-- `headerLen` of fewer than 8 bytes owns nothing and returns no header (`fsym`). -/
+theorem headerLen_short_spec (s : Slice) (h : s.len.toNat < 8) :
+    FTotalTriple emp (headerLen s) (fun r => ⟪r = none⟫) := by
+  fsym
+
+/-- `headerLen` of at least 8 bytes that start with the `Header` `h` (read through a byte-aligned
+pointer): its length if its magic number is right (`fsym`). -/
+theorem headerLen_hdr_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat) :
+    FTotalTriple (up (pts s.ptr 1 h)) (headerLen s)
+      (fun r => ⟪r = if h.magic = 0x4C524941#32 then some h.len else none⟫ ⋆ up (pts s.ptr 1 h)) := by
+  fsym
+
+nonvacuity_witness headerLen_short_spec := ⟨⟨⟨none, 0⟩, 0⟩, by decide, Witness.FAdmit.of_emp⟩
+
+theorem headerLen_hdr_pre : Witness.FAdmit (up (pts Witness.p0 1 (default : Header))) :=
+  Witness.FAdmit.up
+    (Witness.mem1_pts (kind := .heap) (bs := Enc.encode (default : Header)) (by decide +kernel)
+      (by with_unfolding_all rfl) (by decide) (by decide))
+    (Witness.mem1_fseq _ _ (by decide +kernel))
+
+nonvacuity_witness headerLen_hdr_spec := ⟨⟨Witness.p0, 8⟩, default, by decide, headerLen_hdr_pre⟩
+
+end Triples
 
 /-- Fewer than 8 bytes: no header, and no memory access. -/
 theorem headerLen_short (m : Mem) (s : Slice) (h : s.len.toNat < 8) :
