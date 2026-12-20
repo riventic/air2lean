@@ -627,12 +627,16 @@ For Threadsync, `python3 scripts/gen-integrity.py write-instances` derives the m
 proof blocks in the case modules. Edit the public block or its named source, then
 regenerate. A public module with multiple implementations marks each with
 `-- BEGIN case instances source NAME`. A case selects one with
-`-- BEGIN case instances from NAME`. Preflight checks for drift, duplicate names,
-unknown selections and unused public sources. For wake, deadline initialization
-and ResetEvent, each enrolled Threadsync golden profile must occur exactly once
-and open its matching translation. Lean checks the selected equations
-against that case's own translation. The Linux and Darwin wake implementations in
-`Futex.lean` both supply `Futex.wakeCode` to the same ResetEvent proof.
+`-- BEGIN case instances from NAME`. A code shape that no public translation has
+(the macOS wake and mutex, the 0.14.1 condition, the per-target mutex acquires) is a
+case-owned `source NAME` in the case module itself, over its own translation.
+Preflight checks for drift, duplicate names, unknown selections and unused public
+sources. For wake, deadline initialization, ResetEvent, the mutex, the condition and
+the mutex clients (`MutexCounter`, `HO`, `WG`), each enrolled Threadsync golden
+profile must occur exactly once and open its matching translation. Lean checks the
+selected equations against that case's own translation. The Linux wake (`Futex.lean`)
+and the macOS wake (`FutexCases.lean`) both supply `Futex.wakeCode` to the same
+ResetEvent proof.
 
 `.github/workflows/generated.yml` structurally wakes its publication step only after an
 original CI `push` to `main` completes in this repository. The macOS rows are not part of that

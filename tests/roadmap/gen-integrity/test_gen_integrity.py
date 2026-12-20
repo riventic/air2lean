@@ -782,7 +782,7 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.list_case_instances(write=True)
                 self.assertEqual(dst.read_text(), bad)
 
-    def test_mutex_clients_require_every_linux_namespace(self):
+    def test_mutex_clients_require_every_namespace(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Mutex": {}}), \
                 mock.patch.object(gi, "CASE_SOURCES", {"Mutex": {"lock", "counter"}}), \
@@ -799,10 +799,10 @@ class CaseInstanceTests(unittest.TestCase):
                         f"def code := 1\n-- END case instances\nend {ns}{suffix}\n"
                         for suffix, name in (("", "lock"), (".MutexCounter", "counter"))]
 
-            blocks = cases("linux", "source") + cases("linux-aarch64", "from")
+            blocks = cases("linux", "source") + cases("linux-aarch64", "from") + cases("darwin", "from")
             dst.write_text("".join(blocks))
             self.assertEqual(gi.case_instances(), [])
-            for missing in (2, 3):
+            for missing in (2, 3, 4, 5):
                 dst.write_text("".join(blocks[:missing] + blocks[missing+1:]))
                 with self.assertRaisesRegex(ValueError, "missing cases"):
                     gi.case_instances(write=True)
@@ -824,7 +824,12 @@ class CaseInstanceTests(unittest.TestCase):
             self.assertEqual(gi.case_instances(write=True), [])
             self.assertEqual(dst.read_text(), old + current.replace("stale", "def Futex.wake := 1") +
                              block("C", "from older", "def wake := 2"))
-            for bad in (old + current, old.replace("source older", "source current") + current):
+            # A case-owned source is itself an instance (the only macOS profile has no `from`).
+            dst.write_text(old + current)
+            self.assertEqual(gi.case_instances(write=True), [])
+            # A public source still needs a case; a repeated or unknown source fails.
+            for bad in (old, old.replace("source older", "source current") + current,
+                        current + block("C", "from older", "stale")):
                 dst.write_text(bad)
                 with self.assertRaises(ValueError):
                     gi.case_instances(write=True)
