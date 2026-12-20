@@ -229,4 +229,13 @@ unions). -/
     (hK : K ≠ .constGlobal) : EUpd (up (bytesAt p A S K bs)) (up (Zig.pts p a v)) :=
   EUpd.of_imp fun _ h => FTotalTriple.up_pts_iff_bytesAt.mpr ⟨A, S, K, _, ⟨ha, hd.size, hd.dec, hK⟩, h⟩
 
+/-- **A region of a value's bytes is its `pts`** (`@[fsym_view]`): `pts_fold_decodes` for the
+written region that the stores into a union's own region leave (`regionStoreEnc0`,
+`regionStoreAddEnc`); the region carries the alignment and the kind. -/
+@[fsym_view] theorem pts_fold_decodes_region {T : Type} [Enc T] {p : Ptr} {A S a : Nat}
+    {K : BlockKind} {bs : Array Byte} {v : T} (hd : Decodes T bs v) :
+    EUpd (up (regionIn p A S K a bs)) (up (Zig.pts p a v)) :=
+  EUpd.of_imp fun _ h => FTotalTriple.up_pts_iff_bytesAt.mpr
+    ⟨A, S, K, _, ⟨h.1.1, hd.size, hd.dec, h.1.2.1⟩, ⟨h.1.2.2, h.2⟩⟩
+
 end Zig.Full
