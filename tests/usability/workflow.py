@@ -70,6 +70,11 @@ else:
 '''
 
 
+# Only bounds a hung pipeline. The waits below are events (the build-ready marker, process exit),
+# so a slow machine only makes them longer; the bound must be far above any loaded-host runtime.
+HANG_BOUND = 300
+
+
 class Workflow(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='air2lean mock space ')
@@ -254,7 +259,7 @@ class Workflow(unittest.TestCase):
                                    env=dict(self.env, MOCK_MODE='hold-build', MOCK_BUILD_GATE=str(gate)),
                                    text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         try:
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + HANG_BOUND
             while not gate.with_suffix('.ready').exists():
                 if running.poll() is not None or time.monotonic() > deadline:
                     self.fail('mock first pipeline did not enter build')
@@ -263,7 +268,7 @@ class Workflow(unittest.TestCase):
             self.assertIn('another translation owns', result)
             self.assertTrue((self.repo / '.lake/air2lean-translate.lock').is_dir())
             gate.touch()
-            output, _ = running.communicate(timeout=5)
+            output, _ = running.communicate(timeout=HANG_BOUND)
             self.assertEqual(running.returncode, 0, output)
             self.assertFalse((self.repo / '.lake/air2lean-translate.lock').exists())
         finally:
