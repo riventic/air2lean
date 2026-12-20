@@ -2445,7 +2445,8 @@
       "zig_versions": [
         "0.14.1",
         "0.15.2",
-        "0.16.0"
+        "0.16.0",
+        "0.17.1"
       ],
       "targets": [
         "aarch64-linux",
@@ -2490,8 +2491,7 @@
     "Proofs.Floatops.Ops::Floatops.softF80Chk_truncRt017": {
       "semantics": "compiler-rt",
       "zig_versions": [
-        "0.14.1",
-        "0.15.2"
+        "0.17.1"
       ],
       "targets": [
         "aarch64-linux",

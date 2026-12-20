@@ -1297,8 +1297,8 @@ def run_attest(translator, cases, paths):
 
 
 # `<Family>/<Module>`: Proofs/<Family>/<Module>Cases.lean holds one instance per case, derived
-# from the checked blocks of Proofs/<Family>/<Module>.lean (the map renames their declarations;
-# None: no public source). A different code shape can come from a named case verbatim. Lean
+# from the checked blocks of Proofs/<Family>/<Module>.lean (the map renames their declarations).
+# A different code shape can come from a named case verbatim. Lean
 # checks each copy against its Gen.
 INSTANCE_NAMES = {
     "Threadsync/Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
@@ -1339,8 +1339,9 @@ def instance_block(text, path):
 def family_cases(family):
     """{case contract namespace: (namespace of the case's translation, host)} of every enrolled
     golden case of `family` (a namespace: `Threadsync`)."""
+    example = family[0].lower() + family[1:]  # the inverse of case_api's namespace
     cases = {case_api(ex, version, host, "CaseContracts")[1]: (case_api(ex, version, host)[1], host)
-             for ex, version, host, _ in golden_profiles(families=enrolled_families() & {family.lower()})}
+             for ex, version, host, _ in golden_profiles(families=enrolled_families() & {example})}
     if not cases:
         raise ValueError(f"no enrolled {family} golden cases")
     return cases
@@ -1355,19 +1356,17 @@ def case_instances(write=False):
         src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
         current = dst.read_text()
         sources = {}
-        if names is not None:
-            public = src.read_text()
-            # A public module can have distinct checked implementations per backend.
-            blocks = re.split(r"(?=^-- BEGIN case instances)", public, flags=re.M)
-            if len(blocks) == 1 or any(marker in blocks[0] for marker in
-                                       ("-- BEGIN case instances", "-- END case instances")):
-                raise ValueError(f"{src}: missing or malformed public instance")
-            for block in blocks[1:]:
-                lo, hi, role, key = instance_block(block, src)
-                if role == "from" or key in sources or (len(blocks) > 2 and not key):
-                    raise ValueError(f"{src}: expected distinct public instance sources")
-                # Match complete identifiers, including primes and Lean predicate suffixes.
-                sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
+        # A public module can have distinct checked implementations per backend.
+        blocks = re.split(r"(?=^-- BEGIN case instances)", src.read_text(), flags=re.M)
+        if len(blocks) == 1 or any(marker in blocks[0] for marker in
+                                   ("-- BEGIN case instances", "-- END case instances")):
+            raise ValueError(f"{src}: missing or malformed public instance")
+        for block in blocks[1:]:
+            lo, hi, role, key = instance_block(block, src)
+            if role == "from" or key in sources or (len(blocks) > 2 and not key):
+                raise ValueError(f"{src}: expected distinct public instance sources")
+            # Match complete identifiers, including primes and Lean predicate suffixes.
+            sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
         parts = re.split(rf"(?=^namespace {family}\.CaseContracts\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
@@ -1416,7 +1415,7 @@ def case_instances(write=False):
             raise ValueError(f"{dst}: missing cases {sorted(missing)}")
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
-        if names is not None and sources.keys() - used:
+        if sources.keys() - used:
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(result)
         if current != expected:

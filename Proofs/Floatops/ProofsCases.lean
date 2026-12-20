@@ -25,7 +25,7 @@ def fmaProfile : FmaRt := .legacy
 /-- `op80` on aarch64 (soft float, `docs/floats.md` §Targets): every selector is
 `opSpec80A64` of the version profile. -/
 theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 := by
-  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c _ => ?_⟩
+  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c => ?_⟩
   match n, hn with
   | 14, _ | 15, _ => rfl
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ |
@@ -74,7 +74,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -95,7 +95,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -116,7 +116,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -150,7 +150,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -310,7 +310,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -331,7 +331,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -352,7 +352,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -386,7 +386,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -502,7 +502,7 @@ def fmaProfile : FmaRt := .legacy
 /-- `op80` on aarch64 (soft float, `docs/floats.md` §Targets): every selector is
 `opSpec80A64` of the version profile. -/
 theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 := by
-  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c _ => ?_⟩
+  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c => ?_⟩
   match n, hn with
   | 14, _ | 15, _ => rfl
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ |
@@ -551,7 +551,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -572,7 +572,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -593,7 +593,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -627,7 +627,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -743,7 +743,7 @@ def fmaProfile : FmaRt := .legacy
 /-- `op80` on aarch64 (soft float, `docs/floats.md` §Targets): every selector is
 `opSpec80A64` of the version profile. -/
 theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 := by
-  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c _ => ?_⟩
+  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c => ?_⟩
   match n, hn with
   | 14, _ | 15, _ => rfl
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ |
@@ -792,7 +792,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -813,7 +813,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -834,7 +834,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -868,7 +868,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1028,7 +1028,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1049,7 +1049,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1070,7 +1070,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1104,7 +1104,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1220,7 +1220,7 @@ def fmaProfile : FmaRt := .legacy
 /-- `op80` on aarch64 (soft float, `docs/floats.md` §Targets): every selector is
 `opSpec80A64` of the version profile. -/
 theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 := by
-  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c _ => ?_⟩
+  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c => ?_⟩
   match n, hn with
   | 14, _ | 15, _ => rfl
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ |
@@ -1269,7 +1269,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1290,7 +1290,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1311,7 +1311,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1345,7 +1345,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1461,7 +1461,7 @@ def fmaProfile : FmaRt := .legacy
 /-- `op80` on aarch64 (soft float, `docs/floats.md` §Targets): every selector is
 `opSpec80A64` of the version profile. -/
 theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 := by
-  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c _ => ?_⟩
+  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c => ?_⟩
   match n, hn with
   | 14, _ | 15, _ => rfl
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ |
@@ -1510,7 +1510,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1531,7 +1531,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1552,7 +1552,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1586,7 +1586,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1746,7 +1746,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1767,7 +1767,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1788,7 +1788,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1822,7 +1822,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -1938,7 +1938,7 @@ def fmaProfile : FmaRt := .legacy
 /-- `op80` on aarch64 (soft float, `docs/floats.md` §Targets): every selector is
 `opSpec80A64` of the version profile. -/
 theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 := by
-  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c _ => ?_⟩
+  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c => ?_⟩
   match n, hn with
   | 14, _ | 15, _ => rfl
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ |
@@ -1987,7 +1987,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2008,7 +2008,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2029,7 +2029,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2063,7 +2063,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2179,7 +2179,7 @@ def fmaProfile : FmaRt := .v017
 /-- `op80` on aarch64 (soft float, `docs/floats.md` §Targets): every selector is
 `opSpec80A64` of the version profile. -/
 theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 := by
-  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c _ => ?_⟩
+  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c => ?_⟩
   match n, hn with
   | 14, _ | 15, _ => rfl
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ |
@@ -2228,7 +2228,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2249,7 +2249,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2270,7 +2270,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2304,7 +2304,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2464,7 +2464,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2485,7 +2485,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2506,7 +2506,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2540,7 +2540,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2656,7 +2656,7 @@ def fmaProfile : FmaRt := .v017
 /-- `op80` on aarch64 (soft float, `docs/floats.md` §Targets): every selector is
 `opSpec80A64` of the version profile. -/
 theorem op80_sels : Sels80 floatopsTarget libmImpl op128Profile fmaProfile op80 := by
-  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c _ => ?_⟩
+  refine ⟨fun ht => absurd ht (by decide), fun _ n hn a b c => ?_⟩
   match n, hn with
   | 14, _ | 15, _ => rfl
   | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ |
@@ -2705,7 +2705,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels16 n hn a b c _ := by
+  sels16 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2726,7 +2726,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels32 n hn a b c _ := by
+  sels32 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2747,7 +2747,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels64 n hn a b c _ := by
+  sels64 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>
@@ -2781,7 +2781,7 @@ theorem floatopsCode :
       sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
       sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
-  sels128 n hn a b c _ := by
+  sels128 n hn a b c := by
     match n, hn with
     | 0, _ | 1, _ | 2, _ | 3, _ | 5, _ | 6, _ | 9, _ | 14, _ | 15, _ | 18, _ | 19, _ | 20, _ | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ => rfl
     | 4, _ | 7, _ | 8, _ | 10, _ | 11, _ | 12, _ | 13, _ | 16, _ | 17, _ =>

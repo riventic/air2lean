@@ -100,8 +100,8 @@ each of the six cases with their own translation. Variants is not enrolled (engi
 
 Floatops is enrolled with twelve cases: 0.14.1, 0.15.2, 0.16.0 and 0.17.1 on macOS, x86_64-linux
 (complete baseline-CPU exports in `tests/golden/<version>/floatops/air-linux`) and aarch64-linux.
-Every case translation differs from the public one in `op16` … `op128` (0.14.1 and 0.15.2 also
-in `divExact64`). `Proofs/Floatops/Ops.lean` states the theorems once over the code of these
+The other eleven case translations differ from the public one (0.16.0, x86_64-linux) in `op16` …
+`op128` (0.14.1 and 0.15.2 also in `divExact64`). `Proofs/Floatops/Ops.lean` states the theorems once over the code of these
 functions and the target and profile (`Floatops.Code`); `Proofs/Floatops/Proofs.lean` proves
 `Code` for the public translation and `Proofs/Floatops/ProofsCases.lean` for each case, with its
 own target, `f128` profile and `@mulAdd` profile.

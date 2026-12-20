@@ -312,27 +312,28 @@ def Others {fmt : Zig.FloatFmt}
     Prop :=
   ∀ sel : BitVec 8, 26 ≤ sel.toNat → ∀ a b c, op sel a b c = pure a
 
-/-- Each of the 26 selectors computes `spec`, for an `a` with `P a`. -/
-def Sels {fmt : Zig.FloatFmt} (P : Zig.Float fmt → Prop)
+/-- Each of the 26 selectors computes `spec`. -/
+def Sels {fmt : Zig.FloatFmt}
     (spec op : BitVec 8 → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.Result (Zig.Float fmt)) :
     Prop :=
-  ∀ n, n < 26 → ∀ a b c, P a → op (BitVec.ofNat 8 n) a b c = spec (BitVec.ofNat 8 n) a b c
+  ∀ n, n < 26 → ∀ a b c, op (BitVec.ofNat 8 n) a b c = spec (BitVec.ofNat 8 n) a b c
 
-theorem eq_of_sels {fmt : Zig.FloatFmt} {P : Zig.Float fmt → Prop}
+theorem eq_of_sels {fmt : Zig.FloatFmt}
     {spec op : BitVec 8 → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.Result (Zig.Float fmt)}
-    (hspec : Others spec) (ho : Others op) (hs : Sels P spec op) (sel : BitVec 8)
-    (a b c : Zig.Float fmt) (ha : P a) : op sel a b c = spec sel a b c := by
+    (hspec : Others spec) (ho : Others op) (hs : Sels spec op) (sel : BitVec 8)
+    (a b c : Zig.Float fmt) : op sel a b c = spec sel a b c := by
   by_cases h : 26 ≤ sel.toNat
   · rw [ho sel h, hspec sel h]
   · obtain ⟨n, hn, rfl⟩ := sel_lt h
-    exact hs n hn a b c ha
+    exact hs n hn a b c
 
-/-- `op80`'s selectors on the translation's target: the x87 (`opSpec`, a canonical numerator)
-on x86_64, soft float (`opSpec80A64`) on aarch64. -/
+/-- `op80`'s selectors on the translation's target: the x87 (`opSpec`, for a numerator that is
+not pseudo-denormal) on x86_64, soft float (`opSpec80A64`) on aarch64. -/
 def Sels80 (t : FloatTarget) (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt)
     (op80 : BitVec 8 → Zig.F80 → Zig.F80 → Zig.F80 → Zig.Result Zig.F80) : Prop :=
-  (t = .x86_64 → Sels (fun a => a.isPseudoDenormalF80 = false) (opSpec .x86_64 L fr) op80) ∧
-  (t ≠ .x86_64 → Sels (fun _ => True) (opSpec80A64 L rt fr) op80)
+  (t = .x86_64 → ∀ n, n < 26 → ∀ a b c, a.isPseudoDenormalF80 = false →
+    op80 (BitVec.ofNat 8 n) a b c = opSpec .x86_64 L fr (BitVec.ofNat 8 n) a b c) ∧
+  (t ≠ .x86_64 → Sels (opSpec80A64 L rt fr) op80)
 
 /-- The code of the bench in one translation, on target `t` with libm `L` and the compiler-rt
 helpers `rt`, `fr` of its Zig version: the equations of its seven functions. -/
@@ -345,15 +346,15 @@ structure Code (t : FloatTarget) (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt)
     (cmp64 : Zig.F64 → Zig.F64 → Zig.Result (BitVec 8))
     (divExact64 : Zig.F64 → Zig.F64 → Zig.Result Zig.F64) : Prop where
   others16 : Others op16
-  sels16 : Sels (fun _ => True) (opSpec t L fr) op16
+  sels16 : Sels (opSpec t L fr) op16
   others32 : Others op32
-  sels32 : Sels (fun _ => True) (opSpec t L fr) op32
+  sels32 : Sels (opSpec t L fr) op32
   others64 : Others op64
-  sels64 : Sels (fun _ => True) (opSpec t L fr) op64
+  sels64 : Sels (opSpec t L fr) op64
   others80 : Others op80
   sels80 : Sels80 t L rt fr op80
   others128 : Others op128
-  sels128 : Sels (fun _ => True) (opSpec128 t L rt fr) op128
+  sels128 : Sels (opSpec128 t L rt fr) op128
   cmp64_eq : ∀ a b, cmp64 a b = pure (cmpMask a b)
   divExact64_eq : ∀ a b, divExact64 a b = divExactSpec a b
 
@@ -371,31 +372,34 @@ variable {t : FloatTarget} {L : Zig.LibmImpl} {rt : F128Rt} {fr : FmaRt}
 include hc
 
 theorem op16_spec (sel : BitVec 8) (a b c : Zig.F16) : op16 sel a b c = opSpec t L fr sel a b c :=
-  eq_of_sels (fun _ h => opSpec_other t L fr h) hc.others16 hc.sels16 sel a b c trivial
+  eq_of_sels (fun _ h => opSpec_other t L fr h) hc.others16 hc.sels16 sel a b c
 
 theorem op32_spec (sel : BitVec 8) (a b c : Zig.F32) : op32 sel a b c = opSpec t L fr sel a b c :=
-  eq_of_sels (fun _ h => opSpec_other t L fr h) hc.others32 hc.sels32 sel a b c trivial
+  eq_of_sels (fun _ h => opSpec_other t L fr h) hc.others32 hc.sels32 sel a b c
 
 theorem op64_spec (sel : BitVec 8) (a b c : Zig.F64) : op64 sel a b c = opSpec t L fr sel a b c :=
-  eq_of_sels (fun _ h => opSpec_other t L fr h) hc.others64 hc.sels64 sel a b c trivial
+  eq_of_sels (fun _ h => opSpec_other t L fr h) hc.others64 hc.sels64 sel a b c
 
 /-- x86_64 `f80` (the x87): every selector is `opSpec`. Legacy f80 floor/ceil extend to f128,
 which misreads a pseudo-denormal's value; with that noncanonical encoding excluded, every
 selector has the same spec across versions. -/
 theorem op80_spec (ht : t = .x86_64) (sel : BitVec 8) (a b c : Zig.F80)
-    (ha : a.isPseudoDenormalF80 = false) : op80 sel a b c = opSpec .x86_64 L fr sel a b c :=
-  eq_of_sels (fun _ h => opSpec_other .x86_64 L fr h) hc.others80 (hc.sels80.1 ht) sel a b c ha
+    (ha : a.isPseudoDenormalF80 = false) : op80 sel a b c = opSpec .x86_64 L fr sel a b c := by
+  by_cases h : 26 ≤ sel.toNat
+  · rw [hc.others80 sel h, opSpec_other .x86_64 L fr h]
+  · obtain ⟨n, hn, rfl⟩ := sel_lt h
+    exact hc.sels80.1 ht n hn a b c ha
 
 /-- aarch64 `f80` (macOS and Linux: `f80` takes no `fullfp16` instruction): every selector is
 `opSpec80A64` of the translation's version profile. -/
 theorem op80_spec_aarch64 (ht : t ≠ .x86_64) (sel : BitVec 8) (a b c : Zig.F80) :
     op80 sel a b c = opSpec80A64 L rt fr sel a b c :=
-  eq_of_sels (fun _ h => opSpec80A64_other L rt fr h) hc.others80 (hc.sels80.2 ht) sel a b c trivial
+  eq_of_sels (fun _ h => opSpec80A64_other L rt fr h) hc.others80 (hc.sels80.2 ht) sel a b c
 
 /-- `f128`, every selector: `op128` is `opSpec128` of the translation's target and profile. -/
 theorem op128_spec_full (sel : BitVec 8) (a b c : Zig.F128) :
     op128 sel a b c = opSpec128 t L rt fr sel a b c :=
-  eq_of_sels (fun _ h => opSpec128_other t L rt fr h) hc.others128 hc.sels128 sel a b c trivial
+  eq_of_sels (fun _ h => opSpec128_other t L rt fr h) hc.others128 hc.sels128 sel a b c
 
 /-- `f128`: every `sel` outside the division family and `@sqrt` (`sel` 3, 5, 6, 9) is `opSpec`
 of the translation's target. -/
