@@ -158,10 +158,8 @@ theorem fees_succ {I : FAllocInv} {φ : Frac} {n : Nat} : fees I φ (n + 1) = (I
   rfl
 
 theorem fees_add {I : FAllocInv} {φ : Frac} (m n : Nat) :
-    fees I φ (m + n) = (fees I φ m ⋆ fees I φ n) := by
-  induction m with
-  | zero => rw [Nat.zero_add]; exact (Zig.Full.emp_sep_eq _).symm
-  | succ m ih => rw [Nat.succ_add, fees_succ, ih, fees_succ]; ac_rfl
+    fees I φ (m + n) = (fees I φ m ⋆ fees I φ n) :=
+  (sepN_add m).trans (sep_comm_eq _ _)
 
 section Views
 
