@@ -149,6 +149,7 @@ theorem step_solo (env : Env) (d : Tgt → ConcM Tgt Unit) :
       | join _ => simp [SyncOp.Solo] at hsolo
       | wait _ _ => simp [SyncOp.Solo] at hsolo
       | wake _ _ => simp [SyncOp.Solo] at hsolo
+      | unfairWait _ => simp [SyncOp.Solo] at hsolo
 
 /-- **A one-thread run with the oracle `0` is the sequential reading of its tree.** -/
 theorem run_solo (env : Env) (d : Tgt → ConcM Tgt Unit) (fuel : Nat) (main : ConcM Tgt α) (m0 : Mem)

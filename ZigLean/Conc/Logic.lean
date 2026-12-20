@@ -165,6 +165,13 @@ def Step (t : ThreadId) (op : SyncOp Tgt) (G : ThreadId → γ) (m : Mem)
         if b then P.inv G m' ∧ K () G { m with current := t } else K () G m')
   | .wake p n, K => ∀ cs m',
       ((Thread.futexWakePtr p n cs).run { m with current := t }).run = some (.ok ((), m')) → K () G m'
+  | .unfairWait p, K => (P.strict = true → P.Live t G m) ∧ (m.waiters.any (·.1 == t) = false →
+      (P.strict = true → ∃ b m',
+        ((Thread.unfairWait p).run { m with current := t }).run = some (.ok (b, m'))) ∧
+      (∀ e', ((Thread.unfairWait p).run { m with current := t }).run = some (.error e') →
+        e'.nativeStops) ∧
+      ∀ b m', ((Thread.unfairWait p).run { m with current := t }).run = some (.ok (b, m')) →
+        if b then P.inv G m' ∧ K () G { m with current := t } else K () G m')
 
 /-- The charge of a stop at `op` with the credits `cr`: the thread resumed with `old` credits and
 stops with `new`. The turn that reaches the stop costs one credit, and the thread keeps at least
@@ -175,7 +182,7 @@ progress, so a cost proof fails closed at them. -/
 def ChargeOk (cr : γ → Nat) : SyncOp Tgt → Nat → Nat → Prop
   | .spawn tgt, old, new =>
       1 ≤ new ∧ ∃ k, (∀ g₀, P.init tgt g₀ → 1 ≤ cr g₀ ∧ cr g₀ ≤ k) ∧ new + k + 1 ≤ old
-  | .wait .., _, _ | .gate, _, _ | .spawnGated _, _, _ => False
+  | .wait .., _, _ | .unfairWait _, _, _ | .gate, _, _ | .spawnGated _, _, _ => False
   | _, old, new => 1 ≤ new ∧ new + 1 ≤ old
 
 /-- Thread `t`, which resumed with the ghost values `G`, stops at `op` with the ghost value `g`
@@ -223,7 +230,7 @@ theorem Step.mono {t : ThreadId} {op : SyncOp Tgt} {G : ThreadId → γ} {m : Me
   cases op with
   | yield => exact h _ _ _ hs
   | wake => exact fun cs m' hr => h _ _ _ (hs cs m' hr)
-  | wait =>
+  | wait | unfairWait =>
     refine ⟨hs.1, fun hq => ⟨(hs.2 hq).1, (hs.2 hq).2.1, fun b m' hr => ?_⟩⟩
     have := (hs.2 hq).2.2 b m' hr
     cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at this ⊢
@@ -709,6 +716,52 @@ theorem futexWait_threads {p : Ptr} {e : BitVec 32} {sh : Bool} {m m' : Mem} {b 
   · exact (recordAccess_keeps hr).1
   · exact (recordAccess_keeps hr).1
 
+/-- What the sleep of `os_unfair_lock_lock` did (`futexWait_ok`): a woken thread goes on; else
+the kernel read the word's bytes with a recorded atomic read (memory `m₁`), and the thread
+sleeps if they are the lock's handle bytes (`unfairHeld`). -/
+theorem unfairWait_ok {p : Ptr} {m m' : Mem} {b : Bool}
+    (h : ((Thread.unfairWait p).run m).run = some (.ok (b, m'))) :
+    (m.woken.contains m.current = true ∧ b = false ∧
+      m' = { m with woken := m.woken.erase m.current }) ∨
+    (m.woken.contains m.current = false ∧ ∃ bid blk o m₁, m.access p 4 4 = pure (bid, blk, o) ∧
+      ((recordAccess bid o 4 .atomicRead).run m).run = some (.ok ((), m₁)) ∧
+      ((blk.bytes.extract o (o + 4) = unfairHeld ∧ b = true ∧
+          m' = { m₁ with waiters := m₁.waiters.push (m₁.current, blk.key o false) }) ∨
+       (blk.bytes.extract o (o + 4) ≠ unfairHeld ∧ b = false ∧ m' = m₁))) := by
+  unfold Thread.unfairWait at h
+  obtain ⟨a, m₀, hg, h₁⟩ := MemM.bind_ok h
+  obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
+  split at h₁
+  · rename_i hw
+    obtain ⟨_, m₂, hs, hp⟩ := MemM.bind_ok h₁
+    obtain ⟨rfl, rfl⟩ := MemM.pure_ok hp
+    exact .inl ⟨hw, rfl, MemM.set_ok hs⟩
+  · rename_i hw
+    refine .inr ⟨by simpa using hw, ?_⟩
+    obtain ⟨⟨bid, blk, o⟩, m₂, hx, h₂⟩ := MemM.bind_ok h₁
+    obtain ⟨hx', rfl⟩ := MemM.lift_ok (r := m₀.access p 4 4) hx
+    obtain ⟨_, m₁, hr, h₃⟩ := MemM.bind_ok h₂
+    obtain ⟨a', m₃, hg', h₄⟩ := MemM.bind_ok h₃
+    obtain ⟨ha', hm₃⟩ := MemM.get_ok hg'
+    subst a' m₃
+    refine ⟨bid, blk, o, _, hx', hr, ?_⟩
+    split at h₄
+    · rename_i he
+      obtain ⟨_, m₅, hs, hp⟩ := MemM.bind_ok h₄
+      obtain ⟨rfl, rfl⟩ := MemM.pure_ok hp
+      exact .inl ⟨by simpa using he, rfl, MemM.set_ok hs⟩
+    · rename_i he
+      obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₄
+      exact .inr ⟨by simpa using he, rfl, rfl⟩
+
+/-- The sleep of `os_unfair_lock_lock` keeps the threads. -/
+theorem unfairWait_threads {p : Ptr} {m m' : Mem} {b : Bool}
+    (h : ((Thread.unfairWait p).run m).run = some (.ok (b, m'))) : m'.threads = m.threads := by
+  rcases unfairWait_ok h with ⟨-, -, rfl⟩ | ⟨-, _, _, _, m₁, -, hr, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩⟩
+  · rfl
+  · exact (recordAccess_keeps hr).1
+  · exact (recordAccess_keeps hr).1
+
 /-- A thread's run reached `tree` (`Sched.settle`): it stops at a sync op, with a new ghost
 value and the invariant, or it ends. -/
 theorem settle_ok {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) → Mem → Nat → Prop}
@@ -794,7 +847,7 @@ def TurnPost {α β : Type} (t : ThreadId) (Q : β → (ThreadId → γ) → Mem
         p.op = .spawnGated tgt) ∧ P.init tgt (G₂ (s.kids.size + 1))) ∧
     ((ov = none ∧ ∃ p' g, ts = .paused p' ∧ P.inv (upd G₂ t g) s'.mem ∧ P.PausedOk t Q g p' ∧
        ((P.Charged t p'.op G₂ g ∧ p'.depth + 1 = p.depth) ∨
-        (p'.op = p.op ∧ ∃ ptr e sh, p.op = .wait ptr e sh))) ∨
+        (p'.op = p.op ∧ p.op.sleeps = true))) ∨
      (∃ b d, ts = .done ∧ ov = some b ∧ Q b G₂ s'.mem d))
 
 /-- `settle` with no new kid. -/
@@ -912,7 +965,30 @@ theorem turn_ok {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.s
         · simp only [Except.ok.injEq, Prod.mk.injEq] at h
           obtain ⟨rfl, rfl, rfl⟩ := h
           refine ⟨G, fun _ _ => rfl, rfl, by rw [hth, hsz], .inl rfl,
-            .inl ⟨rfl, _, G t, rfl, by rw [upd_same]; exact hK.1, hp, .inr ⟨rfl, _, _, _, rfl⟩⟩⟩
+            .inl ⟨rfl, _, G t, rfl, by rw [upd_same]; exact hK.1, hp, .inr ⟨rfl, rfl⟩⟩⟩
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h hK
+        exact settle_turnPost h hK hsz rfl rfl hth
+  | unfairWait ptr =>
+    simp only [Sched.turn, Sched.turnTrace, Sched.State.onMem] at h
+    match hw : ((Thread.unfairWait ptr).run { s.mem with current := t }).run with
+    | none => simp [hw] at h
+    | some (.error _) => simp [hw] at h
+    | some (.ok (b, m₁)) =>
+      simp only [hw] at h
+      have hq0 : ({ s.mem with current := t } : Mem).waiters.any (·.1 == t) = false := by
+        simpa [Sched.canGo] using hgo
+      have hK := (hstep.2 hq0).2.2 b m₁ hw
+      have hth : m₁.threads.size = s.mem.threads.size := by rw [unfairWait_threads hw]
+      cases b with
+      | true =>
+        simp only [↓reduceIte, Sched.State.choose, two_ne_zero_nat] at h hK
+        split at h
+        · exact settle_turnPost h hK.2 hsz rfl rfl rfl
+        · simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          refine ⟨G, fun _ _ => rfl, rfl, by rw [hth, hsz], .inl rfl,
+            .inl ⟨rfl, _, G t, rfl, by rw [upd_same]; exact hK.1, hp, .inr ⟨rfl, rfl⟩⟩⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h hK
         exact settle_turnPost h hK hsz rfl rfl hth
@@ -1042,6 +1118,31 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
       simpa [Sched.canGo] using hgo
     simp only [Sched.turn, Sched.turnTrace, Sched.State.onMem] at h
     match hw : ((Thread.futexWait ptr e' sh).run { s.mem with current := t }).run with
+    | none => simp [hw] at h
+    | some (.error e₁) =>
+      simp only [hw, Except.error.injEq, Option.some.injEq] at h
+      subst h
+      cases hstr : P.strict
+      · exact .inl ⟨hstr, (hstep.2 hq0).2.1 _ hw⟩
+      · obtain ⟨b, m₁, hw'⟩ := (hstep.2 hq0).1 hstr
+        rw [hw] at hw'; cases hw'
+    | some (.ok (b, m₁)) =>
+      have hK := (hstep.2 hq0).2.2 b m₁ hw
+      simp only [hw] at h
+      cases b with
+      | true =>
+        simp only [↓reduceIte, Sched.State.choose, two_ne_zero_nat] at h hK
+        split at h
+        · exact settle_err hK.2 hQ h
+        · simp at h
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h hK
+        exact settle_err hK hQ h
+  | unfairWait ptr =>
+    have hq0 : ({ s.mem with current := t } : Mem).waiters.any (·.1 == t) = false := by
+      simpa [Sched.canGo] using hgo
+    simp only [Sched.turn, Sched.turnTrace, Sched.State.onMem] at h
+    match hw : ((Thread.unfairWait ptr).run { s.mem with current := t }).run with
     | none => simp [hw] at h
     | some (.error e₁) =>
       simp only [hw, Except.error.injEq, Option.some.injEq] at h
@@ -1257,19 +1358,19 @@ theorem paused_info {β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) →
     (hp : P.PausedOk t Q g p) (hg : G t = g) (hi : P.inv G m) (ht : t < m.threads.size) :
     (∀ tid, p.op = .join tid → P.rank t < P.rank tid ∧ tid < m.threads.size ∧ P.joins (G t) ∧
       m.isGated tid = false) ∧
-      (∀ ptr e sh, p.op = .wait ptr e sh → P.Live t G m) ∧ (p.op = .gate → 0 < t ∧ P.joins (G t)) := by
+      (p.op.sleeps = true → P.Live t G m) ∧ (p.op = .gate → 0 < t ∧ P.joins (G t)) := by
   obtain ⟨d, op, k⟩ := p
   have hs := hp G m hg hi ht
   cases op with
   | join tid' =>
     exact ⟨fun tid h => (by cases h; exact ⟨(hs.1 hstr).1, (hs.1 hstr).2.1,
-      (hs.1 hstr).2.2.1, gated_of_joinValid (hs.1 hstr).2.2.2⟩), fun _ _ _ h => (by cases h),
+      (hs.1 hstr).2.2.1, gated_of_joinValid (hs.1 hstr).2.2.2⟩), fun h => (by cases h),
       fun h => (by cases h)⟩
-  | wait ptr' e' sh' =>
-    exact ⟨fun _ h => (by cases h), fun _ _ _ h => (by cases h; exact hs.1 hstr), fun h => (by cases h)⟩
-  | gate => exact ⟨fun _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ => hs.1 hstr⟩
+  | wait | unfairWait =>
+    exact ⟨fun _ h => (by cases h), fun _ => hs.1 hstr, fun h => (by cases h)⟩
+  | gate => exact ⟨fun _ h => (by cases h), fun h => (by cases h), fun _ => hs.1 hstr⟩
   | yield | choose | pick | spawn | asyncChoice | spawnGated | wake =>
-    exact ⟨fun _ h => (by cases h), fun _ _ _ h => (by cases h), fun h => (by cases h)⟩
+    exact ⟨fun _ h => (by cases h), fun h => (by cases h), fun h => (by cases h)⟩
 
 /-- A waiting thread that can go on is in `ready`. -/
 theorem ready_of_main {α : Type} {s : Sched.State Tgt α} {p : Sched.Paused Tgt α}
@@ -1306,9 +1407,9 @@ theorem stuck_info {α β : Type} {s : Sched.State Tgt α} {t : ThreadId}
     exact .inl ⟨tid, h1, h2, h3, by
       simp only [Sched.canGo, Bool.or_eq_false_iff, Bool.not_eq_false'] at hc
       exact hc.2, h4⟩
-  | wait ptr e sh =>
+  | wait | unfairWait =>
     simp only [Sched.canGo, Bool.not_eq_false'] at hc
-    exact .inr (.inl ⟨hc, hw ptr e sh rfl⟩)
+    exact .inr (.inl ⟨hc, hw rfl⟩)
   | gate =>
     simp only [Sched.canGo, Bool.not_eq_false'] at hc
     exact .inr (.inr ⟨hc, hg rfl⟩)

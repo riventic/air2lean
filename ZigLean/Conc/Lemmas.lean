@@ -947,6 +947,25 @@ def rmwM {n : Nat} (m : Mem) (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (new 
   let m₂ := if ord.isAcq then acqM m rd.relClock else m
   observeM (insertM m₂ li (pos + 1) (rmwMsg m₂ ord rd new)) li m₂.nextMsg
 
+/-- The message that an RMW of the bytes `bs` writes (`rmwWriteOf`). -/
+def rmwMsgB (m : Mem) (ord : AtomicOrder) (rd : Msg) (bs : Array Byte) : Msg :=
+  let cl := m.clocks[m.current]!
+  { id := m.nextMsg, bytes := bs, clock := cl,
+    relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id,
+    writer := some m.current, sc := ord.isSc }
+
+/-- `rmwWriteOf li pos ord rd bs` on `m`. -/
+def rmwMB (m : Mem) (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (bs : Array Byte) : Mem :=
+  let m₂ := if ord.isAcq then acqM m rd.relClock else m
+  observeM (insertM m₂ li (pos + 1) (rmwMsgB m₂ ord rd bs)) li m₂.nextMsg
+
+theorem rmwMsg_eq_B {n : Nat} (m : Mem) (ord : AtomicOrder) (rd : Msg) (new : BitVec n) :
+    rmwMsg m ord rd new = rmwMsgB m ord rd (padTo (intSize n) (intBytes new)) := rfl
+
+theorem rmwM_eq_B {n : Nat} (m : Mem) (li pos : Nat) (ord : AtomicOrder) (rd : Msg)
+    (new : BitVec n) : rmwM m li pos ord rd new = rmwMB m li pos ord rd (padTo (intSize n) (intBytes new)) :=
+  rfl
+
 /-- An atomic read of message `msg` of location `li` on `m` (`atomicLoadAt` after `loadPrep`). -/
 def loadM (m : Mem) (li : Nat) (ord : AtomicOrder) (msg : Msg) : Mem :=
   let m₂ := observeM m li msg.id
@@ -1021,12 +1040,12 @@ theorem loadPrep_ok_nsc {n : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} {r
   simpa only [hsc, scReads_false] using loadPrep_ok h
 
 
-theorem rmwWrite_ok {n : Nat} {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {new : BitVec n}
+theorem rmwWriteOf_ok {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bs : Array Byte}
     {m m' : Mem} {x : Unit}
-    (h : ((rmwWrite li pos ord rd new).run m).run = some (.ok (x, m'))) :
-    m' = rmwM m li pos ord rd new := by
-  unfold rmwWrite at h
-  unfold rmwM
+    (h : ((rmwWriteOf li pos ord rd bs).run m).run = some (.ok (x, m'))) :
+    m' = rmwMB m li pos ord rd bs := by
+  unfold rmwWriteOf at h
+  unfold rmwMB
   cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h ⊢
   · obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
@@ -1043,6 +1062,12 @@ theorem rmwWrite_ok {n : Nat} {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {new
     have := modify_ok hi
     subst this
     exact modify_ok h₃
+
+theorem rmwWrite_ok {n : Nat} {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {new : BitVec n}
+    {m m' : Mem} {x : Unit}
+    (h : ((rmwWrite li pos ord rd new).run m).run = some (.ok (x, m'))) :
+    m' = rmwM m li pos ord rd new :=
+  rmwWriteOf_ok h
 
 theorem atomicRmwAt_ok {n c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder} {align : Nat}
     {p : Ptr} {v old : BitVec n} {m m' : Mem}
@@ -1888,10 +1913,10 @@ theorem loadPrep_noErr {n : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} {rm
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
     exact MemM.pure_err h5
 
-theorem rmwWrite_noErr {n : Nat} {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {new : BitVec n}
-    {m : Mem} (e : Error) : ((rmwWrite li pos ord rd new).run m).run ≠ some (.error e) := by
+theorem rmwWriteOf_noErr {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bs : Array Byte}
+    {m : Mem} (e : Error) : ((rmwWriteOf li pos ord rd bs).run m).run ≠ some (.error e) := by
   intro h
-  unfold rmwWrite at h
+  unfold rmwWriteOf at h
   cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h
   · rcases MemM.bind_err h with he1 | ⟨a₂, m₂, hg, h1⟩
     · exact MemM.get_err he1
@@ -1907,6 +1932,10 @@ theorem rmwWrite_noErr {n : Nat} {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {
     rcases MemM.bind_err h4 with he5 | ⟨_, m₃, hi, h5⟩
     · exact MemM.modify_err he5
     · exact MemM.modify_err h5
+
+theorem rmwWrite_noErr {n : Nat} {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {new : BitVec n}
+    {m : Mem} (e : Error) : ((rmwWrite li pos ord rd new).run m).run ≠ some (.error e) :=
+  rmwWriteOf_noErr e
 
 theorem atomicRmwAt_noErr {n c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
     {align : Nat} {p : Ptr} {v : BitVec n} {m : Mem}
