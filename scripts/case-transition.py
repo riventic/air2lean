@@ -90,7 +90,7 @@ def foreign_references(block: str, family: str, case: str, streams: tuple[str, .
 
 # ----------------------------------------------------------------------------- Open stream
 
-def open_cells(root: Path, data: dict) -> list[dict]:
+def open_cells(data: dict) -> list[dict]:
     """Every (family, module, version, host) the matrix expects, from the declared matrix and the
     enumerated Open profiles (`gen-integrity.py open_profiles`): a version without a declared row
     is an error, as is a row without an Open profile."""
@@ -217,7 +217,7 @@ def compare(root: Path = ROOT) -> dict:
     cells: dict[str, tuple[bool, list[str]]] = {}
     rows = []
     cache: dict = {}
-    for cell in open_cells(root, data):
+    for cell in open_cells(data):
         present, problems = open_problems(root, cell, inv, ti, cache)
         cells[cell['key']] = (present and not problems, problems)
         rows.append({'stream': 'Open', 'example': cell['family'], 'version': cell['version'],
