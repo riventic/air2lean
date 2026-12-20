@@ -717,8 +717,8 @@ class SyntheticTests(unittest.TestCase):
 
 class CaseInstanceTests(unittest.TestCase):
     def setUp(self):
-        # The Threadsync scenarios below run without the checkout's verbatim and renamed families.
-        for table in ("VERBATIM_INSTANCES", "RENAMED_INSTANCES"):
+        # The Threadsync scenarios below run without the checkout's other families.
+        for table in ("VERBATIM_INSTANCES", "RENAMED_INSTANCES", "COMPLETE_FAMILY_INSTANCES"):
             patcher = mock.patch.object(gi, table, {})
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -944,6 +944,42 @@ class CaseInstanceTests(unittest.TestCase):
                 cases.write_text(sources + block("C", role, 0))
                 with self.assertRaises(ValueError):
                     gi.case_instances(write=True)
+
+    def test_complete_family_with_several_blocks_per_case(self):
+        # Floatops/Proofs: a public `common` source, and a case-owned one an earlier case takes.
+        def ns(version, contracts="CaseContracts"):
+            return gi.case_api("demo", version, "linux", *([contracts] if contracts else []))[1]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {}), \
+                mock.patch.object(gi, "COMPLETE_FAMILY_INSTANCES", {"Demo": {"Proofs": {"a64"}}}), \
+                mock.patch.object(gi, "enrolled_families", return_value={"demo"}), \
+                mock.patch.object(gi, "golden_profiles", return_value=[
+                    ("demo", version, "linux", []) for version in ("0.14.1", "0.15.2")]):
+            root = Path(tmp) / "Proofs/Demo"
+            root.mkdir(parents=True)
+            (root / "Proofs.lean").write_text(
+                "-- BEGIN case instances source common\ndef code := 1\n-- END case instances\n")
+            dst = root / "ProofsCases.lean"
+
+            def case(version, a64_role, a64_body):
+                return (f"namespace {ns(version)}\nopen {ns(version, None)}\n"
+                        f"-- BEGIN case instances {a64_role} a64\n{a64_body}\n-- END case instances\n"
+                        f"-- BEGIN case instances from common\nstale\n-- END case instances\nend {ns(version)}\n")
+
+            first, second = case("0.14.1", "from", "stale"), case("0.15.2", "source", "def f80 := 2")
+            dst.write_text(first + second)
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(dst.read_text(), (first.replace("from a64\nstale", "from a64\ndef f80 := 2") + second)
+                             .replace("stale", "def code := 1"))
+            # Every case is required, each block at most once per case, and a case opens its own Gen.
+            for bad, reason in ((second, "missing cases"), (first + first + second, "repeated|duplicate"),
+                                (first.replace("from common", "from a64") + second, "repeated"),
+                                (first.replace(ns("0.14.1", None), ns("0.15.2", None)) + second, "must open")):
+                dst.write_text(bad)
+                with self.assertRaisesRegex(ValueError, reason):
+                    gi.case_instances(write=True)
+                self.assertEqual(dst.read_text(), bad)
 
     def test_derivation_and_drift(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \

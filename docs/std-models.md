@@ -95,8 +95,16 @@ the macOS and aarch64-linux ones differ in `f80ToF64`. Its theorems are about `t
 `bits32`, and `Proofs/Floatconv/Conv.lean` states and proves them once over the code of the two
 functions (`Conv.ToByte`, `Conv.Bits32`), naming no translation. `Proofs/Floatconv/Proofs.lean`
 proves the two code facts for the public translation and `Proofs/Floatconv/ConvCases.lean` for
-each of the six cases with their own translation. Variants and Floatops are not enrolled
-(engine-ledger rows `variants-shape-case` and `floatops-linux-export`).
+each of the six cases with their own translation. Variants is not enrolled (engine-ledger row
+`variants-shape-case`).
+
+Floatops is enrolled with twelve cases: 0.14.1, 0.15.2, 0.16.0 and 0.17.1 on macOS, x86_64-linux
+(complete baseline-CPU exports in `tests/golden/<version>/floatops/air-linux`) and aarch64-linux.
+The other eleven case translations differ from the public one (0.16.0, x86_64-linux) in `op16` …
+`op128` (0.14.1 and 0.15.2 also in `divExact64`). `Proofs/Floatops/Ops.lean` states the theorems once over the code of these
+functions and the target and profile (`Floatops.Code`); `Proofs/Floatops/Proofs.lean` proves
+`Code` for the public translation and `Proofs/Floatops/ProofsCases.lean` for each case, with its
+own target, `f128` profile and `@mulAdd` profile.
 
 Lists is enrolled with its three Linux cases (0.17.1, 0.16.0 and 0.15.2; complete x86_64-linux
 exports in `tests/golden/<version>/lists/air`). The 0.15.2 and 0.17.1 case modules differ from

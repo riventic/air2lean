@@ -1540,7 +1540,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({"ASM-03", "ASM-06", "ASM-07"}, set(fill))
         self.assertFalse({"ASM-01", "ASM-02"} & set(fill), fill)
         self.assertIn("MTH-02", self.premises_of("Proofs/Floatops/Proofs.lean", "op64_spec"))
-        self.assertEqual(self.premises_of("Proofs/Floatops/Proofs.lean", "sel_ne"), ["TRU-01"])
+        self.assertEqual(self.premises_of("Proofs/Floatops/Ops.lean", "Floatops.sel_ne"), ["TRU-01"])
         counter = self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.parallelCounter_spec")
         self.assertLessEqual({"THR-01", "THR-02", "THR-08", "ORD-01", "ORD-02", "ORD-06", "TRU-02", "PRF-01"},
                              set(counter))

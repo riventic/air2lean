@@ -52,7 +52,7 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
-       gen-integrity.py instances (check marked case declarations: Threadsync, Sync, Atomics, the Open cases)
+       gen-integrity.py instances (check marked case declarations: Threadsync, Sync, Atomics, Floatops, the Open cases)
        gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
@@ -1336,6 +1336,10 @@ RENAMED_INSTANCES = {"Sync": {
     "Mutex": (dict(ioMutexS="states", ioMutexCode="code", ioMutex="mutex"), ("IoMutex", "Mutex")),
     "SnapshotCache": (dict(ioMutex="mutex"), ("SnapshotCache",)),
 }}
+# Modules of other families whose instances cover every enrolled golden case, by family and
+# module: the public block verbatim, and the sources a case owns (a code shape the public
+# translation lacks, e.g. Floatops' aarch64 `f80`).
+COMPLETE_FAMILY_INSTANCES = {"Floatops": {"Proofs": {"op80a64"}}}
 
 
 def instance_block(text, path):
@@ -1376,8 +1380,8 @@ OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": ".Linked", "Bounded": ".
 
 def instance_jobs():
     """Each module with derived case instances (`InstanceJob`): Threadsync's tables above, the
-    `VERBATIM_INSTANCES` and `RENAMED_INSTANCES`, then the modules of `OPEN_INSTANCES` of each
-    enrolled family with Open cases."""
+    `VERBATIM_INSTANCES`, the `RENAMED_INSTANCES` and the `COMPLETE_FAMILY_INSTANCES`, then the
+    modules of `OPEN_INSTANCES` of each enrolled family with Open cases."""
     jobs = []
     expected_cases = {}
     if (COMPLETE_INSTANCES | MUTEX_INSTANCES.keys()) & INSTANCE_NAMES.keys():
@@ -1399,6 +1403,16 @@ def instance_jobs():
              for family, renamed in RENAMED_INSTANCES.items()
              for module, (names, publics) in renamed.items()]
     enrolled = enrolled_families()
+    for family, modules in COMPLETE_FAMILY_INSTANCES.items():
+        example = family[0].lower() + family[1:]  # the inverse of case_api's namespace
+        cases = {case_api(ex, version, host, "CaseContracts")[1]: case_api(ex, version, host)[1]
+                 for ex, version, host, _ in golden_profiles(families=enrolled & {example})}
+        if not cases:
+            if any((ROOT / "Proofs" / family / f"{module}Cases.lean").exists() for module in modules):
+                raise ValueError(f"no enrolled {family} golden cases for its case instance modules")
+            continue
+        jobs += [InstanceJob(ROOT / "Proofs" / family, module, {}, True, family, missing=cases,
+                             local_sources=set(sources)) for module, sources in modules.items()]
     for family, (contracts, modules) in OPEN_INSTANCES.items():
         cases = {case_api(family, version, host, contracts)[1]: case_api(family, version, host, "Open")[1]
                  for _, version, host, _ in open_profiles(enrolled & {family})}
@@ -1443,25 +1457,41 @@ def case_instances(write=False):
         local_sources = set(job.local_sources)
         used = set()
         missing = None if job.missing is None else dict(job.missing)
-        for i, case in enumerate(parts[1:], 1):
-            lo, hi, role, key = instance_block(case, dst)
+        # First the case-owned sources, so a case may take a source from a later case; then each
+        # block that names a source is replaced by it. A case namespace may hold several blocks.
+        cases = []
+        for case in parts[1:]:
+            head, *pieces = re.split(r"(?=^-- BEGIN case instances)", case, flags=re.M)
+            if not pieces or "-- END case instances" in head:
+                raise ValueError(f"{dst}: expected a case instance block in each case namespace")
+            blocks = [(piece, *instance_block(piece, dst)) for piece in pieces]
+            if len({key for *_, key in blocks}) != len(blocks):
+                raise ValueError(f"{dst}: repeated case instance block in {case.splitlines()[0]}")
+            cases.append((head, blocks))
             if missing is not None:
                 namespace = case.splitlines()[0].removeprefix("namespace ")
                 translation = missing.pop(namespace, None)
                 if translation is None:
                     raise ValueError(f"{dst}: duplicate or unsupported case {namespace}")
-                if re.findall(rf"^open ({job.family}\.{job.stream}\..*)$", case[:lo], re.M) != [translation]:
+                if re.findall(rf"^open ({job.family}\.{job.stream}\..*)$", head, re.M) != [translation]:
                     raise ValueError(f"{dst}: {namespace} must open {translation}")
-            if role == "source":
-                if key not in local_sources or key in sources:
-                    raise ValueError(f"{dst}: unexpected or repeated source {key}")
-                local_sources.remove(key)
-                sources[key] = case[lo:hi]
-            elif key not in sources:
-                raise ValueError(f"{dst}: missing source for case instance {key}")
-            else:
-                used.add(key)
-                parts[i] = case[:lo] + sources[key] + case[hi:]
+            for piece, lo, hi, role, key in blocks:
+                if role == "source":
+                    if key not in local_sources or key in sources:
+                        raise ValueError(f"{dst}: unexpected or repeated source {key}")
+                    local_sources.remove(key)
+                    sources[key] = piece[lo:hi]
+        result = [parts[0]]
+        for head, blocks in cases:
+            result.append(head)
+            for piece, lo, hi, role, key in blocks:
+                if role == "source":
+                    result.append(piece)
+                elif key not in sources:
+                    raise ValueError(f"{dst}: missing source for case instance {key}")
+                else:
+                    used.add(key)
+                    result.append(piece[:lo] + sources[key] + piece[hi:])
         if missing:
             raise ValueError(f"{dst}: missing cases {sorted(missing)}")
         if local_sources:
@@ -1469,7 +1499,7 @@ def case_instances(write=False):
         # A case-owned source is itself an instance; a public one needs a case.
         if job.public and sources.keys() - used - job.local_sources:
             raise ValueError(f"{dst}: source without a corresponding case")
-        expected = "".join(parts)
+        expected = "".join(result)
         if current != expected:
             changes[dst] = expected
     if not write:
