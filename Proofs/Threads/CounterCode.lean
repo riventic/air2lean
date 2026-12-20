@@ -39,7 +39,7 @@ invariant (`Inv`):
   message's clock, so its load reads the newest message only (`readOpts_floor`): `4 * n`.
 - Thread `k + 1`'s context (block 0, slot `k`) holds the counter's address and `n`.
 
-**No error** (`parallelCounter_safe`). The protocol is in strict mode (`Proto.strict`), so the
+**No error** (`CounterCode.run_safe`). The protocol is in strict mode (`Proto.strict`), so the
 same proof also shows that no run gives an error. `Ex` adds: the three stack blocks are live with
 their sizes and aligned addresses; each footprint entry is a read of a context, an atomic access
 to the counter, a plain write that happened before every thread, or `main`'s access to the handles
