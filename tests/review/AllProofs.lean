@@ -37,7 +37,9 @@ import Proofs.Sync.SemCounter
 import Proofs.Sync.SnapshotCache
 import Proofs.Threads.Counter
 import Proofs.Threads.Disjoint
+import Proofs.Threads.DisjointCases
 import Proofs.Threads.Proofs
+import Proofs.Threads.ProofsCases
 import Proofs.Threadsync.Deadline
 import Proofs.Threadsync.DeadlineInit
 import Proofs.Threadsync.CondCode
