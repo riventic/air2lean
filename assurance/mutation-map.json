@@ -2351,6 +2351,16 @@
           "name": "cond-take-keeps-signal",
           "path": "tests/roadmap/threadsync-versions/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "darwin-wake-wrong-op",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "darwin-unlock-drops-release",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
         }
       ]
     },
