@@ -716,6 +716,12 @@ class SyntheticTests(unittest.TestCase):
 
 
 class CaseInstanceTests(unittest.TestCase):
+    def setUp(self):
+        # The Threadsync scenarios below run without the checkout's verbatim families.
+        patcher = mock.patch.object(gi, "VERBATIM_INSTANCES", {})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     @staticmethod
     def case_block(ns, role, body):
         return (f"namespace Threadsync.CaseContracts.{ns}\n-- BEGIN case instances {role}\n"
@@ -920,40 +926,31 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.case_instances(write=True)
                 self.assertEqual(cases.read_text(), broken)
 
-    def test_verbatim_copies_open_their_own_translation(self):
+    def test_verbatim_family(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
-                mock.patch.object(gi, "VERBATIM_INSTANCES", {"demo": ("Walk",)}):
-            root = Path(tmp) / "Proofs/Demo"
+                mock.patch.object(gi, "INSTANCE_NAMES", {}), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Demo": {"lock"}}), \
+                mock.patch.object(gi, "VERBATIM_INSTANCES", {"Other": ("Demo",)}):
+            root = Path(tmp) / "Proofs/Other"
             root.mkdir(parents=True)
-            block = "-- BEGIN case instances\ntheorem walk : True := trivial\n-- END case instances\n"
-            (root / "Walk.lean").write_text(f"namespace Demo\n{block}end Demo\n")
-            cases = root / "WalkCases.lean"
-
-            def case(version, opened=None, body=block, suffix=".Walk"):
-                ns = gi.case_api("demo", version, "linux", "CaseContracts")[1]
-                gen = opened or gi.case_api("demo", version, "linux")[1]
-                return f"namespace {ns}{suffix}\nopen {gen}\n{body}end {ns}{suffix}\n"
-
-            good = case("0.15.2") + case("0.14.1", suffix="")
-            cases.write_text(good.replace("trivial", "stale", 1))
-            self.assertTrue(gi.verbatim_instances())
-            self.assertEqual(gi.verbatim_instances(write=True), [])
-            self.assertEqual(cases.read_text(), good)
-            self.assertEqual(gi.verbatim_instances(), [])
-            other = gi.case_api("demo", "0.14.1", "linux")[1]
-            for broken, reason in ((case("0.15.2", opened=other), "must open"),
-                                   (case("0.15.2") + case("0.15.2"), "duplicate"),
-                                   (block + good, "expected a case namespace"),
-                                   (case("0.15.2", body=block.replace("instances\n", "instances source x\n", 1)),
-                                    "named"),
-                                   (case("0.15.2", body=""), "expected one delimited")):
+            source = root / "Demo.lean"
+            cases = root / "DemoCases.lean"
+            block = "-- BEGIN case instances\ndef lockOf := lock\n-- END case instances\n"
+            source.write_text(block)
+            stale = block.replace(":= lock", ":= old")
+            original = "".join(f"namespace Other.CaseContracts.{ns}\n{stale}end\n" for ns in "AB")
+            cases.write_text(original)
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(cases.read_text(), original.replace(stale, block))
+            # Names are copied as they are, and Threadsync's tables do not apply.
+            for broken in ("", "namespace Threadsync.CaseContracts.A\n" + block + "end\n",
+                           "namespace Other.CaseContracts.A\n-- BEGIN case instances source lock\n"
+                           "def lockOf := 1\n-- END case instances\nend\n"):
                 cases.write_text(broken)
-                with self.assertRaisesRegex(ValueError, reason):
-                    gi.verbatim_instances(write=True)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
                 self.assertEqual(cases.read_text(), broken)
-            cases.unlink()
-            with self.assertRaises(OSError):
-                gi.verbatim_instances()
 
 
 class InvgenRecordTests(unittest.TestCase):
