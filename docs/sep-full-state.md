@@ -170,6 +170,20 @@ does not promise it: a `FixedBufferAllocator` `free` leaves the grant's block li
 * **Making all atomics plain in sequential runs.** This is unsound for the model: `locIdx` really
   throws on mixed sizes.
 
+## Comparing array results
+
+Use [`FTotalTriple.runs_arr`](../ZigLean/Sep/Full/ArrRead.lean) when a client needs to read
+back the contents of a computed array. Supply the total contract, show where the array
+occurs in its postcondition, and prove that the element size is positive and divisible by
+its alignment. The result retains the postcondition and the frame. Every in-bounds typed
+load starts from the same final memory. Its access metadata may change during the read.
+
+`FTotalTriple.agree_arr` applies this argument to two implementations with a common expected
+list. They can use different addresses and frames. [The slice proofs](../Proofs/Slices/Agreement.lean)
+compare overlapping copies and in-place reversals across translations. Both calls must return
+even for an empty slice. The conclusion compares the array contents only. It makes no claim
+about unrelated state, timing, or correspondence with compiled binaries.
+
 ## Prototype theorems
 
 | module | theorem | content |
