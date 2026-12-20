@@ -9,7 +9,7 @@ import ZigLean.Simp
 union (`Enc.tagged`). Its encoding laws are the library's, for every tagged union
 (`ZigLean/Sep/Full/Tagged.lean`): `numInt` reads the payload of a `Num` that holds `int`
 (`FTotalTriple.unionPayload_load0`), and `setNum` writes the tag and the payload, in the order the
-compiler emits them, which `fsym` folds into the value (`pts_fold_decodes`). A payload that a
+compiler emits them, which `fsym` folds into the value (`pts_fold_decodes_region`). A payload that a
 retag left undefined (`undef_*`) encodes as undefined bytes, so `Num` is not `LawfulEnc` (MM-13).
 `bump` adds 1 to the payload of an error union in memory (`LawfulEnc (Except ErrName α)`,
 `ZigLean/Mem/Lemmas.lean`). A write to the `const` global `table` throws `.illegal`. The `extern`
