@@ -33,7 +33,7 @@ def code : CounterCode Tgt where
   bagain := bump.again4
   bbody := bump.loop4
   bbody_eq _ := by
-    simp only [bump.loop4, CounterCode.bumpBodyOf, bind_assoc, pure_bind, Norm.ite_bind]; rfl
+    simp only [bump.loop4, CounterCode.bumpBodyOf, bind_assoc, pure_bind, Norm.ite_bind]
   bk
     | .br3 => pure .ret
     | e => pure e
@@ -80,7 +80,6 @@ def code : CounterCode Tgt where
   l9 := parallelCounter.loop9
   l9_eq _ _ _ := by
     simp only [parallelCounter.loop9, CounterCode.loop9Of, bind_assoc, pure_bind, Norm.ite_bind]
-    rfl
   l59 := parallelCounter.loop59
   again59 := parallelCounter.again59
   k58 x e := match e with
@@ -96,7 +95,6 @@ def code : CounterCode Tgt where
   l88 := parallelCounter.loop88
   l88_eq _ := by
     simp only [parallelCounter.loop88, CounterCode.loop88Of, bind_assoc, pure_bind, Norm.ite_bind]
-    rfl
   k9 x e := match e with
     | .br8 => x
     | e => pure e
