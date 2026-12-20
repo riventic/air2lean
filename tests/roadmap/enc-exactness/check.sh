@@ -48,6 +48,24 @@ if not ok:
 PY
 }
 
+# The AIR files of `$1` written to `$2` under another profile: `legacy` (schema 11, no profile) or
+# the backend `$3`.
+relabel() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import json, pathlib, sys
+source, out, relabel = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
+out.mkdir()
+for path in source.glob("*.json"):
+    doc = json.loads(path.read_text())
+    if relabel == "legacy":
+        del doc["profile"]
+        doc["schema"] = 11
+    else:
+        doc["profile"]["backend"] = relabel
+    (out / path.name).write_text(json.dumps(doc))
+PY
+}
+
 case "${1:---check}" in
   --native)
     [ "$#" -eq 2 ] || { echo 'usage: check.sh --native VERSION' >&2; exit 2; }
@@ -128,15 +146,7 @@ for v in "${versions[@]}"; do
       echo "$v: opt_error.zig (a ?E in memory at a 6-bit error width) translated" >&2; exit 1
     fi
     grep -q 'with a zero-bit `T` in memory' "$w/opt_error.err" || { cat "$w/opt_error.err" >&2; exit 1; }
-    python3 - "$dir/air/$v/opt_error" "$w/opt_error_x86" <<'PY'
-import json, pathlib, sys
-source, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
-out.mkdir()
-for path in source.glob("*.json"):
-    doc = json.loads(path.read_text())
-    doc["profile"]["backend"] = "stage2_x86_64"
-    (out / path.name).write_text(json.dumps(doc))
-PY
+    relabel "$dir/air/$v/opt_error" "$w/opt_error_x86" stage2_x86_64
     "$translator" "$w/opt_error_x86" -o "$w/OptErrorX86.lean" --namespace X --prefix opt_error. \
       --allow-unqualified-build-mode
   else
@@ -180,28 +190,16 @@ for v in "${versions[@]}"; do
   # The same AIR under a profile whose backend has no known padding encoding (`Dialect.intPadding`
   # `unknown`): a legacy profile (no backend) and a backend other than LLVM and self-hosted
   # x86_64. Both reject the integers with padding bits in memory instead of guessing an encoding.
-  for relabel in legacy foreign; do
-    python3 - "$dir/air/$v/enc_exactness" "$w/$relabel" "$relabel" <<'PY'
-import json, pathlib, sys
-source, out, relabel = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
-out.mkdir()
-for path in source.glob("*.json"):
-    doc = json.loads(path.read_text())
-    if relabel == "legacy":
-        del doc["profile"]
-        doc["schema"] = 11
-    else:
-        doc["profile"]["backend"] = "stage2_aarch64"
-    (out / path.name).write_text(json.dumps(doc))
-PY
+  for label in legacy stage2_aarch64; do
+    relabel "$dir/air/$v/enc_exactness" "$w/$label" "$label"
     args=(--profile legacy-abi64-le)
-    [ "$relabel" = legacy ] || args=(--allow-unqualified-build-mode)
-    if "$translator" "$w/$relabel" -o "$w/$relabel.lean" --namespace EncExactness \
-        --prefix enc_exactness. "${args[@]}" 2> "$w/$relabel.err"; then
-      echo "$v: the $relabel profile translated integers with padding bits" >&2; exit 1
+    [ "$label" = legacy ] || args=(--allow-unqualified-build-mode)
+    if "$translator" "$w/$label" -o "$w/$label.lean" --namespace EncExactness \
+        --prefix enc_exactness. "${args[@]}" 2> "$w/$label.err"; then
+      echo "$v: the $label profile translated integers with padding bits" >&2; exit 1
     fi
-    grep -q 'an integer with padding bits in memory' "$w/$relabel.err" ||
-      { cat "$w/$relabel.err" >&2; exit 1; }
+    grep -q 'an integer with padding bits in memory' "$w/$label.err" ||
+      { cat "$w/$label.err" >&2; exit 1; }
   done
   echo "$v: a legacy profile and an unknown backend reject integers with padding bits in memory"
 done

@@ -640,17 +640,24 @@ integer itself): the exporter's ABI size is 0 (the model's where the exporter ha
 def zeroBitPayload (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool :=
   uninhabitedTy types id || ((layouts[id]?.bind (·.size)).orElse fun _ => modelSize? types layouts id) == some 0
 
-/-- The type `id` holds in memory a value that Zig represents as the error integer without being
-an error set: a `?E` (an optional of an error set) or an `E!T` whose `T` has no runtime bits
-(`zeroBitPayload`), as itself or as an array item, optional or error-union payload, struct, union or
-tuple field, vector lane or future result (`Dialect.errIntReprUndefined`). `fuel` bounds the walk. -/
+/-- Zig represents the type `id` as the error integer without it being an error set: a `?E` (an
+optional of an error set) or an `E!T` whose `T` has no runtime bits (`zeroBitPayload`). -/
+def errIntRepr (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool :=
+  match types[id]? with
+  | some (.optional c) => (types[c]? matches some (.errorSet _))
+  | some (.errorUnion _ p) => zeroBitPayload types layouts p
+  | _ => false
+
+/-- The type `id` holds in memory a value of an `errIntRepr` type, as itself or as an array item,
+optional or error-union payload, struct, union or tuple field, vector lane or future result
+(`Dialect.errIntReprUndefined`). `fuel` bounds the walk. -/
 partial def storesErrIntRepr (types : Array Ty) (layouts : Array Layout) (id : TyId)
     (fuel : Nat := types.size) : Bool :=
   if fuel == 0 then false else
+  errIntRepr types layouts id ||
   let go (c : TyId) := storesErrIntRepr types layouts c (fuel - 1)
   match types[id]? with
-  | some (.optional c) => types[c]? matches some (.errorSet _) || go c
-  | some (.errorUnion _ p) => zeroBitPayload types layouts p || go p
+  | some (.optional c) | some (.errorUnion _ c) => go c
   | some (.array _ c _) | some (.vector _ c) | some (.future c) => go c
   | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any (go ·.2)
   | some (.tuple fields) => fields.any go
@@ -4095,13 +4102,10 @@ of a stored `?E` is poison in native code where the model read the stored error
 def checkErrIntStorage (f : Func) : Except String Unit := do
   unless f.dialect.errIntReprUndefined && f.errorSetBits != 8 * Zig.intSize f.errorSetBits do return
   for (t, id) in f.types.zipIdx do
+    -- A pointer to one; any other type with one inside (the value itself is not in memory).
     let held := match t with
       | .ptr _ _ c => storesErrIntRepr f.types f.layouts c
-      | .optional c | .errorUnion _ c | .array _ c _ | .vector _ c | .future c =>
-        storesErrIntRepr f.types f.layouts c
-      | .struct _ _ fields | .union _ _ _ fields => fields.any (storesErrIntRepr f.types f.layouts ·.2)
-      | .tuple fields => fields.any (storesErrIntRepr f.types f.layouts ·)
-      | _ => false
+      | _ => storesErrIntRepr f.types f.layouts id && !errIntRepr f.types f.layouts id
     if held then
       throw s!"{f.name}: a `?E` or an `E!T` with a zero-bit `T` in memory (type {id}) at a \
         {f.errorSetBits}-bit error width (`--error-limit`) is outside the subset for Zig \
