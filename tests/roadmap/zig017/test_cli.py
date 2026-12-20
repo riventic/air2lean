@@ -211,8 +211,12 @@ def golden_set(example):
     """`scripts/check.sh`'s golden set of `example` on the x86_64-linux reference host: the
     shared `air/`, then the version's `air/` and `air-linux/`. A later directory replaces every
     earlier file of the same function up to compiler identities (`wake__anon_9723` by
-    `wake__anon_11486`), as `scripts/normalize-air.py`'s overlay does (`overlay_key`)."""
-    layers = {}
+    `wake__anon_11486`), as `scripts/normalize-air.py`'s overlay does (`overlay_key`).
+
+    check.sh compares the set without profiles (`normalize-air.py` drops them): a shared file keeps
+    the profile of the version it was exported with. One translation needs one profile, so a set
+    whose files carry different profiles takes the newest layer's, the version's own."""
+    layers, newest = {}, None
     version = golden_version(example)
     for directory in (ROOT / "tests/golden" / example / "air", ROOT / "tests/golden" / version / example / "air",
                       ROOT / "tests/golden" / version / example / "air-linux"):
@@ -220,6 +224,7 @@ def golden_set(example):
         for path in sorted(directory.glob("*.json")) if directory.is_dir() else []:
             doc = json.loads(path.read_text())
             layer.setdefault(overlay_key(doc), {})[path.name] = doc
+            newest = doc.get("profile", newest)
         layers.update(layer)
     files = {name: doc for layer in layers.values() for name, doc in layer.items()}
     if len({"profile" in doc for doc in files.values()}) > 1:
@@ -229,6 +234,9 @@ def golden_set(example):
             doc["schema"] = min(doc["schema"], 11)
             # A legacy (schema-11) program names no modules (docs/air-json.md §Identity).
             files[name] = strip_identities(doc)
+    elif len({json.dumps(doc.get("profile"), sort_keys=True) for doc in files.values()}) > 1:
+        for doc in files.values():
+            doc["profile"] = copy.deepcopy(newest)
     return files
 
 
@@ -281,6 +289,7 @@ def without_int_ext(text):
     return text
 
 
+LIBM_KEY = r'def libmImpl : Zig.LibmImpl := ⟨"[\"{}\",'
 F16_FMA_VIA_F64 = re.compile(r"Zig\.Float\.conv \.f16 <\$> Zig\.Float\.(fma(?:Rt017)?Chk) ")
 
 
@@ -342,6 +351,11 @@ def upgrades(binary):
             old_head, _, old_body = old.partition("\n")
             new_head, _, new_body = new.partition("\n")
             assert new_head == old_head.replace('"zig_version":"0.16.0"', '"zig_version":"0.17.1"'), example
+            # The key of the profile's transcendental functions starts with the profile's version
+            # (`BuildProfile.libmKey`, premise MTH-02: the version's compiler_rt routine).
+            old_libm, new_libm = (LIBM_KEY.format(version) for version in ("0.16.0", "0.17.1"))
+            assert old_body.count(old_libm) == new_body.count(new_libm) == ("libmImpl" in old_body), example
+            new_body = new_body.replace(new_libm, old_libm)
             # The intended 0.17.1 semantic changes in these goldens: LLVM stores integers with
             # padding bits extended (`Dialect.intPadding`, docs/architecture-audit/enc-exactness.md)
             # compiler-rt f80 `@trunc` (docs/floats.md group I, `Zig.Float.truncRt017Chk`),
