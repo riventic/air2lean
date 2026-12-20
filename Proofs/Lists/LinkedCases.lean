@@ -1,4 +1,4 @@
-import Proofs.Lists.LinkedCode
+import Proofs.Lists.Nodes
 import Proofs.Lists.OpenInv.V0_14_1.H_6c696e7578
 import Proofs.Lists.OpenInv.V0_15_2.H_6c696e7578
 import Proofs.Lists.OpenInv.V0_16_0.H_6c696e7578
@@ -11,9 +11,9 @@ The theorems of `Proofs/Lists/Linked.lean`, with the same statements, over each 
 case's own translation (Proofs/Lists/Open/V…/H_…/Gen.lean: the lists program of
 tests/roadmap/interfaces/air/<v>/lists for Zig 0.14.1, 0.15.2, 0.16.0 and 0.17.1 on Linux, with
 the public translation's allocator settings). `fsym` walks that case's own `reverse` and `sum`
-from the invariants generated from that translation (Proofs/Lists/OpenInv/V…/H_….lean), and the
-case is an instance of the list's code (`LinkedCode`, Proofs/Lists/LinkedCode.lean), whose
-results are stated once. Each block is the public module's, copied by
+from the invariants generated from that translation (Proofs/Lists/OpenInv/V…/H_….lean), over
+the translation-free nodes and lists of Proofs/Lists/Nodes.lean. Each block is the public module's,
+copied by
 `scripts/gen-integrity.py write-instances` and checked by `scripts/gen-integrity.py instances`,
 which requires one block per Open case, opening that case's translation.
 -/
@@ -23,7 +23,7 @@ open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Linked
 
 open Lists.Open.V0_14_1.H_6c696e7578
-open Lists.Linked (list LinkedCode list_nil_admit_plain)
+open Lists.Linked (list list_nil_admit_plain)
 
 variable {X : Ptr → FAssn}
 
@@ -76,32 +76,14 @@ theorem sum_exact (hd : Option Ptr) (xs : List (BitVec 32))
   unfold sum
   fsym [listSeg_snoc_upd]
 
-/-! ## The list's code -/
-
-/-- This translation's `reverse` and `sum` with their walks (`LinkedCode`). -/
-def code : LinkedCode where
-  reverse := reverse
-  sum := sum
-  σ := sumLocals
-  sOf s := s.s
-  pOf s := s.p
-  E := sumExit
-  body := sum.loop6
-  again := sum.again6
-  done := .br5
-  reverse_thread := reverse_thread
-  sum_loop_exact := sum_loop_exact
-  sum_total := sum_total
-  sum_exact := sum_exact
-
 /-- `reverse_thread` read in one thread. -/
 theorem reverse_total (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTotalTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  code.reverse_total hd xs
+  (reverse_thread hd xs).toFTotalTriple
 
 theorem reverse_spec (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  code.reverse_spec hd xs
+  (reverse_total hd xs).toPartial
 
 /-! ## Admissible inputs -/
 
@@ -117,7 +99,7 @@ end Lists.OpenContracts.V0_14_1.H_6c696e7578.Linked
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Linked
 
 open Lists.Open.V0_15_2.H_6c696e7578
-open Lists.Linked (list LinkedCode list_nil_admit_plain)
+open Lists.Linked (list list_nil_admit_plain)
 
 variable {X : Ptr → FAssn}
 
@@ -170,32 +152,14 @@ theorem sum_exact (hd : Option Ptr) (xs : List (BitVec 32))
   unfold sum
   fsym [listSeg_snoc_upd]
 
-/-! ## The list's code -/
-
-/-- This translation's `reverse` and `sum` with their walks (`LinkedCode`). -/
-def code : LinkedCode where
-  reverse := reverse
-  sum := sum
-  σ := sumLocals
-  sOf s := s.s
-  pOf s := s.p
-  E := sumExit
-  body := sum.loop6
-  again := sum.again6
-  done := .br5
-  reverse_thread := reverse_thread
-  sum_loop_exact := sum_loop_exact
-  sum_total := sum_total
-  sum_exact := sum_exact
-
 /-- `reverse_thread` read in one thread. -/
 theorem reverse_total (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTotalTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  code.reverse_total hd xs
+  (reverse_thread hd xs).toFTotalTriple
 
 theorem reverse_spec (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  code.reverse_spec hd xs
+  (reverse_total hd xs).toPartial
 
 /-! ## Admissible inputs -/
 
@@ -211,7 +175,7 @@ end Lists.OpenContracts.V0_15_2.H_6c696e7578.Linked
 namespace Lists.OpenContracts.V0_16_0.H_6c696e7578.Linked
 
 open Lists.Open.V0_16_0.H_6c696e7578
-open Lists.Linked (list LinkedCode list_nil_admit_plain)
+open Lists.Linked (list list_nil_admit_plain)
 
 variable {X : Ptr → FAssn}
 
@@ -264,32 +228,14 @@ theorem sum_exact (hd : Option Ptr) (xs : List (BitVec 32))
   unfold sum
   fsym [listSeg_snoc_upd]
 
-/-! ## The list's code -/
-
-/-- This translation's `reverse` and `sum` with their walks (`LinkedCode`). -/
-def code : LinkedCode where
-  reverse := reverse
-  sum := sum
-  σ := sumLocals
-  sOf s := s.s
-  pOf s := s.p
-  E := sumExit
-  body := sum.loop6
-  again := sum.again6
-  done := .br5
-  reverse_thread := reverse_thread
-  sum_loop_exact := sum_loop_exact
-  sum_total := sum_total
-  sum_exact := sum_exact
-
 /-- `reverse_thread` read in one thread. -/
 theorem reverse_total (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTotalTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  code.reverse_total hd xs
+  (reverse_thread hd xs).toFTotalTriple
 
 theorem reverse_spec (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  code.reverse_spec hd xs
+  (reverse_total hd xs).toPartial
 
 /-! ## Admissible inputs -/
 
@@ -305,7 +251,7 @@ end Lists.OpenContracts.V0_16_0.H_6c696e7578.Linked
 namespace Lists.OpenContracts.V0_17_1.H_6c696e7578.Linked
 
 open Lists.Open.V0_17_1.H_6c696e7578
-open Lists.Linked (list LinkedCode list_nil_admit_plain)
+open Lists.Linked (list list_nil_admit_plain)
 
 variable {X : Ptr → FAssn}
 
@@ -358,32 +304,14 @@ theorem sum_exact (hd : Option Ptr) (xs : List (BitVec 32))
   unfold sum
   fsym [listSeg_snoc_upd]
 
-/-! ## The list's code -/
-
-/-- This translation's `reverse` and `sum` with their walks (`LinkedCode`). -/
-def code : LinkedCode where
-  reverse := reverse
-  sum := sum
-  σ := sumLocals
-  sOf s := s.s
-  pOf s := s.p
-  E := sumExit
-  body := sum.loop6
-  again := sum.again6
-  done := .br5
-  reverse_thread := reverse_thread
-  sum_loop_exact := sum_loop_exact
-  sum_total := sum_total
-  sum_exact := sum_exact
-
 /-- `reverse_thread` read in one thread. -/
 theorem reverse_total (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTotalTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  code.reverse_total hd xs
+  (reverse_thread hd xs).toFTotalTriple
 
 theorem reverse_spec (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  code.reverse_spec hd xs
+  (reverse_total hd xs).toPartial
 
 /-! ## Admissible inputs -/
 

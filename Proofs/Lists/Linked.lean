@@ -1,4 +1,4 @@
-import Proofs.Lists.LinkedCode
+import Proofs.Lists.Nodes
 import Proofs.Lists.OpenInv
 
 /-!
@@ -10,7 +10,7 @@ allocation, so they are proved for every `X`. A list that an allocator built car
 each node's grant in `X` (its padding bytes and the allocator's token), and `X := fun _ => emp` is
 a list of bare fields. `lseg X hd tl ys` is the segment from `hd` to `tl` holding `ys`, and
 `list X hd xs` the whole list (the segment that ends at `null`): the library list family
-`listSeg` (`ZigLean/Sep/Full/ListSeg.lean`) at this node layout (`Proofs/Lists/LinkedCode.lean`).
+`listSeg` (`ZigLean/Sep/Full/ListSeg.lean`) at this node layout (`Proofs/Lists/Nodes.lean`).
 
 * `reverse_thread`: `reverse` turns the list into the list of the items in the other order, and
   returns, as a step of the thread that owns the list (`FTTotalTriple`, the loop by
@@ -34,10 +34,10 @@ parameter is an open interface; `push` and `freeAll`, which allocate and free no
 are proved for every allocator in `Proofs/Lists/Alloc.lean`, with `X` the rest of each node's
 grant.
 
-The walks make this translation an instance of the list's code (`code : LinkedCode`), whose
-results (`reverse_total`, `reverse_spec`, and the step bounds of `Proofs/Lists/Bounded.lean`) are
-stated once in `Proofs/Lists/LinkedCode.lean`; each Open interface case is another instance, over
-its own translation (`Proofs/Lists/LinkedCases.lean`).
+The theorems between the `case instances` markers are stated and proved once here;
+`scripts/gen-integrity.py write-instances` copies them into each Open interface case's namespace
+(`Proofs/Lists/LinkedCases.lean`), where `fsym` walks that case's own translation from its own
+generated invariants (`Proofs/Lists/OpenInv/V…/H_….lean`).
 -/
 
 namespace Lists.Linked
@@ -94,32 +94,14 @@ theorem sum_exact (hd : Option Ptr) (xs : List (BitVec 32))
   unfold sum
   fsym [listSeg_snoc_upd]
 
-/-! ## The list's code -/
-
-/-- This translation's `reverse` and `sum` with their walks (`LinkedCode`). -/
-def code : LinkedCode where
-  reverse := reverse
-  sum := sum
-  σ := sumLocals
-  sOf s := s.s
-  pOf s := s.p
-  E := sumExit
-  body := sum.loop6
-  again := sum.again6
-  done := .br5
-  reverse_thread := reverse_thread
-  sum_loop_exact := sum_loop_exact
-  sum_total := sum_total
-  sum_exact := sum_exact
-
 /-- `reverse_thread` read in one thread. -/
 theorem reverse_total (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTotalTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  code.reverse_total hd xs
+  (reverse_thread hd xs).toFTotalTriple
 
 theorem reverse_spec (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  code.reverse_spec hd xs
+  (reverse_total hd xs).toPartial
 
 /-! ## Admissible inputs -/
 
