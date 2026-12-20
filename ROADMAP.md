@@ -285,8 +285,9 @@ runs a loop. The conditional region around `growCapacity.loop4` hides this diffe
   where the formulas differ must fail the exact growth proof even if the bound holds.
   Build `Proofs.Lists.GrowthCases`, `Proofs.Lists.Append`, the case modules and importers
   including `Proofs.Lists.Container` and `Proofs.Lists.Policy`.
-- Replace `lists_tree` in the [interfaces check](tests/roadmap/interfaces/check.sh)
-  only once it builds the corresponding case theorems and clients directly. Run
+- Build the case theorems and clients directly in the
+  [interfaces check](tests/roadmap/interfaces/check.sh) before deleting `lists_tree`.
+  Keep the header check for each Append translation when removing the swaps. Run
   that fixture and [Lists FBA](tests/roadmap/lists-fba/check.sh) under the guard.
   Stop here for review before picking up Threadsync.
 
@@ -324,12 +325,18 @@ Threadsync conditional blocks, `Variant.lean` and the corresponding CI module sw
 
 #### Delete the transition
 
-**5–8.** Compare the sets of expected and built (example, version, host, theorem)
-tuples. Follow `derived_case` and `case_result` in [theorem-inventory.py](scripts/theorem-inventory.py).
-For a public `<Family>.<rest>`, check the corresponding
-`<Family>.CaseContracts.V<version>.H_<host>.<rest>` in the matching `*Cases` module
-against that case's generated declarations and statement. Derive names from the
-existing API. A missing case, a wrong import or a theorem about the public copy must fail.
+**5–8.** Compare expected and built cases by example, translation stream, version,
+host and theorem. Use `case_api` in [gen-integrity.py](scripts/gen-integrity.py) for
+the version and encoded host. For standard goldens, follow `derived_case` and
+`case_result` in [theorem-inventory.py](scripts/theorem-inventory.py). The public
+module checks its own translation. Check each other translation's `*Cases` theorem
+against its own generated declarations and the public statement.
+
+`derived_case` currently skips theorems with an explicit `gen`, including
+`Proofs/Lists/Open.lean`. Check the Open cases separately against the interface
+matrix above. Removing an Open instance must fail even when the standard `Gen`
+case for that version and host builds. Reject a wrong import or a case theorem
+that still refers to the public copy.
 
 Only once coverage is complete, derive families unconditionally from goldens. Remove
 the marker files, enrollment history check, conditional command and unused imports,
