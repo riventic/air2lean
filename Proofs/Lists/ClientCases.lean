@@ -92,6 +92,12 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 include hfit h
 
+/-! The theorems of `push` and `freeAll` are applied with `@` and the environment `_`: as an
+instance argument, `Ext` would stay a pending type-class problem while Lean matches the theorem
+against the generic hypothesis (`?push next v` against `push ⟨ctx, vtp⟩ next v` under the
+binders of `·`), so the match fails and Lean unfolds `push`'s code instead (on Zig 0.15.2 and
+0.16.0, hundreds of millions of heartbeats). As an explicit `_`, unification assigns it. -/
+
 /-- `pushAll` on a list of `ys`, with a fee for each item of `xs`, returns the list of `xs`
 reversed in front of `ys`, or `error.OutOfMemory` with every node given back, including the ones
 of `ys`, and every fee back. -/
@@ -99,24 +105,24 @@ theorem pushAll_spec (xs ys : List (BitVec 32)) (hd : Option Ptr) :
     CTriple (I.own ⋆ (fees I φ xs.length ⋆ (list I φ hd ys ⋆ vtR vtp fns.toList)) ⋆ plain)
       (pushAll ⟨ctx, vtp⟩ hd xs)
       (fun r => I.own ⋆ (built I φ (xs.reverse ++ ys) r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  pushAllWith_spec (Alloc.push_spec ctx vtp fns I e φ · · hfit h)
-    (Alloc.freeAll_spec ctx vtp fns I e φ · · h) xs ys hd
+  pushAllWith_spec (@Alloc.push_spec _ ctx vtp fns I e φ · · hfit h)
+    (@Alloc.freeAll_spec _ ctx vtp fns I e φ · · h) xs ys hd
 
 /-- `build`, with a fee for each item of `xs`, returns the list of the items of `xs`, in order,
 or `error.OutOfMemory` and the fees: on that path every node it allocated is given back. -/
 theorem build_spec (xs : List (BitVec 32)) :
     CTriple (I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ plain) (build ⟨ctx, vtp⟩ xs)
       (fun r => I.own ⋆ (built I φ xs r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  buildWith_spec (Alloc.push_spec ctx vtp fns I e φ · · hfit h)
-    (Alloc.freeAll_spec ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
+  buildWith_spec (@Alloc.push_spec _ ctx vtp fns I e φ · · hfit h)
+    (@Alloc.freeAll_spec _ ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
 
 /-- `buildThenFree` returns `ok` or `error.OutOfMemory`, and the caller owns what it owned
 before: the allocator's state, the fees and the vtable. -/
 theorem buildThenFree_spec (xs : List (BitVec 32)) :
     CTriple (I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ plain) (buildThenFree ⟨ctx, vtp⟩ xs)
       (fun r => ⟪Ended r⟫ ⋆ (I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ plain)) :=
-  buildThenFreeWith_spec (Alloc.push_spec ctx vtp fns I e φ · · hfit h)
-    (Alloc.freeAll_spec ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
+  buildThenFreeWith_spec (@Alloc.push_spec _ ctx vtp fns I e φ · · hfit h)
+    (@Alloc.freeAll_spec _ ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
 
 end Client
 
@@ -210,6 +216,12 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 include hfit h
 
+/-! The theorems of `push` and `freeAll` are applied with `@` and the environment `_`: as an
+instance argument, `Ext` would stay a pending type-class problem while Lean matches the theorem
+against the generic hypothesis (`?push next v` against `push ⟨ctx, vtp⟩ next v` under the
+binders of `·`), so the match fails and Lean unfolds `push`'s code instead (on Zig 0.15.2 and
+0.16.0, hundreds of millions of heartbeats). As an explicit `_`, unification assigns it. -/
+
 /-- `pushAll` on a list of `ys`, with a fee for each item of `xs`, returns the list of `xs`
 reversed in front of `ys`, or `error.OutOfMemory` with every node given back, including the ones
 of `ys`, and every fee back. -/
@@ -217,24 +229,24 @@ theorem pushAll_spec (xs ys : List (BitVec 32)) (hd : Option Ptr) :
     CTriple (I.own ⋆ (fees I φ xs.length ⋆ (list I φ hd ys ⋆ vtR vtp fns.toList)) ⋆ plain)
       (pushAll ⟨ctx, vtp⟩ hd xs)
       (fun r => I.own ⋆ (built I φ (xs.reverse ++ ys) r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  pushAllWith_spec (Alloc.push_spec ctx vtp fns I e φ · · hfit h)
-    (Alloc.freeAll_spec ctx vtp fns I e φ · · h) xs ys hd
+  pushAllWith_spec (@Alloc.push_spec _ ctx vtp fns I e φ · · hfit h)
+    (@Alloc.freeAll_spec _ ctx vtp fns I e φ · · h) xs ys hd
 
 /-- `build`, with a fee for each item of `xs`, returns the list of the items of `xs`, in order,
 or `error.OutOfMemory` and the fees: on that path every node it allocated is given back. -/
 theorem build_spec (xs : List (BitVec 32)) :
     CTriple (I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ plain) (build ⟨ctx, vtp⟩ xs)
       (fun r => I.own ⋆ (built I φ xs r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  buildWith_spec (Alloc.push_spec ctx vtp fns I e φ · · hfit h)
-    (Alloc.freeAll_spec ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
+  buildWith_spec (@Alloc.push_spec _ ctx vtp fns I e φ · · hfit h)
+    (@Alloc.freeAll_spec _ ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
 
 /-- `buildThenFree` returns `ok` or `error.OutOfMemory`, and the caller owns what it owned
 before: the allocator's state, the fees and the vtable. -/
 theorem buildThenFree_spec (xs : List (BitVec 32)) :
     CTriple (I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ plain) (buildThenFree ⟨ctx, vtp⟩ xs)
       (fun r => ⟪Ended r⟫ ⋆ (I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ plain)) :=
-  buildThenFreeWith_spec (Alloc.push_spec ctx vtp fns I e φ · · hfit h)
-    (Alloc.freeAll_spec ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
+  buildThenFreeWith_spec (@Alloc.push_spec _ ctx vtp fns I e φ · · hfit h)
+    (@Alloc.freeAll_spec _ ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
 
 end Client
 
@@ -328,6 +340,12 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 include hfit h
 
+/-! The theorems of `push` and `freeAll` are applied with `@` and the environment `_`: as an
+instance argument, `Ext` would stay a pending type-class problem while Lean matches the theorem
+against the generic hypothesis (`?push next v` against `push ⟨ctx, vtp⟩ next v` under the
+binders of `·`), so the match fails and Lean unfolds `push`'s code instead (on Zig 0.15.2 and
+0.16.0, hundreds of millions of heartbeats). As an explicit `_`, unification assigns it. -/
+
 /-- `pushAll` on a list of `ys`, with a fee for each item of `xs`, returns the list of `xs`
 reversed in front of `ys`, or `error.OutOfMemory` with every node given back, including the ones
 of `ys`, and every fee back. -/
@@ -335,24 +353,24 @@ theorem pushAll_spec (xs ys : List (BitVec 32)) (hd : Option Ptr) :
     CTriple (I.own ⋆ (fees I φ xs.length ⋆ (list I φ hd ys ⋆ vtR vtp fns.toList)) ⋆ plain)
       (pushAll ⟨ctx, vtp⟩ hd xs)
       (fun r => I.own ⋆ (built I φ (xs.reverse ++ ys) r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  pushAllWith_spec (Alloc.push_spec ctx vtp fns I e φ · · hfit h)
-    (Alloc.freeAll_spec ctx vtp fns I e φ · · h) xs ys hd
+  pushAllWith_spec (@Alloc.push_spec _ ctx vtp fns I e φ · · hfit h)
+    (@Alloc.freeAll_spec _ ctx vtp fns I e φ · · h) xs ys hd
 
 /-- `build`, with a fee for each item of `xs`, returns the list of the items of `xs`, in order,
 or `error.OutOfMemory` and the fees: on that path every node it allocated is given back. -/
 theorem build_spec (xs : List (BitVec 32)) :
     CTriple (I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ plain) (build ⟨ctx, vtp⟩ xs)
       (fun r => I.own ⋆ (built I φ xs r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  buildWith_spec (Alloc.push_spec ctx vtp fns I e φ · · hfit h)
-    (Alloc.freeAll_spec ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
+  buildWith_spec (@Alloc.push_spec _ ctx vtp fns I e φ · · hfit h)
+    (@Alloc.freeAll_spec _ ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
 
 /-- `buildThenFree` returns `ok` or `error.OutOfMemory`, and the caller owns what it owned
 before: the allocator's state, the fees and the vtable. -/
 theorem buildThenFree_spec (xs : List (BitVec 32)) :
     CTriple (I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ plain) (buildThenFree ⟨ctx, vtp⟩ xs)
       (fun r => ⟪Ended r⟫ ⋆ (I.own ⋆ (fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ plain)) :=
-  buildThenFreeWith_spec (Alloc.push_spec ctx vtp fns I e φ · · hfit h)
-    (Alloc.freeAll_spec ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
+  buildThenFreeWith_spec (@Alloc.push_spec _ ctx vtp fns I e φ · · hfit h)
+    (@Alloc.freeAll_spec _ ctx vtp fns I e φ · · h) (Linked.reverse_thread · ·) xs
 
 end Client
 
