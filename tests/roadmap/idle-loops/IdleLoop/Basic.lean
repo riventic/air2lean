@@ -70,6 +70,7 @@ def treeMap {T T' α : Type} (f : T → T') : {n : Nat} → CoN T α n → CoN T
   | _, .sync (.join tid) m k => .sync (.join tid) m fun r m' => treeMap f (k r m')
   | _, .sync (.wait p e sh) m k => .sync (.wait p e sh) m fun r m' => treeMap f (k r m')
   | _, .sync (.wake p c) m k => .sync (.wake p c) m fun r m' => treeMap f (k r m')
+  | _, .sync (.unfairWait p) m k => .sync (.unfairWait p) m fun r m' => treeMap f (k r m')
 
 /-- `x` with every spawn target mapped by `f`. -/
 def retarget {T T' α : Type} (f : T → T') (x : ConcM T α) : ConcM T' α :=
