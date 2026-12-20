@@ -52,7 +52,7 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
-       gen-integrity.py instances (check marked case declarations: Threadsync, the Open cases)
+       gen-integrity.py instances (check marked case declarations: Threadsync, Atomics, the Open cases)
        gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
@@ -1320,6 +1320,10 @@ CASE_SOURCES = {"Mutex": {"orLock", "casLock", "unfairLock"}, "Cond": {"conditio
 # namespaces where theorem-inventory expects to find their public statements.
 MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
                    "Handoff": (".HO",), "WaitGroup": (".WG",)}
+# Modules of other families whose case blocks are their public block verbatim: the generated
+# code has the same shape and names in every case, so the same text names each case's own
+# translation (the case namespace opens it). Lean checks each copy against its Gen.
+VERBATIM_INSTANCES = {"Atomics": ("MessagePassing", "Relaxed", "Proofs")}
 
 
 def instance_block(text, path):
@@ -1358,8 +1362,9 @@ OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": ".Linked", "Bounded": ".
 
 
 def instance_jobs():
-    """Each module with derived case instances (`InstanceJob`): Threadsync's tables above, then
-    the modules of `OPEN_INSTANCES` of each enrolled family with Open cases."""
+    """Each module with derived case instances (`InstanceJob`): Threadsync's tables above, the
+    `VERBATIM_INSTANCES`, then the modules of `OPEN_INSTANCES` of each enrolled family with Open
+    cases."""
     jobs = []
     expected_cases = {}
     if (COMPLETE_INSTANCES | MUTEX_INSTANCES.keys()) & INSTANCE_NAMES.keys():
@@ -1375,6 +1380,8 @@ def instance_jobs():
                        for suffix in MUTEX_INSTANCES[module]}
         jobs.append(InstanceJob(ROOT / "Proofs/Threadsync", module, names, bool(names), missing=missing,
                                 local_sources=set(CASE_SOURCES.get(module, ()))))
+    jobs += [InstanceJob(ROOT / "Proofs" / family, module, {}, True, family)
+             for family, verbatim in VERBATIM_INSTANCES.items() for module in verbatim]
     enrolled = enrolled_families()
     for family, (contracts, modules) in OPEN_INSTANCES.items():
         cases = {case_api(family, version, host, contracts)[1]: case_api(family, version, host, "Open")[1]

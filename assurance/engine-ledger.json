@@ -92,7 +92,7 @@
    "request": "`stackPush`, `push` and `dispatch` walked by `fsym` in `CTriple` from the invariant alone (the invariant, `Gh` and the `Inv` lemmas of lines 34-990 name no translation except `proto`, which is over the module's `Tgt`), so that Proofs/Atomics/StackCases.lean is, per golden case, the same statements with `fsym` walks of that case's own code over one Gen-free invariant module, as Proofs/Slices/SepCases.lean is over Proofs/Slices/Reverse.lean. Until `fsym` walks this client: the two ends of `main` as one code-shape predicate with one generic proof by cases, in place of `first`.",
    "workaround_sites": [],
    "deletion_plan": "",
-   "note": "MessagePassing, Relaxed and Proofs walk code that is the same in every case: they stay inventory swap builds until row case-family-enrollment's last step."
+   "note": "MessagePassing, Relaxed and Proofs have their case theorems (lane atomics-cases, 2026-12-20): `mpRelAcq` and `mpRelaxed` are one code structure `MPCode Tgt so lo` (Proofs/Atomics/MPCode.lean, the writer's store order and `main`'s load order as indices) whose walks and results are stated once in Proofs/Atomics/MessagePassingInv.lean (`MP.run_spec`, `MP.run_safe`) and Proofs/Atomics/RelaxedInv.lean (`MPR.run_spec`), which name no translation; MessagePassing.lean, Relaxed.lean and their Cases modules hold only the instance and the listed theorems, and Proofs.lean/ProofsCases.lean the kernel runs (`okVal`, `sched` in the Gen-free Proofs/Atomics/Run.lean). Each case block is the public block verbatim (`scripts/gen-integrity.py` `VERBATIM_INSTANCES`, checked by `instances`). The walks of MessagePassingInv and RelaxedInv are still `WP` hand walks, not `fsym` (RelaxedInv: row errok-native; MessagePassingInv: `Pre`, row wp-solo-start)."
   },
   {
    "id": "wp-contradiction-whnf",
@@ -1627,7 +1627,7 @@
    "progress": "ThreadLocals.Leak now walks main and the worker with fsym. Full ownership of the slot transfers at spawn and join, and TLS exit supplies the dead-block knowledge for the non-returning load. The remaining raw-memory walks still need error discharge.",
    "request": "Since S4 a partial protocol's step may throw only errors at which the native program stops (`Proto.ErrOk`: `nativeStops` or `.stackOverflow`). A step through an ownership bridge (`WP.liftMem_fowned*`, `callMC_fownedS`) gets this from its thread triple, so `fsym` walks need nothing new. The protocol mains that step over memory the invariant describes directly (raw `WP.liftMem`/`WP.liftM`/`WP.callMC`, no `FOwned`) are hand walks, and each step passes `ErrOk.of_run rfl <fact>` with a library outcome fact (`alloc_native`, `store_native`, `free_native`, `load_native_of_decode (Decodes.of_curBytes …)`, `atomicStoreAt_native_single`, `atomicLoadAt_native_single`, `futexWait_native_of_curBytes`, `tlsEnter_native`, …) whose premises come from the invariant. Wanted: `fsym` walks these mains (raw `liftMem` steps as WP rules), solving the error premise by `ErrOk.of_run` with the library `*_native` facts as side-condition rules and the invariant's facts as their premises. Also: `WP.liftMem_liftR` does not unify with `ConcM.liftMem (StateT.lift boom)` for a user `Result` constant (trace: `WP rule @WP.liftMem_liftR: command`), so its `herr` premise is not exercised by any walk.",
    "workaround_sites": [
-    "Proofs/Atomics/Relaxed.lean",
+    "Proofs/Atomics/RelaxedInv.lean",
     "Proofs/Cancel/Group.lean",
     "tests/roadmap/futures/Futures/Proofs.lean"
    ],
