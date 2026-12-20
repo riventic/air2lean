@@ -1082,8 +1082,9 @@ handles; the locals `init` hold their pointers, `xOf`, `cOf`, `hOf`), the counte
 handles' `undefined`, the spawn loop (`l32`), the join loop (`l88`), the counter's `seq_cst` load;
 after each loop the generated match on its exit (`k9`, `k32`, `k88`); the frees, and `fin`, the
 match on the function's exit. -/
-def mainOf {AV CC : Type} [Enc AV] [Enc CC] (avInit : BitVec 32 → Result AV)
-    (init : Ptr → Ptr → Ptr → σ) (cOf xOf hOf : σ → Ptr) (set6 setSt set29 set85 : BitVec 64 → σ → σ)
+def mainOf {AV : Type} (CC : Type) [Enc AV] [Enc CC] (avInit : BitVec 32 → Result AV)
+    (init : Ptr → Ptr → Ptr → σ) (cOf xOf hOf : σ → Ptr)
+    (set6 setSt set29 set85 : BitVec 64 → σ → σ)
     (l9 : BitVec 32 → Ptr → Ptr → CM Tgt σ E) (again9 : E → Bool)
     (k9 : CM Tgt σ E → E → CM Tgt σ E) (l32 : Ptr → Ptr → CM Tgt σ E) (again32 : E → Bool)
     (k32 : CM Tgt σ E → E → CM Tgt σ E) (l88 : Ptr → CM Tgt σ E) (again88 : E → Bool)
@@ -1234,7 +1235,7 @@ structure CounterCode (Tgt : Type) where
   fin : E → ConcM Tgt (Except ErrName (BitVec 32))
   fin_ret : ∀ v, fin (ret v) = pure v := by intros; rfl
   main : BitVec 32 → ConcM Tgt (Except ErrName (BitVec 32))
-  main_eq : ∀ n, main n = CounterCode.mainOf avInit init cOf xOf hOf set6 setSt set29 set85 l9
+  main_eq : ∀ n, main n = CounterCode.mainOf CC avInit init cOf xOf hOf set6 setSt set29 set85 l9
     again9 k9 l32 again32 k32 l88 again88 k88 ret fin n
 
 attribute [instance] CounterCode.inhb CounterCode.encAV CounterCode.encCC
@@ -1933,7 +1934,7 @@ theorem ex_start {m : Mem} (hpa : PreA m) (hpb : PreB m) : Ex G0 m := by
         rw [hts] at hu; rw [show u = 0 by omega]; exact hf e he⟩))
     · exact .inr (.inr (.inr ⟨hb, hf e he⟩))
   · rw [ht] at hr
-    simp [mem0, Mem.ofGlobals] at hr
+    simp at hr
     rw [hr]; exact ⟨rfl, rfl⟩
 
 
