@@ -1,7 +1,8 @@
 # Encode/decode exactness of the memory model
 
-Status: audit complete; BUG-1 and BUG-2 fixed (branch `codex/enc-exactness-2`); two rows OPEN
-(below). Handoff `~/.cache/air2lean/handoffs/codex__enc-exactness-2.md`.
+Status: audit complete; BUG-1 and BUG-2 fixed (branch `codex/enc-exactness-2`); BUG-3 fixed
+(branch `claude/enc-exactness-2`); one row OPEN: `bool` up to 0.16 (§Open: `bool` up to 0.16, a
+draft fix on branch `claude/enc-bool-padding`).
 
 Rule: every value <-> bytes pair is either exact (`decode (encode v) = v`, and `encode` writes only
 bits the compiler determines) or explicitly unspecified (`.unspecified`, or `.illegal` as a
@@ -20,7 +21,7 @@ Debug; 0.14.1, 0.15.2, 0.16.0, 0.17.0).
 | `uN`/`iN`, `N = 8 * intSize N` | `Enc (BitVec n)` | exact |
 | `uN`/`iN` with padding bits, ≤0.16 LLVM | `Enc (BitVec n)`/`intEncOf` | exact: `loadTruncate` loads the ABI integer and truncates (padding ignored); `store iN` leaves the padding unspecified (model: undefined; observed: a `u24` store leaves byte 3 untouched) |
 | same, 0.17.0 LLVM, and the self-hosted x86_64 backend (Debug x86_64 from 0.15.2) | was `Enc (BitVec n)` | **BUG-1, fixed** (§BUG-1) |
-| `bool` | `Enc Bool` | 0.17.0: exact (`store` zext `i8`). ≤0.16: `store i1`, bits 1–7 unspecified by LangRef, observed 0 on both targets: OPEN (candidate: `.part 1` encoding) |
+| `bool` | `Enc Bool` | 0.17.0: exact (`store` zext `i8`). ≤0.16: `store i1`, bits 1–7 unspecified by LangRef, observed 0 on every target: OPEN (§Open: `bool` up to 0.16) |
 | out-of-range `bool`/exhaustive enum byte | `Enc Bool`, enum instances | `.illegal` (Zig: illegal behaviour) |
 | floats (non-NaN) | `Enc (Float fmt)` | exact; NaN bits undefined (`Float.detMask`, `nan-bits.md`); `f80` bytes 10–15 padding undefined |
 | `*T` | `Enc Ptr` | exact (symbolic `ptrFrag`); integer reads expose the address at load (MM-11) |
@@ -116,6 +117,34 @@ those programs is still executed. Upstream draft:
 native byte images of `error-width` (`native/expected-mismatches-0.17.1.txt`, `enc some_eq_plain`)
 are the same compiler behaviour, recorded before; they are now evidence for the rejection, not an
 accepted mismatch of a translated program.
+
+## Open: `bool` up to 0.16
+
+Reproduced on the current pins (2026-12-20). Zig 0.14.1–0.16.0's LLVM backend stores a `bool`
+with `store i1` and loads it with `load i1` (`bool` is not `isAbiInt`; IR of
+`boolByte` in `tests/roadmap/enc-exactness/enc_exactness.zig`); an atomic store is
+`store atomic i8` of the zero extension. 0.17.1 stores the zero extension as `i8` and loads with
+`trunc nuw` (exact). LLVM LangRef leaves bits 1–7 of a `store i1` unspecified, and a `load i1` of
+bytes that no `store i1` wrote is undefined. Every LLVM code generator in use zeroes bits 1–7
+(SelectionDAG legalization zero-extends in register, GlobalISel and x86 FastISel mask with 1), and
+`boolByte` reads `0x01` on every target and mode (`expected/*.txt`). That is an observed byte, not a
+guaranteed one: the model writes `.int 1` at every version, and `Model.lean`'s `boolByte_true`
+states it for 0.14.1–0.16.0 too.
+
+Failure scenario: a ≤0.16 program that reads a stored `bool` through a `u8` view gets `1` from the
+model, while LangRef allows any value with bit 0 set (an LLVM version whose legalizer keeps the
+register's upper bits writes them). No current code generator does it, so there is no native
+counterexample.
+
+Draft fix (no premise; branch `claude/enc-bool-padding`): `Zig.boolEncLoose`, the storage
+dictionary of a `bool` where the dialect does not store integers extended (LLVM ≤0.16, unknown
+backends): it writes `.part 1` (bit 0 defined), so an integer read is `.unspecified`, and it reads
+`.int 0/1` and a `.part` byte with bit value 0 or 1. It regenerates the ≤0.16 translations that hold
+a `bool` in memory and the proofs over them, so it waits for a regen batch. Open for the
+maintainer: the load side. A `load i1` of a byte written by an atomic store, a `u8` store or a
+`memset` is undefined by LangRef; modelling that strictly makes such reads `.unspecified` (atomic
+`bool` flags read by a plain load in `std`), the alternative is a premise that a `load i1` reads bit
+0 of a byte whose upper bits are 0.
 
 ## Regression rows
 
