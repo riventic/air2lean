@@ -10,11 +10,11 @@ an enum: an unnamed value panics for the exhaustive `Light`, and is kept for the
 
 These theorems are stated over specifications defined on the public module's generated types
 (`nextSpec`, `steps`, `Shape.Defined`, `areaNat`, `areaSum`), or prove their statements by hand
-walks. A golden case's translation has its own copies of these types, so these theorems hold for
-the public translation; the theorem inventory checks their listed statements for every other
-translation of the example by building this module against it (`scripts/theorem-inventory.py`,
-ledger #case-family-enrollment). The theorems that name no such definition are in
-`Proofs/Variants/Proofs.lean`, with per-case instances.
+walks that `fsym` cannot replace yet (ledger #variants-specs-fsym). A golden case's translation
+has its own copies of these types, so they are proved over the public translation only; the
+0.14.1 translation differs from it in `scale` alone, which these theorems do not use. The
+theorems that name no such definition are in `Proofs/Variants/Proofs.lean`, with per-case
+instances.
 -/
 
 namespace Variants

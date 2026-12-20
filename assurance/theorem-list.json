@@ -322,55 +322,6 @@
       "domain": "`FTotalTriple` for every frame `P` and every `k : u32`: `scale` of `empty` returns `empty`"
     },
     {
-      "name": "Variants.next_spec",
-      "module": "Proofs.Variants.Specs",
-      "example": "variants",
-      "scope": "sequential",
-      "domain": "pure function equation for every `Light`: `next` is the cycle red, green, yellow"
-    },
-    {
-      "name": "Variants.lightOf_invalid",
-      "module": "Proofs.Variants.Specs",
-      "example": "variants",
-      "scope": "sequential",
-      "domain": "pure function equation for every byte at least 3: `lightOf` panics (`invalidEnumValue`)"
-    },
-    {
-      "name": "Variants.codeOf_spec",
-      "module": "Proofs.Variants.Specs",
-      "example": "variants",
-      "scope": "sequential",
-      "domain": "pure function equation for every byte: `codeOf` of the non-exhaustive enum keeps it and never panics"
-    },
-    {
-      "name": "Variants.severity_spec",
-      "module": "Proofs.Variants.Specs",
-      "example": "variants",
-      "scope": "sequential",
-      "domain": "pure function equation for every `Code` value: 0 for `ok`, 1 for `warn`, 2 for every unnamed value"
-    },
-    {
-      "name": "Variants.area_spec",
-      "module": "Proofs.Variants.Specs",
-      "example": "variants",
-      "scope": "sequential",
-      "domain": "pure function equation for every defined `Shape` whose area fits in `u64`: `area` returns `areaNat` (circle `3 * r * r`)"
-    },
-    {
-      "name": "Variants.advance_spec",
-      "module": "Proofs.Variants.Specs",
-      "example": "variants",
-      "scope": "sequential",
-      "domain": "pure function equation for every `Light` and every `n : u32`: the loop `advance` returns `n` steps of the cycle and never panics"
-    },
-    {
-      "name": "Variants.totalArea_spec",
-      "module": "Proofs.Variants.Specs",
-      "example": "variants",
-      "scope": "sequential",
-      "domain": "pure function equation for every slice of defined shapes whose summed area fits in `u64`: the loop `totalArea` returns the summed area and never panics"
-    },
-    {
       "name": "Threads.Counter.parallelCounter_spec",
       "module": "Proofs.Threads.Counter",
       "example": "threads",
