@@ -818,13 +818,13 @@ stack block and its fields, `block_fields`; the facts of the steps' runs, `run_f
 `bool_case`; a conjunction's part again, `and_retry`; a protocol's start at `main`'s spawn from
 `FOwned.start0_facts`, backwards with a caller's run lemma for the fork and the `init`
 equation, `main_start`, and forwards, `main_start_ex`), the
-`main` walks of `Proofs/Sync/{Mutex,Handoff,SnapshotCache}.lean` and
+`main` walks of `Proofs/Sync/{Mutex,Handoff}.lean`, `Proofs/SnapshotCache/Client.lean` and
 `Proofs/Threadsync/{Mutex,Handoff}.lean`, and `WPMutex.lean` (the generated `Io.Mutex` of
 `examples/iogroup`: `lock`, `unlock` and the lock loop's body for every protocol with the lock,
 the statements of `Proofs/Iogroup/Lock.lean`; 3 `fsym` calls for the 25 hand steps of the
 hand walk) and `WPHold.lean` (the lock holder's loads and stores by `FLock.Fits.wp_hold` with the
 holder's next places, `U` by the protocol's lemma backwards, a bound forwards; its clients are
-the walks of `Proofs/Sync/{SnapshotCache,Mutex,Handoff}.lean`, `Proofs/Threadsync/{Mutex,Handoff}.lean`
+the walks of `Proofs/SnapshotCache/Client.lean`, `Proofs/Sync/{Mutex,Handoff}.lean`, `Proofs/Threadsync/{Mutex,Handoff}.lean`
 and `Proofs/Iogroup/Counter.lean`). Limits: a segment's post is inferred at its first return (a segment with branches
 whose states differ needs the caller's rule for it); a protocol's ghost update at a stop is
 the protocol's rule (its `Fits` lemmas), not inferred.
