@@ -51,15 +51,16 @@ theorem push_grant (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitV
       (fun r => I.own ⋆ (pushResult I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) := by
   fsym [create_spec ctx vtp fns I e φ hfit h]
 
--- (checking `push_grant`'s statement against itself unfolds `push`'s code on 0.15.2 and 0.16.0)
-set_option maxHeartbeats 1000000 in
+-- (applied in explicit mode, `@` with `_` for the environment and the implicit arguments: as
+-- instance and implicit arguments they stay pending while Lean matches the result, and Lean then
+-- unfolds `push`'s code, on 0.15.2 and 0.16.0 about 780M heartbeats instead of about 100k)
 /-- **`push`** takes a fee and returns a new node in front of `next`, or `error.OutOfMemory` and
 the fee back, for every allocator that meets the contract. -/
 theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  push_of_grant (push_grant ctx vtp fns I e φ next v hfit h)
+  @push_of_grant _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ next v hfit h)
 
 /-! ## `freeAll` -/
 
@@ -176,15 +177,16 @@ theorem push_grant (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitV
       (fun r => I.own ⋆ (pushResult I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) := by
   fsym [create_spec ctx vtp fns I e φ hfit h]
 
--- (checking `push_grant`'s statement against itself unfolds `push`'s code on 0.15.2 and 0.16.0)
-set_option maxHeartbeats 1000000 in
+-- (applied in explicit mode, `@` with `_` for the environment and the implicit arguments: as
+-- instance and implicit arguments they stay pending while Lean matches the result, and Lean then
+-- unfolds `push`'s code, on 0.15.2 and 0.16.0 about 780M heartbeats instead of about 100k)
 /-- **`push`** takes a fee and returns a new node in front of `next`, or `error.OutOfMemory` and
 the fee back, for every allocator that meets the contract. -/
 theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  push_of_grant (push_grant ctx vtp fns I e φ next v hfit h)
+  @push_of_grant _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ next v hfit h)
 
 /-! ## `freeAll` -/
 
@@ -301,15 +303,16 @@ theorem push_grant (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitV
       (fun r => I.own ⋆ (pushResult I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) := by
   fsym [create_spec ctx vtp fns I e φ hfit h]
 
--- (checking `push_grant`'s statement against itself unfolds `push`'s code on 0.15.2 and 0.16.0)
-set_option maxHeartbeats 1000000 in
+-- (applied in explicit mode, `@` with `_` for the environment and the implicit arguments: as
+-- instance and implicit arguments they stay pending while Lean matches the result, and Lean then
+-- unfolds `push`'s code, on 0.15.2 and 0.16.0 about 780M heartbeats instead of about 100k)
 /-- **`push`** takes a fee and returns a new node in front of `next`, or `error.OutOfMemory` and
 the fee back, for every allocator that meets the contract. -/
 theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  push_of_grant (push_grant ctx vtp fns I e φ next v hfit h)
+  @push_of_grant _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ next v hfit h)
 
 /-! ## `freeAll` -/
 
