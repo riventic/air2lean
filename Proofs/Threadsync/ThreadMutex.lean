@@ -5,24 +5,20 @@ import ZigLean.Sep.Full.LockSteps
 import ZigLean.Sep.Full.AutoWP
 
 /-!
-# `Thread.Mutex` of `examples/threadsync` as a mutex (`MutexImpl`, 0.15.2, Linux and macOS)
+# `Thread.Mutex` of `examples/threadsync` as a mutex (`MutexImpl`, 0.15.2, x86_64-linux)
 
-The per-item obligation of `Thread.Mutex` (Zig 0.15.2's std code) in this program's generated
-code: `Thread_Mutex_lock` and `Thread_Mutex_unlock` satisfy the mutex contract
-(`ZigLean/Sep/Full/Mutex.lean`) for every protocol that has the lock (`FLock.Fits`). The
-translation depends on the target (`Proofs/Threadsync/Variant.lean`):
+The per-item obligation of `Thread.Mutex` (Zig 0.15.2's std code, Linux `FutexImpl`) in this
+program's generated code: `Thread_Mutex_lock` and `Thread_Mutex_unlock` satisfy the mutex contract
+(`ZigLean/Sep/Full/Mutex.lean`) for every protocol that has the lock (`FLock.Fits`). The program's
+code is an instance of `ThreadMutexCode` (`ZigLean/Sep/Full/ThreadMutex.lean`), which proves the
+contract once for every program: `mutexCode` names the generated functions and proves their
+equations. The contended value is `3`. `tryLock_eq` takes either acquire (`or(1)`, or a weak
+`cmpxchg 0 → 1`).
 
-- **Linux** (`FutexImpl`, the committed `Gen.lean`): the program's code is an instance of
-  `ThreadMutexCode` (`ZigLean/Sep/Full/ThreadMutex.lean`), which proves the contract once for
-  every program: `mutexCode` names the generated functions and proves their equations. Its
-  `tryLock` is an acquire `or(1)`, or on aarch64-linux
-  (`tests/golden/0.15.2/threadsync/Gen-linux-aarch64.lean`) a weak acquire `cmpxchg` `0 → 1`; the
-  same instance text covers both. The contended value is `3`. The per-case instances are in
-  `Proofs/Threadsync/MutexCases.lean`.
-- **macOS** (`DarwinImpl`): `lock` is `os_unfair_lock_lock` (`Zig.osUnfairLockC`): a loop of an
-  acquire `cmpxchg 0 → 1` with a futex wait while the word is `1`; `unlock` the owner check, a
-  release `xchg 0` and a wake. The contended value is `1`. This file follows the generated
-  control flow with the rules of a lock's code (`ZigLean/Sep/Full/LockRules.lean`).
+Every golden profile has its own instance in `Proofs/Threadsync/MutexCases.lean`: the Linux ones
+of `ThreadMutexCode` (x86_64 `or(1)`, aarch64 weak `cmpxchg`), the macOS one of `DarwinMutexCode`
+(`os_unfair_lock`, premise THR-06, contended value `1`). Clients use only the contract
+`MutexImpl`, so their proofs are one text for every profile.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock
@@ -34,13 +30,11 @@ namespace ThreadMutex
 variable {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
-when_defined Thread_Mutex_FutexImpl_lock
-
 /-- `Thread.Mutex`'s code in this program (`ThreadMutexCode`, Linux `FutexImpl`). `tryLock_eq`
 takes the acquire this target's translation has. -/
 def mutexCode : ThreadMutexCode Tgt where
   M := Thread_Mutex
-  mutexOf := mutexOf
+  mutexOf w := { impl := { state := { raw := w } } }
   mutexOf_bytes w := by
     have h : (Enc.encode w).size = 4 := LawfulEnc.size_encode w
     show Enc.fields 4 [(0, Enc.fields 4 [(0, Enc.fields 4 [(0, Enc.encode w)])])] = _
@@ -109,148 +103,36 @@ def mutexCode : ThreadMutexCode Tgt where
   unlock_eq _ := by
     simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, pure_bind]
 
-/-- `lock` (Linux) by thread `t` at `out` (`g`), at an entry place of the primitive, whose part
-pays the loop's ticks from its unmetered fragment: it holds the mutex, with a resource `rL`
+/-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive, whose part pays the
+loop's ticks from its unmetered fragment: it holds the mutex, with a resource `rL`
 (`ThreadMutexCode.lock_wp` at `mutexCode`). -/
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
-    (hc : L.c = mutexC) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
-    (hen : K.enter (K.pl.ph g)) (hu : 0 < (L.part g).gh.ac.frag .unmetered) (_ : Io)
+    (hc : L.c = ThreadMutexCode.c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
+    (hen : K.enter (K.pl.ph g)) (hu : 0 < (L.part g).gh.ac.frag .unmetered) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (Thread_Mutex_lock p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d :=
-  mutexCode.lock_wp hP hcost hp hc t g hg hok hen hu ‹_› G m d hi
+  mutexCode.lock_wp hP hcost hp hc t g hg hok hen hu io G m d hi
 
-/-- The actual Linux emitted loop pays each reachable tick from an unmetered caller part;
-all remaining caller fragments, including stack resources, keep their exact values. -/
-def lockPre : ThreadId → FAssn := payUnmetered
-
-theorem lockPre_unmetered {t : ThreadId} {r : Res} (h : 0 < r.gh.ac.frag .unmetered) :
-    lockPre t r := h
-
-theorem lock_wp_resource (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
-    (hc : L.c = mutexC) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
-    (hen : K.enter (K.pl.ph g)) (hu : lockPre t (L.part g)) (io : Io)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
-    P.WP t (Thread_Mutex_lock p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-      ∃ r rL, keepPart t (L.part g) r ∧
-        P.inv (upd G' t (L.set (L.setPart g r) .holds rL)) m') G m d :=
-  mutexCode.lock_wp_resource hP hcost hp hc t g hg hok hen hu io G m d hi
-
-/-- `unlock` (Linux) by the holder `t` (`g`), the current thread: the owner check passes, and it
-goes to `out` (`ThreadMutexCode.unlock_wp` at `mutexCode`). -/
+/-- `unlock` by the holder `t` (`g`), the current thread: the owner check passes, and it goes to
+`out` (`ThreadMutexCode.unlock_wp` at `mutexCode`). -/
 theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
-    (hc : L.c = mutexC) (t : ThreadId) (g : γ) (hg : L.ph g = .holds) (hok : ok g) (_ : Io)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) (hcur : m.current = t) :
+    (hc : L.c = ThreadMutexCode.c) (t : ThreadId) (g : γ) (hg : L.ph g = .holds) (hok : ok g)
+    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m)
+    (hcur : m.current = t) :
     P.WP t (Thread_Mutex_unlock p) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d :=
-  mutexCode.unlock_wp hP hcost hp hc t g hg hok ‹_› G m d hi hcur
-
-end_when
-
-when_defined Thread_Mutex_DarwinImpl
-
-/-- The loop invariant of `os_unfair_lock_lock`: thread `t` is at `out` (`g`, the first try) or at
-`spin` (after a futex wait). -/
-def lockInvD (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
-    (_ : Thread_Mutex_lockLocals) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
-  d ≤ D ∧ ∃ g₀, (g₀ = g ∨ g₀ = L.set g .spin rnil) ∧ P.inv (upd G t g₀) m
-
-/-- The loop ends when thread `t` holds the mutex. -/
-def lockPostD (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
-    (r : Bool × Thread_Mutex_lockLocals) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
-  r.1 = false ∧ d < D ∧ m.current = t ∧ ∃ rL, P.inv (upd G t (L.set g .holds rL)) m
-
-/-- One repeat of the loop: the `cmpxchg 0 → 1`; the thread holds the mutex, or it waits at the
-futex (a stop, so the depth gets smaller). -/
-theorem loopD_body (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc1 : L.c = 1) (t : ThreadId)
-    (g : γ) (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g)) (D : Nat)
-    (s : Thread_Mutex_lockLocals)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (h : lockInvD P L t g D s G m d) :
-    P.WP t ((osUnfairLockTry L.ptr : CM Tgt Thread_Mutex_lockLocals Bool).run s) (fun r G' m' d' =>
-      if id r.1 then lockInvD P L t g D r.2 G' m' d' ∧
-        (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : Thread_Mutex_lockLocals) => 0) s)
-      else lockPostD P L t g D r G' m' d') G m d := by
-  unfold osUnfairLockTry
-  fsym [wp_casD hP hc1, wp_waitD hP, L.ph_set, L.set_set, hP.ok_set, lockInvD, lockPostD]
-
-/-- The unticked native macOS lock preserves every actual caller-part assertion as a
-spatial frame beside its returned protected resource. No mode/payment admission is needed. -/
-theorem lock_wp_part (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
-    (hc : L.c = mutexC) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
-    (hen : K.enter (K.pl.ph g)) (A : FAssn) (hA : A (L.part g)) (_ : Io)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
-    P.WP t (Thread_Mutex_lock p) (fun _ G' m' d' => (d' < d ∧ m'.current = t) ∧
-      ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m' ∧
-        (A ⋆ fun r => r = rL) (L.own (upd G' t (L.set g .holds rL)) m' t)) G m d := by
-  subst hp
-  have hc1 : L.c = 1 := hc
-  refine hP.wp_preservePart (p := .holds) (A := A)
-    (B := fun _ _ m' d' => d' < d ∧ m'.current = t) (by decide) hA ?_
-  unfold Thread_Mutex_lock osUnfairLockC
-  fsym [WP.loop _ _ (lockInvD P L t g d) (fun _ => 0) (lockPostD P L t g d)
-    (loopD_body hP hcost hc1 t g hg hok hen d), lockInvD, lockPostD]
-
-/-- This native wrapper performs no emitted tick and preserves the exact arbitrary caller
-part. Its profile imposes no payment closure or unmetered guard. -/
-def lockPre : ThreadId → FAssn := anyPart
-
-theorem lockPre_unmetered {t : ThreadId} {r : Res} (_ : 0 < r.gh.ac.frag .unmetered) :
-    lockPre t r := True.intro
-
-theorem lock_wp_resource (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
-    (hc : L.c = mutexC) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
-    (hen : K.enter (K.pl.ph g)) (_hpre : lockPre t (L.part g)) (io : Io)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
-    P.WP t (Thread_Mutex_lock p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-      ∃ r rL, keepPart t (L.part g) r ∧
-        P.inv (upd G' t (L.set (L.setPart g r) .holds rL)) m') G m d := by
-  refine WP.mono ?_ (lock_wp_part hP hcost hp hc t g hg hok hen (fun r => r = L.part g)
-    rfl io G m d hi)
-  rintro _ G' m' d' ⟨⟨hd, hcur⟩, rL, hi', _⟩
-  exact ⟨hd, hcur, L.part g, rL, rfl, by simpa only [L.setPart_self] using hi'⟩
-
-/-- `lock` (macOS) by thread `t` at `out` (`g`): it holds the mutex, with a resource `rL`. The
-native lock ticks nowhere and needs no caller resource; it takes the Linux rule's unmetered
-premise (unused) so that one client proof walks both targets' `Thread_Mutex_lock`. -/
-theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
-    (hc : L.c = mutexC) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
-    (hen : K.enter (K.pl.ph g)) (_hu : 0 < (L.part g).gh.ac.frag .unmetered) (io : Io)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
-    P.WP t (Thread_Mutex_lock p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-      ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d :=
-  WP.mono (fun _ _ _ _ ⟨⟨hd, hcur⟩, rL, hi', _⟩ => ⟨hd, hcur, rL, hi'⟩)
-    (lock_wp_part hP hcost hp hc t g hg hok hen (fun r => r = L.part g) rfl io G m d hi)
-
-/-- `unlock` (macOS) by the holder `t` (`g`), the current thread: it goes to `out`. -/
-theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
-    (hc : L.c = mutexC) (t : ThreadId) (g : γ) (hg : L.ph g = .holds) (hok : ok g) (_ : Io)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) (hcur : m.current = t) :
-    P.WP t (Thread_Mutex_unlock p) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
-      P.inv (upd G' t (L.set g .out rnil)) m') G m d := by
-  subst hp
-  have hc1 : L.c = 1 := hc
-  obtain ⟨rX, hiL, -⟩ := (hP.inv _ _).mp hi
-  have hrun := hiL.w.ownerCheck (t := t)
-    (by show L.ph (upd G t g t) = _; rw [upd_self]; exact hg) hcur
-  unfold Thread_Mutex_unlock osUnfairUnlockC
-  fsym [WP.liftMem_pure (x := Thread.mutexOwnerCheck L.ptr) hrun rfl,
-    wp_xchgRel hP hc1, wp_wakeOn hP, threadFutexWakeC_eq,
-    L.ph_set, L.set_set, hP.ok_set]
-
-end_when
+  mutexCode.unlock_wp hP hcost hp hc t g hg hok io G m d hi hcur
 
 end ThreadMutex
 
-/-- **`Thread.Mutex` of this program is a mutex** (`MutexImpl`), on Linux and on macOS. -/
-def threadMutex : MutexImpl Tgt where
-  lock p _ := Thread_Mutex_lock p
-  unlock p _ := Thread_Mutex_unlock p
-  c := mutexC
-  lock_pre := ThreadMutex.lockPre
-  lock_post := keepPart
-  lock_unmetered_pre _ _ := ThreadMutex.lockPre_unmetered
-  lock_unmetered_post _ _ _ _ hr := hr
-  lock_wp_resource hP hcost := ThreadMutex.lock_wp_resource hP hcost
-  unlock_wp hP hcost := ThreadMutex.unlock_wp hP hcost
+/-- **`Thread.Mutex` of this program is a mutex** (`MutexImpl`, `ThreadMutexCode.impl`). -/
+def threadMutex : MutexImpl Tgt := ThreadMutex.mutexCode.impl
+
+/-- The `Thread.Mutex` with the word `w` (`mutexCode`'s `mutexOf`). -/
+abbrev mutexOf : BitVec 32 → Thread_Mutex := ThreadMutex.mutexCode.mutexOf
+
+/-- The contended value of the mutex word (`threadMutex`'s: `3`, Linux `FutexImpl`). -/
+abbrev mutexC : Nat := threadMutex.c
 
 end Threadsync
