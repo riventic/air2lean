@@ -407,6 +407,12 @@ FIXTURES = [
     for src, out, ns in (("enc_exactness", "Gen", ""), ("opaque_bytes", "Opaque", ".Opaque"))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
+    # enc-exactness opt_error.zig (BUG-3): translated up to 0.16.0, rejected for 0.17.1 (check.sh).
+    (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/OptError.lean",
+     f"tests/roadmap/enc-exactness/air/{v}/opt_error",
+     ["--namespace", f"EncExactness.V{v.replace('.', '_')}.OptError", "--prefix", "opt_error."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0")
+] + [
     # L04 try-pointers/lifetimes/check.sh: two sources per version.
     (f"tests/roadmap/try-pointers/lifetimes/TryLifetimes/V{v.replace('.', '_')}/{out}.lean",
      f"tests/roadmap/try-pointers/lifetimes/{air}/{v}",
