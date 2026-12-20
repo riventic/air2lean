@@ -168,7 +168,7 @@ remaining obligations** section listing the [premise IDs](premises.md) that
 | [allocation-failure](../tutorials/allocation-failure/README.md) | with any allocator that meets the contract, a failed `try a.create(Node)` leaves the caller's resources unchanged | `Proofs.Lists.Alloc` |
 | [memory-safety](../tutorials/memory-safety/README.md) | with any allocator that meets the contract: no use after free, no double free, no leak | `Proofs.Lists.Client` |
 | [concurrent-clients](../tutorials/concurrent-clients/README.md) | two threads under an `Io.Mutex` always return 4 | `Proofs.Sync.Mutex` |
-| [cross-target](../tutorials/cross-target/README.md) | `Thread.Mutex.lock` keeps the locking thread running on the Linux and macOS translations | `Proofs.Threadsync.ThreadMutex` |
+| [cross-target](../tutorials/cross-target/README.md) | `Thread.Mutex.lock` keeps the locking thread running on the Linux and macOS translations | `Proofs.Threadsync.ThreadMutex`, `Proofs.Threadsync.MutexCases` |
 
 Check all of them (after building the listed modules) with:
 
