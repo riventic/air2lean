@@ -5872,7 +5872,10 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
     -- mentions them (a token `I.tok p bs.size …` of the allocation) waits for the final match,
     -- where it matches up to arithmetic. A measure of an unknown (`?bs.size`) does not fix the
     -- unknown (`abstractMeasures`): the region planner carves the bytes at that size.
-    let preassign (st : St) (qats : Array Expr) : TacticM Unit := do
+    -- (`true`: an atom with unknowns was pre-assigned while a later untaken atom of the state has
+    -- a head it could unify with, `unifyAtom`; without one, the retry's unique pass takes the
+    -- same atoms and the retry repeats this attempt)
+    let preassign (st : St) (qats : Array Expr) : TacticM Bool := do
       let deferred ← sizedRegionBytes qats sizes
       let skip (a : Expr) : MetaM Bool := do
         let a ← instantiateMVars a
@@ -5890,6 +5893,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
       -- Keep the original order first: arithmetic can justify a non-definitional
       -- alternative to a unique direct match, and pure facts can depend on it.
       let mut pending := (ranked.insertionSort (·.2 < ·.2)).map Prod.fst
+      let mut alternative := false
       for unique in (if retry then [true, false] else [false]) do
         let mut later := #[]
         for pat in pending do
@@ -5900,6 +5904,12 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
             if taken[i]! then continue
             let s' ← saveState
             unless ← unifyAtom a st.ats[i]! do s'.restore; continue
+            if !alternative && a.hasExprMVar then
+              let ka := headKey a
+              for j in [i + 1:st.ats.size] do
+                let kb := headKey st.ats[j]!
+                if !taken[j]! && (ka == kb || ka == .anonymous || kb == .anonymous) then
+                  alternative := true; break
             if let some start := before.filter (fun _ => a.hasExprMVar && i + 1 < st.ats.size) then
               let matched ← saveState
               s'.restore
@@ -5944,6 +5954,8 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
           if (u.collectMVars {}).result.any (deferred.contains ·) then return true
           withReducible (isDefEq u v)
         unless ok do s'.restore
+      return alternative
+    let mut alternatives := false
     for _ in [0:3] do
       let qats := atoms Qi
       -- block facts first (of known pointers: an unknown pointer is the atoms', not the first
@@ -5959,7 +5971,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
       for f in qats.filter (·.isAppOfArity liftN 1) do
         φs := φs ++ (← conjuncts (← instantiateMVars f.appArg!)).filter isBlockEq
       let later ← blockFacts φs
-      preassign st qats
+      if ← preassign st qats then alternatives := true
       discard <| blockFacts later
       let Qi1 ← instantiateMVars Qi
       let (Qi2, pQ2) ← instQ Qi1
@@ -6158,7 +6170,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
               found := true; break
           s'.restore
       unless found do
-        if !retry && Qi0.hasExprMVar then
+        if !retry && alternatives && Qi0.hasExprMVar then
           s.restore
           restoreArith
           return ← closeEntail' g sizes true
