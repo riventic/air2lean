@@ -1314,8 +1314,9 @@ INSTANCE_NAMES = {
 # survive deletion of a section (or of a whole case module).
 COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
 # Only shapes absent from the public declarations have a case-owned source.
-CASE_SOURCES = {"Mutex": {"orLock", "casLock"}, "Cond": {"condition"}}
-# Mutex clients currently cover every Linux translation. The suffixes are the
+CASE_SOURCES = {"Mutex": {"orLock", "casLock", "unfairLock"}, "Cond": {"condition"},
+                "Futex": {"darwin"}}
+# The mutex and its clients cover every enrolled profile. The suffixes are the
 # namespaces where theorem-inventory expects to find their public statements.
 MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
                    "Handoff": (".HO",), "WaitGroup": (".WG",)}
@@ -1361,19 +1362,16 @@ def instance_jobs():
     the modules of `OPEN_INSTANCES` of each enrolled family with Open cases."""
     jobs = []
     expected_cases = {}
-    linux_cases = {}
     if (COMPLETE_INSTANCES | MUTEX_INSTANCES.keys()) & INSTANCE_NAMES.keys():
         for family, version, host, _ in golden_profiles(families=enrolled_families() & {"threadsync"}):
             namespace = case_api(family, version, host, "CaseContracts")[1]
             expected_cases[namespace] = case_api(family, version, host)[1]
-            if host.partition("-")[0] == "linux":
-                linux_cases[namespace] = expected_cases[namespace]
         if not expected_cases:
             raise ValueError("no enrolled Threadsync golden cases")
     for module, names in INSTANCE_NAMES.items():
         missing = expected_cases.copy() if module in COMPLETE_INSTANCES else None
         if module in MUTEX_INSTANCES:
-            missing = {ns + suffix: gen for ns, gen in linux_cases.items()
+            missing = {ns + suffix: gen for ns, gen in expected_cases.items()
                        for suffix in MUTEX_INSTANCES[module]}
         jobs.append(InstanceJob(ROOT / "Proofs/Threadsync", module, names, bool(names), missing=missing,
                                 local_sources=set(CASE_SOURCES.get(module, ()))))
@@ -1442,7 +1440,8 @@ def case_instances(write=False):
             raise ValueError(f"{dst}: missing cases {sorted(missing)}")
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
-        if job.public and sources.keys() - used:
+        # A case-owned source is itself an instance; a public one needs a case.
+        if job.public and sources.keys() - used - job.local_sources:
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(parts)
         if current != expected:
