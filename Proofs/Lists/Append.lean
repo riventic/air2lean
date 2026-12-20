@@ -89,9 +89,10 @@ theorem growStep {P : FAssn} (n : BitVec 64) (h : 0 < n.toNat) :
 when_defined array_list_Aligned_u32_null_growCapacity.loop4
 /-- Zig 0.15.2's `growCapacity(current, minimum)` of a full list (`Growth.Code.step`). -/
 theorem growStepFromCapacity {P : FAssn} (c n : BitVec 64) (h : n.toNat = c.toNat + 1) :
-    FTotalTriple P (StateT.lift (growthCode.call c n) : MemM (BitVec 64))
+    FTotalTriple P (StateT.lift (array_list_Aligned_u32_null_growCapacity c n) : MemM (BitVec 64))
       (fun g => ⟪g.toNat = growthCode.growTo n.toNat ∧ n.toNat ≤ g.toNat⟫ ⋆ P) :=
   growthCode.step c n h
+-- a registered rule is found by the head of its command, the generated call itself
 attribute [local fsym] growStepFromCapacity
 end_when
 
