@@ -92,11 +92,8 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 include hfit h
 
-/-! The theorems of `push` and `freeAll` are applied with `@` and the environment `_`: as an
-instance argument, `Ext` would stay a pending type-class problem while Lean matches the theorem
-against the generic hypothesis (`?push next v` against `push ⟨ctx, vtp⟩ next v` under the
-binders of `·`), so the match fails and Lean unfolds `push`'s code instead (on Zig 0.15.2 and
-0.16.0, hundreds of millions of heartbeats). As an explicit `_`, unification assigns it. -/
+/-! The theorems of `push` and `freeAll` are applied in explicit mode, with `_` for the
+environment, for the reason `Alloc.push_spec` applies `push_grant` so (the comment there). -/
 
 /-- `pushAll` on a list of `ys`, with a fee for each item of `xs`, returns the list of `xs`
 reversed in front of `ys`, or `error.OutOfMemory` with every node given back, including the ones
@@ -216,11 +213,8 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 include hfit h
 
-/-! The theorems of `push` and `freeAll` are applied with `@` and the environment `_`: as an
-instance argument, `Ext` would stay a pending type-class problem while Lean matches the theorem
-against the generic hypothesis (`?push next v` against `push ⟨ctx, vtp⟩ next v` under the
-binders of `·`), so the match fails and Lean unfolds `push`'s code instead (on Zig 0.15.2 and
-0.16.0, hundreds of millions of heartbeats). As an explicit `_`, unification assigns it. -/
+/-! The theorems of `push` and `freeAll` are applied in explicit mode, with `_` for the
+environment, for the reason `Alloc.push_spec` applies `push_grant` so (the comment there). -/
 
 /-- `pushAll` on a list of `ys`, with a fee for each item of `xs`, returns the list of `xs`
 reversed in front of `ys`, or `error.OutOfMemory` with every node given back, including the ones
@@ -340,11 +334,8 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 include hfit h
 
-/-! The theorems of `push` and `freeAll` are applied with `@` and the environment `_`: as an
-instance argument, `Ext` would stay a pending type-class problem while Lean matches the theorem
-against the generic hypothesis (`?push next v` against `push ⟨ctx, vtp⟩ next v` under the
-binders of `·`), so the match fails and Lean unfolds `push`'s code instead (on Zig 0.15.2 and
-0.16.0, hundreds of millions of heartbeats). As an explicit `_`, unification assigns it. -/
+/-! The theorems of `push` and `freeAll` are applied in explicit mode, with `_` for the
+environment, for the reason `Alloc.push_spec` applies `push_grant` so (the comment there). -/
 
 /-- `pushAll` on a list of `ys`, with a fee for each item of `xs`, returns the list of `xs`
 reversed in front of `ys`, or `error.OutOfMemory` with every node given back, including the ones

@@ -120,6 +120,7 @@ def variants():
 # case's contract for the public `<Family>.<name>` is `<Family>.OpenContracts.V<v>.H_<host>.<name>`.
 OPEN_CASES = {
     'Proofs/Lists/OpenInv.lean': ('Proofs/Lists/OpenInv', None, None),
+    # (the same versions as scripts/gen-integrity.py LISTS_ALLOC_VERSIONS)
     'Proofs/Lists/AllocInv.lean': ('Proofs/Lists/AllocInv', ('0.15.2', '0.16.0', '0.17.1'),
                                    'Proofs.Lists.AllocNodeCases'),
 }

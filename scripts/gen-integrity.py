@@ -1360,7 +1360,8 @@ class InstanceJob:
 # per module, the suffix of its namespace in each case, or `(suffix, versions)` for a module whose
 # theorems only the cases of those Zig versions claim. Every Open case (of those versions) is
 # required, and each version named must have one.
-LISTS_ALLOC_VERSIONS = ("0.15.2", "0.16.0", "0.17.1")  # (not Zig 0.14.1: docs/interfaces.md)
+# (not Zig 0.14.1: docs/interfaces.md; the same versions as AllocInv's in scripts/invgen.py OPEN_CASES)
+LISTS_ALLOC_VERSIONS = ("0.15.2", "0.16.0", "0.17.1")
 OPEN_INSTANCES = {"lists": ("OpenContracts", {
     "Linked": ".Linked", "Bounded": ".Linked", "AllocNode": (".Alloc", LISTS_ALLOC_VERSIONS),
     "Alloc": (".Alloc", LISTS_ALLOC_VERSIONS), "Client": (".Client", LISTS_ALLOC_VERSIONS)})}
