@@ -64,7 +64,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -77,7 +85,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -90,7 +106,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -103,12 +127,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
@@ -260,7 +300,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -273,7 +321,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -286,7 +342,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -299,12 +363,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
@@ -461,7 +541,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -474,7 +562,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -487,7 +583,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -500,12 +604,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
@@ -662,7 +782,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -675,7 +803,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -688,7 +824,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -701,12 +845,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
@@ -858,7 +1018,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -871,7 +1039,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -884,7 +1060,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -897,12 +1081,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
@@ -1059,7 +1259,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -1072,7 +1280,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -1085,7 +1301,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -1098,12 +1322,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
@@ -1260,7 +1500,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -1273,7 +1521,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -1286,7 +1542,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -1299,12 +1563,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
@@ -1456,7 +1736,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -1469,7 +1757,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -1482,7 +1778,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -1495,12 +1799,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
@@ -1657,7 +1977,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -1670,7 +1998,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -1683,7 +2019,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -1696,12 +2040,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
@@ -1858,7 +2218,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -1871,7 +2239,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -1884,7 +2260,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -1897,12 +2281,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
@@ -2054,7 +2454,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -2067,7 +2475,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -2080,7 +2496,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -2093,12 +2517,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
@@ -2255,7 +2695,15 @@ theorem floatopsCode :
     Code floatopsTarget libmImpl op128Profile fmaProfile op16 op32 op64 op80 op128 cmp64 divExact64 where
   others16 sel h a b c := by
     unfold op16
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels16 n hn a b c _ := by
     match n, hn with
@@ -2268,7 +2716,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others32 sel h a b c := by
     unfold op32
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels32 n hn a b c _ := by
     match n, hn with
@@ -2281,7 +2737,15 @@ theorem floatopsCode :
     | n + 26, h => omega
   others64 sel h a b c := by
     unfold op64
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels64 n hn a b c _ := by
     match n, hn with
@@ -2294,12 +2758,28 @@ theorem floatopsCode :
     | n + 26, h => omega
   others80 sel h a b c := by
     unfold op80
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels80 := op80_sels
   others128 sel h a b c := by
     unfold op128
-    simp (disch := decide) only [sel_ne h]
+    simp only [sel_ne h 0 (by decide), sel_ne h 1 (by decide), sel_ne h 2 (by decide),
+      sel_ne h 3 (by decide), sel_ne h 4 (by decide), sel_ne h 5 (by decide),
+      sel_ne h 6 (by decide), sel_ne h 7 (by decide), sel_ne h 8 (by decide),
+      sel_ne h 9 (by decide), sel_ne h 10 (by decide), sel_ne h 11 (by decide),
+      sel_ne h 12 (by decide), sel_ne h 13 (by decide), sel_ne h 14 (by decide),
+      sel_ne h 15 (by decide), sel_ne h 16 (by decide), sel_ne h 17 (by decide),
+      sel_ne h 18 (by decide), sel_ne h 19 (by decide), sel_ne h 20 (by decide),
+      sel_ne h 21 (by decide), sel_ne h 22 (by decide), sel_ne h 23 (by decide),
+      sel_ne h 24 (by decide), sel_ne h 25 (by decide)]
     rfl
   sels128 n hn a b c _ := by
     match n, hn with
