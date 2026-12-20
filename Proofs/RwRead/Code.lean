@@ -116,8 +116,8 @@ structure RwReadCode (Tgt : Type) where
     intro tgt p h; cases tgt <;> cases h; rfl
   /-- The two `main`s: the `Shared` (64 bytes) with the lock's start value, then the program's
   tail (`rwLockRead`: `readTailOf`; `rwLockSnapshotPair`: `pairTailOf`). -/
-  R : Counted.Main Tgt 64 16 56 sw zL (RwReadCode.readTailOf readShared)
-  P : Counted.Main Tgt 64 16 56 sw zL (RwReadCode.pairTailOf Lk.lockShared Lk.unlockShared)
+  R : Counted.Main Tgt 64 16 56 8 sw zL (RwReadCode.readTailOf readShared)
+  P : Counted.Main Tgt 64 16 56 8 sw zL (RwReadCode.pairTailOf Lk.lockShared Lk.unlockShared)
 
 namespace RwReadCode
 
