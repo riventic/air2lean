@@ -9,7 +9,9 @@
 #                                 translations, the kernel proofs of the models and of
 #                                 EncExactness/Rows.lean), audit their axioms, and compare each
 #                                 model's lines with the recorded ReleaseSafe (LLVM) native outputs
-#                                 expected/<version>-{x86_64,aarch64}-ReleaseSafe.txt
+#                                 expected/<version>-{x86_64,aarch64}-ReleaseSafe.txt; opt_error.zig
+#                                 (BUG-3): rejected for 0.17.1 (LLVM), translated with kernel-checked
+#                                 results equal to expected/opt-error-* up to 0.16.0
 #   check.sh --native VERSION     build native.zig with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE)
 #                                 for x86_64-linux-musl and aarch64-linux-musl (ReleaseSafe and
 #                                 Debug), run them (Docker linux/amd64 and linux/arm64, unless
@@ -69,6 +71,23 @@ case "${1:---check}" in
         cmp "$dir/expected/$2-$arch-$mode.txt" "$work/$exe.txt" ||
           { echo "native $arch-linux-musl $mode ($2) differs from expected/$2-$arch-$mode.txt" >&2; exit 1; }
         echo "native $arch-linux-musl $mode ($2) matches expected/$2-$arch-$mode.txt"
+        # opt_error.zig at a 6-bit error width: an object (std's start code does not compile at
+        # that width) linked with a C main.
+        exe="opt-error-$arch-$mode"
+        "$AIR2LEAN_ZIG_NATIVE" build-obj "-O$mode" -target "$arch-linux-musl" -fno-error-tracing \
+          --error-limit 63 -femit-bin="$work/$exe.o" "$dir/opt_error_native.zig"
+        "$AIR2LEAN_ZIG_NATIVE" cc -target "$arch-linux-musl" "$dir/opt_error_main.c" "$work/$exe.o" \
+          -o "$work/$exe"
+        if [ -n "${!runner_var+set}" ]; then
+          # shellcheck disable=SC2086
+          ${!runner_var} "$work/$exe" 2> "$work/$exe.txt"
+        else
+          docker run --rm --platform "linux/$platform" -v "$work:/w:ro" alpine:3 \
+            sh -c "/w/$exe 2>&1" > "$work/$exe.txt"
+        fi
+        cmp "$dir/expected/opt-error-$2-$arch-$mode.txt" "$work/$exe.txt" ||
+          { echo "native opt_error $arch-linux-musl $mode ($2) differs from expected/opt-error-$2-$arch-$mode.txt" >&2; exit 1; }
+        echo "native opt_error $arch-linux-musl $mode ($2) matches expected/opt-error-$2-$arch-$mode.txt"
       done
     done
     exit ;;
@@ -81,6 +100,7 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-enc-exactness.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 primary="$dir/EncExactness/V0_17_1/Model.lean"
+opt_primary="$dir/EncExactness/V0_16_0/OptErrorModel.lean"
 modules=(EncExactness.Rows) mains=() theorems=()
 for v in "${versions[@]}"; do
   t="V${v//./_}"
@@ -99,6 +119,36 @@ for v in "${versions[@]}"; do
   mains+=("EncExactness.$t.Model:EncExactness.$t.Model.main")
   theorems+=(--declaration "EncExactness.$t.Model.i24RoundTrip_exact"
              --declaration "EncExactness.$t.Model.allocatorWord_unspecified")
+  # `?E` and `E!void` in memory at a 6-bit error width (row `?E` of the audit): translated up to
+  # 0.16.0, rejected for 0.17.1 with the LLVM backend (`checkErrIntStorage`), and translated for
+  # the same 0.17.1 AIR relabelled to the self-hosted x86_64 backend.
+  if [ "$t" = V0_17_1 ]; then
+    if "$translator" "$dir/air/$v/opt_error" -o "$w/OptError.lean" --namespace X \
+        --prefix opt_error. 2> "$w/opt_error.err"; then
+      echo "$v: opt_error.zig (a ?E in memory at a 6-bit error width) translated" >&2; exit 1
+    fi
+    grep -q 'with a zero-bit `T` in memory' "$w/opt_error.err" || { cat "$w/opt_error.err" >&2; exit 1; }
+    python3 - "$dir/air/$v/opt_error" "$w/opt_error_x86" <<'PY'
+import json, pathlib, sys
+source, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+out.mkdir()
+for path in source.glob("*.json"):
+    doc = json.loads(path.read_text())
+    doc["profile"]["backend"] = "stage2_x86_64"
+    (out / path.name).write_text(json.dumps(doc))
+PY
+    "$translator" "$w/opt_error_x86" -o "$w/OptErrorX86.lean" --namespace X --prefix opt_error. \
+      --allow-unqualified-build-mode
+  else
+    "$translator" "$dir/air/$v/opt_error" -o "$w/OptError.lean" \
+      --namespace "EncExactness.$t.OptError" --prefix opt_error.
+    cmp "$w/OptError.lean" "$dir/EncExactness/$t/OptError.lean"
+    [ "$t" = V0_16_0 ] || python3 -B scripts/fixtures.py instance "$opt_primary" --subst "V0_16_0=$t"
+    modules+=("EncExactness.$t.OptErrorModel")
+    mains+=("EncExactness.$t.OptErrorModel:EncExactness.$t.OptErrorModel.main")
+    theorems+=(--declaration "EncExactness.$t.OptErrorModel.sameOptAndErr_true"
+               --declaration "EncExactness.$t.OptErrorModel.unionRoundTrip_true")
+  fi
 done
 # The library: the translations, the models and the version-independent regression rows
 # (EncExactness/Rows.lean: one row per value kind, exact round trip and foreign bytes).
@@ -115,6 +165,18 @@ for v in "${versions[@]}"; do
     compare "$lines" "$dir/expected/$v-${entry%%:*}-ReleaseSafe.txt"
   done
   echo "$v: translation, kernel proofs and $(wc -l < "$lines" | tr -d ' ') model lines match x86_64 and aarch64"
+  opt_lines="$work/lines/EncExactness.V${v//./_}.OptErrorModel.main.txt"
+  for entry in "${arches[@]}"; do
+    native="$dir/expected/opt-error-$v-${entry%%:*}-ReleaseSafe.txt"
+    if [ "$v" = 0.17.1 ]; then
+      # The counterexample of the rejection: native code compares a sign-extended `?E` byte
+      # with a zero-extended `E` byte where the older versions' model reads equal errors.
+      grep -qx 'sameOptAndErr: 0x0' "$native" ||
+        { echo "$native no longer records the 0.17.1 counterexample" >&2; exit 1; }
+    else
+      compare "$opt_lines" "$native"
+    fi
+  done
   # The same AIR under a profile whose backend has no known padding encoding (`Dialect.intPadding`
   # `unknown`): a legacy profile (no backend) and a backend other than LLVM and self-hosted
   # x86_64. Both reject the integers with padding bits in memory instead of guessing an encoding.

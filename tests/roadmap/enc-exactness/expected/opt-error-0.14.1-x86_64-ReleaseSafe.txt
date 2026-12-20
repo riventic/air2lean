@@ -1,0 +1,3 @@
+optErrorCode: 0x28
+sameOptAndErr: 0x1
+unionRoundTrip: 0x1

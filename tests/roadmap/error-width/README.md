@@ -75,11 +75,15 @@ Results, with 0.15.2 and 0.16.0 identical:
   `@errorFromInt` is correct on 0.14.1.
 
 `Model.lean` fails on any mismatch, unless it is listed in
-`native/expected-mismatches-<version>.txt` (none at present); a listed mismatch that no longer
-occurs also fails. `check.sh` also runs ten mutated observations, which it must reject: payload
-offset, code size, `@errorFromInt` bound, zero code, compile verdict, defined code bytes, an
-empty name, and on 0.14.1 an empty name below the top bit, a top-bit `@errorFromInt` rejection
-and a top-bit name read.
+`native/expected-mismatches-<version>.txt`; a listed mismatch that no longer
+occurs also fails. The only list is 0.17.1's: its LLVM backend stores a `?E` sign-extended where it
+stores an `E` zero-extended at a width with padding bits (`enc some_eq_plain 0`), so the translator
+rejects a `?E` in memory there (`checkErrIntStorage`;
+[enc-exactness audit](../../../docs/architecture-audit/enc-exactness.md), BUG-3) and step 6 checks
+that rejection for the 0.17.1 exports at 2, 10 and 17 bits and executes their other functions.
+`check.sh` also runs ten mutated observations, which it must reject: payload offset, code size,
+`@errorFromInt` bound, zero code, compile verdict, defined code bytes, an empty name, and on 0.14.1
+an empty name below the top bit, a top-bit `@errorFromInt` rejection and a top-bit name read.
 
 `check.sh` runs these steps:
 
