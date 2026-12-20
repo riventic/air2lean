@@ -1377,11 +1377,11 @@ def family_instances(family, modules):
             for public in PUBLIC_SOURCES.get(family, {}).get(module, (module,)):
                 src = root / f"{public}.lean"
                 # A public module can have distinct checked implementations per backend.
-                parts = re.split(r"(?=^-- BEGIN case instances)", src.read_text(), flags=re.M)
-                if len(parts) == 1 or any(marker in parts[0] for marker in
-                                          ("-- BEGIN case instances", "-- END case instances")):
+                chunks = re.split(r"(?=^-- BEGIN case instances)", src.read_text(), flags=re.M)
+                if len(chunks) == 1 or any(marker in chunks[0] for marker in
+                                           ("-- BEGIN case instances", "-- END case instances")):
                     raise ValueError(f"{src}: missing or malformed public instance")
-                blocks += [(src, block) for block in parts[1:]]
+                blocks += [(src, block) for block in chunks[1:]]
             for src, block in blocks:
                 lo, hi, role, key = instance_block(block, src)
                 if role == "from" or key in sources or (len(blocks) > 1 and not key):
