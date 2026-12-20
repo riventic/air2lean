@@ -60,6 +60,20 @@ def _group_alive(pgid):
     return True
 
 
+def _members_alive(child):
+    """Whether the group of the reaped leader `child` still has a live member. Under a subreaper an
+    orphaned member is this runner's child, and once it exits its zombie keeps killpg(0) succeeding
+    until it is reaped: reap those first. Only after the leader is reaped, so that the leader's
+    status stays with `child`."""
+    assert child.returncode is not None
+    try:
+        while os.waitpid(-child.pid, os.WNOHANG)[0]:
+            pass
+    except ChildProcessError:
+        pass
+    return _group_alive(child.pid)
+
+
 def _signal_group(pgid, signum):
     try:
         os.killpg(pgid, signum)
@@ -153,7 +167,7 @@ def _stop_group(child, grace):
     deadline = time.monotonic() + grace
     while time.monotonic() < deadline:
         # Probe members only after reaping: an unreaped leader keeps killpg(0) succeeding.
-        if child.poll() is not None and not _group_alive(child.pid):
+        if child.poll() is not None and not _members_alive(child):
             return
         time.sleep(0.02)
     # One KILL, sent while the last probe saw members (or the unreaped leader pins the PGID).
@@ -161,7 +175,7 @@ def _stop_group(child, grace):
     _signal_group(child.pid, signal.SIGKILL)
     child.wait()
     deadline = time.monotonic() + max(grace, 1.0)
-    while _group_alive(child.pid) and time.monotonic() < deadline:
+    while _members_alive(child) and time.monotonic() < deadline:
         time.sleep(0.02)
 
 
@@ -202,7 +216,7 @@ def run(argv, timeout, grace, require_containment=False, sample_interval=SAMPLE_
                 next_sample = time.monotonic() + sample_interval
             time.sleep(0.02)
         if failure is None:
-            if not _group_alive(child.pid) and not escapees.scan():
+            if not _members_alive(child) and not escapees.scan():
                 status = child.returncode
                 return status if status >= 0 else 128 - status
             failure = DESCENDANTS

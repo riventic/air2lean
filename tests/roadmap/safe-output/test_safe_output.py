@@ -89,6 +89,14 @@ def translate(out):
     if mode == 'leave-child':
         child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
         record(child.pid)
+    if mode == 'leave-exited-child':
+        # A child that has exited, never reaped by the stub: a zombie when the stub exits.
+        pid = os.fork()
+        if pid == 0:
+            os._exit(0)
+        while not subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)], capture_output=True,
+                                 text=True).stdout.strip().startswith('Z'):
+            time.sleep(0.02)
     out.write_text('import ZigLean\n-- fresh generated output\n')
 
 if kind == 'elan':
@@ -147,6 +155,9 @@ else:
 # run in real time: the timeout counts from the stage being ready, whatever the host speed. Only
 # stages with a timeout are gated (a stopped clock would also stop the sampling and the grace
 # periods of a stage that never becomes ready), so a timeout test's stub must always become ready.
+# translate.sh and check.sh always pass a timeout (3600 s by default), so every stage they run is
+# gated: one that never becomes ready (leave-child) runs with stopped grace periods, as with an
+# unbounded grace, and must be stopped without waiting one out.
 CLOCK = r'''
 import os, sys, time
 _real, _origin = time.monotonic, []
@@ -380,6 +391,21 @@ class Runner(Stubbed):
         code, output = self.finish(self.run_stub('leave-child'))
         self.assertEqual(code, safe.DESCENDANTS, output)
         self.assert_stopped()
+
+    def test_live_descendant_is_stopped_without_waiting_out_the_grace(self):
+        # Under a subreaper (Linux) the stopped descendant becomes the runner's zombie, which keeps
+        # its group alive until the runner reaps it: with an hour of grace, finish()'s 30 s bound
+        # catches a stop that waits instead of reaping.
+        code, output = self.finish(self.run_stub('leave-child', '--grace', '3600'))
+        self.assertEqual(code, safe.DESCENDANTS, output)
+        self.assert_stopped()
+
+    def test_leader_exit_with_exited_unreaped_child_succeeds(self):
+        # The exited child is no live descendant, though under a subreaper its zombie stays in
+        # the stage's group until the runner reaps it.
+        code, output = self.finish(self.run_stub('leave-exited-child'))
+        self.assertEqual(code, 0, output)
+        self.assertIn('fresh generated output', (self.base / 'Gen.lean').read_text())
 
 
 def marker_visible():
