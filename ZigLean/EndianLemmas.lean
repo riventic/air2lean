@@ -140,6 +140,16 @@ theorem intEncExt_lawful (o : ByteOrder) (signed : Bool) (n : Nat) (c : Option N
 instance intEncExt_lawfulEnc (o : ByteOrder) (signed : Bool) (n : Nat) :
     @LawfulEnc (BitVec n) (intEncExt o signed n) := intEncExt_lawful o signed n
 
+/-- A `bool` stored as Zig up to 0.16.0 stores it (`boolEncLoose`, bit 0 defined) reads back. -/
+instance boolEncLoose_lawfulEnc : @LawfulEnc Bool boolEncLoose where
+  size_encode _ := rfl
+  decode_encode v := by cases v <;> rfl
+
+/-- The byte of a `bool` stored up to 0.16.0 is no integer: bits 1 to 7 are unspecified. -/
+theorem boolEncLoose_byte_unspecified (b : Bool) :
+    (inferInstance : Enc (BitVec 8)).decode (boolEncLoose.encode b) = throw .unspecified := by
+  cases b <;> rfl
+
 /-- A padding bit that is not the extension of the value is `.unspecified` (`trunc nuw`/`trunc nsw`
 poison): the bytes of the `u16` `0x0200` are no `i10` (native 0.17.1 ReleaseSafe reads 512, no
 `i10` at all), and those of the `u32` `0x01000005` no `u24`. -/

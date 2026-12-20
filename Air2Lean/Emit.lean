@@ -373,6 +373,9 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
     pure (size, align, l.offsets)
   match types[id]? with
   | some (.int signed bits) => intStorageEnc intExt order layouts id signed bits
+  -- A `bool` where the dialect does not store integers extended (Zig ≤0.16 with LLVM, an
+  -- unknown backend): `store i1`, bit 0 defined (`Zig.boolEncLoose`, `ZigLean/Endian.lean`).
+  | some .bool => if intExt.isNone then some "Zig.boolEncLoose" else none
   -- A float, a vector under the profile's alignment cap (`Layout.alignCap`): the encoding at the
   -- profile's byte order with that cap (`Zig.capAlign`, `ZigLean/Endian.lean`).
   -- An `f80` stored as integer words (`Layout.floatWords`) names them after the cap.

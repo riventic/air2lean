@@ -145,6 +145,25 @@ unspecified: `intEncOf`. The ABI integer is the one of the size under the cap `c
     let v := x.setWidth n
     if intExtend signed (8 * intSizeAt c n) v = x then pure v else throw .unspecified
 
+/-- `bool` as Zig's LLVM backend up to 0.16.0 stores it: `store i1` (`FuncGen.store`; `bool` is
+not `isAbiInt`), which defines bit 0 and leaves bits 1 to 7 unspecified (LLVM LangRef, `store`).
+The byte is `Byte.part 1`: an integer read of it is `.unspecified`, where the registered
+`Enc Bool` (Zig 0.17's `store i8` of the zero extension, the self-hosted x86_64 backend) defines
+all 8 bits. A load reads `.int 0`/`.int 1` (an atomic store, `store atomic i8` of the zero
+extension, at every version) and a byte whose low `m ≥ 1` bits hold 0 or 1; any other defined
+value is not a `bool` (`.illegal`), anything else `.unspecified`
+(`docs/architecture-audit/enc-exactness.md`, row `bool`). -/
+@[instance_reducible] def boolEncLoose : Enc Bool where
+  size := 1
+  align := 1
+  encode b := #[.part 1 (if b then 1 else 0)]
+  decode bs := match (bs[0]? : Option Byte) with
+    | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal
+    | some (.part m x) =>
+      if m = 0 then throw .unspecified
+      else if x = 0 then pure false else if x = 1 then pure true else throw .illegal
+    | _ => throw .unspecified
+
 /-- A float at order `o` and alignment cap `c`: the bytes of its bits as an integer of the same
 width, a NaN's bits undefined (`Float.detMask`); with words `ws` (`ByteOrder.arrangeWords`), as
 those integer words: Zig 0.17's `f80` off x86 is `[8, 2]` (`Dialect.f80Words`). -/
