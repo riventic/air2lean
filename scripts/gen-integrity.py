@@ -1333,6 +1333,10 @@ def instance_block(text, path):
 
 
 def case_instances(write=False):
+    return finish_instances(threadsync_instance_changes(), write)
+
+
+def threadsync_instance_changes():
     """Derive each namespaced instance from a checked public or case declaration."""
     changes = {}
     root = ROOT / "Proofs/Threadsync"
@@ -1400,7 +1404,7 @@ def case_instances(write=False):
         expected = "".join(parts)
         if current != expected:
             changes[dst] = expected
-    return finish_instances(changes, write)
+    return changes
 
 
 def finish_instances(changes, write):
@@ -1418,6 +1422,10 @@ VERBATIM_INSTANCES = {"threads": ("Disjoint", "Proofs")}
 
 
 def verbatim_instances(write=False):
+    return finish_instances(verbatim_instance_changes(), write)
+
+
+def verbatim_instance_changes():
     """Copy each public block into its case modules' blocks (checked like `case_instances`)."""
     changes = {}
     for family, modules in VERBATIM_INSTANCES.items():
@@ -1447,7 +1455,7 @@ def verbatim_instances(write=False):
             expected = "".join(parts)
             if current != expected:
                 changes[dst] = expected
-    return finish_instances(changes, write)
+    return changes
 
 
 def main(argv=None):
@@ -1476,8 +1484,9 @@ def main(argv=None):
         parser.error("case-family coverage cannot select individual cases")
     try:
         if args.command in ("instances", "write-instances"):
-            write = args.command == "write-instances"
-            errors = case_instances(write=write) + verbatim_instances(write=write)
+            # Both kinds are validated before either writes.
+            errors = finish_instances({**threadsync_instance_changes(), **verbatim_instance_changes()},
+                                      write=args.command == "write-instances")
         elif args.command == "invgen":
             errors = invgen_errors()
         elif args.command == "enrollment":
