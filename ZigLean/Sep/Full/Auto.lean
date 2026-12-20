@@ -2804,9 +2804,12 @@ where go : TacticM (Option (Expr × List MVarId)) := do
     if bis[i]!.isInstImplicit then
       let some inst ← trySynth? (← instantiateMVars (← inferType ms[i]!)) | return none
       unless ← isDefEq ms[i]! inst do return none
-  unless ← closeWith mi.mvarId! (← `(tactic| exact rfl)) do
+  let some (_, inst, tagged) := (← instantiateMVars (← inferType mi)).eq? | return none
+  unless ← isDefEq inst tagged do
     trace[fsym] "tagged union law: the encoding of {σ} is not `Enc.tagged`"; return none
-  unless ← isDefEq concl t do return none
+  mi.mvarId!.assign (← mkEqRefl inst)
+  unless ← isDefEq concl t do
+    trace[fsym] "tagged union law {lem}: {← instantiateMVars concl} is not {t}"; return none
   let mut left := []
   for i in [0:ms.size] do
     let m := ms[i]!.mvarId!

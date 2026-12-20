@@ -86,21 +86,35 @@ theorem headerLen_short_spec (s : Slice) (h : s.len.toNat < 8) :
   fsym
 
 /-- `headerLen` of at least 8 bytes that start with the `Header` `h` (read through a byte-aligned
-pointer): its length if its magic number is right (`fsym`). -/
-theorem headerLen_hdr_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat) :
+pointer) with the magic number: its length (`fsym`). -/
+theorem headerLen_hdr_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat)
+    (hm : h.magic = 0x4C524941#32) :
     FTotalTriple (up (pts s.ptr 1 h)) (headerLen s)
-      (fun r => ⟪r = if h.magic = 0x4C524941#32 then some h.len else none⟫ ⋆ up (pts s.ptr 1 h)) := by
+      (fun r => ⟪r = some h.len⟫ ⋆ up (pts s.ptr 1 h)) := by
+  fsym
+
+/-- `headerLen` of at least 8 bytes that start with a `Header` `h` of another magic number: no
+header (`fsym`). -/
+theorem headerLen_magic_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat)
+    (hm : h.magic ≠ 0x4C524941#32) :
+    FTotalTriple (up (pts s.ptr 1 h)) (headerLen s)
+      (fun r => ⟪r = none⟫ ⋆ up (pts s.ptr 1 h)) := by
   fsym
 
 nonvacuity_witness headerLen_short_spec := ⟨⟨⟨none, 0⟩, 0⟩, by decide, Witness.FAdmit.of_emp⟩
 
-theorem headerLen_hdr_pre : Witness.FAdmit (up (pts Witness.p0 1 (default : Header))) :=
-  Witness.FAdmit.up
-    (Witness.mem1_pts (kind := .heap) (bs := Enc.encode (default : Header)) (by decide +kernel)
-      (by with_unfolding_all rfl) (by decide) (by decide))
-    (Witness.mem1_fseq _ _ (by decide +kernel))
+theorem headerLen_hdr_pre (h : Header) (hs : (Enc.encode h).size = Enc.size Header)
+    (hd : Enc.decode (Enc.encode h) = pure h) : Witness.FAdmit (up (pts Witness.p0 1 h)) :=
+  Witness.FAdmit.up (Witness.mem1_pts (kind := .heap) hs hd (by decide) (by decide))
+    (Witness.mem1_fseq _ _ (by rw [hs]; decide))
 
-nonvacuity_witness headerLen_hdr_spec := ⟨⟨Witness.p0, 8⟩, default, by decide, headerLen_hdr_pre⟩
+/-- A header with the magic number. -/
+def magicHeader : Header := { (default : Header) with magic := 0x4C524941#32 }
+
+nonvacuity_witness headerLen_hdr_spec := ⟨⟨Witness.p0, 8⟩, magicHeader, by decide, rfl,
+  headerLen_hdr_pre magicHeader (by decide +kernel) (by with_unfolding_all rfl)⟩
+nonvacuity_witness headerLen_magic_spec := ⟨⟨Witness.p0, 8⟩, default, by decide, by decide,
+  headerLen_hdr_pre default (by decide +kernel) (by with_unfolding_all rfl)⟩
 
 end Triples
 

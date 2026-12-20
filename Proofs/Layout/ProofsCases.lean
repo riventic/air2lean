@@ -55,9 +55,16 @@ theorem headerLen_short_spec (s : Slice) (h : s.len.toNat < 8) :
     FTotalTriple emp (headerLen s) (fun r => ⟪r = none⟫) := by
   fsym
 
-theorem headerLen_hdr_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat) :
+theorem headerLen_hdr_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat)
+    (hm : h.magic = 0x4C524941#32) :
     FTotalTriple (up (pts s.ptr 1 h)) (headerLen s)
-      (fun r => ⟪r = if h.magic = 0x4C524941#32 then some h.len else none⟫ ⋆ up (pts s.ptr 1 h)) := by
+      (fun r => ⟪r = some h.len⟫ ⋆ up (pts s.ptr 1 h)) := by
+  fsym
+
+theorem headerLen_magic_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat)
+    (hm : h.magic ≠ 0x4C524941#32) :
+    FTotalTriple (up (pts s.ptr 1 h)) (headerLen s)
+      (fun r => ⟪r = none⟫ ⋆ up (pts s.ptr 1 h)) := by
   fsym
 
 end Layout.CaseContracts.V0_14_1.H_6c696e7578
@@ -99,9 +106,16 @@ theorem headerLen_short_spec (s : Slice) (h : s.len.toNat < 8) :
     FTotalTriple emp (headerLen s) (fun r => ⟪r = none⟫) := by
   fsym
 
-theorem headerLen_hdr_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat) :
+theorem headerLen_hdr_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat)
+    (hm : h.magic = 0x4C524941#32) :
     FTotalTriple (up (pts s.ptr 1 h)) (headerLen s)
-      (fun r => ⟪r = if h.magic = 0x4C524941#32 then some h.len else none⟫ ⋆ up (pts s.ptr 1 h)) := by
+      (fun r => ⟪r = some h.len⟫ ⋆ up (pts s.ptr 1 h)) := by
+  fsym
+
+theorem headerLen_magic_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat)
+    (hm : h.magic ≠ 0x4C524941#32) :
+    FTotalTriple (up (pts s.ptr 1 h)) (headerLen s)
+      (fun r => ⟪r = none⟫ ⋆ up (pts s.ptr 1 h)) := by
   fsym
 
 end Layout.CaseContracts.V0_15_2.H_6c696e7578
@@ -143,9 +157,16 @@ theorem headerLen_short_spec (s : Slice) (h : s.len.toNat < 8) :
     FTotalTriple emp (headerLen s) (fun r => ⟪r = none⟫) := by
   fsym
 
-theorem headerLen_hdr_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat) :
+theorem headerLen_hdr_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat)
+    (hm : h.magic = 0x4C524941#32) :
     FTotalTriple (up (pts s.ptr 1 h)) (headerLen s)
-      (fun r => ⟪r = if h.magic = 0x4C524941#32 then some h.len else none⟫ ⋆ up (pts s.ptr 1 h)) := by
+      (fun r => ⟪r = some h.len⟫ ⋆ up (pts s.ptr 1 h)) := by
+  fsym
+
+theorem headerLen_magic_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat)
+    (hm : h.magic ≠ 0x4C524941#32) :
+    FTotalTriple (up (pts s.ptr 1 h)) (headerLen s)
+      (fun r => ⟪r = none⟫ ⋆ up (pts s.ptr 1 h)) := by
   fsym
 
 end Layout.CaseContracts.V0_17_1.H_6c696e7578
