@@ -52,7 +52,7 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
-       gen-integrity.py instances (check marked Threadsync case declarations)
+       gen-integrity.py instances (check marked Threadsync and Atomics case declarations)
        gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
@@ -1326,6 +1326,10 @@ CASE_SOURCES = {"Mutex": {"orLock", "casLock", "unfairLock"}, "Cond": {"conditio
 # namespaces where theorem-inventory expects to find their public statements.
 MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
                    "Handoff": (".HO",), "WaitGroup": (".WG",)}
+# Modules of other families whose case blocks are their public block verbatim: the generated
+# code has the same shape and names in every case, so the same text names each case's own
+# translation (the case namespace opens it). Lean checks each copy against its Gen.
+VERBATIM_INSTANCES = {"Atomics": ("MessagePassing", "Relaxed", "Proofs")}
 
 
 def instance_block(text, path):
@@ -1342,7 +1346,6 @@ def instance_block(text, path):
 def case_instances(write=False):
     """Derive each namespaced instance from a checked public or case declaration."""
     changes = {}
-    root = ROOT / "Proofs/Threadsync"
     expected_cases = {}
     if (COMPLETE_INSTANCES | MUTEX_INSTANCES.keys()) & INSTANCE_NAMES.keys():
         for family, version, host, _ in golden_profiles(families=enrolled_families() & {"threadsync"}):
@@ -1350,11 +1353,17 @@ def case_instances(write=False):
             expected_cases[namespace] = case_api(family, version, host)[1]
         if not expected_cases:
             raise ValueError("no enrolled Threadsync golden cases")
-    for module, names in INSTANCE_NAMES.items():
+    modules = [("Threadsync", module, names) for module, names in INSTANCE_NAMES.items()]
+    modules += [(family, module, {}) for family, verbatim in VERBATIM_INSTANCES.items() for module in verbatim]
+    for family, module, names in modules:
+        root = ROOT / "Proofs" / family
+        threadsync = family == "Threadsync"
         src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
         current = dst.read_text()
         sources = {}
-        if names:
+        # A Threadsync module with no renames has case-owned sources only.
+        has_public = names or not threadsync
+        if has_public:
             public = src.read_text()
             # A public module can have distinct checked implementations per backend.
             blocks = re.split(r"(?=^-- BEGIN case instances)", public, flags=re.M)
@@ -1367,13 +1376,14 @@ def case_instances(write=False):
                     raise ValueError(f"{src}: expected distinct public instance sources")
                 # Match complete identifiers, including primes and Lean predicate suffixes.
                 sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
-        parts = re.split(r"(?=^namespace Threadsync\.CaseContracts\.)", current, flags=re.M)
+        parts = re.split(rf"(?=^namespace {family}\.CaseContracts\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
-        local_sources = set(CASE_SOURCES.get(module, ()))
+        case_sources = set(CASE_SOURCES.get(module, ()) if threadsync else ())
+        local_sources = case_sources.copy()
         used = set()
-        missing = expected_cases.copy() if module in COMPLETE_INSTANCES else None
-        if module in MUTEX_INSTANCES:
+        missing = expected_cases.copy() if threadsync and module in COMPLETE_INSTANCES else None
+        if threadsync and module in MUTEX_INSTANCES:
             missing = {ns + suffix: gen for ns, gen in expected_cases.items()
                        for suffix in MUTEX_INSTANCES[module]}
         for i, case in enumerate(parts[1:], 1):
@@ -1400,7 +1410,7 @@ def case_instances(write=False):
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
         # A case-owned source is itself an instance; a public one needs a case.
-        if names and sources.keys() - used - CASE_SOURCES.get(module, set()):
+        if has_public and sources.keys() - used - case_sources:
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(parts)
         if current != expected:
