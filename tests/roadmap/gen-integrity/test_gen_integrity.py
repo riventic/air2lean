@@ -790,6 +790,44 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.case_instances(write=True)
                 self.assertEqual(dst.read_text(), bad)
 
+    def test_open_instances_of_claimed_versions_require_exactly_those_cases(self):
+        claimed = {"lists": ("OpenContracts", {"Alloc": (".Alloc", ("0.15.2", "0.16.0"))})}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {}), mock.patch.object(gi, "OPEN_INSTANCES", claimed):
+            example = Path(tmp) / "examples/lists"
+            example.mkdir(parents=True)
+            (example / "lists.zig").touch()
+            (example / "all-cases").touch()
+            (Path(tmp) / "compatibility.json").write_text(json.dumps(
+                {"zig": {"versions": [{"version": v} for v in ("0.14.1", "0.15.2", "0.16.0")]}}))
+            root = Path(tmp) / "Proofs/Lists"
+            root.mkdir(parents=True)
+            (root / "Open.lean").touch()
+            block = "-- BEGIN case instances\ntheorem walk : True := trivial\n-- END case instances\n"
+            (root / "Alloc.lean").write_text(f"namespace Lists.Alloc\n{block}end Lists.Alloc\n")
+            dst = root / "AllocCases.lean"
+
+            def case(version):
+                ns = gi.case_api("lists", version, "linux", "OpenContracts")[1] + ".Alloc"
+                gen = gi.case_api("lists", version, "linux", "Open")[1]
+                return f"namespace {ns}\nopen {gen}\n{block}end {ns}\n"
+
+            good = case("0.15.2") + case("0.16.0")
+            dst.write_text(good)
+            self.assertEqual(gi.case_instances(), [])
+            # A case of a version that does not claim the module, or a claimed case removed, fails.
+            for bad, reason in ((case("0.14.1") + good, "unsupported case Lists.OpenContracts.V0_14_1"),
+                                (case("0.15.2"), r"missing cases \['Lists.OpenContracts.V0_16_0")):
+                dst.write_text(bad)
+                with self.assertRaisesRegex(ValueError, reason):
+                    gi.case_instances(write=True)
+                self.assertEqual(dst.read_text(), bad)
+            # A claimed version without an Open case fails closed.
+            dst.write_text(good)
+            with mock.patch.dict(claimed["lists"][1], {"Alloc": (".Alloc", ("0.15.2", "0.13.0"))}), \
+                    self.assertRaisesRegex(ValueError, "no Lists Open case for Zig 0.13.0"):
+                gi.case_instances()
+
     def test_mutex_clients_require_every_namespace(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Mutex": {}}), \
