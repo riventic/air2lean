@@ -52,7 +52,6 @@
   "Gen:Proofs.Floatops.Proofs:0.17.1:darwin",
   "Gen:Proofs.Floatops.Proofs:0.17.1:linux",
   "Gen:Proofs.Floatops.Proofs:0.17.1:linux-aarch64",
-  "Gen:Proofs.Sync.SnapshotCache:0.17.1:linux",
   "Gen:Proofs.Threads.Counter:0.15.2:linux",
   "Gen:Proofs.Threads.Disjoint:0.15.2:linux",
   "Gen:Proofs.Threads.Proofs:0.15.2:linux",
