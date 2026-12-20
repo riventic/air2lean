@@ -536,6 +536,43 @@ def export_example(example, version, target, cpu, output):
         staged.rename(output)
 
 
+BASELINE_X86 = 'x86_64'  # The CPU of `-mcpu=baseline` on x86_64.
+
+
+def rerecord_profiles(examples, golden=ROOT / 'tests/golden'):
+    """Re-export, at the baseline CPU, every x86_64-linux golden AIR file of `examples` whose
+    profile records another CPU (scripts/check.sh exports Linux AIR with `-mcpu=baseline`;
+    docs/architecture-audit/export-host-cpu.md). A file is replaced by its fresh export only when
+    the two agree after check.sh's normalization without the profile; any other difference fails
+    before a file is written (a changed body is a reviewed golden update, not a profile record).
+    Then `regen.sh --pr` rewrites the generated headers and certificates that quote the profiles."""
+    normalize = load('normalize_air', 'normalize-air.py').normalize
+    body = lambda doc: normalize({k: v for k, v in doc.items() if k != 'profile'})
+    replace = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for example in examples:
+            dirs = [golden / example / 'air', *golden.glob(f'*/{example}/air'), *golden.glob(f'*/{example}/air-linux')]
+            stale = {}
+            for path in sorted(p for d in dirs if d.is_dir() for p in d.glob('*.json')):
+                doc = json.loads(path.read_bytes())
+                profile = doc.get('profile') or {}
+                if profile.get('target_triple', '').startswith('x86_64-linux') and profile.get('cpu') != BASELINE_X86:
+                    stale.setdefault(doc['zig_version'], []).append((path, doc))
+            for version, files in sorted(stale.items()):
+                fresh_dir = Path(tmp) / example / version
+                export_example(example, version, 'x86_64-linux-gnu', 'baseline', fresh_dir)
+                for path, doc in files:
+                    fresh = fresh_dir / path.name
+                    if not fresh.is_file():
+                        raise Failed(f'{path.relative_to(golden)}: no fresh baseline export of this function')
+                    if body(json.loads(fresh.read_bytes())) != body(doc):
+                        raise Failed(f'{path.relative_to(golden)}: the baseline export differs beyond the profile')
+                    replace.append((fresh, path))
+        for fresh, path in replace:
+            shutil.copyfile(fresh, path)
+    log('re-recorded %d golden AIR files at the baseline CPU' % len(replace))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--check', action='store_true', help='check only (runs scripts/preflight.sh)')
@@ -547,14 +584,22 @@ def main(argv=None):
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--export-example', nargs=5, metavar=('EXAMPLE', 'ZIG', 'TARGET', 'CPU', 'OUT'),
                         help='stage fresh example AIR in a new directory for golden review')
+    parser.add_argument('--rerecord-profiles', nargs='+', metavar='EXAMPLE',
+                        help='re-export the x86_64-linux golden AIR of EXAMPLEs whose profile is not the '
+                             'baseline CPU (only where the AIR is otherwise unchanged)')
     a = parser.parse_args(argv)
-    if a.export_example:
-        if any(value for key, value in vars(a).items() if key != 'export_example'):
-            parser.error('--export-example runs alone')
+    for option in ('export_example', 'rerecord_profiles'):
+        if not getattr(a, option):
+            continue
+        if any(value for key, value in vars(a).items() if key != option):
+            parser.error('--%s runs alone' % option.replace('_', '-'))
         try:
-            export_example(*a.export_example)
+            if option == 'export_example':
+                export_example(*a.export_example)
+            else:
+                rerecord_profiles(a.rerecord_profiles)
         except (Failed, OSError, ValueError) as error:
-            log('FAILED example export: %s' % error)
+            log('FAILED %s: %s' % (option.replace('_', ' '), error))
             return 1
         return 0
     names = [s[0] for s in STEPS]
