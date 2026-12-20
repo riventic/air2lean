@@ -915,6 +915,41 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.case_instances(write=True)
                 self.assertEqual(cases.read_text(), broken)
 
+    def test_verbatim_copies_open_their_own_translation(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "VERBATIM_INSTANCES", {"demo": ("Walk",)}):
+            root = Path(tmp) / "Proofs/Demo"
+            root.mkdir(parents=True)
+            block = "-- BEGIN case instances\ntheorem walk : True := trivial\n-- END case instances\n"
+            (root / "Walk.lean").write_text(f"namespace Demo\n{block}end Demo\n")
+            cases = root / "WalkCases.lean"
+
+            def case(version, opened=None, body=block, suffix=".Walk"):
+                ns = gi.case_api("demo", version, "linux", "CaseContracts")[1]
+                gen = opened or gi.case_api("demo", version, "linux")[1]
+                return f"namespace {ns}{suffix}\nopen {gen}\n{body}end {ns}{suffix}\n"
+
+            good = case("0.15.2") + case("0.14.1", suffix="")
+            cases.write_text(good.replace("trivial", "stale", 1))
+            self.assertTrue(gi.verbatim_instances())
+            self.assertEqual(gi.verbatim_instances(write=True), [])
+            self.assertEqual(cases.read_text(), good)
+            self.assertEqual(gi.verbatim_instances(), [])
+            other = gi.case_api("demo", "0.14.1", "linux")[1]
+            for broken, reason in ((case("0.15.2", opened=other), "must open"),
+                                   (case("0.15.2") + case("0.15.2"), "duplicate"),
+                                   (block + good, "expected a case namespace"),
+                                   (case("0.15.2", body=block.replace("instances\n", "instances source x\n", 1)),
+                                    "named"),
+                                   (case("0.15.2", body=""), "expected one delimited")):
+                cases.write_text(broken)
+                with self.assertRaisesRegex(ValueError, reason):
+                    gi.verbatim_instances(write=True)
+                self.assertEqual(cases.read_text(), broken)
+            cases.unlink()
+            with self.assertRaises(OSError):
+                gi.verbatim_instances()
+
 
 class InvgenRecordTests(unittest.TestCase):
     """`invgen`: an `Inv.lean` record against the checkout's generator and inputs."""
