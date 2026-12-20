@@ -2,7 +2,7 @@
 
 Status: audit complete; BUG-1 and BUG-2 fixed (branch `codex/enc-exactness-2`); BUG-3 fixed
 (branch `claude/enc-exactness-2`); one row OPEN: `bool` up to 0.16 (§Open: `bool` up to 0.16, a
-draft fix on branch `claude/enc-bool-padding`).
+draft fix in PR #1270).
 
 Rule: every value <-> bytes pair is either exact (`decode (encode v) = v`, and `encode` writes only
 bits the compiler determines) or explicitly unspecified (`.unspecified`, or `.illegal` as a
@@ -136,7 +136,7 @@ model, while LangRef allows any value with bit 0 set (an LLVM version whose lega
 register's upper bits writes them). No current code generator does it, so there is no native
 counterexample.
 
-Draft fix (no premise; branch `claude/enc-bool-padding`): `Zig.boolEncLoose`, the storage
+Draft fix (no premise; PR #1270): `Zig.boolEncLoose`, the storage
 dictionary of a `bool` where the dialect does not store integers extended (LLVM ≤0.16, unknown
 backends): it writes `.part 1` (bit 0 defined), so an integer read is `.unspecified`, and it reads
 `.int 0/1` and a `.part` byte with bit value 0 or 1. It regenerates the ≤0.16 translations that hold
