@@ -7713,19 +7713,20 @@ def rebaseLitPtr? (P x : Expr) : TacticM (Option (Expr × Expr)) := do
   let ptr := mkConst ``Zig.Ptr
   unless x.getAppArgs.any (·.isAppOfArity ``Zig.Ptr.mk 2) do return none
   let ats := atoms P
+  -- (the pointers the atoms name: `pts q …`, `up (regionIn q …)`)
+  let named := ats.flatMap fun a =>
+    (if a.isAppOfArity ``Zig.Full.FAssn.up 1 then a.appArg! else a).getAppArgs
+  -- (the pointer arguments of the command that are closed literals `⟨b, o⟩` no atom names, not
+  -- ones derived by `Ptr.add` from a region's: a rebased pointer is never rebased again)
+  let lits := x.getAppArgs.filter fun q =>
+    q.isAppOfArity ``Zig.Ptr.mk 2 && !q.hasFVar && !q.hasMVar && !named.contains q
+  if lits.isEmpty then return none
   -- (the regions with a known block, once)
   let regions ← (ats.filterMap regionArgs?).filterMapM fun r => do
     if r[0]!.hasExprMVar then return none
     return (← blockOf r[0]!).map (r, ·)
   if regions.isEmpty then return none
-  -- (the pointers the atoms name: `pts q …`, `up (regionIn q …)`)
-  let named := ats.flatMap fun a =>
-    (if a.isAppOfArity ``Zig.Full.FAssn.up 1 then a.appArg! else a).getAppArgs
-  -- (a pointer argument of the command that is a literal `⟨b, o⟩`, not one derived by `Ptr.add`
-  -- from a region's: a rebased pointer is never rebased again)
-  for q in x.getAppArgs do
-    unless q.isAppOfArity ``Zig.Ptr.mk 2 do continue
-    if q.hasFVar || q.hasMVar || named.contains q then continue
+  for q in lits do
     let s ← saveState
     try
       let some (bq, hq) ← blockOf q | s.restore; continue
