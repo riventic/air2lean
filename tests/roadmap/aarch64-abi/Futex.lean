@@ -413,9 +413,11 @@ def wordOf (p : Ptr) : ConcM Tgt String := do
 def contender : Tgt → ConcM Tgt Unit := fun _ => do lock p0; unlock p0
 
 /-- `main` locks, a kid takes the lock and releases it: the word after `between` (with the lock
-held) and `after` (`main`'s unlock and the join). -/
+held) and `after` (`main`'s unlock and the join). The kid's lock may return from its sleep
+spuriously and try again, a loop that only the fuel ends: at fuel 40 every schedule is run
+(6275 for `wordReleased`), and a run out of fuel is `none`. -/
 def contended (between : ConcM Tgt (Option String)) (after : Ptr → ConcM Tgt String) : List String :=
-  outcomes contender (fuel := 120) do
+  outcomes contender (cap := 10000) do
     let p ← word 0
     lock p
     let t ← spawnKid
@@ -465,7 +467,7 @@ def lockRecursive : List String := outcomes noKids do let p ← word 0; lock p; 
 
 -- The audit's counterexample (2026-12-08): a held word never reads `1`, nor any value.
 #guard wordHeld == [unspecified]
-#guard wordContended == [unspecified]
+#guard wordContended.all (· ∈ [unspecified, "none"]) && wordContended.contains unspecified
 #guard wordFree == ["0"] && wordReleased.all (· ∈ ["0", "none"]) && wordReleased.contains "0"
 #guard [unlockUnowned, unlockFree, lockRecursive].all (· == [illegal])
 
