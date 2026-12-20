@@ -113,29 +113,52 @@ def variants():
 # case targets. A case target holds the invariants of the case's own translation
 # `Proofs/<Family>/Open/V<v>/H_<host>/Gen.lean` (namespace `<Family>.Open.V<v>.H_<host>`, its
 # namespaced rule of scripts/gen-integrity.py) at `<directory>/V<v>/H_<host>.lean`, for the case
-# theorems that walk that translation (Proofs/Lists/LinkedCases.lean).
-OPEN_CASES = {'Proofs/Lists/OpenInv.lean': 'Proofs/Lists/OpenInv'}
+# theorems that walk that translation (Proofs/Lists/LinkedCases.lean, AllocCases.lean). Each entry
+# also names the Zig versions whose cases claim those theorems (None: every version; Zig 0.14.1
+# does not claim the allocator proofs, docs/interfaces.md) and, for a target generated with
+# contracts (`FIRST_CONTRACTS`), the module of the case theorems that states each case's own: the
+# case's contract for the public `<Family>.<name>` is `<Family>.OpenContracts.V<v>.H_<host>.<name>`.
+OPEN_CASES = {
+    'Proofs/Lists/OpenInv.lean': ('Proofs/Lists/OpenInv', None, None),
+    'Proofs/Lists/AllocInv.lean': ('Proofs/Lists/AllocInv', ('0.15.2', '0.16.0', '0.17.1'),
+                                   'Proofs.Lists.AllocNodeCases'),
+}
 
 
 def open_cases():
-    """The case target of each target of `OPEN_CASES` for each Open case."""
+    """The case target of each target of `OPEN_CASES` for each of its Open cases, and the
+    contracts (`CONTRACTS`) of each case target generated with them."""
     versions = [v['version'] for v in json.loads((ROOT / 'compatibility.json').read_text())['zig']['versions']]
     host = 'H_' + 'linux'.encode('ascii').hex()
-    targets = []
-    for path, directory in OPEN_CASES.items():
+    targets, contracts = [], {}
+    for path, (directory, claimed, spec) in OPEN_CASES.items():
         root, module = next(t[1:3] for t in FIRST if t[0] == path)
         family, stream = module.split('.')[1:3]
+        unknown = sorted(set(claimed or ()) - set(versions))
+        if unknown:
+            raise ValueError(f"{path}: no Open case for Zig {', '.join(unknown)} (compatibility.json)")
+        public = FIRST_CONTRACTS.get(path, (None, []))[1]
+        if bool(spec) != bool(public) or any(not name.startswith(family + '.') for name in public):
+            raise ValueError(f'{path}: its case targets need a contracts module exactly when it has '
+                             f'contracts, each in the family {family}')
         for version in versions:
+            if claimed is not None and version not in claimed:
+                continue
             case = f"V{version.replace('.', '_')}.{host}"
-            targets.append((f"{directory}/{case.replace('.', '/')}.lean", root,
-                            f'Proofs.{family}.{stream}.{case}.Gen', f'{family}.{stream}.{case}'))
-    return targets
+            target = (f"{directory}/{case.replace('.', '/')}.lean", root,
+                      f'Proofs.{family}.{stream}.{case}.Gen', f'{family}.{stream}.{case}')
+            targets.append(target)
+            if spec:
+                contracts[target[0]] = (spec, [f'{family}.OpenContracts.{case}.{name.removeprefix(family + ".")}'
+                                               for name in public])
+    return targets, contracts
 
 
+OPEN_TARGETS, OPEN_CONTRACTS = open_cases()
 # Every generated file: (Inv.lean, fixture root, translated module, its namespace)
-TARGETS = FIRST + [target for _, _, target in variants()] + open_cases()
-CONTRACTS = {**FIRST_CONTRACTS, **{target[0]: FIRST_CONTRACTS[path] for _, path, target in variants()
-                                   if path in FIRST_CONTRACTS}}
+TARGETS = FIRST + [target for _, _, target in variants()] + OPEN_TARGETS
+CONTRACTS = {**FIRST_CONTRACTS, **OPEN_CONTRACTS,
+             **{target[0]: FIRST_CONTRACTS[path] for _, path, target in variants() if path in FIRST_CONTRACTS}}
 
 
 def source(root, module):

@@ -1353,8 +1353,13 @@ class InstanceJob:
 
 # The Open interface families (`open_profiles`) whose case files derive their instances from the
 # public module unchanged: by family, the namespace word of its case theorems (`case_api`) and,
-# per module, the suffix of its namespace in each case. Every Open case is required.
-OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": ".Linked", "Bounded": ".Linked"})}
+# per module, the suffix of its namespace in each case, or `(suffix, versions)` for a module whose
+# theorems only the cases of those Zig versions claim. Every Open case (of those versions) is
+# required, and each version named must have one.
+LISTS_ALLOC_VERSIONS = ("0.15.2", "0.16.0", "0.17.1")  # (not Zig 0.14.1: docs/interfaces.md)
+OPEN_INSTANCES = {"lists": ("OpenContracts", {
+    "Linked": ".Linked", "Bounded": ".Linked", "AllocNode": (".Alloc", LISTS_ALLOC_VERSIONS),
+    "Alloc": (".Alloc", LISTS_ALLOC_VERSIONS), "Client": (".Client", LISTS_ALLOC_VERSIONS)})}
 
 
 def instance_jobs():
@@ -1377,16 +1382,20 @@ def instance_jobs():
                                 local_sources=set(CASE_SOURCES.get(module, ()))))
     enrolled = enrolled_families()
     for family, (contracts, modules) in OPEN_INSTANCES.items():
-        cases = {case_api(family, version, host, contracts)[1]: case_api(family, version, host, "Open")[1]
+        cases = {version: (case_api(family, version, host, contracts)[1], case_api(family, version, host, "Open")[1])
                  for _, version, host, _ in open_profiles(enrolled & {family})}
         name = family[0].upper() + family[1:]
         if not cases:
             if any((ROOT / "Proofs" / name / f"{module}Cases.lean").exists() for module in modules):
                 raise ValueError(f"no enrolled {name} Open cases for its case instance modules")
             continue
-        for module, suffix in modules.items():
+        for module, claim in modules.items():
+            suffix, versions = (claim, None) if isinstance(claim, str) else claim
+            if unknown := sorted(set(versions or ()) - cases.keys()):
+                raise ValueError(f"Proofs/{name}/{module}Cases.lean: no {name} Open case for Zig {', '.join(unknown)}")
             jobs.append(InstanceJob(ROOT / "Proofs" / name, module, {}, True, name, contracts, "Open",
-                                    {ns + suffix: gen for ns, gen in cases.items()}))
+                                    {ns + suffix: gen for version, (ns, gen) in cases.items()
+                                     if versions is None or version in versions}))
     return jobs
 
 
