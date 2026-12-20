@@ -1,3 +1,4 @@
+import ZigLean.Mem.Tuple
 import ZigLean.Sep.Full.Typed
 import ZigLean.Sep.Full.Struct
 
