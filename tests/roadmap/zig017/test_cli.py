@@ -234,7 +234,7 @@ def golden_set(example):
             doc["schema"] = min(doc["schema"], 11)
             # A legacy (schema-11) program names no modules (docs/air-json.md §Identity).
             files[name] = strip_identities(doc)
-    elif len({json.dumps(doc.get("profile"), sort_keys=True) for doc in files.values()}) > 1:
+    elif any(doc.get("profile") != newest for doc in files.values()):
         for doc in files.values():
             doc["profile"] = copy.deepcopy(newest)
     return files
@@ -289,7 +289,9 @@ def without_int_ext(text):
     return text
 
 
-LIBM_KEY = r'def libmImpl : Zig.LibmImpl := ⟨"[\"{}\",'
+# The key of the profile's transcendental functions starts with the profile's version
+# (`BuildProfile.libmKey`, premise MTH-02: the version's compiler_rt routine).
+OLD_LIBM, NEW_LIBM = (r'def libmImpl : Zig.LibmImpl := ⟨"[\"' + v + r'\",' for v in ("0.16.0", "0.17.1"))
 F16_FMA_VIA_F64 = re.compile(r"Zig\.Float\.conv \.f16 <\$> Zig\.Float\.(fma(?:Rt017)?Chk) ")
 
 
@@ -351,11 +353,9 @@ def upgrades(binary):
             old_head, _, old_body = old.partition("\n")
             new_head, _, new_body = new.partition("\n")
             assert new_head == old_head.replace('"zig_version":"0.16.0"', '"zig_version":"0.17.1"'), example
-            # The key of the profile's transcendental functions starts with the profile's version
-            # (`BuildProfile.libmKey`, premise MTH-02: the version's compiler_rt routine).
-            old_libm, new_libm = (LIBM_KEY.format(version) for version in ("0.16.0", "0.17.1"))
-            assert old_body.count(old_libm) == new_body.count(new_libm) == ("libmImpl" in old_body), example
-            new_body = new_body.replace(new_libm, old_libm)
+            # The libm key's profile version (OLD_LIBM), declared once iff the module calls libm.
+            assert old_body.count(OLD_LIBM) == new_body.count(NEW_LIBM) == int("libmImpl" in old_body), example
+            new_body = new_body.replace(NEW_LIBM, OLD_LIBM)
             # The intended 0.17.1 semantic changes in these goldens: LLVM stores integers with
             # padding bits extended (`Dialect.intPadding`, docs/architecture-audit/enc-exactness.md)
             # compiler-rt f80 `@trunc` (docs/floats.md group I, `Zig.Float.truncRt017Chk`),
