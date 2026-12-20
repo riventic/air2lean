@@ -528,6 +528,13 @@ partial def headKey (e : Expr) : Name :=
     | .fvar _ => `fvar
     | _ => .anonymous
 
+/-- The heads of `a` and `b` may agree (`headKey`; an unknown head agrees with any head): the
+filter of `unifyKeyed` and `unifyAtom`. -/
+def headsMeet (a b : Expr) : Bool :=
+  let ka := headKey a
+  let kb := headKey b
+  ka == kb || ka == .anonymous || kb == .anonymous
+
 /-- One reducible unfolding of `e`'s head constant (`MM σ` to `StateT σ MemM`), beta-reduced. -/
 def unfoldReducible? (e : Expr) : MetaM (Option Expr) := do
   let .const c _ := e.getAppFn | return none
@@ -577,9 +584,7 @@ enum literal `mem_Alignment.«1»` against the `{ bits := 0#6 }` that Zig 0.14.1
 assignments type-checked unless `a` is a bare unknown (whose assignment `isDefEq` type-checks
 itself; `isDefEqChecked`). -/
 partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
-  let ka := headKey a
-  let kb := headKey b
-  if ka != kb && ka != .anonymous && kb != .anonymous then
+  if !headsMeet a b then
     -- values (words, numbers, flags) of different heads may still be equal by unfolding
     -- (`os.protReadWrite` and the generated `Packed.toBits (Packed.ofBits 3)`)
     -- ground values only: a pattern with metavariables must not be matched by unfolding
@@ -604,9 +609,7 @@ partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
 
 /-- Unify atoms when the heads agree, without unfolding values. -/
 def unifyAtom (a b : Expr) : MetaM Bool := do
-  let ka := headKey a
-  let kb := headKey b
-  if ka != kb && ka != .anonymous && kb != .anonymous then return false
+  unless headsMeet a b do return false
   withReducibleAndInstances (isDefEq a b)
 
 /-! ## Solvers -/
@@ -5904,12 +5907,10 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
             if taken[i]! then continue
             let s' ← saveState
             unless ← unifyAtom a st.ats[i]! do s'.restore; continue
-            if !alternative && a.hasExprMVar then
-              let ka := headKey a
-              for j in [i + 1:st.ats.size] do
-                let kb := headKey st.ats[j]!
-                if !taken[j]! && (ka == kb || ka == .anonymous || kb == .anonymous) then
-                  alternative := true; break
+            if !retry && !alternative && a.hasExprMVar &&
+                (List.range' (i + 1) (st.ats.size - i - 1)).any (fun j =>
+                  !taken[j]! && headsMeet a st.ats[j]!) then
+              alternative := true
             if let some start := before.filter (fun _ => a.hasExprMVar && i + 1 < st.ats.size) then
               let matched ← saveState
               s'.restore
