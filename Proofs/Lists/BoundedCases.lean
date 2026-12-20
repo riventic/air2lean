@@ -4,8 +4,8 @@ import Proofs.Lists.LinkedCases
 # Step bounds for each Open interface case with its own translation
 
 The theorems of `Proofs/Lists/Bounded.lean`, with the same statements, over each Open interface
-case's own translation: results of that case's instance of the list's code
-(`Lists.OpenContracts.V…/H_….Linked.code`, Proofs/Lists/LinkedCases.lean). Each block is the
+case's own translation, from that case's `sum_loop_exact` and `sum_exact`
+(`Lists.OpenContracts.V…/H_….Linked`, Proofs/Lists/LinkedCases.lean). Each block is the
 public module's, copied by `scripts/gen-integrity.py write-instances` and checked by
 `scripts/gen-integrity.py instances`, which requires one block per Open case.
 -/
