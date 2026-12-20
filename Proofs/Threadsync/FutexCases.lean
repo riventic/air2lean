@@ -2,7 +2,8 @@ import Proofs.Threadsync.Cases
 import ZigLean.Sep.Full.ThreadFutex
 
 /-! Each translated wake satisfies the equations of its OS implementation.
-The instance bodies come from the corresponding checked blocks of `Futex.lean`. -/
+The Linux instance bodies come from the checked public block of `Futex.lean`; the macOS
+instance (`DarwinWakeCode`) is its own source here, over the 0.15.2 macOS translation. -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full
 
@@ -102,7 +103,7 @@ namespace Threadsync.CaseContracts.V0_15_2.H_64617277696e
 
 open Threadsync.Gen.V0_15_2.H_64617277696e
 
--- BEGIN case instances from darwin
+-- BEGIN case instances source darwin
 /-- `UL{ .op = .COMPARE_AND_WAIT, .NO_ERRNO = true, .WAKE_ALL = all }` as the `u32` the kernel
 reads: the request `DarwinWakeCode.ulOp all`. -/
 theorem ul_bits (all : Bool) :

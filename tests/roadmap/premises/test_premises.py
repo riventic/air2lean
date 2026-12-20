@@ -1521,7 +1521,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_every_shipped_proof_module_is_indexed(self):
         # Every module with a theorem the selected translation elaborates (one outside an inactive
-        # `when_defined` block, as `Proofs/Threadsync/ThreadMutex.lean`'s macOS `lock_wp` on Linux).
+        # `when_defined` block, as `Proofs/Lists/Append.lean`'s 0.15.2 loop lemmas over 0.17.1).
         files = {f for f, _ in self.entries}
         repo = premises.load_repository(ROOT, premises.load_config(ROOT / premises.CONFIG))
         for rel, lean in sorted(repo.files.items()):
@@ -1546,17 +1546,22 @@ class RepositoryTests(unittest.TestCase):
                              set(counter))
         # `Deadline.init` is translated with `std.time.Timer` over `clock_gettime` (OSK-01).
         self.assertIn("OSK-01", self.premises_of("Proofs/Threadsync/DeadlineInit.lean", "Threadsync.dinit_eq"))
-        # Linux selects FutexImpl. The Darwin attribution comes only from the conservative
-        # runtime-source fallback, rather than elaborating the inactive DarwinImpl block.
+        # The public translation is Linux FutexImpl (the macOS DarwinImpl is a case instance in
+        # MutexCases). The Darwin attribution comes only from the conservative runtime-source
+        # fallback.
         lock = self.entries[("Proofs/Threadsync/ThreadMutex.lean", "Threadsync.ThreadMutex.lock_wp")]
         self.assertIn("THR-05", lock["premises"])
         self.assertIn("THR-06", lock["premises"])
         self.assertTrue(lock["via"]["THR-06"])
         self.assertTrue(all("source runtime fallback" in reason for reason in lock["via"]["THR-06"]))
-        # Preserve the inactive-Darwin negative control separately from conservative fallback.
+        # Negative control: the Linux rule has no direct THR-06 (only the conservative fallback).
         direct_premises = {pid for pid, reasons in lock["via"].items()
                            if any("source runtime fallback" not in reason for reason in reasons)}
         self.assertNotIn("THR-06", direct_premises)
+        # The macOS case's client rests on THR-06 directly (its DarwinImpl code).
+        darwin = self.entries[("Proofs/Threadsync/MutexCases.lean",
+                               "Threadsync.CaseContracts.V0_15_2.H_64617277696e.MutexCounter.mutexCounter_spec")]
+        self.assertTrue(any("source runtime fallback" not in reason for reason in darwin["via"]["THR-06"]))
         self.assertIn("PRF-02", self.premises_of("Proofs/Sync/RwLockFixture.lean", "Sync.RwLockRead.rwLockRead_spec"))
         self.assertIn("ALC-04", self.premises_of("tests/roadmap/byte-sentinel/Check.lean", "example@L19"))
         self.assertIn("EXT-01", self.premises_of("tests/roadmap/models/Model.lean", "RegistryExample.evidence"))

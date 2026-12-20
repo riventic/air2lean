@@ -723,7 +723,7 @@ class CaseInstanceTests(unittest.TestCase):
 
     def test_complete_instance_profiles_follow_golden_inputs(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
-                mock.patch.object(gi, "INSTANCE_NAMES", {"Event": {"resetEvent": "event"}}):
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Threadsync/Event": {"resetEvent": "event"}}):
             example = Path(tmp) / "examples/threadsync"
             example.mkdir(parents=True)
             (example / "threadsync.zig").touch()
@@ -749,10 +749,10 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.case_instances(write=True)
                 self.assertEqual(dst.read_text(), bad)
 
-    def test_mutex_clients_require_every_linux_namespace(self):
+    def test_mutex_clients_require_every_namespace(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
-                mock.patch.object(gi, "INSTANCE_NAMES", {"Mutex": {}}), \
-                mock.patch.object(gi, "CASE_SOURCES", {"Mutex": {"lock", "counter"}}), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Threadsync/Mutex": None}), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Threadsync/Mutex": {"lock", "counter"}}), \
                 mock.patch.object(gi, "enrolled_families", return_value={"threadsync"}), \
                 mock.patch.object(gi, "golden_profiles", return_value=[
                     ("threadsync", "0.15.2", host, []) for host in ("linux", "linux-aarch64", "darwin")]):
@@ -766,18 +766,18 @@ class CaseInstanceTests(unittest.TestCase):
                         f"def code := 1\n-- END case instances\nend {ns}{suffix}\n"
                         for suffix, name in (("", "lock"), (".MutexCounter", "counter"))]
 
-            blocks = cases("linux", "source") + cases("linux-aarch64", "from")
+            blocks = cases("linux", "source") + cases("linux-aarch64", "from") + cases("darwin", "from")
             dst.write_text("".join(blocks))
             self.assertEqual(gi.case_instances(), [])
-            for missing in (2, 3):
+            for missing in (2, 3, 4, 5):
                 dst.write_text("".join(blocks[:missing] + blocks[missing+1:]))
                 with self.assertRaisesRegex(ValueError, "missing cases"):
                     gi.case_instances(write=True)
 
     def test_public_and_older_case_sources(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
-                mock.patch.object(gi, "CASE_SOURCES", {"Demo": {"older"}}), \
-                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"wake": "Futex.wake"}}):
+                mock.patch.object(gi, "CASE_SOURCES", {"Threadsync/Demo": {"older"}}), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Threadsync/Demo": {"wake": "Futex.wake"}}):
             root = Path(tmp) / "Proofs/Threadsync"
             root.mkdir(parents=True)
             (root / "Demo.lean").write_text(
@@ -791,7 +791,12 @@ class CaseInstanceTests(unittest.TestCase):
             self.assertEqual(gi.case_instances(write=True), [])
             self.assertEqual(dst.read_text(), old + current.replace("stale", "def Futex.wake := 1") +
                              block("C", "from older", "def wake := 2"))
-            for bad in (old + current, old.replace("source older", "source current") + current):
+            # A case-owned source is itself an instance (the only macOS profile has no `from`).
+            dst.write_text(old + current)
+            self.assertEqual(gi.case_instances(write=True), [])
+            # A public source still needs a case; a repeated or unknown source fails.
+            for bad in (old, old.replace("source older", "source current") + current,
+                        current + block("C", "from older", "stale")):
                 dst.write_text(bad)
                 with self.assertRaises(ValueError):
                     gi.case_instances(write=True)
@@ -809,7 +814,7 @@ class CaseInstanceTests(unittest.TestCase):
                 gen = gi.case_api("threadsync", version, "linux")[1]
                 return f"namespace {ns}\nopen {gen}\n" + text.partition("\n")[2]
 
-            with mock.patch.object(gi, "COMPLETE_INSTANCES", {"Demo"}):
+            with mock.patch.object(gi, "COMPLETE_INSTANCES", {"Threadsync/Demo"}):
                 pair = profile(old, "0.14.1") + profile(current, "0.15.2")
                 dst.write_text(pair + profile(block("C", "from older", "stale"), "0.16.0"))
                 self.assertEqual(gi.case_instances(write=True), [])
@@ -819,7 +824,7 @@ class CaseInstanceTests(unittest.TestCase):
 
     def test_public_variants(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
-                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"wake": "Futex.wake"}}):
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Threadsync/Demo": {"wake": "Futex.wake"}}):
             root = Path(tmp) / "Proofs/Threadsync"
             root.mkdir(parents=True)
             src, dst = root / "Demo.lean", root / "DemoCases.lean"
@@ -849,13 +854,13 @@ class CaseInstanceTests(unittest.TestCase):
                 self.assertEqual(dst.read_text(), targets)
 
     def test_validate_all_markers_before_writing(self):
-        names = {"Early": {"lock": "mutex"}, "Late": {"lock": "mutex"}}
+        names = {"Threadsync/Early": {"lock": "mutex"}, "Threadsync/Late": {"lock": "mutex"}}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", names):
             root = Path(tmp) / "Proofs/Threadsync"
             root.mkdir(parents=True)
             block = "-- BEGIN case instances\ndef code := lock\n-- END case instances\n"
-            for name in names:
+            for name in ("Early", "Late"):
                 (root / f"{name}.lean").write_text(block)
             stale = f"namespace Threadsync.CaseContracts.A\n{block}end\n"
             early, late = root / "EarlyCases.lean", root / "LateCases.lean"
@@ -873,8 +878,8 @@ class CaseInstanceTests(unittest.TestCase):
 
     def test_named_case_sources(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
-                mock.patch.object(gi, "CASE_SOURCES", {"Demo": {"first", "second"}}), \
-                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {}}):
+                mock.patch.object(gi, "CASE_SOURCES", {"Threadsync/Demo": {"first", "second"}}), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Threadsync/Demo": None}):
             root = Path(tmp) / "Proofs/Threadsync"
             root.mkdir(parents=True)
             cases = root / "DemoCases.lean"
@@ -892,9 +897,36 @@ class CaseInstanceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     gi.case_instances(write=True)
 
+    def test_other_family_with_several_blocks_per_case(self):
+        # Floatops/Proofs: a public `common` source, and a case-owned one that an earlier case takes.
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Floatops/Proofs": {}}), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Floatops/Proofs": {"a64"}}), \
+                mock.patch.object(gi, "COMPLETE_INSTANCES", set()):
+            root = Path(tmp) / "Proofs/Floatops"
+            root.mkdir(parents=True)
+            (root / "Proofs.lean").write_text(
+                "-- BEGIN case instances source common\ndef code := 1\n-- END case instances\n")
+            dst = root / "ProofsCases.lean"
+
+            def case(ns, a64_role, a64_body):
+                return (f"namespace Floatops.CaseContracts.{ns}\n"
+                        f"-- BEGIN case instances {a64_role} a64\n{a64_body}\n-- END case instances\n"
+                        "-- BEGIN case instances from common\nstale\n-- END case instances\nend\n")
+
+            dst.write_text(case("A", "from", "stale") + case("B", "source", "def f80 := 2"))
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(dst.read_text(), (case("A", "from", "def f80 := 2") + case("B", "source", "def f80 := 2"))
+                             .replace("stale", "def code := 1"))
+            # A Threadsync namespace is not a case of this family.
+            dst.write_text(case("A", "from", "x").replace("Floatops.", "Threadsync."))
+            with self.assertRaisesRegex(ValueError, "case namespace"):
+                gi.case_instances(write=True)
+
     def test_derivation_and_drift(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
-                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"lock": "mutex"}}):
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Threadsync/Demo": {"lock": "mutex"}}):
             root = Path(tmp) / "Proofs/Threadsync"
             root.mkdir(parents=True)
             source = root / "Demo.lean"

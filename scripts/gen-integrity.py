@@ -1297,8 +1297,9 @@ def run_attest(translator, cases, paths):
 
 
 # `<Family>/<Module>`: Proofs/<Family>/<Module>Cases.lean holds one instance per case, derived
-# from the checked blocks of Proofs/<Family>/<Module>.lean (the map renames their declarations).
-# A different code shape can come from a named case verbatim. Lean
+# from the checked blocks of Proofs/<Family>/<Module>.lean (the map renames their declarations;
+# None: the module has no public source, only case-owned ones). A different code shape can come
+# from a named case verbatim. Lean
 # checks each copy against its Gen.
 INSTANCE_NAMES = {
     "Threadsync/Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
@@ -1317,9 +1318,9 @@ INSTANCE_NAMES = {
 # survive deletion of a section (or of a whole case module).
 COMPLETE_INSTANCES = {"Threadsync/Futex", "Threadsync/DeadlineInit", "Threadsync/Event", "Floatops/Proofs"}
 # Only shapes absent from the public declarations have a case-owned source.
-CASE_SOURCES = {"Threadsync/Mutex": {"orLock", "casLock"}, "Threadsync/Cond": {"condition"},
-                "Floatops/Proofs": {"op80a64"}}
-# Mutex clients currently cover every Linux translation. The suffixes are the
+CASE_SOURCES = {"Threadsync/Mutex": {"orLock", "casLock", "unfairLock"}, "Threadsync/Cond": {"condition"},
+                "Threadsync/Futex": {"darwin"}, "Floatops/Proofs": {"op80a64"}}
+# The mutex and its clients cover every enrolled profile. The suffixes are the
 # namespaces where theorem-inventory expects to find their public statements.
 MUTEX_INSTANCES = {"Threadsync/Mutex": ("", ".MutexCounter"), "Threadsync/Cond": ("",),
                    "Threadsync/Handoff": (".HO",), "Threadsync/WaitGroup": (".WG",)}
@@ -1337,10 +1338,10 @@ def instance_block(text, path):
 
 
 def family_cases(family):
-    """{case contract namespace: (namespace of the case's translation, host)} of every enrolled
-    golden case of `family` (a namespace: `Threadsync`)."""
+    """{case contract namespace: namespace of the case's translation} of every enrolled golden
+    case of `family` (a namespace: `Threadsync`)."""
     example = family[0].lower() + family[1:]  # the inverse of case_api's namespace
-    cases = {case_api(ex, version, host, "CaseContracts")[1]: (case_api(ex, version, host)[1], host)
+    cases = {case_api(ex, version, host, "CaseContracts")[1]: case_api(ex, version, host)[1]
              for ex, version, host, _ in golden_profiles(families=enrolled_families() & {example})}
     if not cases:
         raise ValueError(f"no enrolled {family} golden cases")
@@ -1356,17 +1357,18 @@ def case_instances(write=False):
         src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
         current = dst.read_text()
         sources = {}
-        # A public module can have distinct checked implementations per backend.
-        blocks = re.split(r"(?=^-- BEGIN case instances)", src.read_text(), flags=re.M)
-        if len(blocks) == 1 or any(marker in blocks[0] for marker in
-                                   ("-- BEGIN case instances", "-- END case instances")):
-            raise ValueError(f"{src}: missing or malformed public instance")
-        for block in blocks[1:]:
-            lo, hi, role, key = instance_block(block, src)
-            if role == "from" or key in sources or (len(blocks) > 2 and not key):
-                raise ValueError(f"{src}: expected distinct public instance sources")
-            # Match complete identifiers, including primes and Lean predicate suffixes.
-            sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
+        if names is not None:
+            # A public module can have distinct checked implementations per backend.
+            blocks = re.split(r"(?=^-- BEGIN case instances)", src.read_text(), flags=re.M)
+            if len(blocks) == 1 or any(marker in blocks[0] for marker in
+                                       ("-- BEGIN case instances", "-- END case instances")):
+                raise ValueError(f"{src}: missing or malformed public instance")
+            for block in blocks[1:]:
+                lo, hi, role, key = instance_block(block, src)
+                if role == "from" or key in sources or (len(blocks) > 2 and not key):
+                    raise ValueError(f"{src}: expected distinct public instance sources")
+                # Match complete identifiers, including primes and Lean predicate suffixes.
+                sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
         parts = re.split(rf"(?=^namespace {family}\.CaseContracts\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
@@ -1374,10 +1376,10 @@ def case_instances(write=False):
         used = set()
         missing = None
         if path in COMPLETE_INSTANCES:
-            missing = {ns: gen for ns, (gen, _) in family_cases(family).items()}
+            missing = family_cases(family)
         elif path in MUTEX_INSTANCES:
-            missing = {ns + suffix: gen for ns, (gen, host) in family_cases(family).items()
-                       if host.partition("-")[0] == "linux" for suffix in MUTEX_INSTANCES[path]}
+            missing = {ns + suffix: gen for ns, gen in family_cases(family).items()
+                       for suffix in MUTEX_INSTANCES[path]}
         # First the case-owned sources, so a case may take a source from a later case; then each
         # block that names a source is replaced by it. A case namespace may hold several blocks.
         cases = []
@@ -1386,6 +1388,8 @@ def case_instances(write=False):
             if not pieces or "-- END case instances" in head:
                 raise ValueError(f"{dst}: expected a case instance block in each case namespace")
             blocks = [(piece, *instance_block(piece, dst)) for piece in pieces]
+            if len({key for *_, key in blocks}) != len(blocks):
+                raise ValueError(f"{dst}: repeated case instance block in {case.splitlines()[0]}")
             cases.append((head, blocks))
             if missing is not None:
                 namespace = case.splitlines()[0].removeprefix("namespace ")
@@ -1415,7 +1419,8 @@ def case_instances(write=False):
             raise ValueError(f"{dst}: missing cases {sorted(missing)}")
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
-        if sources.keys() - used:
+        # A case-owned source is itself an instance; a public one needs a case.
+        if sources.keys() - used - CASE_SOURCES.get(path, set()):
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(result)
         if current != expected:
