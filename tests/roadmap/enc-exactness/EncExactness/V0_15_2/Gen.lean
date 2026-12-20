@@ -53,7 +53,7 @@ inductive boolByteExit where
 def boolByte (p0 : Bool) : Zig.MemM (BitVec 8) := do
   let e ← ((do
     Zig.store (α := BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr) (65535 : BitVec 16)
-    Zig.store (α := Bool) 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 (⟨some 0, 0⟩ : Zig.Ptr) p0)
     let i3 ← Zig.load (BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr)
     let i4 ← pure (Zig.trunc 8 i3)
     pure (.ret i4)) : Zig.MM boolByteLocals boolByteExit).run' (default : boolByteLocals)

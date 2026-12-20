@@ -161,8 +161,8 @@ structure Box where
 instance : Zig.Enc Box where
   size := 24
   align := 4
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.m), (4, Zig.Enc.encode v.c), (20, Zig.Enc.encode v.ready), (12, Zig.Enc.encode v.done), (16, Zig.Enc.encode v.v)]
-  decode bs := do pure { m := ← Zig.Enc.decodeAt bs 0, c := ← Zig.Enc.decodeAt bs 4, ready := ← Zig.Enc.decodeAt bs 20, done := ← Zig.Enc.decodeAt bs 12, v := ← Zig.Enc.decodeAt bs 16 }
+  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.m), (4, Zig.Enc.encode v.c), (20, (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.encode v.ready)), (12, Zig.Enc.encode v.done), (16, Zig.Enc.encode v.v)]
+  decode bs := do pure { m := ← Zig.Enc.decodeAt bs 0, c := ← Zig.Enc.decodeAt bs 4, ready := ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.decodeAt bs 20), done := ← Zig.Enc.decodeAt bs 12, v := ← Zig.Enc.decodeAt bs 16 }
 
 structure os_linux_clockid_t where
   bits : BitVec 32
@@ -2468,7 +2468,7 @@ def producer (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i3 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
     Zig.store (α := BitVec 32) 4 i3 (7 : BitVec 32)
     let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
-    Zig.store (α := Bool) 1 i5 true
+    (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i5 true)
     let i7 ← pure p0
     let _i8 ← Zig.callC (Thread_Mutex_unlock i7)
     let i9 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
@@ -2499,7 +2499,7 @@ def handoff.loop12 [Zig.Os.HasEnv] (i0 : Zig.Ptr) : Zig.CM Tgt handoffLocals han
   Zig.callMC Zig.tick
   match ← ((do
     let i14 ← Zig.callMC (Zig.ptrProject i0 (·.add 20))
-    let i15 ← Zig.load (Bool) 1 i14
+    let i15 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.load (Bool) 1 i14)
     let i16 ← pure (!i15)
     if i16 then (do
       let i18 ← Zig.callMC (Zig.ptrProject i0 (·.add 4))
@@ -2561,7 +2561,7 @@ def producerAll (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i3 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
     Zig.store (α := BitVec 32) 4 i3 (7 : BitVec 32)
     let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
-    Zig.store (α := Bool) 1 i5 true
+    (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i5 true)
     let i7 ← pure p0
     let _i8 ← Zig.callC (Thread_Mutex_unlock i7)
     let i9 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
@@ -2592,7 +2592,7 @@ def handoffAll.loop12 [Zig.Os.HasEnv] (i0 : Zig.Ptr) : Zig.CM Tgt handoffAllLoca
   Zig.callMC Zig.tick
   match ← ((do
     let i14 ← Zig.callMC (Zig.ptrProject i0 (·.add 20))
-    let i15 ← Zig.load (Bool) 1 i14
+    let i15 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.load (Bool) 1 i14)
     let i16 ← pure (!i15)
     if i16 then (do
       let i18 ← Zig.callMC (Zig.ptrProject i0 (·.add 4))
