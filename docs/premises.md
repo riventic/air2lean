@@ -116,7 +116,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 | Target and build profiles | [PRF-01](#prf-01) [PRF-02](#prf-02) [PRF-03](#prf-03) [PRF-04](#prf-04) [PRF-05](#prf-05) |
 | Allocator policies | [ALC-01](#alc-01) [ALC-02](#alc-02) [ALC-03](#alc-03) [ALC-04](#alc-04) [ALC-05](#alc-05) [ALC-08](#alc-08) [ALC-09](#alc-09) [ALC-10](#alc-10) |
 | Io interface | [IOM-01](#iom-01) |
-| Thread creation and scheduling | [THR-01](#thr-01) [THR-02](#thr-02) [THR-03](#thr-03) [THR-04](#thr-04) [THR-05](#thr-05) [THR-06](#thr-06) [THR-07](#thr-07) [THR-08](#thr-08) [THR-09](#thr-09) [THR-10](#thr-10) [THR-11](#thr-11) [THR-12](#thr-12) [SCH-01](#sch-01) |
+| Thread creation and scheduling | [THR-01](#thr-01) [THR-02](#thr-02) [THR-03](#thr-03) [THR-04](#thr-04) [THR-05](#thr-05) [THR-07](#thr-07) [THR-08](#thr-08) [THR-09](#thr-09) [THR-10](#thr-10) [THR-11](#thr-11) [THR-12](#thr-12) [SCH-01](#sch-01) |
 | Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-03](#ord-03) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) |
 | Timers and clocks | [TMR-02](#tmr-02) |
 | Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
@@ -389,24 +389,6 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   happens-before edge. No runnable thread with an unfinished thread is `Zig.Error.deadlock`.
 - Derived from: `ZigLean.Conc.Base.Word`, the full-state lock and word modules (`ZigLean.Sep.Full.Lock*`, `Word*`, …); tokens `futex`, `Futex` (not in the OS rows `Os.*`, OSF-01/OSF-02, and not where the occurrence is the key layer's word `FutexKey`, `futexAddr` or `futexKeyOf`, e.g. `futexKeyOf_run`; `futexWait_futexAddr_eq` still derives THR-05).
 - Sources: [std-models.md](std-models.md#thread-model), `ZigLean/Conc/Call.lean`.
-
-<a id="thr-06"></a>
-### THR-06 — Darwin `os_unfair_lock` contract
-
-- Kind: trusted.
-- Statement: On macOS, `Thread.Mutex.DarwinImpl` stops at `os_unfair_lock_*`. The model is the
-  lock's contract: an acquire `cmpxchg` 0→1 with a futex sleep, and a release `xchg` of 0
-  with a wake, after an owner check (`Thread.mutexOwnerCheck`: an unlock by a thread that did
-  not make the most recent acquire is `.illegal`, as the C function terminates the process). The C library is trusted to meet it. The mutex
-  contract is proved once over this code (`DarwinMutexCode`, `ZigLean/Sep/Full/ThreadMutex.lean`)
-  and instantiated for the 0.15.2 aarch64-macos golden case (`Proofs/Threadsync/MutexCases.lean`),
-  whose condition and client theorems list THR-06. The held word's value `1` is the model's, not
-  the native one: open finding
-  [2026-12-08-os-unfair-lock-word](architecture-audit/2026-12-08-os-unfair-lock-word.md); the
-  opaque-encoding contract that replaces it is OSL-01 (pending implementation).
-- Derived from: tokens `osUnfairLock`, `DarwinImpl`.
-- Sources: [std-models.md](std-models.md#thread-model), `ZigLean/Sep/Full/ThreadMutex.lean`,
-  `Proofs/Threadsync/MutexCases.lean`.
 
 <a id="thr-07"></a>
 ### THR-07 — Progress hints without fairness
@@ -1366,8 +1348,8 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 
 - Kind: trusted.
 - Statement: on macOS (0.14.1, 0.15.2), `Thread.Mutex.DarwinImpl.lock`, `unlock` and
-  `tryLock` are the lock contract of THR-06 instead of std's wrappers over `os_unfair_lock_*`.
-- Derived from: implied by THR-06.
+  `tryLock` are the lock contract of OSL-01 instead of std's wrappers over `os_unfair_lock_*`.
+- Derived from: implied by OSL-01.
 - Sources: [std-models.md](std-models.md#retiring-the-hand-models), `Air2Lean/StdModels.lean`,
   `ZigLean/Conc/Call.lean`.
 
@@ -1687,10 +1669,29 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   acquisition/unlock. No fairness, FIFO order, termination, time, allocation or stack bound is
   promised; starvation is permitted. Existing total and witness statements retain their
   scope or are reported as exact obstructions.
-- Derived from: qualified Darwin `os_unfair_lock_*` entry points and their instance-provided
-  representation relation, pending implementation; implies THR-01, ORD-01. This registration
-  does not attribute the premise to an existing runtime model. The first implementation must
-  list OSL-01 in every dependent claim.
+- Implementation: the translator binds `os_unfair_lock_lock`, `_unlock` and `_trylock` (std's
+  `Thread.Mutex.DarwinImpl`, 0.14.1 and 0.15.2) to `osUnfairLockC`, `osUnfairUnlockC` and
+  `osUnfairTryLockC` (`ZigLean/Conc/Call.lean`) over the memory operations of
+  `ZigLean/Mem/Thread.lean` (§`os_unfair_lock`). The representation relation: a free word holds
+  the integer `0`; a word in use holds the four bytes of the model handle `.unfairLock`
+  (`Zig.unfairHeld`), which no program value equals, so a program read, RMW or futex compare of
+  it throws `.unspecified` (a conservative over-approximation: natively it reads the owner's
+  port name). A try is an acquire RMW `0` → `unfairHeld`, or a read of `unfairHeld` (a false
+  try); the owner is the writer of the newest acquire (`ALoc.holder`). A lock whose try fails
+  checks recursion (`Thread.unfairRecursionCheck`: the owner locking again is `.illegal`) and
+  sleeps at the word while it is in use (`SyncOp.unfairWait`); an unlock checks the owner
+  (`Thread.mutexOwnerCheck`), releases with a release RMW `unfairHeld` → `0` and wakes one
+  sleeper. Bytes that are neither (the program wrote the word while the lock was in use) are
+  `.illegal` at the next try or unlock. The mutex contract is proved once over this code
+  (`DarwinMutexCode.impl : MutexImpl`, `ZigLean/Sep/Full/ThreadMutex.lean`, with the rules
+  `wp_unfairTry`, `wp_recursionCheck`, `wp_unfairWait`, `wp_unfairRelease` of
+  `ZigLean/Sep/Full/LockRules.lean`) and instantiated for the 0.15.2 aarch64-macos golden case
+  (`Proofs/Threadsync/MutexCases.lean`). Regressions: `tests/roadmap/sep-full/UnfairWordCX.lean`
+  (the held word has no value, a free word reads `0`, misuse is `.illegal`) and the `unfair`
+  rows of `tests/roadmap/aarch64-abi/Futex.lean` (native results against the model's runs).
+- Derived from: tokens `osUnfair`, `unfairHeld`, `unfairTry`, `unfairRelease`, `unfairWait`,
+  `unfairRecursion`, `DarwinImpl`, `DarwinMutexCode`; implies THR-01, ORD-01, THR-05 (a lock's
+  sleep and wake are the scheduler's waiter queue, as a futex's), STD-06.
 - Sources: macOS SDK `os/lock.h` (opaque bytes, initialization, owner, address and starvation
   requirements), pinned libplatform
   [`src/os/lock.c`](https://github.com/apple-oss-distributions/libplatform/blob/b7ed7cf5cf7dd12b98672435db2225a860f199d8/src/os/lock.c#L646-L736)

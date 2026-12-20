@@ -1421,6 +1421,15 @@ jobs:
           assert ': error' not in text and text.count('depends on axioms') == 10, text
           assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
           EOF
+          # OSL-01: a held os_unfair_lock word has no program value; a free one is 0 (audit 2026-12-08).
+          lake env lean tests/roadmap/sep-full/UnfairWordCX.lean 2>&1 | tee "$RUNNER_TEMP/sep-full/unfair-word-cx.log"
+          python3 - "$RUNNER_TEMP/sep-full/unfair-word-cx.log" <<'EOF'
+          import re, sys
+          text = open(sys.argv[1]).read()
+          used = {a.strip() for group in re.findall(r'axioms: \[([^\]]*)\]', text) for a in group.split(',')}
+          assert ': error' not in text and text.count('depends on axioms') <= 7, text
+          assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
+          EOF
           # Revived bytes have no access history: an in-place growth forgets the grown offsets' record.
           lake env lean tests/roadmap/sep-full/RemapHistoryCX.lean 2>&1 | tee "$RUNNER_TEMP/sep-full/remap-history-cx.log"
           python3 - "$RUNNER_TEMP/sep-full/remap-history-cx.log" <<'EOF'
@@ -2426,7 +2435,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
           set -euo pipefail
-          lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched Air2Lean.Air.Dialect
+          lake build ZigLean.VecMem ZigLean.Float.Allowed ZigLean.Mem.Thread ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched ZigLean.Conc.Call Air2Lean.Air.Dialect
           python3 -m unittest discover -s tests/roadmap/aarch64-abi -p 'test_*.py' -v
 
       # The recorded `futex` rows of every version and profile (FUTEX_WAIT/WAKE, __ulock_*)
