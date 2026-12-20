@@ -2823,7 +2823,10 @@ where go : TacticM (Option (Expr × List MVarId)) := do
           | exact Zig.Full.arm_tag_bind h (fun _ => rfl)
           | exact Zig.Full.arm_tag_pure h rfl
           | exact Zig.Full.arm_tag_throw h)))
-      | `hinj => closeWith m (← `(tactic| (intro x h; injection h with h'; exact h')))
+      | `hinj => do
+        -- (the constructor's injectivity theorem, `C.inj`)
+        let some cn := c.getAppFn.constName? | pure false
+        closeWith m (← `(tactic| exact fun _ h => $(mkIdent (cn ++ `inj)) h))
       | `hfit | `htfit | `hapart => closeWith m (← `(tactic| decide))
       | `hlt | `hlu => do
         -- (the tag's dictionary as the `Enc.tagged` argument writes it, `inferInstance`, unfolded)

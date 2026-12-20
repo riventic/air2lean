@@ -812,6 +812,17 @@ by `ptrProject` or `Ptr.add`, aligned to `al`): its bytes are `v`'s. `hsz` is th
   exact region_of' fun hA hK => store_bytesAt v (by rw [hsz]; exact hpos)
     (by rw [hsz]; exact ho) (mod_add_dvd hA hal halo) hK
 
+/-- **Store an item** `v` of any encoding at the start of a region (`regionStoreAddEnc` at
+offset 0: the region's own pointer, as a field at offset 0 is written). -/
+@[fsym] theorem regionStoreEnc0 {T : Type} [Enc T] {al : Nat} (v : T)
+    (hsz : (Enc.encode v).size = Enc.size T) (hpos : 0 < Enc.size T) (ho : Enc.size T ≤ bs.size)
+    (hal : al ∣ a) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al p v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v)))) := by
+  have t := regionStoreAddEnc (p := p) (A := A) (S := S) (K := K) (bs := bs) (k := 0) v hsz hpos
+    (Int.le_refl 0) (by simpa using ho) hal (Nat.dvd_zero al)
+  simpa only [Ptr.add_zero, Int.toNat_zero] using t
+
 /-- **Load an item a store wrote** at the byte offset `o`, through a pointer formed with
 `Ptr.add`, for a value `v` that reads back from its bytes (`hdec`): its value. -/
 @[fsym] theorem regionLoadAddEnc {T : Type} [Enc T] {k : Int} {al o : Nat} {v : T}
