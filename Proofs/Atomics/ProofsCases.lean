@@ -12,6 +12,7 @@ write-instances`: its names are the case's own, from the translation the case na
 -/
 
 open Zig
+open Zig.Witness (okVal)
 
 namespace Atomics.CaseContracts.V0_15_2.H_6c696e7578
 

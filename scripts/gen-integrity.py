@@ -1357,18 +1357,21 @@ def case_instances(write=False):
         src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
         current = dst.read_text()
         sources = {}
-        public = src.read_text()
-        # A public module can have distinct checked implementations per backend.
-        blocks = re.split(r"(?=^-- BEGIN case instances)", public, flags=re.M)
-        if len(blocks) == 1 or any(marker in blocks[0] for marker in
-                                   ("-- BEGIN case instances", "-- END case instances")):
-            raise ValueError(f"{src}: missing or malformed public instance")
-        for block in blocks[1:]:
-            lo, hi, role, key = instance_block(block, src)
-            if role == "from" or key in sources or (len(blocks) > 2 and not key):
-                raise ValueError(f"{src}: expected distinct public instance sources")
-            # Match complete identifiers, including primes and Lean predicate suffixes.
-            sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
+        # A Threadsync module with no renames has case-owned sources only.
+        has_public = names or not threadsync
+        if has_public:
+            public = src.read_text()
+            # A public module can have distinct checked implementations per backend.
+            blocks = re.split(r"(?=^-- BEGIN case instances)", public, flags=re.M)
+            if len(blocks) == 1 or any(marker in blocks[0] for marker in
+                                       ("-- BEGIN case instances", "-- END case instances")):
+                raise ValueError(f"{src}: missing or malformed public instance")
+            for block in blocks[1:]:
+                lo, hi, role, key = instance_block(block, src)
+                if role == "from" or key in sources or (len(blocks) > 2 and not key):
+                    raise ValueError(f"{src}: expected distinct public instance sources")
+                # Match complete identifiers, including primes and Lean predicate suffixes.
+                sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
         parts = re.split(rf"(?=^namespace {family}\.CaseContracts\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
@@ -1401,7 +1404,7 @@ def case_instances(write=False):
             raise ValueError(f"{dst}: missing cases {sorted(missing)}")
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
-        if sources.keys() - used:
+        if has_public and sources.keys() - used:
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(parts)
         if current != expected:

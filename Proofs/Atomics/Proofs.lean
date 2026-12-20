@@ -13,12 +13,13 @@ result of the sequentially consistent schedule (the oracle always picks option 0
 message, the thread that is first), and the race of `mpRelaxed`. Each is a possibility: it holds
 for some placement of the blocks (`Mem.place`), the one the kernel computes the run for
 (`decide +kernel`, under `Placement.fresh`). `stackPush` has a loop, defined by
-`partial_fixpoint`, which the kernel does not run. The statements read a run with `okVal` and
-build a schedule with `sched` (`Proofs/Atomics/Run.lean`); each golden case has them over its own
-translation (`Proofs/Atomics/ProofsCases.lean`).
+`partial_fixpoint`, which the kernel does not run. The statements read a run with
+`Zig.Witness.okVal` and build a schedule with `sched` (`Proofs/Atomics/Run.lean`); each golden case
+has them over its own translation (`Proofs/Atomics/ProofsCases.lean`).
 -/
 
 open Zig Atomics
+open Zig.Witness (okVal)
 
 -- BEGIN case instances
 /-- Store buffering: the sequentially consistent schedule gives `2` (the second thread reads
