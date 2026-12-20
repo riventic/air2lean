@@ -141,9 +141,11 @@ instance intEncExt_lawfulEnc (o : ByteOrder) (signed : Bool) (n : Nat) :
     @LawfulEnc (BitVec n) (intEncExt o signed n) := intEncExt_lawful o signed n
 
 /-- A `bool` stored as Zig up to 0.16.0 stores it (`boolEncLoose`, bit 0 defined) reads back. -/
-instance boolEncLoose_lawfulEnc : @LawfulEnc Bool boolEncLoose where
-  size_encode _ := rfl
-  decode_encode v := by cases v <;> rfl
+theorem boolEncLoose_lawful : @LawfulEnc Bool boolEncLoose := by
+  letI := boolEncLoose
+  exact ⟨fun _ => rfl, fun v => by cases v <;> rfl⟩
+
+instance boolEncLoose_lawfulEnc : @LawfulEnc Bool boolEncLoose := boolEncLoose_lawful
 
 /-- The byte of a `bool` stored up to 0.16.0 is no integer: bits 1 to 7 are unspecified. -/
 theorem boolEncLoose_byte_unspecified (b : Bool) :
