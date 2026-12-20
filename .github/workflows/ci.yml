@@ -3116,54 +3116,10 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full }}
         run: scripts/no-sorry.sh
 
-      # 0.15.2 on macOS: `Thread.Mutex` is `os_unfair_lock` (tests/golden/0.15.2/threadsync/
-      # Gen-darwin.lean). The `threadsync` proofs hold for that translation too: built in a
-      # check tree, so the checkout's Proofs/Threadsync/Gen.lean is never replaced. These
-      # modules import no other example's translation.
-      - name: Build threadsync proofs (macOS translation)
-        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.15.2' }}
-        run: |
-          python3 scripts/check-tree.py create .lake/check-tree/0.15.2-darwin \
-            --replace Proofs/Threadsync/Gen.lean=tests/golden/0.15.2/threadsync/Gen-darwin.lean
-          cd .lake/check-tree/0.15.2-darwin
-          lake build Proofs.Threadsync.ThreadMutex Proofs.Threadsync.Event Proofs.Threadsync.Cond Proofs.Threadsync.Mutex Proofs.Threadsync.WaitGroup Proofs.Threadsync.Handoff
-          # The cross-target tutorial holds for this translation too, and the Linux constant fails.
-          lake env lean tutorials/cross-target/Main.lean
-          lake env lean tutorials/cross-target/Solution.lean
-          if lake env lean tutorials/cross-target/NegativeMacos.lean > "$RUNNER_TEMP/negative-macos.log" 2>&1; then
-            echo 'Lean accepted tutorials/cross-target/NegativeMacos.lean' >&2; exit 1
-          fi
-          grep -q 'NegativeMacos.lean:[0-9]*:[0-9]*: error: Application type mismatch' "$RUNNER_TEMP/negative-macos.log" \
-            || { cat "$RUNNER_TEMP/negative-macos.log" >&2; exit 1; }
-
-      # 0.15.2 on aarch64-linux: `Thread.Mutex.tryLock` is a weak `cmpxchg` (tests/golden/0.15.2/
-      # threadsync/Gen-linux-aarch64.lean), the other branch of `ThreadMutexCode.tryLock_eq`.
-      - name: Build threadsync proofs (aarch64-linux translation)
-        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.15.2' }}
-        run: |
-          python3 scripts/check-tree.py create .lake/check-tree/0.15.2-linux-aarch64 \
-            --replace Proofs/Threadsync/Gen.lean=tests/golden/0.15.2/threadsync/Gen-linux-aarch64.lean
-          cd .lake/check-tree/0.15.2-linux-aarch64
-          lake build Proofs.Threadsync.ThreadMutex Proofs.Threadsync.Event Proofs.Threadsync.Cond Proofs.Threadsync.Handoff Proofs.Threadsync.Mutex
-
-      # 0.14.1 (x86_64-linux and aarch64-linux; 0.14.1 has no aarch64-macos host): the futex,
-      # mutex, event and wait-group proofs hold for its translations too (`Thread.Futex.wake`
-      # clamps with `math.cast`, `LinuxWakeCode`'s normal form). `Cond`'s instance (and so
-      # `Handoff`, which imports it) names `Thread.Condition.FutexImpl.wait`'s generated loops,
-      # which 0.14.1 numbers differently: their 0.14.1 proofs are the case modules
-      # `Proofs.Threadsync.CondCases` and `HandoffCases`, built with `Proofs`. `Mutex` and
-      # `WaitGroup` also have 0.14.1 case theorems (`MutexCases`, `WaitGroupCases`); this step
-      # still builds their public modules, whose `*_completes` runs have no case copy.
-      - name: Build threadsync proofs (0.14.1 translations)
-        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate && matrix.zig == '0.14.1' }}
-        run: |
-          # Not .lake/check-tree/0.14.1: that is scripts/check.sh's build tree of this row.
-          for os in linux linux-aarch64; do
-            gen=Gen-$os.lean; [ "$os" = linux ] && gen=Gen.lean
-            python3 scripts/check-tree.py create ".lake/check-tree/0.14.1-threadsync-$os" \
-              --replace "Proofs/Threadsync/Gen.lean=tests/golden/0.14.1/threadsync/$gen"
-            (cd ".lake/check-tree/0.14.1-threadsync-$os" && lake build Proofs.Threadsync.Futex Proofs.Threadsync.ThreadMutex Proofs.Threadsync.Event Proofs.Threadsync.Mutex Proofs.Threadsync.WaitGroup)
-          done
+      # `threadsync` needs no translation swap: every golden profile (0.14.1 and 0.15.2 on
+      # x86_64-linux and aarch64-linux, 0.15.2 on aarch64-macos) has its own generated module and
+      # its contract and client instances in `Proofs.Threadsync.*Cases` (FutexCases, MutexCases,
+      # CondCases, EventCases, HandoffCases, WaitGroupCases), built with `Proofs`.
 
       # `sync` is a case family: its 0.17.1 translation is its own module
       # (Proofs/Sync/Gen/V0_17_1/H_6c696e7578/Gen.lean), and its `Io.Mutex` and `Io.Condition`
