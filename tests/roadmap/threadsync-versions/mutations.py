@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Mutants of the Zig 0.14.1 `threadsync` translation (C14: the `Thread.*` contracts over every
-enrolled version).
+"""Mutants of the `threadsync` translations (C14: the `Thread.*` contracts over every enrolled
+version and target).
 
 `run` builds, per mutant, a check tree (scripts/check-tree.py) with one mutated copy of the
 committed 0.14.1 translation `tests/golden/0.14.1/threadsync/Gen.lean` in place of
@@ -19,13 +19,22 @@ is a finding. Only a rejected mutant reports its kill. `--self-test` checks ever
 - `unlock-drops-wake`: `Thread.Mutex.FutexImpl.unlock` of a contended mutex (state 3) wakes no
   waiter (a lost wake-up): `ThreadMutex.mutexCode` (`ThreadMutexCode.futexUnlock_eq`) has no proof
   (Lean gives up on the equation with a deterministic heartbeat timeout), so `lock_wp`,
-  `lock_wp_resource` and `unlock_wp`, stated through it, are undefined.
+  `unlock_wp`, `threadMutex` and `mutexOf`, stated through it, are undefined.
 - `cond-take-keeps-signal`: `Thread.Condition.FutexImpl.wait`'s take of a signal (its inner loop,
   `loop108`) subtracts the waiter but not the signal (`state - 1 - 0`, not `- 65536`): a later
   waiter takes the signal again. This mutant is of the code structure's instance, not of the public
   translation: it mutates the x86_64-linux 0.14.1 case module
   `Proofs/Threadsync/Gen/V0_14_1/H_6c696e7578/Gen.lean` in place, and
   `CaseContracts.V0_14_1.H_6c696e7578.condCode` (`ThreadCondCode.inner_eq`) has no proof.
+- `darwin-wake-wrong-op`: the 0.15.2 macOS `Thread.Futex.DarwinImpl.wake` asks `__ulock_wake` for
+  `UNFAIR_LOCK`, not `COMPARE_AND_WAIT` (the op of the word its waiters sleep on, a lost
+  wake-up): it mutates the macOS case module `Proofs/Threadsync/Gen/V0_15_2/H_64617277696e/Gen.lean`
+  in place, and `CaseContracts.V0_15_2.H_64617277696e.Futex.wakeCode` (`DarwinWakeCode.impl_eq`,
+  whose request `ulOp` fixes the op) has no proof.
+- `darwin-unlock-drops-release`: the macOS `Thread.Mutex.unlock` no longer calls
+  `os_unfair_lock_unlock` (the mutex is never released, its waiters never woken), in the same
+  module: `CaseContracts.V0_15_2.H_64617277696e.mutexCode` (`DarwinMutexCode.unlock_eq`) has no
+  proof, and the macOS `MutexCounter.mutexCounter_completes` run no longer returns 4.
 """
 from pathlib import Path
 import re
@@ -42,6 +51,7 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 GEN = "tests/golden/0.14.1/threadsync/Gen.lean"
 PUBLIC = "Proofs/Threadsync/Gen.lean"
 CASE = "Proofs/Threadsync/Gen/V0_14_1/H_6c696e7578/Gen.lean"
+DARWIN = "Proofs/Threadsync/Gen/V0_15_2/H_64617277696e/Gen.lean"
 CHECK = "tests/roadmap/threadsync-versions/check.sh"
 
 # name -> (translated function (`f.loopN`: one generated loop of `f`), the one line of it that the
@@ -61,17 +71,30 @@ MUTANTS = {
                           r"^ *let _i\d+ ← Zig\.callC \(Thread_Futex_wake i\d+ \(1 : BitVec 32\)\)\n",
                           lambda line: "",
                           "Proofs.Threadsync.ThreadMutex", ["Proofs.Threadsync.Futex"],
-                          # the instance, and the theorems stated through it (then undefined)
-                          ["mutexCode", "lock_wp", "lock_wp_resource", "unlock_wp"]),
+                          # the instance, and the declarations stated through it (then undefined)
+                          ["mutexCode", "lock_wp", "unlock_wp", "threadMutex", "mutexOf"]),
     "cond-take-keeps-signal": ("Thread_Condition_FutexImpl_wait.loop108",
                                r"^ *let i\d+ ← Zig\.sub false i\d+ \(65536 : BitVec 32\)\n",
                                lambda line: line.replace("(65536 : BitVec 32)", "(0 : BitVec 32)"),
                                "Proofs.Threadsync.CondCases",
                                ["Proofs.Threadsync.MutexCases", "Proofs.Threadsync.CondCode"],
                                ["condCode"]),
+    "darwin-wake-wrong-op": ("Thread_Futex_DarwinImpl_wake",
+                             r"^ *modify \(fun s => \{ s with local2 := \{ s\.local2 with op := "
+                             r"c_darwin_UL_Op\.COMPARE_AND_WAIT \} \}\)\n",
+                             lambda line: line.replace("COMPARE_AND_WAIT", "UNFAIR_LOCK"),
+                             "Proofs.Threadsync.FutexCases", [], ["Futex.wakeCode"]),
+    "darwin-unlock-drops-release": ("Thread_Mutex_unlock",
+                                    r"^ *let _i\d+ ← Zig\.osUnfairUnlockC i\d+\n",
+                                    lambda line: "",
+                                    "Proofs.Threadsync.MutexCases", ["Proofs.Threadsync.FutexCases"],
+                                    # the instance, and the macOS counter's concrete run (no
+                                    # longer 4: the second locker never acquires)
+                                    ["mutexCode", "mutexCounter_completes"]),
 }
 # mutant -> the module it edits in place (and reads its function from).
-IN_PLACE = {"cond-take-keeps-signal": CASE}
+IN_PLACE = {"cond-take-keeps-signal": CASE, "darwin-wake-wrong-op": DARWIN,
+            "darwin-unlock-drops-release": DARWIN}
 # Lake prints a Lean error as `error: FILE:LINE:COL: message`; lean_mutant reads `FILE:LINE:COL: error`.
 LAKE_ERROR = re.compile(r"^error: (\S+?):(\d+):(\d+): ", re.M)
 
@@ -88,7 +111,7 @@ def block(source, fn, path):
     if "." in fn:
         found = re.search(rf"^def {re.escape(fn)} (?:.*\n)*?(?=^(?:def|attribute) )", source, re.M)
     else:
-        found = re.search(rf"^structure {fn}Locals where\n(?:.*\n)*?attribute \[zig_run\] {fn}\n",
+        found = re.search(rf"^structure {fn}Locals where\n(?:.*\n)*?attribute \[zig_run\] (?:\S+ )*{fn}\n",
                           source, re.M)
     if found is None:
         raise SystemExit(f"no declarations of {fn} in {path}")
