@@ -38,9 +38,6 @@
   }
  },
  "pending": [
-  "Gen:Proofs.Atomics.MessagePassing:0.15.2:linux",
-  "Gen:Proofs.Atomics.Proofs:0.15.2:linux",
-  "Gen:Proofs.Atomics.Relaxed:0.15.2:linux",
   "Gen:Proofs.Floatops.Proofs:0.14.1:darwin",
   "Gen:Proofs.Floatops.Proofs:0.14.1:linux",
   "Gen:Proofs.Floatops.Proofs:0.14.1:linux-aarch64",
@@ -61,19 +58,11 @@
   "Open:lists:Alloc:0.15.2:linux",
   "Open:lists:Alloc:0.16.0:linux",
   "Open:lists:Alloc:0.17.1:linux",
-  "Open:lists:Bounded:0.14.1:linux",
-  "Open:lists:Bounded:0.15.2:linux",
-  "Open:lists:Bounded:0.16.0:linux",
-  "Open:lists:Bounded:0.17.1:linux",
   "Open:lists:Client:0.15.2:linux",
   "Open:lists:Client:0.16.0:linux",
   "Open:lists:Client:0.17.1:linux",
   "Open:lists:Container:0.15.2:linux",
   "Open:lists:Container:0.16.0:linux",
-  "Open:lists:Container:0.17.1:linux",
-  "Open:lists:Linked:0.14.1:linux",
-  "Open:lists:Linked:0.15.2:linux",
-  "Open:lists:Linked:0.16.0:linux",
-  "Open:lists:Linked:0.17.1:linux"
+  "Open:lists:Container:0.17.1:linux"
  ]
 }

@@ -716,6 +716,12 @@ class SyntheticTests(unittest.TestCase):
 
 
 class CaseInstanceTests(unittest.TestCase):
+    def setUp(self):
+        # The Threadsync scenarios below run without the checkout's verbatim families.
+        patcher = mock.patch.object(gi, "VERBATIM_INSTANCES", {})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     @staticmethod
     def case_block(ns, role, body):
         return (f"namespace Threadsync.CaseContracts.{ns}\n-- BEGIN case instances {role}\n"
@@ -749,38 +755,56 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.case_instances(write=True)
                 self.assertEqual(dst.read_text(), bad)
 
-    def test_list_instances_require_every_open_case_with_the_list_api(self):
-        versions = ("0.14.1", "0.15.2", "0.16.0")
+    def test_open_instances_require_every_open_case(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
-                mock.patch.object(gi, "LIST_INSTANCE_MODULES", ("Append",)), \
-                mock.patch.object(gi, "enrolled_families", return_value={"lists"}), \
-                mock.patch.object(gi, "open_profiles", return_value=[
-                    ("lists", v, "linux", "Proofs/Lists/Open.lean") for v in versions]):
+                mock.patch.object(gi, "INSTANCE_NAMES", {}), mock.patch.object(gi, "VERBATIM_INSTANCES", {}), \
+                mock.patch.object(gi, "OPEN_INSTANCES", {"lists": ("OpenContracts", {
+                    "Linked": (".Linked", ()), "Append": (".Append", ("0.14.1",))})}):
+            example = Path(tmp) / "examples/lists"
+            example.mkdir(parents=True)
+            (example / "lists.zig").touch()
+            (example / "all-cases").touch()
+            (Path(tmp) / "compatibility.json").write_text(json.dumps(
+                {"zig": {"versions": [{"version": "0.14.1"}, {"version": "0.15.2"}]}}))
             root = Path(tmp) / "Proofs/Lists"
             root.mkdir(parents=True)
-            (root / "Append.lean").write_text(
-                "namespace Lists.Append\n-- BEGIN case instances\ndef code := 1\n-- END case instances\n")
-            dst = root / "AppendCases.lean"
+            (root / "Open.lean").touch()
+            block = "-- BEGIN case instances\ntheorem walk : True := trivial\n-- END case instances\n"
+            (root / "Linked.lean").write_text(f"namespace Lists.Linked\n{block}end Lists.Linked\n")
+            dst = root / "LinkedCases.lean"
 
-            def case(version, body="-- (generated)"):
-                ns = gi.case_api("lists", version, "linux", "OpenContracts")[1] + ".Append"
+            def case(version, body="stale\n", suffix=".Linked"):
+                ns = gi.case_api("lists", version, "linux", "OpenContracts")[1] + suffix
                 gen = gi.case_api("lists", version, "linux", "Open")[1]
-                return (f"namespace {ns}\nopen {gen}\n-- BEGIN case instances\n{body}\n"
+                return (f"namespace {ns}\nopen {gen}\n-- BEGIN case instances\n{body}"
                         f"-- END case instances\nend {ns}\n")
 
-            first, second = case("0.15.2"), case("0.16.0")
+            # A module without the API on 0.14.1 has no case there, and one there is refused.
+            (root / "Append.lean").write_text(f"namespace Lists.Append\n{block}end Lists.Append\n")
+            appended = root / "AppendCases.lean"
+            body = block.split("\n", 1)[1].removesuffix("-- END case instances\n")
+            appended.write_text(case("0.15.2", body, ".Append"))
+            first, second = case("0.14.1"), case("0.15.2")
             dst.write_text(first + second)
-            self.assertTrue(gi.list_case_instances())
-            self.assertEqual(gi.list_case_instances(write=True), [])
-            self.assertEqual(gi.list_case_instances(), [])
-            self.assertEqual(dst.read_text(), case("0.15.2", "def code := 1") + case("0.16.0", "def code := 1"))
-            for bad, reason in ((second, "missing cases"), (first + first, "duplicate"),
-                                (case("0.14.1") + first + second, "unsupported"),
-                                (first + second.replace("Open.V0_16_0", "Open.V0_15_2"), "must open")):
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(dst.read_text(), (first + second).replace("stale\n", block.split("\n", 1)[1]
+                                                                        .removesuffix("-- END case instances\n")))
+            self.assertEqual(gi.case_instances(), [])
+            good = dst.read_text()
+            # Removing one Open case, repeating one or opening another case's translation fails.
+            for bad, reason in ((good.split("end Lists.OpenContracts.V0_14_1.H_6c696e7578.Linked\n")[1],
+                                 "missing cases"),
+                                (good + good, "duplicate"),
+                                (good.replace("open Lists.Open.V0_15_2", "open Lists.Open.V0_14_1"), "must open")):
                 dst.write_text(bad)
                 with self.assertRaisesRegex(ValueError, reason):
-                    gi.list_case_instances(write=True)
+                    gi.case_instances(write=True)
                 self.assertEqual(dst.read_text(), bad)
+            dst.write_text(good)
+            appended.write_text(case("0.14.1", body, ".Append") + case("0.15.2", body, ".Append"))
+            with self.assertRaisesRegex(ValueError, "unsupported case Lists.OpenContracts.V0_14_1"):
+                gi.case_instances(write=True)
 
     def test_mutex_clients_require_every_namespace(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
@@ -948,6 +972,32 @@ class CaseInstanceTests(unittest.TestCase):
             source.write_text(block.replace("lockOf", "unlock"))
             self.assertTrue(gi.case_instances())
             for broken in (original.replace(block, "", 1), original + block, block + original, ""):
+                cases.write_text(broken)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+                self.assertEqual(cases.read_text(), broken)
+
+    def test_verbatim_family(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {}), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Demo": {"lock"}}), \
+                mock.patch.object(gi, "VERBATIM_INSTANCES", {"Other": ("Demo",)}):
+            root = Path(tmp) / "Proofs/Other"
+            root.mkdir(parents=True)
+            source = root / "Demo.lean"
+            cases = root / "DemoCases.lean"
+            block = "-- BEGIN case instances\ndef lockOf := lock\n-- END case instances\n"
+            source.write_text(block)
+            stale = block.replace(":= lock", ":= old")
+            original = "".join(f"namespace Other.CaseContracts.{ns}\n{stale}end\n" for ns in "AB")
+            cases.write_text(original)
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(cases.read_text(), original.replace(stale, block))
+            # Names are copied as they are, and Threadsync's tables do not apply.
+            for broken in ("", "namespace Threadsync.CaseContracts.A\n" + block + "end\n",
+                           "namespace Other.CaseContracts.A\n-- BEGIN case instances source lock\n"
+                           "def lockOf := 1\n-- END case instances\nend\n"):
                 cases.write_text(broken)
                 with self.assertRaises(ValueError):
                     gi.case_instances(write=True)
