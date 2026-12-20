@@ -11,7 +11,9 @@ every mutex implementation (`Proofs/SnapshotCache/Client.lean`); this file insta
 that translation's spawn target `Tgt.work` (read back by `workOf`) and its `Io.Mutex` contract
 (`mutex`, `Proofs/Sync/MutexCases.lean`). `cache_spec` and `cache_safe` have the public theorems'
 statements word for word, over this translation's names (checked by
-`scripts/theorem-inventory.py`, which derives each case theorem from its public one).
+`scripts/theorem-inventory.py`, which derives each case theorem from its public one). The marked
+block is a renamed copy of the public module's, kept fresh by
+`scripts/gen-integrity.py write-instances`; edit the public block, never the copy.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
@@ -20,6 +22,7 @@ namespace Sync.CaseContracts.V0_17_1.H_6c696e7578.SnapshotCache
 
 open Sync.Gen.V0_17_1.H_6c696e7578
 
+-- BEGIN case instances
 /-- The writer's argument: the cache of a `work` target. -/
 def workOf : Tgt → Option Ptr
   | .work p => some p
@@ -45,5 +48,6 @@ the futex, no lifetime error at the free, under every schedule. -/
 theorem cache_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env stdDispatch fuel o (stdMain io) (mem0 σ)).run ≠ some (.error e) :=
   Zig.SnapshotCache.run_safe workOf Tgt.work (fun _ => rfl) mutex rfl env henv io
+-- END case instances
 
 end Sync.CaseContracts.V0_17_1.H_6c696e7578.SnapshotCache

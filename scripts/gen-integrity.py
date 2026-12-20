@@ -1314,6 +1314,7 @@ INSTANCE_NAMES = {
     },
     "Sync": {
         "Mutex": dict(ioMutexS="states", ioMutexCode="code", ioMutex="mutex"),
+        "SnapshotCache": dict(ioMutex="mutex"),
     },
 }
 # The public modules whose blocks a case module copies, where they are not `<Module>.lean` alone.

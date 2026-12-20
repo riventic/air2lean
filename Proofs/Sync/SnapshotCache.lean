@@ -30,6 +30,7 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Sync
 
 namespace Sync.SnapshotCache
 
+-- BEGIN case instances
 /-- The writer's argument: the cache of a `work` target. -/
 def workOf : Tgt → Option Ptr
   | .work p => some p
@@ -50,16 +51,17 @@ theorem cache_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} 
     v = .ok 10 :=
   Zig.SnapshotCache.run_spec workOf Tgt.work (fun _ => rfl) ioMutex rfl env henv io h
 
-/-- One schedule completes: under the oracle that always picks option 0, the cache client
-returns 10 within fuel 1000. The kernel computes the run. -/
-theorem cache_completes :
-    ∃ σ, Witness.okVal (Sched.run ⟨.any, .available⟩ stdDispatch 1000 (fun _ => 0) (stdMain ⟨⟩) (mem0 σ)) = some 10 :=
-  ⟨.fresh, by decide +kernel⟩
-
 /-- **No run of the cache client gives an error**: no data race on `a` or `b`, no deadlock at
 the futex, no lifetime error at the free, under every schedule. -/
 theorem cache_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env stdDispatch fuel o (stdMain io) (mem0 σ)).run ≠ some (.error e) :=
   Zig.SnapshotCache.run_safe workOf Tgt.work (fun _ => rfl) ioMutex rfl env henv io
+-- END case instances
+
+/-- One schedule completes: under the oracle that always picks option 0, the cache client
+returns 10 within fuel 1000. The kernel computes the run. -/
+theorem cache_completes :
+    ∃ σ, Witness.okVal (Sched.run ⟨.any, .available⟩ stdDispatch 1000 (fun _ => 0) (stdMain ⟨⟩) (mem0 σ)) = some 10 :=
+  ⟨.fresh, by decide +kernel⟩
 
 end Sync.SnapshotCache
