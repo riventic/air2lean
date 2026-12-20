@@ -9,13 +9,15 @@
 #   "append-growth-factor-dropped"        the retained-capacity bound `capBound n` loses the half
 #                                         of the length that a growth adds (`n + 33`): a full
 #                                         list grows past it, `grown_le` fails.
-#   "append-grows-to-plus-one"            a full list is stated to grow to one more item than it
-#                                         holds (`xs.length + 1`), not to the translation's
-#                                         `growTo`: `append_pos_cap` and `append_zero_cap` fail,
-#                                         in the public instance and in every case.
-#   "append-oom-capacity-changed"         `error.OutOfMemory` is stated to leave the grown
-#                                         capacity: the failed growth keeps the old buffer, the
-#                                         same contracts fail.
+#   "append-grows-to-plus-one"            the growth request of a full list is stated to be the
+#                                         new length `n` (one item more than it holds), not the
+#                                         translation's `growTo n`: the shared rule
+#                                         `Growth.Code.step` fails.
+#   "append-oom-capacity-changed"         `ensureTotalCapacityPrecise` is stated to leave the
+#                                         requested capacity in the header on
+#                                         `error.OutOfMemory`: the failed growth keeps the header,
+#                                         so its contracts and those of `append` fail, in the
+#                                         public instance and in every case.
 #   "append-growth-base-length-0152"      Zig 0.15.2's growth is stated from the new length, not
 #                                         from the capacity: the formula still meets the bound,
 #                                         but its exact growth proof `Growth.linux0152` fails.
@@ -71,17 +73,19 @@ EOF
 }
 
 code=Proofs/Lists/AppendCode.lean
-instances='Proofs.Lists.Append Proofs.Lists.AppendCases'
-contracts='Append.lean:append_pos_cap Append.lean:append_zero_cap AppendCases.lean:append_pos_cap AppendCases.lean:append_zero_cap'
+walks='Proofs.Lists.Append Proofs.Lists.AppendCases'
+contracts=
+for file in Append.lean AppendCases.lean; do
+  for decl in precise_pos precise_zero append_pos_cap append_zero_cap; do contracts+=" $file:$decl"; done
+done
 append_mutant append-growth-factor-dropped $code 'def capBound (n : Nat) : Nat := n + n / 2 + 33' \
   'def capBound (n : Nat) : Nat := n + 33' Proofs.Lists.AppendCode 'AppendCode.lean:grown_le'
-append_mutant append-grows-to-plus-one $code \
-  '(c ≤ xs.length ∧ c'"'"' = growTo (xs.length + 1))) p (xs ++ [v])' \
-  '(c ≤ xs.length ∧ c'"'"' = xs.length + 1)) p (xs ++ [v])' "$instances" "$contracts"
+append_mutant append-grows-to-plus-one Proofs/Lists/Growth.lean \
+  '(fun g => ⟪g.toNat = G.growTo n.toNat ∧' '(fun g => ⟪g.toNat = n.toNat ∧' \
+  Proofs.Lists.Growth 'Growth.lean:Code.step'
 append_mutant append-oom-capacity-changed $code \
-  '| .error e => ⟪e = "OutOfMemory"⟫ ⋆ alistCap hdr I φ p xs c' \
-  '| .error e => ⟪e = "OutOfMemory"⟫ ⋆ alistCap hdr I φ p xs (growTo (xs.length + 1))' \
-  "$instances" "$contracts"
+  '| .error e => ⟪e = "OutOfMemory"⟫ ⋆ (up (pts p 8 (hdr ptr len cap)) ⋆ old)' \
+  '| .error e => ⟪e = "OutOfMemory"⟫ ⋆ (up (pts p 8 (hdr ptr len g)) ⋆ old)' "$walks" "$contracts"
 append_mutant append-growth-base-length-0152 Proofs/Lists/GrowthCases.lean \
   'def linux0152 : Code where
   toGrowth := ofCall array_list_Aligned_u32_null_growCapacity' \
