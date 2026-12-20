@@ -1,13 +1,15 @@
 import Proofs.Sync.Gen
-import Proofs.Threadsync.Variant
+import Proofs.Threadsync.Gen
+import Proofs.Threadsync.Gen.V0_15_2.H_64617277696e.Gen
 
 /-! Owner check of a mutex unlock (`Thread.mutexOwnerCheck`) on the translated std code. For
-`Thread.Mutex` (0.15.2, `Proofs/Threadsync/Gen.lean`: `FutexImpl` on Linux, `DarwinImpl` with
-`Gen-darwin.lean` on macOS), an unlock by a thread that did not make the most recent successful
-acquire is `.illegal`; the holder's unlock of a contended lock (a waiter wrote the word) is not.
-`Io.Mutex` (0.16.0, `Proofs/Sync/Gen.lean`) has no owner: an unlock of the held mutex by another
-thread runs as std does (`.ok`), and an unlock of an unlocked one reaches std's `unreachable`. Run
-with `lake env lean --run tests/review/MutexOwner.lean`. -/
+`Thread.Mutex` (0.15.2: Linux `FutexImpl`, `Proofs/Threadsync/Gen.lean`, and macOS `DarwinImpl`,
+the golden case `Proofs/Threadsync/Gen/V0_15_2/H_64617277696e/Gen.lean`), an unlock by a thread
+that did not make the most recent successful acquire is `.illegal`; the holder's unlock of a
+contended lock (a waiter wrote the word) is not. `Io.Mutex` (0.16.0, `Proofs/Sync/Gen.lean`) has
+no owner: an unlock of the held mutex by another thread runs as std does (`.ok`), and an unlock of
+an unlocked one reaches std's `unreachable`. Run with
+`lake env lean --run tests/review/MutexOwner.lean`. -/
 
 open Zig
 
@@ -93,8 +95,17 @@ private def threadMutex : IO Unit :=
   run "Thread.Mutex" Threadsync.Thread_Mutex_lock Threadsync.Thread_Mutex_unlock
     (fun | .work p => do Threadsync.Thread_Mutex_lock p; Threadsync.Thread_Mutex_unlock p
          | .producer p => Threadsync.Thread_Mutex_unlock p | _ => pure ())
-    -- a waiter writes the word on Linux (`FutexImpl`); `os_unfair_lock`'s waiters only read it
-    .work .producer true (Threadsync.mutexC != 1) .illegal
+    -- a waiter writes the word (`FutexImpl`'s `xchg(3)`)
+    .work .producer true true .illegal
+
+open Threadsync.Gen.V0_15_2.H_64617277696e in
+/-- `Thread.Mutex` of the 0.15.2 macOS translation (`DarwinImpl`, `os_unfair_lock`): the same
+owner check; its waiters only read the word. -/
+private def darwinMutex : IO Unit :=
+  run "Thread.Mutex (macOS)" Thread_Mutex_lock Thread_Mutex_unlock
+    (fun | .work p => do Thread_Mutex_lock p; Thread_Mutex_unlock p
+         | .producer p => Thread_Mutex_unlock p | _ => pure ())
+    .work .producer true false .illegal
 
 /-- The holder of a word from its messages (`ALoc.holder`): a waiter's write over a held word
 keeps the holder; an unlock clears it; the next acquire names its writer. -/
@@ -116,4 +127,5 @@ def main : IO Unit := do
   MutexOwnerRegression.holderTests
   MutexOwnerRegression.ioMutex
   MutexOwnerRegression.threadMutex
+  MutexOwnerRegression.darwinMutex
   IO.println "Mutex owner regressions passed"

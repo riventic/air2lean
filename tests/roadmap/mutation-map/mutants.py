@@ -313,7 +313,7 @@ MUTANTS = {
         ACCOUNTING, 'ACC', ('Check.test_headline_including_exclusions_fails',)),
     # D04: a tutorial's negative control must name the error it is expected to fail with.
     'tutorial-expected-error-unchecked': (
-        'scripts/tutorials.py', '        if not EXPECT.search(negative):\n', '        if False:\n',
+        'scripts/tutorials.py', '            if not EXPECT.search(negative):\n', '            if False:\n',
         TUTORIALS, 'tutorials', ('Fixture.test_missing_expected_error',)),
     # I05: a diagnostic's exporter source span must be well formed and match its status.
     'diagnostics-source-span-unchecked': (
