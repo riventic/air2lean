@@ -2823,8 +2823,8 @@ where go : TacticM (Option (Expr × List MVarId)) := do
       | `hfit | `htfit | `hapart => closeWith m (← `(tactic| decide))
       | `hlt | `hlu => do
         -- (the tag's dictionary as the `Enc.tagged` argument writes it, `inferInstance`, unfolded)
-        let ty' := if ty.isAppOfArity ``LawfulEnc 2 then
-          mkApp2 (mkConst ``LawfulEnc) (ty.getArg! 0) (← whnfR (ty.getArg! 1)) else ty
+        let ty' ← if ty.isAppOfArity ``LawfulEnc 2 then
+          pure (mkApp2 (mkConst ``LawfulEnc) (ty.getArg! 0) (← whnfR (ty.getArg! 1))) else pure ty
         let some pf ← lawfulEncOf? ty' | pure false
         isDefEq ms[i]! pf
       | `hs => do left := m :: left; pure true
