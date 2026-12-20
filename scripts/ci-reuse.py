@@ -434,6 +434,10 @@ def restrict(root, inputs, label, revision='HEAD', seal=False):
         restricted_tree = git(root, 'write-tree', env=env).decode().strip()
     commit = git(root, 'commit-tree', restricted_tree, env=dict(os.environ, **IDENTITY),
                  input=('air2lean restricted checkout of %s\n' % label).encode()).decode().strip()
+    # A stat-dirty index entry (a permission or timestamp change, not a content change) makes
+    # --force rewrite the file from the tree, resetting its mode; refresh first so that only
+    # files whose content differs are rewritten, independent of timing.
+    git(root, 'update-index', '-q', '--really-refresh', check=False)
     git(root, 'checkout', '--quiet', '--force', '--detach', commit)
     if withheld:
         git(root, 'update-index', '--skip-worktree', '-z', '--stdin',
