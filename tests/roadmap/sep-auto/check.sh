@@ -33,7 +33,10 @@
 # LoopCredits: the second invariant of a body for a walk that pays its steps with credits, a
 # wrong count rejected, never the plain-mode invariant)
 # and list walks from theirs (ListWalk: a ghost measure, the ghost list split at the cursor's
-# test, the constructor fold at a repetition, a wrong invariant rejected).
+# test, the constructor fold at a repetition, a wrong invariant rejected)
+# and error outcomes (Errors: `FErrTriple` claims of a bounds check, a store into a `const`
+# global and a failing index check; a function that returns, a wrong error and a store into owned
+# bytes rejected).
 # LedgerOpen holds the smallest goal of each open engine-ledger row as an expected failure.
 # Its large user is
 # the FixedBufferAllocator
