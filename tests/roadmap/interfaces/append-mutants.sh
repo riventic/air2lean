@@ -52,13 +52,20 @@ EOF
   python3 - "$tree" "$work/$name.log" "$name" $expect <<'EOF' || { tail -40 "$work/$name.log" >&2; exit 1; }
 import re, sys
 tree, log, name, *expect = sys.argv[1:]
-failed = set()
-for path, line in re.findall(r"error: (?:\S*/)?(Proofs/Lists/\w+\.lean):(\d+):\d+", open(log).read()):
+text = open(log).read()
+# A resource limit is no refutation: the mutant must fail by a goal that does not hold.
+limit = re.search(r"deterministic\) timeout|maximum recursion depth|heartbeats", text)
+assert not limit, f"append mutant {name}: failed by a resource limit ({limit.group(0)}), not by its goal"
+failed, first = set(), None
+for m in re.finditer(r"error: (?:\S*/)?(Proofs/Lists/\w+\.lean):(\d+):\d+", text):
+    path, line = m.groups()
     source = open(f"{tree}/{path}").read().splitlines()[:int(line)]
-    decl = next(m.group(1) for text in reversed(source)
-                if (m := re.match(r"(?:@\[[^\]]*\] )?(?:private )?(?:theorem|def|abbrev) (\S+)", text)))
+    decl = next(d.group(1) for src in reversed(source)
+                if (d := re.match(r"(?:@\[[^\]]*\] )?(?:private )?(?:theorem|def|abbrev) (\S+)", src)))
     failed.add(f"{path.rsplit('/', 1)[1]}:{decl}")
+    first = first or (decl, text[m.start():m.start() + 600])
 assert failed == set(expect), f"append mutant {name}: failing {sorted(failed)}, want {sorted(expect)}"
+print(f"append mutant {name}: first error, in {first[0]}:\n" + "\n".join(first[1].splitlines()[:10]))
 EOF
   echo "append mutant: $name rejected at $expect"
 }

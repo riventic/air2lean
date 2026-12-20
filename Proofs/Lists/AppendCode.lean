@@ -149,7 +149,7 @@ def allocated (I : FAllocInv) (φ : Frac) (n : BitVec 64) : Except ErrName Slice
 /-- The environment's allocator entries (premise EXT-05) of a translation whose open interface
 `Ext` has the entries `alloc`, `remap` and `free` of `std.mem.Allocator.VTable` as its calls
 `call0`, `call1`, `call2`, with the alignment as the generated `mem.Alignment` of its log2 (`al`);
-`e`'s `resize`, which `ArrayListUnmanaged` never calls. -/
+`resize`, which `ArrayListUnmanaged` never calls, stays `e`'s. -/
 def extEnv {Tgt Al : Type} (al : Nat → Al)
     (call0 : Ptr → Ptr → BitVec 64 → Al → BitVec 64 → ConcM Tgt (Option Ptr))
     (call1 : Ptr → Ptr → Slice → Al → BitVec 64 → BitVec 64 → ConcM Tgt (Option Ptr))
