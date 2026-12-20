@@ -882,6 +882,12 @@ Review the target, profile and AIR differences before replacing the matching ove
 Then run the guarded `gen-integrity.py write --only floatops` and check the affected proofs.
 Cross-compiling AIR supplies no native execution evidence.
 
+`scripts/regen.sh --rerecord-profiles <example>...` re-exports, at the baseline CPU, every
+x86_64-linux golden AIR file of the examples whose profile records another CPU
+([export-host-cpu.md](architecture-audit/export-host-cpu.md)). It replaces a file only where the
+AIR is otherwise unchanged (`check.sh`'s normalization) and fails before writing on any other
+difference. Then `scripts/regen.sh --pr` rewrites the headers and certificates.
+
 ### Full build
 
 "Full build" means `scripts/full-build.sh`, nothing less. A bare `lake build` builds only the

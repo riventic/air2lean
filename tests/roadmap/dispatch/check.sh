@@ -53,9 +53,9 @@ case "$version" in 0.17.1|0.16.0|0.15.2|0.14.1) ;; *) echo "unsupported dispatch
 # Native behavior and exporter/translator behavior must both be exercised; neither is optional.
 "$zig_stock" test tests/roadmap/dispatch/source.zig -OReleaseSafe
 mkdir -p "$work/air"
-# As scripts/check.sh: aarch64-linux AIR is exported for the baseline CPU (no `fullfp16`).
+# As scripts/check.sh: Linux AIR is exported for the baseline CPU on every host.
 mcpu=''
-if [ "$(uname -s)-$(uname -m)" = Linux-aarch64 ]; then mcpu=-mcpu=baseline; fi
+if [ "$(uname -s)" = Linux ]; then mcpu=-mcpu=baseline; fi
 ZIG_AIR_JSON_DIR="$work/air" ZIG_AIR_JSON_FILTER=source. "$zig_air" \
   build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing $mcpu tests/roadmap/dispatch/source.zig
 python3 tests/roadmap/dispatch/native_checks.py "$work/air" "$version" "$work/native-checks.lean"
