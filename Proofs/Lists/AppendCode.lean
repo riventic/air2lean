@@ -37,8 +37,8 @@ its buffer (`buf`, keyed by `cap`): for `cap > 0` a grant of `I`'s allocator for
 the knowledge of the address of the items pointer's block (`addrKnown`): `.empty` points into a
 constant global, whose address is known (`docs/sep-full-state.md`).
 
-**The contracts** (`RemapSpec`, `AllocSpec`, `FreeSpec` of the allocator wrappers the list
-calls; `PrecisePos`, `PreciseZero` of `ensureTotalCapacityPrecise` with a buffer and without;
+**The contracts** (`RemapContract`, `AlignedAllocContract`, `FreeContract` of the allocator
+wrappers the list calls; `PrecisePos`, `PreciseZero` of `ensureTotalCapacityPrecise` with a buffer and without;
 `AppendPos`, `AppendZero` of `append`). The allocator enters through `CAllocSpec` of the
 environment's entries at the vtable `fns` only, so every theorem holds for every allocator that
 meets the contract. They are `CTriple`s (partial correctness, no panic): the allocator contract is
@@ -165,7 +165,7 @@ section Contracts
 variable {Tgt A : Type} (env : AllocEnv Tgt → AllocEnv Tgt) (mk : Ptr → Ptr → A)
 
 /-- **`remap` of `u32` items** (`std.mem.Allocator.remap`, the allocator value `mk ctx vtp`). -/
-abbrev RemapSpec (remap : A → Slice → BitVec 64 → ConcM Tgt (Option Slice)) : Prop :=
+abbrev RemapContract (remap : A → Slice → BitVec 64 → ConcM Tgt (Option Slice)) : Prop :=
   ∀ (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac) (s : Slice)
     (n : BitVec 64) (bs : Array Byte) (_hlen : 4 * s.len.toNat = bs.size)
     (_hs : 4 * s.len.toNat < 2 ^ 64) (_h0 : 0 < s.len.toNat) (_hn : 0 < n.toNat)
@@ -174,7 +174,8 @@ abbrev RemapSpec (remap : A → Slice → BitVec 64 → ConcM Tgt (Option Slice)
       (fun r => I.own ⋆ (remapped I φ s.ptr bs n r ⋆ vtR vtp fns.toList))
 
 /-- **`alignedAlloc(u32, n)`**. -/
-abbrev AllocSpec (alignedAlloc : A → BitVec 64 → ConcM Tgt (Except ErrName Slice)) : Prop :=
+abbrev AlignedAllocContract (alignedAlloc : A → BitVec 64 → ConcM Tgt (Except ErrName Slice)) :
+    Prop :=
   ∀ (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
     (n : BitVec 64) (_hfit : I.fits (4 * n.toNat) 2)
     (_h : CAllocSpec (CVTable.env (env e) fns) ctx I),
@@ -182,7 +183,7 @@ abbrev AllocSpec (alignedAlloc : A → BitVec 64 → ConcM Tgt (Except ErrName S
       (fun r => I.own ⋆ (allocated I φ n r ⋆ vtR vtp fns.toList))
 
 /-- **`free` of `u32` items**: the fee back. -/
-abbrev FreeSpec (free : A → Slice → ConcM Tgt Unit) : Prop :=
+abbrev FreeContract (free : A → Slice → ConcM Tgt Unit) : Prop :=
   ∀ (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac) (s : Slice)
     (bs : Array Byte) (_hlen : 4 * s.len.toNat = bs.size) (_hs : 4 * s.len.toNat < 2 ^ 64)
     (_h0 : 0 < s.len.toNat) (_h : CAllocSpec (CVTable.env (env e) fns) ctx I),

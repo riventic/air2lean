@@ -63,17 +63,17 @@ abbrev hdrVal (ptr : Ptr) (len cap : BitVec 64) : array_list_Aligned_u32_null :=
   · exact cap
   all_goals exact ⟨.unlocked⟩
 
-theorem remap_spec : RemapSpec env mem_Allocator.mk mem_Allocator_remap__anon_fdce5ddbfdcf := by
+theorem remap_spec : RemapContract env mem_Allocator.mk mem_Allocator_remap__anon_fdce5ddbfdcf := by
   intro ctx vtp fns I e φ s n bs hlen hs h0 hn hfit h
   unfold mem_Allocator_remap__anon_fdce5ddbfdcf
   fsym [CAllocSpec.remap h]
 
 theorem alignedAlloc_spec :
-    AllocSpec env mem_Allocator.mk mem_Allocator_alignedAlloc__anon_0b20c0554625 := by
+    AlignedAllocContract env mem_Allocator.mk mem_Allocator_alignedAlloc__anon_0b20c0554625 := by
   intro ctx vtp fns I e φ n hfit h
   fsym [CAllocSpec.alloc h]
 
-theorem free_spec : FreeSpec env mem_Allocator.mk mem_Allocator_free__anon_10fd68fdc68d := by
+theorem free_spec : FreeContract env mem_Allocator.mk mem_Allocator_free__anon_10fd68fdc68d := by
   intro ctx vtp fns I e φ s bs hlen hs h0 h
   unfold mem_Allocator_free__anon_10fd68fdc68d
   -- the freed bytes: `@memset` to `undefined` of the bytes of the items (`sliceAsBytes` before 0.16.0)
