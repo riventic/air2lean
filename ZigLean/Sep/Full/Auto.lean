@@ -5,6 +5,7 @@ import ZigLean.Sep.Full.Typed
 import ZigLean.Sep.Full.Parts
 import ZigLean.Sep.Full.AutoReport
 import ZigLean.Sep.Full.Struct
+import ZigLean.Sep.Full.Tagged
 import ZigLean.PackedLayout
 import ZigLean.EndianLemmas
 import ZigLean.TagTree
@@ -2759,6 +2760,93 @@ where go (U : Expr) : TacticM (Option Expr) := do
   unless ← isDefEq (← inferType pf) ty do return none
   return some pf
 
+/-! ## Tagged unions (`UnionPayload`, `Decodes`; `Tagged.lean`, ledger #layout-types-case)
+
+A side goal about the bytes of a tagged union, `UnionPayload σ U o s ?x` (a payload read; `s` the
+value in the state) or `Decodes σ bs v` (written tag and payload bytes; `v` the value a
+postcondition names), is proved by the library law (`UnionPayload.tagged`,
+`Decodes.tagged_tag_payload`, `Decodes.tagged_payload_tag`) at the value's arm `c y` (`armOf?`: a
+constructor with one field). The law's obligations are closed in order: its instance is the
+union's registered one, which is `Enc.tagged` (`rfl`, fixing the layout and the arms); its
+conclusion is the goal; the arm's decoding (`rfl`); each tag's decoding names its tag (cases over
+the tag); the constructor is injective; the offsets (`decide`); the tag's and the payload's
+`LawfulEnc` (`lawfulEncOf?`). The size of the bytes written over is a side goal of the walk (a
+fact). Any other value or encoding gives none: the rules do not apply. -/
+
+/-- The arm `(c, y)` of a value `s = c y`: a constructor with one field (a union's payload). -/
+def armOf? (s : Expr) : MetaM (Option (Expr × Expr)) := do
+  let s ← whnfR (← instantiateMVars s)
+  let .const cn _ := s.getAppFn | return none
+  let some (.ctorInfo ci) := (← getEnv).find? cn | return none
+  unless ci.numFields == 1 && s.getAppNumArgs == ci.numParams + 1 do return none
+  return some (s.appFn!, s.appArg!)
+
+/-- The tagged-union law `lem` (`Tagged.lean`) proving the side goal `t` at the arm `c y`: the
+proof and the goals it leaves (the size of the bytes written over), or `none`. -/
+def taggedLaw? (lem : Name) (c y t : Expr) : TacticM (Option (Expr × List MVarId)) := do
+  let s ← saveState
+  let r ← try go catch ex => do trace[fsym] "tagged union law {lem}: {ex.toMessageData}"; pure none
+  if r.isNone then s.restore
+  return r
+where go : TacticM (Option (Expr × List MVarId)) := do
+  let f ← mkConstWithFreshMVarLevels lem
+  let fty ← inferType f
+  let names ← forallTelescopeReducing fty fun xs _ => xs.mapM (·.fvarId!.getUserName)
+  let (ms, bis, concl) ← forallMetaTelescopeReducing fty
+  let arg (n : Name) : Option Expr := (names.findIdx? (· == n)).map (ms[·]!)
+  let (some mσ, some mU, some mc, some my, some mi) := (arg `σ, arg `U, arg `c, arg `y, arg `hinst)
+    | return none
+  let .forallE _ U σ _ ← whnf (← inferType c) | return none
+  if σ.hasLooseBVars then return none
+  unless ← isDefEq mσ σ <&&> isDefEq mU U <&&> isDefEq mc c <&&> isDefEq my y do return none
+  -- the registered instances (the union's, the payload's)
+  for i in [0:ms.size] do
+    if bis[i]!.isInstImplicit then
+      let some inst ← trySynth? (← instantiateMVars (← inferType ms[i]!)) | return none
+      unless ← isDefEq ms[i]! inst do return none
+  unless ← closeWith mi.mvarId! (← `(tactic| exact rfl)) do
+    trace[fsym] "tagged union law: the encoding of {σ} is not `Enc.tagged`"; return none
+  unless ← isDefEq concl t do return none
+  let mut left := []
+  for i in [0:ms.size] do
+    let m := ms[i]!.mvarId!
+    if ← m.isAssigned then continue
+    let ty ← instantiateMVars (← m.getType)
+    let ok ← match names[i]! with
+      | `hdec => closeWith m (← `(tactic| exact fun _ => rfl))
+      | `hresp => closeWith m (← `(tactic| (intro t bs v h; cases t <;>
+          first
+          | exact Zig.Full.arm_tag_bind h (fun _ => rfl)
+          | exact Zig.Full.arm_tag_pure h rfl
+          | exact Zig.Full.arm_tag_throw h)))
+      | `hinj => closeWith m (← `(tactic| (intro x h; injection h with h'; exact h')))
+      | `hfit | `htfit | `hapart => closeWith m (← `(tactic| decide))
+      | `hlt | `hlu => do
+        -- (the tag's dictionary as the `Enc.tagged` argument writes it, `inferInstance`, unfolded)
+        let ty' := if ty.isAppOfArity ``LawfulEnc 2 then
+          mkApp2 (mkConst ``LawfulEnc) (ty.getArg! 0) (← whnfR (ty.getArg! 1)) else ty
+        let some pf ← lawfulEncOf? ty' | pure false
+        isDefEq ms[i]! pf
+      | `hs => do left := m :: left; pure true
+      | _ => pure false
+    unless ok do
+      trace[fsym] "tagged union law {lem}: {names[i]!} not proved: {ty}"; return none
+  let pf ← instantiateMVars (mkAppN f ms)
+  if pf.hasSyntheticSorry then return none
+  return some (pf, left)
+
+/-- Prove a side goal `UnionPayload σ U o s ?x` or `Decodes σ bs v` about a tagged union's bytes
+(the payload or the value assigned): the proof and the goals it leaves. -/
+def taggedGoal (t : Expr) : TacticM (Option (Expr × List MVarId)) := do
+  let t ← instantiateMVars t
+  if t.isAppOfArity ``Zig.Full.UnionPayload 7 then
+    let some (c, y) ← armOf? (t.getArg! 5) | return none
+    taggedLaw? ``Zig.Full.UnionPayload.tagged c y t
+  else
+    let some (c, y) ← armOf? (t.getArg! 3) | return none
+    if let some r ← taggedLaw? ``Zig.Full.Decodes.tagged_tag_payload c y t then return some r
+    taggedLaw? ``Zig.Full.Decodes.tagged_payload_tag c y t
+
 /-! ## Packed layouts (`PackedLayout`, ledger #packed-roundtrip)
 
 A packed type's bits read back (`LawfulPacked`, `ZigLean/PackedLayout.lean`): `lawfulPackedOf?`
@@ -3299,6 +3387,10 @@ where
       let some pf ← g.withContext (encFieldGoal t) | return none
       g.assign pf
       go' rest
+    else if t.isAppOfArity ``Zig.Full.UnionPayload 7 || t.isAppOfArity ``Zig.Full.Decodes 4 then
+      let some (pf, left) ← g.withContext (taggedGoal t) | return none
+      g.assign pf
+      go' (left.map (·, depth) ++ rest)
     else
       -- (a hypothesis with unknowns that a later provider goal of the same lemma fixes: after it)
       if depth > 0 && t.hasExprMVar then
