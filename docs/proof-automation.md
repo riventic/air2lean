@@ -423,7 +423,9 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   size fact), joining adjacent regions where needed (a region that a part of `Q` has claimed is
   not joined again). When the final match lacks an atom for an existential goal, the planner
   restores the original assignments and retries once. On that retry it defers ambiguous
-  matches until unique matches have had a chance to constrain their witnesses. This bounded
+  matches until unique matches have had a chance to constrain their witnesses. It retries only
+  when a witness was taken while a later state atom of a compatible head was untaken: otherwise
+  the retry would take the same atoms and fail the same way. This bounded
   search can still miss a solution that needs backtracking. The kernel checks the entailment.
   **Planning order**: the unknown bytes of a
   region of `Q` with a size fact are assigned by the region planner from the state's current
