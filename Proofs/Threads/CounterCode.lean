@@ -2043,13 +2043,14 @@ theorem CounterCode.loop9_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : N
     have hkn : k'.toNat = (K.l6 s).toNat + 1 := add_one_ok hadd (by omega)
     simp only [StateT.run_modify, pure_bind]
     refine WP.pure' ?_
-    simp only [K.again9_rep, ↓reduceIte, K.l6_set6, K.h_set6]
-    refine ⟨⟨rfl, by show k'.toNat ≤ 4; omega, hhd,
+    simp only [K.again9_rep, ↓reduceIte]
+    refine ⟨⟨rfl, by rw [K.l6_set6]; omega, by rw [K.h_set6]; exact hhd,
       preA_write (preA_recordAt (preA_write (preA_recordAt hpa))),
       preB_store (o := 16 * (K.l6 s).toNat + 8) (bs := Enc.encode n) hpb1 hblk2
         (by simp only [e4]; rw [writeBytes_size _ _ _ (by rw [e8, hsz64]; omega), hsz64]; omega)
         (.inl rfl), ?_, ?_⟩,
-      .inr ⟨trivial, by show 4 - k'.toNat < 4 - (K.l6 s).toNat; omega⟩⟩
+      .inr ⟨trivial, by show 4 - (K.l6 (K.set6 k' s)).toNat < 4 - (K.l6 s).toNat
+                        rw [K.l6_set6]; omega⟩⟩
     · rw [curBytes_write (by omega), curBytes_recordAt, curBytes_write (by omega),
         curBytes_recordAt]
       exact hcnt
@@ -2061,7 +2062,7 @@ theorem CounterCode.loop9_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : N
       have hsz8 : 16 * (K.l6 s).toNat + 8 ≤ blk.bytes.size := by omega
       have hsz12 : 16 * (K.l6 s).toNat + 12 ≤ blk.bytes.size := by
         rw [writeBytes_size _ _ _ (by rw [e8]; exact hsz8)] at hsz2; omega
-      exact slots_step n (hsl blk hblk) hsz12 j (by rw [hkn] at hj; exact hj)
+      exact slots_step n (hsl blk hblk) hsz12 j (by rw [K.l6_set6, hkn] at hj; exact hj)
   · rename_i hge
     have hge' : ¬ (K.l6 s).toNat < 4 := by simpa [lt, BitVec.ult] using hge
     simp only [StateT.run_pure, pure_bind]
@@ -2238,14 +2239,13 @@ theorem CounterCode.loop32_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
     have hkn : k'.toNat = (K.l29 s).toNat + 1 := add_one_ok hadd (by omega)
     simp only [StateT.run_modify, pure_bind]
     refine WP.pure' ?_
-    simp only [K.again32_rep, ↓reduceIte, K.st_set29, K.st_setSt, K.l29_set29]
-    refine ⟨⟨BitVec.eq_of_toNat_eq (hstartedNat.trans hkn.symm),
-      by show k'.toNat ≤ 4; omega, hcur₃, ?_, ?_⟩, .inl (by omega)⟩
-    · show Inv n (Conc.upd _ 0 (.main k'.toNat [])) m₃
-      rw [hkn, ctxPtr_elem]
+    simp only [K.again32_rep, ↓reduceIte]
+    refine ⟨⟨by rw [K.st_set29, K.st_setSt, K.l29_set29]
+              exact BitVec.eq_of_toNat_eq (hstartedNat.trans hkn.symm),
+      by rw [K.l29_set29]; omega, hcur₃, ?_, ?_⟩, .inl (by omega)⟩
+    · rw [K.l29_set29, hkn, ctxPtr_elem]
       exact hi₃
-    · show Ex (Conc.upd _ 0 (.main k'.toNat [])) m₃
-      rw [hkn, ctxPtr_elem]
+    · rw [K.l29_set29, hkn, ctxPtr_elem]
       exact he₃
   · rename_i hge
     have hge' : ¬ (K.l29 s).toNat < 4 := by simpa [lt, BitVec.ult] using hge
@@ -2378,14 +2378,12 @@ theorem CounterCode.loop88_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
     have hkn : k'.toNat = (K.l85 s).toNat + 1 := add_one_ok hadd (by omega)
     simp only [StateT.run_modify, pure_bind]
     refine WP.pure' ?_
-    simp only [K.again88_rep, ↓reduceIte, K.l85_set85]
-    refine ⟨⟨by show k'.toNat ≤ 4; omega, hcur', ((K.l85 s).toNat + 1) :: J, ?_, ?_, hi', he'⟩,
+    simp only [K.again88_rep, ↓reduceIte]
+    refine ⟨⟨by rw [K.l85_set85]; omega, hcur', ((K.l85 s).toNat + 1) :: J, ?_, ?_, hi', he'⟩,
       .inl (by omega)⟩
-    · show (((K.l85 s).toNat + 1) :: J).length = k'.toNat
-      rw [hkn, List.length_cons, hJl]
+    · rw [K.l85_set85, hkn, List.length_cons, hJl]
     · intro u hu
-      show u ≤ k'.toNat
-      rw [hkn]
+      rw [K.l85_set85, hkn]
       rcases List.mem_cons.mp hu with rfl | hu
       · exact Nat.le_refl _
       · exact Nat.le_succ_of_le (hJle u hu)
@@ -2469,7 +2467,7 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
   show (K.P n).WP 0 ((fun (r : K.E × K.σ) => r.1) <$> StateT.run _ _) _ _ _ _
   refine WP.map ?_
   simp only [StateT.run_bind, StateT.run_get, pure_bind, bind_assoc, K.c_init, K.x_init]
-  have hinit : (K.avInit 0).run = some (.ok K.av0) := by rw [K.avInit_zero]; rfl
+  have hinit : (K.avInit 0).run = some (.ok K.av0) := congrArg ExceptT.run K.avInit_zero
   refine WP.bind (WP.callRC (fun e h => by rw [hinit] at h; cases h) fun a ha => ?_)
   rw [hinit] at ha; simp only [Option.some.injEq, Except.ok.injEq] at ha; subst ha
   -- The counter's store: its bytes read 0.
@@ -2508,6 +2506,7 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
   obtain ⟨bk5, hbk5, hk5, -, hacc5⟩ := access_blk (o := 0)
     (len := (Array.replicate (Enc.size (Vector K.CC 4)) Byte.undef).size) (a := 8) hpb4.1
     (by simp [e64]) (fun A h => by omega) (p := ⟨some 0, 0⟩) rfl
+  simp only [StateT.run_bind, StateT.run_get, pure_bind, K.x_init]
   refine WP.bind (WP.liftM (fun e h => (store_noErr_pre hpa4 hacc5 hk5 e h).elim)
     fun _ m₅ hs₅ => ?_)
   obtain ⟨b5, blk5, o5, ha₅, -, hm₅⟩ := Proto.storeUndef_ok hs₅
