@@ -52,7 +52,7 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
-       gen-integrity.py instances (check marked case declarations: Threadsync, Sync, Atomics, Floatops, the Open cases)
+       gen-integrity.py instances (check marked case declarations: Threadsync, Sync, Atomics, Threads, Floatops, the Open cases)
        gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
@@ -1329,7 +1329,8 @@ MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
 # Modules of other families whose case blocks are their public block verbatim: the generated
 # code has the same shape and names in every case, so the same text names each case's own
 # translation (the case namespace opens it). Lean checks each copy against its Gen.
-VERBATIM_INSTANCES = {"Atomics": ("MessagePassing", "Relaxed", "Proofs")}
+VERBATIM_INSTANCES = {"Atomics": ("MessagePassing", "Relaxed", "Proofs"),
+                      "Threads": ("Disjoint", "Proofs")}
 # Modules of other families whose case blocks rename public blocks: per module, the renames and
 # the public modules whose blocks it copies (several, each block with a distinct `source NAME`).
 RENAMED_INSTANCES = {"Sync": {
