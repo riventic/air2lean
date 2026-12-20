@@ -1299,8 +1299,7 @@ def run_attest(translator, cases, paths):
 # `<Family>/<Module>`: Proofs/<Family>/<Module>Cases.lean holds one instance per case, derived
 # from the checked blocks of Proofs/<Family>/<Module>.lean (the map renames their declarations;
 # None: the module has no public source, only case-owned ones). A different code shape can come
-# from a named case verbatim. Lean
-# checks each copy against its Gen.
+# from a named case verbatim. Lean checks each copy against its Gen.
 INSTANCE_NAMES = {
     "Threadsync/Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
     "Threadsync/Cond": dict(threadMutex="mutex", threadCond="cond"),
