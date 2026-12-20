@@ -306,8 +306,9 @@ bits and retry loop. Update the source of the generated case blocks in
 `python3 scripts/gen-integrity.py write-instances`, then repeat the `instances` check.
 Deleting the Darwin instance must still be detected.
 
-**3–4.** Treat [ThreadMutex](Proofs/Threadsync/ThreadMutex.lean) and
-[Variant](Proofs/Threadsync/Variant.lean) together where imports require it. Follow
+**3–4.** Done 2026-12-20: `DarwinMutexCode`, every profile's clients, and `Variant.lean`
+deleted. Treat [ThreadMutex](Proofs/Threadsync/ThreadMutex.lean) and
+`Variant.lean` together where imports require it. Follow
 [MutexCases](Proofs/Threadsync/MutexCases.lean) and [Sync's example](Proofs/Sync/CondCases.lean).
 Keep the Linux `ThreadMutexCode` equations for both acquire shapes (OR and weak CAS).
 The Darwin unfair lock has its own representation and resource proof. Derive

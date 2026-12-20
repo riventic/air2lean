@@ -8,8 +8,8 @@ namespace CrossTarget
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full
 
-variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {U : (ThreadId → γ) → Res → Mem → Prop}
-  {ok : γ → Prop}
+variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ}
+  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
 theorem unlock_keeps_current (M : MutexImpl Tgt) {P : Proto Tgt γ} (hP : L.Fits K P U ok)
     (hc : L.c = M.c) {p : Ptr} (hp : p = L.ptr) (t : ThreadId) (g : γ) (hg : L.ph g = .holds)

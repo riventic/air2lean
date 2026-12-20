@@ -794,7 +794,8 @@ class CaseInstanceTests(unittest.TestCase):
             # A case-owned source is itself an instance (the only macOS profile has no `from`).
             dst.write_text(old + current)
             self.assertEqual(gi.case_instances(write=True), [])
-            for bad in (old.replace("source older", "source current") + current,
+            # A public source still needs a case; a repeated or unknown source fails.
+            for bad in (old, old.replace("source older", "source current") + current,
                         current + block("C", "from older", "stale")):
                 dst.write_text(bad)
                 with self.assertRaises(ValueError):

@@ -28,7 +28,7 @@ namespace Threadsync.CaseContracts.V0_15_2.H_64617277696e
 open Threadsync.Gen.V0_15_2.H_64617277696e
 
 -- BEGIN case instances source unfairLock
-/-- `Thread.Mutex`'s code in this profile (`DarwinImpl`: `os_unfair_lock`, premise OSL-01). -/
+/-- `Thread.Mutex`'s code in this profile (`DarwinImpl`: `os_unfair_lock`, premise THR-06). -/
 def mutexCode : DarwinMutexCode Tgt where
   M := Thread_Mutex
   mutexOf w := { impl := { oul := { _os_unfair_lock_opaque := w } } }
@@ -40,12 +40,12 @@ def mutexCode : DarwinMutexCode Tgt where
           fin := fun | .ret => pure () }
   lock := Thread_Mutex_lock
   lock_eq _ := by
-    simp only [Thread_Mutex_lock, DarwinMutexCode.lockOf, pure_bind]
+    simp only [Thread_Mutex_lock, DarwinMutexCode.callOf, pure_bind]
   FV := { σ := Thread_Mutex_unlockLocals, E := Thread_Mutex_unlockExit, ret := .ret,
           fin := fun | .ret => pure () }
   unlock := Thread_Mutex_unlock
   unlock_eq _ := by
-    simp only [Thread_Mutex_unlock, DarwinMutexCode.unlockOf, pure_bind]
+    simp only [Thread_Mutex_unlock, DarwinMutexCode.callOf, pure_bind]
 
 /-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl

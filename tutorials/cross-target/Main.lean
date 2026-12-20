@@ -21,8 +21,8 @@ namespace CrossTarget
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full
 
-variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {U : (ThreadId → γ) → Res → Mem → Prop}
-  {ok : γ → Prop}
+variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ}
+  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
 /-- After `lock` of any mutex `M` (`MutexImpl`), the locking thread is the running one. The
 hypothesis `hc` names the implementation's contended value `M.c`, so the proof holds for every
@@ -50,8 +50,8 @@ theorem lock_keeps_current_linux {P : Proto Threadsync.Tgt γ} (hP : L.Fits K P 
 open Threadsync.Gen.V0_15_2.H_64617277696e Threadsync.CaseContracts.V0_15_2.H_64617277696e in
 /-- The macOS instance: the 0.15.2 aarch64-macos golden case's `Thread_Mutex_lock`
 (`os_unfair_lock`, contended value `mutex.c = 1`). -/
-theorem lock_keeps_current_macos {P : Proto Threadsync.Gen.V0_15_2.H_64617277696e.Tgt γ} (hP : L.Fits K P U ok) (hc : L.c = mutex.c)
-    {p : Ptr} (hp : p = L.ptr) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
+theorem lock_keeps_current_macos {P : Proto Threadsync.Gen.V0_15_2.H_64617277696e.Tgt γ}
+    (hP : L.Fits K P U ok) (hc : L.c = mutex.c) {p : Ptr} (hp : p = L.ptr) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g)) (hu : 0 < (L.part g).gh.ac.frag .unmetered) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) (hcost : P.cost = none) :
     P.WP t (Thread_Mutex_lock p) (fun _ _ m' _ => m'.current = t) G m d :=

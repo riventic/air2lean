@@ -388,7 +388,7 @@ end ThreadMutexCode
 /-! ## `Thread.Mutex` (`DarwinImpl`): `os_unfair_lock`
 
 On macOS `Thread.Mutex` is `DarwinImpl`: `lock` and `unlock` are one call each of the C functions
-`os_unfair_lock_lock`/`os_unfair_lock_unlock`, whose behaviour is the OS row OSL-01
+`os_unfair_lock_lock`/`os_unfair_lock_unlock`, whose behaviour is the premise THR-06
 (`osUnfairLockC`, `osUnfairUnlockC`: an acquire `cmpxchg 0 → 1` retried after a futex wait at
 `1`; the owner check, a release `xchg 0` and a wake of one waiter). The word is `0` or `1`, so
 the contended value is `1`, and the native lock ticks nowhere: it needs no caller resource
@@ -404,17 +404,12 @@ variable {Tgt σ E : Type}
 /-- The contended value of `os_unfair_lock`'s word. -/
 abbrev c : Nat := 1
 
-/-- `Thread.Mutex.lock` (`DarwinImpl`) in normal form: the call of `os_unfair_lock_lock`. -/
-def lockOf [Inhabited σ] (ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) : ConcM Tgt Unit := do
+/-- `Thread.Mutex.lock`/`unlock` (`DarwinImpl`) in normal form: one call of the C function
+`inner` (`osUnfairLockC`, `osUnfairUnlockC`). -/
+def callOf [Inhabited σ] (inner : Ptr → CM Tgt σ Unit) (ret : E) (fin : E → ConcM Tgt Unit)
+    (p : Ptr) : ConcM Tgt Unit := do
   let e ← StateT.run' ((do
-      let _ ← osUnfairLockC p
-      pure ret) : CM Tgt σ E) default
-  fin e
-
-/-- `Thread.Mutex.unlock` (`DarwinImpl`) in normal form: the call of `os_unfair_lock_unlock`. -/
-def unlockOf [Inhabited σ] (ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) : ConcM Tgt Unit := do
-  let e ← StateT.run' ((do
-      let _ ← osUnfairUnlockC p
+      let _ ← inner p
       pure ret) : CM Tgt σ E) default
   fin e
 
@@ -430,11 +425,11 @@ structure DarwinMutexCode (Tgt : Type) where
   /-- `Thread.Mutex.lock`. -/
   FL : UnitFrame Tgt
   lock : Ptr → ConcM Tgt Unit
-  lock_eq : ∀ p, lock p = DarwinMutexCode.lockOf (σ := FL.σ) FL.ret FL.fin p
+  lock_eq : ∀ p, lock p = DarwinMutexCode.callOf (σ := FL.σ) osUnfairLockC FL.ret FL.fin p
   /-- `Thread.Mutex.unlock`. -/
   FV : UnitFrame Tgt
   unlock : Ptr → ConcM Tgt Unit
-  unlock_eq : ∀ p, unlock p = DarwinMutexCode.unlockOf (σ := FV.σ) FV.ret FV.fin p
+  unlock_eq : ∀ p, unlock p = DarwinMutexCode.callOf (σ := FV.σ) osUnfairUnlockC FV.ret FV.fin p
 
 namespace DarwinMutexCode
 
@@ -478,7 +473,7 @@ theorem lock_wp_part (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (h
   subst hp
   refine hP.wp_preservePart (p := .holds) (A := A)
     (B := fun _ _ m' d' => d' < d ∧ m'.current = t) (by decide) hA ?_
-  rw [C.lock_eq, lockOf]
+  rw [C.lock_eq, callOf]
   unfold osUnfairLockC
   fsym [WP.loop _ _ (lockInv P L t g d) (fun _ => 0) (lockPost P L t g d)
     (loop_body hP hcost hc t g hg hok hen d), lockInv, lockPost, C.FL.fin_ret]
@@ -508,7 +503,7 @@ theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
   obtain ⟨rX, hiL, -⟩ := (hP.inv _ _).mp hi
   have hrun := hiL.w.ownerCheck (t := t)
     (by show L.ph (upd G t g t) = _; rw [upd_self]; exact hg) hcur
-  rw [C.unlock_eq, unlockOf]
+  rw [C.unlock_eq, callOf]
   unfold osUnfairUnlockC
   fsym [WP.liftMem_pure (x := Thread.mutexOwnerCheck L.ptr) hrun rfl,
     wp_xchgRel hP hc, wp_wakeOn hP, threadFutexWakeC_eq,

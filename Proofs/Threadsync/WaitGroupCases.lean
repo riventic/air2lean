@@ -12,8 +12,8 @@ Each instance supplies only its generated names and code equations to `ThreadWai
 `Thread.ResetEvent` contracts and `debug.assert` (`mutex`, `event`, `futexCode`:
 `Proofs/Threadsync/MutexCases.lean`, `EventCases.lean`, `DeadlineInitCases.lean`). Each
 profile checks the public equations, result, safety and completion theorems against its own
-generated code. Edit the marked declarations
-in WaitGroup.lean and regenerate with `python3 scripts/gen-integrity.py write-instances`.
+generated code. Edit the marked declarations in WaitGroup.lean and regenerate with
+`python3 scripts/gen-integrity.py write-instances`.
 -/
 
 open Zig Zig.Conc Zig.Full
