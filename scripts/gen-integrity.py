@@ -1420,7 +1420,7 @@ def family_instances(family, modules):
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
         # A case-owned source is itself an instance; a public one needs a case.
-        if names and sources.keys() - used - CASE_SOURCES.get(module, set()):
+        if names and sources.keys() - used - CASE_SOURCES.get(family, {}).get(module, set()):
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(parts)
         if current != expected:
