@@ -325,7 +325,7 @@ THR-06, not a match)`. `port` is the owner's Mach port name (`pthread_mach_threa
 | `mutex`: four threads, 20 000 rounds each around a plain counter | `4x20000=80000` |
 
 Two of these differ from THR-06's contract, which models the word as `0` or `1`
-(`osUnfairLockC`'s `cmpxchg` 0 → 1; `Proofs/Threadsync/Variant.lean`, `mutexC = 1`): natively a
+(`osUnfairLockC`'s `cmpxchg` 0 → 1; `DarwinMutexCode.c = 1`, `ZigLean/Sep/Full/ThreadMutex.lean`): natively a
 held word is the owner's port name, also `port&~1` while a thread blocks. A translated 0.15.2
 program that reads the word (`m.lock(); return m.impl.oul._os_unfair_lock_opaque;`) returns 1
 in the model and the port name natively. That is a soundness finding against THR-06

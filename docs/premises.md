@@ -397,11 +397,16 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Statement: On macOS, `Thread.Mutex.DarwinImpl` stops at `os_unfair_lock_*`. The model is the
   lock's contract: an acquire `cmpxchg` 0→1 with a futex sleep, and a release `xchg` of 0
   with a wake, after an owner check (`Thread.mutexOwnerCheck`: an unlock by a thread that did
-  not make the most recent acquire is `.illegal`, as the C function terminates the process). The C library is trusted to meet it. `Proofs/Threadsync/ThreadMutex.lean` elaborates
-  its DarwinImpl proofs only for a macOS translation (`when_defined`). The committed Linux
-  translation selects `FutexImpl`, so no indexed theorem currently lists THR-06.
+  not make the most recent acquire is `.illegal`, as the C function terminates the process). The C library is trusted to meet it. The mutex
+  contract is proved once over this code (`DarwinMutexCode`, `ZigLean/Sep/Full/ThreadMutex.lean`)
+  and instantiated for the 0.15.2 aarch64-macos golden case (`Proofs/Threadsync/MutexCases.lean`),
+  whose condition and client theorems list THR-06. The held word's value `1` is the model's, not
+  the native one: open finding
+  [2026-12-08-os-unfair-lock-word](architecture-audit/2026-12-08-os-unfair-lock-word.md); the
+  opaque-encoding contract that replaces it is OSL-01 (pending implementation).
 - Derived from: tokens `osUnfairLock`, `DarwinImpl`.
-- Sources: [std-models.md](std-models.md#thread-model), `Proofs/Threadsync/ThreadMutex.lean`.
+- Sources: [std-models.md](std-models.md#thread-model), `ZigLean/Sep/Full/ThreadMutex.lean`,
+  `Proofs/Threadsync/MutexCases.lean`.
 
 <a id="thr-07"></a>
 ### THR-07 — Progress hints without fairness

@@ -7,7 +7,8 @@
 
 A checked tutorial is a directory tutorials/<name>/ with Main.lean (the worked proof),
 Solution.lean (the exercise, solved), Negative.lean (a false variant Lean must reject, with a
-`-- expect-error: <text>` line naming the expected diagnostic) and README.md. The README's
+`-- expect-error: <text>` line naming the expected diagnostic; every further
+`Negative<Variant>.lean` is checked the same way) and README.md. The README's
 "Assumptions and remaining obligations" section lists exactly the file premises that
 docs/premise-index.md derives for Main.lean. `check` needs the modules from
 `modules` built (`lake build $(python3 scripts/tutorials.py modules)`).
@@ -27,6 +28,11 @@ EXPECT = re.compile(r'^-- expect-error: (.+)$', re.M)
 
 def tutorials(root):
     return sorted(p for p in (root / 'tutorials').iterdir() if p.is_dir())
+
+
+def negatives(path):
+    """Negative.lean and every further negative control `Negative<Variant>.lean`."""
+    return sorted(path.glob('Negative*.lean'))
 
 
 def section(text, heading):
@@ -58,11 +64,12 @@ def lint(root):
         for heading in SECTIONS:
             if heading not in readme:
                 errors.append(f'{rel}/README.md: missing {heading}')
-        negative = (path / 'Negative.lean').read_text()
-        if not EXPECT.search(negative):
-            errors.append(f'{rel}/Negative.lean: missing "-- expect-error: <text>"')
-        if not re.search(r'^theorem ', negative, re.M):
-            errors.append(f'{rel}/Negative.lean: no theorem to reject')
+        for neg in negatives(path):
+            negative = neg.read_text()
+            if not EXPECT.search(negative):
+                errors.append(f'{rel}/{neg.name}: missing "-- expect-error: <text>"')
+            if not re.search(r'^theorem ', negative, re.M):
+                errors.append(f'{rel}/{neg.name}: no theorem to reject')
         derived = file_premises(root, f'{rel}/Main.lean')
         listed = set(PREMISE.findall(section(readme, SECTIONS[-1])))
         if derived is None:
@@ -97,20 +104,22 @@ def check(root, results):
             if code != 0:
                 failures += 1
                 print(f'FAIL: {rel}/{name} (exit {code})\n{text}', file=sys.stderr)
-        source = (path / 'Negative.lean').read_text()
-        expect = EXPECT.search(source).group(1).strip()
-        # The expected error must come from the last theorem (the false claim), not from a
-        # broken helper above it.
-        last = max(i for i, line in enumerate(source.splitlines(), 1) if line.startswith('theorem '))
-        code, text = lean(root, f'{rel}/Negative.lean', results / f'{path.name}-Negative.lean.log')
-        lines = [int(n) for n in re.findall(rf'Negative\.lean:(\d+):\d+: error: {re.escape(expect)}', text)]
-        if code == 0:
-            failures += 1
-            print(f'FAIL: Lean accepted the negative control {rel}/Negative.lean', file=sys.stderr)
-        elif not any(n >= last for n in lines):
-            failures += 1
-            print(f'FAIL: {rel}/Negative.lean failed without "error: {expect}" in its last theorem '
-                  f'(line {last} on)\n{text}', file=sys.stderr)
+        for neg in negatives(path):
+            source = neg.read_text()
+            expect = EXPECT.search(source).group(1).strip()
+            # The expected error must come from the last theorem (the false claim), not from a
+            # broken helper above it.
+            last = max(i for i, line in enumerate(source.splitlines(), 1) if line.startswith('theorem '))
+            code, text = lean(root, f'{rel}/{neg.name}', results / f'{path.name}-{neg.name}.log')
+            lines = [int(n) for n in
+                     re.findall(rf'{re.escape(neg.name)}:(\d+):\d+: error: {re.escape(expect)}', text)]
+            if code == 0:
+                failures += 1
+                print(f'FAIL: Lean accepted the negative control {rel}/{neg.name}', file=sys.stderr)
+            elif not any(n >= last for n in lines):
+                failures += 1
+                print(f'FAIL: {rel}/{neg.name} failed without "error: {expect}" in its last theorem '
+                      f'(line {last} on)\n{text}', file=sys.stderr)
         if failures == before:
             print(f'OK: {rel}: proof, exercise and negative control')
     return failures
