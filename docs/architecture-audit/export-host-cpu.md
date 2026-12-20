@@ -1,7 +1,8 @@
 # The x86_64-linux goldens carry the export host's CPU
 
 Audit of 2026-12-17 on main `71fadb4b8` (measurements on `coord/batch-1217ae`, which has the
-same `scripts/check.sh` CPU rule). PR #1120 selects baseline for x86_64-linux. Implementation remains open. Engine-ledger row `floatops-linux-export` points here.
+same `scripts/check.sh` CPU rule). PR #1120 selects baseline for x86_64-linux. The export paths follow it since 2026-12-20; the
+other families' profile records are re-recorded later (§Implementation). Engine-ledger row `floatops-linux-export` points here.
 
 ## Facts
 
@@ -111,3 +112,42 @@ Update all three export paths together with a fresh export of the x86_64-linux g
 their generated headers and the AirCert records. Rewriting the CPU field on old evidence
 would falsely attribute a native export to the baseline CPU. This audit leaves those
 artifacts and the profiles they establish unchanged.
+
+## Implementation (2026-12-20, lane floatops)
+
+- **Export paths.** `scripts/check.sh`, `tests/roadmap/dispatch/check.sh` and
+  `tests/roadmap/air-semantics/conformance.py` pass `-mcpu=baseline` on every Linux host.
+- **`floatops`.** Its four x86_64-linux overlays (`tests/golden/<v>/floatops/air-linux`, all
+  seven functions) were already baseline exports (`x86_64`). A fresh
+  `scripts/regen.sh --export-example floatops <v> x86_64-linux-gnu baseline` is byte-identical
+  to each of them at 0.14.1, 0.15.2, 0.16.0 and 0.17.1.
+- **The other families are not re-exported yet.** The committed `znver4` profile records (the
+  golden AIR files counted above and the first-line headers of the generated modules that quote
+  them) stay until one coordinator-owned regeneration batch after Lists and Layout land. That
+  batch runs `scripts/regen.sh --rerecord-profiles <example>...`, then `scripts/regen.sh --pr`
+  for the headers and certificates. `--rerecord-profiles` re-exports each x86_64-linux golden
+  file that records another CPU than `x86_64`, at the baseline CPU. It replaces a file only when
+  the fresh AIR equals the committed AIR after `check.sh`'s normalization, the profile left out.
+  Any other difference fails before a file is written.
+- **What the mixed state means.** No check gets weaker. `check.sh` still validates the fresh
+  export's own profile against its translation report (`normalize-air.py --actual`), and the
+  fresh AIR without its profile must equal the goldens. So on every run the baseline export has
+  the same AIR as the `znver4` golden it is compared with. A theorem over such a translation
+  therefore holds for the baseline program too, through that comparison. The `znver4` record
+  still truthfully says which export the committed file came from. Readers of the recorded CPU
+  model:
+  - `scripts/premises.py` reads the header's `profile.features` only for a target entry with a
+    `condition` (`absent_cpu_features`). Only the wasm32 entries of ORD-06 have one; x86_64-linux
+    has none.
+  - The fixture exports (`normalize-generated.py` `fresh_linux_profile`, the fixtures'
+    `check-export.py`) require `x86_64` and are baseline already.
+  - `libmImpl` (MTH-02) quotes the profile in the translation body. Only `floats` and `floatops`
+    emit it, and both are baseline already.
+  - `examples/asm` translates with `--assume-asm-cpu-features lzcnt,popcnt` (ASM-09). At
+    `znver4` the profile has both features and the admission is redundant. At baseline it is
+    load-bearing, which is the case the premise states ("the CPU that runs the program has
+    them, although the profile's CPU does not list them"). The asm headers already record the
+    admission, so the claims already list ASM-09. The premise's statement is unchanged.
+  - The re-recording batch changes the bytes of the generated modules whose headers it
+    rewrites, so the hashes pinned for them (theorem-inventory runs, provenance pins) go stale
+    and are regenerated in that batch.
