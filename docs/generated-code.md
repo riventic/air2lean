@@ -837,7 +837,7 @@ The comparison sees a change to a Canon rewrite (`Raw.rewrites`, `renumber`) onl
 
 A tracked generated module that no rule covers fails. `EXCEPTIONS` lists each reviewed exception with its reason: the historical `tests/roadmap/try-pointers/origin/TryPointers/Gen.lean`, which no Lean module may import, and the hand-written stand-in `tests/roadmap/architecture-audit/claims/AuditClaims/Gen.lean`, which only its untrusted counterexample fixtures import. `scripts/gen-integrity.py attest [PATH ...]` requires each file to be a fresh translation of one of its own cases (verification never swaps another version's translation into a committed file); proof receipts (`tests/roadmap/proof-receipts/check.sh`) and `scripts/theorem-inventory.py record` refuse to run unless it passes.
 
-### Case instances (Threadsync, Sync)
+### Case instances (Threadsync, Sync, Atomics)
 
 Edit a shared instance once and run `python3 scripts/gen-integrity.py write-instances`.
 Preflight runs `python3 scripts/gen-integrity.py instances` to check freshness. The
@@ -848,7 +848,9 @@ and completion theorems for the counter, wait group and handoffs. The generator
 renames complete identifiers using the family's `INSTANCE_NAMES` and checks each profile's
 imports. A case module can copy the blocks of several public modules (`PUBLIC_SOURCES`:
 Sync's `MutexCases` takes the mutex contract from `IoMutex` and `mutexCounter` from `Mutex`);
-their blocks then carry distinct `source NAME` keys.
+their blocks then carry distinct `source NAME` keys. A module in `VERBATIM_INSTANCES` (Atomics'
+`MessagePassing`, `Relaxed`, `Proofs`) copies its public block unrenamed: every case's code has
+the same names, and the case namespace opens its own translation.
 
 The two Linux `tryLock` shapes in `MutexCases` and the older condition loop in
 `CondCases` have their own equations. Edit the block marked

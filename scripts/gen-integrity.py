@@ -52,7 +52,7 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
-       gen-integrity.py instances (check marked Threadsync and Sync case declarations)
+       gen-integrity.py instances (check marked Threadsync, Sync and Atomics case declarations)
        gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
@@ -1330,6 +1330,11 @@ CASE_SOURCES = {"Threadsync": {"Mutex": {"orLock", "casLock", "unfairLock"}, "Co
 # namespaces where theorem-inventory expects to find their public statements.
 MUTEX_INSTANCES = {"Threadsync": {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
                                   "Handoff": (".HO",), "WaitGroup": (".WG",)}}
+# Modules whose case blocks are their public block verbatim: the generated code has the same
+# shape and names in every case, so the same text names each case's own translation (the case
+# namespace opens it). Lean checks each copy against its Gen. Elsewhere a module without renames
+# has case-owned sources only.
+VERBATIM_INSTANCES = {"Atomics": ("MessagePassing", "Relaxed", "Proofs")}
 
 
 def instance_block(text, path):
@@ -1346,7 +1351,10 @@ def instance_block(text, path):
 def case_instances(write=False):
     """Derive each namespaced instance from a checked public or case declaration."""
     changes = {}
-    for family, modules in INSTANCE_NAMES.items():
+    families = {family: dict(modules) for family, modules in INSTANCE_NAMES.items()}
+    for family, verbatim in VERBATIM_INSTANCES.items():
+        families.setdefault(family, {}).update(dict.fromkeys(verbatim, {}))
+    for family, modules in families.items():
         changes.update(family_instances(family, modules))
     if not write:
         return [f"{dst}: stale case instances; run scripts/gen-integrity.py write-instances" for dst in changes]
@@ -1368,11 +1376,13 @@ def family_instances(family, modules):
             expected_cases[namespace] = case_api(name, version, host)[1]
         if not expected_cases:
             raise ValueError(f"no enrolled {family} golden cases")
+    family_sources = CASE_SOURCES.get(family, {})
     for module, names in modules.items():
         dst = root / f"{module}Cases.lean"
         current = dst.read_text()
         sources = {}
-        if names:
+        has_public = names or module in VERBATIM_INSTANCES.get(family, ())
+        if has_public:
             blocks = []
             for public in PUBLIC_SOURCES.get(family, {}).get(module, (module,)):
                 src = root / f"{public}.lean"
@@ -1391,7 +1401,8 @@ def family_instances(family, modules):
         parts = re.split(rf"(?=^namespace {family}\.CaseContracts\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
-        local_sources = set(CASE_SOURCES.get(family, {}).get(module, ()))
+        case_sources = family_sources.get(module, set())
+        local_sources = set(case_sources)
         used = set()
         missing = expected_cases.copy() if module in complete else None
         if module in mutex:
@@ -1421,7 +1432,7 @@ def family_instances(family, modules):
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
         # A case-owned source is itself an instance; a public one needs a case.
-        if names and sources.keys() - used - CASE_SOURCES.get(family, {}).get(module, set()):
+        if has_public and sources.keys() - used - case_sources:
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(parts)
         if current != expected:

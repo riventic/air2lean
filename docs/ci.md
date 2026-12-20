@@ -623,7 +623,7 @@ The two-commit withdrawal control compares the actual push baseline, never an as
 parent. Schedule and dispatch are not transitions: main already arrived through a ratcheted
 push, so they skip this history comparison while keeping all producer and check steps.
 
-For Threadsync and Sync, `python3 scripts/gen-integrity.py write-instances` derives the marked
+For Threadsync, Sync and Atomics, `python3 scripts/gen-integrity.py write-instances` derives the marked
 proof blocks in the case modules. Edit the public block or its named source, then
 regenerate. A public module with multiple implementations marks each with
 `-- BEGIN case instances source NAME`. A case selects one with

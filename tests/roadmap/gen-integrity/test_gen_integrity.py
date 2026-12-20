@@ -716,6 +716,12 @@ class SyntheticTests(unittest.TestCase):
 
 
 class CaseInstanceTests(unittest.TestCase):
+    def setUp(self):
+        # The Threadsync scenarios below run without the checkout's verbatim families.
+        patcher = mock.patch.object(gi, "VERBATIM_INSTANCES", {})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     @staticmethod
     def case_block(ns, role, body):
         return (f"namespace Threadsync.CaseContracts.{ns}\n-- BEGIN case instances {role}\n"
@@ -958,6 +964,32 @@ class CaseInstanceTests(unittest.TestCase):
             (root / "Demo.lean").write_text(public("lock", "def client := lockImpl"))
             with self.assertRaisesRegex(ValueError, "distinct public instance sources"):
                 gi.case_instances(write=True)
+
+    def test_verbatim_family(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {}), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Threadsync": {"Demo": {"lock"}}}), \
+                mock.patch.object(gi, "VERBATIM_INSTANCES", {"Other": ("Demo",)}):
+            root = Path(tmp) / "Proofs/Other"
+            root.mkdir(parents=True)
+            source = root / "Demo.lean"
+            cases = root / "DemoCases.lean"
+            block = "-- BEGIN case instances\ndef lockOf := lock\n-- END case instances\n"
+            source.write_text(block)
+            stale = block.replace(":= lock", ":= old")
+            original = "".join(f"namespace Other.CaseContracts.{ns}\n{stale}end\n" for ns in "AB")
+            cases.write_text(original)
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(cases.read_text(), original.replace(stale, block))
+            # Names are copied as they are, and Threadsync's tables do not apply.
+            for broken in ("", "namespace Threadsync.CaseContracts.A\n" + block + "end\n",
+                           "namespace Other.CaseContracts.A\n-- BEGIN case instances source lock\n"
+                           "def lockOf := 1\n-- END case instances\nend\n"):
+                cases.write_text(broken)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+                self.assertEqual(cases.read_text(), broken)
 
 
 class InvgenRecordTests(unittest.TestCase):
