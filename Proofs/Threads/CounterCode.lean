@@ -2240,9 +2240,9 @@ theorem CounterCode.loop32_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
     simp only [StateT.run_modify, pure_bind]
     refine WP.pure' ?_
     simp only [K.again32_rep, ↓reduceIte]
-    refine ⟨⟨by rw [K.st_set29, K.st_setSt, K.l29_set29]
-              exact BitVec.eq_of_toNat_eq (hstartedNat.trans hkn.symm),
-      by rw [K.l29_set29]; omega, hcur₃, ?_, ?_⟩, .inl (by omega)⟩
+    refine ⟨⟨?_, by rw [K.l29_set29]; omega, hcur₃, ?_, ?_⟩, .inl (by omega)⟩
+    · rw [K.st_set29, K.st_setSt, K.l29_set29]
+      exact BitVec.eq_of_toNat_eq (hstartedNat.trans hkn.symm)
     · rw [K.l29_set29, hkn, ctxPtr_elem]
       exact hi₃
     · rw [K.l29_set29, hkn, ctxPtr_elem]
@@ -2517,7 +2517,7 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
   have hpb5 : PreB m₅ := by
     rw [hm₅]
     have := preB_store (o := 0) (bs := Array.replicate (Enc.size (Vector K.CC 4)) Byte.undef)
-      hpb4 hblk5 (by rw [e64]; simp at hsz5 ⊢; omega) (.inl rfl)
+      hpb4 hblk5 (by rw [e64]; simp [K.ctxs_size] at hsz5 ⊢; omega) (.inl rfl)
     simpa using this
   have hc5 : (intOfBytes 32 (Proto.curBytes m₅ 1 0 4)).run = some (.ok 0) := by
     rw [hm₅, curBytes_write (by omega), curBytes_recordAt]; exact hc4
