@@ -283,6 +283,49 @@ class RegenTests(unittest.TestCase):
                              ['f__anon_1.json', 'f__anon_2.json', 'g__anon_N.json'])
             self.assertEqual(json.loads((out / 'g__anon_N.json').read_text())['name'], 'g__anon_1')
 
+    def test_profile_rerecording_replaces_only_profile_changes(self):
+        def doc(version, cpu, body, triple='x86_64-linux.5.10...7.2-gnu.2.31'):
+            return {'schema': 12, 'zig_version': version, 'name': 'ex.f',
+                    'profile': {'target_triple': triple, 'cpu': cpu}, 'body': body}
+        fresh_body = [1]
+        exported = ['ex.f.json']
+
+        def fake_export(example, version, target, cpu, output):
+            self.assertEqual((example, target, cpu), ('ex', 'x86_64-linux-gnu', 'baseline'))
+            Path(output).mkdir(parents=True)
+            for name in exported:
+                (Path(output) / name).write_text(json.dumps(doc(version, 'x86_64', fresh_body)))
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(regen, 'export_example', fake_export):
+            golden = Path(tmp)
+            files = {'native': (golden / '0.16.0/ex/air-linux/ex.f.json', doc('0.16.0', 'znver4', [1])),
+                     'shared': (golden / 'ex/air/ex.f.json', doc('0.15.2', 'znver4', [1])),
+                     'baseline': (golden / '0.17.1/ex/air-linux/ex.f.json', doc('0.17.1', 'x86_64', [2])),
+                     'macos': (golden / '0.17.1/ex/air/ex.f.json',
+                               doc('0.17.1', 'apple_m5', [3], 'aarch64-macos.15.0...27.0-none'))}
+            for path, content in files.values():
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(content))
+            before = {key: path.read_text() for key, (path, _) in files.items()}
+            # Negative control: a body that differs beyond the profile writes nothing.
+            fresh_body[:] = [9]
+            with self.assertRaisesRegex(regen.Failed, 'differs beyond the profile'):
+                regen.rerecord_profiles(['ex'], golden)
+            self.assertEqual({key: path.read_text() for key, (path, _) in files.items()}, before)
+            fresh_body[:] = [1]
+            # A function the fresh export lacks fails too.
+            exported[:] = ['ex.g.json']
+            with self.assertRaisesRegex(regen.Failed, 'no fresh baseline export'):
+                regen.rerecord_profiles(['ex'], golden)
+            self.assertEqual({key: path.read_text() for key, (path, _) in files.items()}, before)
+            exported[:] = ['ex.f.json']
+            regen.rerecord_profiles(['ex'], golden)
+            for key in ('native', 'shared'):
+                record = json.loads(files[key][0].read_text())
+                self.assertEqual((record['profile']['cpu'], record['body']), ('x86_64', [1]))
+            self.assertEqual(files['baseline'][0].read_text(), before['baseline'])
+            self.assertEqual(files['macos'][0].read_text(), before['macos'])
+
     def test_every_step_has_a_scope_and_provenance_is_last(self):
         names = [s[0] for s in regen.STEPS]
         self.assertEqual(names[-1], 'provenance')
