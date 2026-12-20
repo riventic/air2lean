@@ -293,14 +293,19 @@ def osUnfairTryC (p : Ptr) : CM Tgt σ Bool := do
   let c ← pickC (casCount 32 .acquire 4 p 0)
   callMC (Thread.unfairTryAt c p)
 
+/-- The sleep of `os_unfair_lock_lock` at the word `p` while the lock is in use
+(`SyncOp.unfairWait`). -/
+def osUnfairWaitC (p : Ptr) : CM Tgt σ Unit :=
+  StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.unfairWait p)))
+
 /-- One try of `os_unfair_lock_lock` at the word `p`: it takes a free lock (`false`: done); on a
 held one, the recursion check (`Thread.unfairRecursionCheck`) and the sleep while the lock is in
-use (`SyncOp.unfairWait`), then `true`: try again. -/
+use (`osUnfairWaitC`), then `true`: try again. -/
 def osUnfairLockTry (p : Ptr) : CM Tgt σ Bool := do
   if ← osUnfairTryC p then pure false
   else
     callMC (Thread.unfairRecursionCheck p)
-    StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.unfairWait p)))
+    osUnfairWaitC p
     pure true
 
 /-- `os_unfair_lock_lock` (`Thread.Mutex.DarwinImpl.lock`): tries until it holds the lock. -/
@@ -311,13 +316,17 @@ def osUnfairLockC (p : Ptr) : CM Tgt σ Unit := do
 -- A model that holds a loop is in the kernel-run set (`ZigLean.SimpAttr`).
 attribute [zig_run] osUnfairLockC
 
-/-- `os_unfair_lock_unlock`: the owner check (`Thread.mutexOwnerCheck`: an unlock by a thread
-that does not hold the lock is `.illegal`, as the C function terminates the process), the release
-of the word to `0` (`Thread.unfairReleaseAt`), then a wake of one waiter. -/
-def osUnfairUnlockC (p : Ptr) : CM Tgt σ Unit := do
-  callMC (Thread.mutexOwnerCheck p)
+/-- The release of `os_unfair_lock_unlock` at the word `p` (`Thread.unfairReleaseAt`). -/
+def osUnfairReleaseC (p : Ptr) : CM Tgt σ Unit := do
   let c ← pickC (rmwCount 32 .release 4 p)
   callMC (Thread.unfairReleaseAt c p)
+
+/-- `os_unfair_lock_unlock`: the owner check (`Thread.mutexOwnerCheck`: an unlock by a thread
+that does not hold the lock is `.illegal`, as the C function terminates the process), the release
+of the word to `0` (`osUnfairReleaseC`), then a wake of one waiter. -/
+def osUnfairUnlockC (p : Ptr) : CM Tgt σ Unit := do
+  callMC (Thread.mutexOwnerCheck p)
+  osUnfairReleaseC p
   threadFutexWakeC p 1
 
 /-- `os_unfair_lock_trylock`: one acquire try (no recursion check: the C function returns `false`

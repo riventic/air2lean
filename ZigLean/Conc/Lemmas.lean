@@ -313,6 +313,31 @@ theorem WP.futexWakeC {io : Io} {p : Ptr} {c : BitVec 32} {s : σ}
   obtain ⟨g, hi, hc⟩ := h k hk
   exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ cs m' hw => WP.pure' (hc G₁ m₁ hg hi₁ cs m' hw)⟩
 
+/-- The sleep of `os_unfair_lock_lock` (`osUnfairWaitC`, `SyncOp.unfairWait`): as
+`WP.futexWaitC`, with the compare of the lock's handle bytes (`Thread.unfairWait`). -/
+theorem WP.osUnfairWaitC {p : Ptr} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (P.strict = true → P.Live t G₁ m₁) ∧ (m₁.waiters.any (·.1 == t) = false →
+        (P.strict = true → ∃ b m',
+          ((Thread.unfairWait p).run { m₁ with current := t }).run = some (.ok (b, m'))) ∧
+        (∀ e₁, ((Thread.unfairWait p).run { m₁ with current := t }).run = some (.error e₁) →
+          e₁.nativeStops) ∧
+        ∀ b m', ((Thread.unfairWait p).run { m₁ with current := t }).run = some (.ok (b, m')) →
+          if b then P.inv G₁ m' ∧ Q ((), s) G₁ { m₁ with current := t } k
+          else Q ((), s) G₁ m' k))
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((osUnfairWaitC p : CM Tgt σ Unit).run s) Q G m n := by
+  show P.WP t (((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.unfairWait p)) >>= fun a =>
+    pure (a, s)) Q G m n
+  refine WP.bind (WP.map (WP.sync (fun k hk => ?_) hcost))
+  obtain ⟨g, hi, hc⟩ := h k hk
+  refine ⟨g, hi, fun G₁ m₁ hg hi₁ _ => ⟨(hc G₁ m₁ hg hi₁).1, fun hq =>
+    ⟨((hc G₁ m₁ hg hi₁).2 hq).1, ((hc G₁ m₁ hg hi₁).2 hq).2.1, fun b m' hr => ?_⟩⟩⟩
+  have := ((hc G₁ m₁ hg hi₁).2 hq).2.2 b m' hr
+  cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at this ⊢
+  · exact WP.pure' this
+  · exact ⟨this.1, WP.pure' this.2⟩
+
 /-- `Thread.isTask`: whether the current thread is an `Io` task; the memory stays. -/
 theorem isTask_run (m : Mem) : (Thread.isTask.run m).run = some (.ok (m.current != 0, m)) := rfl
 
@@ -1291,6 +1316,77 @@ theorem cmpxchgAt_ok {n c : Nat} {succ fail : AtomicOrder} {align : Nat} {p : Pt
         exact ⟨rfl, rfl⟩
   · exact (MemM.throw_ok h₁).elim
 
+/-- One try of `os_unfair_lock` (`Thread.unfairTryAt`) that read message `pos` of location `li`:
+on a free word (`word0`) an acquire RMW that writes the lock's handle bytes (`unfairHeld`), else
+(the bytes are `unfairHeld`) a relaxed read. -/
+theorem unfairTryAt_ok {c : Nat} {p : Ptr} {r : Bool} {m m' : Mem}
+    (h : ((Thread.unfairTryAt c p).run m).run = some (.ok (r, m'))) :
+    ∃ b blk o li m₁ pos, m.accessW p (intSize 32) 4 = pure (b, blk, o) ∧
+      NoRace m b o (intSize 32) .atomicRead ∧
+      ((locIdx b o (intSize 32)).run (m.recordAt b o (intSize 32) .atomicRead)).run =
+        some (.ok (li, m₁)) ∧
+      (casOpts m₁ li (0 : BitVec 32))[c]? = some pos ∧
+      ((word0 ((m₁.atomics[li]!).msgs[pos]!).bytes = true ∧ r = true ∧
+          NoRace m₁ b o (intSize 32) .atomicWrite ∧
+          m' = rmwMB (m₁.recordAt b o (intSize 32) .atomicWrite) li pos .acquire
+            ((m₁.atomics[li]!).msgs[pos]!) unfairHeld) ∨
+       (((m₁.atomics[li]!).msgs[pos]!).bytes = unfairHeld ∧ r = false ∧
+          m' = observeM m₁ li ((m₁.atomics[li]!).msgs[pos]!).id)) := by
+  unfold Thread.unfairTryAt at h
+  obtain ⟨⟨li, opts⟩, m₁, hp, h₁⟩ := MemM.bind_ok h
+  obtain ⟨b, blk, o, ha, hnr, hl, rfl⟩ := casPrep_ok hp
+  refine ⟨b, blk, o, li, m₁, ?_⟩
+  dsimp only at h₁
+  split at h₁
+  · rename_i pos hpos
+    obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
+    obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
+    refine ⟨pos, ha, hnr, hl, hpos, ?_⟩
+    split at h₂
+    · rename_i he
+      obtain ⟨_, m₄, hm, h₄⟩ := MemM.bind_ok h₂
+      obtain ⟨hnw, rfl⟩ := casMarkWrite_ok ha hl hm
+      obtain ⟨_, m₅, hw, h₅⟩ := MemM.bind_ok h₄
+      obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₅
+      exact .inl ⟨he, rfl, hnw, rmwWriteOf_ok hw⟩
+    · split at h₂
+      · rename_i he
+        obtain ⟨_, m₄, ho, h₄⟩ := MemM.bind_ok h₂
+        have := modify_ok ho
+        subst this
+        obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₄
+        exact .inr ⟨by simpa using he, rfl, rfl⟩
+      · exact (MemM.throw_ok h₂).elim
+  · exact (MemM.throw_ok h₁).elim
+
+/-- The release of `os_unfair_lock_unlock` (`Thread.unfairReleaseAt`) that read message `pos` of
+location `li`: its bytes are the lock's handle bytes, and it writes `0` with a release RMW. -/
+theorem unfairReleaseAt_ok {c : Nat} {p : Ptr} {m m' : Mem} {x : Unit}
+    (h : ((Thread.unfairReleaseAt c p).run m).run = some (.ok (x, m'))) :
+    ∃ b blk o li m₁ pos, m.accessW p (intSize 32) 4 = pure (b, blk, o) ∧
+      NoRace m b o (intSize 32) .atomicWrite ∧
+      ((locIdx b o (intSize 32)).run (m.recordAt b o (intSize 32) .atomicWrite)).run =
+        some (.ok (li, m₁)) ∧
+      (readOpts m₁ li true)[c]? = some pos ∧
+      ((m₁.atomics[li]!).msgs[pos]!).bytes = unfairHeld ∧
+      m' = rmwM m₁ li pos .release ((m₁.atomics[li]!).msgs[pos]!) (0 : BitVec 32) := by
+  unfold Thread.unfairReleaseAt at h
+  obtain ⟨⟨li, opts⟩, m₁, hp, h₁⟩ := MemM.bind_ok h
+  obtain ⟨b, blk, o, ha, hnr, hl, rfl⟩ := loadPrep_ok hp
+  simp only [↓reduceIte] at ha hnr hl
+  refine ⟨b, blk, o, li, m₁, ?_⟩
+  dsimp only at h₁
+  split at h₁
+  · rename_i pos hpos
+    obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
+    obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
+    split at h₂
+    · rename_i he
+      exact ⟨pos, ha, hnr, hl, scReads_getElem? hpos, by simpa using he, rmwWrite_ok h₂⟩
+    · obtain ⟨_, _, hth, _⟩ := MemM.bind_ok h₂
+      exact (MemM.throw_ok hth).elim
+  · exact (MemM.throw_ok h₁).elim
+
 /-- A position that a read can read is a message. -/
 theorem readOpts_lt {m : Mem} {li : Nat} {rmw : Bool} {c pos : Nat}
     (h : (readOpts m li rmw)[c]? = some pos) : pos < (m.atomics[li]!).msgs.size := by
@@ -2104,6 +2200,47 @@ theorem futexWait_run_go {p : Ptr} {e : BitVec 32} {sh : Bool} {m : Mem} {bid : 
     StateT.set, pure, StateT.pure, bind, StateT.bind, ExceptT.bind, ExceptT.mk, ExceptT.pure,
     ExceptT.bindCont, ExceptT.run, Mem.recordAt, MonadStateOf.get, StateT.get]
 
+/-- What the sleep of `os_unfair_lock_lock` did (`unfairWait_ok`), with the recorded atomic read
+of the word spelled out: no race, and the memory `m.recordAt b o 4 .atomicRead`. -/
+theorem unfairWait_eq {p : Ptr} {m m' : Mem} {b : Bool}
+    (h : ((Thread.unfairWait p).run m).run = some (.ok (b, m'))) :
+    (m.woken.contains m.current = true ∧ b = false ∧
+      m' = { m with woken := m.woken.erase m.current }) ∨
+    (m.woken.contains m.current = false ∧ ∃ bid blk o, m.access p 4 4 = pure (bid, blk, o) ∧
+      NoRace m bid o 4 .atomicRead ∧
+      ((blk.bytes.extract o (o + 4) = unfairHeld ∧ b = true ∧ m' = { m.recordAt bid o 4 .atomicRead with
+          waiters := m.waiters.push (m.current, blk.key o false) }) ∨
+       (blk.bytes.extract o (o + 4) ≠ unfairHeld ∧ b = false ∧ m' = m.recordAt bid o 4 .atomicRead))) := by
+  rcases unfairWait_ok h with hw | ⟨hw, bid, blk, o, m₁, ha, hr, hc⟩
+  · exact .inl hw
+  obtain ⟨hnr, rfl⟩ := recordAccess_ok hr
+  exact .inr ⟨hw, bid, blk, o, ha, hnr, hc⟩
+
+/-- The sleep of `os_unfair_lock_lock` of a woken thread goes on; it leaves `woken`. -/
+theorem unfairWait_run_woken {p : Ptr} {m : Mem} (hw : m.woken.contains m.current = true) :
+    ((Thread.unfairWait p).run m).run =
+      some (.ok (false, { m with woken := m.woken.erase m.current })) := by
+  unfold Thread.unfairWait
+  simp only [hw, ↓reduceIte, StateT.run_bind, StateT.run_get, pure_bind]
+  simp [StateT.run, set, StateT.set, pure, StateT.pure, bind, ExceptT.bind,
+    ExceptT.mk, ExceptT.pure, ExceptT.bindCont, ExceptT.run]
+
+/-- The sleep of `os_unfair_lock_lock` of a thread that is not woken: the kernel reads the word's
+bytes (a recorded atomic read that does not race); the thread sleeps if they are `unfairHeld`. -/
+theorem unfairWait_run_go {p : Ptr} {m : Mem} {bid : BlockId} {blk : Block} {o : Nat}
+    (hw : m.woken.contains m.current = false)
+    (ha : m.access p 4 4 = pure (bid, blk, o)) (hnr : NoRace m bid o 4 .atomicRead) :
+    ((Thread.unfairWait p).run m).run = some (.ok ((blk.bytes.extract o (o + 4) == unfairHeld),
+      if (blk.bytes.extract o (o + 4) == unfairHeld) = true then
+        { m.recordAt bid o 4 .atomicRead with waiters := m.waiters.push (m.current, blk.key o false) }
+      else m.recordAt bid o 4 .atomicRead)) := by
+  unfold Thread.unfairWait
+  have hrec := recordAccess_run hnr
+  simp only [hw, ha, Bool.false_eq_true, ↓reduceIte, StateT.run_bind, StateT.run_get, pure_bind]
+  split <;> simp_all [StateT.run, liftM, monadLift, MonadLift.monadLift, StateT.lift, set,
+    StateT.set, pure, StateT.pure, bind, StateT.bind, ExceptT.bind, ExceptT.mk, ExceptT.pure,
+    ExceptT.bindCont, ExceptT.run, Mem.recordAt, MonadStateOf.get, StateT.get]
+
 /-- `Zig.add` of 1 that gave a result: no overflow, one more (`add_safe` and plain `add` alike). -/
 theorem add_one_ok {w : Nat} {a r : BitVec w} {safe : Bool} (h : (add false a 1 safe).run = some (.ok r))
     (hlt : a.toNat + 1 < 2 ^ w) : r.toNat = a.toNat + 1 := by
@@ -2218,6 +2355,64 @@ theorem cmpxchgAt_noErr {n c : Nat} {succ fail : AtomicOrder} {align : Nat} {p :
     · rcases MemM.bind_err h4 with he5 | ⟨_, m₅, hc, h5⟩
       · exact MemM.modify_err he5
       · exact MemM.pure_err h5
+
+/-- One try of `os_unfair_lock` (`Thread.unfairTryAt`) does not throw if its preparation does not,
+its choice is a message that holds `0` or the lock's handle bytes, and a success may write. -/
+theorem unfairTryAt_noErr {c : Nat} {p : Ptr} {m : Mem}
+    (hprep : ∀ e, ((casPrep 32 4 p (0 : BitVec 32)).run m).run ≠ some (.error e))
+    (hpos : ∀ li opts m₁, ((casPrep 32 4 p (0 : BitVec 32)).run m).run =
+        some (.ok ((li, opts), m₁)) →
+      ∃ pos, opts[c]? = some pos ∧ (word0 ((m₁.atomics[li]!).msgs[pos]!).bytes = true ∨
+        ((m₁.atomics[li]!).msgs[pos]!).bytes = unfairHeld))
+    (hwrite : ∀ li opts m₁, ((casPrep 32 4 p (0 : BitVec 32)).run m).run =
+        some (.ok ((li, opts), m₁)) →
+      ∀ e, ((casMarkWrite 32 4 p).run m₁).run ≠ some (.error e))
+    (e : Error) : ((Thread.unfairTryAt c p).run m).run ≠ some (.error e) := by
+  intro h
+  unfold Thread.unfairTryAt at h
+  rcases MemM.bind_err h with he1 | ⟨⟨li, opts⟩, m₁, hp, h1⟩
+  · exact hprep e he1
+  obtain ⟨pos, hpos, hv⟩ := hpos li opts m₁ hp
+  simp only [hpos] at h1
+  rcases MemM.bind_err h1 with he2 | ⟨a₂, m₂, hg, h2⟩
+  · exact MemM.get_err he2
+  obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
+  split at h2
+  · rcases MemM.bind_err h2 with he4 | ⟨_, m₄, hm, h4⟩
+    · exact hwrite li opts _ hp e he4
+    · rcases MemM.bind_err h4 with he5 | ⟨_, m₅, hr, h5⟩
+      · exact rmwWriteOf_noErr e he5
+      · exact MemM.pure_err h5
+  · rename_i h0
+    split at h2
+    · rcases MemM.bind_err h2 with he4 | ⟨_, m₄, ho, h4⟩
+      · exact MemM.modify_err he4
+      · exact MemM.pure_err h4
+    · rename_i hne
+      rcases hv with hv | hv
+      · exact h0 hv
+      · exact hne (by simp [hv])
+
+/-- The release of `os_unfair_lock_unlock` (`Thread.unfairReleaseAt`) does not throw if its
+preparation does not and its choice is a message with the lock's handle bytes. -/
+theorem unfairReleaseAt_noErr {c : Nat} {p : Ptr} {m : Mem}
+    (hprep : ∀ e, ((loadPrep 32 .release 4 p true).run m).run ≠ some (.error e))
+    (hpos : ∀ li opts m₁, ((loadPrep 32 .release 4 p true).run m).run =
+        some (.ok ((li, opts), m₁)) →
+      ∃ pos, opts[c]? = some pos ∧ ((m₁.atomics[li]!).msgs[pos]!).bytes = unfairHeld)
+    (e : Error) : ((Thread.unfairReleaseAt c p).run m).run ≠ some (.error e) := by
+  intro h
+  unfold Thread.unfairReleaseAt at h
+  rcases MemM.bind_err h with he1 | ⟨⟨li, opts⟩, m₁, hp, h1⟩
+  · exact hprep e he1
+  obtain ⟨pos, hpos, hv⟩ := hpos li opts m₁ hp
+  simp only [hpos] at h1
+  rcases MemM.bind_err h1 with he2 | ⟨a₂, m₂, hg, h2⟩
+  · exact MemM.get_err he2
+  obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
+  split at h2
+  · exact rmwWrite_noErr e h2
+  · rename_i hne; exact hne (by simp [hv])
 
 /-- An RMW on an enum does not throw, if the integer RMW does not and its old value decodes. -/
 theorem atomicRmwAs_noErr {α : Type} {n : Nat} [Packed α n] {c : Nat} {op : RmwOp}

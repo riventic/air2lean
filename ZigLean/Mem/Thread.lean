@@ -718,6 +718,22 @@ writer of its most recent acquire (`ALoc.holder`). -/
 `.unfairLock`. -/
 def _root_.Zig.unfairHeld : Array Byte := handleBytes .unfairLock 4
 
+theorem _root_.Zig.unfairHeld_eq : unfairHeld = #[.handle .unfairLock 0, .handle .unfairLock 1,
+    .handle .unfairLock 2, .handle .unfairLock 3] := by
+  refine Array.ext (handleBytes_size _ (by decide)) fun i h1 h2 => ?_
+  simp only [List.size_toArray, List.length_cons, List.length_nil] at h2
+  simp only [unfairHeld, handleBytes, Array.getElem_map, Array.getElem_extract]
+  rcases i with _ | _ | _ | _ | i
+  · simp
+  · simp
+  · simp
+  · simp
+  · omega
+
+/-- The handle bytes of a lock in use are no integer. -/
+theorem _root_.Zig.unfairHeld_int : (intOfBytes 32 unfairHeld).run = some (.error .unspecified) := by
+  rw [unfairHeld_eq]; rfl
+
 /-- One try of `os_unfair_lock_lock`/`trylock` at the word `p`, option `c` of
 `casCount 32 .acquire 4 p 0` (the messages a strong `cmpxchg` from `0` may read): on a free word
 (`0`), an acquire RMW that writes `unfairHeld` (`true`); on a held one, a relaxed read (`false`).
