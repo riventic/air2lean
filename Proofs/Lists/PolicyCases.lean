@@ -10,7 +10,7 @@ text between the `case instances` markers is generated from the public instance
 
 open Zig Zig.Full Zig.Full.FAssn Lists.ArrayList
 
-namespace Lists.CaseContracts.V0_15_2.H_6c696e7578.Append
+namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Append
 
 open Lists.Open.V0_15_2.H_6c696e7578
 
@@ -40,9 +40,9 @@ theorem appendEach_spec (p : Ptr) (h : CAllocSpec (CVTable.env (env e) fns) ctx 
   code.appendEach_spec ctx vtp fns I e φ p h
 -- END case instances
 
-end Lists.CaseContracts.V0_15_2.H_6c696e7578.Append
+end Lists.OpenContracts.V0_15_2.H_6c696e7578.Append
 
-namespace Lists.CaseContracts.V0_16_0.H_6c696e7578.Append
+namespace Lists.OpenContracts.V0_16_0.H_6c696e7578.Append
 
 open Lists.Open.V0_16_0.H_6c696e7578
 
@@ -72,9 +72,9 @@ theorem appendEach_spec (p : Ptr) (h : CAllocSpec (CVTable.env (env e) fns) ctx 
   code.appendEach_spec ctx vtp fns I e φ p h
 -- END case instances
 
-end Lists.CaseContracts.V0_16_0.H_6c696e7578.Append
+end Lists.OpenContracts.V0_16_0.H_6c696e7578.Append
 
-namespace Lists.CaseContracts.V0_17_1.H_6c696e7578.Append
+namespace Lists.OpenContracts.V0_17_1.H_6c696e7578.Append
 
 open Lists.Open.V0_17_1.H_6c696e7578
 
@@ -104,4 +104,4 @@ theorem appendEach_spec (p : Ptr) (h : CAllocSpec (CVTable.env (env e) fns) ctx 
   code.appendEach_spec ctx vtp fns I e φ p h
 -- END case instances
 
-end Lists.CaseContracts.V0_17_1.H_6c696e7578.Append
+end Lists.OpenContracts.V0_17_1.H_6c696e7578.Append

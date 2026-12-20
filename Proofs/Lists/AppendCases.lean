@@ -20,7 +20,7 @@ generated API (`tests/roadmap/interfaces/check.sh`, docs/interfaces.md#the-list-
 open Zig Zig.Full Zig.Full.FAssn Lists.ArrayList
 open Lists.Append (Growth)
 
-namespace Lists.CaseContracts.V0_15_2.H_6c696e7578.Append
+namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Append
 
 open Lists.Open.V0_15_2.H_6c696e7578
 
@@ -201,9 +201,9 @@ theorem append_bounded (p : Ptr) (xs : List (BitVec 32)) (v : BitVec 32)
   code.append_bounded ctx vtp fns I e φ p xs v hfit h
 -- END case instances
 
-end Lists.CaseContracts.V0_15_2.H_6c696e7578.Append
+end Lists.OpenContracts.V0_15_2.H_6c696e7578.Append
 
-namespace Lists.CaseContracts.V0_16_0.H_6c696e7578.Append
+namespace Lists.OpenContracts.V0_16_0.H_6c696e7578.Append
 
 open Lists.Open.V0_16_0.H_6c696e7578
 
@@ -384,9 +384,9 @@ theorem append_bounded (p : Ptr) (xs : List (BitVec 32)) (v : BitVec 32)
   code.append_bounded ctx vtp fns I e φ p xs v hfit h
 -- END case instances
 
-end Lists.CaseContracts.V0_16_0.H_6c696e7578.Append
+end Lists.OpenContracts.V0_16_0.H_6c696e7578.Append
 
-namespace Lists.CaseContracts.V0_17_1.H_6c696e7578.Append
+namespace Lists.OpenContracts.V0_17_1.H_6c696e7578.Append
 
 open Lists.Open.V0_17_1.H_6c696e7578
 
@@ -567,4 +567,4 @@ theorem append_bounded (p : Ptr) (xs : List (BitVec 32)) (v : BitVec 32)
   code.append_bounded ctx vtp fns I e φ p xs v hfit h
 -- END case instances
 
-end Lists.CaseContracts.V0_17_1.H_6c696e7578.Append
+end Lists.OpenContracts.V0_17_1.H_6c696e7578.Append

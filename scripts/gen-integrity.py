@@ -1418,7 +1418,7 @@ LIST_INSTANCE_EXCLUDED = {"0.14.1"}
 
 def list_case_instances(write=False):
     """Copy the public Lists instances into their Open cases; every case must be present."""
-    expected = {case_api(family, version, host, "CaseContracts")[1] + ".Append": case_api(family, version, host, "Open")[1]
+    expected = {case_api(family, version, host, "OpenContracts")[1] + ".Append": case_api(family, version, host, "Open")[1]
                 for family, version, host, _ in open_profiles(enrolled_families() & {"lists"})
                 if version not in LIST_INSTANCE_EXCLUDED}
     if not expected:
@@ -1430,7 +1430,7 @@ def list_case_instances(write=False):
         lo, hi, role, key = instance_block(public, src)
         if role or key:
             raise ValueError(f"{src}: expected one plain public instance block")
-        parts = re.split(r"(?=^namespace Lists\.CaseContracts\.)", current, flags=re.M)
+        parts = re.split(r"(?=^namespace Lists\.OpenContracts\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
         missing = dict(expected)

@@ -61,9 +61,6 @@
   "Open:lists:Alloc:0.15.2:linux",
   "Open:lists:Alloc:0.16.0:linux",
   "Open:lists:Alloc:0.17.1:linux",
-  "Open:lists:Append:0.15.2:linux",
-  "Open:lists:Append:0.16.0:linux",
-  "Open:lists:Append:0.17.1:linux",
   "Open:lists:Bounded:0.14.1:linux",
   "Open:lists:Bounded:0.15.2:linux",
   "Open:lists:Bounded:0.16.0:linux",
@@ -77,9 +74,6 @@
   "Open:lists:Linked:0.14.1:linux",
   "Open:lists:Linked:0.15.2:linux",
   "Open:lists:Linked:0.16.0:linux",
-  "Open:lists:Linked:0.17.1:linux",
-  "Open:lists:Policy:0.15.2:linux",
-  "Open:lists:Policy:0.16.0:linux",
-  "Open:lists:Policy:0.17.1:linux"
+  "Open:lists:Linked:0.17.1:linux"
  ]
 }

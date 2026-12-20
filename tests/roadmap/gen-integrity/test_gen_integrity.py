@@ -763,7 +763,7 @@ class CaseInstanceTests(unittest.TestCase):
             dst = root / "AppendCases.lean"
 
             def case(version, body="-- (generated)"):
-                ns = gi.case_api("lists", version, "linux", "CaseContracts")[1] + ".Append"
+                ns = gi.case_api("lists", version, "linux", "OpenContracts")[1] + ".Append"
                 gen = gi.case_api("lists", version, "linux", "Open")[1]
                 return (f"namespace {ns}\nopen {gen}\n-- BEGIN case instances\n{body}\n"
                         f"-- END case instances\nend {ns}\n")
