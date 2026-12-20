@@ -36,6 +36,7 @@ import Proofs.Sync.RwLockFixture
 import Proofs.Sync.SemCounter
 import Proofs.Sync.SnapshotCache
 import Proofs.Threads.Counter
+import Proofs.Threads.CounterCases
 import Proofs.Threads.Disjoint
 import Proofs.Threads.Proofs
 import Proofs.Threadsync.Deadline
