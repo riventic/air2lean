@@ -749,6 +749,39 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.case_instances(write=True)
                 self.assertEqual(dst.read_text(), bad)
 
+    def test_list_instances_require_every_open_case_with_the_list_api(self):
+        versions = ("0.14.1", "0.15.2", "0.16.0")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "LIST_INSTANCE_MODULES", ("Append",)), \
+                mock.patch.object(gi, "enrolled_families", return_value={"lists"}), \
+                mock.patch.object(gi, "open_profiles", return_value=[
+                    ("lists", v, "linux", "Proofs/Lists/Open.lean") for v in versions]):
+            root = Path(tmp) / "Proofs/Lists"
+            root.mkdir(parents=True)
+            (root / "Append.lean").write_text(
+                "namespace Lists.Append\n-- BEGIN case instances\ndef code := 1\n-- END case instances\n")
+            dst = root / "AppendCases.lean"
+
+            def case(version, body="-- (generated)"):
+                ns = gi.case_api("lists", version, "linux", "CaseContracts")[1] + ".Append"
+                gen = gi.case_api("lists", version, "linux", "Open")[1]
+                return (f"namespace {ns}\nopen {gen}\n-- BEGIN case instances\n{body}\n"
+                        f"-- END case instances\nend {ns}\n")
+
+            first, second = case("0.15.2"), case("0.16.0")
+            dst.write_text(first + second)
+            self.assertTrue(gi.list_case_instances())
+            self.assertEqual(gi.list_case_instances(write=True), [])
+            self.assertEqual(gi.list_case_instances(), [])
+            self.assertEqual(dst.read_text(), case("0.15.2", "def code := 1") + case("0.16.0", "def code := 1"))
+            for bad, reason in ((second, "missing cases"), (first + first, "duplicate"),
+                                (case("0.14.1") + first + second, "unsupported"),
+                                (first + second.replace("Open.V0_16_0", "Open.V0_15_2"), "must open")):
+                dst.write_text(bad)
+                with self.assertRaisesRegex(ValueError, reason):
+                    gi.list_case_instances(write=True)
+                self.assertEqual(dst.read_text(), bad)
+
     def test_mutex_clients_require_every_linux_namespace(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Mutex": {}}), \

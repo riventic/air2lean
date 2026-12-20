@@ -199,7 +199,10 @@ lists_proofs=("${lists_proofs_no_allocator[@]}" Proofs.Lists.Alloc Proofs.Lists.
   Proofs.Lists.Container)
 container_clients=tests/roadmap/container-contracts/Clients.lean
 # (The clients over 0.17.1: CI's "Build proofs" step.)
-env -u LEAN_PATH lake build "${lists_proofs[@]}" Proofs.Lists.GrowthCases
+# Append and Policy over each golden Linux Open translation: their case instances
+# (Proofs/Lists/{Append,Policy}Cases.lean, generated from the public instance).
+env -u LEAN_PATH lake build "${lists_proofs[@]}" Proofs.Lists.GrowthCases Proofs.Lists.AppendCases \
+  Proofs.Lists.PolicyCases
 env -u LEAN_PATH lake env lean "$here/ListHeader.lean"
 lists_tree() {  # lists_tree VERSION [--clients] MODULE...: the modules over VERSION's lists translation
   local version=$1 tree=$repo_root/.lake/check-tree/interfaces-lists-$1 clients=0
