@@ -185,6 +185,16 @@
    "deletion_plan": "State Proofs/Lists/Append.lean over the list's fields and a code structure with one instance per case (Proofs/Lists/AppendCases.lean, and the case theorems of Linked, Bounded, Alloc, Container), delete the remaining `when_defined` block and the `lists_tree` replacement in tests/roadmap/interfaces/check.sh, and close this row."
   },
   {
+   "id": "fsym-pure-side-lemmas",
+   "title": "`fsym` proves a postcondition's pure fact only from hypotheses and arithmetic, so a fact that needs a library lemma (`ItemsOk.keep`/`copy`/`push`) is left to a closer after the walk",
+   "status": "open",
+   "requester": "lane lists-append (coordinator decision B, condition 3, 2026-12-20)",
+   "progress": "Open. The `ArrayListCode` contract proofs (Proofs/Lists/Append.lean, generated into AppendCases.lean) end with uniform library-lemma closers: after `precise_pos`'s walk, `ItemsOk bs' xs` with `keepsPrefix bs bs'` in the context (the buffer `remap` kept) or `ItemsOk (writeBytes bn 0 (bs.extract 0 m)) xs` (the new buffer after `@memcpy`), closed by `first | exact ItemsOk.keep hit \u2039keepsPrefix _ _\u203a \u2026 | exact ItemsOk.copy hit \u2026`; after `append_pos_cap`'s walk `ItemsOk (writeBytes bs o (Enc.encode v)) (xs ++ [v])` (`ItemsOk.push`); after `precise_zero`/`append_zero_cap` `ItemsOk _ xs` with `xs.length = 0` (`ItemsOk.of_length`). The closer is one text in the public instance block, copied verbatim into each case by `write-instances`; no case adds a step.",
+   "request": "A registration of pure lemmas for `fsym`'s side-goal planner (as `fsym_arith` registers rewrite lemmas): a goal `Q` of a postcondition is closed by a registered lemma whose conclusion unifies with `Q` and whose premises the planner discharges from the context (hypotheses, arithmetic, other registered lemmas, bounded depth). Then `ItemsOk.keep`, `copy`, `push` and `of_length` carry the attribute and the instances end at the walk.",
+   "workaround_sites": ["Proofs/Lists/Append.lean", "Proofs/Lists/AppendCases.lean"],
+   "deletion_plan": "Register the four `ItemsOk` lemmas, delete the trailing `all_goals` closers of `precise_pos`, `precise_zero`, `append_pos_cap` and `append_zero_cap` in the public block, regenerate the cases (`scripts/gen-integrity.py write-instances`) and close this row."
+  },
+  {
    "id": "threadsync-code-cases",
    "title": "Threadsync's proofs are one text over the module's own `Tgt`, gated by `when_defined` per OS: no per-case instances",
    "status": "open",

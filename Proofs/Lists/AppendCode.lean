@@ -120,19 +120,6 @@ theorem ItemsOk.push {bs : Array Byte} {xs : List (BitVec 32)} (v : BitVec 32) (
     rw [List.getElem_append_right (by omega)]
     simp [Array.extract_size]
 
-/-- The items a walk of `ensureTotalCapacityPrecise` keeps, in either of its successful paths: the
-buffer that `remap` grew in place or moved (`keepsPrefix`), or the new buffer with the old items
-copied to its front (`@memcpy`). The one discharger of every instance's leftover `ItemsOk` goal of
-`PrecisePos`. -/
-theorem ItemsOk.grown {bs bs' : Array Byte} {xs : List (BitVec 32)} (h : ItemsOk bs xs)
-    (h1 : 4 * xs.length ≤ bs.size) (h2 : 4 * xs.length ≤ bs'.size)
-    (hk : keepsPrefix bs bs' ∨ ∃ bn m, 4 * xs.length ≤ m ∧ m ≤ bs.size ∧ m ≤ bn.size ∧
-      bs' = writeBytes bn 0 (bs.extract 0 m)) :
-    ItemsOk bs' xs := by
-  rcases hk with hk | ⟨bn, m, hm, hm1, hm2, rfl⟩
-  · exact h.keep hk h1 h2
-  · exact h.copy hm hm1 hm2
-
 /-! ## The buffer -/
 
 /-- The address of `ptr`'s block is known (the items pointer of a list without a buffer). -/
