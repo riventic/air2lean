@@ -1314,8 +1314,9 @@ INSTANCE_NAMES = {
 # survive deletion of a section (or of a whole case module).
 COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
 # Only shapes absent from the public declarations have a case-owned source.
-CASE_SOURCES = {"Mutex": {"orLock", "casLock"}, "Cond": {"condition"}}
-# Mutex clients currently cover every Linux translation. The suffixes are the
+CASE_SOURCES = {"Mutex": {"orLock", "casLock", "unfairLock"}, "Cond": {"condition"},
+                "Futex": {"darwin"}}
+# The mutex and its clients cover every enrolled profile. The suffixes are the
 # namespaces where theorem-inventory expects to find their public statements.
 MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
                    "Handoff": (".HO",), "WaitGroup": (".WG",)}
@@ -1340,13 +1341,10 @@ def case_instances(write=False):
     """Derive each namespaced instance from a checked public or case declaration."""
     changes = {}
     expected_cases = {}
-    linux_cases = {}
     if (COMPLETE_INSTANCES | MUTEX_INSTANCES.keys()) & INSTANCE_NAMES.keys():
         for family, version, host, _ in golden_profiles(families=enrolled_families() & {"threadsync"}):
             namespace = case_api(family, version, host, "CaseContracts")[1]
             expected_cases[namespace] = case_api(family, version, host)[1]
-            if host.partition("-")[0] == "linux":
-                linux_cases[namespace] = expected_cases[namespace]
         if not expected_cases:
             raise ValueError("no enrolled Threadsync golden cases")
     modules = [("Threadsync", module, names) for module, names in INSTANCE_NAMES.items()]
@@ -1375,11 +1373,12 @@ def case_instances(write=False):
         parts = re.split(rf"(?=^namespace {family}\.CaseContracts\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
-        local_sources = set(CASE_SOURCES.get(module, ()) if threadsync else ())
+        case_sources = set(CASE_SOURCES.get(module, ()) if threadsync else ())
+        local_sources = case_sources.copy()
         used = set()
         missing = expected_cases.copy() if threadsync and module in COMPLETE_INSTANCES else None
         if threadsync and module in MUTEX_INSTANCES:
-            missing = {ns + suffix: gen for ns, gen in linux_cases.items()
+            missing = {ns + suffix: gen for ns, gen in expected_cases.items()
                        for suffix in MUTEX_INSTANCES[module]}
         for i, case in enumerate(parts[1:], 1):
             lo, hi, role, key = instance_block(case, dst)
@@ -1404,7 +1403,8 @@ def case_instances(write=False):
             raise ValueError(f"{dst}: missing cases {sorted(missing)}")
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
-        if has_public and sources.keys() - used:
+        # A case-owned source is itself an instance; a public one needs a case.
+        if has_public and sources.keys() - used - case_sources:
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(parts)
         if current != expected:

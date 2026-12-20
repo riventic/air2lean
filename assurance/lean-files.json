@@ -8,6 +8,7 @@
     "tutorials/allocation-failure/Negative.lean": "Tutorial negative control: a false theorem Lean must reject (scripts/tutorials.py check).",
     "tutorials/concurrent-clients/Negative.lean": "Tutorial negative control: a false theorem Lean must reject (scripts/tutorials.py check).",
     "tutorials/cross-target/Negative.lean": "Tutorial negative control: a false theorem Lean must reject (scripts/tutorials.py check).",
+    "tutorials/cross-target/NegativeMacos.lean": "Tutorial negative control: a false theorem Lean must reject (scripts/tutorials.py check).",
     "tutorials/external-contracts/Negative.lean": "Tutorial negative control: a false theorem Lean must reject (scripts/tutorials.py check).",
     "tutorials/first-proof/Negative.lean": "Tutorial negative control: a false theorem Lean must reject (scripts/tutorials.py check).",
     "tutorials/generic-containers/Negative.lean": "Tutorial negative control: a false theorem Lean must reject (scripts/tutorials.py check).",

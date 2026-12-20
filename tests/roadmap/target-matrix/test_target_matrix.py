@@ -170,9 +170,22 @@ class ForeignGoldens(Scratch):
                          'foreign-golden compilation')
 
     def test_foreign_golden_step_on_the_right_host_does_not_count(self):
+        # A Linux step that builds proofs over the macOS golden (as CI's removed
+        # "Build threadsync proofs (macOS translation)" swap did).
+        self.edit_text(TM['CI_WORKFLOWS'][0], "      # `threadsync` needs no translation swap",
+                       "      - name: Foreign golden proofs\n"
+                       "        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && "
+                       "!matrix.mutate && matrix.zig == '0.15.2' }}\n"
+                       "        run: |\n"
+                       "          python3 scripts/check-tree.py create .lake/check-tree/darwin \\\n"
+                       "            --replace Proofs/Threadsync/Gen.lean="
+                       "tests/golden/0.15.2/threadsync/Gen-darwin.lean\n"
+                       "          cd .lake/check-tree/darwin\n"
+                       "          lake build Proofs.Threadsync.Mutex\n\n"
+                       "      # `threadsync` needs no translation swap")
         def change(data):
             entry = self.entry(data, '0.15.2', 'x86_64-linux')
-            entry['evidence']['proof_check'] = ['Build threadsync proofs (macOS translation)']
+            entry['evidence']['proof_check'] = ['Foreign golden proofs']
         self.edit_json(TM['MAP'], change)
         self.check_fails('compiles foreign golden Gen-darwin.lean on linux')
 
