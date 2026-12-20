@@ -155,9 +155,8 @@ else:
 # run in real time: the timeout counts from the stage being ready, whatever the host speed. Only
 # stages with a timeout are gated (a stopped clock would also stop the sampling and the grace
 # periods of a stage that never becomes ready), so a timeout test's stub must always become ready.
-# translate.sh and check.sh always pass a timeout (3600 s by default), so every stage they run is
-# gated: one that never becomes ready (leave-child) runs with stopped grace periods, as with an
-# unbounded grace, and must be stopped without waiting one out.
+# translate.sh and check.sh always pass one (3600 s by default): their stage that never becomes ready
+# (leave-child) has unbounded grace periods and must be stopped without waiting one out.
 CLOCK = r'''
 import os, sys, time
 _real, _origin = time.monotonic, []
