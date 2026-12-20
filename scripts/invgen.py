@@ -28,6 +28,7 @@ whose fingerprints changed in each stale file.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import dataclasses
 import functools
 import json
 import os
@@ -107,8 +108,32 @@ def variants():
             if path in PARTIAL.get(f'{directory}/{name}', [path])]
 
 
+# The Open interface cases (scripts/gen-integrity.py `open_profiles`: every Zig version of
+# compatibility.json, on Linux), by the target of a public Open translation: the directory of its
+# case targets. A case target holds the invariants of the case's own translation
+# `Proofs/<Family>/Open/V<v>/H_<host>/Gen.lean` (namespace `<Family>.Open.V<v>.H_<host>`, its
+# namespaced rule of scripts/gen-integrity.py) at `<directory>/V<v>/H_<host>.lean`, for the case
+# theorems that walk that translation (Proofs/Lists/LinkedCases.lean).
+OPEN_CASES = {'Proofs/Lists/OpenInv.lean': 'Proofs/Lists/OpenInv'}
+
+
+def open_cases():
+    """`(public target, case target)` for each target of `OPEN_CASES` and each Open case."""
+    versions = [v['version'] for v in json.loads((ROOT / 'compatibility.json').read_text())['zig']['versions']]
+    host = 'H_' + 'linux'.encode('ascii').hex()
+    cases = []
+    for path, directory in OPEN_CASES.items():
+        _, root, module, namespace = next(t for t in FIRST if t[0] == path)
+        family, stream = module.split('.')[1:3]
+        for version in versions:
+            case = f"V{version.replace('.', '_')}.{host}"
+            cases.append((path, (f"{directory}/{case.replace('.', '/')}.lean", root,
+                                 f'Proofs.{family}.{stream}.{case}.Gen', f'{family}.{stream}.{case}')))
+    return cases
+
+
 # Every generated file: (Inv.lean, fixture root, translated module, its namespace)
-TARGETS = FIRST + [target for _, _, target in variants()]
+TARGETS = FIRST + [target for _, _, target in variants()] + [target for _, target in open_cases()]
 CONTRACTS = {**FIRST_CONTRACTS, **{target[0]: FIRST_CONTRACTS[path] for _, path, target in variants()
                                    if path in FIRST_CONTRACTS}}
 
@@ -136,15 +161,18 @@ def sidecar(src, work):
     """The source-map sidecar (docs/stable-generation.md) of a fresh translation of the committed
     AIR of the translated module `src` (its case of scripts/gen-integrity.py), with the source map."""
     checks = integrity()
-    cases = [case for case in checks['FIXTURES'] if case[0] == src]
+    side = work / 'Gen.source-map.json'
+    cases = [checks['Case'](path, [ROOT / air], [*args, '--source-map-json', str(side)], mode, path)
+             for path, air, args, mode in checks['FIXTURES'] if path == src]
+    # (a namespaced case translation: its rule of scripts/gen-integrity.py `namespaced_cases`)
+    cases += [dataclasses.replace(case, args=[*case.args, '--source-map-json', str(side)])
+              for case in checks['namespaced_cases']([]) if case.path == src]
     if len(cases) != 1:
-        sys.exit(f'{src}: {len(cases)} translation cases in scripts/gen-integrity.py FIXTURES, not one')
-    path, air, args, mode = cases[0]
+        sys.exit(f'{src}: {len(cases)} translation cases in scripts/gen-integrity.py, not one')
+    case = cases[0]
     translator = os.environ.get('AIR2LEAN_TRANSLATOR', str(ROOT / '.lake/build/bin/air2lean'))
     if not os.access(translator, os.X_OK):
         sys.exit('build the translator first: lake build air2lean')
-    side = work / 'Gen.source-map.json'
-    case = checks['Case'](path, [ROOT / air], [*args, '--source-map-json', str(side)], mode, path)
     try:
         checks['Translator'](translator, work).output(0, case)
     except ValueError as error:
@@ -369,6 +397,7 @@ def main(argv=None):
             changed = changed_functions(committed.read_bytes(), fresh) if committed.is_file() else 'new file'
             stale.append(f'{path} (functions changed: {changed})')
         else:
+            committed.parent.mkdir(parents=True, exist_ok=True)
             committed.write_bytes(fresh)
             print('wrote ' + path)
     if stale:

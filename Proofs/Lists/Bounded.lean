@@ -18,6 +18,10 @@ This file shows that the bound is tight:
 
 The bound counts steps of the model, not CPU time. The plain-mode statements of `sum` and its loop
 follow from the cost statements (`FTotalTriple.of_credits_plain`).
+
+The three are results of the list's code (`Lists.Linked.LinkedCode`, Proofs/Lists/LinkedCode.lean)
+at this translation's instance (`Lists.Linked.code`); Proofs/Lists/BoundedCases.lean states them
+for each Open interface case.
 -/
 
 namespace Lists.Linked
@@ -25,6 +29,7 @@ open Zig Zig.Full Zig.Full.FAssn Lists.Open
 
 variable {X : Ptr → FAssn}
 
+-- BEGIN case instances
 /-- **The loop bound is tight**: from any credit-free start that holds the list, `xs.length`
 credits do not pay `sum`'s loop, whatever the postcondition. -/
 theorem sum_loop_not_within {mb : Lean.Order.MonoBind (MM sumLocals)} (hd : Option Ptr)
@@ -33,8 +38,7 @@ theorem sum_loop_not_within {mb : Lean.Order.MonoBind (MM sumLocals)} (hd : Opti
     (hl : list X hd xs r) (hseq : m.FSeq) (hc : CreditFree r rF) (Q : sumExit × sumLocals → FAssn) :
     ¬ FTotalTriple (list X hd xs ⋆ credits xs.length)
       ((@Zig.loop (MM sumLocals) _ _ mb _ sum.loop6 sum.again6).run s) Q :=
-  FTotalTriple.not_fewer_credits (sum_loop_exact hd xs htot s hs hp) (Nat.lt_succ_self _) hh hl
-    hseq hc
+  code.sum_loop_not_within hd xs htot s hs hp hh hl hseq hc Q
 
 /-- **The bound of `sum` is tight**: from any credit-free start that holds the list, `xs.length`
 credits do not pay `sum`, whatever the postcondition. -/
@@ -42,7 +46,7 @@ theorem sum_not_within (hd : Option Ptr) (xs : List (BitVec 32))
     (htot : (xs.map BitVec.toNat).sum < 2 ^ 64) {m : Mem} {r rF : Res} (hh : Holds m r rF)
     (hl : list X hd xs r) (hseq : m.FSeq) (hc : CreditFree r rF) (Q : BitVec 64 → FAssn) :
     ¬ FTotalTriple (list X hd xs ⋆ credits xs.length) (sum hd) Q :=
-  FTotalTriple.not_fewer_credits (sum_exact hd xs htot) (Nat.lt_succ_self _) hh hl hseq hc
+  code.sum_not_within hd xs htot hh hl hseq hc Q
 
 /-- **`sum` runs exactly `xs.length + 1` steps**: from any credit-free start `m` that holds the
 list (`r`) and a frame `rF`, `sum` returns the sum of the items after exactly that many steps, and
@@ -53,9 +57,8 @@ theorem sum_steps (hd : Option Ptr) (xs : List (BitVec 32))
     (hl : list X hd xs r) (hseq : m.FSeq) (hc : CreditFree r rF) :
     ∃ m', (sum hd).run m = pure (BitVec.ofNat 64 (xs.map BitVec.toNat).sum, m') ∧
       m'.ticks = m.ticks + (xs.length + 1) ∧ ∃ r', FHeap.Disjoint r'.heap rF.heap ∧
-        SMatch m' (r'.heap ∪ rF.heap) (r'.gh.add rF.gh).share ∧ list X hd xs r' ∧ m'.FSeq := by
-  obtain ⟨v, m', hr, ht, r', hd', hm, hq, hs'⟩ := (sum_exact hd xs htot).ticks_eq_post hh hl hseq hc
-  obtain ⟨rfl, hl'⟩ := sep_lift.mp hq
-  exact ⟨m', hr, ht, r', hd', hm, hl', hs'⟩
+        SMatch m' (r'.heap ∪ rF.heap) (r'.gh.add rF.gh).share ∧ list X hd xs r' ∧ m'.FSeq :=
+  code.sum_steps hd xs htot hh hl hseq hc
+-- END case instances
 
 end Lists.Linked

@@ -1,9 +1,5 @@
+import Proofs.Lists.LinkedCode
 import Proofs.Lists.OpenInv
-import ZigLean.Sep.Full.Loop
-import ZigLean.Sep.Full.ThreadLoop
-import ZigLean.Sep.Full.AutoThread
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Cost
 
 /-!
 # The linked list of `examples/lists/lists.zig` in the full-state logic
@@ -14,7 +10,7 @@ allocation, so they are proved for every `X`. A list that an allocator built car
 each node's grant in `X` (its padding bytes and the allocator's token), and `X := fun _ => emp` is
 a list of bare fields. `lseg X hd tl ys` is the segment from `hd` to `tl` holding `ys`, and
 `list X hd xs` the whole list (the segment that ends at `null`): the library list family
-`listSeg` (`ZigLean/Sep/Full/ListSeg.lean`) at this node layout.
+`listSeg` (`ZigLean/Sep/Full/ListSeg.lean`) at this node layout (`Proofs/Lists/LinkedCode.lean`).
 
 * `reverse_thread`: `reverse` turns the list into the list of the items in the other order, and
   returns, as a step of the thread that owns the list (`FTTotalTriple`, the loop by
@@ -37,28 +33,19 @@ left) and the counted loop rule `FTotalTriple.loop_exact`. The program is `Proof
 parameter is an open interface; `push` and `freeAll`, which allocate and free nodes through it,
 are proved for every allocator in `Proofs/Lists/Alloc.lean`, with `X` the rest of each node's
 grant.
+
+The walks make this translation an instance of the list's code (`code : LinkedCode`), whose
+results (`reverse_total`, `reverse_spec`, and the step bounds of `Proofs/Lists/Bounded.lean`) are
+stated once in `Proofs/Lists/LinkedCode.lean`; each Open interface case is another instance, over
+its own translation (`Proofs/Lists/LinkedCases.lean`).
 -/
 
 namespace Lists.Linked
 open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto Lists.Open
 
-variable (X : Ptr → FAssn)
+variable {X : Ptr → FAssn}
 
-/-- A node at `p` with the item `v` and the next pointer `q`, and `X p`: the library's node
-layout (`ZigLean/Sep/Full/ListSeg.lean`: `next`, the item, the rest), reducible, so that its
-lists are those of the generated invariants (`Proofs/Lists/OpenInv.lean`). -/
-abbrev node (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
-  up (pts p 8 q) ⋆ (up (pts (p.add 8) 4 v) ⋆ X p)
-
-/-- The segment from `hd` to `tl` holds `ys`; its last node points to `tl` (the library's list
-family, `listSeg`). -/
-abbrev lseg (hd tl : Option Ptr) (ys : List (BitVec 32)) : FAssn := listSeg (node X) hd tl ys
-
-/-- The list from `hd` holds `xs`: the segment that ends at `null`. -/
-abbrev list (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn := lseg X hd none xs
-
-variable {X}
-
+-- BEGIN case instances
 /-! ## `reverse` -/
 
 /-- **`reverse`** turns the list at `hd` into the list of the items in the other order, in the
@@ -68,22 +55,13 @@ theorem reverse_thread (hd : Option Ptr) (xs : List (BitVec 32)) :
   unfold reverse
   fsym
 
-/-- `reverse_thread` read in one thread. -/
-theorem reverse_total (hd : Option Ptr) (xs : List (BitVec 32)) :
-    FTotalTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  (reverse_thread hd xs).toFTotalTriple
-
-theorem reverse_spec (hd : Option Ptr) (xs : List (BitVec 32)) :
-    FTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
-  (reverse_total hd xs).toPartial
-
 /-! ## `sum` -/
 
 /-- **The generated loop of `sum` with its exact step count**: from the list's head and a zero
 total it exits with the sum after `xs.length + 1` body runs (one per node and the final null
 test), paid by as many credits and returning as many receipts. The loop is walked by `fsym` from
-its generated credit-mode invariant (`sum.loop6.credits.inv`, `Proofs/Lists/OpenInv.lean`), by
-the counted loop rule `FTotalTriple.loop_exact`. -/
+its credit-mode invariant generated from this translation (`sum.loop6.credits.inv`), by the
+counted loop rule `FTotalTriple.loop_exact`. -/
 theorem sum_loop_exact {mb : Lean.Order.MonoBind (MM sumLocals)} (hd : Option Ptr)
     (xs : List (BitVec 32)) (htot : (xs.map BitVec.toNat).sum < 2 ^ 64) (s : sumLocals)
     (hs : s.s = 0) (hp : s.p = hd) :
@@ -116,22 +94,40 @@ theorem sum_exact (hd : Option Ptr) (xs : List (BitVec 32))
   unfold sum
   fsym [listSeg_snoc_upd]
 
+/-! ## The list's code -/
+
+/-- This translation's `reverse` and `sum` with their walks (`LinkedCode`). -/
+def code : LinkedCode where
+  reverse := reverse
+  sum := sum
+  σ := sumLocals
+  sOf s := s.s
+  pOf s := s.p
+  E := sumExit
+  body := sum.loop6
+  again := sum.again6
+  done := .br5
+  reverse_thread := reverse_thread
+  sum_loop_exact := sum_loop_exact
+  sum_total := sum_total
+  sum_exact := sum_exact
+
+/-- `reverse_thread` read in one thread. -/
+theorem reverse_total (hd : Option Ptr) (xs : List (BitVec 32)) :
+    FTotalTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
+  code.reverse_total hd xs
+
+theorem reverse_spec (hd : Option Ptr) (xs : List (BitVec 32)) :
+    FTriple (list X hd xs ⋆ plain) (reverse hd) (fun r => list X r xs.reverse ⋆ plain) :=
+  code.reverse_spec hd xs
+
 /-! ## Admissible inputs -/
-
-/-- The empty list owns nothing: an admissible input of every list claim. -/
-theorem list_nil_admit : Witness.FAdmit (list X none []) :=
-  Witness.FAdmit.of_mem ⟨rfl, by funext ⟨b, o⟩; simp [Mem.fheap, Mem.heap, FHeap.empty], rfl, rfl⟩
-    Witness.fseq_default
-
-/-- The empty list in the plain mode. -/
-theorem list_nil_admit_plain : Witness.FAdmit (list X none [] ⋆ plain) :=
-  Witness.FAdmit.of_mem_plain ⟨rfl, by funext ⟨b, o⟩; simp [Mem.fheap, Mem.heap, FHeap.empty], rfl, rfl⟩
-    Witness.fseq_default
 
 nonvacuity_witness reverse_total := ⟨fun _ => emp, none, [], list_nil_admit_plain⟩
 nonvacuity_witness reverse_spec := ⟨fun _ => emp, none, [], list_nil_admit_plain⟩
 liveness_witness reverse_spec :=
   ⟨fun _ => emp, none, [], Witness.FLive.of_total (reverse_total none []) list_nil_admit_plain⟩
 nonvacuity_witness sum_total := ⟨fun _ => emp, none, [], by decide, list_nil_admit_plain⟩
+-- END case instances
 
 end Lists.Linked

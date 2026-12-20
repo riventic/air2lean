@@ -156,8 +156,16 @@ The proof side belongs to the full-state framework (on main since the arena land
 ## The list proofs over older Zig versions
 
 The list proofs are one text (`Proofs/Lists`) over the retained 0.17.1 translation
-`Proofs/Lists/Open.lean`. `tests/roadmap/interfaces/check.sh` builds the same text over the other
-versions' translations of `examples/lists` in check trees:
+`Proofs/Lists/Open.lean`. `Linked` and `Bounded` also have case theorems over each version's own
+Open translation (`Proofs/Lists/Open/V…/H_6c696e7578/Gen.lean`, 0.14.1 to 0.17.1):
+`Proofs/Lists/LinkedCode.lean` states `reverse` and `sum` once as a code structure
+(`LinkedCode`), whose fields are the `fsym` walks of a translation's own code from the
+invariants generated from it (`Proofs/Lists/OpenInv/V…/H_6c696e7578.lean`) and whose results
+are the derived theorems; `Proofs/Lists/LinkedCases.lean` and `BoundedCases.lean` hold one
+instance per case (`Lists.OpenContracts.V…/H_6c696e7578.Linked`), copied from the public module
+by `scripts/gen-integrity.py write-instances` and required for every case by
+`scripts/gen-integrity.py instances`. `tests/roadmap/interfaces/check.sh` builds them, and still
+builds the same text over the other versions' translations of `examples/lists` in check trees:
 
 | Zig | `Linked`, `Bounded` (no allocator) | `Alloc` (`push`, `freeAll`) | `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`) | `Container` and `container-contracts/Clients.lean` (P04's `SeqImpl`, its two instances and two clients) |
 |---|---|---|---|---|
