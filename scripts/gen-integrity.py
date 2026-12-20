@@ -1430,8 +1430,9 @@ def verbatim_instance_changes():
     changes = {}
     for family, modules in VERBATIM_INSTANCES.items():
         fam = family[0].upper() + family[1:]
+        root = ROOT / "Proofs" / fam
         for module in modules:
-            src, dst = ROOT / "Proofs" / fam / f"{module}.lean", ROOT / "Proofs" / fam / f"{module}Cases.lean"
+            src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
             public = src.read_text()
             lo, hi, role, key = instance_block(public, src)
             if role or key:

@@ -381,23 +381,23 @@ theorem dispatch_writeFlag {Tgt : Type} (init : Tgt → Gh → Prop) {c : Ptr} {
     (hu : 0 < u) (hgu : G u = .kid r c ac x ax v false) (hi : Inv a b G m) :
     (protoOf a b init).WP u ((fun _ => ()) <$> ConcM.liftMem (writeFlagOf c))
       ((protoOf a b init).QKid u) G { m with current := u } d := by
-    obtain ⟨hj, hut, _⟩ := kid_live hi hu hgu
-    obtain ⟨bc, bx, hka⟩ := hi.kids u _ _ _ _ _ _ _ hgu
-    obtain ⟨⟨hcb, hxb, hc0, hac, hx0, hax⟩, hcx⟩ := sep_lift.mp hka
-    have hown : ownOf G m u = r := by unfold ownOf; rw [hj, hgu]; rfl
-    obtain ⟨rO, ho⟩ := hi.own
-    have hc := ho.current u
-    have hp : (ctxF c bc ac x v ⋆ flagF x bx ax 0) (ownOf G m u) := by
-      rw [hown]; exact hcx
-    have hjall : joinedAll u m := joinedAll_of_main (spawner0 hi) hu
-    fsym [writeFlag_spec (xb := Enc.encode (0 : BitVec 32)) hcb hxb hc0 hac hx0 hax
-      (ctxBytes_size x v) (LawfulEnc.size_encode_u32 0) (ctxBytes_flag x v) (ctxBytes_val x v)]
-    all_goals
-      rename_i ret m' r' hF hrun ho' hq hcurrent hthreads hwaiters hwoken hgroups hclocks hstep
-      refine ⟨.kid r' c ac x ax v true, ?_, ⟨r', c, ac, x, ax, v, rfl⟩, fun _ => ?_⟩
-      · exact inv_kid_done hi hu hgu hcb hxb hc0 hac hx0 hax
-          ho' hq hthreads
-      · exact joinedAll_of_threads hjall hthreads
+  obtain ⟨hj, hut, _⟩ := kid_live hi hu hgu
+  obtain ⟨bc, bx, hka⟩ := hi.kids u _ _ _ _ _ _ _ hgu
+  obtain ⟨⟨hcb, hxb, hc0, hac, hx0, hax⟩, hcx⟩ := sep_lift.mp hka
+  have hown : ownOf G m u = r := by unfold ownOf; rw [hj, hgu]; rfl
+  obtain ⟨rO, ho⟩ := hi.own
+  have hc := ho.current u
+  have hp : (ctxF c bc ac x v ⋆ flagF x bx ax 0) (ownOf G m u) := by
+    rw [hown]; exact hcx
+  have hjall : joinedAll u m := joinedAll_of_main (spawner0 hi) hu
+  fsym [writeFlag_spec (xb := Enc.encode (0 : BitVec 32)) hcb hxb hc0 hac hx0 hax
+    (ctxBytes_size x v) (LawfulEnc.size_encode_u32 0) (ctxBytes_flag x v) (ctxBytes_val x v)]
+  all_goals
+    rename_i ret m' r' hF hrun ho' hq hcurrent hthreads hwaiters hwoken hgroups hclocks hstep
+    refine ⟨.kid r' c ac x ax v true, ?_, ⟨r', c, ac, x, ax, v, rfl⟩, fun _ => ?_⟩
+    · exact inv_kid_done hi hu hgu hcb hxb hc0 hac hx0 hax
+        ho' hq hthreads
+    · exact joinedAll_of_threads hjall hthreads
 
 /-! ## `main` -/
 
