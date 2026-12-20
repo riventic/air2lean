@@ -1323,7 +1323,8 @@ MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
 # Modules of other families whose case blocks are their public block verbatim: the generated
 # code has the same shape and names in every case, so the same text names each case's own
 # translation (the case namespace opens it). Lean checks each copy against its Gen.
-VERBATIM_INSTANCES = {"Atomics": ("MessagePassing", "Relaxed", "Proofs")}
+VERBATIM_INSTANCES = {"Atomics": ("MessagePassing", "Relaxed", "Proofs"),
+                      "Threads": ("Counter",)}
 
 
 def instance_block(text, path):
