@@ -1323,8 +1323,9 @@ PUBLIC_SOURCES = {"Sync": {"Mutex": ("IoMutex", "Mutex")}}
 # survive deletion of a section (or of a whole case module).
 COMPLETE_INSTANCES = {"Threadsync": {"Futex", "DeadlineInit", "Event"}}
 # Only shapes absent from the public declarations have a case-owned source.
-CASE_SOURCES = {"Threadsync": {"Mutex": {"orLock", "casLock"}, "Cond": {"condition"}}}
-# Mutex clients currently cover every Linux translation. The suffixes are the
+CASE_SOURCES = {"Threadsync": {"Mutex": {"orLock", "casLock", "unfairLock"}, "Cond": {"condition"},
+                               "Futex": {"darwin"}}}
+# The mutex and its clients cover every enrolled profile. The suffixes are the
 # namespaces where theorem-inventory expects to find their public statements.
 MUTEX_INSTANCES = {"Threadsync": {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
                                   "Handoff": (".HO",), "WaitGroup": (".WG",)}}
@@ -1360,13 +1361,10 @@ def family_instances(family, modules):
     root = ROOT / "Proofs" / family
     complete, mutex = COMPLETE_INSTANCES.get(family, set()), MUTEX_INSTANCES.get(family, {})
     expected_cases = {}
-    linux_cases = {}
     if (complete | mutex.keys()) & modules.keys():
         for name, version, host, _ in golden_profiles(families=enrolled_families() & {family.lower()}):
             namespace = case_api(name, version, host, "CaseContracts")[1]
             expected_cases[namespace] = case_api(name, version, host)[1]
-            if host.partition("-")[0] == "linux":
-                linux_cases[namespace] = expected_cases[namespace]
         if not expected_cases:
             raise ValueError(f"no enrolled {family} golden cases")
     for module, names in modules.items():
@@ -1396,7 +1394,7 @@ def family_instances(family, modules):
         used = set()
         missing = expected_cases.copy() if module in complete else None
         if module in mutex:
-            missing = {ns + suffix: gen for ns, gen in linux_cases.items()
+            missing = {ns + suffix: gen for ns, gen in expected_cases.items()
                        for suffix in mutex[module]}
         for i, case in enumerate(parts[1:], 1):
             lo, hi, role, key = instance_block(case, dst)
@@ -1421,7 +1419,8 @@ def family_instances(family, modules):
             raise ValueError(f"{dst}: missing cases {sorted(missing)}")
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
-        if names and sources.keys() - used:
+        # A case-owned source is itself an instance; a public one needs a case.
+        if names and sources.keys() - used - CASE_SOURCES.get(module, set()):
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(parts)
         if current != expected:
