@@ -1,4 +1,5 @@
 import Proofs.Atomics.Gen
+import Proofs.Atomics.Run
 import ZigLean.Mem.Lemmas
 
 /-!
@@ -12,20 +13,14 @@ result of the sequentially consistent schedule (the oracle always picks option 0
 message, the thread that is first), and the race of `mpRelaxed`. Each is a possibility: it holds
 for some placement of the blocks (`Mem.place`), the one the kernel computes the run for
 (`decide +kernel`, under `Placement.fresh`). `stackPush` has a loop, defined by
-`partial_fixpoint`, which the kernel does not run.
+`partial_fixpoint`, which the kernel does not run. The statements read a run with `okVal` and
+build a schedule with `sched` (`Proofs/Atomics/Run.lean`); each golden case has them over its own
+translation (`Proofs/Atomics/ProofsCases.lean`).
 -/
 
 open Zig Atomics
 
-/-- The value of a run of a function `!u32`, for a statement about it. -/
-def okVal (r : Result (Except ErrName (BitVec 32) × Mem)) : Option Nat :=
-  match r.run with
-  | some (.ok (.ok v, _)) => some v.toNat
-  | _ => none
-
-/-- The schedule that takes the choices `cs`, then option 0. -/
-def sched (cs : List Nat) : Nat → Nat := fun i => cs.getD i 0
-
+-- BEGIN case instances
 /-- Store buffering: the sequentially consistent schedule gives `2` (the second thread reads
 the first thread's write). -/
 theorem sb_sc :
@@ -60,6 +55,7 @@ theorem mpRelaxed_race :
       | some (.error .illegal) => true
       | _ => false) = true :=
   ⟨.fresh, by decide +kernel⟩
+-- END case instances
 
 namespace Zig
 
