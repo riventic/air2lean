@@ -2811,6 +2811,7 @@ where go : TacticM (Option (Expr × List MVarId)) := do
   for i in [0:ms.size] do
     let m := ms[i]!.mvarId!
     if ← m.isAssigned then continue
+    if names[i]! == `hs then left := m :: left; continue
     let ty ← instantiateMVars (← m.getType)
     let ok ← match names[i]! with
       | `hdec => closeWith m (← `(tactic| exact fun _ => rfl))
@@ -2827,7 +2828,6 @@ where go : TacticM (Option (Expr × List MVarId)) := do
           pure (mkApp2 (mkConst ``LawfulEnc) (ty.getArg! 0) (← whnfR (ty.getArg! 1))) else pure ty
         let some pf ← lawfulEncOf? ty' | pure false
         isDefEq ms[i]! pf
-      | `hs => do left := m :: left; pure true
       | _ => pure false
     unless ok do
       trace[fsym] "tagged union law {lem}: {names[i]!} not proved: {ty}"; return none
