@@ -3,7 +3,7 @@ import Proofs.Threadsync.DeadlineInitCases
 import Proofs.Threadsync.CondCode
 
 /-!
-# `Thread.Condition`'s code in the Linux threadsync golden cases
+# `Thread.Condition`'s code in the threadsync golden cases
 
 Each instance supplies only its generated names and code equations to `ThreadCondCode`
 (`ZigLean/Sep/Full/ThreadCond.lean`), with its profile's own `Thread.Mutex`
@@ -13,7 +13,9 @@ of `FutexImpl.wait`'s inner loop (`loop108`, `.br107`, `.rep108`) and in the pay
 a successful `Deadline.wait` and `FutexImpl.wait` (`pay`, `payW`). `Deadline.init(null)` reads this
 case's `Thread.Futex.Deadline` (`dinit_eq`, as `Proofs/Threadsync/DeadlineInit.lean` for the public
 translation). Each case's `cond` is the contract (`CondImpl`) from the generic proof
-(`ThreadCondCode.impl`, `Proofs/Threadsync/CondCode.lean`) with Linux's wake at the epoch.
+(`ThreadCondCode.impl`, `Proofs/Threadsync/CondCode.lean`) with its OS's wake at the epoch
+(`Futex.wakeCode.epWake_wp`: Linux's `LinuxWakeCode`, or the macOS case's `DarwinWakeCode`, whose
+mutex is `DarwinMutexCode`).
 -/
 
 open Zig Zig.Conc Zig.Full

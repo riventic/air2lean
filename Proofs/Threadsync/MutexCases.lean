@@ -5,19 +5,20 @@ import ZigLean.Sep.Full.ThreadMutex
 import Proofs.MutexCounter.ThreadCode
 
 /-!
-# `Thread.Mutex` as a mutex for every enrolled Linux threadsync profile (0.14.1, 0.15.2)
+# `Thread.Mutex` as a mutex for every enrolled threadsync profile (0.14.1, 0.15.2)
 
-Each instance supplies only its generated names and code equations to `ThreadMutexCode`
+Each Linux instance supplies only its generated names and code equations to `ThreadMutexCode`
 (`ZigLean/Sep/Full/ThreadMutex.lean`) and its `Thread.Futex.wake` to `LinuxWakeCode`
 (`ZigLean/Sep/Full/ThreadFutex.lean`); the walks of both are shared, and `mutex` is the
 resulting `MutexImpl`. The two Linux cases differ only in `tryLock` (an `or(1)` on x86_64, a weak
 `cmpxchg` on aarch64), which the instance's `tryLock_eq` takes; 0.14.1's `Thread.Futex.wake`
 clamps with `math.cast`, which `LinuxWakeCode`'s normal form absorbs. The public instance is
-`Threadsync.ThreadMutex.mutexCode` (`Proofs/Threadsync/ThreadMutex.lean`). The macOS case
-(`DarwinImpl`, `os_unfair_lock`) is not an instance of this code.
+`Threadsync.ThreadMutex.mutexCode` (`Proofs/Threadsync/ThreadMutex.lean`). The 0.15.2 macOS case
+(`DarwinImpl`, `os_unfair_lock`, premise THR-06) is an instance of `DarwinMutexCode` (contended
+value `1`, no caller resource), its own source here.
 
-Each Linux profile instantiates the public mutex counter code, safety and result theorems
-and concrete completion witness with its own mutex and generated program.
+Each profile instantiates the public mutex counter code, safety and result theorems and
+concrete completion witness with its own mutex and generated program.
 -/
 
 open Zig Zig.Conc Zig.Full

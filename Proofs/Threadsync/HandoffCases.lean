@@ -5,12 +5,13 @@ import Proofs.Threadsync.EventCases
 import Proofs.Threadsync.CondCases
 
 /-!
-# `threadsync.handoff` and `handoffAll` in the Linux threadsync golden cases
+# `threadsync.handoff` and `handoffAll` in the threadsync golden cases
 
 Each instance supplies only its generated names and code equations to `ThreadHandoffCode`
 (`Proofs/Handoff/ThreadCode.lean`), with its profile's `Thread.Mutex`, `Thread.Condition` and
 `Thread.ResetEvent` contracts (`mutex`, `cond`, `event`: `Proofs/Threadsync/MutexCases.lean`,
-`CondCases.lean`, `EventCases.lean`). Each Linux profile starts with a zeroed FutexImpl mutex.
+`CondCases.lean`, `EventCases.lean`). Each profile starts with a zeroed mutex (FutexImpl on
+Linux, os_unfair_lock on macOS: `mutexCode.mutexOf 0`).
 The public code equations, safety and result theorems and concrete completion witnesses are
 checked against each translation. Edit the marked declarations in Handoff.lean and regenerate
 with `python3 scripts/gen-integrity.py write-instances`.

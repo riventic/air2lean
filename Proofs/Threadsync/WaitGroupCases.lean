@@ -5,13 +5,14 @@ import Proofs.Threadsync.EventCases
 import Proofs.Threadsync.MutexCases
 
 /-!
-# `threadsync.waitGroup` in the Linux threadsync golden cases
+# `threadsync.waitGroup` in the threadsync golden cases
 
 Each instance supplies only its generated names and code equations to `ThreadWaitGroupCode`
 (`Proofs/Threadsync/WaitGroup/Code.lean`), with its profile's `Thread.Mutex` and
 `Thread.ResetEvent` contracts and `debug.assert` (`mutex`, `event`, `futexCode`:
-`Proofs/Threadsync/MutexCases.lean`, `EventCases.lean`, `DeadlineInitCases.lean`). Each Linux profile checks the public equations,
-result, safety and completion theorems against its own generated code. Edit the marked declarations
+`Proofs/Threadsync/MutexCases.lean`, `EventCases.lean`, `DeadlineInitCases.lean`). Each
+profile checks the public equations, result, safety and completion theorems against its own
+generated code. Edit the marked declarations
 in WaitGroup.lean and regenerate with `python3 scripts/gen-integrity.py write-instances`.
 -/
 
