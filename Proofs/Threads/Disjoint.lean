@@ -55,7 +55,7 @@ theorem main_spec (σ : Placement) (d : Nat) :
   unfold disjoint
   fsym [inv_start (a := a) (b := b), inv_spawn_pre, inv_spawn_one, inv_join_j1, inv_join_j2,
     blk_load, FTTriple.storeAt, FTTriple.ptrProjectAt, WP.liftMem_fownedT (x := Zig.free _),
-    protoOf, kidInit, Shape, KidRec,
+    protoOf, kidInit, Disjoint.Shape, KidRec,
     ready_j1, ready_j2, joinedAll_of_threads]
 
 /-- **`disjoint a b` gives `a + b` (wrapping) under every schedule** (every oracle `o`, every

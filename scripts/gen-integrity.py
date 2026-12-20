@@ -52,7 +52,7 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
-       gen-integrity.py instances (check marked Threadsync case declarations)
+       gen-integrity.py instances (check marked Threadsync and Threads case declarations)
        gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
@@ -1400,12 +1400,54 @@ def case_instances(write=False):
         expected = "".join(parts)
         if current != expected:
             changes[dst] = expected
+    return finish_instances(changes, write)
+
+
+def finish_instances(changes, write):
     if not write:
         return [f"{dst}: stale case instances; run scripts/gen-integrity.py write-instances" for dst in changes]
     # Validate every namespace and source before changing any file.
     for dst, expected in changes.items():
         dst.write_text(expected)
     return []
+
+
+# Case modules that repeat their public module's one `case instances` block verbatim: one block per
+# case namespace `<F>.CaseContracts.<case>[.…]`, after one `open` of that case's own translation.
+VERBATIM_INSTANCES = {"threads": ("Disjoint", "Proofs")}
+
+
+def verbatim_instances(write=False):
+    """Copy each public block into its case modules' blocks (checked like `case_instances`)."""
+    changes = {}
+    for family, modules in VERBATIM_INSTANCES.items():
+        fam = family[0].upper() + family[1:]
+        for module in modules:
+            src, dst = ROOT / "Proofs" / fam / f"{module}.lean", ROOT / "Proofs" / fam / f"{module}Cases.lean"
+            public = src.read_text()
+            lo, hi, role, key = instance_block(public, src)
+            if role or key:
+                raise ValueError(f"{src}: expected one unnamed public instance block")
+            current = dst.read_text()
+            parts = re.split(rf"(?=^namespace {fam}\.CaseContracts\.)", current, flags=re.M)
+            if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
+                raise ValueError(f"{dst}: expected a case namespace before each instance block")
+            seen = set()
+            for i, case in enumerate(parts[1:], 1):
+                c_lo, c_hi, role, key = instance_block(case, dst)
+                namespace = case.splitlines()[0].removeprefix("namespace ")
+                m = re.fullmatch(rf"{fam}\.CaseContracts\.(V\d+_\d+_\d+\.H_[0-9a-f]+)(\.[\w.]+)?", namespace)
+                if role or key or m is None or m[1] in seen:
+                    raise ValueError(f"{dst}: invalid, named or duplicate case block {namespace}")
+                seen.add(m[1])
+                translation = f"{fam}.Gen.{m[1]}"
+                if re.findall(rf"^open ({fam}\.Gen\..*)$", case[:c_lo], re.M) != [translation]:
+                    raise ValueError(f"{dst}: {namespace} must open {translation}")
+                parts[i] = case[:c_lo] + public[lo:hi] + case[c_hi:]
+            expected = "".join(parts)
+            if current != expected:
+                changes[dst] = expected
+    return finish_instances(changes, write)
 
 
 def main(argv=None):
@@ -1434,7 +1476,8 @@ def main(argv=None):
         parser.error("case-family coverage cannot select individual cases")
     try:
         if args.command in ("instances", "write-instances"):
-            errors = case_instances(write=args.command == "write-instances")
+            write = args.command == "write-instances"
+            errors = case_instances(write=write) + verbatim_instances(write=write)
         elif args.command == "invgen":
             errors = invgen_errors()
         elif args.command == "enrollment":
