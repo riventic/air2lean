@@ -626,6 +626,11 @@ def commit_snapshot(pathspec):
     call(['git', 'init', '-q'])
     call(['git', 'config', 'user.email', 'local-ci@example.invalid'])
     call(['git', 'config', 'user.name', 'local-ci'])
+    # `git commit` otherwise starts `git maintenance run --auto --detach`, which repacks loose objects in
+    # the background and keeps writing into `.git` after this step returns (the snapshot is then
+    # deleted under it).
+    call(['git', 'config', 'maintenance.auto', 'false'])
+    call(['git', 'config', 'gc.auto', '0'])
     call(['git', '--literal-pathspecs', 'add', '-f', '--pathspec-from-file=' + str(pathspec), '--pathspec-file-nul'])
     call(['git', 'commit', '-qm', 'Local tracked-source snapshot'], env=dict(os.environ, **reuse_helpers().IDENTITY))
 
