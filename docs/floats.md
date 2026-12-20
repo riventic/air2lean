@@ -157,7 +157,7 @@ The targets without float rules of their own (s390x, mips64, wasm32: `FloatRules
 
 Everything else is the same on the three targets: `f128` is compiler_rt on all of them (`long double` is 64-bit on aarch64-macos; on aarch64-linux it is `f128`, so LLVM lowers `f128` `@sqrt`, `@mulAdd`, `@floor`, … to the `long double` libcalls `sqrtl`, `fmal`, `floorl`, which compiler_rt defines as its `f128` routines; a program linked with libc gets glibc's instead. The checker rejects these `f128` ops (`@sqrt`, `@mulAdd`, `@floor`/`@ceil`/`@trunc`/`@round`, `@min`/`@max`, and the division family other than `/`) on every target whose `c_longdouble` is `f128` (aarch64-linux, s390x, wasm32; `CheckCtx.checkLongDoubleCall`) unless `--assume-no-libc` states that the program links no libc. The generated header records that opt-in (`"admission": "no-libc"`); Linux uses `examples/floatops/translate.args` with this admission. Darwin links libc and uses `translate-darwin.args` in its place, retaining compiler-rt semantics without the admission. An export recording `link_libc = true` contradicts the opt-in and is rejected. An absent or false field still requires explicit admission for these operations), `f16` `+ - * / @sqrt` round correctly on both (x86_64 through `f32`), and groups D and I apply to all of them. The diff test's harness tests a float for NaN with `v != v`; on aarch64 an `f80` `!=` is `__nexf2`, which reads an unnormal or pseudo-denormal as a number, so `tests/diff/Diff.lean` renders those by their bits there (`renderedNaN`).
 
-A proof about a translation states the target when the rule differs: `Proofs/Floatops/Proofs.lean` reads it off `Gen.lean` (`floatopsTarget`: `.x86_64`, `.aarch64` or `.aarch64Generic`), states `opN_spec` for each (`@mulAdd`: `FloatTarget.fmaRt`), and has one `f80` theorem per `f80` lowering (`op80_spec` with premise `floatopsTarget = .x86_64`, `op80_spec_aarch64` with `floatopsTarget ≠ .x86_64`, both aarch64 targets). Every float-semantics label lists the targets it holds for (`docs/float-semantics.md`).
+A proof about a translation states the target when the rule differs. `Proofs/Floatops/Ops.lean` states the floatops theorems once, for every target and profile: `Code t L rt fr …` says that the selector functions `op16` … `op128` compute `opSpec t L fr` (`@mulAdd`: `FloatTarget.fmaRt`), `opSpec80A64` or `opSpec128 … rt fr` for every selector, and `Code.opN_spec` derives the `opN_spec` statements from it, with one `f80` theorem per `f80` lowering (`op80_spec` with premise `t = .x86_64`, `op80_spec_aarch64` with `t ≠ .x86_64`, both aarch64 targets). Each translation proves `Code` for its own target and profiles: `Proofs/Floatops/Proofs.lean` for the public one (`floatopsTarget := .x86_64`), and one namespace per golden case in `Proofs/Floatops/ProofsCases.lean` (`Floatops.CaseContracts.V<version>.H<host>`, darwin `.aarch64`, linux `.x86_64`, linux-aarch64 `.aarch64Generic`), whose instance blocks `scripts/gen-integrity.py write-instances` copies from the public module. Every float-semantics label lists the targets it holds for (`docs/float-semantics.md`).
 
 ## Per-version differences
 
@@ -177,8 +177,8 @@ product's by more than the precision, so the NaN of group B is gone: for example
 product's low part, scaled. Third, the subnormal adjustment condition of `add_and_denorm` is
 negated. In addition, `fmaf` corrects the double rounding at an `f32` midpoint. The diff test
 (`floatops`) found the f80/f128 cases on aarch64-macos: 27 inputs that 0.17.0's source gave as
-NaN and 0.17.1 rounds correctly. `Proofs/Floatops/Proofs.lean` reads the profile off `Gen.lean`
-(`fmaProfile`).
+NaN and 0.17.1 rounds correctly. Each floatops case states its profile (`fmaProfile`: `v017` for
+0.17.1, `legacy` before; `Proofs/Floatops/ProofsCases.lean`).
 
 The probe checks the `sqrt` rows on the reference target (`tests/floatprobe/expected.0.16.0.txt`); the diff test (`floatops`, `compiler-rt` mode) checks the division rows.
 
@@ -191,7 +191,7 @@ What each row computes in the model. Each "Equal to IEEE" and "Elsewhere" cell t
 | `Float.sqrtF128ViaF64` | 0.14.1, 0.15.2 | for a NaN, infinite or zero operand (`sqrtF128ViaF64_eq_sqrt_of_special`) | `fpext(sqrt(fptrunc x))`, its definition: two roundings, and the `f64` range |
 | `Float.sqrt` (f128) | 0.16.0 | everywhere (it is IEEE) | — |
 
-`op128_spec_full` (`Proofs/Floatops/Proofs.lean`) states that the translation of each version calls these helpers for `/`, `@divTrunc`, `@divFloor` and `@sqrt` on `f128` (`op128Profile`: `legacy` or `v016`), and `op128_eq_opSpec_of_special` that every version gives `opSpec` for a NaN, infinite or zero operand: the IEEE result for `/`, `@divTrunc`, `@divFloor` and `@sqrt`, and `opSpec`'s compiler-rt or libm helper for the other selectors. The theorems are about the model's ports; that the ports match compiler_rt is the evidence of the probe and the diff test above.
+`op128_spec_full` (`Proofs/Floatops/Proofs.lean`, and per case in `ProofsCases.lean`) states that the translation of each version calls these helpers for `/`, `@divTrunc`, `@divFloor` and `@sqrt` on `f128` (`op128Profile`: `legacy` or `v016`), and `op128_eq_opSpec_of_special` that every version gives `opSpec` for a NaN, infinite or zero operand: the IEEE result for `/`, `@divTrunc`, `@divFloor` and `@sqrt`, and `opSpec`'s compiler-rt or libm helper for the other selectors. The theorems are about the model's ports; that the ports match compiler_rt is the evidence of the probe and the diff test above.
 
 ## Transcendental functions
 
