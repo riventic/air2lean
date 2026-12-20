@@ -288,15 +288,18 @@ class RegenTests(unittest.TestCase):
             return {'schema': 12, 'zig_version': version, 'name': 'ex.f',
                     'profile': {'target_triple': triple, 'cpu': cpu}, 'body': body}
         fresh_body = [1]
+        exported = ['ex.f.json']
 
         def fake_export(example, version, target, cpu, output):
             self.assertEqual((example, target, cpu), ('ex', 'x86_64-linux-gnu', 'baseline'))
             Path(output).mkdir(parents=True)
-            (Path(output) / 'ex.f.json').write_text(json.dumps(doc(version, 'x86_64', fresh_body)))
+            for name in exported:
+                (Path(output) / name).write_text(json.dumps(doc(version, 'x86_64', fresh_body)))
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(regen, 'export_example', fake_export):
             golden = Path(tmp)
             files = {'native': (golden / '0.16.0/ex/air-linux/ex.f.json', doc('0.16.0', 'znver4', [1])),
+                     'shared': (golden / 'ex/air/ex.f.json', doc('0.15.2', 'znver4', [1])),
                      'baseline': (golden / '0.17.1/ex/air-linux/ex.f.json', doc('0.17.1', 'x86_64', [2])),
                      'macos': (golden / '0.17.1/ex/air/ex.f.json',
                                doc('0.17.1', 'apple_m5', [3], 'aarch64-macos.15.0...27.0-none'))}
@@ -310,9 +313,16 @@ class RegenTests(unittest.TestCase):
                 regen.rerecord_profiles(['ex'], golden)
             self.assertEqual({key: path.read_text() for key, (path, _) in files.items()}, before)
             fresh_body[:] = [1]
+            # A function the fresh export lacks fails too.
+            exported[:] = ['ex.g.json']
+            with self.assertRaisesRegex(regen.Failed, 'no fresh baseline export'):
+                regen.rerecord_profiles(['ex'], golden)
+            self.assertEqual({key: path.read_text() for key, (path, _) in files.items()}, before)
+            exported[:] = ['ex.f.json']
             regen.rerecord_profiles(['ex'], golden)
-            native = json.loads(files['native'][0].read_text())
-            self.assertEqual((native['profile']['cpu'], native['body']), ('x86_64', [1]))
+            for key in ('native', 'shared'):
+                record = json.loads(files[key][0].read_text())
+                self.assertEqual((record['profile']['cpu'], record['body']), ('x86_64', [1]))
             self.assertEqual(files['baseline'][0].read_text(), before['baseline'])
             self.assertEqual(files['macos'][0].read_text(), before['macos'])
 

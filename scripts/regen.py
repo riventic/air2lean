@@ -588,18 +588,17 @@ def main(argv=None):
                         help='re-export the x86_64-linux golden AIR of EXAMPLEs whose profile is not the '
                              'baseline CPU (only where the AIR is otherwise unchanged)')
     a = parser.parse_args(argv)
-    for option in ('export_example', 'rerecord_profiles'):
+    for option, label, action in (('export_example', 'example export', lambda: export_example(*a.export_example)),
+                                  ('rerecord_profiles', 'profile re-recording',
+                                   lambda: rerecord_profiles(a.rerecord_profiles))):
         if not getattr(a, option):
             continue
         if any(value for key, value in vars(a).items() if key != option):
             parser.error('--%s runs alone' % option.replace('_', '-'))
         try:
-            if option == 'export_example':
-                export_example(*a.export_example)
-            else:
-                rerecord_profiles(a.rerecord_profiles)
+            action()
         except (Failed, OSError, ValueError) as error:
-            log('FAILED %s: %s' % (option.replace('_', ' '), error))
+            log('FAILED %s: %s' % (label, error))
             return 1
         return 0
     names = [s[0] for s in STEPS]
