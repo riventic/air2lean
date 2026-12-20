@@ -717,10 +717,11 @@ class SyntheticTests(unittest.TestCase):
 
 class CaseInstanceTests(unittest.TestCase):
     def setUp(self):
-        # The Threadsync scenarios below run without the checkout's verbatim families.
-        patcher = mock.patch.object(gi, "VERBATIM_INSTANCES", {})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # The Threadsync scenarios below run without the checkout's verbatim and renamed families.
+        for table in ("VERBATIM_INSTANCES", "RENAMED_INSTANCES"):
+            patcher = mock.patch.object(gi, table, {})
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     @staticmethod
     def case_block(ns, role, body):
@@ -966,6 +967,46 @@ class CaseInstanceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     gi.case_instances(write=True)
                 self.assertEqual(cases.read_text(), broken)
+
+    def test_renamed_family_with_several_public_sources(self):
+        renamed = {"Other": {"Demo": ({"lockImpl": "lock"}, ("Lock", "Demo"))}}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {}), \
+                mock.patch.object(gi, "OPEN_INSTANCES", {}), \
+                mock.patch.object(gi, "RENAMED_INSTANCES", renamed):
+            root = Path(tmp) / "Proofs/Other"
+            root.mkdir(parents=True)
+
+            def public(key, body):
+                return f"-- BEGIN case instances source {key}\n{body}\n-- END case instances\n"
+
+            (root / "Lock.lean").write_text(public("lock", "def lockImpl := 1"))
+            (root / "Demo.lean").write_text(public("client", "def client := lockImpl"))
+            cases = root / "DemoCases.lean"
+
+            def case(ns, key, body="stale"):
+                return (f"namespace Other.CaseContracts.{ns}\n-- BEGIN case instances from {key}\n"
+                        f"{body}\n-- END case instances\nend\n")
+
+            stale = case("A", "lock") + case("A.Client", "client")
+            cases.write_text(stale)
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(cases.read_text(), case("A", "lock", "def lock := 1") +
+                             case("A.Client", "client", "def client := lock"))
+            self.assertEqual(gi.case_instances(), [])
+            # Another family's namespace is no case of this one; a source must be used; the public
+            # blocks of several modules need distinct keys.
+            for bad in (stale.replace("Other.CaseContracts", "Threadsync.CaseContracts"),
+                        case("A", "lock"), stale.replace("from lock", "from client")):
+                cases.write_text(bad)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+                self.assertEqual(cases.read_text(), bad)
+            cases.write_text(stale)
+            (root / "Demo.lean").write_text(public("lock", "def client := lockImpl"))
+            with self.assertRaisesRegex(ValueError, "distinct public instance sources"):
+                gi.case_instances(write=True)
 
     def test_verbatim_family(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \

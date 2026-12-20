@@ -52,7 +52,7 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
-       gen-integrity.py instances (check marked case declarations: Threadsync, Atomics, the Open cases)
+       gen-integrity.py instances (check marked case declarations: Threadsync, Sync, Atomics, the Open cases)
        gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
@@ -1330,6 +1330,12 @@ MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
 # code has the same shape and names in every case, so the same text names each case's own
 # translation (the case namespace opens it). Lean checks each copy against its Gen.
 VERBATIM_INSTANCES = {"Atomics": ("MessagePassing", "Relaxed", "Proofs")}
+# Modules of other families whose case blocks rename public blocks: per module, the renames and
+# the public modules whose blocks it copies (several, each block with a distinct `source NAME`).
+RENAMED_INSTANCES = {"Sync": {
+    "Mutex": (dict(ioMutexS="states", ioMutexCode="code", ioMutex="mutex"), ("IoMutex", "Mutex")),
+    "SnapshotCache": (dict(ioMutex="mutex"), ("SnapshotCache",)),
+}}
 
 
 def instance_block(text, path):
@@ -1346,10 +1352,10 @@ def instance_block(text, path):
 @dataclasses.dataclass
 class InstanceJob:
     """A module whose case file derives its instances: `<root>/<module>.lean` (the public blocks,
-    read when `public`, with `names` renamed) and `<root>/<module>Cases.lean`, one block per case
-    namespace `<family>.<contracts>.…`. `missing`: the case namespaces that must all be present,
-    each with the translation it opens (`<family>.<stream>.…`), or None. `local_sources`: the
-    sources a case owns."""
+    read when `public`, with `names` renamed; `publics` names other public modules to read instead)
+    and `<root>/<module>Cases.lean`, one block per case namespace `<family>.<contracts>.…`.
+    `missing`: the case namespaces that must all be present, each with the translation it opens
+    (`<family>.<stream>.…`), or None. `local_sources`: the sources a case owns."""
     root: Path
     module: str
     names: dict
@@ -1359,6 +1365,7 @@ class InstanceJob:
     stream: str = "Gen"
     missing: dict | None = None
     local_sources: set = dataclasses.field(default_factory=set)
+    publics: tuple = ()
 
 
 # The Open interface families (`open_profiles`) whose case files derive their instances from the
@@ -1369,8 +1376,8 @@ OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": ".Linked", "Bounded": ".
 
 def instance_jobs():
     """Each module with derived case instances (`InstanceJob`): Threadsync's tables above, the
-    `VERBATIM_INSTANCES`, then the modules of `OPEN_INSTANCES` of each enrolled family with Open
-    cases."""
+    `VERBATIM_INSTANCES` and `RENAMED_INSTANCES`, then the modules of `OPEN_INSTANCES` of each
+    enrolled family with Open cases."""
     jobs = []
     expected_cases = {}
     if (COMPLETE_INSTANCES | MUTEX_INSTANCES.keys()) & INSTANCE_NAMES.keys():
@@ -1388,6 +1395,9 @@ def instance_jobs():
                                 local_sources=set(CASE_SOURCES.get(module, ()))))
     jobs += [InstanceJob(ROOT / "Proofs" / family, module, {}, True, family)
              for family, verbatim in VERBATIM_INSTANCES.items() for module in verbatim]
+    jobs += [InstanceJob(ROOT / "Proofs" / family, module, names, True, family, publics=publics)
+             for family, renamed in RENAMED_INSTANCES.items()
+             for module, (names, publics) in renamed.items()]
     enrolled = enrolled_families()
     for family, (contracts, modules) in OPEN_INSTANCES.items():
         cases = {case_api(family, version, host, contracts)[1]: case_api(family, version, host, "Open")[1]
@@ -1408,19 +1418,22 @@ def case_instances(write=False):
     changes = {}
     for job in instance_jobs():
         root, module, names = job.root, job.module, job.names
-        src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
+        dst = root / f"{module}Cases.lean"
         current = dst.read_text()
         sources = {}
         if job.public:
-            public = src.read_text()
-            # A public module can have distinct checked implementations per backend.
-            blocks = re.split(r"(?=^-- BEGIN case instances)", public, flags=re.M)
-            if len(blocks) == 1 or any(marker in blocks[0] for marker in
-                                       ("-- BEGIN case instances", "-- END case instances")):
-                raise ValueError(f"{src}: missing or malformed public instance")
-            for block in blocks[1:]:
+            blocks = []
+            for public in job.publics or (module,):
+                src = root / f"{public}.lean"
+                # A public module can have distinct checked implementations per backend.
+                chunks = re.split(r"(?=^-- BEGIN case instances)", src.read_text(), flags=re.M)
+                if len(chunks) == 1 or any(marker in chunks[0] for marker in
+                                           ("-- BEGIN case instances", "-- END case instances")):
+                    raise ValueError(f"{src}: missing or malformed public instance")
+                blocks += [(src, block) for block in chunks[1:]]
+            for src, block in blocks:
                 lo, hi, role, key = instance_block(block, src)
-                if role == "from" or key in sources or (len(blocks) > 2 and not key):
+                if role == "from" or key in sources or (len(blocks) > 1 and not key):
                     raise ValueError(f"{src}: expected distinct public instance sources")
                 # Match complete identifiers, including primes and Lean predicate suffixes.
                 sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])

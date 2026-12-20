@@ -1,4 +1,5 @@
 import Proofs.Sync.Gen
+import Proofs.Sync.Runs
 
 /-!
 # Proofs about `examples/sync/sync.zig`
@@ -7,26 +8,12 @@ import Proofs.Sync.Gen
 (`ZigLean/Mem/Thread.lean`, `ZigLean/Conc/Sched.lean`). The spec of `mutexCounter` over all
 schedules is in `Proofs/Sync/Mutex.lean`. This file has the steps without a loop, computed by the
 kernel (`decide +kernel`) under the sequentially consistent schedule, and the deadlock rule of
-the model. It imports only the translation, so it builds against every translation of `sync`
-whose `Io.Mutex`, `dispatch` and futex calls have these names (0.16.0 and 0.17.1).
+the model, over the public translation; the golden cases' runs are in
+`Proofs/Sync/ProofsCases.lean`, with the same statements over each translation's names. The
+schedule, the new mutex and the snapshot race run are shared (`Proofs/Sync/Runs.lean`).
 -/
 
 open Zig Sync
-
-/-- The schedule that always takes option 0. -/
-def sc : Nat → Nat := fun _ => 0
-
-/-- A new mutex (all bytes 0: `.unlocked`) in a stack block. -/
-def newMutex : ConcM Tgt Ptr := do
-  let p ← ConcM.liftMem (alloc .stack 4 4)
-  ConcM.liftMem (store (α := BitVec 32) 4 p 0)
-  pure p
-
-/-- `true`/`false` for a statement about a run. -/
-def boolOf (r : Result (Bool × Mem)) : Option Bool :=
-  match r.run with
-  | some (.ok (b, _)) => some b
-  | _ => none
 
 /-- `tryLock` of a new mutex takes it. -/
 theorem tryLock_new : boolOf (Sched.run ⟨.any, .available⟩ dispatch 10 sc (do Io_Mutex_tryLock (← newMutex)) {}) = some true := by
@@ -62,22 +49,11 @@ theorem wait_other_value :
 
 The generated client's result and safety theorems are in `Proofs/Sync/RwLockFixture.lean`. Finite
 looped client/lifetime/frame assertions execute in `tests/roadmap/rwlock-contracts/Runtime.lean`; the direct
-memory footprint negative below remains a kernel computation.
+memory footprint negative below remains a kernel computation (`unprotectedSnapshot_rejected`).
 -/
-
-/-- Remove the shared-hold/clock-transfer boundary at the client's actual counter offset.
-The child writes with its fork clock; the parent reads without an acquire or join edge. -/
-private def unprotectedSnapshot : MemM (BitVec 32) := do
-  let p ← alloc .stack 64 8
-  store 4 (p.add 56) (0 : BitVec 32)
-  let child ← Thread.fork
-  modify fun m => { m with current := child }
-  store 4 (p.add 56) (1 : BitVec 32)
-  modify fun m => { m with current := 0 }
-  load (BitVec 32) 4 (p.add 56)
 
 /-- The real footprint/race checker rejects a counter read lacking the lock clock edge. -/
 theorem snapshot_without_clock_edge_rejected :
     ∃ σ, (match (unprotectedSnapshot.run (mem0 σ)).run with
      | some (.error .illegal) => true
-     | _ => false) = true := ⟨.fresh, by decide +kernel⟩
+     | _ => false) = true := unprotectedSnapshot_rejected
