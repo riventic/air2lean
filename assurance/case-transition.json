@@ -38,9 +38,6 @@
   }
  },
  "pending": [
-  "Gen:Proofs.Atomics.MessagePassing:0.15.2:linux",
-  "Gen:Proofs.Atomics.Proofs:0.15.2:linux",
-  "Gen:Proofs.Atomics.Relaxed:0.15.2:linux",
   "Gen:Proofs.Sync.Mutex:0.17.1:linux",
   "Gen:Proofs.Sync.Proofs:0.17.1:linux",
   "Gen:Proofs.Sync.SnapshotCache:0.17.1:linux",

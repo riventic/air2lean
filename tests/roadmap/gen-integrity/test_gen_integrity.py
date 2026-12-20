@@ -947,6 +947,31 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.case_instances(write=True)
                 self.assertEqual(cases.read_text(), broken)
 
+    def test_verbatim_family(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Other/Demo": {}}), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Threadsync/Demo": {"lock"}}):
+            root = Path(tmp) / "Proofs/Other"
+            root.mkdir(parents=True)
+            source = root / "Demo.lean"
+            cases = root / "DemoCases.lean"
+            block = "-- BEGIN case instances\ndef lockOf := lock\n-- END case instances\n"
+            source.write_text(block)
+            stale = block.replace(":= lock", ":= old")
+            original = "".join(f"namespace Other.CaseContracts.{ns}\n{stale}end\n" for ns in "AB")
+            cases.write_text(original)
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(cases.read_text(), original.replace(stale, block))
+            # Names are copied as they are, and Threadsync's tables do not apply.
+            for broken in ("", "namespace Threadsync.CaseContracts.A\n" + block + "end\n",
+                           "namespace Other.CaseContracts.A\n-- BEGIN case instances source lock\n"
+                           "def lockOf := 1\n-- END case instances\nend\n"):
+                cases.write_text(broken)
+                with self.assertRaises(ValueError):
+                    gi.case_instances(write=True)
+                self.assertEqual(cases.read_text(), broken)
+
 
 class InvgenRecordTests(unittest.TestCase):
     """`invgen`: an `Inv.lean` record against the checkout's generator and inputs."""

@@ -52,7 +52,7 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
-       gen-integrity.py instances (check marked Threadsync case declarations)
+       gen-integrity.py instances (check marked case declarations: Threadsync, Atomics, Floatops)
        gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
@@ -1298,8 +1298,10 @@ def run_attest(translator, cases, paths):
 
 # `<Family>/<Module>`: Proofs/<Family>/<Module>Cases.lean holds one instance per case, derived
 # from the checked blocks of Proofs/<Family>/<Module>.lean (the map renames their declarations;
-# None: the module has no public source, only case-owned ones). A different code shape can come
-# from a named case verbatim. Lean checks each copy against its Gen.
+# None: the module has no public source, only case-owned ones; `{}`: the public block verbatim,
+# where the generated code has the same shape and names in every case and the case namespace
+# opens its own translation). A different code shape can come from a named case verbatim. Lean
+# checks each copy against its Gen.
 INSTANCE_NAMES = {
     "Threadsync/Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
     "Threadsync/Cond": dict(threadMutex="mutex", threadCond="cond"),
@@ -1310,6 +1312,9 @@ INSTANCE_NAMES = {
                                resetEvent="event", code="handoffCode", allCode="handoffAllCode"),
     "Threadsync/WaitGroup": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", resetEvent="event",
                                  ThreadWaitGroupCode="Threadsync.WG.ThreadWaitGroupCode"),
+    "Atomics/MessagePassing": {},
+    "Atomics/Relaxed": {},
+    "Atomics/Proofs": {},
     "Floatops/Proofs": {},
 }
 
