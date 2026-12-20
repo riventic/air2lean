@@ -151,9 +151,9 @@ full-state library, so the import-based fallback is wider than the lock proof ne
 review of the underlying semantic families.
 
 Remaining obligations: the macOS instance is checked against the macOS translation in the
-model, not natively in a macOS clean container. Its contract (THR-06) gives the held word the
-value `1`, where native macOS stores the owner's port name: the client results do not read the
-word, and the open finding
-[2026-12-08-os-unfair-lock-word](../../docs/architecture-audit/2026-12-08-os-unfair-lock-word.md)
-tracks the change to an opaque-encoding contract. Each proof is about one recorded profile, and nothing
+model, not natively in a macOS clean container. Its contract (OSL-01) gives the word of a lock
+in use no program value (native macOS stores the owner's port name), so a program read of it is
+`.unspecified`; the client results do not read it (finding
+[2026-12-08-os-unfair-lock-word](../../docs/architecture-audit/2026-12-08-os-unfair-lock-word.md),
+closed). Each proof is about one recorded profile, and nothing
 transfers a proof between profiles. WASM, 32-bit and big-endian targets are not modelled.
