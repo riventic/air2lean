@@ -1986,10 +1986,10 @@
    "title": "A literal pointer in a state region, found by the planner instead of a walk rewrite",
    "status": "open",
    "requester": "coordinator (2026-11-04, /simple on #604: the walk rewrite is shallow)",
-   "progress": "open",
-   "request": "Row `literal-pointer-rebase` (#604) restates a command's literal pointer (`⟨some 0, 15⟩`) as `p.add k` from the state region that holds it, by rewriting the command in walk's no-rule fallback (`rebaseLitPtr?`, Auto.lean). The end state is a pointer-in-region provider in the planner: when a rule's precondition wants a region or a `pts` at a literal pointer, the planner finds the region whose block and extent hold it and supplies `q = p.add k` (`ptr_eq_add_off_sub`), so that every rule and provider about derived pointers applies without rewriting the program.",
+   "progress": "open. 2026-12-21 (batch 1220a): the rewrite moved from the walk's no-rule fallback to before the rule selection. A rule about a store at the region's own pointer (`regionStoreEnc0`, Layout) matched a literal pointer by carving a region at the literal out of the state's region, and the post could not join the pieces back. The provider must keep that order: the literal is restated from the state's region before a rule's precondition may carve at it.",
+   "request": "Row `literal-pointer-rebase` (#604) restates a command's literal pointer (`⟨some 0, 15⟩`) as `p.add k` from the state region that holds it, by rewriting the command in the walk before the rule selection (`rebaseLitPtr?`, Auto.lean). The end state is a pointer-in-region provider in the planner: when a rule's precondition wants a region or a `pts` at a literal pointer, the planner finds the region whose block and extent hold it and supplies `q = p.add k` (`ptr_eq_add_off_sub`), so that every rule and provider about derived pointers applies without rewriting the program.",
    "workaround_sites": ["ZigLean/Sep/Full/Auto.lean"],
-   "deletion_plan": "Transitional: delete `rebaseLitPtr?` and its call in walk's no-rule fallback once the planner's pointer-in-region provider lands; the tests SepAuto.Region `literal_store_load` and `literal_store_offset` stay green through the switch.",
+   "deletion_plan": "Transitional: delete `rebaseLitPtr?` and its call before the walk's rule selection once the planner's pointer-in-region provider lands; the tests SepAuto.Region `literal_store_load` and `literal_store_offset` stay green through the switch.",
    "note": "Recorded with the L6 D-b PR, which lands the coordinator's decision on #604."
   },
   {
