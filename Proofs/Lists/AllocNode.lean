@@ -56,6 +56,7 @@ theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
   unfold mem_Allocator_destroy__anon_a9add1f02861
   fsym [CAllocSpec.free h]
 
+set_option maxRecDepth 20000 in
 /-- `destroy` of a node gives its grant back to the allocator. -/
 theorem destroy_spec (p : Ptr) (v : BitVec 32) (q : Option Ptr)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
@@ -64,6 +65,7 @@ theorem destroy_spec (p : Ptr) (v : BitVec 32) (q : Option Ptr)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
   destroy_of_grant fun bs hbs => destroy_grant ctx vtp fns I e φ p bs hbs h
 
+set_option maxRecDepth 20000 in
 /-- **The contract of `destroy` on a node**, with the node's fields in view (the form the loop
 body of `freeAll` has): the contract that the generated invariant of `freeAll`'s loop is read
 from (`Proofs/Lists/AllocInv.lean`). -/
