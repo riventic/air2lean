@@ -308,18 +308,32 @@ OFFLINE_ENV = 'AIR2LEAN_INVGEN_OFFLINE'
 # macOS: the sandbox profile of `sandbox-exec`, everything allowed but the network.
 MACOS_PROFILE = '(version 1)(allow default)(deny network*)'
 
+# The variables the run inside the `sudo` sandbox gets back by name: a sudoers policy may ignore
+# `-E` and reset the environment, and without `HOME` elan looks for its toolchains in root's home.
+SANDBOX_ENV = ('HOME', 'USER', 'PATH')
+SANDBOX_ENV_PREFIXES = ('AIR2LEAN_', 'ELAN', 'LAKE', 'LEAN')
+
+
+def sandbox_env(environ=None):
+    """`NAME=value` for each variable of `environ` (default: this process's) that the run inside
+    the `sudo` sandbox gets back (`SANDBOX_ENV`, `SANDBOX_ENV_PREFIXES`), and `OFFLINE_ENV=1`."""
+    environ = os.environ if environ is None else environ
+    kept = [name for name in sorted(environ)
+            if name in SANDBOX_ENV or name.startswith(SANDBOX_ENV_PREFIXES)]
+    return [*(f'{name}={environ[name]}' for name in kept if name != OFFLINE_ENV), f'{OFFLINE_ENV}=1']
+
 
 def linux_prefixes():
     """The ways to start a command in a new network namespace (whose only interface is a loopback
     that is down), in order: directly as root (a container); in a user namespace, which needs no
     privilege where the kernel admits unprivileged user namespaces; and through `sudo` without a
-    password, back to this user (`setpriv`) with this `PATH`, where it does not (Ubuntu 24.04's
-    AppArmor restriction, as on the CI runners)."""
+    password, back to this user (`setpriv`) with this user's `sandbox_env`, where it does not
+    (Ubuntu 24.04's AppArmor restriction, as on the CI runners)."""
     if os.geteuid() == 0:
         return [['unshare', '--net', '--']]
     return [['unshare', '--user', '--map-root-user', '--net', '--'],
             ['sudo', '-n', '-E', 'unshare', '--net', '--', 'setpriv', f'--reuid={os.getuid()}',
-             f'--regid={os.getgid()}', '--init-groups', '--', 'env', f'PATH={os.environ.get("PATH", "")}', f'{OFFLINE_ENV}=1']]
+             f'--regid={os.getgid()}', '--init-groups', '--', 'env', *sandbox_env()]]
 
 
 def starts(prefix):
