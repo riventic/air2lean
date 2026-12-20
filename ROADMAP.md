@@ -24,6 +24,9 @@ The [framework register](assurance/proof-framework.json) tracks what remains, an
    deletion PR. It preserves the old statements for comparison.
 3. Reorganize the proof directories separately from semantic changes.
 
+For the first change, follow the [implementation guide](#implementation-guide-for-the-next-agent).
+It includes the proof interfaces, negative tests and exit checks for each stage.
+
 ### Find the next check
 
 Run these read-only commands from the repository root. Replace `P09` with the ID
@@ -171,6 +174,446 @@ through `scripts/build-guard.py` with a memory cap, and builds share the CAS cac
 (`AIR2LEAN_CAS_DIR`, [build cache](docs/build-cache.md)). Zig compiler bugs found on the way are
 drafted in `docs/upstream/` and tracked in one issue,
 [#131](https://github.com/riventic/air2lean/issues/131); none is filed upstream.
+
+## Implementation guide for the next agent
+
+**Start with [Lists growth and append](#lists-growth-and-append).** Recheck
+the [enrollment steps](#finish-case-family-enrollment) on the current base. Pick the
+first unmet step within the current goal, after ready work and soundness findings.
+
+The numbers below identify the 100 proposed improvements for handoff. They **do not set
+execution order or grant approval**. Follow [Current state](#current-state), then
+[Remaining order after the goal](#remaining-order-after-the-goal) (decision D0). For
+example, after enrollment and the separate proof directory cleanup, resume the soundness
+tracks before expanding agreement. An ID such as P09 refers to the maintained register.
+An unassigned idea stays a proposal until the maintainer selects it. A follow-up to a
+closed ID leaves that ID closed. Check the current sources and tests before assuming a
+historical gap still exists.
+
+| Work to pick when scheduled | Actions | Starting point |
+|---|---|---|
+| Current framework goal | 1–8 | [Case enrollment](#finish-case-family-enrollment) |
+| Soundness and translation | 9–18 | [Semantics and certificates](#semantics-and-certificates) |
+| Relational claims and upgrades | 19–26 | [Observable agreement](#observable-agreement) |
+| Target correspondence research | 27–34 | [Executable evidence](#executable-evidence) |
+| Proof generation and developer tools | 35–49 | [Invariants and specifications](#invariants-and-specifications) |
+| Allocators, synchronization and IO | 50–65 | [Ownership and concurrency](#ownership-and-concurrency) |
+| Failure reports and strength checks | 66–78 | [Diagnostics and specification quality](#diagnostics-and-specification-quality) |
+| Cost, portability and scaling | 79–94 | [Resources and targets](#resources-and-targets) |
+| Evidence and applications | 95–100 | [Claims and real programs](#claims-and-real-programs) |
+
+### Contract for one change
+
+1. Record the base commit and read the branch handoff and [working rules](CLAUDE.md).
+   Read the relevant `assurance/register/<ID>.md` and run `python3 scripts/register.py show ID`.
+   For framework work use the [enrollment ledger row](docs/engine-ledger.md#row-case-family-enrollment).
+   Name **one** observable property, the affected version/host cases, the existing
+   theorem or check and what would falsify it. Save the baseline result.
+2. Start from the translated code and a failing check. Locate the common semantic rule,
+   contract or generator that owns it. Extend the library once, then discharge each
+   instance with its own code equations. Keep the public theorem and its quantifiers,
+   preconditions, frame, result, resource bounds and termination strength intact.
+   A weaker result, a hidden extra hypothesis or fewer cases fails the change.
+3. Use `FTriple` for partial, `FTotalTriple` for total and `CTriple` for concurrent proofs.
+   Use `fsym` and reusable library lemmas or `@[fsym]` rules. Do not introduce judgments,
+   tactics, proof templates, allow-list exceptions or handwritten std implementations.
+   Apply [interface contracts](docs/interfaces.md) to callbacks, vtables and OS boundaries.
+   An implementation provided by the program must prove its contract.
+4. If blocked, record the smallest reproducer, exact residual goal, attempted rule and
+   affected clients in the existing engine ledger workflow. Stop at a missing engine
+   feature. Take statement, framework and premise changes to the maintainer with the
+   counterexample and options. Record soundness findings in `docs/architecture-audit/`.
+   Never make a rejected input succeed by guessing its meaning.
+5. Check the fixed case, an unchanged neighbor and a negative control. For a mutant,
+   verify that the expected obligation fails for the intended reason and the restored
+   original passes. A broken import, resource cap or timeout proves nothing. Finish with
+   the [handoff checks](#checks-and-handoff).
+
+### Finish case-family enrollment
+
+Use the complete golden enumeration in [gen-integrity.py](scripts/gen-integrity.py)
+as the coverage denominator. A family can already have an `all-cases` marker while
+some public proofs still depend on translation swapping. Check both. Start with these
+read-only checks on the baseline and repeat while the corresponding commands exist.
+
+```sh
+git rev-parse HEAD
+rg -n 'when_defined|end_when|ZigLean\.VersionGate' Proofs
+python3 scripts/gen-integrity.py case-coverage
+python3 scripts/gen-integrity.py instances
+python3 scripts/gen-integrity.py enrollment
+```
+
+#### Lists growth and append
+
+**1.** Follow [lists-open-cases](docs/engine-ledger.md#row-lists-open-cases).
+Start by separating the two streams in [Lists.Cases](Proofs/Lists/Cases.lean).
+The three standard `Lists.Gen` cases use the std heap model. The proofs use the four
+`Lists.Open` interface translations. Preserve the existing coverage of each.
+
+| Linux Open translations | Required proof coverage |
+|---|---|
+| 0.17.1, 0.16.0, 0.15.2 | Linked, Bounded, Alloc, Append, Policy, Container and their clients |
+| 0.14.1 | Linked and Bounded. Retain the interface fixture's check for the distinct generated list API. |
+
+Read [Append](Proofs/Lists/Append.lean), [Growth](Proofs/Lists/Growth.lean)
+and [GrowthCases](Proofs/Lists/GrowthCases.lean). The public open translation takes
+one length argument. The 0.15.2 translation takes capacity and requested length and
+runs a loop. The conditional region around `growCapacity.loop4` hides this difference.
+
+- Trace callers of `growStep_run`, `growCapacity_run` and `growCapacity_step` and the
+  actual growth call in each supported Append case. Reuse its existing `Growth.Code`.
+  `Growth.ofCall` selects a formula by type. Only `Code.run` proves that the code computes it.
+- At full capacity derive `n.toNat = c.toNat + 1` from the append path and its
+  non-overflow facts. Apply the shared growth result there. Use the saturating step
+  from capacity on 0.15.2 and from length on 0.16.0 and 0.17.1. Never assume equal
+  capacities across those implementations. Keep any stronger general loop result
+  needed by other callers in the case where that loop exists.
+- Factor `alist`, `ensured` and `appended` over ownership of the header fields
+  (items pointer, length, capacity and the unlocked `pointer_stability` where present).
+  Check each representation against `hdrVal` in [ListHeader](tests/roadmap/interfaces/ListHeader.lean).
+  Keep the generated header type local to the instance. Carry growth and its bound
+  in the shared code structure. Use `fsym` on `append` and `ensureTotalCapacityPrecise`.
+- Keep the public API in `Append.lean`. Instantiate each eligible case in
+  `Proofs/Lists/AppendCases.lean` and the corresponding client case modules
+  before removing the conditional. Keep
+  `append_cap_spec`, `append_bounded` and `append_spec` for arbitrary `CAllocSpec`.
+  The allocator contract gives partial correctness. Do not infer termination.
+- Check empty, spare-capacity, successful remap, allocate/copy/free fallback and
+  out-of-memory paths. On failure preserve the original list, buffer and fee. Check
+  the capacity bound and fee accounting on success. A changed growth base on an input
+  where the formulas differ must fail the exact growth proof even if the bound holds.
+  Build `Proofs.Lists.GrowthCases`, `Proofs.Lists.Append`, the case modules and importers
+  including `Proofs.Lists.Container` and `Proofs.Lists.Policy`.
+- Build the case theorems and clients directly in the
+  [interfaces check](tests/roadmap/interfaces/check.sh) before deleting `lists_tree`.
+  Keep the header check for each Append translation when removing the swaps. Run
+  that fixture and [Lists FBA](tests/roadmap/lists-fba/check.sh) under the guard.
+  Stop here for review before picking up Threadsync.
+
+#### Threadsync wake and mutex
+
+**2.** Follow [threadsync-code-cases](docs/engine-ledger.md#row-threadsync-code-cases).
+Check all four Linux profiles (0.14.1 and 0.15.2 on x86-64 and AArch64) and
+the 0.15.2 Darwin profile against the current golden enumeration.
+Compare [Futex](Proofs/Threadsync/Futex.lean) with
+[FutexCases](Proofs/Threadsync/FutexCases.lean). Keep the public Linux instance and
+move the Darwin-only equations to a source that imports its actual generated module.
+Reuse `LinuxWakeCode` and `DarwinWakeCode` in [ThreadFutex](ZigLean/Sep/Full/ThreadFutex.lean).
+Preserve the Linux count clamp, errno and wake operation, and the Darwin operation
+bits and retry loop. Update the source of the generated case blocks in
+`gen-integrity.py` together with the move. Run
+`python3 scripts/gen-integrity.py write-instances`, then repeat the `instances` check.
+Deleting the Darwin instance must still be detected.
+
+**3–4.** Treat [ThreadMutex](Proofs/Threadsync/ThreadMutex.lean) and
+[Variant](Proofs/Threadsync/Variant.lean) together where imports require it. Follow
+[MutexCases](Proofs/Threadsync/MutexCases.lean) and [Sync's example](Proofs/Sync/CondCases.lean).
+Keep the Linux `ThreadMutexCode` equations for both acquire shapes (OR and weak CAS).
+The Darwin unfair lock has its own representation and resource proof. Derive
+`mutexOf`, `mutexC` and the lock precondition from the matching implementation
+(Linux contended value 3, Darwin 1). Expose the common `MutexImpl` to clients.
+Check lock, unlock, contended wake and client completion witnesses under each
+applicable profile. Build the public and case modules including their clients.
+Run the guarded [Threadsync mutations](tests/roadmap/threadsync-versions/check.sh).
+A wrong wake or dropped signal must fail the corresponding proof.
+
+Before removing selectors, instantiate the Darwin condition and the MutexCounter,
+WaitGroup and both handoff clients, including safety, result and concrete completion.
+Require the same client coverage checks as for Linux. Only then delete the remaining
+Threadsync conditional blocks, `Variant.lean` and the corresponding CI module swaps.
+
+#### Delete the transition
+
+**5–8.** Compare expected and built cases by example, translation stream, version,
+host and theorem. Use `case_api` in [gen-integrity.py](scripts/gen-integrity.py) for
+the version and encoded host. For standard goldens, follow `derived_case` and
+`case_result` in [theorem-inventory.py](scripts/theorem-inventory.py). The public
+module checks its own translation. Check each other translation's `*Cases` theorem
+against its own generated declarations and the public statement.
+
+`derived_case` currently skips theorems with an explicit `gen`, including
+`Proofs/Lists/Open.lean`. Check the Open cases separately against the interface
+matrix above. Removing an Open instance must fail even when the standard `Gen`
+case for that version and host builds. Reject a wrong import or a case theorem
+that still refers to the public copy.
+
+Only once coverage is complete, derive families unconditionally from goldens. Remove
+the marker files, enrollment history check, conditional command and unused imports,
+plus the proof-module swap fallback in the inventory and [check.sh](scripts/check.sh).
+Keep exact retranslation checks, complete import/output checks and differential runs
+on freshly translated code. Update the callers and tests of retired commands in the
+same change. Compile the [strength log](tests/roadmap/strength-log/) through this PR
+using its owning fixtures. Verify the framework register shrinks, no active selector
+remains and removing one golden case still fails. Reorganize directories separately.
+
+### Semantics and certificates
+
+**Soundness first.** Reproduce the two open [encoding audit](docs/architecture-audit/enc-exactness.md)
+rows with current pins in [enc-exactness](tests/roadmap/enc-exactness/) before changing
+the model. Check older Boolean padding and optional error-code padding separately.
+Distinguish bits guaranteed by the compiler from one observed byte. Require a round
+trip for defined values and reject or model unspecified bits explicitly. For S5/S6
+follow [the hand-model retirement plan](docs/std-models.md) through steps D and E.
+Check actual translated `Thread.Futex` and `Io.Threaded` implementations down to OS
+operations. Keep external IO as a contract obligation.
+
+**9–11 · V01/V02.** Follow the [staged decisions](docs/research/V01-V02.md#staged-plan)
+against the live [AIR semantics](docs/air-semantics.md). Stage 1 needs a maintainer
+decision on the proposed SEM-08 premise before relying on it. Test pointer formation
+separately from inspection, including unused out-of-range pointers, comparisons and
+dereferences. Recheck slices and the atomic stack before retiring any rewrite.
+
+For each instruction family, trace the raw operands and types through decoding,
+[Sem](Air2Lean/Sem.lean), normalization and emission. Supply semantics or an explicit
+outside-fragment reason. Prove a generic theorem over decoded functions and check
+the actual before/after pair of each fired rewrite in
+[CanonCertificate](Air2Lean/CanonCertificate.lean). Preserve the distinction between
+equality, refinement and refinement allowing earlier illegal behavior (`≼`). The
+last relation cannot establish absence of illegal behavior in the input. Keep any
+unbound or vacuous step visible in the trust report.
+
+**12–18 · Certificate expansion.** Take one family per change in the
+[next-fragment order](docs/air-semantics.md#next-fragments).
+
+1. Start with [SemView](Air2Lean/SemView.lean) and [Certificate](Air2Lean/Certificate.lean).
+   For `sumDigits → parseDigit` establish that the callee preserves memory as required.
+   For `findOr → find` relate the caller's materialized slice to the callee view.
+   Track read history explicitly. Do not assume an arbitrary oracle is pure.
+2. Cover optional and error-union parameters and memory (null, payload and error),
+   then aggregate construction, field projection and enum branches. Check layouts
+   and invalid tags. Use `setOpt`, `bumpOpt` and `weightedTardiness` as instances.
+3. Extend the simulation to nested loops and escaping locals. Respect placement and
+   the [placement counterexample](tests/roadmap/air-semantics/PlacementCounterexample.lean)
+   before claiming read-only-copy forwarding. For memory callers such as `sumTo`,
+   distinguish soundness from completeness. Account for stack budgets before
+   certifying recursive call groups.
+4. Regenerate certificates with the repository's `aircert` step. Check the expected
+   functions and exclusion reasons, the decoded golden round trip and a mutated
+   operator using [AIR certificate tests](tests/roadmap/air-semantics/). A missing
+   certificate must prevent a claim that requires it. Record coverage gained and
+   any newly trusted step, including steps outside the certified fragment.
+
+### Observable agreement
+
+**19–20 · P04 and the I06 follow-up.** Continue [PR #1253](https://github.com/riventic/air2lean/pull/1253)
+from [ArrRead](ZigLean/Sep/Full/ArrRead.lean), [Agreement](Proofs/Slices/Agreement.lean)
+and [SepCases](Proofs/Slices/SepCases.lean). The initial proofs compare selected
+generated Lean programs. Enumerate applicable translations and missing contracts
+before claiming all-version coverage.
+
+1. Choose one abstract result, such as `copyItems xs d s n` or `xs.reverse`. Prove
+   each generated call's total contract for that result once. Use `runs_arr` for one
+   run and `agree_arr` for two, discharging encoding, frame and sequential-state
+   obligations separately. Quantify over implementations satisfying the contract
+   so adding a version needs one instance rather than a matrix of proof bodies.
+2. Obtain each final memory **before** quantifying over indices. Each read starts
+   from its own final memory. Keep placements, frames and read histories independent.
+   Empty arrays still require both returns. Test zero length, equal regions, overlap
+   in both directions and odd-length reversal. Expecting unchanged contents for
+   reversal must fail on a non-palindrome.
+3. **21–25.** Extend the same argument to result values, records, optional tags,
+   errors and payloads. For mutable containers use the representation predicate in
+   [SeqImpl](Proofs/Lists/Container.lean). Compare logical contents across layouts.
+   For allocators relate success and failure to the allowed outcomes of each policy.
+   Two runs satisfying a nondeterministic contract need not agree. For partial
+   contracts compare returning executions only. Never infer equal addresses, equal
+   allocation success or termination without proof.
+4. **26.** Feed lost instances and changed observations into
+   [upgrade qualification](scripts/qualify-upgrade.py). Distinguish a missing proof
+   from a replayed behavioral difference. Recheck shared obligations on a version
+   bump, keeping the newest patch of each supported minor line.
+
+### Executable evidence
+
+**27–34 · T04, T05, T06 and V03 research.** Extend the
+[WASM correspondence fixture](tests/roadmap/wasm-correspondence/) from integer
+kernels to queue drain, then numerical kernels. State the common observation first.
+Compare return values, defined memory effects and failure outcomes under each
+profile. Classify exact, explicitly tolerated and target-specific results separately.
+Test a width-boundary input and reject a claim citing the wrong target's theorem.
+
+Machine-code validation is a separate research proposal. Start with one defined
+integer kernel on x86-64, then AArch64 and WebAssembly. Specify the input state,
+calling convention, preserved registers, memory, return state and permitted traps.
+Account for linking, relocation, loading and environment assumptions. Bind both
+artifacts and the exact build profile to the evidence. A changed artifact must
+invalidate reuse. Report source-to-AIR, AIR-to-Lean and AIR-to-executable evidence
+separately. Neither a matching hash nor differential execution proves preservation.
+
+### Invariants and specifications
+
+**35–43 · P03/P09.** Follow the [synthesis acceptance criteria](docs/invariant-synthesis.md#c-acceptance).
+Inspect [InvGen](Air2Lean/InvGen.lean) and the targets in [invgen.py](scripts/invgen.py)
+before extending a family. Counted loops, searches and some walks already work.
+
+- Extract guards, updates and callee contracts. Infer ranges and relations, then loop
+  invariants and decreasing measures for remaining loops and recursion. Extend
+  prefix/suffix partitions to traversals, missing ownership and allocator bookkeeping
+  only where the corresponding checked rules exist.
+- Generate reproducible definitions offline. Keep the existing `@[fsym_inv]` selection
+  for plain and credit modes. Never fall back from credits to plain. Do not assume
+  approval of P09-E5. No repository code goes to external AI services.
+- Check initialization, preservation, exit, decrease and resource accounting with
+  `fsym` and the kernel. Run guarded `python3 scripts/invgen.py check --offline`
+  and the affected proofs. Change a loop bound and regenerate. A stale or false
+  candidate must leave an attributed residual goal. Check creation witnesses with
+  the [non-vacuity fixtures](tests/roadmap/invariant-synthesis/).
+
+**44–49 · Proposed developer tools.** Start with P08 source locations and P04 models.
+Bind a Zig declaration and its versioned signature to an existing Lean specification.
+If approved, generate reviewable skeletons for preconditions, postconditions and
+abstract data models. A missing clause stays unresolved. Detect stale signatures,
+ambiguous names and mismatched types. A future editor integration should consume the
+same diagnostics as the command line and clear stale results after edits.
+
+### Ownership and concurrency
+
+**50–57 · M01–M04, P04, L04, L08.** Start with [full-state resources](docs/sep-full-state.md)
+and [allocator fixtures](tests/roadmap/alloc-translated/). Parameterize address widths,
+bit ranges and alignment. Track the owner, extent, fee and outstanding grants of
+each live allocation. Test two allocators with different policies. Reject a release
+through the wrong owner and a write through a read share.
+
+For M02 prove in-place resize, moved remap and allocation/copy/free fallback
+against the real translated implementations. Cover M04 sentinel operations and
+M03 failure policies separately. Establish precisely
+which prefix survives and when the old grant is consumed. Check the original grant
+survives failure where promised. Use [allocation-policy](tests/roadmap/allocation-policy/)
+to vary the failure point. Check frame preservation, callback transfers, cleanup on
+early error returns and the no-leak claim on every specified path. Infer the frame
+from disjoint resources. Never add a premise of disjointness to hide possible aliasing.
+
+**58–65 · C07, C14, C10 before C13, then C08.** Track ownership from spawn to join
+or detach and through future completion and cancellation. Start with
+[detached threads](tests/roadmap/detached-threads/) and the translated reader/writer
+lock contracts. Test premature free, missing wake and two simultaneous writers.
+For a linearizability claim identify the abstract operation and prove a legal history
+respecting real-time order. Deadlock freedom needs a separate progress argument.
+Both are proposed extensions where existing rules lack coverage.
+
+Follow the approved ordering model in [C10](docs/research/C10.md) and check allowed
+and forbidden litmus outcomes. Use [C13](docs/research/C13.md) for conditional progress
+under the stated scheduler assumptions. Do not infer starvation freedom from weak
+fairness, safety or a successful bounded schedule. Minimize a failing schedule by
+replaying each reduction. Keep reductions for exhaustive exploration separate until
+their preservation argument is proved.
+
+For E03, start with the actual clock and Python/WASM calls at the boundary. Give
+each operation a contract for handles, partial success, errors and cleanup. Exercise
+a short read or write followed by failure. Keep the host implementation outside the
+claim unless its contract has been discharged.
+
+### Diagnostics and specification quality
+
+**66–71 · P08.** Follow [residual goals](docs/counterexamples.md) from the generated
+binder through [residual-sites.py](scripts/residual-sites.py) to the AIR ID, source
+span and violated clause. Extend attribution to unit commands such as stores and
+local updates. Test a real statement and a missing span with
+[residual-sites](tests/roadmap/residual-sites/). Preserve explicit missing locations
+until schema-12 re-export supplies them. Never invent an absolute line from a relative one.
+
+Extend [counterexample replay](scripts/counterexample.py) to shrink mutable inputs
+while retaining aliasing, lengths, initial memory and any schedule. Replay the same
+contract on each named model and native profile. Save minimized reproducible failures
+as regression fixtures with a correct twin. A failed replay remains unconfirmed.
+Timeouts, fuel limits and unresolved proof goals remain unsolved. A bounded search
+without a witness does not establish a theorem.
+
+**72–78 · Q01/Q02, I06 and P05 follow-ups.** Require a reachable creation witness
+where needed (`FAdmit` for allocator contracts). Check satisfiable preconditions,
+reachable branches, and exact result-existence and bound claims. For a sorting
+contract, a constant array of the right length can be sorted while losing elements.
+An input with two distinct values must expose the missing permutation property.
+
+- Extend the [program generator](tests/roadmap/fuzz/) to the outstanding float,
+  thread, allocator and generic families. Retain the seed, version and profile.
+- Mutate implementation and specification separately. A wrong operation must fail
+  the intended theorem. Dropping a postcondition can still compile, so require a
+  distinguishing witness or a rejected strength comparison. Restore and rebuild.
+- Track translated, certified, proved, natively exercised, excluded and unresolved
+  cases separately. Compare the same denominator before and after the change.
+  Keep V06 outcome categories intact. An excluded case is never a successful check.
+
+### Resources and targets
+
+**79–83 · P06.** Start from `append_cap_spec` and `append_bounded`. Separate retained
+capacity from peak live storage during reallocation and cumulative allocations.
+Count operations using existing credits. Prove a symbolic bound before deriving
+asymptotics. Account for stack depth across calls. Check zero, boundary and growth
+cases, and show that a too-small bound fails. Compare the same cost unit and policy
+across versions. Model bytes and steps carry no native timing guarantee.
+
+**84–89 · T02–T06, L04, L07–L09, A02, F02/F03 and X01.** Work from the register's
+supported profiles. Start with Zig 0.17, then cover each older supported line via
+shared rules and explicit deltas.
+
+- Derive pointer width, byte order, layout and ABI from the profile. Exercise a
+  width boundary. For T03 test encode/decode round trips and compare asymmetric
+  byte patterns with native output before qualifying an endian profile.
+  Check pointer-form `try`, optional and
+  aggregate bitcasts, packed fields and vector lanes. Preserve D4 rejections.
+  Require the declared CPU features for assembly and check every operand mapping.
+- Qualify each backend and build mode separately. For numerical code state exact
+  bits, an explicit tolerance or the permitted result set. Exercise NaNs, signed
+  zero and rounding boundaries. Respect the profile-specific libm and fast-math
+  decisions. Do not apply a tolerance retrospectively to a mismatch.
+- For C, retain the input, flags, target and `zig translate-c` output. Apply the same
+  Zig pipeline and rejection rules. State the C translation boundary explicitly.
+
+**90–94 · Q06.** Measure a cold build, a warm build, a body-only change and a contract
+change under [build budgets](docs/build-budgets.md). Use the existing
+[cache](docs/build-cache.md). Include toolchain, options, imports, generated inputs
+and relevant premise identities in reuse decisions. Invalidate affected dependents
+on a changed contract. Compare cached results with a clean replay before expanding
+reuse across worktrees. Record time, peak memory and the costly theorem or module.
+
+### Claims and real programs
+
+**95–98 · I06/I07 and V03 follow-ups.** Extend [claims.py](scripts/claims.py) and
+[proof receipts](tests/roadmap/proof-receipts/) from checked theorem types. For a
+relational result identify both computations and the exact observation. Include
+premise IDs and dependencies, outstanding trusted rewrites, profile and toolchain,
+source/AIR/Lean identities and any linked executable. Diff assumptions in review.
+Reject a mismatched theorem, changed bound, missing premise or stale artifact.
+Replay from the declared inputs in a clean checkout. Preserve the TRU-05 limits.
+
+**99–100 · Proposed applications.** Select one real client of an existing generic
+contract. Progress from memory, math and sorting to lists, maps, queues and
+allocators, then synchronization, IO, parsers and complete applications. Verify
+the real translated implementations. For each client show successful construction,
+normal use, failure cleanup and a public contract violation caught by a mutant.
+Report the exact entry point, supported targets and external effects. A proved
+component alone establishes no whole-application guarantee.
+
+### Checks and handoff
+
+For the first Lists change, a targeted build from the repository root looks like
+this. Extend the targets to the actual importers. Follow [build budgets](docs/build-budgets.md)
+for admission and the [workflow](CLAUDE.md#workflow) for fixture and full-build rules.
+
+```sh
+run_dir=$(mktemp -d) || exit 1
+python3 scripts/build-guard.py --cwd "$PWD" --profile runtime --phase proof \
+  --cache warm --timeout 900 --rss-mib 8192 --input lean-toolchain \
+  --input Proofs/Lists/Append.lean --tool lean \
+  --report "$run_dir/build.json" --log "$run_dir/build.log" \
+  -- lake build Proofs.Lists.GrowthCases Proofs.Lists.Append \
+     Proofs.Lists.Container Proofs.Lists.Policy
+```
+
+- Guard every Lean invocation, including fixture scripts. Use `scripts/full-build.sh`
+  before checks that elaborate via `lake env lean`. Regenerate through the repository
+  workflow. Keep [whole-tree outputs](docs/ci.md#whole-tree-generated-files) out of PRs.
+- Run the relevant unit tests and fixtures, review and simplify the full diff, then
+  follow the current merge gate in [CLAUDE.md](CLAUDE.md#workflow), including
+  `scripts/preflight.sh --no-translator`. Record failures even if later steps pass.
+  For register changes edit the source ID, run `python3 scripts/register.py generate`
+  and `python3 scripts/register.py check`. Only full acceptance changes status.
+- In the branch handoff record base and tested head, property and scope, instances
+  gained or lost, unchanged assumptions or approved deltas, positive and negative
+  results, exact commands and logs, blockers and the next check. Clearly separate
+  local results, ready heads and changes confirmed on main.
 
 ## Requirement register
 
