@@ -8661,6 +8661,13 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       s.restore
     let [g'] ← evalTacticAt (← `(tactic| refine Zig.Full.Auto.C.pick _ fun _ => ?_)) g | throwError "fsym: pick"
     return ← walk g' user extra (fuel - 1)
+  -- a literal pointer that the state does not name: from the region that holds it, before any
+  -- rule (a rule about a store at its own pointer, `regionStoreEnc0`, would otherwise carve a
+  -- region at the literal out of the state's, which the post cannot join back)
+  if let some (x', e) ← rebaseLitPtr? P x then
+    trace[fsym] "rebased a literal pointer:{indentExpr x'}"
+    return ← walk (← rewriteCmd g L α P Q c x { expr := x', proof? := some e }) user extra
+      (fuel - 1)
   let h2 ← IO.getNumHeartbeats
   -- the first rule whose side goals are all proved; else the first that applies
   let active := (← (← caches).recBoundary.get).isSome
@@ -8740,7 +8747,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- a loop that no rule applies to (with all facts: `moreFacts` retried the rules; a refuted rule
   -- does not count): its registered invariant (`@[fsym_inv]`), after the views that a rule's
   -- precondition wanted; the body's step and the rest walked as branches. An invariant with no
-  -- plan at the entry: after the views and the rebase of what its plan wanted, reported.
+  -- plan at the entry: after the views of what its plan wanted, reported.
   -- (a proof over a variable logic has no loop rule: the loop stays a residual)
   -- The registrations are those of the walk's mode at the loop (`loopModeOf`: the credit mode
   -- when the state holds credits and no plain mode). A credit-mode walk never takes a plain-mode
@@ -8790,9 +8797,6 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       let wantedInv ← (← caches).wanted.get
       if wantedInv.size != wanted.size then
         if let some r ← viewed wantedInv then return r
-      if let some (x', e) ← rebaseLitPtr? P x then
-        return ← walk (← rewriteCmd g L α P Q c x { expr := x', proof? := some e }) user extra
-          (fuel - 1)
       return ← stop "invariant_not_established" "loop_entry" (some x) (← (← caches).plans.get)
         (some m!"fsym: {why}{indentExpr x}\nwith the precondition{indentExpr P}")
   -- a precondition with an assertion-level `if` that the facts do not decide (the refined
@@ -8836,11 +8840,6 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let some (_, _, k, left) := partial? | return [g]
     return left ++ (← walk k user extra (fuel - 1))
   trace[fsym.prof] "norule {((← IO.getNumHeartbeats)-h2)/1000}"
-  -- a literal pointer that the state does not name: from the region that holds it
-  if let some (x', e) ← rebaseLitPtr? P x then
-    trace[fsym] "rebased a literal pointer:{indentExpr x'}"
-    return ← walk (← rewriteCmd g L α P Q c x { expr := x', proof? := some e }) user extra
-      (fuel - 1)
   -- views of the atoms that provide what a rule's precondition wanted
   if let some r ← viewed wanted then return r
   -- an indirect call that no rule covers: the arm that the function pointer selects

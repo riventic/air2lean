@@ -1054,7 +1054,7 @@ body `B`, named by their part.
   precondition assigns. A fact of the precondition that only the whole plan determines (an
   existential's witness fixed by a later atom) is proved by arithmetic once it is determined.
 * An invariant that does not hold at the entry (no plan, or a plan that leaves an unknown), after
-  the views and the rebase of a literal pointer for the atoms its plan wanted, stops the walk at
+  the views of the atoms its plan wanted, stops the walk at
   the loop (report reason `invariant_not_established`, condition `loop_entry`). A registration
   that does not fit the loop (no `B.meas` in a total logic, a parameter of `B.meas` or `B.post`
   that `B.inv` does not have or has with another type) is an error. The step's side goals that the walk does
