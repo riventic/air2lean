@@ -92,6 +92,9 @@ fi
 if [ "${GITHUB_ACTIONS:-}" != true ]; then
   check 'case family enrollment history' python3 -B scripts/gen-integrity.py enrollment
 fi
+# Per-case theorem coverage of the Gen and Open streams with a pending list that only shrinks;
+# deleted with the transition markers (ledger #case-family-enrollment).
+check 'case theorem coverage and pending ratchet' python3 -B scripts/case-transition.py check
 check 'generated loop invariant records' python3 -B scripts/gen-integrity.py invgen
 check 'generated case instances' python3 -B scripts/gen-integrity.py instances
 check 'release compatibility metadata' python3 scripts/compat.py check
