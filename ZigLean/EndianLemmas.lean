@@ -152,6 +152,19 @@ theorem boolEncLoose_byte_unspecified (b : Bool) :
     (inferInstance : Enc (BitVec 8)).decode (boolEncLoose.encode b) = throw .unspecified := by
   cases b <;> rfl
 
+/-- A load up to 0.16.0 reads a `bool` only from the byte a `bool` store wrote (`.mask 1`,
+`store i1`) and from the byte `.int 0`/`.int 1` (premise TRU-07): a byte with a bit above bit 0
+set or not defined (`.part 1` of a bit-pointer store over `undefined`) gives no `bool`. -/
+theorem boolEncLoose_decode_eq_pure {bs : Array Byte} {b : Bool}
+    (h : boolEncLoose.decode bs = pure b) :
+    bs[0]? = some (.int (if b then 1 else 0)) ∨ bs[0]? = some (.mask 1 (if b then 1 else 0)) := by
+  have h' := congrArg ExceptT.run h
+  simp only [boolEncLoose] at h'
+  generalize bs[0]? = o at h' ⊢
+  rcases o with _ | ⟨_ | x | _ | _ | _ | _ | ⟨d, x⟩⟩ <;>
+    simp only [ExceptT.run_pure, ExceptT.run_throw] at h' <;>
+    (repeat' split at h') <;> simp_all
+
 /-- A padding bit that is not the extension of the value is `.unspecified` (`trunc nuw`/`trunc nsw`
 poison): the bytes of the `u16` `0x0200` are no `i10` (native 0.17.1 ReleaseSafe reads 512, no
 `i10` at all), and those of the `u32` `0x01000005` no `u24`. -/

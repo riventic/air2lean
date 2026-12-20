@@ -1,7 +1,7 @@
 # Encode/decode exactness of the memory model
 
-Status: audit complete; BUG-1 and BUG-2 fixed (branch `codex/enc-exactness-2`); two rows OPEN
-(below). Handoff `~/.cache/air2lean/handoffs/codex__enc-exactness-2.md`.
+Status: audit complete; BUG-1 and BUG-2 fixed (branch `codex/enc-exactness-2`); row `bool` up
+to 0.16 closed (§`bool` up to 0.16, premise TRU-07); the `?E` padding row OPEN (below). Handoff `~/.cache/air2lean/handoffs/codex__enc-exactness-2.md`.
 
 Rule: every value <-> bytes pair is either exact (`decode (encode v) = v`, and `encode` writes only
 bits the compiler determines) or explicitly unspecified (`.unspecified`, or `.illegal` as a
@@ -20,7 +20,7 @@ Debug; 0.14.1, 0.15.2, 0.16.0, 0.17.0).
 | `uN`/`iN`, `N = 8 * intSize N` | `Enc (BitVec n)` | exact |
 | `uN`/`iN` with padding bits, ≤0.16 LLVM | `Enc (BitVec n)`/`intEncOf` | exact: `loadTruncate` loads the ABI integer and truncates (padding ignored); `store iN` leaves the padding unspecified (model: undefined; observed: a `u24` store leaves byte 3 untouched) |
 | same, 0.17.0 LLVM, and the self-hosted x86_64 backend (Debug x86_64 from 0.15.2) | was `Enc (BitVec n)` | **BUG-1, fixed** (§BUG-1) |
-| `bool` | `Enc Bool` | 0.17.0: exact (`store` zext `i8`). ≤0.16: `store i1`, bits 1–7 unspecified by LangRef, observed 0 on both targets: OPEN (candidate: `.part 1` encoding) |
+| `bool` | `Enc Bool`, `boolEncLoose` | 0.17.0: exact (`store` zext `i8`, `load i8` + `trunc nuw`). ≤0.16 LLVM: closed (§`bool` up to 0.16): `store i1` writes `Byte.mask 1` (bits 1–7 unspecified), `load i1` reads it, `0x00`/`0x01` by premise TRU-07, nothing else |
 | out-of-range `bool`/exhaustive enum byte | `Enc Bool`, enum instances | `.illegal` (Zig: illegal behaviour) |
 | floats (non-NaN) | `Enc (Float fmt)` | exact; NaN bits undefined (`Float.detMask`, `nan-bits.md`); `f80` bytes 10–15 padding undefined |
 | `*T` | `Enc Ptr` | exact (symbolic `ptrFrag`); integer reads expose the address at load (MM-11) |

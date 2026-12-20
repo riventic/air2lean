@@ -863,6 +863,12 @@ def intEnc (f : Func) (s : Bool) (w : Nat) : Option (Zig.Enc (BitVec w)) :=
     | .loose => some Zig.instEncBitVec
     | .unknown => none
 
+/-- The memory dictionary of `bool` at the function's dialect: the one the generated code uses
+(`Emit.lean`'s `emitStorageEnc`). ZigLean's instance where the dialect stores the zero extension
+(`Dialect.intPadding` `.extended`), else `store i1`'s (`Zig.boolEncLoose`: bit 0 defined). -/
+def boolEnc (f : Func) : Zig.Enc Bool :=
+  if f.dialect.intPadding == .extended then inferInstance else Zig.boolEncLoose
+
 /-- The memory dictionary of the float type `fN` of the function's export: ZigLean's
 (`Enc (Zig.Float fmt)`: the bits as an integer of the width, a NaN's bits undefined) when the
 export lays the type out as that integer, the encoding the generated code then uses
@@ -948,7 +954,7 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
           | .int _ w' x => if h : w' = w then some (x.cast h) else none
           | _ => none
     | some (.float w) => (floatFmt? w).bind (floatEnc f t)
-    | some .bool => some (encVia (inferInstance : Zig.Enc Bool) .bool fun | .bool b => some b | _ => none)
+    | some .bool => some (encVia (boolEnc f) .bool fun | .bool b => some b | _ => none)
     | some .void => some (encVia (inferInstance : Zig.Enc Unit) (fun _ => .void) fun | .void => some () | _ => none)
     | some (.ptr ..) =>
       if f.plainPtr t then

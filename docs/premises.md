@@ -128,7 +128,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 | Hand-written std models (transitional) | [STD-01](#std-01) [STD-02](#std-02) [STD-03](#std-03) [STD-05](#std-05) [STD-06](#std-06) [STD-08](#std-08) [STD-09](#std-09) [STD-10](#std-10) |
 | OS page mapping | [OSM-01](#osm-01) |
 | OS thread primitives | [OSF-01](#osf-01) [OSF-02](#osf-02) [OST-01](#ost-01) [OST-02](#ost-02) [OST-03](#ost-03) [OSY-01](#osy-01) [OSK-01](#osk-01) [OSK-02](#osk-02) [OSG-01](#osg-01) [OSL-01](#osl-01) [OSM-02](#osm-02) |
-| Compiler and tool trust | [TRU-01](#tru-01) [TRU-02](#tru-02) [TRU-03](#tru-03) [TRU-04](#tru-04) [TRU-05](#tru-05) [TRU-06](#tru-06) |
+| Compiler and tool trust | [TRU-01](#tru-01) [TRU-02](#tru-02) [TRU-03](#tru-03) [TRU-04](#tru-04) [TRU-05](#tru-05) [TRU-06](#tru-06) [TRU-07](#tru-07) |
 
 ## Target and build profiles
 
@@ -1810,6 +1810,38 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   from any theorem.
 - Sources: [safe-output.md](safe-output.md), `scripts/safe-output.py`,
   `tests/roadmap/safe-output/test_safe_output.py`.
+
+<a id="tru-07"></a>
+### TRU-07 — LLVM up to Zig 0.16 reads the byte `0x00` or `0x01` as a `bool`
+
+- Kind: trusted.
+- Statement: Zig 0.14.1, 0.15.2 and 0.16.0 with the LLVM backend lower a non-atomic load of a
+  `bool` to `load i1` (`loadTruncate`: `bool` is not `isAbiInt`), also as the `i1` field of a
+  loaded aggregate. LLVM's LangRef defines that load only on a byte that a `store i1` wrote. The
+  premise: on every target of the LLVM backend and in every build mode, a `load i1` of a byte
+  that holds `0x00` or `0x01` yields that byte's bit 0 (`false`, `true`), whatever wrote the
+  byte (a `u8` store, an atomic `u8` store, `@memset`, a copy, an integer bit-cast). Nothing is
+  assumed of any other byte: the model reads a byte with a set bit above bit 0 as `.illegal`
+  and one whose bits above bit 0 are not all defined as `.unspecified`
+  (`Zig.boolEncLoose_decode_eq_pure`). The byte that a `bool` store wrote (`Byte.mask 1`, the
+  `store i1`) needs no premise. Atomic loads (`load atomic i8`, then `trunc`:
+  `getAtomicAbiType`) and Zig 0.17.1's loads (`load i8`, then `trunc nuw`) are defined on every
+  byte and need none either. Basis: LLVM widens an `i1` load to a byte load and asserts the bits
+  above bit 0 zero (SelectionDAG `LegalizeLoadOps`, "the extra bits are guaranteed to be zero,
+  since we stored them that way", `AssertZext`; GlobalISel's `lowerLoad` likewise), so a byte
+  whose bits above bit 0 are zero reads bit 0; and the native rows `boolOfU8`, `boolOfAtomicU8`
+  and `boolOfMemset` of `tests/roadmap/enc-exactness` on x86_64-linux, aarch64-linux and
+  aarch64-macos, ReleaseSafe and Debug, at each version. A byte with bits set above bit 0 is
+  read as no `bool` at all (row `boolOfBitStore`: 0.14.1 and 0.16.0 ReleaseSafe read the byte
+  `0xaa` as the `bool`), which is why the premise covers only `0x00` and `0x01`. A translation
+  whose backend the translator does not know (a legacy profile, C, wasm) binds the same encoding
+  and lists the premise.
+- Approved: Konstantin Rolf 2026-12-20 (maintainer decision via coordinator; enc-exactness row 1
+  load side).
+- Derived from: token `boolEncLoose` (the `bool` dictionary of those translations; a theorem
+  that only stores a `bool` lists it too).
+- Sources: [architecture-audit/enc-exactness.md](architecture-audit/enc-exactness.md) row
+  `bool`, `ZigLean/Endian.lean`, `tests/roadmap/enc-exactness`.
 
 ## Reports
 
