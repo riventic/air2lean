@@ -678,7 +678,7 @@ include hmc in
 theorem main_spec (wk : Ptr → Tgt) (hwk : ∀ p, wkOf (wk p) = some p) {σ : Placement} {m₀ : Mem}
     (hm₀ : m₀ = Mem.ofGlobals σ []) (io : Io) (d : Nat) :
     (proto wkOf).WP 0 (cacheMain wk mi.lock mi.unlock io) QM G0 { m₀ with current := 0 } d := by
-  have := FOwned.start0_facts hm₀
+  obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
   clear hm₀
   unfold cacheMain
   -- the cache (block 0, a stack block) and its stores in the plain mode; the protocol's start at
@@ -693,7 +693,7 @@ theorem main_spec (wk : Ptr → Tgt) (hwk : ∀ p, wkOf (wk p) = some p) {σ : P
     (fits wkOf).wp_hold (G' := upd _ 0 (gH ?rp .run _)) (g' := gH ?rp .run), U_hold,
     mi.unlock_wp (fits wkOf) rfl rfl hmc.symm, wp_join (wkOf := wkOf), main_join (wkOf := wkOf),
     StructLo.BlkOk.freeable, joinedAll_of_threads, set_out, set_hold, ph_hold, part_gOut, gRun,
-    gJoin, aVal, hwk]
+    gJoin, aVal, hwk, hb]
 
 end Proofs
 
