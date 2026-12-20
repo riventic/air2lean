@@ -1,10 +1,4 @@
-import ZigLean
-import ZigLean.Sep.Full.Ghost
 import ZigLean.Sep.Full.ListSeg
-import ZigLean.Sep.Full.Loop
-import ZigLean.Sep.Full.ThreadLoop
-import ZigLean.Sep.Full.AutoThread
-import ZigLean.Sep.Full.Auto
 import ZigLean.Sep.Full.Cost
 
 /-!

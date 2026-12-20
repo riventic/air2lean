@@ -1,5 +1,9 @@
 import Proofs.Lists.Nodes
 import Proofs.Lists.OpenInv
+import ZigLean.Sep.Full.Loop
+import ZigLean.Sep.Full.ThreadLoop
+import ZigLean.Sep.Full.AutoThread
+import ZigLean.Sep.Full.Auto
 
 /-!
 # The linked list of `examples/lists/lists.zig` in the full-state logic

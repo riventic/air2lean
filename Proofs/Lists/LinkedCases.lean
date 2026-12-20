@@ -3,6 +3,10 @@ import Proofs.Lists.OpenInv.V0_14_1.H_6c696e7578
 import Proofs.Lists.OpenInv.V0_15_2.H_6c696e7578
 import Proofs.Lists.OpenInv.V0_16_0.H_6c696e7578
 import Proofs.Lists.OpenInv.V0_17_1.H_6c696e7578
+import ZigLean.Sep.Full.Loop
+import ZigLean.Sep.Full.ThreadLoop
+import ZigLean.Sep.Full.AutoThread
+import ZigLean.Sep.Full.Auto
 
 /-!
 # The linked list for each Open interface case with its own translation
