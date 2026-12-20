@@ -2812,8 +2812,9 @@ jobs:
           python3 tests/roadmap/outcome-accounting/test_native.py "$RUNNER_TEMP/outcome-native"
           python3 tests/roadmap/outcome-accounting/test_parent_oom.py "$(command -v zig)"
 
-      # The proofs must hold for this version's translation too (0.14.1 has its own `layout`,
-      # `variants` and `floatops` translations): built where check.sh built it.
+      # The proofs must hold for this version's translation too (0.14.1 has its own `layout`
+      # and `floatops` translations; a case family's are its case modules): built where check.sh
+      # built it.
       - name: Build proofs
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'golden' && !matrix.mutate }}
         run: |

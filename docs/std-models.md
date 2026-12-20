@@ -95,8 +95,20 @@ the macOS and aarch64-linux ones differ in `f80ToF64`. Its theorems are about `t
 `bits32`, and `Proofs/Floatconv/Conv.lean` states and proves them once over the code of the two
 functions (`Conv.ToByte`, `Conv.Bits32`), naming no translation. `Proofs/Floatconv/Proofs.lean`
 proves the two code facts for the public translation and `Proofs/Floatconv/ConvCases.lean` for
-each of the six cases with their own translation. Variants and Floatops are not enrolled
-(engine-ledger rows `variants-shape-case` and `floatops-linux-export`).
+each of the six cases with their own translation.
+
+Variants is enrolled with its four Linux cases (0.17.1, 0.16.0, 0.15.2 and 0.14.1; complete
+x86_64-linux exports in `tests/golden/<version>/variants/air-linux`). The 0.14.1 case has its
+own `scale` (`tests/golden/0.14.1/variants/Gen.lean`: the payload fields of `rect` are written
+before the retag). The theorems of `Proofs/Variants/Proofs.lean` name no definition over the
+module's generated types: `scale` is one `FTotalTriple` per field of `Shape`, over the payload
+as `BitVec`s, walked by `fsym`, and the rest evaluate a function on each value. So
+`Proofs/Variants/ProofsCases.lean` states them again with the same text over the 0.14.1 case
+module, and `fsym` walks that case's own `scale`. The theorems over specifications defined on
+the public module's types (`nextSpec`, `areaNat`, the loops `advance` and `totalArea`) are in
+`Proofs/Variants/Specs.lean`; the theorem inventory checks their listed statements against the
+0.14.1 translation by a swap build (ledger row `case-family-enrollment`). Floatops is not
+enrolled (engine-ledger row `floatops-linux-export`).
 
 Lists is enrolled with its three Linux cases (0.17.1, 0.16.0 and 0.15.2; complete x86_64-linux
 exports in `tests/golden/<version>/lists/air`). The 0.15.2 and 0.17.1 case modules differ from

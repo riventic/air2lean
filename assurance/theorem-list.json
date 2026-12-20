@@ -252,6 +252,125 @@
       "domain": "every pair of `@Vector(4, u32)` values: the exact sum iff every lane fits"
     },
     {
+      "name": "Variants.lightOf_toBits",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Light` value: `lightOf` of its tag byte returns it"
+    },
+    {
+      "name": "Variants.prioValue_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Prio` value: `prioValue` returns its tag bits (signed `i8` tags -1, 0, 5)"
+    },
+    {
+      "name": "Variants.isUrgent_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Prio` value: `isUrgent` is `p == .high`"
+    },
+    {
+      "name": "Variants.area_undef",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every circle payload that a retag left undefined (MM-13): `area` throws `.unspecified`"
+    },
+    {
+      "name": "Variants.radius_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Shape`: a defined circle's payload, `.unspecified` for an undefined circle payload, `.panic` (`inactiveUnionField`) for every other field"
+    },
+    {
+      "name": "Variants.isRound_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Shape`, defined or not: `isRound` is whether its tag is `circle`"
+    },
+    {
+      "name": "Variants.scale_circle",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` (total correctness, one thread) for every frame `P` and every `r k : u32` with `r * k < 2^32` (no overflow): `scale` of a circle returns the circle `r * k`"
+    },
+    {
+      "name": "Variants.scale_rect",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every `w h k : u32` with `w * k` and `h * k` below 2^32: `scale` of a rectangle returns the defined rectangle `(w * k, h * k)` (the retagged payload is undefined until both fields are written, MM-13)"
+    },
+    {
+      "name": "Variants.scale_square",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every `a k : u32` with `a * k < 2^32`: `scale` of a square returns the square `a * k`"
+    },
+    {
+      "name": "Variants.scale_empty",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every `k : u32`: `scale` of `empty` returns `empty`"
+    },
+    {
+      "name": "Variants.next_spec",
+      "module": "Proofs.Variants.Specs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Light`: `next` is the cycle red, green, yellow"
+    },
+    {
+      "name": "Variants.lightOf_invalid",
+      "module": "Proofs.Variants.Specs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every byte at least 3: `lightOf` panics (`invalidEnumValue`)"
+    },
+    {
+      "name": "Variants.codeOf_spec",
+      "module": "Proofs.Variants.Specs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every byte: `codeOf` of the non-exhaustive enum keeps it and never panics"
+    },
+    {
+      "name": "Variants.severity_spec",
+      "module": "Proofs.Variants.Specs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Code` value: 0 for `ok`, 1 for `warn`, 2 for every unnamed value"
+    },
+    {
+      "name": "Variants.area_spec",
+      "module": "Proofs.Variants.Specs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every defined `Shape` whose area fits in `u64`: `area` returns `areaNat` (circle `3 * r * r`)"
+    },
+    {
+      "name": "Variants.advance_spec",
+      "module": "Proofs.Variants.Specs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Light` and every `n : u32`: the loop `advance` returns `n` steps of the cycle and never panics"
+    },
+    {
+      "name": "Variants.totalArea_spec",
+      "module": "Proofs.Variants.Specs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every slice of defined shapes whose summed area fits in `u64`: the loop `totalArea` returns the summed area and never panics"
+    },
+    {
       "name": "Threads.Counter.parallelCounter_spec",
       "module": "Proofs.Threads.Counter",
       "example": "threads",
