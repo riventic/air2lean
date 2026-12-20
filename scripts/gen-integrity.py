@@ -1382,7 +1382,11 @@ def instance_jobs():
         cases = {case_api(family, version, host, contracts)[1]: case_api(family, version, host, "Open")[1]
                  for _, version, host, _ in open_profiles(enrolled & {family})}
         name = family[0].upper() + family[1:]
-        for module, suffix in modules.items() if cases else ():
+        if not cases:
+            if any((ROOT / "Proofs" / name / f"{module}Cases.lean").exists() for module in modules):
+                raise ValueError(f"no enrolled {name} Open cases for its case instance modules")
+            continue
+        for module, suffix in modules.items():
             jobs.append(InstanceJob(ROOT / "Proofs" / name, module, {}, True, name, contracts, "Open",
                                     {ns + suffix: gen for ns, gen in cases.items()}))
     return jobs

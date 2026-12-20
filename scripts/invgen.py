@@ -118,22 +118,22 @@ OPEN_CASES = {'Proofs/Lists/OpenInv.lean': 'Proofs/Lists/OpenInv'}
 
 
 def open_cases():
-    """`(public target, case target)` for each target of `OPEN_CASES` and each Open case."""
+    """The case target of each target of `OPEN_CASES` for each Open case."""
     versions = [v['version'] for v in json.loads((ROOT / 'compatibility.json').read_text())['zig']['versions']]
     host = 'H_' + 'linux'.encode('ascii').hex()
-    cases = []
+    targets = []
     for path, directory in OPEN_CASES.items():
-        _, root, module, namespace = next(t for t in FIRST if t[0] == path)
+        root, module = next(t[1:3] for t in FIRST if t[0] == path)
         family, stream = module.split('.')[1:3]
         for version in versions:
             case = f"V{version.replace('.', '_')}.{host}"
-            cases.append((path, (f"{directory}/{case.replace('.', '/')}.lean", root,
-                                 f'Proofs.{family}.{stream}.{case}.Gen', f'{family}.{stream}.{case}')))
-    return cases
+            targets.append((f"{directory}/{case.replace('.', '/')}.lean", root,
+                            f'Proofs.{family}.{stream}.{case}.Gen', f'{family}.{stream}.{case}'))
+    return targets
 
 
 # Every generated file: (Inv.lean, fixture root, translated module, its namespace)
-TARGETS = FIRST + [target for _, _, target in variants()] + [target for _, target in open_cases()]
+TARGETS = FIRST + [target for _, _, target in variants()] + open_cases()
 CONTRACTS = {**FIRST_CONTRACTS, **{target[0]: FIRST_CONTRACTS[path] for _, path, target in variants()
                                    if path in FIRST_CONTRACTS}}
 
