@@ -1408,6 +1408,53 @@ def case_instances(write=False):
     return []
 
 
+# Proofs/Lists: each module's public instance block is copied verbatim into every golden Linux
+# Open case with the list API. Zig 0.14.1's std names the list `ArrayListAlignedUnmanaged`
+# (tests/roadmap/interfaces/check.sh pins it), so it has no case of these modules. A case
+# namespace ends in the public namespace past the family (`Lists.Append`), as the theorem
+# inventory names case theorems.
+LIST_INSTANCE_MODULES = ("Append", "Policy")
+LIST_INSTANCE_EXCLUDED = {"0.14.1"}
+
+
+def list_case_instances(write=False):
+    """Copy the public Lists instances into their Open cases; every case must be present."""
+    expected = {case_api(family, version, host, "CaseContracts")[1] + ".Append": case_api(family, version, host, "Open")[1]
+                for family, version, host, _ in open_profiles(enrolled_families() & {"lists"})
+                if version not in LIST_INSTANCE_EXCLUDED}
+    if not expected:
+        raise ValueError("no enrolled Lists Open cases")
+    changes = {}
+    for module in LIST_INSTANCE_MODULES:
+        src, dst = ROOT / f"Proofs/Lists/{module}.lean", ROOT / f"Proofs/Lists/{module}Cases.lean"
+        public, current = src.read_text(), dst.read_text()
+        lo, hi, role, key = instance_block(public, src)
+        if role or key:
+            raise ValueError(f"{src}: expected one plain public instance block")
+        parts = re.split(r"(?=^namespace Lists\.CaseContracts\.)", current, flags=re.M)
+        if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
+            raise ValueError(f"{dst}: expected a case namespace before each instance block")
+        missing = dict(expected)
+        for i, case in enumerate(parts[1:], 1):
+            clo, chi, crole, ckey = instance_block(case, dst)
+            namespace = case.splitlines()[0].removeprefix("namespace ")
+            translation = missing.pop(namespace, None)
+            if translation is None or crole or ckey:
+                raise ValueError(f"{dst}: duplicate or unsupported case {namespace}")
+            if re.findall(r"^open (Lists\.Open\..*)$", case[:clo], re.M) != [translation]:
+                raise ValueError(f"{dst}: {namespace} must open {translation}")
+            parts[i] = case[:clo] + public[lo:hi] + case[chi:]
+        if missing:
+            raise ValueError(f"{dst}: missing cases {sorted(missing)}")
+        if current != "".join(parts):
+            changes[dst] = "".join(parts)
+    if not write:
+        return [f"{dst}: stale case instances; run scripts/gen-integrity.py write-instances" for dst in changes]
+    for dst, text in changes.items():
+        dst.write_text(text)
+    return []
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("check", "write", "attest", "certify", "list", "invgen",
@@ -1434,7 +1481,8 @@ def main(argv=None):
         parser.error("case-family coverage cannot select individual cases")
     try:
         if args.command in ("instances", "write-instances"):
-            errors = case_instances(write=args.command == "write-instances")
+            write = args.command == "write-instances"
+            errors = case_instances(write=write) + list_case_instances(write=write)
         elif args.command == "invgen":
             errors = invgen_errors()
         elif args.command == "enrollment":
