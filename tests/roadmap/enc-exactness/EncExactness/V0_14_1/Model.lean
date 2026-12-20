@@ -1,3 +1,4 @@
+import EncExactness.V0_14_1.Expected
 import EncExactness.V0_14_1.Gen
 import EncExactness.V0_14_1.Opaque
 
@@ -25,8 +26,9 @@ def result {α : Type} (f : MemM α) : Option (Except Error α) :=
 encoding (`intEncOf` up to 0.16.0, `intEncExt` from 0.17.0). -/
 theorem i24RoundTrip_exact : result (i24RoundTrip (-2)) = some (.ok (-2)) := by decide +kernel
 
-/-- A stored `bool` reads back as the byte 1 at every version. -/
-theorem boolByte_true : result (boolByte true) = some (.ok 1) := by decide +kernel
+/-- The byte of a stored `bool` read as a `u8` is the version's own value (`Expected.boolByte`):
+1 from 0.17, no value up to 0.16 (`store i1`: bits 1 to 7 unspecified). -/
+theorem boolByte_stored : result (boolByte true) = Expected.boolByte := by decide +kernel
 
 /-- An allocator's `vtable` word read as a `u64` is no value at every version: the model has no
 address there (`Byte.handle`, `docs/architecture-audit/model-handle-bytes.md`). Before the fix it

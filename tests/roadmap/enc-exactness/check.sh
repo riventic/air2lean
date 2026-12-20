@@ -98,6 +98,7 @@ for v in "${versions[@]}"; do
   modules+=("EncExactness.$t.Model")
   mains+=("EncExactness.$t.Model:EncExactness.$t.Model.main")
   theorems+=(--declaration "EncExactness.$t.Model.i24RoundTrip_exact"
+             --declaration "EncExactness.$t.Model.boolByte_stored"
              --declaration "EncExactness.$t.Model.allocatorWord_unspecified")
 done
 # The library: the translations, the models and the version-independent regression rows
