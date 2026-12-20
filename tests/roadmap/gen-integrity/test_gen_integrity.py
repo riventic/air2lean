@@ -755,6 +755,47 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.case_instances(write=True)
                 self.assertEqual(dst.read_text(), bad)
 
+    def test_open_instances_require_every_open_case(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {}), mock.patch.object(gi, "VERBATIM_INSTANCES", {}), \
+                mock.patch.object(gi, "OPEN_INSTANCES", {"lists": ("OpenContracts", {"Linked": ".Linked"})}):
+            example = Path(tmp) / "examples/lists"
+            example.mkdir(parents=True)
+            (example / "lists.zig").touch()
+            (example / "all-cases").touch()
+            (Path(tmp) / "compatibility.json").write_text(json.dumps(
+                {"zig": {"versions": [{"version": "0.14.1"}, {"version": "0.15.2"}]}}))
+            root = Path(tmp) / "Proofs/Lists"
+            root.mkdir(parents=True)
+            (root / "Open.lean").touch()
+            block = "-- BEGIN case instances\ntheorem walk : True := trivial\n-- END case instances\n"
+            (root / "Linked.lean").write_text(f"namespace Lists.Linked\n{block}end Lists.Linked\n")
+            dst = root / "LinkedCases.lean"
+
+            def case(version, body="stale\n"):
+                ns = gi.case_api("lists", version, "linux", "OpenContracts")[1] + ".Linked"
+                gen = gi.case_api("lists", version, "linux", "Open")[1]
+                return (f"namespace {ns}\nopen {gen}\n-- BEGIN case instances\n{body}"
+                        f"-- END case instances\nend {ns}\n")
+
+            first, second = case("0.14.1"), case("0.15.2")
+            dst.write_text(first + second)
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(dst.read_text(), (first + second).replace("stale\n", block.split("\n", 1)[1]
+                                                                        .removesuffix("-- END case instances\n")))
+            self.assertEqual(gi.case_instances(), [])
+            good = dst.read_text()
+            # Removing one Open case, repeating one or opening another case's translation fails.
+            for bad, reason in ((good.split("end Lists.OpenContracts.V0_14_1.H_6c696e7578.Linked\n")[1],
+                                 "missing cases"),
+                                (good + good, "duplicate"),
+                                (good.replace("open Lists.Open.V0_15_2", "open Lists.Open.V0_14_1"), "must open")):
+                dst.write_text(bad)
+                with self.assertRaisesRegex(ValueError, reason):
+                    gi.case_instances(write=True)
+                self.assertEqual(dst.read_text(), bad)
+
     def test_mutex_clients_require_every_namespace(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Mutex": {}}), \
