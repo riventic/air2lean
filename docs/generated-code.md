@@ -845,10 +845,10 @@ Preflight runs `python3 scripts/gen-integrity.py instances` to check freshness. 
 
 Edit the marked declarations in the public module. This includes the result, safety
 and completion theorems for the counter, wait group and handoffs. The generator
-renames complete identifiers using the family's `INSTANCE_NAMES` and checks each profile's
-imports. A case module can copy the blocks of several public modules (`PUBLIC_SOURCES`:
-Sync's `MutexCases` takes the mutex contract from `IoMutex` and `mutexCounter` from `Mutex`);
-their blocks then carry distinct `source NAME` keys. A module in `VERBATIM_INSTANCES` (Atomics'
+renames complete identifiers using `INSTANCE_NAMES` (Threadsync) or `RENAMED_INSTANCES` (other
+families) and checks each profile's imports. A `RENAMED_INSTANCES` module can copy the blocks of
+several public modules (Sync's `MutexCases` takes the mutex contract from `IoMutex` and
+`mutexCounter` from `Mutex`); their blocks then carry distinct `source NAME` keys. A module in `VERBATIM_INSTANCES` (Atomics'
 `MessagePassing`, `Relaxed`, `Proofs`) copies its public block unrenamed: every case's code has
 the same names, and the case namespace opens its own translation.
 
