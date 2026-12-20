@@ -163,6 +163,14 @@
 #     (Air/Dialect.lean's `bitCast`). No example has such a cast, so the check is
 #     tests/roadmap/packed-casts/check.sh: its fresh translation of the retained pre-0.17 exports
 #     must equal the retained one, which its models compare with native observations.
+# Memory-encoding mutations of a Zig <=0.16 `bool` (`Zig.boolEncLoose`, ZigLean/Endian.lean;
+# docs/architecture-audit/enc-exactness.md, premise TRU-07), killed by the kernel proofs that
+# tests/roadmap/enc-exactness/check.sh builds (`boolEncLoose_decode_eq_pure`, ZigLean/EndianLemmas.lean;
+# EncExactness/Rows.lean):
+# (ba) a `bool` load reads bit 0 of any defined byte: a byte with a bit above bit 0 set (0x02,
+#     0x81, 0xff), which native `load i1` reads as no `bool`, gets a value.
+# (bb) a `bool` load reads a `Byte.part` byte, as the first draft did: bit 0 of a bit-pointer
+#     store over `undefined` gets a value, where native 0.14.1 ReleaseSafe reads the byte 0xaa.
 #
 # Usage: mutate.sh
 # Env:
@@ -173,7 +181,7 @@
 #                         pointers (f), slices (g), lists (h)/(at), asm (i), vectors (j),
 #                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah),
 #                         vectors (ai), basic (aj)/(ar), slices (ak)/(al), pointers (am),
-#                         layout (an)/(ao)/(aq)/(as)/(au)/(av)/(aw), options (ap))
+#                         layout (an)/(ao)/(aq)/(as)/(au)/(av)/(aw)/(ba)/(bb), options (ap))
 #                         is in the list.
 #                         Default: every dir in examples/.
 #   AIR2LEAN_MUTATION_SHARD   Run only the mutations of line N (from 1) of
@@ -1431,6 +1439,18 @@ tree_mutation az pointers ZigLean/Sep/Full/AutoReport.lean \
   's#^  let \.lam n _ body _ := k\.consumeMData | return { reason := "no_continuation" }$#  let .lam n _ body _ := k.consumeMData | return match t.find? (fun e => match e with | .lam m _ _ _ => (instBinder? m).isSome | _ => false) with | some (.lam m _ _ _) => { inst := instBinder? m, binder := m.toString } | _ => { reason := "no_continuation" }#' \
   'k.consumeMData | return match t.find?' check tests/roadmap/residual-sites/check.sh \
   'the resolved reports differ from expected.txt'
+
+echo "== mutation (ba): a Zig <=0.16 bool load reads bit 0 of any defined byte (memory encoding) ==" >&2
+tree_mutation ba layout ZigLean/Endian.lean \
+  's#^    | some (\.int x) => if x = 0 then pure false else if x = 1 then pure true else throw \.illegal$#    | some (.int x) => pure (x.getLsbD 0)#' \
+  '| some (.int x) => pure (x.getLsbD 0)' check tests/roadmap/enc-exactness/check.sh \
+  '(EndianLemmas|Rows)\.lean:[0-9]+:[0-9]+'
+
+echo "== mutation (bb): a Zig <=0.16 bool load reads a Byte.part byte (memory encoding) ==" >&2
+tree_mutation bb layout ZigLean/Endian.lean \
+  '/^@\[instance_reducible\] def boolEncLoose/,/^$/ s#^    | _ => throw \.unspecified$#    | some (.part _ x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal | _ => throw .unspecified#' \
+  '| some (.part _ x) => if x = 0' check tests/roadmap/enc-exactness/check.sh \
+  '(EndianLemmas|Rows)\.lean:[0-9]+:[0-9]+'
 
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }

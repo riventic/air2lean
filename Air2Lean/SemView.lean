@@ -436,7 +436,9 @@ theorem encIn_encOf (f : Func) :
         exact encIn_via _ _ _ fun _ a _ _ => BytesIn.padTo (BytesIn.of_noFrag (noFrag_maskedBytes _ _)) _
       · cases he
     · cases he
-      exact encIn_via _ _ _ fun _ a _ _ => by cases a <;> exact BytesIn.of_noFrag (noFrag_single rfl)
+      exact encIn_via _ _ _ fun _ a _ _ => by
+        unfold boolEnc
+        split <;> cases a <;> exact BytesIn.of_noFrag (noFrag_single rfl)
     · cases he
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_nil)
     · split at he
