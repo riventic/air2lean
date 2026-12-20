@@ -52,7 +52,7 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
-       gen-integrity.py instances (check marked case declarations: Threadsync, Atomics, Floatops)
+       gen-integrity.py instances (check marked case declarations: Threadsync, Atomics, Floatops, the Open cases)
        gen-integrity.py write-instances (refresh them from the public Lean modules)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
@@ -1296,38 +1296,38 @@ def run_attest(translator, cases, paths):
     return errors
 
 
-# `<Family>/<Module>`: Proofs/<Family>/<Module>Cases.lean holds one instance per case, derived
-# from the checked blocks of Proofs/<Family>/<Module>.lean (the map renames their declarations;
-# None: the module has no public source, only case-owned ones; `{}`: the public block verbatim,
-# where the generated code has the same shape and names in every case and the case namespace
-# opens its own translation). A different code shape can come from a named case verbatim. Lean
-# checks each copy against its Gen.
+# A nonempty map renames declarations from the public module's checked blocks.
+# A different code shape can come from a named case verbatim. Lean checks each copy against its Gen.
 INSTANCE_NAMES = {
-    "Threadsync/Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
-    "Threadsync/Cond": dict(threadMutex="mutex", threadCond="cond"),
-    "Threadsync/Futex": dict(wakeCode="Futex.wakeCode"),
-    "Threadsync/DeadlineInit": dict(dl0="Threadsync.dl0", dinit_timeout="Threadsync.dinit_timeout"),
-    "Threadsync/Event": dict(resetEvent="event"),
-    "Threadsync/Handoff": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", threadCond="cond",
-                               resetEvent="event", code="handoffCode", allCode="handoffAllCode"),
-    "Threadsync/WaitGroup": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", resetEvent="event",
-                                 ThreadWaitGroupCode="Threadsync.WG.ThreadWaitGroupCode"),
-    "Atomics/MessagePassing": {},
-    "Atomics/Relaxed": {},
-    "Atomics/Proofs": {},
-    "Floatops/Proofs": {},
+    "Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
+    "Cond": dict(threadMutex="mutex", threadCond="cond"),
+    "Futex": dict(wakeCode="Futex.wakeCode"),
+    "DeadlineInit": dict(dl0="Threadsync.dl0", dinit_timeout="Threadsync.dinit_timeout"),
+    "Event": dict(resetEvent="event"),
+    "Handoff": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", threadCond="cond", resetEvent="event",
+                    code="handoffCode", allCode="handoffAllCode"),
+    "WaitGroup": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", resetEvent="event",
+                      ThreadWaitGroupCode="Threadsync.WG.ThreadWaitGroupCode"),
 }
 
 # These contracts cover every enrolled profile. Their required identities must
 # survive deletion of a section (or of a whole case module).
-COMPLETE_INSTANCES = {"Threadsync/Futex", "Threadsync/DeadlineInit", "Threadsync/Event", "Floatops/Proofs"}
+COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
 # Only shapes absent from the public declarations have a case-owned source.
-CASE_SOURCES = {"Threadsync/Mutex": {"orLock", "casLock", "unfairLock"}, "Threadsync/Cond": {"condition"},
-                "Threadsync/Futex": {"darwin"}, "Floatops/Proofs": {"op80a64"}}
+CASE_SOURCES = {"Mutex": {"orLock", "casLock", "unfairLock"}, "Cond": {"condition"},
+                "Futex": {"darwin"}}
 # The mutex and its clients cover every enrolled profile. The suffixes are the
 # namespaces where theorem-inventory expects to find their public statements.
-MUTEX_INSTANCES = {"Threadsync/Mutex": ("", ".MutexCounter"), "Threadsync/Cond": ("",),
-                   "Threadsync/Handoff": (".HO",), "Threadsync/WaitGroup": (".WG",)}
+MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
+                   "Handoff": (".HO",), "WaitGroup": (".WG",)}
+# Modules of other families whose case blocks are their public block verbatim: the generated
+# code has the same shape and names in every case, so the same text names each case's own
+# translation (the case namespace opens it). Lean checks each copy against its Gen.
+VERBATIM_INSTANCES = {"Atomics": ("MessagePassing", "Relaxed", "Proofs")}
+# Modules of other families whose instances cover every enrolled golden case, by family and
+# module: the public block verbatim, and the sources a case owns (a code shape the public
+# translation lacks, e.g. Floatops' aarch64 `f80`).
+COMPLETE_FAMILY_INSTANCES = {"Floatops": {"Proofs": {"op80a64"}}}
 
 
 def instance_block(text, path):
@@ -1341,29 +1341,88 @@ def instance_block(text, path):
     return header.end(), footer.start(), *header.groups()
 
 
-def family_cases(family):
-    """{case contract namespace: namespace of the case's translation} of every enrolled golden
-    case of `family` (a namespace: `Threadsync`)."""
-    example = family[0].lower() + family[1:]  # the inverse of case_api's namespace
-    cases = {case_api(ex, version, host, "CaseContracts")[1]: case_api(ex, version, host)[1]
-             for ex, version, host, _ in golden_profiles(families=enrolled_families() & {example})}
-    if not cases:
-        raise ValueError(f"no enrolled {family} golden cases")
-    return cases
+@dataclasses.dataclass
+class InstanceJob:
+    """A module whose case file derives its instances: `<root>/<module>.lean` (the public blocks,
+    read when `public`, with `names` renamed) and `<root>/<module>Cases.lean`, one block per case
+    namespace `<family>.<contracts>.…`. `missing`: the case namespaces that must all be present,
+    each with the translation it opens (`<family>.<stream>.…`), or None. `local_sources`: the
+    sources a case owns."""
+    root: Path
+    module: str
+    names: dict
+    public: bool
+    family: str = "Threadsync"
+    contracts: str = "CaseContracts"
+    stream: str = "Gen"
+    missing: dict | None = None
+    local_sources: set = dataclasses.field(default_factory=set)
+
+
+# The Open interface families (`open_profiles`) whose case files derive their instances from the
+# public module unchanged: by family, the namespace word of its case theorems (`case_api`) and,
+# per module, the suffix of its namespace in each case. Every Open case is required.
+OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": ".Linked", "Bounded": ".Linked"})}
+
+
+def instance_jobs():
+    """Each module with derived case instances (`InstanceJob`): Threadsync's tables above, the
+    `VERBATIM_INSTANCES`, the `COMPLETE_FAMILY_INSTANCES`, then the modules of `OPEN_INSTANCES`
+    of each enrolled family with Open cases."""
+    jobs = []
+    expected_cases = {}
+    if (COMPLETE_INSTANCES | MUTEX_INSTANCES.keys()) & INSTANCE_NAMES.keys():
+        for family, version, host, _ in golden_profiles(families=enrolled_families() & {"threadsync"}):
+            namespace = case_api(family, version, host, "CaseContracts")[1]
+            expected_cases[namespace] = case_api(family, version, host)[1]
+        if not expected_cases:
+            raise ValueError("no enrolled Threadsync golden cases")
+    for module, names in INSTANCE_NAMES.items():
+        missing = expected_cases.copy() if module in COMPLETE_INSTANCES else None
+        if module in MUTEX_INSTANCES:
+            missing = {ns + suffix: gen for ns, gen in expected_cases.items()
+                       for suffix in MUTEX_INSTANCES[module]}
+        jobs.append(InstanceJob(ROOT / "Proofs/Threadsync", module, names, bool(names), missing=missing,
+                                local_sources=set(CASE_SOURCES.get(module, ()))))
+    jobs += [InstanceJob(ROOT / "Proofs" / family, module, {}, True, family)
+             for family, verbatim in VERBATIM_INSTANCES.items() for module in verbatim]
+    enrolled = enrolled_families()
+    for family, modules in COMPLETE_FAMILY_INSTANCES.items():
+        example = family[0].lower() + family[1:]  # the inverse of case_api's namespace
+        cases = {case_api(ex, version, host, "CaseContracts")[1]: case_api(ex, version, host)[1]
+                 for ex, version, host, _ in golden_profiles(families=enrolled & {example})}
+        if not cases:
+            if any((ROOT / "Proofs" / family / f"{module}Cases.lean").exists() for module in modules):
+                raise ValueError(f"no enrolled {family} golden cases for its case instance modules")
+            continue
+        jobs += [InstanceJob(ROOT / "Proofs" / family, module, {}, True, family, missing=cases,
+                             local_sources=set(sources)) for module, sources in modules.items()]
+    for family, (contracts, modules) in OPEN_INSTANCES.items():
+        cases = {case_api(family, version, host, contracts)[1]: case_api(family, version, host, "Open")[1]
+                 for _, version, host, _ in open_profiles(enrolled & {family})}
+        name = family[0].upper() + family[1:]
+        if not cases:
+            if any((ROOT / "Proofs" / name / f"{module}Cases.lean").exists() for module in modules):
+                raise ValueError(f"no enrolled {name} Open cases for its case instance modules")
+            continue
+        for module, suffix in modules.items():
+            jobs.append(InstanceJob(ROOT / "Proofs" / name, module, {}, True, name, contracts, "Open",
+                                    {ns + suffix: gen for ns, gen in cases.items()}))
+    return jobs
 
 
 def case_instances(write=False):
     """Derive each namespaced instance from a checked public or case declaration."""
     changes = {}
-    for path, names in INSTANCE_NAMES.items():
-        family, module = path.split("/")
-        root = ROOT / "Proofs" / family
+    for job in instance_jobs():
+        root, module, names = job.root, job.module, job.names
         src, dst = root / f"{module}.lean", root / f"{module}Cases.lean"
         current = dst.read_text()
         sources = {}
-        if names is not None:
+        if job.public:
+            public = src.read_text()
             # A public module can have distinct checked implementations per backend.
-            blocks = re.split(r"(?=^-- BEGIN case instances)", src.read_text(), flags=re.M)
+            blocks = re.split(r"(?=^-- BEGIN case instances)", public, flags=re.M)
             if len(blocks) == 1 or any(marker in blocks[0] for marker in
                                        ("-- BEGIN case instances", "-- END case instances")):
                 raise ValueError(f"{src}: missing or malformed public instance")
@@ -1373,17 +1432,12 @@ def case_instances(write=False):
                     raise ValueError(f"{src}: expected distinct public instance sources")
                 # Match complete identifiers, including primes and Lean predicate suffixes.
                 sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
-        parts = re.split(rf"(?=^namespace {family}\.CaseContracts\.)", current, flags=re.M)
+        parts = re.split(rf"(?=^namespace {job.family}\.{job.contracts}\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
-        local_sources = set(CASE_SOURCES.get(path, ()))
+        local_sources = set(job.local_sources)
         used = set()
-        missing = None
-        if path in COMPLETE_INSTANCES:
-            missing = family_cases(family)
-        elif path in MUTEX_INSTANCES:
-            missing = {ns + suffix: gen for ns, gen in family_cases(family).items()
-                       for suffix in MUTEX_INSTANCES[path]}
+        missing = None if job.missing is None else dict(job.missing)
         # First the case-owned sources, so a case may take a source from a later case; then each
         # block that names a source is replaced by it. A case namespace may hold several blocks.
         cases = []
@@ -1400,7 +1454,7 @@ def case_instances(write=False):
                 translation = missing.pop(namespace, None)
                 if translation is None:
                     raise ValueError(f"{dst}: duplicate or unsupported case {namespace}")
-                if re.findall(rf"^open ({family}\.Gen\..*)$", head, re.M) != [translation]:
+                if re.findall(rf"^open ({job.family}\.{job.stream}\..*)$", head, re.M) != [translation]:
                     raise ValueError(f"{dst}: {namespace} must open {translation}")
             for piece, lo, hi, role, key in blocks:
                 if role == "source":
@@ -1424,7 +1478,7 @@ def case_instances(write=False):
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
         # A case-owned source is itself an instance; a public one needs a case.
-        if sources.keys() - used - CASE_SOURCES.get(path, set()):
+        if job.public and sources.keys() - used - job.local_sources:
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(result)
         if current != expected:

@@ -18,6 +18,9 @@ This file shows that the bound is tight:
 
 The bound counts steps of the model, not CPU time. The plain-mode statements of `sum` and its loop
 follow from the cost statements (`FTotalTriple.of_credits_plain`).
+
+Proofs/Lists/BoundedCases.lean states the three for each Open interface case, from that case's
+`sum_loop_exact` and `sum_exact` (Proofs/Lists/LinkedCases.lean).
 -/
 
 namespace Lists.Linked
@@ -25,6 +28,7 @@ open Zig Zig.Full Zig.Full.FAssn Lists.Open
 
 variable {X : Ptr → FAssn}
 
+-- BEGIN case instances
 /-- **The loop bound is tight**: from any credit-free start that holds the list, `xs.length`
 credits do not pay `sum`'s loop, whatever the postcondition. -/
 theorem sum_loop_not_within {mb : Lean.Order.MonoBind (MM sumLocals)} (hd : Option Ptr)
@@ -57,5 +61,6 @@ theorem sum_steps (hd : Option Ptr) (xs : List (BitVec 32))
   obtain ⟨v, m', hr, ht, r', hd', hm, hq, hs'⟩ := (sum_exact hd xs htot).ticks_eq_post hh hl hseq hc
   obtain ⟨rfl, hl'⟩ := sep_lift.mp hq
   exact ⟨m', hr, ht, r', hd', hm, hl', hs'⟩
+-- END case instances
 
 end Lists.Linked
