@@ -463,7 +463,7 @@ def unlockUnowned : List String :=
 def unlockFree : List String := outcomes noKids do unlock (← word 0); return "exit0"
 def lockRecursive : List String := outcomes noKids do let p ← word 0; lock p; lock p; return "exit0"
 
-/-- The audit's counterexample (2026-12-08): a held word never reads `1`, nor any value. -/
+-- The audit's counterexample (2026-12-08): a held word never reads `1`, nor any value.
 #guard wordHeld == [unspecified]
 #guard wordContended == [unspecified]
 #guard wordFree == ["0"] && wordReleased.all (· ∈ ["0", "none"]) && wordReleased.contains "0"
@@ -746,7 +746,7 @@ def checkFile (triple os : String) (cases : List (String × Shape))
   let (badUnfair, unfairValues) := rowsOf "unfair" lines (unfair.map (·.1))
   bad := bad ++ badUnfair.map ("unfair " ++ ·)
   let mut unfairMatched := 0
-  let mut opaque := 0
+  let mut opaqueN := 0
   let mut misuses := 0
   let mut nativeOnly := 0
   for (name, c) in unfair do
@@ -765,7 +765,7 @@ def checkFile (triple os : String) (cases : List (String × Shape))
           bad := bad ++ [s!"unfair {name}: native `{value}` (the model's answer {a}) is not the \
             model's only outcome: {outs}"]
         else if a == unspecified then
-          opaque := opaque + 1
+          opaqueN := opaqueN + 1
           IO.println s!"opaque in the model (.unspecified, OSL-01; not a match) unfair {name}: native {value}"
         else if a == illegal then
           misuses := misuses + 1
@@ -775,7 +775,7 @@ def checkFile (triple os : String) (cases : List (String × Shape))
   unless bad.isEmpty do return false
   IO.println s!"aarch64-abi futex: {path}: {triple}: {matched} native futex results are outcomes \
     of the model's OS rows (OSF-01, OSF-02); {refusals} calls the model refuses; \
-    {unfairMatched} native os_unfair_lock results are outcomes of the model (OSL-01), {opaque} \
+    {unfairMatched} native os_unfair_lock results are outcomes of the model (OSL-01), {opaqueN} \
     words in use it leaves opaque, {misuses} misuses it refuses and {nativeOnly} observations it \
     does not model (none of these counted as matches)"
   return true

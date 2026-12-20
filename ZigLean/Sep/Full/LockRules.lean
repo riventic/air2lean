@@ -24,10 +24,12 @@ places before and after are the code's transitions (`LPh.next`, the table); a ru
 | `wp_loadLock` | load, relaxed | any but `gone`, `away` and `holdsAway` | the same |
 | `Fits.toWait` | (no op) | `spin` | `wait` |
 | `wp_xchgLock` | `xchg(c)`, acquire | `spin` | `holds` (read `0`), or `wait` |
-| `wp_wait`, `wp_waitD` | futex wait for `c` | `wait` | `spin` |
+| `wp_wait` | futex wait for `c` | `wait` | `spin` |
 | `wp_xchgUnlock` | `xchg(0)`, release | `holds` | `out` (read `1`), or `wake` (read `c`); the lock gets the resource |
-| `wp_xchgRel` | `xchg(0)`, release (`c = 1`) | `holds` | `wake` |
-| `wp_casD` | `cmpxchg(0 → 1)`, acquire (`c = 1`) | `out` or `spin` | `holds`, or `wait` |
+| `wp_unfairTry` | `os_unfair_lock` try: acquire RMW `0 → unfairHeld` (`c = 1`, OSL-01) | `out` or `spin` | `holds`, or `wait` |
+| `wp_recursionCheck` | `os_unfair_lock`'s recursion check | not holding | the same |
+| `wp_unfairWait` | `os_unfair_lock`'s sleep (`SyncOp.unfairWait`) | `wait` | `spin` |
+| `wp_unfairRelease` | release RMW `unfairHeld → 0` (`c = 1`) | `holds` | `wake` |
 | `wp_wake` | futex wake of 1 | `wake` | `out` |
 | `wp_osWait` | OS futex wait for `c` (`Os.futexWait`, OSF-01) | `spin` | `spin` |
 | `wp_ulockResult` | macOS wait's return code (`Os.Darwin.ulockResult`, OSF-01) | any | the same |
