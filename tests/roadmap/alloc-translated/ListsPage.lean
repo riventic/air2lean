@@ -302,7 +302,7 @@ theorem useAfterFreeReuse_run :
 /-- The right client returns `ok` from the same memory, with the node freed. -/
 theorem pushThenFree_returns :
     freedOk ((Sched.soloRun 100 (pushThenFree ⟨ctx, vtp⟩)).run (mem0 .fresh)).run = true := by
-  unfold pushThenFree buildThenFree build
+  unfold pushThenFree buildThenFree buildThenFreeWith buildWith
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 

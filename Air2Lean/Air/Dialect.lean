@@ -550,6 +550,19 @@ def orderTerm (d : Dialect) : String := orderTermOf d.bigEndian
 def intExtOrder? (d : Dialect) : Option String :=
   if d.intPadding == .extended then some d.orderTerm else none
 
+/-- Whether the backend's loads and stores of a `?E`, and of an `E!T` whose `T` has no runtime
+bits, are undefined at an error width with padding bits (`--error-limit`; `Check.lean`'s
+`checkErrIntStorage`). Zig 0.17's LLVM backend lowers both to the error integer itself
+(`lowerType`) and extends a padded integer at a store and truncates it at a load
+(`IntPadding.extended`), taking the signedness from `Type.intInfo`, which is `unreachable` for an
+optional or error-union type (`FuncGen.load`/`FuncGen.store`, 0.17.1). The stock release compilers
+then emit sign extension and `trunc nsw` for these types, where an `E` store zero-extends and an `E`
+load is `trunc nuw`: an `E` read through the payload pointer of a stored `?E` whose code has the
+top bit set is poison (`docs/architecture-audit/enc-exactness.md`, row `?E`). The self-hosted
+x86_64 backend and LLVM up to 0.16.0 store and load these as the error integer. -/
+def errIntReprUndefined (d : Dialect) : Bool :=
+  d.backendKind == .llvm && d.version.intPaddingExtended
+
 /-- The qualified target; `none` for a legacy profile (the x86_64 reference model). -/
 def target? (d : Dialect) : Option Target := Target.find? d.arch d.os
 

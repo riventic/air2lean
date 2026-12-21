@@ -1,10 +1,12 @@
 import ZigLean.Sep.Full.AutoConc
 import ZigLean.Sep.Full.ThreadLoop
 import ZigLean.Sep.Full.AutoThread
+import ZigLean.Sep.Full.ErrTriple
 import ZigLean.Sep.Full.Typed
 import ZigLean.Sep.Full.Parts
 import ZigLean.Sep.Full.AutoReport
 import ZigLean.Sep.Full.Struct
+import ZigLean.Sep.Full.Tagged
 import ZigLean.PackedLayout
 import ZigLean.EndianLemmas
 import ZigLean.TagTree
@@ -16,7 +18,9 @@ import Lean.Elab.PreDefinition.PartialFixpoint.Eqns
 `fsym` proves a goal `FTotalTriple P c Q`, `FTriple P c Q` or `L.T P c Q` (any `FLogic`),
 `CTriple P c Q` (a call of a concurrent function, stop by stop: the backend `Bk.conc`, rules in
 `AutoConc.lean`; its `MemM` steps take thread rules, as in `Bk.thr`), or a thread's step `FTTotalTriple P c Q`, `FTTriple P c Q` (`Bk.thr`, rules in
-`AutoThread.lean`: a sequential rule applies with the locality of its command, `ofSeq`), by
+`AutoThread.lean`: a sequential rule applies with the locality of its command, `ofSeq`), or a
+total triple with an error postcondition `FErrTriple E P c Q` (`Bk.err`, `ErrTriple.lean`: a
+`throw e` closes a branch by `E e`), by
 walking the generated program `c` (`docs/proof-automation.md`); a thread's run in a protocol
 `P.WP t c Q G m n` is walked the same way with the context as its state (§The `WP` backend):
 
@@ -40,7 +44,8 @@ walking the generated program `c` (`docs/proof-automation.md`); a thread's run i
   left to the caller.
 * **Branches**: an `if` whose condition (or its negation) is proved takes one side; otherwise
   both are walked with the condition as a fact. A `match`/`Option.elim` on a variable is split by
-  cases. A `throw` must be unreachable: the context is refuted, else the goal is left. A branch
+  cases. A `throw` must be unreachable: the context is refuted, else the goal is left (in an
+  `FErrTriple E` goal, a `throw e` with `E e` ends the branch: `Er.throw`). A branch
   where the walk would stop is closed too when the context is refuted.
 * **Returns** `pure v`: the goal becomes the frame-preserving update `EUpd P (Q v)`, which
   `fsym` closes when `Q v` is the precondition up to its existentials (found by unification),
@@ -426,12 +431,14 @@ def unfoldReduceEq (X : Expr) : MetaM Simp.Result := do
   rU.mkEqTrans (← reduceProjsEq rU.expr)
 
 /-- The logic of a goal (the backend): `L.T` of an `FLogic` `L` (sequential programs), the
-concurrent `CTriple` (`conc`; `L` is the target type `Tgt`), or `L.T` of a `TLogic` `L` (`thr`: a
-thread's step, `AutoThread.lean`). -/
+concurrent `CTriple` (`conc`; `L` is the target type `Tgt`), `L.T` of a `TLogic` `L` (`thr`: a
+thread's step, `AutoThread.lean`), or `FErrTriple L` (`err`: a total triple whose errors meet the
+predicate `L`, `ErrTriple.lean`). -/
 structure Bk where
   conc : Bool
   L : Expr
   thr : Bool := false
+  err : Bool := false
   deriving Inhabited
 
 /-- Partial correctness: partial (`FTriple`, `FTTriple`) rules apply too. -/
@@ -443,17 +450,20 @@ for a thread logic, with the same arguments). -/
 def Bk.nm (B : Bk) (n : Name) : Name :=
   if B.conc then n.getPrefix ++ `C ++ .mkSimple n.getString!
   else if B.thr then n.getPrefix ++ `Th ++ .mkSimple n.getString!
+  else if B.err then n.getPrefix ++ `Er ++ .mkSimple n.getString!
   else n
 
-/-- A goal `L.T P c Q` or `CTriple P c Q`: `(B, α, P, c, Q)`; `FTotalTriple`/`FTriple` goals
-are restated as `L.T` of an `FLogic`, `FTTotalTriple`/`FTTriple` goals as `L.T` of a `TLogic`. -/
+/-- A goal `L.T P c Q`, `CTriple P c Q` or `FErrTriple E P c Q`: `(B, α, P, c, Q)`;
+`FTotalTriple`/`FTriple` goals are restated as `L.T` of an `FLogic`, `FTTotalTriple`/`FTTriple`
+goals as `L.T` of a `TLogic`. -/
 def view (g : MVarId) : MetaM (MVarId × Bk × Expr × Expr × Expr × Expr) := do
   let t ← instantiateMVars (← g.getType)
   let t := t.consumeMData
-  for (T, conc, thr) in [(``FLogic.T, false, false), (``CTriple, true, false), (``TLogic.T, false, true)] do
+  for (T, conc, thr, err) in [(``FLogic.T, false, false, false), (``CTriple, true, false, false),
+      (``TLogic.T, false, true, false), (``FErrTriple, false, false, true)] do
     if t.isAppOfArity T 5 then
       let a := t.getAppArgs
-      return (g, { conc, L := a[0]!, thr }, a[1]!, a[2]!, a[3]!.consumeMData, a[4]!)
+      return (g, { conc, L := a[0]!, thr, err }, a[1]!, a[2]!, a[3]!.consumeMData, a[4]!)
   for (k, T, L, thr) in [(``FTotalTriple, ``FLogic.T, ``FLogic.total, false),
       (``FTriple, ``FLogic.T, ``FLogic.partial, false), (``FTTotalTriple, ``TLogic.T, ``TLogic.total, true),
       (``FTTriple, ``TLogic.T, ``TLogic.partial, true)] do
@@ -462,11 +472,12 @@ def view (g : MVarId) : MetaM (MVarId × Bk × Expr × Expr × Expr × Expr) := 
       let L := mkConst L
       let g' ← g.replaceTargetDefEq (mkAppN (mkConst T) #[L, a[0]!, a[1]!, a[2]!, a[3]!])
       return (g', { conc := false, L, thr }, a[0]!, a[1]!, a[2]!.consumeMData, a[3]!)
-  throwError "fsym: expected an FTotalTriple, FTriple, FLogic.T, CTriple, FTTotalTriple, FTTriple or \
-    TLogic.T goal{indentExpr t}"
+  throwError "fsym: expected an FTotalTriple, FTriple, FLogic.T, CTriple, FTTotalTriple, FTTriple, \
+    TLogic.T or FErrTriple goal{indentExpr t}"
 
 def mkT (B : Bk) (α P c Q : Expr) : Expr :=
-  mkAppN (mkConst (if B.conc then ``CTriple else if B.thr then ``TLogic.T else ``FLogic.T))
+  mkAppN (mkConst (if B.conc then ``CTriple else if B.thr then ``TLogic.T
+      else if B.err then ``FErrTriple else ``FLogic.T))
     #[B.L, α, P, c, Q]
 
 /-- `whnfR` can expose the kernel projection `L.1` in place of `FLogic.T L`. -/
@@ -477,10 +488,11 @@ private def ruleLogic? (concl : Expr) : Option Expr := do
   return logic
 
 /-- The kind of a rule's conclusion: a total (`FTotalTriple`) or partial (`FTriple`) triple,
-a rule in a given `FLogic`, a thread's (`FTTotalTriple`, `FTTriple`), or a concurrent `CTriple`;
-`(kind, command)`. -/
+a rule in a given `FLogic`, a thread's (`FTTotalTriple`, `FTTriple`), a concurrent `CTriple`, or
+an error rule (`FErrTriple`, a command that throws); `(kind, command)`. -/
 def ruleConcl? (concl : Expr) : Option (Name × Expr) :=
   if concl.isAppOfArity ``CTriple 5 then some (``CTriple, concl.getArg! 3)
+  else if concl.isAppOfArity ``FErrTriple 5 then some (``FErrTriple, concl.getArg! 3)
   else if (ruleLogic? concl).isSome then some (``FLogic.T, concl.appFn!.appArg!)
   else
     [``FTotalTriple, ``FTriple, ``FTTotalTriple, ``FTTriple].findSome? fun k =>
@@ -498,7 +510,7 @@ def wpArgs? (e : Expr) : Option (Array Expr) :=
 restating the goal. -/
 def postArg? (t : Expr) : Option Expr :=
   let t := t.consumeMData
-  if [``FLogic.T, ``CTriple, ``TLogic.T].any (t.isAppOfArity · 5) then some (t.getArg! 4)
+  if [``FLogic.T, ``CTriple, ``TLogic.T, ``FErrTriple].any (t.isAppOfArity · 5) then some (t.getArg! 4)
   else if [``FTotalTriple, ``FTriple, ``FTTotalTriple, ``FTTriple].any (t.isAppOfArity · 4) then
     some (t.getArg! 3)
   else (wpArgs? t).map (·[6]!)
@@ -527,6 +539,13 @@ partial def headKey (e : Expr) : Name :=
     | .const c _ => c
     | .fvar _ => `fvar
     | _ => .anonymous
+
+/-- The heads of `a` and `b` may agree (`headKey`; an unknown head agrees with any head): the
+filter of `unifyKeyed` and `unifyAtom`. -/
+def headsMeet (a b : Expr) : Bool :=
+  let ka := headKey a
+  let kb := headKey b
+  ka == kb || ka == .anonymous || kb == .anonymous
 
 /-- One reducible unfolding of `e`'s head constant (`MM σ` to `StateT σ MemM`), beta-reduced. -/
 def unfoldReducible? (e : Expr) : MetaM (Option Expr) := do
@@ -577,9 +596,7 @@ enum literal `mem_Alignment.«1»` against the `{ bits := 0#6 }` that Zig 0.14.1
 assignments type-checked unless `a` is a bare unknown (whose assignment `isDefEq` type-checks
 itself; `isDefEqChecked`). -/
 partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
-  let ka := headKey a
-  let kb := headKey b
-  if ka != kb && ka != .anonymous && kb != .anonymous then
+  if !headsMeet a b then
     -- values (words, numbers, flags) of different heads may still be equal by unfolding
     -- (`os.protReadWrite` and the generated `Packed.toBits (Packed.ofBits 3)`)
     -- ground values only: a pattern with metavariables must not be matched by unfolding
@@ -604,9 +621,7 @@ partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
 
 /-- Unify atoms when the heads agree, without unfolding values. -/
 def unifyAtom (a b : Expr) : MetaM Bool := do
-  let ka := headKey a
-  let kb := headKey b
-  if ka != kb && ka != .anonymous && kb != .anonymous then return false
+  unless headsMeet a b do return false
   withReducibleAndInstances (isDefEq a b)
 
 /-! ## Solvers -/
@@ -2759,6 +2774,99 @@ where go (U : Expr) : TacticM (Option Expr) := do
   unless ← isDefEq (← inferType pf) ty do return none
   return some pf
 
+/-! ## Tagged unions (`UnionPayload`, `Decodes`; `Tagged.lean`, ledger #layout-types-case)
+
+A side goal about the bytes of a tagged union, `UnionPayload σ U o s ?x` (a payload read; `s` the
+value in the state) or `Decodes σ bs v` (written tag and payload bytes; `v` the value a
+postcondition names), is proved by the library law (`UnionPayload.tagged`,
+`Decodes.tagged_tag_payload`, `Decodes.tagged_payload_tag`) at the value's arm `c y` (`armOf?`: a
+constructor with one field). The law's obligations are closed in order: its instance is the
+union's registered one, which is `Enc.tagged` (`rfl`, fixing the layout and the arms); its
+conclusion is the goal; the arm's decoding (`rfl`); each tag's decoding names its tag (cases over
+the tag); the constructor is injective; the offsets (`decide`); the tag's and the payload's
+`LawfulEnc` (`lawfulEncOf?`). The size of the bytes written over is a side goal of the walk (a
+fact). Any other value or encoding gives none: the rules do not apply. -/
+
+/-- The arm `(c, y)` of a value `s = c y`: a constructor with one field (a union's payload). -/
+def armOf? (s : Expr) : MetaM (Option (Expr × Expr)) := do
+  let s ← whnfR (← instantiateMVars s)
+  let .const cn _ := s.getAppFn | return none
+  let some (.ctorInfo ci) := (← getEnv).find? cn | return none
+  unless ci.numFields == 1 && s.getAppNumArgs == ci.numParams + 1 do return none
+  return some (s.appFn!, s.appArg!)
+
+/-- The tagged-union law `lem` (`Tagged.lean`) proving the side goal `t` at the arm `c y`: the
+proof and the goals it leaves (the size of the bytes written over), or `none`. -/
+def taggedLaw? (lem : Name) (c y t : Expr) : TacticM (Option (Expr × List MVarId)) := do
+  let s ← saveState
+  let r ← try go catch ex => do trace[fsym] "tagged union law {lem}: {ex.toMessageData}"; pure none
+  if r.isNone then s.restore
+  return r
+where go : TacticM (Option (Expr × List MVarId)) := do
+  let f ← mkConstWithFreshMVarLevels lem
+  let fty ← inferType f
+  let names ← forallTelescopeReducing fty fun xs _ => xs.mapM (·.fvarId!.getUserName)
+  let (ms, bis, concl) ← forallMetaTelescopeReducing fty
+  let arg (n : Name) : Option Expr := (names.findIdx? (· == n)).map (ms[·]!)
+  let (some mσ, some mU, some mc, some my, some mi) := (arg `σ, arg `U, arg `c, arg `y, arg `hinst)
+    | return none
+  let .forallE _ U σ _ ← whnf (← inferType c) | return none
+  if σ.hasLooseBVars then return none
+  unless ← isDefEq mσ σ <&&> isDefEq mU U <&&> isDefEq mc c <&&> isDefEq my y do return none
+  -- the registered instances (the union's, the payload's)
+  for i in [0:ms.size] do
+    if bis[i]!.isInstImplicit then
+      let some inst ← trySynth? (← instantiateMVars (← inferType ms[i]!)) | return none
+      unless ← isDefEq ms[i]! inst do return none
+  let some (_, inst, tagged) := (← instantiateMVars (← inferType mi)).eq? | return none
+  unless ← isDefEq inst tagged do
+    trace[fsym] "tagged union law: the encoding of {σ} is not `Enc.tagged`"; return none
+  mi.mvarId!.assign (← mkEqRefl inst)
+  unless ← isDefEq concl t do
+    trace[fsym] "tagged union law {lem}: {← instantiateMVars concl} is not {t}"; return none
+  let mut left := []
+  for i in [0:ms.size] do
+    let m := ms[i]!.mvarId!
+    if ← m.isAssigned then continue
+    if names[i]! == `hs then left := m :: left; continue
+    let ty ← instantiateMVars (← m.getType)
+    let ok ← match names[i]! with
+      | `hdec => closeWith m (← `(tactic| exact fun _ => rfl))
+      | `hresp => closeWith m (← `(tactic| (intro t bs v h; cases t <;>
+          first
+          | exact Zig.Full.arm_tag_bind h (fun _ => rfl)
+          | exact Zig.Full.arm_tag_pure h rfl
+          | exact Zig.Full.arm_tag_throw h)))
+      | `hinj => do
+        -- (the constructor's injectivity theorem, `C.inj`)
+        let some cn := c.getAppFn.constName? | pure false
+        closeWith m (← `(tactic| exact fun _ h => $(mkIdent (cn ++ `inj)) h))
+      | `hfit | `htfit | `hapart => closeWith m (← `(tactic| decide))
+      | `hlt | `hlu => do
+        -- (the tag's dictionary as the `Enc.tagged` argument writes it, `inferInstance`, unfolded)
+        let ty' ← if ty.isAppOfArity ``LawfulEnc 2 then
+          pure (mkApp2 (mkConst ``LawfulEnc) (ty.getArg! 0) (← whnfR (ty.getArg! 1))) else pure ty
+        let some pf ← lawfulEncOf? ty' | pure false
+        isDefEq ms[i]! pf
+      | _ => pure false
+    unless ok do
+      trace[fsym] "tagged union law {lem}: {names[i]!} not proved: {ty}"; return none
+  let pf ← instantiateMVars (mkAppN f ms)
+  if pf.hasSyntheticSorry then return none
+  return some (pf, left)
+
+/-- Prove a side goal `UnionPayload σ U o s ?x` or `Decodes σ bs v` about a tagged union's bytes
+(the payload or the value assigned): the proof and the goals it leaves. -/
+def taggedGoal (t : Expr) : TacticM (Option (Expr × List MVarId)) := do
+  let t ← instantiateMVars t
+  if t.isAppOfArity ``Zig.Full.UnionPayload 7 then
+    let some (c, y) ← armOf? (t.getArg! 5) | return none
+    taggedLaw? ``Zig.Full.UnionPayload.tagged c y t
+  else
+    let some (c, y) ← armOf? (t.getArg! 3) | return none
+    if let some r ← taggedLaw? ``Zig.Full.Decodes.tagged_tag_payload c y t then return some r
+    taggedLaw? ``Zig.Full.Decodes.tagged_payload_tag c y t
+
 /-! ## Packed layouts (`PackedLayout`, ledger #packed-roundtrip)
 
 A packed type's bits read back (`LawfulPacked`, `ZigLean/PackedLayout.lean`): `lawfulPackedOf?`
@@ -3299,6 +3407,10 @@ where
       let some pf ← g.withContext (encFieldGoal t) | return none
       g.assign pf
       go' rest
+    else if t.isAppOfArity ``Zig.Full.UnionPayload 7 || t.isAppOfArity ``Zig.Full.Decodes 4 then
+      let some (pf, left) ← g.withContext (taggedGoal t) | return none
+      g.assign pf
+      go' (left.map (·, depth) ++ rest)
     else
       -- (a hypothesis with unknowns that a later provider goal of the same lemma fixes: after it)
       if depth > 0 && t.hasExprMVar then
@@ -5872,7 +5984,10 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
     -- mentions them (a token `I.tok p bs.size …` of the allocation) waits for the final match,
     -- where it matches up to arithmetic. A measure of an unknown (`?bs.size`) does not fix the
     -- unknown (`abstractMeasures`): the region planner carves the bytes at that size.
-    let preassign (st : St) (qats : Array Expr) : TacticM Unit := do
+    -- (`true`: an atom with unknowns was pre-assigned while a later untaken atom of the state has
+    -- a head it could unify with, `unifyAtom`; without one, the retry's unique pass takes the
+    -- same atoms and the retry repeats this attempt)
+    let preassign (st : St) (qats : Array Expr) : TacticM Bool := do
       let deferred ← sizedRegionBytes qats sizes
       let skip (a : Expr) : MetaM Bool := do
         let a ← instantiateMVars a
@@ -5890,6 +6005,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
       -- Keep the original order first: arithmetic can justify a non-definitional
       -- alternative to a unique direct match, and pure facts can depend on it.
       let mut pending := (ranked.insertionSort (·.2 < ·.2)).map Prod.fst
+      let mut alternative := false
       for unique in (if retry then [true, false] else [false]) do
         let mut later := #[]
         for pat in pending do
@@ -5900,6 +6016,10 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
             if taken[i]! then continue
             let s' ← saveState
             unless ← unifyAtom a st.ats[i]! do s'.restore; continue
+            if !retry && !alternative && a.hasExprMVar &&
+                (List.range' (i + 1) (st.ats.size - i - 1)).any (fun j =>
+                  !taken[j]! && headsMeet a st.ats[j]!) then
+              alternative := true
             if let some start := before.filter (fun _ => a.hasExprMVar && i + 1 < st.ats.size) then
               let matched ← saveState
               s'.restore
@@ -5944,6 +6064,8 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
           if (u.collectMVars {}).result.any (deferred.contains ·) then return true
           withReducible (isDefEq u v)
         unless ok do s'.restore
+      return alternative
+    let mut alternatives := false
     for _ in [0:3] do
       let qats := atoms Qi
       -- block facts first (of known pointers: an unknown pointer is the atoms', not the first
@@ -5959,7 +6081,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
       for f in qats.filter (·.isAppOfArity liftN 1) do
         φs := φs ++ (← conjuncts (← instantiateMVars f.appArg!)).filter isBlockEq
       let later ← blockFacts φs
-      preassign st qats
+      if ← preassign st qats then alternatives := true
       discard <| blockFacts later
       let Qi1 ← instantiateMVars Qi
       let (Qi2, pQ2) ← instQ Qi1
@@ -6158,7 +6280,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
               found := true; break
           s'.restore
       unless found do
-        if !retry && Qi0.hasExprMVar then
+        if !retry && alternatives && Qi0.hasExprMVar then
           s.restore
           restoreArith
           return ← closeEntail' g sizes true
@@ -6505,10 +6627,19 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let ca := concl.getAppArgs
     -- The three trailing arguments are always the precondition, command and postcondition.
     let (β, P₀, Q₀) := (ca[ca.size - 4]!, ca[ca.size - 3]!, ca.back!)
+    let mut kind := kind
     if let some logic := ruleLogic? concl then
       -- Specialize the rule's logic, never infer an unknown goal logic from a rule.
       if L.conc || L.thr || L.L.hasExprMVar then rollback; return none
-      unless ← isDefEq logic L.L do rollback; return none
+      if L.err then
+        -- (in an error goal: its total instance, a total rule, `FErrTriple.ofTotal`)
+        unless ← isDefEq logic (mkConst ``FLogic.total) do rollback; return none
+        kind := ``FTotalTriple
+      else unless ← isDefEq logic L.L do rollback; return none
+    -- an error rule (a command that throws) only in an error goal, with its error predicate
+    if kind == ``FErrTriple then
+      unless L.err do rollback; return none
+      unless ← isDefEq ca[0]! L.L do rollback; return none
     -- the command the rule is about, and whether the rule applies in this backend: a thread's
     -- rule only in a thread logic or a call (`CTriple`, whose `MemM` steps are a thread's;
     -- sequential logics read theirs from the sequential rules), a sequential rule there with
@@ -6634,8 +6765,7 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let Q₀ ← normNatLits (← instantiateMVars Q₀)
     let P₀ ← normNatLits (← instantiateMVars P₀)
     -- the rule in the backend's kind: `FTotalTriple` (sequential, total), `FTriple` (`P.step`,
-    -- `C.step`) or `CTriple` (`C.stepC`)
-    let mut kind := kind
+    -- `C.step`), `CTriple` (`C.stepC`) or `FErrTriple` (`Er.stepE`)
     if L.conc && kind == ``FTotalTriple then
       r ← mkAppM ``FTotalTriple.toPartial #[r]; kind := ``FTriple
     -- the sequential rule of a local command as a thread's rule (`ofSeq`)
@@ -6651,6 +6781,8 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
       else if L.conc then (``C.step, ``C.stepAll)
       else if L.thr then
         (if kind == ``FTTriple then (``Th.P.step, ``Th.P.stepAll) else (``Th.step, ``Th.stepAll))
+      else if L.err then
+        (if kind == ``FErrTriple then (``Er.stepE, ``Er.stepAllE) else (``Er.step, ``Er.stepAll))
       else if kind == ``FTriple then (``P.step, ``P.stepAll)
       else (``step, ``stepAll)
     let kTy ← withLocalDeclD `v β fun v => do
@@ -6670,7 +6802,8 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
       g.assign (← mkAppOptM ``FLogic.bind #[L.L, β, α, P, tx, post, Q, f, r, k])
     else if let some hE := planned then
       let Q₀R ← withLocalDeclD `v β fun v => do mkLambdaFVars #[v] (mkSep (mkApp Q₀ v).headBeta R)
-      let fr ← if kind == ``CTriple then mkAppOptM ``CTriple.frame #[none, none, P₀, R, Q₀, tx, r]
+      let fr ← if kind == ``CTriple || kind == ``FErrTriple then
+          mkAppOptM (kind ++ `frame) #[none, none, P₀, R, Q₀, tx, r]
         else mkAppOptM (kind ++ `frame) #[none, P₀, R, Q₀, tx, r]
       let r' ← mkAppM (kind ++ `eupd) #[hE, fr]
       g.assign (← mkAppOptM stepAllN #[L.L, β, α, P, Q, tx, f, Q₀R, r', k])
@@ -7301,7 +7434,8 @@ def recRoot? (g : MVarId) : TacticM (Option RecBoundary) := g.withContext do
   let restoreRootArith ← (← caches).saveArith
   try
     let (_, L, α, P, c, Q) ← view g
-    if L.conc || L.part then return none
+    -- (no recursive group in an error goal: its walk stops at the call, fail closed)
+    if L.conc || L.part || L.err then return none
     let kind := if L.thr then ``FTTotalTriple else ``FTotalTriple
     let c ← recCommandHead c
     let target := mkAppN (mkConst kind) #[← whnfD α, P, c, Q]
@@ -7615,19 +7749,20 @@ def rebaseLitPtr? (P x : Expr) : TacticM (Option (Expr × Expr)) := do
   let ptr := mkConst ``Zig.Ptr
   unless x.getAppArgs.any (·.isAppOfArity ``Zig.Ptr.mk 2) do return none
   let ats := atoms P
+  -- (the pointers the atoms name: `pts q …`, `up (regionIn q …)`)
+  let named := ats.flatMap fun a =>
+    (if a.isAppOfArity ``Zig.Full.FAssn.up 1 then a.appArg! else a).getAppArgs
+  -- (the pointer arguments of the command that are closed literals `⟨b, o⟩` no atom names, not
+  -- ones derived by `Ptr.add` from a region's: a rebased pointer is never rebased again)
+  let lits := x.getAppArgs.filter fun q =>
+    q.isAppOfArity ``Zig.Ptr.mk 2 && !q.hasFVar && !q.hasMVar && !named.contains q
+  if lits.isEmpty then return none
   -- (the regions with a known block, once)
   let regions ← (ats.filterMap regionArgs?).filterMapM fun r => do
     if r[0]!.hasExprMVar then return none
     return (← blockOf r[0]!).map (r, ·)
   if regions.isEmpty then return none
-  -- (the pointers the atoms name: `pts q …`, `up (regionIn q …)`)
-  let named := ats.flatMap fun a =>
-    (if a.isAppOfArity ``Zig.Full.FAssn.up 1 then a.appArg! else a).getAppArgs
-  -- (a pointer argument of the command that is a literal `⟨b, o⟩`, not one derived by `Ptr.add`
-  -- from a region's: a rebased pointer is never rebased again)
-  for q in x.getAppArgs do
-    unless q.isAppOfArity ``Zig.Ptr.mk 2 do continue
-    if q.hasFVar || q.hasMVar || named.contains q then continue
+  for q in lits do
     let s ← saveState
     try
       let some (bq, hq) ← blockOf q | s.restore; continue
@@ -7900,9 +8035,11 @@ logic (`!L.part`), else partial correctness. `none` in a logic that is not one o
 constants (a proof over a variable `FLogic`). `ghost`: an invariant with a ghost measure
 (`B.inv … s n`), by `loop_ghost_ex` in a total logic. In the credit mode: the backend's counted
 loop rule (`ZigLean/Sep/Full/Cost.lean`, named here without importing it: a proof that counts
-steps imports it), which only the sequential total logic and `CTriple` have. -/
+steps imports it), which only the sequential total logic and `CTriple` have. An error goal
+(`FErrTriple`) has no loop rule yet: its walk stops at a loop (fail closed). -/
 def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) : Option Name :=
-  if mode == .credits then
+  if L.err then none
+  else if mode == .credits then
     if L.conc then some `Zig.Full.CTriple.loop_exact
     else if L.L.isConstOf ``FLogic.total then some `Zig.Full.FTotalTriple.loop_exact
     else none
@@ -8441,8 +8578,19 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if left'.isEmpty then return []
     s1.restore
     return left
-  -- panic: the branch must be unreachable
+  -- panic: the branch must be unreachable, unless it is an error the goal allows (`FErrTriple E`:
+  -- `Er.throw` with `E e`, by evaluation or by the facts)
   if isThrow c then
+    if L.err then
+      let s ← saveState
+      let e := c.appArg!
+      let h ← mkFreshExprSyntheticOpaqueMVar (mkApp L.L e).headBeta
+      let pf ← mkAppOptM ``Er.throw #[L.L, α, P, Q, e, h]
+      let close := closeWith h.mvarId! (← `(tactic| first | rfl | decide)) <||> arith h.mvarId!
+      if (← isDefEq (← inferType pf) (← g.getType)) && (← close) then
+        g.assign pf
+        return []
+      s.restore
     if ← ofFalse fun g' => do
         if ← closeWith g' (← `(tactic| contradiction)) then return true
         arithCore g' then
@@ -8563,6 +8711,13 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       s.restore
     let [g'] ← evalTacticAt (← `(tactic| refine Zig.Full.Auto.C.pick _ fun _ => ?_)) g | throwError "fsym: pick"
     return ← walk g' user extra (fuel - 1)
+  -- a literal pointer that the state does not name: from the region that holds it, before any
+  -- rule (a rule about a store at its own pointer, `regionStoreEnc0`, would otherwise carve a
+  -- region at the literal out of the state's, which the post cannot join back)
+  if let some (x', e) ← rebaseLitPtr? P x then
+    trace[fsym] "rebased a literal pointer:{indentExpr x'}"
+    return ← walk (← rewriteCmd g L α P Q c x { expr := x', proof? := some e }) user extra
+      (fuel - 1)
   let h2 ← IO.getNumHeartbeats
   -- the first rule whose side goals are all proved; else the first that applies
   let active := (← (← caches).recBoundary.get).isSome
@@ -8642,7 +8797,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- a loop that no rule applies to (with all facts: `moreFacts` retried the rules; a refuted rule
   -- does not count): its registered invariant (`@[fsym_inv]`), after the views that a rule's
   -- precondition wanted; the body's step and the rest walked as branches. An invariant with no
-  -- plan at the entry: after the views and the rebase of what its plan wanted, reported.
+  -- plan at the entry: after the views of what its plan wanted, reported.
   -- (a proof over a variable logic has no loop rule: the loop stays a residual)
   -- The registrations are those of the walk's mode at the loop (`loopModeOf`: the credit mode
   -- when the state holds credits and no plain mode). A credit-mode walk never takes a plain-mode
@@ -8692,9 +8847,6 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       let wantedInv ← (← caches).wanted.get
       if wantedInv.size != wanted.size then
         if let some r ← viewed wantedInv then return r
-      if let some (x', e) ← rebaseLitPtr? P x then
-        return ← walk (← rewriteCmd g L α P Q c x { expr := x', proof? := some e }) user extra
-          (fuel - 1)
       return ← stop "invariant_not_established" "loop_entry" (some x) (← (← caches).plans.get)
         (some m!"fsym: {why}{indentExpr x}\nwith the precondition{indentExpr P}")
   -- a precondition with an assertion-level `if` that the facts do not decide (the refined
@@ -8738,11 +8890,6 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let some (_, _, k, left) := partial? | return [g]
     return left ++ (← walk k user extra (fuel - 1))
   trace[fsym.prof] "norule {((← IO.getNumHeartbeats)-h2)/1000}"
-  -- a literal pointer that the state does not name: from the region that holds it
-  if let some (x', e) ← rebaseLitPtr? P x then
-    trace[fsym] "rebased a literal pointer:{indentExpr x'}"
-    return ← walk (← rewriteCmd g L α P Q c x { expr := x', proof? := some e }) user extra
-      (fuel - 1)
   -- views of the atoms that provide what a rule's precondition wanted
   if let some r ← viewed wanted then return r
   -- an indirect call that no rule covers: the arm that the function pointer selects

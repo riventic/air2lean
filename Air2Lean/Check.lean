@@ -634,6 +634,35 @@ partial def storesPaddedInt (types : Array Ty) (layouts : Array Layout) (id : Ty
   | some (.tuple fields) => fields.any go
   | _ => false
 
+/-- The type `id` has no runtime bits (Zig lowers an error union with such a payload to the error
+integer itself): the exporter's ABI size is 0 (the model's where the exporter has none), or it is
+`noreturn`. -/
+def zeroBitPayload (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool :=
+  uninhabitedTy types id || ((layouts[id]?.bind (·.size)).orElse fun _ => modelSize? types layouts id) == some 0
+
+/-- Zig represents the type `id` as the error integer without it being an error set: a `?E` (an
+optional of an error set) or an `E!T` whose `T` has no runtime bits (`zeroBitPayload`). -/
+def errIntRepr (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool :=
+  match types[id]? with
+  | some (.optional c) => (types[c]? matches some (.errorSet _))
+  | some (.errorUnion _ p) => zeroBitPayload types layouts p
+  | _ => false
+
+/-- The type `id` holds in memory a value of an `errIntRepr` type, as itself or as an array item,
+optional or error-union payload, struct, union or tuple field, vector lane or future result
+(`Dialect.errIntReprUndefined`). `fuel` bounds the walk. -/
+partial def storesErrIntRepr (types : Array Ty) (layouts : Array Layout) (id : TyId)
+    (fuel : Nat := types.size) : Bool :=
+  if fuel == 0 then false else
+  errIntRepr types layouts id ||
+  let go (c : TyId) := storesErrIntRepr types layouts c (fuel - 1)
+  match types[id]? with
+  | some (.optional c) | some (.errorUnion _ c) => go c
+  | some (.array _ c _) | some (.vector _ c) | some (.future c) => go c
+  | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any (go ·.2)
+  | some (.tuple fields) => fields.any go
+  | _ => false
+
 /-! ## Zig ≤0.16 representation casts (`docs/aggregate-casts.md`) -/
 
 /-- An aggregate whose ≤0.16 `@bitCast` is a representation cast: an array (with its sentinel,
@@ -4062,6 +4091,29 @@ def checkPaddedStorage (f : Func) : Except String Unit := do
           x86_64 backend), and this profile does not name one of those; export with a schema-12 \
           profile of the LLVM or self-hosted x86_64 backend, or use a power-of-two-byte integer"
 
+/-- A `?E`, or an `E!T` whose `T` has no runtime bits, in memory at an error width with padding
+bits where the backend's loads and stores of it are undefined (`Dialect.errIntReprUndefined`: Zig
+0.17's LLVM backend): every type of the function that holds one in memory (`storesErrIntRepr`) is
+rejected: a pointer to one, and an aggregate with one inside, which the backend loads and stores
+in memory (fail closed). Such a value outside memory stays, and so does every error width that
+fills its integer (8, 16 and 32 bits). Counterexample: an `E` read through the payload pointer
+of a stored `?E` is poison in native code where the model read the stored error
+(`tests/roadmap/enc-exactness/opt_error.zig`). -/
+def checkErrIntStorage (f : Func) : Except String Unit := do
+  unless f.dialect.errIntReprUndefined && f.errorSetBits != 8 * Zig.intSize f.errorSetBits do return
+  for (t, id) in f.types.zipIdx do
+    -- A pointer to one; any other type with one inside (the value itself is not in memory).
+    let held := match t with
+      | .ptr _ _ c => storesErrIntRepr f.types f.layouts c
+      | _ => storesErrIntRepr f.types f.layouts id && !errIntRepr f.types f.layouts id
+    if held then
+      throw s!"{f.name}: a `?E` or an `E!T` with a zero-bit `T` in memory (type {id}) at a \
+        {f.errorSetBits}-bit error width (`--error-limit`) is outside the subset for Zig \
+        {f.dialect.version} with the LLVM backend: it stores and loads these as the error integer \
+        with the extension of an undefined signedness (`Type.intInfo` is `unreachable` for them; \
+        observed: sign extension where an `E` is zero-extended), so an `E` read from such storage \
+        can be poison; use an error width of 8, 16 or 32 bits, or keep the value out of memory"
+
 /-- Reject anything `Emit.lean` cannot translate: see the module doc. `device`: the
 `--device-contract` (`CheckCtx.device`). -/
 def check (f : Func) (device : Option DeviceContract := none) : Except String Unit := do
@@ -4156,6 +4208,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
   checkBodiesEnd f
   -- Last: a function outside the subset for a more specific reason reports that one.
   checkPaddedStorage f
+  checkErrIntStorage f
 
 /-- First-occurrence instruction types and literal IDs for one function. Building this
 index does not hide duplicate-ID errors: structural validation still scans in source order. -/

@@ -12,13 +12,13 @@ open Zig ErrorWidthRun
 deriving instance DecidableEq for Except
 
 def main : IO Unit := do
-  run 16 ⟨ErrorWidth16.storeError, ErrorWidth16.storeOptional, ErrorWidth16.loadOptional,
+  run 16 ⟨ErrorWidth16.storeError, some ⟨ErrorWidth16.storeOptional, ErrorWidth16.loadOptional⟩,
     ErrorWidth16.unionTry8, ErrorWidth16.unionTry64, ErrorWidth16.setPayload, ErrorWidth16.loadUnion⟩
-  run 8 ⟨ErrorWidth8.storeError, ErrorWidth8.storeOptional, ErrorWidth8.loadOptional,
+  run 8 ⟨ErrorWidth8.storeError, some ⟨ErrorWidth8.storeOptional, ErrorWidth8.loadOptional⟩,
     ErrorWidth8.unionTry8, ErrorWidth8.unionTry64, ErrorWidth8.setPayload, ErrorWidth8.loadUnion⟩
-  run 10 ⟨ErrorWidth10.storeError, ErrorWidth10.storeOptional, ErrorWidth10.loadOptional,
+  run 10 ⟨ErrorWidth10.storeError, some ⟨ErrorWidth10.storeOptional, ErrorWidth10.loadOptional⟩,
     ErrorWidth10.unionTry8, ErrorWidth10.unionTry64, ErrorWidth10.setPayload, ErrorWidth10.loadUnion⟩
-  run 17 ⟨ErrorWidth17.storeError, ErrorWidth17.storeOptional, ErrorWidth17.loadOptional,
+  run 17 ⟨ErrorWidth17.storeError, some ⟨ErrorWidth17.storeOptional, ErrorWidth17.loadOptional⟩,
     ErrorWidth17.unionTry8, ErrorWidth17.unionTry64, ErrorWidth17.setPayload, ErrorWidth17.loadUnion⟩
   -- The widths really differ: 2, 1, 2 and 4 code bytes; E!u8 is 4, 2, 4 and 8 bytes.
   check "code sizes" ([16, 8, 10, 17].map errCodeSize) [2, 1, 2, 4]

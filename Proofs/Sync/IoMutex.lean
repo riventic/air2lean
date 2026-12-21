@@ -8,12 +8,15 @@ The per-item obligation of `Io.Mutex` (Zig 0.16.0's std code) in this program's 
 its `lockUncancelable` and `unlock` are `Io.Mutex`'s code (`IoMutexCode`,
 `ZigLean/Sep/Full/IoMutex.lean`), so they satisfy the mutex contract (`MutexImpl`) for every
 protocol that has the lock. This file gives the program's names and the unfolding equations.
+The golden cases' instances (`Proofs/Sync/MutexCases.lean`) are copies of the marked block,
+renamed and checked by `scripts/gen-integrity.py instances`.
 -/
 
 open Zig Zig.Conc Zig.Full
 
 namespace Sync
 
+-- BEGIN case instances source mutex
 /-- The states of `Io.Mutex`. -/
 def ioMutexS : LockWord.States Io_Mutex_State where
   unl := .unlocked
@@ -60,5 +63,6 @@ def ioMutexCode : IoMutexCode Tgt where
 
 /-- **`Io.Mutex` of this program is a mutex** (`MutexImpl`). -/
 def ioMutex : MutexImpl Tgt := ioMutexCode.impl
+-- END case instances
 
 end Sync

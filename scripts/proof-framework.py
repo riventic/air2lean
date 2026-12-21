@@ -39,7 +39,8 @@ shrinks except by an explicit, reviewed decision.
 
 A judgment is recognised by name (`SUFFIXES`) and by structure (`structural_judgment`: a Prop-valued
 declaration over a program and an assertion, a contract structure with program fields and an
-assertion field or a field stating a judgment, a step relation over two memories), so a new
+assertion field or a field stating a judgment, directly or through a Prop-valued alias of the same
+file (`judgment_aliases`), a step relation over two memories), so a new
 judgment with any name is reported. A registry is recognised by the syntax form that declares it,
 never by the name it declares.
 
@@ -238,16 +239,30 @@ def states_judgment(chunk):
     return False
 
 
-def structural_judgment(kind, chunk):
-    """Whether the declaration `chunk` of the given kind is a judgment candidate (see PROGRAM_TYPE)."""
+def judgment_aliases(code):
+    """The Prop-valued `def`s and `abbrev`s of a file whose body states a judgment
+    (`abbrev AppendPos … : Prop := ∀ …, CTriple …`): a structure field of such a type states one."""
+    names = set()
+    for chunk in chunks(code, DECL_START):
+        m = DECL_START.match(chunk)
+        if m[1] in ("def", "abbrev") and prop_valued(signature(chunk)) and states_judgment(
+                chunk[len(signature(chunk)):]):
+            names.add(m[2].split(".")[-1])
+    return names
+
+
+def structural_judgment(kind, chunk, aliases=frozenset()):
+    """Whether the declaration `chunk` of the given kind is a judgment candidate (see PROGRAM_TYPE);
+    `aliases`: the file's `judgment_aliases`."""
     head = signature(chunk)
     prop = prop_valued(head)
     if prop and PROGRAM_TYPE.search(head) and ASSERTION_TYPE.search(head):
         return True
     if kind not in ("structure", "class"):
         return False
+    names_alias = any(re.search(rf"(?<![\w'.]){re.escape(a)}(?![\w'])", chunk) for a in aliases)
     if SEP_ASSERTION.search(chunk) or PROGRAM_TYPE.search(chunk) and (
-            ASSERTION_TYPE.search(chunk) or states_judgment(chunk)):
+            ASSERTION_TYPE.search(chunk) or states_judgment(chunk) or names_alias):
         return True
     return prop and sum(len(m.split()) for m in MEM_BINDER.findall(head)) >= 2
 
@@ -302,9 +317,10 @@ def scan_file(path, text):
     for name in DECL.findall(code):
         if name.split(".")[-1].endswith(SUFFIXES) and name.split(".")[-1][:1].isupper():
             judgments.add(name)
+    aliases = judgment_aliases(code)
     for chunk in chunks(code, DECL_START):
         m = DECL_START.match(chunk)
-        if m[2].split(".")[-1][:1].isupper() and structural_judgment(m[1], chunk):
+        if m[2].split(".")[-1][:1].isupper() and structural_judgment(m[1], chunk, aliases):
             judgments.add(m[2])
     for chunk in chunks(code, TACTIC_DECL):
         s = STRING.search(chunk)
