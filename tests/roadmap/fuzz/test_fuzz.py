@@ -300,6 +300,181 @@ class MemProfile(unittest.TestCase):
                     self.assertEqual(len(node), 4)
 
 
+def _conc(cells, tasks, ret=("var", "pr1"), relaxed=0, opts=(0, 0, 0)):
+    """A conc program with one block `pr1`; a task is `(args, body, ret)`."""
+    par = ["par", "pr1", list(opts), cells, [{"args": a, "body": b, "ret": r} for a, b, r in tasks]]
+    return {**_program([par], ret, (), (), "conc"), "types": json.loads(json.dumps(LANG_TYPES)), "relaxed": relaxed}
+
+
+class ConcProfile(unittest.TestCase):
+    """The conc profile: threads (`ConcGen`)."""
+
+    SUM = ["rmw", "ca2", "u32", "add", 0, LIT("u32", 5)]
+    LOCK = ["lock", "cm3", "mutex", [["cg4", "u8", "xor", LIT("u8", 1)]], ["cp5", "u8", LIT("u8", 250), LIT("u8", 9)]]
+    EVENT = ["pub", "cd6", "u32", LIT("u32", 7), 1]
+
+    def test_generation_is_deterministic_well_typed_and_covers_the_family(self):
+        found, outcomes = set(), []
+        for seed in range(150):
+            program = zig_gen.generate(seed, "conc")
+            self.assertEqual(program, zig_gen.generate(seed, "conc"))
+            self.assertIsNone(zig_gen.typecheck_error(program), seed)
+            found |= zig_gen.features(program)
+            outcomes += zig_gen.evaluate(program)
+            for zig in (None, "0.15.2"):
+                source = zig_gen._renderer(program, zig).source("fuzz_c", [])
+                self.assertEqual("std.Io" in source, zig is None and zig_gen._renderer(program).needs_io, seed)
+        self.assertEqual(found, set(zig_gen.CONC_FEATURES))
+        # Most outcomes are values; some inputs have several threads that panic.
+        self.assertGreater(sum("ok" in o for o in outcomes), len(outcomes) * 2 // 3)
+        self.assertTrue(any("also" in o for o in outcomes))
+
+    def test_a_block_has_the_value_of_every_schedule(self):
+        update = lambda v: [["c_rmw", "ca2", "Add", "acq_rel", LIT("u32", v)],  # noqa: E731
+                            ["c_lock", "cm3", "defer", [["g_set", "cg4", "^=", LIT("u8", v)], ["g_pair", "cp5", LIT("u8", v)]]]]
+        tasks = [([], update(3) + [["c_pub", "cd6"]], ["tl"]),
+                 ([["v7", "i7", LIT("i7", -1)]],
+                  update(4) + [["c_obs", "cl8", "u8", "cm3", 1], ["c_wait", "cl9", "u32", "cd6"], ["tl_set", "+%=", ["var", "cl9"]]],
+                  ["bin", "+%", ["tl"], ["conv", "widen", "u8", "u32", ["var", "cl8"]]])]
+        want = 0
+        # out[0], out[1] = 7 + 7 + (250 + 9) % 256, ca2, cg4, cp5[0], cp5[1], cd6
+        for value in (7, 17, 5 + 3 + 4, 1 ^ 3 ^ 4, (250 + 7) % 256, 9 - 7, 7):
+            want = (want * 31 + value) % 2**32
+        cells = [self.SUM, self.LOCK, self.EVENT]
+        program = _conc(cells, tasks)
+        self.assertIsNone(zig_gen.typecheck_error(program))
+        self.assertEqual(zig_gen.evaluate(program)[0], {"ok": want})
+
+    def test_programs_with_a_schedule_dependent_result_are_rejected(self):
+        done = ([], [["c_pub", "cd6"]], LIT("u32", 0))
+        wait = ([], [["c_wait", "cl9", "u32", "cd6"]], ["var", "cl9"])
+        self.assertIsNone(zig_gen.typecheck_error(_conc([self.EVENT], [done, wait])))
+        cases = {
+            "another group's update": _conc([self.SUM], [([], [["c_rmw", "ca2", "Xor", "acq_rel", LIT("u32", 1)]], LIT("u32", 0))]),
+            "a wait before the task that publishes": _conc([self.EVENT], [wait, done]),
+            "an event that is never set": _conc([self.EVENT], [([], [], LIT("u32", 0))]),
+            "two publications": _conc([self.EVENT], [done, done]),
+            "a publication that may not happen": _conc([self.EVENT], [([], [["if", LIT("bool", True), [["c_pub", "cd6"]], []]],
+                                                                      LIT("u32", 0))]),
+            "a guarded variable without its lock": _conc([self.LOCK], [([], [["g_set", "cg4", "^=", LIT("u8", 1)]], LIT("u32", 0))]),
+            "a lock taken twice": _conc([self.LOCK], [([], [["c_lock", "cm3", "end", [["c_lock", "cm3", "end", []]]]], LIT("u32", 0))]),
+            "a cell outside its block": {**_conc([self.SUM], [([], [], LIT("u32", 0))]), "funcs": [
+                {"name": "work", "params": [], "err": False, "ret": LIT("u32", 0),
+                 "body": [["c_rmw", "ca2", "Add", "acq_rel", LIT("u32", 1)]]}]},
+        }
+        # Locks are taken in one order: the second one inside the first, never the other way round.
+        second = ["lock", "cm7", "spin", [], ["cp8", "u8", LIT("u8", 1), LIT("u8", 2)]]
+        nest = lambda a, b: _conc([self.LOCK, second], [([], [["c_lock", a, "end", [["c_lock", b, "end", []]]]], LIT("u32", 0))])  # noqa: E731
+        self.assertIsNone(zig_gen.typecheck_error(nest("cm3", "cm7")))
+        cases["a lock order cycle"] = nest("cm7", "cm3")
+        for name, program in cases.items():
+            self.assertIsNotNone(zig_gen.typecheck_error(program), name)
+
+    def test_several_panicking_threads(self):
+        zero = LIT("u32", 0)
+        divide = ([["v7", "u32", ["var", "p1"]]], [["let", "x8", "u32", ["div", "/", "u32", LIT("u32", 9), ["var", "v7"], False]]],
+                  ["var", "x8"])
+        narrow = ([["v9", "u32", ["var", "p0"]]], [["let", "x10", "u8", ["conv", "intcast", "u32", "u8", ["var", "v9"]]]],
+                  ["conv", "widen", "u8", "u32", ["var", "x10"]])
+        program = _conc([], [divide, narrow])
+        self.assertIsNone(zig_gen.typecheck_error(program))
+        outcomes = dict(zip(zig_gen.EXT_INPUTS, zig_gen.evaluate(program)))
+        self.assertIn("ok", outcomes[(1, 2)])
+        self.assertEqual(outcomes[(7, 0)], {"panic": "divideByZero"})
+        both = {**_conc([], [divide, narrow]), "funcs": json.loads(json.dumps(program["funcs"]).replace('["var", "p1"]', json.dumps(zero)))}
+        outcomes = dict(zip(zig_gen.EXT_INPUTS, zig_gen.evaluate(both)))
+        self.assertEqual(outcomes[(4294967295, 7)], {"panic": "divideByZero", "also": ["integerOutOfBounds"]})
+        self.assertEqual(outcomes[(1, 2)], {"panic": "divideByZero"})
+
+    def test_verify_accepts_any_first_panic_and_no_other_schedule_difference(self):
+        policy = zig_gen.panic_policy()
+        first, second = (f"fail Zig.Error.{policy[p]}" for p in ("divideByZero", "integerOutOfBounds"))
+        expected = [{"ok": 3}, {"panic": "divideByZero", "also": ["integerOutOfBounds"]}]
+        lean = lambda *lines: zig_gen.verify(expected, "\n".join(lines), "lean")  # noqa: E731
+        self.assertEqual(lean("FUZZ 0 ok 3", f"FUZZ 1 {second}", f"FUZZALT 1 {first}"), [])
+        self.assertTrue(lean("FUZZ 0 ok 3", "FUZZALT 0 ok 4", f"FUZZ 1 {first}"))
+        self.assertTrue(lean("FUZZ 0 ok 3", f"FUZZALT 0 {first}", f"FUZZ 1 {first}"))
+        self.assertTrue(lean("FUZZ 0 ok 3", f"FUZZ 1 {first}", "FUZZALT 1 fail Zig.Error.illegal"))
+        self.assertTrue(lean("FUZZ 0 ok 3", f"FUZZ 1 {first}", "FUZZALT 1 ok 0"))
+        native = lambda *lines: zig_gen.verify(expected, "\n".join(lines), "native")  # noqa: E731
+        self.assertEqual(native("FUZZSTART 0", "FUZZ 0 ok 3", "FUZZ 1 panic integerOutOfBounds", "FUZZSTOP"), [])
+        self.assertTrue(native("FUZZSTART 0", "FUZZ 0 varies 3", "FUZZ 1 panic divideByZero", "FUZZSTOP"))
+        self.assertTrue(native("FUZZSTART 0", "FUZZ 0 ok 3", "FUZZSTOP"))  # it stopped without a panic
+        self.assertTrue(native("FUZZSTART 0", "FUZZ 0 ok 3", "FUZZEXIT 124"))  # a deadlock
+
+    def test_harness_goes_on_after_a_panic_and_stops_a_deadlock(self):
+        script = ("import sys, time\nfirst = int(sys.argv[1])\nprint('FUZZSTART', first, file=sys.stderr, flush=True)\n"
+                  "for k in range(first, 4):\n"
+                  "    if k == 1: print('FUZZ 1 panic divideByZero\\nFUZZSTOP', file=sys.stderr); sys.exit(0)\n"
+                  "    if k == 3: time.sleep(60)\n"
+                  "    print('FUZZ', k, 'ok', k, file=sys.stderr, flush=True)\n")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(zig_gen, "HARNESS_TIMEOUT", 2):
+            path = Path(tmp) / "harness.py"
+            path.write_text(script)
+            text = zig_gen.run_harness([sys.executable, str(path)], 4)
+        self.assertEqual(text.splitlines(), ["FUZZSTART 0", "FUZZ 0 ok 0", "FUZZ 1 panic divideByZero", "FUZZSTOP",
+                                             "FUZZSTART 2", "FUZZ 2 ok 2", "FUZZEXIT 124"])
+        expected = [{"ok": 0}, {"panic": "divideByZero"}, {"ok": 2}]
+        self.assertEqual(zig_gen.verify(expected, "\n".join(text.splitlines()[:-1]), "native"), [])
+        self.assertTrue(zig_gen.verify(expected + [{"ok": 3}], text, "native"))
+
+    def test_lean_checks_run_a_spawning_entry_under_many_schedules(self):
+        gen = ("\ndef dispatch : Tgt → Zig.ConcM Tgt Unit\n"
+               "def entry (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do")
+        text = zig_gen.lean_checks(gen, "Fuzzc1", [{"ok": 1}] * 8)
+        self.assertIn("(Fuzzc1.entry {} 1#32 2#32)", text)
+        self.assertIn("Fuzzc1.dispatch", text)
+        self.assertIn(f"List.range {zig_gen.MODEL_SCHEDULES}", text)
+        single = zig_gen.lean_checks("def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do", "Fuzzc1",
+                                     [{"ok": 1}] * 8)
+        self.assertIn("(fun t => nomatch t)", single)
+
+    def test_control_program_and_seeded_bugs(self):
+        program = zig_gen.conc_control_program()
+        self.assertTrue(all("ok" in o for o in zig_gen.evaluate(program)))
+        # The shapes the translator emits on Zig 0.17.1 (first line of the lock) and 0.15.2 (second).
+        gen = ("let i6 ← Zig.cmpxchgAsC Zig.AtomicOrder.acquire Zig.AtomicOrder.relaxed 4 i5 Io_Mutex_State.unlocked x\n"
+               "let i7 ← Zig.atomicRmwC Zig.RmwOp.or false Zig.AtomicOrder.acquire 4 i5 (1 : BitVec 32)\n"
+               "let _i8 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.acqRel 4 i5 (1 : BitVec 32)\n"
+               "Zig.atomicStoreC Zig.AtomicOrder.release 4 i7 (1 : BitVec 32)\n"
+               "let _i60 ← Zig.joinC v32\n"
+               "let i117 ← Zig.callMC (Zig.tlsPtr 0)\n")
+        seeded = {name: zig_gen.seed_bug(gen, name) for name in zig_gen.control_bugs("conc")}
+        self.assertEqual(len(set(seeded.values()) - {gen}), 5)
+        self.assertIn("cmpxchgAsC Zig.AtomicOrder.relaxed Zig.AtomicOrder.relaxed", seeded["lock-relaxed"])
+        self.assertIn("RmwOp.or false Zig.AtomicOrder.relaxed", seeded["lock-relaxed"])
+        self.assertIn("RmwOp.add false Zig.AtomicOrder.acqRel", seeded["lock-relaxed"])
+        self.assertIn("← pure ()\n", seeded["join-dropped"])
+
+    def test_shrinker_reduces_threads_cells_and_the_source(self):
+        def fails(program):  # a compare-exchange loop on a lock-guarded block's neighbour
+            return '["c_cas"' in json.dumps(program["funcs"])
+
+        seed = next(s for s in range(100) if fails(zig_gen.generate(s, "conc")))
+        program = zig_gen.generate(seed, "conc")
+        reduced = zig_gen.shrink(program, fails)
+        self.assertTrue(zig_gen.typecheck(reduced) and fails(reduced))
+        for candidate in zig_gen.candidates(reduced):
+            self.assertFalse(zig_gen.size(candidate) < zig_gen.size(reduced) and zig_gen.typecheck(candidate) and fails(candidate))
+        pars = [n for _, n in shrink.nodes(reduced) if isinstance(n, list) and n[:1] == ["par"]]
+        self.assertEqual([(len(p[3]), len(p[4])) for p in pars], [(1, 1)])
+        self.assertEqual([f["name"] for f in reduced["funcs"]], ["work"])
+        with tempfile.TemporaryDirectory() as tmp:
+            whole = zig_gen.write_case(reduced, Path(tmp) / "a").read_text()
+            pruned = zig_gen.write_case(reduced, Path(tmp) / "b", prune=True).read_text()
+        self.assertLess(len(pruned.splitlines()), 60)
+        self.assertLess(len(pruned), len(whole))
+        for kept in ("cmpxchg", "std.Thread.spawn", "pub fn entry("):
+            self.assertIn(kept, pruned)
+
+    def test_shrinking_stops_at_the_deadline_with_a_failing_program(self):
+        program = zig_gen.generate(3, "conc")
+        with mock.patch.object(zig_gen.time, "monotonic", side_effect=[0] + [1] * 5 + [100] * 10):
+            reduced = zig_gen.shrink(program, lambda p: True, seconds=50)
+        self.assertTrue(zig_gen.typecheck(reduced))
+        self.assertLess(zig_gen.size(reduced), zig_gen.size(program))
+
+
 class ZigGenerator(unittest.TestCase):
     def test_generation_is_deterministic_and_well_typed(self):
         for seed in range(150):

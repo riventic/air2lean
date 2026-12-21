@@ -15,9 +15,10 @@ evaluation, LIFO defers, errdefer only on error return). Programs exercise point
 globals, defer/errdefer cleanup, tagged unions, casts and nested loops/switches. The `wide` profile
 adds u16/u64/i64 arithmetic and a cast table, arrays (also aliased through element pointers),
 slices with `for` loops, optionals with `orelse`/capturing `if`, and structs (value copies, field
-pointers, pointer-taking helpers). The `core` profile generates exactly the original subset, so its
-seeds keep their meaning. The heavy differential (native Zig test, AIR export, translation, Lean
-evaluation) is check.sh --heavy.
+pointers, pointer-taking helpers). `ext`, `lang` and `mem` add illegal behaviour, the other language
+families and unions in memory, and `conc` adds threads. The `core` profile generates exactly the
+original subset, so its seeds keep their meaning. The heavy differential (native Zig test, AIR
+export, translation, Lean evaluation) is check.sh --heavy.
 """
 import argparse
 import copy
@@ -5995,8 +5996,8 @@ def _without_cells(node, names):
 
 
 def conc_candidates(program):
-    """Reductions of the threads of a conc program: a block, task, cell, guarded variable or task argument
-    less, and the simplest options."""
+    """Reductions of the threads of a conc program: a block, nesting level, task, cell, guarded variable or
+    task argument less, and the simplest options."""
     if program["relaxed"]:
         yield {**program, "relaxed": 0}
     for path, node in list(_nodes(program)):
@@ -6004,6 +6005,10 @@ def conc_candidates(program):
             continue
         _, name, opts, cells, tasks = node
         yield _set(program, path, ["let", name, "u32", ["lit", "u32", 0]])
+        for task in tasks:  # a nested block in the place of this one
+            for _, inner in _nodes(task["body"]):
+                if _tagged(inner, ("par",)) and len(inner) == 5:
+                    yield _set(program, path, ["par", name, *inner[2:]])
         for k in range(len(tasks)):
             rest = tasks[:k] + tasks[k + 1:]
             yield _set(program, path, ["par", name, opts, cells, rest])
@@ -6060,6 +6065,10 @@ def candidates(program):
             continue
         for k, s in enumerate(block):
             yield _set(program, path, block[:k] + block[k + 1:])
+            if s[0] == "let":  # with its reads, whose replacement alone may be longer
+                literal = ["lit", s[2], False if s[2] == "bool" else 0]
+                yield _set(program, path, block[:k] + _substitute(block[k + 1:],
+                                                                  lambda n: literal if n == ["var", s[1]] else None))
             # Splice a nested block in place of its compound statement.
             inner = []
             if s[0] == "if":
@@ -6338,6 +6347,17 @@ CONTROL_BUGS = {
                              "a union's tag is stored over its payload", "mem"),
     "extern-byte-off-by-one": (r"\(·\.elem 1 \((\d+) : BitVec 64\)\)", lambda m: f"(·.elem 1 ({int(m[1]) + 1} : BitVec 64))",
                                "a constant byte index of an extern union member is the next byte", "mem"),
+    # The synchronization of the threads: dropped, it is a data race under some schedule (`.illegal`).
+    "atomic-add-is-sub": (r"\bZig\.atomicRmwC Zig\.RmwOp\.add\b", "Zig.atomicRmwC Zig.RmwOp.sub",
+                          "an atomic addition subtracts", "conc"),
+    "publish-relaxed": (r"\bZig\.atomicStoreC Zig\.AtomicOrder\.release\b", "Zig.atomicStoreC Zig.AtomicOrder.relaxed",
+                        "a release store does not publish the writes before it", "conc"),
+    # `std.Io.Mutex` takes a free lock with `cmpxchg`, `std.Thread.Mutex` (before 0.16) with `fetchOr`.
+    "lock-relaxed": (r"\b(Zig\.(?:cmpxchgAsC|atomicRmwC Zig\.RmwOp\.or false)) Zig\.AtomicOrder\.acquire\b",
+                     r"\1 Zig.AtomicOrder.relaxed", "taking a free mutex does not acquire what its last owner wrote", "conc"),
+    "join-dropped": (r"\bZig\.joinC \w+", "pure ()", "a join does not wait for the thread", "conc"),
+    "threadlocal-shared": (r"\bZig\.tlsPtr (\d+)", r"pure (⟨some \1, 0⟩ : Zig.Ptr)",
+                           "every thread uses the main thread's instance of a threadlocal variable", "conc"),
 }
 
 
@@ -6409,6 +6429,31 @@ def mem_control_program():
     return program
 
 
+def conc_control_program():
+    """A fixed conc program: two threads that share an atomic sum, a mutex with a variable and a pair, a
+    published variable and a thread-local one, each of which decides the value."""
+    lit, var = (lambda v: ["lit", "u32", v]), (lambda name: ["var", name])
+    cells = [["rmw", "ca1", "u32", "add", 0, lit(5)],
+             ["lock", "cm2", "mutex", [["cg3", "u32", "add", lit(1)]], ["cp4", "u32", lit(100), lit(11)]],
+             ["pub", "cd5", "u32", lit(77), 0]]
+    first = {"args": [["v6", "u32", var("p0")]], "ret": ["tl"],
+             "body": [["c_rmw", "ca1", "Add", "acq_rel", var("v6")],
+                      ["c_lock", "cm2", "defer", [["g_set", "cg3", "+%=", var("v6")], ["g_pair", "cp4", lit(3)]]],
+                      ["c_pub", "cd5"], ["tl_set", "+%=", var("v6")]]}
+    second = {"args": [["v7", "u32", var("p1")]],
+              "body": [["c_rmw", "ca1", "Add", "seq_cst", lit(7)], ["c_sub", "cl8", "u32", "cd5"],
+                       ["c_lock", "cm2", "end", [["g_set", "cg3", "+%=", var("v7")]]],
+                       ["c_obs", "cl9", "u32", "cm2", 0], ["tl_set", "+%=", lit(9)]],
+              "ret": ["bin", "+%", ["tl"], ["bin", "+%", var("cl8"), var("cl9")]]}
+    types = {key: ty for key, ty in mem_control_program()["types"].items() if key not in MEM_SHAPE_KEYS}
+    program = {"seed": 0, "globals": [], "profile": "conc", "relaxed": 0, "types": types,
+               "funcs": [{"name": "work", "params": [["p0", "u32"], ["p1", "u32"]], "err": False,
+                          "body": [["par", "pr10", [0, 0, 0], cells, [first, second]]], "ret": var("pr10")}]}
+    error = typecheck_error(program)
+    assert error is None, error
+    return program
+
+
 def seed_bug(gen_text, name):
     """The translated file with the seeded model bug `name`; it must change the file."""
     pattern, replacement = CONTROL_BUGS[name][:2]
@@ -6418,7 +6463,7 @@ def seed_bug(gen_text, name):
     return mutated
 
 
-CONTROL_PROGRAMS = {"ext": control_program, "mem": mem_control_program}
+CONTROL_PROGRAMS = {"ext": control_program, "mem": mem_control_program, "conc": conc_control_program}
 
 
 def cmd_control(args):
@@ -6643,7 +6688,8 @@ def main(argv=None):
     control = sub.add_parser("control", help="list the seeded model bugs, or write the control case to OUT_DIR")
     control.add_argument("out", nargs="?")
     control.add_argument("--profile", choices=sorted(CONTROL_PROGRAMS), default="ext",
-                         help="the control program: ext (every profile's operations) or mem (unions in memory)")
+                         help="the control program: ext (every profile's operations), mem (unions in memory) or "
+                              "conc (threads)")
     shrink_ = sub.add_parser("shrink", parents=[zig_version])
     shrink_.add_argument("program")
     shrink_.add_argument("--command", required=True, help="shell command; {dir} is the case directory")
