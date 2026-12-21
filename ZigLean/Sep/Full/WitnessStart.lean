@@ -473,12 +473,14 @@ theorem FAdmit.At.init_cbytesAt (σ : Placement) (gs : List (Array Byte × Nat �
       FAdmit.At (Mem.ofGlobals σ gs) (cbytesAt ⟨some j, 0⟩ A gs[j].1) := by
   obtain ⟨A, hA, hkn⟩ := Mem.ofGlobals_kn σ gs hj hk
   have hi := initRes_holds σ gs hK
-  obtain ⟨r, hh, hp⟩ := cbytesAt_of_kn (p := ⟨some j, 0⟩) rfl (Nat.le_refl _) hkn hi.1 hi.2
+  obtain ⟨r, hh, hp⟩ := cbytesAt_of_kn (p := ⟨some j, 0⟩) rfl (by simp) hkn hi.1 hi.2
   exact ⟨A, hA, FAdmit.At.dropL ⟨r, _, hh, hp⟩⟩
 
 end Witness
 
 namespace Full
+
+open FAssn
 
 /-- **An error claim about the program's entry** (`FErrTriple`) applied to the run from the memory
 at program start: it ends in an error that the claim allows. -/
