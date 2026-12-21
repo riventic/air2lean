@@ -1070,6 +1070,52 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.case_instances(write=True)
                 self.assertEqual(cases.read_text(), broken)
 
+    def test_generated_names_follow_each_translation(self):
+        def translation(n, extra=""):
+            return (f"namespace X\ninductive workExit where\n  | ret\n  | br{n} (v : BitVec 32)\n  | rep{n + 1}\n"
+                    f"{extra}\ninductive otherExit where\n  | ret\n  | br3\n\n"
+                    f"def work.again{n + 1} : workExit → Bool\n  | _ => false\n"
+                    f"def work.loop{n + 1} (p0 : Zig.Ptr) : Unit := ()\n"
+                    f"def work (p0 : Zig.Ptr) : Unit := ()\ndef lock := 1\n")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"lock": "mutex"}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            gen = Path(tmp) / gi.case_api("threadsync", "0.15.2", "linux")[0]
+            gen.parent.mkdir(parents=True)
+            (root / "Gen.lean").write_text(translation(3))
+            body = "def code := (lock, work work.loop4 work.again4, (.br3 : workExit), workExit.rep4, s.local1)"
+            (root / "Demo.lean").write_text(f"-- BEGIN case instances\n{body}\n-- END case instances\n")
+            dst = root / "DemoCases.lean"
+            ns = gi.case_api("threadsync", "0.15.2", "linux", "CaseContracts")[1]
+            opened = f"namespace {ns}\nopen {gi.case_api('threadsync', '0.15.2', 'linux')[1]}\n"
+            stale = f"{opened}-- BEGIN case instances\nstale\n-- END case instances\nend\n"
+            dst.write_text(stale)
+            # The numbered exits and helpers are this translation's; every other name is kept.
+            gen.write_text(translation(13))
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertIn("def code := (mutex, work work.loop14 work.again14, (.br13 : workExit), "
+                          "workExit.rep14, s.local1)", dst.read_text())
+            # Fail closed: another exit shape, a missing name, another number of loops, an exit
+            # whose type is not named or named with different counterparts.
+            for case_gen, public in ((translation(13, "  | br9"), body),
+                                     (translation(13).replace("def lock := 1", ""), body),
+                                     (translation(13) + "def work.loop9 (p0 : Zig.Ptr) : Unit := ()\n", body),
+                                     (translation(13), "def code := (.br3 : _)"),
+                                     (translation(13), body + " otherExit")):
+                gen.write_text(case_gen)
+                (root / "Demo.lean").write_text(f"-- BEGIN case instances\n{public}\n-- END case instances\n")
+                dst.write_text(stale)
+                with self.subTest(case_gen=case_gen, public=public), \
+                        self.assertRaisesRegex(ValueError, "own source|exit type"):
+                    gi.case_instances(write=True)
+                self.assertEqual(dst.read_text(), stale)
+            # Without the case's translation the block is copied as it is (Lean checks it).
+            gen.unlink()
+            (root / "Demo.lean").write_text(f"-- BEGIN case instances\n{body}\n-- END case instances\n")
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertIn("work.loop4", dst.read_text())
+
 
 class InvgenRecordTests(unittest.TestCase):
     """`invgen`: an `Inv.lean` record against the checkout's generator and inputs."""
