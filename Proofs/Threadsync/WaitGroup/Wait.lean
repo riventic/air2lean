@@ -288,7 +288,8 @@ post, `FGroup.Done`). -/
 theorem inv_rd {G : ThreadId → Gh} {m : Mem} {rM : Res}
     (hi : (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .ev, wk := true })) m) (hs : E.IsSet m)
     (hle : ∀ j < (EV.hist m).size, IsSetW m j →
-      VClock.le (EV.hist m)[j]!.clock (m.clocks[0]!) = true) : (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .rd, wk := true })) m := by
+      VClock.le (EV.hist m)[j]!.clock (m.clocks[0]!) = true) :
+    (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .rd, wk := true })) m := by
   obtain ⟨rX, -, hu⟩ := id hi
   have h10 : (1 : ThreadId) ≠ 0 := by decide
   have h20 : (2 : ThreadId) ≠ 0 := by decide

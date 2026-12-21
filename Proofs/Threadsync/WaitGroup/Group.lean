@@ -107,8 +107,9 @@ theorem wp_finish {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp :
     (proto Lo taskOf).WP t (wi.finish sPtr) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ c b, (proto Lo taskOf).inv (upd G' t (⟨.gone, rp, rnil⟩, { ph := .fin, fc := c, sx := b })) m')
       G m d := by
-  refine WP.mono ?_ (wi.finish_wp fitsG rfl rfl t (gO rp { ph := .un }) (gF rp) rfl (fun _ _ => rfl) (fun _ => rfl)
-    (fun _ => .inr rfl) (fun _ => ⟨rfl, rfl⟩)
+  refine WP.mono ?_ (wi.finish_wp fitsG rfl rfl t (gO rp { ph := .un }) (gF rp) rfl
+    (fun _ _ => rfl) (fun _ => rfl) (fun _ => .inr rfl)
+    (fun _ => ⟨rfl, rfl⟩)
     (fun _ _ _ _ _ hG ⟨_, _, hu₁⟩ => unjoined hu₁ (by rw [hG]; rfl)
       fun h => by rw [hG] at h; cases h)
     (fun G m ⟨_, _, hu⟩ => ?_)
