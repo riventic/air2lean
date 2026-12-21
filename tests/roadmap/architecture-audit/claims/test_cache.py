@@ -148,10 +148,18 @@ def main(argv):
     fill = [sys.executable, '-B', str(ROOT / 'scripts/cas.py'), 'run', '--', 'lake', 'build', 'AuditClaims']
     settle_root(argv)
     # The extractor records whether its tool olean was reused; a first audit in a new checkout
-    # has no record yet. Make both build.sh runs see the same state.
+    # has no record yet. Make both build.sh runs see the same state, prepared the way the first
+    # of them runs, without the cache.
     import assumptions
-    with assumptions.prepared_tool():
-        pass
+    environment = dict(os.environ)
+    os.environ.clear()
+    os.environ.update(plain_env())
+    try:
+        with assumptions.prepared_tool():
+            pass
+    finally:
+        os.environ.clear()
+        os.environ.update(environment)
     with tempfile.TemporaryDirectory(prefix='air2lean-audit-cache.') as store:
         compiled = {'uncached build.sh': run(build, None)}
         plain, extraction = outputs(), json.dumps(snapshot.extract())
