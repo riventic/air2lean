@@ -2643,39 +2643,11 @@ def normView (e : Expr) : MetaM Expr := do
         if let some n ← natVal? x then return .done (mkNatLit n)
     return .continue)
 
-/-- The `EncField T U o get set` of the type `T`: `get`, `set` (beta-reduced) and its proof; cached
-per run. A struct's fields are read off its decoding, through fields of fields. A type that is no
-struct has the views that the library registers (`@[fsym]` on an `EncField`, `Full/EncViews.lean`):
-the first whose types unify with `T` and `U` and whose hypotheses hold (an `EncField` by this
-search again, any other by `decide`). -/
-partial def encFieldOf? (T U : Expr) (o : Nat) (fuel : Nat := 8) :
-    TacticM (Option (Expr × Expr × Expr)) := do
-  -- a value is not a field of itself (a load of the whole value is the `pts` rule's)
-  if T == U then return none
-  if fuel == 0 then outOfFuel; return none
-  cachedSearch (·.fields) (T, U, o) go
-where go : TacticM (Option (Expr × Expr × Expr)) := do
-  let some fs ← structFields? T | do
-    trace[fsym] "fields of {T}: not a struct's decoding"
-    for n in fsymEncViewExt.getState (← getEnv) do
-      let s ← saveState
-      try if let some r ← encView? n then return some r
-      catch ex => trace[fsym] "view {n} of {T}: {ex.toMessageData}"
-      s.restore
-    return none
-  let some j := fs.findIdx? fun f => f.lo ≤ o && o < f.hi | return none
-  let f := fs[j]!
-  if o == f.lo && (← withNewMCtxDepth (isDefEq f.ty U)) then return ← encFieldDirect T fs j
-  let some (_, _, h₂) ← encFieldOf? f.ty U (o - f.lo) (fuel - 1) | return none
-  -- the outer field through the cache (shared by every field inside it)
-  let some (_, _, h₁) ← encFieldOf? T f.ty f.lo fuel | return none
-  let pf ← mkAppM ``Zig.Full.EncField.comp #[h₁, h₂]
-  let a := (← inferType pf).getAppArgs
-  let (get, set) := (← Core.betaReduce a[5]!, ← Core.betaReduce a[6]!)
-  let ty ← mkAppM ``Zig.Full.EncField #[T, U, mkNatLit o, get, set]
-  return some (get, set, ← mkExpectedTypeHint pf ty)
-/-- The view that the registered lemma `n` gives. -/
-encView? (n : Name) : TacticM (Option (Expr × Expr × Expr)) := do
+/-- The `EncField T U o get set` that the registered view `n` gives, as `encFieldOf?` returns it.
+A hypothesis `EncField T' U' o' _ _` of the view is the whole value or `search T' U' o'`; any other
+is proved by `decide`. -/
+def encView? (T U : Expr) (o : Nat) (search : Expr → Expr → Nat → TacticM (Option (Expr × Expr × Expr)))
+    (n : Name) : TacticM (Option (Expr × Expr × Expr)) := do
   let lem ← mkConstWithFreshMVarLevels n
   let (args, _, concl) ← forallMetaTelescope (← inferType lem)
   let c := concl.getAppArgs
@@ -2698,13 +2670,44 @@ encView? (n : Name) : TacticM (Option (Expr × Expr × Expr)) := do
   let (get, set) := (← normView c[5]!, ← normView c[6]!)
   let ty := mkAppN concl.getAppFn #[T, U, c[2]!, c[3]!, mkNatLit o, get, set]
   return some (get, set, ← mkExpectedTypeHint pf ty)
-/-- A view's hypothesis `EncField T' U' o' _ _`: a view again, or the whole value. -/
-inner (ty : Expr) : TacticM (Option Expr) := do
+where inner (ty : Expr) : TacticM (Option Expr) := do
   let c := ty.getAppArgs
   let some o' ← natVal? c[4]! | return none
   if c[0]! == c[1]! then
     return if o' == 0 then some (← mkAppOptM ``Zig.Full.EncField.refl #[c[0]!, c[2]!]) else none
-  return (← encFieldOf? c[0]! c[1]! o' (fuel - 1)).map (·.2.2)
+  return (← search c[0]! c[1]! o').map (·.2.2)
+
+/-- The `EncField T U o get set` of the type `T`: `get`, `set` (beta-reduced) and its proof; cached
+per run. A struct's fields are read off its decoding, through fields of fields. A type that is no
+struct has the views that the library registers (`@[fsym]` on an `EncField`, `Full/EncViews.lean`):
+the first whose types unify with `T` and `U` and whose hypotheses hold (an `EncField` by this
+search again, any other by `decide`). -/
+partial def encFieldOf? (T U : Expr) (o : Nat) (fuel : Nat := 8) :
+    TacticM (Option (Expr × Expr × Expr)) := do
+  -- a value is not a field of itself (a load of the whole value is the `pts` rule's)
+  if T == U then return none
+  if fuel == 0 then outOfFuel; return none
+  cachedSearch (·.fields) (T, U, o) go
+where go : TacticM (Option (Expr × Expr × Expr)) := do
+  let some fs ← structFields? T | do
+    trace[fsym] "fields of {T}: not a struct's decoding"
+    for n in fsymEncViewExt.getState (← getEnv) do
+      let s ← saveState
+      try if let some r ← encView? T U o (encFieldOf? · · · (fuel - 1)) n then return some r
+      catch ex => trace[fsym] "view {n} of {T}: {ex.toMessageData}"
+      s.restore
+    return none
+  let some j := fs.findIdx? fun f => f.lo ≤ o && o < f.hi | return none
+  let f := fs[j]!
+  if o == f.lo && (← withNewMCtxDepth (isDefEq f.ty U)) then return ← encFieldDirect T fs j
+  let some (_, _, h₂) ← encFieldOf? f.ty U (o - f.lo) (fuel - 1) | return none
+  -- the outer field through the cache (shared by every field inside it)
+  let some (_, _, h₁) ← encFieldOf? T f.ty f.lo fuel | return none
+  let pf ← mkAppM ``Zig.Full.EncField.comp #[h₁, h₂]
+  let a := (← inferType pf).getAppArgs
+  let (get, set) := (← Core.betaReduce a[5]!, ← Core.betaReduce a[6]!)
+  let ty ← mkAppM ``Zig.Full.EncField #[T, U, mkNatLit o, get, set]
+  return some (get, set, ← mkExpectedTypeHint pf ty)
 
 /-- Prove a side goal `EncField T U o get set` (assigning `get` and `set`). -/
 def encFieldGoal (t : Expr) : TacticM (Option Expr) := do
