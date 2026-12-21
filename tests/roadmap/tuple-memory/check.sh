@@ -5,9 +5,11 @@
 #                                 compare with TupleMemory/<version>/Gen.lean, check that each
 #                                 version's Model.lean is the 0.17.1 one with the version renamed,
 #                                 build the library TupleMemory (tests/roadmap/lakefile.toml: the
-#                                 translations and the kernel proofs of the models), audit the
-#                                 models' axioms, compare the lines each model's `main` prints with
-#                                 the recorded native outputs expected/<version>-{x86_64,aarch64}.txt,
+#                                 translations, the kernel proofs of the models and
+#                                 RecordShape.lean: struct encodings emitted as `Zig.Enc.record`
+#                                 equal the literal instances), audit their axioms, compare
+#                                 the lines each model's `main` prints with the recorded
+#                                 native outputs expected/<version>-{x86_64,aarch64}.txt,
 #                                 reject every wrong model of expected/wrong.txt by that comparison,
 #                                 and run test_cli.py (the checker's rejections)
 #   check.sh --native VERSION     build native.zig with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE)
@@ -114,6 +116,9 @@ for v in "${versions[@]}"; do
   mains+=("TupleMemory.$t.Model:TupleMemory.$t.Model.main")
   theorems+=(--declaration "TupleMemory.$t.Model.byteAt_order" --declaration "TupleMemory.$t.Model.t3_lawful")
 done
+# Struct encodings emitted as `Zig.Enc.record` equal the literal instances (RecordShape.lean).
+models+=(TupleMemory.RecordShape)
+for s in waitGroup tally holder w; do theorems+=(--declaration "TupleMemory.RecordShape.${s}_shape"); done
 python3 -B scripts/fixtures.py build TupleMemory
 python3 -B scripts/fixtures.py audit "${models[@]}" "${theorems[@]}"
 python3 -B scripts/fixtures.py run "$work/lines" "${mains[@]}"

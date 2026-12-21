@@ -46,8 +46,8 @@ its fields (`toFields`, `ofFields`) and the fields' parts
 Every struct's registered instance (`emitEnc`) is `Enc.record` at its fields' storage
 dictionaries: its `encode` unfolds to `Enc.fields size [(o₀, a.encode v.f₀), …]`, and its
 `decode` to the binds `do pure { f₀ := ← decodeAt bs o₀, … }` in declaration order
-(`record_encode`, `record_decode`; `tests/roadmap/struct-record` checks both shapes equal on
-generated structs). A Zig ≤0.16 representation cast binds `Enc.record` at the cast's own field
+(`record_encode`, `record_decode`; `tests/roadmap/tuple-memory/TupleMemory/RecordShape.lean`
+checks the instances equal on generated structs). A Zig ≤0.16 representation cast binds `Enc.record` at the cast's own field
 dictionaries instead (`emitStorageEnc`'s `reprOpt`: an error's code in the compilation's
 numbering, an optional's flag rule), only for its two operands, and only where a field's
 dictionary differs; so the two dictionaries of a struct differ in nothing but those field

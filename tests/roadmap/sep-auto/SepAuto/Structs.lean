@@ -5,8 +5,10 @@ import ZigLean.Sep.Full.Region
 /-!
 # Structs as their fields (`StructLayout`, engine ledger #78, #79)
 
-A struct that the translator generates (its `Enc` writes `Enc.fields N [(o, Enc.encode x), …]` and
-decodes `do pure { f := ← Enc.decodeAt bs o, … }`) has a layout (`ZigLean/Sep/Full/Struct.lean`),
+A struct that the translator generates (its `Enc` is `Enc.record` over its fields' parts, which
+writes `Enc.fields N [(o, Enc.encode x), …]` and decodes `do pure { f := ← Enc.decodeAt bs o, … }`;
+an instance written in that literal shape is analysed the same way, `Swapped` below) has a
+layout (`ZigLean/Sep/Full/Struct.lean`),
 which `fsym` derives from the decoding (`structLayoutOf?`): its `LawfulEnc` (`lawfulEncOf?`, so
 owned bytes that are its encoding fold into its `pts`), its `pts` split into its fields' `pts` and
 its padding's bytes, and those joined back (views at a stuck step, `viewAtoms`). The structs below
