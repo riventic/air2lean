@@ -411,14 +411,14 @@ def instance(primary: Path, substs: list[str], write: bool, renames: tuple[str, 
     if all(old == new for old, new in mapping.items()):
         raise SystemExit(f"fixtures instance: {' '.join(substs)} leaves {primary} unchanged")
     combined = re.compile("|".join(token(old).pattern for old in sorted(mapping, key=len, reverse=True)))
-    text = combined.sub(lambda m: mapping[m.group(0)], text)
+    source, text = text, combined.sub(lambda m: mapping[m.group(0)], text)
     path = combined.sub(lambda m: mapping[m.group(0)].replace(".", "/"), path)
     target = Path(path)
     # The values that differ between the instances: the primary's sibling EXPECTED, which the
     # primary imports, written for each instance (never an instance). Each instance states its
     # own, not the primary's renamed. Another primary of the directory does not read them.
     expected = primary.with_name(EXPECTED)
-    if expected.is_file() and imports_file(primary.read_text(encoding="utf-8"), expected):
+    if expected.is_file() and imports_file(source, expected):
         own = target.with_name(EXPECTED)
         renamed = combined.sub(lambda m: mapping[m.group(0)], expected.read_text(encoding="utf-8"))
         if not own.is_file():
