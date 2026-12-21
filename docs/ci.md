@@ -577,8 +577,8 @@ three jobs that regenerate them on exactly the checked-out tree:
   excluded fields); then the strict `check` and strict
   `replay` of both fixtures and the fixture regressions run on them. Uploaded as
   `generated-provenance`.
-- `theorem-inventory` (after `lake`; no Zig): the runs planned from the list (one `lake build` over
-  the committed translations, one `swap-build` per Zig version and target over the goldens), twice;
+- `theorem-inventory` (after `lake`; no Zig): the run planned from the list (one `lake build` of
+  the theorem modules and their case modules, each over its own committed translation), twice;
   the runs' start time, duration, host and log digest are the `run_bound` fields. Then the
   inventory regressions and the full `theorem-inventory.py check` run on the result. Uploaded as
   `generated-theorem-inventory`. Readers fail closed when the files are missing (`run

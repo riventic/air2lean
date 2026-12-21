@@ -85,16 +85,13 @@ class Workflow(unittest.TestCase):
         cls.ci = cls.rr.parse_workflow_yaml((ROOT / '.github/workflows/ci.yml').read_text())
         cls.publisher = cls.rr.parse_workflow_yaml((ROOT / '.github/workflows/generated.yml').read_text())
 
-    def test_ratchet_is_mandatory_only_for_transitions_and_other_producers_still_run(self):
+    def test_producer_runs_on_every_event(self):
         steps = self.ci['jobs']['generated']['steps']
-        ratchet, = [step for step in steps if step.get('name') == 'Case families retain the authenticated event baseline']
         producer, = [step for step in steps if step.get('name') == 'Regenerate the whole-tree files twice']
         upload, = [step for step in steps if step.get('name') == 'Upload the generated files']
         for event in ('push', 'pull_request', 'merge_group', 'schedule', 'workflow_dispatch'):
             with self.subTest(event=event):
                 context = {'github.event_name': event, 'env.AIR2LEAN_REUSED': ''}
-                self.assertEqual(self.rr.TM.condition(ratchet['if'], context),
-                                 event in ('push', 'pull_request', 'merge_group'))
                 self.assertTrue(self.rr.TM.condition(producer.get('if'), context))
                 self.assertTrue(self.rr.TM.condition(upload.get('if'), context))
 
@@ -105,22 +102,6 @@ class Workflow(unittest.TestCase):
                            if str(step.get('uses', '')).startswith('actions/upload-artifact')]
                 self.assertIn(artifact, uploads)
         self.assertIn('theorem-inventory', self.ci['jobs']['all-checks']['needs'])
-
-    def test_event_base_uses_pr_base_even_when_synchronize_before_is_red_or_unreachable(self):
-        steps = self.ci['jobs']['generated']['steps']
-        ratchet, = [step for step in steps if step.get('name') == 'Case families retain the authenticated event baseline']
-        expression = ratchet['env']['AIR2LEAN_CASE_BASE']
-        base, withdrawn, force_pushed = '1' * 40, '2' * 40, '3' * 40
-        for previous_head in (withdrawn, force_pushed):
-            context = {'github.event_name': 'pull_request', 'github.event.before': previous_head,
-                       'github.event.pull_request.base.sha': base, 'github.event.merge_group.base_sha': '4' * 40}
-            self.assertEqual(self.rr.TM.interpolate(expression, context), base)
-        for event, expected in (('push', withdrawn), ('merge_group', '4' * 40)):
-            context['github.event_name'] = event
-            context['github.event.before'] = withdrawn
-            self.assertEqual(self.rr.TM.interpolate(expression, context), expected)
-        context.update({'github.event_name': 'push', 'github.event.before': ''})
-        self.assertEqual(self.rr.TM.interpolate(expression, context), 'false')  # no unrelated fallback
 
     def test_publication_retries_the_same_command_and_event_gate_remains_required(self):
         steps = self.publisher['jobs']['publish']['steps']

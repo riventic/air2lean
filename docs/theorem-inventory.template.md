@@ -34,19 +34,26 @@ schedule completes within its fuel. The table labels an `all-schedules` theorem 
 
 ## Translations and check results
 
-A theorem must hold for the translation of every Zig version its example supports
-(`examples/<ex>/zig-versions`, else every version of `compatibility.json`) and every target
-with its own translation. As in `scripts/check.sh`, the translation file is
+A theorem must hold for every golden case of its example: each Zig version it supports
+(`examples/<ex>/zig-versions`, else every version of `compatibility.json`) and each host with
+its own golden (the enumeration of `scripts/gen-integrity.py golden_cases`, which also
+checks the case modules). As in `scripts/check.sh`, the translation file is
 `tests/golden/<version>/<ex>/Gen-<os>.lean`, else `tests/golden/<version>/<ex>/Gen.lean`, else
-the committed `Proofs/<Ex>/Gen.lean`. Each available target-specific golden adds a
-required translation.
+the committed `Proofs/<Ex>/Gen.lean`. The theorem's module checks its public translation
+`Proofs/<Ex>/Gen.lean`; every other case is checked by the theorem's case theorem
+`<Ex>.CaseContracts.V<version>.H_<hex of the host>.<rest>` in `<module>Cases.lean`, with the
+same statement, over that case's own committed module `Proofs/<Ex>/Gen/V…/H_…/Gen.lean` (derived
+from the names, never listed; a missing one is an error). A theorem over a public Open
+interface module (`gen`: `Proofs/<Ex>/Open.lean`) is checked likewise against each Open case
+that `scripts/gen-integrity.py OPEN_INSTANCES` declares for its module
+(`<Ex>.OpenContracts.V…`), and every Open case module of `OPEN_INSTANCES` must import and open
+its own translation only. No proof module is ever built against another translation.
 
 A check result is an index of a supported explicit-module build under
 `scripts/build-guard.py`, in the trusted local recorder/runtime context. The recorder
 selects Lake through the pinned `lean-toolchain`, resolves that entry physically, and
-checks its current bytes against the guard's producer capture and pin. A nested
-`swap-build` executes that same binary and requires its explicit `--tool` capture.
-The saved physical path, hash and byte count identify the captured producer; command
+checks its current bytes against the guard's producer capture and pin. The saved
+physical path, hash and byte count identify the captured producer; command
 spelling or a basename alone is insufficient. Existing records without that capture
 are stale and need a genuine fresh build, never inferred or relabelled identity.
 
@@ -60,17 +67,12 @@ path or change its `NOT_ATTESTED` native/source-correspondence boundaries.
 
 Each theorem result checks the `Proofs` dependencies returned by the existing shared
 import-discovery API. Complete header parsing, path enrollment and compiled import
-coverage remain separate obligations. A swap keeps the canonical module identity
-while discovery reads its selected translation, including that translation's imports.
-Body validity belongs to the compiler. The
+coverage remain separate obligations. Body validity belongs to the compiler. The
 exact canonical `Proofs.<Example>.Gen` alone owns a short example key; every deeper
 `*.Gen` or profile-bearing retained translation has its full module key/path/hash.
-The recorded canonical path must agree with the last normalized swap declared by
-the command. Missing, foreign or incomplete evidence is stale. Alias normalization
-preserves supported mixed-case examples and `./` paths; absolute/parent-escape swap
-paths, whitespace/NUL source spellings and malformed example identifiers are refused.
+Missing, foreign or incomplete evidence is stale.
 
-An edit to a dependency or selected translation makes a theorem result stale. An
+An edit to a dependency or translation makes a theorem result stale. An
 unrelated generated module that the theorem does not import does not invalidate that
 theorem, but whole-invocation renewal checks every recorded entry and the complete
 module membership. A change in `ZigLean/` does not make this index current by itself;
@@ -88,26 +90,22 @@ copy CI published into a checkout; `scripts/generated.py regen --group theorem-i
 when the file is missing or was generated from another list. `check --list` checks the list
 alone (every theorem exists, scopes, claims, tables) and needs no generated file.
 
-The runs are planned from the list (`plan` in `scripts/theorem-inventory.py`): one `lake build`
-of every theorem module over the committed translations (run `committed`), and one `swap-build`
-per Zig version and target over the other translations (run `<version>-<target>`). The recipe
-below is what `regen` does for each planned run:
+The run is planned from the list (`plan` in `scripts/theorem-inventory.py`): one `lake build`
+(run `committed`) of every theorem module and of every case module of its case theorems, each
+over its own committed translation. The recipe below is what `regen` does for it:
 
 ```sh
 lake=$(ELAN_TOOLCHAIN="$(cat lean-toolchain)" elan which lake)
 lake=$(python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).resolve(strict=True))' "$lake")
 python3 scripts/build-guard.py --cwd "$PWD" --report /tmp/r.json --log /tmp/r.log \
-  --timeout 7200 --rss-mib 12000 --lock-wait 21600 --log-bytes 8388608 --tool "$lake" -- \
-  python3 scripts/theorem-inventory.py swap-build --lake "$lake" \
-    --swap lists=tests/golden/0.15.2/lists/Gen.lean -- Proofs.Lists.Append
-python3 scripts/theorem-inventory.py record --run 0.15.2-linux-lists --zig 0.15.2 \
+  --timeout 7200 --rss-mib 12000 --lock-wait 21600 --log-bytes 8388608 -- \
+  "$lake" build Proofs.Lists.Append Proofs.Lists.AppendCases
+python3 scripts/theorem-inventory.py record --run committed --zig 0.16.0 \
   --guard-report /tmp/r.json --guard-log /tmp/r.log
 python3 scripts/theorem-inventory.py write
 ```
 
-`swap-build` builds in a check tree (`.lake/check-tree/theorem-inventory`, a copy of the
-checkout with each translation in place of `Proofs/<Ex>/Gen.lean`;
-[generated-code.md](generated-code.md#check-trees)), so the committed files are never written. `record` checks the log against the report, refuses a translation
+`record` checks the log against the report, refuses a translation
 file that `scripts/gen-integrity.py attest` does not find to be a fresh translation of its
 committed AIR (so it needs the built translator), and stores the outcome, revision and hashes. `check` (CI, offline) needs no Lean.
 

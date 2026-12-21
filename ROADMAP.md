@@ -232,16 +232,15 @@ historical gap still exists.
 ### Finish case-family enrollment
 
 Use the complete golden enumeration in [gen-integrity.py](scripts/gen-integrity.py)
-as the coverage denominator. A family can already have an `all-cases` marker while
-some public proofs still depend on translation swapping. Check both. Start with these
-read-only checks on the baseline and repeat while the corresponding commands exist.
+as the coverage denominator: every example family is a case family. Start with these
+read-only checks on the baseline.
 
 ```sh
 git rev-parse HEAD
 rg -n 'when_defined|end_when|ZigLean\.VersionGate' Proofs
 python3 scripts/gen-integrity.py case-coverage
 python3 scripts/gen-integrity.py instances
-python3 scripts/gen-integrity.py enrollment
+python3 scripts/theorem-inventory.py check --list
 ```
 
 #### Lists growth and append
@@ -326,27 +325,19 @@ Threadsync conditional blocks, `Variant.lean` and the corresponding CI module sw
 
 #### Delete the transition
 
-**5–8.** Compare expected and built cases by example, translation stream, version,
-host and theorem. Use `case_api` in [gen-integrity.py](scripts/gen-integrity.py) for
-the version and encoded host. For standard goldens, follow `derived_case` and
-`case_result` in [theorem-inventory.py](scripts/theorem-inventory.py). The public
-module checks its own translation. Check each other translation's `*Cases` theorem
-against its own generated declarations and the public statement.
-
-`derived_case` currently skips theorems with an explicit `gen`, including
-`Proofs/Lists/Open.lean`. Check the Open cases separately against the interface
-matrix above. Removing an Open instance must fail even when the standard `Gen`
-case for that version and host builds. Reject a wrong import or a case theorem
-that still refers to the public copy.
-
-Only once coverage is complete, derive families unconditionally from goldens. Remove
-the marker files, enrollment history check, conditional command and unused imports,
-plus the proof-module swap fallback in the inventory and [check.sh](scripts/check.sh).
-Keep exact retranslation checks, complete import/output checks and differential runs
-on freshly translated code. Update the callers and tests of retired commands in the
-same change. Compile the [strength log](tests/roadmap/strength-log/) through this PR
-using its owning fixtures. Verify the framework register shrinks, no active selector
-remains and removing one golden case still fails. Reorganize directories separately.
+**5–8.** Mostly done ([PR1283](https://github.com/riventic/air2lean/pull/1283)):
+families are derived from goldens unconditionally, and the markers, the enrollment
+history check, `scripts/case-transition.py` and the proof-module swap builds of the
+inventory and [check.sh](scripts/check.sh) are deleted. The theorem inventory checks
+each listed theorem in every golden case (`derived_case`, `case_result` in
+[theorem-inventory.py](scripts/theorem-inventory.py)) and in every Open case of
+`OPEN_INSTANCES` (`open_translations`, `open_case_errors`). A missing Open instance,
+an Open case module that imports the public copy, or a case block that names another
+translation fails. Remaining: once no proof uses `when_defined`, delete
+`ZigLean/VersionGate.lean`, its framework register entry and its handling in
+`scripts/premises.py`, and close the ledger row
+[case-family-enrollment](docs/engine-ledger.md#row-case-family-enrollment).
+Reorganize directories separately.
 
 ### Semantics and certificates
 
