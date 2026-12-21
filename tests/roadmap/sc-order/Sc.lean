@@ -10,13 +10,15 @@ interleavings of the same operations over a plain store: for a test whose operat
 `seq_cst`, it is RC11's outcome set (every access is in the total SC order, which then agrees
 with program order and reads-from).
 
-The `#guard`s record what C10's phase 2 (the SC floors of `ZigLean/Mem/Thread.lean`) gives:
+The `#guard`s record what the model says about `seq_cst`:
 
-* the model contains every sequentially consistent outcome (it over-approximates);
-* it excludes the outcomes that RC11 forbids for the all-`seq_cst` tests (`sb`: both loads 0;
-  `2+2w`: both locations end with the first thread's value; `iriw`: the readers disagree on the
-  order of the writes), and keeps them where RC11 allows them (release/acquire, mixed); and
-* its outcome set for `seq_cst` differs from that for release/acquire.
+* the model never misses an outcome that RC11 allows, on the family below and on every assignment
+  of orders to the single operations of `mp`, `sb`, `s`, `r` and `2+2w` (soundness);
+* it contains outcomes that RC11 forbids for the all-`seq_cst` tests (`sb`: both loads 0; `2+2w`:
+  both locations end with the first thread's value; `iriw`: the readers disagree on the order of
+  the writes), which is premise ORD-03; and
+* its outcome sets are those of RC11 without the SC axiom, so `seq_cst` is `acq_rel` and a litmus
+  proof cannot tell the two apart.
 
 `lake env lean --run tests/roadmap/sc-order/Sc.lean FILE...` also checks observation files
 (`sc.zig`): every observed outcome must be a model outcome, and for an all-`seq_cst` test also an
@@ -71,7 +73,15 @@ def tests : List Test := [
        [.ld y 2 acquire, .ld x 3 acquire]] },
   { name := "iriw", variant := "seq_cst", regs := 4, allSc := true, threads :=
       [[.st x 1 seqCst], [.st y 1 seqCst], [.ld x 0 seqCst, .ld y 1 seqCst],
-       [.ld y 2 seqCst, .ld x 3 seqCst]] }]
+       [.ld y 2 seqCst, .ld x 3 seqCst]] },
+  -- `seq_cst` accesses of x with a weaker access of y between them: RC11 allows `10` and `121`
+  -- (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md).
+  { name := "mp", variant := "sc_x", regs := 2, threads :=
+      [[.st x 1 seqCst, .st y 1 relaxed], [.ld y 0 relaxed, .ld x 1 seqCst]] },
+  { name := "mp", variant := "sc_x_store_y", regs := 2, threads :=
+      [[.st x 1 seqCst, .st y 1 seqCst], [.ld y 0 relaxed, .ld x 1 seqCst]] },
+  { name := "s", variant := "sc_x", regs := 1, final := true, threads :=
+      [[.st x 2 seqCst, .st y 1 relaxed], [.ld y 0 relaxed, .st x 1 seqCst]] }]
 
 def cell (loc : Nat) : Ptr := ⟨some loc, 0⟩
 
@@ -161,24 +171,20 @@ def model (n v : String) : List String := (modelOutcomes (find n v)).toOption.ge
 -- The model over-approximates SC: every interleaving outcome is a model outcome.
 #guard tests.all fun t => (scOutcomes t).all fun o => (model t.name t.variant).contains o
 
--- The SC floors: RC11 forbids these outcomes for the all-`seq_cst` tests (each is absent from the
--- interleavings), and the model excludes them (it produced them before phase 2, premise ORD-03).
+-- ORD-03, with counterexamples: RC11 forbids these outcomes for the all-`seq_cst` tests (each is
+-- absent from the interleavings), and the model produces them.
 #guard [("sb", "00"), ("2+2w", "11"), ("iriw", "1010")].all fun (n, o) =>
-  !(scOutcomes (find n "seq_cst")).contains o && !(model n "seq_cst").contains o
+  !(scOutcomes (find n "seq_cst")).contains o && (model n "seq_cst").contains o
 
--- Release/acquire (release stores for `2+2w`, and `sb` mixed with one non-`seq_cst` thread)
--- genuinely allow them in RC11, and the model keeps them: a non-SC op has no floor.
+-- Release/acquire (release stores for `2+2w`, and `sb` mixed with one non-`seq_cst` thread) allow
+-- them in RC11, and the model agrees. So do `seq_cst` accesses of x around a weaker access of y.
 #guard [("sb", "release_acquire", "00"), ("2+2w", "release", "11"), ("iriw", "acquire", "1010"),
-    ("sb", "mixed", "00")].all fun (n, v, o) => (model n v).contains o
-
--- So a litmus test tells `seq_cst` from release/acquire.
-#guard model "sb" "seq_cst" != model "sb" "release_acquire"
-#guard model "iriw" "seq_cst" != model "iriw" "acquire"
-#guard model "2+2w" "seq_cst" != model "2+2w" "release"
+    ("sb", "mixed", "00"), ("mp", "sc_x", "10"), ("mp", "sc_x_store_y", "10"),
+    ("s", "sc_x", "121")].all fun (n, v, o) => (model n v).contains o
 
 def key (t : Test) : String := s!"{t.name} {t.variant}"
 
-/-! ## The RC11 oracle (C10 phases 1 and 2)
+/-! ## The RC11 oracle (C10 phase 1)
 
 `oracle t` is the outcome set of `t` under RC11 (Lahav, Vafeiadis, Kang, Hur, Dreyer, "Repairing
 Sequential Consistency in C/C++11", PLDI 2017), computed axiomatically and independently of the
@@ -198,7 +204,8 @@ it is a read with its failure order. `sw` is `[W_rel] ; rs ; rf ; [R_acq]` with 
 sequence of C++20 (`rs = [W] ; (rf ; rmw)*`), the one LLVM and so Zig inherit; `rsPoLoc` selects
 RC11's original `rs = [W] ; po|loc? ; [W] ; (rf ; rmw)*`, which also lets a later same-thread
 write to the location carry the release (`mp+rs` below shows the difference). The initial writes
-are `po`-before every event and not `seq_cst`.
+are `po`-before every event and not `seq_cst`. `scAxiom := false` drops the SC axiom, the only
+rule that tells `seq_cst` from `acq_rel`: that is the reading of premise ORD-03.
 
 This is test evidence, not a judgment and not part of the trusted base: it is an executable
 reference that the model's outcome sets are compared with, over a finite family. -/
@@ -292,9 +299,9 @@ def perms {α : Type} : List α → List (List α)
 
 /-- RC11 consistency of the candidate execution `rf` (the write each read reads, by event index)
 and `mo` (per location, the writes in modification order, the initial write first). `rsPoLoc`: RC11's
-original release sequence. -/
-def consistent (ev : Array Ev) (rf : Nat → Option Nat) (mo : List (List Nat)) (rsPoLoc : Bool) :
-    Bool :=
+original release sequence. `scAxiom`: the SC axiom counts. -/
+def consistent (ev : Array Ev) (rf : Nat → Option Nat) (mo : List (List Nat))
+    (rsPoLoc scAxiom : Bool) : Bool :=
   let n := ev.size
   let e : Nat → Ev := fun a => ev[a]!
   let po := Rel.of n fun a b => match (e a).thread, (e b).thread with
@@ -334,11 +341,11 @@ def consistent (ev : Array Ev) (rf : Nat → Option Nat) (mo : List (List Nat)) 
   let scb := fun a b => po.at a b || hb.at a b && sameLoc a b || moR.at a b || fr.at a b ||
     (List.range n).any fun c => poNl a c && (List.range n).any fun d => hb.at c d && poNl d b
   let psc := Rel.of n fun a b => isSc a && isSc b && scb a b
-  values && atomic && coherent && noThinAir && psc.acyclic
+  values && atomic && coherent && noThinAir && (!scAxiom || psc.acyclic)
 
 /-- RC11's outcomes of `t`, as digit strings (registers, then the final x and y for a `final`
 test), sorted. -/
-def oracleWith (rsPoLoc : Bool) (t : Test) : List String :=
+def oracleWith (rsPoLoc scAxiom : Bool) (t : Test) : List String :=
   let outs := (choices (List.replicate (casCountOf t) [true, false])).flatMap fun oks =>
     let ev := events t oks
     let idxs := List.range ev.size
@@ -351,7 +358,7 @@ def oracleWith (rsPoLoc : Bool) (t : Test) : List String :=
     rfs.flatMap fun picks =>
       let rf := fun b => (reads.zip picks).lookup b
       mos.filterMap fun mo =>
-        if !consistent ev rf mo rsPoLoc then none else
+        if !consistent ev rf mo rsPoLoc scAxiom then none else
         let regs := reads.foldl (fun rs b => match rf b with
           | some w => rs.set! ev[b]!.reg ev[w]!.val
           | none => rs) (Array.replicate t.regs 0)
@@ -359,12 +366,17 @@ def oracleWith (rsPoLoc : Bool) (t : Test) : List String :=
         some (digits (if t.final then regs ++ fin.toArray else regs))
   outs.eraseDups.mergeSort
 
-def oracle : Test → List String := oracleWith false
+def oracle : Test → List String := oracleWith false true
 
 def LOp.isSc : LOp → Bool
   | .st _ _ o | .ld _ _ o => o == .seqCst
   | .cas _ _ _ _ s f => s == .seqCst && f == .seqCst
   | .xchg _ _ _ o => o == .seqCst
+
+/-- An operation with no `seq_cst`: RC11's SC axiom does not see it. -/
+def LOp.noSc : LOp → Bool
+  | .st _ _ o | .ld _ _ o | .xchg _ _ _ o => o != .seqCst
+  | .cas _ _ _ _ s f => s != .seqCst && f != .seqCst
 
 /-- The litmus shapes of the family, each a function of the store and the load order. -/
 def shapes : List (String × Nat × Bool × (AtomicOrder → AtomicOrder → List (List LOp))) := [
@@ -389,9 +401,8 @@ def variants : List (String × AtomicOrder × AtomicOrder) :=
    ("sc_stores", seqCst, acquire), ("sc_loads", release, seqCst)]
 
 open AtomicOrder in
-/-- `cmpxchg` mixed with `seq_cst` loads and stores (phase 2 floors loads, stores and RMWs; a
-`cmpxchg` keeps the `acq_rel` reading, ORD-03): `sb+cas` (its first store is a `cmpxchg` that
-succeeds: its write must count for the later SC load of x), `sb+cas-r` (the second load is a
+/-- `cmpxchg` mixed with `seq_cst` loads and stores: `sb+cas` (its first store is a `cmpxchg` that
+succeeds), `sb+cas-r` (the second load is a
 `cmpxchg` that may succeed) and `sb+cas-fail` (the second load is a `cmpxchg` that always fails, a
 read with the failure order), `cas+cas` (two `cmpxchg`s of the initial value: at most one
 succeeds, RMW atomicity), each with the orders `seq_cst`/`seq_cst`, `seq_cst`/`monotonic` and
@@ -409,8 +420,8 @@ def casVariants : List (String × AtomicOrder × AtomicOrder) :=
 
 open AtomicOrder in
 /-- An exchange (an RMW that always writes) mixed with `seq_cst` loads and stores: `sb+xchg` (the
-first store is an exchange: its write must count for the later SC load of x) and `sb+xchg-r` (the
-second load is an exchange: its read is floored), with the exchange `seq_cst` or `acq_rel`. -/
+first store is an exchange) and `sb+xchg-r` (the second load is an exchange), with the exchange
+`seq_cst` or `acq_rel`. -/
 def xchgShapes : List (String × Nat × (AtomicOrder → List (List LOp))) := [
   ("sb+xchg", 3, fun o => [[.xchg x 2 1 o, .ld y 0 seqCst], [.st y 1 seqCst, .ld x 1 seqCst]]),
   ("sb+xchg-r", 2, fun o => [[.st x 1 seqCst, .ld y 0 seqCst], [.st y 1 seqCst, .xchg x 1 2 o]])]
@@ -429,20 +440,52 @@ def family : List Test :=
   (xchgShapes.flatMap fun (name, regs, th) => [("seq_cst", seqCst), ("acq_rel", acqRel)].map
     fun (v, o) => { name, variant := v, regs, allSc := (th o).all (·.all LOp.isSc), threads := th o })
 
+open AtomicOrder in
+/-- A load or a store at each order of its kind, with a short name of the order. -/
+def LOp.perOrder : LOp → List (String × LOp)
+  | .st l v _ => [("rlx", relaxed), ("rel", release), ("sc", seqCst)].map fun (n, o) => (n, .st l v o)
+  | .ld l r _ => [("rlx", relaxed), ("acq", acquire), ("sc", seqCst)].map fun (n, o) => (n, .ld l r o)
+  | op => [("", op)]
+
+/-- Every assignment of orders to the single loads and stores of `t`. -/
+def perOp (t : Test) : List Test :=
+  (choices (t.threads.map fun ops => choices (ops.map LOp.perOrder))).map fun ths =>
+    let threads := ths.map (·.map (·.2))
+    { t with threads, allSc := threads.all (·.all LOp.isSc),
+             variant := ",".intercalate (ths.map fun ops => ".".intercalate (ops.map (·.1))) }
+
+/-- The two-thread, two-location shapes at every order of every operation (405 tests). `family` gives
+all stores one order and all loads one order (or mixes per thread), so it has no test in which two
+`seq_cst` accesses of a location surround weaker accesses of the other one; there RC11's SC order
+may contradict the order of execution. -/
+def perOpFamily : List Test :=
+  (shapes.filter (["mp", "sb", "s", "r", "2+2w"].contains ·.1)).flatMap fun (name, regs, final, th) =>
+    perOp { name, variant := "", regs, final, threads := th .relaxed .relaxed }
+
 def sameSet (a b : List String) : Bool := a.all b.contains && b.all a.contains
 
-/-- One row of the comparison: the test, the model's outcomes and RC11's. -/
+/-- One row of the comparison: the test, the model's outcomes, RC11's, and RC11's without the SC
+axiom. -/
 structure Row where
   test : Test
   model : List String
   rc11 : List String
+  rc11NoSc : List String
   deriving Inhabited
 
-def rows : List Row := family.map fun t =>
-  { test := t, model := ((modelOutcomes t).toOption.getD []).mergeSort, rc11 := oracle t }
+def rowOf (t : Test) : Row :=
+  let rc11 := oracle t
+  { test := t, model := ((modelOutcomes t).toOption.getD []).mergeSort, rc11,
+    rc11NoSc := if t.threads.all (·.all LOp.noSc) then rc11 else oracleWith false false t }
+
+def rows : List Row := family.map rowOf
+
+def perOpRows : List Row := perOpFamily.map rowOf
+
+#guard perOpFamily.length == 405
 
 -- Every load writes a register of its test (the outcome has a digit for each).
-#guard family.all fun t => t.threads.all (·.all fun
+#guard (family ++ perOpFamily).all fun t => t.threads.all (·.all fun
   | .ld _ r _ | .cas _ r _ _ _ _ | .xchg _ r _ _ => r < t.regs
   | .st .. => true)
 
@@ -455,19 +498,21 @@ def divergence : List (String × List String) := rows.filterMap fun r =>
 -- The oracle against the independent interleaving oracle: for an all-`seq_cst` test RC11's
 -- outcomes are the sequentially consistent interleavings.
 #guard rows.all fun r => !r.test.allSc || sameSet r.rc11 (scOutcomes r.test)
--- The model never misses an RC11 outcome (the soundness direction), for every test, the
--- `cmpxchg` rows included: a `cmpxchg` whose write marks its message (`Msg.sc`) while its read is
--- not floored excludes no RC11 outcome.
+-- The model never misses an RC11 outcome (the soundness direction), for every test of the family.
 #guard rows.all fun r => !r.model.isEmpty && r.rc11.all r.model.contains
--- With the SC floors the model is RC11 (equal outcome sets) on every other test, those without a
--- `cmpxchg` included. What is left is the unfloored `cmpxchg` (its counts take no failure order;
--- ORD-03): a `seq_cst` `cmpxchg` may read below the newest SC write. The divergence is exactly that.
-#guard divergence == [("sb+cas-r seq_cst", ["00"]), ("sb+cas-r seq_cst_relaxed", ["00"]),
-  ("sb+cas-fail seq_cst", ["00"])]
+-- The same at every order of every single operation. A floor that reads the scheduler's order as
+-- the SC order passes the guard above and fails this one.
+#guard perOpRows.all fun r => !r.model.isEmpty && r.rc11.all r.model.contains
+-- The model is RC11 without the SC axiom (`seq_cst` is `acq_rel`, ORD-03) and nothing else: equal
+-- outcome sets.
+#guard (rows ++ perOpRows).all fun r => r.model == r.rc11NoSc
+-- The divergence that ORD-03 records, exactly: the outcomes that only the SC axiom forbids.
+#guard divergence == [("sb seq_cst", ["00"]), ("r seq_cst", ["012"]), ("2+2w seq_cst", ["11"]),
+  ("2+2w sc_stores", ["11"]), ("rwc seq_cst", ["100"]), ("iriw seq_cst", ["1010"])]
 -- `mp+rs`: RC11's original release sequence forbids `20` (the acquire load read the relaxed
 -- same-thread store after the release store, then x = 0); C++20's, the model's, allows it.
-#guard let r := rows.find? (·.test.name == "mp+rs") |>.get!; !(oracleWith true r.test).contains "20" &&
-  r.rc11.contains "20"
+#guard let r := rows.find? (·.test.name == "mp+rs") |>.get!
+  !(oracleWith true true r.test).contains "20" && r.rc11.contains "20"
 
 def parseLine (line : String) : Option (String × List (String × Nat)) :=
   match line.trimAscii.toString.splitOn " " with
