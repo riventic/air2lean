@@ -43,6 +43,11 @@ open Full
 variable {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {m : Mem}
   {n : Nat} {own : ThreadId → Res} {rO : Res}
 
+/-- A concurrent step whose value is discarded (`discard x`: a generated `dispatch` arm) is its
+map to `()` (`WP.map`), so the walk goes into `x`. -/
+@[fsym_norm] theorem discard_concM (x : ConcM Tgt α) :
+    (discard x : ConcM Tgt Unit) = (fun _ => ()) <$> x := rfl
+
 /-- `WP.liftMem_fowned` with a total thread triple: for every protocol (also one that counts
 turns, where `Proto.Partial` fails). -/
 theorem WP.liftMem_fownedT {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
