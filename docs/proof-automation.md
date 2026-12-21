@@ -712,8 +712,10 @@ backend):
   before its spawns, alone with its stack blocks (`Solo.Start L k fs m` over a client's block
   layout `L`): its allocations, field pointers and stores (`WP.liftMem_startAlloc`,
   `WP.liftMem_startProj`, `WP.liftMem_startStore`); a client gives `Solo.Start.init L` and its
-  `start_inv`. An atomic load's pick and load are opened by `WP.atomicLoadC`
-  (`ZigLean/Conc/WeakCas.lean`, beside `WP.cmpxchgWeakC`) in a protocol's rule. A protocol's own
+  `start_inv`. An atomic load or store of any width, order and value type is the oracle's pick, a
+  stop, then the raw step of that pick: `WP.atomicLoadC`, `WP.atomicLoadAsC`, `WP.atomicStoreC`
+  and `WP.atomicStoreAsC` (`ZigLean/Conc/WeakCas.lean`, instances of `WP.pickC_callMC`), after the
+  caller's rules; `WP.cmpxchgWeakC` beside them opens a weak CAS in a protocol's rule. A protocol's own
   rules are passed with its arguments:
   the steps of a lock's code (`Full/LockRules.lean`: `wp_casOn hP S hS`, …), a contract
   (`MutexImpl.lock_wp`), a loop with its invariant (`WP.loop _ _ inv meas post step`), a step whose
@@ -858,8 +860,19 @@ waiter, no block):
   with a run premise, such as
   a protocol's spawn lemma `inv_spawn`) give what the segment's step relation does not carry: the
   new block's pointer, the atomic locations and the futex queue a step keeps, the child of a
-  fork (`wpRunFacts`). Equations of a memory's field and Boolean facts rewrite side goals
-  (`fieldEqs`: the case of a ghost value's flag);
+  fork (`wpRunFacts`). A run lemma's run premise is any of its premises that the run matches
+  (`matchRun`: up to instances, `(1 : BitVec 32)` for `1#32`, and closed values, a protocol's
+  `dPtr` for `⟨some 0, 0⟩`; the command is not unfolded). The other premises of a caller's lemma,
+  and at an error outcome of every lemma, are side goals (`forwardSides?`: the invariant at
+  `{ m with current := u }` by the caller's frame lemma); a conclusion with a decode
+  `(intOfBytes …).run = …` is split as any other. The run of a pure step is rewritten by the
+  caller's equation for it (`square_run`). Equations of a memory's field and Boolean facts rewrite
+  side goals (`fieldEqs`: the case of a ghost value's flag), and `m.afterAlloc …` has the fields of
+  `m` and one more block (`afterAlloc_threads`, …);
+* **side goals by the caller's lemmas** (`wpChain`): a lemma that concludes a proposition, an
+  equation from a premise that is no equation (`isChainEq`: `Inv G m → curBytes m b o 4 =
+  Enc.encode s`; the others only rewrite) or, for an `∃` goal as a whole, an `∃` (each message of
+  an atomic location decodes); its premises are side goals again;
 * **a protocol's start backwards**: a caller's lemma (`inv_start`) proves the spawn's invariant;
   its premise about the thread's part, an assertion with unknowns (`bytesAt cPtr ?A S K ?bs`),
   takes the atoms of a hypothesis that unify with it up to unfolding (`assnByHyp`), its closed
@@ -875,7 +888,8 @@ waiter, no block):
   `ThreadId` order is the arithmetic's (`numAliases`); the first part of a conjunction left with
   an unknown that the second part fixed is tried again.
 
-Regressions: `tests/roadmap/sep-auto/SepAuto/WP.lean` (two segments of any protocol, the second's
+Regressions: `tests/roadmap/sep-auto/SepAuto/WPRaw.lean` (raw steps: each item above, and the cases
+that stay open) and `tests/roadmap/sep-auto/SepAuto/WP.lean` (two segments of any protocol, the second's
 precondition the first's inferred post; a call by its contract, `call_contract`; a thread's own
 stack block and its fields, `block_fields`; the facts of the steps' runs, `run_facts`; a
 `ThreadId` bound, `thread_bound`; `wpAssumptionArgs`, `same_pred`; a Boolean fact,

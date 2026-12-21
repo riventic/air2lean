@@ -839,9 +839,10 @@ structure RunCaches where
   closed number (`noteAsk`): the goals the facts on demand (`OnDemand`) are added for. Never
   rolled back: a failed attempt's goal is what the stuck step asks for. -/
   asks : IO.Ref (Array Expr)
-  /-- The caller's lemmas whose conclusion is a proposition other than an equation (`fsym [l]`,
-  a protocol's step lemma): a side goal of a `WP` walk that one concludes is proved by it, its
-  premises side goals again (`wpChain`); and the depth of that chaining. -/
+  /-- The caller's lemmas whose conclusion is a proposition other than an equation, or an equation
+  from another fact (`isChainEq`) (`fsym [l]`, a protocol's step lemma): a side goal of a `WP`
+  walk that one concludes is proved by it, its premises side goals again (`wpChain`); and the
+  depth of that chaining. -/
   chain : IO.Ref (Array Expr)
   chainDepth : IO.Ref Nat
   /-- The depth of the planner's constructor folds in progress (`closeEntail`, `ctorFold`: a
@@ -856,7 +857,8 @@ structure RunCaches where
   runFwd : IO.Ref (Array Expr)
   /-- The caller's lemmas whose conclusion is an `∃` (`fsym [l]`, a protocol's start with the
   part a thread keeps, `∃ rM, …`): from a new hypothesis that is their first premise, the others
-  side goals of the walk, their conclusion as new hypotheses (`wpForwardEx`). -/
+  side goals of the walk, their conclusion as new hypotheses (`wpForwardEx`); and an `∃` side goal
+  as a whole (`wpChain`). -/
   forwardEx : IO.Ref (Array Expr)
   /-- The pairs (lemma, hypothesis) `wpForwardEx` tried. -/
   fwdTried : IO.Ref (Std.HashSet (Nat × FVarId))
@@ -10126,7 +10128,14 @@ partial def wpHyp (g : MVarId) (h : FVarId) (extra : Array Syntax) : TacticM (Li
   let ty ← instantiateMVars (← h.getType)
   if hasRun ty then
     -- (a fact that names a run among others, a decode `(intOfBytes …).run = …`: split)
-    return ← if isCompound (← whnfR ty) then wpSplit g h else wpRunFacts g h extra
+    if isCompound (← whnfR ty) then return ← wpSplit g h
+    if isStepRun ty || !ty.isAppOfArity ``Eq 3 then return ← wpRunFacts g h extra
+    -- (a pure step's run, `WP.liftMem_liftR`: the caller's simp terms may give it, `square_run`,
+    -- its value then an equation, its error `False`)
+    let some (h, g, _) ← wpNorm g h extra | return []
+    if hasRun (← g.withContext do instantiateMVars (← h.getType)) then
+      return ← wpRunFacts g h extra
+    return ← wpSplit g h
   let some (h, g, _) ← wpNorm g h extra | return []
   let some g ← wpForward g h | return []
   let some h ← g.withContext (wpCurrentHyp? h) | return [g]
