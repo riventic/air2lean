@@ -114,15 +114,14 @@ def variants():
 # `Proofs/<Family>/Open/V<v>/H_<host>/Gen.lean` (namespace `<Family>.Open.V<v>.H_<host>`, its
 # namespaced rule of scripts/gen-integrity.py) at `<directory>/V<v>/H_<host>.lean`, for the case
 # theorems that walk that translation (Proofs/Lists/LinkedCases.lean, AllocCases.lean). Each entry
-# also names the Zig versions whose cases claim those theorems (None: every version; Zig 0.14.1
-# does not claim the allocator proofs, docs/interfaces.md) and, for a target generated with
-# contracts (`FIRST_CONTRACTS`), the module of the case theorems that states each case's own: the
-# case's contract for the public `<Family>.<name>` is `<Family>.OpenContracts.V<v>.H_<host>.<name>`.
+# also names the Zig versions whose cases do not claim those theorems (as scripts/gen-integrity.py
+# OPEN_INSTANCES: Zig 0.14.1 does not claim the allocator proofs, docs/interfaces.md) and, for a
+# target generated with contracts (`FIRST_CONTRACTS`), the module of the case theorems that states
+# each case's own: the case's contract for the public `<Family>.<name>` is
+# `<Family>.OpenContracts.V<v>.H_<host>.<name>`.
 OPEN_CASES = {
-    'Proofs/Lists/OpenInv.lean': ('Proofs/Lists/OpenInv', None, None),
-    # (the same versions as scripts/gen-integrity.py LISTS_ALLOC_VERSIONS)
-    'Proofs/Lists/AllocInv.lean': ('Proofs/Lists/AllocInv', ('0.15.2', '0.16.0', '0.17.1'),
-                                   'Proofs.Lists.AllocNodeCases'),
+    'Proofs/Lists/OpenInv.lean': ('Proofs/Lists/OpenInv', (), None),
+    'Proofs/Lists/AllocInv.lean': ('Proofs/Lists/AllocInv', ('0.14.1',), 'Proofs.Lists.AllocNodeCases'),
 }
 
 
@@ -132,10 +131,10 @@ def open_cases():
     versions = [v['version'] for v in json.loads((ROOT / 'compatibility.json').read_text())['zig']['versions']]
     host = 'H_' + 'linux'.encode('ascii').hex()
     targets, contracts = [], {}
-    for path, (directory, claimed, spec) in OPEN_CASES.items():
+    for path, (directory, without, spec) in OPEN_CASES.items():
         root, module = next(t[1:3] for t in FIRST if t[0] == path)
         family, stream = module.split('.')[1:3]
-        unknown = sorted(set(claimed or ()) - set(versions))
+        unknown = sorted(set(without) - set(versions))
         if unknown:
             raise ValueError(f"{path}: no Open case for Zig {', '.join(unknown)} (compatibility.json)")
         public = FIRST_CONTRACTS.get(path, (None, []))[1]
@@ -143,7 +142,7 @@ def open_cases():
             raise ValueError(f'{path}: its case targets need a contracts module exactly when it has '
                              f'contracts, each in the family {family}')
         for version in versions:
-            if claimed is not None and version not in claimed:
+            if version in without:
                 continue
             case = f"V{version.replace('.', '_')}.{host}"
             target = (f"{directory}/{case.replace('.', '/')}.lean", root,

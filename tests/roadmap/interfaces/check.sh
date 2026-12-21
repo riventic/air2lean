@@ -198,13 +198,13 @@ lists_proofs_no_allocator=(Proofs.Lists.Linked Proofs.Lists.Bounded)
 lists_proofs=("${lists_proofs_no_allocator[@]}" Proofs.Lists.Alloc Proofs.Lists.Append Proofs.Lists.Policy
   Proofs.Lists.Container)
 container_clients=tests/roadmap/container-contracts/Clients.lean
-# (The clients over 0.17.1: CI's "Build proofs" step.) The case theorems of Linked and Bounded
-# over each Open case's own translation (Proofs/Lists/LinkedCases.lean, BoundedCases.lean; every
-# case present: scripts/gen-integrity.py instances), and those of AllocNode, Alloc and Client
-# over the translations of the cases that claim the allocator proofs, 0.15.2 to 0.17.1
-# (AllocNodeCases.lean, AllocCases.lean, ClientCases.lean).
+# (The clients over 0.17.1: CI's "Build proofs" step.) The case theorems of Linked, Bounded,
+# AllocNode, Alloc, Client, Append and Policy over each Open case's own translation
+# (Proofs/Lists/{Linked,Bounded,AllocNode,Alloc,Client,Append,Policy}Cases.lean; every case that
+# claims them present: scripts/gen-integrity.py instances).
 env -u LEAN_PATH lake build "${lists_proofs[@]}" Proofs.Lists.GrowthCases Proofs.Lists.LinkedCases \
-  Proofs.Lists.BoundedCases Proofs.Lists.AllocNodeCases Proofs.Lists.AllocCases Proofs.Lists.ClientCases
+  Proofs.Lists.BoundedCases Proofs.Lists.AllocNodeCases Proofs.Lists.AllocCases Proofs.Lists.ClientCases \
+  Proofs.Lists.AppendCases Proofs.Lists.PolicyCases
 env -u LEAN_PATH lake env lean "$here/ListHeader.lean"
 lists_tree() {  # lists_tree VERSION [--clients] MODULE...: the modules over VERSION's lists translation
   local version=$1 tree=$repo_root/.lake/check-tree/interfaces-lists-$1 clients=0
