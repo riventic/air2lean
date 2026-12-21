@@ -753,8 +753,8 @@ theorem mok_lift {α : Type} {P : α → Prop} {x : Result α} (h : OkR P x) :
   rw [e] at hk; cases hk; exact h a ha
 
 theorem mok_errCodeAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) :
-    ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((errCodeAt f u q a).run m) := by
-  unfold errCodeAt
+    ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((Sem.errCodeAt f u q a).run m) := by
+  unfold Sem.errCodeAt
   split
   · apply mok_bind; intro _; exact mok_pure rfl
   · apply mok_bind; intro _; exact mok_pure rfl
