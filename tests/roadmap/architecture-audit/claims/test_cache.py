@@ -13,10 +13,10 @@ byte-identical between the two build.sh runs. The one exception is the Shadow au
 reports, compared up to the name of the extractor's temporary driver file, which differs from
 run to run with or without the cache. Needs what check.sh needs.
 
-Before the three runs the check tree builds the root once without the cache (`settle_root`):
-Lake without the cache calls a root module stale that the cache restored when one of its imports was
-compiled in this checkout, so those modules are rebuilt once in the tree, and both modes then see
-the same root build (tests/roadmap/architecture-audit/claims/test_settle.py).
+Before the three runs the check tree builds what the audits read once without the cache
+(`settle_root`): Lake without the cache calls a root module stale that the cache restored when one of
+its imports was compiled in this checkout, so those modules are rebuilt once in the tree, and both
+modes then see the same root build (tests/roadmap/architecture-audit/claims/test_settle.py).
 
 The runs delete and rebuild the library's outputs, so they run in a check tree
 (`.lake/check-tree/audit-cache`, scripts/check-tree.py), never in the checkout: there they would
@@ -41,6 +41,7 @@ REPORTS = ROOT / '.lake/architecture-audit/claims'
 PACKAGE = ROOT / 'tests/roadmap'
 BUILD = PACKAGE / '.lake/build'
 FIXTURES = 7
+CHECKED_ROOTS = ('Proofs.Asm.Gen',)
 DRIVER = re.compile(rb'(?<=/\.lake/assurance/)tmp[A-Za-z0-9_]+\.lean')
 BUILT = re.compile(r'Built AuditClaims\.')
 sys.dont_write_bytecode = True
@@ -104,11 +105,13 @@ def settle_root(targets):
     A module restored from the shared cache has a synthetic trace that Lake accepts only with the
     cache: when an import of it was compiled in this checkout (a cache miss at its first build),
     Lake without the cache calls the restored module stale, though the cache calls it up to date. A
-    plain build of the root's `targets` in the tree rebuilds exactly the stale modules, in the tree
-    (never in the checkout), and leaves real traces that both modes accept. Without it
-    the uncached run below would rebuild them and compare outputs built from two different root
-    builds."""
-    run(['lake', 'build', *targets], None)
+    plain build in the tree (never in the checkout) rebuilds exactly the stale modules and leaves
+    real traces that both modes accept: the root modules the fixtures import (the fixtures' own
+    build), and the generated assembly proofs below `Proofs.Asm.Gen`, which the audit's replay
+    checks though no fixture imports them. Without it the uncached run below would rebuild them and
+    compare outputs built from two different root builds."""
+    run([sys.executable, '-B', str(ROOT / 'scripts/fixtures.py'), 'build', 'AuditClaims'], None)
+    run(['lake', 'build', *(t for t in targets if t.startswith(CHECKED_ROOTS))], None)
 
 
 def main(argv):
