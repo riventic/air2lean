@@ -3,14 +3,16 @@ import ArenaSpecFixed.Retain
 /-!
 # `ArenaSpecFixed`: `loop66`'s body for the second list
 
-`loop66_c1` of `ArenaSpecFixed.lean`, in its own module so that it builds in parallel with
-`loop66_c0` (`ArenaSpecFixed/Loop66C0.lean`).
+`ArenaSpec/Loop66C1.lean` over the patched arena's translation (generated block,
+`scripts/gen-integrity.py write-instances`), in its own module so that it builds in parallel with
+`ArenaSpecFixed/Loop66C0.lean`.
 -/
 
 namespace AllocArena.ArenaSpecFixed
 
 open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
 
+-- BEGIN case instances from loop66c1
 section Retain
 
 variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
@@ -18,7 +20,7 @@ variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx C
 
 include h in
 set_option maxHeartbeats 3100000 in
-/-- `loop66`'s body for the second list (`ArenaSpec.loop66_c1`). -/
+/-- One run of `loop66`'s body for the second list (`limits[1]`, `v1`), as `loop66_c0`. -/
 theorem loop66_c1 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)
     (v0 v1 : BitVec 64) (hv1 : v1.toNat + 24 ≤ 2 ^ 63) (ok : Bool) (it : Option Ptr) :
     CTriple (Tgt := Tgt) (Inv66 CI ctx Ac Sc Kc pu pf xu xf ⟨ok, 1, it⟩)
@@ -34,5 +36,6 @@ theorem loop66_c1 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option 
       FTotalTriple.region_storeAll]
 
 end Retain
+-- END case instances
 
 end AllocArena.ArenaSpecFixed
