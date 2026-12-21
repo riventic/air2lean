@@ -4,10 +4,10 @@ import Proofs.SemCounter.Mem
 # The steps of `semaphoreCounter`'s protocol
 
 The rest `U` (`Proofs/SemCounter/Protocol.lean`) over every step the protocol with the semaphore
-admits (`FSem.Fits`): a step of the lock's code (`stable`), a stop (`atStop`), a caller-part tick
-(`tickStable`), a step of the condition's code (`cstep` at a word, `U_own` on the thread's own
-part), and a step of the semaphore's own code (`FSem.Move`: the entry into the condition's wait,
-`U_enter`; the holder's step on the mutex's resource, `U_hold`).
+admits (`FSem.Fits`): a step of the lock's code (`stable`), a stop (`atStop`), a step on the
+caller's part (`partStable`), a step of the condition's code (`cstep` at a word, `U_own` on the
+thread's own part), and a step of the semaphore's own code (`FSem.Move`: the entry into the
+condition's wait, `U_enter`; the holder's step on the mutex's resource, `U_hold`).
 
 The client's part `Lg`: the places of the threads in the program (`X.ph`) give `one`, `tot` and
 `wtx`; the window's facts (`ehb`, `f0`, `rc`, `f2`, `f3`, `f4`, `incS`) read the places in the

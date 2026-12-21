@@ -547,6 +547,23 @@ not joined in any state where it is at a place of the event's code (premise THR-
 discharges it from its `Shape` (task 1 is joined only at `j1`, after its end). Rejected: widening
 `PartTick` to every gone thread.
 
+**Step D3 finding (2026-12-21, fixed): a lock's protocol could forbid the translated wait's stack
+push.** Std's `Thread.Futex.LinuxImpl.wait` pushes a 16-byte `timespec` (`allocStack 16 8`) also
+for a null timeout, and the Linux `Thread.Mutex.lock` reaches it at the lock place `spin`.
+`FLock.Fits` kept the protocol's rest `U` over the lock's own steps, stops and caller ticks
+(`PartTick`) only, so `U₀ := m.blocks.size = N` met every obligation and the push broke it
+(`soundness-1014/futex-wait/StackStep.lean`, case `S6-D3-stack-step`). Decided (Konstantin Rolf
+2026-12-21, maintainer decision via coordinator: FLock.Fits PartStep, S6 D3), option (A):
+`PartTick` becomes `FLock.PartStep`, every framed thread-local step on the thread's own part with
+the same admission, kept by the new obligation `Fits.pstep` (`U` at a rest alike up to
+`Cell.norm`, `Res.Sim`); `Fits.wp_liftPartUnjoined` is the rule and the ticks are instances.
+The step carries its whole frame (`FLock.StepFrame`: the other threads' parts, the lock's word
+and resource, the protocol's rest), so a `gone` thread's step writes no byte of the lock's
+resource (WaitGroup's counter). Rejected: a framing premise on `MutexImpl`, a stack-free wait
+model, and restricting the lock to a special `U`. The case is fixed: `U₀_step` (the old proof
+under the new obligation) no longer elaborates, and `StackStepCovered.lean` shows every
+protocol with the lock keeps its invariant over the push.
+
 **Review finding of D1 (2026-11-24, fixed): a macOS wake of nobody may return `0`.** The OS
 model returned `-ENOENT` for every `__ulock_wake` that woke nobody. In xnu-12377.121.6
 `ulock_wake` (`bsd/kern/sys_ulock.c`), `-ENOENT` comes only from `ull_get(…, ULL_MUST_EXIST)`

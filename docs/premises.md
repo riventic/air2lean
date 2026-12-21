@@ -476,8 +476,9 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   and a tick of a `gone` thread's part needs a thread that was not joined
   (`FLock.Fits.wp_tick_exactUnjoined`); the model's `Thread.detach` sets `joined` on a thread
   that keeps running, so the scheduler's resumption cannot supply it. Maintainer decision
-  2026-11-25 (audit S6 finding 4, slice D2, option (ii')); widening `FLock.PartTick` to every
-  gone thread was rejected. A setter out of the lock's code (`out`) does not use it.
+  2026-11-25 (audit S6 finding 4, slice D2, option (ii')); widening the own-part step's admission
+  (`FLock.PartStep`, the tick-only `PartTick` until 2026-12-21) to every gone thread was
+  rejected. A setter out of the lock's code (`out`) does not use it.
 - Derived from: tokens `set_wp_resource`, `EventImpl.set_wp`.
 - Sources: `ZigLean/Sep/Full/Event.lean` (`EventImpl`),
   [soundness-2026-10-14.md](architecture-audit/soundness-2026-10-14.md) (S6 finding 4).

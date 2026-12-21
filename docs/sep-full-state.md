@@ -1401,18 +1401,28 @@ authorized before a step and not after it), `tick_without_credit`
 (`¬ FTriple emp Zig.tick (fun _ => emp)`, decision D3), `no_mint_spent`,
 `no_plain_under_meter` and the positive control `tick_credit_live`.
 
-**A tick in a protocol with a lock** (`FLock.Fits`, `ZigLean/Sep/Full/LockSteps.lean`) is paid by
-the ticking thread's own part, and the protocol's rest `U` is kept by the contract's `kstep`
-obligation at `FLock.PartTick`. The ticking thread is not `gone` for the lock, or it exists and
-was not joined: a thread that left the lock for good still owns its part until it is joined and
-may run a loop of another sync object's code (the translated macOS `Thread.Futex.DarwinImpl.wake`
-repeats on `EINTR` under `ResetEvent.set`, which WaitGroup's last finisher calls at `gone`). So
-every protocol proves `U` over the tick of such a thread too, once, in its `kstep` (maintainer
-decision 2026-11-24, audit S6 finding 4; ledger #s6-futex-hand-rows). The rules:
-`Fits.wp_tick_exactUnjoined` and `Fits.wp_tick_unmetered_exactUnjoined` take the thread's
-existence and `joinedB m t = false` and hold at every place (over `Inv.wp_liftPartUnjoined`);
-`Fits.wp_tick_exact`, `wp_tick`, `wp_tick_unmetered` and `wp_tick_plain` are the instances at a
-place that is not `gone`, where the lock's invariant gives both facts (`Inv.ht`).
+**A step on a thread's own part in a protocol with a lock** (`FLock.Fits`,
+`ZigLean/Sep/Full/LockSteps.lean`): a tick, a stack block of a sync object's code (`allocStack`,
+its stores and loads, `free`; the translated `Thread.Futex.LinuxImpl.wait` pushes its `timespec`
+inside `Thread.Mutex.lock`) and every other step a thread triple pays on the thread's part. The
+protocol's rest `U` is kept by the contract's `pstep` obligation at `FLock.PartStep` (maintainer
+decision 2026-12-21, audit S6 finding 4, step D3, option (A); it replaces the tick-only
+`PartTick`): the step keeps its whole frame (`FLock.StepFrame`: the other threads' parts with
+their held resources, the lock's word and free resource, the protocol's rest), its part becomes
+the triple's post, and `U` holds after it at a rest alike to the old one up to `Cell.norm`
+(`Res.Sim`: a rest that reads a word's cells re-reads them, `PartStep.word`). The stepping thread
+is not `gone` for the lock, or it exists and was not joined: a thread that left the lock for good
+still owns its part until it is joined and may run a loop of another sync object's code (the
+translated macOS `Thread.Futex.DarwinImpl.wake` repeats on `EINTR` under `ResetEvent.set`, which
+WaitGroup's last finisher calls at `gone`; decision 2026-11-24). Its step touches no byte of the
+lock's resource, which the frame holds also while another thread holds the lock (WaitGroup's
+`frame_tally`). The rules: `Fits.wp_liftPartUnjoined` (every place, with the thread's existence
+and `joinedB m t = false`), `Fits.wp_liftPartLive` and `Fits.wp_liftPartLiveCur` (a place that
+is not `gone`, where the lock's invariant gives both facts, `Inv.ht`); the tick rules
+`Fits.wp_tick_exactUnjoined`, `wp_tick_unmetered_exactUnjoined`, `wp_tick_exact`, `wp_tick`,
+`wp_tick_unmetered` and `wp_tick_plain` are instances. The audit case `S6-D3-stack-step`
+(`tests/roadmap/architecture-audit/soundness-1014/futex-wait/`) checks that a rest pinning the
+block count no longer meets `Fits` and that every protocol keeps its invariant over the push.
 
 **Cost bounds** (`ZigLean/Sep/Full/Cost.lean`) are statements over these resources, not a
 judgment of their own:
