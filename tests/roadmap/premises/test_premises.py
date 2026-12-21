@@ -1540,7 +1540,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({"ASM-03", "ASM-06", "ASM-07"}, set(fill))
         self.assertFalse({"ASM-01", "ASM-02"} & set(fill), fill)
         self.assertIn("MTH-02", self.premises_of("Proofs/Floatops/Proofs.lean", "op64_spec"))
-        self.assertEqual(self.premises_of("Proofs/Floatops/Proofs.lean", "sel_ne"), ["TRU-01"])
+        self.assertEqual(self.premises_of("Proofs/Floatops/Ops.lean", "Floatops.sel_ne"), ["TRU-01"])
         counter = self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.parallelCounter_spec")
         self.assertLessEqual({"THR-01", "THR-02", "THR-08", "ORD-01", "ORD-02", "ORD-06", "TRU-02", "PRF-01"},
                              set(counter))
@@ -1599,13 +1599,13 @@ class RepositoryTests(unittest.TestCase):
         self.assertLessEqual({"PRF-02", "SEM-03", "ORD-01", "TRU-02"},
                              set(self.premises_of("Proofs/Sync/Handoff.lean", "Sync.Handoff.handoff_spec")))
         # `Enc ThreadId` is an instance of ZigLean.Mem.Thread.
-        self.assertIn("ORD-01", self.premises_of("Proofs/Threads/Counter.lean", "Threads.Counter.decode_tid"))
+        self.assertIn("ORD-01", self.premises_of("Proofs/Threads/CounterCode.lean", "Threads.Counter.decode_tid"))
         # `.relaxed` is the unique AtomicOrder constructor; `throw .unspecified` is a Zig.Error.
         self.assertIn("ORD-01", self.premises_of("Proofs/Atomics/StackInv.lean", "Atomics.Stack.growsAt_loadM"))
         self.assertIn("SEM-01", self.premises_of("Proofs/Floatconv/Conv.lean", "Zig.Float.toInt_of_isNaN"))
         # The record update does not allocate: no allocator premise. (While `AllocPolicy` had the
         # field `byteRemap`, the runtime fallback gave it ALC-03 and, by implication, ALC-01.)
-        step = self.entries[("Proofs/Threads/Counter.lean", "Threads.Counter.PreA.ticked")]
+        step = self.entries[("Proofs/Threads/CounterCode.lean", "Threads.Counter.PreA.ticked")]
         self.assertFalse({"ALC-01", "ALC-02", "ALC-03"} & set(step["premises"]))
 
     def test_assurance_fixtures_are_excluded(self):

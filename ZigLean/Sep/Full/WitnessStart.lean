@@ -3,6 +3,7 @@ import ZigLean.Sep.Full.Init
 import ZigLean.Sep.Full.Claims
 import ZigLean.Sep.Full.AtomicPtr
 import ZigLean.Sep.Full.Const
+import ZigLean.Sep.Full.ErrTriple
 
 /-!
 # Admissible inputs built from the start memory (`docs/claim-strength.md` §Witnesses)
@@ -30,6 +31,9 @@ admissibility predicates inherit it:
 * `FAdmit.At.aptsE` makes a word's plain bytes its atomic points-to before the first atomic op
   (`Holds.retag`: no atomic location constrains a tag); a counterexample that the kernel runs
   from a given memory states its input with `FAdmit.At`.
+* `FAdmit.At.init_cbytesAt`: the start memory knows every `const` global's bytes;
+  `FErrTriple.run_init` and `FErrTriple.result_throw` read an error claim (`ErrTriple.lean`)
+  back as the run from the start memory and as the equation of a pure `Result`.
 
 The bound of owned bytes below `2 ^ 63` (the memory's live layout) is a facts lemma
 (`MemFacts.bytesAt_bound`, `MemFacts.regionIn_bound` in `Full/Region`); a witness that needs it
@@ -458,5 +462,47 @@ theorem _root_.Zig.Full.Holds.none_of_avoids {m : Mem} {r rF : Res} (hh : Holds 
   hh.heap.none (by simp [FHeap.union_apply, h.1, hF.1])
     (SCell.cell_eq_none (by rw [Ghost.add_share]; exact h.2.add hF.2))
 
+/-! ## `const` globals and error claims at program start -/
+
+/-- **A `const` global is known at program start**: the start memory holds the knowledge of its
+bytes (`Mem.ofGlobals_kn`, `cbytesAt_of_kn`), at an address aligned as the global. -/
+theorem FAdmit.At.init_cbytesAt (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
+    (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) {j : Nat} (hj : j < gs.length)
+    (hk : gs[j].2.2 = .constGlobal) :
+    ∃ A, (0 < gs[j].2.1 → A % gs[j].2.1 = 0) ∧
+      FAdmit.At (Mem.ofGlobals σ gs) (cbytesAt ⟨some j, 0⟩ A gs[j].1) := by
+  obtain ⟨A, hA, hkn⟩ := Mem.ofGlobals_kn σ gs hj hk
+  have hi := initRes_holds σ gs hK
+  obtain ⟨r, hh, hp⟩ := cbytesAt_of_kn (p := ⟨some j, 0⟩) rfl (by simp) hkn hi.1 hi.2
+  exact ⟨A, hA, FAdmit.At.dropL ⟨r, _, hh, hp⟩⟩
+
 end Witness
+
+namespace Full
+
+open FAssn
+
+/-- **An error claim about the program's entry** (`FErrTriple`) applied to the run from the memory
+at program start: it ends in an error that the claim allows. -/
+theorem FErrTriple.run_init {α : Type} {E : Error → Prop} {c : MemM α} (σ : Placement)
+    (gs : List (Array Byte × Nat × BlockKind)) (h : Mem.GlobalsFit gs)
+    (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (ht : FErrTriple E (globals gs) c (fun _ => ⟪False⟫)) :
+    ∃ e, E e ∧ c.run (Mem.ofGlobals σ gs) = MonadExcept.throw e :=
+  have hi := initRes_holds σ gs hK
+  ht.run_err hi.1 hi.2 (Mem.init_fseq σ gs h)
+
+/-- A pure `Result` with an error claim equals the error: the `Result` equation `x = throw e` of a
+pure function is the error claim of its lifted program, which `fsym` walks (as
+`FTotalTriple.result_spec` for a value). -/
+theorem FErrTriple.result_throw {α : Type} {x : Result α} {e : Error}
+    (ht : FErrTriple (· = e) emp (StateT.lift x : MemM α) (fun _ => ⟪False⟫)) :
+    x = MonadExcept.throw e := by
+  obtain ⟨e', rfl, hr⟩ := FErrTriple.run_init default [] (by decide) (by simp) ht
+  have hr' := congrArg ExceptT.run hr
+  change (x >>= fun a => pure (a, Mem.ofGlobals default [])).run = some (.error e') at hr'
+  rcases Result.bind_run_error hr' with h | ⟨_, -, h⟩
+  · exact h
+  · cases h
+
+end Full
 end Zig

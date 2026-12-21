@@ -320,7 +320,8 @@ class Doctor:
         else:
             self.add('native-runners', 'warn', 'scripts/fixture-checks.sh native rows need: ' + ', '.join(missing),
                      'install qemu-user-static, nodejs and wabt with the system package manager (Ubuntu 26.04 '
-                     'has no qemu-user-static: install qemu-user and link qemu-ARCH-static to qemu-ARCH)',
+                     'has no qemu-user-static: install qemu-user and link qemu-ARCH-static to qemu-ARCH); without root, '
+                     'scripts/wabt.sh install provides wasm-objdump',
                      missing=missing)
 
     def docker(self):

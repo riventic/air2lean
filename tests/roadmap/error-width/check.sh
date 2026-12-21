@@ -54,11 +54,31 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   for bits in 2 8 10 16 17 32; do
     ns="EwExport${tag}B$bits"
     mkdir -p "$work/$ns"
-    "$translator" "$case_dir/air-fresh/$version/bits$bits" -o "$work/$ns/Gen.lean" --namespace "$ns" --prefix error_width.
+    air="$case_dir/air-fresh/$version/bits$bits"
+    optional="some ⟨$ns.storeOptional, $ns.loadOptional⟩"
+    if [ "$version" = 0.17.1 ] && [ "$bits" != 8 ] && [ "$bits" != 16 ] && [ "$bits" != 32 ]; then
+      # Zig 0.17.1's LLVM backend at a width with padding bits: a `?E` in memory is rejected
+      # (`checkErrIntStorage`, docs/architecture-audit/enc-exactness.md); the other functions
+      # are translated without the two `?E` ones.
+      if "$translator" "$air" -o "$work/$ns/Rejected.lean" --namespace "$ns" --prefix error_width. \
+          2> "$work/$ns/rejected.err"; then
+        echo "$version bits$bits: a ?E in memory translated" >&2; exit 1
+      fi
+      grep -q 'with a zero-bit `T` in memory' "$work/$ns/rejected.err" ||
+        { cat "$work/$ns/rejected.err" >&2; exit 1; }
+      mkdir -p "$work/$ns/air"
+      for json in "$air"/*.json; do
+        case "$json" in */error_width.storeOptional.json|*/error_width.loadOptional.json) ;;
+          *) cp "$json" "$work/$ns/air/" ;; esac
+      done
+      air="$work/$ns/air"
+      optional=none
+    fi
+    "$translator" "$air" -o "$work/$ns/Gen.lean" --namespace "$ns" --prefix error_width.
     "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean"
     export_imports="${export_imports}import $ns.Gen
 "
-    export_runs="${export_runs}  run $bits ⟨$ns.storeError, $ns.storeOptional, $ns.loadOptional, $ns.unionTry8, $ns.unionTry64, $ns.setPayload, $ns.loadUnion⟩
+    export_runs="${export_runs}  run $bits ⟨$ns.storeError, $optional, $ns.unionTry8, $ns.unionTry64, $ns.setPayload, $ns.loadUnion⟩
 "
   done
 done

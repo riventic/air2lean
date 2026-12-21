@@ -145,7 +145,7 @@ theorem header_parts (I : FAllocInv) (φ : Frac) (A3 : Nat) (h3 : A3 % 8 = 0) {r
     (h : (up (bytesAt ⟨some 3, 0⟩ A3 32 .global bs3) ⋆ (known 3 A3 ⋆ I.fee φ)) r) :
     Lists.Append.alist I φ hdr [] r := by
   refine ⟨hdr, 0, 0, Full.sep_lift.mpr ⟨⟨rfl, Nat.le_refl _, by decide⟩, ?_⟩⟩
-  simp only [Lists.Append.buf]
+  simp only [Lists.ArrayList.buf]
   refine sep_mono_left (fun _ h => up_imp (fun _ hb => ?_) h)
     (sep_mono_right (fun _ h => sep_mono_left (fun _ h => ⟨3, A3, Full.sep_lift.mpr ⟨rfl, h⟩⟩) h) h)
   exact ⟨A3, 32, .global, bs3, by simpa [hdr] using h3, bs3_size, bs3_decode, hb, by decide⟩

@@ -3,16 +3,17 @@ import ZigLean.Sep.Full.AutoWP
 /-!
 # A counter struct with a worker thread, as generated code
 
-The shape of `examples/sync`'s counter clients (`semaphoreCounter`; `rwLockRead` and
-`rwLockSnapshotPair`): `main` puts a struct on its stack (an `io`, a sync object at the offset
-`so`, a counter `n` at the offset `no`), spawns a worker on it, and goes on with the client's own
-code. The worker (`semWork`, `writer`) is a loop that two times enters a critical section
-(`enter`), adds 1 to `n`, and leaves the section (`leave`), with the number of runs in the
-function's locals. These are the generated functions' normal forms (`bodyOf`, `stepOf`,
-`workOf`, `mainOf`) and the structures of a translation's names and code equations over them
-(`Code`: the worker; `Main`: a `main`), which a client's code structure has as fields
-(`Proofs/SemCounter/Code.lean`, `Proofs/RwRead/Code.lean`). The offsets, the struct's size, the
-section's two operations and `main`'s code after the spawn are parameters.
+The shape of `examples/sync`'s counter clients (`mutexCounter`, `semaphoreCounter`;
+`rwLockRead` and `rwLockSnapshotPair`): `main` puts a struct on its stack (an `io`, a sync object
+at the offset `so`, a counter `n` at the offset `no`), spawns a worker on it, and goes on with the
+client's own code. The worker (`work`, `semWork`, `writer`) is a loop that two times enters a
+critical section (`enter`), adds 1 to `n`, and leaves the section (`leave`), with the number of
+runs in the function's locals. These are the generated functions' normal forms (`bodyOf`,
+`stepOf`, `workOf`, `mainOf`) and the structures of a translation's names and code equations over
+them (`Code`: the worker; `Main`: a `main`), which a client's code structure has as fields
+(`Proofs/MutexCounter/IoCode.lean`, `Proofs/SemCounter/Code.lean`, `Proofs/RwRead/Code.lean`).
+The offsets, the struct's size, the sync object's alignment, the section's two operations and
+`main`'s code after the spawn are parameters.
 
 The generated matches on a block's exit (`kB` after the loop body's block, `kW` after the loop,
 `fin` on a function's exit) are fields with their equations at the exits the code reaches, so
@@ -73,9 +74,10 @@ def workOf [Inhabited σ] (setCnt : σ → BitVec 64 → σ) (body : Ptr → CM 
 
 /-- A `main` in normal form: the struct (a stack block of `size` bytes; the locals `init` hold
 its pointer, `cOf`), the stores of its fields (`io`; `z`, the sync object's start value, at
-`so`; `n = 0` at `no`), the spawn of the worker (`sw`; its failure is the result), then the
-client's `tail`; the free of the struct, and `fin`, the match on the function's exit. -/
-def mainOf [Enc μ] (size : Nat) (so no : Int) (sw : Ptr → Tgt) (z : μ)
+`so` with the alignment `za` of that field; `n = 0` at `no`), the spawn of the worker (`sw`; its
+failure is the result), then the client's `tail`; the free of the struct, and `fin`, the match on
+the function's exit. -/
+def mainOf [Enc μ] (size : Nat) (so no : Int) (za : Nat) (sw : Ptr → Tgt) (z : μ)
     (ret : Except ErrName (BitVec 32) → E) (tail : Io → Ptr → ThreadId → CM Tgt σ E)
     (fin : E → ConcM Tgt (Except ErrName (BitVec 32))) (init : Ptr → σ) (cOf : σ → Ptr)
     (io : Io) : ConcM Tgt (Except ErrName (BitVec 32)) := do
@@ -84,7 +86,7 @@ def mainOf [Enc μ] (size : Nat) (so no : Int) (sw : Ptr → Tgt) (z : μ)
       let s ← get
       Zig.store (α := Io) 8 (cOf s) io
       let po ← callMC (ptrProject (cOf s) (·.add so))
-      Zig.store (α := μ) 8 po z
+      Zig.store (α := μ) za po z
       let pn ← callMC (ptrProject (cOf s) (·.add no))
       Zig.store (α := BitVec 32) 4 pn (0 : BitVec 32)
       let t ← spawnC (sw (cOf s))
@@ -129,8 +131,8 @@ structure Code (Tgt : Type) (enter leave : Ptr → Io → ConcM Tgt Unit) (so no
 
 /-- A `main` in a program's generated code: its locals (with the struct's pointer), its exit,
 the generated match on it, and the code equation over `mainOf` with the client's `tail`. -/
-structure Main (Tgt : Type) {μ : Type} [Enc μ] (size : Nat) (so no : Int) (sw : Ptr → Tgt)
-    (z : μ) (tail : ∀ {σ E : Type}, (Except ErrName (BitVec 32) → E) → Io → Ptr → ThreadId →
+structure Main (Tgt : Type) {μ : Type} [Enc μ] (size : Nat) (so no : Int) (za : Nat)
+    (sw : Ptr → Tgt) (z : μ) (tail : ∀ {σ E : Type}, (Except ErrName (BitVec 32) → E) → Io → Ptr → ThreadId →
       CM Tgt σ E) where
   σ : Type
   init : Ptr → σ
@@ -141,7 +143,7 @@ structure Main (Tgt : Type) {μ : Type} [Enc μ] (size : Nat) (so no : Int) (sw 
   fin : E → ConcM Tgt (Except ErrName (BitVec 32))
   fin_ret : ∀ v, fin (ret v) = pure v := by intros; rfl
   main : Io → ConcM Tgt (Except ErrName (BitVec 32))
-  main_eq : ∀ io, main io = mainOf size so no sw z ret (tail ret) fin init cOf io
+  main_eq : ∀ io, main io = mainOf size so no za sw z ret (tail ret) fin init cOf io
 
 attribute [instance] Code.inh
 

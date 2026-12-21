@@ -799,6 +799,21 @@ namespace FTotalTriple
 
 variable {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Array Byte}
 
+/-- **Store an item** `v` of any encoding at the start of a region (the region's own pointer, as
+a field at offset 0 is written): its bytes are `v`'s. Declared before `regionStoreAddEnc`, so a
+store through `p.add k` takes that rule first (later rules are tried first) and is not carved
+out of the region as a region of its own. -/
+@[fsym] theorem regionStoreEnc0 {T : Type} [Enc T] {al : Nat} (v : T)
+    (hsz : (Enc.encode v).size = Enc.size T) (hpos : 0 < Enc.size T) (ho : Enc.size T ≤ bs.size)
+    (hal : al ∣ a) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al p v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v)))) := by
+  have t : FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.add ((0 : Nat) : Int)) v)
+      (fun _ => up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v)))) :=
+    region_of' fun hA hK => store_bytesAt v (by rw [hsz]; exact hpos)
+      (by rw [hsz]; simpa using ho) (mod_add_dvd hA hal (Nat.dvd_zero al)) hK
+  simpa only [Int.natCast_zero, Ptr.add_zero] using t
+
 /-- **Store an item** `v` of any encoding at the byte offset `k` of a region (a pointer formed
 by `ptrProject` or `Ptr.add`, aligned to `al`): its bytes are `v`'s. `hsz` is the one fact about
 `v`'s encoding the step needs. -/
