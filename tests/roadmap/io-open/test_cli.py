@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""CLI regressions for `std.Io` as an open interface (docs/interfaces.md, "std.Io").
+
+Usage: test_cli.py <air2lean>. `air/<version>` and `air-clock/<version>` are the closure exports
+of `exports.json`. Never invokes a compiler."""
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent.parent
+VERSIONS = ("0.17.1", "0.16.0")
+REGISTRY = HERE / "registry.json"
+NO_CONTRACT = "no contract for std.Io.now"
+
+
+def run(exe, air, out, *extra):
+    return subprocess.run([str(exe), str(air), "-o", str(out), "--namespace", "T",
+                           "--prefix", "ioslot.", "--profile", "abi64-le-v1", *extra],
+                          capture_output=True, text=True, timeout=300)
+
+
+def rejects(result, message):
+    assert result.returncode == 1 and message in result.stderr, (message, result.stderr)
+
+
+def lean_slots():
+    """The slots of `ioSlotContracts` (Air2Lean/StdModels.lean)."""
+    text = (ROOT / "Air2Lean" / "StdModels.lean").read_text()
+    table = re.search(r"def ioSlotContracts[^\n]*:=\s*#\[(.*?)\]", text, re.S).group(1)
+    return dict(re.findall(r'\("([^"]+)",\s*"([^"]+)"\)', table))
+
+
+def main(exe):
+    checks = 0
+    translated = ("--io-model", "translated")
+    # The closure cut of scripts/fixture-exports.py reads the same table as the translator.
+    exports = runpy.run_path(str(ROOT / "scripts" / "fixture-exports.py"), run_name="fixture_exports")
+    assert set(exports["io_slot_contracts"]()) == set(lean_slots()) == {"random"}, lean_slots()
+    checks += 1
+    with tempfile.TemporaryDirectory(prefix="air2lean-io-open-") as tmp:
+        out = Path(tmp) / "Out.lean"
+        for version in VERSIONS:
+            air, clock = HERE / "air" / version, HERE / "air-clock" / version
+            # The default (`--io-model std`) keeps `Io` the hand model's handle: the std struct's
+            # fields are outside it, so `Io.random`'s body is rejected.
+            rejects(run(exe, air, out), "`struct_field_val` of a value of type 0 (`std.Io`)")
+            # Translated and closed: the call through the `random` slot dispatches to the
+            # program's `Toy.random` and is `.illegal` for any other pointer.
+            result = run(exe, air, out, *translated)
+            assert result.returncode == 0, result.stderr
+            text = out.read_text()
+            assert "structure Io where\n  userdata : Option (Zig.Ptr)\n  vtable : Zig.Ptr\n" in text
+            assert "Ext" not in text and "then Zig.callM (Toy_random i5 p1) else throw .illegal" in text
+            assert '"io_model":"translated"' in text.splitlines()[0]
+            # Open: the environment's arm (`Ext.call0`) for every pointer the program has no
+            # function at.
+            result = run(exe, air, out, *translated, "--model-registry", str(REGISTRY))
+            assert result.returncode == 0, result.stderr
+            text = out.read_text()
+            assert "\nclass Ext where\n" in text and \
+                "Zig.callMC (Toy_random i5 p1) else Zig.callC (Zig.extCall (Ext.call0 i4 i5 p1))" in text
+            # The slots without a contract hold std's failing functions, cut at the interface:
+            # globals without AIR, never in a dispatch.
+            assert "-- 1: Io.noCrashHandler\n  (#[.undef], 1, .constGlobal)," in text
+            # A call through a slot without a contract is rejected at its call site, open or not,
+            # by the translation and by the diagnostics.
+            for extra in ((), ("--model-registry", str(REGISTRY))):
+                rejects(run(exe, clock, out, *translated, *extra), NO_CONTRACT)
+            diag = subprocess.run([str(exe), "--diagnostics-json", str(clock), "--profile",
+                                   "abi64-le-v1", *translated], capture_output=True, text=True, timeout=300)
+            report = json.loads(diag.stdout)
+            assert [d["message"] for d in report["diagnostics"]] and \
+                all(NO_CONTRACT in d["message"] for d in report["diagnostics"]), diag.stdout
+            checks += 6
+    print(f"io-open: {checks} CLI checks passed")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: test_cli.py <air2lean>")
+    main(Path(sys.argv[1]).resolve())

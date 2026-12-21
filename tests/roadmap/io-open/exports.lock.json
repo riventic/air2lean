@@ -1,0 +1,29 @@
+{
+  "air_sha256": {
+    "air-clock/0.16.0/error-table.air2lean": "989cd171c1b9da81da58d6d37f6500409d68609928188edb80ed53d8685694aa",
+    "air-clock/0.16.0/ioslot.clock.json": "16fdb8a537863a827e11b8c484c694fb516c5a1048e8861efabde06cbc1acaf6",
+    "air-clock/0.17.1/error-table.air2lean": "48afbf360ac39ac855005d2c9a1238820cf90b0ef7e7a7d49d00753364f6c6c7",
+    "air-clock/0.17.1/ioslot.clock.json": "c373bc7eb7178ccf1deaac3bf139fbe78a1df56b51daab45d3538cdd05f80d0e",
+    "air/0.16.0/Io.random.json": "25b906065e753fd331f993e3c89f07b72163b2e5805a6fceec8032a84893ac5a",
+    "air/0.16.0/error-table.air2lean": "989cd171c1b9da81da58d6d37f6500409d68609928188edb80ed53d8685694aa",
+    "air/0.16.0/ioslot.Toy.io.json": "81545d64a7346f4894cb721a06294f6b8f4923502c5f5845020167b08cd1f058",
+    "air/0.16.0/ioslot.Toy.random.json": "2f4a8b76f42d7791eaf6515800f8fc8a9e657b78374c5eae3362b0e1f3a1ee2a",
+    "air/0.16.0/ioslot.roll.json": "f91ec7b39bcb0e6bd2900a1f68907db727607333d4b55409c7a32dd417149ea6",
+    "air/0.16.0/ioslot.rollToy.json": "38bbc549b5921cc874802c068271430208f694f52bcf40b3cc506a448dbd3135",
+    "air/0.17.1/Io.random.json": "8396ce27f3dd620cd6dca454e4259aff615ea34f9ae62ff4c448d95bfce02c18",
+    "air/0.17.1/error-table.air2lean": "48afbf360ac39ac855005d2c9a1238820cf90b0ef7e7a7d49d00753364f6c6c7",
+    "air/0.17.1/ioslot.Toy.io.json": "f6bb5631bf6a2663ecc0ab637a859ba7902b10174ce7ca5540f80c888f9ece39",
+    "air/0.17.1/ioslot.Toy.random.json": "90b0f27224d69c34792695cc7d39975bbcd443f4299b71165a404baa346aa8dc",
+    "air/0.17.1/ioslot.roll.json": "83cca514b2fa261b36590d07a1fd3e806882b8abd5745edbf0237d09aaa6ff8c",
+    "air/0.17.1/ioslot.rollToy.json": "2401178083746d52cfa4b67885def734e3a616d73891ca999397cea7a109b67a"
+  },
+  "compilers": {
+    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
+    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+  },
+  "manifest_sha256": "8ef58cff9261228535b812716e078ce9f6deb896efcbeadd35112334dc48e883",
+  "schema": 1,
+  "sources_sha256": {
+    "ioslot.zig": "58f7ed579f435667e91cd32369aa0654953d58058ddca1db9eced355ea0c7617"
+  }
+}

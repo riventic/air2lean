@@ -463,6 +463,28 @@ of any width (`memsetOf`); `memsetRegion` is the 64-bit instance. -/
       (fun _ => up (regionIn p A S K a (memsetBytes n.toNat v))) :=
   memsetRegionOf hn hal
 
+/-- **`@memset`** of all of the owned bytes at `p`, of any block but a `const` global's: the
+bytes that a contract hands over as bytes, not as a region (the slice of a fill function,
+`randomFillPre`). The count is a `usize` of any width; `memset_bytesAt_all` is the 64-bit
+instance. -/
+@[fsym] theorem memsetOf_bytesAt_all {T : Type} [Enc T] [LawfulEnc T] {w : Nat} {n : BitVec w}
+    {v : Option T} {al : Nat} (hn : n.toNat * Enc.size T = bs.size)
+    (ha : (A + p.off.toNat) % al = 0) (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt p A S K bs)) (Zig.memsetOf al p n v)
+      (fun _ => up (bytesAt p A S K (memsetBytes n.toNat v))) := by
+  have hsz : (memsetBytes n.toNat v).size = n.toNat * Enc.size T := by
+    cases v <;> simp [memsetBytes, LawfulEnc.size_encode]
+  have t := memsetOf_bytesAt (q := p) (k := 0) (A := A) (S := S) (K := K) (bs := bs)
+    (n := n) (v := v) hsz (by omega) (by simpa using ha) hK
+  simpa only [Int.natCast_zero, Ptr.add_zero, writeBytes_all (hsz.trans hn)] using t
+
+@[fsym] theorem memset_bytesAt_all {T : Type} [Enc T] [LawfulEnc T] {n : BitVec 64}
+    {v : Option T} {al : Nat} (hn : n.toNat * Enc.size T = bs.size)
+    (ha : (A + p.off.toNat) % al = 0) (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt p A S K bs)) (Zig.memset al p n v)
+      (fun _ => up (bytesAt p A S K (memsetBytes n.toNat v))) :=
+  memsetOf_bytesAt_all hn ha hK
+
 /-- **`@memset(region, undefined)`** of all `n` bytes of a region: the region's bytes become
 undefined (the `@memset` of `allocBytesWithAlignment` and of `free`). The count is a `usize` of
 any width; `memsetUndef` is the 64-bit instance. -/
