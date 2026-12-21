@@ -483,6 +483,13 @@
       "domain": "`FTotalTriple` for every frame `P`, every `Light` `l` and every `n : u32`: the loop `advance` terminates without a panic and returns the light `n` steps of `next` after `l` (its tag, red 0, yellow 1, green 2, is `l`'s plus `2 * n` modulo 3)"
     },
     {
+      "name": "Variants.totalArea_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every slice of `Shape`s (fewer than `2^64`) whose payloads are all defined (no `undef_*`, MM-13) and whose summed area fits in `u64`: the loop `totalArea` terminates without a panic and returns that sum (`circle`: `3 * r * r`, `rect`: `w * h`, `square`: `a * a`, `empty`: 0)"
+    },
+    {
       "name": "Threads.Counter.parallelCounter_spec",
       "module": "Proofs.Threads.Counter",
       "example": "threads",

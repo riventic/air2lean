@@ -102,13 +102,11 @@ x86_64-linux exports in `tests/golden/<version>/variants/air-linux`). The 0.14.1
 own `scale` (`tests/golden/0.14.1/variants/Gen.lean`: the payload fields of `rect` are written
 before the retag). The theorems of `Proofs/Variants/Proofs.lean` name no definition over the
 module's generated types: `next`, `codeOf`, `severity`, `area`, `scale` (`area` and `scale` one
-per field of `Shape`, over the payload as `BitVec`s) and the loop `advance` are `FTotalTriple`s
-walked by `fsym`, and the rest evaluate a function on each value. So
+per field of `Shape`, over the payload as `BitVec`s) and the loops `advance` and `totalArea`
+(the item's area and definedness spelled as a `match` on `Shape`'s constructors) are
+`FTotalTriple`s walked by `fsym`, and the rest evaluate a function on each value. So
 `Proofs/Variants/ProofsCases.lean` states them again with the same text over the 0.14.1 case
-module, and `fsym` walks that case's own functions. The loop `totalArea`, stated over
-specifications defined on the public module's types (`Shape.Defined`, `areaNat`), is in
-`Proofs/Variants/Specs.lean`, proved over the public translation only and not listed, until
-`fsym` walks it (engine-ledger row `variants-specs-fsym`).
+module, and `fsym` walks that case's own functions.
 
 Floatops is enrolled with twelve cases: 0.14.1, 0.15.2, 0.16.0 and 0.17.1 on macOS, x86_64-linux
 (complete baseline-CPU exports in `tests/golden/<version>/floatops/air-linux`) and aarch64-linux.

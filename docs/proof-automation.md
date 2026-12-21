@@ -416,7 +416,22 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `Split.rule_if`).
 * **A condition that matches on a variable** (an error union's tag) splits the variable; a
   `match` on a constructor in the precondition reduces. A `match`/`Option.elim` on a term (a
-  field of the locals) generalizes the term with its equation and splits it.
+  field of the locals) generalizes the term with its equation and splits it; so does a command
+  `StateT.run (match …)` and a pure callee's own `StateT.lift (match …)`. A `match` on a user
+  function of a read item (a union's `tag xs[i]`) splits the item instead, whose cases decide it.
+* **Facts of items at their reads** (`itemFacts`): a hypothesis about every item of an array or
+  a list (`∀ x ∈ xs.toList, p x`, `∀ x ∈ xs`, a list's `∀ x ∈ l, p x`, or
+  `∀ i (h : i < xs.size), p xs[i]`) is instantiated at each read `xs[i]'h` of the current command
+  (a split's discriminant, or the command when the walk needs more facts), with the read's own
+  bound `h`: `p xs[i]`. Only the reads of the command, so the facts grow with the reads the walk
+  meets. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
+  another bound (`i < k`) is not instantiated. A split read item's equation `xs[i] = C …` is
+  substituted in the facts (`substCtor`) and is a rewrite of the arithmetic (`itemEqCtx`), which
+  reaches the item that only a fact's normal form exposes: the items not yet read,
+  `(xs.toList.drop i).map f`, are `f xs[i] + …` under `i < xs.size`
+  (`List.drop_eq_getElem_cons`; past the end, `List.drop_eq_nil_of_le`). Regression
+  `SepAuto/ItemFacts.lean` (each form, a loop over the items, and the rejected attempts); client
+  `Variants.totalArea_spec`.
 * **Returns** `pure v`: the goal becomes the update `EUpd P (Q v)`, which the planner closes:
   `Q`'s existentials become metavariables, assigned by unification; regions are matched exactly,
   or carved out of a state region (split at the start with `Q`'s alignment and at the end by a

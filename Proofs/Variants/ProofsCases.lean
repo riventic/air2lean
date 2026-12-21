@@ -17,8 +17,8 @@ open scoped Zig.Full
 open Zig (MemM)
 open Zig.Full (FAssn FTotalTriple)
 
-/-! The invariant of the case's own loop `advance.loop7` (the public one's text, by hand until the
-generator has the family: ledger #variants-specs-fsym). -/
+/-! The invariants of the case's own loops `advance.loop7` and `totalArea.loop7` (the public ones'
+text, by hand until the generator has their families: ledger #variants-specs-fsym). -/
 
 namespace Variants.Gen.V0_14_1.H_6c696e7578
 
@@ -32,6 +32,26 @@ namespace Variants.Gen.V0_14_1.H_6c696e7578
 @[fsym_inv] def advance.loop7.post (p1 : BitVec 32) (s0 : advanceLocals)
     (r : advanceExit × advanceLocals) : FAssn :=
   ⟪r.1 = .br6 ∧ r.2.cur.toBits.toNat = (s0.cur.toBits.toNat + 2 * p1.toNat) % 3⟫
+
+@[fsym_inv] def totalArea.loop7.inv (p0 : Array Shape) (_i5 : BitVec 64) (s0 : totalAreaLocals)
+    (s : totalAreaLocals) : FAssn :=
+  ⟪s0.local3.toNat ≤ s.local3.toNat ∧ s.local3.toNat ≤ p0.size ∧
+    s.total.toNat + ((p0.toList.drop s.local3.toNat).map fun
+        | .circle r => 3 * r.toNat * r.toNat | .rect r => r.w.toNat * r.h.toNat
+        | .square a => a.toNat * a.toNat | _ => 0).sum =
+      s0.total.toNat + ((p0.toList.drop s0.local3.toNat).map fun
+        | .circle r => 3 * r.toNat * r.toNat | .rect r => r.w.toNat * r.h.toNat
+        | .square a => a.toNat * a.toNat | _ => 0).sum⟫
+
+@[fsym_inv] def totalArea.loop7.meas (p0 : Array Shape) (_i5 : BitVec 64) (s : totalAreaLocals) :
+    Nat :=
+  p0.size - s.local3.toNat
+
+@[fsym_inv] def totalArea.loop7.post (p0 : Array Shape) (_i5 : BitVec 64) (s0 : totalAreaLocals)
+    (r : totalAreaExit × totalAreaLocals) : FAssn :=
+  ⟪r.1 = .br6 ∧ r.2.total.toNat = s0.total.toNat + ((p0.toList.drop s0.local3.toNat).map fun
+        | .circle r => 3 * r.toNat * r.toNat | .rect r => r.w.toNat * r.h.toNat
+        | .square a => a.toNat * a.toNat | _ => 0).sum⟫
 
 end Variants.Gen.V0_14_1.H_6c696e7578
 
@@ -109,6 +129,18 @@ theorem advance_spec (P : FAssn) (l : Light) (n : BitVec 32) :
       (fun r => ⟪r.toBits.toNat = (l.toBits.toNat + 2 * n.toNat) % 3⟫ ⋆ P) := by
   cases l <;> fsym
 
+theorem totalArea_spec (P : FAssn) (xs : Array Shape) (hs : xs.size < 2 ^ 64)
+    (hdef : ∀ x ∈ xs.toList, match x with
+      | .undef_circle .. | .undef_rect .. | .undef_square .. => False | _ => True)
+    (hsum : (xs.toList.map fun
+        | .circle r => 3 * r.toNat * r.toNat | .rect r => r.w.toNat * r.h.toNat
+        | .square a => a.toNat * a.toNat | _ => 0).sum < 2 ^ 64) :
+    FTotalTriple P (StateT.lift (totalArea xs) : MemM (BitVec 64))
+      (fun t => ⟪t.toNat = (xs.toList.map fun
+        | .circle r => 3 * r.toNat * r.toNat | .rect r => r.w.toNat * r.h.toNat
+        | .square a => a.toNat * a.toNat | _ => 0).sum⟫ ⋆ P) := by
+  fsym
+
 theorem scale_circle (P : FAssn) (r k : BitVec 32) (h : r.toNat * k.toNat < 2 ^ 32) :
     FTotalTriple P (StateT.lift (scale (.circle r) k) : MemM Shape)
       (fun s => ⟪s = .circle (r * k)⟫ ⋆ P) := by
@@ -137,5 +169,8 @@ nonvacuity_witness area_circle := ⟨Zig.Full.FAssn.emp, 3, by decide, Zig.Witne
 nonvacuity_witness area_rect := ⟨Zig.Full.FAssn.emp, 3, 4, by decide, Zig.Witness.FAdmit.of_emp⟩
 nonvacuity_witness area_square := ⟨Zig.Full.FAssn.emp, 3, by decide, Zig.Witness.FAdmit.of_emp⟩
 nonvacuity_witness lightOf_invalid := ⟨3, by decide, trivial⟩
+nonvacuity_witness totalArea_spec :=
+  ⟨Zig.Full.FAssn.emp, #[.square 3, .empty], by decide, by simp, by decide,
+    Zig.Witness.FAdmit.of_emp⟩
 
 end Variants.CaseContracts.V0_14_1.H_6c696e7578

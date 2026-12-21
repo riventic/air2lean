@@ -266,6 +266,15 @@ attribute [fsym_arith] List.append_nil List.nil_append List.cons_append List.app
   List.length_append List.length_reverse List.map_nil List.map_cons List.map_append List.sum_nil
   List.sum_cons List.sum_append
 
+-- The items of an array as a list (a loop over a slice: the length, the items not yet read
+-- `xs.toList.drop i`; the read item is split off by the conditional `List.drop_eq_getElem_cons`
+-- and the end is `List.drop_eq_nil_of_le`, `arithSimpCtx`).
+attribute [fsym_arith] List.drop_zero Array.length_toList Array.getElem_toList
+
+/-- A slice's length as its word (`Zig.len`): its value is the array's size when that fits (the
+no-wrap rewrite `toNat_ofNat_nowrap`). -/
+@[fsym_arith] theorem len_eq {α : Type} (a : Array α) : Zig.len a = BitVec.ofNat 64 a.size := rfl
+
 -- An alignment divides itself (a rule's `al ∣ a` at an abstract type's own alignment, which
 -- `omega` reads as a product of two variables).
 attribute [fsym_arith] Nat.dvd_refl
