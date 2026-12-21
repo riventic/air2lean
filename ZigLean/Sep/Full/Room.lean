@@ -23,18 +23,19 @@ provide, so a contract declares its operations' stack need `k` once, for every p
 Room does not split into two parts that are used independently (`docs/sep-full-state.md` §Stack
 depth, "Why not splittable `room n` credits"), but a larger room serves a smaller need:
 `room_split` (`a ≤ k`: `room κ k = room κ a ⋆ F`), and so a triple stated at the declared need
-holds at every larger room (`FTriple.room_mono`, `FTotalTriple.room_mono`, `CTriple.room_mono`).
-A client's proof uses the contract in that form: its call takes the room the client has, and the
-side goal is `need ≤ k`.
+holds at every larger room (`FLogic.room_mono`, `CTriple.room_mono`). A client's proof uses the
+contract in that form: its call takes the room the client has, and the side goal is `need ≤ k`.
 
 The push rules are `@[fsym]` rules in both modes: `FTriple.allocStack_room` (partial: without a
 budget the address space can be full, premise STK-01), `FTotalTriple.allocStack_room` under a
 budget (`StackPos.Budgeted`, an instance argument), and the total `free_room`, `enterFrame_room`,
-`leaveFrame_room`. So a contract states each operation as an `FTriple` at every position and as an
-`FTotalTriple` at every budgeted one (`QueueImpl`, `Full/Queue`).
+`leaveFrame_room`. `L.Pushes κ` collects the two cases: the logic `L` pushes blocks at `κ`, that
+is `L` is partial, or total and `κ` has a budget. A contract states each operation once, in every
+such logic (`QueueImpl`, `Full/Queue`), and `fsym` walks a proof over it with `L` a variable
+(`FLogic.allocStack_room`; a loop by `FLogic.loop_ghost_room`).
 
-A closed program instantiates `κ`: `FTriple.of_room`, `FTotalTriple.of_room` and `CTriple.of_room`
-exchange `room κ k` for the mode's own resource `κ.tok`, and `FTriple.of_room_plain`,
+A closed program instantiates `κ`: `FLogic.of_room` and `CTriple.of_room` exchange `room κ k` for
+the mode's own resource `κ.tok`, and `FTriple.of_room_plain`,
 `CTriple.of_room_plain` for the plain mode. In a protocol a thread's part holds no `cur t`:
 `FTTriple.of_room_part` gives the step form that `WP.liftMem_fownedCurS` takes, over the part's
 own share `κ.part` (`noStack`, or `sp t S D`), and `stackPre.of_part` the admission `stackPre`
@@ -319,7 +320,7 @@ theorem FLogic.allocStack_room {L : FLogic} {κ : StackPos} {k : Nat} [h : L.Pus
 /-- **A loop with an invariant and a ghost measure**, in every logic that pushes at `κ`: in
 partial correctness the measure bounds nothing. -/
 theorem FLogic.loop_ghost_room {L : FLogic} {κ : StackPos} [h : L.Pushes κ] {σ ε : Type}
-    [Inhabited ε] {body : MM σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn) (post : ε × σ → FAssn)
+    {body : MM σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn) (post : ε × σ → FAssn)
     (step : ∀ s n, L.T (inv s n) (body.run s) (floopNext again inv post n)) (s : σ) (n : Nat) :
     L.T (inv s n) ((Zig.loop body again).run s) post := by
   rcases h.out with rfl | ⟨rfl, _⟩
