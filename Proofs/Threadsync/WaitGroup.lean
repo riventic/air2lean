@@ -22,9 +22,9 @@ results, for every translation and every implementation of the two contracts; th
 steps are `Proofs/Threadsync/WaitGroup/`). This file has no walk: it gives the program's generated
 code as an instance (`code`: this translation's names, its code equations, the `Tally`'s decoding
 from the library's struct decode (`Enc.record_decode_of_reads`), and its `Thread.Mutex` and
-`Thread.ResetEvent` as `Threadsync.threadMutex` and `Threadsync.resetEvent`), and the theorems are the structure's results at it, with one run that
-the kernel computes (`waitGroup_completes`). The golden cases' instances are in
-`Proofs/Threadsync/WaitGroupCases.lean`.
+`Thread.ResetEvent` as `Threadsync.threadMutex` and `Threadsync.resetEvent`), and the theorems
+are the structure's results at it, with one run that the kernel computes (`waitGroup_completes`).
+The golden cases' instances are in `Proofs/Threadsync/WaitGroupCases.lean`.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Threadsync

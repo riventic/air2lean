@@ -37,7 +37,7 @@ def tables : AllocTables Tgt where
 
 /-- The child allocator read back from its bytes in the arena struct. -/
 theorem child_decode (CI : Child) : Enc.decode CI.bytes = pure (⟨CI.cctx, CI.vtp⟩ : mem_Allocator) := by
-  simp only [Enc.decode, Child.decodeAt0, Child.decodeAt8]; rfl
+  simp only [Enc.decode, Enc.Parts.decode, Child.decodeAt0, Child.decodeAt8]; rfl
 
 /-! ## `reset`'s retaining modes
 

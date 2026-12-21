@@ -20,7 +20,8 @@ protocol and its steps are `Proofs/MutexCounter/Protocol.lean`, once for every v
 `Proofs/Sync/Mutex.lean`). This file has no walk: it gives the program's generated code as an
 instance (`code`: this translation's names, its code equations, the `Counter`'s decoding from
 the library's struct decode (`Enc.record_decodeAt_of_reads`), and its `Thread.Mutex` as
-`Threadsync.threadMutex`), and the theorems are the structure's results at it. The golden cases' instances are in `Proofs/Threadsync/MutexCases.lean`.
+`Threadsync.threadMutex`), and the theorems are the structure's results at it. The golden cases'
+instances are in `Proofs/Threadsync/MutexCases.lean`.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.MutexCounter Threadsync

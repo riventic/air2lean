@@ -6,7 +6,8 @@ import Proofs.Threadsync.Gen
 translator wrote before: the same `size` and `align`; `encode` as `Zig.Enc.fields` over the
 fields in declaration order at their offsets; and `decode` as the `do` block that reads each field
 at its offset with its storage dictionary. So every encoding, `.unspecified` and `.illegal`
-outcome is the old one. The structs are real translations (Zig 0.17.1):
+outcome is the old one. The structs are real translations (`Holder` of Zig 0.17.1, the others
+of the public threadsync translation):
 
 - `Thread_WaitGroup` (std): padding at 12..16, and a nested struct field (`Thread_ResetEvent`).
 - `Tally` (`Proofs/Threadsync`): nested structs (`Thread_WaitGroup`, `Thread_Mutex`) and an integer.

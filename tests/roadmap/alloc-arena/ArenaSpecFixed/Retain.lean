@@ -35,7 +35,7 @@ def tables : AllocTables Tgt where
     (⟨some 16, 0⟩, fun a => heap_ArenaAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2)]
 
 theorem child_decode (CI : Child) : Enc.decode CI.bytes = pure (⟨CI.cctx, CI.vtp⟩ : mem_Allocator) := by
-  simp only [Enc.decode, Child.decodeAt0, Child.decodeAt8]; rfl
+  simp only [Enc.decode, Enc.Parts.decode, Child.decodeAt0, Child.decodeAt8]; rfl
 
 /-! ## `reset`'s retaining modes (as in `ArenaSpec.lean`) -/
 

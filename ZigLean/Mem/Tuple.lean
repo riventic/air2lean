@@ -47,11 +47,12 @@ Every struct's registered instance (`emitEnc`) is `Enc.record` at its fields' st
 dictionaries: its `encode` unfolds to `Enc.fields size [(o₀, a.encode v.f₀), …]`, and its
 `decode` to the binds `do pure { f₀ := ← decodeAt bs o₀, … }` in declaration order
 (`record_encode`, `record_decode`; `tests/roadmap/tuple-memory/TupleMemory/RecordShape.lean`
-checks the instances equal on generated structs). A Zig ≤0.16 representation cast binds `Enc.record` at the cast's own field
-dictionaries instead (`emitStorageEnc`'s `reprOpt`: an error's code in the compilation's
-numbering, an optional's flag rule), only for its two operands, and only where a field's
-dictionary differs; so the two dictionaries of a struct differ in nothing but those field
-dictionaries. A struct without fields keeps its own instance (`Enc.fields size []`, `pure {}`).
+checks the instances equal on generated structs). A Zig ≤0.16 representation cast binds
+`Enc.record` at the cast's own field dictionaries instead (`emitStorageEnc`'s `reprOpt`: an
+error's code in the compilation's numbering, an optional's flag rule), only for its two operands,
+and only where a field's dictionary differs; so the two dictionaries of a struct differ in nothing
+but those field dictionaries. A struct without fields keeps its own instance
+(`Enc.fields size []`, `pure {}`).
 
 The fields are an inductive family and `parts`/`decode` functions on it (not a structure of the
 two): a field's decode then unfolds by its defining equation, so the elaborator's definitional
@@ -72,9 +73,11 @@ inductive Enc.Parts : Type → Type 1 where
   | _, .cons off enc rest, p => (off, enc.encode p.1) :: rest.parts p.2
 
 /-- The fields decoded in declaration order, then passed on (`k`). -/
-@[simp] def Enc.Parts.decode {σ : Type} : {τ : Type} → Enc.Parts τ → Array Byte → (τ → Result σ) → Result σ
+@[simp] def Enc.Parts.decode {σ : Type} :
+    {τ : Type} → Enc.Parts τ → Array Byte → (τ → Result σ) → Result σ
   | _, .last off enc, bs, k => @Enc.decodeAt _ enc bs off >>= k
-  | _, .cons off enc rest, bs, k => @Enc.decodeAt _ enc bs off >>= fun a => rest.decode bs fun b => k (a, b)
+  | _, .cons off enc rest, bs, k =>
+    @Enc.decodeAt _ enc bs off >>= fun a => rest.decode bs fun b => k (a, b)
 
 /-- A struct of `size` bytes and alignment `align` stored as its fields `ps`. -/
 @[instance_reducible] def Enc.record {σ τ : Type} (size align : Nat) (toFields : σ → τ)
