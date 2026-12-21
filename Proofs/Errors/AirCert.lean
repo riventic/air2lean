@@ -4285,7 +4285,8 @@ theorem viewGen_sumDigits (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 
 
 /-- The certified functions of `table` call only each other. -/
 theorem closed : (table.all fun n => (program.lookup n).all fun f =>
-    Walk.everyBody (callsIn table) f.body.toList) = true := by decide +kernel
+    Walk.everyBody (callsIn table) f.body.toList) = true := by
+  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_digitOrZero, air_digitOrZero, source_0, callee_0, lookup_parseDigit, air_parseDigit, source_1]
 
 theorem parseDigit_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
       viewReady m₀ "errors.parseDigit" args → UpToReads m₀ m →
@@ -4305,8 +4306,10 @@ theorem parseDigit_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Me
     exact relLe_answer _ (.of_eq (parseDigit_run p0 m)) (by intro v; first | rfl | (cases v <;> rfl)) hm
   · intro _ _
     simp only [viewGen, h, Bool.false_eq_true, ite_false]
-    rw [run_of_lookup lookup_parseDigit, execFunc, if_neg (show ¬ argsOk air_parseDigit air_parseDigit.params.toList args = true from h)]
-    exact .inr relR_stuck
+    rw [run_of_lookup lookup_parseDigit, execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
 
 /-- The items of `errors.sumDigits`'s slice parameters, by their `arg` instruction. -/
 def view_sumDigits (a0 : Array (BitVec 8)) : InstId → Option (Array Value) :=
@@ -4528,7 +4531,7 @@ theorem sumDigits_call (le : Bool) (call : Oracle)
     rw [← sumDigits_view m₀ p0 a0 hs0 r0 m₀]
     refine execFunc_viewCalls le program air_sumDigits _ call (viewGen m₀) (view_sumDigits a0) viewTy_sumDigits [⟨"errors.parseDigit", []⟩]
       (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_sumDigits, air_sem, source_2, callee_0, view_sumDigits, viewTy_sumDigits,
-          List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])
+          List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some, List.any_cons, List.any_nil, Option.any_some])
       ⟨by simp [Value.noPtr], ?_⟩ policy_sumDigits (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm
     ·
       intro k items idx t hk ha
@@ -4547,8 +4550,10 @@ theorem sumDigits_call (le : Bool) (call : Oracle)
         simp only [viewReady]
   · intro _ _
     simp only [viewGen, h, Bool.false_eq_true, ite_false]
-    rw [execFunc, if_neg (show ¬ argsOk air_sumDigits air_sumDigits.params.toList args = true from h)]
-    exact .inr relR_stuck
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
 
 theorem sumDigits_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
       viewReady m₀ "errors.sumDigits" args → UpToReads m₀ m →

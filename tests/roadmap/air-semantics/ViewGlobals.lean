@@ -130,7 +130,7 @@ theorem const_global_view :
       ((execFunc prog call (f true) []).run (m₀ .constGlobal))
       ((execFuncV prog call V (f true) []).run (m₀ .constGlobal)) :=
   execFunc_view prog _ (f true) [] call V (fun _ => 0)
-    (by simp only [roBody, roNested, roInst, V, f, fn]; decide)
+    (by simp only [roBody, Walk.everyBody, Walk.everyInst, roInst, V, f, fn]; decide)
     ⟨by simp, fun _ _ _ _ h => by cases h⟩ (by decide +kernel) globalsRo_const
 
 /-- **A function that reads a `var` global is outside it**: its block is writable. -/

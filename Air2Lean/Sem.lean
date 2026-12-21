@@ -4230,6 +4230,16 @@ theorem errGet_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName �
 theorem errGetErr_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
     (Value.ofExcept g e).errGetErr = Value.errName <$> Zig.unwrapErr e := by cases e <;> rfl
 
+/-- The `try` of `execInst` on a symbolic error union (a called function's answer): the generated
+code's two cases. Rewritten before the arms are visited (`↓`), so that each arm runs with its own
+payload rather than an unknown value. -/
+theorem try_ofExcept {α β : Type} (g : α → Value) (e : Except Zig.ErrName α) (ok : Value → β)
+    (err : String → β) (other : β) :
+    (match Value.ofExcept g e with | .errOk x => ok x | .errErr n => err n | _ => other) =
+      match e with | .error n => err n | .ok x => ok (g x) := by cases e <;> rfl
+
+attribute [air_sem ↓] try_ofExcept
+
 /-- A bounds check of an index known in range (a constant index of an array pointer, which the
 translator does not check again). -/
 theorem checkIndex_lt {n : Nat} {len i : BitVec n} (h : i.toNat < len.toNat) :
@@ -4328,6 +4338,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
+  packedVal? packedUnion? packedUnionBits? Option.orElse
   Option.isSome_some
   evalLanes evalVec laneOf? vecTy? vecLane byteLanes checkBound
 

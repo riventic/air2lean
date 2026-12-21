@@ -1,0 +1,12 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "view_calls.zig",
+      "filter": "view_calls.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    }
+  ]
+}

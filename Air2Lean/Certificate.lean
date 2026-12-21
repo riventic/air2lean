@@ -1503,6 +1503,10 @@ def answersAs (le name run : String) : String :=
   s!"      RelLe {le} (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)\n" ++
   s!"        (({run} args).run m) ((viewGen m₀ {name} args).run m₀)"
 
+/-- A call whose arguments do not match the parameters (`h`) is stuck, and so is its answer. -/
+def illTyped : Array String :=
+  #["    split", "    · exact absurd ‹_› h", "    · exact .inr relR_stuck"]
+
 /-- The certificate of a function without memory with slice parameters (`isView`): its view
 (`view_<d>`, the items of each slice parameter by its `arg` instruction), `<d>_view` (the run with
 the view is the generated definition, by normalization) and `<d>_step` (from a memory in which the
@@ -1557,7 +1561,8 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
     "    obtain ⟨rfl, rfl⟩ := h",
     "    decide)"]
   let roProof := s!"(by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, {sourceSet}, view_{d}, viewTy_{d},\n" ++
-    "      List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])"
+    "      List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some" ++
+    (if viewCalls then ", List.any_cons, List.any_nil, Option.any_some])" else "])")
   let argsView : Array String :=
     #["intro k items idx t hk ha", s!"simp only [view_{d}] at hk"] ++
     (views.flatMap fun v => #[
@@ -1610,15 +1615,14 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
     out := out ++ #[
       s!"/-- `{f.name}` at a caller: when its calls answer as `viewGen`, so does the function. -/",
       s!"theorem {d}_call (le : Bool) (call : Oracle)",
-      s!"    (hcall : ∀ n ∈ ({calleeList calls} : List String), {answersAs "le" "n" "call n"}) :",
+      s!"    ({if viewCalls then "hcall" else "_hcall"} : ∀ n ∈ ({calleeList calls} : List String), {answersAs "le" "n" "call n"}) :",
       s!"    {answersAs "le" (str f.name) s!"execFunc program call {air}"} := by",
       "  intro m₀ args m hwf",
       s!"  by_cases h : typed_{d} args = true",
       "  ·"] ++ typed.map (indent 4) ++ #[
       "  · intro _ _",
       "    simp only [viewGen, h, Bool.false_eq_true, ite_false]",
-      s!"    rw [execFunc, if_neg (show ¬ argsOk {air} {air}.params.toList args = true from h)]",
-      "    exact .inr relR_stuck", ""]
+      "    rw [execFunc]"] ++ illTyped ++ #[""]
   pure out
 
 /-- The functions that answer the calls of the view functions `views` (`viewGen`): the views that
@@ -1677,9 +1681,13 @@ def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) 
   let mut exact : Std.HashMap String Bool := {}
   let pure := table.filter answered
   unless pure.isEmpty do
+    let set := ["table", "List.all_cons", "List.all_nil", "Option.all_some", "Walk.everyBody", "Walk.everyInst",
+      "Walk.everyCases", "callsIn", "air_sem"] ++
+      (table.toList.flatMap fun f => [s!"lookup_{stem f}", air f] ++ lemmasOf f).eraseDups
     out := out ++ #["/-- The certified functions of `table` call only each other. -/",
       "theorem closed : (table.all fun n => (program.lookup n).all fun f =>",
-      "    Walk.everyBody (callsIn table) f.body.toList) = true := by decide +kernel", ""]
+      "    Walk.everyBody (callsIn table) f.body.toList) = true := by",
+      s!"  simp only [{", ".intercalate set}]", ""]
   for f in pure do
     let d := stem f
     let (thm, eq) := theoremOf f
@@ -1694,8 +1702,7 @@ def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) 
       s!"    exact relLe_answer _ (.{if eq then "of_eq" else "of_rel"} ({thm} {args} m)) (by intro v; first | rfl | (cases v <;> rfl)) hm",
       "  · intro _ _",
       s!"    simp only [viewGen, h, Bool.false_eq_true, ite_false]",
-      s!"    rw [run_of_lookup lookup_{d}, execFunc, if_neg (show ¬ argsOk {air f} {air f}.params.toList args = true from h)]",
-      "    exact .inr relR_stuck", ""]
+      s!"    rw [run_of_lookup lookup_{d}, execFunc]"] ++ illTyped ++ #[""]
   let groups := Graph.callGroupsBy views (·.name) fun f => ((calls f).map (·.name)).toArray
   for (group, recursive) in groups, k in [:groups.size] do
     let names := group.toList.map (·.name)

@@ -4045,7 +4045,7 @@ theorem find_step (call : Oracle) (p0 : Zig.Slice) (p1 : BitVec 32) (m : Zig.Mem
 
 /-- `options.find` at a caller: when its calls answer as `viewGen`, so does the function. -/
 theorem find_call (le : Bool) (call : Oracle)
-    (hcall : ∀ n ∈ ([] : List String), ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+    (_hcall : ∀ n ∈ ([] : List String), ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
       viewReady m₀ n args → UpToReads m₀ m →
       RelLe le (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
         ((call n args).run m) ((viewGen m₀ n args).run m₀)) :
@@ -4097,8 +4097,10 @@ theorem find_call (le : Bool) (call : Oracle)
       cases hc
   · intro _ _
     simp only [viewGen, h, Bool.false_eq_true, ite_false]
-    rw [execFunc, if_neg (show ¬ argsOk air_find air_find.params.toList args = true from h)]
-    exact .inr relR_stuck
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
 
 theorem find_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
       viewReady m₀ "options.find" args → UpToReads m₀ m →
@@ -4162,7 +4164,7 @@ theorem findOr_call (le : Bool) (call : Oracle)
     rw [← findOr_view m₀ p0 a0 hs0 r0 p1 m₀]
     refine execFunc_viewCalls le program air_findOr _ call (viewGen m₀) (view_findOr a0) viewTy_findOr [⟨"options.find", [(0, 0)]⟩]
       (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_findOr, air_sem, source_1, callee_0, view_findOr, viewTy_findOr,
-          List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])
+          List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some, List.any_cons, List.any_nil, Option.any_some])
       ⟨by simp [Value.noPtr], ?_⟩ policy_findOr (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm
     ·
       intro k items idx t hk ha
@@ -4184,8 +4186,10 @@ theorem findOr_call (le : Bool) (call : Oracle)
                 cases h; exact ⟨a0, r0⟩)
   · intro _ _
     simp only [viewGen, h, Bool.false_eq_true, ite_false]
-    rw [execFunc, if_neg (show ¬ argsOk air_findOr air_findOr.params.toList args = true from h)]
-    exact .inr relR_stuck
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
 
 theorem findOr_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
       viewReady m₀ "options.findOr" args → UpToReads m₀ m →
@@ -4266,7 +4270,7 @@ theorem firstIndexPlusOne_call (le : Bool) (call : Oracle)
     rw [← firstIndexPlusOne_view m₀ p0 a0 hs0 r0 p1 m₀]
     refine execFunc_viewCalls le program air_firstIndexPlusOne _ call (viewGen m₀) (view_firstIndexPlusOne a0) viewTy_firstIndexPlusOne [⟨"options.find", [(0, 0)]⟩]
       (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_firstIndexPlusOne, air_sem, source_2, callee_0, callee_1, view_firstIndexPlusOne, viewTy_firstIndexPlusOne,
-          List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])
+          List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some, List.any_cons, List.any_nil, Option.any_some])
       ⟨by simp [Value.noPtr], ?_⟩ policy_firstIndexPlusOne (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm
     ·
       intro k items idx t hk ha
@@ -4288,8 +4292,10 @@ theorem firstIndexPlusOne_call (le : Bool) (call : Oracle)
                 cases h; exact ⟨a0, r0⟩)
   · intro _ _
     simp only [viewGen, h, Bool.false_eq_true, ite_false]
-    rw [execFunc, if_neg (show ¬ argsOk air_firstIndexPlusOne air_firstIndexPlusOne.params.toList args = true from h)]
-    exact .inr relR_stuck
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
 
 theorem firstIndexPlusOne_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
       viewReady m₀ "options.firstIndexPlusOne" args → UpToReads m₀ m →
