@@ -34,9 +34,9 @@ each lock's code then need only their own lock's `Fits`; the other lock rides in
   (`Res.Sim`: the same bytes up to it and tags, knowledge and ghost state), the framework's reading
   of a rest (`Inv.congrX`, `FOwned.congrRest`); `Pair.inv_side`, `FreeRes.congrX` and
   `Transfer.congrX` give the exact side back.
-  `Pair.U_stable`, `U_setA`, `U_atStop`, `U_partStep` and `U_partTick` lift them to `Pair.U` for
+  `Pair.U_stable`, `U_setA`, `U_atStop`, `U_partStep` and `U_pstep` lift them to `Pair.U` for
   `A`'s `Fits.stable`, `Fits.nap`'s `hU`, `Fits.atStop`, a part step's continuation and
-  `Fits.kstep`'s `PartTick`; `U_relabel` a relabel of one thread that keeps its place and held
+  `Fits.pstep` (`PartStep`); `U_relabel` a relabel of one thread that keeps its place and held
   resource at `B`.
 * **`B` kept across a primitive's own steps** (item (4)): `Keeps.stepIn` once for every native
   step whose frame (`FStepIn`) covers `B`'s side; `Keeps.partStep` is an instance, and
@@ -324,50 +324,6 @@ theorem rsum_rot {a b c z : Res} (hca : FHeap.Disjoint c.heap a.heap)
 
 theorem rsum_three (a b c z : Res) : rsum (rsum a (rsum b c)) z = rsum a (rsum b (rsum c z)) := by
   simp only [rsum_assoc]
-
-/-! ## Rests alike up to `Cell.norm` -/
-
-/-- **Two resources alike as rests**: the same bytes up to `Cell.norm`, with the same tags, and
-the same knowledge and ghost state. The framework reads a rest this way (`Inv.congrX`,
-`FOwned.congrRest`, `Inv.restCell`): a native step keeps the frame's cells only up to `Cell.norm`
-(a block's size and live start, `Mmap.lean`'s `munmapTail'`/`mremapShrink'`). -/
-structure Res.Sim (r r' : Res) : Prop where
-  heap : FHeap.Sim r.heap r'.heap
-  know : r.know = r'.know
-  gh : r.gh = r'.gh
-
-namespace Res.Sim
-
-variable {a a' b b' c : Res}
-
-theorem refl (r : Res) : Res.Sim r r := ⟨FHeap.Sim.refl _, rfl, rfl⟩
-
-theorem symm (h : Res.Sim a b) : Res.Sim b a := ⟨h.heap.symm, h.know.symm, h.gh.symm⟩
-
-theorem trans (h₁ : Res.Sim a b) (h₂ : Res.Sim b c) : Res.Sim a c :=
-  ⟨fun l => (h₁.heap l).trans (h₂.heap l), h₁.know.trans h₂.know, h₁.gh.trans h₂.gh⟩
-
-theorem union (ha : Res.Sim a a') (hb : Res.Sim b b') : Res.Sim (rsum a b) (rsum a' b') :=
-  ⟨ha.heap.union hb.heap, by show a.know.union b.know = _; rw [ha.know, hb.know],
-    by show a.gh.add b.gh = _; rw [ha.gh, hb.gh]⟩
-
-theorem heap_none (h : Res.Sim a b) {l : Zig.Loc} : a.heap l = Option.none ↔ b.heap l = Option.none :=
-  h.heap.none
-
-theorem disj (h : Res.Sim a b) {x : FHeap} (hd : FHeap.Disjoint b.heap x) :
-    FHeap.Disjoint a.heap x := fun l => (hd l).imp h.heap_none.mpr id
-
-theorem owned_none (h : Res.Sim a b) {l : Zig.Loc} :
-    a.owned l = Option.none ↔ b.owned l = Option.none :=
-  Decidable.not_iff_not.mp (show a.owned l ≠ Option.none ↔ b.owned l ≠ Option.none by
-    rw [Res.owned_ne, Res.owned_ne, h.gh, ne_eq, ne_eq, h.heap_none])
-
-theorem excl_none (h : Res.Sim a b) {l : Zig.Loc} :
-    a.excl l = Option.none ↔ b.excl l = Option.none :=
-  Decidable.not_iff_not.mp (show a.excl l ≠ Option.none ↔ b.excl l ≠ Option.none by
-    rw [Res.excl_ne, Res.excl_ne, h.gh, ne_eq, ne_eq, h.heap_none])
-
-end Res.Sim
 
 namespace LockWord
 
@@ -865,20 +821,23 @@ def U (B : FLock γ) (U : (ThreadId → γ) → Res → Mem → Prop) :
   ∃ sB rL rH rX, rXA = rsum sB rX ∧ Res.Sim sB (side B m rL rH) ∧ B.Keeps G m rL rH rX ∧
     U G rX m
 
-/-- **The client's base is kept over a tick on a part** (the `tick` obligation of `Pair.fits`,
-`fitsEmpty`, `fitsOrder`; `A.PartTick`): the thread is not `gone` for `A`, or it exists and was not
-joined (`PartTick`'s admission, decision 2026-11-24: a thread that left the lock still ticks on its
-own part; `FLock.Inv.ht_or` gives the two thread facts in both cases), and the client gets what the
-product has at the tick, `B`'s side and `B` kept as in `stable`, and `A`'s invariant at the stored
-rest before and after the tick (so a share of a byte in the rest keeps the part's own share,
-`FLock.Inv.share_keep`). -/
-abbrev TickKeeps (A B : FLock γ) (U : (ThreadId → γ) → Res → Mem → Prop) : Prop :=
-  ∀ t G sB rL rH rX m r,
+/-- **The client's base is kept over a step on a part** (the `step` obligation of `Pair.fits`,
+`fitsEmpty`, `fitsOrder`; `A.PartStep`, maintainer decision 2026-12-21): the thread is not `gone`
+for `A`, or it exists and was not joined (`PartStep`'s admission, decision 2026-11-24;
+`FLock.Inv.ht_or` gives the two thread facts in both cases), and the client gets what the product
+has at the step, `B`'s side and `B` kept as in `stable`, the framed step, and `A`'s invariant at
+the stored rest before and after it (so a share of a byte in the rest keeps the part's own share,
+`FLock.Inv.share_keep`). The client keeps `U` at a common rest alike to the old one (`Res.Sim`: a
+rest with the memory's cells takes them anew). -/
+abbrev StepKeeps (A B : FLock γ) (U : (ThreadId → γ) → Res → Mem → Prop) : Prop :=
+  ∀ t G sB rL rH rX m m' r,
     (A.ph (G t) ≠ .gone ∨ (t < m.threads.size ∧ joinedB m t = false)) →
     Res.Sim sB (side B m rL rH) →
     B.Keeps G m rL rH rX → A.Inv G (rsum sB rX) m →
-    A.Inv (upd G t (A.setPart (G t) r)) (rsum sB rX) m.ticked → U G rX m →
-    U (upd G t (A.setPart (G t) r)) rX m.ticked
+    FStepIn (rsum (A.wordR m) (rsum sB rX)).owned m m'
+      ((rsum (A.wordR m) (rsum sB rX)).shared.inter (rsum (A.part (G t)) (A.held (G t))).shared) →
+    A.Inv (upd G t (A.setPart (G t) r)) (rsum sB rX) m' → U G rX m →
+    ∃ rX', Res.Sim rX' rX ∧ U (upd G t (A.setPart (G t) r)) rX' m'
 
 /-- **`A`'s invariant at the exact side** (`Inv.congrX`): the rest of `Pair.U` is alike to `B`'s
 side next to `rX`. -/
@@ -1520,21 +1479,24 @@ theorem U_partStep (hp : A.Pair B) {U : (ThreadId → γ) → Res → Mem → Pr
   obtain ⟨hsB', hk'⟩ := Keeps.partStep hp hk hsB hs hi' hph hheld hR hk.xdisj hk.xoff
   exact ⟨sB, rL, rH, rX, rfl, hsB', hk', hcl sB rL rH rX rfl hsB hk hu⟩
 
-/-- **A tick on a part keeps the product's rest** (`A.PartTick`, for `A`'s `Fits.kstep`): the
-tick changes no byte; the protocol's own `U` must be kept, at the common rest `rX` beside `B`'s
-side as the rest stores it (so the client may use `A`'s invariant before and after the tick,
-which `PartTick` has at that rest: `FLock.Inv.share_keep`). -/
-theorem U_partTick (hp : A.Pair B) {U : (ThreadId → γ) → Res → Mem → Prop} {t : ThreadId}
-    {rXA rXA' : Res} {G' : ThreadId → γ} {m' : Mem} (hU : Pair.U B U G rXA m)
-    (htick : A.PartTick t G rXA m G' rXA' m')
-    (hcl : ∀ sB rL rH rX, rXA = rsum sB rX → Res.Sim sB (side B m rL rH) →
-      B.Keeps G m rL rH rX → U G rX m → U G' rX m') : Pair.U B U G' rXA' m' := by
-  obtain ⟨-, -, -, r, -, rfl, rfl, rfl, hi'⟩ := htick
+/-- **A step on a part keeps the product's rest** (`A.PartStep`, for `A`'s `Fits.pstep`): the
+client keeps its own `U` at a common rest alike to the old one (`StepKeeps`), and `B` stays kept
+at it beside `B`'s side at the new memory (`Keeps.partStep`). -/
+theorem U_pstep (hp : A.Pair B) {U : (ThreadId → γ) → Res → Mem → Prop} {t : ThreadId}
+    {rXA : Res} {G' : ThreadId → γ} {m' : Mem} (hU : Pair.U B U G rXA m)
+    (h : A.PartStep t G rXA m G' m') (step : StepKeeps A B U) :
+    ∃ rXA', Res.Sim rXA' rXA ∧ Pair.U B U G' rXA' m' := by
+  obtain ⟨-, hg, hi, r, hs, rfl, hi'⟩ := h
+  obtain ⟨sB, rL, rH, rX, rfl, hsB, hk, hu⟩ := hU
+  obtain ⟨rX', hsim, hu'⟩ := step t G sB rL rH rX m m' r hg hsB hk hi hs hi' hu
+  have hsim' : Res.Sim (rsum sB rX') (rsum sB rX) := (Res.Sim.refl sB).union hsim
   have hpart : A.setPart (G t) r = B.setPart (G t) r := hp.setPart _ _
-  exact U_partStep (hO := Heap.empty) hp hU (FStepIn.ticked m _).reads hi'
-    (by rw [hpart, B.ph_setPart])
+  obtain ⟨hsB', hk'⟩ := Keeps.partStep hp hk hsB hs
+    (hi'.congrX hsim'.heap hsim'.know hsim'.gh) (by rw [hpart, B.ph_setPart])
     (by rw [hpart, B.held_setPart]) (fun r' h => by rw [hpart]; exact (B.R_setPart G t r r').mpr h)
-    hcl
+    (fun l => (hk.xdisj l).imp id hsim.heap_none.mpr)
+    (LockWord.off_erase.mpr fun l hl => hsim.heap_none.mpr (LockWord.off_erase.mp hk.xoff l hl))
+  exact ⟨rsum sB rX', hsim', sB, rL, rH, rX', rfl, hsB', hk', hu'⟩
 
 /-- **The two-lock product's invariant is the same in either lock's view**: a protocol whose
 invariant is `A`'s with `Pair.U B U` is also `B`'s with `Pair.U A U` (`FLock.Fits.inv` for both
@@ -1560,8 +1522,8 @@ end FLock.Pair
 (`Pair.U B U`, the client's own rest `U` at the common rest) has both locks' `FLock.Fits`:
 `Pair.fits` builds `A`'s from the client's obligations, stated at `U`; `Pair.inv_swap` gives the
 same invariant in `B`'s view, so `Pair.fits` at `hp.symm` builds `B`'s. The product supplies what
-the other lock needs: `B` kept over `A`'s steps (`Pair.U_stable`), stops (`U_atStop`) and part
-ticks (`U_partTick`). The client supplies its own `U`'s, and that a thread in `A`'s code is
+the other lock needs: `B` kept over `A`'s steps (`Pair.U_stable`), stops (`U_atStop`) and steps
+on a part (`U_pstep`). The client supplies its own `U`'s, and that a thread in `A`'s code is
 `away` from `B` when one of `A`'s steps queues it, or holds `B` at `holdsAway` with `A`'s word
 in `B`'s nest (`B`'s futex queue admits no other place: `LockWord.Queue`; `Pair.away_of`).
 A primitive's own steps next to `A` (`kstep`) are the client's, through `Pair.U_wordStep` or
@@ -1601,8 +1563,8 @@ theorem away_of {G : ThreadId → γ} {rX : Res} {m : Mem} {t : ThreadId} (hi : 
   h.imp id fun ⟨h1, h2⟩ => ⟨h1, A.ptr, h2, hi.w.blk.keyAt⟩
 
 /-- **The product's `Fits` for `A`**, with the primitive `K` (module section doc): `stable`,
-`atStop` and the part ticks of `kstep` from the client's `U` and the product (`U_stable`,
-`U_atStop`, `U_partTick`); the queue premise `away`; `K`'s laws, its rest (`sub`, at `B`'s side
+`atStop` and `pstep` from the client's `U` and the product (`U_stable`,
+`U_atStop`, `U_pstep`); the queue premise `away`; `K`'s laws, its rest (`sub`, at `B`'s side
 as the rest stores it, next to the common rest) and its steps (`kstep`, at the product's rest)
 and `holdLive` are the client's. -/
 theorem fits (hp : A.Pair B) {K : FPrim γ} {ok : γ → Prop}
@@ -1618,7 +1580,7 @@ theorem fits (hp : A.Pair B) {K : FPrim γ} {ok : γ → Prop}
       U G rX m → A.Step t m m' → (A.ph (G t) = .holds → p ≠ .holds → A.Before m' (m.clocks[t]!)) →
       A.Transfer G (rsum (side B m rL rH) rX) m m' t p h → U (upd G t (A.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
-    (tick : TickKeeps A B U)
+    (step : StepKeeps A B U)
     (noGather : ∀ G rX m t, A.Inv G rX m → Pair.U B U G rX m → A.NoGather G m t)
     (kfin : ∀ g, P.fin g → K.pl.ph g = K.out) (kjoins : ∀ g, P.joins g → K.pl.ph g = K.out)
     (sub : ∀ G sB rL rH rX m, Res.Sim sB (side B m rL rH) → B.Keeps G m rL rH rX → U G rX m →
@@ -1668,11 +1630,8 @@ theorem fits (hp : A.Pair B) {K : FPrim γ} {ok : γ → Prop}
   role_l := role_l
   role_part := role_part
   ok_calm := ok_calm
-  kstep t G rXA m G' rXA' m' h hU := h.elim (fun h => kstep t G rXA m G' rXA' m' h hU) fun h =>
-    U_partTick hp hU h fun sB rL rH rX he hs hk hu => by
-      obtain ⟨-, hg, hi, r, -, rfl, rfl, rfl, hi'⟩ := h
-      subst he
-      exact tick t G sB rL rH rX m r hg hs hk hi hi' hu
+  kstep := kstep
+  pstep _ _ _ _ _ _ h hU := U_pstep hp hU h step
   holdLive := holdLive
 
 /-- **The product's `Fits` for `A` alone with its word** (`FPrim.empty`; `fits`, as
@@ -1689,13 +1648,13 @@ theorem fitsEmpty (hp : A.Pair B) {ok : γ → Prop}
       U G rX m → A.Step t m m' → (A.ph (G t) = .holds → p ≠ .holds → A.Before m' (m.clocks[t]!)) →
       A.Transfer G (rsum (side B m rL rH) rX) m m' t p h → U (upd G t (A.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
-    (tick : TickKeeps A B U)
+    (step : StepKeeps A B U)
     (noGather : ∀ G rX m t, A.Inv G rX m → Pair.U B U G rX m → A.NoGather G m t)
     (holdLive : ∀ G rX m v, A.Inv G rX m → Pair.U B U G rX m → A.ph (G v) = .holdsAway →
       P.Live v G m) :
     A.Fits (FPrim.empty γ) P (Pair.U B U) ok :=
   hp.fits inv fin joins ok_set ok_setPart away
-    (fun G rL rH rX m m' t p h hok hn _ => stable G rL rH rX m m' t p h hok hn) atStop tick
+    (fun G rL rH rX m m' t p h hok hn _ => stable G rL rH rX m m' t p h hok hn) atStop step
     noGather (fun _ _ => rfl)
     (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ => trivial) trivial (fun _ _ => rfl) (fun _ _ => rfl)
     (fun _ _ => rfl) (fun G t _ r h => by show A.R (upd G t (G t)) r; rwa [upd_same])
@@ -1730,7 +1689,7 @@ theorem fitsOrder (hp : A.Pair B) {okA okB : γ → Prop}
       U G rX m → B.Step t m m' → (B.ph (G t) = .holds → p ≠ .holds → B.Before m' (m.clocks[t]!)) →
       B.Transfer G (rsum (side A m rL rH) rX) m m' t p h → U (upd G t (B.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
-    (tickA : TickKeeps A B U) (tickB : TickKeeps B A U)
+    (stepA : StepKeeps A B U) (stepB : StepKeeps B A U)
     (noGatherA : ∀ G rX m t, A.Inv G rX m → Pair.U B U G rX m → A.NoGather G m t)
     (noGatherB : ∀ G rX m t, B.Inv G rX m → Pair.U A U G rX m → B.NoGather G m t) :
     A.Fits (FPrim.empty γ) P (Pair.U B U) okA ∧ B.Fits (FPrim.empty γ) P (Pair.U A U) okB := by
@@ -1738,10 +1697,10 @@ theorem fitsOrder (hp : A.Pair B) {okA okB : γ → Prop}
     hp.symm.fitsEmpty (hp.inv_swap hgA hgB inv) finB joinsB okB_set okB_setPart
       (fun _ _ _ _ _ hok hi _ _ _ =>
         away_of hi ((awayB _ hok).imp id fun h => ⟨h, (hnA _).mpr rfl⟩))
-      stableB atStop tickB
+      stableB atStop stepB
       noGatherB fun _ _ _ _ hi _ hv => holdLive_none hnB hi hv
   exact ⟨hp.fitsEmpty inv finA joinsA okA_set okA_setPart
-    (fun _ _ _ _ _ hok _ _ _ _ => .inl (awayA _ hok)) stableA atStop tickA noGatherA
+    (fun _ _ _ _ _ hok _ _ _ _ => .inl (awayA _ hok)) stableA atStop stepA noGatherA
     (holdLive_inner hB (fun p h => (hnA p).mp h) fun G rX m hi hU => (inv G m).mpr ⟨rX, hi, hU⟩),
     hB⟩
 

@@ -41,8 +41,8 @@ Any number of threads may wait and post: the condition is the multi-waiter one
   mutex), or before a taker (its consume); for a thread at `pst h c`, every write of `h` is a post,
   happened before `c` or there is a taker, and every later write is a post or there is a taker;
   and the no-lost-wakeup fact above. It holds at a fresh semaphore (`Inv.start`), and a client's
-  protocol keeps it over the lock's steps out of `pst` (`Inv.lstep`) and over ticks
-  (`Inv.partTick`).
+  protocol keeps it over the lock's steps out of `pst` (`Inv.lstep`) and over the threads' steps
+  on their own parts (`Inv.partStep`).
 - **The end of `pst`.** After its signal (`CondImpl.signal_wp`'s history post `FCond.SigPost`: a
   write `k` at or after every write that happened before the call is served or a post), every
   later write is a post (or there is a taker), so with a registered waiter a signal is pending
@@ -477,14 +477,16 @@ theorem Inv.start {G : ThreadId → γ} {m : Mem} (hS : (C.S.hist m).size = 1)
       unfold FCond.lastS; rw [hS]; simp [FCond.wOf, FCond.val_of hS0]
     omega
 
-/-- **A tick keeps the semaphore's invariant** (`FLock.PartTick`: the ticking thread's part
-changes, its places, the count and the memory but for the tick count stay; for a client's
-`FLock.Fits.kstep`). -/
-theorem Inv.partTick {G G' : ThreadId → γ} {rX rX' : Res} {m m' : Mem} {t : ThreadId}
+/-- **A step of a thread on its own part keeps the semaphore's invariant** (`FLock.PartStep`, for
+a client's `FLock.Fits.pstep`): the thread's part changes, its places and the count stay, the
+framed step keeps the mutex's word (its newest release, `Inv.before_fstep`, and its key), grows
+the clocks and keeps the threads and the futex queue; the state's writes stay (`hS`, from the
+condition's word in the rest: `Word.hist_fstep`). -/
+theorem Inv.partStep {G G' : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId}
     (hI : S.Inv G m) (hcp : ∀ g r, C.ph (L.setPart g r) = C.ph g)
-    (hsp : ∀ g r, S.ph (L.setPart g r) = S.ph g) (h : L.PartTick t G rX m G' rX' m') :
-    S.Inv G' m' := by
-  obtain ⟨-, -, -, r, -, rfl, rfl, rfl, -⟩ := h
+    (hsp : ∀ g r, S.ph (L.setPart g r) = S.ph g) (h : L.PartStep t G rX m G' m')
+    (hS : C.S.hist m' = C.S.hist m) : S.Inv G' m' := by
+  obtain ⟨-, -, hL, r, hs, rfl, -⟩ := h
   have hph : ∀ (f : γ → Prop), (∀ g r, f (L.setPart g r) ↔ f g) → ∀ u,
       f (upd G t (L.setPart (G t) r) u) ↔ f (G u) := fun f hf u => by
     by_cases e : u = t
@@ -503,9 +505,9 @@ theorem Inv.partTick {G G' : ThreadId → γ} {rX rX' : Res} {m m' : Mem} {t : T
       (hI.pst u hu))
     (fun u hu => .inl ((hph (fun g => (L.ph g).held = true) (fun g r => by rw [L.ph_setPart]) u).mpr
       hu))
-    (fun _ => VClock.le_refl _) (fun _ h => h) rfl
+    hs.clock (hL.before_fstep hs.cells) hs.threads
     (fun u => (hph (fun g => L.ph g ≠ .gone) (fun g r => by rw [L.ph_setPart]) u).mp)
-    (fun w hw => .inl hw) rfl rfl
+    (fun w hw => .inl (hs.waiters ▸ hw)) (hL.w.blk.key_of_addrs hs.addrs) hS
 
 /-- **A step of the condition's code keeps the semaphore's invariant** (for `Fits.toC`). A new
 state write is classified by the stepping thread's registration: kept (then it is a post,
@@ -1171,7 +1173,7 @@ theorem Fits.move (hS : L.Fits S.prim P U ok) {G : ThreadId → γ} {m : Mem} {t
         have := lR_s hS s (upd G t g) t r hr
         rw [upd_self] at this; exact this)
     rwa [upd_upd] at this
-  exact (hS.inv _ m).mpr ⟨rX, hL', hS.kstep _ _ _ _ _ _ _ (.inl hst) hU⟩
+  exact (hS.inv _ m).mpr ⟨rX, hL', hS.kstep _ _ _ _ _ _ _ hst hU⟩
 
 /-- **A protocol with the semaphore has its condition** (module doc): the condition's contract
 (`CondImpl`) applies to it. -/
@@ -1207,11 +1209,9 @@ theorem Fits.toC (hS : S.Fits P U ok) : C.Fits L P U ok where
     · constructor <;> intro h <;>
         exact absurd (by have := hS.ok_s _ h; rwa [S.ph_cset] at this) hs
   kstep t G rX m G' rX' m' hst hU := by
-    rcases hst with hst | htk
-    · have hsub := hS.sub G rX m hU
-      exact hS.kstep t G rX m G' rX' m'
-        (.inl ⟨hsub.2.cstep hS.toFits hsub.1.1 hsub.1 hst, .inl hst⟩) hU
-    · exact hS.kstep t G rX m G' rX' m' (.inr htk) hU
+    have hsub := hS.sub G rX m hU
+    exact hS.kstep t G rX m G' rX' m' ⟨hsub.2.cstep hS.toFits hsub.1.1 hsub.1 hst, .inl hst⟩ hU
+  pstep := hS.pstep
 
 /-! ## The rules of a semaphore's code
 
@@ -1358,7 +1358,7 @@ theorem Fits.wp_cnt (hS : L.Fits S.prim P U ok) (hcost : P.cost = none) {α : Ty
   have hgg : S.set (L.set (upd G t (L.set g .holds rL) t) .holds r) (S.ph g) =
       L.set g .holds r := by
     rw [upd_self, L.set_set, ← sph_l hS g .holds r, S.set_self]
-  have := hS.kstep _ _ _ _ _ _ _ (.inl hst) hU
+  have := hS.kstep _ _ _ _ _ _ _ hst hU
   rw [hgg] at this; exact this
 
 /-- **The holder's step to `pst` with a new ghost value `gf`** (the take and the give, at the
@@ -1392,7 +1392,7 @@ theorem U_pst (hS : L.Fits S.prim P U ok) {G : ThreadId → γ} {t : ThreadId} {
   have hC₁ := condHold (s := .pst (C.S.hist m) (m.clocks[t]!)) (h := rL) hS hsub.1.1 hsub.1 hL
     hht hcxt hst.cells hcells
   have hU₁ := hS.kstep _ _ _ _ _ _ _
-    (.inl ⟨hI₁, .inr ⟨hC₁, .hold _ rL hht hcxt hL hc hst ⟨_, hL'⟩ hcells hgo⟩⟩) hU
+    ⟨hI₁, .inr ⟨hC₁, .hold _ rL hht hcxt hL hc hst ⟨_, hL'⟩ hcells hgo⟩⟩ hU
   rw [hgi] at hI₁ hC₁ hU₁
   have hIf : S.Inv (upd G t gf) m' :=
     Inv.atPst hI₁ hC₁ (fun u hu => by rw [upd_ne _ _ hu, upd_ne _ _ hu])
@@ -1619,7 +1619,7 @@ theorem wp_cwait (ci : CondImpl Tgt) (hS : S.Fits P U ok) (hcost : P.cost = none
           (C.set (upd G t (L.set (S.set g .wt) .holds rL) t) .en)) rX m :=
       ⟨Inv.enter hF hsub.2 hht hcxt hwt h0' hnp,
         .inr ⟨by rw [upd_upd, upd_self]; exact hC', .enter hht hcxt hwt hwxt h0'⟩⟩
-    have := hS.kstep _ _ _ _ _ _ _ (.inl hst) hU
+    have := hS.kstep _ _ _ _ _ _ _ hst hU
     rw [upd_upd, upd_self] at this; exact this
   have hlv : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →

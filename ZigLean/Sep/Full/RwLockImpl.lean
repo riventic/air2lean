@@ -2470,7 +2470,7 @@ theorem Fits.wstep (hW : W.Fits P UM US okM okS) {t : ThreadId} {G G' : ThreadId
     {rX rX' : Res} {m m' : Mem} (hU : UM G rX m)
     (hs : W.Inv G rX m → W.Step t G rX m G' rX' m') : P.inv G' m' :=
   have hst := hs (hW.m.sub G rX m hU)
-  (hW.m.inv G' m').mpr ⟨rX', hst.2.2.1, hW.m.kstep t G rX m G' rX' m' (.inl hst) hU⟩
+  (hW.m.inv G' m').mpr ⟨rX', hst.2.2.1, hW.m.kstep t G rX m G' rX' m' hst hU⟩
 
 /-- The rwlock's place is set by the primitive's place, the semaphore's kept. -/
 theorem prim_set (g : γ) (a : RwPh) : W.prim.pl.set g (a, S.place.ph g) = W.set g a := by

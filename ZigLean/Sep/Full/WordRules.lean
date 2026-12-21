@@ -877,9 +877,22 @@ theorem Inv.restW {G : ThreadId → γ} {rY : Res} {m m' : Mem}
     cases e : m.heap l <;> cases e' : m'.heap l <;> simp_all [Option.map]
   · simp [Word.cellsR, cellsAt_none hl]
 
+/-- The rest with the word's cells of a memory whose word cells are the same up to `Cell.norm`
+is alike to the old one (`Res.Sim`). -/
+theorem cellsR_sim {rY : Res} {m m' : Mem}
+    (hcells : ∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm) :
+    Res.Sim (rsum (W.cellsR m') rY) (rsum (W.cellsR m) rY) := by
+  refine ⟨fun l => ?_, by simp [Word.cellsR, cellsAt], by simp [Word.cellsR, cellsAt]⟩
+  simp only [FHeap.union_apply]
+  by_cases hl : W.In l
+  · simp only [Word.cellsR, cellsAt_of hl]
+    have := hcells l hl
+    cases e : m.heap l <;> cases e' : m'.heap l <;> simp_all [Option.map]
+  · simp [Word.cellsR, cellsAt_none hl]
+
 /-- The native word facts shared by ordinary and cur-aware caller-part steps. The actual
 protected rest contains the word, so its normalized cells and exact history are retained. -/
-private theorem Inv.partWordPost {G' : ThreadId → γ} {rY : Res} {m' : Mem}
+theorem Inv.partWordPost {G' : ThreadId → γ} {rY : Res} {m' : Mem}
     {B : ThreadId → Prop} (hi : L.Inv G' (rsum (W.cellsR m) rY) m') (hw : W.Ok m B)
     (hs : FStepIn (rsum (L.wordR m) (rsum (W.cellsR m) rY)).heap.erase m m') :
     (∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm) ∧
@@ -893,6 +906,25 @@ private theorem Inv.partWordPost {G' : ThreadId → γ} {rY : Res} {m' : Mem}
         Option.or_eq_none_iff, not_and]
       intro _ h; exact absurd h this
   exact ⟨hcells, hw.fstep hs hwF hcells, Word.hist_fstep hw hs hwF hcells, hi.restW hcells⟩
+
+/-- **A step of `t` on its own part, at a rest with a word's cells** (`PartStep`, for a
+protocol's `Fits.pstep`): the step's facts, the word's cells the same up to `Cell.norm`, the word
+valid with its exact history after it, the lock's invariant at the rest with the word's new cells,
+and that rest alike to the old one (the rest a protocol keeps `U` at). -/
+theorem PartStep.word {G G' : ThreadId → γ} {rY : Res} {m m' : Mem} {t : ThreadId}
+    {B : ThreadId → Prop} (h : L.PartStep t G (rsum (W.cellsR m) rY) m G' m') (hw : W.Ok m B) :
+    ∃ r, m.current = t ∧ (L.ph (G t) ≠ .gone ∨ (t < m.threads.size ∧ joinedB m t = false)) ∧
+      L.Inv G (rsum (W.cellsR m) rY) m ∧
+      FStepIn (rsum (L.wordR m) (rsum (W.cellsR m) rY)).owned m m'
+        ((rsum (L.wordR m) (rsum (W.cellsR m) rY)).shared.inter
+          (rsum (L.part (G t)) (L.held (G t))).shared) ∧
+      G' = upd G t (L.setPart (G t) r) ∧
+      (∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm) ∧
+      W.Ok m' B ∧ W.hist m' = W.hist m ∧ L.Inv G' (rsum (W.cellsR m') rY) m' ∧
+      Res.Sim (rsum (W.cellsR m') rY) (rsum (W.cellsR m) rY) := by
+  obtain ⟨hc, hg, hi, r, hs, hG, hi'⟩ := h
+  obtain ⟨hcells, hw', hh, hi''⟩ := hi'.partWordPost hw hs.cells
+  exact ⟨r, hc, hg, hi, hs, hG, hcells, hw', hh, hi'', cellsR_sim hcells⟩
 
 /-- **A step of thread `t` on its own part** (`g`, out of the lock's code or holding the lock; a
 stack block of a sync object's code), with a thread triple: the client gets the rest with the
@@ -1093,7 +1125,7 @@ theorem Fits.wStep (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move
     (hY : ∀ l, W.In l → rY.heap l = none)
     (hI : Inv (upd G t (L.set (pl.set (G t) p) q h)) m') :
     U (upd G t (L.set (pl.set (G t) p) q h)) (rsum (W.cellsR m') rY) m' :=
-  hK.kstep t G _ m _ _ m' (.inl ⟨W, rY, hW, rfl, rfl, hY, hI, .inl ⟨p, q, h, hmv, hwL, rfl⟩⟩) hU
+  hK.kstep t G _ m _ _ m' ⟨W, rY, hW, rfl, rfl, hY, hI, .inl ⟨p, q, h, hmv, hwL, rfl⟩⟩ hU
 
 /-- **A step of a thread on its own part** in the primitive's code (at a lock place `ownAt`; a
 stack block) keeps the rest, with the thread's new part `r`, given the lock's invariant before it
@@ -1110,8 +1142,8 @@ theorem Fits.wOwn (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move 
     (hL' : L.Inv (upd G t (L.setPart (G t) r)) (rsum (W.cellsR m') rY) m')
     (hI : Inv (upd G t (L.setPart (G t) r)) m') :
     U (upd G t (L.setPart (G t) r)) (rsum (W.cellsR m') rY) m' :=
-  hK.kstep t G _ m _ _ m' (.inl ⟨W, rY, hW, rfl, rfl, hY, hI,
-    .inr ⟨r, hat, hL, hc, hs, hcW, hw', hh, hL', rfl⟩⟩) hU
+  hK.kstep t G _ m _ _ m' ⟨W, rY, hW, rfl, rfl, hY, hI,
+    .inr ⟨r, hat, hL, hc, hs, hcW, hw', hh, hL', rfl⟩⟩ hU
 
 /-- **After a step of the primitive's code** by `t` (`g`, new place `p`) at the word `W` that
 keeps `t`'s lock place and resource: the protocol's invariant, from the lock's invariant after the
