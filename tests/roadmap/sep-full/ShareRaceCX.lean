@@ -1,3 +1,4 @@
+import ZigLean.Sep.Full.RwLockImpl
 import ZigLean.Sep.Full.Share
 
 /-!
@@ -131,10 +132,9 @@ theorem gather_not_ownsRes (c : Cell) : ¬ (twoReaders).OwnsRes 1 (shareRes (cel
 /-- The whole share of the byte is its two halves. -/
 theorem whole_halves (c : Cell) : shareRes (cellH c) Frac.one =
     rsum (shareRes (cellH c) half) (shareRes (cellH c) half) := by
-  have h : half.add half = Frac.one := by
-    simp only [half, Frac.add, Frac.one, Frac.mk.injEq]; grind
-  simp only [shareRes, rsum, FHeap.union_empty, Know.none_union]
-  rw [← h, Ghost.sharesOf_add]
+  rw [FRw.shareRes_add]
+  congr 1
+  simp only [half, Frac.add, Frac.one, Frac.mk.injEq]; grind
 
 /-- **The gather premise rejects the two unordered readers** (`Mem.OwnsGather`): each owns its
 half (`readers_ownsRes`), so the premise would give thread `1` the whole share, which it does not

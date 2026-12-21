@@ -1,5 +1,6 @@
 import ZigLean.Conc.Base.Lock
 import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Full.RwLockImpl
 import ZigLean.Sep.Full.ThreadFacts
 
 /-!
@@ -74,8 +75,7 @@ theorem half_pos : 0 < half.val := Frac.half_pos (by decide)
 /-- The whole share of `H` is its two halves. -/
 theorem share_halves (H : FHeap) :
     shareRes H Frac.one = rsum (shareRes H half) (shareRes H half) := by
-  simp only [shareRes, rsum, FHeap.union_empty, Know.none_union]
-  rw [← Ghost.sharesOf_add, Frac.half_add_half]
+  rw [FRw.shareRes_add, Frac.half_add_half]
 
 /-- The whole share of `H` holds `H`'s bytes exclusively. -/
 theorem share_excl {H : FHeap} {l : Loc} (h : H l ≠ none) : (shareRes H Frac.one).excl l ≠ none := by
