@@ -36,8 +36,11 @@ import Proofs.Sync.RwLockFixture
 import Proofs.Sync.SemCounter
 import Proofs.Sync.SnapshotCache
 import Proofs.Threads.Counter
+import Proofs.Threads.CounterCases
 import Proofs.Threads.Disjoint
+import Proofs.Threads.DisjointCases
 import Proofs.Threads.Proofs
+import Proofs.Threads.ProofsCases
 import Proofs.Threadsync.Deadline
 import Proofs.Threadsync.DeadlineInit
 import Proofs.Threadsync.CondCode
@@ -50,4 +53,6 @@ import Proofs.Threadsync.Mutex
 import Proofs.Threadsync.WaitGroup
 import Proofs.Threadsync.WaitGroupCases
 import Proofs.Variants.Proofs
+import Proofs.Variants.ProofsCases
+import Proofs.Variants.Specs
 import Proofs.Vectors.Proofs

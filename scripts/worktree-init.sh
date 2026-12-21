@@ -14,6 +14,8 @@
 #    cache when AIR2LEAN_CAS_DIR is set, else built into zig-air-VERSION/).
 # 3. The whole-tree generated files (`scripts/generated.py materialize`).
 #
+# 4. On Linux without a system `wasm-objdump`, the pinned wabt (scripts/wabt.sh).
+#
 # Heavy builds run under scripts/build-guard.py (lock AIR2LEAN_BUILD_LOCK, waits up to
 # AIR2LEAN_LOCK_WAIT seconds, default 3600). Prints the time of each phase.
 set -euo pipefail
@@ -25,7 +27,7 @@ while [ $# -gt 0 ]; do
     --zig) versions+=("${2:?--zig needs a version}"); shift 2 ;;
     --no-lean) lean=0; shift ;;
     --no-generated) generated=0; shift ;;
-    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "worktree-init: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -56,4 +58,8 @@ done
 if [ "$generated" = 1 ]; then
   phase 'generated files' python3 -B scripts/generated.py materialize
 fi
+case $(uname -s) in  # wasm-objdump for the pointer-width native rows (scripts/wabt.sh), without root
+  Linux) command -v wasm-objdump >/dev/null 2>&1 || scripts/wabt.sh install >/dev/null ||
+    echo "worktree-init: warning: no wasm-objdump (pointer-width native rows need it; scripts/wabt.sh)" >&2 ;;
+esac
 echo "worktree-init: ready ($SECONDS s)"

@@ -4101,21 +4101,35 @@
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "b903e90a2c466fb7c20f106b76590108ab062062bc7f7e2131ce4296e8219d08"
+      "block_sha256": "f50c248fad3c117360819e19e9b4453b4821a9ec1aca712edbfa2de695ec5ea6"
+    },
+    "tests/roadmap/interfaces/append-mutants.sh#append-growth-base-capacity-0171": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/interfaces/check.sh"
+      },
+      "block_sha256": "f50c248fad3c117360819e19e9b4453b4821a9ec1aca712edbfa2de695ec5ea6"
+    },
+    "tests/roadmap/interfaces/append-mutants.sh#append-growth-base-length-0152": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/interfaces/check.sh"
+      },
+      "block_sha256": "f50c248fad3c117360819e19e9b4453b4821a9ec1aca712edbfa2de695ec5ea6"
     },
     "tests/roadmap/interfaces/append-mutants.sh#append-growth-factor-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "b903e90a2c466fb7c20f106b76590108ab062062bc7f7e2131ce4296e8219d08"
+      "block_sha256": "f50c248fad3c117360819e19e9b4453b4821a9ec1aca712edbfa2de695ec5ea6"
     },
     "tests/roadmap/interfaces/append-mutants.sh#append-oom-capacity-changed": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/interfaces/check.sh"
       },
-      "block_sha256": "b903e90a2c466fb7c20f106b76590108ab062062bc7f7e2131ce4296e8219d08"
+      "block_sha256": "f50c248fad3c117360819e19e9b4453b4821a9ec1aca712edbfa2de695ec5ea6"
     },
     "tests/roadmap/lang-long-tail/mutants.py#bool_cast_bits_reversed": {
       "killed_by": {
@@ -5319,14 +5333,14 @@
         "kind": "check",
         "target": "tests/roadmap/spawn-failure/check.sh"
       },
-      "block_sha256": "0b0ca14b136791e95b1b3efa90879405123f4f032d18654d114810fe5d8f9523"
+      "block_sha256": "421c9ea75cc4b62d77cf439a29f8008de7dfce633172b577d4ceb04bea93e225"
     },
     "tests/roadmap/spawn-failure/qualify.py#no-fallback": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/spawn-failure/check.sh"
       },
-      "block_sha256": "0b0ca14b136791e95b1b3efa90879405123f4f032d18654d114810fe5d8f9523"
+      "block_sha256": "421c9ea75cc4b62d77cf439a29f8008de7dfce633172b577d4ceb04bea93e225"
     },
     "tests/roadmap/thread-locals/ThreadLocals/Runtime.lean#immortal-instance": {
       "killed_by": {

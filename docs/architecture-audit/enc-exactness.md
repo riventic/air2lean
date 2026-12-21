@@ -1,7 +1,8 @@
 # Encode/decode exactness of the memory model
 
-Status: audit complete; BUG-1 and BUG-2 fixed (branch `codex/enc-exactness-2`); row `bool` up
-to 0.16 closed (§`bool` up to 0.16, premise TRU-07); the `?E` padding row OPEN (below). Handoff `~/.cache/air2lean/handoffs/codex__enc-exactness-2.md`.
+Status: audit complete; BUG-1 and BUG-2 fixed (branch `codex/enc-exactness-2`); BUG-3 fixed
+(branch `claude/enc-exactness-2`); row `bool` up to 0.16 closed (§`bool` up to 0.16, premise
+TRU-07, PR #1270). No row open.
 
 Rule: every value <-> bytes pair is either exact (`decode (encode v) = v`, and `encode` writes only
 bits the compiler determines) or explicitly unspecified (`.unspecified`, or `.illegal` as a
@@ -28,7 +29,7 @@ Debug; 0.14.1, 0.15.2, 0.16.0, 0.17.0).
 | `?T` | `Enc (Option α)` | exact; null payload undefined; flag ≠ 0/1 is `.illegal` (over-approximation: native tests `≠ 0`) |
 | `[]T`, `?[]T` | `Enc Slice`, `Enc (Option Slice)` | exact; null length undefined |
 | `[n]T`, `@Vector(n, T)` | `Enc (Vector α n)`, `Vec.packedEnc` | exact (items' rules; vector lanes bit-packed, padding undefined) |
-| `E`, `?E`, `E!T` (all widths) | `errBytes`, `ErrWidth.lean` | exact (symbolic `errFrag`); numeric views of error storage are rejected by `Check.lean`. 0.17.0 writes a `?E` code sign-extended into its padding bits (probe: code 78 at 7 bits stores `0xce`) while an `E` load is `trunc nuw`: OPEN, upstream row for #131 |
+| `E`, `?E`, `E!T` (all widths) | `errBytes`, `ErrWidth.lean` | exact (symbolic `errFrag`); numeric views of error storage are rejected by `Check.lean`. A `?E` and an `E!void` in memory at a padded error width on 0.17.1 LLVM: **BUG-3, fixed** (rejected, §BUG-3) |
 | `extern union`, `packed union` | `Raw`, `PackedU` | exact (bytes / defined-bit masks) |
 | packed struct | `Packed`, `Packed.encodeOf` | exact (backing integer; 0.17.0 load is a plain `trunc`) |
 | `std.mem.Allocator`, `std.Io`, `std.Thread` | `Alloc.lean`, `Call.lean`, `Thread.lean` | **BUG-2, fixed**: the model wrote bytes the target does not have (16 zero bytes; the thread number as a `u64`); `model-handle-bytes.md` |
@@ -133,6 +134,41 @@ Residual (fail closed, as before this change): an atomic `bool` store writes the
 (`Byte.part 1`, `atomicStoreAt`'s `intBytes`), where native code writes the zero extension, so a
 plain `bool` load after it is `.unspecified` (`boolOfAtomicBool`). Atomic messages that carry the
 native zero extension would make that load read by TRU-07.
+
+## BUG-3: `?E` and `E!void` in memory at a padded error width, 0.17.1 LLVM
+
+Reproduced on the current pins (2026-12-20). With an `--error-limit` whose error integer has padding
+bits (`errorSetBits` not 8, 16 or 32), Zig 0.17.1's LLVM backend lowers a `?E` and an `E!T` whose
+`T` has no runtime bits to the error integer itself (`Object.lowerType`) and stores and loads it as
+an integer with padding bits, with the extension taken from `Type.intInfo`, which is `unreachable`
+for an optional or error-union type (`FuncGen.store`/`FuncGen.load`). The stock release compilers
+emit `sext` and `trunc nsw` (IR of 0.17.1, Debug and ReleaseSafe), while an `E` is stored `zext` and
+loaded `trunc nuw`. The model stored both symbolically (`optionalErrorEncW`) and read the stored
+error back through either type.
+
+Counterexample (`tests/roadmap/enc-exactness/opt_error.zig`, `--error-limit 63`, `error.E39` has
+code 40, top bit set): `sameOptAndErr(error.E39)` stores the error as a `?E` and as an `E` and
+compares them through `*E`. The model (all versions) returns `true`; native 0.17.1 ReleaseSafe
+returns `false` on x86_64-linux, aarch64-linux and aarch64-macos (LLVM folds
+`icmp eq (trunc nuw a), (trunc nuw b)` to a comparison of the bytes `0xe8` and `0x28`). Debug
+(LLVM, and the self-hosted x86_64 backend) and every mode of 0.14.1–0.16.0 return `true`
+(`expected/opt-error-*.txt`). A wider probe (600 errors, `--error-limit 1023`) shows the bytes:
+a `?E` store of code `0x272` writes `0xfe72`, an `E` store `0x0272`, and on x86_64 ReleaseSafe a
+`?E` payload read through `*E` also compares unequal to the error. The compiler code is undefined
+behaviour of the compiler, so no encoding models it: other compiler builds may emit anything.
+
+Fix (fail closed): `Dialect.errIntReprUndefined` (LLVM from 0.17) and `Check.checkErrIntStorage`
+reject, at a padded error width, every type of a function that holds such a value in memory
+(`storesErrIntRepr`: a pointer to it, an aggregate with one inside). A `?E` outside memory stays,
+and so do the widths 8, 16 and 32 and every other backend and version. `check.sh` checks the
+rejection on 0.17.1, the translation of the same AIR relabelled to the self-hosted x86_64 backend,
+and on 0.14.1–0.16.0 the translations with kernel-checked results (`OptErrorModel.lean`) equal to
+the native outputs; `error-width`'s 0.17.1 exports at 2, 10 and 17 bits are rejected and the rest of
+those programs is still executed. Upstream draft:
+[optional-error-padded-store.md](../upstream/optional-error-padded-store.md) (row for #131). The
+native byte images of `error-width` (`native/expected-mismatches-0.17.1.txt`, `enc some_eq_plain`)
+are the same compiler behaviour, recorded before; they are now evidence for the rejection, not an
+accepted mismatch of a translated program.
 
 ## Regression rows
 

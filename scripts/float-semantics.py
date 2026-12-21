@@ -41,7 +41,7 @@ AARCH64 = ('aarch64-linux', 'aarch64-macos')
 # The model functions that only an aarch64 translation calls (docs/floats.md §Targets). A
 # theorem that names one concerns aarch64 rules, so its label must list an aarch64 target. This is a
 # source check: a theorem stated for one target reaches both targets' rules through the target
-# detection (`floatopsTarget`) in its premise, so the dependency closure cannot decide it.
+# (`FloatTarget`) in its premise, so the dependency closure cannot decide it.
 AARCH64_ONLY = frozenset('Zig.Float.' + n for n in (
     'softF80Chk', 'divXf3', 'divTruncXf3', 'divFloorXf3', 'fmaFused', 'fmaRtFused', 'sqrtF80ViaF64'))
 CORRESPONDENCE = 'model'

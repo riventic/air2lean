@@ -2,7 +2,7 @@
 
 Audit of 2026-12-17 on main `71fadb4b8` (measurements on `coord/batch-1217ae`, which has the
 same `scripts/check.sh` CPU rule). PR #1120 selects baseline for x86_64-linux. The export paths follow it since 2026-12-20; the
-other families' profile records are re-recorded later (§Implementation). Engine-ledger row `floatops-linux-export` points here.
+other families' profile records are re-recorded later (§Implementation). Engine-ledger row `floatops-linux-export` (closed 2026-12-20) pointed here.
 
 ## Facts
 

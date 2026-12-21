@@ -16,7 +16,8 @@ equations. The contended value is `3`. `tryLock_eq` takes either acquire (`or(1)
 `cmpxchg 0 → 1`).
 
 Every golden profile has its own instance in `Proofs/Threadsync/MutexCases.lean`: the Linux ones
-of `ThreadMutexCode` (x86_64 `or(1)`, aarch64 weak `cmpxchg`), the macOS one of `DarwinMutexCode`
+of `ThreadMutexCode` (x86_64 `or(1)`, aarch64 weak `cmpxchg`) are the block below, fitted to each
+case's translation by `scripts/gen-integrity.py write-instances`; the macOS one of `DarwinMutexCode`
 (`os_unfair_lock`, premise OSL-01, in-use state `1`). Clients use only the contract
 `MutexImpl`, so their proofs are one text for every profile.
 -/
@@ -30,6 +31,7 @@ namespace ThreadMutex
 variable {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
+-- BEGIN case instances source futexMutex
 /-- `Thread.Mutex`'s code in this program (`ThreadMutexCode`, Linux `FutexImpl`). `tryLock_eq`
 takes the acquire this target's translation has. -/
 def mutexCode : ThreadMutexCode Tgt where
@@ -103,6 +105,10 @@ def mutexCode : ThreadMutexCode Tgt where
   unlock_eq _ := by
     simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, pure_bind]
 
+/-- This program's `Thread.Mutex` is a mutex (`MutexImpl`). -/
+def mutex : MutexImpl Tgt := mutexCode.impl
+-- END case instances
+
 /-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive, whose part pays the
 loop's ticks from its unmetered fragment: it holds the mutex, with a resource `rL`
 (`ThreadMutexCode.lock_wp` at `mutexCode`). -/
@@ -127,7 +133,7 @@ theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
 end ThreadMutex
 
 /-- **`Thread.Mutex` of this program is a mutex** (`MutexImpl`, `ThreadMutexCode.impl`). -/
-def threadMutex : MutexImpl Tgt := ThreadMutex.mutexCode.impl
+def threadMutex : MutexImpl Tgt := ThreadMutex.mutex
 
 /-- The `Thread.Mutex` with the word `w` (`mutexCode`'s `mutexOf`). -/
 abbrev mutexOf : BitVec 32 → Thread_Mutex := ThreadMutex.mutexCode.mutexOf

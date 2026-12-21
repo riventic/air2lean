@@ -113,29 +113,52 @@ def variants():
 # case targets. A case target holds the invariants of the case's own translation
 # `Proofs/<Family>/Open/V<v>/H_<host>/Gen.lean` (namespace `<Family>.Open.V<v>.H_<host>`, its
 # namespaced rule of scripts/gen-integrity.py) at `<directory>/V<v>/H_<host>.lean`, for the case
-# theorems that walk that translation (Proofs/Lists/LinkedCases.lean).
-OPEN_CASES = {'Proofs/Lists/OpenInv.lean': 'Proofs/Lists/OpenInv'}
+# theorems that walk that translation (Proofs/Lists/LinkedCases.lean, AllocCases.lean). Each entry
+# also names the Zig versions whose cases do not claim those theorems (as scripts/gen-integrity.py
+# OPEN_INSTANCES: Zig 0.14.1 does not claim the allocator proofs, docs/interfaces.md) and, for a
+# target generated with contracts (`FIRST_CONTRACTS`), the module of the case theorems that states
+# each case's own: the case's contract for the public `<Family>.<name>` is
+# `<Family>.OpenContracts.V<v>.H_<host>.<name>`.
+OPEN_CASES = {
+    'Proofs/Lists/OpenInv.lean': ('Proofs/Lists/OpenInv', (), None),
+    'Proofs/Lists/AllocInv.lean': ('Proofs/Lists/AllocInv', ('0.14.1',), 'Proofs.Lists.AllocNodeCases'),
+}
 
 
 def open_cases():
-    """The case target of each target of `OPEN_CASES` for each Open case."""
+    """The case target of each target of `OPEN_CASES` for each of its Open cases, and the
+    contracts (`CONTRACTS`) of each case target generated with them."""
     versions = [v['version'] for v in json.loads((ROOT / 'compatibility.json').read_text())['zig']['versions']]
     host = 'H_' + 'linux'.encode('ascii').hex()
-    targets = []
-    for path, directory in OPEN_CASES.items():
+    targets, contracts = [], {}
+    for path, (directory, without, spec) in OPEN_CASES.items():
         root, module = next(t[1:3] for t in FIRST if t[0] == path)
         family, stream = module.split('.')[1:3]
+        unknown = sorted(set(without) - set(versions))
+        if unknown:
+            raise ValueError(f"{path}: no Open case for Zig {', '.join(unknown)} (compatibility.json)")
+        public = FIRST_CONTRACTS.get(path, (None, []))[1]
+        if bool(spec) != bool(public) or any(not name.startswith(family + '.') for name in public):
+            raise ValueError(f'{path}: its case targets need a contracts module exactly when it has '
+                             f'contracts, each in the family {family}')
         for version in versions:
+            if version in without:
+                continue
             case = f"V{version.replace('.', '_')}.{host}"
-            targets.append((f"{directory}/{case.replace('.', '/')}.lean", root,
-                            f'Proofs.{family}.{stream}.{case}.Gen', f'{family}.{stream}.{case}'))
-    return targets
+            target = (f"{directory}/{case.replace('.', '/')}.lean", root,
+                      f'Proofs.{family}.{stream}.{case}.Gen', f'{family}.{stream}.{case}')
+            targets.append(target)
+            if spec:
+                contracts[target[0]] = (spec, [f'{family}.OpenContracts.{case}.{name.removeprefix(family + ".")}'
+                                               for name in public])
+    return targets, contracts
 
 
+OPEN_TARGETS, OPEN_CONTRACTS = open_cases()
 # Every generated file: (Inv.lean, fixture root, translated module, its namespace)
-TARGETS = FIRST + [target for _, _, target in variants()] + open_cases()
-CONTRACTS = {**FIRST_CONTRACTS, **{target[0]: FIRST_CONTRACTS[path] for _, path, target in variants()
-                                   if path in FIRST_CONTRACTS}}
+TARGETS = FIRST + [target for _, _, target in variants()] + OPEN_TARGETS
+CONTRACTS = {**FIRST_CONTRACTS, **OPEN_CONTRACTS,
+             **{target[0]: FIRST_CONTRACTS[path] for _, path, target in variants() if path in FIRST_CONTRACTS}}
 
 
 def source(root, module):
@@ -308,18 +331,32 @@ OFFLINE_ENV = 'AIR2LEAN_INVGEN_OFFLINE'
 # macOS: the sandbox profile of `sandbox-exec`, everything allowed but the network.
 MACOS_PROFILE = '(version 1)(allow default)(deny network*)'
 
+# The variables the run inside the `sudo` sandbox gets back by name: a sudoers policy may ignore
+# `-E` and reset the environment, and without `HOME` elan looks for its toolchains in root's home.
+SANDBOX_ENV = ('HOME', 'USER', 'PATH')
+SANDBOX_ENV_PREFIXES = ('AIR2LEAN_', 'ELAN', 'LAKE', 'LEAN')
+
+
+def sandbox_env(environ=None):
+    """`NAME=value` for each variable of `environ` (default: this process's) that the run inside
+    the `sudo` sandbox gets back (`SANDBOX_ENV`, `SANDBOX_ENV_PREFIXES`), and `OFFLINE_ENV=1`."""
+    environ = os.environ if environ is None else environ
+    kept = [name for name in sorted(environ)
+            if name in SANDBOX_ENV or name.startswith(SANDBOX_ENV_PREFIXES)]
+    return [*(f'{name}={environ[name]}' for name in kept if name != OFFLINE_ENV), f'{OFFLINE_ENV}=1']
+
 
 def linux_prefixes():
     """The ways to start a command in a new network namespace (whose only interface is a loopback
     that is down), in order: directly as root (a container); in a user namespace, which needs no
     privilege where the kernel admits unprivileged user namespaces; and through `sudo` without a
-    password, back to this user (`setpriv`) with this `PATH`, where it does not (Ubuntu 24.04's
-    AppArmor restriction, as on the CI runners)."""
+    password, back to this user (`setpriv`) with this user's `sandbox_env`, where it does not
+    (Ubuntu 24.04's AppArmor restriction, as on the CI runners)."""
     if os.geteuid() == 0:
         return [['unshare', '--net', '--']]
     return [['unshare', '--user', '--map-root-user', '--net', '--'],
             ['sudo', '-n', '-E', 'unshare', '--net', '--', 'setpriv', f'--reuid={os.getuid()}',
-             f'--regid={os.getgid()}', '--init-groups', '--', 'env', f'PATH={os.environ.get("PATH", "")}', f'{OFFLINE_ENV}=1']]
+             f'--regid={os.getgid()}', '--init-groups', '--', 'env', *sandbox_env()]]
 
 
 def starts(prefix):

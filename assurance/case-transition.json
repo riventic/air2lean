@@ -38,37 +38,8 @@
   }
  },
  "pending": [
-  "Gen:Proofs.Floatops.Proofs:0.14.1:darwin",
-  "Gen:Proofs.Floatops.Proofs:0.14.1:linux",
-  "Gen:Proofs.Floatops.Proofs:0.14.1:linux-aarch64",
-  "Gen:Proofs.Floatops.Proofs:0.15.2:darwin",
-  "Gen:Proofs.Floatops.Proofs:0.15.2:linux",
-  "Gen:Proofs.Floatops.Proofs:0.15.2:linux-aarch64",
-  "Gen:Proofs.Floatops.Proofs:0.16.0:darwin",
-  "Gen:Proofs.Floatops.Proofs:0.16.0:linux-aarch64",
-  "Gen:Proofs.Floatops.Proofs:0.17.1:darwin",
-  "Gen:Proofs.Floatops.Proofs:0.17.1:linux",
-  "Gen:Proofs.Floatops.Proofs:0.17.1:linux-aarch64",
-  "Gen:Proofs.Sync.Mutex:0.17.1:linux",
-  "Gen:Proofs.Sync.Proofs:0.17.1:linux",
-  "Gen:Proofs.Sync.SnapshotCache:0.17.1:linux",
-  "Gen:Proofs.Threads.Counter:0.15.2:linux",
-  "Gen:Proofs.Threads.Disjoint:0.15.2:linux",
-  "Gen:Proofs.Threads.Proofs:0.15.2:linux",
-  "Open:lists:Alloc:0.15.2:linux",
-  "Open:lists:Alloc:0.16.0:linux",
-  "Open:lists:Alloc:0.17.1:linux",
-  "Open:lists:Append:0.15.2:linux",
-  "Open:lists:Append:0.16.0:linux",
-  "Open:lists:Append:0.17.1:linux",
-  "Open:lists:Client:0.15.2:linux",
-  "Open:lists:Client:0.16.0:linux",
-  "Open:lists:Client:0.17.1:linux",
   "Open:lists:Container:0.15.2:linux",
   "Open:lists:Container:0.16.0:linux",
-  "Open:lists:Container:0.17.1:linux",
-  "Open:lists:Policy:0.15.2:linux",
-  "Open:lists:Policy:0.16.0:linux",
-  "Open:lists:Policy:0.17.1:linux"
+  "Open:lists:Container:0.17.1:linux"
  ]
 }

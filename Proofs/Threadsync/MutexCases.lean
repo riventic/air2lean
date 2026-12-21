@@ -10,10 +10,12 @@ import Proofs.MutexCounter.ThreadCode
 Each Linux instance supplies only its generated names and code equations to `ThreadMutexCode`
 (`ZigLean/Sep/Full/ThreadMutex.lean`) and its `Thread.Futex.wake` to `LinuxWakeCode`
 (`ZigLean/Sep/Full/ThreadFutex.lean`); the walks of both are shared, and `mutex` is the
-resulting `MutexImpl`. The two Linux cases differ only in `tryLock` (an `or(1)` on x86_64, a weak
-`cmpxchg` on aarch64), which the instance's `tryLock_eq` takes; 0.14.1's `Thread.Futex.wake`
-clamps with `math.cast`, which `LinuxWakeCode`'s normal form absorbs. The public instance is
-`Threadsync.ThreadMutex.mutexCode` (`Proofs/Threadsync/ThreadMutex.lean`). The 0.15.2 macOS case
+resulting `MutexImpl`. The Linux instances are the public one (`Threadsync.ThreadMutex.mutexCode`,
+`Proofs/Threadsync/ThreadMutex.lean`) written by `scripts/gen-integrity.py write-instances`, which
+fits its generated names (numbered exits and loop helpers) to each case's translation. The Linux
+cases differ only in `tryLock` (an `or(1)` on x86_64, a weak `cmpxchg` on aarch64), which the
+instance's `tryLock_eq` takes; 0.14.1's `Thread.Futex.wake` clamps with `math.cast`, which
+`LinuxWakeCode`'s normal form absorbs. The 0.15.2 macOS case
 (`DarwinImpl`, `os_unfair_lock`, premise OSL-01) is an instance of `DarwinMutexCode` (in-use
 state `1` over opaque bytes, no caller resource), its own source here.
 
@@ -57,8 +59,9 @@ namespace Threadsync.CaseContracts.V0_15_2.H_6c696e7578
 
 open Threadsync.Gen.V0_15_2.H_6c696e7578
 
--- BEGIN case instances source orLock
-/-- `Thread.Mutex`'s code in this profile (`tryLock`: an acquire `or(1)`). -/
+-- BEGIN case instances from futexMutex
+/-- `Thread.Mutex`'s code in this program (`ThreadMutexCode`, Linux `FutexImpl`). `tryLock_eq`
+takes the acquire this target's translation has. -/
 def mutexCode : ThreadMutexCode Tgt where
   M := Thread_Mutex
   mutexOf w := { impl := { state := { raw := w } } }
@@ -76,9 +79,14 @@ def mutexCode : ThreadMutexCode Tgt where
     | .ret v => pure v
     | _ => throw .panic
   tryLock := Thread_Mutex_FutexImpl_tryLock
-  tryLock_eq := .inl fun _ => by
-    simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryOrOf, bind_assoc, pure_bind]
-    exact rfl
+  tryLock_eq := by
+    first
+    | exact .inl fun _ => by
+        simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryOrOf, bind_assoc, pure_bind]
+        exact rfl
+    | exact .inr fun _ => by
+        simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryCasOf, bind_assoc, pure_bind]
+        exact rfl
   σs := Thread_Mutex_FutexImpl_lockSlowLocals
   Es := Thread_Mutex_FutexImpl_lockSlowExit
   sret := .ret
@@ -125,7 +133,7 @@ def mutexCode : ThreadMutexCode Tgt where
   unlock_eq _ := by
     simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, pure_bind]
 
-/-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
+/-- This program's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl
 -- END case instances
 
@@ -135,8 +143,9 @@ namespace Threadsync.CaseContracts.V0_15_2.H_6c696e75782d61617263683634
 
 open Threadsync.Gen.V0_15_2.H_6c696e75782d61617263683634
 
--- BEGIN case instances source casLock
-/-- `Thread.Mutex`'s code in this profile (`tryLock`: a weak acquire `cmpxchg 0 → 1`). -/
+-- BEGIN case instances from futexMutex
+/-- `Thread.Mutex`'s code in this program (`ThreadMutexCode`, Linux `FutexImpl`). `tryLock_eq`
+takes the acquire this target's translation has. -/
 def mutexCode : ThreadMutexCode Tgt where
   M := Thread_Mutex
   mutexOf w := { impl := { state := { raw := w } } }
@@ -154,9 +163,14 @@ def mutexCode : ThreadMutexCode Tgt where
     | .ret v => pure v
     | _ => throw .panic
   tryLock := Thread_Mutex_FutexImpl_tryLock
-  tryLock_eq := .inr fun _ => by
-    simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryCasOf, bind_assoc, pure_bind]
-    exact rfl
+  tryLock_eq := by
+    first
+    | exact .inl fun _ => by
+        simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryOrOf, bind_assoc, pure_bind]
+        exact rfl
+    | exact .inr fun _ => by
+        simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryCasOf, bind_assoc, pure_bind]
+        exact rfl
   σs := Thread_Mutex_FutexImpl_lockSlowLocals
   Es := Thread_Mutex_FutexImpl_lockSlowExit
   sret := .ret
@@ -203,7 +217,7 @@ def mutexCode : ThreadMutexCode Tgt where
   unlock_eq _ := by
     simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, pure_bind]
 
-/-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
+/-- This program's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl
 -- END case instances
 
@@ -213,8 +227,9 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 
 open Threadsync.Gen.V0_14_1.H_6c696e7578
 
--- BEGIN case instances from orLock
-/-- `Thread.Mutex`'s code in this profile (`tryLock`: an acquire `or(1)`). -/
+-- BEGIN case instances from futexMutex
+/-- `Thread.Mutex`'s code in this program (`ThreadMutexCode`, Linux `FutexImpl`). `tryLock_eq`
+takes the acquire this target's translation has. -/
 def mutexCode : ThreadMutexCode Tgt where
   M := Thread_Mutex
   mutexOf w := { impl := { state := { raw := w } } }
@@ -232,9 +247,14 @@ def mutexCode : ThreadMutexCode Tgt where
     | .ret v => pure v
     | _ => throw .panic
   tryLock := Thread_Mutex_FutexImpl_tryLock
-  tryLock_eq := .inl fun _ => by
-    simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryOrOf, bind_assoc, pure_bind]
-    exact rfl
+  tryLock_eq := by
+    first
+    | exact .inl fun _ => by
+        simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryOrOf, bind_assoc, pure_bind]
+        exact rfl
+    | exact .inr fun _ => by
+        simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryCasOf, bind_assoc, pure_bind]
+        exact rfl
   σs := Thread_Mutex_FutexImpl_lockSlowLocals
   Es := Thread_Mutex_FutexImpl_lockSlowExit
   sret := .ret
@@ -281,7 +301,7 @@ def mutexCode : ThreadMutexCode Tgt where
   unlock_eq _ := by
     simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, pure_bind]
 
-/-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
+/-- This program's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl
 -- END case instances
 
@@ -291,8 +311,9 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
 
 open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
 
--- BEGIN case instances from casLock
-/-- `Thread.Mutex`'s code in this profile (`tryLock`: a weak acquire `cmpxchg 0 → 1`). -/
+-- BEGIN case instances from futexMutex
+/-- `Thread.Mutex`'s code in this program (`ThreadMutexCode`, Linux `FutexImpl`). `tryLock_eq`
+takes the acquire this target's translation has. -/
 def mutexCode : ThreadMutexCode Tgt where
   M := Thread_Mutex
   mutexOf w := { impl := { state := { raw := w } } }
@@ -310,9 +331,14 @@ def mutexCode : ThreadMutexCode Tgt where
     | .ret v => pure v
     | _ => throw .panic
   tryLock := Thread_Mutex_FutexImpl_tryLock
-  tryLock_eq := .inr fun _ => by
-    simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryCasOf, bind_assoc, pure_bind]
-    exact rfl
+  tryLock_eq := by
+    first
+    | exact .inl fun _ => by
+        simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryOrOf, bind_assoc, pure_bind]
+        exact rfl
+    | exact .inr fun _ => by
+        simp only [Thread_Mutex_FutexImpl_tryLock, ThreadMutexCode.tryCasOf, bind_assoc, pure_bind]
+        exact rfl
   σs := Thread_Mutex_FutexImpl_lockSlowLocals
   Es := Thread_Mutex_FutexImpl_lockSlowExit
   sret := .ret
@@ -359,7 +385,7 @@ def mutexCode : ThreadMutexCode Tgt where
   unlock_eq _ := by
     simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, pure_bind]
 
-/-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
+/-- This program's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl
 -- END case instances
 

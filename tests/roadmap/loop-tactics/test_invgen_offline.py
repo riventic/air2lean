@@ -53,6 +53,18 @@ class OfflineTest(unittest.TestCase):
         self.assertIsNone(invgen.offline_argv(['x'], 'linux', starts=lambda prefix: False))
         self.assertIsNone(invgen.offline_argv(['x'], 'win32'))
 
+    def test_sudo_sandbox_keeps_home(self):
+        # a sudoers policy that ignores -E resets the environment: the toolchain's variables come
+        # back by name, others stay out
+        env = invgen.sandbox_env({'HOME': '/home/u', 'PATH': '/bin', 'ELAN_HOME': '/e',
+                                  'AIR2LEAN_CAS_DIR': '/c', 'GH_TOKEN': 'secret',
+                                  invgen.OFFLINE_ENV: '0'})
+        self.assertEqual(env, ['AIR2LEAN_CAS_DIR=/c', 'ELAN_HOME=/e', 'HOME=/home/u', 'PATH=/bin',
+                               f'{invgen.OFFLINE_ENV}=1'])
+        if os.geteuid() != 0:
+            self.assertEqual(invgen.linux_prefixes()[-1][-len(invgen.sandbox_env()):],
+                             invgen.sandbox_env())
+
     def test_sandbox_disables_the_network(self):
         argv = invgen.offline_argv([sys.executable, '-B', '-c', PROBE])
         if argv is None:
