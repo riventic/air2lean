@@ -3421,6 +3421,14 @@
         {
           "path": "tests/roadmap/map-adt/mutants.sh",
           "anchor": "map-swap-premise-dropped rejected (swap's result needs both keys present)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-bool-encoding-loose rejected (Direct's walk fails over the older versions' bool encoding)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-bool-encoding-registered rejected (Direct's walk fails over 0.17.1's bool encoding)"
         }
       ],
       "mutants": [
@@ -3453,9 +3461,19 @@
           "name": "map-swap-premise-dropped",
           "path": "tests/roadmap/map-adt/mutants.sh",
           "category": "other"
+        },
+        {
+          "name": "map-bool-encoding-loose",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "map-bool-encoding-registered",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
         }
       ],
-      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell. The map implementations' proofs of the map contract (ZigLean/Sep/Full/MapIface.lean) fail for a put that sets no flag and a get that tests the wrong bit; the client swap's theorem fails without its second key's presence."
+      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell. The map implementations' proofs of the map contract (ZigLean/Sep/Full/MapIface.lean) fail for a put that sets no flag and a get that tests the wrong bit; the client swap's theorem fails without its second key's presence; and the flags' proof fails over another Zig version's bool encoding."
     },
     "P05": {
       "categories": [],
