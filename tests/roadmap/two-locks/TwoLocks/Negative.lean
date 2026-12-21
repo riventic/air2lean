@@ -140,7 +140,7 @@ theorem inner_control (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))
 example : True := by
   fail_if_success
     have (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
-        K.P.WP t(innerAt K.M.lock K.M.unlock 24 16 K.Fi sPtr) (fun _ G' m' _ =>
+        K.P.WP t (innerAt K.M.lock K.M.unlock 24 16 K.Fi sPtr) (fun _ G' m' _ =>
         m'.current = t ∧ K.P.inv (upd G' t (gO rp (.work 1 2))) m') G m d := by
       rw [innerAt]
       fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
@@ -159,7 +159,7 @@ of `y`. -/
 example : True := by
   fail_if_success
     have (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
-        K.P.WP t(innerAt K.M.lock K.M.unlock 16 16 K.Fi sPtr) (fun _ G' m' _ =>
+        K.P.WP t (innerAt K.M.lock K.M.unlock 16 16 K.Fi sPtr) (fun _ G' m' _ =>
         m'.current = t ∧ K.P.inv (upd G' t (gO rp (.work 1 2))) m') G m d := by
       rw [innerAt]
       fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
@@ -190,7 +190,7 @@ theorem nest_control (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1)))
 example : True := by
   fail_if_success
     have (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
-        K.P.WP t(nestAt K.M.lock K.M.unlock 24 16 K.Fi sPtr) (fun _ G' m' _ =>
+        K.P.WP t (nestAt K.M.lock K.M.unlock 24 16 K.Fi sPtr) (fun _ G' m' _ =>
         m'.current = t ∧ K.P.inv (upd G' t (gO rp (.work 1 1))) m') G m d := by
       rw [nestAt]
       fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
