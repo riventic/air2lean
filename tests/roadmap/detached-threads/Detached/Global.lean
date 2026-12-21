@@ -3,7 +3,7 @@ import ZigLean.Conc.Detach
 import ZigLean.Sep.Full.ThreadOwned
 import ZigLean.Sep.Full.ThreadTls
 import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Full.AutoWP
 
 /-!
 # A detached worker that owns a global, on the translated code (C07)
@@ -21,8 +21,8 @@ fuel, in an environment where a spawn succeeds:
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`), as
 `Proofs/Detach/Worker.lean`, over the translated code: `main` owns both globals from the start
 (`FOwned.one` with the start memory's globals, `initRes_holds_plain`) and hands `slot` (block 1)
-to the worker at the spawn (`FOwned.fork`); the worker stores into the block it owns
-(`WP.liftMem_fowned`) and keeps it: a detached thread is never joined, so its part never returns.
+to the worker at the spawn (`FOwned.fork`); the worker stores into the block it owns (one `fsym`
+walk) and keeps it: a detached thread is never joined, so its part never returns.
 The negative side (a detached reader of a stack local whose frame exits, a join after a detach)
 is in `Witness.lean`.
 -/
@@ -116,47 +116,69 @@ theorem joinedAll_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) {t
     · rw [rec_eq h0 hget]
     · rw [rec_eq h1 hget]
 
-/-! ## The worker -/
+/-! ## The worker
+
+What changes the protocol at the worker's step is a lemma about the invariant; the walk is
+`fsym`'s (`dispatch_spec`). -/
+
+/-- The worker is thread 1 and owns `slot`. -/
+theorem kid_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r : Res} {d : Bool}
+    (hi : proto.inv G m) (hu : 0 < u) (hgu : G u = .wk r d) :
+    u = 1 ∧ 1 < m.threads.size ∧ ∃ rO A v, FOwned (upd (fun u => (G u).res) 1 r) rO
+      { m with current := 1 } ∧ A % 4 = 0 ∧ SlotAt A v r := by
+  have hi : Inv G m := hi
+  obtain ⟨-, ⟨_, _, -, -, hn⟩ | ⟨-, -, hsz, -, -, hn⟩⟩ := hi.shape
+  · rw [hn u (by unfold ThreadId at *; omega)] at hgu; cases hgu
+  have hu1 : u = 1 := by
+    by_cases h2 : 2 ≤ u
+    · rw [hn u h2] at hgu; cases hgu
+    · unfold ThreadId at *; omega
+  subst hu1
+  obtain ⟨rO, ho⟩ := hi.own
+  obtain ⟨A, v, hs⟩ := hi.kid 1 r d hgu
+  obtain ⟨hA, hs⟩ := sep_lift.mp hs
+  have hown : upd (fun u => (G u).res) 1 r = fun u => (G u).res := by
+    rw [show r = (G 1).res by rw [hgu]; rfl, upd_same]
+  exact ⟨rfl, by rw [hsz]; decide, rO, A, v, by rw [hown]; exact ho.current 1, hA, hs⟩
+
+/-- The worker's end: it keeps `slot`, now holding its value. -/
+theorem kid_done {G : ThreadId → Gh} {m m' : Mem} {r r' rO : Res} {d : Bool} {A : Nat}
+    {a : BitVec 32} (hi : proto.inv G m) (hgu : G 1 = .wk r d)
+    (ho : FOwned (upd (fun u => (G u).res) 1 r') rO m') (hA : A % 4 = 0) (hq : SlotAt A a r')
+    (hth : m'.threads = m.threads) :
+    proto.inv (upd G 1 (.wk r' true)) m' := by
+  have hi : Inv G m := hi
+  obtain ⟨h0, ⟨_, _, g0, -, hn⟩ | ⟨rM, g0, hsz, h1, -, hn⟩⟩ := hi.shape
+  · rw [hn 1 (by decide)] at hgu; cases hgu
+  have hown : (fun w => (upd G 1 (.wk r' true) w).res) = upd (fun u => (G u).res) 1 r' := by
+    funext w; by_cases hw : w = 1
+    · subst hw; simp [Gh.res]
+    · simp [upd, hw]
+  refine ⟨⟨rO, by rw [hown]; exact ho⟩, fun w r₁ d₁ hw => ?_, ?_⟩
+  · by_cases hw1 : w = 1
+    · subst hw1; rw [upd_self] at hw; cases hw
+      exact ⟨A, a, sep_lift.mpr ⟨hA, hq⟩⟩
+    · rw [upd_ne _ _ hw1] at hw; exact hi.kid w r₁ d₁ hw
+  · show Shape _ m'.threads
+    rw [hth]
+    exact ⟨h0, .inr ⟨rM, by rw [upd_ne _ _ (by decide)]; exact g0, hsz, h1, ⟨_, _, upd_self _ _ _⟩,
+      fun w hw => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn w hw⟩⟩
+
+/-- Every thread record is consumed, also after a step that keeps them. -/
+theorem joined_of {G : ThreadId → Gh} {m m' : Mem} (hi : proto.inv G m)
+    (hth : m'.threads = m.threads) {t : ThreadId} : joinedAll t m' :=
+  joinedAll_of_threads (joinedAll_of (Inv.shape hi)) hth
 
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (n : Nat) (hu : 0 < u) (hgu : G u = g) (hi : proto.inv G m) :
     proto.WP u (dispatch tgt) (proto.QKid u) G { m with current := u } n := by
-  have hi : Inv G m := hi
   cases tgt with
   | readLocal _ => exact hg.elim
   | writeSlot a =>
     obtain ⟨r, rfl⟩ := hg
-    -- The worker is thread 1, after the spawn.
-    obtain ⟨h0, ⟨_, _, -, -, hn⟩ | ⟨rM, g0, hsz, h1, -, hn⟩⟩ := hi.shape
-    · rw [hn u (by unfold ThreadId at *; omega)] at hgu; cases hgu
-    have hu1 : u = 1 := by
-      by_cases h2 : 2 ≤ u
-      · rw [hn u h2] at hgu; cases hgu
-      · unfold ThreadId at *; omega
-    subst hu1
-    obtain ⟨rO, ho⟩ := hi.own
-    obtain ⟨A, v, hs⟩ := hi.kid 1 r false hgu
-    obtain ⟨hA, hs⟩ := sep_lift.mp hs
-    show proto.WP 1 ((fun _ => ()) <$> ConcM.liftMem (writeSlot a)) _ G _ n
-    refine WP.map ?_
-    refine WP.liftMem_fowned (own := fun u => (G u).res) (writeSlot_spec hA v a)
-      (ho.current 1) rfl (by rw [hsz]; decide) (by simp only [hgu, Gh.res]; exact hs)
-      fun _ m' r' _ _ ho' hq _ hth _ _ _ _ _ => ?_
-    have hown : (fun w => (upd G 1 (.wk r' true) w).res) = upd (fun u => (G u).res) 1 r' := by
-      funext w; by_cases hw : w = 1
-      · subst hw; simp [Gh.res]
-      · simp [upd, hw]
-    have hs' : Shape (upd G 1 (.wk r' true)) m'.threads := by
-      rw [hth]
-      exact ⟨h0, .inr ⟨rM, by rw [upd_ne _ _ (by decide)]; exact g0, hsz, h1,
-        ⟨_, _, upd_self _ _ _⟩,
-        fun w hw => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn w hw⟩⟩
-    refine ⟨.wk r' true, ⟨⟨rO, by rw [hown]; exact ho'⟩, fun w r₁ d₁ hw => ?_, hs'⟩,
-      ⟨r', rfl⟩, fun _ => joinedAll_of hs'⟩
-    by_cases hw1 : w = 1
-    · subst hw1; rw [upd_self] at hw; cases hw
-      exact ⟨A, a, sep_lift.mpr ⟨hA, hq⟩⟩
-    · rw [upd_ne _ _ hw1] at hw; exact hi.kid w r₁ d₁ hw
+    obtain ⟨rfl, hlt, rO, A, v, ho, hA, hs⟩ := kid_facts hi hu hgu
+    unfold dispatch
+    fsym [writeSlot_spec hA v a, kid_done hi hgu, joined_of hi, Proto.QKid]
 
 /-! ## `main` -/
 

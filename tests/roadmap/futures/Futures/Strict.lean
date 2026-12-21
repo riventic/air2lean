@@ -45,6 +45,187 @@ theorem pending_unit_load (p slot : Ptr) (A S : Nat) (K : BlockKind)
 
 /- The dispatch and pure-result equations are shared with the partial proofs. -/
 
+/-! ## The walk of `main`
+
+`awaitValue`, `awaitError` and `cancelValue`'s `main` are one `fsym` walk each, from
+`FOwned.start0_facts`. The stops are the protocol's rules (`wp_async_from`, the await and cancel
+rules below); the walk proves their side goals from these lemmas, stated for every instance. -/
+
+section Walk
+variable {Tgt α : Type} [Enc α] {slotOf : Tgt → Option Ptr} {Done : Tgt → α → FAssn}
+  {R : α → Prop}
+
+/-- `main`'s part at a stop, as the thread's part of `FOwned`. -/
+theorem main_owned {G : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) :
+    FOwned (upd (ownOf (upd G 0 (.main r tk)) m) 0 r) hi.own.choose m := by
+  have e : upd (ownOf (upd G 0 (.main r tk)) m) 0 r = ownOf (upd G 0 (.main r tk)) m := by
+    funext u
+    by_cases hu : u = 0
+    · subst hu; rw [upd_self, ownOf_main]
+    · rw [upd_ne _ _ hu]
+  rw [e]; exact hi.own.choose_spec
+
+theorem main_threads {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Done R G m) :
+    0 < m.threads.size :=
+  (Array.getElem?_eq_some_iff.mp hi.t0).1
+
+theorem headCells_unshared {slot : Ptr} {A : Nat} {c : ThreadId} :
+    (headCells α slot A c).Unshared :=
+  (Unshared.lift _).sep (Unshared.up _)
+
+/-- `storeFutureBytes_tt` at the alignment the generated store names. -/
+theorem storeFuture_at {al : Nat} {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    {f' : Future α} (hal : Future.align α = al) (ha : (A + p.off.toNat) % al = 0)
+    (hsz : bs.size = Future.size α) (hsz' : (Enc.encode f').size = Future.size α)
+    (hK : K ≠ .constGlobal) :
+    FTTriple (up (bytesAt p A S K bs)) (store al p f')
+      (fun _ => up (bytesAt p A S K (Enc.encode f'))) := by
+  subst hal; exact storeFutureBytes_tt ha hsz hsz' hK
+
+/-- `storeFuture_at` for a store that the translator spells with the future's dictionary
+`@Future.instEnc α enc` (an error union's `enc`) instead of the synthesized one. -/
+theorem storeFutureI_at {al : Nat} {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    {f' : Future α} (hal : Future.align α = al) (ha : (A + p.off.toNat) % al = 0)
+    (hsz : bs.size = Future.size α) (hsz' : (Enc.encode f').size = Future.size α)
+    (hK : K ≠ .constGlobal) :
+    FTTriple (up (bytesAt p A S K bs)) (@store (Future α) (@Future.instEnc α inferInstance) al p f')
+      (fun _ => up (bytesAt p A S K (Enc.encode f'))) :=
+  storeFuture_at hal ha hsz hsz' hK
+
+variable {Cap : Tgt → FAssn} {σ : Type}
+
+/-- A pending future's record: its address facts, from the task's part. -/
+theorem Inv.pending_rec {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
+    {tk : List (ThreadId × Tgt × Nat)} {c : ThreadId} {tgt : Tgt} {A : Nat} {slot : Ptr}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hm : (c, tgt, A) ∈ tk)
+    (hsl : slotOf tgt = some slot) : slot.off = 0 ∧ A % Future.align α = 0 := by
+  obtain ⟨r', tk', h0, hp⟩ := hi.main
+  rw [upd_self] at h0; cases h0
+  obtain ⟨-, -, rc, d, hg⟩ := hp.1 c tgt A hm
+  obtain ⟨-, hT⟩ := hi.tasks c rc tgt A d hg
+  cases d with
+  | false =>
+    obtain ⟨sl, hs⟩ := hT
+    obtain ⟨hsl', r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, b, hb⟩, -⟩ := sep_lift.mp hs
+    obtain ⟨⟨-, h0, hA⟩, -⟩ := sep_lift.mp hb
+    rw [hsl] at hsl'; cases hsl'; exact ⟨h0, hA⟩
+  | true =>
+    obtain ⟨sl, v, hs⟩ := hT
+    obtain ⟨⟨hsl', -⟩, r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hc, b, hb⟩, -⟩ := sep_lift.mp hs
+    obtain ⟨⟨-, h0, hA⟩, -⟩ := sep_lift.mp hb
+    rw [hsl] at hsl'; cases hsl'; exact ⟨h0, hA⟩
+
+/-- `wp_await_task_from` for a pending future in owned bytes, the frame `M` between them and
+the task's record. -/
+theorem wp_await_pending {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A B S : Nat}
+    {K : BlockKind} {s : σ} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
+    {tk : List (ThreadId × Tgt × Nat)} {M : FAssn}
+    {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hr : (up (bytesAt p B S K (Enc.encode ({ task := some slot, result := none } : Future α))) ⋆
+      M ⋆ up (bytesAt slot A (Future.size α) .heap (headBytes α c))) r)
+    (hM : M.Unshared) (hm : (c, tgt, A) ∈ tk) (hsl : slotOf tgt = some slot)
+    (ha : (B + p.off.toNat) % Future.align α = 0) (hK : K ≠ .constGlobal)
+    (hal8 : Future.align α % 8 = 0) (hal : Future.align α % Enc.align α = 0)
+    (hsize : ∀ w : α, (Enc.encode w).size = Enc.size α)
+    (hdecode : ∀ v, R v → Enc.decode (Enc.encode v) = (pure v : Result α))
+    (hnz : Enc.size α ≠ 0)
+    (hQ : ∀ v G₁ m₁ k r₁, R v →
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ (tk.filter (·.1 != c)))) m₁ → m₁.current = 0 →
+      ((M ⋆ Done tgt v) ⋆
+        up (bytesAt p B S K (Enc.encode ({ task := none, result := some v } : Future α)))) r₁ →
+      Q (v, s) G₁ m₁ k) :
+    (proto slotOf Cap Done R).WP 0 ((awaitC io p : CM Tgt σ α).run s) Q G m n := by
+  obtain ⟨hs0, hA⟩ := Inv.pending_rec hi hm hsl
+  have hr' : ((M ⋆ up (bytesAt p B S K (Enc.encode ({ task := some slot, result := none } :
+      Future α)))) ⋆ headCells α slot A c) r := by
+    have h1 : ((M ⋆ up (bytesAt p B S K (Enc.encode ({ task := some slot, result := none } :
+        Future α)))) ⋆ up (bytesAt slot A (Future.size α) .heap (headBytes α c))) r :=
+      of_eq (by ac_rfl) hr
+    exact sep_mono_right (fun _ h => (sep_lift.mpr ⟨⟨hs0, hA⟩, h⟩ : headCells α slot A c _)) h1
+  exact wp_await_task_from hi hc hr'
+    ((hM.sep (Unshared.up _)).sep headCells_unshared) hm hsl hal8 hal
+    (fun w hw => ⟨hsize w, hdecode w hw⟩) (loadPending_tt ha (fun h => absurd h hnz))
+    (fun w => storeFuture_tt ha (pending_size slot) (FutureProto.consumed_size (hsize w)) hK) hQ
+
+/-- `wp_await_consumed_from` for a consumed future in owned bytes, its frame `M` after them. -/
+theorem wp_await_settled {io : Io} {p : Ptr} {v : α} {B S : Nat} {K : BlockKind} {s : σ}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
+    {M : FAssn} {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hr : (up (bytesAt p B S K (Enc.encode ({ task := none, result := some v } : Future α))) ⋆ M) r)
+    (ha : (B + p.off.toNat) % Future.align α = 0)
+    (hsize : (Enc.encode v).size = Enc.size α)
+    (hdecode : Enc.decode (Enc.encode v) = (pure v : Result α))
+    (hund : ∀ w : α, Enc.decode (Array.replicate (Enc.size α) Byte.undef) ≠ (pure w : Result α))
+    (hQ : ∀ m₁ r₁, Inv slotOf Done R (upd G 0 (.main r₁ tk)) m₁ → m₁.current = 0 →
+      (up (bytesAt p B S K (Enc.encode ({ task := none, result := some v } : Future α))) ⋆ M) r₁ →
+      Q (v, s) G m₁ n) :
+    (proto slotOf Cap Done R).WP 0 ((awaitC io p : CM Tgt σ α).run s) Q G m n :=
+  wp_await_consumed_from hi hc (sep_comm hr)
+    (loadFuture_tt ha (FutureProto.consumed_size hsize)
+      (FutureProto.decode_consumed_def hsize hdecode hund))
+    fun m₁ r₁ hi₁ hc₁ h => hQ m₁ r₁ hi₁ hc₁ (sep_comm h)
+
+/-- `wp_cancel_task_from` for a pending future in owned bytes (as `wp_await_pending`). -/
+theorem wp_cancel_pending {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A B S : Nat}
+    {K : BlockKind} {s : σ} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
+    {tk : List (ThreadId × Tgt × Nat)} {M : FAssn}
+    {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hr : (up (bytesAt p B S K (Enc.encode ({ task := some slot, result := none } : Future α))) ⋆
+      M ⋆ up (bytesAt slot A (Future.size α) .heap (headBytes α c))) r)
+    (hM : M.Unshared) (hm : (c, tgt, A) ∈ tk) (hsl : slotOf tgt = some slot)
+    (ha : (B + p.off.toNat) % Future.align α = 0) (hK : K ≠ .constGlobal)
+    (hal8 : Future.align α % 8 = 0) (hal : Future.align α % Enc.align α = 0)
+    (hsize : ∀ w : α, (Enc.encode w).size = Enc.size α)
+    (hdecode : ∀ v, R v → Enc.decode (Enc.encode v) = (pure v : Result α))
+    (hnz : Enc.size α ≠ 0)
+    (hQ : ∀ v G₁ m₁ k r₁, R v →
+      Inv slotOf Done R (upd G₁ 0 (.main r₁ (tk.filter (·.1 != c)))) m₁ → m₁.current = 0 →
+      ((M ⋆ Done tgt v) ⋆
+        up (bytesAt p B S K (Enc.encode ({ task := none, result := some v } : Future α)))) r₁ →
+      Q (v, s) G₁ m₁ k) :
+    (proto slotOf Cap Done R).WP 0 ((cancelC io p : CM Tgt σ α).run s) Q G m n := by
+  obtain ⟨hs0, hA⟩ := Inv.pending_rec hi hm hsl
+  have hr' : ((M ⋆ up (bytesAt p B S K (Enc.encode ({ task := some slot, result := none } :
+      Future α)))) ⋆ headCells α slot A c) r := by
+    have h1 : ((M ⋆ up (bytesAt p B S K (Enc.encode ({ task := some slot, result := none } :
+        Future α)))) ⋆ up (bytesAt slot A (Future.size α) .heap (headBytes α c))) r :=
+      of_eq (by ac_rfl) hr
+    exact sep_mono_right (fun _ h => (sep_lift.mpr ⟨⟨hs0, hA⟩, h⟩ : headCells α slot A c _)) h1
+  exact wp_cancel_task_from hi hc hr'
+    ((hM.sep (Unshared.up _)).sep headCells_unshared) hm hsl hal8 hal
+    (fun w hw => ⟨hsize w, hdecode w hw⟩) (loadPending_tt ha (fun h => absurd h hnz))
+    (fun w => storeFuture_tt ha (pending_size slot) (FutureProto.consumed_size (hsize w)) hK) hQ
+
+/-- `wp_cancel_consumed_from` for a consumed future in owned bytes (as `wp_await_settled`). -/
+theorem wp_cancel_settled {io : Io} {p : Ptr} {v : α} {B S : Nat} {K : BlockKind} {s : σ}
+    {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {tk : List (ThreadId × Tgt × Nat)}
+    {M : FAssn} {Q : α × σ → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hc : m.current = 0)
+    (hr : (up (bytesAt p B S K (Enc.encode ({ task := none, result := some v } : Future α))) ⋆ M) r)
+    (ha : (B + p.off.toNat) % Future.align α = 0)
+    (hsize : (Enc.encode v).size = Enc.size α)
+    (hdecode : Enc.decode (Enc.encode v) = (pure v : Result α))
+    (hund : ∀ w : α, Enc.decode (Array.replicate (Enc.size α) Byte.undef) ≠ (pure w : Result α))
+    (hQ : ∀ m₁ r₁, Inv slotOf Done R (upd G 0 (.main r₁ tk)) m₁ → m₁.current = 0 →
+      (up (bytesAt p B S K (Enc.encode ({ task := none, result := some v } : Future α))) ⋆ M) r₁ →
+      Q (v, s) G m₁ n) :
+    (proto slotOf Cap Done R).WP 0 ((cancelC io p : CM Tgt σ α).run s) Q G m n :=
+  wp_cancel_consumed_from hi hc (sep_comm hr)
+    (loadFuture_tt ha (FutureProto.consumed_size hsize)
+      (FutureProto.decode_consumed_def hsize hdecode hund))
+    fun m₁ r₁ hi₁ hc₁ h => hQ m₁ r₁ hi₁ hc₁ (sep_comm h)
+
+end Walk
+
+/-- The join of the table's head task removes it. -/
+theorem filter_head {β : Type} (c : ThreadId) (e : β) (l : List (ThreadId × β)) :
+    ((c, e) :: l).filter (fun x => x.1 != c) = l.filter (fun x => x.1 != c) := by
+  simp
+
 /-- The strict protocol of `square x`: a by-value capture (`emp`), no end state beyond the
 result, which is `x *% x`. -/
 abbrev squareProto (x : BitVec 32) :=
@@ -76,31 +257,33 @@ theorem square_task (x : BitVec 32) (tgt : Tgt) (g : Gh Tgt) (hg : (squareProto 
 def squarePost (x v : BitVec 32) (_ : ThreadId → Gh Tgt) (m : Mem) (_ : Nat) : Prop :=
   v = x * x ∧ joinedAll 0 m
 
+theorem consumed_size_lawful {α : Type} [Enc α] [LawfulEnc α] (v : α) :
+    (Enc.encode ({ task := none, result := some v } : Future α)).size = Future.size α :=
+  FutureProto.consumed_size (LawfulEnc.size_encode v)
+
+theorem fut_size_u32 : Future.size (BitVec 32) = 16 := rfl
+theorem fut_align_u32 : Future.align (BitVec 32) = 8 := rfl
+
+attribute [local fsym_arith] pending_size consumed_size_lawful fut_size_u32 fut_align_u32
+
 set_option maxHeartbeats 1000000 in
 theorem awaitValue_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
     (squareProto x).WP 0 (Futures.awaitValue io x) (squarePost x)
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   unfold Futures.awaitValue
   obtain ⟨ho, hp, ht, -⟩ := FOwned.start0_facts (σ := σ) (m := Futures.mem0 σ) rfl
-  refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _)
-    ho rfl (by simp [Futures.mem0, Mem.ofGlobals]) hp fun p m r _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
-  obtain ⟨A, b, hr⟩ := hq₁
-  obtain ⟨⟨hb, h0, -, ha⟩, hr⟩ := sep_lift.mp hr
-  have hal : (A + p.off.toNat) % Future.align (BitVec 32) = 0 := by
-    rw [h0]; exact ha
-  rw [upd_upd] at ho₁
-  have hi : FutureS.Inv (squareSlot x) (fun _ _ => emp) (fun v => v = x * x)
-      (upd (fun _ => .none) 0 (.main r [])) m := Inv.init ho₁ (by rw [ht₁]; exact ht)
-  refine WP.bind ?_
-  rw [StateT.run'_eq]
-  refine WP.map ?_
-  simp only [StateT.run_bind, StateT.run_get, pure_bind]
-  refine wp_async_await_value hi (sep_comm hr) (Unshared.bext _ _ _)
-    (fun slot => by simp [squareSlot]) (square_run x) hal (by decide) (by decide)
-    (by decide) (by decide) LawfulEnc.size_encode (LawfulEnc.decode_encode _) undef_u32
-    (by decide) fun _ _ _ _ hi' hc hpart => WP.pure' ?_
-  exact wp_free_last hi' hc hpart hb h0 (FutureProto.consumed_size
-    (LawfulEnc.size_encode _)) (by decide) fun _ hj => ⟨rfl, hj⟩
+  fsym [FTriple.allocStackDrop, WP.liftMem_fownedT (x := Zig.free _),
+    FTTriple.liftR_ok (square_run x), Inv.init (α := BitVec 32),
+    wp_async_from (α := BitVec 32) (C := emp) (hr := sep_emp.mpr _),
+    wp_await_pending (α := BitVec 32) (hsize := LawfulEnc.size_encode)
+      (hdecode := fun v _ => LawfulEnc.decode_encode v),
+    wp_await_settled (α := BitVec 32) (hsize := LawfulEnc.size_encode _)
+      (hdecode := LawfulEnc.decode_encode _) (hund := undef_u32),
+    Inv.mainStep (α := BitVec 32), Inv.joinedAll_main (α := BitVec 32),
+    main_owned (α := BitVec 32), main_threads (α := BitVec 32),
+    Unshared.bext, Unshared.bauth, Unshared.up, List.mem_cons_self,
+    storeFuture_at (α := BitVec 32), upd_upd, ownOf_main, filter_head, List.filter_nil,
+    squarePost, squareSlot]
 
 /-- Every schedule of the generated client avoids errors other than stack overflow. -/
 theorem awaitValue_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
@@ -113,11 +296,32 @@ theorem awaitValue_safe (env : Env) (henv : env.spawn = .available) {σ : Placem
 
 section Checked
 
-local instance : Enc (Except ErrName (BitVec 32)) := zeroEnc
+/- The dictionary itself, not a named instance for it: the generated code spells it
+`errorUnionEnc …`, which `zeroEnc` unfolds to reducibly (the walk matches commands so). -/
+attribute [local instance] zeroEnc
 
 abbrev checkedProto (x : BitVec 32) :=
   FutureS.proto (α := Except ErrName (BitVec 32)) (checkedSlot x) (fun _ => emp)
     (fun _ _ => emp) (fun r => r = checkedSpec x)
+
+theorem zero_size (w : Except ErrName (BitVec 32)) :
+    (Enc.encode w).size = Enc.size (Except ErrName (BitVec 32)) :=
+  errorUnionEnc_size_encode (d := ⟨#["Zero"], by decide, by decide⟩) w
+
+theorem consumed_size_zero (v : Except ErrName (BitVec 32)) :
+    (Enc.encode ({ task := none, result := some v } : Future (Except ErrName (BitVec 32)))).size =
+      16 :=
+  FutureProto.consumed_size (zero_size v)
+
+theorem pending_size_zero (slot : Ptr) :
+    (Enc.encode ({ task := some slot, result := none } : Future (Except ErrName (BitVec 32)))).size =
+      16 :=
+  pending_size slot
+
+theorem fut_align_zero : Future.align (Except ErrName (BitVec 32)) = 8 := rfl
+theorem fut_size_zero : Future.size (Except ErrName (BitVec 32)) = 16 := rfl
+
+attribute [local fsym_arith] consumed_size_zero pending_size_zero fut_align_zero fut_size_zero
 
 theorem checked_task (x : BitVec 32) (tgt : Tgt) (g : Gh Tgt) (hg : (checkedProto x).init tgt g)
     (u : ThreadId) (G : ThreadId → Gh Tgt) (m : Mem) (n : Nat) (_hu : 0 < u) (hgu : G u = g)
@@ -143,26 +347,19 @@ theorem awaitError_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   unfold Futures.awaitError
   obtain ⟨ho, hp, ht, -⟩ := FOwned.start0_facts (σ := σ) (m := Futures.mem0 σ) rfl
-  refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _)
-    ho rfl (by simp [Futures.mem0, Mem.ofGlobals]) hp fun p m r _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
-  obtain ⟨A, b, hr⟩ := hq₁
-  obtain ⟨⟨hb, h0, -, ha⟩, hr⟩ := sep_lift.mp hr
-  have hal : (A + p.off.toNat) % Future.align (Except ErrName (BitVec 32)) = 0 := by
-    rw [h0]; exact ha
-  rw [upd_upd] at ho₁
-  have hi : FutureS.Inv (checkedSlot x) (fun _ _ => emp) (fun v => v = checkedSpec x)
-      (upd (fun _ => .none) 0 (.main r [])) m := Inv.init ho₁ (by rw [ht₁]; exact ht)
-  refine WP.bind ?_
-  rw [StateT.run'_eq]
-  refine WP.map ?_
-  simp only [StateT.run_bind, StateT.run_get, pure_bind]
-  refine wp_async_await_value hi (sep_comm hr) (Unshared.bext _ _ _)
-    (fun slot => by simp [checkedSlot]) (checked_run x) hal (by decide) (by decide)
-    (by decide) (by decide) (fun w => errorUnionEnc_size_encode
-      (d := ⟨#["Zero"], by decide, by decide⟩) w) (checkedSpec_lawful x).2 undef_zero
-    (by decide) fun _ _ _ _ hi' hc hpart => WP.pure' ?_
-  exact wp_free_last hi' hc hpart hb h0 (FutureProto.consumed_size
-    (checkedSpec_lawful x).1) (by decide) fun _ hj => ⟨rfl, hj⟩
+  fsym [FTriple.allocStackDrop, WP.liftMem_fownedT (x := Zig.free _),
+    FTTriple.liftR_ok (checked_run x), Inv.init (α := Except ErrName (BitVec 32)),
+    wp_async_from (α := Except ErrName (BitVec 32)) (C := emp) (hr := sep_emp.mpr _),
+    wp_await_pending (α := Except ErrName (BitVec 32)) (hsize := zero_size)
+      (hdecode := fun v (hv : v = checkedSpec x) => by subst hv; exact (checkedSpec_lawful x).2),
+    wp_await_settled (α := Except ErrName (BitVec 32)) (hsize := (checkedSpec_lawful x).1)
+      (hdecode := (checkedSpec_lawful x).2) (hund := undef_zero),
+    Inv.mainStep (α := Except ErrName (BitVec 32)),
+    Inv.joinedAll_main (α := Except ErrName (BitVec 32)),
+    main_owned (α := Except ErrName (BitVec 32)), main_threads (α := Except ErrName (BitVec 32)),
+    Unshared.bext, Unshared.bauth, Unshared.up, List.mem_cons_self,
+    storeFutureI_at (α := Except ErrName (BitVec 32)), upd_upd, ownOf_main, filter_head,
+    List.filter_nil, checkedSlot]
 
 /-- A Zig error such as `error.Zero` is a valid result of the task. -/
 theorem awaitError_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
@@ -179,7 +376,8 @@ section Cancellation
 
 open Futures.Proofs (cancelSlot canceledEnc cancelSpec_lawful undef_canceled cancellable_dispatch)
 
-local instance : Enc (Except ErrName (BitVec 32)) := canceledEnc
+/- The dictionary itself, as in `Checked`. -/
+attribute [local instance] canceledEnc
 
 abbrev cancelResult (x : BitVec 32) (v : Except ErrName (BitVec 32)) :=
   v = .ok (x + 1) ∨ v = .error "Canceled"
@@ -228,6 +426,35 @@ theorem cancellable_task (x : BitVec 32) (tgt : Tgt) (g : Gh Tgt) (hg : (cancelP
     · cases hsl
   | _ => cases hsl
 
+/-- `cancellable_body` in `main`'s eager run of the task. -/
+theorem cancellable_main (x : BitVec 32) (io : Io) (G : ThreadId → Gh Tgt) (m : Mem) (n : Nat)
+    (r : Res) (tk : List (ThreadId × Tgt × Nat))
+    (hi : FutureS.Inv (cancelSlot x) (fun _ _ => emp) (cancelResult x) (upd G 0 (.main r tk)) m) :
+    (cancelProto x).WP 0 (Futures.cancellable io x) (fun v G' m' _ =>
+      cancelResult x v ∧ FutureS.Inv (cancelSlot x) (fun _ _ => emp) (cancelResult x)
+        (upd G' 0 (.main r tk)) m' ∧ m'.current = 0) (upd G 0 (.main r tk)) m n :=
+  cancellable_body x io 0 _ _ m n (by rw [upd_upd]; exact hi)
+
+theorem canceled_size (w : Except ErrName (BitVec 32)) :
+    (Enc.encode w).size = Enc.size (Except ErrName (BitVec 32)) :=
+  errorUnionEnc_size_encode (d := ⟨#["Canceled"], by decide, by decide⟩) w
+
+theorem consumed_size_canceled (v : Except ErrName (BitVec 32)) :
+    (Enc.encode ({ task := none, result := some v } : Future (Except ErrName (BitVec 32)))).size =
+      16 :=
+  FutureProto.consumed_size (canceled_size v)
+
+theorem pending_size_canceled (slot : Ptr) :
+    (Enc.encode ({ task := some slot, result := none } : Future (Except ErrName (BitVec 32)))).size =
+      16 :=
+  pending_size slot
+
+theorem fut_align_canceled : Future.align (Except ErrName (BitVec 32)) = 8 := rfl
+theorem fut_size_canceled : Future.size (Except ErrName (BitVec 32)) = 16 := rfl
+
+attribute [local fsym_arith] consumed_size_canceled pending_size_canceled fut_align_canceled
+  fut_size_canceled
+
 set_option maxHeartbeats 1000000 in
 theorem cancelValue_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
     (cancelProto x).WP 0 (Futures.cancelValue io x)
@@ -235,28 +462,20 @@ theorem cancelValue_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   unfold Futures.cancelValue
   obtain ⟨ho, hp, ht, -⟩ := FOwned.start0_facts (σ := σ) (m := Futures.mem0 σ) rfl
-  refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _)
-    ho rfl (by simp [Futures.mem0, Mem.ofGlobals]) hp fun p m r _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
-  obtain ⟨A, b, hr⟩ := hq₁
-  obtain ⟨⟨hb, h0, -, ha⟩, hr⟩ := sep_lift.mp hr
-  have hal : (A + p.off.toNat) % Future.align (Except ErrName (BitVec 32)) = 0 := by
-    rw [h0]; exact ha
-  rw [upd_upd] at ho₁
-  have hi : FutureS.Inv (cancelSlot x) (fun _ _ => emp) (cancelResult x)
-      (upd (fun _ => .none) 0 (.main r [])) m := Inv.init ho₁ (by rw [ht₁]; exact ht)
-  refine WP.bind ?_
-  rw [StateT.run'_eq]
-  refine WP.map ?_
-  simp only [StateT.run_bind, StateT.run_get, pure_bind]
-  refine wp_async_value (io := io) hi (sep_comm hr) (Unshared.bext _ _ _)
-    (fun slot => by simp [cancelSlot]) (.inr rfl)
-    (fun G₁ m₁ k hi₁ _ => cancellable_body x io 0 _ _ _ k (by rw [upd_upd]; exact hi₁))
-    hal (by decide) (by decide) (by decide) (by decide)
-    (fun w => errorUnionEnc_size_encode (d := ⟨#["Canceled"], by decide, by decide⟩) w)
-    (fun w hw => (cancelSpec_lawful x w hw).2) undef_canceled (by decide)
-    fun v _ _ _ _ hv hi' hc hpart => WP.pure' ?_
-  exact wp_free_last hi' hc hpart hb h0 (FutureProto.consumed_size
-    (cancelSpec_lawful x v hv).1) (by decide) fun _ hj => ⟨hv, hj⟩
+  fsym [FTriple.allocStackDrop, WP.liftMem_fownedT (x := Zig.free _),
+    Inv.init (α := Except ErrName (BitVec 32)),
+    wp_async_from (α := Except ErrName (BitVec 32)) (C := emp) (hr := sep_emp.mpr _),
+    cancellable_main,
+    wp_cancel_pending (α := Except ErrName (BitVec 32)) (hsize := canceled_size)
+      (hdecode := fun v hv => (cancelSpec_lawful x v hv).2),
+    wp_cancel_settled (α := Except ErrName (BitVec 32)) (hsize := (cancelSpec_lawful x _ _).1)
+      (hdecode := (cancelSpec_lawful x _ _).2) (hund := undef_canceled),
+    Inv.mainStep (α := Except ErrName (BitVec 32)),
+    Inv.joinedAll_main (α := Except ErrName (BitVec 32)),
+    main_owned (α := Except ErrName (BitVec 32)), main_threads (α := Except ErrName (BitVec 32)),
+    Unshared.bext, Unshared.bauth, Unshared.up, List.mem_cons_self,
+    storeFutureI_at (α := Except ErrName (BitVec 32)), upd_upd, ownOf_main, filter_head,
+    List.filter_nil, cancelSlot]
 
 theorem cancelValue_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
     (io : Io) (x : BitVec 32) {fuel : Nat} {o : Nat → Nat} {e : Error} :
