@@ -106,7 +106,9 @@ per field of `Shape`, over the payload as `BitVec`s) and the loops `advance` and
 (the item's area and definedness spelled as a `match` on `Shape`'s constructors) are
 `FTotalTriple`s walked by `fsym`, and the rest evaluate a function on each value. So
 `Proofs/Variants/ProofsCases.lean` states them again with the same text over the 0.14.1 case
-module, and `fsym` walks that case's own functions.
+module (its block is the public case instance block, `VERBATIM_INSTANCES`), and `fsym` walks that
+case's own functions. The `@[fsym_inv]` invariants of the loops name a translation's own loop
+bodies, so each case states them in its namespace outside the block (ledger #pure-loop-invgen).
 
 Floatops is enrolled with twelve cases: 0.14.1, 0.15.2, 0.16.0 and 0.17.1 on macOS, x86_64-linux
 (complete baseline-CPU exports in `tests/golden/<version>/floatops/air-linux`) and aarch64-linux.
