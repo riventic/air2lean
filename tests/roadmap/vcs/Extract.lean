@@ -68,27 +68,14 @@ theorem wrong_contract_false :
 /-! ## Compositional calls use proved contracts
 
 `fsym [tardiness_total]` executes the call of `tardiness` by its contract: its result is the
-fact `x✝²` below (about `i5`), not its body. Without bounds, the obligations of `weightedTardiness` are the
-overflow of its `add` (the last goal) and of its `mul` (the second), each split off as the
-premise of its step rule (`hc✝`, `hc`), and its result at the return (the first), where the
-product is the fact `x✝` of `mul_step`. -/
+fact `x✝¹` below (about `i5`), not its body. Without bounds, the obligations of `weightedTardiness` are the
+overflow of its `add` (the last goal) and of its `mul` (the first), each split off as the
+premise of its step rule (`hc✝`, `hc`). Its result at the return, where the product is the fact
+of `mul_step`, the solver proves: the product of the two words is the product of their values
+(`varProducts`, `atomCongr`). -/
 
 /--
 error: unsolved goals
-j : Basic.Job
-start : BitVec 32
-hc✝ : start.toNat + j.duration.toNat < 2 ^ 32
-i3 : BitVec 32
-x✝³ : i3.toNat = start.toNat + j.duration.toNat
-i5 : BitVec 32
-x✝² : i5.toNat = i3.toNat - j.due.toNat
-i7 : BitVec 32
-x✝¹ : i7.toNat = j.weight.toNat
-hc : i5.toNat * i7.toNat < 2 ^ 32
-i8 : BitVec 32
-x✝ : i8.toNat = i5.toNat * i7.toNat
-⊢ i8.toNat = (start.toNat + j.duration.toNat - j.due.toNat) * j.weight.toNat
-
 case h
 j : Basic.Job
 start : BitVec 32
@@ -127,20 +114,12 @@ theorem weightedTardiness_contract (j : Basic.Job) (start : BitVec 32)
 /-! ## Error returns
 
 A returned Zig error is an obligation of the postcondition at its return, apart from the safety
-obligations: the walk of `parseDigit` leaves one goal per return, the two error returns (each
-under its branch condition `hc`) and the digit. -/
+obligations: the walk of `parseDigit` reaches one goal per return. The two error returns (each
+under its branch condition `hc`) the solver proves, as the condition decides the postcondition's
+`if` (`ite_eq_left`, `ite_eq_right`); the digit's return is left. -/
 
 /--
 error: unsolved goals
-c : BitVec 8
-hc : lt false c 48#8 = true
-⊢ Except.error "NotDigit" = if c.toNat < 48 ∨ 57 < c.toNat then Except.error "NotDigit" else Except.ok (c - 48)
-
-c : BitVec 8
-hc✝ : ¬lt false c 48#8 = true
-hc : gt false c 57#8 = true
-⊢ Except.error "NotDigit" = if c.toNat < 48 ∨ 57 < c.toNat then Except.error "NotDigit" else Except.ok (c - 48)
-
 c : BitVec 8
 hc✝ : ¬lt false c 48#8 = true
 hc : ¬gt false c 57#8 = true
