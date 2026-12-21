@@ -11,15 +11,16 @@ closed when they are missing. A theorem must be checked against
 the translation of every Zig version/target that its example supports (`translations`):
 `tests/golden/<v>/<ex>/Gen-<os>.lean`, else `tests/golden/<v>/<ex>/Gen.lean`, else the
 committed `Proofs/<Ex>/Gen.lean` (the rule of scripts/check.sh); a theorem whose entry names
-`gen` only against that retained translation (`retained`). In a case family
-(`examples/<ex>/all-cases`), a theorem whose module `M` has per-case theorems in `M`Cases is
-checked against every translation but the committed public one by its case theorem, which is
-derived from the names alone and never listed (`derived_case`, `case_result`: the same
-statement over that golden case's own committed module, whose build is the result; a module's
-listed theorems are per-case all or none, and a missing case theorem is an error). A run
-result is current only
-while the translation file and every `Proofs` source the module imports have the hashes the
-run recorded.
+`gen` against that retained translation (`retained`) and, when it is a public Open interface
+module, against each Open case its module instantiates (`open_translations`). The theorem's
+module checks its own public translation. Every other translation is checked by the theorem's
+case theorem in `M`Cases (`M` its module), which is derived from the names alone and never
+listed (`derived_case`, `case_result`: the same statement over that case's own committed module,
+in a block that names no other case's translation; its build is the result). A missing case
+theorem is an error: no module is ever built against another translation than its own.
+`open_case_errors` checks every Open case of every module of scripts/gen-integrity.py
+`OPEN_INSTANCES`, listed theorems or not. A run result is current only while the translation
+file and every `Proofs` source the module imports have the hashes the run recorded.
 
 `check` (default) fails when a listed theorem is missing from its module, has no current
 successful run for a required translation, has an all-schedules scope without a statement
@@ -27,17 +28,14 @@ over every fuel and oracle, names a `completes` witness that does not show a com
 the same program, when a document or Lean doc comment says "every schedule" of a
 theorem whose scope is narrower, when a theorem of a proved-examples table is not listed,
 or when docs/theorem-inventory.md is stale. `check --list` checks the list alone, with no
-generated file. `write` regenerates the document from its template.
-`swap-build` builds modules against other translation files in a check tree, never
-replacing the committed ones. `record` adds a build-guard report of such a build to the inventory, after
-scripts/gen-integrity.py attests that each translation file it records is a fresh translation
-of its committed AIR. See
+generated file. `write` regenerates the document from its template. `record` adds a
+build-guard report of a planned `lake build` to the inventory, after scripts/gen-integrity.py
+attests that each translation file it records is a fresh translation of its committed AIR. See
 docs/theorem-inventory.md.
 """
 from __future__ import annotations
 
 import argparse
-import copy
 import functools
 import hashlib
 import importlib.util
@@ -71,11 +69,20 @@ LISTINGS = (('docs/proofs.md', '## Proved examples', None),
 TICK_RE = re.compile(r'`([^`]+)`')
 DECL_RE = re.compile(r'^(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable)\s+)*'
                      r'theorem\s+([^\s(:{\[]+)')
-SWAP_PREFIX = 'theorem-inventory swap: '
 PROFILE_PREFIX = '-- air2lean-profile: '
-DEPS_SPEC = importlib.util.spec_from_file_location('inventory_lean_deps', Path(__file__).resolve().with_name('lean-deps.py'))
-DEPS = importlib.util.module_from_spec(DEPS_SPEC)
-DEPS_SPEC.loader.exec_module(DEPS)
+
+
+def sibling(script: str):
+    spec = importlib.util.spec_from_file_location('inventory_' + script[:-3].replace('-', '_'),
+                                                  Path(__file__).resolve().with_name(script))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+DEPS = sibling('lean-deps.py')
+# The case API (`case_api`, `open_module`) and the Open case matrix (`OPEN_INSTANCES`).
+GI = functools.cache(lambda: sibling('gen-integrity.py'))
 
 
 class Error(Exception):
@@ -96,13 +103,13 @@ def module_path(module: str) -> Path:
     return Path(*module.split('.')).with_suffix('.lean')
 
 
-def source_path(module: str, swaps: dict[str, str]) -> Path:
-    """The source a build reads for `module`: its swapped translation, else its own file."""
-    return Path(swaps.get(canonical_example(module), module_path(module)))
-
-
 def gen_module(example: str) -> str:
-    return f'Proofs.{example.capitalize()}.Gen'
+    return f'Proofs.{family_name(example)}.Gen'
+
+
+def family_name(example: str) -> str:
+    """The namespace and `Proofs/` directory of an example (scripts/gen-integrity.py `case_api`)."""
+    return example[0].upper() + example[1:]
 
 
 def canonical_example(module: str) -> str | None:
@@ -110,36 +117,20 @@ def canonical_example(module: str) -> str | None:
     return module.split('.')[1].lower() if canonical_gen(module) else None
 
 
-def swap_identity(example: str, source: str) -> tuple[str, str]:
-    """Canonical example key and repository-relative source spelling for a swap."""
-    if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', example):
-        raise Error(f'bad swap example {example!r}: expected one ASCII identifier')
-    path = Path(source)
-    if (not source or '\0' in source or any(char.isspace() for char in source)
-            or path.is_absolute() or '..' in path.parts):
-        raise Error(f'bad swap {example}={source!r}: use an example and a repository-relative path '
-                    'without whitespace, NUL or ..')
-    return example.lower(), str(path)
-
-
 class CommandParser(argparse.ArgumentParser):
     def error(self, message):
         raise Error(message)
 
 
-def argument_parser(root: Path = ROOT, *, add_help: bool = True):
-    """One definition of the executable inventory CLI and recorded swap-build grammar."""
-    p = CommandParser(description=__doc__.split('\n\n')[0], add_help=add_help)
+def argument_parser(root: Path = ROOT):
+    """The executable inventory CLI."""
+    p = CommandParser(description=__doc__.split('\n\n')[0])
     p.add_argument('--root', type=Path, default=root)
     sub = p.add_subparsers(dest='cmd')
-    ck = sub.add_parser('check', add_help=add_help)
+    ck = sub.add_parser('check')
     ck.add_argument('--list', action='store_true', help='check the committed list alone (no generated file)')
-    sub.add_parser('write', add_help=add_help)
-    sb = sub.add_parser('swap-build', add_help=add_help)
-    sb.add_argument('--lake', type=Path, help='physical selected toolchain Lake (required for recording)')
-    sb.add_argument('--swap', action='append', default=[], metavar='EXAMPLE=GEN')
-    sb.add_argument('modules', nargs='+')
-    rc = sub.add_parser('record', add_help=add_help)
+    sub.add_parser('write')
+    rc = sub.add_parser('record')
     rc.add_argument('--run', required=True)
     rc.add_argument('--zig', required=True)
     rc.add_argument('--target', choices=TARGETS, default='linux')
@@ -149,41 +140,21 @@ def argument_parser(root: Path = ROOT, *, add_help: bool = True):
 
 
 class BuildCommand:
-    def __init__(self, kind, lake, modules, swaps, lake_args=(), python=()):
-        self.kind, self.lake = kind, lake
-        self.modules, self.swaps = modules, swaps
-        self.lake_args, self.python = lake_args, python
+    """A recorded `lake build` of explicit modules (`parse_build_command`)."""
+    def __init__(self, lake, modules, lake_args=()):
+        self.lake, self.modules, self.lake_args = lake, modules, lake_args
 
-    def invocation(self, lake: Path, python: str | None = None) -> list[str]:
+    def invocation(self, lake: Path) -> list[str]:
         """Reconstruct supported semantics with an explicitly selected local producer."""
-        if self.kind == 'lake':
-            return [str(lake), *self.lake_args]
-        command = [*([python] if python is not None else self.python),
-                   'scripts/theorem-inventory.py', 'swap-build', '--lake', str(lake)]
-        for example, source in self.swaps.items():
-            command += ['--swap', f'{example}={source}']
-        return [*command, '--', *self.modules]
+        return [str(lake), *self.lake_args]
 
-    def renewal(self, lake: Path, python: str) -> list[str]:
+    def renewal(self, lake: Path) -> list[str]:
         """Fresh renewal permits rebuilding; historical recording keeps captured policy."""
-        command = self.invocation(lake, python)
-        return [arg for arg in command if arg != '--no-build'] if self.kind == 'lake' else command
-
-    def existing(self, root: Path) -> BuildCommand:
-        """The recorded targets that still exist, for a renewal: a module deleted since the
-        recording has no theorem left to check, and Lake refuses its missing source. Library
-        and executable targets carry no dot and always stay."""
-        kept = copy.copy(self)
-        kept.modules = [m for m in self.modules
-                        if '.' not in m or (root / source_path(m, self.swaps)).is_file()]
-        if not kept.modules:
-            raise Error('every recorded build target is deleted: drop the run instead')
-        kept.lake_args = [a for a in self.lake_args if a not in self.modules or a in kept.modules]
-        return kept
+        return [arg for arg in self.invocation(lake) if arg != '--no-build']
 
 
 def parse_build_command(root: Path, command: list[str], *, lake: str | None = None) -> BuildCommand:
-    """Supported build targets and last normalized swaps, under the trusted local runtime.
+    """Supported build targets, under the trusted local runtime.
 
     Command spelling identifies the supported producer position, not the authenticity of
     a historical executable. Lake's root-preserving subset follows the pinned Lake CLI;
@@ -191,64 +162,42 @@ def parse_build_command(root: Path, command: list[str], *, lake: str | None = No
     """
     if not isinstance(command, list) or not command or any(not isinstance(arg, str) for arg in command):
         raise Error('malformed recorded build command')
-    swaps = {}
-    lake_args, python = [], []
-    if command[0] == 'lake' or (lake is not None and command[0] == lake):
-        kind, lake, lake_args = 'lake', command[0], command[1:]
-        # These alter hashing, reporting, failure thresholds or cache/build policy, never
-        # the selected workspace/configuration. Lake processes options among targets too.
-        flags = {'--rehash', '-H', '--quiet', '-q', '--verbose', '-v', '--text', '--json', '-J',
-                 '--ansi', '--no-ansi', '--wfail', '--iofail', '--no-build', '--no-cache',
-                 '--try-cache', '--offline'}
-        levels = {'trace', 'info', 'information', 'warn', 'warning', 'error'}
-        modules, build, index = [], False, 1
-        while index < len(command):
-            arg = command[index]
-            if arg in flags:
+    if not (command[0] == 'lake' or (lake is not None and command[0] == lake)):
+        raise Error('unsupported build producer: expected direct Lake')
+    lake, lake_args = command[0], command[1:]
+    # These alter hashing, reporting, failure thresholds or cache/build policy, never
+    # the selected workspace/configuration. Lake processes options among targets too.
+    flags = {'--rehash', '-H', '--quiet', '-q', '--verbose', '-v', '--text', '--json', '-J',
+             '--ansi', '--no-ansi', '--wfail', '--iofail', '--no-build', '--no-cache',
+             '--try-cache', '--offline'}
+    levels = {'trace', 'info', 'information', 'warn', 'warning', 'error'}
+    modules, build, index = [], False, 1
+    while index < len(command):
+        arg = command[index]
+        if arg in flags:
+            index += 1
+            continue
+        option, equals, value = arg.partition('=')
+        if option in ('--log-level', '--fail-level'):
+            if not equals:
                 index += 1
-                continue
-            option, equals, value = arg.partition('=')
-            if option in ('--log-level', '--fail-level'):
-                if not equals:
-                    index += 1
-                    value = command[index] if index < len(command) else ''
-                if value.lower() not in levels:
-                    raise Error(f'bad Lake log level {value!r}')
-            elif arg.startswith('-'):
-                raise Error(f'unsupported Lake option {arg!r}: expected a root-preserving build')
-            elif not build:
-                if arg != 'build':
-                    raise Error('unsupported Lake command: expected build with explicit modules')
-                build = True
-            else:
-                modules.append(arg)
-            index += 1
-        if not build:
-            raise Error('unsupported Lake command: expected build with explicit modules')
-    elif re.fullmatch(r'(?:python(?:3(?:\.[0-9]+)?)?|Python)', Path(command[0]).name):
-        kind = 'swap'
-        index = 1
-        while index < len(command) and command[index] in ('-B', '-u'):
-            index += 1
-        if index == len(command) or (root / command[index]).resolve() != (root / 'scripts/theorem-inventory.py').resolve():
-            raise Error('unsupported build producer: expected the root inventory script at Python script position')
-        args = argument_parser(root, add_help=False).parse_args(command[index + 1:])
-        if args.cmd != 'swap-build' or (root / args.root).resolve() != root.resolve():
-            raise Error('unsupported inventory command: expected swap-build in the same root')
-        modules = args.modules
-        lake = str(args.lake) if args.lake is not None else None
-        python = command[:index]
-        for spec in args.swap:
-            example, sep, source = spec.partition('=')
-            if not sep:
-                raise Error(f'bad --swap {spec!r}: expected EXAMPLE=SOURCE')
-            example, source = swap_identity(example, source)
-            swaps[example] = source
-    else:
-        raise Error('unsupported build producer: expected direct Lake or Python inventory swap-build')
+                value = command[index] if index < len(command) else ''
+            if value.lower() not in levels:
+                raise Error(f'bad Lake log level {value!r}')
+        elif arg.startswith('-'):
+            raise Error(f'unsupported Lake option {arg!r}: expected a root-preserving build')
+        elif not build:
+            if arg != 'build':
+                raise Error('unsupported Lake command: expected build with explicit modules')
+            build = True
+        else:
+            modules.append(arg)
+        index += 1
+    if not build:
+        raise Error('unsupported Lake command: expected build with explicit modules')
     if not modules or any(not isinstance(m, str) or not DEPS.MODULE_NAME.fullmatch(m) for m in modules):
         raise Error('build requires explicit Lean module or library names')
-    return BuildCommand(kind, lake, modules, swaps, lake_args, python)
+    return BuildCommand(lake, modules, lake_args)
 
 
 def selected_lake(root: Path) -> Path:
@@ -304,9 +253,8 @@ def captured_producer(root: Path, report: dict, build: BuildCommand, lake: Path)
     tools = report.get('tools')
     if not isinstance(tools, list):
         raise Error('guard producer capture is missing')
-    candidates = tools[:1] if build.kind == 'lake' else tools[3:]
-    if expected not in candidates:
-        raise Error('guard producer capture differs from selected Lake (swap-build needs --tool LAKE)')
+    if expected not in tools[:1]:
+        raise Error('guard producer capture differs from selected Lake')
     pin = root / 'lean-toolchain'
     pin_row = {'path': str(pin.resolve()), 'sha256': sha256(pin), 'bytes': pin.stat().st_size}
     if pin_row not in report.get('pins', []):
@@ -428,9 +376,8 @@ def scope_label(row: dict) -> str:
     return row['scope']
 
 
-def closure(root: Path, modules: list[str], swaps: dict[str, str] | None = None) -> list[str]:
-    """`Proofs` imports of the actual selected sources, preserving module identities."""
-    swaps = {} if swaps is None else swaps
+def closure(root: Path, modules: list[str]) -> list[str]:
+    """`Proofs` imports of the modules' sources, with the modules themselves."""
     seen: set[str] = set()
     todo = list(modules)
     while todo:
@@ -438,7 +385,7 @@ def closure(root: Path, modules: list[str], swaps: dict[str, str] | None = None)
         if mod in seen:
             continue
         seen.add(mod)
-        path = root / source_path(mod, swaps)
+        path = root / module_path(mod)
         if not path.is_file():
             raise Error(f'{mod}: no source file {module_path(mod)}')
         try:
@@ -453,14 +400,13 @@ def library_modules(root: Path) -> list[str]:
                   for p in (root / 'Proofs').rglob('*.lean'))
 
 
-def discover_modules(root: Path, modules: list[str], swaps: dict[str, str], cache=None) -> list[str]:
-    """Share source discovery only within an invocation, including its swap overlay."""
+def discover_modules(root: Path, modules: list[str], cache=None) -> list[str]:
+    """Share source discovery only within an invocation."""
     whole_library = 'Proofs' in modules
-    key = ((root.resolve(), 'library') if whole_library else
-           (root.resolve(), tuple(sorted(set(modules))), tuple(sorted(swaps.items()))))
+    key = (root.resolve(), 'library') if whole_library else (root.resolve(), tuple(sorted(set(modules))))
     cache = {} if cache is None else cache
     if key not in cache:
-        cache[key] = library_modules(root) if whole_library else closure(root, modules, swaps)
+        cache[key] = library_modules(root) if whole_library else closure(root, modules)
     return cache[key]
 
 
@@ -471,24 +417,28 @@ def versions(root: Path) -> list[str]:
     return [v['version'] for v in data['zig']['versions']]
 
 
+@functools.lru_cache(maxsize=None)
+def golden_cases(root: Path) -> dict[str, list]:
+    """scripts/gen-integrity.py `golden_cases` by example, enumerated once per invocation (`check`
+    and `plan` clear it: a test or a caller may change the tree between invocations)."""
+    found: dict[str, list] = {}
+    for case in GI().golden_cases(root=root):
+        found.setdefault(case.family, []).append(case)
+    return found
+
+
 def translations(root: Path, example: str) -> list[dict]:
-    """The (version, target, translation file) of every translation of `example`."""
-    listed = root / 'examples' / example / 'zig-versions'
-    supported = listed.read_text().split() if listed.is_file() else versions(root)
+    """The (version, target, translation file) of every golden case of `example`: the golden
+    enumeration of scripts/gen-integrity.py (`golden_cases`), with the file its translation must
+    equal (the committed `Proofs/<Ex>/Gen.lean` where it is the public translation)."""
+    order = versions(root)
     result = []
-    for version in versions(root):
-        if version not in supported:
-            continue
-        base = Path('tests/golden') / version / example
-        default = base / 'Gen.lean'
-        if not (root / default).is_file():
-            default = Path('Proofs') / example.capitalize() / 'Gen.lean'
-        result.append({'zig': version, 'target': 'linux', 'gen': str(default)})
-        for target in TARGETS[1:]:
-            os_gen = base / f'Gen-{target}.lean'
-            if (root / os_gen).is_file():
-                result.append({'zig': version, 'target': target, 'gen': str(os_gen)})
-    return result
+    for case in golden_cases(root).get(example, []):
+        if case.host not in TARGETS:
+            raise Error(f'{example} {case.version}: golden host {case.host} is not one of {", ".join(TARGETS)}')
+        result.append({'zig': case.version, 'target': case.host, 'gen': case.path})
+    return sorted(result, key=lambda tr: (order.index(tr['zig']) if tr['zig'] in order else len(order),
+                                          tr['zig'], TARGETS.index(tr['target'])))
 
 
 @functools.lru_cache(maxsize=None)
@@ -517,9 +467,30 @@ def retained(root: Path, gen: str) -> dict:
     return {'zig': profile['zig_version'], 'target': target, 'gen': gen}
 
 
+def open_translations(root: Path, thm: dict) -> list[dict]:
+    """The Open interface cases a theorem over its family's public Open module must hold for: the
+    Linux translation of each compiler of compatibility.json (scripts/gen-integrity.py
+    `open_profiles`), but the versions that `OPEN_INSTANCES` names without its module's API. Each
+    carries the namespace word of its case theorems (`contracts`)."""
+    gi = GI()
+    family = thm['example']
+    if thm.get('gen') != gi.open_module(family):
+        return []
+    contracts, modules = gi.OPEN_INSTANCES.get(family, (None, {}))
+    module = thm['module'].rsplit('.', 1)[-1]
+    if module not in modules:
+        raise Error(f'{thm["module"]} is over {thm["gen"]}, but scripts/gen-integrity.py OPEN_INSTANCES '
+                    f'has no Open case instances of {module}')
+    return [{'zig': version, 'target': 'linux', 'gen': gi.case_api(family, version, 'linux', 'Open')[0],
+             'contracts': contracts} for version in versions(root) if version not in modules[module][1]]
+
+
 def theorem_translations(root: Path, thm: dict) -> list[dict]:
-    """The translations a theorem must hold for: its retained one, else its example's."""
-    return [retained(root, thm['gen'])] if thm.get('gen') else translations(root, thm['example'])
+    """The translations a theorem must hold for: its retained one and its Open cases, else its
+    example's."""
+    if thm.get('gen'):
+        return [retained(root, thm['gen']), *open_translations(root, thm)]
+    return translations(root, thm['example'])
 
 
 def gen_key(thm: dict) -> str:
@@ -533,31 +504,22 @@ def canonical_gen(mod: str) -> bool:
     return len(parts) == 3 and parts[0] == 'Proofs' and parts[-1] == 'Gen'
 
 
-def module_evidence_matches(root: Path, run: dict, module: str, swaps: dict[str, str]) -> bool:
-    """A built module has its own current evidence, including the declared canonical swap."""
+def module_evidence_matches(root: Path, run: dict, module: str) -> bool:
+    """A built module has its own current evidence."""
     path = module_path(module)
     source = root / path
     if not source.is_file():
         return False
+    info = source.stat()
     example = canonical_example(module)
-    info = None
     if example is not None:
-        expected = swaps.get(example, str(path))
         recorded = run.get('gens', {}).get(example, {})
-    else:
-        info = source.stat()
-        if not module.endswith('.Gen') and not _is_translation(source, info.st_mtime_ns, info.st_size):
-            return run.get('sources', {}).get(module) == _sha256(source, info.st_mtime_ns, info.st_size)
-        expected = str(path)
+    elif module.endswith('.Gen') or _is_translation(source, info.st_mtime_ns, info.st_size):
         recorded = run.get('gens', {}).get(module, {})
-    expected_source = root / expected
-    if recorded.get('path') != expected:
-        return False
-    if expected_source == source:
-        if info is None:
-            info = source.stat()
-        return recorded.get('sha256') == _sha256(source, info.st_mtime_ns, info.st_size)
-    return expected_source.is_file() and recorded.get('sha256') == sha256(expected_source)
+    else:
+        return run.get('sources', {}).get(module) == _sha256(source, info.st_mtime_ns, info.st_size)
+    return (recorded.get('path') == str(path)
+            and recorded.get('sha256') == _sha256(source, info.st_mtime_ns, info.st_size))
 
 
 # ----------------------------------------------------------------------------- check
@@ -584,7 +546,7 @@ def prepare_run(root: Path, run: dict, discovered=None):
         build = parse_build_command(root, run.get('command'), lake=producer_path(run))
         if not producer_matches(root, run, build):
             return None
-        built = discover_modules(root, build.modules, build.swaps, discovered)
+        built = discover_modules(root, build.modules, discovered)
         if sorted(m for m in built if not m.endswith('.Gen')) != run.get('modules'):
             return None
         return build, built
@@ -609,55 +571,114 @@ def current_result(root: Path, inv: dict, thm: dict, tr: dict, decl_closure: lis
             prepared[run_id] = prepare_run(root, run, discovered)
         if prepared[run_id] is None:
             continue
-        build, _ = prepared[run_id]
-        try:
-            modules = (discover_modules(root, [thm['module']], build.swaps, discovered)
-                       if build.swaps else decl_closure)
-        except Error:
-            continue
-        if all(module_evidence_matches(root, run, mod, build.swaps) for mod in modules):
+        if all(module_evidence_matches(root, run, mod) for mod in decl_closure):
             return run_id
     return None
 
 
 CASE_NAMESPACE = 'CaseContracts'
+# A case of scripts/gen-integrity.py `case_api`: `V<version>.H_<hex of the host>`.
+CASE = r'V\d+_\d+_\d+\.H_[0-9a-f]+'
 
 
-@functools.lru_cache(maxsize=None)
-def _declared(path: Path, mtime_ns: int, size: int) -> frozenset[str]:
-    return frozenset(declarations(path.read_text()))
+def translation_label(tr: dict) -> str:
+    return f'{tr["zig"]}/{tr["target"]}' + (' Open case' if 'contracts' in tr else '')
 
 
-def derived_case(root: Path, inv: dict, thm: dict, tr: dict) -> dict | None:
+def derived_case(thm: dict, tr: dict) -> dict | None:
     """The case theorem that checks translation `tr` of `thm`, by the names of the case family
-    (`examples/<ex>/all-cases`; scripts/gen-integrity.py `case_api`) alone: for `<Family>.<rest>`
-    in module `M`, the theorem `<Family>.CaseContracts.V<version>.H_<hex of the target>.<rest>`
-    of `M`Cases, over the golden case's own committed module
-    `Proofs/<Family>/Gen/V<version>/H_<hex>/Gen.lean`. None when `tr` is the committed public
-    translation (the theorem's own module checks it) or `M`Cases has the case theorem of no
-    listed theorem of `M` for this case (`M` is then built against `tr` itself, a swap build).
-    A module's listed theorems are per-case all or none: the case theorem this names may be
-    missing, which `case_result` reports."""
-    if (thm.get('gen') or tr['gen'].startswith('Proofs/')
-            or not (root / 'examples' / thm['example'] / 'all-cases').is_file()):
+    (scripts/gen-integrity.py `case_api`) alone: for `<Family>.<rest>` in module `M`, the theorem
+    `<Family>.<contracts>.V<version>.H_<hex of the target>.<rest>` of `M`Cases, over that case's
+    own committed module: `Proofs/<Family>/Gen/V<version>/H_<hex>/Gen.lean` (`CaseContracts`) for
+    a golden case, or the Open case that `tr` names (`open_translations`). None when `tr` is the
+    theorem's own public translation, which its module checks. The case theorem may be missing,
+    which `case_result` reports."""
+    example, family = thm['example'], family_name(thm['example'])
+    if 'contracts' in tr:
+        contracts, stream = tr['contracts'], 'Open'
+    elif thm.get('gen') or tr['gen'] == f'Proofs/{family}/Gen.lean':
         return None
-    module = thm['module'] + 'Cases'
-    source = root / module_path(module)
-    if not source.is_file():
-        return None
-    family = thm['example'].capitalize()
-    case = f'V{tr["zig"].replace(".", "_")}.H_{tr["target"].encode("ascii").hex()}'
+    else:
+        contracts, stream = CASE_NAMESPACE, 'Gen'
+    gen = GI().case_api(example, tr['zig'], tr['target'], stream)[0]
+    namespace = GI().case_api(example, tr['zig'], tr['target'], contracts)[1]
+    return {'name': f'{namespace}.{thm["name"].removeprefix(family + ".")}',
+            'module': thm['module'] + 'Cases', 'example': example, 'scope': thm['scope'],
+            'gen': gen, 'contracts': contracts, 'stream': stream}
 
-    def name(other: dict) -> str:
-        return f'{family}.{CASE_NAMESPACE}.{case}.{other["name"].removeprefix(family + ".")}'
 
-    info = source.stat()
-    declared = _declared(source, info.st_mtime_ns, info.st_size)
-    if not any(name(t) in declared for t in inv.get('theorems', [])
-               if t.get('module') == thm['module'] and t.get('example') == thm['example'] and t.get('name')):
-        return None
-    return {'name': name(thm), 'module': module, 'example': thm['example'], 'scope': thm['scope'],
-            'gen': f'Proofs/{family}/Gen/{case.replace(".", "/")}/Gen.lean'}
+def case_blocks(text: str, family: str, contracts: str) -> tuple[dict[str, str], str]:
+    """The text of each case namespace `<Family>.<contracts>.<case>[.…]` of a case module, by case
+    (from its `namespace` line to its `end` line, else to the next case namespace), and the text
+    outside every case block."""
+    starts = list(re.finditer(rf'^namespace ({family}\.{contracts}\.({CASE})\b[\w.]*)\s*$', text, re.M))
+    found: dict[str, str] = {}
+    outside, pos = [], 0
+    for i, m in enumerate(starts):
+        limit = starts[i + 1].start() if i + 1 < len(starts) else len(text)
+        close = re.compile(rf'^end {re.escape(m.group(1))}\s*$', re.M).search(text, m.end(), limit)
+        end = close.end() if close else limit
+        found[m.group(2)] = found.get(m.group(2), '') + text[m.start():end]
+        outside.append(text[pos:m.start()])
+        pos = end
+    return found, ''.join(outside) + text[pos:]
+
+
+def foreign_references(block: str, family: str, stream: str, case: str | None) -> list[str]:
+    """The names in a case block of another case's translation (`<Family>.Gen.<case>`,
+    `<Family>.Open.<case>`; with `case` None, of any case) or, in an Open case, of the public
+    Open module."""
+    bad = {m.group(0) for m in re.finditer(rf'\b{family}\.(Gen|Open)\.({CASE})\b', block)
+           if (m.group(1), m.group(2)) != (stream, case)}
+    if stream == 'Open':
+        bad |= {m.group(0) for m in re.finditer(rf'\b{family}\.Open\b(?!\.V\d)', block)}
+    return sorted(bad)
+
+
+def case_module_problems(root: Path, module: str, example: str, contracts: str, version: str,
+                         host: str, stream: str, public: str, discovered: dict) -> list[str]:
+    """A case module checks only its own translation, the case (`version`, `host`) of `stream`
+    (scripts/gen-integrity.py `case_api`): it imports that translation and not the public one
+    `public` (the case theorem's text could name its declarations), and the case's block opens
+    the translation's namespace and names no other translation. The text outside the case
+    blocks (imports aside) is shared by every case, so it names no case's translation. Shared
+    within an invocation through `discovered`."""
+    key = ('case module', root, module, contracts, version, host, stream, public)
+    if key not in discovered:
+        discovered[key] = _case_module_problems(root, module, example, contracts, version, host,
+                                                stream, public, discovered)
+    return discovered[key]
+
+
+def _case_module_problems(root, module, example, contracts, version, host, stream, public, discovered):
+    path = root / module_path(module)
+    if not path.is_file():
+        return [f'no {module_path(module)}']
+    text = path.read_text()
+    family = family_name(example)
+    gen, namespace = GI().case_api(example, version, host, stream)
+    case = namespace.removeprefix(f'{family}.{stream}.')
+    blocks, outside = case_blocks(text, family, contracts)
+    block = blocks.get(case)
+    if block is None:
+        return [f'{module_path(module)} has no case block `namespace {family}.{contracts}.{case}`']
+    problems = [] if re.search(rf'^open\s(?:.*\s)?{re.escape(namespace)}(?![\w.])', block, re.M) else [
+        f'the case block of {module} does not open its own translation {namespace}']
+    problems += [f'the case block of {module} names {ref}, which is not its own translation'
+                 for ref in foreign_references(block, family, stream, case)]
+    shared = re.sub(r'^import\s.*$', '', outside, flags=re.M)
+    problems += [f'{module} names {ref} outside its case blocks'
+                 for ref in foreign_references(shared, family, stream, None)]
+    try:
+        mods = discover_modules(root, [module], discovered)
+    except Error as error:
+        return problems + [str(error)]
+    own = '.'.join(Path(gen).with_suffix('').parts)
+    if own not in mods:
+        problems.append(f'{module} does not import {own}')
+    if public in mods:
+        problems.append(f'{module} imports the public translation {public}')
+    return problems
 
 
 def case_result(root: Path, inv: dict, thm: dict, decl: dict, case: dict, tr: dict,
@@ -665,11 +686,14 @@ def case_result(root: Path, inv: dict, thm: dict, decl: dict, case: dict, tr: di
     """A translation that a case theorem checks (`derived_case`): the theorem must exist, over
     the committed module of exactly that Zig version and target, with this theorem's statement
     word for word (its module opens the case's namespace, so the same text names that
-    translation's declarations) in a module that imports that translation and not the public
-    one. Its current run is the result. (problem or None, run id or None)"""
+    translation's declarations) in a case module that checks only that translation
+    (`case_module_problems`). Its current run is the result. (problem or None, run id or None)"""
     name, module = case['name'], case['module']
+    path = root / module_path(module)
+    if not path.is_file():
+        return f'no case module {module_path(module)} (case theorem {name})', None
     if module not in decl_cache:
-        decl_cache[module] = declarations((root / module_path(module)).read_text())
+        decl_cache[module] = declarations(path.read_text())
     other_decl = decl_cache[module].get(name)
     if other_decl is None:
         return f'no case theorem {name} in {module_path(module)}', None
@@ -677,20 +701,38 @@ def case_result(root: Path, inv: dict, thm: dict, decl: dict, case: dict, tr: di
         return f'case theorem {name} does not have this theorem\'s statement', None
     try:
         own = retained(root, case['gen'])
-        mods = discover_modules(root, [module], {}, discovered)
     except (Error, OSError, KeyError, ValueError) as error:
         return f'case theorem {name}: {error}', None
     if (own['zig'], own['target']) != (tr['zig'], tr['target']):
         return f'case theorem {name}: {case["gen"]} is a translation for {own["zig"]}/{own["target"]}', None
-    if gen_key(case) not in mods:
-        return f'case theorem {name}: {module} does not import {gen_key(case)}', None
-    public = gen_module(thm['example'])
-    if public in mods:
-        # The same text could then name the public translation's declarations.
-        return f'case theorem {name}: {module} imports the public translation {public}', None
+    public = gen_key(thm) if thm.get('gen') else gen_module(thm['example'])
+    problems = case_module_problems(root, module, thm['example'], case['contracts'], tr['zig'],
+                                    tr['target'], case['stream'], public, discovered)
+    if problems:
+        return f'case theorem {name}: ' + '; '.join(problems), None
     if not runs:
         return None, None
-    return None, current_result(root, inv, case, own, mods, prepared, discovered)
+    return None, current_result(root, inv, case, own, discover_modules(root, [module], discovered),
+                                prepared, discovered)
+
+
+def open_case_errors(root: Path) -> list[str]:
+    """Every Open case of every module of scripts/gen-integrity.py `OPEN_INSTANCES`, with listed
+    theorems or not (`case_result` checks those): its case module `Proofs/<Family>/<M>Cases.lean`
+    checks only that case's translation (`case_module_problems`)."""
+    gi, errors, discovered = GI(), [], {}
+    for family, (contracts, modules) in sorted(gi.OPEN_INSTANCES.items()):
+        public = gi.open_module(family)
+        if not (root / public).is_file():
+            continue  # no Open case is expected (scripts/gen-integrity.py open_profiles)
+        for module, (_, without) in sorted(modules.items()):
+            mod = f'Proofs.{family_name(family)}.{module}Cases'
+            for version in versions(root):
+                if version not in without:
+                    errors += [f'{mod}: Open case {version}/linux: {problem}' for problem in case_module_problems(
+                        root, mod, family, contracts, version, 'linux', 'Open',
+                        gen_key({'gen': public}), discovered)]
+    return errors
 
 
 def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[str]]:
@@ -740,7 +782,7 @@ def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[
             errors.append(f'{name}: its doc comment claims every schedule, scope is {thm["scope"]}')
         errors += completion_errors(thm, decl, listed, decl_cache)
         try:
-            mods = discover_modules(root, [thm['module']], {}, discovered)
+            mods = discover_modules(root, [thm['module']], discovered)
         except Error as error:
             errors.append(str(error))
             continue
@@ -755,11 +797,14 @@ def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[
             errors.append(f'{name}: {error}')
             continue
         for tr in required:
-            label = f'{tr["zig"]}/{tr["target"]}'
-            case = derived_case(root, inv, thm, tr)
+            label = translation_label(tr)
+            case = derived_case(thm, tr)
             if (tr['zig'], tr['target']) in excluded:
-                if case is not None:
-                    errors.append(f'{name}: excludes {label}, which its case theorem covers')
+                if case and (case_path := root / module_path(case['module'])).is_file():
+                    if case['module'] not in decl_cache:
+                        decl_cache[case['module']] = declarations(case_path.read_text())
+                    if case['name'] in decl_cache[case['module']]:
+                        errors.append(f'{name}: excludes {label}, which its case theorem covers')
                 checks.append({**tr, 'excluded': excluded.pop((tr['zig'], tr['target']))})
                 continue
             if case is not None:
@@ -824,9 +869,13 @@ def listing_errors(root: Path, inv: dict) -> list[str]:
     """Every theorem of a proved-examples table is in the inventory."""
     listed = {(t['name'].rsplit('.', 1)[-1], t['module']) for t in inv.get('theorems', [])}
     # A listed theorem's case theorems (`derived_case`) are in the inventory through it.
-    listed |= {(t['name'].rsplit('.', 1)[-1], case['module']) for t in inv.get('theorems', [])
-               if not t.get('gen') for tr in translations(root, t['example'])
-               if (case := derived_case(root, inv, t, tr))}
+    for t in inv.get('theorems', []):
+        try:
+            required = theorem_translations(root, t)
+        except (Error, OSError, KeyError, ValueError):
+            continue  # `results` reports it
+        listed |= {(t['name'].rsplit('.', 1)[-1], case['module']) for tr in required
+                   if (case := derived_case(t, tr))}
     errors = []
     for doc, heading, default in LISTINGS:
         text = (root / doc).read_text()
@@ -861,7 +910,7 @@ def render(rows: list[dict], inv: dict) -> str:
     for row in rows:
         checks = []
         for c in row['checks']:
-            label = f'{c["zig"]}/{c["target"]}'
+            label = translation_label(c)
             if 'excluded' in c:
                 checks.append(f'{label}: excluded ({cell(c["excluded"])})')
             elif 'case' in c:
@@ -875,10 +924,7 @@ def render(rows: list[dict], inv: dict) -> str:
     # (they stay in the generated inventory file).
     out += ['', '| Run | Translation | Build | Result | Revision |', '|---|---|---|---|---|']
     for run_id, run in sorted(inv.get('runs', {}).items()):
-        swapped = ', '.join(f'`{g["path"]}`' for g in run['gens'].values()
-                            if not g['path'].startswith('Proofs/'))
-        translation = (f'{run["zig"]}/{run["target"]}: {swapped}' if swapped else
-                       'committed `Proofs/*/Gen.lean` (Linux, every version without a golden)')
+        translation = 'committed: each module over its own translation'
         revision = run.get('revision', {})
         rev = revision.get('head', 'unknown')[:12] + (' (dirty)' if revision.get('tracked_dirty') else '')
         out.append(f'| `{run_id}` | {translation} | `{" ".join(run["command"])}` | '
@@ -897,9 +943,10 @@ def document(root: Path, rows: list[dict], inv: dict) -> str:
 
 
 def check(root: Path = ROOT, write: bool = False, list_only: bool = False) -> list[str]:
+    golden_cases.cache_clear()
     inv = load_list(root) if list_only else load(root)
     rows, errors = results(root, inv, runs=not list_only)
-    errors += claim_errors(root, inv) + listing_errors(root, inv)
+    errors += claim_errors(root, inv) + listing_errors(root, inv) + open_case_errors(root)
     if list_only:
         return errors
     try:
@@ -922,65 +969,28 @@ COMMITTED_ZIG = '0.16.0'  # the version the committed `Proofs/<Ex>/Gen.lean` mod
 
 
 def plan(root: Path, inv: dict) -> dict[str, dict]:
-    """The runs that give every listed theorem a check result per required translation, derived
-    from the list alone: `committed` is one `lake build` of every module with a translation under
-    `Proofs/` (the committed ones and the retained ones), and each Zig version and target with
-    translations elsewhere (`tests/golden`) is one `swap-build` over the modules that need them.
-    {run id: {zig, target, swaps: {example: translation file}, modules}}."""
+    """The run that gives every listed theorem a check result per required translation, derived
+    from the list alone: `committed`, one `lake build` of each theorem's module (its own public
+    or retained translation) and of each case module of its case theorems (`derived_case`: the
+    case's own committed translation). {run id: {zig, target, modules}}."""
+    golden_cases.cache_clear()
     committed: set[str] = set()
-    swapped: dict[tuple[str, str], dict] = {}
     for thm in inv.get('theorems', []):
         excluded = {(e['zig'], e['target']) for e in thm.get('excluded', [])}
         for tr in theorem_translations(root, thm):
-            if (tr['zig'], tr['target']) in excluded:
-                continue
-            if case := derived_case(root, inv, thm, tr):
-                committed.add(case['module'])  # The case theorem's own build is the result.
-                continue
-            if tr['gen'].startswith('Proofs/'):
-                committed.add(thm['module'])
-                continue
-            run = swapped.setdefault((tr['zig'], tr['target']), {'swaps': {}, 'modules': set()})
-            if run['swaps'].setdefault(thm['example'], tr['gen']) != tr['gen']:
-                raise Error(f'{thm["example"]}: two translations for {tr["zig"]}/{tr["target"]}')
-            run['modules'].add(thm['module'])
-    runs = {COMMITTED_RUN: {'zig': COMMITTED_ZIG, 'target': 'linux', 'swaps': {},
+            if (tr['zig'], tr['target']) not in excluded:
+                case = derived_case(thm, tr)
+                committed.add(case['module'] if case else thm['module'])
+    return {COMMITTED_RUN: {'zig': COMMITTED_ZIG, 'target': 'linux',
                             'modules': sorted(committed)}} if committed else {}
-    for (zig, target), run in sorted(swapped.items()):
-        runs[f'{zig}-{target}'] = {'zig': zig, 'target': target, 'swaps': dict(sorted(run['swaps'].items())),
-                                   'modules': sorted(run['modules'])}
-    return runs
 
 
-def plan_command(run: dict, lake: Path, python: str) -> BuildCommand:
+def plan_command(run: dict, lake: Path) -> BuildCommand:
     """The guarded build of one planned run, in the grammar `record` and `check` accept."""
-    if not run['swaps']:
-        return BuildCommand('lake', str(lake), run['modules'], {}, ['build', *run['modules']])
-    return BuildCommand('swap', str(lake), run['modules'], run['swaps'], python=[python, '-B'])
+    return BuildCommand(str(lake), run['modules'], ['build', *run['modules']])
 
 
 # ----------------------------------------------------------------------------- build and record
-
-def swap_build(root: Path, swaps: dict[str, str], modules: list[str], lake: Path) -> int:
-    """`lake build modules` with `Proofs/<Ex>/Gen.lean` replaced, in a check tree
-    (scripts/check-tree.py): the checkout's files are never written."""
-    replacements = []
-    for example, src in swaps.items():
-        target = root / 'Proofs' / example.capitalize() / 'Gen.lean'
-        source = root / src
-        if not source.is_file() or not target.is_file():
-            raise Error(f'bad --swap {example}={src}: want <example>=<translation file>')
-        replacements.append(f'{target.relative_to(root)}={source}')
-        print(f'{SWAP_PREFIX}{example} {src} {sha256(source)}', flush=True)
-    spec = importlib.util.spec_from_file_location('check_tree', Path(__file__).resolve().with_name('check-tree.py'))
-    check_tree = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(check_tree)
-    try:
-        tree = check_tree.create(root / '.lake/check-tree/theorem-inventory', replacements, root)
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
-        raise Error(f'check tree: {error}')
-    return subprocess.run([str(lake), 'build', *modules], cwd=tree).returncode
-
 
 def attest_generated(root: Path, paths: list[str]) -> None:
     """Refuse a result over a translation file that is not a fresh translation of its committed
@@ -1005,20 +1015,7 @@ def record(root: Path, zig: str, target: str, report_path: Path, log_path: Path)
     lake = selected_lake(root)
     build = parse_build_command(root, command, lake=str(lake))
     producer = captured_producer(root, report, build, lake)
-    built = discover_modules(root, build.modules, build.swaps)
-    swaps = {}
-    for line in log.decode(errors='replace').splitlines():
-        if line.startswith(SWAP_PREFIX):
-            fields = line[len(SWAP_PREFIX):].split()
-            if len(fields) != 3:
-                raise Error('bad swap log: expected one ASCII identifier, relative path and digest')
-            example, src, digest = fields
-            example, src = swap_identity(example, src)
-            if sha256(root / src) != digest:
-                raise Error(f'{src}: changed since the run (recorded {digest[:12]})')
-            swaps[example] = {'path': src, 'sha256': digest}
-    if {example: entry['path'] for example, entry in swaps.items()} != build.swaps:
-        raise Error('swap log identities differ from the recorded build command')
+    built = discover_modules(root, build.modules)
     gens, sources = {}, {}
     for mod in built:
         path = module_path(mod)
@@ -1027,8 +1024,7 @@ def record(root: Path, zig: str, target: str, report_path: Path, log_path: Path)
         # are retained translations, each recorded under its full module below.
         example = canonical_example(mod)
         if example is not None:
-            gens[example] = swaps.get(example) or {
-                'path': str(path), 'sha256': sha256(source)}
+            gens[example] = {'path': str(path), 'sha256': sha256(source)}
         elif mod.endswith('.Gen') or is_translation(source):
             gens[mod] = {'path': str(path), 'sha256': sha256(source)}
         else:
@@ -1061,17 +1057,6 @@ def main(argv: list[str] | None = None) -> int:
     try:
         a = argument_parser().parse_args(argv)
         root = a.root.resolve()
-        if a.cmd == 'swap-build':
-            command = [sys.executable, str(root / 'scripts/theorem-inventory.py'), 'swap-build']
-            if a.lake is not None:
-                command += ['--lake', str(a.lake)]
-            for spec in a.swap:
-                command += ['--swap', spec]
-            build = parse_build_command(root, [*command, '--', *a.modules])
-            lake = selected_lake(root)
-            if build.lake is not None and build.lake != str(lake):
-                raise Error('swap-build --lake must name the selected physical Lake')
-            return swap_build(root, build.swaps, build.modules, lake)
         if a.cmd == 'record':
             inv = load(root) if (root / INVENTORY).is_file() else seed(root)
             inv.setdefault('runs', {})[a.run] = record(root, a.zig, a.target,

@@ -338,18 +338,14 @@ def run_is_current(inv_mod, run_record):
     prepared = inv_mod.prepare_run(ROOT, run_record)
     if prepared is None:
         return False
-    build, built = prepared
+    _, built = prepared
     return (sorted(m for m in built if not m.endswith('.Gen')) == run_record.get('modules')
-            and all(inv_mod.module_evidence_matches(ROOT, run_record, mod, build.swaps) for mod in built))
+            and all(inv_mod.module_evidence_matches(ROOT, run_record, mod) for mod in built))
 
 
 def planned_run_is_current(inv_mod, run_record, planned):
     """A recorded run is kept only for the same build the list plans now, with current hashes."""
-    try:
-        build = inv_mod.parse_build_command(ROOT, run_record.get('command'), lake=inv_mod.producer_path(run_record))
-    except inv_mod.Error:
-        return False
-    return (build.swaps == planned['swaps'] and set(planned['modules']) <= set(run_record.get('modules', []))
+    return (set(planned['modules']) <= set(run_record.get('modules', []))
             and run_is_current(inv_mod, run_record))
 
 
@@ -378,12 +374,11 @@ def step_inventory(check):
         raise Failed(f'theorem-inventory: cannot select Lake for the runs: {error}') from error
     for rid in stale:
         log('recording theorem-inventory run %s' % rid)
-        command = inv_mod.plan_command(planned[rid], lake, PY)
+        command = inv_mod.plan_command(planned[rid], lake)
         # A run rebuilds its proof set cold, up to the whole tree: the full build's per-process
         # limit (scripts/full-build.sh), since one-thread Proofs.Sync builds peak 5.3 GB and up to
         # 6.9 GB within accepted variance (assurance/perf-budgets.json, `sync`).
-        report, logfile = guarded('inventory-' + rid, command.renewal(lake, python=PY), env=lake_env(),
-                                  tools=[lake] if command.kind == 'swap' else [], rss_mib=11000)
+        report, logfile = guarded('inventory-' + rid, command.renewal(lake), env=lake_env(), rss_mib=11000)
         run([PY, '-B', 'scripts/theorem-inventory.py', 'record', '--run', rid, '--zig', planned[rid]['zig'],
              '--target', planned[rid]['target'], '--guard-report', report, '--guard-log', logfile])
     run([PY, '-B', 'scripts/theorem-inventory.py', 'write'])

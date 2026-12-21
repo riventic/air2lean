@@ -10,7 +10,10 @@ Each instance supplies only its generated names and code equations to `ThreadCon
 (`Proofs/Threadsync/MutexCases.lean`, `mutex`) and `Thread.Futex.wake`. 0.14.1 differs from
 0.15.2 (the public instance `Threadsync.condCode`, `Proofs/Threadsync/Cond.lean`) in the numbering
 of `FutexImpl.wait`'s inner loop (`loop108`, `.br107`, `.rep108`) and in the payload unwraps after
-a successful `Deadline.wait` and `FutexImpl.wait` (`pay`, `payW`). `Deadline.init(null)` reads this
+a successful `Deadline.wait` and `FutexImpl.wait` (`pay`, `payW`). So the 0.14.1 Linux case owns
+only those two fields: the rest of its block is the public one over its translation, which
+`scripts/gen-integrity.py` regenerates and checks (`CASE_VARIANTS`); the 0.14.1 aarch64 case takes
+that block. `Deadline.init(null)` reads this
 case's `Thread.Futex.Deadline` (`dinit_eq`, as `Proofs/Threadsync/DeadlineInit.lean` for the public
 translation). Each case's `cond` is the contract (`CondImpl`) from the generic proof
 (`ThreadCondCode.impl`, `Proofs/Threadsync/CondCode.lean`) with its OS's wake at the epoch
@@ -25,7 +28,8 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 open Threadsync.Gen.V0_14_1.H_6c696e7578
 
 -- BEGIN case instances source condition
-/-- `Thread.Condition`'s code in this profile. -/
+/-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
+`ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   toThreadFutexCode := futexCode
   M := mutex
@@ -107,9 +111,7 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
     simp only [Thread_Condition_wait, ThreadCondCode.waitOf, bind_assoc, pure_bind,
       Norm.ite_bind] <;> rfl, by rfl⟩
 
-/-- **`Thread.Condition` is a condition** (`CondImpl`) in this profile, with its `Thread.Mutex`
-(`mutex`): the generic proof (`ThreadCondCode.impl`) with Linux's wake at the epoch
-(`LinuxWakeCode.epWake_wp` at this profile's `Futex.wakeCode`). -/
+/-- The signaller uses the OS-specific epoch wake proof of the translated futex code. -/
 def cond [Zig.Os.HasEnv] : CondImpl Tgt :=
   condCode.impl fun hC hcost => Futex.wakeCode.epWake_wp hC hcost
 -- END case instances
@@ -121,7 +123,8 @@ namespace Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634
 open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
 
 -- BEGIN case instances from condition
-/-- `Thread.Condition`'s code in this profile. -/
+/-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
+`ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   toThreadFutexCode := futexCode
   M := mutex
@@ -203,9 +206,7 @@ def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
     simp only [Thread_Condition_wait, ThreadCondCode.waitOf, bind_assoc, pure_bind,
       Norm.ite_bind] <;> rfl, by rfl⟩
 
-/-- **`Thread.Condition` is a condition** (`CondImpl`) in this profile, with its `Thread.Mutex`
-(`mutex`): the generic proof (`ThreadCondCode.impl`) with Linux's wake at the epoch
-(`LinuxWakeCode.epWake_wp` at this profile's `Futex.wakeCode`). -/
+/-- The signaller uses the OS-specific epoch wake proof of the translated futex code. -/
 def cond [Zig.Os.HasEnv] : CondImpl Tgt :=
   condCode.impl fun hC hcost => Futex.wakeCode.epWake_wp hC hcost
 -- END case instances

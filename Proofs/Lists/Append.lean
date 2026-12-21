@@ -35,66 +35,25 @@ namespace Lists.Append
 
 open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Alloc Lists.ArrayList
 
-/-! The growth code is this translation's `growCapacity(minimum)`. Transitional: the second
-alternative of `growthCode` and the `when_defined` rule below are Zig 0.15.2's
-`growCapacity(current, minimum)` loop (a copy of `Growth.linux0152`), elaborated only where
-tests/roadmap/interfaces/check.sh's `lists_tree` puts the 0.15.2 translation in place of
-`Proofs/Lists/Open.lean`, which keeps `Proofs/Lists/Container.lean` and its clients checked over
-0.15.2 until they have case modules. Both go with `lists_tree` (engine ledger row
-`lists-open-cases`); the 0.15.2 case theorems are in `AppendCases.lean`. -/
+/-! The growth code is this translation's `growCapacity(minimum)` (Zig 0.16.0 and later; Zig
+0.15.2's `growCapacity(current, minimum)` is its case's, `Growth.linux0152` in
+`Proofs/Lists/GrowthCases.lean`). -/
 
 open scoped Growth in
 /-- The translation's growth request, exact on a full list. -/
-def growthCode : Growth.Code := by
-  first
-  | exact {
-      toGrowth := Growth.ofCall array_list_Aligned_u32_null_growCapacity
-      call := fun _ => array_list_Aligned_u32_null_growCapacity
-      run := fun _ n _ => by
-        simp [array_list_Aligned_u32_null_growCapacity, Zig.divTrunc, Zig.add, Growth.bump_safe,
-          Growth.value]
-        rfl }
-  | exact {
-      toGrowth := Growth.ofCall array_list_Aligned_u32_null_growCapacity
-      call := array_list_Aligned_u32_null_growCapacity
-      run := fun c n hn => by
-        let next := Zig.addSat false c (c / 2#64 + 32#64)
-        have hle : n.ule next = true := by
-          have := n.isLt
-          unfold next
-          simp [BitVec.ule, Growth.step_value]
-          omega
-        have body : (array_list_Aligned_u32_null_growCapacity.loop4 n).run ⟨c⟩ =
-            pure (.ret next, ⟨next⟩) := by
-          unfold next at *
-          simp [array_list_Aligned_u32_null_growCapacity.loop4, Zig.divTrunc, Zig.add,
-            Growth.bump_safe, Zig.ge, Zig.le, hle]
-        have hloop := Zig.loop_run (array_list_Aligned_u32_null_growCapacity.loop4 n)
-          array_list_Aligned_u32_null_growCapacity.again4 ⟨c⟩
-        rw [body] at hloop
-        simp [array_list_Aligned_u32_null_growCapacity.again4] at hloop
-        have eq : next = BitVec.ofNat 64 (Growth.fromCapacity.growTo n.toNat) := by
-          rw [hn]
-          exact Growth.value c
-        unfold array_list_Aligned_u32_null_growCapacity
-        simp [hloop, eq]
-        rfl }
+def growthCode : Growth.Code where
+  toGrowth := Growth.ofCall array_list_Aligned_u32_null_growCapacity
+  call := fun _ => array_list_Aligned_u32_null_growCapacity
+  run := fun _ n _ => by
+    simp [array_list_Aligned_u32_null_growCapacity, Zig.divTrunc, Zig.add, Growth.bump_safe,
+      Growth.value]
+    rfl
 
 /-- `growCapacity` of a full list (`Growth.Code.step`). -/
 theorem growStep {P : FAssn} (n : BitVec 64) (h : 0 < n.toNat) :
     FTotalTriple P (StateT.lift (growthCode.call (n - 1) n) : MemM (BitVec 64))
       (fun g => ⟪g.toNat = growthCode.growTo n.toNat ∧ n.toNat ≤ g.toNat⟫ ⋆ P) :=
   growthCode.step (n - 1) n (by rw [BitVec.toNat_sub_of_le (by simp [BitVec.le_def]; omega)]; simp; omega)
-
-when_defined array_list_Aligned_u32_null_growCapacity.loop4
-/-- Zig 0.15.2's `growCapacity(current, minimum)` of a full list (`Growth.Code.step`). -/
-theorem growStepFromCapacity {P : FAssn} (c n : BitVec 64) (h : n.toNat = c.toNat + 1) :
-    FTotalTriple P (StateT.lift (array_list_Aligned_u32_null_growCapacity c n) : MemM (BitVec 64))
-      (fun g => ⟪g.toNat = growthCode.growTo n.toNat ∧ n.toNat ≤ g.toNat⟫ ⋆ P) :=
-  growthCode.step c n h
--- a registered rule is found by the head of its command, the generated call itself
-attribute [local fsym] growStepFromCapacity
-end_when
 
 variable [Ext]
 
