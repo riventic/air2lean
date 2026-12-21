@@ -1,6 +1,5 @@
 import ZigLean.Env.Linux
 import ZigLean.Sep.Full.AutoAll
-import EnvStdIo
 import EnvStd17.Gen
 
 /-!
@@ -56,18 +55,17 @@ def readResult : Except IoError (List UInt8) → Except ErrName (BitVec 64)
   | .ok bytes => .ok (BitVec.ofNat 64 bytes.length)
   | .error e => .error (readErrName e)
 
-/-- The count `posix.read` asks the host for: at most `max_count` (`0x7ffff000`) bytes. -/
-abbrev cap (len : Nat) : Nat := min 2147479552 len
-
 /-! ## `posix.read`'s retry loop
 
 The loop repeats only at `EINTR`, which no modelled answer is (P09 debt: no generator family
-covers a retry loop yet, so its invariant, measure and exit post are written here). -/
+covers a retry loop yet, so its invariant, measure and exit post are written here). The host is
+asked for at most `max_count` (`0x7ffff000`) bytes. -/
 
 @[fsym_inv] def _root_.EnvStd17.posix_read.loop13.inv (p0 : BitVec 32) (H : Host) (q : Ptr)
     (A S : Nat) (K : BlockKind) (bs : Array Byte) (len : BitVec 64) (s : posix_readLocals) :
     FAssn :=
-  ⟪p0 = p0 ∧ s.local2 = ⟨q, len⟩⟫ ⋆ ((hostOwn H ⋆ up (bytesAt q A S K bs)) ⋆ plain)
+  ⟪p0 = p0 ∧ s.local2.ptr = q ∧ s.local2.len = len⟫ ⋆
+    ((hostOwn H ⋆ up (bytesAt q A S K bs)) ⋆ plain)
 
 set_option linter.unusedVariables false in
 @[fsym_inv] def _root_.EnvStd17.posix_read.loop13.meas (s : posix_readLocals) : Nat := 0
@@ -76,39 +74,30 @@ set_option linter.unusedVariables false in
     (A S : Nat) (K : BlockKind) (bs : Array Byte) (len : BitVec 64)
     (r : posix_readExit × posix_readLocals) : FAssn :=
   FAssn.ex fun n : Nat =>
-    ⟪n = cap len.toNat ∧ r.1 = .ret (readResult (H.afterRead p0.toNat n).1)⟫ ⋆
+    ⟪n = min 0x7ffff000 len.toNat ∧ r.1 = .ret (readResult (H.afterRead p0.toNat n).1)⟫ ⋆
       ((hostOwn (H.afterRead p0.toNat n).2 ⋆ up (bytesAt q A S K
         (writeBytes bs 0 (received (readGot (H.afterRead p0.toNat n).1))))) ⋆ plain)
 
 /-! ## `readClose` -/
 
-/-- The count the code computes (`@min(len, max_count)` and its two casts) is `cap len`. -/
-theorem cap_val (len : BitVec 64) :
-    (Zig.val false (Zig.min false (2147479552 : BitVec 64) len) % 2147483648).toNat =
-      cap len.toNat := by
-  rw [show (2147479552 : BitVec 64) = 2147479552#64 from rfl, EnvStdIo.min_cap]
-  simp only [Zig.val, BitVec.toNat_ofNat, cap, Bool.false_eq_true, ite_false]
-  omega
-
 set_option maxHeartbeats 2000000 in
-/-- **`readClose`, exactly**: one request for `cap len` bytes, its answer's result and received
-bytes, then the handle's close. -/
+/-- **`readClose`, exactly**: one request for `min 0x7ffff000 len` bytes, its answer's result and
+received bytes, then the handle's close. -/
 theorem readClose_exact {H : Host} {errs : List IoError} (hC : Contract H.ops errs)
     {fd : BitVec 32} {h : Handle} {q : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
     {len : BitVec 64} (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true)
-    (hl0 : len.toNat ≠ 0) (hw : cap len.toNat ≤ bs.size) (hK : K ≠ .constGlobal) :
+    (hl0 : len.toNat ≠ 0) (hw : min 0x7ffff000 len.toNat ≤ bs.size) (hK : K ≠ .constGlobal) :
     FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs) ⋆ plain) (readClose fd ⟨q, len⟩)
       (fun r => FAssn.ex fun n : Nat =>
-        ⟪n = cap len.toNat ∧ r = readResult (H.afterRead h n).1⟫ ⋆
+        ⟪n = min 0x7ffff000 len.toNat ∧ r = readResult (H.afterRead h n).1⟫ ⋆
           (hostOwn ((H.afterRead h n).2.afterClose h) ⋆
             up (bytesAt q A S K (writeBytes bs 0 (received (readGot (H.afterRead h n).1)))) ⋆
             plain)) := by
   obtain rfl : h = fd.toNat := by
     unfold handle? at hfd; split at hfd <;> simp_all
   fsym [FTotalTriple.errno_ok_step errno_ok, FTotalTriple.errno_err_step errno_err]
-  -- the count, the handle still open after the read, and each answer's result
+  -- the handle still open after the read, and each answer's result
   all_goals first
-    | exact cap_val len
     | (simp_all [Host.afterRead_isOpen hC ho]; done)
     | (simp_all [readResult, readErrName]; done)
     | (simp_all [readResult]; apply BitVec.eq_of_toNat_eq; simp_all)
@@ -122,7 +111,7 @@ resource outside the host and the buffer is the triple's frame. -/
 theorem readClose_spec {H : Host} {errs : List IoError} (hC : Contract H.ops errs)
     {fd : BitVec 32} {h : Handle} {q : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
     {len : BitVec 64} (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true)
-    (hl0 : len.toNat ≠ 0) (hw : cap len.toNat ≤ bs.size) (hK : K ≠ .constGlobal) :
+    (hl0 : len.toNat ≠ 0) (hw : min 0x7ffff000 len.toNat ≤ bs.size) (hK : K ≠ .constGlobal) :
     FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs) ⋆ plain) (readClose fd ⟨q, len⟩)
       (fun r => FAssn.ex fun H' : Host => FAssn.ex fun got : List UInt8 =>
         ⟪H'.ops = H.ops ∧ H'.ops.isOpen H'.env h = false ∧
@@ -134,19 +123,21 @@ theorem readClose_spec {H : Host} {errs : List IoError} (hC : Contract H.ops err
           (hostOwn H' ⋆ up (bytesAt q A S K (writeBytes bs 0 (received got))) ⋆ plain)) := by
   refine (readClose_exact hC hfd ho hl0 hw hK).post fun r res hq => ?_
   obtain ⟨n, hq⟩ := hq
-  obtain ⟨⟨rfl, hr⟩, hq⟩ := sep_lift.mp hq
+  obtain ⟨⟨hn, hr⟩, hq⟩ := sep_lift.mp hq
   refine ⟨_, _, sep_lift.mpr ⟨?_, hq⟩⟩
-  have hopen := Host.afterRead_isOpen hC ho (cap len.toNat)
-  have hC1 : Contract (H.afterRead h (cap len.toNat)).2.ops errs := by simpa using hC
-  have ho1 : (H.afterRead h (cap len.toNat)).2.ops.isOpen
-      (H.afterRead h (cap len.toNat)).2.env h = true := by rw [hopen]; exact ho
+  have hopen : ∀ h', (H.afterRead h n).2.ops.isOpen (H.afterRead h n).2.env h' =
+      H.ops.isOpen H.env h' := by
+    simpa using Host.afterRead_isOpen hC ho n
+  have hC1 : Contract (H.afterRead h n).2.ops errs := by simpa using hC
+  have ho1 : (H.afterRead h n).2.ops.isOpen (H.afterRead h n).2.env h = true := by
+    rw [hopen]; exact ho
   refine ⟨by simp [Host.afterClose], hC1.closeReleases _ h ho1, fun h' hne => ?_, ?_⟩
-  · show (H.afterRead h (cap len.toNat)).2.ops.isOpen ((H.afterRead h (cap len.toNat)).2.ops.close
-      (H.afterRead h (cap len.toNat)).2.env h) h' = _
+  · show (H.afterRead h n).2.ops.isOpen ((H.afterRead h n).2.ops.close
+      (H.afterRead h n).2.env h) h' = _
     rw [hC1.closeFrame _ h h' hne, hopen]
   · revert hr
     unfold Host.afterRead
-    cases hrd : H.ops.read H.env h (cap len.toNat) with
+    cases hrd : H.ops.read H.env h n with
     | mk res s' =>
       cases res with
       | ok bytes =>
@@ -167,12 +158,12 @@ set_option maxHeartbeats 2000000 in
 set_option linter.unusedVariables false in
 example {H : Host} {errs : List IoError} (hC : Contract H.ops errs) {fd : BitVec 32} {h : Handle}
     {q : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {len : BitVec 64}
-    (hfd : handle? fd = some h) (hl0 : len.toNat ≠ 0) (hw : cap len.toNat ≤ bs.size)
+    (hfd : handle? fd = some h) (hl0 : len.toNat ≠ 0) (hw : min 0x7ffff000 len.toNat ≤ bs.size)
     (hK : K ≠ .constGlobal) : True := by
   fail_if_success
     have : FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs) ⋆ plain) (readClose fd ⟨q, len⟩)
         (fun r => FAssn.ex fun n : Nat =>
-          ⟪n = cap len.toNat ∧ r = readResult (H.afterRead h n).1⟫ ⋆
+          ⟪n = min 0x7ffff000 len.toNat ∧ r = readResult (H.afterRead h n).1⟫ ⋆
             (hostOwn ((H.afterRead h n).2.afterClose h) ⋆
               up (bytesAt q A S K (writeBytes bs 0 (received (readGot (H.afterRead h n).1)))) ⋆
               plain)) := by

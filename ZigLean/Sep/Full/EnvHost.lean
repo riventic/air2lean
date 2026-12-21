@@ -59,10 +59,11 @@ theorem readGot_le {H : Host} {errs : List IoError} (hc : Contract H.ops errs) {
   cases H.ops.read H.env h n with
   | mk res s' => cases res <;> rfl
 
-/-- A read on an open handle keeps which handles are open (ENV-01's `readFrame`). -/
+/-- A read on an open handle keeps which handles are open (ENV-01's `readFrame`; stated in the
+`simp` normal form of `Host.afterRead_ops`). -/
 theorem Host.afterRead_isOpen {H : Host} {errs : List IoError} (hc : Contract H.ops errs)
     {h : Handle} (ho : H.ops.isOpen H.env h = true) (n : Nat) (h' : Handle) :
-    (H.afterRead h n).2.ops.isOpen (H.afterRead h n).2.env h' = H.ops.isOpen H.env h' := by
+    H.ops.isOpen (H.afterRead h n).2.env h' = H.ops.isOpen H.env h' := by
   have hf := hc.readFrame H.env h n h' ho
   unfold Host.afterRead
   cases hrd : H.ops.read H.env h n with
