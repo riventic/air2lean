@@ -49,25 +49,29 @@ array's element 3; a capacity of four and an in-bounds selected index remain exp
 These are contracts about existing generated model bodies; they add no source/exporter
 qualification or general compiler correspondence claim.
 
-`Proofs/Lists/Container.lean` defines `Lists.Container.SeqImpl`, a reusable sequence contract in
-the full-state logic: a handle type `H`, a representation predicate `Rep I φ h xs` (in grants of
-the allocator with invariant `I` for the fee `φ`, `docs/sep-full-state.md` §The fee of a grant),
-the room `Room I xs` an add needs of the allocator contract, and `add` with `add_spec` stating
-only that, for one fee `I.fee φ`, the abstract sequence becomes `xs ++ [v]` or stays `xs` with
-`error.OutOfMemory` and the fee back, for every allocator whose entries meet `CAllocSpec`. Two
-generated containers from `examples/lists/lists.zig` (`Proofs/Lists/Open.lean`) implement it.
+`Proofs/Lists/ContainerGeneric.lean` defines `Lists.Container.SeqImpl Tgt`, a reusable sequence
+contract in the full-state logic, for every translation (it names none): the allocator type `A`
+with its value `alloc ctx vtp` and the environment's allocator entries `env`, a handle type `H`, a
+representation predicate `Rep I φ h xs` (in grants of the allocator with invariant `I` for the fee
+`φ`, `docs/sep-full-state.md` §The fee of a grant), the room `Room I xs` an add needs of the
+allocator contract, and `add` with `add_spec` stating only that, for one fee `I.fee φ`, the
+abstract sequence becomes `xs ++ [v]` or stays `xs` with `error.OutOfMemory` and the fee back, for
+every allocator whose entries meet `CAllocSpec`. Two generated containers from
+`examples/lists/lists.zig` implement it, in the public translation (`Proofs/Lists/Container.lean`
+over `Proofs/Lists/Open.lean`) and in each Open case's (`Proofs/Lists/ContainerCases.lean`, the
+same instance text, `scripts/gen-integrity.py write-instances`).
 `linkedSeq` wraps `push` and stores the sequence in reverse (`list I φ hd xs.reverse`, each
 node's token recording its fee). `arraySeq` wraps `std.ArrayListUnmanaged(u32).append`
 (`Lists.Append.append_spec`, which gives the fee back); its representation keeps one fee per item
 next to `alist`, which covers `.empty`.
-`tests/roadmap/container-contracts/Clients.lean` proves two clients once for every `S : SeqImpl`
+`tests/roadmap/container-contracts/Clients.lean` proves two clients once for every `S : SeqImpl Tgt`
 from `S.add_spec` and the generic `CTriple` rules, without unfolding a representation. A client
 brings one fee per item it may add (`fees I φ n`) and gets back the fees of the adds that did not
 happen. `addAll` gives exactly `xs ++ vs`, or `xs` followed by a prefix of `vs` after `OutOfMemory`. Its total
 property is a lemma about abstract lists. `addEvens`, a Lean client modelled on the `evens` loop
 (not the generated `evens` body), always keeps `xs` as a prefix. The same client theorems are
-instantiated unchanged to both containers. A rejected attempt shows that an `OutOfMemory` outcome cannot claim every item was added. Run the fixture
-with `lake build Proofs.Lists.Container` and
+instantiated unchanged to both containers of the public translation and of every case. A rejected attempt shows that an `OutOfMemory` outcome cannot claim every item was added. Run the fixture
+with `lake build Proofs.Lists.Container Proofs.Lists.ContainerCases` and
 `lake env lean tests/roadmap/container-contracts/Clients.lean`. Maps,
 container deallocation through the interface, and a general ADT library remain outside this
 bounded P04 contribution.
