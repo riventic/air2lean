@@ -51,7 +51,7 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
 
 /-- `Thread.Futex.wait`'s Linux code in this program (`LinuxWaitCode`). The errnos past `AGAIN`
 and the error branch are the translation's (`rest`, `kerr`), found by unification. -/
-def waitCode : LinuxWaitCode Tgt where
+def Futex.waitCode : LinuxWaitCode Tgt where
   Er := os_linux_E__enum_1
   success := os_linux_E__enum_1.SUCCESS
   intr := os_linux_E__enum_1.INTR
@@ -77,6 +77,9 @@ def waitCode : LinuxWaitCode Tgt where
     unfold Thread_Futex_wait LinuxWaitCode.waitOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
     rfl, by first | rfl | simp only [Zig.unwrapPayload, CNorm.liftMem_lift_pure]⟩
+
+/-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
+def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
 
 -- END case instances
 
@@ -126,7 +129,7 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
 
 /-- `Thread.Futex.wait`'s Linux code in this program (`LinuxWaitCode`). The errnos past `AGAIN`
 and the error branch are the translation's (`rest`, `kerr`), found by unification. -/
-def waitCode : LinuxWaitCode Tgt where
+def Futex.waitCode : LinuxWaitCode Tgt where
   Er := os_linux_E__enum_1
   success := os_linux_E__enum_1.SUCCESS
   intr := os_linux_E__enum_1.INTR
@@ -152,6 +155,9 @@ def waitCode : LinuxWaitCode Tgt where
     unfold Thread_Futex_wait LinuxWaitCode.waitOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
     rfl, by first | rfl | simp only [Zig.unwrapPayload, CNorm.liftMem_lift_pure]⟩
+
+/-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
+def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
 
 -- END case instances
 
@@ -228,6 +234,9 @@ def Futex.waitCode : DarwinWaitCode Tgt where
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
     rfl, rfl⟩
 
+/-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
+def Futex.futexWait : FutexWaitCode Tgt := .darwin Futex.waitCode
+
 -- END case instances
 
 end Threadsync.CaseContracts.V0_15_2.H_64617277696e
@@ -276,7 +285,7 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
 
 /-- `Thread.Futex.wait`'s Linux code in this program (`LinuxWaitCode`). The errnos past `AGAIN`
 and the error branch are the translation's (`rest`, `kerr`), found by unification. -/
-def waitCode : LinuxWaitCode Tgt where
+def Futex.waitCode : LinuxWaitCode Tgt where
   Er := os_linux_E__enum_1
   success := os_linux_E__enum_1.SUCCESS
   intr := os_linux_E__enum_1.INTR
@@ -302,6 +311,9 @@ def waitCode : LinuxWaitCode Tgt where
     unfold Thread_Futex_wait LinuxWaitCode.waitOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
     rfl, by first | rfl | simp only [Zig.unwrapPayload, CNorm.liftMem_lift_pure]⟩
+
+/-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
+def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
 
 -- END case instances
 
@@ -351,7 +363,7 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
 
 /-- `Thread.Futex.wait`'s Linux code in this program (`LinuxWaitCode`). The errnos past `AGAIN`
 and the error branch are the translation's (`rest`, `kerr`), found by unification. -/
-def waitCode : LinuxWaitCode Tgt where
+def Futex.waitCode : LinuxWaitCode Tgt where
   Er := os_linux_E__enum_1
   success := os_linux_E__enum_1.SUCCESS
   intr := os_linux_E__enum_1.INTR
@@ -377,6 +389,9 @@ def waitCode : LinuxWaitCode Tgt where
     unfold Thread_Futex_wait LinuxWaitCode.waitOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
     rfl, by first | rfl | simp only [Zig.unwrapPayload, CNorm.liftMem_lift_pure]⟩
+
+/-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
+def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
 
 -- END case instances
 

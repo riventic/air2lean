@@ -137,8 +137,10 @@ theorem dload {P : BlockId → FAssn} {q : Ptr} :
   exact ht m r rF hh hp hc ho
 
 /-- The actual deadline-bearing wait family: concrete Plain parts, or an owned stack token
-with room for this block (`stackCharge 48 8 = 56`) and a real unmetered residual. -/
-abbrev deadlinePre : ThreadId → FAssn := stackPre 56
+with room for this block (`stackCharge 48 8 = 56`) and the `timespec` block std's translated
+`Thread.Futex.wait` pushes inside it on Linux (`LinuxWaitCode`: `stackCharge 16 8 = 24`), and a
+real unmetered residual. -/
+abbrev deadlinePre : ThreadId → FAssn := stackPre 80
 
 theorem deadlinePre.unmetered {t : ThreadId} {r : Res}
     (h : deadlinePre t r) : 0 < r.gh.ac.frag .unmetered :=
@@ -158,7 +160,8 @@ theorem DPart.plain {DR : BlockId → FAssn} (hpl : ∀ b r, DR b r → r.Plain)
   SPart.plain hpl h
 
 /-- Select one actual deadline residual for the shared wait proof (`stackPre.elim` for the
-deadline block). -/
+deadline block): the part inside the block admits the `timespec` block of the futex wait
+(`stackPre 24`). -/
 theorem deadlinePre.elim {t : ThreadId} {r₀ : Res}
     (hp : deadlinePre t r₀) :
     ∃ DR : BlockId → FAssn,
@@ -166,10 +169,9 @@ theorem deadlinePre.elim {t : ThreadId} {r₀ : Res}
       FTTriple ((· = r₀) ⋆ cur t) (allocStack 48 8)
         (fun q => DPart DR q (Array.replicate 48 .undef) ⋆ cur t) ∧
       (∀ q bs, bs.size = 48 → FTTriple (DPart DR q bs ⋆ cur t)
-        (free q) (fun _ => (· = r₀) ⋆ cur t)) := by
-  obtain ⟨DR, hu, halloc, hfree, -⟩ :=
-    stackPre.elim (n := 48) (a := 8) (by decide) (by decide) (by decide) hp
-  exact ⟨DR, hu, halloc, hfree⟩
+        (free q) (fun _ => (· = r₀) ⋆ cur t)) ∧
+      (∀ q bs r, DPart DR q bs r → stackPre 24 t r) :=
+  stackPre.elim (n := 48) (a := 8) (by decide) (by decide) (by decide) hp
 
 /-- The deadline residual of a Plain caller (`deadlinePre`'s first admission): the caller's own
 part, which stays Plain while the block lives, for a wait that blocks again with the block

@@ -479,6 +479,62 @@ theorem wait_wp {t : ThreadId} {p : Ptr} {e : BitVec 32}
 
 end DarwinWaitCode
 
+/-- `Thread.Futex.wait`'s code in a program: its target's (`LinuxWaitCode` on Linux,
+`DarwinWaitCode` on macOS). A primitive's code that runs on both (`ThreadFutexCode`: the
+condition's and the event's `Deadline.wait`) takes it as this value and walks it with
+`FutexWaitCode.wait_wp`, once for both targets. -/
+inductive FutexWaitCode (Tgt : Type) where
+  | linux (K : LinuxWaitCode Tgt)
+  | darwin (K : DarwinWaitCode Tgt)
+
+namespace FutexWaitCode
+
+variable {Tgt : Type}
+
+/-- `Thread.Futex.wait`. -/
+def wait : FutexWaitCode Tgt → Ptr → BitVec 32 → ConcM Tgt Unit
+  | .linux K => K.wait
+  | .darwin K => K.wait
+
+variable {γ : Type} {P : Proto Tgt γ}
+
+/-- **`Thread.Futex.wait(p, e)`** on either target, with the caller's steps as hooks: Linux's
+(`LinuxWaitCode.wait_wp`: the `timespec` block's push `halloc`, store `hstore` and `free` `hfree`
+around the OS wait `hwait`) and macOS's (`DarwinWaitCode.wait_wp`: the OS wait `hwaitD` and the
+oracle's return code `hres`). Each returns at `A'`. -/
+theorem wait_wp (W : FutexWaitCode Tgt) {t : ThreadId} {p : Ptr} {e : BitVec 32}
+    (A A' : (ThreadId → γ) → Mem → Nat → Prop) (B₁ B₂ : Ptr → (ThreadId → γ) → Mem → Nat → Prop)
+    (D : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop)
+    (halloc : ∀ {G m n} {Q : Ptr → (ThreadId → γ) → Mem → Nat → Prop}, A G m n →
+      (∀ s G' m' n', B₁ s G' m' n' → Q s G' m' n') →
+      P.WP t (ConcM.liftMem (allocStack 16 8) : ConcM Tgt Ptr) Q G m n)
+    (hstore : ∀ {s G m n} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, B₁ s G m n →
+      (∀ G' m' n', B₁ s G' m' n' → Q () G' m' n') →
+      P.WP t (ConcM.liftMem (storeBytes s 8 (Array.replicate 16 Byte.undef)) : ConcM Tgt Unit)
+        Q G m n)
+    (hword : ∀ {s G m n}, B₁ s G m n → m.wordAt p = true)
+    (hwait : ∀ {s G m n} {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}, B₁ s G m n →
+      (∀ w G' m' n', w ≠ .timedOut → B₂ s G' m' n' → Q w G' m' n') →
+      P.WP t (Os.futexWait p e false false : ConcM Tgt Os.WaitResult) Q G m n)
+    (hfree : ∀ {s G m n} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, B₂ s G m n →
+      (∀ G' m' n', A' G' m' n' → Q () G' m' n') →
+      P.WP t (ConcM.liftMem (free s) : ConcM Tgt Unit) Q G m n)
+    (hwordD : ∀ {G m n}, A G m n → m.wordAt p = true)
+    (hwaitD : ∀ {G m n} {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}, A G m n →
+      (∀ w G' m' n', w ≠ .timedOut → D w G' m' n' → Q w G' m' n') →
+      P.WP t (Os.futexWait p e false : ConcM Tgt Os.WaitResult) Q G m n)
+    (hres : ∀ {w G m n} {Q : BitVec 32 → (ThreadId → γ) → Mem → Nat → Prop}, D w G m n →
+      (∀ s G' m' n', Os.Darwin.WaitCode w s → A' G' m' n' → Q s G' m' n') →
+      P.WP t (Os.Darwin.ulockResult w : ConcM Tgt (BitVec 32)) Q G m n)
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hA : A G m n) (h : ∀ G' m' n', A' G' m' n' → Q () G' m' n') :
+    P.WP t (W.wait p e) Q G m n := by
+  cases W with
+  | linux K => exact K.wait_wp A A' B₁ B₂ halloc hstore hword hwait hfree hA h
+  | darwin K => exact K.wait_wp A A' D hwordD hwaitD hres hA h
+
+end FutexWaitCode
+
 namespace DarwinWakeCode
 
 variable {Tgt σ E Er : Type}
@@ -705,16 +761,18 @@ def dl0 : Array Byte :=
 
 variable {Tgt σ E : Type}
 
-/-- `Deadline.wait` in normal form: the load of `timeout`; with none, one futex wait at
-`(p, e)`; with a timeout, `kT` (the timed wait, never taken by the proofs over this code). -/
+/-- `Deadline.wait` in normal form: the load of `timeout`; with none, one call of
+`Thread.Futex.wait(p, e)` (`fw`); with a timeout, `kT` (the timed wait, never taken by the proofs
+over this code). -/
 def dwaitOf [Inhabited σ] (kT : Ptr → Ptr → BitVec 32 → Option (BitVec 64) → CM Tgt σ E)
-    (ret : Except ErrName Unit → E) (fin : E → ConcM Tgt (Except ErrName Unit)) (q p : Ptr)
-    (e : BitVec 32) : ConcM Tgt (Except ErrName Unit) := do
+    (ret : Except ErrName Unit → E) (fin : E → ConcM Tgt (Except ErrName Unit))
+    (fw : Ptr → BitVec 32 → ConcM Tgt Unit) (q p : Ptr) (e : BitVec 32) :
+    ConcM Tgt (Except ErrName Unit) := do
   let r ← StateT.run' (do
       let x ← load (Option (BitVec 64)) 8 q
       if Option.isSome x then kT q p e x
       else do
-        threadFutexWaitC p e
+        let _ ← callC (fw p e)
         pure (ret (.ok ()))) default
   fin r
 
@@ -722,14 +780,17 @@ end ThreadFutexCode
 
 /-- The futex code every `Thread.*` primitive of a program calls (`ThreadCondCode`,
 `ThreadEventCode`): the program's `Thread.Futex.wake` (on Linux a `LinuxWakeCode`'s `wake`; on
-macOS a `DarwinWakeCode`'s `wake`), its `debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait`
-(with no timeout `wait` is one futex wait; its timeout branch is a continuation the proofs never
-take). The fields are programs and equations between programs; a translation gives them once
-(`Threadsync.futexCode`, `Proofs/Threadsync/DeadlineInit.lean`; the cases' `futexCode`,
-`Proofs/Threadsync/CondCases.lean`), and each primitive's code structure extends it. -/
+macOS a `DarwinWakeCode`'s `wake`) and `Thread.Futex.wait` (`FW`: a `LinuxWaitCode` or a
+`DarwinWaitCode`), its `debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait` (with no
+timeout `wait` is one call of `Thread.Futex.wait`; its timeout branch is a continuation the proofs
+never take). The fields are programs and equations between programs; a translation gives them
+once (`Threadsync.futexCode`, `Proofs/Threadsync/DeadlineInit.lean`; the cases' `futexCode`,
+`Proofs/Threadsync/DeadlineInitCases.lean`), and each primitive's code structure extends it. -/
 structure ThreadFutexCode (Tgt : Type) where
   /-- The program's `Thread.Futex.wake` and `debug.assert`. -/
   wake : Ptr → BitVec 32 → ConcM Tgt Unit
+  /-- The program's `Thread.Futex.wait`. -/
+  FW : FutexWaitCode Tgt
   dassert : Bool → Result Unit
   dassert_true : (dassert true).run = some (.ok ()) := by rfl
   /-- `Thread.Futex.Deadline.init`: with no timeout, the bytes `dl0`. -/
@@ -743,7 +804,7 @@ structure ThreadFutexCode (Tgt : Type) where
   dwait : Ptr → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)
   dwait_eq : ∃ (kT : Ptr → Ptr → BitVec 32 → Option (BitVec 64) → CM Tgt σd Ed)
       (fin : Ed → ConcM Tgt (Except ErrName Unit)),
-    (∀ q p e, dwait q p e = ThreadFutexCode.dwaitOf kT dret fin q p e) ∧
+    (∀ q p e, dwait q p e = ThreadFutexCode.dwaitOf kT dret fin FW.wait q p e) ∧
       ∀ v, fin (dret v) = pure v
 
 attribute [instance] ThreadFutexCode.inhd

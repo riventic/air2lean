@@ -101,6 +101,9 @@ def waitCode : LinuxWaitCode Tgt where
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
     rfl, by first | rfl | simp only [Zig.unwrapPayload, CNorm.liftMem_lift_pure]⟩
 
+/-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
+def futexWait : FutexWaitCode Tgt := .linux waitCode
+
 -- END case instances
 
 /-- **`Thread.Futex.wake(p, c)`** (Linux, `c ≠ 0`) at a live word `p`: the OS wake of up to

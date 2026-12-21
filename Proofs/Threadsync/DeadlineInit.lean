@@ -1,5 +1,6 @@
 import Proofs.Threadsync.Gen
 import Proofs.Threadsync.Deadline
+import Proofs.Threadsync.Futex
 
 /-!
 # `Thread.Futex.Deadline.init(null)` in this program's translation
@@ -38,11 +39,12 @@ theorem dinit_eq [Zig.Os.HasEnv] : Thread_Futex_Deadline_init none = (pure dl0 :
   rfl
 
 /-- The futex code of this program's translation (`ThreadFutexCode`,
-`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake`, `debug.assert`, and
+`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake` and `wait`, `debug.assert`, and
 `Thread.Futex.Deadline`'s `init` and `wait`, which `Thread.Condition` and `Thread.ResetEvent` call
 (`condCode`, `eventCode`). -/
 def futexCode [Zig.Os.HasEnv] : Zig.Full.ThreadFutexCode Tgt where
   wake := Thread_Futex_wake
+  FW := Futex.futexWait
   dassert := debug_assert
   dinit := Thread_Futex_Deadline_init
   dinit_eq := dinit_eq

@@ -121,9 +121,6 @@ def futexWaitCancelableCOf (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (
     futexWaitCOf o io p expected
     lateCancelC
 
-def threadFutexWaitCOf (o : ByteOrder) (p : Ptr) (expected : BitVec 32) : CM Tgt σ Unit :=
-  threadFutexWaitC p (o.swapBits expected)
-
 /-! ### `.little` is the existing model -/
 
 theorem atomicLoadCOf_little {n : Nat} (ord : AtomicOrder) (align : Nat) (p : Ptr) :
@@ -141,8 +138,5 @@ theorem cmpxchgCOf_little {n : Nat} (succ fail : AtomicOrder) (align : Nat) (p :
     (expected new : BitVec n) :
     (cmpxchgCOf .little succ fail align p expected new : CM Tgt σ (Option (BitVec n))) =
       cmpxchgC succ fail align p expected new := rfl
-
-theorem threadFutexWaitCOf_little (p : Ptr) (expected : BitVec 32) :
-    (threadFutexWaitCOf .little p expected : CM Tgt σ Unit) = threadFutexWaitC p expected := rfl
 
 end Zig

@@ -1307,7 +1307,7 @@ def run_attest(translator, cases, paths):
 INSTANCE_NAMES = {
     "Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
     "Cond": dict(threadMutex="mutex", threadCond="cond"),
-    "Futex": dict(wakeCode="Futex.wakeCode"),
+    "Futex": dict(wakeCode="Futex.wakeCode", waitCode="Futex.waitCode", futexWait="Futex.futexWait"),
     "DeadlineInit": dict(dl0="Threadsync.dl0", dinit_timeout="Threadsync.dinit_timeout"),
     "Event": dict(resetEvent="event"),
     "Handoff": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", threadCond="cond", resetEvent="event",
