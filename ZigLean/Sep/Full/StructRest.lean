@@ -476,41 +476,9 @@ theorem FLock.Fits.wp_readIo {γ : Type} {L : FLock γ} {K : FPrim γ} {Tgt : Ty
       exact ⟨r, A, Z, K', bs, h₁, fun l fc hl => hsub l fc (hr₁ l fc hl), h₃⟩)
     hsh (StructLo.io_cov hio) hrec hi hc hg h
 
-/-- The encoding of a client struct's `bool` field: the translation's `bool` dictionary (Zig up
-to 0.16.0 `boolEncLoose`, `store i1`; Zig 0.17 the registered `Enc Bool`), which reads back as
-stored (`LawfulEnc`) and has one byte. A client protocol and its code structure take the struct's
-`bool` encoding from its layout, so one proof covers every version's translation. -/
-structure BoolEnc where
-  enc : Enc Bool
-  [lawful : @LawfulEnc Bool enc]
-  size_eq : enc.size = 1
-
--- (`fsym`'s side conditions on the encoding's size, `0 < Enc.size Bool`, by its arithmetic)
-attribute [instance] BoolEnc.lawful
-attribute [fsym_arith] BoolEnc.size_eq
-
-namespace BoolEnc
-
-/-- Zig 0.17's `bool` (`store i8` of the zero extension): the registered `Enc Bool`. -/
-def std : BoolEnc := ⟨inferInstance, rfl⟩
-
-/-- Zig up to 0.16.0's `bool` (`store i1`, bit 0 defined): `boolEncLoose` (premise TRU-07). -/
-def loose : BoolEnc := ⟨boolEncLoose, rfl⟩
-
-/-- A `bool`'s bytes in the encoding: one byte. -/
-theorem size_encode (eb : BoolEnc) (b : Bool) : (eb.enc.encode b).size = 1 :=
-  (@LawfulEnc.size_encode Bool eb.enc _ b).trans eb.size_eq
-
-end BoolEnc
-
-/-- The bytes that a write wrote read back (`extract_writeBytes` as a rewrite of `fsym`'s
-arithmetic). With a field of an abstract encoding (a `BoolEnc`'s) the bytes of the struct after
-`main`'s stores are not closed, so a read of another field is not evaluated: it is normalized
-through the later writes (`extract_writeBytes_other`) to the write of the field. -/
-@[fsym_arith] theorem extract_writeBytes_written {a cs : Array Byte} {o lo hi : Nat}
-    (h : o + cs.size ≤ a.size) (hlo : lo = o) (hhi : hi = o + cs.size) :
-    (writeBytes a o cs).extract lo hi = cs := by
-  subst lo hi; exact extract_writeBytes a o cs h
+/-- Zig up to 0.16.0's `bool` (`store i1`, bit 0 defined) as a client struct's `bool` encoding
+(`BoolEnc`, `Full/Typed.lean`): `boolEncLoose` (premise TRU-07). -/
+def BoolEnc.loose : BoolEnc := ⟨boolEncLoose, rfl⟩
 
 end Full
 end Zig
