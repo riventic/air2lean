@@ -49,7 +49,10 @@ A field of a packed union is read by a reinterpretation of the whole cell: throu
 every version, and also as a value and by `@bitCast` from 0.16.0. If the padding is dirty, the
 `u24` is larger than any `u24`. Whether it is dirty depends on the value's history, which one
 instruction does not show, so `CheckCtx.checkPaddedUnion` rejects every instruction that yields or
-takes a value of a packed union with padding bits, or a pointer to a field of one. Zig 0.14.1 and
+takes a value of a packed union with padding bits, or a pointer to a field of one. The rule holds at
+every version, not only from 0.16.0: at 0.15.2 (and 0.14.1) a value read is right, but the read of
+the same field through a pointer returns `0xaa000005` natively, where the model of 0.15.2 gave `5`.
+Zig 0.14.1 and
 0.15.2 allow a field narrower than the union; its padding counts too (`paddedPackedUnion`).
 Packed structs are not affected from 0.15.2: `==`, `@bitCast`, field reads and a use inside another
 packed struct mask the value. (0.14.1 compares the padding; that backend and version stay behind
@@ -62,8 +65,11 @@ unrecorded backends are rejected with a message that says that their lowering is
 
 ## Effect on what is committed
 
-No committed `stage2_x86_64` export, golden or run record has one of these constructs, except the
-rejection fixture `stage2-air/<version>` (`setNib`, already rejected). No theorem or claim is about
-one of them on this backend. `test_padding_and_shl_sat_rejected`
+Checked over the 128 committed AIR directories that are `stage2_x86_64` exports or x86_64 goldens of
+the examples (the goldens relabelled to `stage2_x86_64`), per function. Outside the fixture of this
+document the rules reject the functions `nibArg`, `nibSigned` and `setNib` of the example `layout`,
+which the stage2 run records already leave out, and the rejection fixture `stage2-air/<version>`
+(`setNib`). So no golden, run record, theorem or claim about this backend has one of the
+constructs. `test_padding_and_shl_sat_rejected`
 (`tests/roadmap/build-modes/stage2_rules.py`) checks the rejection of each function on its own at all
 four versions, and that the same AIR is accepted under `stage2_llvm`.

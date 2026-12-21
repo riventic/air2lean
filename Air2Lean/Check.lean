@@ -1396,9 +1396,9 @@ def CheckCtx.checkPaddedUnion (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       | some n => s!"{n}-bit "
       | none => ""
     cx.fail line s!"a value or a field of type {u}, a {bits}packed union with padding bits (its \
-      own or a field's), is outside the subset with backend {d.backend} at Zig {d.version}: a field read or `@bitCast` \
-      returns the padding bits, which {d.unmaskedText}; the LLVM backend is not affected: use it, \
-      or a packed union of 8, 16, 32 or 64 bits"
+      own or a field's), is outside the subset with backend {d.backend} at Zig {d.version}: a field \
+      read or `@bitCast` returns the padding bits, which {d.unmaskedText}; the LLVM backend is not \
+      affected: use it, or a packed union of 8, 16, 32 or 64 bits"
 
 /-- A float `@mod` (scalar or vector) on a backend whose lowering the model does not state
 (`Dialect.floatModLowering?`: only the LLVM and the self-hosted x86_64 backends) is outside the
