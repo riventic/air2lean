@@ -20,9 +20,9 @@ semaphore, with any number of waiters and posters. Both ops take the mutex, so b
 caller part (`plainPart`), keep it (`keepPart`) and pay their ticks (the mutex's, the wait loop's,
 the condition's) from its unmetered fragment. The straight-line parts (`lockLoopOf`, the loop
 body, `takeOf`, `postOf`'s body) are `fsym` walks; the junctions at a continuation are rule
-steps (`WP.bind`, `WP.mono`, the continuation's equation), since `fsym` cannot yet step through a continuation by its local
-equation (ledger `fsym-abstract-shape`). A program instantiates it with its generated names and
-`simp`/`rfl` proofs of the equations (`Proofs/Sync/IoSemaphore.lean`, and one instance per golden
+steps (`WP.bind`, `WP.mono`, the continuation's equation), since `fsym` cannot yet step through
+a continuation by its local equation (ledger `fsym-abstract-shape`). A program instantiates it
+with its generated names and `simp`/`rfl` proofs of the equations (`Proofs/Sync/IoSemaphore.lean`, and one instance per golden
 case in `Proofs/Sync/SemCases.lean`).
 -/
 
