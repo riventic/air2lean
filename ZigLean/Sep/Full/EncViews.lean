@@ -96,7 +96,8 @@ theorem EncField.vectorElem {α : Type} [Enc α] {n i : Nat} (hi : i < n) :
       · intro j hj
         have hj : j < n := by simpa using hj
         rw [Nat.succ_mul]
-        have hg : (s.set i v).toArray[j]! = (s.set i v)[j] := by simp [hj]
+        have hg : (s.set i v).toArray[j]! = (s.set i v)[j] := by
+          rw [getElem!_pos _ _ (by simp [hj])]; rfl
         rw [hg]
         by_cases hij : j = i
         · subst hij
@@ -115,6 +116,7 @@ theorem EncField.vectorElem {α : Type} [Enc α] {n i : Nat} (hi : i < n) :
       if h : xs.size = n then pure ⟨xs, h⟩ else (throw .unspecified : Result (Vector α n))) = _
     rw [hm]
     simp [bind, ExceptT.bind, pure, ExceptT.pure, ExceptT.mk, ExceptT.bindCont]
+    rfl
 
 /-- **No byte view of an integer below its most significant byte**: `#[.part 8 1]` decodes as
 the `u8` 1, but written at byte 0 of the `u16` 0 the bytes do not decode, so the `u8` at byte 0 of
@@ -123,9 +125,9 @@ theorem not_encField_bitVec16_byte0 {get : BitVec 16 → BitVec 8}
     {set : BitVec 16 → BitVec 8 → BitVec 16} : ¬ EncField (BitVec 16) (BitVec 8) 0 get set := by
   intro h
   have := h.set_dec (bs := #[.int 0, .int 0]) (cs := #[.part 8 1]) (s := 0) (v := 1) rfl
-    (by decide) rfl (by decide)
+    rfl rfl rfl
   have e : (Enc.decode (writeBytes (#[.int 0, .int 0] : Array Byte) 0 #[.part 8 1]) :
-      Result (BitVec 16)) = throw .unspecified := by decide
+      Result (BitVec 16)) = throw .unspecified := rfl
   rw [e] at this
   exact nomatch this
 
@@ -137,9 +139,9 @@ theorem not_encField_bytes4_bitVec32 {get : Vector (BitVec 8) 4 → BitVec 32}
     ¬ EncField (Vector (BitVec 8) 4) (BitVec 32) 0 get set := by
   intro h
   have := h.get_dec (bs := #[.part 8 1, .int 0, .int 0, .int 0]) (s := #v[1, 0, 0, 0]) rfl
-    (by decide)
+    rfl
   have e : (Enc.decode ((#[.part 8 1, .int 0, .int 0, .int 0] : Array Byte).extract 0 (0 + 4)) :
-      Result (BitVec 32)) = throw .unspecified := by decide
+      Result (BitVec 32)) = throw .unspecified := rfl
   rw [show Enc.size (BitVec 32) = 4 from rfl, e] at this
   exact nomatch this
 
