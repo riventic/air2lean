@@ -695,6 +695,19 @@ class Relocation:
         return path.startswith(RELOCATIONS) or any(fnmatch.fnmatchcase(path, pattern) for pattern in self.frozen)
 
 
+def relocated_text(root):
+    """`text` -> `text` with the names of every relocation file of the tree at `root` renamed: a
+    check that compares an identity with its base revision (scripts/engine-ledger.py's row titles)
+    renames the base's side, so a recorded move is not a different identity."""
+    relocations = [Relocation(p) for p in sorted((Path(root) / RELOCATIONS).glob('*.json'))]
+
+    def rename(text):
+        for relocation in relocations:
+            text = relocation.rename(text)
+        return text
+    return rename
+
+
 def residual_patterns(directories):
     """Mentions of a directory the relocation empties that the rewrite leaves: before the name of a
     deleted module (`Lib/Dir/Gone.lean`) or a list (`Dir/{A,B}`). Reported for a hand edit."""
