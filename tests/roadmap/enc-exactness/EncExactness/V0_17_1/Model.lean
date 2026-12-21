@@ -22,6 +22,12 @@ namespace EncExactness.V0_17_1.Model
 def result {α : Type} (f : MemM α) : Option (Except Error α) :=
   ((f.run (mem0 .fresh)).run).map (·.map Prod.fst)
 
+/-- The result of running the atomic `f` (a thread program) from the translation's initial
+memory, on its one thread. -/
+def cresult {α : Type} (f : ConcM Tgt α) : Option (Except Error α) :=
+  ((Sched.run ⟨.any, .available⟩ dispatch 100000 (fun _ => 0) f (mem0 .fresh)).run).map
+    (·.map Prod.fst)
+
 /-- A stored `i24` reads back as stored at every version: the store and the load use one
 encoding (`intEncOf` up to 0.16.0, `intEncExt` from 0.17.0). -/
 theorem i24RoundTrip_exact : result (i24RoundTrip (-2)) = some (.ok (-2)) := by decide +kernel
@@ -73,10 +79,10 @@ def main : IO Unit := do
   line "boolByte" (result (boolByte true))
   line "boolOfU8Zero" (result (boolOfU8 0))
   line "boolOfU8One" (result (boolOfU8 1))
-  line "boolOfAtomicU8" (result (boolOfAtomicU8 1))
+  line "boolOfAtomicU8" (cresult (boolOfAtomicU8 1))
   line "boolOfMemset" (result (boolOfMemset 1))
   line "boolRoundTrip" (result (boolRoundTrip true))
-  line "boolOfAtomicBool" (result (boolOfAtomicBool true))
+  line "boolOfAtomicBool" (cresult (boolOfAtomicBool true))
   line "boolOfBitStore" (result (boolOfBitStore false))
   -- Native prints whether the word is 0 (an address otherwise varies with the build); the model
   -- once printed 0x1 here.
