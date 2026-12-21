@@ -922,7 +922,8 @@ theorem PartStep.word {G G' : ThreadId → γ} {rY : Res} {m m' : Mem} {t : Thre
       (∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm) ∧
       W.Ok m' B ∧ W.hist m' = W.hist m ∧ L.Inv G' (rsum (W.cellsR m') rY) m' ∧
       Res.Sim (rsum (W.cellsR m') rY) (rsum (W.cellsR m) rY) := by
-  obtain ⟨hc, hg, hi, r, hs, hG, hi'⟩ := h
+  have hs := h.fstep
+  obtain ⟨hc, hg, hi, r, -, -, -, hG, hi'⟩ := h
   obtain ⟨hcells, hw', hh, hi''⟩ := hi'.partWordPost hw hs.cells
   exact ⟨r, hc, hg, hi, hs, hG, hcells, hw', hh, hi'', cellsR_sim hcells⟩
 
@@ -957,7 +958,8 @@ theorem wp_liftPartW (hP : L.Fits K P U ok) (hW : W.InRest U A) {α : Type} {x :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n := by
   obtain ⟨rX, hL, hU⟩ := (hP.inv _ _).mp hi
   obtain ⟨hw, rY, rfl, hY⟩ := hW _ _ _ hU
-  refine hL.wp_liftPart hc hgo htt hp (fun a m' r' hr hq hs hc' hL' => ?_) hret
+  refine hL.wp_liftPart hc hgo htt hp (fun a m' r' hr hq ⟨_, hf, hs⟩ hc' hL' => ?_) hret
+  replace hs := hf.rest hs
   obtain ⟨hcells, hw', hh, hL'⟩ := hL'.partWordPost hw hs.cells
   exact h a m' r' rY hr hq hc' hU hL hY hs hcells hw' hh hL'
 
@@ -987,7 +989,8 @@ theorem wp_liftPartWCur (hP : L.Fits K P U ok) (hW : W.InRest U A) {α : Type} {
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n := by
   obtain ⟨rX, hL, hU⟩ := (hP.inv _ _).mp hi
   obtain ⟨hw, rY, rfl, hY⟩ := hW _ _ _ hU
-  refine hL.wp_liftPartCur hc hgo htt hp (fun a m' r' hr hq hs hc' hL' => ?_) hret
+  refine hL.wp_liftPartCur hc hgo htt hp (fun a m' r' hr hq ⟨_, hf, hs⟩ hc' hL' => ?_) hret
+  replace hs := hf.rest hs
   obtain ⟨hcells, hw', hh, hL'⟩ := hL'.partWordPost hw hs.cells
   exact h a m' r' rY hr hq hc' hU hL hY hs hcells hw' hh hL'
 

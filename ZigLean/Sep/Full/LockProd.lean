@@ -1488,7 +1488,8 @@ theorem U_pstep (hp : A.Pair B) {U : (ThreadId → γ) → Res → Mem → Prop}
     {rXA : Res} {G' : ThreadId → γ} {m' : Mem} (hU : Pair.U B U G rXA m)
     (h : A.PartStep t G rXA m G' m') (step : StepKeeps A B U) :
     ∃ rXA', Res.Sim rXA' rXA ∧ Pair.U B U G' rXA' m' := by
-  obtain ⟨hc, hg, hi, r, hs, rfl, hi'⟩ := h
+  have hs := h.fstep
+  obtain ⟨hc, hg, hi, r, -, -, -, rfl, hi'⟩ := h
   obtain ⟨sB, rL, rH, rX, rfl, hsB, hk, hu⟩ := hU
   obtain ⟨rX', hsim, hu'⟩ := step t G sB rL rH rX m m' r hc hg hsB hk hi hs hi' hu
   have hsim' : Res.Sim (rsum sB rX') (rsum sB rX) := (Res.Sim.refl sB).union hsim

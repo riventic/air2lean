@@ -486,7 +486,8 @@ theorem Inv.partStep {G G' : ThreadId → γ} {rX : Res} {m m' : Mem} {t : Threa
     (hI : S.Inv G m) (hcp : ∀ g r, C.ph (L.setPart g r) = C.ph g)
     (hsp : ∀ g r, S.ph (L.setPart g r) = S.ph g) (h : L.PartStep t G rX m G' m')
     (hS : C.S.hist m' = C.S.hist m) : S.Inv G' m' := by
-  obtain ⟨-, -, hL, r, hs, rfl, -⟩ := h
+  have hs := h.fstep
+  obtain ⟨-, -, hL, r, -, -, -, rfl, -⟩ := h
   have hph : ∀ (f : γ → Prop), (∀ g r, f (L.setPart g r) ↔ f g) → ∀ u,
       f (upd G t (L.setPart (G t) r) u) ↔ f (G u) := fun f hf u => by
     by_cases e : u = t

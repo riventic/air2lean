@@ -116,10 +116,10 @@ theorem U_mainRmw {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {x₁ : X} {ord 
       (by rw [upd_self]; exact he₁.trans he₀.symm) (by rw [upd_self]; rfl) hhE hs.waiters hclk
       (Nat.le_of_eq (by rw [hs.threads])) (fun h => by rw [upd_self]; exact hwxk h)
       (fun h => absurd hmain (by rw [h.2]; decide)) hfr hkE hkL
-  have hnew : ∀ e ∈ m'.footprint, e.block = 0 → e.kind.isWrite = true →
-      (∃ e₀ ∈ m.footprint, e.Narrows e₀) ∨
+  have hnew : ∀ e ∈ m'.footprint, e.block = 0 → e.kind.isWrite = true → 0 < e.len →
+      e.off < 24 → (∃ e₀ ∈ m.footprint, e.Narrows e₀) ∨
       (∃ u, u < 3 ∧ (G u).2.ph.fd = false ∧ VClock.le e.clock (m'.clocks[u]!) = true) :=
-    fun e he _ _ => (hs.fpc e he).imp_right fun hle => ⟨0, by decide, hmain, by rw [← hc]; exact hle⟩
+    fun e he _ _ _ _ => (hs.fpc e he).imp_right fun hle => ⟨0, by decide, hmain, by rw [← hc]; exact hle⟩
   have hattr := attr_step hu (G' := G) (fun _ => rfl) hclk hhE hnew
   have hbnd : ∀ u, (u = 1 ∨ u = 2) → bnd (upd G 0 ((G 0).1, x₁)) m' u = bnd G m' u := by
     rintro u (rfl | rfl) <;> unfold bnd <;> rw [hX _ (by decide)]
@@ -569,7 +569,7 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
     U Lo (upd G t ((L Lo).setPart (G t) r)) rX m := by
   obtain ⟨rY, hrX, hY⟩ := Rest.split (fun _ => ev_box) hu.rest
   subst hrX
-  exact U_own_native hu hY hng hc (FStepIn.refl _ _) (fun _ _ => rfl) rfl hi'
+  exact U_own_native hu hY (.inl hng) hc (FStepIn.refl _ _) (fun _ _ => rfl) rfl hi'
 
 /-- **`main`'s spawn of task `k`**: `main` copies its duplicable plain mode `rM` for the task
 (`EUpd.plain_split`), then forks (`inv_spawnParts`). -/

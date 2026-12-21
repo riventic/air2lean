@@ -54,14 +54,15 @@ theorem Fits.inv_partStep (hF : L.Fits K P U ok) {G : ThreadId → γ} {g : γ} 
     {rX : Res} {t : ThreadId} {m m' : Mem} (hc : m.current = t)
     (hg : L.ph g ≠ .gone ∨ (t < m.threads.size ∧ joinedB m t = false))
     (hL : L.Inv (upd G t g) rX m) (hU : U (upd G t g) rX m)
-    (hs : FStepIn (rsum (L.wordR m) rX).owned m m'
-      ((rsum (L.wordR m) rX).shared.inter (rsum (L.part g) (L.held g)).shared))
+    (hs : ∃ hF, L.StepFrame (upd G t g) rX m t hF ∧
+      FStepIn hF.owned m m' (hF.shared.inter (rsum (L.part g) (L.held g)).shared))
     (hL' : L.Inv (upd G t (L.setPart g r)) rX m') :
     P.inv (upd G t (L.setPart g r)) m' := by
   have hG : upd G t (L.setPart g r) = upd (upd G t g) t (L.setPart (upd G t g t) r) := by
     rw [upd_self, upd_upd]
+  obtain ⟨hF', hf, hs⟩ := hs
   obtain ⟨rX', hsim, hU'⟩ := hF.pstep t (upd G t g) rX m _ m'
-    ⟨hc, by rw [upd_self]; exact hg, hL, r, by rw [upd_self]; exact hs, hG, hG ▸ hL'⟩ hU
+    ⟨hc, by rw [upd_self]; exact hg, hL, r, hF', hf, by rw [upd_self]; exact hs, hG, hG ▸ hL'⟩ hU
   exact (hF.inv _ _).mpr ⟨rX', hL'.congrX hsim.heap hsim.know hsim.gh, hG ▸ hU'⟩
 
 /-- **A step of a thread that exists and was not joined on its own part keeps the protocol**
@@ -456,7 +457,8 @@ theorem Fits.wp_holdParts (hF : L.Fits K P U ok) {α : Type} {x : MemM α}
   obtain ⟨rX, hiL, hU₀⟩ := (hF.inv G' m).mp hi
   obtain ⟨ht, hjt⟩ := hiL.ht (by rw [hh]; decide)
   refine hiL.wp_liftMem hc ht hjt htt (hpa _ (hiL.res t (LPh.held_of_holds hh)) (hiL.pdisj t))
-    (fun a m' r' _ hq hs hc' hk => ?_) (.inl hpart)
+    (fun a m' r' _ hq ⟨_, hfr, hs⟩ hc' hk => ?_) (.inl hpart)
+  replace hs := hfr.rest hs
   obtain ⟨rp, rh, hd, rfl, hqp, hqh⟩ := hq
   obtain ⟨hph, hpt, hhd⟩ := hg' a rp rh hqp hqh
   have hl := hk (g' rp rh) (by rw [hph, hh]) (by rw [hpt, hhd])

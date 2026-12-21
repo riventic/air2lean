@@ -438,7 +438,8 @@ rest: the step frames the rest (`FStepIn.restX`, `U_step`). -/
 theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
     (G' : ThreadId → Gh) (m' : Mem) (hs : L.PartStep t G rX m G' m') (hu : U G rX m) :
     ∃ rX', Res.Sim rX' rX ∧ U G' rX' m' := by
-  obtain ⟨hc, hg, hi, r, hfs, rfl, -⟩ := hs
+  have hfs := hs.fstep
+  obtain ⟨hc, hg, hi, r, _, -, -, rfl, -⟩ := hs
   have hx : upd (fun u => (G u).2) t (L.setPart (G t) r).2 = fun u => (G u).2 := upd_same _ _
   exact ⟨rX, .refl _, U_step hu hc (hi.ht_or hg).2 hfs.restX (by rw [hx]; exact hu.shape)⟩
 

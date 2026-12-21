@@ -207,7 +207,8 @@ rest: the threads stay (`U_part` at the new memory). -/
 theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
     (G' : ThreadId → Gh) (m' : Mem) (hs : L.PartStep t G rX m G' m') (hu : U G rX m) :
     ∃ rX', Res.Sim rX' rX ∧ U G' rX' m' := by
-  obtain ⟨-, -, -, r, hfs, rfl, -⟩ := hs
+  have hfs := hs.fstep
+  obtain ⟨-, -, -, r, _, -, -, rfl, -⟩ := hs
   obtain ⟨hsh, hrest, hmid⟩ := U_part (t := t) (r := r) hu
   exact ⟨rX, .refl _, by unfold Shape at hsh ⊢; rw [hfs.threads]; exact hsh, hrest, hmid⟩
 
