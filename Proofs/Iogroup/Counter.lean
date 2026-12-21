@@ -1325,7 +1325,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     fun s1 m₁ r₁ _ hr₁ ho₁ hq₁ hs₁ => ?_)
   obtain ⟨rfl, hm₁e⟩ := alloc_ok hr₁
   obtain ⟨A, b, hq₁⟩ := hq₁
-  obtain ⟨⟨hpb, -, hA8⟩, hb₁⟩ := sep_lift.mp hq₁
+  obtain ⟨⟨hpb, -, -, hA8⟩, hb₁⟩ := sep_lift.mp hq₁
   obtain rfl : b = 0 := by cases hpb; rfl
   rw [show (⟨some ({ mem0 σ with current := 0 } : Mem).blocks.size, 0⟩ : Ptr) = cPtr from rfl]
     at hb₁ ⊢
