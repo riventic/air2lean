@@ -36,7 +36,6 @@ docs/theorem-inventory.md.
 from __future__ import annotations
 
 import argparse
-import copy
 import functools
 import hashlib
 import importlib.util
@@ -105,7 +104,12 @@ def module_path(module: str) -> Path:
 
 
 def gen_module(example: str) -> str:
-    return f'Proofs.{example.capitalize()}.Gen'
+    return f'Proofs.{family_name(example)}.Gen'
+
+
+def family_name(example: str) -> str:
+    """The namespace and `Proofs/` directory of an example (scripts/gen-integrity.py `case_api`)."""
+    return example[0].upper() + example[1:]
 
 
 def canonical_example(module: str) -> str | None:
@@ -147,17 +151,6 @@ class BuildCommand:
     def renewal(self, lake: Path) -> list[str]:
         """Fresh renewal permits rebuilding; historical recording keeps captured policy."""
         return [arg for arg in self.invocation(lake) if arg != '--no-build']
-
-    def existing(self, root: Path) -> BuildCommand:
-        """The recorded targets that still exist, for a renewal: a module deleted since the
-        recording has no theorem left to check, and Lake refuses its missing source. Library
-        and executable targets carry no dot and always stay."""
-        kept = copy.copy(self)
-        kept.modules = [m for m in self.modules if '.' not in m or (root / module_path(m)).is_file()]
-        if not kept.modules:
-            raise Error('every recorded build target is deleted: drop the run instead')
-        kept.lake_args = [a for a in self.lake_args if a not in self.modules or a in kept.modules]
-        return kept
 
 
 def parse_build_command(root: Path, command: list[str], *, lake: str | None = None) -> BuildCommand:
@@ -588,10 +581,6 @@ CASE_NAMESPACE = 'CaseContracts'
 CASE = r'V\d+_\d+_\d+\.H_[0-9a-f]+'
 
 
-def case_id(zig: str, target: str) -> str:
-    return f'V{zig.replace(".", "_")}.H_{target.encode("ascii").hex()}'
-
-
 def translation_label(tr: dict) -> str:
     return f'{tr["zig"]}/{tr["target"]}' + (' Open case' if 'contracts' in tr else '')
 
@@ -604,17 +593,18 @@ def derived_case(thm: dict, tr: dict) -> dict | None:
     a golden case, or the Open case that `tr` names (`open_translations`). None when `tr` is the
     theorem's own public translation, which its module checks. The case theorem may be missing,
     which `case_result` reports."""
-    family = thm['example'].capitalize()
-    case = case_id(tr['zig'], tr['target'])
+    example, family = thm['example'], family_name(thm['example'])
     if 'contracts' in tr:
-        contracts, gen = tr['contracts'], tr['gen']
+        contracts, stream = tr['contracts'], 'Open'
     elif thm.get('gen') or tr['gen'] == f'Proofs/{family}/Gen.lean':
         return None
     else:
-        contracts, gen = CASE_NAMESPACE, f'Proofs/{family}/Gen/{case.replace(".", "/")}/Gen.lean'
-    return {'name': f'{family}.{contracts}.{case}.{thm["name"].removeprefix(family + ".")}',
-            'module': thm['module'] + 'Cases', 'example': thm['example'], 'scope': thm['scope'],
-            'gen': gen, 'contracts': contracts}
+        contracts, stream = CASE_NAMESPACE, 'Gen'
+    gen = GI().case_api(example, tr['zig'], tr['target'], stream)[0]
+    namespace = GI().case_api(example, tr['zig'], tr['target'], contracts)[1]
+    return {'name': f'{namespace}.{thm["name"].removeprefix(family + ".")}',
+            'module': thm['module'] + 'Cases', 'example': example, 'scope': thm['scope'],
+            'gen': gen, 'contracts': contracts, 'stream': stream}
 
 
 def case_blocks(text: str, family: str, contracts: str) -> tuple[dict[str, str], str]:
@@ -645,15 +635,29 @@ def foreign_references(block: str, family: str, stream: str, case: str | None) -
     return sorted(bad)
 
 
-def case_module_problems(root: Path, module: str, text: str, family: str, contracts: str,
-                         gen: str, public: str, discovered: dict) -> list[str]:
-    """A case module checks only its own translation `gen`: it imports `gen` and not the public
-    translation `public` (the case theorem's text could name its declarations), and the case's
-    block opens `gen`'s namespace and names no other translation. The text outside the case
-    blocks (imports aside) is shared by every case, so it names no case's translation."""
-    stream = Path(gen).parts[2]
-    case = '.'.join(Path(gen).parts[3:5])
-    namespace = f'{family}.{stream}.{case}'
+def case_module_problems(root: Path, module: str, example: str, contracts: str, version: str,
+                         host: str, stream: str, public: str, discovered: dict) -> list[str]:
+    """A case module checks only its own translation, the case (`version`, `host`) of `stream`
+    (scripts/gen-integrity.py `case_api`): it imports that translation and not the public one
+    `public` (the case theorem's text could name its declarations), and the case's block opens
+    the translation's namespace and names no other translation. The text outside the case
+    blocks (imports aside) is shared by every case, so it names no case's translation. Shared
+    within an invocation through `discovered`."""
+    key = ('case module', root, module, contracts, version, host, stream, public)
+    if key not in discovered:
+        discovered[key] = _case_module_problems(root, module, example, contracts, version, host,
+                                                stream, public, discovered)
+    return discovered[key]
+
+
+def _case_module_problems(root, module, example, contracts, version, host, stream, public, discovered):
+    path = root / module_path(module)
+    if not path.is_file():
+        return [f'no {module_path(module)}']
+    text = path.read_text()
+    family = family_name(example)
+    gen, namespace = GI().case_api(example, version, host, stream)
+    case = namespace.removeprefix(f'{family}.{stream}.')
     blocks, outside = case_blocks(text, family, contracts)
     block = blocks.get(case)
     if block is None:
@@ -702,8 +706,8 @@ def case_result(root: Path, inv: dict, thm: dict, decl: dict, case: dict, tr: di
     if (own['zig'], own['target']) != (tr['zig'], tr['target']):
         return f'case theorem {name}: {case["gen"]} is a translation for {own["zig"]}/{own["target"]}', None
     public = gen_key(thm) if thm.get('gen') else gen_module(thm['example'])
-    problems = case_module_problems(root, module, path.read_text(), thm['example'].capitalize(),
-                                    case['contracts'], case['gen'], public, discovered)
+    problems = case_module_problems(root, module, thm['example'], case['contracts'], tr['zig'],
+                                    tr['target'], case['stream'], public, discovered)
     if problems:
         return f'case theorem {name}: ' + '; '.join(problems), None
     if not runs:
@@ -721,22 +725,13 @@ def open_case_errors(root: Path) -> list[str]:
         public = gi.open_module(family)
         if not (root / public).is_file():
             continue  # no Open case is expected (scripts/gen-integrity.py open_profiles)
-        name = family[0].upper() + family[1:]
         for module, (_, without) in sorted(modules.items()):
-            mod = f'Proofs.{name}.{module}Cases'
-            path = root / module_path(mod)
-            text = path.read_text() if path.is_file() else None
+            mod = f'Proofs.{family_name(family)}.{module}Cases'
             for version in versions(root):
-                if version in without:
-                    continue
-                gen = gi.case_api(family, version, 'linux', 'Open')[0]
-                label = f'{mod}: Open case {version}/linux'
-                if text is None:
-                    errors.append(f'{label}: no {module_path(mod)}')
-                    continue
-                errors += [f'{label}: {problem}' for problem in case_module_problems(
-                    root, mod, text, name, contracts, gen, '.'.join(Path(public).with_suffix('').parts),
-                    discovered)]
+                if version not in without:
+                    errors += [f'{mod}: Open case {version}/linux: {problem}' for problem in case_module_problems(
+                        root, mod, family, contracts, version, 'linux', 'Open',
+                        gen_key({'gen': public}), discovered)]
     return errors
 
 

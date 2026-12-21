@@ -955,7 +955,7 @@ class FixtureTests(unittest.TestCase):
         self.assertNotIn('Cases', (self.fx.root / ti.LIST).read_text())
         self.assertEqual(ti.derived_case(THEOREMS[0], ti.translations(self.fx.root, 'demo')[1]), {
             'name': f'{CASE}.f_spec', 'module': CASE_MODULE, 'example': 'demo', 'scope': 'sequential',
-            'gen': CASE_GEN, 'contracts': 'CaseContracts'})
+            'gen': CASE_GEN, 'contracts': 'CaseContracts', 'stream': 'Gen'})
         self.assertIsNone(ti.derived_case(THEOREMS[0], ti.translations(self.fx.root, 'demo')[0]))
         self.assertError(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {CASE}.f_spec)')
         self.fx.record('committed', '0.16.0', *self.fx.guard('committed', ['lake', 'build', 'Proofs'], 'Build completed\n'))

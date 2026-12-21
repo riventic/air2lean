@@ -683,12 +683,12 @@ def golden_profiles(families=None, root=None):
                 yield ex, version, os_name, args + translation_args(ex, os_name, files.__contains__, read_text)
 
 
-def golden_cases(families=None, root=None):
+def golden_cases(root=None):
     """Each (version, OS) translation that scripts/check.sh compares, with its expected file (the
     coverage denominator of the case modules here and of the case theorems in
     scripts/theorem-inventory.py)."""
     root = ROOT if root is None else root
-    for ex, version, os_name, args in golden_profiles(families, root):
+    for ex, version, os_name, args in golden_profiles(root=root):
         Ex = ex[0].upper() + ex[1:]
         golden = root / "tests/golden" / version / ex
         os_dir, os_gen = golden / f"air-{os_name}", golden / f"Gen-{os_name}.lean"
