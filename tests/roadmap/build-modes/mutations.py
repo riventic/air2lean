@@ -76,6 +76,18 @@ MUTANTS = {
     'wide-mul-0141-admitted': (
         'translator', 'Air2Lean/Air/Dialect.lean', '  | .x86_64 => d.version != .v0_14_1 || bits ≤ 64',
         '  | .x86_64 => true', ('Stage2Rules.test_wide_mul_rejected_at_0141',)),
+    'stage2-shl-sat-accepted': (
+        'translator', 'Air2Lean/Air/Dialect.lean',
+        'def shlSatLowered (d : Dialect) : Bool :=\n  match d.backendKind with\n  | .x86_64 => false',
+        'def shlSatLowered (d : Dialect) : Bool :=\n  match d.backendKind with\n  | .x86_64 => true',
+        ('Stage2Rules.test_padding_and_shl_sat_rejected',)),
+    'stage2-padded-atomic-load-accepted': (
+        'translator', 'Air2Lean/Check.lean', '    | .atomicLoad p _ => pure (p, "@atomicLoad", true)\n', '',
+        ('Stage2Rules.test_padding_and_shl_sat_rejected',)),
+    'stage2-padded-union-accepted': (
+        'translator', 'Air2Lean/Check.lean',
+        '  | some (.union _ "packed" _ fields) => padded id || fields.any (padded ·.2)\n  | _ => false',
+        '  | _ => false && padded id', ('Stage2Rules.test_padding_and_shl_sat_rejected',)),
     'stage2-admitted-any-target': (
         'translator', 'Air2Lean/Air/Profile.lean',
         '      q.target p', '      true',
