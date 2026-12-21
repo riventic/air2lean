@@ -356,7 +356,7 @@ theorem status_bytes {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d 
   rwa [enc_u32] at this
 
 /-- The task's futex wait on `status` throws only errors at which the native program stops
-(`status_bytes`). Workaround (engine ledger errok-native): the walk does not prove the premise
+(`status_bytes`). Workaround (engine ledger wp-eq-chain): the walk does not prove the premise
 `curBytes … = Enc.encode ?v` of the registered `futexWait_native_of_curBytes` by `status_bytes`
 (in a `WP` walk a caller's lemma whose conclusion is an equation is no chain lemma), so this
 composition is the walk's run fact for the wait's error outcome. -/

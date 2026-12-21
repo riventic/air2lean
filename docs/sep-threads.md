@@ -524,8 +524,12 @@ code is the **one weakest precondition `Proto.WP`** with an opt-in turn cost. Th
   facts a proof's invariant supplies: bytes that encode a value (`Decodes.of_curBytes`,
   `futexWait_native_of_curBytes`, `FOwned.curBytesOf`), a word with one atomic location
   (`SingleLoc`, `atomicStoreAt_native_single`, `atomicLoadAt_native_single`). A step through an
-  ownership bridge gets the error leaf from its thread triple; hand walks of raw `liftMem` steps
-  pass the facts by hand (engine ledger #errok-native). `run_native` states it of every run.
+  ownership bridge gets the error leaf from its thread triple. A raw `liftMem` step takes
+  `WP.liftMem_native` in an `fsym` walk: the library's outcome facts are `@[fsym_run]` lemmas, and
+  on the error outcome their premises are side goals that the invariant's facts in the context
+  meet (`wpRunFacts`). A step with no such fact keeps the error premise open, so the walk never
+  assumes that a step stops the native program (`raw_unspecified` in
+  `tests/roadmap/sep-auto/SepAuto/WP.lean`). `run_native` states it of every run.
 * **`cost = none` is exactly the partial-correctness `Safe`** (`Safe.sync_none`; no existing
   statement changes). The generic rules (`WP.sync`, `pickC`, `spawnC`, `joinC`, futex, group,
   lock rules, …) take `(hcost : P.cost = none := by first | rfl | assumption)`, which a concrete

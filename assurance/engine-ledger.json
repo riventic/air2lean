@@ -1667,11 +1667,21 @@
    "progress": "ThreadLocals.Leak now walks main and the worker with fsym. Full ownership of the slot transfers at spawn and join, and TLS exit supplies the dead-block knowledge for the non-returning load. The remaining raw-memory walks still need error discharge.",
    "request": "Since S4 a partial protocol's step may throw only errors at which the native program stops (`Proto.ErrOk`: `nativeStops` or `.stackOverflow`). A step through an ownership bridge (`WP.liftMem_fowned*`, `callMC_fownedS`) gets this from its thread triple, so `fsym` walks need nothing new. The protocol mains that step over memory the invariant describes directly (raw `WP.liftMem`/`WP.liftM`/`WP.callMC`, no `FOwned`) are hand walks, and each step passes `ErrOk.of_run rfl <fact>` with a library outcome fact (`alloc_native`, `store_native`, `free_native`, `load_native_of_decode (Decodes.of_curBytes …)`, `atomicStoreAt_native_single`, `atomicLoadAt_native_single`, `futexWait_native_of_curBytes`, `tlsEnter_native`, …) whose premises come from the invariant. Wanted: `fsym` walks these mains (raw `liftMem` steps as WP rules), solving the error premise by `ErrOk.of_run` with the library `*_native` facts as side-condition rules and the invariant's facts as their premises. Also: `WP.liftMem_liftR` does not unify with `ConcM.liftMem (StateT.lift boom)` for a user `Result` constant (trace: `WP rule @WP.liftMem_liftR: command`), so its `herr` premise is not exercised by any walk.",
    "workaround_sites": [
-    "Proofs/Atomics/RelaxedInv.lean",
-    "Proofs/Cancel/Group.lean",
-    "tests/roadmap/futures/Futures/Proofs.lean"
+    "Proofs/Atomics/RelaxedInv.lean"
    ],
    "deletion_plan": "when fsym walks raw liftMem steps of a protocol main and discharges `Proto.ErrOk` from the library `*_native` facts, replace the hand `WP.bind (WP.liftM (ErrOk.of_run rfl …))` chains in the workaround sites with `fsym` and delete the explicit `ErrOk.of_run` arguments; the invariant facts (`flag_single`, `flag_vals`, `status_bytes`) stay as the proofs' invariant."
+  },
+  {
+   "id": "wp-eq-chain",
+   "title": "WP walk: a caller's lemma that concludes an equation is no chain lemma (side goals of run facts)",
+   "status": "open",
+   "requester": "lane EN (errok-native, PR #1299)",
+   "progress": "Found converting Proofs/Cancel/Group.lean `wp_cancelWait` to an fsym walk (lane EN, 2026-12-21).",
+   "request": "`evalFsym` classifies a caller term whose conclusion is an equation as a chain lemma only in a sequential walk (`sequential && concl … Eq`); in a `WP` walk it is only a simp term. So the premise `∀ b, p.block = some b → curBytes m b p.off.toNat 4 = Enc.encode ?v` of the registered run fact `futexWait_native_of_curBytes` (a side goal on the wait's error outcome, `forwardSides?`) is not proved by the caller's `status_bytes (hi : Inv (upd G 1 (.task r W s d e)) m) : ∀ b, W.st.block = some b → curBytes m b W.st.off.toNat 4 = Enc.encode s` chained through `inv_self`. Reproducer: in `wp_cancelWait` pass `status_bytes` in place of `wait_native`; the walk leaves `⊢ e₁.nativeStops = true` on the futex wait's error outcome at `{ m₁ with current := 1 }`. Wanted: in a `WP` walk an equational caller lemma with a non-equational premise is also a chain lemma for side goals (the run's state differs from the invariant's only in `current`, which `curBytes` does not read).",
+   "workaround_sites": [
+    "Proofs/Cancel/Group.lean"
+   ],
+   "deletion_plan": "when the walk chains an equational caller lemma in a side goal, delete `wait_native` in Proofs/Cancel/Group.lean and pass `status_bytes` to the `wp_cancelWait` walk."
   },
   {
    "id": "premise-runtime-fallback",
