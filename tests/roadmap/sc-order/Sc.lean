@@ -589,8 +589,10 @@ def divergence : List (String × List String) := rows.filterMap fun r =>
 -- outcome sets.
 #guard (rows ++ perOpRows).all fun r => r.model == r.rc11NoSc
 -- The divergence that ORD-03 records, exactly: the outcomes that only the SC axiom forbids.
+-- (`2+2w` has no load, so its `sc_stores_unordered_loads` is `sc_stores` again.)
 #guard divergence == [("sb seq_cst", ["00"]), ("r seq_cst", ["012"]), ("2+2w seq_cst", ["11"]),
   ("2+2w sc_stores", ["11"]), ("rwc seq_cst", ["100"]), ("iriw seq_cst", ["1010"]),
+  ("2+2w sc_stores_unordered_loads", ["11"]),
   ("sb+cas seq_cst", ["000"]), ("sb+cas seq_cst_relaxed", ["000"]), ("sb+cas-r seq_cst", ["00"]),
   ("sb+cas-r seq_cst_relaxed", ["00"]), ("sb+cas-fail seq_cst", ["00"]),
   ("sb+xchg seq_cst", ["000"]), ("sb+xchg-r seq_cst", ["00"])]
