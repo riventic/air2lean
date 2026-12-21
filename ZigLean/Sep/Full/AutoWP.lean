@@ -27,8 +27,11 @@ unfolded in a `WP` walk.
   `WP.liftMem_checkIndex` (a bounds check of an index in range), `WP.liftMem_pure` (a
   step whose run a protocol lemma gives: a field pointer of a shared object, `fsym
   [WP.liftMem_pure h]`).
-- **Stops**: `spawn` and `join` (`WP.spawnC`, `WP.joinC`): the thread's ghost value at the stop
-  is fixed by the invariant in the context.
+- **Stops**: `spawn` and `join` (`WP.spawnC`, `WP.joinC`), the spin hint (`WP.spinLoopHint`,
+  `WP.spinLoopHintC`, `ZigLean/Conc/Progress.lean`): the thread's ghost value at the stop is fixed
+  by the invariant in the context. A detach (`WP.detachC`, `ZigLean/Conc/Detach.lean`) is no
+  stop; the handle's record comes from the context's facts.
+- A `dispatch` arm `discard x` is `(fun _ => ()) <$> x` (`discard_concM`, `fsym_norm`).
 
 A protocol's own rules (a lock's code, `LockRules.lean`; a contract such as
 `MutexImpl.lock_wp`) are passed as `fsym [r, …]` with their protocol arguments.
