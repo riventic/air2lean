@@ -1330,7 +1330,7 @@ MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
 # code has the same shape and names in every case, so the same text names each case's own
 # translation (the case namespace opens it). Lean checks each copy against its Gen.
 VERBATIM_INSTANCES = {"Atomics": ("MessagePassing", "Relaxed", "Proofs"),
-                      "Threads": ("Disjoint", "Proofs")}
+                      "Threads": ("Disjoint", "Proofs"), "Variants": ("Proofs",)}
 # Modules of other families whose case blocks rename public blocks: per module, the renames and
 # the public modules whose blocks it copies (several, each block with a distinct `source NAME`).
 RENAMED_INSTANCES = {"Sync": {
