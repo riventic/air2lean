@@ -61,9 +61,7 @@ theorem writeWorker_spec {x : Ptr} {A : Nat} {b : BlockId} {w : BitVec 32} (v : 
     (hxb : x.block = some b) (hx0 : x.off = 0) (hA : A % 4 = 0) :
     FTTriple (flagA x A b w) (writeWorker x v) (fun _ => flagA x A b v) := by
   rw [writeWorker_eq]
-  refine (FTTriple.storeAt (k := 0) (a := 4) v hxb (by simp [Ptr.add]) (by decide)
-    (by rw [LawfulEnc.size_encode_u32]; decide) (by simp [hx0, hA]) (by decide)).post
-    fun _ _ h => ?_
+  refine (by fsym : FTTriple (flagA x A b w) _ _).post fun _ _ h => ?_
   rwa [wr] at h
 
 /-- The pure fact of a framed load's post. -/
@@ -625,20 +623,19 @@ theorem main_spec (σ : Placement) (io : Io) (lim : Option Nat) (d : Nat) :
   refine WP.map ?_
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
   -- `out = 0`, `group = .init`.
-  refine WP.bind (WP.callMC_fownedS ((FTTriple.storeAt (k := 0) (a := 4) (0 : BitVec 32) hxb
-    (by simp [Ptr.add]) (by decide) (by simp; decide) (by simp [hx0, hAx]) (by decide)).frame) ho₂ hc₂
+  refine WP.bind (WP.callMC_fownedS (by fsym : FTTriple _ _ _).frame ho₂ hc₂
     (by rw [htt₂]; decide) F₂ fun _ m₃ r₃ _ _ ho₃ F₃ hs₃ => ?_)
   rw [upd_upd] at ho₃
-  refine WP.bind (WP.callMC_fownedS ((FTTriple.storeAt' (k := 0) (a := 8) group0 enc_group hgb
-    (by simp [Ptr.add]) (by decide) (by simp; decide) (by simp [hg0, hAg]) (by decide)).frameL)
-    ho₃ (hs₃.current.trans hc₂) (by rw [hs₃.threads, htt₂]; decide) F₃
+  refine WP.bind (WP.callMC_fownedS (by fsym [enc_group] : FTTriple _ _ _).frameL ho₃
+    (hs₃.current.trans hc₂) (by rw [hs₃.threads, htt₂]; decide) F₃
     fun _ m₄ r₄ _ _ ho₄ F₄ hs₄ => ?_)
   rw [upd_upd] at ho₄
   have htt₄ : m₄.threads = #[{ spawner := 0, joined := true }] := by
     rw [hs₄.threads, hs₃.threads, htt₂]
   have hgr₄ : m₄.groups = #[] := by rw [hs₄.groups, hs₃.groups, hs₂.groups, hs₁.groups]; rfl
   have hc₄ : m₄.current = 0 := hs₄.current.trans (hs₃.current.trans hc₂)
-  rw [writeBytes_all (by simp [LawfulEnc.size_encode_u32]), writeBytes_all (by simp [enc_group])] at F₄
+  rw [writeBytes_all (by simp [LawfulEnc.size_encode_u32]),
+    writeBytes_all (by rw [Array.size_replicate]; exact enc_group)] at F₄
   obtain ⟨hX, hGr, hdX, rfl, hxF, hgF⟩ := F₄
   let B : Blks := ⟨s2, s4, kx, kg, Ax, Ag⟩
   have hB : B.Ok := ⟨hxb, hgb, hx0, hg0, hAx⟩

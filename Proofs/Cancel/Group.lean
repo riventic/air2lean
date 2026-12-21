@@ -66,16 +66,14 @@ theorem word_init {p : Ptr} {A : Nat} {k : BlockId} (hpb : p.block = some k) (h0
     (hA : A % 4 = 0) (w : BitVec 32) :
     FTTriple (up (bytesAt p A 4 .heap (Array.replicate 4 .undef)) ⋆ bext k 4 .heap)
       (Zig.store 4 p w) (fun _ => word p A w k) :=
-  (FTTriple.storeAt (k := 0) (a := 4) w hpb (by simp [Ptr.add]) (by decide) (by simp; decide)
-    (by simp [h0, hA]) (by decide)).post fun _ _ h => by
-      rwa [writeBytes_all (by simp [enc_u32])] at h
+  (by fsym : FTTriple (up (bytesAt p A 4 .heap (Array.replicate 4 .undef)) ⋆ bext k 4 .heap)
+    (Zig.store 4 p w) _).post fun _ _ h => by rwa [writeBytes_all (by simp [enc_u32])] at h
 
 theorem word_store {p : Ptr} {A : Nat} {v : BitVec 32} {k : BlockId} (hpb : p.block = some k)
     (h0 : p.off = 0) (hA : A % 4 = 0) (w : BitVec 32) :
     FTTriple (word p A v k) (Zig.store 4 p w) (fun _ => word p A w k) :=
-  (FTTriple.storeAt (k := 0) (a := 4) w hpb (by simp [Ptr.add]) (by decide)
-    (by rw [enc_u32]; decide) (by simp [h0, hA]) (by decide)).post fun _ _ h => by
-      rwa [writeBytes_all (by rw [enc_u32, enc_u32])] at h
+  (by fsym : FTTriple (word p A v k) (Zig.store 4 p w) _).post fun _ _ h => by
+    rwa [writeBytes_all (by rw [enc_u32, enc_u32])] at h
 
 theorem word_load {p : Ptr} {A : Nat} {v : BitVec 32} {k : BlockId} (hpb : p.block = some k)
     (h0 : p.off = 0) (hA : A % 4 = 0) :

@@ -149,10 +149,8 @@ theorem dstore {P : BlockId → FAssn} {q : Ptr} {bs : Array Byte} (hbs : bs.siz
   have hw : writeBytes bs 0 dl0 = bsD := by
     unfold bsD
     rw [writeBytes_all (by rw [dl0_size, hbs]), writeBytes_all (by rw [dl0_size]; simp)]
-  have ht := ((FTTriple.storeBytesAt (p := q) (q := q) (k := 0) (a := 8) (A := A) (S := 48)
-    (K := .stack) (bs := bs) (b := b) dl0 hq (by cases q; simp [Ptr.add]) (by rw [dl0_size]; decide)
-    (by simp [hbs, dl0_size]) (by rw [h0]; simpa using hA) (by decide)).frame
-    (R := P b)).post (Q' := fun _ => DPart P q bsD) fun _ r h =>
+  have ht := ((by fsym [dl0_size] : FTTriple (up (bytesAt q A 48 .stack bs) ⋆ bext b 48 .stack)
+    (storeBytes q 8 dl0) _).frame (R := P b)).post (Q' := fun _ => DPart P q bsD) fun _ r h =>
       dpart_of hq h0 hA (by rw [hw] at h; exact h)
   exact ht m r rF hh hp hc ho
 

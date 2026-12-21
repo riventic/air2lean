@@ -69,10 +69,6 @@ theorem work_spec {p : Ptr} {A : Nat} {bs : Array Byte} {b : BlockId} (hpb : p.b
     (h0 : p.off = 0) (hA : A % 4 = 0) (hs : bs.size = 4) :
     FTTriple (up (bytesAt p A 4 .heap bs) ⋆ bext b 4 .heap) (work p) (fun _ => FAssn.emp) := by
   unfold work
-  refine FTTriple.bind (FTTriple.storeAt (k := 0) (a := 4) (42 : BitVec 32) hpb
-    (by simp [Ptr.add]) (by decide) (by rw [hs]; decide) (by simp [h0, hA]) (by decide)) fun _ => ?_
-  have : (writeBytes bs 0 (Enc.encode (42 : BitVec 32))).size = 4 := by
-    rw [writeBytes_size _ _ _ (by rw [hs, enc_u32]; decide), hs]
   fsym
 
 /-! ## Protocol -/
@@ -206,9 +202,9 @@ theorem main_spec (n : Nat) : proto.WP 0 mainRun QM G0 ({} : Mem) n := by
     (by decide) ⟨rfl, rfl, rfl⟩ fun p m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
   obtain ⟨A, b, hq₁⟩ := hq₁
   obtain ⟨⟨hpb, hp0, hAl⟩, hb₁⟩ := sep_lift.mp hq₁
-  refine WP.bind (WP.liftM_fowned (FTTriple.storeAt (A := A) (S := 4) (K := .heap)
-    (bs := Array.replicate 4 .undef) (k := 0) (a := 4) (0 : BitVec 32) hpb
-    (by simp [Ptr.add]) (by decide) (by simp; decide) (by simp [hp0, hAl]) (by decide)) ho₁ hc₁
+  refine WP.bind (WP.liftM_fowned
+    (by fsym : FTTriple (up (bytesAt p A 4 .heap (Array.replicate 4 .undef)) ⋆ bext b 4 .heap) _ _)
+    ho₁ hc₁
     (by rw [ht₁]; decide) (by rw [upd_self]; exact hb₁) fun _ m₂ r₂ _ ho₂ hb₂ hc₂ ht₂ => ?_)
   have hbs : (writeBytes (Array.replicate 4 Byte.undef) 0 (Enc.encode (0 : BitVec 32))).size = 4 := by
     rw [writeBytes_size _ _ _ (by rw [enc_u32]; simp)]; simp
