@@ -127,7 +127,8 @@ theorem WP.atomicLoadC {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId}
     P.WP t ((Zig.atomicLoadC (n := bits) ord align p : CM Tgt σ (BitVec bits)).run s) Q G m n :=
   WP.pickC_callMC h hcost
 
-/-- An atomic load at a packed value's type (`atomicLoadAsC`), as `WP.atomicLoadC`. -/
+/-- An atomic load at a packed value's type (`atomicLoadAsC`), as `WP.atomicLoadC`: the load of its
+word, then the value of the bits (`atomicLoadAs`), so the facts of `atomicLoadAt` apply. -/
 theorem WP.atomicLoadAsC {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId}
     {G : ThreadId → γ} {m : Mem} {n bits align : Nat} [Packed α bits] {p : Ptr}
     {ord : AtomicOrder} {s : σ} {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -135,8 +136,8 @@ theorem WP.atomicLoadAsC {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId}
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → t < m₁.threads.size → ∀ c,
         (c < loadCount bits ord align p { m₁ with current := t } ∨
          loadCount bits ord align p { m₁ with current := t } = 0 ∧ c = 0) →
-        P.WP t ((Zig.callMC (atomicLoadAs α c ord align p) : CM Tgt σ α).run s) Q G₁
-          { m₁ with current := t } k)
+        P.WP t ((Zig.callMC (atomicLoadAt (n := bits) c ord align p >>= fun b =>
+          StateT.lift (Packed.ofBits? b)) : CM Tgt σ α).run s) Q G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.atomicLoadAsC α ord align p : CM Tgt σ α).run s) Q G m n :=
   WP.pickC_callMC h hcost
@@ -158,7 +159,7 @@ theorem WP.atomicStoreC {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId}
   WP.pickC_callMC h hcost
 
 /-- An atomic store of a packed value (`atomicStoreAsC`: a struct, an enum, a flag), as
-`WP.atomicStoreC`. -/
+`WP.atomicStoreC` of its bits. -/
 theorem WP.atomicStoreAsC {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId}
     {G : ThreadId → γ} {m : Mem} {n bits align : Nat} [Packed α bits] {p : Ptr}
     {ord : AtomicOrder} {v : α} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -166,8 +167,8 @@ theorem WP.atomicStoreAsC {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → t < m₁.threads.size → ∀ c,
         (c < storeCount bits ord align p { m₁ with current := t } ∨
          storeCount bits ord align p { m₁ with current := t } = 0 ∧ c = 0) →
-        P.WP t ((Zig.callMC (atomicStoreAs c ord align p v) : CM Tgt σ Unit).run s) Q G₁
-          { m₁ with current := t } k)
+        P.WP t ((Zig.callMC (atomicStoreAt c ord align p (Packed.toBits v)) : CM Tgt σ Unit).run s)
+          Q G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.atomicStoreAsC ord align p v : CM Tgt σ Unit).run s) Q G m n :=
   WP.pickC_callMC h hcost
