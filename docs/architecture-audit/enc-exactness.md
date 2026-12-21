@@ -210,7 +210,14 @@ or `bool` field with padding bits is memory on a dialect that stores integers ex
 written, a field without padding bits and the whole union keep their values
 (`sameField24_exact`, `signedThenUnsigned32_exact`, `wholeCast24_exact`); the read above is
 `.unspecified` from 0.17 (`initThenUnsigned24_stored`, `Expected.lean`). Up to 0.16 the LLVM
-translation is unchanged. One committed translation changed, `packed_eq016.eqPadding`
+translation is unchanged. The same probe over a union in a struct, an array, an optional and another
+union, passed or returned by value, and with enum and packed-struct fields finds no value that
+differs from native.
+
+Residual over-approximation (fail closed): a store of a packed-struct field or of the whole union
+leaves the padding undefined in the model, where native code writes an extension. A padded integer
+field read through a pointer after such a store is `.unspecified`, also where native code has a
+value. One committed translation changed, `packed_eq016.eqPadding`
 (`packed-casts`, 0.17.1); its theorem `eqPadding_ok` holds as before. Mutant (bc) of
 `scripts/mutate.sh` keeps the union in a local. Upstream draft:
 [packed-union-padded-field-poison.md](../upstream/packed-union-padded-field-poison.md) (row for
