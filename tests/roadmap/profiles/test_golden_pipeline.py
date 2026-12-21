@@ -454,7 +454,8 @@ print("Proofs.Basic.Cases")
         diff_tree = self.diff_tree()
         self.assertEqual(diff_tree, (self.repo / ".lake/check-tree/0.16.0").resolve())
         self.assertEqual((diff_tree / "Proofs/Basic/Gen.lean").read_bytes(), generated(self.fixture, version_body))
-        self.assertFalse((diff_tree / "calls.log").exists())  # no proof is built there
+        # Only the new translation is built there, no proof.
+        self.assertEqual((diff_tree / "calls.log").read_text().splitlines(), ["build Proofs.Basic.Gen"])
         # A golden that is not this translation fails, still without writing.
         golden.write_bytes(BODY.replace(b"42", b"39"))
         self.commit("stale golden")
