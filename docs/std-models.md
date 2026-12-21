@@ -7,9 +7,10 @@ models, spurious wakeups and cancelation, and the ledger of hand models still to
 
 ## Side-by-side golden cases
 
-An `examples/<family>/all-cases` marker enrolls the whole supported golden stream,
-including older versions, rather than selecting individual version/host cases.
-`gen-integrity.py` derives one additional exact retranslation rule per golden case.
+Every example family (`examples/<family>/<family>.zig`) is a case family: its whole supported
+golden stream, including older versions, is checked case by case, without selecting individual
+version/host cases. `gen-integrity.py` derives one additional exact retranslation rule per
+golden case.
 The existing AIR overlay composer and translator emit each case with a distinct
 `--namespace`, unchanged source prefix and its own full profile, ABI types, encoder
 and constants. No source wrapper or proof import is inserted into a Gen module.
@@ -19,35 +20,20 @@ Zig version; a mixed-profile input fails instead of being downgraded to legacy A
 
 Case outputs are `Proofs/<Family>/Gen/V<version>/H_<host-UTF8-hex>/Gen.lean`;
 the host encoding is injective. The generated `Proofs/<Family>/Cases.lean` imports
-every expected case unconditionally. The full build and `check.sh` check all enrolled
+every expected case unconditionally. The full build and `check.sh` check all
 cases and build their modules even when the native example/version/host selection
 is different. Existing `check`, `write`, `attest` and `certify` use the same Case
 rules; the ordinary regeneration `gen` step creates the files and import aggregate.
 
-Coverage is golden-derived. Missing, extra, changed or profile-mismatched modules
-and missing aggregate imports fail. Restricted checks use current output/enrollment
-coverage without Git history. The unrestricted generated producer checks the
-event-authenticated push `before`, PR base or merge-group base before restriction
-on those transition events;
-local preflight defaults to fetched `origin/main`, with `AIR2LEAN_CASE_BASE` available
-for another explicit comparison pin. An equal HEAD has no transition. Missing/zero
-or unavailable comparison history fails closed. The ratchet retains the actual
-version/host identity set as well as markers: deleting golden inputs, case outputs
-and aggregate imports together cannot erase a supported case. A marker plus all
-outputs cannot be withdrawn in the first of two pushed commits. PR synchronize
-uses the target base, never its previous (possibly withdrawn or force-pushed) head.
-Scheduled and manual workflows still produce and check their outputs, including
-the unrestricted nightly rows. They are not transitions and do not run this ratchet;
-their outputs cannot be published. Only CI pushes to main supply publication, enforced
-by the publication workflow and reader. No guessed parent or empty baseline is used.
-
-Enrollment markers are transitional (engine-ledger #case-family-enrollment): remove
-them when the last golden family is enrolled, together with when_defined.
-The first family is exactly Threadsync's real 0.15.2 Linux, Darwin and Linux-aarch64
-goldens; no 0.16/0.17 Threadsync case is invented. This generation coverage does not
-claim case contract instances, native/receipt binding, a wrong-version receipt
-negative control, or retirement of the remaining version-gated proofs. Those remain
-later Task23 obligations in the sole full-state/fsym framework.
+Coverage is golden-derived (`gen-integrity.py case-coverage`). Missing, extra, changed or
+profile-mismatched modules and missing aggregate imports fail. The proofs are checked case by
+case too: the theorem inventory (`scripts/theorem-inventory.py`) requires, for every listed
+theorem and every golden translation other than the public one, its case theorem with the public
+statement over that case's own module (`derived_case`), and checks the Open interface cases of
+each module of `gen-integrity.py` `OPEN_INSTANCES` (`open_case_errors`). No proof module is
+built against another translation in place of its own (the transition that did so, engine-ledger
+row `case-family-enrollment`, is closed). The family paragraphs below record how each family
+became a case family.
 
 Basic's four existing Linux cases are 0.17.1, 0.16.0, 0.15.2 and 0.14.1. Each
 version-local AIR directory retains a complete actual export with its own full
@@ -85,8 +71,6 @@ of `Proofs/Slices/Sep.lean` over that case's module, with the same statements:
 `Proofs/Slices/Reverse.lean` states the `reverse` loop's invariant and proof once over the
 loop's code (`Slices.Reverse.loop`), the public translation and the case instantiate it, and
 `fsym` walks each translation's own code. The theorem inventory derives the case theorems.
-Atomics is not enrolled: its 0.15.2 `stackPush` differs and its proof is a hand walk
-(engine-ledger row `atomics-stack-case`).
 
 Floatconv is enrolled with its nine cases (0.17.1, 0.16.0 and 0.15.2 on Linux, macOS and
 aarch64-linux; the Linux exports are complete x86_64-linux exports in
@@ -124,10 +108,8 @@ and no proof is stated over it: the Lists proofs are over the open-allocator tra
 `Proofs/Lists/Open.lean`, which is not a golden case. `append` and the `append` loop are stated
 once over the code structure `ArrayListCode` (`Proofs/Lists/AppendCode.lean`) with instances for
 the public translation and the 0.15.2, 0.16.0 and 0.17.1 Linux Open cases
-(`Proofs/Lists/{Append,Policy}Cases.lean`); the other Lists proofs are still checked over the
-other translations by replacing `Open.lean` (engine-ledger row `lists-open-cases`). Layout is not enrolled
-(row `layout-types-case`), and Threadsync, though enrolled, has no per-case proofs yet
-(row `threadsync-code-cases`).
+(`Proofs/Lists/{Append,Policy}Cases.lean`); the other Lists proofs have case theorems over
+each Open case likewise (`Proofs/Lists/*Cases.lean`, engine-ledger row `lists-open-cases`).
 
 `Proofs/Sync/MutexCases.lean` supplies mutex instances for the three enrolled Sync
 profiles: 0.17.1 Linux, then 0.16.0 Linux and Darwin. Each profile's generated

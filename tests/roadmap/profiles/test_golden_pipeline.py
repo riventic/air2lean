@@ -435,7 +435,10 @@ print("Proofs.Basic.Cases")
         self.assertFalse(any(line.startswith("exe ") or "Proofs.Basic" in line for line in calls), calls)
         self.assert_checkout_unchanged()
 
-    def test_version_golden_is_built_in_a_check_tree(self):
+    def test_version_golden_keeps_the_public_module_where_proofs_build(self):
+        # Every golden case is its own module with per-case proofs: the proofs build in the
+        # checkout with the committed public module, and only the differential test gets this
+        # translation, in a check tree.
         os_name = subprocess.run(["uname", "-s"], check=True, capture_output=True, text=True).stdout.strip().lower()
         golden = self.repo / f"tests/golden/0.16.0/basic/Gen-{os_name}.lean"
         golden.parent.mkdir(parents=True)
@@ -446,12 +449,12 @@ print("Proofs.Basic.Cases")
         result = self.pipeline()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_checkout_unchanged()
-        tree = self.build_tree()
-        self.assertEqual(tree, (self.repo / ".lake/check-tree/0.16.0").resolve())
-        self.assertEqual((tree / "Proofs/Basic/Gen.lean").read_bytes(), generated(self.fixture, version_body))
-        self.assertIn("build Proofs.Basic.Gen", (tree / "calls.log").read_text())
-        self.assertNotIn("build Proofs", (self.repo / "calls.log").read_text())  # only the translator is built here
-        self.assertEqual(self.diff_tree(), tree)
+        self.assertEqual(self.build_tree(), self.repo.resolve())
+        self.assertIn("build Proofs.Basic.Gen Proofs.Basic.Cases", (self.repo / "calls.log").read_text())
+        diff_tree = self.diff_tree()
+        self.assertEqual(diff_tree, (self.repo / ".lake/check-tree/0.16.0").resolve())
+        self.assertEqual((diff_tree / "Proofs/Basic/Gen.lean").read_bytes(), generated(self.fixture, version_body))
+        self.assertFalse((diff_tree / "calls.log").exists())  # no proof is built there
         # A golden that is not this translation fails, still without writing.
         golden.write_bytes(BODY.replace(b"42", b"39"))
         self.commit("stale golden")
@@ -459,26 +462,6 @@ print("Proofs.Basic.Cases")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("generated semantics changed", result.stderr)
         self.assert_checkout_unchanged()
-
-    def test_case_family_keeps_its_public_module_where_proofs_build(self):
-        # A case family's cases are their own modules with per-case proofs: the build tree keeps
-        # the committed public module, and only the differential test gets this translation.
-        os_name = subprocess.run(["uname", "-s"], check=True, capture_output=True, text=True).stdout.strip().lower()
-        golden = self.repo / f"tests/golden/0.16.0/basic/Gen-{os_name}.lean"
-        golden.parent.mkdir(parents=True)
-        version_body = BODY.replace(b"42", b"40")
-        golden.write_bytes(version_body)
-        (self.repo / "generated.txt").write_bytes(generated(self.fixture, version_body))
-        (self.repo / "examples/basic/all-cases").touch()
-        self.commit("case family with a version golden")
-        result = self.pipeline()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assert_checkout_unchanged()
-        self.assertEqual(self.build_tree(), self.repo.resolve())
-        self.assertIn("build Proofs.Basic.Gen Proofs.Basic.Cases", (self.repo / "calls.log").read_text())
-        diff_tree = self.diff_tree()
-        self.assertEqual(diff_tree, (self.repo / ".lake/check-tree/0.16.0-diff").resolve())
-        self.assertEqual((diff_tree / "Proofs/Basic/Gen.lean").read_bytes(), generated(self.fixture, version_body))
 
     def test_new_translation_outside_ci_is_tested_in_a_check_tree(self):
         changed = BODY.replace(b"42", b"41")
@@ -488,7 +471,8 @@ print("Proofs.Basic.Cases")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("to commit it: cp .lake/check-reports/0.16.0/basic.Gen.lean Proofs/Basic/Gen.lean", result.stderr)
         self.assert_checkout_unchanged()
-        self.assertEqual((self.build_tree() / "Proofs/Basic/Gen.lean").read_bytes(), generated(self.fixture, changed))
+        self.assertEqual(self.build_tree(), self.repo.resolve())
+        self.assertEqual((self.diff_tree() / "Proofs/Basic/Gen.lean").read_bytes(), generated(self.fixture, changed))
 
     def test_real_body_change_fails_in_ci(self):
         (self.repo / "generated.txt").write_bytes(generated(self.fixture, BODY.replace(b"42", b"41")))

@@ -69,19 +69,28 @@ def profile(version, target="x86_64-linux-gnu"):
                 error_layout="type-table", error_tracing=False, export_stage="analyzed-air")
 
 
+def exported(name, version, target="x86_64-linux-gnu"):
+    """A function of one schema-12 export of `version` on `target`."""
+    return json.dumps(dict(schema=12, zig_version=version, name=name, body=[], profile=profile(version, target)))
+
+
 class Fixture:
     def __init__(self, base):
         self.root = base / "repo"
         self.translator = base / "air2lean"
         self.translator.write_text(f"#!{sys.executable}\n{STUB}")
         self.translator.chmod(0o755)
+        # Every example is a case family: each golden is one schema-12 export of its version (the
+        # 0.16.0 overlay replaces every function of the shared directory, the anonymous ones by
+        # their normalized identity), as its namespaced case requires.
         self.files = {
             "compatibility.json": json.dumps({"zig": {"versions": [{"version": "0.16.0"}, {"version": "0.15.2"}]}}),
             "examples/demo/demo.zig": "",
-            "tests/golden/demo/air/demo.f.json": air("demo.f", "0.15.2"),
-            "tests/golden/demo/air/math.sub__anon_7.json": air("math.sub__anon_7"),
-            "tests/golden/demo/air/math.sub__anon_9.json": air("math.sub__anon_9"),
-            "tests/golden/0.16.0/demo/air-linux/math.sub__anon_12.json": air("math.sub__anon_12"),
+            "tests/golden/demo/air/demo.f.json": exported("demo.f", "0.15.2"),
+            "tests/golden/demo/air/math.sub__anon_7.json": exported("math.sub__anon_7", "0.15.2"),
+            "tests/golden/demo/air/math.sub__anon_9.json": exported("math.sub__anon_9", "0.15.2"),
+            "tests/golden/0.16.0/demo/air-linux/demo.f.json": exported("demo.f", "0.16.0"),
+            "tests/golden/0.16.0/demo/air-linux/math.sub__anon_12.json": exported("math.sub__anon_12", "0.16.0"),
             "Proofs/Demo/Gen.lean": "import ZigLean\ndef demo_f := 0\ndef math_sub__anon_12 := 0\n",
             "tests/golden/0.15.2/demo/Gen.lean":
                 "import ZigLean\ndef demo_f := 0\ndef math_sub__anon_7 := 0\ndef math_sub__anon_9 := 0\n",
@@ -109,16 +118,17 @@ class Fixture:
 
 class SyntheticTests(unittest.TestCase):
     def test_os_flags_replace_default_admissions_without_leaking_to_other_hosts(self):
-        files = {
-            "examples/demo/demo.zig": "",
+        shutil.rmtree(self.fx.root / "tests/golden")
+        for rel, text in {
             "examples/demo/zig-versions": "0.17.1",
             "examples/demo/translate.args": "--float-semantics compiler-rt --assume-no-libc",
             "examples/demo/translate-darwin.args": "--float-semantics compiler-rt",
             "tests/golden/0.17.1/demo/air-darwin/one.json": "",
             "tests/golden/0.17.1/demo/air-darwin-arm64/one.json": "",
             "tests/golden/0.17.1/demo/air-linux-aarch64/one.json": "",
-        }
-        cases = {host: args[4:] for _, _, host, args in gi.golden_profiles(files, files.__getitem__)}
+        }.items():
+            self.fx.write(rel, text)
+        cases = {host: args[4:] for _, _, host, args in gi.golden_profiles()}
         common = ["--float-semantics", "compiler-rt"]
         linux = common + ["--assume-no-libc"]
         self.assertEqual(cases, {"darwin": common, "darwin-arm64": common,
@@ -184,7 +194,8 @@ class SyntheticTests(unittest.TestCase):
             self.assertFails("invalid translation trace", "write")
         self.assertEqual(path.read_bytes(), before)
 
-    def enroll(self):
+    def host_cases(self):
+        """Zig 0.15.2 alone, with an export for each of three hosts: its namespaced cases."""
         self.fx.write("examples/demo/zig-versions", "0.15.2\n")
         shutil.rmtree(self.fx.root / "tests/golden/0.16.0/demo")
         (self.fx.root / "tests/golden/0.15.2/demo/Gen.lean").unlink()
@@ -196,17 +207,15 @@ class SyntheticTests(unittest.TestCase):
             for host, target in (("darwin", "aarch64-macos-none"), ("linux-aarch64", "aarch64-linux-gnu")):
                 other = dict(doc, profile=profile("0.15.2", target))
                 self.fx.write(f"tests/golden/0.15.2/demo/air-{host}/{path.name}", json.dumps(other))
-        self.assertEqual(self.fx.run("write")[0], 0)
-        public = (self.fx.root / "Proofs/Demo/Gen.lean").read_bytes()
-        self.fx.write("examples/demo/all-cases", "complete golden family\n")
+        for stale in (self.fx.root / "Proofs/Demo/Gen").glob("V0_16_0"):
+            shutil.rmtree(stale)  # 0.16.0 is no longer supported: its case goes with it
         status, _, err = self.fx.run("write")
         self.assertEqual(status, 0, err)
-        self.assertEqual((self.fx.root / "Proofs/Demo/Gen.lean").read_bytes(), public)
         self.fx.git("add", "-A")
         return [case for case in gi.all_cases() if case.namespaced]
 
     def test_open_fixture_cases_cover_supported_versions_using_the_public_options(self):
-        goldens = self.enroll()
+        goldens = self.host_cases()
         public = "Proofs/Demo/Open.lean"
         self.fx.write(public, "")
         args = ["--namespace", "Demo.Open", "--prefix", "demo.", "--allocator-model", "translated"]
@@ -225,19 +234,18 @@ class SyntheticTests(unittest.TestCase):
         for case in cases:
             self.assertEqual(case.args[2:], args[2:])
             self.assertTrue(case.args[1].startswith("Demo.Open.V"))
-        self.fx.git("add", "-A")
-        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "open")
-        base = subprocess.check_output(["git", "-C", str(self.fx.root), "rev-parse", "HEAD"], text=True).strip()
         self.assertEqual(self.fx.run("case-check")[0], 0)
         (cases[0].dirs[0] / "f.json").write_text(air("demo.f"))
         self.assertFails("legacy downgrade refused", "case-check")
         shutil.rmtree(cases[0].dirs[0])
         self.assertFails("AIR input missing", "case-coverage")
+        # Without its public module the interface cases are not expected: their outputs are extra.
         (self.fx.root / public).unlink()
-        self.assertFails("interface case family withdrawn", "enrollment", "--base", base)
+        self.assertFails("Proofs/Demo/Open/V0_16_0/H_6c696e7578/Gen.lean: orphan or extra case-family output",
+                         "case-coverage")
 
     def test_complete_family_outputs_have_disjoint_namespaces_and_duplicate_short_names(self):
-        cases = self.enroll()
+        cases = self.host_cases()
         self.assertEqual({(c.version, c.host) for c in cases}, {
             ("0.15.2", "linux"), ("0.15.2", "darwin"), ("0.15.2", "linux-aarch64")})
         namespaces = {c.args[c.args.index("--namespace") + 1] for c in cases}
@@ -255,7 +263,7 @@ class SyntheticTests(unittest.TestCase):
         self.assertEqual(out, "Proofs.Demo.Cases\n")
 
     def test_missing_case_and_aggregate_import_fail_with_case_identity(self):
-        case = self.enroll()[0]
+        case = self.host_cases()[0]
         (self.fx.root / case.path).unlink()
         self.assertFails(case.path, "case-coverage")
         self.assertEqual(self.fx.run("write")[0], 0)
@@ -267,7 +275,7 @@ class SyntheticTests(unittest.TestCase):
         self.assertIn(case.label, err)
 
     def test_inactive_case_body_and_profile_are_checked_without_a_selector(self):
-        case = next(c for c in self.enroll() if c.host == "darwin")
+        case = next(c for c in self.host_cases() if c.host == "darwin")
         path = self.fx.root / case.path
         original = path.read_bytes()
         path.write_bytes(original + b"def extra := 1\n")
@@ -279,7 +287,7 @@ class SyntheticTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
 
     def test_deleting_generation_entry_and_its_output_cannot_delete_golden_expectation(self):
-        cases = self.enroll()
+        cases = self.host_cases()
         omitted = next(case for case in cases if case.host == "darwin")
         remaining = [case for case in cases if case != omitted]
         (self.fx.root / omitted.path).unlink()
@@ -296,19 +304,19 @@ class SyntheticTests(unittest.TestCase):
         self.assertIn("missing or changed complete case imports", err)
 
     def test_changed_inactive_air_and_new_older_version_cannot_disappear(self):
-        self.enroll()
+        self.host_cases()
         self.fx.write("tests/golden/0.15.2/demo/air-darwin/demo.new.json", air("demo.new", "0.15.2"))
         self.assertFails("demo 0.15.2 darwin namespaced", "case-check")
         self.fx.write("examples/demo/zig-versions", "0.15.2\n0.14.1\n")
         self.assertFails("demo 0.14.1 linux namespaced", "case-coverage")
 
     def test_recorded_older_golden_survives_deleted_version_selection(self):
-        self.enroll()
+        self.host_cases()
         self.fx.write("tests/golden/0.14.1/demo/air-linux/demo.f.json", air("demo.f", "0.14.1"))
         self.assertFails("demo 0.14.1 linux namespaced", "case-coverage")
 
     def test_inconsistent_case_profile_cannot_downgrade_to_legacy_during_write(self):
-        case = next(c for c in self.enroll() if c.host == "darwin")
+        case = next(c for c in self.host_cases() if c.host == "darwin")
         path = self.fx.root / case.path
         before = path.read_bytes()
         air_path = self.fx.root / "tests/golden/0.15.2/demo/air-darwin/demo.f.json"
@@ -319,7 +327,7 @@ class SyntheticTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
 
     def test_uniform_wrong_host_refuses_translation_and_preserves_case(self):
-        case = next(c for c in self.enroll() if c.host == "darwin")
+        case = next(c for c in self.host_cases() if c.host == "darwin")
         path = self.fx.root / case.path
         before = path.read_bytes()
         for air_path in (self.fx.root / "tests/golden/0.15.2/demo/air-darwin").glob("*.json"):
@@ -336,7 +344,7 @@ class SyntheticTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
 
     def test_uniform_wrong_arch_refuses_namespaced_write(self):
-        case = next(c for c in self.enroll() if c.host == "linux-aarch64")
+        case = next(c for c in self.host_cases() if c.host == "linux-aarch64")
         path = self.fx.root / case.path
         before = path.read_bytes()
         for air_path in (self.fx.root / "tests/golden/0.15.2/demo/air-linux-aarch64").glob("*.json"):
@@ -347,7 +355,7 @@ class SyntheticTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
 
     def test_namespaced_profile_uses_existing_full_profile_validation(self):
-        self.enroll()
+        self.host_cases()
         for field, value, error in (("backend", None, "exactly the supported profile fields"),
                                     ("pointer_bits", 32, "incompatible target profile"),
                                     ("abi", "none", "outside the supported model ABI scope")):
@@ -446,7 +454,7 @@ class SyntheticTests(unittest.TestCase):
         self.assertEqual(list(output.iterdir()), [])
 
     def test_selected_write_does_not_rewrite_an_unselected_aggregate(self):
-        self.enroll()
+        self.host_cases()
         path = self.fx.root / "Proofs/Demo/Cases.lean"
         path.write_text("-- deliberately stale aggregate\n")
         before = path.read_bytes()
@@ -454,151 +462,41 @@ class SyntheticTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), before)
 
     def test_case_coverage_rejects_an_empty_air_input_set(self):
-        self.enroll()
+        self.host_cases()
         shutil.rmtree(self.fx.root / "tests/golden/demo/air")
         shutil.rmtree(self.fx.root / "tests/golden/0.15.2/demo")
         self.assertFails("namespaced case or AIR input missing", "case-coverage")
 
     def test_new_host_and_duplicate_case_identity_fail_closed(self):
-        self.enroll()
+        self.host_cases()
         self.fx.write("tests/golden/0.15.2/demo/air-freebsd/demo.f.json", air("demo.f", "0.15.2"))
         self.assertFails("demo 0.15.2 freebsd namespaced", "case-coverage")
         self.fx.write("examples/demo/zig-versions", "0.15.2\n0.15.2\n")
         self.assertFails("duplicate namespaced case output", "case-coverage")
 
-    def test_marker_deletion_and_extra_output_are_not_silent_coverage(self):
-        self.enroll()
+    def test_extra_output_and_withdrawn_example_are_not_silent_coverage(self):
+        self.host_cases()
+        self.assertEqual(self.fx.run("case-coverage")[0], 0)
         extra = self.fx.write("Proofs/Demo/Gen/V9_9_9/H_6c696e7578/Gen.lean", "import ZigLean\n")
         self.assertFails("orphan or extra case-family output", "case-coverage")
         extra.unlink()
-        (self.fx.root / "examples/demo/all-cases").unlink()
+        # The cases are derived from the goldens alone: without its example a family's committed
+        # case modules are extra, never silently unchecked.
+        (self.fx.root / "examples/demo/demo.zig").unlink()
         self.assertFails("orphan or extra case-family output", "case-coverage")
 
     def test_case_family_namespace_collisions_fail_before_generation(self):
-        self.enroll()
+        self.host_cases()
         self.fx.write("examples/Demo/Demo.zig", "")
-        self.fx.write("examples/Demo/all-cases", "complete family\n")
         # Spell both paths explicitly: a case-insensitive filesystem cannot enumerate both.
-        markers = [self.fx.root / f"examples/{name}/all-cases" for name in ("demo", "Demo")]
-        with mock.patch.object(Path, "glob", return_value=markers):
+        sources = [self.fx.root / f"examples/{name}/{name}.zig" for name in ("demo", "Demo")]
+        with mock.patch.object(Path, "glob", return_value=sources):
             with self.assertRaisesRegex(ValueError, "share namespace Demo"):
-                gi.enrolled_families()
-
-    def test_event_base_ratchet_catches_marker_and_output_deletion_across_two_commits(self):
-        self.enroll()
-        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "enroll")
-        base = subprocess.check_output(["git", "-C", str(self.fx.root), "rev-parse", "HEAD"], text=True).strip()
-        (self.fx.root / "examples/demo/all-cases").unlink()
-        # Enumerate files independently after marker removal, just as a real withdrawal can.
-        for path in (self.fx.root / "Proofs/Demo/Gen").rglob("*.lean"):
-            path.unlink()
-        (self.fx.root / "Proofs/Demo/Cases.lean").unlink()
-        self.fx.git("add", "-A")
-        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "withdraw")
-        self.fx.write("note.txt", "second commit\n")
-        self.fx.git("add", "-A")
-        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "prose")
-        self.assertEqual(self.fx.run("case-coverage")[0], 0)  # M/O alone cannot remember the old family.
-        self.assertFails("supported case family withdrawn", "enrollment", "--base", base)
-        with mock.patch.dict(os.environ, GITHUB_ACTIONS="true", AIR2LEAN_CASE_BASE=""):
-            self.assertFails("authenticated pre-update", "enrollment")
-        self.assertFails("authenticated pre-update", "enrollment", "--base", "0" * 40)
-        self.assertFails("is unavailable", "enrollment", "--base", "1" * 40)
-        head = subprocess.check_output(["git", "-C", str(self.fx.root), "rev-parse", "HEAD"], text=True).strip()
-        self.assertEqual(self.fx.run("enrollment", "--base", head)[0], 0)  # no transition at HEAD
-
-    def test_local_default_main_baseline_and_ci_missing_base_are_distinct(self):
-        self.enroll()
-        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "enroll")
-        head = subprocess.check_output(["git", "-C", str(self.fx.root), "rev-parse", "HEAD"], text=True).strip()
-        self.fx.git("update-ref", "refs/remotes/origin/main", head)
-        with mock.patch.dict(os.environ, GITHUB_ACTIONS="", clear=False):
-            os.environ.pop("AIR2LEAN_CASE_BASE", None)
-            self.assertEqual(self.fx.run("enrollment")[0], 0)
-            (self.fx.root / "examples/demo/all-cases").unlink()
-            self.assertFails("supported case family withdrawn", "enrollment")
-            self.fx.git("update-ref", "-d", "refs/remotes/origin/main")
-            self.assertFails("origin/main is unavailable", "enrollment")
-        with mock.patch.dict(os.environ, GITHUB_ACTIONS="true", AIR2LEAN_CASE_BASE=""):
-            self.assertFails("authenticated pre-update", "enrollment")
-
-    def test_baseline_retains_withdrawn_host_and_version_even_when_all_outputs_are_removed(self):
-        cases = self.enroll()
-        for path in (self.fx.root / "tests/golden/demo/air").glob("*.json"):
-            doc = json.loads(path.read_text())
-            for host, target in (("linux", "x86_64-linux-gnu"), ("darwin", "aarch64-macos-none")):
-                other = dict(doc, zig_version="0.14.1", profile=profile("0.14.1", target))
-                self.fx.write(f"tests/golden/0.14.1/demo/air-{host}/{path.name}", json.dumps(other))
-        self.fx.write("tests/golden/0.15.2/demo/Gen-darwin.lean", "import ZigLean\n")
-        self.fx.write("tests/golden/0.14.1/demo/Gen-darwin.lean", "import ZigLean\n")
-        self.assertEqual(self.fx.run("write")[0], 0)
-        self.fx.git("add", "-A")
-        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "cases")
-        base = subprocess.check_output(["git", "-C", str(self.fx.root), "rev-parse", "HEAD"], text=True).strip()
-        darwin = next(c for c in cases if c.host == "darwin")
-        shutil.rmtree(self.fx.root / "tests/golden/0.15.2/demo/air-darwin")
-        (self.fx.root / "tests/golden/0.15.2/demo/Gen-darwin.lean").unlink()
-        (self.fx.root / darwin.path).unlink()
-        shutil.rmtree(self.fx.root / "tests/golden/0.14.1")
-        for case in gi.all_cases():
-            # Removed version's outputs are found independently from the now-reduced mapping.
-            self.assertNotEqual(case.version, "0.14.1")
-        for path in (self.fx.root / "Proofs/Demo/Gen/V0_14_1").rglob("*.lean"):
-            path.unlink()
-        current = gi.all_cases()
-        for rel, content in gi.case_aggregates(c.path for c in current if c.namespaced).items():
-            self.fx.write(rel, content.decode())
-        self.assertEqual(self.fx.run("case-coverage")[0], 0)  # current-only coverage cannot remember deletion
-        status, _, err = self.fx.run("enrollment", "--base", base)
-        self.assertEqual(status, 1, err)
-        self.assertIn("demo 0.15.2 darwin: supported golden case withdrawn", err)
-        self.assertIn("demo 0.14.1 darwin: supported golden case withdrawn", err)
-        self.assertIn("demo 0.14.1 linux: supported golden case withdrawn", err)
-
-    def test_a_version_retired_from_compatibility_json_takes_its_cases(self):
-        cases = self.enroll()
-        compat = self.fx.root / "compatibility.json"
-        kept = compat.read_text()
-        listed = json.loads(kept)
-        listed["zig"]["versions"].append({"version": "0.14.1"})
-        compat.write_text(json.dumps(listed))
-        for path in (self.fx.root / "tests/golden/demo/air").glob("*.json"):
-            doc = json.loads(path.read_text())
-            other = dict(doc, zig_version="0.14.1", profile=profile("0.14.1", "x86_64-linux-gnu"))
-            self.fx.write(f"tests/golden/0.14.1/demo/air-linux/{path.name}", json.dumps(other))
-        self.assertEqual(self.fx.run("write")[0], 0)
-        self.fx.git("add", "-A")
-        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "cases")
-        base = subprocess.check_output(["git", "-C", str(self.fx.root), "rev-parse", "HEAD"], text=True).strip()
-        compat.write_text(kept)  # 0.14.1 retired
-        shutil.rmtree(self.fx.root / "tests/golden/0.14.1")
-        for path in (self.fx.root / "Proofs/Demo/Gen/V0_14_1").rglob("*.lean"):
-            path.unlink()
-        shutil.rmtree(self.fx.root / "tests/golden/0.15.2/demo/air-darwin")
-        (self.fx.root / next(c.path for c in cases if c.host == "darwin")).unlink()
-        for rel, content in gi.case_aggregates(c.path for c in gi.all_cases() if c.namespaced).items():
-            self.fx.write(rel, content.decode())
-        status, _, err = self.fx.run("enrollment", "--base", base)
-        self.assertEqual(status, 1, err)
-        self.assertNotIn("0.14.1", err)
-        self.assertIn("demo 0.15.2 darwin: supported golden case withdrawn", err)
-
-    def test_baseline_retains_an_air_only_host_with_git_quoted_unicode_filenames(self):
-        cases = self.enroll()
-        self.fx.git("config", "core.quotePath", "true")
-        directory = self.fx.root / "tests/golden/0.15.2/demo/air-darwin"
-        for path in directory.glob("*.json"):
-            path.rename(path.with_name("é-" + path.name))
-        self.assertFalse((directory.parent / "Gen-darwin.lean").exists())
-        self.fx.git("add", "-A")
-        self.fx.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "unicode host")
-        base = subprocess.check_output(["git", "-C", str(self.fx.root), "rev-parse", "HEAD"], text=True).strip()
-        shutil.rmtree(directory)
-        (self.fx.root / next(c.path for c in cases if c.host == "darwin")).unlink()
-        for rel, content in gi.case_aggregates(c.path for c in gi.all_cases() if c.namespaced).items():
-            self.fx.write(rel, content.decode())
-        self.assertEqual(self.fx.run("case-coverage")[0], 0)
-        self.assertFails("demo 0.15.2 darwin: supported golden case withdrawn", "enrollment", "--base", base)
+                gi.case_families()
+        self.fx.write("examples/my-demo/my-demo.zig", "")
+        with mock.patch.object(Path, "glob", return_value=[self.fx.root / "examples/my-demo/my-demo.zig"]):
+            with self.assertRaisesRegex(ValueError, "needs an identifier name"):
+                gi.case_families()
 
     def test_hand_added_definition_fails(self):
         path = self.fx.root / "Proofs/Demo/Gen.lean"
@@ -734,7 +632,6 @@ class CaseInstanceTests(unittest.TestCase):
             example = Path(tmp) / "examples/threadsync"
             example.mkdir(parents=True)
             (example / "threadsync.zig").touch()
-            (example / "all-cases").touch()
             (example / "zig-versions").write_text("0.14.1 0.15.2")
             root = Path(tmp) / "Proofs/Threadsync"
             root.mkdir(parents=True)
@@ -764,7 +661,6 @@ class CaseInstanceTests(unittest.TestCase):
             example = Path(tmp) / "examples/lists"
             example.mkdir(parents=True)
             (example / "lists.zig").touch()
-            (example / "all-cases").touch()
             (Path(tmp) / "compatibility.json").write_text(json.dumps(
                 {"zig": {"versions": [{"version": "0.14.1"}, {"version": "0.15.2"}]}}))
             root = Path(tmp) / "Proofs/Lists"
@@ -816,7 +712,6 @@ class CaseInstanceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Mutex": {}}), \
                 mock.patch.object(gi, "CASE_SOURCES", {"Mutex": {"lock", "counter"}}), \
-                mock.patch.object(gi, "enrolled_families", return_value={"threadsync"}), \
                 mock.patch.object(gi, "golden_profiles", return_value=[
                     ("threadsync", "0.15.2", host, []) for host in ("linux", "linux-aarch64", "darwin")]):
             dst = Path(tmp) / "Proofs/Threadsync/MutexCases.lean"
@@ -869,7 +764,6 @@ class CaseInstanceTests(unittest.TestCase):
             example = Path(tmp) / "examples/threadsync"
             example.mkdir(parents=True)
             (example / "threadsync.zig").touch()
-            (example / "all-cases").touch()
             (example / "zig-versions").write_text("0.14.1 0.15.2 0.16.0")
 
             def profile(text, version):
@@ -967,7 +861,6 @@ class CaseInstanceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {}), \
                 mock.patch.object(gi, "COMPLETE_FAMILY_INSTANCES", {"Demo": {"Proofs": {"a64"}}}), \
-                mock.patch.object(gi, "enrolled_families", return_value={"demo"}), \
                 mock.patch.object(gi, "golden_profiles", return_value=[
                     ("demo", version, "linux", []) for version in ("0.14.1", "0.15.2")]):
             root = Path(tmp) / "Proofs/Demo"
