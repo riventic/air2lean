@@ -481,7 +481,7 @@ theorem encIn_encOf (f : Func) :
       have hb : ∀ a, noFrag ((boolEnc f).encode a) = true := by
         intro a
         unfold boolEnc withBoolEnc
-        split <;> cases a <;> exact noFrag_single rfl
+        cases f.dialect.intPadding <;> cases a <;> exact noFrag_single rfl
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (hb a)
     · cases he
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_nil)
@@ -1583,9 +1583,10 @@ theorem memFree_loadAs (t : TyId) (al : Nat) :
       exact memFree_bind (@memFree_load _ e _ _ (fun _ => True) _ (hg.roPtr hq) al
         fun _ _ _ _ => trivial) fun _ _ => memFree_pure trivial
     · exact memFree_lift okR_stuck
-  · unfold withBoolEnc
-    split <;> exact memFree_bind (@memFree_load _ _ _ _ (fun _ => True) _ (hg.roPtr hq) al
-      fun _ _ _ _ => trivial) fun _ _ => memFree_pure trivial
+  · have hb := fun e : Zig.Enc Bool => @memFree_load _ e m₀ q (fun _ => True) _ (hg.roPtr hq) al
+      fun _ _ _ _ => trivial
+    unfold withBoolEnc
+    split <;> exact memFree_bind (hb _) fun _ _ => memFree_pure trivial
   · split
     · exact memFree_bind (memFree_load (α := Zig.Ptr) (P := InGlobals f) (hg.roPtr hq) al
         fun _ _ hbs hd => decode_ptr_in hbs hd) fun _ hp => memFree_pure hp
