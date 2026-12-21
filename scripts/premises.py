@@ -41,9 +41,7 @@ CMD_KW = DECL_KW | {"namespace", "section", "end", "open", "variable", "universe
                     "attribute", "mutual", "macro", "macro_rules", "syntax", "elab", "elab_rules",
                     "notation", "infix", "infixl", "infixr", "prefix", "postfix", "import",
                     "register_simp_attr", "initialize", "builtin_initialize", "deriving", "export",
-                    "declare_syntax_cat", "add_decl_doc", "termination_by",
-                    # ZigLean/VersionGate.lean's block for one translation (a version or an OS).
-                    "when_defined", "end_when"}
+                    "declare_syntax_cat", "add_decl_doc", "termination_by"}
 MODIFIERS = r"(?:(?:private|protected|noncomputable|partial|unsafe|nonrec|scoped|local)\s+)*"
 ATTRS = r"(?:@\[[^\]]*\]\s*)*"
 COMMAND_RE = re.compile(r"^" + ATTRS + MODIFIERS + r"([#A-Za-z_][A-Za-z_0-9]*)")
@@ -423,7 +421,6 @@ class Decl:
     text: str
     namespaces: tuple[str, ...]
     opens: tuple[str, ...]
-    conditions: tuple[str, ...] = ()
     statement: str = ""
     tokens: set = field(default_factory=set)
     binders: dict = field(default_factory=dict)
@@ -516,7 +513,7 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
                 continue
         if items:
             items[-1][2].append(line)
-    scopes: list[list] = []  # [kind, name parts, opens, variable binders, when_defined condition]
+    scopes: list[list] = []  # [kind, name parts, opens, variable binders]
     file_opens: list[str] = []
     file_vars: list[tuple[str, str]] = []
     ambient_vars: list[tuple[int, set[str], set[str]]] = []
@@ -529,14 +526,12 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
             scopes.append(["namespace", rest.split()[0].split("."), [], []])
         elif keyword in {"section", "mutual"}:
             scopes.append([keyword, [], [], []])
-        elif keyword == "when_defined":
-            scopes.append([keyword, [], [], [], rest.split()[0]])
         elif keyword == "variable" and references:
             bindings = binders(body)
             (scopes[-1][3] if scopes else file_vars).extend(bindings)
             names = {n for n, _ in bindings}
             ambient_vars.append((len(scopes), names, name_tokens(body) - names - {"variable"}))
-        elif keyword in {"end", "end_when"}:
+        elif keyword == "end":
             if scopes:
                 scopes.pop()
                 ambient_vars = [v for v in ambient_vars if v[0] <= len(scopes)]
@@ -562,8 +557,7 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
                 full = name.removeprefix("_root_.")
             else:
                 full = ".".join([*namespaces, name]) if name else ""
-            conditions = tuple(s[4] for s in scopes if s[0] == "when_defined")
-            decl = Decl(full, keyword, lean, number, body, namespaces, opens, conditions)
+            decl = Decl(full, keyword, lean, number, body, namespaces, opens)
             if keyword == "def" and number in markers:
                 decl.markers = markers.pop(number)
             lean.decls.append(decl)
@@ -708,13 +702,6 @@ def _load_sources(root: Path, config: dict, *, references: bool) -> SourceInvent
                 lean.gate_generated = True
             elif module.split(".")[0] not in EXTERNAL_IMPORTS:
                 errors.append(f"{lean.rel}: import {module} is unresolved and not an allowed generated import")
-    names = {d.name for lean in files.values() for d in lean.decls if d.name}
-    for lean in files.values():
-        # `when_defined X ... end_when` elaborates only when the selected translation declares X,
-        # resolved like an identifier there (namespaces and opens, `ZigLean/VersionGate.lean`).
-        lean.decls = [d for d in lean.decls
-                      if all(any((f"{b}.{c}" if b else c) in names for b in scope_bases(d))
-                             for c in d.conditions)]
     return SourceInventory(config, files, errors)
 
 
