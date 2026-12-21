@@ -1485,7 +1485,14 @@ those of the host requests and the clock read (row `env-host-resource`). The run
 An open descriptor and `hostOwn H` suffice for `close` and zero-count `read` or `write`.
 A positive count requires ownership of the buffer. A write offers defined bytes to the
 host. A read uses ENV-01's `readBound` to store only the returned prefix, preserving
-the remaining bytes on a short read and the entire buffer on an error or EOF.
+the remaining bytes on a short read and the entire buffer on an error or EOF. A positive
+`read` or `write` has one rule per case of the host's answer (accepted, or each modelled error),
+each with the closed side condition `errOf? answer = k`, so the walk splits there; the last
+error's rule takes the others' negations. A write of `c` bytes from any pointer `p` into a
+buffer of defined bytes at `q` offers `offered buf q p c` (the bytes from `p - q` on), and an
+accepted write reports `0 < n ≤ c` (ENV-01's `writeProgress`). The E03 theorems on translated
+std I/O (`writeAllClose_spec`, `readClose_spec`; `docs/env-boundaries.md`) are total triples
+over these rules.
 
 **Concurrency limit (recorded, not built).** An exclusive `hostOwn` or `clockOwn` is held by one
 thread at a time. Two threads that write to two different handles without a lock, or read a clock

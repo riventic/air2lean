@@ -9,9 +9,10 @@ The step rules of the bound host requests `Env.Linux.write`, `read` and `close` 
 logic, over the host fragment `hostOwn H` (`ZigLean/Sep/Full/Ghost.lean`, `docs/sep-full-state.md`
 §Environment fragments). Each rule is stated once for every installed host `H`: a client relies
 only on what `hostOwn H` and the request's arguments say, never on which host is installed. The
-rule of `read` takes ENV-01's `Env.Contract H.ops errs` (the received bytes fit the request);
-`write` and `close` need nothing of `H` beyond the open handle. A zero count skips the
-request, so neither `read` nor `write` needs buffer ownership or a host contract in that case.
+rules of `read` and of an accepted `write` take ENV-01's `Env.Contract H.ops errs` (the received
+bytes fit the request; an accepted write takes `0 < n ≤ c` bytes); a failed `write` and `close`
+need nothing of `H` beyond the open handle. A zero count skips the request, so neither `read`
+nor `write` needs buffer ownership or a host contract in that case.
 
 Each request is the host component's own step (`Holds.putEnv` with `k := .host`): the fragment
 `hostOwn H` becomes `hostOwn H'` for the host after the request, and nothing else of the memory
@@ -355,10 +356,10 @@ end ReadErrors
 
 /-! ### The answer of a write, case by case
 
-As for `read`: one rule per case of the host's answer to a `write` of the `c` bytes from byte `k`
-of a buffer of defined bytes (`received buf`, the bytes `bytesAt` holds of a byte array whose
+As for `read`: one rule per case of the host's answer to a `write` of the `c` bytes at `p` into a
+buffer of defined bytes at `q` (`received buf`, the bytes `bytesAt` holds of a byte array whose
 bytes are all defined), each with the closed side condition `errOf? (H.ops.write H.env h b).1 = k`
-on the offered bytes `b = (buf.drop k).take c.toNat`; the last error's rule takes the others'
+on the offered bytes `b = offered buf q p c.toNat`; the last error's rule takes the others'
 negations. -/
 
 section WriteAnswers

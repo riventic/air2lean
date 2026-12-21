@@ -420,7 +420,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `Split.rule_if`).
 * **A condition that matches on a variable** (an error union's tag) splits the variable; a
   `match` on a constructor in the precondition reduces. A `match`/`Option.elim` on a term (a
-  field of the locals) generalizes the term with its equation and splits it.
+  field of the locals) generalizes the term with its equation and splits it. So does a `match`
+  run from the locals at the head of the program: a loop's continuation after a registered exit
+  post that names several exits (`StateT.run (match x.fst with …) x.snd`; regression
+  `SepAuto/LoopInv.lean`, `find_total`; std `fs.File.writeAll` in
+  `tests/roadmap/env-boundaries/StdIo.lean`).
 * **Returns** `pure v`: the goal becomes the update `EUpd P (Q v)`, which the planner closes:
   `Q`'s existentials become metavariables, assigned by unification; regions are matched exactly,
   or carved out of a state region (split at the start with `Q`'s alignment and at the end by a

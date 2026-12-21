@@ -198,7 +198,8 @@ theorem writeAllClose_exact {H : Host} {errs : List IoError} (hC : Contract H.op
     | exact ⟨_, by assumption, by rfl⟩
     | exact isOpen_afterWrite (errs := errs) (by assumption) (by assumption)
     | exact Wrote.step (errs := errs) (by assumption) (by assumption) (by assumption)
-        (by assumption) (by simp only [Ptr.elem, Ptr.add_off]; omega) (by assumption) (by assumption)
+        (by assumption) (by simp only [Ptr.elem, Ptr.add_off]; omega) (by assumption)
+        (by assumption)
     | exact Wrote.failPost (errs := errs) (by assumption) (by assumption) (by assumption)
         (by assumption) (by simp only [fsym_arith] at *; omega)
     | exact Wrote.of_take (by assumption) (by simp only [fsym_arith] at *; omega)
@@ -221,8 +222,9 @@ theorem writeAllClose_spec {H : Host} {errs : List IoError} (hC : Contract H.ops
           (∀ h', h' ≠ h → H'.ops.isOpen H'.env h' = H.ops.isOpen H.env h') ∧
           ∃ evs, H'.log = H.log ++ evs ++ [.closed h] ∧ Event.closed h ∉ evs ∧
             ((r = .ok () ∧ OnlyWrites h evs ∧ written evs = buf) ∨
-             (∃ e pre rest, r = .error (writeErrName e) ∧ e ∈ errs ∧ evs = pre ++ [.failed h e] ∧
-                OnlyWrites h pre ∧ written pre ++ rest = buf ∧ rest ≠ []))⟫ ⋆
+             (∃ e pre rest, r = .error (writeErrName e) ∧ e ∈ errs ∧
+                evs = pre ++ [.failed h e] ∧ OnlyWrites h pre ∧ written pre ++ rest = buf ∧
+                rest ≠ []))⟫ ⋆
         (hostOwn H' ⋆ up (bytesAt q A S K (received buf)) ⋆ plain)) := by
   refine (writeAllClose_exact hC hfd ho hl).post fun r res hq => ?_
   obtain ⟨H1, hq⟩ := hq
@@ -265,8 +267,9 @@ theorem writeAllClose_spec_replay {σ : Type} {ops : Ops σ} {s0 : σ} {H : Host
           (∀ h', h' ≠ h → H'.ops.isOpen H'.env h' = H.ops.isOpen H.env h') ∧
           ∃ evs, H'.log = H.log ++ evs ++ [.closed h] ∧ Event.closed h ∉ evs ∧
             ((r = .ok () ∧ OnlyWrites h evs ∧ written evs = buf) ∨
-             (∃ e pre rest, r = .error (writeErrName e) ∧ e ∈ errs ∧ evs = pre ++ [.failed h e] ∧
-                OnlyWrites h pre ∧ written pre ++ rest = buf ∧ rest ≠ []))⟫ ⋆
+             (∃ e pre rest, r = .error (writeErrName e) ∧ e ∈ errs ∧
+                evs = pre ++ [.failed h e] ∧ OnlyWrites h pre ∧ written pre ++ rest = buf ∧
+                rest ≠ []))⟫ ⋆
         (hostOwn H' ⋆ up (bytesAt q A S K (received buf)) ⋆ plain)) :=
   writeAllClose_spec (hm ▸ hc.replay s0) hfd ho hl
 
