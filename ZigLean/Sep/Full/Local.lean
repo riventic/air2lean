@@ -14,10 +14,11 @@ byte 0, with the extent framed.
 
 In a thread, `FTTriple.ptrProjectAt` is the pointer `k` bytes into a block with the extent framed
 (`FTTotalTriple.ptrProject_of` of `Full/Ops`). Every load and store in a thread (a typed value
-`pts`, the bytes of a block at byte `k`, the rules above), `alloc` and `free` are `fsym` with
-the sequential rule (`FTTriple.ofSeq`, `Full/AutoThread`), also where a term-level bridge takes
-the step: `(by fsym : FTTriple (up (bytesAt p A S K bs) ⋆ bext b S K) _ _)`, whose post is the
-rule's (`Auto.stepPost`).
+`pts`, a block's bytes at byte `k`), `alloc` and `free` is `fsym`'s step with the sequential
+rule (the `@[fsym]` rules above, `Full/Ops`, `Full/Block`) lifted by `FTTriple.ofSeq`
+(`Full/AutoThread`), also where a term-level bridge takes the step:
+`(by fsym : FTTriple (up (bytesAt p A S K bs) ⋆ bext b S K) _ _)`, whose post is the rule's
+(`Auto.stepPost`). `ptrProjectAt` is this module's only thread rule.
 -/
 
 namespace Zig
