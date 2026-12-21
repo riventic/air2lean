@@ -33,11 +33,10 @@ structure Lock where
   state : Lock_State
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Lock where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.state)]
-  decode bs := do pure { state := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Lock :=
+  Zig.Enc.record 8 8 (fun (v : Lock) => (v.state))
+    (fun t => ({ state := t } : Lock))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Lock_State)))
 
 structure Hdr where
   items : Zig.Slice
@@ -45,11 +44,10 @@ structure Hdr where
   pointer_stability : Lock
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Hdr where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.items), (16, Zig.Enc.encode v.capacity), (24, Zig.Enc.encode v.pointer_stability)]
-  decode bs := do pure { items := ← Zig.Enc.decodeAt bs 0, capacity := ← Zig.Enc.decodeAt bs 16, pointer_stability := ← Zig.Enc.decodeAt bs 24 }
+instance : Zig.Enc Hdr :=
+  Zig.Enc.record 32 8 (fun (v : Hdr) => (v.items, v.capacity, v.pointer_stability))
+    (fun t => ({ items := t.1, capacity := t.2.1, pointer_stability := t.2.2 } : Hdr))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Slice)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Lock)))))
 
 /-- A field load. -/
 theorem load_capacity (p : Ptr) (h : Hdr) :

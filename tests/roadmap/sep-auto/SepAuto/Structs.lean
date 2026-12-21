@@ -25,32 +25,29 @@ structure Fba where
   buffer : Zig.Slice
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Fba where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.end_index), (8, Zig.Enc.encode v.buffer)]
-  decode bs := do pure { end_index := ← Zig.Enc.decodeAt bs 0, buffer := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Fba :=
+  Zig.Enc.record 24 8 (fun (v : Fba) => (v.end_index, v.buffer))
+    (fun t => ({ end_index := t.1, buffer := t.2 } : Fba))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Slice))))
 
 /-- First-field nesting provides distinct intermediate states for the view-retry control. -/
 structure NestedFba where
   inner : Fba
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc NestedFba where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.inner)]
-  decode bs := do pure { inner := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc NestedFba :=
+  Zig.Enc.record 24 8 (fun (v : NestedFba) => (v.inner))
+    (fun t => ({ inner := t } : NestedFba))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Fba)))
 
 structure TwiceNestedFba where
   inner : NestedFba
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc TwiceNestedFba where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.inner)]
-  decode bs := do pure { inner := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc TwiceNestedFba :=
+  Zig.Enc.record 24 8 (fun (v : TwiceNestedFba) => (v.inner))
+    (fun t => ({ inner := t } : TwiceNestedFba))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (NestedFba)))
 
 /-- A byte, 7 bytes of padding and a word; the fields in another order than their bytes. -/
 structure Pad where
@@ -58,11 +55,10 @@ structure Pad where
   b : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Pad where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(8, Zig.Enc.encode v.w), (0, Zig.Enc.encode v.b)]
-  decode bs := do pure { w := ← Zig.Enc.decodeAt bs 8, b := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Pad :=
+  Zig.Enc.record 16 8 (fun (v : Pad) => (v.w, v.b))
+    (fun t => ({ w := t.1, b := t.2 } : Pad))
+    (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 8))))
 
 /-- A struct with a struct field. -/
 structure Outer where
@@ -70,11 +66,10 @@ structure Outer where
   fba : Fba
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Outer where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.tag), (8, Zig.Enc.encode v.fba)]
-  decode bs := do pure { tag := ← Zig.Enc.decodeAt bs 0, fba := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Outer :=
+  Zig.Enc.record 32 8 (fun (v : Outer) => (v.tag, v.fba))
+    (fun t => ({ tag := t.1, fba := t.2 } : Outer))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Fba))))
 
 /-- A packed struct (`Packed` bits): no layout. -/
 structure Q where
@@ -411,92 +406,82 @@ under the limit are not cached). -/
 structure N0 where
   w : BitVec 64
 
-instance : Zig.Enc N0 where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.w)]
-  decode bs := do pure { w := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc N0 :=
+  Zig.Enc.record 8 8 (fun (v : N0) => (v.w))
+    (fun t => ({ w := t } : N0))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 64)))
 
 structure N1 where
   x : N0
 
-instance : Zig.Enc N1 where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.x)]
-  decode bs := do pure { x := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc N1 :=
+  Zig.Enc.record 8 8 (fun (v : N1) => (v.x))
+    (fun t => ({ x := t } : N1))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (N0)))
 
 structure N2 where
   x : N1
 
-instance : Zig.Enc N2 where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.x)]
-  decode bs := do pure { x := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc N2 :=
+  Zig.Enc.record 8 8 (fun (v : N2) => (v.x))
+    (fun t => ({ x := t } : N2))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (N1)))
 
 structure N3 where
   x : N2
 
-instance : Zig.Enc N3 where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.x)]
-  decode bs := do pure { x := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc N3 :=
+  Zig.Enc.record 8 8 (fun (v : N3) => (v.x))
+    (fun t => ({ x := t } : N3))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (N2)))
 
 structure N4 where
   x : N3
 
-instance : Zig.Enc N4 where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.x)]
-  decode bs := do pure { x := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc N4 :=
+  Zig.Enc.record 8 8 (fun (v : N4) => (v.x))
+    (fun t => ({ x := t } : N4))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (N3)))
 
 structure N5 where
   x : N4
 
-instance : Zig.Enc N5 where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.x)]
-  decode bs := do pure { x := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc N5 :=
+  Zig.Enc.record 8 8 (fun (v : N5) => (v.x))
+    (fun t => ({ x := t } : N5))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (N4)))
 
 structure N6 where
   x : N5
 
-instance : Zig.Enc N6 where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.x)]
-  decode bs := do pure { x := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc N6 :=
+  Zig.Enc.record 8 8 (fun (v : N6) => (v.x))
+    (fun t => ({ x := t } : N6))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (N5)))
 
 structure N7 where
   x : N6
 
-instance : Zig.Enc N7 where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.x)]
-  decode bs := do pure { x := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc N7 :=
+  Zig.Enc.record 8 8 (fun (v : N7) => (v.x))
+    (fun t => ({ x := t } : N7))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (N6)))
 
 structure N8 where
   x : N7
 
-instance : Zig.Enc N8 where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.x)]
-  decode bs := do pure { x := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc N8 :=
+  Zig.Enc.record 8 8 (fun (v : N8) => (v.x))
+    (fun t => ({ x := t } : N8))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (N7)))
 
 structure N9 where
   x : N8
 
-instance : Zig.Enc N9 where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.x)]
-  decode bs := do pure { x := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc N9 :=
+  Zig.Enc.record 8 8 (fun (v : N9) => (v.x))
+    (fun t => ({ x := t } : N9))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (N8)))
 
 open Lean Meta Zig.Full.Auto in
 /-- **No field failure cached under the nesting budget** (`encFieldOf?`): `N9`'s word is past

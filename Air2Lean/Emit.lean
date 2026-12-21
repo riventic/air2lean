@@ -328,6 +328,25 @@ digits, which no mangled Zig name holds. -/
 def armDictName (i : Nat) : String :=
   "d" ++ String.ofList ((toString i).toList.map fun c => Char.ofNat (0x2080 + (c.toNat - '0'.toNat)))
 
+/-- The storage dictionary `Zig.Enc.record` (`ZigLean/Mem/Tuple.lean`) of the struct `name` of
+`size` bytes and alignment `align` over its fields `(name, offset, dictionary)` in declaration
+order: their right-nested tuple `(v.f₀, v.f₁, …)`, the struct of a tuple (field `i` is
+`t.2.….2.1`) and the fields' `Zig.Enc.Parts`. `none` for a struct without fields (no
+`Enc.Parts`). -/
+def recordEnc (name : String) (size align : Nat) (fields : Array (String × Nat × String)) :
+    Option String := do
+  let some (_, lastOff, lastEnc) := fields.back? | none
+  let ps := fields.pop.foldr (fun (_, o, e) rest => s!"Zig.Enc.Parts.cons {o} {e} ({rest})")
+    s!"Zig.Enc.Parts.last {lastOff} {lastEnc}"
+  let n := fields.size
+  let proj (i : Nat) : String :=
+    "t" ++ String.join (List.replicate i ".2") ++ (if i + 1 == n then "" else ".1")
+  let toFields := String.intercalate ", " (fields.toList.map fun (f, _) => s!"v.{f}")
+  let ofFields := String.intercalate ", " ((fields.toList.zip (List.range n)).map fun ((f, _), i) =>
+    s!"{f} := {proj i}")
+  some s!"Zig.Enc.record {size} {align} (fun (v : {name}) => ({toFields})) \
+    (fun t => (\{ {ofFields} } : {name})) ({ps})"
+
 /-- An explicit type-indexed storage dictionary. No instance for `String` is registered.
 Named aggregate dictionaries choose these recursively for their fields. At a non-default
 error width every error union also gets an explicit dictionary, since the registered
@@ -435,21 +454,8 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
     unless reprOpt || !hasRegisteredEnc types layouts errBits id do none
     let (size, align, offsets) ← fieldLayout fields.size
     let fm := memberLookup ty (structNames.map (·.2))
-    let name := emitTy structNames types ty (ptrBits := ptrBits)
-    let parts := fields.zip offsets
-    let some ((_, lastTy), lastOff) := parts.back? | none
-    let ps := parts.pop.foldr (fun ((_, t), o) rest => s!"Zig.Enc.Parts.cons {o} {enc t} ({rest})")
-      s!"Zig.Enc.Parts.last {lastOff} {enc lastTy}"
-    -- `v.f₀, v.f₁, …` as the right-nested tuple, and field `i` of it: `t.2.….2.1`.
-    let names := fields.map (fm ·.1)
-    let n := names.size
-    let proj (i : Nat) : String :=
-      "t" ++ String.join (List.replicate i ".2") ++ (if i + 1 == n then "" else ".1")
-    let toFields := String.intercalate ", " (names.toList.map (s!"v.{·}"))
-    let ofFields := String.intercalate ", " ((names.toList.zip (List.range n)).map fun (f, i) =>
-      s!"{f} := {proj i}")
-    some s!"Zig.Enc.record {size} {align} (fun (v : {name}) => ({toFields})) \
-      (fun t => (\{ {ofFields} } : {name})) ({ps})"
+    recordEnc (emitTy structNames types ty (ptrBits := ptrBits)) size align
+      ((fields.zip offsets).map fun ((f, t), o) => (fm f, o, enc t))
   | some ty@(.union _ _ (some tag) fields) => do
     -- Below a representation cast's item (`reprOpt`): the union's registered instance, which is
     -- `Zig.Enc.tagged` at its arms (`encArms`, `emitEnc`), with the cast's payload dictionaries;
@@ -666,20 +672,16 @@ def rawUnionInit (u layout : String) (size : Nat) (v t : String) (bigBits : Opti
   s!"(⟨{init} {size} ({v} : {t})⟩ : {u})"
 
 /-- The `Zig.Enc` instance of a struct or enum that can be in memory (`ZigLean/Mem/Enc.lean`):
-the size, alignment and field offsets from the exporter. A struct's is, definitionally,
-`Zig.Enc.record` at its fields' storage dictionaries (`ZigLean/Mem/Tuple.lean`): keep the two in
-step, since a representation cast binds `Zig.Enc.record` at its own field dictionaries
-(`emitStorageEnc`). A tagged union's is `Zig.Enc.tagged` at its arms (`encArms`), which the cast
-binds at its own payload dictionaries. -/
+the size, alignment and field offsets from the exporter. A struct's is `Zig.Enc.record` at its
+fields' storage dictionaries (`recordEnc`, `ZigLean/Mem/Tuple.lean`), whose laws are stated once
+in the library (`Enc.record_decode_of_reads`, `Enc.record_lawful`); a representation cast binds
+`Zig.Enc.record` at its own field dictionaries (`emitStorageEnc`). A tagged union's is
+`Zig.Enc.tagged` at its arms (`encArms`), which the cast binds at its own payload dictionaries. -/
 def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
   let ptrBits := 8 * ptrBytesOf s.srcLayouts
   let order := Dialect.orderTermOf s.bigEndian
   let emitTy (structNames : Array (String × String)) (types : Array Ty) (ty : Ty) :=
     emitTy structNames types ty (ptrBits := ptrBits)
-  let withStorageEnc (structNames : Array (String × String)) (types : Array Ty) (errBits : Nat)
-      (id : TyId) (expr : String) (layouts : Array Layout) :=
-    withStorageEnc structNames types errBits id expr layouts (ptrBits := ptrBits) (intExt := s.intExt)
-      (order := order)
   let n := s.leanName
   let fm := memberLookup s.ty (structNames.map (·.2))
   let hn := helperLookup s.ty (structNames.map (·.2))
@@ -753,13 +755,20 @@ def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
       [s!"  encode v := {encode}", "  decode bs := do",
        s!"    let b : BitVec {bits} ← {decF} bs", "    Zig.Packed.ofBits? b"])
   | .struct _ _ fields =>
-    let parts := (fields.zip s.layout.offsets).toList.map fun ((f, id), o) =>
-      s!"({o}, {withStorageEnc structNames s.srcTypes s.errBits id s!"Zig.Enc.encode v.{fm f}" s.srcLayouts})"
-    let decs := (fields.zip s.layout.offsets).toList.map fun ((f, id), o) =>
-      s!"{fm f} := ← {withStorageEnc structNames s.srcTypes s.errBits id s!"Zig.Enc.decodeAt bs {o}" s.srcLayouts}"
-    String.intercalate "\n" (head ++
-      [s!"  encode v := Zig.Enc.fields {size} [{String.intercalate ", " parts}]",
-       s!"  decode bs := do pure \{ {String.intercalate ", " decs} }"])
+    -- `Zig.Enc.record` at the fields' storage dictionaries (each its registered instance
+    -- otherwise; the checker gives an in-memory struct an offset for each field); a struct
+    -- without fields has no `Enc.Parts`: no bytes to write, its one value.
+    let enc (id : TyId) : String :=
+      match emitStorageEnc structNames s.srcTypes s.errBits id s.srcLayouts (ptrBits := ptrBits)
+          (intExt := s.intExt) (order := order) with
+      | some e => s!"({e})"
+      | none => s!"(inferInstance : Zig.Enc ({emitTy structNames s.srcTypes s.srcTypes[id]!}))"
+    match recordEnc n size (s.layout.align.getD 1)
+        ((fields.zip s.layout.offsets).map fun ((f, id), o) => (fm f, o, enc id)) with
+    | some r => s!"instance : Zig.Enc {n} :=\n  {r}"
+    | none =>
+      String.intercalate "\n" (head ++
+        [s!"  encode v := Zig.Enc.fields {size} []", "  decode bs := do pure {}"])
   | .enum _ tag exhaustive _ =>
     let (signed, bits) := match s.srcTypes[tag]! with | .int sg b => (sg, b) | _ => (false, 0)
     let dec := if exhaustive then
