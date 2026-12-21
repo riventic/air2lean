@@ -368,7 +368,9 @@ class Gate:
         text = logfile.read_text(errors="replace")
         if code != expected or (marker is not None and marker not in text):
             step["status"] = "failed"
-            raise RuntimeError(label + ": wrong exit or missing evidence marker")
+            # The command's own diagnostic is the evidence of why it failed: show its tail.
+            raise RuntimeError(label + ": wrong exit (%s, expected %s) or missing evidence marker; output tail:\n%s"
+                               % (code, expected, text[-2000:]))
         if expected != 0 and any(": error:" in line or line.startswith("error:") for line in text.splitlines()):
             step["status"] = "elaboration_failed"
             raise RuntimeError(label + ": compilation failure is not a mutation detection")
