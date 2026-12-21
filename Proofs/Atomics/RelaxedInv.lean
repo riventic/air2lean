@@ -240,7 +240,9 @@ theorem cPtr8_block : (cPtr.add 8).block = some 2 := rfl
 @[inherit_doc cPtr8_block]
 theorem cPtr8_off : (cPtr.add 8).off = 8 := rfl
 
-/-- A field pointer that formed is the projection (the value of a `ptrProject` step's run). -/
+/-- A field pointer that formed is the projection (the value of a `ptrProject` step's run).
+Workaround (engine ledger wp-raw-walk-facts): the library's `ptrProject_runFacts` gives only
+the memory. -/
 theorem ptrProject_val {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr}
     (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) : q = f p := by
   simp only [ptrProject, StateT.run] at h
@@ -414,7 +416,8 @@ theorem flag_singleF {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) :
     SingleLoc m 1 fPtr.off.toNat (intSize 32) := flag_single hi.flag
 
 /-- **The writer's relaxed store of 1 to the flag** (a stop), at `wrote`: the oracle's pick,
-then the store (`atomicStoreAt`, walked from the invariant `Inv G₁ M` after the stop). -/
+then the store (`atomicStoreAt`, walked from the invariant `Inv G₁ M` after the stop).
+Workaround (engine ledger wp-raw-walk-facts): the library has no `WP.atomicStoreC`. -/
 theorem wp_store_flag {wOf : Tgt → Option Ptr} {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem}
     {n : Nat} (hi : Inv (upd G 1 .wrote) m) {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ M c, G₁ 1 = .wrote → Inv G₁ M → M.current = 1 →
@@ -557,7 +560,9 @@ theorem step_loadW {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : BitVec 32} 
   exact ⟨hc', hth, hi', hv⟩
 
 /-- The relaxed load of the flag stops the native program at each of its errors
-(`atomicLoadAt_native_single`: the flag is a word with one location whose values are `u32`s). -/
+(`atomicLoadAt_native_single`: the flag is a word with one location whose values are `u32`s).
+Workaround (engine ledger wp-raw-walk-facts): the walk does not prove the fact's `∃` premise
+`hmsg` from the caller's lemmas. -/
 theorem ld_flag_native {G : ThreadId → Gh} {m : Mem} {c : Nat} (hi : Inv G m) {e : Error}
     (he : ((atomicLoadAt (n := 32) c .relaxed 4 fPtr).run m).run = some (.error e)) :
     e.nativeStops :=
@@ -737,6 +742,8 @@ theorem wp_join {wOf : Tgt → Option Ptr} {σ : Type} {s : σ} {G : ThreadId �
 writer's component by `pre_view`), the invariant at `pre` after the last. The pointers are the
 blocks' as the allocations return them (`⟨some b, 0⟩`). -/
 
+/-- Workaround (engine ledger wp-raw-walk-facts): the library has no `afterAlloc` facts for the
+walk's thread-count side goals. -/
 theorem afterAlloc_size (m : Mem) (k : BlockKind) (s a : Nat) :
     (m.afterAlloc k s a).blocks.size = m.blocks.size + 1 := by simp [Mem.afterAlloc]
 
