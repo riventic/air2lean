@@ -85,7 +85,8 @@ inductive Byte where
   | errFrag (e : ErrName) (i : Fin 4)
   /-- The low `m` bits of `b` are defined (`0 < m < 8`, `b`'s bits above are 0); the bits above
   are undefined: the last byte of a `uN` with `N % 8 ≠ 0` (`intBytes`). A read that needs a
-  bit above `m` throws `.unspecified` (`intOfBytes`). -/
+  bit above `m` throws `.unspecified` (`intOfBytes`). No write makes one with `m ≥ 8`
+  (`Byte.PartLt`, `ZigLean/ByteViews.lean`), and no integer read gives it a value (`byteBits`). -/
   | part (m : Nat) (b : BitVec 8)
   /-- The bits set in `d` are defined, with the values of `b`; the others are undefined (`b`'s
   bits there are 0). Only for a mask that is not all, none or the low bits (`.int`, `.undef`,
