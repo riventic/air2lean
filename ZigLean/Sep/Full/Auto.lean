@@ -2288,7 +2288,7 @@ partial def purePremises (todo : List MVarId) (cases speculative : Bool) (lemmas
         return ← (← congrEq dt t (cases := cases)).mapM (mkEqMP · d.toExpr)
       let some u := u? | return none
       unless ← withReducibleAndInstances (isDefEq dt u.expr) do return none
-      mprResult t u d.toExpr
+      return some (← mprResult t u d.toExpr)
     for d in (← propHyps).reverse do
       let s ← saveState
       if let some pf ← byHyp? d then
