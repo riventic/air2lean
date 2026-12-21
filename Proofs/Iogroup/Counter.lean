@@ -399,14 +399,14 @@ theorem sum_succ_main {X : ThreadId → Ph} {j k : Nat} (hk : k ≤ j) (hx : X 0
   show (j + 1 - k) + _ + _ + _ = (j - k) + _ + _ + _ + 1
   omega
 
-/-- `main` spawned every thread. -/
+/-- `main` spawned every thread (`spawners_of_recs`: each record of the shape names `main`). -/
 theorem spawners {X : ThreadId → Ph} {m : Mem} (h : Shape X m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_getElem fun i hi => by
+  spawners_of_recs fun i hi => by
     obtain ⟨h0, hrec, -⟩ := h
     by_cases hi0 : i = 0
-    · subst hi0; rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-    · obtain ⟨jn, gt, hr, -⟩ := hrec i (Nat.pos_of_ne_zero hi0) hi
-      rw [Array.getElem?_eq_getElem hi] at hr; rw [Option.some.inj hr]
+    · subst hi0; exact ⟨_, h0, rfl⟩
+    · obtain ⟨_, _, hr, -⟩ := hrec i (Nat.pos_of_ne_zero hi0) hi
+      exact ⟨_, hr, rfl⟩
 
 /-! ## Steps on a thread's own part -/
 

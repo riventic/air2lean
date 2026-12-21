@@ -2,6 +2,7 @@ import ZigLean
 import ZigLean.Sep.Full.Mutex
 import ZigLean.Sep.Full.Event
 import ZigLean.Sep.Full.ThreadFacts
+import ZigLean.Sep.Full.StructRest
 import ZigLean.Conc.Share
 
 /-!
@@ -27,9 +28,9 @@ code are `Proofs/Threadsync/WaitGroup/Code.lean`'s.
 - **The lock** (`L`, `FLock.prod`): the mutex at 16 owns the counter at 20, whose value is the
   number of tasks that stored it.
 - **The group's state** `WG` and **the event** `EV` are shared words in the protocol's rest
-  (`Rest`, `Word.InRest`). The state's newest write is `wgv` (`gv`), and its release clock is
-  above each finish (`gw`): each `fetchSub` is `acqRel`, and the RMWs of `main` continue the
-  release sequence.
+  (`st.Rest`, the library's struct on the stack `StructLo` with no `io` prefix; `Word.InRest`).
+  The state's newest write is `wgv` (`gv`), and its release clock is above each finish (`gw`):
+  each `fetchSub` is `acqRel`, and the RMWs of `main` continue the release sequence.
 - **The set**: the setter read 3, so `main` added and both tasks finished, and both finish clocks
   are below the setter's clock (`sto`); each `is_set` write is the setter's and above both finish
   clocks (`isw`).
@@ -123,9 +124,6 @@ structure X where
 
 abbrev Gh := FLG × X
 
-/-- The `Tally` (block 0). -/
-def bPtr : Ptr := ⟨some 0, 0⟩
-
 /-- A task's store of the counter. -/
 def X.cnt (x : X) : Nat := if x.ph.stored then 1 else 0
 
@@ -134,7 +132,7 @@ def X.fdn (x : X) : Nat := if x.ph.fd then 1 else 0
 
 /-- The counter holds the stores of both tasks. -/
 def R (Y : ThreadId → X) : FAssn :=
-  up (pts (bPtr.add 20) 4 (BitVec.ofNat 32 ((Y 1).cnt + (Y 2).cnt)))
+  up (pts (sPtr.add 20) 4 (BitVec.ofNat 32 ((Y 1).cnt + (Y 2).cnt)))
 
 /-- The `Tally`'s layout that differs between translations: the mutex's contended value `c`
 (Linux `FutexImpl` 3, macOS `os_unfair_lock` 1). -/
@@ -212,14 +210,16 @@ def BoxW (l : Zig.Loc) : Prop := l.1 = 0 ∧ l.2 < 16
 
 instance (l : Zig.Loc) : Decidable (BoxW l) := by unfold BoxW; infer_instance
 
-/-- The protocol's rest `rX`: the cells of the two words, and the `Tally`'s extent (it pins the
-block for every thread's step). -/
-def Rest (rX : Res) (m : Mem) : Prop :=
-  ∃ rB, bext 0 24 .stack rB ∧ (∀ l, BoxW l → rB.heap l = none) ∧ rX = rsum (cellsAt BoxW m) rB
-
-/-- Block 0 is the live `Tally`, 24 bytes on the stack. -/
-def BlkOk (m : Mem) : Prop :=
-  ∃ blk, m.blocks[0]? = some blk ∧ blk.live = true ∧ blk.bytes.size = 24 ∧ blk.kind = .stack
+/-- The `Tally`'s layout (`StructLo`): 24 bytes, align 8, no `io` prefix, the two words and the
+padding below the mutex in the protocol's rest. Its rest (`st.Rest`: the words' cells and the
+`Tally`'s extent, which pins the block for every thread's step) and the block (`st.BlkOk`) are the
+library's. -/
+def st : StructLo where
+  size := 24
+  align := 8
+  io := 0
+  W := BoxW
+  w_in _ h := ⟨h.1, by have := h.2; omega⟩
 
 /-- The threads: `main` alone before its spawns; then the tasks, which `main` spawned. Task 1 is
 joined only at `j1`, after its end (`fin`, learned at the join): a task that is not `fin` was not
@@ -244,8 +244,8 @@ theorem newest_push {n nb : Nat} {W : Word n nb} {m m' : Mem} {x : Word.Entry}
 /-- The rest of the invariant (module doc). -/
 structure U (Lo : Layout) (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
   shape : Shape (fun u => (G u).2) m
-  rest : Rest rX m
-  blk : BlkOk m
+  rest : st.Rest rX m
+  blk : st.BlkOk m
   /-- The words, for their live sets. -/
   wg : WG.Ok m (fun u => WLive (G u))
   ev : EV.Ok m (fun u => ELive (G u))
@@ -297,7 +297,7 @@ structure U (Lo : Layout) (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop wher
 /-- The protocol, in strict mode; `taskOf` reads a task's argument from a spawn target. -/
 def proto {Tgt : Type} (Lo : Layout) (taskOf : Tgt → Option Ptr) : Proto Tgt Gh where
   inv G m := ∃ rX, (L Lo).Inv G rX m ∧ U Lo G rX m
-  init tgt g := taskOf tgt = some bPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
+  init tgt g := taskOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
   fin g := g.1.ph = .gone ∧ g.2.ph = .fin ∧ g.2.e = .out ∧ ∀ l, g.1.part.shared l = none
   strict := true
   joins g := g.1.ph = .out ∧ (g.2.ph = .rdd ∨ g.2.ph = .j1) ∧ g.2.e = .out
@@ -316,75 +316,15 @@ variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
 
 /-! ## The rest: the shared words' cells -/
 
-theorem res_eq {a b : Res} (hh : a.heap = b.heap) (hk : a.know = b.know) (hg : a.gh = b.gh) :
-    a = b := by
-  cases a; cases b; simp only at hh hk hg; subst hh hk hg; rfl
-
 theorem wg_box {l : Zig.Loc} (h : WG.In l) : BoxW l := by
   obtain ⟨h1, -, h3⟩ := h; exact ⟨h1, by simp [WG] at h3; omega⟩
 
 theorem ev_box {l : Zig.Loc} (h : EV.In l) : BoxW l := by
   obtain ⟨h1, -, h3⟩ := h; exact ⟨h1, by simp [EV] at h3; omega⟩
 
-/-- A word of the two in the rest: its cells and the others. -/
-theorem Rest.split {n nb : Nat} {rX : Res} {m : Mem} {W : Word n nb} (hW : ∀ l, W.In l → BoxW l)
-    (h : Rest rX m) : ∃ rY, rX = rsum (W.cellsR m) rY ∧ ∀ l, W.In l → rY.heap l = none := by
-  obtain ⟨rB, -, hB, rfl⟩ := h
-  refine ⟨rsum (cellsAt (fun l => BoxW l ∧ ¬ W.In l) m) rB, res_eq ?_ ?_ ?_, fun l hl => ?_⟩
-  · funext l
-    simp only [FHeap.union_apply, Word.cellsR]
-    by_cases hw : W.In l
-    · rw [cellsAt_of hw, cellsAt_of (hW l hw), cellsAt_none (fun h => h.2 hw), hB l (hW l hw)]
-      simp
-    · rw [cellsAt_none hw]
-      by_cases hb : BoxW l
-      · rw [cellsAt_of hb, cellsAt_of (W := fun l => BoxW l ∧ ¬ W.In l) ⟨hb, hw⟩]; simp
-      · rw [cellsAt_none hb, cellsAt_none (W := fun l => BoxW l ∧ ¬ W.In l) (fun h => hb h.1)]
-        simp
-  · simp [cellsAt, Word.cellsR, Know.none_union]
-  · simp [cellsAt, Word.cellsR]
-  · simp only [FHeap.union_apply]
-    rw [cellsAt_none (W := fun l => BoxW l ∧ ¬ W.In l) (fun h => h.2 hl), hB l (hW l hl)]; rfl
-
-/-- After a step that changes only the bytes of the word `W` among the two (the other's cells
-stay), the rest has `W`'s new cells. -/
-theorem Rest.step {n nb : Nat} {rX rY : Res} {m m' : Mem} {W : Word n nb}
-    (hW : ∀ l, W.In l → BoxW l) (h : Rest rX m) (hX : rX = rsum (W.cellsR m) rY)
-    (hY : ∀ l, W.In l → rY.heap l = none) (hm : ∀ l, BoxW l → ¬ W.In l → m'.heap l = m.heap l) :
-    Rest (rsum (W.cellsR m') rY) m' := by
-  obtain ⟨rB, hR, hB, rfl⟩ := h
-  have hk : rY.know = rB.know := by
-    have := congrArg Res.know hX; simpa [cellsAt, Word.cellsR, Know.none_union] using this.symm
-  have hg : rY.gh = rB.gh := by
-    have := congrArg Res.gh hX; simpa [cellsAt, Word.cellsR] using this.symm
-  refine ⟨rB, hR, hB, res_eq ?_ ?_ ?_⟩
-  · funext l
-    have hl := congrFun (congrArg Res.heap hX) l
-    simp only [FHeap.union_apply, Word.cellsR] at hl ⊢
-    by_cases hw : W.In l
-    · rw [cellsAt_of hw, cellsAt_of (hW l hw), hY l hw, hB l (hW l hw)]
-    · rw [cellsAt_none hw, Option.none_or] at hl ⊢
-      rw [← hl]
-      by_cases hb : BoxW l
-      · rw [cellsAt_of hb, cellsAt_of hb, hm l hb hw]
-      · rw [cellsAt_none hb, cellsAt_none hb]
-  · simp [cellsAt, Word.cellsR, Know.none_union, hk]
-  · simp [cellsAt, Word.cellsR, hg]
-
-/-- A step that keeps the cells of the two words keeps the rest. -/
-theorem Rest.congr {rX : Res} {m m' : Mem} (h : Rest rX m)
-    (hm : ∀ l, BoxW l → m'.heap l = m.heap l) : Rest rX m' := by
-  obtain ⟨rB, hR, hB, rfl⟩ := h
-  refine ⟨rB, hR, hB, res_eq ?_ rfl rfl⟩
-  funext l
-  simp only [FHeap.union_apply]
-  by_cases hb : BoxW l
-  · rw [cellsAt_of hb, cellsAt_of hb, hm l hb]
-  · rw [cellsAt_none hb, cellsAt_none hb]
-
 /-- The words are in the protocol's rest (`Word.InRest`). -/
 theorem wg_inRest : WG.InRest (U Lo) WLive :=
-  fun _ _ _ hu => ⟨hu.wg, Rest.split (fun _ => wg_box) hu.rest⟩
+  fun _ _ _ hu => ⟨hu.wg, StructLo.Rest.split (S := st) (fun _ => wg_box) hu.rest⟩
 
 /-- The words are apart from the mutex's word. -/
 theorem apG : WG.ApartL (L Lo).toLockWord := .inr (.inr (by simp [WG, L, FLock.prod]))
@@ -463,7 +403,7 @@ fields that read the memory (the step's facts) and the new write accesses (`attr
 theorem U.congrX {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} (hu : U Lo G rX m)
     (hX : ∀ u, (G' u).2 = (G u).2) (hhW : WG.hist m' = WG.hist m) (hhE : EV.hist m' = EV.hist m)
     (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
-    (hth : m'.threads = m.threads) (rest : Rest rX' m') (blk : BlkOk m')
+    (hth : m'.threads = m.threads) (rest : st.Rest rX' m') (blk : st.BlkOk m')
     (wg : WG.Ok m' (fun u => WLive (G u))) (ev : EV.Ok m' (fun u => ELive (G u)))
     (einv : E.Inv (L Lo) G' m')
     (hlg : ∀ u, (G u).2.ph.fd = true → (G' u).1.ph = .gone)
@@ -518,20 +458,6 @@ theorem box_notL {l : Zig.Loc} (h : BoxW l) : ¬ (L Lo).In l := fun ⟨_, h2, _�
   have := h.2
   omega
 
-theorem BlkOk.lstep {t : ThreadId} {m m' : Mem} (hb : BlkOk m) (hs : (L Lo).Step t m m') :
-    BlkOk m' := by
-  obtain ⟨blk, hb, hl, hsz, hk⟩ := hb
-  rcases hs.blocks with e | ⟨blk', bs, h1, -, h3, h4, h5⟩
-  · exact ⟨blk, by rw [e]; exact hb, hl, hsz, hk⟩
-  · have h1' : m.blocks[0]? = some blk' := h1
-    rw [hb] at h1'; cases h1'
-    refine ⟨{ blk with bytes := writeBytes blk.bytes 16 bs }, ?_, hl, ?_, hk⟩
-    · rw [h5]; show (m.blocks.set! 0 _)[0]? = _
-      rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt
-        (Array.getElem?_eq_some_iff.mp hb).1]; rfl
-    · show (writeBytes blk.bytes 16 bs).size = 24
-      rw [writeBytes_size _ _ _ (by rw [h3]; exact h4), hsz]
-
 /-- **A step of the lock's code keeps `U`** (`FLock.Fits.stable`). -/
 theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p : LPh) (h : Res)
     (hok : ok (G t)) (hn : ((L Lo).ph (G t)).next p = true) (_ : (L Lo).Inv G rX m) (hu : U Lo G rX m)
@@ -545,7 +471,7 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
   obtain ⟨hwE, hhE⟩ := hu.ev.lockStep hs apE
   obtain ⟨ht3, htf⟩ := live3 hu hng
   refine hu.congrX hX hhG hhE hs.clocks hs.threads
-    (hu.rest.congr fun l hl => hs.heap (box_notL hl)) (hu.blk.lstep hs) hwG hwE
+    (hu.rest.congr fun l hl => hs.heap (box_notL hl)) (hu.blk.lstep rfl hs) hwG hwE
     (hu.einv.lstep hu.ev apE (evKey_ne m) hok.1 (fun _ _ _ => rfl) (fun _ _ _ => Iff.rfl)
       (fun _ _ _ => Iff.rfl) hs)
     (fun u hfd => ?_) (fun u h3 => ?_) (fun e he _ _ _ _ => ?_) (fun w hw => ?_)
@@ -568,8 +494,8 @@ that is `gone` for the lock writes no byte of the `Tally`: its step frames all o
 theorem U_own {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
     {hF : Heap} (hu : U Lo G rX m) (hs : FStepIn hF m m') (hc : m.current = t)
     (hng : (G t).1.ph ≠ .gone ∨
-      ∃ hF' hR', FStepIn hF' m m' hR' ∧ ∀ x < 24, hF' (0, x) ≠ none) (hrest : Rest rX' m')
-    (hbk : BlkOk m')
+      ∃ hF' hR', FStepIn hF' m m' hR' ∧ ∀ x < 24, hF' (0, x) ≠ none) (hrest : st.Rest rX' m')
+    (hbk : st.BlkOk m')
     (hwG : WG.Ok m' (fun u => WLive (G u))) (hwE : EV.Ok m' (fun u => ELive (G u)))
     (hhG : WG.hist m' = WG.hist m) (hhE : EV.hist m' = EV.hist m)
     (hfr : EV.Fresh m') (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) :
@@ -603,14 +529,6 @@ theorem U_own {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : ThreadId} {
     · exact absurd ⟨e.off, Nat.le_refl _, by omega, by rw [hb]; exact hcov _ ho⟩ (hr.write hk)
 
 /-! ## A step of the event's code -/
-
-theorem BlkOk.of_block {m m' : Mem} (h : BlkOk m)
-    (hb : ∀ (b : BlockId) (blk : Block), m.blocks[b]? = some blk → ∃ blk', m'.blocks[b]? = some blk' ∧
-      blk'.live = blk.live ∧ blk'.bytes.size = blk.bytes.size ∧ blk'.kind = blk.kind) :
-    BlkOk m' := by
-  obtain ⟨blk, h1, h2, h3, h4⟩ := h
-  obtain ⟨blk', e1, e2, e3, e4⟩ := hb _ _ h1
-  exact ⟨blk', e1, by rw [e2]; exact h2, by rw [e3]; exact h3, by rw [e4]; exact h4⟩
 
 theorem Shape.congr {Y Y' : ThreadId → X} {m m' : Mem} (h : Shape Y m)
     (hth : m'.threads = m.threads) (hp : ∀ u, (Y' u).ph = (Y u).ph)
@@ -738,7 +656,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
       refine ⟨x, e, by omega, ?_⟩
       rw [e, show j = (EV.hist m).size by omega, Word.get_push_eq]
   refine ⟨Shape.congr hu.shape hs.threads (fun u => (hph u).1) fun u hu0 => ?_,
-    Rest.step (fun _ => ev_box) hu.rest rfl hY (fun l _ hw => hs.cells hw),
+    StructLo.Rest.step (fun _ => ev_box) hu.rest rfl hY (fun l _ hw => hs.cells hw),
     hu.blk.of_block fun _ _ hb => hs.block hb, hwG', hwE', hI, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- shape: a thread without a role stays out of the event's code
@@ -905,11 +823,6 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
 theorem wg_ev {l : Zig.Loc} (h : WG.In l) : ¬ EV.In l := fun h' => by
   obtain ⟨-, -, h3⟩ := h; obtain ⟨-, h2, -⟩ := h'; simp [WG, EV] at h2 h3; omega
 
-theorem heap_blk {m : Mem} {blk : Block} (hb : m.blocks[0]? = some blk) (hl : blk.live = true)
-    (hk : blk.kind = .stack) {x : Nat} (hx : x < blk.bytes.size) :
-    m.heap (0, x) = some ⟨blk.bytes[x], blk.addr, blk.bytes.size, blk.kind⟩ := by
-  simp [Mem.heap, hb, hl, hx, hk, BlockKind.mappedLo]
-
 /-- The bytes of the `Tally` below the mutex are live. -/
 theorem box_live {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {l : Zig.Loc}
     (hl : BoxW l) : m.heap l ≠ none := by
@@ -917,53 +830,17 @@ theorem box_live {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {
   obtain ⟨h1, h2⟩ := hl
   simp only at h1 h2; subst h1
   obtain ⟨blk, hb, hlv, hs, hk⟩ := hu.blk
-  rw [heap_blk hb hlv hk (by omega)]; nofun
+  rw [StructLo.heap_blk hb hlv hk (by rw [hs]; show x < 24; omega)]; nofun
 
-/-- The frame of a step on a part with the mutex's word and the rest has the words' bytes. -/
-theorem frame_box {rX : Res} {m : Mem} (hr : Rest rX m) {l : Zig.Loc} (hl : BoxW l)
-    (hw : m.heap l ≠ none) : (rsum ((L Lo).wordR m) rX).heap.erase l ≠ none := by
-  obtain ⟨rB, -, -, rfl⟩ := hr
-  have := cellsAt_some hl hw (m := m)
-  simp only [FHeap.erase, FHeap.union_apply, ne_eq, Option.map_eq_none_iff, Option.or_eq_none_iff,
-    not_and]
-  intro _ h; exact absurd h this
-
-/-- **The `Tally` is block 0**: live, 24 bytes on the stack (the extent in the rest). -/
-theorem blk_of {G : ThreadId → Gh} {c rY rB : Res} {m : Mem} (hi : (L Lo).Inv G (rsum c rY) m)
-    (hB : bext 0 24 .stack rB) (hg : rY.gh = rB.gh) : BlkOk m := by
-  obtain ⟨rL, ho, -⟩ := hi.rest
-  obtain ⟨rT, -, hh⟩ := ho.holds
-  have he := hh.swap.extTrue
-  simp only at he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [hg, bauth_eq hB] at he
-  obtain ⟨blk, h1, h2, h3, h4, -⟩ := (he 0).1 24 .stack (by simp [Ghost.atExt, ECell.auth1])
-  exact ⟨blk, h1, h2, h3, h4⟩
-
-/-- A byte of the `Tally` that the rest after a step holds with its cell before it: the same
-cell (the block is pinned). -/
-theorem cell_eq {G' : ThreadId → Gh} {rX' : Res} {m m' : Mem} (hbk : BlkOk m)
-    (hbk' : BlkOk m') (hi' : (L Lo).Inv G' rX' m') {x : Nat} (hx : x < 24)
-    (hr : rX'.heap (0, x) = (m.heap (0, x)).map fun c => ⟨c, none⟩) :
-    m'.heap (0, x) = m.heap (0, x) := by
-  obtain ⟨blk, hb, hlv, hs, hk⟩ := hbk
-  obtain ⟨blk', hb', hlv', hs', hk'⟩ := hbk'
-  have e := heap_blk hb hlv hk (by omega : x < blk.bytes.size)
-  have e' := heap_blk hb' hlv' hk' (by omega : x < blk'.bytes.size)
-  rw [e] at hr
-  have hrc := hi'.restCell (l := (0, x)) hr
-  rw [e', e]
-  rw [e'] at hrc
-  simp only [Option.map_some, Option.some.injEq, Cell.norm, Cell.mk.injEq] at hrc
-  obtain ⟨hby, had, -⟩ := hrc
-  simp only [Option.some.injEq, Cell.mk.injEq]
-  exact ⟨hby, had, by omega, by rw [hk, hk']⟩
+/-- The frame of a step on a part with the mutex's word and the rest has the words' bytes
+(`StructLo.frame_rest`). -/
+theorem frame_box {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {l : Zig.Loc}
+    (hl : BoxW l) : (rsum ((L Lo).wordR m) rX).heap.erase l ≠ none :=
+  StructLo.frame_rest (StructLo.rest_W hu.rest (fun _ => box_live hu) hl)
 
 /-- **A native step of `t` on its own part, out of the lock** (the second step of
 `FPrim.ofWords`) keeps `U`: the lock's invariant after it pins the block and the cells of the
-group's word (`cell_eq`); the event's word is the step's. -/
+group's word (`StructLo.cell_eq`); the event's word is the step's. -/
 theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {r : Res}
     (hu : U Lo G (rsum (EV.cellsR m) rY) m) (hY : ∀ l, EV.In l → rY.heap l = none)
     (hng : (G t).1.ph ≠ .gone ∨
@@ -973,23 +850,12 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     (hh : EV.hist m' = EV.hist m)
     (hL : (L Lo).Inv (upd G t ((L Lo).setPart (G t) r)) (rsum (EV.cellsR m') rY) m') :
     U Lo (upd G t ((L Lo).setPart (G t) r)) (rsum (EV.cellsR m') rY) m' := by
-  obtain ⟨rB, hB, hBoff, hrX⟩ := hu.rest
-  have hg : rY.gh = rB.gh := by
-    have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
-  have hbk' := blk_of hL hB hg
-  have hcs : ∀ l, BoxW l → ¬ EV.In l → m'.heap l = m.heap l := by
-    rintro ⟨b, x⟩ ⟨h0, h1⟩ hw
-    simp only at h0 h1; subst h0
-    refine cell_eq hu.blk hbk' hL (by omega) ?_
-    have := congrFun (congrArg Res.heap hrX) (0, x)
-    simp only [FHeap.union_apply] at this ⊢
-    rw [cellsAt_none hw, Option.none_or] at this ⊢
-    rw [this, cellsAt_of (W := BoxW) ⟨rfl, h1⟩, hBoff _ ⟨rfl, h1⟩, Option.or_none]
+  obtain ⟨hbk', hcs⟩ := hu.rest.word_cells hu.blk hL
   have hcov : ∀ l, BoxW l → (rsum ((L Lo).wordR m) (rsum (EV.cellsR m) rY)).heap.erase l ≠ none :=
-    fun l hl => frame_box hu.rest hl (box_live hu hl)
+    fun l hl => frame_box hu hl
   have hnG : ∀ l, WG.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm :=
     fun l hl => by rw [hcs l (wg_box hl) (wg_ev hl)]
-  exact U_own hu hs hc hng (Rest.step (fun _ => ev_box) hu.rest rfl hY hcs) hbk'
+  exact U_own hu hs hc hng (StructLo.Rest.step (fun _ => ev_box) hu.rest rfl hY hcs) hbk'
     (hu.wg.fstep hs (fun l hl => hcov l (wg_box hl)) hnG)
     (hu.ev.fstep hs (fun l hl => hcov l (ev_box hl)) hcW)
     (Word.hist_fstep hu.wg hs (fun l hl => hcov l (wg_box hl)) hnG) hh
@@ -1014,7 +880,7 @@ theorem frame_tally {G : ThreadId → Gh} {rX hF : Res} {m : Mem} {t : ThreadId}
   · exact rsum_heap_ne_r (rsum_heap_ne_l ((L Lo).wordR_some hi.w.blk
       ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩))
   have hcnt : ∀ r, R (fun u => (G u).2) r → r.heap (0, x) ≠ none := fun r hr => by
-    change up (pts (bPtr.add 20) 4 _) r at hr
+    change up (pts (sPtr.add 20) 4 _) r at hr
     obtain ⟨_, _, _, bs, ⟨-, hbs, -, -⟩, hbytes⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hr
     refine (up_bytesAt_some hbytes rfl (0, x)).mpr ⟨rfl, ?_, ?_⟩
     · show 20 ≤ x; omega
@@ -1035,7 +901,7 @@ that still sets the event) writes no byte of the `Tally` (`frame_tally`). -/
 theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
     (G' : ThreadId → Gh) (m' : Mem) (hs : (L Lo).PartStep t G rX m G' m')
     (hu : U Lo G rX m) : ∃ rX', Res.Sim rX' rX ∧ U Lo G' rX' m' := by
-  obtain ⟨rY, hrX, hY⟩ := Rest.split (fun _ => ev_box) hu.rest
+  obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (fun _ => ev_box) hu.rest
   subst hrX
   obtain ⟨r, hc, -, hi, hfs, hG, hcW, -, hh, hi', hsim⟩ := hs.word hu.ev
   have hng : (G t).1.ph ≠ .gone ∨
@@ -1059,7 +925,7 @@ theorem fitsE : (L Lo).Fits (E.prim (L Lo)) (proto Lo taskOf) (U Lo) ok := { fit
   kfin g h := by show g.2.e = _; rw [h.2.2.1]
   kjoins g h := by show g.2.e = _; rw [h.2.2]
   sub _ _ _ hu := ⟨hu.einv, fun _ hW => by
-    subst hW; exact ⟨hu.ev.anti fun _ h => .inr h, Rest.split (fun _ => ev_box) hu.rest⟩⟩
+    subst hW; exact ⟨hu.ev.anti fun _ h => .inr h, StructLo.Rest.split (S := st) (fun _ => ev_box) hu.rest⟩⟩
   apart _ hW := hW ▸ apE
   lph _ _ := rfl
   lpart _ _ := rfl

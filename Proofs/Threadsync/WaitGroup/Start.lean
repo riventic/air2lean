@@ -9,7 +9,7 @@ import ZigLean.Sep.Full.LockSteps
 
 `main`, before `startMany`, owns the `Tally` after its store (`inv_of_box`): it gives the group's
 16 bytes (the state, the event, the padding) with the `Tally`'s extent to the protocol's rest
-(`FOwned.give`; the bytes are then read as their cells, `Rest`), and the mutex with the counter to
+(`FOwned.give`; the bytes are then read as their cells, `st.Rest`), and the mutex with the counter to
 the lock (`FLock.Inv.make`). The event starts with every thread out of its code
 (`FEvent.Inv.start`). Once for every version: the one walk (`ThreadWaitGroupCode.main_wp`,
 `Code.lean`) gives the `Tally`'s bytes after its store (`bs0`, from the instance's `zT_bytes`).
@@ -24,55 +24,19 @@ variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
 /-- No thread at the start. -/
 def G0 : ThreadId → Gh := fun _ => (⟨.gone, rnil, rnil⟩, {})
 
-/-- A shared word at the start, of every width: no atomic location, each access to it happened
-before every thread, and the value 0, written at no clock. -/
-theorem word_init {n nb : Nat} {W : Word n nb} {m : Mem} {blk : Block} (hW : W.b = 0)
-    (hal : (blk.addr + W.o) % nb = 0) (hsz : W.o + nb ≤ blk.bytes.size)
-    (hb : m.blocks[0]? = some blk) (hl : blk.live = true) (hk : blk.kind = .stack)
-    (hat : m.atomics = #[])
-    (hv : (intOfBytes n (blk.bytes.extract W.o (W.o + nb))).run = some (.ok 0))
-    (hfp : ∀ e ∈ m.footprint, W.Hits e → AllLe m e.clock) :
-    W.Ok m ∧ (W.hist m).size = 1 ∧ (W.hist m)[0]!.Val (0 : BitVec n) := by
-  have hno : ∀ i l, ¬ W.Loc m i l := fun i l hl => by
-    have := (Word.loc_get hl).1; rw [hat] at this; simp at this
-  have hu : W.Holds m 0 := by unfold Word.Holds curBytes; rw [hW, hb]; exact hv
-  refine ⟨⟨⟨blk, by rw [hW]; exact hb, hl, hsz, hal, by rw [hk]; simp⟩,
-    fun l hl' => by rw [hat] at hl'; simp at hl', fun i l h => absurd h (hno i l),
-    fun e he hh => .inr ((hfp e he hh).on _), ⟨0, hu⟩, fun i l h => absurd h (hno i l)⟩, ?_, ?_⟩
-  · rw [Word.hist_none hno]; rfl
-  · rw [Word.hist_none hno]; exact hu
-
-theorem erase_ne {a : Res} {l : Zig.Loc} (h : a.heap l ≠ none) : a.heap.erase l ≠ none := by
-  simpa [FHeap.erase] using h
-
-/-- The bytes `a .. c` of `bs` at `a` are the bytes `a .. b` and `b .. c`. -/
-theorem split_at {bs : Array Byte} {A S a b c : Nat} {r : Res}
-    (h : up (bytesAt (bPtr.add a) A S .stack (bs.extract a c)) r) (hab : a ≤ b) (hbc : b ≤ c)
-    (hc : c ≤ bs.size) :
-    (up (bytesAt (bPtr.add a) A S .stack (bs.extract a b)) ⋆
-      up (bytesAt (bPtr.add b) A S .stack (bs.extract b c))) r := by
-  have hsz : (bs.extract a c).size = c - a := by simp; omega
-  have := up_sep ⟨bytesAt_split h.1 (k := b - a) (by omega), h.2⟩
-  have e1 : (bs.extract a c).extract 0 (b - a) = bs.extract a b := by
-    rw [Array.extract_extract]; congr 1 <;> omega
-  have e2 : (bs.extract a c).extract (b - a) (bs.extract a c).size = bs.extract b c := by
-    rw [Array.extract_extract, hsz]; congr 1 <;> omega
-  have e3 : (bPtr.add (a : Int)).add ((b - a : Nat) : Int) = bPtr.add (b : Int) := by
-    rw [Ptr.add_add]; congr 1; omega
-  rwa [e1, e2, e3] at this
-
 /-- **The `Tally`'s bytes after `main`'s store**: the group's 16 bytes, the mutex, the counter. -/
 theorem tally_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = 24)
-    (h : up (bytesAt bPtr A 24 .stack bs) r) :
-    (up (bytesAt (bPtr.add (0 : Nat)) A 24 .stack (bs.extract 0 16)) ⋆
-      (up (bytesAt (bPtr.add (16 : Nat)) A 24 .stack (bs.extract 16 20)) ⋆
-       up (bytesAt (bPtr.add (20 : Nat)) A 24 .stack (bs.extract 20 24)))) r := by
-  have h0 : up (bytesAt (bPtr.add (0 : Nat)) A 24 .stack (bs.extract 0 24)) r := by
-    have e1 : bPtr.add ((0 : Nat) : Int) = bPtr := by simp [bPtr, Ptr.add]
+    (h : up (bytesAt sPtr A 24 .stack bs) r) :
+    (up (bytesAt (sPtr.add (0 : Nat)) A 24 .stack (bs.extract 0 16)) ⋆
+      (up (bytesAt (sPtr.add (16 : Nat)) A 24 .stack (bs.extract 16 20)) ⋆
+       up (bytesAt (sPtr.add (20 : Nat)) A 24 .stack (bs.extract 20 24)))) r := by
+  have h0 : up (bytesAt (sPtr.add (0 : Nat)) A 24 .stack (bs.extract 0 24)) r := by
+    have e1 : sPtr.add ((0 : Nat) : Int) = sPtr := by simp [sPtr, Ptr.add]
     have e2 : bs.extract 0 24 = bs := by rw [Array.extract_eq_self_iff]; omega
     rw [e1, e2]; exact h
-  exact sep_mono_right (fun _ hr => split_at hr (b := 20) (by omega) (by omega) (by omega))
-    (split_at h0 (b := 16) (by omega) (by omega) (by omega))
+  exact sep_mono_right
+    (fun _ hr => StructLo.split_at hr (b := 20) (by omega) (by omega) (by omega))
+    (StructLo.split_at h0 (b := 16) (by omega) (by omega) (by omega))
 
 theorem sep_tally {P0 PW PN E pl : FAssn} {r : Res}
     (h : (((P0 ⋆ (PW ⋆ PN)) ⋆ E) ⋆ pl) r) : ((pl ⋆ (PN ⋆ PW)) ⋆ (P0 ⋆ E)) r := by
@@ -85,7 +49,7 @@ invariant holds with `main`'s part the plain mode (`Res.Plain`: its event wait m
 blocks, `EventImpl.wait_wp`). -/
 theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hF : ((up (bytesAt bPtr A 24 .stack bs) ⋆ bext 0 24 .stack) ⋆ plain) r)
+    (hF : ((up (bytesAt sPtr A 24 .stack bs) ⋆ bext 0 24 .stack) ⋆ plain) r)
     (hs : bs.size = 24)
     (hG : bs.extract 0 8 = Enc.encode (0 : BitVec 64))
     (hE : bs.extract 8 12 = Enc.encode (0 : BitVec 32))
@@ -98,17 +62,17 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   have ht : 0 < m.threads.size := by rw [h1]; decide
   -- the block: every byte of the `Tally` is `main`'s
   obtain ⟨blk, hblk, hl, hAd, hS, hK, hx⟩ :=
-    ho.bytesOf ht (rfl : bPtr.block = some 0) (by rw [hs]; decide) (by rw [upd_self]; exact hF)
+    ho.bytesOf ht (rfl : sPtr.block = some 0) (by rw [hs]; decide) (by rw [upd_self]; exact hF)
   have hx' : blk.bytes.extract 0 24 = bs := by
-    have : bPtr.off.toNat = 0 := rfl
+    have : sPtr.off.toNat = 0 := rfl
     rw [this, hs] at hx; exact hx
   have hext : ∀ a b, b ≤ 24 → blk.bytes.extract a b = bs.extract a b := fun a b hb => by
     rw [← hx', Array.extract_extract]; congr 1 <;> omega
   have hown24 : ∀ x, x < 24 → r.heap (0, x) ≠ none := fun x hx24 => by
     obtain ⟨_, _, -, rfl, ⟨rBy, _, -, rfl, hBy, -⟩, -⟩ := hF
     refine rsum_heap_ne_l (rsum_heap_ne_l ((up_bytesAt_some hBy rfl (0, x)).mpr ⟨rfl, ?_, ?_⟩))
-    · show bPtr.off.toNat ≤ x; exact Nat.zero_le _
-    · show x < bPtr.off.toNat + bs.size; rw [hs]; exact hx24
+    · show sPtr.off.toNat ≤ x; exact Nat.zero_le _
+    · show x < sPtr.off.toNat + bs.size; rw [hs]; exact hx24
   -- each access to a byte of `main`'s part happened before `main`
   have hown0 : ∀ e ∈ m.footprint, e.block = 0 → (∃ x, e.off ≤ x ∧ x < e.off + e.len ∧ x < 24) →
       VClock.le e.clock (m.clocks[0]!) = true := fun e he hb ⟨x, h1x, h2x, h3x⟩ =>
@@ -128,13 +92,13 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     allLe_of_one h1 (by
       obtain ⟨heb, x, h1x, h2x, h3x, h4x⟩ := hh
       exact hown0 e he (by rw [heb, hb]) ⟨x, h1x, h2x, by omega⟩)
-  obtain ⟨hwgOk, hwgz, hwgv⟩ := word_init (W := WG) rfl
+  obtain ⟨hwgOk, hwgz, hwgv, -⟩ := StructLo.word_init (W := WG) rfl
     (by show (blk.addr + 0) % 8 = 0; rw [hAd]; omega) (by show 0 + 8 ≤ _; rw [hS]; decide)
     hblk hl hK hat (by
       show (intOfBytes 64 (blk.bytes.extract 0 (0 + 8))).run = _
       rw [hext 0 8 (by decide), hG]; exact intOfBytes_rmw 0)
     (hfpW WG rfl (by decide))
-  obtain ⟨hevOk, hevz, hevv⟩ := word_init (W := EV) rfl
+  obtain ⟨hevOk, hevz, hevv, -⟩ := StructLo.word_init (W := EV) rfl
     (by show (blk.addr + 8) % 4 = 0; rw [hAd]; omega) (by show 8 + 4 ≤ _; rw [hS]; decide)
     hblk hl hK hat (by
       show (intOfBytes 32 (blk.bytes.extract 8 (8 + 4))).run = _
@@ -149,7 +113,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   -- the rest: `rB` (the group's 16 bytes) and `rE` (the extent); read `rB` as the cells
   have hBin : ∀ l, rB.heap l ≠ none ↔ BoxW l := fun l => by
     rw [up_bytesAt_some hB₁ rfl l]
-    have e : (bPtr.add ((0 : Nat) : Int)).off.toNat = 0 := by simp [bPtr, Ptr.add]
+    have e : (sPtr.add ((0 : Nat) : Int)).off.toNat = 0 := by simp [sPtr, Ptr.add]
     rw [e, Array.size_extract, hs]; simp [BoxW]
   have hEoff : ∀ l, rE.heap l = none := fun l => by rw [hE₁.1]; rfl
   have ho' := ho.give (t := 0) ht (by rw [upd_self]) hd
@@ -215,7 +179,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   · rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW₁ rfl l]
-    have e : (bPtr.add ((16 : Nat) : Int)).off.toNat = 16 := by simp [bPtr, Ptr.add]
+    have e : (sPtr.add ((16 : Nat) : Int)).off.toNat = 16 := by simp [sPtr, Ptr.add]
     rw [e, Array.size_extract, hs]
     show _ ↔ l.1 = 0 ∧ 16 ≤ l.2 ∧ l.2 < 16 + 4
     simp
@@ -230,13 +194,13 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     unfold R X.cnt
     rw [hp1, hp2]
     rw [hN] at hN₁
-    exact ⟨⟨A, 24, .stack, Enc.encode (0 : BitVec 32), by simp [bPtr, Ptr.add]; omega,
+    exact ⟨⟨A, 24, .stack, Enc.encode (0 : BitVec 32), by simp [sPtr, Ptr.add]; omega,
       LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hN₁.1, by decide⟩, hN₁.2.1, hN₁.2.2⟩
   · refine ⟨⟨by rw [hth]; rfl, by show (upd G0 0 _ 0).2.ph.isMain = true; rw [hX0]; rfl,
         fun u hu => hXu u (by unfold ThreadId at *; omega),
         .inl ⟨h1, by show (upd G0 0 _ 0).2.ph.rank ≤ 1; rw [hX0]; decide,
           hXu 1 (by decide), hXu 2 (by decide)⟩⟩,
-      ⟨rE, hE₁, fun l _ => hEoff l, rfl⟩, ⟨blk, hblk, hl, hS, hK⟩, hwgOk.on _, hevOk.on _,
+      ⟨rE, StructLo.IoRest.of_bext rfl hA hE₁, fun l _ => hEoff l, rfl⟩, ⟨blk, hblk, hl, hS, hK⟩, hwgOk.on _, hevOk.on _,
       FEvent.Inv.start (E := E) hevz hevv he hq hFresh, ?_,
       fun u h => absurd h (by rw [hfd u]; decide),
       fun u h => absurd h (by rw [hsx u]; decide),
@@ -263,33 +227,17 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
 
 /-! ## Field pointers and the threads -/
 
-/-- A field pointer of the `Tally` (block 0) is formed (`ptrProject`, MM-3). -/
-theorem proj {m : Mem} (hb : BlkOk m) {k : Nat} (hk : k ≤ 24) :
-    (ptrProject bPtr (·.add k)).run m = pure (bPtr.add k, m) := by
-  obtain ⟨blk, hb, -, hsz, -⟩ := hb
-  exact ptrProject_block_run hb rfl (by decide) (by simp [bPtr, hsz]; omega)
-
-/-- The `Tally` is block 0, from the protocol's invariant. -/
-theorem blk_inv {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo taskOf).inv G m) : BlkOk m := by
-  obtain ⟨rX, -, hu⟩ := hi; exact hu.blk
-
-/-- A field pointer of the `Tally` from the protocol's invariant. -/
+/-- A field pointer of the `Tally` from the protocol's invariant (`StructLo.proj`). -/
 theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo taskOf).inv G m) {k : Nat} (hk : k ≤ 24) :
-    (ptrProject bPtr (·.add k)).run m = pure (bPtr.add k, m) :=
-  proj (blk_inv hi) hk
+    (ptrProject sPtr (·.add k)).run m = pure (sPtr.add k, m) := by
+  obtain ⟨rX, -, hu⟩ := hi
+  exact StructLo.proj (S := st) hu.blk hk
 
-/-- `main` spawned every thread. -/
+/-- `main` spawned every thread (`spawners_of_recs`: each record of the shape names `main`). -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_getElem fun i hi => by
-    obtain ⟨h0, -, -, ⟨h1, -⟩ | ⟨h2, -, h1, -⟩ | ⟨h3, -, -, -, h1, h2, -⟩⟩ := h
-    · obtain rfl : i = 0 := by omega
-      rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-      · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]
-    · rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl
-      · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-      · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]
-      · rw [Array.getElem?_eq_getElem hi] at h2; rw [Option.some.inj h2]
+  spawners_of_recs fun i hi => by
+    obtain ⟨h0, -, -, ⟨hs, -⟩ | ⟨hs, -, h1, -⟩ | ⟨hs, -, -, -, h1, h2, -⟩⟩ := h <;>
+      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;>
+      first | exact ⟨_, h0, rfl⟩ | exact ⟨_, h1, rfl⟩ | exact ⟨_, h2, rfl⟩ | omega
 
 end Threadsync.WG

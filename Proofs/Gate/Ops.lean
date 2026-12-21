@@ -69,23 +69,12 @@ theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo kidOf).inv G m) {k
   obtain ⟨rX, -, hu⟩ := hi
   exact StructLo.proj (S := Lo.st) hu.blk hk
 
-/-- `main` spawned every thread. -/
+/-- `main` spawned every thread (`spawners_of_recs`: each record of the shape names `main`). -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_getElem fun i hi => by
-    have hk : ∀ u, Kid Y m u → u = i → m.threads[i].spawner = 0 := fun u ⟨j, hj, _⟩ e => by
-      subst e; rw [Array.getElem?_eq_getElem hi] at hj; rw [Option.some.inj hj]
-    have h0 : i = 0 → m.threads[i].spawner = 0 := fun e => by
-      subst e; have h00 := h.1
-      rw [Array.getElem?_eq_getElem hi] at h00; rw [Option.some.inj h00]
-    obtain ⟨-, ⟨hs, -⟩ | ⟨hs, -, hk1, -⟩ | ⟨hs, -, -, -, hk1, hk2, -⟩⟩ := h
-    · exact h0 (by omega)
-    · rcases (by omega : i = 0 ∨ i = 1) with e | e
-      · exact h0 e
-      · exact hk 1 hk1 e.symm
-    · rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with e | e | e
-      · exact h0 e
-      · exact hk 1 hk1 e.symm
-      · exact hk 2 hk2 e.symm
+  spawners_of_recs fun i hi => by
+    obtain ⟨h0, ⟨hs, -⟩ | ⟨hs, -, ⟨_, h1, -⟩, -⟩ | ⟨hs, -, -, -, ⟨_, h1, -⟩, ⟨_, h2, -⟩, -⟩⟩ := h <;>
+      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;>
+      first | exact ⟨_, h0, rfl⟩ | exact ⟨_, h1, rfl⟩ | exact ⟨_, h2, rfl⟩ | omega
 
 /-! ## The sync objects -/
 
