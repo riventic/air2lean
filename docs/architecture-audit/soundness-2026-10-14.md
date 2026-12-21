@@ -510,7 +510,7 @@ row `s6-futex-hand-rows` lists what is still transitional and when it is deleted
 |---|---|
 | D1: the OS wake rows are bound (`os.linux.futex_3arg`, `os.linux.futex_wake` for 0.14.1, libc's `__ulock_wake`; OSF-02) | done |
 | D2: `Thread.Futex.wake` (0.14.1, 0.15.2) is translated down to them; its hand row is deleted | done (decisions below; premise THR-12) |
-| D3: `Thread.Futex.wait` (0.14.1, 0.15.2) is translated down to the OS wait rows; its hand row is deleted | open |
+| D3: `Thread.Futex.wait` (0.14.1, 0.15.2) is translated down to the OS wait rows; its hand row is deleted | done (maintainer decision 2026-12-21: `FLock.Fits` PartStep; the big-endian targets reject the call, OSF-01 is unchanged) |
 | F: `os_unfair_lock_*` are OS rows (OSL-01); the STD-06 rows are deleted | open |
 | E: the `Io` futex is a contract that `Io.Threaded`'s translated code proves; the last STD-05 rows are deleted | open |
 
