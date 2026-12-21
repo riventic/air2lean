@@ -1583,7 +1583,7 @@ theorem memFree_loadAs (t : TyId) (al : Nat) :
       exact memFree_bind (@memFree_load _ e _ _ (fun _ => True) _ (hg.roPtr hq) al
         fun _ _ _ _ => trivial) fun _ _ => memFree_pure trivial
     · exact memFree_lift okR_stuck
-  · have hb := fun e : Zig.Enc Bool => @memFree_load _ e m₀ q (fun _ => True) _ (hg.roPtr hq) al
+  · have hb := fun e : Zig.Enc Bool => @memFree_load _ e _ _ (fun _ => True) _ (hg.roPtr hq) al
       fun _ _ _ _ => trivial
     unfold withBoolEnc
     split <;> exact memFree_bind (hb _) fun _ _ => memFree_pure trivial
