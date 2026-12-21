@@ -32,7 +32,7 @@
  "module": "root",
  "src": {
   "file": "concurrency.zig",
-  "module": "concurrency",
+  "module": "futex_reject",
   "decl_line": 72
  },
  "params": [],

@@ -19,20 +19,18 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
-def exported_versions(*sources, out=None):
-    """Every Zig version `exports.json` exports `sources` for (one set), or, given `out`, every
-    entry whose output directory starts with `out`."""
+def exported_versions(*sources):
+    """Every Zig version `exports.json` exports `sources` for (one set)."""
     entries = json.loads((HERE / "exports.json").read_text())["exports"]
-    sets = {tuple(e["versions"]) for e in entries
-            if (e["out"].startswith(out) if out else e["source"] in sources)}
+    sets = {tuple(e["versions"]) for e in entries if e["source"] in sources}
     if len(sets) != 1:
-        raise SystemExit(f"exports.json: {out or ', '.join(sources)} differ in their versions: {sets}")
+        raise SystemExit(f"exports.json: {', '.join(sources)} differ in their versions: {sets}")
     return sets.pop()
 
 
 VERSIONS = exported_versions("big_endian.zig", "reject.zig")
 CAP_VERSIONS = exported_versions("wide_align.zig")
-FUTEX_VERSIONS = exported_versions(out="air/{version}/futex-reject/")
+FUTEX_VERSIONS = exported_versions("futex_reject.zig")
 
 
 def load(version, target):
@@ -249,9 +247,9 @@ def check_caps(binary, version):
 
 def check_futex(binary, version):
     """`concurrency.zig`'s `futexNoSleep` with std's `Thread.Futex.wait` down to the OS futex row
-    (`air/<version>/futex-reject/<target>`): the row (OSF-01) models little-endian targets only,
-    so both big-endian targets reject it with the OS row's reason (x86_64 translates it,
-    `concurrency.sh`)."""
+    (`futex_reject.zig`, `air/<version>/futex-reject/<target>`): the row (OSF-01) models
+    little-endian targets only, so both big-endian targets reject it with the OS row's reason
+    (x86_64 translates it, `concurrency.sh`)."""
     row = "os.linux.futex_wait" if version == "0.14.1" else "os.linux.futex_4arg"
     error = f"Thread.Futex.LinuxImpl.wait: '{row}' has no OS model for a big-endian target"
     for target in ("s390x-linux", "mips64-linux"):

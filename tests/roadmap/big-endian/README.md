@@ -99,9 +99,9 @@ expected value is the word's bytes in the other order. That wait returns at once
 byte-order mistake the model would sleep forever. The wait is std's `Thread.Futex.wait`,
 translated down to the OS futex row (`os.linux.futex_4arg`, 0.14.1 `futex_wait`; premise
 OSF-01), which models little-endian targets only. So the futex case is translated and run on
-x86_64-linux only. On s390x and mips64 it is exported on its own with its std closure
-(`air/<version>/futex-reject/<target>`, Zig 0.15.2 and 0.14.1, left out of the concurrency
-exports by the closure's `stop`), and `test_cli.py` requires the translator to reject it with
+x86_64-linux only. On s390x and mips64 the closure's `stop` leaves it out of the concurrency
+exports; `futex_reject.zig` exports it on its own with its std closure
+(`air/<version>/futex-reject/<target>`, Zig 0.15.2 and 0.14.1), and `test_cli.py` requires the translator to reject it with
 the OS row's reason (`… has no OS model for a big-endian target`). The native program still
 prints the futex line on every target; on the big-endian targets `concurrency.sh` compares the
 model's lines with the observation without it.
@@ -110,7 +110,7 @@ model's lines with the observation without it.
 |---|---|
 | `air/<version>/concurrency/<target>/` | Exports for Zig 0.17.1 and 0.15.2 (`std.Thread.Futex` exists only up to 0.15.2), for s390x-linux, mips64-linux and x86_64-linux |
 | `BigEndian/Conc/<version>/<target>/Gen.lean` | Retained translations (`<version>` as a name: `V0_17_1`; `<target>` `S390x`, `Mips64`, `X64`) |
-| `air/<version>/futex-reject/<target>/` | The futex case and its std closure for Zig 0.15.2 and 0.14.1, s390x-linux and mips64-linux: rejected (`test_cli.py`) |
+| `futex_reject.zig`, `air/<version>/futex-reject/<target>/` | The futex case and its std closure for Zig 0.15.2 and 0.14.1, s390x-linux and mips64-linux: rejected (`test_cli.py`) |
 | `BigEndian/Conc/<version>/<target>/{Run,Diff}.lean`, `BigEndian/Conc/V0_15_2/X64/Futex.lean` | The model's lines. Each case runs under 24 scheduler oracles and must give the same result under all of them. Written for 0.17.1 x86_64-linux (`Futex`: 0.15.2 x86_64-linux only); the other modules are those with the version and target renamed (`scripts/fixtures.py instance ... --write` after an edit) |
 | `concurrency_native.zig`, `observed/concurrency-<version>-<target>.txt` | The native program and its output |
 
