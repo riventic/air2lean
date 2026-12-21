@@ -14,8 +14,8 @@ x86_64-linux; Debug and ReleaseSafe agree.
 | `==` on a `packed struct(u24)` that started `undefined`, every field stored | `true` | `false` | `false` | `true` | `true` |
 | `==` on one read from the bytes `0x01000005`, with the struct of `5` | `true` | `false` | `false` | `false` | `false` |
 | `@bitCast` of that one to `u24` | `5` | `5` | `0x1000005` | `0x1000005` | `5` |
-| `@as(u24, 0xffffff) *| 2` | `0xffffff` | `0x1fffffe` | right | right | right |
-| `@as(i7, 63) *| 2` | `63` | `126` | right | right | right |
+| `@as(u24, 0xffffff) *\| 2` | `0xffffff` | `0x1fffffe` | right | right | right |
+| `@as(i7, 63) *\| 2` | `63` | `126` | right | right | right |
 | `@bitReverse(@as(i72, 1)) < 0` | `true` | right | `false` | `false` | right |
 | `@byteSwap(@as(i72, 0x80)) < 0` | `true` | right | `false` | `false` | right |
 
