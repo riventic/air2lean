@@ -1589,7 +1589,7 @@ theorem _root_.Zig.Full.FLock.Fits.retEp (hC : L.Fits (C.prim L) P U ok) {i jr :
       (fun _ => VClock.le_refl _))
 
 /-- **The waiter's futex wait at the epoch** with its value `e`, at `reg i jr false e` out of the
-lock's code: its facts for `FLock.wp_wordWaitTo` and `wp_wordOsWaitTo` (`hUa`, `hlive`, `hUs`,
+lock's code: its facts for `IoFutexImpl.waitWord_wp` and `wp_wordOsWaitTo` (`hUa`, `hlive`, `hUs`,
 `hUo`). It returns at `afterWait` (`Inv.ret`); its sleep is `Inv.sleep`, with the window
 (`Fits.win`). A sleeper is not in a deadlock with a signal pending or a thread at `sig`
 (`Fits.liveC`); otherwise the client shows it (`hlive`). -/

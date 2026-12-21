@@ -240,7 +240,7 @@ theorem wp_waitOn (hP : L.Fits K P U ok) {α : Type} [Packed α 32] (S : LockWor
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q ((), s) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((F.waitC io L.ptr S.two : CM Tgt σ Unit).run s) Q G m n :=
-  WP.callC (F.waitLock_wp io hP hcost (S.c_ne1 hS) (by rw [S.bits2, hS]; rfl) hc hg hok hpre hi h)
+  WP.callC (F.waitLock_wp io hP hcost (S.c_ne1 hS) (by show (Packed.toBits S.two).setWidth 32 = _; rw [S.bits2, hS, BitVec.setWidth_eq]) hc hg hok hpre hi h)
 
 /-- A lock's futex wake of one waiter (`F.wakeLock_wp` in generated code), by thread `t` at
 `wake`: it goes on at `out`. -/
