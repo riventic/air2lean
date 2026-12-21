@@ -473,7 +473,7 @@ theorem FAdmit.At.init_cbytesAt (σ : Placement) (gs : List (Array Byte × Nat �
       FAdmit.At (Mem.ofGlobals σ gs) (cbytesAt ⟨some j, 0⟩ A gs[j].1) := by
   obtain ⟨A, hA, hkn⟩ := Mem.ofGlobals_kn σ gs hj hk
   have hi := initRes_holds σ gs hK
-  obtain ⟨r, hh, hp⟩ := cbytesAt_of_kn (p := ⟨some j, 0⟩) rfl (le_refl _) hkn hi.1 hi.2
+  obtain ⟨r, hh, hp⟩ := cbytesAt_of_kn (p := ⟨some j, 0⟩) rfl (Nat.le_refl _) hkn hi.1 hi.2
   exact ⟨A, hA, FAdmit.At.dropL ⟨r, _, hh, hp⟩⟩
 
 end Witness
@@ -485,7 +485,7 @@ at program start: it ends in an error that the claim allows. -/
 theorem FErrTriple.run_init {α : Type} {E : Error → Prop} {c : MemM α} (σ : Placement)
     (gs : List (Array Byte × Nat × BlockKind)) (h : Mem.GlobalsFit gs)
     (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (ht : FErrTriple E (globals gs) c (fun _ => ⟪False⟫)) :
-    ∃ e, E e ∧ c.run (Mem.ofGlobals σ gs) = throw e :=
+    ∃ e, E e ∧ c.run (Mem.ofGlobals σ gs) = MonadExcept.throw e :=
   have hi := initRes_holds σ gs hK
   ht.run_err hi.1 hi.2 (Mem.init_fseq σ gs h)
 
@@ -493,7 +493,8 @@ theorem FErrTriple.run_init {α : Type} {E : Error → Prop} {c : MemM α} (σ :
 pure function is the error claim of its lifted program, which `fsym` walks (as
 `FTotalTriple.result_spec` for a value). -/
 theorem FErrTriple.result_throw {α : Type} {x : Result α} {e : Error}
-    (ht : FErrTriple (· = e) emp (StateT.lift x : MemM α) (fun _ => ⟪False⟫)) : x = throw e := by
+    (ht : FErrTriple (· = e) emp (StateT.lift x : MemM α) (fun _ => ⟪False⟫)) :
+    x = MonadExcept.throw e := by
   obtain ⟨e', rfl, hr⟩ := FErrTriple.run_init default [] (by decide) (by simp) ht
   have hr' := congrArg ExceptT.run hr
   change (x >>= fun a => pure (a, Mem.ofGlobals default [])).run = some (.error e') at hr'
