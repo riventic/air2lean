@@ -5319,14 +5319,14 @@
         "kind": "check",
         "target": "tests/roadmap/spawn-failure/check.sh"
       },
-      "block_sha256": "0b0ca14b136791e95b1b3efa90879405123f4f032d18654d114810fe5d8f9523"
+      "block_sha256": "421c9ea75cc4b62d77cf439a29f8008de7dfce633172b577d4ceb04bea93e225"
     },
     "tests/roadmap/spawn-failure/qualify.py#no-fallback": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/spawn-failure/check.sh"
       },
-      "block_sha256": "0b0ca14b136791e95b1b3efa90879405123f4f032d18654d114810fe5d8f9523"
+      "block_sha256": "421c9ea75cc4b62d77cf439a29f8008de7dfce633172b577d4ceb04bea93e225"
     },
     "tests/roadmap/thread-locals/ThreadLocals/Runtime.lean#immortal-instance": {
       "killed_by": {
