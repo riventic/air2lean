@@ -508,7 +508,10 @@ def divergence : List (String × List String) := rows.filterMap fun r =>
 #guard (rows ++ perOpRows).all fun r => r.model == r.rc11NoSc
 -- The divergence that ORD-03 records, exactly: the outcomes that only the SC axiom forbids.
 #guard divergence == [("sb seq_cst", ["00"]), ("r seq_cst", ["012"]), ("2+2w seq_cst", ["11"]),
-  ("2+2w sc_stores", ["11"]), ("rwc seq_cst", ["100"]), ("iriw seq_cst", ["1010"])]
+  ("2+2w sc_stores", ["11"]), ("rwc seq_cst", ["100"]), ("iriw seq_cst", ["1010"]),
+  ("sb+cas seq_cst", ["000"]), ("sb+cas seq_cst_relaxed", ["000"]), ("sb+cas-r seq_cst", ["00"]),
+  ("sb+cas-r seq_cst_relaxed", ["00"]), ("sb+cas-fail seq_cst", ["00"]),
+  ("sb+xchg seq_cst", ["000"]), ("sb+xchg-r seq_cst", ["00"])]
 -- `mp+rs`: RC11's original release sequence forbids `20` (the acquire load read the relaxed
 -- same-thread store after the release store, then x = 0); C++20's, the model's, allows it.
 #guard let r := rows.find? (·.test.name == "mp+rs") |>.get!
