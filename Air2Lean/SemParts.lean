@@ -119,7 +119,6 @@ theorem noFrag_errBytesW (b : Nat) (n : Option Zig.ErrName) :
   | none => rw [(Array.mem_replicate.1 hx).2]; rfl
   | some e =>
     obtain ⟨i, rfl⟩ := Array.mem_ofFn.1 hx
-    dsimp only
     split <;> rfl
 
 theorem noFrag_errorEncW (b : Nat) (d : Zig.ErrorDomain) (n : Zig.ErrName) :
