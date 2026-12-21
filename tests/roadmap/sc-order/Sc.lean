@@ -582,8 +582,8 @@ def divergence : List (String × List String) := rows.filterMap fun r =>
 #guard rows.all fun r => !r.test.allSc || sameSet r.rc11 (scOutcomes r.test)
 -- The model never misses an RC11 outcome (the soundness direction), for every test of the family.
 #guard rows.all fun r => !r.model.isEmpty && r.rc11.all r.model.contains
--- The same at every order of every single operation. A floor that reads the scheduler's order as
--- the SC order passes the guard above and fails this one.
+-- The same at every order of every single operation. A read floor that takes the scheduler's order
+-- as the SC order passes the guard above and fails this one.
 #guard perOpRows.all fun r => !r.model.isEmpty && r.rc11.all r.model.contains
 -- The model is RC11 without the SC axiom (`seq_cst` is `acq_rel`, ORD-03) and nothing else: equal
 -- outcome sets.

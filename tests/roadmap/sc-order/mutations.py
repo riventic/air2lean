@@ -88,9 +88,10 @@ UNORDERED_MSG = ("    { id := m.nextMsg, bytes, clock := m.clocks[m.current]!, r
 # name -> (edits of the model, the guard that kills it, the guards that must pass)
 MODEL_MUTANTS = {
     # Each floor loses an outcome that RC11 allows (`mp` 10, `s` 121) when the `seq_cst` accesses of
-    # x surround a weaker access of y. The family with one order per kind does not notice.
+    # x surround a weaker access of y. The family with one order per kind does not notice the read
+    # floor; it notices the write floor by `s` with `seq_cst` stores and `unordered` loads.
     "sc-read-floor-added": (MARK_SC + [(LOAD_OPTIONS, READ_FLOOR)], SOUND_PER_OP, [SOUND]),
-    "sc-write-floor-added": (MARK_SC + [(STORE_SLOTS, WRITE_FLOOR)], SOUND_PER_OP, [SOUND]),
+    "sc-write-floor-added": (MARK_SC + [(STORE_SLOTS, WRITE_FLOOR)], SOUND_PER_OP, []),
     # `unordered` made as coherent as relaxed: outcomes of ORD-08 lost.
     "unordered-load-coherent": ([(UNORDERED_READ, UNORDERED_READ.replace("hbFloorPos", "floorPos"))],
                                 SOUND, []),
