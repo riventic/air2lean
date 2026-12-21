@@ -970,6 +970,17 @@ def limitedRun {m : Type → Type} {α : Type} [Monad m] [MonadLiftT CoreM m] [M
   finally
     (ref.modify (· || outer) : CoreM Unit)
 
+/-- `e` mentions a free variable outside `lctx` (a cached proof or term that does not fit the
+current context). `Expr.hasAnyFVar` walks `e` as a tree, which is exponential on a hash-consed
+`omega` certificate (`internTerms`); `Expr.findExt?` visits each shared node once and skips the
+subterms without free variables. -/
+def hasFVarOutside (lctx : LocalContext) (e : Expr) : Bool :=
+  e.hasFVar && (e.findExt? fun s =>
+    if !s.hasFVar then .done
+    else match s with
+      | .fvar f => if lctx.contains f then .done else .found
+      | _ => .visit).isSome
+
 /-- The search `x` cached per run under `key` in `cache` (`fields`, `layouts`, `lawful`): a
 cached result is returned; a failure under a limit is not cached (`limitedRun`). -/
 def cachedSearch {m : Type → Type} {κ β : Type} [Monad m] [MonadLiftT CoreM m] [MonadFinally m]
@@ -987,7 +998,7 @@ def probe (key : Expr) (n : Nat) (run : MetaM (Option Expr)) : MetaM (Option Exp
   let lctx ← getLCtx
   let stamp ← ctxStamp n
   match (← (← caches).probe.get).get? key with
-  | some (.inl pf) => if !pf.hasAnyFVar (fun f => !lctx.contains f) then return some pf
+  | some (.inl pf) => if !hasFVarOutside lctx pf then return some pf
   | some (.inr m) => if m == stamp then return none
   | none => pure ()
   let (r, limited) ← limitedRun run
@@ -1561,7 +1572,7 @@ def omegaDisch (cases := true) : Simp.Discharge := fun e => do
     let e ← instantiateMVars e
     let lctx ← getLCtx
     if let some (some pf) := (← (← caches).disch.get).get? e then
-      if !pf.hasAnyFVar (fun f => !lctx.contains f) then return some pf
+      if !hasFVarOutside lctx pf then return some pf
     let facts ← (← caches).facts.get
     let key := if cases then e else mkApp (mkConst `fsym.noCases) e
     let out ← failCached RunCaches.dischFail key facts (subset := false) do
@@ -1757,7 +1768,7 @@ def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
   -- a cached proof is reused only where its free variables are in scope (`cases` and `subst`
   -- reintroduce the hypotheses it may use)
   let inScope : Option (Expr × Expr) → Bool
-    | some (_, pf) => !pf.hasAnyFVar (fun f => !lctx.contains f)
+    | some (_, pf) => !hasFVarOutside lctx pf
     | none => true
   for d in ← propHyps do
     -- A restricted pass must not leave a weaker normalization in the ordinary cache.
@@ -2116,7 +2127,7 @@ def arith (g : MVarId) (quick := false) (cases := true) (speculative := false) :
   let cacheable := !t.hasMVar
   if cacheable then
     match (← (← caches).probe.get).get? posKey with
-    | some (.inl pf) => if !pf.hasAnyFVar (fun f => !lctx.contains f) then g.assign pf; return true
+    | some (.inl pf) => if !hasFVarOutside lctx pf then g.assign pf; return true
     | _ => pure ()
     if ((← (← caches).probe.get).get? negKey).isSome then return false
   let s ← saveState
@@ -3708,8 +3719,7 @@ def substRecorded (g : MVarId) (h : FVarId) (l r : Expr) : TacticM (Option MVarI
     let lhs := fs.apply l
     let rhs := fs.apply r
     let lctx ← getLCtx
-    if lhs.hasAnyFVar (fun f => !lctx.contains f) ||
-        rhs.hasAnyFVar (fun f => !lctx.contains f) || lhs != rhs then return fs
+    if hasFVarOutside lctx lhs || hasFVarOutside lctx rhs || lhs != rhs then return fs
     -- (after `substEq` both sides are the kept term: the equation's value is its `rfl`)
     pure { fs with map := fs.map.insert h (← mkEqRefl lhs) }
   (← caches).substs.modify fun m => fs.map.foldl (fun m k v => m.insert k v) m
@@ -4203,7 +4213,7 @@ def refreshUser (e : Expr) : MetaM Expr := do
   let mut binders : Array (Name × Expr × Expr) := #[]
   for d in decls do
     let ty := (← refreshSubsts d.type).replaceFVars src tgt
-    let same? ← if ty.hasAnyFVar (fun fv => !lctx.contains fv) then pure none else
+    let same? ← if hasFVarOutside lctx ty then pure none else
       lctx.findDeclRevM? fun d' => do
         if d'.isImplementationDetail || d'.userName != d.userName then return none
         let ok ← try withNewMCtxDepth (isDefEq d'.type ty) catch _ => pure false
@@ -4225,8 +4235,7 @@ private def refreshExtraCtx (ctx : Simp.Context) : MetaM Simp.Context := do
   let lctx ← getLCtx
   let stale (thms : SimpTheorems) (thm : SimpTheorem) : Bool :=
     match thm.origin with
-    | .stx .. => !thms.erased.contains thm.origin && thm.proof.hasFVar &&
-        thm.proof.hasAnyFVar (fun f => !lctx.contains f)
+    | .stx .. => !thms.erased.contains thm.origin && hasFVarOutside lctx thm.proof
     | _ => false
   unless ctx.simpTheorems.any (fun thms =>
       thms.pre.containsValueP (stale thms) || thms.post.containsValueP (stale thms)) do
@@ -4237,7 +4246,7 @@ private def refreshExtraCtx (ctx : Simp.Context) : MetaM Simp.Context := do
       let proof ← refreshUser thm.proof
       -- (a proof that still names a local out of scope stays as it was: rebuilding it would
       -- throw for every simp step here, the old entry only fails where its key matches)
-      return if proof == thm.proof || proof.hasAnyFVar (fun f => !lctx.contains f) then changed
+      return if proof == thm.proof || hasFVarOutside lctx proof then changed
         else changed.push (thm, proof)
     let changed ← thms.pre.foldValuesM collect #[]
     let changed ← thms.post.foldValuesM collect changed
@@ -5538,9 +5547,9 @@ def sizeFact? (facts : Array Expr) (bs : Expr)
     let lctx ← getLCtx
     for (cs, n) in sizes do
       let cs ← instantiateMVars (← refreshSubsts (← instantiateMVars cs))
-      if cs != bs || cs.hasAnyFVar (fun f => !lctx.contains f) then continue
+      if cs != bs || hasFVarOutside lctx cs then continue
       let n ← instantiateMVars (← refreshSubsts (← instantiateMVars n))
-      if n.hasAnyFVar (fun f => !lctx.contains f) then continue
+      if hasFVarOutside lctx n then continue
       -- An unresolved demand must not defer the tokens that determine it.
       if n.hasExprMVar then continue
       n? := some n
@@ -5569,7 +5578,7 @@ def regionSizesMeet (sizes : Array (Expr × Expr)) : TacticM Bool := do
   for (bs, n) in sizes do
     let bs ← instantiateMVars (← refreshSubsts (← instantiateMVars bs))
     let n ← instantiateMVars (← refreshSubsts (← instantiateMVars n))
-    if bs.hasAnyFVar (fun f => !lctx.contains f) || n.hasAnyFVar (fun f => !lctx.contains f) then continue
+    if hasFVarOutside lctx bs || hasFVarOutside lctx n then continue
     let size ← instantiateMVars (← mkAppM ``Array.size #[bs])
     if size.hasExprMVar || n.hasExprMVar then continue
     let s ← saveState
@@ -5612,7 +5621,7 @@ def abstractMeasures (e : Expr) : MetaM (Expr × Array (Expr × Expr)) := do
   let e' ← Meta.transform e (pre := fun x => do
     unless isMeasure x && x.appArg!.hasExprMVar do return .continue
     -- (not a measure of a bound variable)
-    if x.hasAnyFVar (!lctx.contains ·) then return .continue
+    if hasFVarOutside lctx x then return .continue
     -- (in the outer context: under a binder, a variable of the inner one would depend on it)
     let n ← mkFreshExprMVarAt lctx insts (← inferType x)
     ms.modify (·.push (x, n))
@@ -5818,7 +5827,7 @@ def noteExit (g E : MVarId) (P w : Expr) : TacticM Bool := g.withContext do
   let lctx := (← E.getDecl).lctx
   try
     let (sp, pf) ← strongestPost lctx #[] P w.getAppArgs
-    if sp.hasAnyFVar (!lctx.contains ·) then
+    if hasFVarOutside lctx sp then
       throwError "the post names a local outside its context"
     (← caches).exits.modify (·.push { post := E, proof := g, sp, pf, P, args := w.getAppArgs })
     return true
@@ -6457,7 +6466,7 @@ def atomFacts (as : Array Expr) : TacticM (Array (Name × Expr × Expr × Bool))
   -- (a lemma's fact found before, still valid here: not probed again; a lemma that failed is,
   -- its premises may hold now)
   let cached := ((← (← caches).atomFacts.get).get? X).getD #[] |>.filter fun (_, pf, _, _) =>
-    !pf.hasAnyFVar (!lctx.contains ·)
+    !hasFVarOutside lctx pf
   let mut out := #[]
   for (key, n) in keyed do
     unless key == keys do continue
@@ -7692,7 +7701,7 @@ partial def storeSplitRule? (P x : Expr) (user : Array Expr) (fuel : Nat) :
       g := g'
       if c.isAppOfArity ``Pure.pure 4 then
         let Pc ← instantiateMVars Pc
-        if Pc.hasAnyFVar (fun f => !lctx.contains f) then s.restore; return none
+        if hasFVarOutside lctx Pc then s.restore; return none
         unless ← isDefEq Q (← withLocalDeclD `u unit fun u => mkLambdaFVars #[u] Pc) do
           s.restore; return none
         let hE ← withLocalDeclD `r (mkConst ``Zig.Full.Res) fun r => do
@@ -7963,7 +7972,7 @@ def joinPosts (Q : Expr) (gs : List MVarId) : TacticM (List MVarId) := do
   let decl ← Q.getAppFn.mvarId!.getDecl
   let ty ← instantiateMVars (← inferType Q)
   let .forallE _ β _ _ := ty | return gs
-  if ty.hasAnyFVar (!decl.lctx.contains ·) then return gs
+  if hasFVarOutside decl.lctx ty then return gs
   let s ← saveState
   -- one unknown per branch, where the post's unknown is
   let qs ← gs.mapM fun _ => mkFreshExprMVarAt decl.lctx decl.localInstances ty
@@ -8390,7 +8399,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         return ← stop "no_rule" "program" (some c) #[] none
       let invocation ← refreshSubsts boundary.invocation
       let lctx ← getLCtx
-      unless invocation.hasAnyFVar (fun f => !lctx.contains f) do
+      unless hasFVarOutside lctx invocation do
         if let some discr ← recDispatch? c invocation then
           -- Split the invocation's tag with the existing dependent cases machinery before
           -- the administrative bind conversion can hide this initial dispatch.
@@ -8450,7 +8459,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let cond ← instantiateMVars cond
     if cond.hasExprMVar || cond.hasLooseBVars then return false
     let lctx ← getLCtx
-    return !cond.hasAnyFVar (!lctx.contains ·)
+    return !hasFVarOutside lctx cond
   -- … that neither it nor its negation is proved by the facts (a quick probe)
   let undecided (cond : Expr) : TacticM Bool := g.withContext do
     unless ← splittable cond do return false
@@ -9309,7 +9318,7 @@ def wpCurrentHyp? (h : FVarId) : MetaM (Option FVarId) := do
   let lctx ← getLCtx
   if lctx.contains h then return some h
   let e := (← refreshSubsts (mkFVar h)).consumeMData
-  if e.hasAnyFVar (fun f => !lctx.contains f) then
+  if hasFVarOutside lctx e then
     throwError "unresolved WP hypothesis after substitution"
   if let some f := substLocal? e then return some f
   unless ← isProof e do throwError "substituted WP hypothesis is not a proof"
