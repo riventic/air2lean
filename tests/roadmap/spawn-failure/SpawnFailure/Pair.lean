@@ -222,82 +222,107 @@ theorem spawner0 {G : ThreadId → Gh} {m : Mem} (hi : Inv v G m) :
     · exact hk 1 _ r1 _
     · exact hk 2 _ r2 _
 
+/-! The child's steps: what changes the protocol is a lemma about the invariant; the walk is
+`fsym`'s (`dispatch_spec`). -/
+
+/-- A child that is not done is live and owns its flag, with `0`. -/
+theorem kid_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r : Res} {x : Ptr} {ax : Nat}
+    {w : BitVec 32} (hi : (proto v).inv G m) (hu : 0 < u) (hgu : G u = .kid r x ax w false) :
+    u < m.threads.size ∧ ∃ rO b, FOwned (upd (ownOf G m) u r) rO { m with current := u } ∧
+      x.block = some b ∧ x.off = 0 ∧ ax % 4 = 0 ∧ flagA x ax b 0 r := by
+  have hi : Inv v G m := hi
+  obtain ⟨hj, hut, -⟩ := kid_live hi hu hgu
+  obtain ⟨b, hka⟩ := hi.kids u _ _ _ _ _ hgu
+  obtain ⟨⟨hxb, hx0, hax⟩, hfl⟩ := sep_lift.mp hka
+  obtain ⟨rO, ho⟩ := hi.own
+  have hown : upd (ownOf G m) u r = ownOf G m := by
+    rw [show r = ownOf G m u by unfold ownOf; rw [hj, hgu]; rfl, upd_same]
+  exact ⟨hut, rO, b, by rw [hown]; exact ho.current u, hxb, hx0, hax, hfl⟩
+
+/-- `main` spawned every thread, also after a step that keeps the threads. -/
+theorem kid_joined {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} (hi : (proto v).inv G m)
+    (hth : m'.threads = m.threads) (hu : 0 < u) : joinedAll u m' :=
+  joinedAll_of_main (fun r hr => spawner0 hi r (by rwa [hth] at hr)) hu
+
+/-- The child's end: it owns its flag, now with its value. -/
+theorem kid_done {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} {r rQ rO : Res} {x : Ptr}
+    {ax : Nat} {w : BitVec 32} {bx : BlockId} (hi : (proto v).inv G m) (hu : 0 < u)
+    (hgu : G u = .kid r x ax w false) (ho' : FOwned (upd (ownOf G m) u rQ) rO m')
+    (hxb : x.block = some bx) (hx0 : x.off = 0) (hax : ax % 4 = 0) (hq : flagA x ax bx w rQ)
+    (hth : m'.threads = m.threads) :
+    (proto v).inv (upd G u (.kid rQ x ax w true)) m' := by
+  have hi : Inv v G m := hi
+  have hj : joinedB m u = false := (kid_live hi hu hgu).1
+  refine ⟨⟨rO, ?_⟩, fun u' h' x' ax' w' d' hw => ?_, ?_, ?_⟩
+  · rw [ownOf_upd hth hj]; exact ho'
+  · by_cases hwu : u' = u
+    · subst hwu; rw [upd_self] at hw; cases hw
+      exact ⟨bx, sep_lift.mpr ⟨⟨hxb, hx0, hax⟩, hq⟩⟩
+    · rw [upd_ne _ _ hwu] at hw; exact hi.kids u' _ _ _ _ _ hw
+  · obtain ⟨ph, hm, B, h0, hB, hma, hsh⟩ := hi.main
+    refine ⟨ph, hm, B, by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact h0, hB, hma,
+      ?_⟩
+    have hkid : ∀ k dn, IsKid v B G k dn → k ≠ u ∨ dn = none →
+        IsKid v B (upd G u (.kid rQ x ax w true)) k dn := by
+      intro k dn ⟨h', d', hd', hk⟩ hw
+      by_cases hku : k = u
+      · subst hku
+        rcases hw with hw | rfl
+        · exact absurd rfl hw
+        · refine ⟨rQ, true, .inl rfl, ?_⟩
+          rw [upd_self]
+          rw [hgu] at hk
+          by_cases h1 : k = 1
+          · simp only [h1, ↓reduceIte] at hk ⊢; cases hk; rfl
+          · simp only [h1, ↓reduceIte] at hk ⊢; cases hk; rfl
+      · exact ⟨h', d', hd', by rw [upd_ne _ _ hku]; exact hk⟩
+    have hnone : ∀ k, (∀ j, k ≤ j → G j = .none) →
+        ∀ j, k ≤ j → upd G u (.kid rQ x ax w true) j = .none := by
+      intro k hk j hkj
+      by_cases hju : j = u
+      · subst hju; have := hk j hkj; rw [hgu] at this; cases this
+      · rw [upd_ne _ _ hju]; exact hk j hkj
+    have hrec : ∀ k jn, KidRec m k jn → KidRec m' k jn := by
+      intro k jn hr; unfold KidRec; rw [hth]; exact hr
+    have hdone : ∀ k, IsKid v B G k (some true) → k ≠ u := by
+      rintro k ⟨h', d', hd', hk⟩ rfl
+      rw [hgu] at hk
+      rcases hd' with hd' | hd'
+      · cases hd'
+      · cases hd'; split at hk <;> cases hk
+    cases ph with
+    | pre => exact ⟨by rw [hth]; exact hsh.1, hnone 1 hsh.2⟩
+    | one =>
+      obtain ⟨hsz, r1, k1, hn⟩ := hsh
+      exact ⟨by rw [hth]; exact hsz, hrec _ _ r1, hkid 1 _ k1 (.inr rfl), hnone 2 hn⟩
+    | two =>
+      obtain ⟨hsz, r1, r2, k1, k2, hn⟩ := hsh
+      exact ⟨by rw [hth]; exact hsz, hrec _ _ r1, hrec _ _ r2, hkid 1 _ k1 (.inr rfl),
+        hkid 2 _ k2 (.inr rfl), hnone 3 hn⟩
+    | j1 =>
+      obtain ⟨hsz, r1, r2, k1, k2, hn⟩ := hsh
+      exact ⟨by rw [hth]; exact hsz, hrec _ _ r1, hrec _ _ r2,
+        hkid 1 _ k1 (.inl (hdone 1 k1)), hkid 2 _ k2 (.inr rfl), hnone 3 hn⟩
+    | both =>
+      obtain ⟨hsz, r1, r2, k1, k2, hn⟩ := hsh
+      exact ⟨by rw [hth]; exact hsz, hrec _ _ r1, hrec _ _ r2,
+        hkid 1 _ k1 (.inl (hdone 1 k1)), hkid 2 _ k2 (.inl (hdone 2 k2)), hnone 3 hn⟩
+    | back =>
+      obtain ⟨hsz, r1, k1, hn⟩ := hsh
+      exact ⟨by rw [hth]; exact hsz, hrec _ _ r1, hkid 1 _ k1 (.inl (hdone 1 k1)),
+        hnone 2 hn⟩
+  · rw [hth]; exact hi.t0
+
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto v).init tgt g) (u : ThreadId)
-    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : Inv v G m) :
+    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : (proto v).inv G m) :
     (proto v).WP u (dispatch tgt) ((proto v).QKid u) G { m with current := u } d := by
   cases tgt with
   | writeWorker a =>
     obtain ⟨x, w⟩ := a
     obtain ⟨r, ax, rfl, -⟩ := hg
-    obtain ⟨hj, hut, h12⟩ := kid_live hi hu hgu
-    obtain ⟨bx, hka⟩ := hi.kids u _ _ _ _ _ hgu
-    obtain ⟨⟨hxb, hx0, hax⟩, hfl⟩ := sep_lift.mp hka
-    obtain ⟨rO, ho⟩ := hi.own
-    have hown : ownOf G m u = r := by unfold ownOf; rw [hj, hgu]; rfl
-    show (proto v).WP u ((fun _ => ()) <$> ConcM.liftMem (writeWorker x w)) _ G _ d
-    refine WP.map (WP.liftMem_fownedS (writeWorker_spec w hxb hx0 hax) (ho.current u) rfl hut
-      (by rw [hown]; exact hfl) fun _ m' rQ _ _ ho' hq hs => ?_)
-    refine ⟨.kid rQ x ax w true, ?_, ⟨_, _, _, _, rfl⟩, fun _ => ?_⟩
-    · refine ⟨⟨rO, ?_⟩, fun u' h' x' ax' w' d' hw => ?_, ?_, ?_⟩
-      · rw [ownOf_upd hs.threads hj]; exact ho'
-      · by_cases hwu : u' = u
-        · subst hwu; rw [upd_self] at hw; cases hw
-          exact ⟨bx, sep_lift.mpr ⟨⟨hxb, hx0, hax⟩, hq⟩⟩
-        · rw [upd_ne _ _ hwu] at hw; exact hi.kids u' _ _ _ _ _ hw
-      · obtain ⟨ph, hm, B, h0, hB, hma, hsh⟩ := hi.main
-        refine ⟨ph, hm, B, by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact h0, hB, hma,
-          ?_⟩
-        have hkid : ∀ k dn, IsKid v B G k dn → k ≠ u ∨ dn = none →
-            IsKid v B (upd G u (.kid rQ x ax w true)) k dn := by
-          intro k dn ⟨h', d', hd', hk⟩ hw
-          by_cases hku : k = u
-          · subst hku
-            rcases hw with hw | rfl
-            · exact absurd rfl hw
-            · refine ⟨rQ, true, .inl rfl, ?_⟩
-              rw [upd_self]
-              rw [hgu] at hk
-              by_cases h1 : k = 1
-              · simp only [h1, ↓reduceIte] at hk ⊢; cases hk; rfl
-              · simp only [h1, ↓reduceIte] at hk ⊢; cases hk; rfl
-          · exact ⟨h', d', hd', by rw [upd_ne _ _ hku]; exact hk⟩
-        have hnone : ∀ k, (∀ j, k ≤ j → G j = .none) →
-            ∀ j, k ≤ j → upd G u (.kid rQ x ax w true) j = .none := by
-          intro k hk j hkj
-          by_cases hju : j = u
-          · subst hju; have := hk j hkj; rw [hgu] at this; cases this
-          · rw [upd_ne _ _ hju]; exact hk j hkj
-        have hrec : ∀ k jn, KidRec m k jn → KidRec m' k jn := by
-          intro k jn hr; unfold KidRec; rw [hs.threads]; exact hr
-        have hdone : ∀ k, IsKid v B G k (some true) → k ≠ u := by
-          rintro k ⟨h', d', hd', hk⟩ rfl
-          rw [hgu] at hk
-          rcases hd' with hd' | hd'
-          · cases hd'
-          · cases hd'; split at hk <;> cases hk
-        cases ph with
-        | pre => exact ⟨by rw [hs.threads]; exact hsh.1, hnone 1 hsh.2⟩
-        | one =>
-          obtain ⟨hsz, r1, k1, hn⟩ := hsh
-          exact ⟨by rw [hs.threads]; exact hsz, hrec _ _ r1, hkid 1 _ k1 (.inr rfl), hnone 2 hn⟩
-        | two =>
-          obtain ⟨hsz, r1, r2, k1, k2, hn⟩ := hsh
-          exact ⟨by rw [hs.threads]; exact hsz, hrec _ _ r1, hrec _ _ r2, hkid 1 _ k1 (.inr rfl),
-            hkid 2 _ k2 (.inr rfl), hnone 3 hn⟩
-        | j1 =>
-          obtain ⟨hsz, r1, r2, k1, k2, hn⟩ := hsh
-          exact ⟨by rw [hs.threads]; exact hsz, hrec _ _ r1, hrec _ _ r2,
-            hkid 1 _ k1 (.inl (hdone 1 k1)), hkid 2 _ k2 (.inr rfl), hnone 3 hn⟩
-        | both =>
-          obtain ⟨hsz, r1, r2, k1, k2, hn⟩ := hsh
-          exact ⟨by rw [hs.threads]; exact hsz, hrec _ _ r1, hrec _ _ r2,
-            hkid 1 _ k1 (.inl (hdone 1 k1)), hkid 2 _ k2 (.inl (hdone 2 k2)), hnone 3 hn⟩
-        | back =>
-          obtain ⟨hsz, r1, k1, hn⟩ := hsh
-          exact ⟨by rw [hs.threads]; exact hsz, hrec _ _ r1, hkid 1 _ k1 (.inl (hdone 1 k1)),
-            hnone 2 hn⟩
-      · rw [hs.threads]; exact hi.t0
-    · exact joinedAll_of_main (fun r hr => spawner0 hi r (by rwa [hs.threads] at hr)) hu
+    obtain ⟨hlt, rO, b, ho, hxb, hx0, hax, hfl⟩ := kid_facts hi hu hgu
+    unfold dispatch
+    fsym [writeWorker_spec w hxb hx0 hax, kid_done hi hu hgu, kid_joined hi (hu := hu), Proto.QKid]
 
 /-! ## `main` -/
 
