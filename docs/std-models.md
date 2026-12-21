@@ -31,8 +31,8 @@ case too: the theorem inventory (`scripts/theorem-inventory.py`) requires, for e
 theorem and every golden translation other than the public one, its case theorem with the public
 statement over that case's own module (`derived_case`), and checks the Open interface cases of
 each module of `gen-integrity.py` `OPEN_INSTANCES` (`open_case_errors`). No proof module is
-built against another translation in place of its own (the transition that did so, engine-ledger
-row `case-family-enrollment`, is closed). The family paragraphs below record how each family
+built against another translation in place of its own (the transition that did so is deleted;
+engine-ledger row `case-family-enrollment` keeps only `when_defined`). The family paragraphs below record how each family
 became a case family.
 
 Basic's four existing Linux cases are 0.17.1, 0.16.0, 0.15.2 and 0.14.1. Each

@@ -617,21 +617,27 @@ def derived_case(thm: dict, tr: dict) -> dict | None:
             'gen': gen, 'contracts': contracts}
 
 
-def case_blocks(text: str, family: str, contracts: str) -> dict[str, str]:
-    """The text of each case namespace `<Family>.<contracts>.<case>[.…]` of a case module, by case:
-    from its `namespace` line up to the next one of a case namespace."""
-    starts = [(m.start(), m.group(1)) for m in
-              re.finditer(rf'^namespace {family}\.{contracts}\.({CASE})\b[\w.]*\s*$', text, re.M)]
+def case_blocks(text: str, family: str, contracts: str) -> tuple[dict[str, str], str]:
+    """The text of each case namespace `<Family>.<contracts>.<case>[.…]` of a case module, by case
+    (from its `namespace` line to its `end` line, else to the next case namespace), and the text
+    outside every case block."""
+    starts = list(re.finditer(rf'^namespace ({family}\.{contracts}\.({CASE})\b[\w.]*)\s*$', text, re.M))
     found: dict[str, str] = {}
-    for i, (start, case) in enumerate(starts):
-        end = starts[i + 1][0] if i + 1 < len(starts) else len(text)
-        found[case] = found.get(case, '') + text[start:end]
-    return found
+    outside, pos = [], 0
+    for i, m in enumerate(starts):
+        limit = starts[i + 1].start() if i + 1 < len(starts) else len(text)
+        close = re.compile(rf'^end {re.escape(m.group(1))}\s*$', re.M).search(text, m.end(), limit)
+        end = close.end() if close else limit
+        found[m.group(2)] = found.get(m.group(2), '') + text[m.start():end]
+        outside.append(text[pos:m.start()])
+        pos = end
+    return found, ''.join(outside) + text[pos:]
 
 
-def foreign_references(block: str, family: str, stream: str, case: str) -> list[str]:
+def foreign_references(block: str, family: str, stream: str, case: str | None) -> list[str]:
     """The names in a case block of another case's translation (`<Family>.Gen.<case>`,
-    `<Family>.Open.<case>`) or, in an Open case, of the public Open module."""
+    `<Family>.Open.<case>`; with `case` None, of any case) or, in an Open case, of the public
+    Open module."""
     bad = {m.group(0) for m in re.finditer(rf'\b{family}\.(Gen|Open)\.({CASE})\b', block)
            if (m.group(1), m.group(2)) != (stream, case)}
     if stream == 'Open':
@@ -643,17 +649,22 @@ def case_module_problems(root: Path, module: str, text: str, family: str, contra
                          gen: str, public: str, discovered: dict) -> list[str]:
     """A case module checks only its own translation `gen`: it imports `gen` and not the public
     translation `public` (the case theorem's text could name its declarations), and the case's
-    block opens `gen`'s namespace and names no other translation."""
+    block opens `gen`'s namespace and names no other translation. The text outside the case
+    blocks (imports aside) is shared by every case, so it names no case's translation."""
     stream = Path(gen).parts[2]
     case = '.'.join(Path(gen).parts[3:5])
     namespace = f'{family}.{stream}.{case}'
-    block = case_blocks(text, family, contracts).get(case)
+    blocks, outside = case_blocks(text, family, contracts)
+    block = blocks.get(case)
     if block is None:
         return [f'{module_path(module)} has no case block `namespace {family}.{contracts}.{case}`']
     problems = [] if re.search(rf'^open\s(?:.*\s)?{re.escape(namespace)}(?![\w.])', block, re.M) else [
         f'the case block of {module} does not open its own translation {namespace}']
     problems += [f'the case block of {module} names {ref}, which is not its own translation'
                  for ref in foreign_references(block, family, stream, case)]
+    shared = re.sub(r'^import\s.*$', '', outside, flags=re.M)
+    problems += [f'{module} names {ref} outside its case blocks'
+                 for ref in foreign_references(shared, family, stream, None)]
     try:
         mods = discover_modules(root, [module], discovered)
     except Error as error:
@@ -794,10 +805,11 @@ def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[
             label = translation_label(tr)
             case = derived_case(thm, tr)
             if (tr['zig'], tr['target']) in excluded:
-                case_path = root / module_path(case['module']) if case else None
-                if case_path and case_path.is_file() and case['name'] in decl_cache.setdefault(
-                        case['module'], declarations(case_path.read_text())):
-                    errors.append(f'{name}: excludes {label}, which its case theorem covers')
+                if case and (case_path := root / module_path(case['module'])).is_file():
+                    if case['module'] not in decl_cache:
+                        decl_cache[case['module']] = declarations(case_path.read_text())
+                    if case['name'] in decl_cache[case['module']]:
+                        errors.append(f'{name}: excludes {label}, which its case theorem covers')
                 checks.append({**tr, 'excluded': excluded.pop((tr['zig'], tr['target']))})
                 continue
             if case is not None:
