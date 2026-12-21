@@ -349,7 +349,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
     rw [tlsInit_eq] at hq₁
     obtain ⟨r₁a, r₁b, hd₁, e₁, hout₁, hown₁⟩ := hq₁
     obtain ⟨b, hl, Ac', hinst⟩ := tlsOwn_one hown₁
-    obtain ⟨hAc', hinst⟩ := sep_lift.mp hinst
+    obtain ⟨⟨-, hAc'⟩, hinst⟩ := sep_lift.mp hinst
     have hids : ids = #[(0, b)] := by
       cases ids; simp at hl; subst hl; rfl
     subst hids

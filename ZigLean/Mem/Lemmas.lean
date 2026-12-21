@@ -1670,9 +1670,10 @@ theorem le_alignUp (n a : Nat) : n ≤ alignUp n a := by
 /-! ## Block addresses (MM-1)
 
 What holds for every placement (`Mem.place`): the address of a new block is a multiple of its
-alignment (`Mem.newAddr_mod`), and the fallback `Mem.top` is past every block. The memory at
-program start (`Mem.ofGlobals σ gs`) holds global `k` as block `k`, with its bytes, alignment and
-kind, at an aligned address, and nothing else (`Mem.ofGlobals_block`, `Mem.ofGlobals_eq`). -/
+alignment (`Mem.newAddr_mod`) and not 0 (`Mem.newAddr_pos`, `Mem.allocAddr_pos`), and the fallback
+`Mem.top` is past every block. The memory at program start (`Mem.ofGlobals σ gs`) holds global `k`
+as block `k`, with its bytes, alignment and kind, at a nonzero aligned address, and nothing else
+(`Mem.ofGlobals_block`, `Mem.ofGlobals_eq`). -/
 
 theorem Mem.placed?_ok {m : Mem} {size align A : Nat} (h : m.placed? size align = some A) :
     0 < A ∧ A % align = 0 ∧ A + size ≤ m.place.addrLimit ∧ m.addrFree A size = true := by
@@ -1724,6 +1725,10 @@ theorem Mem.four_le_top (m : Mem) : 4096 ≤ m.top := by
   refine Nat.le_trans ?_ m.blocksTop_le_top
   rw [← Array.foldl_toList]
   exact (foldl_max (fun blk : Block => blk.addr + blk.bytes.size + 1) m.blocks.toList 4096).1
+
+/-- The fallback address after `Mem.top` is not 0. -/
+theorem Mem.alignUp_top_pos (m : Mem) (align : Nat) : 0 < alignUp m.top align :=
+  Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le (by decide) m.four_le_top) (le_alignUp m.top align)
 
 /-- Every block, dead or live, ends below `Mem.top`. -/
 theorem Mem.lt_top {m : Mem} {b : BlockId} {blk : Block} (h : m.blocks[b]? = some blk) :
@@ -1891,10 +1896,7 @@ theorem Mem.allocAddr_pos {m : Mem} {kind : BlockKind} {size align : Nat}
     rw [Mem.allocAddr_of_none hb]
     cases hp : m.placedFor? kind size align with
     | some A => exact (Mem.placedFor?_ok hp).1
-    | none =>
-      have := m.four_le_top
-      have := le_alignUp m.top align
-      simp only [Option.getD_none]; omega
+    | none => exact m.alignUp_top_pos align
   | some S =>
     simp only [Mem.allocOk, hb, Mem.fitOk, Bool.and_eq_true, decide_eq_true_eq] at h
     exact h.2.1.1.1
@@ -1904,9 +1906,7 @@ theorem Mem.newAddr_pos (m : Mem) (size align : Nat) : 0 < m.newAddr size align 
   unfold Mem.newAddr
   split
   · exact (Mem.placed?_ok ‹_›).1
-  · have := m.four_le_top
-    have := le_alignUp m.top align
-    omega
+  · exact m.alignUp_top_pos align
 
 @[simp] theorem Mem.allocAddr_allocs (m : Mem) (k : Nat) :
     ({ m with allocs := k } : Mem).allocAddr = m.allocAddr := rfl
