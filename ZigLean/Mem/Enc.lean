@@ -205,6 +205,16 @@ instance : Enc Unit where
   encode _ := #[]
   decode _ := pure ()
 
+/-- `noreturn` (`Empty`): no values and no bytes. Zig has no `@sizeOf(noreturn)`, but every
+container lays it out as zero bytes at alignment 1 (`?noreturn`, `E!noreturn`, a union variant;
+`docs/generated-code.md` §Types). No value is ever encoded; a decode is `.illegal`, since a
+`noreturn` value would be illegal behaviour. -/
+instance : Enc Empty where
+  size := 0
+  align := 1
+  encode e := e.elim
+  decode _ := throw .illegal
+
 /-- A pointer: 8 bytes that each remember the pointer; a pointer's own bytes read back as it.
 Integer bytes (a reinterpretation of integer memory as a pointer, MM-11) are no pointer value:
 `.illegal`. This over-approximates (docs/architecture-audit/2026-12-08-pointer-from-int-bytes.md):
@@ -274,6 +284,14 @@ instance {α : Type} [Enc α] : Enc (Option α) where
     | some (.int 1) => some <$> Enc.decode bs
     | some (.int _) => throw .illegal
     | _ => throw .unspecified
+
+/-- `?noreturn`: always null, and no bytes, not even a flag (size 0, alignment 1 on Zig 0.14.1 to
+0.17.1 and every target). -/
+instance (priority := high) : Enc (Option Empty) where
+  size := 0
+  align := 1
+  encode _ := #[]
+  decode _ := pure none
 
 /-- A slice: the pointer at offset 0, the length at offset 8. -/
 instance : Enc Slice where

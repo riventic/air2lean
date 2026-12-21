@@ -2739,6 +2739,65 @@ fn genLayout(rng: std.Random) !void {
         }
     }
     try genLayoutUnionPtrs();
+    try genLayoutNoreturn();
+}
+
+/// waiterInit, waiterCopy, nestSet and failedSet (`noreturn` in memory), from their own stream
+/// (`policyPrng`), so that every other layout input stays byte-identical.
+fn genLayoutNoreturn() !void {
+    var prng = policyPrng("layout noreturn");
+    const rng = prng.random();
+    // waiterInit(p: *Waiter, n: u32, f: u8): `Waiter` is 8 bytes (align 4) in a 12-byte buffer
+    // at offset 0 or 4.
+    {
+        var file = try openLayout("waiterInit");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |_| {
+            try writeBufs(writer, &.{Bytes.random(rng, 12)});
+            try writePtr(writer, 0, 4 * rng.uintLessThan(usize, 2));
+            try writer.print(",{d},{d}]}}\n", .{ edgyU32(rng), rng.int(u8) });
+        }
+    }
+    // waiterCopy(dst: *Waiter, src: *const Waiter): both in one 16-byte buffer, at 0 and 8, or
+    // at 8 and 0.
+    {
+        var file = try openLayout("waiterCopy");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |i| {
+            try writeBufs(writer, &.{Bytes.random(rng, 16)});
+            const dst: usize = if (i % 2 == 0) 0 else 8;
+            try writePtr(writer, 0, dst);
+            try writer.writeAll(",");
+            try writePtr(writer, 0, 8 - dst);
+            try writer.writeAll("]}\n");
+        }
+    }
+    // nestSet(p: *Nest, inner: bool): `Nest` is 2 bytes (align 1) in a 4-byte buffer at offset
+    // 0 to 2.
+    {
+        var file = try openLayout("nestSet");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |i| {
+            try writeBufs(writer, &.{Bytes.random(rng, 4)});
+            try writePtr(writer, 0, rng.uintLessThan(usize, 3));
+            try writer.print(",{}]}}\n", .{i % 2 == 0});
+        }
+    }
+    // failedSet(p: *Failed, alpha: bool): `Failed` is 8 bytes (align 4) in a 12-byte buffer at
+    // offset 0 or 4.
+    {
+        var file = try openLayout("failedSet");
+        defer file.close();
+        const writer = file.writer();
+        for (0..N) |i| {
+            try writeBufs(writer, &.{Bytes.random(rng, 12)});
+            try writePtr(writer, 0, 4 * rng.uintLessThan(usize, 2));
+            try writer.print(",{}]}}\n", .{i % 2 == 0});
+        }
+    }
 }
 
 /// copyShape, bumpTagged and bumpInner, from their own stream (`policyPrng`), so that the

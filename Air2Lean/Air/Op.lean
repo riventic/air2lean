@@ -883,6 +883,19 @@ structure Inst where
 
 end
 
+/-- `i` with `go` applied to each body it holds (every body-bearing `Op`). -/
+def Inst.mapBodies (go : Array Inst → Array Inst) (i : Inst) : Inst :=
+  let cases (cs : Array SwitchCase) := cs.map fun c => { c with body := go c.body }
+  { i with op := match i.op with
+    | .block b => .block (go b)
+    | .loop b => .loop (go b)
+    | .condBr c t e => .condBr c (go t) (go e)
+    | .switchBr v cs e => .switchBr v (cases cs) (go e)
+    | .loopSwitchBr v cs e => .loopSwitchBr v (cases cs) (go e)
+    | .try v e => .try v (go e)
+    | .tryPtr p e => .tryPtr p (go e)
+    | op => op }
+
 /-- `insts` without its debug instructions (`dbg_stmt`, `dbg_var_*`), which do nothing. -/
 def withoutDebug (insts : Array Inst) : Array Inst :=
   insts.filter fun i => !(i.op matches .line _ | .dbg ..)
@@ -951,19 +964,22 @@ is Sema's `invalidEnumValue` panic, which the check right after it raises, inste
 behaviour. Applied where `Dialect.enumFromIntExpanded` says Sema emits that expansion; a cast
 in any other shape stays unchecked (`.illegal`, an over-approximation of the native panic). -/
 partial def checkExpandedEnumCasts (types : Array Ty) (body : Array Inst) : Array Inst :=
-  let go := checkExpandedEnumCasts types -- the nested bodies: every body-bearing `Op`
-  let cases (cs : Array SwitchCase) := cs.map fun c => { c with body := go c.body }
-  let body := body.map fun i => { i with op := match i.op with
-    | .block b => .block (go b)
-    | .loop b => .loop (go b)
-    | .condBr c t e => .condBr c (go t) (go e)
-    | .switchBr v cs e => .switchBr v (cases cs) (go e)
-    | .loopSwitchBr v cs e => .loopSwitchBr v (cases cs) (go e)
-    | .try v e => .try v (go e)
-    | .tryPtr p e => .tryPtr p (go e)
-    | op => op }
+  let body := body.map (·.mapBodies (checkExpandedEnumCasts types))
   body.mapIdx fun k i => match i.op with
     | .bitcast false a => if expandedEnumCast types body k then { i with op := .bitcast true a } else i
+    | _ => i
+
+/-- `body` (nested bodies included) with each `optional_payload` and `unwrap_errunion_payload`
+whose result is `noreturn` (`uninhabitedTy`) an `unreach`. Its operand, a `?noreturn` or an
+`E!noreturn`, never holds a payload, so reaching it is illegal behaviour (`.illegal`), as the
+unchecked projection of null or of an error is (`Zig.optPayload`, `Zig.unwrapPayload`). Sema puts it
+where it is never reached: Zig 0.14.1 keeps the `|_|` branch of `if (r) |_| … else |e| …` on an
+`E!noreturn` behind a `cond_br` on `false`, the projection its last instruction. -/
+partial def unreachNoreturnPayloads (types : Array Ty) (body : Array Inst) : Array Inst :=
+  body.map fun i =>
+    let i := i.mapBodies (unreachNoreturnPayloads types)
+    match i.op with
+    | .optPayload _ | .errPayload _ => if uninhabitedTy types i.ty then { i with op := .unreach } else i
     | _ => i
 
 /-- A global that a pointer constant points into: a container-level `var` or `const` (`name`),

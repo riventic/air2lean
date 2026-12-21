@@ -186,6 +186,18 @@ fn argBumpPair(b: []common.Buf, it: []std.json.Value) struct { *layout.Pair, u6 
 fn argWriteTable(_: []common.Buf, it: []std.json.Value) struct { usize, u32 } {
     return .{ @intCast(it[0].integer), @intCast(it[1].integer) };
 }
+fn argWaiterInit(b: []common.Buf, it: []std.json.Value) struct { *layout.Waiter, u32, u8 } {
+    return .{ ptr(*layout.Waiter, b, it[0]), @intCast(it[1].integer), @intCast(it[2].integer) };
+}
+fn argWaiterCopy(b: []common.Buf, it: []std.json.Value) struct { *layout.Waiter, *const layout.Waiter } {
+    return .{ ptr(*layout.Waiter, b, it[0]), ptr(*const layout.Waiter, b, it[1]) };
+}
+fn argNestSet(b: []common.Buf, it: []std.json.Value) struct { *layout.Nest, bool } {
+    return .{ ptr(*layout.Nest, b, it[0]), it[1].bool };
+}
+fn argFailedSet(b: []common.Buf, it: []std.json.Value) struct { *layout.Failed, bool } {
+    return .{ ptr(*layout.Failed, b, it[0]), it[1].bool };
+}
 
 pub fn main() !void {
     var gpa_state = std.heap.DebugAllocator(.{}){};
@@ -240,4 +252,8 @@ pub fn main() !void {
     try run(gpa, "setNib", layout.setNib, argSetNib);
     try run(gpa, "bumpPair", layout.bumpPair, argBumpPair);
     try run(gpa, "writeTable", layout.writeTable, argWriteTable);
+    try run(gpa, "waiterInit", layout.waiterInit, argWaiterInit);
+    try run(gpa, "waiterCopy", layout.waiterCopy, argWaiterCopy);
+    try run(gpa, "nestSet", layout.nestSet, argNestSet);
+    try run(gpa, "failedSet", layout.failedSet, argFailedSet);
 }

@@ -1005,6 +1005,18 @@ def runLayout : IO Unit := do
   processMem ex m0 "writeTable"
     (fun _ a => return Layout.writeTable (bv 64 (← getInt a[0]!)) (bv 32 (← getInt a[1]!)))
     fun _ v => natStr v false
+  processMem ex m0 "waiterInit" (fun g a => do
+    return Layout.waiterInit (← ptrOf g a[0]!) (bv 32 (← getInt a[1]!)) (bv 8 (← getInt a[2]!)))
+    fun _ v => natStr v false
+  processMem ex m0 "waiterCopy"
+    (fun g a => return Layout.waiterCopy (← ptrOf g a[0]!) (← ptrOf g a[1]!))
+    fun _ v => natStr v false
+  processMem ex m0 "nestSet" (fun g a => do
+    return Layout.nestSet (← ptrOf g a[0]!) (← orFail a[1]!.getBool? "nestSet"))
+    fun _ v => natStr v false
+  processMem ex m0 "failedSet" (fun g a => do
+    return Layout.failedSet (← ptrOf g a[0]!) (← orFail a[1]!.getBool? "failedSet"))
+    fun _ v => natStr v false
 
 def runSlices : IO Unit := do
   let ex := "slices"

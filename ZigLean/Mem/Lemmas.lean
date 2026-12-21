@@ -1463,6 +1463,18 @@ instance : LawfulEnc Bool where
   size_encode _ := rfl
   decode_encode v := by cases v <;> rfl
 
+/-- `noreturn` has no values: the laws hold vacuously. -/
+instance : LawfulEnc Empty where
+  size_encode v := v.elim
+  decode_encode v := v.elim
+
+/-- `?noreturn`: its one value `null` reads back from no bytes. -/
+instance : LawfulEnc (Option Empty) where
+  size_encode _ := rfl
+  decode_encode
+    | none => rfl
+    | some e => e.elim
+
 instance : LawfulEnc (BitVec 32) where
   size_encode v := by simp [Enc.encode, Enc.size, padTo, intBytes, intSize, intAlign, alignUp]
   decode_encode v := by
