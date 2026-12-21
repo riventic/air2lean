@@ -34,8 +34,10 @@ and the generic theorems `move_grant` and `fit_grant`, from the shapes `movedAt`
 Instances: `tests/roadmap/interfaces/Interfaces/SentinelSpec.lean` (`u8`: `sz = 1`, `k = 0`),
 `WideSpec.lean` (`u16`, `u32`, `u64`), `KindsSpec.lean` (a non-zero sentinel, an optional
 pointer item, a float item, an over-aligned slice, and the copy), `KindsIntSpec.lean` (signed
-integers of 8 to 128 bits, `u128`, `bool`, an `enum(u8)`) and `GrowSpec.lean` (`realloc`,
-`remap` and `resize` of the sentinel slice itself, `u8` and `u32`).
+integers of 8 to 128 bits, `u128`, an `enum(u8)`), `ScalarsSpec.lean` (`f80`, a packed struct, a
+non-exhaustive enum), `KindsPadExtSpec.lean` and `KindsPadLooseSpec.lean` (integers with padding
+bits, `bool`) and `GrowSpec.lean` (`realloc`, `remap` and `resize` of the sentinel slice itself,
+`u8` and `u32`).
 -/
 
 namespace Zig.Full.SentinelBuf

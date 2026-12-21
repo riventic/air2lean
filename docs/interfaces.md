@@ -98,13 +98,17 @@ The proof side belongs to the full-state framework (on main since the arena land
   `Interfaces/KindsPadExtSpec.lean` and `Interfaces/KindsPadLooseSpec.lean` (integers with
   padding bits, `u7`, `u24`, `i48`, and `bool`: one statement per padding encoding, the sentinel being the
   version's bytes of it; Zig 0.17.1 stores the padding extended, older versions leave it
-  undefined, and both are checked against native runs) and
+  undefined, and both are checked against native runs),
+  `Interfaces/ScalarsSpec.lean` (`f80`, a packed struct and a non-exhaustive enum),
   `Interfaces/GrowSpec.lean`
   (`realloc`, `remap` and the in-place `resize` of the sentinel slice itself, Zig 0.17.1; all
-  four entries are the environment's there) and `Interfaces/RawSpec.lean` (a client of
+  four entries are the environment's there; `Interfaces/GrowNeg.lean` refutes the same statements
+  over Zig 0.15.2 and 0.14.1, whose std passes a shorter memory than the grant) and `Interfaces/RawSpec.lean` (a client of
   `rawAlloc`, `rawResize`, `rawRemap`, `rawFree` and the in-place `resize`, whose premises are
-  the contract's preconditions; `Interfaces/RawNeg.lean` checks that a call outside them has no
-  proof). The sentinel statements and
+  the contract's preconditions; `Interfaces/RawNeg.lean` refutes each statement
+  without one of them). A refutation takes one allocator that meets the contract and answers every
+  other call with `.illegal` (`CAllocSpec.strict`, `CAllocSpec.sink`,
+  `ZigLean/Sep/Full/AllocStrict.lean`), and runs the client on it from the program's start. The sentinel statements and
   the theorems of `append`, `resize` and the copy are
   generic (`ZigLean/Sep/Full/SentinelBuf.lean`: every item size, alignment and sentinel bytes);
   the copies of the generated code are instances that supply the

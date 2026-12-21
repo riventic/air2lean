@@ -4,13 +4,14 @@
 # ZigLean.Sep.Full.Dispatch ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Block ZigLean.Sep.Full.AutoPrim
 # ZigLean.Sep.Full.Typed ZigLean.Sep.Full.Try ZigLean.Sep.Full.Region ZigLean.Sep.Full.SentinelBuf`;
 # runs no compiler. Every Zig version's exports translate under the registries and elaborate; the
-# 0.17.1 translations are the retained ones byte for byte, and the proofs over them
-# (Interfaces/*Spec.lean) check; the list proofs (Proofs/Lists, with M03's Policy and P04's
-# Container and its clients) build over the 0.17.1 lists translation and as case theorems over
+# 0.17.1 translations are the retained ones byte for byte, and the proofs over each version's
+# translations (Interfaces/*Spec.lean) check, with the standard axioms only, as do the refutations
+# of the calls outside the allocator contract (RawNeg.lean, GrowNeg.lean); the list proofs
+# (Proofs/Lists, with M03's Policy and P04's Container and its clients) build over the 0.17.1 lists translation and as case theorems over
 # the 0.17.1, 0.16.0 and 0.15.2 ones, and those that take no allocator also over the 0.14.1 one
 # (Proofs/Lists/*Cases.lean); test_cli.py covers the rejections and the closed
-# default. `grow` (growth of a sentinel slice itself) has no 0.16.0 export and is proved over
-# 0.17.1 only.
+# default. `grow` (growth of a sentinel slice itself) has no 0.16.0 export, is proved over 0.17.1
+# and refuted over 0.15.2 and 0.14.1.
 #
 #   check.sh --native VERSION   build native/padded.zig (the sentinel buffers of integers with
 #                               padding bits) with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE) for
@@ -82,6 +83,7 @@ programs=(
   "sentinel|Sentinel|Interfaces.Sentinel|$here/Interfaces/Sentinel.lean|source.|$here/air/{v}/sentinel|$here/registry-alloc.json|--allocator-model translated"
   "wide|Wide|Interfaces.Wide|$here/Interfaces/Wide.lean|wide.|$here/air/{v}/wide|$here/registry-alloc.json|--allocator-model translated"
   "kinds|Kinds|Interfaces.Kinds|$here/Interfaces/Kinds.lean|kinds.|$here/air/{v}/kinds|$here/registry-alloc.json|--allocator-model translated"
+  "scalars|Scalars|Interfaces.Scalars|$here/Interfaces/Scalars.lean|scalars.|$here/air/{v}/scalars|$here/registry-alloc.json|--allocator-model translated"
   "grow|Grow|Interfaces.Grow|$here/Interfaces/Grow.lean|grow.|$here/air/{v}/grow|$here/registry-alloc.json|--allocator-model translated"
   "raw|Raw|Interfaces.Raw|$here/Interfaces/Raw.lean|raw.|$here/air/{v}/raw|$here/registry-alloc.json|--allocator-model translated"
 )
@@ -106,6 +108,36 @@ logged_lean() {
     "$@" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
   ' bash "$log" "${lean_cmd[@]}" -R "$work" "$@"
 }
+# The proofs, each followed by the axioms of its theorems. The sentinel proofs (`u8`, the wider item
+# types and the other item kinds) and those of the raw entry points hold for every version's
+# translation; those of 0.17.1 only are over the retained translations. After them the files that
+# import one: ClosureCX (MixSpec) is the counterexample to using the environment's contract for a
+# vtable of the program, and RawNeg (RawSpec) refutes, on every version, RawSpec's statements
+# without one precondition of the contract (M04). GrowNeg refutes GrowSpec's statements over Zig
+# 0.15.2 and 0.14.1, whose std hands the vtable `len * sz` bytes of the `(len + 1) * sz`-byte
+# grant (`mem.sliceAsBytes`).
+common_specs=(SentinelSpec WideSpec KindsSpec KindsIntSpec ScalarsSpec RawSpec)
+specs_0171=(MixSpec RndSpec CallbacksSpec KindsPadExtSpec GrowSpec)
+for spec in "${common_specs[@]}" "${specs_0171[@]}" KindsPadLooseSpec ClosureCX RawNeg GrowNeg; do
+  { cat "$here/Interfaces/$spec.lean"; echo
+    grep -o '^theorem [^ :({\[]*' "$here/Interfaces/$spec.lean" | while read -r _ t; do
+      echo "#print axioms Interfaces.$spec.$t"; done; } > "$work/Interfaces/$spec.lean"
+done
+compile_specs() {  # compile_specs VERSION SPEC...
+  local version=$1 spec
+  shift
+  logged_lean "$work/{}-$version.txt" -o "$work/Interfaces/{}.olean" "$work/Interfaces/{}.lean" ::: "$@"
+  for spec in "$@"; do
+    python3 - "$work/$spec-$version.txt" "$(grep -c '^theorem ' "$here/Interfaces/$spec.lean")" <<'PY'
+import re, sys
+text, n = open(sys.argv[1]).read(), int(sys.argv[2])
+groups = re.findall(r"depends on axioms: \[([^\]]*)\]|(does not depend on any axioms)", text)
+used = {a.strip() for g, _ in groups for a in g.split(",") if a.strip()}
+assert ": error" not in text and len(groups) == n, text
+assert used <= {"propext", "Classical.choice", "Quot.sound"}, text
+PY
+  done
+}
 for version in 0.16.0 0.15.2 0.14.1 0.17.1; do
   modules=()
   for entry in "${programs[@]}"; do
@@ -118,13 +150,14 @@ for version in 0.16.0 0.15.2 0.14.1 0.17.1; do
   done
   "${parallel_lean[@]}" "${lean_cmd[@]}" -R "$work" -o "$work/Interfaces/{}.olean" \
     "$work/Interfaces/{}.lean" ::: "${modules[@]}"
-  # The sentinel proofs (`u8`, the wider item types, the other item kinds and the integer-like
-  # items) and the proofs of the raw entry points hold for this version's translation too
-  # (0.17.1: the axioms loop below).
-  if [ "$version" != 0.17.1 ]; then
-    logged_lean "$work/{}-$version.txt" "$here/Interfaces/{}.lean" ::: \
-      SentinelSpec WideSpec KindsSpec KindsIntSpec KindsPadLooseSpec RawSpec
-  fi
+  case $version in
+    0.17.1) compile_specs "$version" "${common_specs[@]}" "${specs_0171[@]}"
+            compile_specs "$version" ClosureCX RawNeg ;;
+    0.16.0) compile_specs "$version" "${common_specs[@]}" KindsPadLooseSpec
+            compile_specs "$version" RawNeg ;;
+    *)      compile_specs "$version" "${common_specs[@]}" KindsPadLooseSpec GrowNeg
+            compile_specs "$version" RawNeg ;;
+  esac
   # Integers with padding bits and `bool`: one statement per encoding (Dialect.intPadding). Zig
   # 0.17.1 stores the padding extended (KindsPadExtSpec), the older versions leave it unspecified
   # (KindsPadLooseSpec). The other encoding's statement must fail on this version's translation,
@@ -145,22 +178,6 @@ assert status != "0" and failed == want, \
     f"{name} over the {version} translation: failing {sorted(failed)}, want {sorted(want)}\n{text[-3000:]}"
 print(f"{name}: fails over the {version} translation at the {len(want)} sentinel theorems (other padding encoding)")
 PY
-  # Growth of the sentinel slice itself is proved over 0.17.1 (the axioms loop below). The std of
-  # Zig 0.15.2 and 0.14.1 hands the vtable `len * sz` bytes of the `(len + 1) * sz`-byte grant
-  # (`mem.sliceAsBytes`), which is outside `CAllocSpec`: the proofs must stop there, at the
-  # contract's length precondition (GrowSpec.lean, "Versions"). A regression pin, so a change of
-  # either translation is noticed.
-  if [ "$version" = 0.15.2 ] || [ "$version" = 0.14.1 ]; then
-    if "${lean_cmd[@]}" -R "$work" "$here/Interfaces/GrowSpec.lean" > "$work/GrowSpec-$version.txt" 2>&1; then
-      echo "interfaces: GrowSpec holds over the $version translation: review GrowSpec.lean's versions" >&2
-      exit 1
-    fi
-    # The six theorems that reach `remap` or `resize` (`realloc*_spec`, `move*_grant`,
-    # `fit*_grant`) fail, each with that goal; nothing else does.
-    [ "$(grep -c 'GrowSpec\.lean:[0-9]*:[0-9]*: error' "$work/GrowSpec-$version.txt")" = 6 ] &&
-      [ "$(grep -c '\.len\.toNat = bs\.size$' "$work/GrowSpec-$version.txt")" = 6 ] || {
-      cat "$work/GrowSpec-$version.txt" >&2; exit 1; }
-  fi
 done
 # Integers with padding bits, model against native: the bytes that KindsPadExtSpec (0.17.1) and
 # KindsPadLooseSpec (older) state for each sentinel and appended item, by the translator's own
@@ -216,69 +233,6 @@ fi
 # P06: the capacity `append` retains (append_cap_spec, append_bounded) is not provable for the
 # designated mutants of its statement and bound.
 bash "$here/append-mutants.sh"
-# The proofs over the 0.17.1 translations (docs/interfaces.md, proof side), kernel-checked with
-# only the standard axioms; ClosureCX (after MixSpec, which it imports) is the counterexample to
-# using the environment's contract for a vtable of the program.
-specs=(MixSpec RndSpec CallbacksSpec SentinelSpec WideSpec KindsSpec KindsIntSpec
-       KindsPadExtSpec GrowSpec RawSpec)
-for spec in "${specs[@]}" ClosureCX; do
-  { cat "$here/Interfaces/$spec.lean"; echo
-    grep -o '^theorem [^ :({\[]*' "$here/Interfaces/$spec.lean" | while read -r _ t; do
-      echo "#print axioms Interfaces.$spec.$t"; done; } > "$work/Interfaces/$spec.lean"
-done
-compile_specs() {
-  logged_lean "$work/{}.txt" -o "$work/Interfaces/{}.olean" "$work/Interfaces/{}.lean" ::: "$@"
-}
-compile_specs "${specs[@]}"
-compile_specs ClosureCX
-for spec in "${specs[@]}" ClosureCX; do
-  python3 - "$work/$spec.txt" "$(grep -c '^theorem ' "$here/Interfaces/$spec.lean")" <<'PY'
-import re, sys
-text, n = open(sys.argv[1]).read(), int(sys.argv[2])
-groups = re.findall(r"depends on axioms: \[([^\]]*)\]|(does not depend on any axioms)", text)
-used = {a.strip() for g, _ in groups for a in g.split(",") if a.strip()}
-assert ": error" not in text and len(groups) == n, text
-assert used <= {"propext", "Classical.choice", "Quot.sound"}, text
-PY
-done
-# M04: a raw call outside the contract's preconditions has no proof. Interfaces/RawNeg.lean
-# states RawSpec's theorems without one precondition each, with RawSpec's proofs: every theorem
-# must fail, and where the missing precondition is asked for: the goal the walk leaves (a length
-# that may be 0, a length that is not the grant's) or the vtable call it has no rule for (a grant
-# at another alignment). Each theorem's `#guard_msgs` pins the command's whole output (one
-# unsolved-goals error, after `fsym`'s stop message for a call), so the file runs clean exactly
-# when every statement fails at its obstruction; here: a clean run, every theorem guarded, and
-# each guard's text naming its obstruction as the only open goal.
-status=0
-"${lean_cmd[@]}" -R "$work" "$here/Interfaces/RawNeg.lean" > "$work/RawNeg.txt" 2>&1 || status=$?
-python3 - "$here/Interfaces/RawNeg.lean" "$work/RawNeg.txt" "$status" <<'PY'
-import re, sys
-source, text, status = open(sys.argv[1]).read(), open(sys.argv[2]).read(), sys.argv[3]
-stop = "info: fsym: no rule for the command\n  extCall "
-want = {  # the open goal, or fsym's stop at the vtable call
-    "take_zero": "⊢ 0 < n.toNat\n", "fit_zero": "⊢ 0 < n.toNat\n", "move_zero": "⊢ 0 < n.toNat\n",
-    "give_other_length": "⊢ m.len.toNat = bs.size\n",
-    "give_other_alignment": stop + "(Ext.call3 fns.free ctx m mem_Alignment.«4» i2)\n",
-    "fit_other_alignment": stop + "(Ext.call1 fns.resize ctx m mem_Alignment.«4» n i3)\n",
-}
-assert status == "0" and not text.strip(), f"RawNeg.lean: Lean exit {status}, want a clean run\n{text}"
-assert set(want) == set(re.findall(r"^theorem (\S+)", source, re.M)), "RawNeg.lean: theorems"
-# a guard's text never crosses the end of a doc comment, so it is the one right above its theorem
-guards = {n: g for g, n in re.findall(r"^/--\n((?:(?!\n-/\n).)*?)\n-/\n#guard_msgs in\ntheorem (\S+)", source, re.M | re.S)}
-for name, expected in want.items():
-    guard = guards.get(name)
-    assert guard is not None, f"RawNeg.{name}: no `#guard_msgs` pins its output"
-    # the length cases: one message, the error whose only goal is the precondition; the alignment
-    # cases: fsym's stop at the call, then the error whose only goal is that call
-    call = stop in expected
-    messages = guard.split("\n---\n")
-    error = messages[-1] + "\n"
-    site = "extCall " + expected[len(stop):].rstrip("\n")
-    at = messages[0].startswith(expected.rstrip("\n")) and site in error if call else error.endswith(expected)
-    assert len(messages) == 1 + call and error.startswith("error: unsolved goals\n") and error.count("⊢") == 1 and at, \
-        f"RawNeg.{name}: the pinned output is not its precondition's obstruction:\n{guard}"
-print(f"RawNeg: {len(want)} statements without a precondition fail at their obstruction")
-PY
 # M04: semantic mutants of the translated std allocator sentinel path (the retained 0.17.1
 # Interfaces/Sentinel.lean, for item types wider than a byte Interfaces/Wide.lean, for growth of
 # the sentinel slice itself Interfaces/Grow.lean, for the raw entry points Interfaces/Raw.lean and
