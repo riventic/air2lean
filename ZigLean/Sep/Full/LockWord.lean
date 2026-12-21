@@ -3177,21 +3177,15 @@ theorem WInv.load_noErr {P : ThreadId → LPh} {m : Mem} {c : Nat} {ord : Atomic
   simp only [Bool.false_eq_true, ↓reduceIte] at ha hl
   obtain ⟨rfl, rfl, l, hl', hi₁, -, -, -, -, hl0, -⟩ := hi.prepR rfl ht ha hl
   obtain ⟨-, h0, -, hval, -⟩ := hi₁.loc.ok li l hl'
-  have hne := scReads_readOpts_ne (sc := ord.isSc) (rmw := false) (m := m₁) (li := li)
-    (by rw [hl0]; exact h0)
-  have hcnt : loadCount 32 ord 4 L.ptr m =
-      (scReads ord.isSc (m₁.atomics[li]!) (readOpts m₁ li false)).size := by
+  have hne := readOpts_ne (m := m₁) (li := li) (by rw [hl0]; exact h0)
+  have hcnt : loadCount 32 ord 4 L.ptr m = (readOpts m₁ li false).size := by
     unfold loadCount; rw [optCount_eq hp]
-  have hc : c < (scReads ord.isSc (m₁.atomics[li]!) (readOpts m₁ li false)).size := by
-    rw [hcnt] at hcr; omega
-  obtain ⟨pos, hpos⟩ : ∃ pos,
-      (scReads ord.isSc (m₁.atomics[li]!) (readOpts m₁ li false))[c]? = some pos :=
-    ⟨_, Array.getElem?_eq_getElem hc⟩
-  have hlt := readOpts_lt (scReads_getElem? hpos)
-  refine ⟨pos, hpos, ?_⟩
+  have hc : c < (readOpts m₁ li false).size := by rw [hcnt] at hcr; omega
+  have hlt := readOpts_lt (Array.getElem?_eq_getElem hc)
   rw [hl0] at hlt ⊢
   obtain ⟨w, -, hw⟩ := hval _ hlt
-  exact ⟨_, by rw [getElem!_pos l.msgs _ hlt]; exact (L.bytes_int hc1).mp hw⟩
+  exact ⟨_, Array.getElem?_eq_getElem hc, _,
+    by rw [getElem!_pos l.msgs _ hlt]; exact (L.bytes_int hc1).mp hw⟩
 
 /-- The same memory, but the OS state (an interrupt's delivery, `Os.takeInterrupt`). -/
 theorem WInv.osState {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (o : OsState) :
@@ -3264,10 +3258,10 @@ theorem WInv.rmw_noErr {P : ThreadId → LPh} {m : Mem} {c : Nat} {op : RmwOp} {
   have hro : readOpts m₁ li true = #[l.msgs.size - 1] := by
     rw [readOpts_chain (by rw [hl0]; exact hsz) (by rw [hl0]; exact hch), hl0]
   have hcnt : rmwCount 32 ord 4 L.ptr m = 1 := by
-    unfold rmwCount; rw [optCount_eq hp, hro, hl0, scReads_newest hsz]; rfl
+    unfold rmwCount; rw [optCount_eq hp, hro]; rfl
   have hc0 : c = 0 := by rw [hcnt] at hcr; omega
   subst hc0
-  refine ⟨l.msgs.size - 1, by rw [hro, hl0, scReads_newest hsz]; rfl, ?_⟩
+  refine ⟨l.msgs.size - 1, by rw [hro]; rfl, ?_⟩
   obtain ⟨w, -, hw⟩ := hval (l.msgs.size - 1) (by omega)
   exact ⟨_, by rw [hl0, getElem!_pos l.msgs _ (by omega)]; exact (L.bytes_int hc1).mp hw⟩
 
@@ -3430,10 +3424,10 @@ theorem WInv.unfairRelease_noErr {P : ThreadId → LPh} {m : Mem} {c : Nat} (hc1
   have hro : readOpts m₁ li true = #[l.msgs.size - 1] := by
     rw [readOpts_chain (by rw [hl0]; exact hsz) (by rw [hl0]; exact hch), hl0]
   have hcnt : rmwCount 32 .release 4 L.ptr m = 1 := by
-    unfold rmwCount; rw [optCount_eq hp, hro, hl0, scReads_newest hsz]; rfl
+    unfold rmwCount; rw [optCount_eq hp, hro]; rfl
   have hc0 : c = 0 := by rw [hcnt] at hcr; omega
   subst hc0
-  refine ⟨l.msgs.size - 1, by rw [hro, hl0, scReads_newest hsz]; rfl, ?_⟩
+  refine ⟨l.msgs.size - 1, by rw [hro]; rfl, ?_⟩
   obtain ⟨w, -, hU, hz⟩ := hi₁.word
   have hw0 : w ≠ 0 := fun e => hz.mp e _ hh
   rw [hl0, ← hi₁.cur_last hl']
