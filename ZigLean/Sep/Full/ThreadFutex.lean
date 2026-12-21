@@ -192,6 +192,349 @@ theorem wake_wp (hcost : P.cost = none) {t : ThreadId} {G : ThreadId → γ} {m 
 
 end LinuxWakeCode
 
+namespace LinuxWaitCode
+
+variable {Tgt Er : Type}
+
+/-- `LinuxImpl.wait(p, e, null)` as the contract states it: the `timespec` std declares on the
+stack (`var ts: linux.timespec = undefined`, pushed also for a null timeout), the OS call
+`futex_4arg(p, WAIT | PRIVATE, e, null)`, `errnoFromSyscall` of its result and std's `switch`:
+`SUCCESS`, `INTR` and `AGAIN` free the block and return; the other errnos go to `rest` (the
+timeout's `TIMEDOUT`, `INVAL`, `FAULT`, `unreachable`), which an untimed wait at a live word never
+reaches. No locals and no exits of a translation. `rest` takes every value bound before it (the
+block, the store's unit, the OS result, the errno): a translation's arms may mention them through
+its locals, and with all of them `rest` is a pattern the instance's equation finds by
+unification. -/
+def implOf [BEq Er] (errno : BitVec 64 → Result Er) (success intr again : Er)
+    (rest : Ptr → Unit → BitVec 64 → Er → ConcM Tgt (Except ErrName Unit)) (p : Ptr)
+    (e : BitVec 32) : ConcM Tgt (Except ErrName Unit) := do
+  let s ← ConcM.liftMem (allocStack 16 8)
+  let u ← ConcM.liftMem (storeBytes s 8 (Array.replicate 16 Byte.undef))
+  let r ← Os.Linux.futex_4arg p (Os.Linux.FUTEX_WAIT ||| Os.Linux.FUTEX_PRIVATE) e none
+  let x ← ConcM.liftMem (StateT.lift (errno r))
+  if x == success then do ConcM.liftMem (free s); pure (.ok ())
+  else if x == intr then do ConcM.liftMem (free s); pure (.ok ())
+  else if x == again then do ConcM.liftMem (free s); pure (.ok ())
+  else rest s u r x
+
+/-- `Thread.Futex.wait(p, e)` as the contract states it: the OS's wait with no timeout (`impl`:
+`LinuxImpl.wait` here, `DarwinImpl.wait` in `DarwinWaitCode`); its result's payload is `kok`'s
+(0.15.2 returns, 0.14.1 unwraps it) and its error (`Timeout`, which no untimed wait returns)
+`kerr`'s. -/
+def waitOf (impl : Ptr → BitVec 32 → Option (BitVec 64) → ConcM Tgt (Except ErrName Unit))
+    (kok kerr : Except ErrName Unit → ConcM Tgt Unit) (p : Ptr) (e : BitVec 32) :
+    ConcM Tgt Unit := do
+  let x ← impl p e none
+  if Zig.isNonErr x then kok x else kerr x
+
+end LinuxWaitCode
+
+/-- `Thread.Futex.wait`'s Linux code in a program's generated code: what every version's
+translation of it must be, up to the program's `os.linux.E` and `errnoFromSyscall` (as
+`LinuxWakeCode`). The errnos past `AGAIN` (`rest`) and the error branch of `Thread.Futex.wait`
+(`kerr`) are the translation's own: no untimed wait reaches them. -/
+structure LinuxWaitCode (Tgt : Type) where
+  /-- `os.linux.E` with the values std's `switch` names first, and `errnoFromSyscall` at the
+  three return codes of an untimed wait (`Os.Linux.waitCode`). -/
+  Er : Type
+  [beq : BEq Er]
+  success : Er
+  intr : Er
+  again : Er
+  success_beq : (success == success) = true := by decide
+  intr_beq : (intr == intr) = true := by decide
+  again_beq : (again == again) = true := by decide
+  intr_success : (intr == success) = false := by decide
+  again_success : (again == success) = false := by decide
+  again_intr : (again == intr) = false := by decide
+  errno : BitVec 64 → Result Er
+  errno_woken : errno (Os.Linux.waitCode .woken) = pure success
+  errno_mismatch : errno (Os.Linux.waitCode .mismatch) = pure again
+  errno_interrupted : errno (Os.Linux.waitCode .interrupted) = pure intr
+  /-- `LinuxImpl.wait`. -/
+  impl : Ptr → BitVec 32 → Option (BitVec 64) → ConcM Tgt (Except ErrName Unit)
+  impl_eq : ∃ rest, ∀ p e, impl p e none = LinuxWaitCode.implOf errno success intr again rest p e
+  /-- `Thread.Futex.wait`. -/
+  wait : Ptr → BitVec 32 → ConcM Tgt Unit
+  wait_eq : ∃ kok kerr, (∀ p e, wait p e = LinuxWaitCode.waitOf impl kok kerr p e) ∧
+    kok (.ok ()) = pure ()
+
+namespace LinuxWaitCode
+
+/-- The tail of `Thread.Futex.wait` after the OS's wait returned: its payload. -/
+theorem wp_tail {Tgt γ : Type} {P : Proto Tgt γ} {t : ThreadId}
+    {kok kerr : Except ErrName Unit → ConcM Tgt Unit} (hkok : kok (.ok ()) = pure ())
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} {G : ThreadId → γ} {m : Mem} {n : Nat}
+    (h : Q () G m n) :
+    P.WP t ((pure (.ok ()) : ConcM Tgt (Except ErrName Unit)) >>= fun x =>
+      if Zig.isNonErr x = true then kok x else kerr x) Q G m n := by
+  rw [pure_bind]
+  show P.WP t (kok (.ok ())) Q G m n
+  rw [hkok]
+  exact WP.pure' h
+
+attribute [instance] LinuxWaitCode.beq
+
+variable {Tgt : Type} (K : LinuxWaitCode Tgt) {γ : Type} {P : Proto Tgt γ}
+
+/-- **`Thread.Futex.wait(p, e)`** (Linux), for every protocol, with the caller's steps as
+hooks: the push of the `timespec` block from `A` (`halloc`) to `B₁ s`, its undefined store
+(`hstore`), the untimed OS wait at the live word `p` (`hword`, `hwait`: premise OSF-01, a result
+other than `timedOut`) to `B₂ s`, and the block's `free` (`hfree`) to `A'`. The three return
+codes of the wait are `SUCCESS`, `AGAIN` and `INTR`, which std's `switch` returns at, so the wait
+returns at `A'`. The hooks are the caller's rules on its own part at its place (a stack block in
+the event's or the condition's code: `FEvent.wp_liftPartCur`, `FCond.wp_liftPartCur`) and of its
+primitive at the OS wait (`FEvent.wp_osWait`, `FCond.wp_osWaitEp`, `FLock.wp_osWait`). -/
+theorem wait_wp {t : ThreadId} {p : Ptr} {e : BitVec 32}
+    (A A' : (ThreadId → γ) → Mem → Nat → Prop) (B₁ B₂ : Ptr → (ThreadId → γ) → Mem → Nat → Prop)
+    (halloc : ∀ {G m n} {Q : Ptr → (ThreadId → γ) → Mem → Nat → Prop}, A G m n →
+      (∀ s G' m' n', B₁ s G' m' n' → Q s G' m' n') →
+      P.WP t (ConcM.liftMem (allocStack 16 8) : ConcM Tgt Ptr) Q G m n)
+    (hstore : ∀ {s G m n} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, B₁ s G m n →
+      (∀ G' m' n', B₁ s G' m' n' → Q () G' m' n') →
+      P.WP t (ConcM.liftMem (storeBytes s 8 (Array.replicate 16 Byte.undef)) : ConcM Tgt Unit)
+        Q G m n)
+    (hword : ∀ {s G m n}, B₁ s G m n → m.wordAt p = true)
+    (hwait : ∀ {s G m n} {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}, B₁ s G m n →
+      (∀ w G' m' n', w ≠ .timedOut → B₂ s G' m' n' → Q w G' m' n') →
+      P.WP t (Os.futexWait p e false false : ConcM Tgt Os.WaitResult) Q G m n)
+    (hfree : ∀ {s G m n} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, B₂ s G m n →
+      (∀ G' m' n', A' G' m' n' → Q () G' m' n') →
+      P.WP t (ConcM.liftMem (free s) : ConcM Tgt Unit) Q G m n)
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hA : A G m n) (h : ∀ G' m' n', A' G' m' n' → Q () G' m' n') :
+    P.WP t (K.wait p e) Q G m n := by
+  obtain ⟨kok, kerr, hw, hkok⟩ := K.wait_eq
+  obtain ⟨rest, hi⟩ := K.impl_eq
+  rw [hw, waitOf, hi, implOf]
+  simp only [bind_assoc]
+  refine WP.bind (halloc hA fun s G₁ m₁ n₁ hB₁ => ?_)
+  refine WP.bind (hstore hB₁ fun G₂ m₂ n₂ hB₂ => ?_)
+  have hop : decide (Os.Linux.FUTEX_WAIT ||| Os.Linux.FUTEX_PRIVATE = Os.Linux.FUTEX_WAIT) =
+      false := by decide
+  refine WP.bind (WP.futex_4arg_of_aligned (.inr rfl) (hword hB₂)
+    (fun h => absurd h (by decide)) ?_)
+  rw [hop]
+  refine hwait hB₂ fun w G₃ m₃ n₃ hto hB₃ => ?_
+  -- the result's errno: `SUCCESS`, `AGAIN` or `INTR`; each frees the block and returns
+  have hret : ∀ x : K.Er, (x == K.success) = true ∨ (x == K.intr) = true ∨
+      (x == K.again) = true → K.errno (Os.Linux.waitCode w) = pure x →
+      P.WP t (ConcM.liftMem (StateT.lift (K.errno (Os.Linux.waitCode w))) >>= fun x =>
+        (if (x == K.success) = true then ConcM.liftMem (free s) >>= fun _ =>
+            (pure (.ok ()) : ConcM Tgt (Except ErrName Unit))
+          else if (x == K.intr) = true then ConcM.liftMem (free s) >>= fun _ => pure (.ok ())
+          else if (x == K.again) = true then ConcM.liftMem (free s) >>= fun _ => pure (.ok ())
+          else rest s () (Os.Linux.waitCode w) x) >>= fun x =>
+            if Zig.isNonErr x = true then kok x else kerr x)
+        Q G₃ m₃ n₃ := by
+    intro x hx he
+    refine WP.bind (WP.liftMem_pure (by rw [he]; rfl) rfl ?_)
+    have hfr : P.WP t ((ConcM.liftMem (free s) >>= fun _ =>
+        (pure (.ok ()) : ConcM Tgt (Except ErrName Unit))) >>= fun x =>
+          if Zig.isNonErr x = true then kok x else kerr x) Q G₃ m₃ n₃ := by
+      rw [bind_assoc]
+      exact WP.bind (hfree hB₃ fun G₄ m₄ n₄ hA' => wp_tail hkok (h G₄ m₄ n₄ hA'))
+    rcases hx with hx | hx | hx
+    · simp only [hx, ↓reduceIte]; exact hfr
+    · by_cases h1 : (x == K.success) = true
+      · simp only [h1, ↓reduceIte]; exact hfr
+      · simp only [h1, hx, Bool.false_eq_true, ↓reduceIte]; exact hfr
+    · by_cases h1 : (x == K.success) = true
+      · simp only [h1, ↓reduceIte]; exact hfr
+      · by_cases h2 : (x == K.intr) = true
+        · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]; exact hfr
+        · simp only [h1, h2, hx, Bool.false_eq_true, ↓reduceIte]; exact hfr
+  cases w with
+  | woken => exact hret _ (.inl K.success_beq) K.errno_woken
+  | mismatch => exact hret _ (.inr (.inr K.again_beq)) K.errno_mismatch
+  | interrupted => exact hret _ (.inr (.inl K.intr_beq)) K.errno_interrupted
+  | timedOut => exact absurd rfl hto
+
+end LinuxWaitCode
+
+namespace DarwinWaitCode
+
+variable {Tgt Er : Type}
+
+/-- `DarwinImpl.wait(p, e, null)` as the contract states it: `__ulock_wait2(COMPARE_AND_WAIT |
+NO_ERRNO, p, e, 0, 0)` (no stack block) and std's `switch` on the negated code (`errOf`: the
+program's `c.darwin.E` of it): a code `≥ 0` returns, and so do `EINTR` and `EFAULT`; the other
+errnos go to `rest` (the timeout's `TIMEDOUT`, `unreachable`), which an untimed wait never
+reaches. `rest` takes every value bound before it, as in `LinuxWaitCode.implOf`. -/
+def implOf [BEq Er] (errOf : BitVec 32 → Result Er) (intr fault : Er)
+    (rest : BitVec 32 → BitVec 32 → Er → ConcM Tgt (Except ErrName Unit)) (p : Ptr)
+    (e : BitVec 32) : ConcM Tgt (Except ErrName Unit) := do
+  let r ← Os.Darwin.__ulock_wait2 Os.Darwin.UL_COMPARE_AND_WAIT_NO_ERRNO (some p)
+    (e.setWidth 64) 0 0
+  if Zig.ge true r (0 : BitVec 32) then pure (.ok ())
+  else do
+    let c ← ConcM.liftMem (StateT.lift (Zig.sub true (0 : BitVec 32) r))
+    let x ← ConcM.liftMem (StateT.lift (errOf c))
+    if x == intr then pure (.ok ())
+    else if x == fault then pure (.ok ())
+    else rest r c x
+
+end DarwinWaitCode
+
+/-- `Thread.Futex.wait`'s macOS code in a program's generated code (as `LinuxWaitCode`). -/
+structure DarwinWaitCode (Tgt : Type) where
+  /-- `c.darwin.E` of a negated code, and the values std's `switch` returns at. -/
+  Er : Type
+  [beq : BEq Er]
+  errOf : BitVec 32 → Result Er
+  intr : Er
+  fault : Er
+  err_intr : errOf 4#32 = pure intr
+  err_fault : errOf 14#32 = pure fault
+  intr_beq : (intr == intr) = true := by decide
+  fault_beq : (fault == fault) = true := by decide
+  fault_intr : (fault == intr) = false := by decide
+  /-- `DarwinImpl.wait`. -/
+  impl : Ptr → BitVec 32 → Option (BitVec 64) → ConcM Tgt (Except ErrName Unit)
+  impl_eq : ∃ rest, ∀ p e, impl p e none = DarwinWaitCode.implOf errOf intr fault rest p e
+  /-- `Thread.Futex.wait`. -/
+  wait : Ptr → BitVec 32 → ConcM Tgt Unit
+  wait_eq : ∃ kok kerr, (∀ p e, wait p e = LinuxWaitCode.waitOf impl kok kerr p e) ∧
+    kok (.ok ()) = pure ()
+
+namespace DarwinWaitCode
+
+attribute [instance] DarwinWaitCode.beq
+
+/-- A non-negative return code is `≥ 0` as a `c_int`. -/
+theorem ge_of_nonneg {s : BitVec 32} (h : 0 ≤ s.toInt) : Zig.ge true s (0 : BitVec 32) = true := by
+  simp only [Zig.ge, Zig.le, ↓reduceIte, BitVec.sle, decide_eq_true_eq]
+  simpa using h
+
+variable {Tgt : Type} (K : DarwinWaitCode Tgt) {γ : Type} {P : Proto Tgt γ}
+
+/-- **`Thread.Futex.wait(p, e)`** (macOS), for every protocol, with the caller's steps as hooks:
+the untimed OS wait at the live word `p` from `A` (`hword`, `hwait`: premise OSF-01, a result
+other than `timedOut`) to `B w`, and the oracle's stop for its return code (`hres`:
+`Darwin.ulockResult`, one of the codes `Darwin.WaitCode w`) to `A'`. Each such code is `≥ 0`,
+`-EINTR` or `-EFAULT`, which std's `switch` returns at, so the wait returns at `A'`. The hooks are
+the caller's primitive's rules (`FEvent.wp_osWait`, `FCond.wp_osWaitEp`, `FLock.wp_osWait`;
+`FLock.wp_ulockResult`). -/
+theorem wait_wp {t : ThreadId} {p : Ptr} {e : BitVec 32}
+    (A A' : (ThreadId → γ) → Mem → Nat → Prop) (B : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop)
+    (hword : ∀ {G m n}, A G m n → m.wordAt p = true)
+    (hwait : ∀ {G m n} {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}, A G m n →
+      (∀ w G' m' n', w ≠ .timedOut → B w G' m' n' → Q w G' m' n') →
+      P.WP t (Os.futexWait p e false : ConcM Tgt Os.WaitResult) Q G m n)
+    (hres : ∀ {w G m n} {Q : BitVec 32 → (ThreadId → γ) → Mem → Nat → Prop}, B w G m n →
+      (∀ s G' m' n', Os.Darwin.WaitCode w s → A' G' m' n' → Q s G' m' n') →
+      P.WP t (Os.Darwin.ulockResult w : ConcM Tgt (BitVec 32)) Q G m n)
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hA : A G m n) (h : ∀ G' m' n', A' G' m' n' → Q () G' m' n') :
+    P.WP t (K.wait p e) Q G m n := by
+  obtain ⟨kok, kerr, hw, hkok⟩ := K.wait_eq
+  obtain ⟨rest, hi⟩ := K.impl_eq
+  rw [hw, LinuxWaitCode.waitOf, hi, implOf]
+  simp only [bind_assoc]
+  have hv : (e.setWidth 64).toNat < 2 ^ 32 := by
+    rw [BitVec.toNat_setWidth]; exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) e.isLt
+  have he : (e.setWidth 64).setWidth 32 = e := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_setWidth, BitVec.toNat_setWidth, Nat.mod_mod_of_dvd _ (by decide)]
+    exact Nat.mod_eq_of_lt e.isLt
+  refine WP.bind (WP.ulock_wait2 rfl hv (hword hA) ?_)
+  rw [he]
+  refine hwait hA fun w G₁ m₁ n₁ hto hB => hres hB fun s G₂ m₂ n₂ hs hA' => ?_
+  have hok : P.WP t ((pure (.ok ()) : ConcM Tgt (Except ErrName Unit)) >>= fun x =>
+      if Zig.isNonErr x = true then kok x else kerr x) Q G₂ m₂ n₂ :=
+    LinuxWaitCode.wp_tail hkok (h G₂ m₂ n₂ hA')
+  -- a negated errno `-c` with `errOf c = pure x`, where std's `switch` returns at `x`
+  have herr : ∀ (c : Nat) (x : K.Er), Zig.ge true (Os.negErrno32 c) (0 : BitVec 32) = false →
+      Zig.sub true (0 : BitVec 32) (Os.negErrno32 c) = pure (BitVec.ofNat 32 c) →
+      K.errOf (BitVec.ofNat 32 c) = pure x → ((x == K.intr) = true ∨ (x == K.fault) = true) →
+      P.WP t ((if Zig.ge true (Os.negErrno32 c) (0 : BitVec 32) = true then
+          (pure (.ok ()) : ConcM Tgt (Except ErrName Unit))
+        else do
+          let c' ← ConcM.liftMem (StateT.lift (Zig.sub true (0 : BitVec 32) (Os.negErrno32 c)))
+          let x ← ConcM.liftMem (StateT.lift (K.errOf c'))
+          if (x == K.intr) = true then pure (.ok ())
+          else if (x == K.fault) = true then pure (.ok ())
+          else rest (Os.negErrno32 c) c' x) >>= fun x =>
+            if Zig.isNonErr x = true then kok x else kerr x) Q G₂ m₂ n₂ := by
+    intro c x hge hsub hx hsw
+    simp only [hge, Bool.false_eq_true, ↓reduceIte, bind_assoc]
+    refine WP.bind (WP.liftMem_pure (by rw [hsub]; rfl) rfl ?_)
+    refine WP.bind (WP.liftMem_pure (by rw [hx]; rfl) rfl ?_)
+    rcases hsw with h1 | h2
+    · simp only [h1, ↓reduceIte]; exact hok
+    · by_cases h1 : (x == K.intr) = true
+      · simp only [h1, ↓reduceIte]; exact hok
+      · simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]; exact hok
+  have hfault := herr Os.Darwin.E.FAULT K.fault (by decide) rfl K.err_fault
+    (.inr K.fault_beq)
+  cases w with
+  | woken | mismatch =>
+    rcases hs with rfl | hs
+    · exact hfault
+    · simp only [ge_of_nonneg hs, ↓reduceIte]; exact hok
+  | interrupted =>
+    subst hs
+    exact herr Os.Darwin.E.INTR K.intr (by decide) rfl K.err_intr (.inl K.intr_beq)
+  | timedOut => exact absurd rfl hto
+
+end DarwinWaitCode
+
+/-- `Thread.Futex.wait`'s code in a program: its target's (`LinuxWaitCode` on Linux,
+`DarwinWaitCode` on macOS). A primitive's code that runs on both (`ThreadFutexCode`: the
+condition's and the event's `Deadline.wait`) takes it as this value and walks it with
+`FutexWaitCode.wait_wp`, once for both targets. -/
+inductive FutexWaitCode (Tgt : Type) where
+  | linux (K : LinuxWaitCode Tgt)
+  | darwin (K : DarwinWaitCode Tgt)
+
+namespace FutexWaitCode
+
+variable {Tgt : Type}
+
+/-- `Thread.Futex.wait`. -/
+def wait : FutexWaitCode Tgt → Ptr → BitVec 32 → ConcM Tgt Unit
+  | .linux K => K.wait
+  | .darwin K => K.wait
+
+variable {γ : Type} {P : Proto Tgt γ}
+
+/-- **`Thread.Futex.wait(p, e)`** on either target, with the caller's steps as hooks: Linux's
+(`LinuxWaitCode.wait_wp`: the `timespec` block's push `halloc`, store `hstore` and `free` `hfree`
+around the OS wait `hwait`) and macOS's (`DarwinWaitCode.wait_wp`: the OS wait `hwaitD` and the
+oracle's return code `hres`). Each returns at `A'`. -/
+theorem wait_wp (W : FutexWaitCode Tgt) {t : ThreadId} {p : Ptr} {e : BitVec 32}
+    (A A' : (ThreadId → γ) → Mem → Nat → Prop) (B₁ B₂ : Ptr → (ThreadId → γ) → Mem → Nat → Prop)
+    (D : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop)
+    (halloc : ∀ {G m n} {Q : Ptr → (ThreadId → γ) → Mem → Nat → Prop}, A G m n →
+      (∀ s G' m' n', B₁ s G' m' n' → Q s G' m' n') →
+      P.WP t (ConcM.liftMem (allocStack 16 8) : ConcM Tgt Ptr) Q G m n)
+    (hstore : ∀ {s G m n} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, B₁ s G m n →
+      (∀ G' m' n', B₁ s G' m' n' → Q () G' m' n') →
+      P.WP t (ConcM.liftMem (storeBytes s 8 (Array.replicate 16 Byte.undef)) : ConcM Tgt Unit)
+        Q G m n)
+    (hword : ∀ {s G m n}, B₁ s G m n → m.wordAt p = true)
+    (hwait : ∀ {s G m n} {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}, B₁ s G m n →
+      (∀ w G' m' n', w ≠ .timedOut → B₂ s G' m' n' → Q w G' m' n') →
+      P.WP t (Os.futexWait p e false false : ConcM Tgt Os.WaitResult) Q G m n)
+    (hfree : ∀ {s G m n} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}, B₂ s G m n →
+      (∀ G' m' n', A' G' m' n' → Q () G' m' n') →
+      P.WP t (ConcM.liftMem (free s) : ConcM Tgt Unit) Q G m n)
+    (hwordD : ∀ {G m n}, A G m n → m.wordAt p = true)
+    (hwaitD : ∀ {G m n} {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}, A G m n →
+      (∀ w G' m' n', w ≠ .timedOut → D w G' m' n' → Q w G' m' n') →
+      P.WP t (Os.futexWait p e false : ConcM Tgt Os.WaitResult) Q G m n)
+    (hres : ∀ {w G m n} {Q : BitVec 32 → (ThreadId → γ) → Mem → Nat → Prop}, D w G m n →
+      (∀ s G' m' n', Os.Darwin.WaitCode w s → A' G' m' n' → Q s G' m' n') →
+      P.WP t (Os.Darwin.ulockResult w : ConcM Tgt (BitVec 32)) Q G m n)
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hA : A G m n) (h : ∀ G' m' n', A' G' m' n' → Q () G' m' n') :
+    P.WP t (W.wait p e) Q G m n := by
+  cases W with
+  | linux K => exact K.wait_wp A A' B₁ B₂ halloc hstore hword hwait hfree hA h
+  | darwin K => exact K.wait_wp A A' D hwordD hwaitD hres hA h
+
+end FutexWaitCode
+
 namespace DarwinWakeCode
 
 variable {Tgt σ E Er : Type}
@@ -418,16 +761,18 @@ def dl0 : Array Byte :=
 
 variable {Tgt σ E : Type}
 
-/-- `Deadline.wait` in normal form: the load of `timeout`; with none, one futex wait at
-`(p, e)`; with a timeout, `kT` (the timed wait, never taken by the proofs over this code). -/
+/-- `Deadline.wait` in normal form: the load of `timeout`; with none, one call of
+`Thread.Futex.wait(p, e)` (`fw`); with a timeout, `kT` (the timed wait, never taken by the proofs
+over this code). -/
 def dwaitOf [Inhabited σ] (kT : Ptr → Ptr → BitVec 32 → Option (BitVec 64) → CM Tgt σ E)
-    (ret : Except ErrName Unit → E) (fin : E → ConcM Tgt (Except ErrName Unit)) (q p : Ptr)
-    (e : BitVec 32) : ConcM Tgt (Except ErrName Unit) := do
+    (ret : Except ErrName Unit → E) (fin : E → ConcM Tgt (Except ErrName Unit))
+    (fw : Ptr → BitVec 32 → ConcM Tgt Unit) (q p : Ptr) (e : BitVec 32) :
+    ConcM Tgt (Except ErrName Unit) := do
   let r ← StateT.run' (do
       let x ← load (Option (BitVec 64)) 8 q
       if Option.isSome x then kT q p e x
       else do
-        threadFutexWaitC p e
+        let _ ← callC (fw p e)
         pure (ret (.ok ()))) default
   fin r
 
@@ -435,14 +780,17 @@ end ThreadFutexCode
 
 /-- The futex code every `Thread.*` primitive of a program calls (`ThreadCondCode`,
 `ThreadEventCode`): the program's `Thread.Futex.wake` (on Linux a `LinuxWakeCode`'s `wake`; on
-macOS a `DarwinWakeCode`'s `wake`), its `debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait`
-(with no timeout `wait` is one futex wait; its timeout branch is a continuation the proofs never
-take). The fields are programs and equations between programs; a translation gives them once
-(`Threadsync.futexCode`, `Proofs/Threadsync/DeadlineInit.lean`; the cases' `futexCode`,
-`Proofs/Threadsync/CondCases.lean`), and each primitive's code structure extends it. -/
+macOS a `DarwinWakeCode`'s `wake`) and `Thread.Futex.wait` (`FW`: a `LinuxWaitCode` or a
+`DarwinWaitCode`), its `debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait` (with no
+timeout `wait` is one call of `Thread.Futex.wait`; its timeout branch is a continuation the proofs
+never take). The fields are programs and equations between programs; a translation gives them
+once (`Threadsync.futexCode`, `Proofs/Threadsync/DeadlineInit.lean`; the cases' `futexCode`,
+`Proofs/Threadsync/DeadlineInitCases.lean`), and each primitive's code structure extends it. -/
 structure ThreadFutexCode (Tgt : Type) where
   /-- The program's `Thread.Futex.wake` and `debug.assert`. -/
   wake : Ptr → BitVec 32 → ConcM Tgt Unit
+  /-- The program's `Thread.Futex.wait`. -/
+  FW : FutexWaitCode Tgt
   dassert : Bool → Result Unit
   dassert_true : (dassert true).run = some (.ok ()) := by rfl
   /-- `Thread.Futex.Deadline.init`: with no timeout, the bytes `dl0`. -/
@@ -456,7 +804,7 @@ structure ThreadFutexCode (Tgt : Type) where
   dwait : Ptr → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)
   dwait_eq : ∃ (kT : Ptr → Ptr → BitVec 32 → Option (BitVec 64) → CM Tgt σd Ed)
       (fin : Ed → ConcM Tgt (Except ErrName Unit)),
-    (∀ q p e, dwait q p e = ThreadFutexCode.dwaitOf kT dret fin q p e) ∧
+    (∀ q p e, dwait q p e = ThreadFutexCode.dwaitOf kT dret fin FW.wait q p e) ∧
       ∀ v, fin (dret v) = pure v
 
 attribute [instance] ThreadFutexCode.inhd

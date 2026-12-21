@@ -1335,11 +1335,11 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 ### STD-05 — Hand model of the std futex interface
 
 - Kind: trusted.
-- Statement: `Io.futexWait`, `Io.futexWaitUncancelable`, `Io.futexWake` (0.16.0, 0.17.1) and
-  `Thread.Futex.wait` (0.14.1, 0.15.2) are the futex ops of THR-05 instead of the `Io`
-  implementation behind the vtable (`Io.Threaded`) or `lib/std/Thread/Futex.zig` over the OS
-  futex (OSF-01). `Thread.Futex.wake` (0.14.1, 0.15.2) is translated std code over the OS wake
-  rows (OSF-02; audit S6 finding 4, slice D2).
+- Statement: `Io.futexWait`, `Io.futexWaitUncancelable`, `Io.futexWake` (0.16.0, 0.17.1) are
+  the futex ops of THR-05 instead of the `Io` implementation behind the vtable (`Io.Threaded`)
+  over the OS futex (OSF-01/02). `Thread.Futex.wake` and `Thread.Futex.wait` (0.14.1, 0.15.2)
+  are translated std code over the OS rows (OSF-02, OSF-01; audit S6 finding 4, slices D2 and
+  D3).
 - Derived from: implied by THR-05.
 - Sources: [std-models.md](std-models.md#retiring-the-hand-models), `Air2Lean/StdModels.lean`,
   `ZigLean/Conc/Call.lean`.

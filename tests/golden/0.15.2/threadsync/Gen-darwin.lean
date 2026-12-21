@@ -670,6 +670,111 @@ def Thread_Futex_Deadline_init [Zig.Os.HasEnv] (p0 : Option (BitVec 64)) : Zig.C
 
 attribute [zig_run] Thread_Futex_Deadline_init
 
+structure Thread_Futex_DarwinImpl_waitLocals where
+  timeout_ns : BitVec 64
+  timeout_overflowed : Bool
+  deriving Inhabited
+
+inductive Thread_Futex_DarwinImpl_waitExit where
+  | ret (v : Except Zig.ErrName (Unit))
+  | br5
+  | br21
+  | br29
+  | br37
+
+def Thread_Futex_DarwinImpl_wait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : Option (BitVec 64)) : Zig.ConcM Tgt (Except Zig.ErrName (Unit)) := do
+  let e ← ((do
+    modify (fun s => { s with timeout_ns := (0 : BitVec 64) })
+    match ← ((do
+      let i6 ← pure ((p2).isSome)
+      if i6 then (do
+        let i8 ← Zig.optPayload p2
+        let i9 ← pure (i8 != (0 : BitVec 64))
+        let _i10 ← Zig.callRC (debug_assert i9)
+        modify (fun s => { s with timeout_ns := i8 })
+        pure .br5)
+      else (do
+        pure .br5)) : Zig.CM Tgt Thread_Futex_DarwinImpl_waitLocals Thread_Futex_DarwinImpl_waitExit) with
+    | .br5 => (do
+      modify (fun s => { s with timeout_overflowed := false })
+      let i16 ← pure (p0)
+      let i17 ← pure (i16)
+      let i18 ← Zig.intCast false false 64 p1 (safe := false)
+      let i19 ← pure ((← get).timeout_ns)
+      let i20 ← Zig.callC (Zig.Os.Darwin.__ulock_wait2 (Zig.Packed.toBits ({ op := c_darwin_UL_Op.COMPARE_AND_WAIT, WAKE_ALL := false, WAKE_THREAD := false, _10 := (0 : BitVec 6), WAIT_WORKQ_DATA_CONTENTION := false, WAIT_CANCEL_POINT := false, WAIT_ADAPTIVE_SPIN := false, _19 := (0 : BitVec 5), NO_ERRNO := true, «_» := (0 : BitVec 7) } : c_darwin_UL)) i17 i18 i19 (0 : BitVec 64))
+      match ← ((do
+        let i22 ← pure (i20)
+        let i23 ← pure (Zig.ge true i22 (0 : BitVec 32))
+        if i23 then (do
+          pure (.ret (.ok () : Except Zig.ErrName (Unit))))
+        else (do
+          pure .br21)) : Zig.CM Tgt Thread_Futex_DarwinImpl_waitLocals Thread_Futex_DarwinImpl_waitExit) with
+      | .br21 => (do
+        let i27 ← Zig.sub true (0 : BitVec 32) i20
+        let i28 ← Zig.enumOf (c_darwin_E.ofInt? (Zig.val true i27))
+        match ← ((do
+          if i28 == c_darwin_E.INTR then (do
+            pure .br29)
+          else (do
+            if i28 == c_darwin_E.FAULT then (do
+              pure .br29)
+            else (do
+              if i28 == c_darwin_E.TIMEDOUT then (do
+                let i35 ← pure ((p2).isSome)
+                let _i36 ← Zig.callRC (debug_assert i35)
+                match ← ((do
+                  let i38 ← pure ((← get).timeout_overflowed)
+                  let i39 ← pure (!i38)
+                  if i39 then (do
+                    pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit))))
+                  else (do
+                    pure .br37)) : Zig.CM Tgt Thread_Futex_DarwinImpl_waitLocals Thread_Futex_DarwinImpl_waitExit) with
+                | .br37 => (do
+                  pure .br29)
+                | e => pure e)
+              else (do
+                throw .unreachable)))) : Zig.CM Tgt Thread_Futex_DarwinImpl_waitLocals Thread_Futex_DarwinImpl_waitExit) with
+        | .br29 => (do
+          pure (.ret (.ok () : Except Zig.ErrName (Unit))))
+        | e => pure e)
+      | e => pure e)
+    | e => pure e) : Zig.CM Tgt Thread_Futex_DarwinImpl_waitLocals Thread_Futex_DarwinImpl_waitExit).run' (default : Thread_Futex_DarwinImpl_waitLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] Thread_Futex_DarwinImpl_wait
+
+structure Thread_Futex_waitLocals where
+  deriving Inhabited
+
+inductive Thread_Futex_waitExit where
+  | ret
+  | br4
+
+def Thread_Futex_wait (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i2 ← Zig.callC (Thread_Futex_DarwinImpl_wait p0 p1 none)
+    let i3 ← pure (Zig.isNonErr i2)
+    match ← ((do
+      if i3 then (do
+        pure .br4)
+      else (do
+        let i7 ← Zig.callRC (Zig.unwrapErr i2)
+        if i7 == "Timeout" then (do
+          let _i11 ← pure (i7)
+          throw .panic)
+        else (do
+          throw .panic))) : Zig.CM Tgt Thread_Futex_waitLocals Thread_Futex_waitExit) with
+    | .br4 => (do
+      pure .ret)
+    | e => pure e) : Zig.CM Tgt Thread_Futex_waitLocals Thread_Futex_waitExit).run' (default : Thread_Futex_waitLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] Thread_Futex_wait
+
 structure math_order__anon_2e4ff451439dLocals where
   deriving Inhabited
 
@@ -862,81 +967,6 @@ def math_sub__anon_85a035d52c51 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (
 
 attribute [zig_run] math_sub__anon_85a035d52c51
 
-structure Thread_Futex_DarwinImpl_waitLocals where
-  timeout_ns : BitVec 64
-  timeout_overflowed : Bool
-  deriving Inhabited
-
-inductive Thread_Futex_DarwinImpl_waitExit where
-  | ret (v : Except Zig.ErrName (Unit))
-  | br5
-  | br21
-  | br29
-  | br37
-
-def Thread_Futex_DarwinImpl_wait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : Option (BitVec 64)) : Zig.ConcM Tgt (Except Zig.ErrName (Unit)) := do
-  let e ← ((do
-    modify (fun s => { s with timeout_ns := (0 : BitVec 64) })
-    match ← ((do
-      let i6 ← pure ((p2).isSome)
-      if i6 then (do
-        let i8 ← Zig.optPayload p2
-        let i9 ← pure (i8 != (0 : BitVec 64))
-        let _i10 ← Zig.callRC (debug_assert i9)
-        modify (fun s => { s with timeout_ns := i8 })
-        pure .br5)
-      else (do
-        pure .br5)) : Zig.CM Tgt Thread_Futex_DarwinImpl_waitLocals Thread_Futex_DarwinImpl_waitExit) with
-    | .br5 => (do
-      modify (fun s => { s with timeout_overflowed := false })
-      let i16 ← pure (p0)
-      let i17 ← pure (i16)
-      let i18 ← Zig.intCast false false 64 p1 (safe := false)
-      let i19 ← pure ((← get).timeout_ns)
-      let i20 ← Zig.callC (Zig.Os.Darwin.__ulock_wait2 (Zig.Packed.toBits ({ op := c_darwin_UL_Op.COMPARE_AND_WAIT, WAKE_ALL := false, WAKE_THREAD := false, _10 := (0 : BitVec 6), WAIT_WORKQ_DATA_CONTENTION := false, WAIT_CANCEL_POINT := false, WAIT_ADAPTIVE_SPIN := false, _19 := (0 : BitVec 5), NO_ERRNO := true, «_» := (0 : BitVec 7) } : c_darwin_UL)) i17 i18 i19 (0 : BitVec 64))
-      match ← ((do
-        let i22 ← pure (i20)
-        let i23 ← pure (Zig.ge true i22 (0 : BitVec 32))
-        if i23 then (do
-          pure (.ret (.ok () : Except Zig.ErrName (Unit))))
-        else (do
-          pure .br21)) : Zig.CM Tgt Thread_Futex_DarwinImpl_waitLocals Thread_Futex_DarwinImpl_waitExit) with
-      | .br21 => (do
-        let i27 ← Zig.sub true (0 : BitVec 32) i20
-        let i28 ← Zig.enumOf (c_darwin_E.ofInt? (Zig.val true i27))
-        match ← ((do
-          if i28 == c_darwin_E.INTR then (do
-            pure .br29)
-          else (do
-            if i28 == c_darwin_E.FAULT then (do
-              pure .br29)
-            else (do
-              if i28 == c_darwin_E.TIMEDOUT then (do
-                let i35 ← pure ((p2).isSome)
-                let _i36 ← Zig.callRC (debug_assert i35)
-                match ← ((do
-                  let i38 ← pure ((← get).timeout_overflowed)
-                  let i39 ← pure (!i38)
-                  if i39 then (do
-                    pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit))))
-                  else (do
-                    pure .br37)) : Zig.CM Tgt Thread_Futex_DarwinImpl_waitLocals Thread_Futex_DarwinImpl_waitExit) with
-                | .br37 => (do
-                  pure .br29)
-                | e => pure e)
-              else (do
-                throw .unreachable)))) : Zig.CM Tgt Thread_Futex_DarwinImpl_waitLocals Thread_Futex_DarwinImpl_waitExit) with
-        | .br29 => (do
-          pure (.ret (.ok () : Except Zig.ErrName (Unit))))
-        | e => pure e)
-      | e => pure e)
-    | e => pure e) : Zig.CM Tgt Thread_Futex_DarwinImpl_waitLocals Thread_Futex_DarwinImpl_waitExit).run' (default : Thread_Futex_DarwinImpl_waitLocals)
-  match e with
-  | .ret v => pure v
-  | _ => throw .panic
-
-attribute [zig_run] Thread_Futex_DarwinImpl_wait
-
 structure Thread_Futex_timedWaitLocals where
   deriving Inhabited
 
@@ -997,7 +1027,7 @@ def Thread_Futex_Deadline_wait [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2
         let i8 ← Zig.optPayload i5
         pure (.br3 i8))
       else (do
-        let _i10 ← Zig.threadFutexWaitC p1 p2
+        let _i10 ← Zig.callC (Thread_Futex_wait p1 p2)
         pure (.ret (.ok () : Except Zig.ErrName (Unit))))) : Zig.CM Tgt Thread_Futex_Deadline_waitLocals Thread_Futex_Deadline_waitExit) with
     | .br3 v3 => (do
       let i12 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))

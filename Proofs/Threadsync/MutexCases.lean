@@ -72,6 +72,7 @@ def mutexCode : ThreadMutexCode Tgt where
   dassert := debug_assert
   dassert_true := rfl
   W := Futex.wakeCode
+  FW := Futex.waitCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -96,7 +97,7 @@ def mutexCode : ThreadMutexCode Tgt where
   body := Thread_Mutex_FutexImpl_lockSlow.loop16
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
-      pure_bind, Norm.ite_bind]
+      pure_bind, Norm.ite_bind] <;> rfl
   sk
     | .br15 => pure .ret
     | e => pure e
@@ -156,6 +157,7 @@ def mutexCode : ThreadMutexCode Tgt where
   dassert := debug_assert
   dassert_true := rfl
   W := Futex.wakeCode
+  FW := Futex.waitCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -180,7 +182,7 @@ def mutexCode : ThreadMutexCode Tgt where
   body := Thread_Mutex_FutexImpl_lockSlow.loop16
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
-      pure_bind, Norm.ite_bind]
+      pure_bind, Norm.ite_bind] <;> rfl
   sk
     | .br15 => pure .ret
     | e => pure e
@@ -240,6 +242,7 @@ def mutexCode : ThreadMutexCode Tgt where
   dassert := debug_assert
   dassert_true := rfl
   W := Futex.wakeCode
+  FW := Futex.waitCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -264,7 +267,7 @@ def mutexCode : ThreadMutexCode Tgt where
   body := Thread_Mutex_FutexImpl_lockSlow.loop16
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
-      pure_bind, Norm.ite_bind]
+      pure_bind, Norm.ite_bind] <;> rfl
   sk
     | .br15 => pure .ret
     | e => pure e
@@ -324,6 +327,7 @@ def mutexCode : ThreadMutexCode Tgt where
   dassert := debug_assert
   dassert_true := rfl
   W := Futex.wakeCode
+  FW := Futex.waitCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -348,7 +352,7 @@ def mutexCode : ThreadMutexCode Tgt where
   body := Thread_Mutex_FutexImpl_lockSlow.loop16
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
-      pure_bind, Norm.ite_bind]
+      pure_bind, Norm.ite_bind] <;> rfl
   sk
     | .br15 => pure .ret
     | e => pure e

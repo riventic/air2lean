@@ -267,11 +267,6 @@ translated `Thread.Mutex.FutexImpl.unlock` (`Air2Lean.ownerCheckedUnlocks`): the
 offset 0 of `p`. -/
 def mutexOwnerCheck (p : Ptr) : ConcM Tgt Unit := ConcM.liftMem (Thread.mutexOwnerCheck p)
 
-/-- `Thread.Futex.wait(ptr, expect)`: the futex wait of the model (no `Io`), at a private key
-(`FUTEX_PRIVATE_FLAG`; a process-local ulock on macOS). -/
-def threadFutexWaitC (p : Ptr) (expected : BitVec 32) : CM Tgt σ Unit :=
-  StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.wait p expected false)))
-
 /-- `Thread.Futex.wake(ptr, max_waiters)`, at `ptr`'s private key (`Thread.futexWakePtr`). -/
 def threadFutexWakeC (p : Ptr) (n : BitVec 32) : CM Tgt σ Unit :=
   StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.wake p n.toNat)))

@@ -6,16 +6,6 @@ namespace BigEndian.Conc.V0_15_2.S390x
 
 open scoped Zig.BigEndian
 
-structure atomic_Value_u32 where
-  raw : BitVec 32
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc atomic_Value_u32 where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
-
 structure Thread_SpawnConfig where
   stack_size : BitVec 64
   allocator : Option (Zig.Allocator)
@@ -49,22 +39,6 @@ a pointer or slice copies only its identity, so a spawn proof must hand over or 
 region (`Zig.Full.FCapture.grant`). An `other` field's obligation cannot be discharged. -/
 def Tgt.captures : Tgt → List Zig.Conc.Capture
   | .adder (capture0, _) => [.ptr capture0, .value]
-
-structure atomic_Value_u32_initLocals where
-  local1 : atomic_Value_u32
-  deriving Inhabited
-
-inductive atomic_Value_u32_initExit where
-  | ret (v : atomic_Value_u32)
-
-def atomic_Value_u32_init (p0 : BitVec 32) : Zig.Result (atomic_Value_u32) := do
-  let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with raw := p0 } })
-    pure (.ret (← get).local1)) : Zig.M atomic_Value_u32_initLocals atomic_Value_u32_initExit).run' (default : atomic_Value_u32_initLocals)
-  match e with
-  | .ret v => pure v
-
-attribute [zig_run] atomic_Value_u32_init
 
 structure adderLocals where
   i : BitVec 32
@@ -156,37 +130,6 @@ def casSwap (p0 : BitVec 64) (p1 : BitVec 64) : Zig.ConcM Tgt (BitVec 64) := do
   | _ => throw .panic
 
 attribute [zig_run] casSwap
-
-structure futexNoSleepLocals where
-  word : Zig.Ptr
-  deriving Inhabited
-
-inductive futexNoSleepExit where
-  | ret (v : BitVec 32)
-  | br6 (v : BitVec 32)
-
-def futexNoSleep  : Zig.ConcM Tgt (BitVec 32) := do
-  let s0 ← Zig.allocStack 4 4
-  let e ← ((do
-    let i0 ← pure (← get).word
-    let i1 ← Zig.callRC (atomic_Value_u32_init (16909060 : BitVec 32))
-    Zig.store (α := atomic_Value_u32) 4 i0 i1
-    let i3 ← pure (i0)
-    let _i4 ← Zig.threadFutexWaitCOf .big i3 (67305985 : BitVec 32)
-    let i5 ← pure (i0)
-    match ← ((do
-      let i7 ← pure i5
-      let i8 ← Zig.atomicLoadCOf .big (n := 32) Zig.AtomicOrder.relaxed 4 i7
-      pure (.br6 i8)) : Zig.CM Tgt futexNoSleepLocals futexNoSleepExit) with
-    | .br6 v6 => (do
-      pure (.ret v6))
-    | e => pure e) : Zig.CM Tgt futexNoSleepLocals futexNoSleepExit).run' { (default : futexNoSleepLocals) with word := s0 }
-  Zig.free s0
-  match e with
-  | .ret v => pure v
-  | _ => throw .panic
-
-attribute [zig_run] futexNoSleep
 
 structure heapWordLocals where
   deriving Inhabited

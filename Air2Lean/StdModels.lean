@@ -30,9 +30,6 @@ inductive ThreadFn where
   | detach
   /-- `Io.futexWait` (cancelable), `Io.futexWaitUncancelable`, `Io.futexWake` (0.16.0). -/
   | futexWait | futexWaitU | futexWake
-  /-- `Thread.Futex.wait` (0.14.1, 0.15.2). `Thread.Futex.wake` has no model: it is translated
-  from std down to the OS wake rows (OSF-02; audit S6, finding 4). -/
-  | threadFutexWait
   /-- `Thread.Mutex.DarwinImpl.lock`, `.unlock`, `.tryLock` (0.15.2 on macOS): each is one call of
   `os_unfair_lock_*`, a C function (the exporter does not name an `extern` function). -/
   | osLock | osUnlock | osTryLock
@@ -165,10 +162,6 @@ reader/writer namespace). -/
 private def ioZig : Array StdReview := review "Io.zig" [
   (.v0_16_0, "2d452f28cbeca10280f471b8e1962cdfe2a01000535050af6f6ebcc1a56365d6"),
   (.v0_17_1, "f9f8a0b04f98eee2d9fc4991f9a0c80e6b462f796894ba75cb5fbe70f4b7f075")]
-/-- `std.Thread.Futex` is removed in 0.16.0 (replaced by `Io.futex*`). -/
-private def futexZig : Array StdReview := review "Thread/Futex.zig" [
-  (.v0_14_1, "f1f8fd850c94e0eb99a9332a2e51dd793f4057e35b6e8f7a04efd46a65c04960"),
-  (.v0_15_2, "0b03207ea341c962122d4410cb52b52379a3e202be4556c6766efc74587a51b6")]
 /-- Byte-identical in 0.14.1 and 0.15.2; `Thread.Mutex` is removed in 0.16.0. -/
 private def mutexZig : Array StdReview := review "Thread/Mutex.zig" [
   (.v0_14_1, "6916d64495922ac3b61386b659248c7fc0002edabc489f4a4fb64f973c754bcc"),
@@ -237,7 +230,7 @@ private def asyncReason (symbol reason : String) : String :=
   s!"{symbol} is not a qualified async API: {reason} (docs/futures.md)"
 
 /-- The one table of built-in std models. Rows without a 0.17.1 review are 0.17.1-unqualified on
-purpose (`docs/std-models.md` §Zig 0.17.1 audit): the `Thread.Futex`, `Thread.Mutex.DarwinImpl`,
+purpose (`docs/std-models.md` §Zig 0.17.1 audit): the `Thread.Mutex.DarwinImpl`,
 `time.Timer` and `Thread.spinLoopHint` rows name std declarations that 0.17.0 no longer has. -/
 def stdModels : Array StdModel := #[
   allocModel "mem.Allocator.create" "STD-01" .create #["create"],
@@ -255,7 +248,6 @@ def stdModels : Array StdModel := #[
   threadModel "Io.futexWait" "STD-05" .futexWait #["futexWaitCancelableC"] ioZig,
   threadModel "Io.futexWaitUncancelable" "STD-05" .futexWaitU #["futexWaitC"] ioZig,
   threadModel "Io.futexWake" "STD-05" .futexWake #["futexWakeC"] ioZig,
-  threadModel "Thread.Futex.wait" "STD-05" .threadFutexWait #["threadFutexWaitC"] futexZig,
   threadModel "Thread.Mutex.DarwinImpl.lock" "STD-06" .osLock #["osUnfairLockC"] mutexZig,
   threadModel "Thread.Mutex.DarwinImpl.unlock" "STD-06" .osUnlock #["osUnfairUnlockC"] mutexZig,
   threadModel "Thread.Mutex.DarwinImpl.tryLock" "STD-06" .osTryLock #["osUnfairTryLockC"] mutexZig,
@@ -306,8 +298,8 @@ def stdModels : Array StdModel := #[
   -- to these; they take the OS environment (`OsFn.env`).
   osModel "os.linux.clock_gettime" "OSK-01" .clockGettime #["Linux.clock_gettime", "HasEnv.env"] linuxZig none,
   osModel "extern:clock_gettime" "OSK-01" .cClockGettime #["Darwin.clock_gettime", "HasEnv.env"] cZig none,
-  -- `Thread.Futex.timedWait` (0.14.1, 0.15.2) is translated from std (`LinuxImpl.wait`,
-  -- `DarwinImpl.wait`) down to these.
+  -- `Thread.Futex.wait` and `timedWait` (0.14.1, 0.15.2) are translated from std
+  -- (`LinuxImpl.wait`, `DarwinImpl.wait`) down to these (audit S6, finding 4).
   osModel "os.linux.futex_4arg" "OSF-01" .futex4 #["Linux.futex_4arg"] (only [.v0_15_2, .v0_16_0, .v0_17_1] linuxZig) none,
   osModel "os.linux.futex_wait" "OSF-01" .futexWaitRaw #["Linux.futex_4arg"] (only [.v0_14_1] linuxZig) none,
   osModel "extern:__ulock_wait2" "OSF-01" .ulockWait2 #["Darwin.__ulock_wait2"] darwinZig none,
