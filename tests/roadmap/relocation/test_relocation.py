@@ -29,10 +29,26 @@ def git(repo, *args):
     return subprocess.run(['git', '-C', str(repo), *args], check=True, capture_output=True, text=True).stdout
 
 
-def mapping(directory, groups=GROUPS, frozen=('records/**',)):
+NAMESPACES = [{'from': 'Zq.Xf', 'to': 'Zq'}]
+
+
+def mapping(directory, groups=GROUPS, frozen=('records/**',), namespaces=(), renames=()):
     path = Path(directory) / 'map.json'
-    path.write_text(json.dumps({'schema': regen.RELOCATION_SCHEMA, 'frozen': list(frozen), 'groups': groups}))
+    path.write_text(json.dumps({'schema': regen.RELOCATION_SCHEMA, 'frozen': list(frozen), 'groups': groups,
+                                'namespaces': list(namespaces), 'renames': list(renames)}))
     return path
+
+
+def declarations(path, relocation, rows, modules):
+    """A declaration list (assumptions.py --declarations) under the relocation's renaming."""
+    path.write_text(json.dumps({'schema_version': 1, 'modules': modules, 'renaming': relocation.renaming(),
+                                'declarations': rows}))
+    return path
+
+
+def row(name, module, original=None, fingerprint='f' * 32, kind='theorem'):
+    return {'name': name, 'module': module, 'kind': kind, 'fingerprint': fingerprint,
+            **({'original': original} if original else {})}
 
 
 class Rewrite(unittest.TestCase):
@@ -100,7 +116,100 @@ class Rewrite(unittest.TestCase):
                 regen.Relocation(mapping(self.tmp.name, groups))
 
 
-class Apply(unittest.TestCase):
+class Namespaces(unittest.TestCase):
+    """A namespace row (`Zq.Xf` -> `Zq`): qualified names everywhere, and in Lean the namespace
+    commands, `open` lines and relative names (`Xf.a`)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.relocation = regen.Relocation(mapping(self.tmp.name, namespaces=NAMESPACES), emptied=['ZigLean.Xa'])
+
+    def lean(self, text):
+        return self.relocation.rewrite(text, lean=True)[0]
+
+    def test_nested_namespace_spanning_its_scope_goes(self):
+        text = ('namespace Zq\nnamespace Xf\n\n/-- `Xf.a`, see namespace Xf -/\ndef a := 1\n'
+                'theorem b : Xf.a = 1 := rfl\n\nend Xf\nend Zq\n')
+        self.assertEqual(self.lean(text), 'namespace Zq\n\n/-- `Zq.a`, see namespace Xf -/\ndef a := 1\n'
+                                          'theorem b : Zq.a = 1 := rfl\n\nend Zq\n')
+
+    def test_nested_namespace_inside_its_scope_becomes_a_section(self):
+        # its `open` and `variable` commands keep their scope
+        text = 'namespace Zq\ndef z := 0\nnamespace Xf\nopen Nat\ndef a := 1\nend Xf\ndef y := 2\nend Zq\n'
+        self.assertEqual(self.lean(text), 'namespace Zq\ndef z := 0\nsection\nopen Nat\ndef a := 1\nend\ndef y := 2\nend Zq\n')
+        # without one (an `open … in` is the next command's) it goes
+        text = 'namespace Zq\ndef z := 0\nnamespace Xf\nopen Nat in\ndef a := 1\nend Xf\nend Zq\n'
+        self.assertEqual(self.lean(text), 'namespace Zq\ndef z := 0\nopen Nat in\ndef a := 1\nend Zq\n')
+
+    def test_qualified_names_and_commands(self):
+        self.assertEqual(self.lean('namespace Zq.Xf.Auto\nopen Lean Zq.Xf\nend Zq.Xf.Auto\n'),
+                         'namespace Zq.Auto\nopen Lean Zq\nend Zq.Auto\n')
+        self.assertEqual(self.lean('namespace Zq\nnamespace Xf.Auto\nend Xf.Auto\nend Zq\n'),
+                         'namespace Zq\nnamespace Auto\nend Auto\nend Zq\n')
+        self.assertEqual(self.lean('theorem _root_.Zq.Xf.T.x : True := trivial\n'),
+                         'theorem _root_.Zq.T.x : True := trivial\n')
+        # an inner namespace keeps its written name; sections and `mutual` blocks close as before
+        text = 'namespace Zq.Xf\nsection S\nnamespace In\nmutual\nend\nend In\nend S\nend Zq.Xf\n'
+        self.assertEqual(self.lean(text), text.replace('Zq.Xf', 'Zq'))
+
+    def test_open_lines(self):
+        self.assertEqual(self.lean('open Zq Zq.Xf Zq.Xf.FAssn Lists.Open\n'), 'open Zq Zq.FAssn Lists.Open\n')
+        self.assertEqual(self.lean('open Conc Conc.Proto Xf Xf.FAssn\n'), 'open Conc Conc.Proto Zq Zq.FAssn\n')
+        self.assertEqual(self.lean('open Xf FAssn in\ntheorem t := Xf.sep_lift.mp h\n'),
+                         'open Zq FAssn in\ntheorem t := Zq.sep_lift.mp h\n')
+        self.assertEqual(self.lean('  open Lean Meta Elab Tactic Zq.Xf.Auto in\n'), '  open Lean Meta Elab Tactic Zq.Auto in\n')
+
+    def test_what_stays(self):
+        for text in ('def XfOther.a := 1\n', 'theorem t := My.Xf.a\n', '-- see Xf.lean\n', 'def SepXf.x := 1\n',
+                     'namespace Xf\nend Xf\n', 'namespace Other\nnamespace Xf\nend Xf\nend Other\n',
+                     '-- namespace Xf\n/- end Xf -/\n', 'theorem t : "Zq.Xfx" = s := rfl\n'):
+            with self.subTest(text):
+                self.assertEqual(self.lean(text), text)
+
+    def test_other_files_and_private_names(self):
+        rename = self.relocation.rename
+        self.assertEqual(rename('{"name": "Zq.Xf.FTriple", "module": "ZigLean.Xa.Res"}'),
+                         '{"name": "Zq.FTriple", "module": "ZigLean.Xb.Core.Res"}')
+        self.assertEqual(rename('_private.ZigLean.Xa.Res.0.Zq.Xf.h'), '_private.ZigLean.Xb.Core.Res.0.Zq.h')
+        # a relative name outside Lean is prose (it also writes modules so): a residual, not rewritten
+        self.assertEqual(rename('the rule `Xf.a`'), 'the rule `Xf.a`')
+        self.assertTrue(any(p.search('the rule `Xf.a`') for p in self.relocation.name_residuals(False)))
+        # an irregular `end` leaves the command for a hand edit, reported
+        text = 'namespace Zq\nnamespace Xf.In\nend In\nend Xf\nend Zq\n'
+        self.assertTrue(any(p.search(self.lean(text)) for p in self.relocation.name_residuals(True)))
+
+    def test_idempotent(self):
+        text = 'namespace Zq\nnamespace Xf\nopen Zq.Xf Xf\ndef a := Xf.b\nend Xf\nend Zq\n-- Zq.Xf.c\n'
+        once = self.lean(text)
+        self.assertEqual(self.lean(once), once)
+
+    def test_renaming_and_new_names(self):
+        relocation = regen.Relocation(mapping(self.tmp.name, namespaces=NAMESPACES,
+                                              renames=[{'from': 'Zq.a', 'to': 'Zq.Legacy.a'}]))
+        self.assertEqual(relocation.renaming()['prefixes'], [['Zq.Xf', 'Zq'], ['Zq.a', 'Zq.Legacy.a']])
+        self.assertIn(['ZigLean.Xa.Res', 'ZigLean.Xb.Core.Res'], relocation.renaming()['modules'])
+        for old, new in (('Zq.Xf.a', 'Zq.a'), ('Zq.a', 'Zq.Legacy.a'), ('Zq.a.proof_1', 'Zq.Legacy.a.proof_1'),
+                         ('Zq.ab', 'Zq.ab'), ('Zq.Xfa', 'Zq.Xfa')):
+            self.assertEqual(relocation.new_name(old), new)
+        # a rename row is not a text rewrite: its bare uses are not told from the other declaration's
+        self.assertEqual(relocation.rename('Zq.a'), 'Zq.a')
+
+    def test_invalid_rows(self):
+        cases = [
+            ([{'from': 'Zq.Xf', 'to': 'Zq.Xf.In'}], [], 'outside the old'),
+            ([{'from': 'Zq.Xf', 'to': 'Zq'}, {'from': 'Zq.Y', 'to': 'Zq.Xf.Z'}], [], 'in a renamed one'),
+            ([{'from': 'Zq.Xf', 'to': 'Zq'}], [{'from': 'Zq.Xf', 'to': 'Zq.B'}], 'two name rows'),
+            ([{'from': 'Zq Xf', 'to': 'Zq'}], [], 'not two names'),
+        ]
+        for namespaces, renames, message in cases:
+            with self.subTest(message), self.assertRaisesRegex(regen.Failed, message):
+                regen.Relocation(mapping(self.tmp.name, namespaces=namespaces, renames=renames))
+
+
+class Repo(unittest.TestCase):
+    """A repository with modules to move."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -140,6 +249,8 @@ class Apply(unittest.TestCase):
     def read(self, path):
         return (self.repo / path).read_text()
 
+
+class Apply(Repo):
     def test_dry_run_changes_nothing(self):
         report = self.relocate(dry_run=True)
         self.assertIn('7 module(s) to move', report[0])
@@ -214,45 +325,86 @@ class Apply(unittest.TestCase):
         self.assertEqual(git(self.repo, 'status', '--porcelain'), '')
 
 
+class Names(Repo):
+    """The declaration list of a relocation that renames declarations: a new name two declarations
+    would share blocks it, a rename row resolves that, and the row is made by hand first."""
+
+    def setUp(self):
+        super().setUp()
+        (self.repo / 'Proofs/Xg/Ops.lean').write_text('import ZigLean.Xa.AutoAll\nopen Zq.Xf\n')
+        git(self.repo, 'commit', '-qam', 'open')
+        self.modules = regen.shipped_modules(set(regen.tracked_files(self.repo)))
+        self.list = Path(self.tmp.name) / 'declarations.json'
+
+    def relocate_with(self, rows, renames=(), dry_run=False):
+        self.map = mapping(self.tmp.name, namespaces=NAMESPACES, renames=renames)
+        declarations(self.list, regen.Relocation(self.map), rows, self.modules)
+        with contextlib.redirect_stderr(io.StringIO()):
+            return regen.relocate(self.map, dry_run, root=self.repo, declarations=self.list)
+
+    def test_collision_blocks_until_a_rename_row_is_made(self):
+        full = row('Zq.a', 'ZigLean.Xb.Core.Res', original='Zq.Xf.a')
+        with self.assertRaisesRegex(regen.Failed, r'name collision Zq.a: Zq.Xf.a \(ZigLean.Xb.Core.Res\) and '
+                                                  r'Zq.a \(ZigLean.Xc.Rules\)'):
+            self.relocate_with([full, row('Zq.a', 'ZigLean.Xc.Rules')], dry_run=True)
+        renames = [{'from': 'Zq.a', 'to': 'Zq.Legacy.a'}]
+        legacy = row('Zq.Legacy.a', 'ZigLean.Xc.Rules', original='Zq.a')
+        report = self.relocate_with([full, legacy], renames, dry_run=True)
+        self.assertIn('pending rename Zq.a -> Zq.Legacy.a (a hand edit before the relocation)', report)
+        with self.assertRaisesRegex(regen.Failed, 'rename rows not made yet'):
+            self.relocate_with([full, legacy], renames)
+        # made by hand (its own commit): the tree's list has the new name
+        self.relocate_with([full, row('Zq.Legacy.a', 'ZigLean.Xc.Rules')], renames)
+        self.assertEqual(self.read('Proofs/Fam/Xg/Ops.lean'), 'import ZigLean.Xb.Core.AutoAll\nopen Zq\n')
+
+    def test_the_list_must_fit(self):
+        with self.assertRaisesRegex(regen.Failed, 'neither is a declaration'):
+            self.relocate_with([], [{'from': 'Zq.gone', 'to': 'Zq.Legacy.gone'}], dry_run=True)
+        self.modules = self.modules[1:]
+        with self.assertRaisesRegex(regen.Failed, 'lacks 1 module'):
+            self.relocate_with([], dry_run=True)
+        declarations(self.list, regen.Relocation(mapping(self.tmp.name)), [], self.modules)
+        self.map = mapping(self.tmp.name, namespaces=NAMESPACES)
+        with self.assertRaisesRegex(regen.Failed, 'not a declaration list under the renaming'):
+            regen.relocate(self.map, True, root=self.repo, declarations=self.list)
+
+
 class Compare(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.map = mapping(self.tmp.name)
+        self.map = mapping(self.tmp.name, namespaces=NAMESPACES)
+        self.relocation = regen.Relocation(self.map)
+        self.before = [row('Zq.t', 'ZigLean.Xb.Core.Res', original='Zq.Xf.t'), row('Nat.x', 'ZigLean.Xc.Keep')]
+        self.after = [row('Zq.t', 'ZigLean.Xb.Core.Res'), row('Nat.x', 'ZigLean.Xc.Keep')]
 
-    def report(self, name, module, fingerprint='f' * 32, constants=('Nat',), statement=None):
-        decl = {'name': name, 'module': module, 'kernel_fingerprint': fingerprint,
-                'original_type_constants': list(constants), 'original_body_constants': []}
-        theorem = {'name': name, 'module': module, 'statement': statement or {'head': 'Eq'},
-                   'conclusion': {'head': 'Eq'}, 'statement_dependencies': list(constants)}
-        return {'framework_candidates': {'declarations': [decl]}, 'theorems': [theorem]}
-
-    def compare(self, before, after):
-        paths = []
-        for i, report in enumerate((before, after)):
-            paths.append(Path(self.tmp.name) / f'{i}.json')
-            paths[-1].write_text(json.dumps(report))
-        return regen.compare_audits(self.map, *paths)
+    def compare(self, before, after, renamed=True, modules=('ZigLean.Xa.Res', 'ZigLean.Xc.Keep')):
+        old = declarations(Path(self.tmp.name) / 'old.json', self.relocation, before, list(modules))
+        if not renamed:
+            old.write_text(json.dumps({**json.loads(old.read_text()), 'renaming': None}))
+        new = Path(self.tmp.name) / 'new.json'
+        new.write_text(json.dumps({'schema_version': 1, 'modules': ['ZigLean.Xb.Core.Res', 'ZigLean.Xc.Keep'],
+                                   'renaming': None, 'declarations': after}))
+        return regen.compare_declarations(self.map, old, new)
 
     def test_same_up_to_names(self):
-        self.assertEqual(self.compare(self.report('t', 'ZigLean.Xa.Res'), self.report('t', 'ZigLean.Xb.Core.Res')), [])
-        # a fingerprint that names a moved module's private declaration changes with it
-        private = ('_private.ZigLean.Xa.Res.0.h', 'Nat')
-        moved = ('_private.ZigLean.Xb.Core.Res.0.h', 'Nat')
-        self.assertEqual(self.compare(self.report('t', 'ZigLean.Xa.Res', 'a' * 32, private),
-                                      self.report('t', 'ZigLean.Xb.Core.Res', 'b' * 32, moved)), [])
+        self.assertEqual(self.compare(self.before, self.after), ([], 2))
 
     def test_changes_are_reported(self):
-        before = self.report('t', 'ZigLean.Xa.Res')
+        changed = lambda **kw: [row(**{'name': 'Zq.t', 'module': 'ZigLean.Xb.Core.Res', **kw}), self.after[1]]
         cases = [
-            (self.report('t', 'ZigLean.Xb.Core.Res', 'b' * 32), 'kernel fingerprint changed'),
-            (self.report('t', 'ZigLean.Xb.Sync.Res'), 'not in where ZigLean.Xa.Res moves'),
-            (self.report('u', 'ZigLean.Xb.Core.Res'), 'only before the relocation'),
-            (self.report('t', 'ZigLean.Xb.Core.Res', statement={'head': 'Ne'}), 'statement changed'),
+            (self.before, changed(fingerprint='b' * 32), {}, 'fingerprint ' + 'f' * 32 + ' before'),
+            (self.before, changed(module='ZigLean.Xb.Sync.Res'), {}, 'module ZigLean.Xb.Core.Res before'),
+            (self.before, changed(kind='definition'), {}, 'kind theorem before'),
+            (self.before, changed(name='Zq.u'), {}, 'Zq.t (was Zq.Xf.t): only before the relocation'),
+            (self.before + [row('Zq.t', 'ZigLean.Xc.Keep')], self.after, {}, 'the new name of Zq.Xf.t and None'),
+            (self.before, self.after, {'renamed': False}, 'not under the renaming'),
+            (self.before, self.after, {'modules': ('ZigLean.Xa.Res',)}, 'different modules'),
         ]
-        for after, message in cases:
+        for before, after, options, message in cases:
             with self.subTest(message):
-                self.assertTrue(any(message in p for p in self.compare(before, after)), self.compare(before, after))
+                problems, _ = self.compare(before, after, **options)
+                self.assertTrue(any(message in p for p in problems), problems)
 
 
 class Mapping(unittest.TestCase):

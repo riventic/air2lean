@@ -233,32 +233,81 @@ private def fnv1a (s : String) : UInt64 :=
 private def digestText (text : String) : String :=
   hashHex text.hash ++ hashHex (fnv1a text)
 
+/-- A renaming of constants: the module and name moves of a relocation file
+(`assurance --declarations --rename FILE`, written by `scripts/regen.sh --relocate`). `modules`
+maps a module to its new name; `prefixes` maps a name prefix (a namespace, or a declaration with
+its auxiliary declarations) to its new prefix, the longest matching prefix first. A private
+name's module and a hygienic name's context module follow `modules`. The empty renaming changes
+no name. -/
+structure Renaming where
+  modules : Std.HashMap Name Name := {}
+  prefixes : Array (Name × Name) := #[]
+
+namespace Renaming
+
+/-- The renaming of a file `{"modules": [[old, new], ...], "prefixes": [[old, new], ...]}`. -/
+def ofJson (j : Json) : Except String Renaming := do
+  let pairs (key : String) : Except String (Array (Name × Name)) := do
+    let rows : Array (Array String) ← fromJson? (← j.getObjVal? key)
+    rows.mapM fun
+      | #[old, new] => pure (old.toName, new.toName)
+      | _ => throw s!"renaming: each row of {key} is [old, new]"
+  let modules ← pairs "modules"
+  let prefixes ← pairs "prefixes"
+  return { modules := Std.HashMap.ofList modules.toList,
+           prefixes := prefixes.qsort fun a b => a.1.getNumParts > b.1.getNumParts }
+
+def isEmpty (r : Renaming) : Bool := r.modules.isEmpty && r.prefixes.isEmpty
+
+def module (r : Renaming) (m : Name) : Name := r.modules.getD m m
+
+private def userName (r : Renaming) (n : Name) : Name :=
+  match r.prefixes.find? (·.1.isPrefixOf n) with
+  | some (old, new) => n.replacePrefix old new
+  | none => n
+
+/-- The new name of the constant `n`. -/
+partial def name (r : Renaming) (n : Name) : Name :=
+  if r.isEmpty then n
+  else if n.hasMacroScopes then
+    let view := extractMacroScopes n
+    { view with name := r.name view.name, ctx := r.module view.ctx }.review
+  else match privatePrefix? n with
+    | some (.num p 0) =>
+      mkPrivateNameCore (r.module (p.replacePrefix privateHeader .anonymous)) (r.userName (privateToUserName n))
+    | _ => r.userName n
+
+end Renaming
+
 /-- The digest of a closed kernel expression: the digest of its node in `serialize`'s grammar
 with every immediate subterm written as that subterm's digest (a Merkle hash over the term, so
 it is a function of the term alone, not of how its subterms are shared). Structurally equal
 subterms are digested once: the cost follows the term's distinct subterms, not its unshared
 tree. Proof terms are built with sharing and can unfold to billions of nodes
 (`AllocFba.FBA.fthread_alloc`: 5.4·10⁹ tree nodes, 2.2·10⁵ distinct ones), which a serialized
-text would have to hold in memory at once. -/
-private partial def exprDigest (e : Expr) : StateM (ExprStructMap String) String := do
+text would have to hold in memory at once. Constants are digested under the renaming `r`: the
+digest of the term whose constants have their new names. -/
+private partial def exprDigest (r : Renaming) (e : Expr) : StateM (ExprStructMap String) String := do
   if let some digest := (← get).get? e then
     return digest
   let digest ← match e with
-    | .app f a => do pure (digestText s!"(A {← exprDigest f} {← exprDigest a})")
-    | .lam _ t b bi => do pure (digestText s!"(L {binderJson bi} {← exprDigest t} {← exprDigest b})")
-    | .forallE _ t b bi => do pure (digestText s!"(F {binderJson bi} {← exprDigest t} {← exprDigest b})")
+    | .app f a => do pure (digestText s!"(A {← exprDigest r f} {← exprDigest r a})")
+    | .lam _ t b bi => do pure (digestText s!"(L {binderJson bi} {← exprDigest r t} {← exprDigest r b})")
+    | .forallE _ t b bi => do pure (digestText s!"(F {binderJson bi} {← exprDigest r t} {← exprDigest r b})")
     | .letE _ t v b _ => do
-      pure (digestText s!"(Z {← exprDigest t} {← exprDigest v} {← exprDigest b})")
-    | .mdata _ b => exprDigest b
-    | .proj n i b => do pure (digestText s!"(P {n} {i} {← exprDigest b})")
+      pure (digestText s!"(Z {← exprDigest r t} {← exprDigest r v} {← exprDigest r b})")
+    | .mdata _ b => exprDigest r b
+    | .proj n i b => do pure (digestText s!"(P {r.name n} {i} {← exprDigest r b})")
+    | .const n ls => pure (digestText (serialize (.const (r.name n) ls)))
     | leaf => pure (digestText (serialize leaf))
   modify (·.insert e digest)
   return digest
 
-/-- 128-bit fingerprint of a declaration's kernel type and value (`exprDigest`). -/
-private def fingerprint (c : ConstantInfo) : String := Id.run do
-  let (type, seen) := (exprDigest c.type).run {}
-  let value := ((c.value? (allowOpaque := true)).map fun v => ((exprDigest v).run seen).1).getD "-"
+/-- 128-bit fingerprint of a declaration's kernel type and value (`exprDigest`), with its
+constants renamed by `r`. -/
+private def fingerprint (c : ConstantInfo) (r : Renaming := {}) : String := Id.run do
+  let (type, seen) := (exprDigest r c.type).run {}
+  let value := ((c.value? (allowOpaque := true)).map fun v => ((exprDigest r v).run seen).1).getD "-"
   return digestText s!"{type}|{value}"
 
 /-! Factual partial-fixpoint metadata for the existing AIR certificate producer. The reader
@@ -997,5 +1046,27 @@ def report (selected : Array String) (seedAll : Bool) (families : Array Name) : 
       if seedAll then [("selected_declaration_roots", namesJson selectedDeclarations),
         ("selected_declaration_evidence", Json.arr framework)] else []
     return result
+
+/-- Every checked declaration of the `selected` modules under the renaming `r` (`assurance
+--declarations [--rename FILE]`): its name, module, kind and the fingerprint of its kernel type
+and value, each with every constant renamed, and, where `r` renames it, its name in this
+environment (`original`). The list of a tree before a relocation, under the relocation's
+renaming, equals the list of the tree after it when nothing but the names changed
+(`scripts/regen.sh --relocate-compare`); two rows with one name are a name collision of the
+relocation (`scripts/regen.sh --relocate`). -/
+def declarations (selected : Array String) (r : Renaming) : MetaM Json := do
+  if selected.isEmpty then throwError "assurance declarations require modules"
+  let env := (← getEnv).setExporting false
+  let selectedSet := Std.HashSet.ofArray selected
+  let found := env.checked.get.constants.fold (init := #[]) fun found n c =>
+    if selectedSet.contains (moduleOf env n) then found.push (n, c) else found
+  let rows := (found.qsort fun a b => Name.lt a.1 b.1).map fun (n, c) =>
+    let renamed := r.name n
+    Json.mkObj <| [("name", toJson renamed.toString),
+      ("module", toJson (r.module (moduleOf env n).toName).toString),
+      ("kind", toJson (kind c)), ("fingerprint", toJson (fingerprint c r))] ++
+      if renamed != n then [("original", toJson n.toString)] else []
+  return Json.mkObj [("schema_version", toJson (1 : Nat)), ("modules", toJson selected),
+    ("declarations", Json.arr rows)]
 
 end Air2Lean.Assurance
