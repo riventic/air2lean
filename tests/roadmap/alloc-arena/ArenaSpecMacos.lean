@@ -7,8 +7,8 @@ import ArenaSpecMacos.Loop66C1
 
 The contracts of `AllocArena/Code.lean` for the aarch64-macos translation
 (`AllocArena/ArenaMacos.lean`), proved by the walks of `ArenaSpec.lean` over this module's own
-code, and its `ArenaCode` instance (`code`); `ArenaCode`'s theorems are its specification. The
-blocks between the `case instances` markers here and in `ArenaSpecMacos/*.lean` are generated:
+code (`free_ct`, …); `Code`'s theorems applied to them are its specification. The blocks between
+the `case instances` markers here and in `ArenaSpecMacos/*.lean` are generated:
 `scripts/gen-integrity.py write-instances` derives them from `ArenaSpec*.lean`'s.
 -/
 
@@ -48,8 +48,8 @@ theorem count_loop (CI : Child) (free : Bool) :
       rw [heap_ArenaAllocator_countListCapacity.loop6]
     fsym
 
-/-- `countListCapacity` (`CountSpec`). -/
-theorem count_spec : CountSpec heap_ArenaAllocator_countListCapacity := fun CI ns x =>
+/-- `countListCapacity` (`CountCt`). -/
+theorem count_spec : CountCt heap_ArenaAllocator_countListCapacity := fun CI ns x =>
   FTTotalTriple.eupd (chain_capOf_le CI ns x).sepL.eupd <| FTTotalTriple.lift fun _ => by
     unfold heap_ArenaAllocator_countListCapacity
     fsym [count_loop CI true]
@@ -194,29 +194,15 @@ theorem reset_retain_with_limit_ct :
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset
   fsym [count_spec CI, loop66_ct CI h ctx, own_kept, deinit_ct CI h, own_empty]
-
-/-- **The arena in this translation** (`ArenaCode`): its allocators, its entries and their walks
-above, from which `ArenaCode`'s theorems give the specification. -/
-def code : ArenaCode Tgt where
-  tables := tables
-  free ctx s k ra := heap_ArenaAllocator_free ctx s ⟨BitVec.ofNat 6 k⟩ ra
-  resize ctx s k n ra := heap_ArenaAllocator_resize ctx s ⟨BitVec.ofNat 6 k⟩ n ra
-  remap ctx s k n ra := heap_ArenaAllocator_remap ctx s ⟨BitVec.ofNat 6 k⟩ n ra
-  count := heap_ArenaAllocator_countListCapacity
-  deinit c v u f := heap_ArenaAllocator_deinit ⟨⟨c, v⟩, ⟨u, f⟩⟩
-  resetFreeAll ctx := heap_ArenaAllocator_reset ctx .free_all
-  resetRetain ctx := heap_ArenaAllocator_reset ctx .retain_capacity
-  resetLimit ctx l := heap_ArenaAllocator_reset ctx (.retain_with_limit l)
-  free_ct := free_ct
-  resize_ct := resize_ct
-  remap_ct := remap_ct
-  count_spec := count_spec
-  deinit_ct := deinit_ct
-  reset_free_all_ct := reset_free_all_ct
-  reset_retain_capacity_ct := reset_retain_capacity_ct
-  reset_retain_with_limit_ct := reset_retain_with_limit_ct
 -- END case instances
 
 end AllocArena.ArenaSpecMacos
 
-#print axioms AllocArena.ArenaSpecMacos.code
+#print axioms AllocArena.ArenaSpecMacos.free_ct
+#print axioms AllocArena.ArenaSpecMacos.resize_ct
+#print axioms AllocArena.ArenaSpecMacos.remap_ct
+#print axioms AllocArena.ArenaSpecMacos.count_spec
+#print axioms AllocArena.ArenaSpecMacos.deinit_ct
+#print axioms AllocArena.ArenaSpecMacos.reset_free_all_ct
+#print axioms AllocArena.ArenaSpecMacos.reset_retain_capacity_ct
+#print axioms AllocArena.ArenaSpecMacos.reset_retain_with_limit_ct

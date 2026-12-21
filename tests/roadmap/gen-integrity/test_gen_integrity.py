@@ -927,6 +927,54 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.case_instances(write=True)
                 self.assertEqual(dst.read_text(), bad)
 
+    def test_arena_instances(self):
+        # A case module's `from KEY` blocks are the public blocks derived onto its translation; it
+        # owns a block only where ARENA_INSTANCES says so, and never one equal to the public one.
+        config = {"fix": (("Spec", "Pub.lean"), {"SpecB": ("B.lean", ()), "SpecC": ("C.lean", ("own",))},
+                          ("", "/Part"))}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {}), \
+                mock.patch.object(gi, "ARENA_INSTANCES", config):
+            root = Path(tmp) / "fix"
+            for module in ("Spec", "SpecB", "SpecC"):
+                (root / module).mkdir(parents=True)
+            for gen in ("Pub.lean", "B.lean", "C.lean"):
+                (root / gen).write_text("def foo := 1\ndef bar := 2\n")
+
+            def block(role, body):
+                return f"-- BEGIN case instances {role}\n{body}\n-- END case instances\n"
+
+            for part in ("", "/Part"):
+                (root / f"Spec{part}.lean").write_text(
+                    "head\n" + block("source shared", "theorem t := foo") + block("source own", "def o := bar"))
+                (root / f"SpecB{part}.lean").write_text("b\n" + block("from shared", "stale") + block("from own", "stale"))
+                (root / f"SpecC{part}.lean").write_text("c\n" + block("from shared", "stale") + block("source own", "def o := 3"))
+            self.assertEqual(len(gi.case_instances()), 4)
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(gi.case_instances(), [])
+            self.assertEqual((root / "SpecB.lean").read_text(),
+                             "b\n" + block("from shared", "theorem t := foo") + block("from own", "def o := bar"))
+            self.assertEqual((root / "SpecC/Part.lean").read_text(),
+                             "c\n" + block("from shared", "theorem t := foo") + block("source own", "def o := 3"))
+            # Fail closed: an owned block equal to the public one, a block the case does not own,
+            # the owned block taken from the public one, a missing or reordered block, a name the
+            # case's translation lacks.
+            good = (root / "SpecC.lean").read_text()
+            for path, bad, reason in (
+                    ("SpecC.lean", good.replace("def o := 3", "def o := bar"), "is the public one"),
+                    ("SpecB.lean", "b\n" + block("from shared", "x") + block("source own", "def o := 4"), "not one"),
+                    ("SpecC.lean", good.replace("source own\ndef o := 3", "from own\nx"), "owns block own"),
+                    ("SpecB.lean", "b\n" + block("from shared", "x"), "expected"),
+                    ("SpecB.lean", "b\n" + block("from own", "x") + block("from shared", "x"), "expected")):
+                saved = (root / path).read_text()
+                (root / path).write_text(bad)
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                    gi.case_instances(write=True)
+                (root / path).write_text(saved)
+            (root / "B.lean").write_text("def foo := 1\n")
+            with self.assertRaisesRegex(ValueError, "has no bar"):
+                gi.case_instances(write=True)
+
     def test_derivation_and_drift(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"lock": "mutex"}}):

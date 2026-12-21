@@ -84,8 +84,8 @@ is unsound).
 token, the ledger at epoch `e + 1` with that epoch's whole token and both lists as lists of whole
 nodes (`Released`), which the code gives back to the child or keeps.
 
-**`reset`'s retaining modes** (`ArenaCode.reset_retain_capacity_spec`,
-`ArenaCode.reset_retain_with_limit_spec`) meet the same contract as `free_all`: from `Released`, each list gives every node back to the
+**`reset`'s retaining modes** (`Code.reset_retain_capacity_spec`,
+`Code.reset_retain_with_limit_spec`) meet the same contract as `free_all`: from `Released`, each list gives every node back to the
 child but its last one, which it keeps, resized to its share of the limit in place, replaced by a
 new node from the child, or as it is (`loop78_ct`, `loop66_ct`); the kept nodes, whole and empty,
 are the arena at epoch `e + 1` (`own_kept`). The child takes every request up to `2 ^ 63` bytes
@@ -96,13 +96,14 @@ node's buffer (`OV.Facts`: `24 + ei ≤ sz`). A failed `alloc` leaves it past th
 states this specification covers end at the first failed `alloc`.
 
 **One statement, one walk per translation.** The statements are `AllocArena/Code.lean`'s, once for
-every translation: the contract of each walk (`FreeCt`, `ResizeCt`, `RemapCt`, `CountSpec`,
-`DeinitCt`, `ResetFreeAllCt`, `ResetRetainCt`, `ResetLimitCt`) and the theorems that follow for
-every translation's code (`ArenaCode.free_spec`, `ArenaCode.resize_spec`, `ArenaCode.remap_spec`,
-`ArenaCode.reset_free_all_spec`, `ArenaCode.reset_free_all_frame`,
-`ArenaCode.reset_retain_capacity_spec`, `ArenaCode.reset_retain_with_limit_spec`). This
-translation proves each contract by `fsym` over its own code and instantiates `ArenaCode`
-(`code`). The blocks between the `case instances` markers of this module and its parts are the
+every translation: the contract of each walk (`FreeCt`, `ResizeCt`, `RemapCt`, `CountCt`,
+`DeinitCt`, `ResetFreeAllCt`, `ResetRetainCt`, `ResetLimitCt`) and the theorems that follow from
+the contracts for every translation (`Code.free_spec`, `Code.resize_spec`, `Code.remap_spec`,
+`Code.reset_free_all_spec`, `Code.reset_free_all_frame`, `Code.reset_retain_capacity_spec`,
+`Code.reset_retain_with_limit_spec`). This translation proves each contract by `fsym` over its own
+code (`free_ct`, `resize_ct`, `remap_ct`, `count_spec`, `deinit_ct`, `reset_free_all_ct`,
+`reset_retain_capacity_ct`, `reset_retain_with_limit_ct`); `Code`'s theorems applied to them are its
+specification (`Code.free_spec free_ct`, …). The blocks between the `case instances` markers of this module and its parts are the
 public walks: `scripts/gen-integrity.py write-instances` derives them onto the other translations
 (`ArenaSpecMacos*.lean`, `ArenaSpecFixed*.lean`), and its `instances` check keeps them equal; a
 translation owns a block only where its code differs (the patched arena's `free` and `resize`, the
@@ -150,8 +151,8 @@ theorem count_loop (CI : Child) (free : Bool) :
       rw [heap_ArenaAllocator_countListCapacity.loop6]
     fsym
 
-/-- `countListCapacity` (`CountSpec`). -/
-theorem count_spec : CountSpec heap_ArenaAllocator_countListCapacity := fun CI ns x =>
+/-- `countListCapacity` (`CountCt`). -/
+theorem count_spec : CountCt heap_ArenaAllocator_countListCapacity := fun CI ns x =>
   FTTotalTriple.eupd (chain_capOf_le CI ns x).sepL.eupd <| FTTotalTriple.lift fun _ => by
     unfold heap_ArenaAllocator_countListCapacity
     fsym [count_loop CI true]
@@ -296,39 +297,25 @@ theorem reset_retain_with_limit_ct :
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset
   fsym [count_spec CI, loop66_ct CI h ctx, own_kept, deinit_ct CI h, own_empty]
-
-/-- **The arena in this translation** (`ArenaCode`): its allocators, its entries and their walks
-above, from which `ArenaCode`'s theorems give the specification. -/
-def code : ArenaCode Tgt where
-  tables := tables
-  free ctx s k ra := heap_ArenaAllocator_free ctx s ⟨BitVec.ofNat 6 k⟩ ra
-  resize ctx s k n ra := heap_ArenaAllocator_resize ctx s ⟨BitVec.ofNat 6 k⟩ n ra
-  remap ctx s k n ra := heap_ArenaAllocator_remap ctx s ⟨BitVec.ofNat 6 k⟩ n ra
-  count := heap_ArenaAllocator_countListCapacity
-  deinit c v u f := heap_ArenaAllocator_deinit ⟨⟨c, v⟩, ⟨u, f⟩⟩
-  resetFreeAll ctx := heap_ArenaAllocator_reset ctx .free_all
-  resetRetain ctx := heap_ArenaAllocator_reset ctx .retain_capacity
-  resetLimit ctx l := heap_ArenaAllocator_reset ctx (.retain_with_limit l)
-  free_ct := free_ct
-  resize_ct := resize_ct
-  remap_ct := remap_ct
-  count_spec := count_spec
-  deinit_ct := deinit_ct
-  reset_free_all_ct := reset_free_all_ct
-  reset_retain_capacity_ct := reset_retain_capacity_ct
-  reset_retain_with_limit_ct := reset_retain_with_limit_ct
 -- END case instances
 
 end AllocArena.ArenaSpec
 
-#print axioms AllocArena.ArenaSpec.code
-#print axioms AllocArena.ArenaCode.free_spec
-#print axioms AllocArena.ArenaCode.resize_spec
-#print axioms AllocArena.ArenaCode.remap_spec
-#print axioms AllocArena.ArenaCode.reset_free_all_spec
-#print axioms AllocArena.ArenaCode.reset_free_all_frame
-#print axioms AllocArena.ArenaCode.reset_retain_capacity_spec
-#print axioms AllocArena.ArenaCode.reset_retain_with_limit_spec
+#print axioms AllocArena.ArenaSpec.free_ct
+#print axioms AllocArena.ArenaSpec.resize_ct
+#print axioms AllocArena.ArenaSpec.remap_ct
+#print axioms AllocArena.ArenaSpec.count_spec
+#print axioms AllocArena.ArenaSpec.deinit_ct
+#print axioms AllocArena.ArenaSpec.reset_free_all_ct
+#print axioms AllocArena.ArenaSpec.reset_retain_capacity_ct
+#print axioms AllocArena.ArenaSpec.reset_retain_with_limit_ct
+#print axioms AllocArena.Code.free_spec
+#print axioms AllocArena.Code.resize_spec
+#print axioms AllocArena.Code.remap_spec
+#print axioms AllocArena.Code.reset_free_all_spec
+#print axioms AllocArena.Code.reset_free_all_frame
+#print axioms AllocArena.Code.reset_retain_capacity_spec
+#print axioms AllocArena.Code.reset_retain_with_limit_spec
 #print axioms AllocArena.Core.grant_return
 #print axioms AllocArena.Core.own_epTok_empty
 #print axioms AllocArena.Core.granted_epTok_false
