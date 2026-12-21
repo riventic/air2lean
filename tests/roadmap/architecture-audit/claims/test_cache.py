@@ -13,10 +13,10 @@ byte-identical between the two build.sh runs. The one exception is the Shadow au
 reports, compared up to the name of the extractor's temporary driver file, which differs from
 run to run with or without the cache. Needs what check.sh needs.
 
-Before the three runs the check tree builds the fixtures once without the cache (`settle_root`):
+Before the three runs the check tree builds the root once without the cache (`settle_root`):
 Lake without the cache calls a root module stale that the cache restored when one of its imports was
-compiled in this checkout, so the root modules the fixtures import are rebuilt once in the tree,
-and both modes then see the same root build (tests/roadmap/architecture-audit/claims/test_settle.py).
+compiled in this checkout, so those modules are rebuilt once in the tree, and both modes then see
+the same root build (tests/roadmap/architecture-audit/claims/test_settle.py).
 
 The runs delete and rebuild the library's outputs, so they run in a check tree
 (`.lake/check-tree/audit-cache`, scripts/check-tree.py), never in the checkout: there they would
@@ -99,16 +99,16 @@ def require_built_root(targets):
                          'this test rebuilds nothing of it' % (', '.join(stale[:10]) or done.stdout[-2000:]))
 
 
-def settle_root(build):
+def settle_root(targets):
     """Make the check tree's root modules agree between the cache and no cache, once, before any run.
     A module restored from the shared cache has a synthetic trace that Lake accepts only with the
     cache: when an import of it was compiled in this checkout (a cache miss at its first build),
     Lake without the cache calls the restored module stale, though the cache calls it up to date. A
-    plain build of the fixtures in the tree rebuilds exactly those root modules the fixtures import,
-    in the tree (never in the checkout), and leaves real traces that both modes accept. Without it
+    plain build of the root's `targets` in the tree rebuilds exactly the stale modules, in the tree
+    (never in the checkout), and leaves real traces that both modes accept. Without it
     the uncached run below would rebuild them and compare outputs built from two different root
     builds."""
-    run(build, None)  # an uncached build of the fixtures; the runs below start from their own outputs
+    run(['lake', 'build', *targets], None)
 
 
 def main(argv):
@@ -121,11 +121,11 @@ def main(argv):
             tree = check_tree.create(ROOT / '.lake/check-tree/audit-cache', [], ROOT)
         except (ValueError, OSError, subprocess.CalledProcessError) as error:
             raise SystemExit(f'check tree: {error}')
-        return subprocess.run([sys.executable, '-B', str(tree / Path(__file__).resolve().relative_to(ROOT))],
-                              cwd=tree).returncode
+        return subprocess.run([sys.executable, '-B', str(tree / Path(__file__).resolve().relative_to(ROOT)),
+                               *targets], cwd=tree).returncode
     build = ['bash', str(HERE / 'build.sh')]
     fill = [sys.executable, '-B', str(ROOT / 'scripts/cas.py'), 'run', '--', 'lake', 'build', 'AuditClaims']
-    settle_root([sys.executable, '-B', str(ROOT / 'scripts/fixtures.py'), 'build', 'AuditClaims'])
+    settle_root(argv)
     # The extractor records whether its tool olean was reused; a first audit in a new checkout
     # has no record yet. Make both build.sh runs see the same state.
     import assumptions
