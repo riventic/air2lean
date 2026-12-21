@@ -23,8 +23,6 @@ def ioRwLockCode : IoRwLockCode Tgt where
   M := ioMutex
   S := ioSem
   c_eq := rfl
-  wait_unm_pre _ _ hu := hu
-  wait_unm_keep _ _ _ _ := ⟨fun h => h, fun h => h⟩
   σL := Io_RwLock_lockUncancelableLocals
   EL := Io_RwLock_lockUncancelableExit
   lret := .ret

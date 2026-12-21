@@ -343,7 +343,7 @@ theorem update_spec (rp : Res) (hp : rp.Plain) {k : Nat} (hk : k < 2)
     (proto wkOf).WP 1 ((update mi.lock mi.unlock sPtr).run ()) (fun _ G' m' _ => m'.current = 1 ∧
       (proto wkOf).inv (upd G' 1 (gOut rp (.wk (k + 1) false))) m') G m d := by
   unfold update
-  fsym [mi.lock_wp (fits wkOf) rfl rfl hmc.symm _ (gOut rp (.wk k false)) _ _ trivial hp.unmetered,
+  fsym [mi.lock_wp (fits wkOf) rfl rfl hmc.symm _ (gOut rp (.wk k false)) _ _ trivial hp,
     mi.unlock_wp (fits wkOf) rfl rfl hmc.symm,
     (fits wkOf).wp_hold (g' := gH rp (.wk k false)), (fits wkOf).wp_hold (g' := gH rp (.wk k true)),
     (fits wkOf).wp_hold (g' := gH rp (.wk (k + 1) false)), U_hold, shape_mid, shape_done,
@@ -692,7 +692,7 @@ theorem main_spec (wk : Ptr → Tgt) (hwk : ∀ p, wkOf (wk p) = some p) {σ : P
   -- invariant's hypothesis fixes it before the post's obligations (`hR`) mention it.
   fsym [FTriple.allocStack', inv_start (wkOf := wkOf), inv_spawn (wkOf := wkOf),
     (fun {w : Res} (hw : w.Plain) =>
-      mi.lock_wp (fits wkOf) rfl rfl hmc.symm 0 (gRun w) rfl rfl trivial hw.unmetered io),
+      mi.lock_wp (fits wkOf) rfl rfl hmc.symm 0 (gRun w) rfl rfl trivial hw io),
     snapshot_ok (wkOf := wkOf),
     (fits wkOf).wp_hold (G' := upd _ 0 (gH ?rp .run _)) (g' := gH ?rp .run), U_hold,
     mi.unlock_wp (fits wkOf) rfl rfl hmc.symm, wp_join (wkOf := wkOf), main_join (wkOf := wkOf),

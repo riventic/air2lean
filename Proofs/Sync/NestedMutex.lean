@@ -88,7 +88,7 @@ each lock (`MutexImpl.lock_wp`, `unlock_wp_to`, `unlock_wp`) with the builder's 
 generic relabels between the calls. -/
 theorem nested_wp (mi : MutexImpl Tgt) (hcA : A.c = mi.c) (hcB : B.c = mi.c) (t : ThreadId)
     (g : γ) (hgA : A.ph g = .out) (hgB : B.ph g = .away)
-    (hu : 0 < (A.part g).gh.ac.frag .unmetered) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hpl : (A.part g).Plain) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : (proto (Tgt := Tgt) A B).inv (upd G t g) m) :
     (proto A B).WP t (nested mi.lock mi.unlock A.ptr B.ptr io) (fun _ G' m' _ =>
       m'.current = t ∧ ∃ g', Back A B g g' ∧ (proto (Tgt := Tgt) A B).inv (upd G' t g') m')
@@ -97,7 +97,7 @@ theorem nested_wp (mi : MutexImpl Tgt) (hcA : A.c = mi.c) (hcB : B.c = mi.c) (t 
   -- each relabel of `t` at one lock keeps the other kept: `Pair.U_setA` (at `hp.symm` for `B`)
   unfold nested
   -- `lock A`, away from `B`
-  refine WP.bind (WP.mono ?_ (mi.lock_wp hA rfl rfl hcA t g hgA hgB trivial hu io G m d hi))
+  refine WP.bind (WP.mono ?_ (mi.lock_wp hA rfl rfl hcA t g hgA hgB trivial hpl io G m d hi))
   rintro _ G₁ m₁ d₁ ⟨-, -, rL, hi₁⟩
   -- back at `B`'s `out`: `t` holds `A`, so it is not in the futex queue
   have hq₁ : m₁.waiters.any (·.1 == t) = false := by
@@ -119,7 +119,7 @@ theorem nested_wp (mi : MutexImpl Tgt) (hcA : A.c = mi.c) (hcB : B.c = mi.c) (t 
     rw [← hg₃, A.part_set, hp.part_ba, A.part_set]
   -- `lock B`, holding `A` at `holdsAway`
   refine WP.bind (WP.mono ?_ (mi.lock_wp hB rfl rfl hcB t g₃ h3B (Or.inr h3A) trivial
-    (by rw [← hp.part, h3p]; exact hu) io G₁ m₁ d₁ hi₃))
+    (by rw [← hp.part, h3p]; exact hpl) io G₁ m₁ d₁ hi₃))
   rintro _ G₂ m₂ d₂ ⟨-, hc₂, rL', hi₄⟩
   -- `unlock B`
   refine WP.bind (WP.mono ?_ (mi.unlock_wp_to hB rfl rfl hcB t g₃ rL' h3B h3h (Or.inr h3A) io G₂
@@ -164,7 +164,7 @@ thread out of `A` and away from `B` with the part `rp`, for apart words and unsh
 theorem nested_prod (mi : MutexImpl Tgt) (hmc : c = mi.c)
     (hap : (lockA bA oA bB oB RA RB c hc).ApartL (lockB bB oB RB c hc).toLockWord)
     (hRA : ∀ xs, (RA xs).Unshared) (hRB : ∀ xs, (RB xs).Unshared) (t : ThreadId) (rp : Res)
-    (x : X) (hu : 0 < rp.gh.ac.frag .unmetered) (io : Io) (G : ThreadId → FLG2 × X) (m : Mem)
+    (x : X) (hpl : rp.Plain) (io : Io) (G : ThreadId → FLG2 × X) (m : Mem)
     (d : Nat)
     (hi : (proto (Tgt := Tgt) (lockA bA oA bB oB RA RB c hc) (lockB bB oB RB c hc)).inv
       (upd G t ({ phA := .out, phB := .away, part := rp }, x)) m) :
@@ -176,7 +176,7 @@ theorem nested_prod (mi : MutexImpl Tgt) (hmc : c = mi.c)
           (upd G' t g') m')
       G m d :=
   nested_wp (FLock.prodPair hap) (fun _ => Iff.rfl) (fun _ h => h) (fun _ => hRA _)
-    (fun _ => hRB _) mi hmc hmc t ({ phA := .out, phB := .away, part := rp }, x) rfl rfl hu io G
+    (fun _ => hRB _) mi hmc hmc t ({ phA := .out, phB := .away, part := rp }, x) rfl rfl hpl io G
     m d hi
 
 end Prod

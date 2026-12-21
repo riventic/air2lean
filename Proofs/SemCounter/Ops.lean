@@ -364,7 +364,7 @@ theorem wp_post (I : SemImpl Tgt) (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p) (t 
   refine I.post_wp fits rfl hLc hp t (gW (rsum rp rT) k true s) (gW rp (k + 1) false 0) rT rfl rfl
     rfl ⟨rfl, .inl rfl⟩ rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ rfl hdj (fun G rL m hi' => ?_)
     (fun G rL m hi' r hr => ?_) (fun G rX m h₁ h₂ sh sc hu _ hsi hci => U_give hk hu hci hsi)
-    io G m d hpl.2 hi hc
+    io G m d hpl hi hc
   · obtain ⟨hf, -⟩ := facts G rL m hi'
     show pv (xs _) = pv (xs _) + 1 ∧ (pv (xs _)).toNat + 1 < 2 ^ 64
     unfold pv; rw [hf, hhold G]; decide
