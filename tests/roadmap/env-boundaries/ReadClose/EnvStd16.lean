@@ -170,26 +170,25 @@ example {H : Host} {errs : List IoError} (hC : Contract H.ops errs) {fd : BitVec
       fsym [FTotalTriple.errno_ok_step errno_ok, FTotalTriple.errno_err_step errno_err]
   trivial
 
-/-- With the open handle, the same write walks (`write_hostOwn`). -/
-example {H : Host} {fd : BitVec 32} {h : Handle} {q : Ptr} {A S k n : Nat} {K : BlockKind}
-    {bs : Array Byte} {buf : List UInt8} (hfd : handle? fd = some h)
-    (ho : H.ops.isOpen H.env h = true) (hn : 0 < n) (hk : k + n ≤ bs.size) (hn64 : n < 2 ^ 64)
-    (hbuf : byteValues? (bs.extract k (k + n)).toList = some buf) :
-    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (write (fd, q.add k, BitVec.ofNat 64 n))
-      (fun v => ⟪v = (H.afterWrite h buf).1⟫ ⋆
-        (hostOwn (H.afterWrite h buf).2 ⋆ up (bytesAt q A S K bs))) := by
+/-- With the open handle, a write of `c` buffer bytes walks, one case per answer of the host
+(`write_ok_hostOwn`, `write_wouldBlock_hostOwn`, …). -/
+example {H : Host} {errs : List IoError} (hC : Contract H.ops errs) {fd : BitVec 32} {h : Handle}
+    {q : Ptr} {A S : Nat} {K : BlockKind} {buf : List UInt8} {c : BitVec 64}
+    (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hn : 0 < c.toNat)
+    (hk : c.toNat ≤ buf.length) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (received buf))) (write (fd, q, c))
+      (fun _ => hostOwn (H.afterWrite h (offered buf q q c.toNat)).2 ⋆
+        up (bytesAt q A S K (received buf))) := by
   fsym
 
 set_option linter.unusedVariables false in
-example {H : Host} {fd : BitVec 32} {h : Handle} {q : Ptr} {A S k n : Nat} {K : BlockKind}
-    {bs : Array Byte} {buf : List UInt8} (hfd : handle? fd = some h) (hn : 0 < n)
-    (hk : k + n ≤ bs.size) (hn64 : n < 2 ^ 64)
-    (hbuf : byteValues? (bs.extract k (k + n)).toList = some buf) : True := by
+example {H : Host} {errs : List IoError} (hC : Contract H.ops errs) {fd : BitVec 32} {h : Handle}
+    {q : Ptr} {A S : Nat} {K : BlockKind} {buf : List UInt8} {c : BitVec 64}
+    (hfd : handle? fd = some h) (hn : 0 < c.toNat) (hk : c.toNat ≤ buf.length) : True := by
   fail_if_success
-    have : FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs))
-        (write (fd, q.add k, BitVec.ofNat 64 n))
-        (fun v => ⟪v = (H.afterWrite h buf).1⟫ ⋆
-          (hostOwn (H.afterWrite h buf).2 ⋆ up (bytesAt q A S K bs))) := by
+    have : FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (received buf))) (write (fd, q, c))
+        (fun _ => hostOwn (H.afterWrite h (offered buf q q c.toNat)).2 ⋆
+          up (bytesAt q A S K (received buf))) := by
       fsym
   trivial
 

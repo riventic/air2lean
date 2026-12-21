@@ -71,6 +71,56 @@ theorem Host.afterRead_isOpen {H : Host} {errs : List IoError} (hc : Contract H.
     rw [hrd] at hf
     cases res <;> exact hf
 
+-- The size of a buffer of defined bytes (the bounds of pointers into it, for the arithmetic).
+attribute [fsym_arith] Linux.received_size
+
+/-- The defined bytes of a part of a received buffer are that part. -/
+theorem byteValues?_received_extract (b : List UInt8) (i j : Nat) :
+    Linux.byteValues? ((Linux.received b).extract i j).toList = some ((b.drop i).take (j - i)) := by
+  rw [Linux.received_eq, Array.toList_extract, List.extract_eq_take_drop, List.toList_toArray,
+    ← List.map_drop, ← List.map_take, Linux.byteValues?_map]
+
+/-- The `n` bytes from the pointer `p` on of a buffer `buf` at `q` (what a write at `p` offers). -/
+def offered (buf : List UInt8) (q p : Ptr) (n : Nat) : List UInt8 :=
+  (buf.drop (p.off - q.off).toNat).take n
+
+/-- A write keeps the installed operations. -/
+@[simp] theorem Host.afterWrite_ops (H : Host) (h : Handle) (b : List UInt8) :
+    (H.afterWrite h b).2.ops = H.ops := by
+  unfold Host.afterWrite
+  cases H.ops.write H.env h b with
+  | mk res s' => cases res <;> rfl
+
+/-- A write on an open handle keeps which handles are open (ENV-01's `writeFrame`). -/
+theorem Host.afterWrite_isOpen {H : Host} {errs : List IoError} (hc : Contract H.ops errs)
+    {h : Handle} (ho : H.ops.isOpen H.env h = true) (b : List UInt8) (h' : Handle) :
+    H.ops.isOpen (H.afterWrite h b).2.env h' = H.ops.isOpen H.env h' := by
+  have hf := hc.writeFrame H.env h b h' ho
+  unfold Host.afterWrite
+  cases hw : H.ops.write H.env h b with
+  | mk res s' =>
+    rw [hw] at hf
+    cases res <;> exact hf
+
+/-- The log after an accepted write: the accepted prefix. -/
+theorem Host.afterWrite_log_ok {H : Host} {h : Handle} {b : List UInt8} {n : Nat}
+    (hr : (H.ops.write H.env h b).1 = .ok n) :
+    (H.afterWrite h b).2.log = H.log ++ [.wrote h (b.take n)] := by
+  unfold Host.afterWrite
+  cases hw : H.ops.write H.env h b with
+  | mk res s' => rw [hw] at hr; subst hr; rfl
+
+/-- The log after a failed write: the error. -/
+theorem Host.afterWrite_log_err {H : Host} {h : Handle} {b : List UInt8} {e : IoError}
+    (hr : (H.ops.write H.env h b).1 = .error e) :
+    (H.afterWrite h b).2.log = H.log ++ [.failed h e] := by
+  unfold Host.afterWrite
+  cases hw : H.ops.write H.env h b with
+  | mk res s' => rw [hw] at hr; subst hr; rfl
+
+-- A request keeps the installed operations (for the arithmetic's normal form of hosts' facts).
+attribute [fsym_arith] Host.afterRead_ops Host.afterWrite_ops
+
 end Env
 
 namespace Full
@@ -80,8 +130,9 @@ open FAssn
 namespace FTotalTriple
 
 /-- **`write` of `n` owned, defined bytes** from byte `k` of `bytesAt` on an open handle: the
-result and the host after the request (`Host.afterWrite`); the bytes stay. -/
-@[fsym] theorem write_hostOwn {H : Env.Host} {fd : BitVec 32} {h : Env.Handle} {q : Ptr}
+result and the host after the request (`Host.afterWrite`); the bytes stay. The walk takes its
+cases by the host's answer (`write_ok_hostOwn`, `write_err_hostOwn`, below). -/
+theorem write_hostOwn {H : Env.Host} {fd : BitVec 32} {h : Env.Handle} {q : Ptr}
     {A S k n : Nat} {K : BlockKind} {bs : Array Byte} {buf : List UInt8}
     (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hn : 0 < n)
     (hk : k + n ≤ bs.size) (hn64 : n < 2 ^ 64)
@@ -301,6 +352,168 @@ variable {H : Env.Host} {fd : BitVec 32} {h : Env.Handle} {q : Ptr} {A S : Nat} 
   read_err_hostOwn _ hfd ho hn (Env.errOf?_last h0 h1 h2 h3 h4 h5)
 
 end ReadErrors
+
+/-! ### The answer of a write, case by case
+
+As for `read`: one rule per case of the host's answer to a `write` of the `c` bytes from byte `k`
+of a buffer of defined bytes (`received buf`, the bytes `bytesAt` holds of a byte array whose
+bytes are all defined), each with the closed side condition `errOf? (H.ops.write H.env h b).1 = k`
+on the offered bytes `b = (buf.drop k).take c.toNat`; the last error's rule takes the others'
+negations. -/
+
+section WriteAnswers
+
+variable {H : Env.Host} {fd : BitVec 32} {h : Env.Handle} {p q : Ptr} {A S : Nat} {K : BlockKind}
+  {buf : List UInt8} {c : BitVec 64}
+
+/-- `write_hostOwn` of the `c` bytes at `p` of a buffer of defined bytes at `q`. -/
+private theorem write_received (hfd : Env.Linux.handle? fd = some h)
+    (ho : H.ops.isOpen H.env h = true) (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hn : 0 < c.toNat) (hk : (p.off - q.off).toNat + c.toNat ≤ buf.length) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (Env.Linux.received buf)))
+      (Env.Linux.write (fd, p, c))
+      (fun v => ⟪v = (H.afterWrite h (Env.offered buf q p c.toNat)).1⟫ ⋆
+        (hostOwn (H.afterWrite h (Env.offered buf q p c.toNat)).2 ⋆
+          up (bytesAt q A S K (Env.Linux.received buf)))) := by
+  have hp : q.add ((p.off - q.off).toNat : Nat) = p := by
+    obtain ⟨pb, po⟩ := p
+    obtain ⟨qb, qo⟩ := q
+    simp only [Ptr.add, Ptr.mk.injEq] at hpb hpo ⊢
+    exact ⟨hpb.symm, by omega⟩
+  have ht := write_hostOwn (q := q) (A := A) (S := S) (K := K) (k := (p.off - q.off).toNat)
+    (n := c.toNat) hfd ho hn (by rw [Env.Linux.received_size]; exact hk) c.isLt
+    (by rw [Env.byteValues?_received_extract, Nat.add_sub_cancel_left])
+  rw [hp] at ht
+  simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq, Env.offered] using ht
+
+/-- **`write` that was accepted**: `0 < n ≤ c` bytes (ENV-01's `writeProgress`). -/
+theorem write_ok_hostOwn {errs : List Env.IoError} (hc : Env.Contract H.ops errs)
+    (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true)
+    (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hn : 0 < c.toNat) (hk : (p.off - q.off).toNat + c.toNat ≤ buf.length)
+    (hr : Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = none) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (Env.Linux.received buf)))
+      (Env.Linux.write (fd, p, c))
+      (fun v => FAssn.ex fun n : Nat =>
+        ⟪(H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = .ok n ∧ 0 < n ∧ n ≤ c.toNat ∧
+          v = BitVec.ofNat 64 n⟫ ⋆
+        (hostOwn (H.afterWrite h (Env.offered buf q p c.toNat)).2 ⋆
+          up (bytesAt q A S K (Env.Linux.received buf)))) := by
+  refine (write_received hfd ho hpb hpo hn hk).post fun v r hq => ?_
+  obtain ⟨hv, hq⟩ := sep_lift.mp hq
+  obtain ⟨n, hR⟩ : ∃ n, (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = .ok n := by
+    cases hx : (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 with
+    | ok n => exact ⟨n, rfl⟩
+    | error e => rw [hx] at hr; cases hr
+  have hw : H.ops.write H.env h (Env.offered buf q p c.toNat) =
+      (.ok n, (H.ops.write H.env h (Env.offered buf q p c.toNat)).2) := by rw [← hR]
+  have hne : Env.offered buf q p c.toNat ≠ [] := by
+    intro e; have := congrArg List.length e; simp [Env.offered] at this; omega
+  obtain ⟨hpos, hle⟩ := hc.writeProgress H.env h _ n _ ho hne hw
+  have hlen : (Env.offered buf q p c.toNat).length ≤ c.toNat := by simp [Env.offered]; omega
+  refine ⟨n, sep_lift.mpr ⟨⟨hR, hpos, by omega, ?_⟩, hq⟩⟩
+  rw [hv]; unfold Env.Host.afterWrite; rw [hw]
+
+/-- **`write` that failed with `e`**: the raw return is `-errno(e)`. -/
+theorem write_err_hostOwn (e : Env.IoError) (hfd : Env.Linux.handle? fd = some h)
+    (ho : H.ops.isOpen H.env h = true) (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hn : 0 < c.toNat) (hk : (p.off - q.off).toNat + c.toNat ≤ buf.length)
+    (hr : Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = some e) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (Env.Linux.received buf)))
+      (Env.Linux.write (fd, p, c))
+      (fun v => ⟪(H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = .error e ∧
+          v = Env.Linux.errReturn e⟫ ⋆
+        (hostOwn (H.afterWrite h (Env.offered buf q p c.toNat)).2 ⋆
+          up (bytesAt q A S K (Env.Linux.received buf)))) := by
+  refine (write_received hfd ho hpb hpo hn hk).post fun v r hq => ?_
+  obtain ⟨hv, hq⟩ := sep_lift.mp hq
+  have hR := Env.errOf?_eq_some.mp hr
+  have hw : H.ops.write H.env h (Env.offered buf q p c.toNat) =
+      (.error e, (H.ops.write H.env h (Env.offered buf q p c.toNat)).2) := by rw [← hR]
+  refine sep_lift.mpr ⟨⟨hR, ?_⟩, hq⟩
+  rw [hv]; unfold Env.Host.afterWrite; rw [hw]
+
+attribute [fsym] write_ok_hostOwn
+
+@[fsym] theorem write_wouldBlock_hostOwn (hfd : Env.Linux.handle? fd = some h)
+    (ho : H.ops.isOpen H.env h = true) (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hn : 0 < c.toNat) (hk : (p.off - q.off).toNat + c.toNat ≤ buf.length)
+    (hr : Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = some .wouldBlock) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (Env.Linux.received buf)))
+      (Env.Linux.write (fd, p, c))
+      (fun v => ⟪(H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = .error .wouldBlock ∧
+          v = Env.Linux.errReturn .wouldBlock⟫ ⋆
+        (hostOwn (H.afterWrite h (Env.offered buf q p c.toNat)).2 ⋆
+          up (bytesAt q A S K (Env.Linux.received buf)))) :=
+  write_err_hostOwn _ hfd ho hpb hpo hn hk hr
+
+@[fsym] theorem write_brokenPipe_hostOwn (hfd : Env.Linux.handle? fd = some h)
+    (ho : H.ops.isOpen H.env h = true) (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hn : 0 < c.toNat) (hk : (p.off - q.off).toNat + c.toNat ≤ buf.length)
+    (hr : Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = some .brokenPipe) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (Env.Linux.received buf)))
+      (Env.Linux.write (fd, p, c))
+      (fun v => ⟪(H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = .error .brokenPipe ∧
+          v = Env.Linux.errReturn .brokenPipe⟫ ⋆
+        (hostOwn (H.afterWrite h (Env.offered buf q p c.toNat)).2 ⋆
+          up (bytesAt q A S K (Env.Linux.received buf)))) :=
+  write_err_hostOwn _ hfd ho hpb hpo hn hk hr
+
+@[fsym] theorem write_noSpaceLeft_hostOwn (hfd : Env.Linux.handle? fd = some h)
+    (ho : H.ops.isOpen H.env h = true) (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hn : 0 < c.toNat) (hk : (p.off - q.off).toNat + c.toNat ≤ buf.length)
+    (hr : Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = some .noSpaceLeft) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (Env.Linux.received buf)))
+      (Env.Linux.write (fd, p, c))
+      (fun v => ⟪(H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = .error .noSpaceLeft ∧
+          v = Env.Linux.errReturn .noSpaceLeft⟫ ⋆
+        (hostOwn (H.afterWrite h (Env.offered buf q p c.toNat)).2 ⋆
+          up (bytesAt q A S K (Env.Linux.received buf)))) :=
+  write_err_hostOwn _ hfd ho hpb hpo hn hk hr
+
+@[fsym] theorem write_accessDenied_hostOwn (hfd : Env.Linux.handle? fd = some h)
+    (ho : H.ops.isOpen H.env h = true) (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hn : 0 < c.toNat) (hk : (p.off - q.off).toNat + c.toNat ≤ buf.length)
+    (hr : Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = some .accessDenied) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (Env.Linux.received buf)))
+      (Env.Linux.write (fd, p, c))
+      (fun v => ⟪(H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = .error .accessDenied ∧
+          v = Env.Linux.errReturn .accessDenied⟫ ⋆
+        (hostOwn (H.afterWrite h (Env.offered buf q p c.toNat)).2 ⋆
+          up (bytesAt q A S K (Env.Linux.received buf)))) :=
+  write_err_hostOwn _ hfd ho hpb hpo hn hk hr
+
+@[fsym] theorem write_inputOutput_hostOwn (hfd : Env.Linux.handle? fd = some h)
+    (ho : H.ops.isOpen H.env h = true) (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hn : 0 < c.toNat) (hk : (p.off - q.off).toNat + c.toNat ≤ buf.length)
+    (hr : Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = some .inputOutput) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (Env.Linux.received buf)))
+      (Env.Linux.write (fd, p, c))
+      (fun v => ⟪(H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = .error .inputOutput ∧
+          v = Env.Linux.errReturn .inputOutput⟫ ⋆
+        (hostOwn (H.afterWrite h (Env.offered buf q p c.toNat)).2 ⋆
+          up (bytesAt q A S K (Env.Linux.received buf)))) :=
+  write_err_hostOwn _ hfd ho hpb hpo hn hk hr
+
+/-- The last error: none of the other cases. -/
+@[fsym] theorem write_connectionReset_hostOwn (hfd : Env.Linux.handle? fd = some h)
+    (ho : H.ops.isOpen H.env h = true) (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hn : 0 < c.toNat) (hk : (p.off - q.off).toNat + c.toNat ≤ buf.length)
+    (h0 : ¬Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = none)
+    (h1 : ¬Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = some .wouldBlock)
+    (h2 : ¬Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = some .brokenPipe)
+    (h3 : ¬Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = some .noSpaceLeft)
+    (h4 : ¬Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = some .accessDenied)
+    (h5 : ¬Env.errOf? (H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = some .inputOutput) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (Env.Linux.received buf)))
+      (Env.Linux.write (fd, p, c))
+      (fun v => ⟪(H.ops.write H.env h (Env.offered buf q p c.toNat)).1 = .error .connectionReset ∧
+          v = Env.Linux.errReturn .connectionReset⟫ ⋆
+        (hostOwn (H.afterWrite h (Env.offered buf q p c.toNat)).2 ⋆
+          up (bytesAt q A S K (Env.Linux.received buf)))) :=
+  write_err_hostOwn _ hfd ho hpb hpo hn hk (Env.errOf?_last h0 h1 h2 h3 h4 h5)
+
+end WriteAnswers
 
 /-! ### The program's errno of a raw return
 

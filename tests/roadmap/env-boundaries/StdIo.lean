@@ -1,4 +1,5 @@
 import ZigLean.Env.Linux
+import ZigLean.Sep.Full.AutoAll
 import EnvStdIo
 import EnvStd15.Gen
 
@@ -11,16 +12,22 @@ import EnvStd15.Gen
 function is modelled by hand: every theorem below is about generated code, under the ENV-01
 contract of the installed operations and the ENV-03 binding of the three primitives. Zig 0.16.0's
 and 0.17.1's `posix.read` and `Io.Threaded.closeFd` are proved in `ReadClose/`.
+
+The statements are total triples of the full-state logic over the host fragment `hostOwn H`
+(`docs/sep-full-state.md` §Environment fragments), for every installed host `H` that meets
+ENV-01's contract. `fsym` walks the generated code with the library's host rules
+(`ZigLean/Sep/Full/EnvHost.lean`: one case per answer of the host) and this program's
+`posix.errno` facts (`errno_ok`, `errno_err`).
 -/
 
 namespace EnvStd15.Proofs
-open Zig Zig.Env Zig.Env.Linux EnvStdIo
+open Zig Zig.Env Zig.Env.Linux Zig.Full Zig.Full.FAssn EnvStdIo
 
 theorem errno_err (e : IoError) :
     posix_errno__anon_c57b4435c781 (errReturn e) = pure ⟨BitVec.ofNat 16 (errno e)⟩ := by
   cases e <;> rfl
 
-theorem errno_ok (n : Nat) (h1 : n ≤ 2147479552) :
+theorem errno_ok (n : Nat) (h1 : n < 2 ^ 63) :
     posix_errno__anon_c57b4435c781 (BitVec.ofNat 64 n) = pure os_linux_E__enum_1.SUCCESS := by
   have hti : (BitVec.ofNat 64 n).toInt = n := by
     rw [BitVec.toInt_eq_toNat_of_lt] <;> simp <;> omega
@@ -30,7 +37,8 @@ theorem errno_ok (n : Nat) (h1 : n ≤ 2147479552) :
     omega
   have hlt : Zig.lt true (BitVec.ofNat 64 n) 0#64 = false := by
     simp [Zig.lt, BitVec.slt, hti]
-  simp [posix_errno__anon_c57b4435c781, zig_unfold, hgt, hlt, Zig.enumOf, os_linux_E__enum_1.ofInt?, Zig.val]
+  simp [posix_errno__anon_c57b4435c781, zig_unfold, hgt, hlt, Zig.enumOf, os_linux_E__enum_1.ofInt?,
+    Zig.val]
   rfl
 
 /-- The error name of each modelled error in `posix.write`'s switch. -/
@@ -42,373 +50,225 @@ def writeErrName : IoError → ErrName
   | .inputOutput => "InputOutput"
   | .connectionReset => "ConnectionResetByPeer"
 
-theorem closeErrno : posix_errno__anon_c57b4435c781 0#64 = pure os_linux_E__enum_1.SUCCESS := rfl
+/-! ## The host since an earlier host -/
 
-/-- What `posix.write` returns for an `Ops.write` result. -/
-def writeResult : Except IoError Nat → Except ErrName (BitVec 64)
-  | .ok n => .ok (BitVec.ofNat 64 n)
-  | .error e => .error (writeErrName e)
+/-- Since `H0`, the host `H` took only writes to `h`, which accepted `out`; the open handles are
+`H0`'s. -/
+structure Wrote (H0 H : Host) (h : Handle) (out : List UInt8) : Prop where
+  isOpen : ∀ h', H.ops.isOpen H.env h' = H0.ops.isOpen H0.env h'
+  log : ∃ evs, H.log = H0.log ++ evs ∧ OnlyWrites h evs ∧ written evs = out
 
-/-- One iteration of `posix.write`'s retry loop: one `write` of at most `2147479552` bytes. -/
-theorem write_loop_body {m : Mem} {fd : BitVec 32} {h : Handle} {s : Slice} {buf : List UInt8}
-    {errs : List IoError} (hc : Contract m.host.ops errs)
-    (ho : OpenAt fd m h) (hb : BytesAt m s.ptr buf) (hl : s.len.toNat = buf.length)
-    (hne : buf ≠ []) (hst : m.SingleThread) (st : posix_writeLocals) :
-    ∃ m1 : Mem, m1.blocks = m.blocks ∧ m1.host = m.host ∧ m1.SingleThread ∧
-      ((posix_write.loop9 fd s).run st).run m = pure ((.ret (writeResult
-        (m.host.ops.write m.host.env h (buf.take 2147479552)).1), st),
-        { m1 with host := (m.host.afterWrite h (buf.take 2147479552)).2 }) := by
-  have hlen64 : buf.length < 2 ^ 64 := hl ▸ s.len.isLt
-  obtain ⟨k, hkdef⟩ : ∃ k, k = min 2147479552 buf.length := ⟨_, rfl⟩
-  have hk : (buf.take 2147479552).length = k := by simp [hkdef, Nat.min_comm]
-  have hk31 : k < 2 ^ 31 := by omega
-  have hne' : buf.take 2147479552 ≠ [] := by
-    intro e; have := congrArg List.length e; rw [hk] at this; simp at this
-    cases buf with
-    | nil => exact hne rfl
-    | cons _ _ => simp at hkdef; omega
-  -- The body's step tick changes only `ticks`: the write runs on the ticked memory.
-  obtain ⟨m1, hw, hb1, hh1, hs1⟩ :=
-    write_run (m := { m with ticks := m.ticks + 1 }) ho (hb.take 2147479552) hne' (by omega) hst
-  refine ⟨m1, hb1, hh1, hs1, ?_⟩
-  have hmin : Zig.min false 2147479552#64 s.len = BitVec.ofNat 64 k := by rw [min_cap, hl, hkdef]
-  have hc31 := @intCast31 k hk31
-  have hsw := setWidth31 k hk31
-  have hc64 := @intCast64of31 k hk31
-  rw [hk] at hw
-  have hwm : air2lean_model_2 fd s.ptr (BitVec.ofNat 64 k) { m with ticks := m.ticks + 1 } =
-      pure ((m.host.afterWrite h (buf.take 2147479552)).1,
-        { m1 with host := (m.host.afterWrite h (buf.take 2147479552)).2 }) := hw
-  have hopen := ho.2
-  unfold Host.afterWrite at hwm ⊢
-  cases hwr : m.host.ops.write m.host.env h (buf.take 2147479552) with
-  | mk r s' =>
-    cases r with
-    | ok n =>
-      have hn := hc.writeProgress m.host.env h (buf.take 2147479552) n s' hopen hne' (by rw [hwr])
-      rw [hk] at hn
-      have he := errno_ok n (by omega)
-      simp only [hwr] at hwm
-      simp [posix_write.loop9, zig_unfold, tick_apply, Zig.callM, Zig.callR, hmin, hc31, hsw, hc64, hwm, he,
-        intCast64, writeResult]
-    | error e =>
-      simp only [hwr] at hwm
-      have he := errno_err e
-      cases e <;>
-        simp [posix_write.loop9, zig_unfold, tick_apply, Zig.callM, Zig.callR, hmin, hc31, hsw, hc64, hwm, he,
-          writeResult, writeErrName, errno, os_linux_E__enum_1.SUCCESS, os_linux_E__enum_1.INTR,
-          os_linux_E__enum_1.INVAL, os_linux_E__enum_1.FAULT, os_linux_E__enum_1.SRCH,
-          os_linux_E__enum_1.AGAIN, os_linux_E__enum_1.BADF, os_linux_E__enum_1.DESTADDRREQ,
-          os_linux_E__enum_1.DQUOT, os_linux_E__enum_1.FBIG, os_linux_E__enum_1.IO,
-          os_linux_E__enum_1.NOSPC, os_linux_E__enum_1.ACCES, os_linux_E__enum_1.PERM,
-          os_linux_E__enum_1.PIPE, os_linux_E__enum_1.CONNRESET]
+/-- Since `H0`, the host `H` took writes to `h` that accepted `out`, then a write that failed
+with `e`; the open handles are `H0`'s. -/
+structure Failed (H0 H : Host) (h : Handle) (out : List UInt8) (e : IoError) : Prop where
+  isOpen : ∀ h', H.ops.isOpen H.env h' = H0.ops.isOpen H0.env h'
+  log : ∃ pre, H.log = H0.log ++ (pre ++ [.failed h e]) ∧ OnlyWrites h pre ∧ written pre = out
 
-/-- `posix.write`: one `write` (no `EINTR` in the model, so no retry). -/
-theorem posix_write_run {m : Mem} {fd : BitVec 32} {h : Handle} {s : Slice} {buf : List UInt8}
-    {errs : List IoError} (hc : Contract m.host.ops errs)
-    (ho : OpenAt fd m h) (hb : BytesAt m s.ptr buf) (hl : s.len.toNat = buf.length)
-    (hne : buf ≠ []) (hst : m.SingleThread) :
-    ∃ m1 : Mem, m1.blocks = m.blocks ∧ m1.host = m.host ∧ m1.SingleThread ∧
-      (posix_write fd s).run m = pure (writeResult
-        (m.host.ops.write m.host.env h (buf.take 2147479552)).1,
-        { m1 with host := (m.host.afterWrite h (buf.take 2147479552)).2 }) := by
-  obtain ⟨m1, hb1, hh1, hs1, hbody⟩ := write_loop_body hc ho hb hl hne hst default
-  refine ⟨m1, hb1, hh1, hs1, ?_⟩
-  have hloop : ((Zig.loop (posix_write.loop9 fd s) posix_write.again9).run default).run m =
-      pure ((.ret (writeResult (m.host.ops.write m.host.env h (buf.take 2147479552)).1), default),
-        { m1 with host := (m.host.afterWrite h (buf.take 2147479552)).2 }) := by
-    rw [loop_run_mm, hbody]
-    simp [posix_write.again9, zig_unfold]
-  have hlen0 : s.len ≠ 0#64 := by
-    intro e
-    have : buf.length = 0 := by rw [← hl, e]; rfl
-    exact hne (List.eq_nil_of_length_eq_zero this)
-  simp only [StateT.run] at hloop
-  simp [posix_write, zig_unfold, hlen0, hloop]
+theorem Wrote.refl (H : Host) (h : Handle) {out : List UInt8} (hout : out = []) :
+    Wrote H H h out :=
+  ⟨fun _ => rfl, [], by simp, fun _ hev => by simp at hev, by simp [hout, written]⟩
 
-theorem fs_File_write_run {m : Mem} {fd : BitVec 32} {h : Handle} {s : Slice} {buf : List UInt8}
-    {errs : List IoError} (hc : Contract m.host.ops errs)
-    (ho : OpenAt fd m h) (hb : BytesAt m s.ptr buf) (hl : s.len.toNat = buf.length)
-    (hne : buf ≠ []) (hst : m.SingleThread) :
-    ∃ m1 : Mem, m1.blocks = m.blocks ∧ m1.host = m.host ∧ m1.SingleThread ∧
-      (fs_File_write ⟨fd⟩ s).run m = pure (writeResult
-        (m.host.ops.write m.host.env h (buf.take 2147479552)).1,
-        { m1 with host := (m.host.afterWrite h (buf.take 2147479552)).2 }) := by
-  obtain ⟨m1, hb1, hh1, hs1, hw⟩ := posix_write_run hc ho hb hl hne hst
-  refine ⟨m1, hb1, hh1, hs1, ?_⟩
-  simp only [StateT.run] at hw
-  simp [fs_File_write, zig_unfold, Zig.callM, hw]
+/-- A write that accepted `n` bytes from `p` on: the index moves to `j = i + n`. -/
+theorem Wrote.step {H0 H : Host} {errs : List IoError} {h : Handle} {buf : List UInt8}
+    {p q : Ptr} {i j c n : Nat} (hw : Wrote H0 H h (buf.take i)) (hc : Contract H.ops errs)
+    (ho : H.ops.isOpen H.env h = true) (hr : (H.ops.write H.env h (offered buf q p c)).1 = .ok n)
+    (hp : (p.off - q.off).toNat = i) (hn : n ≤ c) (hj : j = i + n) :
+    Wrote H0 (H.afterWrite h (offered buf q p c)).2 h (buf.take j) := by
+  obtain ⟨hopen, evs, hlog, honly, hwr⟩ := hw
+  refine ⟨fun h' => ?_, evs ++ [.wrote h ((offered buf q p c).take n)], ?_, honly.append ?_, ?_⟩
+  · simp only [Host.afterWrite_ops]
+    rw [Host.afterWrite_isOpen hc ho, hopen]
+  · rw [Host.afterWrite_log_ok hr, hlog, List.append_assoc]
+  · intro ev hev
+    simp only [List.mem_singleton] at hev
+    exact ⟨_, hev⟩
+  · rw [written_append, hwr, hj, List.take_add]
+    simp [written, offered, hp, List.take_take, Nat.min_eq_left hn]
 
-/-! ## `fs.File.writeAll`'s loop
+/-- A write that failed with `e`. -/
+theorem Wrote.fail {H0 H : Host} {errs : List IoError} {h : Handle} {out b : List UInt8}
+    {e : IoError} (hw : Wrote H0 H h out) (hc : Contract H.ops errs)
+    (ho : H.ops.isOpen H.env h = true) (hr : (H.ops.write H.env h b).1 = .error e) :
+    e ∈ errs ∧ Failed H0 (H.afterWrite h b).2 h out e := by
+  obtain ⟨hopen, evs, hlog, honly, hwr⟩ := hw
+  refine ⟨hc.writeError H.env h b e _ ho (by rw [← hr]), fun h' => ?_, evs, ?_, honly, hwr⟩
+  · simp only [Host.afterWrite_ops]
+    rw [Host.afterWrite_isOpen hc ho, hopen]
+  · rw [Host.afterWrite_log_err hr, hlog, List.append_assoc]
 
-Each iteration first pays one step tick (`Zig.tick`), so the body runs on
-`{ m with ticks := m.ticks + 1 }`. -/
+/-- The first error after `i < buf.length` accepted bytes, in `writeAll`'s exit form. -/
+theorem Wrote.failPost {H0 H : Host} {errs : List IoError} {h : Handle} {buf b : List UInt8}
+    {i : Nat} {e : IoError} (hw : Wrote H0 H h (buf.take i)) (hc : Contract H.ops errs)
+    (ho : H.ops.isOpen H.env h = true) (hr : (H.ops.write H.env h b).1 = .error e)
+    (hi : i < buf.length) :
+    ∃ e' i', writeErrName e = writeErrName e' ∧ e' ∈ errs ∧ i' < buf.length ∧
+      Failed H0 (H.afterWrite h b).2 h (buf.take i') e' :=
+  have hf := hw.fail hc ho hr
+  ⟨e, i, rfl, hf.1, hi, hf.2⟩
 
-theorem writeAll_body_done {fd : BitVec 32} {s : Slice} {st : fs_File_writeAllLocals} {m : Mem}
-    (hidx : st.index = s.len) :
-    ((fs_File_writeAll.loop5 ⟨fd⟩ s).run st).run m =
-      pure ((.br4, st), { m with ticks := m.ticks + 1 }) := by
-  have hlt : Zig.lt false st.index s.len = false := by
-    simp only [Zig.lt, hidx, Bool.false_eq_true, ite_false, BitVec.ult]; simp
-  simp only [StateT.run, fs_File_writeAll.loop5, zig_unfold, tick_apply, Zig.callM, hlt, Bool.false_eq_true,
-    ↓reduceIte]
+theorem Wrote.of_take {H0 H : Host} {h : Handle} {buf : List UInt8} {i : Nat}
+    (hw : Wrote H0 H h (buf.take i)) (hi : buf.length ≤ i) : Wrote H0 H h buf := by
+  rwa [List.take_of_length_le hi] at hw
 
-/-- The facts the loop body checks before its call, at index `i < len`. -/
-structure BodyFacts (s : Slice) (i : Nat) : Prop where
-  lt : Zig.lt false (BitVec.ofNat 64 i) s.len = true
-  le1 : Zig.le false (BitVec.ofNat 64 i) s.len = true
-  le2 : Zig.le false s.len s.len = true
-  /-- The slice length (Sema's plain `sub`, or `sub_safe`: `safe` decides only an overflow's error). -/
-  sub : ∀ {safe : Bool},
-    Zig.sub false s.len (BitVec.ofNat 64 i) safe = pure (BitVec.ofNat 64 (s.len.toNat - i))
-  /-- The slicing `s[i..]` stays within `s` (the unchecked-illegal slice-end check). -/
-  sliceEnd : Zig.checkSliceEnd s.len (BitVec.ofNat 64 i) (BitVec.ofNat 64 (s.len.toNat - i)) 0 = pure ()
+theorem isOpen_afterWrite {H : Host} {errs : List IoError} {h : Handle} {b : List UInt8}
+    (hc : Contract H.ops errs) (ho : H.ops.isOpen H.env h = true) :
+    (H.afterWrite h b).2.ops.isOpen (H.afterWrite h b).2.env h = true := by
+  rw [Host.afterWrite_ops, Host.afterWrite_isOpen hc ho, ho]
 
-theorem bodyFacts {s : Slice} {i : Nat} (hi : i < s.len.toNat) : BodyFacts s i := by
-  have hlen := s.len.isLt
-  have hi64 : (BitVec.ofNat 64 i).toNat = i := by simp; omega
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · simp [Zig.lt, BitVec.ult, hi64]; omega
-  · simp [Zig.le, BitVec.ule, hi64]; omega
-  · simp [Zig.le, BitVec.ule]
-  · intro safe
-    have : ¬ s.len.usubOverflow (BitVec.ofNat 64 i) := by
-      simp [BitVec.usubOverflow, hi64]; omega
-    simp only [Zig.sub, Bool.false_eq_true, ite_false, this]
-    congr 1
-    apply BitVec.eq_of_toNat_eq
-    simp [BitVec.toNat_sub, hi64]
-    omega
-  · have hsub : (BitVec.ofNat 64 (s.len.toNat - i)).toNat = s.len.toNat - i := by simp; omega
-    simp only [Zig.checkSliceEnd, hi64, hsub]
-    rw [if_pos (by omega)]
+/-! ## `posix.write`'s retry loop and `fs.File.writeAll`'s loop
 
-theorem writeAll_body_err {fd : BitVec 32} {s : Slice} {st : fs_File_writeAllLocals} {m m' : Mem}
-    {n : ErrName} {i : Nat} (hidx : st.index = BitVec.ofNat 64 i) (hb : BodyFacts s i)
-    (hpp : (ptrProject s.ptr (·.elem 1 (BitVec.ofNat 64 i))).run { m with ticks := m.ticks + 1 } =
-      pure (s.ptr.elem 1 (BitVec.ofNat 64 i), { m with ticks := m.ticks + 1 }))
-    (hfw : (fs_File_write ⟨fd⟩ ⟨s.ptr.elem 1 (BitVec.ofNat 64 i),
-      BitVec.ofNat 64 (s.len.toNat - i)⟩).run { m with ticks := m.ticks + 1 } = pure (.error n, m')) :
-    ((fs_File_writeAll.loop5 ⟨fd⟩ s).run st).run m = pure ((.ret (.error n), st), m') := by
-  simp only [StateT.run] at hfw hpp
-  simp only [StateT.run, fs_File_writeAll.loop5, zig_unfold, tick_apply, Zig.callM, Zig.callR, hidx, hb.lt,
-    hb.le1, hb.le2, hb.sub, hb.sliceEnd, hpp, hfw, ↓reduceIte, Zig.unwrapErr]
+P09 debt: no generator family covers a retry loop (`posix.write` repeats only at `EINTR`, which no
+modelled answer is) or a loop whose index moves by a call's result (`writeAll`), so their
+invariants, measures and exit posts are written here. The host is asked for at most `max_count`
+(`0x7ffff000`) bytes per write. -/
 
-theorem writeAll_body_ok {fd : BitVec 32} {s : Slice} {st : fs_File_writeAllLocals} {m m' : Mem}
-    {v w : BitVec 64} {i : Nat} (hidx : st.index = BitVec.ofNat 64 i) (hb : BodyFacts s i)
-    (hpp : (ptrProject s.ptr (·.elem 1 (BitVec.ofNat 64 i))).run { m with ticks := m.ticks + 1 } =
-      pure (s.ptr.elem 1 (BitVec.ofNat 64 i), { m with ticks := m.ticks + 1 }))
-    (hfw : (fs_File_write ⟨fd⟩ ⟨s.ptr.elem 1 (BitVec.ofNat 64 i),
-      BitVec.ofNat 64 (s.len.toNat - i)⟩).run { m with ticks := m.ticks + 1 } = pure (.ok v, m'))
-    (ha : Zig.add false (BitVec.ofNat 64 i) v = pure w) :
-    ((fs_File_writeAll.loop5 ⟨fd⟩ s).run st).run m = pure ((.rep5, { st with index := w }), m') := by
-  simp only [StateT.run] at hfw hpp
-  simp only [StateT.run, fs_File_writeAll.loop5, zig_unfold, tick_apply, Zig.callM, Zig.callR, hidx, hb.lt,
-    hb.le1, hb.le2, hb.sub, hb.sliceEnd, hpp, hfw, ha, ↓reduceIte]
+set_option linter.unusedVariables false in
+@[fsym_inv] def _root_.EnvStd15.posix_write.loop9.inv (p0 : BitVec 32) (p1 : Slice) (H : Host)
+    (q : Ptr) (A S : Nat) (K : BlockKind) (buf : List UInt8) (s : posix_writeLocals) : FAssn :=
+  (hostOwn H ⋆ up (bytesAt q A S K (received buf))) ⋆ plain
 
-/-- What a loop iteration keeps: memory blocks, single-threadedness, the operations and the
-open handles. -/
-def Base (m0 m : Mem) : Prop :=
-  m.blocks = m0.blocks ∧ m.SingleThread ∧ m.host.ops = m0.host.ops ∧
-    ∀ h', m.host.ops.isOpen m.host.env h' = m0.host.ops.isOpen m0.host.env h'
+set_option linter.unusedVariables false in
+@[fsym_inv] def _root_.EnvStd15.posix_write.loop9.meas (s : posix_writeLocals) : Nat := 0
 
-/-- The state of `fs.File.writeAll`'s loop after the first `i` bytes were accepted. -/
-def LoopInv (m0 : Mem) (h : Handle) (buf : List UInt8) (st : fs_File_writeAllLocals) (m : Mem) :
-    Prop :=
-  ∃ i evs, st.index = BitVec.ofNat 64 i ∧ i ≤ buf.length ∧ Base m0 m ∧
-    m.host.log = m0.host.log ++ evs ∧ OnlyWrites h evs ∧ written evs = buf.take i
+/-- One write of the `c` offered bytes; the result is the answer's (`v`, by its case). -/
+@[fsym_inv] def _root_.EnvStd15.posix_write.loop9.post (p0 : BitVec 32) (p1 : Slice) (H : Host)
+    (q : Ptr) (A S : Nat) (K : BlockKind) (buf : List UInt8)
+    (r : posix_writeExit × posix_writeLocals) : FAssn :=
+  FAssn.ex fun c : Nat => FAssn.ex fun v : Except ErrName (BitVec 64) =>
+    ⟪c = min 0x7ffff000 p1.len.toNat ∧ r.1 = .ret v ∧
+      (match v with
+       | .ok x => (H.ops.write H.env p0.toNat (offered buf q p1.ptr c)).1 = .ok x.toNat ∧
+           0 < x.toNat ∧ x.toNat ≤ c
+       | .error en => ∃ e, (H.ops.write H.env p0.toNat (offered buf q p1.ptr c)).1 = .error e ∧
+           en = writeErrName e)⟫ ⋆
+      ((hostOwn (H.afterWrite p0.toNat (offered buf q p1.ptr c)).2 ⋆
+        up (bytesAt q A S K (received buf))) ⋆ plain)
 
-/-- How the loop ends: every byte accepted, or the first error after a proper prefix. -/
-def LoopPost (m0 : Mem) (h : Handle) (buf : List UInt8) (errs : List IoError)
-    (e : fs_File_writeAllExit) (m : Mem) : Prop :=
-  (e = .br4 ∧ ∃ evs, Base m0 m ∧ m.host.log = m0.host.log ++ evs ∧ OnlyWrites h evs ∧
-      written evs = buf) ∨
-  (∃ er i pre, e = .ret (.error (writeErrName er)) ∧ er ∈ errs ∧ i < buf.length ∧ Base m0 m ∧
-      m.host.log = m0.host.log ++ (pre ++ [.failed h er]) ∧ OnlyWrites h pre ∧
-      written pre = buf.take i)
+/-- The first `index` bytes were accepted. -/
+@[fsym_inv] def _root_.EnvStd15.fs_File_writeAll.loop5.inv (p0 : fs_File) (p1 : Slice)
+    (H0 : Host) (errs : List IoError) (q : Ptr) (A S : Nat) (K : BlockKind) (buf : List UInt8)
+    (s : fs_File_writeAllLocals) : FAssn :=
+  FAssn.ex fun H : Host =>
+    ⟪H.ops = H0.ops ∧ Contract H.ops errs ∧ H.ops.isOpen H.env p0.handle.toNat = true ∧
+      p1.len.toNat = buf.length ∧ s.index.toNat ≤ buf.length ∧
+      Wrote H0 H p0.handle.toNat (buf.take s.index.toNat)⟫ ⋆
+      ((hostOwn H ⋆ up (bytesAt q A S K (received buf))) ⋆ plain)
 
-theorem writeAll_step {m0 : Mem} {fd : BitVec 32} {h : Handle} {s : Slice} {buf : List UInt8}
-    {errs : List IoError} (hc : Contract m0.host.ops errs) (ho : OpenAt fd m0 h)
-    (hb : BytesAt m0 s.ptr buf) (hl : s.len.toNat = buf.length)
-    (st : fs_File_writeAllLocals) (m : Mem) (hinv : LoopInv m0 h buf st m) :
-    ∃ e st' m', ((fs_File_writeAll.loop5 ⟨fd⟩ s).run st).run m = pure ((e, st'), m') ∧
-      (if fs_File_writeAll.again5 e then LoopInv m0 h buf st' m' ∧
-          buf.length - st'.index.toNat < buf.length - st.index.toNat
-        else LoopPost m0 h buf errs e m') := by
-  obtain ⟨i, evs, hidx, hile, ⟨hbl, hst, hops, hopen⟩, hlog, honly, hwr⟩ := hinv
-  have hlen64 : buf.length < 2 ^ 64 := hl ▸ s.len.isLt
-  by_cases hi : i = buf.length
-  · subst hi
-    have hidx' : st.index = s.len := by
-      rw [hidx]; apply BitVec.eq_of_toNat_eq; simp; omega
-    refine ⟨.br4, st, _, writeAll_body_done hidx', ?_⟩
-    simp only [fs_File_writeAll.again5, Bool.false_eq_true, ite_false]
-    refine .inl ⟨rfl, evs, ⟨hbl, hst, hops, hopen⟩, hlog, honly, ?_⟩
-    rw [hwr, List.take_length]
-  · have hi' : i < buf.length := by omega
-    have hc' : Contract m.host.ops errs := hops ▸ hc
-    have ho' : OpenAt fd m h := ⟨ho.1, by rw [hopen]; exact ho.2⟩
-    -- The body runs on the ticked memory, which differs from `m` only in `ticks`.
-    have hbt : BytesAt { m with ticks := m.ticks + 1 } s.ptr buf := hb.blocks hbl
-    have hb' : BytesAt { m with ticks := m.ticks + 1 } (s.ptr.elem 1 (BitVec.ofNat 64 i))
-        (buf.drop i) :=
-      hbt.drop i hile (by omega)
-    have hl' : (BitVec.ofNat 64 (s.len.toNat - i)).toNat = (buf.drop i).length := by
-      simp; omega
-    have hne : buf.drop i ≠ [] := by simp; omega
-    obtain ⟨m1, hb1, hh1, hs1, hfw⟩ :=
-      fs_File_write_run (m := { m with ticks := m.ticks + 1 })
-        (s := ⟨s.ptr.elem 1 (BitVec.ofNat 64 i), BitVec.ofNat 64 (s.len.toNat - i)⟩)
-        hc' ho' hb' hl' hne hst
-    have hbody := bodyFacts (s := s) (i := i) (by omega)
-    have hpp := hbt.ptrProject_run i hile (by omega)
-    have hopen_h := ho'.2
-    have hframe : ∀ s', (m.host.ops.write m.host.env h ((buf.drop i).take 2147479552)).2 = s' →
-        ∀ h', m.host.ops.isOpen s' h' = m0.host.ops.isOpen m0.host.env h' := by
-      intro s' hs' h'
-      rw [← hs', hc'.writeFrame _ h _ h' hopen_h, hopen]
-    unfold Host.afterWrite at hfw
-    cases hw : m.host.ops.write m.host.env h ((buf.drop i).take 2147479552) with
-    | mk r s' =>
-      have hfr := hframe s' (by rw [hw])
-      cases r with
-      | ok n =>
-        have hne2 : (buf.drop i).take 2147479552 ≠ [] := by
-          intro e; have := congrArg List.length e; simp at this; omega
-        have hn := hc'.writeProgress m.host.env h ((buf.drop i).take 2147479552) n s' hopen_h hne2
-          (by rw [hw])
-        have hnc : n ≤ 2147479552 := by simp at hn; omega
-        have hnl : i + n ≤ buf.length := by simp at hn; omega
-        simp only [hw, writeResult] at hfw
-        have hadd := add_ofNat i n (by omega)
-        refine ⟨.rep5, { st with index := BitVec.ofNat 64 (i + n) }, _,
-          writeAll_body_ok hidx hbody hpp hfw hadd, ?_⟩
-        simp only [fs_File_writeAll.again5, ite_true]
-        refine ⟨⟨i + n, evs ++ [.wrote h (((buf.drop i).take 2147479552).take n)], rfl, hnl,
-          ⟨hb1.trans hbl, hs1, hops, hfr⟩, ?_, honly.append ?_, ?_⟩, ?_⟩
-        · show m.host.log ++ _ = _
-          rw [hlog, List.append_assoc]
-        · intro ev hev
-          simp only [List.mem_singleton] at hev
-          exact ⟨_, hev⟩
-        · rw [written_append, hwr, List.take_add]
-          simp [written, List.take_take, Nat.min_eq_left hnc]
-        · rw [hidx]
-          simp
-          omega
-      | error e =>
-        simp only [hw, writeResult] at hfw
-        have he := hc'.writeError m.host.env h _ e s' hopen_h (by rw [hw])
-        refine ⟨.ret (.error (writeErrName e)), st, _, writeAll_body_err hidx hbody hpp hfw, ?_⟩
-        simp only [fs_File_writeAll.again5, Bool.false_eq_true, ite_false]
-        refine .inr ⟨e, i, evs, rfl, he, hi', ⟨hb1.trans hbl, hs1, hops, hfr⟩, ?_, honly, hwr⟩
-        show m.host.log ++ _ = _
-        rw [hlog, List.append_assoc]
+@[fsym_inv] def _root_.EnvStd15.fs_File_writeAll.loop5.meas (p1 : Slice)
+    (s : fs_File_writeAllLocals) : Nat :=
+  p1.len.toNat - s.index.toNat
 
-theorem writeAll_run {m0 : Mem} {fd : BitVec 32} {h : Handle} {s : Slice} {buf : List UInt8}
-    {errs : List IoError} (hc : Contract m0.host.ops errs) (ho : OpenAt fd m0 h)
-    (hb : BytesAt m0 s.ptr buf) (hl : s.len.toNat = buf.length) (hst : m0.SingleThread) :
-    ∃ r m', (fs_File_writeAll ⟨fd⟩ s).run m0 = pure (r, m') ∧
-      ((r = .ok () ∧ ∃ evs, Base m0 m' ∧ m'.host.log = m0.host.log ++ evs ∧ OnlyWrites h evs ∧
-          written evs = buf) ∨
-       (∃ er i pre, r = .error (writeErrName er) ∧ er ∈ errs ∧ i < buf.length ∧ Base m0 m' ∧
-          m'.host.log = m0.host.log ++ (pre ++ [.failed h er]) ∧ OnlyWrites h pre ∧
-          written pre = buf.take i)) := by
-  have hinv0 : LoopInv m0 h buf { index := 0#64 } m0 :=
-    ⟨0, [], rfl, Nat.zero_le _, ⟨rfl, hst, rfl, fun _ => rfl⟩, by simp,
-      fun _ hev => by simp at hev, by simp [written]⟩
-  obtain ⟨e, st', m', hrun, hpost⟩ := loop_spec_mm (fs_File_writeAll.loop5 ⟨fd⟩ s)
-    fs_File_writeAll.again5 (LoopInv m0 h buf) (fun st _ => buf.length - st.index.toNat)
-    (fun e _ m => LoopPost m0 h buf errs e m) (writeAll_step hc ho hb hl) { index := 0#64 } m0 hinv0
-  simp only [StateT.run] at hrun
-  rcases hpost with ⟨rfl, evs, hbase, hlog, honly, hw⟩ |
-    ⟨er, i, pre, rfl, her, hi, hbase, hlog, honly, hw⟩
-  · refine ⟨.ok (), m', ?_, .inl ⟨rfl, evs, hbase, hlog, honly, hw⟩⟩
-    simp [fs_File_writeAll, zig_unfold, hrun]
-  · refine ⟨.error (writeErrName er), m', ?_, .inr ⟨er, i, pre, rfl, her, hi, hbase, hlog, honly, hw⟩⟩
-    simp [fs_File_writeAll, zig_unfold, hrun]
-
-/-! ## `close` -/
-
-theorem fs_File_close_run {m : Mem} {fd : BitVec 32} {h : Handle} (ho : OpenAt fd m h) :
-    (fs_File_close ⟨fd⟩).run m = pure ((), { m with host := m.host.afterClose h }) := by
-  have hcl : air2lean_model_0 fd m = pure (0, { m with host := m.host.afterClose h }) := close_ok ho
-  simp [fs_File_close, posix_close, zig_unfold, Zig.callM, Zig.callR, hcl, closeErrno,
-    os_linux_E__enum_1.SUCCESS, os_linux_E__enum_1.BADF, os_linux_E__enum_1.INTR]
+set_option linter.unusedVariables false in
+/-- Every byte accepted, or the first error after a proper prefix. -/
+@[fsym_inv] def _root_.EnvStd15.fs_File_writeAll.loop5.post (p0 : fs_File) (p1 : Slice)
+    (H0 : Host) (errs : List IoError) (q : Ptr) (A S : Nat) (K : BlockKind) (buf : List UInt8)
+    (r : fs_File_writeAllExit × fs_File_writeAllLocals) : FAssn :=
+  FAssn.ex fun H : Host =>
+    ⟪H.ops = H0.ops ∧ H.ops.isOpen H.env p0.handle.toNat = true ∧
+      (match r.1 with
+       | .br4 => Wrote H0 H p0.handle.toNat buf
+       | .ret (.error en) => ∃ e i, en = writeErrName e ∧ e ∈ errs ∧ i < buf.length ∧
+           Failed H0 H p0.handle.toNat (buf.take i) e
+       | _ => False)⟫ ⋆
+      ((hostOwn H ⋆ up (bytesAt q A S K (received buf))) ⋆ plain)
 
 /-! ## The translated client `writeAllClose` -/
 
-/-- **`writeAllClose` (std `fs.File.writeAll` + `fs.File.close`, translated from Zig 0.15.2 AIR).**
-On an open descriptor whose buffer bytes are in memory, under the ENV-01 contract of the installed
-operations: the generated code never faults; it either writes the whole buffer (the `wrote` events
-concatenate to it) or returns the first error, mapped to its Zig error name, after a proper
-prefix; on both paths the handle is closed exactly once, last, and is then no longer open, other
-handles are unchanged, and memory blocks are unchanged. -/
-theorem writeAllClose_spec {m0 : Mem} {fd : BitVec 32} {h : Handle} {s : Slice}
-    {buf : List UInt8} {errs : List IoError} (hc : Contract m0.host.ops errs)
-    (ho : OpenAt fd m0 h) (hb : BytesAt m0 s.ptr buf) (hl : s.len.toNat = buf.length)
-    (hst : m0.SingleThread) :
-    ∃ r m', (writeAllClose ⟨fd⟩ s).run m0 = pure (r, m') ∧ m'.blocks = m0.blocks ∧
-      m'.host.ops.isOpen m'.host.env h = false ∧
-      (∀ h', h' ≠ h → m'.host.ops.isOpen m'.host.env h' = m0.host.ops.isOpen m0.host.env h') ∧
-      ∃ evs, m'.host.log = m0.host.log ++ evs ++ [.closed h] ∧ Event.closed h ∉ evs ∧
-        ((r = .ok () ∧ OnlyWrites h evs ∧ written evs = buf) ∨
-         (∃ e pre rest, r = .error (writeErrName e) ∧ e ∈ errs ∧ evs = pre ++ [.failed h e] ∧
-            OnlyWrites h pre ∧ written pre ++ rest = buf ∧ rest ≠ [])) := by
-  obtain ⟨r, m1, hwa, hpost⟩ := writeAll_run hc ho hb hl hst
-  simp only [StateT.run] at hwa
-  have closing : ∀ evs, Base m0 m1 → m1.host.log = m0.host.log ++ evs →
-      ∃ m', (fs_File_close ⟨fd⟩).run m1 = pure ((), m') ∧ m'.blocks = m0.blocks ∧
-        m'.host.ops.isOpen m'.host.env h = false ∧
-        (∀ h', h' ≠ h → m'.host.ops.isOpen m'.host.env h' = m0.host.ops.isOpen m0.host.env h') ∧
-        m'.host.log = m0.host.log ++ evs ++ [.closed h] := by
-    intro evs ⟨hbl, _, hops, hopen⟩ hlog
-    have ho1 : OpenAt fd m1 h := ⟨ho.1, by rw [hopen]; exact ho.2⟩
-    have hc1 : Contract m1.host.ops errs := hops ▸ hc
-    refine ⟨_, fs_File_close_run ho1, hbl, hc1.closeReleases _ h ho1.2, fun h' hne => ?_, ?_⟩
-    · show m1.host.ops.isOpen (m1.host.ops.close m1.host.env h) h' = _
-      rw [hc1.closeFrame _ h h' hne, hopen]
-    · show m1.host.log ++ [.closed h] = _
-      rw [hlog]
-  rcases hpost with ⟨rfl, evs, hbase, hlog, honly, hw⟩ |
-    ⟨er, i, pre, rfl, her, hi, hbase, hlog, honly, hw⟩
-  · obtain ⟨m', hcl, hbl', hclosed, hothers, hlog'⟩ := closing evs hbase hlog
-    simp only [StateT.run] at hcl
-    refine ⟨.ok (), m', ?_, hbl', hclosed, hothers, evs, hlog', honly.not_closed,
-      .inl ⟨rfl, honly, hw⟩⟩
-    simp [writeAllClose, zig_unfold, Zig.callM, Zig.callR, hwa, hcl]
-  · obtain ⟨m', hcl, hbl', hclosed, hothers, hlog'⟩ := closing (pre ++ [.failed h er]) hbase hlog
-    simp only [StateT.run] at hcl
-    refine ⟨.error (writeErrName er), m', ?_, hbl', hclosed, hothers, pre ++ [.failed h er], hlog',
-      ?_, .inr ⟨er, pre, buf.drop i, rfl, her, rfl, honly, ?_, ?_⟩⟩
-    · simp [writeAllClose, zig_unfold, Zig.callM, Zig.callR, hwa, hcl, Zig.unwrapErr]
-    · intro hm
-      rcases List.mem_append.mp hm with hm | hm
-      · exact honly.not_closed hm
-      · simp at hm
-    · rw [hw, List.take_append_drop]
-    · simp; omega
+set_option maxHeartbeats 4000000 in
+/-- **`writeAllClose`, exactly**: the host `H1` after the writes (every byte accepted, or the
+first error after a proper prefix), then the handle's close. -/
+theorem writeAllClose_exact {H : Host} {errs : List IoError} (hC : Contract H.ops errs)
+    {fd : BitVec 32} {h : Handle} {q : Ptr} {A S : Nat} {K : BlockKind} {buf : List UInt8}
+    {len : BitVec 64} (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true)
+    (hl : len.toNat = buf.length) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (received buf)) ⋆ plain)
+      (writeAllClose ⟨fd⟩ ⟨q, len⟩)
+      (fun r => FAssn.ex fun H1 : Host =>
+        ⟪H1.ops = H.ops ∧ H1.ops.isOpen H1.env h = true ∧
+          (match r with
+           | .ok () => Wrote H H1 h buf
+           | .error en => ∃ e i, en = writeErrName e ∧ e ∈ errs ∧ i < buf.length ∧
+               Failed H H1 h (buf.take i) e)⟫ ⋆
+        (hostOwn (H1.afterClose h) ⋆ up (bytesAt q A S K (received buf)) ⋆ plain)) := by
+  obtain rfl : h = fd.toNat := by
+    unfold handle? at hfd; split at hfd <;> simp_all
+  fsym [FTotalTriple.errno_ok_step errno_ok, FTotalTriple.errno_err_step errno_err]
+  all_goals first
+    | exact Wrote.refl _ _ (by simp)
+    | exact ⟨_, by assumption, by rfl⟩
+    | exact isOpen_afterWrite (errs := errs) (by assumption) (by assumption)
+    | exact Wrote.step (errs := errs) (by assumption) (by assumption) (by assumption)
+        (by assumption) (by simp only [Ptr.elem, Ptr.add_off]; omega) (by assumption) (by assumption)
+    | exact Wrote.failPost (errs := errs) (by assumption) (by assumption) (by assumption)
+        (by assumption) (by simp only [fsym_arith] at *; omega)
+    | exact Wrote.of_take (by assumption) (by simp only [fsym_arith] at *; omega)
+    | exact ⟨_, _, rfl, by assumption, by assumption, by assumption⟩
 
-end EnvStd15.Proofs
+/-- **`writeAllClose` (std `fs.File.writeAll` + `fs.File.close`, translated from Zig 0.15.2 AIR).**
+On an open descriptor whose buffer bytes are owned, under the ENV-01 contract of the installed
+operations: the generated code never faults and terminates; it either writes the whole buffer
+(the `wrote` events concatenate to it) or returns the first error, mapped to its Zig error name,
+after a proper prefix; on both paths the handle is closed exactly once, last, and is then no longer
+open, other handles are unchanged, and the buffer is unchanged. -/
+theorem writeAllClose_spec {H : Host} {errs : List IoError} (hC : Contract H.ops errs)
+    {fd : BitVec 32} {h : Handle} {q : Ptr} {A S : Nat} {K : BlockKind} {buf : List UInt8}
+    {len : BitVec 64} (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true)
+    (hl : len.toNat = buf.length) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (received buf)) ⋆ plain)
+      (writeAllClose ⟨fd⟩ ⟨q, len⟩)
+      (fun r => FAssn.ex fun H' : Host =>
+        ⟪H'.ops = H.ops ∧ H'.ops.isOpen H'.env h = false ∧
+          (∀ h', h' ≠ h → H'.ops.isOpen H'.env h' = H.ops.isOpen H.env h') ∧
+          ∃ evs, H'.log = H.log ++ evs ++ [.closed h] ∧ Event.closed h ∉ evs ∧
+            ((r = .ok () ∧ OnlyWrites h evs ∧ written evs = buf) ∨
+             (∃ e pre rest, r = .error (writeErrName e) ∧ e ∈ errs ∧ evs = pre ++ [.failed h e] ∧
+                OnlyWrites h pre ∧ written pre ++ rest = buf ∧ rest ≠ []))⟫ ⋆
+        (hostOwn H' ⋆ up (bytesAt q A S K (received buf)) ⋆ plain)) := by
+  refine (writeAllClose_exact hC hfd ho hl).post fun r res hq => ?_
+  obtain ⟨H1, hq⟩ := hq
+  obtain ⟨⟨hops, ho1, hr⟩, hq⟩ := sep_lift.mp hq
+  refine ⟨_, sep_lift.mpr ⟨?_, hq⟩⟩
+  have hC1 : Contract H1.ops errs := hops ▸ hC
+  have hopen : ∀ h', H1.ops.isOpen H1.env h' = H.ops.isOpen H.env h' := by
+    rcases r with en | ⟨⟩
+    · obtain ⟨_, _, _, _, _, hf⟩ := hr
+      exact hf.isOpen
+    · exact hr.isOpen
+  refine ⟨by simp [Host.afterClose, hops], hC1.closeReleases _ h ho1, fun h' hne => ?_, ?_⟩
+  · show H1.ops.isOpen (H1.ops.close H1.env h) h' = _
+    rw [hC1.closeFrame _ h h' hne, hopen]
+  · rcases r with en | ⟨⟩
+    · obtain ⟨e, i, rfl, he, hi, _, pre, hlog, honly, hw⟩ := hr
+      refine ⟨pre ++ [.failed h e], by simp [Host.afterClose, hlog], ?_,
+        .inr ⟨e, pre, buf.drop i, rfl, he, rfl, honly, ?_, ?_⟩⟩
+      · intro hm
+        rcases List.mem_append.mp hm with hm | hm
+        · exact honly.not_closed hm
+        · simp at hm
+      · rw [hw, List.take_append_drop]
+      · simp; omega
+    · obtain ⟨_, evs, hlog, honly, hw⟩ := hr
+      exact ⟨evs, by simp [Host.afterClose, hlog], honly.not_closed, .inl ⟨rfl, honly, hw⟩⟩
 
 /-! ## Any contracted environment, and a scripted run -/
 
-namespace EnvStd15.Proofs
-open Zig Zig.Env Zig.Env.Linux EnvStdIo
-
 /-- `writeAllClose_spec` for operations over any state type, installed through `Ops.replay`. -/
-theorem writeAllClose_spec_replay {σ : Type} {ops : Ops σ} {s0 : σ} {m0 : Mem} {fd : BitVec 32}
-    {h : Handle} {s : Slice} {buf : List UInt8} {errs : List IoError} (hc : Contract ops errs)
-    (hm : m0.host.ops = ops.replay s0) (ho : OpenAt fd m0 h) (hb : BytesAt m0 s.ptr buf)
-    (hl : s.len.toNat = buf.length) (hst : m0.SingleThread) :
-    ∃ r m', (writeAllClose ⟨fd⟩ s).run m0 = pure (r, m') ∧ m'.blocks = m0.blocks ∧
-      m'.host.ops.isOpen m'.host.env h = false ∧
-      (∀ h', h' ≠ h → m'.host.ops.isOpen m'.host.env h' = m0.host.ops.isOpen m0.host.env h') ∧
-      ∃ evs, m'.host.log = m0.host.log ++ evs ++ [.closed h] ∧ Event.closed h ∉ evs ∧
-        ((r = .ok () ∧ OnlyWrites h evs ∧ written evs = buf) ∨
-         (∃ e pre rest, r = .error (writeErrName e) ∧ e ∈ errs ∧ evs = pre ++ [.failed h e] ∧
-            OnlyWrites h pre ∧ written pre ++ rest = buf ∧ rest ≠ [])) :=
-  writeAllClose_spec (hm ▸ hc.replay s0) ho hb hl hst
+theorem writeAllClose_spec_replay {σ : Type} {ops : Ops σ} {s0 : σ} {H : Host}
+    {errs : List IoError} (hc : Contract ops errs) (hm : H.ops = ops.replay s0) {fd : BitVec 32}
+    {h : Handle} {q : Ptr} {A S : Nat} {K : BlockKind} {buf : List UInt8} {len : BitVec 64}
+    (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true)
+    (hl : len.toNat = buf.length) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K (received buf)) ⋆ plain)
+      (writeAllClose ⟨fd⟩ ⟨q, len⟩)
+      (fun r => FAssn.ex fun H' : Host =>
+        ⟪H'.ops = H.ops ∧ H'.ops.isOpen H'.env h = false ∧
+          (∀ h', h' ≠ h → H'.ops.isOpen H'.env h' = H.ops.isOpen H.env h') ∧
+          ∃ evs, H'.log = H.log ++ evs ++ [.closed h] ∧ Event.closed h ∉ evs ∧
+            ((r = .ok () ∧ OnlyWrites h evs ∧ written evs = buf) ∨
+             (∃ e pre rest, r = .error (writeErrName e) ∧ e ∈ errs ∧ evs = pre ++ [.failed h e] ∧
+                OnlyWrites h pre ∧ written pre ++ rest = buf ∧ rest ≠ []))⟫ ⋆
+        (hostOwn H' ⋆ up (bytesAt q A S K (received buf)) ⋆ plain)) :=
+  writeAllClose_spec (hm ▸ hc.replay s0) hfd ho hl
 
 /-- A scripted host: descriptor 3 is open until closed; each write accepts at most two bytes,
 or fails with `brokenPipe` once `failAfter` writes were accepted. -/

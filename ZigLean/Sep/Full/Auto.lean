@@ -8649,7 +8649,15 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if c.isAppOfArity ``Option.elim 5 then pure (some c.getAppArgs[2]!)
     else match ← matchMatcherApp? c with
       | some m => pure (m.discrs.find? (·.isFVar) <|> m.discrs[0]?)
-      | none => pure none
+      | none =>
+        -- a `match` run from the locals at the head of the program (a loop's continuation after
+        -- its registered exit post: `StateT.run (match x.fst with …) x.snd >>= f`)
+        let x := if c.isAppOfArity ``Bind.bind 6 then c.getAppArgs[4]! else c
+        if x.isAppOfArity ``StateT.run 5 then
+          match ← matchMatcherApp? (x.getArg! 3) with
+          | some m => pure (m.discrs.find? (·.isFVar) <|> m.discrs[0]?)
+          | none => pure none
+        else pure none
   if let some d := discr? then
     if d.isFVar then return ← casesWalk g d user extra fuel
     if !d.hasLooseBVars && !(← isCaseCtorApp d) then
