@@ -16,6 +16,13 @@ is a finding. Only a rejected mutant reports its kill. `--self-test` checks ever
   whose normal form fixes the op) has no proof.
 - `wake-wrong-clamp`: its `math.cast(i32, c) orelse maxInt(i32)` falls back to `maxInt(i32) - 1`:
   for `c > maxInt(i32)` the count is not `LinuxWakeCode.count c`.
+- `wait-wrong-op`: `Thread.Futex.LinuxImpl.wait` passes `FUTEX_WAKE | FUTEX_PRIVATE` (129), not
+  `FUTEX_WAIT | FUTEX_PRIVATE` (128), to `futex_4arg`: the instance `Futex.waitCode`
+  (`LinuxWaitCode.impl_eq`, whose normal form fixes the op) has no proof.
+- `lock-drops-recheck`: `Thread.Mutex.FutexImpl.lockSlow`'s loop leaves after `Thread.Futex.wait`
+  returns, without swapping the state again (a woken or spuriously returning waiter takes a held
+  mutex): `ThreadMutex.mutexCode` (`ThreadMutexCode.body_eq`, whose body repeats after the wait)
+  has no proof.
 - `unlock-drops-wake`: `Thread.Mutex.FutexImpl.unlock` of a contended mutex (state 3) wakes no
   waiter (a lost wake-up): `ThreadMutex.mutexCode` (`ThreadMutexCode.futexUnlock_eq`) has no proof
   (Lean gives up on the equation with a deterministic heartbeat timeout), so `lock_wp`,
@@ -80,6 +87,15 @@ MUTANTS = {
                                "Proofs.Threadsync.CondCases",
                                ["Proofs.Threadsync.MutexCases", "Proofs.Threadsync.CondCode"],
                                ["condCode"]),
+    "wait-wrong-op": ("Thread_Futex_LinuxImpl_wait",
+                      r"^ *let i\d+ ← Zig\.callC \(Zig\.Os\.Linux\.futex_4arg i\d+ \(128 : BitVec 32\) i\d+ v\d+\)\n",
+                      lambda line: line.replace("(128 : BitVec 32)", "(129 : BitVec 32)"),
+                      "Proofs.Threadsync.Futex", [], ["waitCode"]),
+    "lock-drops-recheck": ("Thread_Mutex_FutexImpl_lockSlow.loop16",
+                           r"^ *pure \.br17\)\n",
+                           lambda line: line.replace(".br17", ".br15"),
+                           "Proofs.Threadsync.ThreadMutex", ["Proofs.Threadsync.Futex"],
+                           ["mutexCode"]),
     "darwin-wake-wrong-op": ("Thread_Futex_DarwinImpl_wake",
                              r"^ *modify \(fun s => \{ s with local2 := \{ s\.local2 with op := "
                              r"c_darwin_UL_Op\.COMPARE_AND_WAIT \} \}\)\n",

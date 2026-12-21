@@ -2343,6 +2343,16 @@
           "category": "other"
         },
         {
+          "name": "wait-wrong-op",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "lock-drops-recheck",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "unlock-drops-wake",
           "path": "tests/roadmap/threadsync-versions/mutations.py",
           "category": "other"
