@@ -416,6 +416,9 @@ are then proved against it. Zig 0.16.0 and 0.17.1 (`std.Io` has no `VTable` befo
 def ioSlotContracts : Array (String × String) := #[
   ("random", "Zig.Full.randomFillPre")]
 
+/-- The slot `slot` of `Io.VTable` has a contract (`ioSlotContracts`). -/
+def ioSlotHasContract (slot : String) : Bool := ioSlotContracts.any (·.1 == slot)
+
 /-- Translated std functions whose generated definition starts with the owner check of a mutex
 unlock (`Zig.mutexOwnerCheck p0`, `ZigLean/Conc/Call.lean`): `.illegal` unless the current thread
 made the most recent successful acquire of the mutex word, at offset 0 of the first argument.

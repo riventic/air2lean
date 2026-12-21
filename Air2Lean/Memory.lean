@@ -667,7 +667,7 @@ def ioCutFunctions (funcs : Array Func) : Array String :=
       match f.types[g.ty]?, g.init with
       | some (.struct "Io.VTable" _ fields), some (.agg _ elems) =>
         (fields.zip elems).foldl (init := acc) fun acc ((slot, _), e) =>
-          if ioSlotContracts.any (·.1 == slot) then acc else
+          if ioSlotHasContract slot then acc else
           match e with
           | .ptrConst _ k _ =>
             match (f.globals[k]?).bind (·.init) with
@@ -694,7 +694,7 @@ def ioUncontractedSlotTys (funcs : Array Func) : Array (String × String) :=
     if f.ioModel != .translated then acc else
     f.types.foldl (init := acc) fun acc t => match t with
       | .struct "Io.VTable" _ fields => fields.foldl (init := acc) fun acc (slot, c) =>
-        if ioSlotContracts.any (·.1 == slot) then acc else
+        if ioSlotHasContract slot then acc else
         match fnPtrTyName? f.types c with
         | some tn => if acc.contains (slot, tn) then acc else acc.push (slot, tn)
         | none => acc

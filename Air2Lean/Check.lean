@@ -3605,7 +3605,7 @@ private def checkIoSlotCall (f : Func) (insts : Array Inst) (callee : Val) (i : 
     Except String Unit := do
   unless f.ioModel == .translated do return
   let some slot := ioVTableSlot? f insts callee | return
-  unless ioSlotContracts.any (·.1 == slot) do
+  unless ioSlotHasContract slot do
     throw s!"{f.name}: inst {i.id}: no contract for std.Io.{slot}: a call through this slot of \
       Io.VTable has no library contract to be proved against (the slots with one: \
       {", ".intercalate (ioSlotContracts.map (·.1)).toList}; docs/interfaces.md §std.Io)"
