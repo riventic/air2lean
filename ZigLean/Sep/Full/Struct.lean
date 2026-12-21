@@ -1,5 +1,6 @@
 import ZigLean.Sep.Full.Parts
 import ZigLean.Sep.Full.Arr
+import ZigLean.Mem.Tuple
 
 /-!
 # Structs in the full-state logic (engine ledger rows #78, #79)
@@ -459,3 +460,73 @@ post, the bytes exactly the value's size). -/
 end Fold
 
 end Zig.Full
+
+/-! ## A struct's record dictionary reads back what it writes (`Enc.record_lawful`)
+
+Every struct the translator registers has the dictionary `Enc.record` at its fields
+(`ZigLean/Mem/Tuple.lean`). It is lawful, once for all of them, when each field's dictionary is
+(`Enc.Parts.Lawful`), the fields lie inside the struct and do not overlap (`LayoutOk` of
+`Enc.Parts.ranges`, a Boolean fact on the offsets and sizes that `decide` closes) and the struct
+is the tuple of its fields (`ofFields (toFields v) = v`, `rfl` for a generated struct). Padding
+needs nothing: `Enc.fields` leaves it undefined and no field reads it. -/
+
+namespace Zig
+
+/-- Each field's dictionary is lawful. -/
+def Enc.Parts.Lawful : {τ : Type} → Enc.Parts τ → Prop
+  | _, .last _ enc => @LawfulEnc _ enc
+  | _, .cons _ enc rest => @LawfulEnc _ enc ∧ rest.Lawful
+
+/-- Each field's byte range `(offset, size)`. -/
+def Enc.Parts.ranges : {τ : Type} → Enc.Parts τ → List (Nat × Nat)
+  | _, .last off enc => [(off, enc.size)]
+  | _, .cons off enc rest => (off, enc.size) :: rest.ranges
+
+/-- The parts of lawful fields have the fields' ranges. -/
+theorem Enc.Parts.partSizes_parts : ∀ {τ : Type} (ps : Enc.Parts τ), ps.Lawful → ∀ t : τ,
+    Full.partSizes (ps.parts t) = ps.ranges
+  | _, .last _ enc, hl, t => by
+    simp only [Enc.Parts.parts, Full.partSizes, List.map_cons, List.map_nil, Enc.Parts.ranges,
+      @LawfulEnc.size_encode _ enc hl t]
+  | _, .cons _ enc rest, hl, t => by
+    simp only [Enc.Parts.parts, Full.partSizes, List.map_cons, Enc.Parts.ranges,
+      @LawfulEnc.size_encode _ enc hl.1 t.1]
+    exact congrArg _ (rest.partSizes_parts hl.2 t.2)
+
+/-- After any parts `pre`, lawful fields that fit read back their values. -/
+theorem Enc.Parts.reads_fields {N : Nat} : ∀ {τ : Type} (ps : Enc.Parts τ), ps.Lawful →
+    ∀ (pre : List (Nat × Array Byte)) (t : τ),
+    Full.LayoutOk N (Full.partSizes (pre ++ ps.parts t)) = true →
+    ps.Reads (Enc.fields N (pre ++ ps.parts t)) t
+  | _, .last off enc, hl, pre, t, h => by
+    have hs := @LawfulEnc.size_encode _ enc hl t
+    simp only [Enc.Parts.parts] at h ⊢
+    refine .last ?_
+    show Enc.decode (Array.extract _ off (off + enc.size)) = _
+    rw [← hs, Full.fields_extract (post := []) h, @LawfulEnc.decode_encode _ enc hl t]
+  | _, .cons off enc rest, hl, pre, t, h => by
+    have hs := @LawfulEnc.size_encode _ enc hl.1 t.1
+    simp only [Enc.Parts.parts] at h ⊢
+    refine .cons ?_ ?_
+    · show Enc.decode (Array.extract _ off (off + enc.size)) = _
+      rw [← hs, Full.fields_extract h, @LawfulEnc.decode_encode _ enc hl.1 t.1]
+    · have e : pre ++ (off, enc.encode t.1) :: rest.parts t.2 =
+          (pre ++ [(off, enc.encode t.1)]) ++ rest.parts t.2 := by simp
+      show rest.Reads (Enc.fields N (pre ++ (off, enc.encode t.1) :: rest.parts t.2)) t.2
+      rw [e] at h ⊢
+      exact rest.reads_fields hl.2 _ t.2 h
+
+/-- **A struct's record dictionary is lawful** when its fields are, fit and do not overlap. -/
+theorem Enc.record_lawful {σ τ : Type} {size align : Nat} {toFields : σ → τ} {ofFields : τ → σ}
+    {ps : Enc.Parts τ} (hl : ps.Lawful) (hok : Full.LayoutOk size ps.ranges = true)
+    (hof : ∀ v, ofFields (toFields v) = v) :
+    @LawfulEnc σ (Enc.record size align toFields ofFields ps) := by
+  have hok' (v : σ) : Full.LayoutOk size (Full.partSizes ([] ++ ps.parts (toFields v))) = true := by
+    rw [List.nil_append, ps.partSizes_parts hl]; exact hok
+  refine @LawfulEnc.mk σ (Enc.record size align toFields ofFields ps) (fun v => ?_) (fun v => ?_)
+  · exact Full.fields_size (hok' v)
+  · show (Enc.record size align toFields ofFields ps).decode (Enc.fields size (ps.parts (toFields v))) = _
+    rw [← List.nil_append (ps.parts (toFields v)), Enc.record_decode_of_reads
+      (ps.reads_fields hl [] _ (hok' v)), hof]
+
+end Zig
