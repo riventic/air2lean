@@ -94,10 +94,12 @@ def waitCode : LinuxWaitCode Tgt where
       Bool.false_eq_true, ↓reduceIte]
     rfl⟩
   wait := Thread_Futex_wait
-  wait_eq := ⟨_, fun _ _ => by
+  -- The payload's tail (0.15.2 returns, 0.14.1 unwraps the payload) and the error branch are
+  -- found by unification.
+  wait_eq := ⟨_, _, fun _ _ => by
     unfold Thread_Futex_wait LinuxWaitCode.waitOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
-    rfl⟩
+    rfl, by first | rfl | simp only [Zig.unwrapPayload, CNorm.liftMem_lift_pure]⟩
 
 -- END case instances
 
