@@ -298,8 +298,9 @@ need a proof of absence even in partial correctness, as `FTriple` already requir
   for `futexWait_native_of_curBytes`). `Atomics.MPR.mpRelaxed_spec` shows that its flag is a word
   with one atomic location (`SingleLoc`) whose messages hold 0 or 1 (`flag_single`, `flag_vals`,
   for `atomicStoreAt_native_single`/`atomicLoadAt_native_single`), and that the racing read of
-  `data` throws `.illegal` before it decodes. The hand walks pass these facts to each step by
-  `ErrOk.of_run` until `fsym` walks raw `liftMem` steps (engine ledger #errok-native).
+  `data` throws `.illegal` before it decodes. Their `fsym` walks take each raw `liftMem` step by
+  `WP.liftMem_native`, whose error premise the library's `@[fsym_run]` outcome facts discharge
+  from these invariant facts (engine ledger #errok-native, closed).
 * **The counterexample.** `NonStrict.lean` no longer elaborates: its NaN `@bitCast` throws
   `.unspecified`.
 

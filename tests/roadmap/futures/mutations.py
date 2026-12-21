@@ -59,10 +59,12 @@ MUTANTS = {
     "cancel-point-skipped": ([
         ("let i2 ← Zig.checkCancelC p0\n", "let i2 ← pure (Except.ok () : Except Zig.ErrName Unit)\n"),
     ], ("runtime", "no schedule observed Canceled for 0")),
-    # The future's storage in the awaiting frame is never released.
+    # The future's storage in the awaiting frame is never released. The partial result
+    # (`awaitValue_wp`, an `fsym` walk) does not speak about the frame's blocks; the strict proof
+    # owns the storage and releases it at the end (`wp_free_last`).
     "future-storage-leaked": ([
         (AWAIT_VALUE_END, AWAIT_VALUE_END.removesuffix("  Zig.free s2\n")),
-    ], ("proof", ["awaitValue_wp"])),
+    ], ("strict", ["awaitValue_main"])),
     # Freeing the future twice is illegal even if the task and the returned value are correct.
     "owned-future-double-free": ([
         ("  Zig.free s4\n  Zig.free s2", "  Zig.free s4\n  Zig.free s4\n  Zig.free s2"),
