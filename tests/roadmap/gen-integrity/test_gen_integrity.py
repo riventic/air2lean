@@ -1126,7 +1126,27 @@ class CaseInstanceTests(unittest.TestCase):
                         self.assertRaisesRegex(ValueError, "own source|exit type"):
                     gi.case_instances(write=True)
                 self.assertEqual(dst.read_text(), stale)
+            # A case-owned source is checked over its own case's translation.
+            (root / "Demo.lean").write_text(f"-- BEGIN case instances\n{body}\n-- END case instances\n")
+            older = Path(tmp) / gi.case_api("threadsync", "0.14.1", "linux")[0]
+            older.parent.mkdir(parents=True)
+            older.write_text(translation(23))
+            older_ns = gi.case_api("threadsync", "0.14.1", "linux", "CaseContracts")[1]
+            own = body.replace("lock", "mutex").replace("4", "24").replace("br3", "br23")
+            owned = (f"namespace {older_ns}\nopen {gi.case_api('threadsync', '0.14.1', 'linux')[1]}\n"
+                     f"-- BEGIN case instances source older\n{own}\n-- END case instances\nend\n")
+            with mock.patch.object(gi, "CASE_SOURCES", {"Demo": {"older"}}):
+                dst.write_text(owned + stale.replace("-- BEGIN case instances\n", "-- BEGIN case instances from older\n")
+                               + stale.replace("V0_15_2", "V0_16_0").replace("-- BEGIN case instances\n",
+                                                                               "-- BEGIN case instances from public\n"))
+                (Path(tmp) / gi.case_api("threadsync", "0.16.0", "linux")[0]).parent.mkdir(parents=True)
+                (root / "Demo.lean").write_text(f"-- BEGIN case instances source public\n{body}\n-- END case instances\n")
+                (Path(tmp) / gi.case_api("threadsync", "0.16.0", "linux")[0]).write_text(translation(3))
+                self.assertEqual(gi.case_instances(write=True), [])
+                self.assertIn("from older\ndef code := (mutex, work work.loop14 work.again14, (.br13 : workExit), "
+                              "workExit.rep14, s.local1)", dst.read_text())
             # Without the case's translation the block is copied as it is (Lean checks it).
+            dst.write_text(stale)
             gen.unlink()
             (root / "Demo.lean").write_text(f"-- BEGIN case instances\n{body}\n-- END case instances\n")
             self.assertEqual(gi.case_instances(write=True), [])

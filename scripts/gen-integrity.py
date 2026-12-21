@@ -1404,7 +1404,7 @@ def instance_jobs():
         code = CODE_PUBLICS.get(module, ())
         jobs.append(InstanceJob(ROOT / "Proofs/Threadsync", module, names, bool(names), missing=missing,
                                 local_sources=set(CASE_SOURCES.get(module, ())),
-                                publics=(module, *code) if code else (), public_names=dict.fromkeys(code, {})))
+                                publics=(module, *code) if code else (), public_names={public: {} for public in code}))
     jobs += [InstanceJob(ROOT / "Proofs" / family, module, {}, True, family)
              for family, verbatim in VERBATIM_INSTANCES.items() for module in verbatim]
     jobs += [InstanceJob(ROOT / "Proofs" / family, module, names, True, family, publics=publics)
@@ -1495,7 +1495,7 @@ def derive_names(block, source, target, where):
     tokens = set(LEAN_NAME.findall(block))
 
     def shape(constructors):
-        return [(re.sub(r"\d+$", "", c) if NUMBERED_EXIT.fullmatch(c) else c, payload)
+        return [(c.rstrip("0123456789") if NUMBERED_EXIT.fullmatch(c) else c, payload)
                 for c, payload in constructors]
 
     def exits(inductive):
@@ -1521,8 +1521,8 @@ def derive_names(block, source, target, where):
             renames[token] = "." + images.pop()
         elif name not in source.names:
             continue
-        elif (owner := name.rpartition(".")[0]) in source.inductives and NUMBERED_EXIT.fullmatch(name.rpartition(".")[2]):
-            renames[token] = f"{owner}.{exits(owner)[name.rpartition('.')[2]]}"
+        elif (parts := name.rpartition("."))[0] in source.inductives and NUMBERED_EXIT.fullmatch(parts[2]):
+            renames[token] = f"{parts[0]}.{exits(parts[0])[parts[2]]}"
         elif helper := NUMBERED_HELPER.fullmatch(name):
             old, new = source.helpers[helper.groups()], target.helpers.get(helper.groups(), [])
             if len(old) != len(new):
@@ -1541,9 +1541,9 @@ def case_instances(write=False):
     translations = {}
 
     def read_translation(path):
-        if path is not None and path not in translations:
+        if path not in translations:
             translations[path] = Translation.read(path)
-        return translations.get(path)
+        return translations[path]
 
     for job in instance_jobs():
         root, module, names = job.root, job.module, job.names
@@ -1552,6 +1552,7 @@ def case_instances(write=False):
         # By key: the block, the translation it is checked over (or None), and its renames.
         sources = {}
         public_gen = root / f"{job.stream}.lean"
+        public_gen = public_gen if public_gen.is_file() else None
         if job.public:
             blocks = []
             for public in job.publics or (module,):
@@ -1566,7 +1567,7 @@ def case_instances(write=False):
                 lo, hi, role, key = instance_block(block, src)
                 if role == "from" or key in sources or (len(blocks) > 1 and not key):
                     raise ValueError(f"{src}: expected distinct public instance sources")
-                sources[key] = (block[lo:hi], public_gen if public_gen.is_file() else None, renames)
+                sources[key] = (block[lo:hi], public_gen, renames)
         parts = re.split(rf"(?=^namespace {job.family}\.{job.contracts}\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
