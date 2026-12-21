@@ -2,14 +2,15 @@
 # Encode/decode exactness (docs/architecture-audit/enc-exactness.md, README.md).
 #
 #   check.sh [--check]            translate each retained export (0.14.1 0.15.2 0.16.0 0.17.1) of
-#                                 enc_exactness.zig and opaque_bytes.zig, compare with
-#                                 EncExactness/<version>/{Gen,Opaque}.lean, check that each
-#                                 version's Model.lean is the 0.17.1 one with the version renamed,
+#                                 enc_exactness.zig, opaque_bytes.zig and union_padding.zig,
+#                                 compare with EncExactness/<version>/{Gen,Opaque,UnionPadding}.lean,
+#                                 check that each version's Model.lean is the 0.17.1 one with the version renamed,
 #                                 build the library EncExactness (tests/roadmap/lakefile.toml: the
 #                                 translations, the kernel proofs of the models and of
 #                                 EncExactness/Rows.lean), audit their axioms, and compare each
-#                                 model's lines with the recorded ReleaseSafe (LLVM) native outputs
-#                                 expected/<version>-{x86_64,aarch64,aarch64-macos}-ReleaseSafe.txt;
+#                                 model's lines with the recorded LLVM native outputs
+#                                 expected/<version>-{x86_64,aarch64,aarch64-macos}-ReleaseSafe.txt,
+#                                 -x86_64-Debug-llvm.txt and -{aarch64,aarch64-macos}-Debug.txt;
 #                                 opt_error.zig (BUG-3): rejected for 0.17.1 (LLVM), translated with
 #                                 kernel-checked results equal to expected/opt-error-* up to 0.16.0
 #   check.sh --native VERSION     build native.zig with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE)
@@ -113,10 +114,15 @@ case "${1:---check}" in
       IFS=: read -r arch platform <<<"$entry"
       flags=""
       [ "$arch" != x86_64 ] || flags=${AIR2LEAN_ROSETTA_LINK_FLAGS:-}
-      for mode in ReleaseSafe Debug; do
+      modes=(ReleaseSafe Debug)
+      # x86_64 Debug from 0.15.2 is the self-hosted backend: LLVM's Debug code is a row of its own.
+      [ "$arch" != x86_64 ] || modes+=(Debug-llvm)
+      for mode in "${modes[@]}"; do
+        backend=""
+        [ "$mode" != Debug-llvm ] || backend=-fllvm
         exe="native-$arch-$mode"
         # shellcheck disable=SC2086
-        "$AIR2LEAN_ZIG_NATIVE" build-exe "-O$mode" -target "$arch-linux-musl" $flags \
+        "$AIR2LEAN_ZIG_NATIVE" build-exe "-O${mode%-llvm}" $backend -target "$arch-linux-musl" $flags \
           -femit-bin="$work/$exe" "$dir/native.zig"
         runner_var="AIR2LEAN_$(tr '[:lower:]' '[:upper:]' <<<"$arch")_RUN"
         if [ -n "${!runner_var+set}" ]; then
@@ -129,6 +135,7 @@ case "${1:---check}" in
         cmp "$dir/expected/$2-$arch-$mode.txt" "$work/$exe.txt" ||
           { echo "native $arch-linux-musl $mode ($2) differs from expected/$2-$arch-$mode.txt" >&2; exit 1; }
         echo "native $arch-linux-musl $mode ($2) matches expected/$2-$arch-$mode.txt"
+        [ "$mode" != Debug-llvm ] || continue
         # opt_error.zig at a 6-bit error width: an object (std's start code does not compile at
         # that width) linked with a C main.
         exe="opt-error-$arch-$mode"
@@ -191,6 +198,10 @@ for v in "${versions[@]}"; do
   "$translator" "$dir/air/$v/opaque_bytes" -o "$w/Opaque.lean" \
     --namespace "EncExactness.$t.Opaque" --prefix opaque_bytes.
   cmp "$w/Opaque.lean" "$dir/EncExactness/$t/Opaque.lean"
+  # Packed unions whose fields have padding bits (BUG-4).
+  "$translator" "$dir/air/$v/union_padding" -o "$w/UnionPadding.lean" \
+    --namespace "EncExactness.$t.UnionPadding" --prefix union_padding.
+  cmp "$w/UnionPadding.lean" "$dir/EncExactness/$t/UnionPadding.lean"
   # Every version's model states the same theorems: the 0.17.1 one, the version renamed.
   [ "$t" = V0_17_1 ] || python3 -B scripts/fixtures.py instance "$primary" --subst "V0_17_1=$t"
   modules+=("EncExactness.$t.Model")
@@ -199,7 +210,11 @@ for v in "${versions[@]}"; do
              --declaration "EncExactness.$t.Model.boolByte_stored"
              --declaration "EncExactness.$t.Model.boolOfU8_one"
              --declaration "EncExactness.$t.Model.boolOfBitStore_unspecified"
-             --declaration "EncExactness.$t.Model.allocatorWord_unspecified")
+             --declaration "EncExactness.$t.Model.allocatorWord_unspecified"
+             --declaration "EncExactness.$t.Model.initThenUnsigned24_stored"
+             --declaration "EncExactness.$t.Model.sameField24_exact"
+             --declaration "EncExactness.$t.Model.wholeCast24_exact"
+             --declaration "EncExactness.$t.Model.signedThenUnsigned32_exact")
   # `?E` and `E!void` in memory at a 6-bit error width (row `?E` of the audit): translated up to
   # 0.16.0, rejected for 0.17.1 with the LLVM backend (`checkErrIntStorage`), and translated for
   # the same 0.17.1 AIR relabelled to the self-hosted x86_64 backend.
@@ -237,6 +252,10 @@ for v in "${versions[@]}"; do
   # The model's lines against the retained native observations of the three targets.
   for target in "${arches[@]%%:*}" aarch64-macos; do
     compare "$lines" "$dir/expected/$v-$target-ReleaseSafe.txt"
+  done
+  # LLVM's Debug code too: a poison read shows its padding there (x86_64, union_padding.zig).
+  for row in x86_64-Debug-llvm aarch64-Debug aarch64-macos-Debug; do
+    compare "$lines" "$dir/expected/$v-$row.txt"
   done
   echo "$v: translation, kernel proofs and $(wc -l < "$lines" | tr -d ' ') model lines match x86_64-linux, aarch64-linux and aarch64-macos"
   opt_lines="$work/lines/EncExactness.V${v//./_}.OptErrorModel.main.txt"

@@ -4859,6 +4859,7 @@
         {"name": "aw", "path": "scripts/mutate.sh", "category": "layout"},
         {"name": "ba", "path": "scripts/mutate.sh", "category": "layout"},
         {"name": "bb", "path": "scripts/mutate.sh", "category": "layout"},
+        {"name": "bc", "path": "scripts/mutate.sh", "category": "layout"},
         {
           "name": "sum-view-key",
           "path": "tests/roadmap/air-semantics/test_lean.py",
