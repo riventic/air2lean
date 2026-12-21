@@ -1103,7 +1103,11 @@ def site_edits(relocation, report, root, index, renames):
         old_names.add(row.get('original', row['name']))
         new_names.add(row['name'])
     rewritten = {}
-    rewrite = lambda text: rewritten.setdefault(text, relocation.rewrite(text, lean=True)[0])
+
+    def rewrite(text):
+        if text not in rewritten:
+            rewritten[text] = relocation.rewrite(text, lean=True)[0]
+        return rewritten[text]
     edits, notes, problems = {}, [], []
     for path, sites in sorted(index.items()):
         text = (root / path).read_text(encoding='utf-8')
