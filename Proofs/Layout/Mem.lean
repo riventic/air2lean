@@ -58,7 +58,7 @@ theorem Layout.table_at (σ : Placement) : Witness.FAdmit.At (mem0 σ) (cpts ⟨
     (#v[(10 : BitVec 32), (20 : BitVec 32), (30 : BitVec 32)] : Vector (BitVec 32) 3)) := by
   obtain ⟨A, hA, r, rF, hh, hp⟩ :=
     Witness.FAdmit.At.init_cbytesAt σ globals0 (by decide) (j := 3) (by decide) rfl
-  exact ⟨r, rF, hh, cpts_of_cbytesAt (by simpa using hA (by decide)) (by decide) rfl hp⟩
+  exact ⟨r, rF, hh, cpts_of_cbytesAt (by simpa using hA (by decide)) (by decide +kernel) rfl hp⟩
 
 theorem Layout.mem0_fseq (σ : Placement) : (mem0 σ).FSeq := Mem.init_fseq σ globals0 (by decide +kernel)
 
@@ -88,6 +88,6 @@ theorem bump_pre : Witness.FAdmit (up (pts Witness.p0 2 (Except.ok 0 : Except Er
 
 nonvacuity_witness bump_ok_spec := ⟨Witness.p0, 0, bump_pre⟩
 
-/-- The error claim's precondition holds at program start (`table_at`). -/
+-- The error claim's precondition holds at program start (`table_at`).
 nonvacuity_witness writeTable_illegal_spec :=
   ⟨0, 0, by decide, Witness.FAdmit.iff_at.mpr ⟨_, mem0_fseq default, table_at default⟩⟩
