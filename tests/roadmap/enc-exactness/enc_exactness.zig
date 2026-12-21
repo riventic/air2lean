@@ -61,7 +61,60 @@ pub fn boolByte(b: bool) u8 {
     return @truncate(w16);
 }
 
+// A `bool` load up to 0.16.0 is `load i1`, which LLVM's LangRef defines only on a byte that a
+// `store i1` wrote (docs/architecture-audit/enc-exactness.md, row `bool`; premise TRU-07).
+var w8: u8 = 0;
+var flag: bool = false;
+
+/// The byte `x` of a `u8` store read as a `bool`: bit 0 for 0 and 1 (TRU-07).
+pub fn boolOfU8(x: u8) u8 {
+    w8 = x;
+    return @intFromBool(@as(*const bool, @ptrCast(&w8)).*);
+}
+
+/// The byte `x` of an atomic `u8` store read as a `bool` with a plain load.
+pub fn boolOfAtomicU8(x: u8) u8 {
+    @atomicStore(u8, &w8, x, .release);
+    return @intFromBool(@as(*const bool, @ptrCast(&w8)).*);
+}
+
+/// A byte of a `@memset` to `x` read as a `bool`.
+pub fn boolOfMemset(x: u8) u8 {
+    var buf: [4]u8 = undefined;
+    @memset(&buf, x);
+    return @intFromBool(@as(*const bool, @ptrCast(&buf[2])).*);
+}
+
+/// A `bool` stored and read back: `store i1` then `load i1`, exact at every version.
+pub fn boolRoundTrip(b: bool) u8 {
+    flag = b;
+    return @intFromBool(flag);
+}
+
+/// A `bool` stored atomically (`store atomic i8` of the zero extension) read with a plain load.
+pub fn boolOfAtomicBool(b: bool) u8 {
+    @atomicStore(bool, &flag, b, .release);
+    return @intFromBool(flag);
+}
+
+pub const Bit0 = packed struct(u8) { b: bool, rest: u7 };
+
+/// Bit 0 of a byte that is otherwise `undefined` (Zig fills it with 0xaa in safe modes), written by
+/// a bit-pointer store and read as a `bool`: `load i1` of 0xaa or 0xab is no `bool`
+/// (`native.zig` runs it with volatile accesses, which the translator rejects).
+pub fn boolOfBitStore(b: bool) u8 {
+    var p: Bit0 = undefined;
+    p.b = b;
+    return @intFromBool(@as(*const bool, @ptrCast(&p)).*);
+}
+
 comptime {
+    _ = &boolOfU8;
+    _ = &boolOfAtomicU8;
+    _ = &boolOfMemset;
+    _ = &boolRoundTrip;
+    _ = &boolOfAtomicBool;
+    _ = &boolOfBitStore;
     _ = &i10ZeroPad;
     _ = &u24SetPad;
     _ = &i24ZeroPad;

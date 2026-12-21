@@ -354,12 +354,10 @@ theorem main_spec (σ : Placement) (lim : Option Nat) (d : Nat) :
   refine WP.map ?_
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
   -- `left = 0`, `right = 0`.
-  refine WP.bind (WP.liftM_fowned ((FTTriple.storeAt (k := 0) (a := 4) (0 : BitVec 32) hlb
-    (by simp [Ptr.add]) (by decide) (by simp; decide) (by simp [hl0, hAl]) (by decide)).frame) ho₂ hc₂
+  refine WP.bind (WP.liftM_fowned (by fsym : FTTriple _ _ _).frame ho₂ hc₂
     (by rw [htt₂]; decide) F₂ fun _ m₃ r₃ _ ho₃ F₃ hc₃ ht₃ => ?_)
   rw [upd_upd] at ho₃
-  refine WP.bind (WP.liftM_fowned ((FTTriple.storeAt (k := 0) (a := 4) (0 : BitVec 32) hrb
-    (by simp [Ptr.add]) (by decide) (by simp; decide) (by simp [hr0, hAr]) (by decide)).frameL) ho₃ hc₃
+  refine WP.bind (WP.liftM_fowned (by fsym : FTTriple _ _ _).frameL ho₃ hc₃
     (by rw [ht₃, htt₂]; decide) F₃ fun _ m₄ r₄ _ ho₄ F₄ hc₄ ht₄ => ?_)
   rw [upd_upd] at ho₄
   have htt₄ : m₄.threads = #[{ spawner := 0, joined := true }] := by rw [ht₄, ht₃, htt₂]

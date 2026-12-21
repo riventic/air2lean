@@ -9,22 +9,16 @@ structure Parent where
   second : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Parent where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.first), (8, Zig.Enc.encode v.second)]
-  decode bs := do pure { first := ← Zig.Enc.decodeAt bs 0, second := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Parent :=
+  Zig.Enc.record 16 8 (fun (v : Parent) => (v.first, v.second)) (fun t => ({ first := t.1, second := t.2 } : Parent)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 64))))
 
 structure Node where
   next : Zig.Ptr
   val : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Node where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.Enc.encode v.next)), (8, Zig.Enc.encode v.val)]
-  decode bs := do pure { next := ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.Enc.decodeAt bs 0), val := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Node :=
+  Zig.Enc.record 16 8 (fun (v : Node) => (v.next, v.val)) (fun t => ({ next := t.1, val := t.2 } : Node)) (Zig.Enc.Parts.cons 0 (Zig.nullablePtrEnc) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 8))))
 
 inductive BoxTag where
   | ptr

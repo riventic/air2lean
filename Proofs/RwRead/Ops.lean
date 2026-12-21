@@ -149,7 +149,7 @@ theorem wp_lock (I : RwLockImpl Tgt) (hIc : I.c = 2) {p : Ptr} (hp : p = cPtr.ad
       (Nat.le_trans (FRw.nwi_le G m) (thr_of hi).size_le) 1) (by decide)
   refine WP.mono (fun _ G' m' d' hq => ?_)
     (I.lock_wp (fits (wOf := wOf)) rfl hIc.symm hIc.symm (hp.trans pW) t (gO rp (.wr k))
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl.2 hroom io G m d hi hc)
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl hroom io G m d hi hc)
   obtain ⟨hd, hc', r, rM, ⟨G₀, hR⟩, hdj, hi'⟩ := hq
   have hi'' : (proto wOf).inv (upd G' t (gW (rsum rp r) rM (.wr k))) m' := hi'
   obtain ⟨rfl, -⟩ := wr1 hi'' rfl
@@ -206,7 +206,7 @@ theorem wp_lockShared (I : RwLockImpl Tgt) (hIc : I.c = 2) {p : Ptr} (hp : p = c
       (Nat.le_trans (FRw.nrd_le G m) (thr_of hi).size_le) 1) (by decide)
   refine WP.mono (fun _ G' m' d' hq => ?_)
     (I.lockShared_wp (fits (wOf := wOf)) rfl hIc.symm hIc.symm (hp.trans pW) t (gO rp y)
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl.2 hroom io G m d hi hc)
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl hroom io G m d hi hc)
   obtain ⟨hd, hc', q, H, hq, hR, hi'⟩ := hq
   have hi'' : (proto wOf).inv (upd G' t (gR (rsum rp (shareRes H q)) q H y)) m' := hi'
   have e : (fun u => (upd G' t (gO rp y) u).2.x) =
@@ -246,7 +246,7 @@ theorem wp_unlockShared (I : RwLockImpl Tgt) (hIc : I.c = 2) {p : Ptr} (hp : p =
       (proto wOf).inv (upd G' t (gO rp y)) m') G m d :=
   I.unlockShared_wp (fits (wOf := wOf)) rfl hIc.symm hIc.symm (hp.trans pW) t
     (gR (rsum rp (shareRes H q)) q H y) rp q H rfl rfl rfl rfl rfl rfl rfl rfl trivial
-    ⟨rfl, .inl rfl⟩ hpl.2 io G m d hi hc
+    ⟨rfl, .inl rfl⟩ hpl io G m d hi hc
 
 end RwRead
 end Zig

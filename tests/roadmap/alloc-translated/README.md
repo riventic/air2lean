@@ -128,7 +128,7 @@ Native: stock Zig 0.16.0 and 0.17.1 `ReleaseSafe` on aarch64-macos and x86_64-li
 line). The model's line is that of both versions' translations (`ArenaLinux`, `ArenaMacos`; the
 arena's code is the same in both), on the schedule of the oracle `fun _ => 0`. The arena's
 `resize` and `remap` are proved against `FAllocSpec` over the Zig 0.16.0 translation in
-`tests/roadmap/alloc-arena` (`ArenaSpec.resize_spec`, `remap_spec`); over these 0.17.1
+`tests/roadmap/alloc-arena` (`Code.resize_spec`, `remap_spec`); over these 0.17.1
 translations they are run, not proved.
 
 ## Requests above 1 MiB against the native run (M03)

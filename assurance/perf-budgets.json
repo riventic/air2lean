@@ -587,8 +587,7 @@
       "reference_gen": "Proofs/Variants/Gen.lean",
       "proof_modules": [
         "Proofs.Variants.Gen",
-        "Proofs.Variants.Proofs",
-        "Proofs.Variants.Specs"
+        "Proofs.Variants.Proofs"
       ],
       "budget": {
         "recorded": {

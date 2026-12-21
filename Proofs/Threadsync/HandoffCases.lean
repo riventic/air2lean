@@ -89,6 +89,7 @@ def handoffCode : ThreadHandoffCode Tgt where
   Ev := event
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel
@@ -131,6 +132,7 @@ def handoffAllCode : ThreadHandoffCode Tgt where
   Ev := event
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel
@@ -291,6 +293,7 @@ def handoffCode : ThreadHandoffCode Tgt where
   Ev := event
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel
@@ -333,6 +336,7 @@ def handoffAllCode : ThreadHandoffCode Tgt where
   Ev := event
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel
@@ -493,6 +497,7 @@ def handoffCode : ThreadHandoffCode Tgt where
   Ev := event
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel
@@ -535,6 +540,7 @@ def handoffAllCode : ThreadHandoffCode Tgt where
   Ev := event
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel
@@ -695,6 +701,7 @@ def handoffCode : ThreadHandoffCode Tgt where
   Ev := event
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel
@@ -737,6 +744,7 @@ def handoffAllCode : ThreadHandoffCode Tgt where
   Ev := event
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel
@@ -897,6 +905,7 @@ def handoffCode : ThreadHandoffCode Tgt where
   Ev := event
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel
@@ -939,6 +948,7 @@ def handoffAllCode : ThreadHandoffCode Tgt where
   Ev := event
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel

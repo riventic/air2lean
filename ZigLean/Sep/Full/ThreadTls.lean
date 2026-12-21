@@ -121,8 +121,8 @@ theorem tlsAlloc {bs : Array Byte} {a : Nat} (ha : 0 < a) (hn : 0 < bs.size) :
     FTTriple.ex fun A => FTTriple.ex fun b => FTTriple.lift fun ⟨hpb, h0, hA⟩ => ?_
   have hp : p = ⟨some b, 0⟩ := by cases p; simp_all
   subst hp
-  refine (FTTriple.storeBytesAt (k := 0) (a := a) bs hpb (by simp [Ptr.add]) hn (by simp)
-    (by simp [hA]) (by decide)).bind fun _ => ?_
+  refine (by fsym : FTTriple (up (bytesAt ⟨some b, 0⟩ A bs.size .global
+    (Array.replicate bs.size .undef)) ⋆ bext b bs.size .global) _ _).bind fun _ => ?_
   rw [writeBytes_all (by simp)]
   exact FTTriple.ret' _ fun _ h => ⟨b, sep_lift.mpr ⟨rfl, A, sep_lift.mpr ⟨hA, h⟩⟩⟩
 

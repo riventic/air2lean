@@ -70,15 +70,6 @@ theorem _root_.Zig.Mem.Freeable.of_clocksLe {m : Mem} {b : Nat} {blk : Block}
     (hc : m.ClocksLe) : m.Freeable b :=
   ⟨blk, hb, hl, hk, hc.freeRaces _ _⟩
 
-/-- What a free keeps: everything but the freed block's `live` flag. -/
-@[fsym_run] theorem free_runFacts {m m' : Mem} {q : Ptr} {x : Unit}
-    (h : ((free q).run m).run = some (.ok (x, m'))) :
-    m'.threads = m.threads ∧ m'.current = m.current ∧ m'.footprint = m.footprint ∧
-      m'.atomics = m.atomics ∧ m'.waiters = m.waiters ∧ m'.woken = m.woken ∧
-      m'.groups = m.groups ∧ m'.blocks.size = m.blocks.size := by
-  obtain ⟨_, _, _, _, rfl⟩ := free_ok h
-  simp
-
 /-- **A free of a block that may be freed** (`Mem.Freeable`): no stop, no error. -/
 theorem WP.liftMem_free {b : Nat} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (hf : m.Freeable b)

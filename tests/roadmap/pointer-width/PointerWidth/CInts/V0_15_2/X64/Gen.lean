@@ -9,11 +9,8 @@ structure Sizes where
   u : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Sizes where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.i), (8, Zig.Enc.encode v.u)]
-  decode bs := do pure { i := ← Zig.Enc.decodeAt bs 0, u := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Sizes :=
+  Zig.Enc.record 16 8 (fun (v : Sizes) => (v.i, v.u)) (fun t => ({ i := t.1, u := t.2 } : Sizes)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 64))))
 
 structure Rec where
   a : BitVec 32
@@ -21,11 +18,8 @@ structure Rec where
   c : BitVec 16
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Rec where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.a), (8, Zig.Enc.encode v.b), (16, Zig.Enc.encode v.c)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, b := ← Zig.Enc.decodeAt bs 8, c := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc Rec :=
+  Zig.Enc.record 24 8 (fun (v : Rec) => (v.a, v.b, v.c)) (fun t => ({ a := t.1, b := t.2.1, c := t.2.2 } : Rec)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (BitVec 16)))))
 
 structure Mixed where
   c : BitVec 8
@@ -34,22 +28,16 @@ structure Mixed where
   ul : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Mixed where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.c), (8, Zig.Enc.encode v.ll), (16, Zig.Enc.encode v.us), (24, Zig.Enc.encode v.ul)]
-  decode bs := do pure { c := ← Zig.Enc.decodeAt bs 0, ll := ← Zig.Enc.decodeAt bs 8, us := ← Zig.Enc.decodeAt bs 16, ul := ← Zig.Enc.decodeAt bs 24 }
+instance : Zig.Enc Mixed :=
+  Zig.Enc.record 32 8 (fun (v : Mixed) => (v.c, v.ll, v.us, v.ul)) (fun t => ({ c := t.1, ll := t.2.1, us := t.2.2.1, ul := t.2.2.2 } : Mixed)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (BitVec 64))))))
 
 structure Ld where
   tag : BitVec 8
   v : Zig.F80
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Ld where
-  size := 32
-  align := 16
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.tag), (16, Zig.Enc.encode v.v)]
-  decode bs := do pure { tag := ← Zig.Enc.decodeAt bs 0, v := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc Ld :=
+  Zig.Enc.record 32 16 (fun (v : Ld) => (v.tag, v.v)) (fun t => ({ tag := t.1, v := t.2 } : Ld)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (Zig.F80))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

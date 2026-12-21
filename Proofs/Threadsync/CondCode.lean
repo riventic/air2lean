@@ -11,7 +11,9 @@ so the walk names no translation. `wait` (with no timeout; its `Deadline` block 
 stack, allocated while it holds the mutex and freed after it locked it again:
 `Proofs/Threadsync/Deadline.lean`, `FCond.wp_liftPart`), `signal` (`wake(.one)`) and `broadcast`
 (`wake(.all)`), with the code's mutex (`ThreadCondCode.M`), for every protocol that has the
-condition next to its mutex.
+condition next to its mutex. `wait` admits a Plain caller part (`plainPart`): it locks the mutex
+again while its deadline block lives, and a mutex's `lock` admits a Plain part
+(`MutexImpl.lock_plain_pre`; a stack-token part has no admission there).
 
 The one step the walk takes as a premise is the signaller's wake at the epoch (`hwake`): the code's
 `Thread.Futex.wake` is the OS's, and the OS's code differs (Linux: one `futex_wake`,
@@ -21,7 +23,7 @@ program discharges it for its target and instantiates `ThreadCondCode.impl` (`Th
 -/
 
 open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
-open Threadsync (DPart bsD bsD_size dload dstore deadlinePre)
+open Threadsync (DPart bsD bsD_size dload dstore)
 
 namespace Zig.Full.ThreadCondCode
 
@@ -273,10 +275,83 @@ end wake
 The waiter's ghost values (`gD`, `gRD`) and their rules are the library's
 (`ZigLean/Sep/Full/ThreadCond.lean`). -/
 
+/-- `Deadline.wait`'s call of `Thread.Futex.wait(epoch, e)` by the registered waiter whose part
+`r` admits the `timespec` block (`stackPre 24`; `FutexWaitCode.wait_wp`): on Linux the block's
+push, store and `free` are steps of the waiter on its own part (`FCond.wp_liftPartCur`,
+`FCond.wp_liftPart`), on both targets the OS wait at the epoch (`FCond.wp_osWaitEp`), on macOS its
+return code (`FLock.wp_ulockResult`); it goes on at `afterWait` with the part `r`, at a smaller
+depth. -/
+theorem futexWait_wp (hC : C.Fits L P U ok) (hcost : P.cost = none)
+    {t : ThreadId} {g : γ} {i jr : Nat} {e : BitVec 32}
+    (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
+      P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
+      P.Live t G₁ m₁)
+    {r : Res} (hpre : stackPre 24 t r) {G : ThreadId → γ} {m : Mem}
+    {n : Nat} (hc : m.current = t) (hi : P.inv (upd G t (gRD L C g i jr false e r)) m)
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, k < n → ∀ G₁ m', m'.current = t →
+      P.inv (upd G₁ t (gRD L C g i jr true e r)) m' → Q () G₁ m' k) :
+    P.WP t (X.FW.wait C.Ep.ptr e) Q G m n := by
+  have hF := hC.toFits
+  obtain ⟨TR, -, halloc, hfree, -⟩ :=
+    stackPre.elim (n := 16) (a := 8) (c := 24) (by decide) (by decide) (by decide) hpre
+  have hsp : ∀ {sn : Bool} {r₁ r₂ : Res},
+      L.setPart (gRD L C g i jr sn e r₁) r₂ = gRD L C g i jr sn e r₂ :=
+    L.setPart_setPart _ _ _
+  have hpt : ∀ {sn : Bool} {r₁ : Res}, L.part (gRD L C g i jr sn e r₁) = r₁ :=
+    L.part_setPart _ _
+  have hwk : ∀ {r₁ : Res}, C.set (gRD L C g i jr false e r₁) (FCond.afterWait i jr e) =
+      gRD L C g i jr true e r₁ := gRD_set hF
+  refine X.FW.wait_wp
+    (fun G' m' n' => n' = n ∧ m'.current = t ∧ P.inv (upd G' t (gRD L C g i jr false e r)) m')
+    (fun G' m' n' => n' < n ∧ m'.current = t ∧ P.inv (upd G' t (gRD L C g i jr true e r)) m')
+    (fun q G' m' n' => n' = n ∧ m'.current = t ∧ ∃ bs r', bs.size = 16 ∧
+      SPart 16 8 TR q bs r' ∧ P.inv (upd G' t (gRD L C g i jr false e r')) m')
+    (fun q G' m' n' => n' < n ∧ m'.current = t ∧ ∃ bs r', bs.size = 16 ∧
+      SPart 16 8 TR q bs r' ∧ P.inv (upd G' t (gRD L C g i jr true e r')) m')
+    (fun _ G' m' n' => n' < n ∧ m'.current = t ∧ P.inv (upd G' t (gRD L C g i jr true e r)) m')
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ⟨rfl, hc, hi⟩ fun G' m' n' ⟨hn, hc', hi'⟩ => h n' hn G' m' hc' hi'
+  · -- Linux: the push of the `timespec` block
+    rintro G' m' n' Q' ⟨rfl, hc', hi'⟩ hk
+    exact FCond.wp_liftPartCur hF (.inl (gRD_lph hF)) hi' hc' halloc hpt
+      fun q m'' r' _ hq hc'' _ _ hi'' => hk q G' m'' _
+        ⟨rfl, hc'', _, r', by simp, hq, by rwa [hsp] at hi''⟩
+  · -- its undefined bytes
+    rintro q G' m' n' Q' ⟨rfl, hc', bs, r', hbs, hq, hi'⟩ hk
+    exact FCond.wp_liftPart hF (.inl (gRD_lph hF)) hi' hc'
+      (SPart.storeBytes_all (bs' := Array.replicate 16 Byte.undef) (by decide) hbs (by simp)
+        (Nat.dvd_refl 8)) (by rw [hpt]; exact hq)
+      fun _ m'' r'' _ hq' hc'' _ _ hi'' => hk G' m'' _
+        ⟨rfl, hc'', _, r'', by simp, hq', by rwa [hsp] at hi''⟩
+  · rintro q G' m' n' ⟨_, _, _, _, _, _, hi'⟩
+    exact hF.wordWordAt (hF.wRest (.inr rfl)) hi'
+  · -- the OS wait at the epoch
+    rintro q G' m' n' Q' ⟨rfl, hc', bs, r', hbs, hq, hi'⟩ hk
+    exact FCond.wp_osWaitEp hC (gRD_ph hF) (gRD_lph hF) hc' hi' hlive
+      fun k hk' w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ k hto
+        ⟨hk', hc₁, bs, r', hbs, hq, by rwa [hwk] at hi₁⟩
+  · -- the `free` of the block: the part is `r` again
+    rintro q G' m' n' Q' ⟨hn, hc', bs, r', hbs, hq, hi'⟩ hk
+    exact FCond.wp_liftPartCur hF (.inl (gRD_lph hF)) hi' hc' (hfree q bs hbs)
+      (by rw [hpt]; exact hq)
+      fun _ m'' r'' _ hq' hc'' _ _ hi'' => hk G' m'' _
+        ⟨hn, hc'', by rwa [hsp, show r'' = r from hq'] at hi''⟩
+  · -- macOS: the OS wait at the epoch, then its return code
+    rintro G' m' n' ⟨-, -, hi'⟩
+    exact hF.wordWordAt (hF.wRest (.inr rfl)) hi'
+  · rintro G' m' n' Q' ⟨rfl, hc', hi'⟩ hk
+    exact FCond.wp_osWaitEp hC (gRD_ph hF) (gRD_lph hF) hc' hi' hlive
+      fun k hk' w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ k hto ⟨hk', hc₁, by rwa [hwk] at hi₁⟩
+  · rintro w G' m' n' Q' ⟨hn, hc', hi'⟩ hk
+    exact FLock.wp_ulockResult hF hc' hi'
+      fun k hk' s' G₁ m₁ hs hc₁ hi₁ => hk s' G₁ m₁ k hs ⟨by omega, hc₁, hi₁⟩
+
 /-- `Deadline.wait` with no timeout (`dwaitOf`), by the registered waiter with its deadline
-block `q`: one futex wait at the epoch with its value `e`. -/
+block `q` (a Plain residual, `hpl`): one call of `Thread.Futex.wait` at the epoch with its value
+`e`. -/
 theorem dwait_wp (hC : C.Fits L P U ok) (hcost : P.cost = none)
-    {DR : BlockId → FAssn} {t : ThreadId} {g : γ} {i jr : Nat} {e : BitVec 32}
+    {DR : BlockId → FAssn} (hpl : ∀ b r, DR b r → r.Plain) {t : ThreadId} {g : γ} {i jr : Nat}
+    {e : BitVec 32}
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       P.Live t G₁ m₁)
@@ -296,11 +371,9 @@ theorem dwait_wp (hC : C.Fits L P U ok) (hcost : P.cost = none)
     (by rw [L.part_setPart]; exact hdp) fun a m₁ r₁ _ hq hc₁ _ _ hi₁ => ?_)
   obtain ⟨rfl, hdq⟩ := sep_lift.mp hq
   rw [L.setPart_setPart] at hi₁
-  simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, StateT.run_bind,
-    threadFutexWaitC_eq, bind_assoc]
-  refine WP.bind (FCond.wp_waitEp hC (e' := e) (BitVec.setWidth_eq e) (gRD_ph hF)
-    (gRD_lph hF) hi₁ hlive fun k hk G₂ m₂ hc₂ hi₂ => ?_)
-  rw [show FCond.afterWait i jr e = .reg i jr true e from rfl, gRD_set hF] at hi₂
+  simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, StateT.run_bind, bind_assoc]
+  refine WP.bind (WP.callC (X.futexWait_wp hC hcost hlive (.inl (Threadsync.DPart.plain hpl hdq))
+    hc₁ hi₁ fun k hk G₂ m₂ hc₂ hi₂ => ?_))
   repeat (first
     | exact ⟨rfl, by omega, hc₂, r₁, hdq, hi₂⟩
     | (show P.WP t (fin _) _ _ _ _; rw [hfin])
@@ -329,7 +402,7 @@ def innerPost (DR : BlockId → FAssn) (P : Proto Tgt γ) (L : FLock γ) (C : FC
       P.inv (upd G t (L.setPart (L.set g .holds rL) r)) m))
 
 theorem inner_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
-    (DR : BlockId → FAssn) (hu : ∀ b r, DR b r → 0 < r.gh.ac.frag .unmetered)
+    (DR : BlockId → FAssn) (hpl : ∀ b r, DR b r → r.Plain)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g) (q : Ptr)
     (jr : Nat) (D : Nat) (s : X.σ)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (h : X.innerInv DR P L C t g q jr D s G m d) :
@@ -343,7 +416,8 @@ theorem inner_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
   refine WP.bind ?_
   show P.WP t (ConcM.liftMem Zig.tick >>= fun a => pure (a, s)) _ _ _ _
   refine WP.bind (hC.wp_tick_unmetered hi hc (by rw [gRD_lph hC]; decide)
-    (by rw [L.part_setPart]; exact Threadsync.DPart.unmetered hu hdp) fun m₀ hc hi => WP.pure' ?_)
+    (by rw [L.part_setPart]; exact (Threadsync.DPart.plain hpl hdp).unmetered)
+    fun m₀ hc hi => WP.pure' ?_)
   obtain ⟨b, hsb⟩ : ∃ b, X.st s = b := ⟨_, rfl⟩
   rw [hsb] at hb hi
   simp only [StateT.run_bind, StateT.run_get, pure_bind, hsb]
@@ -373,7 +447,7 @@ theorem inner_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, StateT.run_bind]
       refine WP.bind (WP.callC (WP.mono ?_ (X.M.lock_wp hC hcost rfl hLc t _
         (by rw [L.ph_setPart, L.ph_set]) ((hC.ok_setPart _ _).mpr ((hC.ok_set _ _ _).mpr hok))
-        trivial (by rw [L.part_setPart]; exact Threadsync.DPart.unmetered hu hdp) ⟨⟩ G₁ m₁ k
+        trivial (by rw [L.part_setPart]; exact Threadsync.DPart.plain hpl hdp) ⟨⟩ G₁ m₁ k
         hi₁)))
       rintro _ G₂ m₂ d₂ ⟨hd₂, hc₂, rL, hi₂⟩
       rw [gD_lock] at hi₂
@@ -411,7 +485,7 @@ def outerPost (DR : BlockId → FAssn) (P : Proto Tgt γ) (L : FLock γ)
     P.inv (upd G t (L.setPart (L.set g .holds rL) r)) m
 
 theorem outer_body (hC : C.Fits L P U ok) (hcost : P.cost = none)
-    (DR : BlockId → FAssn) (hu : ∀ b r, DR b r → 0 < r.gh.ac.frag .unmetered)
+    (DR : BlockId → FAssn) (hpl : ∀ b r, DR b r → r.Plain)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g) (q : Ptr)
     (jr : Nat) (D : Nat)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
@@ -431,12 +505,13 @@ theorem outer_body (hC : C.Fits L P U ok) (hcost : P.cost = none)
   refine WP.bind ?_
   show P.WP t (ConcM.liftMem Zig.tick >>= fun a => pure (a, s)) _ _ _ _
   refine WP.bind (hF.wp_tick_unmetered hi hc (by rw [gRD_lph hF]; decide)
-    (by rw [L.part_setPart]; exact Threadsync.DPart.unmetered hu hdp) fun m₀ hc hi => WP.pure' ?_)
+    (by rw [L.part_setPart]; exact (Threadsync.DPart.plain hpl hdp).unmetered)
+    fun m₀ hc hi => WP.pure' ?_)
   simp only [StateT.run_bind, StateT.run_get, pure_bind, bind_assoc]
   refine WP.bind (WP.callMC_ptrProject (hF.projE hi) ?_)
   dsimp only
   rw [FCond.ptr_ep]
-  refine WP.bind (WP.callC (WP.mono ?_ (X.dwait_wp hC hcost hlive G m₀ d hc hdp hi)))
+  refine WP.bind (WP.callC (WP.mono ?_ (X.dwait_wp hC hcost hpl hlive G m₀ d hc hdp hi)))
   rintro x G₁ m₁ d₁ ⟨rfl, hd₁, hc₁, r₁, hdp₁, hi₁⟩
   simp only [isNonErr, isErr, Bool.not_false, ↓reduceIte, StateT.run_pure, pure_bind, X.pay_ok]
   simp only [StateT.run_bind]
@@ -453,7 +528,7 @@ theorem outer_body (hC : C.Fits L P U ok) (hcost : P.cost = none)
     gRD_set hF] at hi₃
   try simp only [StateT.run_modify, pure_bind]
   refine WP.bind (WP.mono ?_ (WP.loop _ _ (X.innerInv DR P L C t g q jr d) (fun _ => 0)
-    (X.innerPost DR P L C t g q jr d) (X.inner_body hF hcost DR hu hLc t g hgx hok q jr d) _ G₃ m₃
+    (X.innerPost DR P L C t g q jr d) (X.inner_body hF hcost DR hpl hLc t g hgx hok q jr d) _ G₃ m₃
     k₃ ⟨by omega, hc₃, by rw [X.st_setSt]; exact hb, i', r₁, hdp₁,
       by rw [X.st_setSt, X.ep_setSt, X.ep_setEp]; exact hi₃⟩))
   rintro ⟨x, s'⟩ G₄ m₄ d₄ ⟨hd₄, hc₄, ⟨hx, i₄, r₄, hdp₄, hi₄⟩ | ⟨hx, rL, r₄, hdp₄, hi₄⟩⟩
@@ -480,7 +555,7 @@ def fwEnd (DR : BlockId → FAssn) (P : Proto Tgt γ) (L : FLock γ) (t : Thread
 block is in its part from the `alloc` (while it holds the mutex) to the `free` (after it locked
 the mutex again). -/
 theorem fwait_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
-    (DR : BlockId → FAssn) (hu : ∀ b r, DR b r → 0 < r.gh.ac.frag .unmetered)
+    (DR : BlockId → FAssn) (hpl : ∀ b r, DR b r → r.Plain)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hgh : L.ph g = .holds)
     (hok : ok g) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hroom : ∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535)
@@ -551,7 +626,7 @@ theorem fwait_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     fun _ m₅ r₅ _ hdp₅ hc₅ _ _ hi₅ => ?_)
   rw [L.setPart_setPart] at hi₅
   refine WP.mono ?_ (WP.loop _ _ (X.outerInv DR P L C t g q jr d) (fun _ => 0)
-    (X.outerPost DR P L t g q d) (X.outer_body hC' hcost DR hu hLc t g hgx hok q jr d hlive) _
+    (X.outerPost DR P L t g q d) (X.outer_body hC' hcost DR hpl hLc t g hgx hok q jr d hlive) _
     G₃ m₅ d₃ ⟨by omega, hc₅, i, r₅, hdp₅, by simp only [X.ep_setSt, X.ep_setEp]; exact hi₅⟩)
   rintro ⟨x, s'⟩ G₄ m₆ d₄ ⟨hd₄, hx, hc₆, rL, r₆, hdp₆, hi₆⟩
   exact ⟨hd₄, hx, hc₆, rL, r₆, hdp₆, hi₆⟩
@@ -568,19 +643,19 @@ theorem wait_wp_resource (hC : C.Fits L P U ok) (hcost : P.cost = none)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       P.Live t G₁ m₁)
-    (hpre : deadlinePre t (L.part g)) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
+    (hpre : plainPart t (L.part g)) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
     P.WP t (X.wait p q) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r' rL, keepPart t (L.part g) r' ∧
         P.inv (upd G' t (L.set (L.setPart g r') .holds rL)) m') G m d := by
   subst hp hq
-  obtain ⟨DR, hu, halloc, hfree⟩ := Threadsync.deadlinePre.elim hpre
+  obtain ⟨DR, hpl, halloc, hfree⟩ := Threadsync.plain_elim (t := t) hpre
   obtain ⟨kerr, fin, hw, hfin⟩ := X.wait_eq
   rw [hw, waitOf]
   refine WP.bind ?_
   rw [StateT.run'_eq]
   refine WP.map ?_
   simp only [StateT.run_bind, pure_bind]
-  refine WP.bind (WP.callC (WP.mono ?_ (X.fwait_wp hC hcost DR hu hLc t g hgx hgh hok G m d hroom
+  refine WP.bind (WP.callC (WP.mono ?_ (X.fwait_wp hC hcost DR hpl hLc t g hgx hgh hok G m d hroom
     hent hlive halloc hfree hi hc)))
   rintro x G₁ m₁ d₁ ⟨hd₁, rfl, hc₁, rL, hi₁⟩
   rw [← L.setPart_self g] at hi₁
@@ -601,9 +676,9 @@ def impl : CondImpl Tgt where
   signal p _ := X.signal p
   broadcast p _ := X.broadcast p
   c := X.M.c
-  wait_pre := deadlinePre
+  wait_pre := plainPart
   wait_post := keepPart
-  wait_plain_pre _ _ := .inl
+  wait_plain_pre _ _ h := h
   wait_plain_post _ _ _ _ hr := hr
   signal_pre := payUnmetered
   signal_post := keepPart

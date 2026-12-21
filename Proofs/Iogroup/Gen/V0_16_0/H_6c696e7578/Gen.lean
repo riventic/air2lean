@@ -41,21 +41,15 @@ structure atomic_Value_Io_Mutex_State where
   raw : Io_Mutex_State
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_Io_Mutex_State where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_Io_Mutex_State :=
+  Zig.Enc.record 4 4 (fun (v : atomic_Value_Io_Mutex_State) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_Io_Mutex_State)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Io_Mutex_State)))
 
 structure Io_Mutex where
   state : atomic_Value_Io_Mutex_State
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Io_Mutex where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.state)]
-  decode bs := do pure { state := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Io_Mutex :=
+  Zig.Enc.record 4 4 (fun (v : Io_Mutex) => (v.state)) (fun t => ({ state := t } : Io_Mutex)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (atomic_Value_Io_Mutex_State)))
 
 structure Counter where
   io : Zig.Io
@@ -63,11 +57,8 @@ structure Counter where
   n : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Counter where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.io), (16, Zig.Enc.encode v.m), (20, Zig.Enc.encode v.n)]
-  decode bs := do pure { io := ← Zig.Enc.decodeAt bs 0, m := ← Zig.Enc.decodeAt bs 16, n := ← Zig.Enc.decodeAt bs 20 }
+instance : Zig.Enc Counter :=
+  Zig.Enc.record 24 8 (fun (v : Counter) => (v.io, v.m, v.n)) (fun t => ({ io := t.1, m := t.2.1, n := t.2.2 } : Counter)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Io)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Io_Mutex)) (Zig.Enc.Parts.last 20 (inferInstance : Zig.Enc (BitVec 32)))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

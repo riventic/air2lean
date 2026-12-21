@@ -1,8 +1,8 @@
 # Encode/decode exactness of the memory model
 
 Status: audit complete; BUG-1 and BUG-2 fixed (branch `codex/enc-exactness-2`); BUG-3 fixed
-(branch `claude/enc-exactness-2`); one row OPEN: `bool` up to 0.16 (§Open: `bool` up to 0.16, a
-draft fix in PR #1270).
+(branch `claude/enc-exactness-2`); row `bool` up to 0.16 closed (§`bool` up to 0.16, premise
+TRU-07, PR #1270). No row open.
 
 Rule: every value <-> bytes pair is either exact (`decode (encode v) = v`, and `encode` writes only
 bits the compiler determines) or explicitly unspecified (`.unspecified`, or `.illegal` as a
@@ -21,7 +21,7 @@ Debug; 0.14.1, 0.15.2, 0.16.0, 0.17.0).
 | `uN`/`iN`, `N = 8 * intSize N` | `Enc (BitVec n)` | exact |
 | `uN`/`iN` with padding bits, ≤0.16 LLVM | `Enc (BitVec n)`/`intEncOf` | exact: `loadTruncate` loads the ABI integer and truncates (padding ignored); `store iN` leaves the padding unspecified (model: undefined; observed: a `u24` store leaves byte 3 untouched) |
 | same, 0.17.0 LLVM, and the self-hosted x86_64 backend (Debug x86_64 from 0.15.2) | was `Enc (BitVec n)` | **BUG-1, fixed** (§BUG-1) |
-| `bool` | `Enc Bool` | 0.17.0: exact (`store` zext `i8`). ≤0.16: `store i1`, bits 1–7 unspecified by LangRef, observed 0 on every target: OPEN (§Open: `bool` up to 0.16) |
+| `bool` | `Enc Bool`, `boolEncLoose` | 0.17.0: exact (`store` zext `i8`, `load i8` + `trunc nuw`). ≤0.16 LLVM: closed (§`bool` up to 0.16): `store i1` writes `Byte.mask 1` (bits 1–7 unspecified), `load i1` reads it, `0x00`/`0x01` by premise TRU-07, nothing else |
 | out-of-range `bool`/exhaustive enum byte | `Enc Bool`, enum instances | `.illegal` (Zig: illegal behaviour) |
 | floats (non-NaN) | `Enc (Float fmt)` | exact; NaN bits undefined (`Float.detMask`, `nan-bits.md`); `f80` bytes 10–15 padding undefined |
 | `*T` | `Enc Ptr` | exact (symbolic `ptrFrag`); integer reads expose the address at load (MM-11) |
@@ -83,6 +83,58 @@ was translated with the LLVM ≤ 0.16 encoding; a Debug x86_64 build of the same
 refreshed to schema-12 exports or LLVM profiles; their normalized AIR and translations are
 unchanged.
 
+## `bool` up to 0.16
+
+Zig 0.14.1, 0.15.2 and 0.16.0 with LLVM store a `bool` with `store i1` and load it with
+`load i1` (`FuncGen.store`, `loadTruncate`: `bool` is not `isAbiInt`); atomics widen it to `i8`
+(`getAtomicAbiType`: `store atomic i8` of the zero extension, `load atomic i8` and `trunc`).
+LangRef leaves bits 1 to 7 of a `store i1` unspecified and defines a `load i1` only on a byte a
+`store i1` wrote. Zig 0.17.1 stores the zero extension as `i8` and loads `i8` with `trunc nuw`.
+The model wrote `.int 1` at every version and read any byte `0x00`/`0x01` as a `bool`.
+
+**Store side** (`Zig.boolEncLoose`, `ZigLean/Endian.lean`, bound by `Emit.emitStorageEnc` and
+`Sem.boolEnc` wherever the dialect does not store integers extended: LLVM up to 0.16.0 and an
+unknown backend). A `bool` store writes `Byte.mask 1 b`: bit 0 defined, so a `u8` read of it is
+`.unspecified` (`boolEncLoose_byte_unspecified`; `boolByte` is `unspecified` up to 0.16 and `0x1`
+from 0.17). `Byte.ofDefBits` writes the same defined bit as `.part 1`, so `.mask 1` marks the byte
+of a `store i1` and nothing else.
+
+**Load side** (maintainer decision 2026-12-20: a narrow premise, not strict modelling, which would
+read std's atomic `bool` flags that std reads with plain loads as no value). A `bool` load reads
+`.mask 1 b` (LangRef: the byte of a `store i1`), and the byte `0x00`/`0x01` of any other store by
+premise [TRU-07](../premises.md#tru-07). A byte with a bit above bit 0 set is `.illegal`; every other
+byte is `.unspecified` (`boolEncLoose_decode_eq_pure`, `ZigLean/EndianLemmas.lean`).
+
+Counterexample to the first draft (#1270 before the premise), which read every `.part m` byte
+with `m ≥ 1` whose defined bits are 0 or 1:
+
+```zig
+pub const Bit0 = packed struct(u8) { b: bool, rest: u7 };
+pub fn boolOfBitStore(b: bool) u8 {
+    var p: Bit0 = undefined;   // 0xaa in safe modes
+    p.b = b;                   // bit-pointer store: the model's byte is `.part 1 b`
+    return @intFromBool(@as(*const bool, @ptrCast(&p)).*);
+}
+```
+
+The draft model returned `0` for `boolOfBitStore(false)`. Native ReleaseSafe code of 0.14.1,
+0.15.2 and 0.16.0 on x86_64-linux, aarch64-linux and aarch64-macos returns `0xaa`: `load i1`
+widens to a byte load and LLVM asserts the bits above bit 0 zero (`AssertZext`), so the junk bits
+of `undefined` flow into `@intFromBool`. The model now reads `.part 1` as `.unspecified`
+(`boolOfBitStore_unspecified`, row `row_bool_loose_part`). The same assertion is why TRU-07 covers
+only `0x00` and `0x01`.
+
+Native rows (`tests/roadmap/enc-exactness`, `check.sh --native`, three targets, ReleaseSafe and
+Debug, four versions): `boolOfU8` (0 and 1), `boolOfAtomicU8`, `boolOfMemset`, `boolRoundTrip` and
+`boolOfAtomicBool` read bit 0 everywhere; `boolOfBitStore` as above. The model's lines match
+every ReleaseSafe row. Mutants (ba) (a load reads bit 0 of any defined byte) and (bb) (a load
+reads `.part` bytes, the draft) of `scripts/mutate.sh` are killed by these proofs.
+
+Residual (fail closed, as before this change): an atomic `bool` store writes the bytes of a `u1`
+(`Byte.part 1`, `atomicStoreAt`'s `intBytes`), where native code writes the zero extension, so a
+plain `bool` load after it is `.unspecified` (`boolOfAtomicBool`). Atomic messages that carry the
+native zero extension would make that load read by TRU-07.
+
 ## BUG-3: `?E` and `E!void` in memory at a padded error width, 0.17.1 LLVM
 
 Reproduced on the current pins (2026-12-20). With an `--error-limit` whose error integer has padding
@@ -118,38 +170,10 @@ native byte images of `error-width` (`native/expected-mismatches-0.17.1.txt`, `e
 are the same compiler behaviour, recorded before; they are now evidence for the rejection, not an
 accepted mismatch of a translated program.
 
-## Open: `bool` up to 0.16
-
-Reproduced on the current pins (2026-12-20). Zig 0.14.1–0.16.0's LLVM backend stores a `bool`
-with `store i1` and loads it with `load i1` (`bool` is not `isAbiInt`; IR of
-`boolByte` in `tests/roadmap/enc-exactness/enc_exactness.zig`); an atomic store is
-`store atomic i8` of the zero extension. 0.17.1 stores the zero extension as `i8` and loads with
-`trunc nuw` (exact). LLVM LangRef leaves bits 1–7 of a `store i1` unspecified, and a `load i1` of
-bytes that no `store i1` wrote is undefined. Every LLVM code generator in use zeroes bits 1–7
-(SelectionDAG legalization zero-extends in register, GlobalISel and x86 FastISel mask with 1), and
-`boolByte` reads `0x01` on every target and mode (`expected/*.txt`). That is an observed byte, not a
-guaranteed one: the model writes `.int 1` at every version, and `Model.lean`'s `boolByte_true`
-states it for 0.14.1–0.16.0 too.
-
-Failure scenario: a ≤0.16 program that reads a stored `bool` through a `u8` view gets `1` from the
-model, while LangRef allows any value with bit 0 set (an LLVM version whose legalizer keeps the
-register's upper bits writes them). No current code generator does it, so there is no native
-counterexample.
-
-Draft fix (no premise; PR #1270): `Zig.boolEncLoose`, the storage
-dictionary of a `bool` where the dialect does not store integers extended (LLVM ≤0.16, unknown
-backends): it writes `.part 1` (bit 0 defined), so an integer read is `.unspecified`, and it reads
-`.int 0/1` and a `.part` byte with bit value 0 or 1. It regenerates the ≤0.16 translations that hold
-a `bool` in memory and the proofs over them, so it waits for a regen batch. Open for the
-maintainer: the load side. A `load i1` of a byte written by an atomic store, a `u8` store or a
-`memset` is undefined by LangRef; modelling that strictly makes such reads `.unspecified` (atomic
-`bool` flags read by a plain load in `std`), the alternative is a premise that a `load i1` reads bit
-0 of a byte whose upper bits are 0.
-
 ## Regression rows
 
 `tests/roadmap/enc-exactness/` (`README.md`): `Rows.lean`, one kernel-checked row per value kind
 (exact round trip, undetermined bits `.unspecified`); `check.sh`, the fixture translated for all
 four versions, its kernel-checked results (`Model.lean`) and its model lines against the recorded
-native outputs of both targets, including the model-handle row `allocatorWordIsZero` of
+native outputs of the three targets, including the model-handle row `allocatorWordIsZero` of
 `model-handle-bytes.md`.

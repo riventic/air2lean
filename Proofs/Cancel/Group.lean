@@ -5,6 +5,7 @@ import ZigLean.Sep.Full.ThreadOwned
 import ZigLean.Sep.Full.ThreadFacts
 import ZigLean.Sep.Full.Local
 import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Full.AutoWP
 
 /-!
 # `cancelClient` over all schedules (C05)
@@ -66,16 +67,14 @@ theorem word_init {p : Ptr} {A : Nat} {k : BlockId} (hpb : p.block = some k) (h0
     (hA : A % 4 = 0) (w : BitVec 32) :
     FTTriple (up (bytesAt p A 4 .heap (Array.replicate 4 .undef)) ⋆ bext k 4 .heap)
       (Zig.store 4 p w) (fun _ => word p A w k) :=
-  (FTTriple.storeAt (k := 0) (a := 4) w hpb (by simp [Ptr.add]) (by decide) (by simp; decide)
-    (by simp [h0, hA]) (by decide)).post fun _ _ h => by
-      rwa [writeBytes_all (by simp [enc_u32])] at h
+  (by fsym : FTTriple (up (bytesAt p A 4 .heap (Array.replicate 4 .undef)) ⋆ bext k 4 .heap)
+    (Zig.store 4 p w) _).post fun _ _ h => by rwa [writeBytes_all (by simp [enc_u32])] at h
 
 theorem word_store {p : Ptr} {A : Nat} {v : BitVec 32} {k : BlockId} (hpb : p.block = some k)
     (h0 : p.off = 0) (hA : A % 4 = 0) (w : BitVec 32) :
     FTTriple (word p A v k) (Zig.store 4 p w) (fun _ => word p A w k) :=
-  (FTTriple.storeAt (k := 0) (a := 4) w hpb (by simp [Ptr.add]) (by decide)
-    (by rw [enc_u32]; decide) (by simp [h0, hA]) (by decide)).post fun _ _ h => by
-      rwa [writeBytes_all (by rw [enc_u32, enc_u32])] at h
+  (by fsym : FTTriple (word p A v k) (Zig.store 4 p w) _).post fun _ _ h => by
+    rwa [writeBytes_all (by rw [enc_u32, enc_u32])] at h
 
 theorem word_load {p : Ptr} {A : Nat} {v : BitVec 32} {k : BlockId} (hpb : p.block = some k)
     (h0 : p.off = 0) (hA : A % 4 = 0) :
@@ -267,12 +266,6 @@ theorem inv_task_step {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {W : Words
 
 /-! ## Steps that change no heap byte -/
 
-theorem cancelPending_run (m : Mem) : (Thread.cancelPending.run m).run =
-    some (.ok (m.current != 0 && m.cancels.contains m.current, m)) := rfl
-
-theorem takeCancel_run (m : Mem) : (Thread.takeCancel.run m).run =
-    some (.ok ((), { m with cancels := m.cancels.erase m.current })) := rfl
-
 theorem requestCancel_run (tids : Array ThreadId) (m : Mem) :
     ((Thread.requestCancel tids).run m).run = some (.ok ((), { m with
       cancels := m.cancels ++ tids.filter (· != 0),
@@ -298,26 +291,24 @@ theorem not_strict : ¬ proto.strict = true := by decide
 
 /-! ## The task's cancelation point -/
 
-theorem wp_lateCancel {G : ThreadId → Gh} {m : Mem} {n : Nat} {gT : Gh}
-    (hc : m.current = 1) (hi : Inv (upd G 1 gT) m)
-    {Q : Except ErrName Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (hQ : ∀ r G' m' k, m'.current = 1 → Inv (upd G' 1 gT) m' → Q (r, ()) G' m' k) :
-    proto.WP 1 ((lateCancelC : CM Tgt Unit _).run ()) Q G m n := by
-  unfold lateCancelC
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.callMC_keep (cancelPending_run m) ?_ rfl)
-  dsimp only
-  split
-  · simp only [StateT.run_bind]
-    refine WP.bind (WP.pickC (P := proto) fun k _ => ⟨gT, hi, fun G₂ m₂ hg₂ hi₂ c _ => ?_⟩)
-    have hi₂' : Inv (upd G₂ 1 gT) m₂ := by rw [← hg₂, upd_same]; exact hi₂
-    dsimp only
-    split
-    · simp only [StateT.run_bind]
-      refine WP.bind (WP.callMC_keep (takeCancel_run _) ?_ rfl)
-      exact WP.pure' (hQ _ _ _ _ rfl (inv_keep hi₂' rfl rfl rfl rfl rfl rfl))
-    · exact WP.pure' (hQ _ _ _ _ rfl (inv_keep hi₂' rfl rfl rfl rfl rfl rfl))
-  · exact WP.pure' (hQ _ _ _ _ hc hi)
+/-- A step that changes only `current`, the cancelation requests or the futex queue keeps the
+invariant (`inv_keep`). -/
+theorem inv_frame0 {G : ThreadId → Gh} {m : Mem} {c : ThreadId} {cs ws wk} (hi : Inv G m) :
+    Inv G { m with current := c, cancels := cs, waiters := ws, woken := wk } :=
+  inv_keep hi rfl rfl rfl rfl rfl rfl
+
+/-- The invariant at a stop of the task, with its ghost value. -/
+theorem inv_self {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32}
+    {e : Bool} (hg : G 1 = .task r W s d e) (hi : proto.inv G m) :
+    Inv (upd G 1 (.task r W s d e)) m := by
+  rw [← hg, upd_same]; exact hi
+
+/-- `inv_frame0` after a stop of the task, with its ghost value. -/
+theorem inv_frame {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32}
+    {e : Bool} {c : ThreadId} {cs ws wk} (hg : G 1 = .task r W s d e) (hi : proto.inv G m) :
+    Inv (upd G 1 (.task r W s d e))
+      { m with current := c, cancels := cs, waiters := ws, woken := wk } :=
+  inv_frame0 (inv_self hg hi)
 
 /-- The kernel's read of the task's `status` word in a futex wait (a recorded atomic read by the
 task, the word's owner) keeps the invariant (`FOwned.recordAt`). -/
@@ -348,8 +339,7 @@ theorem inv_read {G : ThreadId → Gh} {m m' : Mem} {r : Res} {W : Words} {s d :
 
 /-- The task owns `status`, which holds `s`: the bytes that its futex wait reads encode a `u32`,
 so the wait throws only errors at which the native program stops
-(`futexWait_native_of_curBytes`; audit soundness-2026-10-14 S4). Workaround (engine ledger
-#errok-native): `wp_cancelWait` passes it to the wait by hand. -/
+(`futexWait_native_of_curBytes`; audit soundness-2026-10-14 S4; `wait_native`). -/
 theorem status_bytes {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32}
     {e : Bool} (hi : Inv (upd G 1 (.task r W s d e)) m) :
     ∀ b, W.st.block = some b → curBytes m b W.st.off.toNat 4 = Enc.encode s := by
@@ -363,48 +353,50 @@ theorem status_bytes {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d 
     (hown ▸ hA)
   rwa [enc_u32] at this
 
+/-- The task's futex wait on `status` throws only errors at which the native program stops
+(`status_bytes`). Workaround (engine ledger wp-eq-chain): the walk does not prove the premise
+`curBytes … = Enc.encode ?v` of the registered `futexWait_native_of_curBytes` by `status_bytes`
+(in a `WP` walk a caller's lemma whose conclusion is an equation is no chain lemma), so this
+composition is the walk's run fact for the wait's error outcome. -/
+theorem wait_native {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32}
+    {e : Bool} {c : ThreadId} {v : BitVec 32} {sh : Bool} (hg : G 1 = .task r W s d e)
+    (hi : proto.inv G m) :
+    ∀ e', ((Thread.futexWait W.st v sh).run { m with current := c }).run = some (.error e') →
+      e'.nativeStops :=
+  futexWait_native_of_curBytes (status_bytes (m := m) (inv_self hg hi))
+
+/-- The task's futex wait on `status` keeps the invariant and `current`. -/
+theorem wait_inv {G : ThreadId → Gh} {m m' : Mem} {r : Res} {W : Words} {s d : BitVec 32}
+    {e : Bool} {v : BitVec 32} {b : Bool}
+    (hr : ((Thread.futexWait W.st v false).run { m with current := 1 }).run =
+      some (.ok (b, m')))
+    (hg : G 1 = .task r W s d e) (hi : proto.inv G m) :
+    m'.current = 1 ∧ proto.inv G m' := by
+  show m'.current = 1 ∧ Inv G m'
+  have hi₀ : Inv (upd G 1 (.task r W s d e)) { m with current := 1 } := inv_frame hg hi
+  have hG : upd G 1 (.task r W s d e) = G := by rw [← hg, upd_same]
+  rcases futexWait_ok hr with ⟨-, -, rfl⟩ |
+    ⟨-, bid, blk, o, v, m₂, ha, hrec, -, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩⟩
+  · exact ⟨rfl, hG ▸ inv_frame0 hi₀⟩
+  · have := inv_read rfl hi₀ ha hrec
+    rw [hG] at this
+    exact ⟨by rw [(recordAccess_ok hrec).2]; rfl, inv_frame0 this⟩
+  · have := inv_read rfl hi₀ ha hrec
+    rw [hG] at this
+    exact ⟨by rw [(recordAccess_ok hrec).2]; rfl, this⟩
+
 /-- The task's cancelation point (`io.futexWait(u32, status, 7)`) with the task's ghost value:
 whatever it returns, the invariant holds with it. It may sleep, return spuriously, see the value
-differ, observe a pending request, or have one delivered. -/
+differ, observe a pending request, or have one delivered. The walk takes the wait's stop
+(`WP.futexWaitC`) and the oracle's pick (`WP.sync`, its `Proto.Step` unfolded). -/
 theorem wp_cancelWait {G : ThreadId → Gh} {m : Mem} {n : Nat} {r : Res} {W : Words}
     {s d : BitVec 32} {e : Bool}
     (hc : m.current = 1) (hi : Inv (upd G 1 (.task r W s d e)) m)
     {Q : Except ErrName Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
     (hQ : ∀ x G' m' k, m'.current = 1 → Inv (upd G' 1 (.task r W s d e)) m' → Q (x, ()) G' m' k) :
     proto.WP 1 ((futexWaitCancelableC ⟨⟩ W.st (7 : BitVec 32) : CM Tgt Unit _).run ()) Q G m n := by
-  unfold futexWaitCancelableC
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.callMC_keep (cancelPending_run m) ?_ rfl)
-  dsimp only
-  split
-  · simp only [StateT.run_bind]
-    refine WP.bind (WP.callMC_keep (takeCancel_run _) ?_ rfl)
-    exact WP.pure' (hQ _ _ _ _ hc (inv_keep hi rfl rfl rfl rfl rfl rfl))
-  · simp only [StateT.run_bind]
-    refine WP.bind (WP.futexWaitC (P := proto) fun k _ => ⟨.task r W s d e, hi,
-      fun G₁ m₁ hg₁ hi₁ => ⟨fun h => absurd h not_strict, fun _ =>
-        ⟨fun h => absurd h not_strict,
-          futexWait_native_of_curBytes (status_bytes (G := G₁) (m := m₁)
-            (by rw [← hg₁, upd_same]; exact hi₁)),
-          fun b m' hr => ?_⟩⟩⟩)
-    have hi₁' : Inv (upd G₁ 1 (.task r W s d e)) m₁ := by rw [← hg₁, upd_same]; exact hi₁
-    have hi₀ : Inv (upd G₁ 1 (.task r W s d e)) { m₁ with current := 1 } :=
-      inv_keep hi₁' rfl rfl rfl rfl rfl rfl
-    rcases futexWait_ok hr with ⟨-, rfl, rfl⟩ |
-      ⟨-, bid, blk, o, v, m₂, ha, hrec, -, ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩⟩
-    all_goals simp only [Bool.false_eq_true, ↓reduceIte]
-    · refine wp_lateCancel ?_ ?_ hQ
-      · rfl
-      · exact inv_keep hi₁' rfl rfl rfl rfl rfl rfl
-    · have hI : Inv G₁ m₂ := by
-        have := inv_read rfl hi₀ ha hrec
-        rwa [← hg₁, upd_same] at this
-      refine ⟨inv_keep hI rfl rfl rfl rfl rfl rfl, wp_lateCancel ?_ ?_ hQ⟩
-      · rfl
-      · exact hi₀
-    · refine wp_lateCancel ?_ ?_ hQ
-      · rw [(recordAccess_ok hrec).2]; rfl
-      · exact inv_read rfl hi₀ ha hrec
+  fsym [futexWaitCancelableC, lateCancelC, WP.futexWaitC, WP.sync, Proto.Step, wait_native,
+    wait_inv, inv_frame0, inv_frame, inv_self]
 
 /-! ## The task's steps -/
 

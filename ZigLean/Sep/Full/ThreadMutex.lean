@@ -1,6 +1,7 @@
 import ZigLean.Sep.Full.ThreadFutex
 import ZigLean.Sep.Full.Mutex
 import ZigLean.Sep.Full.LockSteps
+import ZigLean.Sep.Full.StackPart
 
 /-!
 # `Thread.Mutex` (`FutexImpl`) as a mutex (`MutexImpl`), once for every program
@@ -90,23 +91,25 @@ def tryCasOf [Inhabited σ] (ret : Bool → E) (fin : E → ConcM Tgt Bool) (p :
   fin e
 
 /-- `lockSlow`'s loop body in normal form: the loop-entry tick, `xchg(3)` with an acquire, and the
-futex wait at `3` if the word was not `unlocked`. -/
-def bodyOf (rep stop : E) (p : Ptr) : CM Tgt σ E := do
+call of `Thread.Futex.wait(p, 3)` (`fw`) if the word was not `unlocked`. -/
+def bodyOf (fw : Ptr → BitVec 32 → ConcM Tgt Unit) (rep stop : E) (p : Ptr) : CM Tgt σ E := do
   callMC tick
   let v ← atomicRmwC RmwOp.xchg false AtomicOrder.acquire 4 p (3 : BitVec 32)
   if v != (0 : BitVec 32) then do
-    let _ ← threadFutexWaitC p (3 : BitVec 32)
+    let _ ← callC (fw p (3 : BitVec 32))
     pure rep
   else pure stop
 
-/-- `lockSlow` in normal form: a relaxed load, the futex wait at `3` if the word was `3`, then the
-loop and `k`, the generated match after it; `fin` is the one on the function's exit. -/
-def slowOf [Inhabited σ] (body : Ptr → CM Tgt σ E) (again : E → Bool) (k : E → CM Tgt σ E)
-    (fin : E → ConcM Tgt Unit) (p : Ptr) : ConcM Tgt Unit := do
+/-- `lockSlow` in normal form: a relaxed load, the call of `Thread.Futex.wait(p, 3)` (`fw`) if the
+word was `3`, then the loop and `k`, the generated match after it; `fin` is the one on the
+function's exit. -/
+def slowOf [Inhabited σ] (fw : Ptr → BitVec 32 → ConcM Tgt Unit) (body : Ptr → CM Tgt σ E)
+    (again : E → Bool) (k : E → CM Tgt σ E) (fin : E → ConcM Tgt Unit) (p : Ptr) :
+    ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let v ← atomicLoadC (n := 32) AtomicOrder.relaxed 4 p
       if v == (3 : BitVec 32) then do
-        let _ ← threadFutexWaitC p (3 : BitVec 32)
+        let _ ← callC (fw p (3 : BitVec 32))
         let y ← loop (body p) again
         k y
       else do
@@ -174,8 +177,9 @@ structure ThreadMutexCode (Tgt : Type) where
   /-- The program's `debug.assert`. -/
   dassert : Bool → Result Unit
   dassert_true : dassert true = pure ()
-  /-- The program's `Thread.Futex.wake`. -/
+  /-- The program's `Thread.Futex.wake` and `Thread.Futex.wait`. -/
   W : LinuxWakeCode Tgt
+  FW : LinuxWaitCode Tgt
   /-- `tryLock`: its locals and exits, the generated match on its exit, and its code (one of the
   two acquires). -/
   σt : Type
@@ -199,13 +203,13 @@ structure ThreadMutexCode (Tgt : Type) where
   again_rep : again rep = true := by rfl
   again_stop : again stop = false := by rfl
   body : Ptr → CM Tgt σs Es
-  body_eq : ∀ p, body p = ThreadMutexCode.bodyOf rep stop p
+  body_eq : ∀ p, body p = ThreadMutexCode.bodyOf FW.wait rep stop p
   sk : Es → CM Tgt σs Es
   sk_stop : sk stop = pure sret := by rfl
   sfin : Es → ConcM Tgt Unit
   sfin_ret : sfin sret = pure () := by rfl
   lockSlow : Ptr → ConcM Tgt Unit
-  lockSlow_eq : ∀ p, lockSlow p = ThreadMutexCode.slowOf body again sk sfin p
+  lockSlow_eq : ∀ p, lockSlow p = ThreadMutexCode.slowOf FW.wait body again sk sfin p
   /-- `FutexImpl.lock` and `Thread.Mutex.lock`. -/
   F : UnitFrame Tgt
   futexLock : Ptr → ConcM Tgt Unit
@@ -256,11 +260,68 @@ def lockPost (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
     (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
   r.1 = C.stop ∧ d < D ∧ m.current = t ∧ ∃ rL, P.inv (upd G t (L.set g .holds rL)) m
 
+/-- The caller part `FutexImpl.lock` admits: room for the `timespec` block std's translated
+`Thread.Futex.wait` pushes (`LinuxWaitCode`: `allocStack 16 8`, `stackCharge 16 8 = 24`) on a
+Plain part or a stack token (`stackPre`); its unmetered fragment pays the loop's ticks. -/
+abbrev lockPre : ThreadId → FAssn := stackPre 24
+
+/-- `lockSlow`'s call of `Thread.Futex.wait(p, 3)` (`LinuxWaitCode.wait_wp`) by thread `t` at
+`spin` whose part admits the `timespec` block (`lockPre`): the block's push, its store and its
+`free` are steps of `t` on its own part (`Fits.wp_liftPartLiveCur`, `Fits.wp_liftPartLive`: the
+protocol keeps them, `FLock.PartStep`), between them the OS wait at the lock's word
+(`wp_osWait`); it goes on at `spin` with its part, at a smaller depth. -/
+theorem wait_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c)
+    (t : ThreadId) (g : γ) (hok : ok g) (hpre : lockPre t (L.part g))
+    {G : ThreadId → γ} {m : Mem} {n : Nat} (hcur : m.current = t)
+    (hi : P.inv (upd G t (L.set g .spin rnil)) m)
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, k < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .spin rnil)) m' →
+      Q () G₁ m' k) :
+    P.WP t (C.FW.wait L.ptr (3 : BitVec 32)) Q G m n := by
+  obtain ⟨TR, -, halloc, hfree, -⟩ :=
+    stackPre.elim (n := 16) (a := 8) (c := 24) (by decide) (by decide) (by decide) hpre
+  have hph : L.ph (L.set g .spin rnil) = .spin := L.ph_set _ _ _
+  have hng : L.ph (L.set g .spin rnil) ≠ .gone := by rw [hph]; decide
+  have hpart : L.part (L.set g .spin rnil) = L.part g := L.part_set _ _ _
+  have hself : L.setPart (L.set g .spin rnil) (L.part g) = L.set g .spin rnil := by
+    rw [← hpart, L.setPart_self]
+  refine C.FW.wait_wp
+    (fun G' m' n' => n' = n ∧ m'.current = t ∧ P.inv (upd G' t (L.set g .spin rnil)) m')
+    (fun G' m' n' => n' < n ∧ m'.current = t ∧ P.inv (upd G' t (L.set g .spin rnil)) m')
+    (fun q G' m' n' => n' = n ∧ m'.current = t ∧ ∃ bs r, bs.size = 16 ∧
+      SPart 16 8 TR q bs r ∧ P.inv (upd G' t (L.setPart (L.set g .spin rnil) r)) m')
+    (fun q G' m' n' => n' < n ∧ m'.current = t ∧ ∃ bs r, bs.size = 16 ∧
+      SPart 16 8 TR q bs r ∧ P.inv (upd G' t (L.setPart (L.set g .spin rnil) r)) m')
+    ?_ ?_ ?_ ?_ ?_ ⟨rfl, hcur, hi⟩ fun G' m' n' ⟨hn, hc', hi'⟩ => h n' hn G' m' hc' hi'
+  · -- the push of the `timespec` block
+    rintro G' m' n' Q' ⟨rfl, hc', hi'⟩ hk
+    exact hP.wp_liftPartLiveCur hi' hc' hng halloc hpart
+      fun q m'' r' _ hq hc'' hi'' => hk q G' m'' _ ⟨rfl, hc'', _, r', by simp, hq, hi''⟩
+  · -- its undefined bytes
+    rintro q G' m' n' Q' ⟨rfl, hc', bs, r, hbs, hq, hi'⟩ hk
+    exact hP.wp_liftPartLive hi' hc' (by rw [L.ph_setPart]; exact hng)
+      (SPart.storeBytes_all (bs' := Array.replicate 16 Byte.undef) (by decide) hbs (by simp)
+        (Nat.dvd_refl 8)) (by rw [L.part_setPart]; exact hq)
+      fun _ m'' r' _ hq' hc'' hi'' => hk G' m'' _
+        ⟨rfl, hc'', _, r', by simp, hq', by rwa [L.setPart_setPart] at hi''⟩
+  · rintro q G' m' n' ⟨_, _, _, _, _, _, hi'⟩
+    exact hP.wordAt hi'
+  · -- the OS wait at the lock's word
+    rintro q G' m' n' Q' ⟨rfl, hc', bs, r, hbs, hq, hi'⟩ hk
+    exact wp_osWait hP (by rw [hc]; decide) (by rw [hc]; rfl)
+      (by rw [L.ph_setPart, hph]) ((hP.ok_setPart _ _).mpr ((hP.ok_set _ _ _).mpr hok)) hi'
+      fun k hk' w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ k hto ⟨hk', hc₁, bs, r, hbs, hq, hi₁⟩
+  · -- the `free` of the block: the part is the caller's again
+    rintro q G' m' n' Q' ⟨hn, hc', bs, r, hbs, hq, hi'⟩ hk
+    exact hP.wp_liftPartLiveCur hi' hc' (by rw [L.ph_setPart]; exact hng) (hfree q bs hbs)
+      (by rw [L.part_setPart]; exact hq)
+      fun _ m'' r' _ hq' hc'' hi'' => hk G' m'' _
+        ⟨hn, hc'', by rwa [L.setPart_setPart, show r' = L.part g from hq', hself] at hi''⟩
+
 /-- One repeat of `lockSlow`'s loop: `xchg(3)`; the thread holds the mutex, or it waits at the
 futex (a stop, so the depth gets smaller). -/
 theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c)
-    (t : ThreadId) (g : γ) (hok : ok g)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered)
+    (t : ThreadId) (g : γ) (hok : ok g) (hpre : lockPre t (L.part g))
     (D : Nat) (s : C.σs) (G : ThreadId → γ) (m : Mem) (d : Nat) (h : C.lockInv P L t g D s G m d) :
     P.WP t ((C.body L.ptr).run s) (fun r G' m' d' =>
       if C.again r.1 then C.lockInv P L t g D r.2 G' m' d' ∧
@@ -268,67 +329,60 @@ theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c)
       else C.lockPost P L t g D r G' m' d') G m d := by
   obtain ⟨hD, hcur, hi⟩ := h
   have hS : states.c = L.c := hc.symm
+  have hu : 0 < (L.part g).gh.ac.frag .unmetered := stackPre.unmetered hpre
   rw [C.body_eq, bodyOf]
-  fsym [hP.wp_tick_unmetered, wp_xchgLockOn hP states hS,
-    wp_waitOn hP states hS, atomicRmwC_eq, threadFutexWaitC_eq,
+  fsym [hP.wp_tick_unmetered, wp_xchgLockOn hP states hS (.inl rfl),
+    C.wait_wp hP hcost hc t g hok hpre, atomicRmwC_eq,
     L.part_set, L.ph_set, L.set_set, hP.ok_set, states,
     lockInv, lockPost, C.again_rep, C.again_stop]
 
 /-- `lockSlow` by thread `t` at `spin`: it holds the mutex. -/
 theorem lockSlow_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c) {p : Ptr}
-    (hp : p = L.ptr) (t : ThreadId) (g : γ) (hok : ok g)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered)
+    (hp : p = L.ptr) (t : ThreadId) (g : γ) (hok : ok g) (hpre : lockPre t (L.part g))
     (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t (L.set g .spin rnil)) m) :
     P.WP t (C.lockSlow p) (fun _ G' m' d' => d' < d ∧
       m'.current = t ∧ ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   subst hp
-  have hS : states.c = L.c := hc.symm
-  have hwait (G₁ : ThreadId → γ) (m₁ : Mem)
-      (hspin : P.inv (upd G₁ t (L.set g .spin rnil)) m₁) :
-      P.inv (upd G₁ t (L.set g .wait rnil)) m₁ := by
-    simpa only [L.set_set] using
-      (hP.toWait (t := t) (G := G₁) (m := m₁) (g := L.set g .spin rnil)
-        ((hP.ok_set g .spin rnil).mpr hok) (L.ph_set g .spin rnil) hspin)
   rw [C.lockSlow_eq, slowOf]
   fsym [wp_loadLock hP (by rw [hc]; decide) (g := L.set g .spin rnil),
-    wp_waitOn hP states hS (g := L.set g .wait rnil),
-    hwait,
+    C.wait_wp hP hcost hc t g hok hpre,
     WP.loop _ _ (C.lockInv P L t g d) (fun _ => 0) (C.lockPost P L t g d)
-      (C.body_wp hP hcost hc t g hok hu d),
-    threadFutexWaitC_eq, L.ph_set, L.set_set, hP.ok_set,
+      (C.body_wp hP hcost hc t g hok hpre d),
+    L.ph_set, L.set_set, hP.ok_set,
     lockInv, lockPost, C.sk_stop, C.sfin_ret]
 
 /-- `FutexImpl.lock` by thread `t` at `out` (`g`), at an entry place of the primitive: it holds
 the mutex. -/
 theorem futexLock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c) {p : Ptr}
     (hp : p = L.ptr) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
-    (hen : K.enter (K.pl.ph g)) (hu : 0 < (L.part g).gh.ac.frag .unmetered) (G : ThreadId → γ)
+    (hen : K.enter (K.pl.ph g)) (hpre : lockPre t (L.part g)) (G : ThreadId → γ)
     (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.futexLock p) (fun _ G' m' d' => d' < d ∧
       m'.current = t ∧ ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   subst hp
   rw [C.futexLock_eq, futexLockOf]
   fsym [C.tryLock_wp hP hcost hc rfl t g hg hok hen,
-    C.lockSlow_wp hP hcost hc rfl t g hok hu, C.F.fin_ret]
+    C.lockSlow_wp hP hcost hc rfl t g hok hpre, C.F.fin_ret]
 
-/-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive, whose part pays the
-loop's ticks from its unmetered fragment: it holds the mutex, with a resource `rL`. -/
+/-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive, whose part admits the
+`timespec` block and pays the loop's ticks (`lockPre`): it holds the mutex, with a resource `rL`,
+and its part is as before. -/
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
     (hc : L.c = c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
-    (hen : K.enter (K.pl.ph g)) (hu : 0 < (L.part g).gh.ac.frag .unmetered) (_ : Io)
+    (hen : K.enter (K.pl.ph g)) (hpre : lockPre t (L.part g)) (_ : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.lock p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   subst hp
   rw [C.lock_eq, wrapOf]
-  fsym [C.futexLock_wp hP hcost hc rfl t g hg hok hen hu, C.FL.fin_ret]
+  fsym [C.futexLock_wp hP hcost hc rfl t g hg hok hen hpre, C.FL.fin_ret]
 
-/-- The lock pays each reachable tick from an unmetered caller part; every other caller
-fragment, stack resources included, keeps its exact value. -/
+/-- The lock admits a caller part with room for the `timespec` block (`lockPre`); it returns the
+caller's part exactly (every stack block it pushes is freed before it returns). -/
 theorem lock_wp_resource (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr}
     (hp : p = L.ptr) (hc : L.c = c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
-    (hen : K.enter (K.pl.ph g)) (hu : payUnmetered t (L.part g)) (io : Io)
+    (hen : K.enter (K.pl.ph g)) (hu : lockPre t (L.part g)) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.lock p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r rL, keepPart t (L.part g) r ∧
@@ -372,15 +426,16 @@ theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
     atomicRmwC_eq, L.ph_set, L.set_set, hP.ok_set, states, C.FU.fin_ret, C.FV.fin_ret]
 
 /-- **`Thread.Mutex` (`FutexImpl`) is a mutex** (`MutexImpl`), in every program whose code it
-is: `lock` pays its ticks from the caller's unmetered fragment and keeps the caller's part. -/
+is: `lock` admits a part with room for the `timespec` block of its futex wait (`lockPre`) and
+keeps the caller's part. -/
 def impl : MutexImpl Tgt where
   lock p _ := C.lock p
   unlock p _ := C.unlock p
   c := c
-  lock_pre := payUnmetered
+  lock_pre := lockPre
   lock_post := keepPart
-  lock_unmetered_pre _ _ hu := hu
-  lock_unmetered_post _ _ _ _ hr := hr
+  lock_plain_pre _ _ := .inl
+  lock_plain_post _ _ _ _ hr := hr
   lock_wp_resource hP hcost := C.lock_wp_resource hP hcost
   unlock_wp hP hcost := C.unlock_wp hP hcost
 
@@ -522,8 +577,8 @@ def impl : MutexImpl Tgt where
   c := c
   lock_pre := anyPart
   lock_post := keepPart
-  lock_unmetered_pre _ _ _ := True.intro
-  lock_unmetered_post _ _ _ _ hr := hr
+  lock_plain_pre _ _ _ := True.intro
+  lock_plain_post _ _ _ _ hr := hr
   lock_wp_resource hP hcost := C.lock_wp_resource hP hcost
   unlock_wp hP hcost := C.unlock_wp hP hcost
 

@@ -849,7 +849,7 @@ renames complete identifiers using `INSTANCE_NAMES` (Threadsync) or `RENAMED_INS
 families) and checks each profile's imports. A `RENAMED_INSTANCES` module can copy the blocks of
 several public modules (Sync's `MutexCases` takes the mutex contract from `IoMutex` and
 `mutexCounter` from `Mutex`); their blocks then carry distinct `source NAME` keys. A module in `VERBATIM_INSTANCES` (Atomics'
-`MessagePassing`, `Relaxed`, `Proofs`) copies its public block unrenamed: every case's code has
+`MessagePassing`, `Relaxed`, `Proofs`; Variants' `Proofs`) copies its public block unrenamed: every case's code has
 the same names, and the case namespace opens its own translation.
 
 The two Linux `tryLock` shapes in `MutexCases` and the older condition loop in

@@ -4,10 +4,10 @@ import Proofs.SemCounter.Mem
 # The steps of `semaphoreCounter`'s protocol
 
 The rest `U` (`Proofs/SemCounter/Protocol.lean`) over every step the protocol with the semaphore
-admits (`FSem.Fits`): a step of the lock's code (`stable`), a stop (`atStop`), a caller-part tick
-(`tickStable`), a step of the condition's code (`cstep` at a word, `U_own` on the thread's own
-part), and a step of the semaphore's own code (`FSem.Move`: the entry into the condition's wait,
-`U_enter`; the holder's step on the mutex's resource, `U_hold`).
+admits (`FSem.Fits`): a step of the lock's code (`stable`), a stop (`atStop`), a step on the
+caller's part (`partStable`), a step of the condition's code (`cstep` at a word, `U_own` on the
+thread's own part), and a step of the semaphore's own code (`FSem.Move`: the entry into the
+condition's wait, `U_enter`; the holder's step on the mutex's resource, `U_hold`).
 
 The client's part `Lg`: the places of the threads in the program (`X.ph`) give `one`, `tot` and
 `wtx`; the window's facts (`ehb`, `f0`, `rc`, `f2`, `f3`, `f4`, `incS`) read the places in the
@@ -145,31 +145,28 @@ theorem U_own {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {g : 
     (fun u h' => by rw [hX' u] at h' ⊢; exact hu.lg.wtx u h')
     (hu.lg.ehb.step (fun _ hc => hb_fstep hi hs hP' hc) (.inl hhE))⟩
 
-/-- **A tick of the caller's part keeps `U`** (`FLock.Fits.kstep`'s `PartTick`). -/
-theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
-    (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
-    (hs : L.PartTick t G rX m G' rX' m') (hu : U G rX m) : U G' rX' m' := by
-  have hsi := hu.sinv.partTick (fun _ _ => rfl) (fun _ _ => rfl) hs
-  obtain ⟨hc, _, hi, r, _, rfl, rfl, rfl, hi'⟩ := hs
+/-- **A step on the caller's part keeps `U`** (`FLock.PartStep`, `Fits.pstep`), at the rest with
+the state word's new cells (`PartStep.word`): the words' histories stay (`UM_own_native`), so the
+condition's invariant (`FCond.Inv.other`) and the semaphore's (`FSem.Inv.partStep`) stay. -/
+theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
+    (G' : ThreadId → Gh) (m' : Mem) (hs : L.PartStep t G rX m G' m') (hu : U G rX m) :
+    ∃ rX', Res.Sim rX' rX ∧ U G' rX' m' := by
   obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (S := st) (fun _ => ws_box) hu.um.rest
   subst hrX
-  have hfs := FStepIn.ticked m (rsum (L.wordR m) (rsum (WS.cellsR m) rY)).heap.erase
-  have hS : WS.hist m.ticked = WS.hist m :=
-    Word.hist_fstep hu.um.ws hfs
-      (fun l hl => StructLo.frame_rest
-        (StructLo.rest_W hu.um.rest (fun _ => box_live hu.um) (ws_box hl)))
-      (fun l _ => rfl)
-  have hE : WE.hist m.ticked = WE.hist m :=
-    Word.hist_fstep hu.um.we hfs
-      (fun l hl => StructLo.frame_rest
-        (StructLo.rest_W hu.um.rest (fun _ => box_live hu.um) (we_box hl)))
-      (fun l _ => rfl)
-  have hci : C.Inv L (upd G t (L.setPart (G t) r)) m.ticked :=
-    hu.cinv.other rfl (fun _ => rfl) (fun _ h => h) id hS hE rfl rfl (by rw [hfs.waiters])
+  obtain ⟨r, -, -, hi, hfs, hG, -, hw', hh, hi', hsim⟩ := hs.word hu.um.ws
+  have hsi := hu.sinv.partStep (fun _ _ => rfl) (fun _ _ => rfl) hs hh
+  subst hG
+  obtain ⟨-, hS, hE⟩ := UM_own_native (.inl rfl) hu.um hY hfs.cells hw' hh hi'
+    (funext fun u => by
+      by_cases e : u = t
+      · subst e; simp only [xs, upd_self]; rfl
+      · simp only [xs, upd_ne _ _ e])
+  have hci : C.Inv L (upd G t (L.setPart (G t) r)) m' :=
+    hu.cinv.other rfl (fun _ => rfl) (fun _ h => h) id hS hE (hu.um.we.key_of_addrs hfs.addrs)
+      (hi.w.blk.key_of_addrs hfs.addrs) (by rw [hfs.waiters])
       (fun w hw _ => .inl (by rw [hfs.waiters] at hw; exact hw))
       (fun _ _ _ h => by rw [hfs.woken]; exact h) (Nat.le_of_eq (by rw [hfs.threads])) hfs.clock
-  have hcl : m.ticked = { m with ticks := m.ticks + 1 } := rfl
-  exact U_own (.inl rfl) hu hi hY hfs (by rw [hcl]; exact hu.um.ws.ticked) hS hi' rfl rfl hci hsi
+  exact ⟨_, hsim, U_own (.inl rfl) hu hi hY hfs.cells hw' hh hi' rfl rfl hci hsi⟩
 
 /-- **The holder's step on the mutex's resource keeps `U`** (`FSem.Move.hold`): the same places
 in the program and in the condition's code, the semaphore's place by `Go`, the condition's words
@@ -673,11 +670,11 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
 
 /-! ## The protocol has the semaphore -/
 
-/-- **A step of the semaphore's primitive or a tick keeps `U`** (`FLock.Fits.kstep`). -/
+/-- **A step of the semaphore's primitive keeps `U`** (`FLock.Fits.kstep`). -/
 theorem kstep (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem) (G' : ThreadId → Gh)
-    (rX' : Res) (m' : Mem) (hs : S.prim.Step t G rX m G' rX' m' ∨ L.PartTick t G rX m G' rX' m')
+    (rX' : Res) (m' : Mem) (hs : S.prim.Step t G rX m G' rX' m')
     (hu : U G rX m) : U G' rX' m' := by
-  rcases hs with ⟨hsi, hs | ⟨hci, hs⟩⟩ | hs
+  rcases hs with ⟨hsi, hs | ⟨hci, hs⟩⟩
   · rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
       ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, hWI, rfl⟩ | ⟨r, -, hi, -, hs, -, hw', hh, hL, rfl⟩⟩
     · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hWI hI hsi
@@ -685,7 +682,6 @@ theorem kstep (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem) (G' : Th
   · cases hs with
     | enter _ hct hst hwx hcnt => exact U_enter hu hct hst hwx hcnt hci hsi
     | hold s h hlt _ hL _ hfs hL' _ hgo => exact U_hold hu hL hfs.cells hL' hgo hlt hci hsi
-  · exact tickStable t G rX m G' rX' m' hs hu
 
 /-- `R` reads the threads' places in the program only. -/
 theorem R_congr {Y Y' : ThreadId → X} (h : ∀ u, (Y' u).ph = (Y u).ph) : R Y' = R Y := by
@@ -734,6 +730,7 @@ theorem fits : S.Fits (proto semOf) U ok where
     role_part := fun _ _ _ => Iff.rfl
     ok_calm := fun _ _ _ hp hq => ⟨fun _ => hq, fun _ => hp⟩
     kstep := kstep
+    pstep := partStable
     holdLive := fun _ _ _ _ hi _ hv => FLock.holdLive_none (fun _ h => h) hi hv
     noGather := fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => R_unshared _ }
 

@@ -31,15 +31,14 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 MUTANTS = {
     # A pointer stored with the 64-bit layout: the slice moves from offset 4 to 8, the view grows.
     "wasm32-view-uses-64-bit-pointer-layout": ("Wasm32", [
-        ("  size := 12\n  align := 4\n", "  size := 16\n  align := 4\n"),
-        ("Zig.Enc.fields 12 [(0, Zig.Enc.encode v.first), (4, Zig.Enc.encode v.rest)]",
-         "Zig.Enc.fields 16 [(0, Zig.Enc.encode v.first), (8, Zig.Enc.encode v.rest)]"),
-        ("rest := ← Zig.Enc.decodeAt bs 4 }", "rest := ← Zig.Enc.decodeAt bs 8 }"),
+        ("Zig.Enc.record 12 4 (fun (v : View)", "Zig.Enc.record 16 4 (fun (v : View)"),
+        ("(Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (Zig.Slice32)))",
+         "(Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Slice32)))"),
     ], ["view_layout", "restLen_w32"]),
     # The 32-bit layout on the 64-bit target: the slice at offset 4, inside the 8-byte pointer.
     "x64-view-uses-32-bit-pointer-layout": ("X64", [
-        ("(8, Zig.Enc.encode v.rest)]", "(4, Zig.Enc.encode v.rest)]"),
-        ("rest := ← Zig.Enc.decodeAt bs 8 }", "rest := ← Zig.Enc.decodeAt bs 4 }"),
+        ("(Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Slice)))",
+         "(Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (Zig.Slice)))"),
     ], ["restLen_x64"]),
     # `usize` addition wraps instead of reporting overflow.
     "wasm32-usize-add-wraps": ("Wasm32", [
@@ -75,12 +74,14 @@ MUTANTS = {
     ], ["intToLong_x64", "intToLong_boundary"]),
     # `long long` with the i386 System V offset 4 in `{ char, long long, … }`.
     "wasm32-long-long-at-offset-4": ("CInts/V0_17_1/Wasm32", [
-        ("(8, Zig.Enc.encode v.ll)", "(4, Zig.Enc.encode v.ll)"),
+        ("(Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 64))",
+         "(Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 64))"),
     ], ["mixed_w32"]),
     # `unsigned long` stored at the LP64 offset in the ILP32 struct.
     "wasm32-c-ulong-at-lp64-offset": ("CInts/V0_17_1/Wasm32", [
-        ("Zig.Enc.fields 24 [(0, Zig.Enc.encode v.c), (8, Zig.Enc.encode v.ll), (16, Zig.Enc.encode v.us), (20, Zig.Enc.encode v.ul)]",
-         "Zig.Enc.fields 28 [(0, Zig.Enc.encode v.c), (8, Zig.Enc.encode v.ll), (16, Zig.Enc.encode v.us), (24, Zig.Enc.encode v.ul)]"),
+        ("Zig.Enc.record 24 8 (fun (v : Mixed)", "Zig.Enc.record 28 8 (fun (v : Mixed)"),
+        ("(Zig.Enc.Parts.last 20 (inferInstance : Zig.Enc (BitVec 32)))",
+         "(Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (BitVec 32)))"),
     ], ["layout_sizes", "mixed_w32", "setMixedUs_w32"]),
     # The Zig 0.14.1 exports (the instantiated proofs of `PointerWidth/V0_14_1`,
     # `CInts/V0_14_1`, `Names/V0_14_1`): the `usize` increment wraps; `c_long` is incremented as

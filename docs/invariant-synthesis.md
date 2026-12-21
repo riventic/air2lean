@@ -968,6 +968,55 @@ const global, so a search over a string literal needs a read-only item atom firs
 * the scalar search's vector blocks (`findScalarPos`);
 * fill and copy, which write the region.
 
+### Implemented: loops of pure functions (ledger #pure-loop-invgen)
+
+A pure function (`Zig.Result`) runs its loops over `Zig.M σ ε`, which has no memory; a caller
+runs such a loop lifted into memory, `StateT.lift ((Zig.loop body again).run s)`, and `fsym` steps
+it with the lifted loop rules (`FTotalTriple.liftLoop_measure`, `ZigLean/Sep/Full/Loop.lean`) and
+the same `@[fsym_inv]` registrations as a memory loop's. The generator reads such a body too
+(`candLoop`: a body whose declared type is `Zig.M σ ε`), and its step check is the lifted run
+(`Cand.lift`, `Cand.cmd`). It reads `Zig.call` of a pure computation: an item of an array
+parameter (`Zig.index p i`, with the index below `p.size` as a guard), and a translated function
+of one parameter (`Sym.pcall`, whose value a family reads). Besides its counter, a counted loop may
+then have two kinds of locals (`Counted.accs`, `Counted.steps`), each a function of the counter's
+distance `D` from its entry value:
+
+* **A local stepped by a pure function** (`a := f a`), of an enum whose tags (`E.toBits`) are
+  `0 … m - 1`, where `f` rotates the tags by `k` (`rotation`: `f` evaluated at each value). The
+  fact is `s.a.toBits.toNat = (s0.a.toBits.toNat + k * D) % m`, the exit post's the same at all
+  iterations. Variants' `advance` (`next`, `k = 2`, `m = 3`). A step that is not a rotation is
+  outside the family (fail closed: no invariant, the reason recorded).
+* **An accumulator** (`a := a + t`, checked add), counting up. A **fold** when `t` is the item of an
+  array parameter at the counter, or a pure callee's value at it: the accumulator plus the values
+  of the items not yet read stays at its entry value plus those from the counter's entry value on,
+  `s.a.toNat + ((p.toList.drop X).map G).sum = s0.a.toNat + ((p.toList.drop X₀).map G).sum`, with
+  the no-overflow fact over the items from `X₀` (an entry obligation), the bound within the items
+  (`b ≤ p.size`, the index checks) and the items where the callee fails excluded (an entry
+  obligation `∀ x ∈ p.toList, match x with | … => False | _ => True`). `G` is `BitVec.toNat` for a
+  word item, or the **callee summary** (`summarize`): the callee's body run at each constructor of
+  its parameter type with its fields as variables (`Ctx.summary`: pure terms reduced, calls at
+  known values evaluated, a `throw` fails the path), as a `match` with an arm per constructor whose
+  value is not 0 (`fun | .circle v => 3 * v.toNat * v.toNat | … | _ => 0`). Variants' `totalArea`
+  (`area`). Otherwise `t` a value of the counter, the parameters and the locals the body does not
+  write: the library sum `tsum`, as a counted cell's (S2c′).
+
+The exit post states the fold at the exit's counter (`r.2.x`), so a caller that knows the items
+end there drops the rest (`List.drop_eq_nil_of_le` in `fsym`'s arithmetic). A `match` that the
+generated file and the statement that uses it spell alike are two matchers (Lean shares a matcher
+within a module only); `fsym`'s arithmetic takes one matcher per value (`canonMatcher`), so the
+sums over them are one atom. Proofs/Variants/Inv.lean and its 0.14.1 case
+(Proofs/Variants/Inv/V0_14_1/H_6c696e7578.lean) are `scripts/invgen.py` targets (`GOLDEN`); the
+hand-written invariants of Proofs/Variants/Proofs.lean and ProofsCases.lean are deleted, the
+statements unchanged. Proofs/Basic/Inv.lean is one too: `Basic.sum`'s loop folds its word items
+(`sum_total`, by `fsym`). tests/roadmap/loop-tactics/PureLoops.lean registers the generated
+definitions of `Basic.sum.loop7` for the unchanged body (the walk closes) and for a mutated one
+(`total += xs[i] + 1`: the walk of the step leaves goals). Outside (each recorded): a stepped local
+of a non-enum or by a step that is not a rotation, a fold over items of a loop that counts down or
+at another index than the counter, a callee of several parameters (`Basic.totalWeightedTardiness`),
+of a recursive or indexed type, or with several paths at one constructor, a step the symbolic run
+does not read (`growCapacity`'s `Zig.divTrunc`), and a pure function whose loop body has a second
+test.
+
 ### Implemented: retranslation needs a regeneration only
 
 The acceptance sentence "retranslation for another Zig version or with permuted struct fields

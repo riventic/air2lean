@@ -298,8 +298,9 @@ need a proof of absence even in partial correctness, as `FTriple` already requir
   for `futexWait_native_of_curBytes`). `Atomics.MPR.mpRelaxed_spec` shows that its flag is a word
   with one atomic location (`SingleLoc`) whose messages hold 0 or 1 (`flag_single`, `flag_vals`,
   for `atomicStoreAt_native_single`/`atomicLoadAt_native_single`), and that the racing read of
-  `data` throws `.illegal` before it decodes. The hand walks pass these facts to each step by
-  `ErrOk.of_run` until `fsym` walks raw `liftMem` steps (engine ledger #errok-native).
+  `data` throws `.illegal` before it decodes. Their `fsym` walks take each raw `liftMem` step by
+  `WP.liftMem_native`, whose error premise the library's `@[fsym_run]` outcome facts discharge
+  from these invariant facts (engine ledger #errok-native, closed).
 * **The counterexample.** `NonStrict.lean` no longer elaborates: its NaN `@bitCast` throws
   `.unspecified`.
 
@@ -510,7 +511,7 @@ row `s6-futex-hand-rows` lists what is still transitional and when it is deleted
 |---|---|
 | D1: the OS wake rows are bound (`os.linux.futex_3arg`, `os.linux.futex_wake` for 0.14.1, libc's `__ulock_wake`; OSF-02) | done |
 | D2: `Thread.Futex.wake` (0.14.1, 0.15.2) is translated down to them; its hand row is deleted | done (decisions below; premise THR-12) |
-| D3: `Thread.Futex.wait` (0.14.1, 0.15.2) is translated down to the OS wait rows; its hand row is deleted | open |
+| D3: `Thread.Futex.wait` (0.14.1, 0.15.2) is translated down to the OS wait rows; its hand row is deleted | done (maintainer decision 2026-12-21: `FLock.Fits` PartStep; the big-endian targets reject the call, OSF-01 is unchanged) |
 | F: `os_unfair_lock_*` are OS rows (OSL-01); the STD-06 rows are deleted | open |
 | E: the `Io` futex is a contract that `Io.Threaded`'s translated code proves; the last STD-05 rows are deleted | open |
 
@@ -546,6 +547,23 @@ option (ii')): `EventImpl.set_wp_resource` takes, for a `gone` setter, the hypot
 not joined in any state where it is at a place of the event's code (premise THR-12); WaitGroup
 discharges it from its `Shape` (task 1 is joined only at `j1`, after its end). Rejected: widening
 `PartTick` to every gone thread.
+
+**Step D3 finding (2026-12-21, fixed): a lock's protocol could forbid the translated wait's stack
+push.** Std's `Thread.Futex.LinuxImpl.wait` pushes a 16-byte `timespec` (`allocStack 16 8`) also
+for a null timeout, and the Linux `Thread.Mutex.lock` reaches it at the lock place `spin`.
+`FLock.Fits` kept the protocol's rest `U` over the lock's own steps, stops and caller ticks
+(`PartTick`) only, so `U₀ := m.blocks.size = N` met every obligation and the push broke it
+(`soundness-1014/futex-wait/StackStep.lean`, case `S6-D3-stack-step`). Decided (Konstantin Rolf
+2026-12-21, maintainer decision via coordinator: FLock.Fits PartStep, S6 D3), option (A):
+`PartTick` becomes `FLock.PartStep`, every framed thread-local step on the thread's own part with
+the same admission, kept by the new obligation `Fits.pstep` (`U` at a rest alike up to
+`Cell.norm`, `Res.Sim`); `Fits.wp_liftPartUnjoined` is the rule and the ticks are instances.
+The step carries its whole frame (`FLock.StepFrame`: the other threads' parts, the lock's word
+and resource, the protocol's rest), so a `gone` thread's step writes no byte of the lock's
+resource (WaitGroup's counter). Rejected: a framing premise on `MutexImpl`, a stack-free wait
+model, and restricting the lock to a special `U`. The case is fixed: `U₀_step` (the old proof
+under the new obligation) no longer elaborates, and `StackStepCovered.lean` shows every
+protocol with the lock keeps its invariant over the push.
 
 **Review finding of D1 (2026-11-24, fixed): a macOS wake of nobody may return `0`.** The OS
 model returned `-ENOENT` for every `__ulock_wake` that woke nobody. In xnu-12377.121.6

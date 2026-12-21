@@ -175,16 +175,17 @@ Stated once here; an instance walks its code with them:
   `Fits.splace_l`, `sp_ph`). The part facts a give needs come from the outer mutex's invariant
   (`FLock.Inv.partApart`); a reader takes a share into a part that may hold shares of the same
   bytes with `FLock.Inv.takeRestR` and `FLock.Inv.ownsShare` (the rest keeps a positive share).
-- **The writer's wait at the semaphore** (`wp_waitW`, `lock`'s drain path): for a semaphore whose
-  wait admits a positive unmetered fragment and keeps that part (the program's `Io.Semaphore`'s
-  per-item facts), the writer at `ww` naps the outer mutex, takes the posted resource and is back
-  at `wr` holding it and the outer mutex.
+- **The writer's wait at the semaphore** (`wp_waitW`, `lock`'s drain path): with a Plain part,
+  which the semaphore's wait admits and keeps (`SemImpl.wait_plain_*`), the writer at `ww` naps
+  the outer mutex, takes the posted resource and is back at `wr` holding it and the outer mutex.
 
 ## The rules (`RwLockImpl`)
 
 For every protocol with the component that counts no turns (`P.cost = none`), a caller out of
-every component's code with a part that has a positive unmetered fragment (it pays the code's
-ticks, as `MutexImpl.lock_wp`; a Plain part has one, `Res.Plain.unmetered`):
+every component's code with a part that pays the code's ticks and blocking: the three blocking
+entry points (`lock`, `lockShared` and `unlockShared`, which take the outer mutex or post at the
+semaphore, whose mutex `lock` admits a Plain caller, `MutexImpl.lock_wp`) admit a Plain part;
+`unlock`, which takes no mutex, admits a part with a positive unmetered fragment:
 
 - `lockShared_wp`: the caller gets a positive share `q` of a heap `H` with `R`, in its part, at
   `rd q H`. **Room** (`hroom`, ledger `rwlock-reader-admission-room`, maintainer decision
@@ -2470,7 +2471,7 @@ theorem Fits.wstep (hW : W.Fits P UM US okM okS) {t : ThreadId} {G G' : ThreadId
     {rX rX' : Res} {m m' : Mem} (hU : UM G rX m)
     (hs : W.Inv G rX m → W.Step t G rX m G' rX' m') : P.inv G' m' :=
   have hst := hs (hW.m.sub G rX m hU)
-  (hW.m.inv G' m').mpr ⟨rX', hst.2.2.1, hW.m.kstep t G rX m G' rX' m' (.inl hst) hU⟩
+  (hW.m.inv G' m').mpr ⟨rX', hst.2.2.1, hW.m.kstep t G rX m G' rX' m' hst hU⟩
 
 /-- The rwlock's place is set by the primitive's place, the semaphore's kept. -/
 theorem prim_set (g : γ) (a : RwPh) : W.prim.pl.set g (a, S.place.ph g) = W.set g a := by
@@ -3188,9 +3189,9 @@ theorem Fits.sinv (hW : W.Fits P UM US okM okS) {G : ThreadId → γ} {m : Mem}
   exact (hW.s.sub _ _ _ hU).2
 
 /-- **The writer's wait at the semaphore** (`lockUncancelable`'s drain path: at `ww`, holding the
-outer mutex, out of the semaphore's code), for a semaphore `I` whose wait admits a caller with a
-positive unmetered fragment and keeps that part exactly (`hpre`, `hkeep`: the program's
-`Io.Semaphore`'s per-item facts, `payUnmetered`/`keepPart` for `ioSem`). The writer naps the outer
+outer mutex, out of the semaphore's code), with a Plain part: the semaphore's wait admits it and
+keeps it exactly (`SemImpl.wait_plain_pre`, `wait_plain_during`, `wait_plain_post`). The writer
+naps the outer
 mutex (`Fits.napW`), takes the posted resource at the semaphore (`SemImpl.wait_wp_resource` with
 `gx := W.set · .wr` and the pool as `T`, with `R` at the take's client parts: `pool_posted`), and
 unnaps at `wr` (`Fits.unnapW`). The take's premises are the component's: the count and the pool
@@ -3199,12 +3200,9 @@ stability (`utake`), the condition's room (only the writer at `ww` waits there: 
 and its liveness (`wlive`). -/
 theorem wp_waitW (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (I : SemImpl Tgt)
     (hLc : L.c = I.c)
-    (hpre : ∀ t r, 0 < r.gh.ac.frag .unmetered → I.wait_pre t r)
-    (hkeep : ∀ t r r', 0 < r.gh.ac.frag .unmetered →
-      (I.wait_during t r r' → r' = r) ∧ (I.wait_post t r r' → r' = r))
     {p : Ptr} (hp : p = S.p) (hww : W.ph g = .ww) (hmh : M.ph g = .holds) (hlo : L.ph g = .out)
     (hlh : L.held g = rnil) (hco : C.ph g = .out) (hso : S.ph g = .out) (hok : okS g)
-    (hu : 0 < (M.part g).gh.ac.frag .unmetered) (io : Io) (hi : P.inv (upd G t g) m)
+    (hu : (M.part g).Plain) (io : Io) (hi : P.inv (upd G t g) m)
     (hc : m.current = t) :
     P.WP t (I.wait p io) (fun _ G' m' d' => d' < n ∧ m'.current = t ∧ ∃ r,
       (∃ G₀, W.R (W.xs (upd G₀ t g)) r) ∧ FHeap.Disjoint (M.part g).heap r.heap ∧
@@ -3220,7 +3218,7 @@ theorem wp_waitW (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (I : SemI
   have hpN : L.part gN = M.part g := by rw [hgN, ← W.pair.part, M.part_set]
   have hokN : okS gN ∧ (M.ph gN = .away ∨ M.ph gN = .holdsAway) :=
     ⟨by rw [hgN]; exact (hW.okS_m _ _ _).mpr hok, .inr hmN⟩
-  have hu' : 0 < (L.part gN).gh.ac.frag .unmetered := by rw [hpN]; exact hu
+  have hu' : (L.part gN).Plain := by rw [hpN]; exact hu
   have hgw : ∀ rL, W.ph (L.set (S.set gN .wt) .holds rL) = .ww := fun _ => by
     rw [W.ph_l, ph_s, hwN]
   -- at the take `t` is the only writer, so the state after it is not posted
@@ -3240,13 +3238,13 @@ theorem wp_waitW (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (I : SemI
     (fun _ => by rw [cph_w, hcN]) (fun _ => by rw [sph_w, hsN])
     (fun _ => ⟨(hW.okS_set _ _).mpr hokN.1, by rw [hW.mph]; exact hokN.2⟩)
     (fun rᵢ hr G₁ rL m₁ h₁ h0 => by
-      obtain rfl := (hkeep t _ rᵢ hu').1 hr
+      obtain rfl := I.wait_plain_during t _ rᵢ hu' hr
       rw [L.setPart_self] at h₁
       obtain ⟨rX, hI⟩ := hW.winv h₁
       rw [W.cnt_posted _ (hpo h0), W.cnt_idle _ (hnp hI)]
       decide)
     (fun rᵢ hr G₁ rL m₁ h₁ h0 r hP => by
-      obtain rfl := (hkeep t _ rᵢ hu').1 hr
+      obtain rfl := I.wait_plain_during t _ rᵢ hu' hr
       rw [L.setPart_self] at h₁
       obtain ⟨rX, hI⟩ := hW.winv h₁
       have hR := hP
@@ -3256,11 +3254,11 @@ theorem wp_waitW (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (I : SemI
       rw [W.pool_idle _ (hnp hI)]
       exact sep_comm (sep_emp.mpr ⟨hP, G₁, by rw [← hx]; exact hR⟩))
     (fun rᵢ hr G₁ rX m₁ h₁ h₂ r sh sc h0 hT hd hU hL hS hC => by
-      obtain rfl := (hkeep t _ rᵢ hu').1 hr
+      obtain rfl := I.wait_plain_during t _ rᵢ hu' hr
       rw [L.setPart_self] at hU
       exact hW.utake G₁ rX m₁ t gN h₁ h₂ r sh sc hwN h0 hT.1 hd hU hL hS hC)
     (fun rᵢ hr G₁ rL m₁ h₁ _ n' _ => by
-      obtain rfl := (hkeep t _ rᵢ hu').1 hr
+      obtain rfl := I.wait_plain_during t _ rᵢ hu' hr
       rw [L.setPart_self] at h₁
       obtain ⟨rX, hI⟩ := hW.winv h₁
       have hS₁ := hW.sinv h₁
@@ -3282,9 +3280,9 @@ theorem wp_waitW (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (I : SemI
       obtain ⟨i, jr, e, he⟩ := hreg
       have hwt := (hW.sinv h₁).wt t (by rw [he]; rfl)
       exact hW.wlive t G₁ m₁ (hW.wtw _ _ t h₁ hwt) ⟨i, jr, e, he⟩ hla h₁ hs hsig hc0)
-    io G m n (hpre t _ hu') hiN hc)
+    io G m n (I.wait_plain_pre t _ hu') hiN hc)
   rintro _ G' m' d' ⟨hd, hc', Y, r', r, hr', ⟨-, hR⟩, hdj, hi'⟩
-  obtain rfl := (hkeep t _ r' hu').2 hr'
+  obtain rfl := I.wait_plain_post t _ r' hu' hr'
   rw [hpN] at hdj hi'
   rw [← W.pair.setPart] at hi'
   -- the unnap, at `wr`
@@ -3326,7 +3324,7 @@ structure RwLockImpl (Tgt : Type) where
     {W : FRw γ X Y M L C S} {P : Proto Tgt γ} {UM US : (ThreadId → γ) → Res → Mem → Prop}
     {okM okS : γ → Prop}, W.Fits P UM US okM okS → P.cost = none → M.c = c → L.c = c →
     ∀ {p : Ptr}, p = W.p → ∀ (t : ThreadId) (g : γ), W.Out g → okM g → okS g →
-    0 < (M.part g).gh.ac.frag .unmetered →
+    (M.part g).Plain →
     -- room (`rwlock-reader-admission-room`): fewer than `2^31 - 1` other readers
     (∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound) →
     ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
@@ -3340,7 +3338,7 @@ structure RwLockImpl (Tgt : Type) where
     ∀ {p : Ptr}, p = W.p → ∀ (t : ThreadId) (g : γ) (r₀ : Res) (q : Frac) (H : FHeap),
     W.ph g = .rd q H → M.ph g = .out → M.held g = rnil → L.ph g = .out → L.held g = rnil →
     C.ph g = .out → S.ph g = .out → M.part g = rsum r₀ (shareRes H q) → okM g → okS g →
-    0 < r₀.gh.ac.frag .unmetered →
+    r₀.Plain →
     ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
     P.WP t (unlockShared p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (W.set (M.setPart g r₀) .out)) m') G m d
@@ -3348,7 +3346,7 @@ structure RwLockImpl (Tgt : Type) where
     {W : FRw γ X Y M L C S} {P : Proto Tgt γ} {UM US : (ThreadId → γ) → Res → Mem → Prop}
     {okM okS : γ → Prop}, W.Fits P UM US okM okS → P.cost = none → M.c = c → L.c = c →
     ∀ {p : Ptr}, p = W.p → ∀ (t : ThreadId) (g : γ), W.Out g → okM g → okS g →
-    0 < (M.part g).gh.ac.frag .unmetered →
+    (M.part g).Plain →
     -- room (`rwlock-reader-admission-room`): fewer than `2^31 - 1` other pending writers
     (∀ G m, P.inv G m → W.ph (G t) = .out → W.nwi G m + 1 < RwState.countBound) →
     ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →

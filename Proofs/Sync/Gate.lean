@@ -39,6 +39,7 @@ condition's `broadcast`. -/
 def code : IoGateCode Tgt where
   M := ioMutex
   C := ioCond
+  eb := .loose
   hM := rfl
   hC := rfl
   μM := Io_Mutex

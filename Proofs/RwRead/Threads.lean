@@ -111,19 +111,12 @@ theorem Thr.joined {Y Y' : ThreadId → Ph} {ts : Array ThreadRec} (h : Thr Y ts
     · rw [hY 1 (by decide)]; exact h1
   · rw [h0c] at h0; cases h0
 
-/-- `main` spawned every thread. -/
+/-- `main` spawned every thread (`spawners_of_two`: `main` alone, or `main` and the writer). -/
 theorem spawners {Y : ThreadId → Ph} {m : Mem} (h : Thr Y m.threads) :
-    ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_getElem fun i hi => by
-    obtain ⟨h0, ⟨hs, -⟩ | ⟨hs, -, ⟨h1, -⟩ | ⟨h1, -⟩⟩⟩ := h
-    · obtain rfl : i = 0 := by omega
-      rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-      · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]
-    · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-      · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-      · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]
+    ∀ r ∈ m.threads, r.spawner = 0 := by
+  obtain ⟨h0, ⟨hs, -⟩ | ⟨hs, -, ⟨h1, -⟩ | ⟨h1, -⟩⟩⟩ := h
+  · exact spawners_of_two h0 rfl (.inl hs)
+  all_goals exact spawners_of_two h0 rfl (.inr ⟨hs, _, h1, rfl⟩)
 
 /-- **After its join `main` has joined every thread it spawned** (the program's post,
 `QRead`/`QPair`), in every memory with the threads' fact and `main` at `done`. -/

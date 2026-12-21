@@ -9,11 +9,8 @@ structure SA where
   f : Zig.F80
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc SA where
-  size := 32
-  align := 16
-  encode v := Zig.Enc.fields 32 [(16, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.f)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 16, f := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc SA :=
+  Zig.Enc.record 32 16 (fun (v : SA) => (v.a, v.f)) (fun t => ({ a := t.1, f := t.2 } : SA)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.F80))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

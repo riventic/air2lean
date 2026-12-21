@@ -5,11 +5,14 @@
 #
 #   concurrency.sh [--check]          translate air/<version>/concurrency/<target>, compare with
 #                                     BigEndian/Conc/<version>/<target>/Gen.lean, check that every
-#                                     version's and target's Run, Diff and Futex modules are the
-#                                     written ones (0.17.1 x86_64-linux; Futex: 0.15.2) renamed,
+#                                     version's and target's Run and Diff modules are the
+#                                     written ones (0.17.1 x86_64-linux) renamed,
 #                                     build the library BigEndian (tests/roadmap/lakefile.toml),
-#                                     run Diff's and Futex's `main` (24 scheduler oracles per
-#                                     case) and compare with observed/concurrency-<version>-<target>.txt
+#                                     run Diff's and (0.15.2 x86_64-linux only) Futex's `main`
+#                                     (24 scheduler oracles per case) and compare with
+#                                     observed/concurrency-<version>-<target>.txt (on the
+#                                     big-endian targets without the futex line: the OS futex
+#                                     row is little-endian only, test_cli.py checks the rejection)
 #   concurrency.sh --native VERSION   build concurrency_native.zig with a stock Zig VERSION
 #                                     (AIR2LEAN_ZIG_NATIVE) for each target, run it and compare
 #                                     with the retained observation: s390x in Docker
@@ -79,8 +82,9 @@ for v in "${versions[@]}"; do
       done
     fi
     mains+=("BigEndian.Conc.$V.$T.Diff:BigEndian.Conc.$V.$T.Diff.main")
-    if [ "$v" = 0.15.2 ]; then
-      [ "$T" = X64 ] || python3 -B scripts/fixtures.py instance "$conc/V0_15_2/X64/Futex.lean" --subst "X64=$T"
+    # The futex wait is std's, translated down to the OS futex row (OSF-01), which models only
+    # little-endian targets: x86_64 only; test_cli.py checks the big-endian rejection.
+    if [ "$v/$T" = 0.15.2/X64 ]; then
       mains+=("BigEndian.Conc.$V.$T.Futex:BigEndian.Conc.$V.$T.Futex.main")
     fi
   done
@@ -92,11 +96,16 @@ for v in "${versions[@]}"; do
   for t in "${targets[@]}"; do
     T=$(ns "$t")
     lines="$work/out/BigEndian.Conc.$V.$T.Diff.main.txt"
-    if [ "$v" = 0.15.2 ]; then
+    observed="$dir/observed/concurrency-$v-$t.txt"
+    if [ "$v/$T" = 0.15.2/X64 ]; then
       cat "$lines" "$work/out/BigEndian.Conc.$V.$T.Futex.main.txt" > "$work/$V-$T.txt"
       lines="$work/$V-$T.txt"
+    elif [ "$v" = 0.15.2 ]; then
+      # The native futex line has no big-endian model line (above).
+      grep -v '^futexNoSleep: ' "$observed" > "$work/$V-$T-observed.txt"
+      observed="$work/$V-$T-observed.txt"
     fi
-    diff -u "$dir/observed/concurrency-$v-$t.txt" "$lines"
+    diff -u "$observed" "$lines"
     echo "$v $t: the model's $(wc -l < "$lines" | tr -d ' ') lines match the native observation"
   done
 done

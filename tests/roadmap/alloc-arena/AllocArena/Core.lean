@@ -24,11 +24,11 @@ updates that close each return (ghost ledger, extent shares and receipts, `free_
 `resize_false_upd`; stated over the invariant, not the code). Each generated module
 (`AllocArena/ArenaLinux.lean`, `ArenaFixedLinux.lean`, …) has its own spawn-target type `Tgt` and
 its own copies of the std types, so no generated term of one is a term of another. The
-specification files (`ArenaSpec.lean`, `ArenaSpecMacos.lean`: the stock arena on x86_64-linux and
-aarch64-macos, `ArenaSpecFixed.lean`: the patched one) state the theorems for their module and
-prove each entry by `fsym` with these updates (`fsym [u]`, `docs/proof-automation.md`). Nothing
-here mentions a generated definition. The invariant and the proof are documented in
-`ArenaSpec.lean` and `docs/alloc-arena.md`.
+specification is stated once over a generic translation (`AllocArena/Code.lean`); each
+translation's module (`ArenaSpec.lean`, `ArenaSpecMacos.lean`: the stock arena on x86_64-linux and
+aarch64-macos, `ArenaSpecFixed.lean`: the patched one) proves each entry by `fsym` with these
+updates (`fsym [u]`, `docs/proof-automation.md`). Nothing here mentions a generated definition.
+The invariant and the proof are documented in `ArenaSpec.lean` and `docs/alloc-arena.md`.
 -/
 
 namespace AllocArena.Core

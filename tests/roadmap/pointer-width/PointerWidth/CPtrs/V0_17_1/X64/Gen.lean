@@ -9,22 +9,16 @@ structure CBox where
   n : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc CBox where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.Enc.encode v.p)), (8, Zig.Enc.encode v.n)]
-  decode bs := do pure { p := ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.Enc.decodeAt bs 0), n := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc CBox :=
+  Zig.Enc.record 16 8 (fun (v : CBox) => (v.p, v.n)) (fun t => ({ p := t.1, n := t.2 } : CBox)) (Zig.Enc.Parts.cons 0 (Zig.nullablePtrEnc) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 32))))
 
 structure AzBox where
   tag : BitVec 8
   p : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc AzBox where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.tag), (8, (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.Enc.encode v.p))]
-  decode bs := do pure { tag := ← Zig.Enc.decodeAt bs 0, p := ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.Enc.decodeAt bs 8) }
+instance : Zig.Enc AzBox :=
+  Zig.Enc.record 16 8 (fun (v : AzBox) => (v.tag, v.p)) (fun t => ({ tag := t.1, p := t.2 } : AzBox)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 8 (Zig.nullablePtrEnc)))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

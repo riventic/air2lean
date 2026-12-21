@@ -216,7 +216,7 @@ the task's part `rp` without shares). -/
 theorem finish_wp {t : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res}
     (hpP : rp.Plain) (hrp : ∀ l, rp.shared l = none)
     (hi : K.P.inv (upd G t (gO rp { ph := .un })) m) (hc : m.current = t) :
-    K.P.WP t (K.finish bPtr) (fun _ G' m' _ => m'.current = t ∧
+    K.P.WP t (K.finish sPtr) (fun _ G' m' _ => m'.current = t ∧
       ∃ g, K.P.fin g ∧ K.P.inv (upd G' t g) m') G m d := by
   rw [K.finish_eq, finishOf]
   fsym [WP.liftMem_pure (projI (Lo := K.lo) (taskOf := K.taskOf) _ _) rfl,
@@ -232,7 +232,7 @@ store (the holder's steps, `FLock.Fits.wp_hold`, at `hl` and `un`), `unlock`, an
 theorem task_wp {u : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
     (hrp : ∀ l, rp.shared l = none) (_hu : u = 1 ∨ u = 2)
     (hi : K.P.inv (upd G u (gO rp { ph := .lk })) m) (hc : m.current = u) :
-    K.P.WP u (K.task bPtr) (fun _ G' m' _ => m'.current = u ∧
+    K.P.WP u (K.task sPtr) (fun _ G' m' _ => m'.current = u ∧
       ∃ g, K.P.fin g ∧ K.P.inv (upd G' u g) m') G m d := by
   rw [K.task_eq, taskFn]
   fsym [WP.liftMem_pure (projI (Lo := K.lo) (taskOf := K.taskOf) _ _) rfl,
@@ -265,7 +265,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g) (u : ThreadId)
 /-- **`main`'s `startMany(2)`** at `pre`: to `sm`. -/
 theorem wp_startMany {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res}
     (hi : K.P.inv (upd G 0 (gO rM { ph := .pre })) m) :
-    K.P.WP 0 (K.startMany bPtr 2) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
+    K.P.WP 0 (K.startMany sPtr 2) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
       K.P.inv (upd G' 0 (gO rM { ph := .sm })) m') G m d := by
   rw [K.startMany_eq, startManyOf]
   fsym [wp_smRmw (Lo := K.lo) (taskOf := K.taskOf), K.F.wp_dassert, K.FS.fin_ret]
@@ -275,7 +275,7 @@ set_option maxHeartbeats 800000 in
 `rd`. -/
 theorem wp_wgWait {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.Plain)
     (hi : K.P.inv (upd G 0 (gO rM { ph := .run })) m) :
-    K.P.WP 0 (K.wait bPtr) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
+    K.P.WP 0 (K.wait sPtr) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
       ∃ w, K.P.inv (upd G' 0 (gO rM { ph := .rd, wk := w })) m') G m d := by
   rw [K.wait_eq, waitOf]
   fsym [wp_waRmw (Lo := K.lo) (taskOf := K.taskOf), K.F.wp_dassert,
@@ -299,7 +299,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     WP.liftMem_pure (projI (Lo := K.lo) (taskOf := K.taskOf) _ _) rfl, K.wp_startMany,
     K.wp_wgWait, wp_read (Lo := K.lo) (taskOf := K.taskOf) K.size_eq K.decode,
     wp_join1 (Lo := K.lo) (taskOf := K.taskOf), wp_join2 (Lo := K.lo) (taskOf := K.taskOf),
-    Mem.Freeable.intro, joinedAll_of_threads, K.hsw, K.b_init, K.zT_bytes, K.fin_ret, hb]
+    StructLo.BlkOk.freeable_races, joinedAll_of_threads, K.hsw, K.b_init, K.zT_bytes, K.fin_ret, hb]
 
 /-! ## The results, for every instance -/
 

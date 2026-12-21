@@ -43,10 +43,15 @@ cmp "$work/Gen-0.17.1.lean" "$here/MapAdt/Gen.lean"
 python3 -B scripts/fixtures.py build MapAdt
 # The same proofs over the other versions' translations, in a check tree each (the tree clones
 # the checkout's build: only Gen and the proofs rebuild there).
+# Their `bool` is `store i1` (`Zig.boolEncLoose`, MapAdt/Layout.lean), and so is `direct`'s.
+sed 's/^abbrev flagEnc : Zig.Enc Bool := inferInstance$/abbrev flagEnc : Zig.Enc Bool := Zig.boolEncLoose/' \
+  "$here/MapAdt/Layout.lean" > "$work/Layout-loose.lean"
+grep -q ':= Zig.boolEncLoose$' "$work/Layout-loose.lean"
 for version in 0.16.0 0.15.2 0.14.1; do
   tree=$repo_root/.lake/check-tree/map-adt-$version
   python3 -B scripts/check-tree.py create "$tree" \
-    --replace "$here/MapAdt/Gen.lean=$work/Gen-$version.lean"
+    --replace "$here/MapAdt/Gen.lean=$work/Gen-$version.lean" \
+    --replace "$here/MapAdt/Layout.lean=$work/Layout-loose.lean"
   (cd "$tree" && python3 -B scripts/fixtures.py build MapAdt)
 done
 named=()

@@ -2127,14 +2127,17 @@ theorem WInv.acquire {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
         · rw [heb, hst.bsize] at hbe; exact absurd hbl (Nat.not_lt.mpr hbe)
 
 /-- Thread `t` in `lock`'s loop writes `c` to the held lock (an acquire RMW): the holder stays,
-and `t` goes to the futex wait. An integer word (`L.c ≠ 1`). -/
-theorem WInv.contend {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALoc} (hc1 : L.c ≠ 1)
+and `t` goes to the futex wait (`p = wait`: the wait is the next step) or stays at `spin`
+(`p = spin`: the code steps on its own part before the OS wait, which takes `t` to `wait` only
+when it sleeps, `FLock.wp_osWait`). An integer word (`L.c ≠ 1`). -/
+theorem WInv.contend {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALoc} {p : LPh}
+    (hc1 : L.c ≠ 1)
     (hi : L.WInv P m₁) (hl : L.Loc m₁ li l) (hc : m₁.current = t) (hrec : L.Rec m₁ t)
-    (hph : P t = .spin)
+    (hph : P t = .spin) (hp : p = .spin ∨ p = .wait)
     (hnF : ¬ Free P)
     (hM : M = rmwM m₁ li (l.msgs.size - 1) .acquire (l.msgs[l.msgs.size - 1]!)
       (BitVec.ofNat 32 L.c)) :
-    L.Step t m₁ M ∧ M.current = t ∧ L.WInv (upd P t .wait) M := by
+    L.Step t m₁ M ∧ M.current = t ∧ L.WInv (upd P t p) M := by
   obtain ⟨ht, -⟩ := hi.live t (by rw [hph]; decide)
   obtain ⟨u0, hu0⟩ := not_free_iff.mp hnF
   have hu0t : u0 ≠ t := fun e => by rw [e, hph] at hu0; cases hu0
@@ -2143,10 +2146,11 @@ theorem WInv.contend {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
   have hacq : AtomicOrder.acquire.isAcq = true := rfl
   rw [hacq, if_pos rfl] at hm₂
   subst hm₂
-  have hphu : ∀ u, upd P t .wait u = if u = t then .wait else P u := fun u => upd_apply
-  have hholds : ∀ u, (upd P t .wait u).held = true ↔ (P u).held = true := fun u => by
-    rw [held_upd (by rw [hph]; rfl) rfl]
-  have hfq : L.Queue (upd P t .wait) m₁ m₁.waiters :=
+  have hphu : ∀ u, upd P t p u = if u = t then p else P u := fun u => upd_apply
+  have hholds : ∀ u, (upd P t p u).held = true ↔ (P u).held = true := fun u => by
+    have hp' : p.held = false := by rcases hp with rfl | rfl <;> rfl
+    rw [held_upd (by rw [hph]; rfl) hp']
+  have hfq : L.Queue (upd P t p) m₁ m₁.waiters :=
     fq_keep hi (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide)
   refine ⟨hst, hcM, hi.rmw hl hb hst hbM haM rfl (bs4 _) L.valC
     ((L.bytes_int hc1).mpr (intOfBytes_rmw _))
@@ -2156,7 +2160,7 @@ theorem WInv.contend {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
     (fun u hu => .inr ⟨hnF, (hholds u).mp hu⟩)⟩
   · rw [hphu] at hu
     split at hu
-    · rename_i h; subst h; rw [hph]; decide
+    · rename_i h; subst h; rcases hp with rfl | rfl <;> rw [hph] <;> decide
     · exact hu
   · exact ⟨fun h => absurd h L.c_ne0, fun h => (h.not ((hholds u0).mpr hu0)).elim⟩
   · exact hi.one u v ((hholds u).mp hu) ((hholds v).mp hv)
@@ -2980,14 +2984,14 @@ theorem WInv.xchgAt {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {ord : Atomi
   exact ⟨m₁, li, l, w, h1, h2, h3, h4, h5, h6, h7, h8, h9, by simpa only [RmwOp.apply] using hm'⟩
 
 /-- `lock`'s loop, `xchg(contended)` with an acquire, by thread `t` at `spin`: if the word was `0`,
-`t` holds the lock; else it goes to the futex wait. -/
+`t` holds the lock; else it goes to `p`, the futex wait or `spin` (`WInv.contend`). -/
 theorem WInv.xchgLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {α : Type} [Packed α 32]
-    (S : States α) (hS : S.c = L.c) {r : α} (hi : L.WInv P m) (hph : P t = .spin)
-    (hc : m.current = t)
+    {p : LPh} (S : States α) (hS : S.c = L.c) {r : α} (hi : L.WInv P m) (hph : P t = .spin)
+    (hp : p = .spin ∨ p = .wait) (hc : m.current = t)
     (h : ((atomicRmwAs c .xchg .acquire 4 L.ptr S.two).run m).run = some (.ok (r, m'))) :
     L.Step t m m' ∧ m'.current = t ∧
       ((r = S.unl ∧ Free P ∧ L.WInv (upd P t .holds) m' ∧ L.Acq P t m m') ∨
-       (r ≠ S.unl ∧ L.WInv (upd P t .wait) m')) := by
+       (r ≠ S.unl ∧ L.WInv (upd P t p) m')) := by
   obtain ⟨ht, -⟩ := hi.live t (by rw [hph]; decide)
   obtain ⟨b, hb, hd⟩ := atomicRmwAs_ok h
   obtain ⟨m₁, li, l, w, hl', hi₁, hst₁, hcu₁, hb₁, hw, rfl, hU, hrec₁, hm'⟩ := hi.xchgAt hc ht hb
@@ -3006,7 +3010,7 @@ theorem WInv.xchgLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {α : Type
     · cases h
     · exact absurd h.symm L.c_ne0
   · have hnF : ¬ Free P := fun hF => hw0 ((hi₁.free_iff hw ((L.word_u32 hc1).mpr hU)).mpr hF)
-    obtain ⟨hst₂, hcM, hi'⟩ := hi₁.contend hc1 hl' hcu₁ hrec₁ hph hnF hm'
+    obtain ⟨hst₂, hcM, hi'⟩ := hi₁.contend hc1 hl' hcu₁ hrec₁ hph hp hnF hm'
     refine ⟨hst₁.trans hst₂ (.inl hb₁), hcM, .inr ⟨?_, hi'⟩⟩
     rcases hcase with ⟨h, -⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩
     · exact absurd h hw0

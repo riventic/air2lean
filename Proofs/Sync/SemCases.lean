@@ -24,8 +24,6 @@ def semCode : IoSemCode Tgt where
   M := mutex
   C := cond
   c_eq := rfl
-  cwait_unm_pre _ _ hu := hu
-  cwait_unm_keep _ _ _ _ h := h
   σ := Io_Semaphore_waitUncancelableLocals
   E := Io_Semaphore_waitUncancelableExit
   ret := .ret
@@ -62,8 +60,6 @@ def semCode : IoSemCode Tgt where
   M := mutex
   C := cond
   c_eq := rfl
-  cwait_unm_pre _ _ hu := hu
-  cwait_unm_keep _ _ _ _ h := h
   σ := Io_Semaphore_waitUncancelableLocals
   E := Io_Semaphore_waitUncancelableExit
   ret := .ret
@@ -100,8 +96,6 @@ def semCode : IoSemCode Tgt where
   M := mutex
   C := cond
   c_eq := rfl
-  cwait_unm_pre _ _ hu := hu
-  cwait_unm_keep _ _ _ _ h := h
   σ := Io_Semaphore_waitUncancelableLocals
   E := Io_Semaphore_waitUncancelableExit
   ret := .ret

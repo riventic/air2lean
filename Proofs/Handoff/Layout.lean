@@ -21,7 +21,8 @@ open Conc Full
 
 /-- The `Box`'s layout (module doc): its size and alignment, the length of the `io` prefix (`0`
 when there is none), and the offsets of the mutex, the condition's state (its epoch follows), the
-event, `v` and `ready`; the mutex's contended value `c`. -/
+event, `v` and `ready`; the mutex's contended value `c`; the encoding of `ready` (`eb`, the
+translation's `bool`). -/
 structure Layout where
   size : Nat
   align : Nat
@@ -33,6 +34,7 @@ structure Layout where
   ro : Nat
   c : Nat
   c_ok : c = 1 ∨ c = 2 ∨ c = 3
+  eb : BoolEnc
   /-- The parts are in this order, 4-aligned, and in the `Box`. -/
   ok : io ≤ mo ∧ mo + 4 ≤ so ∧ so + 8 = vo ∧ vo + 4 ≤ xo ∧ xo + 4 ≤ ro ∧ ro + 1 ≤ size ∧
     mo % 4 = 0 ∧ so % 4 = 0 ∧ xo % 4 = 0 ∧ 0 < align ∧ 4 ∣ align

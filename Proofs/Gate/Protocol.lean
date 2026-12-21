@@ -46,7 +46,7 @@ open Conc Conc.Proto Full Full.FAssn
 
 /-- The `Gate`'s layout: its size and alignment, the length of the `io` prefix (`0` when there is
 none), the offsets of the mutex, the condition's state (its epoch follows), `n` and `open`; the
-mutex's contended value `c`. -/
+mutex's contended value `c`; the encoding of `open` (`eb`, the translation's `bool`). -/
 structure Layout where
   size : Nat
   align : Nat
@@ -57,6 +57,7 @@ structure Layout where
   oo : Nat
   c : Nat
   c_ok : c = 1 ∨ c = 2 ∨ c = 3
+  eb : BoolEnc
   /-- The parts are in this order, 4-aligned, and in the `Gate`. -/
   ok : io ≤ mo ∧ mo + 4 ≤ so ∧ so + 8 ≤ no ∧ no + 4 ≤ oo ∧ oo + 1 ≤ size ∧
     mo % 4 = 0 ∧ so % 4 = 0 ∧ no % 4 = 0 ∧ 0 < align ∧ 4 ∣ align
@@ -170,7 +171,7 @@ def nOf (Y : ThreadId → X) : Nat :=
 /-- The mutex's resource: `n` and `open`, from the places. -/
 def R (Y : ThreadId → X) : FAssn :=
   up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 (nOf Y))) ⋆
-    up (pts (sPtr.add Lo.oo) 1 (Y 0).ph.hasOpen)
+    up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 (Y 0).ph.hasOpen)
 
 /-- The mutex. -/
 abbrev L : FLock Gh := FLock.prod 0 Lo.mo (R Lo) Lo.c Lo.c_ok
@@ -1008,22 +1009,21 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
   subst rX
   exact U_own_native (.inl rfl) hu hi hY (FStepIn.refl _ _) (fun _ _ => rfl) hi' rfl rfl hu.jc
 
-/-- A tick keeps `U` (a native framed step on the thread's own part). -/
-theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
-    (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
-    (hs : (L Lo).PartTick t G rX m G' rX' m') (hu : U Lo G rX m) : U Lo G' rX' m' := by
-  obtain ⟨hc, hlv, hi, r, _, rfl, rfl, rfl, hi'⟩ := hs
+/-- **A step on a thread's own part keeps `U`** (`FLock.PartStep`, `Fits.pstep`): a native
+framed step, at the rest with the state word's new cells (`PartStep.word`). -/
+theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
+    (G' : ThreadId → Gh) (m' : Mem) (hs : (L Lo).PartStep t G rX m G' m') (hu : U Lo G rX m) :
+    ∃ rX', Res.Sim rX' rX ∧ U Lo G' rX' m' := by
   obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (fun _ => Lo.ws_cw) hu.rest
   subst hrX
-  have hst : FStepIn (rsum ((L Lo).wordR m) (rsum (Lo.WS.cellsR m) rY)).heap.erase m _ :=
-    FStepIn.ticked _ _
-  exact U_own_native (.inl rfl) hu hi hY hst (fun _ _ => rfl) hi' rfl rfl
-    (hu.jc_fstep hst (by rw [hc]; exact (hi.ht_or hlv).2))
+  obtain ⟨r, hc, hlv, hi, hfs, rfl, hcW, -, -, hi', hsim⟩ := hs.word hu.ws
+  exact ⟨_, hsim, U_own_native (.inl rfl) hu hi hY hfs.cells hcW hi' rfl rfl
+    (hu.jc_fstep hfs.cells (by rw [hc]; exact (hi.ht_or hlv).2))⟩
 
 /-- **The protocol has the lock**, for the threads that run its code (`ok`). -/
 theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo kidOf) (U Lo) ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
-    (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) tickStable
+    (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _)
 
 /-- `R` reads the program places only. -/
@@ -1065,18 +1065,18 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
   ok_calm _ _ _ hp hq := ⟨fun h => ⟨hq, h.2⟩, fun h => ⟨hp, h.2⟩⟩
   kstep := by
     intro t G rX m G' rX' m' hs hu
-    rcases hs with hs | hs
-    · have hlv := FCond.prim_step_unjoined hs
-      rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
+    have hlv := FCond.prim_step_unjoined hs
+    rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
       ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, -, rfl⟩ | ⟨r, hat, hi, hc, hs, hcW, -, -, hL, rfl⟩⟩
-      · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hI fun h => (hlv h).2
-      · exact U_own_native hW hu hi hY hs.cells hcW hL rfl rfl (hu.jc_fstep hs.cells
-          (by rw [hc]; exact (hi.ht (by rcases hat with h | h <;> rw [h] <;> decide)).2))
-    · exact tickStable t G rX m G' rX' m' hs hu }
+    · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hI fun h => (hlv h).2
+    · exact U_own_native hW hu hi hY hs.cells hcW hL rfl rfl (hu.jc_fstep hs.cells
+        (by rw [hc]; exact (hi.ht (by rcases hat with h | h <;> rw [h] <;> decide)).2)) }
 
 /-- The `Gate`'s layout with an `Io`: `io` at 0, the mutex at 16, the condition's state and epoch
-at 20 and 24, `n` at 28, `open` at 32. -/
-def ioLo : Layout where
+at 20 and 24, `n` at 28, `open` at 32, with the translation's `bool` encoding `eb`. Reducible:
+`fsym` compares the encoding of `open` in the protocol's facts (`(ioLo eb).eb`) with the code's
+(`eb`) at reducible transparency. -/
+abbrev ioLo (eb : BoolEnc) : Layout where
   size := 40
   align := 8
   io := 16
@@ -1086,6 +1086,7 @@ def ioLo : Layout where
   oo := 32
   c := 2
   c_ok := by decide
+  eb := eb
   ok := by decide
   fits := by decide
 

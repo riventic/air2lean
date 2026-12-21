@@ -1114,6 +1114,12 @@
           "anchor": "byteAt0: 0x55"
         },
         {
+          "name": "tuple-memory-record-offsets",
+          "path": "tests/roadmap/tuple-memory/check.sh",
+          "category": "layout",
+          "anchor": "fixtures.py mutant tuple-memory-record-offsets"
+        },
+        {
           "name": "byteAt4",
           "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
           "category": "layout",
@@ -2339,6 +2345,16 @@
         },
         {
           "name": "wake-wrong-clamp",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "wait-wrong-op",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "lock-drops-recheck",
           "path": "tests/roadmap/threadsync-versions/mutations.py",
           "category": "other"
         },
@@ -4846,6 +4862,8 @@
         {"name": "au", "path": "scripts/mutate.sh", "category": "layout"},
         {"name": "av", "path": "scripts/mutate.sh", "category": "layout"},
         {"name": "aw", "path": "scripts/mutate.sh", "category": "layout"},
+        {"name": "ba", "path": "scripts/mutate.sh", "category": "layout"},
+        {"name": "bb", "path": "scripts/mutate.sh", "category": "layout"},
         {
           "name": "sum-view-key",
           "path": "tests/roadmap/air-semantics/test_lean.py",

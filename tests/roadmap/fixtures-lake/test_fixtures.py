@@ -197,6 +197,7 @@ class Instance(unittest.TestCase):
         # The primary's sibling Expected.lean: each instance needs its own, not the primary's renamed.
         expected = self.primary.with_name("Expected.lean")
         expected.write_text("namespace Fix.V0_17_1.Expected\ndef tag : Nat := 1\nend Fix.V0_17_1.Expected\n")
+        self.primary.write_text("import Fix.V0_17_1.Expected\n" + self.primary.read_text())
         own = self.instance.with_name("Expected.lean")
         with self.assertRaisesRegex(SystemExit, "is missing"):
             fx.instance(self.primary, ["V0_17_1=V0_14_1"], True)
@@ -205,6 +206,13 @@ class Instance(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "renamed"):
             fx.instance(self.primary, ["V0_17_1=V0_14_1"], True)
         own.write_text(own.read_text().replace(":= 1", ":= 0"))
+        self.assertEqual(fx.instance(self.primary, ["V0_17_1=V0_14_1"], True), 0)
+        self.assertEqual(fx.instance(self.primary, ["V0_17_1=V0_14_1"], False), 0)
+
+    def test_expected_values_of_another_primary_are_not_read(self):
+        # A sibling Expected.lean the primary does not import belongs to another primary.
+        self.primary.with_name("Expected.lean").write_text(
+            "namespace Fix.V0_17_1.Expected\ndef tag : Nat := 1\nend Fix.V0_17_1.Expected\n")
         self.assertEqual(fx.instance(self.primary, ["V0_17_1=V0_14_1"], True), 0)
         self.assertEqual(fx.instance(self.primary, ["V0_17_1=V0_14_1"], False), 0)
 

@@ -20,9 +20,10 @@ words in the rest. This module states once, for every such layout and every lock
 the facts each client protocol needs about its rest: `Rest.split` (one word's cells and the
 others), `Rest.step` (after a step at one word), `Rest.congr`, `blk_of` (the extent in the rest
 pins the block), `cells_same` (a step that keeps the rest keeps the words' cells) and
-`BlkOk.lstep` (a step of the lock's code keeps the block), and `BlkOk.freeable` (`main` may free
-the struct after its joins). A client's family of futex words in the rest is `Words` (`.box`,
-`.apart`, `.word`, `.fp`); an aligned address is aligned for a divisor (`mod_of_dvd`). The read of
+`BlkOk.lstep` (a step of the lock's code keeps the block), `Rest.word_cells` (after a step at one
+word, the block and the other words' cells), and `BlkOk.freeable` / `BlkOk.freeable_races`
+(`main` may free the struct after its joins). A client's family of futex words in the rest is
+`Words` (`.box`, `.apart`, `.word`, `.fp`); an aligned address is aligned for a divisor (`mod_of_dvd`). The read of
 `io` is one rule, `FLock.Fits.wp_readIo`: the protocol shows that its rest holds `io`'s part
 (`Rest.ioPart`, or the rest itself when it is `io`'s part, `IoRest`), and `IoRest.io_rest` and
 `io_cov` discharge `FLock.Fits.wp_readRest`'s obligations.
@@ -33,8 +34,9 @@ padding is `main`'s part, not the rest's.
 Its clients are the protocols of `gatePair` (`Proofs/Gate/Protocol.lean`), `handoff`
 (`Proofs/Handoff/Protocol.lean`), `mutexCounter` (`Proofs/MutexCounter/Protocol.lean`),
 `semaphoreCounter` (`Proofs/SemCounter/Protocol.lean`), the mailbox
-(`Proofs/Sync/Mailbox/Protocol.lean`) and the snapshot cache (`Proofs/Sync/SnapshotCache.lean`).
-The wait group still carries its own copies (engine-ledger row `struct-rest-copies`).
+(`Proofs/Sync/Mailbox/Protocol.lean`), the snapshot cache (`Proofs/Sync/SnapshotCache.lean`) and
+the wait group (`Proofs/Threadsync/WaitGroup/Protocol.lean`, whose group state in the rest is a
+64-bit word: `Rest.split` and `Rest.step` hold for a word of every width).
 -/
 
 namespace Zig
@@ -89,8 +91,8 @@ def BlkOk (m : Mem) : Prop :=
 
 variable {S}
 
-/-- **A word of those in the rest**: its cells and the others. -/
-theorem Rest.split {rX : Res} {m : Mem} {V : Word 32 4} (hV : ∀ l, V.In l → S.W l)
+/-- **A word of those in the rest**, of every width: its cells and the others. -/
+theorem Rest.split {n nb : Nat} {rX : Res} {m : Mem} {V : Word n nb} (hV : ∀ l, V.In l → S.W l)
     (h : S.Rest rX m) : ∃ rY, rX = rsum (V.cellsR m) rY ∧ ∀ l, V.In l → rY.heap l = none := by
   obtain ⟨rIO, -, hIO, rfl⟩ := h
   refine ⟨rsum (cellsAt (fun l => S.W l ∧ ¬ V.In l) m) rIO, Res.eq_of ?_ ?_ ?_, fun l hl => ?_⟩
@@ -111,7 +113,8 @@ theorem Rest.split {rX : Res} {m : Mem} {V : Word 32 4} (hV : ∀ l, V.In l → 
 
 /-- After a step that changes only the bytes of the word `V` among those in the rest (the others'
 cells stay), the rest has `V`'s new cells. -/
-theorem Rest.step {rX rY : Res} {m m' : Mem} {V : Word 32 4} (hV : ∀ l, V.In l → S.W l)
+theorem Rest.step {n nb : Nat} {rX rY : Res} {m m' : Mem} {V : Word n nb}
+    (hV : ∀ l, V.In l → S.W l)
     (h : S.Rest rX m) (hX : rX = rsum (V.cellsR m) rY) (hY : ∀ l, V.In l → rY.heap l = none)
     (hm : ∀ l, S.W l → ¬ V.In l → m'.heap l = m.heap l) :
     S.Rest (rsum (V.cellsR m') rY) m' := by
@@ -255,6 +258,27 @@ theorem cell_eq {γ : Type} {L : FLock γ} {G' : ThreadId → γ} {rX' : Res} {m
   simp only [Option.some.injEq, Cell.mk.injEq]
   exact ⟨hby, had, by omega, by rw [hk, hk']⟩
 
+/-- **After a step at a word `V` of the rest** (of every width), whose lock invariant has the
+rest with `V`'s new cells: block 0 is the struct, and the cells of the other words in the rest
+stay (the block is pinned, `cell_eq`). -/
+theorem Rest.word_cells {γ : Type} {L : FLock γ} {G' : ThreadId → γ} {n nb : Nat} {V : Word n nb}
+    {rY : Res} {m m' : Mem} (hr : S.Rest (rsum (V.cellsR m) rY) m) (hbk : S.BlkOk m)
+    (hi' : L.Inv G' (rsum (V.cellsR m') rY) m') :
+    S.BlkOk m' ∧ ∀ l, S.W l → ¬ V.In l → m'.heap l = m.heap l := by
+  obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hr
+  have hg : rY.gh = rIO.gh := by
+    have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
+  have hbk' := blk_ofG hi' hIO (by simp [cellsAt, Word.cellsR, hg])
+  refine ⟨hbk', ?_⟩
+  rintro ⟨b, x⟩ hl hw
+  obtain ⟨h0, hx⟩ := S.w_in _ hl
+  simp only at h0 hx; subst h0
+  refine cell_eq hbk hbk' hi' hx ?_
+  have := congrFun (congrArg Res.heap hrX) (0, x)
+  simp only [FHeap.union_apply] at this ⊢
+  rw [cellsAt_none hw, Option.none_or] at this ⊢
+  rw [this, cellsAt_of hl, hIOoff (0, x) hl, Option.or_none]
+
 /-- The frame of a step on a part with a lock's word and the rest `rX` (`FLock.Inv.wp_liftM`):
 it has the rest's bytes, and the lock's. -/
 theorem frame_rest {γ : Type} {L : FLock γ} {rX : Res} {m : Mem} {l : Zig.Loc}
@@ -306,6 +330,13 @@ joins): the premise of the library's free (`WP.liftMem_free`). -/
 theorem BlkOk.freeable {m : Mem} (h : S.BlkOk m) (hc : m.ClocksLe) : m.Freeable 0 := by
   obtain ⟨blk, h1, h2, -, h4⟩ := h
   exact Mem.Freeable.of_clocksLe h1 h2 (by rw [h4]; nofun) hc
+
+/-- **The struct may be freed** once no block's end races with an access (`main` after it joined
+every thread: `freeRaces_of_joined`). -/
+theorem BlkOk.freeable_races {m : Mem} (h : S.BlkOk m) (hr : ∀ b k, m.freeRaces b k = false) :
+    m.Freeable 0 := by
+  obtain ⟨blk, h1, h2, -, h4⟩ := h
+  exact Mem.Freeable.intro h1 h2 (by rw [h4]; nofun) (hr _ _)
 
 /-- Two words whose bytes are apart: the condition of `Word.keep_op` and `FCond.MStep.word`. -/
 theorem apart_of {V V' : Word 32 4} (h : ∀ l, V'.In l → ¬ V.In l) :
@@ -475,6 +506,10 @@ theorem FLock.Fits.wp_readIo {γ : Type} {L : FLock γ} {K : FPrim γ} {Tgt : Ty
       obtain ⟨r, A, Z, K', bs, h₁, hr₁, h₃⟩ := hIO.io_rest hio ha
       exact ⟨r, A, Z, K', bs, h₁, fun l fc hl => hsub l fc (hr₁ l fc hl), h₃⟩)
     hsh (StructLo.io_cov hio) hrec hi hc hg h
+
+/-- Zig up to 0.16.0's `bool` (`store i1`, bit 0 defined) as a client struct's `bool` encoding
+(`BoolEnc`, `Full/Typed.lean`): `boolEncLoose` (premise TRU-07). -/
+def BoolEnc.loose : BoolEnc := ⟨boolEncLoose, rfl⟩
 
 end Full
 end Zig

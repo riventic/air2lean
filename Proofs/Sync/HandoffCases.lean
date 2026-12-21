@@ -28,6 +28,7 @@ def objs : IoBoxObjs Tgt where
   M := mutex
   C := cond
   Ev := event
+  eb := .std
   hM := rfl
   hC := rfl
   μM := Io_Mutex
@@ -158,6 +159,7 @@ def objs : IoBoxObjs Tgt where
   M := mutex
   C := cond
   Ev := event
+  eb := .loose
   hM := rfl
   hC := rfl
   μM := Io_Mutex
@@ -289,6 +291,7 @@ def objs : IoBoxObjs Tgt where
   M := mutex
   C := cond
   Ev := event
+  eb := .loose
   hM := rfl
   hC := rfl
   μM := Io_Mutex
