@@ -1206,15 +1206,22 @@ than `8 * @sizeOf`). Zig lowers these to an LLVM op on the whole ABI cell (`cmpx
 `u40`), so the padding bits take part in the comparison: they can hold anything a plain `iN`
 store left untouched, a carry of an RMW `.Add`, the sign extension of a signed operand. Native
 code then fails a `cmpxchg` (or keeps the old value of a `.Max`) whose value bits match, where
-the model (padding undefined, value bits compared) succeeds. The other atomic ops are unaffected:
-loads and RMW results are masked, and stores, `.Xchg` and the arithmetic/bitwise RMWs only write
-the padding, which the model leaves undefined. -/
+the model (padding undefined, value bits compared) succeeds. LLVM masks the results of the other
+atomic ops, and stores, `.Xchg` and the arithmetic/bitwise RMWs only write the padding, which the
+model leaves undefined. On a backend that does not mask the results (`Dialect.masksPadding`), a
+load and every RMW of such a cell are outside the subset too: the cell can hold dirty padding from
+an RMW in another function or from other bytes, and the result carries it. A store stays: a plain
+load after it has no value in the model. -/
 def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
-  let (ptr, what) ← match op with
-    | .cmpxchg weak p .. => pure (p, if weak then "@cmpxchgWeak" else "@cmpxchgStrong")
-    | .atomicRmw .max _ p _ => pure (p, "@atomicRmw .Max")
-    | .atomicRmw .min _ p _ => pure (p, "@atomicRmw .Min")
+  let unmasked? := cx.dialect.filter (!·.masksPadding)
+  let (ptr, what, result) ← match op with
+    | .cmpxchg weak p .. => pure (p, if weak then "@cmpxchgWeak" else "@cmpxchgStrong", false)
+    | .atomicRmw .max _ p _ => pure (p, "@atomicRmw .Max", false)
+    | .atomicRmw .min _ p _ => pure (p, "@atomicRmw .Min", false)
+    | .atomicRmw _ _ p _ => pure (p, "@atomicRmw", true)
+    | .atomicLoad p _ => pure (p, "@atomicLoad", true)
     | _ => return
+  if result && unmasked?.isNone then return
   let some c := (cx.valTy? ptr).bind (ptrChild cx.types) | return
   -- The integer, an enum's tag or a packed struct's backing integer. A `bool` is one whole
   -- byte, 0 or 1, in both the model and the native code.
@@ -1236,6 +1243,11 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
     let size := match modelSize? cx.types cx.layouts c with
       | some s => s!"ABI size {s} bytes"
       | none => "no modelled ABI size"
+    if let (true, some d) := (result, unmasked?) then
+      cx.fail line s!"{what} on type {c}, a {bits}-bit integer representation with padding bits \
+        ({size}), is outside the subset with backend {d.backend} at Zig {d.version}: the result can \
+        carry the padding bits of the cell, which {d.unmaskedText}; the LLVM backend is not \
+        affected: use it, or an integer whose width is a power-of-two number of bytes"
     cx.fail line s!"{what} on type {c}, a {bits}-bit integer representation with padding bits \
       ({size}), is outside the subset: {why}; use an integer whose \
       width is a power-of-two number of bytes (u8, u16, u32, u64, u128) or a type backed by one"
@@ -1346,6 +1358,47 @@ def CheckCtx.checkIntMul (cx : CheckCtx) (line : Nat) (op : Op) : Except String 
       overflow bit and the wrapped product of integers wider than 64 bits wrong \
       (docs/architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md); use the LLVM \
       backend, Zig 0.15.2 or later, or at most 64 bits"
+
+/-- A `<<|` (scalar or vector) on a backend that does not compute it as the model does
+(`Dialect.shlSatLowered`) is outside the subset. -/
+def CheckCtx.checkShlSat (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let (some d, .shift .shlSat ..) := (cx.dialect, op) | return
+  unless d.shlSatLowered do
+    cx.fail line s!"a saturating shift `<<|` is outside the subset with backend {d.backend} at Zig \
+      {d.version}: the self-hosted x86_64 backend saturates in-range results and misses overflows \
+      (docs/architecture-audit/2026-12-21-stage2-padding-and-shl-sat.md); the LLVM backend is not \
+      affected: use it"
+
+/-- The type `id` is a packed union with padding bits (`fillsAbiSize`) of its own or of a field
+(Zig 0.14.1 and 0.15.2 allow a field narrower than the union). -/
+def CheckCtx.paddedPackedUnion (cx : CheckCtx) (id : TyId) : Bool :=
+  let padded (t : TyId) := !fillsAbiSize cx.types cx.layouts t
+  match cx.types[id]? with
+  | some (.union _ "packed" _ fields) => padded id || fields.any (padded ·.2)
+  | _ => false
+
+/-- A value of a packed union with padding bits, or a pointer to a field of one, on a backend that
+does not mask them (`Dialect.masksPadding`) is outside the subset: whether the padding is dirty
+depends on the value's history (a copy of a union that started `undefined`, other bytes read as the
+union), which one instruction does not show, and a field read, a `@bitCast` or a use as another
+value's field then returns it. The rule covers every instruction that yields or takes such a value,
+so every way to read one. -/
+def CheckCtx.checkPaddedUnion (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
+    Except String Unit := do
+  let some d := cx.dialect | return
+  if d.masksPadding then return
+  let base? := match op with
+    | .fieldPtr b _ => (cx.valTy? b).bind (ptrChild cx.types)
+    | _ => none
+  let tys := #[ty] ++ (valueOperands op).filterMap cx.valTy? ++ base?.toArray
+  if let some u := tys.find? cx.paddedPackedUnion then
+    let bits := match packedBits cx.types u with
+      | some n => s!"{n}-bit "
+      | none => ""
+    cx.fail line s!"a value or a field of type {u}, a {bits}packed union with padding bits (its \
+      own or a field's), is outside the subset with backend {d.backend} at Zig {d.version}: a field read or `@bitCast` \
+      returns the padding bits, which {d.unmaskedText}; the LLVM backend is not affected: use it, \
+      or a packed union of 8, 16, 32 or 64 bits"
 
 /-- A float `@mod` (scalar or vector) on a backend whose lowering the model does not state
 (`Dialect.floatModLowering?`: only the LLVM and the self-hosted x86_64 backends) is outside the
@@ -2127,6 +2180,8 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkStage2Backend line op
   cx.checkFloatMod line op
   cx.checkIntMul line op
+  cx.checkShlSat line op
+  cx.checkPaddedUnion line ty op
   cx.checkLongDoubleCall line op
   cx.checkMulAdd line op
   cx.checkNoreturnVariant line ty op

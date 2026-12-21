@@ -47,6 +47,21 @@ WIDE_MUL = ROOT / 'tests/roadmap/build-modes/stage2-air-wide-mul'
 WIDE_MUL_REJECTED = 'integer multiplication is outside the subset with backend stage2_x86_64 at Zig 0.14.1'
 
 
+# stage2-padding.zig's self-hosted exports: every `bad` function and the message that rejects it.
+PADDING = ROOT / 'tests/roadmap/build-modes/stage2-air-padding'
+PADDING_REJECTED = {
+    'badShlImm': 'a saturating shift `<<|` is outside the subset with backend stage2_x86_64',
+    'badShl': 'a saturating shift `<<|` is outside the subset with backend stage2_x86_64',
+    'badRmw': '@atomicRmw on type',
+    'badLoad': '@atomicLoad on type',
+    'badLoadEnum': '@atomicLoad on type',
+    'badUnionCopy': 'packed union with padding bits',
+    'badUnionField': 'packed union with padding bits',
+    'badUnionPtr': 'packed union with padding bits',
+    'badUnionCast': 'packed union with padding bits'}
+PADDING_OK = ('okRmw', 'okStore', 'okUnion', 'okShl')
+
+
 def export(version, name, stem='stage2-x86_64-divergences'):
     return json.loads((version / f'{stem}.{name}.json').read_text())
 
@@ -249,6 +264,29 @@ class Stage2Rules(unittest.TestCase):
                 self.assertTrue(any(f and f.startswith(name) for f in rejected), (name, sorted(map(str, rejected))))
         report = diagnose_dir(WIDE_MUL / '0.15.2', timeout=300)
         self.assertEqual(report['status'], 'checked', report)
+
+    def test_padding_and_shl_sat_rejected(self):
+        """The self-hosted x86_64 backend does not mask the padding bits of an atomic's result or of
+        a packed union (`Dialect.masksPadding`) and computes `<<|` wrongly
+        (`Dialect.shlSatLowered`), at every version: each such function is rejected by name, one
+        function at a time (a load in one function sees the RMW of another). LLVM is not affected."""
+        self.assertEqual(sorted(p.name for p in PADDING.iterdir()), ['0.14.1', '0.15.2', '0.16.0', '0.17.1'])
+        for version in sorted(PADDING.iterdir()):
+            for name in (*PADDING_REJECTED, *PADDING_OK):
+                with self.subTest(version=version.name, function=name):
+                    doc = export(version, name, 'stage2-padding')
+                    self.assertEqual(doc['profile']['backend'], 'stage2_x86_64')
+                    gen, err = translate(doc)
+                    if name in PADDING_OK:
+                        self.assertIsNotNone(gen, err)
+                    else:
+                        self.assertIsNone(gen)
+                        self.assertIn(PADDING_REJECTED[name], err)
+                        self.assertIn(f'with backend stage2_x86_64 at Zig {version.name}', err)
+                        self.assertIn('the LLVM backend is not affected', err)
+                    doc['profile']['backend'] = 'stage2_llvm'
+                    gen, err = translate(doc)
+                    self.assertIsNotNone(gen, err)
 
     def test_unknown_backend_rejected(self):
         """A backend string that is not one of Zig's code generators is rejected by name, even
