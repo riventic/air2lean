@@ -377,13 +377,17 @@ closed):
 | Inline assembly | Unqualified |
 | Byte pointers into packed structs (`@fieldParentPtr` to a packed struct is rejected at both orders: [upstream draft](upstream/field-parent-ptr-packed.md)) | The model's byte offset is the little-endian one. No supported Zig version makes one on a big-endian target (0.14.1 to 0.16.0 `Type.packedStructFieldPtrInfo` only for a little-endian one, 0.17.1 never), so this guard rejects no real export |
 
-Integer atomics and futex words are admitted at both orders. The atomic messages of
+Integer atomics are admitted at both orders. The atomic messages of
 `ZigLean/Mem/Thread.lean` are the location's memory bytes, read as a little-endian integer, so
 `ZigLean/Conc/Endian.lean` conjugates each op by `byteSwap` at `.big`: a load swaps the value, a
 store and the `cmpxchg` operands are swapped first, and an RMW applies its op to the swapped old
 value (`atomicRmwFnAt`). Generated code calls the `…COf .big` ops; each `…COf .little` op is the
-existing one by `rfl`. Pointer atomics keep their symbolic bytes. The std allocator, thread and OS
-models read no integer from memory except the futex word, so they are admitted too.
+existing one by `rfl`. Pointer atomics keep their symbolic bytes. The std allocator and thread
+models read no integer from memory, so they are admitted too. The OS rows are models of
+little-endian targets (the futex compares its word as it reads it), so a call of any of them on a
+big-endian target is rejected (`checkOsCall`: "has no OS model for a big-endian target");
+`Thread.Futex.wait` (0.14.1, 0.15.2), translated down to `futex_4arg`/`futex_wait`, is rejected
+with it (`futex_reject.zig`, `test_cli.py`).
 
 The translation is admitted; a concurrency theorem about it is not. s390x-linux and mips64-linux
 have no memory-model qualification (premise [ORD-06](premises.md#ord-06), `memory_model.unqualified`
@@ -468,7 +472,7 @@ Its byte facts are kernel-evaluated per version against that version's expected 
 model's lines of `f80_native.zig` equal the native output on each target and version
 (`observed/f80-<version>-<arch>-linux.txt`). Zig 0.17 writes the 6 padding bytes as zeros; the
 model leaves them undefined, an over-approximation (a read of them is `.unspecified`).
-`concurrency.sh` does the same for atomics, futexes, threads and the
-allocator model, exported with Zig 0.17.1 and 0.15.2, under 24 scheduler oracles per case. These
+`concurrency.sh` does the same for atomics, threads and the
+allocator model (and the futex case on x86_64 only), exported with Zig 0.17.1 and 0.15.2, under 24 scheduler oracles per case. These
 are bounded observations for those targets, backend and mode; they are not a binary
 correspondence claim.
