@@ -24,6 +24,16 @@ theorem allocStack_ptrToOptional : FTriple plain
         ((up (bytesAt p A 16 .stack (Array.replicate 16 .undef)) ⋆ bext b 16 .stack) ⋆ plain)) := by
   fsym
 
+/-- `CLibc.entry`'s first commands (tests/roadmap/c-libc/CLibc/Gen.lean): the buffer, its
+undefined store and the `?*anyopaque` coercion for `memset`, walked with no residual goal. -/
+example : True := by
+  have : FTriple plain
+      (do let p ← Zig.allocStack 16 1
+          Zig.storeUndef (Vector (BitVec 8) 16) 1 p
+          Zig.ptrToOptional p) _ := by
+    fsym
+  trivial
+
 /-- The same for a heap block (`alloc .heap`). -/
 theorem alloc_ptrToOptional : FTriple emp
     (do let p ← Zig.alloc .heap 8 8; Zig.ptrToOptional p)
@@ -43,10 +53,11 @@ theorem gblock_ptrToOptional (bs : Array Byte) (hbs : 0 < bs.size) :
 
 set_option linter.unusedVariables false
 
-/-- No fact about the block's address: the null test stays a side goal (`A` may be 0 for all
-`fsym` knows), so the walk fails instead of deciding it. -/
+/-- No fact about the block's address: the bytes give the address (`AddrOf.bytesAt`), but the
+null test stays a side goal (`A` may be 0 for all `fsym` knows), so the walk fails instead of
+deciding it. -/
 example (q : Ptr) (b : BlockId) (A : Nat) (bs : Array Byte) (hqb : q.block = some b)
-    (h0 : q.off = 0) : True := by
+    (h0 : q.off = 0) (hbs : bs.size = 4) : True := by
   fail_if_success
     have : FTotalTriple (up (bytesAt q A 4 .heap bs)) (Zig.ptrToOptional q)
         (fun x => ⟪x = some q⟫ ⋆ up (bytesAt q A 4 .heap bs)) := by
@@ -55,7 +66,7 @@ example (q : Ptr) (b : BlockId) (A : Nat) (bs : Array Byte) (hqb : q.block = som
 
 /-- The same pointer with the fact `0 < A`: decided. -/
 example (q : Ptr) (b : BlockId) (A : Nat) (bs : Array Byte) (hqb : q.block = some b)
-    (h0 : q.off = 0) (hA : 0 < A) :
+    (h0 : q.off = 0) (hbs : bs.size = 4) (hA : 0 < A) :
     FTotalTriple (up (bytesAt q A 4 .heap bs)) (Zig.ptrToOptional q)
       (fun x => ⟪x = some q⟫ ⋆ up (bytesAt q A 4 .heap bs)) := by
   fsym
