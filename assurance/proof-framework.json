@@ -84,6 +84,12 @@
       "status": "target"
     },
     {
+      "name": "FErrTriple",
+      "module": "ZigLean.Sep.Full.ErrTriple",
+      "status": "target",
+      "approved": "Konstantin Rolf 2026-12-20 (maintainer decision via coordinator: error-outcome-case, extend the framework)"
+    },
+    {
       "name": "FI",
       "module": "tests.roadmap.sep-auto.SepAuto.Views",
       "status": "target",
