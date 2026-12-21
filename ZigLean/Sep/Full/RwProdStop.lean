@@ -373,7 +373,7 @@ theorem stop {G : ThreadId → Gh Xc} {rXA : Res} {m : Mem} {t : ThreadId}
       exact sep_emp.mp h'
   have hplain : ∀ {r : Res}, r.gh = Ghost.unit → ∀ l, r.shared l = none :=
     fun h l => (Res.excl_eq_erase (by rw [h]; rfl)).2 l
-  have hemp : ∀ G', ((M b o).R G').Unshared := fun G' r h l => by
+  have hemp : ∀ G' : ThreadId → Gh Xc, ((M b o).R G').Unshared := fun G' r h l => by
     have h' : emp r := h
     exact hplain h'.2.2 l
   -- the two locks
