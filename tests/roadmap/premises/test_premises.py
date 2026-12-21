@@ -1551,17 +1551,17 @@ class RepositoryTests(unittest.TestCase):
         # fallback.
         lock = self.entries[("Proofs/Threadsync/ThreadMutex.lean", "Threadsync.ThreadMutex.lock_wp")]
         self.assertIn("THR-05", lock["premises"])
-        self.assertIn("THR-06", lock["premises"])
-        self.assertTrue(lock["via"]["THR-06"])
-        self.assertTrue(all("source runtime fallback" in reason for reason in lock["via"]["THR-06"]))
-        # Negative control: the Linux rule has no direct THR-06 (only the conservative fallback).
+        self.assertIn("OSL-01", lock["premises"])
+        self.assertTrue(lock["via"]["OSL-01"])
+        self.assertTrue(all("source runtime fallback" in reason for reason in lock["via"]["OSL-01"]))
+        # Negative control: the Linux rule has no direct OSL-01 (only the conservative fallback).
         direct_premises = {pid for pid, reasons in lock["via"].items()
                            if any("source runtime fallback" not in reason for reason in reasons)}
-        self.assertNotIn("THR-06", direct_premises)
-        # The macOS case's client rests on THR-06 directly (its DarwinImpl code).
+        self.assertNotIn("OSL-01", direct_premises)
+        # The macOS case's client rests on OSL-01 directly (its DarwinImpl code).
         darwin = self.entries[("Proofs/Threadsync/MutexCases.lean",
                                "Threadsync.CaseContracts.V0_15_2.H_64617277696e.MutexCounter.mutexCounter_spec")]
-        self.assertTrue(any("source runtime fallback" not in reason for reason in darwin["via"]["THR-06"]))
+        self.assertTrue(any("source runtime fallback" not in reason for reason in darwin["via"]["OSL-01"]))
         self.assertIn("PRF-02", self.premises_of("Proofs/Sync/RwLockFixture.lean", "Sync.RwLockRead.rwLockRead_spec"))
         self.assertIn("ALC-04", self.premises_of("tests/roadmap/byte-sentinel/Check.lean", "example@L19"))
         self.assertIn("EXT-01", self.premises_of("tests/roadmap/models/Model.lean", "RegistryExample.evidence"))

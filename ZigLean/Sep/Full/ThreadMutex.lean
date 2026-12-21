@@ -21,7 +21,8 @@ target type and every protocol that has the lock (`FLock.Fits`), from the rules 
 (`ZigLean/Sep/Full/LockRules.lean`); each function is walked by `fsym` from the field equations.
 A program instantiates it with its names and `rfl`/`simp` proofs of the equations
 (`Proofs/Threadsync/ThreadMutex.lean`, `Proofs/Threadsync/MutexCases.lean`). macOS's
-`DarwinImpl` (`os_unfair_lock`, contended value `1`) is the second code structure of this file,
+`DarwinImpl` (`os_unfair_lock`, premise OSL-01: in-use state `1`, whose bytes are opaque) is the
+second code structure of this file,
 `DarwinMutexCode`, with its own representation and resource proof; both give a `MutexImpl`, the
 one contract clients use.
 -/
@@ -243,7 +244,7 @@ theorem tryLock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c)
   · rw [tryOrOf]
     fsym [wp_orLock hP hc, L.ph_set, L.set_set, hP.ok_set, C.tfin_ret]
   · rw [tryCasOf]
-    fsym [wp_casWeakLock hP, L.ph_set, L.set_set, hP.ok_set, C.tfin_ret]
+    fsym [wp_casWeakLock hP (by rw [hc]; decide), L.ph_set, L.set_set, hP.ok_set, C.tfin_ret]
 
 /-- The loop invariant of `lockSlow`: thread `t` is at `spin`. -/
 def lockInv (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat) (_ : C.σs)
@@ -290,7 +291,7 @@ theorem lockSlow_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c
       (hP.toWait (t := t) (G := G₁) (m := m₁) (g := L.set g .spin rnil)
         ((hP.ok_set g .spin rnil).mpr hok) (L.ph_set g .spin rnil) hspin)
   rw [C.lockSlow_eq, slowOf]
-  fsym [wp_loadLock hP (g := L.set g .spin rnil),
+  fsym [wp_loadLock hP (by rw [hc]; decide) (g := L.set g .spin rnil),
     wp_waitOn hP states hS (g := L.set g .wait rnil),
     hwait,
     WP.loop _ _ (C.lockInv P L t g d) (fun _ => 0) (C.lockPost P L t g d)
@@ -388,20 +389,23 @@ end ThreadMutexCode
 /-! ## `Thread.Mutex` (`DarwinImpl`): `os_unfair_lock`
 
 On macOS `Thread.Mutex` is `DarwinImpl`: `lock` and `unlock` are one call each of the C functions
-`os_unfair_lock_lock`/`os_unfair_lock_unlock`, whose behaviour is the premise THR-06
-(`osUnfairLockC`, `osUnfairUnlockC`: an acquire `cmpxchg 0 → 1` retried after a futex wait at
-`1`; the owner check, a release `xchg 0` and a wake of one waiter). The word is `0` or `1`, so
-the contended value is `1`, and the native lock ticks nowhere: it needs no caller resource
-(`anyPart`) and keeps the caller's part. `DarwinMutexCode Tgt` is that code passed as
-parameters: the program's `Thread.Mutex` value with the word `w` (`mutexOf`, over
-`oul._os_unfair_lock_opaque`) and the two wrappers with their unfolding equations;
-`DarwinMutexCode.impl` proves the mutex contract once from the rules of a lock's code. -/
+`os_unfair_lock_lock`/`os_unfair_lock_unlock`, whose contract is the premise OSL-01
+(`osUnfairLockC`, `osUnfairUnlockC`: an acquire try from `0`, else the recursion check and a sleep
+while the lock is in use; the owner check, a release to `0` and a wake of one waiter). The word is
+`0` while the lock is free; in use it holds the lock's handle bytes (`unfairHeld`), so no literal
+held value is promised: the one in-use state is `c = 1` (`LockWord.Bytes`). The native lock ticks
+nowhere: it needs no caller resource (`anyPart`) and keeps the caller's part. `DarwinMutexCode Tgt`
+is that code passed as parameters: the program's `Thread.Mutex` value with the integer word `w`
+(`mutexOf`, over `oul._os_unfair_lock_opaque`; a program builds it free, `mutexOf 0`) and the two
+wrappers with their unfolding equations; `DarwinMutexCode.impl` proves the mutex contract once
+from the rules of a lock's code. -/
 
 namespace DarwinMutexCode
 
 variable {Tgt σ E : Type}
 
-/-- The contended value of `os_unfair_lock`'s word. -/
+/-- The one in-use state of `os_unfair_lock`'s word (`LockWord.Bytes`: its bytes are the lock's
+handle bytes, not the integer `1`). -/
 abbrev c : Nat := 1
 
 /-- `Thread.Mutex.lock`/`unlock` (`DarwinImpl`) in normal form: one call of the C function
@@ -439,7 +443,7 @@ variable {Tgt : Type} (C : DarwinMutexCode Tgt) {γ : Type} {L : FLock γ} {K : 
   {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
 /-- The loop invariant of `os_unfair_lock_lock`: thread `t` is at `out` (`g`, the first try) or at
-`spin` (after a futex wait). -/
+`spin` (after a sleep). -/
 def lockInv {σ : Type} (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
     (_ : σ) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
   d ≤ D ∧ ∃ g₀, (g₀ = g ∨ g₀ = L.set g .spin rnil) ∧ P.inv (upd G t g₀) m
@@ -449,8 +453,8 @@ def lockPost {σ : Type} (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : �
     (r : Bool × σ) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
   r.1 = false ∧ d < D ∧ m.current = t ∧ ∃ rL, P.inv (upd G t (L.set g .holds rL)) m
 
-/-- One repeat of the loop: the `cmpxchg 0 → 1`; the thread holds the mutex, or it waits at the
-futex (a stop, so the depth gets smaller). -/
+/-- One repeat of the loop: the acquire try; the thread holds the mutex, or it passes the
+recursion check and sleeps while the lock is in use (a stop, so the depth gets smaller). -/
 theorem loop_body {σ : Type} (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc1 : L.c = 1)
     (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g)) (D : Nat)
     (s : σ) (G : ThreadId → γ) (m : Mem) (d : Nat) (h : lockInv P L t g D s G m d) :
@@ -459,7 +463,8 @@ theorem loop_body {σ : Type} (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : σ) => 0) s)
       else lockPost P L t g D r G' m' d') G m d := by
   unfold osUnfairLockTry
-  fsym [wp_casD hP hc1, wp_waitD hP, L.ph_set, L.set_set, hP.ok_set, lockInv, lockPost]
+  fsym [wp_unfairTry hP hc1, wp_recursionCheck hP, wp_unfairWait hP hc1, L.ph_set, L.set_set,
+    hP.ok_set, lockInv, lockPost]
 
 /-- The unticked native lock preserves every caller-part assertion `A` as a spatial frame beside
 its returned protected resource. No mode or payment admission is needed. -/
@@ -506,7 +511,7 @@ theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
   rw [C.unlock_eq, callOf]
   unfold osUnfairUnlockC
   fsym [WP.liftMem_pure (x := Thread.mutexOwnerCheck L.ptr) hrun rfl,
-    wp_xchgRel hP hc, wp_wakeOn hP, threadFutexWakeC_eq,
+    wp_unfairRelease hP hc, wp_wakeOn hP, threadFutexWakeC_eq,
     L.ph_set, L.set_set, hP.ok_set, C.FV.fin_ret]
 
 /-- **`Thread.Mutex` (`DarwinImpl`) is a mutex** (`MutexImpl`), in every program whose code it

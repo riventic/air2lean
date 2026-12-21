@@ -14,8 +14,8 @@ resulting `MutexImpl`. The two Linux cases differ only in `tryLock` (an `or(1)` 
 `cmpxchg` on aarch64), which the instance's `tryLock_eq` takes; 0.14.1's `Thread.Futex.wake`
 clamps with `math.cast`, which `LinuxWakeCode`'s normal form absorbs. The public instance is
 `Threadsync.ThreadMutex.mutexCode` (`Proofs/Threadsync/ThreadMutex.lean`). The 0.15.2 macOS case
-(`DarwinImpl`, `os_unfair_lock`, premise THR-06) is an instance of `DarwinMutexCode` (contended
-value `1`, no caller resource), its own source here.
+(`DarwinImpl`, `os_unfair_lock`, premise OSL-01) is an instance of `DarwinMutexCode` (in-use
+state `1` over opaque bytes, no caller resource), its own source here.
 
 Each profile instantiates the public mutex counter code, safety and result theorems and
 concrete completion witness with its own mutex and generated program.
@@ -28,7 +28,7 @@ namespace Threadsync.CaseContracts.V0_15_2.H_64617277696e
 open Threadsync.Gen.V0_15_2.H_64617277696e
 
 -- BEGIN case instances source unfairLock
-/-- `Thread.Mutex`'s code in this profile (`DarwinImpl`: `os_unfair_lock`, premise THR-06). -/
+/-- `Thread.Mutex`'s code in this profile (`DarwinImpl`: `os_unfair_lock`, premise OSL-01). -/
 def mutexCode : DarwinMutexCode Tgt where
   M := Thread_Mutex
   mutexOf w := { impl := { oul := { _os_unfair_lock_opaque := w } } }

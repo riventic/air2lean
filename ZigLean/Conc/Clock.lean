@@ -1713,30 +1713,31 @@ theorem FStepIn.storeM {n : Nat} {li : Nat} {blk : Block} (ord : AtomicOrder) (v
 
 /-- **An RMW that read the newest message `rd` of a location** with a byte that is not the
 frame's, after its recorded access `e` to the location's bytes at the thread's clock: its message
-is covered (its clock is `e`'s, joined with `rd`'s release clock for an acquire). -/
-theorem FStepIn.rmwM {n : Nat} {li pos : Nat} {blk : Block} {e : FootprintEntry} (ord : AtomicOrder)
-    (rd : Msg) (new : BitVec n) (hc : m.current < m.clocks.size)
+is covered (its clock is `e`'s, joined with `rd`'s release clock for an acquire). Any bytes `bs`:
+an integer RMW (`rmwM`) and an RMW that writes model-handle bytes (`os_unfair_lock`). -/
+theorem FStepIn.rmwMB {li pos : Nat} {blk : Block} {e : FootprintEntry} (ord : AtomicOrder)
+    (rd : Msg) (bs : Array Byte) (hc : m.current < m.clocks.size)
     (hpos : pos + 1 = (m.atomics[li]!).msgs.size)
     (hb : m.blocks[(m.atomics[li]!).block]? = some blk) (hnot : ¬ (m.atomics[li]!).In hF)
     (he : e ∈ m.footprint) (heb : e.block = (m.atomics[li]!).block)
     (heo : e.off = (m.atomics[li]!).off) (hel : 0 < e.len) (hec : e.clock = m.clocks[m.current]!)
     (hrd : rd ∈ (m.atomics[li]!).msgs) :
-    FStepIn hF m (Conc.Proto.rmwM m li pos ord rd new) hR := by
-  unfold Conc.Proto.rmwM
+    FStepIn hF m (Conc.Proto.rmwMB m li pos ord rd bs) hR := by
+  unfold Conc.Proto.rmwMB
   dsimp only
-  have hrel : ∀ M : Mem, (rmwMsg M ord rd new).relClock =
-      VClock.merge rd.relClock (rmwMsg M ord rd new).clock ∨
-      (rmwMsg M ord rd new).relClock = rd.relClock ∨
-      (rmwMsg M ord rd new).relClock = (rmwMsg M ord rd new).clock ∨
-      (rmwMsg M ord rd new).relClock = #[] := fun M => by
-    simp only [rmwMsg]; cases ord.isRel <;> simp
+  have hrel : ∀ M : Mem, (rmwMsgB M ord rd bs).relClock =
+      VClock.merge rd.relClock (rmwMsgB M ord rd bs).clock ∨
+      (rmwMsgB M ord rd bs).relClock = rd.relClock ∨
+      (rmwMsgB M ord rd bs).relClock = (rmwMsgB M ord rd bs).clock ∨
+      (rmwMsgB M ord rd bs).relClock = #[] := fun M => by
+    simp only [rmwMsgB]; cases ord.isRel <;> simp
   have key : ∀ M : Mem, FStepIn hF m M hR → M.atomics = m.atomics → M.blocks = m.blocks →
       M.footprint = m.footprint →
-      ((rmwMsg M ord rd new).clock = e.clock ∨
-        (rmwMsg M ord rd new).clock = VClock.merge e.clock rd.relClock) →
-      FStepIn hF m (observeM (insertM M li (pos + 1) (rmwMsg M ord rd new)) li M.nextMsg) hR := by
+      ((rmwMsgB M ord rd bs).clock = e.clock ∨
+        (rmwMsgB M ord rd bs).clock = VClock.merge e.clock rd.relClock) →
+      FStepIn hF m (observeM (insertM M li (pos + 1) (rmwMsgB M ord rd bs)) li M.nextMsg) hR := by
     intro M hs ha hbl hfp hcl
-    have hm : M.MsgCovAt li (rmwMsg M ord rd new) :=
+    have hm : M.MsgCovAt li (rmwMsgB M ord rd bs) :=
       Mem.MsgCovAt.of_entry (hfp ▸ he) (ha ▸ heb) (ha ▸ heo) hel
         (Mem.MsgCovAt.relClock_of_mem (ha ▸ hrd)) hcl (hrel M)
     rw [hpos, ← ha]
@@ -1749,6 +1750,17 @@ theorem FStepIn.rmwM {n : Nat} {li pos : Nat} {blk : Block} {e : FootprintEntry}
       VClock.merge e.clock rd.relClock
     rw [Array.getElem!_set!_self _ _ _ hc, hec]
   · exact key _ (FStepIn.refl m hF) rfl rfl rfl (.inl hec.symm)
+
+/-- `FStepIn.rmwMB` for an integer RMW. -/
+theorem FStepIn.rmwM {n : Nat} {li pos : Nat} {blk : Block} {e : FootprintEntry} (ord : AtomicOrder)
+    (rd : Msg) (new : BitVec n) (hc : m.current < m.clocks.size)
+    (hpos : pos + 1 = (m.atomics[li]!).msgs.size)
+    (hb : m.blocks[(m.atomics[li]!).block]? = some blk) (hnot : ¬ (m.atomics[li]!).In hF)
+    (he : e ∈ m.footprint) (heb : e.block = (m.atomics[li]!).block)
+    (heo : e.off = (m.atomics[li]!).off) (hel : 0 < e.len) (hec : e.clock = m.clocks[m.current]!)
+    (hrd : rd ∈ (m.atomics[li]!).msgs) :
+    FStepIn hF m (Conc.Proto.rmwM m li pos ord rd new) hR :=
+  FStepIn.rmwMB ord rd _ hc hpos hb hnot he heb heo hel hec hrd
 
 /-- **`locIdx` over bytes that are not the frame's** is a step of the thread, whichever branch
 it takes: new messages of the word's location, a new location, or a mixed-size retirement and a

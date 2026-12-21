@@ -276,17 +276,39 @@ def threadFutexWaitC (p : Ptr) (expected : BitVec 32) : CM Tgt σ Unit :=
 def threadFutexWakeC (p : Ptr) (n : BitVec 32) : CM Tgt σ Unit :=
   StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.wake p n.toNat)))
 
-/-- One try of `os_unfair_lock_lock` at the lock word `p`: an acquire `cmpxchg` 0 → 1; on a
-failure, a futex wait while the word holds the value read. `true`: try again. -/
-def osUnfairLockTry (p : Ptr) : CM Tgt σ Bool := do
-  match ← cmpxchgC (n := 32) .acquire .relaxed 4 p 0 1 with
-  | none => pure false
-  | some v => threadFutexWaitC p v; pure true
+/-! ### `os_unfair_lock` (macOS; premise OSL-01)
 
-/-- `os_unfair_lock_lock` (macOS; `Thread.Mutex.DarwinImpl.lock`): a C function, so the model is
-the lock's contract, built from the model's ops: the word is 1 while a thread holds the lock;
-the lock is an acquire, the unlock a release (the happens-before edge); a thread that waits
-sleeps at the futex (so a deadlock is `.deadlock`). -/
+A C function of libc, so the model is the lock's contract (premise OSL-01), built from the
+model's ops on the word's four bytes (`ZigLean/Mem/Thread.lean`, §`os_unfair_lock`): `0` while the
+lock is free (`OS_UNFAIR_LOCK_INIT`), the opaque model handle `unfairHeld` while it is in use, so
+the model promises no held value. A completed lock is an acquire, an unlock a release (the
+happens-before edge); a waiter sleeps at the word's private key (`SyncOp.unfairWait`), so a
+deadlock is `.deadlock`. Recursive locking, an unlock by a thread that does not hold the lock and
+a word that the program overwrote while the lock was in use are outside the contract: `.illegal`
+(the C library ends the process, or the storage is not a lock). No fairness is promised. -/
+
+/-- One acquire try of `os_unfair_lock_lock`/`trylock` at the word `p` (`Thread.unfairTryAt`):
+`true` if it took the free lock. -/
+def osUnfairTryC (p : Ptr) : CM Tgt σ Bool := do
+  let c ← pickC (casCount 32 .acquire 4 p 0)
+  callMC (Thread.unfairTryAt c p)
+
+/-- The sleep of `os_unfair_lock_lock` at the word `p` while the lock is in use
+(`SyncOp.unfairWait`). -/
+def osUnfairWaitC (p : Ptr) : CM Tgt σ Unit :=
+  StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.unfairWait p)))
+
+/-- One try of `os_unfair_lock_lock` at the word `p`: it takes a free lock (`false`: done); on a
+held one, the recursion check (`Thread.unfairRecursionCheck`) and the sleep while the lock is in
+use (`osUnfairWaitC`), then `true`: try again. -/
+def osUnfairLockTry (p : Ptr) : CM Tgt σ Bool := do
+  if ← osUnfairTryC p then pure false
+  else
+    callMC (Thread.unfairRecursionCheck p)
+    osUnfairWaitC p
+    pure true
+
+/-- `os_unfair_lock_lock` (`Thread.Mutex.DarwinImpl.lock`): tries until it holds the lock. -/
 def osUnfairLockC (p : Ptr) : CM Tgt σ Unit := do
   let _ ← loop (osUnfairLockTry p) id
   pure ()
@@ -294,18 +316,22 @@ def osUnfairLockC (p : Ptr) : CM Tgt σ Unit := do
 -- A model that holds a loop is in the kernel-run set (`ZigLean.SimpAttr`).
 attribute [zig_run] osUnfairLockC
 
+/-- The release of `os_unfair_lock_unlock` at the word `p` (`Thread.unfairReleaseAt`). -/
+def osUnfairReleaseC (p : Ptr) : CM Tgt σ Unit := do
+  let c ← pickC (rmwCount 32 .release 4 p)
+  callMC (Thread.unfairReleaseAt c p)
+
 /-- `os_unfair_lock_unlock`: the owner check (`Thread.mutexOwnerCheck`: an unlock by a thread
-that does not hold the lock is `.illegal`, as the C function terminates the process), a release
-`xchg` of 0 (the C function is a release `cmpxchg` of the owner to 0, an RMW), then a wake of one
-waiter. -/
+that does not hold the lock is `.illegal`, as the C function terminates the process), the release
+of the word to `0` (`osUnfairReleaseC`), then a wake of one waiter. -/
 def osUnfairUnlockC (p : Ptr) : CM Tgt σ Unit := do
   callMC (Thread.mutexOwnerCheck p)
-  let _ ← atomicRmwC .xchg false .release 4 p (0 : BitVec 32)
+  osUnfairReleaseC p
   threadFutexWakeC p 1
 
-/-- `os_unfair_lock_trylock`: one acquire `cmpxchg` 0 → 1. -/
-def osUnfairTryLockC (p : Ptr) : CM Tgt σ Bool := do
-  return (← cmpxchgC (n := 32) .acquire .relaxed 4 p 0 1).isNone
+/-- `os_unfair_lock_trylock`: one acquire try (no recursion check: the C function returns `false`
+to the holder). -/
+def osUnfairTryLockC (p : Ptr) : CM Tgt σ Bool := osUnfairTryC p
 
 section Monotone
 open Lean.Order
