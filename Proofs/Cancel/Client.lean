@@ -1,6 +1,7 @@
 import ZigLean.Conc.Sched
 import ZigLean.Conc.Call
 import ZigLean.Conc.Progress
+import ZigLean.Sep.Full.IoFutexHand
 
 /-!
 # A canceled `Io.Group` task (C05): the client
@@ -36,13 +37,17 @@ pub fn cancelClient(io: Io, gpa: Allocator) !struct { u32, u32 } {
 `main` hands the two words to the task (C01 `FTransfer.owned`), cancels the group and takes them
 back at the join that `Group.cancel` does. The task completes (`status = 1`, all three steps
 done) or observes `error.Canceled` at one of its three cancelation points (`status = 2`, fewer
-than three steps done). `Proofs/Cancel/Group.lean` proves over all schedules that these are the
-only results, that the task's words come back to `main` and that every block is freed.
-`cancelClient_completed` and `cancelClient_canceled*` below are kernel computations of single
-schedules that reach each of the four results; each frees every block.
+than three steps done). The task's `io.futexWait` is the cancelable wait of `std.Io`'s futex slots
+`F` (`IoFutexImpl`, `ZigLean/Sep/Full/IoFutex.lean`). `Proofs/Cancel/Group.lean` proves over all
+schedules and every `F` that these are the only results, that the task's words come back to
+`main` and that every block is freed. `cancelClient_completed` and `cancelClient_canceled*` below
+are kernel computations of single schedules of the hand instance (`IoFutexImpl.hand`) that reach
+each of the four results; each frees every block. `completed_not_provable` is the negative: a
+client proof that ignores the cancelation outcome (every result is the completed one) fails
+against the contract, as the hand instance is one of its implementations.
 -/
 
-open Zig
+open Zig Zig.Full
 
 namespace Cancel
 
@@ -50,20 +55,22 @@ namespace Cancel
 inductive Tgt where
   | worker (status done : Ptr)
 
+variable (F : IoFutexImpl Tgt)
+
 /-- The worker's cancelation point `i` and the steps after it; `k` steps are left. -/
 def steps (status done : Ptr) : Nat → Nat → CM Tgt Unit Unit
   | _, 0 => callMC (store 4 status (1 : BitVec 32))
   | i, k + 1 => do
-    match ← futexWaitCancelableC ⟨⟩ status (7 : BitVec 32) with
+    match ← F.waitCancelableC ⟨⟩ status (7 : BitVec 32) with
     | .error _ => callMC (store 4 status (2 : BitVec 32))
     | .ok () => do
       callMC (store 4 done (BitVec.ofNat 32 (i + 1)))
       steps status done (i + 1) k
 
-def worker (status done : Ptr) : ConcM Tgt Unit := (steps status done 0 3).run' ()
+def worker (status done : Ptr) : ConcM Tgt Unit := (steps F status done 0 3).run' ()
 
 def dispatch : Tgt → ConcM Tgt Unit
-  | .worker status done => worker status done
+  | .worker status done => worker F status done
 
 /-- `main`: the result is `(status, done)`. -/
 def cancelClient : ConcM Tgt (BitVec 32 × BitVec 32) :=
@@ -73,7 +80,7 @@ def cancelClient : ConcM Tgt (BitVec 32 × BitVec 32) :=
     let done ← callMC (alloc .heap 4 4)
     callMC (store 4 done (0 : BitVec 32))
     let g ← callMC (alloc .stack 16 8)
-    groupAsyncC g ⟨⟩ (Tgt.worker status done) (worker status done)
+    groupAsyncC g ⟨⟩ (Tgt.worker status done) (worker F status done)
     spinLoopHintC
     groupCancelC g ⟨⟩
     let s ← callMC (load (BitVec 32) 4 status)
@@ -99,27 +106,50 @@ def resultOf (r : Result ((BitVec 32 × BitVec 32) × Mem)) : Option ((BitVec 32
 /-- The oracle that follows `xs`, then takes option 0. -/
 def follow (xs : List Nat) : Nat → Nat := fun i => xs.getD i 0
 
+/-- The hand instance (STD-05, transitional) that these single-schedule runs execute. -/
+abbrev hand : IoFutexImpl Tgt := IoFutexImpl.hand
+
 /-- The task runs all three steps before `main` cancels: completed. -/
 theorem cancelClient_completed :
-    resultOf (Sched.run ⟨.any, .available⟩ dispatch 60 (follow [1, 1, 1, 1, 1, 1]) cancelClient {}) =
-      some ((1, 3), true) := by
+    resultOf (Sched.run ⟨.any, .available⟩ (dispatch hand) 60 (follow [1, 1, 1, 1, 1, 1])
+      (cancelClient hand) {}) = some ((1, 3), true) := by
   decide +kernel
 
 /-- `main` cancels before the task's first cancelation point: canceled with no step done. -/
 theorem cancelClient_canceled :
-    resultOf (Sched.run ⟨.any, .available⟩ dispatch 60 (follow []) cancelClient {}) = some ((2, 0), true) := by
+    resultOf (Sched.run ⟨.any, .available⟩ (dispatch hand) 60 (follow []) (cancelClient hand) {}) =
+      some ((2, 0), true) := by
   decide +kernel
 
 /-- The request arrives while the task is at its second cancelation point: canceled with one
 step done. -/
 theorem cancelClient_canceled_one :
-    resultOf (Sched.run ⟨.any, .available⟩ dispatch 60 (follow [1, 1, 1]) cancelClient {}) = some ((2, 1), true) := by
+    resultOf (Sched.run ⟨.any, .available⟩ (dispatch hand) 60 (follow [1, 1, 1])
+      (cancelClient hand) {}) = some ((2, 1), true) := by
   decide +kernel
 
 /-- Canceled with two steps done. -/
 theorem cancelClient_canceled_two :
-    resultOf (Sched.run ⟨.any, .available⟩ dispatch 60 (follow [1, 1, 1, 1]) cancelClient {}) =
-      some ((2, 2), true) := by
+    resultOf (Sched.run ⟨.any, .available⟩ (dispatch hand) 60 (follow [1, 1, 1, 1])
+      (cancelClient hand) {}) = some ((2, 2), true) := by
   decide +kernel
+
+/-- **Negative: the cancelation outcome cannot be ignored.** A client proof that assumes the
+cancelable wait returns `ok` (every result is the completed `(1, 3)`) does not hold for every
+implementation of the contract: the hand instance cancels the task before its first step. -/
+theorem completed_not_provable :
+    ¬ ∀ (F : IoFutexImpl Tgt) (o : Nat → Nat) v m,
+      (Sched.run ⟨.any, .available⟩ (dispatch F) 60 o (cancelClient F) {}).run =
+        some (.ok (v, m)) → v = (1, 3) := by
+  intro h
+  have hr := cancelClient_canceled
+  unfold resultOf at hr
+  split at hr
+  · rename_i v m he
+    simp only [Option.some.injEq, Prod.mk.injEq] at hr
+    have := h hand (follow []) v m he
+    rw [hr.1] at this
+    exact absurd this (by decide)
+  · cases hr
 
 end Cancel

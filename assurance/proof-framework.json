@@ -253,6 +253,12 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "IoFutexImpl",
+      "module": "ZigLean.Sep.Full.IoFutex",
+      "status": "target",
+      "approved": "coordinator 2026-12-21 (S6 step E1 futex Io contract, option (a), PR #1295 comment)"
+    },
+    {
       "name": "Mem.SameThreads",
       "module": "ZigLean.Sep.Base.Block",
       "status": "target",

@@ -4,9 +4,10 @@ import Proofs.Cancel.Client
 /-!
 # C05 sampled schedules: spurious returns and cancelation
 
-Every oracle prefix of `bits` binary choices (then option 0) is run for each client. These are
-bounded samples; the all-schedules statements are `Proofs/Cancel/Group.lean` and the rebuilt
-std sync proofs.
+Every oracle prefix of `bits` binary choices (then option 0) is run for each client, with the
+hand instance of `std.Io`'s futex slots (`IoFutexImpl.hand`). These are bounded samples; the
+all-schedules statements are `Proofs/Cancel/Group.lean` (for every implementation of the futex
+contract) and the rebuilt std sync proofs.
 
 - `waitOnce` (no recheck) gives `0` under some sampled schedule and `1` under another.
 - `waitLoop` (recheck) never gives `0` and never an error.
@@ -29,11 +30,13 @@ def require (ok : Bool) (msg : String) : IO Unit :=
 def spurious : IO Unit := do
   let mut onceValues : List (BitVec 32) := []
   for o in oracles 8 do
-    match (Sched.run ⟨.any, .available⟩ Cancel.Spurious.dispatch 60 o Cancel.Spurious.waitOnce {}).run with
+    match (Sched.run ⟨.any, .available⟩ (Cancel.Spurious.dispatch Cancel.Spurious.hand) 60 o
+        (Cancel.Spurious.waitOnce Cancel.Spurious.hand) {}).run with
     | some (.ok (v, _)) => onceValues := v :: onceValues
     | some (.error e) => throw (IO.userError s!"waitOnce error {repr e}")
     | none => pure ()
-    match (Sched.run ⟨.any, .available⟩ Cancel.Spurious.dispatch 80 o (Cancel.Spurious.waitLoop 6) {}).run with
+    match (Sched.run ⟨.any, .available⟩ (Cancel.Spurious.dispatch Cancel.Spurious.hand) 80 o
+        (Cancel.Spurious.waitLoop Cancel.Spurious.hand 6) {}).run with
     | some (.ok (v, _)) => require (v == 1) s!"waitLoop read {v}"
     | some (.error e) => throw (IO.userError s!"waitLoop error {repr e}")
     | none => pure ()
@@ -44,7 +47,8 @@ def spurious : IO Unit := do
 def cancel : IO Unit := do
   let mut seen : List (BitVec 32 × BitVec 32) := []
   for o in oracles 12 do
-    match (Sched.run ⟨.any, .available⟩ Cancel.dispatch 80 o Cancel.cancelClient {}).run with
+    match (Sched.run ⟨.any, .available⟩ (Cancel.dispatch Cancel.hand) 80 o
+        (Cancel.cancelClient Cancel.hand) {}).run with
     | some (.ok (v, m)) =>
       require (decide (Cancel.Outcome v)) s!"cancelClient result {v} outside Outcome"
       require (m.blocks.all (!·.live)) "cancelClient left a live block"
@@ -73,7 +77,7 @@ def awaitClient : ConcM Cancel.Tgt (BitVec 32 × BitVec 32) :=
     let done ← callMC (alloc .heap 4 4)
     callMC (store 4 done (0 : BitVec 32))
     let g ← callMC (alloc .stack 16 8)
-    groupAsyncC g ⟨⟩ (Cancel.Tgt.worker status done) (Cancel.worker status done)
+    groupAsyncC g ⟨⟩ (Cancel.Tgt.worker status done) (Cancel.worker Cancel.hand status done)
     spinLoopHintC
     discard (groupAwaitC g ⟨⟩)
     let s ← callMC (load (BitVec 32) 4 status)
@@ -87,7 +91,7 @@ def awaitClient : ConcM Cancel.Tgt (BitVec 32 × BitVec 32) :=
 def droppedSteps (status done : Ptr) : Nat → Nat → CM Cancel.Tgt Unit Unit
   | _, 0 => callMC (store 4 status (1 : BitVec 32))
   | i, k + 1 => do
-    match ← futexWaitCancelableC ⟨⟩ status (7 : BitVec 32) with
+    match ← Cancel.hand.waitCancelableC ⟨⟩ status (7 : BitVec 32) with
     | .error _ => pure ()
     | .ok () => do
       callMC (store 4 done (BitVec.ofNat 32 (i + 1)))
@@ -104,10 +108,10 @@ def results (d : Cancel.Tgt → ConcM Cancel.Tgt Unit) (client : ConcM Cancel.Tg
     | _ => none
 
 def mutants : IO Unit := do
-  let awaited := results Cancel.dispatch awaitClient
+  let awaited := results (Cancel.dispatch Cancel.hand) awaitClient
   require (!awaited.isEmpty && !awaited.any (·.1 == 2))
     "cancel-is-await: a canceled result is still reachable, so the check would not reject it"
-  let dropped := results droppedDispatch Cancel.cancelClient
+  let dropped := results droppedDispatch (Cancel.cancelClient Cancel.hand)
   require (dropped.any fun r => !decide (Cancel.Outcome r))
     "canceled-status-dropped: every sampled result is inside Outcome, so the check would not reject it"
   IO.println "cancel mutants: cancel-is-await and canceled-status-dropped rejected"

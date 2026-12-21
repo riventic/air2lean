@@ -1023,7 +1023,7 @@ theorem qd_push {M : Mem} {t u : ThreadId} :
 
 /-- **The waiter's sleep at the epoch** (`reg i jr false e`, the futex compare read its saved
 value `e`): it joins the queue. `hwk`: it had no pending wake (`Proto.futexWait_ok`: it sleeps
-only then, `FLock.wp_wordWait`'s `hUs`); `hnq`: it was not queued; `haw`: it is inside its futex
+only then, `FLock.wp_wordOsWaitTo`'s `hUs`); `hnq`: it was not queued; `haw`: it is inside its futex
 wait (`hUs`: lock place `away`); `hwin`: the window (the protocol's, module doc). -/
 theorem Inv.sleep {G : ThreadId → γ} {M : Mem} {t : ThreadId} {i jr : Nat} {e : BitVec 32}
     (hI : C.Inv L G M) (ht : C.ph (G t) = .reg i jr false e) (hv : (C.lastE M).Val e)

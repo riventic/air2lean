@@ -176,9 +176,9 @@ The proof side belongs to the full-state framework (on main since the arena land
   indirect call whose callee is read from no slot and whose function type is that of a slot
   without a contract (`ioUncontractedSlotTys`, `programIssues`). The rejection is conservative:
   a callback of the program with that type is rejected as well. A slot gets a contract by adding the library
-  `FnSpec` and its row there. The futex slots will use lane E1's `IoFutexImpl`
-  (`ZigLean/Sep/Full/IoFutex.lean`, not on main yet). Its operations ignore the hand `Io`
-  argument, so an instance over a vtable needs no change of its statements.
+  `FnSpec` and its row there. The futex slots will use `IoFutexImpl` (next section). Its
+  operations take the `Io` value as an argument and no rule mentions it, so an instance over a
+  vtable needs no change of its statements.
 * **The vtable literal is cut at the boundary.** An implementation's vtable (`Io.Threaded.io(t)`,
   `Io.failing`, a vtable copied from it) holds a function in every slot. The functions in the
   slots without a contract are not exported (`io_vtable_cut`, `scripts/fixture-exports.py`, which
@@ -202,6 +202,42 @@ The proof side belongs to the full-state framework (on main since the arena land
   `Thread` status), so a program that mixes hand slots with translated ones would model no
   real `Io`. Engine-ledger row `io-open-interface` holds the deletion plan of each hand row and
   of the flag, and the clients that still use them.
+
+## The futex slots of `std.Io` (`ZigLean/Sep/Full/IoFutex.lean`)
+
+`std.Io`'s `futexWaitUncancelable`, `futexWait` (no timeout) and `futexWake` (Zig 0.16.0 and
+0.17.1) call the implementation that the `Io` value carries. Their contract is `IoFutexImpl Tgt`,
+in the form of the other concurrent contracts (`MutexImpl`, `EventImpl`, `CondImpl`): the three
+functions with `Proto.WP` rules that mirror the OS rules of the same families.
+
+* The lock's word (`FLock.Fits`, `Io.Mutex`): `waitLock_wp` (from `spin` back to `spin`, as
+  `FLock.wp_osWait`) and `wakeLock_wp` (from `wake` to `out`, as `FLock.wp_osWake`).
+* A word next to a lock (`Word.InRest`: `Io.Event`'s state, `Io.Condition`'s epoch):
+  `waitWord_wp` (as `FLock.wp_wordOsWaitTo`: a mismatch, a wake or a spurious return) and
+  `wakeWord_wp` (as `FLock.wp_wordOsWake`: at least `min c k` of the `k` waiters at the key).
+* Any protocol whose invariant survives the scheduler's futex bookkeeping (`Mem.SchedOnly`) and
+  the implementation's own steps (`Admin`): `waitSched_wp` and `waitCancelableSched_wp`.
+
+Cancelation is stated over the implementation's abstract `Pending t m`, not over the scheduler's
+`Mem.cancels`: the cancelable wait returns `ok` or `error.Canceled`, the latter only after a state
+of the protocol's invariant at which `Pending` held, so `Io.Threaded` can prove it from its own
+cancel state (`Thread.status`). Every wait may also return without a wake. A wait's caller part is
+`waitPre` (the implementation's stack), which every Plain part admits.
+
+Clients are proved once for every `F : IoFutexImpl Tgt`: `IoMutexCode`, `IoEventCode` and
+`IoCondCode` take `F` as a parameter, as do the rules `FLock.wp_waitOn`/`wp_wakeOn`,
+`FEvent.wp_wait`/`wp_wake` and `FCond.wp_waitEp`/`wp_wakeEp`, and `Proofs/Cancel` states the
+cancelation client over any `F` (with the client's admission premise `AdminKeeps F`). Two negative
+tests show that the contract does not give more: `Cancel.completed_not_provable` (a client that
+ignores `error.Canceled`) and `Cancel.Spurious.spurious_not_provable` (a client that assumes no
+spurious return) are refuted for some implementation.
+
+Each program's instance is `IoFutexImpl.hand` (`ZigLean/Sep/Full/IoFutexHand.lean`): the hand model
+of the `Io.futex*` rows (premise STD-05) proving the contract. It is transitional: the translated
+`Io.Threaded` does not reach Lean yet (translator gap: the opaque macOS `pthread_t`; and the futex
+slots have no `ioSlotContracts` row), and once its futex slots prove `IoFutexImpl` the hand
+instance, the rows and STD-05 are deleted (engine ledger row `s6-futex-hand-rows`, steps E2 and
+E3).
 
 ## The list proofs over older Zig versions
 

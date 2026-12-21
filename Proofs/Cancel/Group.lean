@@ -17,7 +17,10 @@ three cancelation points (`Io.futexWait` on a word that does not hold the expect
 each it does one step (`done = i + 1`). It writes `status = 1` when it completed all three
 steps, and `status = 2` when a cancelation point returned `error.Canceled`.
 
-**Results** (every oracle, every fuel; `cancelClient_spec`):
+**Results** (every oracle, every fuel, every implementation `F` of `std.Io`'s futex slots whose
+own steps keep the invariant, `AdminKeeps`; `cancelClient_spec`). The task's cancelation point is
+proved from the contract alone (`IoFutexImpl.waitCancelableSched_wp`): the client handles both
+of its results, and the hand instance (`hand_adminKeeps`) is the one the program runs today:
 
 - the result `(status, done)` satisfies `Outcome`: `(1, 3)` (completed, all work done) or
   `(2, d)` with `d < 3` (canceled, work left). A canceled task is never reported as a completed
@@ -302,25 +305,6 @@ theorem not_strict : ¬ proto.strict = true := by decide
 
 /-! ## The task's cancelation point -/
 
-/-- A step that changes only `current`, the cancelation requests or the futex queue keeps the
-invariant (`inv_keep`). -/
-theorem inv_frame0 {G : ThreadId → Gh} {m : Mem} {c : ThreadId} {cs ws wk} (hi : Inv G m) :
-    Inv G { m with current := c, cancels := cs, waiters := ws, woken := wk } :=
-  inv_keep hi rfl rfl rfl rfl rfl rfl
-
-/-- The invariant at a stop of the task, with its ghost value. -/
-theorem inv_self {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32}
-    {e : Bool} (hg : G 1 = .task r W s d e) (hi : proto.inv G m) :
-    Inv (upd G 1 (.task r W s d e)) m := by
-  rw [← hg, upd_same]; exact hi
-
-/-- `inv_frame0` after a stop of the task, with its ghost value. -/
-theorem inv_frame {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32}
-    {e : Bool} {c : ThreadId} {cs ws wk} (hg : G 1 = .task r W s d e) (hi : proto.inv G m) :
-    Inv (upd G 1 (.task r W s d e))
-      { m with current := c, cancels := cs, waiters := ws, woken := wk } :=
-  inv_frame0 (inv_self hg hi)
-
 /-- The kernel's read of the task's `status` word in a futex wait (a recorded atomic read by the
 task, the word's owner) keeps the invariant (`FOwned.recordAt`). -/
 theorem inv_read {G : ThreadId → Gh} {m m' : Mem} {r : Res} {W : Words} {s d : BitVec 32}
@@ -348,9 +332,9 @@ theorem inv_read {G : ThreadId → Gh} {m m' : Mem} {r : Res} {W : Words} {s d :
   exact ⟨hi.own.recordAt hc (by rw [hsz]; decide) hin
     (Array.getElem?_eq_some_iff.mp hblk).1, hi.task, hi.main, hi.t0⟩
 
-/-- The task owns `status`, which holds `s`: the bytes that its futex wait reads encode a `u32`,
-so the wait throws only errors at which the native program stops
-(`futexWait_native_of_curBytes`; audit soundness-2026-10-14 S4; `wait_native`). -/
+/-- The task owns `status`, which holds `s`: the bytes that its futex wait reads encode a `u32`
+(`IoFutexImpl.waitCancelableSched_wp`'s `hbytes`: the wait throws only errors at which the native
+program stops; audit soundness-2026-10-14 S4). -/
 theorem status_bytes {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32}
     {e : Bool} (hi : Inv (upd G 1 (.task r W s d e)) m) :
     ∀ b, W.st.block = some b → curBytes m b W.st.off.toNat 4 = Enc.encode s := by
@@ -364,50 +348,31 @@ theorem status_bytes {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d 
     (hown ▸ hA)
   rwa [enc_u32] at this
 
-/-- The task's futex wait on `status` throws only errors at which the native program stops
-(`status_bytes`). Workaround (engine ledger wp-eq-chain): the walk does not prove the premise
-`curBytes … = Enc.encode ?v` of the registered `futexWait_native_of_curBytes` by `status_bytes`
-(in a `WP` walk a caller's lemma whose conclusion is an equation is no chain lemma), so this
-composition is the walk's run fact for the wait's error outcome. -/
-theorem wait_native {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32}
-    {e : Bool} {c : ThreadId} {v : BitVec 32} {sh : Bool} (hg : G 1 = .task r W s d e)
-    (hi : proto.inv G m) :
-    ∀ e', ((Thread.futexWait W.st v sh).run { m with current := c }).run = some (.error e') →
-      e'.nativeStops :=
-  futexWait_native_of_curBytes (status_bytes (m := m) (inv_self hg hi))
+/-- The implementation `F`'s own steps (`IoFutexImpl.Admin`) keep the invariant: the premise of
+the client's proof for an implementation with state of its own (none for the hand instance). -/
+def AdminKeeps (F : IoFutexImpl Tgt) : Prop :=
+  ∀ G m m', Inv G m → F.Admin 1 m m' → Inv G m'
 
-/-- The task's futex wait on `status` keeps the invariant and `current`. -/
-theorem wait_inv {G : ThreadId → Gh} {m m' : Mem} {r : Res} {W : Words} {s d : BitVec 32}
-    {e : Bool} {v : BitVec 32} {b : Bool}
-    (hr : ((Thread.futexWait W.st v false).run { m with current := 1 }).run =
-      some (.ok (b, m')))
-    (hg : G 1 = .task r W s d e) (hi : proto.inv G m) :
-    m'.current = 1 ∧ proto.inv G m' := by
-  show m'.current = 1 ∧ Inv G m'
-  have hi₀ : Inv (upd G 1 (.task r W s d e)) { m with current := 1 } := inv_frame hg hi
-  have hG : upd G 1 (.task r W s d e) = G := by rw [← hg, upd_same]
-  rcases futexWait_ok hr with ⟨-, -, rfl⟩ |
-    ⟨-, bid, blk, o, v, m₂, ha, hrec, -, ⟨-, -, rfl⟩ | ⟨-, -, rfl⟩⟩
-  · exact ⟨rfl, hG ▸ inv_frame0 hi₀⟩
-  · have := inv_read rfl hi₀ ha hrec
-    rw [hG] at this
-    exact ⟨by rw [(recordAccess_ok hrec).2]; rfl, inv_frame0 this⟩
-  · have := inv_read rfl hi₀ ha hrec
-    rw [hG] at this
-    exact ⟨by rw [(recordAccess_ok hrec).2]; rfl, this⟩
-
-/-- The task's cancelation point (`io.futexWait(u32, status, 7)`) with the task's ghost value:
+/-- The task's cancelation point (`io.futexWait(u32, status, 7)`) of every implementation `F` of
+`std.Io`'s futex slots (`IoFutexImpl.waitCancelableSched_wp`), with the task's ghost value:
 whatever it returns, the invariant holds with it. It may sleep, return spuriously, see the value
-differ, observe a pending request, or have one delivered. The walk takes the wait's stop
-(`WP.futexWaitC`) and the oracle's pick (`WP.sync`, its `Proto.Step` unfolded). -/
-theorem wp_cancelWait {G : ThreadId → Gh} {m : Mem} {n : Nat} {r : Res} {W : Words}
-    {s d : BitVec 32} {e : Bool}
+differ, or return `error.Canceled`. -/
+theorem wp_cancelWait (F : IoFutexImpl Tgt) (hadm : AdminKeeps F) {G : ThreadId → Gh} {m : Mem}
+    {n : Nat} {r : Res} {W : Words} {s d : BitVec 32} {e : Bool}
     (hc : m.current = 1) (hi : Inv (upd G 1 (.task r W s d e)) m)
     {Q : Except ErrName Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
     (hQ : ∀ x G' m' k, m'.current = 1 → Inv (upd G' 1 (.task r W s d e)) m' → Q (x, ()) G' m' k) :
-    proto.WP 1 ((futexWaitCancelableC ⟨⟩ W.st (7 : BitVec 32) : CM Tgt Unit _).run ()) Q G m n := by
-  fsym [futexWaitCancelableC, lateCancelC, WP.futexWaitC, WP.sync, Proto.Step, wait_native,
-    wait_inv, inv_frame0, inv_frame, inv_self]
+    proto.WP 1 ((F.waitCancelableC ⟨⟩ W.st (7 : BitVec 32) : CM Tgt Unit _).run ()) Q G m n :=
+  have hback : ∀ {G₁ : ThreadId → Gh} {m₁ : Mem}, G₁ 1 = .task r W s d e → Inv G₁ m₁ →
+      Inv (upd G₁ 1 (.task r W s d e)) m₁ := fun hg₁ hi₁ => by rw [← hg₁, upd_same]; exact hi₁
+  WP.callC (F.waitCancelableSched_wp ⟨⟩ rfl rfl hc hi
+    (fun _ _ _ _ hi₁ ⟨hb, ha, ht, hcl, hf, hg, hx⟩ => inv_keep hi₁ hb ha ht hcl hf hg hx)
+    (fun G₁ m₁ m₂ _ hi₁ h => hadm G₁ m₁ m₂ hi₁ h)
+    (fun _ _ hg₁ hi₁ => ⟨s, status_bytes (hback hg₁ hi₁)⟩)
+    (fun _ _ _ _ _ _ hg₁ hi₁ hc₁ ha hr => by
+      have := inv_read hc₁ (hback hg₁ hi₁) ha hr
+      rwa [← hg₁, upd_same] at this)
+    fun _ _ x G' m' hc' hi' _ => hQ x G' m' _ hc' hi')
 
 /-! ## The task's steps -/
 
@@ -434,15 +399,15 @@ theorem task_own {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : Bi
 
 /-- The task's cancelation point (`wp_cancelWait`) with the task's part after it, as the walk's
 next segment takes it (`task_own`). -/
-theorem wp_wait {G : ThreadId → Gh} {m : Mem} {n : Nat} {r : Res} {W : Words}
-    {s d : BitVec 32} {e : Bool}
+theorem wp_wait (F : IoFutexImpl Tgt) (hadm : AdminKeeps F) {G : ThreadId → Gh} {m : Mem} {n : Nat}
+    {r : Res} {W : Words} {s d : BitVec 32} {e : Bool}
     (hc : m.current = 1) (hi : Inv (upd G 1 (.task r W s d e)) m)
     {Q : Except ErrName Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
     (hQ : ∀ x G' m' k, m'.current = 1 → Inv (upd G' 1 (.task r W s d e)) m' →
       FOwned (upd (ownOf (upd G' 1 (.task r W s d e)) m') 1 r) rO m' → 1 < m'.threads.size →
       Q (x, ()) G' m' k) :
-    proto.WP 1 ((futexWaitCancelableC ⟨⟩ W.st (7 : BitVec 32) : CM Tgt Unit _).run ()) Q G m n :=
-  wp_cancelWait hc hi fun x G' m' k hc' hi' =>
+    proto.WP 1 ((F.waitCancelableC ⟨⟩ W.st (7 : BitVec 32) : CM Tgt Unit _).run ()) Q G m n :=
+  wp_cancelWait F hadm hc hi fun x G' m' k hc' hi' =>
     hQ x G' m' k hc' hi' (task_own hi') (by rw [(task_part hi').2.2.2]; decide)
 
 /-- The task's step to the part `r'` with its words at `0`, `d'` keeps the invariant: it still
@@ -470,10 +435,11 @@ theorem inv_task_end {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {W : Words}
 /-- The task at its step `i` with `k` steps left: it keeps the invariant at every stop and ends
 with `Outcome`. Each case is one `fsym` walk: the cancelation point (`wp_wait`), the stores
 (`word_store`), the protocol's step (`inv_task`) and the rest of the steps (`ih`). -/
-theorem steps_spec (k : Nat) : ∀ (i : Nat) (G : ThreadId → Gh) (m : Mem) (n : Nat) (r : Res)
-    (W : Words), i + k = 3 → m.current = 1 →
+theorem steps_spec (F : IoFutexImpl Tgt) (hadm : AdminKeeps F) (k : Nat) :
+    ∀ (i : Nat) (G : ThreadId → Gh) (m : Mem) (n : Nat) (r : Res) (W : Words),
+    i + k = 3 → m.current = 1 →
     Inv (upd G 1 (.task r W 0 (BitVec.ofNat 32 i) false)) m →
-    proto.WP 1 ((steps W.st W.dn i k).run ()) (fun a G m d => proto.QKid 1 a.1 G m d) G m n := by
+    proto.WP 1 ((steps F W.st W.dn i k).run ()) (fun a G m d => proto.QKid 1 a.1 G m d) G m n := by
   induction k with
   | zero =>
     intro i G m n r W hik hc hi
@@ -484,20 +450,21 @@ theorem steps_spec (k : Nat) : ∀ (i : Nat) (G : ThreadId → Gh) (m : Mem) (n 
   | succ k ih =>
     intro i G m n r W hik hc hi
     obtain ⟨-, hW, hA, hsz⟩ := task_part hi
-    fsym [steps, wp_wait, word_store, inv_task_end, inv_task, ih, Proto.QKid, not_strict,
+    fsym [steps, wp_wait F hadm, word_store, inv_task_end, inv_task, ih, Proto.QKid, not_strict,
       Words.Ok, Words.A, Outcome]
 
-theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId)
+theorem dispatch_spec (F : IoFutexImpl Tgt) (hadm : AdminKeeps F) (tgt : Tgt) (g : Gh)
+    (hg : proto.init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (n : Nat) (_hu : 0 < u) (hgu : G u = g) (hi : Inv G m) :
-    proto.WP u (dispatch tgt) (proto.QKid u) G { m with current := u } n := by
+    proto.WP u (dispatch F tgt) (proto.QKid u) G { m with current := u } n := by
   cases tgt with
   | worker st dn =>
     obtain ⟨r, As, Ad, ks, kd, -, rfl⟩ := hg
     obtain ⟨rfl, -, -⟩ := task_live hi hgu
     let W : Words := ⟨st, dn, As, Ad, ks, kd⟩
-    show proto.WP 1 ((steps W.st W.dn 0 3).run' ()) _ G _ n
+    show proto.WP 1 ((steps F W.st W.dn 0 3).run' ()) _ G _ n
     rw [StateT.run'_eq]
-    refine WP.map (steps_spec 3 0 G _ n r W rfl rfl ?_)
+    refine WP.map (steps_spec F hadm 3 0 G _ n r W rfl rfl ?_)
     have e : upd G 1 (Gh.task r W 0 (BitVec.ofNat 32 0) false) = G := by
       rw [show BitVec.ofNat 32 0 = (0 : BitVec 32) from rfl, ← hgu, upd_same]
     rw [e]
@@ -762,8 +729,8 @@ theorem wp_pureOwned {γ : Type} {P : Conc.Proto Tgt γ} {t : ThreadId} {G : Thr
 
 set_option maxHeartbeats 4000000 in
 /-- `main`, from the start facts (`FOwned.start0_facts`), as one `fsym` walk. -/
-theorem main_spec (n : Nat) :
-    proto.WP 0 cancelClient QM (fun _ => .none) { ({} : Mem) with current := 0 } n := by
+theorem main_spec (F : IoFutexImpl Tgt) (n : Nat) :
+    proto.WP 0 (cancelClient F) QM (fun _ => .none) { ({} : Mem) with current := 0 } n := by
   have := FOwned.start0_facts (σ := ({} : Mem).place) (m := ({} : Mem)) rfl
   fsym [cancelClient, StateT.run'_eq (m := ConcM Tgt), word_init, FTriple.allocStackDrop,
     wp_async, groupCancelC,
@@ -776,39 +743,46 @@ theorem main_spec (n : Nat) :
 /-! ## The results -/
 
 /-- **Every result of `cancelClient` is the declared outcome, and no heap byte is live when
-`main` returns** (every oracle `o`, every `fuel`): the task completed all its work (`(1, 3)`) or
-was canceled with work left (`(2, d)`, `d < 3`), and its words came back to `main`, which freed
-them. -/
-theorem cancelClient_spec (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat} {v : BitVec 32 × BitVec 32} {m : Mem}
-    (h : (Sched.run env dispatch fuel o cancelClient {}).run = some (.ok (v, m))) :
+`main` returns** (every oracle `o`, every `fuel`), for every implementation `F` of `std.Io`'s
+futex slots whose own steps keep the invariant (`AdminKeeps`): the task completed all its work
+(`(1, 3)`) or was canceled with work left (`(2, d)`, `d < 3`), and its words came back to `main`,
+which freed them. -/
+theorem cancelClient_spec (F : IoFutexImpl Tgt) (hadm : AdminKeeps F) (env : Env)
+    (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat} {v : BitVec 32 × BitVec 32}
+    {m : Mem} (h : (Sched.run env (dispatch F) fuel o (cancelClient F) {}).run = some (.ok (v, m))) :
     Outcome v ∧ m.heap = Heap.empty := by
-  obtain ⟨_, _, hq⟩ := proto.run_sound env (Proto.of_available henv) dispatch (fun _ => .none) dispatch_spec
-    (fun h => absurd h not_strict) rfl main_spec h
+  obtain ⟨_, _, hq⟩ := proto.run_sound env (Proto.of_available henv) (dispatch F) (fun _ => .none)
+    (dispatch_spec F hadm) (fun h => absurd h not_strict) rfl (main_spec F) h
   exact hq
 
 /-- A canceled task is never reported as a completed one, and a result always names an
 outcome (`status` is never the initial `0`). -/
-theorem cancelClient_canceled_not_completed (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat}
+theorem cancelClient_canceled_not_completed (F : IoFutexImpl Tgt) (hadm : AdminKeeps F)
+    (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat}
     {v : BitVec 32 × BitVec 32} {m : Mem}
-    (h : (Sched.run env dispatch fuel o cancelClient {}).run = some (.ok (v, m))) :
+    (h : (Sched.run env (dispatch F) fuel o (cancelClient F) {}).run = some (.ok (v, m))) :
     v.1 ≠ 0 ∧ (v.1 = 2 → v.2 ≠ 3) ∧ (v.2 = 3 ∨ v.1 = 2) := by
-  rcases (cancelClient_spec env henv h).1 with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  rcases (cancelClient_spec F hadm env henv h).1 with ⟨h1, h2⟩ | ⟨h1, h2⟩
   · exact ⟨by rw [h1]; decide, fun h' => absurd (h1 ▸ h' : (1 : BitVec 32) = 2) (by decide),
       .inl h2⟩
   · refine ⟨by rw [h1]; decide, fun _ h3 => ?_, .inr h1⟩
     rw [h3] at h2; exact absurd h2 (by decide)
 
-/-! ## Strength (`docs/sep-threads.md`): the legacy proof's statements, verbatim -/
+/-- The hand instance (STD-05, transitional) has no steps of its own. -/
+theorem hand_adminKeeps : AdminKeeps hand := fun _ _ _ _ h => h.elim
+
+/-! ## Strength (`docs/sep-threads.md`): the legacy proof's statements, verbatim, at the hand
+instance that the program runs today -/
 
 example (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat} {v : BitVec 32 × BitVec 32} {m : Mem}
-    (h : (Sched.run env dispatch fuel o cancelClient {}).run = some (.ok (v, m))) :
+    (h : (Sched.run env (dispatch hand) fuel o (cancelClient hand) {}).run = some (.ok (v, m))) :
     Outcome v ∧ m.heap = Heap.empty :=
-  cancelClient_spec env henv h
+  cancelClient_spec hand hand_adminKeeps env henv h
 
 example (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat}
     {v : BitVec 32 × BitVec 32} {m : Mem}
-    (h : (Sched.run env dispatch fuel o cancelClient {}).run = some (.ok (v, m))) :
+    (h : (Sched.run env (dispatch hand) fuel o (cancelClient hand) {}).run = some (.ok (v, m))) :
     v.1 ≠ 0 ∧ (v.1 = 2 → v.2 ≠ 3) ∧ (v.2 = 3 ∨ v.1 = 2) :=
-  cancelClient_canceled_not_completed env henv h
+  cancelClient_canceled_not_completed hand hand_adminKeeps env henv h
 
 end Cancel.Group
