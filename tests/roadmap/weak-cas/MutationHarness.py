@@ -59,8 +59,12 @@ if not same(os.path.join(os.environ["MOCK_BASELINE"], "Air2Lean"), "Air2Lean"):
     sys.exit(1)
 '''
 VERSION_GATED = re.findall(r'([a-z]+):[0-9.,]+', re.search(r'^version_mutations="([^"]*)"$', SCRIPT, re.M).group(1))
-# The mutations' fixture checks: (script, the kill pattern mutate.sh greps for).
-FIXTURE_CHECKS = re.findall(r"' check (tests/\S+)\s+'([^']*)'", SCRIPT.replace("\\\n", " "))
+# The mutations' fixture checks: script -> the kill patterns mutate.sh greps for, one per line (the
+# mock of a script that several mutations name prints them all).
+FIXTURE_CHECKS = {}
+for _script, _pattern in re.findall(r"' check (tests/\S+)\s+'([^']*)'", SCRIPT.replace("\\\n", " ")):
+    if _pattern not in FIXTURE_CHECKS.setdefault(_script, []):
+        FIXTURE_CHECKS[_script].append(_pattern)
 
 
 class MutationHarnessTests(unittest.TestCase):
@@ -75,8 +79,9 @@ class MutationHarnessTests(unittest.TestCase):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / relative, dest)
             for relative, text in [("scripts/check.sh", MOCK_CHECK), ("scripts/check-tree.py", MOCK_CHECK_TREE),
-                                   *[(script, MOCK_FIXTURE_CHECK_PY % pattern if script.endswith(".py")
-                                      else MOCK_FIXTURE_CHECK % shlex.quote(pattern)) for script, pattern in FIXTURE_CHECKS]]:
+                                   *[(script, MOCK_FIXTURE_CHECK_PY % "\n".join(patterns) if script.endswith(".py")
+                                      else MOCK_FIXTURE_CHECK % shlex.quote("\n".join(patterns)))
+                                     for script, patterns in FIXTURE_CHECKS.items()]]:
                 (work / relative).parent.mkdir(parents=True, exist_ok=True)
                 (work / relative).write_text(text)
             for path in [*(ROOT / "examples").glob("*/*.zig"), *(ROOT / "examples").glob("*/zig-versions")]:
