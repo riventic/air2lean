@@ -759,7 +759,8 @@ class CaseInstanceTests(unittest.TestCase):
     def test_open_instances_require_every_open_case(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {}), mock.patch.object(gi, "VERBATIM_INSTANCES", {}), \
-                mock.patch.object(gi, "OPEN_INSTANCES", {"lists": ("OpenContracts", {"Linked": ".Linked"})}):
+                mock.patch.object(gi, "OPEN_INSTANCES", {"lists": ("OpenContracts", {
+                    "Linked": (".Linked", ()), "Append": (".Append", ("0.14.1",))})}):
             example = Path(tmp) / "examples/lists"
             example.mkdir(parents=True)
             (example / "lists.zig").touch()
@@ -773,12 +774,17 @@ class CaseInstanceTests(unittest.TestCase):
             (root / "Linked.lean").write_text(f"namespace Lists.Linked\n{block}end Lists.Linked\n")
             dst = root / "LinkedCases.lean"
 
-            def case(version, body="stale\n"):
-                ns = gi.case_api("lists", version, "linux", "OpenContracts")[1] + ".Linked"
+            def case(version, body="stale\n", suffix=".Linked"):
+                ns = gi.case_api("lists", version, "linux", "OpenContracts")[1] + suffix
                 gen = gi.case_api("lists", version, "linux", "Open")[1]
                 return (f"namespace {ns}\nopen {gen}\n-- BEGIN case instances\n{body}"
                         f"-- END case instances\nend {ns}\n")
 
+            # A module without the API on 0.14.1 has no case there, and one there is refused.
+            (root / "Append.lean").write_text(f"namespace Lists.Append\n{block}end Lists.Append\n")
+            appended = root / "AppendCases.lean"
+            body = block.split("\n", 1)[1].removesuffix("-- END case instances\n")
+            appended.write_text(case("0.15.2", body, ".Append"))
             first, second = case("0.14.1"), case("0.15.2")
             dst.write_text(first + second)
             self.assertTrue(gi.case_instances())
@@ -796,6 +802,15 @@ class CaseInstanceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, reason):
                     gi.case_instances(write=True)
                 self.assertEqual(dst.read_text(), bad)
+            dst.write_text(good)
+            appended.write_text(case("0.14.1", body, ".Append") + case("0.15.2", body, ".Append"))
+            with self.assertRaisesRegex(ValueError, "unsupported case Lists.OpenContracts.V0_14_1"):
+                gi.case_instances(write=True)
+            # A version named without an Open case fails closed.
+            appended.write_text(case("0.15.2", body, ".Append"))
+            with mock.patch.dict(gi.OPEN_INSTANCES["lists"][1], {"Append": (".Append", ("0.13.0",))}), \
+                    self.assertRaisesRegex(ValueError, "no Lists Open case for Zig 0.13.0"):
+                gi.case_instances()
 
     def test_mutex_clients_require_every_namespace(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \

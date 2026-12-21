@@ -66,6 +66,18 @@ class Scan(unittest.TestCase):
             "structure NoProgram where\n  ok : FTriple emp c tailPost\n"))
         self.assertEqual(js, {"StackCode", "Wrapped", "Total", "Conc", "Listed"})
 
+    def test_contract_through_a_judgment_alias(self):
+        # PR #1259 (Proofs/Lists/AppendCode.lean): a field whose type is a Prop-valued alias of the
+        # same file that states a judgment (`ArrayListCode.pos : AppendPos …`) states that judgment.
+        js, _, _ = pf.scan_file("A.lean", (
+            "abbrev AppendPos (f : Nat → ConcM Tgt Unit) : Prop :=\n  ∀ n, CTriple emp (f n) tailPost\n"
+            "abbrev Small (n : Nat) : Prop :=\n  n < 3\n"
+            "structure Code (Tgt : Type) where\n  run : Nat → ConcM Tgt Unit\n  pos : AppendPos run\n"
+            # an alias that states no judgment, or a structure without a program field, is not one
+            "structure Bounded (Tgt : Type) where\n  run : Nat → ConcM Tgt Unit\n  ok : Small 2\n"
+            "structure NoProgram where\n  pos : AppendPos f\n"))
+        self.assertEqual(js, {"Code"})
+
     def test_tactics(self):
         _, ts, _ = pf.scan_file("A.lean", 'syntax (name := s) "my_step"\n  term : tactic\n'
                                           'macro "my_norm" : tactic => `(tactic| simp)\n'

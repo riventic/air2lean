@@ -8,6 +8,12 @@
       "approved": "coordinator 2026-10-13 (structural gate, csl)"
     },
     {
+      "name": "ArrayListCode",
+      "module": "Proofs.Lists.AppendCode",
+      "status": "target",
+      "approved": "coordinator 2026-12-20 (lists-open-cases option B, PR #1259)"
+    },
+    {
       "name": "CAllocSpec",
       "module": "ZigLean.Sep.Full.Dispatch",
       "status": "target",

@@ -163,8 +163,17 @@ the `case instances` markers of `Linked.lean` and `Bounded.lean` are copied into
 case (`Lists.OpenContracts.V…/H_6c696e7578.Linked`, in `Proofs/Lists/LinkedCases.lean` and
 `BoundedCases.lean`) by `scripts/gen-integrity.py write-instances` and required for every case by
 `scripts/gen-integrity.py instances`. There `fsym` walks the case's own code from the invariants
-generated from it (`Proofs/Lists/OpenInv/V…/H_6c696e7578.lean`). `tests/roadmap/interfaces/check.sh` builds them, and still
-builds the same text over the other versions' translations of `examples/lists` in check trees:
+generated from it (`Proofs/Lists/OpenInv/V…/H_6c696e7578.lean`). `AllocNode`, `Alloc` and
+`Client` have case theorems in the same way over the translations of the cases that claim the
+allocator proofs, 0.15.2 to 0.17.1 (`AllocNodeCases.lean`, `AllocCases.lean`, `ClientCases.lean`,
+namespaces `Lists.OpenContracts.V…/H_6c696e7578.Alloc` and `.Client`): their translation-free
+parts, with the lemmas that turn the walks of `destroy`, `push` and `freeAll` into their contracts,
+are stated once for every program (`Proofs/Lists/Grants.lean`), the client once over any `push`,
+`freeAll` and `reverse` (`Proofs/Lists/ClientGeneric.lean`), and each case's `freeAll` loop is
+walked from the invariant generated with that case's own `destroy_fields`
+(`Proofs/Lists/AllocInv/V…/H_6c696e7578.lean`, scripts/invgen.py `OPEN_CASES`).
+`tests/roadmap/interfaces/check.sh` builds them, and still builds the same text over the other
+versions' translations of `examples/lists` in check trees:
 
 | Zig | `Linked`, `Bounded` (no allocator) | `Alloc` (`push`, `freeAll`) | `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`) | `Container` and `container-contracts/Clients.lean` (P04's `SeqImpl`, its two instances and two clients) |
 |---|---|---|---|---|

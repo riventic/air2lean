@@ -1375,8 +1375,18 @@ class InstanceJob:
 
 # The Open interface families (`open_profiles`) whose case files derive their instances from the
 # public module unchanged: by family, the namespace word of its case theorems (`case_api`) and,
-# per module, the suffix of its namespace in each case. Every Open case is required.
-OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": ".Linked", "Bounded": ".Linked"})}
+# per module, the suffix of its namespace in each case and the Zig versions without that API.
+# Every other Open case is required, and each version named must have an Open case. Zig 0.14.1's
+# std names the list `ArrayListAlignedUnmanaged` (tests/roadmap/interfaces/check.sh pins it), so
+# it has no case of Append or Policy; nor of AllocNode, Alloc or Client: its translation does not
+# claim the allocator proofs (docs/interfaces.md; AllocInv's case invariants likewise,
+# scripts/invgen.py OPEN_CASES).
+OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": (".Linked", ()), "Bounded": (".Linked", ()),
+                                              "AllocNode": (".Alloc", ("0.14.1",)),
+                                              "Alloc": (".Alloc", ("0.14.1",)),
+                                              "Client": (".Client", ("0.14.1",)),
+                                              "Append": (".Append", ("0.14.1",)),
+                                              "Policy": (".Append", ("0.14.1",))})}
 
 
 def instance_jobs():
@@ -1415,16 +1425,19 @@ def instance_jobs():
         jobs += [InstanceJob(ROOT / "Proofs" / family, module, {}, True, family, missing=cases,
                              local_sources=set(sources)) for module, sources in modules.items()]
     for family, (contracts, modules) in OPEN_INSTANCES.items():
-        cases = {case_api(family, version, host, contracts)[1]: case_api(family, version, host, "Open")[1]
+        cases = {case_api(family, version, host, contracts)[1]: (version, case_api(family, version, host, "Open")[1])
                  for _, version, host, _ in open_profiles(enrolled & {family})}
         name = family[0].upper() + family[1:]
         if not cases:
             if any((ROOT / "Proofs" / name / f"{module}Cases.lean").exists() for module in modules):
                 raise ValueError(f"no enrolled {name} Open cases for its case instance modules")
             continue
-        for module, suffix in modules.items():
+        for module, (suffix, without) in modules.items():
+            if unknown := sorted(set(without) - {version for version, _ in cases.values()}):
+                raise ValueError(f"Proofs/{name}/{module}Cases.lean: no {name} Open case for Zig {', '.join(unknown)}")
             jobs.append(InstanceJob(ROOT / "Proofs" / name, module, {}, True, name, contracts, "Open",
-                                    {ns + suffix: gen for ns, gen in cases.items()}))
+                                    {ns + suffix: gen for ns, (version, gen) in cases.items()
+                                     if version not in without}))
     return jobs
 
 

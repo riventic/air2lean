@@ -121,8 +121,11 @@ Lists is enrolled with its three Linux cases (0.17.1, 0.16.0 and 0.15.2; complet
 exports in `tests/golden/<version>/lists/air`). The 0.15.2 and 0.17.1 case modules differ from
 the public module `Proofs/Lists/Gen.lean` (the 0.16.0 translation over the `std` heap model),
 and no proof is stated over it: the Lists proofs are over the open-allocator translation
-`Proofs/Lists/Open.lean`, which is not a golden case, so `Proofs/Lists/Append.lean` keeps its
-`when_defined` blocks (engine-ledger row `lists-open-cases`). Layout is not enrolled
+`Proofs/Lists/Open.lean`, which is not a golden case. `append` and the `append` loop are stated
+once over the code structure `ArrayListCode` (`Proofs/Lists/AppendCode.lean`) with instances for
+the public translation and the 0.15.2, 0.16.0 and 0.17.1 Linux Open cases
+(`Proofs/Lists/{Append,Policy}Cases.lean`); the other Lists proofs are still checked over the
+other translations by replacing `Open.lean` (engine-ledger row `lists-open-cases`). Layout is not enrolled
 (row `layout-types-case`), and Threadsync, though enrolled, has no per-case proofs yet
 (row `threadsync-code-cases`).
 
@@ -598,9 +601,9 @@ The table above was first written against 0.17.0's std. The 0.17.1 hashes were r
 
 `mem.Allocator.dupeZ` (translated from its AIR for `lists`) is gone in 0.17.0; `examples/lists` calls `dupeSentinel(u8, xs, 0)` there. 0.17.1's `ArrayListUnmanaged` has a new `pointer_stability: debug.SafetyLock` field (8 more bytes in ReleaseSafe) whose methods `examples/lists/filter-0.17.1` translates; the AIR goldens are per version (`tests/golden/{0.15.2,0.16.0,0.17.1}/lists`, since 0.17.0 has no `dupeZ` instance to inherit).
 
-`Proofs/Lists/Append.lean` (`append` for every allocator, over the open-allocator translation `Proofs/Lists/Open.lean`, which is 0.17.1's; `tests/roadmap/interfaces/check.sh` translates the other versions) uses one header constructor `hdrVal`. `tests/roadmap/interfaces/ListHeader.lean` checks its fields against each translation, including the unlocked `pointer_stability` in 0.17.1.
+`append` for every allocator is stated once over `ArrayListCode` (`Proofs/Lists/AppendCode.lean`): the header as a function `hdr ptr len cap` of its ownership fields, the growth request and per-function contracts, which each instance proves by `fsym` on its own code (`Proofs/Lists/Append.lean` for the open-allocator translation `Proofs/Lists/Open.lean`, which is 0.17.1's; `Proofs/Lists/AppendCases.lean` for the 0.15.2, 0.16.0 and 0.17.1 Linux Open cases, generated from the public instance by `scripts/gen-integrity.py write-instances`). `tests/roadmap/interfaces/ListHeader.lean` checks each instance's complete header constructor, including the unlocked `pointer_stability` in 0.17.1.
 
-The type of `growCapacity` selects the proposed capacity formula. Zig 0.15.2 takes the current capacity and a minimum. Its loop reaches the minimum for a full list in one round (`growCapacity_step`). Zig 0.16.0 and later take the requested length alone. `Proofs/Lists/GrowthCases.lean` proves the formula against all three translated functions. Only the 0.15.2 loop lemmas still need `when_defined` in `Append.lean`.
+The type of `growCapacity` selects the proposed capacity formula. Zig 0.15.2 takes the current capacity and a minimum, Zig 0.16.0 and later the requested length alone. `Proofs/Lists/GrowthCases.lean` proves the exact value of each translated function on a full list (`Growth.Code.run`: the 0.15.2 loop returns after one round), and `Growth.Code.step` is the rule `fsym` applies at each case's call, where the walk derives `n = c + 1` from the full list.
 
 `append_spec` has one statement for every version and builds, with `Proofs.Lists.{Linked,Alloc,Bounded,Policy}`, against the 0.15.2, 0.16.0 and 0.17.1 translations (`tests/roadmap/interfaces/check.sh`, in check trees; 0.14.1: `Linked` and `Bounded` only, [interfaces.md](interfaces.md#the-list-proofs-over-older-zig-versions)).
 
