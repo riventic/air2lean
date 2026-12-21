@@ -64,17 +64,17 @@ section Retain
 variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
   (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind)
 
-/-- `loop78`'s invariant: the head word `p`, and the list from `it`; `it` is empty only if the
-list was. -/
-def Inv78 (p : Ptr) (x0 : Option Ptr) (s : heap_ArenaAllocator_resetLocals) : FAssn :=
-  FAssn.ex fun ns : List NodeV => ⟪s.it = none → x0 = none⟫ ⋆
+/-- `loop78`'s invariant for a list of capacity `c`: the head word `p`, and the list from `it`, of
+capacity at most `c`; `it` is empty only if the list was (of capacity `c`). -/
+def Inv78 (c : Nat) (p : Ptr) (x0 : Option Ptr) (s : heap_ArenaAllocator_resetLocals) : FAssn :=
+  FAssn.ex fun ns : List NodeV => ⟪(s.it = none → x0 = none ∧ capOf ns = c) ∧ capOf ns ≤ c⟫ ⋆
     (aptsE p x0 ⋆ Chain CI true (ns.map NodeV.full) s.it ⋆ FreeCl CI ns ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
 
-/-- `loop78`'s exits: the list's last node, or an empty list. -/
-def Exit78 (p : Ptr) (x0 : Option Ptr) :
+/-- `loop78`'s exits: the list's last node, or an empty list (of capacity `0`). -/
+def Exit78 (c : Nat) (p : Ptr) (x0 : Option Ptr) :
     heap_ArenaAllocator_resetExit × heap_ArenaAllocator_resetLocals → FAssn
-  | (.br77 N, _) => aptsE p x0 ⋆ Last CI N ⋆ Cm CI ctx Ac Sc Kc ⋆ plain
-  | (.br68, _) => ⟪x0 = none⟫ ⋆ (aptsE p x0 ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
+  | (.br77 N, _) => aptsE p x0 ⋆ Last CI N c ⋆ Cm CI ctx Ac Sc Kc ⋆ plain
+  | (.br68, _) => ⟪x0 = none ∧ c = 0⟫ ⋆ (aptsE p x0 ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
   | _ => ⟪False⟫
 
 attribute [local fsym_atom] Chain FreeCl in
@@ -83,10 +83,10 @@ include h in
 the child (`free` through the vtable; the refund joins the reservoir). The list's cases are split
 before `fsym`: its first node, and the rest as a chain (`fsym_atom`), which the invariant names
 again at the next node (ledger #chain-case-unfold). -/
-theorem loop78_step (p : Ptr) (x0 : Option Ptr) (s : heap_ArenaAllocator_resetLocals) :
-    CTriple (Tgt := Tgt) (Inv78 CI ctx Ac Sc Kc p x0 s) ((heap_ArenaAllocator_reset.loop78 ctx).run s)
-      (fun r => if heap_ArenaAllocator_reset.again78 r.1 then Inv78 CI ctx Ac Sc Kc p x0 r.2
-        else Exit78 CI ctx Ac Sc Kc p x0 r) := by
+theorem loop78_step (c : Nat) (p : Ptr) (x0 : Option Ptr) (s : heap_ArenaAllocator_resetLocals) :
+    CTriple (Tgt := Tgt) (Inv78 CI ctx Ac Sc Kc c p x0 s) ((heap_ArenaAllocator_reset.loop78 ctx).run s)
+      (fun r => if heap_ArenaAllocator_reset.again78 r.1 then Inv78 CI ctx Ac Sc Kc c p x0 r.2
+        else Exit78 CI ctx Ac Sc Kc c p x0 r) := by
   have hd := child_decode CI
   refine CTriple.ex fun ns => ?_
   rcases s with ⟨ok, l, it⟩
@@ -108,22 +108,26 @@ theorem loop78_step (p : Ptr) (x0 : Option Ptr) (s : heap_ArenaAllocator_resetLo
 include h in
 /-- From any state satisfying the invariant, `loop78` returns every remaining node
 except the last to the child. At entry, `fsym` establishes the implication in `Inv78`. -/
-theorem loop78_ct (p : Ptr) (x : Option Ptr) (s : heap_ArenaAllocator_resetLocals) :
-    CTriple (Tgt := Tgt) (Inv78 CI ctx Ac Sc Kc p x s)
+theorem loop78_ct (c : Nat) (p : Ptr) (x : Option Ptr) (s : heap_ArenaAllocator_resetLocals) :
+    CTriple (Tgt := Tgt) (Inv78 CI ctx Ac Sc Kc c p x s)
       ((Zig.loop (heap_ArenaAllocator_reset.loop78 ctx) heap_ArenaAllocator_reset.again78).run s)
-      (fun r => FAssn.ex fun e => FAssn.ex fun s' => ⟪r = (e, s')⟫ ⋆ Exit78 CI ctx Ac Sc Kc p x (e, s')) := by
-  exact (CTriple.loop (Inv78 CI ctx Ac Sc Kc p x) (Exit78 CI ctx Ac Sc Kc p x)
-    (loop78_step CI h ctx Ac Sc Kc p x) s).post fun r _ h =>
+      (fun r => FAssn.ex fun e => FAssn.ex fun s' => ⟪r = (e, s')⟫ ⋆ Exit78 CI ctx Ac Sc Kc c p x (e, s')) := by
+  exact (CTriple.loop (Inv78 CI ctx Ac Sc Kc c p x) (Exit78 CI ctx Ac Sc Kc c p x)
+    (loop78_step CI h ctx Ac Sc Kc c p x) s).post fun r _ h =>
       ⟨r.1, r.2, sep_lift.mpr ⟨rfl, h⟩⟩
 
-/-- `loop66`'s invariant: the lists before index `local55` are handled (`Lst`). -/
-def Inv66 (pu pf : Ptr) (xu xf : Option Ptr) (s : heap_ArenaAllocator_resetLocals) : FAssn :=
-  ⟪s.local55.toNat ≤ 2⟫ ⋆ (Lst CI (decide (0 < s.local55.toNat)) pu xu ⋆
-    Lst CI (decide (1 < s.local55.toNat)) pf xf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
+/-- `loop66`'s invariant: the lists before index `local55` are handled (`Lst`: the list of nodes
+`nsu` or `nsf`, asked to keep `v0` or `v1`, the kept node's capacity tied to the result `ok`). -/
+def Inv66 (pu pf : Ptr) (xu xf : Option Ptr) (nsu nsf : List NodeV) (v0 v1 : Nat)
+    (s : heap_ArenaAllocator_resetLocals) : FAssn :=
+  ⟪s.local55.toNat ≤ 2⟫ ⋆ (Lst CI (decide (0 < s.local55.toNat)) s.ok v0 nsu pu xu ⋆
+    Lst CI (decide (1 < s.local55.toNat)) s.ok v1 nsf pf xf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
 
 /-- `loop66`'s exit: both lists handled. -/
-def Exit66 (pu pf : Ptr) (r : heap_ArenaAllocator_resetExit × heap_ArenaAllocator_resetLocals) : FAssn :=
-  FAssn.ex fun s' => ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI pu ⋆ KeptAt CI pf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
+def Exit66 (pu pf : Ptr) (nsu nsf : List NodeV) (v0 v1 : Nat)
+    (r : heap_ArenaAllocator_resetExit × heap_ArenaAllocator_resetLocals) : FAssn :=
+  FAssn.ex fun s' => ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI s'.ok v0 (capOf nsu) pu ⋆
+    KeptAt CI s'.ok v1 (capOf nsf) pf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
 
 end Retain
 -- END case instances

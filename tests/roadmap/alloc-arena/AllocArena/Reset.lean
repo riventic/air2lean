@@ -327,12 +327,14 @@ theorem chainH_junk {CI : Child} :
 whole claim): the nodes' kept shares, the pool and the receipts regroup into each node's whole
 share (`reset_shares`), the junk's bytes of each buffer and the first node's tail become the
 node's whole buffer (`EUpd.junkRegion`, `chainH_junk`), and the used list is a list of whole
-nodes, as the free list holds them (`FreeList`). The junk that is left stays. -/
+nodes, as the free list holds them, with the used nodes' capacity (`FreeListC`). The junk that is
+left stays. -/
 theorem release_used {CI : Child} {γ e : Nat} {w : OV} (hw : w.Facts) (hM : w.M = GMap.empty)
     (hpw : w.nodes.Pairwise NodeDisj) :
     EUpd (gauthP γ (e + 1) GMap.empty CI.tag ⋆ (JunkAt w.jh ⋆ Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆
         UsedRest CI w.rest w.nxt ⋆ FreeCl CI w.nodes))
-      (gauthP γ (e + 1) GMap.empty CI.tag ⋆ FAssn.ex fun jh => JunkAt jh ⋆ FreeList CI w.first) := by
+      (gauthP γ (e + 1) GMap.empty CI.tag ⋆
+        FAssn.ex fun jh => JunkAt jh ⋆ FreeListC CI w.first (capOf w.nodes)) := by
   have hfin : ∀ i, w.mN ≤ i → GMap.empty i = none := fun _ _ => rfl
   have hacct : ∀ b, ndLent b w.nodes = poolOn b w.pn w.pf + grantsOn b GMap.empty w.mN := fun b => by
     rw [← hM]; exact hw.2.2.2.1 b
@@ -354,9 +356,9 @@ theorem release_used {CI : Child} {γ e : Nat} {w : OV} (hw : w.Facts) (hM : w.M
     refine EUpd.trans (EUpd.frame (reset_shares (Nat.lt_succ_self e) (by simp) (by simp) hfin hacct)) ?_
     refine EUpd.of_imp fun _ h => ?_
     simp only [NodeShares, Full.sep_emp_eq] at h
-    refine sep_mono_right (R := FAssn.ex fun jh => JunkAt jh ⋆ FreeList CI none)
-      (fun _ x => ⟨w.jh, sep_mono_right (R := FreeList CI none)
-        (fun _ y => ⟨[], sep_emp.mpr y⟩) (sep_emp.mpr x)⟩) h
+    refine sep_mono_right (R := FAssn.ex fun jh => JunkAt jh ⋆ FreeListC CI none 0)
+      (fun _ x => ⟨w.jh, sep_mono_right (R := FreeListC CI none 0)
+        (fun _ y => ⟨[], sep_lift.mpr ⟨rfl, sep_emp.mpr y⟩⟩) (sep_emp.mpr x)⟩) h
   | some N =>
     simp only [OV.FirstFacts, hf] at hff
     obtain ⟨hnf, hei, htail⟩ := hff
@@ -455,7 +457,7 @@ theorem release_used {CI : Child} {γ e : Nat} {w : OV} (hw : w.Facts) (hM : w.M
         (HeadH CI nd (BitVec.ofNat 64 w.ei) w.nxt ⋆ ChainH CI true w.rest w.nxt)) ⋆
           NodeShares CI.tag NodeV.qn (nd :: w.rest))) ⋆ FreeCl CI (nd :: w.rest)))) (by ac_rfl) h
     refine sep_mono_right (fun _ x => ⟨hj', sep_mono_right (fun _ y => ?_) x⟩) h
-    exact ⟨nd :: w.rest, sep_mono_left (fun _ z => hch _ z) y⟩
+    exact ⟨nd :: w.rest, sep_lift.mpr ⟨rfl, sep_mono_left (fun _ z => hch _ z) y⟩⟩
 
 /-- **The arena released at a reset**: its struct, the ledger at the next epoch with no grant and
 that epoch's whole token, the child (with the arena's reservoir of its fee) and its vtable, junk,
@@ -470,17 +472,64 @@ def Released (CI : Child) (γ e : Nat) (ctx : Ptr) : FAssn :=
           epTok γ (e + 1) Frac.one) ⋆
         CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeList CI first ⋆ FreeList CI fl
 
-/-- **`reset`'s ghost part**: from the arena's state at epoch `e` and the whole epoch token (no
-grant is outstanding, `own_epTok_empty`), the ledger moves to epoch `e + 1` with that epoch's whole
-token (`ledger_bump`), the claims the used nodes lent revert to them (`cls_revoke`), the pool and
-the nodes' kept shares regroup into each node's whole share (`reset_shares`), and the junk and
-the first node's tail become each node's whole buffer (`release_used`): `Released`. -/
-theorem reset_release (CI : Child) (γ e : Nat) (ctx : Ptr) :
-    EUpd ((inv CI γ e ctx).own ⋆ epTok γ e Frac.one) (Released CI γ e ctx) := by
-  refine EUpd.trans (ResetLedger.own_bump (ledger CI γ e ctx)) (EUpd.exAll fun w => ?_)
-  refine EUpd.lift fun ⟨hw, hM⟩ => ?_
-  have hw : w.Facts := hw
-  have hM : w.M = GMap.empty := hM
+/-- `Released` with the lists' capacities: `cu` for the used list, `cf` for the free list
+(`FreeListC`). -/
+def ReleasedC (CI : Child) (γ e : Nat) (ctx : Ptr) (cu cf : Nat) : FAssn :=
+  FAssn.ex fun Ac : Nat => FAssn.ex fun Sc : Nat => FAssn.ex fun Kc : BlockKind =>
+    FAssn.ex fun first : Option Ptr => FAssn.ex fun fl : Option Ptr => FAssn.ex fun jh : Heap =>
+      up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) first ⋆ aptsE (ctx.add 24) fl ⋆
+        ((gauthP γ (e + 1) GMap.empty CI.tag ⋆ LedgerRcpts γ (e + 1) GMap.empty) ⋆
+          epTok γ (e + 1) Frac.one) ⋆
+        CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeListC CI first cu ⋆ FreeListC CI fl cf
+
+theorem ReleasedC.released {CI : Child} {γ e : Nat} {ctx : Ptr} {cu cf : Nat} {r : Res}
+    (h : ReleasedC CI γ e ctx cu cf r) : Released CI γ e ctx r := by
+  obtain ⟨Ac, Sc, Kc, first, fl, jh, h⟩ := h
+  refine ⟨Ac, Sc, Kc, first, fl, jh, ?_⟩
+  have h := of_eq (Q := (FreeListC CI first cu ⋆ FreeListC CI fl cf) ⋆
+    (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) first ⋆ aptsE (ctx.add 24) fl ⋆
+      ((gauthP γ (e + 1) GMap.empty CI.tag ⋆ LedgerRcpts γ (e + 1) GMap.empty) ⋆
+        epTok γ (e + 1) Frac.one) ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh)) (by ac_rfl) h
+  have h := sep_mono_left (Q := FreeList CI first ⋆ FreeList CI fl)
+    (fun _ x => sep_mono_right (fun _ y => FreeListC.freeList y) (sep_mono_left (fun _ y => FreeListC.freeList y) x)) h
+  exact of_eq (by ac_rfl) h
+
+/-- **The arena's state with its capacity**: `own` whose used nodes' buffers sum to `cu` and whose
+free list's to `cf` (`capOf`; what `countListCapacity` returns for each list, `CountCt`). -/
+def ownC (CI : Child) (γ e : Nat) (ctx : Ptr) (cu cf : Nat) : FAssn :=
+  FAssn.ex fun w : OV => ⟪w.Facts ∧ capOf w.nodes = cu ∧ w.fc = cf⟫ ⋆ w.body CI γ e ctx
+
+/-- The arena's state has some capacity: `own` is `ownC` for some `cu`, `cf`. -/
+theorem own_eq_ownC (CI : Child) (γ e : Nat) (ctx : Ptr) :
+    own CI γ e ctx = FAssn.ex fun cu => FAssn.ex fun cf => ownC CI γ e ctx cu cf := by
+  funext r; apply propext; constructor
+  · rintro ⟨w, h⟩
+    obtain ⟨hw, h⟩ := sep_lift.mp h
+    exact ⟨capOf w.nodes, w.fc, w, sep_lift.mpr ⟨⟨hw, rfl, rfl⟩, h⟩⟩
+  · rintro ⟨cu, cf, w, h⟩
+    obtain ⟨⟨hw, -, -⟩, h⟩ := sep_lift.mp h
+    exact ⟨w, sep_lift.mpr ⟨hw, h⟩⟩
+
+theorem ownC.own {CI : Child} {γ e : Nat} {ctx : Ptr} {cu cf : Nat} {r : Res}
+    (h : ownC CI γ e ctx cu cf r) : own CI γ e ctx r := by
+  rw [own_eq_ownC]; exact ⟨cu, cf, h⟩
+
+/-- **`reset`'s ghost part**: from the arena's state at epoch `e` with its capacity and the whole
+epoch token (no grant is outstanding, `own_epTok_empty`), the ledger moves to epoch `e + 1` with
+that epoch's whole token (`ledgerOwn_bump`), the claims the used nodes lent revert to them
+(`cls_revoke`), the pool and the nodes' kept shares regroup into each node's whole share
+(`reset_shares`), and the junk and the first node's tail become each node's whole buffer
+(`release_used`): `ReleasedC`, both lists with their capacities. -/
+theorem reset_releaseC (CI : Child) (γ e : Nat) (ctx : Ptr) (cu cf : Nat) :
+    EUpd (ownC CI γ e ctx cu cf ⋆ epTok γ e Frac.one) (ReleasedC CI γ e ctx cu cf) := by
+  have hown : ownC CI γ e ctx cu cf = LedgerOwn γ e CI.tag OV.M
+      (fun w => w.Facts ∧ capOf w.nodes = cu ∧ w.fc = cf) (fun w => w.bodyG CI γ e ctx) := by
+    unfold ownC LedgerOwn
+    simp only [OV.body_gauth]
+  rw [hown]
+  refine EUpd.trans ledgerOwn_bump (EUpd.exAll fun w => ?_)
+  refine EUpd.lift fun ⟨⟨hw, hcu, hfc⟩, hM⟩ => ?_
+  subst hcu hfc
   show EUpd (((gauthP γ (e + 1) GMap.empty CI.tag ⋆ LedgerRcpts γ (e + 1) GMap.empty) ⋆
     epTok γ (e + 1) Frac.one) ⋆ w.bodyG CI γ e ctx) _
   have hff := hw.2.1
@@ -490,7 +539,7 @@ theorem reset_release (CI : Child) (γ e : Nat) (ctx : Ptr) :
   · obtain ⟨_, _, -, -, -, h⟩ := h
     have h := of_eq (Q := UsedRest CI w.rest w.nxt ⋆ (up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆
       aptsE (ctx.add 16) w.first ⋆ aptsE (ctx.add 24) w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆
-      JunkAt w.jh ⋆ Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆ FreeList CI w.fl ⋆ w.cls CI γ e))
+      JunkAt w.jh ⋆ Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆ FreeListC CI w.fl w.fc ⋆ w.cls CI γ e))
       (by simp only [OV.bodyG]; ac_rfl) h
     obtain ⟨_, _, -, -, h, -⟩ := h
     obtain ⟨_, _, -, -, h, -⟩ := chain_split h
@@ -500,7 +549,7 @@ theorem reset_release (CI : Child) (γ e : Nat) (ctx : Ptr) :
       ((LedgerRcpts γ (e + 1) GMap.empty ⋆ epTok γ (e + 1) Frac.one) ⋆
         (up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) w.first ⋆
           aptsE (ctx.add 24) w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆
-          Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆ UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl)))
+          Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆ UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc)))
     fun _ h => of_eq (by simp only [OV.bodyG]; ac_rfl) h) ?_
   refine EUpd.trans (EUpd.frame (cls_revoke (Nat.lt_succ_self e) hw
     fun nd h => (hrest nd h).1.hdr)) ?_
@@ -520,29 +569,38 @@ theorem reset_release (CI : Child) (γ e : Nat) (ctx : Ptr) :
       ((LedgerRcpts γ (e + 1) GMap.empty ⋆ epTok γ (e + 1) Frac.one) ⋆
         (up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) w.first ⋆
           aptsE (ctx.add 24) w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆
-          Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆ UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl)))
+          Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆ UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc)))
       (by unfold Child.cown; fsym_entail) h
     exact freeCl_pairwise (R := gauthP γ (e + 1) GMap.empty CI.tag ⋆
       ((LedgerRcpts γ (e + 1) GMap.empty ⋆ epTok γ (e + 1) Frac.one) ⋆
         (up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) w.first ⋆
           aptsE (ctx.add 24) w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆
-          Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆ UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl)))
+          Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆ UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc)))
       hh (of_eq (by ac_rfl) h) ha hsz
   -- the used list released (`release_used`)
   refine EUpd.trans (EUpd.of_imp (P' := (gauthP γ (e + 1) GMap.empty CI.tag ⋆ (JunkAt w.jh ⋆
       Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆ UsedRest CI w.rest w.nxt ⋆ FreeCl CI w.nodes)) ⋆
       ((LedgerRcpts γ (e + 1) GMap.empty ⋆ epTok γ (e + 1) Frac.one) ⋆
         (up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) w.first ⋆
-          aptsE (ctx.add 24) w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ FreeList CI w.fl)))
+          aptsE (ctx.add 24) w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ FreeListC CI w.fl w.fc)))
     fun _ h => of_eq (by ac_rfl) h) ?_
   refine EUpd.trans (EUpd.frame (release_used hw hM hpw)) (EUpd.of_imp fun _ h => ?_)
-  have h := of_eq (Q := (FAssn.ex fun jh => JunkAt jh ⋆ FreeList CI w.first) ⋆
+  have h := of_eq (Q := (FAssn.ex fun jh => JunkAt jh ⋆ FreeListC CI w.first (capOf w.nodes)) ⋆
     (gauthP γ (e + 1) GMap.empty CI.tag ⋆ ((LedgerRcpts γ (e + 1) GMap.empty ⋆ epTok γ (e + 1) Frac.one) ⋆
         (up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) w.first ⋆
-          aptsE (ctx.add 24) w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ FreeList CI w.fl))))
+          aptsE (ctx.add 24) w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ FreeListC CI w.fl w.fc))))
     (by ac_rfl) h
   obtain ⟨jh, h⟩ := sep_ex.mp h
   exact ⟨w.Ac, w.Sc, w.Kc, w.first, w.fl, jh, of_eq (by ac_rfl) h⟩
+
+/-- **`reset`'s ghost part** without the capacities (`reset_releaseC`): `Released`. -/
+theorem reset_release (CI : Child) (γ e : Nat) (ctx : Ptr) :
+    EUpd ((inv CI γ e ctx).own ⋆ epTok γ e Frac.one) (Released CI γ e ctx) := by
+  show EUpd (own CI γ e ctx ⋆ epTok γ e Frac.one) _
+  rw [own_eq_ownC]
+  refine EUpd.trans (EUpd.of_imp fun _ h => sep_ex.mp h) (EUpd.exAll fun cu => ?_)
+  refine EUpd.trans (EUpd.of_imp fun _ h => sep_ex.mp h) (EUpd.exAll fun cf => ?_)
+  exact EUpd.trans (reset_releaseC CI γ e ctx cu cf) (EUpd.of_imp fun _ h => h.released)
 
 /-! ## The sizes of a list's nodes fit in the address space
 
@@ -600,19 +658,6 @@ theorem chain_sizes_le {CI : Child} {ns : List NodeV} {x : Option Ptr} {m : Mem}
   have := (chain_ownsList CI ns x).length_le hh hp hs
   simpa [NodeV.locs, locRange, List.length_flatMap] using this
 
-/-- The buffer sizes of a list's nodes (what `countListCapacity` sums). -/
-def capOf (ns : List NodeV) : Nat := (ns.map fun nd => nd.sz - 24).sum
-
-@[simp, fsym_arith] theorem capOf_nil : capOf [] = 0 := rfl
-
-@[simp, fsym_arith] theorem capOf_cons (nd : NodeV) (ns : List NodeV) :
-    capOf (nd :: ns) = (nd.sz - 24) + capOf ns := by
-  simp [capOf]
-
-theorem capOf_le : ∀ ns : List NodeV, capOf ns ≤ (ns.map NodeV.sz).sum
-  | [] => Nat.le_refl _
-  | nd :: ns => by simp only [capOf_cons, List.map_cons, List.sum_cons]; have := capOf_le ns; omega
-
 /-- **The buffer sizes of a list of whole nodes and a header fit in `2 ^ 63`** (`chain_sizes_le`):
 what `countListCapacity`'s checked `+` needs (`count_spec`). -/
 theorem chain_capOf_le (CI : Child) (ns : List NodeV) (x : Option Ptr) :
@@ -628,14 +673,67 @@ theorem chain_capOf_le (CI : Child) (ns : List NodeV) (x : Option Ptr) :
     simp only [capOf_cons, List.map_cons, List.sum_cons] at hsum ⊢
     omega
 
-/-- The arena's variables with no used node: the free list from `fl`, no grant, no pool, junk
-`jh`. -/
-def OV.noFirst (Ac Sc : Nat) (Kc : BlockKind) (fl : Option Ptr) (jh : Heap) : OV :=
-  ⟨Ac, Sc, Kc, none, fl, GMap.empty, none, 0, 0, .heap, 0, 0, #[], Frac.one, Frac.one, [], 0, 0,
-    fun _ => (0, Frac.one, 0), jh⟩
+/-- **A list's capacity is even**: every node's size is (its `size` word's `resizing` bit is
+clear, `NodeFacts.even`), and so is the header's. -/
+theorem chain_capOf_even {CI : Child} {free : Bool} :
+    ∀ {ns : List NodeV} {x : Option Ptr} {r : Res}, Chain CI free ns x r → capOf ns % 2 = 0
+  | [], _, _, _ => rfl
+  | _ :: _, none, _, h => h.1.elim
+  | nd :: ns, some N, r, h => by
+    obtain ⟨ei, nx, buf, h⟩ := h
+    obtain ⟨⟨-, hnf, -⟩, h⟩ := sep_lift.mp h
+    obtain ⟨_, _, -, -, -, h⟩ := h
+    obtain ⟨_, _, -, -, -, h⟩ := h
+    have := chain_capOf_even h
+    have := hnf.even
+    have := hnf.hdr
+    simp only [capOf_cons]
+    omega
 
-theorem facts_noFirst (Ac Sc : Nat) (Kc : BlockKind) (fl : Option Ptr) (jh : Heap) :
-    (OV.noFirst Ac Sc Kc fl jh).Facts := by
+/-- **The arena's capacities are even** (`chain_capOf_even`). -/
+theorem ownC_even {CI : Child} {γ e : Nat} {ctx : Ptr} {cu cf : Nat} {r : Res}
+    (h : ownC CI γ e ctx cu cf r) : cu % 2 = 0 ∧ cf % 2 = 0 := by
+  obtain ⟨w, h⟩ := h
+  obtain ⟨⟨hw, rfl, rfl⟩, hb⟩ := sep_lift.mp h
+  -- the used nodes after the first and the free list, the last two parts of the body
+  have hwu : Within (UsedRest CI w.rest w.nxt) (w.body CI γ e ctx) := by
+    unfold OV.body
+    refine Within.sepL ?_
+    iterate 10 refine Within.sepR ?_
+    exact Within.sepL (Within.refl _)
+  have hwf : Within (FreeListC CI w.fl w.fc) (w.body CI γ e ctx) := by
+    unfold OV.body
+    refine Within.sepL ?_
+    iterate 10 refine Within.sepR ?_
+    exact Within.sepR (Within.refl _)
+  obtain ⟨_, _, _, -, -, hu, -⟩ := hwu _ hb
+  obtain ⟨_, _, _, -, -, ⟨ns, hf⟩, -⟩ := hwf _ hb
+  obtain ⟨hns, hf⟩ := sep_lift.mp hf
+  obtain ⟨_, _, -, -, hf, -⟩ := hf
+  have hfe := chain_capOf_even hf
+  rw [capOf_map_full] at hfe
+  refine ⟨?_, hns ▸ hfe⟩
+  have hre := chain_capOf_even (hu : Chain CI false w.rest w.nxt _)
+  have hff := hw.2.1
+  unfold OV.nodes
+  unfold OV.FirstFacts at hff
+  split
+  · rfl
+  · rename_i N hN
+    rw [hN] at hff
+    have := hff.1.even
+    have := hff.1.hdr
+    simp only [capOf_cons, OV.node]
+    omega
+
+/-- The arena's variables with no used node: the free list from `fl` with capacity `fc`, no
+grant, no pool, junk `jh`. -/
+def OV.noFirst (Ac Sc : Nat) (Kc : BlockKind) (fl : Option Ptr) (jh : Heap) (fc : Nat) : OV :=
+  ⟨Ac, Sc, Kc, none, fl, GMap.empty, none, 0, 0, .heap, 0, 0, #[], Frac.one, Frac.one, [], 0, 0,
+    fun _ => (0, Frac.one, 0), jh, fc⟩
+
+theorem facts_noFirst (Ac Sc : Nat) (Kc : BlockKind) (fl : Option Ptr) (jh : Heap) (fc : Nat) :
+    (OV.noFirst Ac Sc Kc fl jh fc).Facts := by
   refine ⟨fun _ _ => rfl, ⟨rfl, rfl, rfl⟩, fun _ _ h => ?_, fun _ => ?_, fun _ h => ?_, fun _ h => ?_⟩
   · cases h
   · simp only [ndLent, poolOn, grantsOn, esum, OV.nodes, OV.noFirst]; exact (Rat.add_zero 0).symm
@@ -643,26 +741,36 @@ theorem facts_noFirst (Ac Sc : Nat) (Kc : BlockKind) (fl : Option Ptr) (jh : Hea
   · cases h
 
 /-- **An arena with no used node** at epoch `e`: its struct with an empty used list and the free
-list from `fl`, the ledger with no grant, the child with the reservoir and its vtable, and junk. -/
+list from `fl` with capacity `cf`, the ledger with no grant, the child with the reservoir and its
+vtable, and junk. -/
 theorem own_noFirst (CI : Child) (γ e : Nat) (ctx : Ptr) {Ac Sc : Nat} {Kc : BlockKind}
-    {fl : Option Ptr} {jh : Heap} :
+    {fl : Option Ptr} {jh : Heap} {cf : Nat} :
     EUpd (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) (none : Option Ptr) ⋆
         aptsE (ctx.add 24) fl ⋆ gauthP γ e GMap.empty CI.tag ⋆
-        LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeList CI fl)
-      (own CI γ e ctx) := by
-  refine EUpd.of_imp fun r h => ⟨OV.noFirst Ac Sc Kc fl jh, sep_lift.mpr ⟨facts_noFirst .., ?_⟩⟩
+        LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeListC CI fl cf)
+      (ownC CI γ e ctx 0 cf) := by
+  refine EUpd.of_imp fun r h => ⟨OV.noFirst Ac Sc Kc fl jh cf, sep_lift.mpr ⟨⟨facts_noFirst .., rfl, rfl⟩, ?_⟩⟩
   simp only [OV.body, OV.cls, FirstCl, FirstPart, RestCl, UsedRest, Chain, Pool, Full.sepN,
     OV.noFirst, Full.sep_emp_eq, Full.emp_sep_eq]
   exact of_eq (by ac_rfl) h
 
-/-- **An arena with no node** at epoch `e`: its struct with empty lists, the ledger with no grant,
-the child with the reservoir and its vtable, and junk (what `reset`'s `free_all` leaves). -/
+/-- **An arena with no node** at epoch `e`, of capacity `0`: its struct with empty lists, the
+ledger with no grant, the child with the reservoir and its vtable, and junk (what `reset`'s
+`free_all` leaves). -/
+theorem own_emptyC (CI : Child) (γ e : Nat) (ctx : Ptr) {Ac Sc : Nat} {Kc : BlockKind} {jh : Heap} :
+    EUpd (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) (none : Option Ptr) ⋆
+        aptsE (ctx.add 24) (none : Option Ptr) ⋆ gauthP γ e GMap.empty CI.tag ⋆
+        LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh)
+      (ownC CI γ e ctx 0 0) :=
+  EUpd.trans (EUpd.of_imp fun _ h => by rw [freeListC_none, Full.sep_emp_eq]; exact h) (own_noFirst CI γ e ctx)
+
+/-- `own_emptyC` without the capacity. -/
 theorem own_empty (CI : Child) (γ e : Nat) (ctx : Ptr) {Ac Sc : Nat} {Kc : BlockKind} {jh : Heap} :
     EUpd (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) (none : Option Ptr) ⋆
         aptsE (ctx.add 24) (none : Option Ptr) ⋆ gauthP γ e GMap.empty CI.tag ⋆
         LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh)
       (own CI γ e ctx) :=
-  EUpd.trans (EUpd.of_imp fun _ h => by rw [freeList_none, Full.sep_emp_eq]; exact h) (own_noFirst CI γ e ctx)
+  EUpd.trans (own_emptyC CI γ e ctx) (EUpd.of_imp fun _ h => h.own)
 
 /-! ## `reset`'s retaining modes: the kept nodes
 
@@ -728,32 +836,51 @@ theorem chain_full_cons2 (CI : Child) (free : Bool) (nd nd2 : NodeV) (ns : List 
             Chain CI free ((nd2 :: ns).map NodeV.full) (some nd2.N)) :=
   chain_cons2 CI free nd.full nd2.full (ns.map NodeV.full) N
 
-/-- A whole node at `N` with no next node (`end_index` any): the last node of a list. -/
-def Last (CI : Child) (N : Ptr) : FAssn :=
+/-- A whole node at `N` with no next node (`end_index` any), of capacity at most `c`: the last
+node of a list of capacity `c`. -/
+def Last (CI : Child) (N : Ptr) (c : Nat) : FAssn :=
   FAssn.ex fun nd : NodeV => FAssn.ex fun ei : BitVec 64 => FAssn.ex fun buf : Array Byte =>
-    ⟪nd.N = N ∧ NodeFacts nd.N nd.A nd.sz ∧ buf.size = nd.sz - 24⟫ ⋆
+    ⟪nd.N = N ∧ NodeFacts nd.N nd.A nd.sz ∧ buf.size = nd.sz - 24 ∧ nd.sz ≤ 24 + c⟫ ⋆
       (Header CI nd.N nd.A nd.S nd.K nd.sz ei none nd.qn nd.qn ⋆
         up (regionIn (nd.N.add 24) nd.A nd.S nd.K 1 buf) ⋆
         pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + nd.sz) CI.tag)
 
-/-- The node that `reset` keeps of a list, if any: a whole node at `N` with `end_index` `0` and no
-next node (its header, whole buffer, the child's token, whole share and whole claim). -/
-def Kept (CI : Child) : Option Ptr → FAssn
-  | none => FAssn.emp
+/-- **The node that `reset` keeps of a list** of capacity `c` asked to keep `v` bytes, if any: a
+whole node at `N` with `end_index` `0` and no next node (its header, whole buffer, the child's
+token, whole share and whole claim), of capacity at most `c`; while `ok` (the child had room), of
+capacity `v` rounded down to an even number (`std.mem.alignBackward(24 + v, 2)` bytes with the
+header), and no node when that is `0`. -/
+def Kept (CI : Child) (ok : Bool) (v c : Nat) : Option Ptr → FAssn
+  | none => ⟪ok = true → v < 2⟫
   | some N => FAssn.ex fun A : Nat => FAssn.ex fun S : Nat => FAssn.ex fun K : BlockKind =>
       FAssn.ex fun sz : Nat => FAssn.ex fun q : Frac => FAssn.ex fun buf : Array Byte =>
       ⟪0 ≤ N.off ∧ (A + N.off.toNat) % 8 = 0 ∧ 24 ≤ sz ∧ sz % 2 = 0 ∧ N.off.toNat + sz ≤ 2 ^ 63 ∧
-        buf.size = sz - 24⟫ ⋆
+        buf.size = sz - 24 ∧ (ok = true → sz = 24 + v - v % 2) ∧ sz ≤ 24 + c⟫ ⋆
         (Header CI N A S K sz 0 none q q ⋆ up (regionIn (N.add 24) A S K 1 buf) ⋆
           pclaim N N.off.toNat (N.off.toNat + sz) CI.tag)
 
-/-- A list head word after `reset` handled its list: the node it kept, if any. -/
-def KeptAt (CI : Child) (p : Ptr) : FAssn := FAssn.ex fun x : Option Ptr => aptsE p x ⋆ Kept CI x
+/-- A list head word after `reset` handled its list: the node it kept, if any (`Kept`). -/
+def KeptAt (CI : Child) (ok : Bool) (v c : Nat) (p : Ptr) : FAssn :=
+  FAssn.ex fun x : Option Ptr => aptsE p x ⋆ Kept CI ok v c x
 
-/-- A list head word before (`done = false`: the list of whole nodes from `x`) or after `reset`
-handled its list. -/
-def Lst (CI : Child) (done : Bool) (p : Ptr) (x : Option Ptr) : FAssn :=
-  if done then KeptAt CI p else aptsE p x ⋆ FreeList CI x
+/-- A kept node says nothing more once the child had no room (`ok = false`): `reset`'s second list
+keeps the first list's node when the second one's request fails. -/
+theorem kept_not_ok (CI : Child) (ok : Bool) (v c : Nat) (x : Option Ptr) :
+    EUpd (Kept CI ok v c x) (Kept CI false v c x) := by
+  refine EUpd.of_imp fun r h => ?_
+  cases x with
+  | none => exact ⟨fun h => absurd h Bool.false_ne_true, h.2⟩
+  | some N =>
+    obtain ⟨A, S, K, sz, q, buf, h⟩ := h
+    obtain ⟨⟨h0, hal, h24, hev, hsm, hbuf, -, hc⟩, h⟩ := sep_lift.mp h
+    exact ⟨A, S, K, sz, q, buf,
+      sep_lift.mpr ⟨⟨h0, hal, h24, hev, hsm, hbuf, fun h => absurd h Bool.false_ne_true, hc⟩, h⟩⟩
+
+/-- A list head word before (`done = false`: the list of whole nodes `ns` from `x`) or after
+`reset` handled its list, asked to keep `v` bytes (`KeptAt`, of at most the list's capacity). -/
+def Lst (CI : Child) (done ok : Bool) (v : Nat) (ns : List NodeV) (p : Ptr) (x : Option Ptr) : FAssn :=
+  if done then KeptAt CI ok v (capOf ns) p
+  else aptsE p x ⋆ (Chain CI true (ns.map NodeV.full) x ⋆ FreeCl CI ns)
 
 /-- What `reset`'s loops read besides the lists: the arena struct's child allocator, the child's
 state with the reservoir, and its vtable. -/
@@ -761,15 +888,20 @@ def Cm (CI : Child) (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind) : FAssn :=
   up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)
 
 /-- **A kept node is a free list of one node.** -/
-theorem kept_freeList (CI : Child) (x : Option Ptr) {r : Res} (h : Kept CI x r) : FreeList CI x r := by
+theorem kept_freeList (CI : Child) {ok : Bool} {v c : Nat} (x : Option Ptr) {r : Res}
+    (h : Kept CI ok v c x r) :
+    (FAssn.ex fun c' => ⟪(ok = true → c' = v - v % 2) ∧ c' ≤ c⟫ ⋆ FreeListC CI x c') r := by
   cases x with
-  | none => rw [freeList_none]; exact h
+  | none =>
+    refine ⟨0, sep_lift.mpr ⟨⟨fun hok => by have := h.1 hok; omega, Nat.zero_le _⟩, ?_⟩⟩
+    rw [freeListC_none]; exact h.2
   | some N =>
     obtain ⟨A, S, K, sz, q, buf, h⟩ := h
-    obtain ⟨⟨h0, hal, h24, hev, hsm, hbuf⟩, h⟩ := sep_lift.mp h
+    obtain ⟨⟨h0, hal, h24, hev, hsm, hbuf, hok, hc⟩, h⟩ := sep_lift.mp h
     have hnf : NodeFacts N A sz := ⟨h0, hal, h24, hev, hsm⟩
     let nd : NodeV := ⟨N, A, S, K, sz, q, q⟩
-    refine ⟨[nd], ?_⟩
+    refine ⟨sz - 24, sep_lift.mpr ⟨⟨fun h => by have := hok h; omega, by omega⟩, [nd], ?_⟩⟩
+    refine sep_lift.mpr ⟨by simp [nd], ?_⟩
     have e1 : FreeCl CI [nd] = pclaim N N.off.toNat (N.off.toNat + sz) CI.tag := by
       simp only [FreeCl, Full.sep_emp_eq, nd]
     show (Chain CI true [nd.full] (some N) ⋆ FreeCl CI [nd]) r
@@ -783,67 +915,94 @@ theorem kept_freeList (CI : Child) (x : Option Ptr) {r : Res} (h : Kept CI x r) 
 /-- **The kept nodes as the arena at the next epoch** (`reset`'s retaining modes): the kept used
 node, if any, becomes the first used node, with `end_index` `0` and its whole buffer as the tail
 (`push_node_upd` from no used node: its claim splits at the header and the buffer's part is lent as
-the claim of epoch `e`); the kept free node is the free list. -/
-theorem own_kept (CI : Child) (γ e : Nat) (ctx : Ptr) {Ac Sc : Nat} {Kc : BlockKind} {jh : Heap} :
-    EUpd (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆ KeptAt CI (ctx.add 16) ⋆ KeptAt CI (ctx.add 24) ⋆
-        gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆
-        vtR CI.vtp CI.fns.toList ⋆ JunkAt jh)
-      (own CI γ e ctx) := by
+the claim of epoch `e`); the kept free node is the free list. The arena's capacity is the kept
+nodes': at most each list's, and while `ok`, what each list was asked to keep rounded down to an
+even number. -/
+theorem own_kept (CI : Child) (γ e : Nat) (ctx : Ptr) {Ac Sc : Nat} {Kc : BlockKind} {jh : Heap}
+    {ok : Bool} {v0 v1 c0 c1 : Nat} :
+    EUpd (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆ KeptAt CI ok v0 c0 (ctx.add 16) ⋆
+        KeptAt CI ok v1 c1 (ctx.add 24) ⋆ gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty ⋆
+        CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh)
+      (FAssn.ex fun cu => FAssn.ex fun cf =>
+        ⟪(ok = true → cu = v0 - v0 % 2 ∧ cf = v1 - v1 % 2) ∧ cu ≤ c0 ∧ cf ≤ c1⟫ ⋆ ownC CI γ e ctx cu cf) := by
   -- the existentials of the two head words out, the kept free node as a free list
   refine EUpd.trans (EUpd.of_imp (P' := FAssn.ex fun u : Option Ptr => FAssn.ex fun f : Option Ptr =>
-    (aptsE (ctx.add 16) u ⋆ Kept CI u) ⋆ (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆
+    FAssn.ex fun cf : Nat => ⟪(ok = true → cf = v1 - v1 % 2) ∧ cf ≤ c1⟫ ⋆
+    ((aptsE (ctx.add 16) u ⋆ Kept CI ok v0 c0 u) ⋆ (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆
       aptsE (ctx.add 24) f ⋆ gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆
-      vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeList CI f)) fun r h => ?_)
-    (EUpd.exAll fun u => EUpd.exAll fun f => ?_)
+      vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeListC CI f cf))) fun r h => ?_)
+    (EUpd.exAll fun u => EUpd.exAll fun f => EUpd.exAll fun cf => EUpd.lift fun ⟨hok1, hc1⟩ => ?_)
   · obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := h
     obtain ⟨u, hu⟩ := sep_ex.mp h2
     obtain ⟨f, hf⟩ := sep_ex.mp (of_eq (sep_left_comm_eq _ _ _) hu)
-    refine ⟨u, f, ?_⟩
-    have hf' := sep_mono_left (Q := aptsE (ctx.add 24) f ⋆ FreeList CI f)
+    have hf' := sep_mono_left (Q := aptsE (ctx.add 24) f ⋆ FAssn.ex fun c' =>
+        ⟪(ok = true → c' = v1 - v1 % 2) ∧ c' ≤ c1⟫ ⋆ FreeListC CI f c')
       (fun _ x => sep_mono_right (fun _ y => kept_freeList CI f y) x) hf
-    have : ((aptsE (ctx.add 24) f ⋆ FreeList CI f) ⋆ (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆
-        (aptsE (ctx.add 16) u ⋆ Kept CI u) ⋆ gauthP γ e GMap.empty CI.tag ⋆
+    have : ((aptsE (ctx.add 24) f ⋆ FAssn.ex fun c' =>
+        ⟪(ok = true → c' = v1 - v1 % 2) ∧ c' ≤ c1⟫ ⋆ FreeListC CI f c') ⋆
+        (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆
+        (aptsE (ctx.add 16) u ⋆ Kept CI ok v0 c0 u) ⋆ gauthP γ e GMap.empty CI.tag ⋆
         LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh)) _ :=
       of_eq (sep_left_comm_eq _ _ _) ⟨r₁, r₂, hd, rfl, h1, hf'⟩
-    exact of_eq (by ac_rfl) this
+    obtain ⟨cf, h⟩ := sep_ex.mp (of_eq (Q := (FAssn.ex fun c' =>
+        ⟪(ok = true → c' = v1 - v1 % 2) ∧ c' ≤ c1⟫ ⋆ FreeListC CI f c') ⋆
+      (aptsE (ctx.add 24) f ⋆ (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆
+        (aptsE (ctx.add 16) u ⋆ Kept CI ok v0 c0 u) ⋆ gauthP γ e GMap.empty CI.tag ⋆
+        LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh))) (by ac_rfl) this)
+    obtain ⟨hcf, h⟩ := sep_lift.mp (sep_assoc h)
+    exact ⟨u, f, cf, sep_lift.mpr ⟨hcf, of_eq (by ac_rfl) h⟩⟩
   cases u with
   | none =>
-    refine EUpd.trans (EUpd.of_imp fun _ h => ?_) (own_noFirst CI γ e ctx (Ac := Ac) (Sc := Sc)
-      (Kc := Kc) (fl := f) (jh := jh))
-    simp only [Kept, Full.sep_emp_eq] at h
-    exact of_eq (by ac_rfl) h
+    refine EUpd.trans (EUpd.of_imp (P' := ⟪ok = true → v0 < 2⟫ ⋆ (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆
+        aptsE (ctx.add 16) (none : Option Ptr) ⋆ aptsE (ctx.add 24) f ⋆ gauthP γ e GMap.empty CI.tag ⋆
+        LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeListC CI f cf))
+      fun _ h => ?_) (EUpd.lift fun hv => ?_)
+    · simp only [Kept] at h
+      obtain ⟨hv, h⟩ := sep_lift.mp (of_eq (Q := ⟪ok = true → v0 < 2⟫ ⋆
+        (aptsE (ctx.add 16) (none : Option Ptr) ⋆ (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆
+          aptsE (ctx.add 24) f ⋆ gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty ⋆
+          CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeListC CI f cf))) (by ac_rfl) h)
+      exact sep_lift.mpr ⟨hv, of_eq (by ac_rfl) h⟩
+    refine EUpd.trans (own_noFirst CI γ e ctx) (EUpd.of_imp fun _ h => ⟨0, cf, sep_lift.mpr
+      ⟨⟨fun hok => ⟨by have := hv hok; omega, hok1 hok⟩, Nat.zero_le _, hc1⟩, h⟩⟩)
   | some N =>
     refine EUpd.trans (EUpd.of_imp (P' := FAssn.ex fun nd : NodeV => FAssn.ex fun buf : Array Byte =>
-      ⟪nd.N = N ∧ NodeFacts nd.N nd.A nd.sz ∧ buf.size = nd.sz - 24⟫ ⋆
+      ⟪nd.N = N ∧ NodeFacts nd.N nd.A nd.sz ∧ buf.size = nd.sz - 24 ∧
+        (ok = true → nd.sz = 24 + v0 - v0 % 2) ∧ nd.sz ≤ 24 + c0⟫ ⋆
         (((aptsE (ctx.add 16) (some nd.full.N) ⋆ (wpts nd.full.N (BitVec.ofNat 64 nd.full.sz) ⋆
           wpts (nd.full.N.add 8) 0 ⋆
           up (regionIn (nd.full.N.add 16) nd.full.A nd.full.S nd.full.K 8
-            (Enc.encode (OV.noFirst Ac Sc Kc f jh).first)) ⋆
+            (Enc.encode (OV.noFirst Ac Sc Kc f jh cf).first)) ⋆
           up (regionIn (nd.full.N.add 24) nd.full.A nd.full.S nd.full.K 1 buf) ⋆
           (CI.ntok nd.full.N nd.full.sz 3 nd.full.A nd.full.S nd.full.K nd.full.qn ⋆
             pshare nd.full.N nd.full.qh (nd.full.N.off.toNat + nd.full.sz) CI.tag))) ⋆
-          (OV.noFirst Ac Sc Kc f jh).bodyU CI γ e ctx) ⋆
+          (OV.noFirst Ac Sc Kc f jh cf).bodyU CI γ e ctx) ⋆
           (pclaim nd.full.N nd.full.N.off.toNat (nd.full.N.off.toNat + nd.full.sz) CI.tag ⋆
-            (OV.noFirst Ac Sc Kc f jh).cls CI γ e))) fun r h => ?_)
-      (EUpd.exAll fun nd => EUpd.exAll fun buf => EUpd.lift fun ⟨hN, hnf, hbuf⟩ => ?_)
+            (OV.noFirst Ac Sc Kc f jh cf).cls CI γ e))) fun r h => ?_)
+      (EUpd.exAll fun nd => EUpd.exAll fun buf => EUpd.lift fun ⟨hN, hnf, hbuf, hok0, hc0⟩ => ?_)
     · obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := h
       obtain ⟨r₃, r₄, hd', he', h3, h4⟩ := h1
       obtain ⟨A, S, K, sz, q, buf, h5⟩ := h4
-      obtain ⟨⟨h0, hal, h24, hev, hsm, hbuf⟩, h6⟩ := sep_lift.mp h5
-      refine ⟨⟨N, A, S, K, sz, q, q⟩, buf, sep_lift.mpr ⟨⟨rfl, ⟨h0, hal, h24, hev, hsm⟩, hbuf⟩, ?_⟩⟩
+      obtain ⟨⟨h0, hal, h24, hev, hsm, hbuf, hok, hc⟩, h6⟩ := sep_lift.mp h5
+      refine ⟨⟨N, A, S, K, sz, q, q⟩, buf,
+        sep_lift.mpr ⟨⟨rfl, ⟨h0, hal, h24, hev, hsm⟩, hbuf, hok, hc⟩, ?_⟩⟩
       have hx : (aptsE (ctx.add 16) (some N) ⋆ (Header CI N A S K sz 0 none q q ⋆
           up (regionIn (N.add 24) A S K 1 buf) ⋆
           pclaim N N.off.toNat (N.off.toNat + sz) CI.tag) ⋆ (up (regionIn ctx Ac Sc Kc 8 CI.bytes) ⋆
           aptsE (ctx.add 24) f ⋆ gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆
-          vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeList CI f)) _ :=
+          vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeListC CI f cf)) _ :=
         sep_assoc ⟨r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', he', h3, h6⟩, h2⟩
       simp only [OV.bodyU, OV.cls, FirstCl, RestCl, FirstPart, UsedRest, Chain, Pool, Full.sepN,
         OV.noFirst, NodeV.full, Header, Full.sep_emp_eq, Full.emp_sep_eq] at hx ⊢
       exact of_eq (by ac_rfl) hx
-    refine EUpd.trans (push_node_upd (facts_noFirst Ac Sc Kc f jh) (nd := nd.full) hnf) ?_
+    refine EUpd.trans (push_node_upd (facts_noFirst Ac Sc Kc f jh cf) (nd := nd.full) hnf) ?_
     refine EUpd.exAll fun jh' => EUpd.lift fun hjt => EUpd.of_imp fun r h => ?_
-    refine ⟨(OV.noFirst Ac Sc Kc f jh).push nd.full buf jh',
-      sep_lift.mpr ⟨facts_push (nd := nd.full) (facts_noFirst Ac Sc Kc f jh) hnf rfl hbuf hjt, ?_⟩⟩
+    have hcap : capOf ((OV.noFirst Ac Sc Kc f jh cf).push nd.full buf jh').nodes = nd.sz - 24 := by
+      simp [OV.nodes, OV.push, OV.noFirst, OV.node, NodeV.full]
+    refine ⟨nd.sz - 24, cf, sep_lift.mpr ⟨⟨fun hok => ⟨by have := hok0 hok; omega, hok1 hok⟩,
+      by omega, hc1⟩, (OV.noFirst Ac Sc Kc f jh cf).push nd.full buf jh',
+      sep_lift.mpr ⟨⟨facts_push (nd := nd.full) (facts_noFirst Ac Sc Kc f jh cf) hnf rfl hbuf hjt,
+        hcap, rfl⟩, ?_⟩⟩⟩
     rw [OV.body_split (N := nd.full.N) rfl]
     exact h
 
