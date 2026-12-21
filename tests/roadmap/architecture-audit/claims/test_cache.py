@@ -151,9 +151,9 @@ def main(argv):
     # has no record yet. Make both build.sh runs see the same state, prepared the way the first
     # of them runs, without the cache.
     import assumptions
-    environment = dict(os.environ)
+    environment, plain = dict(os.environ), plain_env()
     os.environ.clear()
-    os.environ.update(plain_env())
+    os.environ.update(plain)
     try:
         with assumptions.prepared_tool():
             pass
