@@ -5581,6 +5581,7 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
             mkAppOptM ``up_region_realign #[cur[0]!, cur[1]!, cur[2]!, cur[3]!, cur[4]!, qa, cur[5]!, ha]
         st ← st.step #[j] #[← mkRegion cur[0]! cur[1]! cur[2]! cur[3]! qa cur[5]!] h
         j := 0
+        cur := cur.set! 4 qa
       -- the bytes
       let qbs ← instantiateMVars qbs
       if qbs.hasExprMVar then
