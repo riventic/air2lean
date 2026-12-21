@@ -39,8 +39,8 @@ proof framework").
 * `tactics`: every tactic declaration (`syntax`/`macro`/`elab … : tactic`) and every extension of a
   tactic declared in another module (`macro_rules`), with module and status; likewise every
   command (`… : command`, kinds `command` and `command-rules`), because a command elaborator can
-  add, hide or rewrite declarations (`when_defined … end_when` elaborates its theorems only when a
-  constant exists);
+  add, hide or rewrite declarations (the deleted `when_defined … end_when` elaborated its theorems
+  only when a constant existed);
 * `registries`: every declaration of an attribute or a simp set, with its kind (`attribute`,
   `simp-set`, `rule-set`) and module: the commands `register_simp_attr`, `register_label_attr`, …
   and the calls of a registration function (`registerBuiltinAttribute`, `registerTagAttribute`, …),
@@ -105,7 +105,7 @@ postcondition, which neither an implication nor the model's own result alone sta
 | `blkat_alloc` | `Conc/Lemmas` (deleted, L14) | term proofs over `BlkAt.alloc` and `BlkAt.afterAlloc` |
 | `tomega` | `Conc/Spec/Count` (deleted, L18) | `Nat` library lemmas (`Nat.ne_of_gt`, `Nat.lt_of_lt_of_le`) |
 | `zig_range` | `Range` | `fsym_arith` and `@[fsym_provider]` facts |
-| `if_decl` | `Threadsync/Variant` (deleted, L18) | `when_defined` (`VersionGate`), the one translation gate; it retires with engine-ledger #case-family-enrollment |
+| `if_decl`, `when_defined` | `Threadsync/Variant` (deleted, L18), `VersionGate` (deleted, engine-ledger #case-family-enrollment) | one proof over a code structure with one instance per golden case |
 | module glue in `Proofs/`, `tests/`, `Air2Lean/Sem` (`fma_case`, `spec_case`, `mach_step`, `word_step`, `nn_step`, `mono_step`, `ok_step`) | modules | general library lemmas or `fsym` rules (CLAUDE.md, "General tactics over module-specific ones") |
 
 A legacy entry leaves the list when its last user is migrated and the definition is deleted
