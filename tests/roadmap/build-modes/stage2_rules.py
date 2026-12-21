@@ -47,6 +47,22 @@ WIDE_MUL = ROOT / 'tests/roadmap/build-modes/stage2-air-wide-mul'
 WIDE_MUL_REJECTED = 'integer multiplication is outside the subset with backend stage2_x86_64 at Zig 0.14.1'
 
 
+# packed-padding.zig's exports of the self-hosted x86_64 and the C backend: the functions rejected
+# per backend and version, with the message; every other function is accepted.
+PACKED = ROOT / 'tests/roadmap/build-modes/packed-padding-air'
+STRUCTS = dict.fromkeys(('structEq', 'structEqPtr', 'structCast'),
+                        'a packed struct with padding bits, is outside the subset')
+MUL_SAT = dict.fromkeys(('mulSat24', 'mulSatI7'), '`*|` is outside the subset')
+PERMUTE = dict.fromkeys(('reverseI72', 'swapI72'), '`@byteSwap` or `@bitReverse` of a signed 72-bit integer')
+PACKED_REJECTED = {
+    ('stage2_x86_64', '0.14.1'): {**STRUCTS, **MUL_SAT},
+    ('stage2_x86_64', '0.15.2'): {},
+    ('stage2_c', '0.14.1'): {**STRUCTS, **PERMUTE},
+    ('stage2_c', '0.15.2'): {**STRUCTS, **PERMUTE},
+    ('stage2_c', '0.16.0'): {**STRUCTS, **PERMUTE},
+    ('stage2_c', '0.17.1'): STRUCTS}
+
+
 def export(version, name, stem='stage2-x86_64-divergences'):
     return json.loads((version / f'{stem}.{name}.json').read_text())
 
@@ -249,6 +265,32 @@ class Stage2Rules(unittest.TestCase):
                 self.assertTrue(any(f and f.startswith(name) for f in rejected), (name, sorted(map(str, rejected))))
         report = diagnose_dir(WIDE_MUL / '0.15.2', timeout=300)
         self.assertEqual(report['status'], 'checked', report)
+
+    def test_packed_padding_rejected(self):
+        """Values of a padded packed struct (`Dialect.masksPackedStruct`), `*|` at a width that is
+        not a register's (`Dialect.mulSatLowered`) and a signed `@byteSwap`/`@bitReverse` above 64
+        bits (`Dialect.permuteSignExtended`) are rejected exactly on the backends and versions that
+        compile them wrongly; the same AIR is accepted under stage2_llvm."""
+        found = {(v.parent.name, v.name) for v in PACKED.glob('*/*')}
+        self.assertEqual(found, set(PACKED_REJECTED))
+        for (backend, version), rejected in PACKED_REJECTED.items():
+            files = sorted((PACKED / backend / version).glob('*.json'))
+            names = [f.name.split('.')[1] for f in files]
+            self.assertEqual(len(names), 13)
+            for path, name in zip(files, names):
+                with self.subTest(backend=backend, version=version, function=name):
+                    doc = json.loads(path.read_text())
+                    self.assertEqual(doc['profile']['backend'], backend)
+                    gen, err = translate(doc)
+                    if name in rejected:
+                        self.assertIsNone(gen)
+                        self.assertIn(rejected[name], err)
+                        self.assertIn(f'with backend {backend} at Zig {version}', err)
+                    else:
+                        self.assertIsNotNone(gen, err)
+                    doc['profile']['backend'] = 'stage2_llvm'
+                    gen, err = translate(doc)
+                    self.assertIsNotNone(gen, err)
 
     def test_unknown_backend_rejected(self):
         """A backend string that is not one of Zig's code generators is rejected by name, even

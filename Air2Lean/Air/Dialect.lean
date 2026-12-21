@@ -638,6 +638,32 @@ any other backend's lowering is not recorded. `Check` rejects such a read where 
 def signExtendsNarrowUnionFields (d : Dialect) : Bool :=
   d.llvmLowered
 
+/-- Whether the backend ignores the padding bits of a packed struct value (a `packed struct(u24)` in 4
+bytes), as the model does: LLVM (and a legacy profile) at every version, the self-hosted x86_64
+backend from 0.15.2. At 0.14.1 its `==` compares the padding, so a struct that started `undefined`
+is unequal to one with the same fields. The C backend compares it at every version, and returns it
+from `@bitCast` up to 0.16.0
+(docs/architecture-audit/2026-12-21-packed-struct-padding-0141-and-c.md). Any other backend's lowering
+is not recorded. `Check` rejects such a value where this is false (`checkPaddedPackedStruct`). -/
+def masksPackedStruct (d : Dialect) : Bool :=
+  d.llvmLowered || (d.backendKind == .x86_64 && d.version != .v0_14_1)
+
+/-- Whether the backend saturates a `*|` of `bits`-wide integers (or lanes) at the type's limits.
+Zig 0.14.1's self-hosted x86_64 backend (`src/arch/x86_64/CodeGen.zig`, `airMulSat`) saturates at the
+limits of the register that holds the integer, so `@as(u24, 0xffffff) *| 2` is `0x1fffffe`: only the
+register widths are right. (Wider than 64 bits: `intMulLowered`.) `+|` and `-|` use the type's own
+limits there. Only a recorded miscompile makes this false. -/
+def mulSatLowered (d : Dialect) (bits : Nat) : Bool :=
+  d.backendKind != .x86_64 || d.version != .v0_14_1 || [8, 16, 32, 64].contains bits
+
+/-- Whether the backend sign-extends the result of `@byteSwap`/`@bitReverse` of a signed `bits`-wide
+integer (or lane), as the model reads it. The C backend up to 0.16.0 does not above 64 bits
+(`stage1/zig.h`, `zig_byte_swap_i128`, `zig_bit_reverse_i128`: the unsigned result reinterpreted):
+`@bitReverse(@as(i72, 1)) < 0` is false. `i128` has no bits to extend. 0.17.1 rewrote the helpers.
+Only a recorded miscompile makes this false. -/
+def permuteSignExtended (d : Dialect) (bits : Nat) : Bool :=
+  d.backendKind != .c || d.version == .v0_17_1 || bits ≤ 64 || bits == 128
+
 /-- Whether the backend multiplies `bits`-wide integers (`mul`, `mul_safe`, `mul_wrap`, `mul_sat`,
 `mul_with_overflow`, `reduce` with `.Mul`; a vector lane counts) as the model does. Zig 0.14.1's self-hosted x86_64
 backend (`src/arch/x86_64/CodeGen.zig`, `airMulWithOverflow`, 65–128 bits) takes the overflow

@@ -243,6 +243,12 @@ profile, or no longer a divergence:
   0.14.1 `stage2_x86_64` profile (`Dialect.intMulLowered`;
   [2026-12-17-stage2-0141-u128-mul-overflow.md](architecture-audit/2026-12-17-stage2-0141-u128-mul-overflow.md)).
   0.15.2 rewrote the lowering and is right.
+- **packed struct padding and `*|` at Zig 0.14.1**: `==` on a packed struct compares its padding
+  bits, and `*|` saturates at the limits of the register. The translator rejects a value of a packed
+  struct with padding bits (`Dialect.masksPackedStruct`; also on the C backend, at every version) and
+  a `*|` of a width other than 8, 16, 32 and 64 bits (`Dialect.mulSatLowered`) on that profile
+  ([2026-12-21-packed-struct-padding-0141-and-c.md](architecture-audit/2026-12-21-packed-struct-padding-0141-and-c.md),
+  with the C backend's signed `@byteSwap` and `@bitReverse` above 64 bits). 0.15.2 is right.
 - **`@enumFromInt` at Zig 0.14.1** (253 cases of `variants.lightOf` in the 0.14.1 run): Sema
   gives a backend without the feature `safety_checked_instructions` (every backend but LLVM)
   an unchecked `bitcast` to the enum, then `is_named_enum_value` and an `invalidEnumValue`
