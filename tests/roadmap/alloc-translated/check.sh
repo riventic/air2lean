@@ -115,9 +115,9 @@ tree=$repo_root/.lake/check-tree/alloc-translated-0.16.0
 python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
 (cd "$tree" && prove "$work/lines-0.16.0")
 # Zig 0.15.2 and 0.14.1: `realloc` passes unrounded lengths to `mremap`, and it ignores the
-# alignment (PageRemapOld.lean: a misaligned block, so PageRemap.lean has no proof there). The same
-# proof text as above for the x86_64-linux page allocator up to its clients, and the macOS
-# PageSpec rules. PageEdge.lean's kernel run is too large over these versions' `map`.
+# alignment, so PageRemap.lean is false there. The same proof text as above for the x86_64-linux page
+# allocator up to its clients, and the macOS PageSpec rules. PageEdge.lean's kernel run is too large
+# over these versions' `map`.
 for version in 0.15.2 0.14.1; do
   replace=()
   for os in linux macos; do
@@ -128,10 +128,17 @@ for version in 0.15.2 0.14.1; do
   page_tree=$repo_root/.lake/check-tree/alloc-translated-$version
   python3 -B scripts/check-tree.py create "$page_tree" "${replace[@]}"
   (cd "$page_tree" &&
-    python3 -B scripts/fixtures.py build PageSpecMacos PageCreation ListsPage PageRemapOld &&
+    python3 -B scripts/fixtures.py build PageSpecMacos PageCreation ListsPage &&
     python3 -B scripts/fixtures.py audit PageTok PageSpec PageSpecMacos PageAlloc PageThread \
-      PageCreation ListsPage PageRemapOld "${page_theorems[@]}" \
-      --declaration AllocTranslated.PageRemapOld.remap_misaligned)
+      PageCreation ListsPage "${page_theorems[@]}")
+  # The run whose `remap` returns a misaligned block, over this version's translation: PageRemapOld.lean
+  # imports it as PageLinuxOld, made here, so it is no module of the fixture's library.
+  old=$work/old-$version
+  mkdir -p "$old"
+  cp "$work/PageLinux-$version.lean" "$old/PageLinuxOld.lean"
+  lake env lean -R "$old" -o "$old/PageLinuxOld.olean" "$old/PageLinuxOld.lean"
+  python3 -B scripts/theorem_universe.py gate "$here/PageRemapOld.lean" --root "$here" \
+    --lean-path "$old" --output-dir "$work/universe/$version"
 done
 bash "$here/mutant.sh"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"

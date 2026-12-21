@@ -1,12 +1,13 @@
-import PageSpec
+import PageLinuxOld
 
 /-!
 # `remap` of an over-aligned block returns a misaligned one (Zig 0.14.1 and 0.15.2, x86_64-linux)
 
 `std.heap.PageAllocator.realloc` ignores the alignment before Zig 0.16.0 and calls `mremap` with
 `MAYMOVE`, which the kernel answers with any page-aligned address. So `PageSpec.remap_spec`
-(`PageRemap.lean`) is false for these versions. `check.sh` builds this module in their check trees
-only. Zig 0.16.0 returns `null` for an alignment above a page.
+(`PageRemap.lean`) is false for these versions. `PageLinuxOld` is the translation of one of them:
+`check.sh` makes it and checks this file over both (`scripts/theorem_universe.py gate`). Zig 0.16.0
+returns `null` for an alignment above a page.
 -/
 
 namespace AllocTranslated.PageRemapOld
@@ -20,10 +21,10 @@ def m : Mem :=
     place := { propose := fun b => if b == 1 then some 28672 else none }
     allocPolicy := { os := { mremapMoves := fun _ _ => true } } }
 
-/-- `remap` of the block with alignment 8192 (`k = 13`) returns a block at 28672. -/
+/-- `remap` of the block with alignment 8192 (`2 ^ 13`) returns a block at 28672. -/
 theorem remap_misaligned :
-    (((PageSpec.vt.remap ⟨none, 0⟩ ⟨⟨some 0, 0⟩, 1⟩ 13 5000 0).run m).run.map fun r =>
-      match r with
+    (((heap_PageAllocator_remap ⟨none, 0⟩ ⟨⟨some 0, 0⟩, 1⟩ ⟨BitVec.ofNat 6 13⟩ 5000 0).run m).run.map
+      fun r => match r with
       | .ok (some p, m') => match p.block with
         | some b => match m'.blocks[b]? with
           | some blk => decide (p.off = 0 ∧ blk.live ∧ blk.addr % 8192 ≠ 0)

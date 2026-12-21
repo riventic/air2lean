@@ -429,6 +429,8 @@ theorem mremapShrinkR (hhas : os.hasMremap = true) {flags : BitVec 32}
       (Os.mremap os (some p) oldLen newLen flags none)
       (fun x => ⟪x = .ok ⟨p, newLen⟩⟫ ⋆
         bext b (lo + alignUp newLen.toNat os.pageSize) (.mapped lo)) := by
+  -- (that the request is a shrink; a target's literal page size gives it by itself)
+  have := le_alignUp newLen.toNat os.pageSize
   fsym [FTotalTriple.mremapShrinkR os hhas hfl hpb hp0 hold0 hold hn0 hn hcut]
 
 /-- A shrink of a mapping that ends inside the page of the last requested byte cuts nothing: the
