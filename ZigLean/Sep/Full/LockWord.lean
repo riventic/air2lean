@@ -2918,15 +2918,16 @@ theorem WInv.casCore {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {o : Option
       by rw [← hcu₁]; rfl, .inr ⟨w, hw, hw0, rfl, hi₁.observe⟩⟩
 
 /-- `lock`'s first try, `cmpxchg(unlocked → locked_once)` with an acquire, by thread `t` at `out`:
-on success `t` holds the lock; else it read `1` (`spin`) or `c` (`wait`). -/
+on success `t` holds the lock; else it read `1` (`spin`) or `c` (it goes to `p`: the futex wait
+`wait`, or `spin` before a wait that has steps of its own, `WInv.xchgLock`). -/
 theorem WInv.cas {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {α : Type} [Packed α 32]
-    (S : States α) (hS : S.c = L.c) {r : Option α} (hi : L.WInv P m) (hph : P t = .out)
-    (hc : m.current = t)
+    {p : LPh} (S : States α) (hS : S.c = L.c) {r : Option α} (hi : L.WInv P m) (hph : P t = .out)
+    (hp : p = .spin ∨ p = .wait) (hc : m.current = t)
     (h : ((cmpxchgAs c .acquire .relaxed 4 L.ptr S.unl S.one).run m).run = some (.ok (r, m'))) :
     L.Step t m m' ∧ m'.current = t ∧
       ((r = none ∧ Free P ∧ L.WInv (upd P t .holds) m' ∧ L.Acq P t m m') ∨
        (r = some S.one ∧ L.WInv (upd P t .spin) m') ∨
-       (r = some S.two ∧ L.WInv (upd P t .wait) m')) := by
+       (r = some S.two ∧ L.WInv (upd P t p) m')) := by
   have core : ∀ o, ((cmpxchgAt c .acquire .relaxed 4 L.ptr (Packed.toBits S.unl)
       (Packed.toBits S.one)).run m).run = some (.ok (o, m')) → _ := fun o ho => by
     rw [S.bits0, S.bits1] at ho; exact hi.casCore (S.c_ne1 hS) hph hc ho
@@ -2953,7 +2954,8 @@ theorem WInv.cas {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {α : Type} [Pa
       rcases hcase with ⟨rfl, -⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact absurd rfl hw0
       · exact .inl ⟨rfl, hret _ (by decide) (by decide)⟩
-      · exact .inr ⟨rfl, hret _ (by decide) (by decide)⟩
+      · exact .inr ⟨rfl, hret p (by rcases hp with rfl | rfl <;> decide)
+          (by rcases hp with rfl | rfl <;> decide)⟩
 
 /-- An RMW `op` at the word by thread `t`: it reads the newest message (a chain), whose value `w`
 is the word, and writes `op.apply w v`. -/

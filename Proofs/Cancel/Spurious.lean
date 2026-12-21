@@ -1,5 +1,6 @@
 import ZigLean.Conc.Sched
 import ZigLean.Conc.Call
+import ZigLean.Sep.Full.IoFutexHand
 
 /-!
 # Spurious futex returns: a client that rechecks and one that does not (C05)
@@ -23,15 +24,19 @@ returns what it read after joining `setter`. The postcondition is "the result is
   of `waitOnce` it gives `1` (`waitLoop_spurious`), as under a sleeping schedule
   (`waitLoop_sleep`) and two more spurious returns (`waitLoop_spurious_twice`).
 
-These are kernel computations of single schedules (`decide +kernel`); the negative needs only one.
-The all-schedules statements for the std clients that recheck under spurious returns are the
-rebuilt proofs of `Proofs/Sync/Semaphore.lean`, `Proofs/Sync/Handoff.lean`,
-`Proofs/Sync/RwLock.lean`, `Proofs/Sync/Mutex.lean`, `Proofs/Threadsync/*` and
-`Proofs/Iogroup/Counter.lean`, whose futex rules (`WP.futexWaitC`) now quantify over the spurious
-return. `tests/roadmap/cancellation/Runtime.lean` samples many schedules of both clients.
+The futex calls are those of `std.Io`'s futex slots `F` (`IoFutexImpl`,
+`ZigLean/Sep/Full/IoFutex.lean`), whose contract allows a spurious return at every wait. The runs
+below are kernel computations of single schedules of the hand instance (`IoFutexImpl.hand`,
+`decide +kernel`); the negative needs only one, and `spurious_not_provable` states it against the
+contract: a client proof that assumes no spurious return fails for some implementation. The
+all-schedules statements for the std clients that recheck under spurious returns are the rebuilt
+proofs of `Proofs/Sync/Semaphore.lean`, `Proofs/Sync/Handoff.lean`, `Proofs/Sync/RwLock.lean`,
+`Proofs/Sync/Mutex.lean`, `Proofs/Threadsync/*` and `Proofs/Iogroup/Counter.lean`, whose futex
+rules (`IoFutexImpl`'s, the OS futex's) quantify over the spurious return.
+`tests/roadmap/cancellation/Runtime.lean` samples many schedules of both clients.
 -/
 
-open Zig
+open Zig Zig.Full
 
 namespace Cancel.Spurious
 
@@ -39,14 +44,16 @@ namespace Cancel.Spurious
 inductive Tgt where
   | setter (flag : Ptr)
 
+variable (F : IoFutexImpl Tgt)
+
 /-- `flag.store(1, .release); io.futexWake(u32, &flag, 1)`. -/
 def setter (flag : Ptr) : ConcM Tgt Unit :=
   (do
     atomicStoreC (n := 32) .release 4 flag 1
-    futexWakeC ⟨⟩ flag 1 : CM Tgt Unit Unit).run' ()
+    F.wakeC ⟨⟩ flag 1 : CM Tgt Unit Unit).run' ()
 
 def dispatch : Tgt → ConcM Tgt Unit
-  | .setter flag => setter flag
+  | .setter flag => setter F flag
 
 /-- A new word `0` and the spawn of `setter`. -/
 def start : CM Tgt Unit (Ptr × ThreadId) := do
@@ -68,7 +75,7 @@ def finish (flag : Ptr) (tid : ThreadId) : CM Tgt Unit (BitVec 32) := do
 def waitOnce : ConcM Tgt (BitVec 32) :=
   (do
     let (flag, tid) ← start
-    futexWaitC ⟨⟩ flag (0 : BitVec 32)
+    F.waitC ⟨⟩ flag (0 : BitVec 32)
     finish flag tid : CM Tgt Unit (BitVec 32)).run' ()
 
 /-- At most `rounds` rechecks: load the flag; while it is `0`, wait. -/
@@ -77,14 +84,14 @@ def recheck (flag : Ptr) : Nat → CM Tgt Unit Unit
   | rounds + 1 => do
     let v ← atomicLoadC (n := 32) .acquire 4 flag
     if v = 0 then
-      futexWaitC ⟨⟩ flag (0 : BitVec 32)
+      F.waitC ⟨⟩ flag (0 : BitVec 32)
       recheck flag rounds
 
 /-- Positive: the flag is rechecked before every wait. -/
 def waitLoop (rounds : Nat) : ConcM Tgt (BitVec 32) :=
   (do
     let (flag, tid) ← start
-    recheck flag rounds
+    recheck F flag rounds
     finish flag tid : CM Tgt Unit (BitVec 32)).run' ()
 
 /-- The value of a run, if it gave one. -/
@@ -104,23 +111,41 @@ def never : Nat → Nat := fun _ => 0
 return (`Sched.spuriousWake`), and takes the spurious return before `setter` stored. -/
 def spurious : Nat → Nat := follow [0, 0, 1]
 
-theorem waitOnce_sleep : valueOf (Sched.run ⟨.any, .available⟩ dispatch 40 never waitOnce {}) = some 1 := by
+/-- The hand instance (STD-05, transitional) that these single-schedule runs execute. -/
+abbrev hand : IoFutexImpl Tgt := IoFutexImpl.hand
+
+theorem waitOnce_sleep :
+    valueOf (Sched.run ⟨.any, .available⟩ (dispatch hand) 40 never (waitOnce hand) {}) = some 1 := by
   decide +kernel
 
 /-- The negative: a spurious return lets `waitOnce` read `0`, which violates "the result is
 `1`". -/
-theorem waitOnce_spurious : valueOf (Sched.run ⟨.any, .available⟩ dispatch 40 spurious waitOnce {}) = some 0 := by
+theorem waitOnce_spurious :
+    valueOf (Sched.run ⟨.any, .available⟩ (dispatch hand) 40 spurious (waitOnce hand) {}) =
+      some 0 := by
   decide +kernel
 
-theorem waitLoop_sleep : valueOf (Sched.run ⟨.any, .available⟩ dispatch 60 never (waitLoop 4) {}) = some 1 := by
+/-- **Negative against the contract**: a client proof that assumes no spurious return (`waitOnce`
+reads `1`) does not hold for every implementation of `std.Io`'s futex slots. -/
+theorem spurious_not_provable :
+    ¬ ∀ (F : IoFutexImpl Tgt) (o : Nat → Nat),
+      valueOf (Sched.run ⟨.any, .available⟩ (dispatch F) 40 o (waitOnce F) {}) ≠ some 0 :=
+  fun h => h hand spurious waitOnce_spurious
+
+theorem waitLoop_sleep :
+    valueOf (Sched.run ⟨.any, .available⟩ (dispatch hand) 60 never (waitLoop hand 4) {}) =
+      some 1 := by
   decide +kernel
 
-theorem waitLoop_spurious : valueOf (Sched.run ⟨.any, .available⟩ dispatch 60 spurious (waitLoop 4) {}) = some 1 := by
+theorem waitLoop_spurious :
+    valueOf (Sched.run ⟨.any, .available⟩ (dispatch hand) 60 spurious (waitLoop hand 4) {}) =
+      some 1 := by
   decide +kernel
 
 /-- Two spurious returns in a row, then a sleep. -/
 theorem waitLoop_spurious_twice :
-    valueOf (Sched.run ⟨.any, .available⟩ dispatch 60 (follow [0, 0, 1, 0, 0, 0, 1]) (waitLoop 4) {}) = some 1 := by
+    valueOf (Sched.run ⟨.any, .available⟩ (dispatch hand) 60 (follow [0, 0, 1, 0, 0, 0, 1])
+      (waitLoop hand 4) {}) = some 1 := by
   decide +kernel
 
 end Cancel.Spurious

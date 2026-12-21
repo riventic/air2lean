@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.WordRules
+import ZigLean.Sep.Full.IoFutex
 
 /-!
 # The futex event, over full-state resources
@@ -1916,19 +1916,23 @@ theorem wp_xchg (hE : L.Fits (E.prim L) P U ok) {signed : Bool}
         exact (by rcases hrun with ⟨c, hr⟩; exact .inr (.inl ⟨c, _, _, _, _, _, hr⟩))) hA hS hL hv hh'
       exact h k hk G₁ m' o (hop.current.trans hc₁) hs h1
 
-/-- The setter's wake at the word (`futexWakeC`, at least one waiter) at `sw`: it leaves. -/
-theorem wp_wake (hE : L.Fits (E.prim L) P U ok) {io : Io} {c : BitVec 32}
-    (hc : 1 ≤ c.toNat) (hg : E.ph g = .sw) (hgo : L.ph g = .out ∨ L.ph g = .gone)
-    (hi : P.inv (upd G t g) m) {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t → E.IsSet m' →
-      P.inv (upd G₁ t (E.set g .sd)) m' → Q ((), s) G₁ m' k)
+/-- The setter's wake at the word (`std.Io`'s `futexWake` of `F`, at least one waiter) at `sw`:
+it leaves (`IoFutexImpl.wakeWord_wp`). -/
+theorem wp_wake (F : IoFutexImpl Tgt) (hE : L.Fits (E.prim L) P U ok) {io : Io}
+    {c : BitVec 32} (hc : 1 ≤ c.toNat) (hg : E.ph g = .sw) (hgo : L.ph g = .out ∨ L.ph g = .gone)
+    (hcur : m.current = t) (hi : P.inv (upd G t g) m)
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → E.IsSet m' →
+      P.inv (upd G₁ t (E.set g .sd)) m' → Q ((), s) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((futexWakeC io E.W.ptr c : CM Tgt σ Unit).run s) Q G m n :=
-  FLock.wp_wordWake hE (hE.wRest rfl) (hE.wAp rfl) hi fun k hk G₁ _ _ _ m' hg₁ hU hwL hw hL =>
-    let ⟨h1, h2, h3⟩ := hE.afterWake hg₁ hg hgo hc hU hwL hw hL
-    h k hk G₁ m' h1 h2 h3
+    P.WP t ((F.wakeC io E.W.ptr c : CM Tgt σ Unit).run s) Q G m n :=
+  WP.callC (F.wakeWord_wp io hE (hE.wRest rfl) (hE.wAp rfl) hcost hcur hi
+    fun d hd G₁ _ m₁ _ _ m' hg₁ hU hwL hj hw hL => by
+      obtain ⟨c', hc', hw'⟩ := Thread.futexWake_pos_of_min (m := { m₁ with current := t }) hc hj hw
+      obtain ⟨h1, h2, h3⟩ := hE.afterWake hg₁ hg hgo hc' hU hwL hw' hL
+      exact h d hd G₁ m' h1 h2 h3)
 
-/-! ### The waiter's futex wait at `w1`: its facts for `FLock.wp_wordWait`, `wp_wordOsWait` -/
+/-! ### The waiter's futex wait at `w1`: its facts for `IoFutexImpl.waitWord_wp`, `wp_wordOsWait` -/
 
 /-- The waiter at `w1` (`g`, out of the lock's code) goes `away` while it waits. -/
 theorem waitAway (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph g = .out)
@@ -2085,21 +2089,49 @@ theorem waitBack (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph
     · exact hms
     · exact .inl ⟨Word.hist_congr hf.1 hbl, by rw [hg₁, hga]; trivial⟩
 
-/-- **The waiter's futex wait** at the word with the value `waiting` (`futexWaitC`), at `w1`: it
-goes on at `w1`. A set event's sleeper is not in a deadlock (`Fits.liveSet`); for an event that is
-not set, the client shows it (`hlive`). -/
-theorem wp_wait (hE : L.Fits (E.prim L) P U ok) {ε : Type} {w : Nat}
+/-- The waiter's kernel compare (`Os.futexWord`) at `w1`, out of the lock's code: it stays at
+`w1` (`waitCompare`, for the read's run). -/
+theorem waitRead (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph g = .out)
+    (hi : P.inv (upd G t g) m) (G₁ : ThreadId → γ) (rY : Res) (m₁ m' : Mem) (hg₁ : G₁ t = g)
+    (hc₁ : m₁.current = t) (hU : U G₁ (rsum (E.W.cellsR m₁) rY) m₁) (hwL : L.WInv (L.pl G₁) m₁)
+    (hY : ∀ l, E.W.In l → rY.heap l = none) (hh : E.W.hist m' = E.W.hist m₁)
+    (hw' : E.W.Ok m' (fun u => E.Live (G₁ u))) (hw₀ : E.W.Ok m₁ (fun u => E.Live (G₁ u)))
+    (hct : t < m₁.clocks.size)
+    (hrun : ∃ c, ∃ v : BitVec 32, ((atomicLoadAt c .relaxed 4 E.W.ptr).run m₁).run =
+      some (.ok (v, m')))
+    (hA : ∀ hF, (∀ x, E.W.o ≤ x → x < E.W.o + 4 → hF (E.W.b, x) = none) → FStepIn hF m₁ m')
+    (hS : E.W.Fresh m₁ → E.W.Fresh m' ∧ ∀ u, E.W.ownPos m₁ u ≤ E.W.ownPos m' u)
+    (hL : L.Inv G₁ (rsum (E.W.cellsR m') rY) m') : P.inv G₁ m' :=
+  have hlv := hE.liveWaiter hi (.inr hg)
+  waitCompare hE hg hgo G₁ rY m₁ m' hg₁ hU hwL hY hh (by
+    refine .op (by rw [FEvent.cur_eq hc₁]; exact hw₀.single (hg₁ ▸ hlv)) hct hwL.csize ?_
+      (.inl hh)
+    rw [FEvent.cur_eq hc₁]
+    exact (by rcases hrun with ⟨c, v, hr⟩; exact .inl ⟨c, _, _, hr⟩)) hA hS hL
+
+/-- **The waiter's futex wait** at the word with the value `waiting` (`std.Io`'s
+`futexWaitUncancelable` of `F`, `IoFutexImpl.waitWord_wp`), at `w1`, the current thread: it goes
+on at `w1`. A set event's sleeper is not in a deadlock (`Fits.liveSet`); for an event that is not
+set, the client shows it (`hlive`). -/
+theorem wp_wait (F : IoFutexImpl Tgt) (hE : L.Fits (E.prim L) P U ok) {ε : Type} {w : Nat}
     [Packed ε w] {io : Io} {e : ε} (he : (Packed.toBits e).setWidth 32 = (1 : BitVec 32))
-    (hg : E.ph g = .w1) (hgo : L.ph g = .out) (hi : P.inv (upd G t g) m)
+    (hg : E.ph g = .w1) (hgo : L.ph g = .out) (hc : m.current = t)
+    (hpre : F.waitPre t (L.part g)) (hi : P.inv (upd G t g) m)
     (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
       P.Live t G₁ m₁)
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q ((), s) G₁ m' k)
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q ((), s) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((futexWaitC io E.W.ptr e : CM Tgt σ Unit).run s) Q G m n :=
-  FLock.wp_wordWait hE (hE.wRest rfl) (hE.wAp rfl) hgo hi (waitAway hE hg hgo G · m)
-    (waitLive hE hg hlive) (waitSleep hE he hg) (waitBack hE hg hgo (hE.heldOut hgo hi)) h
-    (hlv := hE.live_l.mpr (hE.liveWaiter hi (.inr hg)))
+    P.WP t ((F.waitC io E.W.ptr e : CM Tgt σ Unit).run s) Q G m n :=
+  have hlv := hE.liveWaiter hi (.inr hg)
+  WP.callC (F.waitWord_wp io ((E.prim L).pl.ph g) hE (hE.wRest rfl) (hE.wAp rfl) hcost hgo hc
+    hpre hi
+    (fun G₁ m₁ o hg₁ => waitOs hE hgo G₁ m₁ o
+      (by rw [(E.prim L).pl.set_self, or_self] at hg₁; exact hg₁))
+    (fun G₁ m₁ hg₁ _ hi₁ => by rw [(E.prim L).pl.set_self, ← hg₁, upd_same]; exact hi₁)
+    (waitRead hE hg hgo hi) (waitAway hE hg hgo) (waitLive hE hg hlive) (waitSleep hE he hg)
+    (by rw [(E.prim L).pl.set_self]; exact waitBack hE hg hgo (hE.heldOut hgo hi)) hlv
+    (hE.live_l.mpr hlv) (by rw [(E.prim L).pl.set_self]; exact h))
 
 /-- **The waiter's untimed OS futex wait** (`Os.futexWait`, OSF-01; std's translated
 `Thread.Futex.wait`) at the word with the value `waiting`, at `w1`, the current thread: it goes on
@@ -2116,15 +2148,8 @@ theorem wp_osWait (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32} (he : e = 1)
     P.WP t (Os.futexWait E.W.ptr e false : ConcM Tgt Os.WaitResult) Q G m n :=
   have hlv := hE.liveWaiter hi (.inr hg)
   FLock.wp_wordOsWait hE (hE.wRest rfl) (hE.wAp rfl) hgo hc hi (waitOs hE hgo)
-    (hlv := hlv) (hlva := hE.live_l.mpr hlv)
-    (fun G₁ rY m₁ m' hg₁ hc₁ hU hwL hY hh _ hw₀ hct hrun hA hS hL =>
-      waitCompare hE hg hgo G₁ rY m₁ m' hg₁
-        hU hwL hY hh (by
-        refine .op (by rw [FEvent.cur_eq hc₁]; exact hw₀.single (hg₁ ▸ hlv))
-          hct hwL.csize ?_ (.inl hh)
-        rw [FEvent.cur_eq hc₁]
-        exact (by rcases hrun with ⟨c, v, hr⟩; exact .inl ⟨c, _, _, hr⟩)) hA hS hL) (waitAway hE hg hgo) (waitLive hE hg hlive) (waitSleep hE he hg)
-    (waitBack hE hg hgo (hE.heldOut hgo hi)) h
+    (hlv := hlv) (hlva := hE.live_l.mpr hlv) (waitRead hE hg hgo hi) (waitAway hE hg hgo)
+    (waitLive hE hg hlive) (waitSleep hE he hg) (waitBack hE hg hgo (hE.heldOut hgo hi)) h
 
 /-- **The setter's OS futex wake** (`Os.futexWake`, OSF-02; std's translated `Thread.Futex.wake`)
 of up to `w ≥ 1` waiters (or all) at the word, at `sw`: after a wake of `j` waiters, within the

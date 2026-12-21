@@ -19,7 +19,7 @@ namespace Sync.CaseContracts.V0_17_1.H_6c696e7578
 open Sync.Gen.V0_17_1.H_6c696e7578
 
 /-- `Io.Condition`'s code in the actual Zig 0.17.1 Linux translation: the wait is its core. -/
-def condCode : IoCondCode Tgt where
+def condCode : IoCondCode Tgt IoFutexImpl.hand where
   M := mutex
   S := Io_Condition_State
   wa := Io_Condition_State.waiters
@@ -95,7 +95,7 @@ open Sync.Gen.V0_16_0.H_6c696e7578
 
 /-- `Io.Condition`'s code in the actual Zig 0.16.0 Linux translation: the wait calls
 `waitInner(…, true)`. -/
-def condCode : IoCondCode Tgt where
+def condCode : IoCondCode Tgt IoFutexImpl.hand where
   M := mutex
   S := Io_Condition_State
   wa := Io_Condition_State.waiters
@@ -174,7 +174,7 @@ open Sync.Gen.V0_16_0.H_64617277696e
 
 /-- `Io.Condition`'s code in the actual Zig 0.16.0 Darwin translation: the wait calls
 `waitInner(…, true)`. -/
-def condCode : IoCondCode Tgt where
+def condCode : IoCondCode Tgt IoFutexImpl.hand where
   M := mutex
   S := Io_Condition_State
   wa := Io_Condition_State.waiters

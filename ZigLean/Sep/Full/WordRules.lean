@@ -31,11 +31,12 @@ value; it need not be the separate happens-before witness when several writes ha
 | `wp_wordRmw`, `wp_wordRmwAs` | atomic RMW (bits, or decoded) |
 | `wp_wordCas`, `wp_wordCasAs` | strong `cmpxchg` (bits, or decoded) |
 | `wp_wordWeakCas`, `wp_wordWeakCasAs` | weak `cmpxchg` (bits, or decoded) |
-| `wp_wordWake` | futex wake at the word |
-| `wp_wordWait`, `wp_wordWaitTo` | futex wait at the word, by a thread out of the lock's code (`away` while it waits; `To`: it returns at a new place of the primitive) |
 | `wp_wordOsWake` | OS futex wake at the word (`Os.futexWake`, OSF-02) |
 | `wp_wordOsWait`, `wp_wordOsWaitTo` | untimed OS futex wait at the word (`Os.futexWait`, OSF-01): the kernel's compare at `out`, the sleep `away` |
 | `wp_liftPartW` | a step of a thread on its own part (a stack block of the sync object's code) |
+
+`std.Io`'s futex wait and wake at the word are the contract's rules (`IoFutexImpl.waitWord_wp`,
+`IoFutexImpl.wakeWord_wp`, `ZigLean/Sep/Full/IoFutex.lean`), which mirror the OS rules.
 
 The primitive facts come from the existing memory model and the native producers in
 `ZigLean/Sep/Full/Word.lean`; decoded weak CAS uses `ZigLean/Conc/Base/WeakCas.lean` directly.
@@ -506,23 +507,6 @@ end Atomic
 
 variable {W : Word 32 4}
 
-/-- A futex wake at the word (`futexWakeC`), by thread `t` (`g`): the lock's invariant holds with
-the same rest; the client shows its `U` after the wake, given its `U` and the lock's word invariant
-at the stop. The wake is at the word's futex key (`Word.Ok.keyAt`), as in `wp_wordOsWake`. -/
-theorem wp_wordWake (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord)
-    {io : Io} {c : BitVec 32} (hi : P.inv (upd G t g) m)
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ rX m₁ cs m', G₁ t = g → U G₁ rX m₁ → L.WInv (L.pl G₁) m₁ →
-      ((Thread.futexWake (W.key m₁) c.toNat cs).run { m₁ with current := t }).run =
-        some (.ok ((), m')) → L.Inv G₁ rX m' → Q ((), s) G₁ m' k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((futexWakeC io W.ptr c : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.futexWakeC fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ cs m' hw => ?_⟩
-  obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi₁
-  have hWo := (hW _ _ _ hU).1
-  refine h k hk G₁ rX m₁ cs m' hg₁ hU hiL.w ?_ (hiL.wakeOff hWo hap hw)
-  rwa [Thread.futexWakePtr_eq (m := { m₁ with current := t }) hWo.keyAt] at hw
-
 /-- The thread `t` at `out` (`g`) holds nothing of the lock. -/
 theorem Fits.heldOut (hP : L.Fits K P U ok) (hg : L.ph g = .out) (hi : P.inv (upd G t g) m) :
     L.held g = rnil :=
@@ -554,9 +538,9 @@ theorem Fits.relabelK (hP : L.Fits K P U ok) {rX : Res} (p : K.Ph)
   rwa [upd_upd] at this
 
 /-- **The scheduler's futex wait at the word** (`SyncOp.wait`, the bits `e`) by thread `t`, which
-is `away` from `g` at `out`, with the client's facts of `wp_wordWait`: it goes on at `g` with the
-primitive's place `p` (the return of the wait is a step of the primitive's code: `hUo` shows the
-rest there). The stop of `futexWaitC` and the sleep of the OS wait (`wp_wordOsWaitTo`). -/
+is `away` from `g` at `out`, with the client's facts of `wp_wordOsWaitTo`: it goes on at `g` with
+the primitive's place `p` (the return of the wait is a step of the primitive's code: `hUo` shows
+the rest there). The sleep of the OS wait (`wp_wordOsWaitTo`). -/
 theorem Fits.wordWaitStepTo (hP : L.Fits K P U ok) (hW : W.InRest U A)
     (hap : W.ApartL L.toLockWord) (p : K.Ph)
     {e : BitVec 32} (hg : L.ph g = .out) (hheld : L.held g = rnil)
@@ -627,82 +611,6 @@ theorem Fits.wordWaitStepTo (hP : L.Fits K P U ok) (hW : W.InRest U A)
     rw [hback] at hl'
     exact h G₁ _ hc ((hP.inv _ _).mpr ⟨_, hP.relabelK p hl', hUo' _ hfields
       (.inr (.inr ⟨hw₀, hc₁, hrecord, hh, hok₂, hbl⟩))⟩)
-
-/-- **A futex wait at the word** (`futexWaitC`, the bits `e`) by thread `t` out of the lock's
-code (`g`, at `out`): while it waits it is `away` (`L.set g .away rnil`). The client says that
-its `U` lets `t` go away (`hUa`), that `t` is not the last thread while it waits (`hlive`), that
-`U` holds when `t` sleeps (the kernel's recorded read `M`, which keeps the word's writes, read `e`;
-`t` had no pending wake and was not queued; `hUs`), and that `U` holds with `t` back at `out` after the kernel's
-read, a wake that was pending, or a spurious return (`t` was not queued; `hUo`), at the
-primitive's place `p` (the return is a step of the primitive's code). It goes on at `g` with the
-place `p` (`wp_wordWait`: at `g`). -/
-theorem wp_wordWaitTo (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord)
-    (p : K.Ph)
-    {ε : Type} {w : Nat} [Packed ε w] {io : Io} {e : ε} (hg : L.ph g = .out)
-    (hi : P.inv (upd G t g) m)
-    (hUa : ∀ rX, U (upd G t g) rX m → L.WInv (L.pl (upd G t g)) m →
-      U (upd G t (L.set g .away rnil)) rX m)
-    (hlive : ∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁)
-    (hUs : ∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
-      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
-      m₁.waiters.any (·.1 == t) = false →
-      W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead →
-      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
-      W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks →
-      W.Holds m₁ ((Packed.toBits e).setWidth 32) →
-      U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) })
-    (hUo : ∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
-      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
-      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
-      (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
-        (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
-          M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead ∧
-          W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
-      U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M)
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
-      Q ((), s) G₁ m' k)
-    (hcost : P.cost = none := by first | rfl | assumption)
-    (hlv : A (L.set g .away rnil) := by trivial) :
-    P.WP t ((futexWaitC io W.ptr e : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.futexWaitC fun k hk =>
-    ⟨L.set g .away rnil, hP.goAway hg hi hUa, fun G₁ m₁ hg₁ hi₁ => ?_⟩
-  exact hP.wordWaitStepTo hW hap p hg (hP.heldOut hg hi) hlive hUs hUo
-    (K' := fun _ G' m' => Q ((), s) G' m' k) (fun G₁ m' hc hi' => h k hk G₁ m' hc hi') hg₁ hi₁
-    hlv
-
-/-- **A futex wait at the word** (`wp_wordWaitTo`) that goes on at `g`. -/
-theorem wp_wordWait (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord)
-    {ε : Type} {w : Nat} [Packed ε w] {io : Io} {e : ε} (hg : L.ph g = .out)
-    (hi : P.inv (upd G t g) m)
-    (hUa : ∀ rX, U (upd G t g) rX m → L.WInv (L.pl (upd G t g)) m →
-      U (upd G t (L.set g .away rnil)) rX m)
-    (hlive : ∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁)
-    (hUs : ∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
-      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
-      m₁.waiters.any (·.1 == t) = false →
-      W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead →
-      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
-      W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks →
-      W.Holds m₁ ((Packed.toBits e).setWidth 32) →
-      U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) })
-    (hUo : ∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
-      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
-      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
-      (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
-        (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
-          M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead ∧
-          W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
-      U (upd G₁ t g) (rsum (W.cellsR m₁) rY) M)
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q ((), s) G₁ m' k)
-    (hcost : P.cost = none := by first | rfl | assumption)
-    (hlv : A (L.set g .away rnil) := by trivial) :
-    P.WP t ((futexWaitC io W.ptr e : CM Tgt σ Unit).run s) Q G m n :=
-  wp_wordWaitTo hP hW hap (K.pl.ph g) hg hi hUa hlive hUs (by rw [K.pl.set_self]; exact hUo)
-    (by rw [K.pl.set_self]; exact h) hcost hlv
 
 /-- `FStepIn` of a change of the OS state only (an interrupt's delivery, `Os.takeInterrupt`). -/
 theorem _root_.Zig.FStepIn.os (m : Mem) (hF : Heap) (o : OsState) : FStepIn hF m { m with os := o } :=

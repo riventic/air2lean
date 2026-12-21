@@ -9,7 +9,8 @@ import ZigLean.Sep.Full.AutoWP
 `Io.Condition`'s `signal`, `broadcast` and `waitUncancelable` (Zig 0.16.0 and 0.17.1) are the
 same code in every program that uses them, up to names and one difference between the versions: 0.16.0's
 `waitUncancelable` calls `waitInner(…, true)`, which holds the registration and the loops, and
-0.17.1 inlines that code into `waitUncancelable`. `IoCondCode Tgt` is that code passed as
+0.17.1 inlines that code into `waitUncancelable`. `IoCondCode Tgt F` is that code, over the futex
+slots `F : IoFutexImpl Tgt` of its `Io` (used only through their contract), passed as
 parameters, as `IoMutexCode` (`ZigLean/Sep/Full/IoMutex.lean`) is for `Io.Mutex`: a program's
 functions with their unfolding equations over the code's normal form (`bind_assoc`, `pure_bind`,
 `ite_bind`), the generated matches on the code's own exits as continuations of which the proof
@@ -37,7 +38,7 @@ open Conc Proto
 
 namespace IoCondCode
 
-variable {Tgt S : Type} [Packed S 32]
+variable {Tgt S : Type} [Packed S 32] (F : IoFutexImpl Tgt)
 
 /-- `signal`'s loop body, in normal form: the loop-entry tick; if the state has a waiter without
 a signal (`waiters > signals`), the `cmpxchg` that adds a signal; on success the epoch increment
@@ -63,7 +64,7 @@ def sbodyOf {σ E : Type} (wa si : S → BitVec 16) (mk : BitVec 16 → BitVec 1
       let i36 ← callMC (ptrProject p fun x => x.add 4)
       let _ ← atomicRmwC RmwOp.add false AtomicOrder.release 4 i36 (1 : BitVec 32)
       let i43 ← callMC (ptrProject p fun x => x.add 4)
-      futexWakeC io i43 (1 : BitVec 32)
+      F.wakeC io i43 (1 : BitVec 32)
       pure ret
   else pure stop
 
@@ -93,7 +94,7 @@ def bbodyOf {σ E : Type} (wa si : S → BitVec 16) (mk : BitVec 16 → BitVec 1
       let x_5 ← get
       let i47 ← sub false (wa (prev x_4)) (si (prev x_5))
       let i48 ← intCast false false 32 i47 (safe := false)
-      futexWakeC io i40 i48
+      F.wakeC io i40 i48
       pure ret
   else pure stop
 
@@ -142,7 +143,7 @@ def outerOf {σ E : Type} (ep : σ → BitVec 32) (setEp : σ → BitVec 32 → 
   callMC tick
   let x ← callMC (ptrProject p fun x => x.add 4)
   let x_1 ← get
-  futexWaitC io x (ep x_1)
+  F.waitC io x (ep x_1)
   let x ← callMC (ptrProject p fun x => x.add 4)
   let x ← atomicLoadC (n := 32) AtomicOrder.acquire 4 x
   modify fun s => setEp s x
@@ -181,8 +182,9 @@ inductive IoCondCode.WaitShape {Tgt R : Type} (core : Ptr → Io → Ptr → Con
         fin e))
       (hk : k rv = pure wret) (hfin : fin wret = pure ())
 
-/-- `Io.Condition`'s code in a program's generated code (module doc). -/
-structure IoCondCode (Tgt : Type) where
+/-- `Io.Condition`'s code in a program's generated code, over the futex slots `F` of its `Io`
+(module doc). -/
+structure IoCondCode (Tgt : Type) (F : IoFutexImpl Tgt) where
   /-- The mutex the wait unlocks and locks again. -/
   M : MutexImpl Tgt
   /-- `Io.Condition.State`, its fields `waiters` and `signals`, and its constructor. -/
@@ -218,7 +220,8 @@ structure IoCondCode (Tgt : Type) where
   sagain_ret : sagain sret = false := by rfl
   /-- `signal`'s loop body. -/
   sbody : Ptr → Io → CM Tgt σs Es
-  sbody_eq : ∀ p io, sbody p io = IoCondCode.sbodyOf wa si pack sprev ssetPrev srep sstop sret p io
+  sbody_eq : ∀ p io,
+    sbody p io = IoCondCode.sbodyOf F wa si pack sprev ssetPrev srep sstop sret p io
   /-- `signal`. -/
   signal : Ptr → Io → ConcM Tgt Unit
   signal_eq : ∃ (k : Es → CM Tgt σs Es) (fin : Es → ConcM Tgt Unit),
@@ -240,7 +243,8 @@ structure IoCondCode (Tgt : Type) where
   bagain_ret : bagain bret = false := by rfl
   /-- `broadcast`'s loop body. -/
   bbody : Ptr → Io → CM Tgt σb Eb
-  bbody_eq : ∀ p io, bbody p io = IoCondCode.bbodyOf wa si pack bprev bsetPrev brep bstop bret p io
+  bbody_eq : ∀ p io,
+    bbody p io = IoCondCode.bbodyOf F wa si pack bprev bsetPrev brep bstop bret p io
   /-- `broadcast`: `signal`'s entry around its own loop. -/
   broadcast : Ptr → Io → ConcM Tgt Unit
   broadcast_eq : ∃ (k : Eb → CM Tgt σb Eb) (fin : Eb → ConcM Tgt Unit),
@@ -276,7 +280,7 @@ structure IoCondCode (Tgt : Type) where
   /-- The outer loop's body. -/
   outer : Ptr → Io → Ptr → CM Tgt σ E
   outer_eq : ∃ k : E → CM Tgt σ E,
-    (∀ p io q, outer p io q = IoCondCode.outerOf ep setEp setPrev inner iagain k p io q) ∧
+    (∀ p io q, outer p io q = IoCondCode.outerOf F ep setEp setPrev inner iagain k p io q) ∧
     k istop = pure orep ∧ k done = pure done
   /-- The wait's core, with its return value. -/
   R : Type
@@ -293,7 +297,7 @@ namespace IoCondCode
 
 attribute [instance] IoCondCode.pk IoCondCode.inhs IoCondCode.inhb IoCondCode.inh
 
-variable {Tgt : Type} (X : IoCondCode Tgt)
+variable {Tgt : Type} {F : IoFutexImpl Tgt} (X : IoCondCode Tgt F)
 
 /-! ## The state's values
 
@@ -520,7 +524,7 @@ theorem sig_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     -- and its wake, on failure a repeat with the value read
     rw [show FCond.afterSRead h c b = .sl h c by simp [FCond.afterSRead, hsv]] at hi
     clear hsp
-    fsym [FCond.wp_postAs hC X.s_dec (sh := h) (c := c), FCond.wp_bump hC, FCond.wp_wakeEp hC,
+    fsym [FCond.wp_postAs hC X.s_dec (sh := h) (c := c), FCond.wp_bump hC, FCond.wp_wakeEp F hC,
       hC.wp_projE (t := t), FCond.SigPost.ofPost, X.s_post hsv, X.s_eq, X.s_w, X.s_s, X.s_mk,
       X.s_bits, C.ph_set, hC.lph, C.set_set, FCond.set_of, (FCond.set_of hgx), FCond.ptr_ep,
       FCond.SOk, sigInv, sigPost, X.sagain_ret, X.sagain_rep, X.sprev_set, hb]
@@ -586,7 +590,7 @@ theorem bc_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     -- epoch's increment and the wake of `waiters - signals`, on failure a repeat with the value
     rw [show FCond.afterSRead h c b = .sl h c by simp [FCond.afterSRead, hsv]] at hi
     clear hsp
-    fsym [FCond.wp_postAs hC X.s_dec (sh := h) (c := c), FCond.wp_bump hC, FCond.wp_wakeEp hC,
+    fsym [FCond.wp_postAs hC X.s_dec (sh := h) (c := c), FCond.wp_bump hC, FCond.wp_wakeEp F hC,
       hC.wp_projE (t := t), FCond.SigPost.ofPostAll, X.s_bpost hsv, X.s_bserved,
       Zig.intCast_unsigned_widen, BitVec.toNat_setWidth, X.s_eq, X.s_w, X.s_s, X.s_mk,
       X.s_bits, C.ph_set, hC.lph, C.set_set, FCond.set_of, (FCond.set_of hgx), FCond.ptr_ep,
@@ -753,7 +757,8 @@ theorem outer_body (hC' : C.Fits L P U ok) (hcost : P.cost = none)
   refine WP.bind (WP.callMC_ptrProject (hC.projE hi) ?_)
   dsimp only
   rw [FCond.ptr_ep]
-  refine WP.bind (FCond.wp_waitEp hC' (BitVec.setWidth_eq (X.ep s)) gR_ph (gR_lph hC) hi hlive
+  refine WP.bind (FCond.wp_waitEp F hC' (BitVec.setWidth_eq (X.ep s)) gR_ph (gR_lph hC) hc
+    (F.waitPre_plain t _ (by simpa only [gR, hC.lpart, L.part_set] using hplain)) hi hlive
     fun k₁ hk₁ G₁ m₁ hc₁ hi₁ => ?_)
   rw [FCond.afterWait, gR_set] at hi₁
   dsimp only
