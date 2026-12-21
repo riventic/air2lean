@@ -402,6 +402,16 @@ FIXTURES = [
      ["--namespace", f"UnionFieldWrite.V{v.replace('.', '_')}", "--prefix", "union_field_write."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
+    # two-locks/check.sh (ledger #two-lock-product): one translation per version, and its mutants.
+    (f"tests/roadmap/two-locks/TwoLocks/V{v.replace('.', '_')}/Gen.lean", f"tests/roadmap/two-locks/air/{v}",
+     ["--namespace", f"TwoLocks.V{v.replace('.', '_')}", "--prefix", "two_locks."], "exact")
+    for v in ("0.16.0", "0.17.1")
+] + [
+    (f"tests/roadmap/two-locks/TwoLocks/Mutant/{module}/Gen.lean", f"tests/roadmap/two-locks/mutants/air/{name}",
+     ["--namespace", f"TwoLocks.Mutant.{module}", "--prefix", f"{name}."], "exact")
+    for name, module in (("wrong_release", "WrongRelease"), ("other_resource", "OtherResource"),
+                         ("lock_order", "LockOrder"))
+] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): two sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",
      f"tests/roadmap/enc-exactness/air/{v}/{src}",

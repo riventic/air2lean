@@ -2300,9 +2300,31 @@
         {
           "path": "tests/roadmap/cond-broadcast/check.sh",
           "anchor": "0.14.1: the translation was expected to be rejected"
+        },
+        {
+          "path": "tests/roadmap/two-locks/TwoLocks/Negative.lean",
+          "anchor": "theorem not_holdsB"
         }
       ],
       "mutants": [
+        {
+          "name": "wrong_release",
+          "path": "tests/roadmap/two-locks/mutants/wrong_release.zig",
+          "category": "invariant-transfer",
+          "anchor": "    p.y += 1;\n    p.a.unlock(p.io);"
+        },
+        {
+          "name": "other_resource",
+          "path": "tests/roadmap/two-locks/mutants/other_resource.zig",
+          "category": "invariant-transfer",
+          "anchor": "    p.y += 1;\n    p.b.lockUncancelable(p.io);"
+        },
+        {
+          "name": "lock_order",
+          "path": "tests/roadmap/two-locks/mutants/lock_order.zig",
+          "category": "invariant-transfer",
+          "anchor": "    p.b.lockUncancelable(p.io);\n    p.a.lockUncancelable(p.io);"
+        },
         {
           "name": "y",
           "path": "scripts/mutate.sh",

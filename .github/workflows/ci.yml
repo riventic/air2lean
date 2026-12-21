@@ -2085,6 +2085,12 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-broadcast/check.sh
 
+      # Two nested mutexes with a lock order (engine ledger #two-lock-product): the client over
+      # every `MutexImpl`, the wrong clients' negatives, and the mutants of its Zig source.
+      - name: Two nested mutexes
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/two-locks/check.sh
+
       # C14: the `Thread.*` contracts hold for `threadsync`'s 0.14.1 translation (built in the
       # golden row of 0.14.1); its mutants (a wrong futex op, a wrong clamp, a dropped wake), each in
       # a check tree, must fail in the proof module of their code. Version-independent: one row.

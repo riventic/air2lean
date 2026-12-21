@@ -1,5 +1,5 @@
 import TwoLocks.Code
-import TwoLocks.Gen
+import TwoLocks.V0_17_1.Gen
 import ZigLean.Conc.RunResult
 import ZigLean.Sep.Full.IoMutex
 
@@ -8,12 +8,13 @@ import ZigLean.Sep.Full.IoMutex
 
 The per-item obligations of the translation: its `Io.Mutex` is a mutex (`ioMutex`, from the std
 code's `IoMutexCode`), and its functions are `TwoLockCode`'s normal forms (`code`). The walks and
-the results are the generic client's (`TwoLocks/Code.lean`).
+the results are the generic client's (`TwoLocks/Code.lean`). This file is the 0.17.1 instance; the
+other version's is its copy with the version renamed (`scripts/fixtures.py instance`, check.sh).
 -/
 
 open Zig Zig.Conc Zig.Full Zig.TwoLocksClient
 
-namespace TwoLocks
+namespace TwoLocks.V0_17_1
 
 /-- The states of `Io.Mutex`. -/
 def ioMutexS : LockWord.States Io_Mutex_State where
@@ -113,4 +114,4 @@ theorem twoLocks_completes :
   iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-end TwoLocks
+end TwoLocks.V0_17_1

@@ -16,8 +16,8 @@ const Pair = struct {
 fn both(p: *Pair) void {
     p.a.lockUncancelable(p.io);
     p.x += 1;
-    p.b.lockUncancelable(p.io);
     p.y += 1;
+    p.b.lockUncancelable(p.io);
     p.b.unlock(p.io);
     p.a.unlock(p.io);
 }

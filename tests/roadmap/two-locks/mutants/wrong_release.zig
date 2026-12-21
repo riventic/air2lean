@@ -26,7 +26,7 @@ fn both(p: *Pair) void {
 fn inner(p: *Pair) void {
     p.b.lockUncancelable(p.io);
     p.y += 1;
-    p.b.unlock(p.io);
+    p.a.unlock(p.io);
 }
 
 fn work(p: *Pair) void {

@@ -13,8 +13,8 @@ import TwoLocks.Code
   (`inner_control`, `nest_control`): the holder of `b` unlocks `a`; `y` is read under `a`; `a` is
   taken while `b` is held (the inverted lock order has no rule).
 
-The fixture's mutants (`mutants/*.zig`, `mutations.py`) are these clients in Zig, each with a
-schedule on which the translated program fails.
+The same mistakes in Zig are the fixture's mutants (`mutants/*.zig`), each with a schedule on
+which the translated program fails (`TwoLocks/Mutant/*/Fails.lean`).
 -/
 
 namespace Zig

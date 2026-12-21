@@ -15,15 +15,42 @@
     "air/0.17.1/two_locks.inner.json": "ae4029694c34b458a5c55eadf4cdec4982f5d052c263f23b3dad0c61c15fa3c2",
     "air/0.17.1/two_locks.read.json": "487ed0a3dd134526198c03535ac85521adc261da17fb6829eeb0191dabf16064",
     "air/0.17.1/two_locks.twoLocks.json": "543496cbaeb21fdf9b054582115dbc6ca876aa3e2fd142c32792a1a9c44847c7",
-    "air/0.17.1/two_locks.work.json": "7f53e2a67d1fd766b2a1371afca6fe87e11a89befc3a756d8f8a698fc20acdbe"
+    "air/0.17.1/two_locks.work.json": "7f53e2a67d1fd766b2a1371afca6fe87e11a89befc3a756d8f8a698fc20acdbe",
+    "mutants/air/lock_order/Io.Mutex.lockUncancelable.json": "0b76201c6bd5342b19a9b4740ac68a7eb44a6010fb8d852a37ab5a5dd4a72a63",
+    "mutants/air/lock_order/Io.Mutex.unlock.json": "2a6324600820791b28b30a7ac092db0766f86beef8843476796a23be1b8a48ac",
+    "mutants/air/lock_order/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "mutants/air/lock_order/lock_order.both.json": "fc7411ef437fbc051973f162cafec072227d560bd0aa389363ea8d479ed8d316",
+    "mutants/air/lock_order/lock_order.inner.json": "c7884cff7834be3fa7a176c7f3b3781780e5ddb9430b0797d434e3c9aeece362",
+    "mutants/air/lock_order/lock_order.read.json": "c0dcbf562aa2d115a3a83b1a11c4068868b27cad5828cfdc554f4dcea3c19a80",
+    "mutants/air/lock_order/lock_order.twoLocks.json": "aa25ab61ee0c9b46ce68896fca2a306cb140d98073f6d5eb6a910fecc6c79b5f",
+    "mutants/air/lock_order/lock_order.work.json": "9b9ad81422108452b3e0fcd1f7cb142f5f9d107babe0970b5369dcb0c0df6c27",
+    "mutants/air/other_resource/Io.Mutex.lockUncancelable.json": "0b76201c6bd5342b19a9b4740ac68a7eb44a6010fb8d852a37ab5a5dd4a72a63",
+    "mutants/air/other_resource/Io.Mutex.unlock.json": "2a6324600820791b28b30a7ac092db0766f86beef8843476796a23be1b8a48ac",
+    "mutants/air/other_resource/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "mutants/air/other_resource/other_resource.both.json": "baf1b5535107c67ddbda4b2019e87759b09d72f3dbabc72e0069a43267a50016",
+    "mutants/air/other_resource/other_resource.inner.json": "e07e6c34bee4eab1f7089c5744703686e51a62a7698c28210fda701bad7d071c",
+    "mutants/air/other_resource/other_resource.read.json": "c217cc0b025f25510fcd17ad906d22bafdeee50ea7c3f19eee5b6b24080405bd",
+    "mutants/air/other_resource/other_resource.twoLocks.json": "daf5a76d7f48bb2187623911035c8831854809c016280d34e1d705cd6f798143",
+    "mutants/air/other_resource/other_resource.work.json": "ff9c62dad22d53e4611c6435e2f220377c9f7c6a14f301e847fa599a8c34937c",
+    "mutants/air/wrong_release/Io.Mutex.lockUncancelable.json": "0b76201c6bd5342b19a9b4740ac68a7eb44a6010fb8d852a37ab5a5dd4a72a63",
+    "mutants/air/wrong_release/Io.Mutex.unlock.json": "2a6324600820791b28b30a7ac092db0766f86beef8843476796a23be1b8a48ac",
+    "mutants/air/wrong_release/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "mutants/air/wrong_release/wrong_release.both.json": "1b1ccdcf9e262f1d286e193a88789131b62f6a351e916187c1ca465297b1759b",
+    "mutants/air/wrong_release/wrong_release.inner.json": "13328296df8976f00c67c0d43484929c85130ccb2690da3f02eea46deb9284c0",
+    "mutants/air/wrong_release/wrong_release.read.json": "4d9c1e1f608a3f42424f6de28503e7c36d897fb9b29a9454ec6a6290a0c6a0ce",
+    "mutants/air/wrong_release/wrong_release.twoLocks.json": "c6fab60038699b8030f20ce58fec3f2ca2b3250605914b703397a3b5da6e9dbb",
+    "mutants/air/wrong_release/wrong_release.work.json": "de47fd52e9267d249d5459dbbb7b10e8be23a9182628b6e663cb55306d7c8aeb"
   },
   "compilers": {
     "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
     "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
   },
-  "manifest_sha256": "d13cb9f82d26eae83d34fd4e664b6605478602d1eecf74680d95b950c8596311",
+  "manifest_sha256": "bc57abbd3b7c652c3412ef19ea1e9558e0a093f7619a91dd61c6369076798442",
   "schema": 1,
   "sources_sha256": {
+    "mutants/lock_order.zig": "779e1be0e48011ee6decfa6f4f868ce2a396eb752af7d2861b9d2c8506925acb",
+    "mutants/other_resource.zig": "0067ec8b87fd21642b43f63e1a006f5fb38c4be87ac5bcf3681a4fc7f7d88a47",
+    "mutants/wrong_release.zig": "bd22a936f690d3fc1339e28d36fae1766e6e88f97da26dc00e93ae058c2c0fb9",
     "two_locks.zig": "cd03a1be9626480d33b8b2289b323b254876421b9216582749be08f1762dee05"
   }
 }
