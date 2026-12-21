@@ -491,9 +491,12 @@ the budget; `N2`'s, queried next in the same run, is found. -/
 example : True := by
   run_tac withRunCaches do
     let w := mkApp (mkConst ``BitVec) (mkNatLit 64)
-    if (← encFieldOf? (mkConst ``N9) w 0).isSome then
+    let word (T : Name) := do
+      let enc (U : Expr) := synthInstance (mkApp (mkConst ``Zig.Enc) U)
+      encFieldOf? (mkConst T) w (← enc (mkConst T)) (← enc w) 0
+    if (← word ``N9).isSome then
       throwError "N9's word within the nesting budget: deepen the chain"
-    if (← encFieldOf? (mkConst ``N2) w 0).isNone then
+    if (← word ``N2).isNone then
       throwError "N2's word: the failure under the nesting budget was cached"
   trivial
 

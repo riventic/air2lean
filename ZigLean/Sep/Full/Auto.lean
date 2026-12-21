@@ -2605,9 +2605,10 @@ def encFieldDirect (T iT : Expr) (fs : Array FieldInfo) (j : Nat) :
     let .const sn us := Tw.getAppFn | throwError "fsym: not a structure"
     let ctor := getStructureCtor (← getEnv) sn
     mkLambdaFVars #[s, v] (mkAppN (mkAppN (mkConst ctor.name us) Tw.getAppArgs) parts)
-  let ty := mkEncField T f.ty iT f.enc f.lo get set
-  let pf ← mkFreshExprMVar ty
-  let some [gFit, gGet, gSet] ← observing? (evalTacticAt (← `(tactic| refine ⟨?_, ?_, ?_⟩)) pf.mvarId!)
+  let pf ← mkFreshExprMVar (mkEncField T f.ty iT f.enc f.lo get set)
+  -- (not a tactic: elaborated, `EncField.mk` would synthesize `f.enc`, which need not be an instance)
+  let some [gFit, gGet, gSet] ← observing? (pf.mvarId!.apply
+      (mkAppN (mkConst ``Zig.Full.EncField.mk) #[T, f.ty, iT, f.enc, mkNatLit f.lo, get, set]))
     | return none
   let id (s : String) : Ident := mkIdent (.mkSimple s)
   let (hs, hd, hc, hv) := (id "hs", id "hd", id "hc", id "hv")
@@ -8197,12 +8198,22 @@ def rewriteCmd (g : MVarId) (L : Bk) (α P Q c x : Expr) (r : Simp.Result) : Met
     else z) Q) x r
   applySimpResultToTarget g (mkT L α P c Q) rt
 
+/-- The pointer of an atom that owns consecutive bytes, and their number: a region's bytes, or a
+typed value's size. -/
+def ownedExtent? (a : Expr) : MetaM (Option (Expr × Expr)) := do
+  if let some r := regionArgs? a then return some (r[0]!, ← mkAppM ``Array.size #[r[5]!])
+  unless a.isAppOfArity ``Zig.Full.FAssn.up 1 && a.appArg!.isAppOfArity ``Zig.pts 5 do return none
+  let v := a.appArg!
+  let some n ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) (v.getArg! 0) (v.getArg! 1)) | return none
+  return some (v.getArg! 2, mkNatLit n)
+
 /-- **A literal pointer of a command, rebased.** A literal pointer argument of the command `x`
-that the state `P` does not name (generated code's address of a global's item, evaluated: `⟨some 0, 15⟩`)
-restated from the state's region that holds it as `p.add (q.off - p.off)`
-(`ptr_eq_add_off_sub`; the state's regions are disjoint, so at most one holds it): the rules and
-providers about a pointer derived from a region's apply to it (`regionStoreAdd`,
-`ReadsAt.regionIn`). The command so restated and `x = x'`, or none. -/
+that the state `P` does not name (generated code's address of a global's item or field, evaluated:
+`⟨some 0, 15⟩`) restated from the state's region or typed value that holds it as
+`p.add (q.off - p.off)` (`ptr_eq_add_off_sub`; the state's atoms are disjoint, so at most one holds
+it): the rules and providers about a pointer derived from an atom's apply to it (`regionStoreAdd`,
+`ReadsAt.regionIn`, the field rules `encField_load`/`_store`). The command so restated and
+`x = x'`, or none. -/
 def rebaseLitPtr? (P x : Expr) : TacticM (Option (Expr × Expr)) := do
   let ptr := mkConst ``Zig.Ptr
   unless x.getAppArgs.any (·.isAppOfArity ``Zig.Ptr.mk 2) do return none
@@ -8211,26 +8222,25 @@ def rebaseLitPtr? (P x : Expr) : TacticM (Option (Expr × Expr)) := do
   let named := ats.flatMap fun a =>
     (if a.isAppOfArity ``Zig.Full.FAssn.up 1 then a.appArg! else a).getAppArgs
   -- (the pointer arguments of the command that are closed literals `⟨b, o⟩` no atom names, not
-  -- ones derived by `Ptr.add` from a region's: a rebased pointer is never rebased again)
+  -- ones derived by `Ptr.add` from an atom's: a rebased pointer is never rebased again)
   let lits := x.getAppArgs.filter fun q =>
     q.isAppOfArity ``Zig.Ptr.mk 2 && !q.hasFVar && !q.hasMVar && !named.contains q
   if lits.isEmpty then return none
-  -- (the regions with a known block, once)
-  let regions ← (ats.filterMap regionArgs?).filterMapM fun r => do
-    if r[0]!.hasExprMVar then return none
-    return (← blockOf r[0]!).map (r, ·)
-  if regions.isEmpty then return none
+  -- (the owned bytes with a known block, once)
+  let extents ← ats.filterMapM fun a => do
+    let some (p, n) ← ownedExtent? a | return none
+    if p.hasExprMVar then return none
+    return (← blockOf p).map ((p, n), ·)
+  if extents.isEmpty then return none
   for q in lits do
     let s ← saveState
     try
       let some (bq, hq) ← blockOf q | s.restore; continue
-      for (r, b, hp) in regions do
-        let p := r[0]!
+      for ((p, n), b, hp) in extents do
         unless ← withReducible (isDefEq b bq) do continue
         let po ← mkAppM ``Zig.Ptr.off #[p]
         let qo ← mkAppM ``Zig.Ptr.off #[q]
-        let size ← mkAppOptM ``Nat.cast #[mkConst ``Int, mkConst ``instNatCastInt,
-          ← mkAppM ``Array.size #[r[5]!]]
+        let size ← mkAppOptM ``Nat.cast #[mkConst ``Int, mkConst ``instNatCastInt, n]
         unless (← proveArith (← mkAppM ``LE.le #[po, qo])).isSome &&
             (← proveArith (← mkAppM ``LT.lt #[qo, ← mkAppM ``HAdd.hAdd #[po, size]])).isSome do
           continue
@@ -9226,7 +9236,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       s.restore
     let [g'] ← evalTacticAt (← `(tactic| refine Zig.Full.Auto.C.pick _ fun _ => ?_)) g | throwError "fsym: pick"
     return ← walk g' user extra (fuel - 1)
-  -- a literal pointer that the state does not name: from the region that holds it, before any
+  -- a literal pointer that the state does not name: from the atom that holds it, before any
   -- rule (a rule about a store at its own pointer, `regionStoreEnc0`, would otherwise carve a
   -- region at the literal out of the state's, which the post cannot join back)
   if let some (x', e) ← rebaseLitPtr? P x then

@@ -193,6 +193,20 @@ struct's decoding (`do pure { f := ← Enc.decodeAt bs o, … }`, as the transla
 (`result_bind_eq_pure`, `decode_write_*`) and descends into a field of a field by
 `EncField.comp` (a slice's `len` in a list header: `get := fun s => s.items.len`). A decoding of
 another shape, or an access that straddles fields, gives no field: the rules do not apply.
+
+A tuple in memory has a dictionary and no instance (`Enc.tupleCons`, `Enc.tupleLast`,
+[aggregate-casts.md §Tuples in memory](aggregate-casts.md#tuples-in-memory)), so a field is
+derived at the encodings that the goal names. `tupleFields?` reads the offsets and the fields'
+dictionaries off it, and the field is the library's `EncField.tupleHead` or `EncField.tupleLast`
+under one `EncField.tupleTail` for each field before it (`AutoRules.lean`, from
+`Enc.tupleCons_decode_extract` and `Enc.tupleCons_decode_write` of `ZigLean/Mem/TupleLaws.lean`):
+`get` is the right-nested projection (`fun s => s.2.1`), `set` the tuple with that component
+replaced. The lemmas are stated for every arity, offsets, element types and dictionaries (so both
+byte orders); `fsym` needs the offsets and sizes to be numbers. A field whose bytes overlap
+another's gives no field. A tuple in a struct, a struct in a tuple and a tuple in a tuple go
+through `EncField.comp`. Regression: `tests/roadmap/sep-auto/SepAuto/Tuples.lean` and, on
+translated code at each Zig version, `tests/roadmap/tuple-memory/TupleMemory/<version>/Walk.lean`.
+
 Equations of such values (`{ h with capacity := c }` against a module's `hdr ptr len cap`) are
 proved field by field up to arithmetic (`proveEq` unfolds a user definition of a value; a fact
 `p.elem 4 i = p.elem 4 j` by `congrEq`). Regression: `tests/roadmap/sep-auto/SepAuto/Fields.lean`.

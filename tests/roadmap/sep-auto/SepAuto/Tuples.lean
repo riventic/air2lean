@@ -81,6 +81,21 @@ theorem five (p : Ptr) (v : BitVec 64 × BitVec 0 × Bool × BitVec 16 × BitVec
         up (@pts _ t5 p 16 (v.1, v.2.1, b, v.2.2.2.1, x))) := by
   fsym
 
+/-- In a thread: the same rules with the locality of the field's access. -/
+theorem in_thread (p : Ptr) (v : BitVec 8 × BitVec 32 × BitVec 8) (x : BitVec 32) :
+    FTTotalTriple (up (@pts _ t3 p 4 v))
+      (do let y ← load (BitVec 32) 4 (p.add 4); store 4 (p.add 4) x; pure y)
+      (fun r => ⟪r = v.2.1⟫ ⋆ up (@pts _ t3 p 4 (v.1, x, v.2.2))) := by
+  fsym
+
+/-- A global tuple's field pointers are literals (`⟨some 7, 12⟩`: byte 4 of the tuple at
+`⟨some 7, 8⟩`). -/
+theorem literal_pointer (v : BitVec 8 × BitVec 32 × BitVec 8) (x : BitVec 8) :
+    FTotalTriple (up (@pts _ t3 ⟨some 7, 8⟩ 4 v))
+      (do let y ← load (BitVec 32) 4 (⟨some 7, 12⟩ : Ptr); store 1 (⟨some 7, 16⟩ : Ptr) x; pure y)
+      (fun r => ⟪r = v.2.1⟫ ⋆ up (@pts _ t3 ⟨some 7, 8⟩ 4 (v.1, v.2.1, x))) := by
+  fsym
+
 section Big
 
 open scoped Zig.BigEndian
