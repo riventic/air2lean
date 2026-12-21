@@ -21,7 +21,11 @@ byte `0` of block `0`. Both may hold a read share of that byte.
 5. `readers_ownsRes`: under option R (`Mem.OwnsRes`: full ownership of the exclusive bytes, read
    ownership of the partial shares) each reader owns its half share of the byte.
 6. `gather_not_ownsRes`: but thread `1` does not own the whole share gathered from both halves,
-   which is exclusive: the gathering rules fail closed (`FOwned.join`, `FLock.NoGather`).
+   which is exclusive.
+7. `gather_not_owned`: so the gather premise of the rules (`Mem.OwnsGather`: `FOwned.join`,
+   `FLock.Inv.acq`, `FLock.Inv.take`) does not hold here: without an order of thread `0`'s read
+   before thread `1` no rule gathers the halves. With it (both readers joined) they gather:
+   `ShareGather.lean`.
 
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`.
 -/
@@ -118,12 +122,27 @@ theorem readers_ownsRes (c : Cell) (t : ThreadId) : (twoReaders).OwnsRes t (shar
     subst he; exact absurd hw (by decide)
 
 /-- **The second reader does not own the gathered whole share** (`Mem.OwnsRes`): the first
-reader's read is not before its clock. So gathering the two halves at a join or an acquire fails
-closed (`FOwned.join`'s `hg`, `FLock.NoGather`; engine ledger #share-gather). -/
+reader's read is not before its clock. -/
 theorem gather_not_ownsRes (c : Cell) : ¬ (twoReaders).OwnsRes 1 (shareRes (cellH c) Frac.one) := by
   intro ho
   have := ho.1 readEntry (by simp [twoReaders]) (.inl ⟨0, Nat.le_refl _, by decide, whole_excl c⟩)
   revert this; decide +kernel
+
+/-- The whole share of the byte is its two halves. -/
+theorem whole_halves (c : Cell) : shareRes (cellH c) Frac.one =
+    rsum (shareRes (cellH c) half) (shareRes (cellH c) half) := by
+  have h : half.add half = Frac.one := by
+    simp only [half, Frac.add, Frac.one, Frac.mk.injEq]; grind
+  simp only [shareRes, rsum, FHeap.union_empty, Know.none_union]
+  rw [← h, Ghost.sharesOf_add]
+
+/-- **The gather premise rejects the two unordered readers** (`Mem.OwnsGather`): each owns its
+half (`readers_ownsRes`), so the premise would give thread `1` the whole share, which it does not
+own (`gather_not_ownsRes`). -/
+theorem gather_not_owned (c : Cell) :
+    ¬ (twoReaders).OwnsGather 1 (shareRes (cellH c) half) (shareRes (cellH c) half) := fun hg =>
+  gather_not_ownsRes c (whole_halves c ▸
+    (readers_ownsRes c 1).gather (readers_ownsRes c 1) hg)
 
 #print axioms reader_not_owns
 #print axioms readers_ownsR
@@ -131,5 +150,6 @@ theorem gather_not_ownsRes (c : Cell) : ¬ (twoReaders).OwnsRes 1 (shareRes (cel
 #print axioms writer_races
 #print axioms readers_ownsRes
 #print axioms gather_not_ownsRes
+#print axioms gather_not_owned
 
 end Zig.ShareRaceCX

@@ -1357,13 +1357,23 @@ jobs:
           assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
           EOF
           # Read shares and the race clocks: two concurrent readers do not own a byte, may both read
-          # it without a race, and a write to it races.
+          # it without a race, a write to it races, and their halves do not gather.
           lake env lean tests/roadmap/sep-full/ShareRaceCX.lean 2>&1 | tee "$RUNNER_TEMP/sep-full/share-race-cx.log"
           python3 - "$RUNNER_TEMP/sep-full/share-race-cx.log" <<'EOF'
           import re, sys
           text = open(sys.argv[1]).read()
           used = {a.strip() for group in re.findall(r'axioms: \[([^\]]*)\]', text) for a in group.split(',')}
-          assert ': error' not in text and text.count('depends on axioms') == 6, text
+          assert ': error' not in text and text.count('depends on axioms') == 7, text
+          assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
+          EOF
+          # Two readers with half shares, both joined: the halves gather and `main` writes, for
+          # every schedule.
+          lake env lean tests/roadmap/sep-full/ShareGather.lean 2>&1 | tee "$RUNNER_TEMP/sep-full/share-gather.log"
+          python3 - "$RUNNER_TEMP/sep-full/share-gather.log" <<'EOF'
+          import re, sys
+          text = open(sys.argv[1]).read()
+          used = {a.strip() for group in re.findall(r'axioms: \[([^\]]*)\]', text) for a in group.split(',')}
+          assert ': error' not in text and text.count('depends on axioms') == 3, text
           assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
           EOF
           # Persistent const-global knowledge: two allocator handles through one vtable; the exclusive
