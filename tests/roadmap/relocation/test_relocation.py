@@ -355,13 +355,19 @@ class Names(Repo):
         self.legacy = row('Zq.Legacy.a', 'ZigLean.Xb.Os.Rules', original='Zq.a')
         self.renames = [{'from': 'Zq.a', 'to': 'Zq.Legacy.a'}]
 
-    def index(self, definition, usages):
-        """The .ilean of ZigLean.Xc.Rules (the built tree's reference index)."""
-        path = self.repo / '.lake/build/lib/lean/ZigLean/Xc/Rules.ilean'
+    def index(self, references=None, module='ZigLean.Xc.Rules'):
+        """The .ilean of `module` (the built tree's reference index): `references` maps a constant
+        to its definition and usage ranges."""
+        path = self.repo / '.lake/build/lib/lean' / regen.module_path(module).replace('.lean', '.ilean')
         path.parent.mkdir(parents=True, exist_ok=True)
-        key = json.dumps({'c': {'m': 'ZigLean.Xc.Rules', 'n': 'Zq.a'}})
-        path.write_text(json.dumps({'version': 5, 'module': 'ZigLean.Xc.Rules', 'references': {
-            key: {'definition': definition, 'usages': [u + ['Zq.b'] for u in usages]}}}))
+        path.write_text(json.dumps({'version': 5, 'module': module, 'references': {
+            json.dumps({'c': {'m': module, 'n': name}}): {'definition': definition,
+                                                          'usages': [u + ['Zq.b'] for u in usages]}
+            for name, (definition, usages) in (references or {}).items()}}))
+
+    def index_all(self):
+        for module in self.modules:
+            self.index(module=module)
 
     def relocate_with(self, rows, renames=(), dry_run=False):
         self.map = mapping(self.tmp.name, namespaces=NAMESPACES, renames=renames)
@@ -373,9 +379,12 @@ class Names(Repo):
         with self.assertRaisesRegex(regen.Failed, r'name collision Zq.a: Zq.Xf.a \(ZigLean.Xb.Core.Res\) and '
                                                   r'Zq.a \(ZigLean.Xb.Os.Rules\)'):
             self.relocate_with([self.full, row('Zq.a', 'ZigLean.Xb.Os.Rules')], dry_run=True)
+        with self.assertRaisesRegex(regen.Failed, r'module\(s\) of the declaration list have no .ilean'):
+            self.relocate_with([self.full, self.legacy], self.renames, dry_run=True)
+        self.index_all()
         with self.assertRaisesRegex(regen.Failed, 'no .ilean defines it'):
             self.relocate_with([self.full, self.legacy], self.renames, dry_run=True)
-        self.index(site(2, RULES, 'a'), [site(3, RULES, 'a = 1')[:2] + [3, site(3, RULES, 'a = 1')[1] + 1]])
+        self.index({'Zq.a': (site(2, RULES, 'a'), [site(3, RULES, 'a = 1')[:2] + [3, site(3, RULES, 'a = 1')[1] + 1]])})
         report = self.relocate_with([self.full, self.legacy], self.renames)
         self.assertIn('rename Zq.a -> Zq.Legacy.a', report)
         # relative where it is written relative, after a character of two UTF-16 units
@@ -389,8 +398,38 @@ class Names(Repo):
         report = self.relocate_with([], self.renames)
         self.assertIn('0 module(s) to move, 0 file(s) to rewrite', report[0])
 
+    def test_a_rename_row_takes_the_declarations_in_it(self):
+        # `Zq.a.left` goes with `Zq.a`; a field (`h.left`) names it through the type, renamed too
+        text = RULES.replace('\nend Zq', 'theorem a.left : a = 1 := rfl\ntheorem c (h : a = 1) : a = 1 := h.left\n\nend Zq')
+        (self.repo / 'ZigLean/Xc/Rules.lean').write_text(text)
+        git(self.repo, 'commit', '-qam', 'left')
+        self.index_all()
+        self.index({'Zq.a': (site(2, text, 'a'), []),
+                    'Zq.a.left': (site(4, text, 'a.left'), [site(5, text, 'left')])})
+        rows = [self.full, self.legacy, row('Zq.Legacy.a.left', 'ZigLean.Xb.Os.Rules', original='Zq.a.left')]
+        report = self.relocate_with(rows, self.renames)
+        self.assertIn('rename Zq.a.left -> Zq.Legacy.a.left', report)
+        self.assertEqual(self.read('ZigLean/Xb/Os/Rules.lean'),
+                         text.replace('def a', 'def Legacy.a').replace('theorem a.left', 'theorem Legacy.a.left'))
+
+    def test_a_use_a_new_name_would_take_is_qualified(self):
+        # `b` in `Zq.Zw` meant `Zq.Yv.b` (opened); the new name `Zq.b` of `Zq.Xf.b` would take it
+        text = ('namespace Zq\nnamespace Xf\ndef b := 1\nend Xf\nnamespace Yv\ndef b := 2\nend Yv\n'
+                'namespace Zw\nopen Yv\ntheorem t : b = 2 := rfl\nend Zw\nend Zq\n')
+        (self.repo / 'ZigLean/Xc/Rules.lean').write_text(text)
+        git(self.repo, 'commit', '-qam', 'shadow')
+        self.index_all()
+        self.index({'Zq.Yv.b': (site(5, text, 'b'), [site(9, text, 'b')])})
+        rows = [row('Zq.b', 'ZigLean.Xb.Os.Rules', original='Zq.Xf.b'), row('Zq.Yv.b', 'ZigLean.Xb.Os.Rules'),
+                row('Zq.Zw.t', 'ZigLean.Xb.Os.Rules')]
+        report = self.relocate_with(rows)
+        self.assertIn('qualify ZigLean/Xc/Rules.lean:10: b -> Yv.b (for Zq.Yv.b: Zq.b would take it)', report)
+        self.assertEqual(self.read('ZigLean/Xb/Os/Rules.lean'), text.replace('namespace Xf\n', '').replace(
+            'end Xf\n', '').replace('t : b', 't : Yv.b'))
+
     def test_a_stale_index_blocks(self):
-        self.index(site(3, RULES, 'b'), [])
+        self.index_all()
+        self.index({'Zq.a': (site(3, RULES, 'b'), [])})
         with self.assertRaisesRegex(regen.Failed, "'b' is not a use of Zq.a"):
             self.relocate_with([self.full, self.legacy], self.renames, dry_run=True)
 

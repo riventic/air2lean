@@ -33,12 +33,13 @@ namespace: qualified names everywhere, and in Lean its namespace commands, `open
 relative names. A relocation that renames declarations needs the built tree's declaration list
 under its renaming (`--declarations FILE`, else made with `scripts/assumptions.py --declarations`):
 it refuses a new name that two declarations would share; a `renames` row resolves one, renamed
-first at the uses the tree's Lean reference index (`.ilean`) records. It refuses a dirty tree, a module in an emptied directory without a
-row, and a target that exists. It reports what no row can rewrite (an emptied directory before a
-name: a deleted module, a `{A,B}` list; a relative name outside Lean) for a hand edit; the
-generated files follow with `regen.sh --pr`. It is
-re-runnable: an open branch applies the same file to itself, then merges. `--dry-run` reports the
-moves, rewrites and residual mentions and changes nothing. `--relocate-compare MAP OLD NEW` compares
+first at the uses the tree's Lean reference index (`.ilean`) records, where a use that a new
+name would take from its declaration is also qualified. It refuses a dirty tree, a module in an
+emptied directory without a row, and a target that exists. It reports what no row can rewrite (an
+emptied directory before a name: a deleted module, a `{A,B}` list; a relative name outside Lean)
+for a hand edit; the generated files follow with `regen.sh --pr`. It is re-runnable: an open
+branch applies the same file to itself, then merges. `--dry-run` reports the moves, rewrites and
+residual mentions and changes nothing. `--relocate-compare MAP OLD NEW` compares
 the declaration lists of the trees before (under the renaming) and after: the same declarations
 with the same kernel fingerprints.
 Exit 0: up to date; 1: a step failed; 2: usage; 3: provenance needs commits (--no-commit).
@@ -761,7 +762,6 @@ class Relocation:
         shared = {last(old) for old in self.namespaces if [last(o) for o in self.namespaces].count(last(old)) > 1}
         self.relative = {last(old): new for old, new in self.namespaces.items() if last(old) not in shared}
         if self.namespaces:
-            alternatives = '|'.join(map(re.escape, sorted(self.namespaces, key=len, reverse=True)))
             self.qualified = qualified_names(self.namespaces)
         if self.relative:
             alternatives = '|'.join(map(re.escape, sorted(self.relative, key=len, reverse=True)))
@@ -1000,8 +1000,9 @@ def declaration_list(relocation, root, path=None):
 
 def name_check(relocation, report):
     """(collisions, pending, stale) of a declaration list under the relocation's renaming: each new
-    name two declarations would share, with both sources; the old name of each rename row still to
-    make (its old declaration is in the list); each rename row that names no declaration."""
+    name two declarations would share, with both sources; the declarations still to rename by a
+    rename row (old -> new name: the row's declaration, which the list has, and those in it, such
+    as `A.x.lemma` of a row `A.x`); each rename row that names no declaration."""
     rows, originals = {}, set()
     for row in report['declarations']:
         rows.setdefault(row['name'], []).append(row)
@@ -1009,7 +1010,12 @@ def name_check(relocation, report):
     source = lambda row: f"{row.get('original', row['name'])} ({row['module']})"
     collisions = [f'{name}: ' + ' and '.join(map(source, group)) for name, group in sorted(rows.items())
                   if len(group) > 1]
-    pending = sorted(old for old in relocation.renames if old in originals)
+    rows_pending = {old for old in relocation.renames if old in originals}
+    pending = {}
+    for name in originals:
+        parts = name.split('.')
+        if any('.'.join(parts[:k]) in rows_pending for k in range(1, len(parts) + 1)):
+            pending[name] = relocation.new_name(name)
     stale = [f'{old} -> {new}: neither is a declaration' for old, new in sorted(relocation.renames.items())
              if old not in originals and new not in rows]
     return collisions, pending, stale
@@ -1025,49 +1031,130 @@ def utf16_index(line, units):
     return len(line)
 
 
-def reference_sites(root, files, names):
-    """({path: {(line, start, end): name}}, {name with its definition found}): every use and the
-    definition of the declarations `names` in the Lean reference index (`.ilean`) of each built
-    Lake package of the tree, at 0-based lines and UTF-16 columns."""
-    sites, defined = {}, set()
+def reference_index(root, files):
+    """{path: [(line, start, end, name, definition)]}: the uses and definitions of constants that
+    the Lean reference index (`.ilean`) of each built Lake package of the tree records in its
+    tracked Lean files, at 0-based lines and UTF-16 columns (one-line ranges)."""
+    index = {}
     for lakefile in (p for p in files if Path(p).name in ('lakefile.toml', 'lakefile.lean')):
         package = Path(lakefile).parent
-        for index in sorted((root / package / '.lake/build/lib/lean').rglob('*.ilean')):
-            data = json.loads(index.read_text())
+        for ilean in sorted((root / package / '.lake/build/lib/lean').rglob('*.ilean')):
+            data = json.loads(ilean.read_text())
             path = (package / module_path(data['module'])).as_posix()
             if path not in files:
                 continue
+            sites = index.setdefault(path, [])
             for key, ref in data['references'].items():
                 name = json.loads(key).get('c', {}).get('n')
-                if name not in names:
+                if not name:
                     continue
-                if ref.get('definition'):
-                    defined.add(name)
-                for r in [*(ref.get('usages') or []), *([ref['definition']] if ref.get('definition') else [])]:
+                definition = ref.get('definition')
+                for r, is_definition in [*((u, False) for u in ref.get('usages') or []),
+                                         *([(definition, True)] if definition else [])]:
                     if r[0] == r[2]:
-                        sites.setdefault(path, {})[(r[0], r[1], r[3])] = name
-    return sites, defined
+                        sites.append((r[0], r[1], r[3], name, is_definition))
+    return index
 
 
-def rename_at_sites(path, text, sites, renames):
-    """(text, count, problems): each site of `text` (reference_sites) renamed as written there: the
-    written suffix of the old name gets the new name relative to the same prefix (`sep_comm` in
-    `Zig` -> `Assn.sep_comm`), else in full. A site whose text is not the old name (a stale index)
-    is a problem."""
-    lines, problems = text.split('\n'), []
-    for (number, start, end), old in sorted(sites.items(), reverse=True):
-        line = lines[number] if number < len(lines) else ''
-        i, j = utf16_index(line, start), utf16_index(line, end)
-        written = line[i:j]
-        top = written.startswith('_root_.')
-        parts, olds, news = written[7 * top:].split('.'), old.split('.'), renames[old].split('.')
-        prefix = olds[:len(olds) - len(parts)]
-        if parts != olds[len(prefix):]:
-            problems.append(f'{path}:{number + 1}: {written!r} is not a use of {old} (a stale .ilean: rebuild)')
+def namespaces_by_line(code):
+    """The namespace each line of a Lean file's code (comments and strings masked) is in."""
+    stack, out = [], []  # stack: a namespace component, or None for a section or mutual block
+    for line in code.split('\n'):
+        out.append('.'.join(c for c in stack if c))
+        m = SCOPE.match(line)
+        if not m:
             continue
-        relative = not top and news[:len(prefix)] == prefix
-        lines[number] = line[:i] + ('.'.join(news[len(prefix):]) if relative else '_root_.' + renames[old]) + line[j:]
-    return '\n'.join(lines), len(sites) - len(problems), problems
+        command, name = m.group(1) or m.group(3), m.group(2) or m.group(4)
+        parts = name.split('.') if name else []
+        if command == 'end':
+            del stack[len(stack) - min(len(stack), max(1, len(parts))):]
+        else:
+            stack += parts if command == 'namespace' else [None]
+    return out
+
+
+def resolve(namespace, written, names):
+    """The declaration among `names` that the identifier `written` names by the namespace rule in
+    the namespace `namespace`: Lean tries it in the namespace and in each enclosing one, innermost
+    first, before any opened namespace. None: no declaration there (an `open` decides)."""
+    if written.startswith('_root_.'):
+        return written[7:] if written[7:] in names else None
+    parts = namespace.split('.') if namespace else []
+    for k in range(len(parts), -1, -1):
+        candidate = '.'.join(parts[:k] + [written])
+        if candidate in names:
+            return candidate
+    return None
+
+
+def site_edits(relocation, report, root, index, renames):
+    """({path: {(line, i, j): (new text, kind)}}, notes, problems): the edits at the sites of the
+    reference index (`reference_index`) a relocation makes before its move, at character indices:
+    - `declaration`: each use and definition of a declaration a rename row renames (`renames`),
+      as it is written there: relative to the same prefix (`x` in `A` -> `C.x` for `A.x` ->
+      `A.C.x`), else in full;
+    - `qualify`: each use that a declaration's new name would take from the declaration it names
+      (`x` in namespace `A.D` meant `A.D.E.x` through an `open`, and `A.x` is the new name of
+      `A.B.x`): written with the shortest suffix of its new name that still names it there.
+    A field (`h.x`) names its declaration through the type, renamed with it. A site whose text is
+    not its declaration's name, nor a declaration's that contains it, is a stale index (a problem)."""
+    old_names, new_names = set(), set()
+    for row in report['declarations']:
+        old_names.add(row.get('original', row['name']))
+        new_names.add(row['name'])
+    rewritten = {}
+    rewrite = lambda text: rewritten.setdefault(text, relocation.rewrite(text, lean=True)[0])
+    edits, notes, problems = {}, [], []
+    for path, sites in sorted(index.items()):
+        text = (root / path).read_text(encoding='utf-8')
+        lines, namespaces = text.split('\n'), None
+        for number, start, end, name, is_definition in sites:
+            line = lines[number] if number < len(lines) else ''
+            i, j = utf16_index(line, start), utf16_index(line, end)
+            written = line[i:j]
+            top = written.startswith('_root_.')
+            parts, olds = written[7 * top:].split('.'), name.split('.')
+            if parts != olds[len(olds) - len(parts):]:
+                if name in renames and not any(parts == olds[k - len(parts):k] for k in range(len(parts), len(olds))):
+                    problems.append(f'{path}:{number + 1}: {written!r} is not a use of {name} (a stale .ilean: rebuild)')
+                continue
+            if i and line[i - 1] == '.':
+                continue  # a field
+            if name in renames:
+                prefix, news = olds[:len(olds) - len(parts)], renames[name].split('.')
+                relative = not top and news[:len(prefix)] == prefix
+                new = '.'.join(news[len(prefix):]) if relative else '_root_.' + renames[name]
+                edits.setdefault(path, {})[(number, i, j)] = (new, 'declaration')
+                continue
+            if is_definition or name.startswith('_private.'):
+                continue
+            if namespaces is None:
+                namespaces = namespaces_by_line(lean_code(text))
+            old_namespace = namespaces[number]
+            if resolve(old_namespace, written, old_names) not in (None, name):
+                continue  # the namespace rule is not how Lean found it (a protected name): not modelled
+            target, namespace = relocation.new_name(name), relocation.new_name(old_namespace)
+            taken = resolve(namespace, rewrite(written), new_names)
+            if taken in (None, target):
+                continue
+            targets = target.split('.')
+            new = next((q for q in ('.'.join(targets[-k:]) for k in range(len(parts) + 1, len(targets) + 1))
+                        if resolve(namespace, q, new_names) == target and rewrite(q) == q), '_root_.' + target)
+            edits.setdefault(path, {})[(number, i, j)] = (new, 'qualify')
+            notes.append(f'qualify {path}:{number + 1}: {written} -> {new} (for {target}: {taken} would take it)')
+    for path, here in edits.items():
+        ranges = sorted(here)
+        problems += [f'{path}:{a[0] + 1}: two site edits overlap' for a, b in zip(ranges, ranges[1:])
+                     if a[0] == b[0] and b[1] < a[2]]
+    return edits, notes, problems
+
+
+def apply_edits(text, edits):
+    """`text` with the site edits (`site_edits`) of one file made."""
+    lines = text.split('\n')
+    for (number, i, j), (new, _) in sorted(edits.items(), reverse=True):
+        lines[number] = lines[number][:i] + new + lines[number][j:]
+    return '\n'.join(lines)
 
 
 def rename_qualified(text, renames):
@@ -1104,28 +1191,34 @@ def relocate(map_path, dry_run=False, root=ROOT, declarations=None):
     reference in the tracked files outside `frozen`. A relocation that renames declarations first
     checks the declaration list of a built tree (`declarations`, else made now from this one): it
     refuses a new name two declarations would share and a rename row that names no declaration.
-    A rename row whose old declaration the list has is applied first: at each use and definition
-    the tree's Lean reference index (`.ilean`, so the tree is built) records, and where the old name
-    is written qualified. Re-runnable: moved modules are skipped and a tree without old names is
+    The edits at the sites of the tree's Lean reference index (`.ilean`, so the tree is built:
+    `site_edits`) come first: a rename row whose old declaration the list has is applied at each
+    use and definition, and where the old name is written qualified; a use that a new name would
+    take from its declaration is qualified. Re-runnable: moved modules are skipped and a tree without old names is
     left as it is (with nothing left to move, the names are not checked or renamed again), so a
     branch made before the move applies the same file to itself. Returns the report as text lines."""
     moves, emptied, errors, notes = relocation_plan(Relocation(map_path), root)
     relocation = Relocation(map_path, emptied)
     files = set(tracked_files(root))
-    renames, sites = {}, {}
+    renames, edits, qualified = {}, {}, []
     if (relocation.namespaces or relocation.renames) and not moves:
         notes.append('no module left to move: the declaration names are not checked or renamed again')
     elif relocation.namespaces or relocation.renames:
         report = declaration_list(relocation, root, declarations)
-        collisions, pending, stale = name_check(relocation, report)
+        collisions, renames, stale = name_check(relocation, report)
         errors += [f'name collision {line}: add a rename row' for line in collisions] + [f'rename row {line}' for line in stale]
         notes.append(f'{len(report["declarations"])} declaration(s) of {len(report["modules"])} module(s) checked: '
                      'no new name is two declarations\'')
-        renames = {old: relocation.renames[old] for old in pending}
-        sites, defined = reference_sites(root, files, renames)
-        errors += [f'rename row {old}: no .ilean defines it (build the tree first)' for old in sorted(set(renames) - defined)]
-        for path in sorted(sites):
-            errors += rename_at_sites(path, (root / path).read_text(encoding='utf-8'), sites[path], renames)[2]
+        index = {path: sites for path, sites in reference_index(root, files).items() if not relocation.is_frozen(path)}
+        unindexed = sorted(m for m in report['modules'] if module_path(m) in files and module_path(m) not in index)
+        if unindexed:
+            errors.append(f'{len(unindexed)} module(s) of the declaration list have no .ilean (build the tree '
+                          'first): ' + ', '.join(unindexed[:5]))
+        defined = {site[3] for sites in index.values() for site in sites if site[4]}
+        errors += [f'rename row {old}: no .ilean defines it (build the tree first)'
+                   for old in sorted((set(relocation.renames) & set(renames)) - defined)]
+        edits, qualified, problems = site_edits(relocation, report, root, index, renames)
+        errors += problems
     if errors:
         raise Failed('relocation blocked:\n  ' + '\n  '.join(errors))
     if not dry_run:
@@ -1152,16 +1245,18 @@ def relocate(map_path, dry_run=False, root=ROOT, declarations=None):
         except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
             continue
         lean = path.endswith('.lean')
-        n = 0
-        if renames and not relocation.is_frozen(path):  # first, on the old names
-            here = sites.get(old_path.get(path, path))
-            if here:
-                text, n, _ = rename_at_sites(path, text, here, renames)
-            text, m = rename_qualified(text, renames)
-            n += m
+        before = {}
+        if not relocation.is_frozen(path):  # first, on the old names
+            here = edits.get(old_path.get(path, path), {})
+            text = apply_edits(text, here)
+            for _, kind in here.values():
+                before[kind] = before.get(kind, 0) + 1
+            if renames:
+                text, m = rename_qualified(text, renames)
+                if m:
+                    before['declaration'] = before.get('declaration', 0) + m
         new, counts = relocation.rewrite(text, lean)
-        if n:
-            counts['declaration'] = n
+        counts.update(before)
         if relocation.is_frozen(path):
             if counts:
                 frozen_hits.append(f'{path}: {sum(counts.values())} old name(s) kept (frozen)')
@@ -1184,6 +1279,7 @@ def relocate(map_path, dry_run=False, root=ROOT, declarations=None):
     report += ['rewrite ' + line for line in changed]
     report += ['note ' + line for line in notes + frozen_hits]
     report += [f'rename {old} -> {new}' for old, new in sorted(renames.items())]
+    report += qualified
     report += [f'residual {line}' for line in residuals]
     if residuals:
         report.append(f'{len(residuals)} residual mention(s) of a relocated directory or namespace: edit them by hand')
