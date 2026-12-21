@@ -5345,9 +5345,13 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
           cur := cur.set! 5 c1
       -- alignment
       unless ← isDefEq qa cur[4]! do
-        let some hd ← proveArith (← mkAppM ``Dvd.dvd #[qa, cur[4]!]) | throwError "dvd"
-        let h ← mkAppOptM ``up_region_weaken #[cur[0]!, cur[1]!, cur[2]!, cur[3]!, cur[4]!, qa,
-          cur[5]!, hd]
+        let h ← if let some hd ← proveArith (← mkAppM ``Dvd.dvd #[qa, cur[4]!]) then
+            mkAppOptM ``up_region_weaken #[cur[0]!, cur[1]!, cur[2]!, cur[3]!, cur[4]!, qa, cur[5]!, hd]
+          else
+            -- the address itself a multiple of `qa` (a symbolic power of two above the label)
+            let some ha ← proveArith (← mkEq (← mkAppM ``HMod.hMod #[← mkAppM ``HAdd.hAdd #[cur[1]!,
+              ← offNat cur[0]!], qa]) (mkNatLit 0)) | throwError "dvd"
+            mkAppOptM ``up_region_realign #[cur[0]!, cur[1]!, cur[2]!, cur[3]!, cur[4]!, qa, cur[5]!, ha]
         st ← st.step #[j] #[← mkRegion cur[0]! cur[1]! cur[2]! cur[3]! qa cur[5]!] h
         j := 0
       -- the bytes
