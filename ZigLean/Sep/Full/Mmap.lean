@@ -1222,7 +1222,8 @@ theorem FTotalTriple.mremapShrinkR (os : Os.Target) (hhas : os.hasMremap = true)
 theorem alignUp_pos_eq {n a : Nat} (h : 0 < a) : alignUp n a = (n + a - 1) / a * a := by
   unfold alignUp; rw [if_neg (by omega)]
 
-attribute [fsym_arith] alignUp_pos_eq Os.Target.pageSize Os.Target.hasMremap mremapFill_size claimEnd
+attribute [fsym_arith] alignUp_pos_eq Os.Target.pageSize Os.Target.addrLimit Os.Target.hasMremap
+  mremapFill_size claimEnd
 
 attribute [fsym] FTotalTriple.mmapC FTotalTriple.munmapWhole' FTotalTriple.mremapMoveC
   FTotalTriple.munmapTailR FTotalTriple.munmapPrefixR FTotalTriple.mremapShrinkR

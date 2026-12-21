@@ -1349,6 +1349,25 @@ where
     | .mdata _ b | .proj _ _ b => go b acc
     | _ => acc
 
+/-- The truncated differences `2 ^ x - L` of natural numbers in `e`, `L` a literal power of two
+(`mem.Alignment`'s extra bytes over a page, `@max(alignment, page) - page`). -/
+partial def powSubLits (e : Expr) : Array (Expr × Nat) :=
+  go e #[]
+where
+  go (e : Expr) (acc : Array (Expr × Nat)) : Array (Expr × Nat) :=
+    let acc := if e.isAppOfArity ``HSub.hSub 6 && (e.getArg! 0).isConstOf ``Nat &&
+        isSymPow (e.getArg! 4) then
+        match e.appArg!.nat? with
+        | some c => if c > 1 && c &&& (c - 1) == 0 && !acc.contains (e.getArg! 4, c) then
+            acc.push (e.getArg! 4, c) else acc
+        | none => acc
+      else acc
+    match e with
+    | .app f a => go a (go f acc)
+    | .lam _ t b _ | .forallE _ t b _ => go b (go t acc)
+    | .mdata _ b | .proj _ _ b => go b acc
+    | _ => acc
+
 /-- The widths `w` of the terms `x.toNat` (`x : BitVec w`, `w` a literal) of `e`. -/
 partial def bvWidths (e : Expr) : Array Nat :=
   go e #[]
@@ -1390,6 +1409,14 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
     for c in litPowMods e do
       unless lits.contains c do lits := lits.push c
   let mut out : Array Expr := #[]
+  -- `(2 ^ x - L) % L = 0` (`@max(alignment, page) - page`, a multiple of the page)
+  let mut subs : Array (Expr × Nat) := #[]
+  for e in srcs do
+    for s in powSubLits e do unless subs.contains s do subs := subs.push s
+  for (p, L) in subs do
+    let c := L.log2
+    let hL ← mkDecideProof (← mkEq (mkNatLit L) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit c]))
+    out := out.push (← mkAppOptM ``two_pow_sub_mod #[p.getAppArgs[5]!, mkNatLit c, mkNatLit L, hL])
   for p in pows do
     let x := p.getAppArgs[5]!
     out := out.push (← mkAppM ``Nat.two_pow_pos #[x])
@@ -1475,7 +1502,8 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
     let z := m.appFn!.appArg!
     let M := m.appArg!
     -- through a larger literal power of two `L = 2 ^ c` (`x ≤ c`): `z % 2 ^ x = z % L % 2 ^ x`;
-    -- through a smaller one (`c ≤ x`): `z % 2 ^ x % L = z % L`
+    -- through a smaller one (`c ≤ x`): `z % 2 ^ x % L = z % L`; with the exponents unordered, a
+    -- multiple `z` of `L` keeps `z % 2 ^ x` one
     for L in lits do
       let c := L.log2
       let x := M.getAppArgs[5]!
@@ -1488,6 +1516,10 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
       else if let some hx ← probe (mkApp3 (mkConst `fsym.modlitge) m (mkNatLit L) (toExpr cases))
           base.size (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) then
         out := out.push (← mkAppOptM ``mod_pow_mod_of_le #[z, x, mkNatLit c, mkNatLit L, hM, hx])
+      else if let some hz ← probe (mkApp3 (mkConst `fsym.modlitz) m (mkNatLit L) (toExpr cases))
+          base.size (omegaFacts base (← mkEq (← mkAppM ``HMod.hMod #[z, mkNatLit L]) (mkNatLit 0))
+            cases) then
+        out := out.push (← mkAppOptM ``mod_two_pow_mod_of_mod #[z, x, mkNatLit c, mkNatLit L, hM, hz])
     let pos ← mkAppM ``Nat.two_pow_pos #[M.getAppArgs[5]!]
     out := out.push (← mkAppM ``Nat.mod_lt #[z, pos])
     out := out.push (← mkAppM ``Nat.mod_le #[z, M])
