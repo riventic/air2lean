@@ -1,4 +1,4 @@
-import Proofs.Variants.Gen.V0_14_1.H_6c696e7578.Gen
+import Proofs.Variants.Inv.V0_14_1.H_6c696e7578
 import ZigLean.Sep.Full.AutoAll
 import ZigLean.Sep.Full.Witness
 import ZigLean.Witness
@@ -9,8 +9,10 @@ import ZigLean.Witness
 The theorems of `Proofs/Variants/Proofs.lean`, with the same statements, over the committed
 module of each golden case whose translation is not the public one (0.14.1 on Linux: `scale`
 writes the payload fields of `rect` before the retag). Each statement names only library values
-and the case's own generated declarations; `fsym` walks that case's own `scale`. Each case's
-instance block is the public one (`scripts/gen-integrity.py write-instances`).
+and the case's own generated declarations; `fsym` walks that case's own `scale`, and its loops
+with the invariants generated from its translation (`Proofs/Variants/Inv/V…/H_….lean`,
+`scripts/invgen.py` `GOLDEN`). Each case's instance block is the public one
+(`scripts/gen-integrity.py write-instances`).
 -/
 
 -- Only these names: `Zig.Full` has a `Shape` of its own.
@@ -21,41 +23,6 @@ open Zig.Full (FAssn FTotalTriple)
 namespace Variants.CaseContracts.V0_14_1.H_6c696e7578
 
 open Variants.Gen.V0_14_1.H_6c696e7578
-
-/-! The invariants of the case's own loops `advance.loop7` and `totalArea.loop7` (the public ones'
-text, by hand until the generator has their families: ledger #pure-loop-invgen). -/
-
-@[fsym_inv] def _root_.Variants.Gen.V0_14_1.H_6c696e7578.advance.loop7.inv (p1 : BitVec 32)
-    (s0 : advanceLocals) (s : advanceLocals) : FAssn :=
-  ⟪s.i.toNat ≤ p1.toNat ∧ s.cur.toBits.toNat = (s0.cur.toBits.toNat + 2 * s.i.toNat) % 3⟫
-
-@[fsym_inv] def _root_.Variants.Gen.V0_14_1.H_6c696e7578.advance.loop7.meas (p1 : BitVec 32)
-    (s : advanceLocals) : Nat :=
-  p1.toNat - s.i.toNat
-
-@[fsym_inv] def _root_.Variants.Gen.V0_14_1.H_6c696e7578.advance.loop7.post (p1 : BitVec 32)
-    (s0 : advanceLocals) (r : advanceExit × advanceLocals) : FAssn :=
-  ⟪r.1 = .br6 ∧ r.2.cur.toBits.toNat = (s0.cur.toBits.toNat + 2 * p1.toNat) % 3⟫
-
-@[fsym_inv] def _root_.Variants.Gen.V0_14_1.H_6c696e7578.totalArea.loop7.inv (p0 : Array Shape)
-    (_i5 : BitVec 64) (s0 : totalAreaLocals) (s : totalAreaLocals) : FAssn :=
-  ⟪s0.local3.toNat ≤ s.local3.toNat ∧ s.local3.toNat ≤ p0.size ∧
-    s.total.toNat + ((p0.toList.drop s.local3.toNat).map fun
-        | .circle r => 3 * r.toNat * r.toNat | .rect r => r.w.toNat * r.h.toNat
-        | .square a => a.toNat * a.toNat | _ => 0).sum =
-      s0.total.toNat + ((p0.toList.drop s0.local3.toNat).map fun
-        | .circle r => 3 * r.toNat * r.toNat | .rect r => r.w.toNat * r.h.toNat
-        | .square a => a.toNat * a.toNat | _ => 0).sum⟫
-
-@[fsym_inv] def _root_.Variants.Gen.V0_14_1.H_6c696e7578.totalArea.loop7.meas (p0 : Array Shape)
-    (_i5 : BitVec 64) (s : totalAreaLocals) : Nat :=
-  p0.size - s.local3.toNat
-
-@[fsym_inv] def _root_.Variants.Gen.V0_14_1.H_6c696e7578.totalArea.loop7.post (p0 : Array Shape)
-    (_i5 : BitVec 64) (s0 : totalAreaLocals) (r : totalAreaExit × totalAreaLocals) : FAssn :=
-  ⟪r.1 = .br6 ∧ r.2.total.toNat = s0.total.toNat + ((p0.toList.drop s0.local3.toNat).map fun
-        | .circle r => 3 * r.toNat * r.toNat | .rect r => r.w.toNat * r.h.toNat
-        | .square a => a.toNat * a.toNat | _ => 0).sum⟫
 
 -- BEGIN case instances
 /-- A named value converts back to its light. -/
