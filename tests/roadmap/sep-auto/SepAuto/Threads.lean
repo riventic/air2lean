@@ -397,11 +397,11 @@ theorem munmapTailR {p : Ptr} {b : BlockId} {A S S' lo a : Nat}
 theorem munmapPrefixR {p : Ptr} {b : BlockId} {A S S' lo a : Nat}
     {K' : BlockKind} {pre : Array Byte} {len : BitVec 64} (hpb : p.block = some b)
     (hp0 : p.off = (lo : Int)) (hlen : 0 < len.toNat)
-    (hk : pre.size = alignUp len.toNat os.pageSize) (hlt : lo + pre.size < S)
-    (hal : (A + lo) % os.pageSize = 0) :
-    FTTotalTriple (up (regionIn p A S' K' a pre) ⋆ bext b S (.mapped lo)) (Os.munmap os ⟨p, len⟩)
-      (fun _ => bext b S (.mapped (lo + pre.size))) := by
-  fsym [FTotalTriple.munmapPrefixR os hpb hp0 hlen hk hlt hal]
+    (hlt : lo + alignUp len.toNat os.pageSize < S) (hal : (A + lo) % os.pageSize = 0) :
+    FTTotalTriple (⟪pre.size = alignUp len.toNat os.pageSize⟫ ⋆
+        (up (regionIn p A S' K' a pre) ⋆ bext b S (.mapped lo))) (Os.munmap os ⟨p, len⟩)
+      (fun _ => bext b S (.mapped (lo + alignUp len.toNat os.pageSize))) := by
+  fsym [FTotalTriple.munmapPrefixR (pre := pre) os hpb hp0 hlen hlt hal]
 
 /-- The `@[fsym]` rule `FTotalTriple.munmapPrefixR` unaided: the first page of a mapping live
 from a page boundary `lo`, from the first page's region carved out of the mapping's. -/

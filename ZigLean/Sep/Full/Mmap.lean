@@ -1185,16 +1185,20 @@ theorem FTotalTriple.munmapTailR (os : Os.Target) {p : Ptr} {b : BlockId} {A S S
   rw [e] at t
   exact t.pre fun _ h => up_regionIn_bytesAt h
 
-/-- `munmap` of a mapping's first pages `[lo, lo + pre.size)` (`pre.size = alignUp len P`, short of
-the mapping's end), from their region and the extent: the mapping's live start moves past them. -/
+/-- `munmap` of a mapping's first pages `[lo, lo + alignUp len P)` at its live start `p`, short of
+the mapping's end, from their region (the size fact tells the planner where to cut the state's
+region) and the extent: the mapping's live start moves past them. -/
 theorem FTotalTriple.munmapPrefixR (os : Os.Target) {p : Ptr} {b : BlockId} {A S S' lo a : Nat}
     {K' : BlockKind} {pre : Array Byte} {len : BitVec 64} (hpb : p.block = some b)
     (hp0 : p.off = (lo : Int)) (hlen : 0 < len.toNat)
-    (hk : pre.size = alignUp len.toNat os.pageSize) (hlt : lo + pre.size < S)
-    (hal : (A + lo) % os.pageSize = 0) :
-    FTotalTriple (up (regionIn p A S' K' a pre) ⋆ bext b S (.mapped lo)) (Os.munmap os ⟨p, len⟩)
-      (fun _ => bext b S (.mapped (lo + pre.size))) :=
-  (FTotalTriple.munmapPrefix' os hpb hp0 hlen hk hlt hal).pre fun _ h => up_regionIn_bytesAt h
+    (hlt : lo + alignUp len.toNat os.pageSize < S) (hal : (A + lo) % os.pageSize = 0) :
+    FTotalTriple (⟪pre.size = alignUp len.toNat os.pageSize⟫ ⋆
+        (up (regionIn p A S' K' a pre) ⋆ bext b S (.mapped lo))) (Os.munmap os ⟨p, len⟩)
+      (fun _ => bext b S (.mapped (lo + alignUp len.toNat os.pageSize))) :=
+  FTotalTriple.lift fun hk => by
+    rw [← hk]
+    exact (FTotalTriple.munmapPrefix' os hpb hp0 hlen hk (by omega) hal).pre
+      fun _ h => up_regionIn_bytesAt h
 
 /-- `mremap` shrinking a mapping (live from `lo`, at `p`) to `newLen` bytes, from the cut bytes'
 region and the extent. -/
