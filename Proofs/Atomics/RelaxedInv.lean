@@ -237,7 +237,7 @@ theorem step_ctxF {G : ThreadId → Gh} {m m' : Mem} {q : Ptr} (hi : Inv G m) (h
 /-- `&ctx.flag` points into the `MpCtx` (block 2) at offset 8. -/
 theorem cPtr8_block : (cPtr.add 8).block = some 2 := rfl
 
-@[inherit_doc cPtr8_block]
+/-- `&ctx.flag` is at offset 8 of the `MpCtx`. -/
 theorem cPtr8_off : (cPtr.add 8).off = 8 := rfl
 
 /-- A field pointer that formed is the projection (the value of a `ptrProject` step's run).
@@ -617,13 +617,13 @@ theorem race_read {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (hg : G 0 = .ru
   subst ho
   exact read_race hi hc (thr_of hi.thr (.inl hg)).1 hfin (hnr (hi.blks.1.kind_ne hblk))
 
-@[inherit_doc race_read]
+/-- `race_read` as the error fact of `main`'s read of `data`: it stops the native program. -/
 theorem race_native {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (hg : G 0 = .run)
     (hc : m.current = 0) (hfin : G 1 = .fin) {e : Error}
     (he : ((load (BitVec 32) 4 ⟨some 0, 0⟩).run m).run = some (.error e)) : e.nativeStops :=
   load_native_of_read (fun _ _ hb => (race_read hi hg hc hfin hb).elim) e he
 
-@[inherit_doc race_read]
+/-- `race_read` as the run fact of `main`'s read of `data`: it has no result. -/
 theorem race_ok {G : ThreadId → Gh} {m m' : Mem} {v : BitVec 32} (hi : Inv G m)
     (hg : G 0 = .run) (hc : m.current = 0) (hfin : G 1 = .fin)
     (h : ((load (BitVec 32) 4 ⟨some 0, 0⟩).run m).run = some (.ok (v, m'))) : False := by
