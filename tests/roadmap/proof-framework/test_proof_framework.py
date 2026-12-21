@@ -90,11 +90,11 @@ class Scan(unittest.TestCase):
         _, ts, _ = pf.scan_file("A.lean", 'elab "if_decl " id:ident " in " cmds:command* " end_if" : command => do\n'
                                           '  if found then cmds.forM elabCommand\n'
                                           'macro "gen_specs" : command => `(tactic| simp)\n'
-                                          'macro_rules\n  | `(command| when_defined $i $c*) => `(command| skip)\n'
+                                          'macro_rules\n  | `(command| gated_block $i $c*) => `(command| skip)\n'
                                           'elab_rules : command\n  | `(if_decl $i in $c* end_if) => pure ()\n'
                                           'macro_rules\n  | `(my_term $t) => `($t)\n')
         self.assertEqual(ts, {("command", "if_decl"), ("command", "gen_specs"),
-                              ("command-rules", "when_defined")})
+                              ("command-rules", "gated_block")})
 
     def test_simp_like_tactic(self):
         _, ts, _ = pf.scan_file("A.lean", 'declare_simp_like_tactic (all := true) simpAllX "simp_all_x " (autoUnfold := true)\n'

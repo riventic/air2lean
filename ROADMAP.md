@@ -18,11 +18,13 @@ until its full acceptance is established.
 The [framework register](assurance/proof-framework.json) tracks what remains, and
 [legacy retirement](docs/legacy-retirement.md) records the migration history.
 
-1. Retire the last transitional command, `when_defined`, when
-   [case-family enrollment](docs/engine-ledger.md#row-case-family-enrollment) is complete.
-2. Keep the [strength log](tests/roadmap/strength-log/) compiled through the final
+[Case-family enrollment](docs/engine-ledger.md#row-case-family-enrollment) is complete:
+every golden family is a case family, and the last transitional command, `when_defined`,
+is deleted, so the framework register has no `legacy-to-retire` entry left.
+
+1. Keep the [strength log](tests/roadmap/strength-log/) compiled through the final
    deletion PR. It preserves the old statements for comparison.
-3. Reorganize the proof directories separately from semantic changes.
+2. Reorganize the proof directories separately from semantic changes.
 
 For the first change, follow the [implementation guide](#implementation-guide-for-the-next-agent).
 It includes the proof interfaces, negative tests and exit checks for each stage.
@@ -44,7 +46,7 @@ If multiple proofs need the same missing rule, track the rule once and keep each
 proof's failing example with it.
 
 The engine features these steps wait on are rows of the [engine ledger](docs/engine-ledger.md)
-(247 rows: 66 open, 181 closed).
+(247 rows: 65 open, 182 closed).
 
 For live work, use the [open PRs](https://github.com/riventic/air2lean/pulls)
 and check the tested commit against the [merge and main health workflow](CLAUDE.md#workflow).
@@ -74,7 +76,6 @@ recorded in the file named.
 | 2026-11-24 | P09: `@[fsym_inv]` takes a second invariant per loop body selected by mode (credits): `B.credits.inv`/`B.credits.post` at the exact count of the body runs left, which `fsym` takes when the state at the loop holds credits and no plain mode (the counted loop rule `loop_exact`), and which `air2lean-invgen` emits from the plain-mode one and the kernel checks. A credit walk never takes a plain-mode invariant (fail closed). Rejected: one mode-generic invariant with a higher-order parameter `K : Nat → FAssn` (the planner cannot assign a higher-order unknown), and keeping the hand-written counted loops. A registry extension only: no new tactic, judgment or attribute; P09-E5 stays unapproved and is not needed. | docs/proof-automation.md §Loops, docs/invariant-synthesis.md, engine ledger #list-walk-step |
 | 2026-11-24 | D0: after "one proof framework on main" the next goal is the soundness tracks and the residuals (Remaining order, items 1 and 2); light side tracks of the next-wave plan may run in parallel with it. | this file, "Remaining order after the goal" |
 | 2026-11-24 | D8: native x86_64-linux jobs (T06 stage2 ReleaseSmall, the C10 native observation) run on the build host `neo`. | docs/research/C10.md |
-| 2026-12-20 | Error outcomes enter the framework (row error-outcome-case: extend the framework): one new `target` judgment `FErrTriple E P c Q`, total correctness whose errors meet `E`, walked by `fsym` (backend `Bk.err`); `FTriple`/`FTotalTriple`/`FLogic` unchanged (`FErrTriple (fun _ => False)` is `FTotalTriple`). Rejected: an error parameter on the existing judgments and `FLogic` (a second migration; an `FLogic` that may throw weakens every contract over `FLogic`), and outcomes reified in the program (not compositional: a throw loses the memory). | docs/sep-full-state.md §Error outcomes, docs/proof-automation.md §Error outcomes, [#1276](https://github.com/riventic/air2lean/pull/1276) |
 
 ### Semantics and soundness
 
@@ -207,7 +208,7 @@ historical gap still exists.
 
 1. Record the base commit and read the branch handoff and [working rules](CLAUDE.md).
    Read the relevant `assurance/register/<ID>.md` and run `python3 scripts/register.py show ID`.
-   For framework work use the [enrollment ledger row](docs/engine-ledger.md#row-case-family-enrollment).
+   For framework work use the [engine ledger](docs/engine-ledger.md).
    Name **one** observable property, the affected version/host cases, the existing
    theorem or check and what would falsify it. Save the baseline result.
 2. Start from the translated code and a failing check. Locate the common semantic rule,
@@ -232,17 +233,19 @@ historical gap still exists.
 
 ### Finish case-family enrollment
 
-Use the complete golden enumeration in [gen-integrity.py](scripts/gen-integrity.py)
-as the coverage denominator. A family can already have an `all-cases` marker while
-some public proofs still depend on translation swapping. Check both. Start with these
-read-only checks on the baseline and repeat while the corresponding commands exist.
+Done: rows [lists-open-cases](docs/engine-ledger.md#row-lists-open-cases),
+[threadsync-code-cases](docs/engine-ledger.md#row-threadsync-code-cases) and
+[case-family-enrollment](docs/engine-ledger.md#row-case-family-enrollment) are closed.
+The steps below record how it was done. The coverage denominator stays the complete
+golden enumeration in [gen-integrity.py](scripts/gen-integrity.py): every example
+family is a case family. These read-only checks show it on any baseline.
 
 ```sh
 git rev-parse HEAD
 rg -n 'when_defined|end_when|ZigLean\.VersionGate' Proofs
 python3 scripts/gen-integrity.py case-coverage
 python3 scripts/gen-integrity.py instances
-python3 scripts/gen-integrity.py enrollment
+python3 scripts/theorem-inventory.py check --list
 ```
 
 #### Lists growth and append
@@ -327,27 +330,19 @@ Threadsync conditional blocks, `Variant.lean` and the corresponding CI module sw
 
 #### Delete the transition
 
-**5–8.** Compare expected and built cases by example, translation stream, version,
-host and theorem. Use `case_api` in [gen-integrity.py](scripts/gen-integrity.py) for
-the version and encoded host. For standard goldens, follow `derived_case` and
-`case_result` in [theorem-inventory.py](scripts/theorem-inventory.py). The public
-module checks its own translation. Check each other translation's `*Cases` theorem
-against its own generated declarations and the public statement.
-
-`derived_case` currently skips theorems with an explicit `gen`, including
-`Proofs/Lists/Open.lean`. Check the Open cases separately against the interface
-matrix above. Removing an Open instance must fail even when the standard `Gen`
-case for that version and host builds. Reject a wrong import or a case theorem
-that still refers to the public copy.
-
-Only once coverage is complete, derive families unconditionally from goldens. Remove
-the marker files, enrollment history check, conditional command and unused imports,
-plus the proof-module swap fallback in the inventory and [check.sh](scripts/check.sh).
-Keep exact retranslation checks, complete import/output checks and differential runs
-on freshly translated code. Update the callers and tests of retired commands in the
-same change. Compile the [strength log](tests/roadmap/strength-log/) through this PR
-using its owning fixtures. Verify the framework register shrinks, no active selector
-remains and removing one golden case still fails. Reorganize directories separately.
+**5–8.** Done ([PR1283](https://github.com/riventic/air2lean/pull/1283)):
+families are derived from goldens unconditionally, and the markers, the enrollment
+history check, `scripts/case-transition.py` and the proof-module swap builds of the
+inventory and [check.sh](scripts/check.sh) are deleted. The theorem inventory checks
+each listed theorem in every golden case (`derived_case`, `case_result` in
+[theorem-inventory.py](scripts/theorem-inventory.py)) and in every Open case of
+`OPEN_INSTANCES` (`open_translations`, `open_case_errors`). A missing Open instance,
+an Open case module that imports the public copy, or a case block that names another
+translation fails. Done 2026-12-21: no proof
+uses `when_defined`, so `ZigLean/VersionGate.lean`, its framework register entry and
+its handling in `scripts/premises.py` are deleted, and the ledger row
+[case-family-enrollment](docs/engine-ledger.md#row-case-family-enrollment) is closed.
+Reorganize directories separately.
 
 ### Semantics and certificates
 

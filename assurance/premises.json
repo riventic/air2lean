@@ -108,7 +108,6 @@
     "ZigLean.Loop": ["SEM-03"],
     "ZigLean.SimpAttr": ["TRU-01"],
     "ZigLean.Simp": ["TRU-01"],
-    "ZigLean.VersionGate": ["TRU-01"],
     "ZigLean.External": ["EXT-01"],
     "ZigLean.External.Callback": ["EXT-01"],
     "ZigLean.Asm": ["ASM-03"],
