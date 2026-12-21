@@ -63,12 +63,13 @@ theorem Fits.inv_partStep (hF : L.Fits K P U ok) {G : ThreadId → γ} {g : γ} 
   obtain ⟨hF', hf, hs⟩ := hs
   obtain ⟨rX', hsim, hU'⟩ := hF.pstep t (upd G t g) rX m _ m'
     ⟨hc, by rw [upd_self]; exact hg, hL, r, hF', hf, by rw [upd_self]; exact hs, hG, hG ▸ hL'⟩ hU
-  exact (hF.inv _ _).mpr ⟨rX', hL'.congrX hsim.heap hsim.know hsim.gh, hG ▸ hU'⟩
+  exact (hF.inv _ _).mpr ⟨rX', hL'.congrSim hsim, hG ▸ hU'⟩
 
 /-- **A step of a thread that exists and was not joined on its own part keeps the protocol**
 (`PartStep`, maintainer decision 2026-12-21, audit S6 finding 4, step D3), at every lock place:
 also at `gone`, where a thread that left the lock still owns its part and runs other sync code.
-The whole held resource and the protocol's rest are framed (`Inv.wp_liftPartUnjoined`); the
+The step's whole frame is kept (`FLock.StepFrame`: the other threads' parts, the lock's word and
+resource, the protocol's rest; `Inv.wp_liftPartUnjoined`); the
 caller part becomes the thread triple's actual post, and the protocol's `U` is kept by its
 `Fits.pstep`. No `ok` is needed: an internal busy phase of another object's code steps on its part
 too. A stack block of a sync object's code (`allocStack`, its stores and loads, `free`) and the

@@ -827,17 +827,18 @@ step (`PartStep`'s `m.current = t`: a step that may read the part's shares is it
 protocol whose bytes only some threads may read relies on, `FRw.Shares.hrd`), it is not `gone`
 for `A`, or it exists and was not joined (`PartStep`'s admission, decision 2026-11-24;
 `FLock.Inv.ht_or` gives the two thread facts in both cases), and the client gets what the product
-has at the step, `B`'s side and `B` kept as in `stable`, the framed step, and `A`'s invariant at
-the stored rest before and after it (so a share of a byte in the rest keeps the part's own share,
-`FLock.Inv.share_keep`). The client keeps `U` at a common rest alike to the old one (`Res.Sim`: a
-rest with the memory's cells takes them anew). -/
+has at the step, `B`'s side and `B` kept as in `stable`, the step in its whole frame
+(`FLock.StepFrame`, as `PartStep` has it; `StepFrame.rest` for `A`'s word and rest), and `A`'s
+invariant at the stored rest before and after it (so a share of a byte in the rest keeps the
+part's own share, `FLock.Inv.share_keep`). The client keeps `U` at a common rest alike to the old
+one (`Res.Sim`: a rest with the memory's cells takes them anew). -/
 abbrev StepKeeps (A B : FLock γ) (U : (ThreadId → γ) → Res → Mem → Prop) : Prop :=
   ∀ t G sB rL rH rX m m' r, m.current = t →
     (A.ph (G t) ≠ .gone ∨ (t < m.threads.size ∧ joinedB m t = false)) →
     Res.Sim sB (side B m rL rH) →
     B.Keeps G m rL rH rX → A.Inv G (rsum sB rX) m →
-    FStepIn (rsum (A.wordR m) (rsum sB rX)).owned m m'
-      ((rsum (A.wordR m) (rsum sB rX)).shared.inter (rsum (A.part (G t)) (A.held (G t))).shared) →
+    (∃ hF, A.StepFrame G (rsum sB rX) m t hF ∧
+      FStepIn hF.owned m m' (hF.shared.inter (rsum (A.part (G t)) (A.held (G t))).shared)) →
     A.Inv (upd G t (A.setPart (G t) r)) (rsum sB rX) m' → U G rX m →
     ∃ rX', Res.Sim rX' rX ∧ U (upd G t (A.setPart (G t) r)) rX' m'
 
@@ -845,8 +846,7 @@ abbrev StepKeeps (A B : FLock γ) (U : (ThreadId → γ) → Res → Mem → Pro
 side next to `rX`. -/
 theorem inv_side {sB rL rH rX : Res} (hi : A.Inv G (rsum sB rX) m)
     (hs : Res.Sim sB (side B m rL rH)) : A.Inv G (rsum (side B m rL rH) rX) m :=
-  have h := hs.symm.union (Res.Sim.refl rX)
-  hi.congrX h.heap h.know h.gh
+  hi.congrSim (hs.symm.union (Res.Sim.refl rX))
 
 /-- **Either lock's view gives the other's** (module doc): `A`'s invariant with `B`'s side in its
 rest, and `B` kept, give `B`'s invariant with `A`'s side in its rest, and `A` kept. The holders'
@@ -1489,13 +1489,13 @@ theorem U_pstep (hp : A.Pair B) {U : (ThreadId → γ) → Res → Mem → Prop}
     (h : A.PartStep t G rXA m G' m') (step : StepKeeps A B U) :
     ∃ rXA', Res.Sim rXA' rXA ∧ Pair.U B U G' rXA' m' := by
   have hs := h.fstep
-  obtain ⟨hc, hg, hi, r, -, -, -, rfl, hi'⟩ := h
+  obtain ⟨hc, hg, hi, r, hF, hf, hsF, rfl, hi'⟩ := h
   obtain ⟨sB, rL, rH, rX, rfl, hsB, hk, hu⟩ := hU
-  obtain ⟨rX', hsim, hu'⟩ := step t G sB rL rH rX m m' r hc hg hsB hk hi hs hi' hu
+  obtain ⟨rX', hsim, hu'⟩ := step t G sB rL rH rX m m' r hc hg hsB hk hi ⟨hF, hf, hsF⟩ hi' hu
   have hsim' : Res.Sim (rsum sB rX') (rsum sB rX) := (Res.Sim.refl sB).union hsim
   have hpart : A.setPart (G t) r = B.setPart (G t) r := hp.setPart _ _
   obtain ⟨hsB', hk'⟩ := Keeps.partStep hp hk hsB hs
-    (hi'.congrX hsim'.heap hsim'.know hsim'.gh) (by rw [hpart, B.ph_setPart])
+    (hi'.congrSim hsim') (by rw [hpart, B.ph_setPart])
     (by rw [hpart, B.held_setPart]) (fun r' h => by rw [hpart]; exact (B.R_setPart G t r r').mpr h)
     (fun l => (hk.xdisj l).imp id hsim.heap_none.mpr)
     (LockWord.off_erase.mpr fun l hl => hsim.heap_none.mpr (LockWord.off_erase.mp hk.xoff l hl))

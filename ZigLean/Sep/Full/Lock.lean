@@ -1333,11 +1333,11 @@ theorem Inv.wp_liftMem {Tgt α : Type} {P : Proto Tgt γ} {x : MemM α} {Pa : FA
         | exact .inl (.inl (by assumption))) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G₀ m n := by
   obtain ⟨rL, hfr⟩ := hi.rest
-  obtain ⟨ho, hLoff, hLX, hF, hnF⟩ := hfr
+  obtain ⟨ho, hLoff, hLX, hF, hnF⟩ := id hfr
   refine WP.liftMem_fownedR htt ho hc ht (by rw [own_live hjt]; exact hp) ?_ hret
   intro a m' r' hr ho' hq ⟨rR, hR, hs⟩
   rw [own_live hjt] at hs
-  exact h a m' r' hr hq ⟨_, ⟨rR, rL, hR, ⟨ho, hLoff, hLX, hF, hnF⟩, rfl⟩, hs⟩
+  exact h a m' r' hr hq ⟨_, ⟨rR, rL, hR, hfr, rfl⟩, hs⟩
     (hs.current.trans hc) (fun g hph hr' hpd hidle hRk hres =>
       hi.rebuildPartStep hjt hLoff hLX hF hnF ho' hs.frameRight.interL hph hr' hpd hidle hRk hres)
 
@@ -1368,11 +1368,11 @@ theorem Inv.wp_liftMemCur {Tgt α : Type} {P : Proto Tgt γ} {x : MemM α} {Pa :
         | exact .inl (.inl (by assumption))) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G₀ m n := by
   obtain ⟨rL, hfr⟩ := hi.rest
-  obtain ⟨ho, hLoff, hLX, hF, hnF⟩ := hfr
+  obtain ⟨ho, hLoff, hLX, hF, hnF⟩ := id hfr
   refine WP.liftMem_fownedCurR htt ho hc ht (by rw [own_live hjt]; exact hp) ?_ hret
   intro a m' r' hr ho' hq ⟨rR, hR, hs⟩
   rw [own_live hjt] at hs
-  exact h a m' r' hr hq ⟨_, ⟨rR, rL, hR, ⟨ho, hLoff, hLX, hF, hnF⟩, rfl⟩, hs⟩
+  exact h a m' r' hr hq ⟨_, ⟨rR, rL, hR, hfr, rfl⟩, hs⟩
     (hs.current.trans hc) (fun g hph hr' hpd hidle hRk hres =>
       hi.rebuildPartStep hjt hLoff hLX hF hnF ho' hs.frameRight.interL hph hr' hpd hidle hRk hres)
 

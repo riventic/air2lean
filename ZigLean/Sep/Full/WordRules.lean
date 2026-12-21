@@ -863,20 +863,6 @@ theorem wp_wordOsWake (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL
   obtain ⟨-, -, -, hic⟩ := hP.curT t hi₁ ht
   rw [← hg₁, upd_same]; exact hic
 
-/-- The rest with the word's cells of a memory whose word cells are the same up to `Cell.norm`. -/
-theorem Inv.restW {G : ThreadId → γ} {rY : Res} {m m' : Mem}
-    (hi : L.Inv G (rsum (W.cellsR m) rY) m')
-    (hcells : ∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm) :
-    L.Inv G (rsum (W.cellsR m') rY) m' := by
-  refine hi.congrX (fun l => ?_) (by simp [Word.cellsR, cellsAt])
-    (by simp [Word.cellsR, cellsAt])
-  simp only [FHeap.union_apply]
-  by_cases hl : W.In l
-  · simp only [Word.cellsR, cellsAt_of hl]
-    have := hcells l hl
-    cases e : m.heap l <;> cases e' : m'.heap l <;> simp_all [Option.map]
-  · simp [Word.cellsR, cellsAt_none hl]
-
 /-- The rest with the word's cells of a memory whose word cells are the same up to `Cell.norm`
 is alike to the old one (`Res.Sim`). -/
 theorem cellsR_sim {rY : Res} {m m' : Mem}
@@ -889,6 +875,13 @@ theorem cellsR_sim {rY : Res} {m m' : Mem}
     have := hcells l hl
     cases e : m.heap l <;> cases e' : m'.heap l <;> simp_all [Option.map]
   · simp [Word.cellsR, cellsAt_none hl]
+
+/-- The rest with the word's cells of a memory whose word cells are the same up to `Cell.norm`. -/
+theorem Inv.restW {G : ThreadId → γ} {rY : Res} {m m' : Mem}
+    (hi : L.Inv G (rsum (W.cellsR m) rY) m')
+    (hcells : ∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm) :
+    L.Inv G (rsum (W.cellsR m') rY) m' :=
+  hi.congrSim (cellsR_sim hcells)
 
 /-- The native word facts shared by ordinary and cur-aware caller-part steps. The actual
 protected rest contains the word, so its normalized cells and exact history are retained. -/

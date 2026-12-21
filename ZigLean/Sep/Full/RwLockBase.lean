@@ -793,7 +793,8 @@ and reads only shares of `t`'s part, for the outer mutex holds no share (`mR_sha
 are kept by counting (`Shares.keep`) at the same rest. -/
 theorem stepM (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
     FLock.Pair.StepKeeps M L (W.Base E Sz K) := by
-  intro t G sB rL rH rX m m' r hcur hg hsB hk hM hfs hM' hu
+  intro t G sB rL rH rX m m' r hcur hg hsB hk hM ⟨_, hfr, hfs⟩ hM' hu
+  replace hfs := hfr.rest hfs
   obtain ⟨ht, hj⟩ := hM.ht_or hg
   have hsBn : ∀ l, rX.heap l ≠ none → sB.heap l = none := fun l h =>
     (hsB.disj hk.side_disj l).resolve_right h
@@ -828,7 +829,8 @@ side, which holds no share (`FLock.Keeps.side_share`), so the readers' shares ar
 (`Shares.keep`). -/
 theorem stepL (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
     FLock.Pair.StepKeeps L M (W.Base E Sz K) := by
-  intro t G sB rL rH rX m m' r hcur hg hsB hk hL hfs hL' hu
+  intro t G sB rL rH rX m m' r hcur hg hsB hk hL ⟨_, hfr, hfs⟩ hL' hu
+  replace hfs := hfr.rest hfs
   have hRM : ∀ G, (M.R G).Unshared := fun G => by rw [W.mR]; exact FAssn.Unshared.emp
   have hpart : L.setPart (G t) r = M.setPart (G t) r := (W.pair.setPart _ _).symm
   rw [hpart] at hL' ⊢
