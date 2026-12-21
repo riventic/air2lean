@@ -26,8 +26,9 @@ namespace Handoff
 
 open Conc Conc.Proto Full Full.FAssn
 
-/-- The `Box`'s layout with an `Io` (module doc). -/
-def ioLo : Layout where
+/-- The `Box`'s layout with an `Io` (module doc), with the translation's `bool` encoding `eb`.
+Reducible, so that its `eb` is the code's encoding for `fsym`'s rules. -/
+abbrev ioLo (eb : BoolEnc) : Layout where
   size := 40
   align := 8
   io := 16
@@ -38,6 +39,7 @@ def ioLo : Layout where
   ro := 36
   c := 2
   c_ok := by decide
+  eb := eb
   ok := by decide
   fits := by decide
 
@@ -46,11 +48,11 @@ namespace IoHandoffCode
 variable {Tgt σ E μM μC μE : Type}
 
 /-- The producer in normal form: under the mutex (`lock`, `unlock` at `p + 16`) `v = 7` and
-`ready = true`; then the condition's wake-up (`wake`, at `p + 20`) and the event's `set` (at
-`p + 28`). The `io` of each call is read from the `Box`. `fin` is the generated match on the
-function's exit. -/
-def producerOf [Inhabited σ] (lock unlock wake set : Ptr → Io → ConcM Tgt Unit) (ret : E)
-    (fin : E → ConcM Tgt Unit) (p : Ptr) : ConcM Tgt Unit := do
+`ready = true` (a `bool` of the encoding `eb`); then the condition's wake-up (`wake`, at `p + 20`)
+and the event's `set` (at `p + 28`). The `io` of each call is read from the `Box`. `fin` is the
+generated match on the function's exit. -/
+def producerOf [Inhabited σ] (eb : BoolEnc) (lock unlock wake set : Ptr → Io → ConcM Tgt Unit)
+    (ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) : ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let pm ← callMC (ptrProject p (·.add 16))
       let io ← Zig.load Io 8 p
@@ -58,7 +60,7 @@ def producerOf [Inhabited σ] (lock unlock wake set : Ptr → Io → ConcM Tgt U
       let pv ← callMC (ptrProject p (·.add 32))
       Zig.store (α := BitVec 32) 4 pv (7 : BitVec 32)
       let pr ← callMC (ptrProject p (·.add 36))
-      Zig.store (α := Bool) 1 pr true
+      (letI := eb.enc; Zig.store (α := Bool) 1 pr true)
       let pm ← callMC (ptrProject p (·.add 16))
       let io ← Zig.load Io 8 p
       let _ ← callC (unlock pm io)
@@ -71,14 +73,14 @@ def producerOf [Inhabited σ] (lock unlock wake set : Ptr → Io → ConcM Tgt U
       pure ret) : CM Tgt σ E) default
   fin e
 
-/-- `main`'s `ready` loop body in normal form: the loop-entry tick, the load of `ready`; at
-`false` the condition's wait (`wait`, at `p + 20` with the mutex `p + 16`) and a repeat, else the
-loop's end (`stop`). -/
-def bodyOf (wait : Ptr → Io → Ptr → ConcM Tgt Unit) (rep stop : E) (io : Io) (p : Ptr) :
-    CM Tgt σ E := do
+/-- `main`'s `ready` loop body in normal form: the loop-entry tick, the load of `ready` (a `bool`
+of the encoding `eb`); at `false` the condition's wait (`wait`, at `p + 20` with the mutex
+`p + 16`) and a repeat, else the loop's end (`stop`). -/
+def bodyOf (eb : BoolEnc) (wait : Ptr → Io → Ptr → ConcM Tgt Unit) (rep stop : E) (io : Io)
+    (p : Ptr) : CM Tgt σ E := do
   callMC tick
   let pr ← callMC (ptrProject p (·.add 36))
-  let r ← Zig.load Bool 1 pr
+  let r ← (letI := eb.enc; Zig.load Bool 1 pr)
   if !r then do
     let pc ← callMC (ptrProject p (·.add 20))
     let pm ← callMC (ptrProject p (·.add 16))
@@ -103,9 +105,10 @@ def tailOf (unlock ewait : Ptr → Io → ConcM Tgt Unit)
 the stores of its fields (`zM`, `zC`, `zE`: the sync objects' start values), the spawn of the
 producer (`sw`; its failure is the result), the mutex's `lock`, the `ready` loop, then `k`, the
 generated match after the loop; the free of the `Box`, and `fin`, the match on the function's
-exit. -/
-def mainOf [Enc μM] [Enc μC] [Enc μE] (sw : Ptr → Tgt) (zM : μM) (zC : μC) (zE : μE)
-    (lock : Ptr → Io → ConcM Tgt Unit) (body : Io → Ptr → CM Tgt σ E) (again : E → Bool)
+exit. `ready` is a `bool` of the encoding `eb`. -/
+def mainOf [Enc μM] [Enc μC] [Enc μE] (eb : BoolEnc) (sw : Ptr → Tgt) (zM : μM) (zC : μC)
+    (zE : μE) (lock : Ptr → Io → ConcM Tgt Unit) (body : Io → Ptr → CM Tgt σ E)
+    (again : E → Bool)
     (ret : Except ErrName (BitVec 32) → E) (k : Io → Ptr → ThreadId → E → CM Tgt σ E)
     (fin : E → ConcM Tgt (Except ErrName (BitVec 32))) (init : Ptr → σ) (bOf : σ → Ptr)
     (io : Io) : ConcM Tgt (Except ErrName (BitVec 32)) := do
@@ -118,7 +121,7 @@ def mainOf [Enc μM] [Enc μC] [Enc μE] (sw : Ptr → Tgt) (zM : μM) (zC : μC
       let pc ← callMC (ptrProject (bOf s) (·.add 20))
       Zig.store (α := μC) 4 pc zC
       let pr ← callMC (ptrProject (bOf s) (·.add 36))
-      Zig.store (α := Bool) 1 pr false
+      (letI := eb.enc; Zig.store (α := Bool) 1 pr false)
       let pe ← callMC (ptrProject (bOf s) (·.add 28))
       Zig.store (α := μE) 4 pe zE
       let pv ← callMC (ptrProject (bOf s) (·.add 32))
@@ -146,8 +149,10 @@ structure IoBoxObjs (Tgt : Type) where
   M : MutexImpl Tgt
   C : CondImpl Tgt
   Ev : EventImpl Tgt
-  hM : ioLo.c = M.c
-  hC : ioLo.c = C.c
+  /-- The translation's `bool` encoding, of `ready`. -/
+  eb : BoolEnc
+  hM : (ioLo eb).c = M.c
+  hC : (ioLo eb).c = C.c
   /-- The sync objects' start values, which `main` stores: all their bytes are 0. -/
   μM : Type
   μC : Type
@@ -179,7 +184,7 @@ structure IoHandoffCode (Tgt : Type) extends IoBoxObjs Tgt where
   hwake : wake = C.signal ∨ wake = C.broadcast
   producer : Ptr → ConcM Tgt Unit
   producer_eq : ∀ p, producer p =
-    IoHandoffCode.producerOf (σ := σp) M.lock M.unlock wake Ev.set pret pfin p
+    IoHandoffCode.producerOf (σ := σp) eb M.lock M.unlock wake Ev.set pret pfin p
   /-- The spawn targets: the producer's target runs the producer. -/
   dispatch : Tgt → ConcM Tgt Unit
   dispatch_eq : ∀ tgt p, prodOf tgt = some p → dispatch tgt = (fun _ => ()) <$> producer p
@@ -198,7 +203,7 @@ structure IoHandoffCode (Tgt : Type) extends IoBoxObjs Tgt where
   again_stop : again stop = false := by rfl
   /-- The `ready` loop's body. -/
   body : Io → Ptr → CM Tgt σ E
-  body_eq : ∀ io p, body io p = IoHandoffCode.bodyOf C.wait rep stop io p
+  body_eq : ∀ io p, body io p = IoHandoffCode.bodyOf eb C.wait rep stop io p
   /-- The generated match after the loop: at the loop's end, the tail. -/
   k : Io → Ptr → ThreadId → E → CM Tgt σ E
   k_stop : ∀ io p tid, k io p tid stop = IoHandoffCode.tailOf M.unlock Ev.wait ret io p tid := by
@@ -208,7 +213,7 @@ structure IoHandoffCode (Tgt : Type) extends IoBoxObjs Tgt where
   fin_ret : ∀ v, fin (ret v) = pure v := by intros; rfl
   main : Io → ConcM Tgt (Except ErrName (BitVec 32))
   main_eq : ∀ io, main io =
-    IoHandoffCode.mainOf sw zM zC zE M.lock body again ret k fin init bOf io
+    IoHandoffCode.mainOf eb sw zM zC zE M.lock body again ret k fin init bOf io
 
 namespace IoHandoffCode
 
@@ -220,37 +225,39 @@ variable {Tgt : Type} (K : IoHandoffCode Tgt)
 
 /-- **The producer**: from its start at `lk` to its end. -/
 theorem producer_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
-    (hi : (proto ioLo K.prodOf).inv (upd G 1 (gO rp { ph := .lk })) m) (hc : m.current = 1) :
-    (proto ioLo K.prodOf).WP 1 (K.producer sPtr) (fun _ G' m' _ => m'.current = 1 ∧
-      (proto ioLo K.prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
+    (hi : (proto (ioLo K.eb) K.prodOf).inv (upd G 1 (gO rp { ph := .lk })) m) (hc : m.current = 1) :
+    (proto (ioLo K.eb) K.prodOf).WP 1 (K.producer sPtr) (fun _ G' m' _ => m'.current = 1 ∧
+      (proto (ioLo K.eb) K.prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
   rw [K.producer_eq, producerOf]
   -- the wake-up is the contract's `signal` or its `broadcast`
-  have hw : ∀ (p : Ptr), p = ioLo.WS.ptr → ∀ (io : Io) {G : ThreadId → Gh} {m : Mem} {d : Nat},
-      (proto ioLo K.prodOf).inv (upd G 1 (gO rp { ph := .sg })) m →
-      (proto ioLo K.prodOf).WP 1 (K.wake p io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
-        (proto ioLo K.prodOf).inv (upd G' 1 (gO rp { ph := .st })) m') G m d := by
+  have hw : ∀ (p : Ptr), p = (ioLo K.eb).WS.ptr → ∀ (io : Io) {G : ThreadId → Gh} {m : Mem} {d : Nat},
+      (proto (ioLo K.eb) K.prodOf).inv (upd G 1 (gO rp { ph := .sg })) m →
+      (proto (ioLo K.eb) K.prodOf).WP 1 (K.wake p io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
+        (proto (ioLo K.eb) K.prodOf).inv (upd G' 1 (gO rp { ph := .st })) m') G m d := by
     intro p hp' io G m d hi
     obtain h | h := K.hwake <;> rw [h]
     · exact wp_signal K.C hp' io hp hi
     · exact wp_broadcast K.C hp' io hp hi
-  fsym [WP.liftMem_pure (projI (Lo := ioLo) (prodOf := K.prodOf) _ _) rfl,
-    (fitsL (Lo := ioLo) (prodOf := K.prodOf)).wp_tick_plain,
-    (fitsL (Lo := ioLo) (prodOf := K.prodOf)).wp_readIo ioLo.st (a := 8) rfl (by decide)
-      (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io) (fun _ _ _ hu ht _ hcs => U_rec hu hcs rfl ht (by decide) (by decide)),
-    wp_lockP (Lo := ioLo) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩ hp,
-    wp_unlockP (Lo := ioLo) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩,
+  fsym [WP.liftMem_pure (projI (Lo := ioLo K.eb) (prodOf := K.prodOf) _ _) rfl,
+    (fitsL (Lo := ioLo K.eb) (prodOf := K.prodOf)).wp_tick_plain,
+    (fitsL (Lo := ioLo K.eb) (prodOf := K.prodOf)).wp_readIo (ioLo K.eb).st (a := 8) rfl
+      (by show 8 ∣ 8; decide) (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io)
+      (fun _ _ _ hu ht _ hcs => U_rec hu hcs rfl ht (by decide)
+        (by show Enc.size Io ≤ 16; decide)),
+    wp_lockP (Lo := ioLo K.eb) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩ hp,
+    wp_unlockP (Lo := ioLo K.eb) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩,
     hw _ rfl ⟨⟩,
-    wp_set (Lo := ioLo) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ hp,
-    (fitsL (Lo := ioLo) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rp r { ph := .v7 }),
-    (fitsL (Lo := ioLo) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rp r { ph := .rdy }),
-    U_storeHeld (Lo := ioLo), vOf, Ph.hasV, Ph.hasR, K.pfin_ret]
+    wp_set (Lo := ioLo K.eb) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ hp,
+    (fitsL (Lo := ioLo K.eb) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rp r { ph := .v7 }),
+    (fitsL (Lo := ioLo K.eb) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rp r { ph := .rdy }),
+    U_storeHeld (Lo := ioLo K.eb), vOf, Ph.hasV, Ph.hasR, K.pfin_ret]
 
 /-- **The spawn targets**: a target the protocol admits is the producer's on the `Box`, so
 `dispatch` runs the producer, then its end (`qkid`). -/
-theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto ioLo K.prodOf).init tgt g) (u : ThreadId)
+theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto (ioLo K.eb) K.prodOf).init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g)
-    (hi : (proto ioLo K.prodOf).inv G m) :
-    (proto ioLo K.prodOf).WP u (K.dispatch tgt) ((proto ioLo K.prodOf).QKid u) G
+    (hi : (proto (ioLo K.eb) K.prodOf).inv G m) :
+    (proto (ioLo K.eb) K.prodOf).WP u (K.dispatch tgt) ((proto (ioLo K.eb) K.prodOf).QKid u) G
       { m with current := u } d := by
   obtain ⟨hp, rp, hpP, rfl⟩ := hg
   have hu1 : u = 1 := by
@@ -268,17 +275,17 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto ioLo K.prodOf).init tgt g)
 
 /-- The `ready` loop's invariant: `main` holds the mutex at `run`. -/
 def loopInv (rM : Res) (_ : K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  m.current = 0 ∧ ∃ rL, (proto ioLo K.prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m
+  m.current = 0 ∧ ∃ rL, (proto (ioLo K.eb) K.prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m
 
 /-- The `ready` loop ends: `main` read `ready = true`. -/
 def loopPost (rM : Res) (r : K.E × K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   r.1 = K.stop ∧ m.current = 0 ∧
-    ∃ rL, (proto ioLo K.prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m ∧
+    ∃ rL, (proto (ioLo K.eb) K.prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m ∧
       (G 1).2.ph.hasR = true
 
 theorem loop_body (rM : Res) (hpl : rM.Plain) (io : Io) (s : K.σ) (G : ThreadId → Gh) (m : Mem)
     (d : Nat) (h : K.loopInv rM s G m d) :
-    (proto ioLo K.prodOf).WP 0 ((K.body io sPtr).run s) (fun r G' m' d' =>
+    (proto (ioLo K.eb) K.prodOf).WP 0 ((K.body io sPtr).run s) (fun r G' m' d' =>
       if K.again r.1 then K.loopInv rM r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σ) => 0) s)
       else K.loopPost rM r G' m' d') G m d := by
@@ -286,10 +293,10 @@ theorem loop_body (rM : Res) (hpl : rM.Plain) (io : Io) (s : K.σ) (G : ThreadId
   rw [K.body_eq, bodyOf]
   -- `ready`: the lock holder's step at `main`'s place (`FLock.Fits.wp_hold`); `false`: the
   -- condition wait
-  fsym [WP.liftMem_pure (projI (Lo := ioLo) (prodOf := K.prodOf) _ _) rfl,
-    (fitsL (Lo := ioLo) (prodOf := K.prodOf)).wp_tick_plain,
-    (fitsL (Lo := ioLo) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rM r { ph := .run }),
-    U_holdStep (Lo := ioLo), wp_cwait (Lo := ioLo) (prodOf := K.prodOf) K.C K.hC rfl rfl io hpl,
+  fsym [WP.liftMem_pure (projI (Lo := ioLo K.eb) (prodOf := K.prodOf) _ _) rfl,
+    (fitsL (Lo := ioLo K.eb) (prodOf := K.prodOf)).wp_tick_plain,
+    (fitsL (Lo := ioLo K.eb) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rM r { ph := .run }),
+    U_holdStep (Lo := ioLo K.eb), wp_cwait (Lo := ioLo K.eb) (prodOf := K.prodOf) K.C K.hC rfl rfl io hpl,
     K.again_rep, K.again_stop, loopInv, loopPost]
 
 /-- **`main`**, from the start memory `m₀` of a translation with no globals: the `Box` (block 0, a
@@ -298,7 +305,7 @@ with `main`'s part (`inv_of_box`) and the spawn; `lock`, the `ready` loop, `v` (
 step, `FLock.Fits.wp_hold`: the producer stored 7, `vOf_ready`), `unlock`, the event wait, the
 join of the producer, the free of the `Box`. -/
 theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ []) (io : Io) (d : Nat) :
-    (proto ioLo K.prodOf).WP 0 (K.main io) QM G0 { m₀ with current := 0 } d := by
+    (proto (ioLo K.eb) K.prodOf).WP 0 (K.main io) QM G0 { m₀ with current := 0 } d := by
   cases io
   obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
   clear hm₀
@@ -306,15 +313,15 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   have hzC : (Enc.encode K.zC).size = 8 := by rw [K.zC_bytes]; decide +kernel
   have hzE : (Enc.encode K.zE).size = 4 := by rw [K.zE_bytes]; decide +kernel
   rw [K.main_eq, mainOf]
-  fsym [inv_of_box (Lo := ioLo) (prodOf := K.prodOf), inv_spawn (Lo := ioLo) (prodOf := K.prodOf),
-    WP.liftMem_pure (projI (Lo := ioLo) (prodOf := K.prodOf) _ _) rfl,
-    wp_lockM (Lo := ioLo) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩ _,
+  fsym [inv_of_box (Lo := ioLo K.eb) (prodOf := K.prodOf), inv_spawn (Lo := ioLo K.eb) (prodOf := K.prodOf),
+    WP.liftMem_pure (projI (Lo := ioLo K.eb) (prodOf := K.prodOf) _ _) rfl,
+    wp_lockM (Lo := ioLo K.eb) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩ _,
     WP.loop _ _ (K.loopInv _) (fun _ => 0) (K.loopPost _) (K.loop_body _ _ ⟨⟩),
-    (fitsL (Lo := ioLo) (prodOf := K.prodOf)).wp_hold (g' := (fun rM r => gH rM r { ph := .run }) _),
-    U_holdStep (Lo := ioLo), vOf_ready,
-    wp_unlockM (Lo := ioLo) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩,
-    wp_ewait (Lo := ioLo) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ _,
-    wp_join (Lo := ioLo) (prodOf := K.prodOf), StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
+    (fitsL (Lo := ioLo K.eb) (prodOf := K.prodOf)).wp_hold (g' := (fun rM r => gH rM r { ph := .run }) _),
+    U_holdStep (Lo := ioLo K.eb), vOf_ready,
+    wp_unlockM (Lo := ioLo K.eb) (prodOf := K.prodOf) K.M K.hM rfl ⟨⟩,
+    wp_ewait (Lo := ioLo K.eb) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ _,
+    wp_join (Lo := ioLo K.eb) (prodOf := K.prodOf), StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
     joinedAll_of_threads, K.hsw, K.b_init, K.zM_bytes, K.zC_bytes, K.zE_bytes, K.k_stop, tailOf,
     K.fin_ret, loopInv, loopPost, hb]
 
@@ -331,7 +338,7 @@ include henv
 theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobals σ₀ [])).run =
       some (.ok (v, m))) : v = .ok 7 := by
-  obtain ⟨_, _, hv, -⟩ := (proto ioLo K.prodOf).run_sound env (Proto.of_available henv)
+  obtain ⟨_, _, hv, -⟩ := (proto (ioLo K.eb) K.prodOf).run_sound env (Proto.of_available henv)
     K.dispatch G0 K.dispatch_wp (fun _ _ _ _ _ hq => hq.2) rfl (K.main_wp rfl io) h
   exact hv
 
@@ -339,7 +346,7 @@ theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
 `unreachable`, under every schedule. -/
 theorem run_safe {e : Error} : e ≠ .stackOverflow →
     (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobals σ₀ [])).run ≠ some (.error e) :=
-  (proto ioLo K.prodOf).run_safe env (Proto.of_available henv) K.dispatch G0 rfl K.dispatch_wp
+  (proto (ioLo K.eb) K.prodOf).run_safe env (Proto.of_available henv) K.dispatch G0 rfl K.dispatch_wp
     (fun _ _ _ _ hq => hq.2) rfl (K.main_wp rfl io)
 
 end Results

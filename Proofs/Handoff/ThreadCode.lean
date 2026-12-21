@@ -26,8 +26,9 @@ namespace Handoff
 
 open Conc Conc.Proto Full Full.FAssn
 
-/-- The `Box`'s layout with no `io` (module doc), for the mutex's contended value `c`. -/
-def threadLo (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) : Layout where
+/-- The `Box`'s layout with no `io` (module doc), for the mutex's contended value `c` and the
+translation's `bool` encoding `eb`. Reducible, as `Handoff.ioLo`. -/
+abbrev threadLo (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) (eb : BoolEnc) : Layout where
   size := 24
   align := 4
   io := 0
@@ -38,41 +39,60 @@ def threadLo (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) : Layout where
   ro := 20
   c := c
   c_ok := hc
+  eb := eb
   ok := by decide
   fits := by decide
 
 namespace ThreadHandoffCode
 
 /-- The `Box`'s bytes after `main`'s store: the mutex, the condition's two words and the event
-are 0, `v` is 0 and `ready` is `false` (the padding after `ready` is undefined). -/
-def box0 : Array Byte :=
-  Enc.fields 24 [(0, Enc.encode (0 : BitVec 32)), (4, Enc.encode (0 : BitVec 32)),
-    (8, Enc.encode (0 : BitVec 32)), (20, Enc.encode false), (12, Enc.encode (0 : BitVec 32)),
-    (16, Enc.encode (0 : BitVec 32))]
+are 0, `v` is 0 and `ready` is `false` of the encoding `eb` (the padding after `ready` is
+undefined). -/
+def box0 (eb : BoolEnc) : Array Byte :=
+  Enc.fields 24 [(0, Enc.encode (0 : BitVec 32)), (4, Enc.encode (0 : BitVec 64)),
+    (20, eb.enc.encode false), (12, Enc.encode (0 : BitVec 32)), (16, Enc.encode (0 : BitVec 32))]
 
 /-- The `Box`'s block after `main`'s store. -/
-abbrev bs0 : Array Byte := writeBytes (Array.replicate 24 Byte.undef) 0 box0
+abbrev bs0 (eb : BoolEnc) : Array Byte := writeBytes (Array.replicate 24 Byte.undef) 0 (box0 eb)
 
-/-- `bs0` field by field, as `inv_of_box` reads it (the kernel computes `Enc.fields`). -/
-theorem bs0_facts : bs0.size = 24 ∧ bs0.extract 0 4 = Enc.encode (0 : BitVec 32) ∧
-    bs0.extract 4 8 = Enc.encode (0 : BitVec 32) ∧ bs0.extract 8 12 = Enc.encode (0 : BitVec 32) ∧
-    bs0.extract 12 16 = Enc.encode (0 : BitVec 32) ∧
-    bs0.extract 16 20 = Enc.encode (0 : BitVec 32) ∧ bs0.extract 20 21 = Enc.encode false := by
-  decide +kernel
+/-- `box0`'s parts fit the `Box` and do not overlap, for every one-byte encoding of `ready`. -/
+theorem box0_layout (eb : BoolEnc) : LayoutOk 24 (partSizes [(0, Enc.encode (0 : BitVec 32)),
+    (4, Enc.encode (0 : BitVec 64)), (20, eb.enc.encode false), (12, Enc.encode (0 : BitVec 32)),
+    (16, Enc.encode (0 : BitVec 32))]) = true :=
+  layoutOk_of_eq (L := [(0, 4), (4, 8), (20, 1), (12, 4), (16, 4)])
+    (by simp only [partSizes, List.map_cons, List.map_nil, LawfulEnc.size_encode, eb.size_eq]; rfl)
+    (by decide)
+
+theorem box0_size (eb : BoolEnc) : (box0 eb).size = 24 := fields_size (box0_layout eb)
+
+/-- `bs0` field by field, as `inv_of_box` reads it (`fields_extract`). -/
+theorem bs0_facts (eb : BoolEnc) : (bs0 eb).size = 24 ∧
+    (bs0 eb).extract 0 4 = Enc.encode (0 : BitVec 32) ∧
+    (bs0 eb).extract 4 12 = Enc.encode (0 : BitVec 64) ∧
+    (bs0 eb).extract 12 16 = Enc.encode (0 : BitVec 32) ∧
+    (bs0 eb).extract 16 20 = Enc.encode (0 : BitVec 32) ∧
+    (bs0 eb).extract 20 21 = eb.enc.encode false := by
+  have hL := box0_layout eb
+  rw [bs0, writeBytes_all (by rw [box0_size, Array.size_replicate])]
+  exact ⟨box0_size eb, fields_extract_sz (pre := []) (n := 4) hL (LawfulEnc.size_encode _),
+    fields_extract_sz (pre := [_]) (n := 8) hL (LawfulEnc.size_encode _),
+    fields_extract_sz (pre := [_, _, _]) (n := 4) hL (LawfulEnc.size_encode _),
+    fields_extract_sz (pre := [_, _, _, _]) (n := 4) hL (LawfulEnc.size_encode _),
+    fields_extract_sz (pre := [_, _]) (n := 1) hL (eb.size_encode false)⟩
 
 variable {Tgt σ E μB : Type}
 
 /-- The producer in normal form: under the mutex (`lock`, `unlock` at `p`) `v = 7` and
-`ready = true`; then the condition's wake-up (`wake`, at `p + 4`) and the event's `set` (at
-`p + 12`). `fin` is the generated match on the function's exit. -/
-def producerOf [Inhabited σ] (lock unlock wake set : Ptr → Io → ConcM Tgt Unit) (ret : E)
-    (fin : E → ConcM Tgt Unit) (p : Ptr) : ConcM Tgt Unit := do
+`ready = true` (a `bool` of the encoding `eb`); then the condition's wake-up (`wake`, at `p + 4`)
+and the event's `set` (at `p + 12`). `fin` is the generated match on the function's exit. -/
+def producerOf [Inhabited σ] (eb : BoolEnc) (lock unlock wake set : Ptr → Io → ConcM Tgt Unit)
+    (ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) : ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let _ ← callC (lock p ⟨⟩)
       let pv ← callMC (ptrProject p (·.add 16))
       Zig.store (α := BitVec 32) 4 pv (7 : BitVec 32)
       let pr ← callMC (ptrProject p (·.add 20))
-      Zig.store (α := Bool) 1 pr true
+      (letI := eb.enc; Zig.store (α := Bool) 1 pr true)
       let _ ← callC (unlock p ⟨⟩)
       let pc ← callMC (ptrProject p (·.add 4))
       let _ ← callC (wake pc ⟨⟩)
@@ -81,13 +101,14 @@ def producerOf [Inhabited σ] (lock unlock wake set : Ptr → Io → ConcM Tgt U
       pure ret) : CM Tgt σ E) default
   fin e
 
-/-- `main`'s `ready` loop body in normal form: the loop-entry tick, the load of `ready`; at
-`false` the condition's wait (`wait`, at `p + 4` with the mutex `p`) and a repeat, else the
-loop's end (`stop`). -/
-def bodyOf (wait : Ptr → Io → Ptr → ConcM Tgt Unit) (rep stop : E) (p : Ptr) : CM Tgt σ E := do
+/-- `main`'s `ready` loop body in normal form: the loop-entry tick, the load of `ready` (a `bool`
+of the encoding `eb`); at `false` the condition's wait (`wait`, at `p + 4` with the mutex `p`) and
+a repeat, else the loop's end (`stop`). -/
+def bodyOf (eb : BoolEnc) (wait : Ptr → Io → Ptr → ConcM Tgt Unit) (rep stop : E) (p : Ptr) :
+    CM Tgt σ E := do
   callMC tick
   let pr ← callMC (ptrProject p (·.add 20))
-  let r ← Zig.load Bool 1 pr
+  let r ← (letI := eb.enc; Zig.load Bool 1 pr)
   if !r then do
     let pc ← callMC (ptrProject p (·.add 4))
     let _ ← callC (wait pc ⟨⟩ p)
@@ -140,11 +161,13 @@ structure ThreadHandoffCode (Tgt : Type) where
   Ev : EventImpl Tgt
   c_ok : M.c = 1 ∨ M.c = 2 ∨ M.c = 3
   hC : M.c = C.c
+  /-- The translation's `bool` encoding, of `ready`. -/
+  eb : BoolEnc
   /-- The `Box`'s start value, which `main` stores: its bytes are `box0`. -/
   μB : Type
   [encB : Enc μB]
   zB : μB
-  zB_bytes : Enc.encode zB = ThreadHandoffCode.box0
+  zB_bytes : Enc.encode zB = ThreadHandoffCode.box0 eb
   /-- The producer's spawn target and its reader. -/
   sw : Ptr → Tgt
   prodOf : Tgt → Option Ptr
@@ -160,7 +183,7 @@ structure ThreadHandoffCode (Tgt : Type) where
   hwake : wake = C.signal ∨ wake = C.broadcast
   producer : Ptr → ConcM Tgt Unit
   producer_eq : ∀ p, producer p =
-    ThreadHandoffCode.producerOf (σ := σp) M.lock M.unlock wake Ev.set pret pfin p
+    ThreadHandoffCode.producerOf (σ := σp) eb M.lock M.unlock wake Ev.set pret pfin p
   /-- The spawn targets: the producer's target runs the producer. -/
   dispatch : Tgt → ConcM Tgt Unit
   dispatch_eq : ∀ tgt p, prodOf tgt = some p → dispatch tgt = (fun _ => ()) <$> producer p
@@ -179,7 +202,7 @@ structure ThreadHandoffCode (Tgt : Type) where
   again_stop : again stop = false := by rfl
   /-- The `ready` loop's body. -/
   body : Ptr → CM Tgt σ E
-  body_eq : ∀ p, body p = ThreadHandoffCode.bodyOf C.wait rep stop p
+  body_eq : ∀ p, body p = ThreadHandoffCode.bodyOf eb C.wait rep stop p
   /-- The generated match after the loop: at the loop's end, the tail. -/
   k : Ptr → ThreadId → E → CM Tgt σ E
   k_stop : ∀ p tid, k p tid stop = ThreadHandoffCode.tailOf M.unlock Ev.wait ret p tid := by
@@ -196,8 +219,8 @@ attribute [instance] ThreadHandoffCode.encB ThreadHandoffCode.inhp
 
 variable {Tgt : Type} (K : ThreadHandoffCode Tgt)
 
-/-- The `Box`'s layout of the instance: its mutex's contended value. -/
-abbrev lo : Layout := threadLo K.M.c K.c_ok
+/-- The `Box`'s layout of the instance: its mutex's contended value, its `bool` encoding. -/
+abbrev lo : Layout := threadLo K.M.c K.c_ok K.eb
 
 /-! ## The producer -/
 
@@ -285,11 +308,11 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     (proto K.lo K.prodOf).WP 0 K.main QM G0 { m₀ with current := 0 } d := by
   obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
   clear hm₀
-  have hzB : (Enc.encode K.zB).size = 24 := by rw [K.zB_bytes]; decide +kernel
-  obtain ⟨hs, hW, hS, hE, hV', hV, hR⟩ := bs0_facts
+  have hzB : (Enc.encode K.zB).size = 24 := by rw [K.zB_bytes]; exact box0_size K.eb
+  obtain ⟨hs, hW, hC, hV', hV, hR⟩ := bs0_facts K.eb
   rw [K.main_eq, mainOf]
   fsym [inv_of_box (Lo := K.lo) (prodOf := K.prodOf) (hs := hs) (hc := ⟨rfl, rfl, rfl, rfl⟩)
-      (hW := hW) (hS := hS) (hE := hE) (hV' := hV') (hV := hV) (hR := hR)
+      (hW := hW) (hC := hC) (hV' := hV') (hV := hV) (hR := hR)
       (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
     inv_spawn (Lo := K.lo) (prodOf := K.prodOf),
     WP.liftMem_pure (projI (Lo := K.lo) (prodOf := K.prodOf) _ _) rfl,

@@ -388,7 +388,7 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     (h : ∀ k G₁ m' (own : ThreadId → Res) (rX r : Res), n = k + 1 → m'.current = 0 →
       FOwned (upd own 0 r) rX m' →
       ((fun r => r = own 0) ⋆ ((up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
-        up (pts (sPtr.add Lo.oo) 1 true)) ⋆ fun r => r = (L Lo).wordR m')) r →
+        up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 true)) ⋆ fun r => r = (L Lo).wordR m')) r →
       Lo.st.BlkOk m' → m'.ClocksLe → joinedAll 0 m' → m'.threads.size = 3 → Q ((), s) G₁ m' k) :
     (proto Lo kidOf).WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
@@ -462,11 +462,11 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall
     (FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _))
   have hR2 : (up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
-      up (pts (sPtr.add Lo.oo) 1 true)) rL := by
+      up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 true)) rL := by
     have hR' : R Lo (fun u => (upd G₁ 0 g u).2) rL := hR
     rw [hX] at hR'
     have e : R Lo (fun u => (G₁ u).2) = (up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
-        up (pts (sPtr.add Lo.oo) 1 true)) := by
+        up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 true)) := by
       simp only [R, nOf, hp1, hfin.2.1, hX0] <;> rfl
     rw [e] at hR'; exact hR'
   refine h k G₁ m' _ rX _ hk hc' ho (sep_mono_right (fun _ h => sep_mono_left

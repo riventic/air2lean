@@ -116,7 +116,7 @@ def vOf (x : X) : Nat := if x.ph.hasV then 7 else 0
 /-- The mutex's resource: `v` and `ready`, from the producer's place. -/
 def R (Y : ThreadId → X) : FAssn :=
   up (pts (sPtr.add Lo.xo) 4 (BitVec.ofNat 32 (vOf (Y 1)))) ⋆
-    up (pts (sPtr.add Lo.ro) 1 (Y 1).ph.hasR)
+    up (@pts Bool Lo.eb.enc (sPtr.add Lo.ro) 1 (Y 1).ph.hasR)
 
 /-- The mutex. -/
 abbrev L : FLock Gh := FLock.prod 0 Lo.mo (R Lo) Lo.c Lo.c_ok
