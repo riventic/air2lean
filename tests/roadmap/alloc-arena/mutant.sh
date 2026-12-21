@@ -61,3 +61,4 @@ name="arena-retain-node-dropped"
 python3 -B scripts/fixtures.py mutant "$name" --src "$retain" --fails ArenaSpec.Loop66C0 \
   --expect "= true → 24 = 24 + "
 echo "alloc-arena mutant $name: rejected (ArenaSpec.Loop66C0 fails for it)"
+python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" "$name"

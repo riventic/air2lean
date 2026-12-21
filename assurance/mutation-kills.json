@@ -3051,147 +3051,161 @@
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#agg-struct-field-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#agg-struct-offsets-swapped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#agg-tag-padding-undefined": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#agg-union-payload-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#big-endian-instances-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#bitptr-load-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#bitptr-store-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#capped-u128-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#f80-load-words-swapped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#f80-optional-cap-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#f80-store-u80-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#f80-struct-field-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
+    },
+    "tests/roadmap/big-endian/mutations.py#futex-mips-generic-errno": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
+    },
+    "tests/roadmap/big-endian/mutations.py#futex-wait-little-order": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/big-endian/check.sh"
+      },
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#packed-float-struct-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#packed-union-bits-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#packed-union-get-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#u136-array-cap-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#u136-load-cap-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#vector-lane-bit-little-offset": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#vector-lane-load-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/big-endian/mutations.py#vector-lane-store-little-order": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/big-endian/check.sh"
       },
-      "block_sha256": "bf5ca759c20888ad5a038f996e40fc6d33b932085da481983abcfd4028e6541c"
+      "block_sha256": "80a2d9bd5a9ddb708d3e66a789702a05c99cf9c84bce66a6ab81d7e86e7ac6c8"
     },
     "tests/roadmap/bitops/mutations.py#clz_is_ctz": {
       "killed_by": {
@@ -3583,14 +3597,14 @@
         "kind": "check",
         "target": "tests/roadmap/cancellation/Runtime.lean"
       },
-      "block_sha256": "807fdea4e41c366aa2a21faef263d5d8aad31adb07f2b33c75f0098284f3b15d"
+      "block_sha256": "8d54d3e25d8e7fe161ba8cbc537d0ac18de25c84802a784d88d2713cdc0f8fa7"
     },
     "tests/roadmap/cancellation/Runtime.lean#canceled-status-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/cancellation/Runtime.lean"
       },
-      "block_sha256": "807fdea4e41c366aa2a21faef263d5d8aad31adb07f2b33c75f0098284f3b15d"
+      "block_sha256": "8d54d3e25d8e7fe161ba8cbc537d0ac18de25c84802a784d88d2713cdc0f8fa7"
     },
     "tests/roadmap/cond-broadcast/mutations.py#broadcast-dropped": {
       "killed_by": {
@@ -5515,21 +5529,21 @@
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
       },
-      "block_sha256": "758140528a948b6fa0fb9be148ba6a12de79c5035c9c22826841f72a8a765a7f"
+      "block_sha256": "145f1b65df0999469a192d86c6e1d9227d3839cc503d857a8a63ddc1e9f1c36f"
     },
     "tests/roadmap/vcs/Extract.lean#overflow-bound-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
       },
-      "block_sha256": "758140528a948b6fa0fb9be148ba6a12de79c5035c9c22826841f72a8a765a7f"
+      "block_sha256": "145f1b65df0999469a192d86c6e1d9227d3839cc503d857a8a63ddc1e9f1c36f"
     },
     "tests/roadmap/vcs/Extract.lean#provenance-premise-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
       },
-      "block_sha256": "758140528a948b6fa0fb9be148ba6a12de79c5035c9c22826841f72a8a765a7f"
+      "block_sha256": "145f1b65df0999469a192d86c6e1d9227d3839cc503d857a8a63ddc1e9f1c36f"
     },
     "tests/roadmap/vector-layouts/strided_mutants.py#avx512_item_stride": {
       "killed_by": {
