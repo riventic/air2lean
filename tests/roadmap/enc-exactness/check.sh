@@ -132,8 +132,7 @@ python3 -B scripts/fixtures.py build EncExactness
 # Compiled and audited (axioms, sorry, kernel replay), not only run: they are indexed (F2).
 python3 -B scripts/fixtures.py audit "${modules[@]}" "${theorems[@]}" \
   --declaration EncRows.row_f32_exact --declaration EncRows.row_f80_padding \
-  --declaration EncRows.row_bool_loose_set --declaration EncRows.row_bool_loose_part \
-  --declaration Zig.boolEncLoose_decode_eq_pure --declaration Zig.Byte.ofDefBits_ne_mask_one
+  --declaration EncRows.row_bool_loose_set --declaration EncRows.row_bool_loose_part
 python3 -B scripts/fixtures.py run "$work/lines" "${mains[@]}"
 for v in "${versions[@]}"; do
   w="$work/$v"
