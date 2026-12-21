@@ -234,8 +234,6 @@ section Retain
 variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
   (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind)
 
-attribute [local fsym_facts] MemFacts.region_end
-
 include h in
 /-- One run of `loop66`'s body, for every list index: the first list (`loop66_c0`), the second
 (`loop66_c1`), or past both (`br65`). -/

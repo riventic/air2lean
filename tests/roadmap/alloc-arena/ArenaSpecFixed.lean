@@ -131,8 +131,6 @@ section Retain
 variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
   (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind)
 
-attribute [local fsym_facts] MemFacts.region_end
-
 include h in
 /-- `loop66`'s body for every list index (`ArenaSpec.loop66_step`). -/
 theorem loop66_step (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)

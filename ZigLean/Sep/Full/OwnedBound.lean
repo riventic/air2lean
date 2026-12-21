@@ -11,8 +11,9 @@ below `2 ^ 63`, and **at most `2 ^ 63` bytes are owned** (`Holds.owned_length_le
 A client sums sizes of separately owned objects with an overflow-checked addition (the arena's
 `countListCapacity` over its nodes): the objects' bytes, as a list of owned bytes (`OwnsList`,
 composed over `⋆`), are at most `2 ^ 63`, so the checked `+` of 64-bit words does not overflow;
-and an owned region ends at an offset of at most `2 ^ 63` (`MemFacts.region_end`). No premise:
-the bounds follow from the memory invariant.
+and an owned region ends at an offset of at most `2 ^ 63` (`MemFacts.region_end`, a fact on
+demand of `fsym`: added for an arithmetic bound that asks for it). No premise: the bounds follow
+from the memory invariant.
 -/
 
 namespace Zig.Full
@@ -133,11 +134,15 @@ theorem OwnsList.length_le {L : List Loc} {P : FAssn} (h : OwnsList L P) {m : Me
   hh.owned_length_le hs (h r hp).1 (h r hp).2
 
 /-- **An owned region ends at an offset of at most `2 ^ 63`** (its last byte has an address below
-`2 ^ 63`, `Holds.locAddr_lt`). Not a default facts lemma; a proof that needs it makes it
-`local fsym_facts`. -/
-theorem MemFacts.region_end {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Array Byte} :
-    MemFacts (up (regionIn p A S K a bs)) (bs.size = 0 ∨ p.off.toNat + bs.size ≤ 2 ^ 63) := by
+`2 ^ 63`, `Holds.locAddr_lt`). A fact on demand (`Auto.OnDemand`): `fsym` adds it when a step
+is stuck on a bound by a closed number over the region's offset or size (the end of a node the
+arena keeps, `loop66`'s walks), not to every walk's facts, whose `omega` searches its
+disjunction would double. -/
+@[fsym_facts] theorem MemFacts.region_end {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat}
+    {bs : Array Byte} :
+    MemFacts (up (regionIn p A S K a bs)) (Auto.OnDemand (bs.size = 0 ∨ p.off.toNat + bs.size ≤ 2 ^ 63)) := by
   intro m r rF hh hp hs
+  show _ ∨ _
   rcases Nat.eq_zero_or_pos bs.size with h0 | hn
   · exact Or.inl h0
   right

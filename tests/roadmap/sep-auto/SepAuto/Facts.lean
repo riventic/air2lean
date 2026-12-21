@@ -248,4 +248,38 @@ theorem nested_struct_subst (x y : Nat) (h : OutSub x y) :
     FTotalTriple emp (pure y : MemM Nat) (fun r => ⟪r = 6⟫) := by
   fsym
 
+/-! ### Facts on demand
+
+An owned region ends at an offset of at most `2 ^ 63` (`MemFacts.region_end`, `OnDemand`): `fsym`
+adds the fact only when the arithmetic fails on a bound by a closed number that shares an atom
+with it, with no `attribute [local fsym_facts]`. -/
+
+/-- The region's own end, asked for by the postcondition. -/
+theorem region_end_asked (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte)
+    (hs : 0 < bs.size) :
+    FTotalTriple (up (regionIn p A S K 1 bs)) (pure () : MemM Unit)
+      (fun _ => ⟪p.off.toNat + bs.size ≤ 2 ^ 63⟫ ⋆ up (regionIn p A S K 1 bs)) := by
+  fsym
+
+/-- The end of a node grown in place (a region after it, at an offset from the node's pointer):
+the bound over the node's pointer shares `p.off` with the grown region's end. -/
+theorem region_end_grown (p : Ptr) (A S : Nat) (K : BlockKind) (bs cs : Array Byte)
+    (hc : 0 < cs.size) :
+    FTotalTriple (up (regionIn p A S K 1 bs) ⋆ up (regionIn (p.add bs.size) A S K 1 cs))
+      (pure () : MemM Unit)
+      (fun _ => ⟪p.off.toNat + (bs.size + cs.size) ≤ 2 ^ 63⟫ ⋆ up (regionIn p A S K 1 bs) ⋆
+        up (regionIn (p.add bs.size) A S K 1 cs)) := by
+  fsym
+
+set_option linter.unusedVariables false in
+/-- Rejected: not a default fact. A bound by a local (`n`, with `2 ^ 63 ≤ n`) does not ask for
+it, so the walk leaves the goal. -/
+example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (n : Nat)
+    (hs : 0 < bs.size) (hn : 2 ^ 63 ≤ n) : True := by
+  fail_if_success
+    have : FTotalTriple (up (regionIn p A S K 1 bs)) (pure () : MemM Unit)
+        (fun _ => ⟪p.off.toNat + bs.size ≤ n⟫ ⋆ up (regionIn p A S K 1 bs)) := by
+      fsym
+  trivial
+
 end SepAuto.Facts
