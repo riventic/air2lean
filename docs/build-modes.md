@@ -299,6 +299,21 @@ rejected example is left out with its diagnostics in the run record's `excluded_
 The Debug and ReleaseSafe records
 (`assurance/build-mode-runs/<version>--x86_64-linux--<mode>--stage2_x86_64.json`) come from
 `scripts/build-mode-native.sh` on x86_64 Linux hardware (`emulated: false`), one per Zig version.
+
+**Zig 0.14.1 stage2_x86_64 is not qualified.** The backend miscompiles two constructs at 0.14.1
+(not at 0.15.2) that the translator accepts
+([reproducer](../tests/roadmap/build-modes/reproducers/stage2-0141-padded-eq-satmul.zig)):
+
+- `==` on a packed struct with padding in its backing integer (`eqP(1, 2)`: model `true`,
+  binary `false`);
+- `*|` on an integer with padding bits (`mulSat(0xffffff, 2)` on `u24`: model `0xffffff`, binary
+  `0x1fffffe`).
+
+The native 0.14.1 Debug and ReleaseSafe runs of the examples (neo, 53088 cases per mode,
+`layout` rejected, `asm` not selected for the version) have no mismatch, but **the examples use
+neither construct, so those runs do not cover them and are no qualification**. Their records are
+not committed here or listed as evidence, and 0.14.1 `stage2_x86_64` AIR still needs
+`--allow-unqualified-build-mode`.
 ReleaseSafe stage2_x86_64 AIR of a version with both records is translated without
 `--allow-unqualified-build-mode` (`BuildProfile.qualifiedBuilds`; `stage2_rules.py` derives the
 versions from the records and checks the translator's list against them). No ReleaseFast or
