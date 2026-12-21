@@ -396,7 +396,12 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   | some .bool => pure (1, 1)
   | some (.float bits) => pure (Zig.intSizeAt cap bits, Zig.intAlignAt cap bits)
   | some .void => pure (0, 1)
-  | some .noreturn => throw "noreturn has no values and no storage"
+  -- No values, no bytes (`Zig.Enc Empty`): Zig has no `@sizeOf(noreturn)`, and no type in memory
+  -- is `noreturn` itself (the exporter gives it no layout, which `checkMemTy` and a struct
+  -- field require), but every container lays it out as zero bytes at alignment 1: `?noreturn`
+  -- (below), `E!noreturn`, a union variant (`uninhabitedTy`). Observed natively on 0.14.1 to
+  -- 0.17.1, x86_64-linux, aarch64-linux, aarch64-macos, wasm32-wasi (tests/roadmap/noreturn-memory).
+  | some .noreturn => pure (0, 1)
   -- A C/allowzero pointer is stored with `Zig.nullablePtrEncOf` (null = `pb` zero bytes), the
   -- size and alignment of any other pointer.
   | some (.ptr size ..) => pure (if size == "slice" then 2 * pb else pb, pb)
@@ -429,6 +434,8 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
       if nullablePtrTy types layouts c then flagged
       else pure (if size == "slice" then 2 * pb else pb, pb)
     | some (.errorSet _) => modelLayout types layouts c errBits reprCast
+    -- `?noreturn` is always null: no flag, no bytes (`Zig.Enc (Option Empty)`).
+    | some .noreturn => pure (0, 1)
     | _ => flagged
   | some (.array len c sentinel) =>
     let (s, a) ← modelLayout types layouts c errBits reprCast
@@ -859,6 +866,11 @@ def reprCastApplies (bitCast : ZigVersion.BitCast) (types : Array Ty) (src dst :
 `reprCast`: the operand or result of a representation cast (`modelLayout`). -/
 def checkMemTy (fnName : String) (types : Array Ty) (layouts : Array Layout) (line : Nat)
     (id : TyId) (errBits : Nat := 16) (reprCast : Bool := false) : Except String Unit := do
+  -- Zig rejects `*noreturn`; an access of `noreturn` itself would read or write a value that
+  -- does not exist (only `?noreturn`, `E!noreturn` and union variants hold it, as no bytes).
+  if uninhabitedTy types id then
+    throw s!"{fnName}: near line {line}: an access of a `noreturn` value in memory: the type has \
+      no values"
   match modelLayout types layouts id errBits reprCast with
   | .error e =>
     throw s!"{fnName}: near line {line}: a value in memory is outside the subset: {e}"

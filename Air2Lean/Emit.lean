@@ -230,7 +230,7 @@ partial def emitTy (structNames : Array (String × String)) (types : Array Ty) (
   | .float bits => floatFmtName bits
   | .bool => "Bool"
   | .void => "Unit"
-  | .noreturn => "Unit"
+  | .noreturn => "Empty"
   | .ptr "slice" true child =>
     if pureSlice then s!"Array ({emitTy structNames types types[child]!})" else slice
   | .ptr "slice" .. => slice
@@ -3539,8 +3539,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindAct fc env inst.id expr; (env, some l)
   | .wrapOptional a => let (env, l) := bindVal fc env inst.id s!"(some {rv a})"; (env, some l)
   | .isNullPtr isNull p =>
-    -- `?*T`: the payload is the flag (null = address 0). Every other `?T` (also `?*allowzero T`)
-    -- but an error set: a flag byte after the payload.
+    -- `?*T`: the payload is the flag (null = address 0). `?noreturn`: no bytes, always null.
+    -- Every other `?T` (also `?*allowzero T`) but an error set: a flag byte after the payload.
     let flagged (c : TyId) := fc.storageExpr c
       s!"Zig.optIsSome ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)}) {rv p}"
     let some' := match fc.pointeeOf p with
@@ -3548,6 +3548,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         | .ptr .. =>
           if nullablePtrTy fc.types fc.layouts c then flagged c
           else s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
+        | .noreturn => s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
         | .errorSet (some names) => s!"{errOp fc.errBits "optionalErrorIsSome"} {emitErrorDomain names} {fc.ptrAlign p} {rv p}"
         | _ => flagged c
       | _ => placeholder "is_null_ptr of a non-optional"
@@ -3557,9 +3558,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let expr := match set, fc.pointeeOf p with
       | true, .optional c =>
         -- An ordinary optional pointer or error set has no flag: the payload write sets it.
+        -- `?noreturn` has none either, and no payload can be written (native code: a no-op).
         let noFlag := match fc.tyOfId c with
           | .ptr .. => !nullablePtrTy fc.types fc.layouts c
-          | .errorSet _ => true
+          | .errorSet _ | .noreturn => true
           | _ => false
         if noFlag then .val (rv p) else .act <| fc.storageExpr c
           s!"Zig.optSetSome ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)}) {rv p}"
