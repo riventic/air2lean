@@ -433,11 +433,15 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   substituted in the facts (`substCtor`) and is a rewrite of the arithmetic (`itemEqCtx`), which
   reaches the item that only a fact's normal form exposes: the items not yet read,
   `(xs.toList.drop i).map f`, are `f xs[i] + …` under `i < xs.size`
-  (`List.drop_eq_getElem_cons`, only with such an equation: in the general simp set it would
+  (`List.drop_eq_getElem_cons`, only with such an equation or an equation of a read item's value,
+  `x.toNat = xs[i].toNat` of a word item read and cast: in the general simp set it would
   unroll a fact about the items from a symbolic index as far as the facts bound the index; past
   the end, `List.drop_eq_nil_of_le`). Regression
-  `SepAuto/ItemFacts.lean` (each form, a loop over the items, and the rejected attempts); client
-  `Variants.totalArea_spec`.
+  `SepAuto/ItemFacts.lean` (each form, a loop over the items, and the rejected attempts); clients
+  `Variants.totalArea_spec`, `Basic.sum_total`. A `match` spelled alike in two modules is two
+  matchers (Lean shares a matcher within a module only); the arithmetic maps each matcher to the
+  first definitionally equal one of its type in the run (`canonMatcher`), so a sum over it in a
+  generated invariant and in the statement is one `omega` atom.
 * **Returns** `pure v`: the goal becomes the update `EUpd P (Q v)`, which the planner closes:
   `Q`'s existentials become metavariables, assigned by unification; regions are matched exactly,
   or carved out of a state region (split at the start with `Q`'s alignment and at the end by a

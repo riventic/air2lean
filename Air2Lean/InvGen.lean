@@ -462,6 +462,16 @@ def summaryExpr (ctx : Ctx) (e : Expr) : MetaM Expr := do
     | none => pure ()
   return e.replaceFVars xs vs
 
+/-- The outcome of the pure computation `r : Zig.Result α`, evaluated (`whnf`): `some (some v)`
+for its value `v`, `some none` for a failure, none if it does not reduce to either. -/
+def resultOf? (r : Expr) : MetaM (Option (Option Expr)) := do
+  let w ← whnf r
+  unless w.isAppOfArity ``Option.some 2 do return none
+  let o ← whnf w.appArg!
+  if o.isAppOfArity ``Except.ok 3 then return some (some o.appArg!)
+  if o.isAppOfArity ``Except.error 3 then return some none
+  return none
+
 /-- The value of a pure term. -/
 partial def evalPure (ctx : Ctx) (st : St) (e : Expr) : MetaM Sym := do
   let e := e.headBeta.consumeMData
@@ -1051,14 +1061,10 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
       return #[{ st := { st with guards := st.guards.push (.lt idx (.asize i), true) }, res := .aval i idx }]
     -- in a callee summary, a call at known values is reduced to its value or its failure
     if ctx.summary then
-      let w ← whnf (← summaryExpr ctx r)
-      let some o := (if w.isAppOfArity ``Option.some 2 then some w.appArg! else none)
-        | throwError "a call of a callee summary whose result is not known: {r}"
-      let o ← whnf o
-      if o.isAppOfArity ``Except.error 3 then return #[{ st := { st with fails := true }, res := unitV }]
-      unless o.isAppOfArity ``Except.ok 3 do throwError "a call of a callee summary whose result is not known: {r}"
-      let v := o.appArg!
-      return #[{ st, res := if v.hasFVar then .ex v else .val v }]
+      match ← resultOf? (← summaryExpr ctx r) with
+      | some (some v) => return #[{ st, res := if v.hasFVar then .ex v else .val v }]
+      | some none => return #[{ st := { st with fails := true }, res := unitV }]
+      | none => throwError "a call of a callee summary whose result is not known: {r}"
     -- a translated pure function of one parameter (its value is the family's to read)
     let some f := r.getAppFn.constName? | throwError "a call of a value that is not a function: {r}"
     unless r.getAppNumArgs == 1 do throwError "a call of `{f}` with {r.getAppNumArgs} arguments, not one"
@@ -1501,12 +1507,11 @@ def rotation (g : Name) (E : Expr) : MetaM (Nat × Nat) := do
   let tags ← ii.ctors.toArray.mapM tag
   unless (List.range m).all tags.contains do throwError "an enum `{en}` whose tags are not 0 … {m - 1}"
   let ks ← ii.ctors.toArray.mapM fun c => do
-    let w ← whnf (mkApp (mkConst g) (mkConst c))
-    let some o := (if w.isAppOfArity ``Option.some 2 then some w.appArg! else none)
-      | throwError "a step `{g}` whose value at `{c}` is not known"
-    let o ← whnf o
-    unless o.isAppOfArity ``Except.ok 3 do throwError "a step `{g}` that fails at `{c}`"
-    let some c' := (← whnf o.appArg!).constName? | throwError "a step `{g}` whose value at `{c}` is not a value of `{en}`"
+    let v ← match ← resultOf? (mkApp (mkConst g) (mkConst c)) with
+      | some (some v) => pure v
+      | some none => throwError "a step `{g}` that fails at `{c}`"
+      | none => throwError "a step `{g}` whose value at `{c}` is not known"
+    let some c' := (← whnf v).constName? | throwError "a step `{g}` whose value at `{c}` is not a value of `{en}`"
     return ((← tag c') + m - (← tag c)) % m
   let some k := ks[0]? | throwError "an enum `{en}` without values"
   unless ks.all (· == k) do throwError "a step `{g}` that is not a rotation of the tags of `{en}`"
@@ -2146,10 +2151,10 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
       -- (qualified from the root, as in `Cand.check`; all of the parameters given)
       let run := s!"@_root_.{body} {args}"
       let loc := relName ns structName
+      let fieldTy (f : Name) : MetaM Expr := withLocalDeclD `s (.const structName []) fun s =>
+        inferType (mkApp (.const (structName ++ f) []) s)
       -- a loop that tests an optional pointer is a list walk, any other a counted loop
       if paths.any (·.st.cond.any (· matches (.isSome _, _))) then
-        let fieldTy (f : Name) : MetaM Expr := withLocalDeclD `s (.const structName []) fun s =>
-          inferType (mkApp (.const (structName ++ f) []) s)
         let w ← listWalk ctx isAgain fieldTy paths
         return { ← listCand ns (relName ns body) (relName ns again) binders tbinders args run triple loc
           exit params w with lift }
@@ -2160,8 +2165,6 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
       let c ← counted ctx isAgain paths
       let pname := paramName xs
       let x := c.counter
-      let fieldTy (f : Name) : MetaM Expr := withLocalDeclD `s (.const structName []) fun s =>
-        inferType (mkApp (.const (structName ++ f) []) s)
       -- The cells: each one the body accesses, and each item of an array up to the last one it
       -- accesses (an item it does not access is one it only reads).
       let mut cells := c.cells
@@ -2367,8 +2370,7 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
             | some g => do
               let (tn, arms) ← summarize g
               unless ity.isConstOf tn do throwError "a callee `{relName ns g}` of another type than the items"
-              let pat (arm : Arm) : String := String.join ([s!".{arm.ctor.componentsRev.head!}"] ++
-                arm.fields.toList.map (s!" {·}"))
+              let pat (arm : Arm) : String := s!".{arm.ctor.componentsRev.head!}" ++ String.join (arm.fields.toList.map (s!" {·}"))
               let vals := arms.filter (·.val?.any (· != "0"))
               let G := s!"(fun{String.join (vals.toList.map fun arm => s!" | {pat arm} => {arm.val?.get!}")}" ++
                 (if vals.size < arms.size then " | _ => 0)" else ")")

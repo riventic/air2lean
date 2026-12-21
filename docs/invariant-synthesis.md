@@ -1007,10 +1007,15 @@ within a module only); `fsym`'s arithmetic takes one matcher per value (`canonMa
 sums over them are one atom. Proofs/Variants/Inv.lean and its 0.14.1 case
 (Proofs/Variants/Inv/V0_14_1/H_6c696e7578.lean) are `scripts/invgen.py` targets (`GOLDEN`); the
 hand-written invariants of Proofs/Variants/Proofs.lean and ProofsCases.lean are deleted, the
-statements unchanged. Outside (each recorded): a stepped local of a non-enum or by a step that is
-not a rotation, a fold over items of a loop that counts down or at another index than the counter,
-a callee of several parameters, of a recursive or indexed type, or with several paths at one
-constructor, and a pure function whose loop body has a second test.
+statements unchanged. Proofs/Basic/Inv.lean is one too: `Basic.sum`'s loop folds its word items
+(`sum_total`, by `fsym`). tests/roadmap/loop-tactics/PureLoops.lean registers the generated
+definitions of `Basic.sum.loop7` for the unchanged body (the walk closes) and for a mutated one
+(`total += xs[i] + 1`: the walk of the step leaves goals). Outside (each recorded): a stepped local
+of a non-enum or by a step that is not a rotation, a fold over items of a loop that counts down or
+at another index than the counter, a callee of several parameters (`Basic.totalWeightedTardiness`),
+of a recursive or indexed type, or with several paths at one constructor, a step the symbolic run
+does not read (`growCapacity`'s `Zig.divTrunc`), and a pure function whose loop body has a second
+test.
 
 ### Implemented: retranslation needs a regeneration only
 

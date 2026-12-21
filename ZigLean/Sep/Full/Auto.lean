@@ -860,8 +860,10 @@ structure RunCaches where
   persistent set: the caches of a run are shared between threads (`fsymRuns`), so the runtime
   never updates them in place, and an insertion into a hash set would copy all of it. -/
   omegaTerms : IO.Ref (PersistentHashSet ExprStructEq)
-  /-- The run's matchers by their type, the first of each value first (`canonMatcher`). -/
+  /-- The run's matchers by their type, the first of each value (`canonMatcher`), and each
+  matcher met with that first one. -/
   matchers : IO.Ref (PersistentHashMap Expr (Array Name))
+  matcherOf : IO.Ref (PersistentHashMap Name Name)
 
 def RunCaches.new : IO RunCaches :=
   return { hyp := ← IO.mkRef {}, disch := ← IO.mkRef {}, dischFail := ← IO.mkRef {},
@@ -880,7 +882,8 @@ def RunCaches.new : IO RunCaches :=
            chain := ← IO.mkRef #[], chainDepth := ← IO.mkRef 0, foldDepth := ← IO.mkRef 0,
            forward := ← IO.mkRef #[],
            runFwd := ← IO.mkRef #[], forwardEx := ← IO.mkRef #[], fwdTried := ← IO.mkRef {},
-           fuelOut := ← IO.mkRef false, omegaTerms := ← IO.mkRef {}, matchers := ← IO.mkRef {} }
+           fuelOut := ← IO.mkRef false, omegaTerms := ← IO.mkRef {}, matchers := ← IO.mkRef {},
+           matcherOf := ← IO.mkRef {} }
 
 /-- Restore the existing arithmetic search state with a failed speculative proof choice.
 The simp contexts are prepared before backtracking and are not part of this state. Off
@@ -947,21 +950,25 @@ dsimproc [fsym_arith] canonMatcher (_) := fun e => do
   let env ← getEnv
   unless isMatcherCore env c do return .continue
   let some (.defnInfo info) := env.find? c | return .continue
-  let ref := (← caches).matchers
-  -- (the run's matchers of this type: each matcher's value names auxiliary definitions of its own,
-  -- `_sparseCasesOn_1`, so values differ by name; the matchers are compared unfolded)
-  let seen := ((← ref.get).find? info.type).getD #[]
-  let lvls := info.levelParams.map mkLevelParam
-  let mut c' := c
-  for d in seen do
-    if d == c then break
-    if (← getEnv).contains d then
-      if ← withTransparency .default (withNewMCtxDepth (isDefEq (mkConst c lvls) (mkConst d lvls))) then
-        c' := d
-        break
-  if c' == c then
-    unless seen.contains c do ref.modify fun m => m.insert info.type (((m.find? info.type).getD #[]).push c)
-    return .continue
+  let cs ← caches
+  let c' ← match (← cs.matcherOf.get).find? c with
+    | some c' => pure c'
+    | none => do
+      -- (the run's first matchers of this type, one per value: each matcher's value names
+      -- auxiliary definitions of its own, `_sparseCasesOn_1`, so values differ by name; the
+      -- matchers are compared unfolded, at the same universe parameters)
+      let lvls := info.levelParams.map mkLevelParam
+      let mut c' := c
+      for d in ((← cs.matchers.get).find? info.type).getD #[] do
+        let some (.defnInfo dinfo) := env.find? d | continue
+        unless dinfo.levelParams == info.levelParams do continue
+        if ← withTransparency .default (withNewMCtxDepth (isDefEq (mkConst c lvls) (mkConst d lvls))) then
+          c' := d
+          break
+      if c' == c then cs.matchers.modify fun m => m.insert info.type (((m.find? info.type).getD #[]).push c)
+      cs.matcherOf.modify (·.insert c c')
+      pure c'
+  if c' == c then return .continue
   return .done (mkAppN (.const c' us) e.getAppArgs)
 
 /-- Run `x` with fresh caches. -/
@@ -1637,9 +1644,11 @@ def itemEqCtx (ctx : Simp.Context) : MetaM (Simp.Context × Array Expr) := do
       else if isItemRead r && (← ctor l) then pure (some true)
       else pure none
     let some inv := inv? | do
-      -- (an equation of a read item's value, `x.toNat = c[i].toNat`: a word item read and cast,
+      -- (an equation of a read word item's value, `x.toNat = c[i].toNat`: an item read and cast,
       -- no rewrite; the item comes off `c.toList.drop i` all the same)
-      let value (e : Expr) := if e.getAppNumArgs > 0 && isItemRead e.appArg! then some e.appArg! else none
+      let value (e : Expr) :=
+        if (e.isAppOfArity ``BitVec.toNat 2 || e.isAppOfArity ``BitVec.toInt 2) && isItemRead e.appArg! then
+          some e.appArg! else none
       if let some e := value l <|> value r then colls := colls.push (e.getArg! 5)
       continue
     thms ← thms.add (.fvar d.fvarId) #[] d.toExpr (inv := inv)
