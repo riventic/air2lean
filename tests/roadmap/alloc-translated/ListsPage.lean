@@ -141,7 +141,8 @@ theorem page_spec : CAllocSpec (CVTable.env (env env0) fns) ctx PageAlloc.ainv :
   CAllocSpec.env_ofRaw env_runs (PageThread.cAllocSpec ctx)
 
 theorem page_fits : PageAlloc.ainv.fits (16 : BitVec 64).toNat 3 := by
-  simp only [PageAlloc.ainv, PageSpec.P]; decide
+  show (16 : BitVec 64).toNat + 2 ^ 3 + PageSpec.P ≤ 2 ^ 64
+  decide
 
 /-! ## The memory at program start holds the precondition -/
 

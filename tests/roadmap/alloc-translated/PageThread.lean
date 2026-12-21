@@ -30,9 +30,9 @@ open Zig Zig.Full Zig.Full.FAssn AllocTranslated.PageLinux AllocTranslated.PageS
   AllocTranslated.PageAlloc
 
 theorem fthread_alloc (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
-    (hlen : 0 < len.toNat) (hfit : ainv.fits len.toNat k) :
+    (hlen : 0 < len.toNat) (hk : k < 64) (hfit : ainv.fits len.toNat k) :
     FTTriple (ainv.own ⋆ ainv.fee φ) (PageAlloc.vt.alloc c len k ra) (ainv.allocPost len.toNat k φ) :=
-  (alloc_ct c len k ra φ hlen hfit).toSoloThread 16
+  (alloc_ct c len k ra φ hlen hk hfit).toSoloThread 16
 
 variable {own : FAssn}
 
@@ -64,14 +64,14 @@ theorem fthread_remap (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : F
   fsym
 
 /-- **The translated `PageAllocator` meets the concurrent allocator contract** (`CAllocSpec`), its
-entries read in the caller's thread (`CVTable.ofRaw`), for alignments up to a page. -/
+entries read in the caller's thread (`CVTable.ofRaw`), for every alignment. -/
 theorem cAllocSpec (c : Ptr) {Tgt : Type} : CAllocSpec (CVTable.ofRaw PageAlloc.vt : CVTable Tgt) c ainv :=
   CAllocSpec.ofRaw
-    (fun len k ra φ hlen _ hfit => fthread_alloc c len k ra φ hlen hfit)
+    (fun len k ra φ hlen hk hfit => fthread_alloc c len k ra φ hlen hk hfit)
     (fun s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq =>
-      (fthread_resize (own := PageAlloc.own) c s k n ra A S K q q' φ tl hk hn hfit.1 hpos hq hqq).toPartial)
+      (fthread_resize (own := PageAlloc.own) c s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq).toPartial)
     (fun s k n ra φ bs hk hn hfit hlen hpos =>
-      (fthread_remap (own := PageAlloc.own) c s k n ra φ bs hk hn hfit.1 hlen hpos).toPartial)
+      (fthread_remap (own := PageAlloc.own) c s k n ra φ bs hk hn hfit hlen hpos).toPartial)
     (fun s k ra φ bs _ hlen hpos =>
       (fthread_free (own := PageAlloc.own) c s k ra φ bs hlen hpos).toPartial)
 

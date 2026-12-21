@@ -17,8 +17,8 @@ The macOS counterpart of `PageAlloc.lean`: `fallocSpec`, the translated
   `remap` and `free` frame the state (`PageSpecMacos.lean`).
 * **The call.** `alloc` is a concurrent function (its hint is an atomic); the vtable entry is its
   call in the caller's thread, each atomic op's oracle choice `0` (`Sched.soloRun`).
-* **Alignments up to a page** (`ainv.fits`: `k ≤ 14`); larger ones are open, as on x86_64-linux
-  (`PageAlloc.lean`).
+* **Every alignment** (`ainv = inv own`), as on x86_64-linux (`PageAlloc.lean`): above a page,
+  `map` unmaps the pages before the aligned address and behind the granted ones.
 * **Partial correctness** of `alloc` (`CTriple`); `free`, `resize` and `remap` are total.
 * **Creation** (`fallocSpec.creation`, `docs/claim-strength.md`): the null hint word that the
   translated program initializes (`PageMacos.mem0`, global 0) establishes the state, for every
@@ -36,14 +36,17 @@ abbrev hint : Ptr := PageTok.hint
 /-- The allocator state (`PageTok.hown` at 16 KiB pages). -/
 def own : FAssn := PageTok.hown P
 
-/-- The page allocator's invariant for every entry: alignments up to a page. -/
-def ainv : FAllocInv := { inv own with fits := fun n k => n + 2 ^ k + P ≤ 2 ^ 64 ∧ k ≤ 14 }
+/-- The page allocator's invariant for every entry. -/
+def ainv : FAllocInv := inv own
 
 /-- **`alloc`** as a concurrent function: the invariant and the general symbolic executor
 (`fsym`'s `CTriple` backend), down to the oracle's picks at the owned hint word, the atomic
-thread rules and the OS mapping rule (`FTotalTriple.mmapC`, OSM-01). -/
+thread rules and the OS mapping rules (`FTotalTriple.mmapC`, `munmapPrefixR`, `munmapTailR`,
+OSM-01). The walk has eight branches with the mapping's prefix and tail `munmap`s in a symbolic
+`2 ^ k` (between 3M and 6M heartbeats). -/
+set_option maxHeartbeats 8000000 in
 theorem alloc_ct (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
-    (hlen : 0 < len.toNat) (hfit : ainv.fits len.toNat k) :
+    (hlen : 0 < len.toNat) (hk : k < 64) (hfit : ainv.fits len.toNat k) :
     CTriple (Tgt := Tgt) (ainv.own ⋆ ainv.fee φ) (heap_PageAllocator_alloc c len ⟨BitVec.ofNat 6 k⟩ ra)
       (ainv.allocPost len.toNat k φ) := by
   unfold heap_PageAllocator_alloc
@@ -56,20 +59,20 @@ def vt : RawVTable :=
     alloc := fun c len k ra =>
       Sched.soloRun 16 (heap_PageAllocator_alloc c len ⟨BitVec.ofNat 6 k⟩ ra) }
 
-/-- **`alloc`**, for alignments up to a page. -/
+/-- **`alloc`**, for every alignment. -/
 theorem alloc_spec (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
-    (hlen : 0 < len.toNat) (hfit : ainv.fits len.toNat k) :
+    (hlen : 0 < len.toNat) (hk : k < 64) (hfit : ainv.fits len.toNat k) :
     FTriple (ainv.own ⋆ ainv.fee φ) (vt.alloc c len k ra) (ainv.allocPost len.toNat k φ) :=
-  (alloc_ct c len k ra φ hlen hfit).toSolo 16
+  (alloc_ct c len k ra φ hlen hk hfit).toSolo 16
 
 /-- **The translated `PageAllocator` satisfies `FAllocSpec` on aarch64-macos** (partial
-correctness), for alignments up to a page, from the generated code and OSM-01 only. -/
+correctness), for every alignment, from the generated code and OSM-01 only. -/
 theorem fallocSpec (c : Ptr) : FAllocSpec FLogic.partial vt c ainv where
-  alloc len k ra φ hlen _ hfit := alloc_spec c len k ra φ hlen hfit
+  alloc len k ra φ hlen hk hfit := alloc_spec c len k ra φ hlen hk hfit
   resize s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq :=
-    (resize_spec (own := own) c s k n ra A S K q q' φ tl hk hn hfit.1 hpos hq hqq).toPartial
+    (resize_spec (own := own) c s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq).toPartial
   remap s k n ra φ bs hk hn hfit hs hpos :=
-    (remap_spec (own := own) c s k n ra φ bs hk hn hfit.1 hs hpos).toPartial
+    (remap_spec (own := own) c s k n ra φ bs hk hn hfit hs hpos).toPartial
   free s k ra φ bs _ hs hpos := (free_dead_spec (own := own) c s k ra φ bs hs hpos).toPartial
 
 /-! ## Creation from the initialized hint word -/
@@ -85,7 +88,7 @@ theorem fallocSpec.creation (_c : Ptr) :
   fsym [ainv.creationPost_intro Frac.one (by decide)
     (by
       refine ⟨(1 : BitVec 64), 0, by decide, by decide, ?_⟩
-      change 1 + 2 ^ 0 + P ≤ 2 ^ 64 ∧ 0 ≤ 14
+      change 1 + 2 ^ 0 + P ≤ 2 ^ 64
       decide)]
 
 /-- The exact null hint required by creation, in the actual generated start memory. -/
