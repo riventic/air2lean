@@ -76,8 +76,8 @@ theorem Keeps.join {m' : Mem} {t u : ThreadId} {g : γ} (hk : B.Keeps G m rL rH 
   · have h1 := hk.owns t ht
     have h2 := hk.owns u hul
     rw [e1] at h1; rw [e2] at h2
-    have h := h1.join h2 (by rw [hf.w.csize]; exact ht) hj fun l =>
-      .inl (FAssn.Unshared.emp _ ⟨rfl, rfl, rfl⟩ l)
+    have h := h1.join h2 (by rw [hf.w.csize]; exact ht) hj
+      (.none fun l => .inl (FAssn.Unshared.emp _ ⟨rfl, rfl, rfl⟩ l))
     rw [rsum_rnil] at h
     rw [e, e1]; exact h
   · exact (hk.owns w (hsz ▸ hw)).join_other e hj

@@ -498,7 +498,7 @@ theorem fitsM
     (fun G rL rH rX m m' t p h hok hn hen hi hk hu hs hb htr =>
       stable G rL rH rX m m' t p h hok.1 hok.2.1 hok.2.2 hn hen hi hk hu hs hb htr)
     atStop step
-    (fun _ _ _ _ _ _ rL h l => .inr (by rw [W.mR] at h; exact FAssn.Unshared.emp _ h l))
+    (.of_R fun _ => by rw [W.mR]; exact .emp)
     (fun g h => Prod.ext (kfin g h).1 (kfin g h).2)
     (fun g h => Prod.ext (kjoins g h).1 (kjoins g h).2)
     (fun G _ _ _ rX m hsB hk hu => (hsub G rX m hu).frame (hsB.disj hk.side_disj))
