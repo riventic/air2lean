@@ -343,8 +343,9 @@ n : BitVec 32
 x✝ : Ptr
 A : Nat
 b : BlockId
-left✝¹ : x✝.block = some b
-left✝ : x✝.off = 0
+left✝² : x✝.block = some b
+left✝¹ : x✝.off = 0
+left✝ : 0 < A
 right✝¹ : A % 8 = 0
 x : Unit
 right✝ : 0 ≤ x✝.off
