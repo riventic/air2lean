@@ -50,7 +50,7 @@
  "src": {
   "file": "concurrency.zig",
   "module": "concurrency",
-  "decl_line": 91
+  "decl_line": 93
  },
  "params": [
   0,
@@ -129,7 +129,7 @@
    "ty": 6,
    "callee": {
     "ty": 7,
-    "func": "mem.Allocator.create__anon_1348",
+    "func": "mem.Allocator.create__anon_1350",
     "module": "std",
     "instance_key": "8f6a81b88324595b9175c2eda47a7af7a96c10036863e6040c862f2bf0e33e87",
     "noreturn": false
@@ -404,7 +404,7 @@
    "ty": 4,
    "callee": {
     "ty": 17,
-    "func": "mem.Allocator.destroy__anon_1354",
+    "func": "mem.Allocator.destroy__anon_1356",
     "module": "std",
     "instance_key": "7fa4accb9a56b0e9fb9823debdb50906f7a9f0d675ce8ebd949fec04febce1df",
     "noreturn": false

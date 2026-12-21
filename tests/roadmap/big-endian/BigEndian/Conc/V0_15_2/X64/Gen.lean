@@ -635,38 +635,53 @@ attribute [zig_run] futexNoSleep
 
 structure futexTimedOutLocals where
   word : Zig.Ptr
+  local3 : BitVec 64
   deriving Inhabited
 
 inductive futexTimedOutExit where
   | ret (v : BitVec 32)
-  | br4
-  | br12 (v : BitVec 32)
-  | rep3
+  | br12
+  | br20 (v : BitVec 32)
+  | br8
+  | br5
+  | rep6
 
-def futexTimedOut.again3 : futexTimedOutExit → Bool
-  | .rep3 => true
+def futexTimedOut.again6 : futexTimedOutExit → Bool
+  | .rep6 => true
   | _ => false
 
-def futexTimedOut.loop3 (i0 : Zig.Ptr) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit := do
+def futexTimedOut.loop6 (i0 : Zig.Ptr) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit := do
   Zig.callMC Zig.tick
+  let i7 ← pure ((← get).local3)
   match ← ((do
-    let i5 ← pure (i0)
-    let i6 ← Zig.callC (Thread_Futex_timedWait i5 (16909060 : BitVec 32) (1 : BitVec 64))
-    let i7 ← pure (Zig.isNonErr i6)
-    if i7 then (do
-      pure .br4)
-    else (do
-      let _i10 ← Zig.callRC (Zig.unwrapErr i6)
-      let i11 ← pure (i0)
+    let i9 ← pure (i7)
+    let i10 ← pure (Zig.lt false i9 (64 : BitVec 64))
+    if i10 then (do
       match ← ((do
-        let i13 ← pure i11
-        let i14 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.relaxed 4 i13
-        pure (.br12 i14)) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
-      | .br12 v12 => (do
-        pure (.ret v12))
-      | e => pure e)) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
-  | .br4 => (do
-    pure .rep3)
+        let i13 ← pure (i0)
+        let i14 ← Zig.callC (Thread_Futex_timedWait i13 (16909060 : BitVec 32) (1 : BitVec 64))
+        let i15 ← pure (Zig.isNonErr i14)
+        if i15 then (do
+          pure .br12)
+        else (do
+          let _i18 ← Zig.callRC (Zig.unwrapErr i14)
+          let i19 ← pure (i0)
+          match ← ((do
+            let i21 ← pure i19
+            let i22 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.relaxed 4 i21
+            pure (.br20 i22)) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
+          | .br20 v20 => (do
+            pure (.ret v20))
+          | e => pure e)) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
+      | .br12 => (do
+        pure .br8)
+      | e => pure e)
+    else (do
+      pure .br5)) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
+  | .br8 => (do
+    let i27 ← Zig.add false i7 (1 : BitVec 64) (safe := false)
+    modify (fun s => { s with local3 := i27 })
+    pure .rep6)
   | e => pure e
 
 def futexTimedOut  : Zig.ConcM Tgt (BitVec 32) := do
@@ -675,13 +690,18 @@ def futexTimedOut  : Zig.ConcM Tgt (BitVec 32) := do
     let i0 ← pure (← get).word
     let i1 ← Zig.callRC (atomic_Value_u32_init (16909060 : BitVec 32))
     Zig.store (α := atomic_Value_u32) 4 i0 i1
-    Zig.loop (futexTimedOut.loop3 i0) futexTimedOut.again3) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit).run' { (default : futexTimedOutLocals) with word := s0 }
+    modify (fun s => { s with local3 := (0 : BitVec 64) })
+    match ← ((do
+      Zig.loop (futexTimedOut.loop6 i0) futexTimedOut.again6) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
+    | .br5 => (do
+      pure (.ret (0 : BitVec 32)))
+    | e => pure e) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit).run' { (default : futexTimedOutLocals) with word := s0 }
   Zig.free s0
   match e with
   | .ret v => pure v
   | _ => throw .panic
 
-attribute [zig_run] futexTimedOut.loop3 futexTimedOut
+attribute [zig_run] futexTimedOut.loop6 futexTimedOut
 
 structure heapWordLocals where
   deriving Inhabited
