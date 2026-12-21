@@ -111,6 +111,10 @@
     "ZigLean.External": ["EXT-01"],
     "ZigLean.External.Callback": ["EXT-01"],
     "ZigLean.Asm": ["ASM-03"],
+    "ZigLean.Isa.Core": ["ASM-07"],
+    "ZigLean.Isa.Placement": ["ASM-07"],
+    "ZigLean.Isa.A64": ["ASM-07"],
+    "ZigLean.Isa.A64Vectors": ["ASM-07"],
     "ZigLean.Isa.X86": ["ASM-07"],
     "ZigLean.Isa.X86Vectors": ["ASM-07"],
     "ZigLean.Isa.X86Placement": ["ASM-07"],
@@ -487,7 +491,7 @@
       }
     },
     "unqualified": {
-      "aarch64-linux": "No aarch64 instruction model: an aarch64 asm block is never a defined function (the allowlist's only aarch64 entry is the spin hint `isb`).",
+      "aarch64-linux": "No premise covers the aarch64 instruction model (ZigLean/Isa/A64.lean, compared with the CPU by tests/roadmap/asm-semantics/check-a64.sh), so the translator never makes an aarch64 asm block a defined function (the allowlist's only aarch64 entry is the spin hint `isb`).",
       "aarch64-macos": "As aarch64-linux."
     }
   },

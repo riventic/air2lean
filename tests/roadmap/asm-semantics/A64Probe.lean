@@ -1,0 +1,361 @@
+import Air2Lean.AsmIsaA64
+
+/-!
+# The aarch64 instruction model against the CPU (A02 phase 4, `check-a64.sh`)
+
+    lean --run A64Probe.lean emit         the Zig probe: one function per instance
+    lean --run A64Probe.lean check FILE   compare the probe's output FILE with the model
+
+An instance is one instruction as a template spells it. `instances` renders every mnemonic of the
+decoder at both sizes, with register, zero-register and immediate operands, shifts, extensions and
+conditions, in up to three spellings (`%[d:w]`, `w0`, and `%[d]` for a 64-bit instruction). The
+probe runs each on `inputs` (the old destination, three sources, the flags) and prints the whole
+destination register and the flags after it. `check` decodes the same text with the translator's
+decoder (`asmIsaA64Instr`) and requires, for every instance and input, exactly the model's
+register and flags. So a row is evidence for the decoder, the assembler and the semantics
+together.
+
+**Coverage.** `family_complete` (kernel-checked): every encodable operation of the model is, up to
+its shift amount, in `family`; `check` fails unless an instance decodes to every member at every
+size it has. So an operation added to the model without a probe fails here.
+
+**Mutants** (`assurance/mutation-map.json`, A02): the model with one deliberate error each. The
+native results must refute every one, else the probe could not have found that error:
+
+- `"sub-borrow"`: `subs` and `sbcs` set C on a borrow (the x86 convention).
+- `"w-upper-kept"`: a write to a `w` register keeps the upper half (the x86 8/16-bit rule).
+- `"sxtw-unsigned"`: `sxtw` extends with zeros.
+- `"condition-inverted"`: `csel` and its aliases select on the opposite condition.
+- `"rev32-whole"`: `rev32` reverses all eight bytes.
+- `"logic-flags-kept"`: `ands` and `bics` leave C and V as they were.
+- `"shift-not-reduced"`: a register shift amount is not reduced modulo the size.
+- `"div-zero-ones"`: a division by zero gives all ones (the RISC-V rule).
+-/
+
+open Air2Lean hiding Op
+open Zig.Isa hiding Block Fault
+open Zig.Isa.A64
+
+namespace A64Probe
+
+/-! ## Instances -/
+
+inductive Spelling where
+  | modifier | literal | bare
+  deriving DecidableEq
+
+/-- Operand slot `r` (`d`, `a`, `b`, `c`, or `z` for the zero register) at a size. -/
+def reg (sp : Spelling) (sz : Size) (r : Char) : String :=
+  let s := if sz == .w then "w" else "x"
+  if r == 'z' then s ++ "zr" else
+  match sp with
+  | .modifier => s!"%[{r}:{s}]"
+  | .literal => s!"{s}{("dabc".toList.idxOf r)}"
+  | .bare => if sz == .x then s!"%[{r}]" else s!"%[{r}:w]"
+
+def conds : List String :=
+  ["eq", "ne", "cs", "hs", "cc", "lo", "mi", "pl", "vs", "vc", "hi", "ls", "ge", "lt", "gt", "le",
+   "al", "nv"]
+
+/-- The instances at one size in one spelling. -/
+def lines (sp : Spelling) (sz : Size) : List String :=
+  let r := reg sp sz
+  let bits := sz.width.bits
+  let ops (rs : String) : String := ", ".intercalate (rs.toList.map r)
+  let amounts := [0, 1, 7, bits - 1]
+  let shifted (shs : List String) : List String :=
+    shs.flatMap fun s => amounts.map fun k => s!", {s} #{k}"
+  let extended : List (String × String) :=
+    ["uxtb", "uxth", "uxtw", "uxtx", "sxtb", "sxth", "sxtw", "sxtx"].flatMap fun e =>
+      let m := if e.endsWith "x" then r 'b' else reg sp .w 'b'
+      (m, s!", {e}") :: [0, 1, 4].map fun k => (m, s!", {e} #{k}")
+  let addImms := ["#0", "#1", "#4095", "#4096", "#0xfff000", "#1, lsl #12", "#4095, lsl #12",
+    "#7, lsl #0"]
+  let logicImms := match sz with
+    | .w => ["#1", "#-2", "#0x55555555", "#0x0f0f0f0f", "#0x7fffffff", "#0x80000001", "#0xff00"]
+    | .x => ["#1", "#-2", "#0x5555555555555555", "#0x00ff00ff00ff00ff", "#0x7fffffffffffffff",
+        "#0x8000000000000001", "#0xffffffff", "#0x0000fffe0000fffe"]
+  let movImms := match sz with
+    | .w => ["#0", "#1", "#0x10000", "#0xffff0000", "#-1", "#-65537", "#0x55555555",
+        "#-2147483648", "#4294967295"]
+    | .x => ["#0", "#1", "#0x1234000000000000", "#-1", "#-65537", "#0x5555555555555555",
+        "#0xffffffff", "#-9223372036854775808", "#18446744073709551615"]
+  let wideShifts := (List.range (bits / 16)).map (16 * ·)
+  -- add and sub
+  (["add", "adds", "sub", "subs"].flatMap fun m =>
+    ["dab", "dba", "daz", "dzb", "zab", "ddb", "dad", "ddd"].map (s!"{m} {ops ·}") ++
+    (shifted ["lsl", "lsr", "asr"]).map (s!"{m} {ops "dab"}{·}") ++
+    extended.map (fun (b, e) => s!"{m} {ops "da"}, {b}{e}") ++
+    addImms.map (s!"{m} {ops "da"}, {·}")) ++
+  (["cmp", "cmn"].flatMap fun m =>
+    ["ab", "az", "zb"].map (s!"{m} {ops ·}") ++
+    (shifted ["lsl", "lsr", "asr"]).map (s!"{m} {ops "ab"}{·}") ++
+    extended.map (fun (b, e) => s!"{m} {ops "a"}, {b}{e}") ++
+    addImms.map (s!"{m} {ops "a"}, {·}")) ++
+  (["neg", "negs"].flatMap fun m =>
+    ["db", "dz", "dd"].map (s!"{m} {ops ·}") ++
+    (shifted ["lsl", "lsr", "asr"]).map (s!"{m} {ops "db"}{·}")) ++
+  (["adc", "adcs", "sbc", "sbcs"].flatMap fun m =>
+    ["dab", "daz", "dzb", "zab"].map (s!"{m} {ops ·}")) ++
+  (["ngc", "ngcs"].map fun m => s!"{m} {ops "db"}") ++
+  -- logic
+  (["and", "ands", "orr", "eor", "bic", "bics", "orn", "eon"].flatMap fun m =>
+    ["dab", "daz", "dzb", "zab", "ddd"].map (s!"{m} {ops ·}") ++
+    (shifted ["lsl", "lsr", "asr", "ror"]).map (s!"{m} {ops "dab"}{·}")) ++
+  (["and", "ands", "orr", "eor"].flatMap fun m => logicImms.map (s!"{m} {ops "da"}, {·}")) ++
+  logicImms.map (s!"orr {ops "dz"}, {·}") ++ logicImms.map (s!"tst {ops "a"}, {·}") ++
+  (["tst " ++ ops "ab", "mvn " ++ ops "db"].flatMap fun i =>
+    i :: (shifted ["lsl", "lsr", "asr", "ror"]).map (i ++ ·)) ++
+  ["db", "dz", "zb"].map (s!"mov {ops ·}") ++ movImms.map (s!"mov {ops "d"}, {·}") ++
+  -- shifts
+  (["lsl", "lsr", "asr", "ror"].flatMap fun m =>
+    ["dab", "daz", "dzb", "dda"].map (s!"{m} {ops ·}") ++
+    amounts.map (s!"{m} {ops "da"}, #{·}")) ++
+  -- one source
+  ((["clz", "cls", "rbit", "rev", "rev16"] ++ if sz == .x then ["rev32"] else []).flatMap fun m =>
+    ["da", "dd", "dz"].map (s!"{m} {ops ·}")) ++
+  -- multiply and divide
+  (["madd", "msub"].flatMap fun m => ["dabc", "dabz", "dddd"].map (s!"{m} {ops ·}")) ++
+  (["mul", "mneg", "udiv", "sdiv"].flatMap fun m =>
+    ["dab", "dba", "daz", "ddb"].map (s!"{m} {ops ·}")) ++
+  -- wide moves
+  (["movz", "movn", "movk"].flatMap fun m =>
+    s!"{m} {ops "d"}, #65535" :: wideShifts.map (s!"{m} {ops "d"}, #0x1234, lsl #{·}")) ++
+  -- conditional selects
+  (["csel", "csinc", "csinv", "csneg"].flatMap fun m => conds.map (s!"{m} {ops "dab"}, {·}")) ++
+  ["csel", "csinc"].map (s!"{·} {ops "dzb"}, lt") ++
+  ((conds.filter fun c => c != "al" && c != "nv").flatMap fun c =>
+    ["cset", "csetm"].map (s!"{·} {ops "d"}, {c}") ++
+    ["cinc", "cinv", "cneg"].map (s!"{·} {ops "da"}, {c}"))
+
+def instances : List String :=
+  [Size.w, .x].flatMap fun sz =>
+    ([Spelling.modifier, .literal] ++ if sz == .x then [Spelling.bare] else []).flatMap (lines · sz)
+
+/-! ## Inputs -/
+
+def samples : Array (BitVec 64) :=
+  #[0, 1, 2, 0x7f, 0x80, 0xff, 0x7fff, 0x8000, 0xffff, 0x7fffffff, 0x80000000, 0xffffffff,
+    0x100000000, 0x7fffffffffffffff, 0x8000000000000000, 0xffffffffffffffff, 0x0123456789abcdef,
+    0xdeadbeefcafebabe]
+
+/-- The inputs: every pair of samples as `a` and `b`; `d`, `c` and the flags vary with them. -/
+def inputs : Array (Array (BitVec 64)) :=
+  let n := samples.size
+  (Array.range (n * n)).map fun k =>
+    #[samples[(k * 5 + 1) % n]!, samples[k / n]!, samples[k % n]!, samples[(k * 7 + 3) % n]!,
+      BitVec.ofNat 64 ((k * 11 + k / n) % 16) <<< 28]
+
+/-! ## The native probe -/
+
+def emit : IO Unit := do
+  IO.println "// Generated by tests/roadmap/asm-semantics/A64Probe.lean; not committed."
+  IO.println "const std = @import(\"std\");"
+  for (t, k) in instances.toArray.zipIdx do
+    IO.println s!"fn case{k}(i: *const [5]u64, o: *[2]u64) void \{\
+      \n    var d: u64 = undefined;\
+      \n    var g: u64 = undefined;\
+      \n    asm volatile (\"msr nzcv, %[f]\\n{t}\\nmrs %[g], nzcv\"\
+      \n        : [d] \"=\{x0}\" (d), [g] \"=\{x4}\" (g),\
+      \n        : [d0] \"\{x0}\" (i[0]), [a] \"\{x1}\" (i[1]), [b] \"\{x2}\" (i[2]), \
+      [c] \"\{x3}\" (i[3]), [f] \"\{x4}\" (i[4]),\
+      \n        : .\{ .nzcv = true });\
+      \n    o.* = .\{ d, g };\n}"
+  IO.println "const fns = [_]*const fn (*const [5]u64, *[2]u64) void{"
+  for k in [0:instances.length] do IO.println s!"    case{k},"
+  IO.println "};"
+  IO.println "const inputs = [_][5]u64{"
+  for i in inputs do
+    IO.println s!"    .\{ {", ".intercalate (i.toList.map fun v => toString v.toNat)} },"
+  IO.println "};"
+  IO.println "var buf: [64 << 20]u8 = undefined;\
+    \npub fn main() void {\
+    \n    var n: usize = 0;\
+    \n    for (fns) |f| for (&inputs) |*i| {\
+    \n        var o: [2]u64 = undefined;\
+    \n        f(i, &o);\
+    \n        n += (std.fmt.bufPrint(buf[n..], \"{x} {x}\\n\", .{ o[0], o[1] }) catch unreachable).len;\
+    \n    };\
+    \n    std.debug.print(\"{s}\", .{buf[0..n]});\
+    \n}"
+
+/-! ## The model -/
+
+/-- The template's operands: `d`, `a`, `b`, `c` in `x0` to `x3`, all 64 bits wide. -/
+def decode (t : String) : Except String Instr := do
+  let [stmt] ← asmTemplateStmts "aarch64" t | throw "not one statement"
+  (asmIsaA64Instr #["d", "a", "b", "c"] #[.reg (.x 0), .reg (.x 1), .reg (.x 2), .reg (.x 3)]
+    #[.w64, .w64, .w64, .w64] stmt).mapError (·.message)
+
+def initial (i : Array (BitVec 64)) : State Reg := fun
+  | .reg (.x n) => i[n.val]?.getD 0
+  | .reg .nzcv => i[4]!
+  | _ => 0
+
+def hex (v : BitVec 64) : String := String.ofList (Nat.toDigits 16 v.toNat)
+
+/-- The probe's line for the state after an instruction. -/
+def row (s : State Reg) : String := s!"{hex (s (.reg (.x 0)))} {hex (s flagsLoc)}"
+
+/-! ## Coverage -/
+
+/-- An operation up to its shift amount. -/
+def norm : Op → Op
+  | .addSub s f (.shift sh _) => .addSub s f (.shift sh 0)
+  | .addSub s f (.ext e _) => .addSub s f (.ext e 0)
+  | .logic op i f sh _ => .logic op i f sh 0
+  | op => op
+
+def bools : List Bool := [false, true]
+
+def family : List Op :=
+  (bools.flatMap fun s => bools.flatMap fun f =>
+    [Shift.lsl, .lsr, .asr].map (fun sh => .addSub s f (.shift sh 0)) ++
+    [Ext.uxtb, .uxth, .uxtw, .uxtx, .sxtb, .sxth, .sxtw, .sxtx].map (fun e =>
+      .addSub s f (.ext e 0)) ++ [.adcSbc s f]) ++
+  (bools.flatMap fun i => [Shift.lsl, .lsr, .asr, .ror].flatMap fun sh =>
+    .logic .and i true sh 0 :: [LogicOp.and, .orr, .eor].map (fun op => .logic op i false sh 0)) ++
+  [Shift.lsl, .lsr, .asr, .ror].map .shift ++
+  [UnOp.clz, .cls, .rbit, .rev, .rev16, .rev32].map .un ++
+  bools.map .mulAdd ++ bools.map .div ++
+  ([MovOp.movz, .movn, .movk].flatMap fun op => [0, 16, 32, 48].map fun k => .movWide op k) ++
+  ([SelOp.csel, .csinc, .csinv, .csneg].flatMap fun op =>
+    [Cond.eq, .ne, .cs, .cc, .mi, .pl, .vs, .vc, .hi, .ls, .ge, .lt, .gt, .le, .al, .nv].map fun c =>
+      .sel op c)
+
+/-- Every encodable operation is in the family. -/
+theorem family_complete {op : Op} {sz : Size} {dst : Option (Loc Reg)} {srcs : List Src}
+    (h : op.encodable sz dst srcs = true) : norm op ∈ family := by
+  cases op with
+  | addSub s f m =>
+    cases m with
+    | shift sh k =>
+      have : sh ≠ .ror := by
+        rintro rfl
+        dsimp only [Op.encodable] at h
+        split at h <;> simp_all
+      show Op.addSub s f (.shift sh 0) ∈ family
+      cases sh <;> first | exact absurd rfl this | (cases s <;> cases f <;> decide)
+    | ext e k =>
+      show Op.addSub s f (.ext e 0) ∈ family
+      cases s <;> cases f <;> cases e <;> decide
+  | adcSbc s f => cases s <;> cases f <;> decide
+  | logic op i f sh k =>
+    have : f = true → op = .and := by
+      intro hf
+      simp only [Op.encodable, Bool.and_eq_true] at h
+      simpa [hf] using h.1
+    show Op.logic op i f sh 0 ∈ family
+    cases f
+    · cases op <;> cases i <;> cases sh <;> decide
+    · cases this rfl
+      cases i <;> cases sh <;> decide
+  | shift sh => cases sh <;> decide
+  | un op => cases op <;> decide
+  | mulAdd s => cases s <;> decide
+  | div s => cases s <;> decide
+  | movWide op k =>
+    simp only [Op.encodable, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+    have hk : k < 64 := Nat.lt_of_lt_of_le h.1.2 (by cases sz <;> decide)
+    have : k = 0 ∨ k = 16 ∨ k = 32 ∨ k = 48 := by omega
+    rcases this with rfl | rfl | rfl | rfl <;> cases op <;> decide
+  | sel op c => cases op <;> cases c <;> decide
+
+/-- Does the operation exist at the size? -/
+def atSize (op : Op) (sz : Size) : Bool :=
+  match op with
+  | .un .rev32 => sz == .x
+  | .movWide _ k => k < sz.width.bits
+  | _ => true
+
+/-! ## Mutants -/
+
+def mapFlags (g : Flags → Flags) (s : State Reg) : State Reg :=
+  s.set .w64 flagsLoc (g (.ofBits (s flagsLoc))).toBits
+
+/-- The mutated models (module comment). -/
+def mutants : List (String × (Instr → State Reg → State Reg)) := [
+  ("sub-borrow", fun i s => match i.op with
+    | .addSub true true _ | .adcSbc true true => mapFlags (fun f => { f with c := !f.c }) (i.step s)
+    | _ => i.step s),
+  ("w-upper-kept", fun i s => match i.sz, i.dst with
+    | .w, some l => (i.step s).set .w64 l
+        ((s l &&& 0xffffffff00000000) ||| (i.step s l &&& 0xffffffff))
+    | _, _ => i.step s),
+  ("sxtw-unsigned", fun i s => match i.op with
+    | .addSub b f (.ext .sxtw k) => { i with op := .addSub b f (.ext .uxtw k) : Instr }.step s
+    | _ => i.step s),
+  ("condition-inverted", fun i s => match i.op with
+    | .sel op c => { i with op := .sel op c.invert : Instr }.step s
+    | _ => i.step s),
+  ("rev32-whole", fun i s => match i.op with
+    | .un .rev32 => { i with op := .un .rev : Instr }.step s
+    | _ => i.step s),
+  ("logic-flags-kept", fun i s => match i.op with
+    | .logic _ _ true _ _ =>
+      let old := Flags.ofBits (s flagsLoc)
+      mapFlags (fun f => { f with c := old.c, v := old.v }) (i.step s)
+    | _ => i.step s),
+  ("shift-not-reduced", fun i s => match i.op, i.dst with
+    | .shift _, some l =>
+      if ((i.vals s)[1]?.getD 0).toNat ≥ i.sz.width.bits then s.set .w64 l 0 else i.step s
+    | _, _ => i.step s),
+  ("div-zero-ones", fun i s => match i.op, i.dst with
+    | .div _, some l =>
+      if (i.vals s)[1]?.getD 0 == 0 then s.set i.sz.width l (BitVec.allOnes _) else i.step s
+    | _, _ => i.step s)]
+
+/-! ## The comparison -/
+
+/-- The first input on which `step` and the native rows from `base` differ. -/
+def mismatch? (native : Array String) (base : Nat) (step : State Reg → State Reg) :
+    Option (Nat × String) :=
+  (List.range inputs.size).findSome? fun k =>
+    let want := row (step (initial inputs[k]!))
+    if native[base + k]? == some want then none else some (k, want)
+
+def check (path : System.FilePath) : IO UInt32 := do
+  let native ← IO.FS.lines path
+  let insts := instances.toArray
+  let mut bad := 0
+  let mut decoded : Array (Nat × Instr) := #[]
+  for (t, n) in insts.zipIdx do
+    match decode t with
+    | .error e => bad := bad + 1; IO.eprintln s!"'{t}': {e}"
+    | .ok i =>
+      decoded := decoded.push (n, i)
+      if let some (k, want) := mismatch? native (n * inputs.size) i.step then
+        bad := bad + 1
+        IO.eprintln s!"'{t}' on {inputs[k]!.map hex}: model {want}, \
+          native {native[n * inputs.size + k]?.getD "(no row)"}"
+  unless native.size == insts.size * inputs.size do
+    bad := bad + 1
+    IO.eprintln s!"{native.size} native rows, not {insts.size} * {inputs.size}"
+  for op in family do
+    for sz in [Size.w, .x] do
+      if atSize op sz && !decoded.any fun (_, i) => i.sz == sz && norm i.op == op then
+        bad := bad + 1
+        IO.eprintln s!"no instance probes {reprStr op} at {sz.width.bits} bits"
+  let used := (insts.toList.map fun t => (t.splitOn " ").headD "").eraseDups
+  for m in asmIsaA64Mnemonics do
+    unless used.contains m do
+      bad := bad + 1
+      IO.eprintln s!"no instance uses the mnemonic '{m}'"
+  if bad != 0 then
+    IO.eprintln s!"{bad} differences"
+    return 1
+  IO.println s!"the A64 model agrees with the CPU: {insts.size} instances of {family.length} \
+    operations on {inputs.size} inputs, result and flags"
+  for (name, step) in mutants do
+    match decoded.findSome? fun (n, i) =>
+        (mismatch? native (n * inputs.size) (step i)).map (insts[n]!, ·) with
+    | some (t, k, _) => IO.println s!"mutant {name}: refuted by '{t}' on {inputs[k]!.map hex}"
+    | none => IO.eprintln s!"mutant {name}: not refuted"; return 1
+  return 0
+
+end A64Probe
+
+def main : List String → IO UInt32
+  | ["emit"] => A64Probe.emit *> pure 0
+  | ["check", path] => A64Probe.check path
+  | _ => IO.eprintln "usage: A64Probe.lean emit | check FILE" *> pure 2

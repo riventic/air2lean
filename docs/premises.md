@@ -902,7 +902,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
      exception is an entry with memory regions, whose template is exactly `rep` and one
      implicit-operand string instruction with its size suffix (`asmIsaStrStmt`, item 6).
   4. *Operand placement.* The compiler places operands as their constraints say
-     (`Placement.Admissible`, `ZigLean/Isa/X86Placement.lean`): a pinned operand is in its
+     (`Placement.Admissible`, `ZigLean/Isa/Placement.lean`): a pinned operand is in its
      register; no operand and no register of a memory operand's address is a clobbered
      register; every output has a register of its own, except that an input which is not an
      output too may share the register of an output that is not early-clobber (`=&`), and the
@@ -954,7 +954,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   records another target fails `scripts/premises.py`, and `scripts/claims.py` rejects such a
   goal. A module that records no target (PRF-01) carries it for x86_64 code only.
 - Sources: [generated-code.md](generated-code.md#inline-asm), [research/A02.md](research/A02.md),
-  `ZigLean/Isa/X86.lean`, `ZigLean/Isa/X86Placement.lean`, `Air2Lean/AsmIsa.lean`,
+  `ZigLean/Isa/Core.lean`, `ZigLean/Isa/Placement.lean`, `ZigLean/Isa/X86.lean`,
+  `ZigLean/Isa/X86Placement.lean`, `Air2Lean/AsmIsa.lean`,
   `Proofs/Asm/Proofs.lean`.
 
 <a id="asm-09"></a>
