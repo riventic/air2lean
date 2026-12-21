@@ -9400,7 +9400,7 @@ private def wpHypCtxBase (extra : Array Syntax) : TacticM Simp.Context := do
       -- what an allocation keeps, where a fact names the memory after it
       ``afterAlloc_blocks_size, ``afterAlloc_threads, ``afterAlloc_current, ``afterAlloc_clocks,
       ``afterAlloc_footprint, ``afterAlloc_atomics, ``afterAlloc_waiters, ``afterAlloc_woken,
-      ``afterAlloc_groups, ``Zig.Conc.curBytes_current,
+      ``afterAlloc_groups,
       -- Boolean tests of generated code as propositions, and the logic left after them
       ``bne_iff_ne, ``beq_iff_eq, ``ne_eq, ``eq_self_iff_true, ``Bool.false_eq_true,
       ``ite_true, ``ite_false, ``and_true, ``true_and, ``and_false, ``false_and, ``or_false,
@@ -9408,6 +9408,9 @@ private def wpHypCtxBase (extra : Array Syntax) : TacticM Simp.Context := do
       -- a `repeat` loop's test (`loop body id`: the post `if id r.1 …` of `WP.loop`)
       ``id_eq] do
     thms ← thms.addConst n
+  -- (before its arguments: a field equation, `m.atomics = #[]`, would rewrite the memory's literal
+  -- so that it is no `{ m with current := t }` any more)
+  thms ← thms.addConst ``Zig.Conc.Proto.curBytes_current (post := false)
   let ctx ← Simp.mkContext (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
   (← caches).wpHyp.set (some ctx)
   return ctx
@@ -9468,13 +9471,20 @@ def goalForms (g : MVarId) : MetaM (Array Expr) := do
   let t ← reduceProjs t0
   return if t == t0 then #[t0] else #[t0, t]
 
-/-- `t` is the type of the hypothesis `d` up to reducible unfolding (state kept on success). -/
+/-- `t` is the type of the hypothesis `d` up to reducible unfolding (state kept on success). A
+stop's hypothesis that is a field of the protocol (`(proto w).inv G m`) also as its value
+(`Inv G m`, the premise of a caller's lemma). -/
 def hypIs (ts : Array Expr) (d : LocalDecl) : MetaM Bool := do
-  for t in ts do
+  let fits (ty : Expr) : MetaM Bool := ts.anyM fun t => do
     let s ← saveState
-    if ← withReducibleAndInstances (isDefEq t d.type) then return true
+    if ← withReducibleAndInstances (isDefEq t ty) then return true
     s.restore
-  return false
+    return false
+  if ← fits d.type then return true
+  let ty ← instantiateMVars d.type
+  unless (← structProjApp? ty).isSome do return false
+  let ty' ← reduceProjs ty
+  if ty' == ty then return false else fits ty'
 
 /-- `g` by a hypothesis, up to reducible unfolding (unknowns of `g` may be fixed). -/
 def wpAssumption (g : MVarId) : MetaM Bool := g.withContext do
@@ -9556,6 +9566,10 @@ partial def matchNormal (p h : Expr) : MetaM Bool := do
   let p := (← instantiateMVars p).consumeMData
   let h := (← instantiateMVars h).consumeMData
   if ← withReducibleAndInstances (isDefEq p h) then return true
+  -- (under a binder, the body of an `∃`)
+  if let (.lam n t b bi, .lam _ t' b' _) := (p, h) then
+    unless ← withReducibleAndInstances (isDefEq t t') do return false
+    return ← withLocalDecl n bi t fun x => matchNormal (b.instantiate1 x) (b'.instantiate1 x)
   if let .const c _ := p.getAppFn then
     if p.isApp && h.getAppFn.isConstOf c && p.getAppNumArgs == h.getAppNumArgs then
       if ← (p.getAppArgs.zip h.getAppArgs).allM fun (a, b) => matchNormal a b then return true

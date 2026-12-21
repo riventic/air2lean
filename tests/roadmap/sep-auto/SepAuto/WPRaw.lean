@@ -107,6 +107,17 @@ theorem chain_closed {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : Thre
     P.WP t (pure ()) (fun _ _ m' _ => At m' 2 0) G { m with current := t } n := by
   fsym [word_at, word_turn]
 
+/-- The word's bytes decode, at the place's name. -/
+theorem word_decodes_at {m : Mem} (h : WordInv m) :
+    ∃ w, (intOfBytes 32 (curBytes m 2 wordPtr.off.toNat 4)).run = some (.ok w) := word_decodes h
+
+/-- The same under an `∃`. -/
+theorem ex_chain_closed {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
+    (m : Mem) (n : Nat) (hi : WordInv m) :
+    P.WP t (pure ()) (fun _ _ m' _ =>
+      ∃ w, (intOfBytes 32 (curBytes m' 2 0 4)).run = some (.ok w)) G { m with current := t } n := by
+  fsym [word_decodes_at, word_turn]
+
 /-- **Fails closed**: another offset is not the place. -/
 theorem chain_closed_other {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
     (m : Mem) (n : Nat) (hi : WordInv m) : True := by
@@ -239,6 +250,34 @@ theorem atomic_store_no_invariant {Tgt γ σ : Type} {bits : Nat} (P : Proto Tgt
   fail_if_success
     have : P.WP t ((atomicStoreC ord a p v : CM Tgt σ Unit).run s) (fun _ _ _ _ => True) G m n := by
       fsym [hl]
+  trivial
+
+/-- A protocol with the word's invariant (partial correctness, no turn cost). -/
+def wordProto (Tgt : Type) : Proto Tgt Unit where
+  inv _ m := WordInv m
+  init _ _ := True
+  fin _ := True
+
+/-- **A stop's invariant as a field of the protocol** (`hypIs`): after the stop of the store the
+context has `(wordProto Tgt).inv G₁ m₁`, the caller's lemmas ask for `WordInv m₁`; the place and
+the value by the protocol's names (`matchNormal`). -/
+theorem stop_inv {Tgt σ : Type} (t : ThreadId) (G : ThreadId → Unit) (m : Mem) (n : Nat) (s : σ)
+    (hi : WordInv m)
+    (hl : ∀ {m : Mem}, WordInv m → SingleLoc m 2 wordPtr.off.toNat (intSize 32))
+    (hr : ∀ {m m' : Mem} {c : Nat} {x : Unit}, WordInv m →
+      ((atomicStoreAt c .relaxed 4 wordPtr (1 : BitVec 32)).run m).run = some (.ok (x, m')) →
+      m'.threads = m.threads ∧ WordInv m') :
+    (wordProto Tgt).WP t ((atomicStoreC .relaxed 4 ⟨some 2, 0⟩ 1#32 : CM Tgt σ Unit).run s)
+      (fun _ _ m' _ => WordInv m') G m n := by
+  fsym [@hl, @hr, word_turn]
+
+/-- **Fails closed**: without the lemma that the place has one atomic location. -/
+theorem stop_inv_unknown {Tgt σ : Type} (t : ThreadId) (G : ThreadId → Unit) (m : Mem) (n : Nat)
+    (s : σ) (hi : WordInv m) : True := by
+  fail_if_success
+    have : (wordProto Tgt).WP t ((atomicStoreC .relaxed 4 ⟨some 2, 0⟩ 1#32 : CM Tgt σ Unit).run s)
+        (fun _ _ _ _ => True) G m n := by
+      fsym [word_turn]
   trivial
 
 /-- **A pure step of a program's own `Result`** (`WP.liftMem_liftR`): no error, its value, by the
