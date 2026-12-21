@@ -1359,6 +1359,12 @@ STD_NAMES = {"lists": {"0.14.1": {
 }}}
 
 
+def std_name(name, std_names):
+    """`name` as a version's std spells it (`std_names`: `STD_NAMES` of that version), else `name`."""
+    return next((new + name[len(old):] for old, new in std_names.items()
+                 if re.fullmatch(re.escape(old) + r"(?:[_.].*)?", name)), name)
+
+
 def instance_jobs():
     """Each module with derived case instances (`InstanceJob`): Threadsync's tables above, the
     `VERBATIM_INSTANCES`, the `RENAMED_INSTANCES` and the `COMPLETE_FAMILY_INSTANCES`, then the
@@ -1510,14 +1516,18 @@ def derive_names(block, source, target, where, std_names={}):
                                  f"{target.path.relative_to(ROOT)}; the case needs its own source")
             renames[token] = new[old.index(name)]
         elif name not in target.names:
-            other = next((new + name[len(old):] for old, new in std_names.items()
-                          if re.fullmatch(re.escape(old) + r"(?:[_.].*)?", name)), None)
+            other = std_name(name, std_names)
             if other in target.names:
                 renames[token] = other
                 continue
             raise ValueError(f"{where}: {target.path.relative_to(ROOT)} has no {name}; "
                              "the case needs its own source")
     return LEAN_NAME.sub(lambda m: renames.get(m[0], m[0]), block)
+
+
+def case_std_names(job, namespace):
+    """The `STD_NAMES` of a case namespace's version."""
+    return job.std_names.get(case_profile(job, namespace)[0], {}) if job.std_names else {}
 
 
 def case_profile(job, namespace):
@@ -1573,7 +1583,7 @@ def missing_section(job, dst, cases, namespace, translation, sources, read_trans
                 if source_gen is not None:
                     derive_names(text, read_translation(source_gen), read_translation(gen),
                                  f"{dst}: {namespace} from {key or 'the public block'}",
-                                 job.std_names.get(version, {}))
+                                 case_std_names(job, namespace))
         except ValueError as error:
             reasons.append(str(error))
             continue
@@ -1780,7 +1790,7 @@ def case_instances(write=False):
                         used.add(public)
                         text = variant_block(derived(sources[public], gen, read_translation,
                                                      f"{dst}: {namespace} source {key} from {public}",
-                                                     job.std_names.get(case_profile(job, namespace)[0], {})),
+                                                     case_std_names(job, namespace)),
                                              text, fields, f"{dst}: {namespace} source {key}")
                     sources[key] = (text, gen, {})
         if write and missing:
@@ -1799,7 +1809,7 @@ def case_instances(write=False):
                     used.add(key)
                     text = derived(sources[key], gen, read_translation,
                                    f"{dst}: {namespace} from {key or 'the public block'}",
-                                   job.std_names.get(case_profile(job, namespace)[0], {}))
+                                   case_std_names(job, namespace))
                     result.append(piece[:lo] + text + piece[hi:])
         if missing:
             raise ValueError(f"{dst}: missing cases {sorted(missing)}; write-instances writes their sections")

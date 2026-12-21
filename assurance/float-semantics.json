@@ -6115,6 +6115,12 @@
         "ieee"
       ],
       "correspondence": "model"
+    },
+    "tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
     }
   }
 }
