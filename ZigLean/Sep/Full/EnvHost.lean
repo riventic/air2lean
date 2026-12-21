@@ -21,6 +21,57 @@ model's contract evidence (`Env.Linux.write_ok`, `read_ok`, `read_ok_none`) or i
 -/
 
 namespace Zig
+
+namespace Env
+
+/-- The error of a host answer, `none` for a success. -/
+def errOf? {α : Type} : Except IoError α → Option IoError
+  | .ok _ => none
+  | .error e => some e
+
+theorem errOf?_eq_some {α : Type} {r : Except IoError α} {e : IoError} :
+    errOf? r = some e ↔ r = .error e := by
+  cases r <;> simp [errOf?]
+
+/-- An answer that is no success and none of the first five errors is the sixth. -/
+theorem errOf?_last {α : Type} {r : Except IoError α} (h0 : ¬errOf? r = none)
+    (h1 : ¬errOf? r = some .wouldBlock) (h2 : ¬errOf? r = some .brokenPipe)
+    (h3 : ¬errOf? r = some .noSpaceLeft) (h4 : ¬errOf? r = some .accessDenied)
+    (h5 : ¬errOf? r = some .inputOutput) : errOf? r = some .connectionReset := by
+  cases r with
+  | ok _ => exact absurd rfl h0
+  | error e => cases e <;> simp_all [errOf?]
+
+/-- The bytes a read received fit its count (ENV-01's `readBound`). -/
+theorem readGot_le {H : Host} {errs : List IoError} (hc : Contract H.ops errs) {h : Handle}
+    (ho : H.ops.isOpen H.env h = true) (n : Nat) :
+    (Linux.readGot (H.afterRead h n).1).length ≤ n := by
+  unfold Host.afterRead
+  cases hrd : H.ops.read H.env h n with
+  | mk res s' => cases res with
+    | error e => simp [Linux.readGot]
+    | ok b => simpa [Linux.readGot] using hc.readBound H.env h n _ s' ho hrd
+
+/-- A read keeps the installed operations. -/
+@[simp] theorem Host.afterRead_ops (H : Host) (h : Handle) (n : Nat) :
+    (H.afterRead h n).2.ops = H.ops := by
+  unfold Host.afterRead
+  cases H.ops.read H.env h n with
+  | mk res s' => cases res <;> rfl
+
+/-- A read on an open handle keeps which handles are open (ENV-01's `readFrame`). -/
+theorem Host.afterRead_isOpen {H : Host} {errs : List IoError} (hc : Contract H.ops errs)
+    {h : Handle} (ho : H.ops.isOpen H.env h = true) (n : Nat) (h' : Handle) :
+    (H.afterRead h n).2.ops.isOpen (H.afterRead h n).2.env h' = H.ops.isOpen H.env h' := by
+  have hf := hc.readFrame H.env h n h' ho
+  unfold Host.afterRead
+  cases hrd : H.ops.read H.env h n with
+  | mk res s' =>
+    rw [hrd] at hf
+    cases res <;> exact hf
+
+end Env
+
 namespace Full
 
 open FAssn
@@ -59,8 +110,9 @@ result and the host after the request (`Host.afterWrite`); the bytes stay. -/
 
 /-- **`read` of at most `n` bytes** starting at offset `k` in an owned writable buffer on an
 open handle of a host that meets ENV-01's contract: the raw return (`readRet`), the host after the
-request (`Host.afterRead`), and the received bytes (`readGot`, none on an error) stored. -/
-@[fsym] theorem read_hostOwn {H : Env.Host} {errs : List Env.IoError}
+request (`Host.afterRead`), and the received bytes (`readGot`, none on an error) stored. The walk
+takes its cases by the host's answer (`read_ok_hostOwn`, `read_err_hostOwn`, below). -/
+theorem read_hostOwn {H : Env.Host} {errs : List Env.IoError}
     (hc : Env.Contract H.ops errs) {fd : BitVec 32} {h : Env.Handle} {q : Ptr} {A S k n : Nat}
     {K : BlockKind} {bs : Array Byte} (hfd : Env.Linux.handle? fd = some h)
     (ho : H.ops.isOpen H.env h = true) (hn : 0 < n) (hk : k + n ≤ bs.size) (hn64 : n < 2 ^ 64)
@@ -113,6 +165,161 @@ request (`Host.afterRead`), and the received bytes (`readGot`, none on an error)
           rw [hH, hrun]; try rfl
         have hw := Env.Linux.read_ok ho' (by omega) hn64 (by rw [hH]; exact hR) hne hse
         exact ⟨_, _, _, hw, hh3, sep_lift.mpr ⟨rfl, sep_comm hq3⟩, hs3⟩
+
+/-! ### The host's answer, case by case
+
+A client's code tests the raw return (std's `errno` and its `switch`), so the walk needs the
+answer's case: success, or which error. The rules below are `read_hostOwn` for one case each, at
+the buffer's start and a count word `c` (the form the translated code passes). Each case's side
+condition `errOf? r = k` is closed, so the walk splits on it (the rules' cases), and its post
+equates the answer `r` to a constructor, which the walk substitutes everywhere (a success's bytes
+as a fresh local). The last error's rule takes the other six cases' negations, so the split is
+exhaustive. The program's errno of the raw return is the caller's (`errno_ok_step`,
+`errno_err_step`). -/
+
+/-- **`read` that received bytes** (the host answered with a success). -/
+theorem read_ok_hostOwn {H : Env.Host} {errs : List Env.IoError}
+    (hc : Env.Contract H.ops errs) {fd : BitVec 32} {h : Env.Handle} {q : Ptr} {A S : Nat}
+    {K : BlockKind} {bs : Array Byte} {c : BitVec 64} (hfd : Env.Linux.handle? fd = some h)
+    (ho : H.ops.isOpen H.env h = true) (hn : 0 < c.toNat) (hk : c.toNat ≤ bs.size)
+    (hK : K ≠ .constGlobal) (hr : Env.errOf? (H.afterRead h c.toNat).1 = none) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (Env.Linux.read (fd, q, c))
+      (fun v => FAssn.ex fun bytes : List UInt8 =>
+        ⟪(H.afterRead h c.toNat).1 = .ok bytes ∧ bytes.length ≤ c.toNat ∧
+          v = BitVec.ofNat 64 bytes.length⟫ ⋆
+        (hostOwn (H.afterRead h c.toNat).2 ⋆ up (bytesAt q A S K
+          (writeBytes bs 0 (Env.Linux.received (Env.Linux.readGot (H.afterRead h c.toNat).1)))))) := by
+  have ht := read_hostOwn hc (q := q) (k := 0) (A := A) (S := S) (K := K) (bs := bs)
+    (n := c.toNat) hfd ho hn (by omega) c.isLt hK
+  simp only [Int.cast_ofNat_Int, Ptr.add_zero, BitVec.ofNat_toNat, BitVec.setWidth_eq] at ht
+  refine ht.post fun v r hq => ?_
+  obtain ⟨hv, hq⟩ := sep_lift.mp hq
+  obtain ⟨bytes, hR⟩ : ∃ bytes, (H.afterRead h c.toNat).1 = .ok bytes := by
+    cases hx : (H.afterRead h c.toNat).1 with
+    | ok b => exact ⟨b, rfl⟩
+    | error e => rw [hx] at hr; cases hr
+  rw [hR] at hv
+  have hb : bytes.length ≤ c.toNat := by
+    simpa [hR, Env.Linux.readGot] using Env.readGot_le hc ho c.toNat
+  exact ⟨bytes, sep_lift.mpr ⟨⟨hR, hb, hv⟩, hq⟩⟩
+
+/-- **`read` that failed with `e`**: the raw return is `-errno(e)`, no byte is stored. -/
+theorem read_err_hostOwn {H : Env.Host} {fd : BitVec 32} {h : Env.Handle} {q : Ptr} {A S : Nat}
+    {K : BlockKind} {bs : Array Byte} {c : BitVec 64} (e : Env.IoError)
+    (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hn : 0 < c.toNat)
+    (hr : Env.errOf? (H.afterRead h c.toNat).1 = some e) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (Env.Linux.read (fd, q, c))
+      (fun v => ⟪(H.afterRead h c.toNat).1 = .error e ∧ v = Env.Linux.errReturn e⟫ ⋆
+        (hostOwn (H.afterRead h c.toNat).2 ⋆ up (bytesAt q A S K
+          (writeBytes bs 0 (Env.Linux.received (Env.Linux.readGot (H.afterRead h c.toNat).1)))))) :=
+  of_run fun m r rF hh hp hs => by
+    have hH : m.host = H := hh.env hp
+    obtain ⟨r₂, hb₂, rfl⟩ := envOwn_sep_elim hp
+    have hR : (H.afterRead h c.toNat).1 = .error e := Env.errOf?_eq_some.mp hr
+    have hw := Env.Linux.read_ok_none (p := q) (n := c.toNat) ⟨hfd, by rw [hH]; exact ho⟩
+      (by omega) c.isLt (by rw [hH, hR]; rfl)
+    rw [hH, hR, BitVec.ofNat_toNat, BitVec.setWidth_eq] at hw
+    refine ⟨_, _, _, hw, hh.putEnv (k := .host) (H.afterRead h c.toNat).2,
+      sep_lift.mpr ⟨⟨hR, rfl⟩, envOwn_sep_intro ?_⟩, hs.putEnv .host (H.afterRead h c.toNat).2⟩
+    have hbs : 0 ≤ bs.size := Nat.zero_le _
+    rw [hR, show Env.Linux.received (Env.Linux.readGot (.error e)) = #[] by
+      simp [Env.Linux.received, Env.Linux.readGot], writeBytes_empty hbs]
+    exact hb₂
+
+attribute [fsym] read_ok_hostOwn
+
+section ReadErrors
+
+variable {H : Env.Host} {fd : BitVec 32} {h : Env.Handle} {q : Ptr} {A S : Nat} {K : BlockKind}
+  {bs : Array Byte} {c : BitVec 64}
+
+@[fsym] theorem read_wouldBlock_hostOwn
+    (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hn : 0 < c.toNat)
+    (hr : Env.errOf? (H.afterRead h c.toNat).1 = some .wouldBlock) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (Env.Linux.read (fd, q, c))
+      (fun v => ⟪(H.afterRead h c.toNat).1 = .error .wouldBlock ∧
+          v = Env.Linux.errReturn .wouldBlock⟫ ⋆
+        (hostOwn (H.afterRead h c.toNat).2 ⋆ up (bytesAt q A S K
+          (writeBytes bs 0 (Env.Linux.received (Env.Linux.readGot (H.afterRead h c.toNat).1)))))) :=
+  read_err_hostOwn _ hfd ho hn hr
+
+@[fsym] theorem read_brokenPipe_hostOwn
+    (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hn : 0 < c.toNat)
+    (hr : Env.errOf? (H.afterRead h c.toNat).1 = some .brokenPipe) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (Env.Linux.read (fd, q, c))
+      (fun v => ⟪(H.afterRead h c.toNat).1 = .error .brokenPipe ∧
+          v = Env.Linux.errReturn .brokenPipe⟫ ⋆
+        (hostOwn (H.afterRead h c.toNat).2 ⋆ up (bytesAt q A S K
+          (writeBytes bs 0 (Env.Linux.received (Env.Linux.readGot (H.afterRead h c.toNat).1)))))) :=
+  read_err_hostOwn _ hfd ho hn hr
+
+@[fsym] theorem read_noSpaceLeft_hostOwn
+    (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hn : 0 < c.toNat)
+    (hr : Env.errOf? (H.afterRead h c.toNat).1 = some .noSpaceLeft) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (Env.Linux.read (fd, q, c))
+      (fun v => ⟪(H.afterRead h c.toNat).1 = .error .noSpaceLeft ∧
+          v = Env.Linux.errReturn .noSpaceLeft⟫ ⋆
+        (hostOwn (H.afterRead h c.toNat).2 ⋆ up (bytesAt q A S K
+          (writeBytes bs 0 (Env.Linux.received (Env.Linux.readGot (H.afterRead h c.toNat).1)))))) :=
+  read_err_hostOwn _ hfd ho hn hr
+
+@[fsym] theorem read_accessDenied_hostOwn
+    (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hn : 0 < c.toNat)
+    (hr : Env.errOf? (H.afterRead h c.toNat).1 = some .accessDenied) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (Env.Linux.read (fd, q, c))
+      (fun v => ⟪(H.afterRead h c.toNat).1 = .error .accessDenied ∧
+          v = Env.Linux.errReturn .accessDenied⟫ ⋆
+        (hostOwn (H.afterRead h c.toNat).2 ⋆ up (bytesAt q A S K
+          (writeBytes bs 0 (Env.Linux.received (Env.Linux.readGot (H.afterRead h c.toNat).1)))))) :=
+  read_err_hostOwn _ hfd ho hn hr
+
+@[fsym] theorem read_inputOutput_hostOwn
+    (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hn : 0 < c.toNat)
+    (hr : Env.errOf? (H.afterRead h c.toNat).1 = some .inputOutput) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (Env.Linux.read (fd, q, c))
+      (fun v => ⟪(H.afterRead h c.toNat).1 = .error .inputOutput ∧
+          v = Env.Linux.errReturn .inputOutput⟫ ⋆
+        (hostOwn (H.afterRead h c.toNat).2 ⋆ up (bytesAt q A S K
+          (writeBytes bs 0 (Env.Linux.received (Env.Linux.readGot (H.afterRead h c.toNat).1)))))) :=
+  read_err_hostOwn _ hfd ho hn hr
+
+/-- The last error: none of the other cases. -/
+@[fsym] theorem read_connectionReset_hostOwn
+    (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hn : 0 < c.toNat)
+    (h0 : ¬Env.errOf? (H.afterRead h c.toNat).1 = none)
+    (h1 : ¬Env.errOf? (H.afterRead h c.toNat).1 = some .wouldBlock)
+    (h2 : ¬Env.errOf? (H.afterRead h c.toNat).1 = some .brokenPipe)
+    (h3 : ¬Env.errOf? (H.afterRead h c.toNat).1 = some .noSpaceLeft)
+    (h4 : ¬Env.errOf? (H.afterRead h c.toNat).1 = some .accessDenied)
+    (h5 : ¬Env.errOf? (H.afterRead h c.toNat).1 = some .inputOutput) :
+    FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (Env.Linux.read (fd, q, c))
+      (fun v => ⟪(H.afterRead h c.toNat).1 = .error .connectionReset ∧
+          v = Env.Linux.errReturn .connectionReset⟫ ⋆
+        (hostOwn (H.afterRead h c.toNat).2 ⋆ up (bytesAt q A S K
+          (writeBytes bs 0 (Env.Linux.received (Env.Linux.readGot (H.afterRead h c.toNat).1)))))) :=
+  read_err_hostOwn _ hfd ho hn (Env.errOf?_last h0 h1 h2 h3 h4 h5)
+
+end ReadErrors
+
+/-! ### The program's errno of a raw return
+
+std's `os.linux.errno` (`errnoFromSyscall`) is translated per program, with the program's own
+`os.linux.E`. Its two facts (a count below `2^63` is `SUCCESS`; `-errno(e)` is `e`'s code) are the
+program's obligations, proved once over its code; these steps give them to the walk
+(`fsym [errno_ok_step errno_ok, errno_err_step errno_err]`). -/
+
+theorem errno_ok_step {E : Type} {errno : BitVec 64 → Result E} {succ : E} {P : FAssn} {n : Nat}
+    (hok : ∀ n, n < 2 ^ 63 → errno (BitVec.ofNat 64 n) = pure succ) (hn : n < 2 ^ 63) :
+    FTotalTriple P (StateT.lift (errno (BitVec.ofNat 64 n))) (fun x => ⟪x = succ⟫ ⋆ P) := by
+  rw [hok n hn]
+  exact (FTotalTriple.ret (Q := fun x => ⟪x = succ⟫ ⋆ P) succ).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
+
+theorem errno_err_step {E : Type} {errno : BitVec 64 → Result E} {code : Env.IoError → E}
+    {P : FAssn} (herr : ∀ e, errno (Env.Linux.errReturn e) = pure (code e)) (e : Env.IoError) :
+    FTotalTriple P (StateT.lift (errno (Env.Linux.errReturn e))) (fun x => ⟪x = code e⟫ ⋆ P) := by
+  rw [herr e]
+  exact (FTotalTriple.ret (Q := fun x => ⟪x = code e⟫ ⋆ P) (code e)).pre fun _ hp =>
+    sep_lift.mpr ⟨rfl, hp⟩
 
 /-- A zero count still checks the descriptor, but leaves the host and memory unchanged. -/
 private theorem zeroCount {H : Env.Host} {fd : BitVec 32} {h : Env.Handle}
