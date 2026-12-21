@@ -14,10 +14,10 @@ The statements are `PageAlloc.fallocSpec`'s (`PageSpec.lean`, `PageAlloc.lean`):
 * `fthread_alloc`: `alloc` is a concurrent function (its hint word is an atomic); the vtable reads
   it in the caller's thread (`Sched.soloRun`), and that reading is a step of the thread
   (`CTriple.toSoloThread` of `PageAlloc.alloc_ct`).
-* `fthread_free`, `fthread_resize`, `fthread_remap`: the invariant and `fsym`'s thread backend,
-  which runs each sequential mapping rule in the thread with its locality provider
+* `fthread_free`, `fthread_resize`, `fthread_remap_page`: the invariant and `fsym`'s thread
+  backend, which runs each sequential mapping rule in the thread with its locality provider
   (`ZigLean/Sep/Full/Mmap.lean`), splitting on `mremap`'s growth-or-shrink condition as the
-  sequential walk does.
+  sequential walk does. `fthread_remap`, for every alignment, is in `PageRemap.lean`.
 * `cAllocSpec`: the four entries give `CAllocSpec (CVTable.ofRaw vt) c ainv`
   (`CAllocSpec.ofRaw`): the page allocator as an environment, for every program's `Tgt`. Its
   `free` ends the grant's block (`FAllocInv.freed` of `PageTok.pinv`: `deadOf`, from
@@ -56,9 +56,9 @@ theorem fthread_resize (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (A S :
 -- (180k-200k heartbeats before #699; its second arithmetic pass on failed rule premises adds about
 -- 10%: engine ledger row #second-pass-speculative-cost, whose deletion plan removes this option)
 set_option maxHeartbeats 300000 in
-theorem fthread_remap (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac) (bs : Array Byte)
-    (hk : k < 64) (hn : 0 < n.toNat) (hfit : (inv own).fits n.toNat k) (hlen : s.len.toNat = bs.size)
-    (hpos : 0 < bs.size) :
+theorem fthread_remap_page (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac)
+    (bs : Array Byte) (hk : k < 64) (hal : 2 ^ k ≤ P) (hn : 0 < n.toNat)
+    (hfit : (inv own).fits n.toNat k) (hlen : s.len.toNat = bs.size) (hpos : 0 < bs.size) :
     FTTotalTriple (own ⋆ (inv own).granted s.ptr k φ bs) (PageSpec.vt.remap c s k n ra)
       ((inv own).remapPost s.ptr k φ bs n.toNat) := by
   fsym
@@ -71,7 +71,8 @@ theorem cAllocSpec (c : Ptr) {Tgt : Type} : CAllocSpec (CVTable.ofRaw PageAlloc.
     (fun s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq =>
       (fthread_resize (own := PageAlloc.own) c s k n ra A S K q q' φ tl hk hn hfit.1 hpos hq hqq).toPartial)
     (fun s k n ra φ bs hk hn hfit hlen hpos =>
-      (fthread_remap (own := PageAlloc.own) c s k n ra φ bs hk hn hfit.1 hlen hpos).toPartial)
+      (fthread_remap_page (own := PageAlloc.own) c s k n ra φ bs hk
+        (Nat.pow_le_pow_right (by decide) hfit.2) hn hfit.1 hlen hpos).toPartial)
     (fun s k ra φ bs _ hlen hpos =>
       (fthread_free (own := PageAlloc.own) c s k ra φ bs hlen hpos).toPartial)
 

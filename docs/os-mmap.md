@@ -151,8 +151,9 @@ it with `lake build ZigLean.Sep.Full.Mmap`.
 | `FTotalTriple.mmap'`, `FTotalTriple.mmapC` | `emp` before; after, `fmmapPost`: `length` zero bytes at offset 0 of a new mapping with its full extent and `s.len = length`, whose block address `A` has `A + alignUp length page ≤ addrLimit`, or `error.OutOfMemory` and nothing. For every failure policy. |
 | `FTotalTriple.munmapWhole'` | the whole mapping (its bytes and full extent) before, `emp` after. |
 | `FTotalTriple.munmapPrefix'`, `FTotalTriple.munmapTail'`, `FTotalTriple.munmapTailR` | the extent and the unmapped pages' bytes before; the kept bytes stay with their owner, and the live start (prefix) or the end (tail) moves. |
-| `FTotalTriple.mremapShrink'`, `FTotalTriple.mremapShrinkR`, `FTotalTriple.mremapShrinkSame` | the extent and the cut pages' bytes before; the same pointer returned. The page tail stays with its owner. `mremapShrinkSame` is the shrink that cuts nothing (the mapping ends inside the last requested page); it is not an `@[fsym]` rule, pass it as `fsym [...]`. |
-| `FTotalTriple.mremapGrow'`, `FTotalTriple.mremapMove'`, `FTotalTriple.mremapMoveC` | growth in place from the extent alone, or a move with every byte of the mapping: the new mapping, whole pages, at the returned pointer, or `error.OutOfMemory` with the old one. |
+| `FTotalTriple.mremapShrink'`, `FTotalTriple.mremapShrinkR`, `FTotalTriple.mremapShrinkSame` | the extent and the cut pages' bytes before; the same pointer returned. The page tail stays with its owner. `mremapShrinkSame` is the shrink that cuts nothing (the mapping ends inside the last requested page). |
+| `FTotalTriple.mremapGrow'`, `FTotalTriple.mremapGrowR` | growth in place without `MAYMOVE`, from the extent alone: the grown pages' bytes and the extent at the new page end, or `error.OutOfMemory` with the old extent. |
+| `FTotalTriple.mremapMove'`, `FTotalTriple.mremapMoveC` | growth with `MAYMOVE`, from every byte of the mapping: the new mapping, whole pages, at the returned pointer, or `error.OutOfMemory` with the old one. |
 
 The facts about runs (`ZigLean/Os/MmapRun.lean`, which no program logic depends on): the runs of
 the calls that every rule uses (`Os.mmap_run`, `Os.munmap_run`, `Os.mremap_eq`,
