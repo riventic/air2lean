@@ -96,5 +96,5 @@ if diff "$here/expected.txt" "$dir/out.txt" > /dev/null; then
   exit 1
 fi
 grep -q '^read32: .*illegal' "$dir/out.txt"
-python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/check.sh" c-ptr-index-unsigned
+python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/check.sh" 'c-ptr-index-unsigned'
 echo "c-ptr-arith: ok"
