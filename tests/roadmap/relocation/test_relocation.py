@@ -127,6 +127,8 @@ class Apply(unittest.TestCase):
         for path, text in files.items():
             (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / path).write_text(text)
+        # a link to a frozen file is not a way to rewrite it
+        (self.repo / 'docs/old.json').symlink_to('../records/old.json')
         self.map = mapping(self.tmp.name)
         git(self.repo, 'add', '.')
         git(self.repo, 'commit', '-qm', 'base')

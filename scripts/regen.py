@@ -698,15 +698,17 @@ class Relocation:
 def residual_patterns(directories):
     """Mentions of a directory the relocation empties that the rewrite leaves: before the name of a
     deleted module (`Lib/Dir/Gone.lean`) or a list (`Dir/{A,B}`). Reported for a hand edit."""
+    if not directories:
+        return []
     alternation = lambda forms: '|'.join(map(re.escape, sorted(forms, key=len, reverse=True)))
-    long = {d for d in directories} | {d.replace('.', '/') for d in directories}
+    long = set(directories) | {d.replace('.', '/') for d in directories}
     # (not below Proofs/: a family's own module directories share those names, `Counted/Gen.lean`)
     short = {d.replace('.', '/')[len(root):] + '/' for d in directories for root in SHORT_ROOTS
              if d.replace('.', '/').startswith(root) and root != 'Proofs/'}
     patterns = [re.compile(r"(?<![\w-])(" + alternation(long) + r")(?![\w-])")]
     if short:
         patterns.append(re.compile(r"(?<![\w./-])(" + alternation(short) + r")"))
-    return patterns if directories else []
+    return patterns
 
 
 def tracked_files(root):
@@ -766,6 +768,8 @@ def relocate(map_path, dry_run=False, root=ROOT):
     patterns = residual_patterns(emptied)
     for path in tracked_files(root):
         shown = renamed.get(path, path)
+        if (root / path).is_symlink():  # its target is rewritten (or kept frozen) under its own path
+            continue
         try:
             text = (root / path).read_text(encoding='utf-8')
         except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
