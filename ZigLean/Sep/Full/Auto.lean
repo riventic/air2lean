@@ -1,6 +1,7 @@
 import ZigLean.Sep.Full.AutoConc
 import ZigLean.Sep.Full.ThreadLoop
 import ZigLean.Sep.Full.AutoThread
+import ZigLean.Sep.Full.ErrTriple
 import ZigLean.Sep.Full.Typed
 import ZigLean.Sep.Full.Parts
 import ZigLean.Sep.Full.AutoReport
@@ -17,7 +18,9 @@ import Lean.Elab.PreDefinition.PartialFixpoint.Eqns
 `fsym` proves a goal `FTotalTriple P c Q`, `FTriple P c Q` or `L.T P c Q` (any `FLogic`),
 `CTriple P c Q` (a call of a concurrent function, stop by stop: the backend `Bk.conc`, rules in
 `AutoConc.lean`; its `MemM` steps take thread rules, as in `Bk.thr`), or a thread's step `FTTotalTriple P c Q`, `FTTriple P c Q` (`Bk.thr`, rules in
-`AutoThread.lean`: a sequential rule applies with the locality of its command, `ofSeq`), by
+`AutoThread.lean`: a sequential rule applies with the locality of its command, `ofSeq`), or a
+total triple with an error postcondition `FErrTriple E P c Q` (`Bk.err`, `ErrTriple.lean`: a
+`throw e` closes a branch by `E e`), by
 walking the generated program `c` (`docs/proof-automation.md`); a thread's run in a protocol
 `P.WP t c Q G m n` is walked the same way with the context as its state (§The `WP` backend):
 
@@ -41,7 +44,8 @@ walking the generated program `c` (`docs/proof-automation.md`); a thread's run i
   left to the caller.
 * **Branches**: an `if` whose condition (or its negation) is proved takes one side; otherwise
   both are walked with the condition as a fact. A `match`/`Option.elim` on a variable is split by
-  cases. A `throw` must be unreachable: the context is refuted, else the goal is left. A branch
+  cases. A `throw` must be unreachable: the context is refuted, else the goal is left (in an
+  `FErrTriple E` goal, a `throw e` with `E e` ends the branch: `Er.throw`). A branch
   where the walk would stop is closed too when the context is refuted.
 * **Returns** `pure v`: the goal becomes the frame-preserving update `EUpd P (Q v)`, which
   `fsym` closes when `Q v` is the precondition up to its existentials (found by unification),
@@ -430,12 +434,14 @@ def unfoldReduceEq (X : Expr) : MetaM Simp.Result := do
   rU.mkEqTrans (← reduceProjsEq rU.expr)
 
 /-- The logic of a goal (the backend): `L.T` of an `FLogic` `L` (sequential programs), the
-concurrent `CTriple` (`conc`; `L` is the target type `Tgt`), or `L.T` of a `TLogic` `L` (`thr`: a
-thread's step, `AutoThread.lean`). -/
+concurrent `CTriple` (`conc`; `L` is the target type `Tgt`), `L.T` of a `TLogic` `L` (`thr`: a
+thread's step, `AutoThread.lean`), or `FErrTriple L` (`err`: a total triple whose errors meet the
+predicate `L`, `ErrTriple.lean`). -/
 structure Bk where
   conc : Bool
   L : Expr
   thr : Bool := false
+  err : Bool := false
   deriving Inhabited
 
 /-- Partial correctness: partial (`FTriple`, `FTTriple`) rules apply too. -/
@@ -447,17 +453,20 @@ for a thread logic, with the same arguments). -/
 def Bk.nm (B : Bk) (n : Name) : Name :=
   if B.conc then n.getPrefix ++ `C ++ .mkSimple n.getString!
   else if B.thr then n.getPrefix ++ `Th ++ .mkSimple n.getString!
+  else if B.err then n.getPrefix ++ `Er ++ .mkSimple n.getString!
   else n
 
-/-- A goal `L.T P c Q` or `CTriple P c Q`: `(B, α, P, c, Q)`; `FTotalTriple`/`FTriple` goals
-are restated as `L.T` of an `FLogic`, `FTTotalTriple`/`FTTriple` goals as `L.T` of a `TLogic`. -/
+/-- A goal `L.T P c Q`, `CTriple P c Q` or `FErrTriple E P c Q`: `(B, α, P, c, Q)`;
+`FTotalTriple`/`FTriple` goals are restated as `L.T` of an `FLogic`, `FTTotalTriple`/`FTTriple`
+goals as `L.T` of a `TLogic`. -/
 def view (g : MVarId) : MetaM (MVarId × Bk × Expr × Expr × Expr × Expr) := do
   let t ← instantiateMVars (← g.getType)
   let t := t.consumeMData
-  for (T, conc, thr) in [(``FLogic.T, false, false), (``CTriple, true, false), (``TLogic.T, false, true)] do
+  for (T, conc, thr, err) in [(``FLogic.T, false, false, false), (``CTriple, true, false, false),
+      (``TLogic.T, false, true, false), (``FErrTriple, false, false, true)] do
     if t.isAppOfArity T 5 then
       let a := t.getAppArgs
-      return (g, { conc, L := a[0]!, thr }, a[1]!, a[2]!, a[3]!.consumeMData, a[4]!)
+      return (g, { conc, L := a[0]!, thr, err }, a[1]!, a[2]!, a[3]!.consumeMData, a[4]!)
   for (k, T, L, thr) in [(``FTotalTriple, ``FLogic.T, ``FLogic.total, false),
       (``FTriple, ``FLogic.T, ``FLogic.partial, false), (``FTTotalTriple, ``TLogic.T, ``TLogic.total, true),
       (``FTTriple, ``TLogic.T, ``TLogic.partial, true)] do
@@ -466,11 +475,12 @@ def view (g : MVarId) : MetaM (MVarId × Bk × Expr × Expr × Expr × Expr) := 
       let L := mkConst L
       let g' ← g.replaceTargetDefEq (mkAppN (mkConst T) #[L, a[0]!, a[1]!, a[2]!, a[3]!])
       return (g', { conc := false, L, thr }, a[0]!, a[1]!, a[2]!.consumeMData, a[3]!)
-  throwError "fsym: expected an FTotalTriple, FTriple, FLogic.T, CTriple, FTTotalTriple, FTTriple or \
-    TLogic.T goal{indentExpr t}"
+  throwError "fsym: expected an FTotalTriple, FTriple, FLogic.T, CTriple, FTTotalTriple, FTTriple, \
+    TLogic.T or FErrTriple goal{indentExpr t}"
 
 def mkT (B : Bk) (α P c Q : Expr) : Expr :=
-  mkAppN (mkConst (if B.conc then ``CTriple else if B.thr then ``TLogic.T else ``FLogic.T))
+  mkAppN (mkConst (if B.conc then ``CTriple else if B.thr then ``TLogic.T
+      else if B.err then ``FErrTriple else ``FLogic.T))
     #[B.L, α, P, c, Q]
 
 /-- `whnfR` can expose the kernel projection `L.1` in place of `FLogic.T L`. -/
@@ -481,10 +491,11 @@ private def ruleLogic? (concl : Expr) : Option Expr := do
   return logic
 
 /-- The kind of a rule's conclusion: a total (`FTotalTriple`) or partial (`FTriple`) triple,
-a rule in a given `FLogic`, a thread's (`FTTotalTriple`, `FTTriple`), or a concurrent `CTriple`;
-`(kind, command)`. -/
+a rule in a given `FLogic`, a thread's (`FTTotalTriple`, `FTTriple`), a concurrent `CTriple`, or
+an error rule (`FErrTriple`, a command that throws); `(kind, command)`. -/
 def ruleConcl? (concl : Expr) : Option (Name × Expr) :=
   if concl.isAppOfArity ``CTriple 5 then some (``CTriple, concl.getArg! 3)
+  else if concl.isAppOfArity ``FErrTriple 5 then some (``FErrTriple, concl.getArg! 3)
   else if (ruleLogic? concl).isSome then some (``FLogic.T, concl.appFn!.appArg!)
   else
     [``FTotalTriple, ``FTriple, ``FTTotalTriple, ``FTTriple].findSome? fun k =>
@@ -502,7 +513,7 @@ def wpArgs? (e : Expr) : Option (Array Expr) :=
 restating the goal. -/
 def postArg? (t : Expr) : Option Expr :=
   let t := t.consumeMData
-  if [``FLogic.T, ``CTriple, ``TLogic.T].any (t.isAppOfArity · 5) then some (t.getArg! 4)
+  if [``FLogic.T, ``CTriple, ``TLogic.T, ``FErrTriple].any (t.isAppOfArity · 5) then some (t.getArg! 4)
   else if [``FTotalTriple, ``FTriple, ``FTTotalTriple, ``FTTriple].any (t.isAppOfArity · 4) then
     some (t.getArg! 3)
   else (wpArgs? t).map (·[6]!)
@@ -531,6 +542,13 @@ partial def headKey (e : Expr) : Name :=
     | .const c _ => c
     | .fvar _ => `fvar
     | _ => .anonymous
+
+/-- The heads of `a` and `b` may agree (`headKey`; an unknown head agrees with any head): the
+filter of `unifyKeyed` and `unifyAtom`. -/
+def headsMeet (a b : Expr) : Bool :=
+  let ka := headKey a
+  let kb := headKey b
+  ka == kb || ka == .anonymous || kb == .anonymous
 
 /-- One reducible unfolding of `e`'s head constant (`MM σ` to `StateT σ MemM`), beta-reduced. -/
 def unfoldReducible? (e : Expr) : MetaM (Option Expr) := do
@@ -581,9 +599,7 @@ enum literal `mem_Alignment.«1»` against the `{ bits := 0#6 }` that Zig 0.14.1
 assignments type-checked unless `a` is a bare unknown (whose assignment `isDefEq` type-checks
 itself; `isDefEqChecked`). -/
 partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
-  let ka := headKey a
-  let kb := headKey b
-  if ka != kb && ka != .anonymous && kb != .anonymous then
+  if !headsMeet a b then
     -- values (words, numbers, flags) of different heads may still be equal by unfolding
     -- (`os.protReadWrite` and the generated `Packed.toBits (Packed.ofBits 3)`)
     -- ground values only: a pattern with metavariables must not be matched by unfolding
@@ -608,9 +624,7 @@ partial def unifyKeyed (a b : Expr) (anyGround := false) : MetaM Bool := do
 
 /-- Unify atoms when the heads agree, without unfolding values. -/
 def unifyAtom (a b : Expr) : MetaM Bool := do
-  let ka := headKey a
-  let kb := headKey b
-  if ka != kb && ka != .anonymous && kb != .anonymous then return false
+  unless headsMeet a b do return false
   withReducibleAndInstances (isDefEq a b)
 
 /-! ## Solvers -/
@@ -6033,7 +6047,10 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
     -- mentions them (a token `I.tok p bs.size …` of the allocation) waits for the final match,
     -- where it matches up to arithmetic. A measure of an unknown (`?bs.size`) does not fix the
     -- unknown (`abstractMeasures`): the region planner carves the bytes at that size.
-    let preassign (st : St) (qats : Array Expr) : TacticM Unit := do
+    -- (`true`: an atom with unknowns was pre-assigned while a later untaken atom of the state has
+    -- a head it could unify with, `unifyAtom`; without one, the retry's unique pass takes the
+    -- same atoms and the retry repeats this attempt)
+    let preassign (st : St) (qats : Array Expr) : TacticM Bool := do
       let deferred ← sizedRegionBytes qats sizes
       let skip (a : Expr) : MetaM Bool := do
         let a ← instantiateMVars a
@@ -6051,6 +6068,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
       -- Keep the original order first: arithmetic can justify a non-definitional
       -- alternative to a unique direct match, and pure facts can depend on it.
       let mut pending := (ranked.insertionSort (·.2 < ·.2)).map Prod.fst
+      let mut alternative := false
       for unique in (if retry then [true, false] else [false]) do
         let mut later := #[]
         for pat in pending do
@@ -6061,6 +6079,10 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
             if taken[i]! then continue
             let s' ← saveState
             unless ← unifyAtom a st.ats[i]! do s'.restore; continue
+            if !retry && !alternative && a.hasExprMVar &&
+                (List.range' (i + 1) (st.ats.size - i - 1)).any (fun j =>
+                  !taken[j]! && headsMeet a st.ats[j]!) then
+              alternative := true
             if let some start := before.filter (fun _ => a.hasExprMVar && i + 1 < st.ats.size) then
               let matched ← saveState
               s'.restore
@@ -6105,6 +6127,8 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
           if (u.collectMVars {}).result.any (deferred.contains ·) then return true
           withReducible (isDefEq u v)
         unless ok do s'.restore
+      return alternative
+    let mut alternatives := false
     for _ in [0:3] do
       let qats := atoms Qi
       -- block facts first (of known pointers: an unknown pointer is the atoms', not the first
@@ -6120,7 +6144,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
       for f in qats.filter (·.isAppOfArity liftN 1) do
         φs := φs ++ (← conjuncts (← instantiateMVars f.appArg!)).filter isBlockEq
       let later ← blockFacts φs
-      preassign st qats
+      if ← preassign st qats then alternatives := true
       discard <| blockFacts later
       let Qi1 ← instantiateMVars Qi
       let (Qi2, pQ2) ← instQ Qi1
@@ -6319,7 +6343,7 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
               found := true; break
           s'.restore
       unless found do
-        if !retry && Qi0.hasExprMVar then
+        if !retry && alternatives && Qi0.hasExprMVar then
           s.restore
           restoreArith
           return ← closeEntail' g sizes true
@@ -6738,10 +6762,19 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let ca := concl.getAppArgs
     -- The three trailing arguments are always the precondition, command and postcondition.
     let (β, P₀, Q₀) := (ca[ca.size - 4]!, ca[ca.size - 3]!, ca.back!)
+    let mut kind := kind
     if let some logic := ruleLogic? concl then
       -- Specialize the rule's logic, never infer an unknown goal logic from a rule.
       if L.conc || L.thr || L.L.hasExprMVar then rollback; return none
-      unless ← isDefEq logic L.L do rollback; return none
+      if L.err then
+        -- (in an error goal: its total instance, a total rule, `FErrTriple.ofTotal`)
+        unless ← isDefEq logic (mkConst ``FLogic.total) do rollback; return none
+        kind := ``FTotalTriple
+      else unless ← isDefEq logic L.L do rollback; return none
+    -- an error rule (a command that throws) only in an error goal, with its error predicate
+    if kind == ``FErrTriple then
+      unless L.err do rollback; return none
+      unless ← isDefEq ca[0]! L.L do rollback; return none
     -- the command the rule is about, and whether the rule applies in this backend: a thread's
     -- rule only in a thread logic or a call (`CTriple`, whose `MemM` steps are a thread's;
     -- sequential logics read theirs from the sequential rules), a sequential rule there with
@@ -6867,8 +6900,7 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let Q₀ ← normNatLits (← instantiateMVars Q₀)
     let P₀ ← normNatLits (← instantiateMVars P₀)
     -- the rule in the backend's kind: `FTotalTriple` (sequential, total), `FTriple` (`P.step`,
-    -- `C.step`) or `CTriple` (`C.stepC`)
-    let mut kind := kind
+    -- `C.step`), `CTriple` (`C.stepC`) or `FErrTriple` (`Er.stepE`)
     if L.conc && kind == ``FTotalTriple then
       r ← mkAppM ``FTotalTriple.toPartial #[r]; kind := ``FTriple
     -- the sequential rule of a local command as a thread's rule (`ofSeq`)
@@ -6884,6 +6916,8 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
       else if L.conc then (``C.step, ``C.stepAll)
       else if L.thr then
         (if kind == ``FTTriple then (``Th.P.step, ``Th.P.stepAll) else (``Th.step, ``Th.stepAll))
+      else if L.err then
+        (if kind == ``FErrTriple then (``Er.stepE, ``Er.stepAllE) else (``Er.step, ``Er.stepAll))
       else if kind == ``FTriple then (``P.step, ``P.stepAll)
       else (``step, ``stepAll)
     let kTy ← withLocalDeclD `v β fun v => do
@@ -6903,7 +6937,8 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
       g.assign (← mkAppOptM ``FLogic.bind #[L.L, β, α, P, tx, post, Q, f, r, k])
     else if let some hE := planned then
       let Q₀R ← withLocalDeclD `v β fun v => do mkLambdaFVars #[v] (mkSep (mkApp Q₀ v).headBeta R)
-      let fr ← if kind == ``CTriple then mkAppOptM ``CTriple.frame #[none, none, P₀, R, Q₀, tx, r]
+      let fr ← if kind == ``CTriple || kind == ``FErrTriple then
+          mkAppOptM (kind ++ `frame) #[none, none, P₀, R, Q₀, tx, r]
         else mkAppOptM (kind ++ `frame) #[none, P₀, R, Q₀, tx, r]
       let r' ← mkAppM (kind ++ `eupd) #[hE, fr]
       g.assign (← mkAppOptM stepAllN #[L.L, β, α, P, Q, tx, f, Q₀R, r', k])
@@ -7534,7 +7569,8 @@ def recRoot? (g : MVarId) : TacticM (Option RecBoundary) := g.withContext do
   let restoreRootArith ← (← caches).saveArith
   try
     let (_, L, α, P, c, Q) ← view g
-    if L.conc || L.part then return none
+    -- (no recursive group in an error goal: its walk stops at the call, fail closed)
+    if L.conc || L.part || L.err then return none
     let kind := if L.thr then ``FTTotalTriple else ``FTotalTriple
     let c ← recCommandHead c
     let target := mkAppN (mkConst kind) #[← whnfD α, P, c, Q]
@@ -8134,12 +8170,14 @@ logic (`!L.part`), else partial correctness. `none` in a logic that is not one o
 constants (a proof over a variable `FLogic`). `ghost`: an invariant with a ghost measure
 (`B.inv … s n`), by `loop_ghost_ex` in a total logic. In the credit mode: the backend's counted
 loop rule (`ZigLean/Sep/Full/Cost.lean`, named here without importing it: a proof that counts
-steps imports it), which only the sequential total logic and `CTriple` have. -/
+steps imports it), which only the sequential total logic and `CTriple` have. An error goal
+(`FErrTriple`) has no loop rule yet: its walk stops at a loop (fail closed). -/
 def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) (lifted := false) :
     Option Name :=
+  if L.err then none
   -- (a pure function's loop under `StateT.lift`: the sequential backends' rules for it, `Full/Loop`
   -- and `Full/ThreadLoop`; it has no steps to count, so it has no credit mode, `registeredLoop?`)
-  if lifted then
+  else if lifted then
     if L.conc then none
     else if L.L.isConstOf ``FLogic.total then
       some (if ghost then ``FTotalTriple.liftLoop_ghost_ex else ``FTotalTriple.liftLoop_measure)
@@ -8706,8 +8744,19 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if left'.isEmpty then return []
     s1.restore
     return left
-  -- panic: the branch must be unreachable
+  -- panic: the branch must be unreachable, unless it is an error the goal allows (`FErrTriple E`:
+  -- `Er.throw` with `E e`, by evaluation or by the facts)
   if isThrow c then
+    if L.err then
+      let s ← saveState
+      let e := c.appArg!
+      let h ← mkFreshExprSyntheticOpaqueMVar (mkApp L.L e).headBeta
+      let pf ← mkAppOptM ``Er.throw #[L.L, α, P, Q, e, h]
+      let close := closeWith h.mvarId! (← `(tactic| first | rfl | decide)) <||> arith h.mvarId!
+      if (← isDefEq (← inferType pf) (← g.getType)) && (← close) then
+        g.assign pf
+        return []
+      s.restore
     if ← ofFalse fun g' => do
         if ← closeWith g' (← `(tactic| contradiction)) then return true
         arithCore g' then

@@ -30,6 +30,13 @@
       "domain": "`FTotalTriple` for every `p : Ptr` and `x : BitVec 8`: the error union `ParseError!u8` holding `.ok x` at `p` before, `.ok (x + 1)` after (wrapping); any frame"
     },
     {
+      "name": "writeTable_illegal_spec",
+      "module": "Proofs.Layout.Mem",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FErrTriple (· = .illegal)` (error outcome, one thread: `Mem.FSeq`) for every index `i < 3` and `v : u32`: the `const` table (global block 3, a `const` global) known before, `writeTable i v` (a store through `@constCast`) terminates and throws `.illegal` and nothing else; any frame"
+    },
+    {
       "name": "headerLen_short_spec",
       "module": "Proofs.Layout.Proofs",
       "example": "layout",
@@ -105,6 +112,20 @@
       "example": "layout",
       "scope": "sequential",
       "domain": "for every memory `m` and `x : u32`: `twice` with the runtime function pointer `&square` or `&double` returns `x*x*(x*x)` or `x*2*2` and leaves `m` unchanged"
+    },
+    {
+      "name": "ctlSum_illegal_spec",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FErrTriple (· = .illegal)` (error outcome, one thread: `Mem.FSeq`) for every byte whose mode bits (1 and 2) are 3: owning nothing, `ctlSum` (its `@bitCast` to the packed `Ctl`) terminates and throws `.illegal` and nothing else; any frame"
+    },
+    {
+      "name": "applyOp_oob_spec",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FErrTriple (· = .outOfBounds)` (error outcome, one thread: `Mem.FSeq`) for every index `i ≥ 3` and `x : u32`: owning nothing, `applyOp i x` (the bounds check of `ops[i]`) terminates and throws `.outOfBounds` and nothing else; any frame"
     },
     {
       "name": "swap_sep",

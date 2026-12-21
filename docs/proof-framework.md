@@ -6,6 +6,10 @@ Every proof about a translated program uses one logic and one automation:
   (partial correctness), `FTotalTriple P c Q` (total: `FTriple` and `FReturns`) and `CTriple P x Q`
   (a concurrent function read in its thread), over full-state resources (`FAssn`: bytes with
   atomic-tag constraints, block knowledge, extents, ghost ledgers). Allocators meet `FAllocSpec`.
+  An error outcome (a program that throws `.illegal` or panics) is `FErrTriple E P c Q`: total
+  correctness whose errors meet `E` (maintainer decision 2026-12-20,
+  [sep-full-state.md](sep-full-state.md) §Error outcomes); `FErrTriple (fun _ => False)` is
+  `FTotalTriple`, and `FTriple`/`FTotalTriple` still exclude errors.
 * **The symbolic executor `fsym`** (`ZigLean/Sep/Full/Auto.lean`,
   [proof-automation.md](proof-automation.md)): a proof supplies the statement and the invariants;
   `fsym` walks the generated code with the library's rules.

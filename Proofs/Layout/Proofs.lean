@@ -1,6 +1,7 @@
 import Proofs.Layout.Gen
 import ZigLean.Mem.Lemmas
 import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Full.WitnessStart
 import ZigLean.Simp
 import ZigLean.Witness
 
@@ -10,7 +11,8 @@ import ZigLean.Witness
 `Flags` (a packed struct) and its byte are a bijection (`Zig.Packed`), and `setMode` changes
 only the `mode` bits. `headerLen` reads the length after the magic number of an `extern struct`
 header. An indirect call through the table `ops` calls the function at that index; a pointer that
-is not a function throws `.illegal`. The packed round trips are the law of every packed type
+is not a function throws `.illegal`. An index past `ops` and a `Ctl` byte with mode 3 are error
+outcomes (`FErrTriple`, walked by `fsym`). The packed round trips are the law of every packed type
 (`LawfulPacked`, `PackedLayout.lawful`), which `fsym_arith` derives from the generated instances
 (`lawfulPackedOf?`). The other small bit-level facts are `decide` over all values: no
 `bv_decide`, whose proofs use the axiom `Lean.ofReduceBool`.
@@ -36,12 +38,6 @@ theorem Ctl.valid_iff (b : BitVec 8) :
   revert b
   decide
 
-/-- `@bitCast` of a byte with mode 3 to `Ctl` is illegal behaviour. -/
-theorem ctlSum_illegal (b : BitVec 8) (h : b.extractLsb' 1 2 = 3) : ctlSum b = throw .illegal := by
-  have hv : Packed.valid (α := Ctl) b = false := by
-    rw [Bool.eq_false_iff]; intro hv; exact (Ctl.valid_iff b).mp hv h
-  simp [ctlSum, zig_unfold, Packed.ofBits?, hv]
-
 /-- A `@Vector(4, bool)` in memory is one byte: lane `i` is bit `i`, the high 4 bits are
 padding (`Byte.part 4`). -/
 theorem boolVec4_bytes (a b c d : Bool) :
@@ -61,7 +57,8 @@ theorem applyOp_spec (m : Mem) (x : BitVec 32) :
       (applyOp 2 x).run m = pure (x + 1, m) := by
   refine ⟨?_, ?_, ?_⟩ <;> rfl
 
-/-- An index past `ops` panics (`outOfBounds`). -/
+/-- An index past `ops` panics (`outOfBounds`), from every memory (also one that is no
+`Mem.FSeq` memory of the logic; the triple is `applyOp_oob_spec`). -/
 theorem applyOp_oob (m : Mem) (i : BitVec 64) (x : BitVec 32) (h : 3 ≤ i.toNat) :
     (applyOp i x).run m = throw .outOfBounds := by
   have hlt : ¬ i.toNat < 3 := by omega
@@ -79,6 +76,25 @@ theorem twice_spec (m : Mem) (x : BitVec 32) :
 section Triples
 
 open Zig.Full FAssn
+
+/-- `@bitCast` of a byte with mode 3 to `Ctl` is illegal behaviour: an error outcome
+(`FErrTriple`), walked by `fsym` with the library's rule for bits that are no packed value
+(`FErrTriple.packedOfBits_invalid`; `Ctl.valid_iff` decides the bits). -/
+theorem ctlSum_illegal_spec (b : BitVec 8) (h : b.extractLsb' 1 2 = 3) :
+    FErrTriple (· = .illegal) emp (StateT.lift (ctlSum b) : MemM (BitVec 8)) (fun _ => ⟪False⟫) := by
+  have hv : Packed.valid (α := Ctl) b = false := by
+    rw [Bool.eq_false_iff]; intro hv; exact (Ctl.valid_iff b).mp hv h
+  fsym
+
+/-- The equation of the pure function (`FErrTriple.result_throw`). -/
+theorem ctlSum_illegal (b : BitVec 8) (h : b.extractLsb' 1 2 = 3) : ctlSum b = throw .illegal :=
+  FErrTriple.result_throw (ctlSum_illegal_spec b h)
+
+/-- An index past `ops` panics (`outOfBounds`): an error outcome (`FErrTriple`), walked by `fsym`
+(the generated bounds check's `throw`). -/
+theorem applyOp_oob_spec (i : BitVec 64) (x : BitVec 32) (h : 3 ≤ i.toNat) :
+    FErrTriple (· = .outOfBounds) emp (applyOp i x) (fun _ => ⟪False⟫) := by
+  fsym
 
 /-- `headerLen` of fewer than 8 bytes owns nothing and returns no header (`fsym`). -/
 theorem headerLen_short_spec (s : Slice) (h : s.len.toNat < 8) :
@@ -102,6 +118,8 @@ theorem headerLen_magic_spec (s : Slice) (h : Header) (hl : 8 ≤ s.len.toNat)
   fsym
 
 nonvacuity_witness headerLen_short_spec := ⟨⟨⟨none, 0⟩, 0⟩, by decide, Witness.FAdmit.of_emp⟩
+nonvacuity_witness ctlSum_illegal_spec := ⟨6#8, by decide, Witness.FAdmit.of_emp⟩
+nonvacuity_witness applyOp_oob_spec := ⟨3, 0, by decide, Witness.FAdmit.of_emp⟩
 
 theorem headerLen_hdr_pre (h : Header) (hs : (Enc.encode h).size = Enc.size Header)
     (hd : Enc.decode (Enc.encode h) = pure h) : Witness.FAdmit (up (pts Witness.p0 1 h)) :=

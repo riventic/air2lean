@@ -35,7 +35,10 @@
 # and list walks from theirs (ListWalk: a ghost measure, the ghost list split at the cursor's
 # test, the constructor fold at a repetition, a wrong invariant rejected)
 # and per-item preconditions at the read items (ItemFacts: each quantified form, a loop over the
-# items; a precondition about another array, a part of it or another bound is not used).
+# items; a precondition about another array, a part of it or another bound is not used)
+# and error outcomes (Errors: `FErrTriple` claims of a bounds check, a store into a `const`
+# global and a failing index check; a function that returns, a wrong error and a store into owned
+# bytes rejected).
 # LedgerOpen holds the smallest goal of each open engine-ledger row as an expected failure.
 # Its large user is
 # the FixedBufferAllocator

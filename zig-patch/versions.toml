@@ -76,3 +76,17 @@ sha256 = "42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63"
 version = "v4.2.4"
 url = "https://github.com/leanprover/elan/releases/download/v4.2.4/elan-aarch64-unknown-linux-gnu.tar.gz"
 sha256 = "05febd124d84ebf994b2e7479922a5650b1e950c17ae3bd1ddd776b65bb72bf9"
+
+# WABT (`wasm-objdump`: the pointer-width shared-memory control disassembles both wasm32 modules,
+# tests/roadmap/pointer-width/wasm_threads.py) for hosts without it, installed without root by
+# scripts/wabt.sh. linux x86_64 and linux arm64 release builds; sha256 from downloading the
+# release asset and hashing it, cross-checked against the asset digest GitHub reports for 1.0.42.
+[ci.wabt]
+version = "1.0.42"
+url = "https://github.com/WebAssembly/wabt/releases/download/1.0.42/wabt-1.0.42-linux-x64.tar.gz"
+sha256 = "84895407a6bbb80e918f33b16b2fb2206021c150b6bc9ff6f761263a745ab131"
+
+[ci.wabt-aarch64]
+version = "1.0.42"
+url = "https://github.com/WebAssembly/wabt/releases/download/1.0.42/wabt-1.0.42-linux-arm64.tar.gz"
+sha256 = "a7632c1cc66f70886441842ecf5a2ffa91a98c79e026059458451234ad013ea8"
