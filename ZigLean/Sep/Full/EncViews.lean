@@ -62,10 +62,10 @@ theorem vector_decode_item {α : Type} [Enc α] {n : Nat} {bs : Array Byte} {v :
     rw [Array.mapM_eq_mapM_toList, map_eq_pure_bind] at hxs
     obtain ⟨l, hl, e⟩ := result_bind_eq_pure hxs
     obtain rfl := Auto.result_pure_inj e
-    obtain ⟨_, hk⟩ := list_mapM_eq_pure hl
-    have := hk i (by simpa using hi) (by simpa using hi)
+    obtain ⟨hlen, hk⟩ := list_mapM_eq_pure hl
+    have := hk i (by simpa using hi) (by rw [hlen]; simpa using hi)
     simpa [Nat.succ_mul] using this
-  · cases Auto.result_pure_inj (by exact h : (throw .unspecified : Result (Vector α n)) = pure v)
+  · exact nomatch h
 
 /-- **Item `i` of an array** (`[n]T`, any item type, any encoding of it): its bytes are those of
 item `i` (`i * Enc.size α` on), and bytes written there that decode to `x` make the array
@@ -126,9 +126,11 @@ theorem not_encField_bitVec16_byte0 {get : BitVec 16 → BitVec 8}
   intro h
   have := h.set_dec (bs := #[.int 0, .int 0]) (cs := #[.part 8 1]) (s := 0) (v := 1) rfl
     rfl rfl rfl
-  have e : (Enc.decode (writeBytes (#[.int 0, .int 0] : Array Byte) 0 #[.part 8 1]) :
-      Result (BitVec 16)) = throw .unspecified := rfl
-  rw [e] at this
+  have w : writeBytes (#[.int 0, .int 0] : Array Byte) 0 #[.part 8 1] = #[.part 8 1, .int 0] := by
+    decide +kernel
+  have e : (Enc.decode (#[.part 8 1, .int 0] : Array Byte) : Result (BitVec 16)) =
+      throw .unspecified := rfl
+  rw [w, e] at this
   exact nomatch this
 
 /-- **No integer view of a byte array**: `#[.part 8 1, 0, 0, 0]` decodes as a `[4]u8` but not as
@@ -139,10 +141,12 @@ theorem not_encField_bytes4_bitVec32 {get : Vector (BitVec 8) 4 → BitVec 32}
     ¬ EncField (Vector (BitVec 8) 4) (BitVec 32) 0 get set := by
   intro h
   have := h.get_dec (bs := #[.part 8 1, .int 0, .int 0, .int 0]) (s := #v[1, 0, 0, 0]) rfl
-    rfl
-  have e : (Enc.decode ((#[.part 8 1, .int 0, .int 0, .int 0] : Array Byte).extract 0 (0 + 4)) :
-      Result (BitVec 32)) = throw .unspecified := rfl
-  rw [show Enc.size (BitVec 32) = 4 from rfl, e] at this
+    (ExceptT.ext (by decide +kernel))
+  have e : (Enc.decode (#[.part 8 1, .int 0, .int 0, .int 0] : Array Byte) : Result (BitVec 32)) =
+      throw .unspecified := rfl
+  rw [show Enc.size (BitVec 32) = 4 from rfl, show 0 + 4 = 4 from rfl,
+    show (#[.part 8 1, .int 0, .int 0, .int 0] : Array Byte).extract 0 4 =
+      #[.part 8 1, .int 0, .int 0, .int 0] from rfl, e] at this
   exact nomatch this
 
 end Zig.Full

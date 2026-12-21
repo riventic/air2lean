@@ -42,9 +42,10 @@ example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (k : Nat) (hk : 
 
 /-! ## Row typed-cell-other-elem: another element type under a typed cell
 
-The reproducers of the row that are true goals. Its reproducer (3), a `u32` load from a `[4]u8`
-cell, is not one: a `[4]u8` can hold bytes no `u32` decodes (`not_encField_bytes4_bitVec32`,
-`Full/EncViews.lean`). -/
+The reproducers of the row that are true goals and still fail. Its reproducer (3), a `u32` load
+from a `[4]u8` cell, is no true goal: a `[4]u8` can hold bytes no `u32` decodes
+(`not_encField_bytes4_bitVec32`, `Full/EncViews.lean`). Reproducer (5), a store at a region's own
+start pointer, walks (`SepAuto/Region.lean`, `store_start`). -/
 
 /-- (1) A `u8` store at byte 0 of a `u32` cell (`*u32` as `*[4]u8`). -/
 example (q : Ptr) (x : BitVec 32) (y : BitVec 8) : True := by
@@ -70,16 +71,6 @@ example (q : Ptr) (x : BitVec 32) : True := by
     have : FTotalTriple (up (pts q 4 (Except.ok x : Except ErrName (BitVec 32))))
         (Zig.load (BitVec 8) 1 (errPayloadPtr (BitVec 32) q))
         (fun r => ⟪r = x.extractLsb' 0 8⟫ ⋆ up (pts q 4 (Except.ok x : Except ErrName (BitVec 32)))) := by
-      fsym
-      done
-  trivial
-
-/-- (5) A store at a region's own start pointer. -/
-example (q : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (hs : bs.size = 4) (y : BitVec 32) :
-    True := by
-  fail_if_success
-    have : FTotalTriple (up (regionIn q A S K 4 bs)) (Zig.store 1 q y)
-        (fun _ => up (regionIn q A S K 4 (writeBytes bs 0 (Enc.encode y)))) := by
       fsym
       done
   trivial
