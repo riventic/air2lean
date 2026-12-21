@@ -49,6 +49,12 @@ structure Test where
   threads : List (List LOp)
   deriving Inhabited
 
+def LOp.loc : LOp → Nat
+  | .st l .. | .ld l .. | .cas l .. | .xchg l .. => l
+
+/-- The number of locations of `t`: x, y and any further one that it uses. -/
+def Test.locs (t : Test) : Nat := t.threads.flatten.foldl (fun n op => Nat.max n (op.loc + 1)) 2
+
 def x : Nat := 0
 def y : Nat := 1
 open AtomicOrder in
@@ -137,7 +143,7 @@ def digits (rs : Array Nat) : String := String.join (rs.toList.map fun r => toSt
 /-- The model's outcomes of `t`, as digit strings (register order), or an error. -/
 def modelOutcomes (t : Test) : Except String (List String) := do
   let cells : List (Array Byte × Nat × BlockKind) :=
-    [(Array.replicate 4 (.int 0), 4, .global), (Array.replicate 4 (.int 0), 4, .global)]
+    List.replicate t.locs (Array.replicate 4 (.int 0), 4, .global)
   let mut m := Mem.ofGlobals .fresh cells
   for _ in t.threads do
     match (Thread.fork.run m).run with
@@ -147,10 +153,10 @@ def modelOutcomes (t : Test) : Except String (List String) := do
   if results.any (·.isNone) then throw s!"{t.name} {t.variant}: a model operation threw"
   return (results.filterMap id |>.map digits).eraseDups
 
-/-- Sequentially consistent interleavings over a plain store `(x, y)`. -/
+/-- Sequentially consistent interleavings over a plain store, one value per location. -/
 partial def scExplore (final : Bool) (mem : Array Nat) (regs : Array Nat) (progs : List (List LOp)) :
     List (Array Nat) :=
-  if progs.all (·.isEmpty) then [if final then regs ++ mem else regs] else
+  if progs.all (·.isEmpty) then [if final then regs ++ mem.take 2 else regs] else
   (progs.zipIdx.filterMap fun (ops, k) => ops.head?.map (·, k)).flatMap fun (op, k) =>
     let rest := progs.set k (progs[k]!.tail)
     match op with
@@ -161,7 +167,7 @@ partial def scExplore (final : Bool) (mem : Array Nat) (regs : Array Nat) (progs
     | .xchg loc reg new _ => scExplore final (mem.set! loc new) (regs.set! reg mem[loc]!) rest
 
 def scOutcomes (t : Test) : List String :=
-  (scExplore t.final #[0, 0] (Array.replicate t.regs 0) t.threads |>.map digits).eraseDups
+  (scExplore t.final (Array.replicate t.locs 0) (Array.replicate t.regs 0) t.threads |>.map digits).eraseDups
 
 def find (n v : String) : Test :=
   (tests.find? fun t => t.name == n && t.variant == v).getD (tests.head!)
@@ -231,8 +237,6 @@ structure Ev where
 def relOrd (o : AtomicOrder) : Bool := o == .release || o == .acqRel || o == .seqCst
 def acqOrd (o : AtomicOrder) : Bool := o == .acquire || o == .acqRel || o == .seqCst
 
-def locs : Nat := 2
-
 def LOp.isCas : LOp → Bool
   | .cas .. => true
   | _ => false
@@ -253,7 +257,7 @@ def LOp.event (k i : Nat) (ok : Bool) : LOp → Ev
 
 /-- The events of `t` when its `cmpxchg`s succeed as `oks` says (in thread, then program order). -/
 def events (t : Test) (oks : List Bool) : Array Ev := Id.run do
-  let mut evs : Array Ev := (List.range locs).toArray.map fun l =>
+  let mut evs : Array Ev := (List.range t.locs).toArray.map fun l =>
     { thread := none, idx := 0, write := true, loc := l, ord := .relaxed }
   let mut oks := oks
   for (ops, k) in t.threads.zipIdx do
@@ -352,7 +356,7 @@ def oracleWith (rsPoLoc scAxiom : Bool) (t : Test) : List String :=
     let reads := idxs.filter fun a => ev[a]!.read
     let writesOf := fun l => idxs.filter fun a => ev[a]!.write && ev[a]!.loc == l
     let rfs := choices (reads.map fun r => (writesOf ev[r]!.loc).filter (· != r))
-    let mos := choices ((List.range locs).map fun l =>
+    let mos := choices ((List.range t.locs).map fun l =>
       let ws := writesOf l
       (perms (ws.drop 1)).map (ws.take 1 ++ ·))
     rfs.flatMap fun picks =>
@@ -362,7 +366,7 @@ def oracleWith (rsPoLoc scAxiom : Bool) (t : Test) : List String :=
         let regs := reads.foldl (fun rs b => match rf b with
           | some w => rs.set! ev[b]!.reg ev[w]!.val
           | none => rs) (Array.replicate t.regs 0)
-        let fin := mo.map fun ws => (ws.getLast?.map fun w => ev[w]!.val).getD 0
+        let fin := (mo.take 2).map fun ws => (ws.getLast?.map fun w => ev[w]!.val).getD 0
         some (digits (if t.final then regs ++ fin.toArray else regs))
   outs.eraseDups.mergeSort
 
@@ -427,8 +431,24 @@ def xchgShapes : List (String × Nat × (AtomicOrder → List (List LOp))) := [
   ("sb+xchg-r", 2, fun o => [[.st x 1 seqCst, .ld y 0 seqCst], [.st y 1 seqCst, .xchg x 1 2 o]])]
 
 open AtomicOrder in
+/-- Programs whose weak outcome RC11 allows and a plausible SC rule excludes (the options for a
+corrected SC order, docs/research/C10.md):
+* `isa2`: the last load reads the relaxed 1, which was written after the `seq_cst` 2 but is older in
+  modification order. A rule "a `seq_cst` load reads the newest `seq_cst` message or a later one"
+  excludes it, also when it holds only for threads without a weaker read.
+* `sb+relay`: a store buffering in which each writer hands over to the other reader by a relaxed
+  flag (locations 2 and 3). A rule that lifts the bound only for a `seq_cst` store that is in the
+  reader's own past excludes it. -/
+def scRuleTests : List Test := [
+  { name := "isa2", variant := "sc_x", regs := 2, final := true, threads :=
+      [[.st x 2 seqCst, .st y 1 relaxed], [.ld y 0 relaxed, .st x 1 relaxed], [.ld x 1 seqCst]] },
+  { name := "sb+relay", variant := "sc_xy", regs := 4, threads :=
+      [[.st x 1 seqCst, .st 2 1 relaxed], [.ld 2 0 relaxed, .ld y 1 seqCst],
+       [.st y 1 seqCst, .st 3 1 relaxed], [.ld 3 2 relaxed, .ld x 3 seqCst]] }]
+
+open AtomicOrder in
 /-- The family: every shape in every variant, the tests of `sc.zig` (whose mixes are per thread),
-`mp+rs`, the release sequence case, and the `cmpxchg` rows. -/
+`mp+rs`, the release sequence case, the `cmpxchg` rows and `scRuleTests`. -/
 def family : List Test :=
   (shapes.flatMap fun (name, regs, final, th) => variants.map fun (v, s, l) =>
     { name, variant := v, regs, final, allSc := (th s l).all (·.all LOp.isSc), threads := th s l }) ++
@@ -438,7 +458,8 @@ def family : List Test :=
   (casShapes.flatMap fun (name, regs, th) => casVariants.map fun (v, s, f) =>
     { name, variant := v, regs, allSc := (th s f).all (·.all LOp.isSc), threads := th s f }) ++
   (xchgShapes.flatMap fun (name, regs, th) => [("seq_cst", seqCst), ("acq_rel", acqRel)].map
-    fun (v, o) => { name, variant := v, regs, allSc := (th o).all (·.all LOp.isSc), threads := th o })
+    fun (v, o) => { name, variant := v, regs, allSc := (th o).all (·.all LOp.isSc), threads := th o }) ++
+  scRuleTests
 
 open AtomicOrder in
 /-- A load or a store at each order of its kind, with a short name of the order. -/
@@ -512,6 +533,11 @@ def divergence : List (String × List String) := rows.filterMap fun r =>
   ("sb+cas seq_cst", ["000"]), ("sb+cas seq_cst_relaxed", ["000"]), ("sb+cas-r seq_cst", ["00"]),
   ("sb+cas-r seq_cst_relaxed", ["00"]), ("sb+cas-fail seq_cst", ["00"]),
   ("sb+xchg seq_cst", ["000"]), ("sb+xchg-r seq_cst", ["00"])]
+-- The outcomes that `scRuleTests` are about: RC11 allows each, and `cmpxchg` with the failure order
+-- `monotonic` may fail on an old value although its success order is `seq_cst`.
+#guard [("isa2", "sc_x", "1121"), ("sb+relay", "sc_xy", "1010"),
+    ("sb+cas-fail", "seq_cst_relaxed", "00")].all fun (n, v, o) =>
+  rows.any fun r => r.test.name == n && r.test.variant == v && r.rc11.contains o
 -- `mp+rs`: RC11's original release sequence forbids `20` (the acquire load read the relaxed
 -- same-thread store after the release store, then x = 0); C++20's, the model's, allows it.
 #guard let r := rows.find? (·.test.name == "mp+rs") |>.get!
