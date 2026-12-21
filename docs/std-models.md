@@ -178,6 +178,11 @@ primitive `anyopaque` and an opaque type declared in any other module are admitt
 ([opaque pointers](../tests/roadmap/opaque-pointers/README.md)). The type may stand in a type
 table, as the field of a modelled std type; only a use of it is rejected.
 
+`std.Io` itself is such a handle in the default `--io-model std` (`Ty.io`, with the `Io.*` rows
+STD-05, STD-08 and STD-09). `--io-model translated` turns every `Io.*` row off: `Io` is the std
+struct, an open interface with per-slot contracts ([interfaces.md](interfaces.md#stdio); the
+deletion plan of the rows is engine-ledger row `io-open-interface`).
+
 This is a conservative boundary: it also rejects a std opaque type that no model uses as a
 handle. It goes when the hand models go (§Retiring the hand models): a translated `Io.Future`
 has the native record behind its handle.
