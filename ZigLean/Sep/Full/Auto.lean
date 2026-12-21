@@ -1499,7 +1499,7 @@ where arithSimpCtxCore : MetaM (Simp.Context × Simp.SimprocsArray) := do
     thms ← thms.addConst n (prio := 10000)
   -- (an `if` whose condition the facts decide: its case; a postcondition's value by cases,
   -- `severity`'s `if x = 0 then 0 else …`)
-  for n in [``if_pos, ``if_neg] do
+  for n in [``ite_eq_left, ``ite_eq_right] do
     thms ← thms.addConst n
   for n in [``pow_mod_elim, ``Nat.mod_eq_of_lt, ``Int.emod_eq_of_lt, ``sub_wrap, ``Int.toNat_add,
       ``Int.toNat_add_nat, ``Nat.add_zero, ``Nat.zero_add, ``Int.add_zero, ``Int.zero_add, ``Int.one_mul,

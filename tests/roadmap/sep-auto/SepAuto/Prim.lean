@@ -152,7 +152,7 @@ example (P : FAssn) (x : BitVec 8) : True := by
 
 /-- An equation of a generated structure's values is the equations of their fields
 (`reduceUserStructEq`: `⟨x⟩ = Code.ok` is `x = 0`), and an `if` that the facts decide takes its
-case (`if_pos`, `if_neg`). -/
+case (`ite_eq_left`, `ite_eq_right`). -/
 theorem struct_eq_cases (P : FAssn) (x : BitVec 8) :
     FTotalTriple P
       (StateT.lift (if (⟨x⟩ : Code) == Code.ok then pure (0 : BitVec 8)
