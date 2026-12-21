@@ -11,9 +11,9 @@
 #                                  only the tail `munmap` gives (`resize_spec`).
 #   page-remap-failure-unmaps-old  a `mremap` that fails unmaps the old mapping before `realloc`
 #                                  returns `null`: `remapPost`'s failure case keeps the grant
-#                                  (`remap_spec`).
+#                                  (`remap_page_spec`).
 #   page-remap-keeps-old-length    `mremap` is asked for the old page count: the returned block
-#                                  does not have the new length (`remap_spec`).
+#                                  does not have the new length (`remap_page_spec`).
 #
 # The mutants are built by Lake apart from the fixture (scripts/fixtures.py mutant); run from
 # anywhere, under scripts/build-guard.py.
