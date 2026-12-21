@@ -96,4 +96,4 @@ theorem sum_spec (xs : Array (BitVec 32)) (hs : xs.size < 2 ^ 32) :
   have h := list_sum_le xs.toList
   rw [Array.length_toList] at h
   refine FTotalTriple.result_spec ?_
-  simpa only [Zig.Full.sep_emp_eq'] using sum_total .emp xs (by omega) (by omega)
+  simpa only [Zig.Full.Auto.sep_emp_eq'] using sum_total .emp xs (by omega) (by omega)

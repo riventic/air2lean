@@ -18,13 +18,14 @@ its measure is `prefixLen P ws - i` (a search) or `min bound (prefixLen P ws) - 
 and its exit states `i = prefixLen P ws` (the first item that fails `P`) or the bound.
 
 What a walk of such a loop needs is the step: below the prefix's end, the item at `k` satisfies
-`P` exactly when the prefix goes on past `k` (`prefixLen_step`). One conditional rewrite of the
-arithmetic solver's normal form states it for every test (`le_prefixLen_cases`, `@[fsym_arith]`,
-side condition by its discharger): `k ≤ prefixLen P ws` below the length is "the item satisfies `P`
-and the prefix goes on, or it does not and the prefix ends at `k`". The solver then reads the
-test's outcome off the values of the items, in whatever form the code computed it: a loaded item
-compared with a value, or a widened difference of two items at one index that is not 0 (`memcmp`,
-`std.mem.eql`: the test `P k x` is "item `k` of the other list is `x`").
+`P` exactly when the prefix goes on past `k` (`prefixLen_step`). Two conditional rewrites of the
+arithmetic solver's normal form state it for every test (`le_prefixLen_of_pass` and
+`le_prefixLen_of_fail`, `@[fsym_arith]`, side conditions by its discharger): where the item at `k` is
+known to satisfy `P`, `k ≤ prefixLen P ws` is `k < prefixLen P ws`, and where it is known to fail,
+`k = prefixLen P ws`. The solver reads the test's outcome off the values of the items, in whatever
+form the code computed it: a loaded item compared with a value, or a widened difference of two items
+at one index that is not 0 (`memcmp`, `std.mem.eql`: the test `P k x` is "item `k` of the other list
+is `x`").
 
 The invariant generator `air2lean-invgen` states the facts of the family
 (`docs/invariant-synthesis.md`, "the prefix family"); these lemmas are what the walks that check
@@ -117,28 +118,23 @@ theorem prefixLen_step {P : Nat → α → Prop} [∀ k x, Decidable (P k x)] {w
 
 The walk of a loop step reads a loaded item `v` as `v = ws[k]` and its test (`v != s`, `v == s`)
 as a proposition over `ws[k]` (`not_decide_eq`, `Bool.beq_eq_decide_eq`), or over a value computed
-from it (`memcmp`'s difference). The invariant's fact `k ≤ prefixLen P ws` is split by the same
-item, so `omega` decides `k < prefixLen P ws` from the items' values; the side conditions go to the
-solver's discharger. -/
+from it (`memcmp`'s difference). These rules rewrite the invariant's fact `k ≤ prefixLen P ws`, not
+the test: their side condition is the test's outcome, `P k ws[k]` or its negation, which the
+solver's discharger proves from the items' values in whatever form the code computed the test. So
+they apply only where the item at `k` was tested: a goal about the next index stays as it is. -/
 
-/-- **The step as a fact, for any test**: below the length, "the items before `k` satisfy `P`" says
-what the item at `k` does: it satisfies `P` and the prefix goes on, or it fails `P` and the prefix
-ends at `k`. The test's outcome then decides between the two by the values of the items. The rule
-rewrites only a fact of the family, so a test of an item in any other walk stays as it is. -/
-@[fsym_arith] theorem le_prefixLen_cases {P : Nat → α → Prop} [∀ k x, Decidable (P k x)]
-    {ws : List α} {k : Nat} (h : k < ws.length) :
-    (k ≤ prefixLen P ws) =
-      ((P k ws[k] ∧ k < prefixLen P ws) ∨ (¬ P k ws[k] ∧ k = prefixLen P ws)) := by
-  apply propext
-  constructor
-  · intro hk
-    have e := prefixLen_step hk h
-    by_cases hp : P k ws[k]
-    · exact .inl ⟨hp, e.mp hp⟩
-    · exact .inr ⟨hp, Nat.le_antisymm hk (Nat.le_of_not_lt fun hl => hp (e.mpr hl))⟩
-  · rintro (⟨-, hl⟩ | ⟨-, rfl⟩)
-    · exact Nat.le_of_lt hl
-    · exact Nat.le_refl _
+/-- **The item at `k` passes**: the prefix goes on past `k`. -/
+@[fsym_arith] theorem le_prefixLen_of_pass {P : Nat → α → Prop} [∀ k x, Decidable (P k x)]
+    {ws : List α} {k : Nat} (h : k < ws.length) (hp : P k ws[k]) :
+    (k ≤ prefixLen P ws) = (k < prefixLen P ws) :=
+  propext ⟨fun hk => (prefixLen_step hk h).mp hp, Nat.le_of_lt⟩
+
+/-- **The item at `k` fails**: the prefix ends at `k`. -/
+@[fsym_arith] theorem le_prefixLen_of_fail {P : Nat → α → Prop} [∀ k x, Decidable (P k x)]
+    {ws : List α} {k : Nat} (h : k < ws.length) (hp : ¬ P k ws[k]) :
+    (k ≤ prefixLen P ws) = (k = prefixLen P ws) :=
+  propext ⟨fun hk => Nat.le_antisymm hk (Nat.le_of_not_lt fun hl => hp ((prefixLen_step hk h).mpr hl)),
+    Nat.le_of_eq⟩
 
 /-- The pair test at an index inside the other list: the two items are equal. -/
 @[fsym_arith] theorem getElem?_eq_some_iff_item {l : List α} {k : Nat} (h : k < l.length) {x : α} :

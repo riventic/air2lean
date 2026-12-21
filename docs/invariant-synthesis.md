@@ -909,11 +909,12 @@ the arithmetic solver reads as an opaque number. So no closed form in an atom is
 row `p09-closed-form-entry`), and no caller lemma is needed for a return's pure facts. Two
 library rules feed the existing registries:
 
-* `le_prefixLen_cases` (`@[fsym_arith]`, a conditional rewrite whose side condition `k < ws.length`
-  the solver's discharger proves), for every test `P`: `k ≤ prefixLen P ws` is "the item at `k`
-  satisfies `P` and `k < prefixLen P ws`, or it does not and `k = prefixLen P ws`". It rewrites the
-  family's fact, not the test, so the solver decides between the two by the items' values in
-  whatever form the code computed the test.
+* `le_prefixLen_of_pass` and `le_prefixLen_of_fail` (`@[fsym_arith]`, conditional rewrites whose side
+  conditions the solver's discharger proves), for every test `P` and `k < ws.length`: where the item
+  at `k` satisfies `P`, `k ≤ prefixLen P ws` is `k < prefixLen P ws`; where it fails `P`, it is
+  `k = prefixLen P ws`. They rewrite the family's fact, not the test, so the solver reads the
+  outcome off the items' values in whatever form the code computed the test, and a goal about an
+  item that no test read stays as it is.
 * `MemFacts.arr_size` (`@[fsym_facts]`, from `Holds.owned_length_le`) states that an owned array
   takes at most `2 ^ 63` bytes. For items of non-zero size, an index below the length, plus one,
   then does not wrap a 64-bit `usize`, with no premise. A 32-bit `usize` needs another bound.

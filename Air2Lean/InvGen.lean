@@ -2011,6 +2011,17 @@ def listCand (ns : Name) (name again binders tbinders args run triple loc exit :
     doc := s!"/-- The invariant of `{name}`, a list walk that {kind} `xs` at `{cur}` \
       (`{name}.node`): `zs` are the `n` nodes left.\n`s0` holds the locals at loop entry. -/\n" }
 
+/-- The local that the repeating path `c` of an iteration writes, if it is the only one, with its
+new value. -/
+def soleWrite (fields : Array Name) (c : Path) : MetaM (Name × Sym) := do
+  let changed := (c.st.locals.zip fields).filter fun (v, f) => v != .local f
+  let #[(v, x)] := changed | throwError "a body that writes {changed.size} locals, not one index"
+  return (x, v)
+
+/-- The path `p` adds nothing and leaves every local as it was. -/
+def Path.idle (fields : Array Name) (p : Path) : Bool :=
+  p.st.checked.isEmpty && (p.st.locals.zip fields).all fun (v, f) => v == .local f
+
 /-- **A search** (the prefix family, `ZigLean/Sep/Full/Prefix.lean`): an index local `x` that goes
 up by 1 while the item at `x` of the region at loop parameter `j` differs from a value `s` (a
 literal or a loop parameter): `while (p[i] != s) i += 1` (`std.mem.findSentinel`). The body
@@ -2023,10 +2034,8 @@ the first `s`, and the exit post has `x` at it. The facts are Houdini's candidat
 def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) (xs : Array Expr)
     (name againName binders tbinders args run triple loc exit : String) : MetaM Cand := do
   let (c, exits) ← splitPaths again paths
-  let changed := (c.st.locals.zip ctx.fields).filter fun (v, f) => v != .local f
-  let #[(v, x)] := changed | throwError "a search that writes {changed.size} locals, not one index"
-  let (base, step) := v.split
-  unless base == .local x && step == 1 do throwError "a search whose index `{x}` does not go up by 1"
+  let (x, v) ← soleWrite ctx.fields c
+  unless v.split == (.local x, 1) do throwError "a search whose index `{x}` does not go up by 1"
   -- the test: the item at the index against a value, repeating while they differ
   let some (cnd, o) := c.st.cond | throwError "a search whose repeating path is not guarded by a test"
   let (item, sent) ← match cnd with
@@ -2053,8 +2062,7 @@ def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Arra
       throwError "a search that accesses other memory, checks an index or calls"
   unless c.st.checked.all (· == v) do throwError "an add besides the index's step"
   for p in exits do
-    unless p.st.cond == some (cnd, !o) && p.st.checked.isEmpty &&
-        (p.st.locals.zip ctx.fields).all (fun (w, f) => w == .local f) do
+    unless p.st.cond == some (cnd, !o) && p.idle ctx.fields do
       throwError "an exit guarded by another test, or that adds or changes a local"
   let pname := paramName xs
   let ty := toString (← ppExpr op.ty)
@@ -2113,17 +2121,6 @@ def exitCtor (res : Sym) : MetaM (Name × Option Sym) := do
     | #[a] => return (c, some (.val a))
     | _ => throwError "an exit constructor {c} with several fields"
   | _ => throwError "an exit that is not a constructor"
-
-/-- The local that the repeating path `c` of an iteration writes, if it is the only one, with its
-new value. -/
-def soleWrite (fields : Array Name) (c : Path) : MetaM (Name × Sym) := do
-  let changed := (c.st.locals.zip fields).filter fun (v, f) => v != .local f
-  let #[(v, x)] := changed | throwError "the body writes {changed.size} locals, not one index"
-  return (x, v)
-
-/-- The path `p` adds nothing and leaves every local as it was. -/
-def Path.idle (fields : Array Name) (p : Path) : Bool :=
-  p.st.checked.isEmpty && (p.st.locals.zip fields).all fun (v, f) => v == .local f
 
 /-- The bound `b` of a loop's test as `Nat` text at the locals `sv`: an unchanged local, a word
 parameter, a literal, or the length of a slice or array parameter. -/
