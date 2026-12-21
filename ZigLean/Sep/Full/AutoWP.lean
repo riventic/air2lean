@@ -22,7 +22,8 @@ unfolded in a `WP` walk.
   partial thread triple, for a protocol with `Proto.Partial`) and `WP.liftMem_fownedT` (a total
   one, for every protocol). The segment's triple is walked by the thread backend, its post
   inferred.
-- **Steps without a stop**: `WP.liftMem_liftR` (a pure function's result; the checked `+`/`-`/`*`
+- **Steps without a stop**: `WP.liftMem_liftR` (a pure function's result, of a program's own
+  function by the caller's lemma of its run, `fsym [square_run]`; the checked `+`/`-`/`*`
   that do not overflow by `WP.liftMem_add`/`_sub`/`_mul`, their values as facts),
   `WP.liftMem_checkIndex` (a bounds check of an index in range), `WP.liftMem_pure` (a
   step whose run a protocol lemma gives: a field pointer of a shared object, `fsym
@@ -106,17 +107,6 @@ theorem WP.liftMem_liftR {x : Result α} {Q : α → (ThreadId → γ) → Mem �
     | none, _ => rfl
     | some (.error _), hn => simp at hn
     | some (.ok _), hn => simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hn
-
-/-- **A pure step whose result is known** (`hx`, a lemma of the program: `square_run`), as the
-caller's rule `fsym [WP.liftMem_lift_of hx]`: no stop, no error, its value. -/
-theorem WP.liftMem_lift_of {x : Result α} {v : α} {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
-    (hx : x.run = some (.ok v)) (h : Q v G m n) :
-    P.WP t (ConcM.liftMem (StateT.lift x : MemM α) : ConcM Tgt α) Q G m n :=
-  WP.liftMem_pure (by
-    simp only [StateT.run, StateT.lift]
-    apply ExceptT.ext
-    simp [ExceptT.run_map, hx]
-    rfl) rfl h
 
 /-- **A checked unsigned `+` that does not overflow** (as `add_step` of a thread's walk): its
 value as a fact. -/

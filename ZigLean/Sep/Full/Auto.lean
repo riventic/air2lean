@@ -9463,6 +9463,22 @@ def wpFactCtx (extra : Array Syntax) (skip? : Option FVarId := none) : TacticM S
   Simp.mkContext (simpTheorems := ctx.simpTheorems.push eqs)
     (congrTheorems := ← getSimpCongrTheorems)
 
+/-- An equation whose sides agree by the context's field equations alone (`fieldEqs`:
+`m'.threads.size = m.threads.size` after a step that keeps `threads`, asked at each raw step): tried
+before the arithmetic, which would read every fact of the context first. -/
+def byFieldEqs (g : MVarId) : MetaM Bool := g.withContext do
+  let t ← instantiateMVars (← g.getType)
+  unless t.isAppOfArity ``Eq 3 do return false
+  let eqs ← fieldEqs
+  if eqs.isEmpty then return false
+  let ctx ← Simp.mkContext (simpTheorems := #[← localRewrites (eqs.map (·.fvarId!))])
+    (congrTheorems := ← getSimpCongrTheorems)
+  let (r, _) ← fsimp t ctx
+  let some (_, a, b) := r.expr.eq? | return false
+  unless a == b do return false
+  (← applySimpResultToTarget g t r).refl
+  return true
+
 /-- The forms of a side goal that a hypothesis may have: as stated, and with the projections of
 structure values reduced (as the context at entry, `evalFsym`; a stop's hypothesis keeps its
 folded form, `proto.inv G m`). -/
@@ -10325,6 +10341,7 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     if ← arith g (cases := false) then return []
     return [g]
   if !t.hasExprMVar then
+    if ← byFieldEqs g then return []
     let s ← saveState
     if let some [] ← solveSides [g] then return []
     -- (a partial solution assigned `g`: undone, the next tries need it open)
