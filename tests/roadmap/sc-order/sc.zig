@@ -1,8 +1,8 @@
 //! C10: sequentially consistent litmus tests, run natively (`docs/research/C10.md`). The harness
 //! is that of `tests/roadmap/weak-ordering/litmus.zig` (each test runs `rounds` times on fresh
 //! cells; the threads of a round meet at a relaxed barrier first). The tests are those whose
-//! outcome sets separate relaxed, acquire-release and `seq_cst`, which the model cannot
-//! (`Sc.lean`). One line per test and variant:
+//! outcome sets separate `unordered`, relaxed, acquire-release and `seq_cst` (`Sc.lean`). One line
+//! per test and variant:
 //!
 //!   litmus <test> <variant> rounds <n> <outcome>:<count> ...
 //!
@@ -84,6 +84,27 @@ const tests = [_]Test{
         &.{st(y, 1, .seq_cst)},
         &.{ ld(x, 0, .seq_cst), ld(y, 1, .seq_cst) },
         &.{ ld(y, 2, .seq_cst), ld(x, 3, .seq_cst) },
+    } },
+    // `unordered` (phase 3): no synchronization, and no coherence between two loads of a thread.
+    .{ .name = "sb", .variant = "unordered", .regs = 2, .threads = &.{
+        &.{ st(x, 1, .unordered), ld(y, 0, .unordered) },
+        &.{ st(y, 1, .unordered), ld(x, 1, .unordered) },
+    } },
+    .{ .name = "mp", .variant = "unordered", .regs = 2, .threads = &.{
+        &.{ st(x, 1, .unordered), st(y, 1, .unordered) },
+        &.{ ld(y, 0, .unordered), ld(x, 1, .unordered) },
+    } },
+    .{ .name = "2+2w", .variant = "unordered", .regs = 2, .final = true, .threads = &.{
+        &.{ st(x, 1, .unordered), st(y, 2, .unordered) },
+        &.{ st(y, 1, .unordered), st(x, 2, .unordered) },
+    } },
+    .{ .name = "corr", .variant = "relaxed", .regs = 2, .threads = &.{
+        &.{ st(x, 1, rlx), st(x, 2, rlx) },
+        &.{ ld(x, 0, rlx), ld(x, 1, rlx) },
+    } },
+    .{ .name = "corr", .variant = "unordered", .regs = 2, .threads = &.{
+        &.{ st(x, 1, .unordered), st(x, 2, .unordered) },
+        &.{ ld(x, 0, .unordered), ld(x, 1, .unordered) },
     } },
 };
 

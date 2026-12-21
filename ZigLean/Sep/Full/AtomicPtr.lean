@@ -179,7 +179,8 @@ theorem unorderedStorePrep_noErr {size align : Nat} {p : Ptr} {m : Mem} {b o : N
 
 /-- The message that an `unordered` store of `bytes` writes (`storeUnorderedAt`). -/
 def unorderedMsg (m : Mem) (bytes : Array Byte) : Msg :=
-  { id := m.nextMsg, bytes, clock := m.clocks[m.current]!, writer := some m.current }
+  { id := m.nextMsg, bytes, clock := m.clocks[m.current]!, relClock := #[],
+    writer := some m.current }
 
 /-- An `unordered` store that took place `slot` of location `li`: the message, and no change of
 the thread's view. -/

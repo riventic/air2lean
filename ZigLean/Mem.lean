@@ -5,6 +5,7 @@ import ZigLean.Mem.Enc
 import ZigLean.Mem.ErrWidth
 import ZigLean.Mem.Alloc
 import ZigLean.Mem.Thread
+import ZigLean.Mem.Unordered
 import ZigLean.Mem.Repr
 import ZigLean.Mem.ErrRepr
 import ZigLean.Mem.Tuple
