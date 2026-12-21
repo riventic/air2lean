@@ -239,7 +239,7 @@ theorem stepSched {p : Ptr} {e : BitVec 32} (hns : P.strict = false)
     exact ⟨hkeep G₁ _ _ hg₁ hI₂ ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩,
       hK G₁ _ hg₁ rfl hi₀⟩
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    have hI₂ := hread G₁ _ m₂ bid blk o hg₁ hi₀ rfl ha hrec
+    have hI₂ := hread G₁ _ _ bid blk o hg₁ hi₀ rfl ha hrec
     obtain ⟨-, rfl⟩ := recordAccess_ok hrec
     exact hK G₁ _ hg₁ rfl hI₂
 
