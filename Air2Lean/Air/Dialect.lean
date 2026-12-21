@@ -652,6 +652,36 @@ def intMulLowered (d : Dialect) (bits : Nat) : Bool :=
   | .x86_64 => d.version != .v0_14_1 || bits ≤ 64
   | .llvm | .legacy | .c | .wasm | .unrecorded => true
 
+/-- Whether the backend computes `<<|` (`shl_sat`) as the model does, at every type and amount. The
+self-hosted x86_64 backend does not: `@as(i64, 1) <<| 32` is `maxInt(i64)` and
+`@as(i33, maxInt(i33)) <<| 1` is `0x1fffffffe`, natively at 0.15.2, 0.16.0 and 0.17.1. Its overflow
+test for an amount that the code generator tracks as an immediate is an address computation
+(`src/codegen/x86_64/CodeGen.zig`, `.shl_sat`, the same text at the three versions; 0.14.1 has
+another lowering, which rejects most types), and which operands it tracks as immediates is not in
+the AIR. So no type or amount is taken as right there
+(docs/architecture-audit/2026-12-21-stage2-padding-and-shl-sat.md). Like `intMulLowered`, only a
+recorded miscompile makes this false. -/
+def shlSatLowered (d : Dialect) : Bool :=
+  match d.backendKind with
+  | .x86_64 => false
+  | .llvm | .legacy | .c | .wasm | .unrecorded => true
+
+/-- Whether the backend masks the padding bits of an integer that it gets from an atomic operation
+or from a padded packed union (a `u24` in 4 bytes), as the model reads it. LLVM truncates both. The
+self-hosted x86_64 backend returns the whole cell of an atomic load or RMW, which an earlier RMW
+(`.Add`, `.Sub`, `.Nand`) or other bytes left dirty (`atomicOp`, `airAtomicLoad`), and passes the
+padding of a packed union on to its fields and casts, at every version
+(docs/architecture-audit/2026-12-21-stage2-padding-and-shl-sat.md). Any other backend's lowering is
+not recorded. `Check` rejects both where this is false (`checkPaddedAtomic`,
+`checkPaddedUnion`). -/
+def masksPadding (d : Dialect) : Bool :=
+  d.llvmLowered
+
+/-- Why `masksPadding` is false, for a diagnostic. -/
+def unmaskedText (d : Dialect) : String :=
+  if d.backendKind == .x86_64 then "the self-hosted x86_64 backend does not mask"
+  else "the model states to be masked for the LLVM backend only"
+
 /-- Whether Sema expands a safety-checked `@enumFromInt` to an exhaustive enum into an unchecked
 `bitcast` to the enum, `is_named_enum_value` of it and a safety check with the `invalidEnumValue`
 handler (`checkExpandedEnumCasts` then reads that cast as checked). Zig 0.14.1's

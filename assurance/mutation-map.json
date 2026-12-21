@@ -316,6 +316,10 @@
           "anchor": "def test_wide_mul_rejected_at_0141"
         },
         {
+          "path": "tests/roadmap/build-modes/stage2_rules.py",
+          "anchor": "def test_padding_and_shl_sat_rejected"
+        },
+        {
           "path": "tests/roadmap/build-modes/WideMul0141.lean",
           "anchor": "Row 1: `@mulWithOverflow"
         },
@@ -382,6 +386,9 @@
           "path": "tests/roadmap/build-modes/mutations.py",
           "category": "profile-selection"
         },
+        {"name": "stage2-shl-sat-accepted", "path": "tests/roadmap/build-modes/mutations.py", "category": "profile-selection"},
+        {"name": "stage2-padded-atomic-load-accepted", "path": "tests/roadmap/build-modes/mutations.py", "category": "profile-selection"},
+        {"name": "stage2-padded-union-accepted", "path": "tests/roadmap/build-modes/mutations.py", "category": "profile-selection"},
         {
           "name": "narrow-union-field-any-backend",
           "path": "tests/roadmap/build-modes/mutations.py",
