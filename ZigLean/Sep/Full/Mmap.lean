@@ -962,15 +962,21 @@ theorem FTotalTriple.mremapMove' (os : Os.Target) (hhas : os.hasMremap = true) {
 /-! ## Claims of mappings (`docs/sep-full-state.md` §Byte-range claims)
 
 A new mapping's creator claims its bytes (`FTriple.mintClaimOpt`): `mmap` yields the claim on
-`[0, 2^64)` of the new block, past the mapping's end as well, so that an in-place `mremap` growth
+`[0, 2^65)` of the new block, past the mapping's end as well, so that an in-place `mremap` growth
 (which mints nothing: the block is not new) finds the new bytes already claimed. A mapping live
 from `lo` carries the claim on `[lo, lo + 2^64)`: its end lies past every byte of the mapping
-without a bound on `lo`. `mremap` passes the
+without a bound on `lo`. A `munmap` of the mapping's first pages moves its live start (below
+`2^64`) and mints nothing, so `mmap`'s claim covers `[lo, lo + 2^64)` for every live start `lo`
+the mapping reaches. `mremap` passes the
 mapping's claim on: in place it stays, a moved mapping's new block gets a fresh one (the old block's
 claim is dropped with the old block). -/
 
 /-- The end of a mapping's claim: past every offset. -/
 abbrev claimEnd : Nat := 2 ^ 64
+
+/-- The end of a new mapping's claim (`FTotalTriple.mmapC`): past `lo + claimEnd` for every live
+start `lo ≤ 2^64` (a prefix `munmap` moves it, `FTotalTriple.munmapPrefixR`). -/
+abbrev mmapClaimEnd : Nat := claimEnd + claimEnd
 
 /-- A run of `mmap` that returns a mapping creates its block. -/
 theorem Os.mmap_fresh {os : Os.Target} {hint : Option Ptr} {len : BitVec 64} {prot flags fd : BitVec 32}
@@ -1054,7 +1060,7 @@ def fmmapPostC (P L : Nat) (len : BitVec 64) : Except ErrName Slice → FAssn
   | .ok s => ⟪s.len = len ∧ s.ptr.off = 0⟫ ⋆ FAssn.ex fun b => FAssn.ex fun A : Nat =>
       ⟪s.ptr.block = some b ∧ A % P = 0 ∧ A + alignUp len.toNat P ≤ L⟫ ⋆
         (up (regionIn s.ptr A len.toNat (.mapped 0) P (Array.replicate len.toNat (.int 0))) ⋆
-          (bext b len.toNat (.mapped 0) ⋆ bclaim b 0 claimEnd))
+          (bext b len.toNat (.mapped 0) ⋆ bclaim b 0 mmapClaimEnd))
   | .error e => ⟪e = "OutOfMemory"⟫
 
 /-- **mmap with the new mapping's claim** (`FTotalTriple.mmap'`, `FTotalTriple.mintClaimOpt`). -/
@@ -1062,7 +1068,7 @@ theorem FTotalTriple.mmapC (os : Os.Target) (hint : Option Ptr) (len : BitVec 64
     FTotalTriple FAssn.emp (Os.mmap os hint len os.protReadWrite os.mapPrivateAnonymous Os.noFd 0)
       (fmmapPostC os.pageSize os.addrLimit len) := by
   refine (FTotalTriple.mintClaimOpt (fun v => match v with | .ok s => s.ptr.block | .error _ => none)
-    (fun _ => 0) (fun _ => claimEnd) (FTotalTriple.mmap' os hint len hlen) (fun m v m' b h e => ?_)
+    (fun _ => 0) (fun _ => mmapClaimEnd) (FTotalTriple.mmap' os hint len hlen) (fun m v m' b h e => ?_)
     (fun v b r e hq => ?_)).post fun v r h => ?_
   · cases v with
     | error => cases e
@@ -1223,7 +1229,7 @@ theorem alignUp_pos_eq {n a : Nat} (h : 0 < a) : alignUp n a = (n + a - 1) / a *
   unfold alignUp; rw [if_neg (by omega)]
 
 attribute [fsym_arith] alignUp_pos_eq Os.Target.pageSize Os.Target.addrLimit Os.Target.hasMremap
-  mremapFill_size claimEnd
+  mremapFill_size claimEnd mmapClaimEnd
 
 attribute [fsym] FTotalTriple.mmapC FTotalTriple.munmapWhole' FTotalTriple.mremapMoveC
   FTotalTriple.munmapTailR FTotalTriple.munmapPrefixR FTotalTriple.mremapShrinkR

@@ -5279,8 +5279,9 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
         let S' ← instantiateMVars qS
         let K' ← instantiateMVars qK
         if S'.hasExprMVar || K'.hasExprMVar then throwError "labels"
-        let some hK ← proveEq (← mkAppM ``Zig.BlockKind.norm #[K']) (← mkAppM ``Zig.BlockKind.norm #[K])
-          | throwError "kinds"
+        -- (a kind of a known constructor normalized: `.mapped lo` whatever its start `lo`)
+        let some hK ← proveEq (← whnfD (← mkAppM ``Zig.BlockKind.norm #[K']))
+            (← whnfD (← mkAppM ``Zig.BlockKind.norm #[K])) | throwError "kinds"
         let h ← mkAppOptM ``EUpd.relabel #[p, A, S, S', K, K', a, bs, hK]
         st ← st.step #[i] #[← mkRegion p A S' K' a bs] h
         i := 0
