@@ -153,6 +153,26 @@ theorem FAdmit.Start.mono {P P' : FAssn} (h : FAdmit.Start P) (hp : ∀ r, P r �
   have ⟨m, hm, h⟩ := h
   ⟨m, hm, h.mono hp⟩
 
+/-- The run ends in `.illegal` before any stop, as a `Bool` that the kernel decides. -/
+def illegalNow {Tgt α : Type} {n : Nat} : CoN Tgt α n → Bool
+  | .leaf d => isIllegal d
+  | .sync .. => false
+
+/-- **A run that is `.illegal` from an admissible memory refutes the triple** (`CTriple`: a run
+from its precondition throws nothing but `.stackOverflow`). -/
+theorem FAdmit.At.refute {Tgt α : Type} {m : Mem} {P : FAssn} (h : FAdmit.At m P) (hs : m.FSeq)
+    (hf : m.footprint = #[]) {x : ConcM Tgt α} {Q : α → FAssn} (n : Nat)
+    (hr : illegalNow (x n m) = true) : ¬ CTriple P x Q := fun ht => by
+  obtain ⟨r, rF, hh, hp⟩ := h
+  have t := ht n m r rF hh hp hs.fconc (.of_owns (owns_of_footprint hf _ _))
+  revert t hr
+  cases x n m with
+  | sync => exact fun hr => absurd hr (by simp [illegalNow])
+  | leaf d =>
+    intro hr t
+    rw [eq_of_isIllegal (d := d) hr] at t
+    exact absurd (show Error.illegal = .stackOverflow from t) (by simp)
+
 /-- **A memory without atomic locations meets every tag constraint** (`TagSat`): a resource with
 the cells of a held one, and any constraints, is held. -/
 theorem _root_.Zig.Full.Holds.retag {m : Mem} {r r' rF : Res} (hh : Holds m r rF)
@@ -340,14 +360,20 @@ theorem noCl_globals (gs : List (Array Byte × Nat × BlockKind)) : NoCl (global
 (`FAdmit.init` with `gclaims`), under every placement, in the memory at program start, which has
 no recorded access, in the plain mode (`plain`, `initRes_holds_plain`: the start memory has no
 stack yet). -/
-theorem FAdmit.Start.init_claims (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
-    (h : Mem.GlobalsFit gs) (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) :
-    FAdmit.Start ((globals gs ⋆ plain) ⋆ gclaims gs) := by
+theorem FAdmit.At.init_claims (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
+    (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) :
+    FAdmit.At (Mem.ofGlobals σ gs) ((globals gs ⋆ plain) ⋆ gclaims gs) := by
   obtain ⟨hh, hp⟩ := initRes_holds_plain σ gs hK
   obtain ⟨r, hh', hp'⟩ := hh.addGlobalClaims gs hp
     (fun b x _ => noCl_sep (noCl_globals gs) noCl_plain _ hp b x) (fun _ _ _ => rfl)
     (by simp [Mem.ofGlobals_size])
-  exact ⟨_, ⟨Mem.init_fseq σ gs h, Mem.ofGlobals_footprint σ gs⟩, r, _, hh', hp'⟩
+  exact ⟨r, _, hh', hp'⟩
+
+/-- `FAdmit.At.init_claims` with the memory forgotten. -/
+theorem FAdmit.Start.init_claims (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
+    (h : Mem.GlobalsFit gs) (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) :
+    FAdmit.Start ((globals gs ⋆ plain) ⋆ gclaims gs) :=
+  ⟨_, ⟨Mem.init_fseq σ gs h, Mem.ofGlobals_footprint σ gs⟩, FAdmit.At.init_claims σ gs hK⟩
 
 /-- **The real stack-budget start holds the globals and their claims.** The claims augment the
 resources from `initRes_holds_stack`; the memory, budget and empty frame are unchanged. -/
