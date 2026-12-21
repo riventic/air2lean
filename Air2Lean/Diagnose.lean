@@ -26,6 +26,8 @@ structure CheckArgs where
   allowUnqualified : Bool := false
   allocatorModel : AllocatorModel := .std
   allocatorModelSeen : Bool := false
+  ioModel : IoModel := .std
+  ioModelSeen : Bool := false
   /-- `--assume-no-lb`: do not report the load-buffering shape (premise ORD-02). -/
   assumeNoLb : Bool := false
   /-- `--assume-weak-exports`: bind extern calls to weak definitions (premise EXT-07). -/
@@ -43,6 +45,11 @@ private partial def parseOptions (args : List String) (out : CheckArgs)
     let allocatorModel ← parseAllocatorModel value
     parseOptions rest { out with allocatorModel, allocatorModelSeen := true } spawnPolicySeen
   | ["--allocator-model"] => throw "missing value for --allocator-model"
+  | "--io-model" :: value :: rest =>
+    if out.ioModelSeen then throw "duplicate --io-model"
+    let ioModel ← parseIoModel value
+    parseOptions rest { out with ioModel, ioModelSeen := true } spawnPolicySeen
+  | ["--io-model"] => throw "missing value for --io-model"
   | "--profile" :: p :: rest =>
     unless p == BuildProfile.legacyName || p == BuildProfile.currentName do throw "invalid --profile"
     if out.profile.isSome then throw "duplicate --profile"
@@ -117,7 +124,8 @@ structure Edge where
 
 /-- Only named direct calls and explicit comptime spawn workers are observed.
 Recognized runtime models do not need an AIR definition. -/
-def edges (units : Array FileResult) (mode : AllocatorModel := .std) : Array Edge := Id.run do
+def edges (units : Array FileResult) (mode : AllocatorModel := .std) (io : IoModel := .std) :
+    Array Edge := Id.run do
   let mut result := #[]
   for u in units do
     let source := if u.structureValid then
@@ -127,9 +135,9 @@ def edges (units : Array FileResult) (mode : AllocatorModel := .std) : Array Edg
       for i in insts do
         if let .call (.func callee false worker) _ := i.op then
           -- An extern call is bound or reported by `resolveExternsCollect`.
-          if !modelledStdFn callee mode && (externSymbol? callee).isNone then
+          if !modelledStdFn callee mode io && (externSymbol? callee).isNone then
             result := result.push { caller, callee, instruction := i.id, file := u.file }
-          if ((threadFn? callee).bind (·.spawnArgs?)).isSome then
+          if ((threadFn? callee io).bind (·.spawnArgs?)).isSome then
             if let some callee := worker then
               result := result.push { caller, callee, instruction := i.id, file := u.file }
   return result
@@ -298,8 +306,8 @@ def collectNormalization (file : String) (canonical : Raw.RawFunc) (hasMarkers :
 malformed input (JSON syntax, undecodable AIR, a structurally unusable profile, invalid
 references) stops the unit; within each phase, independent findings are all reported. -/
 def inspect (file contents : String) (initial : Log) (device : Option DeviceContract := none)
-    (mode : AllocatorModel := .std) (errorTable : Option Raw.ErrorTableFile := none) :
-    FileResult × Log := Id.run do
+    (mode : AllocatorModel := .std) (errorTable : Option Raw.ErrorTableFile := none)
+    (io : IoModel := .std) : FileResult × Log := Id.run do
   let mut log := initial
   let empty : FileResult := { file }
   let parsed := StrictJson.parse contents
@@ -332,7 +340,7 @@ def inspect (file contents : String) (initial : Log) (device : Option DeviceCont
       fatal := profile?.isNone }
   let some profile := profile?
     | return (unit, log.add (skipped file name .normalize "decoded_AIR_profile"))
-  let decoded := (Raw.parseFuncWith json profile mode).map ({ · with identities })
+  let decoded := (Raw.parseFuncWith json profile mode io).map ({ · with identities })
   let .ok raw := decoded
     | log := log.record decodeFailure decoded
       return (unit, log.add (skipped file name .normalize "decoded_AIR"))
@@ -390,7 +398,8 @@ def collectProgram (units : Array FileResult) (initial : Log)
     (spawnPolicy : SpawnSemantics := .available) (assumeNoLb : Bool := false)
     (mode : AllocatorModel := .std) (profile : Option BuildProfile := none)
     (asmCpuFeatures : List String := []) (exportTable : Option Raw.ExportTableFile := none)
-    (assumeWeakExports : Bool := false) (device : Option DeviceContract := none) : Log := Id.run do
+    (assumeWeakExports : Bool := false) (device : Option DeviceContract := none)
+    (io : IoModel := .std) : Log := Id.run do
   let mut log := initial
   -- Bind extern calls first (`docs/air-json.md` §Extern calls): a bound call is a direct call
   -- of its definition below; each unbound one is its own diagnostic.
@@ -432,11 +441,11 @@ def collectProgram (units : Array FileResult) (initial : Log)
     if let some f := u.normalized then
       log := collectCallChecksIndexed u.file f (u.operandIndex f) snapshot log
   if !log.exhausted then
-    let graph := edges units mode
+    let graph := edges units mode io
     let mut blockers : Array (Edge × Code × Option String) := #[]
     for edge in graph do
       let targets := selected[edge.callee]?.getD #[]
-      let unsupported := if targets.isEmpty then rejectedThreadFn? edge.callee else none
+      let unsupported := if targets.isEmpty then rejectedThreadFn? edge.callee io else none
       let code := if unsupported.isSome then some Code.modelFailure
         else if targets.isEmpty then some Code.calleeMissing
         else if targets.size > 1 then some Code.calleeAmbiguous
@@ -655,7 +664,7 @@ private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
   let errorTable ← readErrorTable a.directory
   let mut firstProfile : Option BuildProfile := none
   for (file, contents) in files.zip renamed do
-    let result := inspect file contents log device a.allocatorModel errorTable
+    let result := inspect file contents log device a.allocatorModel errorTable a.ioModel
     log := result.2
     if let some profile := result.1.decodedProfile then
       let baseline := firstProfile.getD profile
@@ -666,7 +675,7 @@ private def scan (a : CheckArgs) : IO (Array FileResult × Log) := do
   units := units.qsort (fun x y => decide (x.file < y.file))
   let exportTable ← parseExportTableOf a.directory exportTableText
   return (units, collectProgram units log a.spawnPolicy a.assumeNoLb a.allocatorModel firstProfile
-    (a.asmCpuFeatures.getD []) exportTable a.assumeWeakExports device)
+    (a.asmCpuFeatures.getD []) exportTable a.assumeWeakExports device a.ioModel)
 
 def runCheck (args : List String) : IO UInt32 := do
   let result ← match parseCheckArgs args with

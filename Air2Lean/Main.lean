@@ -41,8 +41,8 @@ def translator : Revision.Translator := translator_revision%
 
 def usage : String :=
   "usage: air2lean <air-dir> -o <out.lean> --namespace <Ns> [--prefix <p>] " ++
-    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--allocator-model std|translated]\n" ++
-    "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--allocator-model std|translated]\n" ++
+    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--allocator-model std|translated] [--io-model std|translated]\n" ++
+    "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--allocator-model std|translated] [--io-model std|translated]\n" ++
     "       air2lean --print-op-table\n" ++
     "       air2lean --print-asm-feature-table\n" ++
     "       air2lean --print-asm-isa-table\n" ++
@@ -81,6 +81,8 @@ def help : String :=
   "                               (default: the measured bound).\n" ++
   "  --device-contract <json>     Model volatile integer accesses as device events; see docs/volatile-effects.md.\n" ++
   "  --allocator-model <mode>     std (default) or translated; see docs/allocator-model.md.\n" ++
+  "  --io-model <mode>            std (default) or translated: std.Io as an open interface; see\n" ++
+  "                               docs/interfaces.md.\n" ++
   "  --assume-no-lb               Accept relaxed load-then-store code (premise ORD-02); see docs/std-models.md.\n" ++
   "  --diagnostics-json           Check only and print JSON diagnostics; see docs/diagnostics.md.\n" ++
   "  --diagnostic-limit <n>       Diagnostics to report in that mode (1..4096).\n" ++
@@ -165,20 +167,24 @@ structure Args where
   canonTraceJson : Option String := none
   /-- `--allocator-model` (default `std`; `docs/allocator-model.md`). -/
   allocatorModel : AllocatorModel := .std
+  /-- `--io-model` (default `std`; `docs/interfaces.md` §`std.Io`). -/
+  ioModel : IoModel := .std
 
-/-- Remove `--allocator-model V` (or `--allocator-model=V`) from `args`; at most once. -/
-private def takeAllocatorModel (args : List String) :
-    Except String (Option AllocatorModel × List String) := do
-  let rec go (args : List String) (seen : Option AllocatorModel) (acc : List String) :
-      Except String (Option AllocatorModel × List String) := do
+/-- Remove `--<flag> V` (or `--<flag>=V`) from `args`; at most once. -/
+private def takeModelFlag {α : Type} (flag : String) (parse : String → Except String α)
+    (args : List String) : Except String (Option α × List String) := do
+  let rec go (args : List String) (seen : Option α) (acc : List String) :
+      Except String (Option α × List String) := do
     match args with
     | [] => pure (seen, acc.reverse)
-    | ["--allocator-model"] => throw s!"missing value for --allocator-model\n{usage}"
-    | "--allocator-model" :: v :: rest =>
-      if seen.isSome then throw s!"duplicate --allocator-model\n{usage}"
-      let mode ← (parseAllocatorModel v).mapError (fun message => s!"{message}\n{usage}")
-      go rest (some mode) acc
-    | a :: rest => go rest seen (a :: acc)
+    | a :: rest =>
+      if a != flag then go rest seen (a :: acc) else
+      match rest with
+      | [] => throw s!"missing value for {flag}\n{usage}"
+      | v :: rest =>
+        if seen.isSome then throw s!"duplicate {flag}\n{usage}"
+        let mode ← (parse v).mapError (fun message => s!"{message}\n{usage}")
+        go rest (some mode) acc
   go (splitAllocatorModelFlag args) none []
 
 private partial def parseArgsGo (args : List String)
@@ -286,9 +292,10 @@ private partial def parseArgsGo (args : List String)
     else .error s!"unexpected argument: '{v}'\n{usage}"
 
 def parseArgs (args : List String) : Except String Args := do
-  let (allocatorModel, args) ← takeAllocatorModel args
+  let (allocatorModel, args) ← takeModelFlag "--allocator-model" parseAllocatorModel args
+  let (ioModel, args) ← takeModelFlag "--io-model" parseIoModel args
   let a ← parseArgsGo args none none none none none none none none false
-  let a := { a with allocatorModel := allocatorModel.getD .std }
+  let a := { a with allocatorModel := allocatorModel.getD .std, ioModel := ioModel.getD .std }
   if a.registryTemplate && a.modelRegistry.isSome then
     throw "--model-registry-template cannot be combined with --model-registry"
   if a.registryTemplate && a.spawnSemantics == .fallible then
@@ -494,7 +501,7 @@ private def run (args : List String) : IO UInt32 := do
       for (path, contents) in jsonPaths.zip rewrittenTexts do
         if err.isNone then
           -- Same stage order as `processRaw` (preflight, normalize, check), timed separately.
-          let (parsed, parseNs) ← timed fun _ => Raw.parseFile contents a.allocatorModel
+          let (parsed, parseNs) ← timed fun _ => Raw.parseFile contents a.allocatorModel a.ioModel
           times := { times with parse := times.parse + parseNs }
           match parsed with
           | .error e => err := some s!"{path}: {e}"
@@ -597,6 +604,8 @@ private def run (args : List String) : IO UInt32 := do
               | none => []
             let admission := admission ++ if a.allocatorModel == .translated then
               [("allocator_model", Lean.Json.str "translated")] else []
+            let admission := admission ++ if a.ioModel == .translated then
+              [("io_model", Lean.Json.str "translated")] else []
             let metadata := Lean.Json.mkObj ([("profile", profile.toJson),
               ("float_semantics", .str semantics), ("correspondence", .str "model")] ++ admission)
             let header := "-- air2lean-profile: " ++ metadata.compress ++ "\n" ++
@@ -713,7 +722,7 @@ private def run (args : List String) : IO UInt32 := do
                   | .error e => throw (IO.userError s!"{airPath}: {e}")
                 let definition := declOf.getD f.name f.name
                 let api := if a.proofApi then some (proofLemmaIndex f) else none
-                let sites ← match Raw.parseFile text a.allocatorModel >>= Diagnostics.siteTable with
+                let sites ← match Raw.parseFile text a.allocatorModel a.ioModel >>= Diagnostics.siteTable with
                   | .ok sites => pure sites
                   | .error e => throw (IO.userError s!"{airPath}: {e}")
                 let locals := localsStructName definition

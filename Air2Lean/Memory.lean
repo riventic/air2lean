@@ -564,7 +564,8 @@ def Op.isMemAsm (arch : String) (op : Op) : Bool :=
 
 /-- An op that only a function that uses memory has (`Effects.memoryOnly`). A call's std model
 depends on `--allocator-model` (`modelledStdFn`). -/
-def memoryOp (op : Op) (mode : AllocatorModel := .std) : Bool := (op.effectsIn mode).memoryOnly
+def memoryOp (op : Op) (mode : AllocatorModel := .std) (io : IoModel := .std) : Bool :=
+  (op.effectsIn mode io).memoryOnly
 
 /-- A constant that points into memory. -/
 def Val.pointsToMem (v : Val) : Bool :=
@@ -604,7 +605,7 @@ def Func.ptrValueAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) : B
 /-- The instruction `i` of `f` (`roots`: its places, `placeRoots`) uses memory by itself. -/
 def Func.usesMemoryAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) : Bool :=
   let values := valueOperands i.op
-  memoryOp i.op f.allocatorModel || i.op.isDeviceAsm f.dialect.arch ||
+  memoryOp i.op f.allocatorModel f.ioModel || i.op.isDeviceAsm f.dialect.arch ||
   i.op.isMemAsm f.dialect.arch ||
   values.any Val.pointsToMem ||
   -- An admitted `undefined` pointer operand reads the oracle in `Zig.Mem` (`Zig.undefPtr`);
@@ -651,6 +652,29 @@ def fnRefs (funcs : Array Func) : Array (String × String) :=
     match g.init, f.types[g.ty]? with
     | some (.func nm ..), some (.other tn) => if acc.contains (tn, nm) then acc else acc.push (tn, nm)
     | _, _ => acc
+
+/-- `--io-model translated`: the functions that an `Io.VTable` literal of the program holds in a
+slot without a contract (`ioSlotContracts`). The export's closure does not follow them (the cut
+at the interface boundary, `scripts/fixture-exports.py` `io_vtable_cut`), so they have no AIR
+file: each keeps its address (its function block), a call of the slot is rejected at its call
+site (`checkIoSlotCall`), and an indirect call of its type that reaches the address anyway throws
+`.illegal` (`FCtx.lowerCall`): never the environment's arm, whose contract would then be assumed
+of a function of the program. -/
+def ioCutFunctions (funcs : Array Func) : Array String :=
+  funcs.foldl (init := #[]) fun acc f =>
+    if f.ioModel != .translated then acc else
+    f.globals.foldl (init := acc) fun acc g =>
+      match f.types[g.ty]?, g.init with
+      | some (.struct "Io.VTable" _ fields), some (.agg _ elems) =>
+        (fields.zip elems).foldl (init := acc) fun acc ((slot, _), e) =>
+          if ioSlotContracts.any (·.1 == slot) then acc else
+          match e with
+          | .ptrConst _ k _ =>
+            match (f.globals[k]?).bind (·.init) with
+            | some (.func name ..) => if acc.contains name then acc else acc.push name
+            | _ => acc
+          | _ => acc
+      | _, _ => acc
 
 /-- The function type name of the pointer type `ty`, if it points to a function. -/
 def fnPtrTyName? (types : Array Ty) (ty : TyId) : Option String := do
@@ -717,7 +741,7 @@ def Func.hasOpenCall (f : Func) : Bool :=
 /-- `f` has a sync op itself: an atomic op, a call to `Thread.spawn`/`.join`, or a call into
 the environment (`Func.hasOpenCall`: it can run any code, sync ops included). -/
 def Func.syncLocally (f : Func) : Bool :=
-  f.allInsts.any (·.op.effects.sync) || f.hasOpenCall
+  f.allInsts.any (fun i => (i.op.effectsIn .std f.ioModel).sync) || f.hasOpenCall
 
 /-- The names of the concurrent functions in `funcs` (`Zig.ConcM`): the ones with a sync op,
 then every caller of such a function, up to a fixpoint. A concurrent function also uses memory
@@ -779,7 +803,7 @@ def spawnTargets (funcs : Array Func) : Array (String × Func × Array TyId) :=
   funcs.foldl (init := #[]) fun acc f => f.allInsts.foldl (init := acc) fun acc i =>
     match i.op with
     | .call (.func name _ (some sf)) args =>
-      if let some k := (threadFn? name).bind (·.spawnArgs?) then
+      if let some k := (threadFn? name f.ioModel).bind (·.spawnArgs?) then
         if acc.any (·.1 == sf) then acc else
         match f.tupleFields? (args[k]?) with
         | some fields => acc.push (sf, f, fields)
@@ -794,7 +818,7 @@ def futureTargets (funcs : Array Func) : Array (String × Func × Array TyId × 
   funcs.foldl (init := #[]) fun acc f => f.allInsts.foldl (init := acc) fun acc i =>
     match i.op with
     | .call (.func name _ (some sf)) args =>
-      if threadFn? name == some .futureAsync then
+      if threadFn? name f.ioModel == some .futureAsync then
         if acc.any (·.1 == sf) then acc else
         match f.tupleFields? (args[1]?), f.types[i.ty]? with
         | some fields, some (.future r) => acc.push (sf, f, fields, r)

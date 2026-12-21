@@ -144,8 +144,8 @@ theorem isSpinHint_ren (source : String) (vol : Bool) (clobbers : Array String)
   cases vol <;> simp [Op.isSpinHint, isEmpty_map]
 
 /-- **The effects of a renamed operation** are the original effects renamed. -/
-theorem effectsIn_renOp (mode : AllocatorModel) (op : Op) :
-    (renOp ρ op).effectsIn mode = renEffects ρ (op.effectsIn mode) := by
+theorem effectsIn_renOp (mode : AllocatorModel) (op : Op) (io : IoModel := .std) :
+    (renOp ρ op).effectsIn mode io = renEffects ρ (op.effectsIn mode io) := by
   cases op
   case call callee args =>
     cases callee <;> simp [renOp, renFlat, Op.effectsIn, renEffects, renControl, renVal, Effects.pure]
@@ -292,9 +292,11 @@ theorem hasOpenCall_ren (hρ : Inj ρ) (f : Func) : (renFunc ρ f).hasOpenCall =
     simp only [renOp, renFlat, calleeValFnTy?_ren hρ]
     rfl
 
+theorem renFunc_ioModel (f : Func) : (renFunc ρ f).ioModel = f.ioModel := rfl
+
 theorem syncLocally_ren (hρ : Inj ρ) (f : Func) : (renFunc ρ f).syncLocally = f.syncLocally := by
   simp only [Func.syncLocally, allInsts_renFunc, Array.any_map, Function.comp_def, renInst_op,
-    effects_renOp, renEffects, hasOpenCall_ren hρ]
+    effectsIn_renOp, renEffects, hasOpenCall_ren hρ, renFunc_ioModel]
 
 /-! ## Memory
 
