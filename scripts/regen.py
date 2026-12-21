@@ -762,8 +762,7 @@ class Relocation:
         self.relative = {last(old): new for old, new in self.namespaces.items() if last(old) not in shared}
         if self.namespaces:
             alternatives = '|'.join(map(re.escape, sorted(self.namespaces, key=len, reverse=True)))
-            # (a prime ends a name, `x'`; a quote before a name is a boundary, `'A.B.x'`)
-            self.qualified = re.compile(r"(?<!\w)(?<!\w')(" + alternatives + r")(?![\w'])")
+            self.qualified = qualified_names(self.namespaces)
         if self.relative:
             alternatives = '|'.join(map(re.escape, sorted(self.relative, key=len, reverse=True)))
             # `B.lean` is a file; a moved module's short form (`B.Mod`) is left for a hand edit.
@@ -794,7 +793,7 @@ class Relocation:
                 if n:
                     counts[kind] = n
         if self.namespaces:
-            text, n = self.qualified.subn(lambda m: self.namespaces[m.group(1)], text)
+            text, n = subn_names(self.qualified, self.namespaces, text)
             if lean:
                 text, m = self.lean_names(text)
                 n += m
@@ -1074,9 +1073,30 @@ def rename_at_sites(path, text, sites, renames):
 def rename_qualified(text, renames):
     """(text, count): the qualified old names of `renames` (`Zig.x`, `_root_.Zig.x`) renamed, in
     any file: before the relocation an old name means its old declaration."""
-    alternatives = '|'.join(map(re.escape, sorted(renames, key=len, reverse=True)))
-    return re.subn(r"(?:(?<=_root_\.)|(?<![\w.])(?<!\w'))(" + alternatives + r")(?![\w'])",
-                   lambda m: renames[m.group(1)], text)
+    return subn_names(qualified_names(renames, after_dot=False), renames, text)
+
+
+def qualified_names(names, after_dot=True):
+    """A regex of the names `names` at name boundaries: not inside a longer name (a prime ends a
+    name, `x'`), after a `.` only with `after_dot` or as `_root_.`; `subn_names` tells a prime
+    after the name from a closing quote."""
+    alternatives = '|'.join(map(re.escape, sorted(names, key=len, reverse=True)))
+    before = r"(?<!\w)(?<!\w')" if after_dot else r"(?:(?<=_root_\.)|(?<![\w.])(?<!\w'))"
+    return re.compile(before + "(" + alternatives + r")(?!\w)")
+
+
+def subn_names(regex, table, text):
+    """(text, count) with the names `qualified_names` finds replaced by `table`; a name followed by
+    a prime is another name (`'A.x'` is quoted, `A.x'` is primed)."""
+    count = 0
+
+    def replace(m):
+        nonlocal count
+        if text[m.end():m.end() + 1] == "'" and text[m.start() - 1:m.start()] != "'":
+            return m.group(0)
+        count += 1
+        return table[m.group(1)]
+    return regex.sub(replace, text), count
 
 
 def relocate(map_path, dry_run=False, root=ROOT, declarations=None):
