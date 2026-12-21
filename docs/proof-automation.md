@@ -985,8 +985,8 @@ body `B`, named by their part.
   it decreases at each repetition), `B.post` the assertion at the exit. Without `B.post` the
   exit post is an unknown that the step's walk infers (P09-E2, §Inferred posts below): the
   strongest post of the step's exits, which keeps the exit's label and test for a translated
-  caller's `match` on the label. The attribute checks, when
-  it is added, that `B` is a defined program over locals (`StateT σ m ε`: `MM σ ε`, `CM Tgt σ ε`),
+  caller's `match` on the label. The attribute checks, when it is added, that `B` is a defined
+  program over locals (`StateT σ m ε`: `MM σ ε`, `CM Tgt σ ε`, a pure function's `Zig.M σ ε`),
   that the definition has no universe parameters, explicit parameters with names of their own,
   the locals as its last one (`s : σ`, `r : ε × σ` for the post) and an `FAssn` value (a `Nat`
   for the measure). A name is one definition, so there is one of each part per body and mode.
@@ -1047,6 +1047,20 @@ body `B`, named by their part.
   (or from the inferred exit post, once the step's walk has determined it). The
   body is inlined in the step as a generated call is (`unfoldCmd`: a generated program run from
   a state, `StateT.run (B xs) s`).
+* **A pure function's loop.** A pure generated function (`Zig.Result`) runs its loops over
+  `Zig.M σ ε`, which has no memory; a walk that inlines it (`StateT.lift (f …)`) meets the
+  command `StateT.lift ((Zig.loop (B xs) again).run s₀)`. Its body registers its parts the same
+  way, and `fsym` applies the lifted loop rule (`FTotalTriple.liftLoop_measure`,
+  `liftLoop_ghost_ex`, `FTriple.liftLoop`, `ZigLean/Sep/Full/Loop.lean`; in a thread
+  `FTTotalTriple.liftLoop_measure`, `liftLoop_ghost_ex` and `FTTriple.liftLoop`, the sequential
+  rule with the locality of a pure step, `AutoThread.lean`), whose step is
+  `∀ s, T (B.inv … s) (StateT.lift ((B xs).run s)) …`. The invariant is an assertion: the memory
+  does not change, and the frame stays outside the loop. A pure function takes no step that a
+  walk counts (`Zig.tick` is a memory command), so its loop has no credit mode: the plain-mode
+  registrations are used in every walk, with the state's credits in the frame. The concurrent
+  backend has no lifted rule (the loop stays a residual). Regression:
+  `tests/roadmap/sep-auto/SepAuto/LoopInv.lean` (`twice_*`, a mutated body and a measure that
+  does not decrease rejected in the step).
 * The parameters before the locals are matched by name with `B.inv`'s. `B.inv`'s first ones are
   the body's arguments `xs`; the one named `s0` is the locals at loop entry `s₀` (the
   generator's name; the registration rejects another parameter of a locals structure's type);

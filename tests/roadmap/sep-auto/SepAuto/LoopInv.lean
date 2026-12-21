@@ -260,4 +260,138 @@ set_option linter.unusedVariables false in
 @[fsym_inv] def misnamed.loop.inv (p : Ptr) (n : BitVec 32) (init : Locals) (s : Locals) : FAssn :=
   emp
 
+/-! ## A pure function's loop, lifted into memory
+
+A pure function (`Zig.Result`) runs its loop over `Zig.M σ ε`; a caller that inlines it has the
+command `StateT.lift ((Zig.loop (B xs) again).run s₀)`. `fsym` applies the lifted loop rule
+(`FTotalTriple.liftLoop_measure`, `FTriple.liftLoop`, `FTTotalTriple.liftLoop_measure`) with the
+body's registered invariant, as for a memory loop. -/
+
+structure CLocals where
+  i : BitVec 32
+  acc : BitVec 32
+  deriving Inhabited
+
+inductive CExit where
+  | ret (v : BitVec 32)
+  | brk
+  | rep
+
+def cagain : CExit → Bool
+  | .rep => true
+  | _ => false
+
+/-- `while (i < n) : (i += 1) { acc += 2; }` in a pure function. -/
+def twice.loop (n : BitVec 32) : Zig.M CLocals CExit := do
+  let i ← pure ((← get).i)
+  if Zig.lt false i n then (do
+    let a ← pure ((← get).acc)
+    let a' ← Zig.add false a (2 : BitVec 32)
+    modify (fun s => { s with acc := a' })
+    let i' ← Zig.add false ((← get).i) (1 : BitVec 32)
+    modify (fun s => { s with i := i' })
+    pure .rep)
+  else (do
+    pure .brk)
+
+@[fsym_inv] def twice.loop.inv (n : BitVec 32) (s : CLocals) : FAssn :=
+  ⟪s.i.toNat ≤ n.toNat ∧ s.acc.toNat = 2 * s.i.toNat⟫
+
+@[fsym_inv] def twice.loop.meas (n : BitVec 32) (s : CLocals) : Nat :=
+  n.toNat - s.i.toNat
+
+@[fsym_inv] def twice.loop.post (n : BitVec 32) (r : CExit × CLocals) : FAssn :=
+  ⟪r.1 = .brk ∧ r.2.acc.toNat = 2 * n.toNat⟫
+
+/-- The pure function: `2 * n`, by the loop. -/
+def twice (n : BitVec 32) : Zig.Result (BitVec 32) := do
+  let e ← ((do
+    modify (fun s => { s with i := (0 : BitVec 32) })
+    modify (fun s => { s with acc := (0 : BitVec 32) })
+    match ← ((do
+      Zig.loop (twice.loop n) cagain) : Zig.M CLocals CExit) with
+    | .brk => (do
+      let a ← pure ((← get).acc)
+      pure (.ret a))
+    | e => pure e) : Zig.M CLocals CExit).run' (default : CLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+/-- **A pure loop by its registered invariant**, inlined under `StateT.lift`; the frame `R` stays
+outside the loop. -/
+theorem twice_total (R : FAssn) (n : BitVec 32) (h : 2 * n.toNat < 2 ^ 32) :
+    FTotalTriple R (StateT.lift (twice n) : MemM (BitVec 32))
+      (fun r => ⟪r.toNat = 2 * n.toNat⟫ ⋆ R) := by
+  fsym
+
+/-- The same in the partial logic (`FTriple.liftLoop`). -/
+theorem twice_partial (R : FAssn) (n : BitVec 32) (h : 2 * n.toNat < 2 ^ 32) :
+    FTriple R (StateT.lift (twice n) : MemM (BitVec 32)) (fun r => ⟪r.toNat = 2 * n.toNat⟫ ⋆ R) := by
+  fsym
+
+/-- The same in a thread (`FTTotalTriple.liftLoop_measure`: a pure step is local). -/
+theorem twice_thread (R : FAssn) (n : BitVec 32) (h : 2 * n.toNat < 2 ^ 32) :
+    FTTotalTriple R (StateT.lift (twice n) : MemM (BitVec 32))
+      (fun r => ⟪r.toNat = 2 * n.toNat⟫ ⋆ R) := by
+  fsym
+
+/-- A mutated body (`acc += 3`) under the same invariant … -/
+def thrice.loop (n : BitVec 32) : Zig.M CLocals CExit := do
+  let i ← pure ((← get).i)
+  if Zig.lt false i n then (do
+    let a ← pure ((← get).acc)
+    let a' ← Zig.add false a (3 : BitVec 32)
+    modify (fun s => { s with acc := a' })
+    let i' ← Zig.add false ((← get).i) (1 : BitVec 32)
+    modify (fun s => { s with i := i' })
+    pure .rep)
+  else (do
+    pure .brk)
+
+@[fsym_inv] def thrice.loop.inv (n : BitVec 32) (s : CLocals) : FAssn :=
+  ⟪s.i.toNat ≤ n.toNat ∧ s.acc.toNat = 2 * s.i.toNat⟫
+
+@[fsym_inv] def thrice.loop.meas (n : BitVec 32) (s : CLocals) : Nat :=
+  n.toNat - s.i.toNat
+
+@[fsym_inv] def thrice.loop.post (n : BitVec 32) (r : CExit × CLocals) : FAssn :=
+  ⟪r.1 = .brk ∧ r.2.acc.toNat = 2 * n.toNat⟫
+
+/-- … and the right body with a measure that does not decrease. -/
+def climb.loop (n : BitVec 32) : Zig.M CLocals CExit := twice.loop n
+
+@[fsym_inv] def climb.loop.inv (n : BitVec 32) (s : CLocals) : FAssn :=
+  ⟪s.i.toNat ≤ n.toNat ∧ s.acc.toNat = 2 * s.i.toNat⟫
+
+@[fsym_inv] def climb.loop.meas (s : CLocals) : Nat :=
+  s.i.toNat
+
+@[fsym_inv] def climb.loop.post (n : BitVec 32) (r : CExit × CLocals) : FAssn :=
+  ⟪r.1 = .brk ∧ r.2.acc.toNat = 2 * n.toNat⟫
+
+section
+open Lean Meta Elab Tactic Zig.Full.Auto.Report
+set_option hygiene false
+
+set_option linter.unusedVariables false in
+/-- **A mutated pure body and a measure that does not decrease are rejected**: the lifted loop
+rule applies (each invariant holds at the entry) and the walk of the step leaves goals, all in the
+step (whose postcondition names the measure). The goals are inspected, never admitted. -/
+example (n : BitVec 32) (h : 2 * n.toNat < 2 ^ 32) : True := by
+  run_tac withMainContext do
+    for (B, meas) in [(``thrice.loop, "thrice.loop.meas"), (``climb.loop, "climb.loop.meas")] do
+      let ty ← elabTerm (← `(FTotalTriple emp
+        (StateT.lift ((Zig.loop ($(mkIdent B) n) cagain).run { i := 0, acc := 0 }) :
+          MemM (CExit × CLocals))
+        (fun r => ⟪r.1 = .brk ∧ r.2.acc.toNat = 2 * n.toNat⟫))) none
+      let g ← mkFreshExprSyntheticOpaqueMVar ty
+      let (gs, report) ← runReport g.mvarId!
+      let inStep (r : Residual) := (r.origin.source.text.splitOn meas).length > 1
+      unless !gs.isEmpty && report.residuals.all inStep do
+        throwError "{B}: the wrong loop was not rejected by the walk of its step: {line report}"
+  trivial
+
+end
+
 end SepAuto.LoopInv

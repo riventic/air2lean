@@ -8000,8 +8000,20 @@ constants (a proof over a variable `FLogic`). `ghost`: an invariant with a ghost
 (`B.inv … s n`), by `loop_ghost_ex` in a total logic. In the credit mode: the backend's counted
 loop rule (`ZigLean/Sep/Full/Cost.lean`, named here without importing it: a proof that counts
 steps imports it), which only the sequential total logic and `CTriple` have. -/
-def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) : Option Name :=
-  if mode == .credits then
+def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) (lifted := false) :
+    Option Name :=
+  -- (a pure function's loop under `StateT.lift`: the sequential backends' rules for it, `Full/Loop`
+  -- and `Full/ThreadLoop`; it has no steps to count, so it has no credit mode, `registeredLoop?`)
+  if lifted then
+    if L.conc then none
+    else if L.L.isConstOf ``FLogic.total then
+      some (if ghost then ``FTotalTriple.liftLoop_ghost_ex else ``FTotalTriple.liftLoop_measure)
+    else if L.L.isConstOf ``FLogic.partial then some ``FTriple.liftLoop
+    else if L.L.isConstOf ``TLogic.total then
+      some (if ghost then ``FTTotalTriple.liftLoop_ghost_ex else ``FTTotalTriple.liftLoop_measure)
+    else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.liftLoop
+    else none
+  else if mode == .credits then
     if L.conc then some `Zig.Full.CTriple.loop_exact
     else if L.L.isConstOf ``FLogic.total then some `Zig.Full.FTotalTriple.loop_exact
     else none
@@ -8026,6 +8038,11 @@ structure RegLoop where
   ghost : Bool
   /-- The walk's mode at the loop, whose registrations these are (`loopModeOf`). -/
   mode : LoopMode := .plain
+  /-- The run `(Zig.loop (B xs) again).run s₀` (the command itself, or what it lifts). -/
+  run : Expr
+  /-- A pure function's loop (`B : Zig.M σ ε`) lifted into memory:
+  `StateT.lift ((Zig.loop (B xs) again).run s₀)`. -/
+  lifted : Bool := false
 
 /-- **The mode of a walk at a loop**, read off the state `P` there: the credit mode if `P` holds
 credits (`credits n`) and no plain mode (`plain`, `unmetered`), else the plain mode. This is what
@@ -8040,16 +8057,26 @@ def loopModeOf (P : Expr) : LoopMode :=
 /-- The command `(Zig.loop (B xs) again).run s₀` with a registered invariant (`@[fsym_inv]`) of
 the mode of the state `P` (`loopModeOf`). A walk in the credit mode at a loop that registers only
 its plain-mode invariant is an error (fail closed: the plain-mode invariant holds the plain mode,
-which a counted walk does not have, and no other reading of it is taken). -/
+which a counted walk does not have, and no other reading of it is taken).
+
+Also a pure function's loop lifted into memory, `StateT.lift ((Zig.loop (B xs) again).run s₀)`
+with `B : Zig.M σ ε` (`lifted`): its registrations are the plain mode's in every walk, as a pure
+function takes no steps that a walk counts (`Zig.tick` is a memory command); the credits of the
+state are the loop's frame. -/
 def registeredLoop? (x P : Expr) : MetaM (Option RegLoop) := do
   let x := x.consumeMData
+  let lifted := x.isAppOfArity ``StateT.lift 5
+  let x := if lifted then x.appArg!.consumeMData else x
   unless x.isAppOfArity ``StateT.run 5 do return none
   let l := (x.getArg! 3).consumeMData
   unless l.isAppOfArity ``Zig.loop 7 do return none
+  -- (lifted: a loop of `Zig.M`, whose monad is `Result`)
+  if lifted then
+    unless ← isDefEq (x.getArg! 1) (mkConst ``Zig.Result) do return none
   let some B := (l.getArg! 5).consumeMData.getAppFn.constName? | return none
   let (plainRegs, creditRegs) := (loopInvOf (← getEnv) B, loopInvOf (← getEnv) B .credits)
   if plainRegs.1.isNone && creditRegs.1.isNone then return none
-  let mode := loopModeOf P
+  let mode := if lifted then .plain else loopModeOf P
   let (some inv, meas?, post?) := if mode == .credits then creditRegs else plainRegs | do
     if mode == .credits then
       if let some plainInv := plainRegs.1 then
@@ -8062,7 +8089,7 @@ def registeredLoop? (x P : Expr) : MetaM (Option RegLoop) := do
   -- (the registration's test, `checkLoopInv`)
   let σ ← inferType (x.getArg! 4)
   let ghost ← forallTelescope (← inferType (mkConst inv)) fun ys _ => isGhostInv ys (some σ)
-  return some { loop := l, body := B, inv, meas?, post?, ghost, mode }
+  return some { loop := l, body := B, inv, meas?, post?, ghost, mode, run := x, lifted }
 
 /-- **A loop with a registered invariant** (`@[fsym_inv]`, P09-E4): the command
 `(Zig.loop (B xs) again).run s₀` of `x >>= f` by the backend's loop rule (`loopRuleOf`) with the
@@ -8082,8 +8109,8 @@ A registration that does not fit the loop (no measure in a total logic, a parame
 that `B.inv` does not have) is an error. -/
 def loopInvRule? (g : MVarId) (L : Bk) (lem : Name) (R : RegLoop) (x f : Expr) :
     TacticM (Except MessageData (MVarId × MVarId × List MVarId × Option MVarId)) := g.withContext do
-  let { loop := l, body := B, inv := invN, meas? := measN?, post? := postN?, ghost, mode } := R
-  let (body, s₀) := ((l.getArg! 5).consumeMData, x.consumeMData.getArg! 4)
+  let { loop := l, body := B, inv := invN, meas? := measN?, post? := postN?, ghost, mode, run, .. } := R
+  let (body, s₀) := ((l.getArg! 5).consumeMData, run.getArg! 4)
   let fail {α} (why : MessageData) : TacticM α :=
     throwError "fsym: the loop invariant of `{B}` (`@[fsym_inv]`): {why}"
   -- The credit mode: the counted loop rule `loop_exact` takes the invariant over the locals and
@@ -8754,7 +8781,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- when the state holds credits and no plain mode). A credit-mode walk never takes a plain-mode
   -- invariant, and a logic without a counted loop rule is an error there, not a residual.
   let loop? ← if partialRule then pure none else registeredLoop? x P
-  let lem? := loop?.bind fun R => loopRuleOf L R.ghost R.mode
+  let lem? := loop?.bind fun R => loopRuleOf L R.ghost R.mode R.lifted
   if let some R := loop? then
     if R.mode == .credits && lem?.isNone then
       throwError "fsym: the loop of `{R.body}` is walked in the credit mode (the state holds \

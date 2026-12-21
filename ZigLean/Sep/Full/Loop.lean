@@ -182,6 +182,117 @@ theorem FTotalTriple.loop_measure {body : MM σ ε} {again : ε → Bool} (I : �
         exact floopNext_repeat ha (n' := μ s') (by omega) (sep_lift.mpr ⟨rfl, hi⟩)) s (μ s)
   exact h.pre fun r hr => sep_lift.mpr ⟨rfl, hr⟩
 
+/-! ## Loops of pure functions
+
+A pure generated function (`Zig.Result`) runs its loops over `Zig.M σ ε`, which has no memory. A
+caller that inlines it runs such a loop lifted into memory, `StateT.lift ((Zig.loop body again).run
+s)`. These rules are the loop rules of that command, with the same invariant, measure and exit post
+as the memory loop's: the invariant is an assertion (the memory does not change, so whatever it
+holds stays in place), and the step is one lifted run of the body. -/
+
+/-- One iteration of a pure loop, lifted: the lifted run of the body, then `l` or the exit. -/
+theorem lift_loop_step (body l : M σ ε) (again : ε → Bool) (s : σ) :
+    (StateT.lift ((body >>= fun e => if again e then l else pure e).run s) : MemM (ε × σ)) =
+      StateT.lift (body.run s) >>= fun r =>
+        if again r.1 then StateT.lift (l.run r.2) else pure r := by
+  rw [StateT.run_bind]
+  funext m
+  show ((body.run s >>= _) >>= fun a => pure (a, m)) =
+    ((body.run s >>= fun a => pure (a, m)) >>= _)
+  simp only [bind_assoc, pure_bind]
+  congr 1; funext ⟨e, s'⟩
+  cases again e <;> rfl
+
+/-- The lifted loop: one lifted run of the body, then the lifted loop again or the exit. -/
+theorem lift_loop_run (body : M σ ε) (again : ε → Bool) (s : σ) :
+    (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ)) =
+      StateT.lift (body.run s) >>= fun r =>
+        if again r.1 then StateT.lift ((Zig.loop body again).run r.2) else pure r := by
+  conv => lhs; rw [Zig.loop]
+  exact lift_loop_step body _ again s
+
+/-- `FTriple P · Q` of a lifted pure program is admissible: a program with no result is no run. -/
+theorem FTriple.admissible_lift {P : FAssn} {Q : α → FAssn} :
+    Lean.Order.admissible (fun x : Result α => FTriple P (StateT.lift x : MemM α) Q) := by
+  change Lean.Order.admissible fun x : FlatOrder none => _
+  refine admissible_flatOrder _ fun m r rF hh hp hs => ?_
+  trivial
+
+/-- The same over functions of the locals (a pure loop's body). -/
+theorem FTriple.admissible_lift_run {P : σ → FAssn} {Q : σ → ε × σ → FAssn} :
+    Lean.Order.admissible
+      (fun x : M σ ε => ∀ s, FTriple (P s) (StateT.lift (x.run s) : MemM (ε × σ)) (Q s)) :=
+  admissible_pi_apply (β := fun _ => Result (ε × σ))
+    (fun s x => FTriple (P s) (StateT.lift x : MemM (ε × σ)) (Q s)) fun _ => FTriple.admissible_lift
+
+/-- **A pure function's loop with an invariant** (partial correctness), lifted into memory:
+`FTriple.loop` for `StateT.lift ((Zig.loop body again).run s)`. -/
+theorem FTriple.liftLoop {body : M σ ε} {again : ε → Bool} (inv : σ → FAssn)
+    (post : ε × σ → FAssn)
+    (step : ∀ s, FTriple (inv s) (StateT.lift (body.run s) : MemM (ε × σ))
+      (fun r => if again r.1 then inv r.2 else post r)) :
+    ∀ s, FTriple (inv s) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ)) post := by
+  refine Zig.loop.fixpoint_induct body again
+    (fun l => ∀ s, FTriple (inv s) (StateT.lift (l.run s) : MemM (ε × σ)) post)
+    FTriple.admissible_lift_run ?_
+  intro l hl s
+  rw [lift_loop_step]
+  refine FTriple.bind (step s) fun ⟨e, s'⟩ => ?_
+  cases h : again e
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    exact FTriple.ret' _ fun _ x => x
+  · simp only [↓reduceIte]
+    exact hl s'
+
+/-- **A pure function's loop with an invariant and a ghost measure** (total correctness), lifted
+into memory: `FTotalTriple.loop_ghost` for `StateT.lift ((Zig.loop body again).run s)`. -/
+theorem FTotalTriple.liftLoop_ghost {body : M σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn)
+    (post : ε × σ → FAssn)
+    (step : ∀ s n, FTotalTriple (inv s n) (StateT.lift (body.run s) : MemM (ε × σ))
+      (floopNext again inv post n)) :
+    ∀ s n, FTotalTriple (inv s n) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ))
+      post := by
+  refine fun s n => FTotalTriple.rec_group
+    (fun sn : σ × Nat => (StateT.lift ((Zig.loop body again).run sn.1) : MemM (ε × σ)))
+    (fun sn => inv sn.1 sn.2) (fun _ => post) Prod.snd ?_ (s, n)
+  intro ⟨s, n⟩ ih
+  dsimp only
+  rw [lift_loop_run]
+  refine FTotalTriple.bind (step s n) fun ⟨e, s'⟩ => ?_
+  cases h : again e
+  · simp only [floopNext, h, Bool.false_eq_true, ↓reduceIte]
+    exact FTotalTriple.ret _
+  · simp only [floopNext, h, ↓reduceIte]
+    exact FTotalTriple.ex fun n' => FTotalTriple.lift fun hlt => ih (s', n') hlt
+
+/-- The lifted pure loop from the invariant at some measure. -/
+theorem FTotalTriple.liftLoop_ghost_ex {body : M σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn)
+    (post : ε × σ → FAssn)
+    (step : ∀ s n, FTotalTriple (inv s n) (StateT.lift (body.run s) : MemM (ε × σ))
+      (floopNext again inv post n)) (s : σ) :
+    FTotalTriple (FAssn.ex (inv s)) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ))
+      post :=
+  FTotalTriple.ex fun n => FTotalTriple.liftLoop_ghost inv post step s n
+
+/-- **A pure function's loop with an invariant and a measure on the locals** (total
+correctness), lifted into memory: `FTotalTriple.loop_measure` for
+`StateT.lift ((Zig.loop body again).run s)`. -/
+theorem FTotalTriple.liftLoop_measure {body : M σ ε} {again : ε → Bool} (I : σ → FAssn)
+    (μ : σ → Nat) (post : ε × σ → FAssn)
+    (step : ∀ s, FTotalTriple (I s) (StateT.lift (body.run s) : MemM (ε × σ))
+      (fun r => if again r.1 then ⟪μ r.2 < μ s⟫ ⋆ I r.2 else post r)) :
+    ∀ s, FTotalTriple (I s) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ)) post := by
+  intro s
+  have h := FTotalTriple.liftLoop_ghost (again := again) (fun s n => ⟪n = μ s⟫ ⋆ I s) post
+    (fun s n => FTotalTriple.lift fun hn => (step s).post fun r x hx => by
+      obtain ⟨e, s'⟩ := r
+      cases ha : again e
+      · simp only [ha, Bool.false_eq_true, ↓reduceIte] at hx; exact floopNext_exit ha hx
+      · simp only [ha, ↓reduceIte] at hx
+        obtain ⟨hlt, hi⟩ := sep_lift.mp hx
+        exact floopNext_repeat ha (n' := μ s') (by omega) (sep_lift.mpr ⟨rfl, hi⟩)) s (μ s)
+  exact h.pre fun r hr => sep_lift.mpr ⟨rfl, hr⟩
+
 /-- **A dispatch loop** (a labelled `switch` whose prongs `continue :sw`; the selector is the
 locals field `dispatchValueN`, read by `sel`), total correctness: the invariant is indexed by the
 selector's state, and the measure combines the consumed data and the state's rank as
