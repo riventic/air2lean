@@ -17,7 +17,8 @@ kept, and an error `e` meets `E e`. The memory at an error is not part of the ou
 * **An error claim** is `FErrTriple (· = e) P c (fun _ => ⟪False⟫)`: `c` throws `e` from every
   memory that holds `P`, never returns, never hangs, and no other error (`stackOverflow`
   included) occurs. `FErrTriple.run_err` reads the run back from one memory,
-  `FErrTriple.result_throw` (`Init.lean`) the equation `x = throw e` of a pure `Result`.
+  `FErrTriple.run_init` the run from the memory at program start and `FErrTriple.result_throw`
+  (both `WitnessStart.lean`) the equation `x = throw e` of a pure `Result`.
 * **Structural rules**: `conseq`, `frame`, `bind`, `ex`, `lift`, `eupd`, `eupd_post`, `congr`,
   `ofTotal` (every total rule is a rule here), `throw` (an error that `E` allows).
 * **Step rules** of the commands that throw (`@[fsym]`): a store to a `const` global

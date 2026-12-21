@@ -54,13 +54,13 @@ theorem writeTable_illegal_spec (i : BitVec 64) (v : BitVec 32) (h : i.toNat < 3
 
 /-- The memory at program start knows the table, under every placement
 (`Witness.FAdmit.At.init_cbytesAt`). -/
-theorem table_at (σ : Placement) : Witness.FAdmit.At (mem0 σ) (cpts ⟨some 3, 0⟩ 4
+theorem Layout.table_at (σ : Placement) : Witness.FAdmit.At (mem0 σ) (cpts ⟨some 3, 0⟩ 4
     (#v[(10 : BitVec 32), (20 : BitVec 32), (30 : BitVec 32)] : Vector (BitVec 32) 3)) := by
   obtain ⟨A, hA, r, rF, hh, hp⟩ :=
     Witness.FAdmit.At.init_cbytesAt σ globals0 (by decide) (j := 3) (by decide) rfl
   exact ⟨r, rF, hh, cpts_of_cbytesAt (by simpa using hA (by decide)) (by decide) rfl hp⟩
 
-theorem mem0_fseq (σ : Placement) : (mem0 σ).FSeq := Mem.init_fseq σ globals0 (by decide +kernel)
+theorem Layout.mem0_fseq (σ : Placement) : (mem0 σ).FSeq := Mem.init_fseq σ globals0 (by decide +kernel)
 
 /-- The run from the memory at program start, under every placement: it knows the table
 (`table_at`), so `writeTable_illegal_spec` applies there. -/

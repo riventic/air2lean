@@ -31,6 +31,9 @@ admissibility predicates inherit it:
 * `FAdmit.At.aptsE` makes a word's plain bytes its atomic points-to before the first atomic op
   (`Holds.retag`: no atomic location constrains a tag); a counterexample that the kernel runs
   from a given memory states its input with `FAdmit.At`.
+* `FAdmit.At.init_cbytesAt`: the start memory knows every `const` global's bytes;
+  `FErrTriple.run_init` and `FErrTriple.result_throw` read an error claim (`ErrTriple.lean`)
+  back as the run from the start memory and as the equation of a pure `Result`.
 
 The bound of owned bytes below `2 ^ 63` (the memory's live layout) is a facts lemma
 (`MemFacts.bytesAt_bound`, `MemFacts.regionIn_bound` in `Full/Region`); a witness that needs it
