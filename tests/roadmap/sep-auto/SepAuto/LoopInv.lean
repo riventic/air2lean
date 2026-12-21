@@ -165,6 +165,55 @@ def bad (p : Ptr) (n : BitVec 32) : MemM Unit := do
   | .ret => pure ()
   | _ => throw .panic
 
+/-- `while (i < n) : (i += 1) { if (*p == 0) return; }`: a loop with two exits. -/
+def find.loop (p : Ptr) (n : BitVec 32) : MM Locals Exit := do
+  let i ← pure ((← get).i)
+  if Zig.lt false i n then (do
+    let v ← Zig.load (BitVec 64) 8 p
+    if v == 0 then (do
+      pure .ret)
+    else (do
+      let i' ← Zig.add false ((← get).i) (1 : BitVec 32)
+      modify (fun s => { s with i := i' })
+      pure .rep))
+  else (do
+    pure .brk)
+
+@[fsym_inv] def find.loop.inv (p : Ptr) (n : BitVec 32) (v0 : BitVec 64) (s : Locals) : FAssn :=
+  ⟪s.i.toNat ≤ n.toNat⟫ ⋆ up (pts p 8 v0)
+
+@[fsym_inv] def find.loop.meas (n : BitVec 32) (s : Locals) : Nat :=
+  n.toNat - s.i.toNat
+
+/-- The exit post names each exit by a `match` on it (no equation for `r.1`). -/
+@[fsym_inv] def find.loop.post (p : Ptr) (n : BitVec 32) (v0 : BitVec 64) (r : Exit × Locals) :
+    FAssn :=
+  ⟪match r.1 with
+   | .ret => v0 = 0
+   | .brk => True
+   | .rep => False⟫ ⋆ up (pts p 8 v0)
+
+def find (p : Ptr) (n : BitVec 32) : MemM Bool := do
+  let e ← ((do
+    modify (fun s => { s with i := (0 : BitVec 32) })
+    match ← ((do
+      Zig.loop (find.loop p n) again) : MM Locals Exit) with
+    | .brk => (do
+      pure .brk)
+    | e => pure e) : MM Locals Exit).run' (default : Locals)
+  match e with
+  | .ret => pure true
+  | .brk => pure false
+  | .rep => throw .panic
+
+/-- **A continuation that matches the exit**, after an exit post that names several exits: the
+walk splits the `match` that the continuation runs from the loop's result (`StateT.run (match
+x.fst with …) x.snd`), one case per exit. -/
+theorem find_total (p : Ptr) (n : BitVec 32) (v : BitVec 64) :
+    FTotalTriple (up (pts p 8 v)) (find p n) (fun b => ⟪b = true → v = 0⟫ ⋆ up (pts p 8 v)) := by
+  unfold find
+  fsym
+
 section
 open Lean Meta Elab Tactic Zig.Full.Auto.Report
 -- The claims below are quoted inside `run_tac`: unhygienic, so they name the example's variables.

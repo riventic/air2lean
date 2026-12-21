@@ -175,20 +175,25 @@ short transfers, zero requests, oversized counts and lengths, and an oversized h
 
 `StdIo.lean` (0.15.2) and `ReadClose/EnvStd17.lean` (0.17.1; `ReadClose/EnvStd16.lean` is the
 same file for 0.16.0, `scripts/fixtures.py instance`) prove these theorems on the generated
-code, from ENV-01 and the ENV-03 models only. No std function has a hand-written model.
+code, from ENV-01 and the ENV-03 models only. No std function has a hand-written model. Each
+is a total triple of the full-state logic over the host fragment `hostOwn H` and the buffer's
+bytes (`docs/sep-full-state.md` §Environment fragments), walked by `fsym` with the host rules of
+`ZigLean/Sep/Full/EnvHost.lean`; the loops' invariants are `@[fsym_inv]` definitions in the
+proof files (hand-written: no generator family covers them yet, engine-ledger row
+`env-host-resource`).
 
-- `EnvStd15.Proofs.writeAllClose_spec`: on an open descriptor whose buffer bytes are in
-  memory, in a single-threaded memory, the generated code never faults, and leaves memory
-  blocks unchanged. It either writes the whole buffer (the `wrote` events concatenate to it),
-  or returns the first error under std's Zig error name after a proper prefix. On both paths
-  the handle is closed exactly once and last, is then no longer open, and other handles are
-  unchanged. Partial writes are retried by the translated `fs.File.writeAll` loop. Each
-  `write` offers at most `0x7ffff000` bytes (`posix.write`'s cap).
-  `writeAllClose_spec_replay` restates it for any `Ops σ` through `Ops.replay`.
+- `EnvStd15.Proofs.writeAllClose_spec`: on an open descriptor whose buffer bytes are owned,
+  the generated code never faults and terminates, and the buffer is unchanged. It either
+  writes the whole buffer (the `wrote` events concatenate to it), or returns the first error
+  under std's Zig error name after a proper prefix. On both paths the handle is closed exactly
+  once and last, is then no longer open, and other handles are unchanged. Partial writes are
+  retried by the translated `fs.File.writeAll` loop. Each `write` offers at most `0x7ffff000`
+  bytes (`posix.write`'s cap). `writeAllClose_exact` states the host after the writes exactly;
+  `writeAllClose_spec_replay` restates the spec for any `Ops σ` through `Ops.replay`.
 - `EnvStd17.Proofs.readClose_spec` and `EnvStd16.Proofs.readClose_spec`: on an open descriptor
   and a nonempty writable buffer, the result is the received byte count, with those bytes now
   in the buffer, or the error's name in `posix.read`'s switch. The handle is closed exactly
-  once and last.
+  once and last. `readClose_exact` states the result and the host through `Host.afterRead`.
 - Two `#guard` runs execute the generated `writeAllClose` against a scripted host. In the
   first, five bytes are accepted two at a time. In the second, a `brokenPipe` after the first
   write stops the loop, and the handle is still closed once.
