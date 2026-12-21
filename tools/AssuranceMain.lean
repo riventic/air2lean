@@ -49,7 +49,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
   if args.rename.isSome && !args.declarations then
     throw <| IO.userError "assurance: --rename needs --declarations"
   try
-    let renaming ← match args.rename with
+    let names ← match args.rename with
       | none => pure {}
       | some file => IO.ofExcept <| (Json.parse (← IO.FS.readFile file)).bind
           Air2Lean.Assurance.Renaming.ofJson
@@ -59,7 +59,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
       throw <| IO.userError s!"not a module name: {m}"
     let opts := maxRecDepth.set (maxHeartbeats.set {} 0) 100000
     let env ← Air2Lean.Assurance.importAudited modules opts
-    let run := if args.declarations then Air2Lean.Assurance.declarations args.modules renaming
+    let run := if args.declarations then Air2Lean.Assurance.declarations args.modules names
       else Air2Lean.Assurance.report args.modules args.allDeclarations args.families
     let (result, _) ← run.toIO
       { fileName := "<assurance>", fileMap := default, options := opts, maxHeartbeats := 0,

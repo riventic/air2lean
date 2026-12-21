@@ -4,8 +4,8 @@
   regen.sh [--pr] [--only STEP[,STEP]] [--no-commit] [--keep-going]   regenerate
   regen.sh --check [--pr]                                             check only (preflight, op table, pins)
   regen.sh --list [--json]                                            steps, scope and outputs
-  regen.sh --relocate MAP [--dry-run]                                 move modules (see below)
-  regen.sh --relocate-compare MAP OLD NEW                             compare audits across a move
+  regen.sh --relocate MAP [--dry-run] [--declarations FILE]           move modules (see below)
+  regen.sh --relocate-compare MAP OLD NEW                             compare declarations across a move
 
 Each step drives the repository's own generator (coverage.py, premises.py, theorem-inventory.py,
 support-matrix.py, gen-integrity.py, provenance-evidence.py, ...). A step whose own check passes is
@@ -28,13 +28,19 @@ by scripts/generated.py. `--no-commit` stops before that commit.
 list: module names (`Lib.Dir.Mod`, also inside `_private.`/hygienic names), paths
 (`Lib/Dir/Mod.lean`, `../Lib/...`), the short forms prose uses (`Dir/Mod`, with a leading
 directory of SHORT_ROOTS dropped) and an emptied directory where it stands for itself (`Lib/Dir/`
-becomes the directory that holds its modules' new places). It refuses a dirty tree, a module in
-an emptied directory without a row, and a target that exists. It reports what no row can rewrite
-(an emptied directory before a name: a deleted module, a `{A,B}` list) for a hand edit; the
+becomes the directory that holds its modules' new places). A `namespaces` row renames a
+namespace: qualified names everywhere, and in Lean its namespace commands, `open` commands and
+relative names. A relocation that renames declarations needs the built tree's declaration list
+under its renaming (`--declarations FILE`, else made with `scripts/assumptions.py --declarations`):
+it refuses a new name that two declarations would share; a `renames` row resolves one, made by
+hand before the relocation. It refuses a dirty tree, a module in an emptied directory without a
+row, and a target that exists. It reports what no row can rewrite (an emptied directory before a
+name: a deleted module, a `{A,B}` list; a relative name outside Lean) for a hand edit; the
 generated files follow with `regen.sh --pr`. It is
 re-runnable: an open branch applies the same file to itself, then merges. `--dry-run` reports the
 moves, rewrites and residual mentions and changes nothing. `--relocate-compare MAP OLD NEW` compares
-two `scripts/assumptions.py --all-declarations` reports of the trees before and after.
+the declaration lists of the trees before (under the renaming) and after: the same declarations
+with the same kernel fingerprints.
 Exit 0: up to date; 1: a step failed; 2: usage; 3: provenance needs commits (--no-commit).
 """
 import argparse
@@ -1012,10 +1018,12 @@ def name_check(relocation, report):
 def relocate(map_path, dry_run=False, root=ROOT, declarations=None):
     """Apply (or with dry_run, report) a relocation: `git mv` each module, then rewrite every
     reference in the tracked files outside `frozen`. A relocation that renames declarations first
-    checks the declaration list of the built tree (`declarations`, else made now): it refuses a new
-    name two declarations would share and, applied, a rename row not made yet. Re-runnable: moved
-    modules are skipped and a tree without old names is left as it is, so a branch made before the
-    move applies the same file to itself. Returns the report as text lines."""
+    checks the declaration list of a built tree (`declarations`, else made now from this one): it
+    refuses a new name two declarations would share and a rename row that names no declaration, and
+    lists the rename rows the list still has the old declaration of (made by hand in the commit
+    before the relocation, or still to make: a missed one fails the build and the comparison).
+    Re-runnable: moved modules are skipped and a tree without old names is left as it is, so a
+    branch made before the move applies the same file to itself. Returns the report as text lines."""
     moves, emptied, errors, notes = relocation_plan(Relocation(map_path), root)
     relocation = Relocation(map_path, emptied)
     pending = []
@@ -1023,12 +1031,8 @@ def relocate(map_path, dry_run=False, root=ROOT, declarations=None):
         report = declaration_list(relocation, root, declarations)
         collisions, pending, stale = name_check(relocation, report)
         errors += [f'name collision {line}: add a rename row' for line in collisions] + [f'rename row {line}' for line in stale]
-        if pending and not dry_run:
-            errors.append('rename rows not made yet (a hand edit, its own commit, before the relocation): '
-                          + ', '.join(pending))
-        notes.append(f'{len(report["declarations"])} declaration(s) of {len(report["modules"])} module(s) '
-                     f'checked: no new name is two declarations\'' if not collisions else
-                     f'{len(collisions)} name collision(s)')
+        notes.append(f'{len(report["declarations"])} declaration(s) of {len(report["modules"])} module(s) checked: '
+                     'no new name is two declarations\'')
     if errors:
         raise Failed('relocation blocked:\n  ' + '\n  '.join(errors))
     if not dry_run:
@@ -1076,7 +1080,8 @@ def relocate(map_path, dry_run=False, root=ROOT, declarations=None):
     report += [f'move {src} -> {dst}' for src, dst in moves]
     report += ['rewrite ' + line for line in changed]
     report += ['note ' + line for line in notes + frozen_hits]
-    report += [f'pending rename {line} (a hand edit before the relocation)' for line in pending]
+    report += [f'rename {line}: made by hand before the relocation (the list predates it, or it is still to make)'
+               for line in pending]
     report += [f'residual {line}' for line in residuals]
     if residuals:
         report.append(f'{len(residuals)} residual mention(s) of a relocated directory or namespace: edit them by hand')

@@ -350,11 +350,10 @@ class Names(Repo):
         renames = [{'from': 'Zq.a', 'to': 'Zq.Legacy.a'}]
         legacy = row('Zq.Legacy.a', 'ZigLean.Xc.Rules', original='Zq.a')
         report = self.relocate_with([full, legacy], renames, dry_run=True)
-        self.assertIn('pending rename Zq.a -> Zq.Legacy.a (a hand edit before the relocation)', report)
-        with self.assertRaisesRegex(regen.Failed, 'rename rows not made yet'):
-            self.relocate_with([full, legacy], renames)
-        # made by hand (its own commit): the tree's list has the new name
-        self.relocate_with([full, row('Zq.Legacy.a', 'ZigLean.Xc.Rules')], renames)
+        self.assertTrue(any(line.startswith('rename Zq.a -> Zq.Legacy.a: made by hand') for line in report), report)
+        # made by hand (its own commit): a list of that tree has the new name
+        report = self.relocate_with([full, row('Zq.Legacy.a', 'ZigLean.Xc.Rules')], renames)
+        self.assertFalse(any(line.startswith('rename ') for line in report), report)
         self.assertEqual(self.read('Proofs/Fam/Xg/Ops.lean'), 'import ZigLean.Xb.Core.AutoAll\nopen Zq\n')
 
     def test_the_list_must_fit(self):
