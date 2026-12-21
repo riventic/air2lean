@@ -46,7 +46,7 @@ def setup (first : Bool) : MemM Unit := do
     as s (do let b ← Thread.futexWait q 0 false; unless b do throw .illegal)
     modify fun m => { m with current := 0 }
   if first then sleeper
-  storeBytes p 8 (Array.replicate 40 (.val 0))
+  storeBytes p 8 (Array.replicate 40 (.int 0))
   unless first do sleeper
 
 /-- The memory after `setup`. -/
@@ -131,7 +131,7 @@ theorem word_starts {x : Xc} {A : ThreadId → Prop}
     (h8 : 8 % nb = 0) (hv : (⟨1, o, hok⟩ : Word n nb).Holds (mem false) 0) :
     (⟨1, o, hok⟩ : Word n nb).Ok (mem false) A ∧
       ((⟨1, o, hok⟩ : Word n nb).hist (mem false)).size = 1 ∧
-      ((⟨1, o, hok⟩ : Word n nb).hist (mem false))[0]!.Val 0 ∧
+      ((⟨1, o, hok⟩ : Word n nb).hist (mem false))[0]!.Val (0 : BitVec n) ∧
       ∀ c, VClock.le ((⟨1, o, hok⟩ : Word n nb).hist (mem false))[0]!.clock c = true := by
   obtain ⟨blk, hb, hl, hs, ha, hk⟩ := mem_blk
   refine Word.Ok.init ⟨blk, hb, hl, by show o + nb ≤ _; omega, ?_, by rw [hk]; decide,
@@ -140,6 +140,11 @@ theorem word_starts {x : Xc} {A : ThreadId → Prop}
   show (blk.addr + o) % nb = 0
   rcases hok with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> omega
 
+theorem zero_at {n o : Nat}
+    (h : (n = 64 ∧ o = 0) ∨ (n = 32 ∧ (o = 16 ∨ o = 20 ∨ o = 24 ∨ o = 32))) :
+    (intOfBytes n (curBytes (mem false) 1 o (n / 8))).run = some (.ok 0) := by
+  rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl | rfl | rfl | rfl⟩ <;> decide +kernel
+
 /-- Both mutexes' words at the start (`LockWord.WInv.make`, the word part of `FLock.Pair.start`). -/
 theorem lock_starts {L : LockWord} (hb : L.b = 1) (ho : L.o = 16 ∨ L.o = 32) {P : ThreadId → LPh}
     (h0 : P 0 = .out) (h2 : P 2 = .away) (hg : ∀ u, u ≠ 0 → u ≠ 2 → P u = .gone) :
@@ -147,10 +152,8 @@ theorem lock_starts {L : LockWord} (hb : L.b = 1) (ho : L.o = 16 ∨ L.o = 32) {
   obtain ⟨blk, hbk, hl, hs, ha, hk⟩ := mem_blk
   have hth : (mem false).clocks.size = (mem false).threads.size ∧ 2 < (mem false).threads.size ∧
       joinedB (mem false) 2 = false := by decide +kernel
-  have hz : ∀ o, o = 16 ∨ o = 32 →
-      (intOfBytes 32 (curBytes (mem false) 1 o 4)).run = some (.ok 0) := by
-    rintro o (rfl | rfl) <;> decide +kernel
-  refine .make hth.1 (fun u => ?_) ?_ (by unfold LockWord.U32; rw [hb]; exact hz _ ho)
+  refine .make hth.1 (fun u => ?_) ?_
+    (by unfold LockWord.U32; rw [hb]; exact zero_at (.inr ⟨rfl, by omega⟩))
     (fun l h => by rw [mem_atomics] at h; simp at h) (fun w hw => ?_) fun e he hh u _ hu => ?_
   · by_cases e0 : u = 0
     · subst e0; exact .inl ⟨.inl h0, Nat.lt_trans (by decide) hth.2.1, rfl⟩
@@ -169,25 +172,21 @@ theorem lock_starts {L : LockWord} (hb : L.b = 1) (ho : L.o = 16 ∨ L.o = 32) {
       · subst e2; exact (lock_fp e he (hh.1.trans hb)).2
       · exact absurd (hg u e0 e2) hu
 
-theorem zero_at {n o : Nat} (h : (n = 64 ∧ o = 0) ∨ (n = 32 ∧ (o = 20 ∨ o = 24))) :
-    (intOfBytes n (curBytes (mem false) 1 o (n / 8))).run = some (.ok 0) := by
-  rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl | rfl⟩ <;> decide +kernel
-
 /-- **The condition's start after a join, beside a sleeper at another futex** (module doc). -/
 theorem cond_starts (x : Xc) :
     (RwProd.C 1 0).Inv (RwProd.L 1 0 R) (G x) (mem false) :=
   have hS := word_starts (x := x) (A := fun _ => False) (n := 32) (nb := 4) (o := 20)
     (hok := .inl ⟨rfl, rfl⟩) (fun _ => False.elim) (by decide) rfl rfl
-    (zero_at (.inr ⟨rfl, .inl rfl⟩))
+    (zero_at (.inr ⟨rfl, by decide⟩))
   have hE := word_starts (x := x) (A := fun _ => False) (n := 32) (nb := 4) (o := 24)
     (hok := .inl ⟨rfl, rfl⟩) (fun _ => False.elim) (by decide) rfl rfl
-    (zero_at (.inr ⟨rfl, .inr rfl⟩))
+    (zero_at (.inr ⟨rfl, by decide⟩))
   FCond.Inv.start (C := RwProd.C 1 0) hS.2.1 hS.2.2.1 hE.2.1 hE.2.2.1
     (fun u => by unfold G; split <;> rfl) fun w hw => (mem_keys w hw).2.2.1
 
 /-- **The reader/writer lock's start there** (module doc). -/
 theorem rwlock_starts (x : Xc) (hR : R (fun _ => x) rnil) :
-    (RwProd.M 1 0).WInv ((RwProd.M 1 0).pl (G x)) (mem false) ∧
+    (RwProd.M (Xc := Xc) 1 0).WInv ((RwProd.M 1 0).pl (G x)) (mem false) ∧
       (RwProd.L 1 0 R).WInv ((RwProd.L 1 0 R).pl (G x)) (mem false) ∧
       ∃ rX, (RwProd.W 1 0 R R_plain R_fixed).Base (FClient.none Xc) 40 .stack (G x) rX
         (mem false) := by
@@ -199,13 +198,16 @@ theorem rwlock_starts (x : Xc) (hR : R (fun _ => x) rnil) :
     (o := 0) (hok := .inr ⟨rfl, rfl⟩) (fun _ => .inl) (by decide) rfl rfl (zero_at (.inl ⟨rfl, rfl⟩))
   have hS := word_starts (x := x) (A := fun u => (G x u).1.phB ≠ .gone) (n := 32) (nb := 4)
     (o := 20) (hok := .inl ⟨rfl, rfl⟩) (fun _ => .inr) (by decide) rfl rfl
-    (zero_at (.inr ⟨rfl, .inl rfl⟩))
+    (zero_at (.inr ⟨rfl, by decide⟩))
   have hE := word_starts (x := x) (A := fun u => (G x u).1.phB ≠ .gone) (n := 32) (nb := 4)
     (o := 24) (hok := .inl ⟨rfl, rfl⟩) (fun _ => .inr) (by decide) rfl rfl
-    (zero_at (.inr ⟨rfl, .inr rfl⟩))
+    (zero_at (.inr ⟨rfl, by decide⟩))
   let W := RwProd.W 1 0 R R_plain R_fixed
   let C := RwProd.C (Xc := Xc) 1 0
   let rP : Res := ⟨FHeap.empty, Know.none, Ghost.atExt 1 (ECell.auth1 40 .stack Frac.one)⟩
+  have hnone : ∀ {r : Res}, r.heap = FHeap.empty → r.gh.share = Ghost.unit.share →
+      ∀ l, r.owned l = none := fun h1 h2 l => by
+    simp only [Res.owned, h1, h2]; rfl
   have hx : ∀ u, (G x u).2.x = x := fun u => by unfold G; split <;> rfl
   have ho : ∀ u, (G x u).2.w = .out ∧ (G x u).2.c = .out ∧ (G x u).2.sp = .out := fun u => by
     unfold G; split <;> exact ⟨rfl, rfl, rfl⟩
@@ -229,7 +231,7 @@ theorem rwlock_starts (x : Xc) (hR : R (fun _ => x) rnil) :
     (FHeap.disjoint_empty _).symm (fun V hV => ?_)
     (.right (.right (.of_bauth (R := emp) (q := Frac.one) (sep_emp.mpr ⟨rfl, rfl, rfl⟩))))
     trivial (fun _ _ h => h.elim) ⟨rnil, fun _ => rfl, fun _ _ h => nomatch h⟩
-    (fun l h => absurd rfl h) fun l h => ?_⟩
+    (fun l h => absurd (hnone rfl rfl l) h) fun l h => ?_⟩
   · -- no access touches the empty resource, and none is to a later block
     have hb : ∀ e ∈ (mem false).footprint, e.block < (mem false).blocks.size := by decide +kernel
     rcases h with ⟨x, -, -, h⟩ | ⟨x, -, -, h⟩ | h
@@ -249,7 +251,7 @@ theorem rwlock_starts (x : Xc) (hR : R (fun _ => x) rnil) :
     · rcases (Res.owned_sep rfl rfl).mp h with h | h
       · exact Classical.byContradiction fun hn =>
           h (cellsAt_owned_none fun hin => hn (hE.1.cellIn hin))
-      · exact absurd rfl h
+      · exact absurd (hnone rfl rfl l) h
 
 /-- The condition's state is not `Ok` at every thread there: the helper that was joined does not
 know `main`'s store. -/
@@ -259,8 +261,8 @@ theorem not_every_thread : ¬ (RwProd.C (Xc := Xc) 1 0).S.Ok (mem false) := fun 
   obtain ⟨i, hi, he⟩ := Array.any_eq_true.mp hf
   simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at he
   obtain ⟨⟨⟨⟨hb, ho⟩, hl⟩, ha⟩, hc⟩ := he
-  rcases h.wfp _ (Array.getElem_mem hi) ⟨hb, 20, by omega, by omega, Nat.le_refl _, by decide⟩ with
-    ⟨h', -⟩ | h'
+  rcases h.wfp _ (Array.getElem_mem hi) ⟨hb, 20, by omega, by omega, Nat.le_refl _,
+    Nat.lt_add_of_pos_right (by decide)⟩ with ⟨h', -⟩ | h'
   · rw [ha] at h'; cases h'
   · have := h' 1 (by decide +kernel) trivial
     rw [hc] at this; cases this
