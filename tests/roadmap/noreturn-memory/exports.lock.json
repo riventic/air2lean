@@ -37,7 +37,8 @@
   "manifest_sha256": "5441f97b44cc111b393290699b075c845114f10cb9241ca5027435602689cae4",
   "schema": 1,
   "sources_sha256": {
-    "capture.zig": "315de71e5ecdedf92af35e3df51578c7cdb046ff169ef90c9e5a8bc01aa92128",
+    "capture.zig": "25e1e70ddc6b2c2d706cbc7eb9e8376296e8346431ecfed6feccebaebcc6ab02",
+    "layout_probe.zig": "2b89893b21254b7ba44c17db7a112dd117753bbb67cb0e6ad1d8fabf3c4a6a18",
     "noreturn_memory.zig": "ce343ada105d12480a5839324086488e44023303f40ed976c98a0e017a86cb40"
   }
 }
