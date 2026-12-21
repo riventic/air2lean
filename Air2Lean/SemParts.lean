@@ -109,6 +109,33 @@ theorem noFrag_leBytes (o : Zig.ByteOrder) (w : Nat) {a : Array Zig.Byte} (ha : 
   · exact ha
   · exact noFrag_append (noFrag_reverse (noFrag_extract ha _ _)) (noFrag_extract ha _ _)
 
+/-- A stored error code holds no pointer. -/
+theorem noFrag_errBytesW (b : Nat) (n : Option Zig.ErrName) :
+    noFrag (Zig.errBytesW b n) = true := by
+  refine noFrag_padTo ?_ _
+  rw [noFrag_iff]
+  intro x hx
+  cases n with
+  | none => rw [(Array.mem_replicate.1 hx).2]; rfl
+  | some e =>
+    obtain ⟨i, rfl⟩ := Array.mem_ofFn.1 hx
+    dsimp only
+    split <;> rfl
+
+theorem noFrag_errorEncW (b : Nat) (d : Zig.ErrorDomain) (n : Zig.ErrName) :
+    noFrag ((Zig.errorEncW b d).encode n) = true := by
+  change noFrag (if d.names.contains n then Zig.errBytesW b (some n)
+    else Array.replicate (Zig.errCodeSize b) .undef) = true
+  split
+  · exact noFrag_errBytesW b _
+  · exact noFrag_replicate_undef _
+
+theorem noFrag_optionalErrorEncW (b : Nat) (d : Zig.ErrorDomain) (n : Option Zig.ErrName) :
+    noFrag ((Zig.optionalErrorEncW b d).encode n) = true := by
+  cases n with
+  | none => exact noFrag_errBytesW b none
+  | some e => exact noFrag_errorEncW b d e
+
 theorem noFrag_flatten {as : Array (Array Zig.Byte)} (h : ∀ a ∈ as, noFrag a = true) :
     noFrag as.flatten = true := by
   rw [noFrag_iff]
@@ -1116,6 +1143,22 @@ theorem unitVal_ok (f : Func) : ∀ n t v, unitVal? f n t = some v → P v := by
   | zero => intro t v hv; cases hv
   | succ n ih =>
     intro t v hv
+    have hitems : ∀ (len : Nat) (c : TyId),
+        (if len == 0 then some Value.aggNil
+          else (unitVal? f n c).map fun v => .ofList (List.replicate len v)) = some v → P v := by
+      intro len c hv
+      split at hv
+      · cases hv; exact h.nil
+      · obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 hv
+        refine (h.ofList _).2 fun x hx => ?_
+        rw [List.eq_of_mem_replicate hx]; exact ih _ _ hw
+    have hfields : ∀ {α : Type} (l : List α) (g : α → TyId),
+        (l.mapM fun a => unitVal? f n (g a)).map Value.ofList = some v → P v := by
+      intro α l g hv
+      obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.1 hv
+      refine (h.ofList _).2 fun x hx => ?_
+      obtain ⟨_, _, ha⟩ := Option.mapM_mem _ _ _ hvs x hx
+      exact ih _ _ ha
     simp only [unitVal?] at hv
     split at hv
     · cases hv; exact h.void
@@ -1123,21 +1166,13 @@ theorem unitVal_ok (f : Func) : ∀ n t v, unitVal? f n t = some v → P v := by
     · split at hv
       · split at hv <;> cases hv; exact h.int _ _ _
       · cases hv
-    all_goals first
-      | (split at hv
-         · cases hv; exact h.nil
-         · obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 hv
-           refine (h.ofList _).2 fun x hx => ?_
-           rw [List.eq_of_mem_replicate hx]; exact ih _ _ hw)
-      | (split at hv
-         · cases hv
-         · obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.1 hv
-           refine (h.ofList _).2 fun x hx => ?_
-           obtain ⟨_, _, ha⟩ := Option.mapM_mem _ _ _ hvs x hx; exact ih _ _ ha)
-      | (obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.1 hv
-         refine (h.ofList _).2 fun x hx => ?_
-         obtain ⟨_, _, ha⟩ := Option.mapM_mem _ _ _ hvs x hx; exact ih _ _ ha)
-      | cases hv
+    · exact hitems _ _ hv
+    · exact hitems _ _ hv
+    · split at hv
+      · cases hv
+      · exact hfields _ _ hv
+    · exact hfields _ id hv
+    · cases hv
 
 /-- The result of a `ret_load` whose pointee has no bits has `P`. -/
 theorem retUnit_ok {f : Func} {o : Option TyId} {v : Value} (hv : o.bind (retUnit? f) = some v) :
@@ -1303,15 +1338,16 @@ theorem unitVal?_unique (f : Func) : ∀ n t v, unitVal? f n t = some v →
       · next ht =>
         simp only [valOkIn, ht, Bool.and_eq_true] at hw
         exact hitems _ _ hv hw.1.2 hw.2
-      · next ht =>
+      · next fields ht =>
         split at hv
         · cases hv
         · next hl =>
-          simp only [valOkIn, ht, hl, Bool.false_eq_true, if_false, Bool.and_eq_true] at hw
-          exact hfields _ (·.2) hv (by simpa using hw.1) hw.2
-      · next ht =>
+          simp only [valOkIn, ht, hl, Bool.false_eq_true, ite_false, Bool.and_eq_true] at hw
+          exact hfields fields.toList (fun ft => ft.2) hv
+            (by rw [Array.length_toList]; exact hw.1) hw.2
+      · next fields ht =>
         simp only [valOkIn, ht, Bool.and_eq_true] at hw
-        exact hfields _ id hv (by simpa using hw.1) hw.2
+        exact hfields fields.toList id hv (by rw [Array.length_toList]; exact hw.1) hw.2
       · cases hv
 
 end Air2Lean.Sem
