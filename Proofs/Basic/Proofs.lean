@@ -1,4 +1,8 @@
 import Proofs.Basic.Common
+import Proofs.Basic.Inv
+import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Full.Witness
+import ZigLean.Witness
 
 /-!
 # Proofs about `examples/basic/basic.zig`
@@ -8,6 +12,9 @@ extent the translation is faithful (see the differential tests in `tests/diff/`)
 -/
 
 open Basic
+open scoped Zig.Full
+open Zig (MemM)
+open Zig.Full (FAssn FTotalTriple)
 
 theorem tardiness_spec (a b : BitVec 32) :
     tardiness a b = pure (if b.toNat < a.toNat then a - b else 0) := by
@@ -126,3 +133,15 @@ theorem sum_spec (xs : Array (BitVec 32)) (hs : xs.size < 2 ^ 32) :
     rw [hrun]
     simp [zig_unfold]
   · rw [hpost, psum, List.take_of_length_le (by simp)]
+
+/-- `sum` in `FTotalTriple`, inlined under `StateT.lift`: `fsym` walks its loop with the invariant
+that `air2lean-invgen` generated (`Proofs/Basic/Inv.lean`, a fold over the items), for an input
+whose sum fits in `u64`; the frame `P` stays outside. -/
+theorem sum_total (P : FAssn) (xs : Array (BitVec 32)) (hs : xs.size < 2 ^ 64)
+    (hsum : (xs.toList.map BitVec.toNat).sum < 2 ^ 64) :
+    FTotalTriple P (StateT.lift (sum xs) : MemM (BitVec 64))
+      (fun r => ⟪r.toNat = (xs.toList.map BitVec.toNat).sum⟫ ⋆ P) := by
+  fsym
+
+nonvacuity_witness sum_total :=
+  ⟨Zig.Full.FAssn.emp, #[1, 2], by decide, by decide, Zig.Witness.FAdmit.of_emp⟩

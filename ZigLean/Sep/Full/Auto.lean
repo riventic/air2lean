@@ -1619,7 +1619,8 @@ def omegaDisch (cases := true) : Simp.Discharge := fun e => do
 on a read item, `splitDiscr`) as rewrites. `substCtor` replaces the read where a fact names it;
 this is the read that only a fact's normal form exposes (the items `(c.toList.drop i).map f`
 from the read on: `f c[i] + …`), so the case's constructor reaches the arithmetic. With the
-collections `c` of the equations. -/
+collections `c` of the equations, and of the equations of a read item's value (`x.toNat =
+c[i].toNat`), whose items from the read on come off the same way. -/
 def itemEqCtx (ctx : Simp.Context) : MetaM (Simp.Context × Array Expr) := do
   let some base := ctx.simpTheorems[0]? | return (ctx, #[])
   -- (a constructor of a type with fields or several constructors: not a number)
@@ -1635,7 +1636,12 @@ def itemEqCtx (ctx : Simp.Context) : MetaM (Simp.Context × Array Expr) := do
       if isItemRead l && (← ctor r) then pure (some false)
       else if isItemRead r && (← ctor l) then pure (some true)
       else pure none
-    let some inv := inv? | continue
+    let some inv := inv? | do
+      -- (an equation of a read item's value, `x.toNat = c[i].toNat`: a word item read and cast,
+      -- no rewrite; the item comes off `c.toList.drop i` all the same)
+      let value (e : Expr) := if e.getAppNumArgs > 0 && isItemRead e.appArg! then some e.appArg! else none
+      if let some e := value l <|> value r then colls := colls.push (e.getArg! 5)
+      continue
     thms ← thms.add (.fvar d.fvarId) #[] d.toExpr (inv := inv)
     colls := colls.push ((if inv then r else l).getArg! 5)
   if colls.isEmpty then return (ctx, colls)

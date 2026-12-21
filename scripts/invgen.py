@@ -163,6 +163,7 @@ OPEN_TARGETS, OPEN_CONTRACTS = open_cases()
 # target holds the invariants of `Proofs/<Family>/Gen/V<v>/H_<host>/Gen.lean` (namespace
 # `<Family>.Gen.V<v>.H_<host>`) at `<directory>/V<v>/H_<host>.lean`.
 GOLDEN = {
+    'Proofs/Basic/Inv.lean': ('Proofs.Basic.Gen', 'Basic', 'Proofs/Basic/Inv', []),
     'Proofs/Variants/Inv.lean': ('Proofs.Variants.Gen', 'Variants', 'Proofs/Variants/Inv', ['0.14.1']),
 }
 
