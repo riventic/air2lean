@@ -2746,4 +2746,109 @@ theorem holds_of_readSlice {α : Type} [Enc α] {m₀ m₁ : Mem} {f : Func} {t 
     exact ⟨rfl, hm.recordAt _ _ _⟩
   · exact hout _ _ j m hj hsize
 
+/-! ## The answers of certified functions
+
+A view answers a call of a certified function by its generated definition, on the items that
+`Zig.readSlice` reads from the memory `m₀` of the outermost call (`readAt`): the generated caller
+passes its own items on, and the callee's items of the same slice are the same. The answer touches
+no memory, so the view's run stays at `m₀`. -/
+
+/-- The value that `x` returns from `m₀`; its memory is dropped. -/
+def readAt {α : Type} (m₀ : Mem) (x : MemM α) : Result α := Prod.fst <$> x.run m₀
+
+theorem readAt_of_run {α : Type} {m₀ m₁ : Mem} {x : MemM α} {a : α}
+    (h : (x.run m₀).run = some (.ok (a, m₁))) : readAt m₀ x = pure a := by
+  unfold readAt; rw [Result.eq_pure_of_run h]; rfl
+
+theorem readAt_ok {α : Type} {m₀ : Mem} {x : MemM α} {a : α} (h : readAt m₀ x = pure a) :
+    ∃ m₁, (x.run m₀).run = some (.ok (a, m₁)) := by
+  obtain ⟨⟨b, m₁⟩, hx, rfl⟩ := Result.map_ok_inv (congrArg ExceptT.run h)
+  exact ⟨m₁, hx⟩
+
+/-- A function without memory whose answer is its generated definition (`r`, encoded by `enc`):
+from a memory up to reads of `m₀` it has the values that the view's answer has from `m₀`. -/
+theorem relLe_answer {le : Bool} {α : Type} {m₀ m : Mem} {x : Result (Value × Mem)} {r : Result α}
+    (enc : α → Value) (hx : RelLe le Eq x ((fun v => (enc v, m)) <$> r))
+    (henc : ∀ v, (enc v).noPtr = true) (hm : UpToReads m₀ m) :
+    RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+      x ((fun v => (enc v, m₀)) <$> r) := by
+  refine hx.imp id fun h => ?_
+  unfold RelR at h ⊢
+  simp only [ExceptT.run_map] at h ⊢
+  rcases hr : r.run with _ | (e | v) <;> rcases hxr : x.run with _ | (e' | p) <;>
+    simp only [hr, hxr] at h ⊢ <;>
+    first
+      | exact h
+      | (subst h; exact ⟨rfl, henc v, hm, rfl⟩)
+
+theorem RelLe.of_eq {α : Type} {x y : Result α} (h : x = y) : RelLe false Eq x y := by
+  subst h
+  refine .inr ?_
+  unfold RelR
+  rcases x.run with _ | (e | v) <;> first | trivial | rfl
+
+section Below
+open Lean.Order
+
+theorem RelLe.of_rel {α : Type} {x y : Result α} (h : x ⊑ y) : RelLe true Eq x y := by
+  cases h with
+  | bot => exact .inl ⟨rfl, rfl⟩
+  | refl => exact (RelLe.of_eq rfl).weaken
+
+/-- An approximation of a run that agrees with `y` is below `y`. -/
+theorem RelLe.of_below {le : Bool} {α β : Type} {R : α → β → Prop} {x x' : Result α} {y : Result β}
+    (hx : x' ⊑ x) (h : RelLe le R x y) : RelLe true R x' y := by
+  cases hx with
+  | bot => exact .inl ⟨rfl, rfl⟩
+  | refl => exact h.weaken
+
+/-- **Recursion.** Each function of `names` answers as `G`, where it has a behaviour, when it does so
+under every approximation of the program that answers `names` that way (`hstep`: the function's own
+composition step, `execFunc_viewCalls` with `le`). `ready` is what a caller has read: `Zig.readSlice`
+of each slice argument succeeds from `m₀`. -/
+theorem run_view_le {p : Prog} {names : List String} {G : Mem → Oracle}
+    {ready : Mem → String → List Value → Prop}
+    (hstep : ∀ call : Oracle, call ⊑ run p →
+      (∀ n ∈ names, ∀ m₀ args m, m₀.ClockWf → ready m₀ n args → UpToReads m₀ m →
+        RelLe true (fun (p q : Value × Mem) =>
+            p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+          ((call n args).run m) ((G m₀ n args).run m₀)) →
+      ∀ n ∈ names, ∀ f, p.lookup n = some f →
+      ∀ m₀ args m, m₀.ClockWf → ready m₀ n args → UpToReads m₀ m →
+        RelLe true (fun (p q : Value × Mem) =>
+            p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+          ((execFunc p call f args).run m) ((G m₀ n args).run m₀)) :
+    ∀ n ∈ names, ∀ m₀ args m, m₀.ClockWf → ready m₀ n args → UpToReads m₀ m →
+      RelLe true (fun (p q : Value × Mem) =>
+          p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((run p n args).run m) ((G m₀ n args).run m₀) := by
+  refine (run.fixpoint_induct p (motive := fun r => r ⊑ run p ∧
+    ∀ n ∈ names, ∀ m₀ args m, m₀.ClockWf → ready m₀ n args → UpToReads m₀ m →
+      RelLe true (fun (p q : Value × Mem) =>
+          p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((r n args).run m) ((G m₀ n args).run m₀)) ?_ ?_).2
+  · apply admissible_and
+    · exact fun c hc h => csup_le hc h
+    · apply admissible_pi; intro n; apply admissible_imp
+      apply admissible_pi; intro m₀; apply admissible_pi; intro args; apply admissible_pi; intro m
+      apply admissible_imp; apply admissible_imp; apply admissible_imp
+      exact admissible_apply (fun _ (o : List Value → MemM Value) => RelLe true _ ((o args).run m) _) n
+        (admissible_apply (fun _ (x : MemM Value) => RelLe true _ (x.run m) _) args
+          (admissible_apply (fun _ (r : Result (Value × Mem)) => RelLe true _ r _) m (relLe_adm _ _)))
+  · rintro r ⟨hle, ih⟩
+    refine ⟨fun name args => ?_, fun n hn m₀ args m hwf hr hm => ?_⟩
+    · show (match p.lookup name with | some f => execFunc p r f args | none => StateT.lift stuck) ⊑ run p name args
+      split
+      · rename_i f hf
+        rw [run_of_lookup hf]
+        exact execFunc_le hle p f args
+      · intro m; exact FlatOrder.rel.bot
+    · show RelLe true _ ((match p.lookup n with
+        | some f => execFunc p r f args | none => StateT.lift stuck : MemM Value).run m) _
+      split
+      · exact hstep r hle ih n hn _ ‹_› m₀ args m hwf hr hm
+      · exact .inl ⟨rfl, rfl⟩
+
+end Below
+
 end Air2Lean.Sem
