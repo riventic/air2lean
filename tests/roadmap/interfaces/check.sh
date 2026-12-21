@@ -45,7 +45,7 @@ if [ "${1:-}" = --native ]; then
   exit
 fi
 [ "$#" -eq 0 ] || { echo 'usage: check.sh [--native VERSION]' >&2; exit 2; }
-python3 -B scripts/lean-deps.py --build tests/roadmap/interfaces
+python3 -B scripts/lean-deps.py --build tests/roadmap/interfaces tests/roadmap/callbacks/CallbackModel.lean
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
 lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
