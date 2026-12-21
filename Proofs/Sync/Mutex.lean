@@ -67,8 +67,7 @@ theorem loop4_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : workLocals)
     (fits (Lo := lo) (workOf := workOf)).wp_readIo lo.st (a := 8) rfl (by decide)
       (fun _ _ _ hu => ⟨_, hu.rest, fun _ _ => id⟩) (fun _ _ _ hu => hu.io)
       (fun _ _ _ hu ht _ => U_rec _ hu ht),
-    ioMutex.lock_wp (fits (Lo := lo) (workOf := workOf)) rfl rfl rfl _ (gOut rp k) _ _ trivial
-      hp.unmetered,
+    ioMutex.lock_wp (fits (Lo := lo) (workOf := workOf)) rfl rfl rfl _ (gOut rp k) _ _ trivial hp,
     ioMutex.unlock_wp (fits (Lo := lo) (workOf := workOf)) rfl rfl rfl,
     (fits (Lo := lo) (workOf := workOf)).wp_hold (g' := gHold rp k),
     (fits (Lo := lo) (workOf := workOf)).wp_hold (g' := gHold rp (k + 1)),

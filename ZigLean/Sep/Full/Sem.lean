@@ -1305,12 +1305,12 @@ ghost move, `Go`). -/
 theorem wp_lockWt (mi : MutexImpl Tgt) (hS : L.Fits S.prim P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = L.ptr) (hLc : L.c = mi.c) (t : ThreadId) (g : γ) (hgo : L.ph g = .out)
     (hgx : C.ph g = .out) (hgs : S.ph g = .out) (hwx : S.wx g) (hok : ok g)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (io : Io)
+    (hplain : (L.part g).Plain) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set (S.set g .wt) .holds rL)) m') G m d := by
   refine WP.mono (fun _ G' m' d' ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, ?_⟩)
-    (mi.lock_wp hS hcost hp hLc t g hgo hok trivial hu io G m d hi)
+    (mi.lock_wp hS hcost hp hLc t g hgo hok trivial hplain io G m d hi)
   have := Fits.move hS .wt hi' hc (L.ph_set _ _ _) (by rw [cph_l hS]; exact hgx)
     (.inr (.inl ⟨rfl, by rw [upd_self, sph_l hS]; exact hgs,
       by rw [upd_self, S.wx_l]; exact hwx⟩))
@@ -1709,9 +1709,10 @@ the thread holds the mutex. The caller parts follow the mutex and the condition 
 "Caller parts of composite operations"): `wait_pre`/`post_pre` admit the call, `wait_during`/
 `post_during` are the parts at the premises' states (the take, the give, the condition's wait),
 `wait_post`/`post_post` the returned ones; `post`'s profile is on the part the poster keeps
-(`L.part gx`), which pays its ticks. A Plain caller admits `wait` and keeps its part exactly
-(`wait_plain_*`), a caller with a positive unmetered fragment admits `post`
-(`post_unmetered_*`): `SemImpl.wait_wp` and `SemImpl.post_wp` are derived. The waiter is the
+(`L.part gx`), which pays its ticks. Both ops are blocking (each takes the mutex, whose `lock`
+admits a Plain caller, `MutexImpl.lock_plain_pre`): a Plain caller admits `wait` and keeps its
+part exactly (`wait_plain_*`), and so `post` (`post_plain_*`): `SemImpl.wait_wp` and
+`SemImpl.post_wp` are derived. The waiter is the
 running thread (`m.current = t`), as for `MutexImpl.unlock_wp`. -/
 structure SemImpl (Tgt : Type) where
   wait : Ptr → Io → ConcM Tgt Unit
@@ -1727,11 +1728,9 @@ structure SemImpl (Tgt : Type) where
   post_pre : ThreadId → FAssn
   post_during : ThreadId → Res → FAssn
   post_post : ThreadId → Res → FAssn
-  post_unmetered_pre : ∀ (t : ThreadId) (r : Res), 0 < r.gh.ac.frag .unmetered → post_pre t r
-  post_unmetered_during : ∀ (t : ThreadId) (r rᵢ : Res), 0 < r.gh.ac.frag .unmetered →
-    post_during t r rᵢ → rᵢ = r
-  post_unmetered_post : ∀ (t : ThreadId) (r r' : Res), 0 < r.gh.ac.frag .unmetered →
-    post_post t r r' → r' = r
+  post_plain_pre : ∀ (t : ThreadId) (r : Res), r.Plain → post_pre t r
+  post_plain_during : ∀ (t : ThreadId) (r rᵢ : Res), r.Plain → post_during t r rᵢ → rᵢ = r
+  post_plain_post : ∀ (t : ThreadId) (r r' : Res), r.Plain → post_post t r r' → r' = r
   wait_wp_resource : ∀ {γ X : Type} {L : FLock γ} {C : FCond γ} {S : FSem γ X L C}
     {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, S.Fits P U ok →
     P.cost = none → L.c = c → ∀ {p : Ptr}, p = S.p →
@@ -1848,9 +1847,9 @@ theorem wait_wp (I : SemImpl Tgt) {γ X : Type} {L : FLock γ} {C : FCond γ} {S
   subst this
   exact ⟨hd', hc', Y, r, hT, hdj, hi'⟩
 
-/-- **The post rule for a caller whose kept part has a positive unmetered fragment** (it pays the
-lock's and the signal's ticks): the implementation keeps that part exactly
-(`post_unmetered_*`), so the premises are at the ghost value `g`. -/
+/-- **The post rule for a caller whose kept part is Plain** (it pays the lock's and the signal's
+ticks, and the lock's blocking): the implementation keeps that part exactly (`post_plain_*`), so
+the premises are at the ghost value `g`. -/
 theorem post_wp (I : SemImpl Tgt) {γ X : Type} {L : FLock γ} {C : FCond γ} {S : FSem γ X L C}
     {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
     (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p)
@@ -1869,21 +1868,21 @@ theorem post_wp (I : SemImpl Tgt) {γ X : Type} {L : FLock γ} {C : FCond γ} {S
       C.Inv L (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) m →
       U (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) rX m)
     (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hu : 0 < (L.part gx).gh.ac.frag .unmetered) (hi : P.inv (upd G t g) m)
+    (hpl : (L.part gx).Plain) (hi : P.inv (upd G t g) m)
     (hc : m.current = t) :
     P.WP t (I.post p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t gx) m')
       G m d := by
   have hd : ∀ rᵢ, I.post_during t (L.part gx) rᵢ → rᵢ = L.part gx :=
-    fun rᵢ h => I.post_unmetered_during t _ rᵢ hu h
+    fun rᵢ h => I.post_plain_during t _ rᵢ hpl h
   have hg : L.setPart g (rsum (L.part gx) rT) = g := by rw [← hsplit, L.setPart_self]
   refine WP.mono ?_ (I.post_wp_resource hS hcost hLc hp t g gx rT hgo hgx hgs hokg hxo hxh hxx
     hxs hokx hsplit hdj
     (fun rᵢ h => by rw [hd rᵢ h, hg]; exact hcnt)
     (fun rᵢ h => by rw [hd rᵢ h, hg]; exact hpool)
     (fun rᵢ h => by rw [hd rᵢ h, hg, L.setPart_self]; exact hU)
-    io G m d (I.post_unmetered_pre t _ hu) hi hc)
+    io G m d (I.post_plain_pre t _ hpl) hi hc)
   rintro _ G' m' d' ⟨hd', hc', r', hr', hi'⟩
-  have := I.post_unmetered_post t _ r' hu hr'
+  have := I.post_plain_post t _ r' hpl hr'
   subst this
   exact ⟨hd', hc', by rwa [L.setPart_self] at hi'⟩
 

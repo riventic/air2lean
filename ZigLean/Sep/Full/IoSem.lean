@@ -10,17 +10,17 @@ that code passed as parameters, as `IoMutexCode` and `IoCondCode` are for `Io.Mu
 `Io.Condition`: a program's functions with their unfolding equations over the code's normal form
 (`bind_assoc`, `pure_bind`, `ite_bind`), the generated matches on the code's own exits as
 continuations of which the proof uses only their values at the exits it takes, and the mutex and
-the condition the code calls as contract fields (`MutexImpl`, `CondImpl`; the condition's wait
-admits and keeps a caller part with a positive unmetered fragment, `cwait_unm_pre`,
-`cwait_unm_keep`).
+the condition the code calls as contract fields (`MutexImpl`, `CondImpl`; the mutex's lock and the
+condition's wait admit and keep a Plain caller part, `MutexImpl.lock_plain_pre`,
+`CondImpl.wait_plain_pre`).
 
 `IoSemCode.impl` proves the semaphore contract (`SemImpl`, `ZigLean/Sep/Full/Sem.lean`) once, from
 the rules of a semaphore next to its mutex and condition, for every protocol that has the
-semaphore, with any number of waiters and posters. Both ops keep the caller's part (`keepPart`) and
-pay their ticks (the mutex's, the wait loop's, the condition's) from its unmetered fragment
-(`payUnmetered`). The straight-line parts (`lockLoopOf`, the loop body, `takeOf`, `postOf`'s
-body) are `fsym` walks; the junctions at a continuation are rule steps (`WP.bind`, `WP.mono`, the
-continuation's equation), since `fsym` cannot yet step through a continuation by its local
+semaphore, with any number of waiters and posters. Both ops take the mutex, so both admit a Plain
+caller part (`plainPart`), keep it (`keepPart`) and pay their ticks (the mutex's, the wait loop's,
+the condition's) from its unmetered fragment. The straight-line parts (`lockLoopOf`, the loop
+body, `takeOf`, `postOf`'s body) are `fsym` walks; the junctions at a continuation are rule
+steps (`WP.bind`, `WP.mono`, the continuation's equation), since `fsym` cannot yet step through a continuation by its local
 equation (ledger `fsym-abstract-shape`). A program instantiates it with its generated names and
 `simp`/`rfl` proofs of the equations (`Proofs/Sync/IoSemaphore.lean`, and one instance per golden
 case in `Proofs/Sync/SemCases.lean`).
@@ -111,9 +111,6 @@ structure IoSemCode (Tgt : Type) where
   M : MutexImpl Tgt
   C : CondImpl Tgt
   c_eq : C.c = M.c
-  /-- The condition's wait admits a caller part with a positive unmetered fragment and keeps it. -/
-  cwait_unm_pre : ∀ t r, 0 < r.gh.ac.frag .unmetered → C.wait_pre t r
-  cwait_unm_keep : ∀ t r r', 0 < r.gh.ac.frag .unmetered → C.wait_post t r r' → r' = r
   /-- `waitUncancelable`'s locals and exits: the return, the loop's end, its repeat. -/
   σ : Type
   [inh : Inhabited σ]
@@ -169,7 +166,7 @@ def waitPost (P : Proto Tgt γ) (L : FLock γ) (S : FSem γ X L C) (t : ThreadId
 theorem loop_body (hS : S.Fits P U ok) (hcost : P.cost = none)
     (hLc : L.c = K.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hwx : S.wx g)
     (hokg : ok g)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered)
+    (hplain : (L.part g).Plain)
     (hroom : ∀ G₁ rL m₁, P.inv (upd G₁ t (L.set (S.set g .wt) .holds rL)) m₁ →
       S.cnt (upd G₁ t g) = 0 → ∀ n, (∀ u, n ≤ u → C.ph (upd G₁ t g u) = .out) →
       C.nreg (upd G₁ t g) n < 65535)
@@ -183,11 +180,12 @@ theorem loop_body (hS : S.Fits P U ok) (hcost : P.cost = none)
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σ) => 0) s)
       else K.waitPost P L S t g D r G' m' d') G m d := by
   have hF := hS.toFits
+  have hu := hplain.unmetered
   obtain ⟨hd, hc, rL, hi⟩ := h
   rw [K.body_eq, bodyOf]
   fsym [hF.wp_tick_unmetered, Fits.wp_cnt hF hcost, WP.liftMem_pure (projI hF _ _ _) rfl,
     wp_cwait K.C hS hcost (hLc.trans K.c_eq.symm) S.ptr_c.symm S.ptr_l.symm t g hgx hwx hokg
-      (K.cwait_unm_pre t _ hu) (fun r' => K.cwait_unm_keep t _ r' hu) hroom hlive,
+      (K.C.wait_plain_pre t _ hplain) (fun r' => K.C.wait_plain_post t _ r' hplain) hroom hlive,
     L.part_set, lpart_s hF, L.ph_set, S.cph_set, cph_l hF, pv_supd, pv_lupd,
     waitInv, waitPost, K.again_rep, K.again_stop]
 
@@ -222,7 +220,7 @@ theorem wait_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       S.cnt G₁ = 0 → P.Live t G₁ m₁)
     (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hi : P.inv (upd G t g) m)
+    (hplain : (L.part g).Plain) (hi : P.inv (upd G t g) m)
     (hc : m.current = t) :
     P.WP t (K.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ Y r, T Y r ∧ FHeap.Disjoint (L.part g).heap r.heap ∧
@@ -231,7 +229,7 @@ theorem wait_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
   have hF := hS.toFits
   have hokp : ∀ Y r, ok (L.setPart (gx Y) r) := fun Y r => (hF.ok_setPart (gx Y) r).mpr (hokx Y)
   have hu' : ∀ r, 0 < (rsum (L.part g) r).gh.ac.frag .unmetered :=
-    fun _ => Res.unmetered_rsum_left hu
+    fun _ => Res.unmetered_rsum_left hplain.unmetered
   obtain ⟨k, fin, hwait, hk, hfin⟩ := K.wait_eq
   rw [hwait, waitOf]
   refine WP.bind ?_
@@ -263,9 +261,9 @@ theorem wait_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
   · -- the lock and the loop
     rw [lockLoopOf]
     fsym [WP.liftMem_pure (projI hF _ _ _) rfl,
-      wp_lockWt K.M hF hcost S.ptr_l.symm hLc t g hgo hgx hgs hwx hokg hu,
+      wp_lockWt K.M hF hcost S.ptr_l.symm hLc t g hgo hgx hgs hwx hokg hplain,
       WP.loop _ _ (K.waitInv P L S t g d) (fun _ => 0) (K.waitPost P L S t g d)
-        (K.loop_body hS hcost hLc t g hgx hwx hokg hu hroom hlive d io),
+        (K.loop_body hS hcost hLc t g hgx hwx hokg hplain hroom hlive d io),
       waitInv]
 
 /-- **`Io.Semaphore.waitUncancelable`** (`SemImpl.wait_wp_resource`): the kept part is the
@@ -302,7 +300,7 @@ theorem wait_wp_resource (hS : S.Fits P U ok) (hcost : P.cost = none)
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       S.cnt G₁ = 0 → P.Live t G₁ m₁)
     (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hu : payUnmetered t (L.part g)) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
+    (hu : plainPart t (L.part g)) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
     P.WP t (K.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ Y r' r, keepPart t (L.part g) r' ∧ T Y r ∧ FHeap.Disjoint r'.heap r.heap ∧
         P.inv (upd G' t (L.setPart (gx Y) (rsum r' r))) m') G m d := by
@@ -336,14 +334,14 @@ theorem post_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
       C.Inv L (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) m →
       U (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) rX m)
     (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hu : 0 < (L.part gx).gh.ac.frag .unmetered) (hi : P.inv (upd G t g) m)
+    (hplain : (L.part gx).Plain) (hi : P.inv (upd G t g) m)
     (hc : m.current = t) :
     P.WP t (K.post p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       P.inv (upd G' t gx) m') G m d := by
   subst hp
   have hF := hS.toFits
-  have hug : 0 < (L.part g).gh.ac.frag .unmetered := by
-    rw [hsplit]; exact Res.unmetered_rsum_left hu
+  have hu := hplain.unmetered
+  have hug : (L.part g).Plain := by rw [hsplit]; exact hplain.rsum_left _
   have hbound : ∀ {G rL m}, P.inv (upd G t (L.set g .holds rL)) m →
       (S.cnt (upd G t g)).toNat + 1 < 2 ^ 64 := fun hi => (hcnt _ _ _ hi).2
   obtain ⟨fin, hpost, hfin⟩ := K.post_eq
@@ -385,7 +383,7 @@ theorem post_wp_resource (hS : S.Fits P U ok) (hcost : P.cost = none)
       C.Inv L (upd G t (S.set (L.set (L.setPart gx rᵢ) .holds h₂) (.pst sh sc))) m →
       U (upd G t (S.set (L.set (L.setPart gx rᵢ) .holds h₂) (.pst sh sc))) rX m)
     (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hu : payUnmetered t (L.part gx)) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
+    (hu : plainPart t (L.part gx)) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
     P.WP t (K.post p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ ∃ r',
       keepPart t (L.part gx) r' ∧ P.inv (upd G' t (L.setPart gx r')) m') G m d := by
   have hg : L.setPart g (rsum (L.part gx) rT) = g := by rw [← hsplit, L.setPart_self]
@@ -401,24 +399,23 @@ theorem post_wp_resource (hS : S.Fits P U ok) (hcost : P.cost = none)
 end
 
 /-- **`Io.Semaphore` is a semaphore** (`SemImpl`), with its mutex and condition, in every program
-and Zig version whose code it is: both ops keep the caller's part and pay from its unmetered
-fragment. -/
+and Zig version whose code it is: both ops take the mutex, admit a Plain caller part and keep it. -/
 def impl : SemImpl Tgt where
   wait := K.wait
   post := K.post
   c := K.M.c
-  wait_pre := payUnmetered
+  wait_pre := plainPart
   wait_during := keepPart
   wait_post := keepPart
-  wait_plain_pre _ _ := payUnmetered_plain
+  wait_plain_pre _ _ h := h
   wait_plain_during _ _ _ _ hr := hr
   wait_plain_post _ _ _ _ hr := hr
-  post_pre := payUnmetered
+  post_pre := plainPart
   post_during := keepPart
   post_post := keepPart
-  post_unmetered_pre _ _ hu := hu
-  post_unmetered_during _ _ _ _ hr := hr
-  post_unmetered_post _ _ _ _ hr := hr
+  post_plain_pre _ _ h := h
+  post_plain_during _ _ _ _ hr := hr
+  post_plain_post _ _ _ _ hr := hr
   wait_wp_resource := K.wait_wp_resource
   post_wp_resource := K.post_wp_resource
 

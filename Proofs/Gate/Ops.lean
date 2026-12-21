@@ -101,7 +101,7 @@ theorem wp_lockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
       ∃ rL, (proto Lo kidOf).inv (upd G' 0 (gH rM rL { ph := .hl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_hl hi'⟩)
     (mi.lock_wp fitsL rfl hp hLc 0 (gO rM { ph := .run }) rfl ⟨rfl, nofun⟩ trivial
-      hpl.unmetered io G m d hi)
+      hpl io G m d hi)
 
 /-- **`main`'s `unlock`** at `opn`: out of the mutex, before its `broadcast`. -/
 theorem wp_unlockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
@@ -120,7 +120,7 @@ theorem wp_lockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {
       ∃ rL, (proto Lo kidOf).inv (upd G' t (gH rK rL { ph := .wl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_wl ht hi'⟩)
     (mi.lock_wp fitsL rfl hp hLc t (gO rK { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial
-      hpl.unmetered io G m d hi)
+      hpl io G m d hi)
 
 /-- **A waiter's `unlock`** at `cnt`: its end (`gone`, `fin`). -/
 theorem wp_unlockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
