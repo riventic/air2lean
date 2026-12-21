@@ -1,0 +1,771 @@
+-- air2lean-profile: {"correspondence":"model","float_semantics":"ieee","profile":{"abi":"muslabi64","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"mips64r2","endian":"big","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["fp64","gp64","mips1","mips2","mips3","mips32","mips32r2","mips3_32","mips3_32r2","mips4","mips4_32","mips4_32r2","mips5","mips5_32r2","mips64","mips64r2"],"float_mode":"per-instruction","name":"abi64-be-v1","pointer_bits":64,"schema":12,"target_triple":"mips64-linux.4.19...6.13.4-muslabi64","zig_version":"0.14.1"}}
+import ZigLean
+
+
+namespace BigEndian.Conc.V0_14_1.Mips64
+
+open scoped Zig.BigEndian
+
+structure os_linux_timespec__struct_1 where
+  sec : BitVec 64
+  nsec : BitVec 64
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc os_linux_timespec__struct_1 where
+  size := 16
+  align := 8
+  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.sec), (8, Zig.Enc.encode v.nsec)]
+  decode bs := do pure { sec := ← Zig.Enc.decodeAt bs 0, nsec := ← Zig.Enc.decodeAt bs 8 }
+
+structure os_linux_E__enum_1 where
+  bits : BitVec 16
+  deriving Repr, Inhabited, DecidableEq
+
+def os_linux_E__enum_1.SUCCESS : os_linux_E__enum_1 := ⟨(0 : BitVec 16)⟩
+def os_linux_E__enum_1.PERM : os_linux_E__enum_1 := ⟨(1 : BitVec 16)⟩
+def os_linux_E__enum_1.NOENT : os_linux_E__enum_1 := ⟨(2 : BitVec 16)⟩
+def os_linux_E__enum_1.SRCH : os_linux_E__enum_1 := ⟨(3 : BitVec 16)⟩
+def os_linux_E__enum_1.INTR : os_linux_E__enum_1 := ⟨(4 : BitVec 16)⟩
+def os_linux_E__enum_1.IO : os_linux_E__enum_1 := ⟨(5 : BitVec 16)⟩
+def os_linux_E__enum_1.NXIO : os_linux_E__enum_1 := ⟨(6 : BitVec 16)⟩
+def os_linux_E__enum_1.«2BIG» : os_linux_E__enum_1 := ⟨(7 : BitVec 16)⟩
+def os_linux_E__enum_1.NOEXEC : os_linux_E__enum_1 := ⟨(8 : BitVec 16)⟩
+def os_linux_E__enum_1.BADF : os_linux_E__enum_1 := ⟨(9 : BitVec 16)⟩
+def os_linux_E__enum_1.CHILD : os_linux_E__enum_1 := ⟨(10 : BitVec 16)⟩
+def os_linux_E__enum_1.AGAIN : os_linux_E__enum_1 := ⟨(11 : BitVec 16)⟩
+def os_linux_E__enum_1.NOMEM : os_linux_E__enum_1 := ⟨(12 : BitVec 16)⟩
+def os_linux_E__enum_1.ACCES : os_linux_E__enum_1 := ⟨(13 : BitVec 16)⟩
+def os_linux_E__enum_1.FAULT : os_linux_E__enum_1 := ⟨(14 : BitVec 16)⟩
+def os_linux_E__enum_1.NOTBLK : os_linux_E__enum_1 := ⟨(15 : BitVec 16)⟩
+def os_linux_E__enum_1.BUSY : os_linux_E__enum_1 := ⟨(16 : BitVec 16)⟩
+def os_linux_E__enum_1.EXIST : os_linux_E__enum_1 := ⟨(17 : BitVec 16)⟩
+def os_linux_E__enum_1.XDEV : os_linux_E__enum_1 := ⟨(18 : BitVec 16)⟩
+def os_linux_E__enum_1.NODEV : os_linux_E__enum_1 := ⟨(19 : BitVec 16)⟩
+def os_linux_E__enum_1.NOTDIR : os_linux_E__enum_1 := ⟨(20 : BitVec 16)⟩
+def os_linux_E__enum_1.ISDIR : os_linux_E__enum_1 := ⟨(21 : BitVec 16)⟩
+def os_linux_E__enum_1.INVAL : os_linux_E__enum_1 := ⟨(22 : BitVec 16)⟩
+def os_linux_E__enum_1.NFILE : os_linux_E__enum_1 := ⟨(23 : BitVec 16)⟩
+def os_linux_E__enum_1.MFILE : os_linux_E__enum_1 := ⟨(24 : BitVec 16)⟩
+def os_linux_E__enum_1.NOTTY : os_linux_E__enum_1 := ⟨(25 : BitVec 16)⟩
+def os_linux_E__enum_1.TXTBSY : os_linux_E__enum_1 := ⟨(26 : BitVec 16)⟩
+def os_linux_E__enum_1.FBIG : os_linux_E__enum_1 := ⟨(27 : BitVec 16)⟩
+def os_linux_E__enum_1.NOSPC : os_linux_E__enum_1 := ⟨(28 : BitVec 16)⟩
+def os_linux_E__enum_1.SPIPE : os_linux_E__enum_1 := ⟨(29 : BitVec 16)⟩
+def os_linux_E__enum_1.ROFS : os_linux_E__enum_1 := ⟨(30 : BitVec 16)⟩
+def os_linux_E__enum_1.MLINK : os_linux_E__enum_1 := ⟨(31 : BitVec 16)⟩
+def os_linux_E__enum_1.PIPE : os_linux_E__enum_1 := ⟨(32 : BitVec 16)⟩
+def os_linux_E__enum_1.DOM : os_linux_E__enum_1 := ⟨(33 : BitVec 16)⟩
+def os_linux_E__enum_1.RANGE : os_linux_E__enum_1 := ⟨(34 : BitVec 16)⟩
+def os_linux_E__enum_1.NOMSG : os_linux_E__enum_1 := ⟨(35 : BitVec 16)⟩
+def os_linux_E__enum_1.IDRM : os_linux_E__enum_1 := ⟨(36 : BitVec 16)⟩
+def os_linux_E__enum_1.CHRNG : os_linux_E__enum_1 := ⟨(37 : BitVec 16)⟩
+def os_linux_E__enum_1.L2NSYNC : os_linux_E__enum_1 := ⟨(38 : BitVec 16)⟩
+def os_linux_E__enum_1.L3HLT : os_linux_E__enum_1 := ⟨(39 : BitVec 16)⟩
+def os_linux_E__enum_1.L3RST : os_linux_E__enum_1 := ⟨(40 : BitVec 16)⟩
+def os_linux_E__enum_1.LNRNG : os_linux_E__enum_1 := ⟨(41 : BitVec 16)⟩
+def os_linux_E__enum_1.UNATCH : os_linux_E__enum_1 := ⟨(42 : BitVec 16)⟩
+def os_linux_E__enum_1.NOCSI : os_linux_E__enum_1 := ⟨(43 : BitVec 16)⟩
+def os_linux_E__enum_1.L2HLT : os_linux_E__enum_1 := ⟨(44 : BitVec 16)⟩
+def os_linux_E__enum_1.DEADLK : os_linux_E__enum_1 := ⟨(45 : BitVec 16)⟩
+def os_linux_E__enum_1.NOLCK : os_linux_E__enum_1 := ⟨(46 : BitVec 16)⟩
+def os_linux_E__enum_1.BADE : os_linux_E__enum_1 := ⟨(50 : BitVec 16)⟩
+def os_linux_E__enum_1.BADR : os_linux_E__enum_1 := ⟨(51 : BitVec 16)⟩
+def os_linux_E__enum_1.XFULL : os_linux_E__enum_1 := ⟨(52 : BitVec 16)⟩
+def os_linux_E__enum_1.NOANO : os_linux_E__enum_1 := ⟨(53 : BitVec 16)⟩
+def os_linux_E__enum_1.BADRQC : os_linux_E__enum_1 := ⟨(54 : BitVec 16)⟩
+def os_linux_E__enum_1.BADSLT : os_linux_E__enum_1 := ⟨(55 : BitVec 16)⟩
+def os_linux_E__enum_1.DEADLOCK : os_linux_E__enum_1 := ⟨(56 : BitVec 16)⟩
+def os_linux_E__enum_1.BFONT : os_linux_E__enum_1 := ⟨(59 : BitVec 16)⟩
+def os_linux_E__enum_1.NOSTR : os_linux_E__enum_1 := ⟨(60 : BitVec 16)⟩
+def os_linux_E__enum_1.NODATA : os_linux_E__enum_1 := ⟨(61 : BitVec 16)⟩
+def os_linux_E__enum_1.TIME : os_linux_E__enum_1 := ⟨(62 : BitVec 16)⟩
+def os_linux_E__enum_1.NOSR : os_linux_E__enum_1 := ⟨(63 : BitVec 16)⟩
+def os_linux_E__enum_1.NONET : os_linux_E__enum_1 := ⟨(64 : BitVec 16)⟩
+def os_linux_E__enum_1.NOPKG : os_linux_E__enum_1 := ⟨(65 : BitVec 16)⟩
+def os_linux_E__enum_1.REMOTE : os_linux_E__enum_1 := ⟨(66 : BitVec 16)⟩
+def os_linux_E__enum_1.NOLINK : os_linux_E__enum_1 := ⟨(67 : BitVec 16)⟩
+def os_linux_E__enum_1.ADV : os_linux_E__enum_1 := ⟨(68 : BitVec 16)⟩
+def os_linux_E__enum_1.SRMNT : os_linux_E__enum_1 := ⟨(69 : BitVec 16)⟩
+def os_linux_E__enum_1.COMM : os_linux_E__enum_1 := ⟨(70 : BitVec 16)⟩
+def os_linux_E__enum_1.PROTO : os_linux_E__enum_1 := ⟨(71 : BitVec 16)⟩
+def os_linux_E__enum_1.DOTDOT : os_linux_E__enum_1 := ⟨(73 : BitVec 16)⟩
+def os_linux_E__enum_1.MULTIHOP : os_linux_E__enum_1 := ⟨(74 : BitVec 16)⟩
+def os_linux_E__enum_1.BADMSG : os_linux_E__enum_1 := ⟨(77 : BitVec 16)⟩
+def os_linux_E__enum_1.NAMETOOLONG : os_linux_E__enum_1 := ⟨(78 : BitVec 16)⟩
+def os_linux_E__enum_1.OVERFLOW : os_linux_E__enum_1 := ⟨(79 : BitVec 16)⟩
+def os_linux_E__enum_1.NOTUNIQ : os_linux_E__enum_1 := ⟨(80 : BitVec 16)⟩
+def os_linux_E__enum_1.BADFD : os_linux_E__enum_1 := ⟨(81 : BitVec 16)⟩
+def os_linux_E__enum_1.REMCHG : os_linux_E__enum_1 := ⟨(82 : BitVec 16)⟩
+def os_linux_E__enum_1.LIBACC : os_linux_E__enum_1 := ⟨(83 : BitVec 16)⟩
+def os_linux_E__enum_1.LIBBAD : os_linux_E__enum_1 := ⟨(84 : BitVec 16)⟩
+def os_linux_E__enum_1.LIBSCN : os_linux_E__enum_1 := ⟨(85 : BitVec 16)⟩
+def os_linux_E__enum_1.LIBMAX : os_linux_E__enum_1 := ⟨(86 : BitVec 16)⟩
+def os_linux_E__enum_1.LIBEXEC : os_linux_E__enum_1 := ⟨(87 : BitVec 16)⟩
+def os_linux_E__enum_1.ILSEQ : os_linux_E__enum_1 := ⟨(88 : BitVec 16)⟩
+def os_linux_E__enum_1.NOSYS : os_linux_E__enum_1 := ⟨(89 : BitVec 16)⟩
+def os_linux_E__enum_1.LOOP : os_linux_E__enum_1 := ⟨(90 : BitVec 16)⟩
+def os_linux_E__enum_1.RESTART : os_linux_E__enum_1 := ⟨(91 : BitVec 16)⟩
+def os_linux_E__enum_1.STRPIPE : os_linux_E__enum_1 := ⟨(92 : BitVec 16)⟩
+def os_linux_E__enum_1.NOTEMPTY : os_linux_E__enum_1 := ⟨(93 : BitVec 16)⟩
+def os_linux_E__enum_1.USERS : os_linux_E__enum_1 := ⟨(94 : BitVec 16)⟩
+def os_linux_E__enum_1.NOTSOCK : os_linux_E__enum_1 := ⟨(95 : BitVec 16)⟩
+def os_linux_E__enum_1.DESTADDRREQ : os_linux_E__enum_1 := ⟨(96 : BitVec 16)⟩
+def os_linux_E__enum_1.MSGSIZE : os_linux_E__enum_1 := ⟨(97 : BitVec 16)⟩
+def os_linux_E__enum_1.PROTOTYPE : os_linux_E__enum_1 := ⟨(98 : BitVec 16)⟩
+def os_linux_E__enum_1.NOPROTOOPT : os_linux_E__enum_1 := ⟨(99 : BitVec 16)⟩
+def os_linux_E__enum_1.PROTONOSUPPORT : os_linux_E__enum_1 := ⟨(120 : BitVec 16)⟩
+def os_linux_E__enum_1.SOCKTNOSUPPORT : os_linux_E__enum_1 := ⟨(121 : BitVec 16)⟩
+def os_linux_E__enum_1.OPNOTSUPP : os_linux_E__enum_1 := ⟨(122 : BitVec 16)⟩
+def os_linux_E__enum_1.PFNOSUPPORT : os_linux_E__enum_1 := ⟨(123 : BitVec 16)⟩
+def os_linux_E__enum_1.AFNOSUPPORT : os_linux_E__enum_1 := ⟨(124 : BitVec 16)⟩
+def os_linux_E__enum_1.ADDRINUSE : os_linux_E__enum_1 := ⟨(125 : BitVec 16)⟩
+def os_linux_E__enum_1.ADDRNOTAVAIL : os_linux_E__enum_1 := ⟨(126 : BitVec 16)⟩
+def os_linux_E__enum_1.NETDOWN : os_linux_E__enum_1 := ⟨(127 : BitVec 16)⟩
+def os_linux_E__enum_1.NETUNREACH : os_linux_E__enum_1 := ⟨(128 : BitVec 16)⟩
+def os_linux_E__enum_1.NETRESET : os_linux_E__enum_1 := ⟨(129 : BitVec 16)⟩
+def os_linux_E__enum_1.CONNABORTED : os_linux_E__enum_1 := ⟨(130 : BitVec 16)⟩
+def os_linux_E__enum_1.CONNRESET : os_linux_E__enum_1 := ⟨(131 : BitVec 16)⟩
+def os_linux_E__enum_1.NOBUFS : os_linux_E__enum_1 := ⟨(132 : BitVec 16)⟩
+def os_linux_E__enum_1.ISCONN : os_linux_E__enum_1 := ⟨(133 : BitVec 16)⟩
+def os_linux_E__enum_1.NOTCONN : os_linux_E__enum_1 := ⟨(134 : BitVec 16)⟩
+def os_linux_E__enum_1.UCLEAN : os_linux_E__enum_1 := ⟨(135 : BitVec 16)⟩
+def os_linux_E__enum_1.NOTNAM : os_linux_E__enum_1 := ⟨(137 : BitVec 16)⟩
+def os_linux_E__enum_1.NAVAIL : os_linux_E__enum_1 := ⟨(138 : BitVec 16)⟩
+def os_linux_E__enum_1.ISNAM : os_linux_E__enum_1 := ⟨(139 : BitVec 16)⟩
+def os_linux_E__enum_1.REMOTEIO : os_linux_E__enum_1 := ⟨(140 : BitVec 16)⟩
+def os_linux_E__enum_1.SHUTDOWN : os_linux_E__enum_1 := ⟨(143 : BitVec 16)⟩
+def os_linux_E__enum_1.TOOMANYREFS : os_linux_E__enum_1 := ⟨(144 : BitVec 16)⟩
+def os_linux_E__enum_1.TIMEDOUT : os_linux_E__enum_1 := ⟨(145 : BitVec 16)⟩
+def os_linux_E__enum_1.CONNREFUSED : os_linux_E__enum_1 := ⟨(146 : BitVec 16)⟩
+def os_linux_E__enum_1.HOSTDOWN : os_linux_E__enum_1 := ⟨(147 : BitVec 16)⟩
+def os_linux_E__enum_1.HOSTUNREACH : os_linux_E__enum_1 := ⟨(148 : BitVec 16)⟩
+def os_linux_E__enum_1.ALREADY : os_linux_E__enum_1 := ⟨(149 : BitVec 16)⟩
+def os_linux_E__enum_1.INPROGRESS : os_linux_E__enum_1 := ⟨(150 : BitVec 16)⟩
+def os_linux_E__enum_1.STALE : os_linux_E__enum_1 := ⟨(151 : BitVec 16)⟩
+def os_linux_E__enum_1.CANCELED : os_linux_E__enum_1 := ⟨(158 : BitVec 16)⟩
+def os_linux_E__enum_1.NOMEDIUM : os_linux_E__enum_1 := ⟨(159 : BitVec 16)⟩
+def os_linux_E__enum_1.MEDIUMTYPE : os_linux_E__enum_1 := ⟨(160 : BitVec 16)⟩
+def os_linux_E__enum_1.NOKEY : os_linux_E__enum_1 := ⟨(161 : BitVec 16)⟩
+def os_linux_E__enum_1.KEYEXPIRED : os_linux_E__enum_1 := ⟨(162 : BitVec 16)⟩
+def os_linux_E__enum_1.KEYREVOKED : os_linux_E__enum_1 := ⟨(163 : BitVec 16)⟩
+def os_linux_E__enum_1.KEYREJECTED : os_linux_E__enum_1 := ⟨(164 : BitVec 16)⟩
+def os_linux_E__enum_1.OWNERDEAD : os_linux_E__enum_1 := ⟨(165 : BitVec 16)⟩
+def os_linux_E__enum_1.NOTRECOVERABLE : os_linux_E__enum_1 := ⟨(166 : BitVec 16)⟩
+def os_linux_E__enum_1.RFKILL : os_linux_E__enum_1 := ⟨(167 : BitVec 16)⟩
+def os_linux_E__enum_1.HWPOISON : os_linux_E__enum_1 := ⟨(168 : BitVec 16)⟩
+def os_linux_E__enum_1.DQUOT : os_linux_E__enum_1 := ⟨(1133 : BitVec 16)⟩
+
+def os_linux_E__enum_1.toBits (e : os_linux_E__enum_1) : BitVec 16 := e.bits
+
+def os_linux_E__enum_1.ofInt? (v : Int) : Option os_linux_E__enum_1 :=
+  if 0 ≤ v ∧ v ≤ 65535 then Option.some ⟨BitVec.ofInt 16 v⟩ else Option.none
+
+def os_linux_E__enum_1.tags : Zig.TagTree os_linux_E__enum_1 :=
+  (.node (.node (.node (.node (.node (.node (.node (.node .nil 0 .SUCCESS .nil) 1 .PERM .nil) 2 .NOENT (.node .nil 3 .SRCH .nil)) 4 .INTR (.node (.node .nil 5 .IO .nil) 6 .NXIO (.node .nil 7 .«2BIG» .nil))) 8 .NOEXEC (.node (.node (.node .nil 9 .BADF .nil) 10 .CHILD (.node .nil 11 .AGAIN .nil)) 12 .NOMEM (.node (.node .nil 13 .ACCES .nil) 14 .FAULT (.node .nil 15 .NOTBLK .nil)))) 16 .BUSY (.node (.node (.node (.node (.node .nil 17 .EXIST .nil) 18 .XDEV .nil) 19 .NODEV (.node .nil 20 .NOTDIR .nil)) 21 .ISDIR (.node (.node .nil 22 .INVAL .nil) 23 .NFILE (.node .nil 24 .MFILE .nil))) 25 .NOTTY (.node (.node (.node .nil 26 .TXTBSY .nil) 27 .FBIG (.node .nil 28 .NOSPC .nil)) 29 .SPIPE (.node (.node .nil 30 .ROFS .nil) 31 .MLINK (.node .nil 32 .PIPE .nil))))) 33 .DOM (.node (.node (.node (.node (.node (.node .nil 34 .RANGE .nil) 35 .NOMSG .nil) 36 .IDRM (.node .nil 37 .CHRNG .nil)) 38 .L2NSYNC (.node (.node .nil 39 .L3HLT .nil) 40 .L3RST (.node .nil 41 .LNRNG .nil))) 42 .UNATCH (.node (.node (.node .nil 43 .NOCSI .nil) 44 .L2HLT (.node .nil 45 .DEADLK .nil)) 46 .NOLCK (.node (.node .nil 50 .BADE .nil) 51 .BADR (.node .nil 52 .XFULL .nil)))) 53 .NOANO (.node (.node (.node (.node .nil 54 .BADRQC .nil) 55 .BADSLT (.node .nil 56 .DEADLOCK .nil)) 59 .BFONT (.node (.node .nil 60 .NOSTR .nil) 61 .NODATA (.node .nil 62 .TIME .nil))) 63 .NOSR (.node (.node (.node .nil 64 .NONET .nil) 65 .NOPKG (.node .nil 66 .REMOTE .nil)) 67 .NOLINK (.node (.node .nil 68 .ADV .nil) 69 .SRMNT (.node .nil 70 .COMM .nil)))))) 71 .PROTO (.node (.node (.node (.node (.node (.node (.node .nil 73 .DOTDOT .nil) 74 .MULTIHOP .nil) 77 .BADMSG (.node .nil 78 .NAMETOOLONG .nil)) 79 .OVERFLOW (.node (.node .nil 80 .NOTUNIQ .nil) 81 .BADFD (.node .nil 82 .REMCHG .nil))) 83 .LIBACC (.node (.node (.node .nil 84 .LIBBAD .nil) 85 .LIBSCN (.node .nil 86 .LIBMAX .nil)) 87 .LIBEXEC (.node (.node .nil 88 .ILSEQ .nil) 89 .NOSYS (.node .nil 90 .LOOP .nil)))) 91 .RESTART (.node (.node (.node (.node (.node .nil 92 .STRPIPE .nil) 93 .NOTEMPTY .nil) 94 .USERS (.node .nil 95 .NOTSOCK .nil)) 96 .DESTADDRREQ (.node (.node .nil 97 .MSGSIZE .nil) 98 .PROTOTYPE (.node .nil 99 .NOPROTOOPT .nil))) 120 .PROTONOSUPPORT (.node (.node (.node .nil 121 .SOCKTNOSUPPORT .nil) 122 .OPNOTSUPP (.node .nil 123 .PFNOSUPPORT .nil)) 124 .AFNOSUPPORT (.node (.node .nil 125 .ADDRINUSE .nil) 126 .ADDRNOTAVAIL (.node .nil 127 .NETDOWN .nil))))) 128 .NETUNREACH (.node (.node (.node (.node (.node (.node .nil 129 .NETRESET .nil) 130 .CONNABORTED .nil) 131 .CONNRESET (.node .nil 132 .NOBUFS .nil)) 133 .ISCONN (.node (.node .nil 134 .NOTCONN .nil) 135 .UCLEAN (.node .nil 137 .NOTNAM .nil))) 138 .NAVAIL (.node (.node (.node .nil 139 .ISNAM .nil) 140 .REMOTEIO (.node .nil 143 .SHUTDOWN .nil)) 144 .TOOMANYREFS (.node (.node .nil 145 .TIMEDOUT .nil) 146 .CONNREFUSED (.node .nil 147 .HOSTDOWN .nil)))) 148 .HOSTUNREACH (.node (.node (.node (.node .nil 149 .ALREADY .nil) 150 .INPROGRESS (.node .nil 151 .STALE .nil)) 158 .CANCELED (.node (.node .nil 159 .NOMEDIUM .nil) 160 .MEDIUMTYPE (.node .nil 161 .NOKEY .nil))) 162 .KEYEXPIRED (.node (.node (.node .nil 163 .KEYREVOKED .nil) 164 .KEYREJECTED (.node .nil 165 .OWNERDEAD .nil)) 166 .NOTRECOVERABLE (.node (.node .nil 167 .RFKILL .nil) 168 .HWPOISON (.node .nil 1133 .DQUOT .nil)))))))
+
+def os_linux_E__enum_1.isNamed (e : os_linux_E__enum_1) : Bool :=
+  (Zig.TagTree.find? os_linux_E__enum_1.tags (Zig.val false e.bits)).isSome
+
+instance : Zig.Packed os_linux_E__enum_1 16 where
+  toBits := os_linux_E__enum_1.toBits
+  ofBits b := ⟨b⟩
+
+structure atomic_Value_u32 where
+  raw : BitVec 32
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc atomic_Value_u32 where
+  size := 4
+  align := 4
+  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
+  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+
+structure Thread_SpawnConfig where
+  stack_size : BitVec 64
+  allocator : Option (Zig.Allocator)
+  deriving Repr, Inhabited, DecidableEq
+
+/-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
+@[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
+  -- 0: concurrency.w32
+  (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global),
+  -- 1: concurrency.w64
+  (Zig.Enc.encode ((0 : BitVec 64) : BitVec 64), 8, .global),
+  -- 2: concurrency.w16
+  (Zig.Enc.encode ((0 : BitVec 16) : BitVec 16), 2, .global),
+  -- 3: concurrency.wi
+  (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global)]
+
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
+def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
+
+/-- The spawn targets of the program; fields are captured by value. -/
+inductive Tgt where
+  | adder (a : (Zig.Ptr) × (BitVec 32))
+
+/-- The child protocol obligation for the complete captured tuple. Pointer
+identities are copied; a proof must explicitly justify ownership transfer or sharing. -/
+abbrev Tgt.spawnInit {γ : Type} (P : Zig.Conc.Proto Tgt γ) (target : Tgt) (ghost : γ) : Prop :=
+  P.init target ghost
+
+/-- Each captured field in source order. A value is copied and carries no ownership;
+a pointer or slice copies only its identity, so a spawn proof must hand over or share its
+region (`Zig.Full.FCapture.grant`). An `other` field's obligation cannot be discharged. -/
+def Tgt.captures : Tgt → List Zig.Conc.Capture
+  | .adder (capture0, _) => [.ptr capture0, .value]
+
+structure os_linux_errnoFromSyscallLocals where
+  deriving Inhabited
+
+inductive os_linux_errnoFromSyscallExit where
+  | ret (v : os_linux_E__enum_1)
+  | br5 (v : Bool)
+  | br2 (v : BitVec 64)
+
+def os_linux_errnoFromSyscall (p0 : BitVec 64) : Zig.Result (os_linux_E__enum_1) := do
+  let e ← ((do
+    let i1 ← pure (p0)
+    match ← ((do
+      let i3 ← pure (i1)
+      let i4 ← pure (Zig.gt true i3 (-(4096 : BitVec 64)))
+      match ← ((do
+        if i4 then (do
+          let i7 ← pure (i1)
+          let i8 ← pure (Zig.lt true i7 (0 : BitVec 64))
+          pure (.br5 i8))
+        else (do
+          pure (.br5 false))) : Zig.M os_linux_errnoFromSyscallLocals os_linux_errnoFromSyscallExit) with
+      | .br5 v5 => (do
+        if v5 then (do
+          let i12 ← Zig.sub true (0 : BitVec 64) i1
+          pure (.br2 i12))
+        else (do
+          pure (.br2 (0 : BitVec 64))))
+      | e => pure e) : Zig.M os_linux_errnoFromSyscallLocals os_linux_errnoFromSyscallExit) with
+    | .br2 v2 => (do
+      let i15 ← Zig.enumOf (os_linux_E__enum_1.ofInt? (Zig.val true v2))
+      pure (.ret i15))
+    | e => pure e) : Zig.M os_linux_errnoFromSyscallLocals os_linux_errnoFromSyscallExit).run' (default : os_linux_errnoFromSyscallLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] os_linux_errnoFromSyscall
+
+structure debug_assertLocals where
+  deriving Inhabited
+
+inductive debug_assertExit where
+  | ret
+  | br1
+
+def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
+  let e ← ((do
+    match ← ((do
+      let i2 ← pure (!p0)
+      if i2 then (do
+        throw .unreachable)
+      else (do
+        pure .br1)) : Zig.M debug_assertLocals debug_assertExit) with
+    | .br1 => (do
+      pure .ret)
+    | e => pure e) : Zig.M debug_assertLocals debug_assertExit).run' (default : debug_assertLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] debug_assert
+
+structure Thread_Futex_LinuxImpl_waitLocals where
+  ts : Zig.Ptr
+  deriving Inhabited
+
+inductive Thread_Futex_LinuxImpl_waitExit where
+  | ret (v : Except Zig.ErrName (Unit))
+  | br5
+  | br22 (v : Option (Zig.Ptr))
+  | br30
+
+def Thread_Futex_LinuxImpl_wait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : Option (BitVec 64)) : Zig.ConcM Tgt (Except Zig.ErrName (Unit)) := do
+  let s3 ← Zig.allocStack 16 8
+  let e ← ((do
+    let i3 ← pure (← get).ts
+    Zig.storeUndef (os_linux_timespec__struct_1) 8 i3
+    match ← ((do
+      let i6 ← pure ((p2).isSome)
+      if i6 then (do
+        let i8 ← Zig.optPayload p2
+        let i9 ← pure i3
+        let i10 ← Zig.divTrunc false i8 (1000000000 : BitVec 64)
+        let i11 ← Zig.intCast false true 64 i10
+        Zig.store (α := BitVec 64) 8 i9 i11
+        let i13 ← Zig.callMC (Zig.ptrProject i3 (·.add 8))
+        let i14 ← Zig.rem false i8 (1000000000 : BitVec 64)
+        let i15 ← Zig.intCast false true 64 i14
+        Zig.store (α := BitVec 64) 8 i13 i15
+        pure .br5)
+      else (do
+        pure .br5)) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with
+    | .br5 => (do
+      let i19 ← pure p0
+      let i20 ← pure (i19)
+      let i21 ← pure (p1)
+      match ← ((do
+        let i23 ← pure ((p2).isSome)
+        if i23 then (do
+          let i25 ← pure (i3)
+          pure (.br22 i25))
+        else (do
+          pure (.br22 none))) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with
+      | .br22 v22 => (do
+        let i28 ← Zig.callC (Zig.Os.Linux.futex_4arg i20 (128 : BitVec 32) i21 v22 (abi := { order := .big, errnos := .mips, kernelHigh := true }))
+        let i29 ← Zig.callRC (os_linux_errnoFromSyscall i28)
+        match ← ((do
+          if i29 == os_linux_E__enum_1.SUCCESS then (do
+            pure .br30)
+          else (do
+            if i29 == os_linux_E__enum_1.INTR then (do
+              pure .br30)
+            else (do
+              if i29 == os_linux_E__enum_1.AGAIN then (do
+                pure .br30)
+              else (do
+                if i29 == os_linux_E__enum_1.TIMEDOUT then (do
+                  let i37 ← pure ((p2).isSome)
+                  let _i38 ← Zig.callRC (debug_assert i37)
+                  pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit))))
+                else (do
+                  if i29 == os_linux_E__enum_1.INVAL then (do
+                    pure .br30)
+                  else (do
+                    if i29 == os_linux_E__enum_1.FAULT then (do
+                      throw .unreachable)
+                    else (do
+                      throw .unreachable))))))) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with
+        | .br30 => (do
+          pure (.ret (.ok () : Except Zig.ErrName (Unit))))
+        | e => pure e)
+      | e => pure e)
+    | e => pure e) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit).run' { (default : Thread_Futex_LinuxImpl_waitLocals) with ts := s3 }
+  Zig.free s3
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] Thread_Futex_LinuxImpl_wait
+
+structure Thread_Futex_timedWaitLocals where
+  deriving Inhabited
+
+inductive Thread_Futex_timedWaitExit where
+  | ret (v : Except Zig.ErrName (Unit))
+  | br7 (v : BitVec 32)
+  | br6
+  | br3
+
+def Thread_Futex_timedWait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : BitVec 64) : Zig.ConcM Tgt (Except Zig.ErrName (Unit)) := do
+  let e ← ((do
+    match ← ((do
+      let i4 ← pure (p2 == (0 : BitVec 64))
+      if i4 then (do
+        match ← ((do
+          match ← ((do
+            let i8 ← pure p0
+            let i9 ← Zig.atomicLoadCOf .big (n := 32) Zig.AtomicOrder.seqCst 4 i8
+            pure (.br7 i9)) : Zig.CM Tgt Thread_Futex_timedWaitLocals Thread_Futex_timedWaitExit) with
+          | .br7 v7 => (do
+            let i11 ← pure (v7 != p1)
+            if i11 then (do
+              pure (.ret (.ok () : Except Zig.ErrName (Unit))))
+            else (do
+              pure .br6))
+          | e => pure e) : Zig.CM Tgt Thread_Futex_timedWaitLocals Thread_Futex_timedWaitExit) with
+        | .br6 => (do
+          pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit))))
+        | e => pure e)
+      else (do
+        pure .br3)) : Zig.CM Tgt Thread_Futex_timedWaitLocals Thread_Futex_timedWaitExit) with
+    | .br3 => (do
+      let i17 ← pure (some p2)
+      let i18 ← Zig.callC (Thread_Futex_LinuxImpl_wait p0 p1 i17)
+      pure (.ret i18))
+    | e => pure e) : Zig.CM Tgt Thread_Futex_timedWaitLocals Thread_Futex_timedWaitExit).run' (default : Thread_Futex_timedWaitLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] Thread_Futex_timedWait
+
+structure Thread_Futex_waitLocals where
+  deriving Inhabited
+
+inductive Thread_Futex_waitExit where
+  | ret
+  | br4
+
+def Thread_Futex_wait (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i2 ← Zig.callC (Thread_Futex_LinuxImpl_wait p0 p1 none)
+    let i3 ← pure (Zig.isNonErr i2)
+    match ← ((do
+      if i3 then (do
+        let _i6 ← Zig.callRC (Zig.unwrapPayload i2)
+        pure .br4)
+      else (do
+        let i8 ← Zig.callRC (Zig.unwrapErr i2)
+        if i8 == "Timeout" then (do
+          let _i12 ← pure (i8)
+          throw .panic)
+        else (do
+          throw .panic))) : Zig.CM Tgt Thread_Futex_waitLocals Thread_Futex_waitExit) with
+    | .br4 => (do
+      pure .ret)
+    | e => pure e) : Zig.CM Tgt Thread_Futex_waitLocals Thread_Futex_waitExit).run' (default : Thread_Futex_waitLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] Thread_Futex_wait
+
+structure atomic_Value_u32_initLocals where
+  local1 : atomic_Value_u32
+  deriving Inhabited
+
+inductive atomic_Value_u32_initExit where
+  | ret (v : atomic_Value_u32)
+
+def atomic_Value_u32_init (p0 : BitVec 32) : Zig.Result (atomic_Value_u32) := do
+  let e ← ((do
+    modify (fun s => { s with local1 := { s.local1 with raw := p0 } })
+    pure (.ret (← get).local1)) : Zig.M atomic_Value_u32_initLocals atomic_Value_u32_initExit).run' (default : atomic_Value_u32_initLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] atomic_Value_u32_init
+
+structure adderLocals where
+  i : BitVec 32
+  deriving Inhabited
+
+inductive adderExit where
+  | ret
+  | br6
+  | br4
+  | rep5
+
+def adder.again5 : adderExit → Bool
+  | .rep5 => true
+  | _ => false
+
+def adder.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.CM Tgt adderLocals adderExit := do
+  Zig.callMC Zig.tick
+  match ← ((do
+    let i7 ← pure ((← get).i)
+    let i8 ← pure (Zig.lt false i7 p1)
+    if i8 then (do
+      let _i10 ← Zig.atomicRmwCOf .big Zig.RmwOp.add false Zig.AtomicOrder.seqCst 4 p0 (257 : BitVec 32)
+      let i11 ← pure ((← get).i)
+      let i12 ← Zig.add false i11 (1 : BitVec 32)
+      modify (fun s => { s with i := i12 })
+      pure .br6)
+    else (do
+      pure .br4)) : Zig.CM Tgt adderLocals adderExit) with
+  | .br6 => (do
+    pure .rep5)
+  | e => pure e
+
+def adder (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    modify (fun s => { s with i := (0 : BitVec 32) })
+    match ← ((do
+      Zig.loop (adder.loop5 p0 p1) adder.again5) : Zig.CM Tgt adderLocals adderExit) with
+    | .br4 => (do
+      pure .ret)
+    | e => pure e) : Zig.CM Tgt adderLocals adderExit).run' (default : adderLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] adder.loop5 adder
+
+structure bytesThenLoadLocals where
+  deriving Inhabited
+
+inductive bytesThenLoadExit where
+  | ret (v : BitVec 32)
+
+def bytesThenLoad (p0 : BitVec 8) (p1 : BitVec 8) (p2 : BitVec 8) (p3 : BitVec 8) : Zig.ConcM Tgt (BitVec 32) := do
+  let e ← ((do
+    Zig.store (α := BitVec 8) 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    Zig.store (α := BitVec 8) 1 (⟨some 0, 1⟩ : Zig.Ptr) p1
+    Zig.store (α := BitVec 8) 1 (⟨some 0, 2⟩ : Zig.Ptr) p2
+    Zig.store (α := BitVec 8) 1 (⟨some 0, 3⟩ : Zig.Ptr) p3
+    let i8 ← Zig.atomicLoadCOf .big (n := 32) Zig.AtomicOrder.seqCst 4 (⟨some 0, 0⟩ : Zig.Ptr)
+    pure (.ret i8)) : Zig.CM Tgt bytesThenLoadLocals bytesThenLoadExit).run' (default : bytesThenLoadLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] bytesThenLoad
+
+structure casSwapLocals where
+  deriving Inhabited
+
+inductive casSwapExit where
+  | ret (v : BitVec 64)
+  | br4 (v : BitVec 64)
+
+def casSwap (p0 : BitVec 64) (p1 : BitVec 64) : Zig.ConcM Tgt (BitVec 64) := do
+  let e ← ((do
+    Zig.store (α := BitVec 64) 8 (⟨some 1, 0⟩ : Zig.Ptr) p0
+    let i3 ← Zig.cmpxchgCOf .big Zig.AtomicOrder.seqCst Zig.AtomicOrder.seqCst 8 (⟨some 1, 0⟩ : Zig.Ptr) p0 p1
+    match ← ((do
+      let i5 ← pure ((i3).isNone)
+      if i5 then (do
+        let i7 ← Zig.load (BitVec 64) 8 (⟨some 1, 0⟩ : Zig.Ptr)
+        pure (.br4 i7))
+      else (do
+        pure (.br4 (0 : BitVec 64)))) : Zig.CM Tgt casSwapLocals casSwapExit) with
+    | .br4 v4 => (do
+      pure (.ret v4))
+    | e => pure e) : Zig.CM Tgt casSwapLocals casSwapExit).run' (default : casSwapLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] casSwap
+
+structure futexNoSleepLocals where
+  word : Zig.Ptr
+  deriving Inhabited
+
+inductive futexNoSleepExit where
+  | ret (v : BitVec 32)
+  | br6 (v : BitVec 32)
+
+def futexNoSleep  : Zig.ConcM Tgt (BitVec 32) := do
+  let s0 ← Zig.allocStack 4 4
+  let e ← ((do
+    let i0 ← pure (← get).word
+    let i1 ← Zig.callRC (atomic_Value_u32_init (16909060 : BitVec 32))
+    Zig.store (α := atomic_Value_u32) 4 i0 i1
+    let i3 ← pure (i0)
+    let _i4 ← Zig.callC (Thread_Futex_wait i3 (67305985 : BitVec 32))
+    let i5 ← pure (i0)
+    match ← ((do
+      let i7 ← pure i5
+      let i8 ← Zig.atomicLoadCOf .big (n := 32) Zig.AtomicOrder.relaxed 4 i7
+      pure (.br6 i8)) : Zig.CM Tgt futexNoSleepLocals futexNoSleepExit) with
+    | .br6 v6 => (do
+      pure (.ret v6))
+    | e => pure e) : Zig.CM Tgt futexNoSleepLocals futexNoSleepExit).run' { (default : futexNoSleepLocals) with word := s0 }
+  Zig.free s0
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] futexNoSleep
+
+structure futexTimedOutLocals where
+  word : Zig.Ptr
+  deriving Inhabited
+
+inductive futexTimedOutExit where
+  | ret (v : BitVec 32)
+  | br4
+  | br13 (v : BitVec 32)
+  | rep3
+
+def futexTimedOut.again3 : futexTimedOutExit → Bool
+  | .rep3 => true
+  | _ => false
+
+def futexTimedOut.loop3 (i0 : Zig.Ptr) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit := do
+  Zig.callMC Zig.tick
+  match ← ((do
+    let i5 ← pure (i0)
+    let i6 ← Zig.callC (Thread_Futex_timedWait i5 (16909060 : BitVec 32) (1 : BitVec 64))
+    let i7 ← pure (Zig.isNonErr i6)
+    if i7 then (do
+      let _i9 ← Zig.callRC (Zig.unwrapPayload i6)
+      pure .br4)
+    else (do
+      let _i11 ← Zig.callRC (Zig.unwrapErr i6)
+      let i12 ← pure (i0)
+      match ← ((do
+        let i14 ← pure i12
+        let i15 ← Zig.atomicLoadCOf .big (n := 32) Zig.AtomicOrder.relaxed 4 i14
+        pure (.br13 i15)) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
+      | .br13 v13 => (do
+        pure (.ret v13))
+      | e => pure e)) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
+  | .br4 => (do
+    pure .rep3)
+  | e => pure e
+
+def futexTimedOut  : Zig.ConcM Tgt (BitVec 32) := do
+  let s0 ← Zig.allocStack 4 4
+  let e ← ((do
+    let i0 ← pure (← get).word
+    let i1 ← Zig.callRC (atomic_Value_u32_init (16909060 : BitVec 32))
+    Zig.store (α := atomic_Value_u32) 4 i0 i1
+    Zig.loop (futexTimedOut.loop3 i0) futexTimedOut.again3) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit).run' { (default : futexTimedOutLocals) with word := s0 }
+  Zig.free s0
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] futexTimedOut.loop3 futexTimedOut
+
+structure heapWordLocals where
+  deriving Inhabited
+
+inductive heapWordExit where
+  | ret (v : Except Zig.ErrName (BitVec 32))
+
+-- air2lean-premises: {"ALC-09":[0]}
+def heapWord (p0 : Zig.Allocator) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
+  let e ← ((do
+    let i2 ← Zig.callMC (Zig.Allocator.create p0 4 4)
+    match i2 with
+    | .error _ => (do
+      let i4 ← Zig.callRC (Zig.unwrapErr i2)
+      let i5 ← pure (i4)
+      let i6 ← pure ((.error i5) : Except Zig.ErrName (BitVec 32))
+      pure (.ret i6))
+    | .ok v3 => (do
+      Zig.atomicStoreCOf .big Zig.AtomicOrder.seqCst 4 v3 p1
+      let i9 ← pure (v3)
+      let i10 ← Zig.callMC (Zig.load (BitVec 8) 1 (i9.elem 1 (0 : BitVec 64)))
+      let i11 ← Zig.intCast false false 32 i10 (safe := false)
+      let i12 ← pure (Zig.shl i11 (24 : BitVec 5))
+      let i13 ← Zig.callMC (Zig.load (BitVec 8) 1 (i9.elem 1 (3 : BitVec 64)))
+      let i14 ← Zig.intCast false false 32 i13 (safe := false)
+      let i15 ← pure (i12 ||| i14)
+      let _i16 ← Zig.callMC (Zig.Allocator.destroy p0 4 v3)
+      let i17 ← pure ((.ok i15) : Except Zig.ErrName (BitVec 32))
+      pure (.ret i17))) : Zig.CM Tgt heapWordLocals heapWordExit).run' (default : heapWordLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] heapWord
+
+structure rmwCarryByte0Locals where
+  deriving Inhabited
+
+inductive rmwCarryByte0Exit where
+  | ret (v : BitVec 8)
+
+def rmwCarryByte0 (p0 : BitVec 16) (p1 : BitVec 16) : Zig.ConcM Tgt (BitVec 8) := do
+  let e ← ((do
+    Zig.store (α := BitVec 16) 2 (⟨some 2, 0⟩ : Zig.Ptr) p0
+    let _i3 ← Zig.atomicRmwCOf .big Zig.RmwOp.add false Zig.AtomicOrder.seqCst 2 (⟨some 2, 0⟩ : Zig.Ptr) p1
+    let i4 ← Zig.load (BitVec 8) 1 (⟨some 2, 0⟩ : Zig.Ptr)
+    pure (.ret i4)) : Zig.CM Tgt rmwCarryByte0Locals rmwCarryByte0Exit).run' (default : rmwCarryByte0Locals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] rmwCarryByte0
+
+structure rmwMaxLocals where
+  deriving Inhabited
+
+inductive rmwMaxExit where
+  | ret (v : BitVec 32)
+
+def rmwMax (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
+  let e ← ((do
+    Zig.store (α := BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0
+    let _i3 ← Zig.atomicRmwCOf .big Zig.RmwOp.max true Zig.AtomicOrder.seqCst 4 (⟨some 3, 0⟩ : Zig.Ptr) p1
+    let i4 ← Zig.load (BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr)
+    pure (.ret i4)) : Zig.CM Tgt rmwMaxLocals rmwMaxExit).run' (default : rmwMaxLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] rmwMax
+
+structure storeThenBytesLocals where
+  deriving Inhabited
+
+inductive storeThenBytesExit where
+  | ret (v : BitVec 32)
+
+def storeThenBytes (p0 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
+  let e ← ((do
+    Zig.atomicStoreCOf .big Zig.AtomicOrder.seqCst 4 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let i2 ← Zig.load (BitVec 8) 1 (⟨some 0, 0⟩ : Zig.Ptr)
+    let i3 ← Zig.intCast false false 32 i2 (safe := false)
+    let i4 ← pure (Zig.shl i3 (24 : BitVec 5))
+    let i5 ← Zig.load (BitVec 8) 1 (⟨some 0, 1⟩ : Zig.Ptr)
+    let i6 ← Zig.intCast false false 32 i5 (safe := false)
+    let i7 ← pure (Zig.shl i6 (16 : BitVec 5))
+    let i8 ← pure (i4 ||| i7)
+    let i9 ← Zig.load (BitVec 8) 1 (⟨some 0, 2⟩ : Zig.Ptr)
+    let i10 ← Zig.intCast false false 32 i9 (safe := false)
+    let i11 ← pure (Zig.shl i10 (8 : BitVec 5))
+    let i12 ← pure (i8 ||| i11)
+    let i13 ← Zig.load (BitVec 8) 1 (⟨some 0, 3⟩ : Zig.Ptr)
+    let i14 ← Zig.intCast false false 32 i13 (safe := false)
+    let i15 ← pure (i12 ||| i14)
+    pure (.ret i15)) : Zig.CM Tgt storeThenBytesLocals storeThenBytesExit).run' (default : storeThenBytesLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] storeThenBytes
+
+structure threadsAddLocals where
+  c : Zig.Ptr
+  deriving Inhabited
+
+inductive threadsAddExit where
+  | ret (v : Except Zig.ErrName (BitVec 32))
+
+def threadsAdd (p0 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
+  let s1 ← Zig.allocStack 4 4
+  let e ← ((do
+    let i1 ← pure (← get).c
+    Zig.store (α := BitVec 32) 4 i1 (16711680 : BitVec 32)
+    let i3 ← pure (i1, p0)
+    let i4 ← Zig.spawnC (Tgt.adder i3)
+    match i4 with
+    | .error _ => (do
+      let i6 ← Zig.callRC (Zig.unwrapErr i4)
+      let i7 ← pure (i6)
+      let i8 ← pure ((.error i7) : Except Zig.ErrName (BitVec 32))
+      pure (.ret i8))
+    | .ok v5 => (do
+      let i10 ← pure (i1, p0)
+      let i11 ← Zig.spawnC (Tgt.adder i10)
+      match i11 with
+      | .error _ => (do
+        let i13 ← Zig.callRC (Zig.unwrapErr i11)
+        let i14 ← pure (i13)
+        let i15 ← pure ((.error i14) : Except Zig.ErrName (BitVec 32))
+        pure (.ret i15))
+      | .ok v12 => (do
+        let _i17 ← Zig.joinC v5
+        let _i18 ← Zig.joinC v12
+        let i19 ← pure (i1)
+        let i20 ← Zig.callMC (Zig.load (BitVec 8) 1 (i19.elem 1 (0 : BitVec 64)))
+        let i21 ← Zig.intCast false false 32 i20 (safe := false)
+        let i22 ← pure (Zig.shl i21 (24 : BitVec 5))
+        let i23 ← pure (i1)
+        let i24 ← Zig.atomicLoadCOf .big (n := 32) Zig.AtomicOrder.seqCst 4 i23
+        let i25 ← pure (i24 &&& (16777215 : BitVec 32))
+        let i26 ← pure (i22 ||| i25)
+        let i27 ← pure ((.ok i26) : Except Zig.ErrName (BitVec 32))
+        pure (.ret i27)))) : Zig.CM Tgt threadsAddLocals threadsAddExit).run' { (default : threadsAddLocals) with c := s1 }
+  Zig.free s1
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] threadsAdd
+
+/-- Runs a spawn target (`Zig.Sched.run`). -/
+def dispatch : Tgt → Zig.ConcM Tgt Unit
+  | .adder a =>
+    let (capture0, capture1) := a
+    discard (adder capture0 capture1)
+
+attribute [zig_run] dispatch
+
+end BigEndian.Conc.V0_14_1.Mips64

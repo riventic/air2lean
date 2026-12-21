@@ -2310,6 +2310,8 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
     s!"({fc.emitValTy a}.{fc.helperName (fc.valTy a) "toBits"} {arg i})"
   -- The OS environment of an `OsFn.env` model: the definition's `[Zig.Os.HasEnv]` instance.
   let osEnv := "Zig.Os.HasEnv.env"
+  -- The target's futex ABI (byte order, errno numbering), written unless it is the default.
+  let abi := (fc.dialect.linuxAbiArg?.map (" " ++ ·)).getD ""
   match fn with
   | .mmap =>
     let prot := if fc.dialect.version.mmapProtIsU32 then arg 2 else bits 2
@@ -2321,13 +2323,13 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
   | .cErrno => mem "Zig.Os.Darwin.__error"
   | .clockGettime => s!"Zig.callC (Zig.Os.Linux.clock_gettime {osEnv} {enumBits 0} {arg 1})"
   | .cClockGettime => s!"Zig.callC (Zig.Os.Darwin.clock_gettime {osEnv} {enumBits 0} {arg 1})"
-  | .futex4 => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {bits 1} {arg 2} {arg 3})"
-  | .futexWaitRaw => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {arg 1} {arg 2} {arg 3})"
+  | .futex4 => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {bits 1} {arg 2} {arg 3}{abi})"
+  | .futexWaitRaw => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {arg 1} {arg 2} {arg 3}{abi})"
   | .ulockWait2 =>
     s!"Zig.callC (Zig.Os.Darwin.__ulock_wait2 {bits 0} {arg 1} {arg 2} {arg 3} {arg 4})"
   | .ulockWait => s!"Zig.callC (Zig.Os.Darwin.__ulock_wait {bits 0} {arg 1} {arg 2} {arg 3})"
-  | .futex3 => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {bits 1} {arg 2})"
-  | .futexWakeRaw => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {arg 1} {arg 2})"
+  | .futex3 => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {bits 1} {arg 2}{abi})"
+  | .futexWakeRaw => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {arg 1} {arg 2}{abi})"
   | .ulockWake => s!"Zig.callC (Zig.Os.Darwin.__ulock_wake {bits 0} {arg 1} {arg 2})"
 
 /-- A call to the allocator model (`ZigLean/Mem/Alloc.lean`), a `Zig.MemM` term. `ret`: the

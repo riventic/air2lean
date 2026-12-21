@@ -89,6 +89,13 @@ def OsFn.sync : OsFn → Bool
   | .ulockWait2 | .ulockWait | .futex3 | .futexWakeRaw | .ulockWake => true
   | .mmap | .munmap | .mremap | .cErrno => false
 
+/-- The OS primitive's model holds at every byte order of a Linux target: the futex rows, whose
+WAIT takes the target's `Zig.Os.Linux.Abi` (`Dialect.linuxAbiArg?`) and whose WAKE reads no
+memory. The checker rejects the other OS primitives on a big-endian target (`checkOsCall`). -/
+def OsFn.byteOrdered : OsFn → Bool
+  | .futex4 | .futexWaitRaw | .futex3 | .futexWakeRaw => true
+  | _ => false
+
 /-- The OS primitive's model takes the OS environment (`Zig.Os.Env`): a generated definition
 that reaches it takes `[Zig.Os.HasEnv]` (`envFunctions`, `docs/os-threads.md` §Environment). -/
 def OsFn.env : OsFn → Bool

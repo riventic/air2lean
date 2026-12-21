@@ -6,3 +6,4 @@ rmwMax: 3
 threadsAdd: 16713222
 heapWord: 167772173
 futexNoSleep: 16909060
+futexTimedOut: 16909060

@@ -1458,7 +1458,8 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   returns `-EINVAL` without reading the futex word, changing its queue or spending a scheduling
   turn. This alignment validation adds no state effect after any timeout copy. Then
   `get_futex_key` (`Linux.futexKey`, shared without `FUTEX_PRIVATE`) returns `-EFAULT` for an
-  address with bits 63 and 55 set (a kernel address on x86_64 and aarch64, tagged or not). A
+  address with bits 63 and 55 set (a kernel address on x86_64 and aarch64, tagged or not, and on
+  mips64); s390x's `access_ok` admits such an address, so there it is refused (`.illegal`). A
   private key forms at a live writable word and at any address below a placed block's end. A
   shared key forms only at a live writable word of an anonymous block (a stack, a heap block or
   an OS mapping, `Mem.anonAt`): on a file-backed page Linux keys by inode and page offset, and a
@@ -1467,7 +1468,13 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   WAIT returns `-EINVAL` for a null or unaligned address.
   The existing comparison and sleep path follows these checks on Linux. The kernel compares
   the `u32` at the address with the expected value as one atomic read of the newest message
-  of that word: an atomic-read footprint and a read-view update. A bad futex-word pointer is
+  of that word: an atomic-read footprint and a read-view update. It compares by value: the word
+  is read, and a supplied `timespec` is read, in the target's byte order, and the error codes
+  are the target's numbers (`Linux.Abi`: the byte order and the errno numbering; MIPS numbers
+  `ETIMEDOUT` 145, the other targets 110). The premise covers every qualified Linux target at
+  its byte order: x86_64 and aarch64 (little endian), s390x and mips64 (big endian; scope
+  widened by the maintainer's decision of 2026-12-21,
+  [#1295](https://github.com/riventic/air2lean/pull/1295#issuecomment-7918201403)). A bad futex-word pointer is
   `.illegal` (stricter than `EFAULT`). A different value returns at once
   (`EAGAIN` on Linux). An equal value either returns at once with `EINTR`, or with
   `ETIMEDOUT` if a timeout was given, or sleeps. An untimed sleeper waits in the queue until a
@@ -1512,7 +1519,8 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   `os.linux.futex_3arg` (0.15.2 on), `os.linux.futex_wake` (0.14.1, the same system call) and
   libc's `__ulock_wake` (macOS) to it in every allocator model (`Air2Lean/StdModels.lean`).
   `std.Thread.Futex.wake` (0.14.1, 0.15.2) is translated and reaches it through these rows
-  (audit S6 finding 4, slice D2).
+  (audit S6 finding 4, slice D2). WAKE reads no memory, so it holds at both byte orders, on
+  every qualified Linux target as OSF-01.
 - Model gaps (OSF-01 and OSF-02): address validation follows Linux v6.16 `get_futex_key` and
   xnu-12377.121.6 `sys_ulock.c`. Where the native result needs mapping or address-limit
   knowledge outside the model, it is a conservative `.illegal` refusal

@@ -230,8 +230,9 @@ for v in "${versions[@]}"; do
   [ "$differ" -ge "$floor" ] || { echo "$v: only $differ lines depend on the byte order" >&2; exit 1; }
   cmp "$case_dir/observed/$v-s390x-linux-musl-ReleaseSafe.txt" "$case_dir/observed/$v-mips64-linux-musl-ReleaseSafe.txt"
 done
-# Byte-order mutants of the retained 0.17.1 s390x translations (mutations.py): the translation
-# builds, the byte-order theorems of the module it names fail on it.
+# Byte-order mutants of the retained 0.17.1 s390x translations and of the 0.15.2 futex rows
+# (mutations.py): the translation builds, the byte-order theorems or futex guards of the module it
+# names fail on it.
 python3 -B "$case_dir/mutations.py" --self-test
 python3 -B "$case_dir/mutations.py" generate "$work/mutants" | while read -r name proofs; do
   python3 -B scripts/fixtures.py mutant "big-endian-$name" --src "$work/mutants/$name" --fails "$proofs"

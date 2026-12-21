@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T03 byte-order mutants of the retained 0.17.1 s390x translations.
+"""T03 byte-order mutants of the retained 0.17.1 s390x translations and of the 0.15.2 futex rows.
 
 `generate OUT` copies the Lake library BigEndian to `OUT/<name>/BigEndian` with one mutation
 applied and prints `<name> <module>`: the module of byte-order theorems that must fail on it.
@@ -27,7 +27,12 @@ cap, a padding encoding):
 * `BigEndian/F80/V0_17_1/S390x/Gen.lean` (`f80.zig`): an `f80` stored as one `u80` (Zig 0.16's
   layout) or loaded with its two words swapped, an `f80` struct field encoded at the
   little-endian order, or an optional `f80`'s alignment cap dropped (stride 32, not 24).
-  `BigEndian.F80.V0_17_1.Proofs` (`f80_s390x`) fails.
+  `BigEndian.F80.V0_17_1.Proofs` (`f80_s390x`) fails;
+* `BigEndian/Conc/V0_15_2/{S390x,Mips64}/Gen.lean` (`concurrency.zig`): the OS futex WAIT row
+  (OSF-01) given the little-endian ABI on s390x, so the kernel's compare reads the word and the
+  `timespec` at the wrong byte order, or the generic errno numbering on mips64 (`ETIMEDOUT` 110,
+  not 145). `BigEndian.Conc.V0_15_2.S390x.Futex` / `…Mips64.Futex` (the `#guard`s on
+  `futexNoSleep` and `futexTimedOut`) fails.
 
 check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
 the translation builds and the module fails on it. Only then it reports the kill (`kill NAME`).
@@ -48,9 +53,13 @@ LANES = "BigEndian/VectorLanes/V0_17_1/S390x/Gen.lean"
 WIDE = "BigEndian/WideAlign/V0_17_1/S390x/Gen.lean"
 AGG = "BigEndian/AggBytes/V0_17_1/S390x/Gen.lean"
 F80 = "BigEndian/F80/V0_17_1/S390x/Gen.lean"
+FUTEX_S390X = "BigEndian/Conc/V0_15_2/S390x/Gen.lean"
+FUTEX_MIPS = "BigEndian/Conc/V0_15_2/Mips64/Gen.lean"
 PROOFS = {GEN: "BigEndian.V0_17_1.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
           LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs",
-          AGG: "BigEndian.AggBytes.V0_17_1.Proofs", F80: "BigEndian.F80.V0_17_1.Proofs"}
+          AGG: "BigEndian.AggBytes.V0_17_1.Proofs", F80: "BigEndian.F80.V0_17_1.Proofs",
+          FUTEX_S390X: "BigEndian.Conc.V0_15_2.S390x.Futex",
+          FUTEX_MIPS: "BigEndian.Conc.V0_15_2.Mips64.Futex"}
 
 # name -> (file, old, new): each `old` occurs exactly once in the retained translation `file`.
 MUTANTS = {
@@ -112,6 +121,12 @@ MUTANTS = {
     "f80-optional-cap-dropped": (
         F80, "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 (some 8) [8, 2]))",
         "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 none [8, 2]))"),
+    "futex-wait-little-order": (
+        FUTEX_S390X, "(abi := { order := .big, errnos := .generic, kernelHigh := false })",
+        "(abi := { order := .little, errnos := .generic, kernelHigh := false })"),
+    "futex-mips-generic-errno": (
+        FUTEX_MIPS, "(abi := { order := .big, errnos := .mips, kernelHigh := true })",
+        "(abi := { order := .big, errnos := .generic, kernelHigh := true })"),
 }
 
 

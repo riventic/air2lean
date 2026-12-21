@@ -28,7 +28,9 @@ other rules (`LockRules.lean`, `WordRules.lean`, `Event.lean`, `Cond.lean`).
   (`Linux.waitCode`, `Darwin.wakeCode`; macOS's wait result is one more oracle stop,
   `WP.ulockResult`, and a macOS wake stops once before it for its code's `live`,
   `WP.pick_stay`), after the row's address validation (`WP.futexKey`; the specializations take
-  the guard `m.wordAt p = true`).
+  the guard `m.wordAt p = true`). The Linux WAIT rules hold at every target ABI
+  (`Linux.Abi`): the OS wait is for the word's message `abi.order.swapBits e` (`e` itself at the
+  default little-endian ABI), and `ETIMEDOUT` is the ABI's number (`Linux.waitCode r abi`).
 
 **The wake count** (audit soundness-2026-10-14 §S5). The scheduler's `wake p n` of the hand
 models wakes `min n k` of `k` waiters. Natively std's `wake(p, n)` on macOS sets `WAKE_ALL` for
@@ -256,12 +258,14 @@ theorem takeInterrupt_os {m m' : Mem} {b : Bool}
 
 namespace Linux
 
-/-- `futex_4arg`'s result for a wait's result (`Linux.futex_4arg`'s match). -/
-def waitCode : WaitResult → BitVec 64
+/-- `futex_4arg`'s result for a wait's result at the target's `abi` (`Linux.futex_4arg`'s
+match). -/
+def waitCode (r : WaitResult) (abi : Abi := {}) : BitVec 64 :=
+  match r with
   | .woken => 0
   | .mismatch => negErrno E.AGAIN
   | .interrupted => negErrno E.INTR
-  | .timedOut => negErrno E.TIMEDOUT
+  | .timedOut => negErrno abi.TIMEDOUT
 
 /-- **The Linux wake count is at most `2^31 − 1`** (`nr_wake` is an `int`): every `val`, also
 `0xffffffff`, which the kernel reads as `-1` and so wakes one. Std clamps `max_waiters` to
@@ -524,17 +528,17 @@ theorem _root_.Zig.Mem.wordAt_ptrAddr {m : Mem} {p : Ptr} (h : m.wordAt p = true
 
 /-- `get_futex_key` at a live writable word forms the key: a private key at every such word, a
 shared one at a word of an anonymous block (`Mem.anonAt`). -/
-theorem Linux.futexKey_wordAt {p : Ptr} {a : Int} {s : Bool} {m : Mem} (h : m.wordAt p = true)
-    (hs : s = true → m.anonAt p = true) :
-    (Linux.futexKey p a s).run m = pure (none, m) := by
+theorem Linux.futexKey_wordAt {p : Ptr} {a : Int} {s : Bool} {abi : Linux.Abi} {m : Mem}
+    (h : m.wordAt p = true) (hs : s = true → m.anonAt p = true) :
+    (Linux.futexKey p a s abi).run m = pure (none, m) := by
   cases s
   · simp [Linux.futexKey, h, zig_unfold]
   · simp [Linux.futexKey, h, hs rfl, zig_unfold]
 
 /-- `get_futex_key` reads only: it forms the key, returns an error code, or refuses. -/
-theorem Linux.futexKey_cases (p : Ptr) (a : Int) (s : Bool) (m : Mem) :
-    (∃ r, (Linux.futexKey p a s).run m = pure (r, m)) ∨
-      (Linux.futexKey p a s).run m = throw .illegal := by
+theorem Linux.futexKey_cases (p : Ptr) (a : Int) (s : Bool) (abi : Linux.Abi) (m : Mem) :
+    (∃ r, (Linux.futexKey p a s abi).run m = pure (r, m)) ∨
+      (Linux.futexKey p a s abi).run m = throw .illegal := by
   unfold Linux.futexKey
   simp only [zig_unfold]
   repeat' split
@@ -542,12 +546,12 @@ theorem Linux.futexKey_cases (p : Ptr) (a : Int) (s : Bool) (m : Mem) :
 
 /-- **Key validation in a protocol** (`Linux.futexKey`): no stop, no state change. A refusal must
 be allowed by the protocol's error policy. -/
-theorem WP.futexKey {p : Ptr} {a : Int} {s : Bool}
+theorem WP.futexKey {p : Ptr} {a : Int} {s : Bool} {abi : Linux.Abi}
     {Q : Option (BitVec 64) → (ThreadId → γ) → Mem → Nat → Prop}
-    (herr : ∀ er, ((Linux.futexKey p a s).run m).run = some (.error er) → P.ErrOk er)
-    (h : ∀ r, (Linux.futexKey p a s).run m = pure (r, m) → Q r G m n) :
-    P.WP t (ConcM.liftMem (Linux.futexKey p a s) : ConcM Tgt (Option (BitVec 64))) Q G m n := by
-  rcases Linux.futexKey_cases p a s m with ⟨r, hr⟩ | he
+    (herr : ∀ er, ((Linux.futexKey p a s abi).run m).run = some (.error er) → P.ErrOk er)
+    (h : ∀ r, (Linux.futexKey p a s abi).run m = pure (r, m) → Q r G m n) :
+    P.WP t (ConcM.liftMem (Linux.futexKey p a s abi) : ConcM Tgt (Option (BitVec 64))) Q G m n := by
+  rcases Linux.futexKey_cases p a s abi m with ⟨r, hr⟩ | he
   · refine WP.liftMem (fun er he => (MemM.noErr_of_run hr er he).elim) (fun r' m' he => ?_)
       (fun hn => by rw [hr] at hn; cases hn)
     rw [hr] at he
@@ -566,21 +570,24 @@ theorem Darwin.ulockAddr_wordAt {p : Ptr} {al : Bool} {m : Mem} (h : m.wordAt p 
 /-- `os.linux.futex_4arg(uaddr, .{ .cmd = .WAIT, .private = _ }, val, null)` (OSF-01, std's
 untimed `Thread.Futex.wait` on Linux): immediate EINVAL for an unaligned address; then the
 key (`Linux.futexKey`: shared without `FUTEX_PRIVATE`), which can return EFAULT; otherwise the
-untimed OS wait, with `futex_4arg`'s return code. Validation spends no scheduling turn. -/
-@[fsym] theorem WP.futex_4arg {p : Ptr} {op e : BitVec 32}
+untimed OS wait for the word whose value at the target's byte order is `e` (its message
+`abi.order.swapBits e`), with `futex_4arg`'s return code. Validation spends no scheduling
+turn. -/
+@[fsym] theorem WP.futex_4arg {p : Ptr} {op e : BitVec 32} {abi : Linux.Abi}
     (hop : op = Linux.FUTEX_WAIT ∨ op = Linux.FUTEX_WAIT ||| Linux.FUTEX_PRIVATE)
     {Q : BitVec 64 → (ThreadId → γ) → Mem → Nat → Prop}
     (herr : ∀ er, ((Zig.ptrAddr p).run m).run = some (.error er) → P.ErrOk er)
     (h : ∀ a, (Zig.ptrAddr p).run m = pure (a, m) →
       (a % 4 = 0 →
-        (∀ er, ((Linux.futexKey p a (op = Linux.FUTEX_WAIT)).run m).run = some (.error er) →
+        (∀ er, ((Linux.futexKey p a (op = Linux.FUTEX_WAIT) abi).run m).run = some (.error er) →
           P.ErrOk er) ∧
-        ∀ r, (Linux.futexKey p a (op = Linux.FUTEX_WAIT)).run m = pure (r, m) →
-          (r = none → P.WP t (Os.futexWait p e false (op = Linux.FUTEX_WAIT) : ConcM Tgt WaitResult)
-            (fun r => Q (Linux.waitCode r)) G m n) ∧
+        ∀ r, (Linux.futexKey p a (op = Linux.FUTEX_WAIT) abi).run m = pure (r, m) →
+          (r = none → P.WP t (Os.futexWait p (abi.order.swapBits e) false (op = Linux.FUTEX_WAIT) :
+              ConcM Tgt WaitResult)
+            (fun r => Q (Linux.waitCode r abi)) G m n) ∧
           (∀ c, r = some c → Q c G m n)) ∧
       (a % 4 ≠ 0 → Q (negErrno Linux.E.INVAL) G m n)) :
-    P.WP t (Linux.futex_4arg p op e none : ConcM Tgt (BitVec 64)) Q G m n := by
+    P.WP t (Linux.futex_4arg p op e none abi : ConcM Tgt (BitVec 64)) Q G m n := by
   have hc : ¬ (op ≠ Linux.FUTEX_WAIT ∧ op ≠ Linux.FUTEX_WAIT ||| Linux.FUTEX_PRIVATE) :=
     fun ⟨h1, h2⟩ => hop.elim h1 h2
   unfold Linux.futex_4arg
@@ -601,21 +608,21 @@ untimed OS wait, with `futex_4arg`'s return code. Validation spends no schedulin
 `Thread.Futex.wake` on Linux): immediate EINVAL for an unaligned address; then the key
 (`Linux.futexKey`), which can return EFAULT; otherwise the OS wake of up to `wakeLimit val`
 waiters, with the number woken. -/
-@[fsym] theorem WP.futex_3arg {p : Ptr} {op v : BitVec 32}
+@[fsym] theorem WP.futex_3arg {p : Ptr} {op v : BitVec 32} {abi : Linux.Abi}
     (hop : op = Linux.FUTEX_WAKE ∨ op = Linux.FUTEX_WAKE ||| Linux.FUTEX_PRIVATE)
     {Q : BitVec 64 → (ThreadId → γ) → Mem → Nat → Prop}
     (herr : ∀ er, ((Zig.ptrAddr p).run m).run = some (.error er) → P.ErrOk er)
     (h : ∀ a, (Zig.ptrAddr p).run m = pure (a, m) →
       (a % 4 = 0 →
-        (∀ er, ((Linux.futexKey p a (op = Linux.FUTEX_WAKE)).run m).run = some (.error er) →
+        (∀ er, ((Linux.futexKey p a (op = Linux.FUTEX_WAKE) abi).run m).run = some (.error er) →
           P.ErrOk er) ∧
-        ∀ r, (Linux.futexKey p a (op = Linux.FUTEX_WAKE)).run m = pure (r, m) →
+        ∀ r, (Linux.futexKey p a (op = Linux.FUTEX_WAKE) abi).run m = pure (r, m) →
           (r = none →
             P.WP t (Os.futexWake p (op = Linux.FUTEX_WAKE) (some (Linux.wakeLimit v))
               false : ConcM Tgt (Option Nat)) (fun r => Q (BitVec.ofNat 64 (r.getD 0))) G m n) ∧
           (∀ c, r = some c → Q c G m n)) ∧
       (a % 4 ≠ 0 → Q (negErrno Linux.E.INVAL) G m n)) :
-    P.WP t (Linux.futex_3arg p op v : ConcM Tgt (BitVec 64)) Q G m n := by
+    P.WP t (Linux.futex_3arg p op v abi : ConcM Tgt (BitVec 64)) Q G m n := by
   have hc : ¬ (op ≠ Linux.FUTEX_WAKE ∧ op ≠ Linux.FUTEX_WAKE ||| Linux.FUTEX_PRIVATE) :=
     fun ⟨h1, h2⟩ => hop.elim h1 h2
   unfold Linux.futex_3arg
@@ -635,20 +642,21 @@ waiters, with the number woken. -/
 address, and the private key forms), of an anonymous block for a shared wait (`Mem.anonAt`).
 The automatic arguments are applicability guards: `fsym` must prove them before selecting this
 case. -/
-@[fsym] theorem WP.futex_4arg_of_aligned {p : Ptr} {op e : BitVec 32}
+@[fsym] theorem WP.futex_4arg_of_aligned {p : Ptr} {op e : BitVec 32} {abi : Linux.Abi}
     (hop : op = Linux.FUTEX_WAIT ∨ op = Linux.FUTEX_WAIT ||| Linux.FUTEX_PRIVATE)
     {Q : BitVec 64 → (ThreadId → γ) → Mem → Nat → Prop}
     (hword : m.wordAt p = true := by first | assumption | decide)
     (hanon : decide (op = Linux.FUTEX_WAIT) = true → m.anonAt p = true := by
       first | assumption | exact fun h => absurd h (by decide) | decide)
-    (h : P.WP t (Os.futexWait p e false (op = Linux.FUTEX_WAIT) : ConcM Tgt WaitResult)
-      (fun r => Q (Linux.waitCode r)) G m n) :
-    P.WP t (Linux.futex_4arg p op e none : ConcM Tgt (BitVec 64)) Q G m n := by
+    (h : P.WP t (Os.futexWait p (abi.order.swapBits e) false (op = Linux.FUTEX_WAIT) :
+      ConcM Tgt WaitResult) (fun r => Q (Linux.waitCode r abi)) G m n) :
+    P.WP t (Linux.futex_4arg p op e none abi : ConcM Tgt (BitVec 64)) Q G m n := by
   obtain ⟨a, ha, hal⟩ := Mem.wordAt_ptrAddr hword
   refine WP.futex_4arg hop (fun er he => (MemM.noErr_of_run ha er he).elim) fun a' hr => ?_
   have he := Full.ptrAddr_value_eq ha hr
   subst a'
-  have hk := Linux.futexKey_wordAt (a := a) (s := op = Linux.FUTEX_WAIT) hword hanon
+  have hk := Linux.futexKey_wordAt (a := a) (s := op = Linux.FUTEX_WAIT) (abi := abi) hword
+    hanon
   refine ⟨fun _ => ⟨fun er he => (MemM.noErr_of_run hk er he).elim, fun r hr => ?_⟩,
     fun hn => (hn hal).elim⟩
   obtain rfl : r = none := by
@@ -658,7 +666,7 @@ case. -/
 /-- The successful wake specialization, at a live writable word, of an anonymous block for a
 shared wake; no word access. The wake is at the word's key in the request's domain, resolved
 when it wakes (`Os.futexWake`). -/
-@[fsym] theorem WP.futex_3arg_of_aligned {p : Ptr} {op v : BitVec 32}
+@[fsym] theorem WP.futex_3arg_of_aligned {p : Ptr} {op v : BitVec 32} {abi : Linux.Abi}
     (hop : op = Linux.FUTEX_WAKE ∨ op = Linux.FUTEX_WAKE ||| Linux.FUTEX_PRIVATE)
     {Q : BitVec 64 → (ThreadId → γ) → Mem → Nat → Prop}
     (hword : m.wordAt p = true := by first | assumption | decide)
@@ -666,12 +674,13 @@ when it wakes (`Os.futexWake`). -/
       first | assumption | exact fun h => absurd h (by decide) | decide)
     (h : P.WP t (Os.futexWake p (op = Linux.FUTEX_WAKE) (some (Linux.wakeLimit v)) false :
       ConcM Tgt (Option Nat)) (fun r => Q (BitVec.ofNat 64 (r.getD 0))) G m n) :
-    P.WP t (Linux.futex_3arg p op v : ConcM Tgt (BitVec 64)) Q G m n := by
+    P.WP t (Linux.futex_3arg p op v abi : ConcM Tgt (BitVec 64)) Q G m n := by
   obtain ⟨a, ha, hal⟩ := Mem.wordAt_ptrAddr hword
   refine WP.futex_3arg hop (fun er he => (MemM.noErr_of_run ha er he).elim) fun a' hr => ?_
   have he := Full.ptrAddr_value_eq ha hr
   subst a'
-  have hk := Linux.futexKey_wordAt (a := a) (s := op = Linux.FUTEX_WAKE) hword hanon
+  have hk := Linux.futexKey_wordAt (a := a) (s := op = Linux.FUTEX_WAKE) (abi := abi) hword
+    hanon
   refine ⟨fun _ => ⟨fun er he => (MemM.noErr_of_run hk er he).elim, fun r hr => ?_⟩,
     fun hn => (hn hal).elim⟩
   obtain rfl : r = none := by
@@ -680,26 +689,28 @@ when it wakes (`Os.futexWake`). -/
 
 /-- The returned-error wait specialization, at the same ghost state, memory and depth.
 Both address guards must close before `fsym` can select the error case. -/
-@[fsym] theorem WP.futex_4arg_of_unaligned {p : Ptr} {op e : BitVec 32} {a : Int}
+@[fsym] theorem WP.futex_4arg_of_unaligned {p : Ptr} {op e : BitVec 32} {abi : Linux.Abi}
+    {a : Int}
     (hop : op = Linux.FUTEX_WAIT ∨ op = Linux.FUTEX_WAIT ||| Linux.FUTEX_PRIVATE)
     {Q : BitVec 64 → (ThreadId → γ) → Mem → Nat → Prop}
     (ha : (Zig.ptrAddr p).run m = pure (a, m) := by first | assumption | rfl)
     (hal : a % 4 ≠ 0 := by first | assumption | decide)
     (h : Q (negErrno Linux.E.INVAL) G m n) :
-    P.WP t (Linux.futex_4arg p op e none : ConcM Tgt (BitVec 64)) Q G m n := by
+    P.WP t (Linux.futex_4arg p op e none abi : ConcM Tgt (BitVec 64)) Q G m n := by
   refine WP.futex_4arg hop (fun er he => (MemM.noErr_of_run ha er he).elim) fun a' hr => ?_
   have he := Full.ptrAddr_value_eq ha hr
   subst a'
   exact ⟨fun hz => (hal hz).elim, fun _ => h⟩
 
 /-- The returned-error wake specialization. Like validation, it consumes no scheduling turn. -/
-@[fsym] theorem WP.futex_3arg_of_unaligned {p : Ptr} {op v : BitVec 32} {a : Int}
+@[fsym] theorem WP.futex_3arg_of_unaligned {p : Ptr} {op v : BitVec 32} {abi : Linux.Abi}
+    {a : Int}
     (hop : op = Linux.FUTEX_WAKE ∨ op = Linux.FUTEX_WAKE ||| Linux.FUTEX_PRIVATE)
     {Q : BitVec 64 → (ThreadId → γ) → Mem → Nat → Prop}
     (ha : (Zig.ptrAddr p).run m = pure (a, m) := by first | assumption | rfl)
     (hal : a % 4 ≠ 0 := by first | assumption | decide)
     (h : Q (negErrno Linux.E.INVAL) G m n) :
-    P.WP t (Linux.futex_3arg p op v : ConcM Tgt (BitVec 64)) Q G m n := by
+    P.WP t (Linux.futex_3arg p op v abi : ConcM Tgt (BitVec 64)) Q G m n := by
   refine WP.futex_3arg hop (fun er he => (MemM.noErr_of_run ha er he).elim) fun a' hr => ?_
   have he := Full.ptrAddr_value_eq ha hr
   subst a'

@@ -30,7 +30,8 @@ def exported_versions(*sources):
 
 VERSIONS = exported_versions("big_endian.zig", "reject.zig")
 CAP_VERSIONS = exported_versions("wide_align.zig")
-FUTEX_VERSIONS = exported_versions("futex_reject.zig")
+# `std.Thread.Futex` exists up to 0.15.2 (0.16.0 moved futexes to `std.Io`).
+FUTEX_VERSIONS = tuple(v for v in exported_versions("concurrency.zig") if v in ("0.15.2", "0.14.1"))
 
 
 def load(version, target):
@@ -75,7 +76,7 @@ def main():
         print(f"f80 CLI checks passed on {version} ({checks})")
     for version in FUTEX_VERSIONS:
         checks = check_futex(binary, version)
-        print(f"big-endian futex rejection CLI checks passed on {version} ({checks})")
+        print(f"futex ABI CLI checks passed on {version} ({checks})")
 
 
 def check_version(binary, version):
@@ -245,17 +246,38 @@ def check_caps(binary, version):
     return 3
 
 
+FUTEX_ABIS = {
+    "s390x-linux": "(abi := { order := .big, errnos := .generic, kernelHigh := false })",
+    "mips64-linux": "(abi := { order := .big, errnos := .mips, kernelHigh := true })",
+    "x86_64-linux": None,
+}
+
+
 def check_futex(binary, version):
-    """`concurrency.zig`'s `futexNoSleep` with std's `Thread.Futex.wait` down to the OS futex row
-    (`futex_reject.zig`, `air/<version>/futex-reject/<target>`): the row (OSF-01) models
-    little-endian targets only, so both big-endian targets reject it with the OS row's reason
-    (x86_64 translates it, `concurrency.sh`)."""
+    """`concurrency.zig`'s futex cases (`air/<version>/concurrency/<target>`), std's
+    `Thread.Futex.wait` and `timedWait` down to the OS futex WAIT row (OSF-01): every target
+    translates them, the big-endian ones with their ABI, the byte order, the errno numbering and
+    the faulting high addresses (`Zig.Os.Linux.Abi`; mips64 numbers `ETIMEDOUT` 145, s390x's
+    `access_ok` admits a high address), x86_64 at the row's default (`concurrency.sh` runs them
+    against the native programs). The
+    other OS rows stay little-endian only: the same call to `clock_gettime` (OSK-01) is
+    rejected on a big-endian target."""
     row = "os.linux.futex_wait" if version == "0.14.1" else "os.linux.futex_4arg"
-    error = f"Thread.Futex.LinuxImpl.wait: '{row}' has no OS model for a big-endian target"
-    targets = ("s390x-linux", "mips64-linux")
-    for target in targets:
-        run(binary, load(version, f"futex-reject/{target}"), error=error, prefix="concurrency.")
-    return len(targets)
+    for target, abi in FUTEX_ABIS.items():
+        docs = load(version, f"concurrency/{target}")
+        out = run(binary, docs, prefix="concurrency.")
+        calls = [line for line in out.splitlines() if "Zig.Os.Linux.futex_4arg " in line]
+        assert calls, (version, target, "no futex WAIT row")
+        for line in calls:
+            assert (abi in line) if abi else "(abi :=" not in line, (version, target, line)
+        if abi:
+            wait = "Thread.Futex.LinuxImpl.wait.json"
+            text = json.dumps(docs[wait]).replace(f'"func": "{row}"', '"func": "os.linux.clock_gettime"')
+            assert text != json.dumps(docs[wait]), (version, target, "no call to the WAIT row")
+            run(binary, {**docs, wait: json.loads(text)}, prefix="concurrency.",
+                error=("Thread.Futex.LinuxImpl.wait: 'os.linux.clock_gettime' has no OS model for "
+                       "a big-endian target"))
+    return len(FUTEX_ABIS) + 2
 
 
 def check_f80(binary, version):

@@ -271,6 +271,13 @@ inductive F80Lowering where
   | softFloat
   deriving DecidableEq, Repr, Inhabited
 
+/-- A Linux architecture's errno numbering (`Zig.Os.Linux.Errnos`): MIPS has its own table, the
+other architectures the generic one. -/
+inductive LinuxErrnos where
+  | generic
+  | mips
+  deriving DecidableEq, Repr, Inhabited
+
 /-- A target that the memory model admits: the architecture and OS components of the Zig
 triple, with the ABI facts that the model takes for it (`docs/profiles.md`). Integer and float
 sizes and alignments are the reference model's (`Zig.intSize`/`Zig.intAlign`; `f80` and `f128`
@@ -283,6 +290,13 @@ structure Target where
   endian : Endian
   /-- `c_longdouble` (Zig's `cTypeBitSize(.longdouble)`). -/
   longDoubleBits : Nat
+  /-- The Linux errno numbering (`std.os.linux.E`), which the OS futex rows' results use
+  (`Zig.Os.Linux.Errnos`): mips64 has its own. -/
+  linuxErrnos : LinuxErrnos := .generic
+  /-- Linux's `access_ok` rejects a user pointer with bits 63 and 55 set, so the OS futex rows
+  return `-EFAULT` for it (`Zig.Os.Linux.Abi.kernelHigh`): not on s390x, whose user and kernel
+  address spaces are separate. -/
+  linuxKernelHigh : Bool := true
   /-- The Zig versions at which an integer (and a packed type's backing integer) aligns to at
   most 8 bytes, not 16 (Zig's `cMaxIntAlignment`): s390x at every version, mips64 at 0.14.1
   (later versions give it 16). The native layouts: `tests/roadmap/big-endian/wide_align.zig`. -/
@@ -367,13 +381,13 @@ def Target.qualified : List Target := [
     versions := Target.aarch64Probed, abis := ["gnu"], lanePtrProbe := true,
     f80ArrayVersions := [.v0_17_1] },
   { arch := "s390x", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    intAlign8 := ZigVersion.all, longDoubleAlign := 8, floatAlign8 := [(80, ZigVersion.all)],
-    vecAlign8 := [.v0_17_1],
+    linuxKernelHigh := false, intAlign8 := ZigVersion.all, longDoubleAlign := 8,
+    floatAlign8 := [(80, ZigVersion.all)], vecAlign8 := [.v0_17_1],
     f16MulAdd017 := .viaF64 (libcall := false), atomicBits := 64, lanePtrProbe := true },
   -- MIPS64 n64 (`mips64-linux-muslabi64`, `mips64r2` baseline): `long double` is `f128` and
   -- `@mulAdd` goes through compiler_rt as on the reference (no fused multiply-add at r2).
   { arch := "mips64", os := "linux", pointerBits := 64, endian := .big, longDoubleBits := 128,
-    intAlign8 := [.v0_14_1], floatAlign8 := [(80, [.v0_14_1, .v0_17_1])],
+    linuxErrnos := .mips, intAlign8 := [.v0_14_1], floatAlign8 := [(80, [.v0_14_1, .v0_17_1])],
     f16MulAdd017 := .viaF32, atomicBits := 64, lanePtrProbe := true },
   -- `lanePtrProbe`: the probe runs under Node's WASI; LLVM lays out wasm32-freestanding the same
   -- (one data layout for both OSes).
@@ -565,6 +579,17 @@ def errIntReprUndefined (d : Dialect) : Bool :=
 
 /-- The qualified target; `none` for a legacy profile (the x86_64 reference model). -/
 def target? (d : Dialect) : Option Target := Target.find? d.arch d.os
+
+/-- The Linux futex rows' ABI argument (`Zig.Os.Linux.Abi`: the byte order, the errno numbering
+and whether a high address faults), or `none` for the default, the ABI of x86_64 and aarch64 (and
+of a legacy profile), so those translations keep their terms. -/
+def linuxAbiArg? (d : Dialect) : Option String :=
+  let errnos := (d.target?.map (·.linuxErrnos)).getD .generic
+  let high := (d.target?.map (·.linuxKernelHigh)).getD true
+  if !d.bigEndian && errnos == .generic && high then none
+  else
+    let e := match errnos with | .generic => ".generic" | .mips => ".mips"
+    some s!"(abi := \{ order := {d.orderTerm}, errnos := {e}, kernelHigh := {high} })"
 
 /-- The 8-byte alignment cap where the target's version list `vs` holds this version. -/
 def alignCap8 (d : Dialect) (vs : Target → List ZigVersion) : Option Nat :=
