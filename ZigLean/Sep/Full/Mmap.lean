@@ -1185,6 +1185,17 @@ theorem FTotalTriple.munmapTailR (os : Os.Target) {p : Ptr} {b : BlockId} {A S S
   rw [e] at t
   exact t.pre fun _ h => up_regionIn_bytesAt h
 
+/-- `munmap` of a mapping's first pages `[lo, lo + pre.size)` (`pre.size = alignUp len P`, short of
+the mapping's end), from their region and the extent: the mapping's live start moves past them. -/
+theorem FTotalTriple.munmapPrefixR (os : Os.Target) {p : Ptr} {b : BlockId} {A S S' lo a : Nat}
+    {K' : BlockKind} {pre : Array Byte} {len : BitVec 64} (hpb : p.block = some b)
+    (hp0 : p.off = (lo : Int)) (hlen : 0 < len.toNat)
+    (hk : pre.size = alignUp len.toNat os.pageSize) (hlt : lo + pre.size < S)
+    (hal : (A + lo) % os.pageSize = 0) :
+    FTotalTriple (up (regionIn p A S' K' a pre) ⋆ bext b S (.mapped lo)) (Os.munmap os ⟨p, len⟩)
+      (fun _ => bext b S (.mapped (lo + pre.size))) :=
+  (FTotalTriple.munmapPrefix' os hpb hp0 hlen hk hlt hal).pre fun _ h => up_regionIn_bytesAt h
+
 /-- `mremap` shrinking a mapping (live from `lo`, at `p`) to `newLen` bytes, from the cut bytes'
 region and the extent. -/
 theorem FTotalTriple.mremapShrinkR (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec 32}
@@ -1210,7 +1221,7 @@ theorem alignUp_pos_eq {n a : Nat} (h : 0 < a) : alignUp n a = (n + a - 1) / a *
 attribute [fsym_arith] alignUp_pos_eq Os.Target.pageSize Os.Target.hasMremap mremapFill_size claimEnd
 
 attribute [fsym] FTotalTriple.mmapC FTotalTriple.munmapWhole' FTotalTriple.mremapMoveC
-  FTotalTriple.munmapTailR FTotalTriple.mremapShrinkR
+  FTotalTriple.munmapTailR FTotalTriple.munmapPrefixR FTotalTriple.mremapShrinkR
 
 /-! ## Thread rules (`docs/sep-threads.md`, S2)
 

@@ -1373,18 +1373,42 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
     for x in (powTerms e).1 do unless pows.contains x do pows := pows.push x
     for x in natAnds e do unless ands.contains x do ands := ands.push x
     for w in bvWidths e do unless widths.contains w do widths := widths.push w
+  -- literal power-of-two moduli (`z % 4096`)
+  let mut lits : Array Nat := #[]
+  for e in srcs do
+    for c in litPowMods e do
+      unless lits.contains c do lits := lits.push c
   let mut out : Array Expr := #[]
   for p in pows do
     let x := p.getAppArgs[5]!
     out := out.push (← mkAppM ``Nat.two_pow_pos #[x])
-    -- `2 ^ x ≤ c` for a literal `c`: `x ≤ log2 c`
+    -- `2 ^ x ≤ c` for a literal `c`: `x ≤ log2 c`; `c < 2 ^ x` (`c ≤ 2 ^ x`): `log2 c < x`
+    -- (`log2 (c - 1) < x`)
     for f in facts do
       let ty ← instantiateMVars (← inferType f)
-      unless ty.isAppOfArity ``LE.le 4 && ty.appFn!.appArg! == p do continue
-      let some c := ty.appArg!.nat? | continue
-      let j := c.log2
-      let hc ← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit c, ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit (j + 1)]])
-      out := out.push (← mkAppOptM ``le_of_two_pow_le #[x, mkNatLit c, mkNatLit j, f, hc])
+      let lt := ty.isAppOfArity ``LT.lt 4
+      unless lt || ty.isAppOfArity ``LE.le 4 do continue
+      if !lt && ty.appFn!.appArg! == p then
+        let some c := ty.appArg!.nat? | continue
+        let j := c.log2
+        let hc ← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit c, ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit (j + 1)]])
+        out := out.push (← mkAppOptM ``le_of_two_pow_le #[x, mkNatLit c, mkNatLit j, f, hc])
+      else if ty.appArg! == p then
+        let some c := ty.appFn!.appArg!.nat? | continue
+        unless (if lt then 0 < c else 1 < c) do continue
+        let j := if lt then c.log2 else (c - 1).log2
+        let pj ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit j]
+        let hc ← mkDecideProof (← mkAppM (if lt then ``LE.le else ``LT.lt) #[pj, mkNatLit c])
+        out := out.push (← mkAppOptM (if lt then ``lt_of_lt_two_pow else ``lt_of_le_two_pow)
+          #[x, mkNatLit c, mkNatLit j, f, hc])
+    -- a literal power of two `L = 2 ^ c` of the problem with `c ≤ x` divides `2 ^ x`
+    for L in lits do
+      let c := L.log2
+      let base := facts ++ out
+      let some hx ← probe (mkApp3 (mkConst `fsym.powlit) p (mkNatLit L) (toExpr cases)) base.size
+          (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) | continue
+      let hL ← mkDecideProof (← mkEq (mkNatLit L) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit c]))
+      out := out.push (← mkAppOptM ``two_pow_mod_of_le #[x, mkNatLit c, mkNatLit L, hL, hx])
     for f in facts do
       let ty ← instantiateMVars (← inferType f)
       let lt := ty.isAppOfArity ``LT.lt 4
@@ -1436,24 +1460,23 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
   let mut mods := #[]
   for e in srcs ++ (← out.mapM inferType) do
     for x in (powTerms e).2 do unless mods.contains x do mods := mods.push x
-  -- literal power-of-two moduli (`z % 4096`)
-  let mut lits : Array Nat := #[]
-  for e in srcs do
-    for c in litPowMods e do
-      unless lits.contains c do lits := lits.push c
   for m in mods do
     let z := m.appFn!.appArg!
     let M := m.appArg!
-    -- through a larger literal power of two `L = 2 ^ c` (`x ≤ c`): `z % 2 ^ x = z % L % 2 ^ x`
+    -- through a larger literal power of two `L = 2 ^ c` (`x ≤ c`): `z % 2 ^ x = z % L % 2 ^ x`;
+    -- through a smaller one (`c ≤ x`): `z % 2 ^ x % L = z % L`
     for L in lits do
       let c := L.log2
       let x := M.getAppArgs[5]!
       let base := facts ++ out
-      let some hx ← probe (mkApp3 (mkConst `fsym.modlit) m (mkNatLit L) (toExpr cases)) base.size
-          (omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit c]) cases) | continue
       let hM ← mkDecideProof (← mkEq (mkNatLit L) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit c]))
-      out := out.push (← mkAppOptM ``mod_pow_of_le #[z, x, mkNatLit c, mkNatLit L, hM, hx])
-      out := out.push (← mkAppM ``Nat.mod_le #[← mkAppM ``HMod.hMod #[z, mkNatLit L], M])
+      if let some hx ← probe (mkApp3 (mkConst `fsym.modlit) m (mkNatLit L) (toExpr cases)) base.size
+          (omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit c]) cases) then
+        out := out.push (← mkAppOptM ``mod_pow_of_le #[z, x, mkNatLit c, mkNatLit L, hM, hx])
+        out := out.push (← mkAppM ``Nat.mod_le #[← mkAppM ``HMod.hMod #[z, mkNatLit L], M])
+      else if let some hx ← probe (mkApp3 (mkConst `fsym.modlitge) m (mkNatLit L) (toExpr cases))
+          base.size (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) then
+        out := out.push (← mkAppOptM ``mod_pow_mod_of_le #[z, x, mkNatLit c, mkNatLit L, hM, hx])
     let pos ← mkAppM ``Nat.two_pow_pos #[M.getAppArgs[5]!]
     out := out.push (← mkAppM ``Nat.mod_lt #[z, pos])
     out := out.push (← mkAppM ``Nat.mod_le #[z, M])

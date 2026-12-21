@@ -394,6 +394,51 @@ theorem munmapTailR {p : Ptr} {b : BlockId} {A S S' lo a : Nat}
       (fun _ => bext b p.off.toNat (.mapped lo)) := by
   fsym [FTotalTriple.munmapTailR os hpb hp0 hk hS htl hal hlen heq]
 
+theorem munmapPrefixR {p : Ptr} {b : BlockId} {A S S' lo a : Nat}
+    {K' : BlockKind} {pre : Array Byte} {len : BitVec 64} (hpb : p.block = some b)
+    (hp0 : p.off = (lo : Int)) (hlen : 0 < len.toNat)
+    (hk : pre.size = alignUp len.toNat os.pageSize) (hlt : lo + pre.size < S)
+    (hal : (A + lo) % os.pageSize = 0) :
+    FTTotalTriple (up (regionIn p A S' K' a pre) ⋆ bext b S (.mapped lo)) (Os.munmap os ⟨p, len⟩)
+      (fun _ => bext b S (.mapped (lo + pre.size))) := by
+  fsym [FTotalTriple.munmapPrefixR os hpb hp0 hlen hk hlt hal]
+
+/-- The `@[fsym]` rule `FTotalTriple.munmapPrefixR` unaided: the first page of a mapping live
+from a page boundary `lo`, from the first page's region carved out of the mapping's. -/
+theorem munmapPrefix_auto {p : Ptr} {b : BlockId} {A lo : Nat} {bs : Array Byte}
+    (hpb : p.block = some b) (hp0 : p.off = (lo : Int)) (hA : (A + lo) % 4096 = 0)
+    (hbs : bs.size = 8192) :
+    FTTotalTriple (up (regionIn p A (lo + 8192) (.mapped lo) 4096 bs) ⋆
+        bext b (lo + 8192) (.mapped lo))
+      (Os.munmap .linux ⟨p, 4096#64⟩)
+      (fun _ => FAssn.ex fun tl : Array Byte => ⟪tl.size = 4096⟫ ⋆
+        (up (regionIn (p.add 4096) A (lo + 8192) (.mapped lo) 1 tl) ⋆
+          bext b (lo + 8192) (.mapped (lo + 4096)))) := by
+  fsym
+
+set_option linter.unusedVariables false in
+/-- **Fail closed**: a mapping live from an offset `lo + 100` that is not a page boundary (the
+mapping's address `A + lo` is). `munmap` there is `EINVAL` natively and `.illegal` in the model;
+no rule applies (`FTotalTriple.munmapPrefixR` needs `(A + p.off) % P = 0`). -/
+example {p : Ptr} {b : BlockId} {A lo : Nat} {bs : Array Byte}
+    (hpb : p.block = some b) (hp0 : p.off = ((lo + 100 : Nat) : Int)) (hA : (A + lo) % 4096 = 0)
+    (hbs : bs.size = 8092) : True := by
+  fail_if_success
+    have : FTTotalTriple (up (regionIn p A (lo + 8192) (.mapped (lo + 100)) 1 bs) ⋆
+          bext b (lo + 8192) (.mapped (lo + 100)))
+        (Os.munmap .linux ⟨p, 4096#64⟩)
+        (fun _ => FAssn.ex fun tl : Array Byte => ⟪tl.size = 3996⟫ ⋆
+          (up (regionIn (p.add 4096) A (lo + 8192) (.mapped (lo + 100)) 1 tl) ⋆
+            bext b (lo + 8192) (.mapped (lo + 4196)))) := by fsym
+  trivial
+
+set_option linter.unusedVariables false in
+/-- The same request's page-alignment premise of the rule is not provable. -/
+example {A lo : Nat} (hA : (A + lo) % 4096 = 0) : True := by
+  fail_if_success
+    have : (A + (lo + 100)) % Os.Target.linux.pageSize = 0 := by fsym_arith
+  trivial
+
 theorem mmap' (hint : Option Ptr) (len : BitVec 64) (hlen : 0 < len.toNat) :
     FTTotalTriple FAssn.emp (Os.mmap os hint len os.protReadWrite os.mapPrivateAnonymous Os.noFd 0)
       (fmmapPost os.pageSize os.addrLimit len) := by

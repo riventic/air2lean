@@ -392,6 +392,28 @@ theorem le_of_two_pow_le {x c j : Nat} (h : 2 ^ x ≤ c) (hc : c < 2 ^ (j + 1)) 
     omega
   · exact hx
 
+/-- An exponent bounded below by a power of two's literal bound (`c < 2 ^ x`, `2 ^ j ≤ c`). -/
+theorem lt_of_lt_two_pow {x c j : Nat} (h : c < 2 ^ x) (hc : 2 ^ j ≤ c) : j < x := by
+  rcases Nat.lt_or_ge j x with hx | hx
+  · exact hx
+  · have : 2 ^ x ≤ 2 ^ j := Nat.pow_le_pow_right (by decide) hx
+    omega
+
+/-- An exponent bounded below by a power of two's literal bound (`c ≤ 2 ^ x`, `2 ^ j < c`). -/
+theorem lt_of_le_two_pow {x c j : Nat} (h : c ≤ 2 ^ x) (hc : 2 ^ j < c) : j < x :=
+  lt_of_lt_two_pow (Nat.lt_of_lt_of_le hc h) (Nat.le_refl _)
+
+/-- A literal power of two `L = 2 ^ c` divides every power of two of exponent at least `c`. -/
+theorem two_pow_mod_of_le {x c L : Nat} (hL : L = 2 ^ c) (h : c ≤ x) : 2 ^ x % L = 0 := by
+  subst hL; exact Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 h)
+
+/-- A remainder by a power of two keeps the remainder by a smaller literal power of two
+`L = 2 ^ c` (`L ∣ 2 ^ x`): `omega` reads `z % L` and `(z % 2 ^ x) % L` for a literal `L`, not
+`z % 2 ^ x`. -/
+theorem mod_pow_mod_of_le {z x c L : Nat} (hL : L = 2 ^ c) (h : c ≤ x) :
+    z % 2 ^ x % L = z % L := by
+  subst hL; exact Nat.mod_mod_of_dvd z (Nat.pow_dvd_pow 2 h)
+
 open Lean Meta Simp in
 /-- `2 ^ k ∣ L` for a literal power of two `L = 2 ^ j`: `k ≤ j` (for `omega`). -/
 simproc [fsym_arith] reduceTwoPowDvd ((2 : Nat) ^ _ ∣ _) := fun e => do
