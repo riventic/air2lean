@@ -909,6 +909,26 @@ match {v} with
 `catch` does not use `try`: it lowers to `is_err`/`is_non_err` plus a `cond_br`, so it becomes a plain `if`/`else` on `Zig.isNonErr`/`Zig.isErr`, unwrapping with `Zig.unwrapPayload`/`Zig.unwrapErr` (`ZigLean/Basic.lean`) in each arm.
 
 
+## The `bool` encoding
+
+The loads, stores and struct fields of a `bool` take the dialect's dictionary
+(`Dialect.intPadding`): the registered `Zig.Enc Bool` for Zig 0.17.1 (`store i8`),
+`Zig.boolEncLoose` for 0.16.0 and older (`store i1`, bit 0 defined). A statement about `bool`
+memory (a representation predicate over a `[]bool`, a stored sentinel) has to name the same
+dictionary. The opt-in `--name-bool-enc` declares it, first in the namespace:
+
+```lean
+/-- How this translation stores a `bool`. -/
+abbrev boolEnc : Zig.Enc Bool := inferInstance  -- 0.16.0 and older: Zig.boolEncLoose
+```
+
+One proof text over `boolEnc` (`@arr Bool boolEnc p flags`) then holds over every version's
+translation. A name that does not match the code proves nothing false: the walk of the code
+fails. The flag changes no other declaration, and a source function named `boolEnc` is renamed
+by the allocator. `tests/roadmap/map-adt` and `tests/roadmap/interfaces` (`kinds`) use it. A
+client that is generic over the code of several programs takes the encoding as a parameter
+instead (`Zig.Full.BoolEnc`, `ZigLean/Sep/Full/Typed.lean`; `Proofs/Gate`, `Proofs/Handoff`).
+
 ## Stable proof interface (opt-in)
 
 `--proof-api` adds stable, named unfolding and step lemmas for every emitted function:

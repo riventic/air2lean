@@ -81,7 +81,7 @@ programs=(
   "callbacks|Callbacks|Interfaces.Callbacks|$here/Interfaces/Callbacks.lean|callbacks.|tests/roadmap/callbacks/air/{v}|$work/registry-callbacks-{v}.json|"
   "sentinel|Sentinel|Interfaces.Sentinel|$here/Interfaces/Sentinel.lean|source.|$here/air/{v}/sentinel|$here/registry-alloc.json|--allocator-model translated"
   "wide|Wide|Interfaces.Wide|$here/Interfaces/Wide.lean|wide.|$here/air/{v}/wide|$here/registry-alloc.json|--allocator-model translated"
-  "kinds|Kinds|Interfaces.Kinds|$here/Interfaces/Kinds.lean|kinds.|$here/air/{v}/kinds|$here/registry-alloc.json|--allocator-model translated"
+  "kinds|Kinds|Interfaces.Kinds|$here/Interfaces/Kinds.lean|kinds.|$here/air/{v}/kinds|$here/registry-alloc.json|--allocator-model translated --name-bool-enc"
   "grow|Grow|Interfaces.Grow|$here/Interfaces/Grow.lean|grow.|$here/air/{v}/grow|$here/registry-alloc.json|--allocator-model translated"
   "raw|Raw|Interfaces.Raw|$here/Interfaces/Raw.lean|raw.|$here/air/{v}/raw|$here/registry-alloc.json|--allocator-model translated"
 )
@@ -106,6 +106,28 @@ logged_lean() {
     "$@" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
   ' bash "$log" "${lean_cmd[@]}" -R "$work" "$@"
 }
+# other_encoding_fails VERSION SOURCE KIND...: the spec file SOURCE states the items KIND over the
+# encoding of the other Zig versions, so it must fail over VERSION's translation, exactly at the
+# theorems whose postcondition holds a stored sentinel or item.
+other_encoding_fails() {
+  local version=$1 source=$2 status=0
+  shift 2
+  local log="$work/$(basename "$source" .lean)-$version.txt"
+  "${lean_cmd[@]}" -R "$work" "$source" > "$log" 2>&1 || status=$?
+  python3 - "$source" "$log" "$status" "$version" "$@" <<'PY'
+import re, sys
+source, text, status, version = open(sys.argv[1]).read().splitlines(), open(sys.argv[2]).read(), sys.argv[3], sys.argv[4]
+name = sys.argv[1].rsplit("/", 1)[-1]
+def theorem_at(n):
+    return next(m.group(1) for line in reversed(source[:n]) if (m := re.match(r"theorem (\S+)", line)))
+failed = {theorem_at(int(m.group(1))) for m in re.finditer(rf"{re.escape(name)}:(\d+):\d+: error", text)}
+want = {f"{op}{kind}_{suffix}" for kind in sys.argv[5:]
+        for op, suffix in (("make", "spec"), ("append", "grant"), ("resize", "grant"))}
+assert status != "0" and failed == want, \
+    f"{name} over the {version} translation: failing {sorted(failed)}, want {sorted(want)}\n{text[-3000:]}"
+print(f"{name}: fails over the {version} translation at the {len(want)} sentinel theorems (other encoding)")
+PY
+}
 for version in 0.16.0 0.15.2 0.14.1 0.17.1; do
   modules=()
   for entry in "${programs[@]}"; do
@@ -125,26 +147,22 @@ for version in 0.16.0 0.15.2 0.14.1 0.17.1; do
     logged_lean "$work/{}-$version.txt" "$here/Interfaces/{}.lean" ::: \
       SentinelSpec WideSpec KindsSpec KindsIntSpec KindsPadLooseSpec RawSpec
   fi
-  # Integers with padding bits and `bool`: one statement per encoding (Dialect.intPadding). Zig
-  # 0.17.1 stores the padding extended (KindsPadExtSpec), the older versions leave it unspecified
-  # (KindsPadLooseSpec). The other encoding's statement must fail on this version's translation,
-  # exactly at the theorems whose postcondition holds a stored sentinel or item.
-  other=KindsPadExtSpec; [ "$version" = 0.17.1 ] && other=KindsPadLooseSpec
-  status=0
-  "${lean_cmd[@]}" -R "$work" "$here/Interfaces/$other.lean" > "$work/$other-$version.txt" 2>&1 || status=$?
-  python3 - "$here/Interfaces/$other.lean" "$work/$other-$version.txt" "$status" "$version" <<'PY'
-import re, sys
-source, text, status, version = open(sys.argv[1]).read().splitlines(), open(sys.argv[2]).read(), sys.argv[3], sys.argv[4]
-name = sys.argv[1].rsplit("/", 1)[-1]
-def theorem_at(n):
-    return next(m.group(1) for line in reversed(source[:n]) if (m := re.match(r"theorem (\S+)", line)))
-failed = {theorem_at(int(m.group(1))) for m in re.finditer(rf"{re.escape(name)}:(\d+):\d+: error", text)}
-want = {f"{op}{kind}_{suffix}" for kind in ("U7", "U24", "I48", "Bool")
-        for op, suffix in (("make", "spec"), ("append", "grant"), ("resize", "grant"))}
-assert status != "0" and failed == want, \
-    f"{name} over the {version} translation: failing {sorted(failed)}, want {sorted(want)}\n{text[-3000:]}"
-print(f"{name}: fails over the {version} translation at the {len(want)} sentinel theorems (other padding encoding)")
+  # Integers with padding bits: one statement per encoding (Dialect.intPadding). Zig 0.17.1 stores
+  # the padding extended (KindsPadExtSpec), the older versions leave it unspecified
+  # (KindsPadLooseSpec). `bool`: one statement over the encoding the translation names (`boolEnc`,
+  # KindsIntSpec); its section alone, with the other versions' encoding in that place.
+  other=KindsPadExtSpec wrong=inferInstance
+  if [ "$version" = 0.17.1 ]; then other=KindsPadLooseSpec wrong=Zig.boolEncLoose; fi
+  other_encoding_fails "$version" "$here/Interfaces/$other.lean" U7 U24 I48
+  python3 - "$here/Interfaces/KindsIntSpec.lean" "$wrong" "$work/KindsBoolWrong.lean" <<'PY'
+import sys
+text, wrong, out = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3]
+head, section = text.split("/-! ## `", 1)[0], "/-! ## `Bool`"
+stated = "@Enc.encode Bool boolEnc b"
+assert text.count(section) == text.count(stated) == 1, (text.count(section), text.count(stated))
+open(out, "w").write(head + text[text.index(section):].replace(stated, f"@Enc.encode Bool {wrong} b"))
 PY
+  other_encoding_fails "$version" "$work/KindsBoolWrong.lean" Bool
   # Growth of the sentinel slice itself is proved over 0.17.1 (the axioms loop below). The std of
   # Zig 0.15.2 and 0.14.1 hands the vtable `len * sz` bytes of the `(len + 1) * sz`-byte grant
   # (`mem.sliceAsBytes`), which is outside `CAllocSpec`: the proofs must stop there, at the

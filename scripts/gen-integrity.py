@@ -200,7 +200,7 @@ FIXTURES = [
     ("tests/roadmap/interfaces/Interfaces/Kinds.lean", "tests/roadmap/interfaces/air/0.17.1/kinds",
      ["--namespace", "Interfaces.Kinds", "--prefix", "kinds.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-      "--allocator-model", "translated"], "exact"),
+      "--allocator-model", "translated", "--name-bool-enc"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Grow.lean", "tests/roadmap/interfaces/air/0.17.1/grow",
      ["--namespace", "Interfaces.Grow", "--prefix", "grow.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
@@ -259,7 +259,7 @@ FIXTURES = [
     # P04: the finite maps behind an interface (0.17.1; map-adt/check.sh).
     ("tests/roadmap/map-adt/MapAdt/Gen.lean", "tests/roadmap/map-adt/air/0.17.1",
      ["--namespace", "MapAdt", "--prefix", "map.", "--profile", "abi64-le-v1",
-      "--allocator-model", "translated", "--model-registry",
+      "--allocator-model", "translated", "--name-bool-enc", "--model-registry",
       "tests/roadmap/map-adt/registry-map.json"], "exact"),
     ("tests/roadmap/thread-locals/ThreadLocals/Gen.lean", "tests/roadmap/thread-locals/air/0.16.0",
      ["--namespace", "ThreadLocals", "--prefix", "thread_locals."], "exact"),

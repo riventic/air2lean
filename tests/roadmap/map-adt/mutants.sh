@@ -12,10 +12,17 @@
 #                                   proof fails on the semantics, not on a missing name): the
 #                                   second `get` may return null, `true` is not provable,
 #                                   MapAdt.Clients fails.
+#   "map-bool-encoding-loose"       the 0.17.1 translation names the older versions' `bool` encoding
+#                                   (`boolEnc := Zig.boolEncLoose`, Gen.lean), so `direct` states
+#                                   other bytes than the code loads and stores: MapAdt.Direct fails.
+#   "map-bool-encoding-registered"  the 0.16.0 translation (the argument) names 0.17.1's (the
+#                                   registered `Enc Bool`): MapAdt.Direct fails.
 #
 # The mutants are built by Lake apart from the fixture (scripts/fixtures.py mutant); run from
-# anywhere, under scripts/build-guard.py.
+# anywhere, under scripts/build-guard.py: mutants.sh GEN_0_16_0 (check.sh's 0.16.0 translation).
 set -euo pipefail
+[ "$#" -eq 1 ] || { echo 'usage: mutants.sh GEN_0_16_0' >&2; exit 2; }
+gen_0_16_0=$(cd -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1")
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
 here=tests/roadmap/map-adt
@@ -65,6 +72,20 @@ mutate "$here/MapAdt/Clients.lean" "" '(ha : m a = some va) (hb : m b = some vb)
 cp "$here/MapAdt/Gen.lean" "$work/swap/MapAdt/"
 python3 -B scripts/fixtures.py mutant "map-swap-premise-dropped" --src "$work/swap" --fails MapAdt.Clients
 echo "map-adt mutant: map-swap-premise-dropped rejected (swap's result needs both keys present)"
+
+# 4. and 5. `direct` over another version's `bool` encoding
+wrong_encoding() {  # wrong_encoding NAME GEN RIGHT WRONG
+  mkdir -p "$work/$1/MapAdt"
+  mutate "$2" "" "abbrev boolEnc : Zig.Enc Bool := $3" "abbrev boolEnc : Zig.Enc Bool := $4" \
+    "$work/$1/MapAdt/Gen.lean"
+  cp "$here/MapAdt/Direct.lean" "$work/$1/MapAdt/"
+  python3 -B scripts/fixtures.py mutant "$1" --src "$work/$1" --fails MapAdt.Direct
+}
+wrong_encoding "map-bool-encoding-loose" "$here/MapAdt/Gen.lean" inferInstance Zig.boolEncLoose
+echo "map-adt mutant: map-bool-encoding-loose rejected (Direct's walk fails over the older versions' bool encoding)"
+wrong_encoding "map-bool-encoding-registered" "$gen_0_16_0" Zig.boolEncLoose inferInstance
+echo "map-adt mutant: map-bool-encoding-registered rejected (Direct's walk fails over 0.17.1's bool encoding)"
 python3 -B scripts/mutation_kill_log.py --check tests/roadmap/map-adt/check.sh "$here/mutants.sh" \
-  map-direct-put-no-flag map-bits-get-bit-zero map-swap-premise-dropped
+  map-direct-put-no-flag map-bits-get-bit-zero map-swap-premise-dropped \
+  map-bool-encoding-loose map-bool-encoding-registered
 echo "map-adt mutants: ok"

@@ -308,6 +308,15 @@ def intStorageEnc (intExt : Option String) (order : String) (layouts : Array Lay
   let cap := alignCapBelow layouts id (Zig.intAlign bits)
   (intExtEnc intExt signed bits cap).orElse fun _ => intCapEnc order bits cap
 
+/-- The storage dictionary of `bool`. Where the dialect does not store integers extended (Zig ≤0.16
+with LLVM, an unknown backend): `store i1`, bit 0 defined (`Zig.boolEncLoose`,
+`ZigLean/Endian.lean`); `none`: the registered instance. -/
+def boolStorageEnc (intExt : Option String) : Option String :=
+  if intExt.isNone then some "Zig.boolEncLoose" else none
+
+/-- The name that `--name-bool-enc` gives the translation's `bool` dictionary (`emitBoolEnc`). -/
+def boolEncName : String := "boolEnc"
+
 /-- Whether the memory model lays out `id` outside a representation cast (`modelLayout` without
 `reprCast`): only then does a named struct get a registered `Zig.Enc` instance (`memNamed`). A
 struct that holds an `anyerror` has none; `emitStorageEnc` decodes it with `Zig.Enc.record`. A
@@ -392,9 +401,7 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
     pure (size, align, l.offsets)
   match types[id]? with
   | some (.int signed bits) => intStorageEnc intExt order layouts id signed bits
-  -- A `bool` where the dialect does not store integers extended (Zig ≤0.16 with LLVM, an
-  -- unknown backend): `store i1`, bit 0 defined (`Zig.boolEncLoose`, `ZigLean/Endian.lean`).
-  | some .bool => if intExt.isNone then some "Zig.boolEncLoose" else none
+  | some .bool => boolStorageEnc intExt
   -- A float, a vector under the profile's alignment cap (`Layout.alignCap`): the encoding at the
   -- profile's byte order with that cap (`Zig.capAlign`, `ZigLean/Endian.lean`).
   -- An `f80` stored as integer words (`Layout.floatWords`) names them after the cap.
@@ -5713,6 +5720,14 @@ def libmDecl (funcs : Array Func) : Option String := do
   return s!"/-- The routine of this profile's transcendental functions (premise MTH-02). -/\n\
     def libmImpl : Zig.LibmImpl := ⟨{key.quote}⟩"
 
+/-- `--name-bool-enc` (`docs/generated-code.md` §The `bool` encoding): the dictionary of the
+translation's `bool` loads, stores and struct fields (`boolStorageEnc`; every function of one
+export has the same profile) under a name that a statement about `bool` memory refers to, so one
+proof text holds over every version's translation. The other declarations stay as without it. -/
+def emitBoolEnc (funcs : Array Func) : String :=
+  let enc := (boolStorageEnc (funcs[0]?.bind (·.dialect.intExtOrder?))).getD "inferInstance"
+  s!"/-- How this translation stores a `bool`. -/\nabbrev {boolEncName} : Zig.Enc Bool := {enc}"
+
 /-- A 32-bit profile opens the 4-byte `Enc` instances of `Ptr`, `?*T` and `std.mem.Allocator`
 (`ZigLean/Mem/Width.lean`); a 64-bit program keeps the global ones. -/
 def wasm32Open (funcs : Array Func) : List String :=
@@ -5813,7 +5828,8 @@ def EmitParts.headerImports (parts : EmitParts) : List String :=
 function's dialect carries its `--float-semantics` (`Dialect.floatSemantics`). -/
 def emitProgramParts (program : Program) (prefix_ : String)
     (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false)
-    (device : Option DeviceContract := none) (split : SplitBound := {}) : EmitParts :=
+    (device : Option DeviceContract := none) (split : SplitBound := {})
+    (nameBoolEnc : Bool := false) : EmitParts :=
   let funcs := program.funcs
   let models := program.models
   let memFuncs := program.memFuncs
@@ -5843,7 +5859,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (if hasErrorName then #["errorNameOf"] else #[]) ++
     (if errorTable.isSome then #["errorTable"] else #[]) ++
     (if libm.isSome then #["libmImpl"] else #[]) ++ asmDefs.flatMap (·.declNames) ++
-    (if device.isSome then #[deviceDefName] else #[])
+    (if device.isSome then #[deviceDefName] else #[]) ++
+    (if nameBoolEnc then #[boolEncName] else #[])
   let (structs, ownFuncNames) := allocateDeclNames (collectNamed funcs prefix_) funcs prefix_ fixed
     (targets ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
   let funcNames := ownFuncNames ++ models.mapIdx (fun i m => (m.symbol, s!"air2lean_model_{i}"))
@@ -6008,7 +6025,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
       (if spawnSemantics == .fallible then ["/- Thread assignment policy: fallible; all declared spawn errors and Io.Group caller fallback are modeled. -/"] else [])
     -- A big-endian profile: the big-endian encodings (`ZigLean/Endian.lean`, T03).
     opens := wasm32Open funcs ++ (if funcs.any (·.dialect.bigEndian) then ["open scoped Zig.BigEndian"] else [])
-    preamble := loweringErrors ++ structsStr ++ asmStr ++ modelStr ++ (device.map DeviceContract.emitDef).toList ++
+    preamble := loweringErrors ++ (if nameBoolEnc then [emitBoolEnc funcs] else []) ++
+      structsStr ++ asmStr ++ modelStr ++ (device.map DeviceContract.emitDef).toList ++
       (errorTable.map emitErrorTable).toList ++ globalsStr ++ tgtStr ++
       libm.toList
     groups
