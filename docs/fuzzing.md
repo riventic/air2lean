@@ -375,7 +375,8 @@ Every run is bounded:
 |---|---|---|
 | time in which `--heavy` without `COUNT` starts new seeds (a started seed is finished) | 60 s | `AIR2LEAN_FUZZ_SECONDS` |
 | `COUNT` of one `--heavy` | 50 | `AIR2LEAN_FUZZ_HEAVY_MAX` |
-| one compiler, harness or Lean run | 900 s | `AIR2LEAN_FUZZ_STAGE_TIMEOUT` |
+| one native compiler, harness or Lean check run | 900 s | `AIR2LEAN_FUZZ_STAGE_TIMEOUT` |
+| one stage of `scripts/translate.sh` (the first one builds `ZigLean` on a fresh tree) | 3600 s | `AIR2LEAN_STAGE_TIMEOUT` |
 | native runs of one seed's inputs | 120 s | none (`HARNESS_TIMEOUT`) |
 | shrinking one failure | 150 probes and 900 s | `AIR2LEAN_FUZZ_SHRINK_BUDGET` (0: off), `AIR2LEAN_FUZZ_SHRINK_SECONDS` |
 

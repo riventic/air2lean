@@ -12,8 +12,9 @@
 #   --control OUT_DIR                seeded model bugs, each of which must be caught
 #   --regressions OUT_DIR            the committed reproducers of generated programs
 #   --reproduces CASE_DIR STAGE      exit 1 iff STAGE (native|translate|lean) is the first failing stage
-# Limits: AIR2LEAN_FUZZ_STAGE_TIMEOUT (900 s per compiler, harness or Lean run), AIR2LEAN_FUZZ_SHRINK_BUDGET
-# (150 probes; 0: no shrinking) and AIR2LEAN_FUZZ_SHRINK_SECONDS (900) per failing seed.
+# Limits: AIR2LEAN_FUZZ_STAGE_TIMEOUT (900 s per native compiler, harness or Lean check),
+# AIR2LEAN_STAGE_TIMEOUT (scripts/translate.sh's, per stage), and AIR2LEAN_FUZZ_SHRINK_BUDGET (150 probes;
+# 0: no shrinking) and AIR2LEAN_FUZZ_SHRINK_SECONDS (900) per failing seed.
 # --heavy needs AIR2LEAN_ZIG_NATIVE (stock Zig) and AIR2LEAN_ZIG_AIR (patched Zig), and
 # AIR2LEAN_ZIG_VERSION for a version other than the newest (the reference outcomes follow its safety
 # checks, zig_gen.py LEGACY_CHECKS; --campaign sets it). It runs compilers and Lean sequentially;
@@ -74,7 +75,8 @@ first_failure() {
   elif ! workflow_run_stage "$AIR2LEAN_ZIG_NATIVE" test "$zig" -OReleaseSafe >"$dir/native.log" 2>&1; then
     failing=native; return 0
   fi
-  if ! workflow_run_stage scripts/translate.sh "$zig" -o "$dir/Gen.lean" --namespace "$namespace" \
+  # translate.sh bounds each of its own stages, the first of which builds ZigLean on a fresh tree.
+  if ! workflow_stage_timeout=0 workflow_run_stage scripts/translate.sh "$zig" -o "$dir/Gen.lean" --namespace "$namespace" \
       ${extra[@]+"${extra[@]}"} --zig-air "$AIR2LEAN_ZIG_AIR" --overwrite >"$dir/translate.log" 2>&1; then
     failing=translate; return 0
   fi
