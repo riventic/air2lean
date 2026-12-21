@@ -141,7 +141,7 @@ theorem Thr.work_le (h : Thr Y ts) (ht : Y t = .work i j) : i ≤ 1 ∧ j ≤ 2 
   · rcases a with e | ⟨_, _, e, h⟩ <;> rw [ht] at e <;> cases e; exact h
   · rcases b with e | ⟨_, _, e, h⟩ <;> rw [ht] at e <;> cases e; exact h
 
-/-- A thread in `work` goes to`work i' j'`, or to its end `p`. -/
+/-- A thread in `work` goes to `work i' j'`, or to its end `p`. -/
 theorem Thr.move (h : Thr (upd Y t (.work i j)) ts) (p : Ph)
     (hp : (∃ i' j', p = .work i' j' ∧ i' ≤ 1 ∧ j' ≤ 2) ∨ (t = 0 ∧ p = .joins) ∨
       (t = 1 ∧ p = .fin)) : Thr (upd Y t p) ts := by
