@@ -1235,23 +1235,45 @@ def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) : Array (Expr × Ex
       seen := fa[i]!.foldl (·.insert ·) seen
   return (facts.zip used).filterMap fun (f, u) => if u then some f else none
 
+/-- `x` and `y` of a disequality `¬x = y` of natural numbers or integers, which `omega` splits into
+`x < y` and `y < x`, and whether they are integers. -/
+def diseq? (t : Expr) : Option (Bool × Expr × Expr) := do
+  let (α, x, y) ← if t.isAppOfArity ``Not 1 then t.appArg!.eq? else t.ne?
+  if α.isConstOf ``Nat then return (false, x, y)
+  if α.isConstOf ``Int then return (true, x, y)
+  none
+
 /-- `omega` proves `ty` from `facts`: only arithmetic facts; the split terms whose case the
 linear facts decide become opaque atoms with linear defining facts (`subAtom`, `toNatAtom`,
-`minAtom`, `maxAtom`): `omega` explores no case split for them. (The facts: arithmetic, relevant
-to `ty`, `omegaFacts`.) -/
+`minAtom`, `maxAtom`), and a disequality `¬x = y` whose side they decide (`x ≤ y` or `y ≤ x`, an
+undecided branch's `¬size = 24` where `24 ≤ size`) becomes the strict order (ledger
+#undecided-eq-branch-cost): `omega` explores no case split for them, and a split that stays doubles
+its search on every goal it fails to prove. (The facts: arithmetic, relevant to `ty`,
+`omegaFacts`.) -/
 def omegaFactsOn (arith : Array (Expr × Expr)) (ty : Expr) : MetaM (Option Expr) := do
-  let hasSplit := (arith.any fun (_, t) => (t.find? isSplitTerm).isSome) || (ty.find? isSplitTerm).isSome
+  let hasSplit := (arith.any fun (_, t) => (diseq? t).isSome || (t.find? isSplitTerm).isSome) ||
+    (ty.find? isSplitTerm).isSome
   unless hasSplit do return ← omegaRaw (arith.map (·.1)) ty
   -- the linear facts, and the facts that the atoms make linear
   let linRef ← IO.mkRef ((arith.filter fun (_, t) => isLinearProp t).map (·.1))
   let atomsRef ← IO.mkRef (({} : Std.HashMap Expr Expr), (#[] : Array Expr))
+  -- a proof of `prop`, a case of the split term or disequality `x`, from the linear facts so far
+  let decide (x prop : Expr) : MetaM (Option Expr) := do
+    let base := (← linRef.get) ++ (← atomsRef.get).2
+    detProbe (mkApp2 (mkConst `fsym.det) x prop) base (omegaRaw base prop)
+  -- the strict order of a disequality `f : t` whose side the linear facts decide
+  let order? (f t : Expr) : MetaM (Option (Expr × Expr)) := do
+    let some (int, x, y) := diseq? t | return none
+    for (lem, a, b) in [(if int then ``int_lt_of_ne_le else ``lt_of_ne_le, x, y),
+        (if int then ``int_lt_of_ne_ge else ``lt_of_ne_ge, y, x)] do
+      if let some h ← decide t (← mkAppM ``LE.le #[a, b]) then
+        return some (← mkAppM lem #[f, h], ← mkAppM ``LT.lt #[a, b])
+    return none
   let rw (e : Expr) : MetaM Expr := Meta.transform e (post := fun x => do
     unless isSplitTerm x do return .continue
-    let (m, defs) ← atomsRef.get
+    let (m, _) ← atomsRef.get
     if let some a := m.get? x then return .done a
-    let base := (← linRef.get) ++ defs
-    let decide (prop : Expr) : MetaM (Option Expr) :=
-      detProbe (mkApp2 (mkConst `fsym.det) x prop) base (omegaRaw base prop)
+    let decide := decide x
     let args := x.getAppArgs
     let r : Option (Expr × Expr) ← do
       if x.isAppOfArity ``Int.toNat 1 then
@@ -1293,6 +1315,7 @@ def omegaFactsOn (arith : Array (Expr × Expr)) (ty : Expr) : MetaM (Option Expr
       if isLinearProp t then next := next.push (f, t); continue
       let t' ← rw t
       let f' ← if t' == t then pure f else mkExpectedTypeHint f t'
+      let (f', t') := (← order? f' t').getD (f', t')
       if isLinearProp t' then linRef.modify (·.push f')
       next := next.push (f', t')
     cur := next
