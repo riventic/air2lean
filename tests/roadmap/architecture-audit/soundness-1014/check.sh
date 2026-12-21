@@ -55,6 +55,8 @@ if wanted F2-contract-fee-false; then
   open=1
 fi
 lean_case S5-futex-wake-count futex-wake/WakeCount.lean
+# Finding 4, step D3: `FLock.Fits` admits a `U` that the translated wait's stack push breaks.
+lean_case S6-D3-stack-step futex-wait/StackStep.lean
 if wanted S6-futex-primitive; then
   # The corrected cases are positive regressions: one that fails to elaborate never means fixed.
   # The std hand rows' scope (finding 4, `#s6-hand-rows`) is S5-futex-wake-count's case.
