@@ -2522,26 +2522,12 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     if v matches .undef _ && (cx.valTy? ptr).any (laneBitPtrTy cx.layouts) then
       cx.fail line "a store of `undefined` to a vector lane is outside the subset"
     pure line
-  | .atomicLoad ptr .unordered =>
-    -- `--allocator-model translated`: an `unordered` load reads any message not older than the
-    -- newest one that happened before it (`Zig.atomicLoadUnorderedC`); integer, packed struct
-    -- (`ArenaAllocator.Node.Size`) or pointer only.
-    unless cx.allocatorModel == .translated do
-      cx.fail line "an `unordered` atomic op is outside the subset (it has no read-read coherence)"
-    cx.memAccess line ptr
-    -- The pointer checks of every atomic op (vector lanes, C/allowzero pointees), then the
-    -- narrower pointee set of `unordered`.
-    cx.atomicChild line ptr
-    let some c := (cx.valTy? ptr).bind (ptrChild cx.types)
-      | cx.fail line "an atomic op through a value that is not a pointer"
-    unless atomicPtrPointee cx.types cx.layouts c ||
-        (match cx.types[c]? with | some (.int ..) | some (.struct _ "packed" _) => true | _ => false) do
-      cx.fail line "an `unordered` load of a type other than an integer, a packed struct or a pointer is outside the subset"
-    pure line
-  | .atomicStore _ _ .unordered =>
-    cx.fail line "an `unordered` atomic op is outside the subset (it has no read-read coherence)"
   | .atomicLoad ptr _ => cx.memAccess line ptr; cx.atomicChild line ptr; pure line
   | .atomicStore ptr _ _ => cx.memAccess line ptr; cx.atomicChild line ptr; pure line
+  -- `unordered` is an order of a load or a store only (Sema rejects it on the others, and the
+  -- model has no such op: `ZigLean/Conc/AtomicWord.lean`).
+  | .atomicRmw _ .unordered _ _ | .cmpxchg _ _ _ _ .unordered _ | .cmpxchg _ _ _ _ _ .unordered =>
+    cx.fail line "an `unordered` RMW or `cmpxchg` does not exist (Sema rejects it)"
   | .atomicRmw op _ ptr _ => cx.memAccess line ptr; cx.atomicChild line ptr op; pure line
   | .cmpxchg _ ptr _ _ _ _ => cx.memAccess line ptr; cx.atomicChild line ptr; pure line
   | .fieldPtr base idx =>
