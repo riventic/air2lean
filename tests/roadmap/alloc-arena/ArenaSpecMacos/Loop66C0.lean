@@ -3,14 +3,16 @@ import ArenaSpecMacos.Retain
 /-!
 # `ArenaSpecMacos`: `loop66`'s body for the first list
 
-`loop66_c0` of `ArenaSpecMacos.lean`, in its own module so that it builds in parallel with
-`loop66_c1` (`ArenaSpecMacos/Loop66C1.lean`).
+`ArenaSpec/Loop66C0.lean` over the aarch64-macos translation (generated block,
+`scripts/gen-integrity.py write-instances`), in its own module so that it builds in parallel with
+`ArenaSpecMacos/Loop66C1.lean`.
 -/
 
 namespace AllocArena.ArenaSpecMacos
 
 open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaMacos
 
+-- BEGIN case instances from loop66c0
 section Retain
 
 variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
@@ -20,7 +22,9 @@ attribute [local fsym_facts] MemFacts.region_end
 
 include h in
 set_option maxHeartbeats 2650000 in
-/-- `loop66`'s body for the first list (`ArenaSpec.loop66_c0`; ledger #undecided-eq-branch-cost). -/
+/-- One run of `loop66`'s body for the first list (`limits[0]`, `v0`). The limit is split before
+the walk: a node of just a header (`v0 < 2`, the node goes back) or a kept node (ledger
+#undecided-eq-branch-cost). -/
 theorem loop66_c0 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)
     (v0 v1 : BitVec 64) (hv0 : v0.toNat + 24 ≤ 2 ^ 63) (ok : Bool) (it : Option Ptr) :
     CTriple (Tgt := Tgt) (Inv66 CI ctx Ac Sc Kc pu pf xu xf ⟨ok, 0, it⟩)
@@ -36,5 +40,6 @@ theorem loop66_c0 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option 
       FTotalTriple.region_storeAll]
 
 end Retain
+-- END case instances
 
 end AllocArena.ArenaSpecMacos
