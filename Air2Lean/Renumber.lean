@@ -782,7 +782,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true
     (hl : OkR (cellFree · = true) (evalLanes f E i)) :
     ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((evalMem f E i).run m) := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [evalMem, loadAs, loadInt, alignTo, ptrOfAddr, addrOf] <;>
+  cases op <;> simp only [evalMem, loadAs, loadInt, withBoolEnc, alignTo, ptrOfAddr, addrOf] <;>
   repeat' (first
     | (with_reducible apply mok_bind; intro _)
     | with_reducible exact mok_errCodeAt _ _ _ _
