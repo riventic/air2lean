@@ -10,7 +10,10 @@ import Lean
   the locality of their command), or a `WP` of a thread's run in a protocol (`P.WP t c Q G m n`:
   only in a `WP` walk, keyed by the head of `c` through `StateT.run`). `fsym` tries the
   rules whose command unifies with the command it executes; the rule's hypotheses become side
-  goals (blocks, providers, arithmetic), solved by `fsym`'s solvers.
+  goals (blocks, providers, arithmetic), solved by `fsym`'s solvers. On a theorem `EncField T U o get
+  set` it marks a **view of a value's bytes at another element type**: the field rules
+  (`FTotalTriple.encField_load`/`_store`) find it where `T` is not a struct (`Auto.lean`
+  `encView?`).
 * `@[fsym_atom]` marks an assertion constant that `fsym` must not unfold in a precondition
   (library atoms such as `Junk`; a user may mark an opaque representation predicate).
 * `@[fsym_provider]` marks a **provider lemma** `AddrOf b A X`/`Reaches b k X` of an atom `X`
@@ -32,9 +35,12 @@ import Lean
 * `@[fsym_drop]` marks a **drop lemma** `EUpd (X ⋆ R) R`: an atom `X` of the state that the
   postcondition does not use is forgotten (knowledge, claims).
 * `@[fsym_view]` marks a **view lemma** `EUpd X Y`: the atom `X` seen as `Y` (an atomic word
-  as a region of plain bytes; bytes with their facts as a typed view). When the planner does
+  as a region of plain bytes; bytes with their facts as a typed view; an error union that holds a
+  payload as the payload's cell and the rest). When the planner does
   not find an atom of the head that `Y` provides (a rule's precondition, a return's
-  postcondition), `fsym` applies the view to the state atoms of that block and walks on.
+  postcondition), `fsym` applies the view to the state atoms of that block and walks on. With
+  several atoms `X₁ ⋆ X₂` it is a **join**: one atom `Y` that the planner wants, made of the state
+  atoms `X₁`, `X₂` (the payload's cell and the rest as the union again).
 * `@[fsym_inv]` marks a **loop's invariant** `B.inv`, its measure `B.meas` and its exit post
   `B.post`, definitions next to the loop body `B` (P09-E4): at `(Zig.loop (B …) again).run s`
   with no rule, `fsym` applies its backend's loop rule with them and walks the body's step. A
@@ -58,10 +64,24 @@ initialize fsymRuleExt : SimpleScopedEnvExtension Name (Array Name) ←
     initial := #[]
   }
 
+/-- The views of a stored value's bytes at another element type (`@[fsym]` on an `EncField T U o get
+set`), in declaration order: the part of the rule registry that answers the field rules' `EncField`
+side goal, apart from the step rules because no command selects them. -/
+initialize fsymEncViewExt : SimpleScopedEnvExtension Name (Array Name) ←
+  registerSimpleScopedEnvExtension {
+    addEntry := fun s n => s.push n
+    initial := #[]
+  }
+
 initialize registerBuiltinAttribute {
   name := `fsym
-  descr := "a step rule of the full-state symbolic executor `fsym`"
-  add := fun decl _ kind => fsymRuleExt.add decl kind
+  descr := "a step rule of the full-state symbolic executor `fsym`, or an `EncField` view that its \
+    field rules use"
+  add := fun decl _ kind => do
+    if (← getConstInfo decl).type.getForallBody.isAppOfArity `Zig.Full.EncField 7 then
+      fsymEncViewExt.add decl kind
+    else
+      fsymRuleExt.add decl kind
 }
 
 /-- Assertion constants that `fsym` keeps opaque in preconditions (also imported ones: the
@@ -254,7 +274,8 @@ initialize registerBuiltinAttribute {
   add := fun decl _ kind => fsymDropExt.add decl kind
 }
 
-/-- The view lemmas (`@[fsym_view]`: `EUpd X Y` of one atom `X`), in declaration order. -/
+/-- The view lemmas (`@[fsym_view]`: `EUpd X Y` of one atom `X`, or a join `EUpd (X₁ ⋆ …) Y` into
+one atom `Y`), in declaration order. -/
 initialize fsymViewExt : SimpleScopedEnvExtension Name (Array Name) ←
   registerSimpleScopedEnvExtension {
     addEntry := fun s n => s.push n
@@ -263,15 +284,19 @@ initialize fsymViewExt : SimpleScopedEnvExtension Name (Array Name) ←
 
 initialize registerBuiltinAttribute {
   name := `fsym_view
-  descr := "a view lemma `EUpd X Y` (one atom `X` seen as `Y`) of the full-state symbolic executor `fsym`"
+  descr := "a view lemma `EUpd X Y` (one atom `X` seen as `Y`, or atoms `X₁ ⋆ X₂` joined into one \
+    atom `Y`) of the full-state symbolic executor `fsym`"
   add := fun decl _ kind => do
     let ty := (← getConstInfo decl).type
     let ok : Bool ← Meta.MetaM.run' (Meta.forallTelescope ty fun _ concl => do
       unless concl.isAppOfArity `Zig.Full.EUpd 2 do return false
       let X := concl.appFn!.appArg!
-      return !(X.isAppOfArity `Zig.Full.FAssn.sep 2 || X.isConstOf `Zig.Full.FAssn.emp))
+      let Y := concl.appArg!
+      let isSep (e : Expr) := e.isAppOfArity `Zig.Full.FAssn.sep 2
+      return !X.isConstOf `Zig.Full.FAssn.emp && !(isSep X && isSep Y))
     unless ok do
-      throwError "@[fsym_view] {decl}: expected a view lemma `EUpd X Y` of one atom `X`"
+      throwError "@[fsym_view] {decl}: expected a view lemma `EUpd X Y` of one atom `X`, or a join \
+        `EUpd (X₁ ⋆ X₂) Y` into one atom `Y`"
     fsymViewExt.add decl kind
 }
 

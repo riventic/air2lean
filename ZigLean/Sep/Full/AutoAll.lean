@@ -10,6 +10,8 @@ import ZigLean.Sep.Full.Prefix
 import ZigLean.Sep.Full.Typed
 import ZigLean.Sep.Full.Share
 import ZigLean.Sep.Full.Try
+import ZigLean.Sep.Full.TryPayload
+import ZigLean.Sep.Full.EncViews
 import ZigLean.Sep.Full.Region
 import ZigLean.Sep.Full.Slice
 import ZigLean.Sep.Full.IntSteps
@@ -54,8 +56,9 @@ the full-state witnesses of claims (`Witness`), the step ticks
 (`Tick`), the reset ledger's opaque atoms (`ResetLedger`), the OS futex rows (`OsFutex`:
 `futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake`), the host requests over `hostOwn`
 (`EnvHost`: `Env.Linux.write`/`read`/`close`), declared device accesses (`Device`), the library sum's arithmetic
-(`TSum`), the library list family (`ListSeg`), Writer calls through a vtable (`WriterIface`)
-and the size of a float's encoding (`ReprCast`).
+(`TSum`), the library list family (`ListSeg`), Writer calls through a vtable (`WriterIface`),
+the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`)
+and the payload of an error union or optional as a cell of its own (`TryPayload`).
 
 A module of the library that declares a rule is imported here (directly or through another);
 `tests/roadmap/one-logic/check.sh` fails otherwise, so a proof never misses a rule because of

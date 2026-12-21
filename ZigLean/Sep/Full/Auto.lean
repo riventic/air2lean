@@ -2628,8 +2628,26 @@ def encFieldDirect (T : Expr) (fs : Array FieldInfo) (j : Nat) :
   if pf.hasMVar then return none
   return some (get, set, pf)
 
-/-- The `EncField T U o get set` of the struct type `T`: `get`, `set` (beta-reduced) and its
-proof, through fields of fields; cached per run. -/
+/-- A view's `get` or `set` as a specification writes it, definitionally equal to `e`: the
+representation's functions by `fsym_norm`'s definitional equations, closed numbers evaluated
+(`8 * 1`, the index `4 / Enc.size (BitVec 32)` of an array's item). -/
+def normView (e : Expr) : MetaM Expr := do
+  let e ← Core.betaReduce (← instantiateMVars e)
+  let e ← if let some ext ← getSimpExtension? `fsym_norm then
+      (·.1) <$> dsimp e (← Simp.mkContext (config := { failIfUnchanged := false })
+        (simpTheorems := #[← ext.getTheorems]))
+    else pure e
+  Meta.transform e (post := fun x => do
+    if x.isApp && !x.hasFVar && !x.hasExprMVar && x.nat?.isNone then
+      if (← whnfR (← inferType x)).isConstOf ``Nat then
+        if let some n ← natVal? x then return .done (mkNatLit n)
+    return .continue)
+
+/-- The `EncField T U o get set` of the type `T`: `get`, `set` (beta-reduced) and its proof; cached
+per run. A struct's fields are read off its decoding, through fields of fields. A type that is no
+struct has the views that the library registers (`@[fsym]` on an `EncField`, `Full/EncViews.lean`):
+the first whose types unify with `T` and `U` and whose hypotheses hold (an `EncField` by this
+search again, any other by `decide`). -/
 partial def encFieldOf? (T U : Expr) (o : Nat) (fuel : Nat := 8) :
     TacticM (Option (Expr × Expr × Expr)) := do
   -- a value is not a field of itself (a load of the whole value is the `pts` rule's)
@@ -2637,7 +2655,14 @@ partial def encFieldOf? (T U : Expr) (o : Nat) (fuel : Nat := 8) :
   if fuel == 0 then outOfFuel; return none
   cachedSearch (·.fields) (T, U, o) go
 where go : TacticM (Option (Expr × Expr × Expr)) := do
-  let some fs ← structFields? T | do trace[fsym] "fields of {T}: not a struct's decoding"; return none
+  let some fs ← structFields? T | do
+    trace[fsym] "fields of {T}: not a struct's decoding"
+    for n in fsymEncViewExt.getState (← getEnv) do
+      let s ← saveState
+      try if let some r ← encView? n then return some r
+      catch ex => trace[fsym] "view {n} of {T}: {ex.toMessageData}"
+      s.restore
+    return none
   let some j := fs.findIdx? fun f => f.lo ≤ o && o < f.hi | return none
   let f := fs[j]!
   if o == f.lo && (← withNewMCtxDepth (isDefEq f.ty U)) then return ← encFieldDirect T fs j
@@ -2649,6 +2674,37 @@ where go : TacticM (Option (Expr × Expr × Expr)) := do
   let (get, set) := (← Core.betaReduce a[5]!, ← Core.betaReduce a[6]!)
   let ty ← mkAppM ``Zig.Full.EncField #[T, U, mkNatLit o, get, set]
   return some (get, set, ← mkExpectedTypeHint pf ty)
+/-- The view that the registered lemma `n` gives. -/
+encView? (n : Name) : TacticM (Option (Expr × Expr × Expr)) := do
+  let lem ← mkConstWithFreshMVarLevels n
+  let (args, _, concl) ← forallMetaTelescope (← inferType lem)
+  let c := concl.getAppArgs
+  unless ← withReducibleAndInstances (isDefEq c[0]! T <&&> isDefEq c[1]! U) do return none
+  unless ← isDefEq c[4]! (mkNatLit o) do return none
+  synthInstArgs args
+  for a in args do
+    if ← a.mvarId!.isAssigned then continue
+    let ty ← instantiateMVars (← inferType a)
+    unless ← isProp ty do continue
+    if ty.isAppOfArity ``Zig.Full.EncField 7 then
+      let some pf ← inner ty | return none
+      unless ← isDefEq ty (← inferType pf) do return none
+      a.mvarId!.assign pf
+    else unless ← closeWith a.mvarId! (← `(tactic| decide)) do return none
+  let pf ← instantiateMVars (mkAppN lem args)
+  if pf.hasExprMVar then return none
+  let concl ← instantiateMVars concl
+  let c := concl.getAppArgs
+  let (get, set) := (← normView c[5]!, ← normView c[6]!)
+  let ty := mkAppN concl.getAppFn #[T, U, c[2]!, c[3]!, mkNatLit o, get, set]
+  return some (get, set, ← mkExpectedTypeHint pf ty)
+/-- A view's hypothesis `EncField T' U' o' _ _`: a view again, or the whole value. -/
+inner (ty : Expr) : TacticM (Option Expr) := do
+  let c := ty.getAppArgs
+  let some o' ← natVal? c[4]! | return none
+  if c[0]! == c[1]! then
+    return if o' == 0 then some (← mkAppOptM ``Zig.Full.EncField.refl #[c[0]!, c[2]!]) else none
+  return (← encFieldOf? c[0]! c[1]! o' (fuel - 1)).map (·.2.2)
 
 /-- Prove a side goal `EncField T U o get set` (assigning `get` and `set`). -/
 def encFieldGoal (t : Expr) : TacticM (Option Expr) := do
@@ -7402,13 +7458,57 @@ where go (T q L : Expr) (pcs : Array (Nat × Nat × Nat × Option Nat)) (fs : Ar
 /-- The head of a typed atom `up (pts …)` (`headKey`). -/
 def ptsKey : Name := `lift ++ ``Zig.pts
 
+/-- A wanted typed atom `w = up (pts q a v)` joined from the state's atoms `ats` by a registered
+join (`@[fsym_view]`, `EUpd (X₁ ⋆ X₂) (up (pts q a _))`: an error union from its payload's cell and
+the rest, `errPayload_join`), as `joinView?` joins a struct: the atoms' indices, the joined atom
+(its value from the pieces, not `v`) and the update; `none` if a piece is not in the state. -/
+def joinLemma? (ats : Array Expr) (w : Expr) : TacticM (Option (Array Nat × Expr × Expr)) := do
+  let some (T, q, al, _) ← ptsArgs? w | return none
+  if T.hasExprMVar || q.hasExprMVar then return none
+  for n in fsymViewExt.getState (← getEnv) do
+    unless ((← getConstInfo n).type.getForallBody.getArg! 0).isAppOfArity sepN 2 do continue
+    let s ← saveState
+    try
+      let lem ← mkConstWithFreshMVarLevels n
+      let (args, _, concl) ← forallMetaTelescope (← inferType lem)
+      let (X, Y) := (concl.appFn!.appArg!, concl.appArg!)
+      let some (T', q', al', _) ← ptsArgs? Y | throwError "another join"
+      unless ← withReducibleAndInstances (isDefEq T' T <&&> isDefEq q' q) do throwError "another join"
+      unless al.hasExprMVar || (← isDefEq al' al) do throwError "another alignment"
+      let mut idx : Array Nat := #[]
+      for x in atoms (← instantiateMVars X) do
+        let mut found := none
+        for i in [0:ats.size] do
+          if idx.contains i then continue
+          let s ← saveState
+          if ← unifyAtom x ats[i]! then found := some i; break
+          s.restore
+        let some i := found | throwError "no atom for the piece {x}"
+        idx := idx.push i
+      synthInstArgs args
+      let sides ← args.filterM fun a => do
+        if ← a.mvarId!.isAssigned then return false
+        isProp (← inferType a)
+      let some [] ← solveSides (sides.toList.map (·.mvarId!)) | throwError "hypotheses"
+      let h ← instantiateMVars (mkAppN lem args)
+      if h.hasExprMVar then throwError "undetermined"
+      return some (idx, ← instantiateMVars Y, h)
+    catch ex => trace[fsym] "join {n} for {w}: {ex.toMessageData}"
+    s.restore
+  return none
+
+/-- The typed atoms `x` and `w` hold values of different types: `x` is seen as something else for
+`w` (a part of it, `splitFor` or a registered view). -/
+def otherType (x w : Expr) : TacticM Bool := do
+  let some (T, _, _, _) ← ptsArgs? x | return false
+  let some (U, _, _, _) ← ptsArgs? w | return false
+  return !U.hasExprMVar && !(← withNewMCtxDepth (withReducible (isDefEq T U)))
+
 /-- A struct's atom `x` is split (`splitView?`) for the wanted atom `w` of a value of another type
 (a field's): `x`'s type has a layout. -/
 def splitFor (x w : Expr) : TacticM Bool := do
   let some (T, _, _, _) ← ptsArgs? x | return false
-  let some (U, _, _, _) ← ptsArgs? w | return false
-  if U.hasExprMVar || (← withNewMCtxDepth (withReducible (isDefEq T U))) then return false
-  return (← structLayoutOf? T).isSome
+  return (← otherType x w) && (← structLayoutOf? T).isSome
 
 /-- A combined demand records requested knowledge on the left and the original failed atom
 on the right. Keep that target opaque, even when it contains several atoms. Other requests keep
@@ -7457,7 +7557,8 @@ they can (a fold's alignment; else the type's, `defaultAligns`), the lemma's hyp
 goals that must all be proved. A struct is a view of its fields' atoms and they of it (ledger
 #79): a wanted struct atom is joined from its pieces' atoms (`joinView?`), and a struct atom of
 the wanted atom's block is split into its pieces for a wanted atom of another type
-(`splitFor`).
+(`splitFor`). A typed atom that is no struct's has the registered views (`errPayload_split`: the
+payload of an error union), and a registered join gives it back (`joinLemma?`).
 `(P', EUpd P P')` for the viewed state `P'`, or `none` if no atom was viewed. For a step's
 precondition (`viewStep`) and an entailment's state (`fsym_entail`: bytes as the region a
 postcondition names, ledger #48). -/
@@ -7474,9 +7575,12 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
     if k == .anonymous || k == `fvar then continue
     -- (an atom of an unknown block names no atoms to view: a one-way view would lose others)
     let some wb ← atomBlock? w | continue
-    -- a wanted struct joined from its pieces' atoms (ledger #79)
+    -- a wanted struct joined from its pieces' atoms (ledger #79), or by a registered join
     if k == ptsKey then
-      if let some (idx, Y, h) ← joinView? st.ats w then
+      let join? ← match ← joinView? st.ats w with
+        | some r => pure (some r)
+        | none => joinLemma? st.ats w
+      if let some (idx, Y, h) := join? then
         trace[fsym] "view: join {Y}"
         st ← st.step idx #[Y] h
         viewed := viewed.push Y
@@ -7484,10 +7588,12 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
     let mut i := 0
     while i < st.ats.size do
       let x := st.ats[i]!
-      -- (an atom of the wanted head only if it is a struct's, split for a field of it)
-      let split ← if !viewed.contains x && headKey x == k && k == ptsKey then splitFor x w
-        else pure false
-      let skip ← if viewed.contains x || (headKey x == k && !split) then pure true
+      -- (an atom of the wanted head only if it holds another type: a struct's, split for a field
+      -- of it, or one with a registered view, `errPayload_split`)
+      let typed := !viewed.contains x && headKey x == k && k == ptsKey
+      let split ← if typed then splitFor x w else pure false
+      let other ← if typed && !split then otherType x w else pure split
+      let skip ← if viewed.contains x || (headKey x == k && !other) then pure true
         else match ← atomBlock? x with
           | some xb => pure !(← withReducible (isDefEq xb wb))
           | none => pure true
