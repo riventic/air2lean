@@ -105,6 +105,33 @@ them as pinned illegal-behaviour exclusions (`native-transcript.py` maps exactly
 0.14.1/0.15.2 field-pointer lines `allowzeroNextPtr 0` and `nullNextPtr 0` to `illegal`), never as
 agreement or as a mismatch.
 
+## Item offsets of C pointers
+
+C pointer arithmetic takes a signed count. `zig translate-c` writes it as the two's complement
+`usize` that `[*c]T` indexing takes: `p[-1]` is `p[@as(usize, @bitCast(@as(isize, -1)))]`. Every
+supported Zig version lowers `ptr_add`, `ptr_sub` and the `ptr_elem_*` tags to `getelementptr
+inbounds`, whose index is signed, so the item before `p` is defined when it is in `p`'s object. The
+model reads the index of a C pointer as signed: `Zig.Ptr.elemSigned size i` is
+`p.add (size * i.toInt)`, `Zig.Ptr.elemSubSigned` its negation, for an index of any width
+(`ZigLean/Mem/Width.lean`).
+
+* **The offset is the exact product**, never reduced modulo the address width: item `2 ^ 62` of a
+  4-byte type is not item 0, although the byte offset wraps to 0 (`inbounds` promises nothing there).
+* **Leaving the object is `.illegal`**, before its start as after its end, at every access and at
+  every formation of the pointer (`Zig.ptrProject`: base and result in `[0, size]` of the block).
+  This is C's rule (C11 6.5.6p8), one past the end included.
+* **Difference and comparison** need no rule of their own: translate-c writes `q - p` as an address
+  subtraction and a signed exact division, and `<` and `==` compare addresses.
+* A constant index that is nonnegative as signed is emitted as the ordinary `p.elem`; both readings
+  agree there (`Ptr.elemSigned_eq_elemOf`, below half the address space).
+* **`[*]T`, slices and arrays keep the unsigned index**: `p + n` with `n ≥ 2 ^ 63` is `.illegal`, a
+  conservative over-approximation of the same signed `getelementptr`
+  ([memory model](architecture-audit/memory-model.md), MM-3).
+
+`tests/roadmap/c-ptr-arith` compares loads, stores and moving pointers of 1- to 16-byte items with
+native runs (x86_64-linux and wasm32-wasi, four Zig versions), checks each way of leaving the array,
+and proves three functions of a C program by `fsym`.
+
 ## Provenance-free nonzero addresses (MMIO)
 
 A nonzero offset from a nonzero address without a block (`@ptrFromInt` of an address no block

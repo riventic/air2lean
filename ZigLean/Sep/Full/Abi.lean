@@ -166,5 +166,9 @@ attribute [fsym] FTotalTriple.abiPtrCheck_null_of FTotalTriple.abiPtrCheck_addr_
   FTotalTriple.ptrToOptional_of FTTotalTriple.ptrToOptional_of
 attribute [fsym_provider] ReadsAt.regionInBytes ReadsAt.cbytesAtBytes
 
+-- The null tests of C pointers (`ZigLean/Mem/Null.lean`) are an address read and a test, which the
+-- rules above and `ptrAddr_of` execute.
+attribute [fsym_norm] Zig.ptrIsNull Zig.ptrRequireNonNull Zig.ptrNonnull Zig.ptrProjectNonnull
+
 end Full
 end Zig

@@ -213,3 +213,10 @@ globs = ["QueueAdt.+"]
 name = "MapAdt"
 srcDir = "map-adt"
 globs = ["MapAdt.+"]
+
+# C pointer arithmetic (c-ptr-arith/check.sh, X01): the retained 0.17.1 translation of translate-c's
+# Zig (CPtrArith.Gen), its evaluation and its proofs.
+[[lean_lib]]
+name = "CPtrArith"
+srcDir = "c-ptr-arith"
+globs = ["CPtrArith.+"]

@@ -356,27 +356,83 @@ under a binder, which `fsym` unifies by unfolding: there only the any-width rule
 `BitVec 32` by structure eta, ill-typed, rejected only by the kernel), and `Ptr.elemOf_64`
 normalizes the 64-bit result back to `p.elem size i`. -/
 
+/-- Load of item `k` at the type's alignment, by its byte offset; the array stays whole. The
+common form of the item load rules below. -/
+theorem FTotalTriple.arr_load_nat {k : Nat} (hn : 0 < Enc.size T)
+    (hs : Enc.align T ∣ Enc.size T) (hi : k < vs.length) :
+    FTotalTriple (up (Zig.arr p vs))
+      (Zig.load T (Enc.align T) (p.add ((Enc.size T : Int) * (k : Int))))
+      (fun v => ⟪v = vs[k]⟫ ⋆ up (Zig.arr p vs)) :=
+  FTotalTriple.eupd (EUpd.arr_focus hi hs) <|
+    FTotalTriple.eupd_post (FTotalTriple.frame (FTotalTriple.load
+      (q := p.add (Enc.size T * k)) (a := Enc.align T) (v := vs[k]) hn))
+      fun _ m r rF hh hq hs' => by
+        obtain ⟨hv, hq⟩ := sep_lift.mp (sep_assoc hq)
+        obtain ⟨r', hh', hp'⟩ := EUpd.arr_unfocus (w := vs[k]) hn hi m r rF hh hq hs'
+        exact ⟨r', hh', sep_lift.mpr ⟨hv, by simpa using hp'⟩⟩
+
+/-- Store to item `k` at the type's alignment, by its byte offset (`arr_load_nat`). -/
+theorem FTotalTriple.arr_store_nat [LawfulEnc T] {k : Nat} (hn : 0 < Enc.size T)
+    (hs : Enc.align T ∣ Enc.size T) (hi : k < vs.length) (w : T) :
+    FTotalTriple (up (Zig.arr p vs))
+      (Zig.store (Enc.align T) (p.add ((Enc.size T : Int) * (k : Int))) w)
+      (fun _ => up (Zig.arr p (vs.set k w))) :=
+  FTotalTriple.eupd (EUpd.arr_focus hi hs) <|
+    FTotalTriple.eupd_post (FTotalTriple.frame (FTotalTriple.store hn w)) fun _ =>
+      EUpd.arr_unfocus hn hi
+
+/-- A pointer into `p`'s block a whole number of `n`-byte items after `p`, as that item of `p`. -/
+theorem _root_.Zig.Ptr.eq_add_items {q : Ptr} {n : Nat} (hqb : q.block = p.block) (h0 : p.off ≤ q.off)
+    (hd : (q.off - p.off).toNat % n = 0) :
+    q = p.add ((n : Int) * (((q.off - p.off).toNat / n : Nat) : Int)) := by
+  have h := Nat.div_add_mod (q.off - p.off).toNat n
+  rw [hd, Nat.add_zero] at h
+  obtain ⟨b, o⟩ := q; obtain ⟨b', o'⟩ := p
+  simp only at hqb h0 h ⊢
+  subst hqb
+  rw [← Int.natCast_mul, h]; simp only [Ptr.add]; congr 1; omega
+
+/-- **Load** through a pointer `q` at an item of the array, however `q` was computed (a moving
+pointer, an index before it: `p.add k`, `Ptr.elemSigned`). The item is `q`'s offset from the array
+divided by the item size. Declared before the rules for an item pointer of the array itself, which
+`fsym` therefore tries first. -/
+@[fsym] theorem FTotalTriple.arr_loadAt {q : Ptr} (hn : 0 < Enc.size T)
+    (hs : Enc.align T ∣ Enc.size T) (hqb : q.block = p.block) (h0 : p.off ≤ q.off)
+    (hd : (q.off - p.off).toNat % Enc.size T = 0)
+    (hi : (q.off - p.off).toNat / Enc.size T < vs.length) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.load T (Enc.align T) q)
+      (fun v => ⟪v = vs[(q.off - p.off).toNat / Enc.size T]⟫ ⋆ up (Zig.arr p vs)) := by
+  have e := Ptr.eq_add_items hqb h0 hd
+  generalize (q.off - p.off).toNat / Enc.size T = k at hi e ⊢
+  subst e
+  exact FTotalTriple.arr_load_nat hn hs hi
+
+/-- **Store** through a pointer `q` at an item of the array, however `q` was computed
+(`arr_loadAt`). -/
+@[fsym] theorem FTotalTriple.arr_storeAt [LawfulEnc T] {q : Ptr} (hn : 0 < Enc.size T)
+    (hs : Enc.align T ∣ Enc.size T) (hqb : q.block = p.block) (h0 : p.off ≤ q.off)
+    (hd : (q.off - p.off).toNat % Enc.size T = 0)
+    (hi : (q.off - p.off).toNat / Enc.size T < vs.length) (w : T) :
+    FTotalTriple (up (Zig.arr p vs)) (Zig.store (Enc.align T) q w)
+      (fun _ => up (Zig.arr p (vs.set ((q.off - p.off).toNat / Enc.size T) w))) := by
+  have e := Ptr.eq_add_items hqb h0 hd
+  generalize (q.off - p.off).toNat / Enc.size T = k at hi e ⊢
+  subst e
+  exact FTotalTriple.arr_store_nat hn hs hi w
+
 /-- **Load** of an in-bounds item at the type's alignment; the array stays whole. -/
 @[fsym] theorem FTotalTriple.arr_loadOf {w : Nat} {i : BitVec w} (hn : 0 < Enc.size T)
     (hs : Enc.align T ∣ Enc.size T) (hi : i.toNat < vs.length) :
     FTotalTriple (up (Zig.arr p vs)) (Zig.load T (Enc.align T) (p.elemOf (Enc.size T) i))
       (fun v => ⟪v = vs[i.toNat]⟫ ⋆ up (Zig.arr p vs)) :=
-  FTotalTriple.eupd (EUpd.arr_focus hi hs) <|
-    FTotalTriple.eupd_post (FTotalTriple.frame (FTotalTriple.load
-      (q := p.add (Enc.size T * i.toNat)) (a := Enc.align T) (v := vs[i.toNat]) hn))
-      fun _ m r rF hh hq hs' => by
-        obtain ⟨hv, hq⟩ := sep_lift.mp (sep_assoc hq)
-        obtain ⟨r', hh', hp'⟩ := EUpd.arr_unfocus (w := vs[i.toNat]) hn hi m r rF hh hq hs'
-        exact ⟨r', hh', sep_lift.mpr ⟨hv, by simpa using hp'⟩⟩
+  FTotalTriple.arr_load_nat hn hs hi
 
 /-- **Store** to an in-bounds item at the type's alignment; the array stays whole. -/
 @[fsym] theorem FTotalTriple.arr_storeOf [LawfulEnc T] {n : Nat} {i : BitVec n}
     (hn : 0 < Enc.size T) (hs : Enc.align T ∣ Enc.size T) (hi : i.toNat < vs.length) (w : T) :
     FTotalTriple (up (Zig.arr p vs)) (Zig.store (Enc.align T) (p.elemOf (Enc.size T) i) w)
       (fun _ => up (Zig.arr p (vs.set i.toNat w))) :=
-  FTotalTriple.eupd (EUpd.arr_focus hi hs) <|
-    FTotalTriple.eupd_post (FTotalTriple.frame (FTotalTriple.store hn w)) fun _ =>
-      EUpd.arr_unfocus hn hi
+  FTotalTriple.arr_store_nat hn hs hi w
 
 /-- `arr_loadOf` at 64 bits. -/
 @[fsym] theorem FTotalTriple.arr_load {i : BitVec 64} (hn : 0 < Enc.size T)

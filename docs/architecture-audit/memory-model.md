@@ -194,8 +194,10 @@ for no-illegal proofs, wrong for outcome reports and native diffs): an out-of-al
 `.illegal` when formed, while LLVM's poison is only illegal behaviour when used (the slicing
 case above); a nonzero offset from a provenance-free address that an object outside the model
 owns (MMIO, a `@ptrFromInt` register window) is `.illegal`, since the model has no such object;
-`Ptr.elem` reads a `usize` index as unsigned, so `p + n` with `n ≥ 2^63` (a wrapped negative
-offset that LLVM's signed GEP index would keep in bounds) is `.illegal`; and an offset-0
+`Ptr.elem` reads the `usize` index of a `[*]T`, slice or array as unsigned, so `p + n` with
+`n ≥ 2^63` (a wrapped negative offset that LLVM's signed GEP index would keep in bounds) is
+`.illegal` (a C pointer's index is signed, [null-pointers.md](../null-pointers.md#item-offsets-of-c-pointers));
+and an offset-0
 projection from address zero into a nonnullable result type (0.14.1/0.15.2 `&p.*.f` of a
 `[*c]T`) is `.illegal` although no `getelementptr` is emitted.
 

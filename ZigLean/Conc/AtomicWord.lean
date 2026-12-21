@@ -53,7 +53,7 @@ def atomicLoadUnorderedAt {n : Nat} (c : Nat) (align : Nat) (p : Ptr) : MemM (Bi
   let some pos := opts[c]? | throw .illegal
   intOfBytes n ((← get).atomics[li]!.msgs[pos]!.bytes)
 
-/-- `atomic_load .unordered` of a packed struct backed by an `n`-bit integer (`atomicLoadAs`). -/
+/-- `atomic_load .unordered` of a packed struct, an enum or a `bool` of `n` bits (`atomicLoadAs`). -/
 def atomicLoadUnorderedAsAt (α : Type) {n : Nat} [Packed α n] (c : Nat) (align : Nat) (p : Ptr) :
     MemM α := do
   StateT.lift (Packed.ofBits? (← atomicLoadUnorderedAt (n := n) c align p))

@@ -91,8 +91,9 @@ calls with 20 to 30 facts.
   `@divExact` and `@rem`, negation, the checked shifts of a width that is not a power of two
   (`shlChk`, `shrChk`) and `@shlExact`/`@shrExact`. Each premise is the model's own condition (a
   nonzero divisor, not `minInt / -1`, a count below the width, an exact result); an unsigned
-  result is stated by its value, a signed one as an equation. The signed-overflow and
-  shift-count conditions are in `fsym_arith` as values, so the generated guards prove them
+  result is stated by its value, a signed one as an equation, whose value the solver reads
+  (`toNat_sdiv`; `srem_eq_zero` for an exact division, a C pointer difference). The
+  signed-overflow and shift-count conditions are in `fsym_arith` as values, so the generated guards prove them
   (client: `tests/roadmap/zig017/divceil/DivCeil/Proof.lean`, every generated `@divCeil`).
 * `ZigLean/Sep/Full/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
@@ -196,6 +197,14 @@ another shape, or an access that straddles fields, gives no field: the rules do 
 Equations of such values (`{ h with capacity := c }` against a module's `hdr ptr len cap`) are
 proved field by field up to arithmetic (`proveEq` unfolds a user definition of a value; a fact
 `p.elem 4 i = p.elem 4 j` by `congrEq`). Regression: `tests/roadmap/sep-auto/SepAuto/Fields.lean`.
+
+An owned array `arr p vs` is accessed at `p.elem size i` by the item rules (`Full/Arr.lean`) and
+through any other pointer of its block by its offset (`arr_loadAt`, `arr_storeAt`): a pointer that
+moved (`p.add k`), an index before it, a C pointer's signed index (`Ptr.elemSigned`). The item is
+`(q.off - p.off) / size`; a pointer between two items or outside the array has no rule. The
+applications `vs[i]` and `vs[j]` of equal indices are equal although their bounds are other proofs
+(`congrArgs`, the congruence of `congrEq` and `proveEq`: proofs and instances follow the arguments
+they are about). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
 
 ### Atomic words
 

@@ -2524,19 +2524,12 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     pure line
   | .atomicLoad ptr .unordered =>
     -- `--allocator-model translated`: an `unordered` load reads any message not older than the
-    -- newest one that happened before it (`Zig.atomicLoadUnorderedC`); integer, packed struct
-    -- (`ArenaAllocator.Node.Size`) or pointer only.
+    -- newest one that happened before it (`Zig.atomicLoadUnorderedC`), of every type that an
+    -- atomic op admits (`ArenaAllocator.Node.Size`, the enum of `atomic.Mutex.unlock`).
     unless cx.allocatorModel == .translated do
       cx.fail line "an `unordered` atomic op is outside the subset (it has no read-read coherence)"
     cx.memAccess line ptr
-    -- The pointer checks of every atomic op (vector lanes, C/allowzero pointees), then the
-    -- narrower pointee set of `unordered`.
     cx.atomicChild line ptr
-    let some c := (cx.valTy? ptr).bind (ptrChild cx.types)
-      | cx.fail line "an atomic op through a value that is not a pointer"
-    unless atomicPtrPointee cx.types cx.layouts c ||
-        (match cx.types[c]? with | some (.int ..) | some (.struct _ "packed" _) => true | _ => false) do
-      cx.fail line "an `unordered` load of a type other than an integer, a packed struct or a pointer is outside the subset"
     pure line
   | .atomicStore _ _ .unordered =>
     cx.fail line "an `unordered` atomic op is outside the subset (it has no read-read coherence)"

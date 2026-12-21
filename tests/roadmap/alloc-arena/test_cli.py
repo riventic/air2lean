@@ -3,8 +3,8 @@
 
 The retained exports (air/0.16.0) are accepted only in translated mode, and each admission that
 the arena needs fails closed in its neighbouring case: a pointer cast over a cyclic type graph
-that can reach error storage, and an `unordered` load of a type other than an integer, a packed
-struct or a pointer. Never builds or invokes compilers.
+that can reach error storage, and an `unordered` load of a type that no atomic op admits. Never
+builds or invokes compilers.
 """
 import copy
 import importlib.util
@@ -66,25 +66,23 @@ def main(binary):
     next(f for f in node["fields"] if f["name"] == "end_index")["ty"] = len(types) - 1
     base.reject(binary, mutated, "a pointer cast exposing symbolic error storage", "arena.")
 
-    # An `unordered` load of a `bool` (an atomic type, but neither an integer, a packed struct nor
-    # a pointer) stays rejected.
+    # An `unordered` load of a float (not an atomic type of the model) stays rejected.
     mutated, doc = edit(linux, "heap.ArenaAllocator.Node.endResize.json")
     types = doc["types"]
-    types.append({"k": "bool", "abi_size": 1, "abi_align": 1})
-    bool_ty = len(types) - 1
+    types.append({"k": "float", "bits": 64, "abi_size": 8, "abi_align": 8})
+    float_ty = len(types) - 1
     insts = {i["id"]: i for i in base.walk(doc["body"])}
     hit = False
     for inst in base.walk(doc["body"]):
         if inst.get("tag") == "atomic_load" and inst.get("order") == "unordered":
             operand = insts[inst["args"][0]["inst"]]
-            # The operand's pointer type, retargeted to the `bool`.
-            types.append(dict(types[operand["ty"]], child=bool_ty))
+            # The operand's pointer type, retargeted to the float.
+            types.append(dict(types[operand["ty"]], child=float_ty))
             operand["ty"] = len(types) - 1
-            inst["ty"] = bool_ty
+            inst["ty"] = float_ty
             hit = True
     assert hit
-    base.reject(binary, mutated, "an `unordered` load of a type other than an integer, a packed "
-                "struct or a pointer is outside the subset", "arena.")
+    base.reject(binary, mutated, "a float atomic is outside the subset", "arena.")
     print("alloc-arena CLI regressions passed")
 
 
