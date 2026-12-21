@@ -212,7 +212,9 @@ def Futex.wakeCode : DarwinWakeCode Tgt where
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
 
 /-- `Thread.Futex.wait`'s macOS code in this program (`DarwinWaitCode`). The errnos past `EFAULT`
-and the error branch are the translation's (`rest`, `kerr`), found by unification. -/
+and the error branch are the translation's (`rest`, `kerr`). `kerr` is found by unification;
+`rest` is written out, since `fsym_norm` unfolds the enum of the errno (`unfoldEnumOfUser`) and
+its application to that value is no unification pattern. -/
 def Futex.waitCode : DarwinWaitCode Tgt where
   Er := c_darwin_E
   errOf x := Zig.enumOf (c_darwin_E.ofInt? (Zig.val true x))
@@ -221,7 +223,9 @@ def Futex.waitCode : DarwinWaitCode Tgt where
   err_intr := rfl
   err_fault := rfl
   impl := Thread_Futex_DarwinImpl_wait
-  impl_eq := ⟨_, fun _ _ => by
+  impl_eq := ⟨fun _ _ x => if x == c_darwin_E.TIMEDOUT then
+      (do ConcM.liftMem (StateT.lift (debug_assert false)); pure (.error "Timeout"))
+    else throw .unreachable, fun _ _ => by
     unfold Thread_Futex_DarwinImpl_wait DarwinWaitCode.implOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
       StateT.run_get, StateT.run_pure, StateT.run_modify, Option.isSome_none,
