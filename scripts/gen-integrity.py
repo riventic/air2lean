@@ -1561,13 +1561,12 @@ def case_instances(write=False):
                 if len(chunks) == 1 or any(marker in chunks[0] for marker in
                                            ("-- BEGIN case instances", "-- END case instances")):
                     raise ValueError(f"{src}: missing or malformed public instance")
-                blocks += [(src, block) for block in chunks[1:]]
-            for src, block in blocks:
+                blocks += [(src, block, job.public_names.get(public, names)) for block in chunks[1:]]
+            for src, block, renames in blocks:
                 lo, hi, role, key = instance_block(block, src)
                 if role == "from" or key in sources or (len(blocks) > 1 and not key):
                     raise ValueError(f"{src}: expected distinct public instance sources")
-                sources[key] = (block[lo:hi], public_gen if public_gen.is_file() else None,
-                                job.public_names.get(public, names))
+                sources[key] = (block[lo:hi], public_gen if public_gen.is_file() else None, renames)
         parts = re.split(rf"(?=^namespace {job.family}\.{job.contracts}\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")

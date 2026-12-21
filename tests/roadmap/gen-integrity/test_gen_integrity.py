@@ -1070,6 +1070,22 @@ class CaseInstanceTests(unittest.TestCase):
                     gi.case_instances(write=True)
                 self.assertEqual(cases.read_text(), broken)
 
+    def test_code_publics_keep_their_names(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"lock": "mutex"}}), \
+                mock.patch.object(gi, "CODE_PUBLICS", {"Demo": ("Code",)}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            for name, key in (("Demo", "client"), ("Code", "code")):
+                (root / f"{name}.lean").write_text(
+                    f"-- BEGIN case instances source {key}\ndef {key} := lock\n-- END case instances\n")
+            dst = root / "DemoCases.lean"
+            dst.write_text(self.case_block("A", "from client", "stale") + self.case_block("B", "from code", "stale"))
+            self.assertEqual(gi.case_instances(write=True), [])
+            # The module's renames apply to its own blocks only, whichever public module is read last.
+            self.assertEqual(dst.read_text(), self.case_block("A", "from client", "def client := mutex") +
+                             self.case_block("B", "from code", "def code := lock"))
+
     def test_generated_names_follow_each_translation(self):
         def translation(n, extra=""):
             return (f"namespace X\ninductive workExit where\n  | ret\n  | br{n} (v : BitVec 32)\n  | rep{n + 1}\n"

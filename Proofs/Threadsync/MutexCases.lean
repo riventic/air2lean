@@ -403,7 +403,7 @@ theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
     (hw : (intOfBytes 32 (bs.extract 0 4)).run = some (.ok w))
     (hn' : (intOfBytes 32 (bs.extract 4 8)).run = some (.ok (BitVec.ofNat 32 4))) :
     Enc.decode (α := Counter) (bs.extract 0 (0 + Enc.size Counter)) =
-      pure { m := mutexOf w, n := BitVec.ofNat 32 4 } := by
+      pure { m := mutexCode.mutexOf w, n := BitVec.ofNat 32 4 } := by
   have hw2 : intOfBytes 32 (bs.extract 0 4) = pure w := ExceptT.ext (by rw [hw]; rfl)
   have hn2 : intOfBytes 32 (bs.extract 4 8) = pure (BitVec.ofNat 32 4) :=
     ExceptT.ext (by rw [hn']; rfl)
@@ -433,8 +433,8 @@ def finW : workExit → ConcM Tgt Unit
 def finM : mutexCounterExit → ConcM Tgt (Except ErrName (BitVec 32))
   | .ret v => pure v
 
-theorem body_eq (p : Ptr) : work.loop4 p = ThreadMutexCounterCode.bodyOf threadMutex.lock
-    threadMutex.unlock (fun s => s.local1) (fun s v => { s with local1 := v }) .rep4 .br3 p := by
+theorem body_eq (p : Ptr) : work.loop4 p = ThreadMutexCounterCode.bodyOf mutex.lock
+    mutex.unlock (fun s => s.local1) (fun s v => { s with local1 := v }) .rep4 .br3 p := by
   simp only [work.loop4, ThreadMutexCounterCode.bodyOf, bind_assoc, pure_bind, Norm.ite_bind]
   rfl
 
@@ -444,7 +444,7 @@ theorem work_eq (p : Ptr) : work p = ThreadMutexCounterCode.workFn
   rfl
 
 theorem mutexCounter_eq : mutexCounter = ThreadMutexCounterCode.mainOf Tgt.work
-    ({ m := mutexOf 0, n := 0 } : Counter) work (fun c => c.n) mutexCounterExit.ret finM
+    ({ m := mutexCode.mutexOf 0, n := 0 } : Counter) work (fun c => c.n) mutexCounterExit.ret finM
     (fun p => { (default : mutexCounterLocals) with c := p }) (fun s => s.c) := by
   simp only [mutexCounter, ThreadMutexCounterCode.mainOf, pure_bind]
   rfl
@@ -452,10 +452,10 @@ theorem mutexCounter_eq : mutexCounter = ThreadMutexCounterCode.mainOf Tgt.work
 /-- `mutexCounter`'s generated code is the `std.Thread` `mutexCounter`'s
 (`ThreadMutexCounterCode`). -/
 def code : ThreadMutexCounterCode Tgt where
-  M := threadMutex
+  M := mutex
   c_ok := by decide
   μC := Counter
-  zC := { m := mutexOf 0, n := 0 }
+  zC := { m := mutexCode.mutexOf 0, n := 0 }
   zC_bytes := by decide +kernel
   nOf c := c.n
   size_eq := rfl
@@ -532,7 +532,7 @@ theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
     (hw : (intOfBytes 32 (bs.extract 0 4)).run = some (.ok w))
     (hn' : (intOfBytes 32 (bs.extract 4 8)).run = some (.ok (BitVec.ofNat 32 4))) :
     Enc.decode (α := Counter) (bs.extract 0 (0 + Enc.size Counter)) =
-      pure { m := mutexOf w, n := BitVec.ofNat 32 4 } := by
+      pure { m := mutexCode.mutexOf w, n := BitVec.ofNat 32 4 } := by
   have hw2 : intOfBytes 32 (bs.extract 0 4) = pure w := ExceptT.ext (by rw [hw]; rfl)
   have hn2 : intOfBytes 32 (bs.extract 4 8) = pure (BitVec.ofNat 32 4) :=
     ExceptT.ext (by rw [hn']; rfl)
@@ -562,8 +562,8 @@ def finW : workExit → ConcM Tgt Unit
 def finM : mutexCounterExit → ConcM Tgt (Except ErrName (BitVec 32))
   | .ret v => pure v
 
-theorem body_eq (p : Ptr) : work.loop4 p = ThreadMutexCounterCode.bodyOf threadMutex.lock
-    threadMutex.unlock (fun s => s.local1) (fun s v => { s with local1 := v }) .rep4 .br3 p := by
+theorem body_eq (p : Ptr) : work.loop4 p = ThreadMutexCounterCode.bodyOf mutex.lock
+    mutex.unlock (fun s => s.local1) (fun s v => { s with local1 := v }) .rep4 .br3 p := by
   simp only [work.loop4, ThreadMutexCounterCode.bodyOf, bind_assoc, pure_bind, Norm.ite_bind]
   rfl
 
@@ -573,7 +573,7 @@ theorem work_eq (p : Ptr) : work p = ThreadMutexCounterCode.workFn
   rfl
 
 theorem mutexCounter_eq : mutexCounter = ThreadMutexCounterCode.mainOf Tgt.work
-    ({ m := mutexOf 0, n := 0 } : Counter) work (fun c => c.n) mutexCounterExit.ret finM
+    ({ m := mutexCode.mutexOf 0, n := 0 } : Counter) work (fun c => c.n) mutexCounterExit.ret finM
     (fun p => { (default : mutexCounterLocals) with c := p }) (fun s => s.c) := by
   simp only [mutexCounter, ThreadMutexCounterCode.mainOf, pure_bind]
   rfl
@@ -581,10 +581,10 @@ theorem mutexCounter_eq : mutexCounter = ThreadMutexCounterCode.mainOf Tgt.work
 /-- `mutexCounter`'s generated code is the `std.Thread` `mutexCounter`'s
 (`ThreadMutexCounterCode`). -/
 def code : ThreadMutexCounterCode Tgt where
-  M := threadMutex
+  M := mutex
   c_ok := by decide
   μC := Counter
-  zC := { m := mutexOf 0, n := 0 }
+  zC := { m := mutexCode.mutexOf 0, n := 0 }
   zC_bytes := by decide +kernel
   nOf c := c.n
   size_eq := rfl
@@ -661,7 +661,7 @@ theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
     (hw : (intOfBytes 32 (bs.extract 0 4)).run = some (.ok w))
     (hn' : (intOfBytes 32 (bs.extract 4 8)).run = some (.ok (BitVec.ofNat 32 4))) :
     Enc.decode (α := Counter) (bs.extract 0 (0 + Enc.size Counter)) =
-      pure { m := mutexOf w, n := BitVec.ofNat 32 4 } := by
+      pure { m := mutexCode.mutexOf w, n := BitVec.ofNat 32 4 } := by
   have hw2 : intOfBytes 32 (bs.extract 0 4) = pure w := ExceptT.ext (by rw [hw]; rfl)
   have hn2 : intOfBytes 32 (bs.extract 4 8) = pure (BitVec.ofNat 32 4) :=
     ExceptT.ext (by rw [hn']; rfl)
@@ -691,8 +691,8 @@ def finW : workExit → ConcM Tgt Unit
 def finM : mutexCounterExit → ConcM Tgt (Except ErrName (BitVec 32))
   | .ret v => pure v
 
-theorem body_eq (p : Ptr) : work.loop4 p = ThreadMutexCounterCode.bodyOf threadMutex.lock
-    threadMutex.unlock (fun s => s.local1) (fun s v => { s with local1 := v }) .rep4 .br3 p := by
+theorem body_eq (p : Ptr) : work.loop4 p = ThreadMutexCounterCode.bodyOf mutex.lock
+    mutex.unlock (fun s => s.local1) (fun s v => { s with local1 := v }) .rep4 .br3 p := by
   simp only [work.loop4, ThreadMutexCounterCode.bodyOf, bind_assoc, pure_bind, Norm.ite_bind]
   rfl
 
@@ -702,7 +702,7 @@ theorem work_eq (p : Ptr) : work p = ThreadMutexCounterCode.workFn
   rfl
 
 theorem mutexCounter_eq : mutexCounter = ThreadMutexCounterCode.mainOf Tgt.work
-    ({ m := mutexOf 0, n := 0 } : Counter) work (fun c => c.n) mutexCounterExit.ret finM
+    ({ m := mutexCode.mutexOf 0, n := 0 } : Counter) work (fun c => c.n) mutexCounterExit.ret finM
     (fun p => { (default : mutexCounterLocals) with c := p }) (fun s => s.c) := by
   simp only [mutexCounter, ThreadMutexCounterCode.mainOf, pure_bind]
   rfl
@@ -710,10 +710,10 @@ theorem mutexCounter_eq : mutexCounter = ThreadMutexCounterCode.mainOf Tgt.work
 /-- `mutexCounter`'s generated code is the `std.Thread` `mutexCounter`'s
 (`ThreadMutexCounterCode`). -/
 def code : ThreadMutexCounterCode Tgt where
-  M := threadMutex
+  M := mutex
   c_ok := by decide
   μC := Counter
-  zC := { m := mutexOf 0, n := 0 }
+  zC := { m := mutexCode.mutexOf 0, n := 0 }
   zC_bytes := by decide +kernel
   nOf c := c.n
   size_eq := rfl
@@ -790,7 +790,7 @@ theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
     (hw : (intOfBytes 32 (bs.extract 0 4)).run = some (.ok w))
     (hn' : (intOfBytes 32 (bs.extract 4 8)).run = some (.ok (BitVec.ofNat 32 4))) :
     Enc.decode (α := Counter) (bs.extract 0 (0 + Enc.size Counter)) =
-      pure { m := mutexOf w, n := BitVec.ofNat 32 4 } := by
+      pure { m := mutexCode.mutexOf w, n := BitVec.ofNat 32 4 } := by
   have hw2 : intOfBytes 32 (bs.extract 0 4) = pure w := ExceptT.ext (by rw [hw]; rfl)
   have hn2 : intOfBytes 32 (bs.extract 4 8) = pure (BitVec.ofNat 32 4) :=
     ExceptT.ext (by rw [hn']; rfl)
@@ -820,8 +820,8 @@ def finW : workExit → ConcM Tgt Unit
 def finM : mutexCounterExit → ConcM Tgt (Except ErrName (BitVec 32))
   | .ret v => pure v
 
-theorem body_eq (p : Ptr) : work.loop4 p = ThreadMutexCounterCode.bodyOf threadMutex.lock
-    threadMutex.unlock (fun s => s.local1) (fun s v => { s with local1 := v }) .rep4 .br3 p := by
+theorem body_eq (p : Ptr) : work.loop4 p = ThreadMutexCounterCode.bodyOf mutex.lock
+    mutex.unlock (fun s => s.local1) (fun s v => { s with local1 := v }) .rep4 .br3 p := by
   simp only [work.loop4, ThreadMutexCounterCode.bodyOf, bind_assoc, pure_bind, Norm.ite_bind]
   rfl
 
@@ -831,7 +831,7 @@ theorem work_eq (p : Ptr) : work p = ThreadMutexCounterCode.workFn
   rfl
 
 theorem mutexCounter_eq : mutexCounter = ThreadMutexCounterCode.mainOf Tgt.work
-    ({ m := mutexOf 0, n := 0 } : Counter) work (fun c => c.n) mutexCounterExit.ret finM
+    ({ m := mutexCode.mutexOf 0, n := 0 } : Counter) work (fun c => c.n) mutexCounterExit.ret finM
     (fun p => { (default : mutexCounterLocals) with c := p }) (fun s => s.c) := by
   simp only [mutexCounter, ThreadMutexCounterCode.mainOf, pure_bind]
   rfl
@@ -839,10 +839,10 @@ theorem mutexCounter_eq : mutexCounter = ThreadMutexCounterCode.mainOf Tgt.work
 /-- `mutexCounter`'s generated code is the `std.Thread` `mutexCounter`'s
 (`ThreadMutexCounterCode`). -/
 def code : ThreadMutexCounterCode Tgt where
-  M := threadMutex
+  M := mutex
   c_ok := by decide
   μC := Counter
-  zC := { m := mutexOf 0, n := 0 }
+  zC := { m := mutexCode.mutexOf 0, n := 0 }
   zC_bytes := by decide +kernel
   nOf c := c.n
   size_eq := rfl
@@ -919,7 +919,7 @@ theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
     (hw : (intOfBytes 32 (bs.extract 0 4)).run = some (.ok w))
     (hn' : (intOfBytes 32 (bs.extract 4 8)).run = some (.ok (BitVec.ofNat 32 4))) :
     Enc.decode (α := Counter) (bs.extract 0 (0 + Enc.size Counter)) =
-      pure { m := mutexOf w, n := BitVec.ofNat 32 4 } := by
+      pure { m := mutexCode.mutexOf w, n := BitVec.ofNat 32 4 } := by
   have hw2 : intOfBytes 32 (bs.extract 0 4) = pure w := ExceptT.ext (by rw [hw]; rfl)
   have hn2 : intOfBytes 32 (bs.extract 4 8) = pure (BitVec.ofNat 32 4) :=
     ExceptT.ext (by rw [hn']; rfl)
@@ -949,8 +949,8 @@ def finW : workExit → ConcM Tgt Unit
 def finM : mutexCounterExit → ConcM Tgt (Except ErrName (BitVec 32))
   | .ret v => pure v
 
-theorem body_eq (p : Ptr) : work.loop4 p = ThreadMutexCounterCode.bodyOf threadMutex.lock
-    threadMutex.unlock (fun s => s.local1) (fun s v => { s with local1 := v }) .rep4 .br3 p := by
+theorem body_eq (p : Ptr) : work.loop4 p = ThreadMutexCounterCode.bodyOf mutex.lock
+    mutex.unlock (fun s => s.local1) (fun s v => { s with local1 := v }) .rep4 .br3 p := by
   simp only [work.loop4, ThreadMutexCounterCode.bodyOf, bind_assoc, pure_bind, Norm.ite_bind]
   rfl
 
@@ -960,7 +960,7 @@ theorem work_eq (p : Ptr) : work p = ThreadMutexCounterCode.workFn
   rfl
 
 theorem mutexCounter_eq : mutexCounter = ThreadMutexCounterCode.mainOf Tgt.work
-    ({ m := mutexOf 0, n := 0 } : Counter) work (fun c => c.n) mutexCounterExit.ret finM
+    ({ m := mutexCode.mutexOf 0, n := 0 } : Counter) work (fun c => c.n) mutexCounterExit.ret finM
     (fun p => { (default : mutexCounterLocals) with c := p }) (fun s => s.c) := by
   simp only [mutexCounter, ThreadMutexCounterCode.mainOf, pure_bind]
   rfl
@@ -968,10 +968,10 @@ theorem mutexCounter_eq : mutexCounter = ThreadMutexCounterCode.mainOf Tgt.work
 /-- `mutexCounter`'s generated code is the `std.Thread` `mutexCounter`'s
 (`ThreadMutexCounterCode`). -/
 def code : ThreadMutexCounterCode Tgt where
-  M := threadMutex
+  M := mutex
   c_ok := by decide
   μC := Counter
-  zC := { m := mutexOf 0, n := 0 }
+  zC := { m := mutexCode.mutexOf 0, n := 0 }
   zC_bytes := by decide +kernel
   nOf c := c.n
   size_eq := rfl
