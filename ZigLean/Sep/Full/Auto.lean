@@ -2521,7 +2521,9 @@ where
   /-- The bytes `[lo, hi)` that the decoding `x` of a `α` reads, and whether they are all. -/
   readField? (bs : Expr) (N : Nat) (α x : Expr) : MetaM (Option (Nat × Nat × Bool)) := do
     let x := x.consumeMData
-    let some n ← natVal? (← mkAppOptM ``Zig.Enc.size #[α, none]) | return none
+    -- (a step that reads no encoded value is no field: an array's items as an `Array`)
+    let some inst ← trySynth? (mkApp (mkConst ``Zig.Enc) α) | return none
+    let some n ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) α inst) | return none
     if x.isAppOfArity ``Zig.Enc.decodeAt 4 && x.getArg! 2 == bs then
       let some lo ← natVal? (x.getArg! 3) | return none
       return if lo + n ≤ N then some (lo, lo + n, false) else none
@@ -2653,10 +2655,14 @@ def encView? (T U : Expr) (o : Nat) (search : Expr → Expr → Nat → TacticM 
   let c := concl.getAppArgs
   unless ← withReducibleAndInstances (isDefEq c[0]! T <&&> isDefEq c[1]! U) do return none
   unless ← isDefEq c[4]! (mkNatLit o) do return none
-  synthInstArgs args
+  -- (an instance first where it stands: the byte order and widths in later hypotheses are its outputs)
   for a in args do
     if ← a.mvarId!.isAssigned then continue
     let ty ← instantiateMVars (← inferType a)
+    if (← isClass? ty).isSome then
+      let some inst ← trySynth? ty | return none
+      unless ← isDefEq a inst do return none
+      continue
     unless ← isProp ty do continue
     if ty.isAppOfArity ``Zig.Full.EncField 7 then
       let some pf ← inner ty | return none
@@ -2674,7 +2680,8 @@ where inner (ty : Expr) : TacticM (Option Expr) := do
   let c := ty.getAppArgs
   let some o' ← natVal? c[4]! | return none
   if c[0]! == c[1]! then
-    return if o' == 0 then some (← mkAppOptM ``Zig.Full.EncField.refl #[c[0]!, c[2]!]) else none
+    if o' != 0 then return none
+    return some (← mkAppOptM ``Zig.Full.EncField.refl #[c[0]!, c[2]!])
   return (← search c[0]! c[1]! o').map (·.2.2)
 
 /-- The `EncField T U o get set` of the type `T`: `get`, `set` (beta-reduced) and its proof; cached

@@ -309,8 +309,9 @@ theorem ByteOrder.bitPos_add_le (ord : ByteOrder) {n m o : Nat} (h : 8 * o + m â
 
 /-! ## Bits of an integer -/
 
-/-- `x` with its bits `[lo, lo + m)` replaced by `y`. -/
-def putBits {n m : Nat} (x : BitVec n) (lo : Nat) (y : BitVec m) : BitVec n :=
+/-- `x` with its bits `[lo, lo + m)` replaced by `y`. Irreducible: a conversion check that unfolds it
+computes a 64-bit value bit by bit; its laws are `getLsbD_putBits` and `toNat_putBits`. -/
+@[irreducible] def putBits {n m : Nat} (x : BitVec n) (lo : Nat) (y : BitVec m) : BitVec n :=
   (x.extractLsb' (lo + m) (n - (lo + m)) ++ y ++ x.extractLsb' 0 lo).setWidth n
 
 theorem getLsbD_putBits {n m : Nat} {x : BitVec n} {lo : Nat} {y : BitVec m} (h : lo + m â‰¤ n)

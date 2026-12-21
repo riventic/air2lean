@@ -117,9 +117,9 @@ Each goal has the right shape and `fsym` leaves it: there is no view, or the vie
 another one. -/
 
 /-- A part that is not inside the cell: a `u64` of a `u32`, a `u16` at the last byte. -/
-example (q : Ptr) (x : BitVec 32) (Q : BitVec 64 → FAssn) : True := by
+example (q : Ptr) (x : BitVec 32) : True := by
   fail_if_success
-    have : FTotalTriple (up (pts q 8 x)) (Zig.load (BitVec 64) 1 q) Q := by
+    have : FTotalTriple (up (pts q 8 x)) (Zig.load (BitVec 64) 1 q) (fun _ => up (pts q 8 x)) := by
       fsym
       done
   trivial

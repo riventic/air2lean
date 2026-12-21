@@ -76,7 +76,11 @@ attribute [fsym_norm] ByteOrder.bitPos ByteOrder.place
       x.toNat / 2 ^ (lo + m) * 2 ^ (lo + m) + y.toNat * 2 ^ lo + x.toNat % 2 ^ lo :=
   toNat_putBits h
 
-attribute [fsym_arith] BitVec.extractLsb'_toNat toNat_append_mul Nat.shiftRight_eq_div_pow
+attribute [fsym_arith] BitVec.extractLsb'_toNat Nat.shiftRight_eq_div_pow
+
+-- (before the subterms: Lean's simprocs make the width `24 + 8` of `x ++ y` the literal `32`, of
+-- which the lemma's `m + n` finds no parts)
+attribute [fsym_arith ↓] toNat_append_mul
 
 end Zig
 

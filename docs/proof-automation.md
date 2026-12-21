@@ -200,9 +200,9 @@ search, any other by `decide`), and writes its `get` and `set` out (`normView`).
 `EncField.vectorItem` (an item of an array, or a view inside it) and `EncField.bits` (any two types
 stored as an integer without padding between its bytes, the class `BitRep` of
 `ZigLean/ByteViews.lean`: integers of whole bytes, floats, arrays of them; both byte orders). So a
-`u8` of a `u32` cell loads `x.extractLsb' 8 8`, and its store leaves `putBits x 8 y`. Any decoding
-bytes are read alike at every position (`byteBits_whole`), because `byteBits` reads a `Byte.part m`
-only for `m < 8`, which every write keeps (`Byte.PartLt`). A decoding of
+`u8` of a `u32` cell loads `x.extractLsb' 8 8`, and its store leaves `putBits x 8 y`. A byte
+is read alike at every whole-byte position of an integer (`byteBits_whole`), because `byteBits`
+reads a `Byte.part m` only for `m < 8`, which every write keeps (`Byte.PartLt`). A decoding of
 another shape, an access that straddles fields, or a type whose bytes are not data or not all valid
 (a pointer, `bool`, an enum) gives no field: the rules do not apply. Regression:
 `tests/roadmap/sep-auto/SepAuto/ByteViews.lean`.
