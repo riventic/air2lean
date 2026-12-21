@@ -121,6 +121,7 @@ class Apply(unittest.TestCase):
             'Proofs/Xg/Steps.lean': 'import Proofs.Xg.Ops\n',
             'docs/a.md': '[Lock](../ZigLean/Xa/Lock.lean), the logic is `ZigLean/Xa/`\n',
             'records/old.json': '{"ZigLean/Xa/Res.lean": "0123"}\n',
+            'assurance/relocations/x.json': '{"from": "ZigLean.Xa", "modules": ["Res"]}\n',
             'lakefile.toml': 'roots = ["ZigLean.Xa.Auto"]\n',
         }
         for path, text in files.items():
@@ -154,6 +155,8 @@ class Apply(unittest.TestCase):
         self.assertEqual(self.read('docs/a.md'), '[Lock](../ZigLean/Xb/Sync/Lock.lean), the logic is `ZigLean/Xb/`\n')
         self.assertEqual(self.read('lakefile.toml'), 'roots = ["ZigLean.Xb.Core.Auto"]\n')
         self.assertEqual(self.read('records/old.json'), '{"ZigLean/Xa/Res.lean": "0123"}\n')  # frozen
+        # a relocation file is the record of the old names
+        self.assertEqual(self.read('assurance/relocations/x.json'), '{"from": "ZigLean.Xa", "modules": ["Res"]}\n')
         self.assertFalse((self.repo / 'ZigLean/Xa').exists())
         git(self.repo, 'commit', '-qam', 'relocate')
         report = self.relocate()

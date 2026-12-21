@@ -589,6 +589,7 @@ def rerecord_profiles(examples, golden=ROOT / 'tests/golden'):
 # ------------------------------------------------------------------ relocation
 
 RELOCATION_SCHEMA = 'air2lean-relocation/1'
+RELOCATIONS = 'assurance/relocations/'  # the relocation files: their old names are the record, never rewritten
 IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
 MODULE_NAME = re.compile(r"%s(?:\.%s)+\Z" % (IDENT, IDENT))
 # A short form drops one of these leading directories from a path (`Dir/Mod` for `Lib/Dir/Mod`),
@@ -691,7 +692,7 @@ class Relocation:
         return self.rewrite(text)[0]
 
     def is_frozen(self, path):
-        return any(fnmatch.fnmatchcase(path, pattern) for pattern in self.frozen)
+        return path.startswith(RELOCATIONS) or any(fnmatch.fnmatchcase(path, pattern) for pattern in self.frozen)
 
 
 def residual_patterns(directories):
