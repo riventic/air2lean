@@ -83,8 +83,20 @@ Families (layer 2 of the design: numeric facts and measures over the variables o
   are binders of the step's check only, which walks the call by the contract. A freeing walk is
   the instance whose contract leaves no field of the node.
 
-A loop body is a program of `MM σ ε` (its step is checked as an `FTotalTriple`) or of `CM Tgt σ ε`
-(a `CTriple`); its instance parameters are explicit parameters of the definitions (`inst0`).
+* **Pure functions' loops** (ledger #pure-loop-invgen). A counted loop may have, besides its
+  counter, accumulators (`a := a + t`) and locals stepped by a pure function (`a := f a`), each a
+  function of the counter's distance `D` from its entry value (`counted`'s `accs` and `steps`): an
+  enum stepped by a rotation of its tags (`rotation`: `a`'s tag is `k * D` more modulo `m`); a
+  fold over the items of an array parameter at the counter, each item's value the item (a word) or
+  a pure callee's value at it (`summarize`: the callee at each constructor of its parameter type,
+  as a `match`), with the accumulator plus the items not yet read at its entry value plus those
+  from the counter's entry value on, the no-overflow fact over them and the items where the callee
+  fails excluded (entry obligations); or a value of the counter, by `tsum` as a cell's.
+
+A loop body is a program of `MM σ ε` (its step is checked as an `FTotalTriple`), of `CM Tgt σ ε`
+(a `CTriple`) or of a pure function's `M σ ε` (an `FTotalTriple` of its run lifted into memory,
+`StateT.lift`, as `fsym`'s lifted loop rules step it: `Cand.lift`); its instance parameters are
+explicit parameters of the definitions (`inst0`).
 
 **The credit mode** (`Cand.creditOutput`, `creditOf`). A loop body registers a second invariant for a
 walk that pays its steps with credits (`@[fsym_inv]`'s `B.credits.inv … s n` and
@@ -190,6 +202,20 @@ inductive Sym where
   | pitem (i sz : Nat) (idx : Sym)
   /-- Item `idx` of the region at loop parameter `i`, as the iteration read it. -/
   | pval (i : Nat) (idx : Sym)
+  /-- Item `idx` of the array (a pure function's slice, `Array α`) that is loop parameter `i`, as
+  `Zig.index` read it, and the array's size (`Zig.len`). -/
+  | aval (i : Nat) (idx : Sym)
+  | asize (i : Nat)
+  /-- The value of the pure function `f` (a translated function of one parameter) at `a`
+  (`Zig.call (f a)`), as a value of the iteration; a callee summary reads its body (`summarize`). -/
+  | pcall (f : Name) (a : Sym)
+  /-- A product that does not wrap (`Zig.mul`: an overflow fails). -/
+  | mul (a b : Sym)
+  /-- A value over the fields of a known constructor (in a callee summary, `Ctx.summary`): a term
+  that is not a word operation, as `whnf` leaves it (a field `v`, a projection `v.w`). -/
+  | ex (e : Expr)
+  /-- An exit with its payload (in a callee summary). -/
+  | ctor (c : Name) (a : Sym)
   deriving Inhabited, BEq
 
 /-- `s` as a base and a constant summand. -/
@@ -214,9 +240,10 @@ partial def Sym.partialSums (s leaf : Sym) : Array Sym :=
 /-- Whether `s` reads the start value of the local `f`. -/
 partial def Sym.mentions (f : Name) : Sym → Bool
   | .local g => g == f
-  | .add a b | .sub a b | .lt a b | .le a b | .ne a b => a.mentions f || b.mentions f
+  | .add a b | .sub a b | .mul a b | .lt a b | .le a b | .ne a b => a.mentions f || b.mentions f
   | .widen a | .isSome a | .some a | .payload a | .addr a _ | .nload a _ | .scale _ a
-  | .sitem _ _ a | .sval _ _ a | .pitem _ _ a | .pval _ a => a.mentions f
+  | .sitem _ _ a | .sval _ _ a | .pitem _ _ a | .pval _ a | .aval _ a | .pcall _ a | .ctor _ a =>
+    a.mentions f
   | _ => false
 
 /-- An access to an item of a header's slice (the item-move family): the slice `(i, k)`
@@ -334,6 +361,8 @@ structure St where
   takes the path on which they hold; the walks of the step prove them from the invariant's facts
   (a failing branch is no path of the step, so the walk must refute it). -/
   guards : Array (Sym × Bool) := #[]
+  /-- The path fails (a `throw`; in a callee summary, `Ctx.summary`). -/
+  fails : Bool := false
 
 /-- A path through the body and its result. -/
 structure Path where
@@ -364,6 +393,9 @@ structure Ctx where
   /-- The loop parameters that point to a header struct (`headersOf`): every access through one
   is a field of it, read only. -/
   headers : Array (Nat × Header) := #[]
+  /-- A callee summary (`summarize`): the run of a pure function at a known constructor, whose
+  pure terms are reduced (`whnf`), whose calls are evaluated and whose `throw` fails the path. -/
+  summary : Bool := false
 
 /-- `e` on one line. -/
 def ppLine (e : Expr) : MetaM String :=
@@ -417,6 +449,18 @@ def paramIdx? (ctx : Ctx) (e : Expr) : Option Nat :=
     | some _ => none
     | none => ctx.params.idxOf? id
   | _ => none
+
+/-- `e` in a callee summary (`Ctx.summary`), with each of its variables that holds a term
+(`Sym.ex`, `Sym.val`) replaced by that term. -/
+def summaryExpr (ctx : Ctx) (e : Expr) : MetaM Expr := do
+  let mut xs := #[]
+  let mut vs := #[]
+  for f in (collectFVars {} e).fvarIds do
+    match ctx.env[f]? with
+    | some (.ex t) | some (.val t) => xs := xs.push (Expr.fvar f); vs := vs.push t
+    | some _ => throwError "a term of a callee summary over a value that is not a term: {e}"
+    | none => pure ()
+  return e.replaceFVars xs vs
 
 /-- The value of a pure term. -/
 partial def evalPure (ctx : Ctx) (st : St) (e : Expr) : MetaM Sym := do
@@ -485,7 +529,20 @@ partial def evalPure (ctx : Ctx) (st : St) (e : Expr) : MetaM Sym := do
     match ← evalPure ctx st x with
     | .snap k => return st.snaps[k]![i]!
     | _ => throwError "a projection of a value that is not the locals: {e}"
+  -- the size of an array parameter (a pure function's slice)
+  if e.isAppOfArity `Zig.len 2 then
+    if let some i := paramIdx? ctx e.appArg! then return .asize i
   if !e.hasFVar && !e.hasLooseBVars then return .val e
+  if ctx.summary then
+    -- an exit with its payload
+    if let some c := e.getAppFn.constName? then
+      if let some (.ctorInfo ci) := (← getEnv).find? c then
+        if ci.numFields == 1 && e.getAppNumArgs == ci.numParams + 1 then
+          return .ctor c (← evalPure ctx st e.appArg!)
+    -- a term over the known constructor's fields: reduced, closed (a tag) or not (a field)
+    let e' ← summaryExpr ctx e
+    let w ← whnf e'
+    return if w.hasFVar then .ex e'.headBeta else .val w
   throwError "an unsupported term: {e}"
 
 /-- Access the cell `l` with value type `ty` and alignment `align` (the same at every access; a new
@@ -699,6 +756,11 @@ structure Counted where
   innerSteps : Bool := false
   /-- The item move of the repeating path, if it moves items (the item-move family). -/
   move? : Option Move := none
+  /-- The accumulators: each a local that an iteration adds its increment to (`a + t`, `t` over
+  the counter, the parameters and an item at the counter), and the locals that an iteration
+  steps by a pure function of one parameter (`a := f a`). -/
+  accs : Array (Name × Sym) := #[]
+  steps : Array (Name × Name) := #[]
 
 /-- `R` includes the bound: the counter passes it by one before the loop exits. -/
 def Counted.incl (c : Counted) : Bool := c.rel == .le || c.rel == .ge
@@ -727,9 +789,24 @@ def counted (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) : Met
       p.st.guards.any (·.1.mentions f)
   let changed := (c.st.locals.zip ctx.fields).filter fun (v, f) => v != .local f
   let scratch := (changed.filter fun (_, f) => !reads f).map (·.2)
-  -- The counter: the one local the iteration changes and reads, by 1 up or down.
-  let counters := changed.filter fun (_, f) => !scratch.contains f
+  -- The counter: the one local the iteration changes and reads, by 1 up or down. Besides it, a
+  -- local may be an accumulator (it goes up by a value, `a + t`) or stepped by a pure function
+  -- (`f a`), which the counter's distance determines (`Counted.accs`, `Counted.steps`).
+  let read := changed.filter fun (_, f) => !scratch.contains f
+  let kind (v : Sym) (f : Name) : Option (Option Sym) := match v with
+    | .add (.local g) t | .add t (.local g) => if g == f && !t.mentions f then some (some t) else none
+    | .pcall _ (.local g) => if g == f then some none else none
+    | _ => none
+  let tested (v : Sym) (f : Name) : Bool :=
+    let (b, k) := v.split
+    b == .local f && k.natAbs == 1 && c.st.cond.any (·.1.mentions f)
+  let counters := match read.filter (fun (v, f) => tested v f) with
+    | #[cx] => if read.size > 1 && read.all (fun (v, f) => f == cx.2 || (kind v f).isSome) then #[cx] else read
+    | _ => read
   let #[(v, x)] := counters | throwError "the body writes {counters.size} locals that it reads, not one counter"
+  let others := read.filter (·.2 != x)
+  let accs := others.filterMap fun (v, f) => match kind v f with | some (some t) => some (f, t) | _ => none
+  let steps := others.filterMap fun (v, f) => match v with | .pcall g _ => some (f, g) | _ => none
   let (base, step) := v.split
   unless base == .local x && step.natAbs == 1 do throwError "the counter `{x}` does not step by 1"
   let down := step == -1
@@ -767,7 +844,7 @@ def counted (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) : Met
     if y == x then throwError "a bound that is the counter"
     unless unchanged y do throwError "a bound in a local the body writes"
   -- (a header's field: the families only read headers)
-  | .param _ | .lit _ | .slen _ | .hfield .. => pure ()
+  | .param _ | .lit _ | .slen _ | .asize _ | .hfield .. => pure ()
   | .cell l => unless readOnly l do throwError "a bound in a cell the body writes"
   | _ => throwError "a bound that is not a local, a parameter, a literal, a slice length, a cell or a header's field"
   -- The item move (S2e): the repeating path loads item `x` of a header's slice and stores it to
@@ -797,11 +874,12 @@ def counted (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) : Met
   for a in c.st.checked do
     let (base, k) := a.split
     unless (base == .local x && (k == 0 || k == step || move?.any (fun m : Move => k == -(m.d : Int)))) ||
-        cells.any (fun (cell, _) => cell.stored && (cell.val.partialSums (.cell cell.loc)).contains a) do
+        cells.any (fun (cell, _) => cell.stored && (cell.val.partialSums (.cell cell.loc)).contains a) ||
+        accs.any (fun (f, t) => a == .add (.local f) t || a == .add t (.local f)) do
       throwError "an add or subtraction that the counter's and the cells' bounds do not cover"
   -- (an exit with a payload has no label: the post then states only that it exits)
   return { counter := x, rel, bound := b, down, cells, scratch, exits := exitLabels exits,
-           plain := paths.any (·.st.tick), innerSteps := paths.any (·.st.innerSteps), move? }
+           plain := paths.any (·.st.tick), innerSteps := paths.any (·.st.innerSteps), move?, accs, steps }
 
 /-- A definition's value with its leading instance binders named (`inst0`, by position): the
 generated definitions take them as explicit parameters. -/
@@ -848,7 +926,8 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
     if args.size != 6 then throwError "a partial bind: {e}"
     let mut out := #[]
     for p in ← exec ctx st args[4]! do
-      out := out ++ (← apply ctx p.st args[5]! p.res)
+      -- (a failed path does not go on)
+      out := out ++ (← if p.st.fails then pure #[p] else apply ctx p.st args[5]! p.res)
     return out
   | some ``Pure.pure =>
     if args.size != 4 then throwError "a partial pure: {e}"
@@ -961,12 +1040,60 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
     let c ← evalPure ctx st (args[1]!.getArg! 1)
     return (← exec ctx { st with cond := some (c, true) } args[3]!) ++
       (← exec ctx { st with cond := some (c, false) } args[4]!)
+  | some `Zig.call =>
+    -- (`call r : M σ α` lifts the pure computation `r` into a pure function's body)
+    unless args.size == 3 do throwError "a partial call: {e}"
+    let r := args[2]!.headBeta.consumeMData
+    -- an item of an array parameter: the index below its size is a guard (`Zig.index` fails past it)
+    if r.isAppOfArity `Zig.index 3 then
+      let some i := paramIdx? ctx (r.getArg! 1) | throwError "an item of an array that is not a loop parameter"
+      let idx ← evalPure ctx st (r.getArg! 2)
+      return #[{ st := { st with guards := st.guards.push (.lt idx (.asize i), true) }, res := .aval i idx }]
+    -- in a callee summary, a call at known values is reduced to its value or its failure
+    if ctx.summary then
+      let w ← whnf (← summaryExpr ctx r)
+      let some o := (if w.isAppOfArity ``Option.some 2 then some w.appArg! else none)
+        | throwError "a call of a callee summary whose result is not known: {r}"
+      let o ← whnf o
+      if o.isAppOfArity ``Except.error 3 then return #[{ st := { st with fails := true }, res := unitV }]
+      unless o.isAppOfArity ``Except.ok 3 do throwError "a call of a callee summary whose result is not known: {r}"
+      let v := o.appArg!
+      return #[{ st, res := if v.hasFVar then .ex v else .val v }]
+    -- a translated pure function of one parameter (its value is the family's to read)
+    let some f := r.getAppFn.constName? | throwError "a call of a value that is not a function: {r}"
+    unless r.getAppNumArgs == 1 do throwError "a call of `{f}` with {r.getAppNumArgs} arguments, not one"
+    return #[{ st, res := .pcall f (← evalPure ctx st r.appArg!) }]
   | some n =>
     if (n == ``liftM || n == ``MonadLiftT.monadLift) && args.size == 5 then
       return #[← execLift ctx st args[4]!]
     if n == `Zig.loop then
       unless args.size == 7 do throwError "a partial nested loop: {e}"
       return #[← execInner ctx st args[5]! args[6]!]
+    if ctx.summary then
+      -- a `throw`: the path fails
+      if n == ``MonadExcept.throw || n == ``MonadExceptOf.throw || n == ``throwThe then
+        return #[{ st := { st with fails := true }, res := unitV }]
+      -- a pure function's body run from its default locals (`(B : M σ ε).run' default`): its paths,
+      -- each with its exit
+      if n == ``StateT.run' && args.size == 6 then
+        let some σ := args[0]!.constName? | throwError "a body whose locals are not a structure"
+        unless isStructure (← getEnv) σ do throwError "a body whose locals are not a structure"
+        let fields := getStructureFields (← getEnv) σ
+        let locals := fields.map fun f => Sym.val (mkApp (mkConst (σ ++ f)) args[5]!)
+        let paths ← exec { ctx with structName := σ, fields } { locals } args[4]!
+        return paths.map fun p => { st := { st with fails := p.st.fails }, res := p.res }
+      -- a `match` on an exit with a payload: the exit's constructor, its payload a new local
+      if let some x := e.getAppArgs.findSome? fun a => match a.consumeMData with
+          | .fvar id => if ctx.env[id]? matches some (.ctor ..) then some id else none
+          | _ => none then
+        let some (Sym.ctor c v) := ctx.env[x]? | throwError "an exit"
+        let xty ← whnf (← x.getType)
+        let some (.ctorInfo ci) := (← getEnv).find? c | throwError "an exit constructor {c}"
+        let C := mkAppN (mkConst c xty.getAppFn.constLevels!) xty.getAppArgs
+        let vty := (← whnf (← inferType C)).bindingDomain!
+        unless ci.numFields == 1 do throwError "an exit constructor {c} with {ci.numFields} fields"
+        return ← withLocalDeclD `v vty fun y =>
+          exec { ctx with env := ctx.env.insert y.fvarId! v } st (e.replaceFVar (.fvar x) (mkApp C y))
     match ← reduceMatcher? e with
     | .reduced e' => exec ctx st e'
     | .stuck e' => throwError "a match on an unknown value: {e'}"
@@ -1043,7 +1170,9 @@ partial def execLift (ctx : Ctx) (st : St) (x : Expr) : MetaM Path := do
              res := unitV }
   if x.isAppOfArity `Zig.optPayload 2 then
     return { st, res := .payload (← evalPure ctx st args[1]!) }
-  for (op, mk) in [(`Zig.add, Sym.add), (`Zig.sub, Sym.sub)] do
+  -- (a product only in a callee summary: its value is a fact's term, not a step a family bounds)
+  for (op, mk) in [(`Zig.add, Sym.add), (`Zig.sub, Sym.sub)] ++
+      (if ctx.summary then [(`Zig.mul, Sym.mul)] else []) do
     if x.isAppOfArity op 5 then
       unless args[1]!.isConstOf ``Bool.false do throwError "a signed {op}"
       let v := mk (← evalPure ctx st args[2]!) (← evalPure ctx st args[3]!)
@@ -1283,7 +1412,7 @@ def exitLabelFact (ns : Name) (again : String) : Option (Array Name) → String
 check of `walk`). -/
 def reserved (n : Name) : Bool :=
   match n with
-  | .str .anonymous s => ["s", "s0", "v", "r", "n", "u", "xs", "ys", "zs", "X", "D", "V", "up", "pts",
+  | .str .anonymous s => ["s", "s0", "v", "r", "n", "u", "x", "xs", "ys", "zs", "X", "D", "V", "up", "pts",
       "arr", "tsum", "plain", "listSeg", "FAssn", "Zig", "BitVec", "List"].contains s ||
       -- (the cells' entry values `vₖ`, an array's items `wₖ` and its rest `tᵢ`)
       -- (and a header's entry value `hᵢ` and the moved items `aᵢ`)
@@ -1305,10 +1434,83 @@ wrap: each one in a body is checked, and a summary's is the distance its counter
 partial def Sym.natText (leaf : Sym → MetaM String) : Sym → MetaM String
   | .add a b => return s!"({← a.natText leaf} + {← b.natText leaf})"
   | .sub a b => return s!"({← a.natText leaf} - {← b.natText leaf})"
+  | .mul a b => return s!"({← a.natText leaf} * {← b.natText leaf})"
   | .widen a => a.natText leaf
   | .scale k a => return s!"{k} * {← a.natText leaf}"
   | .lit n => return toString n
   | s => leaf s
+
+/-- An arm of a callee summary: a constructor of the callee's parameter type, and the callee's value
+there as `Nat` text over the constructor's fields, which the text binds by `match` (none: every
+path of the callee fails there). -/
+structure Arm where
+  ctor : Name
+  fields : Array String
+  val? : Option String
+
+/-- **A callee summary**: the translated pure function `f` of one parameter of an inductive type
+(not recursive, no indices), returning a word, at each constructor of that type: the symbolic run
+of its body with the parameter that constructor at fields as variables (`Ctx.summary`: pure terms
+reduced, calls at known values evaluated, a `throw` fails the path). Its value there is one path's,
+as `Nat` text (sums and products that do not wrap: a family that states it bounds it), or none if
+every path fails. Untrusted like every reading: a fact that states it is checked by the walks. -/
+def summarize (f : Name) : MetaM (Name × Array Arm) := do
+  let env ← getEnv
+  let some (.defnInfo d) := env.find? f | throwError "a callee `{f}` that is not a definition"
+  forallTelescope d.type fun ps rty => do
+    let #[p] := ps | throwError "a callee `{f}` with {ps.size} parameters, not one"
+    unless rty.isAppOfArity `Zig.Result 1 && (bitVecWidth? rty.appArg!).isSome do
+      throwError "a callee `{f}` that does not return a word"
+    let T ← whnf (← inferType p)
+    let some tn := T.getAppFn.constName? | throwError "a callee `{f}` whose parameter is not of an inductive type"
+    let some (.inductInfo ii) := env.find? tn | throwError "a callee `{f}` whose parameter is not of an inductive type"
+    unless ii.numIndices == 0 && !ii.isRec do
+      throwError "a callee `{f}` whose parameter's type is recursive or indexed"
+    let arms ← ii.ctors.toArray.mapM fun c => do
+      let C := mkAppN (mkConst c T.getAppFn.constLevels!) T.getAppArgs
+      forallTelescope (← inferType C) fun ys _ => do
+        let fields ← ys.mapM fun y => return (← y.fvarId!.getDecl).userName.toString
+        let ctx : Ctx := { structName := .anonymous, fields := #[], params := #[], summary := true }
+        let paths ← exec ctx {locals := #[]} (d.value.beta #[mkAppN C ys])
+        if paths.all (·.st.fails) then return { ctor := c, fields, val? := none }
+        let #[path] := paths | throwError "a callee `{f}` with {paths.size} paths at `{c}`, not one"
+        let leaf (s : Sym) : MetaM String := do
+          let .ex e := s | throwError "a callee `{f}` whose value at `{c}` is not a word of its fields"
+          unless (bitVecWidth? (← whnf (← inferType e))).isSome do
+            throwError "a callee `{f}` whose value at `{c}` reads a field that is not a word"
+          return s!"{paren (← ppLine e)}.toNat"
+        return { ctor := c, fields, val? := some (← path.res.natText leaf) }
+    return (tn, arms)
+
+/-- **A rotation of an enum's tags**: the pure function `g` of one parameter of the enum `E` (an
+inductive type with constant constructors only, whose tags `E.toBits` are `0 … m - 1`) maps each
+value to the one whose tag is `k` more modulo `m`, read by evaluating `g` at each value. Returns
+`(m, k)`; a step that `D` iterations of it make is `k * D` modulo `m`. -/
+def rotation (g : Name) (E : Expr) : MetaM (Nat × Nat) := do
+  let env ← getEnv
+  let some en := E.constName? | throwError "a local stepped by `{g}` that is not an enum"
+  let some (.inductInfo ii) := env.find? en | throwError "a local stepped by `{g}` that is not an enum"
+  let tag (c : Name) : MetaM Nat := do
+    let some n := natLit? (← reduce (← mkAppM ``BitVec.toNat #[← mkAppM (en ++ `toBits) #[mkConst c]]))
+      | throwError "an enum `{en}` whose tag of `{c}` is not a literal"
+    return n
+  unless env.contains (en ++ `toBits) &&
+      (← ii.ctors.allM fun c => return (← inferType (mkConst c)).isConstOf en) do
+    throwError "a local stepped by `{g}` of a type `{en}` that is not an enum with tags `toBits`"
+  let m := ii.ctors.length
+  let tags ← ii.ctors.toArray.mapM tag
+  unless (List.range m).all tags.contains do throwError "an enum `{en}` whose tags are not 0 … {m - 1}"
+  let ks ← ii.ctors.toArray.mapM fun c => do
+    let w ← whnf (mkApp (mkConst g) (mkConst c))
+    let some o := (if w.isAppOfArity ``Option.some 2 then some w.appArg! else none)
+      | throwError "a step `{g}` whose value at `{c}` is not known"
+    let o ← whnf o
+    unless o.isAppOfArity ``Except.ok 3 do throwError "a step `{g}` that fails at `{c}`"
+    let some c' := (← whnf o.appArg!).constName? | throwError "a step `{g}` whose value at `{c}` is not a value of `{en}`"
+    return ((← tag c') + m - (← tag c)) % m
+  let some k := ks[0]? | throwError "an enum `{en}` without values"
+  unless ks.all (· == k) do throwError "a step `{g}` that is not a rotation of the tags of `{en}`"
+  return (m, k)
 
 /-- A candidate fact of a loop invariant, as source text over the loop's parameters, the entry
 locals `s0`, the cells' entry values `vₖ` and the locals `s`. -/
@@ -1387,6 +1589,14 @@ structure Cand where
   innerSteps : Bool := false
   /-- The family's name in the record, if not the counted loop's or the list walk's. -/
   fam? : Option String := none
+  /-- A pure function's loop (a body of `Zig.M`): the check runs the body lifted into memory
+  (`StateT.lift`), as `fsym`'s lifted loop rules step it. -/
+  lift : Bool := false
+
+/-- The step's command at the locals `s`: one run of the body, lifted into memory for a pure
+function's loop (`Cand.lift`). -/
+def Cand.cmd (c : Cand) (s : String) : String :=
+  if c.lift then s!"(StateT.lift (({c.run}).run {s}) : MemM ({c.exit} × {c.loc}))" else s!"(({c.run}).run {s})"
 
 /-- An assertion over the resources `owned`: the facts `top`, and each written cell `k` at a
 value `v` with the facts `cell k`. -/
@@ -1490,7 +1700,7 @@ def Cand.creditCheck (ns : Name) (c : Cand) (out : String) : String :=
   s!"{c.pre}{out}\n\
     set_option fsym.report true in\n\
     theorem {cn}.houdini {c.tbinders}(s0 : {c.loc}) {c.entry}(s : {c.loc}) (n : Nat) :\n    \
-      {c.triple} ({inv "s n"} ⋆ credits 1) (({c.run}).run s)\n      \
+      {c.triple} ({inv "s n"} ⋆ credits 1) {c.cmd "s"}\n      \
       (fun r => floopExact {q c.again} ({inv ""}) ({q cn}.post {c.args}s0 {c.vargs}) n r ⋆ \
       spent 1) := by\n  \
       unfold {q c.name} {q cn}.inv {q cn}.post\n  fsym{c.fsymArgs}\n"
@@ -1524,7 +1734,7 @@ def Cand.check (ns : Name) (c : Cand) (keep : Array Bool) (final := false) : Str
     return s!"{text}\n\
       set_option fsym.report true in\n\
       theorem {c.name}.houdini {c.tbinders}(s0 : {c.loc}) {c.entry}(s : {c.loc}) (n : Nat) :\n    \
-        {c.triple} ({inv "s n"}) (({c.run}).run s)\n      \
+        {c.triple} ({inv "s n"}) {c.cmd "s"}\n      \
         (floopNext {q c.again} ({inv ""}) ({q c.name}.post {c.args}s0 {c.vargs}) n) := by\n  \
         unfold {q c.name} {q c.name}.inv {q c.name}.post\n  fsym{c.fsymArgs}\n"
   -- the definitions, the assertion at the exit and the extra definition to unfold
@@ -1534,7 +1744,7 @@ def Cand.check (ns : Name) (c : Cand) (keep : Array Bool) (final := false) : Str
   return s!"{text}\n\
     set_option fsym.report true in\n\
     theorem {c.name}.houdini {c.tbinders}(s0 : {c.loc}) {c.entry}(s : {c.loc}) :\n    \
-      {c.triple} ({inv "s"}) (({c.run}).run s)\n      \
+      {c.triple} ({inv "s"}) {c.cmd "s"}\n      \
       (fun r => if {q c.again} r.1 then ⟪{meas "r.2"} < {meas "s"}⟫ ⋆ {inv "r.2"}\n        \
         else {atExit}) := by\n  \
       unfold {q c.name} {q c.name}.inv {q c.name}.meas{unfoldPost}\n  fsym{c.fsymArgs}\n"
@@ -1889,11 +2099,15 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
     let some (.defnInfo d) := (← getEnv).find? body | throwError "not a definition"
     lambdaTelescope (nameInsts 0 d.value) fun xs code => do
       let ty ← inferType code
-      -- a body of `MM σ ε` (checked in `FTotalTriple`) or of `CM Tgt σ ε` (in `CTriple`)
-      let (σ, ε, triple) ←
-        if ty.isAppOfArity `Zig.MM 2 then pure (ty.getArg! 0, ty.getArg! 1, "FTotalTriple")
-        else if ty.isAppOfArity `Zig.CM 3 then pure (ty.getArg! 1, ty.getArg! 2, "CTriple")
-        else throwError "not a loop body of `Zig.MM` or `Zig.CM`"
+      -- (a pure function's body, by its declared type: `Zig.M` is an abbreviation)
+      let declTy ← instantiateForall d.type xs
+      -- a body of `MM σ ε` (checked in `FTotalTriple`), of `CM Tgt σ ε` (in `CTriple`) or of a pure
+      -- function's `M σ ε` (its run lifted into memory, `StateT.lift`, in `FTotalTriple`)
+      let (σ, ε, triple, lift) ←
+        if ty.isAppOfArity `Zig.MM 2 then pure (ty.getArg! 0, ty.getArg! 1, "FTotalTriple", false)
+        else if ty.isAppOfArity `Zig.CM 3 then pure (ty.getArg! 1, ty.getArg! 2, "CTriple", false)
+        else if declTy.isAppOfArity `Zig.M 2 then pure (declTy.getArg! 0, declTy.getArg! 1, "FTotalTriple", true)
+        else throwError "not a loop body of `Zig.MM`, `Zig.CM` or `Zig.M`"
       let some structName := σ.constName? | throwError "locals that are not a structure"
       let exit ← match ε.constName? with
         | some n => pure (relName ns n)
@@ -1937,15 +2151,17 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
         let fieldTy (f : Name) : MetaM Expr := withLocalDeclD `s (.const structName []) fun s =>
           inferType (mkApp (.const (structName ++ f) []) s)
         let w ← listWalk ctx isAgain fieldTy paths
-        return ← listCand ns (relName ns body) (relName ns again) binders tbinders args run triple loc
-          exit params w
+        return { ← listCand ns (relName ns body) (relName ns again) binders tbinders args run triple loc
+          exit params w with lift }
       -- a loop that loads items of a region by a value index is a search (the prefix family)
       if paths.any (!·.st.scans.isEmpty) then
-        return ← scanCand ns ctx isAgain paths xs (relName ns body) (relName ns again) binders tbinders
-          args run triple loc exit
+        return { ← scanCand ns ctx isAgain paths xs (relName ns body) (relName ns again) binders tbinders
+          args run triple loc exit with lift }
       let c ← counted ctx isAgain paths
       let pname := paramName xs
       let x := c.counter
+      let fieldTy (f : Name) : MetaM Expr := withLocalDeclD `s (.const structName []) fun s =>
+        inferType (mkApp (.const (structName ++ f) []) s)
       -- The cells: each one the body accesses, and each item of an array up to the last one it
       -- accesses (an item it does not access is one it only reads).
       let mut cells := c.cells
@@ -2008,6 +2224,7 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
           let (f, ty) ← fieldOf i k
           unless (bitVecWidth? ty).isSome do throwError "a bound that is not a word"
           pure (s!"h{i}.{f}.toNat", s!"{← pname i}.{f}")
+        | .asize i => do pure (s!"{← pname i}.size", s!"{← pname i}.len")
         | _ => throwError "a bound"
       -- the bound at the locals `sv` (`bound` is at `s`)
       let boundAt (sv : String) := match c.bound with
@@ -2019,7 +2236,10 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
       let X0 := s!"s0.{x}.toNat"
       -- the other locals at their entry values, at the locals `sv`
       -- (not the scratch locals: the body sets them before it reads them)
-      let pinned (sv : String) := (fields.filter fun f => f != x && !c.scratch.contains f).map
+      -- (nor the accumulators and the stepped locals: their facts are their own)
+      let moved := c.accs.map (·.1) ++ c.steps.map (·.1)
+      let pinned (sv : String) := (fields.filter fun f => f != x && !c.scratch.contains f &&
+          !moved.contains f).map
         fun f => s!"{sv}.{f} = s0.{f}"
       let mut facts : Array Fact := (pinned "s").map ({ text := · })
       -- The counter runs from `X0` to the value it exits at: the bound, or one past it for
@@ -2112,6 +2332,77 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
           postCells := postCells.push (k, s!"{var}.toNat = v{k}.toNat + {rest ePost X0}")
           doc := doc.push s!"\n`v{k}` is `{name}` there, which goes up by `{g} {x}` per iteration."
         if cell.loc.item.isNone then owned := owned.push (.written k ty s!"up (pts {p} {cell.align} {var})")
+      -- The stepped locals and the accumulators (`counted`), each a function of the counter's
+      -- distance `D` from its entry value (`dist`, at the exit `totalPost`).
+      let dist := if c.down then s!"{X0} - {X}" else s!"{X} - {X0}"
+      let mut postExtra : Array String := #[]
+      let mut tsumAcc := false
+      for (a, g) in c.steps do
+        -- A local of an enum stepped by a pure function that rotates the enum's tags
+        -- (`rotation`): after `D` steps, its tag is `D` rotations from its entry tag.
+        let (m, k) ← rotation g (← fieldTy a)
+        facts := facts.push { text := s!"s.{a}.toBits.toNat = (s0.{a}.toBits.toNat + {k} * ({dist})) % {m}" }
+        postExtra := postExtra.push s!"r.2.{a}.toBits.toNat = (s0.{a}.toBits.toNat + {k} * ({totalPost})) % {m}"
+        doc := doc.push s!"\n`{a}` is stepped by `{relName ns g}`, which adds {k} to its tag modulo {m}."
+      for (a, t) in c.accs do
+        let some w := bitVecWidth? (← fieldTy a) | throwError "an accumulator `{a}` that is not a word"
+        let t := match t with | .widen t => t | t => t
+        let item? : Option (Nat × Option Name) := match t with
+          | .aval j (.local y) => if y == x then some (j, none) else none
+          | .pcall g (.aval j (.local y)) => if y == x then some (j, some g) else none
+          | _ => none
+        if let some (j, g?) := item? then
+          -- A fold over the items of an array parameter at the counter (counting up): the
+          -- accumulator plus the values of the items not yet read stays at its entry value plus
+          -- those from the counter's entry value on. An item's value is the item itself (a word) or
+          -- a pure callee's value at it (`summarize`: one arm per constructor that does not fail
+          -- and whose value is not 0), and the items are where the callee does not fail.
+          if c.down then throwError "an accumulator `{a}` of the items of a loop that counts down"
+          let p ← pname j
+          let ity := (← whnf (← inferType xs[j]!)).appArg!
+          let (G, D?) ← match g? with
+            | none => do
+              unless (bitVecWidth? ity).isSome do throwError "an accumulator `{a}` of items that are not words"
+              pure ("BitVec.toNat", none)
+            | some g => do
+              let (tn, arms) ← summarize g
+              unless ity.isConstOf tn do throwError "a callee `{relName ns g}` of another type than the items"
+              let pat (arm : Arm) : String := String.join ([s!".{arm.ctor.componentsRev.head!}"] ++
+                arm.fields.toList.map (s!" {·}"))
+              let vals := arms.filter (·.val?.any (· != "0"))
+              let G := s!"(fun{String.join (vals.toList.map fun arm => s!" | {pat arm} => {arm.val?.get!}")}" ++
+                (if vals.size < arms.size then " | _ => 0)" else ")")
+              let fails := arms.filter (·.val?.isNone)
+              let D? := if fails.isEmpty then none else
+                some s!"(∀ x ∈ {p}.toList, match x with | {" | ".intercalate (fails.toList.map fun arm =>
+                  s!".{arm.ctor.componentsRev.head!} ..")} => False | _ => True)"
+              pure (G, D?)
+          let sumFrom (i : String) := s!"(({p}.toList.drop {i}).map {G}).sum"
+          facts := facts.push { text := s!"s0.{a}.toNat + {sumFrom X0} < 2 ^ {w}" }
+          facts := facts.push { text := s!"s.{a}.toNat + {sumFrom X} = s0.{a}.toNat + {sumFrom X0}" }
+          if let some D := D? then facts := facts.push { text := D }
+          -- the index checks: the counter's exit value is within the items
+          unless c.bound == .asize j do facts := facts.push { text := s!"{bound}{one} ≤ {p}.size" }
+          -- (at the exit's counter, whose value the post states: a caller that knows the items
+          -- end there drops the rest)
+          postExtra := postExtra.push s!"r.2.{a}.toNat + {sumFrom XR} = s0.{a}.toNat + {sumFrom X0}"
+          doc := doc.push s!"\n`{a}` sums {if g?.isSome then s!"`{relName ns g?.get!}` of " else ""}the items of `{p}`."
+        else
+          -- A value `g u` of the counter's value `u` (counting up): as a cell's, with `tsum`.
+          if c.down then throwError "an accumulator `{a}` that goes up by a value, in a loop that counts down"
+          unless t.over fun s => match s with
+              | .local f => f == x || !moved.contains f && !c.scratch.contains f
+              | .param _ | .slen _ | .asize _ | .lit _ => true
+              | _ => false do
+            throwError "an accumulator `{a}` that goes up by a value outside the families"
+          let gt := s!"(fun u => {← t.natText leaf})"
+          let rest (e y : String) := s!"(tsum {paren e} {gt} - tsum {paren y} {gt})"
+          let e := s!"{bound}{one}"
+          facts := facts.push { text := s!"s0.{a}.toNat + {rest e X0} < 2 ^ {w}" }
+          facts := facts.push { text := s!"s.{a}.toNat + {rest e X} = s0.{a}.toNat + {rest e X0}" }
+          postExtra := postExtra.push s!"r.2.{a}.toNat = s0.{a}.toNat + {rest s!"{boundAt "r.2"}{one}" X0}"
+          tsumAcc := true
+          doc := doc.push s!"\n`{a}` goes up by `{gt} {x}` per iteration."
       for (i, h) in hdrs do
         owned := owned.push (.read s!"up (pts {← pname i} {h.align} h{i})")
         doc := doc.push s!"\n`h{i}` is `*{← pname i}`, a `{relName ns h.struct}` that the loop only reads."
@@ -2138,13 +2429,15 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
       return {
         name, again := relName ns again, binders, tbinders, args, run, triple, loc, entry,
         vargs, measEntry, measArgs,
-        facts, owned, meas := left, exit, postFacts := post, postCells, innerSteps := c.innerSteps,
+        facts, owned, meas := left, exit, postFacts := post ++ postExtra, postCells, innerSteps := c.innerSteps,
+        lift,
         postOwned?,
         -- (the move's step and exit as caller's updates, until P09-E5 registers them)
         fsymArgs := if c.move?.isSome then " [Zig.Full.arrMove_upd, Zig.Full.arrMove_exit_upd]" else "",
         imports := (if arrs.isEmpty then #[] else #[`ZigLean.Sep.Full.Arr]) ++
           (if c.move?.isSome then #[`ZigLean.Sep.Full.ArrMove] else #[]) ++
-          if cells.any (fun (cell, inc) => cell.stored && !inc.terms.isEmpty) then #[`ZigLean.Sep.Full.TSum] else #[],
+          if tsumAcc || cells.any (fun (cell, inc) => cell.stored && !inc.terms.isEmpty) then
+            #[`ZigLean.Sep.Full.TSum] else #[],
         doc := s!"/-- The invariant of `{name}`, a counted loop: `{x}` goes {if c.down then "down" else "up"} \
           by 1 while `{x} {c.rel.text} {boundName}`.\n`s0` holds the locals at loop entry.{String.join doc.toList} -/\n" }
 

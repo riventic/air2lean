@@ -860,6 +860,8 @@ structure RunCaches where
   persistent set: the caches of a run are shared between threads (`fsymRuns`), so the runtime
   never updates them in place, and an insertion into a hash set would copy all of it. -/
   omegaTerms : IO.Ref (PersistentHashSet ExprStructEq)
+  /-- The run's matchers by their type, the first of each value first (`canonMatcher`). -/
+  matchers : IO.Ref (PersistentHashMap Expr (Array Name))
 
 def RunCaches.new : IO RunCaches :=
   return { hyp := ← IO.mkRef {}, disch := ← IO.mkRef {}, dischFail := ← IO.mkRef {},
@@ -878,7 +880,7 @@ def RunCaches.new : IO RunCaches :=
            chain := ← IO.mkRef #[], chainDepth := ← IO.mkRef 0, foldDepth := ← IO.mkRef 0,
            forward := ← IO.mkRef #[],
            runFwd := ← IO.mkRef #[], forwardEx := ← IO.mkRef #[], fwdTried := ← IO.mkRef {},
-           fuelOut := ← IO.mkRef false, omegaTerms := ← IO.mkRef {} }
+           fuelOut := ← IO.mkRef false, omegaTerms := ← IO.mkRef {}, matchers := ← IO.mkRef {} }
 
 /-- Restore the existing arithmetic search state with a failed speculative proof choice.
 The simp contexts are prepared before backtracking and are not part of this state. Off
@@ -933,6 +935,34 @@ def caches : CoreM RunCaches := do
   let c ← RunCaches.new
   if id != 0 then fsymRuns.modify (·.insert id c)
   return c
+
+open Simp in
+/-- **One matcher per `match` shape** for the arithmetic: Lean makes a matcher per module, so a
+`match` spelled alike in a generated invariant (`Inv.lean`, P09) and in the statement that uses it
+is two constants of one value, and the solver (`omega` reads its atoms syntactically) takes a sum
+over each for an atom of its own. A matcher's application becomes one of the run's first matcher of
+the same value, definitionally: both unfold to that value. -/
+dsimproc [fsym_arith] canonMatcher (_) := fun e => do
+  let .const c us := e.getAppFn | return .continue
+  let env ← getEnv
+  unless isMatcherCore env c do return .continue
+  let some (.defnInfo info) := env.find? c | return .continue
+  let ref := (← caches).matchers
+  -- (the run's matchers of this type: each matcher's value names auxiliary definitions of its own,
+  -- `_sparseCasesOn_1`, so values differ by name; the matchers are compared unfolded)
+  let seen := ((← ref.get).find? info.type).getD #[]
+  let lvls := info.levelParams.map mkLevelParam
+  let mut c' := c
+  for d in seen do
+    if d == c then break
+    if (← getEnv).contains d then
+      if ← withTransparency .default (withNewMCtxDepth (isDefEq (mkConst c lvls) (mkConst d lvls))) then
+        c' := d
+        break
+  if c' == c then
+    unless seen.contains c do ref.modify fun m => m.insert info.type (((m.find? info.type).getD #[]).push c)
+    return .continue
+  return .done (mkAppN (.const c' us) e.getAppArgs)
 
 /-- Run `x` with fresh caches. -/
 def withRunCaches {α : Type} (x : TacticM α) : TacticM α := do
