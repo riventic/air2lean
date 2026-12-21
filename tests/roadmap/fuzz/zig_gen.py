@@ -5775,10 +5775,13 @@ class ConcRenderer(LangRenderer):
         body = [f"{pad}var sh_{name}: Sh_{name} = .{{ {init} }};", f"{pad}const {place} = &sh_{name};"]
         if shared:
             self.decls.append(f"var fuzz_{name}: Sh_{name} = undefined;")
-            body = [f"{pad}const {place} = &fuzz_{name};", f"{pad}{place}.* = .{{ {init} }};"]
+            body = [f"{pad}var {place}: *Sh_{name} = &fuzz_{name};", f"{pad}_ = &{place};", f"{pad}{place}.* = .{{ {init} }};"]
+        # Run-time locals: a comptime-known item of the argument tuple is a `comptime` field, which has no
+        # storage and which the translator rejects (docs/aggregate-casts.md).
         calls = []
         for k, task in enumerate(tasks):
-            body += [f"{pad}const {arg}_: {ty} = {self.expr(e)};" for arg, ty, e in task["args"]]
+            for arg, ty, e in task["args"]:
+                body += [f"{pad}var {arg}_: {ty} = {self.expr(e)};", f"{pad}_ = &{arg}_;"]
             calls.append(", ".join([place] + [f"{arg}_" for arg, _, _ in task["args"]]))
         spawned = range(len(tasks) - inline)
         for k in spawned:
