@@ -60,8 +60,8 @@ theorem loop23_body (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : mutexS.
       if Io_Mutex_lockUncancelable.again23 r.1 then lockInv P L t g D r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : Io_Mutex_lockUncancelableLocals) => 0) s)
       else lockPost P L t g D r G' m' d') G m d := by
-  fsym [hP.wp_tick_unmetered, wp_xchgLockOn hP mutexS hS, wp_waitOn hP mutexS hS, L.part_set,
-    L.ph_set, L.set_set, hP.ok_set, Io_Mutex_lockUncancelable.again23, mutexS]
+  fsym [hP.wp_tick_unmetered, wp_xchgLockOn hP mutexS hS (.inr rfl), wp_waitOn hP mutexS hS,
+    L.part_set, L.ph_set, L.set_set, hP.ok_set, Io_Mutex_lockUncancelable.again23, mutexS]
 
 /-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive: it holds the mutex,
 with a resource `rL`. -/

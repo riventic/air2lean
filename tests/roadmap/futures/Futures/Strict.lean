@@ -336,9 +336,8 @@ theorem awaitOwned_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
   rw [StateT.run'_eq]
   refine WP.map ?_
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
-  refine WP.bind (WP.liftM_fowned ((FTTriple.storeAt (k := 0) (a := 4) (0 : BitVec 32) hxb
-    (by simp [Ptr.add]) (by decide) (by simp; decide) (by simp [hx0, hxa]) (by decide)).frame)
-    ho₂ hc₂ (by rw [ht₂']; decide) hq fun _ m₃ r₃ _ ho₃ hq₃ hc₃ ht₃ => ?_)
+  refine WP.bind (WP.liftM_fowned (by fsym : FTTriple _ _ _).frame ho₂ hc₂
+    (by rw [ht₂']; decide) hq fun _ m₃ r₃ _ ho₃ hq₃ hc₃ ht₃ => ?_)
   rw [upd_upd, upd_upd, upd_upd] at ho₃
   have hi : FutureS.Inv fillSlot fillDone (fun _ => True) (upd (fun _ => .none) 0 (.main r₃ [])) m₃ :=
     Inv.init ho₃ (by rw [ht₃]; exact ht₂')

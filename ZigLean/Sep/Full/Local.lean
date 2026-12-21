@@ -12,13 +12,13 @@ load of what a store wrote) and `loadBlock_u8` (the first item of a `u8` buffer)
 native byte rules of `Full/Ops` (`storeBytes_bytesAt`, `load_bytesAt`, no legacy lifting) at
 byte 0, with the extent framed.
 
-The same holds in a thread: `FTTriple.storeBytesAt`, `storeAt` and `ptrProjectAt` are the
-thread byte rules of `Full/Ops` (`FTTotalTriple.storeBytes_bytesAt`, `ptrProject_of`) at byte
-`k`, with the extent framed. A load or store of a typed value (`pts`), `alloc`, `free` and a
-load of a block's bytes in a thread are `fsym` with the sequential rule (`FTotalTriple.load`,
-`store`, `loadBlock`, `FTotalTriple.load_bytesAt` at byte `k`; `FTTriple.ofSeq`), also where a
-term-level bridge takes the step: `(by fsym : FTTriple (up (pts q a v)) _ _)`, whose post is the
-rule's (`Auto.stepPost`).
+In a thread, `FTTriple.ptrProjectAt` is the pointer `k` bytes into a block with the extent framed
+(`FTTotalTriple.ptrProject_of` of `Full/Ops`). Every load and store in a thread (a typed value
+`pts`, a block's bytes at byte `k`), `alloc` and `free` is `fsym`'s step with the sequential
+rule (the `@[fsym]` rules above, `Full/Ops`, `Full/Block`) lifted by `FTTriple.ofSeq`
+(`Full/AutoThread`), also where a term-level bridge takes the step:
+`(by fsym : FTTriple (up (bytesAt p A S K bs) ⋆ bext b S K) _ _)`, whose post is the rule's
+(`Auto.stepPost`). `ptrProjectAt` is this module's only thread rule.
 -/
 
 namespace Zig
@@ -116,33 +116,7 @@ end Block
 
 namespace FTTriple
 
-variable {p q : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {b : BlockId} {k a : Nat}
-
-/-- A store of the bytes `bs'` at byte `k` of a thread's block, whose full extent it owns. -/
-theorem storeBytesAt (bs' : Array Byte) (_hpb : p.block = some b) (hq : q = p.add k)
-    (hn : 0 < bs'.size) (hk : k + bs'.size ≤ bs.size) (ha : (A + p.off.toNat + k) % a = 0)
-    (hK : K ≠ .constGlobal) :
-    FTTriple (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.storeBytes q a bs')
-      (fun _ => up (bytesAt p A S K (writeBytes bs k bs')) ⋆ bext b S K) := by
-  subst hq
-  exact (FTTotalTriple.storeBytes_bytesAt hn hk ha hK).frame.toPartial
-
-/-- A store of `w`, whose encoding has the size of `T`, at byte `k` of a thread's block, whose
-full extent it owns: a type whose encoding is not `LawfulEnc` (a struct such as `Io.Group`). -/
-theorem storeAt' {T : Type} [Enc T] (w : T) (hw : (Enc.encode w).size = Enc.size T)
-    (hpb : p.block = some b) (hq : q = p.add k) (hn : 0 < Enc.size T)
-    (hk : k + Enc.size T ≤ bs.size) (ha : (A + p.off.toNat + k) % a = 0) (hK : K ≠ .constGlobal) :
-    FTTriple (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.store a q w)
-      (fun _ => up (bytesAt p A S K (writeBytes bs k (Enc.encode w))) ⋆ bext b S K) :=
-  storeBytesAt (Enc.encode w) hpb hq (by omega) (by omega) ha hK
-
-/-- A store of `w` at byte `k` of a thread's block, whose full extent it owns. -/
-theorem storeAt {T : Type} [Enc T] [LawfulEnc T] (w : T) (hpb : p.block = some b)
-    (hq : q = p.add k) (hn : 0 < Enc.size T) (hk : k + Enc.size T ≤ bs.size)
-    (ha : (A + p.off.toNat + k) % a = 0) (hK : K ≠ .constGlobal) :
-    FTTriple (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.store a q w)
-      (fun _ => up (bytesAt p A S K (writeBytes bs k (Enc.encode w))) ⋆ bext b S K) :=
-  storeAt' w (LawfulEnc.size_encode w) hpb hq hn hk ha hK
+variable {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {b : BlockId} {k : Nat}
 
 /-- The pointer `k` bytes into a thread's block. -/
 theorem ptrProjectAt (hpb : p.block = some b) (hk : k ≤ bs.size) (hpos : 0 < bs.size) :

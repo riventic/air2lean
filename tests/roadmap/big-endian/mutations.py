@@ -88,8 +88,10 @@ MUTANTS = {
         AGG, "| .a => do pure (.a (← @Zig.Enc.decodeAt _ d₀ bs 0))",
         "| .a => do pure (.a (← @Zig.Enc.decodeAt _ (Zig.intEncOf .little 32) bs 0))"),
     "agg-struct-offsets-swapped": (
-        AGG, "encode v := Zig.Enc.fields 8 [(6, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]",
-        "encode v := Zig.Enc.fields 8 [(4, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (6, Zig.Enc.encode v.c)]"),
+        AGG, "(Zig.Enc.Parts.cons 6 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.cons 0 "
+        "(inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 ",
+        "(Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.cons 0 "
+        "(inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 6 "),
     "agg-tag-padding-undefined": (
         AGG, "encode v := (Zig.intEncExt .big false 1).encode v.toBits",
         "encode v := (Zig.intEncOf .big 1).encode v.toBits"),
@@ -107,8 +109,8 @@ MUTANTS = {
     "f80-load-words-swapped": (
         F80, "[8, 2]; Zig.load (Zig.F80) 8 i1)", "[2, 8]; Zig.load (Zig.F80) 8 i1)"),
     "f80-struct-field-little-order": (
-        F80, "(0, (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .big .f80 (some 8) [8, 2]; Zig.Enc.encode v.f))",
-        "(0, (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8) [8, 2]; Zig.Enc.encode v.f))"),
+        F80, "(Zig.Enc.Parts.last 0 (Zig.floatEncOf .big .f80 (some 8) [8, 2]))",
+        "(Zig.Enc.Parts.last 0 (Zig.floatEncOf .little .f80 (some 8) [8, 2]))"),
     "f80-optional-cap-dropped": (
         F80, "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 (some 8) [8, 2]))",
         "Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 none [8, 2]))"),

@@ -399,14 +399,14 @@ theorem sum_succ_main {X : ThreadId → Ph} {j k : Nat} (hk : k ≤ j) (hx : X 0
   show (j + 1 - k) + _ + _ + _ = (j - k) + _ + _ + _ + 1
   omega
 
-/-- `main` spawned every thread. -/
+/-- `main` spawned every thread (`spawners_of_recs`: each record of the shape names `main`). -/
 theorem spawners {X : ThreadId → Ph} {m : Mem} (h : Shape X m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_getElem fun i hi => by
+  spawners_of_recs fun i hi => by
     obtain ⟨h0, hrec, -⟩ := h
     by_cases hi0 : i = 0
-    · subst hi0; rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-    · obtain ⟨jn, gt, hr, -⟩ := hrec i (Nat.pos_of_ne_zero hi0) hi
-      rw [Array.getElem?_eq_getElem hi] at hr; rw [Option.some.inj hr]
+    · subst hi0; exact ⟨_, h0, rfl⟩
+    · obtain ⟨_, _, hr, -⟩ := hrec i (Nat.pos_of_ne_zero hi0) hi
+      exact ⟨_, hr, rfl⟩
 
 /-! ## Steps on a thread's own part -/
 
@@ -1358,10 +1358,8 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
   refine WP.map ?_
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
   -- `io`
-  refine WP.bind (WP.callMC_fownedS ((FTTriple.storeAt (p := cPtr) (A := A) (S := 24)
-    (K := .stack) (k := 0) (a := 8) io rfl rfl (by decide) (by rw [hsI]; decide)
-    (by simp [cPtr]; omega) (by decide)).frame) ho₂ hc₂ (by rw [ht₂]; decide)
-    (by rw [upd_self]; exact F₂) fun _ m₃ r₃ _ hr₃ ho₃ F₃ hs₃ => ?_)
+  refine WP.bind (WP.callMC_fownedS (by fsym [cPtr] : FTTriple _ _ _).frame ho₂ hc₂
+    (by rw [ht₂]; decide) F₂ fun _ m₃ r₃ _ hr₃ ho₃ F₃ hs₃ => ?_)
   rw [upd_upd] at ho₃
   have hc₃ : m₃.current = 0 := hs₃.current.trans hc₂
   have ht₃ : m₃.threads = #[{ spawner := 0, joined := true }] := hs₃.threads.trans ht₂
@@ -1369,10 +1367,9 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
   refine WP.bind (WP.callMC_ptrProject (projOf ho₃ (by rw [ht₃]; decide)
     (by rw [upd_self]; exact sep_lcomm (sep_assoc F₃)) (k := 16) (by decide)) ?_)
   dsimp only
-  refine WP.bind (WP.callMC_fownedS ((FTTriple.storeAt' (p := cPtr.add 16) (A := A) (S := 24)
-    (K := .stack) (k := 0) (a := 4) mutex0 enc_mutex_size rfl rfl (by decide) (by rw [hsW]; decide)
-    (by simp [cPtr, Ptr.add]; omega) (by decide)).frame) ho₃ hc₃ (by rw [ht₃]; decide)
-    (by rw [upd_self]; exact order₂ F₃) fun _ m₄ r₄ _ hr₄ ho₄ F₄ hs₄ => ?_)
+  refine WP.bind (WP.callMC_fownedS
+    (by fsym [cPtr, Ptr.add, enc_mutex_size] : FTTriple _ _ _).frame ho₃ hc₃
+    (by rw [ht₃]; decide) (order₂ F₃) fun _ m₄ r₄ _ hr₄ ho₄ F₄ hs₄ => ?_)
   rw [upd_upd] at ho₄
   have hc₄ : m₄.current = 0 := hs₄.current.trans hc₃
   have ht₄ : m₄.threads = #[{ spawner := 0, joined := true }] := hs₄.threads.trans ht₃
@@ -1380,19 +1377,15 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
   refine WP.bind (WP.callMC_ptrProject (projOf ho₄ (by rw [ht₄]; decide)
     (by rw [upd_self]; exact sep_lcomm (sep_assoc F₄)) (k := 20) (by decide)) ?_)
   dsimp only
-  refine WP.bind (WP.callMC_fownedS ((FTTriple.storeAt (p := (cPtr.add 16).add 4) (A := A)
-    (S := 24) (K := .stack) (k := 0) (a := 4) (0 : BitVec 32) rfl rfl (by decide)
-    (by rw [hsC]; decide) (by simp [cPtr, Ptr.add]; omega) (by decide)).frame) ho₄ hc₄
-    (by rw [ht₄]; decide) (by rw [upd_self]; exact order₃ F₄) fun _ m₅ r₅ _ hr₅ ho₅ F₅ hs₅ => ?_)
+  refine WP.bind (WP.callMC_fownedS (by fsym [cPtr, Ptr.add] : FTTriple _ _ _).frame ho₄ hc₄
+    (by rw [ht₄]; decide) (order₃ F₄) fun _ m₅ r₅ _ hr₅ ho₅ F₅ hs₅ => ?_)
   rw [upd_upd] at ho₅
   have hc₅ : m₅.current = 0 := hs₅.current.trans hc₄
   have ht₅ : m₅.threads = #[{ spawner := 0, joined := true }] := hs₅.threads.trans ht₄
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
   -- the `Io.Group`
-  refine WP.bind (WP.callMC_fownedS ((FTTriple.storeAt' (p := gPtr) (A := A') (S := 16)
-    (K := .stack) (k := 0) (a := 8) group0 enc_group rfl rfl (by decide) (by rw [hsG]; decide)
-    (by simp [gPtr]; omega) (by decide)).frame.frameL) ho₅ hc₅ (by rw [ht₅]; decide)
-    (by rw [upd_self]; exact order₄ F₅) fun _ m₆ r₆ _ hr₆ ho₆ F₆ hs₆ => ?_)
+  refine WP.bind (WP.callMC_fownedS (by fsym [gPtr, enc_group] : FTTriple _ _ _).frame.frameL
+    ho₅ hc₅ (by rw [ht₅]; decide) (order₄ F₅) fun _ m₆ r₆ _ hr₆ ho₆ F₆ hs₆ => ?_)
   rw [upd_upd] at ho₆
   have hc₆ : m₆.current = 0 := hs₆.current.trans hc₅
   have hth₆ : m₆.threads = #[{ spawner := 0, joined := true }] := hs₆.threads.trans ht₅
@@ -1405,10 +1398,10 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     rw [hs₆.groups, hs₅.groups, hs₄.groups, hs₃.groups, hs₂.groups, hs₁.groups]; rfl
   rw [writeBytes_all (a := (Array.replicate 24 Byte.undef).extract 0 16) (by rw [hsI, enc_io]),
     writeBytes_all (a := ((Array.replicate 24 Byte.undef).extract 16).extract 0 4)
-      (by rw [hsW, enc_mutex_size]),
+      (by rw [hsW]; exact enc_mutex_size),
     writeBytes_all (a := ((Array.replicate 24 Byte.undef).extract 16).extract 4)
       (by rw [hsC]; exact LawfulEnc.size_encode _),
-    writeBytes_all (a := Array.replicate 16 Byte.undef) (by rw [hsG, enc_group])] at F₆
+    writeBytes_all (a := Array.replicate 16 Byte.undef) (by rw [hsG]; exact enc_group)] at F₆
   obtain ⟨_, _, hd, rfl, ⟨rM, _, hdM, rfl, hM, rC, rW, hdCW, rfl, hC, hW⟩,
     rIO, rStable, hdStable, rfl, hIO, hStable⟩ := order₅ F₆
   have hpM : rM.Plain := Res.plain_of hM

@@ -12,22 +12,16 @@ structure mem_Allocator_VTable where
   free : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc mem_Allocator_VTable where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.alloc), (8, Zig.Enc.encode v.resize), (16, Zig.Enc.encode v.remap), (24, Zig.Enc.encode v.free)]
-  decode bs := do pure { alloc := ← Zig.Enc.decodeAt bs 0, resize := ← Zig.Enc.decodeAt bs 8, remap := ← Zig.Enc.decodeAt bs 16, free := ← Zig.Enc.decodeAt bs 24 }
+instance : Zig.Enc mem_Allocator_VTable :=
+  Zig.Enc.record 32 8 (fun (v : mem_Allocator_VTable) => (v.alloc, v.resize, v.remap, v.free)) (fun t => ({ alloc := t.1, resize := t.2.1, remap := t.2.2.1, free := t.2.2.2 } : mem_Allocator_VTable)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Ptr))))))
 
 structure mem_Allocator where
   ptr : Zig.Ptr
   vtable : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc mem_Allocator where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, Zig.Enc.encode v.vtable)]
-  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc mem_Allocator :=
+  Zig.Enc.record 16 8 (fun (v : mem_Allocator) => (v.ptr, v.vtable)) (fun t => ({ ptr := t.1, vtable := t.2 } : mem_Allocator)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
 
 structure mem_Alignment where
   bits : BitVec 6
@@ -61,11 +55,8 @@ structure Node where
   next : Option (Zig.Ptr)
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Node where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.val), (8, Zig.Enc.encode v.next)]
-  decode bs := do pure { val := ← Zig.Enc.decodeAt bs 0, next := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Node :=
+  Zig.Enc.record 16 8 (fun (v : Node) => (v.val, v.next)) (fun t => ({ val := t.1, next := t.2 } : Node)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Option (Zig.Ptr)))))
 
 structure debug_SafetyLock_State__enum_1 where
   bits : BitVec 64
@@ -101,11 +92,8 @@ structure debug_SafetyLock where
   state : debug_SafetyLock_State__enum_1
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc debug_SafetyLock where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.state)]
-  decode bs := do pure { state := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc debug_SafetyLock :=
+  Zig.Enc.record 8 8 (fun (v : debug_SafetyLock) => (v.state)) (fun t => ({ state := t } : debug_SafetyLock)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (debug_SafetyLock_State__enum_1)))
 
 structure array_list_Aligned_u32_null where
   items : Zig.Slice
@@ -113,11 +101,8 @@ structure array_list_Aligned_u32_null where
   pointer_stability : debug_SafetyLock
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc array_list_Aligned_u32_null where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.items), (16, Zig.Enc.encode v.capacity), (24, Zig.Enc.encode v.pointer_stability)]
-  decode bs := do pure { items := ← Zig.Enc.decodeAt bs 0, capacity := ← Zig.Enc.decodeAt bs 16, pointer_stability := ← Zig.Enc.decodeAt bs 24 }
+instance : Zig.Enc array_list_Aligned_u32_null :=
+  Zig.Enc.record 32 8 (fun (v : array_list_Aligned_u32_null) => (v.items, v.capacity, v.pointer_stability)) (fun t => ({ items := t.1, capacity := t.2.1, pointer_stability := t.2.2 } : array_list_Aligned_u32_null)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Slice)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (debug_SafetyLock)))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [

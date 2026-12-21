@@ -12,11 +12,8 @@ structure Ops where
   visit : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Ops where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.visit)]
-  decode bs := do pure { visit := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Ops :=
+  Zig.Enc.record 8 8 (fun (v : Ops) => (v.visit)) (fun t => ({ visit := t } : Ops)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Ptr)))
 
 def air2lean_model_0_contract : Zig.External.Contract ((Zig.Ptr) × (BitVec 32)) (Bool) := _root_.CallbackModel.contract
 

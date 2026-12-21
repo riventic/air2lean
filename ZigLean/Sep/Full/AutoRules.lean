@@ -130,6 +130,14 @@ theorem MemFacts.and {P : FAssn} {φ ψ : Prop} (h₁ : MemFacts P φ) (h₂ : M
     MemFacts P (φ ∧ ψ) :=
   fun m r rF hh hp hs => ⟨h₁ m r rF hh hp hs, h₂ m r rF hh hp hs⟩
 
+/-- A **fact on demand**: a facts lemma (`@[fsym_facts]`) whose fact is `OnDemand φ` is not added
+with the others. `fsym` adds `φ` only when a step is stuck with all of those and the arithmetic
+solver failed on a bound `e ≤ c` or `e < c` by a closed number `c` whose normal form shares an
+atom with `φ`'s (`addFacts`): a bound that most walks never use and whose disjunction would cost
+each of their `omega` searches, such as an owned region's end (`MemFacts.region_end`).
+Definitionally `φ`. -/
+def OnDemand (φ : Prop) : Prop := φ
+
 /-- The facts of the precondition, as an update that keeps it. -/
 theorem _root_.Zig.Full.MemFacts.eupd {P : FAssn} {φ : Prop} (h : MemFacts P φ) : EUpd P (⟪φ⟫ ⋆ P) :=
   fun m r rF hh hp hs => ⟨r, hh, sep_lift.mpr ⟨h m r rF hh hp hs, hp⟩⟩

@@ -185,11 +185,8 @@ structure fs_File where
   handle : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc fs_File where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.handle)]
-  decode bs := do pure { handle := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc fs_File :=
+  Zig.Enc.record 4 4 (fun (v : fs_File) => (v.handle)) (fun t => ({ handle := t } : fs_File)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 32)))
 
 def air2lean_model_0_contract : Zig.External.Contract ((BitVec 32)) (BitVec 64) := _root_.Zig.Env.Linux.closeContract
 

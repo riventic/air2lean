@@ -10,11 +10,8 @@ structure Random where
   fillFn : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Random where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, Zig.Enc.encode v.fillFn)]
-  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, fillFn := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Random :=
+  Zig.Enc.record 16 8 (fun (v : Random) => (v.ptr, v.fillFn)) (fun t => ({ ptr := t.1, fillFn := t.2 } : Random)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

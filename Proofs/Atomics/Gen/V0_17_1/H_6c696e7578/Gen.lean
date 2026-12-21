@@ -9,32 +9,23 @@ structure WwCtx where
   b : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc WwCtx where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.a), (8, Zig.Enc.encode v.b)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, b := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc WwCtx :=
+  Zig.Enc.record 16 8 (fun (v : WwCtx) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : WwCtx)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
 
 structure atomic_Value_u32 where
   raw : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_u32 where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_u32 :=
+  Zig.Enc.record 4 4 (fun (v : atomic_Value_u32) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_u32)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 32)))
 
 structure Stack where
   head : atomic_Value_u32
   next : Vector (BitVec 32) 3
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Stack where
-  size := 16
-  align := 4
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.head), (4, Zig.Enc.encode v.next)]
-  decode bs := do pure { head := ← Zig.Enc.decodeAt bs 0, next := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc Stack :=
+  Zig.Enc.record 16 4 (fun (v : Stack) => (v.head, v.next)) (fun t => ({ head := t.1, next := t.2 } : Stack)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (atomic_Value_u32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (Vector (BitVec 32) 3))))
 
 structure SbCtx where
   mine : Zig.Ptr
@@ -42,33 +33,24 @@ structure SbCtx where
   out : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc SbCtx where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.mine), (8, Zig.Enc.encode v.other), (16, Zig.Enc.encode v.out)]
-  decode bs := do pure { mine := ← Zig.Enc.decodeAt bs 0, other := ← Zig.Enc.decodeAt bs 8, out := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc SbCtx :=
+  Zig.Enc.record 24 8 (fun (v : SbCtx) => (v.mine, v.other, v.out)) (fun t => ({ mine := t.1, other := t.2.1, out := t.2.2 } : SbCtx)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (Zig.Ptr)))))
 
 structure PushCtx where
   s : Zig.Ptr
   node : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc PushCtx where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.s), (8, Zig.Enc.encode v.node)]
-  decode bs := do pure { s := ← Zig.Enc.decodeAt bs 0, node := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc PushCtx :=
+  Zig.Enc.record 16 8 (fun (v : PushCtx) => (v.s, v.node)) (fun t => ({ s := t.1, node := t.2 } : PushCtx)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 32))))
 
 structure MpCtx where
   data : Zig.Ptr
   flag : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc MpCtx where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.data), (8, Zig.Enc.encode v.flag)]
-  decode bs := do pure { data := ← Zig.Enc.decodeAt bs 0, flag := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc MpCtx :=
+  Zig.Enc.record 16 8 (fun (v : MpCtx) => (v.data, v.flag)) (fun t => ({ data := t.1, flag := t.2 } : MpCtx)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
 
 structure Thread_SpawnConfig where
   stack_size : BitVec 64

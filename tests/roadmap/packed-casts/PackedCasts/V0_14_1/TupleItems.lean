@@ -42,22 +42,16 @@ structure Holder where
   c : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Holder where
-  size := 6
-  align := 2
-  encode v := Zig.Enc.fields 6 [(0, (letI : Zig.Enc (BitVec 8 × BitVec 16) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16))); Zig.Enc.encode v.t)), (4, Zig.Enc.encode v.c)]
-  decode bs := do pure { t := ← (letI : Zig.Enc (BitVec 8 × BitVec 16) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16))); Zig.Enc.decodeAt bs 0), c := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc Holder :=
+  Zig.Enc.record 6 2 (fun (v : Holder) => (v.t, v.c)) (fun t => ({ t := t.1, c := t.2 } : Holder)) (Zig.Enc.Parts.cons 0 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16)))) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 8))))
 
 structure Ext where
   a : BitVec 8
   b : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Ext where
-  size := 2
-  align := 1
-  encode v := Zig.Enc.fields 2 [(0, Zig.Enc.encode v.a), (1, Zig.Enc.encode v.b)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, b := ← Zig.Enc.decodeAt bs 1 }
+instance : Zig.Enc Ext :=
+  Zig.Enc.record 2 1 (fun (v : Ext) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : Ext)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 1 (inferInstance : Zig.Enc (BitVec 8))))
 
 structure Bits where
   lo : BitVec 4

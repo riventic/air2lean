@@ -58,11 +58,8 @@ structure atomic_Value_usize where
   raw : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_usize where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_usize :=
+  Zig.Enc.record 8 8 (fun (v : atomic_Value_usize) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_usize)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 64)))
 
 structure atomic_Value_u32 where
   raw : BitVec 32

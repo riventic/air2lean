@@ -40,11 +40,8 @@ structure Inner where
   y : BitVec 16
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Inner where
-  size := 4
-  align := 2
-  encode v := Zig.Enc.fields 4 [(0, (letI : Zig.Enc (Zig.ErrName) := Zig.errorEnc (⟨#["C", "D"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.Enc.encode v.e)), (2, Zig.Enc.encode v.y)]
-  decode bs := do pure { e := ← (letI : Zig.Enc (Zig.ErrName) := Zig.errorEnc (⟨#["C", "D"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.Enc.decodeAt bs 0), y := ← Zig.Enc.decodeAt bs 2 }
+instance : Zig.Enc Inner :=
+  Zig.Enc.record 4 2 (fun (v : Inner) => (v.e, v.y)) (fun t => ({ e := t.1, y := t.2 } : Inner)) (Zig.Enc.Parts.cons 0 (Zig.errorEnc (⟨#["C", "D"], by decide, by decide⟩ : Zig.ErrorDomain)) (Zig.Enc.Parts.last 2 (inferInstance : Zig.Enc (BitVec 16))))
 
 inductive US where
   | s (v : Inner)
@@ -684,11 +681,8 @@ structure SU where
   x : BitVec 16
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc SU where
-  size := 6
-  align := 2
-  encode v := Zig.Enc.fields 6 [(0, Zig.Enc.encode v.v), (4, Zig.Enc.encode v.x)]
-  decode bs := do pure { v := ← Zig.Enc.decodeAt bs 0, x := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc SU :=
+  Zig.Enc.record 6 2 (fun (v : SU) => (v.v, v.x)) (fun t => ({ v := t.1, x := t.2 } : SU)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (UE)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 16))))
 
 /-- The compilation's error numbering (the exporter's `error-table.air2lean`): code `i + 1` is `errorTable[i]`. -/
 def errorTable : Array Zig.ErrName := #["C", "D", "A", "B", "DiskQuota", "FileTooBig", "InputOutput", "NoSpaceLeft", "DeviceBusy", "InvalidArgument", "AccessDenied", "BrokenPipe", "SystemResources", "OperationAborted", "NotOpenForWriting", "LockViolation", "WouldBlock", "ConnectionResetByPeer", "ProcessNotFound", "NoDevice", "Unexpected", "MissingDebugInfo", "UnsupportedOperatingSystem", "InvalidRegister", "UnimplementedArch", "UnimplementedOs", "RegisterContextRequired", "ThreadContextNotSupported", "IncompatibleRegisterSize", "OutOfMemory", "InvalidDebugInfo", "Found", "SharingViolation", "PathAlreadyExists", "FileNotFound", "PipeBusy", "NameTooLong", "InvalidUtf8", "InvalidWtf8", "BadPathName", "NetworkNotFound", "AntivirusInterference", "SymLinkLoop", "ProcessFdQuotaExceeded", "SystemFdQuotaExceeded", "IsDir", "NotDir", "FileLocksNotSupported", "FileBusy", "NotSupported", "FileSystem", "NotLink", "UnrecognizedVolume", "PermissionDenied", "UnknownName", "Unseekable", "MemoryMappingNotSupported", "LockedMemoryLimitExceeded", "MappingAlreadyExists", "InvalidElfMagic", "InvalidElfVersion", "InvalidElfEndian", "UnimplementedDwarfForeignEndian", "Overflow", "EndOfBuffer", "InvalidBuffer", "InvalidAddrSize", "PointerBaseNotSpecified", "NonNativeIndirection", "PointerOverflow", "UnsupportedAddrSize", "UnsupportedDwarfVersion", "UnsupportedDwarfSection", "EndOfFile", "ConnectionTimedOut", "NotOpenForReading", "SocketNotConnected", "Canceled", "Utf8ExpectedContinuation", "Utf8OverlongEncoding", "Utf8EncodesSurrogateHalf", "Utf8CodepointTooLarge", "InvalidExe", "EndOfStream", "BadGzipHeader", "BadZlibHeader", "WrongGzipChecksum", "WrongGzipSize", "WrongZlibChecksum", "InvalidCode", "OversubscribedHuffmanTree", "IncompleteHuffmanTree", "MissingEndOfBlockCode", "InvalidMatch", "InvalidBlockType", "WrongStoredBlockNlen", "InvalidDynamicBlockHeader", "Timeout", "MissingFDE", "MissingCIE", "AddressOutOfRange", "InvalidOperand", "UnimplementedUserOpcode", "InvalidOpcode", "InvalidOperation", "InvalidCFARule", "UnimplementedExpressionCall", "UnimplementedOpcode", "UnimplementedTypedComparison", "UnimplementedTypeConversion", "UnknownExpressionOpcode", "IncompleteExpressionContext", "InvalidCFAOpcode", "InvalidExpression", "InvalidFrameBase", "InvalidIntegralTypeSize", "InvalidSubExpression", "InvalidTypeLength", "TruncatedIntegralType", "DivisionByZero", "InvalidExpressionValue", "NoExpressionValue", "InvalidCFA", "RegisterSizeMismatch", "InvalidAddress", "InvalidExpressionAddress", "UnimplementedRegisterRule", "PkgConfigCrashed", "PkgConfigFailed", "PkgConfigNotInstalled", "PkgConfigInvalidOutput", "CurrentWorkingDirectoryUnlinked", "InvalidBatchScriptArg", "ResourceLimitReached", "InvalidUserId", "ProcessAlreadyExec", "InvalidProcessGroupId", "InvalidName", "InvalidHandle", "WaitAbandoned", "WaitTimeOut", "Utf8InvalidStartByte", "TruncatedInput", "Utf8CannotEncodeSurrogateHalf", "CodepointTooLarge", "UnsupportedReparsePointType", "UnmappedMemory", "InvalidSyscallParameters"]

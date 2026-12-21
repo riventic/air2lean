@@ -9,11 +9,8 @@ structure Node where
   next : Option (Zig.Ptr)
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Node where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.v), (8, Zig.Enc.encode v.next)]
-  decode bs := do pure { v := ← Zig.Enc.decodeAt bs 0, next := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Node :=
+  Zig.Enc.record 16 8 (fun (v : Node) => (v.v, v.next)) (fun t => ({ v := t.1, next := t.2 } : Node)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Option (Zig.Ptr)))))
 
 /-- External initial state: the initial value of each `extern` global, which this program does not define. Fields follow block (initialization) order. Contract: the external definition holds a valid encoding of the field's type before the program starts; any other assumption about external storage is a hypothesis on this value. -/
 structure ExternInit where

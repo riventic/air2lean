@@ -52,7 +52,8 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py certify [--translator PATH] [--only SUBSTRING] [--work-dir PATH]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
-       gen-integrity.py instances (check marked case declarations: Threadsync, Sync, Atomics, Threads, Floatops, the Open cases)
+       gen-integrity.py instances (check marked case declarations: Threadsync, Sync, Atomics, Threads, Floatops, the Open cases,
+                        the arena's translations)
        gen-integrity.py write-instances (refresh them from the public Lean modules, and write
                         the section of a missing case: `missing_section`)
 
@@ -1251,7 +1252,7 @@ def run_attest(translator, cases, paths):
 INSTANCE_NAMES = {
     "Mutex": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf"),
     "Cond": dict(threadMutex="mutex", threadCond="cond"),
-    "Futex": dict(wakeCode="Futex.wakeCode"),
+    "Futex": dict(wakeCode="Futex.wakeCode", waitCode="Futex.waitCode", futexWait="Futex.futexWait"),
     "DeadlineInit": dict(dl0="Threadsync.dl0", dinit_timeout="Threadsync.dinit_timeout"),
     "Event": dict(resetEvent="event"),
     "Handoff": dict(threadMutex="mutex", mutexOf="mutexCode.mutexOf", threadCond="cond", resetEvent="event",
@@ -1614,8 +1615,79 @@ def variant_block(public, own, fields, where):
     return public
 
 
+# The arena's specification (tests/roadmap/alloc-arena; its contracts are stated once, in
+# AllocArena/Code.lean): each translation proves them in its own modules `<case><part>.lean`,
+# whose blocks are the public blocks of `ArenaSpec<part>.lean` (walked over the public
+# translation) derived onto the case's translation (`derive_names`), except the blocks a case
+# owns where its code differs. By fixture directory: the public module and translation, and per
+# case its translation and the keys of the blocks it owns; the parts of each module.
+ARENA_INSTANCES = {"tests/roadmap/alloc-arena": (
+    ("ArenaSpec", "AllocArena/ArenaLinux.lean"),
+    {"ArenaSpecMacos": ("AllocArena/ArenaMacos.lean", ()),
+     # The patched arena: its `free` and `resize` (a bounds check) and its vtable ids (`tables`).
+     "ArenaSpecFixed": ("AllocArena/ArenaFixedLinux.lean", ("free", "resize", "tables"))},
+    ("", "/Entries", "/Retain", "/Loop66C0", "/Loop66C1"))}
+
+
+def arena_instances(read_translation):
+    """The expected text of each case module of `ARENA_INSTANCES`, by path: each `from KEY` block
+    replaced by the public block KEY derived onto the case's translation, each owned `source KEY`
+    block kept. Fails closed: a case module has the public module's keys, in its order; a block
+    is owned only where `ARENA_INSTANCES` says so, and an owned block equal to the derived public
+    one fails (the case then takes the public block). A fixture directory that does not exist has
+    nothing to derive."""
+    expected = {}
+    for directory, ((public_name, public_gen), cases, parts) in ARENA_INSTANCES.items():
+        root = ROOT / directory
+        if not root.is_dir():
+            continue
+        for part in parts:
+            src = root / f"{public_name}{part}.lean"
+            chunks = re.split(r"(?=^-- BEGIN case instances)", src.read_text(), flags=re.M)
+            if len(chunks) == 1 or "-- END case instances" in chunks[0]:
+                raise ValueError(f"{src}: missing or malformed public instance")
+            public = {}
+            for chunk in chunks[1:]:
+                lo, hi, role, key = instance_block(chunk, src)
+                if role != "source" or key in public:
+                    raise ValueError(f"{src}: expected distinct `source KEY` public blocks")
+                public[key] = chunk[lo:hi]
+            for case, (gen, owned) in cases.items():
+                dst = root / f"{case}{part}.lean"
+                head, *pieces = re.split(r"(?=^-- BEGIN case instances)", dst.read_text(), flags=re.M)
+                if "-- END case instances" in head:
+                    raise ValueError(f"{dst}: malformed case instance block")
+                result, keys = [head], []
+                for piece in pieces:
+                    lo, hi, role, key = instance_block(piece, dst)
+                    keys.append(key)
+                    if key not in public:
+                        raise ValueError(f"{dst}: block {key} is no public block of {src.name}")
+                    where = f"{dst}: from {key}"
+                    if role == "source":
+                        if key not in owned:
+                            raise ValueError(f"{dst}: block {key} is not one {case} owns (ARENA_INSTANCES)")
+                        try:
+                            text = derived((public[key], root / public_gen, {}), root / gen, read_translation, where)
+                        except ValueError:
+                            text = None
+                        if piece[lo:hi] == text:
+                            raise ValueError(f"{dst}: its block {key} is the public one; take it (`from {key}`)")
+                        result.append(piece)
+                    elif key in owned:
+                        raise ValueError(f"{dst}: {case} owns block {key}; write it as `source {key}`")
+                    else:
+                        text = derived((public[key], root / public_gen, {}), root / gen, read_translation, where)
+                        result.append(piece[:lo] + text + piece[hi:])
+                if keys != list(public):
+                    raise ValueError(f"{dst}: blocks {keys}, expected {list(public)} as in {src.name}")
+                expected[dst] = "".join(result)
+    return expected
+
+
 def case_instances(write=False):
-    """Derive each namespaced instance from a checked public or case declaration."""
+    """Derive each namespaced instance from a checked public or case declaration, and each
+    arena translation's walks (`arena_instances`)."""
     changes = {}
     translations = {}
 
@@ -1716,6 +1788,9 @@ def case_instances(write=False):
             raise ValueError(f"{dst}: source without a corresponding case")
         expected = "".join(result)
         if current != expected:
+            changes[dst] = expected
+    for dst, expected in arena_instances(read_translation).items():
+        if dst.read_text() != expected:
             changes[dst] = expected
     if not write:
         return [f"{dst}: stale case instances; run scripts/gen-integrity.py write-instances" for dst in changes]

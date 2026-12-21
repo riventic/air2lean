@@ -1,6 +1,5 @@
 import AllocArena.ArenaLinux
-import AllocArena.Core
-import AllocArena.Reset
+import AllocArena.Code
 import ZigLean.Sep.Full.AutoAll
 
 /-!
@@ -9,13 +8,16 @@ import ZigLean.Sep.Full.AutoAll
 The module's allocators (`tables`), the child read back from the arena struct (`child_decode`),
 `loop78` of `reset`'s retaining modes and `loop66`'s invariant and exit (`Inv66`, `Exit66`): what
 the two heavy walks of `loop66`'s body need (`ArenaSpec/Loop66C0.lean`, `ArenaSpec/Loop66C1.lean`,
-which build in parallel). `ArenaSpec.lean` imports them; its module doc describes the proofs.
+which build in parallel). `ArenaSpec.lean` imports them; its module doc describes the proofs. The
+blocks between the `case instances` markers are the public text that
+`scripts/gen-integrity.py write-instances` derives onto the other translations.
 -/
 
 namespace AllocArena.ArenaSpec
 
 open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaLinux
 
+-- BEGIN case instances source tables
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩
 
@@ -34,10 +36,12 @@ def tables : AllocTables Tgt where
   free := [(⟨some 6, 0⟩, fun a => ConcM.liftMem (heap_PageAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2)),
     (⟨some 11, 0⟩, fun a => heap_ArenaAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2),
     (⟨some 15, 0⟩, fun a => ConcM.liftMem (heap_FixedBufferAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2))]
+-- END case instances
 
+-- BEGIN case instances source retain
 /-- The child allocator read back from its bytes in the arena struct. -/
 theorem child_decode (CI : Child) : Enc.decode CI.bytes = pure (⟨CI.cctx, CI.vtp⟩ : mem_Allocator) := by
-  simp only [Enc.decode, Child.decodeAt0, Child.decodeAt8]; rfl
+  simp only [Enc.decode, Enc.Parts.decode, Child.decodeAt0, Child.decodeAt8]; rfl
 
 /-! ## `reset`'s retaining modes
 
@@ -122,5 +126,6 @@ def Exit66 (pu pf : Ptr) (r : heap_ArenaAllocator_resetExit × heap_ArenaAllocat
   FAssn.ex fun s' => ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI pu ⋆ KeptAt CI pf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
 
 end Retain
+-- END case instances
 
 end AllocArena.ArenaSpec

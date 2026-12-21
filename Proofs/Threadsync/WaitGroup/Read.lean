@@ -110,7 +110,7 @@ theorem tally_val {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.siz
   obtain ⟨h1, h2, -⟩ := hu.done h6
   have hc2 : (G 1).2.cnt + (G 2).2.cnt = 2 := by
     unfold X.cnt; rw [if_pos (Ph.stored_of_fd h1), if_pos (Ph.stored_of_fd h2)]
-  change up (pts (bPtr.add 20) 4 (BitVec.ofNat 32 ((G 1).2.cnt + (G 2).2.cnt))) rL at hR
+  change up (pts (sPtr.add 20) 4 (BitVec.ofNat 32 ((G 1).2.cnt + (G 2).2.cnt))) rL at hR
   rw [hc2] at hR
   obtain ⟨A, S, K, bs, ⟨-, hbs, hdv, -⟩, hbytes⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hR
   obtain ⟨blk', hb'', hx⟩ :=
@@ -146,9 +146,10 @@ theorem U_read {G : ThreadId → Gh} {rX : Res} {m : Mem} {o n : Nat} (hu : U Lo
   · exact .inl ⟨e, he, .refl e⟩
   · simp [AccessKind.isWrite] at hk
 
-/-- The `Tally`'s bytes are live (`BlkOk`). -/
-theorem heap0 {m : Mem} (hb : BlkOk m) {x : Nat} (hx : x < 24) : m.heap (0, x) ≠ none := by
+/-- The `Tally`'s bytes are live (`st.BlkOk`). -/
+theorem heap0 {m : Mem} (hb : st.BlkOk m) {x : Nat} (hx : x < 24) : m.heap (0, x) ≠ none := by
   obtain ⟨blk, h1, hl, hsz, hk⟩ := hb
+  change blk.bytes.size = 24 at hsz
   rw [Mem.heap_of h1, dif_pos ⟨hl, by omega, by rw [hk]; exact Nat.zero_le _⟩]
   simp
 
@@ -162,7 +163,7 @@ theorem wp_read {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.size 
     {Q : μT → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ v m', nOf v = 2 → m'.current = 0 →
       (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .rdd, wk := w })) m' → Q v G m' d) :
-    (proto Lo taskOf).WP 0 (ConcM.liftMem (load μT 8 bPtr) : ConcM Tgt μT) Q G m d := by
+    (proto Lo taskOf).WP 0 (ConcM.liftMem (load μT 8 sPtr) : ConcM Tgt μT) Q G m d := by
   obtain ⟨rX, hL, hu⟩ := id hi
   have hg0 : upd G 0 (gO rM { ph := .rd, wk := w }) 0 = gO rM { ph := .rd, wk := w } :=
     upd_self _ _ _
@@ -171,7 +172,7 @@ theorem wp_read {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.size 
   have hm : (upd G 0 (gO rM { ph := .rd, wk := w }) 0).1.ph = .out := by rw [hg0]; rfl
   obtain ⟨blk, hb, hl, hsz, hk⟩ := hu.blk
   obtain ⟨v, hdec, hv2⟩ := tally_val hT dec hL hu h6 hm hb
-  have e24 : bPtr.off.toNat + Enc.size μT = 24 := by rw [hT]; rfl
+  have e24 : sPtr.off.toNat + Enc.size μT = 24 := by rw [hT]; rfl
   refine fitsL.wp_loadWith (b := 0) (o := 0) (n := Enc.size μT) (v := v)
     (fun rX' hL' hU' _ => ?_) (fun rX' hU' _ _ hcs => U_read hU' h6 hc hcs) hi hc
     (by rw [hg0]; show LPh.out ≠ LPh.gone; decide) fun m' hc' _ hi' => h v m' hv2 hc' ?_
@@ -179,7 +180,7 @@ theorem wp_read {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.size 
     obtain ⟨blk', hb', -, -, ha, hK, -⟩ := hU'.wg.blk
     change m.blocks[0]? = _ at hb'
     rw [hb] at hb'; cases hb'
-    refine hL'.loadMem (p := bPtr) (blk := blk) rfl (Int.le_refl _) (by rw [hT]; decide) hb hl
+    refine hL'.loadMem (p := sPtr) (blk := blk) rfl (Int.le_refl _) (by rw [hT]; decide) hb hl
       (by rw [hsz]; exact Nat.le_of_eq e24) (by rw [hk]; exact Nat.zero_le _) hdec ha hK
       (fun rL hF _ _ _ x _ hx => ?_) hc (by rw [hg0]; show LPh.out ≠ LPh.gone; decide)
       (fun u _ h0 => gone6 hU' h6 u h0) ?_
@@ -187,12 +188,12 @@ theorem wp_read {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.size 
       by_cases h16 : x < 16
       · obtain ⟨rB, -, -, rfl⟩ := hU'.rest
         refine rsum_heap_ne_r (rsum_heap_ne_r (rsum_heap_ne_l ?_))
-        rw [cellsAt_of (W := BoxW) ⟨rfl, h16⟩]
+        rw [cellsAt_of (W := st.W) ⟨rfl, h16⟩]
         simpa using heap0 hU'.blk hx
       by_cases h20' : x < 20
       · exact rsum_heap_ne_l ((L Lo).wordR_some hL'.w.blk ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩)
       · have hR := hF (free6 hU' h6 hm)
-        change up (pts (bPtr.add 20) 4 _) rL at hR
+        change up (pts (sPtr.add 20) 4 _) rL at hR
         obtain ⟨_, _, _, bs, ⟨-, hbs, -, -⟩, hbytes⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hR
         refine rsum_heap_ne_r (rsum_heap_ne_l ((up_bytesAt_some hbytes rfl (0, x)).mpr ⟨rfl, ?_, ?_⟩))
         · show 20 ≤ x; omega

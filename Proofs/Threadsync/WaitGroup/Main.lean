@@ -29,45 +29,17 @@ theorem sx_ne0 {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {u 
     (h : (G u).2.sx = true) : u ≠ 0 := by
   rcases (hu.sto u h).1 with rfl | rfl <;> decide
 
-/-- The rest's other cells of the `Tally` below the mutex, next to the group's state's. -/
-theorem rY_cell {G : ThreadId → Gh} {rY : Res} {m : Mem} (hu : U Lo G (rsum (WG.cellsR m) rY) m)
-    {l : Zig.Loc} (hb : BoxW l) (hw : ¬ WG.In l) : rY.heap l ≠ none := by
-  obtain ⟨rB, -, -, hrX⟩ := hu.rest
-  have := congrFun (congrArg Res.heap hrX) l
-  simp only [FHeap.union_apply] at this
-  rw [cellsAt_none hw, Option.none_or, cellsAt_of hb] at this
-  rw [this]
-  obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp (box_live hu hb)
-  simp [hc]
-
-/-- **After a step whose rest has the group's state's new cells** (`hL`, the lock's invariant
-after it), block 0 is the `Tally` and the other bytes of the two words and the padding stay. -/
-theorem rest_cellsWG {G G' : ThreadId → Gh} {rY : Res} {m m' : Mem}
-    (hu : U Lo G (rsum (WG.cellsR m) rY) m) (hL : (L Lo).Inv G' (rsum (WG.cellsR m') rY) m') :
-    BlkOk m' ∧ ∀ l, BoxW l → ¬ WG.In l → m'.heap l = m.heap l := by
-  obtain ⟨rB, hB, hBoff, hrX⟩ := hu.rest
-  have hg : rY.gh = rB.gh := by
-    have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
-  have hbk' := blk_of hL hB hg
-  refine ⟨hbk', ?_⟩
-  rintro ⟨b, x⟩ ⟨h0, h1⟩ hw
-  simp only at h0 h1; subst h0
-  refine cell_eq hu.blk hbk' hL (by omega) ?_
-  have := congrFun (congrArg Res.heap hrX) (0, x)
-  simp only [FHeap.union_apply] at this ⊢
-  rw [cellsAt_none hw, Option.none_or] at this ⊢
-  rw [this, cellsAt_of (W := BoxW) ⟨rfl, h1⟩, hBoff _ ⟨rfl, h1⟩, Option.or_none]
-
 /-- The counter does not read `main`'s place. -/
 theorem R_upd0 {G : ThreadId → Gh} {g : Gh} {r : Res} (h : (L Lo).R G r) : (L Lo).R (upd G 0 g) r := by
-  show up (pts (bPtr.add 20) 4 (BitVec.ofNat 32 ((upd G 0 g 1).2.cnt + (upd G 0 g 2).2.cnt))) r
+  show up (pts (sPtr.add 20) 4 (BitVec.ofNat 32 ((upd G 0 g 1).2.cnt + (upd G 0 g 2).2.cnt))) r
   rw [upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0), upd_ne _ _ (by decide : (2 : ThreadId) ≠ 0)]
   exact h
 
 /-- **`main`'s RMW at the group's state** (not a release: `startMany`'s `add(4)`, the wait's
 `add(1)`) keeps `U` with `main`'s next place `x₁`, given the fields that read it: the group's new
-value, `last3` and `done`. The event's word and the other bytes stay (`rest_cellsWG`), the write
-continues the release sequence (`gw`), and its access is `main`'s (`attr`). -/
+value, `last3` and `done`. The event's word and the other bytes stay
+(`StructLo.Rest.word_cells`), the write continues the release sequence (`gw`), and its access is
+`main`'s (`attr`). -/
 theorem U_mainRmw {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {x₁ : X} {ord : AtomicOrder}
     {new : BitVec 64} (hu : U Lo G (rsum (WG.cellsR m) rY) m) (hY : ∀ l, WG.In l → rY.heap l = none)
     (hc : m.current = 0)
@@ -92,7 +64,7 @@ theorem U_mainRmw {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {x₁ : X} {ord 
   have hX : ∀ u, u ≠ 0 → upd G 0 ((G 0).1, x₁) u = G u := fun u h => upd_ne _ _ h
   have h10 : (1 : ThreadId) ≠ 0 := by decide
   have h20 : (2 : ThreadId) ≠ 0 := by decide
-  obtain ⟨hbk', hcs⟩ := rest_cellsWG hu hL
+  obtain ⟨hbk', hcs⟩ := hu.rest.word_cells hu.blk hL
   have hs : FStepIn rY.heap.erase m m' := hA _ fun x h1 h2 => by
     simp [FHeap.erase, hY (WG.b, x) ⟨rfl, h1, h2⟩]
   have hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true := fun u => by
@@ -100,7 +72,7 @@ theorem U_mainRmw {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {x₁ : X} {ord 
     · rw [e]; exact hs.mine
     · rw [hs.others u e]; exact VClock.le_refl _
   have hcovE : ∀ l, EV.In l → rY.heap.erase l ≠ none := fun l hl =>
-    erase_ne (rY_cell hu (ev_box hl) fun hw => wg_ev hw hl)
+    by simpa [FHeap.erase] using rY_cell hu (ev_box hl) fun hw => wg_ev hw hl
   have hnE : ∀ l, EV.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm :=
     fun l hl => by rw [hcs l (ev_box hl) fun hw => wg_ev hw hl]
   have hwE := hu.ev.fstep hs hcovE hnE
@@ -123,8 +95,8 @@ theorem U_mainRmw {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {x₁ : X} {ord 
   have hattr := attr_step hu (G' := G) (fun _ => rfl) hclk hhE hnew
   have hbnd : ∀ u, (u = 1 ∨ u = 2) → bnd (upd G 0 ((G 0).1, x₁)) m' u = bnd G m' u := by
     rintro u (rfl | rfl) <;> unfold bnd <;> rw [hX _ (by decide)]
-  refine ⟨Shape.congr hsh hs.threads (fun _ => rfl) (fun _ h => h), Rest.step (fun _ => wg_box)
-    hu.rest rfl hY hcs, hbk', hw'.anti fun u h => ?_, hwE.anti fun u h => ?_, hI, ?_, ?_, ?_, ?_,
+  refine ⟨Shape.congr hsh hs.threads (fun _ => rfl) (fun _ h => h),
+    StructLo.Rest.step (fun _ => wg_box) hu.rest rfl hY hcs, hbk', hw'.anti fun u h => ?_, hwE.anti fun u h => ?_, hI, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     fun w hw => by rw [hkL, hkE]; exact hu.q w (by rw [← hs.waiters]; exact hw)⟩
   · by_cases e : u = 0
@@ -287,7 +259,7 @@ theorem wp_smRmw {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     {Q : BitVec 64 × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = 0 →
       (proto Lo taskOf).inv (upd G₁ 0 (gO rM { ph := .sm })) m' → Q ((0 : BitVec 64), s) G₁ m' k) :
-    (proto Lo taskOf).WP 0 ((atomicRmwC .add false .relaxed 8 bPtr (4 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
+    (proto Lo taskOf).WP 0 ((atomicRmwC .add false .relaxed 8 sPtr (4 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
       Q G m n := by
   refine FLock.wp_wordRmw fitsE wg_inRest apG hi (hlv := rfl) ?_
   intro k hk G₁ rY m₁ m' old hg₁ hc₁ hU _ hY hv hH hh _ hw' _ _ _ hA _ _ hL
@@ -304,14 +276,6 @@ theorem wp_smRmw {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
 
 /-! ## The spawns -/
 
-/-- A fork by `t` moves no thread's clock back. -/
-theorem clk_fork {cs : Array VClock} {t : ThreadId} (ht : t < cs.size) (u : ThreadId) :
-    VClock.le (cs[u]!) (((cs.set! t (VClock.bump (cs[t]!) t)).push
-      (VClock.bump (cs[t]!) t))[u]!) = true := by
-  by_cases hu : u < cs.size
-  · exact (Conc.fork_clocks ht).1 u hu
-  · rw [getElem!_neg cs u hu]; exact VClock.le_default _
-
 /-- A task's bound grows with its clock, at the same finish (and finish clock). -/
 theorem bnd_le {G G' : ThreadId → Gh} {m m' : Mem} {u : ThreadId}
     (hfd : (G' u).2.ph.fd = (G u).2.ph.fd)
@@ -322,14 +286,6 @@ theorem bnd_le {G G' : ThreadId → Gh} {m m' : Mem} {u : ThreadId}
   cases h : (G u).2.ph.fd
   · simpa using hclk
   · simp only [↓reduceIte]; rw [hfc h]; exact VClock.le_refl _
-
-/-- A thread out of the event's code gets another ghost value out of it (`FEvent.Inv.toOut`). -/
-theorem einv_out {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} (hI : E.Inv (L Lo) G m)
-    (h₀ : (G t).2.e = .out) (h₁ : g.2.e = .out) (hwx : E.wx (G t) → E.wx g) :
-    E.Inv (L Lo) (upd G t g) m :=
-  have hsd : E.ph g ≠ .sd := fun h => by
-    rw [show E.ph g = g.2.e from rfl, h₁] at h; cases h
-  hI.toOut (.inl h₀) (.inl h₁) (fun h => absurd h hsd) hwx (fun h => absurd h hsd)
 
 /-- Before `main`'s `add(1)` no task is the setter, and the event has no `is_set` write. -/
 theorem no_set {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m)
@@ -362,7 +318,7 @@ theorem U_spawn {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {k : ThreadId} {rM
   simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hfork
   obtain ⟨hk, rfl⟩ := hfork
   have ht0 : 0 < m.threads.size := by unfold ThreadId at *; omega
-  have hclk := clk_fork (cs := m.clocks) (t := 0) (by rw [hcs]; exact ht0)
+  have hclk := StructLo.clk_fork (cs := m.clocks) (t := 0) (by rw [hcs]; exact ht0)
   have h0 : upd (upd G k (gO rP { ph := .lk })) 0 (gO rM x₁) 0 = gO rM x₁ := upd_self _ _ _
   have hk' : upd (upd G k (gO rP { ph := .lk })) 0 (gO rM x₁) k = gO rP { ph := .lk } := by
     rw [upd_ne _ _ hk0, upd_self]
@@ -406,7 +362,8 @@ theorem U_spawn {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {k : ThreadId} {rM
     (fun _ => .inl (by show (upd (upd G k _) 0 (gO rM x₁) 0).2.ph.fd = false; rw [h0]; exact hfd₁))
   have hJ := hu.einv.frame (G' := G) (t := 0) (fun _ _ => rfl) rfl rfl hhE rfl hclk
     (by simp) id id hu.einv.fresh rfl rfl
-  have hJ' := einv_out (einv_out hJ (t := k) (g := gO rP { ph := .lk }) (by rw [hGk]) rfl
+  have hJ' := FEvent.Inv.out_upd (FEvent.Inv.out_upd hJ (t := k) (g := gO rP { ph := .lk })
+      (show (G k).2.e = .out by rw [hGk]) rfl
       (fun h => by
         have h' : (G k).2.wk = true := h
         rw [hGk] at h'; cases h'))
@@ -523,7 +480,7 @@ theorem R_spawn {G : ThreadId → Gh} {k : ThreadId} {g₀ g₁ : Gh} {r : Res} 
     by_cases e : u = k
     · subst e; rw [upd_self, hGk]; unfold X.cnt; rw [hg₀]; rfl
     · rw [upd_ne _ _ e]
-  show up (pts (bPtr.add 20) 4
+  show up (pts (sPtr.add 20) 4
     (BitVec.ofNat 32 ((upd (upd G k g₀) 0 g₁ 1).2.cnt + (upd (upd G k g₀) 0 g₁ 2).2.cnt))) r
   rw [hc 1 (by decide), hc 2 (by decide)]
   exact h
@@ -567,7 +524,7 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
     (hu : U Lo G rX m) (hc : m.current = t) (hng : (G t).1.ph ≠ .gone)
     (hi' : (L Lo).Inv (upd G t ((L Lo).setPart (G t) r)) rX m) :
     U Lo (upd G t ((L Lo).setPart (G t) r)) rX m := by
-  obtain ⟨rY, hrX, hY⟩ := Rest.split (fun _ => ev_box) hu.rest
+  obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (fun _ => ev_box) hu.rest
   subst hrX
   exact U_own_native hu hY (.inl hng) hc (FStepIn.refl _ _) (fun _ _ => rfl) rfl hi'
 

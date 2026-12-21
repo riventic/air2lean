@@ -1,7 +1,7 @@
 {
  "schema": 12,
- "zig_version": "0.17.1",
- "target_endian": "little",
+ "zig_version": "0.14.1",
+ "target_endian": "big",
  "unchecked_ib": [
   "for_len",
   "copy_len",
@@ -10,30 +10,15 @@
   "slice_nonnull"
  ],
  "profile": {
-  "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...7.2-musl",
+  "name": "abi64-be-v1",
+  "target_triple": "s390x-linux.4.19...6.13.4-musl",
   "pointer_bits": 64,
-  "endian": "little",
+  "endian": "big",
   "abi": "musl",
-  "zig_version": "0.17.1",
+  "zig_version": "0.14.1",
   "backend": "stage2_llvm",
-  "cpu": "x86_64",
-  "features": [
-   "64bit",
-   "cmov",
-   "cx8",
-   "fxsr",
-   "idivq_to_divl",
-   "macrofusion",
-   "mmx",
-   "nopl",
-   "slow_3ops_lea",
-   "slow_incdec",
-   "sse",
-   "sse2",
-   "vzeroupper",
-   "x87"
-  ],
+  "cpu": "arch8",
+  "features": [],
   "build_mode": "ReleaseSafe",
   "float_mode": "per-instruction",
   "error_set_bits": 16,
@@ -43,12 +28,12 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "atomic.Value(Io.Threaded.Future.Status).init",
+ "name": "atomic.Value(u32).init",
  "module": "std",
  "src": {
   "file": "atomic.zig",
   "module": "std",
-  "decl_line": 16
+  "decl_line": 9
  },
  "params": [
   0
@@ -117,26 +102,15 @@
  ],
  "types": [
   {
-   "k": "struct",
-   "name": "Io.Threaded.Future.Status",
-   "module": "std",
-   "layout": "packed",
-   "fields": [
-    {
-     "name": "tag",
-     "ty": 6
-    },
-    {
-     "name": "thread",
-     "ty": 7
-    }
-   ],
-   "abi_size": 8,
-   "abi_align": 8
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Io.Threaded.Future.Status)",
+   "name": "atomic.Value(u32)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -146,8 +120,8 @@
      "offset": 0
     }
    ],
-   "abi_size": 8,
-   "abi_align": 8
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "void",
@@ -159,7 +133,7 @@
    "size": "one",
    "const": false,
    "child": 1,
-   "ptr_align": 8,
+   "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -173,7 +147,7 @@
    "size": "one",
    "const": false,
    "child": 0,
-   "ptr_align": 8,
+   "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -184,66 +158,6 @@
   },
   {
    "k": "noreturn"
-  },
-  {
-   "k": "enum",
-   "name": "Io.Threaded.Future.Status__enum_660",
-   "module": "std",
-   "tag": 8,
-   "exhaustive": true,
-   "fields": [
-    {
-     "name": "pending",
-     "value": "0"
-    },
-    {
-     "name": "pending_awaited",
-     "value": "1"
-    },
-    {
-     "name": "pending_canceled",
-     "value": "3"
-    },
-    {
-     "name": "done",
-     "value": "2"
-    }
-   ],
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
-   "k": "enum",
-   "name": "Io.Threaded.Thread.PackedPtr",
-   "module": "std",
-   "tag": 9,
-   "exhaustive": false,
-   "fields": [
-    {
-     "name": "null",
-     "value": "0"
-    },
-    {
-     "name": "all_ones",
-     "value": "4611686018427387903"
-    }
-   ],
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 2,
-   "abi_size": 1,
-   "abi_align": 1
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 62,
-   "abi_size": 8,
-   "abi_align": 8
   }
  ]
 }

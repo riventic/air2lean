@@ -298,8 +298,9 @@ need a proof of absence even in partial correctness, as `FTriple` already requir
   for `futexWait_native_of_curBytes`). `Atomics.MPR.mpRelaxed_spec` shows that its flag is a word
   with one atomic location (`SingleLoc`) whose messages hold 0 or 1 (`flag_single`, `flag_vals`,
   for `atomicStoreAt_native_single`/`atomicLoadAt_native_single`), and that the racing read of
-  `data` throws `.illegal` before it decodes. The hand walks pass these facts to each step by
-  `ErrOk.of_run` until `fsym` walks raw `liftMem` steps (engine ledger #errok-native).
+  `data` throws `.illegal` before it decodes. Their `fsym` walks take each raw `liftMem` step by
+  `WP.liftMem_native`, whose error premise the library's `@[fsym_run]` outcome facts discharge
+  from these invariant facts (engine ledger #errok-native, closed).
 * **The counterexample.** `NonStrict.lean` no longer elaborates: its NaN `@bitCast` throws
   `.unspecified`.
 
@@ -510,7 +511,7 @@ row `s6-futex-hand-rows` lists what is still transitional and when it is deleted
 |---|---|
 | D1: the OS wake rows are bound (`os.linux.futex_3arg`, `os.linux.futex_wake` for 0.14.1, libc's `__ulock_wake`; OSF-02) | done |
 | D2: `Thread.Futex.wake` (0.14.1, 0.15.2) is translated down to them; its hand row is deleted | done (decisions below; premise THR-12) |
-| D3: `Thread.Futex.wait` (0.14.1, 0.15.2) is translated down to the OS wait rows; its hand row is deleted | open |
+| D3: `Thread.Futex.wait` (0.14.1, 0.15.2) is translated down to the OS wait rows; its hand row is deleted | done (maintainer decision 2026-12-21: `FLock.Fits` PartStep; the big-endian targets reject the call, OSF-01 is unchanged) |
 | F: `os_unfair_lock_*` are OS rows (OSL-01); the STD-06 rows are deleted | open |
 | E: the `Io` futex is a contract that `Io.Threaded`'s translated code proves; the last STD-05 rows are deleted | open |
 

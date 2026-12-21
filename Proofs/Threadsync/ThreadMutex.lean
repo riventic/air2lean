@@ -44,6 +44,7 @@ def mutexCode : ThreadMutexCode Tgt where
   dassert := debug_assert
   dassert_true := rfl
   W := Futex.wakeCode
+  FW := Futex.waitCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -68,7 +69,7 @@ def mutexCode : ThreadMutexCode Tgt where
   body := Thread_Mutex_FutexImpl_lockSlow.loop16
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
-      pure_bind, Norm.ite_bind]
+      pure_bind, Norm.ite_bind] <;> rfl
   sk
     | .br15 => pure .ret
     | e => pure e
@@ -109,12 +110,12 @@ def mutexCode : ThreadMutexCode Tgt where
 def mutex : MutexImpl Tgt := mutexCode.impl
 -- END case instances
 
-/-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive, whose part pays the
-loop's ticks from its unmetered fragment: it holds the mutex, with a resource `rL`
-(`ThreadMutexCode.lock_wp` at `mutexCode`). -/
+/-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive, whose part admits
+the `timespec` block of the futex wait and pays the loop's ticks (`ThreadMutexCode.lockPre`): it
+holds the mutex, with a resource `rL` (`ThreadMutexCode.lock_wp` at `mutexCode`). -/
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
     (hc : L.c = ThreadMutexCode.c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
-    (hen : K.enter (K.pl.ph g)) (hu : 0 < (L.part g).gh.ac.frag .unmetered) (io : Io)
+    (hen : K.enter (K.pl.ph g)) (hu : ThreadMutexCode.lockPre t (L.part g)) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (Thread_Mutex_lock p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d :=

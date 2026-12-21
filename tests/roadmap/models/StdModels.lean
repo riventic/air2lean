@@ -17,7 +17,7 @@ private def allocFns : Array AllocFn :=
   #[.create, .destroy, .alloc, .alignedAlloc, .allocSentinel, .free, .dupe, .remap, .realloc]
 private def threadFns : Array ThreadFn :=
   #[.spawn, .join, .detach, .futexWait, .futexWaitU, .futexWake,
-    .threadFutexWait, .osLock, .osUnlock, .osTryLock,
+    .osLock, .osUnlock, .osTryLock,
     .groupAsync, .groupConcurrent, .groupAwait, .groupCancel,
     .futureAsync, .futureAwait, .futureCancel, .checkCancel]
 
@@ -164,16 +164,19 @@ def main : IO Unit := do
     ((stdModel? symbol).map (·.qualifies version)).getD false
   for v in [ZigVersion.v0_14_1, .v0_15_2, .v0_16_0] do
     require (qualifies "mem.Allocator.dupe" v) s!"{v}: base qualification"
-  -- `std.Thread.Futex` is removed in 0.16.0: reviewed for 0.14.1 and 0.15.2 only.
+  -- `std.Thread.Mutex` is removed in 0.16.0: reviewed for 0.14.1 and 0.15.2 only.
   for v in [ZigVersion.v0_14_1, .v0_15_2] do
-    require (qualifies "Thread.Futex.wait" v) s!"{v}: Thread.Futex qualification"
-  require (!qualifies "Thread.Futex.wait" .v0_16_0) "Thread.Futex.wait: not qualified for 0.16.0"
+    require (qualifies "Thread.Mutex.DarwinImpl.lock" v) s!"{v}: Thread.Mutex qualification"
+  require (!qualifies "Thread.Mutex.DarwinImpl.lock" .v0_16_0)
+    "Thread.Mutex.DarwinImpl.lock: not qualified for 0.16.0"
   for symbol in #["mem.Allocator.dupe", "mem.Allocator.allocSentinel", "Thread.spawn", "Io.futexWait",
       "Io.Group.await"] do
     require (qualifies symbol .v0_17_1) s!"{symbol}: audited for 0.17.1"
-  require (!qualifies "Thread.Futex.wait" .v0_17_1) "Thread.Futex.wait: not qualified for 0.17.1"
-  -- `Thread.Futex.wake` has no model: it is translated from std down to the OS wake rows
-  -- (OSF-02; audit S6, finding 4).
+  require (!qualifies "Thread.Mutex.DarwinImpl.lock" .v0_17_1)
+    "Thread.Mutex.DarwinImpl.lock: not qualified for 0.17.1"
+  -- `Thread.Futex.wait` and `wake` have no model: they are translated from std down to the OS
+  -- wait and wake rows (OSF-01, OSF-02; audit S6, finding 4).
+  require (stdModel? "Thread.Futex.wait").isNone "Thread.Futex.wait is translated"
   require (stdModel? "Thread.Futex.wake").isNone "Thread.Futex.wake is translated"
   -- An OS row with an environment (`OsFn.env`) checks its signature like any OS row, and every
   -- function that reaches it, and only those, takes the OS environment (`envFunctions`).
@@ -192,8 +195,8 @@ def main : IO Unit := do
   require (!qualifies "Thread.detach" .v0_17_1) "Thread.detach: not qualified for 0.17.1"
   for symbol in #["Io.async", "Io.Future.await", "Io.Future.cancel", "Io.checkCancel"] do
     require (qualifies symbol .v0_17_1 && !qualifies symbol .v0_15_2) s!"{symbol}: 0.16.0 and 0.17.1"
-  expectError (checkProgram #[atVersion .v0_17_1 (caller f "client" "Thread.Futex.wait")])
-    "Thread.Futex.wait qualified Zig 0.14.1, 0.15.2"
+  expectError (checkProgram #[atVersion .v0_17_1 (caller f "client" "Thread.Mutex.DarwinImpl.lock")])
+    "Thread.Mutex.DarwinImpl.lock qualified Zig 0.14.1, 0.15.2"
   expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "mem.Allocator.realloc__anon_1")])
     "mem.Allocator.realloc qualified Zig 0.16.0"
   expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "Thread.detach")])
@@ -206,7 +209,7 @@ def main : IO Unit := do
   -- An empty review list qualifies nothing (it never means "every audited version").
   require (!({ symbol := "mem.Allocator.create", kind := .alloc .create } : StdModel).qualifies .v0_16_0)
     "empty review list qualified a version"
-  expectError (checkProgram #[atVersion .v0_16_0 (caller f "client" "Thread.Futex.wait")])
+  expectError (checkProgram #[atVersion .v0_16_0 (caller f "client" "Thread.Mutex.DarwinImpl.lock")])
     "no reviewed std source for Zig 0.16.0"
   expectError (checkProgram #[caller f "client" "Thread.spinLoopHint"]) "is not a std declaration"
   -- A translated function cannot reuse a built-in std model name.

@@ -11,11 +11,8 @@ structure Event where
   seq : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Event where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.time), (8, Zig.Enc.encode v.seq)]
-  decode bs := do pure { time := ← Zig.Enc.decodeAt bs 0, seq := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Event :=
+  Zig.Enc.record 16 8 (fun (v : Event) => (v.time, v.seq)) (fun t => ({ time := t.1, seq := t.2 } : Event)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 32))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
