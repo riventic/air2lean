@@ -85,11 +85,14 @@ token, the ledger at epoch `e + 1` with that epoch's whole token and both lists 
 nodes (`Released`), which the code gives back to the child or keeps.
 
 **`reset`'s retaining modes** (`Code.reset_retain_capacity_spec`,
-`Code.reset_retain_with_limit_spec`) meet the same contract as `free_all`: from `Released`, each list gives every node back to the
-child but its last one, which it keeps, resized to its share of the limit in place, replaced by a
-new node from the child, or as it is (`loop78_ct`, `loop66_ct`); the kept nodes, whole and empty,
-are the arena at epoch `e + 1` (`own_kept`). The child takes every request up to `2 ^ 63` bytes
-(`FAllocInv.FitsUpTo`).
+`Code.reset_retain_with_limit_spec`) end at the next epoch with no grant, as `free_all` does, and
+state the capacity they keep: from `ReleasedC` (`Released` with each list's capacity, `cu` and
+`cf`), each list gives every node back to the child but its last one, which it keeps, resized to
+its share of the limit in place, replaced by a new node from the child, or as it is
+(`loop78_ct`, `loop66_ct`); the kept nodes, whole and empty, are the arena at epoch `e + 1` with
+their buffer sizes as its capacities (`own_kept`, `ownC`): each list's share rounded down to even
+when the result is `true`, at most its capacity always (`Code.RetainPost`). The child takes every
+request up to `2 ^ 63` bytes (`FAllocInv.FitsUpTo`).
 
 **O-E** (`ArenaObstruction.oob_free_illegal`): the invariant keeps `end_index` within the first
 node's buffer (`OV.Facts`: `24 + ei ≤ sz`). A failed `alloc` leaves it past the buffer, so the reachable
@@ -325,6 +328,9 @@ end AllocArena.ArenaSpec
 #print axioms AllocArena.Core.own_epTok_empty
 #print axioms AllocArena.Core.granted_epTok_false
 #print axioms AllocArena.Core.reset_release
+#print axioms AllocArena.Core.reset_releaseC
+#print axioms AllocArena.Core.ownC_even
+#print axioms AllocArena.Core.own_kept
 #print axioms AllocArena.Core.chain_sizes_le
 #print axioms AllocArena.Core.granted_in_node
 #print axioms AllocArena.ArenaSpec.loop78_ct

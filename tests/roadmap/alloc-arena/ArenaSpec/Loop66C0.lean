@@ -20,7 +20,7 @@ variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx C
 attribute [local fsym_facts] MemFacts.region_end
 
 include h in
-set_option maxHeartbeats 2650000 in
+set_option maxHeartbeats 4000000 in
 /-- One run of `loop66`'s body for the first list (`limits[0]`, `v0`). The limit is split before
 the walk: a node of just a header (`v0 < 2`, the node goes back) or a kept node (ledger
 #undecided-eq-branch-cost). -/
@@ -35,8 +35,8 @@ theorem loop66_c0 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option 
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset.loop66
   by_cases hsm : v0.toNat < 2 <;>
-    fsym [loop78_ct CI h ctx Ac Sc Kc (capOf nsu), CAllocSpec.free' h, CAllocSpec.alloc_upTo h hfit,
-      CAllocSpec.resize_upTo h hfit, Child.cown_refund,
+    fsym [loop78_ct CI h ctx Ac Sc Kc (capOf nsu) ok, CAllocSpec.free' h,
+      CAllocSpec.alloc_upTo h hfit, CAllocSpec.resize_upTo h hfit, Child.cown_refund,
       FTotalTriple.region_storePacked_wpts, FTotalTriple.region_store_wpts,
       FTotalTriple.region_storeAll]
 

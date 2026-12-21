@@ -21,9 +21,7 @@ attribute [local fsym_facts] MemFacts.region_end
 
 include h in
 set_option maxHeartbeats 3100000 in
-/-- One run of `loop66`'s body for the second list (`limits[1]`, `v1`), as `loop66_c0`; when the
-child has no room for this list's node, the first list's kept node says nothing more
-(`kept_not_ok`). -/
+/-- One run of `loop66`'s body for the second list (`limits[1]`, `v1`), as `loop66_c0`. -/
 theorem loop66_c1 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)
     (nsu nsf : List NodeV) (v0 v1 : BitVec 64) (hv1 : v1.toNat + 24 ≤ 2 ^ 63)
     (hf : v1.toNat ≤ capOf nsf) (ok : Bool) (it : Option Ptr) :
@@ -35,8 +33,8 @@ theorem loop66_c1 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option 
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset.loop66
   by_cases hsm : v1.toNat < 2 <;>
-    fsym [loop78_ct CI h ctx Ac Sc Kc (capOf nsf), CAllocSpec.free' h, CAllocSpec.alloc_upTo h hfit,
-      CAllocSpec.resize_upTo h hfit, Child.cown_refund, kept_not_ok,
+    fsym [loop78_ct CI h ctx Ac Sc Kc (capOf nsf) ok, CAllocSpec.free' h,
+      CAllocSpec.alloc_upTo h hfit, CAllocSpec.resize_upTo h hfit, Child.cown_refund,
       FTotalTriple.region_storePacked_wpts, FTotalTriple.region_store_wpts,
       FTotalTriple.region_storeAll]
 
