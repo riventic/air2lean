@@ -921,23 +921,8 @@ theorem ptrAddrOf_of {w : PtrWidth} (hqb : q.block = some b) (h : AddrOf b A P)
 
 /- The owned accesses in a thread (`load`, `store`, byte reads and writes, `@memset`,
 `@memmove`) are their sequential rules with the locality of the access: `fsym` applies each
-sequential rule in a thread goal (`FTTotalTriple.ofSeq`, `Full/AutoThread.lean`), so they have no
-copy here. The one below stays for term-level callers: the thread store rules of `Full/Local`
-(`FTTriple.storeBytesAt`, `storeAt`); delete it when those go through `fsym`. -/
-
-section OwnedBytes
-
-variable {S k al : Nat} {K' : BlockKind} {bs : Array Byte}
-
-/-- `FTotalTriple.storeBytes_bytesAt` in a thread. -/
-theorem storeBytes_bytesAt {bs' : Array Byte} (hn : 0 < bs'.size) (hk : k + bs'.size ≤ bs.size)
-    (ha : (A + q.off.toNat + k) % al = 0) (hK : K' ≠ .constGlobal) :
-    FTTotalTriple (up (bytesAt q A S K' bs)) (Zig.storeBytes (q.add k) al bs')
-      (fun _ => up (bytesAt q A S K' (writeBytes bs k bs'))) :=
-  ofSeq (FTotalTriple.storeBytes_bytesAt hn hk ha hK)
-    (ThreadLocal.storeBytes (OwnsPtr.bytesAt_add hk))
-
-end OwnedBytes
+sequential rule in a thread goal (`FTTotalTriple.ofSeq`, `Full/AutoThread.lean`), also in a
+term-level bridge (`(by fsym : FTTriple P _ _)`), so they have no copy here. -/
 
 end FTTotalTriple
 

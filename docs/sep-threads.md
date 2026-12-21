@@ -248,8 +248,9 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   Done: `Full/Block` (`alloc`, `allocStack`, `free` have no thread copy: a term-level bridge takes
   the step as `(by fsym : FTTriple P _ _)`, whose post is the rule's, `Auto.stepPost`), `Full/Ops`
   (`ptrAddr_of`, `checkAlign_of`, `ptrEqAddr_of`,
-  `ptrProject_of`, `ptrProject_elemOf_of`; `load_bytesAt` and `storeBytes_bytesAt` stay for the
-  rules framed with `bext` in `Full/Local`: `FTTriple.storeAt`, `loadAt`, `ptrProjectAt`).
+  `ptrProject_of`, `ptrProject_elemOf_of`; the loads and stores have no thread copy either: a
+  term-level bridge takes them as `(by fsym : FTTriple P _ _)`; `FTTriple.ptrProjectAt` in
+  `Full/Local` frames `bext`).
   `Full/Region` (`ptrLe_of`, `ptrLt_of`, `checkIndex_of`, `checkSentinelIndex_of`): the pointer
   order and bounds checks read no byte, so their thread rules are the proofs and the sequential
   rules are read from them; these native rules are `@[fsym]` in thread goals. `Full/Mmap`
@@ -475,9 +476,9 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
   `Res`; `FCapture.fork_grant` and `join_regain` are `FOwned.fork`/`join`
   (`tests/roadmap/spawn-failure`, `tests/roadmap/thread-tuples`).
 * **Spawn failure** (`Full/ThreadSpawn.lean`; the resource-free rules are in `SpawnLemmas.lean`):
-  the frame of a failed spawn keeps `FOwned` unchanged (`WP.spawnFailureRetains_fowned`). A
-  store that needs only the size of the value's encoding (the `Io.Group` handle,
-  `Zig.IoGroup.init`) is `FTTriple.storeAt'` (`Full/Local.lean`).
+  the frame of a failed spawn keeps `FOwned` unchanged (`WP.spawnFailureRetains_fowned`). The
+  store of the `Io.Group` handle (`Zig.IoGroup.init`) is `fsym`'s step with the sequential
+  `FTotalTriple.storeBlock` (`Full/Local.lean`) in the thread (`ofSeq`).
 * **Detach** (`Conc/Detach.lean`, off the legacy layer): `not_bytesAt_granted` for
   `up (bytesAt …)` in a part (`FOwned`); a detach keeps the parts by `FOwned.setThread` (a
   `keep`, `Full/ThreadOwned.lean`).
@@ -550,11 +551,10 @@ code is the **one weakest precondition `Proto.WP`** with an opt-in turn cost. Th
 
 `Full/Thread.lean` does not import the legacy layer: clock ownership and `FStepIn` live in
 `ZigLean/Conc/Clock.lean`. The transitional bridge from legacy thread triples
-(`FTTriple.ofTTriple`, `Full/ThreadBridge.lean`) is gone: the primitive thread rules on a block
-held with its extent (`FTTriple.storeBytesAt`, `storeAt`, `storeAt'`, `loadAt`, `ptrProjectAt`,
-`Full/Local.lean`) are the native thread byte rules of `Full/Ops` with `bext` framed, and
-`alloc` and `free` in a thread are the sequential rules of `Full/Block` through `fsym`'s `ofSeq`
-step. No full-state thread
+(`FTTriple.ofTTriple`, `Full/ThreadBridge.lean`) is gone: loads, stores, `alloc` and `free` in a
+thread are the sequential rules of `Full/Ops`, `Full/Local` and `Full/Block` through `fsym`'s
+`ofSeq` step, and `FTTriple.ptrProjectAt` (`Full/Local.lean`) is the native thread rule
+`ptrProject_of` of `Full/Ops` with `bext` framed. No full-state thread
 module imports `ZigLean/Conc/Own.lean`.
 
 ## Strength (D1 for thread triples)

@@ -53,10 +53,8 @@ theorem writeSlot_eq (a : BitVec 32) :
 theorem writeSlot_spec {A : Nat} (hA : A % 4 = 0) (v a : BitVec 32) :
     FTTriple (SlotAt A v) (writeSlot a) (fun _ => SlotAt A a) := by
   rw [writeSlot_eq]
-  refine (FTTriple.storeAt (p := ⟨some 1, 0⟩) (q := ⟨some 1, 0⟩) (b := 1) (A := A) (S := 4)
-    (K := .global) (bs := Enc.encode v) (k := 0) (a := 4) a rfl (by simp [Ptr.add]) (by decide)
-    (by rw [LawfulEnc.size_encode_u32]; decide) (by simpa using hA) (by decide)).frame.post
-    fun _ _ h => ?_
+  refine (by fsym : FTTriple (up (bytesAt ⟨some 1, 0⟩ A 4 .global (Enc.encode v)) ⋆
+    bext 1 4 .global) _ _).frame.post fun _ _ h => ?_
   rwa [wr] at h
 
 /-! ## Protocol -/
