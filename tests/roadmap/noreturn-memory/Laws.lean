@@ -1,4 +1,5 @@
 import ZigLean
+import ZigLean.Mem.Lemmas
 
 /-!
 # `noreturn` in memory: the encodings (B1)

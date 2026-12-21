@@ -3543,12 +3543,11 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- Every other `?T` (also `?*allowzero T`) but an error set: a flag byte after the payload.
     let flagged (c : TyId) := fc.storageExpr c
       s!"Zig.optIsSome ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)}) {rv p}"
+    let loaded := s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
     let some' := match fc.pointeeOf p with
       | .optional c => match fc.tyOfId c with
-        | .ptr .. =>
-          if nullablePtrTy fc.types fc.layouts c then flagged c
-          else s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
-        | .noreturn => s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
+        | .ptr .. => if nullablePtrTy fc.types fc.layouts c then flagged c else loaded
+        | .noreturn => loaded
         | .errorSet (some names) => s!"{errOp fc.errBits "optionalErrorIsSome"} {emitErrorDomain names} {fc.ptrAlign p} {rv p}"
         | _ => flagged c
       | _ => placeholder "is_null_ptr of a non-optional"

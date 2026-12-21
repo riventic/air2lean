@@ -1,7 +1,7 @@
 //! M20: casts (`@intFromPtr`, `@ptrFromInt`, `@ptrCast`, `@constCast`, `@volatileCast`,
 //! `@alignCast`), `@fieldParentPtr`, `packed` and `extern` structs, function pointers, tagged,
-//! bare, `extern` and `packed` unions and error unions in memory, and a write to a `const`
-//! global.
+//! bare, `extern` and `packed` unions and error unions in memory, `noreturn` in memory (`?noreturn`,
+//! `E!noreturn`), and a write to a `const` global.
 
 pub const Point = struct {
     x: u32,
