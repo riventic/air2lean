@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # WABT (`wasm-objdump`) without root, from the pinned release in zig-patch/versions.toml
 # ([ci.wabt], [ci.wabt-aarch64]; sha256-checked), kept under
-# ${AIR2LEAN_TOOLS_DIR:-${AIR2LEAN_CAS_DIR:-$HOME/.cache/air2lean}/tools}/wabt-<sha256>/.
+# ${AIR2LEAN_TOOLS_DIR:-$HOME/.cache/air2lean/tools}/wabt-<sha256>/ (not the
+# content-addressed cache: nothing there may be pruned from under a user)..
 #
 #   scripts/wabt.sh install   download and verify once (idempotent); print the bin directory
 #   scripts/wabt.sh path      print the bin directory if installed (exit 1 if not)
@@ -16,7 +17,7 @@ case $(uname -s)-$(uname -m) in
   *) echo "wabt.sh: no pinned wabt for $(uname -s)-$(uname -m); install wabt with the system package manager" >&2; exit 2 ;;
 esac
 sha=$(zig-patch/toml-get.sh "$table" sha256)
-root=${AIR2LEAN_TOOLS_DIR:-${AIR2LEAN_CAS_DIR:-$HOME/.cache/air2lean}/tools}/wabt-$sha
+root=${AIR2LEAN_TOOLS_DIR:-$HOME/.cache/air2lean/tools}/wabt-$sha
 case ${1:-} in
   path) [ -x "$root/bin/wasm-objdump" ] || { echo "wabt.sh: not installed (run scripts/wabt.sh install)" >&2; exit 1; } ;;
   install)
