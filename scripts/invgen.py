@@ -155,8 +155,34 @@ def open_cases():
 
 
 OPEN_TARGETS, OPEN_CONTRACTS = open_cases()
+
+# The golden modules whose theorems walk loops of their translation (Proofs/<Family>/Proofs.lean):
+# by the target of the public translation, its translated module and namespace, the directory of
+# its case targets, and the Zig versions whose golden case has a translation and case theorems of
+# its own (Proofs/<Family>/ProofsCases.lean, scripts/gen-integrity.py VERBATIM_INSTANCES). A case
+# target holds the invariants of `Proofs/<Family>/Gen/V<v>/H_<host>/Gen.lean` (namespace
+# `<Family>.Gen.V<v>.H_<host>`) at `<directory>/V<v>/H_<host>.lean`.
+GOLDEN = {
+    'Proofs/Basic/Inv.lean': ('Proofs.Basic.Gen', 'Basic', 'Proofs/Basic/Inv', []),
+    'Proofs/Variants/Inv.lean': ('Proofs.Variants.Gen', 'Variants', 'Proofs/Variants/Inv', ['0.14.1']),
+}
+
+
+def golden_targets():
+    """The target of each module of `GOLDEN` and of each of its cases."""
+    host = 'H_' + 'linux'.encode('ascii').hex()
+    targets = []
+    for path, (module, namespace, directory, versions) in GOLDEN.items():
+        targets.append((path, '.', module, namespace))
+        for version in versions:
+            case = f"V{version.replace('.', '_')}.{host}"
+            targets.append((f"{directory}/{case.replace('.', '/')}.lean", '.',
+                            f"{module}.{case}.Gen", f"{namespace}.Gen.{case}"))
+    return targets
+
+
 # Every generated file: (Inv.lean, fixture root, translated module, its namespace)
-TARGETS = FIRST + [target for _, _, target in variants()] + OPEN_TARGETS
+TARGETS = FIRST + [target for _, _, target in variants()] + OPEN_TARGETS + golden_targets()
 CONTRACTS = {**FIRST_CONTRACTS, **OPEN_CONTRACTS,
              **{target[0]: FIRST_CONTRACTS[path] for _, path, target in variants() if path in FIRST_CONTRACTS}}
 
@@ -187,9 +213,16 @@ def sidecar(src, work):
     side = work / 'Gen.source-map.json'
     cases = [checks['Case'](path, [ROOT / air], [*args, '--source-map-json', str(side)], mode, path)
              for path, air, args, mode in checks['FIXTURES'] if path == src]
-    # (a namespaced case translation: its rule of scripts/gen-integrity.py `namespaced_cases`)
+    # (a namespaced case translation, an Open or a golden case: its rule of scripts/gen-integrity.py
+    # `namespaced_cases`)
+    goldens = list(checks['golden_cases']())
     cases += [dataclasses.replace(case, args=[*case.args, '--source-map-json', str(side)])
-              for case in checks['namespaced_cases']([]) if case.path == src]
+              for case in checks['namespaced_cases'](goldens) if case.path == src]
+    if not cases:
+        # (a public golden module, which the translations of several Zig versions may share: the
+        # newest version's, `golden_cases`' first)
+        cases = [dataclasses.replace(case, args=[*case.args, '--source-map-json', str(side)])
+                 for case in goldens if case.path == src][:1]
     if len(cases) != 1:
         sys.exit(f'{src}: {len(cases)} translation cases in scripts/gen-integrity.py, not one')
     case = cases[0]

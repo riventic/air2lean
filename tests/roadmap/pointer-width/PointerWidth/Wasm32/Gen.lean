@@ -11,11 +11,8 @@ structure View where
   rest : Zig.Slice32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc View where
-  size := 12
-  align := 4
-  encode v := Zig.Enc.fields 12 [(0, Zig.Enc.encode v.first), (4, Zig.Enc.encode v.rest)]
-  decode bs := do pure { first := ← Zig.Enc.decodeAt bs 0, rest := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc View :=
+  Zig.Enc.record 12 4 (fun (v : View) => (v.first, v.rest)) (fun t => ({ first := t.1, rest := t.2 } : View)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (Zig.Slice32))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

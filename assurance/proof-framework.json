@@ -440,13 +440,6 @@
       "module": "ZigLean.Witness",
       "status": "target",
       "approved": "coordinator 2026-10-15 (end-state witness commands)"
-    },
-    {
-      "tactic": "when_defined",
-      "kind": "command",
-      "module": "ZigLean.VersionGate",
-      "status": "legacy-to-retire",
-      "approved": "coordinator 2026-10-14 (command gate seed)"
     }
   ],
   "registries": [

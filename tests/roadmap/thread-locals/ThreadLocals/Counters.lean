@@ -60,10 +60,6 @@ theorem u32At_load {p : Ptr} {A : Nat} {K : BlockKind} {b : BlockId} {v : BitVec
 theorem wr (v w : BitVec 32) : writeBytes (Enc.encode v) 0 (Enc.encode w) = Enc.encode w :=
   writeBytes_all (by rw [LawfulEnc.size_encode_u32, LawfulEnc.size_encode_u32])
 
-theorem enc_zero : writeBytes (Array.replicate 4 .undef) 0 (Enc.encode (0 : BitVec 32)) =
-    Enc.encode (0 : BitVec 32) :=
-  writeBytes_all (by simp [LawfulEnc.size_encode_u32])
-
 theorem sep_lcomm {P Q R : FAssn} {r : Res} (h : (P ⋆ (Q ⋆ R)) r) : (Q ⋆ (P ⋆ R)) r :=
   sep_left_comm_eq P Q R ▸ h
 
@@ -295,8 +291,7 @@ theorem seg_spec {b : BlockId} {A : Nat} {v w : BitVec 32} (hA : A % 4 = 0)
   subst x
   refine (FTTriple.liftR_ok hw).bind fun y => FTTriple.lift fun hy => ?_
   subst y
-  refine (FTTriple.storeAt (k := 0) (a := 4) w rfl (by simp [Ptr.add]) (by decide)
-    (by rw [LawfulEnc.size_encode_u32]; decide) (by simpa using hA) (by decide)).post fun _ _ h => ?_
+  refine (by fsym : FTTriple (u32At ⟨some b, 0⟩ A .global b v) _ _).post fun _ _ h => ?_
   rwa [wr] at h
 
 /-- The output: the instance's value, stored in `out` (block `bo`, address `Ao`). -/
@@ -310,8 +305,7 @@ theorem out_spec {b bo : BlockId} {A Ao : Nat} {out : Ptr} {v : BitVec 32} (hA :
   refine FTTriple.pre (P := ⟪x = v⟫ ⋆ (u32At out Ao .stack bo 0 ⋆ u32At ⟨some b, 0⟩ A .global b v))
     (FTTriple.lift fun hx => ?_) fun _ h => sep_lcomm h
   subst x
-  refine (FTTriple.storeAt (k := 0) (a := 4) v hob (by simp [Ptr.add]) (by decide)
-    (by rw [LawfulEnc.size_encode_u32]; decide) (by simp [ho, hAo]) (by decide)).frame.post fun _ _ h => ?_
+  refine (by fsym : FTTriple (u32At out Ao .stack bo 0) _ _).frame.post fun _ _ h => ?_
   rwa [wr] at h
 
 theorem add7 : (Zig.add false (7 : BitVec 32) 1).run = some (.ok 8) := by decide
@@ -539,16 +533,14 @@ theorem main_spec (σ : Placement) (d : Nat) :
   refine WP.map ?_
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
   -- `a = 0`, `b = 0`.
-  refine WP.bind (WP.liftM_fowned ((FTTriple.storeAt (k := 0) (a := 4) (0 : BitVec 32) hab
-    (by simp [Ptr.add]) (by decide) (by simp; decide) (by simp [ha0, hAa]) (by decide)).frame.frameL)
-    ho₂ hc₂ (by rw [htt₂, mem0_size]; decide) F₂ fun _ m₃ r₃ _ ho₃ F₃ hc₃ ht₃ => ?_)
+  refine WP.bind (WP.liftM_fowned (by fsym : FTTriple _ _ _).frame.frameL ho₂ hc₂
+    (by rw [htt₂, mem0_size]; decide) F₂ fun _ m₃ r₃ _ ho₃ F₃ hc₃ ht₃ => ?_)
   rw [upd_upd] at ho₃
-  refine WP.bind (WP.liftM_fowned ((FTTriple.storeAt (k := 0) (a := 4) (0 : BitVec 32) hbb
-    (by simp [Ptr.add]) (by decide) (by simp; decide) (by simp [hb0, hAb]) (by decide)).frameL.frameL)
-    ho₃ hc₃ (by rw [ht₃, htt₂, mem0_size]; decide) F₃ fun _ m₄ r₄ _ ho₄ F₄ hc₄ ht₄ => ?_)
+  refine WP.bind (WP.liftM_fowned (by fsym : FTTriple _ _ _).frameL.frameL ho₃ hc₃
+    (by rw [ht₃, htt₂, mem0_size]; decide) F₃ fun _ m₄ r₄ _ ho₄ F₄ hc₄ ht₄ => ?_)
   rw [upd_upd] at ho₄
   have htt₄ : m₄.threads = (mem0 σ).threads := by rw [ht₄, ht₃, htt₂]
-  rw [enc_zero] at F₄
+  rw [writeBytes_all (by simp [LawfulEnc.size_encode_u32])] at F₄
   dsimp only at F₄ ⊢
   let B : Blks := ⟨s0, s2, ka, kb, Aa, Ab, Ac⟩
   have hB : B.Ok := ⟨hab, hbb, ha0, hb0, hAa, hAb, hAc⟩
@@ -639,10 +631,8 @@ theorem main_spec (σ : Placement) (d : Nat) :
   obtain ⟨rfl, hC₉⟩ := lift_l hq₉
   rw [upd_upd] at ho₉
   refine WP.bind (WP.callRC_ok (v := (8 : BitVec 32)) add7 ?_)
-  refine WP.bind (WP.liftM_fowned ((FTTriple.storeAt (p := ⟨some 0, 0⟩) (k := 0) (a := 4)
-    (8 : BitVec 32) rfl (by simp [Ptr.add]) (by decide) (by rw [LawfulEnc.size_encode_u32]; decide) (by simpa using hAc)
-    (by decide)).frame (R := known 0 Ac))
-    ho₉ hc₉ (by rw [ht₉]; exact hsz₈) hC₉ fun _ m₁₀ r₁₀ _ ho₁₀ hC₁₀ hc₁₀ ht₁₀ => ?_)
+  refine WP.bind (WP.liftM_fowned (by fsym : FTTriple _ _ _).frame ho₉ hc₉
+    (by rw [ht₉]; exact hsz₈) hC₉ fun _ m₁₀ r₁₀ _ ho₁₀ hC₁₀ hc₁₀ ht₁₀ => ?_)
   rw [upd_upd] at ho₁₀
   rw [wr] at hC₁₀
   have hth₁₀ : m₁₀.threads = m₈.threads := by rw [ht₁₀, ht₉]

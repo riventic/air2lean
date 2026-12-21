@@ -13,6 +13,11 @@ byte-identical between the two build.sh runs. The one exception is the Shadow au
 reports, compared up to the name of the extractor's temporary driver file, which differs from
 run to run with or without the cache. Needs what check.sh needs.
 
+Before the three runs the check tree builds what the audits read once without the cache
+(`settle_root`): Lake without the cache calls a root module stale that the cache restored when one of
+its imports was compiled in this checkout, so those modules are rebuilt once in the tree, and both
+modes then see the same root build (tests/roadmap/architecture-audit/claims/test_settle.py).
+
 The runs delete and rebuild the library's outputs, so they run in a check tree
 (`.lake/check-tree/audit-cache`, scripts/check-tree.py), never in the checkout: there they would
 rebuild the shared fixture package under the parallel units of scripts/fixture-checks.py, whose
@@ -36,6 +41,7 @@ REPORTS = ROOT / '.lake/architecture-audit/claims'
 PACKAGE = ROOT / 'tests/roadmap'
 BUILD = PACKAGE / '.lake/build'
 FIXTURES = 7
+CHECKED_ROOTS = ('Proofs.Asm.Gen',)
 DRIVER = re.compile(rb'(?<=/\.lake/assurance/)tmp[A-Za-z0-9_]+\.lean')
 BUILT = re.compile(r'Built AuditClaims\.')
 sys.dont_write_bytecode = True
@@ -53,7 +59,7 @@ def run(argv, store, cwd=ROOT):
     how many fixtures Lake compiled."""
     for outputs in ('lib/lean/AuditClaims', 'ir/AuditClaims'):
         shutil.rmtree(BUILD / outputs, ignore_errors=True)
-    env = {k: v for k, v in os.environ.items() if k != 'AIR2LEAN_CAS_DIR' and not k.startswith('LAKE_')}
+    env = plain_env()
     if store:
         env['AIR2LEAN_CAS_DIR'] = str(store)
     done = subprocess.run(argv, cwd=cwd, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -70,19 +76,60 @@ def outputs():
     return {p.name: DRIVER.sub(b'<driver>.lean', p.read_bytes()) for p in sorted(files)}
 
 
+def plain_env():
+    """The environment of an uncached run: no shared artifact cache, no Lake setting of it."""
+    return {k: v for k, v in os.environ.items() if k != 'AIR2LEAN_CAS_DIR' and not k.startswith('LAKE_')}
+
+
 def require_built_root(targets):
-    """The runs below toggle the cache for the fixtures only; the root package's modules
-    (`targets`, scripts/lean-deps.py --all) must be up to date for Lake with and without it, in
-    the checkout and in the check tree that clones its build. Otherwise the uncached run would
-    rebuild them and compare outputs built from two different root builds."""
-    env = {k: v for k, v in os.environ.items() if k != 'AIR2LEAN_CAS_DIR' and not k.startswith('LAKE_')}
+    """The checkout's root package (`targets`, scripts/lean-deps.py --all) must be built, in the
+    mode its builds use: with the shared artifact cache when AIR2LEAN_CAS_DIR is set (as
+    scripts/fixtures.py and every other Lake of the fixture units run), else plain. The check tree
+    clones this build; this test rebuilds nothing of the checkout's, which parallel units read."""
+    env = os.environ.copy()
+    if env.get('AIR2LEAN_CAS_DIR'):
+        spec = importlib.util.spec_from_file_location('air2lean_cas', ROOT / 'scripts/cas.py')
+        cas = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cas)
+        env.update(cas.lake_env())
     done = subprocess.run(['lake', 'build', '--no-build', *targets], cwd=ROOT, env=env, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if done.returncode:
         stale = re.findall(r'Building (\S+)', done.stdout)
-        raise SystemExit('the root package is not up to date for Lake without the artifact cache (%s); '
-                         'build it first (scripts/full-build.sh), this test rebuilds nothing of it'
-                         % (', '.join(stale[:10]) or done.stdout[-2000:]))
+        raise SystemExit('the root package is not built (%s); build it first (scripts/full-build.sh), '
+                         'this test rebuilds nothing of it' % (', '.join(stale[:10]) or done.stdout[-2000:]))
+
+
+def settle_root(targets):
+    """Make the check tree's root modules agree between the cache and no cache, once, before any run.
+    A module restored from the shared cache has a synthetic trace that Lake accepts only with the
+    cache: when an import of it was compiled in this checkout (a cache miss at its first build),
+    Lake without the cache calls the restored module stale, though the cache calls it up to date. A
+    plain build in the tree (never in the checkout) rebuilds exactly the stale modules and leaves
+    real traces that both modes accept: the root modules the fixtures import (the fixtures' own
+    build), and the generated assembly proofs below `Proofs.Asm.Gen`, which the audit's replay
+    checks though no fixture imports them. Without it the uncached run below would rebuild them and
+    compare outputs built from two different root builds."""
+    run([sys.executable, '-B', str(ROOT / 'scripts/fixtures.py'), 'build', 'AuditClaims'], None)
+    run(['lake', 'build', *(t for t in targets if t.startswith(CHECKED_ROOTS))], None)
+
+
+def differences(a, b, path='$'):
+    """Where two JSON values differ (at most 6 paths, each with a clipped pair of values)."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [d for k in sorted(a.keys() | b.keys()) for d in differences(a.get(k), b.get(k), f'{path}.{k}')][:6]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [d for i, (x, y) in enumerate(zip(a, b)) for d in differences(x, y, f'{path}[{i}]')][:6]
+    return [] if a == b else [f'{path}: {str(a)[:100]!r} vs {str(b)[:100]!r}']
+
+
+def describe(name, plain, cached):
+    if not name.endswith('.json'):
+        return name
+    try:
+        return '%s (%s)' % (name, '; '.join(differences(json.loads(plain.get(name)), json.loads(cached.get(name)))))
+    except (TypeError, ValueError):
+        return name
 
 
 def main(argv):
@@ -99,12 +146,20 @@ def main(argv):
                                *targets], cwd=tree).returncode
     build = ['bash', str(HERE / 'build.sh')]
     fill = [sys.executable, '-B', str(ROOT / 'scripts/cas.py'), 'run', '--', 'lake', 'build', 'AuditClaims']
-    require_built_root(argv)  # the clone of the checkout's build, as up to date as the checkout's
+    settle_root(argv)
     # The extractor records whether its tool olean was reused; a first audit in a new checkout
-    # has no record yet. Make both build.sh runs see the same state.
+    # has no record yet. Make both build.sh runs see the same state, prepared the way the first
+    # of them runs, without the cache.
     import assumptions
-    with assumptions.prepared_tool():
-        pass
+    environment, plain = dict(os.environ), plain_env()
+    os.environ.clear()
+    os.environ.update(plain)
+    try:
+        with assumptions.prepared_tool():
+            pass
+    finally:
+        os.environ.clear()
+        os.environ.update(environment)
     with tempfile.TemporaryDirectory(prefix='air2lean-audit-cache.') as store:
         compiled = {'uncached build.sh': run(build, None)}
         plain, extraction = outputs(), json.dumps(snapshot.extract())
@@ -115,7 +170,7 @@ def main(argv):
                 for (name, count), expected in zip(compiled.items(), (FIXTURES, FIXTURES, 0)) if count != expected]
     changed = sorted(f for f in cached.keys() | plain.keys() if cached.get(f) != plain.get(f))
     if changed or len(plain) != FIXTURES + 4:  # the oleans and the 4 reports
-        failures.append('build.sh from the cache differs from the uncached run: ' + ', '.join(changed or plain))
+        failures.append('build.sh from the cache differs from the uncached run: ' + ', '.join([describe(f, plain, cached) for f in changed] or plain))
     if json.dumps(snapshot.extract()) != extraction:
         failures.append('build.sh from the cache: the exposure extraction differs from the uncached run')
     for failure in failures:

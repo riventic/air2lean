@@ -378,13 +378,16 @@ theorem Fits.stepRel (hP : L.Fits K P U ok) {G₁ : ThreadId → γ} {rX : Res} 
   exact hP.step hiL hU hok (LPh.next_of_eq hph hn) (fun h => nomatch hph.symm.trans h) hst
     (fun _ hp' => hbf) (.release hph hp hfr) hl
 
-/-- `lock`'s loop, `xchg(contended)`, by thread `t` at `spin` (`g`). -/
-theorem wp_xchgLockOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {s : σ}
+/-- `lock`'s loop, `xchg(contended)`, by thread `t` at `spin` (`g`): it holds the lock, or it
+goes to `p`: the futex wait (`wait`, a wait model's next step, `wp_waitOn`) or `spin` (an OS wait
+after steps on the thread's own part, `wp_osWait`: std's translated `Thread.Futex.wait`). -/
+theorem wp_xchgLockOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {p : LPh}
+    (hp : p = .spin ∨ p = .wait) {s : σ}
     {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .spin)
     (hok : ok g) (hi : P.inv (upd G t g) m) {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = t →
       ((r = S.unl ∧ ∃ rL, P.inv (upd G₁ t (L.set g .holds rL)) m') ∨
-       (r ≠ S.unl ∧ P.inv (upd G₁ t (L.set g .wait rnil)) m')) →
+       (r ≠ S.unl ∧ P.inv (upd G₁ t (L.set g p rnil)) m')) →
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((atomicRmwAsC .xchg .acquire 4 L.ptr S.two : CM Tgt σ α).run s) Q G m n := by
@@ -395,12 +398,13 @@ theorem wp_xchgLockOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {s
       (by show L.ph (G₁ t) ≠ _; rw [hg₁, hg]; decide) hcr)
     fun k hk G₁ rX m₁ c r m' hg₁ hiL hU hr => ?_
   have hph : L.pl G₁ t = .spin := by show L.ph (G₁ t) = _; rw [hg₁, hg]
-  obtain ⟨hst, hcu, hcase⟩ := hiL.w.xchgLock S hS hph rfl hr
+  obtain ⟨hst, hcu, hcase⟩ := hiL.w.xchgLock S hS hph hp rfl hr
   refine ⟨hst.threads, h k hk G₁ m' r hcu ?_⟩
   rcases hcase with ⟨hr', hF, hw, hacq⟩ | ⟨hr', hw⟩
   · exact .inl ⟨hr', hP.stepAcq hg₁ hok (LPh.next_of_eq hg rfl)
       (fun h => nomatch hg.symm.trans h) (by rw [hg]; decide) hiL hU hst hF hacq hw⟩
-  · exact .inr ⟨hr', hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl)
+  · rcases hp with rfl | rfl <;>
+    exact .inr ⟨hr', hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl)
       (fun h => nomatch hg.symm.trans h) (by rw [hg]; decide) (by decide) hiL hU hst hw⟩
 
 /-- `unlock`'s `xchg(unlocked)`, by the holder `t` (`g`). -/
@@ -511,7 +515,7 @@ theorem wp_xchgLock (hP : L.Fits K P U fun _ => True) (S : States α) (hS : S.c 
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((atomicRmwAsC .xchg .acquire 4 L.ptr S.two : CM Tgt σ α).run s) Q G m n :=
-  wp_xchgLockOn hP S hS hg trivial hi h
+  wp_xchgLockOn hP S hS (.inr rfl) hg trivial hi h
 
 theorem wp_xchgUnlock (hP : L.Fits K P U fun _ => True) (S : States α) (hS : S.c = L.c)
     {s : σ} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}

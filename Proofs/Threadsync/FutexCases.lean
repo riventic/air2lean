@@ -49,6 +49,38 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
     unfold Thread_Futex_wake LinuxWakeCode.wakeOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
 
+/-- `Thread.Futex.wait`'s Linux code in this program (`LinuxWaitCode`). The errnos past `AGAIN`
+and the error branch are the translation's (`rest`, `kerr`), found by unification. -/
+def Futex.waitCode : LinuxWaitCode Tgt where
+  Er := os_linux_E__enum_1
+  success := os_linux_E__enum_1.SUCCESS
+  intr := os_linux_E__enum_1.INTR
+  again := os_linux_E__enum_1.AGAIN
+  errno := os_linux_errnoFromSyscall
+  errno_woken := errno_nonneg (by decide)
+  errno_mismatch := by unfold os_linux_errnoFromSyscall; rfl
+  errno_interrupted := by unfold os_linux_errnoFromSyscall; rfl
+  impl := Thread_Futex_LinuxImpl_wait
+  -- The generated binds, exits and matches normalized (`fsym_norm`); the futex op (a `FUTEX_OP`
+  -- packed struct, or the literal `128`) is `WAIT | PRIVATE` and the `timespec`'s size `16` by
+  -- `rfl`.
+  impl_eq := ⟨_, fun _ _ => by
+    unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
+      StateT.run_get, StateT.run_pure, StateT.run_modify, Option.isSome_none,
+      Bool.false_eq_true, ↓reduceIte]
+    rfl⟩
+  wait := Thread_Futex_wait
+  -- The payload's tail (0.15.2 returns, 0.14.1 unwraps the payload) and the error branch are
+  -- found by unification.
+  wait_eq := ⟨_, _, fun _ _ => by
+    unfold Thread_Futex_wait LinuxWaitCode.waitOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    rfl, by first | rfl | simp only [Zig.unwrapPayload, CNorm.liftMem_lift_pure]⟩
+
+/-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
+def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
+
 -- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e7578
@@ -94,6 +126,38 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
   wake_eq _ _ := by
     unfold Thread_Futex_wake LinuxWakeCode.wakeOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+
+/-- `Thread.Futex.wait`'s Linux code in this program (`LinuxWaitCode`). The errnos past `AGAIN`
+and the error branch are the translation's (`rest`, `kerr`), found by unification. -/
+def Futex.waitCode : LinuxWaitCode Tgt where
+  Er := os_linux_E__enum_1
+  success := os_linux_E__enum_1.SUCCESS
+  intr := os_linux_E__enum_1.INTR
+  again := os_linux_E__enum_1.AGAIN
+  errno := os_linux_errnoFromSyscall
+  errno_woken := errno_nonneg (by decide)
+  errno_mismatch := by unfold os_linux_errnoFromSyscall; rfl
+  errno_interrupted := by unfold os_linux_errnoFromSyscall; rfl
+  impl := Thread_Futex_LinuxImpl_wait
+  -- The generated binds, exits and matches normalized (`fsym_norm`); the futex op (a `FUTEX_OP`
+  -- packed struct, or the literal `128`) is `WAIT | PRIVATE` and the `timespec`'s size `16` by
+  -- `rfl`.
+  impl_eq := ⟨_, fun _ _ => by
+    unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
+      StateT.run_get, StateT.run_pure, StateT.run_modify, Option.isSome_none,
+      Bool.false_eq_true, ↓reduceIte]
+    rfl⟩
+  wait := Thread_Futex_wait
+  -- The payload's tail (0.15.2 returns, 0.14.1 unwraps the payload) and the error branch are
+  -- found by unification.
+  wait_eq := ⟨_, _, fun _ _ => by
+    unfold Thread_Futex_wait LinuxWaitCode.waitOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    rfl, by first | rfl | simp only [Zig.unwrapPayload, CNorm.liftMem_lift_pure]⟩
+
+/-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
+def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
 
 -- END case instances
 
@@ -147,6 +211,36 @@ def Futex.wakeCode : DarwinWakeCode Tgt where
     unfold Thread_Futex_wake LinuxWakeCode.wakeOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
 
+/-- `Thread.Futex.wait`'s macOS code in this program (`DarwinWaitCode`). The errnos past `EFAULT`
+and the error branch are the translation's (`rest`, `kerr`). `kerr` is found by unification;
+`rest` is written out, since `fsym_norm` unfolds the enum of the errno (`unfoldEnumOfUser`) and
+its application to that value is no unification pattern. -/
+def Futex.waitCode : DarwinWaitCode Tgt where
+  Er := c_darwin_E
+  errOf x := Zig.enumOf (c_darwin_E.ofInt? (Zig.val true x))
+  intr := c_darwin_E.INTR
+  fault := c_darwin_E.FAULT
+  err_intr := rfl
+  err_fault := rfl
+  impl := Thread_Futex_DarwinImpl_wait
+  impl_eq := ⟨fun _ _ x => if x == c_darwin_E.TIMEDOUT then
+      (do ConcM.liftMem (StateT.lift (debug_assert false)); pure (.error "Timeout"))
+    else throw .unreachable, fun _ _ => by
+    unfold Thread_Futex_DarwinImpl_wait DarwinWaitCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
+      StateT.run_get, StateT.run_pure, StateT.run_modify, Option.isSome_none,
+      Bool.false_eq_true, ↓reduceIte, Zig.intCast_unsigned_widen _ 64 (by decide : 32 ≤ 64),
+      CNorm.liftMem_lift_pure]
+    rfl⟩
+  wait := Thread_Futex_wait
+  wait_eq := ⟨_, _, fun _ _ => by
+    unfold Thread_Futex_wait LinuxWaitCode.waitOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    rfl, rfl⟩
+
+/-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
+def Futex.futexWait : FutexWaitCode Tgt := .darwin Futex.waitCode
+
 -- END case instances
 
 end Threadsync.CaseContracts.V0_15_2.H_64617277696e
@@ -193,6 +287,38 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
     unfold Thread_Futex_wake LinuxWakeCode.wakeOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
 
+/-- `Thread.Futex.wait`'s Linux code in this program (`LinuxWaitCode`). The errnos past `AGAIN`
+and the error branch are the translation's (`rest`, `kerr`), found by unification. -/
+def Futex.waitCode : LinuxWaitCode Tgt where
+  Er := os_linux_E__enum_1
+  success := os_linux_E__enum_1.SUCCESS
+  intr := os_linux_E__enum_1.INTR
+  again := os_linux_E__enum_1.AGAIN
+  errno := os_linux_errnoFromSyscall
+  errno_woken := errno_nonneg (by decide)
+  errno_mismatch := by unfold os_linux_errnoFromSyscall; rfl
+  errno_interrupted := by unfold os_linux_errnoFromSyscall; rfl
+  impl := Thread_Futex_LinuxImpl_wait
+  -- The generated binds, exits and matches normalized (`fsym_norm`); the futex op (a `FUTEX_OP`
+  -- packed struct, or the literal `128`) is `WAIT | PRIVATE` and the `timespec`'s size `16` by
+  -- `rfl`.
+  impl_eq := ⟨_, fun _ _ => by
+    unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
+      StateT.run_get, StateT.run_pure, StateT.run_modify, Option.isSome_none,
+      Bool.false_eq_true, ↓reduceIte]
+    rfl⟩
+  wait := Thread_Futex_wait
+  -- The payload's tail (0.15.2 returns, 0.14.1 unwraps the payload) and the error branch are
+  -- found by unification.
+  wait_eq := ⟨_, _, fun _ _ => by
+    unfold Thread_Futex_wait LinuxWaitCode.waitOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    rfl, by first | rfl | simp only [Zig.unwrapPayload, CNorm.liftMem_lift_pure]⟩
+
+/-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
+def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
+
 -- END case instances
 
 end Threadsync.CaseContracts.V0_15_2.H_6c696e7578
@@ -238,6 +364,38 @@ def Futex.wakeCode : LinuxWakeCode Tgt where
   wake_eq _ _ := by
     unfold Thread_Futex_wake LinuxWakeCode.wakeOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+
+/-- `Thread.Futex.wait`'s Linux code in this program (`LinuxWaitCode`). The errnos past `AGAIN`
+and the error branch are the translation's (`rest`, `kerr`), found by unification. -/
+def Futex.waitCode : LinuxWaitCode Tgt where
+  Er := os_linux_E__enum_1
+  success := os_linux_E__enum_1.SUCCESS
+  intr := os_linux_E__enum_1.INTR
+  again := os_linux_E__enum_1.AGAIN
+  errno := os_linux_errnoFromSyscall
+  errno_woken := errno_nonneg (by decide)
+  errno_mismatch := by unfold os_linux_errnoFromSyscall; rfl
+  errno_interrupted := by unfold os_linux_errnoFromSyscall; rfl
+  impl := Thread_Futex_LinuxImpl_wait
+  -- The generated binds, exits and matches normalized (`fsym_norm`); the futex op (a `FUTEX_OP`
+  -- packed struct, or the literal `128`) is `WAIT | PRIVATE` and the `timespec`'s size `16` by
+  -- `rfl`.
+  impl_eq := ⟨_, fun _ _ => by
+    unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.implOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
+      StateT.run_get, StateT.run_pure, StateT.run_modify, Option.isSome_none,
+      Bool.false_eq_true, ↓reduceIte]
+    rfl⟩
+  wait := Thread_Futex_wait
+  -- The payload's tail (0.15.2 returns, 0.14.1 unwraps the payload) and the error branch are
+  -- found by unification.
+  wait_eq := ⟨_, _, fun _ _ => by
+    unfold Thread_Futex_wait LinuxWaitCode.waitOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind]
+    rfl, by first | rfl | simp only [Zig.unwrapPayload, CNorm.liftMem_lift_pure]⟩
+
+/-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
+def Futex.futexWait : FutexWaitCode Tgt := .linux Futex.waitCode
 
 -- END case instances
 

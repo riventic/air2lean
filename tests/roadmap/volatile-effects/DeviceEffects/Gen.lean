@@ -10,11 +10,8 @@ structure Uart where
   data : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Uart where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.status), (4, Zig.Enc.encode v.data)]
-  decode bs := do pure { status := ← Zig.Enc.decodeAt bs 0, data := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc Uart :=
+  Zig.Enc.record 8 4 (fun (v : Uart) => (v.status, v.data)) (fun t => ({ status := t.1, data := t.2 } : Uart)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32))))
 
 /-- The declared device `uart` (`--device-contract`, docs/volatile-effects.md, premise DEV-01): every volatile access is `Zig.vload`/`Zig.vstore` on this register map. -/
 def air2lean_device : Zig.Device := { name := "uart", regs := [

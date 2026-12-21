@@ -17,8 +17,6 @@ section Retain
 variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
   (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind)
 
-attribute [local fsym_facts] MemFacts.region_end
-
 include h in
 set_option maxHeartbeats 4350000 in
 /-- One run of `loop66`'s body for the second list (`limits[1]`, `v1`), as `loop66_c0`. -/

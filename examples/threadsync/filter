@@ -9,6 +9,7 @@ debug.assert
 Thread.Futex.Deadline.
 math.sub
 Thread.Futex.timedWait
+Thread.Futex.wait
 Thread.Futex.DarwinImpl.wait
 Thread.Futex.LinuxImpl.wait
 Thread.Futex.wake

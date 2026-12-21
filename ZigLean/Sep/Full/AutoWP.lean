@@ -67,6 +67,20 @@ theorem WP.liftMem_pure {x : MemM α} {v : α} {m' : Mem}
   · rw [hr] at he; cases he; exact ⟨hsz, h⟩
   · rw [hr] at hn; cases hn
 
+/-- **A raw `MemM` step in partial correctness** (no `FOwned`: a step over memory that the
+protocol's invariant describes directly): no stop. Its errors are ones at which the native
+program stops (`hn`, audit soundness-2026-10-14 S4), so `Proto.ErrOk` holds (`ErrOk.of_run`).
+The walk proves `hn` from the step's error outcome with the library's outcome facts
+(`@[fsym_run]`: `store_native`, `load_native_of_decode`, …, their premises side goals that the
+invariant's facts meet, `wpRunFacts`); a step without such a fact, or whose fact's premises fail,
+is not walked by this rule. -/
+theorem WP.liftMem_native {x : MemM α} {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
+    (hs : P.strict = false) (hn : ∀ e, (x.run m).run = some (.error e) → e.nativeStops)
+    (h : ∀ a m', (x.run m).run = some (.ok (a, m')) →
+      m'.threads.size = m.threads.size ∧ Q a G m' n) :
+    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n :=
+  WP.liftMem (ErrOk.of_run hs hn) h fun _ => .inl hs
+
 /-- **A pure step** (`callRC x`, `liftM x` of a `Result`, in normal form): no stop, its value.
 It throws only errors the protocol allows (`herr`, `Proto.ErrOk`). -/
 theorem WP.liftMem_liftR {x : Result α} {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
@@ -92,6 +106,17 @@ theorem WP.liftMem_liftR {x : Result α} {Q : α → (ThreadId → γ) → Mem �
     | none, _ => rfl
     | some (.error _), hn => simp at hn
     | some (.ok _), hn => simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hn
+
+/-- **A pure step whose result is known** (`hx`, a lemma of the program: `square_run`), as the
+caller's rule `fsym [WP.liftMem_lift_of hx]`: no stop, no error, its value. -/
+theorem WP.liftMem_lift_of {x : Result α} {v : α} {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
+    (hx : x.run = some (.ok v)) (h : Q v G m n) :
+    P.WP t (ConcM.liftMem (StateT.lift x : MemM α) : ConcM Tgt α) Q G m n :=
+  WP.liftMem_pure (by
+    simp only [StateT.run, StateT.lift]
+    apply ExceptT.ext
+    simp [ExceptT.run_map, hx]
+    rfl) rfl h
 
 /-- **A checked unsigned `+` that does not overflow** (as `add_step` of a thread's walk): its
 value as a fact. -/
@@ -205,6 +230,23 @@ retain the zero-divisor error, and signed overflow uses the runtime's existing p
   obtain ⟨b, blk, o, -, -, -, rfl⟩ := load_ok h
   exact hc.readAt _ _ _ _ _
 
+/-- A load keeps the threads, the current thread and the atomic locations (it records a read,
+`Mem.readAt`): the thread count of a raw step's rule (`WP.liftMem_native`). -/
+@[fsym_run] theorem load_fields {T : Type} [Enc T] {m m' : Mem} {p : Ptr} {a : Nat} {v : T}
+    (h : ((load T a p).run m).run = some (.ok (v, m'))) :
+    m'.threads = m.threads ∧ m'.current = m.current ∧ m'.atomics = m.atomics := by
+  obtain ⟨b, blk, o, -, -, -, rfl⟩ := load_ok h
+  exact ⟨Mem.readAt_threads, Mem.readAt_current, Mem.readAt_atomics⟩
+
+/-- What a free keeps: everything but the freed block's `live` flag. -/
+@[fsym_run] theorem free_runFacts {m m' : Mem} {q : Ptr} {x : Unit}
+    (h : ((free q).run m).run = some (.ok (x, m'))) :
+    m'.threads = m.threads ∧ m'.current = m.current ∧ m'.footprint = m.footprint ∧
+      m'.atomics = m.atomics ∧ m'.waiters = m.waiters ∧ m'.woken = m.woken ∧
+      m'.groups = m.groups ∧ m'.blocks.size = m.blocks.size := by
+  obtain ⟨_, _, _, _, rfl⟩ := free_ok h
+  simp
+
 /-- `free` keeps the clocks: what happened before a step still happened before the next after a
 thread frees a block (e.g. a waiter's stack block, `FEvent.Synced.of_clocks`). -/
 @[fsym_run] theorem free_clocks {m m' : Mem} {q : Ptr} {x : Unit}
@@ -248,6 +290,67 @@ theorem WP.spawnC_after {tgt : Tgt} {s : σ}
     exact ⟨g₀, hg₀, fun c m'' hf' => by cases hf'; exact hq⟩
   | some (.error _) => exact ⟨g₁, hg₁, fun _ _ hf' => by cases hf'⟩
   | none => exact ⟨g₁, hg₁, fun _ _ hf' => by cases hf'⟩
+
+/-! ## The errors of a raw step (`WP.liftMem_native`)
+
+The library's facts of a step's error outcome, `∀ e, (x.run m).run = some (.error e) →
+e.nativeStops`, as run lemmas: on the error outcome that the error premise of
+`WP.liftMem_native` (or of a stop's `Step`, `WP.futexWaitC`) introduces, their premises are side
+goals (`wpRunFacts`), which the invariant's facts in the context meet. A step with no fact here
+keeps its error premise open: `fsym` never assumes a step stops the native program. -/
+
+/-- `alloc_native` of a stack local. -/
+theorem allocStack_native {size align : Nat} {m : Mem} :
+    ∀ e, ((allocStack size align).run m).run = some (.error e) → e.nativeStops :=
+  alloc_native
+
+/-- A field pointer out of its block's bounds throws `.illegal`. -/
+theorem ptrProject_native {p : Ptr} {f : Ptr → Ptr} {m : Mem} :
+    ∀ e, ((ptrProject p f).run m).run = some (.error e) → e.nativeStops := by
+  intro e he
+  simp only [ptrProject, StateT.run] at he
+  split at he
+  · simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at he
+  · simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run] at he
+    rw [← he]; rfl
+
+/-- A cancelation point's check of a pending request: no error, no state change. -/
+theorem _root_.Zig.Thread.cancelPending_run (m : Mem) : (Thread.cancelPending.run m).run =
+    some (.ok (m.current != 0 && m.cancels.contains m.current, m)) := rfl
+
+/-- The delivery of the current thread's cancelation request: no error. -/
+theorem _root_.Zig.Thread.takeCancel_run (m : Mem) : (Thread.takeCancel.run m).run =
+    some (.ok ((), { m with cancels := m.cancels.erase m.current })) := rfl
+
+theorem _root_.Zig.Thread.cancelPending_native {m : Mem} :
+    ∀ e, (Thread.cancelPending.run m).run = some (.error e) → e.nativeStops := by
+  intro e h; rw [Thread.cancelPending_run] at h; cases h
+
+theorem _root_.Zig.Thread.cancelPending_ok {m m' : Mem} {b : Bool}
+    (h : (Thread.cancelPending.run m).run = some (.ok (b, m'))) :
+    b = (m.current != 0 && m.cancels.contains m.current) ∧ m' = m := by
+  rw [Thread.cancelPending_run] at h; cases h; exact ⟨rfl, rfl⟩
+
+theorem _root_.Zig.Thread.takeCancel_native {m : Mem} :
+    ∀ e, (Thread.takeCancel.run m).run = some (.error e) → e.nativeStops := by
+  intro e h; rw [Thread.takeCancel_run] at h; cases h
+
+theorem _root_.Zig.Thread.takeCancel_ok {m m' : Mem} {x : Unit}
+    (h : (Thread.takeCancel.run m).run = some (.ok (x, m'))) :
+    m' = { m with cancels := m.cancels.erase m.current } := by
+  rw [Thread.takeCancel_run] at h; cases h; rfl
+
+attribute [fsym_run] Thread.cancelPending_native Thread.cancelPending_ok Thread.takeCancel_native
+  Thread.takeCancel_ok
+
+attribute [fsym_run] alloc_native allocStack_native store_native storeUndef_native
+  storeBytes_native loadBytes_native load_native_of_decode free_native ptrProject_native
+  atomicStoreAt_native_single atomicLoadAt_native_single futexWait_native_of_curBytes
+  MemM.native_get MemM.native_pure MemM.native_set MemM.native_modify
+
+-- (the first registered: tried after every other rule for a memory step, `WP.liftMem_fowned`
+-- first, so a step over the thread's own part takes the thread triple)
+attribute [fsym] WP.liftMem_native
 
 -- (after the general pure step: tried first, they leave facts instead of a run's equation)
 attribute [fsym] WP.liftMem_liftR

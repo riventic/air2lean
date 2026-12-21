@@ -160,7 +160,7 @@ theorem loop_total {mb : Lean.Order.MonoBind (MM countTokensLocals)} (sl : Slice
         ⟪r = (.br9, t) ∧ t.count.toNat = tokens .start xs % 2 ^ 32⟫ ⋆ (up (arr sl.ptr xs) ⋆ plain)) :=
   (FTotalTriple.loop_dispatch (·.dispatchValue10) (inv sl xs) (unread xs) rank 3 (post sl xs)
     (step sl xs hlen) s).eupd
-    (by unfold inv counted; simp only [hi, hc, hk]; fsym_entail; simp)
+    (by unfold inv counted; simp only [hi, hc, hk]; fsym_entail)
     |>.eupd_post fun ⟨e, t⟩ => EUpd.of_imp fun _ h => by
       obtain ⟨⟨he, ht⟩, h⟩ := sep_lift.mp h
       exact ⟨t, sep_lift.mpr ⟨⟨by simp only at he; rw [he], ht⟩, h⟩⟩

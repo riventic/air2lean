@@ -9,11 +9,8 @@ structure Tag where
   n : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Tag where
-  size := 5
-  align := 1
-  encode v := Zig.Enc.fields 5 [(0, Zig.Enc.encode v.name), (4, Zig.Enc.encode v.n)]
-  decode bs := do pure { name := ← Zig.Enc.decodeAt bs 0, n := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc Tag :=
+  Zig.Enc.record 5 1 (fun (v : Tag) => (v.name, v.n)) (fun t => ({ name := t.1, n := t.2 } : Tag)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Vector (BitVec 8) 4)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 8))))
 
 inductive Color where
   | red

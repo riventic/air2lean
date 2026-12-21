@@ -9,11 +9,8 @@ structure Node where
   next : Option (Zig.Ptr)
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Node where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(8, Zig.Enc.encode v.v), (0, Zig.Enc.encode v.next)]
-  decode bs := do pure { v := ← Zig.Enc.decodeAt bs 8, next := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Node :=
+  Zig.Enc.record 16 8 (fun (v : Node) => (v.v, v.next)) (fun t => ({ v := t.1, next := t.2 } : Node)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Option (Zig.Ptr)))))
 
 structure Thread_SpawnConfig where
   stack_size : BitVec 64

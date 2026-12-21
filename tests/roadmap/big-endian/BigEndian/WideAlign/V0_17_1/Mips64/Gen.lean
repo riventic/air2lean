@@ -103,33 +103,24 @@ structure SV where
   v : Zig.Vec (BitVec 32) 4
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc SV where
-  size := 32
-  align := 16
-  encode v := Zig.Enc.fields 32 [(16, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.v)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 16, v := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc SV :=
+  Zig.Enc.record 32 16 (fun (v : SV) => (v.a, v.v)) (fun t => ({ a := t.1, v := t.2 } : SV)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Vec (BitVec 32) 4))))
 
 structure SU where
   a : BitVec 8
   b : BitVec 128
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc SU where
-  size := 32
-  align := 16
-  encode v := Zig.Enc.fields 32 [(16, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 16, b := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc SU :=
+  Zig.Enc.record 32 16 (fun (v : SU) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : SU)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 128))))
 
 structure SF where
   a : BitVec 8
   f : Zig.F128
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc SF where
-  size := 32
-  align := 16
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.a), (16, Zig.Enc.encode v.f)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, f := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc SF :=
+  Zig.Enc.record 32 16 (fun (v : SF) => (v.a, v.f)) (fun t => ({ a := t.1, f := t.2 } : SF)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (Zig.F128))))
 
 structure PS where
   lo : BitVec 64

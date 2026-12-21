@@ -72,6 +72,7 @@ def mutexCode : ThreadMutexCode Tgt where
   dassert := debug_assert
   dassert_true := rfl
   W := Futex.wakeCode
+  FW := Futex.waitCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -96,7 +97,7 @@ def mutexCode : ThreadMutexCode Tgt where
   body := Thread_Mutex_FutexImpl_lockSlow.loop16
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
-      pure_bind, Norm.ite_bind]
+      pure_bind, Norm.ite_bind] <;> rfl
   sk
     | .br15 => pure .ret
     | e => pure e
@@ -156,6 +157,7 @@ def mutexCode : ThreadMutexCode Tgt where
   dassert := debug_assert
   dassert_true := rfl
   W := Futex.wakeCode
+  FW := Futex.waitCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -180,7 +182,7 @@ def mutexCode : ThreadMutexCode Tgt where
   body := Thread_Mutex_FutexImpl_lockSlow.loop16
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
-      pure_bind, Norm.ite_bind]
+      pure_bind, Norm.ite_bind] <;> rfl
   sk
     | .br15 => pure .ret
     | e => pure e
@@ -240,6 +242,7 @@ def mutexCode : ThreadMutexCode Tgt where
   dassert := debug_assert
   dassert_true := rfl
   W := Futex.wakeCode
+  FW := Futex.waitCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -264,7 +267,7 @@ def mutexCode : ThreadMutexCode Tgt where
   body := Thread_Mutex_FutexImpl_lockSlow.loop16
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
-      pure_bind, Norm.ite_bind]
+      pure_bind, Norm.ite_bind] <;> rfl
   sk
     | .br15 => pure .ret
     | e => pure e
@@ -324,6 +327,7 @@ def mutexCode : ThreadMutexCode Tgt where
   dassert := debug_assert
   dassert_true := rfl
   W := Futex.wakeCode
+  FW := Futex.waitCode
   σt := Thread_Mutex_FutexImpl_tryLockLocals
   Et := Thread_Mutex_FutexImpl_tryLockExit
   tret := .ret
@@ -348,7 +352,7 @@ def mutexCode : ThreadMutexCode Tgt where
   body := Thread_Mutex_FutexImpl_lockSlow.loop16
   body_eq _ := by
     simp only [Thread_Mutex_FutexImpl_lockSlow.loop16, ThreadMutexCode.bodyOf, bind_assoc,
-      pure_bind, Norm.ite_bind]
+      pure_bind, Norm.ite_bind] <;> rfl
   sk
     | .br15 => pure .ret
     | e => pure e
@@ -398,20 +402,6 @@ open Zig.MutexCounter
 
 -- BEGIN case instances from counter
 
-/-- The bytes of the `Counter` at the end: the word `w` and the counter `4`. -/
-theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
-    (hw : (intOfBytes 32 (bs.extract 0 4)).run = some (.ok w))
-    (hn' : (intOfBytes 32 (bs.extract 4 8)).run = some (.ok (BitVec.ofNat 32 4))) :
-    Enc.decode (α := Counter) (bs.extract 0 (0 + Enc.size Counter)) =
-      pure { m := mutexCode.mutexOf w, n := BitVec.ofNat 32 4 } := by
-  have hw2 : intOfBytes 32 (bs.extract 0 4) = pure w := ExceptT.ext (by rw [hw]; rfl)
-  have hn2 : intOfBytes 32 (bs.extract 4 8) = pure (BitVec.ofNat 32 4) :=
-    ExceptT.ext (by rw [hn']; rfl)
-  have h4 : alignUp ((32 + 7) / 8) (intAlign 32) = 4 := by decide
-  simp only [Enc.decode, Enc.decodeAt, Enc.size, intSize, Array.extract_extract, Nat.zero_add,
-    Nat.add_zero, Nat.min_def, h4, Nat.le_refl, ↓reduceIte, show (4 : Nat) ≤ 8 by decide,
-    show (4 + 4 : Nat) ≤ 8 by decide, show (4 + 4 : Nat) = 8 by rfl, hw2, hn2, pure_bind] <;> rfl
-
 /-! The code equations, stated before the instance (as `Proofs/Threadsync/Handoff.lean` does):
 `dispatch`'s with `work` abstracted, `work`'s and `main`'s with their matches as the named
 `kW`/`finW` and `finM`. -/
@@ -459,7 +449,13 @@ def code : ThreadMutexCounterCode Tgt where
   zC_bytes := by decide +kernel
   nOf c := c.n
   size_eq := rfl
-  decode hs hw hn := ⟨_, cnt_decode hs hw hn, rfl⟩
+  -- the `Counter`'s decode from its fields' (`Enc.record_decodeAt_of_reads`): the mutex's word
+  -- inside its three one-field structs, then the counter
+  decode _ hw hn := ⟨_, Enc.record_decodeAt_of_reads
+    (.cons ((Enc.decodeAt_extract rfl (by decide)).trans
+      (Enc.record_decodeAt_last rfl (by decide) (Enc.record_decodeAt_last rfl (by decide)
+        (Enc.record_decodeAt_last rfl (by decide) (Enc.decodeAt_int (by decide) hw)))))
+    (.last ((Enc.decodeAt_extract rfl (by decide)).trans (Enc.decodeAt_int (by decide) hn)))), rfl⟩
   sw := Tgt.work
   workOf
     | .work p => some p
@@ -513,9 +509,6 @@ theorem mutexCounter_completes :
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-nonvacuity_witness cnt_decode :=
-  ⟨Enc.encode (0 : BitVec 32) ++ Enc.encode (4 : BitVec 32), 0, by decide +kernel,
-    by with_unfolding_all rfl, by with_unfolding_all rfl, trivial⟩
 -- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e7578.MutexCounter
@@ -527,20 +520,6 @@ open Zig.MutexCounter
 
 -- BEGIN case instances from counter
 
-/-- The bytes of the `Counter` at the end: the word `w` and the counter `4`. -/
-theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
-    (hw : (intOfBytes 32 (bs.extract 0 4)).run = some (.ok w))
-    (hn' : (intOfBytes 32 (bs.extract 4 8)).run = some (.ok (BitVec.ofNat 32 4))) :
-    Enc.decode (α := Counter) (bs.extract 0 (0 + Enc.size Counter)) =
-      pure { m := mutexCode.mutexOf w, n := BitVec.ofNat 32 4 } := by
-  have hw2 : intOfBytes 32 (bs.extract 0 4) = pure w := ExceptT.ext (by rw [hw]; rfl)
-  have hn2 : intOfBytes 32 (bs.extract 4 8) = pure (BitVec.ofNat 32 4) :=
-    ExceptT.ext (by rw [hn']; rfl)
-  have h4 : alignUp ((32 + 7) / 8) (intAlign 32) = 4 := by decide
-  simp only [Enc.decode, Enc.decodeAt, Enc.size, intSize, Array.extract_extract, Nat.zero_add,
-    Nat.add_zero, Nat.min_def, h4, Nat.le_refl, ↓reduceIte, show (4 : Nat) ≤ 8 by decide,
-    show (4 + 4 : Nat) ≤ 8 by decide, show (4 + 4 : Nat) = 8 by rfl, hw2, hn2, pure_bind] <;> rfl
-
 /-! The code equations, stated before the instance (as `Proofs/Threadsync/Handoff.lean` does):
 `dispatch`'s with `work` abstracted, `work`'s and `main`'s with their matches as the named
 `kW`/`finW` and `finM`. -/
@@ -588,7 +567,13 @@ def code : ThreadMutexCounterCode Tgt where
   zC_bytes := by decide +kernel
   nOf c := c.n
   size_eq := rfl
-  decode hs hw hn := ⟨_, cnt_decode hs hw hn, rfl⟩
+  -- the `Counter`'s decode from its fields' (`Enc.record_decodeAt_of_reads`): the mutex's word
+  -- inside its three one-field structs, then the counter
+  decode _ hw hn := ⟨_, Enc.record_decodeAt_of_reads
+    (.cons ((Enc.decodeAt_extract rfl (by decide)).trans
+      (Enc.record_decodeAt_last rfl (by decide) (Enc.record_decodeAt_last rfl (by decide)
+        (Enc.record_decodeAt_last rfl (by decide) (Enc.decodeAt_int (by decide) hw)))))
+    (.last ((Enc.decodeAt_extract rfl (by decide)).trans (Enc.decodeAt_int (by decide) hn)))), rfl⟩
   sw := Tgt.work
   workOf
     | .work p => some p
@@ -642,9 +627,6 @@ theorem mutexCounter_completes :
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-nonvacuity_witness cnt_decode :=
-  ⟨Enc.encode (0 : BitVec 32) ++ Enc.encode (4 : BitVec 32), 0, by decide +kernel,
-    by with_unfolding_all rfl, by with_unfolding_all rfl, trivial⟩
 -- END case instances
 
 end Threadsync.CaseContracts.V0_14_1.H_6c696e75782d61617263683634.MutexCounter
@@ -656,20 +638,6 @@ open Zig.MutexCounter
 
 -- BEGIN case instances from counter
 
-/-- The bytes of the `Counter` at the end: the word `w` and the counter `4`. -/
-theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
-    (hw : (intOfBytes 32 (bs.extract 0 4)).run = some (.ok w))
-    (hn' : (intOfBytes 32 (bs.extract 4 8)).run = some (.ok (BitVec.ofNat 32 4))) :
-    Enc.decode (α := Counter) (bs.extract 0 (0 + Enc.size Counter)) =
-      pure { m := mutexCode.mutexOf w, n := BitVec.ofNat 32 4 } := by
-  have hw2 : intOfBytes 32 (bs.extract 0 4) = pure w := ExceptT.ext (by rw [hw]; rfl)
-  have hn2 : intOfBytes 32 (bs.extract 4 8) = pure (BitVec.ofNat 32 4) :=
-    ExceptT.ext (by rw [hn']; rfl)
-  have h4 : alignUp ((32 + 7) / 8) (intAlign 32) = 4 := by decide
-  simp only [Enc.decode, Enc.decodeAt, Enc.size, intSize, Array.extract_extract, Nat.zero_add,
-    Nat.add_zero, Nat.min_def, h4, Nat.le_refl, ↓reduceIte, show (4 : Nat) ≤ 8 by decide,
-    show (4 + 4 : Nat) ≤ 8 by decide, show (4 + 4 : Nat) = 8 by rfl, hw2, hn2, pure_bind] <;> rfl
-
 /-! The code equations, stated before the instance (as `Proofs/Threadsync/Handoff.lean` does):
 `dispatch`'s with `work` abstracted, `work`'s and `main`'s with their matches as the named
 `kW`/`finW` and `finM`. -/
@@ -717,7 +685,13 @@ def code : ThreadMutexCounterCode Tgt where
   zC_bytes := by decide +kernel
   nOf c := c.n
   size_eq := rfl
-  decode hs hw hn := ⟨_, cnt_decode hs hw hn, rfl⟩
+  -- the `Counter`'s decode from its fields' (`Enc.record_decodeAt_of_reads`): the mutex's word
+  -- inside its three one-field structs, then the counter
+  decode _ hw hn := ⟨_, Enc.record_decodeAt_of_reads
+    (.cons ((Enc.decodeAt_extract rfl (by decide)).trans
+      (Enc.record_decodeAt_last rfl (by decide) (Enc.record_decodeAt_last rfl (by decide)
+        (Enc.record_decodeAt_last rfl (by decide) (Enc.decodeAt_int (by decide) hw)))))
+    (.last ((Enc.decodeAt_extract rfl (by decide)).trans (Enc.decodeAt_int (by decide) hn)))), rfl⟩
   sw := Tgt.work
   workOf
     | .work p => some p
@@ -771,9 +745,6 @@ theorem mutexCounter_completes :
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-nonvacuity_witness cnt_decode :=
-  ⟨Enc.encode (0 : BitVec 32) ++ Enc.encode (4 : BitVec 32), 0, by decide +kernel,
-    by with_unfolding_all rfl, by with_unfolding_all rfl, trivial⟩
 -- END case instances
 
 end Threadsync.CaseContracts.V0_15_2.H_6c696e7578.MutexCounter
@@ -785,20 +756,6 @@ open Zig.MutexCounter
 
 -- BEGIN case instances from counter
 
-/-- The bytes of the `Counter` at the end: the word `w` and the counter `4`. -/
-theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
-    (hw : (intOfBytes 32 (bs.extract 0 4)).run = some (.ok w))
-    (hn' : (intOfBytes 32 (bs.extract 4 8)).run = some (.ok (BitVec.ofNat 32 4))) :
-    Enc.decode (α := Counter) (bs.extract 0 (0 + Enc.size Counter)) =
-      pure { m := mutexCode.mutexOf w, n := BitVec.ofNat 32 4 } := by
-  have hw2 : intOfBytes 32 (bs.extract 0 4) = pure w := ExceptT.ext (by rw [hw]; rfl)
-  have hn2 : intOfBytes 32 (bs.extract 4 8) = pure (BitVec.ofNat 32 4) :=
-    ExceptT.ext (by rw [hn']; rfl)
-  have h4 : alignUp ((32 + 7) / 8) (intAlign 32) = 4 := by decide
-  simp only [Enc.decode, Enc.decodeAt, Enc.size, intSize, Array.extract_extract, Nat.zero_add,
-    Nat.add_zero, Nat.min_def, h4, Nat.le_refl, ↓reduceIte, show (4 : Nat) ≤ 8 by decide,
-    show (4 + 4 : Nat) ≤ 8 by decide, show (4 + 4 : Nat) = 8 by rfl, hw2, hn2, pure_bind] <;> rfl
-
 /-! The code equations, stated before the instance (as `Proofs/Threadsync/Handoff.lean` does):
 `dispatch`'s with `work` abstracted, `work`'s and `main`'s with their matches as the named
 `kW`/`finW` and `finM`. -/
@@ -846,7 +803,13 @@ def code : ThreadMutexCounterCode Tgt where
   zC_bytes := by decide +kernel
   nOf c := c.n
   size_eq := rfl
-  decode hs hw hn := ⟨_, cnt_decode hs hw hn, rfl⟩
+  -- the `Counter`'s decode from its fields' (`Enc.record_decodeAt_of_reads`): the mutex's word
+  -- inside its three one-field structs, then the counter
+  decode _ hw hn := ⟨_, Enc.record_decodeAt_of_reads
+    (.cons ((Enc.decodeAt_extract rfl (by decide)).trans
+      (Enc.record_decodeAt_last rfl (by decide) (Enc.record_decodeAt_last rfl (by decide)
+        (Enc.record_decodeAt_last rfl (by decide) (Enc.decodeAt_int (by decide) hw)))))
+    (.last ((Enc.decodeAt_extract rfl (by decide)).trans (Enc.decodeAt_int (by decide) hn)))), rfl⟩
   sw := Tgt.work
   workOf
     | .work p => some p
@@ -900,9 +863,6 @@ theorem mutexCounter_completes :
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-nonvacuity_witness cnt_decode :=
-  ⟨Enc.encode (0 : BitVec 32) ++ Enc.encode (4 : BitVec 32), 0, by decide +kernel,
-    by with_unfolding_all rfl, by with_unfolding_all rfl, trivial⟩
 -- END case instances
 
 end Threadsync.CaseContracts.V0_15_2.H_6c696e75782d61617263683634.MutexCounter
@@ -914,20 +874,6 @@ open Zig.MutexCounter
 
 -- BEGIN case instances from counter
 
-/-- The bytes of the `Counter` at the end: the word `w` and the counter `4`. -/
-theorem cnt_decode {bs : Array Byte} {w : BitVec 32} (_hs : bs.size = 8)
-    (hw : (intOfBytes 32 (bs.extract 0 4)).run = some (.ok w))
-    (hn' : (intOfBytes 32 (bs.extract 4 8)).run = some (.ok (BitVec.ofNat 32 4))) :
-    Enc.decode (α := Counter) (bs.extract 0 (0 + Enc.size Counter)) =
-      pure { m := mutexCode.mutexOf w, n := BitVec.ofNat 32 4 } := by
-  have hw2 : intOfBytes 32 (bs.extract 0 4) = pure w := ExceptT.ext (by rw [hw]; rfl)
-  have hn2 : intOfBytes 32 (bs.extract 4 8) = pure (BitVec.ofNat 32 4) :=
-    ExceptT.ext (by rw [hn']; rfl)
-  have h4 : alignUp ((32 + 7) / 8) (intAlign 32) = 4 := by decide
-  simp only [Enc.decode, Enc.decodeAt, Enc.size, intSize, Array.extract_extract, Nat.zero_add,
-    Nat.add_zero, Nat.min_def, h4, Nat.le_refl, ↓reduceIte, show (4 : Nat) ≤ 8 by decide,
-    show (4 + 4 : Nat) ≤ 8 by decide, show (4 + 4 : Nat) = 8 by rfl, hw2, hn2, pure_bind] <;> rfl
-
 /-! The code equations, stated before the instance (as `Proofs/Threadsync/Handoff.lean` does):
 `dispatch`'s with `work` abstracted, `work`'s and `main`'s with their matches as the named
 `kW`/`finW` and `finM`. -/
@@ -975,7 +921,13 @@ def code : ThreadMutexCounterCode Tgt where
   zC_bytes := by decide +kernel
   nOf c := c.n
   size_eq := rfl
-  decode hs hw hn := ⟨_, cnt_decode hs hw hn, rfl⟩
+  -- the `Counter`'s decode from its fields' (`Enc.record_decodeAt_of_reads`): the mutex's word
+  -- inside its three one-field structs, then the counter
+  decode _ hw hn := ⟨_, Enc.record_decodeAt_of_reads
+    (.cons ((Enc.decodeAt_extract rfl (by decide)).trans
+      (Enc.record_decodeAt_last rfl (by decide) (Enc.record_decodeAt_last rfl (by decide)
+        (Enc.record_decodeAt_last rfl (by decide) (Enc.decodeAt_int (by decide) hw)))))
+    (.last ((Enc.decodeAt_extract rfl (by decide)).trans (Enc.decodeAt_int (by decide) hn)))), rfl⟩
   sw := Tgt.work
   workOf
     | .work p => some p
@@ -1029,9 +981,6 @@ theorem mutexCounter_completes :
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-nonvacuity_witness cnt_decode :=
-  ⟨Enc.encode (0 : BitVec 32) ++ Enc.encode (4 : BitVec 32), 0, by decide +kernel,
-    by with_unfolding_all rfl, by with_unfolding_all rfl, trivial⟩
 -- END case instances
 
 end Threadsync.CaseContracts.V0_15_2.H_64617277696e.MutexCounter

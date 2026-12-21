@@ -341,12 +341,6 @@ theorem WP.osUnfairWaitC {p : Ptr} {s : σ} {Q : Unit × σ → (ThreadId → γ
 /-- `Thread.isTask`: whether the current thread is an `Io` task; the memory stays. -/
 theorem isTask_run (m : Mem) : (Thread.isTask.run m).run = some (.ok (m.current != 0, m)) := rfl
 
-/-- `Thread.Futex.wait` is the futex wait of `Io.futexWait` (0.15.2 has no `Io`). -/
-theorem threadFutexWaitC_eq (p : Ptr) (e : BitVec 32) :
-    (threadFutexWaitC p e : CM Tgt σ Unit) = futexWaitC ⟨⟩ p e := by
-  unfold threadFutexWaitC futexWaitC; rw [show (Packed.toBits e).setWidth 32 = e from
-    BitVec.setWidth_eq e]
-
 theorem threadFutexWakeC_eq (p : Ptr) (c : BitVec 32) :
     (threadFutexWakeC p c : CM Tgt σ Unit) = futexWakeC ⟨⟩ p c := rfl
 

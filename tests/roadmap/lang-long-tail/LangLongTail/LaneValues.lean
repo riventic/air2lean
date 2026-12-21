@@ -8,71 +8,50 @@ structure Lanes_u8_Holder where
   p : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Lanes_u8_Holder where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Lanes_u8_Holder :=
+  Zig.Enc.record 8 8 (fun (v : Lanes_u8_Holder) => (v.p)) (fun t => ({ p := t } : Lanes_u8_Holder)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Ptr)))
 
 structure Lanes_u64_Holder where
   p : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Lanes_u64_Holder where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Lanes_u64_Holder :=
+  Zig.Enc.record 8 8 (fun (v : Lanes_u64_Holder) => (v.p)) (fun t => ({ p := t } : Lanes_u64_Holder)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Ptr)))
 
 structure Lanes_u32_Holder where
   p : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Lanes_u32_Holder where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Lanes_u32_Holder :=
+  Zig.Enc.record 8 8 (fun (v : Lanes_u32_Holder) => (v.p)) (fun t => ({ p := t } : Lanes_u32_Holder)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Ptr)))
 
 structure Lanes_u128_Holder where
   p : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Lanes_u128_Holder where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Lanes_u128_Holder :=
+  Zig.Enc.record 8 8 (fun (v : Lanes_u128_Holder) => (v.p)) (fun t => ({ p := t } : Lanes_u128_Holder)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Ptr)))
 
 structure Lanes_i16_Holder where
   p : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Lanes_i16_Holder where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Lanes_i16_Holder :=
+  Zig.Enc.record 8 8 (fun (v : Lanes_i16_Holder) => (v.p)) (fun t => ({ p := t } : Lanes_i16_Holder)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Ptr)))
 
 structure Lanes_f64_Holder where
   p : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Lanes_f64_Holder where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Lanes_f64_Holder :=
+  Zig.Enc.record 8 8 (fun (v : Lanes_f64_Holder) => (v.p)) (fun t => ({ p := t } : Lanes_f64_Holder)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Ptr)))
 
 structure Lanes_f32_Holder where
   p : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Lanes_f32_Holder where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Lanes_f32_Holder :=
+  Zig.Enc.record 8 8 (fun (v : Lanes_f32_Holder) => (v.p)) (fun t => ({ p := t } : Lanes_f32_Holder)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Ptr)))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [

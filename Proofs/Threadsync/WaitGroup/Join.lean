@@ -93,7 +93,7 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
 theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res} {w : Bool}
     (hi : (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .j1, wk := w })) m)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k G₁ m', n = k + 1 → BlkOk m' → (∀ b k, m'.freeRaces b k = false) → joinedAll 0 m' →
+    (h : ∀ k G₁ m', n = k + 1 → st.BlkOk m' → (∀ b k, m'.freeRaces b k = false) → joinedAll 0 m' →
       Q ((), s) G₁ m' k) :
     (proto Lo taskOf).WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩

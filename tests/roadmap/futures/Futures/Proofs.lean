@@ -1,5 +1,6 @@
 import Futures.Gen
 import ZigLean.Conc.FutureLemmas
+import ZigLean.Sep.Full.AutoWP
 
 /-!
 # C08: `Io.Future` proofs over every schedule
@@ -17,9 +18,10 @@ every oracle and every fuel).
 - The generated dispatcher runs exactly the worker and writes its result (`*_dispatch`), and
   the captured tuple is classified field by field (`*_captures`).
 
-Each step's error is one at which the native program stops, from a library outcome fact
-(`alloc_native`, `store_native`, `free_native`); workaround (engine ledger #errok-native): the
-hand walks pass it by `ErrOk.of_run`.
+`fsym` walks each `main` (`*_wp`): the protocol's rules for `Io.async`, `await` and `cancel`, and
+the raw memory steps (`WP.liftMem_native`), whose errors are ones at which the native program
+stops by the library's outcome facts (`alloc_native`, `store_native`, `free_native`) and, for the
+loads of the future, by the spawner's facts below (`consumed_err`).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto
@@ -177,59 +179,106 @@ theorem undef_u32 (v : BitVec 32) :
       Result (BitVec 32)).run = some (.error .unspecified) := by decide
   rw [h] at this; cases this
 
+/-! ### The spawner's facts, in the forms the walks take
+
+Each walk (`fsym`) takes these as the caller's lemmas: the facts of a step's run (its first premise
+the run, its others hypotheses: `wpRunFacts`) and the protocol's `await`/`cancel` after a spawn. -/
+
+/-- The future record's allocation (`Future.slotAlloc`): the next block. -/
+theorem slotAlloc_runFacts {α : Type} [Enc α] {m m' : Mem} {q : Ptr}
+    (h : ((Future.slotAlloc α).run m).run = some (.ok (q, m'))) :
+    q = ⟨some m.blocks.size, 0⟩ ∧ m'.blocks.size = m.blocks.size + 1 := alloc_size h
+
+/-- A load of the consumed future that `main` stored at `p` throws only errors at which the
+native program stops (`FutureProto.reads_consumed_def`). -/
+theorem consumed_err {α : Type} [Enc α] {p : Ptr} {r : α} {m m' : Mem} {x : Unit} {e : Error}
+    (hs : (Enc.encode r).size = Enc.size α) (hd : Enc.decode (Enc.encode r) = (pure r : Result α))
+    (hund : ∀ v, Enc.decode (Array.replicate (Enc.size α) Byte.undef) ≠ (pure v : Result α))
+    (ha : Future.align α = 8)
+    (hl : ((load (Future α) (Future.align α) p).run m').run = some (.error e))
+    (hst : ((store 8 p ({ task := none, result := some r } : Future α)).run m).run =
+      some (.ok (x, m'))) : e.nativeStops :=
+  (FutureProto.reads_consumed_def hs hd hund (ha ▸ hst)).1 e hl
+
+/-- … and reads it back. -/
+theorem consumed_ok {α : Type} [Enc α] {p : Ptr} {r : α} {m m' m'' : Mem} {x : Unit}
+    (hs : (Enc.encode r).size = Enc.size α) (hd : Enc.decode (Enc.encode r) = (pure r : Result α))
+    (hund : ∀ v, Enc.decode (Array.replicate (Enc.size α) Byte.undef) ≠ (pure v : Result α))
+    (ha : Future.align α = 8) {fu : Future α}
+    (hl : ((load (Future α) (Future.align α) p).run m').run = some (.ok (fu, m'')))
+    (hst : ((store 8 p ({ task := none, result := some r } : Future α)).run m).run =
+      some (.ok (x, m'))) : fu = { task := none, result := some r } :=
+  (FutureProto.reads_consumed_def hs hd hund (ha ▸ hst)).2 fu m'' hl
+
+/-- After the spawn (the task's id stored into the record at block `b`) and the store of the
+pending future into `main`'s storage (block 0, below the floor): the future decodes
+(`pending_view`). -/
+theorem pending_dec {α : Type} [Enc α] {b : Nat} {child : ThreadId} {m₄ m₅ m₆ : Mem}
+    {x y : Unit} (hsz : Enc.size α ≠ 0) (ha : Future.align α = 8)
+    (hs₆ : ((store 8 (⟨some 0, 0⟩ : Ptr)
+      ({ task := some ⟨some b, 0⟩, result := none } : Future α)).run m₅).run = some (.ok (y, m₆)))
+    (hs₅ : ((store 8 (⟨some b, 0⟩ : Ptr) child).run m₄).run = some (.ok (x, m₅)))
+    (hb : 1 ≤ b) : Decodes (Future α) (Future.align α) ⟨some 0, 0⟩ m₆ :=
+  (pending_view hsz ha hs₅ hs₆ (fun h => by have : (0 : Nat) = b := Option.some.inj h; omega)).1.1
+
+/-- … and the task's id in the record decodes. -/
+theorem pending_tid {α : Type} [Enc α] {b : Nat} {child : ThreadId} {m₄ m₅ m₆ : Mem}
+    {x y : Unit} (hsz : Enc.size α ≠ 0) (ha : Future.align α = 8)
+    (hs₆ : ((store 8 (⟨some 0, 0⟩ : Ptr)
+      ({ task := some ⟨some b, 0⟩, result := none } : Future α)).run m₅).run = some (.ok (y, m₆)))
+    (hs₅ : ((store 8 (⟨some b, 0⟩ : Ptr) child).run m₄).run = some (.ok (x, m₅)))
+    (hb : 1 ≤ b) : Decodes ThreadId 8 ⟨some b, 0⟩ m₆ :=
+  (pending_view hsz ha hs₅ hs₆ (fun h => by have : (0 : Nat) = b := Option.some.inj h; omega)).2.1
+
+/-- … and reads back as pending (`reads_pending`). -/
+theorem pending_ok {α : Type} [Enc α] {p slot : Ptr} {m₅ m₆ m' : Mem} {y : Unit} {fu : Future α}
+    (hsz : Enc.size α ≠ 0) (ha : Future.align α = 8)
+    (hl : ((load (Future α) (Future.align α) p).run m₆).run = some (.ok (fu, m')))
+    (hs₆ : ((store 8 p ({ task := some slot, result := none } : Future α)).run m₅).run =
+      some (.ok (y, m₆))) : fu = { task := some slot, result := none } :=
+  reads_pending hsz hs₆ ha fu m' hl
+
+/-- `FutureProto.await_wp` after `main`, which holds no task (`hg`), spawned `child` with its
+record `slot`: the only task is `child` (`only_child`). -/
+theorem await_spawned_wp {α σ : Type} [Enc α] {slotOf : Tgt → Option Ptr} {R : α → Prop}
+    {floor : Nat} {io : Io} {p slot : Ptr} {child : ThreadId} {s : σ} {G₁ : ThreadId → FGh}
+    {m m₀ : Mem} {n : Nat} {Q : α × σ → (ThreadId → FGh) → Mem → Nat → Prop}
+    (hp : Decodes (Future α) (Future.align α) p m ∧
+      ∀ f m', ((load (Future α) (Future.align α) p).run m).run = some (.ok (f, m')) →
+      f = { task := some slot, result := none })
+    (htid : Decodes ThreadId 8 slot m) (hfl : floor ≤ m.blocks.size)
+    (hg : G₁ 0 = .none) (hi : (futureProto slotOf R floor).inv G₁ m₀)
+    (hQ : ∀ r G' m' d, R r → Q (r, s) G' m' d) :
+    (futureProto slotOf R floor).WP 0 ((awaitC io p : CM Tgt σ α).run s) Q
+      (upd G₁ child (.task slot false)) m n :=
+  FutureProto.await_wp hp htid hfl (only_child hg hi) hQ
+
+/-- `FutureProto.cancel_wp` after the spawn, as `await_spawned_wp`. -/
+theorem cancel_spawned_wp {α σ : Type} [Enc α] {slotOf : Tgt → Option Ptr} {R : α → Prop}
+    {floor : Nat} {io : Io} {p slot : Ptr} {child : ThreadId} {s : σ} {G₁ : ThreadId → FGh}
+    {m m₀ : Mem} {n : Nat} {Q : α × σ → (ThreadId → FGh) → Mem → Nat → Prop}
+    (hp : Decodes (Future α) (Future.align α) p m ∧
+      ∀ f m', ((load (Future α) (Future.align α) p).run m).run = some (.ok (f, m')) →
+      f = { task := some slot, result := none })
+    (htid : Decodes ThreadId 8 slot m) (hfl : floor ≤ m.blocks.size)
+    (hg : G₁ 0 = .none) (hi : (futureProto slotOf R floor).inv G₁ m₀)
+    (hQ : ∀ r G' m' d, R r → Q (r, s) G' m' d) :
+    (futureProto slotOf R floor).WP 0 ((cancelC io p : CM Tgt σ α).run s) Q
+      (upd G₁ child (.task slot false)) m n :=
+  FutureProto.cancel_wp hp htid hfl (only_child hg hi) hQ
+
 theorem awaitValue_wp (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
     (squareProto x).WP 0 (Futures.awaitValue io x) (fun v _ _ _ => v = x * x)
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   unfold Futures.awaitValue
-  refine WP.bind (WP.liftMem (ErrOk.of_run rfl alloc_native) fun s2 m₁ ha => ?_)
-  obtain ⟨hs2, hm₁⟩ := alloc_size ha
-  refine ⟨by obtain ⟨-, rfl⟩ := alloc_ok ha; rfl, ?_⟩
-  refine WP.bind ?_
-  rw [StateT.run'_eq]
-  refine WP.map ?_
-  simp only [StateT.run_bind, StateT.run_get, pure_bind]
-  refine WP.bind (FutureProto.wp_asyncWithPolicyC fun _ _ => ⟨FGh.none,
-    no_task (by rw [hm₁]; exact Nat.le_add_left _ _), fun G₀ m₀ hg₀ hi₀ c _ => ?_⟩)
-  unfold asyncOutcomeC
-  split
-  · -- `Io.async` ran the task in the caller: a consumed future
-    refine FutureProto.wp_asyncEagerC (WP.liftMem (fun _ he => by
-      have := MemM.lift_err he; rw [square_run] at this; cases this) fun r m₂ hr => ?_)
-    obtain ⟨hsq, rfl⟩ := MemM.lift_ok hr
-    rw [square_run] at hsq
-    cases hsq
-    refine ⟨rfl, ?_⟩
-    refine WP.bind (WP.liftM (ErrOk.of_run rfl store_native) fun _ m₆ hs =>
-      ⟨by rw [FutureProto.store_threads hs], ?_⟩)
-    refine WP.bind (FutureProto.await_consumed_wp rfl
-      (FutureProto.reads_consumed_def (LawfulEnc.size_encode _) (LawfulEnc.decode_encode _)
-        undef_u32 hs) fun _ _ => ?_)
-    refine WP.pure' ?_
-    refine WP.bind (WP.liftMem (ErrOk.of_run rfl free_native) fun _ m₇ hf => ⟨?_, ?_⟩)
-    · obtain ⟨_, _, -, -, rfl⟩ := free_ok hf; rfl
-    exact WP.pure' rfl
-  refine FutureProto.wp_asyncC (α := BitVec 32) rfl fun slot m₂ hsl k _ => ?_
-  obtain ⟨hslot, hm₂⟩ := alloc_size hsl
-  refine ⟨.none, no_task_of hg₀ hi₀ (by rw [hm₂]; exact Nat.le_succ_of_le hi₀.1),
-    fun G₁ m₃ hg hi₃ => ⟨.task slot false, ⟨slot, by simp [squareSlot], rfl⟩,
-      fun child m₄ hf m₅ hs₅ => ?_⟩⟩
-  refine WP.bind (WP.liftM (ErrOk.of_run rfl store_native) fun _ m₆ hs =>
-    ⟨by rw [FutureProto.store_threads hs], ?_⟩)
-  -- `main`'s storage is block 0, below the floor; the record is a newer block.
-  have hne : s2.block ≠ slot.block := by
-    rw [hs2, hslot]
-    intro h
-    simp only [Option.some.injEq] at h
-    change 0 = m₀.blocks.size at h
-    have := hi₀.1
-    omega
-  obtain ⟨hp, htid, hsz⟩ := pending_view (α := BitVec 32) (by decide) rfl hs₅ hs hne
-  refine WP.bind (FutureProto.await_wp hp htid
-    (by rw [hsz, fork_blocks hf]; exact hi₃.1) (only_child hg hi₃) fun r G' m' d hr => ?_)
-  refine WP.pure' ?_
-  refine WP.bind (WP.liftMem (ErrOk.of_run rfl free_native) fun _ m₇ hf => ⟨?_, ?_⟩)
-  · obtain ⟨_, _, -, -, rfl⟩ := free_ok hf; rfl
-  exact WP.pure' hr
+  fsym [WP.liftMem_lift_of (square_run x), FutureProto.wp_asyncWithPolicyC, asyncOutcomeC,
+    FutureProto.wp_asyncEagerC, FutureProto.wp_asyncC, FutureProto.await_consumed_wp,
+    await_spawned_wp, @no_task, @no_task_of, squareSlot, slotAlloc_runFacts (α := BitVec 32),
+    fork_blocks,
+    consumed_err (α := BitVec 32) (LawfulEnc.size_encode _) (LawfulEnc.decode_encode _) undef_u32 rfl,
+    consumed_ok (α := BitVec 32) (LawfulEnc.size_encode _) (LawfulEnc.decode_encode _) undef_u32 rfl,
+    pending_dec (α := BitVec 32) (by decide) rfl, pending_tid (α := BitVec 32) (by decide) rfl,
+    pending_ok (α := BitVec 32) (by decide) rfl]
 
 /-- **Completion.** Under every schedule, every result of `awaitValue(io, x)` is `x *% x`: the
 task's result, written into its runtime record and returned by `await`. -/
@@ -346,54 +395,17 @@ theorem awaitError_wp (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   letI : Enc (Except ErrName (BitVec 32)) := zeroEnc
   unfold Futures.awaitError
-  refine WP.bind (WP.liftMem (ErrOk.of_run rfl alloc_native) fun s2 m₁ ha => ?_)
-  obtain ⟨hs2, hm₁⟩ := alloc_size ha
-  refine ⟨by obtain ⟨-, rfl⟩ := alloc_ok ha; rfl, ?_⟩
-  refine WP.bind ?_
-  rw [StateT.run'_eq]
-  refine WP.map ?_
-  simp only [StateT.run_bind, StateT.run_get, pure_bind]
-  refine WP.bind (FutureProto.wp_asyncWithPolicyC fun _ _ => ⟨FGh.none,
-    no_task (by rw [hm₁]; exact Nat.le_add_left _ _), fun G₀ m₀ hg₀ hi₀ c _ => ?_⟩)
-  unfold asyncOutcomeC
-  split
-  · -- `Io.async` ran the task in the caller: a consumed future
-    refine FutureProto.wp_asyncEagerC (WP.liftMem (fun _ he => by
-      have := MemM.lift_err he; rw [checked_run] at this; cases this) fun r m₂ hr => ?_)
-    obtain ⟨hck, rfl⟩ := MemM.lift_ok hr
-    rw [checked_run] at hck
-    cases hck
-    refine ⟨rfl, ?_⟩
-    obtain ⟨hsz, hdec⟩ := checkedSpec_lawful x
-    refine WP.bind (WP.liftM (ErrOk.of_run rfl store_native) fun _ m₆ hs =>
-      ⟨by rw [FutureProto.store_threads hs], ?_⟩)
-    refine WP.bind (FutureProto.await_consumed_wp rfl
-      (FutureProto.reads_consumed_def hsz hdec undef_zero hs) fun _ _ => ?_)
-    refine WP.pure' ?_
-    refine WP.bind (WP.liftMem (ErrOk.of_run rfl free_native) fun _ m₇ hf => ⟨?_, ?_⟩)
-    · obtain ⟨_, _, -, -, rfl⟩ := free_ok hf; rfl
-    exact WP.pure' rfl
-  refine FutureProto.wp_asyncC (α := Except ErrName (BitVec 32)) rfl fun slot m₂ hsl k _ => ?_
-  obtain ⟨hslot, hm₂⟩ := alloc_size hsl
-  refine ⟨.none, no_task_of hg₀ hi₀ (by rw [hm₂]; exact Nat.le_succ_of_le hi₀.1),
-    fun G₁ m₃ hg hi₃ => ⟨.task slot false, ⟨slot, by simp [checkedSlot], rfl⟩,
-      fun child m₄ hf m₅ hs₅ => ?_⟩⟩
-  refine WP.bind (WP.liftM (ErrOk.of_run rfl store_native) fun _ m₆ hs =>
-    ⟨by rw [FutureProto.store_threads hs], ?_⟩)
-  have hne : s2.block ≠ slot.block := by
-    rw [hs2, hslot]
-    intro h
-    simp only [Option.some.injEq] at h
-    change 0 = m₀.blocks.size at h
-    have := hi₀.1
-    omega
-  obtain ⟨hp, htid, hsz⟩ := pending_view (α := Except ErrName (BitVec 32)) (by decide) rfl hs₅ hs hne
-  refine WP.bind (FutureProto.await_wp hp htid
-    (by rw [hsz, fork_blocks hf]; exact hi₃.1) (only_child hg hi₃) fun r G' m' d hr => ?_)
-  refine WP.pure' ?_
-  refine WP.bind (WP.liftMem (ErrOk.of_run rfl free_native) fun _ m₇ hf => ⟨?_, ?_⟩)
-  · obtain ⟨_, _, -, -, rfl⟩ := free_ok hf; rfl
-  exact WP.pure' hr
+  fsym [WP.liftMem_lift_of (checked_run x), FutureProto.wp_asyncWithPolicyC, asyncOutcomeC,
+    FutureProto.wp_asyncEagerC, FutureProto.wp_asyncC, FutureProto.await_consumed_wp,
+    await_spawned_wp, @no_task, @no_task_of, checkedSlot,
+    slotAlloc_runFacts (α := Except ErrName (BitVec 32)), fork_blocks,
+    consumed_err (α := Except ErrName (BitVec 32)) (checkedSpec_lawful x).1
+      (checkedSpec_lawful x).2 undef_zero rfl,
+    consumed_ok (α := Except ErrName (BitVec 32)) (checkedSpec_lawful x).1
+      (checkedSpec_lawful x).2 undef_zero rfl,
+    pending_dec (α := Except ErrName (BitVec 32)) (by decide) rfl,
+    pending_tid (α := Except ErrName (BitVec 32)) (by decide) rfl,
+    pending_ok (α := Except ErrName (BitVec 32)) (by decide) rfl]
 
 /-- **Error propagation.** Under every schedule, every result of `awaitError(io, x)` is the
 task's result: `error.Zero` for `x = 0`, else `x - 1`. -/
@@ -474,6 +486,15 @@ theorem cancellable_body (x : BitVec 32) (io : Io) (u : ThreadId) (g : FGh)
     refine WP.bind (WP.callRC_ok rfl ?_)
     exact WP.pure' (WP.pure' ⟨.inr rfl, hg, hi₂⟩)
 
+/-- `cancellable_body` in the caller (`Io.async` ran the task eagerly in `main`), at `main`'s
+memory after the spawn stop (the invariant reads only the blocks). -/
+theorem cancellable_body_at (x : BitVec 32) (io : Io) (u : ThreadId) (g : FGh)
+    (G : ThreadId → FGh) (m : Mem) (n : Nat) (hgu : G u = g) (hi : (cancelProto x).inv G m) :
+    (cancelProto x).WP u (Futures.cancellable io x) (fun r G' m' _ =>
+      (r = .ok (x + 1) ∨ r = .error "Canceled") ∧ G' u = g ∧ (cancelProto x).inv G' m') G
+      { m with current := u } n :=
+  cancellable_body x io u g G _ n hgu hi
+
 theorem cancellable_task (x : BitVec 32) (tgt : Tgt) (g : FGh) (hg : (cancelProto x).init tgt g)
     (u : ThreadId) (G : ThreadId → FGh) (m : Mem) (n : Nat) (hu : 0 < u) (hgu : G u = g)
     (hi : (cancelProto x).inv G m) :
@@ -500,52 +521,21 @@ theorem cancelValue_wp (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   letI : Enc (Except ErrName (BitVec 32)) := canceledEnc
   unfold Futures.cancelValue
-  refine WP.bind (WP.liftMem (ErrOk.of_run rfl alloc_native) fun s2 m₁ ha => ?_)
-  obtain ⟨hs2, hm₁⟩ := alloc_size ha
-  refine ⟨by obtain ⟨-, rfl⟩ := alloc_ok ha; rfl, ?_⟩
-  refine WP.bind ?_
-  rw [StateT.run'_eq]
-  refine WP.map ?_
-  simp only [StateT.run_bind, StateT.run_get, pure_bind]
-  refine WP.bind (FutureProto.wp_asyncWithPolicyC fun _ _ => ⟨FGh.none,
-    no_task (by rw [hm₁]; exact Nat.le_add_left _ _), fun G₀ m₀ hg₀ hi₀ c _ => ?_⟩)
-  unfold asyncOutcomeC
-  split
-  · -- `Io.async` ran the task in the caller (`main`): a consumed future
-    refine FutureProto.wp_asyncEagerC (WP.mono (fun r G' m' d
-        (h : (r = .ok (x + 1) ∨ r = .error "Canceled") ∧ G' 0 = .none ∧ (cancelProto x).inv G' m') =>
-        ?_) (cancellable_body x io 0 .none G₀ _ _ hg₀ hi₀))
-    obtain ⟨hr, -, -⟩ := h
-    obtain ⟨hsz, hdec⟩ := cancelSpec_lawful x r hr
-    refine WP.bind (WP.liftM (ErrOk.of_run rfl store_native) fun _ m₆ hs =>
-      ⟨by rw [FutureProto.store_threads hs], ?_⟩)
-    refine WP.bind (FutureProto.cancel_consumed_wp rfl
-      (FutureProto.reads_consumed_def hsz hdec undef_canceled hs) fun _ _ => ?_)
-    refine WP.pure' ?_
-    refine WP.bind (WP.liftMem (ErrOk.of_run rfl free_native) fun _ m₇ hf => ⟨?_, ?_⟩)
-    · obtain ⟨_, _, -, -, rfl⟩ := free_ok hf; rfl
-    exact WP.pure' hr
-  refine FutureProto.wp_asyncC (α := Except ErrName (BitVec 32)) rfl fun slot m₂ hsl k _ => ?_
-  obtain ⟨hslot, hm₂⟩ := alloc_size hsl
-  refine ⟨.none, no_task_of hg₀ hi₀ (by rw [hm₂]; exact Nat.le_succ_of_le hi₀.1),
-    fun G₁ m₃ hg hi₃ => ⟨.task slot false, ⟨slot, by simp [cancelSlot], rfl⟩,
-      fun child m₄ hf m₅ hs₅ => ?_⟩⟩
-  refine WP.bind (WP.liftM (ErrOk.of_run rfl store_native) fun _ m₆ hs =>
-    ⟨by rw [FutureProto.store_threads hs], ?_⟩)
-  have hne : s2.block ≠ slot.block := by
-    rw [hs2, hslot]
-    intro h
-    simp only [Option.some.injEq] at h
-    change 0 = m₀.blocks.size at h
-    have := hi₀.1
-    omega
-  obtain ⟨hp, htid, hsz⟩ := pending_view (α := Except ErrName (BitVec 32)) (by decide) rfl hs₅ hs hne
-  refine WP.bind (FutureProto.cancel_wp hp htid
-    (by rw [hsz, fork_blocks hf]; exact hi₃.1) (only_child hg hi₃) fun r G' m' d hr => ?_)
-  refine WP.pure' ?_
-  refine WP.bind (WP.liftMem (ErrOk.of_run rfl free_native) fun _ m₇ hf => ⟨?_, ?_⟩)
-  · obtain ⟨_, _, -, -, rfl⟩ := free_ok hf; rfl
-  exact WP.pure' hr
+  fsym [cancellable_body_at, FutureProto.wp_asyncWithPolicyC, asyncOutcomeC,
+    FutureProto.wp_asyncEagerC, FutureProto.wp_asyncC, FutureProto.cancel_consumed_wp,
+    cancel_spawned_wp, @no_task, @no_task_of, cancelSlot,
+    slotAlloc_runFacts (α := Except ErrName (BitVec 32)), fork_blocks,
+    consumed_err (α := Except ErrName (BitVec 32)) (cancelSpec_lawful x _ (.inl rfl)).1
+      (cancelSpec_lawful x _ (.inl rfl)).2 undef_canceled rfl,
+    consumed_ok (α := Except ErrName (BitVec 32)) (cancelSpec_lawful x _ (.inl rfl)).1
+      (cancelSpec_lawful x _ (.inl rfl)).2 undef_canceled rfl,
+    consumed_err (α := Except ErrName (BitVec 32)) (cancelSpec_lawful x _ (.inr rfl)).1
+      (cancelSpec_lawful x _ (.inr rfl)).2 undef_canceled rfl,
+    consumed_ok (α := Except ErrName (BitVec 32)) (cancelSpec_lawful x _ (.inr rfl)).1
+      (cancelSpec_lawful x _ (.inr rfl)).2 undef_canceled rfl,
+    pending_dec (α := Except ErrName (BitVec 32)) (by decide) rfl,
+    pending_tid (α := Except ErrName (BitVec 32)) (by decide) rfl,
+    pending_ok (α := Except ErrName (BitVec 32)) (by decide) rfl]
 
 /-- **Cancelation.** Under every schedule, every result of `cancelValue(io, x)` is the task's
 own result `x +% 1` or `error.Canceled` (when the task's `io.checkCancel()` observed the
