@@ -4,6 +4,8 @@
   regen.sh [--pr] [--only STEP[,STEP]] [--no-commit] [--keep-going]   regenerate
   regen.sh --check [--pr]                                             check only (preflight, op table, pins)
   regen.sh --list [--json]                                            steps, scope and outputs
+  regen.sh --relocate MAP [--dry-run]                                 move modules (see below)
+  regen.sh --relocate-compare MAP OLD NEW                             compare audits across a move
 
 Each step drives the repository's own generator (coverage.py, premises.py, theorem-inventory.py,
 support-matrix.py, gen-integrity.py, provenance-evidence.py, ...). A step whose own check passes is
@@ -20,13 +22,29 @@ committed output is checked in every CI run, so a PR regenerates it.
 Provenance runs last: its proof receipts need a clean committed tree, so when a fixture is stale
 the earlier (committed) outputs are committed first, then both fixtures are regenerated in place
 by scripts/generated.py. `--no-commit` stops before that commit.
+
+`--relocate MAP` moves the modules of a relocation file (assurance/relocations/<id>.json) with
+`git mv` and rewrites every reference to them in the tracked files outside the file's `frozen`
+list: module names (`Lib.Dir.Mod`, also inside `_private.`/hygienic names), paths
+(`Lib/Dir/Mod.lean`, `../Lib/...`), the short forms prose uses (`Dir/Mod`, with a leading
+directory of SHORT_ROOTS dropped) and an emptied directory where it stands for itself (`Lib/Dir/`
+becomes the directory that holds its modules' new places). It refuses a dirty tree, a module in
+an emptied directory without a row, and a target that exists. It reports what no row can rewrite
+(an emptied directory before a name: a deleted module, a `{A,B}` list) for a hand edit; the
+generated files follow with `regen.sh --pr`. It is
+re-runnable: an open branch applies the same file to itself, then merges. `--dry-run` reports the
+moves, rewrites and residual mentions and changes nothing. `--relocate-compare MAP OLD NEW` compares
+two `scripts/assumptions.py --all-declarations` reports of the trees before and after.
 Exit 0: up to date; 1: a step failed; 2: usage; 3: provenance needs commits (--no-commit).
 """
 import argparse
+import contextlib
+import fnmatch
 import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -568,6 +586,254 @@ def rerecord_profiles(examples, golden=ROOT / 'tests/golden'):
     log('re-recorded %d golden AIR files at the baseline CPU' % len(replace))
 
 
+# ------------------------------------------------------------------ relocation
+
+RELOCATION_SCHEMA = 'air2lean-relocation/1'
+IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
+MODULE_NAME = re.compile(r"%s(?:\.%s)+\Z" % (IDENT, IDENT))
+# A short form drops one of these leading directories from a path (`Dir/Mod` for `Lib/Dir/Mod`),
+# as prose writes them; it always keeps a `/`.
+SHORT_ROOTS = ('ZigLean/Sep/', 'ZigLean/', 'Proofs/')
+# Each kind of reference, with its boundaries and the separator before a module's basename: a
+# dotted module name may follow a `.` (`_private.<module>.0.x`, `._@.<module>._hyg`), a path may
+# follow a `/` (`../`, a build directory), a short form neither. A quote is a boundary (Python's
+# `'Lib.Dir.Mod'`): no module name has a prime. A directory the relocation empties is renamed
+# where it stands for itself (`Lib/Dir/`, `Lib.Dir.*`), not before a name (a deleted module).
+FORMS = (('module', r"(?<![\w/])", r"(?!\w)", '.'),
+         ('path', r"(?<![\w-])", r"(?![\w-])", '/'),
+         ('short', r"(?<![\w./-])", r"(?![\w/-])", '/'),
+         ('directory', r"(?<![\w-])", r"(?![\w-])(?![/.][\w{])", None))
+
+
+def module_path(module):
+    return module.replace('.', '/') + '.lean'
+
+
+class Relocation:
+    """A relocation file (assurance/relocations/<id>.json): module moves and the files that keep the
+    old names. Every reference is rewritten by `FORMS` in order; no new name contains an old one, so
+    the passes do not cascade and a second run changes nothing."""
+
+    def __init__(self, path, emptied=()):
+        self.path = Path(path)
+        doc = json.loads(self.path.read_text())
+        if doc.get('schema') != RELOCATION_SCHEMA:
+            raise Failed(f'{path}: not an {RELOCATION_SCHEMA} file')
+        self.frozen = list(doc.get('frozen', []))
+        self.moves = {}  # old module -> new module
+        self.whole = set()  # module directories that no module may stay directly in
+        for group in doc['groups']:
+            for base in group['modules']:
+                old, new = group['from'] + '.' + base, group['to'] + '.' + base
+                if old in self.moves:
+                    raise Failed(f'{path}: {old} has two rows')
+                self.moves[old] = new
+            if group.get('whole'):
+                self.whole.add(group['from'])
+        names = [m for pair in self.moves.items() for m in pair]
+        if any(not MODULE_NAME.match(m) for m in names):
+            raise Failed(f'{path}: not a module name: ' + ', '.join(m for m in names if not MODULE_NAME.match(m)))
+        targets = list(self.moves.values())
+        clash = sorted({n for n in targets if targets.count(n) > 1} | (set(self.moves) & set(targets)))
+        if clash:
+            raise Failed(f'{path}: a new name is another row\'s new or old name: ' + ', '.join(clash))
+        self.tables = {kind: {} for kind, _, _, _ in FORMS}
+        ambiguous = set()
+        for old, new in self.moves.items():
+            self.tables['module'][old] = new
+            op, np = module_path(old)[:-5], module_path(new)[:-5]
+            self.tables['path'][op] = np
+            for root in SHORT_ROOTS:
+                if op.startswith(root) and np.startswith(root) and '/' in op[len(root):]:
+                    short = op[len(root):]
+                    if self.tables['short'].setdefault(short, np[len(root):]) != np[len(root):]:
+                        ambiguous.add(short)
+        for short in ambiguous:
+            del self.tables['short'][short]
+        for directory in emptied:
+            # the deepest directory that holds every new place of its modules (Lib.Old -> Lib)
+            parts = os.path.commonprefix([new.split('.')[:-1] for old, new in self.moves.items()
+                                          if old.rsplit('.', 1)[0] == directory])
+            self.tables['directory'][directory] = '.'.join(parts)
+            self.tables['directory'][directory.replace('.', '/')] = '/'.join(parts)
+        self.passes = []
+        for kind, left, right, separator in FORMS:
+            table = self.tables[kind]
+            if not table:
+                continue
+            # One alternative per parent, so a position that starts no parent fails at once; the
+            # parents are also the needles a file must contain for the pass to run at all.
+            groups = {}
+            for old in table:
+                parent, _, base = old.rpartition(separator) if separator else ('', '', old)
+                groups.setdefault(parent + (separator or '') if parent else '', []).append(base)
+            longest = lambda names: sorted(names, key=len, reverse=True)
+            alternatives = [re.escape(parent) + '(?:' + '|'.join(map(re.escape, longest(bases))) + ')'
+                            for parent, bases in sorted(groups.items(), key=lambda kv: -len(kv[0]))]
+            self.passes.append((kind, re.compile(left + '(' + '|'.join(alternatives) + ')' + right), table,
+                                [parent for parent in groups if parent] or list(table)))
+        news = '\n'.join(v for table in self.tables.values() for v in table.values())
+        inside = sorted({m.group(1) for _, regex, _, _ in self.passes for m in regex.finditer(news)})
+        if inside:
+            raise Failed(f'{path}: an old name occurs inside a new one: ' + ', '.join(inside))
+
+    def rewrite(self, text):
+        """`text` with every reference renamed, and the number of replacements of each kind."""
+        counts = {}
+        for kind, regex, table, needles in self.passes:
+            if any(needle in text for needle in needles):
+                text, n = regex.subn(lambda m: table[m.group(1)], text)
+                if n:
+                    counts[kind] = n
+        return text, counts
+
+    def rename(self, text):
+        return self.rewrite(text)[0]
+
+    def is_frozen(self, path):
+        return any(fnmatch.fnmatchcase(path, pattern) for pattern in self.frozen)
+
+
+def residual_patterns(directories):
+    """Mentions of a directory the relocation empties that the rewrite leaves: before the name of a
+    deleted module (`Lib/Dir/Gone.lean`) or a list (`Dir/{A,B}`). Reported for a hand edit."""
+    alternation = lambda forms: '|'.join(map(re.escape, sorted(forms, key=len, reverse=True)))
+    long = {d for d in directories} | {d.replace('.', '/') for d in directories}
+    # (not below Proofs/: a family's own module directories share those names, `Counted/Gen.lean`)
+    short = {d.replace('.', '/')[len(root):] + '/' for d in directories for root in SHORT_ROOTS
+             if d.replace('.', '/').startswith(root) and root != 'Proofs/'}
+    patterns = [re.compile(r"(?<![\w-])(" + alternation(long) + r")(?![\w-])")]
+    if short:
+        patterns.append(re.compile(r"(?<![\w./-])(" + alternation(short) + r")"))
+    return patterns if directories else []
+
+
+def tracked_files(root):
+    out = subprocess.run(['git', '-C', str(root), 'ls-files', '-z'], check=True, capture_output=True).stdout
+    return [p for p in out.decode().split('\0') if p]
+
+
+def relocation_plan(relocation, root):
+    """(moves, emptied, errors, notes): the `git mv` pairs still to do, the module directories the
+    relocation leaves without a tracked file, and what blocks it."""
+    files = set(tracked_files(root))
+    moves, errors, notes = [], [], []
+    for old, new in sorted(relocation.moves.items()):
+        src, dst = module_path(old), module_path(new)
+        if src in files and dst in files:
+            errors.append(f'{src} and {dst} both exist')
+        elif src in files:
+            moves.append((src, dst))
+        elif dst not in files:
+            notes.append(f'{old}: neither {src} nor {dst} exists (row skipped)')
+    for directory in sorted(relocation.whole):
+        prefix = directory.replace('.', '/') + '/'
+        for path in sorted(files):
+            rest = path[len(prefix):]
+            if (path.startswith(prefix) and path.endswith('.lean') and '/' not in rest
+                    and path[:-5].replace('/', '.') not in relocation.moves):
+                errors.append(f'{path}: a module in the relocated directory {prefix} without a row in '
+                              f'{relocation.path.name}; add it to a group')
+    left = (files - {src for src, _ in moves}) | {dst for _, dst in moves}
+    emptied = {old.rsplit('.', 1)[0] for old in relocation.moves}
+    emptied = sorted(d for d in emptied if not any(p.startswith(d.replace('.', '/') + '/') for p in left))
+    return moves, emptied, errors, notes
+
+
+def relocate(map_path, dry_run=False, root=ROOT):
+    """Apply (or with dry_run, report) a relocation: `git mv` each module, then rewrite every
+    reference in the tracked files outside `frozen`. Re-runnable: moved modules are skipped and a
+    tree without old names is left as it is, so a branch made before the move applies the same file
+    to itself. Returns the report as text lines."""
+    moves, emptied, errors, notes = relocation_plan(Relocation(map_path), root)
+    if errors:
+        raise Failed('relocation blocked:\n  ' + '\n  '.join(errors))
+    relocation = Relocation(map_path, emptied)
+    if not dry_run:
+        dirty = run(['git', '-C', str(root), 'status', '--porcelain', '--untracked-files=no'], quiet=True,
+                    stdout=subprocess.PIPE, text=True).stdout.strip()
+        if dirty:
+            raise Failed('relocation needs a clean tracked tree (commit first): the move is its own commit')
+        for src, dst in moves:
+            (root / dst).parent.mkdir(parents=True, exist_ok=True)
+            run(['git', '-C', str(root), 'mv', src, dst], quiet=True)
+            # an emptied source directory goes too (one with untracked files stays)
+            with contextlib.suppress(OSError):
+                os.removedirs(root / Path(src).parent)
+    renamed = dict(moves)  # a dry run reads each file under its old name and reports the new one
+    totals, changed, residuals, frozen_hits = {}, [], [], []
+    patterns = residual_patterns(emptied)
+    for path in tracked_files(root):
+        shown = renamed.get(path, path)
+        try:
+            text = (root / path).read_text(encoding='utf-8')
+        except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
+            continue
+        new, counts = relocation.rewrite(text)
+        if relocation.is_frozen(path):
+            if counts:
+                frozen_hits.append(f'{path}: {sum(counts.values())} old name(s) kept (frozen)')
+            continue
+        if counts:
+            changed.append(f'{shown}: ' + ', '.join(f'{n} {k}' for k, n in sorted(counts.items())))
+            for kind, n in counts.items():
+                totals[kind] = totals.get(kind, 0) + n
+            if not dry_run:
+                (root / path).write_text(new, encoding='utf-8')
+        if patterns and any(p.search(new) for p in patterns):
+            for number, line in enumerate(new.splitlines(), 1):
+                for m in (m for p in patterns for m in p.finditer(line)):
+                    residuals.append(f'{shown}:{number}: {m.group(1)}: {line.strip()[:120]}')
+    report = [f'relocation {relocation.path.name}: {len(moves)} module(s) to move, {len(changed)} file(s) to '
+              f'rewrite ({", ".join(f"{n} {k}" for k, n in sorted(totals.items())) or "nothing"})'
+              + (' [dry run: nothing changed]' if dry_run else '')]
+    report += [f'move {src} -> {dst}' for src, dst in moves]
+    report += ['rewrite ' + line for line in changed]
+    report += ['note ' + line for line in notes + frozen_hits]
+    report += [f'residual {line}' for line in residuals]
+    if residuals:
+        report.append(f'{len(residuals)} residual mention(s) of a relocated directory: edit them by hand')
+    if not dry_run and moves:
+        report.append('next: commit, then scripts/regen.sh --pr (FsymDeps globs, Inv.lean, rendered '
+                      'pages) and scripts/full-build.sh')
+    return report
+
+
+def compare_audits(map_path, old_path, new_path):
+    """Problems between two `scripts/assumptions.py --all-declarations` reports of the trees before
+    and after a relocation: the same declarations, each in its relocated module, with the same
+    kernel fingerprint, or, where the fingerprint names a moved module (a private or hygienic name),
+    the same constants after renaming; the same theorem statements after renaming."""
+    relocation = Relocation(map_path)
+    # Name lists are sorted, and a rename can reorder them.
+    names = lambda value: sorted(value) if isinstance(value, list) else value
+    text = lambda value: json.dumps(names(value), sort_keys=True)
+    renamed = lambda value: text(json.loads(relocation.rename(json.dumps(value, sort_keys=True))))
+    old, new = (json.loads(Path(p).read_text()) for p in (old_path, new_path))
+    constants = ('original_type_constants', 'original_body_constants')
+    problems = []
+    for section, fields in (('declarations', ()), ('theorems', ('statement', 'conclusion', 'statement_dependencies'))):
+        rows = lambda report: (report['framework_candidates']['declarations'] if section == 'declarations'
+                               else report['theorems'])
+        before = {relocation.rename(row['name']): row for row in rows(old)}
+        after = {row['name']: row for row in rows(new)}
+        for name in sorted(set(before) ^ set(after)):
+            problems.append(f'{section}: {name} only {"before" if name in before else "after"} the relocation')
+        for name in sorted(set(before) & set(after)):
+            b, a = before[name], after[name]
+            if relocation.rename(b['module']) != a['module']:
+                problems.append(f'{section}: {name} is in {a["module"]}, not in where {b["module"]} moves')
+            problems += [f'{section}: {name}: {field} changed' for field in fields
+                         if renamed(b.get(field)) != text(a.get(field))]
+            if section == 'declarations' and b['kernel_fingerprint'] != a['kernel_fingerprint']:
+                # A fingerprint names its constants: one that names a moved module's private or
+                # hygienic declaration changes with it, and only then.
+                if (all(renamed(b.get(c)) == text(b.get(c)) for c in constants)
+                        or any(renamed(b.get(c)) != text(a.get(c)) for c in constants)):
+                    problems.append(f'{section}: {name}: kernel fingerprint changed')
+    return problems
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--check', action='store_true', help='check only (runs scripts/preflight.sh)')
@@ -582,20 +848,37 @@ def main(argv=None):
     parser.add_argument('--rerecord-profiles', nargs='+', metavar='EXAMPLE',
                         help='re-export the x86_64-linux golden AIR of EXAMPLEs whose profile is not the '
                              'baseline CPU (only where the AIR is otherwise unchanged)')
+    parser.add_argument('--relocate', metavar='MAP',
+                        help='move the modules of a relocation file and rewrite every reference to them')
+    parser.add_argument('--dry-run', action='store_true', help='with --relocate: report, change nothing')
+    parser.add_argument('--relocate-compare', nargs=3, metavar=('MAP', 'OLD', 'NEW'),
+                        help='compare two `assumptions.py --all-declarations` reports across a relocation')
     a = parser.parse_args(argv)
+    if a.dry_run and not a.relocate:
+        parser.error('--dry-run needs --relocate')
+
+    def report_relocation():
+        print('\n'.join(relocate(a.relocate, a.dry_run)))
+
+    def report_comparison():
+        problems = compare_audits(*a.relocate_compare)
+        print('\n'.join(problems or ['relocation comparison: nothing changed but the names']))
+        return 1 if problems else 0
+
     for option, label, action in (('export_example', 'example export', lambda: export_example(*a.export_example)),
                                   ('rerecord_profiles', 'profile re-recording',
-                                   lambda: rerecord_profiles(a.rerecord_profiles))):
+                                   lambda: rerecord_profiles(a.rerecord_profiles)),
+                                  ('relocate', 'relocation', report_relocation),
+                                  ('relocate_compare', 'relocation comparison', report_comparison)):
         if not getattr(a, option):
             continue
-        if any(value for key, value in vars(a).items() if key != option):
+        if any(value for key, value in vars(a).items() if key not in (option, 'dry_run')):
             parser.error('--%s runs alone' % option.replace('_', '-'))
         try:
-            action()
-        except (Failed, OSError, ValueError) as error:
+            return action() or 0
+        except (Failed, OSError, ValueError, KeyError) as error:
             log('FAILED %s: %s' % (label, error))
             return 1
-        return 0
     names = [s[0] for s in STEPS]
     only = [n for n in a.only.split(',') if n]
     if any(n not in names for n in only):
