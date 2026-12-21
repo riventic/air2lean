@@ -117,7 +117,7 @@ structure Box where
   deriving Repr, Inhabited, DecidableEq
 
 instance : Zig.Enc Box :=
-  Zig.Enc.record 24 4 (fun (v : Box) => (v.m, v.c, v.ready, v.done, v.v)) (fun t => ({ m := t.1, c := t.2.1, ready := t.2.2.1, done := t.2.2.2.1, v := t.2.2.2.2 } : Box)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Thread_Mutex)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (Thread_Condition)) (Zig.Enc.Parts.cons 20 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.Parts.cons 12 (inferInstance : Zig.Enc (Thread_ResetEvent)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (BitVec 32)))))))
+  Zig.Enc.record 24 4 (fun (v : Box) => (v.m, v.c, v.ready, v.done, v.v)) (fun t => ({ m := t.1, c := t.2.1, ready := t.2.2.1, done := t.2.2.2.1, v := t.2.2.2.2 } : Box)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Thread_Mutex)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (Thread_Condition)) (Zig.Enc.Parts.cons 20 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 12 (inferInstance : Zig.Enc (Thread_ResetEvent)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (BitVec 32)))))))
 
 structure os_linux_clockid_t where
   bits : BitVec 32
@@ -767,6 +767,115 @@ def Thread_Futex_Deadline_init [Zig.Os.HasEnv] (p0 : Option (BitVec 64)) : Zig.C
 
 attribute [zig_run] Thread_Futex_Deadline_init
 
+structure Thread_Futex_LinuxImpl_waitLocals where
+  ts : Zig.Ptr
+  deriving Inhabited
+
+inductive Thread_Futex_LinuxImpl_waitExit where
+  | ret (v : Except Zig.ErrName (Unit))
+  | br5
+  | br22 (v : Option (Zig.Ptr))
+  | br30
+
+def Thread_Futex_LinuxImpl_wait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : Option (BitVec 64)) : Zig.ConcM Tgt (Except Zig.ErrName (Unit)) := do
+  let s3 ← Zig.allocStack 16 8
+  let e ← ((do
+    let i3 ← pure (← get).ts
+    Zig.storeUndef (os_linux_timespec__struct_1) 8 i3
+    match ← ((do
+      let i6 ← pure ((p2).isSome)
+      if i6 then (do
+        let i8 ← Zig.optPayload p2
+        let i9 ← pure i3
+        let i10 ← Zig.divTrunc false i8 (1000000000 : BitVec 64)
+        let i11 ← Zig.intCast false true 64 i10
+        Zig.store (α := BitVec 64) 8 i9 i11
+        let i13 ← Zig.callMC (Zig.ptrProject i3 (·.add 8))
+        let i14 ← Zig.rem false i8 (1000000000 : BitVec 64)
+        let i15 ← Zig.intCast false true 64 i14
+        Zig.store (α := BitVec 64) 8 i13 i15
+        pure .br5)
+      else (do
+        pure .br5)) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with
+    | .br5 => (do
+      let i19 ← pure p0
+      let i20 ← pure (i19)
+      let i21 ← pure (p1)
+      match ← ((do
+        let i23 ← pure ((p2).isSome)
+        if i23 then (do
+          let i25 ← pure (i3)
+          pure (.br22 i25))
+        else (do
+          pure (.br22 none))) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with
+      | .br22 v22 => (do
+        let i28 ← Zig.callC (Zig.Os.Linux.futex_4arg i20 (128 : BitVec 32) i21 v22)
+        let i29 ← Zig.callRC (os_linux_errnoFromSyscall i28)
+        match ← ((do
+          if i29 == os_linux_E__enum_1.SUCCESS then (do
+            pure .br30)
+          else (do
+            if i29 == os_linux_E__enum_1.INTR then (do
+              pure .br30)
+            else (do
+              if i29 == os_linux_E__enum_1.AGAIN then (do
+                pure .br30)
+              else (do
+                if i29 == os_linux_E__enum_1.TIMEDOUT then (do
+                  let i37 ← pure ((p2).isSome)
+                  let _i38 ← Zig.callRC (debug_assert i37)
+                  pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit))))
+                else (do
+                  if i29 == os_linux_E__enum_1.INVAL then (do
+                    pure .br30)
+                  else (do
+                    if i29 == os_linux_E__enum_1.FAULT then (do
+                      throw .unreachable)
+                    else (do
+                      throw .unreachable))))))) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with
+        | .br30 => (do
+          pure (.ret (.ok () : Except Zig.ErrName (Unit))))
+        | e => pure e)
+      | e => pure e)
+    | e => pure e) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit).run' { (default : Thread_Futex_LinuxImpl_waitLocals) with ts := s3 }
+  Zig.free s3
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] Thread_Futex_LinuxImpl_wait
+
+structure Thread_Futex_waitLocals where
+  deriving Inhabited
+
+inductive Thread_Futex_waitExit where
+  | ret
+  | br4
+
+def Thread_Futex_wait (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i2 ← Zig.callC (Thread_Futex_LinuxImpl_wait p0 p1 none)
+    let i3 ← pure (Zig.isNonErr i2)
+    match ← ((do
+      if i3 then (do
+        let _i6 ← Zig.callRC (Zig.unwrapPayload i2)
+        pure .br4)
+      else (do
+        let i8 ← Zig.callRC (Zig.unwrapErr i2)
+        if i8 == "Timeout" then (do
+          let _i12 ← pure (i8)
+          throw .panic)
+        else (do
+          throw .panic))) : Zig.CM Tgt Thread_Futex_waitLocals Thread_Futex_waitExit) with
+    | .br4 => (do
+      pure .ret)
+    | e => pure e) : Zig.CM Tgt Thread_Futex_waitLocals Thread_Futex_waitExit).run' (default : Thread_Futex_waitLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] Thread_Futex_wait
+
 structure math_order__anon_2e4ff451439dLocals where
   deriving Inhabited
 
@@ -959,84 +1068,6 @@ def math_sub__anon_85a035d52c51 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (
 
 attribute [zig_run] math_sub__anon_85a035d52c51
 
-structure Thread_Futex_LinuxImpl_waitLocals where
-  ts : Zig.Ptr
-  deriving Inhabited
-
-inductive Thread_Futex_LinuxImpl_waitExit where
-  | ret (v : Except Zig.ErrName (Unit))
-  | br5
-  | br22 (v : Option (Zig.Ptr))
-  | br30
-
-def Thread_Futex_LinuxImpl_wait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : Option (BitVec 64)) : Zig.ConcM Tgt (Except Zig.ErrName (Unit)) := do
-  let s3 ← Zig.allocStack 16 8
-  let e ← ((do
-    let i3 ← pure (← get).ts
-    Zig.storeUndef (os_linux_timespec__struct_1) 8 i3
-    match ← ((do
-      let i6 ← pure ((p2).isSome)
-      if i6 then (do
-        let i8 ← Zig.optPayload p2
-        let i9 ← pure i3
-        let i10 ← Zig.divTrunc false i8 (1000000000 : BitVec 64)
-        let i11 ← Zig.intCast false true 64 i10
-        Zig.store (α := BitVec 64) 8 i9 i11
-        let i13 ← Zig.callMC (Zig.ptrProject i3 (·.add 8))
-        let i14 ← Zig.rem false i8 (1000000000 : BitVec 64)
-        let i15 ← Zig.intCast false true 64 i14
-        Zig.store (α := BitVec 64) 8 i13 i15
-        pure .br5)
-      else (do
-        pure .br5)) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with
-    | .br5 => (do
-      let i19 ← pure p0
-      let i20 ← pure (i19)
-      let i21 ← pure (p1)
-      match ← ((do
-        let i23 ← pure ((p2).isSome)
-        if i23 then (do
-          let i25 ← pure (i3)
-          pure (.br22 i25))
-        else (do
-          pure (.br22 none))) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with
-      | .br22 v22 => (do
-        let i28 ← Zig.callC (Zig.Os.Linux.futex_4arg i20 (128 : BitVec 32) i21 v22)
-        let i29 ← Zig.callRC (os_linux_errnoFromSyscall i28)
-        match ← ((do
-          if i29 == os_linux_E__enum_1.SUCCESS then (do
-            pure .br30)
-          else (do
-            if i29 == os_linux_E__enum_1.INTR then (do
-              pure .br30)
-            else (do
-              if i29 == os_linux_E__enum_1.AGAIN then (do
-                pure .br30)
-              else (do
-                if i29 == os_linux_E__enum_1.TIMEDOUT then (do
-                  let i37 ← pure ((p2).isSome)
-                  let _i38 ← Zig.callRC (debug_assert i37)
-                  pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit))))
-                else (do
-                  if i29 == os_linux_E__enum_1.INVAL then (do
-                    pure .br30)
-                  else (do
-                    if i29 == os_linux_E__enum_1.FAULT then (do
-                      throw .unreachable)
-                    else (do
-                      throw .unreachable))))))) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with
-        | .br30 => (do
-          pure (.ret (.ok () : Except Zig.ErrName (Unit))))
-        | e => pure e)
-      | e => pure e)
-    | e => pure e) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit).run' { (default : Thread_Futex_LinuxImpl_waitLocals) with ts := s3 }
-  Zig.free s3
-  match e with
-  | .ret v => pure v
-  | _ => throw .panic
-
-attribute [zig_run] Thread_Futex_LinuxImpl_wait
-
 structure Thread_Futex_timedWaitLocals where
   deriving Inhabited
 
@@ -1097,7 +1128,7 @@ def Thread_Futex_Deadline_wait [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2
         let i8 ← Zig.optPayload i5
         pure (.br3 i8))
       else (do
-        let _i10 ← Zig.threadFutexWaitC p1 p2
+        let _i10 ← Zig.callC (Thread_Futex_wait p1 p2)
         pure (.ret (.ok () : Except Zig.ErrName (Unit))))) : Zig.CM Tgt Thread_Futex_Deadline_waitLocals Thread_Futex_Deadline_waitExit) with
     | .br3 v3 => (do
       let i12 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
@@ -1188,7 +1219,7 @@ def Thread_Mutex_FutexImpl_lockSlow.loop16 (p0 : Zig.Ptr) : Zig.CM Tgt Thread_Mu
       if i23 then (do
         let i25 ← pure p0
         let i26 ← pure (i25)
-        let _i27 ← Zig.threadFutexWaitC i26 (3 : BitVec 32)
+        let _i27 ← Zig.callC (Thread_Futex_wait i26 (3 : BitVec 32))
         pure .br17)
       else (do
         pure .br15))
@@ -1211,7 +1242,7 @@ def Thread_Mutex_FutexImpl_lockSlow (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
         if i8 then (do
           let i10 ← pure p0
           let i11 ← pure (i10)
-          let _i12 ← Zig.threadFutexWaitC i11 (3 : BitVec 32)
+          let _i12 ← Zig.callC (Thread_Futex_wait i11 (3 : BitVec 32))
           pure .br1)
         else (do
           pure .br1))
@@ -2428,7 +2459,7 @@ def producer (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i3 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
     Zig.store (α := BitVec 32) 4 i3 (7 : BitVec 32)
     let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
-    Zig.store (α := Bool) 1 i5 true
+    (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i5 true)
     let i7 ← pure p0
     let _i8 ← Zig.callC (Thread_Mutex_unlock i7)
     let i9 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
@@ -2459,7 +2490,7 @@ def handoff.loop12 [Zig.Os.HasEnv] (i0 : Zig.Ptr) : Zig.CM Tgt handoffLocals han
   Zig.callMC Zig.tick
   match ← ((do
     let i14 ← Zig.callMC (Zig.ptrProject i0 (·.add 20))
-    let i15 ← Zig.load (Bool) 1 i14
+    let i15 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.load (Bool) 1 i14)
     let i16 ← pure (!i15)
     if i16 then (do
       let i18 ← Zig.callMC (Zig.ptrProject i0 (·.add 4))
@@ -2521,7 +2552,7 @@ def producerAll (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i3 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
     Zig.store (α := BitVec 32) 4 i3 (7 : BitVec 32)
     let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
-    Zig.store (α := Bool) 1 i5 true
+    (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i5 true)
     let i7 ← pure p0
     let _i8 ← Zig.callC (Thread_Mutex_unlock i7)
     let i9 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
@@ -2552,7 +2583,7 @@ def handoffAll.loop12 [Zig.Os.HasEnv] (i0 : Zig.Ptr) : Zig.CM Tgt handoffAllLoca
   Zig.callMC Zig.tick
   match ← ((do
     let i14 ← Zig.callMC (Zig.ptrProject i0 (·.add 20))
-    let i15 ← Zig.load (Bool) 1 i14
+    let i15 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.load (Bool) 1 i14)
     let i16 ← pure (!i15)
     if i16 then (do
       let i18 ← Zig.callMC (Zig.ptrProject i0 (·.add 4))

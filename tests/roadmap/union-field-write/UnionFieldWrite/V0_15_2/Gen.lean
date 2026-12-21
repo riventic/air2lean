@@ -11,7 +11,7 @@ structure W where
   deriving Repr, Inhabited, DecidableEq
 
 instance : Zig.Enc W :=
-  Zig.Enc.record 8 4 (fun (v : W) => (v.lo, v.flag, v.rest)) (fun t => ({ lo := t.1, flag := t.2.1, rest := t.2.2 } : W)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.Parts.last 5 (inferInstance : Zig.Enc (Vector (BitVec 8) 3)))))
+  Zig.Enc.record 8 4 (fun (v : W) => (v.lo, v.flag, v.rest)) (fun t => ({ lo := t.1, flag := t.2.1, rest := t.2.2 } : W)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (Zig.boolEncLoose) (Zig.Enc.Parts.last 5 (inferInstance : Zig.Enc (Vector (BitVec 8) 3)))))
 
 structure U where
   bytes : Vector Zig.Byte 8
@@ -273,7 +273,7 @@ structure N__struct_1 where
   deriving Repr, Inhabited, DecidableEq
 
 instance : Zig.Enc N__struct_1 :=
-  Zig.Enc.record 8 4 (fun (v : N__struct_1) => (v.flag, v.pad, v.inner)) (fun t => ({ flag := t.1, pad := t.2.1, inner := t.2.2 } : N__struct_1)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.Parts.cons 1 (inferInstance : Zig.Enc (Vector (BitVec 8) 3)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (N__struct_1__union_1)))))
+  Zig.Enc.record 8 4 (fun (v : N__struct_1) => (v.flag, v.pad, v.inner)) (fun t => ({ flag := t.1, pad := t.2.1, inner := t.2.2 } : N__struct_1)) (Zig.Enc.Parts.cons 0 (Zig.boolEncLoose) (Zig.Enc.Parts.cons 1 (inferInstance : Zig.Enc (Vector (BitVec 8) 3)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (N__struct_1__union_1)))))
 
 structure N where
   bytes : Vector Zig.Byte 8

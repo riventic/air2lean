@@ -9,11 +9,8 @@ structure os_linux_timespec__struct_1 where
   nsec : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc os_linux_timespec__struct_1 where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.sec), (8, Zig.Enc.encode v.nsec)]
-  decode bs := do pure { sec := ← Zig.Enc.decodeAt bs 0, nsec := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc os_linux_timespec__struct_1 :=
+  Zig.Enc.record 16 8 (fun (v : os_linux_timespec__struct_1) => (v.sec, v.nsec)) (fun t => ({ sec := t.1, nsec := t.2 } : os_linux_timespec__struct_1)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 64))))
 
 inductive os_linux_FUTEX_COMMAND where
   | WAIT
