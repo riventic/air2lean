@@ -276,15 +276,6 @@ theorem wg_arith {A B : Nat} (hA : A ≤ 1) (hB : B ≤ 1) :
   rcases (by omega : A = 0 ∨ A = 1) with rfl | rfl <;>
     rcases (by omega : B = 0 ∨ B = 1) with rfl | rfl <;> decide
 
-/-- The rest's part without the group's word: the cells of the other bytes below the mutex. -/
-theorem rY_at {rY : Res} {m : Mem} (h : st.Rest (rsum (WG.cellsR m) rY) m) {l : Zig.Loc}
-    (hb : BoxW l) (hw : ¬ WG.In l) : rY.heap l = (m.heap l).map fun c => ⟨c, none⟩ := by
-  obtain ⟨rB, -, hB, hrX⟩ := h
-  have := congrFun (congrArg Res.heap hrX) l
-  simp only [FHeap.union_apply, Word.cellsR] at this
-  rw [cellsAt_none hw, Option.none_or] at this
-  rw [this, cellsAt_of (W := st.W) hb, hB l hb, Option.or_none]
-
 theorem Shape.threads {Y : ThreadId → X} {m m' : Mem} (h : Shape Y m)
     (ht : m'.threads = m.threads) : Shape Y m' := by
   unfold Shape at *; rw [ht]; exact h
@@ -365,9 +356,7 @@ theorem inv_fin {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {rp
   have hkL : (L Lo).key m' = (L Lo).key m := (L Lo).key_of_addrs hs.addrs hb₀
   obtain ⟨hbk', hcs⟩ := hu.rest.word_cells hu.blk hL
   have hcovE : ∀ l, EV.In l → rY.heap.erase l ≠ none := fun l hl => by
-    simp only [FHeap.erase, ne_eq, Option.map_eq_none_iff]
-    rw [rY_at hu.rest (ev_box hl) (fun h => wg_ev h hl)]
-    simpa using box_live hu (ev_box hl)
+    simpa [FHeap.erase] using rY_cell hu (ev_box hl) fun hw => wg_ev hw hl
   have hnE : ∀ l, EV.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm :=
     fun l hl => by rw [hcs l (ev_box hl) (fun h => wg_ev h hl)]
   have hwE := hu.ev.fstep hs hcovE hnE

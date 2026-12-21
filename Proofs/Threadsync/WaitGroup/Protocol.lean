@@ -838,9 +838,23 @@ theorem frame_box {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) 
     (hl : BoxW l) : (rsum ((L Lo).wordR m) rX).heap.erase l ≠ none :=
   StructLo.frame_rest (StructLo.rest_W hu.rest (fun _ => box_live hu) hl)
 
+/-- The rest's part without the group's word: the cells of the other bytes below the mutex. -/
+theorem rY_at {rY : Res} {m : Mem} (h : st.Rest (rsum (WG.cellsR m) rY) m) {l : Zig.Loc}
+    (hb : BoxW l) (hw : ¬ WG.In l) : rY.heap l = (m.heap l).map fun c => ⟨c, none⟩ := by
+  obtain ⟨rB, -, hB, hrX⟩ := h
+  have := congrFun (congrArg Res.heap hrX) l
+  simp only [FHeap.union_apply, Word.cellsR] at this
+  rw [cellsAt_none hw, Option.none_or] at this
+  rw [this, cellsAt_of (W := st.W) hb, hB l hb, Option.or_none]
+
+/-- The rest's other cells of the `Tally` below the mutex, next to the group's state's. -/
+theorem rY_cell {G : ThreadId → Gh} {rY : Res} {m : Mem} (hu : U Lo G (rsum (WG.cellsR m) rY) m)
+    {l : Zig.Loc} (hb : BoxW l) (hw : ¬ WG.In l) : rY.heap l ≠ none := by
+  rw [rY_at hu.rest hb hw]; simpa using box_live hu hb
+
 /-- **A native step of `t` on its own part, out of the lock** (the second step of
 `FPrim.ofWords`) keeps `U`: the lock's invariant after it pins the block and the cells of the
-group's word (`StructLo.cell_eq`); the event's word is the step's. -/
+group's word (`StructLo.Rest.word_cells`); the event's word is the step's. -/
 theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {r : Res}
     (hu : U Lo G (rsum (EV.cellsR m) rY) m) (hY : ∀ l, EV.In l → rY.heap l = none)
     (hng : (G t).1.ph ≠ .gone ∨
@@ -925,7 +939,8 @@ theorem fitsE : (L Lo).Fits (E.prim (L Lo)) (proto Lo taskOf) (U Lo) ok := { fit
   kfin g h := by show g.2.e = _; rw [h.2.2.1]
   kjoins g h := by show g.2.e = _; rw [h.2.2]
   sub _ _ _ hu := ⟨hu.einv, fun _ hW => by
-    subst hW; exact ⟨hu.ev.anti fun _ h => .inr h, StructLo.Rest.split (S := st) (fun _ => ev_box) hu.rest⟩⟩
+    subst hW
+    exact ⟨hu.ev.anti fun _ h => .inr h, StructLo.Rest.split (S := st) (fun _ => ev_box) hu.rest⟩⟩
   apart _ hW := hW ▸ apE
   lph _ _ := rfl
   lpart _ _ := rfl

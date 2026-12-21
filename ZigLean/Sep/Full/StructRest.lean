@@ -22,8 +22,8 @@ others), `Rest.step` (after a step at one word), `Rest.congr`, `blk_of` (the ext
 pins the block), `cells_same` (a step that keeps the rest keeps the words' cells) and
 `BlkOk.lstep` (a step of the lock's code keeps the block), `Rest.word_cells` (after a step at one
 word, the block and the other words' cells), and `BlkOk.freeable` / `BlkOk.freeable_races`
-(`main` may free the struct after its joins). A client's family of futex words in the rest is `Words` (`.box`,
-`.apart`, `.word`, `.fp`); an aligned address is aligned for a divisor (`mod_of_dvd`). The read of
+(`main` may free the struct after its joins). A client's family of futex words in the rest is
+`Words` (`.box`, `.apart`, `.word`, `.fp`); an aligned address is aligned for a divisor (`mod_of_dvd`). The read of
 `io` is one rule, `FLock.Fits.wp_readIo`: the protocol shows that its rest holds `io`'s part
 (`Rest.ioPart`, or the rest itself when it is `io`'s part, `IoRest`), and `IoRest.io_rest` and
 `io_cov` discharge `FLock.Fits.wp_readRest`'s obligations.

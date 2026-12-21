@@ -29,17 +29,6 @@ theorem sx_ne0 {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {u 
     (h : (G u).2.sx = true) : u ≠ 0 := by
   rcases (hu.sto u h).1 with rfl | rfl <;> decide
 
-/-- The rest's other cells of the `Tally` below the mutex, next to the group's state's. -/
-theorem rY_cell {G : ThreadId → Gh} {rY : Res} {m : Mem} (hu : U Lo G (rsum (WG.cellsR m) rY) m)
-    {l : Zig.Loc} (hb : BoxW l) (hw : ¬ WG.In l) : rY.heap l ≠ none := by
-  obtain ⟨rB, -, -, hrX⟩ := hu.rest
-  have := congrFun (congrArg Res.heap hrX) l
-  simp only [FHeap.union_apply] at this
-  rw [cellsAt_none hw, Option.none_or, cellsAt_of (W := st.W) hb] at this
-  rw [this]
-  obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp (box_live hu hb)
-  simp [hc]
-
 /-- The counter does not read `main`'s place. -/
 theorem R_upd0 {G : ThreadId → Gh} {g : Gh} {r : Res} (h : (L Lo).R G r) : (L Lo).R (upd G 0 g) r := by
   show up (pts (sPtr.add 20) 4 (BitVec.ofNat 32 ((upd G 0 g 1).2.cnt + (upd G 0 g 2).2.cnt))) r

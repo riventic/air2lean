@@ -72,7 +72,8 @@ theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo kidOf).inv G m) {k
 /-- `main` spawned every thread (`spawners_of_recs`: each record of the shape names `main`). -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
   spawners_of_recs fun i hi => by
-    obtain ⟨h0, ⟨hs, -⟩ | ⟨hs, -, ⟨_, h1, -⟩, -⟩ | ⟨hs, -, -, -, ⟨_, h1, -⟩, ⟨_, h2, -⟩, -⟩⟩ := h <;>
+    obtain ⟨h0, ⟨hs, -⟩ | ⟨hs, -, ⟨_, h1, -⟩, -⟩ |
+        ⟨hs, -, -, -, ⟨_, h1, -⟩, ⟨_, h2, -⟩, -⟩⟩ := h <;>
       rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;>
       first | exact ⟨_, h0, rfl⟩ | exact ⟨_, h1, rfl⟩ | exact ⟨_, h2, rfl⟩ | omega
 
