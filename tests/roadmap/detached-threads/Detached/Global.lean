@@ -21,8 +21,8 @@ fuel, in an environment where a spawn succeeds:
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`), as
 `Proofs/Detach/Worker.lean`, over the translated code: `main` owns both globals from the start
 (`FOwned.one` with the start memory's globals, `initRes_holds_plain`) and hands `slot` (block 1)
-to the worker at the spawn (`FOwned.fork`); the worker stores into the block it owns
-(`WP.liftMem_fowned`) and keeps it: a detached thread is never joined, so its part never returns.
+to the worker at the spawn (`FOwned.fork`); the worker stores into the block it owns (one `fsym`
+walk) and keeps it: a detached thread is never joined, so its part never returns.
 The negative side (a detached reader of a stack local whose frame exits, a join after a detach)
 is in `Witness.lean`.
 -/
