@@ -59,6 +59,7 @@ if [ "$generated" = 1 ]; then
   phase 'generated files' python3 -B scripts/generated.py materialize
 fi
 case $(uname -s) in  # wasm-objdump for the pointer-width native rows (scripts/wabt.sh), without root
-  Linux) command -v wasm-objdump >/dev/null 2>&1 || phase 'wabt (wasm-objdump)' scripts/wabt.sh install >/dev/null ;;
+  Linux) command -v wasm-objdump >/dev/null 2>&1 || scripts/wabt.sh install >/dev/null ||
+    echo "worktree-init: warning: no wasm-objdump (pointer-width native rows need it; scripts/wabt.sh)" >&2 ;;
 esac
 echo "worktree-init: ready ($SECONDS s)"
