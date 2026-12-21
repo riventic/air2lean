@@ -18,6 +18,15 @@ fn hex(name: []const u8, v: anytype) void {
     std.debug.print("{s}: 0x{x}\n", .{ name, @as(U, @bitCast(v)) });
 }
 
+/// `enc_exactness.boolOfBitStore` through volatile pointers, so that the optimizer keeps the
+/// `load i1` of the byte Zig filled with 0xaa instead of folding the bit it just stored.
+fn boolOfBitStore(b: bool) u8 {
+    var p: ee.Bit0 = undefined;
+    const q: *volatile ee.Bit0 = &p;
+    q.b = b;
+    return @intFromBool(@as(*const volatile bool, @ptrCast(&p)).*);
+}
+
 pub fn main() void {
     hex("i10ZeroPad", ee.i10ZeroPad(ld(u16, 0x0200)));
     hex("u24SetPad", ee.u24SetPad(ld(u32, 0x0100_0005)));
@@ -27,6 +36,13 @@ pub fn main() void {
     hex("u24StoreBytes", ee.u24StoreBytes(ld(u24, 5)));
     hex("i24RoundTrip", ee.i24RoundTrip(ld(i24, -2)));
     hex("boolByte", ee.boolByte(ld(bool, true)));
+    hex("boolOfU8Zero", ee.boolOfU8(ld(u8, 0)));
+    hex("boolOfU8One", ee.boolOfU8(ld(u8, 1)));
+    hex("boolOfAtomicU8", ee.boolOfAtomicU8(ld(u8, 1)));
+    hex("boolOfMemset", ee.boolOfMemset(ld(u8, 1)));
+    hex("boolRoundTrip", ee.boolRoundTrip(ld(bool, true)));
+    hex("boolOfAtomicBool", ee.boolOfAtomicBool(ld(bool, true)));
+    hex("boolOfBitStore", boolOfBitStore(ld(bool, false)));
     // The allocator's `vtable` word is an address: only whether it is 0.
     hex("allocatorWordIsZero", @as(u8, @intFromBool(ob.allocatorWord(std.heap.page_allocator) == 0)));
 }

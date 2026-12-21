@@ -140,6 +140,50 @@ theorem intEncExt_lawful (o : ByteOrder) (signed : Bool) (n : Nat) (c : Option N
 instance intEncExt_lawfulEnc (o : ByteOrder) (signed : Bool) (n : Nat) :
     @LawfulEnc (BitVec n) (intEncExt o signed n) := intEncExt_lawful o signed n
 
+/-- A `bool` stored as Zig up to 0.16.0 stores it (`boolEncLoose`, bit 0 defined) reads back. -/
+theorem boolEncLoose_lawful : @LawfulEnc Bool boolEncLoose := by
+  letI := boolEncLoose
+  exact ⟨fun _ => rfl, fun v => by cases v <;> rfl⟩
+
+instance boolEncLoose_lawfulEnc : @LawfulEnc Bool boolEncLoose := boolEncLoose_lawful
+
+/-- The byte of a `bool` stored up to 0.16.0 is no integer: bits 1 to 7 are unspecified. -/
+theorem boolEncLoose_byte_unspecified (b : Bool) :
+    (inferInstance : Enc (BitVec 8)).decode (boolEncLoose.encode b) = throw .unspecified := by
+  cases b <;> rfl
+
+/-- A load up to 0.16.0 reads a `bool` only from the byte a `bool` store wrote (`.mask 1`,
+`store i1`) and from the byte `.int 0`/`.int 1` (premise TRU-07): a byte with a bit above bit 0
+set or not defined (`.part 1` of a bit-pointer store over `undefined`) gives no `bool`. -/
+theorem boolEncLoose_decode_eq_pure {bs : Array Byte} {b : Bool}
+    (h : boolEncLoose.decode bs = pure b) :
+    bs[0]? = some (.int (if b then 1 else 0)) ∨ bs[0]? = some (.mask 1 (if b then 1 else 0)) := by
+  have h' := congrArg ExceptT.run h
+  rw [boolEncLoose] at h'
+  dsimp only at h'
+  generalize bs[0]? = o at h' ⊢
+  rcases o with _ | ⟨_ | x | _ | _ | _ | _ | ⟨d, x⟩⟩ <;>
+    simp only [ExceptT.run_pure, ExceptT.run_throw] at h' <;>
+    (repeat' split at h') <;> simp_all
+
+/-- No partial write makes the byte a `bool` store up to 0.16.0 writes: every byte with defined
+and undefined bits is `Byte.ofDefBits` (`maskedBytes`, `Byte.writeBits`), which writes `.part 1`
+for bit 0 alone, never `.mask 1`. So `boolEncLoose_decode_eq_pure`'s `.mask 1` byte comes only
+from a `bool` store. -/
+theorem Byte.ofDefBits_ne_mask_one (d x y : BitVec 8) : Byte.ofDefBits d x ≠ .mask 1 y := by
+  unfold Byte.ofDefBits
+  split
+  · nofun
+  split
+  · nofun
+  split
+  · nofun
+  · rename_i hfind
+    intro he
+    injection he with hd
+    subst hd
+    exact absurd hfind (by decide)
+
 /-- A padding bit that is not the extension of the value is `.unspecified` (`trunc nuw`/`trunc nsw`
 poison): the bytes of the `u16` `0x0200` are no `i10` (native 0.17.1 ReleaseSafe reads 512, no
 `i10` at all), and those of the `u32` `0x01000005` no `u24`. -/

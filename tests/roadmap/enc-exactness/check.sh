@@ -9,14 +9,15 @@
 #                                 translations, the kernel proofs of the models and of
 #                                 EncExactness/Rows.lean), audit their axioms, and compare each
 #                                 model's lines with the recorded ReleaseSafe (LLVM) native outputs
-#                                 expected/<version>-{x86_64,aarch64}-ReleaseSafe.txt; opt_error.zig
-#                                 (BUG-3): rejected for 0.17.1 (LLVM), translated with kernel-checked
-#                                 results equal to expected/opt-error-* up to 0.16.0
+#                                 expected/<version>-{x86_64,aarch64,aarch64-macos}-ReleaseSafe.txt;
+#                                 opt_error.zig (BUG-3): rejected for 0.17.1 (LLVM), translated with
+#                                 kernel-checked results equal to expected/opt-error-* up to 0.16.0
 #   check.sh --native VERSION     build native.zig with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE)
 #                                 for x86_64-linux-musl and aarch64-linux-musl (ReleaseSafe and
 #                                 Debug), run them (Docker linux/amd64 and linux/arm64, unless
 #                                 AIR2LEAN_X86_64_RUN / AIR2LEAN_AARCH64_RUN is set; empty: the
-#                                 host), and compare with expected/VERSION-<arch>-<mode>.txt
+#                                 host), and compare with expected/VERSION-<arch>-<mode>.txt; on an
+#                                 aarch64-macos host also for aarch64-macos, run on the host
 #                                 (Debug x86_64 from 0.15.2 is the self-hosted backend; the
 #                                 exports are LLVM, so those lines are the native evidence for
 #                                 `Dialect.intExtOrder?` on that backend)
@@ -104,11 +105,18 @@ case "${1:---check}" in
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock Zig of that version}"
     work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-enc-exactness.XXXXXX")
     trap 'rm -rf "$work"' EXIT
+    # x86_64-linux under Rosetta (docs/rosetta.md): AIR2LEAN_ROSETTA_LINK_FLAGS. On a Mac the
+    # binary runs in Docker's linux/amd64, under Rosetta (as scripts/build-mode-docker.sh).
+    [ "$(uname -s)" != Darwin ] || export AIR2LEAN_ROSETTA=${AIR2LEAN_ROSETTA:-1}
+    source scripts/rosetta.sh
     for entry in "${arches[@]}"; do
       IFS=: read -r arch platform <<<"$entry"
+      flags=""
+      [ "$arch" != x86_64 ] || flags=${AIR2LEAN_ROSETTA_LINK_FLAGS:-}
       for mode in ReleaseSafe Debug; do
         exe="native-$arch-$mode"
-        "$AIR2LEAN_ZIG_NATIVE" build-exe "-O$mode" -target "$arch-linux-musl" \
+        # shellcheck disable=SC2086
+        "$AIR2LEAN_ZIG_NATIVE" build-exe "-O$mode" -target "$arch-linux-musl" $flags \
           -femit-bin="$work/$exe" "$dir/native.zig"
         runner_var="AIR2LEAN_$(tr '[:lower:]' '[:upper:]' <<<"$arch")_RUN"
         if [ -n "${!runner_var+set}" ]; then
@@ -145,6 +153,21 @@ case "${1:---check}" in
         echo "native opt_error $arch-linux-musl $mode ($2) matches expected/opt-error-$2-$arch-$mode.txt"
       done
     done
+    # aarch64-macos on the host, at macOS 15.0 (0.14.1 and 0.15.2 link no newer SDK). Elsewhere
+    # (CI's Linux runners) expected/VERSION-aarch64-macos-*.txt stay the dev Mac's observation.
+    if [ "$(uname -sm)" != "Darwin arm64" ]; then
+      echo "native aarch64-macos ($2): not an aarch64-macos host, the recorded rows are not rerun"
+      exit
+    fi
+    for mode in ReleaseSafe Debug; do
+      exe="native-aarch64-macos-$mode"
+      "$AIR2LEAN_ZIG_NATIVE" build-exe "-O$mode" -target aarch64-macos.15.0 \
+        -femit-bin="$work/$exe" "$dir/native.zig"
+      "$work/$exe" 2> "$work/$exe.txt"
+      cmp "$dir/expected/$2-aarch64-macos-$mode.txt" "$work/$exe.txt" ||
+        { echo "native aarch64-macos $mode ($2) differs from expected/$2-aarch64-macos-$mode.txt" >&2; exit 1; }
+      echo "native aarch64-macos $mode ($2) matches expected/$2-aarch64-macos-$mode.txt"
+    done
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check]' >&2; exit 2; } ;;
   *) echo 'usage: check.sh [--check|--native VERSION]' >&2; exit 2 ;;
@@ -173,6 +196,9 @@ for v in "${versions[@]}"; do
   modules+=("EncExactness.$t.Model")
   mains+=("EncExactness.$t.Model:EncExactness.$t.Model.main")
   theorems+=(--declaration "EncExactness.$t.Model.i24RoundTrip_exact"
+             --declaration "EncExactness.$t.Model.boolByte_stored"
+             --declaration "EncExactness.$t.Model.boolOfU8_one"
+             --declaration "EncExactness.$t.Model.boolOfBitStore_unspecified"
              --declaration "EncExactness.$t.Model.allocatorWord_unspecified")
   # `?E` and `E!void` in memory at a 6-bit error width (row `?E` of the audit): translated up to
   # 0.16.0, rejected for 0.17.1 with the LLVM backend (`checkErrIntStorage`), and translated for
@@ -202,16 +228,17 @@ done
 python3 -B scripts/fixtures.py build EncExactness
 # Compiled and audited (axioms, sorry, kernel replay), not only run: they are indexed (F2).
 python3 -B scripts/fixtures.py audit "${modules[@]}" "${theorems[@]}" \
-  --declaration EncRows.row_f32_exact --declaration EncRows.row_f80_padding
+  --declaration EncRows.row_f32_exact --declaration EncRows.row_f80_padding \
+  --declaration EncRows.row_bool_loose_set --declaration EncRows.row_bool_loose_part
 python3 -B scripts/fixtures.py run "$work/lines" "${mains[@]}"
 for v in "${versions[@]}"; do
   w="$work/$v"
   lines="$work/lines/EncExactness.V${v//./_}.Model.main.txt"
-  # The model's lines against the retained native observations of both targets.
-  for entry in "${arches[@]}"; do
-    compare "$lines" "$dir/expected/$v-${entry%%:*}-ReleaseSafe.txt"
+  # The model's lines against the retained native observations of the three targets.
+  for target in "${arches[@]%%:*}" aarch64-macos; do
+    compare "$lines" "$dir/expected/$v-$target-ReleaseSafe.txt"
   done
-  echo "$v: translation, kernel proofs and $(wc -l < "$lines" | tr -d ' ') model lines match x86_64 and aarch64"
+  echo "$v: translation, kernel proofs and $(wc -l < "$lines" | tr -d ' ') model lines match x86_64-linux, aarch64-linux and aarch64-macos"
   opt_lines="$work/lines/EncExactness.V${v//./_}.OptErrorModel.main.txt"
   for entry in "${arches[@]}"; do
     native="$dir/expected/opt-error-$v-${entry%%:*}-ReleaseSafe.txt"

@@ -8,7 +8,7 @@ The regressions of [`docs/architecture-audit/enc-exactness.md`](../../../docs/ar
 
 | File | Role |
 |---|---|
-| `enc_exactness.zig` | Integers with padding bits (`i10`, `u24`, `i24`, an `enum(u24)`) read from bytes their own store did not write, stored over other bytes, and round-tripped; a `bool` byte. Compiles on 0.14.1, 0.15.2, 0.16.0 and 0.17.1 |
+| `enc_exactness.zig` | Integers with padding bits (`i10`, `u24`, `i24`, an `enum(u24)`) read from bytes their own store did not write, stored over other bytes, and round-tripped; a `bool` byte; `bool` loads of bytes a `bool` store did not write (a `u8` store, an atomic `u8` or `bool` store, `@memset`, a bit-pointer store over `undefined`: premise TRU-07 up to 0.16). Compiles on 0.14.1, 0.15.2, 0.16.0 and 0.17.1 |
 | `opaque_bytes.zig` | An allocator's `vtable` word read as a `u64` |
 | `opt_error.zig` | BUG-3: a `?E` and an `E!void` in memory at a 6-bit error width (`--error-limit 63`); rejected for 0.17.1 with the LLVM backend, translated for 0.14.1–0.16.0 and for 0.17.1 relabelled to the self-hosted x86_64 backend |
 | `EncExactness/<version>/{OptError,OptErrorModel}.lean` | 0.14.1–0.16.0: the retained translation of `opt_error.zig` and its kernel-checked results (written for 0.16.0, the others renamed) |
@@ -16,8 +16,9 @@ The regressions of [`docs/architecture-audit/enc-exactness.md`](../../../docs/ar
 | `air/<version>/{enc_exactness,opaque_bytes}/` | Patched-compiler exports (x86_64-linux, baseline, ReleaseSafe), declared in `exports.json` and pinned by `exports.lock.json` (`scripts/fixture-exports.py`) |
 | `EncExactness/<version>/{Gen,Opaque}.lean` | Their retained translations (`<version>` as a name: `V0_17_1`) |
 | `EncExactness/<version>/Model.lean` | Kernel-checked results (`decide +kernel`) of each version's translations, then `main` prints `native.zig`'s lines. Written for 0.17.1; the older versions' modules are that one with the version renamed (`scripts/fixtures.py instance ... --write` after an edit) |
+| `EncExactness/<version>/Expected.lean` | The values that differ between versions, written per version (not an instance): the `u8` read of a stored `bool` (`boolByte`: 1 from 0.17, unspecified up to 0.16, `Zig.boolEncLoose`) |
 | `EncExactness/Rows.lean` | One kernel-checked row per value kind of the memory model: exact round trip, undetermined bits `.unspecified` |
-| `native.zig`, `expected/<version>-<arch>-<mode>.txt` | The native program (volatile operands) and its output on x86_64-linux-musl and aarch64-linux-musl, ReleaseSafe and Debug |
+| `native.zig`, `expected/<version>-<arch>-<mode>.txt` | The native program (volatile operands) and its output on x86_64-linux-musl, aarch64-linux-musl and aarch64-macos (`<arch>` `aarch64-macos`, run on the dev Mac), ReleaseSafe and Debug |
 
 ```sh
 lake build ZigLean Air2Lean air2lean

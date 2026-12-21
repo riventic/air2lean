@@ -117,7 +117,7 @@ inductive intToMixedFExit where
 
 def intToMixedF (p0 : BitVec 96) : Zig.Result (Zig.F32) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) := Zig.Enc.vectorWith 1 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Vector (BitVec 8) 2)) (Zig.Enc.tupleCons 2 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.tupleCons 3 (inferInstance : Zig.Enc (Mode)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (Zig.F32)) (Zig.Enc.tupleCons 8 (inferInstance : Zig.Enc (Ext)) (Zig.Enc.tupleLast 12 4 10 (inferInstance : Zig.Enc (Bits)))))))); Zig.reprCast (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) (p0 : BitVec 96))
+    let i1 ← (letI : Zig.Enc (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) := Zig.Enc.vectorWith 1 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Vector (BitVec 8) 2)) (Zig.Enc.tupleCons 2 (Zig.boolEncLoose) (Zig.Enc.tupleCons 3 (inferInstance : Zig.Enc (Mode)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (Zig.F32)) (Zig.Enc.tupleCons 8 (inferInstance : Zig.Enc (Ext)) (Zig.Enc.tupleLast 12 4 10 (inferInstance : Zig.Enc (Bits)))))))); Zig.reprCast (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) (p0 : BitVec 96))
     let i2 ← Zig.call (Zig.vindex i1 (0 : BitVec 64))
     let i3 ← pure ((i2).2.2.2.1)
     pure (.ret i3)) : Zig.M intToMixedFLocals intToMixedFExit).run' (default : intToMixedFLocals)
@@ -134,7 +134,7 @@ inductive intToMixedHiExit where
 
 def intToMixedHi (p0 : BitVec 96) : Zig.Result (BitVec 4) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) := Zig.Enc.vectorWith 1 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Vector (BitVec 8) 2)) (Zig.Enc.tupleCons 2 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.tupleCons 3 (inferInstance : Zig.Enc (Mode)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (Zig.F32)) (Zig.Enc.tupleCons 8 (inferInstance : Zig.Enc (Ext)) (Zig.Enc.tupleLast 12 4 10 (inferInstance : Zig.Enc (Bits)))))))); Zig.reprCast (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) (p0 : BitVec 96))
+    let i1 ← (letI : Zig.Enc (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) := Zig.Enc.vectorWith 1 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Vector (BitVec 8) 2)) (Zig.Enc.tupleCons 2 (Zig.boolEncLoose) (Zig.Enc.tupleCons 3 (inferInstance : Zig.Enc (Mode)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (Zig.F32)) (Zig.Enc.tupleCons 8 (inferInstance : Zig.Enc (Ext)) (Zig.Enc.tupleLast 12 4 10 (inferInstance : Zig.Enc (Bits)))))))); Zig.reprCast (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) (p0 : BitVec 96))
     let i2 ← Zig.call (Zig.vindex i1 (0 : BitVec 64))
     let i3 ← pure ((i2).2.2.2.2.2)
     let i4 ← pure ((i3).hi)
@@ -152,7 +152,7 @@ inductive intToMixedModeExit where
 
 def intToMixedMode (p0 : BitVec 96) : Zig.Result (Mode) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) := Zig.Enc.vectorWith 1 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Vector (BitVec 8) 2)) (Zig.Enc.tupleCons 2 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.tupleCons 3 (inferInstance : Zig.Enc (Mode)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (Zig.F32)) (Zig.Enc.tupleCons 8 (inferInstance : Zig.Enc (Ext)) (Zig.Enc.tupleLast 12 4 10 (inferInstance : Zig.Enc (Bits)))))))); Zig.reprCast (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) (p0 : BitVec 96))
+    let i1 ← (letI : Zig.Enc (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) := Zig.Enc.vectorWith 1 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Vector (BitVec 8) 2)) (Zig.Enc.tupleCons 2 (Zig.boolEncLoose) (Zig.Enc.tupleCons 3 (inferInstance : Zig.Enc (Mode)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (Zig.F32)) (Zig.Enc.tupleCons 8 (inferInstance : Zig.Enc (Ext)) (Zig.Enc.tupleLast 12 4 10 (inferInstance : Zig.Enc (Bits)))))))); Zig.reprCast (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) (p0 : BitVec 96))
     let i2 ← Zig.call (Zig.vindex i1 (0 : BitVec 64))
     let i3 ← pure ((i2).2.2.1)
     pure (.ret i3)) : Zig.M intToMixedModeLocals intToMixedModeExit).run' (default : intToMixedModeLocals)
@@ -351,7 +351,7 @@ inductive mixedToIntExit where
 
 def mixedToInt (p0 : Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) : Zig.Result (BitVec 96) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) := Zig.Enc.vectorWith 1 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Vector (BitVec 8) 2)) (Zig.Enc.tupleCons 2 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.tupleCons 3 (inferInstance : Zig.Enc (Mode)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (Zig.F32)) (Zig.Enc.tupleCons 8 (inferInstance : Zig.Enc (Ext)) (Zig.Enc.tupleLast 12 4 10 (inferInstance : Zig.Enc (Bits)))))))); Zig.reprCast (BitVec 96) (p0 : Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1))
+    let i1 ← (letI : Zig.Enc (Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1) := Zig.Enc.vectorWith 1 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (Vector (BitVec 8) 2)) (Zig.Enc.tupleCons 2 (Zig.boolEncLoose) (Zig.Enc.tupleCons 3 (inferInstance : Zig.Enc (Mode)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (Zig.F32)) (Zig.Enc.tupleCons 8 (inferInstance : Zig.Enc (Ext)) (Zig.Enc.tupleLast 12 4 10 (inferInstance : Zig.Enc (Bits)))))))); Zig.reprCast (BitVec 96) (p0 : Vector (Vector (BitVec 8) 2 × Bool × Mode × Zig.F32 × Ext × Bits) 1))
     pure (.ret i1)) : Zig.M mixedToIntLocals mixedToIntExit).run' (default : mixedToIntLocals)
   match e with
   | .ret v => pure v

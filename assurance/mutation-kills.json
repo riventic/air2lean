@@ -197,6 +197,20 @@
       },
       "block_sha256": "5f01ba8db9b4830f83e0c2c3b414c819d1a48a7a7d5bee134105ab07494ae788"
     },
+    "ba": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/enc-exactness/check.sh"
+      },
+      "block_sha256": "f3073c266ebe4d576174e1d3e511d3b25872fb1f9fe989966c5f0e438693c2b7"
+    },
+    "bb": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/enc-exactness/check.sh"
+      },
+      "block_sha256": "b17a695da4e35bbd51f5acb9251eec947a9a20e024da34833982fe236d2db573"
+    },
     "c": {
       "killed_by": {
         "kind": "diff",

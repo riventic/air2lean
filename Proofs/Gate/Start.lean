@@ -42,7 +42,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
     (hW : up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack (Enc.encode (0 : BitVec 32))) rW)
     (hB : up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) rB)
     (hN : up (bytesAt (sPtr.add Lo.no) A Lo.size .stack (Enc.encode (0 : BitVec 32))) rN)
-    (hO : up (bytesAt (sPtr.add Lo.oo) A Lo.size .stack (Enc.encode false)) rO)
+    (hO : up (bytesAt (sPtr.add Lo.oo) A Lo.size .stack (Lo.eb.enc.encode false)) rO)
     (hwb : wb.size = 8) (hw0 : wb.extract 0 4 = Enc.encode (0 : BitVec 32))
     (hw1 : wb.extract 4 8 = Enc.encode (0 : BitVec 32))
     (hA : A % Lo.align = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
@@ -56,7 +56,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
   -- the `Gate`'s block and bytes
   have hP : (((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add Lo.no) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.oo) A Lo.size .stack
-      (Enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+      (Lo.eb.enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
       (up (bytesAt sPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack)))
       (upd own 0 (rsum (rsum rM (rsum (rsum rN rO) rW)) (rsum rB rIO)) 0) := by
@@ -67,23 +67,23 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
   have hPB := hP
   have eW : (((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add Lo.no) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.oo) A Lo.size .stack
-      (Enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+      (Lo.eb.enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
       (up (bytesAt sPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack))) =
       ((up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack (Enc.encode (0 : BitVec 32))) ⋆
         bext 0 Lo.size .stack) ⋆ (((fun r => r = rM) ⋆ (up (bytesAt (sPtr.add Lo.no) A Lo.size
         .stack (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.oo) A Lo.size .stack
-        (Enc.encode false)))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
+        (Lo.eb.enc.encode false)))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
         up (bytesAt sPtr A' Lo.size .stack bs)))) := by ac_rfl
   have eB : (((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add Lo.no) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.oo) A Lo.size .stack
-      (Enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+      (Lo.eb.enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
       (up (bytesAt sPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack))) =
       ((up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆ bext 0 Lo.size .stack) ⋆
         (((fun r => r = rM) ⋆ (up (bytesAt (sPtr.add Lo.no) A Lo.size
         .stack (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.oo) A Lo.size .stack
-        (Enc.encode false)))) ⋆ (up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+        (Lo.eb.enc.encode false)))) ⋆ (up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
         (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt sPtr A' Lo.size .stack bs)))) := by ac_rfl
   rw [eW] at hPW
   rw [eB] at hPB
@@ -189,13 +189,14 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
   · -- `n = 0`, `open = false`
     show R Lo (fun u => (upd G0 0 (gO rM { ph := .pre }) u).2) (rsum rN rO)
     have e : R Lo (fun u => (upd G0 0 (gO rM { ph := .pre }) u).2) =
-        (up (pts (sPtr.add Lo.no) 4 (0 : BitVec 32)) ⋆ up (pts (sPtr.add Lo.oo) 1 false)) := by
+        (up (pts (sPtr.add Lo.no) 4 (0 : BitVec 32)) ⋆
+          up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 false)) := by
       simp only [R, nOf, hX0, hXu 1 (by decide), hXu 2 (by decide)] <;> rfl
     rw [e]
     exact ⟨rN, rO, hdNO, rfl,
       ⟨⟨A, Lo.size, .stack, Enc.encode (0 : BitVec 32), by rw [off_add]; omega,
         LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hN.1, by decide⟩, hN.2.1, hN.2.2⟩,
-      ⟨⟨A, Lo.size, .stack, Enc.encode false, Nat.mod_one _, LawfulEnc.size_encode _,
+      ⟨⟨A, Lo.size, .stack, Lo.eb.enc.encode false, Nat.mod_one _, LawfulEnc.size_encode _,
         LawfulEnc.decode_encode _, hO.1, by decide⟩, hO.2.1, hO.2.2⟩⟩
   · refine ⟨⟨by rw [hth]; rfl, .inl ⟨h1, hX0, fun u hu => hXu u (by unfold ThreadId at *; omega)⟩⟩,
       fun e he hr => .inr fun u hu => ?_, ⟨rIO, ⟨A', bs, hA', hbs, hdec, hio'⟩, hIOoff, rfl⟩,
@@ -277,10 +278,9 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (hs : bs.size = Lo.size)
     (hc : Lo.io = Lo.mo ∧ Lo.mo + 4 = Lo.so ∧ Lo.so + 8 = Lo.no ∧ Lo.no + 4 = Lo.oo)
     (hW : bs.extract Lo.mo (Lo.mo + 4) = Enc.encode (0 : BitVec 32))
-    (hS : bs.extract Lo.so (Lo.so + 4) = Enc.encode (0 : BitVec 32))
-    (hE : bs.extract (Lo.so + 4) (Lo.so + 8) = Enc.encode (0 : BitVec 32))
+    (hC : bs.extract Lo.so (Lo.so + 8) = Enc.encode (0 : BitVec 64))
     (hN : bs.extract Lo.no (Lo.no + 4) = Enc.encode (0 : BitVec 32))
-    (hO : bs.extract Lo.oo (Lo.oo + 1) = Enc.encode false)
+    (hO : bs.extract Lo.oo (Lo.oo + 1) = Lo.eb.enc.encode false)
     (hIo : Lo.io = Enc.size Io → bs.extract 0 Lo.io = Enc.encode (⟨⟩ : Io))
     (hA : A % Lo.align = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
@@ -290,15 +290,10 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     hW₁⟩⟩, ⟨rB, rIO, hdB, rfl, hB₁, hIO⟩⟩ :=
     sep_gate (sep_mono_left (fun _ h => sep_mono_left (fun _ h => gate_split hs hc h) h) hF)
   refine ⟨rM, Res.plain_of_sep hpM, ?_⟩
-  rw [hW] at hW₁; rw [hN] at hN₁; rw [hO] at hO₁
-  have hsz : (bs.extract Lo.so (Lo.so + 8)).size = 8 := by simp; omega
-  have hx : ∀ k, k ≤ 4 → (bs.extract Lo.so (Lo.so + 8)).extract k (k + 4) =
-      bs.extract (Lo.so + k) (Lo.so + k + 4) := fun k hk => by
-    rw [Array.extract_extract]; congr 1 <;> omega
+  rw [hW] at hW₁; rw [hN] at hN₁; rw [hO] at hO₁; rw [hC] at hB₁
   exact inv_start (own := fun _ => rnil) ho (fun _ _ => rfl) hd hdM hdRW hdNO hdB
     ⟨A, _, hA, by show _ = Lo.io; simp; omega, fun h => by rw [hIo h]; exact LawfulEnc.decode_encode _, hIO⟩
-    hW₁ hB₁ hN₁ hO₁ hsz (by rw [hx 0 (by omega)]; exact hS)
-    (by rw [hx 4 (by omega)]; exact hE) hA hth hat hq
+    hW₁ hB₁ hN₁ hO₁ (by decide +kernel) (by decide +kernel) (by decide +kernel) hA hth hat hq
 
 /-! ## `main`'s spawns -/
 

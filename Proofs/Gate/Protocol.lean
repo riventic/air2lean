@@ -46,7 +46,7 @@ open Conc Conc.Proto Full Full.FAssn
 
 /-- The `Gate`'s layout: its size and alignment, the length of the `io` prefix (`0` when there is
 none), the offsets of the mutex, the condition's state (its epoch follows), `n` and `open`; the
-mutex's contended value `c`. -/
+mutex's contended value `c`; the encoding of `open` (`eb`, the translation's `bool`). -/
 structure Layout where
   size : Nat
   align : Nat
@@ -57,6 +57,7 @@ structure Layout where
   oo : Nat
   c : Nat
   c_ok : c = 1 ∨ c = 2 ∨ c = 3
+  eb : BoolEnc
   /-- The parts are in this order, 4-aligned, and in the `Gate`. -/
   ok : io ≤ mo ∧ mo + 4 ≤ so ∧ so + 8 ≤ no ∧ no + 4 ≤ oo ∧ oo + 1 ≤ size ∧
     mo % 4 = 0 ∧ so % 4 = 0 ∧ no % 4 = 0 ∧ 0 < align ∧ 4 ∣ align
@@ -170,7 +171,7 @@ def nOf (Y : ThreadId → X) : Nat :=
 /-- The mutex's resource: `n` and `open`, from the places. -/
 def R (Y : ThreadId → X) : FAssn :=
   up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 (nOf Y))) ⋆
-    up (pts (sPtr.add Lo.oo) 1 (Y 0).ph.hasOpen)
+    up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 (Y 0).ph.hasOpen)
 
 /-- The mutex. -/
 abbrev L : FLock Gh := FLock.prod 0 Lo.mo (R Lo) Lo.c Lo.c_ok
@@ -1072,8 +1073,10 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
         (by rw [hc]; exact (hi.ht (by rcases hat with h | h <;> rw [h] <;> decide)).2)) }
 
 /-- The `Gate`'s layout with an `Io`: `io` at 0, the mutex at 16, the condition's state and epoch
-at 20 and 24, `n` at 28, `open` at 32. -/
-def ioLo : Layout where
+at 20 and 24, `n` at 28, `open` at 32, with the translation's `bool` encoding `eb`. Reducible:
+`fsym` compares the encoding of `open` in the protocol's facts (`(ioLo eb).eb`) with the code's
+(`eb`) at reducible transparency. -/
+abbrev ioLo (eb : BoolEnc) : Layout where
   size := 40
   align := 8
   io := 16
@@ -1083,6 +1086,7 @@ def ioLo : Layout where
   oo := 32
   c := 2
   c_ok := by decide
+  eb := eb
   ok := by decide
   fits := by decide
 

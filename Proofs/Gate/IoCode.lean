@@ -31,13 +31,14 @@ namespace IoGateCode
 
 variable {Tgt σ E : Type}
 
-/-- A waiter's `open` loop body in normal form: the loop-entry tick, the load of `open`; at
-`false` the condition's wait (`wait`, at `p + 20` with the mutex `p + 16`; its `io` read from the
-`Gate`) and a repeat, else the loop's end (`stop`). -/
-def bodyOf (wait : Ptr → Io → Ptr → ConcM Tgt Unit) (rep stop : E) (p : Ptr) : CM Tgt σ E := do
+/-- A waiter's `open` loop body in normal form: the loop-entry tick, the load of `open` (a `bool`
+of the encoding `eb`); at `false` the condition's wait (`wait`, at `p + 20` with the mutex
+`p + 16`; its `io` read from the `Gate`) and a repeat, else the loop's end (`stop`). -/
+def bodyOf (eb : BoolEnc) (wait : Ptr → Io → Ptr → ConcM Tgt Unit) (rep stop : E) (p : Ptr) :
+    CM Tgt σ E := do
   callMC tick
   let po ← callMC (ptrProject p (·.add 32))
-  let o ← Zig.load Bool 1 po
+  let o ← (letI := eb.enc; Zig.load Bool 1 po)
   if !o then do
     let pc ← callMC (ptrProject p (·.add 20))
     let io ← Zig.load Io 8 p
@@ -71,17 +72,17 @@ def waiterOf [Inhabited σ] (lock : Ptr → Io → ConcM Tgt Unit) (body : Ptr �
       k p y) : CM Tgt σ E) default
   fin e
 
-/-- `gateOpen` in normal form: under the mutex (`lock`, `unlock` at `p + 16`) `open = true`;
-then the condition's wake-up (`wake`, at `p + 20`). The `io` of each call is read from the
-`Gate`. -/
-def openOf [Inhabited σ] (lock unlock wake : Ptr → Io → ConcM Tgt Unit) (ret : E)
+/-- `gateOpen` in normal form: under the mutex (`lock`, `unlock` at `p + 16`) `open = true` (of
+the encoding `eb`); then the condition's wake-up (`wake`, at `p + 20`). The `io` of each call is
+read from the `Gate`. -/
+def openOf [Inhabited σ] (eb : BoolEnc) (lock unlock wake : Ptr → Io → ConcM Tgt Unit) (ret : E)
     (fin : E → ConcM Tgt Unit) (p : Ptr) : ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let pm ← callMC (ptrProject p (·.add 16))
       let io ← Zig.load Io 8 p
       let _ ← callC (lock pm io)
       let po ← callMC (ptrProject p (·.add 32))
-      Zig.store (α := Bool) 1 po true
+      (letI := eb.enc; Zig.store (α := Bool) 1 po true)
       let pm ← callMC (ptrProject p (·.add 16))
       let io ← Zig.load Io 8 p
       let _ ← callC (unlock pm io)
@@ -106,8 +107,9 @@ def tailOf (gopen : Ptr → ConcM Tgt Unit) (ret : Except ErrName (BitVec 32) �
 the stores of its fields (`zM`, `zC`: the sync objects' start values), the spawn of the first
 waiter (its failure is the result), the second (`sw`; at its failure `gateOpen`, the join of the
 first, the failure as the result; else `br`), then `k`, the generated match after it; the free
-of the `Gate`, and `fin`, the match on the function's exit. -/
-def mainOf [Enc μM] [Enc μC] (sw : Ptr → Tgt) (zM : μM) (zC : μC)
+of the `Gate`, and `fin`, the match on the function's exit. `open` is a `bool` of the encoding
+`eb`. -/
+def mainOf [Enc μM] [Enc μC] (eb : BoolEnc) (sw : Ptr → Tgt) (zM : μM) (zC : μC)
     (gopen : Ptr → ConcM Tgt Unit) (ret : Except ErrName (BitVec 32) → E) (br : ThreadId → E)
     (k : Ptr → ThreadId → E → CM Tgt σ E) (fin : E → ConcM Tgt (Except ErrName (BitVec 32)))
     (init : Ptr → σ) (bOf : σ → Ptr) (io : Io) : ConcM Tgt (Except ErrName (BitVec 32)) := do
@@ -120,7 +122,7 @@ def mainOf [Enc μM] [Enc μC] (sw : Ptr → Tgt) (zM : μM) (zC : μC)
       let pc ← callMC (ptrProject (bOf s) (·.add 20))
       Zig.store (α := μC) 4 pc zC
       let po ← callMC (ptrProject (bOf s) (·.add 32))
-      Zig.store (α := Bool) 1 po false
+      (letI := eb.enc; Zig.store (α := Bool) 1 po false)
       let pn ← callMC (ptrProject (bOf s) (·.add 28))
       Zig.store (α := BitVec 32) 4 pn (0 : BitVec 32)
       let t ← spawnC (sw (bOf s))
@@ -151,8 +153,10 @@ structure IoGateCode (Tgt : Type) where
   /-- The sync objects the code calls; the mutex's contended value is the layout's. -/
   M : MutexImpl Tgt
   C : CondImpl Tgt
-  hM : ioLo.c = M.c
-  hC : ioLo.c = C.c
+  /-- The translation's `bool` encoding, of `open`. -/
+  eb : BoolEnc
+  hM : (ioLo eb).c = M.c
+  hC : (ioLo eb).c = C.c
   /-- The sync objects' start values, which `main` stores: all their bytes are 0. -/
   μM : Type
   μC : Type
@@ -180,7 +184,7 @@ structure IoGateCode (Tgt : Type) where
   wfin_ret : wfin wret = pure () := by rfl
   /-- The `open` loop's body and the generated match after it: at the loop's end, `n += 1`. -/
   body : Ptr → CM Tgt σw Ew
-  body_eq : ∀ p, body p = IoGateCode.bodyOf C.wait wrep wstop p
+  body_eq : ∀ p, body p = IoGateCode.bodyOf eb C.wait wrep wstop p
   wk : Ptr → Ew → CM Tgt σw Ew
   wk_stop : ∀ p, wk p wstop = IoGateCode.cntOf M.unlock wret p := by intros; rfl
   waiter : Ptr → ConcM Tgt Unit
@@ -193,7 +197,7 @@ structure IoGateCode (Tgt : Type) where
   ofin : Eo → ConcM Tgt Unit
   ofin_ret : ofin oret = pure () := by rfl
   gopen : Ptr → ConcM Tgt Unit
-  gopen_eq : ∀ p, gopen p = IoGateCode.openOf (σ := σo) M.lock M.unlock C.broadcast oret ofin p
+  gopen_eq : ∀ p, gopen p = IoGateCode.openOf (σ := σo) eb M.lock M.unlock C.broadcast oret ofin p
   /-- The spawn targets: the waiters' target runs a waiter. -/
   dispatch : Tgt → ConcM Tgt Unit
   dispatch_eq : ∀ tgt p, kidOf tgt = some p → dispatch tgt = (fun _ => ()) <$> waiter p
@@ -212,7 +216,7 @@ structure IoGateCode (Tgt : Type) where
   fin : E → ConcM Tgt (Except ErrName (BitVec 32))
   fin_ret : ∀ v, fin (ret v) = pure v := by intros; rfl
   main : Io → ConcM Tgt (Except ErrName (BitVec 32))
-  main_eq : ∀ io, main io = IoGateCode.mainOf sw zM zC gopen ret br k fin init bOf io
+  main_eq : ∀ io, main io = IoGateCode.mainOf eb sw zM zC gopen ret br k fin init bOf io
 
 namespace IoGateCode
 
@@ -224,17 +228,17 @@ variable {Tgt : Type} (K : IoGateCode Tgt)
 
 /-- The `open` loop's invariant: waiter `t` holds the mutex at `wl`. -/
 def loopInv (rK : Res) (t : ThreadId) (_ : K.σw) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  m.current = t ∧ ∃ rL, (proto ioLo K.kidOf).inv (upd G t (gH rK rL { ph := .wl })) m
+  m.current = t ∧ ∃ rL, (proto (ioLo K.eb) K.kidOf).inv (upd G t (gH rK rL { ph := .wl })) m
 
 /-- The `open` loop ends: the waiter read `open = true`. -/
 def loopPost (rK : Res) (t : ThreadId) (r : K.Ew × K.σw) (G : ThreadId → Gh) (m : Mem) (_ : Nat) :
     Prop :=
   r.1 = K.wstop ∧ m.current = t ∧
-    ∃ rL, (proto ioLo K.kidOf).inv (upd G t (gH rK rL { ph := .wl })) m
+    ∃ rL, (proto (ioLo K.eb) K.kidOf).inv (upd G t (gH rK rL { ph := .wl })) m
 
 theorem loop_body (rK : Res) (hpl : rK.Plain) {t : ThreadId} (ht : t = 1 ∨ t = 2) (s : K.σw)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (h : K.loopInv rK t s G m d) :
-    (proto ioLo K.kidOf).WP t ((K.body sPtr).run s) (fun r G' m' d' =>
+    (proto (ioLo K.eb) K.kidOf).WP t ((K.body sPtr).run s) (fun r G' m' d' =>
       if K.wagain r.1 then K.loopInv rK t r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σw) => 0) s)
       else K.loopPost rK t r G' m' d') G m d := by
@@ -242,38 +246,40 @@ theorem loop_body (rK : Res) (hpl : rK.Plain) {t : ThreadId} (ht : t = 1 ∨ t =
   rw [K.body_eq, bodyOf]
   -- `open`: the lock holder's step at the waiter's place (`FLock.Fits.wp_hold`); `false`: the
   -- condition wait
-  fsym [WP.liftMem_pure (projI (Lo := ioLo) (kidOf := K.kidOf) _ _) rfl,
-    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_tick_plain,
-    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_readIo ioLo.st (a := 8) rfl (by decide)
-      (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io) (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by decide)),
-    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .wl }),
-    U_holdStep (Lo := ioLo), wp_cwait (Lo := ioLo) (kidOf := K.kidOf) K.C K.hC rfl rfl ⟨⟩ ht hpl,
+  fsym [WP.liftMem_pure (projI (Lo := ioLo K.eb) (kidOf := K.kidOf) _ _) rfl,
+    (fitsL (Lo := ioLo K.eb) (kidOf := K.kidOf)).wp_tick_plain,
+    (fitsL (Lo := ioLo K.eb) (kidOf := K.kidOf)).wp_readIo (ioLo K.eb).st (a := 8) rfl
+      (by show 8 ∣ 8; decide) (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io)
+      (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by show Enc.size Io ≤ 16; decide)),
+    (fitsL (Lo := ioLo K.eb) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .wl }),
+    U_holdStep (Lo := ioLo K.eb), wp_cwait (Lo := ioLo K.eb) (kidOf := K.kidOf) K.C K.hC rfl rfl ⟨⟩ ht hpl,
     upd0_ne _ _ (kid_ne ht), K.wagain_rep, K.wagain_stop, loopInv, loopPost]
 
 /-- **A waiter**: from its start at `lk` to its end. -/
 theorem waiter_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rK : Res} (hp : rK.Plain)
     {t : ThreadId} (ht : t = 1 ∨ t = 2)
-    (hi : (proto ioLo K.kidOf).inv (upd G t (gO rK { ph := .lk })) m) (hc : m.current = t) :
-    (proto ioLo K.kidOf).WP t (K.waiter sPtr) (fun _ G' m' _ => m'.current = t ∧
-      (proto ioLo K.kidOf).inv (upd G' t (⟨.gone, rK, rnil⟩, { ph := .fin })) m') G m d := by
+    (hi : (proto (ioLo K.eb) K.kidOf).inv (upd G t (gO rK { ph := .lk })) m) (hc : m.current = t) :
+    (proto (ioLo K.eb) K.kidOf).WP t (K.waiter sPtr) (fun _ G' m' _ => m'.current = t ∧
+      (proto (ioLo K.eb) K.kidOf).inv (upd G' t (⟨.gone, rK, rnil⟩, { ph := .fin })) m') G m d := by
   rw [K.waiter_eq, waiterOf]
-  fsym [WP.liftMem_pure (projI (Lo := ioLo) (kidOf := K.kidOf) _ _) rfl,
-    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_readIo ioLo.st (a := 8) rfl (by decide)
-      (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io) (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by decide)),
-    wp_lockK (Lo := ioLo) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ ht hp,
+  fsym [WP.liftMem_pure (projI (Lo := ioLo K.eb) (kidOf := K.kidOf) _ _) rfl,
+    (fitsL (Lo := ioLo K.eb) (kidOf := K.kidOf)).wp_readIo (ioLo K.eb).st (a := 8) rfl
+      (by show 8 ∣ 8; decide) (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io)
+      (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by show Enc.size Io ≤ 16; decide)),
+    wp_lockK (Lo := ioLo K.eb) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ ht hp,
     WP.loop _ _ (K.loopInv rK t) (fun _ => 0) (K.loopPost rK t) (K.loop_body rK hp ht),
-    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .wl }),
-    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .cnt }),
-    U_cntStore (Lo := ioLo), U_holdStep (Lo := ioLo), nOf_cnt,
-    wp_unlockK (Lo := ioLo) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ ht,
+    (fitsL (Lo := ioLo K.eb) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .wl }),
+    (fitsL (Lo := ioLo K.eb) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .cnt }),
+    U_cntStore (Lo := ioLo K.eb), U_holdStep (Lo := ioLo K.eb), nOf_cnt,
+    wp_unlockK (Lo := ioLo K.eb) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ ht,
     K.wk_stop, cntOf, K.wfin_ret, loopInv, loopPost]
 
 /-- **The spawn targets**: a target the protocol admits is a waiter's on the `Gate`, so
 `dispatch` runs a waiter, then its end (`qkid`). -/
-theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto ioLo K.kidOf).init tgt g) (u : ThreadId)
+theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto (ioLo K.eb) K.kidOf).init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (_hu : 0 < u) (hgu : G u = g)
-    (hi : (proto ioLo K.kidOf).inv G m) :
-    (proto ioLo K.kidOf).WP u (K.dispatch tgt) ((proto ioLo K.kidOf).QKid u) G
+    (hi : (proto (ioLo K.eb) K.kidOf).inv G m) :
+    (proto (ioLo K.eb) K.kidOf).WP u (K.dispatch tgt) ((proto (ioLo K.eb) K.kidOf).QKid u) G
       { m with current := u } d := by
   obtain ⟨hp, rp, hpP, rfl⟩ := hg
   have hu12 : u = 1 ∨ u = 2 := by
@@ -291,18 +297,19 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto ioLo K.kidOf).init tgt g) 
 /-- **`gateOpen`** by `main` at `run`: `lock`, `open = true` (the lock holder's step,
 `U_openStore`), `unlock`, the `broadcast`; then `main` is at its joins (`jn`). -/
 theorem open_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rM : Res} (hp : rM.Plain)
-    (hi : (proto ioLo K.kidOf).inv (upd G 0 (gO rM { ph := .run })) m) (hc : m.current = 0) :
-    (proto ioLo K.kidOf).WP 0 (K.gopen sPtr) (fun _ G' m' _ => m'.current = 0 ∧
-      (proto ioLo K.kidOf).inv (upd G' 0 (gO rM { ph := .jn })) m') G m d := by
+    (hi : (proto (ioLo K.eb) K.kidOf).inv (upd G 0 (gO rM { ph := .run })) m) (hc : m.current = 0) :
+    (proto (ioLo K.eb) K.kidOf).WP 0 (K.gopen sPtr) (fun _ G' m' _ => m'.current = 0 ∧
+      (proto (ioLo K.eb) K.kidOf).inv (upd G' 0 (gO rM { ph := .jn })) m') G m d := by
   rw [K.gopen_eq, openOf]
-  fsym [WP.liftMem_pure (projI (Lo := ioLo) (kidOf := K.kidOf) _ _) rfl,
-    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_readIo ioLo.st (a := 8) rfl (by decide)
-      (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io) (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by decide)),
-    wp_lockM (Lo := ioLo) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ hp,
-    (fitsL (Lo := ioLo) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rM r { ph := .opn }),
-    U_openStore (Lo := ioLo),
-    wp_unlockM (Lo := ioLo) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩,
-    wp_broadcast (Lo := ioLo) (kidOf := K.kidOf) K.C rfl ⟨⟩ hp, K.ofin_ret]
+  fsym [WP.liftMem_pure (projI (Lo := ioLo K.eb) (kidOf := K.kidOf) _ _) rfl,
+    (fitsL (Lo := ioLo K.eb) (kidOf := K.kidOf)).wp_readIo (ioLo K.eb).st (a := 8) rfl
+      (by show 8 ∣ 8; decide) (fun _ _ _ hu => hu.rest.ioPart) (fun _ _ _ hu => hu.io)
+      (fun _ _ _ hu ht hj hcs => U_rec hu hcs rfl ht hj (by show Enc.size Io ≤ 16; decide)),
+    wp_lockM (Lo := ioLo K.eb) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ hp,
+    (fitsL (Lo := ioLo K.eb) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rM r { ph := .opn }),
+    U_openStore (Lo := ioLo K.eb),
+    wp_unlockM (Lo := ioLo K.eb) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩,
+    wp_broadcast (Lo := ioLo K.eb) (kidOf := K.kidOf) K.C rfl ⟨⟩ hp, K.ofin_ret]
 
 /-- **`main`**, from the start memory `m₀` of a translation with no globals: the `Gate` (block 0,
 a stack block in the plain mode, which `main` keeps) and its fields' stores; the protocol's start
@@ -310,17 +317,17 @@ with `main`'s part (`inv_of_box`) and the two spawns (`inv_spawn1`, `inv_spawn2`
 the joins of both waiters (`wp_join1`, `wp_join2`: then `main` owns `n`, 2); the load of `n`, the
 free of the `Gate`. -/
 theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ []) (io : Io) (d : Nat) :
-    (proto ioLo K.kidOf).WP 0 (K.main io) QM G0 { m₀ with current := 0 } d := by
+    (proto (ioLo K.eb) K.kidOf).WP 0 (K.main io) QM G0 { m₀ with current := 0 } d := by
   cases io
   obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
   clear hm₀
   have hzM : (Enc.encode K.zM).size = 4 := by rw [K.zM_bytes]; decide +kernel
   have hzC : (Enc.encode K.zC).size = 8 := by rw [K.zC_bytes]; decide +kernel
   rw [K.main_eq, mainOf]
-  fsym [inv_of_box (Lo := ioLo) (kidOf := K.kidOf), inv_spawn1 (Lo := ioLo) (kidOf := K.kidOf),
-    inv_spawn2 (Lo := ioLo) (kidOf := K.kidOf),
-    WP.liftMem_pure (projI (Lo := ioLo) (kidOf := K.kidOf) _ _) rfl,
-    K.open_wp, wp_join1 (Lo := ioLo) (kidOf := K.kidOf), wp_join2 (Lo := ioLo) (kidOf := K.kidOf),
+  fsym [inv_of_box (Lo := ioLo K.eb) (kidOf := K.kidOf), inv_spawn1 (Lo := ioLo K.eb) (kidOf := K.kidOf),
+    inv_spawn2 (Lo := ioLo K.eb) (kidOf := K.kidOf),
+    WP.liftMem_pure (projI (Lo := ioLo K.eb) (kidOf := K.kidOf) _ _) rfl,
+    K.open_wp, wp_join1 (Lo := ioLo K.eb) (kidOf := K.kidOf), wp_join2 (Lo := ioLo K.eb) (kidOf := K.kidOf),
     StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks, joinedAll_of_threads, K.hsw, K.b_init, K.zM_bytes, K.zC_bytes, K.k_br,
     tailOf, K.fin_ret, hb]
 
@@ -338,7 +345,7 @@ counted themselves. -/
 theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobals σ₀ [])).run =
       some (.ok (v, m))) : v = .ok 2 := by
-  obtain ⟨_, _, hv, -⟩ := (proto ioLo K.kidOf).run_sound env (Proto.of_available henv)
+  obtain ⟨_, _, hv, -⟩ := (proto (ioLo K.eb) K.kidOf).run_sound env (Proto.of_available henv)
     K.dispatch G0 K.dispatch_wp (fun _ _ _ _ _ hq => hq.2) rfl (K.main_wp rfl io) h
   exact hv
 
@@ -346,7 +353,7 @@ theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
 `unreachable`, under every schedule. -/
 theorem run_safe {e : Error} : e ≠ .stackOverflow →
     (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobals σ₀ [])).run ≠ some (.error e) :=
-  (proto ioLo K.kidOf).run_safe env (Proto.of_available henv) K.dispatch G0 rfl K.dispatch_wp
+  (proto (ioLo K.eb) K.kidOf).run_safe env (Proto.of_available henv) K.dispatch G0 rfl K.dispatch_wp
     (fun _ _ _ _ hq => hq.2) rfl (K.main_wp rfl io)
 
 end Results
