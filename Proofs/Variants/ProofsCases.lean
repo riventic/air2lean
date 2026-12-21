@@ -18,7 +18,7 @@ open Zig (MemM)
 open Zig.Full (FAssn FTotalTriple)
 
 /-! The invariants of the case's own loops `advance.loop7` and `totalArea.loop7` (the public ones'
-text, by hand until the generator has their families: ledger #variants-specs-fsym). -/
+text, by hand until the generator has their families: ledger #pure-loop-invgen). -/
 
 namespace Variants.Gen.V0_14_1.H_6c696e7578
 

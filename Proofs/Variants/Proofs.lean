@@ -113,7 +113,7 @@ theorem area_empty (P : FAssn) :
 `Light`'s tags are its declaration order (`red` 0, `yellow` 1, `green` 2), so `next` lowers the
 tag by one modulo 3: `n` steps add `2 * n` modulo 3, and the tag determines the light. The loop's
 invariant (`@[fsym_inv]`, a pure function's loop under `StateT.lift`) is written by hand until
-the generator has the family (ledger #variants-specs-fsym). -/
+the generator has the family (ledger #pure-loop-invgen). -/
 
 @[fsym_inv] def advance.loop7.inv (p1 : BitVec 32) (s0 : advanceLocals) (s : advanceLocals) :
     FAssn :=
@@ -140,7 +140,7 @@ reads, which refutes `area`'s `.unspecified` there. The statement spells the ite
 definedness as a `match` on `Shape`'s constructors, so it names no definition over the generated
 types and reads the same over every translation. The loop's invariant (the sum so far plus the
 items not yet read is the sum from the entry on) is written by hand until the generator has the
-family (ledger #variants-specs-fsym). -/
+family (ledger #pure-loop-invgen). -/
 
 @[fsym_inv] def totalArea.loop7.inv (p0 : Array Shape) (_i5 : BitVec 64) (s0 : totalAreaLocals)
     (s : totalAreaLocals) : FAssn :=
