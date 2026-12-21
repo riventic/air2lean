@@ -1315,6 +1315,15 @@ Statements that change, each forced by the model or a kernel-checked counterexam
 * **`RestStep.auth` keeps the authority up to the current thread** (`MemAuth.Keep m
   { m' with current := m.current }`): a lock step may resume another thread.
 
+**Stack blocks in a caller's part (`ZigLean/Sep/Full/StackPart.lean`).** A std function that
+keeps a local on its stack inside a call with a caller part (the `Deadline` of
+`Condition.wait`, the futex wait's `timespec`) uses one library for every size `n` and alignment
+`a`: the atom `SPart n a P q bs` (the block, its extent and its block-indexed residual), its
+rules (`SPart.alloc`/`free` from a Plain part, `SPart.alloc_sp`/`free_sp` from an owned `sp`
+token, `SPart.storeBytes`) and the admission `stackPre c` (a Plain part, or `sp t S D` with
+`D + c ≤ S` and an unmetered residual). `stackPre.elim` admits the part inside a block at
+`stackPre (c - stackCharge n a)`, so a nested block uses the same rules.
+
 ### Plain mode
 
 `plain := noStack ⋆ unmetered` (`Full/Ghost`, an `fsym` atom) is the mode of a program without a
