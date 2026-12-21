@@ -646,7 +646,7 @@ class CaseInstanceTests(unittest.TestCase):
             dst.write_text(first + second)
             self.assertEqual(gi.case_instances(write=True), [])
             self.assertEqual(gi.case_instances(), [])
-            for bad, reason in ((second, "missing cases"), (second + second, "duplicate"),
+            for bad, reason in ((second, "missing case"), (second + second, "duplicate"),
                                 (first + second.replace("Gen.V0_15_2", "Gen.V0_14_1"), "must open")):
                 dst.write_text(bad)
                 with self.assertRaisesRegex(ValueError, reason):
@@ -691,7 +691,7 @@ class CaseInstanceTests(unittest.TestCase):
             good = dst.read_text()
             # Removing one Open case, repeating one or opening another case's translation fails.
             for bad, reason in ((good.split("end Lists.OpenContracts.V0_14_1.H_6c696e7578.Linked\n")[1],
-                                 "missing cases"),
+                                 "missing case"),
                                 (good + good, "duplicate"),
                                 (good.replace("open Lists.Open.V0_15_2", "open Lists.Open.V0_14_1"), "must open")):
                 dst.write_text(bad)
@@ -729,7 +729,7 @@ class CaseInstanceTests(unittest.TestCase):
             self.assertEqual(gi.case_instances(), [])
             for missing in (2, 3, 4, 5):
                 dst.write_text("".join(blocks[:missing] + blocks[missing+1:]))
-                with self.assertRaisesRegex(ValueError, "missing cases"):
+                with self.assertRaisesRegex(ValueError, "missing case"):
                     gi.case_instances(write=True)
 
     def test_public_and_older_case_sources(self):
@@ -776,7 +776,7 @@ class CaseInstanceTests(unittest.TestCase):
                 dst.write_text(pair + profile(block("C", "from older", "stale"), "0.16.0"))
                 self.assertEqual(gi.case_instances(write=True), [])
                 dst.write_text(pair)
-                with self.assertRaisesRegex(ValueError, "missing cases"):
+                with self.assertRaisesRegex(ValueError, "missing case"):
                     gi.case_instances(write=True)
 
     def test_public_variants(self):
@@ -881,7 +881,7 @@ class CaseInstanceTests(unittest.TestCase):
             self.assertEqual(dst.read_text(), (first.replace("from a64\nstale", "from a64\ndef f80 := 2") + second)
                              .replace("stale", "def code := 1"))
             # Every case is required, each block at most once per case, and a case opens its own Gen.
-            for bad, reason in ((second, "missing cases"), (first + first + second, "repeated|duplicate"),
+            for bad, reason in ((second, "missing case"), (first + first + second, "repeated|duplicate"),
                                 (first.replace("from common", "from a64") + second, "repeated"),
                                 (first.replace(ns("0.14.1", None), ns("0.15.2", None)) + second, "must open")):
                 dst.write_text(bad)
@@ -1059,6 +1059,77 @@ class CaseInstanceTests(unittest.TestCase):
             (root / "Demo.lean").write_text(f"-- BEGIN case instances\n{body}\n-- END case instances\n")
             self.assertEqual(gi.case_instances(write=True), [])
             self.assertIn("work.loop4", dst.read_text())
+
+    def test_missing_section_from_a_fitting_section(self):
+        def translation(n, extra=""):
+            return (f"def work.loop{n} (p0 : Zig.Ptr) : Unit := ()\ndef lock := 1\n{extra}")
+
+        profiles = [("0.14.1", "linux"), ("0.15.2", "linux"), ("0.15.2", "darwin"),
+                    ("0.16.0", "linux"), ("0.16.0", "darwin")]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"lock": "mutex"}}), \
+                mock.patch.object(gi, "COMPLETE_INSTANCES", {"Demo"}), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Demo": {"darwin"}}), \
+                mock.patch.object(gi, "enrolled_families", return_value={"threadsync"}), \
+                mock.patch.object(gi, "golden_profiles", return_value=[
+                    ("threadsync", version, host, []) for version, host in profiles]):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            (root / "Gen.lean").write_text(translation(3))
+            (root / "Demo.lean").write_text(
+                "-- BEGIN case instances\ndef code := (lock, work.loop3)\n-- END case instances\n")
+            gens = {}
+            for index, (version, host) in enumerate(profiles):
+                gens[version, host] = Path(tmp) / gi.case_api("threadsync", version, host)[0]
+                gens[version, host].parent.mkdir(parents=True)
+                gens[version, host].write_text(translation(10 + index, "def ulock := 1\n" * (host == "darwin")))
+
+            def section(version, host, role="", body="stale"):
+                ns = gi.case_api("threadsync", version, host, "CaseContracts")[1]
+                return (f"namespace {ns}\n\nopen {gi.case_api('threadsync', version, host)[1]}\nopen Zig.X\n\n"
+                        f"-- BEGIN case instances{role}\n{body}\n-- END case instances\n\nend {ns}\n")
+
+            darwin = section("0.15.2", "darwin", " source darwin", "def code := (ulock, work.loop12)")
+            present = section("0.14.1", "linux") + "\n" + section("0.15.2", "linux") + "\n" + darwin
+            dst = root / "DemoCases.lean"
+            dst.write_text(present)
+            # The check names the missing cases; the writer adds each section next to the fitting one.
+            with self.assertRaisesRegex(ValueError, r"missing cases \['Threadsync.CaseContracts.V0_16_0"):
+                gi.case_instances()
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(gi.case_instances(), [])
+            self.assertEqual(dst.read_text(), "\n".join((
+                section("0.14.1", "linux", body="def code := (mutex, work.loop10)"),
+                section("0.15.2", "linux", body="def code := (mutex, work.loop11)"),
+                section("0.16.0", "linux", body="def code := (mutex, work.loop13)"),
+                darwin,
+                section("0.16.0", "darwin", " from darwin", "def code := (ulock, work.loop14)"))))
+            # Fail closed: no translation, a case-owned declaration in a head, no section that derives.
+            for bad, reason in ((lambda: gens["0.16.0", "linux"].unlink(), "no translation"),
+                                (lambda: dst.write_text(present.replace("open Zig.X\n", "def own := 1\n", 1)),
+                                 "differ outside their blocks"),
+                                (lambda: gens["0.16.0", "darwin"].write_text(
+                                    translation(14).replace("def lock := 1\n", "")),
+                                 "no section's blocks derive.*has no ulock.*has no lock")):
+                dst.write_text(present)
+                for version, host in profiles:
+                    if not gens[version, host].exists():
+                        gens[version, host].write_text(translation(9))
+                bad()
+                text = dst.read_text()
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                    gi.case_instances(write=True)
+                self.assertEqual(dst.read_text(), text)
+            # A deleted case-owned source is not replaced by a generated section; nor is a kind with
+            # no section left.
+            gens["0.16.0", "darwin"].write_text(translation(14, "def ulock := 1\n"))
+            dst.write_text(present.replace(darwin, ""))
+            with self.assertRaisesRegex(ValueError, r"missing case sources \['darwin'\]"):
+                gi.case_instances(write=True)
+            dst.write_text(present)
+            with mock.patch.object(gi, "MUTEX_INSTANCES", {"Demo": ("", ".Extra")}), \
+                    self.assertRaisesRegex(ValueError, "no section of its kind"):
+                gi.case_instances(write=True)
 
 
 class InvgenRecordTests(unittest.TestCase):

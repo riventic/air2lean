@@ -53,7 +53,8 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
        gen-integrity.py instances (check marked case declarations: Threadsync, Sync, Atomics, Threads, Floatops, the Open cases)
-       gen-integrity.py write-instances (refresh them from the public Lean modules)
+       gen-integrity.py write-instances (refresh them from the public Lean modules, and write
+                        the section of a missing case: `missing_section`)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
 normalized functions and every per-function proof root, and freshly replays the batch
@@ -1491,6 +1492,80 @@ def derive_names(block, source, target, where):
     return LEAN_NAME.sub(lambda m: renames.get(m[0], m[0]), block)
 
 
+def case_profile(job, namespace):
+    """The version, host and suffix of a case namespace `<family>.<contracts>.V….H_…<suffix>`."""
+    version, host, *suffix = namespace.removeprefix(f"{job.family}.{job.contracts}.").split(".")
+    return version, host, "".join("." + part for part in suffix)
+
+
+def missing_section(job, dst, cases, namespace, translation, sources, read_translation):
+    """Insert into `cases` the section of a missing case `namespace` over `translation`: the layout
+    of an existing section of the same suffix (its head, the blocks it takes or owns, as `from`
+    blocks), whose bodies the caller then derives. Fails closed: the translation must exist, every
+    head of that suffix must be the same up to its namespace and translation (no case-owned
+    declarations), and each block must derive onto the translation (`derive_names`). The first
+    section that fits is taken, by the same version (whose std code a new host shares), then the
+    same host, then the same OS, then the newest version; Lean checks the result."""
+    gen = translation_file(translation)
+    if gen is None:
+        raise ValueError(f"{dst}: missing case {namespace}: no translation {translation}")
+    version, host, suffix = case_profile(job, namespace)
+    opened = re.compile(rf"^open {re.escape(job.family)}\.{re.escape(job.stream)}\.\S+$", re.M)
+
+    def layout(case):
+        """The section's text outside its block bodies and headers, with placeholders for its
+        namespace and translation, without the blank lines around it."""
+        ns, head, blocks, _ = case
+        head = re.sub(rf"^namespace {re.escape(ns)}$", "namespace \0n", head.lstrip("\n"), count=1, flags=re.M)
+        tails = [piece[hi:] for piece, _, hi, _, _ in blocks]
+        tails[-1] = re.sub(rf"^end {re.escape(ns)}$", "end \0n", tails[-1], flags=re.M).rstrip("\n")
+        return opened.sub("open \0t", head), tuple(tails)
+
+    peers = [case for case in cases if case_profile(job, case[0])[2] == suffix]
+    if not peers:
+        raise ValueError(f"{dst}: missing case {namespace}: no section of its kind to take; write its section")
+    if len({layout(case) for case in peers}) != 1:
+        raise ValueError(f"{dst}: missing case {namespace}: the sections of its kind differ outside "
+                         "their blocks (case-owned declarations); write its section")
+
+    def os_of(h):
+        return bytes.fromhex(h.removeprefix("H_")).decode().split("-")[0]
+
+    def rank(case):
+        v, h, _ = case_profile(job, case[0])
+        return v != version, h != host, os_of(h) != os_of(host), [-int(n) for n in v[1:].split("_")]
+
+    reasons = []
+    for case in sorted(peers, key=rank):
+        try:
+            for *_, key in case[2]:
+                if key not in sources:
+                    raise ValueError(f"{dst}: {case[0]} takes the unknown source {key}")
+                text, source_gen, _ = sources[key]
+                if source_gen is not None:
+                    derive_names(text, read_translation(source_gen), read_translation(gen),
+                                 f"{dst}: {namespace} from {key or 'the public block'}")
+        except ValueError as error:
+            reasons.append(str(error))
+            continue
+        at = cases.index(case) + 1
+        head, tails = layout(case)
+        head, *tails = (t.replace("\0n", namespace).replace("\0t", translation) for t in (head, *tails))
+        # A section ends with a blank line before the next one; the file's last ends with its line.
+        last = at == len(cases)
+        if last and not case[2][-1][0].endswith("\n\n"):
+            head = "\n" + head
+        tails[-1] += "\n" if last else "\n\n"
+        blocks = []
+        for (*_, key), tail in zip(case[2], tails):
+            begin = "-- BEGIN case instances" + (f" from {key}" if key else "") + "\n"
+            blocks.append((begin + tail, len(begin), len(begin), "from" if key else None, key))
+        cases.insert(at, (namespace, head, blocks, gen))
+        return
+    raise ValueError(f"{dst}: missing case {namespace}: no section's blocks derive onto {translation}; "
+                     f"write its case-owned source ({'; '.join(dict.fromkeys(reasons))})")
+
+
 def case_instances(write=False):
     """Derive each namespaced instance from a checked public or case declaration."""
     changes = {}
@@ -1557,6 +1632,10 @@ def case_instances(write=False):
                         raise ValueError(f"{dst}: unexpected or repeated source {key}")
                     local_sources.remove(key)
                     sources[key] = (piece[lo:hi], gen, {})
+        if write and missing:
+            for namespace, translation in sorted(missing.items()):
+                missing_section(job, dst, cases, namespace, translation, sources, read_translation)
+            missing = {}
         result = [parts[0]]
         for namespace, head, blocks, gen in cases:
             result.append(head)
@@ -1576,7 +1655,7 @@ def case_instances(write=False):
                     text = re.sub(r"[\w'?!]+", lambda m: renames.get(m[0], m[0]), text)
                     result.append(piece[:lo] + text + piece[hi:])
         if missing:
-            raise ValueError(f"{dst}: missing cases {sorted(missing)}")
+            raise ValueError(f"{dst}: missing cases {sorted(missing)}; write-instances writes their sections")
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
         # A case-owned source is itself an instance; a public one needs a case.
