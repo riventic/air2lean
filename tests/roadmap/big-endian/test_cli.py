@@ -252,9 +252,10 @@ def check_futex(binary, version):
     (x86_64 translates it, `concurrency.sh`)."""
     row = "os.linux.futex_wait" if version == "0.14.1" else "os.linux.futex_4arg"
     error = f"Thread.Futex.LinuxImpl.wait: '{row}' has no OS model for a big-endian target"
-    for target in ("s390x-linux", "mips64-linux"):
+    targets = ("s390x-linux", "mips64-linux")
+    for target in targets:
         run(binary, load(version, f"futex-reject/{target}"), error=error, prefix="concurrency.")
-    return 2
+    return len(targets)
 
 
 def check_f80(binary, version):
