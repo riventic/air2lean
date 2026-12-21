@@ -182,12 +182,7 @@ What `ext` leaves out, and why:
   casts its address at run time: the AIR export does not record a declared `align(N)` of a global,
   so the model places a `[64]u8 align(16)` at any address (`collectGlobals` in
   `Air2Lean/Emit.lean`), and allocation offsets would then depend on the placement.
-- Threads are not generated. The harness compares one value per input, and a concurrent function
-  has none: it is a `Zig.ConcM` whose result depends on the schedule oracle, natively one run
-  shows one schedule, and agreement is a search over schedules with caps (`scripts/diff.sh`,
-  `tests/diff/ScheduleSearch.lean`), which a capped search excludes rather than decides. The
-  `std.Thread` rows are also qualified for Zig 0.14.1-0.16.0 only, so a 0.17 program is rejected.
-  Generated concurrent programs belong to that harness, not to this one.
+- Threads: they are the `conc` profile's (below).
 
 `--profile lang` extends `ext` (same harness, inputs and illegal-behaviour rules; its own seed space)
 with the remaining language families the translator accepts. Its program also draws a packed
@@ -239,6 +234,56 @@ A union with a live field pointer is not written whole (the checker pins it for 
 block): afterwards the pointer would reach another member's bytes, which the reference does not
 model.
 
+`--profile conc` adds threads to the `lang` families, in its own seed space. `work` contains one or two
+fork-join blocks (at top level, in an `if`, a loop or a labelled block, or once more inside a
+thread). A block fills a shared struct, a local or a global, spawns one thread per task with
+`std.Thread.spawn`, optionally runs the last task itself, joins the threads in either order and folds
+everything they left behind into its value.
+
+The harness compares one value per input, so a block's value must not depend on the schedule. That holds
+by the form of the shared data, and the checker rejects a program that breaks a rule:
+
+| Feature | Constructs | Why every schedule gives one value |
+|---|---|---|
+| `spawn`, `inline_task`, `nested_spawn`, `shared_global` | 1-3 tasks with up to two run-time arguments; each returns a `u32` into its own item | read after the joins |
+| `atomic_cell`, `cas_loop` | `@atomicRmw`, `std.atomic.Value` and a `@cmpxchgWeak`/`Strong` loop on integers of 8-64 bits, every ordering | the updates of one cell commute (add/sub, and, or, xor, max, min), and no task keeps an old value |
+| `mutex`, `rwlock`, `semaphore`, `spinlock` | `std.Io.Mutex`, `RwLock` (shared and exclusive) and `Semaphore` (before 0.16 `std.Thread`'s), and a spin lock of `@atomicRmw(.Xchg)`; released by `defer` or at the end; a second lock inside | guarded updates commute too; locks nest in one order, so there is no deadlock |
+| `lock_pair` | two variables moved in opposite directions under a lock | a reader under the lock sees their constant sum; a torn read does not |
+| `publish` | a plain write, then a release store of a flag; a reader loads the flag with acquire | the reader takes the difference to the known value, 0 either way |
+| `event` | `std.Io.Event` (before 0.16 `std.Thread.ResetEvent`), set after a publication | only tasks after the publishing one wait |
+| `claim` | tasks compete for a word with `@cmpxchgStrong` | the number of winners is counted, not who won |
+| `own_slot` | a pointer to the task's own item of a shared array | no other thread uses it |
+| `threadlocal` | a `threadlocal var`, in half of the programs | each thread has its own |
+
+The model checks more than the value: a missing acquire or release is a data race, which it reports as
+`.illegal`. The native harness runs every input 20 times and the model under 24 pseudo-random schedules
+(`Zig.Sched.run`, a different burst length for each four); every distinct outcome is printed and
+compared. When more than one thread panics on an input, the outcome is whichever comes first, so
+each of those checks is accepted on both sides (`"also"` in `expected.json`), and nothing else is. A
+panic ends the native process, because the other threads cannot be stopped (`FUZZSTOP`), and the
+harness goes on with the next input in a new one. A deadlock ends as a timeout after 120 s
+(`FUZZEXIT 124`), a mismatch. This is a sample of schedules, not a proof over all of them.
+
+Relaxed atomics in load-buffering shape need premise ORD-02. Half of the programs use every ordering and
+are translated with `--assume-no-lb`; the others have no relaxed read and need no premise.
+
+`check.sh --control` plants five bugs in the translation of a fixed `conc` program; each one must change
+an outcome under some schedule:
+
+| Seeded bug | Rewrite |
+|---|---|
+| `atomic-add-is-sub` | `RmwOp.add` → `RmwOp.sub` |
+| `publish-relaxed` | a release store becomes relaxed |
+| `lock-relaxed` | taking a free mutex no longer acquires |
+| `join-dropped` | `Zig.joinC` → `pure ()` |
+| `threadlocal-shared` | every thread gets the main thread's instance |
+
+What `conc` leaves out: IO other than the locks; `std.Io` futures and groups; conditions on their own;
+timeouts and cancellation; detached threads; and allocation inside a thread (the program's fixed-buffer
+allocators are not thread-safe). Arguments of a thread are run-time values, because
+`std.Thread.spawn(.{}, f, .{&global})` with a comptime-known item has a `comptime` tuple field, which
+the translator rejects ([aggregate casts](aggregate-casts.md)).
+
 The reference outcomes of `ext` and `lang` follow the safety checks of the Zig version under test
 (`zig_gen.py emit --zig-version`, default `AIR2LEAN_ZIG_VERSION`, which `--campaign` sets). Zig
 0.14.1 checks three operations differently (`LEGACY_CHECKS`): `@intCast` out of range panics
@@ -270,9 +315,12 @@ The profiles share these parts:
   `test` comparing `entry` with the reference results for four fixed inputs.
 - `shrink` is a greedy fixpoint over AST reductions: drop functions/globals (with their
   calls or reads replaced by literals), delete statements, splice nested blocks
-  into their parent, drop switch arms or `else` blocks, replace expressions with
-  literals or subexpressions, and reduce loop bounds. Only well-typed, strictly smaller
-  candidates that still fail are kept; the result is 1-minimal for these reductions.
+  into their parent, drop switch arms or `else` blocks, replace expressions and locals with
+  literals or subexpressions, and reduce loop bounds; for `conc` also drop threads, shared
+  data and arguments, and replace a block by one nested in it. Only well-typed, strictly smaller
+  candidates that still fail are kept; the result is 1-minimal for these reductions unless the
+  probe or time limit ends it earlier. The rendered source of a shrunk case then loses every
+  declaration that nothing uses (`prune_source`), so what is left is a short Zig file.
 
 ## Running
 
@@ -283,8 +331,9 @@ python3 scripts/build-guard.py --cwd "$PWD" --report /tmp/q01.json --log /tmp/q0
   --timeout 3600 --rss-mib 12000 -- \
   env AIR2LEAN_ZIG_NATIVE=zig AIR2LEAN_ZIG_AIR=zig-air-0.16.0/bin/zig \
   tests/roadmap/fuzz/check.sh --heavy /tmp/q01-heavy 0 5
+tests/roadmap/fuzz/check.sh --heavy OUT_DIR START '' conc      # no COUNT: seeds for about a minute
 tests/roadmap/fuzz/check.sh --heavy OUT_DIR START COUNT ext   # same environment; also for the two below
-tests/roadmap/fuzz/check.sh --control OUT_DIR                  # ext: every seeded model bug is caught
+tests/roadmap/fuzz/check.sh --control OUT_DIR                  # ext, mem, conc: every seeded model bug is caught
 tests/roadmap/fuzz/check.sh --regressions OUT_DIR              # committed generated-program reproducers
 tests/roadmap/fuzz/check.sh --native OUT_DIR START COUNT lang  # native stage only (AIR2LEAN_ZIG_NATIVE)
 python3 scripts/build-guard.py --cwd "$PWD" --report R.json --log R.log --rss-mib 12000 --timeout 86400 -- \
@@ -315,13 +364,23 @@ A shrunk generated program that is kept is committed as `regressions/zig-<profil
 `check.sh --regressions OUT_DIR` runs each one and fails when the result differs from the record,
 so a fix has to update the record and a fixed bug cannot come back unnoticed.
 
-CI runs `--light` (all three profiles) on every job, `--air` with 1000 seeds of the mixed corpus and 1000 of
+CI runs `--light` (all profiles) on every job, `--air` with 1000 seeds of the mixed corpus and 1000 of
 the default version's seed set (`scripts/compat.py default`) against the built translator, and `--heavy`
-over seeds 0-2 of each profile in the full 0.16.0 job; for `ext` that job also runs `--control` and
-`--regressions`. Larger ranges are a manual job (the same command with the
-patched and stock compilers of a version). Caps: `--heavy` refuses `COUNT` above
-`AIR2LEAN_FUZZ_HEAVY_MAX` (default 50); shrinking spends at most `AIR2LEAN_FUZZ_SHRINK_BUDGET`
-pipeline probes (default 150). A shrink step only counts if the failure keeps the same normalized
+over seeds 0-2 of the `core`, `wide`, `ext`, `lang` and `conc` profiles in the full 0.16.0 job, which also
+runs `--control` and `--regressions`. Larger ranges are a manual job (`--campaign`).
+
+Every run is bounded:
+
+| Limit | Default | Variable |
+|---|---|---|
+| time in which `--heavy` without `COUNT` starts new seeds (a started seed is finished) | 60 s | `AIR2LEAN_FUZZ_SECONDS` |
+| `COUNT` of one `--heavy` | 50 | `AIR2LEAN_FUZZ_HEAVY_MAX` |
+| one compiler, harness or Lean run | 900 s | `AIR2LEAN_FUZZ_STAGE_TIMEOUT` |
+| native runs of one seed's inputs | 120 s | none (`HARNESS_TIMEOUT`) |
+| shrinking one failure | 150 probes and 900 s | `AIR2LEAN_FUZZ_SHRINK_BUDGET` (0: off), `AIR2LEAN_FUZZ_SHRINK_SECONDS` |
+
+Each stage runs in its own process group ([safe output](safe-output.md)). A time limit, `^C` or `TERM`
+stops that group, so an interrupted run leaves no compiler, harness or Lean process behind. A shrink step only counts if the failure keeps the same normalized
 first error (`check.sh --reproduces CASE STAGE SIG`), so shrinking cannot drift to another bug.
 
 ## Heavy differential run (seeds 0-39)
@@ -470,8 +529,9 @@ committed snapshot, so changing goldens changes what a seed generates. Reproduce
 the same commit. The Zig generator covers a
 deliberately small subset: the `core` and `wide` profiles are free of illegal behaviour, and `ext`
 generates only illegal behaviour that a native safety check reports (see its exclusions above);
-`lang` adds the families of its table. No profile has threads or IO: a concurrent program's outcome
-is a schedule search, not one evaluation (the atomics of `lang` run in one thread). Two `lang`
-constructs are rejected by the translator on some seeds, fail closed (run tables below): a tuple
+`lang` adds the families of its table. `conc` generates threads, but only programs whose result does
+not depend on the schedule, and it samples schedules; programs with a schedule-dependent outcome
+belong to `scripts/diff.sh` (`tests/diff/ScheduleSearch.lean`). No profile does IO beyond `std.Io`'s
+locks and events. Two `lang` constructs are rejected by the translator on some seeds, fail closed (run tables below): a tuple
 whose storage is in memory, and relaxed atomics in load-buffering shape (premise ORD-02). A
 native-stage failure can be a generator or evaluator bug rather than a translator bug.

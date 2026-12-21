@@ -1585,7 +1585,7 @@ jobs:
               | tee "$fuzz_dir/fuzz-$zig.log"
           done
 
-      # Q01 heavy differential, capped at 3 seeds per profile (core and wide): generated Zig is run natively (stock Zig),
+      # Q01 heavy differential, capped at 3 seeds per profile: generated Zig is run natively (stock Zig),
       # exported with the patched compiler, translated, and the Lean values must equal native.
       # Larger ranges are a manual job (docs/fuzzing.md).
       - name: Generated Zig differential fuzzing
@@ -1608,6 +1608,8 @@ jobs:
           tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 ext
           # The lang profile (packed, vectors, tuples, enums, error sets, recursion, labels, atomics, ...).
           tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 lang
+          # The conc profile (threads, locks, atomics, publication): every schedule gives one value.
+          tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 conc
           tests/roadmap/fuzz/check.sh --control "$RUNNER_TEMP/zig-fuzz"
           tests/roadmap/fuzz/check.sh --regressions "$RUNNER_TEMP/zig-fuzz/regressions"
 
