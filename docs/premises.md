@@ -42,7 +42,8 @@ the tool:
    `-- air2lean-profile:` header selects PRF-02 (`abi64-le-v1`) or PRF-05 (`abi64-be-v1`); no
    header or `legacy-abi64-le` selects PRF-01. A generated import absent from the repository uses PRF-03.
    Each admission opt-in that the header records maps to its premises (`admissions`:
-   `no-libc` selects MTH-05); an admission without a mapping fails the check. A committed
+   `no-libc` selects MTH-05); an admission without a mapping fails the check. A premise in
+   `admission_only` (MTH-08) is accepted only when every generated module reached records its opt-in. A committed
    example translation (`Proofs/<Ex>/Gen.lean`, a canonical body without a header) takes the
    opt-ins of `examples/<ex>/translate.args`, which every translation of the example uses.
    Adds the caller obligations of every generated definition reached: the translator writes
@@ -121,7 +122,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 | Timers and clocks | [TMR-02](#tmr-02) |
 | Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
 | Device effects | [DEV-01](#dev-01) |
-| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) |
+| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) [MTH-08](#mth-08) |
 | Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-09](#asm-09) |
 | Core runtime semantics | [SEM-01](#sem-01) [SEM-02](#sem-02) [SEM-03](#sem-03) [SEM-04](#sem-04) [SEM-06](#sem-06) [SEM-07](#sem-07) |
 | External models | [EXT-01](#ext-01) [EXT-02](#ext-02) [EXT-03](#ext-03) [EXT-04](#ext-04) [EXT-05](#ext-05) [EXT-06](#ext-06) [EXT-07](#ext-07) |
@@ -769,6 +770,26 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Derived from: a reached generated module whose header records the admission `no-libc`
   (`assurance/premises.json` `admissions`).
 - Sources: [floats.md](floats.md#targets), [air-json.md](air-json.md).
+
+<a id="mth-08"></a>
+### MTH-08 — Platform libm contract
+
+- Kind: environment.
+- Statement: The program links the libc of its profile, and the `f32` and `f64` routines of that
+  platform's libm (`platform_libm` in the header: `libsystem`, `glibc` or `musl`) for `@sin`,
+  `@cos`, `@tan`, `@exp`, `@exp2`, `@log` and `@log2` have the contract `Zig.LibmContract`:
+  special values, domain, classification and, for the exponentials and logarithms, faithful
+  rounding (error below one unit in the last place). Vendor behaviour, version unpinned. The
+  premise covers no `log10` (glibc documents 2 units), no other format, no monotonicity and no
+  equality between two calls. It says nothing about LLVM's constant folding, which uses the
+  compiler host's libm: the translator admits it only for a build without that folding, a Debug
+  build or a backend other than LLVM. Without `--assume-platform-libm` nothing states a property
+  of these routines (MTH-02).
+- Derived from: a reached generated module whose header records the admission `platform-libm`;
+  `ZigLean.Float.PlatformLibm`; tokens `PlatformLibm`. A theorem that assumes it over another
+  translation fails `scripts/premises.py` (`admission_only`).
+- Sources: [floats.md](floats.md#contract-of-a-transcendental-function),
+  [research/F02.md](research/F02.md), `tests/roadmap/libm-contract/native.py`.
 
 ## Inline assembly
 

@@ -82,6 +82,30 @@ def tripleOs (triple : String) : String :=
   | [_, os, _] => (os.splitOn ".").head!
   | _ => ""
 
+/-- The platform whose libm `--assume-platform-libm` is about (premise MTH-08), for a profile whose
+`f32` and `f64` transcendental calls it provides. Rejected:
+* a program without libc: its routines are compiler_rt's, whose translated code needs no premise;
+* a build that LLVM optimizes: it folds a call on a known operand with the compiler host's libm,
+  which is not the platform's (docs/architecture-audit/2026-12-08-libm-fold.md);
+* a platform that the premise does not name.
+A dynamically linked program has no transcendental call to assume anything about (`libmKey`). -/
+def platformLibm (p : BuildProfile) : Except String String := do
+  let flag := "--assume-platform-libm"
+  unless p.linkLibc == some true do
+    throw s!"{flag} contradicts the profile: without profile.link_libc = true the transcendental \
+      functions are compiler_rt's, not the platform's"
+  if p.backend == Target.llvmBackend && p.buildMode != "Debug" then
+    throw s!"{flag}: LLVM folds transcendental calls of a {p.buildMode} build with the compiler \
+      host's libm, which premise MTH-08 does not cover; only a Debug build or another backend \
+      calls the platform's routine every time"
+  match tripleOs p.targetTriple with
+  | "macos" => return "libsystem"
+  | "linux" =>
+    if p.abi.startsWith "gnu" then return "glibc"
+    if p.abi.startsWith "musl" then return "musl"
+  | _ => pure ()
+  throw s!"{flag}: premise MTH-08 names no libm for target {p.targetTriple}"
+
 private def strField (j : Json) (k : String) : Except String String := do
   let v ← ((j.getObjVal? k).bind Json.getStr?).mapError fun e => s!"profile.{k}: {e}"
   unless !v.isEmpty do throw s!"profile.{k}: must not be empty"

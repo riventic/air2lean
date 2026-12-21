@@ -1,0 +1,28 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}/x86_64-linux",
+      "source": "logistic.zig",
+      "filter": "logistic.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air/{version}/aarch64-macos-debug",
+      "source": "logistic.zig",
+      "filter": "logistic.",
+      "versions": ["0.17.1"],
+      "args": ["-ODebug", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air/{version}/x86_64-linux-glibc",
+      "source": "logistic.zig",
+      "filter": "logistic.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-fno-llvm", "-fno-lld", "-lc", "-target", "x86_64-linux-gnu", "-mcpu=baseline"],
+      "cwd": "repo"
+    }
+  ]
+}

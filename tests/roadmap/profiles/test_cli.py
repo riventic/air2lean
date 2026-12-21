@@ -41,6 +41,32 @@ def run(binary, documents, extra=(), error=None, mode="ieee"):
             return out.read_text()
 
 
+def check_platform_libm(binary, doc):
+    """`--assume-platform-libm` (premise MTH-08): only where the platform's routine serves every call."""
+    flags = ["--allow-unqualified-build-mode", "--assume-platform-libm"]
+
+    def case(triple, abi, error=None, base=doc, **profile):
+        changed = copy.deepcopy(base)
+        changed["profile"].update(dict(target_triple=triple, abi=abi, link_libc=True, link_mode="static",
+                                       build_mode="Debug", backend="stage2_llvm"), **profile)
+        return run(binary, [changed], flags, error=error)
+
+    gnu, musl = "x86_64-linux.5.10...6.18-gnu.2.31", "x86_64-linux.5.10...6.18-musl"
+    for triple, abi, libm, extra in [
+            (gnu, "gnu", "glibc", {}), (musl, "musl", "musl", {}),
+            (gnu, "gnu", "glibc", dict(build_mode="ReleaseSafe", backend="stage2_x86_64")),
+            ("aarch64-macos.13.0...15.0-none", "none", "libsystem",
+             dict(cpu="apple_m1", features=["fp_armv8", "fullfp16", "neon"]))]:
+        header = case(triple, abi, **extra).splitlines()[0]
+        assert '"admission":"unqualified-build-mode,platform-libm"' in header, header
+        assert f'"platform_libm":"{libm}"' in header, header
+    case(musl, "musl", "are compiler_rt's, not the platform's", link_libc=False)
+    case(gnu, "gnu", "compiler host's libm", build_mode="ReleaseSafe")
+    case(gnu, "gnu", "dynamic linkage lacks runtime library identity", link_mode="dynamic")
+    case("x86_64-linux.5.10...6.18-android.29", "android", "names no libm for target")
+    case(gnu, "gnu", "calls no transcendental function", base=CURRENT)
+
+
 def check_libm(binary):
     """Separate static models and reject calls whose dynamic runtime cannot be identified."""
     doc = copy.deepcopy(CURRENT)
@@ -64,6 +90,7 @@ def check_libm(binary):
         out = run(binary, [doc], ["--allow-unqualified-build-mode"])
         keys.add(next(line for line in out.splitlines() if "def libmImpl :" in line))
     assert len(keys) == 4, keys
+    check_platform_libm(binary, doc)
     doc["profile"].update(build_mode="ReleaseSafe", backend="stage2_llvm")
     for libc in (True, False):
         dynamic = copy.deepcopy(doc)

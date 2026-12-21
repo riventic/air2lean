@@ -519,6 +519,44 @@ class FixtureTests(unittest.TestCase):
         mapping = json.loads((ROOT / "assurance/premises.json").read_text())["admissions"]
         self.assertEqual(mapping["asm-cpu-features"], ["ASM-09"])
 
+    def test_admission_only_premise(self):
+        """A premise of `admission_only` (MTH-08 in the repository) is accepted only over a
+        translation that records its opt-in, and its reason names the platform's libm."""
+        self.fixture.titles["MTH-08"] = "Platform libm"
+        self.fixture.config["admissions"]["platform-libm"] = ["MTH-08"]
+        self.fixture.config["admission_only"] = {"MTH-08": "platform-libm"}
+        self.fixture.config["rules"].append(
+            {"premise": "MTH-08", "scope": "closure", "pattern": "(?:^|\\.)PlatformLibm(?:\\.|$)"})
+        self.fixture.files["ZigLean/Basic.lean"] = self.fixture.files["ZigLean/Basic.lean"].replace(
+            "end Zig\n", "def PlatformLibm : Prop := True\n                end Zig\n")
+        self.fixture.files["Proofs/Asm/Proofs.lean"] = """\
+            import Proofs.Asm.Gen
+            open Asm
+            theorem assumes (h : Zig.PlatformLibm) (x : Nat) : plain x = some (x + 1) := rfl
+            """
+        gen = textwrap.dedent(self.fixture.files["Proofs/Asm/Gen.lean"])
+        refused = "assumes assumes MTH-08 without a translation that records the admission platform-libm"
+        for header in ("", PROFILE):
+            self.fixture.files["Proofs/Asm/Gen.lean"] = header + gen
+            errors, _ = self.fixture.check(write=True)
+            self.assertTrue(any(refused in e for e in errors), errors)
+        self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(
+            '"float_semantics":"ieee"',
+            '"admission":"platform-libm","float_semantics":"ieee","platform_libm":"glibc"') + gen
+        entry = self.written()["assumes"]
+        self.assertIn("MTH-08", entry["premises"])
+        self.assertTrue(any("(libm glibc)" in reason for reason in entry["via"]["MTH-08"]), entry["via"])
+        # No translation at all: the premise has no profile.
+        self.fixture.files["Proofs/Asm/Proofs.lean"] = """\
+            import ZigLean.Basic
+            theorem assumes (h : Zig.PlatformLibm) : True := trivial
+            """
+        errors, _ = self.fixture.check(write=True)
+        self.assertTrue(any(refused in e for e in errors), errors)
+        config = json.loads((ROOT / "assurance/premises.json").read_text())
+        self.assertEqual((config["admissions"]["platform-libm"], config["admission_only"]),
+                         (["MTH-08"], {"MTH-08": "platform-libm"}))
+
     def test_example_translate_args_admission(self):
         """A committed (headerless) example translation takes the opt-ins of its translate.args."""
         self.fixture.files["examples/asm/translate.args"] = "--float-semantics compiler-rt --assume-no-libc\n"
