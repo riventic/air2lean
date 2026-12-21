@@ -1,6 +1,7 @@
 import ZigLean.Os
 import ZigLean.Os.Mmap
 import ZigLean.Conc.Sched
+import ZigLean.Conc.Call
 
 /-! T04 futex rows: the native observations of `futex.zig` (the `futex <case> <value>` rows of
 `tests/roadmap/aarch64-abi/expected/<zig>/<triple>-<mode>.txt`) against the OS rows of
@@ -24,7 +25,8 @@ file,
   The model's error is `.illegal` (an address whose native result needs mapping knowledge) or
   `.unspecified` (the `file` cases: the `mmap` of a file has no row), and
 * on aarch64-macos-none, the file has exactly one well-formed `unfair` row for every case of
-  `unfairCases` (`os_unfair_lock`, which no OS row models), each printed as not modelled.
+  `unfairCases` (`os_unfair_lock`, premise OSL-01), and the model's answer for each modelled
+  value is the only outcome of its run (§os_unfair_lock).
 
 The `eintr` cases send `SIG.IO` to a waiter (`tgkill`/`pthread_kill`, premise OSG-01). The `mutex` row is the count that mutual exclusion forces, as the `litmus counters` row of
 `Model.lean`: a native observation of the two calls under contention, not a run of the model. -/
@@ -49,6 +51,7 @@ def nextSchedule (pre opts : Array Nat) : Option (Array Nat) :=
   go opts.size
 
 def illegal : String := "Zig.Error.illegal"
+def unspecified : String := "Zig.Error.unspecified"
 /-- Marks the outcomes of a run that stopped at its cap with schedules left. -/
 def capped : String := "capped"
 
@@ -390,6 +393,86 @@ def run : List String :=
 
 end Lock
 
+/-! ## `os_unfair_lock` in the model (premise OSL-01)
+
+The runs of `futex.zig`'s `unfairRows` on the contract the translator binds (`osUnfairLockC`,
+`osUnfairUnlockC`, `osUnfairTryLockC`, `ZigLean/Conc/Call.lean`). The lock is block 0 (`p0`), a
+kid's result block 1 (`slot`). A word is read with a plain load, as `wordName`'s argument. -/
+
+namespace Unfair
+
+def lock (p : Ptr) : ConcM Tgt Unit := (osUnfairLockC (Tgt := Tgt) (σ := Unit) p).run' ()
+def unlock (p : Ptr) : ConcM Tgt Unit := (osUnfairUnlockC (Tgt := Tgt) (σ := Unit) p).run' ()
+def tryLock (p : Ptr) : ConcM Tgt Bool := (osUnfairTryLockC (Tgt := Tgt) (σ := Unit) p).run' ()
+
+/-- The word as a value: its number, or the run's error (a word in use has no value). -/
+def wordOf (p : Ptr) : ConcM Tgt String := do
+  return toString (← lift (load (BitVec 32) 4 p)).toNat
+
+/-- A kid that takes the lock and releases it (`Contender.run`). -/
+def contender : Tgt → ConcM Tgt Unit := fun _ => do lock p0; unlock p0
+
+/-- `main` locks, a kid takes the lock and releases it: the word after `between` (with the lock
+held) and `after` (`main`'s unlock and the join). The kid's lock may return from its sleep
+spuriously and try again, a loop that only the fuel ends: at fuel 40 every schedule is run
+(6275 for `wordReleased`), and a run out of fuel is `none`. -/
+def contended (between : ConcM Tgt (Option String)) (after : Ptr → ConcM Tgt String) : List String :=
+  outcomes contender (cap := 10000) do
+    let p ← word 0
+    lock p
+    let t ← spawnKid
+    if let some v ← between then return v
+    unlock p
+    ConcM.sync (.join t)
+    after p
+
+def trylockFree : List String := outcomes noKids do toString <$> tryLock (← word 0)
+def wordHeld : List String := outcomes noKids do let p ← word 0; lock p; wordOf p
+def trylockHeld : List String := outcomes noKids do let p ← word 0; lock p; toString <$> tryLock p
+
+/-- Another thread tries the held lock; its result goes to `slot`. -/
+def trylockOther : List String :=
+  outcomes (fun _ => do lift (store 4 slot (if ← tryLock p0 then 1#32 else 0))) do
+    let p ← word 0
+    let _ ← lift (alloc .stack 4 4)
+    lock p
+    let t ← spawnKid
+    ConcM.sync (.join t)
+    return toString ((← lift (load (BitVec 32) 4 slot)) == 1)
+
+def wordFree : List String := outcomes noKids do let p ← word 0; lock p; unlock p; wordOf p
+/-- The word while the kid tries the lock (two yields), before `main`'s unlock. -/
+def wordContended : List String :=
+  contended (do let _ ← ConcM.sync .yield; let _ ← ConcM.sync .yield; some <$> wordOf p0) fun _ =>
+    pure "unlocked"
+def wordReleased : List String := contended (pure none) wordOf
+
+/-- The misuse cases of `childEnd`, ending `exit0` when the run returns. -/
+def control : List String :=
+  outcomes contender do
+    let p ← word 0
+    lock p; unlock p
+    let t ← spawnKid
+    ConcM.sync (.join t)
+    return "exit0"
+def unlockUnowned : List String :=
+  outcomes (fun _ => unlock p0) do
+    let p ← word 0
+    lock p
+    let t ← spawnKid
+    ConcM.sync (.join t)
+    return "exit0"
+def unlockFree : List String := outcomes noKids do unlock (← word 0); return "exit0"
+def lockRecursive : List String := outcomes noKids do let p ← word 0; lock p; lock p; return "exit0"
+
+-- The audit's counterexample (2026-12-08): a held word never reads `1`, nor any value.
+#guard wordHeld == [unspecified]
+#guard wordContended.all (· ∈ [unspecified, "none"]) && wordContended.contains unspecified
+#guard wordFree == ["0"] && wordReleased.all (· ∈ ["0", "none"]) && wordReleased.contains "0"
+#guard [unlockUnowned, unlockFree, lockRecursive].all (· == [illegal])
+
+end Unfair
+
 /-! ## Cases -/
 
 /-- What a row's value must be. -/
@@ -482,8 +565,6 @@ def macosCases : List (String × Shape) :=
     (s!"eintr_{name}", Shape.whole (Darwin.eintrRun old timed))) ++
   [("mutex", .count)]
 
-def unspecified : String := "Zig.Error.unspecified"
-
 /-- The cases in which the model refuses a call where the kernel answers, with the model's
 error.
 
@@ -507,11 +588,20 @@ def codesForm (v : String) : Bool :=
 /-! ## `os_unfair_lock` (aarch64-macos-none)
 
 The `unfair <case> <value>` rows of `futex.zig`'s `unfairRows`: `os_unfair_lock`, at which std's
-`Thread.Mutex.DarwinImpl` (0.14.1, 0.15.2) stops. No OS row models it: the translator binds it
-to the hand contract of premise THR-06 (`ZigLean/Conc/Call.lean`, `osUnfairLockC`), whose rows
-are an open maintainer decision. The rows are native observations only: each is printed as not
-modelled and never counted as a match. The check fails on a missing, repeated, unknown or
-malformed row, and on a `mutex` row whose count is not the product. -/
+`Thread.Mutex.DarwinImpl` (0.14.1, 0.15.2) stops. The translator binds it to premise OSL-01's
+contract (`ZigLean/Conc/Call.lean`, `osUnfairLockC`), whose runs are `Unfair` above. Each native
+value has one answer of the model, which must be the run's only outcome (besides out of fuel):
+
+* a `true`/`false` or a free word `0` is itself (a match);
+* a nonzero word (`port`, `port&~1`: a lock in use) is `.unspecified`: OSL-01 promises no
+  encoding, so a program read of it has no value in the model (printed as opaque, not a match);
+* a child killed by a signal (the C library ends the process on a misuse) is `.illegal`
+  (printed as refused, not a match).
+
+`ulock_*_contended` (a `COMPARE_AND_WAIT` ulock call at the word, `-EDOM` natively: the known gap
+of STD-06, audit S6 finding 4) and `mutex` stay native observations, never counted as matches.
+The check fails on a missing, repeated, unknown or malformed row, on a `mutex` row whose count
+is not the product, and on a value whose answer is not the run's only outcome. -/
 
 /-- A lock word as `futex.zig`'s `wordName` prints it: `0`, `port`, `port&~1`, or hex. -/
 def wordForm (v : String) : Bool :=
@@ -523,18 +613,35 @@ def endForm (v : String) : Bool :=
   ["exit", "signal"].any fun p =>
     v.startsWith p && (String.ofList (v.toList.drop p.length)).toNat?.isSome
 
-/-- The `unfair` cases with the form of their value. -/
-def unfairCases : List (String × (String → Bool)) :=
-  let bool (v : String) := v == "true" || v == "false"
-  let code (v : String) := v.toInt?.isSome
-  [("trylock_free", bool), ("word_held", wordForm), ("trylock_held", bool),
-   ("trylock_other", bool), ("word_free", wordForm), ("word_contended", wordForm),
-   ("ulock_wait_contended", code), ("ulock_wake_contended", code), ("word_released", wordForm),
-   ("control", endForm), ("unlock_unowned", endForm), ("unlock_free", endForm),
-   ("lock_recursive", endForm), ("mutex", Shape.count.accepts)]
+/-- How the model answers an `unfair` case. -/
+inductive UnfairCase where
+  /-- The outcomes of the model's run; `answer` is the model's answer for a native value
+  (`none`: malformed). -/
+  | run (answer : String → Option String) (outs : List String)
+  /-- A native observation only, never a match: `form` checks the value. -/
+  | native (form : String → Bool)
+
+/-- The `unfair` cases. -/
+def unfairCases : List (String × UnfairCase) :=
+  let bool := UnfairCase.run fun v => if v == "true" || v == "false" then some v else none
+  let word := UnfairCase.run fun v =>
+    if !wordForm v then none else some (if v == "0" then "0" else unspecified)
+  let ends := UnfairCase.run fun v =>
+    if !endForm v then none else some (if v.startsWith "signal" then illegal else v)
+  let code := UnfairCase.native (·.toInt?.isSome)
+  [("trylock_free", bool Unfair.trylockFree), ("word_held", word Unfair.wordHeld),
+   ("trylock_held", bool Unfair.trylockHeld), ("trylock_other", bool Unfair.trylockOther),
+   ("word_free", word Unfair.wordFree), ("word_contended", word Unfair.wordContended),
+   ("ulock_wait_contended", code), ("ulock_wake_contended", code),
+   ("word_released", word Unfair.wordReleased), ("control", ends Unfair.control),
+   ("unlock_unowned", ends Unfair.unlockUnowned), ("unlock_free", ends Unfair.unlockFree),
+   ("lock_recursive", ends Unfair.lockRecursive), ("mutex", .native Shape.count.accepts)]
+
+-- No `unfair` run reaches the cap.
+#guard unfairCases.all fun | (_, .run _ outs) => !outs.contains capped | _ => true
 
 /-- A profile's `meta os`, its `futex` cases and its `unfair` cases. -/
-def casesOf : String → Option (String × List (String × Shape) × List (String × (String → Bool)))
+def casesOf : String → Option (String × List (String × Shape) × List (String × UnfairCase))
   | "aarch64-linux-gnu" => some ("linux", linuxCases, [])
   | "aarch64-macos-none" => some ("macos", macosCases, unfairCases)
   | _ => none
@@ -612,7 +719,7 @@ def rowsOf (kind : String) (lines : List (List String)) (names : List String) :
 files have the line `meta os <os>`), and its `unfair` rows against `unfair`: whether every row
 passed. -/
 def checkFile (triple os : String) (cases : List (String × Shape))
-    (unfair : List (String × (String → Bool))) (path : String) : IO Bool := do
+    (unfair : List (String × UnfairCase)) (path : String) : IO Bool := do
   let lines := ((← IO.FS.readFile path).splitOn "\n").map (·.splitOn " " |>.filter (!·.isEmpty))
   unless lines.contains ["meta", "os", os] do
     IO.eprintln s!"aarch64-abi futex: {path}: no `meta os {os}` line (not a {triple} file)"
@@ -640,16 +747,39 @@ def checkFile (triple os : String) (cases : List (String × Shape))
     else bad := bad ++ [s!"{name}: native `{value}` is not an outcome of the model: {shape.model}"]
   let (badUnfair, unfairValues) := rowsOf "unfair" lines (unfair.map (·.1))
   bad := bad ++ badUnfair.map ("unfair " ++ ·)
-  for (name, form) in unfair do
+  let mut unfairMatched := 0
+  let mut opaqueN := 0
+  let mut misuses := 0
+  let mut nativeOnly := 0
+  for (name, c) in unfair do
     let some value := unfairValues.lookup name | continue
-    if form value then
-      IO.println s!"not modelled (no OS row; THR-06, not a match) unfair {name}: native {value}"
-    else bad := bad ++ [s!"unfair {name}: malformed value `{value}`"]
+    match c with
+    | .native form =>
+      if form value then
+        nativeOnly := nativeOnly + 1
+        IO.println s!"not modelled (native only, not a match) unfair {name}: native {value}"
+      else bad := bad ++ [s!"unfair {name}: malformed value `{value}`"]
+    | .run answer outs =>
+      match answer value with
+      | none => bad := bad ++ [s!"unfair {name}: malformed value `{value}`"]
+      | some a =>
+        if !(outs.contains a && outs.all (· ∈ [a, "none"])) then
+          bad := bad ++ [s!"unfair {name}: native `{value}` (the model's answer {a}) is not the \
+            model's only outcome: {outs}"]
+        else if a == unspecified then
+          opaqueN := opaqueN + 1
+          IO.println s!"opaque in the model (.unspecified, OSL-01; not a match) unfair {name}: native {value}"
+        else if a == illegal then
+          misuses := misuses + 1
+          IO.println s!"refused by the model (.illegal, a misuse; not a match) unfair {name}: native {value}"
+        else unfairMatched := unfairMatched + 1
   for b in bad.eraseDups do IO.eprintln s!"aarch64-abi futex: {path}: {b}"
   unless bad.isEmpty do return false
   IO.println s!"aarch64-abi futex: {path}: {triple}: {matched} native futex results are outcomes \
-    of the model's OS rows (OSF-01, OSF-02); {refusals} calls the model refuses and \
-    {unfair.length} os_unfair_lock observations it does not model (none counted as matches)"
+    of the model's OS rows (OSF-01, OSF-02); {refusals} calls the model refuses; \
+    {unfairMatched} native os_unfair_lock results are outcomes of the model (OSL-01), {opaqueN} \
+    words in use it leaves opaque, {misuses} misuses it refuses and {nativeOnly} observations it \
+    does not model (none of these counted as matches)"
   return true
 
 def main (args : List String) : IO UInt32 := do

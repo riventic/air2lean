@@ -98,7 +98,9 @@ theorem tally_val {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.siz
   rw [Word.holds_bytes (W := WG) hb] at ha
   obtain ⟨b, hb'⟩ := hu.ev.val
   rw [Word.holds_bytes (W := EV) hb] at hb'
-  obtain ⟨w, -, hU, -⟩ := hL.w.word
+  obtain ⟨w, -, hw, hz⟩ := hL.w.word
+  -- the lock is free, so its word is the integer `0`
+  have hU := (L Lo).word_zero.mp (by rwa [hz.mpr (free6 hu h6 hm)] at hw)
   unfold LockWord.U32 curBytes at hU
   rw [show (L Lo).b = 0 from rfl, show (L Lo).o = 16 from rfl, hb] at hU
   simp only [Option.map_some, Option.getD_some] at hU
@@ -121,7 +123,7 @@ theorem tally_val {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.siz
   have e : ∀ i j, (blk.bytes.extract 0 (0 + Enc.size μT)).extract i j =
       blk.bytes.extract i (min j 24) := fun i j => by
     rw [Array.extract_extract, hT]; simp
-  exact dec (a := a) (b := b) (c := BitVec.ofNat 32 w)
+  exact dec (a := a) (b := b) (c := BitVec.ofNat 32 0)
     (by rw [e]; exact ha) (by rw [e]; exact hb') (by rw [e]; exact hU) (by rw [e]; exact hd)
 
 /-- **`U` after `main`'s read** at the same places: the record is a read by `main`, the only

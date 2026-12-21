@@ -25,7 +25,7 @@ open Conc Proto Full
 /-- An RMW write returns in every memory. -/
 theorem rmwWrite_run_ne_none {n : Nat} (li pos : Nat) (ord : AtomicOrder) (rd : Msg)
     (new : BitVec n) : ∀ m, ((rmwWrite li pos ord rd new).run m).run ≠ none := by
-  unfold rmwWrite
+  unfold rmwWrite rmwWriteOf
   cases ord.isAcq <;> simp only [Bool.false_eq_true, ↓reduceIte]
   · exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
       M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _

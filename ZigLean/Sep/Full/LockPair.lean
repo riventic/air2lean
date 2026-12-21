@@ -199,7 +199,7 @@ theorem WInv.otherStep {P : ThreadId → LPh} {t : ThreadId} {m m' : Mem} (hi : 
       P t = .away ∨ (P t = .holdsAway ∧ L.NestKey m (K.key m))) :
     L.WInv P m' := by
   obtain ⟨hblk', hcur⟩ := BlkOk.otherStep hs hap hi.blk
-  have hU32 : ∀ v, L.U32 m' v ↔ L.U32 m v := fun v => by unfold LockWord.U32; rw [hcur]
+  have hU32 : ∀ v, L.Word m' v ↔ L.Word m v := fun v => by unfold LockWord.Word; rw [hcur]
   have hloc := hs.otherLoc hap
   have hkL : L.key m' = L.key m := hi.blk.key_of_addrs hs.addrs
   -- A queue entry that is new is `t`'s at `K`'s key.

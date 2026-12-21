@@ -64,7 +64,7 @@ def PB {β : Type} (cr : γ → Nat) (g : γ) (b : Nat) (p : Sched.Paused Tgt β
   1 ≤ cr g ∧ cr g ≤ p.depth ∧
     match p.op with
     | .spawn tgt => ∃ k, (∀ g₀, P.init tgt g₀ → 1 ≤ cr g₀ ∧ cr g₀ ≤ k) ∧ cr g + k ≤ b
-    | .wait _ _ _ | .gate | .spawnGated _ => False
+    | .wait _ _ _ | .unfairWait _ | .gate | .spawnGated _ => False
     | _ => cr g ≤ b
 
 theorem PB.le {β : Type} {cr : γ → Nat} {g : γ} {b : Nat} {p : Sched.Paused Tgt β}
@@ -206,7 +206,7 @@ theorem turn_ne_none {α β : Type} (env : Env) (henv : env.spawn = .fallible �
       have hv : Thread.joinValid s.mem t tid = true := join_valid hj
       have hf : P.fin (G tid) := hdone tid (by simpa [Sched.canGo, hv] using hgo)
       exact settle_ne_none hnp ((hstep.2 hf).2 m₁ hj) hd1
-  | wait | gate | spawnGated => exact hop.elim
+  | wait | unfairWait | gate | spawnGated => exact hop.elim
 
 /-! ## The scheduler returns -/
 
@@ -216,9 +216,9 @@ theorem turn_budget {β : Type} {cr : γ → Nat} (hcost : P.cost = some cr) {t 
     {G G₂ : ThreadId → γ} {p p' : Sched.Paused Tgt β}
     {g : γ} {b : Nat} (hpb : P.PB cr (G t) b p) (hG : G₂ t = G t)
     (hc : (P.Charged t p'.op G₂ g ∧ p'.depth + 1 = p.depth) ∨
-      (p'.op = p.op ∧ ∃ ptr e sh, p.op = .wait ptr e sh)) :
+      (p'.op = p.op ∧ p.op.sleeps = true)) :
     P.PB cr g (cr (G t) - 1) p' := by
-  rcases hc with ⟨hch, hd⟩ | ⟨-, ptr, e, sh, he⟩
+  rcases hc with ⟨hch, hd⟩ | ⟨-, he⟩
   · have hco := hch cr hcost
     rw [hG] at hco
     have hgle : cr g + 1 ≤ cr (G t) := by
@@ -230,9 +230,7 @@ theorem turn_budget {β : Type} {cr : γ → Nat} (hcost : P.cost = some cr) {t 
         | (obtain ⟨-, hle⟩ := hco; omega)
     exact PB.of_charge hco (by have := hpb.2.1; omega)
   · obtain ⟨d, op, k⟩ := p
-    simp only at he
-    subst he
-    exact hpb.2.2.elim
+    cases op <;> simp only [SyncOp.sleeps, Bool.false_eq_true] at he <;> exact hpb.2.2.elim
 
 /-- A budget's reservation for a new thread: `kk` (`0` unless the thread waits at a spawn). -/
 theorem PB.resv {β : Type} {cr : γ → Nat} {g : γ} {b : Nat} {p : Sched.Paused Tgt β}
