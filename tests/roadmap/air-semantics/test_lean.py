@@ -15,7 +15,7 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
 (f) Fresh recursive certificates use the compiled clique's actual motive order; replacing it
     with rendered declaration order fails. A present modeled-panic handler can break executable
     recursion without changing the complete original program's recursive cost classification.
-(g) tests/roadmap/air-view-calls: functions that pass their slice parameters on to certified
+(g) tests/roadmap/view-calls: functions that pass their slice parameters on to certified
     functions (recursive, with two slices, with a `try`) certify, and the fresh certificate checks.
 """
 import argparse
@@ -288,7 +288,7 @@ VIEW_CALLS = {
 
 
 def check_view_calls(binary, tmp):
-    air = ROOT / 'tests/roadmap/air-view-calls/air/0.17.1'
+    air = ROOT / 'tests/roadmap/view-calls/air/0.17.1'
     gen, cert = tmp / 'ViewCallsGen.lean', tmp / 'ViewCallsCert.lean'
     result = subprocess.run([str(binary), str(air), '-o', str(gen), '--namespace', 'ViewCalls',
                              '--prefix', 'view_calls.', '--air-certificate', str(cert),

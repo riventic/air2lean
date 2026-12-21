@@ -1248,7 +1248,7 @@ causal controls on fabricated outcomes.
   loop's increment) each break exactly their function's `_step` (the loop's: its iteration
   lemma); a hand-written caller fixture gets `_eq`; the Zig 0.15.2 slices goldens certify their
   expected functions and the fresh certificate checks; so do the functions of
-  `tests/roadmap/air-view-calls` (Zig 0.17.1) that pass their slices on: recursive, mutually
+  `tests/roadmap/view-calls` (Zig 0.17.1) that pass their slices on: recursive, mutually
   recursive, with two slices in both orders, with a `try` and no loop.
 * `tests/roadmap/air-semantics/mutations.py` (Q02, [mutation-map.md](mutation-map.md)): the
   interpreter and the trusted rewrites themselves are mutated, in a check tree. `SemArms.lean`
