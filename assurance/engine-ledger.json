@@ -1894,6 +1894,19 @@
    "deletion_plan": "state the retained capacity in `reset_retain_capacity_spec` and `reset_retain_with_limit_spec` of each ArenaSpec*.lean (after the per-translation-walks row, once in the shared module) by linking `Kept`'s `sz` to the limit and the list's capacity, then close this row and drop the 'not stated' wording from docs/alloc-arena.md (also its section Allocator identity and arenas), tests/roadmap/alloc-arena/README.md and register row M01."
   },
   {
+   "id": "gen-bool-encoding",
+   "title": "A proof over several versions' translations picks the translation's `bool` encoding by a per-version file swap",
+   "status": "open",
+   "requester": "coordinator (batch 1221d fix f6d1941af, map-adt after #1270)",
+   "progress": "Open. Since #1270, Zig 0.17.1 stores `bool` as the registered `Enc Bool` and Zig 0.14.1 to 0.16.0 as `store i1` (`Zig.boolEncLoose`). Generated code selects the encoding inline with `letI`, so a hand statement over the type must name the same instance itself. map-adt states `direct`'s flags over `MapAdt/Layout.lean`'s `flagEnc` (0.17.1). For the 0.16.0, 0.15.2 and 0.14.1 check trees, `tests/roadmap/map-adt/check.sh` writes a sed copy of Layout.lean with `Zig.boolEncLoose` and passes it with `--replace`. A wrong encoding only makes the walk fail; it never proves something false.",
+   "request": "One proof text over every version's translation without a source swap. Either the translator emits the program's `bool` dictionary as a named definition in Gen (for example `boolEnc`), which proofs reference; or the statement is generic over `eb : BoolEnc` and each version's instance passes `.std` or `.loose`, as #1270 did for Proofs/Gate and Proofs/Handoff.",
+   "workaround_sites": [
+    "tests/roadmap/map-adt/check.sh",
+    "tests/roadmap/map-adt/MapAdt/Layout.lean"
+   ],
+   "deletion_plan": "Make `direct`'s flags use the translation's own `bool` encoding (a Gen-named dictionary or a `BoolEnc` parameter), then delete the sed copy and the `--replace` of Layout.lean from map-adt/check.sh, delete `flagEnc` if nothing else uses it, and close this row."
+  },
+  {
    "id": "region-end-opt-in",
    "title": "The owned-region end bound is a per-file opt-in fact",
    "status": "open",
