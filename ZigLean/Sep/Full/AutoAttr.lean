@@ -11,6 +11,10 @@ import Lean
   only in a `WP` walk, keyed by the head of `c` through `StateT.run`). `fsym` tries the
   rules whose command unifies with the command it executes; the rule's hypotheses become side
   goals (blocks, providers, arithmetic), solved by `fsym`'s solvers.
+  It also marks a **pure lemma** `… → K …`: a theorem that concludes a proposition `K` which is
+  neither a triple nor the solver's own (an equation, an order, a connective). A pure goal `K …`
+  (a postcondition's fact, a rule's side goal) that no hypothesis states is closed by a lemma
+  whose conclusion unifies with it and whose premises the solver proves (`pureLemma`).
 * `@[fsym_atom]` marks an assertion constant that `fsym` must not unfold in a precondition
   (library atoms such as `Junk`; a user may mark an opaque representation predicate).
 * `@[fsym_provider]` marks a **provider lemma** `AddrOf b A X`/`Reaches b k X` of an atom `X`
@@ -51,17 +55,65 @@ namespace Zig.Full.Auto
 
 open Lean
 
-/-- The step rules (`@[fsym]`), in declaration order. -/
-initialize fsymRuleExt : SimpleScopedEnvExtension Name (Array Name) ←
+/-- The judgments of the step rules' conclusions (`ruleConcl?`, `wpArgs?`). -/
+def stepJudgments : List Name :=
+  [`Zig.Full.FTotalTriple, `Zig.Full.FTriple, `Zig.Full.FLogic.T, `Zig.Full.FTTotalTriple,
+    `Zig.Full.FTTriple, `Zig.Full.TLogic.T, `Zig.Full.FErrTriple, `Zig.Full.CTriple,
+    `Zig.Conc.Proto.WP]
+
+/-- The heads of propositions that a pure lemma may not conclude: the arithmetic solver's
+relations and the connectives the planner splits. A lemma `a = b` or `p ↔ q` is a rewrite. -/
+def notPureHeads : List Name :=
+  [``Eq, ``HEq, ``Iff, ``Ne, ``Not, ``And, ``Or, ``Exists, ``True, ``False, ``LE.le, ``LT.lt,
+    ``GE.ge, ``GT.gt, ``Dvd.dvd]
+
+open Meta in
+/-- The conclusion `c` of a theorem states a step rule: a judgment of `stepJudgments`, also behind
+definitions (a contract `RemapContract …`, a proposition that unfolds to a triple). -/
+partial def isStepConcl (c : Expr) : MetaM Bool := do
+  if c.getAppFn.constName?.any stepJudgments.contains then return true
+  forallTelescope (← whnfCore c) fun _ c => do
+    if c.getAppFn.constName?.any stepJudgments.contains then return true
+    let some c' ← unfoldDefinition? c | return false
+    isStepConcl c'
+
+open Meta in
+/-- `none` for a step rule, else the head `K` of a **pure lemma**'s conclusion `K …`: a
+proposition of the library or the user that the lemma proves (`ItemsOk bs' xs`). -/
+def pureLemmaHead? (decl : Name) : MetaM (Option Name) := do
+  forallTelescope (← getConstInfo decl).type fun _ concl => do
+    if ← isStepConcl concl then return none
+    let fail {α} (why : MessageData) : MetaM α :=
+      throwError "@[fsym] {decl}: {why}; expected a step rule (a triple about one command) or a \
+        pure lemma `… → K …` of a proposition `K`"
+    let .const head _ := (← whnfR concl).getAppFn
+      | fail m!"the conclusion{indentExpr concl}\nhas no constant at its head"
+    if notPureHeads.contains head then
+      fail m!"the conclusion{indentExpr concl}\nis the solver's own (a rewrite is `@[fsym_arith]`)"
+    return some head
+
+/-- The declarations of `@[fsym]`: the step rules, in declaration order, and the pure lemmas by the
+head of their conclusion (`pureLemmaHead?`, read when the attribute is added). -/
+structure FsymRules where
+  steps : Array Name := #[]
+  pures : NameMap (Array Name) := {}
+  deriving Inhabited
+
+/-- The step rules and pure lemmas (`@[fsym]`). An entry is a declaration with, for a pure lemma,
+the head of its conclusion. -/
+initialize fsymRuleExt : SimpleScopedEnvExtension (Name × Option Name) FsymRules ←
   registerSimpleScopedEnvExtension {
-    addEntry := fun s n => s.push n
-    initial := #[]
+    addEntry := fun s (n, head?) => match head? with
+      | none => { s with steps := s.steps.push n }
+      | some k => { s with pures := s.pures.insert k ((s.pures.getD k #[]).push n) }
+    initial := {}
   }
 
 initialize registerBuiltinAttribute {
   name := `fsym
-  descr := "a step rule of the full-state symbolic executor `fsym`"
-  add := fun decl _ kind => fsymRuleExt.add decl kind
+  descr := "a step rule or a pure lemma of the full-state symbolic executor `fsym`"
+  add := fun decl _ kind => do
+    fsymRuleExt.add (decl, ← (pureLemmaHead? decl).run' {} {}) kind
 }
 
 /-- Assertion constants that `fsym` keeps opaque in preconditions (also imported ones: the
