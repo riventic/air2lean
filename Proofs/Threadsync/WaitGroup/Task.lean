@@ -202,21 +202,16 @@ theorem inv_hl {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp rL : Res}
 
 /-- **A native step of `t` framed by the lock's word and the protocol's rest** (the holder's step,
 `FLock.Fits.wp_hold`) keeps `U` with `t`'s new ghost value at the same places: the lock's
-invariant after it pins the block and the cells of the two words (`cell_eq`). -/
+invariant after it pins the block (`StructLo.blk_of`) and the cells of the two words
+(`StructLo.cells_same`). -/
 theorem U_frame {G G'' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
     (hu : U Lo G rX m) (hc : m.current = t) (hng : (G t).1.ph ≠ .gone)
     (hs : FStepIn (rsum ((L Lo).wordR m) rX).heap.erase m m') (hL : (L Lo).Inv G'' rX m')
     (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) : U Lo (upd G t g) rX m' := by
-  obtain ⟨rB, hB, hBoff, hrX⟩ := hu.rest
-  have hbk' : BlkOk m' := blk_of (hrX ▸ hL) hB rfl
-  have hcs : ∀ l, BoxW l → m'.heap l = m.heap l := by
-    rintro ⟨b, x⟩ ⟨h0, h1⟩
-    simp only at h0 h1; subst h0
-    refine cell_eq hu.blk hbk' hL (by omega) ?_
-    rw [hrX]; simp only [FHeap.union_apply]
-    rw [cellsAt_of (W := BoxW) ⟨rfl, h1⟩, hBoff _ ⟨rfl, h1⟩, Option.or_none]
+  have hbk' := StructLo.blk_of hL hu.rest
+  have hcs : ∀ l, BoxW l → m'.heap l = m.heap l := StructLo.cells_same hu.blk hL hu.rest
   have hcov : ∀ l, BoxW l → (rsum ((L Lo).wordR m) rX).heap.erase l ≠ none :=
-    fun l hl => frame_box hu.rest hl (box_live hu hl)
+    fun l hl => frame_box hu hl
   have hnG : ∀ l, WG.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm :=
     fun l hl => by rw [hcs l (wg_box hl)]
   have hnE : ∀ l, EV.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm :=
@@ -280,15 +275,6 @@ theorem wg_arith {A B : Nat} (hA : A ≤ 1) (hB : B ≤ 1) :
       BitVec.ofNat 64 (4 + A - 2 * B) = 5 ∨ BitVec.ofNat 64 (4 + A - 2 * B) = 3) := by
   rcases (by omega : A = 0 ∨ A = 1) with rfl | rfl <;>
     rcases (by omega : B = 0 ∨ B = 1) with rfl | rfl <;> decide
-
-/-- The rest's part without the group's word: the cells of the other bytes below the mutex. -/
-theorem rY_at {rY : Res} {m : Mem} (h : Rest (rsum (WG.cellsR m) rY) m) {l : Zig.Loc} (hb : BoxW l)
-    (hw : ¬ WG.In l) : rY.heap l = (m.heap l).map fun c => ⟨c, none⟩ := by
-  obtain ⟨rB, -, hB, hrX⟩ := h
-  have := congrFun (congrArg Res.heap hrX) l
-  simp only [FHeap.union_apply, Word.cellsR] at this
-  rw [cellsAt_none hw, Option.none_or] at this
-  rw [this, cellsAt_of hb, hB l hb, Option.or_none]
 
 theorem Shape.threads {Y : ThreadId → X} {m m' : Mem} (h : Shape Y m)
     (ht : m'.threads = m.threads) : Shape Y m' := by
@@ -368,20 +354,9 @@ theorem inv_fin {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {rp
   have hkE : EV.key m' = EV.key m := hu.ev.key_of_addrs hs.addrs
   obtain ⟨blk₀, hb₀, -⟩ := hu.blk
   have hkL : (L Lo).key m' = (L Lo).key m := (L Lo).key_of_addrs hs.addrs hb₀
-  obtain ⟨rB, hB, -, hrX⟩ := hu.rest
-  have hgB : rY.gh = rB.gh := by
-    have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
-  have hbk' : BlkOk m' := blk_of hL hB hgB
-  have hcs : ∀ l, BoxW l → ¬ WG.In l → m'.heap l = m.heap l := by
-    rintro ⟨b, x⟩ ⟨h0, h1⟩ hw
-    simp only at h0 h1; subst h0
-    refine cell_eq hu.blk hbk' hL (by omega) ?_
-    simp only [FHeap.union_apply, Word.cellsR]
-    rw [cellsAt_none hw, Option.none_or, rY_at hu.rest ⟨rfl, h1⟩ hw]
+  obtain ⟨hbk', hcs⟩ := hu.rest.word_cells hu.blk hL
   have hcovE : ∀ l, EV.In l → rY.heap.erase l ≠ none := fun l hl => by
-    simp only [FHeap.erase, ne_eq, Option.map_eq_none_iff]
-    rw [rY_at hu.rest (ev_box hl) (fun h => wg_ev h hl)]
-    simpa using box_live hu (ev_box hl)
+    simpa [FHeap.erase] using rY_cell hu (ev_box hl) fun hw => wg_ev hw hl
   have hnE : ∀ l, EV.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm :=
     fun l hl => by rw [hcs l (ev_box hl) (fun h => wg_ev h hl)]
   have hwE := hu.ev.fstep hs hcovE hnE
@@ -441,7 +416,7 @@ theorem inv_fin {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {rp
       · subst e; rw [hGt, hg]; cases b <;> rfl
       · rw [hG u e]
     exact R_congr (Y := fun u => (G u).2) (Y' := fun u => (upd G t g' u).2) (hcu 1) (hcu 2) hR
-  refine ⟨?_, Rest.step (fun _ => wg_box) hu.rest rfl hY hcs, hbk',
+  refine ⟨?_, StructLo.Rest.step (fun _ => wg_box) hu.rest rfl hY hcs, hbk',
     hw'.anti fun u h => ?_, hwE.anti fun u h => ?_, ?_, ?_, fun u h => ?_, fun u h => ?_,
     fun h0 h1 h2 => ?_, fun j hj hsj => ?_, ?_, fun u h1 h2 => ?_, fun u h => ?_, fun u h3 => ?_,
     fun u h => ?_, fun u h => ?_, fun u v h1 h2 => ?_, fun e he hb0 hk hl ho => ?_, fun h => ?_, ?_⟩
@@ -700,7 +675,7 @@ theorem wp_finRmw {σ : Type} {s : σ} {t : ThreadId} {G : ThreadId → Gh} {m :
       ((old = 3 ∧ (proto Lo taskOf).inv (upd G₁ t (gS rp (m'.clocks[t]!))) m') ∨
        ((old = 2 ∨ old = 4 ∨ old = 5) ∧ (proto Lo taskOf).inv (upd G₁ t (gN rp (m'.clocks[t]!))) m')) →
       Q (old, s) G₁ m' k) :
-    (proto Lo taskOf).WP t ((atomicRmwC .sub false .acqRel 8 bPtr (2 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
+    (proto Lo taskOf).WP t ((atomicRmwC .sub false .acqRel 8 sPtr (2 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
       Q G m n := by
   show (proto Lo taskOf).WP t ((atomicRmwC .sub false .acqRel 8 WG.ptr (2 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
     Q G m n
