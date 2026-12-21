@@ -9280,6 +9280,14 @@ def hasWP (e : Expr) : Bool := (e.find? (·.isConstOf wpN)).isSome
 def hasRun (e : Expr) : Bool :=
   (e.find? fun e => e.isAppOf ``StateT.run || e.isAppOf ``ExceptT.run).isSome
 
+/-- Is `e` a step's error outcome, `(x.run m).run = some (.error e)`? -/
+def isErrRun (e : Expr) : Bool :=
+  match e.consumeMData.eq? with
+  | some (_, l, r) =>
+    l.consumeMData.isAppOf ``ExceptT.run && r.consumeMData.isAppOfArity ``Option.some 2 &&
+      r.consumeMData.appArg!.consumeMData.isAppOf ``Except.error
+  | none => false
+
 /-- An assertion at a resource, `X r` (a segment's post at the holder's resource, a lock's
 resource `L.R G r`): `(X, r)`. -/
 def assnAt? (t : Expr) : MetaM (Option (Expr × Expr)) := do
@@ -9690,18 +9698,50 @@ partial def wpSplit (g : MVarId) (h : FVarId) (keep := false) : TacticM (List MV
   if normalized != ty && compound then return ← wpSplit g h (keep := true)
   return [← destruct g h]
 
+/-- The run lemma `u` at a step's error outcome `h` (`isErrRun`, its first such premise): its
+other premises side goals of the walk (`wpSides`: the invariant's facts in the context, the
+caller's lemmas), not only hypotheses as in `forwardAt?`; the proof, if its conclusion is then
+determined and new (the state restored otherwise). -/
+partial def forwardSides? (u : Expr) (h : FVarId) (extra : Array Syntax) :
+    TacticM (Option Expr) := do
+  let s ← saveState
+  let restoreArith ← (← caches).saveArith
+  try
+    let (args, _, _) ← forallMetaTelescope (← inferType u)
+    let some i ← args.findIdxM? fun a => return isErrRun (← instantiateMVars (← inferType a))
+      | throwError "premise"
+    unless ← withReducible (isDefEq (← inferType args[i]!) (← instantiateMVars (← h.getType))) do
+      throwError "premise"
+    args[i]!.mvarId!.assign (mkFVar h)
+    let prems ← args.filterM fun a => do
+      return !(← a.mvarId!.isAssigned) && (← isProp (← a.mvarId!.getType))
+    unless (← wpSides (prems.map (·.mvarId!)).toList true (2 * prems.size) #[] extra 400) ==
+        some [] do
+      throwError "premises"
+    let pf ← instantiateMVars (mkAppN u args)
+    if pf.hasExprMVar then throwError "undetermined"
+    let ty ← instantiateMVars (← inferType pf)
+    if ← (← getLCtx).anyM fun d => return d.type == ty then throwError "known"
+    return some pf
+  catch _ => s.restore; restoreArith; return none
+
 /-- **The facts of a step's run** `h : (x.run m).run = some (.ok (a, m'))` (it stays): each run
 lemma (`@[fsym_run]`, the caller's `fsym [l]`) whose run premise is `h`, whose other premises are
 hypotheses and whose conclusion is then determined and new; the conclusions, as one hypothesis
 (`wpHyp`: normalized and split; an equation of a local substituted, `q = ⟨some m.blocks.size, 0⟩`
-of an allocation, `c = 1` of a spawn). -/
+of an allocation, `c = 1` of a spawn). At an error outcome `h : (x.run m).run = some (.error e)`
+(an error premise, `WP.liftMem_native`) a lemma's other premises are side goals
+(`forwardSides?`: `Decodes` of a load from the invariant's bytes). -/
 partial def wpRunFacts (g : MVarId) (h : FVarId) (extra : Array Syntax) : TacticM (List MVarId) :=
   g.withContext do
   let lib ← (fsymRunExt.getState (← getEnv)).mapM fun n => (mkConstWithFreshMVarLevels n : MetaM _)
   let caller ← (← (← caches).runFwd.get).mapM fun u => (refreshUser u : MetaM _)
+  let errRun := isErrRun (← instantiateMVars (← h.getType))
   let mut pfs : Array Expr := #[]
   for u in lib ++ caller do
-    let some pf ← forwardAt? u h (fun t => return hasRun t) | continue
+    let pf? ← forwardAt? u h (fun t => return hasRun t)
+    let pf? ← if pf?.isNone && errRun then forwardSides? u h extra else pure pf?
+    let some pf := pf? | continue
     let ty ← inferType pf
     if ← pfs.anyM fun p => return (← inferType p) == ty then continue
     trace[fsym] "run fact: {ty}"
