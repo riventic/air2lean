@@ -107,7 +107,7 @@ theorem FTotalTriple.allocStack_sp {t S D : Nat} (size align : Nat) (ha : 0 < al
     (hpos : 0 < size) (hfit : D + stackCharge size align ≤ S) :
     FTotalTriple (cur t ⋆ sp t S D) (Zig.allocStack size align)
       (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
-        ⟪p.block = some b ∧ p.off = 0 ∧ A % align = 0⟫ ⋆
+        ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
           ((up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ bext b size .stack) ⋆
             (cur t ⋆ (sp t S (D + stackCharge size align) ⋆
               ent t (some b) D (stackCharge size align))))) :=
@@ -147,7 +147,8 @@ theorem FTotalTriple.allocStack_sp {t S D : Nat} (size align : Nat) (ha : 0 < al
           (fun v => by simp [spCell, entCell]))
     refine ⟨⟨some m.blocks.size, 0⟩, m.afterAlloc .stack size align, _, alloc_run_eq m hroom, h1,
       ⟨m.allocAddr .stack size align, m.blocks.size, sep_lift.mpr ⟨⟨rfl, rfl,
-        m.allocAddr_mod .stack size align ha⟩, ⟨pushRes m.blocks.size nb, gres (Ghost.ofAC a'),
+        Mem.allocAddr_pos hroom, m.allocAddr_mod .stack size align ha⟩,
+          ⟨pushRes m.blocks.size nb, gres (Ghost.ofAC a'),
           fun _ => .inr rfl, by simp [FHeap.union_empty, Know.union_none, pushRes], ?_, ?_⟩⟩⟩,
       ⟨⟨hs.1.single⟩, hs.2.1, LDMono.alloc hroom rfl (by simp) rfl hs.2.2⟩⟩
     · have hq := pushRes_up m.blocks.size nb

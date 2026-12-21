@@ -118,7 +118,7 @@ theorem tlsAlloc {bs : Array Byte} {a : Nat} (ha : 0 < a) (hn : 0 < bs.size) :
   unfold Zig.tlsAlloc
   refine (FTTriple.ofSeq (FTriple.alloc' .global bs.size a ha hn (by decide))
     (ThreadLocal.alloc .global bs.size a)).bind fun p =>
-    FTTriple.ex fun A => FTTriple.ex fun b => FTTriple.lift fun ⟨hpb, h0, hA⟩ => ?_
+    FTTriple.ex fun A => FTTriple.ex fun b => FTTriple.lift fun ⟨hpb, h0, _, hA⟩ => ?_
   have hp : p = ⟨some b, 0⟩ := by cases p; simp_all
   subst hp
   refine (FTTriple.storeBytesAt (k := 0) (a := a) bs hpb (by simp [Ptr.add]) hn (by simp)

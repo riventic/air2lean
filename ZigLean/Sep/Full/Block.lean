@@ -13,7 +13,8 @@ Step rules for `fsym` about making and ending blocks:
 * `FTotalTriple.free`: `free` of a whole block (its bytes and its full extent `bext`) returns and
   leaves nothing (total).
 * `FTriple.alloc`, `FTriple.allocStack`: a new block of `size > 0` bytes: its bytes (undefined),
-  its full extent and an aligned address. These are partial: `alloc` throws `.stackOverflow`
+  its full extent and a nonzero aligned address (`Mem.allocAddr_pos`: a null test of the
+  block's pointer is decided). These are partial: `alloc` throws `.stackOverflow`
   when there is no room (`Mem.allocOk`: the address space, and for a stack block of a thread
   with a budget its reserve; premise STK-01), which a partial triple counts as no result. A
   total stack push needs the room as a resource of the precondition: the stack token `sp` of a
@@ -223,7 +224,7 @@ theorem Holds.alloc {m : Mem} {r rF : Res} {kind : BlockKind} {size align : Nat}
 theorem FTriple.alloc' (kind : BlockKind) (size align : Nat) (ha : 0 < align) (hpos : 0 < size)
     (hks : kind ≠ .stack) (hk : kind.mappedLo = 0 := by first | rfl | simp_all [BlockKind.mappedLo]) :
     FTriple emp (alloc kind size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
-      ⟪p.block = some b ∧ p.off = 0 ∧ A % align = 0⟫ ⋆
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
         (up (bytesAt p A size kind (Array.replicate size .undef)) ⋆ bext b size kind)) := by
   intro m r rF hh hp hs
   cases hroom : m.allocOk kind size align
@@ -237,17 +238,17 @@ theorem FTriple.alloc' (kind : BlockKind) (size align : Nat) (ha : 0 < align) (h
     Nat.sub_zero] at hq
   exact ⟨_, hh.alloc hp (Mem.stackBudget?_of_ne hks) hk hpos,
     ⟨m.allocAddr kind size align, m.blocks.size,
-      sep_lift.mpr ⟨⟨rfl, rfl, m.allocAddr_mod kind size align ha⟩, hq⟩⟩,
+      sep_lift.mpr ⟨⟨rfl, rfl, Mem.allocAddr_pos hroom, m.allocAddr_mod kind size align ha⟩, hq⟩⟩,
     ⟨⟨hs.1.single⟩, hs.2.1, LDMono.alloc hroom rfl (by simp) rfl hs.2.2⟩⟩
 
 /-- **The stack block of an escaping local in the plain mode** (`plain`: no thread has a stack
-budget, so the block charges nothing): its bytes, its full extent and an aligned address
+budget, so the block charges nothing): its bytes, its full extent and a nonzero aligned address
 (partial: the address space can be full, premise STK-01). Under a budget a stack block needs the
 thread's stack token (`tests/roadmap/stack-region/Tokens.lean`, `push_without_sp_cx`; the token
 rules are `Full/Stack`). -/
 theorem FTriple.allocStack' (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
     FTriple plain (alloc .stack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
-      ⟪p.block = some b ∧ p.off = 0 ∧ A % align = 0⟫ ⋆
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
         ((up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ bext b size .stack) ⋆
           plain)) := by
   intro m r rF hh hp hs
@@ -273,7 +274,7 @@ theorem FTriple.allocStack' (size align : Nat) (ha : 0 < align) (hpos : 0 < size
   have hrF : FHeap.Disjoint r.heap rF.heap := fun l => by
     rw [(plain_ghost hp).1]; exact .inl rfl
   exact ⟨_, Holds.join hd hrF h1,
-    ⟨m.allocAddr .stack size align, m.blocks.size, sep_lift.mpr ⟨⟨rfl, rfl,
+    ⟨m.allocAddr .stack size align, m.blocks.size, sep_lift.mpr ⟨⟨rfl, rfl, Mem.allocAddr_pos hroom,
       m.allocAddr_mod .stack size align ha⟩, ⟨pushRes m.blocks.size nb, r, hd, rfl, hq, hp⟩⟩⟩,
     ⟨⟨hs.1.single⟩, hs.2.1, LDMono.alloc hroom rfl (by simp) rfl hs.2.2⟩⟩
 
@@ -282,7 +283,7 @@ theorem FTriple.allocStack' (size align : Nat) (ha : 0 < align) (hpos : 0 < size
 `fsym [FTriple.allocStackDrop]`, in a thread too (`ofSeq`). -/
 theorem FTriple.allocStackDrop (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
     FTriple plain (Zig.allocStack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
-      ⟪p.block = some b ∧ p.off = 0 ∧ A % align = 0⟫ ⋆
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
         (up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ bext b size .stack)) :=
   FTriple.drop (K := fun _ => plain)
     ((FTriple.allocStack' size align ha hpos).post fun _ _ h => by
@@ -333,7 +334,7 @@ full extent and the exclusive claim on `[0, size)`. -/
 theorem FTriple.allocC (kind : BlockKind) (size align : Nat) (ha : 0 < align) (hpos : 0 < size)
     (hks : kind ≠ .stack) (hk : kind.mappedLo = 0 := by first | rfl | simp_all [BlockKind.mappedLo]) :
     FTriple emp (alloc kind size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
-      ⟪p.block = some b ∧ p.off = 0 ∧ A % align = 0⟫ ⋆
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
         (up (bytesAt p A size kind (Array.replicate size .undef)) ⋆ (bext b size kind ⋆ bclaim b 0 size))) := by
   refine (FTriple.mintClaimOpt (fun p => p.block) (fun _ => 0) (fun _ => size)
     (FTriple.alloc' kind size align ha hpos hks hk) (fun m v m' b h e => alloc_fresh h e)
@@ -353,7 +354,7 @@ theorem noCl_plain : NoCl plain := by
 mode (`FTriple.allocStack'`). -/
 theorem FTriple.allocStackC (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
     FTriple plain (allocStack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
-      ⟪p.block = some b ∧ p.off = 0 ∧ A % align = 0⟫ ⋆
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
         ((up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ (bext b size .stack ⋆ bclaim b 0 size)) ⋆
           plain)) := by
   refine (FTriple.mintClaimOpt (fun p => p.block) (fun _ => 0) (fun _ => size)
@@ -521,11 +522,11 @@ theorem FReturns.free {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {b
   (FTotalTriple.free hpb hS h0 hpos hK).2
 
 /-- **`alloc` of `size > 0` bytes** (partial: no room is a stack overflow): the bytes, the full
-extent of the new block and an aligned address. -/
+extent of the new block and a nonzero aligned address. -/
 @[fsym] theorem FTriple.alloc (kind : BlockKind) (size align : Nat) (ha : 0 < align)
     (hpos : 0 < size) (hks : kind ≠ .stack) (hk : kind.mappedLo = 0) :
     FTriple emp (Zig.alloc kind size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
-      ⟪p.block = some b ∧ p.off = 0 ∧ A % align = 0⟫ ⋆
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
         (up (bytesAt p A size kind (Array.replicate size .undef)) ⋆ bext b size kind)) :=
   FTriple.alloc' kind size align ha hpos hks hk
 
@@ -534,7 +535,7 @@ plain mode: no thread has a stack budget (`plain`, `FTriple.allocStack'`). Under
 push needs the thread's stack token (`FTotalTriple.allocStack_sp`, `Full/Stack`). -/
 @[fsym] theorem FTriple.allocStack (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
     FTriple plain (Zig.allocStack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
-      ⟪p.block = some b ∧ p.off = 0 ∧ A % align = 0⟫ ⋆
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
         ((up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ bext b size .stack) ⋆ plain)) :=
   FTriple.allocStack' size align ha hpos
 
@@ -566,11 +567,11 @@ theorem FTotalTriple.of_noStack {c : MemM Unit} {R : FAssn}
 /-! ## Heap blocks: `rawAlloc` and `poisonFree` (`ZigLean/Mem/Alloc.lean`) -/
 
 /-- What `rawAlloc n align` returns: `null` and nothing, or a new heap block of `n` undefined
-bytes with its full extent at an `align`-aligned address. -/
+bytes with its full extent at a nonzero `align`-aligned address. -/
 def rawAllocPost (n align : Nat) : Option Ptr → FAssn
   | none => emp
   | some p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
-      ⟪p.block = some b ∧ p.off = 0 ∧ A % align = 0⟫ ⋆
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
         (up (bytesAt p A n .heap (Array.replicate n .undef)) ⋆ bext b n .heap)
 
 /-- The memory after the attempt count of `rawAlloc` holds what the memory held. -/

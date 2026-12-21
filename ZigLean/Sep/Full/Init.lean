@@ -86,10 +86,10 @@ theorem _root_.Zig.Mem.init_fseq (σ : Placement) (gs : List (Array Byte × Nat 
 /-- The full extent of a global: `bext` for a non-empty one (an empty block has no live byte). -/
 def gext (b : BlockId) (S : Nat) (K : BlockKind) : FAssn := if 0 < S then bext b S K else emp
 
-/-- **Global `j` at program start**: its initial bytes `bs` at block `j`, at an address `A` that
-is a multiple of its alignment `a`, the knowledge of `A`, and its full extent. -/
+/-- **Global `j` at program start**: its initial bytes `bs` at block `j`, at a nonzero address
+`A` that is a multiple of its alignment `a`, the knowledge of `A`, and its full extent. -/
 def gblock (j : BlockId) (bs : Array Byte) (a : Nat) (K : BlockKind) : FAssn :=
-  FAssn.ex fun A => ⟪0 < a → A % a = 0⟫ ⋆
+  FAssn.ex fun A => ⟪0 < A ∧ (0 < a → A % a = 0)⟫ ⋆
     (up (bytesAt ⟨some j, 0⟩ A bs.size K bs) ⋆ (known j A ⋆ gext j bs.size K))
 
 /-- Every global at program start (`gblock`). -/
@@ -244,7 +244,7 @@ theorem initRes_holds (σ : Placement) (gs : List (Array Byte × Nat × BlockKin
     intro j blk hb
     have hj : j < gs.length := by
       have := (Array.getElem?_eq_some_iff.mp hb).1; rwa [hsize] at this
-    obtain ⟨A, -, h⟩ := hall j hj
+    obtain ⟨A, -, -, h⟩ := hall j hj
     rw [h] at hb; cases hb
     exact ⟨hj, by simp [List.getElem?_eq_getElem hj], rfl, hK _ (List.getElem_mem hj)⟩
   constructor
@@ -283,7 +283,7 @@ theorem initRes_holds (σ : Placement) (gs : List (Array Byte × Nat × BlockKin
         by_cases h : l.1 = n
         · exact .inr (by simp [h])
         · exact .inl (by simp [h])
-      · obtain ⟨A, hA, hb⟩ := hall n (by omega)
+      · obtain ⟨A, hA0, hA, hb⟩ := hall n (by omega)
         have hg : gs[n]? = some gs[n] := List.getElem?_eq_getElem (by omega)
         obtain ⟨-, -, -, hlo⟩ := hblk n _ hb
         simp only at hlo
@@ -294,7 +294,7 @@ theorem initRes_holds (σ : Placement) (gs : List (Array Byte × Nat × BlockKin
               ⟨FHeap.empty, Know.none, gextGh n gs[n].1.size gs[n].2.2⟩)) := by
           simp only [gpart, hb]
         rw [hgp]
-        refine ⟨A, emptyRes, _, (FHeap.disjoint_empty _).symm, rfl, ⟨hA, rfl, rfl, rfl⟩,
+        refine ⟨A, emptyRes, _, (FHeap.disjoint_empty _).symm, rfl, ⟨⟨hA0, hA⟩, rfl, rfl, rfl⟩,
           ⟨heapOf m n, Know.none, Ghost.unit⟩, _, fun _ => .inr rfl, rfl, ⟨?_, rfl, rfl⟩,
           ⟨FHeap.empty, Know.single (.addr n A), Ghost.unit⟩, _, fun _ => .inl rfl, rfl,
           ⟨rfl, rfl, rfl⟩, ?_⟩
@@ -619,9 +619,10 @@ theorem globals_append (gs rest : List (Array Byte × Nat × BlockKind)) :
     | some (bs, a, K) => gblock j bs a K
     | none => emp) gs rest
 
-/-- What a global keeps besides its bytes: the knowledge of its address and its full extent. -/
+/-- What a global keeps besides its bytes: the knowledge of its nonzero address and its full
+extent. -/
 def gblock_rest (j : BlockId) (S : Nat) (K : BlockKind) : FAssn :=
-  FAssn.ex fun A => known j A ⋆ gext j S K
+  FAssn.ex fun A => ⟪0 < A⟫ ⋆ (known j A ⋆ gext j S K)
 
 /-- **A global's typed value**: a global whose initial bytes `bs` decode to `v` (a non-`const`
 one with a positive alignment) owns `up (pts ⟨some j, 0⟩ a v)`. -/
@@ -632,7 +633,8 @@ theorem gblock_pts {T : Type} [Enc T] {j : BlockId} {bs : Array Byte} {a : Nat} 
   obtain ⟨A, r₁, r₂, hd, rfl, ⟨hA, he⟩, hrest⟩ := h
   obtain ⟨r₃, r₄, hd', rfl, ⟨hb, hk, hg⟩, h4⟩ := hrest
   have e₁ : r₁.heap = FHeap.empty := he.1
-  refine ⟨r₃, r₄, ?_, ?_, ⟨⟨A, bs.size, K, bs, by simpa using hA ha, hs, hv, hb, hK⟩, hk, hg⟩, A, h4⟩
+  refine ⟨r₃, r₄, ?_, ?_, ⟨⟨A, bs.size, K, bs, by simpa using hA.2 ha, hs, hv, hb, hK⟩, hk, hg⟩, A,
+    sep_lift.mpr ⟨hA.1, h4⟩⟩
   · exact hd'
   · obtain ⟨-, ek, eg⟩ := he
     cases r₁; simp only at e₁ ek eg; subst e₁ ek eg

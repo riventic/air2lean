@@ -138,7 +138,7 @@ theorem dalloc (r₀ : Res) (hpl : r₀.Plain) :
       fun q r h => by
         obtain ⟨A, h⟩ := sep_ex.mp h
         obtain ⟨b, h⟩ := sep_ex.mp h
-        obtain ⟨⟨h1, h2, h3⟩, h⟩ := sep_lift.mp (sep_assoc h)
+        obtain ⟨⟨h1, h2, -, h3⟩, h⟩ := sep_lift.mp (sep_assoc h)
         exact dpart_of h1 h2 h3 h)
 
 /-- The store of `dl0` (`Deadline.init(null)`) in the deadline block. -/
@@ -205,7 +205,7 @@ theorem dalloc_sp {t S D : Nat} (R : FAssn) (hfit : D + 56 ≤ S) :
   · intro q r h
     obtain ⟨A, h⟩ := sep_ex.mp h
     obtain ⟨b, h⟩ := sep_ex.mp h
-    obtain ⟨⟨hq, h0, hA⟩, h⟩ := sep_lift.mp (sep_assoc h)
+    obtain ⟨⟨hq, h0, -, hA⟩, h⟩ := sep_lift.mp (sep_assoc h)
     have he :
         (((up (bytesAt q A 48 .stack (Array.replicate 48 .undef)) ⋆ bext b 48 .stack) ⋆
           (cur t ⋆ (sp t S (D + 56) ⋆ ent t (some b) D 56))) ⋆ R) =

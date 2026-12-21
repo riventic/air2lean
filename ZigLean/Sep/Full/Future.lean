@@ -607,7 +607,7 @@ theorem slotAlloc_tt : FTTriple emp (Future.slotAlloc α) (fun slot =>
   obtain ⟨hφ, hp⟩ := sep_lift.mp hp
   obtain ⟨r', hh', hq⟩ := (known_of_bytesAt (S := Future.size α) (K := .heap) hφ.1
     (by simpa using size_pos (α := α))).frame m r rF hh hp hfs
-  refine ⟨r', hh', A, b, sep_lift.mpr ⟨hφ, ?_⟩⟩
+  refine ⟨r', hh', A, b, sep_lift.mpr ⟨⟨hφ.1, hφ.2.1, hφ.2.2.2⟩, ?_⟩⟩
   obtain ⟨r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hby, hkn⟩, hbx⟩ := hq
   have := sep_assoc ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, record_split hby, hkn⟩, hbx⟩
   exact sep_assoc (sep_mono_right (fun _ h => sep_comm h) this)

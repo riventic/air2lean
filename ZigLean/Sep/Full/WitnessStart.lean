@@ -244,7 +244,7 @@ theorem FAdmit.At.global_aptsE {α : Type} [Enc α] {m : Mem}
   obtain ⟨A, h⟩ := h.ex
   obtain ⟨hA, h⟩ := h.lift
   have h8 : A % 8 = 0 :=
-    Nat.mod_eq_zero_of_dvd (Nat.dvd_trans halign (Nat.dvd_of_mod_eq_zero (hA hapos)))
+    Nat.mod_eq_zero_of_dvd (Nat.dvd_trans halign (Nat.dvd_of_mod_eq_zero (hA.2 hapos)))
   exact (h.aptsE (v := v) (by simp [shapes, ha]) (by simpa using h8) hK hsz hv).frame
 
 /-! ## Claims at program start -/
@@ -465,16 +465,16 @@ theorem _root_.Zig.Full.Holds.none_of_avoids {m : Mem} {r rF : Res} (hh : Holds 
 /-! ## `const` globals and error claims at program start -/
 
 /-- **A `const` global is known at program start**: the start memory holds the knowledge of its
-bytes (`Mem.ofGlobals_kn`, `cbytesAt_of_kn`), at an address aligned as the global. -/
+bytes (`Mem.ofGlobals_kn`, `cbytesAt_of_kn`), at a nonzero address aligned as the global. -/
 theorem FAdmit.At.init_cbytesAt (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
     (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) {j : Nat} (hj : j < gs.length)
     (hk : gs[j].2.2 = .constGlobal) :
-    ∃ A, (0 < gs[j].2.1 → A % gs[j].2.1 = 0) ∧
+    ∃ A, 0 < A ∧ (0 < gs[j].2.1 → A % gs[j].2.1 = 0) ∧
       FAdmit.At (Mem.ofGlobals σ gs) (cbytesAt ⟨some j, 0⟩ A gs[j].1) := by
-  obtain ⟨A, hA, hkn⟩ := Mem.ofGlobals_kn σ gs hj hk
+  obtain ⟨A, hA0, hA, hkn⟩ := Mem.ofGlobals_kn σ gs hj hk
   have hi := initRes_holds σ gs hK
   obtain ⟨r, hh, hp⟩ := cbytesAt_of_kn (p := ⟨some j, 0⟩) rfl (by simp) hkn hi.1 hi.2
-  exact ⟨A, hA, FAdmit.At.dropL ⟨r, _, hh, hp⟩⟩
+  exact ⟨A, hA0, hA, FAdmit.At.dropL ⟨r, _, hh, hp⟩⟩
 
 end Witness
 

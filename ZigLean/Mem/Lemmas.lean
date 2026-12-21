@@ -1719,6 +1719,12 @@ private theorem Mem.blocksTop_le_top (m : Mem) :
   rw [← Array.foldl_toList (xs := m.stacks)]
   exact (foldl_max StackState.reserveEnd m.stacks.toList _).1
 
+/-- `Mem.top` is at least 4096. -/
+theorem Mem.four_le_top (m : Mem) : 4096 ≤ m.top := by
+  refine Nat.le_trans ?_ m.blocksTop_le_top
+  rw [← Array.foldl_toList]
+  exact (foldl_max (fun blk : Block => blk.addr + blk.bytes.size + 1) m.blocks.toList 4096).1
+
 /-- Every block, dead or live, ends below `Mem.top`. -/
 theorem Mem.lt_top {m : Mem} {b : BlockId} {blk : Block} (h : m.blocks[b]? = some blk) :
     blk.addr + blk.bytes.size < m.top := by
@@ -1875,6 +1881,33 @@ theorem Mem.allocAddr_mod (m : Mem) (kind : BlockKind) (size align : Nat) (ha : 
       simp only [Option.getD_none, Mem.stackFallback, e]
       exact alignDown_mod
 
+/-- **A block that `alloc` makes is never at address 0**: the placement's address is valid
+(`Mem.fitOk`), the fallback after `Mem.top` is at least 4096, and the LIFO fallback of a stack
+block under a budget is valid when `Mem.allocOk` admits it. -/
+theorem Mem.allocAddr_pos {m : Mem} {kind : BlockKind} {size align : Nat}
+    (h : m.allocOk kind size align = true) : 0 < m.allocAddr kind size align := by
+  cases hb : m.stackBudget? kind with
+  | none =>
+    rw [Mem.allocAddr_of_none hb]
+    cases hp : m.placedFor? kind size align with
+    | some A => exact (Mem.placedFor?_ok hp).1
+    | none =>
+      have := m.four_le_top
+      have := le_alignUp m.top align
+      simp only [Option.getD_none]; omega
+  | some S =>
+    simp only [Mem.allocOk, hb, Mem.fitOk, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact h.2.1.1.1
+
+/-- The placement's address of a new global or mapping (`Mem.newAddr`) is not 0 either. -/
+theorem Mem.newAddr_pos (m : Mem) (size align : Nat) : 0 < m.newAddr size align := by
+  unfold Mem.newAddr
+  split
+  · exact (Mem.placed?_ok ‹_›).1
+  · have := m.four_le_top
+    have := le_alignUp m.top align
+    omega
+
 @[simp] theorem Mem.allocAddr_allocs (m : Mem) (k : Nat) :
     ({ m with allocs := k } : Mem).allocAddr = m.allocAddr := rfl
 
@@ -2019,6 +2052,12 @@ theorem Mem.globalPlace_mod (m : Mem) (size align : Nat) (ha : 0 < align) :
   · exact m.newAddr_mod size align ha
   · exact (m.firstFit_spec size align).2.1 ha
 
+/-- A global is never at address 0 (`Mem.newAddr_pos`; the first fit starts at 4096). -/
+theorem Mem.globalPlace_pos (m : Mem) (size align : Nat) : 0 < m.globalPlace size align := by
+  unfold Mem.globalPlace; split
+  · exact m.newAddr_pos size align
+  · have := (m.firstFit_spec size align).2.2.1; omega
+
 theorem Mem.addGlobal_blocks (m : Mem) (bs : Array Byte) (a : Nat) (k : BlockKind) :
     (m.addGlobal bs a k).blocks =
       m.blocks.push { bytes := bs, align := a, kind := k, live := true, addr := m.globalPlace bs.size a } :=
@@ -2028,7 +2067,7 @@ private theorem foldl_addGlobal (gs : List (Array Byte × Nat × BlockKind)) (m 
     let m' := gs.foldl (fun m (bs, a, k) => m.addGlobal bs a k) m
     m' = { m with blocks := m'.blocks } ∧ m'.blocks.size = m.blocks.size + gs.length ∧
       (∀ i < m.blocks.size, m'.blocks[i]? = m.blocks[i]?) ∧
-      ∀ j (hj : j < gs.length), ∃ A, (0 < gs[j].2.1 → A % gs[j].2.1 = 0) ∧
+      ∀ j (hj : j < gs.length), ∃ A, 0 < A ∧ (0 < gs[j].2.1 → A % gs[j].2.1 = 0) ∧
         m'.blocks[m.blocks.size + j]? =
           some { bytes := gs[j].1, align := gs[j].2.1, kind := gs[j].2.2, live := true, addr := A } := by
   induction gs generalizing m with
@@ -2044,12 +2083,13 @@ private theorem foldl_addGlobal (gs : List (Array Byte × Nat × BlockKind)) (m 
     · rw [hold i (by omega)]; simp [Mem.addGlobal_blocks, Array.getElem?_push, Nat.ne_of_lt hi]
     · cases j with
       | zero =>
-        refine ⟨m.globalPlace bs.size a, fun ha => m.globalPlace_mod bs.size a ha, ?_⟩
+        refine ⟨m.globalPlace bs.size a, m.globalPlace_pos bs.size a,
+          fun ha => m.globalPlace_mod bs.size a ha, ?_⟩
         rw [Nat.add_zero, hold m.blocks.size (by omega)]
         simp [Mem.addGlobal_blocks]
       | succ j =>
-        obtain ⟨A, hA, hb⟩ := hnew j (by simp at hj; omega)
-        refine ⟨A, hA, ?_⟩
+        obtain ⟨A, hA0, hA, hb⟩ := hnew j (by simp at hj; omega)
+        refine ⟨A, hA0, hA, ?_⟩
         rw [hsz, show m.blocks.size + 1 + j = m.blocks.size + (j + 1) by omega] at hb
         simpa using hb
 
@@ -2129,12 +2169,12 @@ theorem Mem.ofGlobals_stacks (σ : Placement) (gs : List (Array Byte × Nat × B
   exact ⟨by simpa [Mem.ofGlobals] using congrArg Mem.stacks h,
     by simpa [Mem.ofGlobals] using congrArg Mem.ticks h⟩
 
-/-- Block `j` at program start is global `j`: its bytes, alignment and kind, live, at an address
-that is a multiple of its alignment, under every placement. Nothing else is known about the
-address. -/
+/-- Block `j` at program start is global `j`: its bytes, alignment and kind, live, at a nonzero
+address that is a multiple of its alignment, under every placement. Nothing else is known about
+the address. -/
 theorem Mem.ofGlobals_block (σ : Placement) (gs : List (Array Byte × Nat × BlockKind)) (j : Nat)
     (hj : j < gs.length) :
-    ∃ A, (0 < gs[j].2.1 → A % gs[j].2.1 = 0) ∧ (Mem.ofGlobals σ gs).blocks[j]? =
+    ∃ A, 0 < A ∧ (0 < gs[j].2.1 → A % gs[j].2.1 = 0) ∧ (Mem.ofGlobals σ gs).blocks[j]? =
       some { bytes := gs[j].1, align := gs[j].2.1, kind := gs[j].2.2, live := true, addr := A } := by
   have := (foldl_addGlobal gs { place := σ }).2.2.2 j hj
   simpa [Mem.ofGlobals] using this
@@ -2149,7 +2189,7 @@ theorem Mem.ofGlobals_getElem? (σ : Placement) (gs : List (Array Byte × Nat ×
     (j : Nat) : (Mem.ofGlobals σ gs).blocks[j]? = gs[j]?.map fun g =>
       { bytes := g.1, align := g.2.1, kind := g.2.2, live := true, addr := Mem.globalAddr σ gs j } := by
   by_cases hj : j < gs.length
-  · obtain ⟨A, -, h⟩ := Mem.ofGlobals_block σ gs j hj
+  · obtain ⟨A, -, -, h⟩ := Mem.ofGlobals_block σ gs j hj
     simp [Mem.globalAddr, h, List.getElem?_eq_getElem hj]
   · have : (Mem.ofGlobals σ gs).blocks.size ≤ j := by rw [Mem.ofGlobals_size]; omega
     simp [Array.getElem?_eq_none this, List.getElem?_eq_none (Nat.le_of_not_lt hj)]
@@ -2172,7 +2212,7 @@ theorem Mem.ofGlobals_addr_mod {σ : Placement} {gs : List (Array Byte × Nat ×
     {blk : Block} (h : (Mem.ofGlobals σ gs).blocks[j]? = some blk) (ha : 0 < blk.align) :
     blk.addr % blk.align = 0 := by
   by_cases hj : j < gs.length
-  · obtain ⟨A, hA, h'⟩ := Mem.ofGlobals_block σ gs j hj
+  · obtain ⟨A, -, hA, h'⟩ := Mem.ofGlobals_block σ gs j hj
     rw [h'] at h; cases h; exact hA ha
   · have : (Mem.ofGlobals σ gs).blocks.size ≤ j := by rw [Mem.ofGlobals_size]; omega
     rw [Array.getElem?_eq_none this] at h; cases h
