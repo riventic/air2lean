@@ -84,11 +84,11 @@ private theorem wp_callMC_run {σ α : Type} {x : MemM α} {s : σ} {a₀ : α} 
     {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (hx : (x.run m).run = some (.ok (a₀, m'))) (hth : m'.threads = m.threads)
     (h : Q (a₀, s) G m' n) : P.WP t ((callMC x : CM Tgt σ α).run s) Q G m n :=
-  WP.callMC (fun e he => by rw [hx] at he; cases he) fun a m'' hr => by
+  WP.callMC (fun e he => by rw [hx] at he; cases he) (fun a m'' hr => by
     rw [hx] at hr
     simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl⟩ := hr
-    exact ⟨by rw [hth], h⟩
+    exact ⟨by rw [hth], h⟩) (fun hn => by rw [hx] at hn; cases hn)
 
 /-- A change of `current` only is a scheduler step. -/
 theorem schedOnly_current (m : Mem) (u : ThreadId) : m.SchedOnly { m with current := u } :=
@@ -226,7 +226,8 @@ theorem stepSched {p : Ptr} {e : BitVec 32} (hns : P.strict = false)
         if b then P.inv G₁ m' ∧ K () G₁ { m₁ with current := t } else K () G₁ m') := by
   have hi₀ : P.inv G₁ { m₁ with current := t } := hkeep G₁ m₁ _ hg₁ hi₁ (schedOnly_current _ _)
   obtain ⟨v, hv⟩ := hbytes G₁ m₁ hg₁ hi₁
-  refine ⟨fun h => by rw [hns] at h; cases h, fun _ => ⟨fun h => by rw [hns] at h; cases h,
+  have hns' : ¬ P.strict = true := by rw [hns]; decide
+  refine ⟨fun h => absurd h hns', fun _ => ⟨fun h => absurd h hns',
     futexWait_native_of_curBytes (m := { m₁ with current := t }) hv, fun b m' hr => ?_⟩⟩
   rcases futexWait_ok hr with ⟨-, rfl, rfl⟩ |
     ⟨-, bid, blk, o, v', m₂, ha, hrec, -, ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩⟩

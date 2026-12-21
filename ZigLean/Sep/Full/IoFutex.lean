@@ -82,9 +82,9 @@ structure IoFutexImpl (Tgt : Type) where
   /-- **The wait at the lock's word** for `c` (mirrors `FLock.wp_osWait`), by thread `t` at
   `spin`: it goes on at `spin`, at a smaller depth. -/
   waitLock_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
-    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} (io : Io) {e : BitVec 32}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {e : BitVec 32}
     {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop},
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io),
     L.Fits K P U ok → P.cost = none → L.c ≠ 1 → e = BitVec.ofNat 32 L.c → m.current = t →
     L.ph g = .spin → ok g → waitPre t (L.part g) → P.inv (upd G t g) m →
     (∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q () G₁ m' d) →
@@ -92,9 +92,9 @@ structure IoFutexImpl (Tgt : Type) where
   /-- **The wake at the lock's word** of `c ≥ 1` waiters (mirrors `FLock.wp_osWake`), by thread
   `t` at `wake`: it goes on at `out`. -/
   wakeLock_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
-    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} (io : Io) {c : BitVec 32}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {c : BitVec 32}
     {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop},
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io),
     L.Fits K P U ok → P.cost = none → 1 ≤ c.toNat → m.current = t →
     L.ph g = .wake → ok g → P.inv (upd G t g) m →
     (∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
@@ -105,9 +105,8 @@ structure IoFutexImpl (Tgt : Type) where
   goes on at `g` with the primitive's place `p`, at a smaller depth. -/
   waitWord_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {A : γ → Prop} {W : Word 32 4}
-    (io : Io) (p : K.Ph) {e : BitVec 32}
-    {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop},
+    {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io) (p : K.Ph),
     L.Fits K P U ok → W.InRest U A → W.ApartL L.toLockWord → P.cost = none →
     L.ph g = .out → m.current = t → waitPre t (L.part g) → P.inv (upd G t g) m →
     (∀ G₁ m₁ (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t → P.inv G₁ m₁ →
@@ -151,8 +150,8 @@ structure IoFutexImpl (Tgt : Type) where
   waiters at the word's key, at least `min c k` of the `k` there; the client shows its `U`. -/
   wakeWord_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {A : γ → Prop} {W : Word 32 4}
-    (io : Io) {c : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop},
+    {c : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io),
     L.Fits K P U ok → W.InRest U A → W.ApartL L.toLockWord → P.cost = none →
     m.current = t → P.inv (upd G t g) m →
     (∀ d, d < n → ∀ G₁ rX m₁ (j : Nat) cs m', G₁ t = g → U G₁ rX m₁ → L.WInv (L.pl G₁) m₁ →
@@ -164,9 +163,9 @@ structure IoFutexImpl (Tgt : Type) where
   futex state** (`Mem.SchedOnly`) nor on the implementation's own steps (`Admin`), on a word
   that it reads (`hread`: the kernel's recorded read of the word) and that holds a `u32`: it goes
   on with its ghost value. Partial correctness only. -/
-  waitSched_wp : ∀ {γ : Type} {P : Proto Tgt γ} (io : Io) {p : Ptr} {e : BitVec 32}
+  waitSched_wp : ∀ {γ : Type} {P : Proto Tgt γ} {p : Ptr} {e : BitVec 32}
     {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop},
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io),
     P.cost = none → P.strict = false → m.current = t → P.inv (upd G t g) m →
     (∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂) →
     (∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → Admin t m₁ m₂ → P.inv G₁ m₂) →
@@ -180,9 +179,9 @@ structure IoFutexImpl (Tgt : Type) where
   /-- **The cancelable wait** (`waitSched_wp`'s protocols): it goes on with its ghost value and
   returns `ok` or `error.Canceled`, the latter only when a cancelation request of `t` was
   pending at a state of the protocol's invariant with that ghost value. -/
-  waitCancelableSched_wp : ∀ {γ : Type} {P : Proto Tgt γ} (io : Io) {p : Ptr} {e : BitVec 32}
+  waitCancelableSched_wp : ∀ {γ : Type} {P : Proto Tgt γ} {p : Ptr} {e : BitVec 32}
     {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
-    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop},
+    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io),
     P.cost = none → P.strict = false → m.current = t → P.inv (upd G t g) m →
     (∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂) →
     (∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → Admin t m₁ m₂ → P.inv G₁ m₂) →
