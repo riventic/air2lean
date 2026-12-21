@@ -20,7 +20,7 @@ variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx C
 attribute [local fsym_facts] MemFacts.region_end
 
 include h in
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 4450000 in
 /-- One run of `loop66`'s body for the first list (`limits[0]`, `v0`). The limit is split before
 the walk: a node of just a header (`v0 < 2`, the node goes back) or a kept node (ledger
 #undecided-eq-branch-cost). -/

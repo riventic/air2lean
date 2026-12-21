@@ -57,6 +57,7 @@ cp "$here/AllocArena/Core.lean" "$here/AllocArena/Reset.lean" "$here/AllocArena/
 cp "$here/ArenaSpec/Retain.lean" "$here/ArenaSpec/Loop66C0.lean" "$retain/ArenaSpec/"
 # (the walk's residual: the node given back holds no capacity, `24` bytes, where `ok` asks for the
 # list's share)
-python3 -B scripts/fixtures.py mutant alloc-arena-retain --src "$retain" --fails ArenaSpec.Loop66C0 \
+name="arena-retain-node-dropped"
+python3 -B scripts/fixtures.py mutant "$name" --src "$retain" --fails ArenaSpec.Loop66C0 \
   --expect "= true → 24 = 24 + "
-echo "alloc-arena mutant arena-retain-node-dropped: rejected (ArenaSpec.Loop66C0 fails for it)"
+echo "alloc-arena mutant $name: rejected (ArenaSpec.Loop66C0 fails for it)"
