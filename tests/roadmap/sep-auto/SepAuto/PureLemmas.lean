@@ -9,7 +9,7 @@ goal and the solver proves its premises. The predicate `Good` is generic: `Good 
 values of a function below `n`.
 
 * `by_hypothesis`: a premise with an unknown (`Good f ?m`) from the context, tried hypothesis by
-  hypothesis: the newest one's order is false.
+  hypothesis: the newest one's order is false; `bound_first`: in any order of the premises.
 * `by_lemma`: a premise closed by another lemma; `at_side_goal`: a rule's side goal.
 * `nested_three`: three lemmas one inside another, `Chain`.
 * Rejected: a false fact whose lemma unifies, a premise that no hypothesis states, four nested
@@ -50,6 +50,17 @@ inductive Le : Nat → Nat → Prop
 
 @[fsym] theorem Le.grow {a m n : Nat} (h : Le a m) (hm : m ≤ n) : Le a n :=
   let .intro h := h; .intro (Nat.le_trans h hm)
+
+/-- As `Le`, with the bound of the unknown `m` stated before the premise that fixes it. -/
+inductive Lt : Nat → Nat → Prop
+  | intro {a b : Nat} : a < b → Lt a b
+
+@[fsym] theorem Lt.grow {a m n : Nat} (hm : m ≤ n) (h : Lt a m) : Lt a n :=
+  let .intro h := h; .intro (Nat.lt_of_lt_of_le h hm)
+
+theorem bound_first (a k n : Nat) (_h : Lt a k) (hk : k < n) :
+    FTotalTriple emp (pure () : MemM Unit) (fun _ => ⟪Lt a n⟫) := by
+  fsym
 
 theorem by_hypothesis (a k l n : Nat) (_h1 : Le a k) (hk : k ≤ n) (_h2 : Le a l) (_hl : n < l) :
     FTotalTriple emp (pure () : MemM Unit) (fun _ => ⟪Le a n⟫) := by

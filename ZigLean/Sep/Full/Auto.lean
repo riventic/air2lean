@@ -2275,7 +2275,10 @@ propositions unfolded), the newest first, with backtracking over the others; the
 ones by the solver. A premise whose unknowns no hypothesis fixes fails. -/
 partial def purePremises (todo : List MVarId) (cases speculative : Bool) (lemmas : Nat) :
     TacticM Bool := do
-  let some m ← todo.findM? fun m => return (← instantiateMVars (← m.getType)).hasExprMVar
+  let unknown ← todo.filterM fun m => return (← instantiateMVars (← m.getType)).hasExprMVar
+  -- (a bound of an unknown, `?m ≤ n`, last: another premise, `Good f ?m`, fixes `?m` first)
+  let other? ← unknown.findM? fun m => m.withContext do return !(← isArithProp (← m.getType))
+  let some m := other? <|> unknown.head?
     | todo.allM fun m => return (← arithGoals m false cases speculative lemmas).isEmpty
   let rest := todo.filter (· != m)
   m.withContext do
