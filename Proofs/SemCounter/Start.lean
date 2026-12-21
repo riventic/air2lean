@@ -257,7 +257,7 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
         ⟨rIO, ⟨A, bs.extract 0 16, hA, by simp [hs, st],
           fun _ => by rw [hIo]; exact LawfulEnc.decode_encode _, ?_⟩, hIOoff,
           rfl⟩, ⟨blk, hblk, hl, hSz, hK⟩, hwsOk, hweOk, fun w hw => by simp [hq] at hw⟩,
-      FCond.Inv.start hwsz hwsv hwez hwev hc hq,
+      FCond.Inv.start hwsz hwsv hwez hwev hc (LockWord.waiters_empty hq),
       FSem.Inv.start (S := S) hwsz hwsv hc hsp,
       ⟨.inr (by rw [hp1]; rfl), fun u k s h => absurd h (hnw u k true s),
         fun u h => (by rw [hsp u] at h; cases h),
