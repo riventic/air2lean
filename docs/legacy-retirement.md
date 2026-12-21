@@ -348,7 +348,7 @@ contracts by the four `FAllocSpec` fields, the remap whole-block facts by `FAllo
 allocators. The byte-sentinel, sentinel-realloc and resize-remap Check/Kernel files import `ZigLean/Mem/Alloc`
 only (std-mode regressions; `appendSentinel` is test-local). Engine row #21a cites the new workaround site.
 **L5b note (2026-10-14, coordinator ruling):** Sep/Owned, Sep/ArenaClient, allocator-identity/Kernel deleted on
-codex/l5b-owned; M01 (a) `Core.granted_in_node`, (b) `ArenaSpec.reset_free_all_frame` (tests/roadmap/alloc-arena).
+codex/l5b-owned; M01 (a) `Core.granted_in_node`, (b) `ArenaSpec.reset_free_all_frame` (tests/roadmap/alloc-arena; since 2026-12-21 `Code.reset_free_all_frame`, once for every translation).
 (c) session_spec & co. = "replaced (pending)". **Planned lane (not started):** ONE generic session client over
 `FAllocSpec` + a `ResetLedger` reset (translated Zig client, proved once for every allocator meeting both), instances:
 FixedBufferAllocator after codex/fba-reset-ledger merges; patched arena after its `alloc` is proved (wpts headers).
