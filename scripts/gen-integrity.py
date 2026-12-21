@@ -1665,7 +1665,8 @@ def case_instances(write=False):
                     if key in job.variants:
                         public, fields = job.variants[key]
                         if public not in sources:
-                            raise ValueError(f"{dst}: variant source {key} of a missing public block {public}")
+                            raise ValueError(f"{dst}: variant source {key}: no public block {public} "
+                                             "(a variant derives from a public module's block)")
                         used.add(public)
                         text = variant_block(derived(sources[public], gen, read_translation,
                                                      f"{dst}: {namespace} source {key} from {public}"),

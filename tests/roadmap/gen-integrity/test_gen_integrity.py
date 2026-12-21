@@ -994,7 +994,7 @@ class CaseInstanceTests(unittest.TestCase):
                 with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                     gi.case_instances(write=True)
             with mock.patch.object(gi, "CASE_VARIANTS", {"Demo": {"older": ("gone", ("pay",))}}), \
-                    self.assertRaisesRegex(ValueError, "missing public block gone"):
+                    self.assertRaisesRegex(ValueError, "no public block gone"):
                 dst.write_text(older + current)
                 gi.case_instances(write=True)
 
