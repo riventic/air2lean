@@ -128,12 +128,15 @@ theorem relabel {t : ThreadId} {g g' : FLG2 × X} (h : T.Base (upd G t g) rX m)
 theorem atStop (h : T.Base G rX m) (t : ThreadId) : T.Base G rX { m with current := t } :=
   ⟨h.cl.same rfl (fun _ => VClock.le_refl _) rfl, h.pin, h.live⟩
 
-/-- **A framed step keeps the base**, at the program's fact for the new client parts; a lock's
-invariant after the step (`hi'`) gives that the rest's bytes are live. -/
-theorem step {L : FLock (FLG2 × X)} {G₁ : ThreadId → FLG2 × X} {r : Res} (h : T.Base G rX m)
-    (hs : FStepIn rX.heap.erase m m') (hi' : L.Inv G₁ (rsum r rX) m')
+/-- **A framed step keeps the base**, at the program's fact for the new client parts: the frame has
+the rest next to a lock's word and resource (`w`); a lock's invariant after the step (`hi'`) gives
+that the rest's bytes are live. -/
+theorem step {L : FLock (FLG2 × X)} {G₁ : ThreadId → FLG2 × X} {r w : Res} (h : T.Base G rX m)
+    (hs : FStepIn (rsum w rX).heap.erase m m') (hi' : L.Inv G₁ (rsum r rX) m')
     (hT : T.E.T (fun u => (G' u).2) m.threads) : T.Base G' rX m' :=
-  ⟨(h.cl.fstep (Lk := fun _ => False) (fun _ _ _ hk => hk.elim) hs
+  ⟨(h.cl.fstep (Lk := fun _ => False) (fun _ _ _ hk => hk.elim) (hs.weaken fun l hl => by
+      simp only [FHeap.erase, ne_eq, Option.map_eq_none_iff] at hl ⊢
+      exact fun e => hl (rsum_heap_none.mp e).2)
       (fun l hl _ => ⟨by simpa [FHeap.erase] using hl, rfl⟩) fun _ _ _ hl => hl).relabel
     (by rw [hs.threads]; exact hT), h.pin,
     fun _ hl => hi'.rest_live ((Res.owned_sep rfl rfl).mpr (.inr (Res.owned_of_heap hl)))⟩
@@ -154,9 +157,7 @@ theorem stepKeeps (T : TwoLock X) (L L' : FLock (FLG2 × X))
     by_cases e : u = t
     · subst e; rw [upd_self, hx]
     · rw [upd_ne _ _ e]
-  exact ⟨rX, .refl _, (hu.step (G' := G) ((hfr.rest hfs).restX.weaken fun l hl => by
-    simp only [FHeap.erase, ne_eq, Option.map_eq_none_iff] at hl ⊢
-    exact fun e => hl (rsum_heap_none.mp e).2) hi' hu.cl.thr).congr hG⟩
+  exact ⟨rX, .refl _, (hu.step (G' := G) (hfr.rest hfs).restX hi' hu.cl.thr).congr hG⟩
 
 end Base
 
@@ -343,24 +344,22 @@ theorem Of.holdA_wp (hP : T.Of P) {b : LPh} (x' : X)
     P.WP t (ConcM.liftMem e : ConcM Tgt α) Q G m d := by
   have ex : ∀ g : FLG2 × X, (fun u => (upd G t g u).2) = upd (fun u => (G u).2) t g.2 :=
     fun g => upd_snd _ _ _
-  refine hP.fits.1.wp_hold (g' := fun r => gv .holds r b rB rp x') hi hcur (by rw [upd_self]; rfl) htt
-    (fun r hr => hpa r (by have h : T.RA _ r := hr; rwa [ex] at h))
+  refine hP.fits.1.wp_hold (g' := fun r => gv .holds r b rB rp x') hi hcur
+    (by rw [upd_self]; rfl) htt (fun r hr => hpa r (by have h : T.RA _ r := hr; rwa [ex] at h))
     (fun v r hq => by
       show T.RA (fun u => (upd (upd G t _) t _ u).2) r
       rw [upd_upd, ex]; exact hR v r hq)
     (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩) (fun rX m' r _ hU _ hs hth hi' => ?_)
     (fun v m' r hc' hth hq hi' => h v m' r hc' hth hq (by rwa [upd_upd] at hi')) (.inr hP.cost)
-  refine T.pair.U_partStep hU hs hi' (by rw [upd_self]; rfl) (by rw [upd_self]; rfl) (fun r' hr => ?_)
-    fun sB rL rH rY he _ _ hu => ?_
+  refine T.pair.U_partStep hU hs hi' (by rw [upd_self]; rfl) (by rw [upd_self]; rfl)
+    (fun r' hr => ?_) fun sB rL rH rY he _ _ hu => ?_
   · have h : T.RB (fun u => (upd G t (gv .holds rA b rB rp x) u).2) r' := hr
     show T.RB (fun u => (upd (upd G t _) t _ u).2) r'
     rw [ex] at h; rw [upd_upd, ex]; exact hRB r' h
   · subst he
-    refine hu.step (hs.restX.weaken fun l hl => ?_) hi' ?_
-    · simp only [FHeap.erase, ne_eq, Option.map_eq_none_iff] at hl ⊢
-      exact fun e => hl (rsum_heap_none.mp e).2
-    · have h := hu.cl.thr
-      rw [ex] at h; rw [upd_upd, ex]; exact hT h
+    refine hu.step hs.restX hi' ?_
+    have h := hu.cl.thr
+    rw [ex] at h; rw [upd_upd, ex]; exact hT h
 
 /-- **A step of the inner lock's holder on its resource** (`holdA_wp`, in the inner lock's
 view). -/
@@ -376,24 +375,22 @@ theorem Of.holdB_wp (hP : T.Of P) {a : LPh} (x' : X)
     P.WP t (ConcM.liftMem e : ConcM Tgt α) Q G m d := by
   have ex : ∀ g : FLG2 × X, (fun u => (upd G t g u).2) = upd (fun u => (G u).2) t g.2 :=
     fun g => upd_snd _ _ _
-  refine hP.fits.2.wp_hold (g' := fun r => gv a rA .holds r rp x') hi hcur (by rw [upd_self]; rfl) htt
-    (fun r hr => hpa r (by have h : T.RB _ r := hr; rwa [ex] at h))
+  refine hP.fits.2.wp_hold (g' := fun r => gv a rA .holds r rp x') hi hcur
+    (by rw [upd_self]; rfl) htt (fun r hr => hpa r (by have h : T.RB _ r := hr; rwa [ex] at h))
     (fun v r hq => by
       show T.RB (fun u => (upd (upd G t _) t _ u).2) r
       rw [upd_upd, ex]; exact hR v r hq)
     (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩) (fun rX m' r _ hU _ hs hth hi' => ?_)
     (fun v m' r hc' hth hq hi' => h v m' r hc' hth hq (by rwa [upd_upd] at hi')) (.inr hP.cost)
-  refine T.pair.symm.U_partStep hU hs hi' (by rw [upd_self]; rfl) (by rw [upd_self]; rfl) (fun r' hr => ?_)
-    fun sB rL rH rY he _ _ hu => ?_
+  refine T.pair.symm.U_partStep hU hs hi' (by rw [upd_self]; rfl) (by rw [upd_self]; rfl)
+    (fun r' hr => ?_) fun sB rL rH rY he _ _ hu => ?_
   · have h : T.RA (fun u => (upd G t (gv a rA .holds rB rp x) u).2) r' := hr
     show T.RA (fun u => (upd (upd G t _) t _ u).2) r'
     rw [ex] at h; rw [upd_upd, ex]; exact hRA r' h
   · subst he
-    refine hu.step (hs.restX.weaken fun l hl => ?_) hi' ?_
-    · simp only [FHeap.erase, ne_eq, Option.map_eq_none_iff] at hl ⊢
-      exact fun e => hl (rsum_heap_none.mp e).2
-    · have h := hu.cl.thr
-      rw [ex] at h; rw [upd_upd, ex]; exact hT h
+    refine hu.step hs.restX hi' ?_
+    have h := hu.cl.thr
+    rw [ex] at h; rw [upd_upd, ex]; exact hT h
 
 end
 

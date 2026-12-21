@@ -27,11 +27,6 @@ namespace TwoLock
 variable {X : Type} {T : TwoLock X} {G : ThreadId → FLG2 × X} {rX : Res} {m m' : Mem}
   {Tgt : Type} {P : Proto Tgt (FLG2 × X)}
 
-/-- The client parts after a change of one thread. -/
-theorem xs_upd (G : ThreadId → FLG2 × X) (t : ThreadId) (g : FLG2 × X) :
-    (fun u => (upd G t g u).2) = upd (fun u => (G u).2) t g.2 :=
-  upd_snd _ _ _
-
 /-! ## The start -/
 
 /-- The ghost values of a program's one thread before its start: `x` for a thread that does not
@@ -42,7 +37,8 @@ abbrev g₀ (x : X) : ThreadId → FLG2 × X := fun _ => gv .gone rnil .gone rni
 block. -/
 private theorem word_ok {L : LockWord} {own : ThreadId → Res} {rO : Res} {Y : FAssn} {t : ThreadId}
     {Al S : Nat} {Kd : BlockKind} (ho : FOwned own rO m) (ht : t < m.threads.size)
-    (hal : (Al + L.o) % 4 = 0) (hsz : L.o + 4 ≤ S) (hK : Kd ≠ .constGlobal) (hlo : Kd.mappedLo ≤ L.o)
+    (hal : (Al + L.o) % 4 = 0) (hsz : L.o + 4 ≤ S) (hK : Kd ≠ .constGlobal)
+    (hlo : Kd.mappedLo ≤ L.o)
     (hW : ((up (bytesAt L.ptr Al S Kd (Enc.encode (0 : BitVec 32))) ⋆ bext L.b S Kd) ⋆ Y)
       (own t)) :
     L.BlkOk m ∧ L.U32 m 0 := by
@@ -94,7 +90,7 @@ theorem start {r : Res} {Q I : FAssn} {x xn : X} {Al S Al' S' : Nat} {Kd Kd' : B
   have hG0 : GG 0 = gv .out rnil .out rnil rM x := by rw [hGG, upd_self]
   have hGu : ∀ u, u ≠ 0 → GG u = gv .gone rnil .gone rnil rnil xn := fun u hu => by
     rw [hGG, upd_ne _ _ hu]
-  have hxs : (fun u => (GG u).2) = upd (fun _ => xn) 0 x := by rw [hGG, xs_upd]
+  have hxs : (fun u => (GG u).2) = upd (fun _ => xn) 0 x := by rw [hGG, upd_snd]
   have hall := (allLe_of_one h1 (VClock.le_refl (m.clocks[0]!)))
   have hph : ∀ f : FLG2 × X → LPh, f (gv .out rnil .out rnil rM x) = .out →
       f (gv .gone rnil .gone rnil rnil xn) = .gone → ∀ u, ((f (GG u) = .out ∨ f (GG u) = .away) ∧
@@ -218,10 +214,10 @@ theorem Of.spawn (hP : T.Of P) {t c : ThreadId} {rp : Res} {x x₀ x₁ : X} (hp
   have hu2 : ∀ a b, upd (upd G₁ c a) t b = upd (upd G c a) t b := fun a b => by
     rw [hG₁, upd_comm G _ _ hct, upd_upd]
   have hxs₁ : (fun u => (G₁ u).2) = fun u => (G u).2 := by
-    rw [hG₁, xs_upd]; exact upd_same (fun u => (G u).2) t
+    rw [hG₁, upd_snd]; exact upd_same (fun u => (G u).2) t
   have hxs : ∀ a b : FLG2 × X, (fun u => (upd (upd G₁ c a) t b u).2) =
       upd (upd (fun u => (G u).2) m.threads.size a.2) t b.2 := fun a b => by
-    rw [xs_upd, xs_upd, hxs₁, hc']
+    rw [upd_snd, upd_snd, hxs₁, hc']
   rw [hP.inv, ← hu2]
   obtain ⟨h1, h2⟩ := FLock.Pair.fork (gt := false) (g₁ := gv .out rnil .out rnil r₁ x₁)
     (g₀ := gv .out rnil .out rnil rP x₀) hA' hU' (by rw [hG₁t]; rfl) (by rw [hG₁t]; rfl) hf
@@ -260,15 +256,15 @@ theorem Of.move (hP : T.Of P) {t : ThreadId} {rp : Res} {x : X} {a b : LPh} (x' 
     (fun r hr => by
       have h : T.RA (fun u => (upd G t (gv .out rnil .out rnil rp x) u).2) r := hr
       show T.RA (fun u => (upd (upd G t _) t _ u).2) r
-      rw [xs_upd] at h; rw [upd_upd, xs_upd]; exact hRA r h)
+      rw [upd_snd] at h; rw [upd_upd, upd_snd]; exact hRA r h)
     (by rw [upd_self]; rfl) (hb.imp_right .inl) rfl
     (fun r hr => by
       have h : T.RB (fun u => (upd G t (gv .out rnil .out rnil rp x) u).2) r := hr
       show T.RB (fun u => (upd (upd G t _) t _ u).2) r
-      rw [xs_upd] at h; rw [upd_upd, xs_upd]; exact hRB r h)
+      rw [upd_snd] at h; rw [upd_upd, upd_snd]; exact hRB r h)
     fun _ _ _ _ _ _ _ _ hu => ⟨hu.cl.relabel (by
       have h := hu.cl.thr
-      rw [xs_upd] at h; rw [upd_upd, xs_upd]; exact hT h), hu.pin, hu.live⟩
+      rw [upd_snd] at h; rw [upd_upd, upd_snd]; exact hT h), hu.pin, hu.live⟩
   rw [upd_upd] at h1 h2
   exact (hP.inv _ _).mpr ⟨rX, h1, h2⟩
 
@@ -308,7 +304,7 @@ theorem Of.join_wp (hP : T.Of P) (hfs : ∀ g, P.fin g → ∀ l, g.1.part.share
   have hbl : m'.heap = m₁.heap := by rw [hm']; rfl
   have hgone : T.A.ph (G₁ u) = .gone := hP.finA _ hfin
   have hxs : ∀ rp', (fun v => (upd G₁ t (gv .out rnil .out rnil rp' x') v).2) =
-      upd (fun v => (G₁ v).2) t x' := fun _ => xs_upd _ _ _
+      upd (fun v => (G₁ v).2) t x' := fun _ => upd_snd _ _ _
   obtain ⟨rp', hrp'⟩ : ∃ rp', rp' = rsum rp (T.A.own G₁ m₁ u) := ⟨_, rfl⟩
   obtain ⟨h1, h2⟩ := FLock.Pair.inv_join (t := t) (u := u) (g := gv .out rnil .out rnil rp' x')
     hA hU hut hu0 hjn (by rw [hg]; rfl) hgone (by rw [hg]; exact hrp') rfl rfl
