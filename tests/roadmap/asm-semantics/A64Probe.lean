@@ -104,10 +104,8 @@ def lines (sp : Spelling) (sz : Size) : List String :=
     (shifted ["lsl", "lsr", "asr", "ror"]).map (s!"{m} {ops "dab"}{·}")) ++
   (["and", "ands", "orr", "eor"].flatMap fun m => logicImms.map (s!"{m} {ops "da"}, {·}")) ++
   logicImms.map (s!"orr {ops "dz"}, {·}") ++ logicImms.map (s!"tst {ops "a"}, {·}") ++
-  (["ab"].map (s!"tst {ops ·}")) ++
-  (shifted ["lsl", "lsr", "asr", "ror"]).map (s!"tst {ops "ab"}{·}") ++
-  s!"mvn {ops "db"}" ::
-    (shifted ["lsl", "lsr", "asr", "ror"]).map (s!"mvn {ops "db"}{·}") ++
+  (["tst " ++ ops "ab", "mvn " ++ ops "db"].flatMap fun i =>
+    i :: (shifted ["lsl", "lsr", "asr", "ror"]).map (i ++ ·)) ++
   ["db", "dz", "zb"].map (s!"mov {ops ·}") ++ movImms.map (s!"mov {ops "d"}, {·}") ++
   -- shifts
   (["lsl", "lsr", "asr", "ror"].flatMap fun m =>
@@ -124,8 +122,7 @@ def lines (sp : Spelling) (sz : Size) : List String :=
   (["movz", "movn", "movk"].flatMap fun m =>
     s!"{m} {ops "d"}, #65535" :: wideShifts.map (s!"{m} {ops "d"}, #0x1234, lsl #{·}")) ++
   -- conditional selects
-  (["csel", "csinc", "csinv", "csneg"].flatMap fun m => conds.flatMap fun c =>
-    [s!"{m} {ops "dab"}, {c}"]) ++
+  (["csel", "csinc", "csinv", "csneg"].flatMap fun m => conds.map (s!"{m} {ops "dab"}, {·}")) ++
   ["csel", "csinc"].map (s!"{·} {ops "dzb"}, lt") ++
   ((conds.filter fun c => c != "al" && c != "nv").flatMap fun c =>
     ["cset", "csetm"].map (s!"{·} {ops "d"}, {c}") ++

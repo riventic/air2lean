@@ -51,8 +51,7 @@ inductive AsmIsaError where
   deriving Repr
 
 def AsmIsaError.message : AsmIsaError → String
-  | .uncovered why => s!"not covered by the instruction model (ZigLean/Isa/X86.lean, \
-      ZigLean/Isa/X86String.lean): {why}"
+  | .uncovered why => s!"not covered by the instruction model (ZigLean/Isa): {why}"
   | .violation why => s!"the declared operands do not match the instructions: {why}"
 
 def isaWidth? : Nat → Option Width
