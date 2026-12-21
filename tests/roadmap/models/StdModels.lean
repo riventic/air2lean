@@ -21,6 +21,10 @@ private def threadFns : Array ThreadFn :=
     .groupAsync, .groupConcurrent, .groupAwait, .groupCancel,
     .futureAsync, .futureAwait, .futureCancel, .checkCancel]
 
+/-- `versions` is exactly the supported releases (`ZigVersion.all`), each once. -/
+private def coversEveryRelease (versions : Array ZigVersion) : Bool :=
+  versions.size == ZigVersion.all.length && ZigVersion.all.all versions.contains
+
 /-- `f` as a function of Zig `version`. -/
 private def atVersion (version : ZigVersion) (f : Func) : Func :=
   { f with dialect := { f.dialect with version } }
@@ -87,8 +91,12 @@ def main : IO Unit := do
     -- The page-mapping rows are translated-allocator-only; the other OS rows are active in
     -- every mode (their std callers, `Thread.yield`, are translated in both).
     | .os .mmap | .os .munmap | .os .mremap =>
-      m.allocatorModel == some .translated && m.zigVersions == #[.v0_16_0, .v0_17_1]
+      -- posix.zig is reviewed for every supported release (`ZigVersion.all`), none more or fewer.
+      m.allocatorModel == some .translated && coversEveryRelease m.zigVersions
     | _ => m.allocatorModel.isNone) "allocator-model row scopes"
+  require (coversEveryRelease #[.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1] &&
+    !coversEveryRelease #[.v0_16_0, .v0_17_1] && !coversEveryRelease #[.v0_17_1, .v0_17_1, .v0_15_2, .v0_14_1])
+    "row scope check catches a wrong scope"
   require ((allocFn? "mem.Allocator.alloc__anon_3" .translated).isNone) "translated allocator wrappers"
   require (osFn? "posix.mmap" .translated == some .mmap && (osFn? "posix.mmap").isNone) "OS projection"
   require (osFn? "os.linux.sched_yield" == some .schedYield && osFn? "extern:sched_yield" == some .cSchedYield)
