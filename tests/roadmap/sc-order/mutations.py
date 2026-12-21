@@ -118,10 +118,11 @@ MODEL_MUTANTS = {
 # name -> (edits of Sc.lean, kill)
 MUTANTS = {
     # The oracle: a load that ignores the store, a store that is lost, threads that never interleave.
-    "sc-load-reads-initial": ([("scExplore final mem (regs.set! reg mem[loc]!) rest",
-                                "scExplore final mem (regs.set! reg 0) rest")], (GUARD, SC_EXCLUDED)),
-    "sc-store-dropped": ([("scExplore final (mem.set! loc v) regs rest", "scExplore final mem regs rest")],
-                         (GUARD, SC_EXCLUDED)),
+    "sc-load-reads-initial": ([("| .ld loc reg _ => scExplore final mem (regs.set! reg mem[loc]!) rest",
+                                "| .ld loc reg _ => scExplore final mem (regs.set! reg 0) rest")],
+                              (GUARD, SC_EXCLUDED)),
+    "sc-store-dropped": ([("| .st loc v _ => scExplore final (mem.set! loc v) regs rest",
+                           "| .st loc v _ => scExplore final mem regs rest")], (GUARD, SC_EXCLUDED)),
     "sc-threads-never-interleave": ([(f"({STEPS}).flatMap {REST}", f"(({STEPS}).take 1).flatMap {REST}")],
                                     (GUARD, ORACLE_SC)),
     # The RC11 oracle: the SC axiom, coherence, atomicity and synchronization dropped.
