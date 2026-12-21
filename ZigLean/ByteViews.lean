@@ -1,3 +1,4 @@
+import ZigLean.BitCast
 import ZigLean.ReprCast
 import ZigLean.Endian
 
@@ -17,7 +18,7 @@ each byte the same way wherever it lies (`intOfBytesOf_iff`).
   integers, floats and arrays of such items. Any `w` bits are a value of `α` (`toBits_ofBits`), so
   a type with an invalid byte pattern (`bool`, an enum, an error code) has no instance, and neither
   has one whose bytes are not data (a pointer, a slice, a model handle).
-* `putBits`, `joinBits`: an integer with some of its bits replaced; the integer of an array's items.
+* `putBits`: an integer with some of its bits replaced.
 
 Proof-only (it imports `ZigLean.Mem.Lemmas` through `ZigLean.ReprCast`), so not part of the
 `ZigLean` umbrella.
@@ -364,21 +365,6 @@ theorem toNat_putBits {n m : Nat} {x : BitVec n} {lo : Nat} {y : BitVec m} (h : 
     Nat.shiftRight_eq_div_pow, Nat.mod_eq_of_lt hq, Nat.add_mul, Nat.mul_assoc, ← Nat.pow_add,
     Nat.add_comm m lo, Nat.add_assoc, Nat.mod_eq_of_lt hlt]
 
-/-- The integer whose bits `[p * m, p * m + m)` are `f p`, for `p < k`. -/
-def joinBits (m : Nat) : (k : Nat) → (Nat → BitVec m) → BitVec (k * m)
-  | 0, _ => 0
-  | k + 1, f => (f k ++ joinBits m k f).cast (by rw [Nat.succ_mul, Nat.add_comm])
-
-theorem getLsbD_joinBits {m : Nat} {f : Nat → BitVec m} : ∀ {k p r : Nat}, p < k → r < m →
-    (joinBits m k f).getLsbD (p * m + r) = (f p).getLsbD r
-  | k + 1, p, r, hp, hr => by
-    have h1 : p * m + r < (p + 1) * m := by rw [Nat.succ_mul]; omega
-    rw [joinBits, BitVec.getLsbD_cast, BitVec.getLsbD_append]
-    by_cases h : p < k
-    · rw [if_pos (Nat.lt_of_lt_of_le h1 (Nat.mul_le_mul_right _ h)), getLsbD_joinBits h hr]
-    · obtain rfl : p = k := by omega
-      rw [if_neg (by omega), Nat.add_sub_cancel_left]
-
 /-! ## The items of an array -/
 
 /-- A `mapM` into `Result` that succeeds gives each item's value. -/
@@ -516,18 +502,17 @@ memory, so there is no such value to read: `Float.detMask`). -/
       show fmt.width ≤ 8 * intSizeAt c fmt.width; omega
     decode_iff := fun _ {_ _} _ => float_iff }
 
-/-- The bits of an array's items as one integer: the item of the lowest bits first at `.little`,
-last at `.big`. -/
+/-- The bits of an array's items as one integer (`BitCast.ofLanes`): the item of the lowest bits first at
+`.little`, last at `.big`. -/
 def vectorBits {α : Type} [Enc α] {ord : ByteOrder} {m k : Nat} [BitRep α ord m] (v : Vector α k) :
     BitVec (k * m) :=
-  joinBits m k fun p => (v[ord.place k p]?.map toBits).getD 0
+  BitCast.ofLanes (Vector.ofFn fun p : Fin k => toBits (v[ord.place k p]'(ord.place_lt p.isLt)))
 
 theorem getLsbD_vectorBits {α : Type} [Enc α] {ord : ByteOrder} {m k : Nat} [BitRep α ord m]
     (v : Vector α k) {p r : Nat} (hp : p < k) (hr : r < m) :
     (vectorBits v).getLsbD (p * m + r) =
       (toBits (v[ord.place k p]'(ord.place_lt hp))).getLsbD r := by
-  rw [vectorBits, getLsbD_joinBits hp hr, Vector.getElem?_eq_getElem (ord.place_lt hp)]
-  rfl
+  rw [vectorBits, Nat.mul_comm p m, BitCast.getLsbD_ofLanes _ p r hp hr, Vector.getElem_ofFn]
 
 /-- `[k]T` for an item type stored as an integer without padding. -/
 @[instance_reducible] instance vector {α : Type} [Enc α] {ord : ByteOrder} {m k : Nat}
