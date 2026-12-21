@@ -4,62 +4,17 @@ import ZigLean.Witness
 /-!
 # Specifications over the public module's types: `examples/variants/variants.zig`
 
-`next` steps a traffic light, `advance` steps it `n` times. `lightOf`/`codeOf` convert a byte to
-an enum: an unnamed value panics for the exhaustive `Light`, and is kept for the non-exhaustive
-`Code`. `area` and the loop `totalArea` work on the tagged union `Shape`.
-
-These theorems are stated over specifications defined on the public module's generated types
-(`nextSpec`, `steps`, `Shape.Defined`, `areaNat`, `areaSum`), or prove their statements by hand
-walks that `fsym` cannot replace yet (ledger #variants-specs-fsym). A golden case's translation
-has its own copies of these types, so they are proved over the public translation only; the
-0.14.1 translation differs from it in `scale` alone, which these theorems do not use. The
-theorems that name no such definition are in `Proofs/Variants/Proofs.lean`, with per-case
-instances.
+The loop `totalArea` sums the areas of a slice of the tagged union `Shape`. Its theorem is stated
+over specifications defined on the public module's generated types (`Shape.Defined`, `areaNat`,
+`areaSum`) and proved by a hand walk that `fsym` cannot replace yet: the walk of the loop's step
+needs the precondition `∀ x ∈ xs.toList, x.Defined` at the item it reads, which no rule
+instantiates (ledger #variants-specs-fsym). A golden case's translation has its own copies of
+these types, so it is proved over the public translation only; the 0.14.1 translation differs
+from it in `scale` alone, which this theorem does not use. The other Variants theorems are walked
+by `fsym` in `Proofs/Variants/Proofs.lean`, with per-case instances.
 -/
 
 namespace Variants
-
-/-- The traffic-light cycle as a plain function. -/
-def nextSpec : Light → Light
-  | .red => .green
-  | .green => .yellow
-  | .yellow => .red
-
-theorem next_spec (l : Light) : next l = pure (nextSpec l) := by
-  cases l <;> rfl
-
-/-- Three steps are the identity. -/
-theorem nextSpec_three (l : Light) : nextSpec (nextSpec (nextSpec l)) = l := by
-  cases l <;> rfl
-
-theorem Light.ofInt?_ge (v : Int) (h : 3 ≤ v) : Light.ofInt? v = none :=
-  Zig.TagTree.find?_eq_none (tag := fun l => Zig.val false l.toBits) (by decide)
-    fun l => by cases l <;> simp [Zig.val, Light.toBits] <;> omega
-
-/-- Any other byte is the safety panic `invalidEnumValue`. -/
-theorem lightOf_invalid (x : BitVec 8) (h : 3 ≤ x.toNat) : lightOf x = throw .panic := by
-  unfold lightOf
-  simp [zig_unfold, Zig.enumOf, Zig.val, Light.ofInt?_ge _ (by omega : (3 : Int) ≤ x.toNat)]
-
-/-- A non-exhaustive enum keeps every value: `codeOf` never panics. -/
-theorem codeOf_spec (x : BitVec 8) : codeOf x = pure ⟨x⟩ := by
-  unfold codeOf
-  have hx := x.isLt
-  have hle : (x.toNat : Int) ≤ 255 := by omega
-  simp [zig_unfold, Zig.enumOf, Code.ofInt?, Zig.val, hle]
-
-/-- `severity` of the named codes is their value; of every other code, `2`. -/
-theorem severity_spec (x : BitVec 8) :
-    severity ⟨x⟩ = pure (if x = 0 then 0 else if x = 1 then 1 else 2) := by
-  unfold severity
-  have hbeq (a b : BitVec 8) : ((⟨a⟩ : Code) == ⟨b⟩) = decide (a = b) := by
-    simp only [BEq.beq, Code.mk.injEq]
-  by_cases h0 : x = 0
-  · subst h0; rfl
-  · by_cases h1 : x = 1
-    · subst h1; rfl
-    · simp only [BitVec.ofNat_eq_ofNat] at h0 h1
-      simp [zig_unfold, Code.ok, Code.warn, hbeq, h0, h1]
 
 /-- A shape whose payload is defined: not one that a retag left undefined (`undef_*`, MM-13). -/
 def Shape.Defined : Shape → Prop
@@ -106,68 +61,6 @@ theorem area_spec (s : Shape) (hs : s.Defined) (h : areaNat s < 2 ^ 64) :
   | undef_circle => cases hs
   | undef_rect => cases hs
   | undef_square => cases hs
-
-/-! ## `advance`: a loop over the enum -/
-
-/-- `k` steps of the cycle. -/
-def steps : Nat → Light → Light
-  | 0, l => l
-  | k + 1, l => nextSpec (steps k l)
-
-theorem advance_loop_step (l : Light) (n : BitVec 32) (s : advanceLocals)
-    (hle : s.i.toNat ≤ n.toNat) (hc : s.cur = steps s.i.toNat l) :
-    ∃ e s', (advance.loop7 n).run s = pure (e, s') ∧
-      (if advance.again7 e then
-          (s'.i.toNat ≤ n.toNat ∧ s'.cur = steps s'.i.toNat l) ∧
-            n.toNat - s'.i.toNat < n.toNat - s.i.toNat
-        else e = .br6 ∧ s'.cur = steps n.toNat l) := by
-  unfold advance.loop7
-  by_cases hlt : s.i.toNat < n.toNat
-  · have hn := n.isLt
-    have hinc : ¬ 4294967295 ≤ s.i.toNat := by omega
-    refine ⟨.rep7, { cur := nextSpec s.cur, i := s.i + 1 }, ?_, ?_⟩
-    · simp [zig_unfold, next_spec, hlt, hinc]
-    · have h1 : (s.i + 1).toNat = s.i.toNat + 1 := Zig.toNat_add_one _ (by omega)
-      refine ⟨⟨?_, ?_⟩, ?_⟩
-      · rw [h1]; omega
-      · rw [h1, steps, hc]
-      · rw [h1]; omega
-  · have heq : s.i.toNat = n.toNat := by omega
-    refine ⟨.br6, s, ?_, ?_⟩
-    · simp [zig_unfold, hlt]
-    · simp only [advance.again7, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨trivial, heq ▸ hc⟩
-
-/-- `advance l n` steps `l` exactly `n` times, and never panics. -/
-theorem advance_spec (l : Light) (n : BitVec 32) : advance l n = pure (steps n.toNat l) := by
-  obtain ⟨⟨e, s'⟩, hrun, he, hpost⟩ := Zig.loop_spec (advance.loop7 n) advance.again7
-    (fun s => s.i.toNat ≤ n.toNat ∧ s.cur = steps s.i.toNat l)
-    (fun s => n.toNat - s.i.toNat)
-    (fun r => r.1 = .br6 ∧ r.2.cur = steps n.toNat l)
-    (fun s hs => advance_loop_step l n s hs.1 hs.2)
-    { cur := l, i := 0 } (by simp [steps])
-  subst he
-  unfold advance
-  change Zig.loop (advance.loop7 n) advance.again7 { cur := l, i := 0 }
-    = some (Except.ok (advanceExit.br6, s')) at hrun
-  simp only [zig_unfold]
-  rw [hrun]
-  simp only [zig_unfold] at hpost ⊢
-  simp [zig_unfold, hpost]
-
-/-- The light repeats every 3 steps. -/
-theorem steps_mod (l : Light) (k : Nat) : steps k l = steps (k % 3) l := by
-  induction k using Nat.strongRecOn with
-  | _ k ih =>
-    by_cases hk : k < 3
-    · rw [Nat.mod_eq_of_lt hk]
-    · obtain ⟨j, rfl⟩ : ∃ j, k = j + 3 := ⟨k - 3, by omega⟩
-      rw [show steps (j + 3) l = nextSpec (nextSpec (nextSpec (steps j l))) from rfl,
-        nextSpec_three, ih j (by omega), Nat.add_mod_right]
-
-theorem advance_mod (l : Light) (n : BitVec 32) :
-    advance l n = pure (steps (n.toNat % 3) l) := by
-  rw [advance_spec, steps_mod]
 
 /-! ## `totalArea`: a loop over a slice of unions -/
 
@@ -243,9 +136,9 @@ theorem totalArea_spec (xs : Array Shape) (hs : xs.size < 2 ^ 64)
   · rw [hpost, areaSum, List.take_of_length_le (by simp)]
 
 
+
 /-! ## Non-vacuity witnesses -/
 
 nonvacuity_witness area_spec := ⟨.square 3, trivial, by decide, trivial⟩
-nonvacuity_witness Zig.enumOf.eq_1 := ⟨Unit, true, (), trivial⟩
 
 end Variants

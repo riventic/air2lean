@@ -1,5 +1,5 @@
 import Proofs.Variants.Gen.V0_14_1.H_6c696e7578.Gen
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Full.AutoAll
 import ZigLean.Sep.Full.Witness
 import ZigLean.Witness
 
@@ -16,6 +16,24 @@ and the case's own generated declarations; `fsym` walks that case's own `scale`.
 open scoped Zig.Full
 open Zig (MemM)
 open Zig.Full (FAssn FTotalTriple)
+
+/-! The invariant of the case's own loop `advance.loop7` (the public one's text, by hand until the
+generator has the family: ledger #variants-specs-fsym). -/
+
+namespace Variants.Gen.V0_14_1.H_6c696e7578
+
+@[fsym_inv] def advance.loop7.inv (p1 : BitVec 32) (s0 : advanceLocals) (s : advanceLocals) :
+    FAssn :=
+  ⟪s.i.toNat ≤ p1.toNat ∧ s.cur.toBits.toNat = (s0.cur.toBits.toNat + 2 * s.i.toNat) % 3⟫
+
+@[fsym_inv] def advance.loop7.meas (p1 : BitVec 32) (s : advanceLocals) : Nat :=
+  p1.toNat - s.i.toNat
+
+@[fsym_inv] def advance.loop7.post (p1 : BitVec 32) (s0 : advanceLocals)
+    (r : advanceExit × advanceLocals) : FAssn :=
+  ⟪r.1 = .br6 ∧ r.2.cur.toBits.toNat = (s0.cur.toBits.toNat + 2 * p1.toNat) % 3⟫
+
+end Variants.Gen.V0_14_1.H_6c696e7578
 
 namespace Variants.CaseContracts.V0_14_1.H_6c696e7578
 
@@ -43,6 +61,54 @@ theorem radius_spec (s : Shape) :
 theorem isRound_spec (s : Shape) : isRound s = pure (s.tag == .circle) := by
   cases s <;> rfl
 
+theorem next_spec (P : FAssn) (l : Light) :
+    FTotalTriple P (StateT.lift (next l) : MemM Light)
+      (fun r => ⟪r = match l with | .red => .green | .green => .yellow | .yellow => .red⟫ ⋆ P) := by
+  fsym
+
+theorem Light.ofInt?_ge (v : Int) (h : 3 ≤ v) : Light.ofInt? v = none :=
+  Zig.TagTree.find?_eq_none (tag := fun l => Zig.val false l.toBits) (by decide)
+    fun l => by cases l <;> simp [Zig.val, Light.toBits] <;> omega
+
+theorem lightOf_invalid (x : BitVec 8) (h : 3 ≤ x.toNat) : lightOf x = throw .panic := by
+  unfold lightOf
+  simp only [zig_unfold, Zig.val, Bool.false_eq_true, ↓reduceIte,
+    Light.ofInt?_ge _ (by omega : (3 : Int) ≤ x.toNat)]
+  rfl
+
+theorem codeOf_spec (P : FAssn) (x : BitVec 8) :
+    FTotalTriple P (StateT.lift (codeOf x) : MemM Code) (fun c => ⟪c = ⟨x⟩⟫ ⋆ P) := by
+  fsym
+
+theorem severity_spec (P : FAssn) (x : BitVec 8) :
+    FTotalTriple P (StateT.lift (severity ⟨x⟩) : MemM (BitVec 8))
+      (fun r => ⟪r = if x = 0 then 0 else if x = 1 then 1 else 2⟫ ⋆ P) := by
+  fsym
+
+theorem area_circle (P : FAssn) (r : BitVec 32) (h : 3 * r.toNat * r.toNat < 2 ^ 64) :
+    FTotalTriple P (StateT.lift (area (.circle r)) : MemM (BitVec 64))
+      (fun a => ⟪a.toNat = 3 * r.toNat * r.toNat⟫ ⋆ P) := by
+  fsym
+
+theorem area_rect (P : FAssn) (w h : BitVec 32) (hf : w.toNat * h.toNat < 2 ^ 64) :
+    FTotalTriple P (StateT.lift (area (.rect ⟨w, h⟩)) : MemM (BitVec 64))
+      (fun a => ⟪a.toNat = w.toNat * h.toNat⟫ ⋆ P) := by
+  fsym
+
+theorem area_square (P : FAssn) (a : BitVec 32) (h : a.toNat * a.toNat < 2 ^ 64) :
+    FTotalTriple P (StateT.lift (area (.square a)) : MemM (BitVec 64))
+      (fun r => ⟪r.toNat = a.toNat * a.toNat⟫ ⋆ P) := by
+  fsym
+
+theorem area_empty (P : FAssn) :
+    FTotalTriple P (StateT.lift (area .empty) : MemM (BitVec 64)) (fun r => ⟪r = 0⟫ ⋆ P) := by
+  fsym
+
+theorem advance_spec (P : FAssn) (l : Light) (n : BitVec 32) :
+    FTotalTriple P (StateT.lift (advance l n) : MemM Light)
+      (fun r => ⟪r.toBits.toNat = (l.toBits.toNat + 2 * n.toNat) % 3⟫ ⋆ P) := by
+  cases l <;> fsym
+
 theorem scale_circle (P : FAssn) (r k : BitVec 32) (h : r.toNat * k.toNat < 2 ^ 32) :
     FTotalTriple P (StateT.lift (scale (.circle r) k) : MemM Shape)
       (fun s => ⟪s = .circle (r * k)⟫ ⋆ P) := by
@@ -67,5 +133,9 @@ nonvacuity_witness scale_circle := ⟨Zig.Full.FAssn.emp, 3, 2, by decide, Zig.W
 nonvacuity_witness scale_rect :=
   ⟨Zig.Full.FAssn.emp, 3, 4, 2, by decide, by decide, Zig.Witness.FAdmit.of_emp⟩
 nonvacuity_witness scale_square := ⟨Zig.Full.FAssn.emp, 3, 2, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness area_circle := ⟨Zig.Full.FAssn.emp, 3, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness area_rect := ⟨Zig.Full.FAssn.emp, 3, 4, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness area_square := ⟨Zig.Full.FAssn.emp, 3, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness lightOf_invalid := ⟨3, by decide, trivial⟩
 
 end Variants.CaseContracts.V0_14_1.H_6c696e7578

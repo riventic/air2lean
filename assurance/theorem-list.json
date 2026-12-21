@@ -420,6 +420,69 @@
       "domain": "`FTotalTriple` for every frame `P` and every `k : u32`: `scale` of `empty` returns `empty`"
     },
     {
+      "name": "Variants.next_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every `Light`: `next` returns the next light of the cycle red, green, yellow"
+    },
+    {
+      "name": "Variants.lightOf_invalid",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every byte `x >= 3`: `lightOf` panics (`invalidEnumValue` of the exhaustive enum `Light`)"
+    },
+    {
+      "name": "Variants.codeOf_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every byte `x`: `codeOf` returns the non-exhaustive enum value `x` (never panics)"
+    },
+    {
+      "name": "Variants.severity_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every `Code` value `x`: `severity` returns 0 for `ok`, 1 for `warn` and 2 for every other value"
+    },
+    {
+      "name": "Variants.area_circle",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every `r : u32` with `3 * r * r < 2^64`: `area` of a circle returns `3 * r * r`"
+    },
+    {
+      "name": "Variants.area_rect",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every `w h : u32` with `w * h < 2^64`: `area` of a rectangle returns `w * h`"
+    },
+    {
+      "name": "Variants.area_square",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every `a : u32` with `a * a < 2^64`: `area` of a square returns `a * a`"
+    },
+    {
+      "name": "Variants.area_empty",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P`: `area` of `empty` returns 0"
+    },
+    {
+      "name": "Variants.advance_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P`, every `Light` `l` and every `n : u32`: the loop `advance` terminates without a panic and returns the light `n` steps of `next` after `l` (its tag, red 0, yellow 1, green 2, is `l`'s plus `2 * n` modulo 3)"
+    },
+    {
       "name": "Threads.Counter.parallelCounter_spec",
       "module": "Proofs.Threads.Counter",
       "example": "threads",

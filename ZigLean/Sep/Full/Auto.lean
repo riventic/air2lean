@@ -1497,6 +1497,10 @@ where arithSimpCtxCore : MetaM (Simp.Context × Simp.SimprocsArray) := do
   for n in [``Zig.toNat_add_of_lt, ``Zig.toNat_sub_of_le, ``BitVec.toNat_mul_of_lt, ``toNat_ofNat_nowrap,
       ``toNat_ofInt_nowrap] do
     thms ← thms.addConst n (prio := 10000)
+  -- (an `if` whose condition the facts decide: its case; a postcondition's value by cases,
+  -- `severity`'s `if x = 0 then 0 else …`)
+  for n in [``if_pos, ``if_neg] do
+    thms ← thms.addConst n
   for n in [``pow_mod_elim, ``Nat.mod_eq_of_lt, ``Int.emod_eq_of_lt, ``sub_wrap, ``Int.toNat_add,
       ``Int.toNat_add_nat, ``Nat.add_zero, ``Nat.zero_add, ``Int.add_zero, ``Int.zero_add, ``Int.one_mul,
       ``Int.mul_one, ``Nat.div_one, ``Nat.mod_one, ``Nat.min_self, ``Nat.max_self, ``Nat.add_sub_add_left,
@@ -1587,6 +1591,18 @@ def renormFacts (facts : Array Expr) (tgt : Expr) (cases := true) :
     catch _ => s.restore
   return out
 
+/-- The products in an arithmetic term whose factors both have free variables (`x * y`, not
+`2 * x`): `omega` reads each as an atom of its own (`atomCongr`). -/
+partial def varProducts (e : Expr) (acc : Std.HashSet Expr := {}) : Std.HashSet Expr := Id.run do
+  let e := e.consumeMData
+  let .const c _ := e.getAppFn | return acc
+  let some k := arithOps.get? c | return acc
+  let args := e.getAppArgs
+  let ops := args.extract (args.size - k) args.size
+  let acc := if (c == ``HMul.hMul || c == ``Nat.mul) && ops.size == 2 && ops.all (·.hasFVar) then
+    acc.insert e else acc
+  return ops.foldl (fun a x => varProducts x a) acc
+
 /-- **Congruence of atoms**: an atom of `omega` that applies a function the solver does not read
 (a library sum `tsum x.toNat g`, a caller's `f x.toNat`) to terms containing the side `l` of a
 fact `l = r` (`l` itself an atom: a word's value, `x.toNat = i.toNat + 1`) equals the atom with
@@ -1616,7 +1632,10 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
     | false, false => pure ()
   eqs := eqs ++ aliases
   if eqs.isEmpty then return #[]
-  let ats := (relevantFacts facts tgt).foldl (fun s (_, ty) => arithAtoms ty s) (arithAtoms tgt)
+  -- (and the products of two variable terms, which `omega` reads as atoms of their own: the
+  -- product of two words whose values the facts give, `i₁.toNat * i₂.toNat = w.toNat * h.toNat`)
+  let ats := (relevantFacts facts tgt).foldl (fun s (_, ty) => varProducts ty (arithAtoms ty s))
+    (varProducts tgt (arithAtoms tgt))
   let mut out := #[]
   for t in ats do
     -- (a constant's application or a local function's: a caller's `f : Nat → Nat`)
@@ -8623,20 +8642,23 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     return lp ++ (← walk (← destruct gn sn.fvarId) user extra (fuel - 1))
   -- cases on a variable; a term (a field of the locals) is generalized first, with its equation
   -- (`substCtor` then replaces it in the facts)
-  let discr? : Option Expr ←
-    if c.isAppOfArity ``Option.elim 5 then pure (some c.getAppArgs[2]!)
-    else match ← matchMatcherApp? c with
-      | some m => pure (m.discrs.find? (·.isFVar) <|> m.discrs[0]?)
-      | none => pure none
-  if let some d := discr? then
-    if d.isFVar then return ← casesWalk g d user extra fuel
+  let splitDiscr (d : Expr) : TacticM (Option (List MVarId)) := do
+    if d.isFVar then return some (← casesWalk g d user extra fuel)
     if !d.hasLooseBVars && !(← isCaseCtorApp d) then
       if let .const tn _ := (← whnfD (← inferType d)).getAppFn then
         if let some ii ← caseInduct? tn then
           unless ii.isRec do
             -- a goal that does not abstract over `d` (a dependent match): no split
             if let some (xs, g') ← observing? (g.generalize #[{ expr := d, xName? := `o, hName? := `ho }]) then
-              return ← casesWalk g' (.fvar xs[0]!) user extra fuel
+              return some (← casesWalk g' (.fvar xs[0]!) user extra fuel)
+    return none
+  let discr? : Option Expr ←
+    if c.isAppOfArity ``Option.elim 5 then pure (some c.getAppArgs[2]!)
+    else match ← matchMatcherApp? c with
+      | some m => pure (m.discrs.find? (·.isFVar) <|> m.discrs[0]?)
+      | none => pure none
+  if let some d := discr? then
+    if let some r ← splitDiscr d then return r
   -- a command
   let (x, f) ← if c.isAppOfArity ``Bind.bind 6 then pure (c.getAppArgs[4]!, c.getAppArgs[5]!)
     else do
@@ -8741,11 +8763,14 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if let some r ← viewed (← (← caches).wanted.get) then return r
     return ← stop "no_rule" "program" (some x) (← (← caches).plans.get) none
   -- a body's `match` on a variable as the command (`StateT.run (match x with …) s`: a callee's
-  -- result, `.error`/`.ok`, ledger #20/#35): split the variable (after a rule about the `match`)
-  if x.isAppOfArity ``StateT.run 5 then
-    if let some m ← matchMatcherApp? (x.getArg! 3).consumeMData then
-      if let some d := m.discrs.find? (·.isFVar) then
-        return ← casesWalk g d user extra fuel
+  -- result, `.error`/`.ok`, ledger #20/#35; lifted, a pure callee's body on its argument or a
+  -- field of its locals): split the variable, a term generalized first (after a rule about the
+  -- `match`)
+  let runCmd := if x.isAppOfArity ``StateT.lift 5 then x.appArg!.consumeMData else x
+  if runCmd.isAppOfArity ``StateT.run 5 then
+    if let some m ← matchMatcherApp? (runCmd.getArg! 3).consumeMData then
+      if let some d := m.discrs.find? (·.isFVar) <|> m.discrs[0]? then
+        if let some r ← splitDiscr d then return r
   -- a store of a struct whose bytes several parts own: piece by piece (`storeSplitRule?`); with
   -- all its side goals proved also before a split on another rule's undecided side condition (a
   -- rule that applies beats a split: a region's store rule applies to a struct with a `LawfulEnc`
