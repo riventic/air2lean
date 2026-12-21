@@ -58,7 +58,8 @@ theorem Layout.table_at (σ : Placement) : Witness.FAdmit.At (mem0 σ) (cpts ⟨
     (#v[(10 : BitVec 32), (20 : BitVec 32), (30 : BitVec 32)] : Vector (BitVec 32) 3)) := by
   obtain ⟨A, hA, r, rF, hh, hp⟩ :=
     Witness.FAdmit.At.init_cbytesAt σ globals0 (by decide) (j := 3) (by decide) rfl
-  exact ⟨r, rF, hh, cpts_of_cbytesAt (by simpa using hA (by decide)) (by decide +kernel) rfl hp⟩
+  exact ⟨r, rF, hh, cpts_of_cbytesAt (by simpa using hA (by decide)) (by decide +kernel)
+    (by with_unfolding_all rfl) hp⟩
 
 theorem Layout.mem0_fseq (σ : Placement) : (mem0 σ).FSeq := Mem.init_fseq σ globals0 (by decide +kernel)
 
