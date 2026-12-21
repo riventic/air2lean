@@ -1,0 +1,92 @@
+{
+  "backend": "stage2_x86_64",
+  "cases": 53088,
+  "counts": {
+    "error_return_match": 446,
+    "illegal_exclusion": 123,
+    "panic_match": 2143,
+    "unspecified_exclusion": 446,
+    "value_match": 49930
+  },
+  "emulated": false,
+  "examples": {
+    "basic": 2400,
+    "errors": 900,
+    "floatops": 39631,
+    "floats": 2100,
+    "options": 900,
+    "pointers": 3300,
+    "recursion": 1200,
+    "threadsync": 80,
+    "variants": 2577
+  },
+  "excluded_examples": [
+    {
+      "example": "layout",
+      "note": "The stage2_x86_64 export is outside the subset (CheckCtx.checkStage2Backend): layout.nibSigned: layout.nibSigned: near line 2: a read of the signed 4-bit field 'signed' of packed union 'layout.Nib' is outside the stage2_x86_64 profile: the self-hosted x86_64 backend does not sign-extend it (it reads a negative value as a large positive one); use the LLVM backend or a field of 8, 16, 32 or 64 bits | layout.setNib: layout.setNib: near line 3: a read of the signed 4-bit field 'signed' of packed union 'layout.Nib' is outside the stage2_x86_64 profile: the self-hosted x86_64 backend does not sign-extend it (it reads a negative value as a large positive one); use the LLVM backend or a field of 8, 16, 32 or 64 bits | layout.nibArg: named dependency is absent, ambiguous or blocked; see diagnostic code",
+      "reason": "rejected by the translator",
+      "reproducer": "tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig"
+    }
+  ],
+  "exclusions": [
+    {
+      "cases": 123,
+      "example": "floatops",
+      "function": "divExact64",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op128",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 17,
+      "example": "floatops",
+      "function": "op16",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op32",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op64",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 381,
+      "example": "floatops",
+      "function": "op80",
+      "status": "unspecified_exclusion"
+    }
+  ],
+  "flags": "-OReleaseSafe -mcpu=baseline -fno-llvm",
+  "float_mode_optimized_sources": [],
+  "host": "Linux-x86_64",
+  "mode": "ReleaseSafe",
+  "pin_violations": 0,
+  "schema": "air2lean-build-mode-run/1",
+  "skipped_examples": {
+    "asm": "version_excluded",
+    "atomics": "version_excluded",
+    "floatconv": "version_excluded",
+    "iogroup": "version_excluded",
+    "layout": "not_requested",
+    "lists": "version_excluded",
+    "slices": "version_excluded",
+    "sync": "version_excluded",
+    "threads": "version_excluded",
+    "vectors": "version_excluded"
+  },
+  "sources_sha256": "cb8212d31d05d19b3e93c9058a0fde7108e322a1a7871fda070de0ca05988970",
+  "stock_zig_sha256": "9df4f1d2eaa7c6ee7649d0e13853ad40deed5d94e643e9ff2a2bab52ffd9feee",
+  "target": "x86_64-linux",
+  "triage": [],
+  "zig_version": "0.14.1"
+}
