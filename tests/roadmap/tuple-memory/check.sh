@@ -121,6 +121,21 @@ models+=(TupleMemory.RecordShape)
 for s in waitGroup tally holder w; do theorems+=(--declaration "TupleMemory.RecordShape.${s}_shape"); done
 python3 -B scripts/fixtures.py build TupleMemory
 python3 -B scripts/fixtures.py audit "${models[@]}" "${theorems[@]}"
+# A translation whose record reads `Holder`'s fields at each other's offsets builds, and
+# RecordShape.lean fails on it.
+mut="$work/mutants/record-offsets"
+mkdir -p "$mut/TupleMemory/V0_17_1" "$mut/UnionFieldWrite/V0_17_1"
+sed 's#(Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 0 #(Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 8 #' \
+  "$dir/TupleMemory/V0_17_1/Gen.lean" > "$mut/TupleMemory/V0_17_1/Gen.lean"
+if cmp -s "$dir/TupleMemory/V0_17_1/Gen.lean" "$mut/TupleMemory/V0_17_1/Gen.lean"; then
+  echo 'the record-offsets mutation did not apply' >&2; exit 1
+fi
+cp tests/roadmap/union-field-write/UnionFieldWrite/V0_17_1/Gen.lean "$mut/UnionFieldWrite/V0_17_1/"
+cp "$dir/TupleMemory/RecordShape.lean" "$mut/TupleMemory/"
+python3 -B scripts/fixtures.py mutant tuple-memory-record-offsets --src "$mut" \
+  --fails TupleMemory.RecordShape
+python3 -B scripts/mutation_kill_log.py --check "$dir/check.sh" "$dir/check.sh" \
+  tuple-memory-record-offsets
 python3 -B scripts/fixtures.py run "$work/lines" "${mains[@]}"
 for v in "${versions[@]}"; do
   lines="$work/lines/TupleMemory.V${v//./_}.Model.main.txt"

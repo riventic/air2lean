@@ -5412,6 +5412,13 @@
       },
       "block_sha256": "29028a0bdda06ff678451d9d47722c9d0eef4d4a7042424bd37b718b7f67ddfa"
     },
+    "tests/roadmap/tuple-memory/check.sh#tuple-memory-record-offsets": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/tuple-memory/check.sh"
+      },
+      "block_sha256": "e22090e12411f862fb6ab8dc476e7fdc29ffa8cd07049c9559d4a7d8e4d6c28b"
+    },
     "tests/roadmap/tuple-memory/expected/wrong.txt#byteAt0": {
       "killed_by": {
         "kind": "check",
