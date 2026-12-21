@@ -101,13 +101,14 @@ Variants is enrolled with its four Linux cases (0.17.1, 0.16.0, 0.15.2 and 0.14.
 x86_64-linux exports in `tests/golden/<version>/variants/air-linux`). The 0.14.1 case has its
 own `scale` (`tests/golden/0.14.1/variants/Gen.lean`: the payload fields of `rect` are written
 before the retag). The theorems of `Proofs/Variants/Proofs.lean` name no definition over the
-module's generated types: `scale` is one `FTotalTriple` per field of `Shape`, over the payload
-as `BitVec`s, walked by `fsym`, and the rest evaluate a function on each value. So
+module's generated types: `next`, `codeOf`, `severity`, `area`, `scale` (`area` and `scale` one
+per field of `Shape`, over the payload as `BitVec`s) and the loop `advance` are `FTotalTriple`s
+walked by `fsym`, and the rest evaluate a function on each value. So
 `Proofs/Variants/ProofsCases.lean` states them again with the same text over the 0.14.1 case
-module, and `fsym` walks that case's own `scale`. The theorems over specifications defined on
-the public module's types (`nextSpec`, `areaNat`, the loops `advance` and `totalArea`) are in
+module, and `fsym` walks that case's own functions. The loop `totalArea`, stated over
+specifications defined on the public module's types (`Shape.Defined`, `areaNat`), is in
 `Proofs/Variants/Specs.lean`, proved over the public translation only and not listed, until
-`fsym` walks them (engine-ledger row `variants-specs-fsym`).
+`fsym` walks it (engine-ledger row `variants-specs-fsym`).
 
 Floatops is enrolled with twelve cases: 0.14.1, 0.15.2, 0.16.0 and 0.17.1 on macOS, x86_64-linux
 (complete baseline-CPU exports in `tests/golden/<version>/floatops/air-linux`) and aarch64-linux.
