@@ -317,13 +317,13 @@ theorem encIn_optEncOf {f : Func} {t c : TyId}
     exact encIn_optPtr
   · split at he
     · next hps => rw [hsf] at hps; cases hps
-    · split at he
-      · obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
-        exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_optionalErrorEncW b d a)
-      · split at he
-        · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
-          exact encIn_opt (he0 _ he')
-        · cases he
+    · repeat' split at he
+      all_goals first
+        | (cases he; done)
+        | (obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
+           exact encIn_opt (he0 _ he'))
+        | (obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+           exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_optionalErrorEncW b d a))
 
 theorem encIn_errUnionEncOf {f : Func} {t s : TyId} {e0 : Option (Zig.Enc Value)} {e : Zig.Enc Value}
     (he : errUnionEncOf f t s e0 = some e) (he0 : ∀ e', e0 = some e' → EncIn R e') : EncIn R e := by
