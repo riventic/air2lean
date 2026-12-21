@@ -53,8 +53,14 @@ they start without an atomic location and its old messages, as the bytes of a ne
 be `0` or `MAYMOVE` and `new_address` must be null (`FIXED`/`DONTUNMAP` are outside the model:
 `.unspecified`). `old_address`/`old_len` must name a whole live mapping (as for `munmap`'s whole
 case), else `.illegal`. `new_len = 0` (`EINVAL`, `error.InvalidSyscallParameters`) is outside the
-model: `.unspecified` (the allocator wrappers never pass it). A shrink stays in place; like
-`munmap` it records the cut bytes as a write and retires the atomic locations over them. A growth is
+model: `.unspecified` (the allocator wrappers never pass it). The kernel works in whole pages, and
+so does the model: after `mremap` to `new_len` bytes the mapping has every byte of its
+`alignUp new_len page` bytes of pages, also when `new_len` ends inside a page (the 0.14.1 and
+0.15.2 page allocators pass such lengths). The returned slice has `new_len` bytes; the rest of the
+last page (the *page tail*) is live and stays reserved, and its owner is the caller. A shrink stays
+in place and keeps the bytes and the access history of the page tail; like
+`munmap` it records the cut bytes (whole pages) as a write and retires the atomic locations over
+them. A shrink inside the last page changes nothing. A growth is
 an allocation attempt: the failure decision fails it with `error.OutOfMemory`; otherwise it grows in
 place when the grown pages are clear of every other live block and end inside the address space
 (`Mem.mappingRoom`, `Os.Target.addrLimit`) and the oracle `mremapMoves` does not move it, or
@@ -243,7 +249,8 @@ def munmap (os : Target) (memory : Slice) : MemM Unit := do
     let m ← get
     set { m.retire b off cut with blocks := m.blocks.set! b (u.apply blk) }
 
-/-- The memory after an in-place shrink of mapping block `b` to `lo + n` bytes: the atomic
+/-- The memory after an in-place shrink of mapping block `b` to `lo + n` bytes (`n` whole pages:
+`mremapLive`; nothing changes when the block ends before them): the atomic
 locations over the cut bytes are retired (`Mem.retire`). -/
 def _root_.Zig.Mem.mremapShrunk (m : Mem) (b : BlockId) (blk : Block) (lo n : Nat) : Mem :=
   { m.retire b (lo + n) (blk.bytes.size - (lo + n)) with
@@ -271,24 +278,26 @@ def mremapLive (os : Target) (p : Ptr) (b : BlockId) (blk : Block) (lo : Nat) (n
   let hi := blk.bytes.size
   let cur := hi - lo
   let n := newLen.toNat
+  -- the mapping's bytes after the call: whole pages, the page tail past `n` included
+  let N := alignUp n P
   if n = 0 then throw .unspecified
   if n ≤ cur then
-    recordAccess b (lo + n) (hi - (lo + n)) .write
-    modify fun m => m.mremapShrunk b blk lo n
+    recordAccess b (lo + N) (hi - (lo + N)) .write
+    modify fun m => m.mremapShrunk b blk lo N
     return .ok ⟨p, newLen⟩
   let m ← get
   set { m with allocs := m.allocs + 1 }
   if m.mapDenied n then
     return .error "OutOfMemory"
-  let room := m.mappingRoom os.addrLimit b blk lo (alignUp n P)
+  let room := m.mappingRoom os.addrLimit b blk lo N
   if flags = mremapMayMove ∧ (m.allocPolicy.os.mremapMoves m.allocs n ∨ room = false) then
-    if !os.fits (m.mapAddr P n) n then return .error "OutOfMemory"
+    if !os.fits (m.mapAddr P N) N then return .error "OutOfMemory"
     recordAccess b lo cur .write
     let m₁ ← get
-    set (m₁.mremapMoved P b blk lo n)
+    set (m₁.mremapMoved P b blk lo N)
     return .ok ⟨⟨some m₁.blocks.size, 0⟩, newLen⟩
   if room = false then return .error "OutOfMemory"
-  modify fun m => m.mremapGrown P b blk lo n
+  modify fun m => m.mremapGrown P b blk lo N
   return .ok ⟨p, newLen⟩
 
 /-- `posix.mremap` (module doc). -/
