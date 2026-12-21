@@ -82,10 +82,62 @@ was translated with the LLVM ≤ 0.16 encoding; a Debug x86_64 build of the same
 refreshed to schema-12 exports or LLVM profiles; their normalized AIR and translations are
 unchanged.
 
+## `bool` up to 0.16
+
+Zig 0.14.1, 0.15.2 and 0.16.0 with LLVM store a `bool` with `store i1` and load it with
+`load i1` (`FuncGen.store`, `loadTruncate`: `bool` is not `isAbiInt`); atomics widen it to `i8`
+(`getAtomicAbiType`: `store atomic i8` of the zero extension, `load atomic i8` and `trunc`).
+LangRef leaves bits 1 to 7 of a `store i1` unspecified and defines a `load i1` only on a byte a
+`store i1` wrote. Zig 0.17.1 stores the zero extension as `i8` and loads `i8` with `trunc nuw`.
+The model wrote `.int 1` at every version and read any byte `0x00`/`0x01` as a `bool`.
+
+**Store side** (`Zig.boolEncLoose`, `ZigLean/Endian.lean`, bound by `Emit.emitStorageEnc` and
+`Sem.boolEnc` wherever the dialect does not store integers extended: LLVM up to 0.16.0 and an
+unknown backend). A `bool` store writes `Byte.mask 1 b`: bit 0 defined, so a `u8` read of it is
+`.unspecified` (`boolEncLoose_byte_unspecified`; `boolByte` is `unspecified` up to 0.16 and `0x1`
+from 0.17). `Byte.ofDefBits` writes the same defined bit as `.part 1`, so `.mask 1` marks the byte
+of a `store i1` and nothing else.
+
+**Load side** (maintainer decision 2026-12-20: a narrow premise, not strict modelling, which would
+read std's atomic `bool` flags that std reads with plain loads as no value). A `bool` load reads
+`.mask 1 b` (LangRef: the byte of a `store i1`), and the byte `0x00`/`0x01` of any other store by
+premise [TRU-07](../premises.md#tru-07). A byte with a bit above bit 0 set is `.illegal`; every other
+byte is `.unspecified` (`boolEncLoose_decode_eq_pure`, `ZigLean/EndianLemmas.lean`).
+
+Counterexample to the first draft (#1270 before the premise), which read every `.part m` byte
+with `m ≥ 1` whose defined bits are 0 or 1:
+
+```zig
+pub const Bit0 = packed struct(u8) { b: bool, rest: u7 };
+pub fn boolOfBitStore(b: bool) u8 {
+    var p: Bit0 = undefined;   // 0xaa in safe modes
+    p.b = b;                   // bit-pointer store: the model's byte is `.part 1 b`
+    return @intFromBool(@as(*const bool, @ptrCast(&p)).*);
+}
+```
+
+The draft model returned `0` for `boolOfBitStore(false)`. Native ReleaseSafe code of 0.14.1,
+0.15.2 and 0.16.0 on x86_64-linux, aarch64-linux and aarch64-macos returns `0xaa`: `load i1`
+widens to a byte load and LLVM asserts the bits above bit 0 zero (`AssertZext`), so the junk bits
+of `undefined` flow into `@intFromBool`. The model now reads `.part 1` as `.unspecified`
+(`boolOfBitStore_unspecified`, row `row_bool_loose_part`). The same assertion is why TRU-07 covers
+only `0x00` and `0x01`.
+
+Native rows (`tests/roadmap/enc-exactness`, `check.sh --native`, three targets, ReleaseSafe and
+Debug, four versions): `boolOfU8` (0 and 1), `boolOfAtomicU8`, `boolOfMemset`, `boolRoundTrip` and
+`boolOfAtomicBool` read bit 0 everywhere; `boolOfBitStore` as above. The model's lines match
+every ReleaseSafe row. Mutants (ba) (a load reads bit 0 of any defined byte) and (bb) (a load
+reads `.part` bytes, the draft) of `scripts/mutate.sh` are killed by these proofs.
+
+Residual (fail closed, as before this change): an atomic `bool` store writes the bytes of a `u1`
+(`Byte.part 1`, `atomicStoreAt`'s `intBytes`), where native code writes the zero extension, so a
+plain `bool` load after it is `.unspecified` (`boolOfAtomicBool`). Atomic messages that carry the
+native zero extension would make that load read by TRU-07.
+
 ## Regression rows
 
 `tests/roadmap/enc-exactness/` (`README.md`): `Rows.lean`, one kernel-checked row per value kind
 (exact round trip, undetermined bits `.unspecified`); `check.sh`, the fixture translated for all
 four versions, its kernel-checked results (`Model.lean`) and its model lines against the recorded
-native outputs of both targets, including the model-handle row `allocatorWordIsZero` of
+native outputs of the three targets, including the model-handle row `allocatorWordIsZero` of
 `model-handle-bytes.md`.

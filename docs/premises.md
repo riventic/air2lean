@@ -1832,8 +1832,9 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   whose bits above bit 0 are zero reads bit 0; and the native rows `boolOfU8`, `boolOfAtomicU8`
   and `boolOfMemset` of `tests/roadmap/enc-exactness` on x86_64-linux, aarch64-linux and
   aarch64-macos, ReleaseSafe and Debug, at each version. A byte with bits set above bit 0 is
-  read as no `bool` at all (row `boolOfBitStore`: 0.14.1 and 0.16.0 ReleaseSafe read the byte
-  `0xaa` as the `bool`), which is why the premise covers only `0x00` and `0x01`. A translation
+  read as no `bool` at all (row `boolOfBitStore`: 0.14.1, 0.15.2 and 0.16.0 ReleaseSafe code on
+  all three targets reads the byte `0xaa` as the `bool`, `@intFromBool` gives `0xaa`), which is
+  why the premise covers only `0x00` and `0x01`. A translation
   whose backend the translator does not know (a legacy profile, C, wasm) binds the same encoding
   and lists the premise.
 - Approved: Konstantin Rolf 2026-12-20 (maintainer decision via coordinator; enc-exactness row 1

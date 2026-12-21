@@ -30,6 +30,19 @@ theorem i24RoundTrip_exact : result (i24RoundTrip (-2)) = some (.ok (-2)) := by 
 1 from 0.17, no value up to 0.16 (`store i1`: bits 1 to 7 unspecified). -/
 theorem boolByte_stored : result (boolByte true) = Expected.boolByte := by decide +kernel
 
+/-- The byte `0x01` of a `u8` store reads as `true` at every version: from 0.17 a `u8` load and
+`trunc nuw` define it, up to 0.16 `load i1` reads its bit 0 by premise TRU-07. -/
+theorem boolOfU8_one : result (boolOfU8 1) = some (.ok 1) := by decide +kernel
+
+/-- A stored `bool` reads back at every version (up to 0.16 `store i1`, then `load i1`). -/
+theorem boolRoundTrip_exact : result (boolRoundTrip true) = some (.ok 1) := by decide +kernel
+
+/-- Bit 0 of an otherwise `undefined` byte, written by a bit-pointer store, is no `bool` at every
+version: native ReleaseSafe code of 0.14.1 to 0.16.0 reads the byte `0xaa` as the `bool`
+(`expected/`). -/
+theorem boolOfBitStore_unspecified : result (boolOfBitStore false) = some (.error .unspecified) := by
+  decide +kernel
+
 /-- An allocator's `vtable` word read as a `u64` is no value at every version: the model has no
 address there (`Byte.handle`, `docs/architecture-audit/model-handle-bytes.md`). Before the fix it
 read 0, where native code reads the address. -/
@@ -58,6 +71,13 @@ def main : IO Unit := do
   line "u24StoreBytes" (result (u24StoreBytes 5))
   line "i24RoundTrip" (result (i24RoundTrip (-2)))
   line "boolByte" (result (boolByte true))
+  line "boolOfU8Zero" (result (boolOfU8 0))
+  line "boolOfU8One" (result (boolOfU8 1))
+  line "boolOfAtomicU8" (result (boolOfAtomicU8 1))
+  line "boolOfMemset" (result (boolOfMemset 1))
+  line "boolRoundTrip" (result (boolRoundTrip true))
+  line "boolOfAtomicBool" (result (boolOfAtomicBool true))
+  line "boolOfBitStore" (result (boolOfBitStore false))
   -- Native prints whether the word is 0 (an address otherwise varies with the build); the model
   -- once printed 0x1 here.
   let w := ((Opaque.allocatorWord {}).run (Opaque.mem0 .fresh)).run.map (·.map Prod.fst)

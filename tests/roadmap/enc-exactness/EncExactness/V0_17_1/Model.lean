@@ -38,7 +38,8 @@ theorem boolOfU8_one : result (boolOfU8 1) = some (.ok 1) := by decide +kernel
 theorem boolRoundTrip_exact : result (boolRoundTrip true) = some (.ok 1) := by decide +kernel
 
 /-- Bit 0 of an otherwise `undefined` byte, written by a bit-pointer store, is no `bool` at every
-version: native 0.16.0 ReleaseSafe code reads the byte `0xaa` as the `bool` (`expected/`). -/
+version: native ReleaseSafe code of 0.14.1 to 0.16.0 reads the byte `0xaa` as the `bool`
+(`expected/`). -/
 theorem boolOfBitStore_unspecified : result (boolOfBitStore false) = some (.error .unspecified) := by
   decide +kernel
 
