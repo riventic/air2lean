@@ -339,7 +339,8 @@ theorem inv_read {G : ThreadId → Gh} {m m' : Mem} {r : Res} {W : Words} {s d :
 
 /-- The task owns `status`, which holds `s`: the bytes that its futex wait reads encode a `u32`,
 so the wait throws only errors at which the native program stops
-(`futexWait_native_of_curBytes`; audit soundness-2026-10-14 S4; `wait_native`). -/
+(`futexWait_native_of_curBytes`, whose premise the walk of `wp_cancelWait` proves by this lemma;
+audit soundness-2026-10-14 S4). -/
 theorem status_bytes {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32}
     {e : Bool} (hi : Inv (upd G 1 (.task r W s d e)) m) :
     ∀ b, W.st.block = some b → curBytes m b W.st.off.toNat 4 = Enc.encode s := by
@@ -352,18 +353,6 @@ theorem status_bytes {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d 
   have := hi.own.curBytesOf (t := 1) (by rw [hsz]; decide) hsb (by rw [enc_u32]; decide)
     (hown ▸ hA)
   rwa [enc_u32] at this
-
-/-- The task's futex wait on `status` throws only errors at which the native program stops
-(`status_bytes`). Workaround (engine ledger wp-eq-chain): the walk does not prove the premise
-`curBytes … = Enc.encode ?v` of the registered `futexWait_native_of_curBytes` by `status_bytes`
-(in a `WP` walk a caller's lemma whose conclusion is an equation is no chain lemma), so this
-composition is the walk's run fact for the wait's error outcome. -/
-theorem wait_native {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32}
-    {e : Bool} {c : ThreadId} {v : BitVec 32} {sh : Bool} (hg : G 1 = .task r W s d e)
-    (hi : proto.inv G m) :
-    ∀ e', ((Thread.futexWait W.st v sh).run { m with current := c }).run = some (.error e') →
-      e'.nativeStops :=
-  futexWait_native_of_curBytes (status_bytes (m := m) (inv_self hg hi))
 
 /-- The task's futex wait on `status` keeps the invariant and `current`. -/
 theorem wait_inv {G : ThreadId → Gh} {m m' : Mem} {r : Res} {W : Words} {s d : BitVec 32}
@@ -395,7 +384,7 @@ theorem wp_cancelWait {G : ThreadId → Gh} {m : Mem} {n : Nat} {r : Res} {W : W
     {Q : Except ErrName Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
     (hQ : ∀ x G' m' k, m'.current = 1 → Inv (upd G' 1 (.task r W s d e)) m' → Q (x, ()) G' m' k) :
     proto.WP 1 ((futexWaitCancelableC ⟨⟩ W.st (7 : BitVec 32) : CM Tgt Unit _).run ()) Q G m n := by
-  fsym [futexWaitCancelableC, lateCancelC, WP.futexWaitC, WP.sync, Proto.Step, wait_native,
+  fsym [futexWaitCancelableC, lateCancelC, WP.futexWaitC, WP.sync, Proto.Step, status_bytes,
     wait_inv, inv_frame0, inv_frame, inv_self]
 
 /-! ## The task's steps -/
