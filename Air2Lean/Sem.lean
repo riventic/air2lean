@@ -871,11 +871,16 @@ def intEnc (f : Func) (s : Bool) (w : Nat) : Option (Zig.Enc (BitVec w)) :=
     | .loose => some Zig.instEncBitVec
     | .unknown => none
 
-/-- The memory dictionary of `bool` at the function's dialect: the one the generated code uses
-(`Emit.lean`'s `emitStorageEnc`). ZigLean's instance where the dialect stores the zero extension
+/-- `k` at the memory dictionary of `bool` at the function's dialect, the one the generated code uses
+(`Emit.lean`'s `emitStorageEnc`): ZigLean's instance where the dialect stores the zero extension
 (`Dialect.intPadding` `.extended`), else `store i1`'s (`Zig.boolEncLoose`: bit 0 defined). -/
-@[instance_reducible] def boolEnc (f : Func) : Zig.Enc Bool :=
-  if f.dialect.intPadding == .extended then inferInstance else Zig.boolEncLoose
+def withBoolEnc {α : Type} (f : Func) (k : Zig.Enc Bool → α) : α :=
+  match f.dialect.intPadding with
+  | .extended => k inferInstance
+  | _ => k Zig.boolEncLoose
+
+/-- The memory dictionary of `bool` at the function's dialect (`withBoolEnc`). -/
+@[instance_reducible] def boolEnc (f : Func) : Zig.Enc Bool := withBoolEnc f id
 
 /-- The memory dictionary of the float type `fN` of the function's export: ZigLean's
 (`Enc (Zig.Float fmt)`: the bits as an integer of the width, a NaN's bits undefined) when the
@@ -2391,7 +2396,7 @@ def storeEnc (f : Func) (t : Option TyId) (p : Zig.Ptr) (align : Nat) (w : Value
 def loadAs (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   match tyOf f t with
   | .int s w => loadInt f s w p align
-  | .bool => do pure (.bool (← Zig.load Bool align p))
+  | .bool => withBoolEnc f fun e => do pure (.bool (← @Zig.load Bool e align p))
   | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then do pure (.ptr (← Zig.load Zig.Ptr align p))
     else loadEnc f t p align
   | _ => loadEnc f t p align
@@ -2403,14 +2408,14 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
   match v with
   | .undef t => match tyOf f t with
     | .int s w => storeUndefInt f s w p align
-    | .bool => Zig.storeUndef Bool align p
+    | .bool => withBoolEnc f fun e => @Zig.storeUndef Bool e align p
     | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then Zig.storeUndef Zig.Ptr align p
       else storeUndefEnc f t p align
     | _ => storeUndefEnc f t p align
   | v => do
     match ← StateT.lift (operand f env v) with
     | .int s _ x => storeInt f s x p align
-    | .bool b => Zig.store align p b
+    | .bool b => withBoolEnc f fun e => @Zig.store Bool e align p b
     | .ptr q => Zig.store align p q
     -- An aggregate, optional or slice of the operand's type.
     | w => storeEnc f (operandTy env v) p align w
@@ -4547,6 +4552,7 @@ theorem natCast_ofNat (n : Nat) : ((no_index (OfNat.ofNat n : Nat)) : Int) = (Of
 
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc
+  withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf
   Val.constTy? Value.toPtr ptrProject_add_zero Zig.callM Zig.callR Zig.tick

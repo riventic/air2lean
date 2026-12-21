@@ -682,6 +682,11 @@ def paddedByte (d : Dialect) : Func :=
 
 def llvm (v : ZigVersion) : Dialect := { Dialect.ofVersion v with backend := Target.llvmBackend }
 
+/-- The byte of a stored `bool`, read as a `u8`: `store i1` up to Zig 0.16 defines bit 0 only. -/
+def boolByte (d : Dialect) : Func :=
+  { fn #[tBool] #[⟨1, tPBool, .alloc⟩, ⟨2, tPBool, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
+      ⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4, ret 6 (.inst 5)] with dialect := d }
+
 def s7 : Value := .ofList [.int false 7 127]
 
 def aggChecks : List Check := [
@@ -754,6 +759,8 @@ def aggChecks : List Check := [
   good "mem.agg.nested" (roundTrip tN tPN) [nest] nest,
   good "mem.agg.nested.field" (aggLocal tN tPN #[store 3 2 (.inst 0), ⟨4, tPBool, .fieldPtr (.inst 2) 1⟩,
     load 5 tBool 4, ret 6 (.inst 5)]) [nest] (.bool true),
+  good "mem.bool.byte.extended" (boolByte (llvm .v0_17_1)) [.bool true] (u8 1),
+  bad "mem.bool.byte.loose" (boolByte (llvm .v0_16_0)) [.bool true] .unspecified,
   good "mem.agg.tuple" (roundTrip tTup tPTup) [two (u8 7) (.bool true)] (two (u8 7) (.bool true)),
   good "mem.agg.array" (roundTrip tArrP tPArrP) [two (pair 1 2) (pair 3 4)] (two (pair 1 2) (pair 3 4)),
   good "mem.agg.array.item" (aggLocal tArrP tPArrP #[store 3 2 (.inst 0),

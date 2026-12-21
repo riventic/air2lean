@@ -537,6 +537,11 @@ SEM = {
         '        some (.int s 0 0)\n', 'ret.load.bitless.none'),
     'retload-unit-one-item': one('.map fun v => .ofList (List.replicate len v)\n',
                                  '.map fun v => .ofList [v]\n', 'ret.load.bitless.array'),
+    'bool-load-extended': one(
+        '  | .bool => withBoolEnc f fun e => do pure (.bool (← @Zig.load Bool e align p))\n',
+        '  | .bool => do pure (.bool (← Zig.load Bool align p))\n', 'mem.agg.nested.field'),
+    'bool-store-extended': one('    | .bool b => withBoolEnc f fun e => @Zig.store Bool e align p b\n',
+                               '    | .bool b => Zig.store align p b\n', 'mem.bool.byte.loose'),
     'retload-returns-void': one(
         '  | .retLoad p => do pure (.ret (← retLoadVal c.func env i.id p))',
         '  | .retLoad p => do let _ ← retLoadVal c.func env i.id p; pure (.ret .void)',

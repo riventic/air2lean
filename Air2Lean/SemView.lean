@@ -480,10 +480,8 @@ theorem encIn_encOf (f : Func) :
     · cases he
       have hb : ∀ a, noFrag ((boolEnc f).encode a) = true := by
         intro a
-        unfold boolEnc
-        by_cases h : (f.dialect.intPadding == .extended) = true
-        · rw [if_pos h]; cases a <;> exact noFrag_single rfl
-        · rw [if_neg h]; cases a <;> exact noFrag_single rfl
+        unfold boolEnc withBoolEnc
+        split <;> cases a <;> exact noFrag_single rfl
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (hb a)
     · cases he
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_nil)
@@ -1585,7 +1583,8 @@ theorem memFree_loadAs (t : TyId) (al : Nat) :
       exact memFree_bind (@memFree_load _ e _ _ (fun _ => True) _ (hg.roPtr hq) al
         fun _ _ _ _ => trivial) fun _ _ => memFree_pure trivial
     · exact memFree_lift okR_stuck
-  · exact memFree_bind (memFree_load (α := Bool) (P := fun _ => True) (hg.roPtr hq) al
+  · unfold withBoolEnc
+    split <;> exact memFree_bind (@memFree_load _ _ _ _ (fun _ => True) _ (hg.roPtr hq) al
       fun _ _ _ _ => trivial) fun _ _ => memFree_pure trivial
   · split
     · exact memFree_bind (memFree_load (α := Zig.Ptr) (P := InGlobals f) (hg.roPtr hq) al
@@ -1603,7 +1602,7 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
     · unfold storeUndefInt; split
       · exact hs _ _
       · exact memFree_lift okR_stuck
-    · exact hs _ _
+    · unfold withBoolEnc; split <;> exact hs _ _
     · split
       · exact hs _ _
       · unfold storeUndefEnc; split
@@ -1617,7 +1616,7 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
     · unfold storeInt; split
       · exact hs _ _
       · exact memFree_lift okR_stuck
-    · exact hs _ _
+    · unfold withBoolEnc; split <;> exact hs _ _
     · exact hs _ _
     · unfold storeEnc; split
       · split

@@ -4780,6 +4780,8 @@
         {"name": "cell-error-any-name", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "retload-unit-unnamed-tag", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "retload-unit-one-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bool-load-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bool-store-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-div-trunc-as-floor", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-div-ceil-as-trunc", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-div-exact-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
