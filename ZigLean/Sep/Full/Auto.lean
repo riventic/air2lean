@@ -1980,6 +1980,13 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
 /-- `a` is the rest of the list `x = i :: a` (`congrEq`, `proveEqGoal`: a smaller term). -/
 def isListRest (x a : Expr) : Bool := x.isAppOfArity ``List.cons 3 && x.appArg! == a
 
+/-- `x` and `y` apply one constant, or one local function (a caller's predicate
+`tok : Ptr → … → FAssn`), to as many arguments. -/
+def sameHead (x y : Expr) : Bool :=
+  let (fx, fy) := (x.getAppFn, y.getAppFn)
+  (fx.isConst && fy.isConst && fx.constName! == fy.constName! || fx.isFVar && fx == fy) &&
+    x.getAppNumArgs == y.getAppNumArgs
+
 /-- `x = y` up to arithmetic: equal up to reducible unfolding and proof irrelevance, numbers and
 words equal by the arithmetic solver, applications of one function equal argument by argument
 (`replicate x.toNat b` and `replicate (n + 1) b` with the fact `x.toNat = n + 1`), a list item by
@@ -1993,11 +2000,6 @@ partial def congrEq (x₀ y₀ : Expr) (fuel : Nat := 8) (cases := true) : Tacti
     let m ← mkFreshExprMVar (← mkEq x₀ y₀)
     unless ← arithCore m.mvarId! (quick := true) (cases := cases) do return none
     return some (← instantiateMVars m)
-  -- (one constant, or one local function: a caller's predicate `tok : Ptr → … → FAssn`)
-  let sameHead (x y : Expr) :=
-    let (fx, fy) := (x.getAppFn, y.getAppFn)
-    (fx.isConst && fy.isConst && fx.constName! == fy.constName! || fx.isFVar && fx == fy) &&
-      x.getAppNumArgs == y.getAppNumArgs
   let asWritten := sameHead x₀ y₀
   let (x, y) ← if asWritten then pure (x₀, y₀) else pure (← whnfR x₀, ← whnfR y₀)
   unless asWritten || sameHead x y do return none
@@ -4988,7 +4990,7 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) (norm
   unless (fx.isConst || fx.isFVar) && fx == fy && x.getAppNumArgs == y.getAppNumArgs do
     -- a reducible head (an abbreviation of an event, `wr c` against `.write a 32 x.toNat`)
     let (x', y') := (← whnfR x, ← whnfR y)
-    if x' != x || y' != y then
+    if (x' != x || y' != y) && sameHead x' y' then
       let s ← saveState
       let g' ← g.replaceTargetDefEq (← mkEq x' y')
       if ← proveEqGoal g' depth (fuel - 1) normal then return true

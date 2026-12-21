@@ -1329,7 +1329,9 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
 * Normalization: `attribute [fsym_norm] …` for programs, `attribute [fsym_arith] …` for
   arithmetic. A simp lemma must match the child-normalized form of terms (`0#1`, not the literal
   `(0 : BitVec 1)`).
-* Library facts that are not arithmetic (`keepsPrefix`, fractions): `macro_rules | `(tactic| fsym_fact) => …`.
+* A fact `K …` of a predicate of the module or the library (`ItemsOk` of a written buffer): a pure
+  lemma, `@[fsym] theorem … : K …` (§How it works, "Pure lemmas"), never a closer after the walk.
+* Closed library facts (`keepsPrefix`, fractions): `macro_rules | `(tactic| fsym_fact) => …`.
 * Generated code computes constants at run time (`alignment - 1`): `+ - *` of two word literals
   are folded by proof-producing simprocs (`add_lit`, `sub_lit`, `mul_lit`), and so are the casts,
   bit counts and values of a word literal to a literal width that generated pure helpers compute
