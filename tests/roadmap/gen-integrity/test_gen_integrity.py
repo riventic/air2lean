@@ -1227,6 +1227,16 @@ class CaseInstanceTests(unittest.TestCase):
                 with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                     gi.case_instances(write=True)
                 self.assertEqual(dst.read_text(), text)
+            # A deleted case-owned source is not replaced by a generated section; nor is a kind with
+            # no section left.
+            gens["0.16.0", "darwin"].write_text(translation(14, "def ulock := 1\n"))
+            dst.write_text(present.replace(darwin, ""))
+            with self.assertRaisesRegex(ValueError, r"missing case sources \['darwin'\]"):
+                gi.case_instances(write=True)
+            dst.write_text(present)
+            with mock.patch.object(gi, "MUTEX_INSTANCES", {"Demo": ("", ".Extra")}), \
+                    self.assertRaisesRegex(ValueError, "no section of its kind"):
+                gi.case_instances(write=True)
 
 
 class InvgenRecordTests(unittest.TestCase):

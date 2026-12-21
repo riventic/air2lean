@@ -1579,6 +1579,8 @@ def missing_section(job, dst, cases, namespace, translation, sources, read_trans
         return opened.sub("open \0t", head), tuple(tails)
 
     peers = [case for case in cases if case_profile(job, case[0])[2] == suffix]
+    if not peers:
+        raise ValueError(f"{dst}: missing case {namespace}: no section of its kind to take; write its section")
     if len({layout(case) for case in peers}) != 1:
         raise ValueError(f"{dst}: missing case {namespace}: the sections of its kind differ outside "
                          "their blocks (case-owned declarations); write its section")
@@ -1594,6 +1596,8 @@ def missing_section(job, dst, cases, namespace, translation, sources, read_trans
     for case in sorted(peers, key=rank):
         try:
             for *_, key in case[2]:
+                if key not in sources:
+                    raise ValueError(f"{dst}: {case[0]} takes the unknown source {key}")
                 text, source_gen, _ = sources[key]
                 if source_gen is not None:
                     derive_names(text, read_translation(source_gen), read_translation(gen),
@@ -1603,8 +1607,7 @@ def missing_section(job, dst, cases, namespace, translation, sources, read_trans
             continue
         at = cases.index(case) + 1
         head, tails = layout(case)
-        fill = {"\0n": namespace, "\0t": translation}
-        head, *tails = (re.sub("\0[nt]", lambda m: fill[m[0]], t) for t in (head, *tails))
+        head, *tails = (t.replace("\0n", namespace).replace("\0t", translation) for t in (head, *tails))
         # A section ends with a blank line before the next one; the file's last ends with its line.
         last = at == len(cases)
         if last and not case[2][-1][0].endswith("\n\n"):
@@ -1617,7 +1620,7 @@ def missing_section(job, dst, cases, namespace, translation, sources, read_trans
         cases.insert(at, (namespace, head, blocks, gen))
         return
     raise ValueError(f"{dst}: missing case {namespace}: no section's blocks derive onto {translation}; "
-                     f"write its case-owned source ({'; '.join(reasons)})")
+                     f"write its case-owned source ({'; '.join(dict.fromkeys(reasons))})")
 
 
 def case_instances(write=False):
@@ -1709,7 +1712,7 @@ def case_instances(write=False):
                     text = re.sub(r"[\w'?!]+", lambda m: renames.get(m[0], m[0]), text)
                     result.append(piece[:lo] + text + piece[hi:])
         if missing:
-            raise ValueError(f"{dst}: missing cases {sorted(missing)}")
+            raise ValueError(f"{dst}: missing cases {sorted(missing)}; write-instances writes their sections")
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
         # A case-owned source is itself an instance; a public one needs a case.
