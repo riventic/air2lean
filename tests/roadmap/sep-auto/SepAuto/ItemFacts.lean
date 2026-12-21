@@ -45,19 +45,19 @@ def getAt (xs : Array Item) (i : usize) : MemM (BitVec 8) := do
 theorem getAt_toList (P : FAssn) (xs : Array Item) (i : usize) (h : i.toNat < xs.size)
     (hd : ∀ x ∈ xs.toList, x.Defined) :
     FTotalTriple P (getAt xs i) (fun _ => P) := by
-  unfold getAt; fsym
+  fsym
 
 /-- The array's own membership (`∀ x ∈ xs`). -/
 theorem getAt_mem (P : FAssn) (xs : Array Item) (i : usize) (h : i.toNat < xs.size)
     (hd : ∀ x ∈ xs, x.Defined) :
     FTotalTriple P (getAt xs i) (fun _ => P) := by
-  unfold getAt; fsym
+  fsym
 
 /-- The index form, with the read's own bound. -/
 theorem getAt_index (P : FAssn) (xs : Array Item) (i : usize) (h : i.toNat < xs.size)
     (hd : ∀ j (hj : j < xs.size), xs[j].Defined) :
     FTotalTriple P (getAt xs i) (fun _ => P) := by
-  unfold getAt; fsym
+  fsym
 
 /-- A list's item. -/
 theorem get_list (P : FAssn) (l : List Item) (i : Nat) (h : i < l.length)
