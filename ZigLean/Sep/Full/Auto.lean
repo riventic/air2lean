@@ -2653,33 +2653,37 @@ partial def tupleDict? (e : Expr) : MetaM (Option Expr) := do
   let some e' ← unfoldDefinition? e | return none
   tupleDict? e'
 
-/-- A field of a tuple's dictionary: the dictionary's level that stores it first (`dict`: a
-`tupleCons` or the `tupleLast`), its type, its own dictionary and its bytes `[lo, hi)`. -/
+/-- A field of a tuple's dictionary, first of its level: the field's type, dictionary, offset and
+bytes `[lo, hi)`, and its level: the type and dictionary of the fields after it (`tupleCons`), or
+the tuple's size and alignment (`tupleLast`). -/
 structure TupleField where
-  dict : Expr
   ty : Expr
   enc : Expr
+  off : Expr
   lo : Nat
   hi : Nat
-  deriving Inhabited
+  level : (Expr × Expr) ⊕ (Expr × Expr)
+
+instance : Inhabited TupleField := ⟨⟨default, default, default, 0, 0, .inl default⟩⟩
 
 /-- The fields of the tuple dictionary `D` (`tupleDict?`) in declaration order, and the tuple's
 size; `none` if an offset or a size is not a number or a field is not inside the tuple. -/
 partial def tupleFields? (D : Expr) : MetaM (Option (Array TupleField × Nat)) := do
-  let last := D.isAppOf ``Zig.Enc.tupleLast
-  let a := D.getAppArgs
-  let (ty, off, enc) := if last then (a[0]!, a[3]!, a[4]!) else (a[0]!, a[2]!, a[3]!)
-  let some lo ← natVal? off | return none
-  let some n ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) ty enc) | return none
-  let (dict, fs, N) ← if last then
-      let some N ← natVal? a[1]! | return none
-      pure (D, #[], N)
-    else
-      let some rest ← tupleDict? a[4]! | return none
-      let some (fs, N) ← tupleFields? rest | return none
-      pure (mkAppN D.getAppFn (a.set! 4 rest), fs, N)
-  unless lo + n ≤ N do return none
-  return some (#[{ dict, ty, enc, lo, hi := lo + n }] ++ fs, N)
+  let field (ty enc off : Expr) (level : (Expr × Expr) ⊕ (Expr × Expr)) (fs : Array TupleField)
+      (N : Nat) : MetaM (Option (Array TupleField × Nat)) := do
+    let some lo ← natVal? off | return none
+    let some n ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) ty enc) | return none
+    unless lo + n ≤ N do return none
+    return some (#[{ ty, enc, off, lo, hi := lo + n, level }] ++ fs, N)
+  match D.getAppFnArgs with
+  | (``Zig.Enc.tupleLast, #[α, size, align, off, enc]) =>
+    let some N ← natVal? size | return none
+    field α enc off (.inr (size, align)) #[] N
+  | (``Zig.Enc.tupleCons, #[α, β, off, enc, rest]) =>
+    let some rest ← tupleDict? rest | return none
+    let some (fs, N) ← tupleFields? rest | return none
+    field α enc off (.inl (β, rest)) fs N
+  | _ => return none
 
 /-- The `EncField` of field `j` of a tuple (fields `fs`): the first of its level
 (`EncField.tupleHead`, or `EncField.tupleLast`), under the fields before it
@@ -2692,45 +2696,41 @@ def tupleFieldDirect (fs : Array TupleField) (j : Nat) : MetaM (Option (Expr × 
       trace[fsym] "tuple field {j}: its bytes overlap field {i}'s"; return none
   let nat := mkConst ``Nat
   let size (ty enc : Expr) := mkApp2 (mkConst ``Zig.Enc.size) ty enc
-  let fits (off ty enc N : Expr) : MetaM Expr := do
-    mkDecideProof (← mkAppM ``LE.le #[← mkAppM ``HAdd.hAdd #[off, size ty enc], N])
+  let le (o n N : Expr) : MetaM Expr := do mkAppM ``LE.le #[← mkAppM ``HAdd.hAdd #[o, n], N]
+  -- a field lies inside its level's bytes
+  let fits (g : TupleField) : MetaM Expr := do
+    mkDecideProof (← le g.off (size g.ty g.enc)
+      (match g.level with | .inl (β, rest) => size β rest | .inr (N, _) => N))
   -- the fields after `j`, from the last: their ranges, and that their decoding reads only them
   let pairTy := mkApp2 (mkConst ``Prod [0, 0]) nat nat
-  let cons (off ty enc rs : Expr) := mkApp3 (mkConst ``List.cons [0]) pairTy
-    (mkApp4 (mkConst ``Prod.mk [0, 0]) nat nat off (size ty enc)) rs
   let mut rs := mkApp (mkConst ``List.nil [0]) pairTy
   let mut reads := default
   for g in fs[j+1:].toArray.reverse do
-    let a := g.dict.getAppArgs
-    if g.dict.isAppOf ``Zig.Enc.tupleLast then
-      -- (`α size align off enc`)
-      reads := mkAppN (mkConst ``Zig.Enc.tupleLast_readsOnly) (a.push (← fits a[3]! a[0]! a[4]! a[1]!))
-      rs := cons a[3]! a[0]! a[4]! rs
-    else
-      -- (`α β off enc rest`)
-      reads := mkAppN (mkConst ``Zig.Enc.tupleCons_readsOnly) #[a[0]!, a[1]!, a[2]!, rs, a[3]!, a[4]!,
-        reads, ← fits a[2]! a[0]! a[3]! (size a[1]! a[4]!)]
-      rs := cons a[2]! a[0]! a[3]! rs
+    let fit ← fits g
+    reads := match g.level with
+      | .inr (N, align) => mkAppN (mkConst ``Zig.Enc.tupleLast_readsOnly)
+          #[g.ty, N, align, g.off, g.enc, fit]
+      | .inl (β, rest) => mkAppN (mkConst ``Zig.Enc.tupleCons_readsOnly)
+          #[g.ty, β, g.off, rs, g.enc, rest, reads, fit]
+    rs := mkApp3 (mkConst ``List.cons [0]) pairTy
+      (mkApp4 (mkConst ``Prod.mk [0, 0]) nat nat g.off (size g.ty g.enc)) rs
   -- the field, first of its level
-  let a := f.dict.getAppArgs
-  let mut pf ← if f.dict.isAppOf ``Zig.Enc.tupleLast then
-      pure (mkAppN (mkConst ``Zig.Full.EncField.tupleLast) (a.push (← fits a[3]! a[0]! a[4]! a[1]!)))
-    else do
-      let miss ← mkEq (mkApp3 (mkConst ``Zig.rangesMiss) a[2]! (size a[0]! a[3]!) rs) (mkConst ``true)
-      pure (mkAppN (mkConst ``Zig.Full.EncField.tupleHead) #[a[0]!, a[1]!, a[2]!, rs, a[3]!, a[4]!,
-        reads, ← fits a[2]! a[0]! a[3]! (size a[1]! a[4]!),
-        ← mkExpectedTypeHint (← mkEqRefl (mkConst ``true)) miss])
+  let fit ← fits f
+  let miss ← mkExpectedTypeHint (← mkEqRefl (mkConst ``true))
+    (← mkEq (mkApp3 (mkConst ``Zig.rangesMiss) f.off (size f.ty f.enc) rs) (mkConst ``true))
+  let mut pf := match f.level with
+    | .inr (N, align) => mkAppN (mkConst ``Zig.Full.EncField.tupleLast)
+        #[f.ty, N, align, f.off, f.enc, fit]
+    | .inl (β, rest) => mkAppN (mkConst ``Zig.Full.EncField.tupleHead)
+        #[f.ty, β, f.off, rs, f.enc, rest, reads, fit, miss]
   -- under the fields before it
   for g in fs[:j].toArray.reverse do
-    let a := g.dict.getAppArgs
+    let .inl (β, rest) := g.level | return none
     let e := (← inferType pf).getAppArgs
-    let o := e[4]!
-    let add (x y : Expr) := mkAppM ``HAdd.hAdd #[x, y]
-    let apart ← mkDecideProof (mkOr
-      (← mkAppM ``LE.le #[← add o (size f.ty f.enc), a[2]!])
-      (← mkAppM ``LE.le #[← add a[2]! (size a[0]! a[3]!), o]))
-    pf := mkAppN (mkConst ``Zig.Full.EncField.tupleTail) #[a[0]!, a[1]!, f.ty, a[2]!, o, a[3]!, a[4]!,
-      f.enc, e[5]!, e[6]!, pf, ← fits a[2]! a[0]! a[3]! (size a[1]! a[4]!), apart]
+    let apart ← mkDecideProof (mkOr (← le f.off (size f.ty f.enc) g.off)
+      (← le g.off (size g.ty g.enc) f.off))
+    pf := mkAppN (mkConst ``Zig.Full.EncField.tupleTail)
+      #[g.ty, β, f.ty, g.off, f.off, g.enc, rest, f.enc, e[5]!, e[6]!, pf, ← fits g, apart]
   let e := (← inferType pf).getAppArgs
   let (get, set) := (← Core.betaReduce e[5]!, ← Core.betaReduce e[6]!)
   return some (get, set, ← mkExpectedTypeHint pf (mkEncField e[0]! f.ty e[2]! f.enc f.lo get set))

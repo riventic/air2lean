@@ -13,8 +13,8 @@
 # (Fields: `EncField`, whole and field access) and of a stored tuple (Tuples: a tuple dictionary's
 # fields at several arities and both byte orders, overlapping fields rejected) and plain accesses
 # of atomic words that keep their tag (AtomicPlain) and accesses of a struct whose fields several
-# parts own (Parts) and thread steps by the sequential rules with the locality of their command (Threads) and views of
-# atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
+# parts own (Parts) and thread steps by the sequential rules with the locality of their command
+# (Threads) and views of atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
 # as their fields (Structs: a derived layout's `LawfulEnc`, split and join, padding, fail-closed
 # cases) and a packed value's bits read back (Packed: derived `LawfulPacked` of packed structs of
 # bool, integer, enum, float and packed fields, a stored `fromInt`, a packed union fails closed) and a
