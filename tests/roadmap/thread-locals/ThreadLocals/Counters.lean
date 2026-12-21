@@ -471,9 +471,6 @@ theorem kid_exit {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} {r r' rO : Re
     exact ⟨_, kid_done hi hu hgu hob ho0 hA ho' hq h₁ rfl, ⟨_, _, _, rfl⟩,
       fun _ => kid_joined hi hu h₁ rfl⟩
 
-theorem add7 : (Zig.add false (7 : BitVec 32) 1).run = some (.ok 8) := by decide
-theorem add8' : (Zig.add false (8 : BitVec 32) 1).run = some (.ok 9) := by decide
-
 /-- The worker in normal form: three `tlsPtr`s, two increments and the output. -/
 theorem bumpTwice_eq (out : Ptr) : bumpTwice out =
     (tlsPtr 0 >>= fun p₁ => load (BitVec 32) 4 p₁ >>= fun v₁ =>
@@ -505,11 +502,6 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
 
 What changes the protocol at a step of `main` is a lemma about the invariant; the walk is
 `fsym`'s (`main_spec`). -/
-
-theorem add9 : (Zig.add false (90000 : BitVec 32) 900).run = some (.ok 90900) := by decide
-theorem add8 : (Zig.add false (90900 : BitVec 32) 8).run = some (.ok 90908) := by decide
-theorem mul9a : (Zig.mul false (9 : BitVec 32) 10000).run = some (.ok 90000) := by decide
-theorem mul9b : (Zig.mul false (9 : BitVec 32) 100).run = some (.ok 900) := by decide
 
 theorem ownOf_main (m : Mem) (g : Gh) :
     ownOf (upd (fun _ => .none) 0 g) m = upd (fun _ => rnil) 0 g.res := by
