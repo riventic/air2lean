@@ -1295,9 +1295,9 @@ simproc [fsym_arith] reduceUserStructEq (@Eq _ _ _) := fun e => do
 
 open Lean Meta Simp in
 /-- `enumOf` of a generated enum's `ofInt?` of a value that is not closed: the `ofInt?`
-unfolded (a generated definition, inlined as a generated call is), so that its cases are the
-program's (`enumOf_ite`, `enumOf_some`, `enumOf_none`): a non-exhaustive enum's range test, which
-the walk decides or splits. An exhaustive enum's `ofInt?` is a lookup in its tag tree
+unfolded (any non-library definition there, inlined as a generated call is), so that its cases
+are the program's (`enumOf_ite`, `enumOf_some`, `enumOf_none`): a non-exhaustive enum's range
+test, which the walk decides or splits. An exhaustive enum's `ofInt?` is a lookup in its tag tree
 (`Zig.TagTree.find?`): it stays folded, and no rule takes it (a residual). A closed one evaluates
 (`reduceEnumOfLit`, `Wrappers.lean`). Definitional. -/
 dsimproc [fsym_norm] unfoldEnumOfUser (Zig.enumOf _ _) := fun e => do
