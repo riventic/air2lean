@@ -5417,7 +5417,7 @@
         "kind": "check",
         "target": "tests/roadmap/tuple-memory/check.sh"
       },
-      "block_sha256": "e22090e12411f862fb6ab8dc476e7fdc29ffa8cd07049c9559d4a7d8e4d6c28b"
+      "block_sha256": "8aefdad67b10c62e69fad8e961ba076cd5fb25439088635fb4edc1130b569168"
     },
     "tests/roadmap/tuple-memory/expected/wrong.txt#byteAt0": {
       "killed_by": {

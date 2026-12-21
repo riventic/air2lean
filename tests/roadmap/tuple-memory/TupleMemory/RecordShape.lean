@@ -1,5 +1,4 @@
 import TupleMemory.V0_17_1.Gen
-import UnionFieldWrite.V0_17_1.Gen
 import Proofs.Threadsync.Gen
 
 /-! The translator emits a struct's encoding as `Zig.Enc.record` (`Air2Lean/Emit.lean`, `recordEnc`;
@@ -13,7 +12,8 @@ outcome is the old one. The structs are real translations (Zig 0.17.1):
 - `Tally` (`Proofs/Threadsync`): nested structs (`Thread_WaitGroup`, `Thread_Mutex`) and an integer.
 - `Holder` (`tuple_memory.zig`): fields out of offset order (`tag` at 8, `pair` at 0), padding at
   9..12, and a tuple field read through its storage dictionary (`Zig.Enc.tupleCons`).
-- `W` (`union-field-write`): a `bool` field, whose byte 2 is `.illegal`.
+- `Box` (`Proofs/Threadsync`): a `bool` field (`ready`, whose byte 2 is `.illegal`), fields out of
+  offset order (`ready` at 20, `done` at 12) and padding at 21..24.
 
 The concrete results are kernel-checked: padding bytes encode as `.undef`, fields sit at their
 offsets, a non-`bool` byte reads as `.illegal` and an undefined one as `.unspecified`. -/
@@ -47,12 +47,14 @@ theorem holder_shape : (inferInstance : Enc TupleMemory.V0_17_1.Holder) =
         pure { tag := ← Enc.decodeAt bs 8, pair := ← @Enc.decodeAt _ pairEnc bs 0 } } :=
   rfl
 
-theorem w_shape : (inferInstance : Enc UnionFieldWrite.V0_17_1.W) =
-    { size := 8, align := 4
-      encode := fun v => Enc.fields 8
-        [(0, Enc.encode v.lo), (4, Enc.encode v.flag), (5, Enc.encode v.rest)]
+theorem box_shape : (inferInstance : Enc Threadsync.Box) =
+    { size := 24, align := 4
+      encode := fun v => Enc.fields 24
+        [(0, Enc.encode v.m), (4, Enc.encode v.c), (20, Enc.encode v.ready), (12, Enc.encode v.done),
+          (16, Enc.encode v.v)]
       decode := fun bs => do
-        pure { lo := ← Enc.decodeAt bs 0, flag := ← Enc.decodeAt bs 4, rest := ← Enc.decodeAt bs 5 } } :=
+        pure { m := ← Enc.decodeAt bs 0, c := ← Enc.decodeAt bs 4, ready := ← Enc.decodeAt bs 20,
+               done := ← Enc.decodeAt bs 12, v := ← Enc.decodeAt bs 16 } } :=
   rfl
 
 /-- A `Tally` value: every field defined. -/
@@ -89,20 +91,30 @@ theorem holder_encode : Enc.encode ({ tag := 0x11, pair := (0x2233, 0x44556677) 
       .int 0x11, .undef, .undef, .undef] := by
   decide +kernel
 
-/-- Byte 4 (`flag`) is 2: not a `bool`, `.illegal`; undefined: `.unspecified`. -/
-theorem w_decode_illegal :
-    (Enc.decode (α := UnionFieldWrite.V0_17_1.W)
-      #[.int 1, .int 0, .int 0, .int 0, .int 2, .int 0, .int 0, .int 0]).run = some (.error .illegal) := by
+/-- A `Box` value: `ready` set. -/
+def box : Threadsync.Box :=
+  { m := { impl := { state := { raw := 1 } } }
+    c := { impl := { state := { raw := 2 }, epoch := { raw := 3 } } }
+    ready := true, done := { impl := { state := { raw := 4 } } }, v := 5 }
+
+/-- `ready` at 20 after `done` at 12 and `v` at 16; the tail 21..24 undefined. -/
+theorem box_encode : Enc.encode box =
+    #[.int 1, .int 0, .int 0, .int 0, .int 2, .int 0, .int 0, .int 0, .int 3, .int 0, .int 0, .int 0,
+      .int 4, .int 0, .int 0, .int 0, .int 5, .int 0, .int 0, .int 0,
+      .int 1, .undef, .undef, .undef] := by
   decide +kernel
-theorem w_decode_unspecified :
-    (Enc.decode (α := UnionFieldWrite.V0_17_1.W)
-      #[.int 1, .int 0, .int 0, .int 0, .undef, .int 0, .int 0, .int 0]).run =
+
+theorem box_roundtrip : (Enc.decode (Enc.encode box)).run = some (.ok box) := by
+  decide +kernel
+
+/-- Byte 20 (`ready`) is 2: not a `bool`, `.illegal`; undefined: `.unspecified`. -/
+theorem box_decode_illegal :
+    (Enc.decode (α := Threadsync.Box) ((Enc.encode box).set! 20 (.int 2))).run =
+      some (.error .illegal) := by
+  decide +kernel
+theorem box_decode_unspecified :
+    (Enc.decode (α := Threadsync.Box) ((Enc.encode box).set! 20 .undef)).run =
       some (.error .unspecified) := by
-  decide +kernel
-theorem w_decode_ok :
-    (Enc.decode (α := UnionFieldWrite.V0_17_1.W)
-      #[.int 1, .int 0, .int 0, .int 0, .int 1, .int 5, .int 6, .int 7]).run =
-      some (.ok { lo := 1, flag := true, rest := #v[5, 6, 7] }) := by
   decide +kernel
 
 end TupleMemory.RecordShape

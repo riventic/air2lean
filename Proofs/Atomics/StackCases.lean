@@ -26,7 +26,8 @@ theorem stackDec : StackDec Stack (·.next) := by
   have e1 : Enc.size (BitVec 32) = 4 := rfl
   have e2 : Enc.size atomic_Value_u32 = 4 := rfl
   have e3 : Enc.size (Vector (BitVec 32) 3) = 12 := rfl
-  simp only [Enc.decode, Enc.decodeAt, Array.extract_extract, hr, Array.mapM_eq_mapM_toList]
+  simp only [Enc.decode, Enc.record, Enc.Parts.decode, Enc.decodeAt, Array.extract_extract, hr,
+    Array.mapM_eq_mapM_toList]
   simp [e1, e2, e3, h0, h1, h2, h3]
 
 /-- `stackPush`'s generated code is the lock-free stack's (`StackCode`). -/

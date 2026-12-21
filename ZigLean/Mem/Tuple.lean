@@ -67,12 +67,12 @@ inductive Enc.Parts : Type → Type 1 where
   | cons {α β : Type} (off : Nat) (enc : Enc α) (rest : Enc.Parts β) : Enc.Parts (α × β)
 
 /-- Each field's bytes at its offset. -/
-def Enc.Parts.parts : {τ : Type} → Enc.Parts τ → τ → List (Nat × Array Byte)
+@[simp] def Enc.Parts.parts : {τ : Type} → Enc.Parts τ → τ → List (Nat × Array Byte)
   | _, .last off enc, a => [(off, enc.encode a)]
   | _, .cons off enc rest, p => (off, enc.encode p.1) :: rest.parts p.2
 
 /-- The fields decoded in declaration order, then passed on (`k`). -/
-def Enc.Parts.decode {σ : Type} : {τ : Type} → Enc.Parts τ → Array Byte → (τ → Result σ) → Result σ
+@[simp] def Enc.Parts.decode {σ : Type} : {τ : Type} → Enc.Parts τ → Array Byte → (τ → Result σ) → Result σ
   | _, .last off enc, bs, k => @Enc.decodeAt _ enc bs off >>= k
   | _, .cons off enc rest, bs, k => @Enc.decodeAt _ enc bs off >>= fun a => rest.decode bs fun b => k (a, b)
 
