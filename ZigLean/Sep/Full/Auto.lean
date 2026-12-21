@@ -9583,6 +9583,13 @@ partial def eqFixesUnknowns (l r : Expr) : MetaM Bool := do
   unless ← isCtor l do return false
   l.getAppArgs.zip r.getAppArgs |>.allM fun (a, b) => eqFixesUnknowns a b
 
+/-- A proposition `if c then a else b` from its two cases (`wpGoal`). -/
+theorem ite_of_cases {c : Prop} [Decidable c] {a b : Prop} (ha : c → a) (hb : ¬c → b) :
+    if c then a else b := by
+  by_cases h : c
+  · rw [if_pos h]; exact ha h
+  · rw [if_neg h]; exact hb h
+
 mutual
 
 /-- Split a hypothesis of a stop: `∧`, `∃` (a product witness by its components), `∨` by cases;
@@ -9930,6 +9937,15 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     walkA
     return left
   if t.isConstOf ``True then g.assign (mkConst ``True.intro); return []
+  -- a proposition by cases (`if b then P.inv G₁ m' ∧ … else …` of a stop's result, `WP.futexWaitC`):
+  -- each case with its condition as a hypothesis
+  if t.isAppOfArity ``ite 5 && (← isProp t) then
+    let (c, inst, a, b) := (t.getArg! 1, t.getArg! 2, t.getArg! 3, t.getArg! 4)
+    let ha ← mkFreshExprSyntheticOpaqueMVar (← mkArrow c a)
+    let hb ← mkFreshExprSyntheticOpaqueMVar (← mkArrow (mkNot c) b)
+    g.assign (mkAppN (mkConst ``ite_of_cases) #[c, inst, a, b, ha, hb])
+    return (← wpGoal ha.mvarId! user extra fuel noCases) ++
+      (← wpGoal hb.mvarId! user extra fuel noCases)
   -- a disjunction (a post over branches that end in different states): a side that is proved
   -- whole, else the solver on the disjunction
   if t.isAppOfArity ``Or 2 then

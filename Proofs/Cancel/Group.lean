@@ -367,17 +367,14 @@ theorem wait_native {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d :
       e'.nativeStops :=
   futexWait_native_of_curBytes (status_bytes (m := m) (inv_self hg hi))
 
-/-- The task's futex wait on `status` keeps the invariant and `current`; whether it slept is a
-case of the walk. Workaround (engine ledger errok-native): the last conjunct splits the walk on
-`b`, as the continuation's `if b = true then … else …` (a proposition, `WP.futexWaitC`) is not
-split by the walk itself. -/
+/-- The task's futex wait on `status` keeps the invariant and `current`. -/
 theorem wait_inv {G : ThreadId → Gh} {m m' : Mem} {r : Res} {W : Words} {s d : BitVec 32}
     {e : Bool} {v : BitVec 32} {b : Bool}
     (hr : ((Thread.futexWait W.st v false).run { m with current := 1 }).run =
       some (.ok (b, m')))
     (hg : G 1 = .task r W s d e) (hi : proto.inv G m) :
-    m'.current = 1 ∧ proto.inv G m' ∧ (b = true ∨ b = false) := by
-  suffices h : m'.current = 1 ∧ Inv G m' from ⟨h.1, h.2, by cases b <;> simp⟩
+    m'.current = 1 ∧ proto.inv G m' := by
+  show m'.current = 1 ∧ Inv G m'
   have hi₀ : Inv (upd G 1 (.task r W s d e)) { m with current := 1 } := inv_frame hg hi
   have hG : upd G 1 (.task r W s d e) = G := by rw [← hg, upd_same]
   rcases futexWait_ok hr with ⟨-, -, rfl⟩ |
