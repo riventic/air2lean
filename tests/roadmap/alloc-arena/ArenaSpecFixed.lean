@@ -145,31 +145,35 @@ include h in
 /-- One run of `loop66`'s body, for every list index: the first list (`loop66_c0`), the second
 (`loop66_c1`), or past both (`br65`). -/
 theorem loop66_step (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)
-    (v0 v1 : BitVec 64) (hv0 : v0.toNat + 24 ≤ 2 ^ 63) (hv1 : v1.toNat + 24 ≤ 2 ^ 63)
+    (nsu nsf : List NodeV) (v0 v1 : BitVec 64) (hv0 : v0.toNat + 24 ≤ 2 ^ 63)
+    (hv1 : v1.toNat + 24 ≤ 2 ^ 63) (hu : v0.toNat ≤ capOf nsu) (hf : v1.toNat ≤ capOf nsf)
     (s : heap_ArenaAllocator_resetLocals) :
-    CTriple (Tgt := Tgt) (Inv66 CI ctx Ac Sc Kc pu pf xu xf s)
+    CTriple (Tgt := Tgt) (Inv66 CI ctx Ac Sc Kc pu pf xu xf nsu nsf v0.toNat v1.toNat s)
       ((heap_ArenaAllocator_reset.loop66 ctx #v[pu, pf] #v[v0, v1]).run s)
-      (fun r => if heap_ArenaAllocator_reset.again66 r.1 then Inv66 CI ctx Ac Sc Kc pu pf xu xf r.2
-        else Exit66 CI ctx Ac Sc Kc pu pf r) := by
+      (fun r => if heap_ArenaAllocator_reset.again66 r.1 then
+          Inv66 CI ctx Ac Sc Kc pu pf xu xf nsu nsf v0.toNat v1.toNat r.2
+        else Exit66 CI ctx Ac Sc Kc pu pf nsu nsf v0.toNat v1.toNat r) := by
   rcases s with ⟨ok, l, it⟩
   obtain rfl | rfl | hl : l = 0 ∨ l = 1 ∨ 2 ≤ l.toNat := by bv_omega
-  · exact loop66_c0 CI h ctx Ac Sc Kc hfit pu pf xu xf v0 v1 hv0 ok it
-  · exact loop66_c1 CI h ctx Ac Sc Kc hfit pu pf xu xf v0 v1 hv1 ok it
+  · exact loop66_c0 CI h ctx Ac Sc Kc hfit pu pf xu xf nsu nsf v0 v1 hv0 hu ok it
+  · exact loop66_c1 CI h ctx Ac Sc Kc hfit pu pf xu xf nsu nsf v0 v1 hv1 hf ok it
   · unfold heap_ArenaAllocator_reset.loop66
     fsym
 
 include h in
 /-- **`loop66`** handles both lists in turn (`CTriple.loop`, `Inv66`): each list's nodes go back to
-the child but the one it keeps (`KeptAt`). -/
+the child but the one it keeps (`KeptAt`), asked to keep `v0` of the used list `nsu` and `v1` of
+the free list `nsf`. -/
 theorem loop66_ct (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)
-    (v0 v1 : BitVec 64) (hv0 : v0.toNat + 24 ≤ 2 ^ 63) (hv1 : v1.toNat + 24 ≤ 2 ^ 63) (ok : Bool)
-    (it : Option Ptr) :
-    CTriple (Tgt := Tgt) (Inv66 CI ctx Ac Sc Kc pu pf xu xf ⟨ok, 0, it⟩)
+    (nsu nsf : List NodeV) (v0 v1 : BitVec 64) (hv0 : v0.toNat + 24 ≤ 2 ^ 63)
+    (hv1 : v1.toNat + 24 ≤ 2 ^ 63) (hu : v0.toNat ≤ capOf nsu) (hf : v1.toNat ≤ capOf nsf)
+    (ok : Bool) (it : Option Ptr) :
+    CTriple (Tgt := Tgt) (Inv66 CI ctx Ac Sc Kc pu pf xu xf nsu nsf v0.toNat v1.toNat ⟨ok, 0, it⟩)
       ((Zig.loop (heap_ArenaAllocator_reset.loop66 ctx #v[pu, pf] #v[v0, v1])
         heap_ArenaAllocator_reset.again66).run ⟨ok, 0, it⟩)
-      (Exit66 CI ctx Ac Sc Kc pu pf) :=
-  CTriple.loop (Inv66 CI ctx Ac Sc Kc pu pf xu xf) _
-    (loop66_step CI h ctx Ac Sc Kc hfit pu pf xu xf v0 v1 hv0 hv1) _
+      (Exit66 CI ctx Ac Sc Kc pu pf nsu nsf v0.toNat v1.toNat) :=
+  CTriple.loop (Inv66 CI ctx Ac Sc Kc pu pf xu xf nsu nsf v0.toNat v1.toNat) _
+    (loop66_step CI h ctx Ac Sc Kc hfit pu pf xu xf nsu nsf v0 v1 hv0 hv1 hu hf) _
 
 end Retain
 
@@ -183,23 +187,24 @@ theorem reset_free_all_ct : ResetFreeAllCt tables fun ctx => heap_ArenaAllocator
   unfold heap_ArenaAllocator_reset
   fsym [deinit_ct CI h, own_empty]
 
-/-- `reset(.retain_capacity)` (`ResetRetainCt`): `loop66_ct` gives every node back to the child
-except at most one per list, and what is kept is the arena at epoch `e + 1` (`own_kept`). -/
+/-- `reset(.retain_capacity)` (`ResetRetainCt`): each list's capacity (`count_spec`), then
+`loop66_ct` gives every node back to the child except at most one per list, and what is kept is
+the arena at epoch `e + 1` with the kept nodes' capacities (`own_kept`). -/
 theorem reset_retain_capacity_ct :
     ResetRetainCt tables fun ctx => heap_ArenaAllocator_reset ctx .retain_capacity := by
-  intro CI h hfit γ e ctx
+  intro CI h hfit γ e ctx cu cf
   have hd := child_decode CI
-  unfold heap_ArenaAllocator_reset
+  unfold heap_ArenaAllocator_reset RetainPost
   fsym [count_spec CI, loop66_ct CI h ctx, own_kept]
 
 /-- `reset(.retain_with_limit l)` (`ResetLimitCt`): as `retain_capacity` with the limit `l` (a
-limit of `0` is `free_all`'s path: `deinit`, `own_empty`). -/
+limit of `0` is `free_all`'s path: `deinit`, `own_emptyC`). -/
 theorem reset_retain_with_limit_ct :
     ResetLimitCt tables fun ctx l => heap_ArenaAllocator_reset ctx (.retain_with_limit l) := by
-  intro CI h hfit γ e ctx l
+  intro CI h hfit γ e ctx cu cf l
   have hd := child_decode CI
-  unfold heap_ArenaAllocator_reset
-  fsym [count_spec CI, loop66_ct CI h ctx, own_kept, deinit_ct CI h, own_empty]
+  unfold heap_ArenaAllocator_reset RetainPost
+  fsym [count_spec CI, loop66_ct CI h ctx, own_kept, deinit_ct CI h, own_emptyC]
 -- END case instances
 
 end AllocArena.ArenaSpecFixed
