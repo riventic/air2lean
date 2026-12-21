@@ -146,15 +146,29 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
     rw [upd_snd]; exact upd_same _ _
   exact ⟨by rw [hx]; exact hu.shape, hu.io, hu.rest⟩
 
-theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
-    (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
-    (hs : (L Lo).PartTick t G rX m G' rX' m') (hu : U Lo G rX m) : U Lo G' rX' m' := by
-  obtain ⟨_, _, _, r, _, rfl, rfl, rfl, _⟩ := hs
-  exact U_part ⟨hu.shape, hu.io, hu.rest⟩
+/-- A step of thread `t` (not joined) that keeps the protocol's rest `rX` (`FStepIn`) keeps `U`,
+with `t`'s new ghost value `g` and the shape `hsh`. -/
+theorem U_step {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
+    (hu : U Lo G rX m) (hs : FStepIn rX.heap.erase m m')
+    (hsh : Shape (upd (fun u => (G u).2) t g.2) m) : U Lo (upd G t g) rX m' := by
+  refine ⟨?_,
+    Conc.ReadShared.prefixStep (b := 0) (n := Lo.io) hu.io hs
+      (fun x hx => by simpa [FHeap.erase] using hu.rest.rest_io hx), hu.rest⟩
+  · rw [upd_snd]; unfold Shape at hsh ⊢; rw [hs.threads]; exact hsh
+
+/-- **A step on a thread's own part keeps `U`** (`FLock.PartStep`, `Fits.pstep`) at the same
+rest: the step frames the rest (`FStepIn.restX`, `U_step`). -/
+theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
+    (G' : ThreadId → Gh) (m' : Mem) (hs : (L Lo).PartStep t G rX m G' m') (hu : U Lo G rX m) :
+    ∃ rX', Res.Sim rX' rX ∧ U Lo G' rX' m' := by
+  obtain ⟨-, -, -, r, hfs, rfl, -⟩ := hs
+  have hx : upd (fun u => (G u).2) t ((L Lo).setPart (G t) r).2 = fun u => (G u).2 :=
+    upd_same _ _
+  exact ⟨rX, .refl _, U_step hu hfs.restX (by rw [hx]; exact hu.shape)⟩
 
 theorem fits : (L Lo).Fits (FPrim.empty Gh) (proto Lo workOf) (U Lo) fun _ => True :=
   .ofLockAll (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) stable
-    (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest⟩) tickStable
+    (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest⟩) partStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
 
 /-! ## The `Counter` -/
@@ -261,16 +275,6 @@ theorem set_out (rp : Res) (k : Nat) (rL : Res) : (L Lo).set (gOut rp k) .holds 
 theorem set_hold (rp : Res) (k : Nat) (rL : Res) : (L Lo).set (gHold rp k rL) .out rnil = gOut rp k := rfl
 theorem ph_out (rp : Res) (k : Nat) : (L Lo).ph (gOut rp k) = .out := rfl
 theorem ph_hold (rp : Res) (k : Nat) (rL : Res) : (L Lo).ph (gHold rp k rL) = .holds := rfl
-
-/-- A step of thread `t` (not joined) that keeps the protocol's rest `rX` (`FStepIn`) keeps `U`,
-with `t`'s new ghost value `g` and the shape `hsh`. -/
-theorem U_step {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
-    (hu : U Lo G rX m) (hs : FStepIn rX.heap.erase m m')
-    (hsh : Shape (upd (fun u => (G u).2) t g.2) m) : U Lo (upd G t g) rX m' := by
-  refine ⟨?_,
-    Conc.ReadShared.prefixStep (b := 0) (n := Lo.io) hu.io hs
-      (fun x hx => by simpa [FHeap.erase] using hu.rest.rest_io hx), hu.rest⟩
-  · rw [upd_snd]; unfold Shape at hsh ⊢; rw [hs.threads]; exact hsh
 
 /-! The protocol's facts for the holder's increment (`FLock.Fits.wp_hold` in the walk of `work`):
 the counter's bound and next value (forward facts of the shape), the shape and `U` at the next

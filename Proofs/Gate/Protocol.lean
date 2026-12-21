@@ -1008,22 +1008,21 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
   subst rX
   exact U_own_native (.inl rfl) hu hi hY (FStepIn.refl _ _) (fun _ _ => rfl) hi' rfl rfl hu.jc
 
-/-- A tick keeps `U` (a native framed step on the thread's own part). -/
-theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
-    (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
-    (hs : (L Lo).PartTick t G rX m G' rX' m') (hu : U Lo G rX m) : U Lo G' rX' m' := by
-  obtain ⟨hc, hlv, hi, r, _, rfl, rfl, rfl, hi'⟩ := hs
+/-- **A step on a thread's own part keeps `U`** (`FLock.PartStep`, `Fits.pstep`): a native
+framed step, at the rest with the state word's new cells (`PartStep.word`). -/
+theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
+    (G' : ThreadId → Gh) (m' : Mem) (hs : (L Lo).PartStep t G rX m G' m') (hu : U Lo G rX m) :
+    ∃ rX', Res.Sim rX' rX ∧ U Lo G' rX' m' := by
   obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (fun _ => Lo.ws_cw) hu.rest
   subst hrX
-  have hst : FStepIn (rsum ((L Lo).wordR m) (rsum (Lo.WS.cellsR m) rY)).heap.erase m _ :=
-    FStepIn.ticked _ _
-  exact U_own_native (.inl rfl) hu hi hY hst (fun _ _ => rfl) hi' rfl rfl
-    (hu.jc_fstep hst (by rw [hc]; exact (hi.ht_or hlv).2))
+  obtain ⟨r, hc, hlv, hi, hfs, rfl, hcW, -, -, hi', hsim⟩ := hs.word hu.ws
+  exact ⟨_, hsim, U_own_native (.inl rfl) hu hi hY hfs.cells hcW hi' rfl rfl
+    (hu.jc_fstep hfs.cells (by rw [hc]; exact (hi.ht_or hlv).2))⟩
 
 /-- **The protocol has the lock**, for the threads that run its code (`ok`). -/
 theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo kidOf) (U Lo) ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
-    (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) tickStable
+    (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _)
 
 /-- `R` reads the program places only. -/
@@ -1065,14 +1064,12 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
   ok_calm _ _ _ hp hq := ⟨fun h => ⟨hq, h.2⟩, fun h => ⟨hp, h.2⟩⟩
   kstep := by
     intro t G rX m G' rX' m' hs hu
-    rcases hs with hs | hs
-    · have hlv := FCond.prim_step_unjoined hs
-      rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
+    have hlv := FCond.prim_step_unjoined hs
+    rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
       ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, -, rfl⟩ | ⟨r, hat, hi, hc, hs, hcW, -, -, hL, rfl⟩⟩
-      · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hI fun h => (hlv h).2
-      · exact U_own_native hW hu hi hY hs.cells hcW hL rfl rfl (hu.jc_fstep hs.cells
-          (by rw [hc]; exact (hi.ht (by rcases hat with h | h <;> rw [h] <;> decide)).2))
-    · exact tickStable t G rX m G' rX' m' hs hu }
+    · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hI fun h => (hlv h).2
+    · exact U_own_native hW hu hi hY hs.cells hcW hL rfl rfl (hu.jc_fstep hs.cells
+        (by rw [hc]; exact (hi.ht (by rcases hat with h | h <;> rw [h] <;> decide)).2)) }
 
 /-- The `Gate`'s layout with an `Io`: `io` at 0, the mutex at 16, the condition's state and epoch
 at 20 and 24, `n` at 28, `open` at 32. -/

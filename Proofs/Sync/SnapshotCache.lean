@@ -202,15 +202,18 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
   · subst e; rw [upd_self] at hm ⊢; exact hu.mid u hm
   · rw [upd_ne _ _ e] at hm ⊢; exact hu.mid u hm
 
-theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
-    (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
-    (hs : L.PartTick t G rX m G' rX' m') (hu : U G rX m) : U G' rX' m' := by
-  obtain ⟨_, _, _, r, _, rfl, rfl, rfl, _⟩ := hs
-  exact U_part ⟨hu.shape, hu.rest, hu.mid⟩
+/-- **A step on a thread's own part keeps `U`** (`FLock.PartStep`, `Fits.pstep`) at the same
+rest: the threads stay (`U_part` at the new memory). -/
+theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
+    (G' : ThreadId → Gh) (m' : Mem) (hs : L.PartStep t G rX m G' m') (hu : U G rX m) :
+    ∃ rX', Res.Sim rX' rX ∧ U G' rX' m' := by
+  obtain ⟨-, -, -, r, hfs, rfl, -⟩ := hs
+  obtain ⟨hsh, hrest, hmid⟩ := U_part (t := t) (r := r) hu
+  exact ⟨rX, .refl _, by unfold Shape at hsh ⊢; rw [hfs.threads]; exact hsh, hrest, hmid⟩
 
 theorem fits : L.Fits (FPrim.empty Gh) proto U ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
-    (fun _ _ => Iff.rfl) stable (fun _ _ _ _ _ hu => ⟨hu.shape, hu.rest, hu.mid⟩) tickStable
+    (fun _ _ => Iff.rfl) stable (fun _ _ _ _ _ hu => ⟨hu.shape, hu.rest, hu.mid⟩) partStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _)
 
 /-! ## The threads -/
