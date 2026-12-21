@@ -1,8 +1,8 @@
 # Soundness finding: the value of a held `os_unfair_lock` word (THR-06)
 
 Class: SOUNDNESS (the model gives a definite value where native macOS gives another). Status:
-open; the contract is premise THR-06, so its change is a maintainer decision. Severity: latent
-(see "Reachability"). Found by the native rows of [PR959](https://github.com/riventic/air2lean/pull/959)
+closed by premise OSL-01's implementation (section "Resolution"; THR-06 is deleted). Severity:
+latent (see "Reachability"). Found by the native rows of [PR959](https://github.com/riventic/air2lean/pull/959)
 (`tests/roadmap/aarch64-abi/futex.zig`, [aarch64-abi.md](../aarch64-abi.md#os_unfair_lock)).
 Both the counterexample and a second consequence (a recursive lock that returns) were run in
 the model and natively (section "Probe runs").
@@ -204,6 +204,34 @@ Not kept as a fixture: no fixture runs a macOS translation in the model beside a
 run (the `aarch64-abi` rows are native only, the Threadsync macOS case has no `#eval` runner),
 so the programs and results stay in this note. A fixture belongs with the fix (option 1), as its
 negative tests: `heldWord` and `kidReleased` `.illegal`.
+
+## Resolution
+
+Premise OSL-01 (maintainer decision on PR437) replaces THR-06: no literal held value, a free
+word `0`, recursive locking and foreign unlocks outside the contract. Its implementation follows
+option 1 in effect, through the general model-handle mechanism instead of a per-access check:
+
+- A word in use holds the four bytes of the model handle `.unfairLock` (`Zig.unfairHeld`,
+  `ZigLean/Mem/Thread.lean` §`os_unfair_lock`). No program value equals them, so a load, an RMW,
+  a futex compare or a copy of the word throws `.unspecified`, and a partial-correctness proof
+  must exclude that outcome. A free word is the integer `0`.
+- `heldWord`: refuted in the model. `tests/roadmap/sep-full/UnfairWordCX.lean` proves
+  (kernel-checked) that locking and reading the word ends `.unspecified` (`held_load`,
+  `held_atomic`) and never returns `1` (`held_ne_one`); `tests/review/MutexOwner.lean` runs the
+  translated 0.15.2 `DarwinImpl` (`Thread.Mutex (macOS): held word`).
+- `kidReleased`, `selfRecursive`, `joinRecursive`: a lock whose try fails checks recursion
+  first (`Thread.unfairRecursionCheck`): the holder's second lock is `.illegal`
+  (`recursive_illegal`), before it could sleep. A program store of `0` over the held word
+  before the holder's second lock lets that lock succeed, as natively (the C library then finds
+  `0` too). A store of other bytes, or of `0` followed by the old holder's unlock, is `.illegal`
+  at the next try or unlock (`stray_unlock_illegal`): the store itself is not flagged.
+- Native rows: `tests/roadmap/aarch64-abi/Futex.lean` runs the model's calls for every `unfair`
+  row of the four versions: `trylock_*`, `word_free`, `word_released`, `control` match;
+  `word_held`, `word_contended` are the model's `.unspecified` (opaque, not a match); the three
+  misuses are `.illegal` where native is `signal9`
+  ([aarch64-abi.md](../aarch64-abi.md#os_unfair_lock)).
+- The mutex contract is proved from these operations (`DarwinMutexCode.impl`,
+  `ZigLean/Sep/Full/ThreadMutex.lean`); client statements are unchanged.
 
 ## Not checked
 

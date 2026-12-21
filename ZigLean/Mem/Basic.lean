@@ -56,13 +56,17 @@ Also the objects that a hand-written std model owns inside the program's memory,
 native implementation writes its own record and the model writes none or another one
 (`docs/architecture-audit/2026-11-26-std-model-handles.md`): `std.Io.Group` (`token`, `state`;
 the model keeps the group's tasks in `Mem.groups`) and the `any_future` word of
-`std.Io.Future(T)` (the model keeps its runtime record, `none` once consumed). -/
+`std.Io.Future(T)` (the model keeps its runtime record, `none` once consumed). And the four
+bytes of an `os_unfair_lock` that a thread holds or waits for (`unfairLock`, `Zig.unfairHeld`;
+premise OSL-01): their encoding is the C library's and opaque, so no view of them gives a value
+(`docs/architecture-audit/2026-12-08-os-unfair-lock-word.md`). -/
 inductive ModelHandle where
   | allocator
   | io
   | thread (tid : Nat)
   | ioGroup
   | future (task : Option Ptr)
+  | unfairLock
   deriving DecidableEq, Repr, Inhabited
 
 inductive Byte where

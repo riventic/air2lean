@@ -307,32 +307,33 @@ the `usize` address) does not carry; modelling it needs file mappings in OSM-01 
 
 std's `Thread.Mutex.DarwinImpl` (0.14.1 and 0.15.2, also inside `DebugImpl`) calls
 `c.os_unfair_lock_trylock`, `_lock` and `_unlock` on `oul: c.os_unfair_lock`; 0.16.0 and 0.17.1
-only declare these functions (their `Io` mutexes use the futex rows). No OS row models the lock:
-the translator binds the three calls to premise THR-06's contract (`osUnfairLockC`,
-`osUnfairUnlockC`, `osUnfairTryLockC` in `ZigLean/Conc/Call.lean`), whose rows are an open
-maintainer decision. The `unfair` rows are native observations only, the same for the four
-versions; `Futex.lean` requires each one, well formed, and prints it as `not modelled (no OS row;
-THR-06, not a match)`. `port` is the owner's Mach port name (`pthread_mach_thread_np`):
+only declare these functions (their `Io` mutexes use the futex rows). The translator binds the
+three calls to premise OSL-01's contract (`osUnfairLockC`, `osUnfairUnlockC`, `osUnfairTryLockC`
+in `ZigLean/Conc/Call.lean`). The `unfair` rows are the same for the four versions; `Futex.lean`
+requires each one, well formed, and runs the model's calls for each (`Unfair`, every schedule):
+the model's answer for the native value must be the run's only outcome. `port` is the owner's
+Mach port name (`pthread_mach_thread_np`):
 
-| Case | Native |
-| --- | --- |
-| `trylock_free`, `trylock_held` (by the owner), `trylock_other` (another thread) | `true`, `false`, `false` |
-| `word_held`, `word_free` | `port`, `0` |
-| `word_contended`: the word while a second thread blocks in the lock (`thread_info`: waiting) | `port&~1` (the no-waiters bit clear) |
-| `ulock_wait_contended`, `ulock_wake_contended`: `__ulock_wait2`/`__ulock_wake` with `COMPARE_AND_WAIT` at that word | `-EDOM` (-33) |
-| `word_released`: after the unlock, and the second thread's lock and unlock | `0` |
-| in a child process: `control` (lock, unlock, another thread's lock and unlock), `unlock_unowned` (another thread unlocks), `unlock_free`, `lock_recursive` | `exit0`, then `signal9` each (the C library ends the process) |
-| `mutex`: four threads, 20 000 rounds each around a plain counter | `4x20000=80000` |
+| Case | Native | Model (OSL-01) |
+| --- | --- | --- |
+| `trylock_free`, `trylock_held` (by the owner), `trylock_other` (another thread) | `true`, `false`, `false` | the same (matches) |
+| `word_held`, `word_free` | `port`, `0` | `.unspecified` (opaque), `0` (match) |
+| `word_contended`: the word while a second thread blocks in the lock (`thread_info`: waiting) | `port&~1` (the no-waiters bit clear) | `.unspecified` (opaque) |
+| `ulock_wait_contended`, `ulock_wake_contended`: `__ulock_wait2`/`__ulock_wake` with `COMPARE_AND_WAIT` at that word | `-EDOM` (-33) | not modelled |
+| `word_released`: after the unlock, and the second thread's lock and unlock | `0` | `0` (match) |
+| in a child process: `control` (lock, unlock, another thread's lock and unlock), `unlock_unowned` (another thread unlocks), `unlock_free`, `lock_recursive` | `exit0`, then `signal9` each (the C library ends the process) | `exit0` (match), then `.illegal` each (refused) |
+| `mutex`: four threads, 20 000 rounds each around a plain counter | `4x20000=80000` | not modelled (native count) |
 
-Two of these differ from THR-06's contract, which models the word as `0` or `1`
-(`osUnfairLockC`'s `cmpxchg` 0 → 1; `DarwinMutexCode.c = 1`, `ZigLean/Sep/Full/ThreadMutex.lean`): natively a
-held word is the owner's port name, also `port&~1` while a thread blocks. A translated 0.15.2
-program that reads the word (`m.lock(); return m.impl.oul._os_unfair_lock_opaque;`) returns 1
-in the model and the port name natively. That is a soundness finding against THR-06
-([audit note](architecture-audit/2026-12-08-os-unfair-lock-word.md)), reported
-for the maintainer's decision on those rows; nothing here changes the contract. The `-EDOM`
-rows are the known gap of a `COMPARE_AND_WAIT` ulock at a `Thread.Mutex` word (STD-06,
-[audit S6 finding 4](architecture-audit/soundness-2026-10-14.md)), now observed natively.
+OSL-01 promises a free word's value (`0`) and no encoding of a word in use. The model writes the
+opaque bytes of the model handle `.unfairLock` into a word in use, so a program read of it
+(`m.lock(); return m.impl.oul._os_unfair_lock_opaque;`) is `.unspecified`: no proof can claim a
+value there, and the native port name is not contradicted. The earlier contract (THR-06) stored
+`1`, which the native rows refuted
+([audit note](architecture-audit/2026-12-08-os-unfair-lock-word.md), closed). A misuse (a
+recursive lock, an unlock by another thread or of a free lock) is `.illegal` where the C library
+kills the process. The `-EDOM` rows are the known gap of a `COMPARE_AND_WAIT` ulock at a
+`Thread.Mutex` word (STD-06, [audit S6 finding 4](architecture-audit/soundness-2026-10-14.md)):
+the model's `__ulock_wake` there wakes a thread asleep in the lock.
 
 Every row is the same on every run, so the rows are part of the expected file. A threaded case
 records only what does not depend on when its sleepers fall asleep: the waker repeats its call

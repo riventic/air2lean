@@ -2,7 +2,7 @@
 """Tests of the futex check (Futex.lean) on the recorded `futex` rows: the recorded files pass; a
 value the model's OS rows do not allow, and a missing, repeated, unknown or malformed row, fail;
 a call the model refuses is reported as refused, never as a match. No compiler runs here, so
-nothing qualifies a profile. Needs `lake build ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched`."""
+nothing qualifies a profile. Needs `lake build ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched ZigLean.Conc.Call`."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -57,14 +57,30 @@ class Futex(unittest.TestCase):
             self.assertNotIn('stuck', '\n'.join(rows['0.17.1']))
 
     def test_recorded_rows_are_model_outcomes(self):
-        for triple, matched, refused, files, unfair in zip(TRIPLES, (72, 37), (11, 2), (5, 0), (0, 14)):
+        for triple, matched, refused, files, unfair in zip(TRIPLES, (72, 37), (11, 2), (5, 0),
+                                                            ((0, 0, 0, 0), (6, 2, 3, 3))):
             code, out = check(triple, expected('0.17.1', triple))
             self.assertEqual(code, 0, out)
             self.assertIn(f'{matched} native futex results are outcomes of the model', out)
             self.assertEqual(out.count('refused by the model (.illegal, not a match)'), refused, out)
             self.assertEqual(out.count('refused by the model (.unspecified, not a match) futex file_'),
                              files, out)
-            self.assertEqual(out.count('not modelled (no OS row; THR-06, not a match) unfair '), unfair, out)
+            # OSL-01: matches, held words the model leaves opaque, misuses it refuses, native only.
+            self.assertIn(f'{unfair[0]} native os_unfair_lock results are outcomes of the model', out)
+            for message, count in zip(('opaque in the model (.unspecified, OSL-01; not a match) unfair word_',
+                                       'refused by the model (.illegal, a misuse; not a match) unfair ',
+                                       'not modelled (native only, not a match) unfair '), unfair[1:]):
+                self.assertEqual(out.count(message), count, out)
+
+    def test_unfair_values_outside_the_model_fail(self):
+        # The audit's finding (2026-12-08): a held word of 0 is no lock in use, and a misuse that
+        # returns is not the model's refusal.
+        changes = {'word_held': '0', 'word_free': 'port', 'trylock_held': 'true', 'lock_recursive': 'exit0'}
+        code, out = check_text('aarch64-macos-none', edited('aarch64-macos-none', changes, kind='unfair'))
+        self.assertEqual(code, 1, out)
+        for name, value in changes.items():
+            self.assertIn(f'unfair {name}: native `{value}`', out)
+        self.assertEqual(out.count("is not the model's only outcome"), len(changes), out)
 
     def test_eintr_values_outside_the_model_fail(self):
         # An untimed wait does not time out.

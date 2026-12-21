@@ -33,8 +33,9 @@ variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
 /-- Linux: the OS wait for `c` at the word, by a thread at `spin`: it goes on at `spin`, with the
-return code of a wake, a mismatch or a signal (never `ETIMEDOUT`). -/
-theorem linux_wait (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId) (g : γ)
+return code of a wake, a mismatch or a signal (never `ETIMEDOUT`). A futex word holds its
+states as integers (`L.c ≠ 1`; `c = 1` is `os_unfair_lock`'s opaque word, OSL-01). -/
+theorem linux_wait (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) (hcost : P.cost = none) (t : ThreadId) (g : γ)
     (hg : L.ph g = .spin) (hok : ok g) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) :
     P.WP t (Linux.futex_4arg L.ptr 0x80 (BitVec.ofNat 32 L.c) none)
@@ -42,19 +43,19 @@ theorem linux_wait (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId)
         m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
   -- (the rows' `hword` guard: the word fact, a closed Boolean fact of the list, is a hypothesis
   -- of the walk; so here and below)
-  fsym [hP.wordAt hi, wp_osWait hP rfl hg hok hi]
+  fsym [hP.wordAt hi, wp_osWait hP hc1 rfl hg hok hi]
 
 set_option linter.unusedVariables false in
 /-- Rejected: a closed Boolean fact about another word (`q`) is a hypothesis too, but not the
 guard of the wait at the lock's word. -/
-example (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId) (g : γ)
+example (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) (hcost : P.cost = none) (t : ThreadId) (g : γ)
     (hg : L.ph g = .spin) (hok : ok g) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) (q : Ptr) (hq : ∀ m : Mem, m.wordAt q = true) : True := by
   fail_if_success
     have : P.WP t (Linux.futex_4arg L.ptr 0x80 (BitVec.ofNat 32 L.c) none)
         (fun r G' m' d' => (∃ w : WaitResult, w ≠ .timedOut ∧ r = Linux.waitCode w) ∧ d' < d ∧
           m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
-      fsym [hq m, wp_osWait hP rfl hg hok hi]
+      fsym [hq m, wp_osWait hP hc1 rfl hg hok hi]
       done
   trivial
 
@@ -70,14 +71,14 @@ theorem linux_wake (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId)
       (fun k hk => by cases hk; exact Linux.wakeLimit_pos 1) hg hok hi]
 
 /-- macOS: the OS wait for `c` at the word, by a thread at `spin`: it goes on at `spin`. -/
-theorem darwin_wait (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId) (g : γ)
-    (hg : L.ph g = .spin) (hok : ok g) (hc : L.c < 2 ^ 32) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hi : P.inv (upd G t g) m) :
+theorem darwin_wait (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) (hcost : P.cost = none) (t : ThreadId)
+    (g : γ) (hg : L.ph g = .spin) (hok : ok g) (hc : L.c < 2 ^ 32) (G : ThreadId → γ) (m : Mem)
+    (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (Darwin.__ulock_wait2 0x01000001 (some L.ptr) (BitVec.ofNat 64 L.c) 0 0)
       (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
   have he : (BitVec.ofNat 64 L.c).setWidth 32 = BitVec.ofNat 32 L.c := by
     apply BitVec.eq_of_toNat_eq; simp
-  fsym [hP.wordAt hi, wp_osWait hP he hg hok hi, wp_ulockResult hP]
+  fsym [hP.wordAt hi, wp_osWait hP hc1 he hg hok hi, wp_ulockResult hP]
 
 /-- macOS: `wake(p, n)` with `n > 1` sets `WAKE_ALL` (`__ulock_wake(… | WAKE_ALL, 0)`): by the
 thread at `wake`, after the oracle's stop for the code's `live` (`wp_pick`), it goes on at `out`,

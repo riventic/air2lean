@@ -388,19 +388,23 @@ def RmwOp.apply (op : RmwOp) (signed : Bool) {n : Nat} (old v : BitVec n) : BitV
 def rmwCount (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) : Mem → Nat :=
   optCount ((·.2) <$> loadPrep n ord align p true)
 
-/-- An RMW that read message `pos` of location `li`: the new message right after it, in the
-release sequence of the message it read. -/
-def rmwWrite {n : Nat} (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (new : BitVec n) : MemM Unit := do
+/-- An RMW that read message `pos` of location `li` and writes `bytes`: the new message right
+after it, in the release sequence of the message it read, by the current thread (`Msg.writer`). -/
+def rmwWriteOf (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (bytes : Array Byte) : MemM Unit := do
   if ord.isAcq then acquireClock rd.relClock
   let m ← get
   let cl := m.clocks[m.current]!
   let id := m.nextMsg
   let msg : Msg :=
-    { id := id, bytes := padTo (intSize n) (intBytes new), clock := cl,
+    { id := id, bytes := bytes, clock := cl,
       relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id,
       writer := some m.current, sc := ord.isSc }
   insertMsg li (pos + 1) msg
   observe li id
+
+/-- An RMW that read message `pos` of location `li` and writes the value `new` (`rmwWriteOf`). -/
+def rmwWrite {n : Nat} (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (new : BitVec n) : MemM Unit :=
+  rmwWriteOf li pos ord rd (padTo (intSize n) (intBytes new))
 
 /-- `atomic_rmw`: option `c` of `rmwCount`. Returns the value before the op. -/
 def atomicRmwAt {n : Nat} (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder) (align : Nat)
@@ -699,6 +703,91 @@ def mutexOwnerCheck (p : Ptr) : MemM Unit := do
   let m ← get
   let (b, _, o) ← m.access p 4 4
   if m.mutexHeld b o then pure () else throw .illegal
+
+/-! ### `os_unfair_lock` (macOS; premise OSL-01)
+
+The C library's lock on four bytes. OSL-01 promises their value only for a free lock (`0`,
+`OS_UNFAIR_LOCK_INIT`); a held or contended lock has an opaque encoding (natively the owner's Mach
+port name, without its no-waiters bit while a thread waits). So the model writes the bytes of the
+model handle `.unfairLock` (`unfairHeld`) while the lock is in use: only these operations read
+them, and every other view (a load, an RMW, a futex compare, a field of a copy) throws
+`.unspecified`, as it does for every model handle (`handleOfBytes`). The lock's owner is the
+writer of its most recent acquire (`ALoc.holder`). -/
+
+/-- The four bytes of an `os_unfair_lock` that a thread holds or waits for: the model handle
+`.unfairLock`. -/
+def _root_.Zig.unfairHeld : Array Byte := handleBytes .unfairLock 4
+
+theorem _root_.Zig.unfairHeld_eq : unfairHeld = #[.handle .unfairLock 0, .handle .unfairLock 1,
+    .handle .unfairLock 2, .handle .unfairLock 3] := by
+  refine Array.ext (handleBytes_size _ (by decide)) fun i h1 h2 => ?_
+  simp only [List.size_toArray, List.length_cons, List.length_nil] at h2
+  simp only [unfairHeld, handleBytes, Array.getElem_map, Array.getElem_extract]
+  rcases i with _ | _ | _ | _ | i
+  · simp
+  · simp
+  · simp
+  · simp
+  · omega
+
+/-- The handle bytes of a lock in use are no integer. -/
+theorem _root_.Zig.unfairHeld_int : (intOfBytes 32 unfairHeld).run = some (.error .unspecified) := by
+  rw [unfairHeld_eq]; rfl
+
+/-- One try of `os_unfair_lock_lock`/`trylock` at the word `p`, option `c` of
+`casCount 32 .acquire 4 p 0` (the messages a strong `cmpxchg` from `0` may read): on a free word
+(`0`), an acquire RMW that writes `unfairHeld` (`true`); on a held one, a relaxed read (`false`).
+Other bytes are no lock that OSL-01 covers (storage the program wrote while the lock was in use):
+`.illegal`. -/
+def unfairTryAt (c : Nat) (p : Ptr) : MemM Bool := do
+  let (li, opts) ← casPrep 32 4 p 0
+  let some pos := opts[c]? | throw .illegal
+  let rd := (← get).atomics[li]!.msgs[pos]!
+  if word0 rd.bytes then
+    casMarkWrite 32 4 p
+    rmwWriteOf li pos .acquire rd unfairHeld
+    pure true
+  else if rd.bytes == unfairHeld then
+    observe li rd.id
+    pure false
+  else throw .illegal
+
+/-- The recursion check of `os_unfair_lock_lock` after a failed try: a thread that holds the lock
+(`Mem.mutexHeld`) and locks it again is `.illegal` (the C library ends the process; OSL-01 puts
+recursive locking outside the contract). -/
+def unfairRecursionCheck (p : Ptr) : MemM Unit := do
+  let m ← get
+  let (b, _, o) ← m.access p 4 4
+  if m.mutexHeld b o then throw .illegal else pure ()
+
+/-- The release of `os_unfair_lock_unlock` at the word `p`, option `c` of `rmwCount 32 .release 4 p`:
+a release RMW of the held bytes (`unfairHeld`) to `0`. Other bytes (the program wrote the word
+while the lock was in use) are outside OSL-01: `.illegal`. -/
+def unfairReleaseAt (c : Nat) (p : Ptr) : MemM Unit := do
+  let (li, opts) ← loadPrep 32 .release 4 p true
+  let some pos := opts[c]? | throw .illegal
+  let rd := (← get).atomics[li]!.msgs[pos]!
+  unless rd.bytes == unfairHeld do throw .illegal
+  rmwWrite li pos .release rd (0 : BitVec 32)
+
+/-- The sleep of `os_unfair_lock_lock` at the word `p` (`SyncOp.unfairWait`): `true` if the
+current thread sleeps (it joins `waiters` at the word's private key). A woken thread goes on.
+Else the kernel compares the word's newest bytes (an atomic read, `recordAccess … .atomicRead`):
+the thread sleeps while the lock is in use (`unfairHeld`), else it goes on. As `futexWait`, but
+the compare is with the lock's own bytes, which no program value equals. -/
+def unfairWait (p : Ptr) : MemM Bool := do
+  let m ← get
+  if m.woken.contains m.current then
+    set { m with woken := m.woken.erase m.current }
+    pure false
+  else
+    let (b, blk, o) ← m.access p 4 4
+    recordAccess b o 4 .atomicRead
+    let m ← get
+    if blk.bytes.extract o (o + 4) == unfairHeld then
+      set { m with waiters := m.waiters.push (m.current, blk.key o false) }
+      pure true
+    else pure false
 
 /-- `Io.Group`: the task `tid` belongs to the group at `g`. -/
 def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := modify fun m =>

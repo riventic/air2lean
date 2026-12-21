@@ -17,7 +17,7 @@ equations. The contended value is `3`. `tryLock_eq` takes either acquire (`or(1)
 
 Every golden profile has its own instance in `Proofs/Threadsync/MutexCases.lean`: the Linux ones
 of `ThreadMutexCode` (x86_64 `or(1)`, aarch64 weak `cmpxchg`), the macOS one of `DarwinMutexCode`
-(`os_unfair_lock`, premise THR-06, contended value `1`). Clients use only the contract
+(`os_unfair_lock`, premise OSL-01, in-use state `1`). Clients use only the contract
 `MutexImpl`, so their proofs are one text for every profile.
 -/
 
