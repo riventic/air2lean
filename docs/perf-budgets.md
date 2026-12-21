@@ -406,6 +406,8 @@ with other jobs, so differences below about 20% are noise):
   `ExceptT.run` over the whole term. The general lemma `Zig.Result.eq_pure_of_run`
   (`ZigLean/ResultRun.lean`) states the step once at a variable; no statement changed, and the
   module's elaboration went from 19-22 s to 15-17 s (three runs each, `-DElab.async=false`).
+  `tally_decode` is gone since: the client's decode is now the library's `Enc.Parts.Reads`
+  chain over the struct's `Zig.Enc.record` instance (`ZigLean/Mem/Tuple.lean`).
   Remaining in `Threadsync.Handoff` and `WaitGroup` at that profile: kernel type checking of
   the large `refine` chains (`handoff_completes` 3.4 s; the other theorems it named, `sig_body`,
   `fwait_spec`, `wus_spec` and `inv_finish`, went when both proofs moved to the full-state

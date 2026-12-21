@@ -210,7 +210,8 @@ def check_version(binary, version):
            for t in ("s390x-linux", "x86_64-linux")}
     assert "open scoped Zig.BigEndian" in agg["s390x-linux"] and "Zig.BigEndian" not in agg["x86_64-linux"]
     for text in agg.values():
-        assert "Zig.Enc.fields 8 [(6, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]" in text
+        assert ("(Zig.Enc.Parts.cons 6 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.cons 0 "
+                "(inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 ") in text
     checks += 1
     # Real s390x exports outside the qualified big-endian model (`reject.zig`).
     rejects = load(version, "s390x-reject")

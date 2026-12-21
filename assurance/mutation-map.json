@@ -1114,6 +1114,12 @@
           "anchor": "byteAt0: 0x55"
         },
         {
+          "name": "tuple-memory-record-offsets",
+          "path": "tests/roadmap/tuple-memory/check.sh",
+          "category": "layout",
+          "anchor": "fixtures.py mutant tuple-memory-record-offsets"
+        },
+        {
           "name": "byteAt4",
           "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
           "category": "layout",

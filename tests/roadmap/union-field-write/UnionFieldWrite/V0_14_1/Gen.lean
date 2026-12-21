@@ -10,11 +10,8 @@ structure W where
   rest : Vector (BitVec 8) 3
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc W where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.lo), (4, (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.encode v.flag)), (5, Zig.Enc.encode v.rest)]
-  decode bs := do pure { lo := ← Zig.Enc.decodeAt bs 0, flag := ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.decodeAt bs 4), rest := ← Zig.Enc.decodeAt bs 5 }
+instance : Zig.Enc W :=
+  Zig.Enc.record 8 4 (fun (v : W) => (v.lo, v.flag, v.rest)) (fun t => ({ lo := t.1, flag := t.2.1, rest := t.2.2 } : W)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.Parts.last 5 (inferInstance : Zig.Enc (Vector (BitVec 8) 3)))))
 
 structure U where
   bytes : Vector Zig.Byte 8
@@ -41,22 +38,16 @@ structure S where
   u : U
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc S where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.tag), (8, Zig.Enc.encode v.u)]
-  decode bs := do pure { tag := ← Zig.Enc.decodeAt bs 0, u := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc S :=
+  Zig.Enc.record 16 8 (fun (v : S) => (v.tag, v.u)) (fun t => ({ tag := t.1, u := t.2 } : S)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (U))))
 
 structure Q__struct_1 where
   a : BitVec 8
   b : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Q__struct_1 where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.a), (4, Zig.Enc.encode v.b)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, b := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc Q__struct_1 :=
+  Zig.Enc.record 8 4 (fun (v : Q__struct_1) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : Q__struct_1)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32))))
 
 structure Q where
   bytes : Vector Zig.Byte 8
@@ -83,11 +74,8 @@ structure P__struct_1 where
   hi : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc P__struct_1 where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.lo), (4, Zig.Enc.encode v.hi)]
-  decode bs := do pure { lo := ← Zig.Enc.decodeAt bs 0, hi := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc P__struct_1 :=
+  Zig.Enc.record 8 4 (fun (v : P__struct_1) => (v.lo, v.hi)) (fun t => ({ lo := t.1, hi := t.2 } : P__struct_1)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32))))
 
 inductive PS2__enum_1 where
   | a
@@ -284,11 +272,8 @@ structure N__struct_1 where
   inner : N__struct_1__union_1
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc N__struct_1 where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.encode v.flag)), (1, Zig.Enc.encode v.pad), (4, Zig.Enc.encode v.inner)]
-  decode bs := do pure { flag := ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.decodeAt bs 0), pad := ← Zig.Enc.decodeAt bs 1, inner := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc N__struct_1 :=
+  Zig.Enc.record 8 4 (fun (v : N__struct_1) => (v.flag, v.pad, v.inner)) (fun t => ({ flag := t.1, pad := t.2.1, inner := t.2.2 } : N__struct_1)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.Parts.cons 1 (inferInstance : Zig.Enc (Vector (BitVec 8) 3)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (N__struct_1__union_1)))))
 
 structure N where
   bytes : Vector Zig.Byte 8
@@ -315,11 +300,8 @@ structure ErrorView__struct_1 where
   b : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc ErrorView__struct_1 where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.a), (4, Zig.Enc.encode v.b)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, b := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc ErrorView__struct_1 :=
+  Zig.Enc.record 8 4 (fun (v : ErrorView__struct_1) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : ErrorView__struct_1)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32))))
 
 structure ErrorView where
   bytes : Vector Zig.Byte 8

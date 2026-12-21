@@ -117,8 +117,8 @@ its cast ([upstream draft](upstream/bitcast-empty-tuple-array.md)).
 An `auto` struct below an item is decoded the same way (`struct_fields.zig`): the cast binds
 `Zig.Enc.record` (`ZigLean/Mem/Tuple.lean`), the struct's registered instance with the cast's own
 field dictionaries, each field at the exporter's offset (the compiler orders the fields by
-alignment). The registered instance (`emitEnc`) is definitionally `Zig.Enc.record` at the fields'
-storage dictionaries (`ModelStructFields.instEnc_record`), so the two dictionaries of a struct
+alignment). The registered instance (`emitEnc`) is `Zig.Enc.record` at the fields' storage
+dictionaries (`ModelStructFields.instEnc_record`), so the two dictionaries of a struct
 differ only in the field dictionaries the cast chooses. A struct field thus takes whatever an item
 takes: error storage over the compilation's numbering (the exporter follows struct fields for
 `error-table.air2lean` too), a non-pointer optional with the cast's flag rule, a tuple, a nested

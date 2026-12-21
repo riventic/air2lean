@@ -9,22 +9,16 @@ structure Node where
   next : Option (Zig.Ptr)
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Node where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(8, Zig.Enc.encode v.val), (0, Zig.Enc.encode v.next)]
-  decode bs := do pure { val := ← Zig.Enc.decodeAt bs 8, next := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Node :=
+  Zig.Enc.record 16 8 (fun (v : Node) => (v.val, v.next)) (fun t => ({ val := t.1, next := t.2 } : Node)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Option (Zig.Ptr)))))
 
 structure array_list_Aligned_u32_null where
   items : Zig.Slice
   capacity : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc array_list_Aligned_u32_null where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.items), (16, Zig.Enc.encode v.capacity)]
-  decode bs := do pure { items := ← Zig.Enc.decodeAt bs 0, capacity := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc array_list_Aligned_u32_null :=
+  Zig.Enc.record 24 8 (fun (v : array_list_Aligned_u32_null) => (v.items, v.capacity)) (fun t => ({ items := t.1, capacity := t.2 } : array_list_Aligned_u32_null)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Slice)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (BitVec 64))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [

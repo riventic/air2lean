@@ -159,11 +159,8 @@ structure Rect where
   h : BitVec 16
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Rect where
-  size := 4
-  align := 2
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.w), (2, Zig.Enc.encode v.h)]
-  decode bs := do pure { w := ← Zig.Enc.decodeAt bs 0, h := ← Zig.Enc.decodeAt bs 2 }
+instance : Zig.Enc Rect :=
+  Zig.Enc.record 4 2 (fun (v : Rect) => (v.w, v.h)) (fun t => ({ w := t.1, h := t.2 } : Rect)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.last 2 (inferInstance : Zig.Enc (BitVec 16))))
 
 inductive Shape where
   | circle (v : BitVec 32)
@@ -306,11 +303,8 @@ structure Point where
   y : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Point where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.x), (4, Zig.Enc.encode v.y)]
-  decode bs := do pure { x := ← Zig.Enc.decodeAt bs 0, y := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc Point :=
+  Zig.Enc.record 8 4 (fun (v : Point) => (v.x, v.y)) (fun t => ({ x := t.1, y := t.2 } : Point)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32))))
 
 structure Pair where
   lo : BitVec 3
@@ -520,11 +514,8 @@ structure Header where
   flags : Flags
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Header where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.magic), (4, Zig.Enc.encode v.len), (6, Zig.Enc.encode v.kind), (7, Zig.Enc.encode v.flags)]
-  decode bs := do pure { magic := ← Zig.Enc.decodeAt bs 0, len := ← Zig.Enc.decodeAt bs 4, kind := ← Zig.Enc.decodeAt bs 6, flags := ← Zig.Enc.decodeAt bs 7 }
+instance : Zig.Enc Header :=
+  Zig.Enc.record 8 4 (fun (v : Header) => (v.magic, v.len, v.kind, v.flags)) (fun t => ({ magic := t.1, len := t.2.1, kind := t.2.2.1, flags := t.2.2.2 } : Header)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.cons 6 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 7 (inferInstance : Zig.Enc (Flags))))))
 
 structure Ctl where
   on : Bool

@@ -2445,6 +2445,64 @@ def natVal? (e : Expr) : MetaM (Option Nat) := do
 def trySynth? (ty : Expr) : MetaM (Option Expr) :=
   try some <$> synthInstance ty catch _ => pure none
 
+/-! ### A struct's record dictionary written out
+
+The translator registers every struct with fields as `Enc.record` at its fields' `Enc.Parts`
+(`ZigLean/Mem/Tuple.lean`, `Air2Lean/Emit.lean`'s `emitEnc`). Its decode and encode are written
+out here by the fields' defining equations: the binds of the fields' decodes in declaration order,
+ending in the struct of their values (its fields' projections of the tuple reduced), and the list
+of the fields' parts. These are the shapes the field rules read (`structFields?`, `encParts?`);
+the goals of their steps get the same decode (`normRecordDecodes`), which unifies with
+`result_bind_eq_pure` at once (the record's own decode does so only by unfolding at length). A
+dictionary of another shape stays as it is. -/
+
+/-- One field of `ps.decode bs k` or `ps.parts t`, `ps` a literal `Enc.Parts` term, unfolded by
+its defining equation. -/
+def partsStep? (e : Expr) : MetaM (Option Expr) := do
+  let e := e.consumeMData.headBeta
+  unless e.isAppOfArity ``Zig.Enc.Parts.decode 5 || e.isAppOfArity ``Zig.Enc.Parts.parts 3 do
+    return none
+  let some e' ← unfold1 e | return none
+  -- (the equation's continuation applied to the field: beta-reduced, without annotations)
+  Core.betaReduce (← Core.transform e' (pre := fun x =>
+    return if let .mdata _ b := x then .visit b else .continue))
+
+/-- A record's decode written out: each field's step unfolded inside the binds, and the final
+struct's fields reduced to the bound values. -/
+partial def recordBinds (e : Expr) : MetaM Expr := do
+  let e := e.consumeMData.headBeta
+  if let some e' ← partsStep? e then return ← recordBinds e'
+  if e.isAppOfArity ``Bind.bind 6 then
+    let .lam n ty body bi := (e.getArg! 5).consumeMData | return e
+    let k ← withLocalDecl n bi ty fun a => do mkLambdaFVars #[a] (← recordBinds (body.instantiate1 a))
+    return mkAppN e.getAppFn (e.getAppArgs.set! 5 k)
+  if e.isAppOfArity ``Pure.pure 4 then
+    let v ← whnfR (e.getArg! 3)
+    let some c := v.getAppFn.constName? | return e
+    unless (← getEnv).isConstructor c do return e
+    let v := mkAppN v.getAppFn (← v.getAppArgs.mapM whnfR)
+    return mkAppN e.getAppFn (e.getAppArgs.set! 3 v)
+  return e
+
+/-- `Enc.decode bs` of `T` (instance `inst`) through its instance: a record's written out
+(`recordBinds`), another dictionary's as it is; `none` if the instance does not unfold. -/
+def structDecode? (T inst bs : Expr) : MetaM (Option Expr) := do
+  let some dec ← unfoldProjInst? (mkApp3 (mkConst ``Zig.Enc.decode) T inst bs) | return none
+  recordBinds dec
+
+/-- Each `Enc.decode x` in `e` whose dictionary is a record's (`Enc.record`) written out
+(`recordBinds`), definitionally equal; every other term unchanged. -/
+def normRecordDecodes (e : Expr) : MetaM Expr :=
+  Meta.transform e (post := fun x => do
+    unless x.isAppOfArity ``Zig.Enc.decode 3 do return .continue
+    let some dec ← unfoldProjInst? x | return .continue
+    unless dec.consumeMData.headBeta.isAppOf ``Zig.Enc.Parts.decode do return .continue
+    return .done (← recordBinds dec))
+
+/-- The goal `g` with its record decodes written out (`normRecordDecodes`). -/
+def normRecordGoal (g : MVarId) : MetaM MVarId := do
+  g.replaceTargetDefEq (← normRecordDecodes (← instantiateMVars (← g.getType)))
+
 /-- The fields of a struct type `T` from its encoding's decoding (`FieldInfo`, in the order of
 the structure's fields), or `none` if the decoding is not one field after the other. -/
 partial def structFields? (T : Expr) : MetaM (Option (Array FieldInfo)) := do
@@ -2457,7 +2515,7 @@ partial def structFields? (T : Expr) : MetaM (Option (Array FieldInfo)) := do
     | return none
   let some N ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) T inst) | return none
   withLocalDeclD `bs (mkApp (mkConst ``Array [levelZero]) (mkConst ``Zig.Byte)) fun bs => do
-    let some dec ← unfoldProjInst? (mkApp3 (mkConst ``Zig.Enc.decode) T inst bs) | return none
+    let some dec ← structDecode? T inst bs | return none
     go env sn bs N dec #[]
 where
   /-- The bytes `[lo, hi)` that the decoding `x` of a `α` reads, and whether they are all. -/
@@ -2561,6 +2619,7 @@ def encFieldDirect (T : Expr) (fs : Array FieldInfo) (j : Nat) :
     setTacs := setTacs.push (← `(tactic| refine Zig.Full.Auto.result_bind_of_pure $step ?_))
   setTacs := setTacs.push (← `(tactic| rfl))
   unless ← closeWith gFit (← `(tactic| decide)) do return none
+  let (gGet, gSet) := (← normRecordGoal gGet, ← normRecordGoal gSet)
   unless ← closeSeq gGet getTacs do
     trace[fsym] "field {f.proj}: get not proved"; return none
   unless ← closeSeq gSet setTacs do
@@ -2610,8 +2669,32 @@ def ptrAt (q : Expr) (o : Nat) : MetaM Expr := do
       if 0 ≤ c then return mkApp2 (mkConst ``Zig.Ptr.add) (q'.getArg! 0) (toExpr (c + o))
   return mkApp2 (mkConst ``Zig.Ptr.add) q (toExpr (o : Int))
 
+/-- The list literal of a struct's parts and its elements: the list as it is, or a record's
+(`ps.parts (toFields v)`) written out by its fields' equations (`partsStep?`), each part's value
+reduced to the field (`(toFields v).2.1` to `v.f₁`). -/
+partial def partsList? (e : Expr) : MetaM (Option (Expr × List Expr)) := do
+  if let some (_, xs) := e.listLit? then return some (e, xs)
+  let some xs ← go e | return none
+  let elemTy := mkApp2 (mkConst ``Prod [0, 0]) (mkConst ``Nat)
+    (mkApp (mkConst ``Array [0]) (mkConst ``Zig.Byte))
+  return some (← mkListLit elemTy xs, xs)
+where
+  go (e : Expr) : MetaM (Option (List Expr)) := do
+    let e := e.consumeMData.headBeta
+    if let some e' ← partsStep? e then return ← go e'
+    if let some (_, xs) := e.listLit? then return some xs
+    unless e.isAppOfArity ``List.cons 3 do return none
+    let some rest ← go (e.getArg! 2) | return none
+    let x := e.getArg! 1
+    unless x.isAppOfArity ``Prod.mk 4 do return none
+    let cs := x.getArg! 3
+    let cs ← if cs.isAppOfArity ``Zig.Enc.encode 3 then
+        pure (mkAppN cs.getAppFn (cs.getAppArgs.set! 2 (← whnfR (cs.getArg! 2))))
+      else pure cs
+    return some (mkAppN x.getAppFn (x.getAppArgs.set! 3 cs) :: rest)
+
 /-- A struct value's encoding `Enc.fields N [(o, cs), …]`: `N`, the list, and each part's
-offset, bytes and element. -/
+offset, bytes and element (a record's parts written out, `partsList?`). -/
 def encParts? (T w : Expr) : MetaM (Option (Nat × Expr × Array (Nat × Expr × Expr))) := do
   let some inst ← trySynth? (mkApp (mkConst ``Zig.Enc) T)
     | return none
@@ -2619,8 +2702,7 @@ def encParts? (T w : Expr) : MetaM (Option (Nat × Expr × Array (Nat × Expr ×
   let e := e.headBeta.consumeMData
   unless e.isAppOfArity ``Zig.Enc.fields 2 do return none
   let some N ← natVal? (e.getArg! 0) | return none
-  let lst := e.getArg! 1
-  let some (_, xs) := lst.listLit? | return none
+  let some (lst, xs) ← partsList? (e.getArg! 1) | return none
   let mut out := #[]
   for x in xs do
     unless x.isAppOfArity ``Prod.mk 4 do return none
@@ -2755,7 +2837,7 @@ where go : TacticM (Option (Expr × Array (Nat × Nat × Nat × Option Nat))) :=
   let (mEq, mTiles, mGet, mOf) := (ms[0]!.mvarId!, ms[1]!.mvarId!, ms[2]!.mvarId!, ms[3]!.mvarId!)
   -- (the goals with the pieces' function applied)
   let goal (m : MVarId) : MetaM MVarId := do
-    m.replaceTargetDefEq (← Core.betaReduce (← instantiateMVars (← m.getType)))
+    normRecordGoal (← m.replaceTargetDefEq (← Core.betaReduce (← instantiateMVars (← m.getType))))
   let id (s : String) : Ident := mkIdent (.mkSimple s)
   unless ← closeWith (← goal mEq) (← `(tactic| exact fun _ => rfl)) do return none
   unless ← closeWith (← goal mTiles) (← `(tactic| decide)) do return none
@@ -3662,7 +3744,7 @@ where
             (Zig.Full.decode_of_extract_all $(id "hs") $hi) ?_)
         else `(tactic| refine Zig.Full.Auto.result_bind_of_pure $hi ?_))
     tacs := tacs.push (← `(tactic| rfl))
-    unless ← closeSeq hd.mvarId! tacs do
+    unless ← closeSeq (← normRecordGoal hd.mvarId!) tacs do
       trace[fsym] "bytes of {T}: the decoding of the fields not proved"; return none
     let pf ← mkAppM ``Zig.Full.ReadsAt.mono #[acc, ← instantiateMVars hd]
     unless ← isDefEq t (← inferType pf) do return none

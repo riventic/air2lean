@@ -8,22 +8,16 @@ structure SwapCtx where
   val : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc SwapCtx where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.flag), (8, Zig.Enc.encode v.val)]
-  decode bs := do pure { flag := ← Zig.Enc.decodeAt bs 0, val := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc SwapCtx :=
+  Zig.Enc.record 16 8 (fun (v : SwapCtx) => (v.flag, v.val)) (fun t => ({ flag := t.1, val := t.2 } : SwapCtx)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 32))))
 
 structure RaceCtx where
   flag : Zig.Ptr
   val : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc RaceCtx where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.flag), (8, Zig.Enc.encode v.val)]
-  decode bs := do pure { flag := ← Zig.Enc.decodeAt bs 0, val := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc RaceCtx :=
+  Zig.Enc.record 16 8 (fun (v : RaceCtx) => (v.flag, v.val)) (fun t => ({ flag := t.1, val := t.2 } : RaceCtx)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 32))))
 
 inductive Phase where
   | idle
@@ -63,42 +57,30 @@ structure CounterCtx where
   n : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc CounterCtx where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.counter), (8, Zig.Enc.encode v.n)]
-  decode bs := do pure { counter := ← Zig.Enc.decodeAt bs 0, n := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc CounterCtx :=
+  Zig.Enc.record 16 8 (fun (v : CounterCtx) => (v.counter, v.n)) (fun t => ({ counter := t.1, n := t.2 } : CounterCtx)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 32))))
 
 structure ClaimCtx where
   phase : Zig.Ptr
   wins : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc ClaimCtx where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.phase), (8, Zig.Enc.encode v.wins)]
-  decode bs := do pure { phase := ← Zig.Enc.decodeAt bs 0, wins := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc ClaimCtx :=
+  Zig.Enc.record 16 8 (fun (v : ClaimCtx) => (v.phase, v.wins)) (fun t => ({ phase := t.1, wins := t.2 } : ClaimCtx)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
 
 structure atomic_Value_u32 where
   raw : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_u32 where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_u32 :=
+  Zig.Enc.record 4 4 (fun (v : atomic_Value_u32) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_u32)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 32)))
 
 structure atomic_Value_threads_Phase where
   raw : Phase
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_threads_Phase where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_threads_Phase :=
+  Zig.Enc.record 4 4 (fun (v : atomic_Value_threads_Phase) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_threads_Phase)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Phase)))
 
 structure Thread_SpawnConfig where
   stack_size : BitVec 64
