@@ -76,7 +76,11 @@
     "unqualified-build-mode": [],
     "no-libc": ["MTH-05"],
     "asm-cpu-features": ["ASM-09"],
-    "weak-exports": ["EXT-07"]
+    "weak-exports": ["EXT-07"],
+    "platform-libm": ["MTH-08"]
+  },
+  "admission_only": {
+    "MTH-08": "platform-libm"
   },
   "float_semantics": {
     "ieee": [],
@@ -196,7 +200,11 @@
     "ZigLean.Float.Allowed": ["MTH-01"],
     "ZigLean.Float.RoundTrip": ["MTH-01"],
     "ZigLean.Float.Error": ["MTH-01"],
+    "ZigLean.Float.Between": ["MTH-01"],
+    "ZigLean.Float.Enclosure": ["MTH-01"],
     "ZigLean.Float.Libm": ["MTH-02"],
+    "ZigLean.Float.LibmContract": ["MTH-01"],
+    "ZigLean.Float.PlatformLibm": ["MTH-08"],
     "ZigLean.Float.CompilerRt": ["MTH-03"],
     "ZigLean.Sep.Heap": ["SEM-02"],
     "ZigLean.Sep.Assert": ["SEM-02"],
@@ -387,6 +395,7 @@
     {"premise": "TMR-02", "scope": "closure", "pattern": "TimedSched|AwakeEnvironment|NoCancellation"},
     {"premise": "ENV-02", "scope": "closure", "pattern": "(?:^|\\.)(?:[A-Za-z]*[oO]ps\\.clock|Req\\.clock|ClockLe|clockMonotone|withOsClock)$"},
     {"premise": "MTH-02", "scope": "closure", "pattern": "(?:^|\\.)libm(?:\\.|$)"},
+    {"premise": "MTH-08", "scope": "closure", "pattern": "(?:^|\\.)PlatformLibm(?:\\.|$)"},
     {"premise": "MTH-03", "scope": "closure", "pattern": "Rt016|(?:^|\\.)mulRt$|RtChk|Xf3$|fmaRtFused"},
     {"premise": "MTH-04", "scope": "closure", "pattern": "softF80Chk|Xf3$|fmaFused|fmaRtFused|sqrtF80ViaF64"},
     {"premise": "TRU-07", "scope": "closure", "pattern": "(?:^|\\.)boolEncLoose(?:_|$)"},
@@ -447,6 +456,7 @@
     "MTH-02": ["MTH-01", "TRU-04"],
     "MTH-03": ["MTH-01"],
     "MTH-04": ["MTH-01"],
+    "MTH-08": ["MTH-02"],
     "ASM-01": ["TRU-04", "ASM-04"],
     "ASM-02": ["ASM-01"],
     "ASM-05": ["ASM-04"],

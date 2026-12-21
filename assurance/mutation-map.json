@@ -2800,10 +2800,54 @@
       ]
     },
     "F02": {
-      "categories": [],
-      "negative_tests": [],
-      "mutants": [],
-      "note": "No implementation to mutate: F02 is a design (docs/research/F02.md) with recorded native probes. No `LibmContract` premise, contract instance or numeric client exists; the transcendental operations keep the opaque behaviour they had before the row. Negative tests and mutants (a contract of the wrong libm for the profile, a widened error bound, a dropped domain condition) are due with the first contract."
+      "categories": [
+        "profile-selection"
+      ],
+      "negative_tests": [
+        {
+          "path": "tests/roadmap/profiles/test_cli.py",
+          "anchor": "def check_platform_libm"
+        },
+        {
+          "path": "tests/roadmap/premises/test_premises.py",
+          "anchor": "def test_admission_only_premise"
+        },
+        {
+          "path": "tests/roadmap/float-semantics/test_labels.py",
+          "anchor": "def test_contract_label_names_the_assumed_implementation"
+        },
+        {
+          "path": "tests/roadmap/libm-contract/test_native.py",
+          "anchor": "def test_unfaithful_results_are_rejected"
+        }
+      ],
+      "mutants": [
+        {
+          "name": "platform-libm-premise-unadmitted",
+          "path": "tests/roadmap/mutation-map/mutants.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "libm-native-bound-widened",
+          "path": "tests/roadmap/mutation-map/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "libm-native-domain-dropped",
+          "path": "tests/roadmap/mutation-map/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "exp-upper-bound-widened",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "log-domain-includes-zero",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        }
+      ]
     },
     "F03": {
       "categories": [],

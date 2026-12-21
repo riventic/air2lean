@@ -179,6 +179,7 @@ def config_ids(config: dict) -> list[tuple[str, str]]:
     found += [(f"profiles.{k}", p) for k, p in config["profiles"].items()]
     found += [(f"float_semantics.{k}", p) for k, ps in config["float_semantics"].items() for p in ps]
     found += [(f"admissions.{k}", p) for k, ps in config.get("admissions", {}).items() for p in ps]
+    found += [("admission_only", p) for p in config.get("admission_only", {})]
     found += [("source_axiom", p) for p in config["source_axiom"]]
     found += [(f"runtime_modules.{m}", p) for m, ps in config["runtime_modules"].items() for p in ps]
     found += [(f"rules[{i}]", r["premise"]) for i, r in enumerate(config["rules"])]
@@ -805,7 +806,8 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
 # Translator flags that are admission opt-ins, by the name the header records (`admission`).
 ADMISSION_FLAGS = {"--allow-unqualified-build-mode": "unqualified-build-mode", "--assume-no-libc": "no-libc",
                    "--assume-asm-cpu-features": "asm-cpu-features",
-                   "--assume-weak-exports": "weak-exports"}
+                   "--assume-weak-exports": "weak-exports",
+                   "--assume-platform-libm": "platform-libm"}
 
 
 def example_admissions(lean: LeanFile) -> list[str]:
@@ -847,6 +849,9 @@ def profile_premises(config: dict, lean: LeanFile) -> tuple[list[str], str]:
     # ASM-09 is about named CPU features (`--assume-asm-cpu-features <f,...>`).
     if "asm_cpu_features" in record:
         why += f" (CPU features {','.join(record['asm_cpu_features'])})"
+    # MTH-08 is about one platform's libm (`--assume-platform-libm`).
+    if "platform_libm" in record:
+        why += f" (libm {record['platform_libm']})"
     return premises, why
 
 
@@ -980,6 +985,13 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
     if gate:
         for premise in [*config["generated_premises"], config["profiles"]["gate-time"]]:
             via.setdefault(premise, []).append("gate-time generated import")
+    # An admission-only premise is an assumption that the translator admits per profile: a theorem
+    # may assume it only over translations that all record the opt-in.
+    for premise, admission in config.get("admission_only", {}).items():
+        if premise in via and (gate or not generated or not all(
+                premise in profile_premises(config, repo.files[rel])[0] for rel in generated)):
+            raise ValueError(f"{theorem.file.rel}: {theorem.name} assumes {premise} without a translation "
+                             f"that records the admission {admission}")
     if binding is not None:
         binding["targets"] = ({recorded_target(repo.files[rel].header) for rel in generated}
                               | ({None} if gate else set()))

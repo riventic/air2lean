@@ -41,7 +41,7 @@ def translator : Revision.Translator := translator_revision%
 
 def usage : String :=
   "usage: air2lean <air-dir> -o <out.lean> --namespace <Ns> [--prefix <p>] " ++
-    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--allocator-model std|translated] [--io-model std|translated]\n" ++
+    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-platform-libm] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--allocator-model std|translated] [--io-model std|translated]\n" ++
     "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--allocator-model std|translated] [--io-model std|translated]\n" ++
     "       air2lean --print-op-table\n" ++
     "       air2lean --print-asm-feature-table\n" ++
@@ -63,6 +63,8 @@ def help : String :=
   "                               docs/build-modes.md does not qualify (recorded in the header).\n" ++
   "  --assume-no-libc             The program links no libc: admit the f128 ops that call long double\n" ++
   "                               libm routines where c_longdouble is f128 (recorded in the header).\n" ++
+  "  --assume-platform-libm       The platform's f32/f64 transcendental routines meet LibmContract\n" ++
+  "                               (premise MTH-08; recorded in the header); see docs/floats.md.\n" ++
   "  --assume-asm-cpu-features <f,...>  Admit inline asm that needs these CPU features (lzcnt,popcnt)\n" ++
   "                               although the profile's CPU lacks them: the running CPU has them\n" ++
   "                               (premise ASM-09; recorded in the header). Other asm whose feature\n" ++
@@ -131,6 +133,9 @@ structure Args where
   assumeNoLb : Bool := false
   /-- `--assume-no-libc` (`Dialect.noLibc`); recorded in the generated header. -/
   assumeNoLibc : Bool := false
+  /-- `--assume-platform-libm` (`BuildProfile.platformLibm`, premise MTH-08); recorded in the
+  generated header with the platform's libm. -/
+  assumePlatformLibm : Bool := false
   /-- `--assume-asm-cpu-features <f,...>`: the features that `checkAsmCpuFeatures` admits
   although the profile lacks them (premise ASM-09; `parseAsmCpuFeatures`); recorded in the
   generated header. -/
@@ -225,6 +230,9 @@ private partial def parseArgsGo (args : List String)
   | "--assume-no-libc" :: rest =>
     (parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate).map
       (fun a => { a with assumeNoLibc := true })
+  | "--assume-platform-libm" :: rest =>
+    (parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate).map
+      (fun a => { a with assumePlatformLibm := true })
   | "--assume-weak-exports" :: rest =>
     (parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate).map
       (fun a => { a with assumeWeakExports := true })
@@ -567,6 +575,12 @@ private def run (args : List String) : IO UInt32 := do
         | .ok profile =>
           if a.assumeNoLibc && profile.linkLibc == some true then
             return ← die "--assume-no-libc contradicts profile.link_libc = true"
+          let platformLibm ← if !a.assumePlatformLibm then pure none else
+            match profile.platformLibm with
+            | .error e => return ← die e
+            | .ok platform => pure (some platform)
+          if platformLibm.isSome && !funcs.any (·.allInsts.any (·.op matches .libm ..)) then
+            return ← die "--assume-platform-libm: the program calls no transcendental function"
           if !a.registryTemplate || a.canonCertificate then
             if let .error e := checkAsmCpuFeatures funcs profile (a.asmCpuFeatures.getD []) then
               return ← die e
@@ -595,12 +609,17 @@ private def run (args : List String) : IO UInt32 := do
             let optIns := (if a.allowUnqualified then ["unqualified-build-mode"] else []) ++
               (if a.assumeNoLibc then ["no-libc"] else []) ++
               (if a.asmCpuFeatures.isSome then ["asm-cpu-features"] else []) ++
-              (if a.assumeWeakExports then ["weak-exports"] else [])
+              (if a.assumeWeakExports then ["weak-exports"] else []) ++
+              (if platformLibm.isSome then ["platform-libm"] else [])
             let admission := if optIns.isEmpty then [] else
               [("admission", Lean.Json.str (",".intercalate optIns))]
             -- ASM-09 names its features: the claim is about exactly these.
             let admission := admission ++ match a.asmCpuFeatures with
               | some features => [("asm_cpu_features", Lean.toJson features)]
+              | none => []
+            -- MTH-08 names the platform's libm.
+            let admission := admission ++ match platformLibm with
+              | some platform => [("platform_libm", Lean.Json.str platform)]
               | none => []
             let admission := admission ++ if a.allocatorModel == .translated then
               [("allocator_model", Lean.Json.str "translated")] else []

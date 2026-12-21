@@ -57,6 +57,7 @@ FINGERPRINTS = 'tests/roadmap/stable-generation/test_fingerprints.py'
 FINGERPRINT_TEST = 'FingerprintTests.test_fold_invalidation_and_sidecar_checks'
 WASM = 'tests/roadmap/wasm-correspondence/test_correspondence.py'
 C_FRONTEND = 'tests/roadmap/c-frontend/test_run.py'
+LIBM = 'tests/roadmap/libm-contract/test_native.py'
 
 # name -> (script, anchor, replacement, test file, module global holding the script, killing tests)
 MUTANTS = {
@@ -129,6 +130,21 @@ MUTANTS = {
     'float-header-selection-ignored': (
         'scripts/float-semantics.py', "            return metadata.get('float_semantics')\n", '',
         FLOATS, 'fs', ('SourceTests.test_compiler_rt_label_needs_compiler_rt_translation',)),
+    # F02: premise MTH-08 needs a translation that records --assume-platform-libm.
+    'platform-libm-premise-unadmitted': (
+        'scripts/premises.py', '        if premise in via and (gate or', '        if False and (gate or',
+        PREMISES, 'premises', ('FixtureTests.test_admission_only_premise',)),
+    # F02: the native rows must reject a result two floats away from the exact value.
+    'libm-native-bound-widened': (
+        'tests/roadmap/libm-contract/native.py',
+        'fmt.at(at - 1), fmt.at(at), fmt.at(at + 1)', 'fmt.at(at - 2), fmt.at(at), fmt.at(at + 2)',
+        LIBM, 'native', ('Judge.test_unfaithful_results_are_rejected',)),
+    # F02: the logarithm of a negative number is a NaN.
+    'libm-native-domain-dropped': (
+        'tests/roadmap/libm-contract/native.py',
+        "if op.startswith('log') and value < 0:\n        return",
+        "if op.startswith('log') and value < 0:\n        return None, None\n        return",
+        LIBM, 'native', ('Judge.test_log_domain_condition',)),
     # I09: release metadata must reject a host outside the supported host set.
     'compat-unknown-host-accepted': (
         'scripts/compat.py', ' or any(h not in KNOWN_HOSTS for h in hosts)', '',

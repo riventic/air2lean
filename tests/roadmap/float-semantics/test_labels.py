@@ -120,6 +120,8 @@ class RegistryTests(unittest.TestCase):
             (dict(BOTH, zig_versions=EVERY[:-1]), 'must list every supported Zig version'),
             (dict(BOTH, zig_versions=EVERY[1:]), 'must list every supported Zig version'),
             (dict(BOTH, zig_versions=list(reversed(EVERY))), 'sorted unique Zig versions'),
+            (dict(IEEE, semantics='libm-contract'), 'invalid label fields'),
+            (dict(IEEE, semantics='libm-contract', implementation='mingw'), 'needs an implementation of'),
         ]
         for entry, message in cases:
             with self.subTest(entry=entry):
@@ -170,6 +172,12 @@ class RegistryTests(unittest.TestCase):
         text = 'namespace A\nnonvacuity_witness t := ⟨Float.zero⟩\nliveness_witness t :=\n  rfl\nend A\n'
         self.assertEqual([(k, n) for k, n, _ in fs.declarations(text)],
                          [('theorem', 'A.t.nonvacuous'), ('theorem', 'A.t.returns')])
+
+    def test_field_of_a_prop_structure_is_a_labelable_declaration(self):
+        text = ('namespace Zig\n\nstructure Good (f : F32) : Prop where\n  /-- doc: x -/\n  low : ∀ q, q ≤ f\n'
+                '  high (q : Rat) : f ≤ q\n\nstructure Data where\n  x : F32\n\nend Zig\n')
+        self.assertEqual([(kind, name) for kind, name, _ in fs.declarations(text)],
+                         [('field', 'Zig.Good.low'), ('field', 'Zig.Good.high')])
 
     def test_named_instance_is_a_labelable_declaration(self):
         # A proof-valued instance can reach the float model (the compiled audit labels it); the
@@ -406,6 +414,26 @@ class GraphTests(unittest.TestCase):
             with self.subTest(name=name, entry=entry):
                 report = self.report(self.raw([(name, dependencies)], extra), self.labels(**{name: entry}))
                 self.assertEqual(self.classes(report), [(name, 'float-semantics-mismatch')])
+
+    def test_contract_label_names_the_assumed_implementation(self):
+        """`libm-contract@open` for a contract that is a hypothesis, `@<platform>` exactly with
+        the platform premise (MTH-08)."""
+        open_, musl = ({'semantics': 'libm-contract', 'implementation': i, 'targets': ['x86_64-linux'],
+                         'correspondence': 'model'} for i in ('open', 'musl'))
+        extra = [self.node('Zig.LibmContract', 'ZigLean.Float.LibmContract', ['Zig.Float.add']),
+                 self.node('Zig.PlatformLibm', 'ZigLean.Float.PlatformLibm', ['Zig.LibmContract'])]
+        for dependency, entry, label in [
+                ('Zig.LibmContract', open_, 'libm-contract@open'), ('Zig.PlatformLibm', musl, 'libm-contract@musl')]:
+            report = self.report(self.raw([('spec', [dependency])], extra), self.labels(spec=entry))
+            self.assertEqual(report['status'], 'pass', report['violations'])
+            self.assertEqual(report['float_semantics']['labels'], {label: 1})
+            record = next(t for t in report['theorems'] if t['name'] == 'spec')['float_semantics']
+            self.assertEqual(record, dict(entry, scope='stated', label=label, binary_correspondence='not_claimed'))
+        for dependency, entry in [('Zig.LibmContract', IEEE), ('Zig.PlatformLibm', IEEE), ('Zig.Float.add', open_),
+                                  ('Zig.LibmContract', musl), ('Zig.PlatformLibm', open_)]:
+            with self.subTest(dependency=dependency, entry=entry):
+                report = self.report(self.raw([('spec', [dependency])], extra), self.labels(spec=entry))
+                self.assertEqual(self.classes(report), [('spec', 'float-semantics-mismatch')])
 
     def test_labels_record_targets(self):
         for targets in (['aarch64-macos'], ['x86_64-linux'], ALL_TARGETS):
