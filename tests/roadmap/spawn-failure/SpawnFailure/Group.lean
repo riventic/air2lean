@@ -3,7 +3,7 @@ import ZigLean.Sep.Full.ThreadSpawn
 import ZigLean.Sep.Full.Local
 import ZigLean.Sep.Full.ThreadFacts
 import ZigLean.Sep.Full.Init
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Full.AutoWP
 
 /-!
 # `groupAsync`: the same result for assignment and caller fallback
@@ -237,55 +237,80 @@ theorem spawner0 {G : ThreadId → Gh} {m : Mem} (hi : Inv v G m) :
     · exact hk 0 true false hi.t0 _
     · exact hk 1 true gt r1 _
 
-/-! ## The child -/
+/-! ## The child
+
+What changes the protocol at the child's step is a lemma about the invariant; the walk is
+`fsym`'s (`dispatch_spec`). -/
+
+/-- A child that is not done is thread 1 and owns its flag, with `0`. -/
+theorem kid_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r : Res} {x : Ptr} {ax : Nat}
+    {w : BitVec 32} (hi : (proto v).inv G m) (hu : 0 < u) (hgu : G u = .kid r x ax w false) :
+    u = 1 ∧ 1 < m.threads.size ∧ ∃ rO b, FOwned (upd (ownOf G m) 1 r) rO { m with current := 1 } ∧
+      x.block = some b ∧ x.off = 0 ∧ ax % 4 = 0 ∧ flagA x ax b 0 r := by
+  have hi : Inv v G m := hi
+  obtain ⟨hj, hut, rfl⟩ := kid_live hi hu hgu
+  obtain ⟨b, hka⟩ := hi.kids 1 _ _ _ _ _ hgu
+  obtain ⟨⟨hxb, hx0, hax⟩, hfl⟩ := sep_lift.mp hka
+  obtain ⟨rO, ho⟩ := hi.own
+  have hown : upd (ownOf G m) 1 r = ownOf G m := by
+    rw [show r = ownOf G m 1 by unfold ownOf; rw [hj, hgu]; rfl, upd_same]
+  exact ⟨rfl, hut, rO, b, by rw [hown]; exact ho.current 1, hxb, hx0, hax, hfl⟩
+
+/-- The child's end: it owns its flag, now with its value. -/
+theorem kid_done {G : ThreadId → Gh} {m m' : Mem} {r r' rO : Res} {x : Ptr} {ax : Nat}
+    {w : BitVec 32} {b : BlockId} (hi : (proto v).inv G m) (hgu : G 1 = .kid r x ax w false)
+    (ho : FOwned (upd (ownOf G m) 1 r') rO m') (hxb : x.block = some b) (hx0 : x.off = 0)
+    (hax : ax % 4 = 0) (hq : flagA x ax b w r') (hth : m'.threads = m.threads)
+    (hgr : m'.groups = m.groups) :
+    (proto v).inv (upd G 1 (.kid r' x ax w true)) m' := by
+  have hi : Inv v G m := hi
+  have hj : joinedB m 1 = false := (kid_live hi (by decide) hgu).1
+  refine ⟨⟨rO, ?_⟩, fun u' h' x' ax' w' d' hw => ?_, ?_, ?_⟩
+  · rw [ownOf_upd hth hj]; exact ho
+  · by_cases hwu : u' = 1
+    · subst hwu; rw [upd_self] at hw; cases hw
+      exact ⟨b, sep_lift.mpr ⟨⟨hxb, hx0, hax⟩, hq⟩⟩
+    · rw [upd_ne _ _ hwu] at hw; exact hi.kids u' _ _ _ _ _ hw
+  · obtain ⟨ph, w₀, hm, B, h0, hB, hma, hsh⟩ := hi.main
+    refine ⟨ph, w₀, hm, B, by rw [upd_ne _ _ (by decide)]; exact h0, hB, hma, ?_⟩
+    have hnone : ∀ k, 1 < k → (∀ j, k ≤ j → G j = .none) →
+        ∀ j, k ≤ j → upd G 1 (.kid r' x ax w true) j = .none := by
+      intro k hk hn j hj
+      rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn j hj
+    have hrec : ∀ jn, KidRec m 1 jn → KidRec m' 1 jn := by
+      intro jn hr; unfold KidRec at hr ⊢; rw [hth]; exact hr
+    cases ph with
+    | solo => exact absurd (hsh.2.2 1 (by decide)) (by rw [hgu]; exact fun h => by cases h)
+    | async =>
+      obtain ⟨hsz, r1, hgr', ⟨h', d', hk⟩, hn⟩ := hsh
+      rw [hgu] at hk; cases hk
+      exact ⟨by rw [hth]; exact hsz, hrec _ r1, by rw [hgr]; exact hgr',
+        ⟨r', true, by rw [upd_self]⟩, hnone 2 (by decide) hn⟩
+    | taken =>
+      obtain ⟨hsz, r1, hgr', ⟨h', d', hk⟩, hn⟩ := hsh
+      rw [hgu] at hk; cases hk
+      exact ⟨by rw [hth]; exact hsz, hrec _ r1, by rw [hgr]; exact hgr',
+        ⟨r', true, by rw [upd_self]⟩, hnone 2 (by decide) hn⟩
+    | joined =>
+      obtain ⟨-, -, -, ⟨h', hk⟩, -⟩ := hsh
+      rw [hgu] at hk; cases hk
+  · rw [hth]; exact hi.t0
+
+/-- `main` spawned every thread, also after a step that keeps the threads. -/
+theorem joined_of {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} (hi : (proto v).inv G m)
+    (hth : m'.threads = m.threads) (hu : 0 < u) : joinedAll u m' :=
+  joinedAll_of_main (fun r hr => spawner0 hi r (by rwa [hth] at hr)) hu
 
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto v).init tgt g) (u : ThreadId)
-    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : Inv v G m) :
+    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : (proto v).inv G m) :
     (proto v).WP u (dispatch tgt) ((proto v).QKid u) G { m with current := u } d := by
   cases tgt with
   | writeWorker a =>
     obtain ⟨x, w⟩ := a
     obtain ⟨r, ax, rfl⟩ := hg
-    obtain ⟨hj, hut, rfl⟩ := kid_live hi hu hgu
-    obtain ⟨bx, hka⟩ := hi.kids 1 _ _ _ _ _ hgu
-    obtain ⟨⟨hxb, hx0, hax⟩, hfl⟩ := sep_lift.mp hka
-    obtain ⟨rO, ho⟩ := hi.own
-    have hown : ownOf G m 1 = r := by unfold ownOf; rw [hj, hgu]; rfl
-    show (proto v).WP 1 ((fun _ => ()) <$> ConcM.liftMem (writeWorker x w)) _ G _ d
-    refine WP.map (WP.liftMem_fownedS (writeWorker_spec w hxb hx0 hax) (ho.current 1) rfl hut
-      (by rw [hown]; exact hfl) fun _ m' rQ _ _ ho' hq hs => ?_)
-    refine ⟨.kid rQ x ax w true, ?_, ⟨_, _, _, _, rfl⟩, fun _ => ?_⟩
-    · refine ⟨⟨rO, ?_⟩, fun u' h' x' ax' w' d' hw => ?_, ?_, ?_⟩
-      · rw [ownOf_upd hs.threads hj]; exact ho'
-      · by_cases hwu : u' = 1
-        · subst hwu; rw [upd_self] at hw; cases hw
-          exact ⟨bx, sep_lift.mpr ⟨⟨hxb, hx0, hax⟩, hq⟩⟩
-        · rw [upd_ne _ _ hwu] at hw; exact hi.kids u' _ _ _ _ _ hw
-      · obtain ⟨ph, w₀, hm, B, h0, hB, hma, hsh⟩ := hi.main
-        refine ⟨ph, w₀, hm, B, by rw [upd_ne _ _ (by decide)]; exact h0, hB, hma, ?_⟩
-        have hnone : ∀ k, 1 < k → (∀ j, k ≤ j → G j = .none) →
-            ∀ j, k ≤ j → upd G 1 (.kid rQ x ax w true) j = .none := by
-          intro k hk hn j hj
-          rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn j hj
-        have hrec : ∀ jn, KidRec m 1 jn → KidRec m' 1 jn := by
-          intro jn hr; unfold KidRec at hr ⊢; rw [hs.threads]; exact hr
-        cases ph with
-        | solo => exact absurd (hsh.2.2 1 (by decide)) (by rw [hgu]; exact fun h => by cases h)
-        | async =>
-          obtain ⟨hsz, r1, hgr, ⟨h', d', hk⟩, hn⟩ := hsh
-          rw [hgu] at hk; cases hk
-          exact ⟨by rw [hs.threads]; exact hsz, hrec _ r1, by rw [hs.groups]; exact hgr,
-            ⟨rQ, true, by rw [upd_self]⟩, hnone 2 (by decide) hn⟩
-        | taken =>
-          obtain ⟨hsz, r1, hgr, ⟨h', d', hk⟩, hn⟩ := hsh
-          rw [hgu] at hk; cases hk
-          exact ⟨by rw [hs.threads]; exact hsz, hrec _ r1, by rw [hs.groups]; exact hgr,
-            ⟨rQ, true, by rw [upd_self]⟩, hnone 2 (by decide) hn⟩
-        | joined =>
-          obtain ⟨-, -, -, ⟨h', hk⟩, -⟩ := hsh
-          rw [hgu] at hk; cases hk
-      · rw [hs.threads]; exact hi.t0
-    · exact joinedAll_of_main (fun r hr => spawner0 hi r (by rwa [hs.threads] at hr)) (by decide)
+    obtain ⟨rfl, hlt, rO, b, ho, hxb, hx0, hax, hfl⟩ := kid_facts hi hu hgu
+    unfold dispatch
+    fsym [writeWorker_spec w hxb hx0 hax, kid_done hi hgu, joined_of hi, Proto.QKid]
 
 /-! ## `main`: the two outcomes of `Group.async` -/
 
