@@ -438,8 +438,12 @@ corrected SC order, docs/research/C10.md):
   excludes it, also when it holds only for threads without a weaker read.
 * `sb+relay`: a store buffering in which each writer hands over to the other reader by a relaxed
   flag (locations 2 and 3). A rule that lifts the bound only for a `seq_cst` store that is in the
-  reader's own past excludes it. -/
+  reader's own past excludes it.
+* `rwc`: the second thread reads the `seq_cst` store by an acquire load. A rule that keeps the bound
+  after an acquire read excludes it. -/
 def scRuleTests : List Test := [
+  { name := "rwc", variant := "sc_acquire", regs := 3, threads :=
+      [[.st x 1 seqCst], [.ld x 0 acquire, .ld y 1 seqCst], [.st y 1 seqCst, .ld x 2 seqCst]] },
   { name := "isa2", variant := "sc_x", regs := 2, final := true, threads :=
       [[.st x 2 seqCst, .st y 1 relaxed], [.ld y 0 relaxed, .st x 1 relaxed], [.ld x 1 seqCst]] },
   { name := "sb+relay", variant := "sc_xy", regs := 4, threads :=
@@ -535,9 +539,15 @@ def divergence : List (String × List String) := rows.filterMap fun r =>
   ("sb+xchg seq_cst", ["000"]), ("sb+xchg-r seq_cst", ["00"])]
 -- The outcomes that `scRuleTests` are about: RC11 allows each, and `cmpxchg` with the failure order
 -- `monotonic` may fail on an old value although its success order is `seq_cst`.
-#guard [("isa2", "sc_x", "1121"), ("sb+relay", "sc_xy", "1010"),
+#guard [("isa2", "sc_x", "1121"), ("sb+relay", "sc_xy", "1010"), ("rwc", "sc_acquire", "100"),
     ("sb+cas-fail", "seq_cst_relaxed", "00")].all fun (n, v, o) =>
   rows.any fun r => r.test.name == n && r.test.variant == v && r.rc11.contains o
+-- `sb+flag`: a relaxed read before the store buffering. RC11 still forbids `r1 = r2 = 0`, whether
+-- the flag was read or not; a rule that drops the bound after a weaker read allows `100`.
+#guard let out := oracle { name := "sb+flag", variant := "sc_xy", regs := 3, threads :=
+      [[.ld 2 0 .relaxed, .st x 1 .seqCst, .ld y 1 .seqCst], [.st y 1 .seqCst, .ld x 2 .seqCst],
+       [.st 2 1 .relaxed]] }
+  !out.contains "100" && !out.contains "000" && out.contains "111"
 -- `mp+rs`: RC11's original release sequence forbids `20` (the acquire load read the relaxed
 -- same-thread store after the release store, then x = 0); C++20's, the model's, allows it.
 #guard let r := rows.find? (·.test.name == "mp+rs") |>.get!
