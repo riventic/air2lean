@@ -52,6 +52,21 @@ A struct with a `noreturn` field (0.16.0 on) has no exporter layout and stays re
 tagged union with one inhabited variant on 0.16.0 and later, which Zig stores without a tag
 (`tests/roadmap/noreturn-variants`).
 
+## What `Io.Threaded` still needs
+
+The S6E probe (`Io.Threaded`'s futex slots; 2026-12-21) exports `futexWait`, `futexWake`,
+`Thread.*` and `Syscall.start`/`finish`/`checkCancel` with Zig 0.16.0 and 0.17.1. Before B1 every
+one of them was rejected on x86_64-linux for `noreturn` in memory. Now none of them has a
+diagnostic of its own. What remains is further down the call graph:
+
+* the `Io` handle: `Threaded.io` and `Io.Clock.now` take fields of `std.Io`, a hand-model handle
+  (E03's R1). `futexWait` needs it for its timeout, and so do the probe's callers;
+* the syscall layer: `os.linux.gettid`, `getpid` and `tgkill` reach
+  `os.linux.x86_64.syscall0`/`syscall3`, which are to be cut at OS rows
+  (thread-io-translation.md B2);
+* on aarch64-macos (0.17.1): `c.pthread_t` is an opaque type (B4) in every `Thread` and `Syscall`
+  function, and `pthread_kill` is an unbound extern (B3).
+
 ## Tests
 
 * The layout example's differential test (`examples/layout`: `waiterInit`, `waiterCopy`,
