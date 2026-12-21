@@ -1191,7 +1191,8 @@ mutual
 
 /-- A constant without an instruction reference: an integer, `bool`, `void`, an optional
 (`null` or a payload), an error, an error union (an error or a payload) and an array, struct or
-tuple of these (`Val.agg`, the items of an array with a sentinel include the sentinel). The type of each part is the constant's own. -/
+tuple of these (`Val.agg`, the items of an array with a sentinel include the sentinel). The type of
+each part is the constant's own. -/
 def constAgg (f : Func) : Val → Result Value
   | .int t n => match tyOf f t with
     | .int s w => pure (.int s w (litBV w n))
