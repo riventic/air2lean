@@ -107,6 +107,17 @@ theorem WP.liftMem_liftR {x : Result α} {Q : α → (ThreadId → γ) → Mem �
     | some (.error _), hn => simp at hn
     | some (.ok _), hn => simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hn
 
+/-- **A pure step whose result is known** (`hx`, a lemma of the program: `square_run`), as the
+caller's rule `fsym [WP.liftMem_lift_of hx]`: no stop, no error, its value. -/
+theorem WP.liftMem_lift_of {x : Result α} {v : α} {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
+    (hx : x.run = some (.ok v)) (h : Q v G m n) :
+    P.WP t (ConcM.liftMem (StateT.lift x : MemM α) : ConcM Tgt α) Q G m n :=
+  WP.liftMem_pure (by
+    simp only [StateT.run, StateT.lift]
+    apply ExceptT.ext
+    simp [ExceptT.run_map, hx]
+    rfl) rfl h
+
 /-- **A checked unsigned `+` that does not overflow** (as `add_step` of a thread's walk): its
 value as a fact. -/
 theorem WP.liftMem_add {w : Nat} {a b : BitVec w} {safe : Bool}
@@ -227,12 +238,12 @@ retain the zero-divisor error, and signed overflow uses the runtime's existing p
   obtain ⟨b, blk, o, -, -, -, rfl⟩ := load_ok h
   exact ⟨Mem.readAt_threads, Mem.readAt_current, Mem.readAt_atomics⟩
 
-/-- A free changes only the blocks (one block dies; their number stays). -/
+/-- What a free keeps: everything but the freed block's `live` flag. -/
 @[fsym_run] theorem free_runFacts {m m' : Mem} {q : Ptr} {x : Unit}
     (h : ((free q).run m).run = some (.ok (x, m'))) :
-    m'.atomics = m.atomics ∧ m'.waiters = m.waiters ∧ m'.current = m.current ∧
-      m'.threads = m.threads ∧ m'.woken = m.woken ∧ m'.groups = m.groups ∧
-      m'.blocks.size = m.blocks.size := by
+    m'.threads = m.threads ∧ m'.current = m.current ∧ m'.footprint = m.footprint ∧
+      m'.atomics = m.atomics ∧ m'.waiters = m.waiters ∧ m'.woken = m.woken ∧
+      m'.groups = m.groups ∧ m'.blocks.size = m.blocks.size := by
   obtain ⟨_, _, _, _, rfl⟩ := free_ok h
   simp
 
