@@ -147,9 +147,11 @@ def main():
                          "def uintSucc (p0 : BitVec 32) : Zig.Result (BitVec 32)",
                          "def longlongSucc (p0 : BitVec 64) : Zig.Result (BitVec 64)",
                          "  ll : BitVec 64\n",
-                         f"  size := {24 if wasm else 32}\n  align := 8\n",
+                         f"Zig.Enc.record {24 if wasm else 32} 8 (fun (v : Mixed)",
                          f"  v : Zig.{'F128' if wasm else 'F80'}\n",
-                         "Zig.Enc.fields 32 [(0, Zig.Enc.encode v.tag), (16, Zig.Enc.encode v.v)]"):
+                         "Zig.Enc.record 32 16 (fun (v : Ld) => (v.tag, v.v))",
+                         "(Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) "
+                         "(Zig.Enc.Parts.last 16 "):
                 assert term in text, (version, target, term)
             checks += 1
 
