@@ -7,7 +7,8 @@
 # the stock arena's O-E run is illegal where native code has undefined behaviour); obstructions
 # O-A and O-E are kernel-checked (ArenaObstruction.lean); `free`, `resize` and `remap` are proved
 # against FAllocSpec for each module (ArenaSpec*.lean, by fsym with the updates of AllocArena/Core.lean);
-# an alloc that reserves nothing is rejected (mutant.sh); the admissions fail closed (test_cli.py).
+# an alloc that reserves nothing and a retaining reset that keeps no node are rejected (mutant.sh);
+# the admissions fail closed (test_cli.py).
 # Every Lean file is a module of the fixture's library AllocArena (tests/roadmap/lakefile.toml),
 # built by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py).
 # Zig 0.17.1: the stock arena's clients exported by exports.json (pinned by exports.lock.json) and
@@ -58,15 +59,17 @@ python3 -B scripts/fixtures.py build AllocArena
 # (AllocArena/Code.lean, `Code`'s theorems from the walks' contracts): `free`, `resize` and `remap`
 # against FAllocSpec over the ghost-epoch invariant, `reset_free_all_spec` and
 # `reset_retain_capacity_spec`, `reset_retain_with_limit_spec` (`reset`'s retaining modes: the
-# ownership contract of `free_all`; the retained capacity is not stated, ledger
-# `arena-retained-capacity`); each module's walks by `fsym` over its own code with the shared
+# next epoch with no grant and the capacity each list keeps); each module's walks by `fsym` over
+# its own code with the shared
 # updates (`free`, `resize`, `remap`, `countListCapacity`, `deinit`, `reset` in each mode, which
 # discharge the contracts; the stock arena on both
 # targets and the patched one, whose `free` and `resize` add a bounds check; the walks of the
 # other translations are `ArenaSpec*.lean`'s derived by `scripts/gen-integrity.py`); the
 # module-independent fee results of Core (`grant_return`, `own_epTok_empty`,
-# `granted_epTok_false`) and of AllocArena/Reset.lean (`reset_release`: `reset`'s ghost part;
-# `chain_sizes_le`: a list's node sizes sum to at most 2^63), the M01 statements
+# `granted_epTok_false`) and of AllocArena/Reset.lean (`reset_release`, `reset_releaseC`:
+# `reset`'s ghost part, the latter with the lists' capacities; `ownC_even`: the capacities are
+# even; `own_kept`: the kept nodes are the arena at the next epoch; `chain_sizes_le`: a list's
+# node sizes sum to at most 2^63), the M01 statements
 # (`granted_in_node`: a slice the arena takes back lies in one of its nodes;
 # `reset_free_all_frame`: `reset(.free_all)` keeps every other resource), and `loop78_ct`
 # (`reset`'s retaining modes give back every node of a list but the last).
@@ -79,7 +82,8 @@ for name in fresh_node no_apts no_header_apts_triple header_wpts; do
   theorems+=(--declaration "Zig.Full.HeaderTagCX.$name")
 done
 theorems+=(--declaration Zig.Full.HeaderMixCX.size_load_reads --declaration Zig.Full.HeaderMixCX.size_load_rule)
-for name in grant_return own_epTok_empty granted_epTok_false reset_release chain_sizes_le granted_in_node; do
+for name in grant_return own_epTok_empty granted_epTok_false reset_release reset_releaseC \
+    ownC_even own_kept chain_sizes_le granted_in_node; do
   theorems+=(--declaration "AllocArena.Core.$name")
 done
 # The specification, once for every translation (AllocArena/Code.lean: `Code`'s theorems), and

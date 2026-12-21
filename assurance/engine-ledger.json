@@ -1891,16 +1891,26 @@
   {
    "id": "arena-retained-capacity",
    "title": "The retaining reset's retained capacity is not stated",
-   "status": "open",
+   "status": "closed",
    "requester": "coordinator (takeover review of PR #468)",
-   "progress": "open (M01 register row)",
+   "progress": "DONE 2026-12-21 (lane AC, branch claude/arena-capacity): the arena's state names each list's capacity (`ownC CI γ e ctx cu cf`: `cu` the used nodes' buffer sizes `capOf`, `cf` the free list's, a ghost field `fc` of `OV` through `FreeListC`; `own = ∃ cu cf, ownC`), `reset_releaseC` keeps them through the ghost part, and both retaining modes state what they keep for every translation (`Code.reset_retain_capacity_spec`: `cu' = cu`, `cf' = cf` when the result is `true`; `Code.reset_retain_with_limit_spec`: `v0 - v0 % 2` and `v1 - v1 % 2` for `v0 = min l cu`, `v1 = min (l - v0) cf`, the even rounding of `std.mem.alignBackward(24 + v, 2)`; both `cu' ≤ cu`, `cf' ≤ cf` always; `Code.RetainPost`). Every node size is even (`ownC_even`), so `retain_capacity` keeps the exact capacity, as Zig 0.16.0's `reset` does. `KeptAt` ties the kept node's size to the list's share and capacity; `Inv78` bounds the nodes left by the list's capacity; the walks are `fsym`'s. Negative test: mutant `arena-retain-node-dropped` (tests/roadmap/alloc-arena/mutant.sh) fails ArenaSpec.Loop66C0. The hand loop invariants (`Inv66`, `Inv78`) stay P09 debt: the generator gap is recorded in register P09.",
    "request": "**`reset_retain_capacity_spec` and `reset_retain_with_limit_spec` have the same postcondition as `reset_free_all_spec` (`own (e+1) ⋆ epTok`), so they prove that both retaining modes preserve the arena's ownership contract and nothing about the capacity kept.** The internal `loop66_ct` gives every node back to the child except at most one per list (kept as it is, shrunk or grown in place, or replaced), but `Kept`'s `sz` is existential with no link to the limit `l` or to the list's capacity, and the specs forget it. Needed: strengthen `Kept` to link `sz` to `l` and the list's capacity (`capOf`), and state the retained capacity in `reset_retain_capacity_spec` / `reset_retain_with_limit_spec` (what Zig's `reset(.{ .retain_capacity })` and `.{ .retain_with_limit = l }` promise), for every translation. No statement is weakened meanwhile: docs and the README claim only the ownership contract.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-arena/ArenaSpec.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed.lean"
-   ],
+   "workaround_sites": [],
    "deletion_plan": "state the retained capacity in `reset_retain_capacity_spec` and `reset_retain_with_limit_spec` of each ArenaSpec*.lean (after the per-translation-walks row, once in the shared module) by linking `Kept`'s `sz` to the limit and the list's capacity, then close this row and drop the 'not stated' wording from docs/alloc-arena.md (also its section Allocator identity and arenas), tests/roadmap/alloc-arena/README.md and register row M01."
+  },
+  {
+   "id": "bool-premise-fact",
+   "title": "A fact under a Boolean premise of a locals projection is not used",
+   "status": "open",
+   "requester": "lane AC (arena-retained-capacity, 2026-12-21)",
+   "progress": "open (workaround: `Exit66` binds the result `ok` as a variable of its own)",
+   "request": "With `loop66`'s exit stated as `∃ s', ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI s'.ok … ⋆ …)` (`KeptAt` holds `⟪(ok = true → sz = 24 + v - v % 2) ∧ …⟫`), `fsym` leaves the residuals `{ ok := ok, local55 := l, it := it }.ok = true → sz = 24 + v0.toNat - v0.toNat % 2` with the hypothesis `ok = true → sz = 24 + v0.toNat - v0.toNat % 2` (loop66_step's past-both case: the projection of a structure literal is not reduced before the fact is matched), and in `reset_retain_capacity_ct` `s'.ok = true → sz - 24 = capOf ns - capOf ns % 2 ∧ …` with the hypotheses `s'.ok = true → sz = 24 + capOf ns - capOf ns % 2` (a fact under a premise `b = true` of a Boolean term is not an arithmetic fact, `isArithProp`, so `omega` does not use it after the goal's premise is introduced). Reproducer: tests/roadmap/alloc-arena/ArenaSpec/Retain.lean's `Exit66` with `FAssn.ex fun s' => ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI s'.ok v0 (capOf nsu) pu ⋆ KeptAt CI s'.ok v1 (capOf nsf) pf ⋆ …)`. Needed: a goal's projection of a constructor reduced, and a hypothesis `b = true → φ` used as `φ` once the goal's premise `b = true` is introduced (or cases on `b`).",
+   "workaround_sites": [
+    "tests/roadmap/alloc-arena/ArenaSpec/Retain.lean",
+    "tests/roadmap/alloc-arena/ArenaSpecMacos/Retain.lean",
+    "tests/roadmap/alloc-arena/ArenaSpecFixed/Retain.lean"
+   ],
+   "deletion_plan": "state `Exit66` of each ArenaSpec*/Retain.lean over the locals `s'` again (`KeptAt CI s'.ok …`) once `fsym` closes both residuals; the walks are unchanged."
   },
   {
    "id": "gen-bool-encoding",
