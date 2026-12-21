@@ -38,7 +38,9 @@
 # items; a precondition about another array, a part of it or another bound is not used)
 # and error outcomes (Errors: `FErrTriple` claims of a bounds check, a store into a `const`
 # global and a failing index check; a function that returns, a wrong error and a store into owned
-# bytes rejected).
+# bytes rejected)
+# and items through a pointer that moved or has a signed index (ItemPtr; a pointer outside the array
+# or between two items, and an item of another index, rejected).
 # LedgerOpen holds the smallest goal of each open engine-ledger row as an expected failure.
 # Its large user is
 # the FixedBufferAllocator

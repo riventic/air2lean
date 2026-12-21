@@ -93,8 +93,8 @@ calls with 20 to 30 facts.
   nonzero divisor, not `minInt / -1`, a count below the width, an exact result); an unsigned
   result is stated by its value, a signed one as an equation, whose value the solver reads
   (`toNat_sdiv`; `srem_eq_zero` for an exact division, a C pointer difference). The
-  signed-overflow and shift-count conditions are in `fsym_arith` as values, so the generated guards prove them
-  (client: `tests/roadmap/zig017/divceil/DivCeil/Proof.lean`, every generated `@divCeil`).
+  signed-overflow and shift-count conditions are in `fsym_arith` as values, so the generated
+  guards prove them (client: `tests/roadmap/zig017/divceil/DivCeil/Proof.lean`, every generated `@divCeil`).
 * `ZigLean/Sep/Full/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).
