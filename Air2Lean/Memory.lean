@@ -684,6 +684,22 @@ def fnPtrTyName? (types : Array Ty) (ty : TyId) : Option String := do
   let .other tn := child | none
   pure tn
 
+/-- `--io-model translated`: the slots of `Io.VTable` without a contract (`ioSlotContracts`),
+each with its function type, as any translated function of the program declares the struct. An
+indirect call of such a type whose callee is not read from a slot of `Io.VTable` (a slot's
+function copied to a local, or passed to another function) is rejected (`programIssues`): the
+slot check at the call site (`checkIoSlotCall`) cannot see where the pointer came from. -/
+def ioUncontractedSlotTys (funcs : Array Func) : Array (String × String) :=
+  funcs.foldl (init := #[]) fun acc f =>
+    if f.ioModel != .translated then acc else
+    f.types.foldl (init := acc) fun acc t => match t with
+      | .struct "Io.VTable" _ fields => fields.foldl (init := acc) fun acc (slot, c) =>
+        if ioSlotContracts.any (·.1 == slot) then acc else
+        match fnPtrTyName? f.types c with
+        | some tn => if acc.contains (slot, tn) then acc else acc.push (slot, tn)
+        | none => acc
+      | _ => acc
+
 /-- The function type name of the indirect callee `id` (a pointer to a function). -/
 def Func.calleeFnTy? (f : Func) (id : InstId) : Option String := do
   let i ← f.allInsts.find? (·.id == id)

@@ -15,7 +15,9 @@ an open interface, proved against the slot's library contract.
   The closure cut leaves them out (`exports.json`, `io_vtable_cut` in
   `scripts/fixture-exports.py`), so they have no AIR.
 * Negatives: `clock(io)` calls through `now`, a slot without a contract. Its translation and its
-  diagnostics fail with `no contract for std.Io.now` (`test_cli.py`). `IoOpen/IoSlotNeg.lean`
+  diagnostics fail with `no contract for std.Io.now` (`test_cli.py`). `clockPassed(io)` passes
+  that slot's function to `callNow`, whose call sees no slot. It is rejected by the function
+  type of the slot. `IoOpen/IoSlotNeg.lean`
   states `roll_spec` with a client that knows only another slot, and with a claim beyond the
   contract. Both must fail at their obstruction.
 

@@ -44,8 +44,20 @@ pub fn clock(io: Io) i96 {
     return io.vtable.now(io.userdata, .awake).nanoseconds;
 }
 
+/// The `now` slot's function passed on as a plain function pointer: the call site cannot see
+/// the slot, so the call is rejected by its type (the function type of a slot without a
+/// contract).
+pub fn clockPassed(io: Io) i96 {
+    return callNow(io.vtable.now, io.userdata);
+}
+
+fn callNow(now: @FieldType(Io.VTable, "now"), userdata: ?*anyopaque) i96 {
+    return now(userdata, .awake).nanoseconds;
+}
+
 comptime {
     _ = &roll;
     _ = &rollToy;
     _ = &clock;
+    _ = &clockPassed;
 }

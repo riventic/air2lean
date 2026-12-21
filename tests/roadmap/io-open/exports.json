@@ -15,6 +15,14 @@
       "versions": ["0.17.1", "0.16.0"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "closure": ["ioslot.clock"]
+    },
+    {
+      "out": "air-clock-passed/{version}",
+      "source": "ioslot.zig",
+      "filter": "ioslot.,Io.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["ioslot.clockPassed"]
     }
   ]
 }

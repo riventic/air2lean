@@ -5639,7 +5639,7 @@ def parseAllocatorModel (value : String) : Except String AllocatorModel :=
 
 /-- `--allocator-model=V` is the same flag as `--allocator-model V`, and `--io-model=V` the
 same as `--io-model V`. -/
-def splitAllocatorModelFlag (args : List String) : List String :=
+def splitModelFlags (args : List String) : List String :=
   args.flatMap fun a =>
     if a.startsWith "--allocator-model=" then
       ["--allocator-model", (a.drop "--allocator-model=".length).toString]
@@ -5708,6 +5708,7 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
         address-space bound ({globalsLimit.1} globals, {globalsLimit.2} bytes; docs/address-placement.md)" }]
   let modelSymbols := models.foldl (fun symbols m => symbols.insert m.symbol) ({} : Std.HashSet String)
   let ioCut := ioCutFunctions funcs
+  let ioUntraced := ioUncontractedSlotTys funcs
   let (indexes, shared) := sharedDefinitionIssues funcs
   issues := issues ++ shared
   if shared.any (·.kind == .structure) then return issues
@@ -5732,6 +5733,11 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
         match index.calleeFnTy? f p with
         | none => issues := issues.push (issue .indirectCallee s!"{f.name}: inst {i.id}: indirect callee is not a function pointer")
         | some tn =>
+          if f.ioModel == .translated && (ioVTableSlot? f index.insts p).isNone then
+            if let some (slot, _) := ioUntraced.find? (·.2 == tn) then
+              issues := issues.push (issue .indirectCallee s!"{f.name}: inst {i.id}: no contract \
+                for std.Io.{slot}: the indirect callee has the function type of this slot of \
+                Io.VTable and is not read from a slot that has a contract (docs/interfaces.md §std.Io)")
           for callee in targets.getD tn #[] do
             match lookupFunction callee with
             -- E02: a registry model at a code address; `ModelRegistry.check` validated this
@@ -5788,7 +5794,7 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
             issues := issues.push (issue .callee s!"{f.name}: CALLEE_EXTERN_UNBOUND: extern function \
               '{symbol}' is bound to neither a definition nor a registry model (docs/air-json.md \
               §Extern calls)")
-          else if let some reason := rejectedThreadFn? callee then
+          else if let some reason := rejectedThreadFn? callee f.ioModel then
             issues := issues.push (issue .callee s!"{f.name}: the callee '{callee}' is outside the subset: {reason}")
           else if !modelledStdFn callee f.allocatorModel f.ioModel then
             issues := issues.push (issue .callee

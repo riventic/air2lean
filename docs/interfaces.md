@@ -171,7 +171,11 @@ The proof side belongs to the full-state framework (on main since the arena land
   stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata). A call
   through any other slot fails closed at its call site with `no contract for std.Io.<slot>`,
   whether or not the slot's type is open, in the translation and in the diagnostics
-  (`checkIoSlotCall`, `Air2Lean/Check.lean`). A slot gets a contract by adding the library
+  (`checkIoSlotCall`, `Air2Lean/Check.lean`). A slot's function that reaches a call site
+  another way (passed to another function, copied to a local) is rejected by its type: an
+  indirect call whose callee is read from no slot and whose function type is that of a slot
+  without a contract (`ioUncontractedSlotTys`, `programIssues`). The rejection is conservative:
+  a callback of the program with that type is rejected as well. A slot gets a contract by adding the library
   `FnSpec` and its row there. The futex slots will use lane E1's `IoFutexImpl`
   (`ZigLean/Sep/Full/IoFutex.lean`, not on main yet). Its operations ignore the hand `Io`
   argument, so an instance over a vtable needs no change of its statements.

@@ -76,7 +76,13 @@ def main(exe):
             report = json.loads(diag.stdout)
             assert [d["message"] for d in report["diagnostics"]] and \
                 all(NO_CONTRACT in d["message"] for d in report["diagnostics"]), diag.stdout
-            checks += 6
+            # The slot's function passed on as a plain function pointer: the call site sees no
+            # slot, and the call is rejected by its type.
+            passed = HERE / "air-clock-passed" / version
+            for extra in ((), ("--model-registry", str(REGISTRY))):
+                rejects(run(exe, passed, out, *translated, *extra),
+                        "ioslot.callNow: inst 2: " + NO_CONTRACT + ": the indirect callee has the function type")
+            checks += 7
     print(f"io-open: {checks} CLI checks passed")
 
 

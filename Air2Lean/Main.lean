@@ -185,7 +185,7 @@ private def takeModelFlag {α : Type} (flag : String) (parse : String → Except
         if seen.isSome then throw s!"duplicate {flag}\n{usage}"
         let mode ← (parse v).mapError (fun message => s!"{message}\n{usage}")
         go rest (some mode) acc
-  go (splitAllocatorModelFlag args) none []
+  go (splitModelFlags args) none []
 
 private partial def parseArgsGo (args : List String)
     (airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy : Option String)
