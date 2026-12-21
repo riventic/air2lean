@@ -21,6 +21,12 @@ memory `m₀` and must end there (`q.2 = m₀`):
   (`check view.global.ptr.records`, the counterexample that makes the pointer-byte condition of
   `GlobalsRo` necessary), and the function is outside the theorem (`ptr_out_outside`).
 
+`second(a, b) = first(b)` passes a slice parameter on (`Sem.ViewCall`). A slot that names `a`
+instead does not fit the call (`check view.call.slot.other`; its control
+`check view.call.slot.own`): the callee's answer would be known for `a` only, and the view under
+such answers has no behaviour (`check view.call.slot.view`) where the function returns `b[0]`
+(`check view.call.slot.run`).
+
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed.
 -/
@@ -97,6 +103,38 @@ def viewRun (f : Func) (m : Zig.Mem) : Option (Except Zig.Error (Value × Nat)) 
 
 def u8 (n : Nat) : Value := .int false 8 (BitVec.ofNat 8 n)
 
+/-- `second(a, b) = first(b)`, both `[]const u8`. -/
+def second : Func :=
+  { fn #[] #[⟨0, 5, .arg 0⟩, ⟨1, 5, .arg 1⟩, ⟨2, tU8, .call (.func "first") #[.inst 1]⟩,
+      ⟨3, tNoret, .ret (.inst 2)⟩] with
+    params := #[5, 5], types := types.push (.ptr "slice" true tU8),
+    layouts := layouts.push { size := some 16, align := some 8, ptrAlign := some 1 } }
+
+/-- One item each, `a[0] = 7` and `b[0] = 9`. -/
+def a : Zig.Slice := ⟨⟨some 0, 0⟩, 1⟩
+def b : Zig.Slice := ⟨⟨some 1, 0⟩, 1⟩
+def mCall : Zig.Mem :=
+  { blocks := #[{ bytes := #[.int 7], align := 1, kind := .constGlobal, live := true, addr := 4096 },
+                { bytes := #[.int 9], align := 1, kind := .constGlobal, live := true, addr := 8192 }] }
+
+/-- `first(s) = s[0]`, and its answers for the slice `a` only. -/
+def first : Oracle
+  | "first", [.slice s] => .int false 8 <$> Zig.load (BitVec 8) 1 s.ptr
+  | _, _ => StateT.lift Sem.stuck
+def firstOfA : Oracle
+  | "first", [.slice s] => if s.ptr.block = a.ptr.block then pure (u8 7) else StateT.lift Sem.stuck
+  | _, _ => StateT.lift Sem.stuck
+
+def V₂ : InstId → Option (Array Value)
+  | 0 => some #[u8 7]
+  | 1 => some #[u8 9]
+  | _ => none
+
+def fitsSlot (caller : Nat) : Bool :=
+  roInst second V₂ (fun _ => tU8) [⟨"first", [(0, caller)]⟩] ⟨2, tU8, .call (.func "first") #[.inst 1]⟩
+
+def value (x : MemM Value) : Option (Except Zig.Error Value) := (x.run' mCall).run
+
 structure Check where
   name : String
   ok : Bool
@@ -113,7 +151,13 @@ def checks : List Check := [
   -- The `var` global: the load records a read, so the view's memory is not `m₀`.
   ⟨"view.global.var.records", viewRun (f false) (m₀ .global) == some (.ok (u8 7, 1))⟩,
   -- A pointer in a `const` global's bytes to a `var` block: its load records a read.
-  ⟨"view.global.ptr.records", viewRun fPtr mPtr == some (.ok (u8 7, 1))⟩]
+  ⟨"view.global.ptr.records", viewRun fPtr mPtr == some (.ok (u8 7, 1))⟩,
+  -- A slot fits only the caller's parameter that the call passes.
+  ⟨"view.call.slot.own", fitsSlot 1⟩,
+  ⟨"view.call.slot.other", !fitsSlot 0⟩,
+  -- With the answers for the other parameter, the view disagrees with the function.
+  ⟨"view.call.slot.run", value (execFunc prog first second [.slice a, .slice b]) == some (.ok (u8 9))⟩,
+  ⟨"view.call.slot.view", value (execFuncV prog firstOfA V₂ second [.slice a, .slice b]) == none⟩]
 
 /-- `g`'s block holds `const` bytes without pointers. -/
 theorem globalsRo_const : GlobalsRo (m₀ .constGlobal) (f true) := by

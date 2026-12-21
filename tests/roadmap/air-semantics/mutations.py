@@ -859,7 +859,7 @@ CERT = {
 
 # name -> the edit of SemView.lean that weakens a hypothesis of `execFunc_view`, and the
 # declarations of SemView.lean whose proofs it breaks. The designated mutants of
-# assurance/mutation-map.json (V01).
+# assurance/mutation-map.json (V01; `view-call-slot-unchecked` V02).
 VIEWS = {
     # A read-only block (`RoBlock`, of `GlobalsRo`) without the kind condition: a writable global
     # block (`.global`) records the view's loads, so the view's memory is no longer `m₀`
@@ -873,6 +873,12 @@ VIEWS = {
     'globals-ro-bytes-dropped': one(
         '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal ∧ BytesIn R blk.bytes\n',
         '  ∃ blk, m₀.blocks[b]? = some blk ∧ blk.kind = .constGlobal\n', '', proof=['memFree_loadBytes']),
+    # A call that fits (`ViewCall.fits`) without the test that a slot names the slice parameter that
+    # the call passes: the callee's answer is known for another slice (ViewGlobals.lean,
+    # `view.call.slot.run`, `view.call.slot.view`); the proof that the slots get the caller's
+    # arguments breaks.
+    'view-call-slot-unchecked': one(
+        '(V k).isSome && (argAt f k).any (·.1 == p.2)', '(V k).isSome', '', proof=['ViewCall.fits_args']),
 }
 
 MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON), ('cert', CERT), ('view', VIEWS))

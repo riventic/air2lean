@@ -15,6 +15,8 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
 (f) Fresh recursive certificates use the compiled clique's actual motive order; replacing it
     with rendered declaration order fails. A present modeled-panic handler can break executable
     recursion without changing the complete original program's recursive cost classification.
+(g) tests/roadmap/air-view-calls: functions that pass their slice parameters on to certified
+    functions (recursive, with two slices, with a `try`) certify, and the fresh certificate checks.
 """
 import argparse
 import json
@@ -277,6 +279,34 @@ def check_clique_order(binary, tmp):
     print(f'clique: rendered {rendered}, compiler {actual}; guessed motive order rejected')
 
 
+VIEW_CALLS = {
+    # Every callee is certified by an equality.
+    'run': ['equal', 'firstDigit'],
+    # The function or a callee is a recursive view: soundness (every run that has a behaviour).
+    'sound': ['countFrom', 'countTwo', 'evenFrom', 'oddFrom'],
+}
+
+
+def check_view_calls(binary, tmp):
+    air = ROOT / 'tests/roadmap/air-view-calls/air/0.17.1'
+    gen, cert = tmp / 'ViewCallsGen.lean', tmp / 'ViewCallsCert.lean'
+    result = subprocess.run([str(binary), str(air), '-o', str(gen), '--namespace', 'ViewCalls',
+                             '--prefix', 'view_calls.', '--air-certificate', str(cert),
+                             '--air-certificate-import', gen.stem],
+                            capture_output=True, text=True, timeout=300)
+    assert result.returncode == 0, result.stdout + result.stderr
+    text = cert.read_text()
+    for kind, names in VIEW_CALLS.items():
+        for name in names:
+            assert f'theorem {name}_{kind} ' in text and f'theorem {name}_view ' in text, (kind, name)
+    for name in ('countEither', 'countStored'):
+        assert f'* `view_calls.{name}`: calls `view_calls.countFrom`' in text, name
+    # `equal` passes its two slices on in both orders: two calls of one callee.
+    assert '[⟨"view_calls.startsWith", [(0, 0), (1, 1)]⟩, ⟨"view_calls.startsWith", [(0, 1), (1, 0)]⟩]' in text
+    check_module(gen, cert, tmp)
+    print('view calls: certificates of functions that pass their slices on check')
+
+
 def check_modeled_panic_cycle(binary, tmp):
     gen, cert = translate_fixture(binary, tmp, 'panic', 'PanicCycle')
     source, generated = cert.read_text(), gen.read_text()
@@ -363,6 +393,7 @@ def main():
         check_caller(args.binary, Path(tmp))
         check_slices(args.binary, Path(tmp))
         check_clique_order(args.binary, Path(tmp))
+        check_view_calls(args.binary, Path(tmp))
         check_modeled_panic_cycle(args.binary, Path(tmp))
     print('AIR semantics Lean checks passed')
 
