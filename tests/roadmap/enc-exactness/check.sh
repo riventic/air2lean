@@ -53,7 +53,9 @@ case "${1:---check}" in
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock Zig of that version}"
     work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-enc-exactness.XXXXXX")
     trap 'rm -rf "$work"' EXIT
-    # x86_64-linux under Rosetta (docs/rosetta.md): AIR2LEAN_ROSETTA_LINK_FLAGS.
+    # x86_64-linux under Rosetta (docs/rosetta.md): AIR2LEAN_ROSETTA_LINK_FLAGS. On a Mac the
+    # binary runs in Docker's linux/amd64, under Rosetta (as scripts/build-mode-docker.sh).
+    [ "$(uname -s)" != Darwin ] || export AIR2LEAN_ROSETTA=${AIR2LEAN_ROSETTA:-1}
     source scripts/rosetta.sh
     for entry in "${arches[@]}"; do
       IFS=: read -r arch platform <<<"$entry"
@@ -130,7 +132,8 @@ python3 -B scripts/fixtures.py build EncExactness
 # Compiled and audited (axioms, sorry, kernel replay), not only run: they are indexed (F2).
 python3 -B scripts/fixtures.py audit "${modules[@]}" "${theorems[@]}" \
   --declaration EncRows.row_f32_exact --declaration EncRows.row_f80_padding \
-  --declaration EncRows.row_bool_loose_set --declaration EncRows.row_bool_loose_part
+  --declaration EncRows.row_bool_loose_set --declaration EncRows.row_bool_loose_part \
+  --declaration Zig.boolEncLoose_decode_eq_pure --declaration Zig.Byte.ofDefBits_ne_mask_one
 python3 -B scripts/fixtures.py run "$work/lines" "${mains[@]}"
 for v in "${versions[@]}"; do
   w="$work/$v"

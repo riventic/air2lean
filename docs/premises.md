@@ -1828,7 +1828,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   `getAtomicAbiType`) and Zig 0.17.1's loads (`load i8`, then `trunc nuw`) are defined on every
   byte and need none either. Basis: LLVM widens an `i1` load to a byte load and asserts the bits
   above bit 0 zero (SelectionDAG `LegalizeLoadOps`, "the extra bits are guaranteed to be zero,
-  since we stored them that way", `AssertZext`; GlobalISel's `lowerLoad` likewise), so a byte
+  since we stored them that way", `AssertZext`), so a byte
   whose bits above bit 0 are zero reads bit 0; and the native rows `boolOfU8`, `boolOfAtomicU8`
   and `boolOfMemset` of `tests/roadmap/enc-exactness` on x86_64-linux, aarch64-linux and
   aarch64-macos, ReleaseSafe and Debug, at each version. A byte with bits set above bit 0 is

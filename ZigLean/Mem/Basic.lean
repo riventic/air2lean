@@ -88,8 +88,8 @@ inductive Byte where
   `.part`): a bit-pointer store of a field or of `undefined` next to undefined bits
   (`Byte.ofDefBits`, `ZigLean/Mem/Enc.lean`). One exception: `.mask 1 b` is the byte of a
   `bool` store up to Zig 0.16 (`store i1`, `Zig.boolEncLoose`), which only a `bool` load reads;
-  `ofDefBits` never makes it. A read that needs a bit outside `d` throws `.unspecified`
-  (`intOfBytes`). -/
+  `ofDefBits` never makes it (`Zig.Byte.ofDefBits_ne_mask_one`). A read that needs a bit
+  outside `d` throws `.unspecified` (`intOfBytes`). -/
   | mask (d b : BitVec 8)
   deriving DecidableEq, Repr, Inhabited
 
