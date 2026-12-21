@@ -9328,6 +9328,30 @@ whose conclusion is a `WP` of the command). A rule's hypotheses are of three kin
 A rule for every `MemM` step (`wpGenericRule`) is tried after the others and applies only
 completely. -/
 
+/-- The caller's simp terms that name a word literal `(0 : BitVec 32)`, stated with the literal as
+the walk's normal form writes it, `0#32` (Lean's simprocs rewrite the program's; a simp term's
+own literal keeps its instance form, which does not match): added next to the terms themselves
+(`addExtra`). -/
+def addLiteralForms (thms : SimpTheorems) (extra : Array Syntax) : TacticM SimpTheorems := do
+  let word (e : Expr) : Option Expr := do
+    guard (e.isAppOfArity ``OfNat.ofNat 3 && (e.getArg! 0).isAppOfArity ``BitVec 1)
+    let .lit (.natVal n) := e.getArg! 1 | none
+    return mkApp2 (mkConst ``BitVec.ofNat) (e.getArg! 0).appArg! (mkNatLit n)
+  let mut thms := thms
+  for x in extra do
+    -- (a definition has no statement; elaborating one would demand its instances)
+    if x.isIdent then
+      if let some n ← (try some <$> realizeGlobalConstNoOverload x catch _ => pure none) then
+        unless ← isProp (← getConstInfo n).type do continue
+    let r ← Term.withoutModifyingElabMetaStateWithInfo <| Term.withSynthesizeLight <| withRef x do
+      let e ← Term.elabTerm x none
+      Term.synthesizeSyntheticMVars (postpone := .no) (ignoreStuckTC := true)
+      abstractMVars (← instantiateMVars e).eta
+    let ty ← instantiateMVars (← inferType r.expr)
+    unless (← isProp ty) && (ty.find? fun e => (word e).isSome).isSome do continue
+    thms ← thms.add (.stx (← mkFreshId) x) r.paramNames (← mkExpectedTypeHint r.expr (ty.replace word))
+  return thms
+
 /-- The simp context of a concurrent body: the program normal form, without the unfoldings of
 concurrent commands (`atomicRmwAsC` as an oracle pick and a `MemM` op is the solo reading of
 the `CTriple` backend; in a `WP` walk such a command is a stop that a rule of the protocol
@@ -9349,6 +9373,7 @@ private def wpCtxBase (extra : Array Syntax) : TacticM (Simp.Context × Simp.Sim
       ``Zig.CNorm.run_get, ``Zig.CNorm.run_modify, ``Zig.CNorm.run_pickC, ``Zig.CNorm.pick_assoc,
       ``Zig.CNorm.liftMem_pure, ``Zig.CNorm.liftMem_lift_pure, ``Zig.CNorm.liftMem_lift_throw] do
     thms ← thms.addConst n
+  thms ← addLiteralForms thms extra
   let ctx' ← Simp.mkContext (simpTheorems := arr.push (noRflThms thms))
     (congrTheorems := ← getSimpCongrTheorems)
   (← caches).wpProg.set (some (ctx', procs))
@@ -9364,12 +9389,16 @@ values of a thread (`upd_self`, `upd_upd`), the facts and witnesses of an assert
 of a resource (a segment's post: `ex_apply`, `sep_lift`). -/
 private def wpHypCtxBase (extra : Array Syntax) : TacticM Simp.Context := do
   if let some c ← (← caches).wpHyp.get then return c
-  let mut thms ← addExtra {} extra
+  let mut thms ← addLiteralForms (← addExtra {} extra) extra
   for n in [``Zig.Conc.upd_self, ``Zig.Conc.upd_ne, ``Zig.Conc.Proto.upd_upd, ``Zig.Conc.upd_snd,
       ``Zig.Conc.upd_snd_apply, ``ex_apply,
       ``Zig.Full.sep_lift, ``Zig.Full.sep_ex,
       -- the block of a new allocation (`some m.blocks.size = some b` at the start memory)
       ``Option.some.injEq, ``Array.size_empty,
+      -- what an allocation keeps, where a fact names the memory after it
+      ``afterAlloc_blocks_size, ``afterAlloc_threads, ``afterAlloc_current, ``afterAlloc_clocks,
+      ``afterAlloc_footprint, ``afterAlloc_atomics, ``afterAlloc_waiters, ``afterAlloc_woken,
+      ``afterAlloc_groups,
       -- Boolean tests of generated code as propositions, and the logic left after them
       ``bne_iff_ne, ``beq_iff_eq, ``ne_eq, ``eq_self_iff_true, ``Bool.false_eq_true,
       ``ite_true, ``ite_false, ``and_true, ``true_and, ``and_false, ``false_and, ``or_false,
@@ -9502,6 +9531,35 @@ def isErrRun (e : Expr) : Bool :=
     l.consumeMData.isAppOf ``ExceptT.run && r.consumeMData.isAppOfArity ``Option.some 2 &&
       r.consumeMData.appArg!.consumeMData.isAppOf ``Except.error
   | none => false
+
+/-- Is `e` the outcome of a memory step, `(x.run m).run = _`? -/
+def isStepRun (e : Expr) : Bool :=
+  match e.consumeMData.eq? with
+  | some (_, l, _) =>
+    let l := l.consumeMData
+    l.isAppOf ``ExceptT.run && l.appArg!.consumeMData.isAppOf ``StateT.run
+  | none => false
+
+/-- A connective that a hypothesis is split at: `∧`, `∃`, `∨`. -/
+def isCompound (t : Expr) : Bool :=
+  t.isAppOfArity ``And 2 || t.isAppOfArity ``Exists 2 || t.isAppOfArity ``Or 2
+
+/-- The run premise `p` of a run lemma is the run `h` of a step: up to reducible unfolding, the
+instances' too (`(1 : BitVec 32)` is `1#32`), else argument by argument, a closed value (of an
+inductive type other than the memory) by unfolding: a protocol's pointer `dPtr` and the walk's
+`⟨some 0, 0⟩`. The command itself is not unfolded: a lemma of one step is no lemma of another.
+The unknowns of a failed match are the caller's to restore. -/
+partial def matchRun (p h : Expr) : MetaM Bool := do
+  let p := (← instantiateMVars p).consumeMData
+  let h := (← instantiateMVars h).consumeMData
+  if ← withReducibleAndInstances (isDefEq p h) then return true
+  if let .const c _ := p.getAppFn then
+    if p.isApp && h.getAppFn.isConstOf c && p.getAppNumArgs == h.getAppNumArgs then
+      if ← (p.getAppArgs.zip h.getAppArgs).allM fun (a, b) => matchRun a b then return true
+  if [p, h].any fun e => e.hasExprMVar || e.hasFVar || e.hasLooseBVars then return false
+  let .const T _ := (← whnfR (← inferType p)).getAppFn | return false
+  unless T != ``Zig.Mem && (← getEnv).find? T matches some (.inductInfo _) do return false
+  isDefEq p h
 
 /-- An assertion at a resource, `X r` (a segment's post at the holder's resource, a lock's
 resource `L.R G r`): `(X, r)`. -/
@@ -9664,27 +9722,43 @@ def isRunRule (ty : Expr) : MetaM Bool := withNewMCtxDepth do
   let (args, _, _) ← forallMetaTelescope ty
   args.anyM fun a => return hasRun (← instantiateMVars (← inferType a))
 
-/-- The lemma `u` with the hypothesis `h` as its first premise whose type `pick` selects, its
-other premises hypotheses (`wpAssumption`): the proof, if its conclusion is then determined and
-not a hypothesis yet (the state restored otherwise). -/
-def forwardAt? (u : Expr) (h : FVarId) (pick : Expr → MetaM Bool) : MetaM (Option Expr) := do
+/-- The hypothesis `h` as the premise of a lemma with the arguments `args` that it is: the first
+proposition, or (`run`) the first premise with a run that matches it (`matchRun`; another premise
+may name a run too, a decode `(intOfBytes …).run = …`). -/
+def assignPremise (args : Array Expr) (h : FVarId) (run : Bool) : MetaM Bool := do
+  let hty ← instantiateMVars (← h.getType)
+  for a in args do
+    let ty ← instantiateMVars (← inferType a)
+    unless ← if run then pure (hasRun ty) else isProp ty do continue
+    let s ← saveState
+    if ← if run then matchRun ty hty else withReducible (isDefEq ty hty) then
+      a.mvarId!.assign (mkFVar h)
+      return true
+    s.restore
+    unless run do return false
+  return false
+
+/-- The proof `u args` of a lemma whose premises are proved, if its conclusion is determined and
+not a hypothesis yet; an exception otherwise. -/
+def forwarded (u : Expr) (args : Array Expr) : MetaM Expr := do
+  let pf ← instantiateMVars (mkAppN u args)
+  if pf.hasExprMVar then throwError "undetermined"
+  let ty ← instantiateMVars (← inferType pf)
+  if ← (← getLCtx).anyM fun d => return d.type == ty then throwError "known"
+  return pf
+
+/-- The lemma `u` with the hypothesis `h` as its premise (`assignPremise`), its other premises
+hypotheses (`wpAssumption`): the proof (`forwarded`; the state restored if there is none). -/
+def forwardAt? (u : Expr) (h : FVarId) (run := false) : MetaM (Option Expr) := do
   let s ← saveState
   try
     let (args, _, _) ← forallMetaTelescope (← inferType u)
-    let some i ← args.findIdxM? fun a => do pick (← instantiateMVars (← inferType a))
-      | throwError "premise"
-    unless ← withReducible (isDefEq (← inferType args[i]!) (← instantiateMVars (← h.getType))) do
-      throwError "premise"
-    args[i]!.mvarId!.assign (mkFVar h)
+    unless ← assignPremise args h run do throwError "premise"
     for a in args do
       if ← a.mvarId!.isAssigned then continue
       unless ← isProp (← inferType a) do continue
       unless ← wpAssumption a.mvarId! do throwError "premise"
-    let pf ← instantiateMVars (mkAppN u args)
-    if pf.hasExprMVar then throwError "undetermined"
-    let ty ← instantiateMVars (← inferType pf)
-    if ← (← getLCtx).anyM fun d => return d.type == ty then throwError "known"
-    return some pf
+    return some (← forwarded u args)
   catch _ => s.restore; return none
 
 /-- A forwarded equality may replace the hypothesis it came from. Follow the existing
@@ -9713,7 +9787,7 @@ def wpForward (g : MVarId) (h : FVarId) : TacticM (Option MVarId) := do
     -- (`some none`: a fact that closes the goal, `False` after `wpNorm`)
     let g' : Option (Option MVarId) ← g.withContext do
       try
-        let some pf ← forwardAt? (← refreshUser u) h isProp | throwError "premise"
+        let some pf ← forwardAt? (← refreshUser u) h | throwError "premise"
         let ty ← inferType pf
         trace[fsym] "forward: {ty}"
         let (h', g') ← (← g.assert `hf ty pf).intro1P
@@ -9734,6 +9808,18 @@ def isChainConcl (concl : Expr) : MetaM Bool := do
   let c := concl.consumeMData
   return !(c.isAppOf ``Eq || c.isAppOf ``Iff || c.isAppOf ``HEq || c.isAppOf ``Ne ||
     c.isAppOf ``Not || c.isConstOf ``True || c.isConstOf ``False || c.getAppFn.isMVar)
+
+/-- A caller's lemma that concludes an equation and closes side goals (`wpChain`): every one in a
+sequential walk; in a `WP` walk one with a premise that is no equation (the bytes of a word from
+the protocol's invariant, `Inv G m → curBytes m b o 4 = Enc.encode s`), which the simp terms'
+discharger does not prove. The others only rewrite (simp terms). -/
+def isChainEq (sequential : Bool) (ty : Expr) : MetaM Bool := withNewMCtxDepth do
+  let (args, _, concl) ← forallMetaTelescope ty
+  unless (← instantiateMVars concl).consumeMData.isAppOfArity ``Eq 3 do return false
+  if sequential then return true
+  args.anyM fun a => do
+    let t ← instantiateMVars (← inferType a)
+    return (← isProp t) && !t.consumeMData.isAppOfArity ``Eq 3
 
 /-- A caller's closed Boolean fact `b = true` or `b = false` (no binders, no unknowns), such as a
 lock's word `hP.wordAt hi : m.wordAt p = true`: a hypothesis of the walk (`evalFsym`), where a
@@ -9815,7 +9901,9 @@ partial def wpSplit (g : MVarId) (h : FVarId) (keep := false) : TacticM (List MV
   let some h ← wpCurrentHyp? h | return [g]
   let ty0 ← instantiateMVars (← h.getType)
   let ty ← whnfR ty0
-  if hasRun ty then return [g]
+  if hasRun ty && !isCompound ty then
+    -- (a step's run inside a fact gives its facts as one that a rule introduces, `wpHyp`)
+    return ← if !keep && isStepRun ty then wpRunFacts g h #[] else pure [g]
   -- (`keep`: a hypothesis of the context or of a stop, a protocol's invariant `P.inv G m`: the
   -- parts of a copy, the fact stays whole, the hypothesis of the protocol's lemmas)
   if keep then
@@ -9920,49 +10008,49 @@ partial def wpSplit (g : MVarId) (h : FVarId) (keep := false) : TacticM (List MV
   if normalized != ty && compound then return ← wpSplit g h (keep := true)
   return [← destruct g h]
 
-/-- The run lemma `u` at a step's error outcome `h` (`isErrRun`, its first such premise): its
-other premises side goals of the walk (`wpSides`: the invariant's facts in the context, the
-caller's lemmas), not only hypotheses as in `forwardAt?`; the proof, if its conclusion is then
-determined and new (the state restored otherwise). -/
+/-- The run lemma `u` at a step's outcome `h` (`assignPremise`): its other premises side goals of
+the walk (`wpSides`: the invariant's facts in the context, the caller's lemmas), not only
+hypotheses as in `forwardAt?`; the proof (`forwarded`; the state restored if there is none). -/
 partial def forwardSides? (u : Expr) (h : FVarId) (extra : Array Syntax) :
     TacticM (Option Expr) := do
   let s ← saveState
   let restoreArith ← (← caches).saveArith
   try
     let (args, _, _) ← forallMetaTelescope (← inferType u)
-    let some i ← args.findIdxM? fun a => return isErrRun (← instantiateMVars (← inferType a))
-      | throwError "premise"
-    unless ← withReducible (isDefEq (← inferType args[i]!) (← instantiateMVars (← h.getType))) do
-      throwError "premise"
-    args[i]!.mvarId!.assign (mkFVar h)
-    let prems ← args.filterM fun a => do
-      return !(← a.mvarId!.isAssigned) && (← isProp (← a.mvarId!.getType))
+    unless ← assignPremise args h true do throwError "premise"
+    let mut prems := #[]
+    for a in args do
+      if ← a.mvarId!.isAssigned then continue
+      let ty ← instantiateMVars (← a.mvarId!.getType)
+      unless ← isProp ty do continue
+      -- (the run of another step, an earlier store: a hypothesis or the lemma is not about `h`)
+      if isStepRun ty then
+        unless ← wpAssumption a.mvarId! do throwError "premise"
+      else prems := prems.push a
+    if prems.isEmpty then throwError "no side goals"
     unless (← wpSides (prems.map (·.mvarId!)).toList true (2 * prems.size) #[] extra 400) ==
         some [] do
       throwError "premises"
-    let pf ← instantiateMVars (mkAppN u args)
-    if pf.hasExprMVar then throwError "undetermined"
-    let ty ← instantiateMVars (← inferType pf)
-    if ← (← getLCtx).anyM fun d => return d.type == ty then throwError "known"
-    return some pf
+    return some (← forwarded u args)
   catch _ => s.restore; restoreArith; return none
 
 /-- **The facts of a step's run** `h : (x.run m).run = some (.ok (a, m'))` (it stays): each run
 lemma (`@[fsym_run]`, the caller's `fsym [l]`) whose run premise is `h`, whose other premises are
 hypotheses and whose conclusion is then determined and new; the conclusions, as one hypothesis
 (`wpHyp`: normalized and split; an equation of a local substituted, `q = ⟨some m.blocks.size, 0⟩`
-of an allocation, `c = 1` of a spawn). At an error outcome `h : (x.run m).run = some (.error e)`
-(an error premise, `WP.liftMem_native`) a lemma's other premises are side goals
-(`forwardSides?`: `Decodes` of a load from the invariant's bytes). -/
+of an allocation, `c = 1` of a spawn). The other premises of a caller's lemma are side goals too
+(`forwardSides?`: the invariant at `{ m with current := u }` by the caller's frame lemma), and at
+an error outcome `h : (x.run m).run = some (.error e)` (an error premise, `WP.liftMem_native`)
+those of every lemma (`Decodes` of a load from the invariant's bytes). -/
 partial def wpRunFacts (g : MVarId) (h : FVarId) (extra : Array Syntax) : TacticM (List MVarId) :=
   g.withContext do
   let lib ← (fsymRunExt.getState (← getEnv)).mapM fun n => (mkConstWithFreshMVarLevels n : MetaM _)
   let caller ← (← (← caches).runFwd.get).mapM fun u => (refreshUser u : MetaM _)
   let errRun := isErrRun (← instantiateMVars (← h.getType))
   let mut pfs : Array Expr := #[]
-  for u in lib ++ caller do
-    let pf? ← forwardAt? u h (fun t => return hasRun t)
-    let pf? ← if pf?.isNone && errRun then forwardSides? u h extra else pure pf?
+  for (u, sides) in lib.map (·, errRun) ++ caller.map (·, true) do
+    let pf? ← forwardAt? u h (run := true)
+    let pf? ← if pf?.isNone && sides then forwardSides? u h extra else pure pf?
     let some pf := pf? | continue
     let ty ← inferType pf
     if ← pfs.anyM fun p => return (← inferType p) == ty then continue
@@ -10036,7 +10124,9 @@ lemmas (`upd_self`), then split; a step's run gives its facts (`wpRunFacts`). -/
 partial def wpHyp (g : MVarId) (h : FVarId) (extra : Array Syntax) : TacticM (List MVarId) :=
   g.withContext do
   let ty ← instantiateMVars (← h.getType)
-  if hasRun ty then return ← wpRunFacts g h extra
+  if hasRun ty then
+    -- (a fact that names a run among others, a decode `(intOfBytes …).run = …`: split)
+    return ← if isCompound (← whnfR ty) then wpSplit g h else wpRunFacts g h extra
   let some (h, g, _) ← wpNorm g h extra | return []
   let some g ← wpForward g h | return []
   let some h ← g.withContext (wpCurrentHyp? h) | return [g]
@@ -10089,6 +10179,10 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   if t.isAppOfArity ``Exists 2 then
     -- (an unreachable case needs no witness)
     if ← refute g then return []
+    -- (the whole `∃` by a lemma that concludes one, whose premises fix its witness: the messages
+    -- of a location decode by the caller's fact of the invariant)
+    if !hasWP t then
+      if ← wpChain g user extra fuel noCases then return []
     let (β, p) := (t.getArg! 0, t.getArg! 1)
     let w ← mkFreshExprMVar β
     let g' ← mkFreshExprSyntheticOpaqueMVar (mkApp p w).headBeta
@@ -10186,9 +10280,9 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     TacticM (List MVarId) := g.withContext do
   if ← wpAssumption g then return []
   if ← wpAssumptionArgs g then return []
-  if ← wpChain g user extra fuel noCases then return []
   let t ← instantiateMVars (← g.getType)
-  -- An equation can fix an unknown endpoint or constructor fields (`eqFixesUnknowns`).
+  -- An equation can fix an unknown endpoint or constructor fields (`eqFixesUnknowns`): before a
+  -- lemma that concludes an equation, whose sides would fix the unknown to another value.
   if let some (_, l, r) := t.eq? then
     if (l.hasExprMVar || r.hasExprMVar) && (← eqFixesUnknowns l r) then
       let s ← saveState
@@ -10198,6 +10292,7 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
           return []
       catch _ => pure ()
       s.restore
+  if ← wpChain g user extra fuel noCases then return []
   if t.isFalse then
     if ← refute g then return []
   -- Local function premises stay on the pure no-case path: no provider/program search,
@@ -10243,16 +10338,17 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
       if r.expr != t then return ← wpGoal (← applySimpResultToTarget g t r) user extra fuel noCases
   return [g]
 
-/-- An atom by a caller's lemma, then a current local function whose conclusion unifies with
-it in full (reducibly). Local premises use the same bounded chain with no case search. -/
+/-- An atom, or an `∃` as a whole, by a caller's lemma (for an `∃` one of those that conclude an
+`∃`, `forwardEx`), then a current local function whose conclusion unifies with it in full
+(reducibly). Local premises use the same bounded chain with no case search. -/
 partial def wpChain (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat)
     (noCases := false) (callerOnly := false) :
     TacticM Bool := g.withContext do
   let c ← caches
-  let lemmas ← c.chain.get
   let depth ← c.chainDepth.get
   if depth ≥ 3 then return false
   let t ← instantiateMVars (← g.getType)
+  let lemmas ← if (← whnfR t).isAppOfArity ``Exists 2 then c.forwardEx.get else c.chain.get
   for local_ in [false, true] do
     if local_ && callerOnly then break
     let head ← if local_ then do
@@ -10833,7 +10929,7 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
       extra := extra.push a
       if (← instantiateMVars concl).consumeMData.isAppOfArity ``Exists 2 then
         forwardEx := forwardEx.push e
-      else if (sequential && concl.consumeMData.isAppOfArity ``Eq 3) || (← isChainConcl concl) then
+      else if (← isChainEq sequential ty) || (← isChainConcl concl) then
         chain := chain.push e
       if ← isForwardRule ty then forward := forward.push e
       if ← isBoolFact ty then facts := facts.push e

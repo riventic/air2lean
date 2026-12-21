@@ -95,9 +95,25 @@ theorem WP.cmpxchgWeakC {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId}
       CM Tgt σ (Option (BitVec bits))).run r.2) Q G m n
   exact WP.bind (WP.pickC h hcost)
 
+/-- **An atomic op**: the oracle's pick `c` among `count` options (a message, a place), a stop,
+then the memory step `x c` of that pick. The post must hold for every pick; the thread goes on as a
+thread that exists (`WP.pickC_exists`). The atomic commands of `ZigLean/Conc/Call.lean` are its
+instances, for every width, order and value type. -/
+theorem WP.pickC_callMC {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId}
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {count : Mem → Nat} {x : Nat → MemM α} {s : σ}
+    {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → t < m₁.threads.size → ∀ c,
+        (c < count { m₁ with current := t } ∨ count { m₁ with current := t } = 0 ∧ c = 0) →
+        P.WP t ((Zig.callMC (x c) : CM Tgt σ α).run s) Q G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.pickC count >>= fun c => Zig.callMC (x c) : CM Tgt σ α).run s) Q G m n := by
+  show P.WP t (((Zig.pickC count : CM Tgt σ Nat).run s) >>=
+    fun r => (Zig.callMC (x r.1) : CM Tgt σ α).run r.2) Q G m n
+  exact WP.bind (WP.pickC_exists h hcost)
+
 /-- An atomic load (`atomicLoadC`): the oracle's pick of the message, a stop, then the load of
-the picked message (`atomicLoadAt`). The post must hold for every pick; the thread goes on as a
-thread that exists (`WP.pickC_exists`). -/
+the picked message (`atomicLoadAt`; `WP.pickC_callMC`). -/
 theorem WP.atomicLoadC {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId}
     {G : ThreadId → γ} {m : Mem} {n bits align : Nat} {p : Ptr} {ord : AtomicOrder} {s : σ}
     {Q : BitVec bits × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -108,10 +124,53 @@ theorem WP.atomicLoadC {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId}
         P.WP t ((Zig.callMC (atomicLoadAt c ord align p) : CM Tgt σ (BitVec bits)).run s) Q G₁
           { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.atomicLoadC (n := bits) ord align p : CM Tgt σ (BitVec bits)).run s) Q G m n := by
-  show P.WP t (((Zig.pickC (loadCount bits ord align p) : CM Tgt σ Nat).run s) >>=
-    fun r => (Zig.callMC (atomicLoadAt r.1 ord align p) : CM Tgt σ (BitVec bits)).run r.2) Q G m n
-  exact WP.bind (WP.pickC_exists h hcost)
+    P.WP t ((Zig.atomicLoadC (n := bits) ord align p : CM Tgt σ (BitVec bits)).run s) Q G m n :=
+  WP.pickC_callMC h hcost
+
+/-- An atomic load at a packed value's type (`atomicLoadAsC`), as `WP.atomicLoadC`. -/
+theorem WP.atomicLoadAsC {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId}
+    {G : ThreadId → γ} {m : Mem} {n bits align : Nat} [Packed α bits] {p : Ptr}
+    {ord : AtomicOrder} {s : σ} {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → t < m₁.threads.size → ∀ c,
+        (c < loadCount bits ord align p { m₁ with current := t } ∨
+         loadCount bits ord align p { m₁ with current := t } = 0 ∧ c = 0) →
+        P.WP t ((Zig.callMC (atomicLoadAs α c ord align p) : CM Tgt σ α).run s) Q G₁
+          { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.atomicLoadAsC α ord align p : CM Tgt σ α).run s) Q G m n :=
+  WP.pickC_callMC h hcost
+
+/-- An atomic store (`atomicStoreC`), of every width, order and value: the oracle's pick of the
+place in the location's messages, a stop, then the store there (`atomicStoreAt`;
+`WP.pickC_callMC`). -/
+theorem WP.atomicStoreC {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId}
+    {G : ThreadId → γ} {m : Mem} {n bits align : Nat} {p : Ptr} {ord : AtomicOrder}
+    {v : BitVec bits} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → t < m₁.threads.size → ∀ c,
+        (c < storeCount bits ord align p { m₁ with current := t } ∨
+         storeCount bits ord align p { m₁ with current := t } = 0 ∧ c = 0) →
+        P.WP t ((Zig.callMC (atomicStoreAt c ord align p v) : CM Tgt σ Unit).run s) Q G₁
+          { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.atomicStoreC ord align p v : CM Tgt σ Unit).run s) Q G m n :=
+  WP.pickC_callMC h hcost
+
+/-- An atomic store of a packed value (`atomicStoreAsC`: a struct, an enum, a flag), as
+`WP.atomicStoreC`. -/
+theorem WP.atomicStoreAsC {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId}
+    {G : ThreadId → γ} {m : Mem} {n bits align : Nat} [Packed α bits] {p : Ptr}
+    {ord : AtomicOrder} {v : α} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → t < m₁.threads.size → ∀ c,
+        (c < storeCount bits ord align p { m₁ with current := t } ∨
+         storeCount bits ord align p { m₁ with current := t } = 0 ∧ c = 0) →
+        P.WP t ((Zig.callMC (atomicStoreAs c ord align p v) : CM Tgt σ Unit).run s) Q G₁
+          { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.atomicStoreAsC ord align p v : CM Tgt σ Unit).run s) Q G m n :=
+  WP.pickC_callMC h hcost
 
 /-- A retry client is safe when all permitted failures preserve its invariant and successful
 writes establish its postcondition. Every repetition passes the CAS scheduler choice, so depth

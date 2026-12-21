@@ -54,6 +54,38 @@ theorem afterAlloc_heap (m : Mem) (kind : BlockKind) (size align : Nat) (l : Loc
     · rw [dite_eq_right hc, ite_eq_right hc]
   · simp only [Mem.heap, Mem.afterAlloc, Array.getElem?_push, hx, ↓reduceIte, false_and]
 
+/-! What `alloc` adds and keeps, for a walk whose facts name the memory after it
+(`m.afterAlloc …`): one block more; the threads, their clocks and the thread protocol's state
+stay. The `WP` walk normalizes its facts and side goals with them (`wpHypCtxBase`,
+`Full/Auto.lean`): the pointer of the next allocation, a step's thread count. -/
+
+theorem afterAlloc_blocks_size (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).blocks.size = m.blocks.size + 1 := by simp [Mem.afterAlloc]
+
+theorem afterAlloc_threads (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).threads = m.threads := rfl
+
+theorem afterAlloc_current (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).current = m.current := rfl
+
+theorem afterAlloc_clocks (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).clocks = m.clocks := rfl
+
+theorem afterAlloc_footprint (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).footprint = m.footprint := rfl
+
+theorem afterAlloc_atomics (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).atomics = m.atomics := rfl
+
+theorem afterAlloc_waiters (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).waiters = m.waiters := rfl
+
+theorem afterAlloc_woken (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).woken = m.woken := rfl
+
+theorem afterAlloc_groups (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).groups = m.groups := rfl
+
 /-- The resource of a new live block `b` in state `nb`: its live bytes (from its mapping start,
 as `Mem.heap` shows them) and its full extent. -/
 def pushRes (b : BlockId) (nb : Block) : Res :=
