@@ -960,6 +960,44 @@ class CaseInstanceTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     gi.case_instances(write=True)
 
+    def test_case_variant_owns_only_its_fields(self):
+        public = ("/-- The code. -/\ndef code : Code where\n  M := lock\n  pay _ := pure ()\n"
+                  "  pay_ok := rfl\n  wait_eq := by\n    simp only [x]\n\n/-- Its contract. -/\ndef impl := code")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
+                mock.patch.object(gi, "INSTANCE_NAMES", {"Demo": {"lock": "mutex"}}), \
+                mock.patch.object(gi, "CASE_SOURCES", {"Demo": {"older"}}), \
+                mock.patch.object(gi, "CASE_VARIANTS", {"Demo": {"older": ("current", ("pay", "wait_eq"))}}):
+            root = Path(tmp) / "Proofs/Threadsync"
+            root.mkdir(parents=True)
+            (root / "Demo.lean").write_text(f"-- BEGIN case instances source current\n{public}\n-- END case instances\n")
+            dst = root / "DemoCases.lean"
+            own = "  pay x := callRC (unwrapPayload x)\n  wait_eq := by\n    simp only [y]\n    rfl\n"
+            # The case's text outside its fields is drifted; it owns `pay` and `wait_eq`.
+            drifted = ("/-- An old comment. -/\ndef code : Code where\n  M := lock\n" + own +
+                       "  pay_ok := rfl\n\ndef impl := code")
+            renamed = public.replace("M := lock", "M := mutex")
+            expected = renamed.replace("  pay _ := pure ()\n", own.split("  wait_eq")[0]) \
+                              .replace("  wait_eq := by\n    simp only [x]\n", "  wait_eq" + own.split("  wait_eq")[1])
+            older, current = self.case_block("A", "source older", drifted), self.case_block("B", "from current", "stale")
+            taker = self.case_block("C", "from older", "stale")
+            dst.write_text(older + current + taker)
+            self.assertTrue(gi.case_instances())
+            self.assertEqual(gi.case_instances(write=True), [])
+            self.assertEqual(dst.read_text(), self.case_block("A", "source older", expected) +
+                             self.case_block("B", "from current", renamed) + self.case_block("C", "from older", expected))
+            self.assertEqual(gi.case_instances(), [])
+            # Fail closed: an owned field equal to the public one, missing, or repeated; a missing public block.
+            for bad, reason in ((drifted.replace(own.split("  wait_eq")[0], "  pay _ := pure ()\n"), "public block's"),
+                                (drifted.replace(own.split("  wait_eq")[0], ""), "one field pay, found 0"),
+                                (drifted + "\n  pay y := 1", "one field pay, found 2")):
+                dst.write_text(self.case_block("A", "source older", bad) + current)
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                    gi.case_instances(write=True)
+            with mock.patch.object(gi, "CASE_VARIANTS", {"Demo": {"older": ("gone", ("pay",))}}), \
+                    self.assertRaisesRegex(ValueError, "missing public block gone"):
+                dst.write_text(older + current)
+                gi.case_instances(write=True)
+
     def test_complete_family_with_several_blocks_per_case(self):
         # Floatops/Proofs: a public `common` source, and a case-owned one an earlier case takes.
         def ns(version, contracts="CaseContracts"):

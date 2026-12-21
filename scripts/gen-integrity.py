@@ -1322,6 +1322,11 @@ COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
 # Only shapes absent from the public declarations have a case-owned source.
 CASE_SOURCES = {"Mutex": {"unfairLock"}, "Cond": {"condition"},
                 "Futex": {"darwin"}}
+# Case-owned sources whose code differs from a public block's only in some fields, by module: the
+# source, the public block and the fields the case owns (`variant_block`). Zig 0.14.1's
+# `Thread.Condition` unwraps the payload after a successful `Deadline.wait` and `FutexImpl.wait`
+# (`pay`, `payW`: `callRC (unwrapPayload x)`); 0.15.2's code has no unwrap there.
+CASE_VARIANTS = {"Cond": {"condition": ("publicCondition", ("pay", "payW"))}}
 # Modules whose case file also takes the blocks of other public modules, unrenamed: the code
 # structure's instance stated once over the public translation (`derive_names` fits it to each case).
 CODE_PUBLICS = {"Mutex": ("ThreadMutex",)}
@@ -1376,6 +1381,8 @@ class InstanceJob:
     publics: tuple = ()
     # Per public module, renames that replace `names` for its blocks.
     public_names: dict = dataclasses.field(default_factory=dict)
+    # Per case-owned variant source, its public block and the fields it owns (`CASE_VARIANTS`).
+    variants: dict = dataclasses.field(default_factory=dict)
 
 
 # The Open interface families (`open_profiles`) whose case files derive their instances from the
@@ -1414,7 +1421,8 @@ def instance_jobs():
         code = CODE_PUBLICS.get(module, ())
         jobs.append(InstanceJob(ROOT / "Proofs/Threadsync", module, names, bool(names), missing=missing,
                                 local_sources=set(CASE_SOURCES.get(module, ())),
-                                publics=(module, *code) if code else (), public_names={public: {} for public in code}))
+                                publics=(module, *code) if code else (), public_names={public: {} for public in code},
+                                variants=CASE_VARIANTS.get(module, {})))
     jobs += [InstanceJob(ROOT / "Proofs" / family, module, {}, True, family)
              for family, verbatim in VERBATIM_INSTANCES.items() for module in verbatim]
     jobs += [InstanceJob(ROOT / "Proofs" / family, module, names, True, family, publics=publics)
@@ -1548,6 +1556,46 @@ def derive_names(block, source, target, where):
     return LEAN_NAME.sub(lambda m: renames.get(m[0], m[0]), block)
 
 
+def derived(source, gen, read_translation, where):
+    """A source `(block, its translation, renames)` made to name the code of the translation
+    `gen`: `derive_names`, then the module's renames (complete identifiers, with primes and
+    suffixes). Without both translations (a fixture's stand-in), the block is copied as is."""
+    text, source_gen, renames = source
+    if source_gen is not None and gen is not None:
+        text = derive_names(text, read_translation(source_gen), read_translation(gen), where)
+    return re.sub(r"[\w'?!]+", lambda m: renames.get(m[0], m[0]), text)
+
+
+def field_span(text, field, where):
+    """The offsets of the structure-instance field `field` in a block: its line `  field … :=`
+    (two spaces' indentation) and the deeper-indented or blank lines after it. Exactly one."""
+    lines = text.splitlines(keepends=True)
+    starts = [i for i, line in enumerate(lines) if re.match(rf"  {re.escape(field)}\b.*:=", line)]
+    if len(starts) != 1:
+        raise ValueError(f"{where}: expected one field {field}, found {len(starts)}")
+    end = next((j for j in range(starts[0] + 1, len(lines))
+                if lines[j].strip() and not lines[j].startswith("   ")), len(lines))
+    while end > starts[0] + 1 and not lines[end - 1].strip():
+        end -= 1
+    offset = sum(map(len, lines[:starts[0]]))
+    return offset, offset + sum(map(len, lines[starts[0]:end]))
+
+
+def variant_block(public, own, fields, where):
+    """A case-owned variant source (`CASE_VARIANTS`): the public block `public`, derived onto the
+    case's translation, with the case's own text `own` of each field in `fields`. Its other text is
+    regenerated, so it cannot drift from the public block. Fails closed when a field is not exactly
+    once in each, or when the case's field is the public one (the case then takes the public block)."""
+    for field in fields:
+        lo, hi = field_span(public, field, f"{where} (public block)")
+        own_lo, own_hi = field_span(own, field, where)
+        if own[own_lo:own_hi] == public[lo:hi]:
+            raise ValueError(f"{where}: its field {field} is the public block's; take the public block "
+                             "or drop the field from CASE_VARIANTS")
+        public = public[:lo] + own[own_lo:own_hi] + public[hi:]
+    return public
+
+
 def case_instances(write=False):
     """Derive each namespaced instance from a checked public or case declaration."""
     changes = {}
@@ -1613,24 +1661,28 @@ def case_instances(write=False):
                     if key not in local_sources or key in sources:
                         raise ValueError(f"{dst}: unexpected or repeated source {key}")
                     local_sources.remove(key)
-                    sources[key] = (piece[lo:hi], gen, {})
+                    text = piece[lo:hi]
+                    if key in job.variants:
+                        public, fields = job.variants[key]
+                        if public not in sources:
+                            raise ValueError(f"{dst}: variant source {key} of a missing public block {public}")
+                        used.add(public)
+                        text = variant_block(derived(sources[public], gen, read_translation,
+                                                     f"{dst}: {namespace} source {key} from {public}"),
+                                             text, fields, f"{dst}: {namespace} source {key}")
+                    sources[key] = (text, gen, {})
         result = [parts[0]]
         for namespace, head, blocks, gen in cases:
             result.append(head)
             for piece, lo, hi, role, key in blocks:
                 if role == "source":
-                    result.append(piece)
+                    result.append(piece[:lo] + sources[key][0] + piece[hi:])
                 elif key not in sources:
                     raise ValueError(f"{dst}: missing source for case instance {key}")
                 else:
                     used.add(key)
-                    text, source_gen, renames = sources[key]
-                    # Without both translations (a fixture's stand-in), the block is copied as is.
-                    if source_gen is not None and gen is not None:
-                        text = derive_names(text, read_translation(source_gen), read_translation(gen),
-                                            f"{dst}: {namespace} from {key or 'the public block'}")
-                    # Then the module's renames: complete identifiers, with primes and suffixes.
-                    text = re.sub(r"[\w'?!]+", lambda m: renames.get(m[0], m[0]), text)
+                    text = derived(sources[key], gen, read_translation,
+                                   f"{dst}: {namespace} from {key or 'the public block'}")
                     result.append(piece[:lo] + text + piece[hi:])
         if missing:
             raise ValueError(f"{dst}: missing cases {sorted(missing)}")
