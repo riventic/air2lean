@@ -269,11 +269,6 @@ theorem FreeListC.freeList {CI : Child} {fl : Option Ptr} {c : Nat} {r : Res}
   obtain ⟨ns, h⟩ := h
   exact ⟨ns, (sep_lift.mp h).2⟩
 
-theorem FreeList.freeListC {CI : Child} {fl : Option Ptr} {r : Res} (h : FreeList CI fl r) :
-    ∃ c, FreeListC CI fl c r := by
-  obtain ⟨ns, h⟩ := h
-  exact ⟨capOf ns, ns, sep_lift.mpr ⟨rfl, h⟩⟩
-
 theorem freeListC_none (CI : Child) : FreeListC CI none 0 = emp := by
   funext r; apply propext; constructor
   · intro h; rw [← freeList_none CI]; exact h.freeList
