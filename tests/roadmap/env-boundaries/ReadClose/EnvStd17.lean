@@ -61,10 +61,11 @@ The loop repeats only at `EINTR`, which no modelled answer is (P09 debt: no gene
 covers a retry loop yet, so its invariant, measure and exit post are written here). The host is
 asked for at most `max_count` (`0x7ffff000`) bytes. -/
 
+set_option linter.unusedVariables false in
 @[fsym_inv] def _root_.EnvStd17.posix_read.loop13.inv (p0 : BitVec 32) (H : Host) (q : Ptr)
     (A S : Nat) (K : BlockKind) (bs : Array Byte) (len : BitVec 64) (s : posix_readLocals) :
     FAssn :=
-  ⟪p0 = p0 ∧ s.local2.ptr = q ∧ s.local2.len = len⟫ ⋆
+  ⟪s.local2.ptr = q ∧ s.local2.len = len⟫ ⋆
     ((hostOwn H ⋆ up (bytesAt q A S K bs)) ⋆ plain)
 
 set_option linter.unusedVariables false in
