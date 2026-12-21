@@ -861,7 +861,7 @@ waiter, no block):
   a protocol's spawn lemma `inv_spawn`) give what the segment's step relation does not carry: the
   new block's pointer, the atomic locations and the futex queue a step keeps, the child of a
   fork (`wpRunFacts`). A run lemma's run premise is any of its premises that the run matches
-  (`matchRun`: up to instances, `(1 : BitVec 32)` for `1#32`, and closed values, a protocol's
+  (`matchNormal`: up to instances, `(1 : BitVec 32)` for `1#32`, and closed values, a protocol's
   `dPtr` for `⟨some 0, 0⟩`; the command is not unfolded). The other premises of a caller's lemma,
   and at an error outcome of every lemma, are side goals (`forwardSides?`: the invariant at
   `{ m with current := u }` by the caller's frame lemma); a conclusion with a decode
@@ -872,7 +872,8 @@ waiter, no block):
 * **side goals by the caller's lemmas** (`wpChain`): a lemma that concludes a proposition, an
   equation from a premise that is no equation (`isChainEq`: `Inv G m → curBytes m b o 4 =
   Enc.encode s`; the others only rewrite) or, for an `∃` goal as a whole, an `∃` (each message of
-  an atomic location decodes); its premises are side goals again;
+  an atomic location decodes); its conclusion matches as a run premise does (`matchNormal`), its
+  premises are side goals again;
 * **a protocol's start backwards**: a caller's lemma (`inv_start`) proves the spawn's invariant;
   its premise about the thread's part, an assertion with unknowns (`bytesAt cPtr ?A S K ?bs`),
   takes the atoms of a hypothesis that unify with it up to unfolding (`assnByHyp`), its closed

@@ -9400,7 +9400,7 @@ private def wpHypCtxBase (extra : Array Syntax) : TacticM Simp.Context := do
       -- what an allocation keeps, where a fact names the memory after it
       ``afterAlloc_blocks_size, ``afterAlloc_threads, ``afterAlloc_current, ``afterAlloc_clocks,
       ``afterAlloc_footprint, ``afterAlloc_atomics, ``afterAlloc_waiters, ``afterAlloc_woken,
-      ``afterAlloc_groups,
+      ``afterAlloc_groups, ``Zig.Conc.curBytes_current,
       -- Boolean tests of generated code as propositions, and the logic left after them
       ``bne_iff_ne, ``beq_iff_eq, ``ne_eq, ``eq_self_iff_true, ``Bool.false_eq_true,
       ``ite_true, ``ite_false, ``and_true, ``true_and, ``and_false, ``false_and, ``or_false,
@@ -9546,18 +9546,19 @@ def isStepRun (e : Expr) : Bool :=
 def isCompound (t : Expr) : Bool :=
   t.isAppOfArity ``And 2 || t.isAppOfArity ``Exists 2 || t.isAppOfArity ``Or 2
 
-/-- The run premise `p` of a run lemma is the run `h` of a step: up to reducible unfolding, the
-instances' too (`(1 : BitVec 32)` is `1#32`), else argument by argument, a closed value (of an
-inductive type other than the memory) by unfolding: a protocol's pointer `dPtr` and the walk's
-`⟨some 0, 0⟩`. The command itself is not unfolded: a lemma of one step is no lemma of another.
-The unknowns of a failed match are the caller's to restore. -/
-partial def matchRun (p h : Expr) : MetaM Bool := do
+/-- A caller's lemma's proposition `p` (a run lemma's run premise, a chain lemma's conclusion) is
+the walk's `h`: up to reducible unfolding, the instances' too (`(1 : BitVec 32)` is `1#32`), else
+argument by argument, a closed value (of an inductive type other than the memory) by unfolding: a
+protocol's pointer `dPtr` and the walk's `⟨some 0, 0⟩`. A command or predicate itself is not
+unfolded: a lemma of one step is no lemma of another. The unknowns of a failed match are the
+caller's to restore. -/
+partial def matchNormal (p h : Expr) : MetaM Bool := do
   let p := (← instantiateMVars p).consumeMData
   let h := (← instantiateMVars h).consumeMData
   if ← withReducibleAndInstances (isDefEq p h) then return true
   if let .const c _ := p.getAppFn then
     if p.isApp && h.getAppFn.isConstOf c && p.getAppNumArgs == h.getAppNumArgs then
-      if ← (p.getAppArgs.zip h.getAppArgs).allM fun (a, b) => matchRun a b then return true
+      if ← (p.getAppArgs.zip h.getAppArgs).allM fun (a, b) => matchNormal a b then return true
   if [p, h].any fun e => e.hasExprMVar || e.hasFVar || e.hasLooseBVars then return false
   let .const T _ := (← whnfR (← inferType p)).getAppFn | return false
   unless T != ``Zig.Mem && (← getEnv).find? T matches some (.inductInfo _) do return false
@@ -9725,15 +9726,15 @@ def isRunRule (ty : Expr) : MetaM Bool := withNewMCtxDepth do
   args.anyM fun a => return hasRun (← instantiateMVars (← inferType a))
 
 /-- The hypothesis `h` as the premise of a lemma with the arguments `args` that it is: the first
-proposition, or (`run`) the first premise with a run that matches it (`matchRun`; another premise
-may name a run too, a decode `(intOfBytes …).run = …`). -/
+proposition, or (`run`) the first premise with a run that matches it (`matchNormal`; another
+premise may name a run too, a decode `(intOfBytes …).run = …`). -/
 def assignPremise (args : Array Expr) (h : FVarId) (run : Bool) : MetaM Bool := do
   let hty ← instantiateMVars (← h.getType)
   for a in args do
     let ty ← instantiateMVars (← inferType a)
     unless ← if run then pure (hasRun ty) else isProp ty do continue
     let s ← saveState
-    if ← if run then matchRun ty hty else withReducible (isDefEq ty hty) then
+    if ← if run then matchNormal ty hty else withReducible (isDefEq ty hty) then
       a.mvarId!.assign (mkFVar h)
       return true
     s.restore
@@ -10348,8 +10349,9 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   return [g]
 
 /-- An atom, or an `∃` as a whole, by a caller's lemma (for an `∃` one of those that conclude an
-`∃`, `forwardEx`), then a current local function whose conclusion unifies with it in full
-(reducibly). Local premises use the same bounded chain with no case search. -/
+`∃`, `forwardEx`) whose conclusion is it in normal form (`matchNormal`), then a current local
+function whose conclusion unifies with it in full (reducibly). Local premises use the same bounded
+chain with no case search. -/
 partial def wpChain (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat)
     (noCases := false) (callerOnly := false) :
     TacticM Bool := g.withContext do
@@ -10384,7 +10386,8 @@ partial def wpChain (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fue
           let ty ← inferType u
           if local_ && !(← wpLocalHead ty head) then throwError "conclusion head"
           let (args, _, concl) ← forallMetaTelescope ty
-          unless ← withReducible (isDefEq concl t) do throwError "conclusion"
+          unless ← (if local_ then withReducible (isDefEq concl t) else matchNormal concl t) do
+            throwError "conclusion"
           c.chainDepth.set (depth + 1)
           try
             -- (as a rule's side goals: a premise with unknowns takes each hypothesis that fits)

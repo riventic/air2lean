@@ -94,6 +94,27 @@ inductive Marked (m : Mem) : Prop where
 /-- The protocol's pointer, by its name. -/
 def wordPtr : Ptr := ⟨some 2, 0⟩
 
+/-- A fact about a place, by the protocol's name for it. -/
+inductive At (m : Mem) (b o : Nat) : Prop where
+  | intro : At m b o
+
+theorem word_at {m : Mem} (_ : WordInv m) : At m 2 wordPtr.off.toNat := .intro
+
+/-- **A side goal by a lemma that names the place** (`wpChain`, `matchNormal`): the walk has the
+offset `0`, the lemma `wordPtr.off.toNat`. -/
+theorem chain_closed {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ) (m : Mem)
+    (n : Nat) (hi : WordInv m) :
+    P.WP t (pure ()) (fun _ _ m' _ => At m' 2 0) G { m with current := t } n := by
+  fsym [word_at, word_turn]
+
+/-- **Fails closed**: another offset is not the place. -/
+theorem chain_closed_other {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ)
+    (m : Mem) (n : Nat) (hi : WordInv m) : True := by
+  fail_if_success
+    have : P.WP t (pure ()) (fun _ _ m' _ => At m' 2 4) G { m with current := t } n := by
+      fsym [word_at, word_turn]
+  trivial
+
 /-- A protocol's store lemma as its author states it: the premise about decoded bytes first (it
 names a run too), the pointer by its name, the literal in its instance form; its conclusion names a
 decode. -/
@@ -104,7 +125,7 @@ theorem store_marks {m m' : Mem} {x : Unit} (_ : WordInv m)
       Marked m' :=
   ⟨intOfBytes_rmw 1, .intro⟩
 
-/-- **A run lemma up to the walk's normal form** (`assignPremise`, `matchRun`, `forwardSides?`):
+/-- **A run lemma up to the walk's normal form** (`assignPremise`, `matchNormal`, `forwardSides?`):
 the run is not the first premise with a run, the store is at `⟨some 2, 0⟩` with `1#32`, the
 invariant is at `{ m with current := t }` (`word_turn`), and the conjunction that names a decode is
 split. -/
