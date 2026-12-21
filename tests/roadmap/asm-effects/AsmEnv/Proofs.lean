@@ -78,7 +78,7 @@ theorem fill_block (b : BitVec 8) (n : BitVec 64) :
     have := b.isLt
     simp <;> omega
   simp [hx, zig_unfold, Isa.X86.StrBlock.written, Isa.X86.StrBlock.count, Isa.X86.StrBlock.arg,
-    Isa.X86.StrBlock.run_stos, Isa.X86.Width.bytes, Isa.X86.Width.bits, Isa.X86.StrBlock.rcx]
+    Isa.X86.StrBlock.run_stos, Isa.Width.bytes, Isa.Width.bits, Isa.X86.StrBlock.rcx]
 
 /-- `fill` writes `b` into each of the `n` bytes at `p`. -/
 theorem fill_bytes (p : Ptr) (n : BitVec 64) (b : BitVec 8) :
@@ -108,7 +108,7 @@ no hypothesis. -/
 theorem copy_block (n : BitVec 64) (r : Array Byte) :
     (airIsaFx_2096841937 n r).2.2.2 = ((List.range n.toNat).map (r.getD · .undef)).toArray := by
   simp [zig_unfold, Isa.X86.StrBlock.written, Isa.X86.StrBlock.count, Isa.X86.StrBlock.arg,
-    Isa.X86.StrBlock.run_movs, Isa.X86.Width.bytes, Isa.X86.Width.bits, Isa.X86.StrBlock.rcx]
+    Isa.X86.StrBlock.run_movs, Isa.Width.bytes, Isa.Width.bits, Isa.X86.StrBlock.rcx]
 
 /-- `copy` writes the bytes it read at `s` to `d`, after the overlap guard. -/
 theorem copy_bytes (d s : Ptr) (n : BitVec 64) :

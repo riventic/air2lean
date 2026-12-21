@@ -22,7 +22,10 @@ if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 echo "aarch64 decoder tests pass"
 
 case "$(uname -s)-$(uname -m)" in
-  Darwin-arm64) targets="aarch64-macos aarch64-linux-musl" ;;
+  Darwin-arm64)
+    targets=aarch64-macos
+    if docker info > /dev/null 2>&1; then targets+=" aarch64-linux-musl"
+    else echo "aarch64-linux row skipped (no Docker)"; fi ;;
   Linux-aarch64) targets="aarch64-linux-musl" ;;
   *) echo "aarch64 native rows skipped (not an aarch64 host)"; exit 0 ;;
 esac
@@ -41,6 +44,9 @@ for target in $targets; do
   echo "$target:"
   "${lean_cmd[@]}" --run "$dir/A64Probe.lean" check "$work/$target.txt"
 done
+python3 -B scripts/mutation_kill_log.py --check "$dir/check-a64.sh" "$dir/A64Decode.lean" \
+  flags-undeclared-unchecked flags-undefined-unchecked reserved-unchecked bare-narrow-unchecked \
+  stack-pointer-unchecked
 python3 -B scripts/mutation_kill_log.py --check "$dir/check-a64.sh" "$dir/A64Probe.lean" \
   sub-borrow w-upper-kept sxtw-unsigned condition-inverted rev32-whole logic-flags-kept \
   shift-not-reduced div-zero-ones

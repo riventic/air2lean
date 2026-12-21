@@ -3053,9 +3053,74 @@
           "name": "pin-unchecked",
           "path": "tests/roadmap/asm-effects/Backends.lean",
           "category": "other"
+        },
+        {
+          "name": "flags-undeclared-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "flags-undefined-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "reserved-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "bare-narrow-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "stack-pointer-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "sub-borrow",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "w-upper-kept",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "sxtw-unsigned",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "condition-inverted",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "rev32-whole",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "logic-flags-kept",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "shift-not-reduced",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "div-zero-ones",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
         }
       ],
-      "note": "A02 decision 1: a block outside the instruction model or whose operands do not match its instructions is rejected (test_cli.py), only uncovered entries stay opaque (test_env_cli.py), and mutation (i) breaks the model's bswap, which the differential test of examples/asm must detect. Placement independence (Block.check_placement): Placement.lean has, for each rule of the footprint check, a block that only this rule rejects and that computes another value on the machine under an admissible placement; the check without the rule would accept it. Backend rule (ASM-08 row): Backends.lean has the two blocks the self-hosted x86_64 backend miscompiles, rejected for it and accepted for LLVM, and for each arm of the shape (the size suffix, a pinned operand) a qualified shape the rule without that arm would give the miscompiled block. Phase 5 (rep string blocks, ZigLean/Isa/X86String.lean): no entry stays opaque (test_env_cli.py check_isa_coverage), an accumulator of the wrong width and an asm that leaves DF set are rejected, and a string block with another operand size keeps its footprint check but fails fill_block/copy_block (stos_width_changed, movs_width_changed)."
+      "note": "aarch64 model (check-a64.sh, on an aarch64 host): A64Probe.lean's mutants are the model with one error each, refuted by the native results; A64Decode.lean's are the blocks that one rule of the decoder or the footprint check rejects, next to an accepted block that satisfies it. A02 decision 1:a block outside the instruction model or whose operands do not match its instructions is rejected (test_cli.py), only uncovered entries stay opaque (test_env_cli.py), and mutation (i) breaks the model's bswap, which the differential test of examples/asm must detect. Placement independence (Block.check_placement): Placement.lean has, for each rule of the footprint check, a block that only this rule rejects and that computes another value on the machine under an admissible placement; the check without the rule would accept it. Backend rule (ASM-08 row): Backends.lean has the two blocks the self-hosted x86_64 backend miscompiles, rejected for it and accepted for LLVM, and for each arm of the shape (the size suffix, a pinned operand) a qualified shape the rule without that arm would give the miscompiled block. Phase 5 (rep string blocks, ZigLean/Isa/X86String.lean): no entry stays opaque (test_env_cli.py check_isa_coverage), an accumulator of the wrong width and an asm that leaves DF set are rejected, and a string block with another operand size keeps its footprint check but fails fill_block/copy_block (stos_width_changed, movs_width_changed)."
     },
     "A03": {
       "categories": [
