@@ -2,7 +2,7 @@
 # WABT (`wasm-objdump`) without root, from the pinned release in zig-patch/versions.toml
 # ([ci.wabt], [ci.wabt-aarch64]; sha256-checked), kept under
 # ${AIR2LEAN_TOOLS_DIR:-$HOME/.cache/air2lean/tools}/wabt-<sha256>/ (not the
-# content-addressed cache: nothing there may be pruned from under a user)..
+# content-addressed cache: nothing there may be pruned from under a user).
 #
 #   scripts/wabt.sh install   download and verify once (idempotent); print the bin directory
 #   scripts/wabt.sh path      print the bin directory if installed (exit 1 if not)
