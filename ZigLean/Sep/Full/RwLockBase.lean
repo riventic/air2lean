@@ -29,7 +29,8 @@ reader/writer lock `W`: the lock's part, and the program's own facts `E`.
   `hsleep`: `Base.hsleep`).
 - `live`: the rest's owned bytes are live (`Inv.stepIn`'s `hbl`).
 - `rdm`, `mal`: where a reader is at the two mutexes, for liveness: not on the outer mutex's lock
-  path, and `away` from the outer mutex not `away` from the semaphore's.
+  path, and `away` from the outer mutex not `away` from the semaphore's. Another thread may be
+  `away` from both: it waits at a futex that is not the lock's.
 
 The obligations of the builders, one theorem each: a stop (`Base.atStop`), a step of either
 lock's code (`Base.stableM`, `Base.stableS`), a step on a thread's own part in the outer mutex's
@@ -95,9 +96,12 @@ structure Base (E : FClient X) (Sz : Nat) (K : BlockKind) (G : ThreadId → γ) 
   `out` and `wi` (`FRw.prim`'s `enter`). -/
   rdm : ∀ u, (W.ph (G u)).isRd = true ∨ (W.ph (G u)).isRp = true →
     M.ph (G u) ≠ .spin ∧ M.ph (G u) ≠ .wait
-  /-- A thread `away` from the outer mutex (the last reader around its post) is not `away` from
-  the semaphore's mutex: asleep, it waits at the semaphore's mutex (`wlive`). -/
-  mal : ∀ u, M.ph (G u) = .away → L.ph (G u) ≠ .away ∧ L.ph (G u) ≠ .holdsAway
+  /-- A reader (at `rd` or `rp`) `away` from the outer mutex (the last reader around its post) is
+  not `away` from the semaphore's mutex: asleep, it waits at the semaphore's mutex (`wlive`). A
+  thread that is no reader may be `away` from both: it waits at a futex that is not the lock's
+  (each mutex's queue asks it of such a waiter, `LockWord.Queue`). -/
+  mal : ∀ u, (W.ph (G u)).isRd = true ∨ (W.ph (G u)).isRp = true →
+    M.ph (G u) = .away → L.ph (G u) ≠ .away ∧ L.ph (G u) ≠ .holdsAway
 
 variable (W) in
 /-- **The bytes of the rest that the rwlock's code changes**: the state word's, the condition's
@@ -245,13 +249,13 @@ theorem stableM {t : ThreadId} {p : LPh} {h rL rH : Res} {m' : Mem} (hu : W.Base
         revert hn h0 hne
         cases M.ph (G t) <;> cases p <;> simp [LPh.next]
       · rw [upd_ne _ _ e]; exact hu.rdm u hr
-    mal := fun u ha => by
+    mal := fun u hr ha => by
       rw [hlph u]
       by_cases e : u = t
       · rw [e, upd_self, M.ph_set] at ha
         rw [ha] at hn
         cases hm : M.ph (G t) <;> rw [hm] at hn <;> cases hn
-      · rw [upd_ne _ _ e] at ha; exact hu.mal u ha }
+      · rw [upd_ne _ _ e] at ha; exact hu.mal u (by rwa [hwph u] at hr) ha }
 
 /-- **A step of the semaphore's mutex's code keeps the base** (`fitsS`'s `stable`): `t` runs it
 out of the condition's busy code and out of the semaphore's `pst` (the client's `okS`: `hb`,
@@ -292,7 +296,8 @@ theorem stableS {t : ThreadId} {p : LPh} {h s : Res} {m' : Mem} (hu : W.Base E S
         obtain ⟨hok, rY, e, hY⟩ := hW Wd hWd
         have hcl : Wd.cellsR m' = Wd.cellsR m :=
           cellsAt_congr fun l hl => hs.heap ((hap Wd hWd).1.not_in hl)
-        exact ⟨(hok.lockStep hs (hap Wd hWd).1).1, rY, by rw [hcl]; exact e, hY⟩⟩,
+        exact ⟨(hok.lockStep hs (hap Wd hWd).1).1.anti (FCond.Live.of_upd fun _ _ => hg), rY,
+          by rw [hcl]; exact e, hY⟩⟩,
       hS.lstep hwS (hap _ (.inl rfl)).1 cph sph hstp hg hz hs hrel⟩
     win := hu.win.keep (hup C.ph fun g => cph g p h) (hwS.lockStep hs (hap _ (.inl rfl)).1).2
       (hwE.lockStep hs (hap _ (.inr rfl)).1).2
@@ -312,13 +317,13 @@ theorem stableS {t : ThreadId} {p : LPh} {h s : Res} {m' : Mem} (hu : W.Base E S
     live := fun l hl => by
       rw [hs.heap (hL.notIn_side l hl)]; exact hu.live l hl
     rdm := fun u hr => by rw [hmph u]; exact hu.rdm u (by rwa [hwph u] at hr)
-    mal := fun u ha => by
+    mal := fun u hr ha => by
       rw [hmph u] at ha
       by_cases e : u = t
       · rw [e, upd_self, L.ph_set]
         revert hn
         cases L.ph (G t) <;> cases p <;> simp [LPh.next]
-      · rw [upd_ne _ _ e]; exact hu.mal u ha }
+      · rw [upd_ne _ _ e]; exact hu.mal u (by rwa [hwph u] at hr) ha }
 
 /-- A byte of the condition's words has its cell in the common rest (`sub`). -/
 theorem cellX (hu : W.Base E Sz K G rX m) {V : Word 32 4} (hV : V = C.S ∨ V = C.Ep) {l : Zig.Loc}
@@ -433,7 +438,8 @@ theorem partStep {t : ThreadId} {r : Res} {hF hR : Heap} {m' : Mem} (hu : W.Base
       fun V hV => by
         obtain ⟨hok, rY, e, hY⟩ := hW V hV
         have hcl : V.cellsR m' = V.cellsR m := cellsAt_congr (hwc V hV)
-        exact ⟨hok.fstep (hVs V hV) (hVF V hV) (hVn V hV), rY, by rw [hcl]; exact e, hY⟩⟩,
+        exact ⟨(hok.fstep (hVs V hV) (hVF V hV) (hVn V hV)).anti
+          (FCond.Live.of_upd (.congr (cph _) (lph _))), rY, by rw [hcl]; exact e, hY⟩⟩,
       hS.fstepOut hs (sph _) (cph _) (lph _) hpv hbef hkL hS'⟩
     win := hu.win.keep (hup C.ph cph) hS' hE' (hu.win.ehb.step
       (fun _ hc => hc.mono (fun u h => .inl (by rw [hlph u]; exact h)) hs.clock hbef hs.threads
@@ -448,7 +454,8 @@ theorem partStep {t : ThreadId} {r : Res} {hF hR : Heap} {m' : Mem} (hu : W.Base
       exact hu.nap u hq
     live := hlv
     rdm := fun u hr => by rw [hmph u]; exact hu.rdm u (by rwa [hwph u] at hr)
-    mal := fun u ha => by rw [hlph u]; exact hu.mal u (by rwa [hmph u] at ha) }
+    mal := fun u hr ha => by
+      rw [hlph u]; exact hu.mal u (by rwa [hwph u] at hr) (by rwa [hmph u] at ha) }
 
 /-- **A change of `t`'s part at the same memory keeps the base** (`Base.partStep` without a
 step): the readers' shares are kept by counting, given the outer mutex's invariant before and
@@ -574,7 +581,10 @@ theorem wstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rX' rY rY' : Res}
       by_cases e : u = t
       · rw [e]; rcases hmt with h | h <;> rw [h] <;> exact ⟨nofun, nofun⟩
       · rw [hoth u e] at hr; exact hu.rdm u hr
-    mal := fun u ha => by rw [hlph' u]; exact hu.mal u (by rwa [hmph' u] at ha) }
+    mal := fun u hr ha => by
+      by_cases e : u = t
+      · rw [e] at ha; rcases hmt with h | h <;> rw [hmph, h] at ha <;> cases ha
+      · rw [hoth u e] at hr ha ⊢; exact hu.mal u hr ha }
 
 /-! ## The relabels around the other lock's code -/
 
@@ -593,7 +603,8 @@ theorem relabel {t : ThreadId} {g' : γ} (hu : W.Base E Sz K G rX m)
       M.ph g' = .away ∨ M.ph g' = .holdsAway)
     (hrdm : (W.ph (G t)).isRd = true ∨ (W.ph (G t)).isRp = true →
       M.ph g' ≠ .spin ∧ M.ph g' ≠ .wait)
-    (hmal : M.ph g' = .away → L.ph g' ≠ .away ∧ L.ph g' ≠ .holdsAway) :
+    (hmal : (W.ph (G t)).isRd = true ∨ (W.ph (G t)).isRp = true →
+      M.ph g' = .away → L.ph g' ≠ .away ∧ L.ph g' ≠ .holdsAway) :
     W.Base E Sz K (upd G t g') rX m := by
   obtain ⟨⟨hC, hW⟩, hS⟩ := hu.sub
   have wph : W.ph g' = W.ph (G t) := congrArg Prod.fst hwp
@@ -651,7 +662,9 @@ theorem relabel {t : ThreadId} {g' : γ} (hu : W.Base E Sz K G rX m)
           · rw [e]; exact ha
           · rw [e] at hr; cases hr)
         (by rw [S.sx_iff, S.sx_iff, sph]; exact id) rfl rfl rfl rfl rfl
-        (fun w hw _ => .inl hw) (fun _ _ _ h => h) (Nat.le_refl _) hcl, hW⟩,
+        (fun w hw _ => .inl hw) (fun _ _ _ h => h) (Nat.le_refl _) hcl,
+      fun V hV => (hW V hV).imp_left (·.anti (FCond.Live.of_upd fun h hc =>
+        hlgone t (by rw [upd_self]; exact h (cph.trans hc))))⟩,
       hS.mono (G' := upd G t g') (hup S.ph sph) (hup C.ph cph) hpv
         (fun u hp => by
           by_cases e : u = t
@@ -678,21 +691,23 @@ theorem relabel {t : ThreadId} {g' : γ} (hu : W.Base E Sz K G rX m)
       by_cases e : u = t
       · rw [e, upd_self]; exact hrdm (by rwa [e] at hr)
       · rw [upd_ne _ _ e]; exact hu.rdm u hr
-    mal := fun u ha => by
+    mal := fun u hr ha => by
+      rw [hwph u] at hr
       by_cases e : u = t
-      · rw [e, upd_self] at ha ⊢; exact hmal ha
-      · rw [upd_ne _ _ e] at ha ⊢; exact hu.mal u ha }
+      · rw [e, upd_self] at ha ⊢; exact hmal (by rwa [e] at hr) ha
+      · rw [upd_ne _ _ e] at ha ⊢; exact hu.mal u hr ha }
 
 /-- **A relabel of one thread's place at the outer mutex keeps the base** (`relabel` at
 `M.set g q h`): the thread has not ended, a writer keeps its hold (`hwm`), the new place
-keeps `nap` (`hnap`) and is not on the lock path (`hq`), and a thread that goes `away` is not
+keeps `nap` (`hnap`) and is not on the lock path (`hq`), and a reader that goes `away` is not
 `away` from the semaphore's mutex (`hal`). -/
 theorem relabelM (hpm : ∀ g q h, W.place.ph (M.set g q h) = W.place.ph g) {t : ThreadId} {g : γ}
     {q : LPh} {h : Res} (hu : W.Base E Sz K (upd G t g) rX m) (hgone : M.ph g ≠ .gone)
     (hwm : (W.ph g).isW = true → q.held = true)
     (hnap : (L.ph g ≠ .out ∧ L.ph g ≠ .away ∧ L.ph g ≠ .gone) ∨ S.place.ph g ≠ (.out, .out) →
       q = .away ∨ q = .holdsAway)
-    (hq : q ≠ .spin ∧ q ≠ .wait) (hal : q = .away → L.ph g ≠ .away ∧ L.ph g ≠ .holdsAway) :
+    (hq : q ≠ .spin ∧ q ≠ .wait) (hal : (W.ph g).isRd = true ∨ (W.ph g).isRp = true →
+      q = .away → L.ph g ≠ .away ∧ L.ph g ≠ .holdsAway) :
     W.Base E Sz K (upd G t (M.set g q h)) rX m := by
   have h' := hu.relabel (t := t) (g' := M.set g q h)
     (by rw [upd_self]; exact hpm _ _ _) (by rw [upd_self]; exact W.x_m _ _ _)
@@ -701,7 +716,8 @@ theorem relabelM (hpm : ∀ g q h, W.place.ph (M.set g q h) = W.place.ph g) {t :
     (.inl (by rw [upd_self]; exact W.pair.ph_ab _ _ _))
     (fun hq => by rw [upd_self, W.pair.ph_ab] at hq; rw [M.ph_set]; exact hnap hq)
     (fun _ => by rw [M.ph_set]; exact hq)
-    (fun ha => by rw [M.ph_set] at ha; rw [W.pair.ph_ab]; exact hal ha)
+    (fun hr ha => by
+      rw [upd_self] at hr; rw [M.ph_set] at ha; rw [W.pair.ph_ab]; exact hal hr ha)
   rwa [upd_upd] at h'
 
 /-- **The writer naps at the outer mutex** before the semaphore's wait (`Fits.ofProduct`'s
@@ -733,7 +749,7 @@ theorem maway (hpm : ∀ g q h, W.place.ph (M.set g q h) = W.place.ph g) {t : Th
   have hnw := hu.winv.not_isW (u := t) (by rw [upd_self]; exact .inl hm)
   rw [upd_self] at hnw
   exact hu.relabelM hpm (by rw [hm]; exact nofun) (fun hw => by rw [hnw] at hw; cases hw)
-    (fun _ => .inl rfl) ⟨nofun, nofun⟩ fun _ => by rw [hl]; exact ⟨nofun, nofun⟩
+    (fun _ => .inl rfl) ⟨nofun, nofun⟩ fun _ _ => by rw [hl]; exact ⟨nofun, nofun⟩
 
 /-- **The last reader comes back from `away`** at the outer mutex (`Fits.ofProduct`'s
 `munaway`): out of the semaphore's mutex's code it is out of the semaphore's (`sout`; it is no
@@ -780,7 +796,7 @@ theorem lmove (hpl : ∀ g q h, S.place.ph (L.set g q h) = S.place.ph g) {t : Th
       rw [W.pair.ph_ba]
       have := hu.rdm t hr
       rwa [upd_self] at this)
-    (fun ha => by
+    (fun _ ha => by
       rw [W.pair.ph_ba] at ha
       rcases hm with e | e <;> rw [e] at ha <;> cases ha)
   rwa [upd_upd] at h
@@ -907,7 +923,7 @@ theorem ofStepRest {t : ThreadId} {G' : ThreadId → γ} {rX' : Res} {m' : Mem}
     (hoth : ∀ u, u ≠ t → G' u = G u) (hmph : M.ph (G' t) = M.ph (G t))
     (hinv : ∀ rZ, W.Inv G rZ m → (∀ l, rZ.owned l ≠ none → rX.owned l ≠ none) →
       (∀ l, rZ.heap l ≠ none → rX.heap l ≠ none) → W.Inv G' rZ m')
-    (hok : ∀ V : Word 32 4, (V = C.S ∨ V = C.Ep) → V.Ok m' fun _ => True)
+    (hok : ∀ V : Word 32 4, (V = C.S ∨ V = C.Ep) → V.Ok m' fun u => C.Live L (G' u))
     (hE : ∀ l, (C.S.In l ∨ C.Ep.In l) → rX'.heap l = rX.heap l → m'.heap l = m.heap l)
     (hlv : ∀ l, ¬ (C.S.In l ∨ C.Ep.In l) → rX.owned l ≠ none → rX'.owned l ≠ none →
       m'.heap l ≠ none)
@@ -916,7 +932,8 @@ theorem ofStepRest {t : ThreadId} {G' : ThreadId → γ} {rX' : Res} {m' : Mem}
         S.place.ph (G' t) ≠ (.out, .out) →
       M.ph (G t) = .away ∨ M.ph (G t) = .holdsAway)
     (hwph : W.ph (G' t) = W.ph (G t))
-    (hmal : M.ph (G t) = .away → L.ph (G' t) ≠ .away ∧ L.ph (G' t) ≠ .holdsAway) :
+    (hmal : (W.ph (G t)).isRd = true ∨ (W.ph (G t)).isRp = true →
+      M.ph (G t) = .away → L.ph (G' t) ≠ .away ∧ L.ph (G' t) ≠ .holdsAway) :
     W.Base E Sz K G' rX' m' := by
   obtain ⟨⟨-, hW⟩, -⟩ := hu.sub
   exact {
@@ -943,10 +960,10 @@ theorem ofStepRest {t : ThreadId} {G' : ThreadId → γ} {rX' : Res} {m' : Mem}
       by_cases e : u = t
       · rw [e] at hr ⊢; rw [hmph]; exact hu.rdm t (by rwa [hwph] at hr)
       · rw [hoth u e] at hr ⊢; exact hu.rdm u hr
-    mal := fun u ha => by
+    mal := fun u hr ha => by
       by_cases e : u = t
-      · rw [e] at ha ⊢; exact hmal (by rwa [hmph] at ha)
-      · rw [hoth u e] at ha ⊢; exact hu.mal u ha }
+      · rw [e] at hr ha ⊢; exact hmal (by rwa [hwph] at hr) (by rwa [hmph] at ha)
+      · rw [hoth u e] at hr ha ⊢; exact hu.mal u hr ha }
 
 /-- **A step in the frame of the semaphore's mutex's view** (its word and its rest, the outer
 mutex's side `sB` next to the common rest, read at the partial shares of `t`'s part and held
@@ -966,11 +983,11 @@ theorem natStep {t : ThreadId} {G' G'' : ThreadId → γ} {sB rL rH rX' : Res} {
     (hnorm : ∀ V : Word 32 4, (V = C.S ∨ V = C.Ep) → ∀ l, V.In l →
       (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm)
     (hph : ∀ u, W.ph (G' u) = W.ph (G u)) (hx : ∀ u, W.x (G' u) = W.x (G u))
-    (hmph : ∀ u, M.ph (G' u) = M.ph (G u))
+    (hmph : ∀ u, M.ph (G' u) = M.ph (G u)) (hlv : ∀ u, C.Live L (G' u) → C.Live L (G u))
     (hIo : ∀ r l, E.Io r → W.Lk l → r.heap l = none) :
     (∀ rZ, W.Inv G rZ m → (∀ l, rZ.owned l ≠ none → rX.owned l ≠ none) →
       (∀ l, rZ.heap l ≠ none → rX.heap l ≠ none) → W.Inv G' rZ m') ∧
-    (∀ V : Word 32 4, (V = C.S ∨ V = C.Ep) → V.Ok m' fun _ => True) ∧
+    (∀ V : Word 32 4, (V = C.S ∨ V = C.Ep) → V.Ok m' fun u => C.Live L (G' u)) ∧
     (∀ l, (C.S.In l ∨ C.Ep.In l) → rX'.heap l = rX.heap l → m'.heap l = m.heap l) ∧
     E.Holds (W.xs G') rX' m' := by
   obtain ⟨⟨-, hW⟩, -⟩ := hu.sub
@@ -1007,10 +1024,10 @@ theorem natStep {t : ThreadId} {G' G'' : ThreadId → γ} {sB rL rH rX' : Res} {
     have hl : V.In l := Classical.byContradiction fun hn => h (cellsAt_owned_none hn)
     obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp ((hW V hV).1.cellIn hl)
     rw [hu.cellX hV hl hc]; nofun
-  exact (hW V hV).1.fstep
+  exact ((hW V hV).1.fstep
     (hfs.weakenR (fun l h => hXo l (Res.owned_of_heap (hVx l h)))
       fun l h hr => absurd (hRn l (hVx l h)) hr)
-    (fun l hl => Res.owned_of_heap (cellsAt_some hl ((hW V hV).1.cellIn hl))) (hnorm V hV)
+    (fun l hl => Res.owned_of_heap (cellsAt_some hl ((hW V hV).1.cellIn hl))) (hnorm V hV)).anti hlv
 
 /-- **A step of the semaphore's code keeps the base** (`fitsS`'s `kstep`; `FSem.prim`'s `Step`
 in the semaphore's mutex's view, whose rest is the outer mutex's side `sB` next to the common
@@ -1072,7 +1089,7 @@ theorem sstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rL rH rX' : Res} 
   rcases hs with ⟨hSI', hcs | ⟨hCI', hmv⟩⟩
   · subst he'
     obtain ⟨Wd, rY, hWs, heq, heq', hY, hCI', hcase⟩ := hcs
-    rcases hcase with ⟨p, q, h, ⟨-, hq, hms, -, -⟩, -, rfl⟩ |
+    rcases hcase with ⟨p, q, h, ⟨-, hq, hms, -, -, hgo⟩, -, rfl⟩ |
       ⟨r, hown, hL, hcur, hfs, hcW, -, -, hL', hG'⟩
     · -- a step of the condition's code at the word `Wd`
       have hgw : W.ph (L.set (C.set (G t) p) q h) = W.ph (G t) :=
@@ -1100,12 +1117,12 @@ theorem sstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rL rH rX' : Res} 
         (fun rZ hIZ ho _ =>
           (hIZ.mstep hms hWs hRoff fun l h => hu.live l (ho l h)).congr hwph hmph (hall W.x hgx))
         (fun V hV => (hms.word_rmw (hW V hV).1 (FCond.words_apart hV hWs)
-          (FCond.words_apart hV (.inr rfl))).1)
+          (FCond.words_apart hV (.inr rfl))).1.anti (FCond.Live.of_upd fun _ => hgo))
         (fun l _ hr => ?_) (fun l hl ho _ => ?_)
         (hu.shares.congr hwph
           (fun v hv => by rwa [LockWord.joinedB_congr hms.threads] at hv)
           fun v l => by rw [hpart v])
-        (fun hq' => ?_) (fun hq' => ?_) (by rw [upd_self]; exact hgw) (fun hma => ?_)
+        (fun hq' => ?_) (fun hq' => ?_) (by rw [upd_self]; exact hgw) (fun hr hma => ?_)
       · -- the word's bytes: the rest has their cells before and after the step
         by_cases hlW : Wd.In l
         · have hXne : rX.heap l ≠ none := by
@@ -1137,7 +1154,7 @@ theorem sstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rL rH rX' : Res} 
       · -- away from the semaphore's mutex only as a waiter: the writer at `ww`, which holds `M`
         rw [upd_self, hlq]
         rcases hq with ⟨rfl, -⟩ | ⟨-, hq2, -⟩
-        · exact hu.mal t hma
+        · exact hu.mal t hr hma
         · rcases hq2 with rfl | ⟨rfl, hpw⟩
           · exact ⟨nofun, nofun⟩
           · have hcp : C.ph (L.set (C.set (G t) p) .away h) = p :=
@@ -1159,7 +1176,7 @@ theorem sstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rL rH rX' : Res} 
         rw [← heq']; exact hL'
       obtain ⟨hinv, hok, hE, hcl⟩ := hu.natStep hsh hsB hk hL hL' hcur hlg hfs
         (FCond.cells_own hsubW hLW hLW' hcW) (hall W.ph hgw) (hall W.x (W.x_part _ _))
-        (hall M.ph (M.ph_setPart _ _)) hIo
+        (hall M.ph (M.ph_setPart _ _)) (FCond.Live.of_upd fun _ _ => hlg) hIo
       -- the outer mutex's invariant before and after the step, for the new part's shares
       obtain ⟨hsB', -⟩ := FLock.Pair.Keeps.partStep W.pair.symm hk hsB hfs hL'
         (M.ph_setPart _ _) (M.held_setPart _ _) (fun r' h' => (M.R_setPart G t r r').mpr h')
@@ -1179,13 +1196,13 @@ theorem sstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rL rH rX' : Res} 
           (fun u q H l c hq hl => SCell.pos_add' _ (hu.winv.rest_share hq hl)) hfs.threads
           (hL.w.live t hlg).1 (fun u e => upd_ne _ _ e) (by rw [upd_self]; exact hgw))
         (fun hq' => ?_) (fun hq' => ?_) (by rw [upd_self]; exact hgw)
-        (fun hma => by rw [upd_self, hgl]; exact hu.mal t hma)
+        (fun hr hma => by rw [upd_self, hgl]; exact hu.mal t hr hma)
       · rw [upd_self] at hq' ⊢
         rw [hgw]; exact hu.wt t ((congrArg Prod.snd hgs).symm.trans hq')
       · rw [upd_self, hgl, hgs] at hq'
         exact hu.nap t hq'
   · cases hmv with
-    | enter _ _ hst _ _ =>
+    | enter hlh _ hst _ _ =>
       -- the waiter's entry into the condition's wait: a relabel
       have hgw : W.ph (C.set (G t) .en) = W.ph (G t) := of_cset W.ph_sp _ _
       have hgm : M.ph (C.set (G t) .en) = M.ph (G t) := of_cset mph_s _ _
@@ -1199,10 +1216,11 @@ theorem sstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rL rH rX' : Res} 
         (fun u e => upd_ne _ _ e)
         (by rw [upd_self]; exact hgm)
         (fun rZ hIZ _ _ => hIZ.congr hwph (hall M.ph hgm) (hall W.x (W.x_c _ _)))
-        (fun V hV => (hW V hV).1) (fun _ _ _ => rfl) (fun l _ ho _ => hu.live l ho)
+        (fun V hV => (hW V hV).1.anti (FCond.Live.of_upd fun _ _ => by rw [hlh]; nofun))
+        (fun _ _ _ => rfl) (fun l _ ho _ => hu.live l ho)
         (hu.shares.congr hwph (fun _ h => h) fun v l => by rw [hpart v])
         (fun _ => ?_) (fun _ => ?_) (by rw [upd_self]; exact hgw)
-        (fun hma => by rw [upd_self, of_cset lph]; exact hu.mal t hma)
+        (fun hr hma => by rw [upd_self, of_cset lph]; exact hu.mal t hr hma)
       · rw [upd_self, hgw]; exact hu.wt t hst
       · exact hu.nap t (.inr fun e => by
           have h2 : S.ph (G t) = .out := congrArg Prod.snd e
@@ -1221,7 +1239,7 @@ theorem sstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rL rH rX' : Res} 
       have hwph := hall W.ph hgw
       have hpart := hall M.part hgp
       obtain ⟨hinv, hok, hE, hcl⟩ := hu.natStep hsh hsB hk hL hL'' hcur hlg hfs hcells hwph
-        (hall W.x hgx) (hall M.ph hgm) hIo
+        (hall W.x hgx) (hall M.ph hgm) (FCond.Live.of_upd fun _ _ => hlg) hIo
       refine hu.ofStepRest hsh hRoff hCI' hSI' hwin hcl (fun u e => upd_ne _ _ e)
         (by rw [upd_self]; exact hgm) hinv hok hE
         (fun l _ _ ho' => hL''.rest_live ((Res.owned_sep rfl rfl).mpr (.inr ho')))
@@ -1229,7 +1247,7 @@ theorem sstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rL rH rX' : Res} 
           (fun v hv => by rwa [LockWord.joinedB_congr hfs.threads] at hv)
           fun v l => by rw [hpart v])
         (fun hq' => ?_) (fun _ => ?_) (by rw [upd_self]; exact hgw)
-        (fun _ => by rw [upd_self, of_sset lph, L.ph_set]; exact ⟨nofun, nofun⟩)
+        (fun _ _ => by rw [upd_self, of_sset lph, L.ph_set]; exact ⟨nofun, nofun⟩)
       · rw [upd_self] at hq' ⊢
         rw [hgw]
         have h's : s = .wt := (S.ph_set _ _).symm.trans hq'
@@ -1262,7 +1280,8 @@ theorem handover {t : ThreadId} {g' : γ} (hu : W.Base E Sz K G rX m)
   exact {
     cl := cl_of (hup W.x hx) hu.cl
     winv := hI
-    sub := ⟨⟨hC, hu.sub.1.2⟩, hS⟩
+    sub := ⟨⟨hC, fun V hV => (hu.sub.1.2 V hV).imp_left
+      (·.anti (FCond.Live.of_upd (.congr hc hl)))⟩, hS⟩
     win := hu.win.keep (hup C.ph hc) rfl rfl (hu.win.ehb.relabel (hup L.ph hl))
     shares := fun u q H hq => by
       have h := hnr u
@@ -1286,10 +1305,10 @@ theorem handover {t : ThreadId} {g' : γ} (hu : W.Base E Sz K G rX m)
         · rw [h1] at hr; cases hr
         · rw [hnp] at hr; cases hr
       · rw [upd_ne _ _ e] at hr ⊢; exact hu.rdm u hr
-    mal := fun u ha => by
+    mal := fun u hr ha => by
       by_cases e : u = t
       · rw [e, upd_self, hl, hlh]; exact ⟨nofun, nofun⟩
-      · rw [upd_ne _ _ e] at ha ⊢; exact hu.mal u ha }
+      · rw [upd_ne _ _ e] at hr ha ⊢; exact hu.mal u hr ha }
 
 section
 variable (mph_s : ∀ g q, M.ph (S.place.set g q) = M.ph g)
@@ -1537,7 +1556,7 @@ theorem wlive {t : ThreadId} {m : Mem} (hw : W.ph (G t) = .ww) (hi : P.inv G m)
     · exact FLock.Fits.live hs.toFits hL hUL hlw hq hall
     have hm := hu.rdm u hur
     by_cases hma : M.ph (G u) = .away
-    · have hl := hu.mal u hma
+    · have hl := hu.mal u hur hma
       have h0 := hL.w.notQ (t := u) hlw hl.1 hl.2
       rw [h0] at hq; cases hq
     by_cases hmh : M.ph (G u) = .holdsAway
@@ -1767,7 +1786,8 @@ theorem setX {t : ThreadId} {g' : γ} (hu : W.Base E Sz K G rX m) (hw : W.ph (G 
       (.inl ⟨t, by rw [hwph t]; exact hw⟩)
     sub := ⟨⟨hC.other (t := t) (g' := g') cph (fun _ => hl) (fun _ ha => by rw [hl]; exact ha)
         (by rw [S.sx_iff, S.sx_iff, sph]; exact id) rfl rfl rfl rfl rfl
-        (fun w hw _ => .inl hw) (fun _ _ _ h => h) (Nat.le_refl _) hcl, hW⟩,
+        (fun w hw _ => .inl hw) (fun _ _ _ h => h) (Nat.le_refl _) hcl,
+      fun V hV => (hW V hV).imp_left (·.anti (FCond.Live.of_upd (.congr cph hl)))⟩,
       hS.mono (G' := upd G t g') (hup S.ph sph) (hup C.ph cph) hpv
         (fun u hp => by rw [hup L.ph hl u]; exact hS.pst u hp)
         (fun u hh => .inl (hheld u hh)) hcl (fun _ h => h) rfl hlgone (fun w hw => .inl hw) rfl
@@ -1785,10 +1805,10 @@ theorem setX {t : ThreadId} {g' : γ} (hu : W.Base E Sz K G rX m) (hw : W.ph (G 
     rdm := fun u hr => by
       rw [hup M.ph hm u]
       exact hu.rdm u (by rwa [hwph u] at hr)
-    mal := fun u ha => by
+    mal := fun u hr ha => by
       rw [hup M.ph hm u] at ha
       rw [hup L.ph hl u]
-      exact hu.mal u ha }
+      exact hu.mal u (by rwa [hwph u] at hr) ha }
 
 /-- **The invariant of a protocol with the reader/writer lock, after the writer changed its
 client part** (`setX` under the two-lock product: `FLock.Inv.congrG`, `FLock.Pair.U_relabel`):

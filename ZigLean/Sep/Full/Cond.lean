@@ -69,6 +69,21 @@ variable {C} in
 theorem live_of {L : FLock γ} {g : γ} {p : CPh} (hg : C.ph g = p) (hp : p ≠ .out := by nofun) :
     C.Live L g := fun h => absurd (hg.symm.trans h) hp
 
+variable {C} in
+/-- The live set reads the thread's two places. -/
+theorem Live.congr {L : FLock γ} {g g' : γ} (hc : C.ph g' = C.ph g) (hl : L.ph g' = L.ph g)
+    (h : C.Live L g') : C.Live L g := by unfold Live at h ⊢; rwa [hc, hl] at h
+
+variable {C} in
+/-- A change of thread `t`'s ghost value that keeps it live or not live makes no thread live
+(`Word.Ok.anti`: the words stay valid for the live threads). -/
+theorem Live.of_upd {L : FLock γ} {G : ThreadId → γ} {t : ThreadId} {g' : γ}
+    (hl : C.Live L g' → C.Live L (G t)) (u : ThreadId) (h : C.Live L (upd G t g' u)) :
+    C.Live L (G u) := by
+  by_cases hu : u = t
+  · subst hu; rw [upd_self] at h; exact hl h
+  · rwa [upd_ne _ _ hu] at h
+
 /-- A step of thread `t` in the condition's code, as the protocol's rest sees it: no change, an
 op at the word `W` (the state or the epoch: a read, or an RMW of the newest write), the futex
 wait's sleep at the epoch, the return of a futex wait, or a futex wake at the epoch. An op and the
