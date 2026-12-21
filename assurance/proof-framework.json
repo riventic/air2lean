@@ -344,9 +344,9 @@
     },
     {
       "name": "SeqImpl",
-      "module": "Proofs.Lists.Container",
+      "module": "Proofs.Lists.ContainerGeneric",
       "status": "target",
-      "approved": "coordinator 2026-10-13 (structural gate seed)"
+      "approved": "coordinator 2026-12-20 (lists-open-cases option B: SeqImpl generalized over the allocator type and env, moved to the translation-free module its case instances import; first approved 2026-10-13, structural gate seed)"
     },
     {
       "name": "Step",

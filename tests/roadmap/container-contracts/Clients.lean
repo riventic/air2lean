@@ -1,16 +1,20 @@
 import Proofs.Lists.Container
+import Proofs.Lists.ContainerCases
 
 /-!
 Two clients of the sequence interface `Lists.Container.SeqImpl`. Each is a program over an
-arbitrary `S : SeqImpl` and is proved once, from `S.add_spec` and the generic `CTriple` rules
-only: no proof here unfolds `S.Rep`, `LList`, `alist` or a generated body. The same client
-theorems are then instantiated, unchanged, to the generated linked list (`linkedSeq`, `push`)
-and the generated `std.ArrayListUnmanaged(u32).append` (`arraySeq`), two different memory
-representations of the same abstract sequence. Every theorem holds for every allocator whose
-environment entries meet the allocator contract `CAllocSpec` (`Proofs/Lists/Alloc.lean`), with
-the room each add needs of it (`SeqImpl.Room`). Each add takes one fee `I.fee φ` of the
-allocator (`docs/sep-full-state.md` §The fee of a grant): a client brings one per item it may
-add (`fees I φ n`) and gets back the fees of the adds that did not happen.
+arbitrary `S : SeqImpl Tgt`, for every target `Tgt`, and is proved once, from `S.add_spec` and the
+generic `CTriple` rules only: no proof here unfolds `S.Rep`, `LList`, `alist` or a generated
+body. The same client theorems are then instantiated, unchanged, to the generated linked list
+(`linkedSeq`, `push`) and the generated `std.ArrayListUnmanaged(u32).append` (`arraySeq`), two
+different memory representations of the same abstract sequence, of the public translation
+(`Proofs/Lists/Container.lean`) and of each Open interface case that claims the allocator proofs
+(`Proofs/Lists/ContainerCases.lean`: Zig 0.15.2, 0.16.0 and 0.17.1 on Linux), with the same text
+in each instance's namespace. Every theorem holds for every allocator whose environment entries
+meet the allocator contract `CAllocSpec` (`Proofs/Lists/Alloc.lean`), with the room each add needs
+of it (`SeqImpl.Room`). Each add takes one fee `I.fee φ` of the allocator (`docs/sep-full-state.md`
+§The fee of a grant): a client brings one per item it may add (`fees I φ n`) and gets back the
+fees of the adds that did not happen.
 
 * `addAll` adds every item: on success the container holds `xs ++ vs`, after `OutOfMemory`
   it holds `xs` followed by a prefix of `vs` (`addAll_spec`). Its functional property, the item
@@ -23,16 +27,19 @@ These are sequential partial-correctness contracts (`CTriple`, one thread) on ex
 generated model bodies; no new exporter/source correspondence qualification is claimed.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Alloc Lists.Append Lists.Container
+open Zig Zig.Full Zig.Full.FAssn
+open Lists.Alloc (fees fees_succ)
 
 namespace ContainerClients
 
-variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
+open Lists.Container (Added SeqImpl)
+
+variable {Tgt : Type} (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
 
 /-! ## Client 1: add all items -/
 
 /-- Add every item of `vs`; the last handle and whether every add succeeded. -/
-def addAll (S : SeqImpl) (a : mem_Allocator) :
+def addAll (S : SeqImpl Tgt) (a : S.A) :
     S.H → List (BitVec 32) → ConcM Tgt (S.H × Except ErrName Unit)
   | h, [] => pure (h, .ok ())
   | h, v :: vs => do
@@ -42,16 +49,16 @@ def addAll (S : SeqImpl) (a : mem_Allocator) :
 
 /-- After adding `vs` to `xs`: all of `vs` on success, a prefix `ys` of `vs` after
 `OutOfMemory`, and the fees of the items not added. -/
-def Filled (S : SeqImpl) (I : FAllocInv) (φ : Frac) (xs vs : List (BitVec 32))
+def Filled (S : SeqImpl Tgt) (I : FAllocInv) (φ : Frac) (xs vs : List (BitVec 32))
     (r : S.H × Except ErrName Unit) : FAssn :=
   FAssn.ex fun ys => ⟪ys <+: vs ∧ (match r.2 with | .ok _ => ys = vs | .error e => e = "OutOfMemory")⟫ ⋆
     (fees I φ (vs.length - ys.length) ⋆ S.Rep I φ r.1 (xs ++ ys))
 
-theorem addAll_spec (S : SeqImpl) (h : S.H) (xs vs : List (BitVec 32))
+theorem addAll_spec (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
     (hroom : ∀ n, n < vs.length → S.Room I (xs ++ vs.take n))
-    (hI : CAllocSpec (CVTable.env (Lists.Alloc.env e) fns) ctx I) :
+    (hI : CAllocSpec (CVTable.env (S.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-      (addAll S ⟨ctx, vtp⟩ h vs)
+      (addAll S (S.alloc ctx vtp) h vs)
       (fun r => (I.own ⋆ (Filled S I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) := by
   induction vs generalizing h xs with
   | nil =>
@@ -93,11 +100,11 @@ def total (xs : List (BitVec 32)) : Nat := (xs.map BitVec.toNat).sum
 /-- Client 1's functional property, about abstract sequences only: a successful `addAll`
 holds a sequence whose total is that of `xs` plus that of `vs`; the fees of the items not added
 come back. -/
-theorem addAll_total (S : SeqImpl) (h : S.H) (xs vs : List (BitVec 32))
+theorem addAll_total (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
     (hroom : ∀ n, n < vs.length → S.Room I (xs ++ vs.take n))
-    (hI : CAllocSpec (CVTable.env (Lists.Alloc.env e) fns) ctx I) :
+    (hI : CAllocSpec (CVTable.env (S.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-      (addAll S ⟨ctx, vtp⟩ h vs)
+      (addAll S (S.alloc ctx vtp) h vs)
       (fun r => (I.own ⋆ ((FAssn.ex fun zs => ⟪r.2 = .ok () → total zs = total xs + total vs⟫ ⋆
         (fees I φ (xs.length + vs.length - zs.length) ⋆ S.Rep I φ r.1 zs)) ⋆ vtR vtp fns.toList)) ⋆
         plain) := by
@@ -119,7 +126,7 @@ theorem addAll_total (S : SeqImpl) (h : S.H) (xs vs : List (BitVec 32))
 def evens (vs : List (BitVec 32)) : List (BitVec 32) := vs.filter (fun v => v % 2 == 0)
 
 /-- Add the even items of `vs` (modelled on the loop of `evens` in `lists.zig`). -/
-def addEvens (S : SeqImpl) (a : mem_Allocator) :
+def addEvens (S : SeqImpl Tgt) (a : S.A) :
     S.H → List (BitVec 32) → ConcM Tgt (S.H × Except ErrName Unit)
   | h, [] => pure (h, .ok ())
   | h, v :: vs =>
@@ -131,17 +138,17 @@ def addEvens (S : SeqImpl) (a : mem_Allocator) :
 
 /-- After `addEvens`: `xs` is kept as a prefix, the rest is a prefix of the even items of `vs`,
 and all of them on success; the fees of the even items not added come back. -/
-def Kept (S : SeqImpl) (I : FAllocInv) (φ : Frac) (xs vs : List (BitVec 32))
+def Kept (S : SeqImpl Tgt) (I : FAllocInv) (φ : Frac) (xs vs : List (BitVec 32))
     (r : S.H × Except ErrName Unit) : FAssn :=
   FAssn.ex fun zs => ⟪xs <+: zs ∧ zs <+: xs ++ evens vs ∧
     (match r.2 with | .ok _ => zs = xs ++ evens vs | .error e => e = "OutOfMemory")⟫ ⋆
     (fees I φ (xs.length + (evens vs).length - zs.length) ⋆ S.Rep I φ r.1 zs)
 
-theorem addEvens_spec (S : SeqImpl) (h : S.H) (xs vs : List (BitVec 32))
+theorem addEvens_spec (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
     (hroom : ∀ n, n < (evens vs).length → S.Room I (xs ++ (evens vs).take n))
-    (hI : CAllocSpec (CVTable.env (Lists.Alloc.env e) fns) ctx I) :
+    (hI : CAllocSpec (CVTable.env (S.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-      (addEvens S ⟨ctx, vtp⟩ h vs)
+      (addEvens S (S.alloc ctx vtp) h vs)
       (fun r => (I.own ⋆ (Kept S I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) := by
   induction vs generalizing h xs with
   | nil =>
@@ -195,79 +202,301 @@ theorem addEvens_spec (S : SeqImpl) (h : S.H) (xs vs : List (BitVec 32))
       refine ((ih h xs hroom).pre fun _ hp => by rwa [he] at hp).post fun r _ hp => ?_
       simpa only [Kept, he] using hp
 
-/-! ## Both clients against both generated containers, for every allocator -/
+/-- The interface gives no more than it states: after `OutOfMemory` a client cannot claim
+every item was added. -/
+example : True := by
+  fail_if_success
+    have : ∀ (Tgt : Type) (S : SeqImpl Tgt) ctx vtp fns I e φ h xs vs hroom hI,
+        CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+          (addAll S (S.alloc ctx vtp) h vs)
+          (fun r => (I.own ⋆ (S.Rep I φ r.1 (xs ++ vs) ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+      fun _ S ctx vtp fns I e φ h xs vs hroom hI => addAll_spec ctx vtp fns I e φ S h xs vs hroom hI
+  trivial
+
+end ContainerClients
+
+/-! ## Both clients against both generated containers, for every allocator
+
+The same text in the namespace of each instance: the public translation's
+(`Lists.Container`) and each Open case's (`Lists.OpenContracts.V…/H_6c696e7578.Container`), where
+`Alloc.env`, `Append.growTo`, `linkedSeq`, `arraySeq`, `LList` and `AList` are that translation's. -/
+
+namespace Lists.Container
+
+open ContainerClients Lists.Open
+
+variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
 
 /-- `push` items onto a generated linked list. -/
 theorem linked_addAll (hd : Option Ptr) (xs vs : List (BitVec 32))
-    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Lists.Alloc.env e) fns) ctx I) :
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-      (addAll linkedSeq ⟨ctx, vtp⟩ hd vs)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
       (fun r => (I.own ⋆ (Filled linkedSeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
   addAll_spec ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
 
 /-- `append` items to a generated `ArrayListUnmanaged(u32)`. -/
 theorem array_addAll (p : Ptr) (xs vs : List (BitVec 32))
-    (hfit : ∀ n, n < vs.length → I.fits (4 * growTo ((xs ++ vs.take n).length + 1)) 2)
-    (hI : CAllocSpec (CVTable.env (Lists.Alloc.env e) fns) ctx I) :
+    (hfit : ∀ n, n < vs.length → I.fits (4 * Append.growTo ((xs ++ vs.take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-      (addAll arraySeq ⟨ctx, vtp⟩ p vs)
+      (addAll arraySeq (arraySeq.alloc ctx vtp) p vs)
       (fun r => (I.own ⋆ (Filled arraySeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
   addAll_spec ctx vtp fns I e φ arraySeq p xs vs hfit hI
 
 theorem linked_addAll_total (hd : Option Ptr) (xs vs : List (BitVec 32))
-    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Lists.Alloc.env e) fns) ctx I) :
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-      (addAll linkedSeq ⟨ctx, vtp⟩ hd vs)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
       (fun r => (I.own ⋆ ((FAssn.ex fun zs => ⟪r.2 = .ok () → total zs = total xs + total vs⟫ ⋆
         (fees I φ (xs.length + vs.length - zs.length) ⋆ LList I φ r.1 zs)) ⋆ vtR vtp fns.toList)) ⋆
         plain) :=
   addAll_total ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
 
 theorem array_addAll_total (p : Ptr) (xs vs : List (BitVec 32))
-    (hfit : ∀ n, n < vs.length → I.fits (4 * growTo ((xs ++ vs.take n).length + 1)) 2)
-    (hI : CAllocSpec (CVTable.env (Lists.Alloc.env e) fns) ctx I) :
+    (hfit : ∀ n, n < vs.length → I.fits (4 * Append.growTo ((xs ++ vs.take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-      (addAll arraySeq ⟨ctx, vtp⟩ p vs)
+      (addAll arraySeq (arraySeq.alloc ctx vtp) p vs)
       (fun r => (I.own ⋆ ((FAssn.ex fun zs => ⟪r.2 = .ok () → total zs = total xs + total vs⟫ ⋆
         (fees I φ (xs.length + vs.length - zs.length) ⋆ AList I φ r.1 zs)) ⋆ vtR vtp fns.toList)) ⋆
         plain) :=
   addAll_total ctx vtp fns I e φ arraySeq p xs vs hfit hI
 
 theorem linked_addEvens (hd : Option Ptr) (xs vs : List (BitVec 32))
-    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Lists.Alloc.env e) fns) ctx I) :
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-      (addEvens linkedSeq ⟨ctx, vtp⟩ hd vs)
+      (addEvens linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
       (fun r => (I.own ⋆ (Kept linkedSeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
   addEvens_spec ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
 
 theorem array_addEvens (p : Ptr) (xs vs : List (BitVec 32))
     (hfit : ∀ n, n < (evens vs).length →
-      I.fits (4 * growTo ((xs ++ (evens vs).take n).length + 1)) 2)
-    (hI : CAllocSpec (CVTable.env (Lists.Alloc.env e) fns) ctx I) :
+      I.fits (4 * Append.growTo ((xs ++ (evens vs).take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-      (addEvens arraySeq ⟨ctx, vtp⟩ p vs)
+      (addEvens arraySeq (arraySeq.alloc ctx vtp) p vs)
       (fun r => (I.own ⋆ (Kept arraySeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
   addEvens_spec ctx vtp fns I e φ arraySeq p xs vs hfit hI
 
-/-- The interface gives no more than it states: after `OutOfMemory` a client cannot claim
-every item was added. -/
-example : True := by
-  fail_if_success
-    have : ∀ (S : SeqImpl) ctx vtp fns I e φ h xs vs hroom hI,
-        CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-          (addAll S ⟨ctx, vtp⟩ h vs)
-          (fun r => (I.own ⋆ (S.Rep I φ r.1 (xs ++ vs) ⋆ vtR vtp fns.toList)) ⋆ plain) :=
-      fun S ctx vtp fns I e φ h xs vs hroom hI => addAll_spec ctx vtp fns I e φ S h xs vs hroom hI
-  trivial
-
 /-- From no list, pushing `vs` builds a linked list that holds `vs` (last item first). -/
 theorem linked_build (vs : List (BitVec 32)) (hfit : I.fits (16 : BitVec 64).toNat 3)
-    (hI : CAllocSpec (CVTable.env (Lists.Alloc.env e) fns) ctx I) :
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (fees I φ vs.length ⋆ vtR vtp fns.toList)) ⋆ plain)
-      (addAll linkedSeq ⟨ctx, vtp⟩ none vs)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) none vs)
       (fun r => (I.own ⋆ (Filled linkedSeq I φ [] vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
   (linked_addAll ctx vtp fns I e φ none [] vs hfit hI).pre fun _ hp =>
     sep_mono_left (fun _ hp => sep_mono_right (fun _ hp => sep_mono_right (fun _ hp =>
       (sep_lift.mpr ⟨rfl, hp⟩ : (⟪(none : Option Ptr) = none⟫ ⋆ _) _)) hp) hp) hp
 
-end ContainerClients
+end Lists.Container
+
+namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Container
+
+open ContainerClients Lists.Open.V0_15_2.H_6c696e7578
+
+variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
+
+/-- `push` items onto a generated linked list. -/
+theorem linked_addAll (hd : Option Ptr) (xs vs : List (BitVec 32))
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
+      (fun r => (I.own ⋆ (Filled linkedSeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addAll_spec ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
+
+/-- `append` items to a generated `ArrayListUnmanaged(u32)`. -/
+theorem array_addAll (p : Ptr) (xs vs : List (BitVec 32))
+    (hfit : ∀ n, n < vs.length → I.fits (4 * Append.growTo ((xs ++ vs.take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll arraySeq (arraySeq.alloc ctx vtp) p vs)
+      (fun r => (I.own ⋆ (Filled arraySeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addAll_spec ctx vtp fns I e φ arraySeq p xs vs hfit hI
+
+theorem linked_addAll_total (hd : Option Ptr) (xs vs : List (BitVec 32))
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
+      (fun r => (I.own ⋆ ((FAssn.ex fun zs => ⟪r.2 = .ok () → total zs = total xs + total vs⟫ ⋆
+        (fees I φ (xs.length + vs.length - zs.length) ⋆ LList I φ r.1 zs)) ⋆ vtR vtp fns.toList)) ⋆
+        plain) :=
+  addAll_total ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
+
+theorem array_addAll_total (p : Ptr) (xs vs : List (BitVec 32))
+    (hfit : ∀ n, n < vs.length → I.fits (4 * Append.growTo ((xs ++ vs.take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll arraySeq (arraySeq.alloc ctx vtp) p vs)
+      (fun r => (I.own ⋆ ((FAssn.ex fun zs => ⟪r.2 = .ok () → total zs = total xs + total vs⟫ ⋆
+        (fees I φ (xs.length + vs.length - zs.length) ⋆ AList I φ r.1 zs)) ⋆ vtR vtp fns.toList)) ⋆
+        plain) :=
+  addAll_total ctx vtp fns I e φ arraySeq p xs vs hfit hI
+
+theorem linked_addEvens (hd : Option Ptr) (xs vs : List (BitVec 32))
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addEvens linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
+      (fun r => (I.own ⋆ (Kept linkedSeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addEvens_spec ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
+
+theorem array_addEvens (p : Ptr) (xs vs : List (BitVec 32))
+    (hfit : ∀ n, n < (evens vs).length →
+      I.fits (4 * Append.growTo ((xs ++ (evens vs).take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addEvens arraySeq (arraySeq.alloc ctx vtp) p vs)
+      (fun r => (I.own ⋆ (Kept arraySeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addEvens_spec ctx vtp fns I e φ arraySeq p xs vs hfit hI
+
+/-- From no list, pushing `vs` builds a linked list that holds `vs` (last item first). -/
+theorem linked_build (vs : List (BitVec 32)) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ vtR vtp fns.toList)) ⋆ plain)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) none vs)
+      (fun r => (I.own ⋆ (Filled linkedSeq I φ [] vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  (linked_addAll ctx vtp fns I e φ none [] vs hfit hI).pre fun _ hp =>
+    sep_mono_left (fun _ hp => sep_mono_right (fun _ hp => sep_mono_right (fun _ hp =>
+      (sep_lift.mpr ⟨rfl, hp⟩ : (⟪(none : Option Ptr) = none⟫ ⋆ _) _)) hp) hp) hp
+
+end Lists.OpenContracts.V0_15_2.H_6c696e7578.Container
+
+namespace Lists.OpenContracts.V0_16_0.H_6c696e7578.Container
+
+open ContainerClients Lists.Open.V0_16_0.H_6c696e7578
+
+variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
+
+/-- `push` items onto a generated linked list. -/
+theorem linked_addAll (hd : Option Ptr) (xs vs : List (BitVec 32))
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
+      (fun r => (I.own ⋆ (Filled linkedSeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addAll_spec ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
+
+/-- `append` items to a generated `ArrayListUnmanaged(u32)`. -/
+theorem array_addAll (p : Ptr) (xs vs : List (BitVec 32))
+    (hfit : ∀ n, n < vs.length → I.fits (4 * Append.growTo ((xs ++ vs.take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll arraySeq (arraySeq.alloc ctx vtp) p vs)
+      (fun r => (I.own ⋆ (Filled arraySeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addAll_spec ctx vtp fns I e φ arraySeq p xs vs hfit hI
+
+theorem linked_addAll_total (hd : Option Ptr) (xs vs : List (BitVec 32))
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
+      (fun r => (I.own ⋆ ((FAssn.ex fun zs => ⟪r.2 = .ok () → total zs = total xs + total vs⟫ ⋆
+        (fees I φ (xs.length + vs.length - zs.length) ⋆ LList I φ r.1 zs)) ⋆ vtR vtp fns.toList)) ⋆
+        plain) :=
+  addAll_total ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
+
+theorem array_addAll_total (p : Ptr) (xs vs : List (BitVec 32))
+    (hfit : ∀ n, n < vs.length → I.fits (4 * Append.growTo ((xs ++ vs.take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll arraySeq (arraySeq.alloc ctx vtp) p vs)
+      (fun r => (I.own ⋆ ((FAssn.ex fun zs => ⟪r.2 = .ok () → total zs = total xs + total vs⟫ ⋆
+        (fees I φ (xs.length + vs.length - zs.length) ⋆ AList I φ r.1 zs)) ⋆ vtR vtp fns.toList)) ⋆
+        plain) :=
+  addAll_total ctx vtp fns I e φ arraySeq p xs vs hfit hI
+
+theorem linked_addEvens (hd : Option Ptr) (xs vs : List (BitVec 32))
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addEvens linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
+      (fun r => (I.own ⋆ (Kept linkedSeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addEvens_spec ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
+
+theorem array_addEvens (p : Ptr) (xs vs : List (BitVec 32))
+    (hfit : ∀ n, n < (evens vs).length →
+      I.fits (4 * Append.growTo ((xs ++ (evens vs).take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addEvens arraySeq (arraySeq.alloc ctx vtp) p vs)
+      (fun r => (I.own ⋆ (Kept arraySeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addEvens_spec ctx vtp fns I e φ arraySeq p xs vs hfit hI
+
+/-- From no list, pushing `vs` builds a linked list that holds `vs` (last item first). -/
+theorem linked_build (vs : List (BitVec 32)) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ vtR vtp fns.toList)) ⋆ plain)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) none vs)
+      (fun r => (I.own ⋆ (Filled linkedSeq I φ [] vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  (linked_addAll ctx vtp fns I e φ none [] vs hfit hI).pre fun _ hp =>
+    sep_mono_left (fun _ hp => sep_mono_right (fun _ hp => sep_mono_right (fun _ hp =>
+      (sep_lift.mpr ⟨rfl, hp⟩ : (⟪(none : Option Ptr) = none⟫ ⋆ _) _)) hp) hp) hp
+
+end Lists.OpenContracts.V0_16_0.H_6c696e7578.Container
+
+namespace Lists.OpenContracts.V0_17_1.H_6c696e7578.Container
+
+open ContainerClients Lists.Open.V0_17_1.H_6c696e7578
+
+variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
+
+/-- `push` items onto a generated linked list. -/
+theorem linked_addAll (hd : Option Ptr) (xs vs : List (BitVec 32))
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
+      (fun r => (I.own ⋆ (Filled linkedSeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addAll_spec ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
+
+/-- `append` items to a generated `ArrayListUnmanaged(u32)`. -/
+theorem array_addAll (p : Ptr) (xs vs : List (BitVec 32))
+    (hfit : ∀ n, n < vs.length → I.fits (4 * Append.growTo ((xs ++ vs.take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll arraySeq (arraySeq.alloc ctx vtp) p vs)
+      (fun r => (I.own ⋆ (Filled arraySeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addAll_spec ctx vtp fns I e φ arraySeq p xs vs hfit hI
+
+theorem linked_addAll_total (hd : Option Ptr) (xs vs : List (BitVec 32))
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
+      (fun r => (I.own ⋆ ((FAssn.ex fun zs => ⟪r.2 = .ok () → total zs = total xs + total vs⟫ ⋆
+        (fees I φ (xs.length + vs.length - zs.length) ⋆ LList I φ r.1 zs)) ⋆ vtR vtp fns.toList)) ⋆
+        plain) :=
+  addAll_total ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
+
+theorem array_addAll_total (p : Ptr) (xs vs : List (BitVec 32))
+    (hfit : ∀ n, n < vs.length → I.fits (4 * Append.growTo ((xs ++ vs.take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll arraySeq (arraySeq.alloc ctx vtp) p vs)
+      (fun r => (I.own ⋆ ((FAssn.ex fun zs => ⟪r.2 = .ok () → total zs = total xs + total vs⟫ ⋆
+        (fees I φ (xs.length + vs.length - zs.length) ⋆ AList I φ r.1 zs)) ⋆ vtR vtp fns.toList)) ⋆
+        plain) :=
+  addAll_total ctx vtp fns I e φ arraySeq p xs vs hfit hI
+
+theorem linked_addEvens (hd : Option Ptr) (xs vs : List (BitVec 32))
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addEvens linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
+      (fun r => (I.own ⋆ (Kept linkedSeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addEvens_spec ctx vtp fns I e φ linkedSeq hd xs vs (fun _ _ => hfit) hI
+
+theorem array_addEvens (p : Ptr) (xs vs : List (BitVec 32))
+    (hfit : ∀ n, n < (evens vs).length →
+      I.fits (4 * Append.growTo ((xs ++ (evens vs).take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addEvens arraySeq (arraySeq.alloc ctx vtp) p vs)
+      (fun r => (I.own ⋆ (Kept arraySeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  addEvens_spec ctx vtp fns I e φ arraySeq p xs vs hfit hI
+
+/-- From no list, pushing `vs` builds a linked list that holds `vs` (last item first). -/
+theorem linked_build (vs : List (BitVec 32)) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ vtR vtp fns.toList)) ⋆ plain)
+      (addAll linkedSeq (linkedSeq.alloc ctx vtp) none vs)
+      (fun r => (I.own ⋆ (Filled linkedSeq I φ [] vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  (linked_addAll ctx vtp fns I e φ none [] vs hfit hI).pre fun _ hp =>
+    sep_mono_left (fun _ hp => sep_mono_right (fun _ hp => sep_mono_right (fun _ hp =>
+      (sep_lift.mpr ⟨rfl, hp⟩ : (⟪(none : Option Ptr) = none⟫ ⋆ _) _)) hp) hp) hp
+
+end Lists.OpenContracts.V0_17_1.H_6c696e7578.Container

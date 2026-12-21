@@ -6,8 +6,9 @@
 # runs no compiler. Every Zig version's exports translate under the registries and elaborate; the
 # 0.17.1 translations are the retained ones byte for byte, and the proofs over them
 # (Interfaces/*Spec.lean) check; the list proofs (Proofs/Lists, with M03's Policy and P04's
-# Container and its clients) build over the 0.17.1, 0.16.0 and 0.15.2 lists translations, and those
-# that take no allocator over the 0.14.1 one; test_cli.py covers the rejections and the closed
+# Container and its clients) build over the 0.17.1 lists translation and as case theorems over
+# the 0.17.1, 0.16.0 and 0.15.2 ones, and those that take no allocator also over the 0.14.1 one
+# (Proofs/Lists/*Cases.lean); test_cli.py covers the rejections and the closed
 # default. `grow` (growth of a sentinel slice itself) has no 0.16.0 export and is proved over
 # 0.17.1 only.
 #
@@ -114,7 +115,6 @@ for version in 0.16.0 0.15.2 0.14.1 0.17.1; do
     if [ "$version:$module" = 0.16.0:Grow ]; then continue; fi
     translate "$version" "$entry" "$work/Interfaces/$module.lean"
     modules+=("$module")
-    if [ "$module" = Lists ]; then cp "$work/Interfaces/Lists.lean" "$work/lists-$version.lean"; fi
   done
   "${parallel_lean[@]}" "${lean_cmd[@]}" -R "$work" -o "$work/Interfaces/{}.olean" \
     "$work/Interfaces/{}.lean" ::: "${modules[@]}"
@@ -184,51 +184,35 @@ for entry in "${programs[@]}"; do
   module=$(cut -d'|' -f2 <<< "$entry")
   cmp "$work/Interfaces/$module.lean" "$(cut -d'|' -f4 <<< "$entry")"
 done
-# The full-state list proofs hold for every version's lists translation: over the retained 0.17.1
-# one in the checkout, over the 0.16.0 and 0.15.2 ones in a check tree (scripts/check-tree.py)
-# with that translation in place of Proofs/Lists/Open.lean (the trees clone the checkout's
-# build, so only Open and the proofs rebuild there). Lake's own search path only: not this
-# check's LEAN_PATH, whose checkout build holds the 0.17.1 Proofs.Lists.Open.
+# The full-state list proofs hold for every version's lists translation: the public modules over
+# the retained 0.17.1 one in the checkout (Proofs/Lists/Open.lean), and the case theorems over
+# each Open case's own translation (Proofs/Lists/Open/V…/H_6c696e7578/Gen.lean):
+# Proofs/Lists/{Linked,Bounded,AllocNode,Alloc,Client,Append,Policy,Container}Cases.lean, every
+# case that claims them present (scripts/gen-integrity.py instances). Lake's own search path
+# only: not this check's LEAN_PATH, whose work directory holds the fresh translations.
 # Proofs.Lists.Policy is M03's `appendEach_spec`: the append loop for every allocator and every
 # failure decision. Proofs.Lists.Container is P04's sequence contract `SeqImpl` with its two
 # instances (the linked list's `push`, the array list's `append`), and
 # tests/roadmap/container-contracts/Clients.lean its two clients proved once from the contract and
-# instantiated to both: the same text over every version whose `Append` builds.
-lists_proofs_no_allocator=(Proofs.Lists.Linked Proofs.Lists.Bounded)
-lists_proofs=("${lists_proofs_no_allocator[@]}" Proofs.Lists.Alloc Proofs.Lists.Append Proofs.Lists.Policy
-  Proofs.Lists.Container)
-container_clients=tests/roadmap/container-contracts/Clients.lean
-# (The clients over 0.17.1: CI's "Build proofs" step.) The case theorems of Linked, Bounded,
-# AllocNode, Alloc, Client, Append and Policy over each Open case's own translation
-# (Proofs/Lists/{Linked,Bounded,AllocNode,Alloc,Client,Append,Policy}Cases.lean; every case that
-# claims them present: scripts/gen-integrity.py instances).
-env -u LEAN_PATH lake build "${lists_proofs[@]}" Proofs.Lists.GrowthCases Proofs.Lists.LinkedCases \
+# instantiated to the instances of the public translation and of every case.
+env -u LEAN_PATH lake build Proofs.Lists.Linked Proofs.Lists.Bounded Proofs.Lists.Alloc Proofs.Lists.Append \
+  Proofs.Lists.Policy Proofs.Lists.Container Proofs.Lists.GrowthCases Proofs.Lists.LinkedCases \
   Proofs.Lists.BoundedCases Proofs.Lists.AllocNodeCases Proofs.Lists.AllocCases Proofs.Lists.ClientCases \
-  Proofs.Lists.AppendCases Proofs.Lists.PolicyCases
+  Proofs.Lists.AppendCases Proofs.Lists.PolicyCases Proofs.Lists.ContainerCases
 env -u LEAN_PATH lake env lean "$here/ListHeader.lean"
-lists_tree() {  # lists_tree VERSION [--clients] MODULE...: the modules over VERSION's lists translation
-  local version=$1 tree=$repo_root/.lake/check-tree/interfaces-lists-$1 clients=0
-  shift
-  if [ "${1:-}" = --clients ]; then clients=1; shift; fi
-  python3 scripts/check-tree.py create "$tree" --replace "Proofs/Lists/Open.lean=$work/lists-$version.lean"
-  (cd "$tree" && env -u LEAN_PATH lake build "$@")
-  if [ "$clients" = 1 ]; then
-    (cd "$tree" && env -u LEAN_PATH lake env lean "$here/ListHeader.lean" &&
-      env -u LEAN_PATH lake env lean "$container_clients")
-  fi
-}
-for version in 0.16.0 0.15.2; do lists_tree "$version" --clients "${lists_proofs[@]}"; done
+env -u LEAN_PATH lake env lean tests/roadmap/container-contracts/Clients.lean
 # Zig 0.14.1: only the proofs that take no allocator; the others are not claimed for it, and why
 # their text does not hold there is in docs/interfaces.md#the-list-proofs-over-older-zig-versions.
-# One of the two reasons is pinned here, so a translation that changes it is noticed: 0.14.1's std
-# names the list type `ArrayListAlignedUnmanaged`, not `Aligned` as Append and Policy do.
-if ! grep -q '^def array_list_ArrayListAlignedUnmanaged_u32_null_append ' "$work/lists-0.14.1.lean" ||
-    grep -q '^def array_list_Aligned_u32_null_append ' "$work/lists-0.14.1.lean"; then
-  echo 'interfaces: the 0.14.1 lists translation no longer names the list ArrayListAlignedUnmanaged:' \
+# One of the two reasons is pinned here, against the 0.14.1 case's translation, so a translation
+# that changes it is noticed: 0.14.1's std names the list type `ArrayListAlignedUnmanaged`, not
+# `Aligned` as Append and Policy do.
+lists_0141=Proofs/Lists/Open/V0_14_1/H_6c696e7578/Gen.lean
+if ! grep -q '^def array_list_ArrayListAlignedUnmanaged_u32_null_append ' "$lists_0141" ||
+    grep -q '^def array_list_Aligned_u32_null_append ' "$lists_0141"; then
+  echo "interfaces: $lists_0141 no longer names the list ArrayListAlignedUnmanaged:" \
     'review the versions above and docs/interfaces.md' >&2
   exit 1
 fi
-lists_tree 0.14.1 "${lists_proofs_no_allocator[@]}"
 # P06: the capacity `append` retains (append_cap_spec, append_bounded) is not provable for the
 # designated mutants of its statement and bound.
 bash "$here/append-mutants.sh"

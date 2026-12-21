@@ -1368,7 +1368,8 @@ OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": (".Linked", ()), "Bounde
                                               "Alloc": (".Alloc", ("0.14.1",)),
                                               "Client": (".Client", ("0.14.1",)),
                                               "Append": (".Append", ("0.14.1",)),
-                                              "Policy": (".Append", ("0.14.1",))})}
+                                              "Policy": (".Append", ("0.14.1",)),
+                                              "Container": (".Container", ("0.14.1",))})}
 
 
 def instance_jobs():
