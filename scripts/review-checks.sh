@@ -99,9 +99,11 @@ mkdir -p "$check/scripts" "$check/examples/basic" "$check/tests/golden/basic/air
   "$check/Proofs/Basic" "$check/bin"
 cp "$repo_root/scripts/check.sh" "$repo_root/scripts/normalize-air.py"   "$repo_root/scripts/normalize-generated.py" \
   "$repo_root/scripts/workflow-common.sh" "$repo_root/scripts/safe-output.py" "$repo_root/scripts/par.py" \
-  "$repo_root/scripts/zig-default.sh" "$repo_root/scripts/compat.py" \
-  "$repo_root/scripts/gen-integrity.py" "$repo_root/scripts/invgen.py" "$repo_root/scripts/premise_markers.py" \
-  "$repo_root/scripts/canon_certification.py" "$repo_root/scripts/example_args.py" "$check/scripts/"
+  "$repo_root/scripts/zig-default.sh" "$repo_root/scripts/compat.py" "$check/scripts/"
+# check.sh's case pass (gen-integrity.py case-check) retranslates every golden case into its
+# namespaced module; its coverage has its own regressions (tests/roadmap/gen-integrity). This
+# fixture checks the build of a new translation, so its case pass has no case and no target.
+printf 'import sys\nsys.exit(0 if sys.argv[1:] == ["case-check"] else 2)\n' >"$check/scripts/gen-integrity.py"
 cp "$repo_root/compatibility.json" "$check/"
 cat >"$check/tests/golden/basic/air/basic.foo.json" <<'EOF'
 {
@@ -185,8 +187,7 @@ printf 'def valid := 1\n' >"$check/Proofs/Basic/Gen.lean"
 git -C "$check" init -q
 git -C "$check" add -A
 git -C "$check" -c user.name=review -c user.email=review@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm fixture
-# check.sh's case pass (gen-integrity.py case-check) needs an executable translator; the fixture
-# has no namespaced cases, so it is never run, and it fails if it ever is.
+# The translator is never run, and fails if it ever is.
 mkdir -p "$check/.lake/build/bin"
 printf '#!/usr/bin/env bash\necho "unexpected translator call" >&2; exit 1\n' >"$check/.lake/build/bin/air2lean"
 chmod +x "$check/.lake/build/bin/air2lean"

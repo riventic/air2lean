@@ -175,8 +175,10 @@ MUTANTS = {
     # F05: a per-version theorem (e.g. `op128_spec_full`) needs a check result against each
     # version's own translation (`tests/golden/<v>/<ex>/Gen.lean`), not only the committed one.
     'theorem-inventory-version-translation-collapsed': (
-        'scripts/theorem-inventory.py', '        if not (root / default).is_file():\n',
-        '        if True:\n', THEOREMS, 'ti',
+        'scripts/theorem-inventory.py',
+        "        result.append({'zig': case.version, 'target': case.host, 'gen': case.path})\n",
+        "        result.append({'zig': case.version, 'target': case.host, 'gen': f'Proofs/{family_name(example)}/Gen.lean'})\n",
+        THEOREMS, 'ti',
         ('FixtureTests.test_translations_follow_check_sh',)),
     # D02: a recorded check result goes stale when an imported proof source changes.
     'theorem-inventory-stale-proof-accepted': (

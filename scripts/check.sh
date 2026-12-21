@@ -12,7 +12,7 @@
 # runs on the new translations: in the checkout when every committed Proofs/<Ex>/Gen.lean already
 # holds the new translation (identical after the first-line profile record), else in a check tree
 # (scripts/check-tree.py), a copy of the checkout with the new translations in place of the
-# committed ones. $AIR2LEAN_CHECK_REPORT_DIR/diff-tree names it.
+# committed ones, where step 3 also builds them. $AIR2LEAN_CHECK_REPORT_DIR/diff-tree names it.
 #
 # Steps 1-2 run for each example in parallel (scripts/par.py: AIR2LEAN_JOBS workers, bounded by
 # memory), each example's output written in example order, so the output and every file are the
@@ -279,9 +279,12 @@ workflow_run_jobs --mem-mib 512 -- "$BASH" "$repo_root/scripts/check.sh" --examp
 # (Proofs/<Ex>/*Cases.lean). The public Proofs/<Ex>/Gen.lean therefore stays the committed one
 # where the proofs are built; the differential test runs on this translation in the diff tree,
 # which has every replacement (the checkout when no committed module differs).
-replacements=()
+replacements=() new_targets=()
 for ex in $examples; do
-  [ ! -s "$results_dir/$ex" ] || replacements+=(--replace "$(cat "$results_dir/$ex")")
+  if [ -s "$results_dir/$ex" ]; then
+    replacements+=(--replace "$(cat "$results_dir/$ex")")
+    new_targets+=("Proofs.$(namespace_of "$ex").Gen")
+  fi
 done
 
 make_tree() {  # make_tree DEFAULT-DIR REPLACEMENT-ARGS...: the tree path (the checkout with none)
@@ -300,6 +303,12 @@ printf '%s\n' "$diff_tree" > "$report_dir/diff-tree"
 cd "$repo_root"
 echo "== building Lean ==" >&2
 workflow_run_stage lake build "${gen_targets[@]}"
+# A new translation that no committed module holds (a translator change outside CI) is built
+# too, in the diff tree, also when the differential test is skipped.
+if [ "${#new_targets[@]}" -gt 0 ]; then
+  echo "== building the new translations in $diff_tree ==" >&2
+  (cd "$diff_tree" && workflow_run_stage lake build "${new_targets[@]}")
+fi
 
 if [ "${AIR2LEAN_DIFF:-1}" = 0 ]; then
   echo "== differential testing: skipped (AIR2LEAN_DIFF=0) ==" >&2
