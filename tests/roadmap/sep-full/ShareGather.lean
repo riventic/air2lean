@@ -1,4 +1,5 @@
 import ZigLean.Conc.Base.Lock
+import ZigLean.Conc.RunResult
 import ZigLean.Sep.Full.AutoAll
 import ZigLean.Sep.Full.RwLockImpl
 import ZigLean.Sep.Full.ThreadFacts
@@ -94,19 +95,19 @@ def Rest : FAssn := fun r => ∀ l, r.shared l = none
 
 variable {v w : BitVec 32} {p : Ptr}
 
-theorem initWord_spec : FTTriple plain (initWord v) (fun p => Rest ⋆ spts p 4 Frac.one v) := by
-  refine FTTriple.eupd_post (Q := fun p => Rest ⋆ up (pts p 4 v)) ?_ fun p =>
+theorem initWord_spec : FTTotalTriple plain (initWord v) (fun p => Rest ⋆ spts p 4 Frac.one v) := by
+  refine FTTotalTriple.eupd_post (Q := fun p => Rest ⋆ up (pts p 4 v)) ?_ fun p =>
     EUpd.frameL EUpd.spts_whole
-  have h : FTTriple plain (initWord v) (fun p => FAssn.ex fun b : BlockId =>
+  have h : FTTotalTriple plain (initWord v) (fun p => FAssn.ex fun b : BlockId =>
       (bext b 4 .stack ⋆ plain) ⋆ up (pts p 4 v)) := by
     unfold initWord
     fsym
-  exact h.post fun p r ⟨b, hr⟩ => sep_mono_left (fun _ h =>
+  exact h.conseq (fun _ h => h) fun p r ⟨b, hr⟩ => sep_mono_left (fun _ h =>
     (FAssn.Unshared.bext b 4 .stack).sep FAssn.Unshared.plain _ h) hr
 
-theorem rewrite_spec : FTTriple (Rest ⋆ spts p 4 Frac.one v) (rewrite p w)
+theorem rewrite_spec : FTTotalTriple (Rest ⋆ spts p 4 Frac.one v) (rewrite p w)
     (fun x => ⟪x = w⟫ ⋆ (Rest ⋆ up (pts p 4 w))) := by
-  refine FTTriple.eupd (EUpd.frameL EUpd.spts_unwhole) ?_
+  refine FTTotalTriple.eupd (EUpd.frameL EUpd.spts_unwhole) ?_
   unfold rewrite
   fsym
 
@@ -197,12 +198,12 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto v).init tgt g) (u : Thre
   have hu0 : u ≠ 0 := Nat.ne_of_gt hu
   obtain ⟨rO, ho⟩ := hi.own
   have hown : ownAt S ph u = shareRes S.H half := by
-    unfold ownAt; rw [if_neg hu0, if_pos hl]
-  refine WP.map (WP.liftMem_fowned (FTTotalTriple.load_sheap (H := S.H) (q := half) (v := v)
-      half_pos (by decide) hi.word).1 (ho.current u) rfl
+    unfold ownAt; rw [ite_eq_right hu0, ite_eq_left hl]
+  refine WP.map (WP.liftMem_fownedT (FTTotalTriple.load_sheap (H := S.H) (q := half) (v := v)
+      half_pos (by decide) hi.word) (ho.current u) rfl
     (by show u < m.threads.size; rw [hi.threads]; exact (live_lt hl).2)
     (by rw [hown]; exact shareRes_sheap _ _) fun x m' r' hF _ ho' hq _ hth _ _ _ _ hs => ?_)
-  obtain ⟨-, hq⟩ := sep_lift.mp hq
+  obtain ⟨-, hq⟩ := FAssn.sep_lift.mp hq
   obtain rfl := sheap_eq hq
   rw [← hown, upd_same] at ho'
   refine ⟨.kid S.p true, ⟨ph, S, by rw [upd_ne _ _ (Ne.symm hu0)]; exact hi.main, hi.word, hi.rest,
@@ -228,8 +229,8 @@ theorem at_start {m : Mem} {r : Res} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil
     rw [e]; exact ho
   · have h0 := ho.owns 0 (by rw [hth]; decide)
     rw [upd_self] at h0
-    exact (Mem.Owns.sub h0.1 fun l hl =>
-      Res.excl_sep rfl rfl (.inr (share_excl (erase_ne.mp hl)))).by (.inl rfl)
+    exact (h0.1.by (.inl rfl)).sub fun l hl =>
+      Res.excl_sep rfl rfl (.inr (share_excl (erase_ne.mp hl)))
   · rw [upd_ne _ _ (Nat.ne_of_gt h0)] at hk; cases hk
 
 /-- **A spawn of a reader**: it gets a half share of `main`'s. -/
@@ -291,8 +292,9 @@ theorem at_join {G : ThreadId → Gh} {m m' : Mem} {S : Word} {ph ph' : Ph} {u :
     rw [hi.threads]; rcases hph with ⟨rfl, rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> rfl
   obtain ⟨-, hth⟩ := join_threads hr hj
   obtain ⟨rO, ho⟩ := hi.own
-  have hown0 : ownAt S ph 0 = mainRes S ph := if_pos rfl
-  have hownu : ownAt S ph u = shareRes S.H half := by unfold ownAt; rw [if_neg hu0, if_pos hl]
+  have hown0 : ownAt S ph 0 = mainRes S ph := ite_eq_left rfl
+  have hownu : ownAt S ph u = shareRes S.H half := by
+    unfold ownAt; rw [ite_eq_right hu0, ite_eq_left hl]
   -- the readers left
   have hby : m'.OwnsBy (fun x => (x = 0 ∨ live ph x) ∧ x ≠ u) S.H.erase :=
     hi.by_.join (by rw [ho.csize]; exact hsz) (.inl rfl) hu0 hj
@@ -317,12 +319,12 @@ theorem at_join {G : ThreadId → Gh} {m m' : Mem} {S : Word} {ph ph' : Ph} {u :
     · exact hne h
   · rw [hth, hi.threads]; rcases hph with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;> rfl
   · rw [upd_ne _ _ (Nat.ne_of_gt h0)] at hk
-    obtain ⟨hl, hq⟩ := hi.kids x q h0 hk
+    obtain ⟨hx, hq⟩ := hi.kids x q h0 hk
     refine ⟨?_, hq⟩
     have hne : x ≠ u := by rintro rfl; obtain ⟨q', e⟩ := hdone; rw [e] at hk; cases hk
     rcases hph with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
-    · exact hl.resolve_left hne
-    · exact hne hl
+    · exact hx.resolve_left hne
+    · exact hne hx
 
 /-- `main`'s phase and word are its ghost value's. -/
 theorem at_of {G : ThreadId → Gh} {m : Mem} {ph : Ph} {S : Word} (hi : (proto v).inv G m)
@@ -375,7 +377,8 @@ theorem main_spec (σ : Placement) (d : Nat) :
   unfold prog body
   refine WP.map ?_
   simp only [StateT.run_bind, callMC, StateT.run_lift]
-  refine WP.bind (WP.map (WP.liftMem_fowned initWord_spec ho rfl (by rw [hth]; decide) hp
+  refine WP.bind (WP.map (WP.liftMem_fownedT initWord_spec ho rfl
+    (by show 0 < (mem0 σ).threads.size; rw [hth]; decide) hp
     fun p m₁ r₁ _ _ ho₁ hr₁ _ hth₁ _ _ _ _ _ => ?_))
   rw [upd_upd] at ho₁
   obtain ⟨S, rfl, h₁⟩ := at_start ho₁ hr₁ (hth₁.trans hth)
@@ -386,10 +389,10 @@ theorem main_spec (σ : Placement) (d : Nat) :
   refine WP.bind (wp_join (.inr ⟨rfl, rfl, rfl⟩) h₄ fun k₅ G₅ m₅ hc₅ h₅ => ?_)
   -- `main` holds the whole share and writes
   obtain ⟨rO, ho₅⟩ := h₅.own
-  refine WP.map (WP.liftMem_fowned (rewrite_spec (v := v)) ho₅ hc₅ (by rw [h₅.threads]; decide)
+  refine WP.map (WP.liftMem_fownedT (rewrite_spec (v := v)) ho₅ hc₅ (by rw [h₅.threads]; decide)
     ⟨S.E, shareRes S.H Frac.one, fun _ => .inr rfl, rfl, h₅.rest, by decide, S.H, h₅.word,
       shareRes_sheap _ _⟩ fun x m₆ r₆ _ _ _ hq _ hth₆ _ _ _ _ _ => ?_)
-  refine ⟨(sep_lift.mp hq).1, ?_⟩
+  refine ⟨(FAssn.sep_lift.mp hq).1, ?_⟩
   unfold joinedAll
   rw [hth₆, h₅.threads]; simp [recs]
 
@@ -413,8 +416,8 @@ theorem prog_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {
 
 /-- One schedule completes with the second value. -/
 theorem prog_completes : ∃ σ,
-    Witness.okVal (Sched.run ⟨.any, .available⟩ dispatch 100 (fun _ => 0) (prog 1 2) (mem0 σ)) =
-      some 2 :=
+    Witness.okVal ((fun r => (.ok r.1, r.2)) <$>
+      Sched.run ⟨.any, .available⟩ dispatch 100 (fun _ => 0) (prog 1 2) (mem0 σ)) = some 2 :=
   ⟨.fresh, by decide +kernel⟩
 
 #print axioms prog_spec
