@@ -68,9 +68,10 @@ def check_platform_libm(binary, doc):
     case("0.14.1", linux + "musl", "calls no transcendental function", base=CURRENT)
     # Zig links compiler_rt's routines into these programs, although they link libc; no native row
     # covers the last one.
+    big = dict(base=dict(doc, target_endian="big"), name="abi64-be-v1", endian="big", cpu="arch8", features=[])
     for version, target in [("0.14.1", dict(triple=linux + "gnu.2.31")), ("0.15.2", dict(triple=linux + "musl")),
                             ("0.16.0", mac), ("0.17.1", dict(triple=linux + "musl")),
-                            ("0.15.2", dict(triple="x86_64-macos.13.0...15.0-none"))]:
+                            ("0.14.1", dict(triple="s390x-linux.5.10...6.18-musl", **big))]:
         case(version, error="is not recorded to link the platform's libm", **target)
 
 
