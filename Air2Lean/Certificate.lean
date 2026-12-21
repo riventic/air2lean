@@ -474,6 +474,9 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   if !mem then
     let views ← viewParams f
     unless views.isEmpty do
+      -- `Sem.ArgsView`: no argument but the slices is a pointer.
+      if f.params.any f.plainPtr then
+        throw "a function with a slice parameter and a pointer parameter"
       -- The view runs only where the function reads memory through its viewed slices (`roBody`).
       -- `fragment` checks the slices that a call passes on (`viewCall`), once the callees are known.
       let keys := views.map (·.arg)
