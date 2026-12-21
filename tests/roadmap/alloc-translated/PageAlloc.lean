@@ -29,7 +29,7 @@ and the OS mapping model only (premise OSM-01). No model of the allocator is use
   extra pages, `std.mem.alignPointer` adds `alignment - 1` to the mapping's address with an
   overflow check, and `map` unmaps the pages before the aligned address and behind the granted
   ones. The OS model bounds the address space (O5, `docs/alloc-page.md`), so the check passes;
-  `alloc_high`, `alloc_top` and `alloc_edge` are kernel-checked runs of these paths. The proof
+  `alloc_high`, `alloc_top` and `alloc_edge` (`PageEdge.lean`) are kernel-checked runs of these paths. The proof
   for `k > 12` is open (`docs/alloc-page.md`, engine ledger row `page-alloc-large-align`).
 * **Partial correctness.** `alloc` is a `CTriple`, which is partial correctness, and the atomic
   rules are partial (`FTriple`); `free`, `resize` and `remap` are total (`PageSpec.lean`).
@@ -63,6 +63,8 @@ theorem alloc_ct (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Fr
     (hlen : 0 < len.toNat) (hfit : ainv.fits len.toNat k) :
     CTriple (Tgt := Tgt) (ainv.own ⋆ ainv.fee φ) (heap_PageAllocator_alloc c len ⟨BitVec.ofNat 6 k⟩ ra)
       (ainv.allocPost len.toNat k φ) := by
+  -- (the bound on `k` as a fact of its own: ledger #conjunct-power-bound)
+  obtain ⟨hfit, hk⟩ := hfit
   unfold heap_PageAllocator_alloc
   fsym
 
@@ -143,20 +145,11 @@ theorem alloc_top : (((vt.alloc ⟨none, 0⟩ 1 13 0).run (placedAt (2 ^ 47 - 12
     match r with | .ok (some p, _) => decide (p.off = 4096) | _ => false) = some true := by
   decide +kernel
 
-/-- At the end of the address space, `alloc(1, align 8192)` maps two pages ending exactly at
-`addrLimit = 2 ^ 47`; the address is already aligned, so it unmaps the second page
-(`TotalTriple.munmapTail`; a wrong range would be `.illegal`) and returns the first. -/
-theorem alloc_edge : (((vt.alloc ⟨none, 0⟩ 1 13 0).run (placedAt (2 ^ 47 - 8192))).run.map
-    fun r =>
-    match r with
-    | .ok (some p, m) => match m.blocks[first]? with
-      | some blk => decide (p.off = 0 ∧ blk.addr = 2 ^ 47 - 8192 ∧ blk.live)
-      | none => false
-    | _ => false) = some true := by
-  decide +kernel
-
 /-! ## The scheduler's reading -/
 
+-- (`map` of 0.14.1 and 0.15.2 joins two ways to compute the mapping's length, and `fsym_norm` copies
+-- the rest of the code into both: 347k heartbeats; budget 1.25 times that, `docs/perf-budgets.md`)
+set_option maxHeartbeats 450000 in
 /-- `map` stops only at its two atomic ops' oracle picks, which one thread answers itself. -/
 theorem map_threadFree (len : BitVec 64) (a : mem_Alignment) :
     ConcM.ThreadFree (heap_PageAllocator_map len a) := by

@@ -26,6 +26,8 @@ theorem PageSpec.remap_spec (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (
       ((inv own).remapPost s.ptr k φ bs n.toNat) := by
   fsym
 
+-- (the budget of `PageThread.fthread_remap_page`, for the same reason)
+set_option maxHeartbeats 300000 in
 /-- `remap` as a step of a thread. -/
 theorem PageThread.fthread_remap (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac)
     (bs : Array Byte) (hk : k < 64) (hn : 0 < n.toNat) (hfit : (inv own).fits n.toNat k)

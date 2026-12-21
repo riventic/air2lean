@@ -91,7 +91,7 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
   # pages, a failed remap that unmaps the old mapping, a remap to the old length) fail PageSpec
   # (mutant.sh).
   python3 -B scripts/fixtures.py audit PageObstruction PageTok PageSpec PageSpecMacos PageAlloc \
-    PageAllocMacos PageThread PageThreadMacos PageRemap PageCreation ListsPage KernelBytes \
+    PageAllocMacos PageEdge PageThread PageThreadMacos PageRemap PageCreation ListsPage KernelBytes \
     "${theorems[@]}"
   # M02: the model's growth lines against the files the native runs are compared with.
   python3 -B scripts/fixtures.py run "$1" AllocTranslated.Eval:AllocTranslated.Eval.growLinux \
@@ -117,7 +117,7 @@ python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
 # Zig 0.15.2 and 0.14.1: `realloc` passes unrounded lengths to `mremap`, and it ignores the
 # alignment (PageRemapOld.lean: a misaligned block, so PageRemap.lean has no proof there). The same
 # proof text as above for the x86_64-linux page allocator up to its clients, and the macOS
-# PageSpec rules.
+# PageSpec rules. PageEdge.lean's kernel run is too large over these versions' `map`.
 for version in 0.15.2 0.14.1; do
   replace=()
   for os in linux macos; do
