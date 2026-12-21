@@ -17,7 +17,8 @@ pub fn main() !void {
     p("unorderedBool: {}\n", .{c.unorderedBool(true)});
     p("unorderedEnum: {d}\n", .{c.unorderedEnum(.on)});
     p("unorderedPacked: {d}\n", .{c.unorderedPacked(0x123, 0x45678)});
-    p("unorderedPointers: {d}\n", .{c.unorderedPointers(41)});
+    p("unorderedPointers: {d}\n", .{c.unorderedPointers(41, false)});
+    p("unorderedNull: {d}\n", .{c.unorderedPointers(41, true)});
     p("unorderedJoin: {d}\n", .{try c.unorderedJoin(7)});
     if (c.has_futex) p("futexNoSleep: {d}\n", .{c.futexNoSleep()});
 }

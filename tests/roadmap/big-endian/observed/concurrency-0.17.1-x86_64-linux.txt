@@ -11,4 +11,5 @@ unorderedBool: true
 unorderedEnum: 262916
 unorderedPacked: 587204507
 unorderedPointers: 42
+unorderedNull: 1
 unorderedJoin: 8

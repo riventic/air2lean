@@ -134,17 +134,16 @@ pub fn unorderedPacked(lo: u12, hi: u20) u32 {
     return @as(u32, b[0]) << 24 | (v.lo +% (v.hi & 0xFFF));
 }
 
-/// A pointer and an optional pointer, stored `unordered`; the loaded ones reach the pointee.
-pub fn unorderedPointers(x: u32) u32 {
+/// A pointer and an optional pointer (null if `none`), stored `unordered`; the loaded ones reach the
+/// pointee. The stores come first: a store after a load of another cell is load buffering (ORD-02).
+pub fn unorderedPointers(x: u32, none: bool) u32 {
     w32 = x;
     @atomicStore(*u32, &wq, &w32, .unordered);
-    @atomicStore(?*u32, &wo, null, .unordered);
-    const none = @atomicLoad(?*u32, &wo, .unordered) == null;
-    @atomicStore(?*u32, &wo, &w32, .unordered);
+    @atomicStore(?*u32, &wo, if (none) null else &w32, .unordered);
     const p = @atomicLoad(*u32, &wq, .unordered);
-    const o = @atomicLoad(?*u32, &wo, .unordered) orelse return 0;
+    const o = @atomicLoad(?*u32, &wo, .unordered) orelse return 1;
     p.* +%= 1;
-    return if (none) o.* else 0;
+    return o.*;
 }
 
 fn writer(c: *u32, x: u32) void {
