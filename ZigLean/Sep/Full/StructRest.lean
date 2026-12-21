@@ -476,5 +476,9 @@ theorem FLock.Fits.wp_readIo {γ : Type} {L : FLock γ} {K : FPrim γ} {Tgt : Ty
       exact ⟨r, A, Z, K', bs, h₁, fun l fc hl => hsub l fc (hr₁ l fc hl), h₃⟩)
     hsh (StructLo.io_cov hio) hrec hi hc hg h
 
+/-- Zig up to 0.16.0's `bool` (`store i1`, bit 0 defined) as a client struct's `bool` encoding
+(`BoolEnc`, `Full/Typed.lean`): `boolEncLoose` (premise TRU-07). -/
+def BoolEnc.loose : BoolEnc := ⟨boolEncLoose, rfl⟩
+
 end Full
 end Zig

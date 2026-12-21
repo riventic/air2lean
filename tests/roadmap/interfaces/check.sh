@@ -125,8 +125,8 @@ for version in 0.16.0 0.15.2 0.14.1 0.17.1; do
     logged_lean "$work/{}-$version.txt" "$here/Interfaces/{}.lean" ::: \
       SentinelSpec WideSpec KindsSpec KindsIntSpec KindsPadLooseSpec RawSpec
   fi
-  # Integers with padding bits: one statement per encoding (Dialect.intPadding). Zig 0.17.1
-  # stores the padding extended (KindsPadExtSpec), the older versions leave it unspecified
+  # Integers with padding bits and `bool`: one statement per encoding (Dialect.intPadding). Zig
+  # 0.17.1 stores the padding extended (KindsPadExtSpec), the older versions leave it unspecified
   # (KindsPadLooseSpec). The other encoding's statement must fail on this version's translation,
   # exactly at the theorems whose postcondition holds a stored sentinel or item.
   other=KindsPadExtSpec; [ "$version" = 0.17.1 ] && other=KindsPadLooseSpec
@@ -139,7 +139,7 @@ name = sys.argv[1].rsplit("/", 1)[-1]
 def theorem_at(n):
     return next(m.group(1) for line in reversed(source[:n]) if (m := re.match(r"theorem (\S+)", line)))
 failed = {theorem_at(int(m.group(1))) for m in re.finditer(rf"{re.escape(name)}:(\d+):\d+: error", text)}
-want = {f"{op}{kind}_{suffix}" for kind in ("U7", "U24", "I48")
+want = {f"{op}{kind}_{suffix}" for kind in ("U7", "U24", "I48", "Bool")
         for op, suffix in (("make", "spec"), ("append", "grant"), ("resize", "grant"))}
 assert status != "0" and failed == want, \
     f"{name} over the {version} translation: failing {sorted(failed)}, want {sorted(want)}\n{text[-3000:]}"

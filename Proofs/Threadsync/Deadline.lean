@@ -281,6 +281,15 @@ theorem DPart.unmetered {DR : BlockId → FAssn}
   change 0 < rD.gh.ac.frag .unmetered + rP.gh.ac.frag .unmetered
   omega
 
+/-- The deadline's bytes and extent keep a Plain residual Plain: a blocking call while the block
+lives (a mutex's `lock`, `MutexImpl.lock_plain_pre`) admits the part. -/
+theorem DPart.plain {DR : BlockId → FAssn} (hpl : ∀ b r, DR b r → r.Plain)
+    {q : Ptr} {bs : Array Byte} {r : Res} (h : DPart DR q bs r) : r.Plain := by
+  obtain ⟨_, b, _, _, _, rD, rP, _, rfl, _, hp⟩ := h.get
+  obtain ⟨h1, h2⟩ := hpl b rP hp
+  exact ⟨by change 0 < rD.gh.ac.frag .noStack + rP.gh.ac.frag .noStack; omega,
+    by change 0 < rD.gh.ac.frag .unmetered + rP.gh.ac.frag .unmetered; omega⟩
+
 /-- Select one actual deadline residual for the shared wait proof. Both admissions use the
 same allocation, byte and free rules; the budgeted branch changes its owned stack token. -/
 theorem deadlinePre.elim {t : ThreadId} {r₀ : Res}
@@ -322,6 +331,19 @@ theorem deadlinePre.elim {t : ThreadId} {r₀ : Res}
     · intro q bs hbs
       exact (dfree_sp (t := t) (S := S) (D := D) (· = rRest) hbs).toPartial.post
         fun _ _ h => sep_mono_left hrestore h
+
+/-- The deadline residual of a Plain caller (`deadlinePre`'s first admission): the caller's own
+part, which stays Plain while the block lives, for a wait that blocks again with the block
+(`Thread.Condition`'s re-lock). -/
+theorem plain_elim {t : ThreadId} {r₀ : Res} (hp : r₀.Plain) :
+    ∃ DR : BlockId → FAssn,
+      (∀ b r, DR b r → r.Plain) ∧
+      FTTriple ((· = r₀) ⋆ cur t) (allocStack 48 8)
+        (fun q => DPart DR q (Array.replicate 48 .undef) ⋆ cur t) ∧
+      (∀ q bs, bs.size = 48 → FTTriple (DPart DR q bs ⋆ cur t)
+        (free q) (fun _ => (· = r₀) ⋆ cur t)) :=
+  ⟨fun _ => (· = r₀), fun _ r hr => by subst hr; exact hp, (dalloc r₀ hp).frame,
+    fun _ _ hbs => (dfree hbs).frame⟩
 
 end DPart
 

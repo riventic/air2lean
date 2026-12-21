@@ -1,4 +1,5 @@
 import MapAdt.Gen
+import MapAdt.Layout
 import ZigLean.Sep.Full.AutoAll
 import ZigLean.Sep.Full.MapIface
 
@@ -8,7 +9,8 @@ import ZigLean.Sep.Full.MapIface
 `Direct` keeps a flag and a value per key below its capacity, in two caller buffers of the same
 length. `directAbs flags vals` is the abstract map they hold; `direct self m` is the
 representation predicate: the header at `self` (8-aligned: `get` and `put` recover it from the
-interface's `*anyopaque` with `@alignCast`), its two buffers, and `m` their abstract map.
+interface's `*anyopaque` with `@alignCast`), its two buffers, and `m` their abstract map. The
+flags are stored in the translation's `bool` encoding (`flagEnc`, `MapAdt/Layout.lean`).
 -/
 
 namespace MapAdt
@@ -27,7 +29,7 @@ def direct (self : Ptr) (m : BitVec 8 → Option (BitVec 32)) : FAssn :=
           vals.length = cap.toNat ∧ m = directAbs flags vals⟫ ⋆
         (known b A ⋆
           (up (pts self 8 ({ present := { ptr := pb, len := cap }, vals := { ptr := vb, len := cap } } : Direct)) ⋆
-            (up (arr pb flags) ⋆ up (arr vb vals))))
+            (up (@arr Bool flagEnc pb flags) ⋆ up (arr vb vals))))
 
 /-! The abstract map at the three exits of `get` and after the writes of `put`. -/
 

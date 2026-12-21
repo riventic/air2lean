@@ -101,7 +101,7 @@ theorem wp_lockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
       ∃ rL, (proto Lo kidOf).inv (upd G' 0 (gH rM rL { ph := .hl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_hl hi'⟩)
     (mi.lock_wp fitsL rfl hp hLc 0 (gO rM { ph := .run }) rfl ⟨rfl, nofun⟩ trivial
-      hpl.unmetered io G m d hi)
+      hpl io G m d hi)
 
 /-- **`main`'s `unlock`** at `opn`: out of the mutex, before its `broadcast`. -/
 theorem wp_unlockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
@@ -120,7 +120,7 @@ theorem wp_lockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {
       ∃ rL, (proto Lo kidOf).inv (upd G' t (gH rK rL { ph := .wl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_wl ht hi'⟩)
     (mi.lock_wp fitsL rfl hp hLc t (gO rK { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial
-      hpl.unmetered io G m d hi)
+      hpl io G m d hi)
 
 /-- **A waiter's `unlock`** at `cnt`: its end (`gone`, `fin`). -/
 theorem wp_unlockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
@@ -388,7 +388,7 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     (h : ∀ k G₁ m' (own : ThreadId → Res) (rX r : Res), n = k + 1 → m'.current = 0 →
       FOwned (upd own 0 r) rX m' →
       ((fun r => r = own 0) ⋆ ((up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
-        up (pts (sPtr.add Lo.oo) 1 true)) ⋆ fun r => r = (L Lo).wordR m')) r →
+        up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 true)) ⋆ fun r => r = (L Lo).wordR m')) r →
       Lo.st.BlkOk m' → m'.ClocksLe → joinedAll 0 m' → m'.threads.size = 3 → Q ((), s) G₁ m' k) :
     (proto Lo kidOf).WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
@@ -462,11 +462,11 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall
     (FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _))
   have hR2 : (up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
-      up (pts (sPtr.add Lo.oo) 1 true)) rL := by
+      up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 true)) rL := by
     have hR' : R Lo (fun u => (upd G₁ 0 g u).2) rL := hR
     rw [hX] at hR'
     have e : R Lo (fun u => (G₁ u).2) = (up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
-        up (pts (sPtr.add Lo.oo) 1 true)) := by
+        up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 true)) := by
       simp only [R, nOf, hp1, hfin.2.1, hX0] <;> rfl
     rw [e] at hR'; exact hR'
   refine h k G₁ m' _ rX _ hk hc' ho (sep_mono_right (fun _ h => sep_mono_left

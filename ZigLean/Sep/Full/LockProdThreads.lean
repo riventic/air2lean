@@ -167,7 +167,7 @@ theorem fork {U : (ThreadId → γ) → Res → Mem → Prop} {rXA : Res} {t c :
 `U_partStep` at the step that changes nothing (`FStepIn.refl`). `B` reads no part (the two locks
 have one part, `FLock.Pair.setPart`), and `t`'s new part is apart from what it holds of `B` by
 `A`'s invariant at the new part (`hi'`). The client's own `U` is kept (`hcl`, the shape of
-`TickKeeps` at the same memory: it gets `B`'s side, `B` kept, and `A`'s invariant at the stored
+`StepKeeps` at the same memory: it gets `B`'s side, `B` kept, and `A`'s invariant at the stored
 rest before and after the change). -/
 theorem U_setPart (hp : A.Pair B) {U : (ThreadId → γ) → Res → Mem → Prop} {rXA : Res}
     {t : ThreadId} {g : γ} {r : Res} (hi : A.Inv (upd G t g) rXA m)

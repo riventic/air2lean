@@ -116,7 +116,7 @@ def vOf (x : X) : Nat := if x.ph.hasV then 7 else 0
 /-- The mutex's resource: `v` and `ready`, from the producer's place. -/
 def R (Y : ThreadId → X) : FAssn :=
   up (pts (sPtr.add Lo.xo) 4 (BitVec.ofNat 32 (vOf (Y 1)))) ⋆
-    up (pts (sPtr.add Lo.ro) 1 (Y 1).ph.hasR)
+    up (@pts Bool Lo.eb.enc (sPtr.add Lo.ro) 1 (Y 1).ph.hasR)
 
 /-- The mutex. -/
 abbrev L : FLock Gh := FLock.prod 0 Lo.mo (R Lo) Lo.c Lo.c_ok
@@ -1194,21 +1194,20 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
   subst rX
   exact U_own_native (.inl rfl) hu hi hY (FStepIn.refl _ _) (fun _ _ => rfl) hi' rfl rfl
 
-/-- The composite tick obligation reuses native framed invariant transport. Ticks stay visible
-in the exact memory; this proof preserves the observation because its actual fields ignore
-only that counter and caller ghost fragments. -/
-theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
-    (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
-    (hs : (L Lo).PartTick t G rX m G' rX' m') (hu : U Lo G rX m) : U Lo G' rX' m' := by
-  obtain ⟨_, _, hi, r, _, rfl, rfl, rfl, hi'⟩ := hs
+/-- **A step on a thread's own part keeps `U`** (`FLock.PartStep`, `Fits.pstep`): the native
+framed invariant transport, at the rest with the state word's new cells (`PartStep.word`). -/
+theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
+    (G' : ThreadId → Gh) (m' : Mem) (hs : (L Lo).PartStep t G rX m G' m') (hu : U Lo G rX m) :
+    ∃ rX', Res.Sim rX' rX ∧ U Lo G' rX' m' := by
   obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (S := Lo.st) (fun _ => Lo.ws_box) hu.rest
   subst hrX
-  exact U_own_native (.inl rfl) hu hi hY (FStepIn.ticked _ _) (fun _ _ => rfl) hi' rfl rfl
+  obtain ⟨r, -, -, hi, hfs, rfl, hcW, -, -, hi', hsim⟩ := hs.word hu.ws
+  exact ⟨_, hsim, U_own_native (.inl rfl) hu hi hY hfs.cells hcW hi' rfl rfl⟩
 
 /-- **The protocol has the lock**, for the threads that run its code (`ok`). -/
 theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo prodOf) (U Lo) ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
-    (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) tickStable
+    (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _)
 
 /-- **The protocol has the condition** (the lock's laws as for `fitsL`); the window: the epoch
@@ -1245,15 +1244,13 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo prodOf) (U Lo) ok where
   ok_calm _ _ _ hp hq := ⟨fun h => ⟨hq, h.2⟩, fun h => ⟨hp, h.2⟩⟩
   kstep := by
     intro t G rX m G' rX' m' hs hu
-    rcases hs with hs | hs
-    · rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
+    rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
       ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, -, rfl⟩ | ⟨r, -, hi, -, hs, hcW, -, -, hL, rfl⟩⟩
-      · refine cstep G rY m m' t p q h W hW hn hq hu hY hs hEp (fun sh c q n h' e1 e2 => ?_) hI
-        rw [e1, e2] at hsg
-        obtain ⟨-, x, e⟩ := hsg
-        rw [e, Array.size_push]
-      · exact U_own_native (hW.imp id .inl) hu hi hY hs.cells hcW hL rfl rfl
-    · exact tickStable t G rX m G' rX' m' hs hu }
+    · refine cstep G rY m m' t p q h W hW hn hq hu hY hs hEp (fun sh c q n h' e1 e2 => ?_) hI
+      rw [e1, e2] at hsg
+      obtain ⟨-, x, e⟩ := hsg
+      rw [e, Array.size_push]
+    · exact U_own_native (hW.imp id .inl) hu hi hY hs.cells hcW hL rfl rfl }
 
 /-- **The protocol has the event** (the lock's laws as for `fitsL`). -/
 theorem fitsE : (L Lo).Fits ((E Lo).prim (L Lo)) (proto Lo prodOf) (U Lo) ok := { fitsL with
@@ -1281,12 +1278,10 @@ theorem fitsE : (L Lo).Fits ((E Lo).prim (L Lo)) (proto Lo prodOf) (U Lo) ok := 
   ok_calm _ _ _ h := h.elim
   kstep := by
     intro t G rX m G' rX' m' hs hu
-    rcases hs with hs | hs
-    · rcases hs with ⟨W, rY, rfl, rfl, rfl, hY, hI,
+    rcases hs with ⟨W, rY, rfl, rfl, rfl, hY, hI,
       ⟨p, q, h, ⟨hlq, rfl, hs, -⟩, -, rfl⟩ | ⟨r, -, hi, -, hs, hcW, -, -, hL, rfl⟩⟩
-      · exact estep G rY m m' t p q hlq hu hY hs hI
-      · exact U_own_native (.inr (.inr rfl)) hu hi hY hs.cells hcW hL rfl rfl
-    · exact tickStable t G rX m G' rX' m' hs hu }
+    · exact estep G rY m m' t p q hlq hu hY hs hI
+    · exact U_own_native (.inr (.inr rfl)) hu hi hY hs.cells hcW hL rfl rfl }
 
 end Handoff
 end Zig

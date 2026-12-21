@@ -671,8 +671,7 @@ theorem wp_lockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : I
     (proto Lo taskOf).WP t (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, (proto Lo taskOf).inv (upd G' t (gH rp rL { ph := .hl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_hl hi'⟩)
-    (mi.lock_wp fitsL rfl hp hLc t (gO rp { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial hpP.unmetered io G m
-      d hi)
+    (mi.lock_wp fitsL rfl hp hLc t (gO rp { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial hpP io G m d hi)
 
 theorem wp_unlockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rL : Res}

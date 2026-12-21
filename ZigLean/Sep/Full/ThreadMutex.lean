@@ -379,8 +379,8 @@ def impl : MutexImpl Tgt where
   c := c
   lock_pre := payUnmetered
   lock_post := keepPart
-  lock_unmetered_pre _ _ hu := hu
-  lock_unmetered_post _ _ _ _ hr := hr
+  lock_plain_pre _ _ := payUnmetered_plain
+  lock_plain_post _ _ _ _ hr := hr
   lock_wp_resource hP hcost := C.lock_wp_resource hP hcost
   unlock_wp hP hcost := C.unlock_wp hP hcost
 
@@ -522,8 +522,8 @@ def impl : MutexImpl Tgt where
   c := c
   lock_pre := anyPart
   lock_post := keepPart
-  lock_unmetered_pre _ _ _ := True.intro
-  lock_unmetered_post _ _ _ _ hr := hr
+  lock_plain_pre _ _ _ := True.intro
+  lock_plain_post _ _ _ _ hr := hr
   lock_wp_resource hP hcost := C.lock_wp_resource hP hcost
   unlock_wp hP hcost := C.unlock_wp hP hcost
 

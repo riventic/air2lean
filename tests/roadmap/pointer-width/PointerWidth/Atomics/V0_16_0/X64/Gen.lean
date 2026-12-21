@@ -201,7 +201,7 @@ structure atomic_Value_Io_Threaded_Future_Status where
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: atomics.wb
-  (Zig.Enc.encode (false : Bool), 1, .global),
+  ((letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.encode (false : Bool)), 1, .global),
   -- 1: atomics.we
   (Zig.Enc.encode (E.a : E), 1, .global),
   -- 2: atomics.w32s

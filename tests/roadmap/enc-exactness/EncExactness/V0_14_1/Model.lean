@@ -1,3 +1,4 @@
+import EncExactness.V0_14_1.Expected
 import EncExactness.V0_14_1.Gen
 import EncExactness.V0_14_1.Opaque
 
@@ -21,12 +22,32 @@ namespace EncExactness.V0_14_1.Model
 def result {α : Type} (f : MemM α) : Option (Except Error α) :=
   ((f.run (mem0 .fresh)).run).map (·.map Prod.fst)
 
+/-- The result of running the atomic `f` (a thread program) from the translation's initial
+memory, on its one thread. -/
+def cresult {α : Type} (f : ConcM Tgt α) : Option (Except Error α) :=
+  ((Sched.run ⟨.any, .available⟩ dispatch 100000 (fun _ => 0) f (mem0 .fresh)).run).map
+    (·.map Prod.fst)
+
 /-- A stored `i24` reads back as stored at every version: the store and the load use one
 encoding (`intEncOf` up to 0.16.0, `intEncExt` from 0.17.0). -/
 theorem i24RoundTrip_exact : result (i24RoundTrip (-2)) = some (.ok (-2)) := by decide +kernel
 
-/-- A stored `bool` reads back as the byte 1 at every version. -/
-theorem boolByte_true : result (boolByte true) = some (.ok 1) := by decide +kernel
+/-- The byte of a stored `bool` read as a `u8` is the version's own value (`Expected.boolByte`):
+1 from 0.17, no value up to 0.16 (`store i1`: bits 1 to 7 unspecified). -/
+theorem boolByte_stored : result (boolByte true) = Expected.boolByte := by decide +kernel
+
+/-- The byte `0x01` of a `u8` store reads as `true` at every version: from 0.17 a `u8` load and
+`trunc nuw` define it, up to 0.16 `load i1` reads its bit 0 by premise TRU-07. -/
+theorem boolOfU8_one : result (boolOfU8 1) = some (.ok 1) := by decide +kernel
+
+/-- A stored `bool` reads back at every version (up to 0.16 `store i1`, then `load i1`). -/
+theorem boolRoundTrip_exact : result (boolRoundTrip true) = some (.ok 1) := by decide +kernel
+
+/-- Bit 0 of an otherwise `undefined` byte, written by a bit-pointer store, is no `bool` at every
+version: native ReleaseSafe code of 0.14.1 to 0.16.0 reads the byte `0xaa` as the `bool`
+(`expected/`). -/
+theorem boolOfBitStore_unspecified : result (boolOfBitStore false) = some (.error .unspecified) := by
+  decide +kernel
 
 /-- An allocator's `vtable` word read as a `u64` is no value at every version: the model has no
 address there (`Byte.handle`, `docs/architecture-audit/model-handle-bytes.md`). Before the fix it
@@ -56,6 +77,13 @@ def main : IO Unit := do
   line "u24StoreBytes" (result (u24StoreBytes 5))
   line "i24RoundTrip" (result (i24RoundTrip (-2)))
   line "boolByte" (result (boolByte true))
+  line "boolOfU8Zero" (result (boolOfU8 0))
+  line "boolOfU8One" (result (boolOfU8 1))
+  line "boolOfAtomicU8" (cresult (boolOfAtomicU8 1))
+  line "boolOfMemset" (result (boolOfMemset 1))
+  line "boolRoundTrip" (result (boolRoundTrip true))
+  line "boolOfAtomicBool" (cresult (boolOfAtomicBool true))
+  line "boolOfBitStore" (result (boolOfBitStore false))
   -- Native prints whether the word is 0 (an address otherwise varies with the build); the model
   -- once printed 0x1 here.
   let w := ((Opaque.allocatorWord {}).run (Opaque.mem0 .fresh)).run.map (·.map Prod.fst)

@@ -101,12 +101,12 @@ def boolLane (p0 : BitVec 8) : Zig.MemM (BitVec 8) := do
               let i44 ← Zig.callR (Zig.vindex i39.lanes (4 : BitVec 64))
               let i45 ← pure (#v[i40, i41, i42, i43, i44] : Vector (Bool) 5)
               let i46 ← pure (← get).local46
-              Zig.store (α := Vector (Bool) 5) 1 i46 i45
+              (letI : Zig.Enc (Vector (Bool) 5) := Zig.Enc.vectorWith 5 (Zig.boolEncLoose); Zig.store (α := Vector (Bool) 5) 1 i46 i45)
               let i48 ← pure (i46)
               modify (fun s => { s with r := (0 : BitVec 8) })
               match ← ((do
                 let i52 ← pure ((← get).r)
-                let i53 ← Zig.callM (Zig.load (Bool) 1 (i48.elem 1 (0 : BitVec 64)))
+                let i53 ← Zig.callM ((letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.load (Bool) 1 (i48.elem 1 (0 : BitVec 64))))
                 let i54 ← pure (if i53 then 1 else 0 : BitVec 1)
                 let i55 ← Zig.intCast false false 8 i54 (safe := false)
                 let i56 ← pure (i52 ||| i55)
@@ -115,7 +115,7 @@ def boolLane (p0 : BitVec 8) : Zig.MemM (BitVec 8) := do
               | .br51 => (do
                 match ← ((do
                   let i60 ← pure ((← get).r)
-                  let i61 ← Zig.callM (Zig.load (Bool) 1 (i48.elem 1 (1 : BitVec 64)))
+                  let i61 ← Zig.callM ((letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.load (Bool) 1 (i48.elem 1 (1 : BitVec 64))))
                   let i62 ← pure (if i61 then 1 else 0 : BitVec 1)
                   let i63 ← Zig.intCast false false 8 i62 (safe := false)
                   let i64 ← pure (Zig.shl i63 (1 : BitVec 3))
@@ -125,7 +125,7 @@ def boolLane (p0 : BitVec 8) : Zig.MemM (BitVec 8) := do
                 | .br59 => (do
                   match ← ((do
                     let i69 ← pure ((← get).r)
-                    let i70 ← Zig.callM (Zig.load (Bool) 1 (i48.elem 1 (2 : BitVec 64)))
+                    let i70 ← Zig.callM ((letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.load (Bool) 1 (i48.elem 1 (2 : BitVec 64))))
                     let i71 ← pure (if i70 then 1 else 0 : BitVec 1)
                     let i72 ← Zig.intCast false false 8 i71 (safe := false)
                     let i73 ← pure (Zig.shl i72 (2 : BitVec 3))
@@ -135,7 +135,7 @@ def boolLane (p0 : BitVec 8) : Zig.MemM (BitVec 8) := do
                   | .br68 => (do
                     match ← ((do
                       let i78 ← pure ((← get).r)
-                      let i79 ← Zig.callM (Zig.load (Bool) 1 (i48.elem 1 (3 : BitVec 64)))
+                      let i79 ← Zig.callM ((letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.load (Bool) 1 (i48.elem 1 (3 : BitVec 64))))
                       let i80 ← pure (if i79 then 1 else 0 : BitVec 1)
                       let i81 ← Zig.intCast false false 8 i80 (safe := false)
                       let i82 ← pure (Zig.shl i81 (3 : BitVec 3))
@@ -145,7 +145,7 @@ def boolLane (p0 : BitVec 8) : Zig.MemM (BitVec 8) := do
                     | .br77 => (do
                       match ← ((do
                         let i87 ← pure ((← get).r)
-                        let i88 ← Zig.callM (Zig.load (Bool) 1 (i48.elem 1 (4 : BitVec 64)))
+                        let i88 ← Zig.callM ((letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.load (Bool) 1 (i48.elem 1 (4 : BitVec 64))))
                         let i89 ← pure (if i88 then 1 else 0 : BitVec 1)
                         let i90 ← Zig.intCast false false 8 i89 (safe := false)
                         let i91 ← pure (Zig.shl i90 (4 : BitVec 3))

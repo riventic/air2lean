@@ -197,6 +197,20 @@
       },
       "block_sha256": "5f01ba8db9b4830f83e0c2c3b414c819d1a48a7a7d5bee134105ab07494ae788"
     },
+    "ba": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/enc-exactness/check.sh"
+      },
+      "block_sha256": "f3073c266ebe4d576174e1d3e511d3b25872fb1f9fe989966c5f0e438693c2b7"
+    },
+    "bb": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/enc-exactness/check.sh"
+      },
+      "block_sha256": "b17a695da4e35bbd51f5acb9251eec947a9a20e024da34833982fe236d2db573"
+    },
     "c": {
       "killed_by": {
         "kind": "diff",
@@ -5354,42 +5368,42 @@
         "kind": "check",
         "target": "tests/roadmap/threadsync-versions/check.sh"
       },
-      "block_sha256": "e2de8a01165e8c696bfaa7e3cfa1b74b0d0f7aad849b6640001cc08e416a5626"
+      "block_sha256": "6c8658e58b82940af16e94882533a15adc4556197af629b1ed00be8197685c04"
     },
     "tests/roadmap/threadsync-versions/mutations.py#darwin-unlock-drops-release": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/threadsync-versions/check.sh"
       },
-      "block_sha256": "e2de8a01165e8c696bfaa7e3cfa1b74b0d0f7aad849b6640001cc08e416a5626"
+      "block_sha256": "6c8658e58b82940af16e94882533a15adc4556197af629b1ed00be8197685c04"
     },
     "tests/roadmap/threadsync-versions/mutations.py#darwin-wake-wrong-op": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/threadsync-versions/check.sh"
       },
-      "block_sha256": "e2de8a01165e8c696bfaa7e3cfa1b74b0d0f7aad849b6640001cc08e416a5626"
+      "block_sha256": "6c8658e58b82940af16e94882533a15adc4556197af629b1ed00be8197685c04"
     },
     "tests/roadmap/threadsync-versions/mutations.py#unlock-drops-wake": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/threadsync-versions/check.sh"
       },
-      "block_sha256": "e2de8a01165e8c696bfaa7e3cfa1b74b0d0f7aad849b6640001cc08e416a5626"
+      "block_sha256": "6c8658e58b82940af16e94882533a15adc4556197af629b1ed00be8197685c04"
     },
     "tests/roadmap/threadsync-versions/mutations.py#wake-wrong-clamp": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/threadsync-versions/check.sh"
       },
-      "block_sha256": "e2de8a01165e8c696bfaa7e3cfa1b74b0d0f7aad849b6640001cc08e416a5626"
+      "block_sha256": "6c8658e58b82940af16e94882533a15adc4556197af629b1ed00be8197685c04"
     },
     "tests/roadmap/threadsync-versions/mutations.py#wake-wrong-op": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/threadsync-versions/check.sh"
       },
-      "block_sha256": "e2de8a01165e8c696bfaa7e3cfa1b74b0d0f7aad849b6640001cc08e416a5626"
+      "block_sha256": "6c8658e58b82940af16e94882533a15adc4556197af629b1ed00be8197685c04"
     },
     "tests/roadmap/try-pointers/lifetimes/mutations.py#payload-byte-index-moved": {
       "killed_by": {
@@ -5480,21 +5494,21 @@
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
       },
-      "block_sha256": "83bbc68fb07a5cf3678f8c7db709e057f6a225f5cd12a6150de82459d251821d"
+      "block_sha256": "758140528a948b6fa0fb9be148ba6a12de79c5035c9c22826841f72a8a765a7f"
     },
     "tests/roadmap/vcs/Extract.lean#overflow-bound-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
       },
-      "block_sha256": "83bbc68fb07a5cf3678f8c7db709e057f6a225f5cd12a6150de82459d251821d"
+      "block_sha256": "758140528a948b6fa0fb9be148ba6a12de79c5035c9c22826841f72a8a765a7f"
     },
     "tests/roadmap/vcs/Extract.lean#provenance-premise-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
       },
-      "block_sha256": "83bbc68fb07a5cf3678f8c7db709e057f6a225f5cd12a6150de82459d251821d"
+      "block_sha256": "758140528a948b6fa0fb9be148ba6a12de79c5035c9c22826841f72a8a765a7f"
     },
     "tests/roadmap/vector-layouts/strided_mutants.py#avx512_item_stride": {
       "killed_by": {

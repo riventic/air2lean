@@ -364,5 +364,32 @@ theorem FTotalTriple.cfield_load {T U : Type} [Enc T] [Enc U] {a b : Nat} {k : I
 
 end Const
 
+/-! ## A `bool` field of the translation's encoding -/
+
+/-- The encoding of a client struct's `bool` field: the translation's `bool` dictionary (Zig up
+to 0.16.0 `boolEncLoose`, `store i1`, as `BoolEnc.loose` in `Full/StructRest.lean`; Zig 0.17 the
+registered `Enc Bool`), which reads back as stored (`LawfulEnc`) and has one byte. A client
+protocol and its code structure take the struct's `bool` encoding from its layout, so one proof
+covers every version's translation. -/
+structure BoolEnc where
+  enc : Enc Bool
+  [lawful : @LawfulEnc Bool enc]
+  size_eq : enc.size = 1
+
+-- (`fsym`'s side conditions on the encoding's size, `0 < Enc.size Bool`, by its arithmetic)
+attribute [instance] BoolEnc.lawful
+attribute [fsym_arith] BoolEnc.size_eq
+
+namespace BoolEnc
+
+/-- Zig 0.17's `bool` (`store i8` of the zero extension): the registered `Enc Bool`. -/
+def std : BoolEnc := ⟨inferInstance, rfl⟩
+
+/-- A `bool`'s bytes in the encoding: one byte. -/
+theorem size_encode (eb : BoolEnc) (b : Bool) : (eb.enc.encode b).size = 1 :=
+  (@LawfulEnc.size_encode Bool eb.enc _ b).trans eb.size_eq
+
+end BoolEnc
+
 end Full
 end Zig

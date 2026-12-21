@@ -13,8 +13,8 @@ structure W where
 instance : Zig.Enc W where
   size := 8
   align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.lo), (4, Zig.Enc.encode v.flag), (5, Zig.Enc.encode v.rest)]
-  decode bs := do pure { lo := ← Zig.Enc.decodeAt bs 0, flag := ← Zig.Enc.decodeAt bs 4, rest := ← Zig.Enc.decodeAt bs 5 }
+  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.lo), (4, (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.encode v.flag)), (5, Zig.Enc.encode v.rest)]
+  decode bs := do pure { lo := ← Zig.Enc.decodeAt bs 0, flag := ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.decodeAt bs 4), rest := ← Zig.Enc.decodeAt bs 5 }
 
 structure U where
   bytes : Vector Zig.Byte 8
@@ -287,8 +287,8 @@ structure N__struct_1 where
 instance : Zig.Enc N__struct_1 where
   size := 8
   align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.flag), (1, Zig.Enc.encode v.pad), (4, Zig.Enc.encode v.inner)]
-  decode bs := do pure { flag := ← Zig.Enc.decodeAt bs 0, pad := ← Zig.Enc.decodeAt bs 1, inner := ← Zig.Enc.decodeAt bs 4 }
+  encode v := Zig.Enc.fields 8 [(0, (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.encode v.flag)), (1, Zig.Enc.encode v.pad), (4, Zig.Enc.encode v.inner)]
+  decode bs := do pure { flag := ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.decodeAt bs 0), pad := ← Zig.Enc.decodeAt bs 1, inner := ← Zig.Enc.decodeAt bs 4 }
 
 structure N where
   bytes : Vector Zig.Byte 8

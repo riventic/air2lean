@@ -51,6 +51,12 @@ and `0x28`. Debug (LLVM) prints `0x1`, and so does Debug x86_64 (the self-hosted
 extends without asking `intInfo`). 0.14.1, 0.15.2 and 0.16.0 print `0x1` in every mode
 (`expected/opt-error-*.txt`).
 
+The undefined behaviour is host-dependent: the stock 0.17.1 compiler running on x86_64-linux dies
+of SIGSEGV on any `?E` in memory at this width (`export fn f(p: *?anyerror) bool { return p.* == null; }`
+with `--error-limit 63`, LLVM backend: ReleaseSafe, and Debug for aarch64), while the aarch64-macos
+compiler goes on and emits the `sext`. `check.sh --native` confirms such a crash against a control
+that builds and does not recompare the recorded `expected/opt-error-0.17.1-*` there.
+
 The bytes: with 600 errors and `--error-limit 1023` (10 bits in two bytes) a `?E` store of the code
 `0x272` writes `0xfe72`, an `E` store `0x0272` (0.17.1, aarch64-macos, both modes).
 

@@ -54,5 +54,4 @@ import Proofs.Threadsync.WaitGroup
 import Proofs.Threadsync.WaitGroupCases
 import Proofs.Variants.Proofs
 import Proofs.Variants.ProofsCases
-import Proofs.Variants.Specs
 import Proofs.Vectors.Proofs

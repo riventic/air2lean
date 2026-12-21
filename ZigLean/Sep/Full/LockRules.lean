@@ -48,9 +48,13 @@ A composite contract (`MutexImpl`, `CondImpl`, `EventImpl`) states, for each ope
 caller-part assertions its actual code proves, as fields of the contract itself: `op_pre t r` (the
 part `r` that admits the call), `op_post t r r'` (the part `r'` it returns), and the two
 entailments that admit a caller with the minimal resource the operation family needs, with its
-exact part: a positive unmetered fragment for an operation that may tick (`lock_unmetered_pre`,
-`signal_unmetered_pre`, `set_unmetered_pre`, …), the plain mode for one that may also keep a
-stack block (`wait_plain_pre`, …). An operation that ticks in no implementation states no caller
+exact part: a positive unmetered fragment for a non-blocking operation that may tick
+(`signal_unmetered_pre`, `broadcast_unmetered_pre`, `set_unmetered_pre`, …), the plain mode for a
+blocking one (`lock_plain_pre`, `wait_plain_pre`, `post_plain_pre`, …): a blocking operation may
+reach a futex wait, and std's translated Linux `Thread.Futex.wait` pushes its `timespec` on the
+stack on every call, which needs the plain mode or a stack token. A composite operation that
+takes a mutex (`SemImpl.post`, the rwlock's lock paths) is blocking. An operation that ticks in
+no implementation states no caller
 part (`MutexImpl.unlock_wp`). `EventImpl.set` states one: the wake of std's translated macOS
 `Thread.Futex` repeats on `EINTR`, and each repeat ticks (decision 2026-11-24, audit S6 finding
 4). They assert no tick count or repeated-payment obligation. The assertions below are the ones the translated code families share. -/
@@ -77,6 +81,10 @@ def payUnmetered : ThreadId → FAssn := fun _ r => 0 < r.gh.ac.frag .unmetered
 
 theorem payUnmetered_plain {t : ThreadId} {r : Res} (h : r.Plain) : payUnmetered t r :=
   h.unmetered
+
+/-- The caller holds the plain mode (`Res.Plain`): a composite operation that blocks through
+another contract's blocking operation (a mutex's `lock`, a condition's `wait`) admits it. -/
+def plainPart : ThreadId → FAssn := fun _ r => r.Plain
 
 /-- The operation returns (or holds meanwhile) the caller's exact part. -/
 def keepPart : ThreadId → Res → FAssn := fun _ r r' => r' = r

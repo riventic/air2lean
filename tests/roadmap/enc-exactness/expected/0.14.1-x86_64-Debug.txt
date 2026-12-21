@@ -6,4 +6,11 @@ i10StoreBytes: 0x3ff
 u24StoreBytes: 0xff000005
 i24RoundTrip: 0xfffffffe
 boolByte: 0x1
+boolOfU8Zero: 0x0
+boolOfU8One: 0x1
+boolOfAtomicU8: 0x1
+boolOfMemset: 0x1
+boolRoundTrip: 0x1
+boolOfAtomicBool: 0x1
+boolOfBitStore: 0x0
 allocatorWordIsZero: 0x0

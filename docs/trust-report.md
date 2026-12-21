@@ -30,7 +30,7 @@ premise, checker or test, or a check whose test CI does not run.
 | ZigLean runtime semantics (model fidelity) | `unverified-assumption` | SEM-01, SEM-02, SEM-03, TRU-04 | — |
 | Theorems over generated modules and the ZigLean library | `kernel-checked` | TRU-01, TRU-04 | `scripts/assumptions.sh` / `tests/roadmap/assurance/test_policy.py`<br>`scripts/theorem_universe.py` / `tests/roadmap/theorem-universe/test_universe.py`<br>`scripts/premises.py` / `tests/roadmap/premises/test_premises.py` |
 | Lean kernel and toolchain | `unverified-assumption` | TRU-01 | — |
-| Native backend, linker, OS and hardware | `unverified-assumption` | TRU-03, PRF-02 | — |
+| Native backend, linker, OS and hardware | `unverified-assumption` | TRU-03, TRU-07, PRF-02 | — |
 | Artifact publication (staged file, fsync, atomic rename or no-clobber link) | `unverified-assumption` | TRU-06 | — |
 
 ## kernel-checked
@@ -154,11 +154,11 @@ The pinned Lean kernel and the three standard axioms are the trusted base of eve
 
 ### Native backend, linker, OS and hardware
 
-Proofs concern AIR before code generation. Native behavior is related to the model only by bounded differential runs and ABI-probe observations for named targets.
+Proofs concern AIR before code generation. Native behavior is related to the model only by bounded differential runs and ABI-probe observations for named targets. Up to Zig 0.16 the model reads a `bool` from the byte 0x00 or 0x01 of any store, which LLVM's `load i1` defines only by premise TRU-07.
 
 - Components: `zig-patch/versions.toml`
-- Premises: [TRU-03](premises.md#tru-03), [PRF-02](premises.md#prf-02)
-- Further evidence (not a check of this stage): `scripts/diff.sh`, `scripts/abi-probe.py`
+- Premises: [TRU-03](premises.md#tru-03), [TRU-07](premises.md#tru-07), [PRF-02](premises.md#prf-02)
+- Further evidence (not a check of this stage): `scripts/diff.sh`, `scripts/abi-probe.py`, `tests/roadmap/enc-exactness/check.sh`
 
 ### Artifact publication (staged file, fsync, atomic rename or no-clobber link)
 
