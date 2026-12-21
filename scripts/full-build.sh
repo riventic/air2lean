@@ -151,7 +151,7 @@ python3 -B scripts/lean-deps.py --precompiled check || { echo 'full-build: preco
 # check every olean below a module's name (scripts/assumptions.py `module_needs` refuses those).
 python3 -B scripts/lean-deps.py --prune-orphans
 root=()
-# The mandatory canon phase below includes structural case coverage (ledger #case-family-enrollment).
+# The mandatory canon phase below includes structural case coverage (gen-integrity.py case-coverage).
 while IFS= read -r target; do root+=("$target"); done < <(targets)
 size_phase root
 guarded root "$PWD" ${lean[@]+"${lean[@]}"} -- lake build "${root[@]}"

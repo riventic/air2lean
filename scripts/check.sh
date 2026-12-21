@@ -5,14 +5,14 @@
 #   3. build the generated Lean
 #   4. differential-test it against the real Zig behaviour (scripts/diff.sh)
 #
-# It never writes a tracked file. Steps 3-4 run in the checkout when every committed
-# Proofs/<Ex>/Gen.lean already holds the new translation (identical after the first-line profile
-# record), else in a check tree (scripts/check-tree.py): a copy of the checkout with the new
-# translations in place of the committed ones. Its path is written to
-# $AIR2LEAN_CHECK_REPORT_DIR/build-tree; later steps that build this version's proofs run there.
-# A case family (examples/<ex>/all-cases) keeps its committed public module there: each of its
-# golden cases is its own committed module with per-case proofs. Step 4 runs in the tree with
-# every new translation, $AIR2LEAN_CHECK_REPORT_DIR/diff-tree (the build tree when they agree).
+# It never writes a tracked file. Step 3 builds in the checkout: every golden case of an example
+# is its own committed module (exactly retranslated by `gen-integrity.py case-check`), proved by
+# per-case theorems, so no committed Proofs/<Ex>/Gen.lean is replaced; the checkout is written to
+# $AIR2LEAN_CHECK_REPORT_DIR/build-tree, where later steps build this version's proofs. Step 4
+# runs on the new translations: in the checkout when every committed Proofs/<Ex>/Gen.lean already
+# holds the new translation (identical after the first-line profile record), else in a check tree
+# (scripts/check-tree.py), a copy of the checkout with the new translations in place of the
+# committed ones, where step 3 also builds them. $AIR2LEAN_CHECK_REPORT_DIR/diff-tree names it.
 #
 # Steps 1-2 run for each example in parallel (scripts/par.py: AIR2LEAN_JOBS workers, bounded by
 # memory), each example's output written in example order, so the output and every file are the
@@ -274,17 +274,16 @@ done <"$results_dir/.case-targets"
 # Each example's stages keep their own timeout; the examples together have none.
 # shellcheck disable=SC2086  # $examples is a space-separated list
 workflow_run_jobs --mem-mib 512 -- "$BASH" "$repo_root/scripts/check.sh" --example {} "$results_dir/{}" ::: $examples
-# A case family (examples/<ex>/all-cases, scripts/gen-integrity.py) has every golden case as its
-# own committed module, checked exactly by case-check above and built with the case targets; its
-# version- and host-specific proofs are per-case contract instances (Proofs/<Ex>/*Cases.lean).
-# Its public Proofs/<Ex>/Gen.lean therefore stays the committed one in the build tree, where the
-# proofs are built; the differential test compares this translation and runs in the diff tree,
-# which has every replacement (the build tree when no case family's module differs).
-replacements=() proof_replacements=()
+# Every golden case is its own committed module, checked exactly by case-check above and built
+# with the case targets; version- and host-specific proofs are per-case theorems
+# (Proofs/<Ex>/*Cases.lean). The public Proofs/<Ex>/Gen.lean therefore stays the committed one
+# where the proofs are built; the differential test runs on this translation in the diff tree,
+# which has every replacement (the checkout when no committed module differs).
+replacements=() new_targets=()
 for ex in $examples; do
   if [ -s "$results_dir/$ex" ]; then
     replacements+=(--replace "$(cat "$results_dir/$ex")")
-    [ -f "examples/$ex/all-cases" ] || proof_replacements+=(--replace "$(cat "$results_dir/$ex")")
+    new_targets+=("Proofs.$(namespace_of "$ex").Gen")
   fi
 done
 
@@ -298,16 +297,18 @@ make_tree() {  # make_tree DEFAULT-DIR REPLACEMENT-ARGS...: the tree path (the c
   (cd -- "$dir" && pwd)
 }
 check_tree=${AIR2LEAN_CHECK_TREE:-$repo_root/.lake/check-tree/$zig_version}
-tree=$(make_tree "$check_tree" ${proof_replacements[@]+"${proof_replacements[@]}"})
-diff_tree=$tree
-if [ "${#replacements[@]}" != "${#proof_replacements[@]}" ]; then
-  diff_tree=$(make_tree "$check_tree-diff" "${replacements[@]}")
-fi
-printf '%s\n' "$tree" > "$report_dir/build-tree"
+diff_tree=$(make_tree "$check_tree" ${replacements[@]+"${replacements[@]}"})
+printf '%s\n' "$repo_root" > "$report_dir/build-tree"
 printf '%s\n' "$diff_tree" > "$report_dir/diff-tree"
-cd "$tree"
+cd "$repo_root"
 echo "== building Lean ==" >&2
 workflow_run_stage lake build "${gen_targets[@]}"
+# A new translation that no committed module holds (a translator change outside CI) is built
+# too, in the diff tree, also when the differential test is skipped.
+if [ "${#new_targets[@]}" -gt 0 ]; then
+  echo "== building the new translations in $diff_tree ==" >&2
+  (cd "$diff_tree" && workflow_run_stage lake build "${new_targets[@]}")
+fi
 
 if [ "${AIR2LEAN_DIFF:-1}" = 0 ]; then
   echo "== differential testing: skipped (AIR2LEAN_DIFF=0) ==" >&2

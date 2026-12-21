@@ -358,8 +358,8 @@ theorem mutexCounter_completes :
    A wrong value, a run out of fuel, or a reached loop that is not unfolded or needs more
    iterations leaves the goal unproved.
 
-`lake build Proofs` also runs against the translations of other Zig versions and targets (the swap
-builds of [theorem-inventory.md](theorem-inventory.md)). The run's path differs between them (a
+The same witness is stated again over the translations of other Zig versions and targets (the case
+theorems of [theorem-inventory.md](theorem-inventory.md)). The run's path differs between them (a
 macOS `std.Thread.Mutex` enters `Zig.osUnfairLockC`'s loop on every lock, a Linux one only when
 contended), and std functions may have other names or not exist. The proof names no generated
 declaration, so it covers every translation whose run needs at most its `n` passes.
