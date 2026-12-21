@@ -66,6 +66,38 @@ for path in source.glob("*.json"):
 PY
 }
 
+# Builds `opt_error_native.zig` (mode `$3`, target arch `$2`) to the object `$4` with the stock
+# compiler of version `$1`. Status 0: built. Status 3: the compiler itself died of SIGSEGV on a `?E`
+# in memory at the padded error width, confirmed on a two-line reproducer next to a control that
+# builds: the undefined behaviour of docs/upstream/optional-error-padded-store.md (`Type.intInfo`
+# is `unreachable` in `FuncGen.store`/`load` of the 0.17.1 LLVM backend; a release compiler goes
+# on with a sign extension on some hosts and crashes on others, e.g. x86_64-linux), so no native
+# output exists on this host and the expected file is the evidence of a host that went on. Any
+# other failure fails the check.
+opt_error_object() {
+  local status=0 flags=(-fno-error-tracing --error-limit 63)
+  "$AIR2LEAN_ZIG_NATIVE" build-obj "-O$3" -target "$2-linux-musl" "${flags[@]}" \
+    -femit-bin="$4" "$dir/opt_error_native.zig" || status=$?
+  [ "$status" -ne 0 ] || return 0
+  if [ "$1" = 0.17.1 ] && [ "$status" -eq 139 ]; then
+    local probe="$work/crash-probe" control=0 repro=0
+    mkdir -p "$probe"
+    echo 'export fn f(p: *anyerror) bool { return p.* == error.A; }' > "$probe/control.zig"
+    echo 'export fn f(p: *?anyerror) bool { return p.* == null; }' > "$probe/repro.zig"
+    "$AIR2LEAN_ZIG_NATIVE" build-obj "-O$3" -target "$2-linux-musl" "${flags[@]}" \
+      -femit-bin="$probe/control.o" "$probe/control.zig" || control=$?
+    "$AIR2LEAN_ZIG_NATIVE" build-obj "-O$3" -target "$2-linux-musl" "${flags[@]}" \
+      -femit-bin="$probe/repro.o" "$probe/repro.zig" || repro=$?
+    if [ "$control" -eq 0 ] && [ "$repro" -eq 139 ]; then
+      echo "native opt_error $2-linux-musl $3 ($1): the stock compiler crashes on a ?E in memory" \
+        "(docs/upstream/optional-error-padded-store.md); no native output on this host" >&2
+      return 3
+    fi
+  fi
+  echo "native opt_error $2-linux-musl $3 ($1): the stock compiler failed with status $status" >&2
+  return "$status"
+}
+
 case "${1:---check}" in
   --native)
     [ "$#" -eq 2 ] || { echo 'usage: check.sh --native VERSION' >&2; exit 2; }
@@ -92,8 +124,13 @@ case "${1:---check}" in
         # opt_error.zig at a 6-bit error width: an object (std's start code does not compile at
         # that width) linked with a C main.
         exe="opt-error-$arch-$mode"
-        "$AIR2LEAN_ZIG_NATIVE" build-obj "-O$mode" -target "$arch-linux-musl" -fno-error-tracing \
-          --error-limit 63 -femit-bin="$work/$exe.o" "$dir/opt_error_native.zig"
+        built=0
+        opt_error_object "$2" "$arch" "$mode" "$work/$exe.o" || built=$?
+        if [ "$built" -eq 3 ]; then
+          echo "native opt_error $arch-linux-musl $mode ($2): compiler crash, the recorded expected/opt-error-$2-$arch-$mode.txt is not rechecked on this host"
+          continue
+        fi
+        [ "$built" -eq 0 ] || exit "$built"
         "$AIR2LEAN_ZIG_NATIVE" cc -target "$arch-linux-musl" "$dir/opt_error_main.c" "$work/$exe.o" \
           -o "$work/$exe"
         if [ -n "${!runner_var+set}" ]; then
