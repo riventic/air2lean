@@ -54,7 +54,7 @@
     {
       "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Mem", "whole": true,
       "why": "Rules of generated code over memory: blocks, arrays, slices, structs, unions, typed values, error unions through pointers, pointer operations, locals, the C ABI, devices.",
-      "modules": ["Abi", "Arr", "ArrRead", "Block", "BytesCut", "Device", "Fields", "IntSteps", "Local", "Ops", "Parts", "Slice", "Struct", "Tagged", "Try", "TryPayload", "Typed"]
+      "modules": ["Abi", "Arr", "ArrRead", "Block", "BytesCut", "Device", "EncViews", "Fields", "IntSteps", "Local", "Ops", "Parts", "Slice", "Struct", "Tagged", "Try", "TryPayload", "Typed"]
     },
     {
       "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Atomic", "whole": true,
@@ -84,12 +84,12 @@
     {
       "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Thread", "whole": true,
       "why": "Thread triples, threads' parts, spawn and join, thread-local storage, shared resources, futures and the WP steps of a thread's run.",
-      "modules": ["Client", "Future", "Share", "Thread", "ThreadCall", "ThreadFacts", "ThreadLoop", "ThreadOwned", "ThreadRest", "ThreadSpawn", "ThreadStep", "ThreadTls", "WPSolo", "WPSteps"]
+      "modules": ["Client", "Future", "Share", "StackPart", "Thread", "ThreadCall", "ThreadFacts", "ThreadLoop", "ThreadOwned", "ThreadRest", "ThreadSpawn", "ThreadStep", "ThreadTls", "WPSolo", "WPSteps"]
     },
     {
       "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Sync", "whole": true,
-      "why": "The sync contracts and their models (MutexImpl, CondImpl, EventImpl, SemImpl, RwLockImpl over FLock, FCond, FSem, FRw, shared words), for every implementation.",
-      "modules": ["Cond", "CondEpoch", "CondInv", "CondProd", "CondWindow", "Event", "Lock", "LockOrder", "LockPair", "LockProd", "LockProdEnds", "LockProdStop", "LockProdThreads", "LockRest", "LockRules", "LockSteps", "LockWord", "Mutex", "RwLock", "RwLockBase", "RwLockEnds", "RwLockGhost", "RwLockImpl", "RwLockProd", "RwLockStart", "RwLockThreads", "RwProdBytes", "RwProdStart", "RwProdStop", "Sem", "StructRest", "Word", "WordNewest", "WordRules"]
+      "why": "The sync contracts and their models (MutexImpl, CondImpl, EventImpl, SemImpl, RwLockImpl over FLock, FCond, FSem, FRw, shared words; IoFutexImpl), for every implementation.",
+      "modules": ["Cond", "CondEpoch", "CondInv", "CondProd", "CondWindow", "Event", "IoFutex", "IoFutexHand", "Lock", "LockOrder", "LockPair", "LockProd", "LockProdEnds", "LockProdStop", "LockProdThreads", "LockRest", "LockRules", "LockSteps", "LockWord", "Mutex", "RwLock", "RwLockBase", "RwLockEnds", "RwLockGhost", "RwLockImpl", "RwLockProd", "RwLockStart", "RwLockThreads", "RwProdBytes", "RwProdStart", "RwProdStop", "Sem", "StructRest", "Word", "WordNewest", "WordRules"]
     },
     {
       "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Std", "whole": true,
