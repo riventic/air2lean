@@ -9586,9 +9586,9 @@ partial def eqFixesUnknowns (l r : Expr) : MetaM Bool := do
 /-- A proposition `if c then a else b` from its two cases (`wpGoal`). -/
 theorem ite_of_cases {c : Prop} [Decidable c] {a b : Prop} (ha : c → a) (hb : ¬c → b) :
     if c then a else b := by
-  by_cases h : c
-  · rw [if_pos h]; exact ha h
-  · rw [if_neg h]; exact hb h
+  split
+  · next h => exact ha h
+  · next h => exact hb h
 
 mutual
 
@@ -9938,8 +9938,9 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     return left
   if t.isConstOf ``True then g.assign (mkConst ``True.intro); return []
   -- a proposition by cases (`if b then P.inv G₁ m' ∧ … else …` of a stop's result, `WP.futexWaitC`):
-  -- each case with its condition as a hypothesis
+  -- each case with its condition as a hypothesis (the whole proposition a hypothesis: that one)
   if t.isAppOfArity ``ite 5 && (← isProp t) then
+    if ← wpAssumption g then return []
     let (c, inst, a, b) := (t.getArg! 1, t.getArg! 2, t.getArg! 3, t.getArg! 4)
     let ha ← mkFreshExprSyntheticOpaqueMVar (← mkArrow c a)
     let hb ← mkFreshExprSyntheticOpaqueMVar (← mkArrow (mkNot c) b)
