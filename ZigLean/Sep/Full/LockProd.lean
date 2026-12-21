@@ -822,7 +822,9 @@ def U (B : FLock γ) (U : (ThreadId → γ) → Res → Mem → Prop) :
     U G rX m
 
 /-- **The client's base is kept over a step on a part** (the `step` obligation of `Pair.fits`,
-`fitsEmpty`, `fitsOrder`; `A.PartStep`, maintainer decision 2026-12-21): the thread is not `gone`
+`fitsEmpty`, `fitsOrder`; `A.PartStep`, maintainer decision 2026-12-21): the thread runs the
+step (`PartStep`'s `m.current = t`: a step that may read the part's shares is its owner's, which a
+protocol whose bytes only some threads may read relies on, `FRw.Shares.hrd`), it is not `gone`
 for `A`, or it exists and was not joined (`PartStep`'s admission, decision 2026-11-24;
 `FLock.Inv.ht_or` gives the two thread facts in both cases), and the client gets what the product
 has at the step, `B`'s side and `B` kept as in `stable`, the framed step, and `A`'s invariant at
@@ -830,7 +832,7 @@ the stored rest before and after it (so a share of a byte in the rest keeps the 
 `FLock.Inv.share_keep`). The client keeps `U` at a common rest alike to the old one (`Res.Sim`: a
 rest with the memory's cells takes them anew). -/
 abbrev StepKeeps (A B : FLock γ) (U : (ThreadId → γ) → Res → Mem → Prop) : Prop :=
-  ∀ t G sB rL rH rX m m' r,
+  ∀ t G sB rL rH rX m m' r, m.current = t →
     (A.ph (G t) ≠ .gone ∨ (t < m.threads.size ∧ joinedB m t = false)) →
     Res.Sim sB (side B m rL rH) →
     B.Keeps G m rL rH rX → A.Inv G (rsum sB rX) m →
@@ -1486,9 +1488,9 @@ theorem U_pstep (hp : A.Pair B) {U : (ThreadId → γ) → Res → Mem → Prop}
     {rXA : Res} {G' : ThreadId → γ} {m' : Mem} (hU : Pair.U B U G rXA m)
     (h : A.PartStep t G rXA m G' m') (step : StepKeeps A B U) :
     ∃ rXA', Res.Sim rXA' rXA ∧ Pair.U B U G' rXA' m' := by
-  obtain ⟨-, hg, hi, r, hs, rfl, hi'⟩ := h
+  obtain ⟨hc, hg, hi, r, hs, rfl, hi'⟩ := h
   obtain ⟨sB, rL, rH, rX, rfl, hsB, hk, hu⟩ := hU
-  obtain ⟨rX', hsim, hu'⟩ := step t G sB rL rH rX m m' r hg hsB hk hi hs hi' hu
+  obtain ⟨rX', hsim, hu'⟩ := step t G sB rL rH rX m m' r hc hg hsB hk hi hs hi' hu
   have hsim' : Res.Sim (rsum sB rX') (rsum sB rX) := (Res.Sim.refl sB).union hsim
   have hpart : A.setPart (G t) r = B.setPart (G t) r := hp.setPart _ _
   obtain ⟨hsB', hk'⟩ := Keeps.partStep hp hk hsB hs

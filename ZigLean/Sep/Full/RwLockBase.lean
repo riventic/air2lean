@@ -32,9 +32,9 @@ reader/writer lock `W`: the lock's part, and the program's own facts `E`.
   path, and `away` from the outer mutex not `away` from the semaphore's.
 
 The obligations of the builders, one theorem each: a stop (`Base.atStop`), a step of either
-lock's code (`Base.stableM`, `Base.stableS`), a tick of a thread's part in the outer mutex's view
-and in the semaphore's (`Base.tickM`, `Base.tickL`, from `Base.tick`; `Base.tick` and the change
-of a part at the same memory, `Base.setPart`, are `Base.setPartAt`), a step of the rwlock's own
+lock's code (`Base.stableM`, `Base.stableS`), a step on a thread's own part in the outer mutex's
+view and in the semaphore's (`Base.stepM`, `Base.stepL`, `FLock.Pair.StepKeeps`; they and the
+change of a part at the same memory, `Base.setPart`, are `Base.partStep`), a step of the rwlock's own
 code (`Base.wstep`), a step of the semaphore's code (`Base.sstep`: `fitsS`'s `kstep`, from the
 assembler `Base.ofStepRest` over the rest the step leaves, `FCond.StepRest`, and `Base.natStep` for
 a step in the semaphore's mutex's frame), the relabels around the other lock's code
@@ -320,20 +320,62 @@ theorem stableS {t : ThreadId} {p : LPh} {h s : Res} {m' : Mem} (hu : W.Base E S
         cases L.ph (G t) <;> cases p <;> simp [LPh.next]
       · rw [upd_ne _ _ e]; exact hu.mal u ha }
 
-/-- **A change of `t`'s part keeps the base, at every tick count** (the one proof of `Base.tick`
-and `Base.setPart`; the two locks have one part, `FLock.Pair.setPart`): the memory is `m` but for
-its tick count `k`, so no byte, clock, thread or record of accesses changes. The rwlock's
-invariant stays (`Inv.keep`), the condition's and the semaphore's stay (`FCond.Inv.other`,
-`FSem.Inv.outStep`), and the readers' shares are kept by counting (`Shares.keep`), given the outer
-mutex's invariant before and after the change at rests with the common rest beside the
-semaphore's mutex's side (`s`, `s'`: the same shares). So a reader's part keeps its share of the
-readers' heap, and a thread that is no reader gets none. The part is no place (`hpl`). -/
-theorem setPartAt {t : ThreadId} {r s s' : Res} (k : Nat) (hu : W.Base E Sz K G rX m)
-    (hM : M.Inv G (rsum s rX) m)
-    (hM' : M.Inv (upd G t (M.setPart (G t) r)) (rsum s' rX) { m with ticks := k })
-    (hs : ∀ l, s'.gh.share l = s.gh.share l) (ht : t < m.threads.size)
+/-- A byte of the condition's words has its cell in the common rest (`sub`). -/
+theorem cellX (hu : W.Base E Sz K G rX m) {V : Word 32 4} (hV : V = C.S ∨ V = C.Ep) {l : Zig.Loc}
+    (hl : V.In l) {c : Cell} (hc : m.heap l = some c) : rX.heap l = some ⟨c, none⟩ := by
+  obtain ⟨⟨-, hW⟩, -⟩ := hu.sub
+  obtain ⟨-, rY, e, -⟩ := hW V hV
+  rw [e]
+  show ((cellsAt V.In m).heap l).or (rY.heap l) = _
+  rw [cellsAt_of hl, hc]; rfl
+
+/-- A byte of the state word has its cell in the common rest (`winv`). -/
+theorem stCell (hu : W.Base E Sz K G rX m) {l : Zig.Loc} (hl : W.st.In l) {c : Cell}
+    (hc : m.heap l = some c) : rX.heap l = some ⟨c, none⟩ := by
+  obtain ⟨rF, rO, e, -⟩ := hu.winv.rest
+  rw [e]
+  show ((cellsAt W.st.In m).heap l).or _ = _
+  rw [cellsAt_of hl, hc]; rfl
+
+/-- **A byte of the lock's block that the rest holds with its cell before and after a step keeps
+it** (`FLock.Inv.cell_pinned` by the pin, in either mutex's view `A`): the view's rest is a side
+`sB` apart from the common rest, which keeps its ghost state over the step (`hgh`). -/
+theorem pinCell {A : FLock γ} {G' : ThreadId → γ} {sB rX' : Res} {m' : Mem}
+    (hu : W.Base E Sz K G rX m) (hd : ∀ l, rX.heap l ≠ none → sB.heap l = none)
+    (hA : A.Inv G (rsum sB rX) m) (hA' : A.Inv G' (rsum sB rX') m') (hgh : rX'.gh = rX.gh)
+    {l : Zig.Loc} {c : Cell} (hb : l.1 = W.st.b) (hc : m.heap l = some c)
+    (hr : rX.heap l = some ⟨c, none⟩) (hr' : rX'.heap l = rX.heap l) : m'.heap l = m.heap l := by
+  obtain ⟨b, x⟩ := l
+  obtain rfl : b = W.st.b := hb
+  refine hA.cell_pinned hA' (Res.Pins.right hu.pin) (Res.Pins.right (hu.pin.of_gh hgh)) hc ?_
+  have e1 := hd (W.st.b, x) (by rw [hr]; nofun)
+  show (sB.heap (W.st.b, x)).or (rX'.heap (W.st.b, x)) = some ⟨c, none⟩
+  rw [e1, hr', hr]; rfl
+
+/-- **A step on `t`'s own part keeps the base** (`stepM`, `stepL`, and `Base.setPart` at the same
+memory; the two locks have one part, `FLock.Pair.setPart`): the memory steps in a frame `hF` that
+has the common rest's bytes and reads none of its cells (`hXo`, `hRn`), a step that may read a
+byte of a reader's heap is a reader's (`hrd`, from `Shares.hrd`), the bytes of the lock's block
+that the rest holds keep their cells (`hpin`, from `pinCell`), the semaphore's mutex keeps its
+word's releases and its key (`hbef`, `hkL`), the rest's bytes stay live (`hlv`), and the readers'
+shares hold after the step (`hshr`: `Shares.keep` in the outer mutex's view, so a reader's part
+keeps its share of the readers' heap, and a thread that is no reader gets none). The places and
+the client parts stay (the part is no place, `hpl`), so the rwlock's invariant stays
+(`Inv.stepIn`), the condition's words keep their cells and so their writes (`Word.hist_fstep`),
+the condition's and the semaphore's invariants stay (`FCond.Inv.other`, `FSem.Inv.fstepOut`), and
+so does the window (`Win1.keep`). -/
+theorem partStep {t : ThreadId} {r : Res} {hF hR : Heap} {m' : Mem} (hu : W.Base E Sz K G rX m)
+    (hs : FStepIn hF m m' hR) (hXo : ∀ l, rX.owned l ≠ none → hF l ≠ none)
+    (hRn : ∀ l, rX.heap l ≠ none → hR l = none)
+    (hrd : ∀ u q H l, W.ph (G u) = .rd q H → H l ≠ none → hR l ≠ none →
+      (W.ph (G m.current)).isRd = true)
+    (hpin : ∀ l c, l.1 = W.st.b → m.heap l = some c → rX.heap l = some ⟨c, none⟩ →
+      m'.heap l = m.heap l)
+    (hbef : ∀ c, L.Before m c → L.Before m' c) (hkL : L.key m' = L.key m)
+    (hlv : ∀ l, rX.owned l ≠ none → m'.heap l ≠ none)
+    (hshr : W.Shares (upd G t (M.setPart (G t) r)) m')
     (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
-    W.Base E Sz K (upd G t (M.setPart (G t) r)) rX { m with ticks := k } := by
+    W.Base E Sz K (upd G t (M.setPart (G t) r)) rX m' := by
   obtain ⟨⟨hC, hW⟩, hS⟩ := hu.sub
   have wph : ∀ g, W.ph (M.setPart g r) = W.ph g := fun g => congrArg Prod.fst (hpl g r)
   have cph : ∀ g, C.ph (M.setPart g r) = C.ph g := fun g =>
@@ -349,81 +391,83 @@ theorem setPartAt {t : ThreadId} {r s s' : Res} (k : Nat) (hu : W.Base E Sz K G 
   have hwph := hup W.ph wph
   have hmph := hup M.ph fun g => M.ph_setPart g r
   have hlph := hup L.ph lph
-  have hcl : ∀ u : Nat, VClock.le (m.clocks[u]!) (m.clocks[u]!) = true :=
-    fun _ => VClock.le_refl _
-  have hfld : ∀ {Wd : Word 32 4} {A : ThreadId → Prop}, Wd.Ok m A →
-      Wd.Ok { m with ticks := k } A ∧ Wd.hist { m with ticks := k } = Wd.hist m :=
-    fun h => h.fields_native rfl rfl rfl rfl hcl
-  have hS' := (hfld (hW C.S (.inl rfl)).1).2
-  have hE' := (hfld (hW C.Ep (.inr rfl)).1).2
-  have hst := hu.winv.ok.fields_native (m' := { m with ticks := k }) rfl rfl rfl rfl hcl
+  -- the bytes of the lock's block in the rest keep their cells
+  have hwc : ∀ V : Word 32 4, (V = C.S ∨ V = C.Ep) → ∀ l, V.In l → m'.heap l = m.heap l :=
+    fun V hV l hl => by
+      obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp ((hW V hV).1.cellIn hl)
+      exact hpin l c (hl.1.trans (c_blk W V hV)) hc (hu.cellX hV hl hc)
+  have hstc : ∀ l, W.st.In l → m'.heap l = m.heap l := fun l hl => by
+    obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp (hu.winv.ok.cellIn hl)
+    exact hpin l c hl.1 hc (hu.stCell hl hc)
+  -- the condition's words: the step in the frame of their cells, which it keeps
+  have hVs : ∀ V : Word 32 4, (V = C.S ∨ V = C.Ep) → FStepIn (V.cellsR m).owned m m' :=
+    fun V hV =>
+      have hVx : ∀ l, (V.cellsR m).owned l ≠ none → rX.heap l ≠ none := fun l h => by
+        have hl : V.In l := Classical.byContradiction fun hn => h (cellsAt_owned_none hn)
+        obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp ((hW V hV).1.cellIn hl)
+        rw [hu.cellX hV hl hc]; nofun
+      hs.weakenR (fun l h => hXo l (Res.owned_of_heap (hVx l h)))
+        fun l h hr => absurd (hRn l (hVx l h)) hr
+  have hVF : ∀ V : Word 32 4, (V = C.S ∨ V = C.Ep) → ∀ l, V.In l → (V.cellsR m).owned l ≠ none :=
+    fun V hV l hl => Res.owned_of_heap (cellsAt_some hl ((hW V hV).1.cellIn hl))
+  have hVn : ∀ V : Word 32 4, (V = C.S ∨ V = C.Ep) → ∀ l, V.In l →
+      (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := fun V hV l hl => by
+    rw [hwc V hV l hl]
+  have hhist : ∀ V : Word 32 4, (V = C.S ∨ V = C.Ep) → V.hist m' = V.hist m := fun V hV =>
+    Word.hist_fstep (hW V hV).1 (hVs V hV) (hVF V hV) (hVn V hV)
+  have hS' := hhist C.S (.inl rfl)
+  have hE' := hhist C.Ep (.inr rfl)
   have hpv : S.cnt (upd G t (M.setPart (G t) r)) = S.cnt G := cnt_congr hwph
-  have hmgone : ∀ u, M.ph (upd G t (M.setPart (G t) r) u) ≠ .gone → M.ph (G u) ≠ .gone :=
-    fun u h => by rwa [hmph u] at h
   exact {
-    cl := cl_of (hup W.x fun g => W.x_part g r) (hu.cl.same rfl hcl rfl)
-    winv := hu.winv.keep (hst.1.anti hmgone) hst.2 rfl rfl hwph
-      (hup W.x fun g => W.x_part g r) (fun u h => by rw [hmph u]; exact hu.winv.wm u h)
-      fun _ _ _ _ ho e he hT => by
-        rcases ho e he hT with h | h | ⟨hw, hsq, u, hu', hcu⟩
-        · have h' : LockWord.LiveLe (M.pl G) { m with ticks := k } e.clock := h
-          exact .inl (LockWord.LiveLe.weaken hmgone h')
-        · exact .inr (.inl (by rw [hst.2]; exact h))
-        · exact .inr (.inr ⟨hw, hsq, u, by rw [hwph u]; exact hu', hcu⟩)
+    cl := cl_of (hup W.x fun g => W.x_part g r)
+      (hu.cl.fstep (Lk := fun _ => False) (fun _ _ _ h => h.elim) hs
+        (fun l hl _ => ⟨hXo l (Res.owned_of_heap hl), hRn l hl⟩) fun _ _ _ h => h)
+    winv := hu.winv.stepIn hs hXo hu.live hstc hRn hrd hwph (hup W.x fun g => W.x_part g r)
+      (fun u h => by rwa [hmph u] at h) (fun u h => by rw [hmph u]; exact hu.winv.wm u h)
     sub := ⟨⟨hC.other (t := t) (g' := M.setPart (G t) r) (cph _) (fun _ => lph _)
         (fun _ h => by rw [lph]; exact h)
-        (by rw [S.sx_iff, S.sx_iff, sph]; exact id) hS' hE' rfl rfl rfl
-        (fun w hw _ => .inl hw) (fun _ _ _ h => h) (Nat.le_refl _) hcl,
-      fun Wd hWd => by
-        obtain ⟨hok, rY, e, hY⟩ := hW Wd hWd
-        exact ⟨(hfld hok).1, rY, e, hY⟩⟩,
-      hS.outStep (t := t) (g' := M.setPart (G t) r) (sph _) (cph _) (lph _) hpv hcl
-        (fun _ h => h) rfl (fun w hw hn => absurd hw hn) rfl hS'⟩
+        (by rw [S.sx_iff, S.sx_iff, sph]; exact id) hS' hE'
+        ((hW C.Ep (.inr rfl)).1.key_of_addrs hs.addrs) hkL (by rw [hs.waiters])
+        (fun w hw _ => .inl (hs.waiters ▸ hw)) (fun _ _ _ hw => by rw [hs.woken]; exact hw)
+        (Nat.le_of_eq (by rw [hs.threads])) hs.clock,
+      fun V hV => by
+        obtain ⟨hok, rY, e, hY⟩ := hW V hV
+        have hcl : V.cellsR m' = V.cellsR m := cellsAt_congr (hwc V hV)
+        exact ⟨hok.fstep (hVs V hV) (hVF V hV) (hVn V hV), rY, by rw [hcl]; exact e, hY⟩⟩,
+      hS.fstepOut hs (sph _) (cph _) (lph _) hpv hbef hkL hS'⟩
     win := hu.win.keep (hup C.ph cph) hS' hE' (hu.win.ehb.step
-      (fun _ hc => hc.mono (fun u h => .inl (by rw [hlph u]; exact h)) hcl (fun _ h => h) rfl
+      (fun _ hc => hc.mono (fun u h => .inl (by rw [hlph u]; exact h)) hs.clock hbef hs.threads
         fun u h => by rwa [hlph u] at h)
       (.inl hE'))
-    shares := hu.shares.keep hM hM'
-      (fun l => by
-        show (s'.gh.share l).add (rX.gh.share l) = (s.gh.share l).add (rX.gh.share l)
-        rw [hs l])
-      (fun u q H l c hq hl => SCell.pos_add' _ (hu.winv.rest_share hq hl)) rfl
-      ht (fun u e => upd_ne _ _ e) (by rw [upd_self, wph])
+    shares := hshr
     pin := hu.pin
     wt := fun u hq => by rw [hwph u]; exact hu.wt u (by rwa [hup S.ph sph u] at hq)
     nap := fun u hq => by
       rw [hmph u]
       rw [hlph u, hup S.place.ph (fun g => congrArg Prod.snd (hpl g r)) u] at hq
       exact hu.nap u hq
-    live := hu.live
+    live := hlv
     rdm := fun u hr => by rw [hmph u]; exact hu.rdm u (by rwa [hwph u] at hr)
     mal := fun u ha => by rw [hlph u]; exact hu.mal u (by rwa [hmph u] at ha) }
 
-/-- **A tick of `t`'s part keeps the base** (`Base.setPartAt` at the next tick count): the tick
-changes no byte, so the rwlock's, the condition's and the semaphore's invariants stay, and the
-readers' shares are kept by counting, given the outer mutex's invariant before and after the tick
-at rests with the common rest beside the semaphore's mutex's side (`s`, `s'`: the same shares).
-The part is no place (`hpl`). -/
-theorem tick {t : ThreadId} {r s s' : Res} (hu : W.Base E Sz K G rX m)
-    (hM : M.Inv G (rsum s rX) m)
-    (hM' : M.Inv (upd G t (M.setPart (G t) r)) (rsum s' rX) m.ticked)
-    (hs : ∀ l, s'.gh.share l = s.gh.share l) (ht : t < m.threads.size)
-    (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
-    W.Base E Sz K (upd G t (M.setPart (G t) r)) rX m.ticked :=
-  hu.setPartAt (m.ticks + 1) hM hM' hs ht hpl
-
-/-- **A change of `t`'s part at the same memory keeps the base** (`Base.setPartAt` at the same
-tick count; `Base.tick` without the tick): the places and the client parts stay (the part is no
-place, `hpl`), and the readers' shares are kept by counting, given the outer mutex's invariant
-before and after the change at rests with the common rest beside the semaphore's mutex's side
-(`s`, `s'`: the same shares). -/
+/-- **A change of `t`'s part at the same memory keeps the base** (`Base.partStep` without a
+step): the readers' shares are kept by counting, given the outer mutex's invariant before and
+after the change at rests with the common rest beside the semaphore's mutex's side (`s`, `s'`: the
+same shares). The part is no place (`hpl`). -/
 theorem setPart {t : ThreadId} {r s s' : Res} (hu : W.Base E Sz K G rX m)
     (hM : M.Inv G (rsum s rX) m)
     (hM' : M.Inv (upd G t (M.setPart (G t) r)) (rsum s' rX) m)
     (hs : ∀ l, s'.gh.share l = s.gh.share l) (ht : t < m.threads.size)
     (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
     W.Base E Sz K (upd G t (M.setPart (G t) r)) rX m :=
-  hu.setPartAt m.ticks hM hM' hs ht hpl
+  hu.partStep (FStepIn.refl m rX.owned (hR := Heap.empty)) (fun _ h => h) (fun _ _ => rfl)
+    (fun _ _ _ _ _ _ h => absurd rfl h) (fun _ _ _ _ _ => rfl) (fun _ h => h) rfl hu.live
+    (hu.shares.keep hM hM'
+      (fun l => by
+        show (s'.gh.share l).add (rX.gh.share l) = (s.gh.share l).add (rX.gh.share l)
+        rw [hs l])
+      (fun u q H l c hq hl => SCell.pos_add' _ (hu.winv.rest_share hq hl)) rfl
+      ht (fun u e => upd_ne _ _ e) (by rw [upd_self]; exact congrArg Prod.fst (hpl _ _))) hpl
 
 /-- **A thread out of every code stays so at another part**: the part is no place (`hpl`) and
 neither mutex reads it (`FLock.ph_setPart`, `held_setPart`; one part, `FLock.Pair.setPart`). -/
@@ -741,32 +785,82 @@ theorem lmove (hpl : ∀ g q h, S.place.ph (L.set g q h) = S.place.ph g) {t : Th
       rcases hm with e | e <;> rw [e] at ha <;> cases ha)
   rwa [upd_upd] at h
 
-/-- **The tick obligation of the outer mutex's view** (`fitsM`'s `tick`). -/
-theorem tickM (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
-    FLock.Pair.TickKeeps M L (W.Base E Sz K) := by
-  intro t G sB rL rH rX m r hg hsB hk hM hM' hu
-  exact hu.tick hM hM' (fun _ => rfl) (hM.ht_or hg).1 hpl
+/-- **The step obligation of the outer mutex's view** (`fitsM`'s `step`; `Base.partStep` at the
+same common rest): the step's frame is the outer mutex's word and rest, so it has the common
+rest's bytes and the semaphore's mutex's word (in its side `sB`: its releases and its key stay),
+and reads only shares of `t`'s part, for the outer mutex holds no share (`mR_share`,
+`Shares.hrd`). The pin keeps the cells of the lock's block (`pinCell`), and the readers' shares
+are kept by counting (`Shares.keep`) at the same rest. -/
+theorem stepM (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
+    FLock.Pair.StepKeeps M L (W.Base E Sz K) := by
+  intro t G sB rL rH rX m m' r hcur hg hsB hk hM hfs hM' hu
+  obtain ⟨ht, hj⟩ := hM.ht_or hg
+  have hsBn : ∀ l, rX.heap l ≠ none → sB.heap l = none := fun l h =>
+    (hsB.disj hk.side_disj l).resolve_right h
+  have hXh : ∀ l, rX.heap l ≠ none → (rsum (M.wordR m) (rsum sB rX)).heap l ≠ none :=
+    fun l h e => h (rsum_heap_none.mp (rsum_heap_none.mp e).2).2
+  -- the semaphore's mutex's word is in its side, in the step's frame
+  have hwL : ∀ x, L.o ≤ x → x < L.o + 4 → (rsum (M.wordR m) (rsum sB rX)).owned (L.b, x) ≠ none :=
+    fun x h1 h2 => Res.owned_of_heap fun e => LockWord.wordR_some hk.facts.w.blk
+      (L := L.toLockWord) (l := (L.b, x)) ⟨rfl, h1, h2⟩
+      (rsum_heap_none.mp (hsB.heap_none.mp (rsum_heap_none.mp (rsum_heap_none.mp e).2).1)).1
+  refine ⟨rX, Res.Sim.refl rX, hu.partStep hfs
+    (fun l h => (Res.owned_sep rfl rfl).mpr (.inr ((Res.owned_sep rfl rfl).mpr (.inr h))))
+    (fun l h => Heap.inter_none (Res.excl_shared_disj (Res.excl_of_heap (hXh l h))))
+    (hu.shares.hrd (rh := M.held (G m.current)) (by rw [hcur]; exact hj)
+      (fun l => hM.held_share (mR_share W l) m.current)
+      fun l h => by rw [hcur]; exact (Heap.inter_ne.mp h).2)
+    (fun _ _ hb hc hr => hu.pinCell hsBn hM hM' rfl hb hc hr rfl)
+    (hk.facts.w.before_fstep hfs hwL) (hk.facts.w.blk.key_of_addrs hfs.addrs)
+    (fun l h => hM'.rest_live ((Res.owned_sep rfl rfl).mpr (.inr h)))
+    (hu.shares.keep hM hM' (fun _ => rfl)
+      (fun u q H l c hq hl => SCell.pos_add' _ (hu.winv.rest_share hq hl)) hfs.threads ht
+      (fun u e => upd_ne _ _ e) (by rw [upd_self]; exact congrArg Prod.fst (hpl _ _)))
+    hpl⟩
 
-/-- **The tick obligation of the semaphore's view** (`fitsS`'s `tick`): the outer mutex's
-invariant before and after the tick is the product's (`FLock.Pair.swap`; the outer mutex stays
-kept over the tick, `FLock.Pair.Keeps.partStep`), at the common rest beside the semaphore's mutex's
-side, which holds no share (`FLock.Keeps.side_share`, `lR_share`). -/
-theorem tickL (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
-    FLock.Pair.TickKeeps L M (W.Base E Sz K) := by
-  intro t G sB rL rH rX m r hg hsB hk hL hL' hu
+/-- **The step obligation of the semaphore's view** (`fitsS`'s `step`; `Base.partStep` at the
+same common rest): the step's frame is the semaphore's mutex's word and rest, and it reads only
+shares of `t`'s part and what `t` holds of the mutex, which holds no share (`lR_share`,
+`Shares.hrd`). The pin keeps the cells of the lock's block (`pinCell`). The outer mutex's
+invariant before and after the step is the product's (`FLock.Pair.swap`; the outer mutex stays
+kept over the step, `FLock.Pair.Keeps.partStep`), at the common rest beside the semaphore's mutex's
+side, which holds no share (`FLock.Keeps.side_share`), so the readers' shares are kept by counting
+(`Shares.keep`). -/
+theorem stepL (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
+    FLock.Pair.StepKeeps L M (W.Base E Sz K) := by
+  intro t G sB rL rH rX m m' r hcur hg hsB hk hL hfs hL' hu
   have hRM : ∀ G, (M.R G).Unshared := fun G => by rw [W.mR]; exact FAssn.Unshared.emp
   have hpart : L.setPart (G t) r = M.setPart (G t) r := (W.pair.setPart _ _).symm
   rw [hpart] at hL' ⊢
+  obtain ⟨ht, hj⟩ := hL.ht_or hg
+  have hsBn : ∀ l, rX.heap l ≠ none → sB.heap l = none := fun l h =>
+    (hsB.disj hk.side_disj l).resolve_right h
+  have hXh : ∀ l, rX.heap l ≠ none → (rsum (L.wordR m) (rsum sB rX)).heap l ≠ none :=
+    fun l h e => h (rsum_heap_none.mp (rsum_heap_none.mp e).2).2
   obtain ⟨rLL, rHL, hMi, hkL⟩ := W.pair.symm.swap (FLock.Pair.inv_side hL hsB) hk
     (FLock.NoGatherHeld.of_R hRM hk.facts)
-  obtain ⟨hsB', hk'⟩ := FLock.Pair.Keeps.partStep (hO := Heap.empty) W.pair.symm hk hsB
-    (FStepIn.ticked m _).reads hL' (M.ph_setPart _ _) (M.held_setPart _ _)
-    (fun r' h => (M.R_setPart G t r r').mpr h) hk.xdisj hk.xoff
+  obtain ⟨hsB', hk'⟩ := FLock.Pair.Keeps.partStep W.pair.symm hk hsB hfs hL'
+    (M.ph_setPart _ _) (M.held_setPart _ _) (fun r' h => (M.R_setPart G t r r').mpr h)
+    hk.xdisj hk.xoff
   obtain ⟨rLL', rHL', hMi', hkL'⟩ := W.pair.symm.swap (FLock.Pair.inv_side hL' hsB') hk'
     (FLock.NoGatherHeld.of_R hRM hk'.facts)
-  exact hu.tick hMi hMi'
-    (fun l => by rw [hkL'.side_share (lR_share W l), hkL.side_share (lR_share W l)])
-    (hL.ht_or hg).1 hpl
+  refine ⟨rX, Res.Sim.refl rX, hu.partStep hfs
+    (fun l h => (Res.owned_sep rfl rfl).mpr (.inr ((Res.owned_sep rfl rfl).mpr (.inr h))))
+    (fun l h => Heap.inter_none (Res.excl_shared_disj (Res.excl_of_heap (hXh l h))))
+    (hu.shares.hrd (rh := L.held (G m.current)) (by rw [hcur]; exact hj)
+      (fun l => hL.held_share (lR_share W l) m.current)
+      fun l h => by rw [hcur, W.pair.part]; exact (Heap.inter_ne.mp h).2)
+    (fun _ _ hb hc hr => hu.pinCell hsBn hL hL' rfl hb hc hr rfl)
+    (hL.before_fstep hfs.cells) (hL.w.blk.key_of_addrs hfs.addrs)
+    (fun l h => hL'.rest_live ((Res.owned_sep rfl rfl).mpr (.inr h)))
+    (hu.shares.keep hMi hMi'
+      (fun l => by
+        show ((FLock.side L m' rLL' rHL').gh.share l).add (rX.gh.share l) =
+          ((FLock.side L m rLL rHL).gh.share l).add (rX.gh.share l)
+        rw [hkL'.side_share (lR_share W l), hkL.side_share (lR_share W l)])
+      (fun u q H l c hq hl => SCell.pos_add' _ (hu.winv.rest_share hq hl)) hfs.threads ht
+      (fun u e => upd_ne _ _ e) (by rw [upd_self]; exact congrArg Prod.fst (hpl _ _)))
+    hpl⟩
 
 /-! ## The places of a holder of the semaphore's mutex -/
 
@@ -878,38 +972,18 @@ theorem natStep {t : ThreadId} {G' G'' : ThreadId → γ} {sB rL rH rX' : Res} {
     (∀ l, (C.S.In l ∨ C.Ep.In l) → rX'.heap l = rX.heap l → m'.heap l = m.heap l) ∧
     E.Holds (W.xs G') rX' m' := by
   obtain ⟨⟨-, hW⟩, -⟩ := hu.sub
-  have hpin' : rX'.Pins W.st.b Sz K := hu.pin.of_gh hsh.gh
   have hsBn : ∀ l, rX.heap l ≠ none → sB.heap l = none := fun l h =>
     (hsB.disj hk.side_disj l).resolve_right h
-  -- a byte of the lock's block that the rest holds with its cell before and after the step
-  have hpinE : ∀ l c, l.1 = W.st.b → m.heap l = some c → rX.heap l = some ⟨c, none⟩ →
-      rX'.heap l = rX.heap l → m'.heap l = m.heap l := by
-    rintro ⟨b, x⟩ c hb hc hr hr'
-    obtain rfl : b = W.st.b := hb
-    refine hL.cell_pinned hL' (Res.Pins.right hu.pin) (Res.Pins.right hpin') hc ?_
-    have e1 := hsBn (W.st.b, x) (by rw [hr]; nofun)
-    show (sB.heap (W.st.b, x)).or (rX'.heap (W.st.b, x)) = some ⟨c, none⟩
-    rw [e1, hr', hr]; rfl
-  have hcellX : ∀ V : Word 32 4, (V = C.S ∨ V = C.Ep) → ∀ l, V.In l → ∀ c, m.heap l = some c →
-      rX.heap l = some ⟨c, none⟩ := fun V hV l hl c hc => by
-    obtain ⟨-, rY, e, -⟩ := hW V hV
-    rw [e]
-    show ((cellsAt V.In m).heap l).or (rY.heap l) = _
-    rw [cellsAt_of hl, hc]; rfl
   have hE : ∀ l, (C.S.In l ∨ C.Ep.In l) → rX'.heap l = rX.heap l → m'.heap l = m.heap l :=
     fun l hl hr => by
       obtain ⟨V, hV, hlV⟩ := FCond.word_of hl
       obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp ((hW V hV).1.cellIn hlV)
-      exact hpinE l c (hlV.1.trans (c_blk W V hV)) hc (hcellX V hV l hlV c hc) hr
+      exact hu.pinCell hsBn hL hL' hsh.gh (hlV.1.trans (c_blk W V hV)) hc (hu.cellX hV hlV hc) hr
   have hstc : ∀ l, W.st.In l → m'.heap l = m.heap l := fun l hl => by
     obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp (hu.winv.ok.cellIn hl)
-    refine hpinE l c hl.1 hc ?_ (hsh.heap fun h => ?_)
-    · obtain ⟨rF, rO, e, -⟩ := hu.winv.rest
-      rw [e]
-      show ((cellsAt W.st.In m).heap l).or _ = _
-      rw [cellsAt_of hl, hc]; rfl
-    · obtain ⟨V, hV, h⟩ := FCond.word_of h
-      exact st_c_apart W V hV l h hl
+    refine hu.pinCell hsBn hL hL' hsh.gh hl.1 hc (hu.stCell hl hc) (hsh.heap fun h => ?_)
+    obtain ⟨V, hV, h⟩ := FCond.word_of h
+    exact st_c_apart W V hV l h hl
   have hXh : ∀ l, rX.heap l ≠ none → (rsum (L.wordR m) (rsum sB rX)).heap l ≠ none :=
     fun l h e => h (rsum_heap_none.mp (rsum_heap_none.mp e).2).2
   have hRn : ∀ l, rX.heap l ≠ none → ((rsum (L.wordR m) (rsum sB rX)).shared.inter
@@ -930,7 +1004,7 @@ theorem natStep {t : ThreadId} {G' G'' : ThreadId → γ} {sB rL rH rX' : Res} {
   have hVx : ∀ l, (V.cellsR m).owned l ≠ none → rX.heap l ≠ none := fun l h => by
     have hl : V.In l := Classical.byContradiction fun hn => h (cellsAt_owned_none hn)
     obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp ((hW V hV).1.cellIn hl)
-    rw [hcellX V hV l hl c hc]; nofun
+    rw [hu.cellX hV hl hc]; nofun
   exact (hW V hV).1.fstep
     (hfs.weakenR (fun l h => hXo l (Res.owned_of_heap (hVx l h)))
       fun l h hr => absurd (hRn l (hVx l h)) hr)
@@ -943,7 +1017,7 @@ rest, which after the step is `FCond.StepRest`'s):
   `Inv.mstep`, the words by `FCond.MStep.word_rmw`, and the memory at the word's bytes by the
   rest's two equations when the rest keeps their cells;
 - a step on `t`'s own part and the holder's step (`natStep`); the own part's new shares by
-  counting in the outer mutex's view (`Shares.keep`, as `tickL`);
+  counting in the outer mutex's view (`Shares.keep`, as `stepL`);
 - the waiter's entry into the condition's wait, a relabel: only the writer at `ww` waits at the
   semaphore (`wt`, `Inv.one`), so no thread is registered (`FSem.Win1.semStep`'s `hent`).
 
@@ -1571,7 +1645,7 @@ theorem fits
       okS_s okS_calm hnM
       (fun G rL rH rX m m' t p h hok hma hn hL _ hu hst hrel _ =>
         hu.stableS hL hst hn hrel (okS_b _ hok) (okS_s _ hok) hma ph_l)
-      (fun G rX m t _ hu => hu.atStop t) (tickL ph_mpart) (fun _ _ _ hu => hu.sub)
+      (fun G rX m t _ hu => hu.atStop t) (stepL ph_mpart) (fun _ _ _ hu => hu.sub)
       lph lpart lheld lR ph_l set_l ph_lpart set_lpart mph_s mheld_s
       (fun _ _ _ _ hu hw => hu.hsleep hnE hw)
       (fun t G G' rX rX' m m' sB rL rH rX₀ rX₀' hst he he' hsh hsB hk hk' hu =>
@@ -1585,7 +1659,7 @@ theorem fits
     fitsM inv finM joinsM kfin kjoins okM_set okM_m okM_part
       (fun G rL rH rX m m' t p h _ hla hcalm hn hen hM hk hu hst _ _ =>
         hu.stableM hM hk hst hn hen hla hcalm ph_m)
-      (fun G rX m t _ hu => hu.atStop t) (tickM ph_mpart) (fun _ _ _ hu => hu.winv)
+      (fun G rX m t _ hu => hu.atStop t) (stepM ph_mpart) (fun _ _ _ hu => hu.winv)
       mph_w mpart_w mheld_w ph_m set_m ph_mpart set_mpart
       (fun t G G' rX rX' m m' sB rL rH rX₀ rX₀' rY rY' hst _ he' _ hk _ hu hI' e e' hmv =>
         hu.wstep hst he' hk.facts.w hI' e e' hmv hRoff hIo)
