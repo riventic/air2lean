@@ -981,6 +981,8 @@ structure CheckCtx where
   exactDivisionChecks : Array (InstId × ExactDivisionCheck) := #[]
   /-- `Func.allocatorModel` (`--allocator-model`). -/
   allocatorModel : AllocatorModel := .std
+  /-- `Func.ioModel` (`--io-model`). -/
+  ioModel : IoModel := .std
   /-- `Func.errorTable`: the compilation's error numbering, if the exporter wrote one. -/
   errorTable : Option (Array String) := none
 
@@ -1688,7 +1690,7 @@ def CheckCtx.checkVolatile (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
         cx.fail line s!"volatile pointer type {pty} becomes type {ty} without `volatile`, which \
           would make device accesses ordinary memory accesses: {guidance}"
   if let .call (.func name ..) args := op then
-    if (stdModel? name cx.allocatorModel).isSome then
+    if (stdModel? name cx.allocatorModel cx.ioModel).isSome then
       for a in args do
         if let some aty := cx.valTy? a then
           if containsVolatilePtr cx.types cx.layouts aty then
@@ -3062,7 +3064,7 @@ def checkUndefOperands (f : Func) (tyOf : Val → Option TyId) (i : Inst) : Exce
     -- `Thread.spawn`'s `SpawnConfig` is not a value of the model (`FCtx.threadCall`); the
     -- fallible policy reads its fields and rejects an `undefined` one.
     | .call callee@(.func name ..) args =>
-      (none, #[callee] ++ if threadFn? name == some .spawn then args.extract 1 else args)
+      (none, #[callee] ++ if threadFn? name f.ioModel == some .spawn then args.extract 1 else args)
     | op => (none, valueOperands op ++ ptrOperands op)
   if rest.any hasUndef then fail "an `undefined` operand"
   if let .shuffle _ _ mask := i.op then
@@ -3589,16 +3591,49 @@ private def immutableOrdinaryNumericValue (f : Func) (insts : Array Inst) (v : V
     let global ← f.globals[g]?
     return immutableOrdinaryNumericAlias f global pty : Option Bool)).getD false
 
+/-- The slot of `std.Io`'s `Io.VTable` that the indirect callee `callee` is read from: a load
+through a field pointer of an `Io.VTable` (`io.vtable.<slot>` in std's wrappers), or a field of
+an `Io.VTable` value. -/
+def ioVTableSlot? (f : Func) (insts : Array Inst) (callee : Val) : Option String := do
+  let instOf (v : Val) : Option Inst := match v with
+    | .inst id => insts.find? (·.id == id)
+    | _ => none
+  let tyOf (v : Val) : Option TyId := (instOf v).map (·.ty) <|> v.constTy?
+  let field (sty : TyId) (k : Nat) : Option String := do
+    let .struct "Io.VTable" _ fs ← f.types[sty]? | none
+    (fs[k]?).map (·.1)
+  let i ← instOf callee
+  match i.op with
+  | .load p =>
+    let .fieldPtr base k := (← instOf p).op | none
+    let .ptr _ _ c ← f.types[← tyOf base]? | none
+    field c k
+  | .structFieldVal s k => field (← tyOf s) k
+  | _ => none
+
+/-- `--io-model translated`: a call through a slot of `Io.VTable` is proved against that slot's
+contract (`ioSlotContracts`); a slot without one fails closed here, at the call site. -/
+private def checkIoSlotCall (f : Func) (insts : Array Inst) (callee : Val) (i : Inst) :
+    Except String Unit := do
+  unless f.ioModel == .translated do return
+  let some slot := ioVTableSlot? f insts callee | return
+  unless ioSlotHasContract slot do
+    throw s!"{f.name}: inst {i.id}: no contract for std.Io.{slot}: a call through this slot of \
+      Io.VTable has no library contract to be proved against (the slots with one: \
+      {", ".intercalate (ioSlotContracts.map (·.1)).toList}; docs/interfaces.md §std.Io)"
+
 /-- L11: an indirect callee whose address is a fixed global (`fixedGlobalOrigin?`) must be
 the exact zero-offset address of a named function block of the callee's function type.
 Any other fixed address is provably an unknown executable address or a target of an
 incompatible signature, rejected here. A callee without a fixed origin dispatches at
 runtime over the address-taken functions of its type (`Emit.lean`); any other address
-throws `.illegal` there. -/
+throws `.illegal` there. Under `--io-model translated` a call through a slot of `Io.VTable`
+also needs the slot's contract (`checkIoSlotCall`). -/
 private def checkIndirectCallTarget (f : Func) (insts : Array Inst) (i : Inst) :
     Except String Unit := do
   let .call callee _ := i.op | return
   unless callee.isIndirectCallee do return
+  checkIoSlotCall f insts callee i
   let calleeTy? : Option TyId := match callee with
     | .inst id => (insts.find? (·.id == id)).map (·.ty)
     | v => v.constTy?
@@ -4214,7 +4249,8 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
                          localRoots, localPaths := localPlacePaths f.types f.layouts insts,
                          device, sentinelChecked := sentinelCheckedSlices insts,
                          exactDivisionChecks := exactDivisionChecks insts,
-                         allocatorModel := f.allocatorModel, errorTable := f.errorTable }
+                         allocatorModel := f.allocatorModel, ioModel := f.ioModel,
+                         errorTable := f.errorTable }
   checkDispatchScopes cx f.body
   let _ ← checkInsts cx 0 f.body
   checkBodiesEnd f
@@ -4996,9 +5032,9 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
       | _ => c
     require (packedBits f.types child == some 32) "32-bit futex pointee"
     if sameValue then require (compatibleType f f child v) "futex pointee/value"
-  if let some model := stdModel? callee f.allocatorModel then
+  if let some model := stdModel? callee f.allocatorModel f.ioModel then
     -- A rejected row reports its own reason (`checkProgram`); a modelled one needs a review.
-    if modelledStdFn callee f.allocatorModel && !model.qualifies f.dialect.version then
+    if modelledStdFn callee f.allocatorModel f.ioModel && !model.qualifies f.dialect.version then
       throw s!"{f.name}: model callee '{callee}' is not qualified for this Zig version: \
         {model.symbol} qualified Zig {", ".intercalate (model.zigVersions.toList.map toString)}; \
         no reviewed std source for Zig {f.dialect.version}"
@@ -5066,7 +5102,7 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
         require (l.ptrAlign == some 1) "byte slice with alignment 1"
         require (l.hostSize == 0 && l.bitOffset == 0) "ordinary byte slice without packed metadata"
     checkAllocCall f fn args ret index
-  else if let some fn := threadFn? callee then
+  else if let some fn := threadFn? callee f.ioModel then
     if usizeBits != 64 then
       throw s!"{f.name}: model callee '{callee}' is outside the {usizeBits}-bit pointer model \
         (thread handles, futexes and Io groups are modelled for 64-bit targets only)"
@@ -5287,7 +5323,7 @@ def fallibleSpawnIssues (funcs : Array Func) : Array ProgramIssue := Id.run do
   for f in funcs do
     for i in f.allInsts do
       if let .call (.func name _ _) args := i.op then
-        if let some kind := threadFn? name then
+        if let some kind := threadFn? name f.ioModel then
           if kind.spawnArgs?.isSome then
             if let .error message := checkFallibleSpawnCall f kind args then
               issues := issues.push { kind := .fallibleSpawn, function := f.name, instruction := i.id, message }
@@ -5309,7 +5345,7 @@ private def Func.callNames (f : Func) : Array String := f.allInsts.filterMap fun
 private def taskTargetsOf (funcs : Array Func) (kinds : List ThreadFn) : List String :=
   funcs.toList.flatMap fun f => (f.allInsts.filterMap fun i => match i.op with
     | .call (.func name _ (some sf)) _ =>
-      if (threadFn? name).any kinds.contains then some sf else none
+      if (threadFn? name f.ioModel).any kinds.contains then some sf else none
     | _ => none).toList
 
 /-- The functions of `funcs` that the functions `roots` reach (the roots included): through
@@ -5348,11 +5384,11 @@ to the awaiter only if the future did not acknowledge it). The model's `Zig.awai
 join, so in a program with `Io.Group.cancel` no `Io.Group` task (nor a task it may run inline)
 may await a future. -/
 def checkFutureCancelation (funcs : Array Func) : Except String Unit := do
-  let has (fn : ThreadFn) := funcs.any fun f => f.callNames.any (threadFn? · == some fn)
+  let has (fn : ThreadFn) := funcs.any fun f => f.callNames.any (threadFn? · f.ioModel == some fn)
   if has .futureCancel then
     for f in reachableFuncs funcs ((futureTargets funcs).toList.map (·.1)) do
       for callee in f.callNames do
-        if let some fn := threadFn? callee then
+        if let some fn := threadFn? callee f.ioModel then
           if fn == .futexWait || fn == .groupAwait || fn == .futureAwait then
             throw s!"{f.name}: '{callee}' is a cancelation point that the model does not deliver \
               a Future.cancel request to; in a program with Future.cancel, Io.async tasks may only \
@@ -5361,7 +5397,7 @@ def checkFutureCancelation (funcs : Array Func) : Except String Unit := do
     let groupTasks := taskTargetsOf funcs [.groupAsync, .groupConcurrent]
     for f in reachableFuncs funcs groupTasks (viaAsync := true) do
       for callee in f.callNames do
-        if threadFn? callee == some .futureAwait then
+        if threadFn? callee f.ioModel == some .futureAwait then
           throw s!"{f.name}: '{callee}' in an Io.Group task of a program with Io.Group.cancel: \
             std's await hands the task's cancelation request to the awaited future, which the \
             model does not (docs/futures.md)"
@@ -5555,7 +5591,7 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
               unbound := reject s!"differs from its definition '{name}' in its {position}, and \
                 its address is taken: a call through the pointer converts no value \
                 (docs/c-frontend.md §libc boundary)"
-            else if modelledStdFn name f.allocatorModel then
+            else if modelledStdFn name f.allocatorModel f.ioModel then
               -- A modelled callee is lowered to its model (`FCtx.lowerCall`), which takes the
               -- values as they are: the conversion would not be applied.
               unbound := reject s!"differs from its definition '{name}' in its {position}, \
@@ -5609,12 +5645,22 @@ def parseAllocatorModel (value : String) : Except String AllocatorModel :=
   | "translated" => .ok .translated
   | _ => .error "invalid --allocator-model (expected std or translated)"
 
-/-- `--allocator-model=V` is the same flag as `--allocator-model V`. -/
-def splitAllocatorModelFlag (args : List String) : List String :=
+/-- `--allocator-model=V` is the same flag as `--allocator-model V`, and `--io-model=V` the
+same as `--io-model V`. -/
+def splitModelFlags (args : List String) : List String :=
   args.flatMap fun a =>
     if a.startsWith "--allocator-model=" then
       ["--allocator-model", (a.drop "--allocator-model=".length).toString]
+    else if a.startsWith "--io-model=" then
+      ["--io-model", (a.drop "--io-model=".length).toString]
     else [a]
+
+/-- Shared CLI spelling of `--io-model` (`IoModel`, `docs/interfaces.md` §`std.Io`). -/
+def parseIoModel (value : String) : Except String IoModel :=
+  match value with
+  | "std" => .ok .std
+  | "translated" => .ok .translated
+  | _ => .error "invalid --io-model (expected std or translated)"
 
 /-- The number of globals of the program and the sum of their sizes and alignments, from the
 exported layouts (a named global once; every unnamed constant, an upper bound on the blocks that
@@ -5669,6 +5715,8 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
       s!"GLOBALS_TOO_LARGE: {count} globals of {total} bytes with their alignments exceed the \
         address-space bound ({globalsLimit.1} globals, {globalsLimit.2} bytes; docs/address-placement.md)" }]
   let modelSymbols := models.foldl (fun symbols m => symbols.insert m.symbol) ({} : Std.HashSet String)
+  let ioCut := ioCutFunctions funcs
+  let ioUntraced := ioUncontractedSlotTys funcs
   let (indexes, shared) := sharedDefinitionIssues funcs
   issues := issues ++ shared
   if shared.any (·.kind == .structure) then return issues
@@ -5676,7 +5724,7 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
   let mem := memoryFunctions funcs (models.map (·.symbol) ++ selectedCallees)
   let mut functionNames : Std.HashMap String Nat := {}
   for (f, fileIndex) in funcs.zipIdx do
-    if let some model := stdModel? f.name f.allocatorModel then
+    if let some model := stdModel? f.name f.allocatorModel f.ioModel then
       issues := issues.push { kind := .stdConflict, function := f.name, message :=
         s!"{f.name}: translated function conflicts with built-in std model '{model.symbol}' (narrow the example's `filter`, docs/std-models.md)" }
     functionNames := functionNames.insert f.name fileIndex
@@ -5693,11 +5741,18 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
         match index.calleeFnTy? f p with
         | none => issues := issues.push (issue .indirectCallee s!"{f.name}: inst {i.id}: indirect callee is not a function pointer")
         | some tn =>
+          if f.ioModel == .translated && (ioVTableSlot? f index.insts p).isNone then
+            if let some (slot, _) := ioUntraced.find? (·.2 == tn) then
+              issues := issues.push (issue .indirectCallee s!"{f.name}: inst {i.id}: no contract \
+                for std.Io.{slot}: the indirect callee has the function type of this slot of \
+                Io.VTable and is not read from a slot that has a contract (docs/interfaces.md §std.Io)")
           for callee in targets.getD tn #[] do
             match lookupFunction callee with
             -- E02: a registry model at a code address; `ModelRegistry.check` validated this
-            -- call site's signature against the binding.
-            | none => unless modelSymbols.contains callee do
+            -- call site's signature against the binding. A function of an `Io.VTable` literal
+            -- in a slot without a contract has no AIR file by design (`ioCutFunctions`): the
+            -- call's arm at its address throws `.illegal`.
+            | none => unless modelSymbols.contains callee || ioCut.contains callee do
                 issues := issues.push (issue .indirectTarget s!"{f.name}: inst {i.id}: indirect target '{callee}' has no AIR file")
             | some (targetIndex, target) =>
               match checkCallSignatureCached f target fileIndex targetIndex i args index signatures with
@@ -5709,13 +5764,13 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
       if let .call (.func callee false spawnFn) args := i.op then
         if let .error message := checkModelSignature f callee args i.ty index then
           issues := issues.push (issue .modelSignature message)
-        if !modelledStdFn callee f.allocatorModel then
+        if !modelledStdFn callee f.allocatorModel f.ioModel then
           if let some (targetIndex, target) := lookupFunction callee then
             match checkCallSignatureCached f target fileIndex targetIndex i args index signatures
                 (direct := true) with
             | .ok cache => signatures := cache
             | .error message => issues := issues.push (issue .callSignature message)
-        if let some kind := threadFn? callee then
+        if let some kind := threadFn? callee f.ioModel then
           if let some k := kind.spawnArgs? then
             match spawnFn with
             | none => issues := issues.push (issue .spawnTarget s!"{f.name}: a call to '{callee}' has no comptime_fn spawn target")
@@ -5741,15 +5796,15 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
                     issues := issues.push (issue .threadSpawn message)
                 | _ => issues := issues.push (issue .threadSpawn s!"{f.name}: Io.async has no Io.Future result")
         unless functionNames.contains callee || modelSymbols.contains callee || selectedCallees.contains callee do
-          if (externSymbol? callee).isSome && modelledStdFn callee f.allocatorModel then
+          if (externSymbol? callee).isSome && modelledStdFn callee f.allocatorModel f.ioModel then
             pure ()  -- a libc OS primitive with a built-in model (`resolveExternsCollect` (c))
           else if let some symbol := externSymbol? callee then
             issues := issues.push (issue .callee s!"{f.name}: CALLEE_EXTERN_UNBOUND: extern function \
               '{symbol}' is bound to neither a definition nor a registry model (docs/air-json.md \
               §Extern calls)")
-          else if let some reason := rejectedThreadFn? callee then
+          else if let some reason := rejectedThreadFn? callee f.ioModel then
             issues := issues.push (issue .callee s!"{f.name}: the callee '{callee}' is outside the subset: {reason}")
-          else if !modelledStdFn callee f.allocatorModel then
+          else if !modelledStdFn callee f.allocatorModel f.ioModel then
             issues := issues.push (issue .callee
               s!"{f.name}: the callee '{callee}' has no AIR file and no model (add its name to the example's `filter` file, docs/std-models.md)")
   -- Needs the whole program (before the memory items, as `checkProgram` always reported them): every task an `Io.async` reaches (`checkFutureCancelation`).
@@ -5782,7 +5837,7 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
         let items := match i.op with
           | .sliceElemVal s _ => (sliceItem s).toArray
           | .call (.func callee _ spawnFn) args =>
-            if let some k := (threadFn? callee).bind (·.taskArgs?) then
+            if let some k := (threadFn? callee f.ioModel).bind (·.taskArgs?) then
               if (spawnFn.map mem.contains).getD true then #[] else
               let fields : Array TyId := (((args[k]? : Option Val).bind tyOf).bind fun t =>
                 match f.types[t]? with
@@ -5974,6 +6029,7 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
     sentinelChecked := sentinelCheckedSlices insts
     exactDivisionChecks := exactDivisionChecks insts
     allocatorModel := f.allocatorModel
+    ioModel := f.ioModel
     errorTable := f.errorTable }
   return { index, structureValid := true, log := (collectInstChecks file f cx f.body 0 log).2 }
 
@@ -6015,10 +6071,10 @@ def collectCallChecksIndexed (file : String) (f : Func) (index : OperandTypes) (
     | .call (.func callee false worker) args =>
       log := log.record { diagnostic with code := .modelFailure }
         (checkModelSignature f callee args i.ty index)
-      if !modelledStdFn callee f.allocatorModel then
+      if !modelledStdFn callee f.allocatorModel f.ioModel then
         if let some target := snapshot.unique callee then
           log := log.record diagnostic (checkCallSignature f target i args index (direct := true))
-      if let some kind := threadFn? callee then
+      if let some kind := threadFn? callee f.ioModel then
         if let some k := kind.spawnArgs? then
           if let some target := worker.bind snapshot.unique then
             log := log.record diagnostic (checkThreadSpawn f target

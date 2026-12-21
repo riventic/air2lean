@@ -767,23 +767,28 @@ functions with the environment `EnvFn Tgt (Ptr × Slice) Unit` (the generated `E
 `fillFn` type); a client assumes the contract `∀ A S K bs, FnSpec (randomFillPre ctx R A S K bs)
 (randomFillPost R A S K) fill` of the function `fill` that the call runs (`Table.contract_of_sel`
 for a generator of the program, `Table.contract_of_fresh` for the environment's, premise
-EXT-05). -/
+EXT-05).
 
-/-- The precondition of `std.Random`'s `fillFn` with the context `ctx` and the generator's own
+The contract is the fill of every byte source whose context is a `C`: `std.Random`'s `fillFn`
+(`C := Ptr`, the `*anyopaque` context) and `std.Io`'s `random` slot (`C := Option Ptr`, the
+`?*anyopaque` userdata; docs/interfaces.md, "std.Io"). -/
+
+/-- The precondition of a fill function with the context `ctx` and the generator's own
 resources `R` (its state), at the call's arguments `a`: the bytes `bs` of the slice `a.2`, of
 any block but a constant global's (which no fill can write). `A S K bs` are logical variables. -/
-def randomFillPre (ctx : Ptr) (R : FAssn) (A S : Nat) (K : BlockKind) (bs : Array Byte)
-    (a : Ptr × Slice) : FAssn :=
+def randomFillPre {C : Type} (ctx : C) (R : FAssn) (A S : Nat) (K : BlockKind) (bs : Array Byte)
+    (a : C × Slice) : FAssn :=
   ⟪a.1 = ctx ∧ K ≠ .constGlobal ∧ bs.size = a.2.len.toNat⟫ ⋆ (R ⋆ up (bytesAt a.2.ptr A S K bs))
 
 /-- The postcondition of `fillFn`: it keeps `R` and fills the slice with integer bytes, touching
 nothing else. -/
-def randomFillPost (R : FAssn) (A S : Nat) (K : BlockKind) (a : Ptr × Slice) (_ : Unit) : FAssn :=
+def randomFillPost {C : Type} (R : FAssn) (A S : Nat) (K : BlockKind) (a : C × Slice) (_ : Unit) :
+    FAssn :=
   R ⋆ FAssn.ex fun vs : Array (BitVec 8) =>
     ⟪vs.size = a.2.len.toNat⟫ ⋆ up (bytesAt a.2.ptr A S K (vs.map Byte.int))
 
-/-- The fill step of `std.Random`'s contract (an `fsym` rule: `fsym [FnSpec.randomFill h]`). -/
-theorem FnSpec.randomFill {fill : Ptr × Slice → ConcM Tgt Unit} {ctx : Ptr} {R : FAssn}
+/-- The fill step of the contract (an `fsym` rule: `fsym [FnSpec.randomFill h]`). -/
+theorem FnSpec.randomFill {C : Type} {fill : C × Slice → ConcM Tgt Unit} {ctx : C} {R : FAssn}
     (h : ∀ A S K bs, FnSpec (randomFillPre ctx R A S K bs) (randomFillPost R A S K) fill)
     (s : Slice) (A S : Nat) (K : BlockKind) (bs : Array Byte)
     (hK : K ≠ .constGlobal) (hn : bs.size = s.len.toNat) :

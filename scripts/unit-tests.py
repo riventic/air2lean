@@ -104,6 +104,7 @@ OUTSIDE = {
     'tests/roadmap/global-init/test_cli.py': ARGUMENT,
     'tests/roadmap/input-validation/test_cli.py': ARGUMENT,
     'tests/roadmap/interfaces/test_cli.py': ARGUMENT,
+    'tests/roadmap/io-open/test_cli.py': ARGUMENT,
     'tests/roadmap/lang-long-tail/test_cli.py': ARGUMENT,
     'tests/roadmap/models/test_cli.py': ARGUMENT,
     'tests/roadmap/modular-output/test_cli.py': ARGUMENT,

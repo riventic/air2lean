@@ -29,6 +29,19 @@ inductive AllocatorModel where
   | translated
   deriving BEq, DecidableEq, Repr, Inhabited
 
+/-- How `std.Io` is translated (`--io-model`, `docs/interfaces.md` §`std.Io`). `std` (the
+default): `Io`, `Io.Group` and `Io.Future(T)` are the model's handles (`Ty.io`, `Ty.ioGroup`,
+`Ty.future`) and calls of `Io.*` select the built-in `StdModels` rows (premises STD-05, STD-08,
+STD-09). `translated`: the three are ordinary structs (`Io` is `{userdata, vtable}`), no `Io.*`
+row is active, std's `Io` functions are translated from their AIR, and a call through a field of
+`Io.VTable` is an ordinary indirect call that only a slot with a contract may make
+(`ioSlotContracts`). It is transitional: once every `Io.*` row is deleted, `translated` is the
+only mode (engine ledger row `io-open-interface`). -/
+inductive IoModel where
+  | std
+  | translated
+  deriving BEq, DecidableEq, Repr, Inhabited
+
 inductive Ty where
   | int (signed : Bool) (bits : Nat)
   /-- An IEEE-754 float type. `bits` is one of `16 32 64 80 128` (`Check.lean`). -/
@@ -1106,6 +1119,8 @@ structure Func where
   uncheckedIb : Array String := #[]
   /-- `--allocator-model` of the run that parsed this function (`AllocatorModel`). -/
   allocatorModel : AllocatorModel := .std
+  /-- `--io-model` of the run that parsed this function (`IoModel`). -/
+  ioModel : IoModel := .std
   /-- The OS component of the profile's target triple (`linux`, `macos`); empty for a legacy
   profile. Selects the trusted OS model's ABI (`Zig.Os.Target`). -/
   targetOs : String := ""

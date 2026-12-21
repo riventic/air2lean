@@ -1232,6 +1232,8 @@ structure FCtx where
   dialect : Dialect
   /-- `Func.allocatorModel` (`--allocator-model`). -/
   allocatorModel : AllocatorModel := .std
+  /-- `Func.ioModel` (`--io-model`). -/
+  ioModel : IoModel := .std
   /-- `Func.targetOs`: the trusted OS model's target (`Zig.Os.Target`). -/
   targetOs : String := ""
   /-- This function uses memory (`Air2Lean/Memory.lean`): it returns `Zig.MemM`, and its body
@@ -3016,13 +3018,19 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
     call (EmittedCode.literal (fc.osCall env fn args)) (fc.operandBinds args)
   else if let some fn := allocFn? source fc.allocatorModel then
     call (EmittedCode.literal s!"{fc.callMName} ({fc.allocCall env fn args inst.ty})") (fc.operandBinds args)
-  else if let some fn := threadFn? source then
+  else if let some fn := threadFn? source fc.ioModel then
     call (fc.lowerThreadCall env fn callee args inst.ty) (fc.operandBinds args)
   else if callee.isIndirectCallee then
     let tn := match fc.tyOfId ((fc.valTyId? callee).getD 0) with
       | .ptr _ _ c => match fc.tyOfId c with | .other n => n | _ => ""
       | _ => ""
     let arms := (fc.fnBlocks.filter (·.1 == tn)).map fun (_, name, block) =>
+      -- A function cut at the `std.Io` interface boundary (`ioCutFunctions`; the program check
+      -- rejects any other target without AIR): its address is the program's, so the call throws
+      -- `.illegal`, and the environment never runs for it.
+      if fc.ioModel == .translated && !(fc.funcNames.any (·.1 == name)) then
+        EmittedCode.literal s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then throw .illegal else "
+      else
       let lean := (fc.funcNames.find? (·.1 == name)).map (·.2) |>.getD name
       let memCallee := fc.memFuncs.contains name
       let (argsStr, nested) := fc.callArgs env memCallee args
@@ -4864,7 +4872,7 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
        retTy := f.ret, sourceName := f.name, fnName := leanName,
        localsName := localsStructName leanName,
       exitName := mangleField s!"{plain}Exit", dialect := f.dialect,
-      allocatorModel := f.allocatorModel, targetOs := f.targetOs, places := #[],
+      allocatorModel := f.allocatorModel, ioModel := f.ioModel, targetOs := f.targetOs, places := #[],
       mem := memFuncs.contains f.name, memFuncs, layouts := f.layouts,
       conc := concFuncs.contains f.name, concFuncs, openFnTys := f.openFnTys,
       abiCalls := f.abiCalls, escaping := escapingAllocs f, globalIds, byteLocals := byteLocals f, rawFuncs,
@@ -5382,7 +5390,7 @@ private def lowerSpawnFallbacksWithStorage (funcs : Array Func)
   let workers := funcs.foldl (fun workers f => f.allInsts.foldl (fun workers i =>
     match i.op with
     | .call (.func name _ (some worker)) _ =>
-      if threadFn? name == some .groupAsync then workers.insert worker else workers
+      if threadFn? name f.ioModel == some .groupAsync then workers.insert worker else workers
     | _ => workers) workers) empty
   descriptions.filterMap fun (worker, name, args, kind) =>
     if workers.contains worker then
