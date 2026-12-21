@@ -2,11 +2,13 @@
 //! is that of `tests/roadmap/weak-ordering/litmus.zig` (each test runs `rounds` times on fresh
 //! cells; the threads of a round meet at a relaxed barrier first). The tests are those whose
 //! outcome sets separate relaxed, acquire-release and `seq_cst`, which the model cannot
-//! (`Sc.lean`). One line per test and variant:
+//! (`Sc.lean`), and three in which `seq_cst` accesses of one location surround weaker accesses of
+//! the other. One line per test and variant:
 //!
 //!   litmus <test> <variant> rounds <n> <outcome>:<count> ...
 //!
-//! `2+2w` has no load: its outcome is the final value of x and y, read after the join.
+//! The outcome is the value of each register, then for a `final` test (`2+2w`, `s`) the final value
+//! of x and y, read after the join.
 const std = @import("std");
 const AO = std.builtin.AtomicOrder;
 
@@ -34,7 +36,7 @@ const Test = struct {
     variant: []const u8,
     threads: []const []const Op,
     regs: usize,
-    /// The registers are the final values of x and y after the join.
+    /// The final values of x and y after the join follow the registers.
     final: bool = false,
 };
 
@@ -61,15 +63,15 @@ const tests = [_]Test{
         &.{ st(x, 1, .seq_cst), ld(y, 0, .seq_cst) },
         &.{ st(y, 1, .release), ld(x, 1, .acquire) },
     } },
-    .{ .name = "2+2w", .variant = "relaxed", .regs = 2, .final = true, .threads = &.{
+    .{ .name = "2+2w", .variant = "relaxed", .regs = 0, .final = true, .threads = &.{
         &.{ st(x, 1, rlx), st(y, 2, rlx) },
         &.{ st(y, 1, rlx), st(x, 2, rlx) },
     } },
-    .{ .name = "2+2w", .variant = "release", .regs = 2, .final = true, .threads = &.{
+    .{ .name = "2+2w", .variant = "release", .regs = 0, .final = true, .threads = &.{
         &.{ st(x, 1, .release), st(y, 2, .release) },
         &.{ st(y, 1, .release), st(x, 2, .release) },
     } },
-    .{ .name = "2+2w", .variant = "seq_cst", .regs = 2, .final = true, .threads = &.{
+    .{ .name = "2+2w", .variant = "seq_cst", .regs = 0, .final = true, .threads = &.{
         &.{ st(x, 1, .seq_cst), st(y, 2, .seq_cst) },
         &.{ st(y, 1, .seq_cst), st(x, 2, .seq_cst) },
     } },
@@ -84,6 +86,19 @@ const tests = [_]Test{
         &.{st(y, 1, .seq_cst)},
         &.{ ld(x, 0, .seq_cst), ld(y, 1, .seq_cst) },
         &.{ ld(y, 2, .seq_cst), ld(x, 3, .seq_cst) },
+    } },
+    // The accesses of x are seq_cst, one or both of y are not: RC11 allows `10` and `121`.
+    .{ .name = "mp", .variant = "sc_x", .regs = 2, .threads = &.{
+        &.{ st(x, 1, .seq_cst), st(y, 1, rlx) },
+        &.{ ld(y, 0, rlx), ld(x, 1, .seq_cst) },
+    } },
+    .{ .name = "mp", .variant = "sc_x_store_y", .regs = 2, .threads = &.{
+        &.{ st(x, 1, .seq_cst), st(y, 1, .seq_cst) },
+        &.{ ld(y, 0, rlx), ld(x, 1, .seq_cst) },
+    } },
+    .{ .name = "s", .variant = "sc_x", .regs = 1, .final = true, .threads = &.{
+        &.{ st(x, 2, .seq_cst), st(y, 1, rlx) },
+        &.{ ld(y, 0, rlx), st(x, 1, .seq_cst) },
     } },
 };
 
@@ -120,15 +135,16 @@ fn runTest(comptime t: Test) !void {
     for (handles) |h| h.join();
     if (t.final) {
         for (0..rounds) |i| {
-            regs[0][i] = cells[x][i];
-            regs[1][i] = cells[y][i];
+            regs[t.regs][i] = cells[x][i];
+            regs[t.regs + 1][i] = cells[y][i];
         }
     }
+    const digit_count = t.regs + if (t.final) 2 else 0;
     // Outcome histogram: every register is 0, 1 or 2 (base 3).
     var counts: [81]u32 = @splat(0);
     for (0..rounds) |i| {
         var key: usize = 0;
-        for (0..t.regs) |r| key = key * 3 + @min(regs[r][i], 2);
+        for (0..digit_count) |r| key = key * 3 + @min(regs[r][i], 2);
         counts[key] += 1;
     }
     std.debug.print("litmus {s} {s} rounds {d}", .{ t.name, t.variant, rounds });
@@ -136,13 +152,13 @@ fn runTest(comptime t: Test) !void {
         if (c == 0) continue;
         var digits: [max_regs]u8 = undefined;
         var rest = key;
-        var r = t.regs;
+        var r: usize = digit_count;
         while (r > 0) {
             r -= 1;
             digits[r] = '0' + @as(u8, @intCast(rest % 3));
             rest /= 3;
         }
-        std.debug.print(" {s}:{d}", .{ digits[0..t.regs], c });
+        std.debug.print(" {s}:{d}", .{ digits[0..digit_count], c });
     }
     std.debug.print("\n", .{});
 }

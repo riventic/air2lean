@@ -482,12 +482,14 @@ a `cas`), and on the path that goes on those writes took effect. On each path:
 | size | every access has the cell's size (`u24` 4 bytes, `u40` 8, `u128` 16) |
 | helpers | a helper's body passes as its name says (`__aarch64_<op><bytes>_<relax|acq|rel|acq_rel>`); `cas` as a strong `cmpxchg` |
 
-Why RCsc: C10's SC floors make the model forbid store buffering between `seq_cst` operations
-(`sb` in `tests/roadmap/sc-order`), so a `seq_cst` write and a later `seq_cst` read of another cell
-must stay in order. The Arm architecture orders a write before a later read only when the write is
-a Store-Release and the read a Load-Acquire (`ldar`; a Load-AcquirePC `ldapr` may be satisfied
-first), or when a `dmb ish` lies between them. Every operation is compiled alone and can follow any
-other, so the rule asks each for its own half, and every pair of rows that passes it is ordered:
+Why RCsc: RC11 forbids store buffering between `seq_cst` operations (`sb` in
+`tests/roadmap/sc-order`), so a `seq_cst` write and a later `seq_cst` read of another cell must stay
+in order. The model does not use this today (it reads `seq_cst` as `acq_rel`, ORD-03); the rule
+checks the mapping that ORD-06 rests on. The Arm architecture orders a write before a later read
+only when the write is a Store-Release and the read a Load-Acquire (`ldar`; a Load-AcquirePC `ldapr`
+may be satisfied first), or when a `dmb ish` lies between them. Every operation is compiled alone and
+can follow any other, so the rule asks each for its own half, and every pair of rows that passes it is
+ordered:
 release then RCsc acquire, or a `dmb ish` after the write or before the read. A `dmb ishld` does not
 order a write before a read and does not count. A `cmpxchg`'s read is held to the rule on its
 failure path too, more than RC11 needs for a weaker failure ordering; every recorded row meets it.
@@ -505,7 +507,7 @@ The first (`divergentRows`): with `lse2` (aarch64-macos-none's `baseline` `apple
 `seq_cst` 16-byte load is `ldp` then `dmb ish`. The barrier orders the read before later accesses,
 but nothing orders it after an earlier `seq_cst` store, which is a bare `stlr` for 1 to 8 bytes:
 `@atomicStore(u64, &x, 1, .seq_cst)` then `@atomicLoad(u128, &y, .seq_cst)` can show store buffering,
-which the SC floors exclude
+which `seq_cst` excludes
 ([architecture-audit/2026-12-14-sc-load-128-lse2.md](architecture-audit/2026-12-14-sc-load-128-lse2.md),
 [upstream draft](upstream/sc-load-128-lse2.md)). The translator rejects that operation
 (`SEQ_CST_LOWERING`, `Dialect.scLoad16ViaLdp`): an `@atomicLoad` with `.seq_cst` on a 16-byte cell
