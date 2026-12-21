@@ -258,9 +258,9 @@ mapping that a placement proposal puts three pages below `2^47`, `PageAlloc.allo
 places a later mapping into the unmapped prefix while the rest is live, which the kernel may do
 ([os-mmap.md](os-mmap.md)).
 
-### Zig 0.14.1 and 0.15.2 (x86_64-linux)
+### Zig 0.14.1 and 0.15.2
 
-`realloc` differs from Zig 0.16.0's in two ways:
+On x86_64-linux, `realloc` differs from Zig 0.16.0's in two ways:
 
 - **It passes the unrounded length to `mremap`**, also for `resize` (without `MAYMOVE`). Later
   calls round the length up, so after 8192 to 4095 bytes a `resize` to 4096 returns `true` without
