@@ -294,19 +294,27 @@ write). -/
 theorem payloadBytes32_owned (p : Ptr) (u : Except ErrName (BitVec 32)) (y : BitVec 8)
     (hdom : Admitted u) :
     FTotalTriple (up (pts p 4 u)) (payloadBytes32 p y)
-      (fun r => ⟪r = u.map fun x => x.extractLsb' 24 8⟫ ⋆
-        up (pts p 4 (u.map fun x => (x.extractLsb' 16 16 ++ y ++ x.extractLsb' 0 8 : BitVec 32)))) := by
+      (fun r => ⟪r = match (generalizing := false) u with
+          | .ok x => .ok (x.extractLsb' 24 8)
+          | .error e => .error e⟫ ⋆
+        up (pts p 4 (match (generalizing := false) u with
+          | .ok x => .ok (x.extractLsb' 16 16 ++ y ++ x.extractLsb' 0 8 : BitVec 32)
+          | .error e => .error e : Except ErrName (BitVec 32)))) := by
   have hd := hdom.all
-  unfold payloadBytes32; cases u <;> fsym
+  cases u <;> dsimp only <;> unfold payloadBytes32 <;> fsym
 
 /-- `*u64` as `*[2]u32`: the low half becomes `y`, the result is the high half. -/
 theorem payloadHalves64_owned (p : Ptr) (u : Except ErrName (BitVec 64)) (y : BitVec 32)
     (hdom : Admitted u) :
     FTotalTriple (up (pts p 8 u)) (payloadHalves64 p y)
-      (fun r => ⟪r = u.map fun x => x.extractLsb' 32 32⟫ ⋆
-        up (pts p 8 (u.map fun x => (x.extractLsb' 32 32 ++ y : BitVec 64)))) := by
+      (fun r => ⟪r = match (generalizing := false) u with
+          | .ok x => .ok (x.extractLsb' 32 32)
+          | .error e => .error e⟫ ⋆
+        up (pts p 8 (match (generalizing := false) u with
+          | .ok x => .ok (x.extractLsb' 32 32 ++ y : BitVec 64)
+          | .error e => .error e : Except ErrName (BitVec 64)))) := by
   have hd := hdom.all
-  unfold payloadHalves64; cases u <;> fsym
+  cases u <;> dsimp only <;> unfold payloadHalves64 <;> fsym
 
 /-- `*u32` as `*[4]u8` (little-endian): byte 1 written, byte 3 read. -/
 theorem payloadBytes32_native :

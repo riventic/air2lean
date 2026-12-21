@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 249 rows, 59 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 250 rows, 60 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -83,6 +83,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [tuple-field-views](#row-tuple-field-views) | `fsym` has no field view of a tuple in memory: a load or store through a field pointer of a `pts` of a right-nested `Prod` with a tuple dictionary (`Zig.Enc.tupleCons`) has no rule | L07 lane l07-tuple17 (2026-12-17, PR #1146) | - | Nothing to delete: no workaround is in the tree (no tuple-specific tactic or rule was added); the fixture's evaluation proofs stay as differential checks. |
 | [alloc-addr-nonzero](#row-alloc-addr-nonzero) | The allocation rules do not state that a new block's address is nonzero, so `fsym` cannot decide a null test (`ptrToOptional`, `ptrIsNull`, a C-ABI non-null check) of a local's or a heap block's pointer | X01 lane x01-libc3 (2026-12-17, PR #1157) | - | No workaround to delete. Check that the first null test in `CLibc.entry` follows from stack allocation and that the same fact for a string literal follows from global placement (`Mem.ofGlobals`). The fixture evaluates concrete inputs only. A general client proof and proofs of the implementations remain open. |
+| [value-eq-user-def](#row-value-eq-user-def) | A pure fact `r = f u` with a caller's definition `f` of a value (or a `match` on a known constructor) is not compared under the constructor | lane TCV (2026-12-21, PR #1319) | `tests/roadmap/try-pointers/lifetimes/TryLifetimes/V0_17_1/Payloads.lean` | `payloadBytes32_owned` and `payloadHalves64_owned` (TryLifetimes/V*/Payloads.lean) drop `dsimp only` after `cases u`; the LedgerOpen reproducer moves to SepAuto/ByteViews.lean as a theorem. |
 
 ## Closed rows
 
@@ -2907,3 +2908,16 @@ Progress: Open; reproducer tests/roadmap/c-libc/CLibc/Gen.lean (entry): strfns.c
 Request: The allocation rules' postconditions state `0 < A` with `A % align = 0` (all of `FTriple.alloc'`, `FTriple.alloc`, `FTriple.allocStack'`, `FTriple.allocStack`, `FTriple.allocStackDrop`, `FTriple.allocStackC` and the thread forms), from `Mem.allocAddr` under `allocOk`; the hand proofs that destructure the conjunction are updated (a strengthening: no statement weakens). Alternatively a `known`-style provider `AddrPos b P` from the block's authority, if the maintainer prefers no change of the rules' shape.
 
 Deletion plan: No workaround to delete. Check that the first null test in `CLibc.entry` follows from stack allocation and that the same fact for a string literal follows from global placement (`Mem.ofGlobals`). The fixture evaluates concrete inputs only. A general client proof and proofs of the implementations remain open.
+
+<a id="row-value-eq-user-def"></a>
+### #value-eq-user-def A pure fact `r = f u` with a caller's definition `f` of a value (or a `match` on a known constructor) is not compared under the constructor
+
+Status: **open**. Requester: lane TCV (2026-12-21, PR #1319).
+
+Progress: Open; reproducer tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean (`onPayload`): `.ok a = onPayload f (.ok x)` with `a` and `f x` equal by arithmetic only. The arithmetic solver compares the sides of an equation of values by `congrEq` (Auto.lean), which needs one head on both sides and does not unfold; `proveEqGoal`, which compares the arguments of atoms, unfolds a caller's definition (`unfold1Eq?`) and proves the same equation. A second limit shows inside an atom: an append `a ++ b` that is reached through a beta step has a literal width (`32`, not `24 + 8`) when the solver's `toNat_append_mul` is tried, and the lemma does not unify (EncViews.lean, `fsym_arith ↓`).
+
+Request: (1) `congrEq` reduces a caller's definition or a `match` on a constructor at the head, as `proveEqGoal` does (its cost at `assumptionEq`, which runs it for every hypothesis, to be measured). (2) The value of an append at a literal width, by a simproc in `fsym_arith` in place of the `↓` lemma.
+
+Workaround sites: `tests/roadmap/try-pointers/lifetimes/TryLifetimes/V0_17_1/Payloads.lean`
+
+Deletion plan: `payloadBytes32_owned` and `payloadHalves64_owned` (TryLifetimes/V*/Payloads.lean) drop `dsimp only` after `cases u`; the LedgerOpen reproducer moves to SepAuto/ByteViews.lean as a theorem.

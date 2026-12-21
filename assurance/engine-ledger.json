@@ -2631,6 +2631,16 @@
    "request": "The allocation rules' postconditions state `0 < A` with `A % align = 0` (all of `FTriple.alloc'`, `FTriple.alloc`, `FTriple.allocStack'`, `FTriple.allocStack`, `FTriple.allocStackDrop`, `FTriple.allocStackC` and the thread forms), from `Mem.allocAddr` under `allocOk`; the hand proofs that destructure the conjunction are updated (a strengthening: no statement weakens). Alternatively a `known`-style provider `AddrPos b P` from the block's authority, if the maintainer prefers no change of the rules' shape.",
    "workaround_sites": [],
    "deletion_plan": "No workaround to delete. Check that the first null test in `CLibc.entry` follows from stack allocation and that the same fact for a string literal follows from global placement (`Mem.ofGlobals`). The fixture evaluates concrete inputs only. A general client proof and proofs of the implementations remain open."
+  },
+  {
+   "id": "value-eq-user-def",
+   "title": "A pure fact `r = f u` with a caller's definition `f` of a value (or a `match` on a known constructor) is not compared under the constructor",
+   "status": "open",
+   "requester": "lane TCV (2026-12-21, PR #1319)",
+   "progress": "Open; reproducer tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean (`onPayload`): `.ok a = onPayload f (.ok x)` with `a` and `f x` equal by arithmetic only. The arithmetic solver compares the sides of an equation of values by `congrEq` (Auto.lean), which needs one head on both sides and does not unfold; `proveEqGoal`, which compares the arguments of atoms, unfolds a caller's definition (`unfold1Eq?`) and proves the same equation. A second limit shows inside an atom: an append `a ++ b` that is reached through a beta step has a literal width (`32`, not `24 + 8`) when the solver's `toNat_append_mul` is tried, and the lemma does not unify (EncViews.lean, `fsym_arith ↓`).",
+   "request": "(1) `congrEq` reduces a caller's definition or a `match` on a constructor at the head, as `proveEqGoal` does (its cost at `assumptionEq`, which runs it for every hypothesis, to be measured). (2) The value of an append at a literal width, by a simproc in `fsym_arith` in place of the `↓` lemma.",
+   "workaround_sites": ["tests/roadmap/try-pointers/lifetimes/TryLifetimes/V0_17_1/Payloads.lean"],
+   "deletion_plan": "`payloadBytes32_owned` and `payloadHalves64_owned` (TryLifetimes/V*/Payloads.lean) drop `dsimp only` after `cases u`; the LedgerOpen reproducer moves to SepAuto/ByteViews.lean as a theorem."
   }
  ],
  "mechanisms": [

@@ -40,4 +40,21 @@ example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (k : Nat) (hk : 
       done
   trivial
 
+/-! ## Row value-eq-user-def: a caller's definition of a value in a pure fact -/
+
+/-- `f` of the payload; an error stays. -/
+def onPayload {α β : Type} (f : α → β) : Except ErrName α → Except ErrName β
+  | .ok x => .ok (f x)
+  | .error e => .error e
+
+/-- The two values are equal by arithmetic under `.ok`. -/
+example (p : Ptr) (x : BitVec 32) (y : BitVec 8) : True := by
+  fail_if_success
+    have : FTotalTriple (up (pts p 4 x))
+        (pure (.ok ((putBits x 8 y).extractLsb' 24 8)) : MemM (Except ErrName (BitVec 8)))
+        (fun r => ⟪r = onPayload (·.extractLsb' 24 8) (.ok x)⟫ ⋆ up (pts p 4 x)) := by
+      fsym
+      done
+  trivial
+
 end SepAuto.LedgerOpen
