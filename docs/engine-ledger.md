@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 249 rows, 60 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 249 rows, 58 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -49,8 +49,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [stack-wp-cur](#row-stack-wp-cur) | The WP walk hands cur t to a thread's segment (WP.liftMem_fownedCurS) | stack-region lane (codex/stack-pr5) | - | - |
 | [allocator-creation-admissibility](#row-allocator-creation-admissibility) | Bind allocator creation admissibility to the visible instance claimed | Task10 allocator-creation soundness review | - | - |
 | [admission-at-state](#row-admission-at-state) | Expose exact FAdmit side goals from the currently held full state | Task10 / coordinator PR400 comment6211941344, 2026-10-16 | - | - |
-| [wp-raw-walk-facts](#row-wp-raw-walk-facts) | WP walks of raw MemM steps: missing library rules and run-fact matching (RelaxedInv glue) | lane EN (errok-native, PR #1299) | `Proofs/Atomics/RelaxedInv.lean` | add `WP.atomicStoreC`, a value fact of `ptrProject`, `Mem.afterAlloc` facts, matching of run-lemma premises up to the walk's normal form, and ∃ side goals by chaining; then delete `wp_store_flag`, `ptrProject_val`, `afterAlloc_size`, `afterAlloc_threads`, `avInit0` and `ld_flag_native` in Proofs/Atomics/RelaxedInv.lean and drop the memory generalization before `dispatch_spec`'s walk. |
-| [wp-eq-chain](#row-wp-eq-chain) | WP walk: a caller's lemma that concludes an equation is no chain lemma (side goals of run facts) | lane EN (errok-native, PR #1299) | `Proofs/Cancel/Group.lean` | when the walk chains an equational caller lemma in a side goal, delete `wait_native` in Proofs/Cancel/Group.lean and pass `status_bytes` to the `wp_cancelWait` walk. |
 | [premise-runtime-fallback](#row-premise-runtime-fallback) | Conservative runtime-source premise fallback | Task 04 premise attribution / coordinator | `scripts/premises.py`, `tutorials/allocation-failure/README.md`, `tutorials/concurrent-clients/README.md`, `tutorials/cross-target/README.md`, `tutorials/external-contracts/README.md`, `tutorials/first-proof/README.md`, `tutorials/generic-containers/README.md`, `tutorials/memory-safety/README.md`, `tutorials/mutable-arrays/README.md` | Track replacement in https://github.com/riventic/air2lean/pull/418 and its fresh-main precision split. Remove broad runtime-source token attribution and the corresponding conservative tutorial additions only as reviewed family-complete declaration attribution replaces them, with fresh kernel-checked dependency graphs and source fingerprints. Every modeled semantic route needing a removed premise must reach an authenticated carrier; unresolved, new or changed routes retain fallback. A reachable carrier absent from the coarse baseline is a hard error. Regenerate the index through the official pipeline, update the exact tutorial premise lists and run scripts/tutorials.py lint, validate retained-premise and dropped-premise controls, and remove resolved workaround sites. Keep this row open while the broad fallback remains. |
 | [word-family-views](#row-word-family-views) | A word's plain rules are reached only under the word's own head | arena-retain (coordinator review of #446) | `ZigLean/Sep/Full/AtomicPlain.lean` | once `viewAtoms` prefers the views that lose nothing (regression: the offset cases `store_beside_*`/`load_beside_*` of `tests/roadmap/sep-auto/SepAuto/AtomicPlain.lean` pass with only the `tptsE_*` rules registered), register `tptsE_load`, `tptsE_storeBytes`, `tptsE_store`, `tptsE_loadPacked`, `tptsE_storePacked` as `@[fsym]`, add the views word ↔ `tptsE` (`@[fsym_view]`), register `tptsE_view`, a `facts_tptsE` and `OwnsPtr.tptsE` as a provider, and delete the 14 instances and `wptsE_of`. |
 | [fold-recursive-pred](#row-fold-recursive-pred) | Fold a recursive user predicate to match a call rule's precondition instead of unfolding the callee | chore/l4-controls (PR #449, critic 27) | - | - |
@@ -227,6 +225,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [conc-base-owned](#row-conc-base-owned) | Direct full-state ownership facts and pure concurrency vocabulary |
 | [thread-loop](#row-thread-loop) | Loop rule for a Zig.loop in a thread (FTTriple) |
 | [errok-native](#row-errok-native) | WP walk of raw MemM steps in a partial protocol: the error leaf (Proto.ErrOk) from library *_native facts |
+| [wp-raw-walk-facts](#row-wp-raw-walk-facts) | WP walks of raw MemM steps: missing library rules and run-fact matching (RelaxedInv glue) |
+| [wp-eq-chain](#row-wp-eq-chain) | WP walk: a caller's lemma that concludes an equation is no chain lemma (side goals of run facts) |
 | [current-thread-subst](#row-current-thread-subst) | A substituted `m.current = t` breaks the caller's rule terms (kernel type mismatch) |
 | [cond-epoch-load-floor](#row-cond-epoch-load-floor) | The condition waiter's epoch load has a floor, so contended clients can prove the window |
 | [lock-stable-inv](#row-lock-stable-inv) | A lock step's U-stability may use the lock's invariant before the step |
@@ -1919,28 +1919,20 @@ Request: Since S4 a partial protocol's step may throw only errors at which the n
 <a id="row-wp-raw-walk-facts"></a>
 ### #wp-raw-walk-facts WP walks of raw MemM steps: missing library rules and run-fact matching (RelaxedInv glue)
 
-Status: **open**. Requester: lane EN (errok-native, PR #1299).
+Status: **closed**. Requester: lane EN (errok-native, PR #1299).
 
-Progress: Found converting Proofs/Atomics/RelaxedInv.lean `dispatch_spec`/`main_spec` to fsym walks (lane EN, 2026-12-21).
+Historical note: DONE (lane WPE, PR #1324, 2026-12-21): (1) `WP.atomicLoadAsC`, `WP.atomicStoreC` and `WP.atomicStoreAsC` beside `WP.atomicLoadC`, instances of `WP.pickC_callMC` (ZigLean/Conc/WeakCas.lean), every width, order and value type, @[fsym]; (2) `ptrProject_runFacts` gives `q = f p ∧ m' = m`; (3) `afterAlloc_*` for every field an allocation keeps (Full/Block) and `curBytes_current`, in the walk's hypothesis simp set; (4) `matchNormal` matches a caller lemma's run premise or conclusion with the walk's up to instances and closed values, `addLiteralForms` states a caller's simp pattern with `0#w`, `hypIs` reads a stop's `proto.inv G m` as its value; (5) `assignPremise` finds the run premise by matching, `wpSplit` splits a conjunction that names a run; (6) `forwardSides?` proves a caller run lemma's other premises as side goals and `wpChain` an `∃` goal by a lemma that concludes one; (7) a pure step's run is rewritten by the caller's equation (`fsym [square_run]`), `WP.liftMem_lift_of` deleted. The glue in RelaxedInv.lean is deleted (also `wp_load_flag`), as is the memory generalization. `byFieldEqs` and the facts normalized once per memory step keep the cost down. Regressions, with cases that stay open: tests/roadmap/sep-auto/SepAuto/WPRaw.lean. Found by lane EN converting `dispatch_spec`/`main_spec`.
 
 Request: The RelaxedInv walks need caller glue the library or engine should supply: (1) no `WP.atomicStoreC` rule (only `WP.atomicLoadC`): the protocol rule `wp_store_flag` over `WP.pickC`; (2) `ptrProject_runFacts` gives only `m' = m`, not the value `q = f p`: `ptrProject_val`; (3) no `Mem.afterAlloc` facts (`blocks.size + 1`, `threads`) for thread-count side goals: `afterAlloc_size`/`afterAlloc_threads`; (4) a caller run lemma's other premises match hypotheses only syntactically at reducible transparency: `(1 : BitVec 32)` vs `1#32` (`avInit0`), definitions `dPtr`/`fPtr` vs literal pointers, a `{ m with current := u }` literal (the memory generalized before the walk); (5) a run fact whose conclusion contains `ExceptT.run` is taken as a run hypothesis and not split, and `forwardAt?` takes the first premise with a run as the run premise (premise order matters); (6) an `∃` side goal of a run fact (`hmsg` of `atomicLoadAt_native_single`) is not proved from caller lemmas: `ld_flag_native`; (7) `WP.liftMem_liftR` still does not unify with `ConcM.liftMem (StateT.lift x)` for a user `Result` constant (the Futures walks use the caller rule `WP.liftMem_lift_of`).
-
-Workaround sites: `Proofs/Atomics/RelaxedInv.lean`
-
-Deletion plan: add `WP.atomicStoreC`, a value fact of `ptrProject`, `Mem.afterAlloc` facts, matching of run-lemma premises up to the walk's normal form, and ∃ side goals by chaining; then delete `wp_store_flag`, `ptrProject_val`, `afterAlloc_size`, `afterAlloc_threads`, `avInit0` and `ld_flag_native` in Proofs/Atomics/RelaxedInv.lean and drop the memory generalization before `dispatch_spec`'s walk.
 
 <a id="row-wp-eq-chain"></a>
 ### #wp-eq-chain WP walk: a caller's lemma that concludes an equation is no chain lemma (side goals of run facts)
 
-Status: **open**. Requester: lane EN (errok-native, PR #1299).
+Status: **closed**. Requester: lane EN (errok-native, PR #1299).
 
-Progress: Found converting Proofs/Cancel/Group.lean `wp_cancelWait` to an fsym walk (lane EN, 2026-12-21).
+Historical note: DONE (lane WPE, PR #1324, 2026-12-21): `isChainEq` (Auto.lean): in a `WP` walk a caller's lemma that concludes an equation from a premise that is no equation is also a chain lemma for side goals (`wpChain`); an equation with an unknown side that its sides fix is tried first (`eqFixesUnknowns`). `wait_native` is deleted and `wp_cancelWait` passes `status_bytes`. Regressions: tests/roadmap/sep-auto/SepAuto/WPRaw.lean (`eq_chain`, `eq_chain_unknown`; `eq_chain_other_block` and `eq_chain_no_invariant` stay open). Found by lane EN converting `wp_cancelWait`.
 
 Request: `evalFsym` classifies a caller term whose conclusion is an equation as a chain lemma only in a sequential walk (`sequential && concl … Eq`); in a `WP` walk it is only a simp term. So the premise `∀ b, p.block = some b → curBytes m b p.off.toNat 4 = Enc.encode ?v` of the registered run fact `futexWait_native_of_curBytes` (a side goal on the wait's error outcome, `forwardSides?`) is not proved by the caller's `status_bytes (hi : Inv (upd G 1 (.task r W s d e)) m) : ∀ b, W.st.block = some b → curBytes m b W.st.off.toNat 4 = Enc.encode s` chained through `inv_self`. Reproducer: in `wp_cancelWait` pass `status_bytes` in place of `wait_native`; the walk leaves `⊢ e₁.nativeStops = true` on the futex wait's error outcome at `{ m₁ with current := 1 }`. Wanted: in a `WP` walk an equational caller lemma with a non-equational premise is also a chain lemma for side goals (the run's state differs from the invariant's only in `current`, which `curBytes` does not read).
-
-Workaround sites: `Proofs/Cancel/Group.lean`
-
-Deletion plan: when the walk chains an equational caller lemma in a side goal, delete `wait_native` in Proofs/Cancel/Group.lean and pass `status_bytes` to the `wp_cancelWait` walk.
 
 <a id="row-premise-runtime-fallback"></a>
 ### #premise-runtime-fallback Conservative runtime-source premise fallback

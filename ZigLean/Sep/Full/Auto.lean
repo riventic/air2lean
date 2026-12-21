@@ -9330,10 +9330,11 @@ whose conclusion is a `WP` of the command). A rule's hypotheses are of three kin
 A rule for every `MemM` step (`wpGenericRule`) is tried after the others and applies only
 completely. -/
 
-/-- The caller's simp terms that name a word literal `(0 : BitVec 32)`, stated with the literal as
-the walk's normal form writes it, `0#32` (Lean's simprocs rewrite the program's; a simp term's
-own literal keeps its instance form, which does not match): added next to the terms themselves
-(`addExtra`). -/
+/-- The caller's simp terms whose pattern (an equation's left side) names a word literal
+`(0 : BitVec 32)`, stated with the literal as the walk's normal form writes it, `0#32` (Lean's
+simprocs rewrite the program's; a simp term's own literal keeps its instance form, which does not
+match): added next to the terms themselves (`addExtra`). Not for a literal on the right side only
+(`r.toNat = 1 → r = 1`): the two forms would rewrite each other. -/
 def addLiteralForms (thms : SimpTheorems) (extra : Array Syntax) : TacticM SimpTheorems := do
   let word (e : Expr) : Option Expr := do
     guard (e.isAppOfArity ``OfNat.ofNat 3 && (e.getArg! 0).isAppOfArity ``BitVec 1)
@@ -9350,7 +9351,11 @@ def addLiteralForms (thms : SimpTheorems) (extra : Array Syntax) : TacticM SimpT
       Term.synthesizeSyntheticMVars (postpone := .no) (ignoreStuckTC := true)
       abstractMVars (← instantiateMVars e).eta
     let ty ← instantiateMVars (← inferType r.expr)
-    unless (← isProp ty) && (ty.find? fun e => (word e).isSome).isSome do continue
+    let concl := ty.getForallBody.consumeMData
+    let pattern := match concl.eq? with
+      | some (_, l, _) => l
+      | none => concl
+    unless (← isProp ty) && (pattern.find? fun e => (word e).isSome).isSome do continue
     thms ← thms.add (.stx (← mkFreshId) x) r.paramNames (← mkExpectedTypeHint r.expr (ty.replace word))
   return thms
 

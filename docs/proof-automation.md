@@ -873,7 +873,7 @@ waiter, no block):
   equation from a premise that is no equation (`isChainEq`: `Inv G m → curBytes m b o 4 =
   Enc.encode s`; the others only rewrite) or, for an `∃` goal as a whole, an `∃` (each message of
   an atomic location decodes); its conclusion matches as a run premise does (`matchNormal`), its
-  premises are side goals again;
+  premises are side goals again (a stop's `proto.inv G₁ m₁` is the premise `Inv G₁ m₁`, `hypIs`);
 * **a protocol's start backwards**: a caller's lemma (`inv_start`) proves the spawn's invariant;
   its premise about the thread's part, an assertion with unknowns (`bytesAt cPtr ?A S K ?bs`),
   takes the atoms of a hypothesis that unify with it up to unfolding (`assnByHyp`), its closed
