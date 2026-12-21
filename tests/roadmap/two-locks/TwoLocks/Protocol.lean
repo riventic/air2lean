@@ -1,0 +1,195 @@
+import ZigLean.Sep.Full.TwoLockThreads
+import ZigLean.Sep.Full.StructRest
+import ZigLean.Sep.Full.ThreadFacts
+
+/-!
+# The protocol of `twoLocks`
+
+`twoLocks` (two_locks.zig): `main` spawns one thread; each of the two threads adds 1 to `x` and 1
+to `y` with `b` nested in `a` (`both`), then 1 to `y` under `b` alone (`inner`); `main` joins the
+child and reads both counters under both locks: 24. The `Pair` (block 0, 32 bytes): `io` at 0, `a`
+at 16, `x` at 20, `b` at 24, `y` at 28.
+
+The proof uses the library's program with two locks (`TwoLock`) and states only what is this
+program's: where a thread is (`Ph`, with its increments of `x` and of `y`), that `a` protects `x`
+(`RA`) and `b` protects `y` (`RB`), and the threads (`Thr`).
+-/
+
+namespace Zig
+namespace TwoLocksClient
+
+open Conc Conc.Proto Full Full.FAssn Full.TwoLock
+
+/-- Where a thread is in the program. -/
+inductive Ph where
+  | none
+  /-- `main` before its spawn. -/
+  | pre
+  /-- A thread in `work`, which added `i` to `x` and `j` to `y`. -/
+  | work (i j : Nat)
+  /-- `main` at its join. -/
+  | joins
+  /-- `main` after its join. -/
+  | done
+  /-- The child has ended. -/
+  | fin
+
+/-- What a thread added to `x`. -/
+def Ph.cx : Ph → Nat
+  | .work i _ => i
+  | .joins | .done | .fin => 1
+  | _ => 0
+
+/-- What a thread added to `y`. -/
+def Ph.cy : Ph → Nat
+  | .work _ j => j
+  | .joins | .done | .fin => 2
+  | _ => 0
+
+/-- `x` and `y`: what both threads added. -/
+def sx (Y : ThreadId → Ph) : Nat := (Y 0).cx + (Y 1).cx
+def sy (Y : ThreadId → Ph) : Nat := (Y 0).cy + (Y 1).cy
+
+/-- `a` protects `x`; `b` protects `y`. -/
+def RA (Y : ThreadId → Ph) : FAssn := up (pts (sPtr.add 20) 4 (BitVec.ofNat 32 (sx Y)))
+def RB (Y : ThreadId → Ph) : FAssn := up (pts (sPtr.add 28) 4 (BitVec.ofNat 32 (sy Y)))
+
+/-- The `Pair` as a struct on the stack whose protocol's rest is `io` and the extent. -/
+def S : StructLo where
+  size := 32
+  align := 8
+  io := 16
+  W _ := False
+  dec _ := instDecidableFalse
+  w_in _ h := h.elim
+
+/-- A thread in `work` or at the end of it. -/
+def At (e p : Ph) : Prop := p = e ∨ ∃ i j, p = .work i j ∧ i ≤ 1 ∧ j ≤ 2
+
+/-- The threads: `main` alone before its spawn; then `main` and the child; after `main`'s join
+the child has ended. -/
+def Thr (Y : ThreadId → Ph) (ts : Array ThreadRec) : Prop :=
+  ts[0]? = some { spawner := 0, joined := true } ∧
+  ((ts.size = 1 ∧ Y 0 = .pre ∧ ∀ u, 1 ≤ u → Y u = .none) ∨
+   (ts.size = 2 ∧ (∀ u, 2 ≤ u → Y u = .none) ∧
+     ((ts[1]? = some { spawner := 0, joined := false } ∧ At .joins (Y 0) ∧ At .fin (Y 1)) ∨
+      (ts[1]? = some { spawner := 0, joined := true } ∧ Y 0 = .done ∧ Y 1 = .fin))))
+
+/-- The program's two locks: `a` outer, `b` inner, for a mutex with the contended value `c`. -/
+def T (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) : TwoLock Ph where
+  bA := 0
+  oA := 16
+  bB := 0
+  oB := 24
+  apart := .inr (.inl (by decide))
+  RA := RA
+  RA_share _ _ _ h := by rw [h.2.2]; rfl
+  RB := RB
+  RB_share _ _ _ h := by rw [h.2.2]; rfl
+  c := c
+  c_ok := hc
+  E := FClient.pre Thr 0 16 S.IoRest fun _ h _ hx => h.rest_io hx
+  b := 0
+  Sz := 32
+  K := .stack
+
+abbrev Gh := FLG2 × Ph
+
+/-- A thread out of both locks, with the part `rp`, at `x`. -/
+abbrev gO (rp : Res) (x : Ph) : Gh := gv .out rnil .out rnil rp x
+
+variable {Tgt : Type} {c : Nat} {hc : c = 1 ∨ c = 2 ∨ c = 3} {wOf : Tgt → Option Ptr}
+
+/-- The protocol, in strict mode; `wOf` reads the child's argument from a spawn target. -/
+def proto (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) (wOf : Tgt → Option Ptr) : Proto Tgt Gh where
+  inv := (T c hc).Inv
+  init tgt g := wOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = gO rp (.work 0 0)
+  fin g := g.1.phA = .gone ∧ g.1.phB = .gone ∧ g.2 = .fin ∧ ∀ l, g.1.part.shared l = none
+  strict := true
+  joins g := g.1.phA = .out ∧ g.1.phB = .out ∧ g.2 = .joins
+
+/-- The protocol is the library's program with two locks. -/
+theorem isP : (T c hc).Of (proto c hc wOf) :=
+  ⟨fun _ _ => Iff.rfl, fun _ h => h.1, fun _ h => h.2.1, fun _ h => h.1, fun _ h => h.2.1, rfl⟩
+
+/-! ## The threads' fact -/
+
+section
+variable {Y : ThreadId → Ph} {ts : Array ThreadRec} {t : ThreadId} {i j i' j' : Nat}
+
+/-- A thread in `work` is `main` or the child, before the join. -/
+theorem Thr.of_work (h : Thr Y ts) (ht : Y t = .work i j) :
+    (t = 0 ∨ t = 1) ∧ ts.size = 2 ∧ (∀ u, 2 ≤ u → Y u = .none) ∧
+      ts[1]? = some { spawner := 0, joined := false } ∧ At .joins (Y 0) ∧ At .fin (Y 1) := by
+  obtain ⟨-, ⟨-, h0, hn⟩ | ⟨hs, hn, ⟨h1, a, b⟩ | ⟨-, h0, h1⟩⟩⟩ := h
+  · rcases t with _ | t
+    · rw [h0] at ht; cases ht
+    · rw [hn _ (Nat.le_add_left 1 t)] at ht; cases ht
+  · refine ⟨?_, hs, hn, h1, a, b⟩
+    rcases t with _ | _ | t
+    · exact .inl rfl
+    · exact .inr rfl
+    · rw [hn _ (Nat.le_add_left 2 t)] at ht; cases ht
+  · rcases t with _ | _ | t
+    · rw [h0] at ht; cases ht
+    · rw [h1] at ht; cases ht
+    · rw [hn _ (Nat.le_add_left 2 t)] at ht; cases ht
+
+/-- A thread in `work` goes to `work i' j'`, or to its end `p`. -/
+theorem Thr.move (h : Thr (upd Y t (.work i j)) ts) (p : Ph)
+    (hp : (∃ i' j', p = .work i' j' ∧ i' ≤ 1 ∧ j' ≤ 2) ∨ (t = 0 ∧ p = .joins) ∨
+      (t = 1 ∧ p = .fin)) : Thr (upd Y t p) ts := by
+  obtain ⟨ht, hs, hn, h1, a, b⟩ := h.of_work (upd_self _ _ _)
+  refine ⟨h.1, .inr ⟨hs, fun u hu => ?_, .inl ⟨h1, ?_, ?_⟩⟩⟩
+  · have hut : u ≠ t := by unfold ThreadId at *; omega
+    have := hn u hu
+    rwa [upd_ne _ _ hut] at this ⊢
+  · rcases ht with rfl | rfl
+    · rw [upd_self]
+      rcases hp with h | ⟨-, h⟩ | ⟨h, -⟩
+      · exact .inr h
+      · exact .inl h
+      · cases h
+    · rwa [upd_ne _ _ (by decide : (0 : ThreadId) ≠ 1)] at a ⊢
+  · rcases ht with rfl | rfl
+    · rwa [upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)] at b ⊢
+    · rw [upd_self]
+      rcases hp with h | ⟨h, -⟩ | ⟨-, h⟩
+      · exact .inr h
+      · cases h
+      · exact .inl h
+
+/-- `x` and `y` after thread `t`'s move: its old count goes, its new one comes. -/
+theorem sx_move (h : Thr (upd Y t (.work i j)) ts) (p : Ph) :
+    sx (upd Y t p) + i = sx (upd Y t (.work i j)) + p.cx := by
+  rcases (h.of_work (upd_self _ _ _)).1 with rfl | rfl <;> simp [sx, upd, Ph.cx] <;> omega
+
+theorem sy_move (h : Thr (upd Y t (.work i j)) ts) (p : Ph) :
+    sy (upd Y t p) + j = sy (upd Y t (.work i j)) + p.cy := by
+  rcases (h.of_work (upd_self _ _ _)).1 with rfl | rfl <;> simp [sy, upd, Ph.cy] <;> omega
+
+theorem At.le {e p : Ph} (h : At e p) (hx : e.cx ≤ 1) (hy : e.cy ≤ 2) : p.cx ≤ 1 ∧ p.cy ≤ 2 := by
+  rcases h with rfl | ⟨i, j, rfl, hi, hj⟩
+  · exact ⟨hx, hy⟩
+  · exact ⟨hi, hj⟩
+
+/-- The counters' bounds. -/
+theorem Thr.le (h : Thr Y ts) : sx Y ≤ 2 ∧ sy Y ≤ 4 := by
+  obtain ⟨-, ⟨-, h0, hn⟩ | ⟨-, -, ⟨-, a, b⟩ | ⟨-, h0, h1⟩⟩⟩ := h
+  · rw [sx, sy, h0, hn 1 (Nat.le_refl _)]; decide
+  · have ha := a.le (by decide) (by decide)
+    have hb := b.le (by decide) (by decide)
+    unfold sx sy; omega
+  · rw [sx, sy, h0, h1]; decide
+
+/-- After the join both threads are through. -/
+theorem Thr.done (h : Thr Y ts) (h0 : Y 0 = .done) : sx Y = 2 ∧ sy Y = 4 := by
+  obtain ⟨-, ⟨-, h0', -⟩ | ⟨-, -, ⟨-, a, -⟩ | ⟨-, -, h1⟩⟩⟩ := h
+  · rw [h0'] at h0; cases h0
+  · rcases a with e | ⟨_, _, e, -⟩ <;> rw [e] at h0 <;> cases h0
+  · rw [sx, sy, h0, h1]; exact ⟨rfl, rfl⟩
+
+end
+
+end TwoLocksClient
+end Zig

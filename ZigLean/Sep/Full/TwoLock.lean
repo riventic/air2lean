@@ -4,6 +4,7 @@ import ZigLean.Sep.Full.LockProdThreads
 import ZigLean.Sep.Full.LockRest
 import ZigLean.Sep.Full.LockSteps
 import ZigLean.Sep.Full.Mutex
+import ZigLean.Sep.Full.WordRules
 
 /-!
 # A program with two locks and a lock order
@@ -76,11 +77,11 @@ theorem pair : T.A.Pair T.B := FLock.prodPair T.apart
 
 theorem RA_un (xs : ThreadId → X) : (T.RA xs).Unshared := fun r hr l =>
   Classical.byContradiction fun h => absurd (Res.shared_ne.mp h).2.2 (by
-    rw [T.RA_share xs r l hr]; exact SCell.not_pos_iff.mpr rfl)
+    rw [T.RA_share xs r l hr]; exact SCell.not_pos_iff.mpr SCell.empty_zero)
 
 theorem RB_un (xs : ThreadId → X) : (T.RB xs).Unshared := fun r hr l =>
   Classical.byContradiction fun h => absurd (Res.shared_ne.mp h).2.2 (by
-    rw [T.RB_share xs r l hr]; exact SCell.not_pos_iff.mpr rfl)
+    rw [T.RB_share xs r l hr]; exact SCell.not_pos_iff.mpr SCell.empty_zero)
 
 /-- A thread's ghost value: `a` with `rA` at the outer lock, `b` with `rB` at the inner one, its
 part `rp` and its client part `x`. -/
@@ -223,7 +224,7 @@ variable {t : ThreadId} {rA rB rp : Res} {x : X}
 theorem Of.notQ_A (hP : T.Of P) {g : FLG2 × X} (hg : g.1.phA = .out ∨ g.1.phA = .holds)
     (hi : P.inv (upd G t g) m) : m.waiters.any (·.1 == t) = false := by
   obtain ⟨_, hA, -⟩ := (hP.fits.1.inv _ _).mp hi
-  have h : T.A.pl (upd G t g) t = g.1.phA := by show T.A.ph _ = _; rw [upd_self]
+  have h : T.A.pl (upd G t g) t = g.1.phA := by show T.A.ph _ = _; rw [upd_self]; rfl
   rcases hg with e | e <;>
     exact hA.w.notQ (by rw [h, e]; decide) (by rw [h, e]; decide) (by rw [h, e]; decide)
 
@@ -231,7 +232,7 @@ theorem Of.notQ_A (hP : T.Of P) {g : FLG2 × X} (hg : g.1.phA = .out ∨ g.1.phA
 theorem Of.notQ_B (hP : T.Of P) {g : FLG2 × X} (hg : g.1.phB = .out ∨ g.1.phB = .holds)
     (hi : P.inv (upd G t g) m) : m.waiters.any (·.1 == t) = false := by
   obtain ⟨_, hB, -⟩ := (hP.fits.2.inv _ _).mp hi
-  have h : T.B.pl (upd G t g) t = g.1.phB := by show T.B.ph _ = _; rw [upd_self]
+  have h : T.B.pl (upd G t g) t = g.1.phB := by show T.B.ph _ = _; rw [upd_self]; rfl
   rcases hg with e | e <;>
     exact hB.w.notQ (by rw [h, e]; decide) (by rw [h, e]; decide) (by rw [h, e]; decide)
 
@@ -342,14 +343,14 @@ theorem Of.holdA_wp (hP : T.Of P) {b : LPh} (x' : X)
     P.WP t (ConcM.liftMem e : ConcM Tgt α) Q G m d := by
   have ex : ∀ g : FLG2 × X, (fun u => (upd G t g u).2) = upd (fun u => (G u).2) t g.2 :=
     fun g => upd_snd _ _ _
-  refine hP.fits.1.wp_hold (g' := fun r => gv .holds r b rB rp x') hi hcur (by rw [upd_self]) htt
+  refine hP.fits.1.wp_hold (g' := fun r => gv .holds r b rB rp x') hi hcur (by rw [upd_self]; rfl) htt
     (fun r hr => hpa r (by have h : T.RA _ r := hr; rwa [ex] at h))
     (fun v r hq => by
       show T.RA (fun u => (upd (upd G t _) t _ u).2) r
       rw [upd_upd, ex]; exact hR v r hq)
     (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩) (fun rX m' r _ hU _ hs hth hi' => ?_)
     (fun v m' r hc' hth hq hi' => h v m' r hc' hth hq (by rwa [upd_upd] at hi')) (.inr hP.cost)
-  refine T.pair.U_partStep hU hs hi' (by rw [upd_self]) (by rw [upd_self]) (fun r' hr => ?_)
+  refine T.pair.U_partStep hU hs hi' (by rw [upd_self]; rfl) (by rw [upd_self]; rfl) (fun r' hr => ?_)
     fun sB rL rH rY he _ _ hu => ?_
   · have h : T.RB (fun u => (upd G t (gv .holds rA b rB rp x) u).2) r' := hr
     show T.RB (fun u => (upd (upd G t _) t _ u).2) r'
@@ -375,14 +376,14 @@ theorem Of.holdB_wp (hP : T.Of P) {a : LPh} (x' : X)
     P.WP t (ConcM.liftMem e : ConcM Tgt α) Q G m d := by
   have ex : ∀ g : FLG2 × X, (fun u => (upd G t g u).2) = upd (fun u => (G u).2) t g.2 :=
     fun g => upd_snd _ _ _
-  refine hP.fits.2.wp_hold (g' := fun r => gv a rA .holds r rp x') hi hcur (by rw [upd_self]) htt
+  refine hP.fits.2.wp_hold (g' := fun r => gv a rA .holds r rp x') hi hcur (by rw [upd_self]; rfl) htt
     (fun r hr => hpa r (by have h : T.RB _ r := hr; rwa [ex] at h))
     (fun v r hq => by
       show T.RB (fun u => (upd (upd G t _) t _ u).2) r
       rw [upd_upd, ex]; exact hR v r hq)
     (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩) (fun rX m' r _ hU _ hs hth hi' => ?_)
     (fun v m' r hc' hth hq hi' => h v m' r hc' hth hq (by rwa [upd_upd] at hi')) (.inr hP.cost)
-  refine T.pair.symm.U_partStep hU hs hi' (by rw [upd_self]) (by rw [upd_self]) (fun r' hr => ?_)
+  refine T.pair.symm.U_partStep hU hs hi' (by rw [upd_self]; rfl) (by rw [upd_self]; rfl) (fun r' hr => ?_)
     fun sB rL rH rY he _ _ hu => ?_
   · have h : T.RA (fun u => (upd G t (gv a rA .holds rB rp x) u).2) r' := hr
     show T.RA (fun u => (upd (upd G t _) t _ u).2) r'

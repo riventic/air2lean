@@ -1,0 +1,29 @@
+{
+  "air_sha256": {
+    "air/0.16.0/Io.Mutex.lockUncancelable.json": "9e9469f8c553679adf355a9f0ba258c5d17c5c0a4edb1d159cf82a657f034b5b",
+    "air/0.16.0/Io.Mutex.unlock.json": "a5fc61be72f428b219d0e0903ec6d02e9f4185a801cc606fdd28274954291d6a",
+    "air/0.16.0/debug.assert.json": "eef8894b5270a8edeafeca78aaeb4d8403ad8cc7510e84ec971541843d571fa1",
+    "air/0.16.0/two_locks.both.json": "d82091ae37fb2483bbb16546d5491d58f8db6bb38102ec8e9f0f6237bbc53e74",
+    "air/0.16.0/two_locks.inner.json": "ddab2c46dcb9f67b58898fd6879166531f9970f75bfd9dcf79c50f3a8c00b044",
+    "air/0.16.0/two_locks.read.json": "11b16ecaa22fe8c798d4a8e72103da9f01398ba377690fa80bce52845212d54f",
+    "air/0.16.0/two_locks.twoLocks.json": "23ed762f4530e9093225a0ba4e109fbd65fd9b6479ed66a282c7133dfa5b93d6",
+    "air/0.16.0/two_locks.work.json": "7168324ee7c0ad8140de7ede65a3895a33ef544d1400c9bbe1410b1a4c6b547d",
+    "air/0.17.1/Io.Mutex.lockUncancelable.json": "0b76201c6bd5342b19a9b4740ac68a7eb44a6010fb8d852a37ab5a5dd4a72a63",
+    "air/0.17.1/Io.Mutex.unlock.json": "2a6324600820791b28b30a7ac092db0766f86beef8843476796a23be1b8a48ac",
+    "air/0.17.1/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "air/0.17.1/two_locks.both.json": "b2801c6bb42f79622180a0e8e03a9ee9b565aa3b960e4b8cc7277070fe724b17",
+    "air/0.17.1/two_locks.inner.json": "ae4029694c34b458a5c55eadf4cdec4982f5d052c263f23b3dad0c61c15fa3c2",
+    "air/0.17.1/two_locks.read.json": "487ed0a3dd134526198c03535ac85521adc261da17fb6829eeb0191dabf16064",
+    "air/0.17.1/two_locks.twoLocks.json": "543496cbaeb21fdf9b054582115dbc6ca876aa3e2fd142c32792a1a9c44847c7",
+    "air/0.17.1/two_locks.work.json": "7f53e2a67d1fd766b2a1371afca6fe87e11a89befc3a756d8f8a698fc20acdbe"
+  },
+  "compilers": {
+    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
+    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+  },
+  "manifest_sha256": "d13cb9f82d26eae83d34fd4e664b6605478602d1eecf74680d95b950c8596311",
+  "schema": 1,
+  "sources_sha256": {
+    "two_locks.zig": "cd03a1be9626480d33b8b2289b323b254876421b9216582749be08f1762dee05"
+  }
+}
