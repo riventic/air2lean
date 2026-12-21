@@ -288,6 +288,23 @@ class Stage2Rules(unittest.TestCase):
                     gen, err = translate(doc)
                     self.assertIsNotNone(gen, err)
 
+    def test_padded_values_rejected_on_c(self):
+        """No rule states that the C backend masks padding bits (`Dialect.masksPadding`), so the
+        atomics on padded types and the padded packed unions of stage2-padding.zig stay rejected
+        there. Accepting its padded integers in memory (`Dialect.intPadding`, L09) must keep this."""
+        for version in sorted(PADDING.iterdir()):
+            for name, message in PADDING_REJECTED.items():
+                if '<<|' in message:
+                    continue
+                with self.subTest(version=version.name, function=name):
+                    doc = export(version, name, 'stage2-padding')
+                    doc['profile']['backend'] = 'stage2_c'
+                    self.assertIsNone(translate(doc)[0])
+            doc = export(version, 'okRmw', 'stage2-padding')
+            doc['profile']['backend'] = 'stage2_c'
+            gen, err = translate(doc)
+            self.assertIsNotNone(gen, err)
+
     def test_unknown_backend_rejected(self):
         """A backend string that is not one of Zig's code generators is rejected by name, even
         under the opt-in (`Target.zigBackends`)."""
