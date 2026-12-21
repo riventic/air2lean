@@ -8650,12 +8650,16 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     else match ← matchMatcherApp? c with
       | some m => pure (m.discrs.find? (·.isFVar) <|> m.discrs[0]?)
       | none =>
-        -- a `match` run from the locals at the head of the program (a loop's continuation after
-        -- its registered exit post: `StateT.run (match x.fst with …) x.snd >>= f`)
+        -- a `match` on a loop's exit run from that loop's final locals at the head of the
+        -- program (its continuation after a registered exit post:
+        -- `StateT.run (match x.fst with …) x.snd >>= f`); a body's `match` on another term is
+        -- left to the caller's rules about it (`SepAuto/Walk.lean`, `match_rule`)
         let x := if c.isAppOfArity ``Bind.bind 6 then c.getAppArgs[4]! else c
-        if x.isAppOfArity ``StateT.run 5 then
+        if x.isAppOfArity ``StateT.run 5 && (x.getArg! 4).isAppOfArity ``Prod.snd 3 then
+          let pair := (x.getArg! 4).appArg!
           match ← matchMatcherApp? (x.getArg! 3) with
-          | some m => pure (m.discrs.find? (·.isFVar) <|> m.discrs[0]?)
+          | some m =>
+            pure (m.discrs.find? fun d => d.isAppOfArity ``Prod.fst 3 && d.appArg! == pair)
           | none => pure none
         else pure none
   if let some d := discr? then
