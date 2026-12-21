@@ -1356,7 +1356,7 @@ partial def powSubLits (e : Expr) : Array (Expr × Nat) :=
 where
   go (e : Expr) (acc : Array (Expr × Nat)) : Array (Expr × Nat) :=
     let acc := if e.isAppOfArity ``HSub.hSub 6 && (e.getArg! 0).isConstOf ``Nat &&
-        isSymPow (e.getArg! 4) then
+        isSymPow (e.getArg! 4) && !(e.getArg! 4).hasLooseBVars then
         match e.appArg!.nat? with
         | some c => if c > 1 && c &&& (c - 1) == 0 && !acc.contains (e.getArg! 4, c) then
             acc.push (e.getArg! 4, c) else acc
@@ -1408,6 +1408,9 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
   for e in srcs do
     for c in litPowMods e do
       unless lits.contains c do lits := lits.push c
+  -- `L = 2 ^ log2 L` for a literal power of two `L`
+  let litPow (L : Nat) : MetaM Expr := do
+    mkDecideProof (← mkEq (mkNatLit L) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit L.log2]))
   let mut out : Array Expr := #[]
   -- `(2 ^ x - L) % L = 0` (`@max(alignment, page) - page`, a multiple of the page)
   let mut subs : Array (Expr × Nat) := #[]
@@ -1415,7 +1418,7 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
     for s in powSubLits e do unless subs.contains s do subs := subs.push s
   for (p, L) in subs do
     let c := L.log2
-    let hL ← mkDecideProof (← mkEq (mkNatLit L) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit c]))
+    let hL ← litPow L
     out := out.push (← mkAppOptM ``two_pow_sub_mod #[p.getAppArgs[5]!, mkNatLit c, mkNatLit L, hL])
   for p in pows do
     let x := p.getAppArgs[5]!
@@ -1445,7 +1448,7 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
       let base := facts ++ out
       let some hx ← probe (mkApp3 (mkConst `fsym.powlit) p (mkNatLit L) (toExpr cases)) base.size
           (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) | continue
-      let hL ← mkDecideProof (← mkEq (mkNatLit L) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit c]))
+      let hL ← litPow L
       out := out.push (← mkAppOptM ``two_pow_mod_of_le #[x, mkNatLit c, mkNatLit L, hL, hx])
     for f in facts do
       let ty ← instantiateMVars (← inferType f)
@@ -1508,7 +1511,7 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
       let c := L.log2
       let x := M.getAppArgs[5]!
       let base := facts ++ out
-      let hM ← mkDecideProof (← mkEq (mkNatLit L) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit c]))
+      let hM ← litPow L
       if let some hx ← probe (mkApp3 (mkConst `fsym.modlit) m (mkNatLit L) (toExpr cases)) base.size
           (omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit c]) cases) then
         out := out.push (← mkAppOptM ``mod_pow_of_le #[z, x, mkNatLit c, mkNatLit L, hM, hx])
@@ -5279,9 +5282,13 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
         let S' ← instantiateMVars qS
         let K' ← instantiateMVars qK
         if S'.hasExprMVar || K'.hasExprMVar then throwError "labels"
-        -- (a kind of a known constructor normalized: `.mapped lo` whatever its start `lo`)
-        let some hK ← proveEq (← whnfD (← mkAppM ``Zig.BlockKind.norm #[K']))
-            (← whnfD (← mkAppM ``Zig.BlockKind.norm #[K])) | throwError "kinds"
+        let nK' ← mkAppM ``Zig.BlockKind.norm #[K']
+        let nK ← mkAppM ``Zig.BlockKind.norm #[K]
+        -- (else of a known constructor, normalized: `.mapped lo` whatever its start `lo`)
+        let some hK ← do
+            if let some h ← proveEq nK' nK then pure (some h)
+            else proveEq (← whnfD nK') (← whnfD nK)
+          | throwError "kinds"
         let h ← mkAppOptM ``EUpd.relabel #[p, A, S, S', K, K', a, bs, hK]
         st ← st.step #[i] #[← mkRegion p A S' K' a bs] h
         i := 0

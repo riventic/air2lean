@@ -39,12 +39,13 @@ def own : FAssn := PageTok.hown P
 /-- The page allocator's invariant for every entry. -/
 def ainv : FAllocInv := inv own
 
+set_option maxHeartbeats 7100000 in
 /-- **`alloc`** as a concurrent function: the invariant and the general symbolic executor
 (`fsym`'s `CTriple` backend), down to the oracle's picks at the owned hint word, the atomic
 thread rules and the OS mapping rules (`FTotalTriple.mmapC`, `munmapPrefixR`, `munmapTailR`,
 OSM-01). The walk has eight branches with the mapping's prefix and tail `munmap`s in a symbolic
-`2 ^ k` (between 3M and 6M heartbeats). -/
-set_option maxHeartbeats 8000000 in
+`2 ^ k`: 5653554 (thousand) heartbeats measured, the budget 1.25 times that
+(`docs/perf-budgets.md`). -/
 theorem alloc_ct (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
     (hlen : 0 < len.toNat) (hk : k < 64) (hfit : ainv.fits len.toNat k) :
     CTriple (Tgt := Tgt) (ainv.own ⋆ ainv.fee φ) (heap_PageAllocator_alloc c len ⟨BitVec.ofNat 6 k⟩ ra)
