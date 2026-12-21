@@ -267,8 +267,8 @@ attribute [fsym_arith] List.append_nil List.nil_append List.cons_append List.app
   List.sum_cons List.sum_append
 
 -- The items of an array as a list (a loop over a slice: the length, the items not yet read
--- `xs.toList.drop i`; the read item is split off by the conditional `List.drop_eq_getElem_cons`
--- and the end is `List.drop_eq_nil_of_le`, `arithSimpCtx`).
+-- `xs.toList.drop i`; a split read item comes off by the conditional `List.drop_eq_getElem_cons`,
+-- `itemEqCtx`, and the end is `List.drop_eq_nil_of_le`, `arithSimpCtx`).
 attribute [fsym_arith] List.drop_zero Array.length_toList Array.getElem_toList
 
 /-- A slice's length as its word (`Zig.len`): its value is the array's size when that fits (the

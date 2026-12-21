@@ -1504,10 +1504,10 @@ where arithSimpCtxCore : MetaM (Simp.Context × Simp.SimprocsArray) := do
   -- `severity`'s `if x = 0 then 0 else …`)
   for n in [``ite_eq_left, ``ite_eq_right] do
     thms ← thms.addConst n
-  -- (the items of a list from an index on: the item there and the rest, or none past the end;
-  -- after `List.drop_zero`, which keeps a whole list whole)
-  for n in [``List.drop_eq_getElem_cons, ``List.drop_eq_nil_of_le] do
-    thms ← thms.addConst n (prio := 100)
+  -- (the items of a list from an index past the end: none; after `List.drop_zero`. The item at
+  -- the index and the rest, `List.drop_eq_getElem_cons`, only with a read item's equation,
+  -- `itemEqCtx`)
+  thms ← thms.addConst ``List.drop_eq_nil_of_le (prio := 100)
   for n in [``pow_mod_elim, ``Nat.mod_eq_of_lt, ``Int.emod_eq_of_lt, ``sub_wrap, ``Int.toNat_add,
       ``Int.toNat_add_nat, ``Nat.add_zero, ``Nat.zero_add, ``Int.add_zero, ``Int.zero_add, ``Int.one_mul,
       ``Int.mul_one, ``Nat.div_one, ``Nat.mod_one, ``Nat.min_self, ``Nat.max_self, ``Nat.add_sub_add_left,
@@ -1595,6 +1595,10 @@ def itemEqCtx (ctx : Simp.Context) : MetaM (Simp.Context × Array Expr) := do
     thms ← thms.add (.fvar d.fvarId) #[] d.toExpr (inv := inv)
     colls := colls.push ((if inv then r else l).getArg! 5)
   if colls.isEmpty then return (ctx, colls)
+  -- (the items from an index on, `(c.toList.drop i)`: the item there and the rest, so the read
+  -- item appears; after `List.drop_zero`. Not in the general simp set: a fact about the items
+  -- from a symbolic index on would be unrolled as far as the facts bound the index)
+  thms ← thms.addConst ``List.drop_eq_getElem_cons (prio := 100)
   return (ctx.setSimpTheorems (ctx.simpTheorems.set! 0 thms), colls)
 
 /-- The facts relevant to `tgt` normalized again, each against all the facts. A hypothesis is

@@ -429,7 +429,9 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   substituted in the facts (`substCtor`) and is a rewrite of the arithmetic (`itemEqCtx`), which
   reaches the item that only a fact's normal form exposes: the items not yet read,
   `(xs.toList.drop i).map f`, are `f xs[i] + …` under `i < xs.size`
-  (`List.drop_eq_getElem_cons`; past the end, `List.drop_eq_nil_of_le`). Regression
+  (`List.drop_eq_getElem_cons`, only with such an equation: in the general simp set it would
+  unroll a fact about the items from a symbolic index as far as the facts bound the index; past
+  the end, `List.drop_eq_nil_of_le`). Regression
   `SepAuto/ItemFacts.lean` (each form, a loop over the items, and the rejected attempts); client
   `Variants.totalArea_spec`.
 * **Returns** `pure v`: the goal becomes the update `EUpd P (Q v)`, which the planner closes:
