@@ -23,6 +23,10 @@ fees of the adds that did not happen.
   the generated `evens` body) adds the even items: every
   outcome keeps `xs` as a prefix, and success gives exactly `xs ++ evens` (`addEvens_spec`).
 
+Each client is proved in both stack modes at once (`addAll_room`, `addEvens_room`: `room κ k` for
+`k` at least the declared need `S.addRoom` of each add, `docs/sep-full-state.md` §Stack room); the
+plain mode's statements follow, and `linked_addAll_budget` runs the linked list under a budget.
+
 These are sequential partial-correctness contracts (`CTriple`, one thread) on existing
 generated model bodies; no new exporter/source correspondence qualification is claimed.
 -/
@@ -54,12 +58,26 @@ def Filled (S : SeqImpl Tgt) (I : FAllocInv) (φ : Frac) (xs vs : List (BitVec 3
   FAssn.ex fun ys => ⟪ys <+: vs ∧ (match r.2 with | .ok _ => ys = vs | .error e => e = "OutOfMemory")⟫ ⋆
     (fees I φ (vs.length - ys.length) ⋆ S.Rep I φ r.1 (xs ++ ys))
 
-theorem addAll_spec (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
+/-- A room that covers finitely many declared needs. -/
+theorem exists_need (need : Nat → Nat) : ∀ N, ∃ k, ∀ n, n < N → need n ≤ k
+  | 0 => ⟨0, fun _ h => absurd h (Nat.not_lt_zero _)⟩
+  | N + 1 => by
+    obtain ⟨k, hk⟩ := exists_need need N
+    refine ⟨k + need N, fun n hn => ?_⟩
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hn with h | rfl
+    · exact Nat.le_trans (hk n h) (Nat.le_add_right ..)
+    · exact Nat.le_add_left ..
+
+/-- **Client 1, in both stack modes**, with room for the declared need of every add it may run:
+each add gives its room back, so the needs do not add up. -/
+theorem addAll_room (S : SeqImpl Tgt) (κ : StackPos) (k : Nat) (h : S.H)
+    (xs vs : List (BitVec 32)) (hk : ∀ n, n < vs.length → S.addRoom (xs ++ vs.take n) ≤ k)
     (hroom : ∀ n, n < vs.length → S.Room I (xs ++ vs.take n))
     (hI : CAllocSpec (CVTable.env (S.env e) fns) ctx I) :
-    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-      (addAll S (S.alloc ctx vtp) h vs)
-      (fun r => (I.own ⋆ (Filled S I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) := by
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆
+        (room κ k ⋆ unmetered)) (addAll S (S.alloc ctx vtp) h vs)
+      (fun r => (I.own ⋆ (Filled S I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆
+        (room κ k ⋆ unmetered)) := by
   induction vs generalizing h xs with
   | nil =>
     refine CTriple.ret' _ fun _ hp => sep_mono_left (fun _ hp => sep_mono_right (fun _ hp =>
@@ -69,13 +87,15 @@ theorem addAll_spec (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
     exact hp
   | cons v vs ih =>
     refine CTriple.bind ((CTriple.frame (R := fees I φ vs.length)
-      (S.add_spec ctx vtp fns I e φ h xs v (by simpa using hroom 0 (by simp)) hI)).pre
+      (S.add_spec κ k ctx vtp fns I e φ h xs v (by simpa using hk 0 (by simp))
+        (by simpa using hroom 0 (by simp)) hI)).pre
       fun _ hp => ac_cast hp (by simp only [List.length_cons, fees_succ]; ac_rfl)) fun r => ?_
     cases r with
     | ok h' =>
-      refine ((ih h' (xs ++ [v]) fun n hn => ?_).pre fun _ hp => ac_cast hp
+      refine ((ih h' (xs ++ [v]) (fun n hn => ?_) fun n hn => ?_).pre fun _ hp => ac_cast hp
         (by simp only [Added]; ac_rfl)).post fun r _ hp => sep_mono_left (fun _ hp =>
           sep_mono_right (fun _ hp => sep_mono_left (fun _ hp => ?_) hp) hp) hp
+      · simpa using hk (n + 1) (by simp; omega)
       · simpa using hroom (n + 1) (by simp; omega)
       · obtain ⟨ys, hp⟩ := hp
         obtain ⟨⟨hpre, hres⟩, hrep⟩ := sep_lift.mp hp
@@ -87,12 +107,23 @@ theorem addAll_spec (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
     | error e =>
       refine CTriple.ret' _ fun _ hp => ?_
       obtain ⟨he, hp⟩ := sep_lift.mp (ac_cast hp (Q := ⟪e = "OutOfMemory"⟫ ⋆
-        ((I.own ⋆ ((fees I φ (vs.length + 1) ⋆ S.Rep I φ h xs) ⋆ vtR vtp fns.toList)) ⋆ plain))
+        ((I.own ⋆ ((fees I φ (vs.length + 1) ⋆ S.Rep I φ h xs) ⋆ vtR vtp fns.toList)) ⋆
+          (room κ k ⋆ unmetered)))
         (by simp only [Added, fees_succ]; ac_rfl))
       refine sep_mono_left (fun _ hp => sep_mono_right (fun _ hp => sep_mono_left (fun _ hp =>
         ⟨[], sep_lift.mpr ⟨⟨List.nil_prefix, he⟩, ?_⟩⟩) hp) hp) hp
       rw [List.append_nil]
       exact hp
+
+/-- **Client 1 in the plain mode**, whatever the declared needs: `addAll_room` without a budget. -/
+theorem addAll_spec (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
+    (hroom : ∀ n, n < vs.length → S.Room I (xs ++ vs.take n))
+    (hI : CAllocSpec (CVTable.env (S.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addAll S (S.alloc ctx vtp) h vs)
+      (fun r => (I.own ⋆ (Filled S I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  let ⟨k, hk⟩ := exists_need (fun n => S.addRoom (xs ++ vs.take n)) vs.length
+  (addAll_room ctx vtp fns I e φ S .noBudget k h xs vs hk hroom hI).of_room_unmetered
 
 /-- The total of the items, as natural numbers. -/
 def total (xs : List (BitVec 32)) : Nat := (xs.map BitVec.toNat).sum
@@ -144,12 +175,16 @@ def Kept (S : SeqImpl Tgt) (I : FAllocInv) (φ : Frac) (xs vs : List (BitVec 32)
     (match r.2 with | .ok _ => zs = xs ++ evens vs | .error e => e = "OutOfMemory")⟫ ⋆
     (fees I φ (xs.length + (evens vs).length - zs.length) ⋆ S.Rep I φ r.1 zs)
 
-theorem addEvens_spec (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
+/-- **Client 2, in both stack modes**, with room for the declared need of every add it may run. -/
+theorem addEvens_room (S : SeqImpl Tgt) (κ : StackPos) (k : Nat) (h : S.H)
+    (xs vs : List (BitVec 32))
+    (hk : ∀ n, n < (evens vs).length → S.addRoom (xs ++ (evens vs).take n) ≤ k)
     (hroom : ∀ n, n < (evens vs).length → S.Room I (xs ++ (evens vs).take n))
     (hI : CAllocSpec (CVTable.env (S.env e) fns) ctx I) :
-    CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ plain)
-      (addEvens S (S.alloc ctx vtp) h vs)
-      (fun r => (I.own ⋆ (Kept S I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) := by
+    CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆
+        (room κ k ⋆ unmetered)) (addEvens S (S.alloc ctx vtp) h vs)
+      (fun r => (I.own ⋆ (Kept S I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆
+        (room κ k ⋆ unmetered)) := by
   induction vs generalizing h xs with
   | nil =>
     refine CTriple.ret' _ fun _ hp => sep_mono_left (fun _ hp => sep_mono_right (fun _ hp =>
@@ -160,17 +195,19 @@ theorem addEvens_spec (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
     by_cases hv : (v % 2 == 0) = true
     · have he : evens (v :: vs) = v :: evens vs := by
         simp only [evens, List.filter_cons, hv, ↓reduceIte]
-      rw [he] at hroom
+      rw [he] at hk hroom
       show CTriple _ (if v % 2 == 0 then _ else _) _
       simp only [hv, ↓reduceIte]
       refine CTriple.bind ((CTriple.frame (R := fees I φ (evens vs).length)
-        (S.add_spec ctx vtp fns I e φ h xs v (by simpa using hroom 0 (by simp)) hI)).pre
+        (S.add_spec κ k ctx vtp fns I e φ h xs v (by simpa using hk 0 (by simp))
+          (by simpa using hroom 0 (by simp)) hI)).pre
         fun _ hp => ac_cast hp (by simp only [he, List.length_cons, fees_succ]; ac_rfl)) fun r => ?_
       cases r with
       | ok h' =>
-        refine ((ih h' (xs ++ [v]) fun n hn => ?_).pre fun _ hp => ac_cast hp
+        refine ((ih h' (xs ++ [v]) (fun n hn => ?_) fun n hn => ?_).pre fun _ hp => ac_cast hp
           (by simp only [Added]; ac_rfl)).post fun r _ hp => sep_mono_left (fun _ hp =>
             sep_mono_right (fun _ hp => sep_mono_left (fun _ hp => ?_) hp) hp) hp
+        · simpa using hk (n + 1) (by simp; omega)
         · simpa using hroom (n + 1) (by simp; omega)
         · obtain ⟨zs, hp⟩ := hp
           obtain ⟨⟨hxs, hzs, hres⟩, hrep⟩ := sep_lift.mp hp
@@ -187,7 +224,7 @@ theorem addEvens_spec (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
         refine CTriple.ret' _ fun _ hp => ?_
         obtain ⟨he', hp⟩ := sep_lift.mp (ac_cast hp (Q := ⟪e' = "OutOfMemory"⟫ ⋆
           ((I.own ⋆ ((fees I φ ((evens vs).length + 1) ⋆ S.Rep I φ h xs) ⋆ vtR vtp fns.toList)) ⋆
-            plain))
+            (room κ k ⋆ unmetered)))
           (by simp only [Added, fees_succ]; ac_rfl))
         refine sep_mono_left (fun _ hp => sep_mono_right (fun _ hp => sep_mono_left (fun _ hp =>
           ⟨xs, sep_lift.mpr ⟨⟨List.prefix_refl _, List.prefix_append _ _, he'⟩, ?_⟩⟩) hp) hp) hp
@@ -196,11 +233,37 @@ theorem addEvens_spec (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
         rwa [e]
     · have he : evens (v :: vs) = evens vs := by
         simp only [evens, List.filter_cons, hv, Bool.false_eq_true, ↓reduceIte]
-      rw [he] at hroom
+      rw [he] at hk hroom
       show CTriple _ (if v % 2 == 0 then _ else _) _
       simp only [hv, Bool.false_eq_true, ↓reduceIte]
-      refine ((ih h xs hroom).pre fun _ hp => by rwa [he] at hp).post fun r _ hp => ?_
+      refine ((ih h xs hk hroom).pre fun _ hp => by rwa [he] at hp).post fun r _ hp => ?_
       simpa only [Kept, he] using hp
+
+/-- **Client 2 in the plain mode**, whatever the declared needs: `addEvens_room` without a
+budget. -/
+theorem addEvens_spec (S : SeqImpl Tgt) (h : S.H) (xs vs : List (BitVec 32))
+    (hroom : ∀ n, n < (evens vs).length → S.Room I (xs ++ (evens vs).take n))
+    (hI : CAllocSpec (CVTable.env (S.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ (evens vs).length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (addEvens S (S.alloc ctx vtp) h vs)
+      (fun r => (I.own ⋆ (Kept S I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  let ⟨k, hk⟩ := exists_need (fun n => S.addRoom (xs ++ (evens vs).take n)) (evens vs).length
+  (addEvens_room ctx vtp fns I e φ S .noBudget k h xs vs hk hroom hI).of_room_unmetered
+
+/-- A client that has less room than an add declares cannot call it: the contract gives the add
+only for `S.addRoom xs ≤ k`. -/
+example : True := by
+  fail_if_success
+    have : ∀ (Tgt : Type) (S : SeqImpl Tgt) (κ : StackPos) (k : Nat) ctx vtp fns I e φ h xs v
+        (_ : S.addRoom xs ≤ k + 1) (hroom : S.Room I xs)
+        (hI : CAllocSpec (CVTable.env (S.env e) fns) ctx I),
+        CTriple ((I.own ⋆ (I.fee φ ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆
+            (room κ k ⋆ unmetered)) (S.add (S.alloc ctx vtp) h v)
+          (fun r => (I.own ⋆ (Added (I.fee φ) (S.Rep I φ) h xs v r ⋆ vtR vtp fns.toList)) ⋆
+            (room κ k ⋆ unmetered)) :=
+      fun _ S κ k ctx vtp fns I e φ h xs v hk hroom hI =>
+        S.add_spec κ k ctx vtp fns I e φ h xs v (by omega) hroom hI
+  trivial
 
 /-- The interface gives no more than it states: after `OutOfMemory` a client cannot claim
 every item was added. -/
@@ -224,6 +287,7 @@ The same text in the namespace of each instance: the public translation's
 namespace Lists.Container
 
 open ContainerClients Lists.Open
+open Lists.Alloc (pushRoom)
 
 variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
 
@@ -288,6 +352,34 @@ theorem linked_build (vs : List (BitVec 32)) (hfit : I.fits (16 : BitVec 64).toN
   (linked_addAll ctx vtp fns I e φ none [] vs hfit hI).pre fun _ hp =>
     sep_mono_left (fun _ hp => sep_mono_right (fun _ hp => sep_mono_right (fun _ hp =>
       (sep_lift.mpr ⟨rfl, hp⟩ : (⟪(none : Option Ptr) = none⟫ ⋆ _) _)) hp) hp) hp
+
+/-- **`push` items onto a generated linked list under a stack budget**: `pushRoom` bytes left on the
+thread's stack are enough for any number of items, for each `push` gives its room back. The same
+client theorem (`addAll_room`) as the plain mode's. -/
+theorem linked_addAll_budget (hd : Option Ptr) (xs vs : List (BitVec 32)) (t : ThreadId)
+    (B D : Nat) (hB : D + pushRoom ≤ B) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple (((I.own ⋆ (fees I φ vs.length ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ unmetered) ⋆
+        (cur t ⋆ sp t B D)) (addAll linkedSeq (linkedSeq.alloc ctx vtp) hd vs)
+      (fun r => ((I.own ⋆ (Filled linkedSeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ unmetered) ⋆
+        (cur t ⋆ sp t B D)) :=
+  CTriple.of_room (κ := .budget t B D) (k := pushRoom) hB
+    ((addAll_room ctx vtp fns I e φ linkedSeq (.budget t B D) pushRoom hd xs vs
+        (fun _ _ => Nat.le_refl _) (fun _ _ => hfit) hI).conseq
+      (fun _ h => ac_cast h (by ac_rfl)) fun _ _ h => ac_cast h (by ac_rfl))
+
+/-- **`append` items under any stack budget**: the array list declares no stack need, so the
+statement names no stack resource and holds in both modes. -/
+theorem array_addAll_free (p : Ptr) (xs vs : List (BitVec 32))
+    (hfit : ∀ n, n < vs.length → I.fits (4 * Append.growTo ((xs ++ vs.take n).length + 1)) 2)
+    (hI : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (AList I φ p xs ⋆ vtR vtp fns.toList))) ⋆ unmetered)
+      (addAll arraySeq (arraySeq.alloc ctx vtp) p vs)
+      (fun r => (I.own ⋆ (Filled arraySeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ unmetered) := by
+  have h := addAll_room ctx vtp fns I e φ arraySeq .noBudget 0 p xs vs
+    (fun _ _ => Nat.le_refl 0) hfit hI
+  simp only [room_zero, Full.emp_sep_eq] at h
+  exact h
 
 end Lists.Container
 

@@ -3411,6 +3411,14 @@
           "anchor": "shift-pop-no-move rejected (the shifting array's pop_spec fails for a pop that moves no cell)"
         },
         {
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "anchor": "spill-push-room-short rejected (a push that needs more stack than it declares is no implementation)"
+        },
+        {
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "anchor": "rotate-room-short rejected (a rotation without room for its push calls it below its declared need)"
+        },
+        {
           "path": "tests/roadmap/map-adt/mutants.sh",
           "anchor": "map-direct-put-no-flag rejected (Direct's put fails the contract when it sets no flag)"
         },
@@ -3440,6 +3448,16 @@
           "category": "other"
         },
         {
+          "name": "spill-push-room-short",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "rotate-room-short",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
           "name": "map-direct-put-no-flag",
           "path": "tests/roadmap/map-adt/mutants.sh",
           "category": "other"
@@ -3455,7 +3473,7 @@
           "category": "other"
         }
       ],
-      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell. The map implementations' proofs of the map contract (ZigLean/Sep/Full/MapIface.lean) fail for a put that sets no flag and a get that tests the wrong bit; the client swap's theorem fails without its second key's presence."
+      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell. An implementation fails its proof when it declares less stack need than its block's charge, and a client when its room does not cover the push it calls. The map implementations' proofs of the map contract (ZigLean/Sep/Full/MapIface.lean) fail for a put that sets no flag and a get that tests the wrong bit; the client swap's theorem fails without its second key's presence."
     },
     "P05": {
       "categories": [],
@@ -3590,6 +3608,11 @@
         },
         {
           "name": "pushall-pushes-past-full",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "pushall-room-short",
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "category": "other"
         },

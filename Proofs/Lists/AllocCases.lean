@@ -21,7 +21,8 @@ open Zig Zig.Full Zig.Full.FAssn
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc
 
 open Lists.Open.V0_15_2.H_6c696e7578
-open Lists.Alloc (list pushResult pushed fees freedSeg push_of_grant freed_of_done forget_freed)
+open Lists.Alloc (list pushResult pushed pushRoom fees freedSeg push_of_grant plain_of_room
+  freed_of_done forget_freed)
 
 -- BEGIN case instances
 variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
@@ -30,12 +31,13 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 
 -- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
 set_option maxRecDepth 20000 in
-/-- `create`: its result slot is a stack local, so it runs in the plain mode (`plain`, #328). -/
-theorem create_spec (hfit : I.fits (16 : BitVec 64).toNat 3)
-    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain)
+/-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
+stack mode (`Full/Room`). -/
+theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k)
       (mem_Allocator_create__anon_48603a336c43 ⟨ctx, vtp⟩)
-      (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ plain) := by
+      (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
   fsym [CAllocSpec.alloc h]
 
 -- the store of `next` at the start of the node's region (not a default rule, `Full/Region.lean`)
@@ -45,23 +47,33 @@ attribute [local fsym] FTotalTriple.regionStore0
 -- budgets measured over those translations (`perf-budgets.py heartbeats record … --tree`)
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 400000 in
-theorem push_grant (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+theorem push_grant {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
+    (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
-      (fun r => I.own ⋆ (pushResult I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) := by
-  fsym [create_spec ctx vtp fns I e φ hfit h]
+    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
+      (fun r => I.own ⋆ (pushResult I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
+  fsym [create_spec ctx vtp fns I e φ hk hfit h]
 
 -- (applied in explicit mode, `@` with `_` for the environment `Ext` and the implicit arguments:
 -- as an instance argument `Ext` stays a pending type-class problem while Lean matches the
 -- theorem's statement, which names `push`, so the match fails and Lean unfolds `push`'s code, on
 -- 0.15.2 and 0.16.0 about 780M heartbeats; as an explicit `_`, unification assigns it: about 100k)
 /-- **`push`** takes a fee and returns a new node in front of `next`, or `error.OutOfMemory` and
-the fee back, for every allocator that meets the contract. -/
+the fee back, for every allocator that meets the contract, with room for its stack need
+(`pushRoom`) in either stack mode. -/
+theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
+    (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
+      (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) :=
+  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ _ _ hk next v hfit h)
+
+/-- **`push` in the plain mode** (`push_room` where no thread has a stack budget). -/
 theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  @push_of_grant _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ next v hfit h)
+  plain_of_room (@push_room _ ctx vtp fns I e φ _ _ (Nat.le_refl _) next v hfit h)
 
 /-! ## `freeAll` -/
 
@@ -148,7 +160,8 @@ end Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc
 namespace Lists.OpenContracts.V0_16_0.H_6c696e7578.Alloc
 
 open Lists.Open.V0_16_0.H_6c696e7578
-open Lists.Alloc (list pushResult pushed fees freedSeg push_of_grant freed_of_done forget_freed)
+open Lists.Alloc (list pushResult pushed pushRoom fees freedSeg push_of_grant plain_of_room
+  freed_of_done forget_freed)
 
 -- BEGIN case instances
 variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
@@ -157,12 +170,13 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 
 -- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
 set_option maxRecDepth 20000 in
-/-- `create`: its result slot is a stack local, so it runs in the plain mode (`plain`, #328). -/
-theorem create_spec (hfit : I.fits (16 : BitVec 64).toNat 3)
-    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain)
+/-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
+stack mode (`Full/Room`). -/
+theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k)
       (mem_Allocator_create__anon_48603a336c43 ⟨ctx, vtp⟩)
-      (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ plain) := by
+      (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
   fsym [CAllocSpec.alloc h]
 
 -- the store of `next` at the start of the node's region (not a default rule, `Full/Region.lean`)
@@ -172,23 +186,33 @@ attribute [local fsym] FTotalTriple.regionStore0
 -- budgets measured over those translations (`perf-budgets.py heartbeats record … --tree`)
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 400000 in
-theorem push_grant (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+theorem push_grant {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
+    (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
-      (fun r => I.own ⋆ (pushResult I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) := by
-  fsym [create_spec ctx vtp fns I e φ hfit h]
+    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
+      (fun r => I.own ⋆ (pushResult I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
+  fsym [create_spec ctx vtp fns I e φ hk hfit h]
 
 -- (applied in explicit mode, `@` with `_` for the environment `Ext` and the implicit arguments:
 -- as an instance argument `Ext` stays a pending type-class problem while Lean matches the
 -- theorem's statement, which names `push`, so the match fails and Lean unfolds `push`'s code, on
 -- 0.15.2 and 0.16.0 about 780M heartbeats; as an explicit `_`, unification assigns it: about 100k)
 /-- **`push`** takes a fee and returns a new node in front of `next`, or `error.OutOfMemory` and
-the fee back, for every allocator that meets the contract. -/
+the fee back, for every allocator that meets the contract, with room for its stack need
+(`pushRoom`) in either stack mode. -/
+theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
+    (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
+      (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) :=
+  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ _ _ hk next v hfit h)
+
+/-- **`push` in the plain mode** (`push_room` where no thread has a stack budget). -/
 theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  @push_of_grant _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ next v hfit h)
+  plain_of_room (@push_room _ ctx vtp fns I e φ _ _ (Nat.le_refl _) next v hfit h)
 
 /-! ## `freeAll` -/
 
@@ -275,7 +299,8 @@ end Lists.OpenContracts.V0_16_0.H_6c696e7578.Alloc
 namespace Lists.OpenContracts.V0_17_1.H_6c696e7578.Alloc
 
 open Lists.Open.V0_17_1.H_6c696e7578
-open Lists.Alloc (list pushResult pushed fees freedSeg push_of_grant freed_of_done forget_freed)
+open Lists.Alloc (list pushResult pushed pushRoom fees freedSeg push_of_grant plain_of_room
+  freed_of_done forget_freed)
 
 -- BEGIN case instances
 variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
@@ -284,12 +309,13 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 
 -- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
 set_option maxRecDepth 20000 in
-/-- `create`: its result slot is a stack local, so it runs in the plain mode (`plain`, #328). -/
-theorem create_spec (hfit : I.fits (16 : BitVec 64).toNat 3)
-    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain)
+/-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
+stack mode (`Full/Room`). -/
+theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
+    (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k)
       (mem_Allocator_create__anon_48603a336c43 ⟨ctx, vtp⟩)
-      (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ plain) := by
+      (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
   fsym [CAllocSpec.alloc h]
 
 -- the store of `next` at the start of the node's region (not a default rule, `Full/Region.lean`)
@@ -299,23 +325,33 @@ attribute [local fsym] FTotalTriple.regionStore0
 -- budgets measured over those translations (`perf-budgets.py heartbeats record … --tree`)
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 400000 in
-theorem push_grant (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+theorem push_grant {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
+    (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
-      (fun r => I.own ⋆ (pushResult I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) := by
-  fsym [create_spec ctx vtp fns I e φ hfit h]
+    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
+      (fun r => I.own ⋆ (pushResult I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
+  fsym [create_spec ctx vtp fns I e φ hk hfit h]
 
 -- (applied in explicit mode, `@` with `_` for the environment `Ext` and the implicit arguments:
 -- as an instance argument `Ext` stays a pending type-class problem while Lean matches the
 -- theorem's statement, which names `push`, so the match fails and Lean unfolds `push`'s code, on
 -- 0.15.2 and 0.16.0 about 780M heartbeats; as an explicit `_`, unification assigns it: about 100k)
 /-- **`push`** takes a fee and returns a new node in front of `next`, or `error.OutOfMemory` and
-the fee back, for every allocator that meets the contract. -/
+the fee back, for every allocator that meets the contract, with room for its stack need
+(`pushRoom`) in either stack mode. -/
+theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option Ptr)
+    (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
+      (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) :=
+  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ _ _ hk next v hfit h)
+
+/-- **`push` in the plain mode** (`push_room` where no thread has a stack budget). -/
 theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  @push_of_grant _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ next v hfit h)
+  plain_of_room (@push_room _ ctx vtp fns I e φ _ _ (Nat.le_refl _) next v hfit h)
 
 /-! ## `freeAll` -/
 

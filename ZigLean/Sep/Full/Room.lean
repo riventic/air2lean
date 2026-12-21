@@ -380,10 +380,23 @@ theorem FTriple.of_room_plain {x : MemM α}
   (FTriple.frame (FLogic.partial.of_room (κ := .noBudget) trivial ht)).conseq
     (fun _ h => sep_assoc' h) fun _ _ h => sep_assoc h
 
+/-- **A statement with room where no meter runs, in the plain mode**, whatever the need. -/
+theorem CTriple.of_room_unmetered {Tgt : Type} {x : ConcM Tgt α}
+    (ht : CTriple (P ⋆ (room .noBudget k ⋆ unmetered)) x
+      (fun v => Q v ⋆ (room .noBudget k ⋆ unmetered))) :
+    CTriple (P ⋆ plain) x (fun v => Q v ⋆ plain) := by
+  obtain ⟨F, e⟩ := tok_split (κ := .noBudget) (k := k) trivial
+  have hp : plain = ((room .noBudget k ⋆ unmetered) ⋆ F) := by
+    rw [show plain = (StackPos.noBudget.tok ⋆ unmetered) from rfl, e]
+    ac_rfl
+  rw [hp]
+  exact ht.frame.conseq (fun _ h => sep_assoc' h) fun _ _ h => sep_assoc h
+
 theorem CTriple.of_room_plain {Tgt : Type} {x : ConcM Tgt α}
     (ht : CTriple (P ⋆ room .noBudget k) x (fun v => Q v ⋆ room .noBudget k)) :
     CTriple (P ⋆ plain) x (fun v => Q v ⋆ plain) :=
-  (ht.of_room (κ := .noBudget) trivial).frame.conseq (fun _ h => sep_assoc' h) fun _ _ h => sep_assoc h
+  CTriple.of_room_unmetered (k := k)
+    (ht.frame.conseq (fun _ h => sep_assoc' h) fun _ _ h => sep_assoc h)
 
 variable {R : FAssn} {R' : α → FAssn}
 
