@@ -402,7 +402,14 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   **ghost argument** of a recursive type (a list, not `Nat`) of a state atom that does not unfold
   (its definition is by cases on it: `lseg X cur none zs` at a list walk's test `cur.isSome`) is
   split when each of its cases decides the condition (`ghostSplit?`, a probe: the case's atom
-  unfolds and its facts go into the context; ledger #list-walk-step). A
+  unfolds and its facts go into the context; ledger #list-walk-step). The ghost argument may be
+  part of the atom's list (`Chain (ns.map f) cur`). Where the walk would
+  stop with a folded list (a load of the node at the cursor, a return at the end of the list, after
+  the facts and views of the atoms), and the atom's other
+  arguments leave one case of the ghost list (`Chain ns none` has `ns = []`, `Chain ns (some p)`
+  has `ns = nd :: ns'`: at every other constructor the atom unfolds to `False`), that case is
+  taken (`forcedSplit?`): the list unfolds to the node and the rest, which stays folded as the
+  invariant names it (ledger #chain-case-unfold; regression `SepAuto/ListWalk.lean`, `last`). A
   `throw` must be unreachable (the facts are contradictory). So may any branch where the walk
   would stop (a return that neither the planner nor the caller's updates close, a command without
   a rule, a loop invariant without a plan at the entry): it is closed when its context is

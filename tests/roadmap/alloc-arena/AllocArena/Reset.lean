@@ -783,62 +783,6 @@ whole node with `end_index` `0` and no next node (`Kept`). The kept used node be
 used node at the next epoch, its whole buffer the tail (`own_kept`); the kept free node stays a
 free-list node (`kept_freeList`). -/
 
-/-- The head of a nonempty chain is its first node. -/
-theorem chain_head {CI : Child} {free : Bool} {nd : NodeV} {ns : List NodeV} {p : Ptr} {r : Res}
-    (h : Chain CI free (nd :: ns) (some p) r) : nd.N = p := by
-  obtain ⟨_, _, _, h⟩ := h
-  exact (sep_lift.mp h).1.1
-
-/-- A chain of one node: its `next` is null. -/
-theorem chain_one (CI : Child) (free : Bool) (nd : NodeV) (N : Ptr) :
-    Chain CI free [nd] (some N) = FAssn.ex fun ei : BitVec 64 => FAssn.ex fun buf : Array Byte =>
-      ⟪nd.N = N ∧ NodeFacts nd.N nd.A nd.sz ∧ buf.size = (if free then nd.sz - 24 else 0)⟫ ⋆
-        (Header CI nd.N nd.A nd.S nd.K nd.sz ei none nd.qn nd.qh ⋆
-          up (regionIn (nd.N.add 24) nd.A nd.S nd.K 1 buf)) := by
-  have e : Chain CI free [] none = FAssn.emp := rfl
-  funext r; apply propext; constructor
-  · rintro ⟨ei, nx, buf, h⟩
-    obtain ⟨hf, h⟩ := sep_lift.mp h
-    cases nx with
-    | none => exact ⟨ei, buf, sep_lift.mpr ⟨hf, by rw [e, Full.sep_emp_eq] at h; exact h⟩⟩
-    | some p =>
-      obtain ⟨_, _, -, -, -, _, _, -, -, -, h⟩ := h
-      exact h.1.elim
-  · rintro ⟨ei, buf, h⟩
-    obtain ⟨hf, h⟩ := sep_lift.mp h
-    exact ⟨ei, none, buf, sep_lift.mpr ⟨hf, by rw [e, Full.sep_emp_eq]; exact h⟩⟩
-
-/-- A chain of two nodes or more: the first node's `next` is the second node. -/
-theorem chain_cons2 (CI : Child) (free : Bool) (nd nd2 : NodeV) (ns : List NodeV) (N : Ptr) :
-    Chain CI free (nd :: nd2 :: ns) (some N) = FAssn.ex fun ei : BitVec 64 => FAssn.ex fun buf : Array Byte =>
-      ⟪nd.N = N ∧ NodeFacts nd.N nd.A nd.sz ∧ buf.size = (if free then nd.sz - 24 else 0)⟫ ⋆
-        (Header CI nd.N nd.A nd.S nd.K nd.sz ei (some nd2.N) nd.qn nd.qh ⋆
-          up (regionIn (nd.N.add 24) nd.A nd.S nd.K 1 buf) ⋆ Chain CI free (nd2 :: ns) (some nd2.N)) := by
-  funext r; apply propext; constructor
-  · rintro ⟨ei, nx, buf, h⟩
-    obtain ⟨hf, h⟩ := sep_lift.mp h
-    cases nx with
-    | none =>
-      obtain ⟨_, _, -, -, -, _, _, -, -, -, h⟩ := h
-      exact h.1.elim
-    | some p =>
-      obtain ⟨r1, r2, hd, he, h1, r3, r4, hd', he', h3, h4⟩ := h
-      have hp := chain_head h4
-      subst hp
-      exact ⟨ei, buf, sep_lift.mpr ⟨hf, ⟨r1, r2, hd, he, h1, r3, r4, hd', he', h3, h4⟩⟩⟩
-  · rintro ⟨ei, buf, h⟩
-    exact ⟨ei, some nd2.N, buf, h⟩
-
-/-- `chain_cons2` for a list of whole nodes, keeping the rest as one. -/
-theorem chain_full_cons2 (CI : Child) (free : Bool) (nd nd2 : NodeV) (ns : List NodeV) (N : Ptr) :
-    Chain CI free ((nd :: nd2 :: ns).map NodeV.full) (some N) =
-      FAssn.ex fun ei : BitVec 64 => FAssn.ex fun buf : Array Byte =>
-        ⟪nd.N = N ∧ NodeFacts nd.N nd.A nd.sz ∧ buf.size = (if free then nd.sz - 24 else 0)⟫ ⋆
-          (Header CI nd.N nd.A nd.S nd.K nd.sz ei (some nd2.N) nd.qn nd.qn ⋆
-            up (regionIn (nd.N.add 24) nd.A nd.S nd.K 1 buf) ⋆
-            Chain CI free ((nd2 :: ns).map NodeV.full) (some nd2.N)) :=
-  chain_cons2 CI free nd.full nd2.full (ns.map NodeV.full) N
-
 /-- A whole node at `N` with no next node (`end_index` any), of capacity at most `c`: the last
 node of a list of capacity `c`. -/
 def Last (CI : Child) (N : Ptr) (c : Nat) : FAssn :=
@@ -894,11 +838,12 @@ theorem kept_freeList (CI : Child) {sz : Nat} (x : Option Ptr) {r : Res} (h : Ke
     have e1 : FreeCl CI [nd] = pclaim N N.off.toNat (N.off.toNat + sz) CI.tag := by
       simp only [FreeCl, Full.sep_emp_eq, nd]
     show (Chain CI true [nd.full] (some N) ⋆ FreeCl CI [nd]) r
-    rw [chain_one, e1]
-    refine sep_ex.mpr ⟨0, sep_ex.mpr ⟨buf, ?_⟩⟩
+    rw [Chain, e1]
+    refine sep_ex.mpr ⟨0, sep_ex.mpr ⟨none, sep_ex.mpr ⟨buf, ?_⟩⟩⟩
     show ((⟪N = N ∧ NodeFacts N A sz ∧ buf.size = (if true then sz - 24 else 0)⟫ ⋆
-      (Header CI N A S K sz 0 none q q ⋆ up (regionIn (N.add 24) A S K 1 buf))) ⋆
+      (Header CI N A S K sz 0 none q q ⋆ up (regionIn (N.add 24) A S K 1 buf) ⋆ FAssn.emp)) ⋆
       pclaim N N.off.toNat (N.off.toNat + sz) CI.tag) r
+    rw [Full.sep_emp_eq]
     exact sep_assoc' (sep_lift.mpr ⟨⟨rfl, hnf, by rw [if_pos rfl]; exact hbuf⟩, of_eq (by ac_rfl) h⟩)
 
 /-- **The kept nodes as the arena at the next epoch** (`reset`'s retaining modes): the kept used
