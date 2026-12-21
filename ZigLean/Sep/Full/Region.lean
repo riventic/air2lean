@@ -794,7 +794,7 @@ facts about the one value:
   region holds the bytes afterwards, whatever they are (as `Auto.storeEnc_region` at a region's
   start);
 * a **load** of bytes a store wrote needs that this value reads back (`regionLoadEnc`,
-  `regionLoadAddEnc`).
+  `regionLoadAddEnc`, `regionLoadEnc0` at the region's start).
 
 Both facts hold for every value of a `LawfulEnc` type, so these rules and the ones above give the
 same triple where both apply. For an item type without a `LawfulEnc` instance the rules above
@@ -820,6 +820,24 @@ out of the region as a region of its own. -/
       (fun _ => up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v)))) :=
     region_of' fun hA hK => store_bytesAt v (by rw [hsz]; exact hpos)
       (by rw [hsz]; simpa using ho) (mod_add_dvd hA hal (Nat.dvd_zero al)) hK
+  simpa only [Int.natCast_zero, Ptr.add_zero] using t
+
+/-- **Load an item a store wrote** at the start of a region (its own pointer), for a value `v`
+that reads back from its bytes (`hdec`): its value (`regionStoreEnc0`'s store read back). Declared
+before `regionLoadAddEnc`, so a load through `p.add k` takes that rule first, as a store does. -/
+@[fsym] theorem regionLoadEnc0 {T : Type} [Enc T] {al : Nat} {v : T}
+    (hsz : (Enc.encode v).size = Enc.size T) (hdec : Enc.decode (Enc.encode v) = pure v)
+    (hpos : 0 < Enc.size T) (ho : Enc.size T ≤ bs.size) (hal : al ∣ a) :
+    FTotalTriple (up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v)))) (Zig.load T al p)
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v)))) := by
+  have hs : (writeBytes bs 0 (Enc.encode v)).size = bs.size := writeBytes_size _ _ _ (by omega)
+  have t : FTotalTriple (up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v))))
+      (Zig.load T al (p.add ((0 : Nat) : Int)))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v)))) := by
+    refine region_of fun hA _ => load_bytesAt hpos (by omega) (mod_add_dvd hA hal (Nat.dvd_zero al)) ?_
+    have e := extract_writeBytes bs 0 (Enc.encode v) (by omega)
+    rw [hsz] at e
+    rw [e]; exact hdec
   simpa only [Int.natCast_zero, Ptr.add_zero] using t
 
 /-- **Store an item** `v` of any encoding at the byte offset `k` of a region (a pointer formed
