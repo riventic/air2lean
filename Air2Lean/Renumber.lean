@@ -294,7 +294,7 @@ theorem cellFree_of_valOk : ∀ (t : Ty) (v : Value), valOk t v = true → cellF
     · unfold valOk at h
       simp only [Bool.and_eq_true] at h
       rw [cellFree_eq_noCell]; exact h.2
-  all_goals cases v <;> first | rfl | simp [valOk] at h
+  all_goals cases v <;> first | rfl | (rw [cellFree_eq_noCell]; exact h) | simp [valOk] at h
 
 theorem cellFree_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → cellFree v = true := by
   intro n
@@ -752,14 +752,40 @@ theorem mok_lift {α : Type} {P : α → Prop} {x : Result α} (h : OkR P x) :
   have e : (pure (a, m) : Result (α × Zig.Mem)).run = some (.ok (a, m)) := rfl
   rw [e] at hk; cases hk; exact h a ha
 
+theorem mok_errCodeAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) :
+    ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((errCodeAt f u q a).run m) := by
+  unfold errCodeAt
+  split
+  · apply mok_bind; intro _; exact mok_pure rfl
+  · apply mok_bind; intro _; exact mok_pure rfl
+  · exact mok_lift rok_stuck
+
+theorem mok_tryPayloadAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) :
+    ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((tryPayloadAt f u q a).run m) := by
+  have hrun : ∀ x : MemM (Except Zig.ErrName Zig.Ptr),
+      ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((do
+        match ← x with
+        | .ok r => pure (Value.errOk (.ptr r))
+        | .error n => pure (.errErr n) : MemM Value).run m) := by
+    intro x
+    apply mok_bind; intro r
+    cases r <;> exact mok_pure rfl
+  unfold tryPayloadAt
+  split
+  · exact hrun _
+  · exact hrun _
+  · exact mok_lift rok_stuck
+
 /-- When `evalPure`'s and `evalLanes`' values have no cell names, neither has `evalMem`'s: its own
-arms load and build integers, `bool`s and pointers. -/
+arms load and build integers, `bool`s, pointers and errors. -/
 theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true) (evalPure f E i))
     (hl : OkR (cellFree · = true) (evalLanes f E i)) :
     ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((evalMem f E i).run m) := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [evalMem, loadAs, loadInt, alignTo, ptrOfAddr, addrOf] <;>
   repeat' (first
+    | with_reducible exact mok_errCodeAt _ _ _ _
+    | with_reducible exact mok_tryPayloadAt _ _ _ _
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
     | exact fun m => cellFree_partWise.loadEnc_ok (R := fun _ => True) (fun _ _ => rfl)
         (fun _ _ => rfl) (fun _ _ _ => rfl) _ _ _ _ m (BlockBytesIn.true _ _)
@@ -1690,7 +1716,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → RegOk c.func l →
       | none =>
         cases hu : (operandTy env p).bind (retUnit? c.func) with
         | none => exact sim_stuck
-        | some v => exact sim_pure (renV_of_cellFree ρ (cellFree_partWise.retUnit_ok hu)).symm
+        | some v => exact sim_pure rfl
       | some t =>
         dsimp only
         rw [operand_ren hρ, operand_renVals]
