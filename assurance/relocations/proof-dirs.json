@@ -1,0 +1,155 @@
+{
+  "schema": "air2lean-relocation/1",
+  "note": "The proof directory reorganization (ROADMAP.md, Current state, item 2): module paths and the `Zig.Full` namespace, no statement changes (maintainer decisions of 2026-12-21 on PR #1309). Applied by `scripts/regen.sh --relocate assurance/relocations/proof-dirs.json` (dry run: `--dry-run`) on a built tree, which checks the tree's declaration list for name collisions, moves each module, rewrites every reference to a module or a renamed namespace in the tracked files outside `frozen`, and is re-runnable on a branch made before the move. A group moves the named modules from `from` to `to`, keeping each basename; `whole` means no module may stay directly in `from` (a module added there on a branch fails until it has a row). A `namespaces` row renames every declaration in a namespace and every reference to it. A `renames` row renames one declaration (with the declarations in it, such as its lemmas `x.union_left`) whose name a renamed one would take: a collision resolved deliberately, applied first, at every use and definition the built tree's Lean reference index (.ilean) records and where the old name is written qualified. A use that a new name would take from its declaration by Lean's namespace rule is qualified at the same time. `frozen` files are records of a past commit or text only the maintainer edits: they keep the old names (CLAUDE.md gets its approved wording by hand in the move PR).",
+  "frozen": [
+    "assurance/accounting/**",
+    "assurance/releases/**",
+    "assurance/reproductions/**",
+    "qualification/**",
+    "tests/roadmap/bitops/qualified/**",
+    "REVIEW_COVERAGE.tsv",
+    "CLAUDE.md",
+    "AGENTS.md"
+  ],
+  "namespaces": [
+    {
+      "from": "Zig.Full", "to": "Zig",
+      "why": "`Full` named the full-state logic beside the legacy one, which is deleted: the one logic's declarations are the library's own (maintainer decision 2026-12-21)."
+    }
+  ],
+  "renames": [
+    {"from": "Zig.sep_comm", "to": "Zig.Assn.sep_comm", "module": "ZigLean.Sep.Assert", "why": "Heap-level laws of `Assn` (Sep/Base) beside `Assn.emp` and `Assn.sep`: the logic's `FAssn` laws (Zig.Full.sep_comm, ...) take the plain names."},
+    {"from": "Zig.sep_assoc", "to": "Zig.Assn.sep_assoc", "module": "ZigLean.Sep.Assert", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_assoc'", "to": "Zig.Assn.sep_assoc'", "module": "ZigLean.Sep.Assert", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_mono", "to": "Zig.Assn.sep_mono", "module": "ZigLean.Sep.Assert", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_emp", "to": "Zig.Assn.sep_emp", "module": "ZigLean.Sep.Assert", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_lift", "to": "Zig.Assn.sep_lift", "module": "ZigLean.Sep.Assert", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_comm_eq", "to": "Zig.Assn.sep_comm_eq", "module": "ZigLean.Sep.Base.Pts", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_assoc_eq", "to": "Zig.Assn.sep_assoc_eq", "module": "ZigLean.Sep.Base.Pts", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_left_comm_eq", "to": "Zig.Assn.sep_left_comm_eq", "module": "ZigLean.Sep.Base.Pts", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_emp_eq", "to": "Zig.Assn.sep_emp_eq", "module": "ZigLean.Sep.Base.Pts", "why": "As Zig.sep_comm."},
+    {"from": "Zig.emp_sep_eq", "to": "Zig.Assn.emp_sep_eq", "module": "ZigLean.Sep.Base.Pts", "why": "As Zig.sep_comm."},
+    {"from": "Zig.Covers", "to": "Zig.Heap.Covers", "module": "ZigLean.Sep.AllocSpec.Ops", "why": "A heap-level region predicate (`h : Heap`) of Sep/Base: the logic's Zig.Full.Covers (a location's footprint) takes the plain name."},
+    {"from": "Zig.OwnsAt", "to": "Zig.Heap.OwnsAt", "module": "ZigLean.Sep.AllocSpec.Ops", "why": "As Zig.Covers (the logic's Zig.Full.OwnsAt is of an `FAssn`)."},
+    {"from": "Zig.loop_run", "to": "Zig.M.loop_run", "module": "ZigLean.Loop", "why": "The unfolding of `Zig.loop` over `M`: the logic's unfolding over `MM` (Zig.Full.loop_run) takes the plain name."},
+    {"from": "Zig.readOpts_zero", "to": "Zig.readOpts_zero_of_floor", "module": "Proofs.Threads.Proofs", "why": "An example family's step fact (option 0 of a read under the floor) takes no library name: the library lemma Zig.Full.readOpts_zero takes the plain name."},
+    {"from": "Threads.CaseContracts.V0_15_2.H_6c696e7578.Zig.readOpts_zero", "to": "Threads.CaseContracts.V0_15_2.H_6c696e7578.Zig.readOpts_zero_of_floor", "module": "Proofs.Threads.ProofsCases", "why": "The case copy of Zig.readOpts_zero follows its public block (scripts/gen-integrity.py instances)."}
+  ],
+  "groups": [
+    {
+      "from": "ZigLean.Sep", "to": "ZigLean.Sep.Base", "whole": true,
+      "why": "The heap-level layer under `up P` (Heap, Assn) joins its `*_run` lemmas in Base, so ZigLean/Sep holds only the logic's directories.",
+      "modules": ["Assert", "Heap"]
+    },
+    {
+      "from": "ZigLean.Sep.AllocSpec", "to": "ZigLean.Sep.Base", "whole": true,
+      "why": "`AllocSpec` names the deleted legacy judgment; what is left is heap-level vocabulary (region permissions, ownership facts of allocator operations, the MemM normal form) beside Base/Alloc.",
+      "modules": ["Norm", "Ops", "Region"]
+    },
+    {
+      "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Core", "whole": true,
+      "why": "`Full/` named the full-state logic beside the legacy one, which is deleted; its modules become ZigLean/Sep's own directories. Core: the resources, the three judgments and FErrTriple, structural, loop, cost and stack rules, ghost state, claims and admissible inputs.",
+      "modules": ["ACell", "Claims", "Conc", "Const", "Cost", "Disjoint", "ErrTriple", "Extent", "Ghost", "Init", "Logic", "Loop", "MemAuth", "OwnedBound", "Res", "Seq", "Stack", "StackDepth", "Strength", "Tame", "Tick", "Triple", "Witness", "WitnessStart"]
+    },
+    {
+      "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Mem", "whole": true,
+      "why": "Rules of generated code over memory: blocks, arrays, slices, structs, unions, typed values, error unions through pointers, pointer operations, locals, the C ABI, devices.",
+      "modules": ["Abi", "Arr", "ArrRead", "Block", "BytesCut", "Device", "Fields", "IntSteps", "Local", "Ops", "Parts", "Slice", "Struct", "Tagged", "Try", "TryPayload", "Typed"]
+    },
+    {
+      "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Atomic", "whole": true,
+      "why": "Atomic points-to and the sequential atomic rules.",
+      "modules": ["Atomic", "AtomicPlain", "AtomicPtr", "AtomicRules"]
+    },
+    {
+      "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Alloc", "whole": true,
+      "why": "The allocator contract (FAllocSpec), regions, reclamation, reset ledgers, the std.mem.Allocator wrappers and sentinel buffers.",
+      "modules": ["AllocBridge", "AllocSpec", "Reclaim", "Region", "ResetLedger", "SentinelBuf", "Wrappers"]
+    },
+    {
+      "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Inv", "whole": true,
+      "why": "The library families that air2lean-invgen instantiates (P09): list segments, prefixes, sums, item moves.",
+      "modules": ["ArrMove", "ListSeg", "Prefix", "TSum"]
+    },
+    {
+      "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Os", "whole": true,
+      "why": "Rules of the OS primitives the std proofs end at (mmap, macOS malloc, futex rows, host requests), each under its premise.",
+      "modules": ["EnvHost", "Malloc", "Mmap", "OsFutex"]
+    },
+    {
+      "from": "ZigLean.Conc", "to": "ZigLean.Sep.Os", "whole": false,
+      "why": "OsRules is premise evidence whose only user is Os/OsFutex; engine-ledger row 71 names moving it next to its user as this directory step.",
+      "modules": ["OsRules"]
+    },
+    {
+      "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Thread", "whole": true,
+      "why": "Thread triples, threads' parts, spawn and join, thread-local storage, shared resources, futures and the WP steps of a thread's run.",
+      "modules": ["Client", "Future", "Share", "Thread", "ThreadCall", "ThreadFacts", "ThreadLoop", "ThreadOwned", "ThreadRest", "ThreadSpawn", "ThreadStep", "ThreadTls", "WPSolo", "WPSteps"]
+    },
+    {
+      "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Sync", "whole": true,
+      "why": "The sync contracts and their models (MutexImpl, CondImpl, EventImpl, SemImpl, RwLockImpl over FLock, FCond, FSem, FRw, shared words), for every implementation.",
+      "modules": ["Cond", "CondEpoch", "CondInv", "CondProd", "CondWindow", "Event", "Lock", "LockOrder", "LockPair", "LockProd", "LockProdEnds", "LockProdStop", "LockProdThreads", "LockRest", "LockRules", "LockSteps", "LockWord", "Mutex", "RwLock", "RwLockBase", "RwLockEnds", "RwLockGhost", "RwLockImpl", "RwLockProd", "RwLockStart", "RwLockThreads", "RwProdBytes", "RwProdStart", "RwProdStop", "Sem", "StructRest", "Word", "WordNewest", "WordRules"]
+    },
+    {
+      "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Std", "whole": true,
+      "why": "Translated std implementations proved against those contracts once for every program and version (Io.Mutex, Io.Condition, Io.Event, Io.Semaphore, Io.RwLock, Thread.Mutex, Thread.Condition, Thread.ResetEvent, Thread.Futex.wake).",
+      "modules": ["IoCond", "IoEvent", "IoMutex", "IoRwLock", "IoSem", "ThreadCond", "ThreadEvent", "ThreadFutex", "ThreadMutex"]
+    },
+    {
+      "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Iface", "whole": true,
+      "why": "Calls through vtables and the interface contracts (FnSpec, CAllocSpec, maps, queues, writers; docs/interfaces.md).",
+      "modules": ["Dispatch", "MapIface", "Queue", "WriterIface"]
+    },
+    {
+      "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Fsym", "whole": true,
+      "why": "The symbolic executor, its registries and backends, and the framework in one import (AutoAll); the precompiled Fsym library's roots.",
+      "modules": ["Auto", "AutoAll", "AutoArith", "AutoAttr", "AutoClaims", "AutoConc", "AutoPrim", "AutoReport", "AutoRules", "AutoThread", "AutoWP"]
+    },
+    {
+      "from": "Proofs.Gate", "to": "Proofs.Sync.Gate", "whole": true,
+      "why": "Proofs/<Family> is one example family (examples/<family>, its Gen and case modules). A code structure only one family instantiates lives under that family, as Proofs/Sync/Mailbox/ beside Mailbox.lean.",
+      "modules": ["IoCode", "Ops", "Protocol", "Start", "Steps"]
+    },
+    {
+      "from": "Proofs.RwRead", "to": "Proofs.Sync.RwRead", "whole": true,
+      "why": "Instantiated only by Proofs/Sync/RwLockFixture(Cases).",
+      "modules": ["Code", "Ops", "Protocol", "Start", "Stop", "Threads"]
+    },
+    {
+      "from": "Proofs.SemCounter", "to": "Proofs.Sync.SemCounter", "whole": true,
+      "why": "Instantiated only by Proofs/Sync/SemCounter(Cases).",
+      "modules": ["Code", "Mem", "Ops", "Protocol", "Start", "Steps"]
+    },
+    {
+      "from": "Proofs.SnapshotCache", "to": "Proofs.Sync.SnapshotCache", "whole": true,
+      "why": "Instantiated only by Proofs/Sync/SnapshotCache(Cases).",
+      "modules": ["Client"]
+    },
+    {
+      "from": "Proofs.Handoff", "to": "Proofs.Shared.Handoff", "whole": true,
+      "why": "A code structure that several families instantiate (Sync and Threadsync) lives under Proofs/Shared/, so a top-level Proofs directory is always a family.",
+      "modules": ["IoCode", "Layout", "Ops", "Protocol", "Start", "Steps", "ThreadCode"]
+    },
+    {
+      "from": "Proofs.MutexCounter", "to": "Proofs.Shared.MutexCounter", "whole": true,
+      "why": "Instantiated by Sync and Threadsync.",
+      "modules": ["IoCode", "Protocol", "ThreadCode"]
+    },
+    {
+      "from": "Proofs.Counted", "to": "Proofs.Shared.Counted", "whole": true,
+      "why": "The counted worker loop shared by MutexCounter, RwRead and SemCounter.",
+      "modules": ["Loop"]
+    },
+    {
+      "from": "Proofs.Detach", "to": "Proofs.Models.Detach", "whole": true,
+      "why": "Proofs of Lean model programs over the concurrency model's rules (no translation, no family): Proofs/Models/.",
+      "modules": ["Transfer", "Worker"]
+    },
+    {
+      "from": "Proofs.Cancel", "to": "Proofs.Models.Cancel", "whole": true,
+      "why": "Lean model programs of Io cancellation (no translation, no family).",
+      "modules": ["Client", "Group", "Spurious"]
+    }
+  ]
+}

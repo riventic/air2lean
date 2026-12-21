@@ -35,7 +35,9 @@ fails on an entry that the tree has and the file lacks (a new judgment, tactic, 
 user), on an entry that the file has and the tree lacks (delete it), and, with a base revision
 (`--base`; in CI the pull request's base branch or `main`), on an entry that the base's file lacks
 unless it records the coordinator's approval (`"approved": "<who, date, where>"`): the file only
-shrinks except by an explicit, reviewed decision.
+shrinks except by an explicit, reviewed decision. A module moved by a relocation file
+(`assurance/relocations/*.json`, scripts/regen.py `--relocate`) keeps its entries: a base entry
+counts under its module's new name too (`relocated_key`), and nothing else about it changes.
 
 A judgment is recognised by name (`SUFFIXES`) and by structure (`structural_judgment`: a Prop-valued
 declaration over a program and an assertion, a contract structure with program fields and an
@@ -59,6 +61,7 @@ import subprocess
 import sys
 
 FILE = "assurance/proof-framework.json"
+RELOCATIONS = "assurance/relocations"
 STATUSES = ("target", "legacy-to-retire")
 
 # Names of program judgments (relations between a precondition, a program and a postcondition,
@@ -492,6 +495,27 @@ def base_revision(root, explicit):
     return ref
 
 
+def relocated_modules(root):
+    """old module -> new module of every group of every relocation file (schema
+    `air2lean-relocation/1`: a group moves `modules` from `from` to `to`)."""
+    moves = {}
+    for path in sorted((root / RELOCATIONS).glob("*.json")):
+        for group in json.loads(path.read_text()).get("groups", []):
+            moves.update({f"{group['from']}.{m}": f"{group['to']}.{m}" for m in group["modules"]})
+    return moves
+
+
+def relocated_key(key, moves):
+    """A base entry's key with its module (a judgment, tactic or registry) or file (a legacy user, a
+    tactic use) at the place a relocation moved it to."""
+    if key[0] in ("judgment", "tactic", "registry"):
+        return (*key[:-1], moves.get(key[-1], key[-1]))
+    module = key[1][:-len(".lean")].replace("/", ".") if key[1].endswith(".lean") else None
+    if module in moves:
+        return (key[0], moves[module].replace(".", "/") + ".lean", *key[2:])
+    return key
+
+
 def comparison_entries(root, rev):
     """Read the inventory from a commit, never from the index or a path expression."""
     prefix = f"{FILE}: cannot read comparison base {rev!r}; "
@@ -574,6 +598,8 @@ def main(argv=None):
         except ValueError as error:
             errors.append(str(error))
         else:
+            moves = relocated_modules(root)
+            before.update({relocated_key(k, moves): e for k, e in list(before.items())})
             # A status is part of the ratchet too: an entry to retire stays to retire, also when it
             # moves (same name and kind, another module), unless the flip records its own approval.
             now = entry_keys(old)

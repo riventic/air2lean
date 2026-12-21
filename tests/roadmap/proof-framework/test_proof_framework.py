@@ -380,6 +380,32 @@ class Ratchet(unittest.TestCase):
         (self.repo / pf.FILE).write_text(json.dumps(data, indent=2) + "\n")
         self.assertEqual(self.check(), 0)
 
+    def test_relocated_entry_is_not_new(self):
+        # scripts/regen.py --relocate: a module that a relocation file moves keeps its entries, also
+        # one without an approval of its own (a seeded `target` entry such as `FTriple`'s).
+        (self.repo / "Dir").mkdir()
+        (self.repo / "Dir/A.lean").write_text("def DirTriple : Prop := True\n")
+        git(self.repo, "add", ".")
+        pf.main(["--root", str(self.repo), "--write"])
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-qm", "seeded")
+        (self.repo / "Dir2").mkdir()
+        git(self.repo, "mv", "Dir/A.lean", "Dir2/A.lean")
+        pf.main(["--root", str(self.repo), "--write"])
+        entry = next(e for e in json.loads((self.repo / pf.FILE).read_text())["judgments"] if e["name"] == "DirTriple")
+        self.assertEqual((entry["module"], "approved" in entry), ("Dir2.A", False))
+        code, err = self.diagnostics()
+        self.assertEqual(code, 1)
+        self.assertIn("is not in HEAD's file", err)
+        (self.repo / pf.RELOCATIONS).mkdir(parents=True)
+        group = {"from": "Dir", "to": "Dir2", "modules": ["A"]}
+        (self.repo / pf.RELOCATIONS / "t.json").write_text(json.dumps({"groups": [group]}))
+        self.assertEqual(self.check(), 0)
+        # only the recorded move: another target is new
+        group["to"] = "Dir3"
+        (self.repo / pf.RELOCATIONS / "t.json").write_text(json.dumps({"groups": [group]}))
+        self.assertEqual(self.check(), 1)
+
     def test_new_legacy_user_fails(self):
         (self.repo / "New.lean").write_text("import ZigLean.Conc.Csl\n")
         self.assertEqual(self.check(), 1)
