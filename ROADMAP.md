@@ -146,7 +146,7 @@ general synchronization library ([standard models](docs/std-models.md)).
 
 | Track | State |
 |---|---|
-| Encode/decode exactness (`codex/enc-exactness`) | Parked; its two soundness bugs are fixed on main ([#286](https://github.com/riventic/air2lean/pull/286)); two rows of [enc-exactness](docs/architecture-audit/enc-exactness.md) stay open. Resumes first after the goal (soundness). |
+| Encode/decode exactness | Every row of [enc-exactness](docs/architecture-audit/enc-exactness.md) is closed. Left: the C backend's padded integers, which the translator rejects ([L09](assurance/register/L09.md)). |
 | Canon out of the trusted base | Certificates report every fired Canon rewrite (Stage 0) and `renumber` is proved (Stage 2). Next: Stage 1 (lazy poison, deletes `sinkPastChecks`) after the goal, Stage 3 (cells). `codex/canon-cert` stays parked. |
 | Windows target (`codex/windows-target`) | Parked: `x86_64-windows-gnu` profile, fail-closed checks for OS-backed models, a local Wine differential (T04). |
 | Smaller exporter patch (`codex/exporter-split`) | Parked: a minimal per-version hook, serialization built separately, byte-identical exports. |
@@ -155,7 +155,7 @@ general synchronization library ([standard models](docs/std-models.md)).
 
 ## Remaining order after the goal
 
-1. Soundness tracks first: encode/decode exactness, V01/V02 Stage 1 (lazy poison, SEM-08 (proposed id, not yet allocated; not implemented)), S5/S6
+1. Soundness tracks first: V01/V02 Stage 1 (lazy poison, SEM-08 (proposed id, not yet allocated; not implemented)), S5/S6
    steps D and E.
 2. Residuals of merged batches: Q01 (floats, threads, allocators and generics in the program
    generator), V06; the scoped follow-ups of entries closed on 2026-11-24, which have no
@@ -346,10 +346,9 @@ Reorganize directories separately.
 
 ### Semantics and certificates
 
-**Soundness first.** Reproduce the two open [encoding audit](docs/architecture-audit/enc-exactness.md)
-rows with current pins in [enc-exactness](tests/roadmap/enc-exactness/) before changing
-the model. Check older Boolean padding and optional error-code padding separately.
-Distinguish bits guaranteed by the compiler from one observed byte. Require a round
+**Soundness first.** The [encoding audit](docs/architecture-audit/enc-exactness.md) has no
+open row. For a new value kind, backend or version add its row to
+[enc-exactness](tests/roadmap/enc-exactness/) before changing the model. Distinguish bits guaranteed by the compiler from one observed byte. Require a round
 trip for defined values and reject or model unspecified bits explicitly. For S5/S6
 follow [the hand-model retirement plan](docs/std-models.md) through steps D and E.
 Check actual translated `Thread.Futex` and `Io.Threaded` implementations down to OS
