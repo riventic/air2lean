@@ -1277,11 +1277,12 @@ def CheckCtx.checkOutlineAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except 
 `lse2`, or without CPU features (`Dialect.scLoad16ViaLdp`). LLVM lowers it to `ldp` followed by
 `dmb ish` at every recorded Zig version: not an RCsc Load-Acquire, so a `seq_cst` store before it
 in the same thread (`stlr`) can be ordered after it, and store buffering between `seq_cst`
-operations, which the model's SC floors (`ZigLean/Mem/Thread.lean`, premise ORD-06) exclude, is
-architecturally allowed (`docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`). Conservative:
-the load is rejected without looking for such a store. `.acquire` and `.monotonic` 16-byte loads
-are within the model (`ldp; dmb ishld`, `ldp`), and so is every other `seq_cst` op of the
-`lower` rows of `tests/roadmap/aarch64-abi` (the RCsc rule of `Lowering.lean`). -/
+operations, which `seq_cst` excludes (RC11), is architecturally allowed
+(`docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`). Conservative: the model reads `seq_cst`
+as `acq_rel` (ORD-03) and so admits that outcome, and the load is rejected without looking for such
+a store. `.acquire` and `.monotonic` 16-byte loads are accepted (`ldp; dmb ishld`, `ldp`), and so is
+every other `seq_cst` op of the `lower` rows of `tests/roadmap/aarch64-abi`, which all pass the RCsc
+rule of `Lowering.lean`. -/
 def CheckCtx.checkSeqCstLowering (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let .atomicLoad ptr .seqCst := op | return
   let some d := cx.dialect | return

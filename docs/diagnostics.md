@@ -118,7 +118,7 @@ packed struct backed by `u128`, a padded width up to 128 bits) for an aarch64 CP
 for an aarch64 profile without CPU features (`Dialect.scLoad16ViaLdp`). LLVM lowers it to `ldp`
 followed by `dmb ish`, which is not an RCsc Load-Acquire: a `seq_cst` store (`stlr`) before it in
 the same thread can be reordered after it, so store buffering between `seq_cst` operations, which
-the model's SC floors exclude, is architecturally allowed
+`seq_cst` excludes, is architecturally allowed
 ([architecture-audit/2026-12-14-sc-load-128-lse2.md](architecture-audit/2026-12-14-sc-load-128-lse2.md),
 [aarch64-abi.md](aarch64-abi.md#lowering-of-atomics)). The rejection is conservative: it does not
 look for the earlier store. An `.acquire` or `.monotonic` 16-byte load, and a CPU without `lse2`

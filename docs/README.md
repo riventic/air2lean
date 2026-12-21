@@ -188,6 +188,7 @@ Findings, concurrency and atomics:
 [`os_unfair_lock` word](architecture-audit/2026-12-08-os-unfair-lock-word.md),
 [16-byte outline CAS](architecture-audit/2026-12-08-outline-cas16-torn-read.md),
 [128-bit seq_cst load with LSE2](architecture-audit/2026-12-14-sc-load-128-lse2.md),
+[SC floors and mixed orders](architecture-audit/2026-12-21-sc-floors-mixed-orders.md),
 [memory model and target binding](architecture-audit/memory-model-target-binding.md),
 [seen-floor frame obstruction](architecture-audit/seen-floor-frame-obstruction.md).
 
