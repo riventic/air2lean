@@ -373,12 +373,12 @@ theorem stop {G : ThreadId → Gh Xc} {rXA : Res} {m : Mem} {t : ThreadId}
       exact sep_emp.mp h'
   have hplain : ∀ {r : Res}, r.gh = Ghost.unit → ∀ l, r.shared l = none :=
     fun h l => (Res.excl_eq_erase (by rw [h]; rfl)).2 l
-  have hemp : ∀ r, (M b o).R G r → ∀ l, r.shared l = none := fun r h l => by
+  have hemp : ∀ G', ((M b o).R G').Unshared := fun G' r h l => by
     have h' : emp r := h
     exact hplain h'.2.2 l
   -- the two locks
   obtain ⟨r0, hs0, ho0⟩ := FLock.Pair.stop hi hs hk hFA hFB hgA hgB hall
-    (.of_R fun _ => hemp)
+    (.of_R hemp)
     (fun _ rB _ hR => .none fun l => .inr (hplain (hcnt rB hR).2.2 l))
   have hs0' : ((fun r => r = (M b o).own G m t) ⋆
       ((fun r => r = (M b o (Xc := Xc)).wordR m) ⋆
