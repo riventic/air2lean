@@ -40,6 +40,7 @@ of them is uncovered, so no covered entry stays an opaque.
 
 namespace Air2Lean
 
+open Zig.Isa hiding Block Fault
 open Zig.Isa.X86
 
 inductive AsmIsaError where
@@ -79,13 +80,15 @@ def x86Gpr? (name : String) : Option (Fin 16 × Width) :=
   let found := (legacy.findSome? fun (names, w) => (names.idxOf? name).map (·, w)) <|> extended
   found.bind fun (n, w) => if h : n < 16 then some (⟨n, h⟩, w) else none
 
-/-- The location of each operand (AIR order: outputs, then inputs). -/
-def asmIsaLocs (outputs inputs : Array AsmOperand) : Except AsmIsaError (Array Loc) := do
-  let pin (name : String) : Except AsmIsaError Loc :=
-    match x86Gpr? name with
-    | some (r, _) => pure (.reg r)
+/-- The location of each operand (AIR order: outputs, then inputs), on an architecture whose
+general register names are `gpr?`. -/
+def asmIsaLocsOf {R : Type} (gpr? : String → Option R) (outputs inputs : Array AsmOperand) :
+    Except AsmIsaError (Array (Loc R)) := do
+  let pin (name : String) : Except AsmIsaError (Loc R) :=
+    match gpr? name with
+    | some r => pure (.reg r)
     | none => throw (.uncovered s!"the pinned register '{name}' is not a general register")
-  let mut locs : Array Loc := #[]
+  let mut locs : Array (Loc R) := #[]
   for (o, k) in outputs.zipIdx do
     let some po := parseAsmOutput o.constraint
       | throw (.uncovered s!"output constraint '{o.constraint}'")
@@ -110,9 +113,13 @@ def asmIsaLocs (outputs inputs : Array AsmOperand) : Except AsmIsaError (Array L
     locs := locs.push loc
   return locs
 
+/-- The operand locations of an x86_64 block. -/
+def asmIsaLocs (outputs inputs : Array AsmOperand) : Except AsmIsaError (Array (Loc Reg)) :=
+  asmIsaLocsOf (fun name => (x86Gpr? name).map (·.1)) outputs inputs
+
 /-- One operand of an instruction. -/
 inductive AsmIsaArg where
-  | loc (l : Loc) (w : Width) (isRegister : Bool)
+  | loc (l : Loc Reg) (w : Width) (isRegister : Bool)
   | imm (v : Int)
 
 /-- A decimal or `0x` integer, with an optional sign. -/
@@ -132,7 +139,7 @@ def asmIsaInt? (s : String) : Option Int :=
   value?.map fun n => if neg then -(n : Int) else n
 
 /-- The operand text `text` of an instruction: `%[name]`, `%%reg` or `$n`. -/
-def asmIsaArg (names : Array String) (locs : Array Loc) (widths : Array Width) (text : String) :
+def asmIsaArg (names : Array String) (locs : Array (Loc Reg)) (widths : Array Width) (text : String) :
     Except AsmIsaError AsmIsaArg :=
   match text.toList with
   | '%' :: '[' :: rest =>
@@ -206,7 +213,10 @@ whatever its operands are (`air2lean --print-asm-isa-table`). -/
 def asmIsaStmts (arch source : String) (regions : List AsmRegion) :
     Except AsmIsaError (List AsmStmt) := do
   unless asmTargetArch arch == "x86_64" do
-    throw (.uncovered s!"there is no instruction model for target '{asmTargetArch arch}'")
+    -- The aarch64 model (`ZigLean/Isa/A64.lean`, `Air2Lean/AsmIsaA64.lean`) is not a premise yet:
+    -- ASM-07 covers x86_64 only, so no aarch64 block becomes a defined function.
+    throw (.uncovered s!"no premise covers an instruction model for target \
+      '{asmTargetArch arch}' (ASM-07 is about x86_64)")
   let stmts ← match asmTemplateStmts arch source with
     | .ok stmts => pure stmts
     | .error e => throw (.uncovered e)
@@ -221,7 +231,7 @@ def asmIsaStmts (arch source : String) (regions : List AsmRegion) :
   return stmts
 
 /-- One statement as an instruction of the model. -/
-def asmIsaInstr (names : Array String) (locs : Array Loc) (widths : Array Width)
+def asmIsaInstr (names : Array String) (locs : Array (Loc Reg)) (widths : Array Width)
     (stmt : AsmStmt) : Except AsmIsaError Instr := do
   let args ← stmt.operands.mapM (asmIsaArg names locs widths)
   let suffix? ← asmIsaSuffix stmt
@@ -282,12 +292,15 @@ def asmIsaInstr (names : Array String) (locs : Array Loc) (widths : Array Width)
     | _ => throw (.uncovered s!"'{stmt.mnemonic}' with operands {stmt.operands}")
   | _ => throw (.uncovered s!"instruction '{stmt.mnemonic}' is not modelled")
 
-def asmIsaLocName : Loc → String
-  | .reg r => (["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"][r.val]?).getD s!"r{r.val}"
-  | .vreg k => s!"operand {k} (a register)"
-  | .mem k => s!"operand {k} (memory)"
+def x86RegName (r : Reg) : String :=
+  (["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"][r.val]?).getD s!"r{r.val}"
 
-def asmIsaViolation (stmts : List AsmStmt) (v : Violation) : String :=
+def asmIsaViolation {R : Type} (regName : R → String) (stmts : List AsmStmt) (v : Violation R) :
+    String :=
+  let asmIsaLocName : Loc R → String
+    | .reg r => regName r
+    | .vreg k => s!"operand {k} (a register)"
+    | .mem k => s!"operand {k} (memory)"
   let at_ (i : Nat) : String := match stmts[i]? with
     | some s => s!"instruction {i} ('{s.mnemonic} {", ".intercalate s.operands}')"
     | none => s!"instruction {i}"
@@ -307,6 +320,41 @@ def asmIsaViolation (stmts : List AsmStmt) (v : Violation) : String :=
   | .undeclaredWrite i l => s!"{at_ i} writes {asmIsaLocName l}, which is neither an output nor \
       a clobber of the block"
   | .outputUndefined k => s!"output {k} is not written by the block at the width of its type"
+
+/-- The checked block of decoded instructions, on any architecture: `stmts` are the template's
+statements, `locs` the operand locations (`asmIsaLocsOf`), `widths` the operands' widths, `decode`
+one statement as an instruction and `clobbers` the clobbered registers. -/
+def asmIsaRegsBlock {I R : Type} [DecidableEq R] [InstrSet I R] (regName : R → String)
+    (stmts : List AsmStmt) (outputs inputs : Array AsmOperand) (locs : Array (Loc R))
+    (widths : Array Width) (decode : AsmStmt → Except AsmIsaError I) (clobbers : List R) :
+    Except AsmIsaError (Zig.Isa.Block I R) := do
+  let instrs ← stmts.mapM decode
+  let at_ (k : Nat) : Loc R × Width := (locs[k]?.getD (.vreg k), widths[k]?.getD .w64)
+  let outs := (List.range outputs.size).map at_
+  let rw := (outputs.toList.zipIdx.filter (·.1.isReadWrite)).map fun (_, k) => at_ k
+  let early := outputs.toList.zipIdx.filterMap fun (o, k) =>
+    if ((parseAsmOutput o.constraint).map (·.earlyClobber)).getD false then some (at_ k).1 else none
+  let block : Zig.Isa.Block I R := {
+    instrs
+    inputs := (List.range inputs.size).map (fun j => at_ (outputs.size + j)) ++ rw
+    outputs := outs
+    early
+    clobbers := clobbers.eraseDups }
+  match block.check with
+  | some v => throw (.violation (asmIsaViolation regName stmts v))
+  | none => pure block
+
+/-- The widths of the operands, from the bit widths of their types. -/
+def asmIsaOperandWidths (operands : Array AsmOperand) (bits : Array Nat) :
+    Except AsmIsaError (Array Width) := do
+  let mut widths : Array Width := #[]
+  for (o, bits) in operands.zip bits do
+    let some w := isaWidth? bits
+      | throw (.uncovered s!"operand '{o.name}' is {bits} bits wide, not 8, 16, 32 or 64")
+    widths := widths.push w
+  unless widths.size == operands.size do
+    throw (.uncovered "an operand has no known width")
+  return widths
 
 /-- A decoded block: register instructions (`Zig.Isa.X86.Block`) or one `rep` string
 instruction over the entry's memory regions (`Zig.Isa.X86.StrBlock`). -/
@@ -385,34 +433,15 @@ def asmIsaBlock (arch source : String) (outputs inputs : Array AsmOperand)
   if !regions.isEmpty then
     return .str (← asmIsaStrBlock stmts outputs inputs inBits clobbers regions)
   let operands := outputs ++ inputs
-  let mut widths : Array Width := #[]
-  for (o, bits) in operands.zip (outBits ++ inBits) do
-    let some w := isaWidth? bits
-      | throw (.uncovered s!"operand '{o.name}' is {bits} bits wide, not 8, 16, 32 or 64")
-    widths := widths.push w
-  unless widths.size == operands.size do
-    throw (.uncovered "an operand has no known width")
+  let widths ← asmIsaOperandWidths operands (outBits ++ inBits)
   let locs ← asmIsaLocs outputs inputs
-  let names := operands.map (·.name)
-  let instrs ← stmts.mapM (asmIsaInstr names locs widths)
-  let at_ (k : Nat) : Loc × Width := (locs[k]?.getD (.vreg k), widths[k]?.getD .w64)
-  let outs := (List.range outputs.size).map at_
-  let rw := (outputs.toList.zipIdx.filter (·.1.isReadWrite)).map fun (_, k) => at_ k
-  let early := outputs.toList.zipIdx.filterMap fun (o, k) =>
-    if ((parseAsmOutput o.constraint).map (·.earlyClobber)).getD false then some (at_ k).1 else none
-  let block : Block := {
-    instrs
-    inputs := (List.range inputs.size).map (fun j => at_ (outputs.size + j)) ++ rw
-    outputs := outs
-    early
-    clobbers := (clobbers.toList.filterMap fun c => (x86Gpr? c).map (·.1)).eraseDups }
-  match block.check with
-  | some v => throw (.violation (asmIsaViolation stmts v))
-  | none => pure (.regs block)
+  .regs <$> asmIsaRegsBlock x86RegName stmts outputs inputs locs widths
+    (asmIsaInstr (operands.map (·.name)) locs widths)
+    (clobbers.toList.filterMap fun c => (x86Gpr? c).map (·.1))
 
 /-! ## Rendering (the generated `airIsa_<hash>_block`) -/
 
-def asmIsaRenderLoc : Loc → String
+def asmIsaRenderLoc : Loc Reg → String
   | .reg r => s!"(.reg {r.val})"
   | .vreg k => s!"(.vreg {k})"
   | .mem k => s!"(.mem {k})"
@@ -447,8 +476,8 @@ def asmIsaRenderInstr : Instr → String
 /-- The block as a Lean structure instance body (the fields, one per line). -/
 def asmIsaRenderBlock (b : Block) : List String :=
   let list (xs : List String) : String := "[" ++ ", ".intercalate xs ++ "]"
-  let bare (l : Loc) : String := ((asmIsaRenderLoc l).drop 1).dropEnd 1 |>.toString
-  let operand (lw : Loc × Width) : String := s!"({bare lw.1}, {asmIsaRenderWidth lw.2})"
+  let bare (l : Loc Reg) : String := ((asmIsaRenderLoc l).drop 1).dropEnd 1 |>.toString
+  let operand (lw : Loc Reg × Width) : String := s!"({bare lw.1}, {asmIsaRenderWidth lw.2})"
   [s!"  instrs := {list (b.instrs.map asmIsaRenderInstr)}",
    s!"  inputs := {list (b.inputs.map operand)}",
    s!"  outputs := {list (b.outputs.map operand)}",

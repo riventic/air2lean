@@ -55,6 +55,7 @@ the model, which is keyed by the instruction, not by the encoding.
 
 namespace Air2Lean
 
+open Zig.Isa hiding Block Fault
 open Zig.Isa.X86
 
 /-! ## The family -/
@@ -95,7 +96,7 @@ def isaExplicit : Instr → List Src
   | .div _ src => [.loc src]
 
 /-- The instruction with each location and immediate replaced. -/
-def isaMap (f : Loc → Loc) (g : BitVec 64 → BitVec 64) : Instr → Instr
+def isaMap (f : Loc Reg → Loc Reg) (g : BitVec 64 → BitVec 64) : Instr → Instr
   | .bin op w src dst =>
     .bin op w (match src with | .loc l => .loc (f l) | .imm v => .imm (g v)) (f dst)
   | .un op w dst => .un op w (f dst)
@@ -181,7 +182,7 @@ def asmIsaShapesOf (arch source : String) (outputs inputs : Array AsmOperand) (b
 /-- Every form of the model: operand slot `j` of kind register is `.vreg j`, of kind memory
 `.mem j`, an immediate `.imm 0`; only the forms that exist (`Instr.encodable`). -/
 def asmIsaForms : List Instr :=
-  let locs (j : Nat) : List Loc := [.vreg j, .mem j]
+  let locs (j : Nat) : List (Loc Reg) := [.vreg j, .mem j]
   let srcs : List Src := (locs 0).map .loc ++ [.imm 0]
   (asmIsaWidths.flatMap fun w =>
     (asmIsaBinOps.flatMap fun op => srcs.flatMap fun s => (locs 1).map (Instr.bin op w s)) ++
@@ -311,7 +312,7 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
       | .reg r => !clobbered.contains r
       | _ => true
   -- An operand's type is as wide as the widest access (`divb`'s `ax`).
-  let widthOf (l : Loc) : Width :=
+  let widthOf (l : Loc Reg) : Width :=
     (foot.filter (·.1 == l)).foldl (fun acc (_, x) => if x.bits > acc.bits then x else acc) w
   -- With a memory operand, a write-only register output is early-clobber: its register may not
   -- hold the memory operand's address (`Block.check`'s stale address). A read-write output
@@ -321,19 +322,19 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
   let written := locs.filter fun l => stand.writes.any (·.1 == l)
   let readOnly := locs.filter fun l => !written.contains l
   let ordered := written ++ readOnly
-  let indexOf (l : Loc) : Nat := ordered.idxOf l
-  let body : Loc → String
+  let indexOf (l : Loc Reg) : Nat := ordered.idxOf l
+  let body : Loc Reg → String
     | .mem _ => "m"
     | .reg r => "{" ++ x86GprName r pinWidth ++ "}"
     | .vreg _ => "r"
-  let operand (l : Loc) (pre : String) : AsmIsaProbeOperand :=
+  let operand (l : Loc Reg) (pre : String) : AsmIsaProbeOperand :=
     { name := s!"o{indexOf l}", constraint := pre ++ body l, bits := (widthOf l).bits }
   let outputs := written.map fun l =>
     if stand.reads.any (·.1 == l) then operand l "+"
     else operand l (if hasMem && !l.isMem then "=&" else "=")
   let inputs := readOnly.map (operand · "")
   -- What the decoder gives for each location.
-  let final (l : Loc) : Loc := match l with
+  let final (l : Loc Reg) : Loc Reg := match l with
     | .mem _ => .mem (indexOf l)
     | .vreg _ => .vreg (indexOf l)
     | l => l

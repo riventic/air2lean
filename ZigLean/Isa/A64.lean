@@ -432,8 +432,8 @@ def Instr.locs (i : Instr) : List (Loc Reg) :=
 
 theorem Instr.effect_writes (i : Instr) (s : State Reg) :
     (i.effect s).map (fun e => (e.l, e.w)) = i.writes := by
-  unfold Instr.effect Instr.writes
-  cases i.dst <;> split <;> simp
+  rcases i with ⟨op, sz, dst, srcs⟩
+  cases dst <;> cases h : op.setsFlags <;> simp [Instr.effect, Instr.writes, h]
 
 theorem Instr.operands_place (f : Loc Reg → Loc Reg) (i : Instr) :
     (i.place f).operands = i.operands.map fun a => (a.1.place f, a.2) := by
@@ -513,7 +513,7 @@ theorem Instr.mem_locs {i : Instr} {l : Loc Reg} (h : l ∈ i.locs) :
   · refine .inl ⟨a.2, ?_⟩
     simp only [Instr.reads, List.mem_append, List.mem_flatMap, List.mem_map]
     exact .inl ⟨a, ha, l, hl, rfl⟩
-  · exact .inr ⟨i.sz.width, by simp [Instr.writes, h]⟩
+  · exact .inr ⟨i.sz.width, List.mem_append.mpr (.inl (List.mem_map.mpr ⟨l, h, rfl⟩))⟩
 
 instance : PlacedInstrSet Instr Reg where
   effect := Instr.effect

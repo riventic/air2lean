@@ -120,6 +120,12 @@ def asmFeaturesAarch64 : List AsmFeatureRow := [
   -- Armv8.0-A base A64 instructions over general registers.
   { mnemonics := ["nop", "yield", "isb", "rev", "rev16", "rev32", "clz", "cls", "rbit", "udiv",
       "sdiv"], features := [] },
+  -- The other instructions and aliases of the instruction model (`Air2Lean/AsmIsaA64.lean`), Armv8.0-A
+  -- base. (`tests/roadmap/asm-semantics/check-a64.sh` assembles every form with `-mcpu=generic`.)
+  { mnemonics := ["add", "adds", "sub", "subs", "cmp", "cmn", "neg", "negs", "adc", "adcs", "sbc",
+      "sbcs", "ngc", "ngcs", "and", "ands", "orr", "eor", "bic", "bics", "orn", "eon", "tst", "mvn",
+      "mov", "movz", "movn", "movk", "lsl", "lsr", "asr", "ror", "madd", "msub", "mul", "mneg", "csel",
+      "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cinv", "cneg"], features := [] },
   -- FEAT_CRC32 (optional in Armv8.0-A).
   { mnemonics := ["crc32b", "crc32h", "crc32w", "crc32x", "crc32cb", "crc32ch", "crc32cw",
       "crc32cx"], features := ["crc"] }]
