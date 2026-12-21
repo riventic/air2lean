@@ -25,14 +25,14 @@ theorem allocStack_ptrToOptional : FTriple plain
   fsym
 
 /-- `CLibc.entry`'s first commands (tests/roadmap/c-libc/CLibc/Gen.lean): the buffer, its
-undefined store and the `?*anyopaque` coercion for `memset`, walked with no residual goal. -/
-example : True := by
-  have : FTriple plain
-      (do let p ← Zig.allocStack 16 1
-          Zig.storeUndef (Vector (BitVec 8) 16) 1 p
-          Zig.ptrToOptional p) _ := by
-    fsym
-  trivial
+undefined store and the `?*anyopaque` coercion for `memset`, walked with no residual goal (the
+post inferred, as in `SepAuto.Infer`). -/
+theorem allocStack_storeUndef_ptrToOptional : ∃ Q, FTriple plain
+    (do let p ← Zig.allocStack 16 1
+        Zig.storeUndef (Vector (BitVec 8) 16) 1 p
+        Zig.ptrToOptional p) Q := by
+  apply Exists.intro
+  fsym
 
 /-- The same for a heap block (`alloc .heap`). -/
 theorem alloc_ptrToOptional : FTriple emp
