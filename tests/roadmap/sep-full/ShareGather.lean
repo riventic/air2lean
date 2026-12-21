@@ -95,19 +95,19 @@ def Rest : FAssn := fun r => ∀ l, r.shared l = none
 
 variable {v w : BitVec 32} {p : Ptr}
 
-theorem initWord_spec : FTTotalTriple plain (initWord v) (fun p => Rest ⋆ spts p 4 Frac.one v) := by
-  refine FTTotalTriple.eupd_post (Q := fun p => Rest ⋆ up (pts p 4 v)) ?_ fun p =>
+theorem initWord_spec : FTTriple plain (initWord v) (fun p => Rest ⋆ spts p 4 Frac.one v) := by
+  refine FTTriple.eupd_post (Q := fun p => Rest ⋆ up (pts p 4 v)) ?_ fun p =>
     EUpd.frameL EUpd.spts_whole
-  have h : FTTotalTriple plain (initWord v) (fun p => FAssn.ex fun b : BlockId =>
+  have h : FTTriple plain (initWord v) (fun p => FAssn.ex fun b : BlockId =>
       (bext b 4 .stack ⋆ plain) ⋆ up (pts p 4 v)) := by
     unfold initWord
     fsym
   exact h.conseq (fun _ h => h) fun p r ⟨b, hr⟩ => sep_mono_left (fun _ h =>
     (FAssn.Unshared.bext b 4 .stack).sep FAssn.Unshared.plain _ h) hr
 
-theorem rewrite_spec : FTTotalTriple (Rest ⋆ spts p 4 Frac.one v) (rewrite p w)
+theorem rewrite_spec : FTTriple (Rest ⋆ spts p 4 Frac.one v) (rewrite p w)
     (fun x => ⟪x = w⟫ ⋆ (Rest ⋆ up (pts p 4 w))) := by
-  refine FTTotalTriple.eupd (EUpd.frameL EUpd.spts_unwhole) ?_
+  refine FTTriple.eupd (EUpd.frameL EUpd.spts_unwhole) ?_
   unfold rewrite
   fsym
 
@@ -199,11 +199,11 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto v).init tgt g) (u : Thre
   obtain ⟨rO, ho⟩ := hi.own
   have hown : ownAt S ph u = shareRes S.H half := by
     unfold ownAt; rw [ite_eq_right hu0, ite_eq_left hl]
-  refine WP.map (WP.liftMem_fownedT (FTTotalTriple.load_sheap (H := S.H) (q := half) (v := v)
-      half_pos (by decide) hi.word) (ho.current u) rfl
+  refine WP.map (WP.liftMem_fowned (FTTotalTriple.load_sheap (H := S.H) (q := half) (v := v)
+      half_pos (by decide) hi.word).1 (ho.current u) rfl
     (by show u < m.threads.size; rw [hi.threads]; exact (live_lt hl).2)
     (by rw [hown]; exact shareRes_sheap _ _) fun x m' r' hF _ ho' hq _ hth _ _ _ _ hs => ?_)
-  obtain ⟨-, hq⟩ := FAssn.sep_lift.mp hq
+  obtain ⟨-, hq⟩ := Full.sep_lift.mp hq
   obtain rfl := sheap_eq hq
   rw [← hown, upd_same] at ho'
   refine ⟨.kid S.p true, ⟨ph, S, by rw [upd_ne _ _ (Ne.symm hu0)]; exact hi.main, hi.word, hi.rest,
@@ -376,25 +376,26 @@ theorem main_spec (σ : Placement) (d : Nat) :
   obtain ⟨ho, hp, hth, -⟩ := FOwned.start0_facts (σ := σ) (m := mem0 σ) rfl
   unfold prog body
   refine WP.map ?_
-  simp only [StateT.run_bind, callMC, StateT.run_lift]
-  refine WP.bind (WP.map (WP.liftMem_fownedT initWord_spec ho rfl
-    (by show 0 < (mem0 σ).threads.size; rw [hth]; decide) hp
-    fun p m₁ r₁ _ _ ho₁ hr₁ _ hth₁ _ _ _ _ _ => ?_))
+  show (proto v).WP 0 (StateT.run _ ()) _ _ _ _
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.callMC_fownedS initWord_spec ho rfl
+    (by show 0 < (mem0 σ).threads.size; rw [hth]; decide) hp fun p m₁ r₁ _ _ ho₁ hr₁ hs₁ => ?_)
   rw [upd_upd] at ho₁
-  obtain ⟨S, rfl, h₁⟩ := at_start ho₁ hr₁ (hth₁.trans hth)
+  obtain ⟨S, rfl, h₁⟩ := at_start ho₁ hr₁ (hs₁.threads.trans hth)
   refine WP.bind (wp_spawn (.inl ⟨rfl, rfl⟩) h₁ fun k₂ G₂ m₂ h₂ => ?_)
+  simp only [StateT.run_bind]
   refine WP.bind (wp_spawn (.inr ⟨rfl, rfl⟩) h₂ fun k₃ G₃ m₃ h₃ => ?_)
   simp only [StateT.run_bind]
   refine WP.bind (wp_join (.inl ⟨rfl, rfl, rfl⟩) h₃ fun k₄ G₄ m₄ _ h₄ => ?_)
   refine WP.bind (wp_join (.inr ⟨rfl, rfl, rfl⟩) h₄ fun k₅ G₅ m₅ hc₅ h₅ => ?_)
   -- `main` holds the whole share and writes
   obtain ⟨rO, ho₅⟩ := h₅.own
-  refine WP.map (WP.liftMem_fownedT (rewrite_spec (v := v)) ho₅ hc₅ (by rw [h₅.threads]; decide)
+  refine WP.callMC_fownedS (rewrite_spec (v := v)) ho₅ hc₅ (by rw [h₅.threads]; decide)
     ⟨S.E, shareRes S.H Frac.one, fun _ => .inr rfl, rfl, h₅.rest, by decide, S.H, h₅.word,
-      shareRes_sheap _ _⟩ fun x m₆ r₆ _ _ _ hq _ hth₆ _ _ _ _ _ => ?_)
-  refine ⟨(FAssn.sep_lift.mp hq).1, ?_⟩
+      shareRes_sheap _ _⟩ fun x m₆ r₆ _ _ _ hq hs₆ => ?_
+  refine ⟨(Full.sep_lift.mp hq).1, ?_⟩
   unfold joinedAll
-  rw [hth₆, h₅.threads]; simp [recs]
+  rw [hs₆.threads, h₅.threads]; simp [recs]
 
 /-! ## Every schedule -/
 
