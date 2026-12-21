@@ -5013,6 +5013,9 @@ class ConcGen(LangGen):
         self.relaxed = self.rng.randrange(2)
         if not self.relaxed:
             self.rmw_orders, self.load_orders = ("acquire", "acq_rel", "seq_cst"), ("acquire", "seq_cst")
+        # Zig 0.14.1's AIR does not mark the address of a `threadlocal`, so the translator rejects one
+        # (docs/air-json.md, `runtime_nav_ptr`): half the programs have none.
+        self.tls = self.rng.randrange(2)
 
     def program(self):
         rng = self.rng
@@ -5100,7 +5103,10 @@ class ConcGen(LangGen):
         kinds = super().lang_kinds(depth)
         if self.par is not None:
             kinds += ["conc"] * 30
-        return kinds + ["tl_set"] * (self.main or self.par is not None)
+        return kinds + ["tl_set"] * self.sees_tl()
+
+    def sees_tl(self):
+        return self.tls and (self.main or self.par is not None)
 
     def stmt(self, depth, loop, in_defer):
         if in_defer and self.par is not None and self.rng.random() < 0.4:  # cleanup that other threads see
@@ -5110,7 +5116,7 @@ class ConcGen(LangGen):
         return super().stmt(depth, loop, in_defer)
 
     def lang_expr(self, ty, depth):
-        if ty == "u32" and (self.main or self.par is not None) and self.rng.random() < 0.1:
+        if ty == "u32" and self.sees_tl() and self.rng.random() < 0.1:
             return ["tl"]
         return self.tamed(super().lang_expr(ty, depth))
 
@@ -5236,14 +5242,14 @@ class ConcGen(LangGen):
             built = self.s_par(3, False, False)
             self.par, self.waits = cells, waits
             body.append(built)
-            body.append(["tl_set", "+%=", ["var", built[1]]])
+            observed.append(["var", built[1]])
         # An event must be set on every path: publish before the first statement that may return.
         stop = next((k for k, s in enumerate(body) if _contains(s, ("return",))), len(body))
         for cell in publishes:
             body.insert(rng.randint(0, stop), ["c_pub", cell[1]])
             stop += 1
         ret = self.expr("u32", 2)
-        for e in observed + [["tl"]] * rng.randrange(2):
+        for e in observed + [["tl"]] * (self.tls and rng.randrange(2)):
             ret = ["bin", "+%", ["bin", "*%", ret, ["lit", "u32", 31]], e]
         return {"args": args, "body": body, "ret": ret}
 
