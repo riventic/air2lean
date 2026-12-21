@@ -159,7 +159,8 @@ theorem boolEncLoose_decode_eq_pure {bs : Array Byte} {b : Bool}
     (h : boolEncLoose.decode bs = pure b) :
     bs[0]? = some (.int (if b then 1 else 0)) ∨ bs[0]? = some (.mask 1 (if b then 1 else 0)) := by
   have h' := congrArg ExceptT.run h
-  simp only [boolEncLoose] at h'
+  rw [boolEncLoose] at h'
+  dsimp only at h'
   generalize bs[0]? = o at h' ⊢
   rcases o with _ | ⟨_ | x | _ | _ | _ | _ | ⟨d, x⟩⟩ <;>
     simp only [ExceptT.run_pure, ExceptT.run_throw] at h' <;>
