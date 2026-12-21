@@ -109,6 +109,10 @@ after joining. A pending `Future(void)` decodes with a result already present be
 its encoding takes zero bytes. The task field still selects the join. A double free of
 the future's storage breaks `awaitOwned_main` in the mutation check.
 
+Each `*_main` theorem also says that no byte is live when the client returns (`FutureS.Freed`): the
+threads' parts are the whole heap, so a block that nobody freed would stay in one of them
+(`Inv.freed`). A client that leaks its future's storage breaks `awaitValue_main`.
+
 `awaitPair` launches two tasks and awaits the older handle first. The proof uses
 `Held` to connect each handle to its own table entry and shows that joining one task
 preserves the other entries. The schedule checks compare the ordered difference of the
