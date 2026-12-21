@@ -347,20 +347,20 @@ theorem StepFrame.rest {L : FLock γ} {G : ThreadId → γ} {rX hF : Res} {m m' 
   obtain ⟨rR, rL, -, -, rfl⟩ := hf
   exact hs.frameRight.dropMid
 
-/-- **An acquire by `t` gathers no read share** (`docs/sep-full-state.md` §Read shares): at every
-byte, `t`'s part or the lock's resource holds no partial share. Gathering two partial shares into a
-whole one makes the byte exclusive, which needs every read of it ordered before `t`; the free
-lock orders only the writes to its partial shares (`LockWord.OwnsRes`), so `Inv.acq` fails closed
-on it (engine ledger #share-gather). A resource without partial shares never gathers
-(`NoGather.of_R`). -/
-def NoGather (G : ThreadId → γ) (m : Mem) (t : ThreadId) : Prop :=
-  ∀ rL, L.R G rL → ∀ l, (L.own G m t).shared l = none ∨ rL.shared l = none
+/-- **`t` owns in `m'` what it gathers with the free lock's resource of `m`** (`Mem.OwnsGather`,
+`docs/sep-full-state.md` §Read shares; the gather premise of `Inv.acq` and `Inv.take`). Where `t`'s
+part and the resource `rL` each hold a partial share of a byte and the two make a whole one, the
+byte becomes exclusive, which needs every access to it ordered before `t`; the free lock orders
+only the writes to its partial shares (`LockWord.OwnsRes`). A resource without partial shares
+gathers nothing (`of_R`); otherwise the protocol orders the reads (`of_before`). -/
+def OwnsGather (G : ThreadId → γ) (rX : Res) (m m' : Mem) (t : ThreadId) : Prop :=
+  ∀ rL, L.R G rL → L.FreeRes G rX m rL → m'.OwnsGather t (L.own G m t) rL
 
 /-- A lock whose resource holds no partial share gathers none (`FAssn.Unshared`: `up`, `bext`,
 `⋆`, `∃`, …). -/
-theorem NoGather.of_R (hR : ∀ G, (L.R G).Unshared) {G : ThreadId → γ} {m : Mem}
-    {t : ThreadId} : L.NoGather G m t :=
-  fun rL h l => .inr (hR G rL h l)
+theorem OwnsGather.of_R {L : FLock γ} (hR : ∀ G, (L.R G).Unshared) {G : ThreadId → γ} {rX : Res}
+    {m m' : Mem} {t : ThreadId} : L.OwnsGather G rX m m' t :=
+  fun rL h _ => .none fun l => .inr (hR G rL h l)
 
 /-- The invariant of the lock with the protocol's own rest `rX` (module doc). -/
 structure Inv (G : ThreadId → γ) (rX : Res) (m : Mem) : Prop where
@@ -371,6 +371,18 @@ structure Inv (G : ThreadId → γ) (rX : Res) (m : Mem) : Prop where
   idle : ∀ u, (L.ph (G u)).held = false → L.held (G u) = rnil
   /-- The holder's resource (awake, or at another object's futex wait). -/
   res : ∀ u, (L.ph (G u)).held = true → L.R G (L.held (G u))
+
+/-- **Every acquire under `U` owns what it gathers** (`OwnsGather`; the obligation `Fits.gather`):
+the client may use the invariant before the acquire and the acquire's order (`LockWord.Acq`: what
+happened before the lock's release, or before every live thread, happened before `t` now). -/
+def Gathers (U : (ThreadId → γ) → Res → Mem → Prop) : Prop :=
+  ∀ G rX m m' t, L.Inv G rX m → U G rX m → L.Step t m m' → L.Free G → L.Acq (L.pl G) t m m' →
+    L.OwnsGather G rX m m' t
+
+/-- A lock whose resource holds no partial share gathers none (`OwnsGather.of_R`). -/
+theorem Gathers.of_R {L : FLock γ} {U : (ThreadId → γ) → Res → Mem → Prop}
+    (hR : ∀ G, (L.R G).Unshared) : L.Gathers U :=
+  fun _ _ _ _ _ _ _ _ _ _ => .of_R hR
 
 /-- **A step of thread `t` on its own part** (maintainer decision 2026-12-21, audit S6 finding 4,
 step D3, option (A); ledger #s6-futex-hand-rows): any thread-local step framed as the lock's
@@ -490,9 +502,9 @@ structure Fits (K : FPrim γ) {Tgt : Type} (P : Proto Tgt γ)
   that left the lock (`gone`) and runs other sync code. The scheduler resumes only a thread that
   exists (`Proto.Safe`), so the stop knows `t < m.threads.size`. -/
   atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t }
-  /-- An acquire gathers no read share (`NoGather`, `Inv.acq`: fail closed, engine ledger
-  #share-gather); a resource without partial shares discharges it (`NoGather.of_R`). -/
-  noGather : ∀ G rX m t, L.Inv G rX m → U G rX m → L.NoGather G m t
+  /-- An acquiring thread owns the bytes whose read shares it gathers (`Inv.acq`); a resource
+  without partial shares gathers none (`Gathers.of_R`). -/
+  gather : L.Gathers U
   /-- A finished or joinable thread is out of the primitive's code. -/
   kfin : ∀ g, P.fin g → K.pl.ph g = K.out
   kjoins : ∀ g, P.joins g → K.pl.ph g = K.out
@@ -555,7 +567,7 @@ theorem Fits.ofLock {Tgt : Type} {P : Proto Tgt γ} {U : (ThreadId → γ) → R
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
     (pstep : ∀ t G rX m G' m', L.PartStep t G rX m G' m' → U G rX m →
       ∃ rX', Res.Sim rX' rX ∧ U G' rX' m')
-    (noGather : ∀ G rX m t, L.Inv G rX m → U G rX m → L.NoGather G m t)
+    (gather : L.Gathers U)
     (hn : ∀ p, ¬ L.nest p := by exact fun _ h => h) :
     L.Fits (FPrim.empty γ) P U ok where
   inv := inv
@@ -565,7 +577,7 @@ theorem Fits.ofLock {Tgt : Type} {P : Proto Tgt γ} {U : (ThreadId → γ) → R
   ok_setPart := ok_setPart
   stable G rX m m' t p h hok hnx _ := stable G rX m m' t p h hok hnx
   atStop := atStop
-  noGather := noGather
+  gather := gather
   kfin _ _ := rfl
   kjoins _ _ := rfl
   sub _ _ _ _ := trivial
@@ -595,11 +607,11 @@ theorem Fits.ofLockAll {Tgt : Type} {P : Proto Tgt γ} {U : (ThreadId → γ) �
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
     (pstep : ∀ t G rX m G' m', L.PartStep t G rX m G' m' → U G rX m →
       ∃ rX', Res.Sim rX' rX ∧ U G' rX' m')
-    (noGather : ∀ G rX m t, L.Inv G rX m → U G rX m → L.NoGather G m t)
+    (gather : L.Gathers U)
     (hn : ∀ p, ¬ L.nest p := by exact fun _ h => h) :
     L.Fits (FPrim.empty γ) P U fun _ => True :=
   .ofLock inv fin joins (fun _ _ _ => Iff.rfl) (fun _ _ => Iff.rfl)
-    (fun G rX m m' t p h _ => stable G rX m m' t p h) atStop pstep noGather hn
+    (fun G rX m m' t p h _ => stable G rX m m' t p h) atStop pstep gather hn
 
 /-! ## Basic facts -/
 
@@ -648,8 +660,9 @@ theorem Inv.ht_or {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G rX m)
     t < m.threads.size ∧ joinedB m t = false :=
   hg.elim hi.ht id
 
-/-- **A thread outside the lock without read shares in its part owns none** (`Inv.join`'s and
-`Inv.take`'s gather premise `hgat`, from a protocol's `fin` or its parts' assertions). -/
+/-- **A thread outside the lock without read shares in its part owns none** (for `Inv.join`'s and
+`Inv.take`'s gather premise `hgat` with `Mem.OwnsGather.none`, from a protocol's `fin` or its
+parts' assertions). -/
 theorem Inv.own_unshared {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G rX m)
     {u : ThreadId} (hu : (L.ph (G u)).held = false) (hp : ∀ l, (L.part (G u)).shared l = none)
     (l : Loc) : (L.own G m u).shared l = none := by
@@ -686,6 +699,36 @@ theorem off_owned {own : ThreadId → Res} {rL rX : Res} {m : Mem}
       simp only [rsum, FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
       exact fun h => absurd h (LockWord.wordR_some hb ⟨rfl, h1, h2⟩))
     (LockWord.off_erase.mp hL _ ⟨rfl, h1, h2⟩)
+
+/-- **The gather at an acquire, from the protocol's order of the reads**: each read of a gathered
+byte happened before `t`, before every live thread, or before the lock's release. Every reader who
+gave its share to the lock is ordered so by its unlock; `t`'s own reads by its clock. The writes
+need no premise: `t`'s own partial share orders them (`Mem.OwnsRes`). -/
+theorem OwnsGather.of_before {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId}
+    (hi : L.Inv G rX m) (hs : L.Step t m m') (hng : L.ph (G t) ≠ .gone)
+    (hacq : L.Acq (L.pl G) t m m')
+    (hrd : ∀ rL, L.R G rL → L.FreeRes G rX m rL → ∀ e ∈ m.footprint, e.kind.isWrite = false →
+      e.Touches (Res.gathered (L.own G m t) rL) →
+      VClock.le e.clock (m.clocks[t]!) = true ∨ LockWord.LiveLe (L.pl G) m e.clock ∨
+        L.Before m e.clock) : L.OwnsGather G rX m m' t := by
+  intro rL hR hfr _ _ e he htc
+  obtain ⟨ho, hLoff, -⟩ := id hfr
+  obtain ⟨hw, hr⟩ := ho.owns t (hi.ht hng).1
+  by_cases hm : e ∈ m.footprint
+  · rcases htc with htc | hbe
+    · by_cases hk : e.kind.isWrite = true
+      · obtain ⟨x, h1, h2, h3⟩ := htc
+        exact VClock.le_trans (hr e hm hk (.inl ⟨x, h1, h2, (Res.shared_of_gathered h3).1⟩)) hs.mine
+      · rcases hrd rL hR hfr e hm (by simpa using hk) htc with h | h
+        · exact VClock.le_trans h hs.mine
+        · exact hacq _ h
+    · exact VClock.le_trans (hw e hm (.inr (by rw [← hs.bsize]; exact hbe))) hs.mine
+  · rcases htc with htc | hbe
+    · exact absurd htc (hs.fpOff (fun x h1 h2 => Classical.byContradiction fun hn =>
+        (Res.shared_of_gathered hn).2 ((off_owned ho hi.w.blk hLoff).shared x h1 h2)) he hm)
+    · rcases hs.fp e he with h | ⟨heb, -⟩
+      · exact absurd h hm
+      · rw [heb, hs.bsize] at hbe; exact absurd hi.w.bl (Nat.not_lt.mpr hbe)
 
 /-! ## Steps of the lock's code -/
 
@@ -771,11 +814,12 @@ theorem Inv.groups {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G rX m
     hi.idle, hi.res⟩
 
 /-- **An acquire**: `t` takes the free lock; the resource, the free one before the step
-(`FreeRes`), moves from the rest into its part. -/
+(`FreeRes`), moves from the rest into its part, and `t` owns after the step the bytes that the two
+gather (`hgat`). -/
 theorem Inv.acq {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId}
     (hi : L.Inv G rX m) (hs : L.Step t m m') (hnh : (L.ph (G t)).held = false)
     (hng : L.ph (G t) ≠ .gone) (hF : L.Free G) (hacq : L.Acq (L.pl G) t m m')
-    (hw : L.WInv (upd (L.pl G) t .holds) m') (hgat : L.NoGather G m t) :
+    (hw : L.WInv (upd (L.pl G) t .holds) m') (hgat : L.OwnsGather G rX m m' t) :
     ∃ rL, L.FreeRes G rX m rL ∧ L.Inv (upd G t (L.set (G t) .holds rL)) rX m' := by
   obtain ⟨rL, hfr⟩ := hi.rest
   obtain ⟨ho, hLoff, hLX, hFr, -⟩ := id hfr
@@ -797,7 +841,8 @@ theorem Inv.acq {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId}
     FHeap.disjoint_union_right.mpr ⟨hWL.symm, hLX⟩
   have ht' : t < m'.threads.size := by rw [hs.threads]; exact ht
   have hown : m'.OwnsRes t (rsum (L.own G m t) rL) :=
-    (ho'.owns t ht').gather (hacq.ownsRes hLown (off_owned ho hi.w.blk hLoff)) (hgat rL hR)
+    (ho'.owns t ht').gather (hacq.ownsRes hs hi.w.bl hLown (off_owned ho hi.w.blk hLoff))
+      (hgat rL hR hfr)
   have ho2 := ho'.take ht' hdA hown
   have hpt : L.pl (upd G t (L.set (G t) .holds rL)) = upd (L.pl G) t .holds := pl_upd_set G t _ _
   have hphu : ∀ u, L.ph (upd G t (L.set (G t) .holds rL) u) = if u = t then .holds else L.ph (G u) := by
@@ -1098,7 +1143,7 @@ theorem Inv.takeRest {G : ThreadId → γ} {rA rX : Res} {m : Mem} {t : ThreadId
 /-- **`t` owns its part with a read share `rA` of the rest** (a reader's acquire,
 `Inv.takeRestR`'s premise): `rA` holds no cell, `t` may read its bytes (`Mem.OwnsR`), and the rest
 `rX` keeps a positive share of each of them, so the part does not gather a whole share
-(`FOwned.ownsShare`; engine ledger #share-gather). -/
+(`FOwned.ownsShare`). -/
 theorem Inv.ownsShare {G : ThreadId → γ} {rA rX : Res} {m : Mem} {t : ThreadId}
     (hi : L.Inv G (rsum rA rX) m) (hg : L.ph (G t) ≠ .gone) (hh : ∀ l, rA.heap l = none)
     (hR : m.OwnsR t rA.owned) (hX : ∀ l, rA.owned l ≠ none → (rX.gh.share l).Pos) :
@@ -1689,15 +1734,16 @@ theorem Inv.fork {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t c : ThreadId} 
     rw [show upd (upd G m.threads.size g₀) t g₁ u = G u by simp [upd, hc', hut]]
     exact hRk _ (hi.res u hu)
 
-/-- A join of `u` by `t`, both out of the lock's code: `t` takes `u`'s part. -/
+/-- A join of `u` by `t`, both out of the lock's code: `t` takes `u`'s part and owns the bytes that
+the two parts gather (`hgat`, as in `FOwned.join`). -/
 theorem Inv.join {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t u : ThreadId} {g : γ}
     (hi : L.Inv G rX m) (hut : u ≠ t) (hu0 : u ≠ 0) (hout : L.ph (G t) = .out)
     (huo : L.ph (G u) = .gone)
     (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
     (hg : L.part g = rsum (L.part (G t)) (L.own G m u)) (hgo : L.ph g = .out)
     (hgh : L.held g = rnil) (hRk : ∀ r, L.R G r → L.R (upd G t g) r)
-    (hgat : ∀ l, (L.own G m t).shared l = none ∨ (L.own G m u).shared l = none := by
-      intro l; exact .inl ((Res.excl_eq_erase).2 l)) :
+    (hgat : m'.OwnsGather t (L.own G m t) (L.own G m u) := by
+      exact .none fun l => .inl ((Res.excl_eq_erase).2 l)) :
     L.Inv (upd G t g) rX m' := by
   obtain ⟨ht, hjt⟩ := hi.ht (by rw [hout]; decide)
   have hheld : L.held (G t) = rnil := hi.idle t (by rw [hout]; decide)
@@ -1869,16 +1915,17 @@ theorem Inv.make {G : ThreadId → γ} {own : ThreadId → Res} {rX rL rW : Res}
 
 /-- **The end of the lock**: no thread holds it, and thread `t` (not `gone`) has a clock above every
 thread's. Then `t` takes the resource `rL` (with `R`) and the word's cells into its part, apart from
-its old part. -/
+its old part; it owns the bytes that its part and `rL` gather (`hgat`). -/
 theorem Inv.take {G : ThreadId → γ} {rX : Res} {m : Mem} {t : ThreadId} (hi : L.Inv G rX m)
     (hF : L.Free G) (hg : L.ph (G t) ≠ .gone)
     (hall : ∀ u < m.threads.size, VClock.le (m.clocks[u]!) (m.clocks[t]!) = true)
-    (hgat : L.NoGather G m t) :
+    (hgat : L.OwnsGather G rX m m t) :
     ∃ rL, L.R G rL ∧ ((fun r => r = L.own G m t) ⋆ ((fun r => r = rL) ⋆ fun r => r = L.wordR m))
         (rsum (L.own G m t) (rsum rL (L.wordR m))) ∧
       FOwned (upd (L.own G m) t (rsum (L.own G m t) (rsum rL (L.wordR m)))) rX m := by
   obtain ⟨ht, -⟩ := hi.ht hg
-  obtain ⟨rL, ho, hLoff, hLX, hFr, -⟩ := hi.rest
+  obtain ⟨rL, hfr⟩ := hi.rest
+  obtain ⟨ho, hLoff, hLX, hFr, -⟩ := id hfr
   obtain ⟨hR, hLown⟩ := hFr hF
   have hWL : FHeap.Disjoint (L.wordR m).heap rL.heap := fun l => by
     by_cases hl : L.In l
@@ -1905,19 +1952,14 @@ theorem Inv.take {G : ThreadId → γ} {rX : Res} {m : Mem} {t : ThreadId} (hi :
     · obtain ⟨⟨v, hv, hle'⟩, -⟩ := hi.w.rel i l hl
       exact VClock.le_trans hle (VClock.le_trans hle' (hall v hv))
   -- the word has no share
-  have hsh : ∀ l, rL.shared l = none → (rsum rL (L.wordR m)).shared l = none := fun l h =>
-    Classical.byContradiction fun hn => by
-      obtain ⟨h1, h2, h3⟩ := Res.shared_ne.mp hn
-      have hg : (rsum rL (L.wordR m)).gh = rL.gh := Ghost.add_unit _
-      rw [hg] at h2 h3
-      simp only [rsum, FHeap.union_apply, Option.or_eq_none_iff] at h1
-      exact Res.shared_ne.mpr ⟨h1.1, h2, h3⟩ h
+  have hgw : m.OwnsGather t (L.own G m t) (rsum rL (L.wordR m)) := by
+    have := (hgat rL hR hfr).plain (w := rnil) (w' := L.wordR m) rfl rfl
+    rwa [rsum_rnil] at this
   refine ⟨rL, hR, ⟨_, _, hT, rfl, rfl, _, _, hWL.symm, rfl, rfl, rfl⟩,
     ho.take ht (FHeap.disjoint_union_left.mpr ⟨hLX, hWX⟩) ((ho.owns t ht).gather
       (Mem.OwnsRes.gather ⟨LockWord.ownsW_false.mp (hlk _ _ hLown.1),
         LockWord.ownsW_true.mp (hlk _ _ hLown.2)⟩ (.of_owns ?_)
-        fun l => .inr ((Res.excl_eq_erase).2 l))
-      fun l => (hgat rL hR l).imp id (hsh l))⟩
+        (.none fun l => .inr ((Res.excl_eq_erase).2 l))) hgw)⟩
   · intro e he htc
     rcases htc with ⟨x, h1, h2, h3⟩ | hb
     · have hin : L.In (e.block, x) := Classical.byContradiction fun hn =>

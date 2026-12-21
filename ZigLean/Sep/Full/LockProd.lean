@@ -275,12 +275,13 @@ theorem out (ho : FOwned (fun u => rsum (a u) (b u)) rO m)
     Res.noCur_rsum (Res.NoCur.right hcT) ho.noCur.2⟩⟩
 
 /-- **A family moves from the rest into the parts**: the composition `rb` of the `b u` leaves
-the rest, and each thread's part grows by `b u`, which its clock owns (`Mem.OwnsRes`). No byte
-gathers two partial shares (`hg`, `Mem.OwnsRes.gather`): a whole share would need every read of
-it ordered before the thread, which `OwnsRes` of the two shares does not give (`ShareRaceCX`). -/
+the rest, and each thread's part grows by `b u`, which its clock owns (`Mem.OwnsRes`). Each thread
+owns the bytes that it gathers from two partial shares (`hg`, `Mem.OwnsGather`): a whole share needs
+every read of it ordered before the thread, which `OwnsRes` of the two shares does not give
+(`ShareRaceCX`). -/
 theorem into (ho : FOwned a (rsum rb rO) m) (hb : sepN m.threads.size (partOf b) rb)
     (hbO : FHeap.Disjoint rb.heap rO.heap) (hown : ∀ u < m.threads.size, m.OwnsRes u (b u))
-    (hg : ∀ u < m.threads.size, ∀ l, (a u).shared l = none ∨ (b u).shared l = none)
+    (hg : ∀ u < m.threads.size, m.OwnsGather u (a u) (b u))
     (hbout : ∀ u, m.threads.size ≤ u → emp (b u)) :
     FOwned (fun u => rsum (a u) (b u)) rO m := by
   obtain ⟨ra, ha, hh⟩ := ho.holds
@@ -621,9 +622,9 @@ theorem Facts.free_held_disj (hf : L.Facts G m rL) {rH : Res}
   · rw [hf.busy hF]; exact fun _ => .inl rfl
 
 variable (L) in
-/-- **No thread's part and held resource share a byte partially** (`FOwned.into`'s `hg`): moving
-the held resources into the parts gathers no read share (`Mem.OwnsRes.gather`; engine ledger
-#share-gather). -/
+/-- **No thread's part and held resource share a byte partially** (`FOwned.into`'s `hg` with
+`Mem.OwnsGather.none`): moving the held resources into the parts gathers no read share. A change of
+view is no synchronization, so it has no order of the reads to gather by. -/
 def NoGatherHeld (G : ThreadId → γ) (m : Mem) : Prop :=
   ∀ u < m.threads.size, ∀ l, (L.base G m u).shared l = none ∨ (L.heldOf G m u).shared l = none
 
@@ -897,7 +898,8 @@ theorem swap (hp : A.Pair B) {rLB rHB rX : Res}
       (rsum (B.wordR m) (rsum rLB (rsum (side A m rLA rHA) rX))).heap :=
     FHeap.disjoint_union_right.mpr ⟨hHB_Bw, FHeap.disjoint_union_right.mpr ⟨hHB_LB,
       FHeap.disjoint_union_right.mpr ⟨hHB_SA, hxd.2⟩⟩⟩
-  have ho2 := ho1.into hk.held hHB_O hk.owns hg fun u hu => hk.facts.heldOf_out hu
+  have ho2 := ho1.into hk.held hHB_O hk.owns (fun u hu => .none (hg u hu)) fun u hu =>
+    hk.facts.heldOf_out hu
   rw [← FLock.own_eq] at ho2
   have hBX : B.Off (rsum (side A m rLA rHA) rX).heap.erase :=
     LockWord.off_erase.mpr fun l hl => by
@@ -1584,7 +1586,7 @@ theorem fits (hp : A.Pair B) {K : FPrim γ} {ok : γ → Prop}
       A.Transfer G (rsum (side B m rL rH) rX) m m' t p h → U (upd G t (A.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
     (step : StepKeeps A B U)
-    (noGather : ∀ G rX m t, A.Inv G rX m → Pair.U B U G rX m → A.NoGather G m t)
+    (gather : A.Gathers (Pair.U B U))
     (kfin : ∀ g, P.fin g → K.pl.ph g = K.out) (kjoins : ∀ g, P.joins g → K.pl.ph g = K.out)
     (sub : ∀ G sB rL rH rX m, Res.Sim sB (side B m rL rH) → B.Keeps G m rL rH rX → U G rX m →
       K.Sub G (rsum sB rX) m)
@@ -1615,7 +1617,7 @@ theorem fits (hp : A.Pair B) {K : FPrim γ} {ok : γ → Prop}
       exact stable G rL rH rX m m' t p h hok hn hen (inv_side hi hsB) hk hu hs hb
         (htr.congrX (hsB.symm.union (Res.Sim.refl rX)))
   atStop G _ m t ht hU := U_atStop t hU fun rX hu => atStop G rX m t ht hu
-  noGather := noGather
+  gather := gather
   kfin := kfin
   kjoins := kjoins
   sub G rXA m hU := by
@@ -1652,13 +1654,13 @@ theorem fitsEmpty (hp : A.Pair B) {ok : γ → Prop}
       A.Transfer G (rsum (side B m rL rH) rX) m m' t p h → U (upd G t (A.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
     (step : StepKeeps A B U)
-    (noGather : ∀ G rX m t, A.Inv G rX m → Pair.U B U G rX m → A.NoGather G m t)
+    (gather : A.Gathers (Pair.U B U))
     (holdLive : ∀ G rX m v, A.Inv G rX m → Pair.U B U G rX m → A.ph (G v) = .holdsAway →
       P.Live v G m) :
     A.Fits (FPrim.empty γ) P (Pair.U B U) ok :=
   hp.fits inv fin joins ok_set ok_setPart away
     (fun G rL rH rX m m' t p h hok hn _ => stable G rL rH rX m m' t p h hok hn) atStop step
-    noGather (fun _ _ => rfl)
+    gather (fun _ _ => rfl)
     (fun _ _ => rfl) (fun _ _ _ _ _ _ _ _ _ => trivial) trivial (fun _ _ => rfl) (fun _ _ => rfl)
     (fun _ _ => rfl) (fun G t _ r h => by show A.R (upd G t (G t)) r; rwa [upd_same])
     (fun _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ _ => rfl)
@@ -1693,17 +1695,16 @@ theorem fitsOrder (hp : A.Pair B) {okA okB : γ → Prop}
       B.Transfer G (rsum (side A m rL rH) rX) m m' t p h → U (upd G t (B.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
     (stepA : StepKeeps A B U) (stepB : StepKeeps B A U)
-    (noGatherA : ∀ G rX m t, A.Inv G rX m → Pair.U B U G rX m → A.NoGather G m t)
-    (noGatherB : ∀ G rX m t, B.Inv G rX m → Pair.U A U G rX m → B.NoGather G m t) :
+    (gatherA : A.Gathers (Pair.U B U)) (gatherB : B.Gathers (Pair.U A U)) :
     A.Fits (FPrim.empty γ) P (Pair.U B U) okA ∧ B.Fits (FPrim.empty γ) P (Pair.U A U) okB := by
   have hB : B.Fits (FPrim.empty γ) P (Pair.U A U) okB :=
     hp.symm.fitsEmpty (hp.inv_swap hgA hgB inv) finB joinsB okB_set okB_setPart
       (fun _ _ _ _ _ hok hi _ _ _ =>
         away_of hi ((awayB _ hok).imp id fun h => ⟨h, (hnA _).mpr rfl⟩))
       stableB atStop stepB
-      noGatherB fun _ _ _ _ hi _ hv => holdLive_none hnB hi hv
+      gatherB fun _ _ _ _ hi _ hv => holdLive_none hnB hi hv
   exact ⟨hp.fitsEmpty inv finA joinsA okA_set okA_setPart
-    (fun _ _ _ _ _ hok _ _ _ _ => .inl (awayA _ hok)) stableA atStop stepA noGatherA
+    (fun _ _ _ _ _ hok _ _ _ _ => .inl (awayA _ hok)) stableA atStop stepA gatherA
     (holdLive_inner hB (fun p h => (hnA p).mp h) fun G rX m hi hU => (inv G m).mpr ⟨rX, hi, hU⟩),
     hB⟩
 

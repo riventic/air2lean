@@ -10,8 +10,8 @@ the rest into its part, as `FLock.Inv.take` does for one lock. A program's end i
 and the end of the protocol's own rest, with no proof of its own.
 
 - `FOwned.takeOwned`: thread `t` takes a resource `rA` of the rest that its clock owns
-  (`Mem.OwnsRes`) without gathering a read share; its part is then `P ⋆ Q` for its old part's `P`
-  and `rA`'s `Q` (`FOwned.take` with the assertion of the new part).
+  (`Mem.OwnsRes`), with the bytes that it gathers (`Mem.OwnsGather`); its part is then `P ⋆ Q` for
+  its old part's `P` and `rA`'s `Q` (`FOwned.take` with the assertion of the new part).
 - `FLock.Facts.ownsFree`: the clock of a thread above every thread's owns the free lock's
   resource and the word's cells (the ownership half of `FLock.Inv.take`, from the lock's facts
   alone, so for either lock of a product).
@@ -25,14 +25,6 @@ namespace Zig
 namespace Full
 
 open FAssn Conc Proto
-
-/-- A sum has no shared byte where neither summand has one. -/
-theorem Res.shared_rsum_none {a c : Res} {l : Zig.Loc} (ha : a.shared l = none)
-    (hc : c.shared l = none) : (rsum a c).shared l = none :=
-  Classical.byContradiction fun hn => by
-    rcases (Res.owned_sep (r := rsum a c) rfl rfl).mp (Res.owned_of_shared hn) with h | h
-    · exact Res.shared_sep (r := rsum a c) rfl rfl hn h ha
-    · exact Res.shared_sep' (r := rsum a c) rfl rfl hn h hc
 
 /-- Parts that are all `rnil` compose to `rnil`. -/
 theorem sepN_eq_rnil {f : ThreadId → Res} : ∀ {n : Nat} {r : Res}, (∀ u < n, f u = rnil) →
@@ -50,12 +42,12 @@ variable {own : ThreadId → Res} {Y : Res} {m : Mem} {t : ThreadId}
 
 /-- **Take a resource the thread's clock owns** (`FOwned.take` with the assertion of the new
 part): thread `t`, whose part is `a` with `P`, takes the resource `rA` (with `Q`) of the rest
-`rsum rA Y`. Its clock owns `rA` (`hown`), and `a` and `rA` share no byte partially (`hg`; engine
-ledger #share-gather). Its new part is `rsum a rA`, with `P ⋆ Q`. -/
+`rsum rA Y`. Its clock owns `rA` (`hown`) and the bytes that `a` and `rA` gather (`hg`). Its new
+part is `rsum a rA`, with `P ⋆ Q`. -/
 theorem takeOwned {P Q : FAssn} {a rA : Res} (ho : FOwned own (rsum rA Y) m)
     (ht : t < m.threads.size) (hat : own t = a) (hdA : FHeap.Disjoint rA.heap Y.heap)
-    (hown : m.OwnsRes t rA) (hg : ∀ l, a.shared l = none ∨ rA.shared l = none) (hP : P a)
-    (hQ : Q rA) : (P ⋆ Q) (rsum a rA) ∧ FOwned (upd own t (rsum a rA)) Y m := by
+    (hown : m.OwnsRes t rA) (hg : m.OwnsGather t a rA) (hP : P a) (hQ : Q rA) :
+    (P ⋆ Q) (rsum a rA) ∧ FOwned (upd own t (rsum a rA)) Y m := by
   subst hat
   refine ⟨⟨_, _, fun l => ?_, rfl, hP, hQ⟩, ho.take ht hdA ((ho.owns t ht).gather hown hg)⟩
   cases e : rA.heap l with
@@ -89,7 +81,7 @@ theorem Facts.ownsFree {t : ThreadId} (hf : L.Facts G m rL) (hF : L.Free G)
       exact VClock.le_trans hle (VClock.le_trans hle' (hall v hv))
   refine Mem.OwnsRes.gather ⟨LockWord.ownsW_false.mp (hlk _ _ hLown.1),
     LockWord.ownsW_true.mp (hlk _ _ hLown.2)⟩ (.of_owns ?_)
-    fun l => .inr ((Res.excl_eq_erase).2 l)
+    (.none fun l => .inr ((Res.excl_eq_erase).2 l))
   intro e he htc
   rcases htc with ⟨x, h1, h2, h3⟩ | hb
   · have hin : L.In (e.block, x) := Classical.byContradiction fun hn =>
@@ -113,9 +105,9 @@ thread's. Then `t` takes both words' cells and both resources into its part: its
 its old part, `A`'s resource (with `A.R`), `A`'s word's cells, `B`'s resource (with `B.R`) and
 `B`'s word's cells, apart from each other.
 
-No read share is gathered: `t`'s part shares no byte partially with `A`'s resource (`hgat`,
-`FLock.NoGather`) or with `B`'s (`hgatB`), and the two resources share none with each other
-(`hgAB`); a resource without partial shares gives each (`FAssn.Unshared`).
+`t` owns the bytes that it gathers from partial shares: from its part and `A`'s resource (`hgat`,
+`FLock.OwnsGather`), then from the two together and `B`'s resource (`hgatB`). A resource without
+partial shares gives each (`FLock.OwnsGather.of_R`, `Mem.OwnsGather.none`).
 
 The protocol's own rest `rX` stays the rest. The two invariants order the accesses to the words
 and to the locks' resources only, so they do not give `t`'s ownership of a byte of `rX`: `t` takes
@@ -127,9 +119,8 @@ theorem stop {sB rLB rHB rX : Res} {t : ThreadId}
     (hk : B.Keeps G m rLB rHB rX) (hFA : A.Free G) (hFB : B.Free G)
     (hgA : A.ph (G t) ≠ .gone) (hgB : B.ph (G t) ≠ .gone)
     (hall : ∀ u < m.threads.size, VClock.le (m.clocks[u]!) (m.clocks[t]!) = true)
-    (hgat : A.NoGather G m t)
-    (hgatB : ∀ rB, B.R G rB → ∀ l, (A.own G m t).shared l = none ∨ rB.shared l = none)
-    (hgAB : ∀ rA rB, A.R G rA → B.R G rB → ∀ l, rA.shared l = none ∨ rB.shared l = none) :
+    (hgat : A.OwnsGather G (rsum sB rX) m m t)
+    (hgatB : ∀ rA rB, A.R G rA → B.R G rB → m.OwnsGather t (rsum (A.own G m t) rA) rB) :
     ∃ r, ((fun r => r = A.own G m t) ⋆ (A.R G ⋆ ((fun r => r = A.wordR m) ⋆
         (B.R G ⋆ fun r => r = B.wordR m)))) r ∧
       FOwned (upd (A.own G m) t r) rX m := by
@@ -141,11 +132,19 @@ theorem stop {sB rLB rHB rX : Res} {t : ThreadId}
   subst hH
   have hiS := inv_side hi hs
   obtain ⟨ht, -⟩ := hiS.ht hgA
-  obtain ⟨rLA, ⟨hoA, hLoffA, hLXA, -, -⟩, hfA⟩ := hiS.facts
+  obtain ⟨rLA, hfr, hfA⟩ := hiS.facts
+  obtain ⟨hoA, hLoffA, hLXA, -, -⟩ := id hfr
   have hRA := (hfA.free hFA).1
   have hRB := (hk.facts.free hFB).1
-  have nsh : ∀ (K : FLock γ) l, (K.wordR m).shared l = none := fun K l =>
-    (Res.excl_eq_erase).2 l
+  -- the words hold no share, so `t` gathers what it does from the resources
+  have hg1 : m.OwnsGather t (A.own G m t) (rsum rLA (A.wordR m)) := by
+    have := (hgat rLA hRA (hfr.congrX (hs.union (Res.Sim.refl rX)))).plain (w := rnil)
+      (w' := A.wordR m) rfl rfl
+    rwa [rsum_rnil] at this
+  have hg2 : m.OwnsGather t (rsum (A.own G m t) (rsum rLA (A.wordR m)))
+      (rsum rLB (B.wordR m)) := by
+    have := (hgatB rLA rLB hRA hRB).plain (w := A.wordR m) (w' := B.wordR m) rfl rfl
+    rwa [rsum_assoc] at this
   -- `A`'s resource and word
   have hWLA : FHeap.Disjoint (A.wordR m).heap rLA.heap := LockWord.off_disj hLoffA
   have hWXA : FHeap.Disjoint (A.wordR m).heap (rsum (side B m rLB rnil) rX).heap :=
@@ -157,20 +156,13 @@ theorem stop {sB rLB rHB rX : Res} {t : ThreadId}
   obtain ⟨hs1, ho1⟩ := hoA.takeOwned (P := fun r => r = A.own G m t)
     (Q := A.R G ⋆ fun r => r = A.wordR m) ht rfl
     (FHeap.disjoint_union_left.mpr ⟨hLXA, hWXA⟩) (hfA.ownsFree hFA ht hgA hall)
-    (fun l => (hgat rLA hRA l).imp id fun h => Res.shared_rsum_none h (nsh A l)) rfl
-    ⟨rLA, _, hWLA.symm, rfl, hRA, rfl⟩
+    hg1 rfl ⟨rLA, _, hWLA.symm, rfl, hRA, rfl⟩
   -- `B`'s resource and word
   have hWLB : FHeap.Disjoint (B.wordR m).heap rLB.heap := LockWord.off_disj hk.facts.loff
   have e2 : rsum (side B m rLB rnil) rX = rsum (rsum rLB (B.wordR m)) rX := by
     show rsum (rsum (B.wordR m) (rsum rLB rnil)) rX = _
     rw [rsum_rnil, rsum_comm hWLB]
   rw [e2] at ho1
-  have hg2 : ∀ l, (rsum (A.own G m t) (rsum rLA (A.wordR m))).shared l = none ∨
-      (rsum rLB (B.wordR m)).shared l = none := fun l => by
-    by_cases h : rLB.shared l = none
-    · exact .inr (Res.shared_rsum_none h (nsh B l))
-    · exact .inl (Res.shared_rsum_none ((hgatB rLB hRB l).resolve_right h)
-        (Res.shared_rsum_none ((hgAB rLA rLB hRA hRB l).resolve_right h) (nsh A l)))
   obtain ⟨hs2, ho2⟩ := ho1.takeOwned (Q := B.R G ⋆ fun r => r = B.wordR m) ht (upd_self _ _ _)
     (FHeap.disjoint_union_left.mpr ⟨(FHeap.disjoint_union_left.mp hk.xdisj).1,
       LockWord.off_disj hk.xoff⟩)

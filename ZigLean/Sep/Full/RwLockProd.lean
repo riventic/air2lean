@@ -37,7 +37,7 @@ the views from `U₀` and the client's obligations stated at `U₀`.
   `FLock.Inv.share_keep`).
 - **The outer mutex's view** (`FRw.fitsM`): `FLock.Pair.fits` at `K := W.prim` with `ok` the
   client's `okM` at `L`'s `away` and the rwlock's calm places (`FRw.Fits.m`). The product gives
-  the queue premise (`away`), `M`'s `noGather` (`M.R = emp`), `ok_calm` (the calm places are out
+  the queue premise (`away`), `M`'s `gather` (`M.R = emp`), `ok_calm` (the calm places are out
   of the semaphore's code), `sub` and `kstep`; the client gives its own `U₀`'s obligations, its
   stability only over the steps of `M`'s code at a calm place.
 - **The semaphore's view** (`FRw.fitsS`): `FLock.Pair.fits` of the swapped pair at
@@ -740,7 +740,7 @@ theorem fitsS (W : FRw γ X Y M L C S) {okS : γ → Prop}
     (fun G rL rH rX m m' t p h hok hn _ hi hk hu hs hb htr =>
       stable G rL rH rX m m' t p h hok.1 hok.2 hn hi hk hu hs hb htr)
     atStop step
-    (fun _ _ _ _ _ _ => FLock.NoGather.of_R _ (lR_unshared W))
+    (.of_R (lR_unshared W))
     kfin kjoins
     (fun G _ _ _ rX m hsB hk hu =>
       ⟨FPrim.ofWords_sub_rsum (hsub G rX m hu).1 (hsB.disj hk.side_disj), (hsub G rX m hu).2⟩)

@@ -809,10 +809,10 @@ theorem R_congr {Y Y' : ThreadId → X} (h : ∀ u, (Y' u).ph = (Y u).ph) : R Y'
 theorem fitsL : (L K).Fits (FPrim.empty Gh) (proto K swOf) (U K) ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
     (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
-    fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => .sep (.up _) (by
+    (.of_R fun _ => .sep (.up _) (by
       unfold Pool; split
       · exact .sep (.up _) (.up _)
-      · exact .emp)
+      · exact .emp))
 
 /-- **The protocol keeps the semaphore** (`FSem.Fits`): the lock's laws, the steps of the
 condition's and the semaphore's code (`cstep`, `U_own`, `enterStep`, `holdStep`), the steps on
@@ -858,7 +858,7 @@ theorem fitsS : (S K).Fits (proto K swOf) (U K) ok where
   role_part _ _ _ := Iff.rfl
   ok_calm _ _ _ hp hq := ⟨fun _ => hq, fun _ => hp⟩
   holdLive _ _ _ _ hi _ hv := FLock.holdLive_none (fun _ h => h) hi hv
-  noGather := (fitsL (K := K) (swOf := swOf)).noGather
+  gather := (fitsL (K := K) (swOf := swOf)).gather
   pstep := partStable
   kstep := by
     intro t G rX m G' rX' m' hs hu

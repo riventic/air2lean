@@ -1202,7 +1202,7 @@ theorem Fits.toC (hS : S.Fits P U ok) : C.Fits L P U ok where
   role_l _ g q h := hS.role_l () g q h
   role_part _ g r := hS.role_part () g r
   holdLive := hS.holdLive
-  noGather := hS.noGather
+  gather := hS.gather
   ok_calm g p q hp hq := by
     by_cases hs : S.ph g = .out ∨ S.ph g = .wt
     · have := hS.ok_calm g (p, S.ph g) (q, S.ph g) ⟨hp, hs⟩ ⟨hq, hs⟩

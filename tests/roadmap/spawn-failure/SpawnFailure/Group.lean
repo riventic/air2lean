@@ -539,7 +539,7 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
       simp [ownOf, joinedB, r, hf1, Gh.res]
     -- the child's part is its flag, without read shares: the join gathers none
     have ho₂ := FOwned.join (ho₁.current 0) (by rw [hsz₁]; decide) (by decide) hj
-      fun l => .inr (by rw [e1]; exact flagA_unshared _ _ _ _ hk hka1 l)
+      (.none fun l => .inr (by rw [e1]; exact flagA_unshared _ _ _ _ hk hka1 l))
     have hd01 : FHeap.Disjoint h.heap hk.heap := by
       have := ho₁.disj (u := 0) (v := 1) (by rw [hsz₁]; decide) (by rw [hsz₁]; decide) (by decide)
       rwa [e0, e1] at this

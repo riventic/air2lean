@@ -324,9 +324,9 @@ theorem take {rA : Res} (ho : FOwned own (rsum rA Y) m) (ht : t < m.threads.size
     · rw [upd_ne _ _ hut]; exact ho.owns u hu
   · rw [upd_ne _ _ (Nat.ne_of_gt (Nat.lt_of_lt_of_le ht hu))]; exact ho.outside u hu
 
-/-- **Ownership of a part with a read share of the rest** (a reader's acquire, `take`'s premise;
-engine ledger #share-gather): thread `t` owns `own t ⋆ sh` when `sh` holds no cell, `t` may read
-each of its bytes (`Mem.OwnsR`), and the rest keeps a positive share `s` next to `sh`'s at each of
+/-- **Ownership of a part with a read share of the rest** (a reader's acquire, `take`'s premise):
+thread `t` owns `own t ⋆ sh` when `sh` holds no cell, `t` may read each of its bytes
+(`Mem.OwnsR`), and the rest keeps a positive share `s` next to `sh`'s at each of
 them. A whole share of the sum would leave nothing to the rest (`SCell.Whole.frame` over the
 memory's validity), so the sum's exclusive bytes are `own t`'s. -/
 theorem ownsShare {sh : Res} (ho : FOwned own rO m) (ht : t < m.threads.size)

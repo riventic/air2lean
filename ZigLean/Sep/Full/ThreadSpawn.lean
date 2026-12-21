@@ -163,12 +163,12 @@ theorem join_cells (ho : FOwned own rO m) (ht : t < m.threads.size) (hut : u ≠
   · rw [e, hl]; rfl
   · rw [e] at hl; cases hl
 
-/-- **Join**: the parent `t` regains every byte that the joined thread `u` holds, when the join
-gathers no share (`hg`, `FOwned.join`: fail closed). -/
+/-- **Join**: the parent `t` regains every byte that the joined thread `u` holds; it owns the
+bytes that the two parts gather (`hg`, as in `FOwned.join`). -/
 theorem join_regain (ho : FOwned own rO m) (ht : t < m.threads.size) (hut : u ≠ t)
     (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
-    (hg : ∀ l, (own t).shared l = none ∨ (own u).shared l = none := by
-      intro l; exact .inl ((Res.excl_eq_erase).2 l)) :
+    (hg : m'.OwnsGather t (own t) (own u) := by
+      exact .none fun l => .inl ((Res.excl_eq_erase).2 l)) :
     FOwned (upd (upd own u rnil) t (rsum (own t) (own u))) rO m' ∧
       ∀ l fc, (own u).heap l = some fc →
         (upd (upd own u rnil) t (rsum (own t) (own u)) t).heap l = some fc :=

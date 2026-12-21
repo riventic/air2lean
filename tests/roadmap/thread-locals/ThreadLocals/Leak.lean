@@ -237,7 +237,7 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rP rK : Res} {c : BlockId}
     .sep (.ex fun _ => .sep (.lift _) (.sep (.up _) (.bext _ _ _)))
       (.of_gh fun _ h => h.2.2)
   have ho' := FOwned.join (ho.current 0) (by rw [hsz]; decide) (by decide) hj
-    fun l => .inr (by rw [e1]; exact hu rK hka l)
+    (.none fun l => .inr (by rw [e1]; exact hu rK hka l))
   rw [e0, e1] at ho'
   obtain ⟨rec, hr, _, hm⟩ := Proto.join_eq hj
   refine ⟨c, rO, rsum rP rK, ho', ?_, ?_, sep_comm ⟨rP, rK, hd, rfl, rfl, hka⟩⟩
