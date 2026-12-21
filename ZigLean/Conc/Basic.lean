@@ -140,13 +140,23 @@ inductive SyncOp (Tgt : Type) where
   /-- A futex wake (`Io.futexWake`): up to `n` threads that wait at `p`'s private key go on
   (`Thread.futexWakePtr`: the key is resolved when the wake runs). -/
   | wake (p : Ptr) (n : Nat)
+  /-- The sleep of `os_unfair_lock_lock` (premise OSL-01): while the lock at `p` is in use (its
+  bytes are `unfairHeld`), the thread waits until a `wake` at `p`'s private key; else it goes on
+  (`Thread.unfairWait`). -/
+  | unfairWait (p : Ptr)
 
 /-- The response of the scheduler to a sync op. -/
 def SyncOp.Resp {Tgt : Type} : SyncOp Tgt → Type
   | .choose _ | .pick _ | .asyncChoice => Nat
   | .spawn _ => Except ErrName ThreadId
   | .spawnGated _ => ThreadId
-  | .yield | .gate | .join _ | .wait .. | .wake .. => Unit
+  | .yield | .gate | .join _ | .wait .. | .wake .. | .unfairWait _ => Unit
+
+/-- A sleep at a futex queue (`wait`, `unfairWait`): the scheduler may resume the thread at the
+same op again, without a turn of its own (`Sched.turnTrace`). -/
+def SyncOp.sleeps {Tgt : Type} : SyncOp Tgt → Bool
+  | .wait .. | .unfairWait _ => true
+  | _ => false
 
 /-- A run of a thread with at most `n` sync ops on each path. `leaf none`: no result. `sync op m
 k`: the thread stops at `op` with the memory `m`; `k` is the rest, from the response and the

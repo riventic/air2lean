@@ -34,7 +34,8 @@ translation gives its code as an instance: `Threadsync.threadMutex`
 `Threadsync.CaseContracts.V0_15_2.H_64617277696e.mutex`
 ([`Proofs/Threadsync/MutexCases.lean`](../../Proofs/Threadsync/MutexCases.lean)). The contract's
 only target-specific input is its contended value `M.c`, the value of the mutex word while a
-thread can wait: 3 on Linux (`FutexImpl`, `Threadsync.mutexC`), 1 on macOS. A client proof that
+thread can wait: 3 on Linux (`FutexImpl`, `Threadsync.mutexC`), 1 on macOS (there the state
+of a lock in use, whose bytes are opaque: OSL-01 promises no value). A client proof that
 is stated for every `M : MutexImpl Tgt` with the hypothesis `L.c = M.c` and uses only the contract
 therefore holds for both targets; each target is one instance of it.
 
@@ -116,8 +117,8 @@ lake env lean tutorials/cross-target/NegativeMacos.lean   # must fail
 - [THR-01](../../docs/premises.md#thr-01), [THR-05](../../docs/premises.md#thr-05),
   [THR-08](../../docs/premises.md#thr-08): the interleaving scheduler, the futex model and the
   protocol rules `lock_wp` is built on.
-- [THR-06](../../docs/premises.md#thr-06): the macOS lock stops at the `os_unfair_lock_*`
-  contract.
+- [OSL-01](../../docs/premises.md#osl-01): the macOS lock stops at the `os_unfair_lock_*`
+  contract (a free word is 0, a word in use is opaque).
 - [ORD-01](../../docs/premises.md#ord-01), [ORD-02](../../docs/premises.md#ord-02),
   [ORD-04](../../docs/premises.md#ord-04): the RC11 approximation, no load buffering and weak
   CAS failure for the atomics of the lock.
@@ -150,9 +151,9 @@ full-state library, so the import-based fallback is wider than the lock proof ne
 review of the underlying semantic families.
 
 Remaining obligations: the macOS instance is checked against the macOS translation in the
-model, not natively in a macOS clean container. Its contract (THR-06) gives the held word the
-value `1`, where native macOS stores the owner's port name: the client results do not read the
-word, and the open finding
-[2026-12-08-os-unfair-lock-word](../../docs/architecture-audit/2026-12-08-os-unfair-lock-word.md)
-tracks the change to an opaque-encoding contract. Each proof is about one recorded profile, and nothing
+model, not natively in a macOS clean container. Its contract (OSL-01) gives the word of a lock
+in use no program value (native macOS stores the owner's port name), so a program read of it is
+`.unspecified`; the client results do not read it (finding
+[2026-12-08-os-unfair-lock-word](../../docs/architecture-audit/2026-12-08-os-unfair-lock-word.md),
+closed). Each proof is about one recorded profile, and nothing
 transfers a proof between profiles. WASM, 32-bit and big-endian targets are not modelled.

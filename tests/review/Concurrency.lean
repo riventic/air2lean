@@ -234,7 +234,9 @@ private def freeTests : IO Unit := do
     (((detached.run {}).run).map fun r => r.map (·.1)) (some (.error .illegal))
 
 /-- Audit #5: `os_unfair_lock_unlock` by a thread that does not hold the lock is `.illegal` (the C
-function terminates the process); a contended lock with a sleeping waiter still unlocks. -/
+function terminates the process); a contended lock with a sleeping waiter still unlocks. OSL-01:
+the word of a held lock has no program value (`.unspecified`), a free one reads `0`, and a
+recursive lock is `.illegal`. -/
 private def unfairTests : IO Unit := do
   let lock := fun (p : Ptr) => (Zig.osUnfairLockC (Tgt := Bool × Ptr) (σ := Unit) p).run' ()
   let unlock := fun (p : Ptr) => (Zig.osUnfairUnlockC (Tgt := Bool × Ptr) (σ := Unit) p).run' ()
@@ -256,7 +258,8 @@ private def unfairTests : IO Unit := do
   for k in [0, 1, 2, 3] do
     let o : Nat → Nat := fun i => (i * k + k) % 3
     check s!"cross-thread unlock (oracle {k})" (run o true) (some (.error .illegal))
-    -- a relaxed failed `cmpxchg` may keep reading a stale `1`: no progress is promised (`none`)
+    -- a failed try may keep reading the held bytes of an older acquire: no progress is promised
+    -- (`none`)
     let r := run o false
     unless r = some (.ok 7) || r = none do
       throw (IO.userError s!"contended lock and unlock (oracle {k}): got {reprStr r}")
@@ -264,6 +267,16 @@ private def unfairTests : IO Unit := do
   check "double unlock" (value (Sched.runTrace ⟨.any, .available⟩ dispatch 40 (fun _ => 0)
     (do let p ← ConcM.liftMem (alloc .heap 4 4); ConcM.liftMem (store 4 p (0#32))
         lock p; unlock p; unlock p; pure 7) {}).1) (some (.error .illegal))
+  -- OSL-01: a held word has no program value (audit 2026-12-08, `heldWord`); a free one is `0`
+  let word (locked : Bool) := value (Sched.runTrace ⟨.any, .available⟩ dispatch 40 (fun _ => 0)
+    (do let p ← ConcM.liftMem (alloc .heap 4 4); ConcM.liftMem (store 4 p (0#32))
+        lock p; unless locked do unlock p
+        let v ← ConcM.liftMem (load (BitVec 32) 4 p); pure v.toNat) {}).1
+  check "held word" (word true) (some (.error .unspecified))
+  check "released word" (word false) (some (.ok 0))
+  check "recursive lock" (value (Sched.runTrace ⟨.any, .available⟩ dispatch 40 (fun _ => 0)
+    (do let p ← ConcM.liftMem (alloc .heap 4 4); ConcM.liftMem (store 4 p (0#32))
+        lock p; lock p; pure 7) {}).1) (some (.error .illegal))
 
 /-- Review of #1: a finished `Io.Threaded` task may still count as busy after `await` (the worker
 decrements `busy_count` after it signals the group), so the caller execution stays possible; a

@@ -78,7 +78,7 @@ std.Thread.spawn/join/detach/yield/getCpuCount/getCurrentId  ──►  OS
 | signals (cancelation) | `posix.sigaction(.IO/.PIPE, doNothingSignalHandler)` in `Threaded.init`/`deinit` (`Th:1660`, `:1715`). `L.tgkill(pid, tid, .IO)` (`Th:1290`), with `L.getpid` cached in `t.pid` | `c.pthread_kill(handle, .IO)` (`Th:1277`) | `Thread.signalCanceledSyscall`: interrupts a worker blocked in a cancelable syscall (futex wait, sleep, I/O) so that it returns `EINTR` |
 | signal stack | `posix.sigaltstack` into `threadlocal signal_stack` when `std.options.signal_stack_size` is set (`T:1724`) | same | `Thread.callFn` → `maybeAttachSignalStack` |
 | TLS | `threadlocal var` `Th.Thread.current` (`Th:893`), `tls_thread_id`, `signal_stack`. Every exported use is a `runtime_nav_ptr` | same (`__thread`/TLV) | cancelation, `swapCancelProtection`, ids |
-| `os_unfair_lock_*` | — | declared (`c.zig:11331`), **not used** by 0.16.0 std threads or Io | only 0.15.2 `Thread.Mutex.DarwinImpl` (THR-06, audit finding 5) |
+| `os_unfair_lock_*` | — | declared (`c.zig:11331`), **not used** by 0.16.0 std threads or Io | only 0.15.2 `Thread.Mutex.DarwinImpl` (OSL-01, audit finding 5) |
 
 The 0.16.0 `std.Io` concurrency layer reaches no `sched_yield` and no `os_unfair_lock`.
 `Thread.yield` is user-facing only. `parking_futex`/`parking_sleep` (`Th:17235–17750`) are used
@@ -329,7 +329,7 @@ are ported to state this premise. A concrete corollary for `Io.Threaded` follows
       `Air2Lean/Air/Identity.lean`) and by extern symbol (docs/external-models.md).
 * **Retired after the flip** (models audit class B): S10–S31, T02, T03, Z05 (`Conc/Call.lean` op
   wrappers), Z08 (`TimedCall` source-shaped mirror), THR-02/03/04 and THR-05 (replaced by
-  OSF-01/02), THR-06 (0.15.2 only, kept for that version or dropped with it). `Conc/Spawn.lean`
+  OSF-01/02), THR-06 (0.15.2 only; replaced by the OS premise OSL-01). `Conc/Spawn.lean`
   policies become the oracle of OST-01's failure branch.
 * **Kept**: the scheduler and RC11 approximation (Z06, class A), `Lock.lean`/`Logic.lean`/
   `Csl.lean` (re-based on `FutexSpec`), `Word`/`WeakWord`, and TLS (C02).

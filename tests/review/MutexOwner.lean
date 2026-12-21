@@ -101,11 +101,20 @@ private def threadMutex : IO Unit :=
 open Threadsync.Gen.V0_15_2.H_64617277696e in
 /-- `Thread.Mutex` of the 0.15.2 macOS translation (`DarwinImpl`, `os_unfair_lock`): the same
 owner check; its waiters only read the word. -/
-private def darwinMutex : IO Unit :=
+private def darwinMutex : IO Unit := do
   run "Thread.Mutex (macOS)" Thread_Mutex_lock Thread_Mutex_unlock
     (fun | .work p => do Thread_Mutex_lock p; Thread_Mutex_unlock p
          | .producer p => Thread_Mutex_unlock p | _ => pure ())
     .work .producer true false .illegal
+  -- OSL-01 (audit 2026-12-08, `heldWord`): the word of the held mutex has no program value; the
+  -- word of a free one is `0`
+  let word (locked : Bool) := (Sched.runTrace ⟨.any, .available⟩
+      (fun (_ : Tgt) => pure ()) 200 (fun _ => 0)
+      (do let p ← ConcM.liftMem (alloc .heap 4 4); ConcM.liftMem (store 4 p (0#32))
+          Thread_Mutex_lock p; unless locked do Thread_Mutex_unlock p
+          let v ← ConcM.liftMem (load (BitVec 32) 4 p); pure v.toNat) {}).1.map (·.map Prod.fst)
+  check "Thread.Mutex (macOS): held word" (word true) (some (.error .unspecified))
+  check "Thread.Mutex (macOS): released word" (word false) (some (.ok 0))
 
 /-- The holder of a word from its messages (`ALoc.holder`): a waiter's write over a held word
 keeps the holder; an unlock clears it; the next acquire names its writer. -/

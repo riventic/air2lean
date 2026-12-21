@@ -30,7 +30,9 @@ on, the scheduler does that thread's op, and the thread runs to its next stop.
   instead return spuriously: an oracle choice of two options (`spuriousWake`); the thread goes
   on with the memory before the wait. A sleeping thread leaves the waiters only through a wake,
   a cancelation request (`Thread.requestCancel`) or an OS interrupt (`Os.interrupt`, OSG-01).
-  The queue is in `Mem` (`Thread.futexWait`, `Thread.futexWake`).
+  The queue is in `Mem` (`Thread.futexWait`, `Thread.futexWake`). `unfairWait p`, the sleep of
+  `os_unfair_lock_lock` (OSL-01), is the same wait at `p`'s private key with the lock's own
+  compare: the thread sleeps while the word holds the lock's handle bytes (`Thread.unfairWait`).
 - **Ends.** An error in any thread is the result of the run. `main` ends the run; it must have
   consumed every handle it owns (`checkJoinedByChild 0`: joined or detached). A joined thread has
   ended; a detached one may still run, and `main`'s end ends it, as the process exit does. If no
@@ -83,7 +85,7 @@ def State.isDone (s : State Tgt α) (t : ThreadId) : Bool :=
 check immediately; only a valid handle can wait for its target. -/
 def canGo (s : State Tgt α) (t : ThreadId) : SyncOp Tgt → Bool
   | .join tid => !Thread.joinValid s.mem t tid || s.isDone tid
-  | .wait .. => !(s.mem.waiters.any (·.1 == t))
+  | .wait .. | .unfairWait _ => !(s.mem.waiters.any (·.1 == t))
   | .gate => !s.mem.isGated t
   | _ => true
 
@@ -216,6 +218,16 @@ def turnTrace {β : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (fuel 
       if c = spuriousWake then (settle t s₂ (k () s₂.mem), s₂.trace)
       else (.ok (.paused ⟨d, .wait ptr e sh, k⟩, none, { s₁ with step := s₂.step, trace := s₂.trace }),
         s₂.trace)
+  | ⟨d, .unfairWait ptr, k⟩ =>
+    match s.onMem (Thread.unfairWait ptr) with
+    | .error err => (.error err, s.trace)
+    | .ok (false, s₁) => (settle t s₁ (k () s₁.mem), s.trace)
+    | .ok (true, s₁) =>
+      -- As `wait`: the kernel may return spuriously instead of sleeping (`spuriousWake`).
+      let (c, s₂) := s.choose o 2
+      if c = spuriousWake then (settle t s₂ (k () s₂.mem), s₂.trace)
+      else (.ok (.paused ⟨d, .unfairWait ptr, k⟩, none,
+        { s₁ with step := s₂.step, trace := s₂.trace }), s₂.trace)
   | ⟨_, .wake ptr n, k⟩ =>
     let (cs, s) := s.chooseWake o ptr n
     (do
