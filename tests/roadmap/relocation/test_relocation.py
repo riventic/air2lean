@@ -172,6 +172,7 @@ class Namespaces(unittest.TestCase):
         self.assertEqual(rename('{"name": "Zq.Xf.FTriple", "module": "ZigLean.Xa.Res"}'),
                          '{"name": "Zq.FTriple", "module": "ZigLean.Xb.Core.Res"}')
         self.assertEqual(rename('_private.ZigLean.Xa.Res.0.Zq.Xf.h'), '_private.ZigLean.Xb.Core.Res.0.Zq.h')
+        self.assertEqual(rename("names = ('Zq.Xf.a', h'Zq.Xf)"), "names = ('Zq.a', h'Zq.Xf)")
         # a relative name outside Lean is prose (it also writes modules so): a residual, not rewritten
         self.assertEqual(rename('the rule `Xf.a`'), 'the rule `Xf.a`')
         self.assertTrue(any(p.search('the rule `Xf.a`') for p in self.relocation.name_residuals(False)))
@@ -325,18 +326,42 @@ class Apply(Repo):
         self.assertEqual(git(self.repo, 'status', '--porcelain'), '')
 
 
+RULES = 'namespace Zq\n\ndef a := 1\ntheorem b : "𝔸" = "𝔸" ∧ a = 1 := ⟨rfl, rfl⟩\n\nend Zq\n'
+
+
+def site(line, text, name):
+    """The LSP range [line, start, line, end] (UTF-16 columns) of `name` in `line` of `text`."""
+    row_text = text.split('\n')[line]
+    start = row_text.index(name)
+    col = lambda index: len(row_text[:index].encode('utf-16-le')) // 2
+    return [line, col(start), line, col(start + len(name))]
+
+
 class Names(Repo):
     """The declaration list of a relocation that renames declarations: a new name two declarations
-    would share blocks it, a rename row resolves that, and the row is made by hand first."""
+    would share blocks it, and a rename row resolves that: the tool renames the old declaration at
+    the sites Lean's reference index records, and its qualified mentions."""
 
     def setUp(self):
         super().setUp()
         (self.repo / 'Proofs/Xg/Ops.lean').write_text('import ZigLean.Xa.AutoAll\nopen Zq.Xf\n')
-        (self.repo / 'docs/b.md').write_text('the rule `Xf.a` of `Zq.Xf`\n')
+        (self.repo / 'ZigLean/Xc/Rules.lean').write_text(RULES)
+        (self.repo / 'docs/b.md').write_text('the rule `Xf.a` of `Zq.Xf`, and `Zq.a`\n')
         git(self.repo, 'add', 'docs/b.md')
         git(self.repo, 'commit', '-qam', 'open')
         self.modules = regen.shipped_modules(set(regen.tracked_files(self.repo)))
         self.list = Path(self.tmp.name) / 'declarations.json'
+        self.full = row('Zq.a', 'ZigLean.Xb.Core.Res', original='Zq.Xf.a')
+        self.legacy = row('Zq.Legacy.a', 'ZigLean.Xb.Os.Rules', original='Zq.a')
+        self.renames = [{'from': 'Zq.a', 'to': 'Zq.Legacy.a'}]
+
+    def index(self, definition, usages):
+        """The .ilean of ZigLean.Xc.Rules (the built tree's reference index)."""
+        path = self.repo / '.lake/build/lib/lean/ZigLean/Xc/Rules.ilean'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        key = json.dumps({'c': {'m': 'ZigLean.Xc.Rules', 'n': 'Zq.a'}})
+        path.write_text(json.dumps({'version': 5, 'module': 'ZigLean.Xc.Rules', 'references': {
+            key: {'definition': definition, 'usages': [u + ['Zq.b'] for u in usages]}}}))
 
     def relocate_with(self, rows, renames=(), dry_run=False):
         self.map = mapping(self.tmp.name, namespaces=NAMESPACES, renames=renames)
@@ -344,21 +369,30 @@ class Names(Repo):
         with contextlib.redirect_stderr(io.StringIO()):
             return regen.relocate(self.map, dry_run, root=self.repo, declarations=self.list)
 
-    def test_collision_blocks_until_a_rename_row_is_made(self):
-        full = row('Zq.a', 'ZigLean.Xb.Core.Res', original='Zq.Xf.a')
+    def test_collision_blocks_until_a_rename_row_resolves_it(self):
         with self.assertRaisesRegex(regen.Failed, r'name collision Zq.a: Zq.Xf.a \(ZigLean.Xb.Core.Res\) and '
-                                                  r'Zq.a \(ZigLean.Xc.Rules\)'):
-            self.relocate_with([full, row('Zq.a', 'ZigLean.Xc.Rules')], dry_run=True)
-        renames = [{'from': 'Zq.a', 'to': 'Zq.Legacy.a'}]
-        legacy = row('Zq.Legacy.a', 'ZigLean.Xc.Rules', original='Zq.a')
-        report = self.relocate_with([full, legacy], renames, dry_run=True)
-        self.assertTrue(any(line.startswith('rename Zq.a -> Zq.Legacy.a: made by hand') for line in report), report)
-        # made by hand (its own commit): a list of that tree has the new name
-        report = self.relocate_with([full, row('Zq.Legacy.a', 'ZigLean.Xc.Rules')], renames)
-        self.assertFalse(any(line.startswith('rename ') for line in report), report)
+                                                  r'Zq.a \(ZigLean.Xb.Os.Rules\)'):
+            self.relocate_with([self.full, row('Zq.a', 'ZigLean.Xb.Os.Rules')], dry_run=True)
+        with self.assertRaisesRegex(regen.Failed, 'no .ilean defines it'):
+            self.relocate_with([self.full, self.legacy], self.renames, dry_run=True)
+        self.index(site(2, RULES, 'a'), [site(3, RULES, 'a = 1')[:2] + [3, site(3, RULES, 'a = 1')[1] + 1]])
+        report = self.relocate_with([self.full, self.legacy], self.renames)
+        self.assertIn('rename Zq.a -> Zq.Legacy.a', report)
+        # relative where it is written relative, after a character of two UTF-16 units
+        self.assertEqual(self.read('ZigLean/Xb/Os/Rules.lean'), RULES.replace('def a', 'def Legacy.a')
+                         .replace('∧ a = 1', '∧ Legacy.a = 1'))
         self.assertEqual(self.read('Proofs/Fam/Xg/Ops.lean'), 'import ZigLean.Xb.Core.AutoAll\nopen Zq\n')
-        self.assertEqual(self.read('docs/b.md'), 'the rule `Xf.a` of `Zq`\n')
-        self.assertIn('residual docs/b.md:1: Xf.a: the rule `Xf.a` of `Zq`', report)
+        self.assertEqual(self.read('docs/b.md'), 'the rule `Xf.a` of `Zq`, and `Zq.Legacy.a`\n')
+        self.assertIn('residual docs/b.md:1: Xf.a: the rule `Xf.a` of `Zq`, and `Zq.Legacy.a`', report)
+        # nothing left to move: the names are not checked or renamed again
+        git(self.repo, 'commit', '-qam', 'relocate')
+        report = self.relocate_with([], self.renames)
+        self.assertIn('0 module(s) to move, 0 file(s) to rewrite', report[0])
+
+    def test_a_stale_index_blocks(self):
+        self.index(site(3, RULES, 'b'), [])
+        with self.assertRaisesRegex(regen.Failed, "'b' is not a use of Zq.a"):
+            self.relocate_with([self.full, self.legacy], self.renames, dry_run=True)
 
     def test_the_list_must_fit(self):
         with self.assertRaisesRegex(regen.Failed, 'neither is a declaration'):
