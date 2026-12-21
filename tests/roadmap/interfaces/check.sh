@@ -8,8 +8,7 @@
 # translations (Interfaces/*Spec.lean) check, with the standard axioms only, as do the refutations
 # of the calls outside the allocator contract (RawNeg.lean, GrowNeg.lean); the list proofs
 # (Proofs/Lists, with M03's Policy and P04's Container and its clients) build over the 0.17.1 lists translation and as case theorems over
-# the 0.17.1, 0.16.0 and 0.15.2 ones, and those that take no allocator also over the 0.14.1 one
-# (Proofs/Lists/*Cases.lean); test_cli.py covers the rejections and the closed
+# the 0.17.1, 0.16.0, 0.15.2 and 0.14.1 ones (Proofs/Lists/*Cases.lean); test_cli.py covers the rejections and the closed
 # default. `grow` (growth of a sentinel slice itself) has no 0.16.0 export, is proved over 0.17.1
 # and refuted over 0.15.2 and 0.14.1.
 #
@@ -205,7 +204,7 @@ done
 # the retained 0.17.1 one in the checkout (Proofs/Lists/Open.lean), and the case theorems over
 # each Open case's own translation (Proofs/Lists/Open/V…/H_6c696e7578/Gen.lean):
 # Proofs/Lists/{Linked,Bounded,AllocNode,Alloc,Client,Append,Policy,Container}Cases.lean, every
-# case that claims them present (scripts/gen-integrity.py instances). Lake's own search path
+# case present (scripts/gen-integrity.py instances). Lake's own search path
 # only: not this check's LEAN_PATH, whose work directory holds the fresh translations.
 # Proofs.Lists.Policy is M03's `appendEach_spec`: the append loop for every allocator and every
 # failure decision. Proofs.Lists.Container is P04's sequence contract `SeqImpl` with its two
@@ -218,18 +217,6 @@ env -u LEAN_PATH lake build Proofs.Lists.Linked Proofs.Lists.Bounded Proofs.List
   Proofs.Lists.AppendCases Proofs.Lists.PolicyCases Proofs.Lists.ContainerCases
 env -u LEAN_PATH lake env lean "$here/ListHeader.lean"
 env -u LEAN_PATH lake env lean tests/roadmap/container-contracts/Clients.lean
-# Zig 0.14.1: only the proofs that take no allocator; the others are not claimed for it, and why
-# their text does not hold there is in docs/interfaces.md#the-list-proofs-over-older-zig-versions.
-# One of the two reasons is pinned here, against the 0.14.1 case's translation, so a translation
-# that changes it is noticed: 0.14.1's std names the list type `ArrayListAlignedUnmanaged`, not
-# `Aligned` as Append and Policy do.
-lists_0141=Proofs/Lists/Open/V0_14_1/H_6c696e7578/Gen.lean
-if ! grep -q '^def array_list_ArrayListAlignedUnmanaged_u32_null_append ' "$lists_0141" ||
-    grep -q '^def array_list_Aligned_u32_null_append ' "$lists_0141"; then
-  echo "interfaces: $lists_0141 no longer names the list ArrayListAlignedUnmanaged:" \
-    'review the versions above and docs/interfaces.md' >&2
-  exit 1
-fi
 # P06: the capacity `append` retains (append_cap_spec, append_bounded) is not provable for the
 # designated mutants of its statement and bound.
 bash "$here/append-mutants.sh"

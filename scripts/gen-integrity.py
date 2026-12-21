@@ -1339,16 +1339,14 @@ class InstanceJob:
 # The Open interface families (`open_profiles`) whose case files derive their instances from the
 # public module unchanged: by family, the namespace word of its case theorems (`case_api`) and,
 # per module, the suffix of its namespace in each case and the Zig versions without that API.
-# Every other Open case is required, and each version named must have an Open case. Zig 0.14.1 has
-# no case of AllocNode, Alloc, Client or Container: its translation does not claim those allocator
-# proofs (docs/interfaces.md; AllocInv's case invariants likewise, scripts/invgen.py OPEN_CASES).
+# Every other Open case is required, and each version named must have an Open case.
 OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": (".Linked", ()), "Bounded": (".Linked", ()),
-                                              "AllocNode": (".Alloc", ("0.14.1",)),
-                                              "Alloc": (".Alloc", ("0.14.1",)),
-                                              "Client": (".Client", ("0.14.1",)),
+                                              "AllocNode": (".Alloc", ()),
+                                              "Alloc": (".Alloc", ()),
+                                              "Client": (".Client", ()),
                                               "Append": (".Append", ()),
                                               "Policy": (".Append", ()),
-                                              "Container": (".Container", ("0.14.1",))})}
+                                              "Container": (".Container", ())})}
 
 # What a version's std names differently from the public translation's, by family and version: the
 # generated name (or its part before `_` or `.`) in the public translation and in that version's.

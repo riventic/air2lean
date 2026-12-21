@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 249 rows, 60 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 250 rows, 61 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -38,6 +38,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [arena-resize-update-cost](#row-arena-resize-update-cost) | (perf) whole-state updates at every return: the arena's resize | arena-gen (arena macros -> fsym) | - | - |
 | [carve-size-probes](#row-carve-size-probes) | A carve's size probes searched the case facts of other regions | arena-retain (retaining reset over wpts headers) | - | - |
 | [chain-case-unfold](#row-chain-case-unfold) | A recursive list predicate unfolded by the case the loop tests | arena-retain (loop78 of the retaining reset) | `tests/roadmap/alloc-arena/ArenaSpec/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Retain.lean` | replace the per-case bullets of `loop78_step` (ArenaSpec/Retain.lean, ArenaSpecMacos/Retain.lean, ArenaSpecFixed/Retain.lean) with one uniform `fsym` walk, drop the local `fsym_atom` attribute and delete `chain_one`, `chain_cons2`, `chain_full_cons2` and `chain_head` (Reset.lean) if no other proof uses them, once fsym unfolds a recursive list predicate by the case the step tests. |
+| [packed-open-enum-lawful-enc](#row-packed-open-enum-lawful-enc) | `LawfulEnc` of a packed struct and of a non-exhaustive enum | M04 scalar sentinel items (lane MLA, 2026-12-21, PR #1320) | `tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean` | With the derivation, delete the six `exact Zig.Witness.result_eq _ (by decide +kernel)` steps of ScalarsSpec.lean and its import of WitnessStart; the statements stay. |
 | [P09-E5](#row-p09-e5) | @[fsym_upd] ghost-update registry keyed by heads, tried at returns | P09 | - | - |
 | [residual-air-site](#row-residual-air-site) | a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line | P08 lane p08-diag (2026-12-08; report only, nothing built) | - | - |
 | [golden-schema-12](#row-golden-schema-12) | the committed schema-11 goldens migrate to schema 12, so their residual goals and counterexample sites get Zig source spans | P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately) | - | - |
@@ -1601,6 +1602,19 @@ Status: **closed**. Requester: L6 (FBA client).
 Historical note: DONE codex/eng-78-79: no translator change. One generic theorem `StructLayout.lawfulEnc` (ZigLean/Sep/Full/Struct.lean: a struct whose encoding holds its fields' encodings, all lawful, reads back) and the engine's `lawfulEncOf?` (Auto.lean: the layout from the decoding, `structLayoutOf?`; the parts of the encoding, `encParts?`/`fields_extract_sz`; each field's instance synthesized or derived again), used where `fsym` synthesizes instances (`synthInstArgs`, `solveSides`). The folds `pts_fold_encode`/`pts_fold_write` (`@[fsym_view]`) turn owned bytes of a lawful value's encoding into its `pts`. Packed structs, unions, storage-wrapped fields and encodings that do not write each field where the decoding reads it get none (fail closed). Global `LawfulEnc Slice`. A store piece by piece that applies now beats a split on another rule's undecided side condition (a region store that the derived instance enables). Regression: sep-auto Structs.
 
 Request: **The translator's generated structs have no `LawfulEnc` instance** (`Enc` only), so `decode (encode w) = pure w` and `(encode w).size = Enc.size T` are not available for them. Effect: after `FTotalTriple.storeBlock` stores a struct into a stack block (`store 8 s1 (sv : heap_FixedBufferAllocator)`), the state holds `up (bytesAt s1 A 24 .stack (writeBytes undef 0 (encode sv)))`, and `fsym` cannot fold it back into `up (pts s1 8 sv)` at a return (the fold needs the decode equation). The legacy FBA client proved `slice_decode_encode` and the struct's field decodes by hand. Needed: the translator emits a `LawfulEnc` instance for each generated struct (or a generic theorem for the struct `Enc` shape it builds), and an `@[fsym_view]` fold `bytesAt` -> `pts` for a `LawfulEnc` value. Repro: tests/roadmap/alloc-fba/wip/ClientStart.lean on codex/l6-client-wip.
+
+<a id="row-packed-open-enum-lawful-enc"></a>
+### #packed-open-enum-lawful-enc `LawfulEnc` of a packed struct and of a non-exhaustive enum
+
+Status: **open**. Requester: M04 scalar sentinel items (lane MLA, 2026-12-21, PR #1320).
+
+Progress: Open. Reproducer: tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean, `makePack_spec` and `makeOpen_spec` with `fsym` alone.
+
+Request: **`fsym` derives no `LawfulEnc` for a packed struct (`P`, encoded as its backing integer through `Zig.Packed.toBits`/`ofBits?`) or for a non-exhaustive enum (a structure over its bits)**: `lawfulEncOf?` (ZigLean/Sep/Full/Auto.lean) knows exhaustive enums (`LawfulEnc.ofTag`) and laid-out structs. A load of an item just stored splits on the decoding and leaves `Enc.decode (Enc.encode v) = pure v` as a goal, closed at the site by `Zig.Witness.result_eq _ (by decide +kernel)` for the constant sentinel. Wanted: a library theorem that gives `LawfulEnc α` from `LawfulPacked α n` (`lawfulPackedOf?` derives it) for an encoding that is the backing integer's, and from the bits for a non-exhaustive enum, tried by `lawfulEncOf?`.
+
+Workaround sites: `tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean`
+
+Deletion plan: With the derivation, delete the six `exact Zig.Witness.result_eq _ (by decide +kernel)` steps of ScalarsSpec.lean and its import of WitnessStart; the statements stay.
 
 <a id="row-enum-lawful-enc"></a>
 ### #enum-lawful-enc LawfulEnc of generated exhaustive enums
