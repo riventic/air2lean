@@ -909,12 +909,11 @@ the arithmetic solver reads as an opaque number. So no closed form in an atom is
 row `p09-closed-form-entry`), and no caller lemma is needed for a return's pure facts. Two
 library rules feed the existing registries:
 
-* `getElem_eq_iff_prefixLen` and `eq_getElem_iff_prefixLen` (`@[fsym_arith]`, conditional
-  rewrites whose side conditions the solver's discharger proves) turn the walk's test of the
-  loaded item, `ws[k] = s` or `s = ws[k]`, into `k = prefixLen (fun _ v => v ≠ s) ws` under
-  `k ≤ prefixLen …`. They also require `prefixLen … < ws.length`, which the equation does not
-  need: it keeps the rewrite to walks that hold the family's facts (at `k = 0` the first side
-  condition holds for every list).
+* `le_prefixLen_cases` (`@[fsym_arith]`, a conditional rewrite whose side condition `k < ws.length`
+  the solver's discharger proves), for every test `P`: `k ≤ prefixLen P ws` is "the item at `k`
+  satisfies `P` and `k < prefixLen P ws`, or it does not and `k = prefixLen P ws`". It rewrites the
+  family's fact, not the test, so the solver decides between the two by the items' values in
+  whatever form the code computed the test.
 * `MemFacts.arr_size` (`@[fsym_facts]`, from `Holds.owned_length_le`) states that an owned array
   takes at most `2 ^ 63` bytes. For items of non-zero size, an index below the length, plus one,
   then does not wrap a 64-bit `usize`, with no premise. A 32-bit `usize` needs another bound.
@@ -939,8 +938,8 @@ The invariant owns the region as `up (arr p a)` at its items `a`. Its Houdini ca
 * the entry obligation `prefixLen … a < a.length`: `s` occurs, which the client proves.
 
 The measure is `prefixLen … a - x`. The exit post has `x = prefixLen … a`. The credit-mode
-definitions follow from these as for every family. A store through such an item pointer, a test
-that is not `!=`, or a second test is outside the family: the loop gets no invariant, and the
+definitions follow from these as for every family. A store through such an item pointer or a test
+that is not `!=` is outside this instance: the loop gets no invariant, and the
 record says why. So is such a load in a list walk or in a nested loop.
 
 Client: `tests/roadmap/loop-tactics/search` (`search.zig`: `std.mem.len` at `u8`, `u16` and
@@ -948,7 +947,8 @@ Client: `tests/roadmap/loop-tactics/search` (`search.zig`: `std.mem.len` at `u8`
 against its translation). `Proof.lean` proves
 `len8_total`, `len16_total`, `len32_total` and the exact step count `len8_exact` by bare `fsym`,
 with no hand invariant. `check.sh` regenerates and compares the translation and `Inv.lean`,
-checks the proof, and runs six seeded mutants. Each must fail inside its theorem:
+checks the proof, and runs seeded mutants. Six are of the searches. Each must fail inside its
+theorem:
 
 * the content fact dropped;
 * a content fact about another sentinel;
@@ -963,10 +963,67 @@ not variants of the fixture yet. The spec owns the items as `up (arr p ws)`, whi
 const global, so a search over a string literal needs a read-only item atom first. Not yet covered
 (next increments):
 
-* the prefix comparison: a counter test plus a side exit on a pair of items, `memcmp`'s
-  `@as(c_int, a[i]) -% @as(c_int, b[i]) != 0` and `boundedOrderZ`'s compound guard;
+* `boundedOrderZ`'s compound guard, a third test in one iteration;
 * the scalar search's vector blocks (`findScalarPos`);
 * fill and copy, which write the region.
+
+### Implemented: the prefix family below a bound (ledger #p09-prefix-compare-test)
+
+The second instance has two tests in one iteration: the index against a bound, `x < b` (or
+`x != b`), and then the item at `x`, whose failure is a **side exit** (`cmpCand`, recorded as
+`prefix-bounded`). The items' test is one of:
+
+* **a pair**: the items of two regions at `x` are equal, tested directly (`std.mem.eql`'s loop) or
+  as a wrapping difference that is 0 (`memcmp`'s `@as(c_int, a[i]) -% @as(c_int, b[i]) != 0`). `P` is
+  `fun k v => a1[k]? = some v`, so `prefixLen P a0` is the length of the longest common prefix;
+* **a scalar**: the item differs from (or equals) a literal or a loop parameter (a bounded search
+  with `break` or a `return` of the index). The items are a region's, or an array parameter's of a
+  pure function (`Zig.index p x`).
+
+The invariant has `x ≤ b`, `x ≤ prefixLen P a` and, as entry obligations, `b` within each region's
+length. The measure is `min b (prefixLen P a) - x`, which is also the exact count for the credit
+mode. The exit post is a `match` on the exit: at the bound, `x = b ≤ prefixLen P a`; at the side exit,
+`x = prefixLen P a < b`, with the exit's payload as a value of the items there. Both facts are a
+disjunction when the two exits have one label (`break`).
+
+No engine change was needed. The rules are general operations at every width (`@[fsym_arith]`):
+`sub_eq_zero_iff_eq` (a wrapping difference is 0 exactly for equal words), `toNat_ofInt_toNat` (an
+unsigned value widened to a signed word keeps its value), and for the pair test at an index inside
+both lists `getElem?_eq_some_iff_item` and `getD_eq_item`.
+
+Clients: `cmp8_total`, `cmp8_exact`, `eql16_total` and `find32_total` in
+`tests/roadmap/loop-tactics/search`, with seven seeded mutants (`compare-…`), and compiler_rt's own
+`memcmp` and `strlen` in `tests/roadmap/c-libc` (`Proof.lean`), the libc functions that a translated C
+program calls. `Proofs/Options/Inv.lean` is the scalar instance over an array parameter: `find_total`
+walks it, and `find_spec` (unchanged) follows from it, so its hand-written invariant and step proof
+are deleted. The whole of `std.mem.eql` is not a client: it first compares the two pointers
+(`Zig.ptrEqAddr`), and at byte-like item types it takes a vector path.
+
+### Implemented: stride loops
+
+A loop whose counter moves by something else than 1 (`strideCand`, recorded as `stride`; `strideOf?`
+reads the step). Three kinds of step:
+
+* **a literal** `k ≥ 2`, up under `<`/`<=` or down under `>`/`>=` (`while (i < n) : (i += 4)`,
+  `while (r >= 8) r -= 8`);
+* **a value the loop does not write**, up (`while (i < n) : (i += step)`);
+* **a chunk**, `@min` of what is left to the bound and a cap (the counter of a chunked copy), under
+  `<` or `!=`. The cap is a literal or a value the loop does not write.
+
+The facts are the counter's side of its entry value `x₀`; for a literal, that its distance from `x₀` is a
+multiple of `k`; that it has not moved or passes the bound by less than one stride (`x = x₀ ∨ x < b + k`),
+so a counter may start past its bound; and for a chunk `x ≤ b`, with the distance a multiple of the cap
+until the last chunk. The entry obligations are that the step does not wrap (`b + k ≤ 2 ^ w`) and that a
+stride that is not a literal is not 0. The measure is the iterations left, `(b - x + (k - 1)) / k`, which
+gives the exact count of the credit mode; for a stride that is not a literal it is the distance left. A
+cell that goes up by a constant `c` per iteration is `v₀ + c * ((x - x₀ + (k - 1)) / k)`, with a literal
+stride or cap only: otherwise the number of iterations is not linear in the counter.
+
+Clients: six functions of `tests/roadmap/loop-tactics/counted` (`blocks`, `roundUp`, `above`, `rest`,
+`chunks`, `chunksOf`; the exact step count `blocks_exact`) with ten seeded mutants (`stride-…`). Not
+covered: the regions that a chunked copy reads and writes (its `@memcpy` of a slice per iteration),
+a region's items at a stride, a stride that the loop changes, and for a stride that is not a literal
+the fact that the exit's counter is a multiple of it (`roundUp_total` bounds the result only).
 
 ### Implemented: loops of pure functions (ledger #pure-loop-invgen)
 
@@ -1008,14 +1065,15 @@ sums over them are one atom. Proofs/Variants/Inv.lean and its 0.14.1 case
 (Proofs/Variants/Inv/V0_14_1/H_6c696e7578.lean) are `scripts/invgen.py` targets (`GOLDEN`); the
 hand-written invariants of Proofs/Variants/Proofs.lean and ProofsCases.lean are deleted, the
 statements unchanged. Proofs/Basic/Inv.lean is one too: `Basic.sum`'s loop folds its word items
-(`sum_total`, by `fsym`). tests/roadmap/loop-tactics/PureLoops.lean registers the generated
+(`sum_total`, by `fsym`; `sum_spec`, a statement about the pure result, follows by
+`FTotalTriple.result_spec`, so its hand-written invariant is deleted). tests/roadmap/loop-tactics/PureLoops.lean registers the generated
 definitions of `Basic.sum.loop7` for the unchanged body (the walk closes) and for a mutated one
 (`total += xs[i] + 1`: the walk of the step leaves goals). Outside (each recorded): a stepped local
 of a non-enum or by a step that is not a rotation, a fold over items of a loop that counts down or
 at another index than the counter, a callee of several parameters (`Basic.totalWeightedTardiness`),
 of a recursive or indexed type, or with several paths at one constructor, a step the symbolic run
 does not read (`growCapacity`'s `Zig.divTrunc`), and a pure function whose loop body has a second
-test.
+test that is not of an item (the prefix family below a bound).
 
 ### Implemented: retranslation needs a regeneration only
 
@@ -1041,9 +1099,9 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 
 | Client | First translation | Variants |
 |---|---|---|
-| `tests/roadmap/loop-tactics/counted` (`Proof.lean`, 14 mutants) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 |
+| `tests/roadmap/loop-tactics/counted` (`Proof.lean`, 24 mutants) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 |
 | `tests/roadmap/loop-tactics/nested` (`Proof.lean`) | Zig 0.16.0 | 0.17.1, 0.15.2, 0.14.1 |
-| `tests/roadmap/loop-tactics/search` (`Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/search` (`Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other

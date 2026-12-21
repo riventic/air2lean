@@ -93,6 +93,19 @@ Families (layer 2 of the design: numeric facts and measures over the variables o
   from the counter's entry value on, the no-overflow fact over them and the items where the callee
   fails excluded (entry obligations); or a value of the counter, by `tsum` as a cell's.
 
+* **Prefix loops** (`scanCand`, `cmpCand`): an index `x` goes up by 1 while the item at it passes a
+  test `P`. The content fact is `x ≤ prefixLen P a` (`ZigLean/Sep/Full/Prefix.lean`: the items
+  below `x` pass). A sentinel search has only that test; a comparison (`memcmp`, the loop of
+  `std.mem.eql`) or a bounded search also has a bound `b`, `x < b`, and leaves by a side exit
+  where the items' test fails. `P` is about the item and a value that the loop does not write, or
+  about the items of two regions at `x`, compared directly or by their wrapping difference. The
+  exit post says which exit was taken, the index there and the exit's payload.
+
+* **Stride loops** (`strideCand`): the counter moves by a literal other than 1, by a value that the
+  loop does not write, or by a chunk (`@min` of what is left and a cap). The facts are the
+  counter's distance from its entry value (a multiple of a literal stride) and that it passes the
+  bound by less than one stride; the measure is the rounded-up number of iterations left.
+
 A loop body is a program of `MM σ ε` (its step is checked as an `FTotalTriple`), of `CM Tgt σ ε`
 (a `CTriple`) or of a pure function's `M σ ε` (an `FTotalTriple` of its run lifted into memory,
 `StateT.lift`, as `fsym`'s lifted loop rules step it: `Cand.lift`); its instance parameters are
@@ -2350,17 +2363,20 @@ def strideCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Ar
     #[side] ++ near ++ mult
   let left (X B : String) : String := match lit? with
     | none => s!"{B} - {X}"
-    | some k => if down then s!"({X} + {k} - ({B})) / {k}" else s!"({B} - {X} + {k - 1}) / {k}"
+    | some k => if down then s!"({X} + {k} - {paren B}) / {k}" else s!"({B} - {X} + {k - 1}) / {k}"
   let done (X : String) : String := match lit? with
     | some k => if down then s!"(({X0} - {X}) / {k})" else s!"(({X} - {X0} + {k - 1}) / {k})"
     | none => ""
   let B := s!"{bText}{one}"
-  -- what the step needs: it does not wrap, a stride that is not a literal is positive
-  let needs := (if isChunk then #[s!"{X} ≤ {B}"] else if down then #[s!"{K} ≤ {B}"]
-    else #[s!"{B} + {K} ≤ 2 ^ {width}"]) ++ if lit?.isNone then #[s!"0 < {K}"] else #[]
-  if let (true, .lit n, some k) := (down, b, lit?) then
+  -- what the step needs: it does not wrap (a step down from a literal bound is decided here), a
+  -- stride that is not a literal is positive
+  let mut needs := if lit?.isNone then #[s!"0 < {K}"] else #[]
+  match down, b, lit? with
+  | true, .lit n, some k =>
     if n + (if one == "" then 0 else 1) < k then
       throwError "a stride that steps below 0 under `{x} {rel.text} {n}`"
+  | true, _, _ => needs := needs.push s!"{K} ≤ {B}"
+  | false, _, _ => needs := needs.push (if isChunk then s!"{X} ≤ {B}" else s!"{B} + {K} ≤ 2 ^ {width}")
   let pinned (sv : String) := (ctx.fields.filter (· != x)).map fun f => s!"{sv}.{f} = s0.{f}"
   let mut facts : Array Fact := (pinned "s" ++ onWay X B ++ needs).map ({ text := · })
   let atExit := if isChunk then s!"{XR} = {bPost}"
@@ -2391,9 +2407,10 @@ def strideCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Ar
       throwError "a cell written in a loop whose stride is not a literal (its iterations are not a \
         linear function of the counter)"
     sums := sums ++ cell.val.partialSums (.cell cell.loc)
-    facts := facts.push { text := s!"v{k}.toNat + {inc} * ({left X0 s!"{bEntry}{one}"}) < 2 ^ {cell.width}" }
-    facts := facts.push { text := s!"v.toNat = v{k}.toNat + {inc} * {done X}", cell? := some (k, ty) }
-    postCells := postCells.push (k, s!"v.toNat = v{k}.toNat + {inc} * {done XR}")
+    let times := if inc == 1 then "" else s!"{inc} * "
+    facts := facts.push { text := s!"v{k}.toNat + {times}({left X0 s!"{bEntry}{one}"}) < 2 ^ {cell.width}" }
+    facts := facts.push { text := s!"v.toNat = v{k}.toNat + {times}{done X}", cell? := some (k, ty) }
+    postCells := postCells.push (k, s!"v.toNat = v{k}.toNat + {times}{done XR}")
     owned := owned.push (.written k ty s!"up (pts {p} {cell.align} v)")
   unless c.st.checked.all sums.contains do
     throwError "an add or subtraction that the counter's and the cells' bounds do not cover"

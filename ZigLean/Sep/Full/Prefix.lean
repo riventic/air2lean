@@ -14,19 +14,17 @@ test `P` at its index. This module states that fact once, for every item type (a
 index. The fact "the items below `i` satisfy `P`" is then the **arithmetic** fact
 `i ≤ prefixLen P ws` (`le_prefixLen_iff`), over an atom that the arithmetic solver reads as an
 opaque number (`docs/proof-automation.md`, "The arithmetic solver"). A loop's invariant states it,
-its measure is `prefixLen P ws - i` (a search) or the bound minus `i` (a comparison), and its exit
-states `i = prefixLen P ws` (the first item that fails `P`) or the bound.
+its measure is `prefixLen P ws - i` (a search) or `min bound (prefixLen P ws) - i` (a comparison),
+and its exit states `i = prefixLen P ws` (the first item that fails `P`) or the bound.
 
 What a walk of such a loop needs is the step: below the prefix's end, the item at `k` satisfies
-`P` exactly when the prefix goes on past `k` (`prefixLen_step`). The instances of a test as the
-walk sees it are conditional rewrites of the arithmetic solver's normal form (`@[fsym_arith]`,
-side conditions by its discharger): a test of the item becomes a comparison of `k` with the atom.
-The scalar test (the loaded item compared with a value) is rewritten to the atom. For any test, and
-so for the comparison of two items at one index (`memcmp`, `std.mem.eql`: the test `P k x` is "item
-`k` of the other list is `x`"), the fact itself says what the item at `k` is (`le_prefixLen_cases`):
-`k ≤ prefixLen P ws` below the length is "the item satisfies `P` and the prefix goes on, or it does
-not and the prefix ends at `k`", so the solver reads the test's outcome off the values of the items
-in whatever form the code computed it (a widened difference that is not 0).
+`P` exactly when the prefix goes on past `k` (`prefixLen_step`). One conditional rewrite of the
+arithmetic solver's normal form states it for every test (`le_prefixLen_cases`, `@[fsym_arith]`,
+side condition by its discharger): `k ≤ prefixLen P ws` below the length is "the item satisfies `P`
+and the prefix goes on, or it does not and the prefix ends at `k`". The solver then reads the
+test's outcome off the values of the items, in whatever form the code computed it: a loaded item
+compared with a value, or a widened difference of two items at one index that is not 0 (`memcmp`,
+`std.mem.eql`: the test `P k x` is "item `k` of the other list is `x`").
 
 The invariant generator `air2lean-invgen` states the facts of the family
 (`docs/invariant-synthesis.md`, "the prefix family"); these lemmas are what the walks that check
@@ -118,42 +116,15 @@ theorem prefixLen_step {P : Nat → α → Prop} [∀ k x, Decidable (P k x)] {w
 /-! ## The tests as the walk sees them
 
 The walk of a loop step reads a loaded item `v` as `v = ws[k]` and its test (`v != s`, `v == s`)
-as a proposition over `ws[k]` (`not_decide_eq`, `Bool.beq_eq_decide_eq`). Under the invariant's
-fact `k ≤ prefixLen P ws` these rewrites turn the test into a comparison of `k` with the atom,
-which `omega` reads; the side conditions go to the solver's discharger. -/
-
-/-- **A scalar test** (a sentinel search, a scalar search): the item at `k` equals `s` exactly at
-the end of the prefix of items that differ from `s`.
-
-`hs` (`s` occurs in `ws`) is not needed for the equation; it keeps the rewrite to the walks that
-hold the family's facts. Without it the side condition `k ≤ prefixLen …` holds at `k = 0` for
-every list, and the rewrite would turn an unrelated `ws[0] = s` into a fact about an atom that
-the rest of the goal does not mention. -/
-@[fsym_arith] theorem getElem_eq_iff_prefixLen [DecidableEq α] {ws : List α} {s : α} {k : Nat}
-    (hk : k ≤ prefixLen (fun _ x => x ≠ s) ws) (h : k < ws.length)
-    (_hs : prefixLen (fun _ x => x ≠ s) ws < ws.length) :
-    (ws[k] = s) = (k = prefixLen (fun _ x => x ≠ s) ws) := by
-  have e := prefixLen_step (P := fun _ x => x ≠ s) hk h
-  apply propext
-  constructor
-  · intro hx
-    rcases Nat.lt_or_eq_of_le hk with hl | hl
-    · exact absurd hx (e.mpr hl)
-    · exact hl
-  · intro hl
-    exact Classical.byContradiction fun hx => absurd (e.mp hx) (by omega)
-
-/-- The scalar test with the value on the left (`s != p[i]`). -/
-@[fsym_arith] theorem eq_getElem_iff_prefixLen [DecidableEq α] {ws : List α} {s : α} {k : Nat}
-    (hk : k ≤ prefixLen (fun _ x => x ≠ s) ws) (h : k < ws.length)
-    (hs : prefixLen (fun _ x => x ≠ s) ws < ws.length) :
-    (s = ws[k]) = (k = prefixLen (fun _ x => x ≠ s) ws) := by
-  rw [← getElem_eq_iff_prefixLen hk h hs]
-  exact propext eq_comm
+as a proposition over `ws[k]` (`not_decide_eq`, `Bool.beq_eq_decide_eq`), or over a value computed
+from it (`memcmp`'s difference). The invariant's fact `k ≤ prefixLen P ws` is split by the same
+item, so `omega` decides `k < prefixLen P ws` from the items' values; the side conditions go to the
+solver's discharger. -/
 
 /-- **The step as a fact, for any test**: below the length, "the items before `k` satisfy `P`" says
 what the item at `k` does: it satisfies `P` and the prefix goes on, or it fails `P` and the prefix
-ends at `k`. The test's outcome then decides between the two by the values of the items. -/
+ends at `k`. The test's outcome then decides between the two by the values of the items. The rule
+rewrites only a fact of the family, so a test of an item in any other walk stays as it is. -/
 @[fsym_arith] theorem le_prefixLen_cases {P : Nat → α → Prop} [∀ k x, Decidable (P k x)]
     {ws : List α} {k : Nat} (h : k < ws.length) :
     (k ≤ prefixLen P ws) =

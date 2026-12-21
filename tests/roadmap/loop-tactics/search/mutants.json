@@ -52,5 +52,68 @@
   "in": [
    "len8_exact"
   ]
+ },
+ {
+  "name": "compare-prefix-dropped",
+  "def": "cmp8.loop6.inv",
+  "old": "s.i.toNat ≤ prefixLen (fun k v => a1[k]? = some v) a0 ∧",
+  "new": "True ∧",
+  "in": [
+   "cmp8_total"
+  ]
+ },
+ {
+  "name": "compare-wrong-list",
+  "def": "cmp8.loop6.inv",
+  "old": "s.i.toNat ≤ prefixLen (fun k v => a1[k]? = some v) a0 ∧",
+  "new": "s.i.toNat ≤ prefixLen (fun k v => a0[k]? = some v) a0 ∧",
+  "in": [
+   "cmp8_total"
+  ]
+ },
+ {
+  "name": "compare-second-length",
+  "def": "eql16.loop20.inv",
+  "old": "i11.toNat ≤ a1.length ∧",
+  "new": "True ∧",
+  "in": [
+   "eql16_total"
+  ]
+ },
+ {
+  "name": "compare-payload-swapped",
+  "def": "cmp8.loop6.post",
+  "old": "(BitVec.ofInt 32 (Zig.val false (a1.getD r.2.i.toNat 0)))",
+  "new": "(BitVec.ofInt 32 (Zig.val false (a0.getD r.2.i.toNat 0)))",
+  "in": [
+   "cmp8_total"
+  ]
+ },
+ {
+  "name": "compare-exit-past",
+  "def": "find32.loop6.post",
+  "old": "r.2.i.toNat = prefixLen (fun _ v => v ≠ p2) a0 ∧",
+  "new": "r.2.i.toNat = prefixLen (fun _ v => v ≠ p2) a0 + 1 ∧",
+  "in": [
+   "find32_total"
+  ]
+ },
+ {
+  "name": "compare-measure-constant",
+  "def": "find32.loop6.meas",
+  "old": "Min.min p1.toNat (prefixLen (fun _ v => v ≠ p2) a0) - s.i.toNat",
+  "new": "Min.min p1.toNat (prefixLen (fun _ v => v ≠ p2) a0)",
+  "in": [
+   "find32_total"
+  ]
+ },
+ {
+  "name": "compare-credit-count",
+  "def": "cmp8.loop6.credits.inv",
+  "old": "n = Min.min p2.toNat (prefixLen (fun k v => a1[k]? = some v) a0) - s.i.toNat⟫",
+  "new": "n = p2.toNat - s.i.toNat⟫",
+  "in": [
+   "cmp8_exact"
+  ]
  }
 ]

@@ -154,6 +154,15 @@ theorem upNe_exact (p : Ptr) (n : BitVec 32) (v : BitVec 64) (hfit : v.toNat + n
   unfold upNe
   fsym
 
+/-- `blocks` runs exactly one step per block of 4 that `n` needs, and one for the final test. -/
+theorem blocks_exact (p : Ptr) (n v : BitVec 32) (hn : n.toNat + 4 ≤ 2 ^ 32)
+    (hfit : v.toNat + (n.toNat + 3) / 4 < 2 ^ 32) :
+    FTotalTriple (up (pts p 4 v) ⋆ credits ((n.toNat + 3) / 4 + 1)) (blocks p n)
+      (fun _ => up (pts p 4 (BitVec.ofNat 32 (v.toNat + (n.toNat + 3) / 4))) ⋆
+        spent ((n.toNat + 3) / 4 + 1)) := by
+  unfold blocks
+  fsym
+
 end Counted.Proof
 
 -- Only the standard axioms: no `sorryAx`, no `native_decide` (`Lean.ofReduceBool`).
